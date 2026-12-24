@@ -15,6 +15,10 @@ impl crate::lua::runtime::Runtime for AppRuntime {
         crate::settings::pages::reinstall_plugin(identifier);
     }
 
+    fn unsigned_reason(&self, identifier: &str) -> Option<String> {
+        crate::plugins::signers::unsigned_reason(identifier)
+    }
+
     fn diagnostics_archive(&self) -> Option<Vec<u8>> {
         super::debug::archive(&super::debug::environment())
     }

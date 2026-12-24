@@ -20,4 +20,4 @@ runs:
         mapfile -t crates < <("$RUNNER_TEMP/closure" crates/tools)
         inputs=(Cargo.toml Cargo.lock .cargo/config.toml rust-toolchain.toml version.txt keys vendor packages/sdk packages/addons/internal docs/themes docs/plugins.md apps/web/src/studio/sim/phoenix-defaults.toml apps/web/public/discord-fonts)
         digest=$(git -c safe.directory='*' ls-files -s -- "${inputs[@]}" "${crates[@]}" | sha256sum | cut -c1-40)
-        echo "key=astral-cli-$RUNNER_OS-$digest" >> "$GITHUB_OUTPUT"
+        echo "key=astral-cli-portable-$RUNNER_OS-$digest" >> "$GITHUB_OUTPUT"

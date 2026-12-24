@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use crate::base::{
     argument, bad_argument, check_function, check_integer, check_table, optional_integer,
 };
+
 use crate::table::Table;
 use crate::tablelib::{get, length_of, set};
 use crate::value::{Kind, TableRef, Value};
@@ -25,6 +26,7 @@ fn visit(
 
     while let Some((next_key, value)) = next(table, &key)? {
         key = next_key.clone();
+
         if !visitor(next_key, value)? {
             break;
         }
@@ -34,12 +36,10 @@ fn visit(
 }
 
 fn copy(vm: &mut Vm, table: &TableRef) -> Result<TableRef, Error> {
-    let copy = vm.new_table();
-    visit(table, |key, value| {
-        copy.borrow_mut().set(key, value).map_err(Error::message)?;
-        Ok(true)
-    })?;
-    Ok(copy)
+    let bytes = table.borrow().bytes();
+    vm.reserve(bytes)?;
+    let copy = table.borrow().duplicate();
+    Ok(vm.hold_table(copy))
 }
 
 fn target(
@@ -67,6 +67,7 @@ fn call_with(vm: &mut Vm, arguments: &[Value], key: &Value, value: &Value) -> Re
     } else {
         vec![value.clone()]
     };
+
     call_one(vm, &argument(arguments, 1), passed)
 }
 
@@ -77,9 +78,11 @@ fn foreach(vm: &mut Vm, arguments: Vec<Value>) -> Results {
 
     visit(&table, |key, value| {
         let result = call_with(vm, &arguments, &key, &value)?;
+
         if result.is_nil() {
             return Ok(true);
         }
+
         found.push(result);
         Ok(false)
     })?;
@@ -96,6 +99,7 @@ fn filter(name: &'static str, copied: bool) -> Value {
             if !call_with(vm, &arguments, &key, &value)?.truthy() {
                 vm.set_index(&result, key, Value::Nil)?;
             }
+
             Ok(true)
         })?;
         Ok(vec![result])
@@ -120,23 +124,19 @@ fn reverse(name: &'static str, copied: bool) -> Value {
     Value::native(name, move |vm, arguments| {
         let source = check_table(&arguments, 0, name)?;
         let length = source.borrow().length();
+
         let result = if copied {
-            vm.new_table()
+            vm.fresh_table(0, 0)
         } else {
             source.clone()
         };
+
         let values: Vec<Value> = (1..=length)
             .rev()
             .map(|index| source.borrow().get_int(index))
             .collect();
 
-        for (index, value) in (1..).zip(values) {
-            result
-                .borrow_mut()
-                .set(Value::Int(index), value)
-                .map_err(Error::message)?;
-        }
-
+        result.borrow_mut().set_list(0, values.into_iter());
         Ok(vec![Value::Table(result)])
     })
 }
@@ -150,10 +150,11 @@ fn reorder(name: &'static str, copied: bool) -> Value {
             if let Some(index) = key.int() {
                 numbered.push((index, value));
             }
+
             Ok(true)
         })?;
         numbered.sort_by_key(|(index, _)| *index);
-        let result = Value::Table(if copied { vm.new_table() } else { source });
+        let result = Value::Table(if copied { vm.fresh_table(0, 0) } else { source });
 
         if !copied {
             for (index, _) in &numbered {
@@ -187,6 +188,7 @@ fn size(_: &mut Vm, arguments: Vec<Value>) -> Results {
 fn reduce(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let table = check_table(&arguments, 0, "reduce")?;
     let function = check_function(&arguments, 1, "reduce")?;
+
     let mut total = match argument(&arguments, 2) {
         start if start.is_nil() => Value::Int(0),
         start => start,
@@ -210,6 +212,7 @@ fn find(name: &'static str, gives_key: bool) -> Value {
             if !call_one(vm, &function, vec![value.clone()])?.truthy() {
                 return Ok(true);
             }
+
             found = if gives_key { key } else { value };
             Ok(false)
         })?;
@@ -226,9 +229,11 @@ fn checkall(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     visit(&table, |_, value| {
         let result = call_one(vm, &function, vec![value])?;
         let passes = result.truthy();
+
         if !passes {
             verdict = result;
         }
+
         Ok(passes)
     })?;
 
@@ -313,7 +318,7 @@ fn values(vm: &mut Vm, arguments: Vec<Value>) -> Results {
 
 fn countvalues(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let table = check_table(&arguments, 0, "countvalues")?;
-    let counts = vm.new_table();
+    let counts = vm.fresh_table(0, 0);
 
     visit(&table, |_, value| {
         let count = counts.borrow().get(&value).int().unwrap_or(0);
@@ -348,6 +353,7 @@ fn deduplicate(name: &'static str) -> Value {
             if !is_new(&seen, &value)? {
                 vm.set_index(&result, key, Value::Nil)?;
             }
+
             Ok(true)
         })?;
 
@@ -365,6 +371,7 @@ fn deduplicated(name: &'static str) -> Value {
             if is_new(&seen, &value)? {
                 kept.push(value);
             }
+
             Ok(true)
         })?;
 
@@ -375,6 +382,7 @@ fn deduplicated(name: &'static str) -> Value {
 fn slice(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let list = Value::Table(check_table(&arguments, 0, "slice")?);
     let length = length_of(vm, &list)?;
+
     let from_end = |index: i64| {
         if index < 0 {
             length.saturating_add(index).saturating_add(1)
@@ -382,12 +390,14 @@ fn slice(vm: &mut Vm, arguments: Vec<Value>) -> Results {
             index
         }
     };
+
     let start = from_end(check_integer(&arguments, 1, "slice")?);
     let end = from_end(optional_integer(&arguments, 2, "slice", length)?).min(length);
     let mut kept = Vec::new();
 
     for index in start.max(-length)..=end {
         let value = get(vm, &list, index)?;
+
         if !value.is_nil() {
             kept.push(value);
         }
@@ -423,7 +433,7 @@ fn chunk(vm: &mut Vm, arguments: Vec<Value>) -> Results {
 
 fn invert(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let table = check_table(&arguments, 0, "invert")?;
-    let inverted = vm.new_table();
+    let inverted = vm.fresh_table(0, 0);
 
     visit(&table, |key, value| {
         inverted
@@ -461,6 +471,7 @@ fn create(vm: &mut Vm, arguments: Vec<Value>) -> Results {
         } else {
             optional_integer(&arguments, index, "create", 0)?
         };
+
         *size = i32::try_from(wanted)
             .ok()
             .and_then(|wanted| usize::try_from(wanted).ok())
@@ -472,16 +483,18 @@ fn create(vm: &mut Vm, arguments: Vec<Value>) -> Results {
 }
 
 fn clone_table(vm: &mut Vm, table: &TableRef, depth: i64) -> Result<TableRef, Error> {
-    let clone = vm.new_table();
+    let clone = copy(vm, table)?;
 
-    visit(table, |key, value| {
-        let value = match value.kind() {
-            Kind::Table(inner) if depth > 1 => Value::Table(clone_table(vm, &inner, depth - 1)?),
-            _ => value.clone(),
-        };
-        clone.borrow_mut().set(key, value).map_err(Error::message)?;
-        Ok(true)
-    })?;
+    if depth > 1 {
+        visit(table, |key, value| {
+            if let Kind::Table(inner) = value.kind() {
+                let inner = Value::Table(clone_table(vm, &inner, depth - 1)?);
+                clone.borrow_mut().set(key, inner).map_err(Error::message)?;
+            }
+
+            Ok(true)
+        })?;
+    }
 
     Ok(clone)
 }

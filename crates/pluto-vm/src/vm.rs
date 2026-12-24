@@ -11,6 +11,7 @@ use crate::op::*;
 use crate::shared::{Hint, ProtoRef};
 use crate::stack::Stack;
 use crate::table::Table;
+
 use crate::value::{
     CellRef, Closure, FALLBACK, Native, QuickFn, TableRef, Upvalue, Value, float_to_int,
     format_float, number_text,
@@ -226,6 +227,7 @@ impl Vm {
         };
 
         let is_outermost = self.native_depth == 0 && self.frames.is_empty();
+
         if is_outermost {
             self.heap.account.start();
         }
@@ -285,6 +287,7 @@ impl Vm {
             open: std::mem::take(&mut self.open),
             top: self.top,
         };
+
         self.open_top = 0;
 
         thread.pending = self.pending.take();
@@ -413,6 +416,7 @@ impl Vm {
         coroutine: &Rc<RefCell<Coroutine>>,
     ) -> Result<Option<Value>, Error> {
         let status = coroutine.borrow().status;
+
         let failure = if matches!(status, Status::Suspended) {
             self.close_suspended(coroutine)
                 .err()
@@ -459,7 +463,9 @@ pub(crate) fn called_name(frames: &[Frame], called: usize) -> Option<(Str, &'sta
         .iter()
         .find(|known| known.to_bytes() == kind.as_bytes())?;
 
-    Some((Str::from(name.trim_matches('\'').as_bytes()), *kind))
+    let name = name.trim_matches('\'');
+
+    (name != UNKNOWN_KEY).then(|| (Str::from(name.as_bytes()), *kind))
 }
 
 /// What a call after `try` leaves when it raised `error`.
@@ -547,6 +553,7 @@ impl Frame {
         extra: FrameExtra,
     ) -> Frame {
         let plain = extra.varargs.is_empty() && matches!(extra.catch, Catch::None);
+
         Frame {
             closure,
             base,
@@ -839,6 +846,7 @@ impl Vm {
         let interner = &mut self.interner;
         globals.borrow_mut().each_name(&mut |name, value| {
             interner.adopt(name);
+
             if let Kind::Table(library) = value.kind()
                 && !Rc::ptr_eq(&library, &globals)
             {
@@ -868,7 +876,11 @@ impl Vm {
     }
 
     pub fn fresh_table(&mut self, array: usize, hash: usize) -> TableRef {
-        let mut table = Table::with_capacity(array, hash);
+        self.hold_table(Table::with_capacity(array, hash))
+    }
+
+    /// Hands `table` to the program, with the methods that every list has.
+    pub(crate) fn hold_table(&mut self, mut table: Table) -> TableRef {
         table.meta = Some(self.default_table_meta());
         let table = Tracked::new(RefCell::new(table));
         self.heap.track_table(&table);
@@ -932,12 +944,15 @@ impl Vm {
         let Some(meta) = &table.meta else {
             return true;
         };
+
         let Ok(meta) = (unsafe { meta.try_borrow_unguarded() }) else {
             return false;
         };
+
         if meta.lacks_flag(crate::table::ABSENT_NEWINDEX) {
             return true;
         }
+
         let (newindex_name, newindex_hash) = &self.newindex_key;
         meta.lacks_slowly(crate::table::ABSENT_NEWINDEX, newindex_name, *newindex_hash)
     }
@@ -1051,6 +1066,7 @@ impl Vm {
         }
 
         let is_outermost = self.native_depth == 0 && self.frames.is_empty();
+
         if is_outermost {
             self.heap.account.start();
         }
@@ -1175,6 +1191,7 @@ impl Vm {
         let Kind::Native(native) = function.kind() else {
             return false;
         };
+
         let native = (*native).clone();
 
         native
@@ -1206,9 +1223,11 @@ impl Vm {
         if self.native_depth >= MAX_NATIVE_DEPTH || self.protects(function) {
             return false;
         }
+
         let Kind::Native(native) = function.kind() else {
             return false;
         };
+
         let native = (*native).clone();
         self.sync_pc(pc + 1);
         self.native_depth += 1;
@@ -1221,13 +1240,16 @@ impl Vm {
             Returned::OnStack(produced) => self.settle_results(base, produced, base - 1, wanted),
             Returned::Values(results) => self.place_results(results, base - 1, wanted),
         });
+
         if let Err(error) = placed {
             self.failure = Some(error);
             return false;
         }
+
         if self.heap.account.is_over() {
             self.fuel = 0;
         }
+
         true
     }
 
@@ -1262,16 +1284,20 @@ impl Vm {
             Kind::Native(native) if native.quick.is_some() => (*native).clone(),
             _ => return false,
         };
+
         let Some(quick) = &native.quick else {
             return false;
         };
+
         self.stack[at + 4] = self.stack[at + 1].clone();
         self.stack[at + 5] = std::mem::take(&mut self.stack[at + 3]);
 
         let stepped = self.call_quick(&native, quick, at + 4, 2, at + 3, wanted);
+
         if !stepped {
             self.stack[at + 3] = self.stack[at + 5].clone();
         }
+
         stepped
     }
 
@@ -1290,11 +1316,13 @@ impl Vm {
             Kind::Table(table) => {
                 let table = table.borrow();
                 let meta = table.meta.as_ref()?.borrow();
+
                 if table.find_hashed(key, hash).is_some()
                     || meta.find_hashed(index_name, *index_hash).is_some()
                 {
                     return None;
                 }
+
                 meta.find_hashed(method_name, *method_hash)?.duplicate()
             }
             Kind::Str(_) => {
@@ -1303,9 +1331,11 @@ impl Vm {
             }
             _ => return None,
         };
+
         let Kind::Table(library) = library.kind() else {
             return None;
         };
+
         let library = library.borrow();
 
         library.find_hinted(key, hash, hint).map(Value::duplicate)
@@ -1316,9 +1346,11 @@ impl Vm {
         let Some(length) = plain_length(&self.stack[at..at + count]) else {
             return false;
         };
+
         if self.reserve(length).is_err() {
             return false;
         }
+
         let joined = concat_plain(&self.stack[at..at + count], length);
         self.stack[at].store(joined);
         true
@@ -1337,21 +1369,26 @@ impl Vm {
             let _marks = marks::enter(native, &self.stack[base..base + count]);
             quick(self, base, count)
         };
+
         let Ok(produced) = produced else {
             return false;
         };
+
         if produced == FALLBACK {
             return false;
         }
+
         if self
             .settle_results(base, produced, destination, wanted)
             .is_err()
         {
             return false;
         }
+
         if self.heap.account.is_over() {
             self.fuel = 0;
         }
+
         true
     }
 
@@ -1375,21 +1412,27 @@ impl Vm {
         } else {
             wanted as usize
         };
+
         self.ensure_stack(destination.max(base) + kept.max(produced) + 1)?;
+
         for offset in 0..kept {
             let value = if offset < produced {
                 std::mem::take(&mut self.stack[base + offset])
             } else {
                 Value::Nil
             };
+
             self.stack[destination + offset].store(value);
         }
+
         for offset in kept..produced {
             self.stack[base + offset].store(Value::Nil);
         }
+
         if wanted < 0 {
             self.top = destination + kept;
         }
+
         Ok(())
     }
 
@@ -1410,9 +1453,11 @@ impl Vm {
     ) -> Result<usize, Error> {
         let count = results.len();
         self.ensure_stack(base + count)?;
+
         for (slot, value) in self.stack[base..].iter_mut().zip(results) {
             slot.store(value);
         }
+
         Ok(count)
     }
 
@@ -1706,6 +1751,7 @@ impl Vm {
             *cell.borrow_mut() = Upvalue::Closed(value);
             self.open.pop();
         }
+
         self.track_open_top();
     }
 
@@ -1960,6 +2006,7 @@ impl Vm {
             Kind::Str(text) => Some(text.len() as i64),
             Kind::Table(table) => {
                 let table = unsafe { table.try_borrow_unguarded() }.ok()?;
+
                 let plain = match &table.meta {
                     None => true,
                     Some(meta) => {
@@ -1968,6 +2015,7 @@ impl Vm {
                             .lacks(crate::table::ABSENT_LEN, len_name, *len_hash)
                     }
                 };
+
                 plain.then(|| table.length())
             }
             _ => None,
@@ -2044,7 +2092,7 @@ impl Vm {
         if handler.is_nil() {
             let culprit = if event.is_bitwise() {
                 if let (Some(_), Some(_)) = coerced {
-                    return Err(Error::message("number has no integer representation"));
+                    return Err(Error::message(NO_INTEGER));
                 }
 
                 if left.to_number().is_none() {
@@ -2171,7 +2219,11 @@ impl Vm {
         };
 
         let proto = &frame.closure.proto;
-        let pc = frame.pc.saturating_sub(1);
+        let mut pc = frame.pc.saturating_sub(1);
+
+        if matches!(opcode(proto.code[pc]), OP_MMBIN | OP_MMBINI | OP_MMBINK) {
+            pc = pc.saturating_sub(1);
+        }
 
         match describe_register(proto, pc, register) {
             Some(text) => format!(" ({text})"),
@@ -2211,11 +2263,13 @@ impl Vm {
         self.hook = hook;
         self.watched = self.hook.is_some() && self.hook_mask.lines;
         self.jit = self.jit_allowed && !self.counts_only();
+
         self.fuel = if self.counts_only() {
             i64::from(self.hook_mask.count)
         } else {
             i64::MAX
         };
+
         self.hook_countdown = self.hook_mask.count;
         self.hook_line = None;
     }
@@ -2297,6 +2351,7 @@ impl Vm {
 
     pub(crate) fn call_site(&self) -> CallSite {
         let frame = self.frames.last();
+
         CallSite {
             proto: frame.map(|frame| frame.closure.proto.clone()),
             pc: frame.map_or(0, |frame| frame.pc),
@@ -2587,6 +2642,7 @@ impl Vm {
                     self.sync_pc(pc);
                     let ctx = crate::fast::Ctx::new(stop);
                     pc = crate::fast::run(self, &ctx);
+
                     if ctx.switched.get() {
                         self.sync_pc(pc);
                         continue 'frame;
@@ -2993,11 +3049,10 @@ impl Vm {
                         let result = match self.arithmetic(event, &x, &y) {
                             Ok(result) => result,
                             Err(Error::Native(message))
-                                if message.starts_with("attempt to")
-                                    && !message.contains("' with a '") =>
+                                if message == NO_INTEGER
+                                    || (message.starts_with("attempt to")
+                                        && !message.contains("' with a '")) =>
                             {
-                                let text = message.clone();
-
                                 let culprit_is_left = if event.is_bitwise() {
                                     left.to_integer().is_none()
                                 } else {
@@ -3012,7 +3067,11 @@ impl Vm {
                                     String::new()
                                 };
 
-                                fail!(format!("{}{}", text, suffix))
+                                fail!(if message == NO_INTEGER {
+                                    message.replacen("number", &format!("number{suffix}"), 1)
+                                } else {
+                                    format!("{message}{suffix}")
+                                })
                             }
                             Err(error) => attempt!(Err::<Value, Error>(error)),
                         };
@@ -3049,7 +3108,20 @@ impl Vm {
                             .filter(|_| !matches!(value.kind(), Kind::Str(_)))
                         {
                             Some(int) => Value::Int(!int),
-                            None => attempt!(self.arithmetic(Event::Bnot, &value, &value)),
+                            None => {
+                                self.sync_pc(pc);
+
+                                match self.arithmetic(Event::Bnot, &value, &value) {
+                                    Ok(result) => result,
+                                    Err(Error::Native(message))
+                                        if message.starts_with("attempt to") =>
+                                    {
+                                        let suffix = self.describe(arg_b(instruction));
+                                        fail!(format!("{}{}", message, suffix))
+                                    }
+                                    Err(error) => attempt!(Err::<Value, Error>(error)),
+                                }
+                            }
                         };
                     }
                     OP_NOT => {
@@ -3203,6 +3275,7 @@ impl Vm {
                         }
 
                         let left = self.stack[ra].clone();
+
                         let immediate = if arg_c(instruction) == 0 {
                             Value::Int(arg_sb(instruction))
                         } else {
@@ -3591,12 +3664,8 @@ impl Vm {
                         let table = table.clone();
                         let mut table = table.borrow_mut();
 
-                        for index in 1..=count {
-                            let _ = table.set(
-                                Value::Int((last + index) as i64),
-                                self.stack[ra + index].clone(),
-                            );
-                        }
+                        let values = self.stack[ra + 1..=ra + count].iter().cloned();
+                        table.set_list(last, values);
                     }
                     OP_CLOSURE => {
                         let child = proto.protos[arg_bx(instruction)].clone();
@@ -3625,6 +3694,7 @@ impl Vm {
 
                         let values: Vec<Value> = if arg_k(instruction) {
                             let packed = self.stack[base + arg_b(instruction)].clone();
+
                             let Some(table) = packed.table() else {
                                 fail!("vararg table has no proper 'n'");
                             };
@@ -3770,9 +3840,11 @@ impl Vm {
     #[inline(always)]
     pub(crate) fn return_quickly(&mut self, stop: usize, at: usize, has_value: bool) -> bool {
         let depth = self.frames.len();
+
         if depth <= stop + 1 {
             return false;
         }
+
         let frame = unsafe { self.frames.get_unchecked(depth - 1) };
 
         if frame.wanted > 1
@@ -3784,6 +3856,7 @@ impl Vm {
         }
 
         let (ret, wanted) = (frame.ret, frame.wanted);
+
         let count = if wanted < 0 {
             usize::from(has_value)
         } else {
@@ -3795,6 +3868,7 @@ impl Vm {
             self.frames.set_len(length);
             std::ptr::read(self.frames.as_ptr().add(length)).closure
         };
+
         unsafe { Rc::decrement_strong_count(Rc::into_raw(closure)) };
 
         if count == 1 {
@@ -3951,6 +4025,27 @@ const NAME_KINDS: [&CStr; 6] = [
     c"constant",
 ];
 
+const NO_INTEGER: &str = "number has no integer representation";
+const UNKNOWN_KEY: &str = "?";
+
+/// Names the key of `list[key]`: the text itself, or the variable that holds the key in brackets.
+fn describe_key(proto: &Proto, pc: usize, register: usize) -> String {
+    let Some(described) = describe_register(proto, pc, register) else {
+        return UNKNOWN_KEY.to_owned();
+    };
+
+    let (kind, name) = described
+        .split_once(' ')
+        .unwrap_or(("", described.as_str()));
+    let name = name.trim_matches('\'');
+
+    if kind == "constant" {
+        name.to_owned()
+    } else {
+        format!("[{name}]")
+    }
+}
+
 fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String> {
     if let Some(name) = proto.local_name(register, pc) {
         return Some(format!("local '{}'", String::from_utf8_lossy(name)));
@@ -4020,6 +4115,11 @@ fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String
             })
         }
         OP_GETFIELD => Some(format!("field '{}'", constant_name(arg_c(instruction))?)),
+        OP_GETTABLE => Some(format!(
+            "field '{}'",
+            describe_key(proto, at, arg_c(instruction))
+        )),
+        OP_GETI => Some(format!("field '[{}]'", arg_c(instruction))),
         OP_SELF => Some(format!("method '{}'", constant_name(arg_c(instruction))?)),
         OP_GETUPVAL => {
             let name = proto.upvalues.get(arg_b(instruction))?.name.as_ref()?;
@@ -4131,7 +4231,7 @@ pub fn arith(event: Event, left: &Value, right: &Value) -> Result<Option<Value>,
             if matches!(left.kind(), Kind::Int(_) | Kind::Float(_))
                 && matches!(right.kind(), Kind::Int(_) | Kind::Float(_))
             {
-                return Err(Error::message("number has no integer representation"));
+                return Err(Error::message(NO_INTEGER));
             }
 
             return Ok(None);
@@ -4354,6 +4454,7 @@ pub(crate) fn quick_arith(offset: u32, left: &Value, right: &Value) -> Option<Va
     }
 
     let (a, b) = Value::floats(left, right)?;
+
     match offset {
         ADD => Some(Value::Float(a + b)),
         SUB => Some(Value::Float(a - b)),

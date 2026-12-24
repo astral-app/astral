@@ -147,6 +147,12 @@ pub fn hash_bytes(bytes: &[u8]) -> u64 {
     finish(combine(hash, u64::from_le_bytes(tail)))
 }
 
+/// Where a key would be in the array part. Keys that can't be there get a place past any end.
+#[inline(always)]
+fn array_position(index: i64) -> usize {
+    usize::try_from((index as u64).wrapping_sub(1)).unwrap_or(usize::MAX)
+}
+
 fn normalized(key: &Value) -> Value {
     match key.kind() {
         Kind::Float(float) => match float_to_int(float) {
@@ -399,17 +405,17 @@ impl Table {
 
     #[inline(always)]
     pub(crate) fn array_get(&self, index: i64) -> Option<ManuallyDrop<Value>> {
-        self.array.peek((index as u64).wrapping_sub(1) as usize)
+        self.array.peek(array_position(index))
     }
 
     #[inline(always)]
     pub(crate) fn array_present(&self, index: i64) -> Option<ManuallyDrop<Value>> {
-        self.array.present((index as u64).wrapping_sub(1) as usize)
+        self.array.present(array_position(index))
     }
 
     #[inline(always)]
     pub(crate) fn array_store_scalar(&mut self, index: i64, value: &Value, plain: bool) -> bool {
-        let position = (index as u64).wrapping_sub(1) as usize;
+        let position = array_position(index);
 
         if position < self.array.len() {
             if !plain && self.array.is_nil_at(position) {
@@ -431,7 +437,7 @@ impl Table {
             return Err(value);
         }
 
-        let position = (index as u64).wrapping_sub(1) as usize;
+        let position = array_position(index);
 
         if position < self.array.len() {
             drop(self.array.replace(position, value));
@@ -566,6 +572,44 @@ impl Table {
         if let Some(slot) = self.slot(key, hash) {
             self.move_out(slot);
         }
+    }
+
+    /// Stores the values of a list as written, from the place after `last` on. Gaps stay in the
+    /// list, empty places at its end do not.
+    pub(crate) fn set_list(&mut self, last: usize, values: impl Iterator<Item = Value>) {
+        self.absent.set(0);
+        self.array.pad(last);
+
+        for (position, value) in (last..).zip(values) {
+            if position < self.array.len() {
+                drop(self.array.replace(position, value));
+                continue;
+            }
+
+            if !self.entries.is_empty() {
+                self.remove_entry(&Value::Int(position as i64 + 1));
+            }
+
+            self.array.push(value);
+        }
+
+        self.trim();
+
+        if !self.entries.is_empty() {
+            self.absorb();
+        }
+    }
+
+    /// Another table with the same keys and values, without the metatable.
+    pub(crate) fn duplicate(&self) -> Table {
+        let mut copy = Table::with_capacity(self.array.len(), self.entries.len() - self.holes);
+        copy.set_list(0, self.array.iter().map(|value| (*value).clone()));
+
+        for (key, value, hash) in &self.entries {
+            copy.set_hashed(key.clone(), *hash, value.clone());
+        }
+
+        copy
     }
 
     /// Takes the value and forgets the key too, so `next` never takes the slot for the key's place.

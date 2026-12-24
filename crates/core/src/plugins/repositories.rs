@@ -7,6 +7,7 @@ pub const SETTING: &str = "repositories";
 const MAX_REPOSITORIES: usize = 16;
 const MAX_URL: usize = 1024;
 const MAX_NAME: usize = 64;
+const OFFICIAL_NAME: &str = "astral";
 const FINGERPRINT_LENGTH: usize = 16;
 const KEY_BYTES: usize = 32;
 
@@ -50,9 +51,14 @@ pub fn key_label(key: &str) -> String {
 }
 
 fn clean_name(name: &str, url: &str) -> String {
-    let trimmed: String = name.trim().chars().take(MAX_NAME).collect();
+    let trimmed: String = name
+        .trim()
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(MAX_NAME)
+        .collect();
 
-    if !trimmed.is_empty() {
+    if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case(OFFICIAL_NAME) {
         return trimmed;
     }
 
@@ -127,6 +133,12 @@ pub fn removed(mut repositories: Vec<Repository>, url: &str) -> Vec<Repository> 
     repositories.retain(|repository| repository.url != url);
 
     repositories
+}
+
+pub fn trusts(repositories: &[Repository], source: &Repository) -> bool {
+    repositories
+        .iter()
+        .any(|repository| repository.url == source.url && repository.key == source.key)
 }
 
 pub fn trusted() -> Vec<Repository> {

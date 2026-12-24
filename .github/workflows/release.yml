@@ -157,9 +157,48 @@ jobs:
       ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
       ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
 
+  sign:
+    name: Sign the update recipes
+    needs: [label, build]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/download
+        with:
+          name: astral-cli-linux
+          path: ${{ runner.temp }}/astral-cli
+
+      - name: Sign the recipes phones build updates from
+        env:
+          ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.label.outputs.version }}
+        run: |-
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/astral-cli/astral"
+          if [ -z "$ASTRAL_SIGNING_KEY" ]; then
+            echo "::error::the release environment has no ASTRAL_SIGNING_KEY secret"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/astral-plugin-signing.pem"
+          umask 077
+          printf '%s\n' "$ASTRAL_SIGNING_KEY" > "$key"
+          gh release download "$TAG" --pattern '*.ipa-recipe' --dir recipes
+          ASTRAL_SIGNING_KEY_FILE="$key" "$RUNNER_TEMP/astral-cli/astral" ipa-recipe --sign recipes/*.ipa-recipe
+          rm "$key"
+          gh release upload "$TAG" --clobber recipes/*.sig
+
   publish:
     name: Publish the beta and feeds
-    needs: [label, tested, build, author-tools]
+    needs: [label, tested, build, sign, author-tools]
     runs-on: ubuntu-latest
     concurrency:
       group: pages

@@ -64,7 +64,7 @@ jobs:
       actions: read
     with:
       job-name: Build the iOS tweak and sideload IPA
-      wait-seconds: 780
+      force-hosted: true
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
@@ -75,7 +75,7 @@ jobs:
       actions: read
     with:
       job-name: Build the Android module and patched APKs
-      wait-seconds: 0
+      force-hosted: true
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
