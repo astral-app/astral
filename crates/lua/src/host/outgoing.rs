@@ -1,10 +1,12 @@
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
 use crate::api as lua;
 use crate::enums::Event;
 use crate::handle::Lua;
+use crate::host::send_budget::Budget;
 use crate::host::{self as host, Plugin};
 
 const IDENTIFY: i64 = 2;
@@ -14,6 +16,16 @@ const RESUME: i64 = 6;
 const HEARTBEAT: i64 = 1;
 const MAX_FRAME_BYTES: usize = 15 * 1024;
 
+const LATE_PRESENCE: &str = "a plugin's newest status waits: plugins sent too many";
+const DROPPED_FRAME: &str = "a plugin's gateway frame was dropped: plugins sent too many";
+
+enum Presence {
+    Discord,
+    Plugin(String),
+}
+
+static BUDGET: Mutex<Budget> = Mutex::new(Budget::new());
+static WAITING_PRESENCE: Mutex<Option<Presence>> = Mutex::new(None);
 static LAST_PRESENCE: Mutex<Option<Value>> = Mutex::new(None);
 static SENT_BY_PLUGINS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -198,7 +210,68 @@ pub fn process_outgoing_gateway(message: &[u8]) -> Option<String> {
     }
 }
 
+fn budget() -> MutexGuard<'static, Budget> {
+    BUDGET.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn waiting_presence() -> MutexGuard<'static, Option<Presence>> {
+    WAITING_PRESENCE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+fn log_limit(line: &str) {
+    crate::support::log::log(crate::support::log::INFO, "gateway", line);
+}
+
+fn send_presence(presence: Presence) -> bool {
+    match presence {
+        Presence::Discord => resend_now(),
+        Presence::Plugin(frame) => send_now(frame),
+    }
+}
+
+/// Sends a presence now, or the newest one as soon as plugins may send again.
+fn offer_presence(presence: Presence) -> bool {
+    let mut waiting = waiting_presence();
+
+    if waiting.is_some() {
+        *waiting = Some(presence);
+        return true;
+    }
+
+    let taken = budget().take_presence(Instant::now());
+
+    match taken {
+        Ok(()) => {
+            drop(waiting);
+            send_presence(presence)
+        }
+        Err(wait) => {
+            *waiting = Some(presence);
+            drop(waiting);
+            log_limit(LATE_PRESENCE);
+            send_waiting_presence_after(wait);
+            true
+        }
+    }
+}
+
+fn send_waiting_presence_after(wait: Duration) {
+    crate::support::executor::after(wait, || {
+        let presence = waiting_presence().take();
+
+        if let Some(presence) = presence {
+            offer_presence(presence);
+        }
+    });
+}
+
 pub fn resend_presence() -> bool {
+    last_presence().is_some() && offer_presence(Presence::Discord)
+}
+
+fn resend_now() -> bool {
     let Some(presence) = last_presence() else {
         return false;
     };
@@ -221,6 +294,21 @@ pub fn send(op: i64, data: &Value) -> Result<bool, String> {
         return Err("astral.gateway.send: frames are at most 15 KiB".into());
     }
 
+    if op == PRESENCE {
+        return Ok(offer_presence(Presence::Plugin(frame)));
+    }
+
+    let taken = budget().take(Instant::now());
+
+    if taken.is_err() {
+        log_limit(DROPPED_FRAME);
+        return Ok(false);
+    }
+
+    Ok(send_now(frame))
+}
+
+fn send_now(frame: String) -> bool {
     SENT_BY_PLUGINS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -231,7 +319,7 @@ pub fn send(op: i64, data: &Value) -> Result<bool, String> {
         sent_by_plugin(frame.as_bytes());
     }
 
-    Ok(sent)
+    sent
 }
 
 #[cfg(test)]

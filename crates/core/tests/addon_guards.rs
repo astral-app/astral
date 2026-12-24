@@ -7,7 +7,8 @@ use astral_core::lua::host::arrange;
 use serde_json::{Value, json};
 
 use super::support::{
-    self, developer_settings, eval, start_host, start_host_with_languages, stop_host, write,
+    self, developer_settings, eval, on, recorded, recorder, start_host, start_host_with_languages,
+    stop_host, write,
 };
 
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -223,5 +224,152 @@ fn endless_and_huge_queries_become_errors() {
         ),
         "3"
     );
+    stop_host();
+}
+
+fn heard(method: &str) -> std::sync::Arc<Mutex<Vec<Value>>> {
+    let calls = recorder();
+    let record = calls.clone();
+    on(method, move |arguments| {
+        record.lock().unwrap().push(arguments[0].clone());
+        json!(true)
+    });
+
+    calls
+}
+
+#[test]
+fn stopping_an_addon_undoes_what_it_switched_on() {
+    let _serial = serial();
+    let root = support::work("switches");
+    plugin(&root, "astral.first", "'audio', 'background'", "");
+    plugin(&root, "astral.second", "'audio', 'background'", "");
+    let awake = heard("keepAwake");
+    let rates = heard("setAudioRate");
+    let hidden = heard("privacyScreen");
+    start_host(&root, developer_settings(&root), None);
+
+    for (plugin, rate) in [("astral.first", 1.5), ("astral.second", 2.0)] {
+        eval(
+            plugin,
+            &format!("astral.ui.keep_awake(true) astral.media.set_audio_rate({rate})"),
+        );
+    }
+
+    eval("astral.second", "astral.ui.privacy_screen(true)");
+    lua_host::set_enabled("astral.second", false);
+    assert_eq!(recorded(&awake), [json!(true), json!(true)]);
+    assert_eq!(recorded(&rates), [json!(1.5), json!(2.0), json!(1.5)]);
+    assert_eq!(recorded(&hidden), [json!(true), json!(false)]);
+
+    lua_host::set_enabled("astral.first", false);
+    assert_eq!(recorded(&awake).last(), Some(&json!(false)));
+    assert_eq!(recorded(&rates).last(), Some(&json!(1.0)));
+    stop_host();
+}
+
+#[test]
+fn addons_share_a_budget_on_discords_connection() {
+    let _serial = serial();
+    let root = support::work("gateway-budget");
+    plugin(&root, "astral.eager", "'gateway.send'", "");
+    let frames = heard("sendGateway");
+    start_host(&root, developer_settings(&root), None);
+
+    let send = |op: u8, times: u8| {
+        eval(
+            "astral.eager",
+            &format!(
+                "local sent = 0 for step = 1, {times} do if astral.gateway.send({op}, {{ step = step }}) then sent = sent + 1 end end return sent"
+            ),
+        )
+    };
+
+    assert_eq!(send(3, 100), "100");
+    assert_eq!(recorded(&frames).len(), 20);
+    assert_eq!(send(4, 100), "40");
+    assert_eq!(recorded(&frames).len(), 60);
+    stop_host();
+}
+
+fn command_ids() -> Vec<(String, String)> {
+    let mut index = lua_host::http::HttpResponse {
+        status: 200,
+        headers: vec![("content-type".into(), "application/json".into())],
+        body: b"{}".to_vec(),
+    };
+
+    let asked = request("GET", "/api/v9/guilds/1/application-command-index", "");
+    lua_host::http::intercept_response(&asked, &mut index);
+    let listed: Value = serde_json::from_slice(&index.body).expect("commands");
+
+    listed["application_commands"]
+        .as_array()
+        .expect("commands")
+        .iter()
+        .filter(|command| command["name"] == "define")
+        .map(|command| {
+            (
+                command["description"].as_str().unwrap().to_owned(),
+                command["id"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn request(method: &str, path: &str, body: &str) -> lua_host::http::HttpRequest {
+    lua_host::http::HttpRequest {
+        method: method.into(),
+        url: format!("https://discord.com{path}"),
+        path: path.into(),
+        headers: vec![("content-type".into(), "application/json".into())],
+        body: body.as_bytes().to_vec(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_picked_command_runs_when_two_addons_share_its_name() {
+    let _serial = serial();
+    let root = support::work("same-command");
+
+    for identifier in ["astral.first", "astral.second"] {
+        plugin(
+            &root,
+            identifier,
+            "'commands'",
+            &format!(
+                "runs = 0 typed = 0 astral.commands.register({{ name = 'define', description = '{identifier}', options = {{ {{ name = 'word', type = 'string', autocomplete = fn() typed = typed + 1 return {{}} end }} }}, execute = fn() runs = runs + 1 end }})"
+            ),
+        );
+    }
+
+    start_host(&root, developer_settings(&root), None);
+    let listed = command_ids();
+    assert_eq!(listed.len(), 2);
+
+    for (identifier, id) in &listed {
+        for kind in [2, 4] {
+            let payload = json!({
+                "type": kind,
+                "application_id": "1000000000000000001",
+                "channel_id": "100000000000000002",
+                "data": {
+                    "id": id,
+                    "name": "define",
+                    "options": [{ "name": "word", "type": 3, "value": "a", "focused": true }],
+                },
+            });
+            let mut request = request("POST", "/api/v9/interactions", &payload.to_string());
+            assert!(
+                lua_host::http::intercept_request(&mut request)
+                    .response
+                    .is_some()
+            );
+        }
+
+        assert_eq!(eval(identifier, "return runs .. ' ' .. typed"), "1 1");
+    }
+
     stop_host();
 }
