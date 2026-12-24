@@ -56,6 +56,10 @@ CI builds the iOS tweak and the Android module only when a file they are made of
 
 Linker flags for the library belong in `apps/android/native/build.rs`. In `RUSTFLAGS` they are part of every crate's cache key: one new linker flag there made every CI run compile all 380 crates again, four minutes each, until the cache got a new name.
 
+## Discord builds for releases
+
+Releases patch the last Discord build that passed astral's compatibility scan, not the newest upload. `packages/release/discord-ios.toml` names the iPhone build and `discord-pin.yml` moves it. `packages/release/discord-android.toml` names the Android build; the compatibility scan moves it with `astral android pin` when a newer alpha is supported, and `astral android download --channel pinned` downloads it. To ship a build the scan refused, edit `version` by hand. The scan never moves it back. Android refuses to install an older Discord over a newer one, so a lower number only helps new installs until the next build passes.
+
 ## Release natives
 
 With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.

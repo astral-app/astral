@@ -25,10 +25,11 @@ const ABIS: [(&str, &str); 2] = [
 const USAGE: &str = "usage: astral android <command>
   build [--abi <abi>] [--native <directory>] [--output <directory>] [--slim] [<Discord APK>...]
   deploy --device <adb serial> --mode <module|sideload> <APK>...
-  download [--channel alpha] [--output <directory>]
+  download [--channel alpha|pinned] [--output <directory>]
+  pin <android-compat.toml>
   symbolicate [--library <unstripped libastral.so>] <report>
   verify <APK>...
-  version [--channel alpha]";
+  version [--channel alpha|pinned]";
 
 const TRACKER: &str = "https://tracker.vendetta.rocks/tracker";
 
@@ -405,7 +406,71 @@ fn tracker_get(url: &str) -> Result<crate::http::Response, String> {
     Err(last)
 }
 
+const PINNED: &str = "pinned";
+
+#[derive(serde::Deserialize)]
+struct Pin {
+    channel: String,
+    version: i64,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Scan {
+    #[serde(default)]
+    channel: String,
+    #[serde(default)]
+    version_code: i64,
+    supported: bool,
+}
+
+fn pin_path() -> PathBuf {
+    repo::path(&["packages", "release", "discord-android.toml"])
+}
+
+fn parse_pin(source: &str) -> Result<Pin, String> {
+    toml::from_str(source).map_err(|error| format!("discord-android.toml: {error}"))
+}
+
+pub fn pin_after_scan(pin: &str, scan: &str) -> Result<Option<String>, String> {
+    let pinned = parse_pin(pin)?;
+    let scan: Scan =
+        toml::from_str(scan).map_err(|error| format!("read the Android scan: {error}"))?;
+    let newer = scan.channel == pinned.channel && scan.version_code > pinned.version;
+
+    Ok((scan.supported && newer).then(|| {
+        format!(
+            "channel = \"{}\"\nversion = {}\n",
+            scan.channel, scan.version_code
+        )
+    }))
+}
+
+fn pin(arguments: &[String]) -> Result<(), String> {
+    let [scan] = arguments else {
+        return Err(USAGE.into());
+    };
+
+    let path = pin_path();
+    let current = repo::read(&path)?;
+
+    match pin_after_scan(&current, &repo::read(Path::new(scan))?)? {
+        Some(updated) => {
+            std::fs::write(&path, &updated)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            println!("Releases move to Discord {}", parse_pin(&updated)?.version);
+        }
+        None => println!("Releases stay on Discord {}", parse_pin(&current)?.version),
+    }
+
+    Ok(())
+}
+
 pub fn version_code(channel: &str) -> Result<i64, String> {
+    if channel == PINNED {
+        return Ok(parse_pin(&repo::read(&pin_path())?)?.version);
+    }
+
     let index: Value = tracker_get(&format!("{TRACKER}/index"))
         .map_err(|error| format!("read the Discord APK index: {error}"))
         .and_then(crate::http::text)
@@ -578,6 +643,7 @@ fn version(arguments: &[String]) -> Result<(), String> {
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("symbolicate") => crate::android_symbols::run(&arguments[1..]),
+        Some("pin") => pin(&arguments[1..]),
         Some("verify") => verify_release(&arguments[1..]),
         Some("version") => version(&arguments[1..]),
         Some("build") => build(&arguments[1..]),
