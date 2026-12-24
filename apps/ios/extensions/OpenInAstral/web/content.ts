@@ -2,7 +2,7 @@ import { ask, type LoginSession, type LoginStatus, type PageAction } from './mes
 
 const LOGIN_STORAGE_KEY = 'browserLogin';
 const RETURN_FALLBACK_DELAY = 1500;
-const LINK_SCAN_DELAY = 50;
+const DISCORD_HOST = /(?:^|\.)discord\.(?:com|gg)$/i;
 
 let browserLogin: LoginSession | null = null;
 let discordPage = false;
@@ -231,21 +231,38 @@ async function checkUrl() {
 	if (action.banner) showBanner(action.open);
 }
 
-const handledLinks = new WeakSet<HTMLAnchorElement>();
-let linksScheduled = false;
+type TouchedLink = { href: string; open: string | null | undefined; answer: Promise<string | null> };
 
-async function handleLinks() {
-	const anchors = [...document.querySelectorAll('a')].filter(anchor => anchor.href && !handledLinks.has(anchor));
-	if (anchors.length === 0) return;
-	anchors.forEach(anchor => handledLinks.add(anchor));
-	const opens = await ask<(string | null)[]>({ op: 'links', urls: anchors.map(anchor => anchor.href) });
-	anchors.forEach((anchor, index) => {
-		const open = opens[index];
-		if (!open) return;
-		anchor.addEventListener('click', event => {
-			event.preventDefault();
-			window.location.href = open;
-		});
+let touchedLink: TouchedLink | null = null;
+
+function discordLink(event: Event): string | null {
+	const anchor = event.composedPath().find(target => target instanceof HTMLAnchorElement);
+	return anchor && DISCORD_HOST.test(anchor.hostname) ? anchor.href : null;
+}
+
+function touchLink(href: string): TouchedLink {
+	const answer = ask<(string | null)[]>({ op: 'links', urls: [href] }).then(([open]) => open ?? null, () => null);
+	const touched: TouchedLink = { href, open: undefined, answer };
+	void answer.then(open => {
+		touched.open = open;
+	});
+	return touched;
+}
+
+function prepareLink(event: Event) {
+	const href = discordLink(event);
+	touchedLink = href ? touchLink(href) : null;
+}
+
+function openLink(event: MouseEvent) {
+	const href = discordLink(event);
+	if (!href || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+	const touched = touchedLink?.href === href ? touchedLink : touchLink(href);
+	touchedLink = null;
+	if (touched.open === null) return;
+	event.preventDefault();
+	void touched.answer.then(open => {
+		window.location.href = open ?? href;
 	});
 }
 
@@ -258,28 +275,15 @@ function watchUrl() {
 	}).observe(document, { subtree: true, childList: true });
 }
 
-function scheduleLinks() {
-	if (linksScheduled) return;
-	linksScheduled = true;
-	setTimeout(() => {
-		linksScheduled = false;
-		void handleLinks();
-	}, LINK_SCAN_DELAY);
-}
-
 function watchLinks() {
-	document.addEventListener('readystatechange', () => {
-		if (document.readyState === 'complete') scheduleLinks();
-	});
-	new MutationObserver(() => {
-		if (document.readyState === 'complete') scheduleLinks();
-	}).observe(document.documentElement, { childList: true, subtree: true });
-	if (document.readyState === 'complete') scheduleLinks();
+	window.addEventListener('pointerdown', prepareLink, { capture: true, passive: true });
+	window.addEventListener('click', openLink, { capture: true });
 }
 
 async function start() {
-	watchUrl();
 	watchLinks();
+	if (!DISCORD_HOST.test(window.location.hostname)) return;
+	watchUrl();
 	discordPage = await ask<boolean>({ op: 'discord_page', url: window.location.href });
 	await captureLogin();
 	if (!browserLogin) await restoreLogin();
