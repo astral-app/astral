@@ -60,7 +60,9 @@ fn a_word_offers_what_is_in_scope() {
     let source = "local first = 1\nlocal fn run(amount)\n\tlocal inside = 2\n\tfor index = 1, 2 do\n\t\t|\n\tend\nend\nlocal later = 3\n";
     has(
         source,
-        &["first", "run", "amount", "inside", "index", "astral", "string", "return"],
+        &[
+            "first", "run", "amount", "inside", "index", "astral", "string", "return",
+        ],
     );
     lacks(source, &["later"]);
     lacks(
@@ -71,15 +73,9 @@ fn a_word_offers_what_is_in_scope() {
         "local fn run(amount)\n\tlocal inside = 1\n\t|\nend\n",
         &["amount", "inside"],
     );
-    lacks(
-        "if a then local inside = 1 else | end",
-        &["inside"],
-    );
+    lacks("if a then local inside = 1 else | end", &["inside"]);
     has("local long_name = 1\nif lon|", &["long_name"]);
-    has(
-        "match x do\ncase { author } then\n\tau|\nend",
-        &["author"],
-    );
+    has("match x do\ncase { author } then\n\tau|\nend", &["author"]);
     assert!(labels("local fi|").is_empty());
     assert!(labels("local x = 12|").is_empty());
     assert!(labels("-- a word|\nprint(1)").is_empty());
@@ -90,13 +86,25 @@ fn a_word_offers_what_is_in_scope() {
 fn a_dot_offers_the_fields_of_what_stands_before_it() {
     let user = "local user = astral.discord.user('1')\n";
     has(&format!("{user}user.|"), &["global_name", "username"]);
-    has(&format!("{user}if user then\n\tprint(user.gl|\nend"), &["global_name"]);
+    has(
+        &format!("{user}if user then\n\tprint(user.gl|\nend"),
+        &["global_name"],
+    );
     has("astral.|", &["ui", "discord"]);
     has("astral.discord.us|\nlocal x = 1", &["user"]);
     has("local discord = astral.discord\ndiscord.|", &["user"]);
-    has("local box = { width = 1, label = 'a' }\nbox.|", &["width", "label"]);
-    has("local M = {}\nfn M.pick() end\nM.count = 1\nM.|", &["pick", "count"]);
-    has("astral.events.on(astral.Event.MessageCreate, fn(event)\n\tevent.|\nend)", &["message_id", "mentioned"]);
+    has(
+        "local box = { width = 1, label = 'a' }\nbox.|",
+        &["width", "label"],
+    );
+    has(
+        "local M = {}\nfn M.pick() end\nM.count = 1\nM.|",
+        &["pick", "count"],
+    );
+    has(
+        "astral.events.on(astral.Event.MessageCreate, fn(event)\n\tevent.|\nend)",
+        &["message_id", "mentioned"],
+    );
 }
 
 #[test]
@@ -110,10 +118,19 @@ fn a_colon_offers_methods() {
 #[test]
 fn a_test_tells_the_record() {
     let records = "record Reply { id: string }\nlocal x = f()\n";
-    has(&format!("{records}if x is Reply then\n\tprint(x.|)\nend"), &["id"]);
+    has(
+        &format!("{records}if x is Reply then\n\tprint(x.|)\nend"),
+        &["id"],
+    );
     has(&format!("{records}if x is Reply then\n\tx.|\nend"), &["id"]);
-    has(&format!("{records}match x do\ncase is Reply then\n\tprint(x.|)\nend"), &["id"]);
-    has(&format!("{records}match x do\ncase {{ a is Reply }} then\n\tprint(a.|)\nend"), &["id"]);
+    has(
+        &format!("{records}match x do\ncase is Reply then\n\tprint(x.|)\nend"),
+        &["id"],
+    );
+    has(
+        &format!("{records}match x do\ncase {{ a is Reply }} then\n\tprint(a.|)\nend"),
+        &["id"],
+    );
 }
 
 #[test]
@@ -146,7 +163,8 @@ fn a_call_shows_its_parameters() {
     assert_eq!(found.active, 1);
     assert!(found.parameters[0].starts_with("key"), "{found:?}");
 
-    let found = helped("local fn add(left: number, right)\nend\nadd({ 1, 2 }, |\nlocal x = 1").unwrap();
+    let found =
+        helped("local fn add(left: number, right)\nend\nadd({ 1, 2 }, |\nlocal x = 1").unwrap();
     assert_eq!(found.name, "add");
     assert_eq!(found.parameters, ["left: number", "right"]);
     assert_eq!(found.active, 1);

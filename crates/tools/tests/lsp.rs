@@ -43,7 +43,8 @@ fn reports_pluto_syntax_errors_with_their_line() {
 
 #[test]
 fn every_mistake_is_underlined_at_its_word() {
-    let source = "local a = = 1\nlocal b = 2\nlocal c = )\nlocal d = 4\nif d goes\n\tprint(d)\nend\n";
+    let source =
+        "local a = = 1\nlocal b = 2\nlocal c = )\nlocal d = 4\nif d goes\n\tprint(d)\nend\n";
     let marked: Vec<(usize, &str)> = diagnostics(source, &lint_entries())
         .iter()
         .filter(|problem| problem.severity == Severity::Error)

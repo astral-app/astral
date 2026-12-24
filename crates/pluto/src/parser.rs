@@ -971,9 +971,7 @@ impl<'s> Parser<'s> {
 
             if info == -2 {
                 let name = self.text(varname);
-                return Err(
-                    self.name_error(varname, &format!("variable '{name}' not declared"))
-                );
+                return Err(self.name_error(varname, &format!("variable '{name}' not declared")));
             }
 
             self.build_global(varname, var)?;

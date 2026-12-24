@@ -474,7 +474,10 @@ impl Library {
                 break;
             };
 
-            found.extend(own.iter().map(|(name, value)| (name.clone(), value.clone())));
+            found.extend(
+                own.iter()
+                    .map(|(name, value)| (name.clone(), value.clone())),
+            );
 
             let Some(parent) = self.parents.get(class) else {
                 break;

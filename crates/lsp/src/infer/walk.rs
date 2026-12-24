@@ -733,12 +733,9 @@ impl<'s, 't> Walker<'s, 't> {
                 self.block(body);
             }
 
-            fits_anything |= condition.is_none()
-                && patterns.iter().any(|pattern| pattern.kind() == "wildcard");
-            sides.push((
-                std::mem::replace(&mut self.env, before.clone()),
-                self.ended,
-            ));
+            fits_anything |=
+                condition.is_none() && patterns.iter().any(|pattern| pattern.kind() == "wildcard");
+            sides.push((std::mem::replace(&mut self.env, before.clone()), self.ended));
             self.ended = false;
         }
 

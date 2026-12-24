@@ -29,9 +29,9 @@ use crate::framing::{frame, read_message};
 use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
 use crate::infer::{infer, possible_problems};
 use crate::navigation::{Context, Location, Target, definition, references, renamable, target_at};
+use crate::permissions::manifest_permissions;
 use crate::reach::reach_text;
 use crate::settings_keys::Keys;
-use crate::permissions::manifest_permissions;
 use crate::workspace::{Files, lua_files, path_of, plugin_root, source_texts, uri_of};
 
 const MAIN_MODULE: &str = "main";
