@@ -38,11 +38,17 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 
 ## The astral CLI
 
-`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have, so it is shared only when it does not.
+`cli.yml` builds the CLI for every push to `main` right away, outside the CI queue, so website deploys and betas find it while CI still waits for the push before. CI calls the same workflow and takes a finished build from the cache on any runner.
+
+`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have. It is then stored under that glibc's version, and only jobs on such a runner take it.
 
 ## Author tools
 
 `author-tools.yml` builds `astral` and `astral-dev` for Linux and macOS after each push, which keeps its caches warm. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of the two fails, the beta ships without it.
+
+## Phone apps
+
+CI builds the iOS tweak and the Android module only when a file they are made of changed: their crates (read from the manifests with `cli-key/closure.rs`), the assets and SDK files those crates embed, the packaging code, the build settings, the CI images, or the jobs themselves. The nightly run on `main` always builds both. `ci_builds_the_phone_apps_for_every_file_compiled_into_them` fails when an embedded file is missing from the list in `ci.yml`.
 
 ## Android native library
 
