@@ -12,17 +12,22 @@ async function unpacked(link: string): Promise<unknown> {
 	return JSON.parse(text);
 }
 
+const DEMO = {
+	title: 'demo',
+	source: 'require("lib.util")',
+	modules: { 'lib/util.lua': 'return 1' },
+};
+
 describe('studioLink', () => {
 	test('packs the plugin into the simulator page of the given studio', async () => {
 		const link = await studioLink(
 			'/studio/phone',
-			'demo',
-			'print(1)',
+			DEMO,
 			'http://localhost:5179/',
 		);
 
 		expect(link.startsWith('http://localhost:5179/studio/phone#p=')).toBe(true);
-		expect(await unpacked(link)).toEqual({ title: 'demo', source: 'print(1)' });
+		expect(await unpacked(link)).toEqual(DEMO);
 	});
 });
 
