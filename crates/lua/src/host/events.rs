@@ -711,7 +711,7 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
             if lua.is_table(-1)
                 && let Some(mut replaced) = lua.to_json(-1, 0)
             {
-                crate::json::restore_nulls(&envelope["d"], &mut replaced);
+                crate::json::restore_shape(&envelope["d"], &mut replaced);
                 raw = (replaced.is_object())
                     .then(|| replaced.to_string())
                     .filter(|text| text.len() > LAZY_PAYLOAD_BYTES);

@@ -128,7 +128,7 @@ fn draw(plugin: *mut Plugin, layer: u64, message: &Fields, channel: &Value) -> O
         .flatten()
         .filter(Value::is_object);
     lua.set_top(top);
-    crate::json::restore_nulls(&current, answer.as_mut()?);
+    crate::json::restore_shape(&current, answer.as_mut()?);
 
     let Some(Value::Object(mut fields)) = answer else {
         return None;

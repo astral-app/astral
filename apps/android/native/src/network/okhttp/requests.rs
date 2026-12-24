@@ -6,10 +6,13 @@ use jni::objects::{JClass, JObject, JValue};
 use crate::phoenix::classes::{self, local};
 use crate::runtime::{java, reflection};
 
+use super::bodies::fill_body;
 use super::headers::new_headers;
 use super::shape;
 use super::shape::string_class;
 use super::urls::url_like;
+
+const PLACEHOLDER: &str = "x";
 
 fn body_factory_matches(env: &mut Env, method: &JObject, body_type: &JClass) -> Result<bool> {
     let string = string_class(env)?;
@@ -87,12 +90,9 @@ fn body_factory<'local>(
     Err(reflection::missing("Phoenix's request body factory"))
 }
 
-fn request_body<'local>(
-    env: &mut Env<'local>,
-    body_type: &JClass,
-    content: &str,
-) -> Result<JObject<'local>> {
-    let (owner, factory) = body_factory(env, body_type)?;
+fn text_body<'local>(env: &mut Env<'local>, content: &str) -> Result<JObject<'local>> {
+    let body_type = reflection::field_type(env, shape()?.request_body.as_obj())?;
+    let (owner, factory) = body_factory(env, &body_type)?;
     let string = string_class(env)?;
     let content = java::string(env, content)?;
     let mut arguments = Vec::new();
@@ -110,13 +110,40 @@ fn request_body<'local>(
     reflection::invoke(env, &factory, &owner, &references)
 }
 
+pub(super) fn request_body<'local>(
+    env: &mut Env<'local>,
+    content: &[u8],
+) -> Result<JObject<'local>> {
+    if let Ok(text) = std::str::from_utf8(content) {
+        return text_body(env, text);
+    }
+
+    let body = text_body(env, &PLACEHOLDER.repeat(content.len()))?;
+    fill_body(env, &body, content)?;
+
+    Ok(body)
+}
+
+fn changed_body<'local>(
+    env: &mut Env<'local>,
+    sent: &JObject,
+    sent_bytes: &[u8],
+    changed: &[u8],
+) -> Result<JObject<'local>> {
+    if sent_bytes == changed {
+        return env.new_local_ref(sent);
+    }
+
+    request_body(env, changed)
+}
+
 pub(super) fn new_request<'local>(
     env: &mut Env<'local>,
     template: &JObject,
     address: &str,
     method: &str,
     headers: &[(String, String)],
-    body: Option<&str>,
+    body: &JObject,
 ) -> Result<JObject<'local>> {
     let shape = shape()?;
     let classes = classes::classes()?;
@@ -126,11 +153,6 @@ pub(super) fn new_request<'local>(
     let header_object = new_headers(env, headers)?;
     let headers_type = reflection::class_of(env, &header_object)?;
     let body_type = reflection::field_type(env, shape.request_body.as_obj())?;
-
-    let body = match body {
-        Some(body) => request_body(env, &body_type, body)?,
-        None => JObject::null(),
-    };
 
     let string = string_class(env)?;
     let map = env.find_class(jni::jni_str!("java/util/Map"))?;
@@ -165,7 +187,7 @@ pub(super) fn new_request<'local>(
             } else if reflection::same(env, parameter, &headers_type)? {
                 env.new_local_ref(&header_object)?
             } else if reflection::same(env, parameter, &body_type)? {
-                env.new_local_ref(&body)?
+                env.new_local_ref(body)?
             } else if reflection::assignable(env, &map, parameter)? {
                 env.new_object(
                     jni::jni_str!("java/util/LinkedHashMap"),
@@ -190,6 +212,7 @@ pub(super) fn rebuilt_request<'local>(
     env: &mut Env<'local>,
     request: &JObject,
     changed: &HttpRequest,
+    sent_bytes: &[u8],
 ) -> Result<JObject<'local>> {
     let shape = shape()?;
     let template = reflection::get(env, shape.request_url.as_obj(), request)?;
@@ -198,8 +221,8 @@ pub(super) fn rebuilt_request<'local>(
         return Err(reflection::missing("Phoenix request URL"));
     }
 
-    let body = String::from_utf8_lossy(&changed.body).into_owned();
-    let body = (!body.is_empty()).then_some(body.as_str());
+    let sent = reflection::get(env, shape.request_body.as_obj(), request)?;
+    let body = changed_body(env, &sent, sent_bytes, &changed.body)?;
 
     new_request(
         env,
@@ -207,6 +230,6 @@ pub(super) fn rebuilt_request<'local>(
         &changed.url,
         &changed.method,
         &changed.headers,
-        body,
+        &body,
     )
 }

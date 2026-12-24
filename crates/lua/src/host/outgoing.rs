@@ -118,8 +118,9 @@ pub(crate) fn run_event_subscribers(event: Event, op: i64, data: Value) -> Outco
             }
 
             if lua.is_table(-1)
-                && let Some(replaced) = lua.to_json(-1, 0)
+                && let Some(mut replaced) = lua.to_json(-1, 0)
             {
+                crate::json::restore_shape(&current, &mut replaced);
                 current = replaced;
                 changed = true;
                 replaced_by = Some(identifier.to_owned());
