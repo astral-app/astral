@@ -3061,3 +3061,14 @@ base = "bundles/campfire/"
 [[bundles.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[bundles]]
+id = "fair-dinkum"
+name = "Fair Dinkum"
+version = "0.0.1"
+description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
+base = "bundles/fair-dinkum/"
+
+[[bundles.authors]]
+name = "adrian"
+id = "224617799434108928"

@@ -1,0 +1,9 @@
+id = "fair-dinkum"
+name = "Fair Dinkum"
+description = "A tinnie for ya messages, the esky lid for mute, a blowfly on the way out and a kookaburra laughin' at ya when the phone rings."
+version = "0.0.1"
+volume = 0.8
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
