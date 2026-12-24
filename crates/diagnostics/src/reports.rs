@@ -132,6 +132,10 @@ fn normalized(saved: &Value) -> Option<Value> {
         report.insert("issue".into(), issue);
     }
 
+    if let Some(fix) = fix_of(saved.get("fixed")) {
+        report.insert("fixed".into(), fix);
+    }
+
     report.insert("environment".into(), environment(saved.get("environment")));
     Some(Value::Object(report))
 }
@@ -144,6 +148,52 @@ fn issue_link(value: Option<&Value>) -> Option<Value> {
         .and_then(Value::as_str)
         .filter(|url| url.starts_with("https://github.com/"))?;
     Some(json!({ "number": number, "url": url }))
+}
+
+fn fix_of(value: Option<&Value>) -> Option<Value> {
+    let value = value?;
+    let version = clean(value.get("version")).filter(|version| release(version).is_some())?;
+    let mut fix = json!({ "version": version });
+
+    if let Some(addon) = clean(value.get("addon")).filter(|addon| !addon.is_empty()) {
+        fix["addon"] = json!(addon);
+    }
+
+    Some(fix)
+}
+
+fn release(version: &str) -> Option<Vec<u64>> {
+    version.split('.').map(|part| part.parse().ok()).collect()
+}
+
+fn ran_version(environment: &Value, addon: Option<&str>) -> Option<String> {
+    let Some(addon) = addon else {
+        return environment.get("astral")?.as_str().map(str::to_owned);
+    };
+
+    environment
+        .get("plugin_versions")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|entry| entry.split_once('@'))
+        .find(|(id, _)| *id == addon)
+        .map(|(_, version)| version.to_owned())
+}
+
+/// Whether a version is the fixed one or a later one.
+pub fn has_fix(version: &str, fix: &Value) -> bool {
+    let fixed = fix.get("version").and_then(Value::as_str).and_then(release);
+
+    release(version)
+        .zip(fixed)
+        .is_some_and(|(version, fixed)| version >= fixed)
+}
+
+/// Whether a crash happened on a version that already had the fix recorded for it.
+pub fn happened_with_fix(environment: &Value, fix: &Value) -> bool {
+    ran_version(environment, fix.get("addon").and_then(Value::as_str))
+        .is_some_and(|version| has_fix(&version, fix))
 }
 
 fn save(file: &Path, reports: Vec<Value>) -> bool {
@@ -175,7 +225,7 @@ pub fn list() -> Vec<Value> {
     guard.as_deref().map(load).unwrap_or_default()
 }
 
-pub fn mark_sent(fingerprint: &str, issue: Option<&Value>) -> bool {
+pub fn mark_sent(fingerprint: &str, issue: Option<&Value>, fixed: Option<&Value>) -> bool {
     let guard = FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
     let Some(file) = guard.as_ref() else {
@@ -183,21 +233,27 @@ pub fn mark_sent(fingerprint: &str, issue: Option<&Value>) -> bool {
     };
 
     let mut reports = load(file);
+    let mut found = false;
 
-    let Some(report) = reports
+    for report in reports
         .iter_mut()
-        .find(|report| report.get("fingerprint").and_then(Value::as_str) == Some(fingerprint))
-    else {
-        return false;
-    };
+        .filter(|report| report.get("fingerprint").and_then(Value::as_str) == Some(fingerprint))
+        .filter_map(Value::as_object_mut)
+    {
+        found = true;
+        report.insert("sent".into(), json!(true));
 
-    report["sent"] = json!(true);
+        if let Some(issue) = issue_link(issue) {
+            report.insert("issue".into(), issue);
+        }
 
-    if let Some(issue) = issue_link(issue) {
-        report["issue"] = issue;
+        match fix_of(fixed) {
+            Some(fix) => report.insert("fixed".into(), fix),
+            None => report.remove("fixed"),
+        };
     }
 
-    save(file, reports)
+    found && save(file, reports)
 }
 
 pub fn clear() -> bool {
@@ -222,6 +278,16 @@ pub fn add(report: &Value) -> bool {
         Some(exit) => existing.get("exit") == Some(exit),
         None => existing.get("fingerprint") == report.get("fingerprint"),
     };
+
+    let came_back = |existing: &Value| {
+        report.get("exit").is_none()
+            && duplicate(existing)
+            && existing
+                .get("fixed")
+                .is_some_and(|fix| happened_with_fix(&report["environment"], fix))
+    };
+
+    reports.retain(|existing| !came_back(existing));
 
     if reports.iter().any(duplicate) {
         return false;
