@@ -219,13 +219,17 @@ fn counterpart<'a>(original: &'a [Value], position: usize, item: &Value) -> Opti
         .or_else(|| original.iter().find(|before| before.get("id") == Some(id)))
 }
 
-/// Puts back the nulls of `original` that Lua cannot hold, so fields a plugin does not know stay.
-pub(crate) fn restore_nulls(original: &Value, changed: &mut Value) {
+fn is_empty_object(value: &Value) -> bool {
+    value.as_object().is_some_and(Map::is_empty)
+}
+
+/// Puts back what a Lua table cannot hold of `original`: its nulls, and that an empty list is a list.
+pub(crate) fn restore_shape(original: &Value, changed: &mut Value) {
     match (original, changed) {
         (Value::Object(original), Value::Object(changed)) => {
             for (key, before) in original {
                 match changed.get_mut(key) {
-                    Some(item) => restore_nulls(before, item),
+                    Some(item) => restore_shape(before, item),
                     None if before.is_null() => {
                         changed.insert(key.clone(), Value::Null);
                     }
@@ -236,9 +240,12 @@ pub(crate) fn restore_nulls(original: &Value, changed: &mut Value) {
         (Value::Array(original), Value::Array(changed)) => {
             for (position, item) in changed.iter_mut().enumerate() {
                 if let Some(before) = counterpart(original, position, item) {
-                    restore_nulls(before, item);
+                    restore_shape(before, item);
                 }
             }
+        }
+        (Value::Array(_), changed) if is_empty_object(changed) => {
+            *changed = Value::Array(Vec::new());
         }
         _ => {}
     }

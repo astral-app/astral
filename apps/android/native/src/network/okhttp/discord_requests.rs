@@ -11,7 +11,7 @@ use crate::runtime::{java, reflection};
 use super::bodies::body_text;
 use super::headers::request_headers;
 use super::interceptor::logged;
-use super::requests::new_request;
+use super::requests::{new_request, request_body};
 use super::responses::read_response;
 use super::{API_PREFIX, DROPPED_TEMPLATE_HEADERS, NOT_READY, TEMPLATE, Template, shape};
 
@@ -146,14 +146,14 @@ fn execute_discord_request(
 
     let address = format!("{base}{path}");
     let headers = template_headers(env, template.request.as_obj(), body)?;
-    let request = new_request(
-        env,
-        &template_url,
-        &address,
-        method,
-        &headers,
-        (!body.is_empty()).then_some(body),
-    )?;
+
+    let content = if body.is_empty() {
+        JObject::null()
+    } else {
+        request_body(env, body.as_bytes())?
+    };
+
+    let request = new_request(env, &template_url, &address, method, &headers, &content)?;
     let call = new_call(env, &template, &request)?;
     let call_class = local(env, &template.call_class)?;
     let execute = execute_method(env, &call_class)?;

@@ -1229,6 +1229,7 @@ fn parsed_host_request(frame: &[u8]) -> Option<HttpRequest> {
         path: parsed.path,
         headers: parsed.headers,
         body: parsed.body,
+        ..HttpRequest::default()
     })
 }
 
@@ -1287,6 +1288,7 @@ pub fn answered_get_url(url: &str) -> Option<String> {
         path,
         headers: Vec::new(),
         body: Vec::new(),
+        ..HttpRequest::default()
     };
 
     let decision = crate::lua::host::http::intercept_request(&mut request);
@@ -1315,6 +1317,7 @@ pub fn intercept_host_request(frame: &[u8]) -> Option<Vec<u8>> {
                 .into_iter()
                 .filter(|(name, _)| !SINK_DROPPED_HEADERS.contains(&name.as_str()))
                 .collect(),
+            ..HttpRequest::default()
         };
 
         return Some(rebuilt_host_request(frame, &answered));

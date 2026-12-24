@@ -162,6 +162,21 @@ pub fn forget(identifier: &str) {
     });
 }
 
+pub fn forget_held(identifier: &str) {
+    with(|prompts| prompts.held.remove(identifier));
+}
+
+/// Whether an answer to the open or waiting question starts this plugin again.
+pub fn starts_after_answer(identifier: &str) -> bool {
+    guard()
+        .as_ref()
+        .is_some_and(|prompts| prompts.restart.contains(identifier))
+}
+
+fn can_ask(plugin: &Plugin) -> bool {
+    plugin.running() || starts_after_answer(plugin.identifier())
+}
+
 /// Takes back what the user allowed, so the plugin has to ask again.
 pub fn revoke(identifier: &str) {
     for permission in super::always_permissions(identifier) {
@@ -217,7 +232,7 @@ fn others_undecided(identifier: &str) -> Vec<String> {
         .into_iter()
         .map(|plugin| unsafe { &*plugin })
         .filter(|plugin| {
-            plugin.running() && plugin.identifier() != identifier && !undecided(plugin).is_empty()
+            can_ask(plugin) && plugin.identifier() != identifier && !undecided(plugin).is_empty()
         })
         .map(|plugin| plugin.identifier().to_owned())
         .collect()
@@ -280,6 +295,19 @@ pub(crate) fn open_waiting() {
     }
 }
 
+/// Starts a plugin whose question was settled elsewhere, such as on its settings page.
+fn start_if_decided(identifier: &str) {
+    let Some(plugin) = super::find(identifier) else {
+        return;
+    };
+
+    let halted = unsafe { !(*plugin).running() };
+
+    if halted && with(|prompts| prompts.restart.remove(identifier)) {
+        super::start_after_answer(plugin);
+    }
+}
+
 fn open_next() {
     let _held = super::lock();
 
@@ -304,11 +332,12 @@ fn open_next() {
         let plugin = unsafe { &*plugin };
         let capabilities = undecided(plugin);
 
-        (plugin.running() && !capabilities.is_empty()).then(|| spec(plugin, &capabilities))
+        (can_ask(plugin) && !capabilities.is_empty()).then(|| spec(plugin, &capabilities))
     });
 
     let Some(spec) = spec else {
         with(|prompts| prompts.open = None);
+        start_if_decided(&identifier);
         crate::support::executor::spawn(open_next);
         return;
     };
@@ -414,8 +443,8 @@ fn settle(identifier: &str, answer: Answer) {
         )
     });
 
-    if allowed && restart {
-        super::set_enabled(identifier, true);
+    if restart && (allowed || unsafe { !(*plugin).running() }) {
+        super::start_after_answer(plugin);
         return;
     }
 

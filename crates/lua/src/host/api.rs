@@ -81,9 +81,10 @@ pub fn require_declared(lua: &Lua, capability: Capability) -> Result<Decision, S
 }
 
 const REFUSED: &str = "is turned off";
+const WAITING: &str = "is waiting for an answer";
 
 pub fn is_refusal(message: &str) -> bool {
-    message.contains("permission '") && message.contains(REFUSED)
+    message.contains("permission '") && (message.contains(REFUSED) || message.contains(WAITING))
 }
 
 fn refusal(plugin: Option<&crate::host::Plugin>, capability: Capability) -> String {
@@ -111,10 +112,7 @@ pub fn require_permission(lua: &Lua, capability: Capability) -> Result<(), Strin
         permission_prompt::refuse_until_answered(plugin);
     }
 
-    Err(format!(
-        "permission '{}' is waiting for an answer",
-        capability.value()
-    ))
+    Err(format!("permission '{}' {WAITING}", capability.value()))
 }
 
 pub fn require_internal(lua: &Lua, call: &str) -> Result<(), String> {
@@ -272,7 +270,7 @@ pub fn encode_json_like(lua: &mut Lua) -> Outcome {
     };
 
     if let Ok(original) = serde_json::from_slice::<Value>(lua.check_bytes(2)?) {
-        crate::json::restore_nulls(&original, &mut value);
+        crate::json::restore_shape(&original, &mut value);
     }
 
     lua.push_str(&value.to_string());

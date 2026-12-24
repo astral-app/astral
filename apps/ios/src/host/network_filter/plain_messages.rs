@@ -12,7 +12,7 @@ use super::request_fields::{
     is_json_body, ns_string, path_of, url_as_read, url_of,
 };
 
-use super::{MAX_MESSAGE_BODY, OK, STREAM_CHUNK};
+use super::{OK, STREAM_CHUNK};
 
 pub(super) fn plan(request: &AnyObject, note: bool) -> network::Plan {
     let url = url_of(request);
@@ -43,7 +43,7 @@ fn streamed_body(stream: &AnyObject) -> Retained<NSData> {
     let mut buffer = [0u8; STREAM_CHUNK];
     let _: () = unsafe { msg_send![stream, open] };
 
-    while body.len() <= MAX_MESSAGE_BODY {
+    loop {
         let read: isize =
             unsafe { msg_send![stream, read: buffer.as_mut_ptr(), maxLength: STREAM_CHUNK] };
 

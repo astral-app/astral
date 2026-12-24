@@ -1,7 +1,9 @@
 use crate::support;
 
-use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request};
-use astral_core::lua::host::http::HttpRequest;
+use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request, finish_response};
+use astral_core::lua::host::http::{HttpRequest, HttpResponse, MAXIMUM_HTTP_BODY};
+use astral_core::lua::host::outgoing::process_outgoing_gateway;
+use serde_json::{Value, json};
 use support::{developer_settings, eval, start_host, stop_host, write};
 
 const SENT_TO: &str = "https://discord.com/api/v9/users/1/profile";
@@ -17,7 +19,18 @@ astral.net.intercept({
 	path = "/profile$",
 	request = fn(request)
 		seen = request.headers
+		asked = request.id
 		return answer
+	end,
+	response = fn(request)
+		answered = request.id
+	end,
+})
+
+astral.net.intercept({
+	path = "/profile$",
+	response = fn(request)
+		watched = request.id
 	end,
 })
 "#;
@@ -35,6 +48,7 @@ fn request() -> HttpRequest {
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .to_vec(),
         body: Vec::new(),
+        ..HttpRequest::default()
     }
 }
 
@@ -66,7 +80,7 @@ fn start(name: &str) {
     let folder = root.join("plugins").join("changes");
     write(
         &folder.join("manifest.toml"),
-        "id = 'astral.changes'\nname = 'changes'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['net.discord']\n",
+        "id = 'astral.changes'\nname = 'changes'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['net.discord', 'gateway.send']\n",
     );
     write(&folder.join("main.lua"), MAIN);
     start_host(&root, developer_settings(&root), None);
@@ -121,5 +135,113 @@ fn the_login_stays_behind_when_a_request_moves_to_another_host() {
         );
     }
 
+    stop_host();
+}
+
+#[test]
+fn an_answer_carries_the_number_of_its_request() {
+    start("request-number");
+    let mut numbers = Vec::new();
+
+    for _ in 0..2 {
+        let Decision::Forward {
+            exchange: Some(exchange),
+            ..
+        } = begin_request(request(), EVERY_STAGE)
+        else {
+            panic!("the request was not forwarded");
+        };
+
+        finish_response(
+            exchange,
+            HttpResponse {
+                status: 200,
+                ..HttpResponse::default()
+            },
+        );
+        assert_eq!(
+            eval(
+                "astral.changes",
+                "return tostring(asked == answered and asked == watched)"
+            ),
+            "true"
+        );
+        numbers.push(eval("astral.changes", "return asked"));
+    }
+
+    assert_ne!(numbers[0], "0");
+    assert_ne!(numbers[0], numbers[1]);
+    stop_host();
+}
+
+#[test]
+fn headers_with_spaces_and_binary_bodies_survive_a_change() {
+    start("request-contents");
+    let mut upload = request();
+    upload.body = vec![0, 159, 146, 150];
+    upload.headers.push((
+        "content-type".to_owned(),
+        "multipart/form-data; boundary=x".to_owned(),
+    ));
+
+    let send = |changes: &str| {
+        eval("astral.changes", &format!("return change({changes})"));
+
+        match begin_request(upload.clone(), EVERY_STAGE) {
+            Decision::Forward {
+                request: Some(request),
+                ..
+            } => request,
+            _ => panic!("{changes} was not forwarded"),
+        }
+    };
+
+    let kept = send(
+        "{ headers = { ['content-type'] = 'multipart/form-data; boundary=x', ['x-bad'] = 'a\\nb', ['bad name'] = 'c' } }",
+    );
+    assert_eq!(kept.body, upload.body);
+    assert_eq!(
+        kept.headers.last(),
+        Some(&(
+            "content-type".to_owned(),
+            "multipart/form-data; boundary=x".to_owned()
+        ))
+    );
+    assert_eq!(kept.headers.len(), 3);
+
+    assert_eq!(send("{ body_base64 = '/wCA' }").body, [255, 0, 128]);
+    assert_eq!(send("{ body = 'text' }").body, b"text");
+    assert_eq!(send("{ body_base64 = 'not base64!' }").body, upload.body);
+    assert_eq!(
+        send(&format!(
+            "{{ body = string.rep('x', {}) }}",
+            MAXIMUM_HTTP_BODY + 1
+        ))
+        .body,
+        upload.body
+    );
+    stop_host();
+}
+
+#[test]
+fn an_edited_status_keeps_its_empty_values() {
+    start("empty-values");
+    eval(
+        "astral.changes",
+        "astral.events.on('gateway.send', fn(frame) return { status = 'idle', activities = {}, afk = frame.data.afk } end, { '3' }) return ''",
+    );
+    let sent = process_outgoing_gateway(
+        json!({
+            "op": 3,
+            "d": { "status": "online", "since": null, "activities": [], "afk": false, "extra": 1 },
+        })
+        .to_string()
+        .as_bytes(),
+    )
+    .expect("a changed frame");
+    assert_eq!(
+        serde_json::from_str::<Value>(&sent).unwrap()["d"],
+        json!({ "status": "idle", "since": null, "activities": [], "afk": false })
+    );
     stop_host();
 }

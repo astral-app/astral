@@ -3270,6 +3270,68 @@ fn sensitive_permissions_ask_on_first_use(work: &Path) {
     stop_host();
 }
 
+fn a_start_that_needs_a_permission_waits_for_the_answer(work: &Path) {
+    let root = work.join("ask-start-host");
+    let id = "astral.early";
+    plugin(
+        &root,
+        "early",
+        &manifest(id, &["gateway.send", "storage"]),
+        "astral.storage.set('starts', (astral.storage.get('starts') or 0) + 1)\nastral.gateway.resend_presence()\nastral.state.ready = true\nif astral.storage.get('breaks') then error('broken') end\n",
+    );
+    let failures: Shared<Vec<Value>> = Shared::default();
+    let recorded = failures.clone();
+    on("recordFailure", move |arguments| {
+        recorded.lock().unwrap().push(arguments[2].clone());
+        Value::Null
+    });
+
+    let starts = || {
+        lua_host::api::stored(id)
+            .into_iter()
+            .find(|(key, _)| key == "starts")
+            .map_or(0, |(_, value)| value.as_i64().unwrap_or_default())
+    };
+
+    let before = starts();
+
+    let runs = |sheets: &Sheets, action: &str| {
+        sheet_event(shown(sheets), action, "", action.is_empty());
+    };
+
+    let (sheets, _) = asking_host(&root);
+    eventually("a start asks its question", || {
+        sheets.lock().unwrap().len() == 1
+    });
+    assert_eq!(starts(), before + 1);
+    runs(&sheets, "permission.once");
+    eventually("the plugin starts once allowed", || starts() == before + 2);
+    assert_eq!(eval(id, "return tostring(astral.state.ready)"), "true");
+    assert!(failures.lock().unwrap().is_empty());
+    stop_host();
+
+    let (sheets, _) = asking_host(&root);
+    eventually("it asks again", || sheets.lock().unwrap().len() == 1);
+    runs(&sheets, "");
+    eventually("a refusal is final", || starts() == before + 4);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(starts(), before + 4);
+    assert_eq!(sheets.lock().unwrap().len(), 1);
+    assert!(failures.lock().unwrap().is_empty());
+    stop_host();
+
+    lua_host::api::storage().set(id, "breaks", &json!(true));
+    let (sheets, _) = asking_host(&root);
+    eventually("it asks a third time", || sheets.lock().unwrap().len() == 1);
+    runs(&sheets, "permission.once");
+    eventually("another error is reported", || {
+        !failures.lock().unwrap().is_empty()
+    });
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(starts(), before + 6);
+    stop_host();
+}
+
 fn one_answer_can_allow_every_plugin(work: &Path) {
     let root = work.join("ask-all-host");
 
@@ -5185,6 +5247,7 @@ fn request(
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect(),
         body: body.as_bytes().to_vec(),
+        ..HttpRequest::default()
     }
 }
 
@@ -7216,6 +7279,7 @@ fn lua_host_scenarios() {
     selectors_describe_what_is_near(&work);
     refreshing_one_user_draws_only_their_rows(&work);
     sensitive_permissions_ask_on_first_use(&work);
+    a_start_that_needs_a_permission_waits_for_the_answer(&work);
     one_answer_can_allow_every_plugin(&work);
     voice_tracks_states_and_speaking(&work);
     a_crash_turns_off_only_the_blamed_plugin(&work);
