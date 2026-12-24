@@ -16,6 +16,8 @@ import type * as PhoneDelivery from './phone-delivery.gen';
 import type * as PhoneInput from './phone-input.gen';
 import type * as PhoneSimulator from './phone-simulator.gen';
 import type * as PhoneWhy from './phone-why.gen';
+import type * as Sounds from './sounds.gen';
+import type * as SoundsStyles from './sounds-styles.gen';
 import type * as Studio from './studio.gen';
 import type * as StudioAddonSigning from './studio-addon-signing.gen';
 import type * as StudioClip from './studio-clip.gen';
@@ -45,6 +47,9 @@ export type Tools = {
 	native_insert: { input: [string, JsonObject]; reply: string };
 	tap_macro: { input: Array<StudioTapMacro.RecordedTap>; reply: string };
 	diff: { input: [string, string]; reply: Array<LintDiff.Line> };
+	sound_styles: { input: null; reply: Array<SoundsStyles.Style> };
+	sound_surprise: { input: number; reply: Sounds.Sound };
+	sound_wav: { input: Sounds.SoundRequest; reply: string };
 	indent_after: { input: string; reply: string };
 	indent_of: { input: [string, string]; reply: string };
 	lint: { input: Studio.LintRequest; reply: Array<LintLint.Problem> };

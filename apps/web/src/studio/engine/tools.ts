@@ -6,6 +6,8 @@ import type { StageCost } from './rust/lint-costs.gen';
 import type { Line as DiffLine } from './rust/lint-diff.gen';
 import type { SyncState, SyncStep } from './rust/lint-repo-sync.gen';
 import type { ManifestChange } from './rust/lint-toml-update.gen';
+import type { Sound } from './rust/sounds.gen';
+import type { Style as SoundStyle } from './rust/sounds-styles.gen';
 import type { SignatureMessage } from './rust/studio-addon-signing.gen';
 import type { SelectorCalls } from './rust/studio-selector.gen';
 import type { RecordedTap } from './rust/studio-tap-macro.gen';
@@ -16,6 +18,8 @@ export type {
 	RecordedTap,
 	SelectorCalls,
 	SignatureMessage,
+	Sound,
+	SoundStyle,
 	StageCost,
 	SyncStep,
 };
@@ -233,6 +237,33 @@ export function updatedTheme(theirs: string, ours: string): string {
  */
 export function tapMacro(taps: RecordedTap[]): string {
 	return engine.tool('tap_macro', taps);
+}
+
+/**
+ * The sounds the sound maker starts from.
+ * @returns Each with its name and sliders.
+ */
+export function soundStyles(): SoundStyle[] {
+	return engine.tool('sound_styles', null);
+}
+
+/**
+ * A sound picked by chance, within ranges that sound good.
+ * @param seed Any whole number; the same one gives the same sound.
+ * @returns The sound.
+ */
+export function surpriseSound(seed: number): Sound {
+	return engine.tool('sound_surprise', seed);
+}
+
+/**
+ * Plays a sound the way one of Discord's sounds needs it, such as falling for mute, into a wav file.
+ * @param sound The sound.
+ * @param event The name Discord plays it under.
+ * @returns The file, in base64.
+ */
+export function soundWav(sound: Sound, event: string): string {
+	return engine.tool('sound_wav', { sound, event });
 }
 
 /**
