@@ -22,8 +22,8 @@ The studio's phone plays the same scenarios as a real one, and `astral parity` c
 | Plugin settings | Discord's nodes, Android | 100 % |
 | Plugin sheet | Addon nodes, Android | 100 % |
 | Plugin sheet | Discord's nodes, Android | 100 % |
-| Plugins | Plugins that run on every screen, iPhone | 100 % |
-| Plugins | Plugins that run on every screen, Android | 100 % |
+| Plugins | Plugins that run on every screen, iPhone | 82.29 % |
+| Plugins | Plugins that run on every screen, Android | 82.29 % |
 | Send message | Discord's nodes, iPhone | 100 % |
 | Settings | Addon nodes, iPhone | 100 % |
 | Settings | Addon nodes, Android | 100 % |
@@ -48,20 +48,20 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | Anonymise Filenames | Works | Works |
 | Avatar Radius | Works | Works |
 | Better Ban Reasons | Works | Works |
-| Better Status Indicators | Works | Works |
+| Better Status Indicators | 1 error | 1 error |
 | Better You Bar | Works | Works |
-| Blur NSFW | Works | Works |
+| Blur NSFW | 1 error | 1 error |
 | Call Join Confirmation | Works | Works |
-| Channel Typing Indicators | Works | Works |
+| Channel Typing Indicators | 1 error | 1 error |
 | Character Counter | Works | Works |
 | Chat Bubbles | Works | Works |
 | Clear URLs | Works | Works |
-| Cross Mod Badges | Works | Works |
+| Cross Mod Badges | 1 error | 1 error |
 | Custom Commands | Works | Works |
 | Custom RPC | Works | Works |
 | Custom Upload Hosts | Works | Works |
 | Dashless | Works | Works |
-| Dearrow | Works | Works |
+| Dearrow | 1 error | 1 error |
 | Declutter | Works | Works |
 | Dictionary | Works | Works |
 | Discord Status | Works | Works |
@@ -73,40 +73,40 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | Force Owner Crown | Works | Works |
 | GIF Collections | Works | Works |
 | GIF Paste | Works | Works |
-| GIF Provider Switcher | Works | Works |
+| GIF Provider Switcher | 1 error | 1 error |
 | Hide Unusable Expressions | Works | Works |
 | Highlight Replies | Works | Works |
-| I Love Spam | Works | Works |
-| Image Embeds | Works | Works |
+| I Love Spam | 1 error | 1 error |
+| Image Embeds | 1 error | 1 error |
 | IRC Colors | Works | Works |
-| Left Handed Mode | Works | Works |
+| Left Handed Mode | 1 error | 1 error |
 | Live Markdown | Works | Works |
 | Local Notifications | Works | Works |
-| Mark All As Read | Works | Works |
+| Mark All As Read | 1 error | 1 error |
 | Media Favorites | Works | Works |
 | Mention Avatars | Works | Works |
 | Mention Haptics | Works | Works |
 | Message Burst | Works | Works |
 | Message Colors | Works | Works |
-| Message Latency | Works | Works |
+| Message Latency | 1 error | 1 error |
 | Message Link Embeds | Works | Works |
 | Message Logger | Works | Works |
 | Message Text Size | Works | Works |
 | More User Tags | Works | Works |
-| Music Previews | Works | Works |
+| Music Previews | 1 error | 1 error |
 | Music Rich Presence | Works | Works |
 | New Guild Settings | Works | Works |
 | New Member Sprout | Works | Works |
 | No Pending Count | Works | Works |
-| No Reply Mention | Works | Works |
+| No Reply Mention | 1 error | 1 error |
 | No Typing Animation | Works | Works |
 | One Ping Per DM | Works | Works |
 | Picker Video Previews | Works | Works |
 | Picture In Picture | Works | Works |
-| Platform Indicators | Works | Works |
+| Platform Indicators | 1 error | 1 error |
 | Preview Message | Works | Works |
 | Privacy Screen | Works | Works |
-| PronounDB | Works | Works |
+| PronounDB | 1 error | 1 error |
 | Quote Card | Works | Works |
 | Reaction Avatars | Works | Works |
 | Relationship Notifier | Works | Works |
@@ -123,14 +123,14 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | Slowmode Queue | Works | Works |
 | Song Link Converter | Works | Works |
 | Split Large Messages | Works | Works |
-| Sticker Preview | Works | Works |
+| Sticker Preview | 1 error | 1 error |
 | Sticker Sizes | Works | Works |
 | Stream Codec Selector | Works | Works |
 | Text Replace | Works | Works |
 | Tone Indicators | Works | Works |
 | Translate | Works | Works |
 | Typing Avatars | Works | Works |
-| Undo Send | Works | Works |
+| Undo Send | 1 error | 1 error |
 | Unit Conversion | Works | Works |
 | Unsuppress Embeds | Works | Works |
 | Valid User | Works | Works |
@@ -231,8 +231,9 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 
 - Drawn only in Discord's reaction picker, and the studio reacts through its own emoji picker built from state: `expression.super_reaction`
 - Needs a linked teen account, which the simulated Discord does not have: `settings.family.downtime_enabled`, `settings.family.friend_requests_everyone`, `settings.family.friend_requests_mutual_friends`, `settings.family.friend_requests_mutual_servers`, `settings.family.message_requests`, `settings.family.personalization`, `settings.family.quests`, `settings.family.server_dms`, `settings.family.usage_statistics`
+- New in Discord 359.1, and not in any recorded page's tree: `settings.community_alerts.in_app:`, `settings.community_alerts.push:`
 - Not in any recorded Notifications page's tree in Discord 360.0: `inbox.action.remove`
-- Not in any recorded page's tree in Discord 360.0: `launch_pad.category`, `settings.pendingmessage_channels`
+- Not in any recorded page's tree in Discord 360.0: `launch_pad.category`
 - Not in the App Theme page's tree in Discord 360.0; the swatches carry no id: `settings.appearance.dark_theme`, `settings.appearance.light_theme`
 - Not in the Connected Games tab's tree in Discord 360.0: `settings.content_social.game_friend_dms`
 - Not on any message menu the recording account could open in Discord 360.0: `message.actions.jump`, `message.actions.mark_official`, `message.actions.report_to_mods`, `message.actions.suppress_embeds`, `message.actions.unmark_official`
@@ -242,7 +243,7 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 - On the Connected Apps page, which lists the recording account's real linked accounts and is never recorded: `settings.authorized_app.mute_dms`
 - Shown only during a voice call, which the recordings never join: `voice.pip.expand`, `voice.pip.global`, `voice.pip.global_container`
 - Shown only for a group DM with people, and captures never record people's direct messages: `settings.mute.group_dm`
-- Shown only in a direct message with a person, and captures never record people's direct messages: `dm.call`, `dm.video`
+- Shown only in a direct message with a person, and captures never record people's direct messages: `dm.call`, `dm.suggestion:`, `dm.video`
 - Shown only in an announcement channel, and the recorded servers have none: `message.actions.publish`
 - Shown only on a message sent with @silent, and none were in the recorded channels: `message.silent:`
 - Shown only on a message that failed to send: `message.actions.retry`

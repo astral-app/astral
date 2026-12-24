@@ -1,6 +1,6 @@
 [controls]
 answered = 100.0
-drawn = 97.97
+drawn = 100.0
 
 [emoji-picker]
 discord = 100.0
@@ -23,8 +23,8 @@ astral-android = 100.0
 discord-android = 100.0
 
 [plugins]
-walked = 100.0
-walked-android = 100.0
+walked = 82.29
+walked-android = 82.29
 
 [send-message]
 discord = 100.0

@@ -201,6 +201,7 @@ named = [
 
 [left_out]
 "dm.call" = "shown only in a direct message with a person, and captures never record people's direct messages"
+"dm.suggestion:" = "shown only in a direct message with a person, and captures never record people's direct messages"
 "dm.video" = "shown only in a direct message with a person, and captures never record people's direct messages"
 "expression.super_reaction" = "drawn only in Discord's reaction picker, and the studio reacts through its own emoji picker built from state"
 "friends.requests.entry" = "shown only while friend requests are pending, and the recorded Friends page had none"
@@ -226,6 +227,8 @@ named = [
 "settings.appearance.light_theme" = "not in the App Theme page's tree in Discord 360.0; the swatches carry no id"
 "settings.authorized_app.mute_dms" = "on the Connected Apps page, which lists the recording account's real linked accounts and is never recorded"
 "settings.chat.inline_emoji_suggestions" = "not on the recording account's Chat settings page in Discord 360.0"
+"settings.community_alerts.in_app:" = "new in Discord 359.1, and not in any recorded page's tree"
+"settings.community_alerts.push:" = "new in Discord 359.1, and not in any recorded page's tree"
 "settings.content_social.game_friend_dms" = "not in the Connected Games tab's tree in Discord 360.0"
 "settings.content_social.nsfw_dm_commands" = "not on the recording account's Content & Social page in Discord 360.0"
 "settings.content_social.safety_alerts" = "not on the recording account's Content & Social page in Discord 360.0"
@@ -241,7 +244,6 @@ named = [
 "settings.family.server_dms" = "needs a linked teen account, which the simulated Discord does not have"
 "settings.family.usage_statistics" = "needs a linked teen account, which the simulated Discord does not have"
 "settings.mute.group_dm" = "shown only for a group DM with people, and captures never record people's direct messages"
-"settings.pendingmessage_channels" = "not in any recorded page's tree in Discord 360.0"
 "settings.sponsored_content.real_money_gaming" = "not on the recording account's Data & Privacy page in Discord 360.0"
 "share.destination.group_dm:" = "shown only when a group DM is a recent forward destination, and none were"
 "share.destination.voice_channel:" = "shown only when a voice channel is a recent forward destination, and none were"
