@@ -59,11 +59,14 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 ## Ratings and reviews
 
 - `GET /v1/addons/ratings`: every rated addon's `{count, average}`, cached for five minutes; marketplace cards show it next to the version.
-- `GET /v1/addons/:id/reviews`: the addon's rating and its 50 newest reviews with author name, avatar, stars, text and time.
-- `PUT /v1/addons/:id/reviews` with `{rating, body}` (signed in): 1 to 5 stars and up to 1000 characters; one review per account and addon, replaced on edit.
+- `GET /v1/addons/:id/reviews`: the addon's rating and its 50 newest reviews with author name, avatar, stars, text, time, the reviewed `version` and the addon author's `reply`. Hidden reviews are left out here and in the ratings.
+- `PUT /v1/addons/:id/reviews` with `{rating, body, version}` (signed in): 1 to 5 stars and up to 1000 characters; one review per account and addon, replaced on edit.
 - `DELETE /v1/addons/:id/reviews` (signed in): removes your review.
+- `PUT /v1/addons/:id/reviews/:author/report` with `{reason}` (signed in): `spam`, `abuse` or `off_topic`; one report per account and review.
+- `PUT /v1/addons/:id/reviews/:author/reply` with `{body}`: the addon author's public reply, an empty one removes it. The signed-in Discord account must be among the addon's `authors` in the published catalog, so addons from other repos get no replies.
+- `GET /v1/reviews/reported` and `PUT /v1/reviews/reported/:id/:author` with `{hidden}`: reported and hidden reviews, and the decision on one, which clears its reports. Only for the accounts in `MODERATORS` in `apps/service/src/moderation.rs`. Someone whose review is hidden can't write another for that addon.
 
-Each answers with the updated listing. A plugin's page in astral opens Ratings & Reviews, where a signed-in user picks stars, writes or edits a review and deletes it. The table comes from `migrations/0004_reviews.sql`.
+Each answers with the updated listing. A plugin's page in astral opens Ratings & Reviews, where a signed-in user picks stars, writes or edits a review and deletes it. Tapping a review opens it with Report, Hide on This Device and, for the addon's authors, a reply; maintainers find Reported Reviews at the end of any addon's reviews. The tables come from `migrations/0004_reviews.sql` and `migrations/0007_review_moderation.sql`.
 
 ## Studio relay
 

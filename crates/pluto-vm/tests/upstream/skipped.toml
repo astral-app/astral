@@ -263,10 +263,6 @@ from = "local warning = wcall(function()"
 through = 'assert(not warning:find("local a = 97"'
 reason = "load drops the compiler's warnings."
 
-[["gc.lua"]]
-line = 'collectgarbage("count") <= m + 1'
-reason = "A table holds on to a removed string key until it grows again."
-
 [["locals.lua"]]
 blocks = [
 	"-- yielding inside closing metamethods",

@@ -319,7 +319,7 @@ fn by_name(mut list: Vec<Value>) -> Vec<Value> {
 }
 
 #[optimize(size)]
-fn string(object: &Value, key: &str) -> String {
+pub(super) fn string(object: &Value, key: &str) -> String {
     object
         .get(key)
         .and_then(Value::as_str)
@@ -347,7 +347,7 @@ fn number(object: &Value, key: &str) -> f64 {
 }
 
 #[optimize(size)]
-fn array(object: &Value, key: &str) -> Vec<Value> {
+pub(super) fn array(object: &Value, key: &str) -> Vec<Value> {
     object
         .get(key)
         .and_then(Value::as_array)
@@ -2336,7 +2336,7 @@ pub(crate) fn select_pack(kind: &str, id: &str) -> bool {
 }
 
 #[optimize(size)]
-fn installed_version(identifier: &str, kind: &str) -> Option<String> {
+pub(super) fn installed_version(identifier: &str, kind: &str) -> Option<String> {
     let listed = match kind {
         "theme" => "themes",
         "icon-pack" => "iconPacks",
@@ -3623,6 +3623,10 @@ pub fn model(route: &str) -> Page {
         return super::reviews_page::model(identifier);
     }
 
+    if let Some(target) = route.strip_prefix(super::review_page::ROUTE) {
+        return super::review_page::model(target);
+    }
+
     match route {
         everywhere::ROUTE => everywhere::model(),
         "design" => design_page(),
@@ -3630,6 +3634,7 @@ pub fn model(route: &str) -> Page {
         "updates" => declared_page("updates", context),
         super::sync_page::ROUTE => super::sync_page::model(),
         super::sync_devices_page::ROUTE => super::sync_devices_page::model(),
+        super::reported_reviews_page::ROUTE => super::reported_reviews_page::model(),
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
         "crashes" => crashes_page(),
         permissions::ROUTE => permissions::model(),
@@ -3681,6 +3686,14 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if let Some(identifier) = route.strip_prefix(super::reviews_page::ROUTE) {
         return super::reviews_page::action(identifier, key, &changed);
+    }
+
+    if let Some(target) = route.strip_prefix(super::review_page::ROUTE) {
+        return super::review_page::action(target, key, &changed);
+    }
+
+    if route == super::reported_reviews_page::ROUTE {
+        return super::reported_reviews_page::action(key);
     }
 
     if route == "design" {

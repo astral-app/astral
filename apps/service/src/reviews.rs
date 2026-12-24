@@ -7,34 +7,44 @@ use worker::{D1Database, Method, Request, Response, Result, RouteContext, Router
 use crate::account::{caller, signed_out};
 use crate::api::{self, error, now_ms};
 use crate::installs::is_addon_id;
+use crate::moderation::is_moderator;
 
-const DATABASE: &str = "INSTALLS";
+pub const DATABASE: &str = "INSTALLS";
 const MIN_RATING: u8 = 1;
 const MAX_RATING: u8 = 5;
 const MAX_BODY_CHARACTERS: usize = 1000;
-const MAX_REQUEST_BYTES: usize = 16 * 1024;
+const MAX_VERSION_LENGTH: usize = 32;
+pub const MAX_REQUEST_BYTES: usize = 16 * 1024;
 const LISTED_REVIEWS: f64 = 50.0;
 const RATINGS_CACHE_SECONDS: u64 = 300;
 
-const READ_RATINGS: &str =
-    "SELECT addon_id, COUNT(*) AS count, AVG(rating) AS average FROM reviews GROUP BY addon_id";
+const READ_RATINGS: &str = "SELECT addon_id, COUNT(*) AS count, AVG(rating) AS average FROM reviews WHERE hidden = 0 GROUP BY addon_id";
 
-const READ_RATING: &str =
-    "SELECT addon_id, COUNT(*) AS count, AVG(rating) AS average FROM reviews WHERE addon_id = ?1";
+const READ_RATING: &str = "SELECT addon_id, COUNT(*) AS count, AVG(rating) AS average FROM reviews WHERE addon_id = ?1 AND hidden = 0";
 
-const READ_REVIEWS: &str = "SELECT accounts.id AS author_id, accounts.name AS author, accounts.image AS image, reviews.rating AS rating, reviews.body AS body, reviews.updated_at AS updated_at \
-     FROM reviews JOIN accounts ON accounts.id = reviews.account_id WHERE reviews.addon_id = ?1 ORDER BY reviews.updated_at DESC LIMIT ?2";
+const READ_REVIEWS: &str = "SELECT accounts.id AS author_id, accounts.name AS author, accounts.image AS image, reviews.rating AS rating, reviews.body AS body, reviews.updated_at AS updated_at, \
+     reviews.version AS version, reviews.reply AS reply, reviews.reply_author AS reply_author, reviews.reply_at AS reply_at \
+     FROM reviews JOIN accounts ON accounts.id = reviews.account_id WHERE reviews.addon_id = ?1 AND reviews.hidden = 0 ORDER BY reviews.updated_at DESC LIMIT ?2";
 
-const WRITE_REVIEW: &str = "INSERT INTO reviews (addon_id, account_id, rating, body, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) \
-     ON CONFLICT (addon_id, account_id) DO UPDATE SET rating = excluded.rating, body = excluded.body, updated_at = excluded.updated_at";
+const WRITE_REVIEW: &str = "INSERT INTO reviews (addon_id, account_id, rating, body, updated_at, version) VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+     ON CONFLICT (addon_id, account_id) DO UPDATE SET rating = excluded.rating, body = excluded.body, updated_at = excluded.updated_at, version = excluded.version";
 
-const DELETE_REVIEW: &str = "DELETE FROM reviews WHERE addon_id = ?1 AND account_id = ?2";
+const DELETE_REVIEW: &str =
+    "DELETE FROM reviews WHERE addon_id = ?1 AND account_id = ?2 AND hidden = 0";
+
+const BLANK_HIDDEN_REVIEW: &str =
+    "UPDATE reviews SET body = '' WHERE addon_id = ?1 AND account_id = ?2 AND hidden = 1";
+
+const IS_HIDDEN: &str =
+    "SELECT hidden FROM reviews WHERE addon_id = ?1 AND account_id = ?2 AND hidden = 1";
 
 #[derive(Debug, PartialEq, Eq, Deserialize)]
 pub struct Submission {
     pub rating: u8,
     #[serde(default)]
     pub body: String,
+    #[serde(default)]
+    pub version: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -58,6 +68,10 @@ struct ReviewRow {
     rating: u8,
     body: String,
     updated_at: i64,
+    version: Option<String>,
+    reply: Option<String>,
+    reply_author: Option<String>,
+    reply_at: Option<i64>,
 }
 
 pub fn submission(bytes: &[u8]) -> std::result::Result<Submission, &'static str> {
@@ -76,7 +90,16 @@ pub fn submission(bytes: &[u8]) -> std::result::Result<Submission, &'static str>
     Ok(Submission {
         rating: submission.rating,
         body,
+        version: submission.version.filter(|version| is_version(version)),
     })
+}
+
+fn is_version(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= MAX_VERSION_LENGTH
+        && version
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'+' | b'~'))
 }
 
 pub fn rounded(average: f64) -> f64 {
@@ -110,7 +133,7 @@ async fn ratings(_request: Request, context: RouteContext<()>) -> Result<Respons
     api::public(response)
 }
 
-async fn listing(database: &D1Database, id: &str) -> Result<Response> {
+pub async fn listing(database: &D1Database, id: &str, moderator: bool) -> Result<Response> {
     let rating = database
         .prepare(READ_RATING)
         .bind(&[id.into()])?
@@ -128,7 +151,17 @@ async fn listing(database: &D1Database, id: &str) -> Result<Response> {
         .await?
         .results::<ReviewRow>()?;
 
-    api::ok(&json!({ "rating": rating, "reviews": reviews }))
+    api::ok(&json!({ "rating": rating, "reviews": reviews, "moderator": moderator }))
+}
+
+async fn is_hidden(database: &D1Database, addon: &str, account: &str) -> Result<bool> {
+    let found = database
+        .prepare(IS_HIDDEN)
+        .bind(&[addon.into(), account.into()])?
+        .first::<u8>(Some("hidden"))
+        .await?;
+
+    Ok(found.is_some())
 }
 
 async fn reviews(mut request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -138,11 +171,14 @@ async fn reviews(mut request: Request, context: RouteContext<()>) -> Result<Resp
 
     let database = context.d1(DATABASE)?;
 
+    let account = caller(&context.env, &request).await?;
+
     if request.method() == Method::Get {
-        return api::public(listing(&database, &id).await?);
+        let moderator = account.is_some_and(|account| is_moderator(&account.id));
+        return api::public(listing(&database, &id, moderator).await?);
     }
 
-    let Some(account) = caller(&context.env, &request).await? else {
+    let Some(account) = account else {
         return signed_out();
     };
 
@@ -159,6 +195,14 @@ async fn reviews(mut request: Request, context: RouteContext<()>) -> Result<Resp
                 Err(message) => return error("invalid_review", message, 400),
             };
 
+            if is_hidden(&database, &id, &account.id).await? {
+                return error(
+                    "review_hidden",
+                    "astral's maintainers hid your review of this addon.",
+                    403,
+                );
+            }
+
             database
                 .prepare(WRITE_REVIEW)
                 .bind(&[
@@ -167,21 +211,24 @@ async fn reviews(mut request: Request, context: RouteContext<()>) -> Result<Resp
                     f64::from(review.rating).into(),
                     review.body.as_str().into(),
                     (now_ms() as f64).into(),
+                    review.version.as_deref().into(),
                 ])?
                 .run()
                 .await?;
         }
         Method::Delete => {
+            let own = [id.as_str().into(), account.id.as_str().into()];
             database
-                .prepare(DELETE_REVIEW)
-                .bind(&[id.as_str().into(), account.id.as_str().into()])?
-                .run()
+                .batch(vec![
+                    database.prepare(DELETE_REVIEW).bind(&own)?,
+                    database.prepare(BLANK_HIDDEN_REVIEW).bind(&own)?,
+                ])
                 .await?;
         }
         _ => return error("method_not_allowed", "Use GET, PUT or DELETE.", 405),
     }
 
-    listing(&database, &id).await
+    listing(&database, &id, is_moderator(&account.id)).await
 }
 
 pub fn routes(router: Router<'_, ()>) -> Router<'_, ()> {
