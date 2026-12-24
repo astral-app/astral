@@ -3,6 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value, json};
 
 const MAX_REFERENCE_DEPTH: usize = 8;
+const MAX_REFERENCES: usize = 256;
+const MAX_EXPANDED: usize = 4 << 10;
+const REFERENCE: &str = "var(";
 
 fn without_comments(css: &str) -> String {
     let mut output = String::with_capacity(css.len());
@@ -197,56 +200,76 @@ fn sets(css: &str) -> Sets {
     }
 }
 
-fn resolve(value: &str, variables: &Variables, depth: usize) -> Option<String> {
-    if depth > MAX_REFERENCE_DEPTH {
-        return None;
-    }
+/// Where the bracket that is already open closes, past any that open inside it.
+fn closing(text: &str) -> Option<usize> {
+    let mut open = 1;
 
-    let value = value.trim();
-    let lower = value.to_ascii_lowercase();
+    text.char_indices().find_map(|(index, character)| {
+        match character {
+            '(' => open += 1,
+            ')' => open -= 1,
+            _ => {}
+        }
 
-    if let Some(inner) = lower
-        .strip_prefix("var(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        let (name, fallback) = inner.split_once(',').unwrap_or((inner, ""));
-        let referenced = variables.get(name.trim().trim_start_matches("--"));
-
-        return referenced
-            .and_then(|referenced| resolve(referenced, variables, depth + 1))
-            .or_else(|| resolve(fallback, variables, depth + 1));
-    }
-
-    if lower.contains("var(") {
-        let expanded = expand(&lower, variables, depth)?;
-        return resolve(&expanded, variables, depth + 1);
-    }
-
-    super::css_color::parse(&lower)
+        (open == 0).then_some(index)
+    })
 }
 
-fn expand(value: &str, variables: &Variables, depth: usize) -> Option<String> {
-    let mut output = String::new();
-    let mut rest = value;
+/// Puts variables in place of their names, with a budget that a stylesheet whose variables multiply runs out of.
+struct Expansion<'a> {
+    variables: &'a Variables,
+    references: usize,
+}
 
-    while let Some(start) = rest.find("var(") {
-        output.push_str(&rest[..start]);
-        let inner = &rest[start + 4..];
-        let end = inner.find(')')?;
-        let (name, _) = inner[..end].split_once(',').unwrap_or((&inner[..end], ""));
-        let referenced = variables.get(name.trim().trim_start_matches("--"))?;
-
-        if referenced.contains("var(") && depth >= MAX_REFERENCE_DEPTH {
+impl Expansion<'_> {
+    fn expand(&mut self, value: &str, depth: usize) -> Option<String> {
+        if depth > MAX_REFERENCE_DEPTH {
             return None;
         }
 
-        output.push_str(referenced);
-        rest = &inner[end + 1..];
+        let value = value.to_ascii_lowercase();
+        let mut output = String::new();
+        let mut rest = value.as_str();
+
+        while let Some(start) = rest.find(REFERENCE) {
+            output.push_str(&rest[..start]);
+            let inner = &rest[start + REFERENCE.len()..];
+            let end = closing(inner)?;
+            output.push_str(&self.referenced(&inner[..end], depth)?);
+            rest = &inner[end + 1..];
+
+            if output.len() > MAX_EXPANDED {
+                return None;
+            }
+        }
+
+        output.push_str(rest);
+        (output.len() <= MAX_EXPANDED).then_some(output)
     }
 
-    output.push_str(rest);
+    fn referenced(&mut self, reference: &str, depth: usize) -> Option<String> {
+        self.references = self.references.checked_sub(1)?;
+        let (name, fallback) = match reference.split_once(',') {
+            Some((name, fallback)) => (name, Some(fallback)),
+            None => (reference, None),
+        };
+        let variables = self.variables;
 
-    Some(output)
+        variables
+            .get(name.trim().trim_start_matches("--"))
+            .and_then(|value| self.expand(value, depth + 1))
+            .or_else(|| self.expand(fallback?, depth + 1))
+    }
+}
+
+fn resolve(value: &str, variables: &Variables) -> Option<String> {
+    let mut expansion = Expansion {
+        variables,
+        references: MAX_REFERENCES,
+    };
+    let expanded = expansion.expand(value, 0)?;
+
+    super::css_color::parse(expanded.trim())
 }
 
 fn token(name: &str) -> String {
@@ -256,7 +279,7 @@ fn token(name: &str) -> String {
 fn resolved(variables: &Variables) -> BTreeMap<String, String> {
     variables
         .iter()
-        .filter_map(|(name, value)| Some((token(name), resolve(value, variables, 0)?)))
+        .filter_map(|(name, value)| Some((token(name), resolve(value, variables)?)))
         .collect()
 }
 

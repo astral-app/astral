@@ -114,3 +114,41 @@ fn selectors_without_a_light_set_colour_every_appearance() {
     assert_eq!(shared["semantic"]["TEXT_NORMAL"], "#EEEEEE");
     assert_eq!(only_light["semantic"]["BACKGROUND_PRIMARY"], "#FFFFFF");
 }
+
+#[test]
+fn a_fallback_inside_a_larger_colour_is_used() {
+    let found = colours(
+        ":root{--background-primary:hsl(var(--hue, 220) 50% 50%);
+         --background-secondary:hsl(var(--hue, var(--other, 220)) 50% 50%);
+         --brand-500:var(--missing, rgb(88 101 242));
+         --text-normal:hsl(var(--missing) 50% 50%)}",
+    );
+
+    assert_eq!(found["BACKGROUND_PRIMARY"], "#406ABF");
+    assert_eq!(found["BACKGROUND_SECONDARY"], "#406ABF");
+    assert_eq!(found["BRAND_500"], "#5865F2");
+    assert!(!found.contains_key("TEXT_NORMAL"));
+}
+
+#[test]
+fn variables_that_multiply_give_up_at_once() {
+    let mut css = String::from(":root{--background-primary:var(--v0);--v8:;--w8:#fff;");
+
+    for level in 0..8 {
+        let next = level + 1;
+        let repeated = |name: &str| format!("var(--{name}{next}) ").repeat(20);
+        css.push_str(&format!(
+            "--v{level}:{};--w{level}:{};",
+            repeated("v"),
+            repeated("w")
+        ));
+    }
+
+    css.push_str("--text-normal:#010203}");
+    let started = std::time::Instant::now();
+    let found = colours(&css);
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    assert_eq!(found["TEXT_NORMAL"], "#010203");
+    assert!(!found.contains_key("BACKGROUND_PRIMARY"));
+}
