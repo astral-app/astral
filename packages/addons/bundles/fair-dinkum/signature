@@ -1,4 +1,4 @@
-signature = "cGZ/mBRc9pAHdCqa1MVPVx9BEGJVl9Y1z8vshsrcjJ5SOG0tUSSPZby6WdggM6yHsBhXwKf9y0quJnOcLPjRCQ=="
+signature = "rO9PeUpr2sRKpGGZ3wJJNYT+cu73iH5m8KR80j66Gq+XV+eyLnIFX3K16uRoVr6ro8GQMzkVNkOhUceZTN9QDg=="
 
 [files]
 "emoji-pack/emoji/1f30c.png" = "50c473e959fd1f8d263357cf3bcb5fe55ec4ec71962179386b2848efb599ec6a"
@@ -424,7 +424,7 @@ signature = "cGZ/mBRc9pAHdCqa1MVPVx9BEGJVl9Y1z8vshsrcjJ5SOG0tUSSPZby6WdggM6yHsBh
 "icon-pack/icons/ic_mana_x_small@3x.png" = "3b885c2d6291b425ff497f5f1e0039d30e4254e38942fa66438799e55fa3fae9"
 "icon-pack/icons/ic_mana_x_small_bold@3x.png" = "cbab54aa63993aefb85ab0e26cb265bad402d271ea9b2bef6a4c971cd029d125"
 "icon-pack/manifest.toml" = "e8dc2293d02a7e2a05fe71ba5c55f80c6e3d4b7029c40ed352b132c238af36a1"
-"manifest.toml" = "254106371e5173f16f11cbdb4cf62891692fea4c6ad592c530e162fa3928525a"
+"manifest.toml" = "25928a0f4b0daeb8da2ecfbef1032114c475dd3be5d23ea25b1b74641bbd3f0e"
 "sound-pack/manifest.toml" = "9b439767b51106557699a47afb4da69df3d42fb1fd2f8dbf84942d66130d6675"
 "sound-pack/sounds/call_ringing.m4a" = "343cfe6a3802c9f3e9c557dc955b1b893b395ea0e1cb2882860a34e349080244"
 "sound-pack/sounds/deafen.m4a" = "2e8d90225bcfe9e9074a45ea08e62fa14f413c8d6c5b00c3167ee0f3d8945327"
@@ -440,4 +440,4 @@ signature = "cGZ/mBRc9pAHdCqa1MVPVx9BEGJVl9Y1z8vshsrcjJ5SOG0tUSSPZby6WdggM6yHsBh
 "sound-pack/sounds/user_join.m4a" = "9303ecdfa0410b8f1f75a2355f3ead3af32cf73652a3ff326df60e66e2d75def"
 "sound-pack/sounds/user_leave.m4a" = "e96aa0e41872f7a7b070661a474b419c812430877d01a9f0de23a6ad8b3c664e"
 "sound-pack/sounds/user_moved.m4a" = "c841eafc7374f8ddd70d7a24ef3ef5552bc82c3b8345a7e0b840994f8e4c2555"
-"theme.toml" = "85118562028c6eb9af12078f69a09809ae2f4a898be3224427c93f791899ca80"
+"theme.toml" = "5a3d6be47412b5c28d5c1a85b6711c60248101224cf273b21149cbd34ea97ec0"
