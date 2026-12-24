@@ -8,8 +8,8 @@ on:
       channel:
         description: Discord release channel to scan (alpha is Android only)
         type: choice
-        options: [stable, beta, alpha]
-        default: stable
+        options: [all, stable, beta, alpha]
+        default: all
 
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.channel) || '["stable","beta"]') }}
+        channel: ${{ fromJSON(contains(fromJSON('["stable","beta","alpha"]'), inputs.channel) && format('["{0}"]', inputs.channel) || '["stable","beta"]') }}
     env:
       CHANNEL: ${{ matrix.channel }}
       IOS_SOURCE: ${{ matrix.channel == 'stable' && 'appstore' || 'testflight' }}
@@ -183,7 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.channel) || '["stable","beta","alpha"]') }}
+        channel: ${{ fromJSON(contains(fromJSON('["stable","beta","alpha"]'), inputs.channel) && format('["{0}"]', inputs.channel) || '["stable","beta","alpha"]') }}
     env:
       CHANNEL: ${{ matrix.channel }}
       GH_TOKEN: ${{ github.token }}

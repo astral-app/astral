@@ -44,6 +44,12 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads, registers 
 4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3. Each usage rank is a hoisted role in its colour that requires Hours in astral of at least its hours.
 5. The `#support` forum gets a `Solved` tag for moderators and openers to close answered threads, and its guidelines tell openers to react ✅ to the reply that fixed it.
 
+## Timed workflows
+
+GitHub starts scheduled workflows hours late or not at all. The same cron run therefore starts them itself (`src/workflows.rs`): `crash-issues.yml` and `dependabot-merge.yml` every 15 minutes, `discord-pin.yml` and `beta.yml` every hour, and `discord-compat.yml` every six hours. The workflows keep their own schedules as a fallback, and their concurrency groups stop two runs from overlapping.
+
+It needs the secret `GITHUB_WORKFLOWS_TOKEN`, a fine-grained GitHub token for `astral-app/astral` with only the repository permission Actions: Read and write. Without the secret nothing is started. To set it: `cargo astral worker secret apps/service GITHUB_WORKFLOWS_TOKEN` with the token on standard input.
+
 ## The bot's presence
 
 The astral bot shows as online from a phone, with `astral.llc/studio` as its custom status. The `Gateway` Durable Object (`src/gateway.rs`) holds its one connection to Discord's gateway, without subscribing to any events, and an alarm sends the heartbeats. The cron run starts it when it isn't running, for example after a first deploy. It connects at most every 2 minutes, well under Discord's 1000 sign-ins a day. Only one program may hold the bot's gateway connection at a time.
