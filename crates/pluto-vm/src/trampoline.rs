@@ -36,7 +36,7 @@ impl Vm {
         let stripped = crate::dump::dump(&chunk.protos[0], true);
         let proto =
             crate::load::load(&stripped, &mut Default::default()).map_err(Error::message)?;
-        let closure = Closure::new(proto.into(), Vec::new());
+        let closure = Closure::new(proto, Vec::new());
         self.trampolines.0[source.slot] = Some(closure.clone());
 
         Ok(closure)
