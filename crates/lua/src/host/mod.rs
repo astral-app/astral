@@ -3085,6 +3085,21 @@ pub fn complete_network_request(request: u64, result: &Value) {
     }
 }
 
+/// A request that waits for another addon's answer still ends at its own time limit.
+fn expire_shared_request(request: u64, options: &Value) {
+    let timeout = std::time::Duration::from_millis(shared_gets::timeout_of(options));
+    let url = options["url"].clone();
+
+    crate::support::executor::after(timeout, move || {
+        if shared_gets::expire(request) {
+            deliver_network_response(
+                request,
+                &json!({ "status": 0, "ok": false, "url": url, "error": "timeout" }),
+            );
+        }
+    });
+}
+
 fn deliver_network_response(request: u64, result: &Value) {
     let _held = lock();
 
