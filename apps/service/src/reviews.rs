@@ -114,10 +114,13 @@ fn rating_of(row: &RatingRow) -> Rating {
 }
 
 async fn ratings(_request: Request, context: RouteContext<()>) -> Result<Response> {
-    crate::edge_cache::shared("ratings", async || read_ratings(&context).await).await
+    crate::edge_cache::shared("ratings", RATINGS_CACHE_SECONDS, async || {
+        read_ratings(&context).await
+    })
+    .await
 }
 
-async fn read_ratings(context: &RouteContext<()>) -> Result<Response> {
+async fn read_ratings(context: &RouteContext<()>) -> Result<String> {
     let rows = context
         .d1(DATABASE)?
         .prepare(READ_RATINGS)
@@ -128,13 +131,8 @@ async fn read_ratings(context: &RouteContext<()>) -> Result<Response> {
         .iter()
         .filter_map(|row| Some((row.addon_id.clone()?, rating_of(row))))
         .collect();
-    let mut response = Response::from_json(&ratings)?;
-    response.headers_mut().set(
-        "cache-control",
-        &format!("public, max-age={RATINGS_CACHE_SECONDS}"),
-    )?;
 
-    api::public(response)
+    Ok(serde_json::to_string(&ratings)?)
 }
 
 pub async fn listing(database: &D1Database, id: &str, moderator: bool) -> Result<Response> {

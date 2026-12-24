@@ -44,6 +44,10 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads, registers 
 4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3. Each usage rank is a hoisted role in its colour that requires Hours in astral of at least its hours.
 5. The `#support` forum gets a `Solved` tag for moderators and openers to close answered threads, and its guidelines tell openers to react ✅ to the reply that fixed it.
 
+## The bot's presence
+
+The astral bot shows as online from a phone, with `astral.llc/studio` as its custom status. The `Gateway` Durable Object (`src/gateway.rs`) holds its one connection to Discord's gateway, without subscribing to any events, and an alarm sends the heartbeats. The cron run starts it when it isn't running, for example after a first deploy. It connects at most every 2 minutes, well under Discord's 1000 sign-ins a day. Only one program may hold the bot's gateway connection at a time.
+
 ## Accounts and sync
 
 Signing in exchanges a Discord OAuth code (scope `identify`) for a session token; sessions idle for 180 days are forgotten by the cron run. Requests carry `Authorization: Bearer <token>`.
