@@ -51,6 +51,7 @@ pub mod regions;
 pub mod required_hooks;
 pub mod rules;
 pub mod scopes;
+mod send_budget;
 pub mod shapes;
 pub mod shared_data;
 pub mod shared_gets;
@@ -60,6 +61,7 @@ pub mod sockets;
 pub mod spans;
 pub mod started;
 pub mod suggestions;
+mod switches;
 pub mod taps;
 pub mod test_globals;
 pub mod text_style;
@@ -1519,6 +1521,8 @@ fn halt(plugin: *mut Plugin) {
 
         lua.set_top(top);
     }
+
+    switches::forget(unsafe { (*plugin).identifier() });
 
     let plugin_ref = unsafe { &mut *plugin };
     let timers = core::mem::take(&mut plugin_ref.timers);
