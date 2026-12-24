@@ -22,17 +22,21 @@ fn columns_by_line(text: &str) -> Vec<Vec<usize>> {
         .chain(text.match_indices('\n').map(|(at, _)| at + 1))
         .collect();
     let mut columns = vec![Vec::new(); line_starts.len()];
+
     for start in short_starts(text) {
         let line = line_starts.partition_point(|&begin| begin <= start) - 1;
         columns[line].push(start - line_starts[line]);
     }
+
     columns
 }
 
 fn original_column(desugared: usize, replaced: &[usize]) -> (usize, bool) {
     let mut shift = 0;
+
     for &column in replaced {
         let start = column + shift;
+
         if desugared >= start + LONG.len() {
             shift += GROWTH;
         } else if desugared >= start {
@@ -41,6 +45,7 @@ fn original_column(desugared: usize, replaced: &[usize]) -> (usize, bool) {
             break;
         }
     }
+
     (desugared - shift, false)
 }
 
@@ -52,14 +57,18 @@ fn echoed_line(line: &str) -> Option<(&str, usize)> {
 
 fn restored_caret(line: &str, replaced: &[usize]) -> Option<(String, bool)> {
     let (prefix, rest) = line.split_once(GUTTER)?;
+
     if !prefix.trim().is_empty() {
         return None;
     }
+
     let indent = rest.len() - rest.trim_start_matches(' ').len();
     let carets = rest[indent..].len() - rest[indent..].trim_start_matches('^').len();
+
     if carets == 0 {
         return None;
     }
+
     let tail = &rest[indent + carets..];
     let (start, inside) = original_column(indent, replaced);
     let (end, _) = original_column(indent + carets, replaced);
@@ -78,14 +87,18 @@ pub fn restore_message(message: &str, original: &[u8]) -> String {
     let Ok(text) = std::str::from_utf8(original) else {
         return message.to_owned();
     };
+
     let columns = columns_by_line(text);
+
     if columns.iter().all(Vec::is_empty) {
         return message.to_owned();
     }
+
     let source_lines: Vec<&str> = text.split('\n').collect();
     let mut current: Option<usize> = None;
     let mut points_at_fn = false;
     let mut restored = Vec::new();
+
     for line in message.split('\n') {
         if let Some((prefix, index)) = echoed_line(line)
             && let Some(source) = source_lines.get(index)
@@ -94,7 +107,9 @@ pub fn restore_message(message: &str, original: &[u8]) -> String {
             restored.push(format!("{prefix}{GUTTER}{source}"));
             continue;
         }
+
         let replaced = current.and_then(|index| columns.get(index));
+
         if let Some(replaced) = replaced
             && let Some((caret, inside)) = restored_caret(line, replaced)
         {
@@ -102,9 +117,12 @@ pub fn restore_message(message: &str, original: &[u8]) -> String {
             restored.push(caret);
             continue;
         }
+
         restored.push(line.to_owned());
     }
+
     let joined = restored.join("\n");
+
     if points_at_fn {
         joined.replacen("'function'", "'fn'", 1)
     } else {

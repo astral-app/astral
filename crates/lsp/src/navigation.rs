@@ -5,6 +5,7 @@ use regex::Regex;
 
 use crate::ApiEntry;
 use crate::analysis::{Analysis, Span, SymbolKind, analyse};
+
 use crate::workspace::{
     Files, SETTINGS, locale_files, lua_files, module_file, toml_key, toml_string_value,
 };
@@ -42,9 +43,11 @@ impl Context<'_> {
         match &self.root {
             Some(root) => {
                 let mut files = lua_files(root);
+
                 if !files.contains(&self.path) {
                     files.push(self.path.clone());
                 }
+
                 files
             }
             None => vec![self.path.clone()],
@@ -61,6 +64,7 @@ impl Context<'_> {
         } else {
             self.files.read(path)?
         };
+
         let analysis = analyse(&text);
         Some((text, analysis))
     }
@@ -80,16 +84,21 @@ pub fn target_at(context: &Context, analysis: &Analysis, offset: usize) -> Optio
             let Some((key, content)) = &argument.string else {
                 continue;
             };
+
             if !content.contains(offset) || index != 0 {
                 continue;
             }
+
             let target = analysis.call_target(call);
+
             if call.path == "require" {
                 return context.module(key).map(Target::Module);
             }
+
             if target.starts_with(SETTINGS_PREFIX) {
                 return Some(Target::Setting(key.clone()));
             }
+
             if target == TRANSLATE {
                 return Some(Target::Text(key.clone()));
             }
@@ -105,12 +114,14 @@ pub fn target_at(context: &Context, analysis: &Analysis, offset: usize) -> Optio
                 field: field.field.clone(),
             });
         }
+
         if analysis.exported == Some(table) {
             return Some(Target::Field {
                 module: context.path.clone(),
                 field: field.field.clone(),
             });
         }
+
         if let Some(alias) = analysis.alias_of(table) {
             let path = format!("{alias}.{}", field.field);
             return context
@@ -152,6 +163,7 @@ pub fn definition(context: &Context, analysis: &Analysis, target: &Target) -> Ve
 
 fn field_definition(context: &Context, module: &Path, field: &str) -> Option<Location> {
     let (_, analysis) = context.analysed(module)?;
+
     let assigned = |exported_only: bool| {
         analysis.fields.iter().find(|use_| {
             use_.assigns
@@ -196,7 +208,9 @@ fn setting_spans(context: &Context, key: &str) -> Vec<Location> {
     let Some(root) = &context.root else {
         return Vec::new();
     };
+
     let path = root.join(SETTINGS);
+
     let Some(text) = context.files.read(&path) else {
         return Vec::new();
     };
@@ -256,18 +270,22 @@ pub fn references(
             let mut found = key_references(context, |analysis, call, used| {
                 used == key && analysis.call_target(call).starts_with(SETTINGS_PREFIX)
             });
+
             if include_declaration {
                 found.extend(setting_spans(context, key));
             }
+
             found
         }
         Target::Text(key) => {
             let mut found = key_references(context, |analysis, call, used| {
                 used == key && analysis.call_target(call) == TRANSLATE
             });
+
             if include_declaration {
                 found.extend(text_spans(context, key));
             }
+
             found
         }
     };
@@ -295,6 +313,7 @@ fn field_references(
             let Some(table) = use_.table else {
                 continue;
             };
+
             let matches = if path == module {
                 analysis.exported == Some(table)
             } else {
@@ -320,6 +339,7 @@ fn astral_references(context: &Context, path: &str) -> Vec<Location> {
     let Ok(pattern) = Regex::new(&format!(r"\b{}\b", regex::escape(path))) else {
         return Vec::new();
     };
+
     let mut locations = Vec::new();
 
     for file in context.scope_files() {
@@ -329,6 +349,7 @@ fn astral_references(context: &Context, path: &str) -> Vec<Location> {
             let Some(text) = context.files.read(&file) else {
                 continue;
             };
+
             text
         };
 

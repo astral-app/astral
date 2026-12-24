@@ -20,6 +20,7 @@ mod record;
 mod report;
 mod stat;
 mod strings;
+mod trailing;
 mod types;
 mod verify;
 mod warnings;
@@ -54,10 +55,12 @@ fn parser_for<'s>(
     strings: &'s mut strings::Strings,
 ) -> Result<parser::Parser<'s>> {
     let source_name = strings.intern(chunkname.as_bytes());
+
     let reporter = report::Reporter {
         source,
         chunk: chunkname,
     };
+
     let lexed = lexer::tokenize(reporter, strings)?;
     let prelude = lexed
         .builtin_operators
@@ -75,9 +78,11 @@ fn parse(
 ) -> Result<(strings::Strings, proto::Proto)> {
     let mut strings = strings::Strings::default();
     let mut parser = parser_for(source, chunkname, &mut strings)?;
+
     if optimize {
         parser.optimizer = Some(optimize::Optimizer::new(&parser.tokens));
     }
+
     let main = parser.mainfunc()?;
     Ok((strings, main))
 }

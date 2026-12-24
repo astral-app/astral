@@ -12,6 +12,7 @@ pub mod keywords;
 pub mod language;
 pub mod lint;
 pub mod mask;
+pub mod mistakes;
 pub mod modern;
 pub mod native_insert;
 pub mod place;

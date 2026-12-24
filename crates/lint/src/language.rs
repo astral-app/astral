@@ -14,11 +14,16 @@ const RECORD: Syntax = ("0.15.0", "record");
 const IS: Syntax = ("0.16.0", "is");
 const TYPE_TEST: Syntax = ("0.18.0", "is with a type name");
 const MATCH: Syntax = ("0.18.0", "match");
-const WORDS: [&str; 5] = ["defer", "try", "record", "is", "match"];
+const TRAILING_BLOCK: Syntax = ("0.18.0", "a block after a call");
+const RECORD_COPY: Syntax = ("0.18.0", "'..' in a record");
 
 fn tests_type_name(test: Node, source: &str) -> bool {
     test.child_by_field_name("record")
         .is_some_and(|name| TYPE_NAMES.contains(&&source[name.start_byte()..name.end_byte()]))
+}
+
+fn is_trailing_block(function: Node) -> bool {
+    function.child(0).is_some_and(|first| first.kind() == "do")
 }
 
 fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
@@ -31,8 +36,11 @@ fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
                 "record_test" if tests_type_name(node, source) => Some(TYPE_TEST),
                 "record_test" => Some(IS),
                 "match_statement" => Some(MATCH),
+                "record_copy" => Some(RECORD_COPY),
+                "function_definition" if is_trailing_block(node) => Some(TRAILING_BLOCK),
                 _ => None,
             };
+
             let inner = node.children().filter_map(|child| syntax_in(child, source));
 
             own.into_iter()
@@ -44,10 +52,6 @@ fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
 
 /// The API version that added the newest syntax in `source`, and the word it uses.
 pub fn newest_syntax(source: &str) -> Option<Syntax> {
-    if !WORDS.iter().any(|word| source.contains(word)) {
-        return None;
-    }
-
     syntax_in(parse(source).root_node(), source)
 }
 
@@ -102,7 +106,18 @@ mod tests {
             assert_eq!(newest_syntax(source), Some(("0.18.0", "match")), "{source}");
         }
 
+        for (source, name) in [
+            ("after(5) do f() end", "a block after a call"),
+            ("while (f() do end) do end", "a block after a call"),
+            ("p = Point { ..p, x = 1 }", "'..' in a record"),
+        ] {
+            assert_eq!(newest_syntax(source), Some(("0.18.0", name)), "{source}");
+        }
+
         for source in [
+            "f()\ndo end",
+            "while f(x) do end for v in f() do end for i = 1, f() do end for f() as v do end",
+            "t = { a .. b }",
             "match(x)",
             "local match = string.match\nmatch(x, y)\ndo f() end",
             "match.x = 1",

@@ -45,6 +45,8 @@ local fn author_of(data)
 end
 ```
 
+`Reply { ..old, content = "new" }` makes a new `Reply` with the fields of `old`, except those written after it. The compiler checks them as in a new record, and `old` stays as it was; tables inside it are shared, not copied. It needs API 0.18.0.
+
 `value is string` tests a value's type the same way. Besides records, `is` takes `number`, `int`, `float`, `string`, `boolean`, `table`, `function`, `userdata` and `nil`. The type names need API 0.18.0.
 
 `match value do`, then arms of `case <pattern> then`, then `end`, runs the first arm whose pattern fits. A pattern is one of these:
@@ -68,6 +70,16 @@ case _ then
 	log("other")
 end
 ```
+
+A block after a call is a function without parameters, passed as the last argument:
+
+```lua
+astral.time.after(500) do
+	log("half a second later")
+end
+```
+
+The `do` has to be on the line of the closing `)`. In the head of a `while`, `for`, `if`, `match` or `switch`, `do` still starts the body of the loop; put the call in parentheses to give it a block there. It needs API 0.18.0.
 
 The editor and `astral lint` warn when a `match` over the values of an astral enum, such as `case astral.NodeKind.Reply then`, leaves some of them out and has no `case _ then`.
 

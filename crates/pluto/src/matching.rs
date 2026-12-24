@@ -3,6 +3,7 @@ use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::{Prop, ch};
 use crate::func::{BlockType, LabelName, Narrowed, VDKREG};
 use crate::lexer::*;
+use crate::opcodes::NO_JUMP;
 use crate::parser::{N_RESERVED, Parser};
 use crate::strings::StrId;
 use crate::{Error, Result};
@@ -98,7 +99,7 @@ impl Parser<'_> {
         self.next();
         let whole = self.enter_block(BlockType::Match);
         let mut subject = ExpDesc::default();
-        self.expr(&mut subject, None, 0)?;
+        self.header(|parser| parser.expr(&mut subject, None, 0))?;
         self.exp2nextreg(&mut subject)?;
         let subject = subject.reg();
         self.new_localvar_literal(b"(match)");
@@ -150,7 +151,9 @@ impl Parser<'_> {
             self.narrow(&arm.narrowed);
         }
 
-        if self.testnext(TK_IF) {
+        let has_condition = self.testnext(TK_IF);
+
+        if has_condition {
             let mut condition = ExpDesc::default();
             self.expr(&mut condition, None, 0)?;
             let findings = self.findings_of(&condition);
@@ -159,7 +162,11 @@ impl Parser<'_> {
         }
 
         if !self.testnext(TK_THEN) {
-            return Err(self.unexpected_symbol("expected 'if' or 'then' after the pattern."));
+            return Err(self.unexpected_symbol(if has_condition {
+                "expected 'then' after the condition."
+            } else {
+                "expected 'if' or 'then' after the pattern."
+            }));
         }
 
         self.laststat = TK_EOS;
@@ -191,6 +198,7 @@ impl Parser<'_> {
         }
 
         self.setpos(start);
+
         let mut arm = Arm {
             names,
             first_variable: 0,

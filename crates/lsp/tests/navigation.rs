@@ -325,6 +325,68 @@ fn inlay_hints_name_parameters_and_infer_call_types() {
     assert!(!labels.iter().any(|label| label.starts_with(": integer")));
 }
 
+fn labels(server: &mut Server, uri: &str, text: &str, needle: &str) -> Vec<String> {
+    open(server, uri, text);
+    let offset = text.find(needle).unwrap() + needle.len();
+    let line = text[..offset].matches('\n').count();
+    let character = offset - text[..offset].rfind('\n').map_or(0, |at| at + 1);
+
+    request(
+        server,
+        "textDocument/completion",
+        json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character } }),
+    )["result"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["label"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn completion_knows_the_other_files_of_the_plugin() {
+    let plugin = Plugin::new("completion");
+    let mut server = server_for(&plugin);
+    let main = plugin.uri("main.lua");
+    let mut complete = |text: &str, needle: &str| labels(&mut server, &main, text, needle);
+
+    assert_eq!(
+        complete("local hosts = require(\"lib.hosts\")\nhosts.", "\nhosts."),
+        ["pick", "other"]
+    );
+    assert_eq!(complete("print(astral.i18n.t(\"", "t(\""), ["TITLE", "FILES"]);
+    assert_eq!(
+        complete("local t = astral.i18n.t\nprint(t(\"\"))", "t(\""),
+        ["TITLE", "FILES"]
+    );
+    assert_eq!(
+        complete("if astral.settings.get(\"en\") then", "get(\"en"),
+        ["enabled"]
+    );
+    assert_eq!(complete("local x = require('')", "require('"), ["lib.hosts"]);
+}
+
+#[test]
+fn a_manifest_gets_the_names_of_the_permissions() {
+    let plugin = Plugin::new("permissions");
+    let mut server = server_for(&plugin);
+    let text = "permissions = [\"ui.toasts\", \"\"]";
+    let reply = request(
+        &mut server,
+        "astral/manifestCompletion",
+        json!({ "text": text, "position": { "line": 0, "character": text.len() - 2 } }),
+    );
+    let names: Vec<&str> = reply["result"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["label"].as_str().unwrap())
+        .collect();
+
+    assert!(names.contains(&"ui.navigate"), "{names:?}");
+    assert!(!names.contains(&"ui.toasts"), "{names:?}");
+}
+
 #[test]
 fn document_symbols_outline_functions_and_module_fields() {
     let plugin = Plugin::new("symbols");

@@ -2,7 +2,7 @@ use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::ch;
 use crate::func::Narrowed;
-use crate::lexer::{TK_FUNCTION, TK_NAME, TK_NIL};
+use crate::lexer::{TK_CONCAT, TK_FUNCTION, TK_NAME, TK_NIL};
 use crate::opcodes::{MAXARG_BX, OP_ISRECORD, OP_NEWTABLE};
 use crate::parser::{N_RESERVED, Parser};
 use crate::proto::Constant;
@@ -47,7 +47,9 @@ impl Parser<'_> {
 
         if self.types.records.contains_key(&name) {
             let text = self.text(name);
-            return Err(self.semantic_error(&format!("record '{text}' is already declared")));
+            return Err(
+                self.name_error(name, &format!("record '{text}' is already declared"))
+            );
         }
 
         let mut hint = TypeHint::default();
@@ -111,9 +113,10 @@ impl Parser<'_> {
     pub fn record_constructor(&mut self, v: &mut ExpDesc, record: StrId) -> Result<()> {
         if self.t.token != ch(b'{') {
             let text = self.text(record);
-            return Err(self.semantic_error(&format!(
-                "record '{text}' is a type; build one with {text} {{ ... }}"
-            )));
+            return Err(self.name_error(
+                record,
+                &format!("record '{text}' is a type; build one with {text} {{ ... }}"),
+            ));
         }
 
         let line = self.line_number();
@@ -122,7 +125,9 @@ impl Parser<'_> {
         *v = ExpDesc::new(ExpKind::NonReloc, i32::from(self.fs_ref().freereg));
         self.reserve_regs(1)?;
         self.next();
+        let in_header = std::mem::take(&mut self.fs().in_header);
         let mut given: Vec<StrId> = Vec::new();
+        let copied = self.copied_record(record)?;
 
         while self.t.token != ch(b'}') {
             let field = self.str_checkname(N_RESERVED)?;
@@ -151,9 +156,87 @@ impl Parser<'_> {
         }
 
         self.check_match(ch(b'}'), ch(b'{'), line)?;
-        self.check_required(record, &given)?;
+        self.fs().in_header = in_header;
+
+        match copied {
+            Some(old) => self.copy_fields(record, &old, v, &mut given)?,
+            None => self.check_required(record, &given)?,
+        }
+
         self.set_table_size(pc, v.reg(), 0, given.len() as i32);
         v.hint = self.named_types.get(&record).copied();
+
+        Ok(())
+    }
+
+    /// `..old` at the start of a constructor, in a register of its own.
+    fn copied_record(&mut self, record: StrId) -> Result<Option<ExpDesc>> {
+        if !self.testnext(TK_CONCAT) {
+            return Ok(None);
+        }
+
+        let declared = self.named_types[&record];
+        let declared = self.types.get(declared).clone();
+        let mut old = ExpDesc::default();
+        let mut provided = TypeHint::default();
+        self.expr_propagate(&mut old, &mut provided)?;
+        let is_other = provided.record().is_some_and(|other| other != record);
+
+        if is_other
+            || !provided.empty()
+                && provided.record().is_none()
+                && !self.types.is_compatible_with_hint(&declared, &provided)
+        {
+            let message = format!(
+                "'..' copies a '{}' here, but gets a '{}' value",
+                self.text(record),
+                self.hint_to_string(&provided)
+            );
+            return Err(self.semantic_error(&message));
+        }
+
+        self.exp2nextreg(&mut old)?;
+
+        if !self.testnext(ch(b',')) && !self.testnext(ch(b';')) && self.t.token != ch(b'}') {
+            return Err(self.error_here(
+                &format!("expected ',' or '}}' near {}", self.near()),
+                "this is invalid syntax.",
+            ));
+        }
+
+        Ok(Some(old))
+    }
+
+    /// Copies the fields the constructor leaves out from the record in `old`.
+    fn copy_fields(
+        &mut self,
+        record: StrId,
+        old: &ExpDesc,
+        built: &ExpDesc,
+        given: &mut Vec<StrId>,
+    ) -> Result<()> {
+        let fields: Vec<StrId> = self.types.records[&record]
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| !given.contains(name))
+            .collect();
+
+        for field in fields {
+            let registers = self.fs_ref().freereg;
+            let (mut target, mut source) = (*built, *old);
+            let mut key = ExpDesc::string(field);
+            self.indexed(&mut target, &mut key)?;
+            let mut key = ExpDesc::string(field);
+            self.indexed(&mut source, &mut key)?;
+            self.discharge_vars(&mut source)?;
+            self.fs().freereg = registers;
+            self.exp2nextreg(&mut source)?;
+            self.store_var(&target, &mut source)?;
+            self.fs().freereg = registers;
+            given.push(field);
+        }
+
+        self.fs().freereg = built.reg() as u8 + 1;
 
         Ok(())
     }
@@ -181,9 +264,12 @@ impl Parser<'_> {
     }
 
     fn field_error(&mut self, record: StrId, field: StrId, verb: &str, problem: &str) -> Error {
-        let (record, field) = (self.text(record), self.text(field));
+        let (record, written) = (self.text(record), self.text(field));
 
-        self.semantic_error(&format!("record '{record}' {verb} '{field}' {problem}"))
+        self.name_error(
+            field,
+            &format!("record '{record}' {verb} '{written}' {problem}"),
+        )
     }
 
     /// The type `record` declares for `field`; an error when it has no such field.
@@ -201,12 +287,15 @@ impl Parser<'_> {
             .iter()
             .map(|(name, _)| self.text(*name))
             .collect();
-        let (record, field) = (self.text(record), self.text(field));
+        let (record, written) = (self.text(record), self.text(field));
 
-        Err(self.semantic_error(&format!(
-            "record '{record}' has no field '{field}'; it has {}",
-            known.join(", ")
-        )))
+        Err(self.name_error(
+            field,
+            &format!(
+                "record '{record}' has no field '{written}'; it has {}",
+                known.join(", ")
+            ),
+        ))
     }
 
     pub fn check_field_value(
@@ -234,7 +323,10 @@ impl Parser<'_> {
             self.hint_to_string(provided)
         );
 
-        Err(self.semantic_error(&message))
+        Err(match field {
+            Some(field) => self.name_error(field, &message),
+            None => self.semantic_error(&message),
+        })
     }
 
     /// The name in an assignment such as `point.x = 1`, unless it had to go into a register.
@@ -294,10 +386,14 @@ impl Parser<'_> {
         if !self.names_record(name)? {
             let Some(letter) = self.kind_letter(name) else {
                 let text = self.text(name);
-                return Err(self.semantic_error(&format!(
-                    "'is' needs a type or a record, and '{text}' is neither; declare it with record {text} {{ ... }}"
-                )));
+                return Err(self.name_error(
+                    name,
+                    &format!(
+                        "'is' needs a type or a record, and '{text}' is neither; declare it with record {text} {{ ... }}"
+                    ),
+                ));
             };
+
             self.kind_test(v, &format!("{ONLY_KIND}{letter}"))?;
             return Ok(None);
         }

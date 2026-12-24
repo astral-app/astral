@@ -65,6 +65,7 @@ fn pluto_syntax_parses_without_errors() {
     let root = tree.root_node();
 
     assert!(!root.has_error(), "{}", root.to_sexp());
+
     for kind in [
         "class_declaration",
         "enum_declaration",
@@ -236,6 +237,33 @@ fn match_is_a_word_only_where_it_opens_arms() {
     ] {
         assert_eq!(shape.matches(kind).count(), count, "{kind} in {shape}");
     }
+}
+
+#[test]
+fn a_block_after_a_call_is_its_last_argument() {
+    let source = "after(500) do\n\tprint(1)\nend\nlocal v = box:run(1, 2) do return 3 end\nwhile (f() do end) do f() do end end\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+    assert_eq!(shape.matches("function_definition").count(), 4, "{shape}");
+
+    let source = "f()\ndo end\nwhile f(x) do end\nfor v in f() do end\nfor i = 1, f() do end\nswitch f() do case 1: end\nmatch f() do case 1 then end\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+    assert!(!shape.contains("function_definition"), "{shape}");
+}
+
+#[test]
+fn a_record_can_start_as_a_copy() {
+    let source = "local p = Point { ..old.p, x = a .. b }\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+    assert_eq!(shape.matches("record_copy").count(), 1, "{shape}");
 }
 
 #[test]

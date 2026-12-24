@@ -167,6 +167,7 @@ struct Parser<'s> {
     nodes: Vec<NodeData>,
     speculating: usize,
     failed: bool,
+    in_header: bool,
 }
 
 pub fn parse(source: &str) -> Tree {
@@ -193,7 +194,9 @@ pub fn parse(source: &str) -> Tree {
         nodes: Vec::new(),
         speculating: 0,
         failed: false,
+        in_header: false,
     };
+
     let root = parser.chunk();
 
     Tree {
@@ -219,6 +222,24 @@ impl Parser<'_> {
 
     fn text(&self) -> &str {
         self.text_of(self.token())
+    }
+
+    /// Parses what stands before the `do` of a loop, so that no call in it takes that `do`.
+    fn header<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
+        self.with_header(true, parse)
+    }
+
+    /// Parses what stands in brackets or a block, where a call can take a block again.
+    fn enclosed<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
+        self.with_header(false, parse)
+    }
+
+    fn with_header<T>(&mut self, is_header: bool, parse: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.in_header, is_header);
+        let parsed = parse(self);
+        self.in_header = outer;
+
+        parsed
     }
 
     fn ended(&self) -> bool {
@@ -278,8 +299,10 @@ impl Parser<'_> {
             if field.is_some() {
                 self.nodes[*child].field = *field;
             }
+
             self.nodes[*child].parent = Some(id);
         }
+
         self.nodes[id].children = kids.0.iter().map(|(_, child)| *child).collect();
         id
     }
@@ -404,7 +427,7 @@ impl Parser<'_> {
     fn block(&mut self, ends: &[&str]) -> Option<usize> {
         let mut kids = Kids::default();
 
-        self.statements(&mut kids, ends);
+        self.enclosed(|parser| parser.statements(&mut kids, ends));
         (!kids.0.is_empty()).then(|| self.finish("block", &kids))
     }
 
@@ -591,7 +614,7 @@ impl Parser<'_> {
     fn while_statement(&mut self) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
-        let condition = self.expression();
+        let condition = self.header(Self::expression);
         let doing = self.expect("do");
         kids.add(keyword).field("condition", condition).add(doing);
         self.body(&mut kids, &[]);
@@ -613,14 +636,16 @@ impl Parser<'_> {
 
     fn if_statement(&mut self, opener: &'static str, elseif_kind: &'static str) -> usize {
         let compile_time = opener == "$if";
+
         let (elseif, other, closer) = if compile_time {
             ("$elseif", "$else", "$end")
         } else {
             ("elseif", "else", "end")
         };
+
         let mut kids = Kids::default();
         let keyword = self.anonymous();
-        let condition = self.expression();
+        let condition = self.header(Self::expression);
         let then = self.expect("then");
         kids.add(keyword).field("condition", condition).add(then);
 
@@ -631,7 +656,7 @@ impl Parser<'_> {
         while self.is(elseif) {
             let mut branch = Kids::default();
             let keyword = self.anonymous();
-            let condition = self.expression();
+            let condition = self.header(Self::expression);
             let then = self.expect("then");
             branch.add(keyword).field("condition", condition).add(then);
 
@@ -648,22 +673,26 @@ impl Parser<'_> {
             let keyword = self.anonymous();
             branch.add(keyword);
             self.body(&mut branch, &[]);
+
             let kind = if compile_time {
                 "compile_time_else_clause"
             } else {
                 "else_statement"
             };
+
             let clause = self.finish(kind, &branch);
             kids.field("alternative", clause);
         }
 
         let end = self.expect(closer);
         kids.add(end);
+
         let kind = if compile_time {
             "compile_time_if_statement"
         } else {
             "if_statement"
         };
+
         self.finish(kind, &kids)
     }
 
@@ -674,13 +703,15 @@ impl Parser<'_> {
     fn for_statement(&mut self) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
-        let clause = if self.is_name() && self.is_at(1, "=") {
-            self.numeric_clause()
-        } else if self.is_name() && (self.is_at(1, ",") || self.is_at(1, "in")) {
-            self.generic_clause()
-        } else {
-            self.as_clause()
-        };
+        let clause = self.header(|parser| {
+            if parser.is_name() && parser.is_at(1, "=") {
+                parser.numeric_clause()
+            } else if parser.is_name() && (parser.is_at(1, ",") || parser.is_at(1, "in")) {
+                parser.generic_clause()
+            } else {
+                parser.as_clause()
+            }
+        });
         let doing = self.expect("do");
         kids.add(keyword).field("clause", clause).add(doing);
         self.body(&mut kids, &[]);
@@ -756,7 +787,7 @@ impl Parser<'_> {
     fn switch_statement(&mut self) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
-        let value = self.expression();
+        let value = self.header(Self::expression);
         let doing = self.expect("do");
         kids.add(keyword).field("value", value).add(doing);
 
@@ -819,7 +850,7 @@ impl Parser<'_> {
     fn match_statement(&mut self) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
-        let value = self.expression();
+        let value = self.header(Self::expression);
         let doing = self.expect("do");
         kids.add(keyword).field("value", value).add(doing);
 
@@ -908,11 +939,13 @@ impl Parser<'_> {
 
         if self.is("=") {
             let equals = self.anonymous();
+
             let value = if self.is("{") {
                 self.table_pattern()
             } else {
                 self.expression()
             };
+
             kids.add(equals).field("value", value);
         } else if self.is("is") && self.is_type_at(1) {
             self.type_test(&mut kids);
@@ -941,6 +974,7 @@ impl Parser<'_> {
 
     fn export_statement(&mut self) -> usize {
         let keyword = self.anonymous();
+
         let declaration = match self.text() {
             "local" => self.local_statement(),
             "function" | "fn" => self.function_declaration(None),
@@ -1100,11 +1134,13 @@ impl Parser<'_> {
 
         let keyword = self.function_keyword();
         kids.add(keyword);
+
         let name = if scope.is_some() {
             self.identifier()
         } else {
             self.function_name()
         };
+
         kids.field("name", name);
         self.function_body(&mut kids);
         let id = self.finish("function_declaration", &kids);
@@ -1521,7 +1557,7 @@ impl Parser<'_> {
                 .unwrap_or_else(|| self.prefix_expression()),
             (TokenKind::Name, "try") if self.is_name_on_line(1) => self.try_expression(),
             _ if self.starts_prefix() => self.prefix_expression(),
-            _ => self.missing("identifier", true),
+            _ => self.missing("expression", true),
         }
     }
 
@@ -1583,16 +1619,19 @@ impl Parser<'_> {
     fn string(&mut self) -> usize {
         let token = self.token();
         let text = self.text_of(token).to_owned();
+
         let level = if token.kind == TokenKind::BlockString {
             text[1..].bytes().take_while(|&byte| byte == b'=').count() + 2
         } else {
             1
         };
+
         let content_end = if token.closed {
             token.end - level
         } else {
             token.end
         };
+
         let opening = self.push(
             if level == 1 { word_quote(&text) } else { "[[" },
             false,
@@ -1645,6 +1684,7 @@ impl Parser<'_> {
         for escape in &found {
             self.nodes[*escape].parent = Some(content);
         }
+
         self.nodes[content].children = found;
     }
 
@@ -1666,11 +1706,13 @@ impl Parser<'_> {
                 TokenKind::InterpolationOpen => {
                     let open = self.leaf("{", false);
                     let value = self.expression();
+
                     let close = if self.token().kind == TokenKind::InterpolationClose {
                         self.leaf("}", false)
                     } else {
                         self.missing("}", false)
                     };
+
                     let mut part = Kids::default();
                     part.add(open).field("value", value).add(close);
                     let interpolation = self.finish("interpolation", &part);
@@ -1699,7 +1741,13 @@ impl Parser<'_> {
 
         while !self.is("}") && !self.ended() {
             let before = self.at;
-            let field = self.table_field();
+
+            let field = if kids.0.len() == 1 && self.is("..") {
+                self.record_copy()
+            } else {
+                self.enclosed(Self::table_field)
+            };
+
             kids.add(field);
 
             if self.is(",") || self.is(";") {
@@ -1713,6 +1761,15 @@ impl Parser<'_> {
         let close = self.expect("}");
         kids.add(close);
         self.finish("table_constructor", &kids)
+    }
+
+    /// `..old` at the start of a record.
+    fn record_copy(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let dots = self.anonymous();
+        let value = self.enclosed(Self::expression);
+        kids.add(dots).field("value", value);
+        self.finish("record_copy", &kids)
     }
 
     fn table_field(&mut self) -> usize {
@@ -1768,7 +1825,7 @@ impl Parser<'_> {
 
             if !self.is(")") {
                 loop {
-                    let value = self.expression();
+                    let value = self.enclosed(Self::expression);
                     kids.add(value);
 
                     if !self.is(",") {
@@ -1782,15 +1839,38 @@ impl Parser<'_> {
 
             let close = self.expect(")");
             kids.add(close);
+
+            if self.is_trailing_block() {
+                let block = self.trailing_block();
+                kids.add(block);
+            }
         }
 
         self.finish("arguments", &kids)
     }
 
+    fn is_trailing_block(&self) -> bool {
+        !self.in_header
+            && self.at > 0
+            && self.is("do")
+            && !self.source[self.tokens[self.at - 1].end..self.here()].contains('\n')
+    }
+
+    /// `f(500) do ... end`: the block is the call's last argument, a function without parameters.
+    fn trailing_block(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let keyword = self.anonymous();
+        kids.add(keyword);
+        self.body(&mut kids, &[]);
+        let end = self.expect("end");
+        kids.add(end);
+        self.finish("function_definition", &kids)
+    }
+
     fn prefix_expression(&mut self) -> usize {
         let mut node = if self.is("(") {
             let open = self.anonymous();
-            let inner = self.expression();
+            let inner = self.enclosed(Self::expression);
             let close = self.expect(")");
             self.finish(
                 "parenthesized_expression",
@@ -1807,6 +1887,7 @@ impl Parser<'_> {
                 } else {
                     "safe_index_expression"
                 };
+
                 let dot = self.anonymous();
                 let field = self.identifier();
                 let mut kids = Kids::default();
@@ -1814,7 +1895,7 @@ impl Parser<'_> {
                 node = self.finish(kind, &kids);
             } else if self.is("[") {
                 let open = self.anonymous();
-                let key = self.expression();
+                let key = self.enclosed(Self::expression);
                 let close = self.expect("]");
                 let mut kids = Kids::default();
                 kids.field("table", node)

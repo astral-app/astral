@@ -126,6 +126,7 @@ pub struct FuncState {
     pub iwthabs: u8,
     pub needclose: bool,
     pub in_defer: bool,
+    pub in_header: bool,
     pub pinnedreg: i16,
 }
 

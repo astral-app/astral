@@ -1,4 +1,5 @@
 use core::ffi::c_int;
+use std::collections::HashSet;
 
 use astral_lint::syntax::concrete::{Node, parse};
 
@@ -32,8 +33,30 @@ pub(crate) fn splice(source: &str, mut insertions: Vec<Insertion>) -> String {
     spliced
 }
 
-fn collect(node: Node, insertions: &mut Vec<Insertion>) {
-    if node.kind() == "table_constructor" {
+fn record_names<'s>(node: Node, source: &'s str, names: &mut HashSet<&'s str>) {
+    if node.kind() == "record_declaration"
+        && let Some(name) = node.child_by_field_name("name")
+    {
+        names.insert(&source[name.start_byte()..name.end_byte()]);
+    }
+
+    for child in node.children() {
+        record_names(child, source, names);
+    }
+}
+
+/// Whether the table is what a record is built from, which has to stay a plain constructor.
+fn builds_a_record(table: Node, source: &str, records: &HashSet<&str>) -> bool {
+    table
+        .parent()
+        .filter(|arguments| arguments.kind() == "arguments")
+        .filter(|arguments| arguments.start_byte() == table.start_byte())
+        .and_then(|arguments| arguments.parent()?.child_by_field_name("name"))
+        .is_some_and(|name| records.contains(&source[name.start_byte()..name.end_byte()]))
+}
+
+fn collect(node: Node, source: &str, records: &HashSet<&str>, insertions: &mut Vec<Insertion>) {
+    if node.kind() == "table_constructor" && !builds_a_record(node, source, records) {
         let bare_argument = node.parent().is_some_and(|parent| {
             parent.kind() == "arguments" && parent.start_byte() == node.start_byte()
         });
@@ -56,7 +79,7 @@ fn collect(node: Node, insertions: &mut Vec<Insertion>) {
     }
 
     for child in node.children() {
-        collect(child, insertions);
+        collect(child, source, records, insertions);
     }
 }
 
@@ -66,7 +89,9 @@ pub(crate) fn insertions(source: &str) -> Vec<Insertion> {
     let mut insertions = Vec::new();
 
     if !root.has_error() {
-        collect(root, &mut insertions);
+        let mut records = HashSet::new();
+        record_names(root, source, &mut records);
+        collect(root, source, &records, &mut insertions);
     }
 
     insertions

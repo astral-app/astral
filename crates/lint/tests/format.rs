@@ -17,6 +17,14 @@ fn the_arms_of_a_match_line_up_with_it() {
 }
 
 #[test]
+fn a_block_after_a_call_is_indented_like_any_other() {
+    let source = "after(500) do\n\tlist(\n\t\t1\n\t) do\n\t\tprint(1)\n\tend\n\tlocal p = Point {\n\t\t..old,\n\t\tx = 1,\n\t}\nend\n";
+
+    assert_eq!(format(source), source);
+    assert_eq!(format(&source.replace('\t', "")), source);
+}
+
+#[test]
 fn a_function_may_be_called_continue() {
     let source = "local token = astral.background.continue(\"Upload\", fn(kind, held)\n\tprint(kind, held)\nend)\n\nfor index = 1, 2 do\n\tcontinue\nend\n";
 

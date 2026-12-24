@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 use crate::files;
@@ -9,6 +9,7 @@ use crate::repo::{self, strings};
 const FUZZ_TOOLCHAIN: &str = "+nightly-2026-12-23";
 const SANITIZER_OPTIONS: &str = "detect_odr_violation=0";
 const SHOWN_LINES: usize = 60;
+const SHRINK_SECONDS: u32 = 120;
 
 const SOURCE_SEEDS: [(&str, &[&str]); 1] = [(
     "pluto_compiler",
@@ -97,6 +98,19 @@ fn build_targets(crate_root: &Path, only: Option<&str>) -> Result<PathBuf, Strin
     Ok(crate_root.join("target").join(host).join("release"))
 }
 
+/// Replaces the kept input with the smallest one that still crashes, as far as that is found in time.
+fn shrink(binary: &Path, crash: &Path, kept: &Path) {
+    let _ = Command::new(binary)
+        .arg("-minimize_crash=1")
+        .arg(format!("-max_total_time={SHRINK_SECONDS}"))
+        .arg(format!("-exact_artifact_path={}", repo::text(kept)))
+        .arg(crash)
+        .env("ASAN_OPTIONS", SANITIZER_OPTIONS)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 /// Runs one built target, and keeps the inputs that crashed it.
 fn fuzz_target(
     binary: &Path,
@@ -127,7 +141,9 @@ fn fuzz_target(
     let kept = repo::path(&["fuzz-crashes"]);
 
     for crash in &crashes {
-        files::copy(crash, &kept.join(crash.file_name().unwrap_or_default()))?;
+        let copy = kept.join(crash.file_name().unwrap_or_default());
+        files::copy(crash, &copy)?;
+        shrink(binary, crash, &copy);
     }
 
     match (crashes.len(), status.success()) {

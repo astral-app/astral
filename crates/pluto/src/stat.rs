@@ -1,10 +1,12 @@
 use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::{E_WALRUS, Prop, binopr, ch};
+
 use crate::func::{
     BlockType, COLLECTIVE, GDKCONST, GDKREG, LabelName, Narrowed, RDKCONST, RDKCTC, RDKENUM,
     RDKTOCLOSE, VDKREG,
 };
+
 use crate::lexer::*;
 use crate::opcodes::*;
 use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
@@ -17,32 +19,39 @@ use crate::{Error, Result};
 impl Parser<'_> {
     pub fn statlist(&mut self, mut prop: Option<&mut Prop>) -> Result<()> {
         let mut ret = false;
+
         while !self.block_follow(true) {
             ret = self.t.token == TK_RETURN;
             let mut local = Prop::default();
             self.statement(Some(&mut local))?;
+
             if let Some(prop) = prop.as_deref_mut()
                 && local.n != TDN_NOINFO
             {
                 if local.n > prop.n {
                     prop.n = local.n;
                 }
+
                 for i in 0..local.n as usize {
                     let source = local.h[i].clone();
                     self.types.merge(&mut prop.h[i], &source);
                 }
             }
+
             if ret {
                 break;
             }
         }
+
         if self.fs_ref().block().export_symbols.is_empty() {
             return Ok(());
         }
+
         if ret {
             self.prev();
             return Err(self.syntax_error("'export' used but body already returns something"));
         }
+
         self.return_exports()
     }
 
@@ -81,10 +90,12 @@ impl Parser<'_> {
     fn check_conflict(&mut self, lhs: &mut [ExpDesc], v: &ExpDesc) -> Result<()> {
         let extra = i32::from(self.fs_ref().freereg);
         let mut conflict = false;
+
         for lh in lhs.iter_mut().rev() {
             if !lh.k.is_indexed() {
                 continue;
             }
+
             if lh.k == ExpKind::IndexUp {
                 if v.k == ExpKind::Upval && lh.ind_t() == v.info() {
                     conflict = true;
@@ -96,6 +107,7 @@ impl Parser<'_> {
                     conflict = true;
                     lh.set_ind_t(extra);
                 }
+
                 if lh.k == ExpKind::Indexed && v.k == ExpKind::Local && lh.ind_idx() == v.var_ridx()
                 {
                     conflict = true;
@@ -103,24 +115,29 @@ impl Parser<'_> {
                 }
             }
         }
+
         if conflict {
             if v.k == ExpKind::Local {
                 self.code_abc_k(OP_MOVE, extra, v.var_ridx(), 0, 0)?;
             } else {
                 self.code_abc_k(OP_GETUPVAL, extra, v.info(), 0, 0)?;
             }
+
             self.reserve_regs(1)?;
         }
+
         Ok(())
     }
 
     fn compound_ipow(&mut self, v: &ExpDesc, mut e: ExpDesc, line: i32) -> Result<()> {
         let complex = v.k != ExpKind::Local;
+
         if complex {
             let regs = i32::from(self.fs_ref().freereg) - self.nvarstack();
             self.discharge_vars(&mut e)?;
             self.reserve_regs(regs)?;
         }
+
         let mut func = ExpDesc::default();
         self.builtin_operator(b"Pluto_operator_ipow", &mut func)?;
         self.prep_call_first_arg(&mut e, &mut func)?;
@@ -133,9 +150,11 @@ impl Parser<'_> {
         e = ExpDesc::new(ExpKind::Call, pc);
         self.fix_line(line);
         self.fs().freereg = (base + 1) as u8;
+
         if complex {
             self.exp2nextreg(&mut e)?;
         }
+
         self.set_one_ret(&mut e);
         self.store_var(v, &mut e)
     }
@@ -145,9 +164,11 @@ impl Parser<'_> {
         let line = self.line_number();
         let mut e = *v;
         let mut v2 = ExpDesc::default();
+
         if op == BinOpr::IPow {
             return self.compound_ipow(v, e, line);
         }
+
         if v.k != ExpKind::Local {
             let regs = i32::from(self.fs_ref().freereg) - self.nvarstack();
             self.discharge_vars(&mut e)?;
@@ -161,6 +182,7 @@ impl Parser<'_> {
             self.expr(&mut v2, None, 0)?;
             self.posfix(op, &mut e, &mut v2, line)?;
         }
+
         self.set_one_ret(&mut e);
         self.store_var(v, &mut e)
     }
@@ -175,17 +197,22 @@ impl Parser<'_> {
         let line = self.line_number();
         let nvars = lhs.len() as i32;
         let mut last = *lhs.last().expect("assignment target");
+
         if !last.k.is_var() {
             return Err(self.syntax_error("syntax error"));
         }
+
         self.check_readonly(&mut last)?;
         *lhs.last_mut().expect("assignment target") = last;
+
         if self.testnext(ch(b',')) {
             let mut nv = ExpDesc::default();
             self.suffixedexp(&mut nv, 0, None)?;
+
             if !nv.k.is_indexed() {
                 self.check_conflict(lhs, &nv)?;
             }
+
             lhs.push(nv);
             self.restassign(lhs)?;
             lhs.pop();
@@ -193,25 +220,31 @@ impl Parser<'_> {
             if self.t.token != TK_NE {
                 self.check(ch(b'='))?;
             }
+
             let compound = if self.t.token == TK_NE {
                 BinOpr::BXor
             } else {
                 binopr(self.t.int() as i32)
             };
+
             if compound != BinOpr::None {
                 if nvars != 1 {
                     return Err(self.syntax_error("unsupported tuple assignment"));
                 }
+
                 return self.compound_assign(&last, compound);
             }
+
             self.next();
             let mut prop = Prop::default();
             let mut e = ExpDesc::default();
             let nexps = self.explist(&mut e, Some(&mut prop))?;
+
             if nexps != nvars {
                 self.adjust_assign(nvars, nexps, &mut e)?;
             } else {
                 self.set_one_ret(&mut e);
+
                 if last.k == ExpKind::IndexUp
                     && let Some(crate::proto::Constant::Str(key)) =
                         self.fs_ref().f.k.get(last.ind_idx() as usize).copied()
@@ -219,37 +252,45 @@ impl Parser<'_> {
                     let id = self.global_prop(key);
                     self.types.merge_into(id, &prop.h[0]);
                 }
+
                 if last.k.is_indexed()
                     && let Some(declared) = last.hint
                 {
                     let field = self.written_field(&last);
                     self.check_field_value(field, declared, &prop.h[0])?;
                 }
+
                 if last.k == ExpKind::Local {
                     let mut hint = prop.h[0].clone();
                     self.exp_propagate(&e, &mut hint);
                     self.process_assign(last.var_vidx(), &hint, line);
                 }
+
                 return self.store_var(&last, &mut e);
             }
         }
+
         let target = *lhs.last().expect("assignment target");
         self.store_var_top(&target)
     }
 
     fn labelstat(&mut self, name: crate::strings::StrId) -> Result<()> {
         self.checknext(TK_DBCOLON)?;
+
         while self.t.token == ch(b';') || self.t.token == TK_DBCOLON {
             self.statement(None)?;
         }
+
         let from = self.fs_ref().firstlabel as usize;
+
         if self.label[from..]
             .iter()
             .any(|label| label.name == LabelName::Name(name))
         {
             let text = self.text(name);
-            return Err(self.semantic_error(&format!("label '{text}' already defined")));
+            return Err(self.name_error(name, &format!("label '{text}' already defined")));
         }
+
         let last = self.block_follow(false);
         self.create_label(LabelName::Name(name), last);
         Ok(())
@@ -260,7 +301,7 @@ impl Parser<'_> {
         let whileinit = self.get_label();
         self.enter_block(BlockType::Break);
         self.enter_block(BlockType::Continue);
-        let condexit = self.cond(true)?;
+        let condexit = self.header(|parser| parser.cond(true))?;
         self.checknext(TK_DO)?;
         self.statlist(None)?;
         self.leave_block()?;
@@ -281,6 +322,7 @@ impl Parser<'_> {
         self.checknext(TK_UNTIL)?;
         let mut condexit = self.cond(false)?;
         let block = self.fs_ref().block().clone();
+
         if block.upval {
             let exit = self.jump()?;
             self.patch_to_here(condexit)?;
@@ -289,6 +331,7 @@ impl Parser<'_> {
             condexit = self.jump()?;
             self.patch_to_here(exit)?;
         }
+
         self.patch_list(condexit, repeat_init)?;
         self.leave_block()?;
         self.leave_block()
@@ -302,12 +345,15 @@ impl Parser<'_> {
 
     fn fix_for_jump(&mut self, pc: i32, dest: i32, back: bool) -> Result<()> {
         let mut offset = dest - (pc + 1);
+
         if back {
             offset = -offset;
         }
+
         if offset > MAXARG_BX {
             return Err(self.syntax_error("control structure too long"));
         }
+
         let code = &mut self.fs().f.code[pc as usize];
         set_bx(code, offset);
         Ok(())
@@ -331,10 +377,12 @@ impl Parser<'_> {
         self.leave_block()?;
         let here = self.get_label();
         self.fix_for_jump(prep, here, false)?;
+
         if isgen {
             self.code_abc_k(OP_TFORCALL, base, 0, nvars, 0)?;
             self.fix_line(line);
         }
+
         let endfor = self.code_abx(if isgen { OP_TFORLOOP } else { OP_FORLOOP }, base, 0)?;
         self.fix_for_jump(endfor, prep + 1, true)?;
         self.fix_line(line);
@@ -352,16 +400,18 @@ impl Parser<'_> {
         self.new_localvar_literal(b"(for state)");
         self.new_varkind(varname, RDKCONST, None, false);
         self.checknext(ch(b'='))?;
-        self.exp1()?;
+        self.header(Self::exp1)?;
         self.checknext(ch(b','))?;
-        self.exp1()?;
+        self.header(Self::exp1)?;
+
         if self.testnext(ch(b',')) {
-            self.exp1()?;
+            self.header(Self::exp1)?;
         } else {
             let freereg = i32::from(self.fs_ref().freereg);
             self.k_int(freereg, 1)?;
             self.reserve_regs(1)?;
         }
+
         self.adjust_local_vars(2);
         self.forbody(base, line, 1, false, prop)
     }
@@ -373,15 +423,17 @@ impl Parser<'_> {
         self.new_localvar_literal(b"(for state)");
         self.new_localvar_literal(b"(for state)");
         self.new_varkind(indexname, RDKCONST, None, false);
+
         while self.testnext(ch(b',')) {
             let name = self.str_checkname(0)?;
             self.new_localvar(name, None);
             nvars += 1;
         }
+
         self.checknext(TK_IN)?;
         let line = self.line_number();
         let mut e = ExpDesc::default();
-        let nexps = self.explist(&mut e, None)?;
+        let nexps = self.header(|parser| parser.explist(&mut e, None))?;
         self.adjust_assign(4, nexps, &mut e)?;
         self.adjust_local_vars(3);
         self.mark_to_be_closed();
@@ -400,7 +452,7 @@ impl Parser<'_> {
         let vidx = self.new_localvar(state, None);
         let line = self.line_number();
         let mut e = ExpDesc::default();
-        let nexps = self.explist(&mut e, None)?;
+        let nexps = self.header(|parser| parser.explist(&mut e, None))?;
         self.adjust_assign(4, nexps, &mut e)?;
         self.adjust_local_vars(3);
         self.mark_to_be_closed();
@@ -416,6 +468,7 @@ impl Parser<'_> {
         self.enter_block(BlockType::Break);
         self.next();
         let ahead = self.lookahead();
+
         if ahead == ch(b'=') {
             let varname = self.str_checkname(0)?;
             self.fornum(varname, prop, line)?;
@@ -425,6 +478,7 @@ impl Parser<'_> {
         } else {
             self.forvlist(prop)?;
         }
+
         self.check_match(TK_END, TK_FOR, line)?;
         self.leave_block()
     }
@@ -445,22 +499,28 @@ impl Parser<'_> {
         let mut result = None;
         let is_type_call =
             self.t.token == TK_NAME && self.t.str().is_some_and(|id| self.str_bytes(id) == b"type");
+
         if !is_type_call {
             return Ok(None);
         }
+
         self.next();
+
         if self.testnext(ch(b'(')) {
             if self.is_name_token(0) {
                 let mut var = ExpDesc::default();
                 self.singlevar(&mut var)?;
+
                 if var.k == ExpKind::Local && self.testnext(ch(b')')) {
                     let iseq = self.t.token == TK_EQ;
+
                     let matched = if iseq {
                         self.next();
                         true
                     } else {
                         self.testnext(TK_NE) || self.testnext(TK_NE2)
                     };
+
                     if matched {
                         if self.t.token == TK_STRING {
                             let name = self
@@ -469,22 +529,27 @@ impl Parser<'_> {
                                 .map(|id| self.str_bytes(id).to_vec())
                                 .unwrap_or_default();
                             let filter = self.type_filter(&name);
+
                             if filter != ValType::None {
                                 let vidx = var.var_vidx();
                                 let prop = self.local_vardesc(vidx).prop;
                                 let current = self.types.get(prop).clone();
+
                                 if !current.empty() {
                                     let mut narrowed = TypeHint::default();
+
                                     for desc in current.descs.iter() {
                                         let keep = if iseq {
                                             desc.ty == filter
                                         } else {
                                             desc.ty != ValType::None && desc.ty != filter
                                         };
+
                                         if keep {
                                             self.types.emplace(&mut narrowed, desc.clone());
                                         }
                                     }
+
                                     result = Some((self.types.alloc(narrowed), vidx as u16));
                                 } else if iseq {
                                     let mut narrowed = TypeHint::default();
@@ -493,14 +558,19 @@ impl Parser<'_> {
                                 }
                             }
                         }
+
                         self.prev();
                     }
+
                     self.prev();
                 }
+
                 self.prev();
             }
+
             self.prev();
         }
+
         self.prev();
         Ok(result)
     }
@@ -515,11 +585,12 @@ impl Parser<'_> {
         let narrowing = self.type_narrowing()?;
         self.used_walrus = false;
         let mut v = ExpDesc::default();
-        self.expr(&mut v, None, E_WALRUS)?;
+        self.header(|parser| parser.expr(&mut v, None, E_WALRUS))?;
         let findings = self.findings_of(&v);
         v.normalize_false();
         self.go_if_true(&mut v)?;
         let condtrue = v.f;
+
         if self.is_always_false(&v, false) {
             let line = self.line_number();
             self.warn(
@@ -528,15 +599,19 @@ impl Parser<'_> {
                 "unreachable code: this condition will never be truthy".into(),
             );
         }
+
         if !self.testnext(TK_THEN) && !self.testnext(TK_DO) {
             return Err(self.unexpected_symbol("expected 'then' or 'do' to open the block"));
         }
+
         self.enter_block(BlockType::Default);
+
         if let Some((hint, vidx)) = narrowing {
             let block = self.fs().block_mut();
             block.var_override_th = Some(hint);
             block.var_override_vidx = vidx;
         }
+
         self.narrow(&findings.when_true);
         self.laststat = TK_EOS;
         self.statlist(prop)?;
@@ -545,10 +620,12 @@ impl Parser<'_> {
             TK_RETURN | TK_BREAK | TK_GOTO | TK_CONTINUE | TK_PCONTINUE
         );
         self.leave_block()?;
+
         if self.t.token == TK_ELSE || self.t.token == TK_ELSEIF {
             let jump = self.jump()?;
             self.concat_jumps(escapelist, jump)?;
         }
+
         self.patch_to_here(condtrue)?;
         Ok((findings.when_false, runs_on))
     }
@@ -558,6 +635,7 @@ impl Parser<'_> {
         let mut escapelist = NO_JUMP;
         let (mut otherwise, mut runs_on) =
             self.test_then_block(&mut escapelist, prop.as_deref_mut())?;
+
         while self.t.token == TK_ELSEIF {
             self.leave_block()?;
             self.enter_block(BlockType::Default);
@@ -567,6 +645,7 @@ impl Parser<'_> {
             otherwise.extend(more);
             runs_on |= also_runs_on;
         }
+
         if self.testnext(TK_ELSE) {
             self.leave_block()?;
             self.enter_block(BlockType::Default);
@@ -574,20 +653,25 @@ impl Parser<'_> {
             self.block(prop)?;
             runs_on = true;
         }
+
         self.check_match(TK_END, TK_IF, line)?;
         self.patch_to_here(escapelist)?;
         self.leave_block()?;
+
         if !runs_on {
             self.narrow(&otherwise);
         }
+
         Ok(())
     }
 
     fn skip_constexpr_block(&mut self) {
         let mut depth = 0;
+
         while self.t.token != TK_EOS {
             if self.t.token == ch(b'$') {
                 let ahead = self.lookahead();
+
                 if ahead == TK_IF {
                     depth += 1;
                 } else if ahead == TK_ELSE || ahead == TK_ELSEIF {
@@ -598,26 +682,33 @@ impl Parser<'_> {
                     if depth == 0 {
                         break;
                     }
+
                     depth -= 1;
                 }
+
                 self.next();
             }
+
             self.next();
         }
     }
 
     fn constexpr_condition(&mut self) -> Result<Option<bool>> {
         let mut c = ExpDesc::default();
-        self.expr(&mut c, None, 0)?;
+        self.header(|parser| parser.expr(&mut c, None, 0))?;
+
         if !self.testnext(TK_DO) {
             self.checknext(TK_THEN)?;
         }
+
         if self.is_always_true(&c, false) {
             return Ok(Some(true));
         }
+
         if self.is_always_false(&c, false) {
             return Ok(Some(false));
         }
+
         Err(self.error_on_line(
             "this condition cannot be evaluated at compile-time",
             "",
@@ -627,17 +718,21 @@ impl Parser<'_> {
 
     fn constexpr_ifstat(&mut self, line: i32) -> Result<()> {
         let mut hit = false;
+
         if self.constexpr_condition()? == Some(true) {
             hit = true;
             self.block(None)?;
         } else {
             self.skip_constexpr_block();
         }
+
         loop {
             self.checknext(ch(b'$'))?;
+
             if !self.testnext(TK_ELSEIF) {
                 break;
             }
+
             if self.constexpr_condition()? == Some(true) && !hit {
                 hit = true;
                 self.block(None)?;
@@ -645,14 +740,17 @@ impl Parser<'_> {
                 self.skip_constexpr_block();
             }
         }
+
         if self.testnext(TK_ELSE) {
             if hit {
                 self.skip_constexpr_block();
             } else {
                 self.block(None)?;
             }
+
             self.checknext(ch(b'$'))?;
         }
+
         self.check_match(TK_END, TK_IF, line)
     }
 
@@ -667,6 +765,7 @@ impl Parser<'_> {
         let mut e = ExpDesc::default();
         let mut t = TypeHint::default();
         self.expr_propagate(&mut e, &mut t)?;
+
         match self.exp2const(&e) {
             Some(value) => {
                 self.local_vardesc_mut(vidx).k = value;
@@ -685,6 +784,7 @@ impl Parser<'_> {
         if self.testnext(TK_IF) {
             return self.constexpr_ifstat(line);
         }
+
         if self.t.token == TK_NAME
             && self
                 .t
@@ -694,27 +794,32 @@ impl Parser<'_> {
             self.next();
             return self.constexpr_definestat();
         }
+
         let mut discarded = ExpDesc::default();
         self.const_expr(&mut discarded)
     }
 
     fn exportstat(&mut self) -> Result<()> {
         self.next();
+
         let name_position = |parser: &mut Self| -> Result<()> {
             let name = parser.str_checkname(0)?;
             parser.fs().block_mut().export_symbols.push(name);
             parser.prev();
             Ok(())
         };
+
         if self.testnext(TK_FUNCTION) {
             name_position(self)?;
             return self.localfunc(true);
         }
+
         if self.t.token == TK_CLASS || self.t.token == TK_PCLASS {
             self.next();
             name_position(self)?;
             return self.localclass(true);
         }
+
         name_position(self)?;
         self.localstat(true)
     }
@@ -732,6 +837,7 @@ impl Parser<'_> {
     fn localfunc(&mut self, exported: bool) -> Result<()> {
         let fvar = i32::from(self.fs_ref().nactvar);
         let name = self.str_checkname(N_OVERRIDABLE)?;
+
         if !exported
             && self
                 .optimizer
@@ -741,6 +847,7 @@ impl Parser<'_> {
             let line = self.line_number();
             return self.unused_local_function(line);
         }
+
         self.new_localvar(name, None);
         self.adjust_local_vars(1);
         let mut funcdesc = crate::types::TypeDesc::default();
@@ -751,9 +858,11 @@ impl Parser<'_> {
         let mut hint = self.types.get(prop).clone();
         self.types.emplace(&mut hint, funcdesc);
         self.types.hints[prop] = hint;
+
         if exported {
             self.local_vardesc_mut(fvar).kind = RDKCONST;
         }
+
         let pidx = self.local_vardesc(fvar).pidx as usize;
         let pc = self.fs_ref().pc;
         self.fs().f.locvars[pidx].startpc = pc;
@@ -768,11 +877,12 @@ impl Parser<'_> {
                 b"const" => Ok(RDKCONST),
                 b"close" => Ok(RDKTOCLOSE),
                 _ => {
-                    let name = self.text(name);
-                    Err(self.semantic_error(&format!("unknown attribute '{name}'")))
+                    let text = self.text(name);
+                    Err(self.name_error(name, &format!("unknown attribute '{text}'")))
                 }
             };
         }
+
         Ok(default)
     }
 
@@ -803,6 +913,7 @@ impl Parser<'_> {
             let nexps = self.explist(&mut e, None)?;
             return self.adjust_assign(nvars, nexps, &mut e);
         }
+
         let varname = self.local_vardesc(firstidx + n).name;
         let mut var = ExpDesc::default();
         self.build_global(varname, &mut var)?;
@@ -814,19 +925,23 @@ impl Parser<'_> {
     fn global_names(&mut self, defkind: u8) -> Result<()> {
         let mut nvars = 0;
         let mut lastidx;
+
         loop {
             let vname = self.str_checkname(0)?;
             let kind = self.get_global_attribute(defkind)?;
             lastidx = self.new_varkind(vname, kind, None, false);
             nvars += 1;
+
             if !self.testnext(ch(b',')) {
                 break;
             }
         }
+
         if self.testnext(ch(b'=')) {
             let line = self.line_number();
             self.init_global(nvars, lastidx - nvars + 1, 0, line)?;
         }
+
         let fs = self.fs();
         fs.nactvar = (i32::from(fs.nactvar) + nvars) as _;
         Ok(())
@@ -834,9 +949,11 @@ impl Parser<'_> {
 
     fn globalstat(&mut self) -> Result<()> {
         let defkind = self.get_global_attribute(GDKREG)?;
+
         if !self.testnext(ch(b'*')) {
             return self.global_names(defkind);
         }
+
         self.new_varkind(COLLECTIVE, defkind, None, false);
         self.fs().nactvar += 1;
         Ok(())
@@ -860,6 +977,7 @@ impl Parser<'_> {
     fn check_keyword(&mut self) -> Result<i32> {
         if self.t.token == TK_NAME {
             let name = self.t.str().map(|id| self.str_bytes(id).to_vec());
+
             if let Some(token) = (FIRST_NON_COMPAT..END_NON_COMPAT)
                 .find(|token| name.as_deref() == Some(reserved_name(*token).as_bytes()))
             {
@@ -867,9 +985,11 @@ impl Parser<'_> {
                 return Ok(token);
             }
         }
+
         if !self.t.is_non_compatible() {
             return Err(self.syntax_error("expected keyword"));
         }
+
         let token = self.t.token;
         self.next();
         Ok(token)
@@ -880,6 +1000,7 @@ impl Parser<'_> {
             .split('.')
             .map(|part| part.parse().unwrap_or(0))
             .collect();
+
         let at_least = |major: u64, minor: u64| {
             let (have_major, have_minor) = (
                 parts.first().copied().unwrap_or(0),
@@ -887,6 +1008,7 @@ impl Parser<'_> {
             );
             (have_major, have_minor) >= (major, minor)
         };
+
         if at_least(0, 6) {
             Ok(vec![
                 TK_SWITCH,
@@ -910,6 +1032,7 @@ impl Parser<'_> {
         self.next();
         let mut enum_index = None;
         let mut is_enum_class = false;
+
         if self.t.token != TK_BEGIN && self.t.token != TK_DO {
             let names_class = self.t.token == TK_CLASS
                 || (self.t.token == TK_NAME
@@ -917,10 +1040,12 @@ impl Parser<'_> {
                         .t
                         .str()
                         .is_some_and(|id| self.str_bytes(id) == b"class"));
+
             if names_class {
                 is_enum_class = true;
                 self.next();
             }
+
             let name = self.str_checkname(0)?;
             let vidx = self.new_localvar(name, None);
             let index = self.enums.len();
@@ -931,23 +1056,30 @@ impl Parser<'_> {
             self.fs().nactvar += 1;
             enum_index = Some(index);
         }
+
         let line_begin = self.line_number();
+
         if !self.testnext(TK_DO) {
             self.checknext(TK_BEGIN)?;
         }
+
         let mut value: i64 = 1;
+
         while self.t.token != TK_END {
             let name = self.str_checkname(0)?;
             let vidx = (!is_enum_class).then(|| self.new_localvar(name, None));
+
             if self.testnext(ch(b'=')) {
                 let mut v = ExpDesc::default();
                 self.expr(&mut v, None, 0)?;
+
                 if v.k == ExpKind::Const
                     && let Constant::Int(constant) = self.actvar[v.info() as usize].k
                 {
                     v = ExpDesc::new(ExpKind::KInt, 0);
                     v.set_ival(constant);
                 }
+
                 if v.k != ExpKind::KInt {
                     return Err(self.error_on_line(
                         "expected integer constant",
@@ -955,23 +1087,30 @@ impl Parser<'_> {
                         self.lastline,
                     ));
                 }
+
                 value = v.ival();
             }
+
             if let Some(index) = enum_index {
                 self.enums[index].push((name, value));
             }
+
             if let Some(vidx) = vidx {
                 let var = self.local_vardesc_mut(vidx);
                 var.kind = RDKCTC;
                 var.k = Constant::Int(value);
                 self.fs().nactvar += 1;
             }
+
             value += 1;
+
             if self.t.token != ch(b',') {
                 break;
             }
+
             self.next();
         }
+
         self.check_match(TK_END, TK_ENUM, line_begin)
     }
 
@@ -979,8 +1118,10 @@ impl Parser<'_> {
         let is_annotation = self.t.token == TK_USEANN;
         let line = self.t.line;
         self.next();
+
         loop {
             let mut is_version = false;
+
             let tokens = if self.t.token == ch(b'*') {
                 self.next();
                 (FIRST_NON_COMPAT..END_NON_COMPAT).collect()
@@ -997,7 +1138,9 @@ impl Parser<'_> {
             } else {
                 vec![self.check_keyword()?]
             };
+
             let mut enable = true;
+
             if self.testnext(ch(b'=')) {
                 if self.testnext(TK_FALSE) {
                     enable = false;
@@ -1005,6 +1148,7 @@ impl Parser<'_> {
                     self.checknext(TK_TRUE)?;
                 }
             }
+
             if is_version && !enable {
                 return Err(self.error_on_line(
                     "'pluto_use <version>' is not valid for disabling tokens",
@@ -1012,33 +1156,41 @@ impl Parser<'_> {
                     self.lastline,
                 ));
             }
+
             if is_version {
                 for token in FIRST_NON_COMPAT..END_NON_COMPAT {
                     if self.keyword_state(token).enabled() {
                         self.disable_keyword(token);
                     }
+
                     self.set_keyword_state(token, KeywordState::DisabledByScripter);
                 }
             }
+
             for token in tokens {
                 self.toggle_keyword(token, enable);
             }
+
             if !self.testnext(ch(b',')) {
                 break;
             }
         }
+
         let pos = self.getpos();
         self.setpos(pos);
+
         if is_annotation {
             while self.t.line == line && self.t.token != TK_EOS {
                 self.next();
             }
         }
+
         Ok(())
     }
 
     fn globalstatfunc(&mut self, line: i32) -> Result<()> {
         self.next();
+
         if self.testnext(TK_FUNCTION) {
             self.globalfunc(line)
         } else {
@@ -1070,24 +1222,29 @@ impl Parser<'_> {
             let reg = self.reglevel(level);
             self.code_abc_k(OP_TBC, reg, 0, 0, 0)?;
         }
+
         Ok(())
     }
 
     fn rest_destructuring(&mut self, pairs: Vec<(StrId, ExpDesc)>) -> Result<()> {
         self.checknext(ch(b'='))?;
         let count = pairs.len() as i32;
+
         for (name, _) in &pairs {
             self.new_localvar(*name, None);
         }
+
         let mut nothing = ExpDesc {
             k: ExpKind::Void,
             ..ExpDesc::default()
         };
+
         self.adjust_assign(count, 0, &mut nothing)?;
         self.adjust_local_vars(count);
         let mut table = ExpDesc::default();
         self.expr(&mut table, None, 0)?;
         let mut temporary = None;
+
         if table.k != ExpKind::Local {
             if pairs.len() == 1 {
                 self.exp2anyreg(&mut table)?;
@@ -1099,23 +1256,29 @@ impl Parser<'_> {
                 temporary = Some(name);
             }
         }
+
         for (name, mut key) in pairs {
             let mut value = table;
+
             if let Some(temporary) = temporary {
                 self.build_var(temporary, &mut value, false)?;
             }
+
             self.indexed(&mut value, &mut key)?;
             let mut local = ExpDesc::default();
             self.build_var(name, &mut local, false)?;
             self.store_var(&local, &mut value)?;
+
             if local.k == ExpKind::Local {
                 self.local_vardesc_mut(local.var_vidx()).used = false;
             }
         }
+
         if temporary.is_some() {
             let level = i32::from(self.fs_ref().nactvar) - 1;
             self.remove_vars(level);
         }
+
         Ok(())
     }
 
@@ -1123,9 +1286,11 @@ impl Parser<'_> {
         let line = self.line_number();
         self.next();
         let mut pairs = Vec::new();
+
         loop {
             let var = self.str_checkname(N_OVERRIDABLE)?;
             let mut prop = var;
+
             if self.testnext(ch(b'=')) {
                 if self.testnext(ch(b'[')) {
                     self.check(TK_STRING)?;
@@ -1136,11 +1301,14 @@ impl Parser<'_> {
                     prop = self.str_checkname(0)?;
                 }
             }
+
             pairs.push((var, ExpDesc::string(prop)));
+
             if !(self.testnext(ch(b',')) && self.t.token != ch(b'}')) {
                 break;
             }
         }
+
         self.check_match(ch(b'}'), ch(b'{'), line)?;
         self.rest_destructuring(pairs)
     }
@@ -1150,16 +1318,19 @@ impl Parser<'_> {
         self.next();
         let mut pairs = Vec::new();
         let mut index = 1;
+
         loop {
             let name = self.str_checkname(N_OVERRIDABLE)?;
             let mut key = ExpDesc::new(ExpKind::KInt, 0);
             key.set_ival(index);
             pairs.push((name, key));
             index += 1;
+
             if !(self.testnext(ch(b',')) && self.t.token != ch(b']')) {
                 break;
             }
         }
+
         self.check_match(ch(b']'), ch(b'['), line)?;
         self.rest_destructuring(pairs)
     }
@@ -1168,23 +1339,28 @@ impl Parser<'_> {
         if self.t.token == ch(b'{') {
             return self.destructuring();
         }
+
         if self.t.token == ch(b'[') {
             return self.array_destructuring();
         }
+
         let line = self.line_number();
         let mut toclose = -1;
         let mut nvars = 0;
         let defkind = self.get_var_attribute(VDKREG)?;
         let mut vidx;
+
         loop {
             let vname = self.str_checkname(N_OVERRIDABLE)?;
             let hint = self.get_type_hint()?;
             vidx = self.new_varkind_on_line(vname, VDKREG, Some(hint), false, line);
+
             let kind = if exported {
                 RDKCONST
             } else {
                 self.get_var_attribute(defkind)?
             };
+
             let kind = if kind == VDKREG
                 && self
                     .optimizer
@@ -1195,28 +1371,36 @@ impl Parser<'_> {
             } else {
                 kind
             };
+
             self.local_vardesc_mut(vidx).kind = kind;
+
             if kind == RDKTOCLOSE {
                 if toclose != -1 {
                     return Err(
                         self.semantic_error("multiple to-be-closed variables in local list")
                     );
                 }
+
                 toclose = i32::from(self.fs_ref().nactvar) + nvars;
             }
+
             nvars += 1;
+
             if !self.testnext(ch(b',')) {
                 break;
             }
         }
+
         let mut e = ExpDesc::default();
         let mut ts: Vec<TypeHint> = Vec::new();
         let nexps;
+
         if self.testnext(ch(b'=')) {
             let mut t = TypeHint::default();
             self.expr_propagate(&mut e, &mut t)?;
             ts.push(t);
             let mut count = 1;
+
             while self.testnext(ch(b',')) {
                 self.exp2nextreg(&mut e)?;
                 let mut t = TypeHint::default();
@@ -1224,6 +1408,7 @@ impl Parser<'_> {
                 ts.push(t);
                 count += 1;
             }
+
             nexps = count;
         } else {
             e.k = ExpKind::Void;
@@ -1232,12 +1417,14 @@ impl Parser<'_> {
             self.types.emplace_type(&mut null, ValType::Null);
             self.process_assign(vidx, &null, line);
         }
+
         if nvars == nexps {
             let constant = if self.local_vardesc(vidx).kind == RDKCONST {
                 self.exp2const(&e)
             } else {
                 None
             };
+
             if let Some(value) = constant {
                 let var = self.local_vardesc_mut(vidx);
                 var.kind = RDKCTC;
@@ -1246,10 +1433,12 @@ impl Parser<'_> {
                 self.fs().nactvar += 1;
             } else {
                 let first = vidx - nvars + 1;
+
                 for (offset, t) in ts.iter().enumerate() {
                     self.adopt_record(first + offset as i32, t);
                     self.process_assign(first + offset as i32, t, line);
                 }
+
                 self.adjust_assign(nvars, nexps, &mut e)?;
                 self.adjust_local_vars(nvars);
             }
@@ -1257,19 +1446,23 @@ impl Parser<'_> {
             self.adjust_assign(nvars, nexps, &mut e)?;
             self.adjust_local_vars(nvars);
         }
+
         self.check_to_close(toclose)
     }
 
     fn funcname(&mut self, v: &mut ExpDesc) -> Result<i32> {
         let mut ismethod = 0;
         self.singlevar(v)?;
+
         while self.t.token == ch(b'.') {
             self.fieldsel(v, None)?;
         }
+
         if self.t.token == ch(b':') {
             ismethod = 1;
             self.fieldsel(v, None)?;
         }
+
         Ok(ismethod)
     }
 
@@ -1280,6 +1473,7 @@ impl Parser<'_> {
         let mut td = crate::types::TypeDesc::default();
         let mut b = ExpDesc::default();
         self.body(&mut b, ismethod, line, Some(&mut td))?;
+
         if v.k == ExpKind::IndexUp
             && let Some(crate::proto::Constant::Str(key)) =
                 self.fs_ref().f.k.get(v.ind_idx() as usize).copied()
@@ -1289,6 +1483,7 @@ impl Parser<'_> {
             self.types.emplace(&mut hint, td);
             self.types.hints[id] = hint;
         }
+
         self.store_var(&v, &mut b)?;
         self.fix_line(line);
         Ok(())
@@ -1297,16 +1492,20 @@ impl Parser<'_> {
     fn exprstat(&mut self) -> Result<()> {
         let mut v = ExpDesc::default();
         self.suffixedexp(&mut v, 0, None)?;
+
         if self.t.token == ch(b'=') || self.t.token == ch(b',') || self.t.token == TK_NE {
             let mut lhs = vec![v];
             return self.restassign(&mut lhs);
         }
+
         if v.k != ExpKind::Call && v.k != ExpKind::SafeCall {
             return Err(self.syntax_error("syntax error"));
         }
+
         let pc = v.pc() as usize;
         let code = &mut self.fs().f.code[pc];
         set_c(code, 1);
+
         if self.nodiscard {
             let line = self.lastline;
             self.warn(
@@ -1315,6 +1514,7 @@ impl Parser<'_> {
                 "discarding return value of function declared '<nodiscard>'".into(),
             );
         }
+
         Ok(())
     }
 
@@ -1326,6 +1526,7 @@ impl Parser<'_> {
                 self.lastline,
             ));
         }
+
         let mut first = self.nvarstack();
         let mut nret;
         let token = self.t.token;
@@ -1333,17 +1534,21 @@ impl Parser<'_> {
             || token == ch(b';')
             || (self.switch_depth > 0
                 && (token == TK_CASE || token == TK_DEFAULT || token == TK_BREAK));
+
         if ends {
             nret = 0;
+
             if let Some(prop) = prop {
                 prop.n = 0;
             }
         } else {
             let mut e = ExpDesc::default();
+
             match prop {
                 Some(prop) => {
                     nret = self.explist(&mut e, Some(prop))?;
                     prop.n = nret.min(MAX_TYPED_RETURNS as i32) as i8;
+
                     for i in 0..prop.n as usize {
                         if prop.h[i].empty() {
                             self.types.emplace_type(&mut prop.h[i], ValType::Any);
@@ -1352,13 +1557,16 @@ impl Parser<'_> {
                 }
                 None => nret = self.explist(&mut e, None)?,
             }
+
             if e.k.has_multret() {
                 self.set_multret(&mut e)?;
+
                 if e.k == ExpKind::Call && nret == 1 && !self.fs_ref().block().insidetbc {
                     let pc = e.pc() as usize;
                     let code = &mut self.fs().f.code[pc];
                     set_opcode(code, OP_TAILCALL);
                 }
+
                 nret = LUA_MULTRET;
             } else if nret == 1 {
                 first = self.exp2anyreg(&mut e)?;
@@ -1366,6 +1574,7 @@ impl Parser<'_> {
                 self.exp2nextreg(&mut e)?;
             }
         }
+
         self.ret(first, nret)?;
         self.testnext(ch(b';'));
         Ok(())
@@ -1374,32 +1583,40 @@ impl Parser<'_> {
     fn breakstat(&mut self) -> Result<()> {
         self.next();
         let mut backwards = 1;
+
         if self.t.token == TK_INT {
             backwards = self.t.int();
+
             if backwards == 0 {
                 return Err(self.error_here(
                     "expected number of blocks to skip, found '0'",
                     "unexpected '0'",
                 ));
             }
+
             self.next();
         }
+
         self.lbreak(backwards)
     }
 
     fn continuestat(&mut self) -> Result<()> {
         self.next();
         let mut backwards = 1;
+
         if self.t.token == TK_INT {
             backwards = self.t.int();
+
             if backwards == 0 {
                 return Err(self.error_here(
                     "expected number of blocks to skip, found '0'",
                     "unexpected '0'",
                 ));
             }
+
             self.next();
         }
+
         match self.search_loop(BlockType::Continue, backwards) {
             Some(id) => {
                 self.new_goto_entry(LabelName::Block(id))?;
@@ -1438,11 +1655,14 @@ impl Parser<'_> {
 
     pub fn statement(&mut self, prop: Option<&mut Prop>) -> Result<()> {
         let line = self.line_number();
+
         if self.t.token != ch(b';') {
             self.warn_unreachable(line);
             self.laststat = self.t.token;
         }
+
         self.check_for_non_portable_code();
+
         match self.t.token {
             t if t == ch(b';') => self.next(),
             TK_IF => self.ifstat(line, prop)?,
@@ -1468,6 +1688,7 @@ impl Parser<'_> {
             }
             TK_LOCAL => {
                 self.next();
+
                 if self.testnext(TK_FUNCTION) {
                     self.localfunc(false)?;
                 } else if self.t.token == TK_CLASS || self.t.token == TK_PCLASS {
@@ -1521,6 +1742,7 @@ impl Parser<'_> {
             }
             _ => self.exprstat()?,
         }
+
         let level = self.nvarstack() as u8;
         self.fs().freereg = level;
         Ok(())
@@ -1554,6 +1776,7 @@ impl Parser<'_> {
         let Some(prelude) = self.prelude.take() else {
             return Ok(());
         };
+
         let source = std::mem::replace(&mut self.tokens, prelude);
         self.setpos(0);
         let quiet = std::mem::replace(&mut self.quiet, true);

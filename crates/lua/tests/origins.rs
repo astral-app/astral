@@ -93,3 +93,12 @@ fn every_addon_still_compiles_when_marked() {
 
     assert!(marked_addons > 50, "{marked_addons}");
 }
+
+#[test]
+fn a_record_stays_a_plain_constructor() {
+    let source = "record Point { x: number, at: ?table }\nlocal p = Point { x = 1, at = { 2 } }\nreturn f { p }";
+    let marked = origins::mark(source);
+
+    assert!(marked.contains("Point { x = 1, at = __astral_origin("), "{marked}");
+    assert!(marked.contains("f (__astral_origin("), "{marked}");
+}

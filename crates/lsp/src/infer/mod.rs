@@ -54,6 +54,23 @@ pub fn infer(source: &str) -> Inference {
     walk::infer(source, &sdk())
 }
 
+/// What the expression that ends at `end` is, also in a file with syntax errors.
+pub fn type_at(source: &str, end: usize) -> Option<Type> {
+    walk::type_at(source, &sdk(), end)
+}
+
+pub fn class_members(class: &str) -> impl Iterator<Item = (String, Type)> {
+    sdk().class_members(class).into_iter()
+}
+
+/// The fields of a record that the file declares.
+pub fn record_fields(source: &str, record: &str) -> impl Iterator<Item = (String, Type)> {
+    walk::records(source)
+        .remove(record)
+        .unwrap_or_default()
+        .into_iter()
+}
+
 impl Inference {
     pub fn at(&self, offset: usize) -> Option<String> {
         self.seen

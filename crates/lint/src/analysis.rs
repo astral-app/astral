@@ -180,12 +180,14 @@ struct Walker<'s> {
 
 pub fn analyse(source: &str) -> Analysis {
     let tree = crate::syntax::concrete::parse(source);
+
     let mut walker = Walker {
         source,
         scopes: Vec::new(),
         analysis: Analysis::default(),
         assigning: false,
     };
+
     let root = tree.root_node();
 
     walker.scopes.push(Vec::new());
@@ -234,9 +236,11 @@ impl<'s> Walker<'s> {
             hint: None,
             parameter_hints: Vec::new(),
         });
+
         if let Some(scope) = self.scopes.last_mut() {
             scope.push((name, id));
         }
+
         id
     }
 
@@ -318,6 +322,7 @@ impl<'s> Walker<'s> {
         let Some(name) = node.child_by_field_name("name") else {
             return Value::Unknown;
         };
+
         let path = dotted(self.source, name).unwrap_or_default();
 
         if path == "require" {
@@ -508,6 +513,7 @@ impl<'s> Walker<'s> {
                             if let Some(default) = parameter.child_by_field_name("default") {
                                 walker.walk(default);
                             }
+
                             if let Some(name) = parameter.child_by_field_name("name") {
                                 let symbol =
                                     walker.declare(name, SymbolKind::Parameter, Value::Unknown);
@@ -562,13 +568,16 @@ impl<'s> Walker<'s> {
                             self.walk(value);
                         }
                     }
+
                     names.extend(clause.child_by_field_name("name"));
                 }
                 _ => {
                     let table = clause.child_by_field_name("table");
+
                     if let Some(table) = table {
                         self.walk(table);
                     }
+
                     names.extend(
                         named_children(clause)
                             .into_iter()
@@ -668,6 +677,7 @@ impl<'s> Walker<'s> {
             if Some(child) == name && child.kind() == "identifier" {
                 continue;
             }
+
             self.walk(child);
         }
     }
@@ -800,9 +810,11 @@ fn string_content(source: &str, node: Node) -> Option<(String, Span)> {
 
 fn first_string(source: &str, call: Node) -> Option<(String, Span)> {
     let arguments = call.child_by_field_name("arguments")?;
+
     if arguments.kind() == "string" {
         return string_content(source, arguments);
     }
+
     named_children(arguments)
         .first()
         .and_then(|argument| string_content(source, *argument))
@@ -817,11 +829,13 @@ fn outline_of(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineItem>
                 let Some(name) = child.child_by_field_name("name") else {
                     continue;
                 };
+
                 let kind = if name.kind() == "identifier" {
                     OutlineKind::Function
                 } else {
                     OutlineKind::Method
                 };
+
                 items.push(OutlineItem {
                     name: source[name.start_byte()..name.end_byte()].to_owned(),
                     kind,
@@ -905,6 +919,7 @@ fn local_outline(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineIt
         .enumerate()
         .map(|(index, name)| {
             let function = functions.get(index).copied().flatten();
+
             OutlineItem {
                 name: source[name.start_byte()..name.end_byte()].to_owned(),
                 kind: if function.is_some() {

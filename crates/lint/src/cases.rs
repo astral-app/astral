@@ -28,6 +28,7 @@ fn message(owner: &str, missing: &[&str]) -> String {
         .take(SHOWN)
         .map(|member| format!("{owner}.{member}"))
         .collect();
+
     let more = match missing.len().saturating_sub(SHOWN) {
         0 => String::new(),
         more => format!(" and {more} more"),
@@ -56,6 +57,7 @@ pub fn findings(source: &str, members: &dyn Fn(&str) -> Vec<String>) -> Vec<Find
 
     let analysis = analyse(source);
     let text = |node: Node| &source[node.start_byte()..node.end_byte()];
+
     let member_of = |pattern: Node| -> Option<(String, String)> {
         let table = Some(pattern)
             .filter(|pattern| pattern.kind() == "dot_index_expression")?
@@ -73,6 +75,7 @@ pub fn findings(source: &str, members: &dyn Fn(&str) -> Vec<String>) -> Vec<Find
             .starts_with(API)
             .then(|| (owner.to_owned(), text(member).to_owned()))
     };
+
     let missing_in = |node: Node| -> Option<Finding> {
         let mut owners = BTreeSet::new();
         let mut covered = BTreeSet::new();

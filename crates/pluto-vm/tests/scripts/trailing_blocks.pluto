@@ -1,0 +1,80 @@
+local later = {}
+local function after(delay, run) later:insert(run) return delay end
+local function each(list, run, ...) for list as item do run(item, ...) end return #list end
+local function with(run) return run() end
+
+after(500) do
+	print("after 500")
+end
+later[1]()
+
+local outer = "kept"
+print(with() do return outer, 2 end)
+print(with() do return end)
+local n = after(1, 2) do print("never") end
+print(n)
+
+local function two() return 1, 2 end
+local function count(...) return select("#", ...) end
+print(count(two()), count(two()) do end, count(1, two()) do end)
+
+local box = { run = function(self, name, run) return self, name, run() end }
+print(select(2, box:run("name") do return "ran" end))
+print(select(2, box?.run(box, "name") do return "ran" end))
+
+local function truthy(run) return run == nil end
+local passes = 0
+while truthy() do
+	passes += 1
+	if passes == 2 then break end
+end
+for i = after(1), after(3) do passes += i end
+for _, v in ipairs({ 5 }) do passes += v end
+print(passes)
+while (with() do return passes < 20 end) do passes += 10 end
+print(passes)
+for i = 1, count({ with() do return 1 end }) do print("once", i) end
+match after(2) do
+case 2 then print("two")
+end
+switch after(3) do
+	case 3: print("three")
+end
+if after(4) do print("four") end
+
+print("next line")
+do
+	print("a block of its own")
+end
+print(count())
+do print("another") end
+
+after(1) do
+	after(2) do print("inner") end
+	later[#later]()
+end
+later[#later]()
+
+each({ 1, 2 }, print, 3)
+local ok, problem = pcall(with() do return error end, "raised")
+print(ok, problem)
+print(select(2, load("f() do return ... end", "=vararg")))
+print(select(2, load("for i = 1, 2 do f() do break end end", "=break")))
+print(select(2, load("f() do", "=open")))
+
+record Reply { id: string, content: string, quoted: ?string }
+local old = Reply { id = "1", content = "old", quoted = "q" }
+local new = Reply { ..old, content = "new" }
+print(new.id, new.content, new.quoted, old.content, new ~= old)
+print(Reply { ..new, quoted = nil }.quoted, rawget(Reply { ..{ id = "2", content = "x", extra = 1 } }, "extra"))
+local loose = setmetatable({}, { __index = function(_, key) return key .. "!" end })
+print(Reply { ..loose, id = "3" }.content)
+local function refused(source)
+	print(select(2, load("record Reply { id: string, content: string } record Other { id: string } local old = Reply { id = '', content = '' } local other = Other { id = '' }\nreturn " .. source, "=copy")))
+end
+refused("Reply { ..old, body = 1 }")
+refused("Reply { ..old, content = 1 }")
+refused("Reply { ..other }")
+refused("Reply { ..5 }")
+refused("Reply { id = '', ..old }")
+refused("Reply { ..old content = '' }")

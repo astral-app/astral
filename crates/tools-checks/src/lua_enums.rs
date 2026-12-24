@@ -274,7 +274,30 @@ pub fn fix_files(files: &[String]) -> Result<(), String> {
     problems::rewrite_files(files, fixed)
 }
 
+fn members(path: &str) -> Vec<String> {
+    let name = path.strip_prefix("astral.").unwrap_or_default();
+
+    blocks()
+        .into_iter()
+        .find(|(block, _)| block == name)
+        .map(|(_, members)| members.into_iter().map(|(member, _)| member).collect())
+        .unwrap_or_default()
+}
+
+fn check_cases(files: &[String]) -> Result<(), String> {
+    problems::check_files("match cases", files, |source| {
+        astral_lint::cases::findings(source, &members)
+            .into_iter()
+            .map(|finding| {
+                let line = source[..finding.start].matches('\n').count() + 1;
+                (line, finding.message)
+            })
+            .collect()
+    })
+}
+
 pub fn check(files: &[String]) -> Result<(), String> {
+    check_cases(files)?;
     problems::check_files("lua enums", files, |source| {
         findings(source)
             .into_iter()

@@ -571,7 +571,10 @@ impl<'a> Matcher<'a> {
             )));
         }
 
-        let length = self.lengths[index].max(0) as usize;
+        let Ok(length) = usize::try_from(self.lengths[index]) else {
+            return Ok(None);
+        };
+
         meter.charge_bytes(length)?;
         let captured = &self.source[self.starts[index]..self.starts[index] + length];
 

@@ -419,12 +419,11 @@ fn ui_audit(request: &UiAuditRequest) -> Result<Vec<Problem>, String> {
                 .unwrap_or_else(|| opening_line(&request.source, &ui.kind));
 
             if seen.insert((line, finding.message.clone())) {
-                problems.push(Problem {
+                problems.push(Problem::new(
                     line,
-                    severity: Severity::Warning,
-                    message: format!("accessibility: {}", finding.message),
-                    fix: None,
-                });
+                    Severity::Warning,
+                    format!("accessibility: {}", finding.message),
+                ));
             }
         }
     }

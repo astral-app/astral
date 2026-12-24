@@ -31,6 +31,10 @@ pub enum Severity {
 #[derive(Serialize)]
 pub struct Problem {
     pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub column: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub length: Option<usize>,
     pub severity: Severity,
     pub message: String,
     #[serde(skip)]
@@ -48,9 +52,31 @@ impl Problem {
     pub fn new(line: usize, severity: Severity, message: impl Into<String>) -> Self {
         Self {
             line,
+            column: None,
+            length: None,
             severity,
             message: message.into(),
             fix: None,
+        }
+    }
+
+    /// A problem about the text between two offsets on one line. The column starts at 1 and counts
+    /// UTF-16 units, as editors do.
+    pub fn marking(
+        source: &str,
+        start: usize,
+        end: usize,
+        severity: Severity,
+        message: impl Into<String>,
+    ) -> Self {
+        let before = &source[..start];
+        let line = &before[before.rfind('\n').map_or(0, |at| at + 1)..];
+        let marked = source[start..end].lines().next().unwrap_or_default();
+
+        Self {
+            column: Some(line.encode_utf16().count() + 1),
+            length: Some(marked.encode_utf16().count().max(1)),
+            ..Self::new(line_of(source, start), severity, message)
         }
     }
 
@@ -150,12 +176,41 @@ fn script_location(text: &str) -> Option<(usize, &str)> {
     Some((line, message.split('\n').next().unwrap_or_default()))
 }
 
-fn error_problems(error: Option<&str>) -> Vec<Problem> {
-    error
-        .and_then(script_location)
-        .map(|(line, message)| Problem::new(line, Severity::Error, message.to_owned()))
-        .into_iter()
-        .collect()
+fn char_offset(text: &str, count: usize) -> usize {
+    text.char_indices()
+        .nth(count)
+        .map_or(text.len(), |(offset, _)| offset)
+}
+
+/// The offsets a compiler error underlines with `^^^`.
+fn underlined(source: &str, line: usize, error: &str) -> Option<(usize, usize)> {
+    let mut rows = error.lines().skip_while(|row| !row.starts_with("    ")).skip(1);
+    let (_, marks) = rows.next()?.split_once("| ")?;
+    let before = marks.chars().take_while(|mark| *mark == ' ').count();
+    let length = marks[before..].chars().take_while(|mark| *mark == '^').count();
+    let text = source.split('\n').nth(line.checked_sub(1)?)?;
+    let row = text.as_ptr() as usize - source.as_ptr() as usize;
+    let indent = text.len() - text.trim_ascii_start().len();
+    let start = indent + char_offset(&text[indent..], before);
+    let end = start + char_offset(&text[start..], length);
+
+    (start < end).then_some((row + start, row + end))
+}
+
+fn error_problems(source: &str, error: Option<&str>) -> Vec<Problem> {
+    let Some((line, message)) = error.and_then(script_location) else {
+        return Vec::new();
+    };
+
+    let first = match error.and_then(|error| underlined(source, line, error)) {
+        Some((start, end)) => Problem::marking(source, start, end, Severity::Error, message),
+        None => Problem::new(line, Severity::Error, message),
+    };
+
+    let mut problems = vec![first];
+    problems.extend(crate::mistakes::others(source, line));
+
+    problems
 }
 
 fn pluto_problems(warnings: &[String]) -> Vec<Problem> {
@@ -495,7 +550,7 @@ fn format_problems(source: &str) -> Vec<Problem> {
 
 pub fn lint(input: &LintInput) -> Vec<Problem> {
     let mask = code_mask(input.source);
-    let mut problems = error_problems(input.error);
+    let mut problems = error_problems(input.source, input.error);
     problems.extend(pluto_problems(input.warnings));
     problems.extend(long_keyword_problems(input.source));
     problems.extend(constant_problems(input.source));

@@ -176,13 +176,36 @@ fn a_test_tells_what_the_variable_is() {
 fn a_test_needs_a_record_and_is_can_still_be_a_variable() {
     refused(
         "return f() is Circle",
-        "'is' needs a record, and 'Circle' is none",
+        "'is' needs a type or a record, and 'Circle' is neither",
     );
     refused(
         "local Point = 1 return f() is Point",
-        "'is' needs a record, and 'Point' is none",
+        "'is' needs a type or a record, and 'Point' is neither",
     );
     fine("local is = 1 is = 2 is += 1 return is, { is = is }.is");
     fine("local p = f() is(p) is.x = 1 is { 1 } is:go() return is");
     fine("local p = is\nlocal q = p\nis = q");
+}
+
+#[test]
+fn a_match_knows_the_record_it_tested() {
+    for source in [
+        "match a do case is Point then return a.x end",
+        "match a do case { from is Point, to = { x } } if from.x > x then return from.y end",
+        "match a do case { b, c is string }, { b is nil } then return b, c end",
+        "local match, case = 1, 2 match = case match.x = 1 match(case) match { 1 } match 'a' match:go()",
+    ] {
+        fine(source);
+    }
+
+    refused(
+        "match a do case { from is Point } then return from.z end",
+        "record 'Point' has no field 'z'",
+    );
+    refused("match a do case { 1 } then end", "expected");
+    refused("match a do case _ if b do end end", "expected 'then' after the condition");
+    refused(
+        "match a do print(1) case _ then end",
+        "syntax error near 'a'",
+    );
 }

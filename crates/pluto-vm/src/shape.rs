@@ -54,6 +54,7 @@ fn kind_of(letter: u8) -> Option<u16> {
 fn parse_field(vm: &mut Vm, text: &[u8], records: usize) -> Option<Field> {
     let colon = text.iter().position(|byte| *byte == b':')?;
     let (name, mut rest) = (&text[..colon], &text[colon + 1..]);
+
     let mut field = Field {
         name: vm.interned(std::str::from_utf8(name).ok()?),
         kinds: 0,

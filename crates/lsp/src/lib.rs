@@ -1,8 +1,11 @@
+pub mod complete;
 pub mod framing;
 pub mod hints;
 pub mod infer;
 pub mod introduced;
+mod library;
 pub mod navigation;
+mod permissions;
 pub mod reach;
 pub mod settings_keys;
 pub mod types;
@@ -10,7 +13,7 @@ pub mod workspace;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub use astral_lint::analysis;
@@ -21,17 +24,25 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::analysis::{Analysis, OutlineItem, Span, analyse};
+use crate::complete::{Around, Kind, Suggestion};
 use crate::framing::{frame, read_message};
 use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
 use crate::infer::{infer, possible_problems};
 use crate::navigation::{Context, Location, Target, definition, references, renamable, target_at};
 use crate::reach::reach_text;
 use crate::settings_keys::Keys;
-use crate::workspace::{Files, path_of, plugin_root, uri_of};
+use crate::permissions::manifest_permissions;
+use crate::workspace::{Files, lua_files, path_of, plugin_root, source_texts, uri_of};
 
+const MAIN_MODULE: &str = "main";
 const FULL_SYNC: u8 = 1;
+const COMPLETION_TEXT: u8 = 1;
+const COMPLETION_METHOD: u8 = 2;
 const COMPLETION_FUNCTION: u8 = 3;
 const COMPLETION_FIELD: u8 = 5;
+const COMPLETION_VARIABLE: u8 = 6;
+const COMPLETION_CLASS: u8 = 7;
+const COMPLETION_KEYWORD: u8 = 14;
 const COMPLETION_MODULE: u8 = 9;
 const COMPLETION_ENUM: u8 = 13;
 const COMPLETION_VALUE: u8 = 12;
@@ -244,8 +255,32 @@ pub fn syntax_error(source: &str, compile: Compile) -> Option<String> {
             *platform == "android"
         );
 
-        compile(&(defines + source))
+        let error = compile(&format!("{defines}{source}"))?;
+
+        Some(without_defines(&error, &defines))
     })
+}
+
+fn without_defines(error: &str, defines: &str) -> String {
+    let mut shift = false;
+    let rows: Vec<String> = error
+        .split('\n')
+        .map(|row| {
+            if row.contains(defines) {
+                shift = true;
+                return row.replacen(defines, "", 1);
+            }
+
+            match row.split_once("| ") {
+                Some((gutter, marks)) if std::mem::take(&mut shift) => {
+                    format!("{gutter}| {}", marks.get(defines.len()..).unwrap_or(marks))
+                }
+                _ => row.to_owned(),
+            }
+        })
+        .collect();
+
+    rows.join("\n")
 }
 
 fn enum_literals() -> &'static [astral_lint::enums::EnumLiteral] {
@@ -311,17 +346,46 @@ fn line_range(problem: &Problem, source: &str) -> Value {
         .nth(line)
         .map_or(0, |text| text.encode_utf16().count());
 
-    json!({ "start": { "line": line, "character": 0 }, "end": { "line": line, "character": length } })
+    let start = problem.column.map_or(0, |column| column - 1).min(length);
+    let end = problem
+        .length
+        .map_or(length, |marked| (start + marked).min(length));
+
+    json!({ "start": { "line": line, "character": start }, "end": { "line": line, "character": end } })
 }
 
-fn completion_kind(kind: &str) -> u8 {
+fn completion_kind(kind: Kind) -> u8 {
     match kind {
-        "function" => COMPLETION_FUNCTION,
-        "enum" => COMPLETION_ENUM,
-        "value" => COMPLETION_VALUE,
-        "table" => COMPLETION_MODULE,
-        _ => COMPLETION_FIELD,
+        Kind::Function => COMPLETION_FUNCTION,
+        Kind::Method => COMPLETION_METHOD,
+        Kind::Field => COMPLETION_FIELD,
+        Kind::Variable => COMPLETION_VARIABLE,
+        Kind::Module => COMPLETION_MODULE,
+        Kind::Enum => COMPLETION_ENUM,
+        Kind::Value => COMPLETION_VALUE,
+        Kind::Keyword => COMPLETION_KEYWORD,
+        Kind::Type => COMPLETION_CLASS,
+        Kind::Text => COMPLETION_TEXT,
     }
+}
+
+fn completion_json(item: &Suggestion) -> Value {
+    json!({
+        "label": item.label,
+        "kind": completion_kind(item.kind),
+        "detail": item.detail,
+        "documentation": item.doc,
+    })
+}
+
+fn module_name(root: &Path, file: &Path) -> Option<String> {
+    let relative = file.strip_prefix(root).ok()?.with_extension("");
+    let parts: Vec<_> = relative
+        .iter()
+        .map(|part| part.to_string_lossy().into_owned())
+        .collect();
+
+    Some(parts.join(".")).filter(|name| name != MAIN_MODULE)
 }
 
 fn position_offset(text: &str, line: usize, character: usize) -> usize {
@@ -445,6 +509,27 @@ fn send(output: &mut impl Write, message: &Value) {
     let _ = output.flush();
 }
 
+fn manifest_completion(params: &Value) -> Value {
+    let manifest = params["text"].as_str().unwrap_or_default();
+    let items: Vec<Value> = manifest_permissions(manifest, offset_in(manifest, params))
+        .iter()
+        .map(completion_json)
+        .collect();
+
+    json!(items)
+}
+
+fn offset_in(text: &str, params: &Value) -> usize {
+    let number = |field: &str| {
+        params["position"][field]
+            .as_u64()
+            .and_then(|value| usize::try_from(value).ok())
+            .unwrap_or_default()
+    };
+
+    position_offset(text, number("line"), number("character"))
+}
+
 impl Server {
     pub fn new(compile: Compile, version: &'static str) -> Self {
         let entries = api_entries(sdk_source());
@@ -543,26 +628,81 @@ impl Server {
         let text = self
             .documents
             .get(params["textDocument"]["uri"].as_str()?)?;
-        let line = usize::try_from(params["position"]["line"].as_u64()?).ok()?;
-        let character = usize::try_from(params["position"]["character"].as_u64()?).ok()?;
 
-        Some((text, position_offset(text, line, character)))
+        Some((text, offset_in(text, params)))
     }
 
     fn completion(&self, params: &Value) -> Value {
+        let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+
         let Some((text, offset)) = self.offset(params) else {
             return json!([]);
         };
 
-        let items: Vec<Value> = completions(&self.entries, path_before(text, offset))
-            .into_iter()
-            .map(|entry| {
-                let label = entry.path.rsplit('.').next().unwrap_or(&entry.path);
-                json!({ "label": label, "kind": completion_kind(entry.kind), "detail": entry.detail, "documentation": entry.doc })
+        let context = self.context(uri, text);
+        let root = context.as_ref().and_then(|context| context.root.as_deref());
+        let files = Files::new(&self.documents);
+
+        let settings = || match root {
+            Some(root) => Keys::of_plugin(root, &files).names(),
+            None => Keys::collect("", [text]).names(),
+        };
+
+        let texts = || root.map_or_else(Vec::new, |root| source_texts(root, &files));
+
+        let modules = || {
+            root.map_or_else(Vec::new, |root| {
+                lua_files(root)
+                    .iter()
+                    .filter_map(|file| module_name(root, file))
+                    .collect()
             })
+        };
+
+        let around = Around {
+            entries: &self.entries,
+            settings: &settings,
+            texts: &texts,
+            modules: &modules,
+            module: &|name| context.as_ref()?.module_source(name),
+        };
+
+        let items: Vec<Value> = complete::suggestions(text, offset, &around)
+            .iter()
+            .map(completion_json)
             .collect();
 
         json!(items)
+    }
+
+    fn signature_help(&self, params: &Value) -> Value {
+        let Some(help) = self
+            .offset(params)
+            .and_then(|(text, offset)| complete::help(text, offset, &self.entries))
+        else {
+            return Value::Null;
+        };
+
+        let returns = match help.returns.as_str() {
+            "" => String::new(),
+            returns => format!(": {returns}"),
+        };
+
+        let parameters: Vec<Value> = help
+            .parameters
+            .iter()
+            .map(|parameter| json!({ "label": parameter }))
+            .collect();
+
+        json!({
+            "signatures": [{
+                "label": format!("{}({}){returns}", help.name, help.parameters.join(", ")),
+                "documentation": { "kind": "markdown", "value": help.doc },
+                "parameters": parameters,
+            }],
+            "activeSignature": 0,
+            "activeParameter": help.active,
+        })
     }
 
     fn hover(&self, params: &Value) -> Value {
@@ -830,7 +970,8 @@ impl Server {
         json!({
             "capabilities": {
                 "textDocumentSync": FULL_SYNC,
-                "completionProvider": { "triggerCharacters": ["."] },
+                "completionProvider": { "triggerCharacters": [".", ":", "\"", "'"] },
+                "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
                 "hoverProvider": true,
                 "definitionProvider": true,
                 "referencesProvider": true,
@@ -893,6 +1034,8 @@ impl Server {
                 None
             }
             "textDocument/completion" => Some(Ok(self.completion(params))),
+            "astral/manifestCompletion" => Some(Ok(manifest_completion(params))),
+            "textDocument/signatureHelp" => Some(Ok(self.signature_help(params))),
             "textDocument/hover" => Some(Ok(self.hover(params))),
             "textDocument/formatting" => Some(Ok(self.formatting(params))),
             "textDocument/semanticTokens/full" => Some(Ok(self.semantic_tokens(params))),

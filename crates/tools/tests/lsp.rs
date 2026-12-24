@@ -42,6 +42,21 @@ fn reports_pluto_syntax_errors_with_their_line() {
 }
 
 #[test]
+fn every_mistake_is_underlined_at_its_word() {
+    let source = "local a = = 1\nlocal b = 2\nlocal c = )\nlocal d = 4\nif d goes\n\tprint(d)\nend\n";
+    let marked: Vec<(usize, &str)> = diagnostics(source, &lint_entries())
+        .iter()
+        .filter(|problem| problem.severity == Severity::Error)
+        .map(|problem| {
+            let line = source.lines().nth(problem.line - 1).unwrap();
+            let start = problem.column.unwrap() - 1;
+            (problem.line, &line[start..start + problem.length.unwrap()])
+        })
+        .collect();
+    assert_eq!(marked, [(1, "="), (3, ")"), (5, "goes")]);
+}
+
+#[test]
 fn diagnostics_flag_syntax_and_unknown_api_as_errors() {
     let problems = diagnostics("astral.nope()\nif then end\n", &lint_entries());
     let errors: Vec<(usize, Severity)> = problems

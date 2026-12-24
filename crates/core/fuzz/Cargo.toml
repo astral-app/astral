@@ -38,6 +38,9 @@ path = "../../discord"
 [dependencies.astral-pluto]
 path = "../../pluto"
 
+[dependencies.astral-pluto-vm]
+path = "../../pluto-vm"
+
 [[bin]]
 name = "rewrite"
 path = "fuzz_targets/rewrite.rs"
@@ -113,6 +116,20 @@ bench = false
 [[bin]]
 name = "pluto_compiler"
 path = "fuzz_targets/pluto_compiler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pluto_tables"
+path = "fuzz_targets/pluto_tables.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pluto_text"
+path = "fuzz_targets/pluto_text.rs"
 test = false
 doc = false
 bench = false

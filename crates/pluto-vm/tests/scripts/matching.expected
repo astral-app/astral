@@ -1,0 +1,48 @@
+adrian: hi
+you are typing	someone is typing
+game	channel 7	other	other
+long	x	hello
+bot	x
+table	table
+either	1	nil
+either	nil	2
+either	1	nil
+side	1
+side	2
+big	7
+table	text	q
+author	ann
+table
+deep	found
+string	low	low	none	none
+0
+kept	1
+kept	3
+1
+3
+two
+after	2
+hi	four
+one deferred after two later after
+lazy	kind kind
+three
+b	c
+1
+true	true	false	true	true	true	true	true	true	false
+4
+match:2: 'a' starts a field that is no pattern
+    2 | case { a + 1 } then
+      |          ^ here: write 'a', 'a = value', 'a = { ... }' or 'a is type'.
+match:2: unexpected symbol near 'then'
+    2 | case then
+      |      ^^^^ here: a case needs a pattern.
+match:2: unexpected symbol near 'print'
+    2 | case { a } print(a)
+      |            ^^^^^ here: expected 'if' or 'then' after the pattern.
+match:2: missing 'end' to terminate 'match' on line 1 near '<eof>'
+    2 | case { a } then print(a)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^ here: expected 'case' or 'end'.
+match:2: 'is' needs a type or a record, and 'Reply' is neither; declare it with record Reply { ... }
+    2 | case { a is Reply } then print(a)
+      |             ^^^^^ here
+lines:4: boom

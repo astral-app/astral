@@ -1,4 +1,9 @@
-import { LanguageClient, TransportKind, type ServerOptions } from 'vscode-languageclient/node';
+import {
+	LanguageClient,
+	TransportKind,
+	type CompletionItem,
+	type ServerOptions,
+} from 'vscode-languageclient/node';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
@@ -318,6 +323,22 @@ async function startLanguageServer(context: vscode.ExtensionContext) {
 	await client.start();
 }
 
+async function manifestCompletions(
+	document: vscode.TextDocument,
+	position: vscode.Position,
+): Promise<vscode.CompletionItem[]> {
+	if (!client?.isRunning()) {
+		return [];
+	}
+
+	const items = await client.sendRequest<CompletionItem[]>('astral/manifestCompletion', {
+		text: document.getText(),
+		position: client.code2ProtocolConverter.asPosition(position),
+	});
+
+	return items.map((item) => client!.protocol2CodeConverter.asCompletionItem(item));
+}
+
 async function restartLanguageServer(context: vscode.ExtensionContext) {
 	await client?.stop();
 	await startLanguageServer(context);
@@ -345,6 +366,11 @@ export function activate(context: vscode.ExtensionContext) {
 		output,
 		status,
 		diagnostics,
+		vscode.languages.registerCompletionItemProvider(
+			{ scheme: 'file', pattern: '**/manifest.toml' },
+			{ provideCompletionItems: manifestCompletions },
+			'"',
+		),
 		vscode.commands.registerCommand('astral.runSelection', runSelection),
 		vscode.commands.registerCommand('astral.push', fileCommand('push', 'pushed')),
 		vscode.commands.registerCommand('astral.test', fileCommand('test', 'tests passed')),

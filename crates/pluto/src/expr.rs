@@ -142,6 +142,7 @@ pub fn ch(c: u8) -> i32 {
 
 fn max_to_store(freereg: u8) -> i32 {
     let free = MAX_FSTACK - i32::from(freereg);
+
     if free >= 160 {
         free / 5
     } else if free >= 80 {
@@ -156,30 +157,36 @@ impl Parser<'_> {
         if self.testnext(ch(b'?')) {
             self.types.emplace_type(th, ValType::Null);
         }
+
         loop {
             if self.t.token == ch(b'{') {
                 self.next();
                 let mut td = TypeDesc::new(ValType::Table);
                 td.set_nfields(0);
+
                 while self.t.token != ch(b'}') {
                     let name = self.str_checkname(N_RESERVED)?;
                     self.checknext(ch(b':'))?;
                     let mut field = TypeHint::default();
                     self.check_type_hint(&mut field)?;
+
                     if td.nfields() != TDN_LIMIT {
                         let id = self.types.alloc(field);
                         td.names.push(name);
                         td.hints.push(id);
                         td.set_nfields(td.nfields() + 1);
                     }
+
                     if !self.testnext(ch(b',')) {
                         self.testnext(ch(b';'));
                     }
                 }
+
                 self.checknext(ch(b'}'))?;
                 self.types.emplace(th, td);
             } else {
                 let name = self.str_checkname(N_RESERVED)?;
+
                 let ty = match self.str_bytes(name) {
                     b"number" => Some(ValType::Number),
                     b"int" | b"integer" => Some(ValType::Int),
@@ -192,6 +199,7 @@ impl Parser<'_> {
                     b"userdata" => Some(ValType::Userdata),
                     _ => None,
                 };
+
                 if let Some(ty) = ty {
                     self.types.emplace_type(th, ty);
                 } else if self.str_bytes(name) == b"function" {
@@ -206,6 +214,7 @@ impl Parser<'_> {
                     self.next();
                 }
             }
+
             if self.t.token == ch(b'|')
                 && self.lookahead() != ch(b':')
                 && self.lookahead() != TK_ARROW
@@ -213,19 +222,24 @@ impl Parser<'_> {
                 self.next();
                 continue;
             }
+
             break;
         }
+
         if !th.contains_type(ValType::Null) && self.testnext(ch(b'?')) {
             self.types.emplace_type(th, ValType::Null);
         }
+
         Ok(())
     }
 
     pub fn get_type_hint(&mut self) -> Result<TypeHint> {
         let mut th = TypeHint::default();
+
         if self.testnext(ch(b':')) {
             self.check_type_hint(&mut th)?;
         }
+
         Ok(th)
     }
 
@@ -233,9 +247,12 @@ impl Parser<'_> {
         if !self.testnext(ch(b':')) {
             return Ok(TDN_NOINFO);
         }
+
         let line = self.line_number();
+
         if self.testnext(ch(b'(')) {
             let mut i = 0usize;
+
             loop {
                 if i < MAX_TYPED_RETURNS {
                     let mut hint = TypeHint::default();
@@ -246,20 +263,26 @@ impl Parser<'_> {
                     let mut scratch = TypeHint::default();
                     self.check_type_hint(&mut scratch)?;
                 }
+
                 if !self.testnext(ch(b',')) {
                     break;
                 }
             }
+
             self.check_match(ch(b')'), ch(b'('), line)?;
             return Ok(i as i8);
         }
+
         if self.t.token != ch(b'?') {
             let name = self.str_checkname(N_RESERVED)?;
+
             if self.str_bytes(name) == b"void" {
                 return Ok(0);
             }
+
             self.prev();
         }
+
         let mut hint = TypeHint::default();
         self.check_type_hint(&mut hint)?;
         hints[0] = hint;
@@ -270,65 +293,83 @@ impl Parser<'_> {
         if self.testnext(ch(b'(')) {
             td.nparam = 0;
             td.params.clear();
+
             if self.t.token != ch(b')') {
                 loop {
                     if self.testnext(TK_DOTS) {
                         td.vararg = true;
                         break;
                     }
+
                     let mut pname = None;
+
                     if self.t.token != TK_EOS && self.lookahead() == ch(b':') {
                         pname = Some(self.str_checkname(0)?);
                         self.checknext(ch(b':'))?;
                     }
+
                     let mut hint = TypeHint::default();
                     self.check_type_hint(&mut hint)?;
+
                     if td.nparam != TDN_LIMIT {
                         let id = self.types.alloc(hint);
                         td.params.push(id);
                         td.pnames.push(pname);
                         td.nparam += 1;
                     }
+
                     if !self.testnext(ch(b',')) {
                         break;
                     }
+
                     if self.t.token == ch(b')') {
                         break;
                     }
                 }
             }
+
             self.checknext(ch(b')'))?;
         }
+
         if self.t.token == ch(b':') {
             let mut hints: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
             td.nret = self.get_func_ret_hint(&mut hints)?;
+
             for (i, hint) in hints.into_iter().enumerate().take(td.nret.max(0) as usize) {
                 td.returns[i] = Some(self.types.alloc(hint));
             }
         }
+
         Ok(())
     }
 
     pub fn fieldsel(&mut self, v: &mut ExpDesc, prop: Option<&mut TypeHint>) -> Result<()> {
         let mut th = TypeHint::default();
         let wants = prop.is_some();
+
         if wants {
             self.exp_propagate(v, &mut th);
         }
+
         let record = self.declared_record(v);
         self.exp2anyregup(v)?;
         self.next();
         let mut key = self.codename(N_RESERVED)?;
         let mut declared = None;
+
         if let Some(record) = record.filter(|_| key.k == ExpKind::KStr) {
             declared = Some(self.record_field(record, key.strval())?);
         }
+
         if let Some(prop) = prop {
             prop.clear();
+
             if let Some(declared) = declared {
                 *prop = self.types.get(declared).clone();
             }
+
             let desc = &th.descs[0];
+
             if desc.ty == ValType::Table && desc.nfields() != TDN_NOINFO && key.k == ExpKind::KStr {
                 for i in 0..desc.nfields() as usize {
                     if key.strval() == desc.names[i] {
@@ -337,6 +378,7 @@ impl Parser<'_> {
                 }
             }
         }
+
         self.indexed(v, &mut key)?;
         v.hint = declared;
         Ok(())
@@ -345,7 +387,7 @@ impl Parser<'_> {
     fn yindex(&mut self) -> Result<ExpDesc> {
         self.next();
         let mut v = ExpDesc::default();
-        self.expr(&mut v, None, 0)?;
+        self.enclosed(|parser| parser.expr(&mut v, None, 0))?;
         self.exp2val(&mut v)?;
         self.checknext(ch(b']'))?;
         Ok(v)
@@ -354,8 +396,10 @@ impl Parser<'_> {
     fn recfield(&mut self, cc: &mut ConsControl, for_class: bool) -> Result<()> {
         let reg = self.fs_ref().freereg;
         let mut name = None;
+
         let mut key = if self.t.token == TK_NAME {
             let mut id = self.str_checkname(N_RESERVED)?;
+
             if for_class {
                 match self.str_bytes(id) {
                     b"public" => id = self.str_checkname(0)?,
@@ -368,21 +412,27 @@ impl Parser<'_> {
                     _ => {}
                 }
             }
+
             name = Some(id);
             ExpDesc::string(id)
         } else {
             self.yindex()?
         };
+
         if for_class {
             self.get_type_hint()?;
         }
+
         cc.nh += 1;
         let mut tab = cc.t;
+
         if key.k == ExpKind::KStr && !cc.fields.insert(key.strval()) {
             self.warn_repeated_field(key.strval());
         }
+
         self.indexed(&mut tab, &mut key)?;
         let mut val = ExpDesc::default();
+
         if for_class {
             if self.testnext(ch(b'=')) {
                 self.expr(&mut val, None, 0)?;
@@ -391,6 +441,7 @@ impl Parser<'_> {
             }
         } else {
             self.checknext(ch(b'='))?;
+
             match (name, cc.td.as_mut()) {
                 (Some(name), Some(td)) if td.nfields() != TDN_LIMIT => {
                     let mut th = TypeHint::default();
@@ -404,6 +455,7 @@ impl Parser<'_> {
                 _ => self.expr(&mut val, None, 0)?,
             }
         }
+
         self.store_var(&tab, &mut val)?;
         self.fs().freereg = reg;
         Ok(())
@@ -417,9 +469,11 @@ impl Parser<'_> {
         self.next();
         self.checknext(ch(b'='))?;
         let mut tab = cc.t;
+
         if key.k == ExpKind::KStr && !cc.fields.insert(key.strval()) {
             self.warn_repeated_field(key.strval());
         }
+
         self.indexed(&mut tab, &mut key)?;
         let mut val = ExpDesc::default();
         self.expr(&mut val, None, 0)?;
@@ -431,11 +485,13 @@ impl Parser<'_> {
     pub fn close_list_field(&mut self, cc: &mut ConsControl) -> Result<()> {
         self.exp2nextreg(&mut cc.v)?;
         cc.v.k = ExpKind::Void;
+
         if cc.tostore >= cc.maxtostore {
             self.set_list(cc.t.reg(), cc.na, cc.tostore)?;
             cc.na += cc.tostore;
             cc.tostore = 0;
         }
+
         Ok(())
     }
 
@@ -443,6 +499,7 @@ impl Parser<'_> {
         if cc.tostore == 0 {
             return Ok(());
         }
+
         if cc.v.k.has_multret() {
             self.set_multret(&mut cc.v)?;
             self.set_list(cc.t.reg(), cc.na, LUA_MULTRET)?;
@@ -451,8 +508,10 @@ impl Parser<'_> {
             if cc.v.k != ExpKind::Void {
                 self.exp2nextreg(&mut cc.v)?;
             }
+
             self.set_list(cc.t.reg(), cc.na, cc.tostore)?;
         }
+
         cc.na += cc.tostore;
         Ok(())
     }
@@ -477,15 +536,19 @@ impl Parser<'_> {
         cc.nh += 1;
         self.next();
         let mut key = self.codename(N_RESERVED_NON_VALUE | N_OVERRIDABLE)?;
+
         if let Some(private) = private {
             let bytes = self.str_bytes(key.strval()).to_vec();
             let id = self.restricted_name(&bytes, private);
             key = ExpDesc::string(id);
         }
+
         let mut ismethod = ismethod;
+
         if ismethod != 0 && self.str_bytes(key.strval()) == b"__construct" {
             ismethod += 1;
         }
+
         let mut tab = cc.t;
         self.indexed(&mut tab, &mut key)?;
         let mut val = ExpDesc::default();
@@ -501,6 +564,7 @@ impl Parser<'_> {
             let name = reserved_name(self.t.token);
             return self.prenamedfield(cc, name);
         }
+
         match self.t.token {
             TK_NAME => {
                 if self.lookahead() == TK_FUNCTION {
@@ -509,10 +573,12 @@ impl Parser<'_> {
                         .str()
                         .map(|id| self.str_bytes(id).to_vec())
                         .unwrap_or_default();
+
                     if word == b"static" {
                         self.next();
                         return self.funcfield(cc, 0);
                     }
+
                     if for_class {
                         let access = match word.as_slice() {
                             b"public" => Some(None),
@@ -520,12 +586,14 @@ impl Parser<'_> {
                             b"private" => Some(Some(true)),
                             _ => None,
                         };
+
                         if let Some(private) = access {
                             self.next();
                             return self.restricted_funcfield(cc, 1, private);
                         }
                     }
                 }
+
                 if !for_class && self.lookahead() != ch(b'=') {
                     self.listfield(cc)
                 } else {
@@ -544,6 +612,7 @@ impl Parser<'_> {
                 if for_class {
                     return Err(self.unexpected_symbol("expected a class member"));
                 }
+
                 self.listfield(cc)
             }
         }
@@ -556,6 +625,7 @@ impl Parser<'_> {
         let freereg = i32::from(self.fs_ref().freereg);
         *t = ExpDesc::new(ExpKind::NonReloc, freereg);
         self.reserve_regs(1)?;
+
         let mut cc = ConsControl {
             v: ExpDesc::new(ExpKind::Void, 0),
             t: *t,
@@ -570,28 +640,38 @@ impl Parser<'_> {
             tostore: 0,
             maxtostore: 0,
         };
+
         self.checknext(ch(b'{'))?;
+        let in_header = std::mem::take(&mut self.fs().in_header);
         cc.maxtostore = max_to_store(self.fs_ref().freereg);
+
         loop {
             if self.t.token == ch(b'}') {
                 break;
             }
+
             if cc.v.k != ExpKind::Void {
                 self.close_list_field(&mut cc)?;
             }
+
             self.field(&mut cc, false)?;
+
             if !(self.testnext(ch(b',')) || self.testnext(ch(b';'))) {
                 break;
             }
         }
+
         self.check_match(ch(b'}'), ch(b'{'), line)?;
+        self.fs().in_header = in_header;
         self.last_list_field(&mut cc)?;
         self.set_table_size(pc, t.reg(), cc.na, cc.nh);
+
         if let (Some(target), Some(built)) = (td, cc.td) {
             target.set_nfields(built.nfields());
             target.names = built.names;
             target.hints = built.hints;
         }
+
         Ok(())
     }
 
@@ -604,14 +684,17 @@ impl Parser<'_> {
     fn skip_over_simpleexp(&mut self, lambda: bool) {
         let mut parens = 0;
         let mut curlys = 0;
+
         while self.t.token != TK_EOS {
             let token = self.t.token;
+
             if token == ch(b'(') {
                 parens += 1;
             } else if token == ch(b')') {
                 if !lambda && parens == 0 && curlys == 0 {
                     break;
                 }
+
                 parens -= 1;
             } else if token == ch(b'{') {
                 curlys += 1;
@@ -623,6 +706,7 @@ impl Parser<'_> {
             {
                 break;
             }
+
             self.next();
         }
     }
@@ -635,14 +719,17 @@ impl Parser<'_> {
     ) -> Result<()> {
         let mut nparams = 0;
         let mut varargk = false;
+
         if self.t.token != ch(b')') && self.t.token != ch(b'|') {
             loop {
                 let is_name = self.is_name_token(N_OVERRIDABLE)
                     || (self.t.is_non_compatible()
                         && self.try_disable_keyword()
                         && self.is_name_token(N_OVERRIDABLE));
+
                 if is_name {
                     let mut parname = self.str_checkname(N_OVERRIDABLE)?;
+
                     if let Some(promotions) = promotions.as_deref_mut() {
                         match self.str_bytes(parname) {
                             b"public" => {
@@ -659,10 +746,12 @@ impl Parser<'_> {
                             _ => {}
                         }
                     }
+
                     let parhint = self.get_type_hint()?;
                     let vidx = self.new_localvar(parname, Some(parhint.clone()));
                     let prop = self.local_vardesc(vidx).prop;
                     self.types.hints[prop] = parhint;
+
                     if self.testnext(ch(b'=')) {
                         if self.t.token == TK_NIL {
                             self.next();
@@ -670,15 +759,18 @@ impl Parser<'_> {
                             fallbacks.push(self.getpos());
                             self.skip_over_simpleexp(lambda);
                         }
+
                         self.types.hints[prop].erase(ValType::Null);
                         self.types.hints[prop].erase(ValType::Nil);
                     } else {
                         fallbacks.push(0);
                     }
+
                     nparams += 1;
                 } else if self.t.token == TK_DOTS {
                     varargk = true;
                     self.next();
+
                     if self.t.token == TK_NAME {
                         let name = self.str_checkname(0)?;
                         self.new_varkind(name, RDKVAVAR, None, false);
@@ -688,21 +780,26 @@ impl Parser<'_> {
                 } else {
                     return Err(self.syntax_error("<name> or '...' expected"));
                 }
+
                 if varargk || !self.testnext(ch(b',')) {
                     break;
                 }
+
                 if self.t.token == ch(b')') {
                     break;
                 }
             }
         }
+
         self.adjust_local_vars(nparams);
         let nactvar = self.fs_ref().nactvar;
         self.fs().f.numparams = nactvar as u8;
+
         if varargk {
             self.setvararg()?;
             self.adjust_local_vars(1);
         }
+
         let nactvar = i32::from(self.fs_ref().nactvar);
         self.reserve_regs(nactvar)
     }
@@ -710,6 +807,7 @@ impl Parser<'_> {
     fn default_arguments(&mut self, ismethod: i32, fallbacks: &[usize], flags: i32) -> Result<()> {
         let saved = self.getpos();
         let first = if ismethod != 0 { 1 } else { 0 };
+
         for (fallback_idx, &tidx) in (first..).zip(fallbacks) {
             if tidx != 0 {
                 let name = self.local_vardesc(fallback_idx).name;
@@ -729,6 +827,7 @@ impl Parser<'_> {
                 self.patch_to_here(pc)?;
             }
         }
+
         self.setpos(saved);
         Ok(())
     }
@@ -737,12 +836,15 @@ impl Parser<'_> {
         if self.testnext(ch(b'<')) {
             let name = self.str_checkname(0)?;
             self.checknext(ch(b'>'))?;
+
             if self.str_bytes(name) == b"nodiscard" {
                 return Ok(true);
             }
-            let name = self.text(name);
-            return Err(self.semantic_error(&format!("unknown attribute '{name}'")));
+
+            let text = self.text(name);
+            return Err(self.name_error(name, &format!("unknown attribute '{text}'")));
         }
+
         Ok(false)
     }
 
@@ -757,9 +859,11 @@ impl Parser<'_> {
         funcdesc.nparam = numparams as i8;
         funcdesc.nret = nret;
         funcdesc.vararg = self.fs_ref().f.is_vararg();
+
         for (i, hint) in retprop.iter().enumerate().take(nret.max(0) as usize) {
             funcdesc.returns[i] = Some(self.types.alloc(hint.clone()));
         }
+
         if funcdesc.nparam > 0 {
             let first = self.fs_ref().firstlocal as usize;
             funcdesc.params = (0..funcdesc.nparam as usize)
@@ -773,10 +877,12 @@ impl Parser<'_> {
 
     pub fn open_child(&mut self, line: i32) -> usize {
         let index = self.add_prototype();
+
         let f = Proto {
             linedefined: line,
             ..Proto::default()
         };
+
         self.open_func(f);
         index
     }
@@ -797,22 +903,27 @@ impl Parser<'_> {
     ) -> Result<()> {
         let index = self.open_child(line);
         self.checknext(ch(b'('))?;
+
         if ismethod != 0 {
             self.new_localvar_literal(b"self");
             self.adjust_local_vars(1);
         }
+
         let mut fallbacks = Vec::new();
         let mut promotions = Vec::new();
         let promoting = (ismethod == 2).then_some(&mut promotions);
         self.parlist(promoting, &mut fallbacks, false)?;
+
         if self.t.token != ch(b')') && ismethod != 2 && self.lookbehind_is_access_word() {
             return Err(self.error_here(
                 "attempt to use constructor promotion outside of '__construct'",
                 "this is invalid syntax.",
             ));
         }
+
         self.checknext(ch(b')'))?;
         self.default_arguments(ismethod, &fallbacks, 0)?;
+
         for (parameter, field) in promotions {
             let mut tab = ExpDesc::default();
             let self_name = self.intern(b"self");
@@ -823,19 +934,24 @@ impl Parser<'_> {
             self.singlevaraux_current(parameter, &mut value)?;
             self.store_var(&tab, &mut value)?;
         }
+
         let mut rethint: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
         let hinted = self.get_func_ret_hint(&mut rethint)?;
         let nodiscard = self.get_function_attribute()?;
+
         let mut retprop = Prop {
             n: 0,
             ..Prop::default()
         };
+
         self.statlist(Some(&mut retprop))?;
         self.warn_return(hinted, &rethint, retprop.n, &retprop.h, line);
+
         if let Some(funcdesc) = funcdesc {
             self.prop_func_desc(retprop.n, &retprop.h, funcdesc);
             funcdesc.nodiscard = nodiscard;
         }
+
         let last = self.line_number();
         self.fs().f.lastlinedefined = last;
         self.check_match(TK_END, TK_FUNCTION, line)?;
@@ -857,10 +973,12 @@ impl Parser<'_> {
         let nodiscard = self.get_function_attribute()?;
         self.checknext(TK_ARROW)?;
         self.default_arguments(0, &fallbacks, E_NO_BOR)?;
+
         let mut retprop = Prop {
             n: 0,
             ..Prop::default()
         };
+
         if self.testnext(TK_DO) {
             self.statlist(Some(&mut retprop))?;
             self.check_match(TK_END, TK_ARROW, line)?;
@@ -869,11 +987,14 @@ impl Parser<'_> {
             let reg = self.exp2anyreg(e)?;
             self.ret(reg, 1)?;
         }
+
         self.warn_return(hinted, &rethint, retprop.n, &retprop.h, line);
+
         if let Some(funcdesc) = funcdesc {
             self.prop_func_desc(retprop.n, &retprop.h, funcdesc);
             funcdesc.nodiscard = nodiscard;
         }
+
         let last = self.line_number();
         self.fs().f.lastlinedefined = last;
         self.close_child(index, e)
@@ -889,6 +1010,7 @@ impl Parser<'_> {
 
     pub fn explist(&mut self, v: &mut ExpDesc, prop: Option<&mut Prop>) -> Result<i32> {
         let mut n = 1;
+
         match prop {
             Some(prop) => {
                 let saved_n = prop.n;
@@ -898,21 +1020,25 @@ impl Parser<'_> {
                 self.exp_propagate(v, &mut first);
                 prop.h[0] = first;
                 let mut tmp = Prop::default();
+
                 while self.testnext(ch(b',')) {
                     self.exp2nextreg(v)?;
                     self.expr(v, Some(&mut tmp), 0)?;
+
                     if (n as usize) < MAX_TYPED_RETURNS {
                         let mut hint = tmp.h[0].clone();
                         self.exp_propagate(v, &mut hint);
                         prop.h[n as usize] = hint;
                         tmp.h[0].clear();
                     }
+
                     n += 1;
                 }
             }
             None => {
                 self.expr(v, None, 0)?;
                 let mut tmp = Prop::default();
+
                 while self.testnext(ch(b',')) {
                     self.exp2nextreg(v)?;
                     self.expr(v, Some(&mut tmp), 0)?;
@@ -920,6 +1046,7 @@ impl Parser<'_> {
                 }
             }
         }
+
         Ok(n)
     }
 
@@ -934,14 +1061,17 @@ impl Parser<'_> {
     fn skip_over_simpleexp_within_parenlist(&mut self) {
         let mut parens = 0;
         let mut curlys = 0;
+
         while self.t.token != TK_EOS {
             let token = self.t.token;
+
             if token == ch(b'(') {
                 parens += 1;
             } else if token == ch(b')') {
                 if parens == 0 && curlys == 0 {
                     break;
                 }
+
                 parens -= 1;
             } else if token == ch(b'{') {
                 curlys += 1;
@@ -950,6 +1080,7 @@ impl Parser<'_> {
             } else if token == ch(b',') && parens == 0 && curlys == 0 {
                 break;
             }
+
             self.next();
         }
     }
@@ -966,10 +1097,13 @@ impl Parser<'_> {
                 "can't use named arguments here because the function was not found at parse-time",
             ));
         };
+
         let slots = (funcdesc.nparam.max(0) as usize).saturating_sub(positional);
         let mut positions = vec![None; slots];
+
         loop {
             let name = self.str_checkname(0)?;
+
             let Some(index) = funcdesc
                 .pnames
                 .iter()
@@ -982,6 +1116,7 @@ impl Parser<'_> {
                 );
                 return Err(self.error_on_line(&message, "unknown parameter", self.line_number()));
             };
+
             if positional > index {
                 let message = format!(
                     "'{}' parameter was already assigned to positionally",
@@ -993,18 +1128,23 @@ impl Parser<'_> {
                     self.line_number(),
                 ));
             }
+
             self.checknext(ch(b'='))?;
             positions[index - positional] = Some(self.getpos());
             self.skip_over_simpleexp_within_parenlist();
+
             if !self.testnext(ch(b',')) || self.t.token == ch(b')') {
                 break;
             }
         }
+
         let resume = self.getpos();
+
         for (index, position) in positions.into_iter().enumerate() {
             if index != 0 {
                 self.exp2nextreg(args)?;
             }
+
             match position {
                 Some(position) => {
                     self.setpos(position);
@@ -1020,6 +1160,7 @@ impl Parser<'_> {
                 }
             }
         }
+
         self.setpos(resume);
         Ok(())
     }
@@ -1028,36 +1169,46 @@ impl Parser<'_> {
         let mut args = ExpDesc::default();
         let line = self.line_number();
         let mut arguments = Vec::new();
+
         match self.t.token {
             t if t == ch(b'(') => {
+                let in_header = std::mem::take(&mut self.fs().in_header);
                 self.next();
+
                 if self.t.token == ch(b')') {
                     args.k = ExpKind::Void;
                 } else {
                     let mut positional = 0;
+
                     if !self.is_named_arg() {
                         positional += 1;
                         let mut th = TypeHint::default();
                         self.expr_propagate(&mut args, &mut th)?;
                         arguments.push(th);
+
                         while self.testnext(ch(b',')) {
                             if self.t.token == ch(b')') {
                                 break;
                             }
+
                             self.exp2nextreg(&mut args)?;
+
                             if self.is_named_arg() {
                                 break;
                             }
+
                             let mut th = TypeHint::default();
                             self.expr_propagate(&mut args, &mut th)?;
                             arguments.push(th);
                             positional += 1;
                         }
                     }
+
                     if self.t.token != ch(b')') {
                         if !self.is_named_arg() {
                             self.check_match(ch(b')'), ch(b'('), line)?;
                         }
+
                         self.named_arguments(
                             &mut args,
                             funcdesc.as_ref(),
@@ -1065,11 +1216,19 @@ impl Parser<'_> {
                             &mut arguments,
                         )?;
                     }
-                    if args.k.has_multret() && args.k != ExpKind::SafeCall {
-                        self.set_multret(&mut args)?;
-                    }
                 }
+
                 self.check_match(ch(b')'), ch(b'('), line)?;
+                self.fs().in_header = in_header;
+
+                if self.is_trailing_block() {
+                    self.trailing_block(&mut args)?;
+                    let mut hint = TypeHint::default();
+                    self.types.emplace_type(&mut hint, ValType::Func);
+                    arguments.push(hint);
+                } else if args.k.has_multret() && args.k != ExpKind::SafeCall {
+                    self.set_multret(&mut args)?;
+                }
             }
             t if t == ch(b'{') => {
                 let mut td = TypeDesc::new(ValType::Table);
@@ -1088,19 +1247,25 @@ impl Parser<'_> {
             }
             _ => return Err(self.syntax_error("function arguments expected")),
         }
+
         self.nodiscard = funcdesc.as_ref().is_some_and(|desc| desc.nodiscard);
+
         if let Some(funcdesc) = &funcdesc {
             self.warn_arguments(funcdesc, &arguments, line);
         }
+
         let base = f.reg();
+
         let nparams = if args.k.has_multret() && args.k != ExpKind::SafeCall {
             LUA_MULTRET
         } else {
             if args.k != ExpKind::Void {
                 self.exp2nextreg(&mut args)?;
             }
+
             i32::from(self.fs_ref().freereg) - (base + 1)
         };
+
         let pc = self.code_abc_k(OP_CALL, base, nparams + 1, 2, 0)?;
         *f = ExpDesc::new(ExpKind::Call, pc);
         self.fix_line(line);
@@ -1134,11 +1299,12 @@ impl Parser<'_> {
         let old_free = self.fs_ref().freereg;
         let vreg = v.reg();
         let jf = self.jump()?;
+
         match self.t.token {
             t if t == ch(b'[') => {
                 self.next();
                 let mut key = ExpDesc::default();
-                self.expr(&mut key, None, 0)?;
+                self.enclosed(|parser| parser.expr(&mut key, None, 0))?;
                 self.checknext(ch(b']'))?;
                 self.indexed(v, &mut key)?;
             }
@@ -1155,22 +1321,29 @@ impl Parser<'_> {
             }
             _ => return Err(self.syntax_error("unexpected symbol")),
         }
+
         self.exp2nextreg(v)?;
         self.fs().freereg = old_free;
+
         if v.reg() != vreg {
             self.code_abc_k(OP_MOVE, vreg, v.reg(), 0, 0)?;
             v.set_reg(vreg);
         }
+
         let mut jt = NO_JUMP;
+
         if is_method_call {
             jt = self.jump()?;
         }
+
         self.patch_to_here(jf)?;
+
         if is_method_call {
             v.k = ExpKind::SafeCall;
             self.k_nil(v.reg() + 1, 1)?;
             self.patch_to_here(jt)?;
         }
+
         Ok(())
     }
 
@@ -1178,21 +1351,28 @@ impl Parser<'_> {
         if self.t.token == TK_WALRUS {
             return true;
         }
+
         if self.t.token == ch(b',') {
             let tidx = self.getpos();
+
             while self.t.token == ch(b',') {
                 self.next();
+
                 if !self.is_name_token(N_OVERRIDABLE) {
                     break;
                 }
+
                 self.next();
+
                 if self.t.token == TK_WALRUS {
                     self.setpos(tidx);
                     return true;
                 }
             }
+
             self.setpos(tidx);
         }
+
         false
     }
 
@@ -1200,6 +1380,7 @@ impl Parser<'_> {
         if self.is_name_token(N_OVERRIDABLE) {
             let is_overridable = self.t.is_overridable();
             let varname = self.str_checkname(N_OVERRIDABLE)?;
+
             if self.is_walrus_assign() {
                 if flags & E_OR_KILLED_WALRUS != 0 {
                     return Err(self.error_on_line(
@@ -1208,52 +1389,64 @@ impl Parser<'_> {
                         self.line_number(),
                     ));
                 }
+
                 if flags & E_WALRUS == 0 || i32::from(self.fs_ref().freereg) != self.nvarstack() {
                     return Err(self.error_here(
                         "':=' is only allowed in 'if' and 'while' statements",
                         "unexpected ':='",
                     ));
                 }
+
                 self.new_localvar(varname, None);
                 let mut nvars = 1;
+
                 while self.t.token == ch(b',') {
                     self.next();
                     let name = self.str_checkname(N_OVERRIDABLE)?;
                     self.new_localvar(name, None);
                     nvars += 1;
                 }
+
                 self.next();
                 self.expr(v, None, 0)?;
                 self.adjust_assign(nvars, 1, v)?;
                 self.adjust_local_vars(nvars);
+
                 if v.k == ExpKind::Call || v.k == ExpKind::SafeCall {
                     v.k = ExpKind::NonReloc;
                     let instruction = self.fs_ref().f.code[v.pc() as usize];
                     v.set_reg(arg_a(instruction));
                 }
+
                 self.used_walrus = true;
             } else if self.names_record(varname)? {
                 return self.record_constructor(v, varname);
             } else {
                 self.build_var(varname, v, is_overridable)?;
             }
+
             if !self.classes.is_empty() && self.str_bytes(varname) == b"self" {
                 return self.selfexp(v);
             }
+
             if v.k == ExpKind::Enum {
                 self.enumexp(v, varname)?;
             }
+
             if is_overridable && v.k == ExpKind::Global {
                 self.prev();
             } else {
                 return Ok(());
             }
         }
+
         match self.t.token {
             t if t == ch(b'(') => {
                 let line = self.line_number();
                 self.next();
-                self.expr(v, None, flags & (E_WALRUS | E_OR_KILLED_WALRUS))?;
+                self.enclosed(|parser| {
+                    parser.expr(v, None, flags & (E_WALRUS | E_OR_KILLED_WALRUS))
+                })?;
                 self.check_match(ch(b')'), ch(b'('), line)?;
                 v.hint = None;
                 self.discharge_vars(v)
@@ -1287,6 +1480,7 @@ impl Parser<'_> {
         let mut e = *v;
         let mut one = ExpDesc::new(ExpKind::KInt, 0);
         one.set_ival(1);
+
         if v.k != ExpKind::Local {
             let regs = i32::from(self.fs_ref().freereg) - self.nvarstack();
             self.discharge_vars(&mut e)?;
@@ -1298,6 +1492,7 @@ impl Parser<'_> {
             self.infix(BinOpr::Add, &mut e)?;
             self.posfix(BinOpr::Add, &mut e, &mut one, line)?;
         }
+
         self.set_one_ret(&mut e);
         self.store_var(v, &mut e)
     }
@@ -1309,15 +1504,19 @@ impl Parser<'_> {
         let index = self.open_child(line);
         self.prev();
         self.primaryexp(v, flags)?;
+
         while self.t.token == ch(b'.') {
             self.fieldsel(v, None)?;
         }
+
         self.prefix_plusplus_aux(v)?;
         self.setpos(tidx);
         self.primaryexp(v, flags)?;
+
         while self.t.token == ch(b'.') {
             self.fieldsel(v, None)?;
         }
+
         let reg = self.exp2anyreg(v)?;
         self.ret(reg, 1)?;
         let last = self.line_number();
@@ -1333,17 +1532,23 @@ impl Parser<'_> {
     fn is_postfix_plusplus(&mut self) -> bool {
         let tidx = self.getpos();
         let mut result = false;
+
         if self.is_name_token(N_OVERRIDABLE) {
             self.next();
+
             while self.t.token == ch(b'.') {
                 self.next();
+
                 if !self.is_name_token(N_OVERRIDABLE) {
                     break;
                 }
+
                 self.next();
             }
+
             result = self.t.token == TK_PLUSPLUS;
         }
+
         self.setpos(tidx);
         result
     }
@@ -1353,9 +1558,11 @@ impl Parser<'_> {
         let name = self.intern(b"(postfix ++ return)");
         let vidx = self.new_localvar(name, None);
         self.primaryexp(v, flags)?;
+
         while self.t.token == ch(b'.') {
             self.fieldsel(v, None)?;
         }
+
         self.check(TK_PLUSPLUS)?;
         self.next();
         let mut copy = *v;
@@ -1384,10 +1591,13 @@ impl Parser<'_> {
         mut prop: Option<&mut Prop>,
     ) -> Result<()> {
         let line = self.line_number();
+
         if self.is_postfix_plusplus() {
             return self.postfix_plusplus(v, line, flags);
         }
+
         self.primaryexp(v, flags)?;
+
         if let Some(prop) = prop.as_deref_mut()
             && v.k == ExpKind::IndexUp
             && let Some(Constant::Str(key)) = self.fs_ref().f.k.get(v.ind_idx() as usize).copied()
@@ -1396,11 +1606,13 @@ impl Parser<'_> {
             let global = self.types.get(global).clone();
             self.types.merge(&mut prop.h[0], &global);
         }
+
         if let Some(prop) = prop.as_deref_mut()
             && let Some(hint) = v.hint
         {
             prop.h[0] = self.types.get(hint).clone();
         }
+
         self.expsuffix(v, line, flags, prop)
     }
 
@@ -1430,6 +1642,7 @@ impl Parser<'_> {
             (hint.descs[0].ty == ValType::Func && hint.descs[1].ty == ValType::None)
                 .then(|| hint.descs[0].clone())
         };
+
         match v.k {
             ExpKind::Local => from_hint(self.types.get(self.local_vardesc(v.var_vidx()).prop)),
             ExpKind::Upval => from_hint(
@@ -1441,6 +1654,7 @@ impl Parser<'_> {
                 else {
                     return None;
                 };
+
                 let id = self.global_props.get(&key)?;
                 from_hint(self.types.get(*id))
             }
@@ -1467,9 +1681,11 @@ impl Parser<'_> {
             match self.t.token {
                 t if t == ch(b'?') => {
                     let next = self.lookahead();
+
                     if next != ch(b'[') && next != ch(b'.') && next != ch(b':') {
                         return Ok(());
                     }
+
                     self.next();
                     self.safe_navigation(v)?;
                     Self::forget_type(v, prop.as_deref_mut());
@@ -1488,6 +1704,7 @@ impl Parser<'_> {
                     if flags & (E_NO_METHOD_CALL | E_NO_CONSUME_COLON) != 0 {
                         return Ok(());
                     }
+
                     self.next();
                     let mut key = self.codename(N_RESERVED)?;
                     self.k_self(v, &mut key)?;
@@ -1498,22 +1715,27 @@ impl Parser<'_> {
                     if flags & E_NO_CALL != 0 {
                         return Ok(());
                     }
+
                     if flags & E_PIPERHS != 0 && t == ch(b'(') {
                         return Ok(());
                     }
+
                     let funcdesc = self.funcdesc_for(v);
                     Self::forget_type(v, prop.as_deref_mut());
+
                     if let Some(funcdesc) = &funcdesc
                         && let Some(prop) = prop.as_deref_mut()
                         && funcdesc.nret != TDN_NOINFO
                     {
                         prop.n = funcdesc.nret;
+
                         for i in 0..funcdesc.nret.max(0) as usize {
                             if let Some(id) = funcdesc.returns[i] {
                                 prop.h[i] = self.types.get(id).clone();
                             }
                         }
                     }
+
                     self.exp2nextreg(v)?;
                     self.funcargs_with(v, funcdesc)?;
                 }
@@ -1521,8 +1743,10 @@ impl Parser<'_> {
                     if flags & (E_NO_CALL | E_PIPERHS) != 0 {
                         return Ok(());
                     }
+
                     self.next();
                     let mut nparams = 1;
+
                     if flags & (E_NO_METHOD_CALL | E_NO_CONSUME_COLON) == 0
                         && self.t.token != TK_EOS
                         && self.lookahead() == ch(b':')
@@ -1555,23 +1779,29 @@ impl Parser<'_> {
                         self.simpleexp(&mut func, flags | E_PIPERHS, None)?;
                         self.prep_call_first_arg(v, &mut func)?;
                     }
+
                     let base = v.reg();
+
                     if self.testnext(ch(b'|')) {
                         loop {
                             let mut arg = ExpDesc::default();
                             self.expr(&mut arg, None, E_NO_BOR)?;
                             self.exp2nextreg(&mut arg)?;
                             nparams += 1;
+
                             if !self.testnext(ch(b',')) {
                                 break;
                             }
                         }
+
                         self.checknext(ch(b'|'))?;
                     }
+
                     let pc = self.code_abc_k(OP_CALL, base, nparams + 1, 2, 0)?;
                     *v = ExpDesc::new(ExpKind::Call, pc);
                     self.fix_line(line);
                     self.fs().freereg = (base + 1) as u8;
+
                     if self.t.token == ch(b'(')
                         || self.t.token == TK_STRING
                         || self.t.token == ch(b'{')
@@ -1622,11 +1852,13 @@ impl Parser<'_> {
     fn casecond(&mut self, ctrl: &ExpDesc, tk: i32) -> Result<Vec<i32>> {
         let mut jumps = Vec::new();
         let case_line = self.line_number();
+
         let flags = if tk == ch(b':') {
             E_NO_CONSUME_COLON
         } else {
             0
         };
+
         loop {
             let mut e = *ctrl;
             self.infix(BinOpr::Eq, &mut e)?;
@@ -1634,10 +1866,12 @@ impl Parser<'_> {
             self.expr(&mut cmpval, None, flags)?;
             self.posfix(BinOpr::Eq, &mut e, &mut cmpval, case_line)?;
             jumps.push(e.pc());
+
             if !self.testnext(ch(b',')) {
                 break;
             }
         }
+
         self.checknext(tk)?;
         Ok(jumps)
     }
@@ -1645,8 +1879,10 @@ impl Parser<'_> {
     fn skip_until(&mut self, token: i32) {
         let mut parens = 0;
         let mut curlys = 0;
+
         while self.t.token != TK_EOS {
             let current = self.t.token;
+
             if current == ch(b'(') {
                 parens += 1;
             } else if current == ch(b')') {
@@ -1658,6 +1894,7 @@ impl Parser<'_> {
             } else if current == token && parens == 0 && curlys == 0 {
                 break;
             }
+
             self.next();
         }
     }
@@ -1684,23 +1921,30 @@ impl Parser<'_> {
             self.exp2reg(&mut cv, reg)?;
             return self.lbreak(1);
         }
+
         let token = self.t.token;
+
         if token == TK_CASE || token == TK_DEFAULT || token == TK_END {
             return Ok(());
         }
+
         if token == TK_FALLTHROUGH {
             self.next();
             return Ok(());
         }
+
         loop {
             self.statement(None)?;
             let token = self.t.token;
+
             if token == TK_CASE || token == TK_DEFAULT || token == TK_END || token == TK_FALLTHROUGH
             {
                 break;
             }
         }
+
         let laststat = self.laststat;
+
         if !(self.t.token == TK_CASE
             && laststat != TK_BREAK
             && laststat != TK_RETURN
@@ -1708,6 +1952,7 @@ impl Parser<'_> {
         {
             self.testnext(TK_FALLTHROUGH);
         }
+
         Ok(())
     }
 
@@ -1717,19 +1962,23 @@ impl Parser<'_> {
         self.next();
         self.switch_depth += 1;
         let freereg = self.fs_ref().freereg;
+
         if tk == TK_ARROW {
             let level = self.nvarstack() as u8;
             self.fs().freereg = level;
         }
+
         self.enter_block(BlockType::Break);
         self.fs().freereg = freereg;
         let mut prevpinnedreg = -1;
         let mut ctrl = ExpDesc::default();
-        self.expr(&mut ctrl, None, 0)?;
+        self.header(|parser| parser.expr(&mut ctrl, None, 0))?;
         self.checknext(TK_DO)?;
         let has_register = matches!(ctrl.k, ExpKind::NonReloc | ExpKind::Local);
+
         if !has_register || ctrl.t != ctrl.f {
             self.exp2nextreg(&mut ctrl)?;
+
             if tk == TK_ARROW {
                 prevpinnedreg = self.fs_ref().pinnedreg;
                 self.fs().pinnedreg = ctrl.reg() as i16;
@@ -1738,11 +1987,13 @@ impl Parser<'_> {
                 self.adjust_local_vars(1);
             }
         }
+
         let nactvar = self.fs_ref().nactvar;
         let mut first = Vec::new();
         let mut default_pc = -1;
         let mut first_pc = 0;
         let mut goto_begin_pc = NO_JUMP;
+
         if self.t.token == TK_CASE {
             self.next();
             first = self.casecond(&ctrl, tk)?;
@@ -1751,9 +2002,12 @@ impl Parser<'_> {
         } else {
             goto_begin_pc = self.jump()?;
         }
+
         let mut cases: Vec<(usize, i32)> = Vec::new();
+
         while self.t.token != TK_END {
             let case_line = self.line_number();
+
             if self.fs_ref().nactvar != nactvar {
                 let local = i32::from(self.fs_ref().nactvar) - 1;
                 let name = self.text(self.local_vardesc(local).name);
@@ -1763,9 +2017,11 @@ impl Parser<'_> {
                     case_line,
                 ));
             }
+
             if self.t.token == TK_DEFAULT {
                 self.next();
                 self.checknext(tk)?;
+
                 if default_pc != -1 {
                     return Err(self.error_on_line(
                         "switch statement already has a default case",
@@ -1773,6 +2029,7 @@ impl Parser<'_> {
                         case_line,
                     ));
                 }
+
                 default_pc = self.get_label();
             } else {
                 self.checknext(TK_CASE)?;
@@ -1781,12 +2038,15 @@ impl Parser<'_> {
                 self.skip_until(tk);
                 self.checknext(tk)?;
             }
+
             self.laststat = TK_EOS;
             self.switch_case_body(tk, target)?;
         }
+
         if self.laststat != TK_BREAK && tk == ch(b':') {
             self.lbreak(1)?;
         }
+
         if tk == TK_ARROW && default_pc == -1 {
             default_pc = self.get_label();
             let reg = target.unwrap_or(0);
@@ -1794,41 +2054,54 @@ impl Parser<'_> {
             self.exp2reg(&mut cv, reg)?;
             self.lbreak(1)?;
         }
+
         if let Some((&last, rest)) = first.split_last() {
             for &jump in rest {
                 self.patch_list(jump, first_pc)?;
             }
+
             self.invert_cond(last);
             self.patch_to_here(last)?;
         } else {
             self.patch_to_here(goto_begin_pc)?;
         }
+
         if default_pc != -1 {
             cases.retain(|case| case.1 != default_pc);
         }
+
         let nactvarend = self.fs_ref().nactvar;
         self.fs().nactvar = nactvar;
+
         for &(tidx, pc) in &cases {
             let pos = self.getpos();
             self.setpos(tidx);
+
             for jump in self.casecond(&ctrl, tk)? {
                 self.patch_list(jump, pc)?;
             }
+
             self.setpos(pos);
         }
+
         self.fs().nactvar = nactvarend;
+
         if default_pc != -1 {
             self.jump_to(default_pc)?;
         }
+
         if tk == TK_ARROW && self.fs_ref().pinnedreg != -1 {
             self.fs().pinnedreg = prevpinnedreg;
             self.free_exp(&ctrl);
         }
+
         self.check_match(TK_END, switch_token, line)?;
         self.leave_block()?;
+
         if tk == TK_ARROW {
             self.fs().freereg = freereg;
         }
+
         self.switch_depth -= 1;
         Ok(())
     }
@@ -1848,13 +2121,16 @@ impl Parser<'_> {
                 "'try' would return from the 'defer' block.",
             ));
         }
+
         self.next();
         self.suffixedexp(v, 0, None)?;
+
         if v.k != ExpKind::Call {
             return Err(
                 self.error_here("try needs a call", "'try' takes a call, as in 'try f(x)'.")
             );
         }
+
         let pc = v.pc() as usize;
         let code = &mut self.fs().f.code[pc];
         set_opcode(code, OP_TRYCALL);
@@ -1875,22 +2151,27 @@ impl Parser<'_> {
         mut prop: Option<&mut Prop>,
     ) -> Result<()> {
         self.check_for_non_portable_code();
+
         if self.is_try() {
             return self.tryexp(v);
         }
+
         let set_prop = |parser: &Parser, prop: &mut Option<&mut Prop>, ty: ValType| {
             if let Some(prop) = prop.as_deref_mut() {
                 prop.n = 1;
                 parser.types.emplace_type(&mut prop.h[0], ty);
             }
         };
+
         match self.t.token {
             TK_FLT => {
                 set_prop(self, &mut prop, ValType::Flt);
                 *v = ExpDesc::new(ExpKind::KFlt, 0);
+
                 if let Sem::Float(value) = self.t.sem {
                     v.set_nval(value);
                 }
+
                 self.next();
                 return Ok(());
             }
@@ -1907,6 +2188,7 @@ impl Parser<'_> {
                 *v = ExpDesc::string(id);
                 self.next();
                 let token = self.t.token;
+
                 if !(token == ch(b'[')
                     || token == ch(b':')
                     || (token == TK_PIPE && flags & E_NESTED == 0))
@@ -1936,6 +2218,7 @@ impl Parser<'_> {
                 if !self.fs_ref().f.is_vararg() {
                     return Err(self.syntax_error("cannot use '...' outside a vararg function"));
                 }
+
                 let numparams = i32::from(self.fs_ref().f.numparams);
                 let pc = self.code_abc_k(OP_VARARG, 0, numparams, 1, 0)?;
                 *v = ExpDesc::new(ExpKind::Vararg, pc);
@@ -1949,7 +2232,9 @@ impl Parser<'_> {
                 } else {
                     self.constructor(v, None)?;
                 }
+
                 let token = self.t.token;
+
                 if !(token == ch(b'[')
                     || token == ch(b':')
                     || token == ch(b'.')
@@ -1962,8 +2247,10 @@ impl Parser<'_> {
                 if flags & E_NO_CONSUME_COLON != 0 {
                     return Err(self.syntax_error("cannot instantiate a function in this context"));
                 }
+
                 self.next();
                 let line = self.line_number();
+
                 if let Some(prop) = prop.as_deref_mut() {
                     prop.n = 1;
                     let mut funcdesc = TypeDesc::default();
@@ -1972,14 +2259,17 @@ impl Parser<'_> {
                 } else {
                     self.body(v, 0, line, None)?;
                 }
+
                 return Ok(());
             }
             t if t == ch(b'|') => {
                 if flags & E_NO_CONSUME_COLON != 0 {
                     return Err(self.syntax_error("cannot instantiate a function in this context"));
                 }
+
                 self.next();
                 let line = self.line_number();
+
                 if let Some(prop) = prop.as_deref_mut() {
                     prop.n = 1;
                     let mut funcdesc = TypeDesc::default();
@@ -1988,6 +2278,7 @@ impl Parser<'_> {
                 } else {
                     self.lambdabody(v, line, None)?;
                 }
+
                 return Ok(());
             }
             TK_NEW | TK_PNEW => {
@@ -1995,6 +2286,7 @@ impl Parser<'_> {
                     prop.n = 1;
                     self.types.emplace_type(&mut prop.h[0], ValType::Table);
                 }
+
                 self.newexpr(v)?;
             }
             TK_CLASS | TK_PCLASS => {
@@ -2002,11 +2294,13 @@ impl Parser<'_> {
                     prop.n = 1;
                     self.types.emplace_type(&mut prop.h[0], ValType::Table);
                 }
+
                 return self.class_expression(v);
             }
             TK_SWITCH | TK_PSWITCH => return self.switch_expr(v),
             _ => return self.suffixedexp(v, flags, prop),
         }
+
         let line = self.line_number();
         self.expsuffix(v, line, flags, prop)
     }
@@ -2031,12 +2325,14 @@ impl Parser<'_> {
         mut flags: i32,
     ) -> Result<BinOpr> {
         let uop = unopr(self.t.token);
+
         if uop != UnOpr::None {
             let line = self.line_number();
             self.next();
             self.subexpr(v, UNARY_PRIORITY, None, flags | E_NESTED)?;
             let findings = v.findings;
             self.prefix(uop, v, line)?;
+
             v.findings = match uop {
                 UnOpr::Not => self.negated_findings(findings),
                 _ => None,
@@ -2057,50 +2353,63 @@ impl Parser<'_> {
             self.prefix_plusplus(v, flags)?;
         } else {
             self.simpleexp(v, flags, prop.as_deref_mut())?;
+
             if self.t.token == TK_IN {
                 self.inexpr(v, flags)?;
+
                 if let Some(prop) = prop.as_deref_mut() {
                     self.types.emplace_type(&mut prop.h[0], ValType::Bool);
                 }
             } else if self.is_type_test() {
                 self.type_test(v)?;
+
                 if let Some(prop) = prop.as_deref_mut() {
                     prop.h[0].clear();
                     self.types.emplace_type(&mut prop.h[0], ValType::Bool);
                 }
             }
         }
+
         if self.t.token == ch(b'+') && self.lookahead() == ch(b'+') {
             return Ok(BinOpr::None);
         }
+
         let mut op = binopr(self.t.token);
+
         if flags & E_NO_BOR != 0 && op == BinOpr::BOr {
             op = BinOpr::None;
         }
+
         while op != BinOpr::None && priority(op).0 > limit {
             if op != BinOpr::Coal
                 && let Some(prop) = prop.as_deref_mut()
             {
                 prop.h[0].clear();
             }
+
             let line = self.line_number();
             self.next();
+
             let custom: Option<&'static [u8]> = match op {
                 BinOpr::InstanceOf => Some(b"Pluto_operator_instanceof"),
                 BinOpr::Spaceship => Some(b"Pluto_operator_spaceship"),
                 BinOpr::IPow => Some(b"Pluto_operator_ipow"),
                 _ => None,
             };
+
             if let Some(implementation) = custom {
                 self.custom_binary_operator(v, flags, implementation)?;
                 op = binopr(self.t.token);
                 continue;
             }
+
             let mut sub_prop = false;
+
             if op == BinOpr::Concat {
                 if let Some(prop) = prop.as_deref_mut() {
                     self.types.emplace_type(&mut prop.h[0], ValType::Str);
                 }
+
                 if v.t == NO_JUMP && v.f == NO_JUMP {
                     let lhs = match v.k {
                         ExpKind::KStr => Some(v.strval()),
@@ -2110,6 +2419,7 @@ impl Parser<'_> {
                         },
                         _ => None,
                     };
+
                     if let Some(lhs) = lhs
                         && self.t.token == TK_STRING
                         && self.lookahead() != ch(b':')
@@ -2136,12 +2446,15 @@ impl Parser<'_> {
                     op = nextop;
                     continue;
                 }
+
                 if let Some(prop) = prop.as_deref_mut() {
                     prop.h[0].erase(ValType::Nil);
                     sub_prop = true;
                 }
             }
+
             self.infix(op, v)?;
+
             if op == BinOpr::Or && flags & E_WALRUS != 0 {
                 if self.used_walrus {
                     return Err(self.error_on_line(
@@ -2150,18 +2463,23 @@ impl Parser<'_> {
                         self.line_number(),
                     ));
                 }
+
                 flags &= !E_WALRUS;
                 flags |= E_OR_KILLED_WALRUS;
             }
+
             let mut bpos = self.getpos();
             let mut v2 = ExpDesc::default();
+
             let mut nextop = {
                 let sub = if sub_prop { prop.as_deref_mut() } else { None };
                 self.subexpr(&mut v2, priority(op).1, sub, flags | E_NESTED)?
             };
+
             let findings = self.joined_findings(op, v, &v2);
             self.posfix(op, v, &mut v2, line)?;
             v.findings = findings;
+
             if can_chain(op) && can_chain(nextop) {
                 loop {
                     op = nextop;
@@ -2171,42 +2489,56 @@ impl Parser<'_> {
                     let mut v3 = ExpDesc::default();
                     self.infix(op, &mut v2)?;
                     self.setpos(bpos);
+
                     {
                         let sub = if sub_prop { prop.as_deref_mut() } else { None };
                         self.subexpr(&mut v2, priority(op).1, sub, flags | E_NESTED)?;
                     }
+
                     self.setpos(cpos);
+
                     nextop = {
                         let sub = if sub_prop { prop.as_deref_mut() } else { None };
                         self.subexpr(&mut v3, priority(op).1, sub, flags | E_NESTED)?
                     };
+
                     self.posfix(op, &mut v2, &mut v3, line)?;
                     self.posfix(BinOpr::And, v, &mut v2, line)?;
+
                     if !can_chain(nextop) {
                         break;
                     }
+
                     v2 = v3;
                     bpos = cpos;
                 }
             }
+
             op = nextop;
         }
+
         Ok(op)
     }
 
     pub fn expr(&mut self, v: &mut ExpDesc, mut prop: Option<&mut Prop>, flags: i32) -> Result<()> {
         self.subexpr(v, 0, prop.as_deref_mut(), flags)?;
+
         if !self.testnext(ch(b'?')) {
             return Ok(());
         }
+
         v.findings = None;
+
         if flags & E_NO_CONSUME_COLON != 0 {
             return Err(self.syntax_error("cannot use a ternary expression in this context"));
         }
+
         if let Some(prop) = prop.as_deref_mut() {
             prop.h[0].clear();
         }
+
         v.normalize_false();
+
         if self.is_always_false(v, false) {
             let cp = self.fs_ref().checkpoint();
             let mut dummy = ExpDesc::default();
@@ -2236,6 +2568,7 @@ impl Parser<'_> {
             self.exp2reg(v, reg)?;
             self.patch_to_here(escape)?;
         }
+
         Ok(())
     }
 
@@ -2267,7 +2600,9 @@ impl Parser<'_> {
         if self.t.token != TK_NAME {
             return Err(self.unexpected_symbol("unexpected symbol."));
         }
+
         let name = self.current_name();
+
         match name.as_slice() {
             b"object" => self.const_object(v),
             b"declare" => self.const_declare(),
@@ -2296,6 +2631,7 @@ impl Parser<'_> {
                 while self.t.token != TK_EOS {
                     self.next();
                 }
+
                 Ok(())
             }
             _ if crate::constexpr::is_base_function(&name) => {
@@ -2310,10 +2646,12 @@ impl Parser<'_> {
                     );
                     return Err(self.error_here(&message, "unrecognized name."));
                 };
+
                 self.next();
                 self.checknext(ch(b'.'))?;
                 self.check(TK_NAME)?;
                 let function = self.current_name();
+
                 if !functions
                     .iter()
                     .any(|known| known.as_bytes() == function.as_slice())
@@ -2325,6 +2663,7 @@ impl Parser<'_> {
                     );
                     return Err(self.error_here(&message, "unknown function."));
                 }
+
                 self.next();
                 self.constexpr_call(v, Some(&name), &function)
             }
@@ -2335,6 +2674,7 @@ impl Parser<'_> {
         self.next();
         self.checknext(ch(b'('))?;
         let (pc, mut cc) = self.new_table_cons(v)?;
+
         while self.t.token != ch(b')') {
             let reg = self.fs_ref().freereg;
             let mut key = self.codename(N_RESERVED)?;
@@ -2349,6 +2689,7 @@ impl Parser<'_> {
             self.store_var(&tab, &mut value)?;
             self.fs().freereg = reg;
         }
+
         self.last_list_field(&mut cc)?;
         self.set_table_size(pc, v.reg(), cc.na, cc.nh);
         self.checknext(ch(b')'))
@@ -2356,6 +2697,7 @@ impl Parser<'_> {
 
     fn const_declare(&mut self) -> Result<()> {
         self.next();
+
         if self.testnext(TK_FUNCTION) {
             let name = self.str_checkname(0)?;
             let mut desc = TypeDesc::new(ValType::Func);
@@ -2366,6 +2708,7 @@ impl Parser<'_> {
             self.types.hints[id] = hint;
             return Ok(());
         }
+
         let name = self.str_checkname(0)?;
         self.checknext(ch(b':'))?;
         let id = self.global_prop(name);
@@ -2385,14 +2728,17 @@ impl Parser<'_> {
         let line = self.line_number();
         self.checknext(ch(b'('))?;
         let mut args = Vec::new();
+
         if self.t.token != ch(b')') {
             loop {
                 let mut arg = ExpDesc::default();
                 self.simpleexp(&mut arg, E_NO_METHOD_CALL, None)?;
+
                 let constant = match arg.k {
                     ExpKind::Const => Some(self.actvar[arg.info() as usize].k),
                     _ => self.exp2const(&arg),
                 };
+
                 let value = match constant {
                     Some(Constant::Nil) => Value::Nil,
                     Some(Constant::True) => Value::Bool(true),
@@ -2408,15 +2754,19 @@ impl Parser<'_> {
                         ));
                     }
                 };
+
                 args.push(value);
+
                 if !self.testnext(ch(b',')) {
                     break;
                 }
             }
         }
+
         self.check_match(ch(b')'), ch(b'('), line)?;
         let result = crate::constexpr::call(library, name, &args)
             .map_err(|message| self.error_on_line(&message, "error in constexpr_call", line))?;
+
         *v = match result {
             Value::Nil => ExpDesc::new(ExpKind::Nil, 0),
             Value::Bool(true) => ExpDesc::new(ExpKind::True, 0),
@@ -2433,6 +2783,7 @@ impl Parser<'_> {
             }
             Value::Str(bytes) => ExpDesc::string(self.intern(&bytes)),
         };
+
         Ok(())
     }
 
@@ -2440,13 +2791,17 @@ impl Parser<'_> {
         if hint.empty() {
             return "never".into();
         }
+
         let mut text = String::new();
+
         if hint.is_nullable() {
             if hint.descs[1].ty == ValType::None {
                 return value_type_name(ValType::Null).into();
             }
+
             text.push('?');
         }
+
         let parts: Vec<String> = hint
             .descs
             .iter()
@@ -2459,9 +2814,11 @@ impl Parser<'_> {
 
     fn desc_to_string(&self, desc: &TypeDesc) -> String {
         let hint_text = |id: HintId| self.hint_to_string(self.types.get(id));
+
         if let Some(record) = desc.record {
             return self.text(record);
         }
+
         if desc.ty == ValType::Table && desc.nfields() != TDN_NOINFO {
             let fields: Vec<String> = (0..desc.nfields() as usize)
                 .map(|index| {
@@ -2474,7 +2831,9 @@ impl Parser<'_> {
                 .collect();
             return format!("{{{}}}", fields.join(", "));
         }
+
         let mut text = value_type_name(desc.ty).to_string();
+
         if desc.ty == ValType::Func {
             if desc.nparam != TDN_NOINFO {
                 let params: Vec<String> = desc
@@ -2485,17 +2844,21 @@ impl Parser<'_> {
                     .collect();
                 text.push_str(&format!("({})", params.join(", ")));
             }
+
             if desc.nret != TDN_NOINFO {
                 text.push(':');
+
                 if desc.nparam != TDN_NOINFO {
                     text.push(' ');
                 }
+
                 let returns: Vec<String> = desc
                     .returns
                     .iter()
                     .take(desc.nret as usize)
                     .map(|id| id.map_or_else(|| "never".to_string(), hint_text))
                     .collect();
+
                 match returns.len() {
                     0 => text.push_str("void"),
                     1 => text.push_str(&returns[0]),
@@ -2503,11 +2866,13 @@ impl Parser<'_> {
                 }
             }
         }
+
         text
     }
 
     fn enumexp(&mut self, v: &mut ExpDesc, varname: StrId) -> Result<()> {
         let index = v.ival() as usize;
+
         if self.t.token == ch(b'.') {
             self.next();
             self.check(TK_NAME)?;
@@ -2516,6 +2881,7 @@ impl Parser<'_> {
                 .iter()
                 .find(|(name, _)| Some(*name) == member)
                 .map(|(_, value)| *value);
+
             let Some(value) = found else {
                 let message = format!(
                     "{} is not a member of {}",
@@ -2524,14 +2890,17 @@ impl Parser<'_> {
                 );
                 return Err(self.error_here(&message, "unknown member."));
             };
+
             *v = ExpDesc::new(ExpKind::KInt, 0);
             v.set_ival(value);
             self.next();
             return Ok(());
         }
+
         if self.t.token != ch(b':') {
             return Err(self.unexpected_symbol("unexpected symbol."));
         }
+
         self.next();
         self.check(TK_NAME)?;
         let method = self
@@ -2540,11 +2909,13 @@ impl Parser<'_> {
             .map(|id| self.str_bytes(id).to_vec())
             .unwrap_or_default();
         let members = self.enums[index].clone();
+
         let number = |value: i64| {
             let mut e = ExpDesc::new(ExpKind::KInt, 0);
             e.set_ival(value);
             e
         };
+
         match method.as_slice() {
             b"values" | b"names" => {
                 self.next();
@@ -2594,6 +2965,7 @@ impl Parser<'_> {
         let freereg = i32::from(self.fs_ref().freereg);
         *v = ExpDesc::new(ExpKind::NonReloc, freereg);
         self.reserve_regs(1)?;
+
         let cc = ConsControl {
             v: ExpDesc::new(ExpKind::Void, 0),
             t: *v,
@@ -2604,11 +2976,13 @@ impl Parser<'_> {
             tostore: 0,
             maxtostore: max_to_store(self.fs_ref().freereg),
         };
+
         Ok((pc, cc))
     }
 
     pub fn new_symbol_table(&mut self, v: &mut ExpDesc, symbols: &[StrId]) -> Result<()> {
         let (pc, mut cc) = self.new_table_cons(v)?;
+
         for &symbol in symbols {
             let reg = self.fs_ref().freereg;
             let mut key = ExpDesc::string(symbol);
@@ -2621,6 +2995,7 @@ impl Parser<'_> {
             self.store_var(&tab, &mut value)?;
             self.fs().freereg = reg;
         }
+
         self.last_list_field(&mut cc)?;
         self.set_table_size(pc, v.reg(), cc.na, cc.nh);
         Ok(())
@@ -2628,11 +3003,13 @@ impl Parser<'_> {
 
     fn new_list_table(&mut self, v: &mut ExpDesc, items: Vec<ExpDesc>) -> Result<()> {
         let (pc, mut cc) = self.new_table_cons(v)?;
+
         for item in items {
             cc.v = item;
             cc.tostore += 1;
             self.close_list_field(&mut cc)?;
         }
+
         self.last_list_field(&mut cc)?;
         self.set_table_size(pc, v.reg(), cc.na, cc.nh);
         Ok(())
@@ -2640,6 +3017,7 @@ impl Parser<'_> {
 
     fn new_map_table(&mut self, v: &mut ExpDesc, pairs: Vec<(ExpDesc, ExpDesc)>) -> Result<()> {
         let (pc, mut cc) = self.new_table_cons(v)?;
+
         for (mut key, mut value) in pairs {
             let reg = self.fs_ref().freereg;
             self.exp2val(&mut key)?;
@@ -2649,6 +3027,7 @@ impl Parser<'_> {
             self.store_var(&tab, &mut value)?;
             self.fs().freereg = reg;
         }
+
         self.last_list_field(&mut cc)?;
         self.set_table_size(pc, v.reg(), cc.na, cc.nh);
         Ok(())
@@ -2698,9 +3077,11 @@ impl Parser<'_> {
     pub fn plusplus_statement(&mut self) -> Result<()> {
         let mut v = ExpDesc::default();
         self.primaryexp(&mut v, 0)?;
+
         while self.t.token == ch(b'.') {
             self.fieldsel(&mut v, None)?;
         }
+
         self.prefix_plusplus_aux(&mut v)
     }
 }
