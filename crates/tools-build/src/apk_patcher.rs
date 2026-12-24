@@ -74,11 +74,11 @@ pub fn signing_key() -> Result<DebugKey, String> {
     loaded
 }
 
-pub fn loader(library: &Path, resources: &Path) -> Result<Loader, String> {
+pub fn loader(library: &Path, resources: &Path, key: DebugKey) -> Result<Loader, String> {
     Ok(Loader {
         library: read(library)?,
         resources: resource_files(resources)?,
-        key: signing_key()?,
+        key,
     })
 }
 
@@ -92,18 +92,13 @@ pub fn loader_manifest(manifest: &[u8]) -> Result<(Vec<u8>, Option<String>), Str
     )
 }
 
-fn code_number(name: &str) -> Option<u32> {
-    let number = name.strip_prefix("classes")?.strip_suffix(".dex")?;
-
-    if number.is_empty() {
-        return Some(1);
-    }
-
-    number.parse().ok().filter(|number| *number > 1)
-}
-
-pub fn shifted_code_name(name: &str) -> Option<String> {
-    code_number(name).map(|number| format!("classes{}.dex", number + 1))
+/// The name the loader's code gets: the first one Discord left free, because Android stops at a gap and
+/// Discord's startup profile names its own files.
+pub fn loader_code_name(names: &[String]) -> String {
+    std::iter::once("classes.dex".to_owned())
+        .chain((2u32..).map(|number| format!("classes{number}.dex")))
+        .find(|candidate| !names.contains(candidate))
+        .unwrap_or_default()
 }
 
 fn addition(name: String, data: Vec<u8>) -> Addition {
@@ -119,9 +114,10 @@ pub fn embed_loader(apk: &Path, loader: &Loader) -> Result<(), String> {
     let signature = crate::hex::lower(&apk_signing::signer_certificate(&original)?);
     let mut opened = Ipa::open(apk)?;
     let (manifest, factory) = loader_manifest(&opened.read(MANIFEST)?)?;
+    let code_name = loader_code_name(&opened.names());
     let mut additions = vec![
         addition(
-            "classes.dex".into(),
+            code_name,
             crate::android_stub::dex(&LoaderConfig {
                 factory: factory.as_deref(),
                 signature: &signature,
@@ -132,12 +128,6 @@ pub fn embed_loader(apk: &Path, loader: &Loader) -> Result<(), String> {
             loader.library.clone(),
         ),
     ];
-
-    for name in opened.names() {
-        if let Some(shifted) = shifted_code_name(&name) {
-            additions.push(addition(shifted, opened.read(&name)?));
-        }
-    }
 
     additions.extend(
         loader
@@ -150,7 +140,7 @@ pub fn embed_loader(apk: &Path, loader: &Loader) -> Result<(), String> {
         apk,
         "loader",
         |name| {
-            if code_number(name).is_some() || name.starts_with(RESOURCES) {
+            if name.starts_with(RESOURCES) {
                 Action::Drop
             } else if name == MANIFEST {
                 let manifest = manifest.clone();
