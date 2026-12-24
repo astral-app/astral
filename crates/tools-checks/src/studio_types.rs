@@ -1,4 +1,5 @@
-//! Writes the TypeScript types of the studio's tools from the Rust types they read and answer with.
+//! Writes the TypeScript types of the studio's tools, and of the service the studio calls, from the
+//! Rust types they read and answer with.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -17,6 +18,21 @@ use syn::{
 const TABLE: [&str; 4] = ["crates", "studio", "src", "tools.rs"];
 const TABLE_CRATE: &str = "studio";
 const TABLE_MACRO: &str = "tools";
+const SERVICE_CRATE: &str = "service";
+
+/// The types of the studio's requests to the service and of its answers, by module.
+const SERVICE_TYPES: [(&str, &str, Direction); 9] = [
+    ("account", "Me", Direction::Reply),
+    ("api", "Failure", Direction::Reply),
+    ("mirror", "Profile", Direction::Reply),
+    ("relay", "Answered", Direction::Reply),
+    ("relay", "Asked", Direction::Input),
+    ("signal", "Answered", Direction::Reply),
+    ("signal", "Offered", Direction::Reply),
+    ("signal", "Paired", Direction::Reply),
+    ("studio", "State", Direction::Reply),
+];
+
 const OUTPUT: [&str; 6] = ["apps", "web", "src", "studio", "engine", "rust"];
 const TABLE_FILE: &str = "tools.gen.ts";
 const GENERATED: &str = ".gen.ts";
@@ -240,7 +256,13 @@ fn used_path(tree: &UseTree, wanted: &str, before: &mut Vec<String>) -> Option<V
 }
 
 fn module_file(crate_name: &str, path: &[String]) -> Option<PathBuf> {
-    let source = repo::path(&["crates", &crate_name.replace('_', "-"), "src"]);
+    let home = if crate_name == SERVICE_CRATE {
+        "apps"
+    } else {
+        "crates"
+    };
+
+    let source = repo::path(&[home, &crate_name.replace('_', "-"), "src"]);
 
     if path.is_empty() {
         return Some(source.join("lib.rs"));
@@ -807,6 +829,13 @@ pub fn generated() -> Result<BTreeMap<String, String>, String> {
     }
 
     listed.push_str("};\n");
+
+    for (module, name, direction) in SERVICE_TYPES {
+        let opened = types
+            .open(SERVICE_CRATE, &[module.to_owned()])?
+            .ok_or_else(|| format!("the service's {module} module is gone"))?;
+        types.want((opened, name.to_owned()), direction);
+    }
 
     loop {
         let next = types.queue.borrow_mut().pop_front();

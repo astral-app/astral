@@ -1,4 +1,6 @@
 import type { JsonObject, JsonValue } from '~/json';
+import type { Failure } from './rust/service-api.gen';
+import type { Answered, Asked } from './rust/service-relay.gen';
 import { NETWORK_PROFILES, type NetworkName, dropped, transferMs } from './network-profiles';
 
 export type HttpOptions = {
@@ -36,7 +38,6 @@ const RELAY_ANSWER = 'x-relay-answer';
 const ONLY_A_SERVER_SENDS = new Set(['user-agent', 'cookie', 'origin', 'referer']);
 const READS = new Set(['GET', 'HEAD']);
 
-type RelayAnswer = { status: number; url: string; headers: Record<string, string> };
 type AnswerShaper = (answer: JsonObject) => JsonValue;
 
 let shapeAnswer: AnswerShaper | undefined;
@@ -116,12 +117,12 @@ function relaysFirst(options: HttpOptions): boolean {
 
 function relayHeaders(options: HttpOptions): [string, string][] {
 	const { url, headers } = options;
-	const asked = JSON.stringify({ url, method: methodOf(options), headers: headers ?? {} });
+	const asked: Asked = { url, method: methodOf(options), headers: headers ?? {} };
 
 	return [
 		['authorization', `Bearer ${session}`],
 		['content-type', 'application/octet-stream'],
-		[RELAY_REQUEST, encodeURIComponent(asked)],
+		[RELAY_REQUEST, encodeURIComponent(JSON.stringify(asked))],
 	];
 }
 
@@ -141,12 +142,12 @@ function relayed(
 	body: Uint8Array,
 ): JsonValue {
 	if (status !== 200 || !answer) {
-		const refused = JSON.parse(new TextDecoder().decode(body)) as { message?: string };
+		const refused = JSON.parse(new TextDecoder().decode(body)) as Partial<Failure>;
 
 		return failure(options.url, refused.message ?? `The relay answered ${status}.`);
 	}
 
-	const { url, status: code, headers } = JSON.parse(decodeURIComponent(answer)) as RelayAnswer;
+	const { url, status: code, headers } = JSON.parse(decodeURIComponent(answer)) as Answered;
 
 	noteRelayed(options.url);
 

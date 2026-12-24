@@ -102,8 +102,30 @@ pub fn account_of(profile: &DiscordProfile) -> Account {
     }
 }
 
-pub fn caller_json(account: &Account) -> serde_json::Value {
-    json!({ "id": account.id, "name": account.name, "image": account.image, "role": "user" })
+/// The signed-in account, as the service tells it to the studio and the app.
+#[derive(Serialize)]
+pub struct Caller<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub image: Option<&'a str>,
+    pub role: &'static str,
+}
+
+impl<'a> From<&'a Account> for Caller<'a> {
+    fn from(account: &'a Account) -> Self {
+        Self {
+            id: &account.id,
+            name: &account.name,
+            image: account.image.as_deref(),
+            role: "user",
+        }
+    }
+}
+
+/// The answer to who is signed in.
+#[derive(Serialize)]
+pub struct Me<'a> {
+    pub user: Caller<'a>,
 }
 
 pub fn return_allowed(target: &str) -> bool {
@@ -230,7 +252,7 @@ async fn sign_in(mut request: Request, context: RouteContext<()>) -> Result<Resp
     }
 
     match sign_in_with_code(&context.env, &body.code).await {
-        Ok((token, account)) => api::ok(&json!({ "token": token, "user": caller_json(&account) })),
+        Ok((token, account)) => api::ok(&json!({ "token": token, "user": Caller::from(&account) })),
         Err(failure) => {
             console_error(&format!("Failed to sign in with a Discord code: {failure}"));
             error(
@@ -248,7 +270,9 @@ async fn me(request: Request, context: RouteContext<()>) -> Result<Response> {
     }
 
     let response = match caller(&context.env, &request).await? {
-        Some(account) => api::ok(&json!({ "user": caller_json(&account) }))?,
+        Some(account) => api::ok(&Me {
+            user: Caller::from(&account),
+        })?,
         None => signed_out()?,
     };
 

@@ -1,3 +1,6 @@
+import type { Failure } from './engine/rust/service-api.gen';
+import type { Answered, Paired } from './engine/rust/service-signal.gen';
+
 export const SIGNAL = 'https://api.astral.llc/v1/studio/signal';
 export const STUN = 'stun:stun.cloudflare.com:3478';
 const LABEL = 'astral-dev';
@@ -187,7 +190,7 @@ export async function gathered(connection: RTCPeerConnection) {
  * @returns The reply.
  */
 export async function signalled<T>(response: Response): Promise<T> {
-	const reply = (await response.json().catch(() => ({}))) as T & { message?: string };
+	const reply = (await response.json().catch(() => ({}))) as T & Partial<Failure>;
 
 	if (!response.ok) {
 		throw new Error(reply.message ?? response.statusText);
@@ -231,7 +234,7 @@ export class PhoneChannel {
 		await connection.setLocalDescription(await connection.createOffer());
 		await gathered(connection);
 
-		const { code, secret } = await signalled<{ code: string; secret: string }>(
+		const { code, secret } = await signalled<Paired>(
 			await fetch(SIGNAL, {
 				method: 'POST',
 				headers,
@@ -263,7 +266,7 @@ export class PhoneChannel {
 			const response = await fetch(`${SIGNAL}/${code}/answer?secret=${secret}`);
 
 			if (response.status !== NO_CONTENT) {
-				return (await signalled<{ answer: string }>(response)).answer;
+				return (await signalled<Answered>(response)).answer;
 			}
 
 			await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS));

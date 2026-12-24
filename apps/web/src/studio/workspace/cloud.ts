@@ -1,5 +1,9 @@
 import { createSignal, flush } from 'solid-js';
 
+import type { Caller, Me } from '~/studio/engine/rust/service-account.gen';
+import type { Failure } from '~/studio/engine/rust/service-api.gen';
+import type { Profile } from '~/studio/engine/rust/service-mirror.gen';
+import type { State } from '~/studio/engine/rust/service-studio.gen';
 import type { CloudState, Projects } from './projects';
 
 const API = 'https://api.astral.llc';
@@ -7,26 +11,18 @@ const SESSION_KEY = 'astral.playground.session';
 const SESSION_FRAGMENT = '#astral-session=';
 const SYNC_DELAY_MS = 2000;
 
-export type CloudAccount = { id: string; name: string; image: string | null };
+export type CloudAccount = Omit<Caller, 'role'>;
 export type CloudStatus =
 	| { kind: 'idle' }
 	| { kind: 'syncing' }
 	| { kind: 'synced'; at: number }
 	| { kind: 'failed'; message: string };
 
-type ApiError = { code?: string; message?: string };
-type Me = { user: CloudAccount };
-
 /** How the signed-in account looks in Discord. */
-export type CloudProfile = {
-	name: string;
-	username: string;
-	avatar: string | null;
-	color: string | null;
-	decoration: string | null;
-	nameplate: string | null;
-	tag: { name: string; badge: string | null } | null;
-};
+export type CloudProfile = Pick<
+	Profile,
+	'name' | 'username' | 'avatar' | 'color' | 'decoration' | 'nameplate' | 'tag'
+>;
 
 /** The account session saved in this browser. */
 function readSession(): string | null {
@@ -147,7 +143,7 @@ export class Cloud {
 			throw new Error('Your session ended. Sign in again.');
 		}
 
-		const parsed = (await response.json().catch(() => ({}))) as T & ApiError;
+		const parsed = (await response.json().catch(() => ({}))) as T & Partial<Failure>;
 
 		if (!response.ok) {
 			throw new Error(parsed.message ?? `astral answered ${response.status}.`);
@@ -194,7 +190,7 @@ export class Cloud {
 			nameplate: null,
 			tag: null,
 		};
-		const profile = await this.request<CloudProfile>('GET', '/v1/studio/profile').catch(
+		const profile = await this.request<Profile>('GET', '/v1/studio/profile').catch(
 			() => plain,
 		);
 
@@ -257,7 +253,7 @@ export class Cloud {
 		this.status = { kind: 'syncing' };
 
 		try {
-			const merged = await this.request<CloudState>(
+			const merged = await this.request<State>(
 				'PUT',
 				'/v1/playground/workspace',
 				this.projects.cloudState(),

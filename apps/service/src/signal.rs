@@ -1,5 +1,4 @@
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 use worker::{Env, Method, Request, Response, Result, RouteContext, Router};
 
 use crate::api::{cors, error, hex_sha256, preflight, random_hex};
@@ -18,14 +17,21 @@ const ANSWER_PREFIX: &str = "signal-answer:";
 const SECRET_PREFIX: &str = "signal-secret:";
 const SECRET_BYTES: usize = 16;
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Offered {
     offer: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Answered {
     answer: String,
+}
+
+/// A new pairing: the code the phone's owner types in, and what lets the page read the answer.
+#[derive(Serialize)]
+struct Paired {
+    code: String,
+    secret: String,
 }
 
 pub fn valid_code(code: &str) -> bool {
@@ -108,7 +114,7 @@ async fn offer(mut request: Request, context: &RouteContext<()>) -> Result<Respo
     )
     .await?;
 
-    Response::from_json(&json!({ "code": code, "secret": secret }))
+    Response::from_json(&Paired { code, secret })
 }
 
 async fn take_offer(request: &Request, context: &RouteContext<()>) -> Result<Response> {
@@ -121,7 +127,7 @@ async fn take_offer(request: &Request, context: &RouteContext<()>) -> Result<Res
     };
 
     match oauth_state::take(&context.env, &format!("{OFFER_PREFIX}{code}")).await? {
-        Some(offer) => Response::from_json(&json!({ "offer": offer })),
+        Some(offer) => Response::from_json(&Offered { offer }),
         None => error("unknown_code", "No studio is waiting with that code.", 404),
     }
 }
@@ -174,7 +180,7 @@ async fn take_answer(request: &Request, context: &RouteContext<()>) -> Result<Re
     }
 
     match oauth_state::take(&context.env, &format!("{ANSWER_PREFIX}{code}")).await? {
-        Some(answer) => Response::from_json(&json!({ "answer": answer })),
+        Some(answer) => Response::from_json(&Answered { answer }),
         None => Ok(Response::empty()?.with_status(204)),
     }
 }
