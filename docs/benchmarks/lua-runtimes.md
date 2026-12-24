@@ -96,3 +96,15 @@ Checked on 2026-12-23 to decide whether plugins should move off Pluto, or whethe
 - **JIT through StikDebug:** plugin code spends its time in strings, patterns and tables, which are compiled Rust already, so the JIT has nothing to speed up there. Compiling plugins ahead of time with the same code generator would gain as little.
 - **WebAssembly:** the `plugin` workload written in Rust takes 0.84 to 0.95 s in wasmi 1.1, about twice as long as Pluto, because the string code is then interpreted too. iOS allows no faster wasm runtime inside a sideloaded app.
 - **Daslang:** its own results (Apple M1 Max, version 0.6.4) put its interpreter at 4.7 times the speed of PUC Lua 5.5 on average, mostly on number loops and typed structs. It was not run on the `plugin` workload. It needs a C++ host, its AOT mode generates C++ that has to be signed into the app, plugins would need static types, and its launch takes 18.7 ms against Lua's 3.9 ms. Its AOT falls back to the interpreter for functions whose hash changed, which is the design to copy if AOT ever pays off here.
+
+## Walking a list with `pairs`
+
+Measured on an M-series Mac, 2026-12-24, native release build with the budget and mimalloc, best of 5. Each `pairs` row makes 2,000,000 steps in total. Every step used to walk the list from its start; it now goes straight to the next item.
+
+| workload | before | after |
+| --- | ---: | ---: |
+| `pairs` over 100 items, 20,000 times | 76.5 ms | 46.0 ms |
+| `pairs` over 1,000 items, 2,000 times | 185.3 ms | 44.5 ms |
+| `pairs` over 10,000 items, 200 times | 1,036.5 ms | 42.8 ms |
+| `pairs` over 100,000 items, 20 times | 9,304.2 ms | 43.3 ms |
+| `table.clone` and `table.map` over 20,000 items, 5 times | 192.7 ms | 6.9 ms |
