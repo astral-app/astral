@@ -34,11 +34,25 @@ const WITHDRAWN_FUNCTIONS: [&str; 20] = [
     "x25519",
 ];
 
+const HASH_STEPS: usize = 4;
+const COMPRESS_STEPS: usize = 16;
+const DECOMPRESS_STEPS: usize = 4;
+
 enum Pushed {
     Bytes(Vec<u8>),
     Integer(i64),
     Gunzipped(Vec<u8>, bool),
     Inflated(Deflated),
+}
+
+impl Pushed {
+    fn length(&self) -> usize {
+        match self {
+            Pushed::Integer(_) => 0,
+            Pushed::Bytes(bytes) | Pushed::Gunzipped(bytes, _) => bytes.len(),
+            Pushed::Inflated(inflated) => inflated.data.len(),
+        }
+    }
 }
 
 fn push(lua: &mut Lua, pushed: Pushed) -> c_int {
@@ -296,27 +310,34 @@ pub fn open_crypto(lua: &mut Lua) -> Outcome {
     lua.create_table(0, 40);
 
     for name in CONSTANT_FUNCTIONS {
-        register(lua, name, |lua| answer(lua, constant));
+        register(lua, name, |lua| answer(lua, HASH_STEPS, constant));
     }
 
     for name in ["adler32", "djb2", "sdbm", "times33"] {
-        register(lua, name, |lua| answer(lua, simple));
+        register(lua, name, |lua| answer(lua, HASH_STEPS, simple));
     }
 
     for name in WITHDRAWN_FUNCTIONS {
-        register(lua, name, |lua| answer(lua, withdrawn));
+        register(lua, name, |lua| answer(lua, 0, withdrawn));
     }
 
-    register(lua, "hmac", |lua| answer(lua, hmac));
-    register(lua, "random", |lua| answer(lua, random));
-    register(lua, "compress", |lua| answer(lua, compress));
-    register(lua, "decompress", |lua| answer(lua, decompress));
+    register(lua, "hmac", |lua| answer(lua, HASH_STEPS, hmac));
+    register(lua, "random", |lua| answer(lua, 0, random));
+    register(lua, "compress", |lua| answer(lua, COMPRESS_STEPS, compress));
+    register(lua, "decompress", |lua| {
+        answer(lua, DECOMPRESS_STEPS, decompress)
+    });
 
     Ok(1)
 }
 
-fn answer(lua: &mut Lua, compute: fn(&Lua) -> Result<Pushed, String>) -> Outcome {
+/// Runs a function that costs `steps` for every eight bytes it is given.
+fn answer(lua: &mut Lua, steps: usize, compute: fn(&Lua) -> Result<Pushed, String>) -> Outcome {
+    let given: usize = (1..=lua.top()).map(|index| lua.text_length(index)).sum();
+    lua.charge((given / super::BYTES_PER_STEP).saturating_mul(steps))?;
     let pushed = compute(lua)?;
+    lua.charge(pushed.length() / super::BYTES_PER_STEP)?;
+    lua.reserve(pushed.length())?;
 
     Ok(push(lua, pushed))
 }

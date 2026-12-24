@@ -1659,10 +1659,10 @@ fn slow_draws_finish_after_the_frame(work: &Path) {
         &manifest(identifier, &["ui.patch", "ui.text"]),
         r##"
 runs = 0
-rounds = 10000
-local text = ("slow"):rep(8000)
+rounds = 100
+local text = ("slow"):rep(40)
 local fn work()
-    for _ = 1, rounds do text:reverse() end
+    for _ = 1, rounds do text:find("^.-.-!") end
     runs += 1
 end
 astral.ui.patch({ id = "slow.card:", type = "view" }, fn(node)
@@ -1730,7 +1730,7 @@ end)
     eval(identifier, "rounds = 1 astral.ui.refresh()");
     assert!(patched(cards[1], c"view", 0).is_some());
 
-    eval(identifier, "rounds = 10000");
+    eval(identifier, "rounds = 100");
     assert!(patched(c"broken.card:1", c"view", 0).is_none());
     wait_for("the late error to stop the plugin", || {
         patched(c"quick.card:1", c"view", 0).is_none()

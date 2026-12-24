@@ -2,6 +2,7 @@ use crate::base::{
     argument, bad_argument, check_bytes, check_integer, clamped_size, optional_integer,
 };
 
+use crate::stringlib::SCANNED_BYTES_PER_STEP;
 use crate::value::Value;
 use crate::vm::{Error, Vm};
 
@@ -90,7 +91,8 @@ fn lax(arguments: &[Value], index: usize) -> bool {
     argument(arguments, index).truthy()
 }
 
-fn char(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn char(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    vm.charge(arguments.len())?;
     let mut out = Vec::new();
 
     for index in 0..arguments.len() {
@@ -106,7 +108,7 @@ fn char(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     Ok(vec![Value::bytes(&out)])
 }
 
-fn len(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn len(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "len")?;
     let start = position(optional_integer(&arguments, 1, "len", 1)?, text.len());
     let end = position(optional_integer(&arguments, 2, "len", -1)?, text.len());
@@ -120,6 +122,7 @@ fn len(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(bad_argument(2, "len", "final position out of bounds"));
     }
 
+    vm.charge(clamped_size(end - start) / SCANNED_BYTES_PER_STEP)?;
     let mut at = start as usize - 1;
     let mut count = 0;
 
@@ -135,7 +138,7 @@ fn len(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     Ok(vec![Value::Int(count)])
 }
 
-fn codepoint(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn codepoint(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "codepoint")?;
     let start = position(optional_integer(&arguments, 1, "codepoint", 1)?, text.len());
     let end = position(
@@ -152,6 +155,8 @@ fn codepoint(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(bad_argument(2, "codepoint", "out of bounds"));
     }
 
+    vm.charge(clamped_size(end - start))?;
+    vm.reserve(clamped_size(end - start) * size_of::<Value>())?;
     let mut codes = Vec::new();
     let mut at = start as usize - 1;
 
@@ -188,7 +193,7 @@ fn character_bounds(text: &[u8], at: usize) -> Result<Vec<Value>, Error> {
     Ok(vec![Value::Int(at as i64 + 1), Value::Int(last as i64 + 1)])
 }
 
-fn offset(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn offset(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "offset")?;
     let mut wanted = check_integer(&arguments, 1, "offset")?;
 
@@ -220,6 +225,9 @@ fn offset(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     if continuation(&text, at) {
         return Err(Error::message("initial position is a continuation byte"));
     }
+
+    let skipped = clamped_size(wanted.saturating_abs()).min(text.len());
+    vm.charge(skipped / SCANNED_BYTES_PER_STEP)?;
 
     if wanted < 0 {
         while wanted < 0 && at > 0 {
@@ -292,8 +300,10 @@ fn codes(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     Ok(vec![step, Value::Str(text), Value::Int(0)])
 }
 
-fn to16(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn to16(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "to16")?;
+    vm.charge(text.len() / SCANNED_BYTES_PER_STEP)?;
+    vm.reserve(text.len() * 2)?;
     let units: Vec<u8> = String::from_utf8_lossy(&text)
         .encode_utf16()
         .flat_map(u16::to_ne_bytes)
@@ -301,8 +311,10 @@ fn to16(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     Ok(vec![Value::bytes(&units)])
 }
 
-fn from16(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn from16(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let bytes = check_bytes(&arguments, 0, "from16")?;
+    vm.charge(bytes.len() / SCANNED_BYTES_PER_STEP)?;
+    vm.reserve(bytes.len() * 2)?;
     let units: Vec<u16> = bytes
         .as_chunks::<2>()
         .0

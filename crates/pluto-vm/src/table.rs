@@ -100,6 +100,11 @@ impl Table {
         crate::memory::resized(before, self.entry_bytes());
     }
 
+    /// How many places a walk over the table looks at.
+    pub(crate) fn places(&self) -> usize {
+        self.array.len() + self.entries.len()
+    }
+
     /// The bytes this table holds itself, without what its keys and values point to.
     pub(crate) fn bytes(&self) -> usize {
         size_of::<Table>()

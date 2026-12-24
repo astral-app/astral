@@ -44,10 +44,19 @@ impl<T: 'static> Resource<T> {
         Ok(1)
     }
 
-    pub fn push(&self, lua: &mut Lua, value: T) {
-        lua.push_object(RefCell::new(value));
+    /// Pushes a value that keeps `bytes` more outside of Lua, if they fit in the plugin's memory.
+    pub fn push(&self, lua: &mut Lua, value: T, bytes: usize) -> Result<(), String> {
+        lua.reserve(bytes)?;
+        lua.push_sized_object(RefCell::new(value), bytes);
         lua.new_metatable(self.name);
         lua.set_metatable(-2);
+
+        Ok(())
+    }
+
+    /// Counts what the value at `index` keeps after it changed.
+    pub fn resized(&self, lua: &mut Lua, index: c_int, bytes: usize) {
+        lua.resize_object::<RefCell<T>>(index, bytes);
     }
 
     pub fn at(&self, lua: &Lua, index: c_int) -> Result<Rc<RefCell<T>>, String> {

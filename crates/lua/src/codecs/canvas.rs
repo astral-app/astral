@@ -17,6 +17,15 @@ const FILTER_PAETH: u8 = 4;
 const BMP_HEADER: u32 = 54;
 const BMP_INFO: u32 = 40;
 const DEFAULT_COMPRESSION: i64 = 6;
+const BLANK_PIXELS_PER_STEP: usize = 64;
+const READ_STEPS: usize = 16;
+const SCALE_STEPS: usize = 8;
+const WRITE_PNG_STEPS: usize = 64;
+const TEXT_STEPS: usize = 8;
+const PLAIN_TEXT_BYTES: usize = 2;
+const COLOR_TEXT_BYTES: usize = 16;
+const QR_STEPS: usize = 1 << 12;
+const QR_STEPS_PER_BYTE: usize = 128;
 const CANVAS: Resource<Canvas> = Resource::new("astral:canvas", "canvas");
 
 type Color = [u8; 3];
@@ -52,6 +61,10 @@ impl Canvas {
             (Ok(x), Ok(y)) if x < self.width && y < self.height => Ok(x + y * self.width),
             _ => Err(OUT_OF_BOUNDS.to_owned()),
         }
+    }
+
+    fn bytes(&self) -> usize {
+        self.pixels.capacity() * size_of::<Color>()
     }
 
     pub fn scaled(&self, factor: usize) -> Result<Canvas, String> {
@@ -378,22 +391,55 @@ fn dimension(lua: &Lua, index: c_int) -> Result<usize, String> {
     usize::try_from(lua.check_integer(index)?).map_err(|_| TOO_LARGE.to_owned())
 }
 
-fn new(lua: &mut Lua) -> Outcome {
-    let canvas = Canvas::new(dimension(lua, 1)?, dimension(lua, 2)?)?;
-    CANVAS.push(lua, canvas);
+/// Pays `steps` for every eight pixels, and makes sure so many pixels fit in memory.
+fn pay(lua: &mut Lua, pixels: usize, steps: usize) -> Result<(), String> {
+    lua.reserve(pixels.saturating_mul(size_of::<Color>()))?;
+    lua.charge((pixels / super::BYTES_PER_STEP).saturating_mul(steps))
+}
+
+fn pixels_at(lua: &Lua, index: c_int) -> Result<usize, String> {
+    Ok(CANVAS.at(lua, index)?.borrow().pixels.len())
+}
+
+fn push(lua: &mut Lua, canvas: Canvas) -> Outcome {
+    let bytes = canvas.bytes();
+    CANVAS.push(lua, canvas, bytes)?;
     Ok(1)
+}
+
+/// The pixels an image says it has, from the two sizes in its header. More than a canvas may hold
+/// is refused later.
+fn announced(header: Option<&[u8]>, read: fn([u8; 4]) -> u32) -> usize {
+    let (sizes, _) = header.unwrap_or_default().as_chunks::<4>();
+
+    sizes
+        .iter()
+        .map(|size| (read(*size) as i32).unsigned_abs() as usize)
+        .fold(1, usize::saturating_mul)
+        .min(MAX_PIXELS)
+}
+
+fn new(lua: &mut Lua) -> Outcome {
+    let (width, height) = (dimension(lua, 1)?, dimension(lua, 2)?);
+    let pixels = width.saturating_mul(height).min(MAX_PIXELS);
+    pay(lua, pixels, 0)?;
+    lua.charge(pixels / BLANK_PIXELS_PER_STEP)?;
+    let canvas = Canvas::new(width, height)?;
+    push(lua, canvas)
 }
 
 fn from_bmp(lua: &mut Lua) -> Outcome {
+    let pixels = announced(lua.check_bytes(1)?.get(18..26), u32::from_le_bytes);
+    pay(lua, pixels, READ_STEPS)?;
     let canvas = Canvas::from_bmp(lua.check_bytes(1)?).unwrap_or_default();
-    CANVAS.push(lua, canvas);
-    Ok(1)
+    push(lua, canvas)
 }
 
 fn from_png(lua: &mut Lua) -> Outcome {
+    let pixels = announced(lua.check_bytes(1)?.get(16..24), u32::from_be_bytes);
+    pay(lua, pixels, READ_STEPS)?;
     let canvas = Canvas::from_png(lua.check_bytes(1)?).unwrap_or_default();
-    CANVAS.push(lua, canvas);
-    Ok(1)
+    push(lua, canvas)
 }
 
 fn qr_option(lua: &mut Lua, field: &str) -> Result<Option<i64>, String> {
@@ -435,6 +481,7 @@ fn qr_level(lua: &mut Lua) -> Result<qrcode::EcLevel, String> {
 
 fn qr_code(lua: &mut Lua) -> Outcome {
     let data = lua.check_bytes(1)?.to_vec();
+    lua.charge(QR_STEPS + data.len().saturating_mul(QR_STEPS_PER_BYTE))?;
     let (mut level, mut border) = (qrcode::EcLevel::L, 0);
     let (mut front, mut back) = ([0; 3], [255; 3]);
 
@@ -452,6 +499,7 @@ fn qr_code(lua: &mut Lua) -> Outcome {
         .map_err(|_| "failed to encode qrcode".to_owned())?;
     let width = code.width();
     let full = width.saturating_add(border.saturating_mul(2));
+    pay(lua, full.saturating_mul(full).min(MAX_PIXELS), 1)?;
     let mut canvas = Canvas::new(full, full)?;
     canvas.pixels.fill(back);
 
@@ -462,8 +510,7 @@ fn qr_code(lua: &mut Lua) -> Outcome {
         }
     }
 
-    CANVAS.push(lua, canvas);
-    Ok(1)
+    push(lua, canvas)
 }
 
 fn get(lua: &mut Lua) -> Outcome {
@@ -492,6 +539,8 @@ fn set(lua: &mut Lua) -> Outcome {
 
 fn fill(lua: &mut Lua) -> Outcome {
     let value = color(lua.check_integer(2)?);
+    let pixels = pixels_at(lua, 1)?;
+    lua.charge(pixels / super::BYTES_PER_STEP)?;
     CANVAS.at(lua, 1)?.borrow_mut().pixels.fill(value);
     return_canvas(lua)
 }
@@ -512,13 +561,18 @@ fn multiply_size(lua: &mut Lua) -> Outcome {
         return Err("multiplier must be at least 2".to_owned());
     }
 
+    let pixels = pixels_at(lua, 1)?.saturating_mul(factor.saturating_mul(factor));
+    pay(lua, pixels.min(MAX_PIXELS), SCALE_STEPS)?;
     let canvas = CANVAS.at(lua, 1)?;
     let mut canvas = canvas.borrow_mut();
     *canvas = canvas.scaled(factor)?;
+    CANVAS.resized(lua, 1, canvas.bytes());
     return_canvas(lua)
 }
 
 fn to_bmp(lua: &mut Lua) -> Outcome {
+    let pixels = pixels_at(lua, 1)?;
+    pay(lua, pixels, 1)?;
     let bytes = CANVAS.at(lua, 1)?.borrow().to_bmp();
     super::give(lua, &bytes)
 }
@@ -530,6 +584,8 @@ fn to_png(lua: &mut Lua) -> Outcome {
         lua.check_integer(2)?
     };
 
+    let pixels = pixels_at(lua, 1)?;
+    pay(lua, pixels, WRITE_PNG_STEPS)?;
     let bytes = CANVAS
         .at(lua, 1)?
         .borrow()
@@ -538,15 +594,31 @@ fn to_png(lua: &mut Lua) -> Outcome {
     super::give(lua, &bytes)
 }
 
-fn text(lua: &mut Lua) -> Outcome {
-    let text = CANVAS.at(lua, 1)?.borrow_mut().to_text(None);
+fn give_text(lua: &mut Lua, ink: Option<Color>) -> Outcome {
+    let pixels = pixels_at(lua, 1)?;
+
+    let longest = if ink.is_some() {
+        PLAIN_TEXT_BYTES
+    } else {
+        COLOR_TEXT_BYTES
+    };
+
+    lua.charge(pixels.saturating_mul(TEXT_STEPS))?;
+    lua.reserve(pixels.saturating_mul(longest))?;
+    let canvas = CANVAS.at(lua, 1)?;
+    let mut canvas = canvas.borrow_mut();
+    let text = canvas.to_text(ink);
+    CANVAS.resized(lua, 1, canvas.bytes());
     super::give(lua, text.as_bytes())
+}
+
+fn text(lua: &mut Lua) -> Outcome {
+    give_text(lua, None)
 }
 
 fn black_and_white_text(lua: &mut Lua) -> Outcome {
     let ink = color(lua.check_integer(2)?);
-    let text = CANVAS.at(lua, 1)?.borrow_mut().to_text(Some(ink));
-    super::give(lua, text.as_bytes())
+    give_text(lua, Some(ink))
 }
 
 /// Opens Pluto's `canvas` library for drawing, reading and encoding small images.

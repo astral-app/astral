@@ -108,3 +108,14 @@ Measured on an M-series Mac, 2026-12-24, native release build with the budget an
 | `pairs` over 10,000 items, 200 times | 1,036.5 ms | 42.8 ms |
 | `pairs` over 100,000 items, 20 times | 9,304.2 ms | 43.3 ms |
 | `table.clone` and `table.map` over 20,000 items, 5 times | 192.7 ms | 6.9 ms |
+
+## Charging for work inside built-in functions
+
+Measured on an M-series Mac, 2026-12-24, native release build with the budget and mimalloc, best of 45 under other load. Patterns, copies and joins now take from the plugin's budget, which costs one addition and one comparison per step. A pattern that repeats one item up to the end of the text, such as `%s+$`, now looks for that end once.
+
+| workload | before | after |
+| --- | ---: | ---: |
+| `gmatch` over words and `gsub` with groups over 10 KB, 20 times | 13.7 ms | 15.5 ms |
+| trimming 3.6 KB of words with long gaps, 100 times | 29.4 ms | 11.7 ms |
+| 20,000 `string.format` calls and 20,000 joins | 17.3 ms | 16.8 ms |
+| `table.clone`, `sort`, `concat` and `keys` over 1,000 items, 20 times | 5.4 ms | 5.7 ms |

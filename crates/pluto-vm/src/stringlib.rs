@@ -10,6 +10,11 @@ use crate::pattern::{Capture, Matcher, has_specials};
 use crate::value::{FALLBACK, Value, format_float, format_g, number_text, quote};
 use crate::vm::{Error, Vm};
 
+/// How far a function that looks at every byte gets in one step.
+pub(crate) const SCANNED_BYTES_PER_STEP: usize = 8;
+
+const FORMAT_STEPS: usize = 8;
+
 pub(crate) fn start_index(position: i64, length: usize) -> usize {
     let length = length as i64;
 
@@ -36,10 +41,11 @@ fn end_index(position: i64, length: usize) -> usize {
     }
 }
 
-fn sub(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn sub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "sub")?;
     let start = start_index(optional_integer(&arguments, 1, "sub", 1)?, text.len());
     let end = end_index(optional_integer(&arguments, 2, "sub", -1)?, text.len());
+    vm.charge_bytes(end.saturating_sub(start))?;
     Ok(vec![if start > end {
         Value::str("")
     } else {
@@ -79,6 +85,7 @@ fn sub_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
 
     let start = start_index(first, text.len());
     let end = end_index(last, text.len());
+    vm.charge_bytes(end.saturating_sub(start))?;
 
     let piece = if start > end {
         Value::str("")
@@ -123,7 +130,7 @@ fn rep_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
 
     let piece = text.len();
 
-    if vm.reserve(piece * times as usize).is_err() {
+    if vm.charge_result(piece * times as usize).is_err() {
         return Ok(FALLBACK);
     }
 
@@ -136,7 +143,7 @@ fn rep_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     Ok(1)
 }
 
-fn byte(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn byte(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "byte")?;
     let first = optional_integer(&arguments, 1, "byte", 1)?;
     let start = start_index(first, text.len());
@@ -146,6 +153,8 @@ fn byte(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Ok(Vec::new());
     }
 
+    vm.charge(end - start)?;
+    vm.reserve((end - start) * size_of::<Value>())?;
     Ok(text[start - 1..end]
         .iter()
         .map(|byte| Value::Int(i64::from(*byte)))
@@ -189,7 +198,7 @@ fn rep(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(Error::message("resulting string too large"));
     }
 
-    vm.reserve(total as usize)?;
+    vm.charge_result(total as usize)?;
     let mut out = Vec::with_capacity(total as usize);
 
     for index in 0..count {
@@ -204,8 +213,10 @@ fn rep(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 }
 
 fn map_bytes(name: &'static str, operation: fn(&[u8]) -> Vec<u8>) -> Value {
-    Value::native(name, move |_, arguments| {
+    Value::native(name, move |vm, arguments| {
         let text = check_bytes(&arguments, 0, name)?;
+        vm.charge(text.len() / SCANNED_BYTES_PER_STEP)?;
+        vm.reserve(text.len())?;
         Ok(vec![Value::bytes(&operation(&text))])
     })
 }
@@ -225,7 +236,11 @@ fn capture_value(source: &[u8], capture: Capture) -> Value {
     }
 }
 
-pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value>, Error> {
+pub(crate) fn find_or_match(
+    vm: &mut Vm,
+    arguments: &[Value],
+    find: bool,
+) -> Result<Vec<Value>, Error> {
     let name = if find { "find" } else { "match" };
     let source = check_bytes(arguments, 0, name)?;
     let pattern = check_bytes(arguments, 1, name)?;
@@ -238,7 +253,9 @@ pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value
     let plain = arguments.get(3).is_some_and(Value::truthy);
 
     if find && (plain || !has_specials(&pattern)) {
-        return Ok(match find_plain(&source, &pattern, init - 1) {
+        let found = find_plain(&source, &pattern, init - 1);
+        vm.charge_bytes(found.unwrap_or(source.len()) + 1 - init)?;
+        return Ok(match found {
             Some(at) => vec![
                 Value::Int(at as i64 + 1),
                 Value::Int((at + pattern.len()) as i64),
@@ -260,7 +277,7 @@ pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value
 
     loop {
         if !anchored {
-            let Some(next) = matcher.candidate(at) else {
+            let Some(next) = matcher.candidate(vm, at)? else {
                 return Ok(vec![Value::Nil]);
             };
 
@@ -269,8 +286,8 @@ pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value
 
         matcher.reset();
 
-        if let Some(end) = matcher.do_match(at, 0).map_err(Error::message)? {
-            let captures = matcher.captures(at, end, !find).map_err(Error::message)?;
+        if let Some(end) = matcher.do_match(vm, at, 0)? {
+            let captures = matcher.captures(at, end, !find)?;
             let mut results = Vec::new();
 
             if find {
@@ -308,15 +325,15 @@ fn gmatch(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     Ok(vec![Value::native_with_quick(
         "gmatch_step",
-        move |_, _| {
+        move |vm, _| {
             let mut results = Vec::new();
-            state.step(|value| results.push(value))?;
+            state.step(vm, |_, value| results.push(value))?;
             Ok(results)
         },
         move |vm, base, _| {
             let mut produced = 0;
             let mut failed: Option<Error> = None;
-            quick_state.step(|value| {
+            quick_state.step(vm, |vm, value| {
                 if failed.is_none()
                     && let Err(error) = vm.quick_put(base + produced, value)
                 {
@@ -340,7 +357,7 @@ struct GmatchState {
 }
 
 impl GmatchState {
-    fn step(&self, mut emit: impl FnMut(Value)) -> Result<(), Error> {
+    fn step(&self, vm: &mut Vm, mut emit: impl FnMut(&mut Vm, Value)) -> Result<(), Error> {
         let anchored = self.pattern.first() == Some(&b'^');
 
         let body = if anchored {
@@ -355,7 +372,7 @@ impl GmatchState {
 
         while at <= source.len() {
             if !anchored {
-                let Some(next) = matcher.candidate(at) else {
+                let Some(next) = matcher.candidate(vm, at)? else {
                     break;
                 };
 
@@ -364,15 +381,15 @@ impl GmatchState {
 
             matcher.reset();
 
-            if let Some(end) = matcher.do_match(at, 0).map_err(Error::message)?
+            if let Some(end) = matcher.do_match(vm, at, 0)?
                 && end != self.last_end.get()
             {
                 self.position.set(end);
                 self.last_end.set(end);
-                let captures = matcher.captures(at, end, true).map_err(Error::message)?;
+                let captures = matcher.captures(at, end, true)?;
 
                 for capture in captures {
-                    emit(capture_value(source, capture));
+                    emit(vm, capture_value(source, capture));
                 }
 
                 return Ok(());
@@ -407,6 +424,7 @@ fn add_replacement(
 
     let value = match replacement.kind() {
         Kind::Str(template) => {
+            vm.charge(template.len() / SCANNED_BYTES_PER_STEP)?;
             let mut index = 0;
 
             while index < template.len() {
@@ -527,7 +545,7 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     while count < limit {
         if !anchored {
-            let Some(next) = matcher.candidate(at) else {
+            let Some(next) = matcher.candidate(vm, at)? else {
                 break;
             };
 
@@ -535,7 +553,7 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         }
 
         matcher.reset();
-        let result = matcher.do_match(at, 0).map_err(Error::message)?;
+        let result = matcher.do_match(vm, at, 0)?;
 
         if let Some(end) = result.filter(|end| last_end != Some(*end)) {
             count += 1;
@@ -545,7 +563,7 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             }
 
             out.extend_from_slice(&source[copied..at]);
-            let captures = matcher.captures(at, end, false).map_err(Error::message)?;
+            let captures = matcher.captures(at, end, false)?;
             add_replacement(vm, &mut out, &source, at, end, &captures, &replacement)?;
             vm.reserve(out.len())?;
             at = end;
@@ -725,6 +743,8 @@ fn format_float_spec(value: f64, conversion: u8, spec: &Spec) -> String {
 
 fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let template = check_bytes(&arguments, 0, "format")?;
+    vm.charge(template.len() / SCANNED_BYTES_PER_STEP)?;
+    vm.reserve(template.len())?;
     let mut out: Vec<u8> = Vec::with_capacity(template.len());
     let mut index = 0;
     let mut next = 1;
@@ -783,6 +803,8 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         };
 
         index += 1;
+
+        vm.charge(FORMAT_STEPS)?;
 
         let spec = Spec {
             flags,
@@ -864,6 +886,8 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
                 match value.kind() {
                     Kind::Str(text) => {
+                        vm.charge(text.len())?;
+                        vm.reserve(out.len() + text.len())?;
                         out.extend(quote(&text));
                         next += 1;
                         continue;
@@ -891,6 +915,8 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                 let value = vm.tostring(&arguments[next])?;
                 let bytes = value.as_bytes().unwrap_or_else(|| Str::from(&b""[..]));
                 let shown = &bytes[..spec.precision.unwrap_or(bytes.len()).min(bytes.len())];
+                vm.charge_bytes(shown.len())?;
+                vm.reserve(out.len() + shown.len())?;
                 let padding = spec.width.unwrap_or(0).saturating_sub(shown.len());
                 let before = if spec.flags.contains('-') { 0 } else { padding };
                 out.resize(out.len() + before, b' ');
@@ -972,11 +998,13 @@ pub fn install(vm: &mut Vm) {
         ),
         (
             "find",
-            Value::native("find", |_, arguments| find_or_match(&arguments, true)),
+            Value::native("find", |vm, arguments| find_or_match(vm, &arguments, true)),
         ),
         (
             "match",
-            Value::native("match", |_, arguments| find_or_match(&arguments, false)),
+            Value::native("match", |vm, arguments| {
+                find_or_match(vm, &arguments, false)
+            }),
         ),
         ("gmatch", Value::native("gmatch", gmatch)),
         ("gsub", Value::native("gsub", gsub)),

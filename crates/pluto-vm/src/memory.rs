@@ -150,7 +150,7 @@ impl Vm {
 
     /// Makes sure `bytes` more would still fit, collecting garbage first when they don't.
     #[inline(always)]
-    pub(crate) fn reserve(&mut self, bytes: usize) -> Result<(), Error> {
+    pub fn reserve(&mut self, bytes: usize) -> Result<(), Error> {
         if self.heap.account.cannot_hold(bytes) {
             return self.reclaim(bytes);
         }
