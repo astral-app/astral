@@ -357,6 +357,31 @@ impl Summary<'_> {
         self.line.push(']');
     }
 
+    fn back_plan(&mut self) {
+        let owner = self.reader.i32();
+        let _ = write!(self.line, ",{owner},[");
+
+        for index in 0..self.reader.count().unwrap_or(0) {
+            if self.reader.failed {
+                break;
+            }
+
+            let id = self.reader.i32();
+            let target = self.reader.i32();
+            let kind = self.reader.u8();
+            let length = self.reader.u16();
+            let _ = write!(
+                self.line,
+                "{}[{id},{target},{kind},",
+                if index > 0 { "," } else { "" }
+            );
+            self.text(u32::from(length), true);
+            self.line.push(']');
+        }
+
+        self.line.push(']');
+    }
+
     fn op(&mut self, op: u8) {
         match Op::parse(op) {
             Some(Op::Create) => {
@@ -381,7 +406,7 @@ impl Summary<'_> {
                 self.line.push(',');
                 self.ids();
             }
-            Some(Op::SetRoot) => {
+            Some(Op::SetRoot | Op::ViewSignal) => {
                 let view = self.reader.i32();
                 let _ = write!(self.line, ",{view}");
             }
@@ -399,6 +424,7 @@ impl Summary<'_> {
                 self.line.push(']');
             }
             Some(Op::Commit) => {}
+            Some(Op::BackPlan) => self.back_plan(),
             Some(Op::EditChildren) => {
                 let parent = self.reader.i32();
                 let _ = write!(self.line, ",{parent},[");
