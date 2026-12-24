@@ -50,6 +50,19 @@ jobs:
             echo "built=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Look for a simulator with the same sources
+        id: simulator
+        if: steps.inputs.outputs.built != 'true'
+        run: |
+          set -euo pipefail
+          digest="$(apps/web/deploy/simulator.sh digest)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          archive="$RUNNER_TEMP/simulator.tar.zst"
+          if curl --fail --silent --location --max-time 120 --output "$archive" "https://api.astral.llc/v1/website/$digest.tar.zst"; then
+            echo "archive=$archive" >> "$GITHUB_OUTPUT"
+            echo "Using the simulator an earlier update built" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: $/.github/actions/deps
         id: deps
         if: steps.inputs.outputs.built != 'true'
@@ -79,9 +92,25 @@ jobs:
         env:
           ASTRAL_CLI: astral
           GITHUB_TOKEN: ${{ github.token }}
+          SIMULATOR: ${{ steps.simulator.outputs.archive }}
         run: |
           rustup target add wasm32-wasip1
           apps/web/deploy/bundle.sh "$RUNNER_TEMP/website"
+
+      - name: Store the simulator for the next update
+        if: steps.inputs.outputs.built != 'true' && steps.simulator.outputs.archive == ''
+        continue-on-error: true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          DIGEST: ${{ steps.simulator.outputs.digest }}
+          ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          apps/web/deploy/simulator.sh check
+          (cd target && tar --zstd -cf "$RUNNER_TEMP/simulator.tar.zst" studio/preview.wasm studio/painter* studio/discord-icons.pack studio-brotli)
+          aws s3 cp --only-show-errors --endpoint-url "$ENDPOINT" "$RUNNER_TEMP/simulator.tar.zst" "s3://astral-ci-cache/website/$DIGEST.tar.zst"
 
       - name: Store the bundle for the server
         if: steps.inputs.outputs.built != 'true'
