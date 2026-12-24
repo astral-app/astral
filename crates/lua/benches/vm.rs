@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 const ROUNDS: usize = 3;
 
-const WORKLOADS: [(&str, &str); 7] = [
+const WORKLOADS: [(&str, &str); 8] = [
     (
         "calls",
         "local function fib(n) if n < 2 then return n end return fib(n - 1) + fib(n - 2) end\nreturn fib(30)",
@@ -22,6 +22,10 @@ const WORKLOADS: [(&str, &str); 7] = [
     (
         "arrays",
         "local items = {}\nfor i = 1, 3000000 do items[i] = i * 2 end\nlocal total = 0\nfor round = 1, 3 do for i = 1, #items do total = total + items[i] end end\nreturn total",
+    ),
+    (
+        "pairs",
+        "local items = {}\nfor i = 1, 100000 do items[i] = i end\nlocal total = 0\nfor round = 1, 20 do for _, item in pairs(items) do total = total + item end end\nreturn total",
     ),
     (
         "strings",

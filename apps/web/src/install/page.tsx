@@ -15,6 +15,7 @@ import { type Package, type Platform, type Source, installPlatforms } from './pa
 import { type Release, fetchLatestRelease, formatSize } from './release';
 import { ManagersButton } from './managers';
 import { SideloadGuide } from './sideload-guide';
+import { AndroidGuide } from './android-guide';
 
 type SourceFieldProps = { source: Source };
 type PlatformBlockProps = { platform: Platform; release: Accessor<Release | null> };
@@ -169,6 +170,7 @@ export function InstallPage() {
 			</section>
 
 			<SideloadGuide />
+			<AndroidGuide />
 
 			{/* Splits the guided path from the full list, so a newcomer stops at the chooser. */}
 			<div role='separator' class='install-split'>

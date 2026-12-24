@@ -39,12 +39,15 @@ impl Drop for Table {
 
 fn release_entries(entries: &mut Vec<Entry>) {
     let length = entries.len();
+
     unsafe {
         entries.set_len(0);
+
         for (key, value, _) in std::slice::from_raw_parts(entries.as_ptr(), length) {
             if !key.is_scalar() {
                 std::ptr::read(key).release();
             }
+
             if !value.is_scalar() {
                 std::ptr::read(value).release();
             }
@@ -174,6 +177,7 @@ fn same_key(stored: &Value, key: &Value) -> bool {
     if stored.same_str(key) {
         return true;
     }
+
     same_key_slowly(stored, key)
 }
 
@@ -192,6 +196,7 @@ fn same_key_slowly(stored: &Value, key: &Value) -> bool {
 impl Table {
     pub fn with_capacity(array: usize, hash: usize) -> Table {
         crate::memory::grew(hash * size_of::<Entry>());
+
         Table {
             array: PackedArray::with_capacity(array),
             slots: if hash > SMALL_TABLE {
@@ -236,10 +241,13 @@ impl Table {
         if value.is_nil() || !self.surely_lacks_hash(hash) {
             return Err(value);
         }
+
         let slot = self.entries.len();
+
         if slot >= SMALL_TABLE {
             return Err(value);
         }
+
         self.absent.set(0);
         self.make_room();
         self.entries.push((key.clone(), value, hash));
@@ -349,6 +357,7 @@ impl Table {
         value: Value,
     ) -> Result<(), Value> {
         self.absent.set(0);
+
         match self.hinted_slot(key, hash, hint) {
             Some(slot) if !self.entries[slot].1.is_nil() && !value.is_nil() => {
                 self.entries[slot].1.store(value);
@@ -447,10 +456,12 @@ impl Table {
 
     pub fn get_str(&self, key: &str) -> Value {
         let hash = hash_bytes(key.as_bytes());
+
         let matches = |entry: &Entry| {
             entry.2 == hash
                 && matches!(entry.0.kind(), Kind::Str(text) if text[..] == *key.as_bytes())
         };
+
         let slot = if self.entries.len() <= SMALL_TABLE {
             self.entries.iter().position(matches)
         } else {
@@ -499,6 +510,7 @@ impl Table {
 
     pub fn set_hashed(&mut self, key: Value, hash: u64, value: Value) {
         self.absent.set(0);
+
         match self.slot(&key, hash) {
             Some(slot) => {
                 if value.is_nil() && !self.entries[slot].1.is_nil() {
@@ -546,16 +558,23 @@ impl Table {
 
     fn remove_entry(&mut self, key: &Value) {
         self.absent.set(0);
+
         let Some(hash) = hash_key(key) else {
             return;
         };
 
-        if let Some(slot) = self.slot(key, hash)
-            && !self.entries[slot].1.is_nil()
-        {
-            self.entries[slot].1 = Value::Nil;
-            self.holes += 1;
+        if let Some(slot) = self.slot(key, hash) {
+            self.move_out(slot);
         }
+    }
+
+    /// Takes the value and forgets the key too, so `next` never takes the slot for the key's place.
+    fn move_out(&mut self, slot: usize) -> Value {
+        let entry = &mut self.entries[slot];
+        let value = std::mem::take(&mut entry.1);
+        entry.0 = Value::Nil;
+        self.holes += usize::from(!value.is_nil());
+        value
     }
 
     fn trim(&mut self) {
@@ -568,6 +587,7 @@ impl Table {
 
     fn absorb(&mut self) {
         self.absent.set(0);
+
         loop {
             let next = self.array.len() as i64 + 1;
 
@@ -575,13 +595,11 @@ impl Table {
                 return;
             };
 
-            let value = std::mem::take(&mut self.entries[slot].1);
-
-            if value.is_nil() {
+            if self.entries[slot].1.is_nil() {
                 return;
             }
 
-            self.holes += 1;
+            let value = self.move_out(slot);
             self.array.push(value);
         }
     }
@@ -638,6 +656,7 @@ impl Table {
                     .int()
                     .is_some_and(|int| int >= 1 && int as u64 <= self.trimmed as u64);
                 start_array = self.array.len();
+
                 start_entries = match slot {
                     Some(slot) => slot + 1,
                     None if was_in_array => 0,
@@ -646,9 +665,9 @@ impl Table {
             }
         }
 
-        for (index, value) in self.array.iter().enumerate().skip(start_array) {
-            if !value.is_nil() {
-                return Ok(Some((Value::Int(index as i64 + 1), (*value).clone())));
+        for position in start_array..self.array.len() {
+            if let Some(value) = self.array.present(position) {
+                return Ok(Some((Value::Int(position as i64 + 1), (*value).clone())));
             }
         }
 
