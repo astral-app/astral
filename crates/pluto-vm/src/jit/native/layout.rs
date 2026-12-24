@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use crate::links::Tracked;
 use crate::table::{ABSENT_NEWINDEX, Table};
 use crate::value::{TableRef, Value};
 
@@ -80,7 +81,7 @@ fn probe() -> Option<Layout> {
     for value in 1..=3 {
         let _ = table.array_set(value, Value::Int(value));
     }
-    let table: TableRef = Rc::new(RefCell::new(table));
+    let table: TableRef = Tracked::new(RefCell::new(table));
     let inner = inner_address(&table);
     let cell = Rc::as_ptr(&table) as usize;
     let contents = table.as_ptr() as usize;

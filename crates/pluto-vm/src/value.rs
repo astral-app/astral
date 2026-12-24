@@ -8,11 +8,13 @@ use std::ops::Deref;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
+use crate::links::{Link, Linked, Tracked};
 use crate::shared::ProtoRef;
 use crate::table::Table;
 use crate::vm::{Coroutine, Error, Vm};
 
-pub type TableRef = Rc<RefCell<Table>>;
+pub type TableRef = Rc<Tracked<RefCell<Table>>>;
+pub type CellRef = Rc<Tracked<RefCell<Upvalue>>>;
 pub type NativeFn = dyn Fn(&mut Vm, Vec<Value>) -> Result<Vec<Value>, Error>;
 
 pub enum Upvalue {
@@ -21,8 +23,23 @@ pub enum Upvalue {
 }
 
 pub struct Closure {
+    link: Link,
     pub proto: ProtoRef,
-    pub upvalues: Vec<Rc<RefCell<Upvalue>>>,
+    pub upvalues: Vec<CellRef>,
+}
+
+impl Closure {
+    pub(crate) fn new(proto: ProtoRef, upvalues: Vec<CellRef>) -> Rc<Closure> {
+        Rc::new(Closure {
+            link: Link::default(),
+            proto,
+            upvalues,
+        })
+    }
+}
+
+unsafe impl Linked for Closure {
+    const LINK: usize = std::mem::offset_of!(Closure, link);
 }
 
 pub struct Userdata {

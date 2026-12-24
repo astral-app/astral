@@ -2,17 +2,18 @@ use crate::value::Kind;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
+use crate::links::{Links, Tracked};
 use crate::memory::Account;
 use crate::table::Table;
 use crate::text::Str;
-use crate::value::{Closure, Graveyard, TableRef, Upvalue, Userdata, Value};
+use crate::value::{CellRef, Closure, Graveyard, TableRef, Upvalue, Userdata, Value};
 use crate::vm::{Coroutine, Vm};
 
 const FIRST_THRESHOLD: usize = 4096;
 const GROWTH: usize = 2;
-const SWEEP_SHARE: usize = 2;
+const RECOUNT_SHARE: usize = 2;
 const ADDRESS_MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// Addresses are already distinct, so one multiplication spreads them well enough.
@@ -41,9 +42,9 @@ type AddressMap = HashMap<usize, usize, BuildHasherDefault<AddressHasher>>;
 
 #[derive(Default)]
 pub(crate) struct Heap {
-    tables: Vec<Weak<RefCell<Table>>>,
-    closures: Vec<Weak<Closure>>,
-    cells: Vec<Weak<RefCell<Upvalue>>>,
+    tables: Links<Tracked<RefCell<Table>>>,
+    closures: Links<Closure>,
+    cells: Links<Tracked<RefCell<Upvalue>>>,
     finalizable: Vec<TableRef>,
     allocated: usize,
     live: usize,
@@ -56,37 +57,39 @@ pub(crate) struct Heap {
 impl Heap {
     fn allocated(&mut self) {
         self.allocated += 1;
-        if self.allocated >= FIRST_THRESHOLD.max(self.live / SWEEP_SHARE) || self.account.is_over()
+        if self.allocated >= FIRST_THRESHOLD.max(self.live / RECOUNT_SHARE)
+            || self.account.is_over()
         {
             self.due = true;
         }
     }
 
-    /// Forgets the objects that reference counting already freed. Returns whether so many are left
-    /// that looking for unreachable cycles is worth it.
-    fn sweep(&mut self) -> bool {
+    fn counted(&mut self, live: usize) {
         self.due = false;
         self.allocated = 0;
-        self.tables.retain(is_live);
-        self.closures.retain(is_live);
-        self.cells.retain(is_live);
-        self.live = self.tables.len() + self.closures.len() + self.cells.len();
+        self.live = live;
+    }
+
+    /// Counts the living objects. Returns whether there are so many that looking for unreachable
+    /// cycles is worth it.
+    fn recount(&mut self) -> bool {
+        self.counted(self.tables.count() + self.closures.count() + self.cells.count());
 
         self.live >= self.threshold.max(FIRST_THRESHOLD) || self.account.is_over()
     }
 
     pub(crate) fn track_table(&mut self, table: &TableRef) {
-        self.tables.push(Rc::downgrade(table));
+        self.tables.push(table);
         self.allocated();
     }
 
     pub(crate) fn track_closure(&mut self, closure: &Rc<Closure>) {
-        self.closures.push(Rc::downgrade(closure));
+        self.closures.push(closure);
         self.allocated();
     }
 
-    pub(crate) fn track_cell(&mut self, cell: &Rc<RefCell<Upvalue>>) {
-        self.cells.push(Rc::downgrade(cell));
+    pub(crate) fn track_cell(&mut self, cell: &CellRef) {
+        self.cells.push(cell);
         self.allocated();
     }
 
@@ -101,7 +104,7 @@ impl Heap {
     }
 
     pub(crate) fn live_closures(&self) -> Vec<Rc<Closure>> {
-        self.closures.iter().filter_map(Weak::upgrade).collect()
+        self.closures.objects().collect()
     }
 
     pub(crate) fn new_objects(&self) -> usize {
@@ -113,7 +116,7 @@ impl Heap {
 enum Object {
     Table(TableRef),
     Closure(Rc<Closure>),
-    Cell(Rc<RefCell<Upvalue>>),
+    Cell(CellRef),
     Thread(Rc<RefCell<Coroutine>>),
 }
 
@@ -347,14 +350,6 @@ fn open_thread(object: &Object, threads: &HashMap<usize, usize>) -> Option<usize
     }
 }
 
-fn is_live<T>(weak: &Weak<T>) -> bool {
-    weak.strong_count() > 0
-}
-
-fn upgraded<T>(list: &[Weak<T>]) -> impl Iterator<Item = Rc<T>> + '_ {
-    list.iter().filter_map(Weak::upgrade)
-}
-
 impl Vm {
     pub fn set_userdata_metatable(&mut self, userdata: &Userdata, meta: Option<TableRef>) {
         let finalized = meta
@@ -394,9 +389,11 @@ impl Vm {
 
     fn heap_graph(&mut self) -> Option<Graph> {
         let mut objects = Vec::with_capacity(self.heap.live);
-        objects.extend(upgraded(&self.heap.tables).map(Object::Table));
-        objects.extend(upgraded(&self.heap.closures).map(Object::Closure));
-        objects.extend(upgraded(&self.heap.cells).map(Object::Cell));
+        objects.extend(self.heap.tables.objects().map(Object::Table));
+        objects.extend(self.heap.closures.objects().map(Object::Closure));
+        objects.extend(self.heap.cells.objects().map(Object::Cell));
+        let live = objects.len();
+        self.heap.counted(live);
         let mut threads = HashMap::new();
         for (id, weak) in self.threads.iter().enumerate() {
             if let Some(thread) = weak.upgrade()
@@ -443,7 +440,7 @@ impl Vm {
     }
 
     pub(crate) fn collect_at_allocation(&mut self) -> usize {
-        if !self.heap.sweep() {
+        if !self.heap.recount() {
             return 0;
         }
 
@@ -463,13 +460,12 @@ impl Vm {
     }
 
     pub(crate) fn collect_when_due(&mut self) {
-        if self.heap.due && self.heap.sweep() {
+        if self.heap.due && self.heap.recount() {
             self.collect();
         }
     }
 
     fn collect(&mut self) -> usize {
-        self.heap.sweep();
         let Some(graph) = self.heap_graph() else {
             return 0;
         };

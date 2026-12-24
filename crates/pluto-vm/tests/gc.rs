@@ -191,3 +191,24 @@ print(total, next(seen))
 
     assert_eq!(output, "19905\tnil\n");
 }
+
+#[test]
+fn values_outlive_their_vm() {
+    let mut vm = astral_pluto_vm::Vm::new();
+    let Ok(kept) = vm.run(
+        b"local log = {} setmetatable({}, { __gc = function() log[1] = 1 end }) return { log, function() return log end }, {}",
+        "=kept",
+    ) else {
+        panic!("the chunk does not run");
+    };
+    drop(vm);
+
+    let mut other = astral_pluto_vm::Vm::new();
+    assert!(
+        other
+            .run(b"kept = {} for i = 1, 10 do kept[i] = {} end", "=other")
+            .is_ok()
+    );
+    drop(kept);
+    other.collect_garbage();
+}

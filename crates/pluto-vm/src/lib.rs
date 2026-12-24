@@ -9,6 +9,7 @@ mod fast;
 mod fuse;
 mod gc;
 mod jit;
+mod links;
 mod load;
 pub mod marks;
 mod mathlib;
