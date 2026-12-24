@@ -1,6 +1,7 @@
 mod api_signatures;
 mod branches;
 mod bytecode_cache;
+mod codec_readers;
 mod codecs;
 mod command_choices;
 mod crypto;
