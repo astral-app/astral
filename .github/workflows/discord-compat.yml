@@ -202,11 +202,21 @@ jobs:
           chmod +x "$RUNNER_TEMP/astral-cli/astral"
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
+      - name: Restore the previous scan
+        run: |
+          set -euo pipefail
+          for run in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow discord-compat.yml --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "android-compat-$CHANNEL" --dir baseline 2>/dev/null; then
+              echo "Using the scan from run $run as the baseline"
+              break
+            fi
+          done
+
       - name: Scan
         id: scan
         run: |
           set +e
-          astral android-compat --channel "$CHANNEL" --results android-compat.toml --report report.md
+          astral android-compat --channel "$CHANNEL" --baseline baseline/android-compat.toml --results android-compat.toml --report report.md
           status=$?
           set -e
           [ -f report.md ] && cat report.md >> "$GITHUB_STEP_SUMMARY"
