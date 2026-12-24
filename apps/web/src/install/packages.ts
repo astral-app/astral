@@ -59,7 +59,7 @@ export const installPlatforms: Platform[] = [
 			{
 				label: 'AltStore source, daily',
 				value: links.altstore.daily,
-				detail: 'At most one update a day, and the last five to go back to.',
+				detail: 'The last beta of each day, and the last five to go back to.',
 			},
 			{
 				label: 'AltStore source, daily and slim',
