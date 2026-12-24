@@ -2,6 +2,7 @@ pub mod audio;
 pub mod content;
 pub mod host_events;
 pub mod intents;
+pub mod link_handling;
 pub mod media_store;
 pub mod notifications;
 pub mod plugin_secrets;

@@ -1,6 +1,8 @@
 // The apps that add astral's sources in one tap, and the links that open them with the source filled in.
 import { links } from '~/site/data';
 
+import type { StepSource } from './sideload-routes';
+
 import obtainiumIcon from './sources/obtainium.webp';
 import sidestoreIcon from './sources/sidestore.webp';
 import altstoreIcon from './sources/altstore.webp';
@@ -14,18 +16,25 @@ export type SourceApp = { name: string; icon: string; href: string };
 type ObtainiumApp = { id: string; name: string; file: RegExp };
 
 // The URL schemes match AltDirect's, the same ones Unbound's install page uses.
+const feather: SourceApp = {
+	name: 'Feather',
+	icon: featherIcon,
+	href: `feather://source/${links.altstore.daily}`,
+};
+const altstore: SourceApp = {
+	name: 'AltStore',
+	icon: altstoreIcon,
+	href: `altstore-classic://source?url=${links.altstore.daily}`,
+};
+
 export const appManagers: SourceApp[] = [
-	{ name: 'Feather', icon: featherIcon, href: `feather://source/${links.altstore.daily}` },
+	feather,
 	{
 		name: 'SideStore',
 		icon: sidestoreIcon,
 		href: `sidestore://source?url=${links.altstore.daily}`,
 	},
-	{
-		name: 'AltStore',
-		icon: altstoreIcon,
-		href: `altstore-classic://source?url=${links.altstore.daily}`,
-	},
+	altstore,
 ];
 
 export const packageManagers: SourceApp[] = [
@@ -57,13 +66,32 @@ function obtainiumLink(app: ObtainiumApp): string {
 	return `obtainium://app/${encodeURIComponent(JSON.stringify(config))}`;
 }
 
+function obtainiumApp(name: string, app: ObtainiumApp): SourceApp {
+	return { name, icon: obtainiumIcon, href: obtainiumLink(app) };
+}
+
+// The patched app replaces Discord, so Obtainium tracks both builds under Discord's package id.
 export const obtainium = {
-	icon: obtainiumIcon,
-	// The patched app replaces Discord, so Obtainium tracks it under Discord's package id.
-	app: obtainiumLink({ id: 'com.discord', name: 'astral', file: /^astral\.apks$/ }),
-	module: obtainiumLink({
+	app: obtainiumApp('Obtainium', {
+		id: 'com.discord',
+		name: 'astral',
+		file: /^astral\.apks$/,
+	}),
+	slim: obtainiumApp('Obtainium, slim', {
+		id: 'com.discord',
+		name: 'astral',
+		file: /^astral-slim\.apks$/,
+	}),
+	module: obtainiumApp('Obtainium', {
 		id: 'app.astral.android',
 		name: 'astral module',
 		file: /^astral-module\.apk$/,
 	}),
+};
+
+export const sourceApps: Record<StepSource, SourceApp> = {
+	altstore,
+	feather,
+	obtainium: obtainium.app,
+	'obtainium-module': obtainium.module,
 };
