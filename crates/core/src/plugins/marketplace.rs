@@ -1321,6 +1321,23 @@ pub fn refresh_catalog() {
     });
 }
 
+#[optimize(size)]
+fn wait_while_loading(limit: Duration) {
+    let started = Instant::now();
+
+    while with_catalog(|catalog| catalog.loading) && started.elapsed() < limit {
+        std::thread::sleep(CATALOG_POLL);
+    }
+}
+
+/// Loads the catalog again and returns once it is in place, with the repositories trusted by now.
+#[optimize(size)]
+pub fn refresh_catalog_and_wait(limit: Duration) {
+    wait_while_loading(limit);
+    refresh_catalog();
+    wait_while_loading(limit);
+}
+
 const ENTRY_LISTS: [&str; 6] = [
     "plugins",
     "themes",
