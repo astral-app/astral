@@ -12,8 +12,10 @@ feature-unification = "workspace"
 feature-unification = true
 codegen-backend = true
 embed-metadata = false
+checksum-freshness = true
 profile-hint-mostly-unused = true
 target-applies-to-host = true
 
 [build]
+fingerprint = "content"
 rustc-wrapper = ""

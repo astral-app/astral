@@ -19,7 +19,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  CARGO_UNSTABLE_CHECKSUM_FRESHNESS: "true"
   SHARED_CACHE: ${{ secrets.MBX_R2_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
   MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
   MBX_REMOTE_S3_REGION: auto
