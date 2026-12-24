@@ -110,6 +110,25 @@ jobs:
         with:
           token: ${{ github.token }}
 
+  tidy:
+    name: Drop the older copies of the addon images
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Keep only the newest copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          gh api "$caches?key=lfs-&ref=refs/heads/main&sort=created_at&direction=desc&per_page=100" --jq '.actions_caches[1:][].id' |
+            while read -r id; do
+              gh api -X DELETE "$caches/$id" --silent
+              echo "deleted cache $id"
+            done
+
   pages:
     name: Deploy the site
     needs: publish

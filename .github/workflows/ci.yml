@@ -120,6 +120,7 @@ jobs:
       - uses: ./.github/actions/wild
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        if: needs.cli.result != 'success'
         continue-on-error: true
         with:
           version: "2.5.1"
