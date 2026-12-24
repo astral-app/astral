@@ -447,8 +447,21 @@ pub unsafe fn astral_wire_refresh_code_blocks(buffer: *mut AstralWireBuffer) -> 
     };
 
     let mut out = Out::batch();
+    let scope = super::refresh_scope::current();
     let sent = with_state(|state| {
-        let nodes: Vec<i32> = state.blocks.keys().copied().collect();
+        let nodes: Vec<i32> = state
+            .blocks
+            .iter()
+            .filter(|(_, block)| {
+                let part = super::refresh_scope::Part {
+                    message: block.message,
+                    ..Default::default()
+                };
+
+                super::refresh_scope::covers(scope.as_deref(), part)
+            })
+            .map(|(node, _)| *node)
+            .collect();
         nodes.into_iter().fold(false, |sent, node| {
             render(&mut out, state, node, false) | sent
         })

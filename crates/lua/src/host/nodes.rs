@@ -47,6 +47,7 @@ use crate::wire::insert::{
 
 use crate::wire::message_menu::AstralMenuEntry;
 use crate::wire::provenance;
+use crate::wire::refresh_scope::{self, Scope};
 
 const INSERT_COLOR: u32 = 1 << 0;
 const INSERT_BACKGROUND: u32 = 1 << 1;
@@ -1530,6 +1531,27 @@ pub fn forget_decorations() {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clear();
+}
+
+/// Forgets what was answered for the rows a scope covers.
+pub fn forget_decorations_in(scope: &Scope) {
+    let covered = |message, user| {
+        scope.touches(refresh_scope::Part {
+            message,
+            user,
+            ..Default::default()
+        })
+    };
+
+    TAG_MEMORY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .rows
+        .retain(|(message, user), _| !covered(*message, *user));
+    BACKGROUND_MEMORY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .retain(|(message, user, _), _| !covered(*message, *user));
 }
 
 fn remembered_tags(
