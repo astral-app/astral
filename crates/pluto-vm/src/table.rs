@@ -569,11 +569,8 @@ impl Table {
             return;
         };
 
-        if let Some(slot) = self.slot(key, hash)
-            && !self.entries[slot].1.is_nil()
-        {
-            self.entries[slot].1 = Value::Nil;
-            self.holes += 1;
+        if let Some(slot) = self.slot(key, hash) {
+            self.move_out(slot);
         }
     }
 
@@ -615,6 +612,15 @@ impl Table {
         copy
     }
 
+    /// Takes the value and forgets the key too, so `next` never takes the slot for the key's place.
+    fn move_out(&mut self, slot: usize) -> Value {
+        let entry = &mut self.entries[slot];
+        let value = std::mem::take(&mut entry.1);
+        entry.0 = Value::Nil;
+        self.holes += usize::from(!value.is_nil());
+        value
+    }
+
     fn trim(&mut self) {
         self.trimmed = self.trimmed.max(self.array.len());
 
@@ -633,13 +639,11 @@ impl Table {
                 return;
             };
 
-            let value = std::mem::take(&mut self.entries[slot].1);
-
-            if value.is_nil() {
+            if self.entries[slot].1.is_nil() {
                 return;
             }
 
-            self.holes += 1;
+            let value = self.move_out(slot);
             self.array.push(value);
         }
     }
@@ -705,9 +709,9 @@ impl Table {
             }
         }
 
-        for (index, value) in self.array.iter().enumerate().skip(start_array) {
-            if !value.is_nil() {
-                return Ok(Some((Value::Int(index as i64 + 1), (*value).clone())));
+        for position in start_array..self.array.len() {
+            if let Some(value) = self.array.present(position) {
+                return Ok(Some((Value::Int(position as i64 + 1), (*value).clone())));
             }
         }
 
