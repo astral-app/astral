@@ -357,7 +357,16 @@ fn account_rows() -> Vec<Row> {
     let mut rows = vec![
         row("cloud-account", &signed_in.name, &icon, ROW_INFO)
             .subtitle(tr("ASTRAL_CLOUD_DISCORD_ACCOUNT")),
+        row(
+            "cloud-hours",
+            tr("ASTRAL_CLOUD_COUNT_HOURS"),
+            &mana_asset("ClockIcon"),
+            ROW_SWITCH,
+        )
+        .subtitle(tr("ASTRAL_CLOUD_COUNT_HOURS_DESC"))
+        .on(cloud::counts_hours()),
         super::sync_devices_page::open_row(),
+        super::stored_data_page::open_row(),
         row(
             "cloud-sign-out",
             tr("ASTRAL_CLOUD_SIGN_OUT"),
@@ -521,6 +530,14 @@ pub fn action(key: &str) -> Option<String> {
         super::sync_devices_page::ROUTE => {
             cloud::sessions::forget();
             return Some(super::sync_devices_page::ROUTE.to_owned());
+        }
+        super::stored_data_page::ROUTE => {
+            cloud::stored_data::forget();
+            return Some(super::stored_data_page::ROUTE.to_owned());
+        }
+        "switch.cloud-hours" => {
+            cloud::set_counts_hours(!cloud::counts_hours());
+            crate::app::usage_hours::forget_uncounted();
         }
         "cloud-sign-in" => account::sign_in(),
         "cloud-sign-out" => account::sign_out(),

@@ -1,4 +1,5 @@
 pub mod account;
+pub mod account_data;
 pub mod api;
 pub mod badges;
 mod favicon;
@@ -50,7 +51,9 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
     let router = invite::routes(badges::routes(installs::routes(reviews::routes(
         moderation::routes(router),
     ))));
-    let router = usage::routes(account::routes(sync::routes(studio::routes(router))));
+    let router = usage::routes(account_data::routes(account::routes(sync::routes(
+        studio::routes(router),
+    ))));
     let router = pictures::routes(signal::routes(relay::routes(mirror_scan::routes(router))));
 
     favicon::routes(website::routes(router))

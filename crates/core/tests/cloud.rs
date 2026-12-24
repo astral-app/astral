@@ -578,6 +578,54 @@ fn only_other_devices_can_be_signed_out_from_the_list() {
     assert!(matches!(read(Ok(json!({}))), Sessions::Failed(_)));
 }
 
+#[test]
+fn the_stored_data_page_lists_everything_the_service_keeps() {
+    use astral_core::app::cloud::stored_data::{StoredData, read};
+    use astral_core::settings::stored_data_page::rows;
+
+    let data = json!({
+        "account": { "id": "7", "name": "Ada" },
+        "devices": [{ "device": "iPhone SE" }],
+        "sync": { "updated_at": 1000, "document": { "addons": {
+            "plugins": { "installs": [{ "id": "a" }, { "id": "b" }] },
+            "themes": { "installs": [{ "id": "c" }] },
+        } } },
+        "workspace": null,
+        "reviews": [{}],
+        "review_reports": [],
+        "usage": { "minutes": 125 },
+        "github_login": null,
+        "badges": { "sponsor": true, "contributor": false },
+        "support_threads": null,
+    });
+
+    let StoredData::Listed(listed) = read(Ok(data)) else {
+        panic!("the copy reads");
+    };
+
+    let details: Vec<(String, String)> = rows(&listed)
+        .iter()
+        .map(|row| (row.key.replace("stored.", ""), row.detail.clone()))
+        .collect();
+    let expected = [
+        ("account", "Ada"),
+        ("devices", "1"),
+        ("sync", "3"),
+        ("workspace", "0"),
+        ("reviews", "1"),
+        ("reports", "0"),
+        ("usage", "2"),
+        ("github", "None"),
+        ("badges", "1"),
+        ("support", "0"),
+    ];
+    assert_eq!(
+        details,
+        expected.map(|(key, detail)| (key.to_owned(), detail.to_owned()))
+    );
+    assert!(matches!(read(Ok(json!({}))), StoredData::Failed(_)));
+}
+
 fn scheduled_phone(shown: Option<&str>, on: bool, day: &str) -> Document {
     doc(
         vec![],
