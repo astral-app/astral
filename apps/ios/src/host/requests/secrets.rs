@@ -5,10 +5,10 @@ use objc2::{Message, class, msg_send};
 use objc2_foundation::NSData;
 
 use super::{
-    SECRETS_SERVICE, STATUS_SUCCESS, SecItemAdd, SecItemCopyMatching, SecItemDelete,
-    kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccount,
-    kSecAttrService, kSecClass, kSecClassGenericPassword, kSecMatchLimit, kSecMatchLimitOne,
-    kSecReturnData, kSecValueData, ns,
+    SECRETS_SERVICE, STATUS_ITEM_NOT_FOUND, STATUS_SUCCESS, SecItemAdd, SecItemCopyMatching,
+    SecItemDelete, SecItemUpdate, kSecAttrAccessible,
+    kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccount, kSecAttrService, kSecClass,
+    kSecClassGenericPassword, kSecMatchLimit, kSecMatchLimitOne, kSecReturnData, kSecValueData, ns,
 };
 
 fn secret_query(name: &str) -> Retained<AnyObject> {
@@ -49,20 +49,33 @@ pub(super) fn read_secret(name: &str) -> Reply {
     Reply::Text(String::from_utf8(data.to_vec()).ok())
 }
 
+fn set_stored_value(entries: &AnyObject, value: &str) {
+    let data = NSData::with_bytes(value.as_bytes());
+
+    unsafe {
+        let _: () = msg_send![entries, setObject: &*data, forKey: kSecValueData];
+        let _: () = msg_send![entries, setObject: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, forKey: kSecAttrAccessible];
+    }
+}
+
 pub(super) fn write_secret(name: &str, value: &str) -> Reply {
     let query = secret_query(name);
-    unsafe { SecItemDelete(&*query) };
 
     if value.is_empty() {
+        unsafe { SecItemDelete(&*query) };
         return Reply::Flag(true);
     }
 
-    let data = NSData::with_bytes(value.as_bytes());
-    let _: () = unsafe { msg_send![&*query, setObject: &*data, forKey: kSecValueData] };
+    let changes: Retained<AnyObject> =
+        unsafe { msg_send![class!(NSMutableDictionary), dictionary] };
+    set_stored_value(&changes, value);
+    let updated = unsafe { SecItemUpdate(&*query, &*changes) };
 
-    let _: () = unsafe {
-        msg_send![&*query, setObject: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, forKey: kSecAttrAccessible]
-    };
+    if updated != STATUS_ITEM_NOT_FOUND {
+        return Reply::Flag(updated == STATUS_SUCCESS);
+    }
+
+    set_stored_value(&query, value);
 
     Reply::Flag(unsafe { SecItemAdd(&*query, core::ptr::null_mut()) } == STATUS_SUCCESS)
 }
