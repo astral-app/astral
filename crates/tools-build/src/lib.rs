@@ -28,6 +28,7 @@ pub mod git_blobs;
 pub mod hex;
 pub mod ipa_archive;
 pub mod ipa_inject;
+pub mod ipa_patches;
 pub mod ipa_recipe;
 pub mod ipa_recompress;
 pub mod ipa_slim;

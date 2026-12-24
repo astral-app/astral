@@ -1,6 +1,8 @@
 pub const IDENTIFIER: &str = "com.hammerandchisel.discord.astral-refresh";
 pub const CONTINUED_IDENTIFIER: &str = "com.hammerandchisel.discord.astral-work.*";
 const SUFFIX: &str = ".astral-refresh";
+pub const WAKE_URL: &str = "https://astral.llc/catalog/index.toml.sig";
+const WAKE_SUFFIX: &str = ".astral-wake";
 const CONTINUED_SUFFIX: &str = ".astral-work.*";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -35,6 +37,13 @@ pub fn find(permitted: &[String], bundle_id: &str, live_container: bool) -> Refr
         .map_or(RefreshTask::Unreachable, |identifier| {
             RefreshTask::Ready(identifier.clone())
         })
+}
+
+/// The background download session that wakes the app when its signer renamed the app but not the refresh
+/// task, so iOS would never run that task.
+pub fn wake_session(task: &RefreshTask, bundle_id: &str, live_container: bool) -> Option<String> {
+    (*task == RefreshTask::Unreachable && !live_container && !bundle_id.is_empty())
+        .then(|| format!("{bundle_id}{WAKE_SUFFIX}"))
 }
 
 pub fn continued(

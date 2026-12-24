@@ -70,6 +70,7 @@ pub struct AppleFacts {
     pub app_sync: bool,
     pub duplicate_copy: String,
     pub background_refresh_unreachable: bool,
+    pub background_refresh_by_download: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -219,6 +220,11 @@ pub fn apple_markers(facts: &AppleFacts) -> Vec<String> {
         &mut markers,
         facts.background_refresh_unreachable,
         "background refresh unavailable",
+    );
+    flag(
+        &mut markers,
+        facts.background_refresh_by_download,
+        "background refresh by download",
     );
     markers.extend(display_markers(facts.refresh_rate, facts.bold_text));
     markers.extend(locale_markers(&facts.locale));

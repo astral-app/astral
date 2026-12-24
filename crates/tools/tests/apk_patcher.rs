@@ -1,6 +1,10 @@
 use std::io::Write;
 
-use astral_tools::apk_patcher::{is_jar_signature, loader_manifest, shifted_code_name};
+use astral_tools::apk_patcher::{
+    embed_loader, is_jar_signature, loader, loader_code_name, loader_manifest,
+};
+
+use crate::support::{read_zip, temporary};
 use astral_tools::apk_signing::{DebugKey, sign_v2, signer_certificate, verify};
 use astral_tools::axml;
 use astral_tools::java_keystore;
@@ -171,28 +175,62 @@ fn rewrites_the_manifest_for_the_loader() {
 }
 
 #[test]
-fn shifts_discord_code_behind_the_loader_stub() {
-    assert_eq!(
-        shifted_code_name("classes.dex").as_deref(),
-        Some("classes2.dex")
-    );
-    assert_eq!(
-        shifted_code_name("classes2.dex").as_deref(),
-        Some("classes3.dex")
-    );
-    assert_eq!(
-        shifted_code_name("classes12.dex").as_deref(),
-        Some("classes13.dex")
-    );
+fn puts_the_loader_into_the_first_free_code_file() {
+    let named = |names: &[&str]| {
+        loader_code_name(
+            &names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    };
 
-    for name in [
-        "classes1.dex",
-        "classesx.dex",
-        "assets/classes.dex",
-        "classes.jar",
-    ] {
-        assert_eq!(shifted_code_name(name), None, "{name}");
-    }
+    assert_eq!(named(&["resources.arsc"]), "classes.dex");
+    assert_eq!(named(&["classes.dex"]), "classes2.dex");
+    assert_eq!(
+        named(&["classes2.dex", "classes.dex", "classes3.dex"]),
+        "classes4.dex"
+    );
+    assert_eq!(named(&["classes.dex", "classes3.dex"]), "classes2.dex");
+}
+
+#[test]
+fn embedding_the_loader_keeps_the_code_files_the_startup_profile_names() {
+    let directory = temporary("loader-order");
+    let library = directory.0.join("libastral.so");
+    let resources = directory.0.join("resources");
+    std::fs::create_dir_all(&resources).expect("resources");
+    std::fs::write(&library, b"elf").expect("library");
+    let unsigned = archive(&[
+        ("AndroidManifest.xml", MANIFEST, CompressionMethod::Deflated),
+        ("classes.dex", b"first", CompressionMethod::Deflated),
+        ("classes2.dex", b"second", CompressionMethod::Deflated),
+        (
+            "assets/dexopt/baseline.prof",
+            b"profile",
+            CompressionMethod::Stored,
+        ),
+    ]);
+    let apk = directory.0.join("base.apk");
+    std::fs::write(
+        &apk,
+        sign_v2(&align(&unsigned).expect("align"), &fixture_key()).expect("sign"),
+    )
+    .expect("apk");
+    let loader = loader(&library, &resources, fixture_key()).expect("loader");
+    embed_loader(&apk, &loader).expect("embed");
+    let entries = read_zip(&apk);
+
+    assert_eq!(entries["classes.dex"], b"first");
+    assert_eq!(entries["classes2.dex"], b"second");
+    assert_eq!(entries["assets/dexopt/baseline.prof"], b"profile");
+    let name = b"Lapp/astral/android/Loader;";
+    assert!(
+        entries["classes3.dex"]
+            .windows(name.len())
+            .any(|window| window == name)
+    );
+    assert!(!entries.contains_key("classes4.dex"));
 }
 
 #[test]
