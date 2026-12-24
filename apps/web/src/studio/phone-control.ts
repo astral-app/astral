@@ -15,6 +15,7 @@ import type { CrowdChoice } from './world-seed';
 import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
+import { cutMedia, mayLoad } from './sim/phone-media';
 import { listenToMotion } from './sim/tilt';
 import { type PackageFiles, readDataPackage } from './sim/data-package';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
@@ -583,6 +584,8 @@ export class PhoneControl {
 	}
 
 	private tellNetwork() {
+		cutMedia(this.reach() === 'offline');
+
 		if (this.phone.on) {
 			void this.phone.happen({ kind: 'network', mode: this.reach() });
 		}
@@ -1101,8 +1104,8 @@ export class PhoneControl {
 			setup: { ...this.setup(null), scene: null },
 			style: this.#look,
 			session: null,
+			network: 'offline',
 		});
-		await phone.happen({ kind: 'network', mode: 'offline' });
 
 		return { phone, plugin: addon.id };
 	}
@@ -1352,6 +1355,12 @@ export class PhoneControl {
 	private play(path: string, volume: number) {
 		this.#audio?.pause();
 
+		if (!mayLoad(path)) {
+			this.note('The phone is offline, so a sound did not load.');
+
+			return;
+		}
+
 		const audio = new Audio(path);
 
 		audio.volume = Math.min(1, Math.max(0, volume));
@@ -1382,6 +1391,12 @@ export class PhoneControl {
 					.catch(() => this.note('The browser did not allow copying.'));
 				break;
 			case 'open':
+				if (effect.web === true && this.reach() === 'offline') {
+					this.note('The phone is offline, so a web page did not open.');
+
+					break;
+				}
+
 				if (effect.web === true) {
 					window.open(text('url'), '_blank', 'noopener');
 				}

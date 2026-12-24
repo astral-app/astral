@@ -7,12 +7,14 @@ import {
 	connectAs,
 	exchange,
 	exchangeNow,
+	isOffline,
+	LOST_CONNECTION,
 	relayAs,
 	shapeAnswersWith,
 	type HttpOptions,
 } from './phone-http';
 import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
-import { performSocket } from './phone-sockets';
+import { cutSockets, performSocket } from './phone-sockets';
 import { createPluto, type Pluto, type Resume, type ToolName } from './pluto';
 import type * as delivery from './rust/phone-delivery.gen';
 import type { Frame } from './rust/phone-simulator.gen';
@@ -345,6 +347,20 @@ function fetchScreen(name: string): Promise<void> {
 	return loading;
 }
 
+function connect(network: NetworkName) {
+	connectAs(network);
+
+	if (network === 'offline') {
+		running.forEach((control) => control.abort(LOST_CONNECTION));
+		cutSockets();
+	}
+}
+
+function socketHappened(id: number, happened: JsonObject, finished: boolean) {
+	run('phone_complete', { kind: 'socket', request: id, happened, finished });
+	tick();
+}
+
 function performRequest(effect: PhoneEffect) {
 	switch (effect.kind) {
 		case 'http':
@@ -360,10 +376,7 @@ function performRequest(effect: PhoneEffect) {
 		case 'socket':
 		case 'socketSend':
 		case 'socketClose':
-			performSocket(effect, (id, happened, finished) => {
-				run('phone_complete', { kind: 'socket', request: id, happened, finished });
-				tick();
-			});
+			performSocket(effect, isOffline(), socketHappened);
 			break;
 		case 'load':
 			fetchScreen(String(effect.name))
@@ -486,7 +499,9 @@ async function boot(asked: PhoneBoot) {
 
 	mailbox = shared;
 	signIn(session);
-	connectAs(asked.network ?? 'online');
+	const network = asked.standsIn ? 'offline' : (asked.network ?? 'online');
+
+	connect(network);
 
 	if (key) {
 		diskKey = key;
@@ -495,7 +510,6 @@ async function boot(asked: PhoneBoot) {
 
 	if (asked.standsIn) {
 		diskKey = undefined;
-		connectAs('offline');
 	}
 
 	const { module, identity } = compiled;
@@ -536,7 +550,12 @@ async function boot(asked: PhoneBoot) {
 		run('phone_chaos', { seed: chaos });
 	}
 
-	const plugins = run('phone_start', { root: `/${ROOT}`, now_ms: now(), ...setup });
+	const plugins = run('phone_start', {
+		root: `/${ROOT}`,
+		now_ms: now(),
+		...setup,
+		network: engineNetwork(network),
+	});
 
 	engine.loadScreen<JsonValue>(FIRST_SCREEN, await flow);
 	fetched.set(FIRST_SCREEN, Promise.resolve());
@@ -562,7 +581,7 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 		case 'boot':
 			return boot(asked.boot);
 		case 'network':
-			connectAs(asked.profile);
+			connect(asked.profile);
 
 			return run('phone_event', { kind: 'network', mode: engineNetwork(asked.profile) });
 		case 'tool': {
