@@ -12,7 +12,7 @@ use astral_core::support::refresh_task::{self, RefreshTask};
 use crate::launch::environment_report::in_live_container;
 
 const PERMITTED_IDENTIFIERS: &str = "BGTaskSchedulerPermittedIdentifiers";
-const EARLIEST_BEGIN_SECONDS: f64 = 4.0 * 60.0 * 60.0;
+pub const EARLIEST_BEGIN_SECONDS: f64 = 4.0 * 60.0 * 60.0;
 
 unsafe extern "C" {
     static UIApplicationDidEnterBackgroundNotification: &'static NSString;
@@ -70,8 +70,16 @@ fn task_identifier() -> Option<Retained<NSString>> {
     }
 }
 
+fn wake_session() -> Option<String> {
+    refresh_task::wake_session(refresh_task(), &bundle_id(), in_live_container())
+}
+
 pub fn unreachable() -> bool {
-    *refresh_task() == RefreshTask::Unreachable
+    *refresh_task() == RefreshTask::Unreachable && wake_session().is_none()
+}
+
+pub fn woken_by_download() -> bool {
+    wake_session().is_some()
 }
 
 pub fn shared_scheduler(class: &AnyClass) -> Option<Retained<AnyObject>> {
@@ -166,6 +174,11 @@ fn observe_backgrounding(class: &'static AnyClass) {
 }
 
 pub fn install() {
+    if let Some(session) = wake_session() {
+        crate::host::background_wake::install(&session);
+        return;
+    }
+
     let Some(identifier) = task_identifier() else {
         return;
     };

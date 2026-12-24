@@ -337,7 +337,11 @@ fn sideload_loader(
         })?;
     let resources = output.join("sideload-resources");
     crate::stage::stage_resources(&resources)?;
-    astral_tools_build::apk_patcher::loader(library, &resources)
+    astral_tools_build::apk_patcher::loader(
+        library,
+        &resources,
+        astral_tools_build::apk_patcher::signing_key()?,
+    )
 }
 
 fn deploy(arguments: &[String]) -> Result<(), String> {
