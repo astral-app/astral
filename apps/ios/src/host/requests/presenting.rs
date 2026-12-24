@@ -173,32 +173,29 @@ pub(super) fn edit_text(
 
 type Presentation = (Retained<AnyObject>, Retained<AnyObject>);
 
-fn shown_over(root: &AnyObject) -> Vec<Presentation> {
+fn shown_over(root: &AnyObject) -> Vec<Retained<AnyObject>> {
     let presented = |controller: &AnyObject| -> Option<Retained<AnyObject>> {
         unsafe { msg_send![controller, presentedViewController] }
     };
 
-    core::iter::successors(presented(root), |controller| presented(controller))
-        .filter_map(|controller| {
-            let presentation: Option<Retained<AnyObject>> =
-                unsafe { msg_send![&*controller, presentationController] };
-
-            let presentation = presentation?;
-
-            let delegate: Option<Retained<AnyObject>> =
-                unsafe { msg_send![&*presentation, delegate] };
-
-            Some((presentation, delegate?))
-        })
-        .collect()
+    core::iter::successors(presented(root), |controller| presented(controller)).collect()
 }
 
-/// UIKit tells the delegate only about a sheet the user swiped away. Discord keeps a sheet marked
-/// as open until it hears of it, and then never opens it again.
+fn presentation_of(controller: &AnyObject) -> Option<Presentation> {
+    let presentation: Option<Retained<AnyObject>> =
+        unsafe { msg_send![controller, presentationController] };
+
+    let presentation = presentation?;
+    let delegate: Option<Retained<AnyObject>> = unsafe { msg_send![&*presentation, delegate] };
+
+    Some((presentation, delegate?))
+}
+
+/// UIKit tells the delegate only about a sheet the user swiped away.
 fn tell_dismissed(presentations: &[Presentation]) {
     let dismissed = sel!(presentationControllerDidDismiss:);
 
-    for (presentation, delegate) in presentations.iter().rev() {
+    for (presentation, delegate) in presentations {
         let listens: bool = unsafe { msg_send![&**delegate, respondsToSelector: dismissed] };
 
         if listens {
@@ -209,6 +206,32 @@ fn tell_dismissed(presentations: &[Presentation]) {
     }
 }
 
+/// Discord closes its own sheets the way VoiceOver's escape gesture does. A sheet that is taken
+/// away without it stays marked as open, and Discord never opens it again.
+fn close_over(root: &AnyObject) {
+    let mut shown = shown_over(root);
+    shown.reverse();
+
+    let escaped = shown
+        .iter()
+        .take_while(|controller| unsafe { msg_send![&***controller, accessibilityPerformEscape] })
+        .count();
+    let left = shown.split_off(escaped);
+
+    if left.is_empty() {
+        return;
+    }
+
+    let presentations: Vec<Presentation> = left
+        .iter()
+        .filter_map(|controller| presentation_of(controller))
+        .collect();
+    let completion = RcBlock::new(move || tell_dismissed(&presentations));
+
+    let _: () =
+        unsafe { msg_send![root, dismissViewControllerAnimated: true, completion: &*completion] };
+}
+
 pub(super) fn dismiss_sheets() -> Reply {
     main_async(|| {
         for window in scene_windows() {
@@ -217,21 +240,8 @@ pub(super) fn dismiss_sheets() -> Reply {
             let root: Option<Retained<AnyObject>> =
                 unsafe { msg_send![&*window, rootViewController] };
 
-            let Some(root) = root.filter(|_| key) else {
-                continue;
-            };
-
-            let presentations = shown_over(&root);
-
-            let presented: Option<Retained<AnyObject>> =
-                unsafe { msg_send![&*root, presentedViewController] };
-
-            if presented.is_some() {
-                let completion = RcBlock::new(move || tell_dismissed(&presentations));
-
-                let _: () = unsafe {
-                    msg_send![&*root, dismissViewControllerAnimated: true, completion: &*completion]
-                };
+            if let Some(root) = root.filter(|_| key) {
+                close_over(&root);
             }
         }
     });
