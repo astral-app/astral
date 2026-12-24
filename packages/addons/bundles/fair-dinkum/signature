@@ -1,4 +1,4 @@
-signature = "rO9PeUpr2sRKpGGZ3wJJNYT+cu73iH5m8KR80j66Gq+XV+eyLnIFX3K16uRoVr6ro8GQMzkVNkOhUceZTN9QDg=="
+signature = "es4piYrmybCJccqGXi41Schutq2Tu2ySZ8B9G+8eFeqrSHFl6v+TqvknyX/JjYKDzpHZwq15AUpilmRQlMMZBA=="
 
 [files]
 "emoji-pack/emoji/1f30c.png" = "50c473e959fd1f8d263357cf3bcb5fe55ec4ec71962179386b2848efb599ec6a"
@@ -424,7 +424,7 @@ signature = "rO9PeUpr2sRKpGGZ3wJJNYT+cu73iH5m8KR80j66Gq+XV+eyLnIFX3K16uRoVr6ro8G
 "icon-pack/icons/ic_mana_x_small@3x.png" = "3b885c2d6291b425ff497f5f1e0039d30e4254e38942fa66438799e55fa3fae9"
 "icon-pack/icons/ic_mana_x_small_bold@3x.png" = "cbab54aa63993aefb85ab0e26cb265bad402d271ea9b2bef6a4c971cd029d125"
 "icon-pack/manifest.toml" = "e8dc2293d02a7e2a05fe71ba5c55f80c6e3d4b7029c40ed352b132c238af36a1"
-"manifest.toml" = "25928a0f4b0daeb8da2ecfbef1032114c475dd3be5d23ea25b1b74641bbd3f0e"
+"manifest.toml" = "3d2c1aba04a9d6e16d6d08f0145a4cf358ebc891be23816a2b4a6e6c4a691bf2"
 "sound-pack/manifest.toml" = "9b439767b51106557699a47afb4da69df3d42fb1fd2f8dbf84942d66130d6675"
 "sound-pack/sounds/call_ringing.m4a" = "343cfe6a3802c9f3e9c557dc955b1b893b395ea0e1cb2882860a34e349080244"
 "sound-pack/sounds/deafen.m4a" = "2e8d90225bcfe9e9074a45ea08e62fa14f413c8d6c5b00c3167ee0f3d8945327"

@@ -31,7 +31,7 @@ runs:
       run: |
         set -euo pipefail
         git fetch --quiet origin main
-        signed="$(git log -1 --format=%H FETCH_HEAD -- packages/catalog/index.toml.sig)"
+        signed="$(git log -1 --format=%H FETCH_HEAD -- packages/catalog ':(glob)packages/addons/**/signature')"
         if [ -z "$signed" ]; then
           echo "::error::main's history holds no signed catalog; check it out with fetch-depth 0"
           exit 1

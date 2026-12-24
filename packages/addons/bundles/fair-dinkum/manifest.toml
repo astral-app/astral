@@ -1,7 +1,7 @@
 id = "fair-dinkum"
 name = "Fair Dinkum"
 description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
-version = "0.0.2"
+version = "0.0.3"
 
 [[authors]]
 name = "adrian"
