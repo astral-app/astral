@@ -1552,14 +1552,13 @@ pub fn authors_beside(
         fields_query("messages", filter, &AUTHOR_FIELDS)
     })
     .iter()
-        .filter_map(|row| {
-            let message = row.get("id")?.as_str()?;
-            let author = row.pointer("/author/id")?.as_str()?;
+    .filter_map(|row| {
+        let message = row.get("id")?.as_str()?;
+        let author = row.pointer("/author/id")?.as_str()?;
 
-            (snowflake(message) && snowflake(author))
-                .then(|| (message.to_owned(), author.to_owned()))
-        })
-        .collect()
+        (snowflake(message) && snowflake(author)).then(|| (message.to_owned(), author.to_owned()))
+    })
+    .collect()
 }
 
 fn rows_beside(

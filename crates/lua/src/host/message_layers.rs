@@ -335,19 +335,20 @@ pub fn on_event(envelope: &mut Value) -> bool {
     }
 }
 
-/// Draws the layers over the messages of a loaded channel, or gives nothing when none changed.
+/// Draws the layers over the messages of a loaded channel, a search or a list of pins, or gives nothing when none changed.
 pub fn on_history(body: &[u8]) -> Option<Vec<u8>> {
     if !reads_history() {
         return None;
     }
 
     settle();
-    let mut messages: Vec<Value> = serde_json::from_slice(body).ok()?;
-    let laid: Vec<(String, bool)> = messages.iter_mut().filter_map(lay_over).collect();
+    let mut answer: Value = serde_json::from_slice(body).ok()?;
+    let mut laid: Vec<(String, bool)> = Vec::new();
+    super::message_lists::visit(&mut answer, &mut |message| laid.extend(lay_over(message)));
     drawn_messages::note(laid.iter().map(|(id, changed)| (id.as_str(), *changed)));
     let changed = laid.iter().any(|(_, changed)| *changed);
 
-    changed.then(|| Value::Array(messages).to_string().into_bytes())
+    changed.then(|| answer.to_string().into_bytes())
 }
 
 /// The event to pass on when it is one of astral's own redraws, without the mark it carries.

@@ -20,6 +20,7 @@ const TRACKER_DOMAINS: [&str; 8] = [
 
 const MAX_BODY: usize = 1 << 20;
 const MAX_CONTENT: usize = 20000;
+const THREAD: &str = "thread";
 
 fn is_under(host: &str, domain: &str) -> bool {
     host == domain
@@ -112,12 +113,16 @@ pub fn outgoing_message_target(
         route.split('/').collect()
     };
 
-    if segments.len() != if create { 3 } else { 4 }
-        || segments[0] != "channels"
-        || segments[2] != "messages"
-    {
+    if segments.len() != if create { 3 } else { 4 } || segments[0] != "channels" {
         return None;
     }
+
+    let operation = match (segments[2], create) {
+        ("messages", true) => "create",
+        ("messages", false) => "edit",
+        ("threads", true) => THREAD,
+        _ => return None,
+    };
 
     let snowflake = |value: &str| {
         !value.is_empty() && value.bytes().all(|character| character.is_ascii_digit())
@@ -127,10 +132,7 @@ pub fn outgoing_message_target(
         return None;
     }
 
-    Some((
-        segments[1].to_owned(),
-        if create { "create" } else { "edit" },
-    ))
+    Some((segments[1].to_owned(), operation))
 }
 
 fn mark_staff(user: &mut Value) -> bool {
@@ -195,7 +197,14 @@ pub fn transform_message_body(
 
     let (channel, operation) = outgoing_message_target(host, path, method)?;
     let mut request: Value = serde_json::from_slice(body).ok()?;
-    let content = request.as_object()?.get("content")?.as_str()?.to_owned();
+
+    let message = if operation == THREAD {
+        request.get_mut("message")?
+    } else {
+        &mut request
+    };
+
+    let content = message.as_object()?.get("content")?.as_str()?.to_owned();
 
     if content.len() > MAX_CONTENT {
         return None;
@@ -208,7 +217,7 @@ pub fn transform_message_body(
         return None;
     }
 
-    request["content"] = Value::String(produced);
+    message["content"] = Value::String(produced);
 
     Some(request.to_string().into_bytes())
 }

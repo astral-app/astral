@@ -30,7 +30,9 @@ pub mod install;
 pub mod intents;
 pub mod keys;
 pub mod message_layers;
+mod message_lists;
 mod message_originals;
+mod message_preview;
 pub mod motion;
 pub mod nodes;
 pub mod older;
@@ -595,6 +597,7 @@ pub struct Plugin {
     pub exposed_apis: BTreeMap<String, c_int>,
     pub http_hooks: Vec<HttpHook>,
     pub message_layers: Vec<message_layers::Layer>,
+    pub send_previews: Vec<c_int>,
     pub required_hooks: Vec<required_hooks::RequiredHook>,
     pub image_rewriters: Vec<(String, c_int)>,
     pub text_transforms: Vec<c_int>,
@@ -1672,6 +1675,7 @@ fn halt(plugin: *mut Plugin) {
         lua.as_mut(),
         core::mem::take(&mut plugin_ref.media_save_handlers),
     );
+    release_all(lua.as_mut(), core::mem::take(&mut plugin_ref.send_previews));
 
     if let Some(sandbox) = plugin_ref.sandbox.take() {
         drop(unsafe { Box::from_raw(sandbox.as_ptr()) });
@@ -1707,6 +1711,7 @@ fn halt(plugin: *mut Plugin) {
     sync_insert_prefixes();
     sync_profile_tabs();
     regions::sync_regions();
+    voice::note_running_plugins();
     trace_running();
 }
 
@@ -1986,6 +1991,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         return false;
     }
 
+    voice::note_running_plugins();
     let main_span = trace::span("run main");
 
     if !call(plugin, 0, 0, "start") {

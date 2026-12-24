@@ -82,6 +82,10 @@ pub(crate) fn run_event_subscribers(event: Event, op: i64, data: Value) -> Outco
     let _held = host::lock();
 
     for plugin in host::listening_plugins(event) {
+        if !host::scopes::allows_payload(unsafe { (*plugin).identifier() }, &current) {
+            continue;
+        }
+
         for reference in wanted_by(plugin, event, &name) {
             let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
             let top = lua.top();

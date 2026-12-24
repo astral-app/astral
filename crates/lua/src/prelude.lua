@@ -49,6 +49,9 @@ local native = {
 	add_layer = astral.add_layer,
 	redraw_layers = astral.redraw_layers,
 	remove_layer = astral.remove_layer,
+	preview_send = astral.preview_send,
+	hooks_every_send = astral.hooks_every_send,
+	refusal_text = astral.refusal_text,
 }
 astral.platform_supports = nil
 astral.mark_task = nil
@@ -62,6 +65,9 @@ astral.encode_like = nil
 astral.add_layer = nil
 astral.redraw_layers = nil
 astral.remove_layer = nil
+astral.preview_send = nil
+astral.hooks_every_send = nil
+astral.refusal_text = nil
 astral.shown_string = nil
 astral.shown_ending = nil
 astral.ui.keep_origin = nil
@@ -2323,6 +2329,19 @@ if native_toasts then
 end
 
 local CHANNEL_MESSAGES = "^/api/v%d+/channels/(%d+)/messages$"
+local MESSAGE_PLACES = {
+	{ place = "chat", method = "GET", path = CHANNEL_MESSAGES },
+	{ place = "pins", method = "GET", path = "^/api/v%d+/channels/%d+/[mesag/]*pins$" },
+	{ place = "search", path = "^/api/v%d+/[%w@]+/[%w@/]*messages/search[tabs/]*$" },
+}
+local CREATE = { operation = "create", method = "POST", path = CHANNEL_MESSAGES }
+local SENDS = {
+	CREATE,
+	{ operation = "edit", method = "PATCH", path = "^/api/v%d+/channels/(%d+)/messages/(%d+)$" },
+	{ operation = "thread", method = "POST", path = "^/api/v%d+/channels/(%d+)/threads$" },
+}
+local REFUSED_STATUS = 400
+local DEEPEST_LIST = 8
 local UNSENT_ROW_DELAYS_MS = { 0, 150, 1500 }
 
 local fn encode_message(value, original)
@@ -2332,9 +2351,12 @@ end
 
 local OutgoingMessage = astral.class("OutgoingMessage")
 
-fn OutgoingMessage:init(request, message)
+fn OutgoingMessage:init(request, message, route, post)
 	self.request = request
-	self.channel_id = request.path:match(CHANNEL_MESSAGES)
+	self.post = post
+	self.operation = route.operation
+	self.preview = false
+	self.channel_id, self.message_id = request.path:match(route.path)
 	self.nonce = message.nonce != nil and tostring(message.nonce) or nil
 	self.content = message.content or ""
 end
@@ -2370,7 +2392,10 @@ fn OutgoingMessage:hold()
 end
 
 fn OutgoingMessage:changed(message)
-	return { body = encode_message(message, self.request.body) }
+	if self.post then
+		self.post.message = message
+	end
+	return { body = encode_message(self.post or message, self.request.body) }
 end
 
 fn OutgoingMessage:author()
@@ -2388,7 +2413,20 @@ fn OutgoingMessage:remove_row()
 	end
 end
 
+local fn json_answer(status, body)
+	return { status = status, headers = { ["content-type"] = "application/json" }, body = astral.json.encode(body) }
+end
+
+fn OutgoingMessage:unchanged()
+	local allowed, message = pcall(astral.discord.raw_message, self.channel_id, self.message_id)
+	return allowed and message and json_answer(200, message) or nil
+end
+
 fn OutgoingMessage:unsent()
+	if self.operation != CREATE.operation then
+		local unchanged = self.message_id and self:unchanged()
+		return unchanged or json_answer(REFUSED_STATUS, { code = 0, message = native.refusal_text() })
+	end
 	self:remove_row()
 	local message = {
 		id = self.nonce or "0",
@@ -2403,16 +2441,29 @@ fn OutgoingMessage:unsent()
 	for _, list in ipairs({ "attachments", "embeds", "mentions", "mention_roles" }) do
 		message[list] = astral.json.array()
 	end
-	return { status = 200, headers = { ["content-type"] = "application/json" }, body = astral.json.encode(message) }
+	return json_answer(200, message)
 end
 
-local fn send_hook(ask)
+local fn sent_message(body, route)
+	if type(body) != "table" then
+		return nil
+	end
+	if route.operation == "thread" then
+		return type(body.message) == "table" and body.message or nil, body
+	end
+	if route.operation == "edit" and type(body.content) != "string" then
+		return nil
+	end
+	return body
+end
+
+local fn send_hook(ask, route)
 	return fn(request)
-		local message = astral.json.decode(request.body or "")
-		if type(message) != "table" then
+		local message, post = sent_message(astral.json.decode(request.body or ""), route)
+		if not message then
 			return nil
 		end
-		local outgoing = OutgoingMessage(request, message)
+		local outgoing = OutgoingMessage(request, message, route, post)
 		local answer = ask(message, outgoing)
 		if answer == astral.net.HOLD then
 			return outgoing:hold()
@@ -2424,6 +2475,25 @@ local fn send_hook(ask)
 	end
 end
 
+local fn preview_hook(ask)
+	local fn ignore() end
+	return fn(content, channel_id)
+		local context = {
+			channel_id = channel_id,
+			operation = CREATE.operation,
+			preview = true,
+			content = content,
+			release = ignore,
+			cancel = ignore,
+		}
+		local answer = ask({ content = content }, context)
+		if answer == false then
+			return false
+		end
+		return type(answer) == "table" and type(answer.content) == "string" and answer.content or nil
+	end
+end
+
 local fn gateway_hook(ask)
 	return fn(event)
 		local message = event.data
@@ -2431,7 +2501,7 @@ local fn gateway_hook(ask)
 			return nil
 		end
 		local edited = event.type == astral.DispatchType.MessageUpdate
-		local answer = ask(message, { channel_id = message.channel_id, edited = edited, history = false })
+		local answer = ask(message, { channel_id = message.channel_id, edited = edited, history = false, place = "chat" })
 		if answer == false or type(answer) == "table" then
 			return answer
 		end
@@ -2439,31 +2509,77 @@ local fn gateway_hook(ask)
 	end
 end
 
-local fn read_messages(messages, channel_id, ask)
-	local count, kept, changed = #messages, 0, false
-	for index = 1, count do
-		local message = messages[index]
-		local answer = ask(message, { channel_id = channel_id, edited = false, history = true })
-		if answer != false then
-			kept += 1
-			messages[kept] = type(answer) == "table" and answer or message
+local is_message = |value| -> value.id != nil and type(value.content) == "string"
+local read_node
+
+local fn read_item(item, ask, depth)
+	if type(item) != "table" then
+		return item, false
+	end
+	if is_message(item) then
+		local answer = ask(item)
+		if answer == false or type(answer) == "table" then
+			return answer, true
 		end
-		changed = changed or answer == false or type(answer) == "table"
+		return item, false
+	end
+	if type(item.message) == "table" and is_message(item.message) then
+		local message, changed = read_item(item.message, ask, depth)
+		if message == false then
+			return false, true
+		end
+		item.message = message
+		return item, changed
+	end
+	if depth == 0 or #item == 0 then
+		return item, false
+	end
+	local changed = read_node(item, ask, depth - 1)
+	if #item == 0 then
+		return false, true
+	end
+	return item, changed
+end
+
+read_node = fn(node, ask, depth)
+	local changed = false
+	local count, kept = #node, 0
+	for index = 1, count do
+		local item, item_changed = read_item(node[index], ask, depth)
+		if item != false then
+			kept += 1
+			node[kept] = item
+		end
+		changed = changed or item_changed
 	end
 	for index = count, kept + 1, -1 do
-		messages[index] = nil
+		node[index] = nil
+	end
+	if count > 0 or depth == 0 then
+		return changed
+	end
+	for _, value in pairs(node) do
+		if type(value) == "table" then
+			changed = read_node(value, ask, depth - 1) or changed
+		end
 	end
 	return changed
 end
 
-local fn history_hook(ask)
+local fn history_hook(ask, place)
 	return fn(request, response)
-		local messages = response.status == 200 and astral.json.decode(response.body)
-		if type(messages) != "table" then
+		local answer = response.status == 200 and astral.json.decode(response.body)
+		if type(answer) != "table" then
 			return nil
 		end
-		local changed = read_messages(messages, request.path:match(CHANNEL_MESSAGES), ask)
-		return changed and { body = encode_message(messages, response.body) } or nil
+		local open = request.path:match("/channels/(%d+)/")
+		local changed = read_node(answer, |message| -> ask(message, {
+			channel_id = message.channel_id or open,
+			edited = false,
+			history = true,
+			place = place,
+		}), DEEPEST_LIST)
+		return changed and { body = encode_message(answer, response.body) } or nil
 	end
 end
 
@@ -2474,11 +2590,24 @@ fn astral.messages.hook(hooks)
 		error("astral.messages.hook: give a send or receive function", 2)
 	end
 	if hooks.send then
-		astral.net.intercept({ method = "POST", path = CHANNEL_MESSAGES, required = hooks.required, request = send_hook(hooks.send) })
+		local every = native.hooks_every_send()
+		for _, route in ipairs(every and SENDS or { CREATE }) do
+			astral.net.intercept({
+				method = route.method,
+				path = route.path,
+				required = hooks.required,
+				request = send_hook(hooks.send, route),
+			})
+		end
+		if every then
+			native.preview_send(preview_hook(hooks.send))
+		end
 	end
 	if hooks.receive then
 		astral.events.on(astral.Event.Gateway, gateway_hook(hooks.receive), { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
-		astral.net.intercept({ method = "GET", path = CHANNEL_MESSAGES, response = history_hook(hooks.receive) })
+		for _, shown in ipairs(MESSAGE_PLACES) do
+			astral.net.intercept({ method = shown.method, path = shown.path, response = history_hook(hooks.receive, shown.place) })
+		end
 	end
 end
 
