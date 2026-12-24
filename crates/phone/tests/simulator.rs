@@ -573,7 +573,9 @@ fn a_bots_buttons_menu_and_form_work_on_the_screen() {
     assert!(run.shows("You changed this message."));
 
     run.tap(&format!("message.component:{panel}:color"));
-    run.tap("pink");
+    let finger = [run.named("launch-pad-frame"), run.named("pink")];
+    assert!(run.simulator.touch(&finger, Touch::Tap));
+    run.tick();
     run.wait("the choice", |run| run.shows("You picked pink."));
 
     run.tap(&format!("message.component:{panel}:open-form"));

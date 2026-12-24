@@ -23,7 +23,7 @@ use crate::choices::{self, CHOICE, COMMUNITY, Outcome, Question, SHORT_CHOICE};
 use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
-use crate::laid_over::{is_laid_over, lay_over, recorded_id};
+use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::Library;
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
@@ -1286,6 +1286,11 @@ impl Simulator {
             Touch::Tap => "press",
             Touch::Hold => "longPress",
         };
+        let nodes = if self.route().is_some_and(is_laid_over) {
+            on_sheet(nodes)
+        } else {
+            nodes.to_vec()
+        };
 
         let mut dead = None;
 
@@ -1299,7 +1304,7 @@ impl Simulator {
         }
 
         for id in nodes {
-            let id = self.recorded(*id);
+            let id = self.recorded(id);
             let mut above = Vec::new();
             let Some(node) = locate(&tree, i64::from(id), &mut above) else {
                 continue;
