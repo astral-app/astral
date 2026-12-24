@@ -14,14 +14,13 @@ use astral_world::Dice;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::simulator::Simulator;
+use crate::simulator::{Moment, Simulator};
 use mutate::{Material, mutated, simpler, substitutions};
 
 const MOST_WAITING: usize = 4000;
 const MOST_SHRINKS: usize = 200;
 const MOST_PRESSES: usize = 5;
 const HOME: &str = "home";
-const CHAT: &str = "chat";
 const MOST_TICKS: usize = 4;
 const TICK_MS: f64 = 50.0;
 const SHOWN_PAIRS: usize = 4;
@@ -192,6 +191,7 @@ pub struct Hunt {
     unrepeated: usize,
     trials: usize,
     now_ms: f64,
+    start: Moment,
 }
 
 fn settings_of(plugin: &str) -> Vec<Setting> {
@@ -267,8 +267,9 @@ fn set(plugin: &str, key: &str, value: &Value) {
 }
 
 impl Hunt {
-    /// Reloads `plugin` with its branches marked. The same `seed` always hunts the same way.
-    pub fn begin(simulator: &Simulator, plugin: &str, seed: u64) -> Result<Self, String> {
+    /// Reloads `plugin` with its branches marked. The same `seed` always hunts the same way, and
+    /// every try starts from how Discord is now.
+    pub fn begin(simulator: &mut Simulator, plugin: &str, seed: u64) -> Result<Self, String> {
         {
             let _held = host::lock();
             let found = host::find(plugin).ok_or_else(|| format!("{plugin} is not installed"))?;
@@ -336,14 +337,18 @@ impl Hunt {
             unrepeated: 0,
             trials: 0,
             now_ms: simulator.now_ms(),
+            start: simulator.save_moment(),
         })
     }
 
     fn reset(&mut self, simulator: &mut Simulator) {
-        if core::mem::take(&mut self.strayed) {
+        let strayed = core::mem::take(&mut self.strayed);
+
+        if strayed {
             simulator.visit(HOME);
-            simulator.visit(CHAT);
         }
+
+        simulator.put_back(&self.start, strayed);
 
         for key in core::mem::take(&mut self.touched) {
             if let Some(setting) = self.settings.iter().find(|setting| setting.key == key) {
@@ -550,6 +555,11 @@ impl Hunt {
         }
 
         simulator.set_unseen(false);
+    }
+
+    /// Does `deeds` once from the saved moment, without counting it as a try.
+    pub fn try_out(&mut self, simulator: &mut Simulator, deeds: &[Deed]) -> Option<Failure> {
+        self.run(simulator, deeds)
     }
 
     pub fn crashes(&self) -> impl Iterator<Item = &Crash> {
