@@ -37,11 +37,13 @@ fn collect(node: Node, insertions: &mut Vec<Insertion>) {
         let bare_argument = node.parent().is_some_and(|parent| {
             parent.kind() == "arguments" && parent.start_byte() == node.start_byte()
         });
+
         let (open, close) = if bare_argument {
             ("(", "))")
         } else {
             ("", ")")
         };
+
         let start = node.start_byte();
         insertions.push(Insertion {
             at: start,

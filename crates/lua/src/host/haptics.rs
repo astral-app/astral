@@ -102,6 +102,7 @@ pub fn waveform(events: &[HapticEvent]) -> (Vec<i64>, Vec<i32>) {
         } else {
             TRANSIENT_PULSE_MS
         };
+
         let start = event.time.round() as i64;
         let end = (event.time + length).round() as i64;
         let start = start.max(cursor);
@@ -125,11 +126,13 @@ pub fn waveform(events: &[HapticEvent]) -> (Vec<i64>, Vec<i32>) {
 
 fn field(lua: &mut Lua, name: &str, fallback: f64) -> f64 {
     lua.get_field(-1, name);
+
     let value = if lua.is_number(-1) {
         lua.to_number(-1)
     } else {
         fallback
     };
+
     lua.pop(1);
 
     value

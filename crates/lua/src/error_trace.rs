@@ -44,11 +44,13 @@ impl HotLines {
 
 fn frame_line(frame: &TracedFrame) -> String {
     let place = format!("{}:{}", chunk_id(&frame.source), frame.line);
+
     let function = match &frame.name {
         Some(name) => format!("in {}", String::from_utf8_lossy(name)),
         None if frame.line_defined == 0 => "in the main chunk".to_owned(),
         None => format!("in the function at line {}", frame.line_defined),
     };
+
     let locals = frame
         .locals
         .iter()

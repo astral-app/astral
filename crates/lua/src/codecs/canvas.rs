@@ -58,11 +58,13 @@ impl Canvas {
         let width = self.width.saturating_mul(factor);
         let height = self.height.saturating_mul(factor);
         let mut scaled = Canvas::new(width, height)?;
+
         let source =
             |at: usize, full: usize, size: usize| (at as f64 / full as f64 * size as f64) as usize;
 
         for y in 0..height {
             let row = source(y, height, self.height) * self.width;
+
             for x in 0..width {
                 scaled.pixels[x + y * width] = self.pixels[row + source(x, width, self.width)];
             }
@@ -180,11 +182,13 @@ impl Canvas {
         let (size, format) = header.split_at_checked(8)?;
         let width = u32::from_be_bytes(size[..4].try_into().ok()?) as usize;
         let height = u32::from_be_bytes(size[4..].try_into().ok()?) as usize;
+
         let channels = match format {
             [8, 2, 0, 0, 0] => 3,
             [8, 3, 0, 0, 0] => 1,
             _ => return None,
         };
+
         let mut canvas = Canvas::new(width, height).ok()?;
         let mut palette: &[u8] = &[];
         let mut compressed = Vec::new();
@@ -236,6 +240,7 @@ impl Canvas {
         let Some(first) = self.pixels.first().copied() else {
             return String::new();
         };
+
         let mut back = ink.map_or(first, |ink| ink.map(|part| !part));
         let mut front = ink.unwrap_or(first);
         let (mut back_set, mut front_set) = (false, false);
@@ -250,6 +255,7 @@ impl Canvas {
 
                 if *upper != back {
                     top = true;
+
                     if *upper != front {
                         front = ink.unwrap_or(*upper);
                         front_set = false;
@@ -273,6 +279,7 @@ impl Canvas {
                     if !core::mem::replace(&mut back_set, true) {
                         set_terminal_color(&mut out, 48, back);
                     }
+
                     if !core::mem::replace(&mut front_set, true) {
                         set_terminal_color(&mut out, 38, front);
                     }
@@ -290,6 +297,7 @@ impl Canvas {
                 (back_set, front_set) = (false, false);
                 out.push_str("\x1b[m");
             }
+
             out.push('\n');
         }
 
@@ -347,6 +355,7 @@ fn unfilter(lines: &mut [u8], line: usize, channels: usize) -> Option<()> {
             let left = at.checked_sub(channels).map_or(0, |at| row[at]);
             let corner = at.checked_sub(channels).map_or(0, |at| previous[at]);
             let up = previous[at];
+
             let predicted = match *filter {
                 FILTER_NONE => 0,
                 FILTER_SUB => left,
@@ -355,6 +364,7 @@ fn unfilter(lines: &mut [u8], line: usize, channels: usize) -> Option<()> {
                 FILTER_PAETH => paeth(left, up, corner),
                 _ => return None,
             };
+
             row[at] = row[at].wrapping_add(predicted);
         }
 
@@ -388,17 +398,20 @@ fn from_png(lua: &mut Lua) -> Outcome {
 
 fn qr_option(lua: &mut Lua, field: &str) -> Result<Option<i64>, String> {
     lua.get_field(2, field);
+
     let value = if lua.is_none_or_nil(-1) {
         None
     } else {
         Some(lua.check_integer(-1)?)
     };
+
     lua.pop(1);
     Ok(value)
 }
 
 fn qr_level(lua: &mut Lua) -> Result<qrcode::EcLevel, String> {
     lua.get_field(2, "ecl");
+
     let level = if lua.is_none_or_nil(-1) {
         qrcode::EcLevel::L
     } else {
@@ -415,6 +428,7 @@ fn qr_level(lua: &mut Lua) -> Result<qrcode::EcLevel, String> {
             }
         }
     };
+
     lua.pop(1);
     Ok(level)
 }
@@ -515,6 +529,7 @@ fn to_png(lua: &mut Lua) -> Outcome {
     } else {
         lua.check_integer(2)?
     };
+
     let bytes = CANVAS
         .at(lua, 1)?
         .borrow()

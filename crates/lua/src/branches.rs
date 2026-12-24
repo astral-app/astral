@@ -28,6 +28,7 @@ const LONGEST_TRAIL: usize = 1 << 16;
 const MOST_PAIRS: usize = 32;
 const COMPARISONS: [&str; 7] = ["==", "~=", "!=", "<", "<=", ">", ">="];
 const SEARCHES: [&str; 5] = ["find", "match", "gmatch", "startswith", "contains"];
+
 const UNWRAPPABLE: [&str; 4] = [
     "variable_declaration",
     "implicit_variable_declaration",
@@ -321,6 +322,7 @@ impl Marker<'_> {
             node.child_by_field_name("left"),
             node.child_by_field_name("right"),
         );
+
         let (Some(left), Some(right)) = sides else {
             return;
         };
@@ -400,6 +402,7 @@ impl Marker<'_> {
                 (Some(id), Some("alternative")) => Some((id, false)),
                 _ => inside,
             };
+
             self.visit(child);
         }
 
@@ -419,9 +422,11 @@ fn clipped(text: &str) -> &str {
 /// Loading the same chunk again keeps its numbers.
 pub(crate) fn insertions(chunk: &str, source: &str) -> Vec<Insertion> {
     let mut guard = hunt();
+
     let Some(hunt) = guard.as_mut() else {
         return Vec::new();
     };
+
     let tree = parse(source);
 
     if tree.root_node().has_error() {
@@ -433,6 +438,7 @@ pub(crate) fn insertions(chunk: &str, source: &str) -> Vec<Insertion> {
         .get(chunk)
         .filter(|(seen, _)| seen == source)
         .map(|(_, first)| *first);
+
     let mut marker = Marker {
         source,
         chunk,
@@ -446,6 +452,7 @@ pub(crate) fn insertions(chunk: &str, source: &str) -> Vec<Insertion> {
         function: None,
         guard: None,
     };
+
     marker.visit(tree.root_node());
 
     if known.is_none() {

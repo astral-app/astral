@@ -554,6 +554,7 @@ impl Value {
     #[inline(always)]
     fn release_whole(&mut self) {
         let address = self.address();
+
         unsafe {
             match self.tag() {
                 WIDE_TAG => drop(std::mem::transmute_copy::<usize, Rc<i64>>(&address)),
@@ -667,6 +668,7 @@ impl Value {
             let Some(value) = vm.stack.get(base..base + count).and_then(&answer) else {
                 return Ok(FALLBACK);
             };
+
             vm.quick_put(base, value)?;
             Ok(1)
         })
@@ -946,6 +948,7 @@ fn escape_byte(byte: u8, next: Option<&u8>, out: &mut Vec<u8>) {
     } else {
         format!("\\{byte}")
     };
+
     out.extend_from_slice(text.as_bytes());
 }
 
@@ -955,6 +958,7 @@ fn quote_with(bytes: &[u8], keeps: impl Fn(usize) -> bool) -> Vec<u8> {
     } else {
         b"\\\n"
     };
+
     let mut out = vec![b'"'];
 
     for (at, byte) in bytes.iter().enumerate() {

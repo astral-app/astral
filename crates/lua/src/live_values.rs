@@ -16,6 +16,7 @@ const MOST_LOCALS: c_int = 200;
 const MOST_EARLIER: usize = 20;
 const LONGEST_VALUE: usize = 80;
 const TEMPORARY: char = '(';
+
 const PRIVATE: [&str; 6] = [
     "token",
     "password",
@@ -130,6 +131,7 @@ pub(crate) fn loads(chunk: &str, source: &[u8]) {
     }
 
     let mut guard = watch();
+
     let Some(watch) = guard.as_mut().filter(|watch| watch.follows(chunk)) else {
         return;
     };
@@ -187,6 +189,7 @@ fn outer_locals(lua: &mut Lua, frame: CallFrame, names: &BTreeSet<String>, found
         let Some(name) = lua.get_upvalue(function, slot) else {
             break;
         };
+
         let is_shown = names.contains(&name)
             && !lua.is_function(-1)
             && !lua.is_table(-1)
@@ -208,7 +211,9 @@ pub fn on_line(lua: &mut Lua, frame: CallFrame, info: &FrameInfo) {
     let Some(chunk) = chunk_of(&info.source) else {
         return;
     };
+
     let mut guard = watch();
+
     let Some(watch) = guard.as_mut().filter(|watch| watch.follows(&chunk)) else {
         return;
     };
@@ -216,6 +221,7 @@ pub fn on_line(lua: &mut Lua, frame: CallFrame, info: &FrameInfo) {
     let line = usize::try_from(info.current_line).unwrap_or_default();
     let function = info.line_defined;
     let depth = stack_depth(lua);
+
     let is_same =
         |frame: &Frame| frame.depth == depth && frame.function == function && frame.chunk == chunk;
 
@@ -235,9 +241,11 @@ pub fn on_line(lua: &mut Lua, frame: CallFrame, info: &FrameInfo) {
 
     watch.revision += 1;
     let revision = watch.revision;
+
     let Some(code) = watch.code.get_mut(&chunk) else {
         return;
     };
+
     let top = lua.top();
     let named = |line: usize| code.names.get(&line);
 
@@ -312,9 +320,11 @@ pub fn stop() {
 /// The lines whose values changed after revision `seen`, all of them when the plugin started since.
 pub fn changed(seen: u64) -> Value {
     let guard = watch();
+
     let Some(watch) = guard.as_ref() else {
         return json!({ "watching": false });
     };
+
     let restarted = seen < watch.began;
     let lines: Vec<Value> = watch
         .code

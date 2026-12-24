@@ -78,6 +78,7 @@ fn every_addon_still_compiles_when_marked() {
         let Ok(source) = std::fs::read_to_string(entry.path().join("main.lua")) else {
             continue;
         };
+
         let marked = origins::mark(&source);
         marked_addons += usize::from(marked != source);
         let mut sandbox = Sandbox::new(64 << 20, 40, 5000);

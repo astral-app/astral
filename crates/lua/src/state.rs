@@ -76,6 +76,7 @@ impl State {
 
     pub(crate) fn slot(&self, index: c_int) -> Option<usize> {
         let distance = index.unsigned_abs() as usize;
+
         let at = if index > 0 {
             self.frame.base + distance - 1
         } else {

@@ -476,6 +476,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("hold", api::background_hold),
             ("release", api::background_release),
             ("push_registered", api::background_push_registered),
+            ("continue", super::background_work::continue_work),
+            ("progress", super::background_work::progress),
         ],
     );
     group(

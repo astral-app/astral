@@ -868,6 +868,7 @@ fn notify_setting(plugin: *mut Plugin, key: &str, push_value: impl FnOnce(&mut L
     let Some(mut lua) = unsafe { &*plugin }.lua() else {
         return;
     };
+
     lua.get_global("astral");
     lua.get_field(-1, "on_setting");
     lua.remove(-2);
@@ -2888,6 +2889,7 @@ pub fn style_text(lua: &mut Lua) -> Outcome {
     } else {
         register_function(lua, None, usize::MAX, "", |plugin| &mut plugin.text_stylers)?
     };
+
     crate::wire::message_text::astral_wire_invalidate_transforms();
     host::refresh_decorations();
 
@@ -3164,6 +3166,7 @@ pub fn register_node_patch(lua: &mut Lua) -> Outcome {
     } else {
         (lua.reference_at(3), None)
     };
+
     plugin.node_patches.push(crate::host::NodePatch {
         prefix,
         kind,
@@ -3394,6 +3397,7 @@ const MAX_SNAP_POINTS: usize = 32;
 fn point(lua: &mut Lua, index: c_int) -> Option<[f32; 2]> {
     let mut field =
         |name: &str| crate::host::api::table_number(lua, index, name).map(|value| value as f32);
+
     let point = [field("x")?, field("y")?];
 
     point.iter().all(|value| value.is_finite()).then_some(point)
@@ -3401,11 +3405,13 @@ fn point(lua: &mut Lua, index: c_int) -> Option<[f32; 2]> {
 
 fn snap_points(lua: &mut Lua, options: c_int) -> Result<Vec<[f32; 2]>, String> {
     lua.get_field(options, "points");
+
     let count = if lua.is_table(-1) {
         usize::try_from(lua.raw_len(-1)).unwrap_or(usize::MAX)
     } else {
         0
     };
+
     let mut points = Vec::new();
 
     if (1..=MAX_SNAP_POINTS).contains(&count) {
@@ -3525,15 +3531,18 @@ fn animate_targets(
             lua.is_number(-1)
                 .then(|| crate::wire::springs::Level::Number(lua.to_number(-1) as f32))
         };
+
         lua.pop(1);
 
         let Some(level) = level else {
             lua.pop(1);
+
             let wanted = if channel.is_color() {
                 "color"
             } else {
                 "number"
             };
+
             return Err(format!("astral.ui.animate: '{name}' needs a {wanted}"));
         };
 

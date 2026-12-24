@@ -169,6 +169,13 @@ local Event = {
 	NotificationPush = "notification.push",
 }
 
+---@enum astral.BackgroundWork
+local BackgroundWork = {
+	Continued = "continued",
+	Short = "short",
+	None = "none",
+}
+
 ---@enum astral.SheetItemType
 local SheetItemType = {
 	Heading = "heading",
@@ -660,6 +667,7 @@ astral.Seam = Seam
 astral.NodeKind = NodeKind
 astral.Shape = Shape
 astral.Event = Event
+astral.BackgroundWork = BackgroundWork
 astral.SheetItemType = SheetItemType
 astral.SheetAlign = SheetAlign
 astral.SheetColor = SheetColor
@@ -1963,10 +1971,23 @@ function astral.background.push_registered() end
 ---Keeps the current background refresh slot open until `astral.background.release(token)` or the slot's deadline, for a plugin's own work during `background.refresh`. Returns nil outside a slot. Needs `background`.
 ---@return integer?
 function astral.background.hold() end
----Gives back a hold from `astral.background.hold`; returns false for a token this plugin does not hold. Needs `background`.
+---Gives back a hold from `astral.background.hold`, or ends a job from `astral.background.continue`; returns false for a token this plugin does not hold. Needs `background`.
 ---@param token integer
+---@param success? boolean false when a job failed; true by default (API 0.17.0)
 ---@return boolean
-function astral.background.release(token) end
+function astral.background.release(token, success) end
+---Keeps work the user just started running after they leave Discord, until `astral.background.release(token)`. Call it from a press. `job` gets how long it can run: `"continued"` has a system progress bar and runs as long as `astral.background.progress` moves (iOS 26 or newer, on installs whose signer kept astral's task names), `"short"` has about 30 seconds after leaving Discord, and `"none"` has no guarantee. `stopped` runs when the system or the user ends the job early. Needs `background` (API 0.17.0).
+---@param title string 1 to 128 bytes, shown beside the progress bar
+---@param job fun(kind: astral.BackgroundWork, token: integer)
+---@param stopped? fun(token: integer)
+---@return integer token
+function astral.background.continue(title, job, stopped) end
+---Moves the progress bar of a job from `astral.background.continue`; iOS ends a continued job that stops reporting. Returns false once the job has ended. Needs `background` (API 0.17.0).
+---@param token integer
+---@param fraction number 0 to 1
+---@param subtitle? string up to 256 bytes
+---@return boolean
+function astral.background.progress(token, fraction, subtitle) end
 
 astral.client = {}
 ---Discord's alternate icons that astral installed and the one in use (`current` is empty for Discord's own). Internal plugins only (`internal`).

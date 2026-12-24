@@ -45,6 +45,7 @@ fn begin(
     let plugin = me(lua);
     let callback = super::Callback::at(lua, plugin, 2);
     plugin.captures.insert(request, callback);
+
     let problem = if decision == Decision::Ask {
         let held = permission_prompt::hold(me(lua), request, move |allowed| {
             if !allowed {
@@ -79,11 +80,13 @@ pub fn photo(lua: &mut Lua) -> Outcome {
     lua.get_field(1, "facing");
     let facing = lua.opt_text(-1, "back");
     lua.pop(1);
+
     let front = match facing?.as_str() {
         "front" => true,
         "back" => false,
         _ => return Err("astral.camera.capture: facing is \"front\" or \"back\"".into()),
     };
+
     let max_side = whole_option(lua, "max_size", DEFAULT_SIDE);
 
     if !SIDES.contains(&max_side) {

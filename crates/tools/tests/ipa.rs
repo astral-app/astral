@@ -216,6 +216,7 @@ fn info_entries_are_declared_once() {
     ipa::add_info_entries(&ipa).expect("first");
     ipa::add_info_entries(&ipa).expect("second");
     let info = archive::read_plist(&read_zip(&ipa)[&entry("Info.plist")]).expect("info");
+
     let strings = |key: &str| -> Vec<String> {
         info[key]
             .as_array()
@@ -224,10 +225,11 @@ fn info_entries_are_declared_once() {
             .filter_map(|value| value.as_string().map(str::to_owned))
             .collect()
     };
+
     assert_eq!(strings("UIBackgroundModes"), ["audio", "fetch"]);
     assert_eq!(
         strings("BGTaskSchedulerPermittedIdentifiers"),
-        [ipa::BACKGROUND_TASK]
+        [ipa::BACKGROUND_TASK, ipa::CONTINUED_TASK]
     );
     assert_eq!(
         strings("NSBonjourServices"),

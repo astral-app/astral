@@ -60,10 +60,12 @@ fn run(harness: &[u8], source: &[u8]) -> String {
     EXECUTED.store(0, Ordering::Relaxed);
     BUDGET.store(TEST_BUDGET, Ordering::Relaxed);
     let hook = lua.hook(|_, _| count_instructions());
+
     let mask = HookMask {
         count: COST_GRAIN,
         lines: false,
     };
+
     lua.set_hook(&hook, mask);
 
     if !lua.load(harness, CHUNK_NAME, Mode::Text) {
@@ -649,6 +651,7 @@ fn manifest_lint(input: &str) -> Result<Value, String> {
     }
 
     let request: Request = serde_json::from_str(input).map_err(|error| error.to_string())?;
+
     let kind = match request.kind.as_str() {
         "plugin" => AddonKind::Plugin,
         "theme" => AddonKind::Theme,
@@ -876,16 +879,23 @@ unsafe extern "C" fn studio_tool(name: *const c_char, input: *const c_char) -> *
 
 mod addon_signing;
 mod ask;
+
 #[cfg(feature = "bench")]
 mod bench;
+
 mod clip;
+
 #[cfg_attr(not(feature = "preview"), allow(dead_code))]
 mod held_request;
+
 mod language_server;
+
 #[cfg(feature = "preview")]
 mod phone;
+
 #[cfg_attr(not(feature = "preview"), allow(dead_code))]
 mod phone_effects;
+
 mod qr;
 mod selector;
 mod tap_macro;

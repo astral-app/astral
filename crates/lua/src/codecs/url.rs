@@ -24,6 +24,7 @@ pub fn encode(text: &[u8]) -> Vec<u8> {
 fn hex_pair(pair: &[u8]) -> Option<u8> {
     let digit = |byte: u8| char::from(byte).to_digit(16);
     let last = digit(pair[1]);
+
     let value = match digit(pair[0]) {
         Some(first) => last.map_or(first, |last| first * 16 + last),
         None if pair[0] == b'+' => last?,

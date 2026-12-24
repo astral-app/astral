@@ -428,6 +428,9 @@ impl PhoneBridge {
                 size_permille,
                 weight,
             } => self.measure(text, size_permille, weight),
+            Request::ContinueWork { .. }
+            | Request::ReportWork { .. }
+            | Request::EndWork { .. } => Reply::Unsupported,
             Request::KeepAlive { on } => self.performed(json!({ "kind": "keepAlive", "on": on })),
             Request::CapturePhoto {
                 request,

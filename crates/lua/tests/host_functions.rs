@@ -4,6 +4,7 @@ use std::rc::Rc;
 use astral_lua::api::{
     ALL_RESULTS, Flow, HookEvent, HookMask, Mode, Outcome, REGISTRYINDEX, Type, upvalue_index,
 };
+
 use astral_lua::handle::{CallFrame, Lua, OwnedLua};
 use astral_lua::libraries;
 
@@ -156,9 +157,11 @@ fn metatables_are_made_once_by_name() {
 #[test]
 fn stack_operations_move_values() {
     let mut lua = OwnedLua::new();
+
     for value in 1..=4 {
         lua.push_integer(value);
     }
+
     lua.insert(2);
     lua.remove(1);
     let values: Vec<i64> = (1..=lua.top()).map(|index| lua.to_integer(index)).collect();
@@ -199,6 +202,7 @@ fn a_line_hook_sees_every_line_and_its_locals() {
         let HookEvent::Line(line) = event else {
             return Ok(Flow::Continue);
         };
+
         let frame = lua.frame(0).ok_or("no frame")?;
         let info = lua.frame_info(frame).ok_or("no info")?;
         assert_eq!(

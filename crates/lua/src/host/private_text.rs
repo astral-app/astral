@@ -21,6 +21,7 @@ pub fn check(lua: &Lua, url: &str, call: &str) -> Result<(), String> {
     }
 
     let host = http::url_host(url);
+
     let Some(plugin) = (unsafe { super::plugin_of(lua).as_ref() }) else {
         return Ok(());
     };

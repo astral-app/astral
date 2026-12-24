@@ -34,9 +34,11 @@ impl Lua {
     /// Pushes the metatable of the value at `index`, or pushes nothing and returns `false`.
     pub fn get_metatable(&mut self, index: c_int) -> bool {
         let value = self.held(index);
+
         let Some(meta) = self.vm().metatable(&value) else {
             return false;
         };
+
         self.push(Held::Table(meta));
 
         true

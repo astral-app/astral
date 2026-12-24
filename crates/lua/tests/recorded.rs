@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 
 use astral_lua::api::{HostFunction, Mode};
+
 use astral_lua::codecs::{
     bigint::open_bigint, buffer::open_buffer, canvas::open_canvas, crypto::open_crypto,
     open_base32, open_base58, open_base64, url::open_url, xml::open_xml,
 };
+
 use astral_lua::handle::OwnedLua;
 use astral_lua::libraries;
 
@@ -48,6 +50,7 @@ fn differing(expected: &str, actual: &str) -> Vec<String> {
             .map(|(topic, hash)| (topic.to_owned(), hash.to_owned()))
             .collect()
     };
+
     let (expected, actual) = (topics(expected), topics(actual));
     assert_eq!(expected.len(), actual.len(), "topics changed");
 

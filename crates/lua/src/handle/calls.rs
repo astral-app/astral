@@ -42,6 +42,7 @@ pub(super) fn in_frame<A, R>(
     let returned = body(&mut lua);
     let (state, vm) = lua.parts();
     let raised = core::mem::replace(&mut state.frame, outer).raised;
+
     let outcome = match (returned, raised) {
         (Err(message), _) => Err(Error::Runtime(Held::Str(
             state.text(vm, message.as_bytes()),
@@ -49,6 +50,7 @@ pub(super) fn in_frame<A, R>(
         (Ok(_), Some(error)) => Err(Error::Runtime(error)),
         (Ok(answer), None) => leave(vm, &mut state.stack, answer, base),
     };
+
     state.stack.truncate(base);
 
     outcome
@@ -192,11 +194,13 @@ impl Lua {
             self.push_function(open);
             self.push(name.clone());
             let opened = self.vm_call_one();
+
             let stored = if opened.is_nil() {
                 Held::Bool(true)
             } else {
                 opened.clone()
             };
+
             self.push(stored);
             self.raw_set(-3);
             self.push(opened);

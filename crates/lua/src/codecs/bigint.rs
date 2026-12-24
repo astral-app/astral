@@ -8,9 +8,11 @@ use crate::handle::Lua;
 
 const MAX_BITS: u64 = 1 << 20;
 const TOO_LARGE: &str = "bigint is too large";
+
 const WITNESSES: [u32; 25] = [
     2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
 ];
+
 const BIGINT: Resource<BigInt> = Resource::new("astral:bigint", "bigint");
 
 /// Reads decimal text, or `0x` and `0b` digits, with an optional leading minus.
@@ -19,6 +21,7 @@ pub fn parse(text: &[u8]) -> Result<BigInt, String> {
         Some(digits) => (true, digits),
         None => (false, text),
     };
+
     let (radix, digits) = match digits {
         [b'0', b'x' | b'X', rest @ ..] if !rest.is_empty() => (16, rest),
         [b'0', b'b' | b'B', rest @ ..] if !rest.is_empty() => (2, rest),
@@ -90,9 +93,11 @@ pub fn is_probable_prime(number: &BigInt, rounds: usize) -> bool {
 
     for prime in WITNESSES {
         let prime = BigUint::from(prime);
+
         if *number == prime {
             return true;
         }
+
         if number % &prime == BigUint::ZERO {
             return false;
         }
@@ -111,15 +116,19 @@ pub fn is_probable_prime(number: &BigInt, rounds: usize) -> bool {
         .take(rounds.clamp(1, WITNESSES.len()))
         .all(|witness| {
             let mut power = BigUint::from(*witness).modpow(&odd, number);
+
             if power == one || power == before {
                 return true;
             }
+
             for _ in 1..halvings {
                 power = &power * &power % number;
+
                 if power == before {
                     return true;
                 }
             }
+
             false
         })
 }
@@ -151,6 +160,7 @@ fn new(lua: &mut Lua) -> Outcome {
     } else {
         parse(lua.check_bytes(1)?)?
     };
+
     give(lua, value)
 }
 
@@ -256,10 +266,12 @@ fn probable_prime(lua: &mut Lua) -> Outcome {
 
 fn export(lua: &mut Lua) -> Outcome {
     let value = operand(lua, 1)?;
+
     let bytes = match value.sign() {
         Sign::NoSign => Vec::new(),
         _ => value.magnitude().to_bytes_be(),
     };
+
     let wanted = if lua.is_none_or_nil(2) {
         0
     } else {

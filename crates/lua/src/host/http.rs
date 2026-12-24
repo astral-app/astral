@@ -194,6 +194,7 @@ fn push_headers(lua: &mut Lua, headers: &[(String, String)]) {
 }
 
 const SHIELDED_PREFIXES: [&str; 3] = ["/auth/", "/oauth2/", "/users/@me/mfa/"];
+
 const SHIELDED_PATHS: [&str; 4] = [
     "/users/@me/disable",
     "/users/@me/delete",
@@ -205,6 +206,7 @@ pub fn api_path(path: &str) -> &str {
     let Some(rest) = path.strip_prefix("/api/v") else {
         return path.strip_prefix("/api").unwrap_or(path);
     };
+
     let version_end = rest
         .find('/')
         .filter(|end| rest[..*end].bytes().all(|byte| byte.is_ascii_digit()));
@@ -899,9 +901,11 @@ fn answer_autocomplete(name: &str, data: &Value, context: &CommandContext, paylo
     let Some((option, typed)) = focused_option(data.get("options").unwrap_or(&Value::Null)) else {
         return;
     };
+
     let Some((plugin, reference)) = completer(name, &option) else {
         return;
     };
+
     let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
         return;
     };

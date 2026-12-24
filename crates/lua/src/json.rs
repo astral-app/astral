@@ -145,6 +145,7 @@ fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
                     _ if loose => Some(lua.display(-2)),
                     _ => None,
                 };
+
                 let item = key.as_ref().and_then(|_| read(lua, -1, depth + 1, loose));
 
                 let (Some(key), Some(item)) = (key, item) else {
@@ -221,6 +222,7 @@ pub(crate) fn push_json_protected(lua: &mut Lua, value: &Value, depth: i32) -> b
         depth,
         marks: marks::current(),
     };
+
     lua.push_function(push_pending);
     lua.push_address(&raw const pending);
 

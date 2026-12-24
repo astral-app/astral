@@ -7,3 +7,10 @@ fn a_defer_block_is_indented_like_any_other() {
     assert_eq!(format(source), source);
     assert_eq!(format(&source.replace('\t', "")), source);
 }
+
+#[test]
+fn a_function_may_be_called_continue() {
+    let source = "local token = astral.background.continue(\"Upload\", fn(kind, held)\n\tprint(kind, held)\nend)\n\nfor index = 1, 2 do\n\tcontinue\nend\n";
+
+    assert_eq!(format(source), source);
+}

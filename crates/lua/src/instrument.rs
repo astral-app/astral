@@ -91,6 +91,7 @@ pub fn on_count(lua: &mut Lua, heap_bytes: usize, now_ms: f64) {
 
     let stack: Vec<Place> = frames.into_iter().rev().map(|(place, _)| place).collect();
     let mut guard = found();
+
     let Some(found) = guard.as_mut() else {
         return;
     };

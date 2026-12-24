@@ -1,5 +1,7 @@
 pub const IDENTIFIER: &str = "com.hammerandchisel.discord.astral-refresh";
+pub const CONTINUED_IDENTIFIER: &str = "com.hammerandchisel.discord.astral-work.*";
 const SUFFIX: &str = ".astral-refresh";
+const CONTINUED_SUFFIX: &str = ".astral-work.*";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RefreshTask {
@@ -33,6 +35,24 @@ pub fn find(permitted: &[String], bundle_id: &str, live_container: bool) -> Refr
         .map_or(RefreshTask::Unreachable, |identifier| {
             RefreshTask::Ready(identifier.clone())
         })
+}
+
+pub fn continued(
+    permitted: &[String],
+    bundle_id: &str,
+    live_container: bool,
+    request: u64,
+) -> Option<String> {
+    if live_container {
+        return None;
+    }
+
+    permitted
+        .iter()
+        .find(|identifier| {
+            identifier.ends_with(CONTINUED_SUFFIX) && is_under(identifier, bundle_id)
+        })
+        .map(|identifier| format!("{}{request}", identifier.trim_end_matches('*')))
 }
 
 pub fn renamed(identifier: &str, original_app_id: &str, bundle_id: &str) -> Option<String> {

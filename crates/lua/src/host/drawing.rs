@@ -14,6 +14,7 @@ const ANSWER_LIFETIME: Duration = Duration::from_secs(30);
 const MOST_ANSWERS: usize = 256;
 const MOST_WAITING: usize = 64;
 const DEEPEST_VALUE: usize = 8;
+
 /// Leaves the lock free for as long as a slice holds it.
 const BETWEEN_SLICES: Duration = Duration::from_millis(2);
 
@@ -143,12 +144,14 @@ impl Drawing {
     /// Keeps the answer on top of the stack. Returns whether it is a new one.
     fn remember(&mut self, lua: &mut Lua, key: (c_int, u64), edition: u64) -> bool {
         let fingerprint = fingerprint(lua, -1, DEEPEST_VALUE);
+
         let answer = Answer {
             reference: lua.reference_at(-1),
             fingerprint,
             edition,
             finished: Instant::now(),
         };
+
         let before = self.answers.insert(key, answer);
 
         if let Some(before) = &before {
@@ -231,6 +234,7 @@ pub(crate) fn call(plugin: *mut Plugin, callback: c_int, arguments: c_int, part:
     let Some(mut lua) = (unsafe { (*plugin).lua() }) else {
         return Stage::Failed;
     };
+
     let drawing = unsafe { &mut (*plugin).drawing };
     let question = drawing.was_ever_late.then(|| question(&mut lua, arguments));
     let key = question.map(|question| (callback, question));
@@ -324,15 +328,18 @@ fn go_on_later(plugin: &Plugin, callback: c_int) {
 
 fn go_on(identifier: &str, callback: c_int) {
     let _held = super::lock();
+
     let Some(plugin) = super::plugins()
         .into_iter()
         .find(|plugin| unsafe { (**plugin).running() && (**plugin).identifier() == identifier })
     else {
         return;
     };
+
     let Some(mut lua) = (unsafe { (*plugin).lua() }) else {
         return;
     };
+
     let top = lua.top();
     run_slice(plugin, &mut lua, callback);
 
@@ -346,6 +353,7 @@ fn run_slice(plugin: *mut Plugin, lua: &mut Lua, callback: c_int) {
     let Some(backlog) = (unsafe { (*plugin).drawing.backlogs.get_mut(&callback) }) else {
         return;
     };
+
     let part = backlog.part;
 
     let (question, marks, started, ran) = if let Some(call) = backlog.paused.take() {
@@ -411,6 +419,7 @@ fn run_slice(plugin: *mut Plugin, lua: &mut Lua, callback: c_int) {
 /// Goes on with what is left, or shows what is new.
 fn settle(plugin: *mut Plugin, callback: c_int) {
     let plugin = unsafe { &mut *plugin };
+
     let Some(backlog) = plugin.drawing.backlogs.get(&callback) else {
         return;
     };

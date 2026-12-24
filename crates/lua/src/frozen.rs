@@ -31,6 +31,7 @@ impl Frozen {
             Value::Object(fields) => fields.keys().map(|key| key.len() + 32).sum::<usize>() + 16,
             _ => 16,
         };
+
         *budget = budget.checked_sub(cost).ok_or(TooLarge)?;
 
         Ok(match value {
@@ -79,6 +80,7 @@ impl Frozen {
         let Frozen::Map(entries) = self else {
             return None;
         };
+
         let position = entries
             .binary_search_by(|(name, _)| name.as_str().cmp(key))
             .ok()?;
@@ -174,10 +176,12 @@ fn index(lua: &mut Lua) -> Outcome {
 
 fn length(lua: &mut Lua) -> Outcome {
     let view = checked_view(lua, 1)?;
+
     let count = match view.node() {
         Frozen::List(items) => items.len(),
         _ => 0,
     };
+
     lua.push_integer(i64::try_from(count).unwrap_or(i64::MAX));
 
     Ok(1)
@@ -221,6 +225,7 @@ fn next(lua: &mut Lua) -> Outcome {
         Some(name) => lua.push_str(name),
         None => lua.push_integer(number),
     }
+
     push_node(lua, &view.root, item);
 
     Ok(2)
@@ -241,11 +246,13 @@ fn new_index(_: &mut Lua) -> Outcome {
 
 fn describe(lua: &mut Lua) -> Outcome {
     let view = checked_view(lua, 1)?;
+
     let label = match view.node() {
         Frozen::List(items) => format!("astral.data view (list of {})", items.len()),
         Frozen::Map(entries) => format!("astral.data view ({} fields)", entries.len()),
         _ => "astral.data view".to_owned(),
     };
+
     lua.push_str(&label);
 
     Ok(1)

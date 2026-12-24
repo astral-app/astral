@@ -13,6 +13,7 @@ fn answer(source: &str) -> Result<Option<String>, String> {
     let failed = sandbox
         .load_source(source.as_bytes(), b"probe")
         .or_else(|| sandbox.call(0, 1));
+
     match failed {
         Some(error) => Err(String::from_utf8_lossy(&error).into_owned()),
         None => Ok(sandbox.lua().text(-1)),
@@ -124,9 +125,11 @@ fn every_addon_compiles() {
 
     for entry in std::fs::read_dir(addons).expect("the addons").flatten() {
         let path = entry.path().join("main.lua");
+
         let Ok(source) = std::fs::read_to_string(&path) else {
             continue;
         };
+
         let marked = branches::mark(&path.display().to_string(), &source);
         marked_addons += usize::from(marked != source);
         let mut sandbox = Sandbox::new(64 << 20, 40, 5000);
@@ -217,8 +220,10 @@ fn callbacks_given_to_the_api_are_listed() {
         .into_iter()
         .map(|handler| (handler.line, handler.call, handler.subject))
         .collect();
+
     let named =
         |line: usize, call: &str, subject: &str| (line, call.to_owned(), subject.to_owned());
+
     assert_eq!(
         listed,
         [

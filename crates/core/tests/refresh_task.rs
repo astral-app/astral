@@ -1,4 +1,6 @@
-use astral_core::support::refresh_task::{IDENTIFIER, RefreshTask, find, renamed};
+use astral_core::support::refresh_task::{
+    CONTINUED_IDENTIFIER, IDENTIFIER, RefreshTask, continued, find, renamed,
+};
 
 const DISCORD: &str = "com.hammerandchisel.discord";
 
@@ -59,6 +61,29 @@ fn renames_only_tasks_under_the_old_app() {
     );
     assert_eq!(
         renamed("com.other.task", DISCORD, "dev.example.discord"),
+        None
+    );
+}
+
+#[test]
+fn continued_work_gets_its_own_name_under_the_app() {
+    let team = "com.hammerandchisel.discord.TEAM";
+    let declared = permitted(&[IDENTIFIER, CONTINUED_IDENTIFIER]);
+    let renamed_by_signer =
+        permitted(&[&renamed(CONTINUED_IDENTIFIER, DISCORD, team).expect("renamed")]);
+
+    assert_eq!(
+        continued(&declared, DISCORD, false, 7).as_deref(),
+        Some("com.hammerandchisel.discord.astral-work.7")
+    );
+    assert_eq!(
+        continued(&renamed_by_signer, team, false, 8).as_deref(),
+        Some("com.hammerandchisel.discord.TEAM.astral-work.8")
+    );
+    assert_eq!(continued(&declared, team, false, 7), None);
+    assert_eq!(continued(&declared, DISCORD, true, 7), None);
+    assert_eq!(
+        continued(&permitted(&[IDENTIFIER]), DISCORD, false, 7),
         None
     );
 }

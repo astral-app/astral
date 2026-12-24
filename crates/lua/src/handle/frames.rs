@@ -56,6 +56,7 @@ impl Lua {
 
     pub fn frame(&mut self, level: c_int) -> Option<CallFrame> {
         let level = usize::try_from(level).ok()?;
+
         let level = if self.state().frame.kind == FrameKind::Function {
             let Some(level) = level.checked_sub(1) else {
                 return Some(CallFrame::Host);
@@ -87,9 +88,11 @@ impl Lua {
         let CallFrame::Plugin(level) = frame else {
             return false;
         };
+
         let Some(function) = self.vm().frame_function(level) else {
             return false;
         };
+
         self.push(function);
 
         true
@@ -100,6 +103,7 @@ impl Lua {
         let (CallFrame::Plugin(level), 1..) = (frame, slot) else {
             return None;
         };
+
         let (name, value) = self.vm().frame_local(level, count_of(slot))?;
         self.push(value);
 
@@ -110,9 +114,11 @@ impl Lua {
     /// nothing and returns `None`.
     pub fn get_upvalue(&mut self, function: c_int, slot: c_int) -> Option<String> {
         let function = self.held(function);
+
         let Kind::Lua(closure) = function.kind() else {
             return None;
         };
+
         let (name, value) = self.vm().upvalue(&closure, count_of(slot))?;
         self.push(value);
 
@@ -122,9 +128,11 @@ impl Lua {
     /// Pops a value into upvalue `slot` of the function at `function`.
     pub fn set_upvalue(&mut self, function: c_int, slot: c_int) -> bool {
         let function = self.held(function);
+
         let Kind::Lua(closure) = function.kind() else {
             return false;
         };
+
         let slot = count_of(slot);
 
         if self.vm().upvalue(&closure, slot).is_none() {

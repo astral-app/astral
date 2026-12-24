@@ -140,6 +140,20 @@ pub enum Request<'a> {
     KeepAlive {
         on: bool,
     },
+    ContinueWork {
+        request: u64,
+        title: &'a str,
+    },
+    ReportWork {
+        request: u64,
+        title: &'a str,
+        permille: i64,
+        subtitle: &'a str,
+    },
+    EndWork {
+        request: u64,
+        success: bool,
+    },
     OfferPick {
         name: &'a str,
         data: &'a [u8],

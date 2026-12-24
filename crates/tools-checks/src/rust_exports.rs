@@ -2,6 +2,7 @@ use astral_tools_build::problems;
 use astral_tools_build::repo;
 
 const EXPORTS: [&str; 2] = ["#[unsafe(no_mangle)]", "#[unsafe(export_name"];
+
 const ENTRY_POINTS: [&str; 7] = [
     "crates/catalog/",
     "crates/pluto-vm/src/wasm.rs",

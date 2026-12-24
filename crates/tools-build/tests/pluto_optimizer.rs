@@ -53,6 +53,7 @@ fn optimizer_shrinks_constant_work() {
 fn sources(folder: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
+
         if path.is_dir() {
             sources(&path, found);
         } else if path.extension().is_some_and(|extension| extension == "lua") {
@@ -66,12 +67,15 @@ fn optimized_plugins_verify() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/addons");
     let mut files = Vec::new();
     sources(&root, &mut files);
+
     for path in files {
         let raw = std::fs::read(&path).unwrap();
         let source = astral_core::lua::fn_keyword::desugar(&raw);
+
         if astral_pluto::compile(&source, "=plugin").is_err() {
             continue;
         }
+
         let optimized = astral_pluto::compile_optimized(&source, "=plugin")
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         assert_eq!(

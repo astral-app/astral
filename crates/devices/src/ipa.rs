@@ -164,6 +164,7 @@ pub fn add_url_scheme(ipa_path: &Path, scheme: &str) -> Result<(), String> {
 }
 
 pub const BACKGROUND_TASK: &str = astral_base::refresh_task::IDENTIFIER;
+pub const CONTINUED_TASK: &str = astral_base::refresh_task::CONTINUED_IDENTIFIER;
 pub const PERMITTED_TASKS: &str = "BGTaskSchedulerPermittedIdentifiers";
 const BACKGROUND_FETCH_MODE: &str = "fetch";
 const LOCAL_NETWORK_USAGE: &str = "astral finds the addon studio's dev bridge on your network.";
@@ -197,7 +198,9 @@ pub fn add_info_entries(ipa_path: &Path) -> Result<(), String> {
     let info_path = format!("{app}Info.plist");
     let data = ipa.read(&info_path)?;
     let mut info = archive::read_plist(&data)?;
-    let task_added = push_missing(&mut info, PERMITTED_TASKS, BACKGROUND_TASK);
+    let refresh_added = push_missing(&mut info, PERMITTED_TASKS, BACKGROUND_TASK);
+    let work_added = push_missing(&mut info, PERMITTED_TASKS, CONTINUED_TASK);
+    let task_added = refresh_added || work_added;
     let mode_added = push_missing(&mut info, "UIBackgroundModes", BACKGROUND_FETCH_MODE);
     let bonjour_added = push_missing(
         &mut info,
@@ -570,6 +573,7 @@ pub fn build(
 
     let work = repo::scratch()?;
     let extension = build_open_in_astral(&work.0, &host_app(ipa)?)?;
+
     let source = Source {
         ipa,
         deb,

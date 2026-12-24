@@ -148,6 +148,7 @@ impl Lua {
     pub fn set_top(&mut self, index: c_int) {
         let state = self.state_mut();
         let base = state.frame.base;
+
         let length = if index >= 0 {
             base + count_of(index)
         } else {
@@ -155,6 +156,7 @@ impl Lua {
                 .saturating_sub(index.unsigned_abs() as usize)
                 .max(base)
         };
+
         state.stack.resize(length, Held::Nil);
     }
 
@@ -248,6 +250,7 @@ impl Lua {
     /// Any value rendered the way Lua's `tostring` does, `__tostring` included.
     pub fn display(&mut self, index: c_int) -> String {
         let value = self.held(index);
+
         let text = match self.vm().tostring(&value) {
             Ok(text) => text,
             Err(error) => {
@@ -452,6 +455,7 @@ impl Lua {
         let state = self.state_mut();
         let table = state.table(index);
         let key = state.pop();
+
         let Some(table) = table else {
             return false;
         };
@@ -499,6 +503,7 @@ impl Lua {
         let Some(registry) = state.table(REGISTRYINDEX) else {
             return NOREF;
         };
+
         let reference = state.take_reference();
         let _ = registry
             .borrow_mut()

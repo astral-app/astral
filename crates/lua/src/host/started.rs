@@ -51,9 +51,11 @@ impl Callback {
 fn running_line(lua: &mut Lua) -> Option<String> {
     for level in 0..MAX_FRAMES {
         let frame = lua.frame(level)?;
+
         let Some(info) = lua.frame_info(frame).filter(|info| info.current_line > 0) else {
             continue;
         };
+
         let source = chunk_id(&info.source);
 
         if !OWN_CHUNKS.contains(&source.as_str()) {

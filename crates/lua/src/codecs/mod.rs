@@ -67,6 +67,7 @@ fn base32_decode(lua: &mut Lua) -> Outcome {
 
 fn base58_encode(lua: &mut Lua) -> Outcome {
     let data = lua.check_bytes(1)?;
+
     let encoded = if flag(lua, false) {
         base58::encode_with_padding(data)
     } else {

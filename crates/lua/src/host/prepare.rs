@@ -16,6 +16,7 @@ static PREPARED: Mutex<BTreeMap<String, Prepared>> = Mutex::new(BTreeMap::new())
 struct Owner(*mut Plugin);
 
 unsafe impl Send for Owner {}
+
 unsafe impl Sync for Owner {}
 
 pub(crate) struct Job {

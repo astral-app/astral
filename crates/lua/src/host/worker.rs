@@ -1,8 +1,11 @@
 use core::ffi::c_int;
 use std::collections::BTreeMap;
+
 #[cfg(not(target_os = "wasi"))]
 use std::sync::LazyLock;
+
 use std::sync::Mutex;
+
 #[cfg(not(target_os = "wasi"))]
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -16,6 +19,7 @@ use crate::sandbox::Sandbox;
 
 #[cfg(not(target_os = "wasi"))]
 const THREADS: usize = 2;
+
 const MAX_PENDING: usize = 16;
 const MAX_FUNCTION_BYTES: usize = 256 << 10;
 const MEMORY: usize = 64 << 20;
@@ -33,6 +37,7 @@ struct Job {
 
 #[cfg(not(target_os = "wasi"))]
 static QUEUE: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(start_pool);
+
 static PENDING: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
 static PAUSED: Mutex<bool> = Mutex::new(false);
 static RESUMED: std::sync::Condvar = std::sync::Condvar::new();
@@ -92,9 +97,11 @@ fn serve(receiver: &Mutex<Receiver<Job>>) {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             receiver.recv()
         };
+
         let Ok(job) = job else {
             return;
         };
+
         wait_while_paused();
         complete(&job);
     }
@@ -203,11 +210,13 @@ fn run_in(sandbox: &mut Sandbox, function: &[u8], arguments: &Value) -> Result<V
     }
 
     let lua = sandbox.lua();
+
     let result = if lua.kind(-1) == lua::Type::Nil {
         Some(Value::Null)
     } else {
         lua.to_json(-1, TOP_LEVEL)
     };
+
     lua.pop(1);
 
     result.ok_or_else(|| "the worker returned a value that isn't plain data".to_owned())
@@ -236,14 +245,17 @@ fn install_shared_data(sandbox: &mut Sandbox, owner: &str) {
 fn finish(request: u64, owner: &str, result: Result<Value, String>) {
     release(owner);
     let _held = lock();
+
     let Some((plugin, callback)) =
         super::take_callback(|plugin| plugin.network_requests.remove(&request))
     else {
         return;
     };
+
     let Some(mut lua) = super::running_callback(plugin, callback.reference, true) else {
         return;
     };
+
     let delivered = match result {
         Ok(value) => json!([value, Value::Null]),
         Err(error) => json!([Value::Null, error]),
@@ -264,6 +276,7 @@ fn finish(request: u64, owner: &str, result: Result<Value, String>) {
 pub fn run(lua: &mut Lua) -> Outcome {
     lua.check_type(1, lua::Type::Function)?;
     lua.check_type(3, lua::Type::Function)?;
+
     let arguments = if lua.kind(2) == lua::Type::Nil {
         Value::Null
     } else {
@@ -271,6 +284,7 @@ pub fn run(lua: &mut Lua) -> Outcome {
             "astral.worker.run: arguments must be plain data (tables, strings, numbers, booleans)",
         )?
     };
+
     let function = dumped(lua, 1)?;
     let owner = super::identifier_of(lua);
 
@@ -281,6 +295,7 @@ pub fn run(lua: &mut Lua) -> Outcome {
     }
 
     let request = super::start_callback(lua, 3);
+
     let job = Job {
         request,
         owner: owner.clone(),

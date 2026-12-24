@@ -175,6 +175,7 @@ pub fn view_event(target: &ViewTarget, event: &str, payload: &Value) -> bool {
             .is_some_and(|wanted| wanted.name == event)
             && entry.covers(target.identifier, target.kind)
     };
+
     let channel = crate::wire::ids::current_channel();
     let message = crate::wire::patch::message_of_identifier(target.identifier.as_bytes());
 

@@ -149,13 +149,16 @@ fn visit(
             if walk.first_visit(lua.identity(index)) {
                 walk.count("function", FUNCTION_BYTES);
             }
+
             FUNCTION_BYTES
         }
         lua::Type::Userdata => {
             let bytes = USERDATA_BYTES + lua.raw_len(index);
+
             if walk.first_visit(lua.identity(index)) {
                 walk.count("userdata", bytes);
             }
+
             bytes
         }
         lua::Type::Table => {
@@ -164,6 +167,7 @@ fn visit(
                 lua.raw_set_index(queue.index, queue.paths.len() as lua::Integer + 1);
                 queue.paths.push((path.to_owned(), depth));
             }
+
             0
         }
         _ => 0,
@@ -195,6 +199,7 @@ fn table(
             Some(name) if depth < DEEPEST_PATH => child_path(path, &name),
             _ => format!("{path}[…]"),
         };
+
         bytes += visit(walk, queue, lua, -1, &child, depth + 1);
         lua.pop(1);
     }
@@ -214,10 +219,12 @@ fn table(
 
 fn walk_from_globals(walk: &mut Walk, lua: &mut Lua) {
     lua.new_table();
+
     let mut queue = Queue {
         index: lua.top(),
         paths: Vec::new(),
     };
+
     lua.raw_get_index(lua::REGISTRYINDEX, lua::GLOBALS);
     walk.first_visit(lua.identity(-1));
     lua.raw_set_index(queue.index, 1);

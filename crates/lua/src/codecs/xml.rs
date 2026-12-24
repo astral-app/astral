@@ -7,6 +7,7 @@ const PARSE_DEPTH: usize = 200;
 const ENCODE_DEPTH: usize = 200;
 const INDENT: usize = 4;
 const TOO_DEEP: &str = "xml is nested too deeply";
+
 const VOID_TAGS: [&[u8]; 15] = [
     b"area", b"base", b"br", b"col", b"embed", b"hr", b"img", b"input", b"keygen", b"link",
     b"meta", b"param", b"source", b"track", b"wbr",
@@ -153,10 +154,12 @@ impl Parser<'_> {
                 self.at += 1;
                 let value = self.attribute_value()?;
                 let name = core::mem::take(&mut name);
+
                 match value {
                     Some(value) => tag.attributes.push((name, value)),
                     None => self.bare_attribute(tag, name),
                 }
+
                 continue;
             }
 
@@ -213,6 +216,7 @@ impl Parser<'_> {
             self.at = self.text.len();
             return Ok(None);
         };
+
         let mut tag = Tag {
             name,
             ..Tag::default()
@@ -346,6 +350,7 @@ fn encode_tag(tag: &Tag, pretty: bool, depth: usize, out: &mut Vec<u8>) {
 
     for child in &tag.children {
         new_line(out, depth + 1);
+
         match child {
             Node::Tag(tag) => encode_tag(tag, pretty, depth + 1, out),
             Node::Text(text) => escape(text, out),
@@ -384,6 +389,7 @@ fn read_node(lua: &mut Lua, depth: usize) -> Result<Node, String> {
                 name: lua.check_bytes(-1)?.to_vec(),
                 ..Tag::default()
             };
+
             lua.pop(1);
 
             each_entry(lua, "attributes", |lua| {
@@ -516,6 +522,7 @@ fn decode(lua: &mut Lua) -> Outcome {
     } else {
         Mode::Xml
     };
+
     let root = parse(lua.check_bytes(1)?, mode)?;
     push_tag(lua, &root);
     Ok(1)

@@ -12,11 +12,14 @@ use crate::libraries;
 
 const BUDGET_MESSAGE: &str = "astral: plugin exceeded its instruction budget";
 const TASK_SLICE: Duration = Duration::from_millis(8);
+
 /// How long a callback may hold up a frame that Discord is drawing.
 const DRAW_SLICE: Duration = Duration::from_millis(2);
+
 /// Callbacks that draw look at the clock this many times as often, since a few calls into
 /// native code already fill their time.
 const DRAW_CHECKS: c_int = 10;
+
 const TASK_RESERVE_DIVISOR: c_int = 4;
 
 pub struct Sandbox {
@@ -102,6 +105,7 @@ fn watch_line(lua: &mut Lua) {
     let Some(frame) = lua.frame(0) else {
         return;
     };
+
     let Some(info) = lua.frame_info(frame) else {
         return;
     };
@@ -277,6 +281,7 @@ impl Sandbox {
         let Some(prelude) = prelude() else {
             return Some(b"the prelude does not compile".to_vec());
         };
+
         self.lua.load_shared(prelude);
 
         None
@@ -336,6 +341,7 @@ impl Sandbox {
             count: self.budget.instructions_between_checks().unsigned_abs(),
             lines: watches_lines(),
         };
+
         self.lua.set_hook(&self.hook, mask);
         let called = work(&mut self.lua);
         self.lua.clear_hook();

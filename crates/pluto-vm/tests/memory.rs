@@ -99,6 +99,7 @@ fn userdata_is_finalized_once_when_nothing_points_to_it() {
             let Some(Kind::Userdata(userdata)) = arguments.first().map(Value::kind) else {
                 return Ok(Vec::new());
             };
+
             seen.set(seen.get() + *userdata.object::<usize>().expect("weight"));
             Ok(Vec::new())
         }),

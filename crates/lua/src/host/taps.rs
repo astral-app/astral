@@ -24,6 +24,7 @@ fn sync_modules(taps: &[Tap]) {
             .filter(move |tap| host_taps::is_event(&tap.module) == events)
             .map(|tap| tap.number)
     };
+
     host_taps::set_modules(numbers(false));
     host_taps::set_events(numbers(true));
 }
