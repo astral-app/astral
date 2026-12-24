@@ -2937,6 +2937,53 @@ fn draw_overview() {
     }
 }
 
+const NEAR_ROWS: i32 = 3;
+
+fn selectors_describe_what_is_near(work: &Path) {
+    let root = work.join("near-host");
+    plugin(
+        &root,
+        "near",
+        &manifest("astral.near", &["ui.insert", "ui.patch"]),
+        r"
+            local AVATAR = { source = 'https://cdn.discordapp.com/avatars/' }
+            astral.state.inserted, astral.state.patched = 0, 0
+            astral.ui.insert({ id = 'message.author:', nearest = AVATAR, path = '^' }, fn()
+                astral.state.inserted += 1
+                return { type = 'text', text = 'near' }
+            end)
+            astral.ui.patch({ id = 'message.author:', around = { AVATAR, { type = 'view' } } }, fn()
+                astral.state.patched += 1
+                return { opacity = 0.5 }
+            end)
+            astral.ui.insert({ id = 'message.author:', after = { type = 'player' } }, fn()
+                error('no player is near')
+            end)
+        ",
+    );
+    start_host(&root, developer_settings(&root), None);
+    astral_core::wire::insert::astral_wire_set_node_inserter(Some(nodes::astral_lua_insert_nodes));
+    astral_core::wire::patch::astral_wire_set_node_patcher(Some(nodes::astral_lua_patch_node));
+    draw(&support::batch::Batch::chat(NEAR_ROWS));
+    assert_eq!(
+        eval(
+            "astral.near",
+            "return astral.state.inserted .. ' ' .. astral.state.patched"
+        ),
+        format!("{NEAR_ROWS} {NEAR_ROWS}")
+    );
+    assert_eq!(
+        eval(
+            "astral.near",
+            "return tostring(pcall(astral.ui.insert, { id = 'x', nearest = {} }, fn() end))"
+        ),
+        "false"
+    );
+    astral_core::wire::insert::astral_wire_set_node_inserter(None);
+    astral_core::wire::patch::astral_wire_set_node_patcher(None);
+    stop_host();
+}
+
 const DRAWN_AVATARS: i32 = 5;
 
 fn draw(batch: &support::batch::Batch) {
@@ -7034,6 +7081,7 @@ fn lua_host_scenarios() {
     revoked_permissions_take_effect_on_restart(&work);
     a_turned_off_permission_is_no_plugin_error(&work);
     a_failing_insert_never_blocks_the_draw(&work);
+    selectors_describe_what_is_near(&work);
     refreshing_one_user_draws_only_their_rows(&work);
     sensitive_permissions_ask_on_first_use(&work);
     one_answer_can_allow_every_plugin(&work);

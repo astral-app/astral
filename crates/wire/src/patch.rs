@@ -22,7 +22,7 @@ use super::properties::{self, AstralWireProperties};
 pub type NodePatcher = unsafe fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
 
 const MAX_PREFIXES: usize = 128;
-const MAX_PREFIX_LENGTH: usize = 96;
+const MAX_PREFIX_LENGTH: usize = 256;
 const PATCHED_CAPACITY: usize = 4096;
 const ORDER_SLACK: usize = 4;
 const SEEN_CAPACITY: usize = 4096;
@@ -643,9 +643,10 @@ fn path_matches(prefixes: &[Vec<u8>], identifier: &[u8]) -> Vec<(usize, Vec<u8>)
         .filter_map(|prefix| {
             let split = prefix.iter().position(|byte| *byte == PATH_SEPARATOR)?;
             let (base, path) = (&prefix[..split], &prefix[split + 1..]);
-            let valid = !path.is_empty()
+            let counted = !path.is_empty()
                 && path.len() <= MAX_PATH_STEPS
-                && path.iter().all(|step| matches!(step, b'^' | b'>' | b'+'));
+                && path.iter().all(|step| super::relative::is_step(*step));
+            let valid = counted || super::relative::is_relative(path);
             (valid && identifier.starts_with(base)).then(|| (base.len(), path.to_vec()))
         })
         .collect()
@@ -665,7 +666,7 @@ fn patch_ancestors(
     let properties = properties::current();
 
     for (prefix, path) in path_matches(&state.prefixes, identifier) {
-        let target = super::insert::follow_path(bytes, spans, span.id, &path);
+        let target = super::insert::follow_path(bytes, spans, span.id, &path, &mut Vec::new());
 
         let Some(creation) =
             (unsafe { wire_creation(spans.as_ptr(), spans.len(), target).as_ref() })

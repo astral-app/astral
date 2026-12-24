@@ -3,7 +3,7 @@ use astral_base::enums::{Align, Justify};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, VecDeque};
 
-use super::fast_map::HashMap;
+use super::fast_map::{HashMap, HashSet};
 use std::ffi::CString;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,6 +30,7 @@ use super::patch::{
 };
 
 use super::properties;
+use super::relative::{self, Elements};
 
 const GIF_CACHE_CAPACITY: usize = 512;
 const GIF_TARGET_CAPACITY: usize = 256;
@@ -162,7 +163,7 @@ const PICKER_IMAGE_SELECTOR: &[u8] = b"picker-image:";
 const PICKER_ANCESTORS: usize = 16;
 
 const MAX_PREFIXES: usize = 32;
-const MAX_PREFIX_LENGTH: usize = 96;
+const MAX_PREFIX_LENGTH: usize = 256;
 const TARGET_CAPACITY: usize = 256;
 const SEEN_CAPACITY: usize = 8192;
 const TARGET_CHILDREN: usize = 48;
@@ -298,7 +299,15 @@ struct PathBase {
     node: i32,
     identifier: Vec<u8>,
     resolved: i32,
+    searched: Vec<i32>,
     user: u64,
+}
+
+impl PathBase {
+    /// A search that found nothing is worth repeating only once something it passed has changed.
+    fn may_resolve(&self, relisted: &HashSet<i32>) -> bool {
+        self.searched.is_empty() || self.searched.iter().any(|node| relisted.contains(node))
+    }
 }
 
 #[derive(Default)]
@@ -566,7 +575,7 @@ fn remember_children(target: &mut Target, children: impl Iterator<Item = i32>) {
         .collect();
 }
 
-fn list_children(bytes: *const u8, spans: &[Span], id: i32) -> Option<Vec<i32>> {
+pub(super) fn list_children(bytes: *const u8, spans: &[Span], id: i32) -> Option<Vec<i32>> {
     let list = unsafe { wire_child_list(bytes, spans.as_ptr(), spans.len(), id).as_ref() }?;
     let data = batch_of(bytes, list);
 
@@ -577,7 +586,7 @@ fn list_children(bytes: *const u8, spans: &[Span], id: i32) -> Option<Vec<i32>> 
     )
 }
 
-fn known_children(id: i32) -> Vec<i32> {
+pub(super) fn known_children(id: i32) -> Vec<i32> {
     let mut known: *const i32 = core::ptr::null();
     let count = unsafe { wire_discord_children(id, &mut known) };
 
@@ -1589,7 +1598,8 @@ fn evaluate(
 }
 
 fn valid_steps(steps: &[u8]) -> bool {
-    !steps.is_empty() && steps.iter().all(|step| matches!(step, b'>' | b'^' | b'+'))
+    !steps.is_empty()
+        && (steps.iter().all(|step| relative::is_step(*step)) || relative::is_relative(steps))
 }
 
 fn split_path(prefix: &[u8]) -> Option<(&[u8], &[u8])> {
@@ -1608,51 +1618,25 @@ fn path_steps<'a>(prefix: &'a [u8], identifier: &[u8]) -> Option<&'a [u8]> {
     valid_steps(steps).then_some(steps)
 }
 
-fn parent_of(bytes: *const u8, spans: &[Span], node: i32) -> i32 {
-    let parent = unsafe { wire_parent_of(bytes, spans.as_ptr(), spans.len(), node) };
+/// Where the steps lead from an element that is on screen, or 0.
+pub fn resolved_from(node: i32, steps: &[u8]) -> i32 {
+    follow_path(core::ptr::null(), &[], node, steps, &mut Vec::new())
+}
 
-    if parent > 0 {
-        parent
+pub(super) fn follow_path(
+    bytes: *const u8,
+    spans: &[Span],
+    node: i32,
+    steps: &[u8],
+    searched: &mut Vec<i32>,
+) -> i32 {
+    let elements = Elements { bytes, spans };
+
+    if relative::is_relative(steps) {
+        relative::find(elements, node, steps, searched)
     } else {
-        wire_discord_parent(node)
+        elements.follow(node, steps)
     }
-}
-
-fn next_sibling(bytes: *const u8, spans: &[Span], node: i32) -> i32 {
-    let parent = parent_of(bytes, spans, node);
-
-    if parent <= 0 {
-        return 0;
-    }
-
-    let siblings = list_children(bytes, spans, parent).unwrap_or_else(|| known_children(parent));
-
-    siblings
-        .iter()
-        .position(|sibling| *sibling == node)
-        .and_then(|index| siblings.get(index + 1).copied())
-        .unwrap_or(0)
-}
-
-pub(super) fn follow_path(bytes: *const u8, spans: &[Span], mut node: i32, steps: &[u8]) -> i32 {
-    for step in steps {
-        if node <= 0 {
-            break;
-        }
-
-        node = if *step == b'^' {
-            parent_of(bytes, spans, node)
-        } else if *step == b'+' {
-            next_sibling(bytes, spans, node)
-        } else {
-            list_children(bytes, spans, node)
-                .and_then(|children| children.first().copied())
-                .or_else(|| known_children(node).first().copied())
-                .unwrap_or(0)
-        };
-    }
-
-    node
 }
 
 struct Writer<'a> {
@@ -1687,7 +1671,7 @@ fn insert_at_paths(
             continue;
         };
 
-        let resolved = follow_path(bytes, spans, base.node, steps);
+        let resolved = follow_path(bytes, spans, base.node, steps, &mut base.searched);
 
         if resolved <= 0 {
             continue;
@@ -1749,12 +1733,22 @@ fn insert_at_paths(
 
 fn resolve_paths(state: &mut State, bytes: *const u8, spans: &[Span], writer: &mut Writer) {
     let mut bases = core::mem::take(&mut state.bases);
+    let relisted: HashSet<i32> = spans
+        .iter()
+        .filter(|span| span.op != Op::Remove && span.op != Op::SetRoot)
+        .map(|span| span.id)
+        .collect();
 
     for base in &mut bases {
         if base.resolved != 0 && state.targets.contains_key(&base.resolved) {
             continue;
         }
 
+        if !base.may_resolve(&relisted) {
+            continue;
+        }
+
+        base.searched.clear();
         insert_at_paths(state, bytes, spans, base, writer);
     }
 
@@ -2109,6 +2103,7 @@ fn note_base(state: &mut State, node: i32, identifier: &[u8], user: u64) {
         node,
         identifier: identifier.to_vec(),
         resolved: 0,
+        searched: Vec::new(),
         user,
     };
 

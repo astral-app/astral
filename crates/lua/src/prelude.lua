@@ -1923,10 +1923,48 @@ local fn shown_ending(selector)
 	return selector.string and native.shown_ending(selector.string) or tostring(selector.text_suffix)
 end
 
+local CONDITION_FIELDS = { type = "t", id = "i", label = "l", text = "x", source = "s" }
+
+local RELATIVE_WAYS = { nearest = "N", around = "A", after = "F" }
+
+local fn condition(wanted)
+	local parts = {}
+	for field, mark in CONDITION_FIELDS do
+		local value = wanted[field]
+		if value != nil then
+			parts[#parts + 1] = mark .. tostring(value):gsub("%c", "")
+		end
+	end
+	if wanted.string then
+		parts[#parts + 1] = "x" .. shown_label({ string = wanted.string, label = wanted.text })
+	end
+	if #parts == 0 then
+		error("a selector's nearest, around or after names nothing", 0)
+	end
+	return table.concat(parts, "\28")
+end
+
+local fn relative_path(selector)
+	local wanted, way
+	for field, mark in RELATIVE_WAYS do
+		if selector[field] != nil then
+			wanted, way = selector[field], mark
+		end
+	end
+	if wanted == nil then
+		return selector.path
+	end
+	local conditions = {}
+	for index, one in ipairs(wanted[1] and wanted or { wanted }) do
+		conditions[index] = condition(one)
+	end
+	return way .. table.concat(conditions, "\31") .. "\29" .. (selector.path or "")
+end
+
 local fn node_selector(selector)
 	local id, kind = selector, nil
 	if type(selector) == "table" then
-		id, kind = selector.id, selector.path or selector.type
+		id, kind = selector.id, relative_path(selector) or selector.type
 		if selector.text_suffix then
 			id = $"text<:{shown_ending(selector):reverse()}"
 		elseif selector.label or selector.string then
@@ -2048,7 +2086,7 @@ end
 local fn insert_one(selector, build, on_press)
 	local id, kind, arrange = selector, nil, nil
 	if type(selector) == "table" then
-		id, kind, arrange = selector.id, selector.path or selector.type, selector.arrange
+		id, kind, arrange = selector.id, relative_path(selector) or selector.type, selector.arrange
 	end
 	return native.insert(id, kind, |node| -> insert_spec(build(wrap_node(node))), on_press and fn(node, action, value)
 		on_press(wrap_node(node), action, value)
