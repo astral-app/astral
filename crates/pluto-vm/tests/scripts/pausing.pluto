@@ -1,0 +1,46 @@
+local y = coroutine.yield
+local function run(name, f, ...)
+  local c = coroutine.create(f)
+  local give = { ... }
+  for i = 1, 30 do
+    local r = table.pack(coroutine.resume(c, table.unpack(give)))
+    for j = 1, r.n do if type(r[j]) == "table" then r[j] = "a table" end end
+    print(name, table.unpack(r, 1, r.n))
+    if coroutine.status(c) == "dead" then return end
+    give = { "r" .. i }
+  end
+end
+local function closer(name, act) return setmetatable({}, { __close = function(_, e) print("close", name, e) act() end }) end
+local nop = function() end
+run("two closers", function() local a <close> = closer("a", || -> y("a")) local b <close> = closer("b", || -> y("b")) return 1, 2 end)
+run("block", function() do local a <close> = closer("a", || -> y("a")) local b <close> = closer("b", nop) end return "after" end)
+run("error", function() local a <close> = closer("a", || -> y("a")) local b <close> = closer("b", || -> y("b")) error("boom", 0) end)
+run("caught", function() local ok, e = pcall(function() local a <close> = closer("a", || -> y("a")) error("boom", 0) end) return "caught", ok, e, y("later") end)
+run("replaced", function() local ok, e = pcall(function() local a <close> = closer("a", || -> y("a")) local b <close> = closer("b", function() y("b") error("second", 0) end) error("first", 0) end) return ok, e end)
+run("defer", function() defer y("deferred") end return "done" end)
+run("handler", function() return xpcall(function() local t = setmetatable({}, { __index = function(_, k) return y(k) end }) return t.x + 1 end, |e| -> "handled " .. e) end)
+run("native index", function() local t = setmetatable({}, { __index = y, __name = "t" }) return t.name end)
+run("native close", function() local a <close> = setmetatable({}, { __close = y }) return 5 end)
+run("newindex", function() local log = {} local t = setmetatable({}, { __newindex = function(t, k, v) rawset(t, k, y(k) .. v) end }) t.a = 1 t[1] = 2 return t.a, t[1] end)
+run("concat", function() local m = setmetatable({}, { __concat = function(a, b) return "<" .. y("c") .. ">" end }) return "x" .. 1 .. m .. "z" .. "w" end)
+run("concat error", function() local m = setmetatable({}, { __concat = function(a, b) y("c") return nil end }) return pcall(function() return "x" .. m end), pcall(function() return "x" .. "q" .. m .. "z" end) end)
+run("len", function() local m = setmetatable({}, { __len = function() return y("len") end }) return #m, -setmetatable({}, { __unm = || -> y("unm") }) end)
+run("pairs", function() local t = setmetatable({}, { __pairs = function(t) y("pairs") return next, { a = 1 }, nil end }) local out = {} for k, v in pairs(t) do out:insert(k .. v) end return table.unpack(out) end)
+run("iterator", function() local n = 0 for a in setmetatable({}, { __call = function() n += 1 return y("step") != nil and n < 3 and n or nil end }) do print("got", a) end end)
+run("yield iterator", function() for a in y do print("got", a) if a == "r2" then break end end end)
+run("pcall yield", function() return pcall(y, 1, 2) end)
+run("xpcall yield", function() return xpcall(y, print, 1) end)
+run("nested pcall", function() return pcall(pcall, pcall, y, 7) end)
+run("xpcall pcall", function() return xpcall(pcall, print, function() y(1) error("e", 0) end) end)
+run("body pcall", pcall, function(...) return y(...), 3 end, "arg")
+run("body yield", y, "first")
+run("sort", function() table.sort({ 2, 1 }, y) end)
+run("gsub", function() return pcall(string.gsub, "a", "a", function() y(1) end) end)
+run("call pcall", function() local t = setmetatable({}, { __call = function(_, a) return y(a) end }) return pcall(t, 4) end)
+run("isyieldable", function() local t = setmetatable({}, { __index = function() return coroutine.isyieldable() end }) return t.x, pcall(coroutine.isyieldable) end)
+run("top", function() local t = setmetatable({}, { __index = function(_, k) return y(k) end }) local function many() return 1, 2, 3 end return select("#", t.a, many()), { t.b, many() }:concat(",") end)
+local c = coroutine.create(function() local a <close> = closer("a", || -> y("a")) y(1) end)
+coroutine.resume(c)
+print(coroutine.close(c))
+print(coroutine.status(c))
+print(pcall(function() local a <close> = closer("main", || -> y("a")) end))

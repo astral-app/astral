@@ -448,10 +448,6 @@ fn pcall(vm: &mut Vm, mut arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             results.insert(0, Value::Bool(true));
             results
         }
-        Err(Error::Yield(_)) => vec![
-            Value::Bool(false),
-            Value::str("attempt to yield across a C-call boundary"),
-        ],
         Err(error) => vec![Value::Bool(false), error.value()],
     })
 }
@@ -707,16 +703,15 @@ fn install_coroutine(vm: &mut Vm) {
             })
         }),
     ));
-    entries.push((
-        "yield",
-        Value::native("yield", |vm, arguments| {
-            if !vm.is_yieldable() {
-                return Err(Error::message("attempt to yield from outside a coroutine"));
-            }
+    let yielder = Value::native("yield", |vm, arguments| {
+        if !vm.is_yieldable() {
+            return Err(Error::message("attempt to yield from outside a coroutine"));
+        }
 
-            Err(Error::Yield(arguments))
-        }),
-    ));
+        Err(Error::Yield(arguments))
+    });
+    vm.yielder = Some(yielder.clone());
+    entries.push(("yield", yielder));
     entries.push((
         "status",
         Value::native("status", |vm, arguments| {
@@ -866,6 +861,7 @@ pub fn install(vm: &mut Vm) {
     let handled = Value::native("xpcall", xpcall);
     vm.pcall = Some(protected.clone());
     vm.xpcall = Some(handled.clone());
+    vm.pairs = Some(vm.global("pairs"));
     vm.set_global("pcall", protected);
     vm.set_global("xpcall", handled);
     vm.set_global("unpack", Value::native("unpack", unpack));

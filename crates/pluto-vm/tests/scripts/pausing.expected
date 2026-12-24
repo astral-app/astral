@@ -1,0 +1,80 @@
+close	b	nil
+two closers	true	b
+close	a	nil
+two closers	true	a
+two closers	true	1	2
+close	b	nil
+close	a	nil
+block	true	a
+block	true	after
+close	b	boom
+error	true	b
+close	a	boom
+error	true	a
+error	false	boom
+close	a	boom
+caught	true	a
+caught	true	later
+caught	true	caught	false	boom	r2
+close	b	first
+replaced	true	b
+close	a	second
+replaced	true	a
+replaced	true	false	second
+defer	true	deferred
+defer	true	done
+handler	true	x
+handler	true	false	handled pausing.pluto:21: attempt to add a 'string' with a 'number'
+native index	true	a table	name
+native index	true	r1
+native close	true	a table
+native close	true	5
+newindex	true	a
+newindex	true	1
+newindex	true	r11	r22
+concat	true	c
+concat	true	x1<r1>
+concat error	true	c
+concat error	true	c
+concat error	true	true	false	pausing.pluto:26: attempt to concatenate a nil value
+len	true	len
+len	true	unm
+len	true	r1	r2
+pairs	true	pairs
+pairs	true	a1
+iterator	true	step
+got	1
+iterator	true	step
+got	2
+iterator	true	step
+iterator	true
+yield iterator	true	nil	nil
+got	r1
+yield iterator	true	nil	r1
+got	r2
+yield iterator	true
+pcall yield	true	1	2
+pcall yield	true	true	r1
+xpcall yield	true	1
+xpcall yield	true	true	r1
+nested pcall	true	7
+nested pcall	true	true	true	true	r1
+xpcall pcall	true	1
+xpcall pcall	true	true	false	e
+body pcall	true	arg
+body pcall	true	true	r1	3
+body yield	true	first
+body yield	true	r1
+sort	false	attempt to yield across a C-call boundary
+gsub	true	false	pausing.pluto:38: attempt to yield across a C-call boundary
+call pcall	true	4
+call pcall	true	true	r1
+isyieldable	true	true	true	true
+top	true	a
+top	true	b
+top	true	4	r2,1,2,3
+close	a	nil
+false	pausing.pluto:42: attempt to yield across a C-call boundary
+dead
+close	main	nil
+false	pausing.pluto:46: attempt to yield from outside a coroutine
