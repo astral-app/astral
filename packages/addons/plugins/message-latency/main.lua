@@ -180,7 +180,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		return nil
 	end
 	remember(tostring(data.id), record)
-	astral.ui.refresh()
+	astral.ui.refresh({ message = data.id })
 	return nil
 end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate })
 
