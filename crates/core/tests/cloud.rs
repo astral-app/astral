@@ -1,9 +1,10 @@
 use astral_core::app::cloud::account::{authorize_path, code_from};
 use astral_core::app::cloud::api::read_response;
-use astral_core::app::cloud::device::{core_settings, is_local_key};
+use astral_core::app::cloud::device::{core_settings, describe_installed, is_local_key};
 
 use astral_core::app::cloud::merge::{
-    Action, Bucket, Document, Install, Strategy, merge, plan, reconcile_base,
+    Action, Bucket, Document, Install, RemovedAddons, Strategy, keep_unexplained, mass_removal,
+    merge, plan, reconcile_base,
 };
 
 use serde_json::{Value, json};
@@ -381,4 +382,94 @@ fn reads_server_errors_by_code() {
     let offline = read_response(&json!({"status": 0, "ok": false, "body": "", "error": "offline"}))
         .expect_err("offline");
     assert_eq!(offline.message, "offline");
+}
+
+fn five_plugins() -> Document {
+    doc(
+        ["a", "b", "c", "d", "e"]
+            .map(|id| plugin(id, true))
+            .to_vec(),
+        None,
+        &json!({"a": {"color": "red"}}),
+    )
+}
+
+#[test]
+fn an_installed_addon_the_catalog_lacks_keeps_its_synced_link() {
+    let synced = five_plugins();
+    let installed = [
+        json!({"id": "a", "enabled": false}),
+        json!({"id": "local-only", "enabled": true}),
+    ];
+    let described = describe_installed("plugins", &installed, None, &json!({}), &[&synced]);
+    assert_eq!(described.installs, vec![plugin("a", false)]);
+}
+
+#[test]
+fn the_catalog_link_wins_over_the_synced_one() {
+    let catalog = json!({"plugins": [{"id": "a", "base": "https://moved.example/a/"}]});
+    let installed = [json!({"id": "a", "enabled": true})];
+    let described = describe_installed("plugins", &installed, None, &catalog, &[&five_plugins()]);
+    assert_eq!(
+        described.installs,
+        vec![plugin_at("a", true, "https://moved.example/a/")]
+    );
+}
+
+#[test]
+fn addons_that_vanished_without_an_uninstall_stay_in_the_cloud() {
+    let base = five_plugins();
+    let mut remote = five_plugins();
+    remote.addons.get_mut("plugins").expect("plugins").installs[1].enabled = false;
+    let mut local = empty();
+    keep_unexplained(&mut local, &base, &remote, &RemovedAddons::new());
+
+    for strategy in [Strategy::Merge, Strategy::Push] {
+        let planned = plan(strategy, &base, &local, &remote);
+        assert_eq!(planned.document, remote);
+        assert!(planned.actions.is_empty());
+    }
+}
+
+#[test]
+fn an_uninstalled_addon_still_leaves_the_cloud() {
+    let base = five_plugins();
+    let mut local = five_plugins();
+    local
+        .addons
+        .get_mut("plugins")
+        .expect("plugins")
+        .installs
+        .clear();
+    local.settings.clear();
+    let removed: RemovedAddons = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(|id| ("plugins".to_owned(), (*id).to_owned()))
+        .collect();
+    keep_unexplained(&mut local, &base, &base, &removed);
+    let planned = plan(Strategy::Merge, &base, &local, &base);
+    assert!(planned.document.kind("plugins").installs.is_empty());
+    assert!(planned.document.settings.is_empty());
+}
+
+#[test]
+fn an_addon_removed_on_both_sides_is_not_brought_back() {
+    let mut local = empty();
+    keep_unexplained(&mut local, &five_plugins(), &empty(), &RemovedAddons::new());
+    assert_eq!(local, empty());
+}
+
+#[test]
+fn a_cloud_that_lost_most_addons_is_a_mass_removal() {
+    let local = five_plugins();
+    let emptied = merge(&local, &local, &empty());
+    assert_eq!(mass_removal(&local, &emptied.actions), Some(5));
+
+    let trimmed_cloud = doc(
+        vec![plugin("a", true), plugin("b", true), plugin("c", true)],
+        None,
+        &json!({}),
+    );
+    let trimmed = merge(&local, &local, &trimmed_cloud);
+    assert_eq!(mass_removal(&local, &trimmed.actions), None);
 }
