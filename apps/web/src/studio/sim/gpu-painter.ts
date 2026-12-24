@@ -2,6 +2,7 @@ import { untrack } from 'solid-js';
 
 import type { Drawing, PhoenixFrame } from '~/studio/engine/preview';
 import { engine } from '~/studio/engine/engine';
+import type { ToolName } from '~/studio/engine/pluto';
 
 import initPainter, { Gpu } from '../../../../../target/studio/painter.js';
 import { directionOf, inDirection, screenDirection } from './direction';
@@ -97,7 +98,7 @@ async function openGpu(): Promise<Gpu | undefined> {
 	const restoreRequests = dropUnknownLimits();
 
 	const gpu = await Gpu.open(
-		(name: string, input: string) => engine.reply(name, input),
+		(name: string, input: string) => engine.reply(name as ToolName, input),
 		sourceOf,
 		(message: string) => console.error('Failed to paint the phone with WebGPU:', message),
 		() => {

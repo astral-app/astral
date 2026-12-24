@@ -1,6 +1,13 @@
 import { engine } from '~/studio/engine/engine';
+import type { Edit } from '~/studio/engine/rust/lint-flow-edit.gen';
+import type { Choice, Input, ScopeValue } from '~/studio/engine/rust/lint-flow-model.gen';
+import type {
+	Group as PaletteGroup,
+	Item as PaletteItem,
+} from '~/studio/engine/rust/lint-flow-palette.gen';
 
-export type Choice = { label: string; code: string };
+export type { Choice, Edit, Input, PaletteGroup, PaletteItem, ScopeValue };
+
 export type Missing = {
 	label: string;
 	note: string;
@@ -37,8 +44,6 @@ export type FieldView = {
 	missing: Missing[];
 	removable: boolean;
 };
-export type ScopeValue = { label: string; code: string };
-export type Input = { name: string; label: string; kind: string };
 export type Branch = {
 	label: string;
 	block: string;
@@ -70,36 +75,13 @@ export type Lane = {
 	code: string;
 };
 export type Flow = { lanes: Lane[] };
-export type PaletteItem = {
-	title: string;
-	description: string;
-	lua: string;
-	trigger: boolean;
-	custom: boolean;
-};
-export type PaletteGroup = { name: string; items: PaletteItem[] };
-
-export type Edit =
-	| { op: 'set'; pointer: string; lua: string }
-	| { op: 'text'; pointer: string; text: string }
-	| { op: 'name'; pointer: string; name: string }
-	| { op: 'insert'; block: string; index: number; lua: string }
-	| { op: 'field'; pointer: string; lua: string }
-	| { op: 'argument'; pointer: string; lua: string }
-	| { op: 'remove'; pointer: string }
-	| { op: 'unwrap'; pointer: string }
-	| { op: 'move'; pointer: string; block: string; index: number }
-	| { op: 'replace'; pointer: string; lua: string }
-	| { op: 'otherwise'; pointer: string }
-	| { op: 'or_if'; pointer: string };
-
 /**
  * Reads a plugin into the lanes and steps the Flow editor draws.
  * @param source The plugin source.
  * @returns The flow.
  */
 export function readFlow(source: string): Flow {
-	return engine.tool<Flow>('flow_read', source);
+	return engine.tool('flow_read', source) as Flow;
 }
 
 /**
@@ -109,7 +91,7 @@ export function readFlow(source: string): Flow {
  * @returns The edited source.
  */
 export function applyEdits(source: string, edits: Edit[]): string {
-	return engine.tool<string>('flow_apply', JSON.stringify({ source, edits }));
+	return engine.tool('flow_apply', { source, edits });
 }
 
 let cachedPalette: PaletteGroup[] | undefined;
@@ -119,7 +101,7 @@ let cachedPalette: PaletteGroup[] | undefined;
  * @returns The palette.
  */
 export function flowPalette(): PaletteGroup[] {
-	cachedPalette ??= engine.tool<PaletteGroup[]>('flow_palette', 'null');
+	cachedPalette ??= engine.tool('flow_palette', null);
 
 	return cachedPalette;
 }

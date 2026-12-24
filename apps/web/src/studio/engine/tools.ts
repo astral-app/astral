@@ -1,6 +1,14 @@
-import type { JsonValue } from '~/json';
+import type { JsonObject, JsonValue } from '~/json';
 
 import { engine, takePrinted } from './engine';
+import type { StageCost } from './rust/lint-costs.gen';
+import type { Line as DiffLine } from './rust/lint-diff.gen';
+import type { SyncStep } from './rust/lint-repo-sync.gen';
+import type { SignatureMessage } from './rust/studio-addon-signing.gen';
+import type { SelectorCalls } from './rust/studio-selector.gen';
+import type { RecordedTap } from './rust/studio-tap-macro.gen';
+
+export type { DiffLine, RecordedTap, SelectorCalls, SignatureMessage, StageCost, SyncStep };
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -54,7 +62,7 @@ export function indentAfter(textBefore: string): string {
  * @returns The indent.
  */
 export function indentOf(textBefore: string, line: string): string {
-	return engine.tool('indent_of', JSON.stringify([textBefore, line]));
+	return engine.tool('indent_of', [textBefore, line]);
 }
 
 export type HighlightRun = [from: number, to: number, capture: string];
@@ -85,7 +93,7 @@ export function enumLiterals(sdk: string): EnumLiteral[] {
  * @returns The entries by path.
  */
 export function apiEntries(sdk: string): Map<string, ApiEntry> {
-	const entries = engine.tool<ApiEntry[]>('api_entries', sdk);
+	const entries = engine.tool('api_entries', sdk) as ApiEntry[];
 
 	return new Map(entries.map((entry) => [entry.path, entry]));
 }
@@ -106,7 +114,7 @@ export type OutlineSymbol = {
  * @returns The symbols with zero-based line positions.
  */
 export function outline(source: string): OutlineSymbol[] {
-	return engine.tool<OutlineSymbol[]>('outline', source);
+	return engine.tool('outline', source) as OutlineSymbol[];
 }
 
 /**
@@ -117,22 +125,17 @@ export function outline(source: string): OutlineSymbol[] {
  */
 export function lint(source: string, options: LintOptions): Problem[] {
 	const known = options.entries
-		? [...options.entries.values()].map((entry) => [entry.path, entry.kind])
+		? [...options.entries.values()].map((entry): [string, string] => [entry.path, entry.kind])
 		: null;
 
-	return engine.tool(
-		'lint',
-		JSON.stringify({
-			source,
-			entries: known,
-			literals: options.literals ?? [],
-			warnings: options.warnings ?? [],
-			error: options.error ?? null,
-		}),
-	);
+	return engine.tool('lint', {
+		source,
+		entries: known,
+		literals: options.literals ?? [],
+		warnings: options.warnings ?? [],
+		error: options.error ?? null,
+	});
 }
-
-export type SelectorCalls = { prefix: string; patch: string; insert: string };
 
 /**
  * Writes the `ui.patch` and `ui.insert` calls that target a node, cut before the parts that change per item.
@@ -141,10 +144,8 @@ export type SelectorCalls = { prefix: string; patch: string; insert: string };
  * @returns The prefix and both calls.
  */
 export function selectorCalls(id: string, kind: string): SelectorCalls {
-	return engine.tool('selector_calls', JSON.stringify({ id, kind }));
+	return engine.tool('selector_calls', { id, kind });
 }
-
-export type StageCost = { stage: string; runs: number; total_ms: number; worst_ms: number };
 
 /**
  * Places what each hook cost in the phone on the line that registered it.
@@ -153,7 +154,7 @@ export type StageCost = { stage: string; runs: number; total_ms: number; worst_m
  * @returns Info problems on the registering lines.
  */
 export function costHints(source: string, costs: StageCost[]): Problem[] {
-	return engine.tool('cost_hints', JSON.stringify({ source, costs }));
+	return engine.tool('cost_hints', { source, costs });
 }
 
 /**
@@ -162,7 +163,7 @@ export function costHints(source: string, costs: StageCost[]): Problem[] {
  * @returns The table.
  */
 export function parseToml<T = TomlTable>(text: string): T {
-	return engine.tool<T>('toml_parse', text);
+	return engine.tool('toml_parse', text) as T;
 }
 
 /**
@@ -171,10 +172,8 @@ export function parseToml<T = TomlTable>(text: string): T {
  * @returns The TOML text.
  */
 export function stringifyToml(table: TomlTable): string {
-	return engine.tool('toml_stringify', JSON.stringify(table));
+	return engine.tool('toml_stringify', table as JsonObject);
 }
-
-export type DiffLine = { change: 'same' | 'added' | 'removed'; text: string };
 
 /**
  * A line diff between two sources, from astral's Rust differ.
@@ -183,7 +182,7 @@ export type DiffLine = { change: 'same' | 'added' | 'removed'; text: string };
  * @returns Every line, marked kept, added or removed.
  */
 export function diffLines(before: string, after: string): DiffLine[] {
-	return engine.tool<DiffLine[]>('diff', JSON.stringify([before, after]));
+	return engine.tool('diff', [before, after]);
 }
 
 /**
@@ -192,7 +191,7 @@ export function diffLines(before: string, after: string): DiffLine[] {
  * @returns The SVG markup.
  */
 export function qrSvg(text: string): string {
-	return engine.tool<string>('qr', text);
+	return engine.tool('qr', text);
 }
 
 /**
@@ -202,7 +201,7 @@ export function qrSvg(text: string): string {
  * @returns The Lua table source.
  */
 export function nativeInsertLua(kind: string, props: Record<string, unknown>): string {
-	return engine.tool<string>('native_insert', JSON.stringify([kind, props]));
+	return engine.tool('native_insert', [kind, props as JsonObject]);
 }
 
 /**
@@ -211,10 +210,8 @@ export function nativeInsertLua(kind: string, props: Record<string, unknown>): s
  * @returns The blob id in hex.
  */
 export function gitBlobId(text: string): string {
-	return engine.tool<string>('git_blob_id', text);
+	return engine.tool('git_blob_id', text);
 }
-
-export type SyncStep = 'same' | 'pull' | 'push' | 'conflict';
 
 /**
  * Which way a file syncs, from the blob id both sides last agreed on.
@@ -222,10 +219,8 @@ export type SyncStep = 'same' | 'pull' | 'push' | 'conflict';
  * @returns Whether the sides already match, which side moved, or that both did.
  */
 export function syncPlan(state: { base?: string; local: string; remote?: string }): SyncStep {
-	return engine.tool<SyncStep>('sync_plan', JSON.stringify(state));
+	return engine.tool('sync_plan', state);
 }
-
-export type RecordedTap = { identifier: string; seconds_before: number };
 
 /**
  * A Lua skeleton that replays taps recorded on the paired phone through `astral.ui.press`.
@@ -233,12 +228,10 @@ export type RecordedTap = { identifier: string; seconds_before: number };
  * @returns The Lua source.
  */
 export function tapMacro(taps: RecordedTap[]): string {
-	return engine.tool<string>('tap_macro', JSON.stringify(taps));
+	return engine.tool('tap_macro', taps);
 }
 
 export type BytecodeCost = { source: number; bytecode: number; loadMs: number };
-
-type BytecodeSizes = { source: number; bytecode: number };
 
 const BYTECODE_LOADS = 64;
 
@@ -270,11 +263,11 @@ export function compile(source: string): Compiled {
 
 	try {
 		const started = performance.now();
-		const sizes = engine.tool<BytecodeSizes>('bytecode', JSON.stringify({ source, loads: 0 }));
+		const sizes = engine.tool('bytecode', { source, loads: 0 });
 		const compiled = performance.now();
 		const warnings = warningsIn(takePrinted());
 
-		engine.tool<BytecodeSizes>('bytecode', JSON.stringify({ source, loads: BYTECODE_LOADS }));
+		engine.tool('bytecode', { source, loads: BYTECODE_LOADS });
 		const loaded = performance.now();
 		const loading = loaded - compiled - (compiled - started);
 
@@ -294,7 +287,7 @@ export function compile(source: string): Compiled {
  * @returns The version.
  */
 export function apiVersion(): string {
-	return engine.tool<string>('api_version', '');
+	return engine.tool('api_version', null) ?? '';
 }
 
 /**
@@ -302,7 +295,7 @@ export function apiVersion(): string {
  * @returns The versions.
  */
 export function apiVersions(): string[] {
-	return engine.tool<string[]>('api_versions', '');
+	return engine.tool('api_versions', null);
 }
 
 /**
@@ -311,7 +304,7 @@ export function apiVersions(): string[] {
  * @returns The version.
  */
 export function neededApi(source: string): string {
-	return engine.tool<string>('api_needed', source);
+	return engine.tool('api_needed', source);
 }
 
 /**
@@ -323,7 +316,7 @@ export function neededApi(source: string): string {
  */
 export function manifestProblems(kind: string, folder: string, text: string): string[] {
 	try {
-		return engine.tool<string[]>('manifest_lint', JSON.stringify({ kind, folder, text }));
+		return engine.tool('manifest_lint', { kind, folder, text });
 	} catch {
 		// Before the engine loads there is nothing to compare against yet.
 		return [];
@@ -336,7 +329,7 @@ export function manifestProblems(kind: string, folder: string, text: string): st
  * @param height The height in pixels.
  */
 export function clipStart(width: number, height: number): void {
-	engine.tool('clip_start', JSON.stringify({ width, height }));
+	engine.tool('clip_start', { width, height });
 }
 
 /**
@@ -345,7 +338,7 @@ export function clipStart(width: number, height: number): void {
  * @param delayMs How long the frame shows.
  */
 export function clipFrame(rgba: string, delayMs: number): void {
-	engine.tool('clip_frame', JSON.stringify({ rgba, delay_ms: delayMs }));
+	engine.tool('clip_frame', { rgba, delay_ms: delayMs });
 }
 
 /**
@@ -353,10 +346,8 @@ export function clipFrame(rgba: string, delayMs: number): void {
  * @returns The GIF's bytes, base64.
  */
 export function clipFinish(): string {
-	return engine.tool<{ gif: string }>('clip_finish', '{}').gif;
+	return engine.tool('clip_finish', null).gif;
 }
-
-export type SignatureMessage = { message: string; files: Record<string, string> };
 
 /**
  * The text an addon folder's signature covers, from the files' SHA-256 digests.
@@ -364,7 +355,7 @@ export type SignatureMessage = { message: string; files: Record<string, string> 
  * @returns The message and the files it lists.
  */
 export function addonSignatureMessage(files: Record<string, string>): SignatureMessage {
-	return engine.tool('addon_signature_message', JSON.stringify({ files }));
+	return engine.tool('addon_signature_message', { files });
 }
 
 /**
@@ -374,7 +365,7 @@ export function addonSignatureMessage(files: Record<string, string>): SignatureM
  * @returns The file's TOML.
  */
 export function addonSignatureDocument(files: Record<string, string>, signature: string): string {
-	return engine.tool('addon_signature_document', JSON.stringify({ files, signature }));
+	return engine.tool('addon_signature_document', { files, signature });
 }
 
 /**
@@ -388,7 +379,7 @@ export function catalogWithAddon(change: {
 	manifest: string;
 	base: string;
 }): string {
-	return engine.tool('catalog_with_addon', JSON.stringify(change));
+	return engine.tool('catalog_with_addon', change);
 }
 
 export type LspMessage = {
@@ -405,5 +396,5 @@ export type LspMessage = {
  * @returns The replies and notifications the server wrote back, in order.
  */
 export function languageServer(message: LspMessage): LspMessage[] {
-	return engine.tool<LspMessage[]>('language_server', JSON.stringify(message));
+	return engine.tool('language_server', message) as LspMessage[];
 }

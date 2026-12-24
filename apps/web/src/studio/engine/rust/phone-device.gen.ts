@@ -1,0 +1,1 @@
+export type Device = { width?: number; height?: number; top?: number; bottom?: number; appearance?: string; theme?: string | null; android?: boolean; font_scale?: number; locale?: string; discord_version?: string; silent?: boolean };

@@ -16,17 +16,16 @@ fn replies(written: Vec<u8>) -> Vec<Value> {
     std::iter::from_fn(|| astral_lsp::framing::read_message(&mut reader)).collect()
 }
 
-pub fn answer(input: &str) -> Result<Value, String> {
-    let message: Value = serde_json::from_str(input).map_err(|error| error.to_string())?;
+pub fn answer(message: &Value) -> Result<Vec<Value>, String> {
     let mut held = SERVER
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let server = held.get_or_insert_with(|| Server::new(syntax_error, env!("CARGO_PKG_VERSION")));
     let mut written = Vec::new();
 
-    if !server.handle(&message, &mut written) {
+    if !server.handle(message, &mut written) {
         *held = None;
     }
 
-    Ok(Value::Array(replies(written)))
+    Ok(replies(written))
 }

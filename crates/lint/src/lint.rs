@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use crate::consts::constants;
 use crate::enums::{EnumLiteral, literal_findings};
@@ -20,27 +20,20 @@ const ALLOWED_FIELDS: [&str; 4] = [
 
 const SCRIPT_NAME: &str = "main.lua:";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Severity {
     Error,
     Warning,
     Info,
 }
 
-impl Severity {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Error => "error",
-            Self::Warning => "warning",
-            Self::Info => "info",
-        }
-    }
-}
-
+#[derive(Serialize)]
 pub struct Problem {
     pub line: usize,
     pub severity: Severity,
     pub message: String,
+    #[serde(skip)]
     pub fix: Option<Fix>,
 }
 
@@ -66,10 +59,6 @@ impl Problem {
         self.fix = Some(fix);
         self
     }
-
-    pub fn to_json(&self) -> Value {
-        json!({ "line": self.line, "severity": self.severity.name(), "message": self.message })
-    }
 }
 
 pub struct ApiEntries {
@@ -85,6 +74,7 @@ impl ApiEntries {
             .keys()
             .filter_map(|path| path.rsplit_once('.').map(|(parent, _)| parent.to_owned()))
             .collect();
+
         Self {
             kinds,
             parents,
@@ -397,6 +387,7 @@ fn argument_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Prob
         let Some(signature) = entries.signatures.get(&path) else {
             continue;
         };
+
         let Some(arguments) = call_arguments(source, mask, start, &path) else {
             continue;
         };

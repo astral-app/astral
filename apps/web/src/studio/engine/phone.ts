@@ -12,7 +12,11 @@ import type {
 	PhoneMessage,
 	PhoneRequest,
 } from './phone-worker';
+import type { ToolName } from './pluto';
 import type { PhoenixNode } from './preview';
+import type { NetworkName } from './network-profiles';
+import type { Input } from './rust/phone-input.gen';
+import type { Tools } from './rust/tools.gen';
 import { type FrameMailbox, openMailbox, takeFrames } from './frame-mailbox';
 
 export type { PhoneEffect, PhoneFile } from './phone-worker';
@@ -23,22 +27,7 @@ export type ScreenNode = Omit<PhoenixNode, 'children'> & { id: number; children:
 export type PhoneFrame = Omit<RawFrame, 'tree'> & { tree: ScreenNode };
 
 /** What a finger or keyboard did on the phone, or what the studio asks of it. */
-export type Happened =
-	| { kind: 'tap'; nodes: number[] }
-	| { kind: 'hold'; nodes: number[] }
-	| { kind: 'row'; nodes: number[]; twice: boolean }
-	| { kind: 'link'; node: number; link: string; text: string }
-	| { kind: 'type'; node: number; text: string }
-	| { kind: 'submit'; node: number }
-	| { kind: 'slide'; node: number; value: number }
-	| { kind: 'dismiss'; node: number }
-	| { kind: 'back' }
-	| { kind: 'reply'; message: string }
-	| { kind: 'open'; route: string }
-	| { kind: 'capture'; cut: number }
-	| { kind: 'network'; mode: string }
-	| { kind: 'theme'; theme: string; choice: string }
-	| { kind: 'system'; event: string };
+export type Happened = Exclude<Input, { kind: 'network' }> | { kind: 'network'; mode: NetworkName };
 
 export type PhoneStart = Omit<PhoneBoot, 'engine'>;
 
@@ -186,7 +175,12 @@ export class SimulatedPhone {
 
 		this.inputs.forEach((listener) => listener(happened));
 
-		return this.tool<boolean>('phone_event', happened).catch(() => false);
+		const answer =
+			happened.kind === 'network'
+				? this.ask({ kind: 'network', profile: happened.mode })
+				: this.tool('phone_event', happened);
+
+		return answer.then(Boolean).catch(() => false);
 	}
 
 	/**
@@ -205,8 +199,11 @@ export class SimulatedPhone {
 	 * @param input Its input.
 	 * @returns What it answers.
 	 */
-	tool<T>(name: string, input: JsonValue): Promise<T> {
-		return this.ask({ kind: 'tool', name, input }) as Promise<T>;
+	tool<Name extends ToolName>(
+		name: Name,
+		input: Tools[Name]['input'],
+	): Promise<Tools[Name]['reply']> {
+		return this.ask({ kind: 'tool', name, input }) as Promise<Tools[Name]['reply']>;
 	}
 
 	/**
@@ -217,11 +214,11 @@ export class SimulatedPhone {
 	 * @returns The answer.
 	 */
 	dev(method: string, route: string, body: JsonValue = null): Promise<DevAnswer> {
-		return this.tool<DevAnswer>('phone_dev', {
+		return this.tool('phone_dev', {
 			method,
 			route,
 			body: body === null ? '' : JSON.stringify(body),
-		});
+		}) as Promise<DevAnswer>;
 	}
 
 	/**
@@ -275,6 +272,7 @@ export class SimulatedPhone {
 		request:
 			| Omit<Extract<PhoneRequest, { kind: 'boot' }>, 'id'>
 			| Omit<Extract<PhoneRequest, { kind: 'tool' }>, 'id'>
+			| Omit<Extract<PhoneRequest, { kind: 'network' }>, 'id'>
 			| Omit<Extract<PhoneRequest, { kind: 'save' }>, 'id'>,
 	): Promise<JsonValue> {
 		const { worker } = this;

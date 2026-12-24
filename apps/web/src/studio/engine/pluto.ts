@@ -11,6 +11,7 @@ import {
 import type { JsonValue } from '~/json';
 
 import { monotonicMs, wallMs } from './phone-clock';
+import type { Tools } from './rust/tools.gen';
 
 const ERRNO_SUCCESS = 0;
 const ERRNO_BADF = 8;
@@ -45,10 +46,22 @@ function unwrap<T>(text: string): T {
 	return reply.value as T;
 }
 
+export type ToolName = keyof Tools;
+
+/**
+ * Writes a tool's input as the engine reads it: text as it is, anything else as JSON.
+ * @param input The input.
+ * @returns The text to pass to the engine.
+ */
+export function toolText(input: Tools[ToolName]['input']): string {
+	return typeof input === 'string' ? input : JSON.stringify(input);
+}
+
 export type Pluto = {
 	test(harness: string, source: string): string;
-	tool<T>(name: string, input: string): T;
-	reply(name: string, input: string): string;
+	tool<Name extends ToolName>(name: Name, input: Tools[Name]['input']): Tools[Name]['reply'];
+	answer(name: ToolName, input: string): JsonValue;
+	reply(name: ToolName, input: string): string;
 	loadScreen<T>(name: string, bytes: Uint8Array): T;
 	capture(): { memory: Uint8Array; fds: (Fd | undefined)[] };
 };
@@ -283,9 +296,8 @@ export async function createPluto(
 		}),
 		test: (harness, source) => call('studio_test', harness, source),
 		reply: (name, input) => call('studio_tool', name, input),
-		tool<T>(name: string, input: string): T {
-			return unwrap<T>(call('studio_tool', name, input));
-		},
+		tool: (name, input) => unwrap(call('studio_tool', name, toolText(input))),
+		answer: (name, input) => unwrap<JsonValue>(call('studio_tool', name, input)),
 		loadScreen<T>(name: string, bytes: Uint8Array): T {
 			if (!ready.studio_load_screen) {
 				throw new Error('This engine build cannot load captured screens.');

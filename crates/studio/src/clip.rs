@@ -3,8 +3,7 @@ use std::cell::RefCell;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use gif::{Encoder, Frame, Repeat};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 const QUANTIZE_SPEED: i32 = 10;
 const CENTISECOND_MS: u32 = 10;
@@ -31,7 +30,7 @@ pub struct ClipFrame {
     delay_ms: u32,
 }
 
-pub fn start(start: &ClipStart) -> Result<Value, String> {
+pub fn start(start: &ClipStart) -> Result<(), String> {
     let mut encoder = Encoder::new(Vec::new(), start.width, start.height, &[])
         .map_err(|error| format!("Failed to start the GIF: {error}"))?;
     encoder
@@ -44,10 +43,10 @@ pub fn start(start: &ClipStart) -> Result<Value, String> {
             encoder,
         });
     });
-    Ok(json!({}))
+    Ok(())
 }
 
-pub fn frame(frame: &ClipFrame) -> Result<Value, String> {
+pub fn frame(frame: &ClipFrame) -> Result<(), String> {
     let mut pixels = STANDARD
         .decode(&frame.rgba)
         .map_err(|error| format!("Failed to read a clip frame: {error}"))?;
@@ -76,11 +75,16 @@ pub fn frame(frame: &ClipFrame) -> Result<Value, String> {
             .encoder
             .write_frame(&gif_frame)
             .map_err(|error| format!("Failed to write a clip frame: {error}"))?;
-        Ok(json!({}))
+        Ok(())
     })
 }
 
-pub fn finish() -> Result<Value, String> {
+#[derive(Debug, Serialize)]
+pub struct Clip {
+    gif: String,
+}
+
+pub fn finish() -> Result<Clip, String> {
     let recording = CLIP
         .with(|clip| clip.borrow_mut().take())
         .ok_or("No clip is recording")?;
@@ -88,7 +92,10 @@ pub fn finish() -> Result<Value, String> {
         .encoder
         .into_inner()
         .map_err(|error| format!("Failed to finish the GIF: {error}"))?;
-    Ok(json!({ "gif": STANDARD.encode(bytes) }))
+
+    Ok(Clip {
+        gif: STANDARD.encode(bytes),
+    })
 }
 
 #[cfg(test)]
@@ -116,9 +123,7 @@ mod tests {
             delay_ms: 100,
         })
         .unwrap();
-        let gif = STANDARD
-            .decode(finish().unwrap()["gif"].as_str().unwrap())
-            .unwrap();
+        let gif = STANDARD.decode(finish().unwrap().gif).unwrap();
 
         let mut decoder = gif::DecodeOptions::new();
         decoder.set_color_output(gif::ColorOutput::RGBA);

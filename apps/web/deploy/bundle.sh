@@ -7,6 +7,7 @@ output="$1"
 cd "$root/apps/web"
 bun install --frozen-lockfile
 bun run build
+bun scripts/boot-phone.ts
 mkdir -p "$output"
 cp -a dist package.json bun.lock "$output/"
 bun build scripts/serve.ts --target bun --outdir "$output/scripts"

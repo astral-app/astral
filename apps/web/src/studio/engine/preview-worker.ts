@@ -2,11 +2,11 @@ import { Directory } from '@bjorn3/browser_wasi_shim';
 
 import type { JsonValue } from '~/json';
 
-import { createPluto, type Pluto } from './pluto';
+import { createPluto, type Pluto, type ToolName } from './pluto';
 
 export type PreviewRequest =
 	| { id: number; kind: 'start'; module: WebAssembly.Module }
-	| { id: number; kind: 'tool'; name: string; input: string }
+	| { id: number; kind: 'tool'; name: ToolName; input: string }
 	| { id: number; kind: 'screen'; name: string; url: string };
 
 export type PreviewMessage = { id: number; value: JsonValue } | { id: number; error: string };
@@ -51,7 +51,7 @@ async function answer(request: PreviewRequest): Promise<JsonValue> {
 			return null;
 		}
 		case 'tool': {
-			return (await ready()).tool<JsonValue>(request.name, request.input);
+			return (await ready()).answer(request.name, request.input);
 		}
 		case 'screen': {
 			return loadScreen(request.name, request.url);

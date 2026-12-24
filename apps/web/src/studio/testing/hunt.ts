@@ -1,42 +1,15 @@
 import type { SimulatedPhone } from '~/studio/engine/phone';
-import type { JsonObject, JsonValue } from '~/json';
+import type * as rust from '~/studio/engine/rust/phone-hunt.gen';
+import type { JsonObject } from '~/json';
 
 /** One thing the bug finder did to the addon. */
-export type Deed =
-	| { kind: 'gateway'; event: JsonObject }
-	| { kind: 'say'; text: string }
-	| { kind: 'setting'; key: string; value: JsonValue; free: boolean }
-	| { kind: 'timer'; nth: number }
-	| { kind: 'system'; event: string }
-	| { kind: 'link'; url: string }
-	| { kind: 'sent'; op: number; data: JsonValue }
-	| { kind: 'shown'; id: string; element: string }
-	| { kind: 'open'; route: string }
-	| { kind: 'press'; label: string; after: number; hold: boolean }
-	| { kind: 'restart' };
+export type Deed = rust.Deed;
 
-export type Crash = {
-	failure: { stage: string; message: string; chunk: string; line: number | null };
-	deeds: Deed[];
-	trial: number;
-};
+export type Crash = rust.Crash;
 
-export type MissedWay = {
-	chunk: string;
-	line: number;
-	text: string;
-	side: boolean;
-	compared: [JsonValue, JsonValue][];
-};
+export type MissedWay = rust.MissedWay;
 
-export type HuntReport = {
-	trials: number;
-	ways: number;
-	taken: number;
-	missed: MissedWay[];
-	crashes: Crash[];
-	unrepeated: number;
-};
+export type HuntReport = rust.Report;
 
 type Tools = Pick<SimulatedPhone, 'tool'>;
 
@@ -58,14 +31,17 @@ export async function hunt(
 	report: (report: HuntReport) => boolean,
 ) {
 	let goOn = report(
-		await phone.tool<HuntReport>('phone_hunt', { command: 'begin', plugin, seed }),
+		(await phone.tool('phone_hunt', { command: 'begin', plugin, seed })) as HuntReport,
 	);
 
 	let trials = 1;
 
 	while (goOn) {
 		const begun = performance.now();
-		const found = await phone.tool<HuntReport>('phone_hunt', { command: 'step', trials });
+		const found = (await phone.tool('phone_hunt', {
+			command: 'step',
+			trials,
+		})) as HuntReport;
 		const each = (performance.now() - begun) / trials;
 
 		trials = Math.max(1, Math.min(MOST_AT_ONCE, trials * 2, Math.floor(BATCH_MS / each)));
@@ -88,7 +64,7 @@ function eventDetail(event: JsonObject): string {
 export function describeDeed(deed: Deed): string {
 	switch (deed.kind) {
 		case 'gateway':
-			return `Discord sends ${String(deed.event.t)}${eventDetail(deed.event)}`;
+			return `Discord sends ${String((deed.event as JsonObject).t)}${eventDetail(deed.event as JsonObject)}`;
 		case 'say':
 			return `Send ${JSON.stringify(deed.text)}`;
 		case 'setting':

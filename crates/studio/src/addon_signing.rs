@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 
 use astral_lint::toml_json;
-use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 const MESSAGE_HEADER: &str = "astral-plugin-v2\n";
+
 const ENTRY_FIELDS: [&str; 7] = [
     "id",
     "name",
@@ -16,18 +17,18 @@ const ENTRY_FIELDS: [&str; 7] = [
 ];
 
 #[derive(Deserialize)]
-struct Digests {
+pub struct Digests {
     files: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
-struct Signed {
+pub struct Signed {
     files: BTreeMap<String, String>,
     signature: String,
 }
 
 #[derive(Deserialize)]
-struct CatalogChange {
+pub struct CatalogChange {
     index: String,
     section: String,
     manifest: String,
@@ -42,9 +43,14 @@ fn kept(files: BTreeMap<String, String>) -> BTreeMap<String, String> {
     files.into_iter().filter(|(path, _)| signed(path)).collect()
 }
 
-pub fn signature_message(input: &str) -> Result<Value, String> {
-    let Digests { files } = serde_json::from_str(input).map_err(|error| error.to_string())?;
-    let files = kept(files);
+#[derive(Debug, Serialize)]
+pub struct SignatureMessage {
+    message: String,
+    files: BTreeMap<String, String>,
+}
+
+pub fn signature_message(digests: Digests) -> Result<SignatureMessage, String> {
+    let files = kept(digests.files);
 
     if !files.contains_key("manifest.toml") {
         return Err("the folder has no manifest.toml".to_owned());
@@ -56,19 +62,18 @@ pub fn signature_message(input: &str) -> Result<Value, String> {
         message.push_str(&format!("{path} {digest}\n"));
     }
 
-    Ok(json!({ "message": message, "files": files }))
+    Ok(SignatureMessage { message, files })
 }
 
-pub fn signature_document(input: &str) -> Result<Value, String> {
-    let Signed { files, signature } =
-        serde_json::from_str(input).map_err(|error| error.to_string())?;
+pub fn signature_document(signed: Signed) -> String {
+    let Signed { files, signature } = signed;
     let mut document = format!("signature = \"{signature}\"\n\n[files]\n");
 
     for (path, digest) in kept(files) {
         document.push_str(&format!("\"{path}\" = \"{digest}\"\n"));
     }
 
-    Ok(Value::String(document))
+    document
 }
 
 fn entry(manifest: &Value, base: &str) -> Result<Value, String> {
@@ -96,20 +101,21 @@ fn entry(manifest: &Value, base: &str) -> Result<Value, String> {
     Ok(Value::Object(entry))
 }
 
-pub fn catalog_with_addon(input: &str) -> Result<Value, String> {
-    let change: CatalogChange = serde_json::from_str(input).map_err(|error| error.to_string())?;
+pub fn catalog_with_addon(change: &CatalogChange) -> Result<String, String> {
     let manifest = toml_json::parse(&change.manifest)?;
     let added = entry(&manifest, &change.base)?;
+
     let mut index = if change.index.trim().is_empty() {
         Value::Object(Map::new())
     } else {
         toml_json::parse(&change.index)?
     };
+
     let tables = index
         .as_object_mut()
         .ok_or_else(|| "index.toml is not a table".to_owned())?;
     let section = tables
-        .entry(change.section)
+        .entry(change.section.clone())
         .or_insert_with(|| Value::Array(Vec::new()))
         .as_array_mut()
         .ok_or_else(|| "that index.toml section is not a list".to_owned())?;
@@ -122,14 +128,21 @@ pub fn catalog_with_addon(input: &str) -> Result<Value, String> {
         None => section.push(added),
     }
 
-    Ok(Value::String(toml_json::stringify(&index)))
+    Ok(toml_json::stringify(&index))
 }
 
 #[cfg(test)]
 mod tests {
+    use serde::de::DeserializeOwned;
+    use serde_json::json;
+
     use super::*;
 
     const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn asked<T: DeserializeOwned>(input: Value) -> T {
+        serde_json::from_value(input).unwrap()
+    }
 
     #[test]
     fn the_message_lists_signed_files_in_order_and_skips_tests_and_readme() {
@@ -140,25 +153,23 @@ mod tests {
             "tests/main.test.lua": DIGEST,
             "i18n/de.toml": DIGEST,
         }});
-        let reply = signature_message(&input.to_string()).unwrap();
+        let reply = signature_message(asked(input)).unwrap();
 
         assert_eq!(
-            reply["message"],
+            reply.message,
             format!(
                 "astral-plugin-v2\ni18n/de.toml {DIGEST}\nmain.lua {DIGEST}\nmanifest.toml {DIGEST}\n"
             )
         );
-        assert_eq!(reply["files"].as_object().unwrap().len(), 3);
-        assert!(
-            signature_message(&json!({ "files": { "main.lua": DIGEST } }).to_string()).is_err()
-        );
+        assert_eq!(reply.files.len(), 3);
+        assert!(signature_message(asked(json!({ "files": { "main.lua": DIGEST } }))).is_err());
     }
 
     #[test]
     fn the_document_parses_back_to_the_same_files() {
         let input = json!({ "files": { "manifest.toml": DIGEST, "main.lua": DIGEST }, "signature": "c2ln" });
-        let document = signature_document(&input.to_string()).unwrap();
-        let parsed = toml_json::parse(document.as_str().unwrap()).unwrap();
+        let document = signature_document(asked(input));
+        let parsed = toml_json::parse(&document).unwrap();
 
         assert_eq!(parsed["signature"], "c2ln");
         assert_eq!(parsed["files"]["main.lua"], DIGEST);
@@ -167,19 +178,19 @@ mod tests {
     #[test]
     fn an_addon_is_added_to_the_index_and_replaced_on_republish() {
         let manifest = "id = \"me.wave\"\nname = \"Wave\"\nversion = \"0.0.1\"\nmain = \"main.lua\"\npermissions = []\n\n[[authors]]\nname = \"me\"\n";
+
         let change = |index: &str, version: &str| {
-            json!({
+            asked::<CatalogChange>(json!({
                 "index": index,
                 "section": "plugins",
                 "manifest": manifest.replace("0.0.1", version),
                 "base": "plugins/me.wave/",
-            })
-            .to_string()
+            }))
         };
+
         let first = catalog_with_addon(&change("", "0.0.1")).unwrap();
-        let first = first.as_str().unwrap();
-        let second = catalog_with_addon(&change(first, "0.0.2")).unwrap();
-        let parsed = toml_json::parse(second.as_str().unwrap()).unwrap();
+        let second = catalog_with_addon(&change(&first, "0.0.2")).unwrap();
+        let parsed = toml_json::parse(&second).unwrap();
         let plugins = parsed["plugins"].as_array().unwrap();
 
         assert_eq!(plugins.len(), 1);

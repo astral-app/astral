@@ -185,7 +185,7 @@ export function StudioApp() {
 			return { family: faces.length > 0 ? PREVIEW_FAMILY : null, faces };
 		},
 		(font) => {
-			engine.tool('text_pack_font', JSON.stringify({ family: font.family }));
+			engine.tool('text_pack_font', { family: font.family });
 			session.control.useFont(font);
 		},
 	);

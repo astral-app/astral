@@ -2,6 +2,14 @@ import type { JsonObject, JsonValue } from '~/json';
 import type { Problem } from './tools';
 
 import { compiledEngine } from './compiled-engine';
+import { type ToolName, toolText } from './pluto';
+import type * as draw from './rust/layout-draw.gen';
+import type * as layers from './rust/layout-layers.gen';
+import type * as layout from './rust/layout.gen';
+import type * as space from './rust/layout-space.gen';
+import type * as studio from './rust/studio.gen';
+import type * as targets from './rust/layout-targets.gen';
+import type { Tools } from './rust/tools.gen';
 import type { PreviewMessage, PreviewRequest } from './preview-worker';
 import { screenUrl } from './screens';
 
@@ -9,7 +17,7 @@ export type PhoenixNode = { kind: string; props: JsonObject; children: PhoenixNo
 
 export type PreviewKind = 'sheet' | 'toast' | 'insert' | 'decoration';
 
-export type PhoenixFrame = [x: number, y: number, width: number, height: number];
+export type PhoenixFrame = layout.Frame;
 
 export type PhoenixFrames = Record<string, PhoenixFrame>;
 
@@ -40,14 +48,7 @@ export type CapturedComponent = {
 	node: PhoenixNode | null;
 };
 
-export type LoadedLottie = {
-	id: number;
-	width: number;
-	height: number;
-	start: number;
-	end: number;
-	rate: number;
-};
+export type LoadedLottie = studio.LoadedLottie;
 
 type Pending = { resolve: (value: JsonValue) => void; reject: (error: Error) => void };
 
@@ -165,7 +166,11 @@ function slotScreen(slot: PoolSlot, name: string): Promise<JsonValue> {
 	return loading;
 }
 
-async function pooledScreenTool<T>(screen: string, name: string, input: string): Promise<T> {
+async function pooledScreenTool<Name extends ToolName>(
+	screen: string,
+	name: Name,
+	input: Tools[Name]['input'],
+): Promise<Tools[Name]['reply']> {
 	const slot = idleSlot();
 
 	slot.busy += 1;
@@ -173,7 +178,7 @@ async function pooledScreenTool<T>(screen: string, name: string, input: string):
 	try {
 		await slotScreen(slot, screen);
 
-		return await sendTo<T>(slot.worker, { kind: 'tool', name, input });
+		return await sendTo(slot.worker, { kind: 'tool', name, input: toolText(input) });
 	} finally {
 		slot.busy -= 1;
 	}
@@ -188,10 +193,13 @@ function started(): Promise<JsonValue> {
 	return starting;
 }
 
-async function tool<T>(name: string, input: string): Promise<T> {
+async function tool<Name extends ToolName>(
+	name: Name,
+	input: Tools[Name]['input'],
+): Promise<Tools[Name]['reply']> {
 	await started();
 
-	return send<T>({ kind: 'tool', name, input });
+	return send({ kind: 'tool', name, input: toolText(input) });
 }
 
 /**
@@ -201,12 +209,12 @@ async function tool<T>(name: string, input: string): Promise<T> {
  * @returns The Phoenix node tree.
  */
 export function phoenixPreview(kind: PreviewKind, spec: JsonValue): Promise<PhoenixNode> {
-	return tool<PhoenixNode>('phoenix_preview', JSON.stringify({ kind, spec }));
+	return tool('phoenix_preview', { kind, spec }) as Promise<PhoenixNode>;
 }
 
-export type AuditedUi = { kind: 'sheet' | 'toast'; spec: unknown };
+export type AuditedUi = { kind: 'sheet' | 'toast'; spec: JsonValue };
 
-export type SmallTarget = { path: string; label: string; width: number; height: number };
+export type SmallTarget = targets.SmallTarget;
 
 /**
  * The tappable nodes on a laid-out screen smaller than a finger needs.
@@ -220,7 +228,7 @@ export function touchTargets(
 	frames: PhoenixFrames,
 	minimum: number,
 ): Promise<SmallTarget[]> {
-	return tool<SmallTarget[]>('touch_targets', JSON.stringify({ tree, frames, minimum }));
+	return tool('touch_targets', { tree, frames, minimum });
 }
 
 /**
@@ -230,7 +238,7 @@ export function touchTargets(
  * @returns One warning per problem.
  */
 export function uiAudit(source: string, ui: AuditedUi[]): Promise<Problem[]> {
-	return tool<Problem[]>('ui_audit', JSON.stringify({ source, ui }));
+	return tool('ui_audit', { source, ui });
 }
 
 /**
@@ -239,7 +247,7 @@ export function uiAudit(source: string, ui: AuditedUi[]): Promise<Problem[]> {
  * @returns The shown tree, whose child-index paths are the ones Yoga's frames name.
  */
 export function phoenixShown(tree: PhoenixNode): Promise<PhoenixNode> {
-	return tool<PhoenixNode>('phoenix_shown', JSON.stringify(tree));
+	return tool('phoenix_shown', tree) as Promise<PhoenixNode>;
 }
 
 export type PhoenixStyles = Record<string, string>;
@@ -250,7 +258,7 @@ export type PhoenixStyles = Record<string, string>;
  * @returns Each node's CSS declarations, by child-index path.
  */
 export function phoenixStyles(tree: PhoenixNode): Promise<PhoenixStyles> {
-	return tool<PhoenixStyles>('phoenix_styles', JSON.stringify(tree));
+	return tool('phoenix_styles', tree);
 }
 
 /**
@@ -259,7 +267,7 @@ export function phoenixStyles(tree: PhoenixNode): Promise<PhoenixStyles> {
  * @returns Each label, by child-index path.
  */
 export function phoenixLabels(tree: PhoenixNode): Promise<Record<string, DrawLabel>> {
-	return tool<Record<string, DrawLabel>>('phoenix_labels', JSON.stringify(tree));
+	return tool('phoenix_labels', tree);
 }
 
 /**
@@ -278,103 +286,30 @@ export function phoenixLayout(
 	texts: Record<string, MeasuredText>,
 	rightToLeft = false,
 ): Promise<PhoenixFrames> {
-	return tool<PhoenixFrames>(
-		'phoenix_layout',
-		JSON.stringify({ tree, width, height, texts, right_to_left: rightToLeft }),
-	);
+	return tool('phoenix_layout', { tree, width, height, texts, right_to_left: rightToLeft });
 }
 
-export type DrawScroller = {
-	path: string;
-	parent: number | null;
-	order: number;
-	viewport: PhoenixFrame;
-	clip: DrawClip | null;
-	offset: [x: number, y: number];
-	max: [x: number, y: number];
-};
+export type DrawScroller = draw.Scroller;
 
-export type DrawTarget = {
-	path: string;
-	id: string | null;
-	scroller: number | null;
-	order: number;
-	frame: PhoenixFrame;
-	input: boolean;
-	media: boolean;
-	scrim: boolean;
-	sheet: DrawSheet | null;
-};
+export type DrawTarget = draw.Target;
 
-export type DrawSheet = { frame: PhoenixFrame; radii: number[]; dim: number[] | null };
+export type DrawSheet = draw.Sheet;
 
-export type Drawing = { shapes: DrawShape[]; scrollers: DrawScroller[]; targets: DrawTarget[] };
+export type Drawing = draw.Drawing;
 
-export type DrawRunImage = { uri: string; size: number | null; tint: number[] | null };
+export type DrawRunImage = draw.RunImage;
 
-export type DrawRun = {
-	text: string;
-	color: number[] | null;
-	weight: number | null;
-	scale: number;
-	italic: boolean;
-	underline: boolean;
-	strike: boolean;
-	monospace: boolean;
-	background: number[] | null;
-	chip: { height: number | null; radius: number } | null;
-	advance: number | null;
-	emoji: { size: number; width: number } | null;
-	image: DrawRunImage | null;
-};
+export type DrawRun = draw.Run;
 
-export type DrawCorners = [
-	topLeft: number,
-	topRight: number,
-	bottomRight: number,
-	bottomLeft: number,
-];
+export type DrawCorners = DrawClip['radii'];
 
-export type DrawClip = {
-	frame: PhoenixFrame;
-	radii: DrawCorners;
-	hole: { frame: PhoenixFrame; radius: number } | null;
-};
+export type DrawClip = space.Clip;
 
-export type DrawGradient = { angle: number; stops: { at: number; color: number[] }[] };
+export type DrawGradient = draw.Gradient;
 
-export type DrawLabel = {
-	text: string;
-	runs: DrawRun[];
-	color: number[];
-	size: number;
-	weight: number;
-	line_height: number | null;
-	max_lines: number | null;
-	indent: number;
-	align: string;
-};
+export type DrawLabel = draw.Label;
 
-export type DrawShape = {
-	frame: PhoenixFrame;
-	rotation: number;
-	fill: number[];
-	radii: DrawCorners;
-	border: number;
-	border_sides: [left: boolean, top: boolean, right: boolean, bottom: boolean];
-	border_color: number[];
-	blur: number;
-	label: DrawLabel | null;
-	image: string | null;
-	fit: 'cover' | 'contain' | 'stretch';
-	opacity: number;
-	tint: number[] | null;
-	gradient: DrawGradient | null;
-	clip: DrawClip | null;
-	scroller: number | null;
-	field: string | null;
-	hole: boolean;
-};
+export type DrawShape = draw.Shape;
 
 /**
  * Turns a laid-out node tree into the boxes and labels a GPU paints.
@@ -389,24 +324,13 @@ export function phoenixDraw(
 	frames: PhoenixFrames,
 	inspected = false,
 ): Promise<Drawing> {
-	return tool<Drawing>('phoenix_draw', JSON.stringify({ tree, frames, inspected }));
+	return tool('phoenix_draw', { tree, frames, inspected });
 }
 
-export type Waste =
-	| { kind: 'covered'; by: number }
-	| { kind: 'clipped' }
-	| { kind: 'off_screen' }
-	| { kind: 'clear' };
+export type Waste = layers.Waste;
+export type WastedShape = layers.Wasted;
 
-export type WastedShape = { shape: number; path: string; frame: PhoenixFrame; why: Waste };
-
-export type ScreenLayers = {
-	planes: number[][];
-	paths: string[];
-	wasted: WastedShape[];
-	overdraw: number;
-	heat: { cell: number; columns: number; paints: number[] };
-};
+export type ScreenLayers = layers.Layers;
 
 /**
  * Sorts a drawing's shapes into planes that overlap and finds the ones nobody sees.
@@ -420,7 +344,7 @@ export function phoenixLayers(
 	frames: PhoenixFrames,
 	offsets: [x: number, y: number][],
 ): Promise<ScreenLayers> {
-	return tool<ScreenLayers>('phoenix_layers', JSON.stringify({ tree, frames, offsets }));
+	return tool('phoenix_layers', { tree, frames, offsets });
 }
 
 function base64(bytes: Uint8Array): string {
@@ -439,7 +363,7 @@ function base64(bytes: Uint8Array): string {
  * @returns Its handle, natural size, frame range and frame rate.
  */
 export function lottieLoad(bytes: Uint8Array): Promise<LoadedLottie> {
-	return tool<LoadedLottie>('lottie_load', JSON.stringify({ bytes: base64(bytes) }));
+	return tool('lottie_load', { bytes: base64(bytes) });
 }
 
 /**
@@ -456,7 +380,7 @@ export function lottieFrame(
 	width: number,
 	height: number,
 ): Promise<string> {
-	return tool<string>('lottie_frame', JSON.stringify({ id, frame, width, height }));
+	return tool('lottie_frame', { id, frame, width, height });
 }
 
 /**
@@ -466,7 +390,7 @@ export function lottieFrame(
  * @returns The tree after that batch.
  */
 export function wireReplay(dump: string, through: number): Promise<WireReplay> {
-	return tool<WireReplay>('wire_replay', JSON.stringify({ dump, through }));
+	return tool('wire_replay', { dump, through }) as Promise<WireReplay>;
 }
 
 /**
@@ -483,15 +407,12 @@ export function wireDiff(
 	after: string,
 	afterThrough: number,
 ): Promise<WireDiff> {
-	return tool<WireDiff>(
-		'wire_diff',
-		JSON.stringify({
-			before,
-			before_through: beforeThrough,
-			after,
-			after_through: afterThrough,
-		}),
-	);
+	return tool('wire_diff', {
+		before,
+		before_through: beforeThrough,
+		after,
+		after_through: afterThrough,
+	}) as Promise<WireDiff>;
 }
 
 /**
@@ -501,9 +422,7 @@ export function wireDiff(
  * @returns Each component's name, use count, real props and an example node to draw.
  */
 export function screenComponents(name: string, through: number): Promise<CapturedComponent[]> {
-	return pooledScreenTool<CapturedComponent[]>(
-		name,
-		'screen_components',
-		JSON.stringify({ name, through }),
-	);
+	return pooledScreenTool(name, 'screen_components', { name, through }) as Promise<
+		CapturedComponent[]
+	>;
 }
