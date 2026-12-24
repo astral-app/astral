@@ -1,5 +1,6 @@
 use super::tag::Tag;
 
+const BACK_ENTRY_HEADER: usize = 4 + 4 + 1;
 pub const MAX_DEPTH: u32 = 8;
 
 pub struct Cursor<'a> {
@@ -135,6 +136,21 @@ impl<'a> Cursor<'a> {
     pub fn skip_tagged(&mut self, depth: u32) {
         let tag = self.read8();
         self.skip_value(tag, depth);
+    }
+
+    pub fn skip_back_plan(&mut self) {
+        self.skip(4);
+        let count = self.read32();
+
+        for _ in 0..count {
+            if self.failed {
+                break;
+            }
+
+            self.skip(BACK_ENTRY_HEADER);
+            let length = self.read16() as usize;
+            self.skip(length);
+        }
     }
 
     pub fn skip_properties(&mut self) {
