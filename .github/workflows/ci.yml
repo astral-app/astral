@@ -8,6 +8,12 @@ on:
   merge_group:
   schedule:
     - cron: "7 2 * * *"
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The commit to compare with; everything is built when empty
+        type: string
+        default: ""
 
 permissions:
   actions: read
@@ -63,7 +69,7 @@ jobs:
       - name: Compare with the base
         id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base }}
           CLOSURE: ${{ steps.key.outputs.closure }}
         run: |
           phone_jobs() {
@@ -75,7 +81,7 @@ jobs:
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
             crates=$("$CLOSURE" apps/ios apps/android/native | paste -sd '|' -)
-            phone="^(($crates|apps/ios|apps/android|crates/tools-build|vendor|keys|docs/themes/palettes|packages/assets|packages/sdk/library|\.cargo|\.github/ci-image|\.github/actions/(deps|download))/|crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$|packages/sdk/[^/]+\.toml$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
+            phone="^(($crates|apps/ios|apps/android|crates/tools-build|vendor|keys|docs/themes/palettes|packages/assets|packages/addons/internal|packages/sdk/library|\.cargo|\.github/ci-image|\.github/actions/(deps|download))/|crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$|packages/sdk/[^/]+\.toml$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
             built=$(grep -vE '^crates/[^/]+/(tests|benches|fuzz|proofs)/' <<<"$changed" || true)
             if ! grep -qE "$phone" <<<"$built" && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
               native=false

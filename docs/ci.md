@@ -8,6 +8,8 @@
 
 A push to `main` starts its beta right away, next to CI, unless the last beta is under an hour old. `release.yml` tags that exact commit and opens a draft release, the iOS, Android and tools jobs add their own files to the draft, and `tested` waits for the commit's CI. Only then does `publish` attest the files and make the draft public. When CI or a build fails, `discard` deletes the draft and its tag. The hourly schedule releases the newest commit on `main` whose CI passed.
 
+A merge that changes an addon leaves it unsigned for a few minutes. The Rust tests sign their own copies with a test key, so such a commit still passes, but `beta.yml` runs `astral sign --check` first and never ships it. The Catalog workflow signs the addons, checks every signature, pushes the commit, and starts CI and the beta for it. That CI run compares with the newest commit that passed, so it builds the phone apps whenever one of them changed since.
+
 `publish` runs on GitHub: it only moves files, and the homelab's upload took 383 to 565 s where GitHub took 194 s. The homelab does the compiling.
 
 ## Runners
