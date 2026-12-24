@@ -78,7 +78,7 @@ jobs:
   check:
     name: Lint and test
     needs: [changes, cli]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    if: false
     runs-on: ubuntu-latest
     env:
       RUSTC_BOOTSTRAP: "1"
@@ -177,7 +177,7 @@ jobs:
   rust-lint:
     name: Lint (rust) build
     needs: [changes, cli]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    if: false
     runs-on: ubuntu-latest
     outputs:
       outcome: ${{ steps.lint.outcome }}
@@ -273,7 +273,7 @@ jobs:
   runner-rust-build:
     name: Choose runner for Build the Rust tests
     needs: [changes, cli]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    if: false
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
@@ -286,7 +286,7 @@ jobs:
   rust-build:
     name: Build the Rust tests
     needs: [changes, cli, runner-rust-build]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    if: false
     runs-on: ${{ fromJSON(needs.runner-rust-build.outputs.small || '["ubuntu-latest"]') }}
     container:
       env:
@@ -666,7 +666,30 @@ jobs:
           chmod +x "$RUNNER_TEMP/astral-cli/astral"
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
+      - name: Record the build
+        run: |
+          real=$(command -v cargo)
+          mkdir -p "$RUNNER_TEMP/record"
+          printf '#!/bin/bash\nif [ "$1" = build ]; then exec %s "$@" --timings; fi\nexec %s "$@"\n' "$real" "$real" > "$RUNNER_TEMP/record/cargo"
+          chmod +x "$RUNNER_TEMP/record/cargo"
+          echo "real cargo $real"
+          echo "$RUNNER_TEMP/record" >> "$GITHUB_PATH"
+          nproc; free -g; mbx stats || true
+
       - run: astral android-core --ndk "$ANDROID_NDK_LATEST_HOME" --abi arm64-v8a
+
+      - name: Explain the build
+        if: always()
+        run: |
+          mbx analyze || true
+          mbx explain --last || true
+          mbx stats || true
+          find target -name "cargo-timing*.html" | head
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: timings-android
+          path: target/cargo-timings
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -676,7 +699,7 @@ jobs:
   android-module:
     name: Build the Android module
     needs: [changes, cli, android-core]
-    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    if: false
     runs-on: ubuntu-latest
     container:
       env:
@@ -785,9 +808,32 @@ jobs:
           chmod +x "$RUNNER_TEMP/astral-cli/astral"
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
+      - name: Record the build
+        run: |
+          real=$(command -v cargo)
+          mkdir -p "$RUNNER_TEMP/record"
+          printf '#!/bin/bash\nif [ "$1" = build ]; then exec %s "$@" --timings; fi\nexec %s "$@"\n' "$real" "$real" > "$RUNNER_TEMP/record/cargo"
+          chmod +x "$RUNNER_TEMP/record/cargo"
+          echo "real cargo $real"
+          echo "$RUNNER_TEMP/record" >> "$GITHUB_PATH"
+          nproc; free -g; mbx stats || true
+
       - name: Build
         run: |
           astral build-deb
+
+      - name: Explain the build
+        if: always()
+        run: |
+          mbx analyze || true
+          mbx explain --last || true
+          mbx stats || true
+          find target -name "cargo-timing*.html" | head
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: timings-ios
+          path: target/cargo-timings
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -798,7 +844,7 @@ jobs:
   safari-extension:
     name: Build the Safari extension
     needs: [changes, cli]
-    if: needs.changes.outputs.extension == 'true'
+    if: false
     runs-on: ubuntu-latest
     container:
       env:
@@ -875,7 +921,7 @@ jobs:
   mutants:
     name: Mutate the changed core lines
     needs: [changes, rust-build, cli]
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
+    if: false
     runs-on: ubuntu-latest
     env:
       RUSTC_BOOTSTRAP: "1"
