@@ -9,6 +9,7 @@ import { Account } from './account';
 import { ActionsMenu, createHint, type Action } from './commands';
 import { KEYS } from './keys';
 import { Breadcrumb } from './projects/breadcrumb';
+import { SoundButton } from './sound/sound-button';
 import type { Studio } from './studio';
 import type { Workspace } from './workspace/workspace';
 
@@ -17,6 +18,7 @@ export type ToolbarProps = {
 	workspace: Workspace;
 	actions: Action[];
 	exportAddon: () => void;
+	quiet: boolean;
 	finding: boolean;
 	onFindingChange: (finding: boolean) => void;
 };
@@ -54,6 +56,9 @@ export function Toolbar(props: ToolbarProps) {
 			/>
 
 			<div class='pg-bar-actions'>
+				<Show when={!props.quiet}>
+					<SoundButton />
+				</Show>
 				<Button
 					variant='secondary'
 					size='sm'

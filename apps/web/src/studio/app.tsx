@@ -662,6 +662,7 @@ export function StudioApp() {
 			data-touch-pane={narrow() ? touchPane() : undefined}
 		>
 			<Toolbar
+				quiet={measuring}
 				studio={studio}
 				workspace={workspace}
 				actions={actions()}
