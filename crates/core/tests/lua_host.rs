@@ -6234,7 +6234,7 @@ fn large_accounts_are_shown_to_addons(work: &Path) {
     );
     start_host(&root, developer_settings(&root), None);
     let small = large_ready(3);
-    assert!(small.len() < 3 << 20);
+    assert!(small.len() < 2 << 20);
     process(&small);
     assert_eq!(eval(name, "return seen"), "4 2 3 3 false nil");
     let large = large_ready(100);

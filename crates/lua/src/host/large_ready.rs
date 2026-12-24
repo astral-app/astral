@@ -6,7 +6,7 @@ use sonic_rs::{JsonValueTrait, LazyValue};
 pub(super) const READY: &str = "READY";
 
 /// Above this, reading the server list ran addons out of memory.
-const WHOLE_READY: usize = 3 << 20;
+const WHOLE_READY: usize = 2 << 20;
 
 const LONGEST_FIELD: usize = 1 << 20;
 const LONGEST_SERVER_LIST: usize = 1 << 20;
