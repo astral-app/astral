@@ -159,10 +159,19 @@ pub enum Notice {
     Thread(String, String),
 }
 
+/// How far an own message got that Discord has not taken.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Unsent {
+    Sending,
+    Failed,
+}
+
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Message {
     pub id: String,
+    pub unsent: Option<Unsent>,
     pub author: String,
     pub edited: bool,
     pub joined: bool,

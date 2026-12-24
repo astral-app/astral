@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use astral_mirror::{
     Channel, Direct, Embed, File, Friend, Group, ME, Message, Notice, Person, Picture, Reaction,
-    Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag, Thread,
+    Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag, Thread, Unsent,
 };
 
 use serde_json::{Value, json};
@@ -144,6 +144,16 @@ fn embed_of(value: &Value) -> Embed {
         thumbnail: picture_of(&value["thumbnail"]),
         video: picture_of(&value["video"]),
     }
+}
+
+fn unsent_of(message: &Value) -> Option<Unsent> {
+    message["unsent"]["failed"].as_bool().map(|failed| {
+        if failed {
+            Unsent::Failed
+        } else {
+            Unsent::Sending
+        }
+    })
 }
 
 fn poll_card(poll: &Value) -> Embed {
@@ -717,6 +727,7 @@ impl World {
 
         Message {
             id: id.to_owned(),
+            unsent: unsent_of(message),
             author: self.shown_as(text(&message["author"], "id")),
             edited: message["edited_timestamp"].is_string(),
             joined: message["type"] == JOINED,
