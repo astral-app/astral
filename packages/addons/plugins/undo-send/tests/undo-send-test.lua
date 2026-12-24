@@ -1,9 +1,8 @@
-local intercept
+local hold
 local timers = {}
 local toasts = {}
 local released = {}
-local responded = {}
-local deleted = {}
+local cancelled = {}
 local inserted = {}
 astral = {
 	i18n = { t = |key, values| -> values and $"{key}:{values.seconds}" or key },
@@ -12,8 +11,6 @@ astral = {
 		after = fn(_, func)
 			timers[#timers + 1] = func
 		end,
-		now_ms = || -> 0,
-		iso = || -> "2026-12-06 12:00 UTC",
 	},
 	toasts = {
 		show = fn(options)
@@ -28,35 +25,16 @@ astral = {
 			return toast
 		end,
 	},
-	net = {
-		HOLD = "hold",
-		intercept = fn(definition)
-			intercept = definition
-		end,
-		release = fn(id)
-			released[#released + 1] = id
-		end,
-		respond = fn(id, response)
-			responded[#responded + 1] = { id = id, response = response }
-		end,
-	},
-	discord = {
-		me = || -> "1",
-		user = |id| -> { id = id, username = "me" },
-	},
+	net = { HOLD = "hold" },
 	messages = {
-		delete_local = fn(channel, id)
-			deleted[#deleted + 1] = $"{channel}:{id}"
+		hook = fn(hooks)
+			hold = hooks.send
 		end,
 	},
 	ui = {
 		insert_text = fn(text, options)
 			inserted[#inserted + 1] = { text = text, replace = options.replace }
 		end,
-	},
-	json = {
-		decode = |text| -> text == "BODY" and { content = "hello", nonce = "77" } or nil,
-		encode = |value| -> value,
 	},
 }
 dofile(arg[1])
@@ -70,10 +48,15 @@ local fn run_timers()
 end
 
 local fn send(id)
-	return intercept.request({ id = id, method = "POST", path = "/api/v9/channels/5/messages", body = "BODY" })
+	local message = { content = "hello" }
+	message.release = fn()
+		released[#released + 1] = id
+	end
+	message.cancel = fn()
+		cancelled[#cancelled + 1] = id
+	end
+	return hold({ content = "hello" }, message)
 end
-
-assert(intercept.request({ id = "x", path = "/api/v9/channels/5/messages/9/ack" }) == nil, "ignores other paths")
 
 assert(send("a") == "hold", "holds a send")
 assert(toasts[1].content == "SENDING:3", "counts from the setting")
@@ -86,10 +69,7 @@ assert(released[1] == "a" and toasts[1].closed, "sends when the count ends")
 
 assert(send("b") == "hold", "holds the next send")
 toasts[2].options.buttons[1].on_press()
-local answer = responded[1].response
-assert(responded[1].id == "b" and answer.status == 200, "undo answers the request locally")
-assert(answer.body.id == "77" and answer.body.author.id == "1" and answer.body.content == "hello", "the answer is the unsent message")
-assert(deleted[1] == "5:77", "undo removes the pending message")
+assert(#cancelled == 1 and cancelled[1] == "b", "undo keeps the message unsent")
 assert(inserted[1].text == "hello" and inserted[1].replace, "undo puts the text back")
 run_timers()
 assert(#released == 1, "an undone send never goes out")

@@ -1,6 +1,9 @@
 local BRANDING_URL = "https://sponsor.ajay.app/api/branding?videoID="
 local THUMBNAIL_URL = "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=%s&time=%s"
 local REMEMBERED = 500
+local REQUEST_TIMEOUT_MS = 10000
+local REQUESTS_AT_ONCE = 6
+local HTTP_OK, HTTP_NOT_FOUND = 200, 404
 local t = astral.i18n.t
 
 local section = astral.settings.section(t("REPLACE"))
@@ -12,8 +15,7 @@ section:choice("replace", t("REPLACE"), {
 section:switch("by_default", t("DEARROW_BY_DEFAULT"), true, t("DEARROW_BY_DEFAULT_SUBTITLE"))
 section:switch("show_toggle", t("SHOW_TOGGLE"), true, t("SHOW_TOGGLE_SUBTITLE"))
 
-local branding = {}
-local pending = {}
+local branding
 local messages = {}
 local order = {}
 local flipped = {}
@@ -54,9 +56,6 @@ local fn clean_title(title)
 end
 
 local fn parse(id, response)
-	if type(response) != "table" then
-		return false
-	end
 	local found = {}
 	local title = type(response.titles) == "table" and response.titles[1]
 	if
@@ -128,7 +127,7 @@ local fn remember(message)
 	messages[message.id] = { channel_id = message.channel_id, embeds = copy(message.embeds) }
 end
 
-local fn rebrand(message, missing)
+local fn rebrand(message)
 	if type(message) != "table" or type(message.embeds) != "table" or not message.id then
 		return false
 	end
@@ -146,10 +145,9 @@ local fn rebrand(message, missing)
 	local changed = false
 	for _, embed in ipairs(message.embeds) do
 		local id = embed_video(embed)
-		if id and branding[id] then
-			changed = apply(embed, branding[id]) or changed
-		elseif id and branding[id] == nil and missing then
-			missing[id] = true
+		local found = id and branding:get(id, message.id)
+		if found then
+			changed = apply(embed, found) or changed
 		end
 	end
 	return changed
@@ -166,8 +164,9 @@ local fn redraw(message_id)
 	if wanted(message_id) then
 		for _, embed in ipairs(message.embeds) do
 			local id = embed_video(embed)
-			if id and branding[id] then
-				apply(embed, branding[id])
+			local found = id and branding:get(id, message_id)
+			if found then
+				apply(embed, found)
 			end
 		end
 	end
@@ -175,76 +174,37 @@ local fn redraw(message_id)
 	astral.gateway.dispatch(astral.DispatchType.MessageUpdate, message)
 end
 
-local fn fetch(id, done)
-	if pending[id] then
-		pending[id][#pending[id] + 1] = done
-		return
-	end
-	pending[id] = { done }
-	astral.net.request({ url = BRANDING_URL .. id, timeout_ms = 10000 }, fn(response)
-		branding[id] = response and response.status == 200 and parse(id, response.json) or false
-		local waiting = pending[id]
-		pending[id] = nil
-		for _, callback in ipairs(waiting) do
-			callback()
+local fn load_branding(ids, done)
+	local id = ids[1]
+	astral.net.request({ url = BRANDING_URL .. id, timeout_ms = REQUEST_TIMEOUT_MS }, fn(response)
+		if response?.status == HTTP_OK and type(response.json) == "table" then
+			done({ [id] = parse(id, response.json) })
+		elseif response?.status == HTTP_NOT_FOUND then
+			done({})
+		else
+			done(nil, response)
 		end
 	end)
 end
 
-local fn redraw_videos(missing)
-	for id in pairs(missing) do
-		fetch(id, fn()
-			if not branding[id] then
-				return
-			end
-			for message_id, stored in messages do
-				for _, embed in ipairs(stored.embeds or {}) do
-					if embed_video(embed) == id then
-						redraw(message_id)
-						break
-					end
-				end
-			end
-		end)
-	end
-end
+branding = astral.cache.lookup({
+	load = load_branding,
+	at_once = REQUESTS_AT_ONCE,
+	capacity = REMEMBERED,
+	ready = fn(_videos, waiting)
+		for _, message_id in ipairs(waiting) do
+			redraw(message_id)
+		end
+	end,
+})
 
-astral.events.on(astral.Event.Gateway, fn(event)
-	if type(event.data) == "table" and event.data[REDRAWN] then
-		event.data[REDRAWN] = nil
-		return event.data
-	end
-	local missing = {}
-	local changed = rebrand(event.data, missing)
-	if next(missing) then
-		redraw_videos(missing)
-	end
-	return changed and event.data or nil
-end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
-
-local held = {}
-
-astral.net.intercept({
-	method = "GET",
-	path = "^/api/v%d+/channels/%d+/messages$",
-	response = fn(_, response)
-		if response.status != 200 then
-			return nil
+astral.messages.hook({
+	receive = fn(message)
+		if message[REDRAWN] then
+			message[REDRAWN] = nil
+			return message
 		end
-		local list = astral.json.decode(response.body)
-		if type(list) != "table" then
-			return nil
-		end
-		local changed = false
-		for _position, message in ipairs(list) do
-			changed = rebrand(message, held) or changed
-		end
-		if next(held) then
-			local missing = held
-			held = {}
-			redraw_videos(missing)
-		end
-		return changed and { body = astral.json.encode(list) } or nil
+		return rebrand(message) and message or nil
 	end,
 })
 

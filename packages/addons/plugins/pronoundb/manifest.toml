@@ -1,8 +1,8 @@
 id = "astral.pronoundb"
 name = "PronounDB"
 description = "Adds pronouns to user messages using PronounDB."
-version = "0.0.10"
-min_api_version = "0.1.0"
+version = "0.0.11"
+min_api_version = "0.18.0"
 icon = "UserCircleIcon"
 main = "main.lua"
 permissions = ["network", "discord.api"]

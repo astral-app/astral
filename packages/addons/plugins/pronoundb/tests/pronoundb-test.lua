@@ -1,5 +1,6 @@
 local decorator, request_callback, requested, profile_callback
 local values = {}
+local retries = {}
 local fn pill(text)
 	local built = { text = text }
 	return setmetatable(built, {
@@ -37,8 +38,12 @@ astral = {
 		end,
 	},
 	time = {
-		after = fn(_, func)
-			func()
+		after = fn(delay, func)
+			if delay >= 1000 then
+				retries[#retries + 1] = func
+			else
+				func()
+			end
 		end,
 	},
 	net = {
@@ -46,9 +51,6 @@ astral = {
 			requested = options.url
 			request_callback = func
 		end,
-	},
-	json = {
-		decode = |text| -> text:find("fae/faer", 1, true) and { user_profile = { pronouns = "fae/faer" } } or nil,
 	},
 	discord = {
 		me = || -> "me",
@@ -66,7 +68,12 @@ astral = {
 dofile(arg[1])
 assert(decorator({ user_id = "1" }) == nil)
 assert(requested:find("ids=1", 1, true))
-request_callback({ json = { ["1"] = { sets = { en = { "they" } } } } })
+request_callback({ ok = false, status = 503 })
+assert(decorator({ user_id = "1" }) == nil and #retries == 1)
+requested = nil
+retries[1]()
+assert(requested:find("ids=1", 1, true))
+request_callback({ ok = true, status = 200, json = { ["1"] = { sets = { en = { "they" } } } } })
 local text = decorator({ user_id = "1" })
 assert(text.text == "• they/them" and text.shape == "text")
 values.format = "capitalized"
@@ -76,12 +83,15 @@ assert(shown.text == "They/Them" and shown.shape == nil)
 values.style = "custom"
 values.pillColor = "#FF0000"
 assert(decorator({ user_id = "1" }).color_value == "#FF0000")
-profile_callback({ ok = true, body = '{"user_profile":{"pronouns":"fae/faer"}}' })
+profile_callback({ ok = false, status = 429, json = { retry_after = 3 } })
+assert(#retries == 2)
+retries[2]()
+profile_callback({ ok = true, status = 200, json = { user_profile = { pronouns = "fae/faer" } } })
 values.priority = "discord"
 values.format = "lowercase"
 assert(decorator({ user_id = "1" }).text == "fae/faer")
 decorator({ user_id = "me" })
-request_callback({ json = { me = { sets = { en = { "he" } } } } })
+request_callback({ ok = true, status = 200, json = { me = { sets = { en = { "he" } } } } })
 values.showSelf = false
 assert(decorator({ user_id = "me" }) == nil)
 values.showSelf = true

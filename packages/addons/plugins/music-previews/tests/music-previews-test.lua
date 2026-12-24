@@ -1,6 +1,5 @@
 package.path = arg[1]:gsub("main.lua$", "?.lua;") .. package.path
-local gateway = nil
-local intercept = nil
+local receive
 local dispatched = {}
 local requests = {}
 local pages = {
@@ -10,16 +9,12 @@ local pages = {
 	["https://itunes.apple.com/search?term=Get%20Lucky%20Daft%20Punk&media=music&entity=song&limit=10"] = '{"results":[{"trackName":"Lucky Star","artistName":"Madonna","previewUrl":"https://audio-ssl.itunes.apple.com/lucky-star.m4a"},{"trackName":"Get Lucky","artistName":"Daft Punk","previewUrl":"https://audio-ssl.itunes.apple.com/get-lucky.m4a"}]}',
 }
 astral = {
-	Event = { Gateway = "gateway" },
-	events = {
-		on = fn(_, func)
-			gateway = func
+	messages = {
+		hook = fn(hooks)
+			receive = hooks.receive
 		end,
 	},
 	net = {
-		intercept = fn(spec)
-			intercept = spec
-		end,
 		request = fn(spec, func)
 			requests[#requests + 1] = spec.url
 			if spec.method == "HEAD" then
@@ -39,6 +34,9 @@ astral = {
 	json = require("pluto:json"),
 }
 dofile(arg[1])
+local fn show(message)
+	return receive(message, { channel_id = "20" })
+end
 
 local links = require("lib.links")
 local sources = require("lib.sources")
@@ -63,29 +61,28 @@ local album = sources.deezer_collection({ title = "RAM", artist = { name = "Daft
 assert(#album.tracks == 2 and album.tracks[1].search == "Give Life Back to Music" and album.tracks[2].preview)
 
 local created = { id = "1000", channel_id = "20", content = "listen https://music.apple.com/us/album/get-lucky/617154241?i=617154366", attachments = {} }
-assert(gateway({ type = astral.DispatchType.MessageCreate, data = created }) == created)
+assert(show(created) == created)
 local clip = created.attachments[1]
 assert(clip.id == "999" and clip.filename == "Get Lucky.m4a" and clip.content_type == "audio/mp4" and clip.size == 1024)
 assert(clip.url == "https://audio-ssl.itunes.apple.com/get-lucky.m4a" and clip.description == "Preview")
 
 local deezer = { id = "2000", channel_id = "20", content = "https://www.deezer.com/track/67238735", attachments = { { id = "5", filename = "a.png" } } }
-gateway({ type = astral.DispatchType.MessageCreate, data = deezer })
+show(deezer)
 assert(#deezer.attachments == 2 and deezer.attachments[2].filename == "Get Lucky.mp3" and deezer.attachments[2].content_type == "audio/mpeg")
 
 local unfurled = { id = "2000", channel_id = "20", content = "https://www.deezer.com/track/67238735", attachments = { { id = "5", filename = "a.png" }, { id = "1999", filename = "Get Lucky.mp3" } }, embeds = {} }
-gateway({ type = astral.DispatchType.MessageUpdate, data = unfurled })
+show(unfurled)
 assert(#unfurled.attachments == 2 and unfurled.attachments[1].id == "5" and unfurled.attachments[2].id == "1999")
 
 local spotify_message = { id = "3000", channel_id = "20", content = "https://open.spotify.com/track/2Foc5Q5nqNiosCNqttzHof", attachments = {} }
-gateway({ type = astral.DispatchType.MessageCreate, data = spotify_message })
+show(spotify_message)
 assert(spotify_message.attachments[1].url == "https://audio-ssl.itunes.apple.com/get-lucky.m4a")
 
 local plain = { id = "4000", channel_id = "20", content = "no music here", attachments = {} }
-assert(gateway({ type = astral.DispatchType.MessageCreate, data = plain }) == nil and #plain.attachments == 0)
+assert(show(plain) == nil and #plain.attachments == 0)
 
-local response = intercept.response({ path = "/api/v9/channels/20/messages" }, { status = 200, body = '[{"id":"1000","content":"https://music.apple.com/us/album/get-lucky/617154241?i=617154366","attachments":[]}]' })
-assert(response and response.body:find("Get Lucky.m4a", 1, true) and response.body:find('"channel_id":"20"', 1, true))
-assert(intercept.response({ path = "/api/v9/channels/20/messages" }, { status = 500, body = "" }) == nil)
+local older = { id = "1000", content = "https://music.apple.com/us/album/get-lucky/617154241?i=617154366", attachments = {} }
+assert(show(older) == older and older.attachments[1].filename == "Get Lucky.m4a" and older.channel_id == "20")
 
 astral.on_stop()
 local restored = 0

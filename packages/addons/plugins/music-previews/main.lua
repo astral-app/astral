@@ -140,27 +140,10 @@ local fn prepare(message)
 	return true
 end
 
-astral.events.on(astral.Event.Gateway, fn(event)
-	return prepare(event.data) and event.data or nil
-end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
-
-astral.net.intercept({
-	method = "GET",
-	path = "^/api/v%d+/channels/%d+/messages$",
-	response = fn(request, response)
-		if response.status != 200 then
-			return nil
-		end
-		local listed = astral.json.decode(response.body)
-		if type(listed) != "table" then
-			return nil
-		end
-		local changed = false
-		for _, message in ipairs(listed) do
-			message.channel_id = message.channel_id or request.path:match("/channels/(%d+)/")
-			changed = prepare(message) or changed
-		end
-		return changed and { body = astral.json.encode(listed) } or nil
+astral.messages.hook({
+	receive = fn(message, context)
+		message.channel_id = context.channel_id
+		return prepare(message) and message or nil
 	end,
 })
 
