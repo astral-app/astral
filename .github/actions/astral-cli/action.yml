@@ -15,36 +15,25 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Key the CLI on the crates it builds from
-      id: key
-      shell: bash
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-      run: |
-        listing=$(RUSTC_BOOTSTRAP=1 cargo +stable -Zscript -q "$ACTION_PATH/closure.rs" crates/tools)
-        mapfile -t crates <<< "$listing"
-        digest=$(git ls-files -s -- Cargo.toml Cargo.lock .cargo/config.toml rust-toolchain.toml version.txt keys packages/sdk packages/addons/internal "${crates[@]}" | sha256sum | cut -c1-40)
-        echo "key=astral-cli-$RUNNER_OS-$digest" >> "$GITHUB_OUTPUT"
+    - id: key
+      uses: ./.github/actions/cli-key
 
     - name: Use the homelab's own copy
       id: local
       if: runner.environment == 'self-hosted'
+      uses: ./.github/actions/kept-cli
+      with:
+        key: ${{ steps.key.outputs.key }}
+        path: ${{ runner.temp }}/astral-cli/astral
+
+    - name: Put the homelab's copy on the PATH
+      if: steps.local.outputs.found == 'true'
       shell: bash
-      env:
-        KEY: ${{ steps.key.outputs.key }}
-      run: |
-        stored="${ASTRAL_CI_CACHE:-$HOME/.cache/astral-ci}/cli/$KEY/astral"
-        if [ -x "$stored" ]; then
-          mkdir -p "$RUNNER_TEMP/astral-cli"
-          cp "$stored" "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
-          echo "hit=true" >> "$GITHUB_OUTPUT"
-          echo "Using the homelab's astral CLI for $KEY"
-        fi
+      run: echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
     - name: Restore the cached astral CLI
       id: cached
-      if: steps.local.outputs.hit != 'true'
+      if: steps.local.outputs.found != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .astral-cli
@@ -61,7 +50,7 @@ runs:
 
     - name: Download CI's astral CLI
       id: download
-      if: steps.local.outputs.hit != 'true' && steps.cached.outputs.cache-hit != 'true'
+      if: steps.local.outputs.found != 'true' && steps.cached.outputs.cache-hit != 'true'
       shell: bash
       env:
         TOKEN: ${{ inputs.token }}
@@ -102,7 +91,7 @@ runs:
 
     - name: Build the astral CLI
       id: build
-      if: steps.local.outputs.hit != 'true' && steps.cached.outputs.cache-hit != 'true' && steps.download.outputs.found != 'true'
+      if: steps.local.outputs.found != 'true' && steps.cached.outputs.cache-hit != 'true' && steps.download.outputs.found != 'true'
       shell: bash
       run: |
         "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools
@@ -120,13 +109,8 @@ runs:
         key: ${{ steps.key.outputs.key }}
 
     - name: Keep a copy on the homelab
-      if: runner.environment == 'self-hosted' && steps.local.outputs.hit != 'true'
-      shell: bash
-      env:
-        KEY: ${{ steps.key.outputs.key }}
-      run: |
-        root="${ASTRAL_CI_CACHE:-$HOME/.cache/astral-ci}/cli"
-        mkdir -p "$root/$KEY"
-        cp "$RUNNER_TEMP/astral-cli/astral" "$root/$KEY/astral.partial"
-        mv "$root/$KEY/astral.partial" "$root/$KEY/astral"
-        find "$root" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+      if: runner.environment == 'self-hosted' && steps.local.outputs.found != 'true'
+      uses: ./.github/actions/keep-cli
+      with:
+        key: ${{ steps.key.outputs.key }}
+        path: ${{ runner.temp }}/astral-cli/astral

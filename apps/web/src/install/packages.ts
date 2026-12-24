@@ -92,11 +92,14 @@ export const installPlatforms: Platform[] = [
 				title: 'Without root',
 				tag: 'No root',
 				file: 'astral.apks',
-				detail: 'The patched Discord app, astral built in.',
-				downloads: [{ kind: 'apks', label: 'APKS' }],
+				detail: 'The patched Discord app, astral built in. Slim leaves out the classic app and is smaller.',
+				downloads: [
+					{ kind: 'apks', label: 'APKS' },
+					{ kind: 'apks-slim', label: 'Slim APKS' },
+				],
 				managers: {
 					label: 'Obtainium',
-					apps: [{ name: 'Obtainium', icon: obtainium.icon, href: obtainium.app }],
+					apps: [obtainium.app, obtainium.slim],
 				},
 			},
 			{
@@ -107,7 +110,7 @@ export const installPlatforms: Platform[] = [
 				downloads: [{ kind: 'module', label: 'Module' }],
 				managers: {
 					label: 'Obtainium',
-					apps: [{ name: 'Obtainium', icon: obtainium.icon, href: obtainium.module }],
+					apps: [obtainium.module],
 				},
 			},
 		],

@@ -15,6 +15,9 @@ pub const KINDS: [&str; 6] = [
 ];
 
 pub type Bucket = Map<String, Value>;
+pub type RemovedAddons = BTreeSet<(String, String)>;
+
+const FEWEST_MASS_REMOVALS: usize = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Install {
@@ -332,6 +335,60 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
         },
         actions,
     }
+}
+
+/// Adds back what vanished from this device without being uninstalled, so it is not read as deleted.
+pub fn keep_unexplained(
+    local: &mut Document,
+    base: &Document,
+    remote: &Document,
+    removed: &RemovedAddons,
+) {
+    for kind in KINDS {
+        let (previous, theirs) = (base.kind(kind), remote.kind(kind));
+        let previous_ids = by_id(&previous.installs);
+        let mine = local.kind_mut(kind);
+        let vanished: Vec<Install> = theirs
+            .installs
+            .iter()
+            .filter(|install| previous_ids.contains_key(install.id.as_str()))
+            .filter(|install| !mine.installs.iter().any(|kept| kept.id == install.id))
+            .filter(|install| !removed.contains(&(kind.to_owned(), install.id.clone())))
+            .cloned()
+            .collect();
+
+        let was_applied = vanished
+            .iter()
+            .any(|install| Some(&install.id) == theirs.applied.as_ref());
+
+        if was_applied && mine.applied.is_none() {
+            mine.applied.clone_from(&theirs.applied);
+        }
+
+        mine.installs.extend(vanished.iter().cloned());
+
+        if kind == "plugins" {
+            for install in &vanished {
+                if let Some(settings) = remote.settings.get(&install.id) {
+                    local.settings.insert(install.id.clone(), settings.clone());
+                }
+            }
+        }
+    }
+}
+
+/// How many addons a plan deletes here, when that is most of what this device has.
+pub fn mass_removal(local: &Document, actions: &[Action]) -> Option<usize> {
+    let installed: usize = KINDS
+        .iter()
+        .map(|kind| local.kind(kind).installs.len())
+        .sum();
+    let deleted = actions
+        .iter()
+        .filter(|action| matches!(action, Action::Delete { .. }))
+        .count();
+
+    (deleted >= FEWEST_MASS_REMOVALS && deleted * 2 > installed).then_some(deleted)
 }
 
 pub fn plan(strategy: Strategy, base: &Document, local: &Document, remote: &Document) -> Merged {

@@ -7,8 +7,10 @@ rules:
       - dependabot-merge.yml
   self-repository:
     ignore:
+      - action.yml
       - addon-action.yml
       - artifacts.yml
+      - author-tools.yml
       - beta.yml
       - catalog.yml
       - ci-image.yml
@@ -20,8 +22,11 @@ rules:
       - discord-compat.yml
       - discord-pin.yml
       - issue-triage.yml
-      - mac-tools.yml
       - nightly.yml
       - release.yml
       - toolchain-bump.yml
       - vscode.yml
+  unpinned-images:
+    ignore:
+      - artifacts.yml
+      - ci.yml

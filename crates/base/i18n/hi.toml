@@ -405,3 +405,5 @@ ASTRAL_PERMISSION_ALWAYS_ALL = "मेरे सभी प्लगइन को
 ASTRAL_PERMISSION_DENY = "अनुमति न दें"
 ASTRAL_PERMISSION_UNDECIDED = "पहली बार इस्तेमाल पर पूछें"
 ASTRAL_PERMISSION_ASK_FIRST_SUBTITLE = "ऑनलाइन जाने या आपकी ओर से कुछ करने से पहले प्लगइन पूछते हैं"
+ASTRAL_OPEN_LINKS_HERE = "Discord लिंक यहाँ खोलें"
+ASTRAL_OPEN_LINKS_HERE_SUBTITLE = "Android इन्हें ब्राउज़र में खोलता है। Android की सेटिंग में इस ऐप के लिए इन्हें अनुमति दें।"

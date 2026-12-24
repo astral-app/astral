@@ -103,7 +103,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:e6279c43e9c755e3dc2cb8961dbf015d9fc2430009da999de4c2a6f2f3deaf11
+      image: ${{ needs.runner-ios.outputs.image-ios }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -132,10 +132,6 @@ jobs:
         with:
           commit: ${{ inputs.commit || github.sha }}
           token: ${{ github.token }}
-
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
-        with:
-          tool: cargo-auditable
 
       - name: Stamp the release version
         if: inputs.version != ''
@@ -241,7 +237,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:416034e33eff31669692b3f63ae82145aec296164a13bc67357d3b807b115080
+      image: ${{ needs.runner-android.outputs.image-android }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -276,10 +272,6 @@ jobs:
         with:
           commit: ${{ inputs.commit || github.sha }}
           token: ${{ github.token }}
-
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
-        with:
-          tool: cargo-auditable
 
       - name: Look up the newest Discord APK version
         id: discord-android
@@ -317,6 +309,10 @@ jobs:
           astral android build --abi arm64-v8a --output astral-android "${splits[@]}"
           astral android build --abi arm64-v8a --slim --output astral-android-slim "${splits[@]}"
           mv astral-android-slim/sideload astral-android/sideload-slim
+
+      - name: Check the signing certificate
+        if: inputs.release != ''
+        run: astral android verify astral-android/astral-module.apk astral-android/sideload/*.apk astral-android/sideload-slim/*.apk
 
       - if: inputs.release == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -26,7 +26,6 @@ jobs:
     name: Plan tonight's runs
     runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     outputs:
-      targets: ${{ steps.plan.outputs.targets }}
       miri: ${{ steps.plan.outputs.miri }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -35,14 +34,12 @@ jobs:
           filter: blob:none
           persist-credentials: false
 
-      - name: List fuzz targets and decide on Miri
+      - name: Decide on Miri
         id: plan
         env:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          targets=$(find crates/core/fuzz/fuzz_targets -name '*.rs' -exec basename {} .rs \; | sort | jq -Rnc '[inputs]')
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
           miri=false
           if [ "$EVENT" = "workflow_dispatch" ] || [ "$(date -u +%u)" = "7" ]; then
             miri=true
@@ -71,13 +68,10 @@ jobs:
         run: cargo kani
 
   fuzz:
-    name: Fuzz ${{ matrix.target }}
-    needs: [runners, plan]
+    name: Fuzz every target
+    needs: runners
     runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -94,38 +88,35 @@ jobs:
         with:
           packages: clang libsqlite3-dev libssl-dev
 
-      - name: Install build dependencies
-        run: |
-          rustup toolchain install nightly-2026-12-23 --profile minimal
-          cargo install cargo-fuzz --locked
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
+        with:
+          tool: cargo-fuzz
 
       - uses: ./.github/actions/astral-cli
         with:
           token: ${{ github.token }}
 
-      - name: Restore the corpus
+      - name: Restore the corpora
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: fuzz-corpus/${{ matrix.target }}
-          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
-          restore-keys: fuzz-corpus-${{ matrix.target }}-
+          path: fuzz-corpus
+          key: fuzz-corpora-${{ github.run_id }}
+          restore-keys: fuzz-corpora-
 
       - name: Fuzz
-        env:
-          TARGET: ${{ matrix.target }}
-        run: astral fuzz --target "$TARGET" --corpus "fuzz-corpus/$TARGET" --seconds 120
+        run: astral fuzz --all --corpus fuzz-corpus --seconds 600 --jobs 3
 
-      - name: Keep the grown corpus
+      - name: Keep the grown corpora
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: fuzz-corpus/${{ matrix.target }}
-          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          path: fuzz-corpus
+          key: fuzz-corpora-${{ github.run_id }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: failure()
         with:
-          name: fuzz-crashes-${{ matrix.target }}
+          name: fuzz-crashes
           path: fuzz-crashes
           if-no-files-found: ignore
           retention-days: 14
@@ -240,7 +231,7 @@ jobs:
 
       - name: Test astral-core with tagged pointers
         env:
-          RUSTFLAGS: -Zsanitizer=hwaddress -Ctarget-feature=+tagged-globals -Cunsafe-allow-abi-mismatch=sanitizer -Clink-arg=-fuse-ld=lld
+          RUSTFLAGS: --cfg=astral_hwasan -Zsanitizer=hwaddress -Ctarget-feature=+tagged-globals -Cunsafe-allow-abi-mismatch=sanitizer -Clink-arg=-fuse-ld=lld
           RUSTDOCFLAGS: -Zsanitizer=hwaddress
           CFLAGS: -fsanitize=hwaddress
           CXXFLAGS: -fsanitize=hwaddress
@@ -402,3 +393,60 @@ jobs:
 
       - name: Check every dependency is audited
         run: cargo vet --locked
+
+  image:
+    name: Compare the CI image with the toolchain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - id: images
+        uses: ./.github/actions/ci-images
+
+      - name: Fail when the image is behind
+        env:
+          CURRENT: ${{ steps.images.outputs.current }}
+        run: |
+          if [ "$CURRENT" != "true" ]; then
+            echo "::error::the CI images hold another nightly than rust-toolchain.toml, so every job installs its toolchain again; run the CI image workflow"
+            exit 1
+          fi
+
+  report:
+    name: Report failures
+    needs: [runners, plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, frames, supply-chain, image]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Open, refresh or close the nightly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: The nightly run is failing
+        run: |
+          set -euo pipefail
+          failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --paginate \
+            -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "- [\(.name)](\(.html_url))"')
+          issue=$(gh issue list --state open --author "app/github-actions" --search "\"$TITLE\" in:title" --json number -q '.[0].number // empty')
+
+          if [ -z "$failed" ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "Every job passed in [this run]($RUN_URL)."
+            fi
+            exit 0
+          fi
+
+          body=$(printf 'These jobs failed in [the last nightly run](%s):\n\n%s\n\nThis issue is updated every night and closes itself once every job passes.\n' "$RUN_URL" "$failed")
+
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi

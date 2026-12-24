@@ -405,3 +405,5 @@ ASTRAL_PERMISSION_ALWAYS_ALL = "Να επιτρέπονται πάντα όλα 
 ASTRAL_PERMISSION_DENY = "Να μην επιτρέπεται"
 ASTRAL_PERMISSION_UNDECIDED = "Ερώτηση στην πρώτη χρήση"
 ASTRAL_PERMISSION_ASK_FIRST_SUBTITLE = "Τα πρόσθετα ρωτούν πριν συνδεθούν στο διαδίκτυο ή ενεργήσουν ως εσύ"
+ASTRAL_OPEN_LINKS_HERE = "Άνοιγμα συνδέσμων Discord εδώ"
+ASTRAL_OPEN_LINKS_HERE_SUBTITLE = "Το Android τους ανοίγει στο πρόγραμμα περιήγησης. Επίτρεψέ τους για αυτή την εφαρμογή στις ρυθμίσεις του Android."

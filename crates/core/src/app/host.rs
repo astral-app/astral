@@ -31,6 +31,8 @@ pub enum Request<'a> {
     CanOpenUrl {
         url: &'a str,
     },
+    LinksOpenElsewhere,
+    OpenLinkSettings,
     Notify {
         delay_ms: i64,
         title: &'a str,
