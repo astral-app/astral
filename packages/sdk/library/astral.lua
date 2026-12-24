@@ -363,6 +363,14 @@ local PickedMediaType = {
 	Unknown = "unknown",
 }
 
+---@enum astral.DispatchProblem
+local DispatchProblem = {
+	UnknownEvent = "unknown_event",
+	MissingField = "missing_field",
+	InvalidField = "invalid_field",
+	Undelivered = "undelivered",
+}
+
 ---@enum astral.DispatchType
 local DispatchType = {
 	Ready = "READY",
@@ -691,6 +699,7 @@ astral.TextAlign = TextAlign
 astral.OptionType = OptionType
 astral.MediaKind = MediaKind
 astral.PickedMediaType = PickedMediaType
+astral.DispatchProblem = DispatchProblem
 astral.DispatchType = DispatchType
 astral.Relationship = Relationship
 astral.TextStyle = TextStyle
@@ -1900,14 +1909,21 @@ astral.events = {}
 function astral.events.on(event, callback, types) end
 
 astral.gateway = {}
+---@class astral.DispatchIssue
+---@field reason astral.DispatchProblem
+---@field field? string the field that is missing or has the wrong kind of value
+---@field index? integer the event's place in the list given to `dispatch_many`
 ---Delivers an event to Discord as if the gateway sent it. Only this device sees it.
+---The second result (API 0.19.0) says why Discord ignores it, as far as astral can tell: this Discord build has no such event, a field it needs is missing or wrong, or the event did not reach Discord. It is nil when astral sees nothing wrong, which is no promise that Discord used the event. The first problem of each kind also goes to the developer log.
 ---@param type astral.DispatchType|string such as `astral.DispatchType.MessageCreate`
 ---@param data table
 ---@return boolean delivered
+---@return astral.DispatchIssue? issue
 function astral.gateway.dispatch(type, data) end
 ---Delivers up to 1000 events in one call, in order, as `dispatch` would one at a time. Needs `messages.local`, API 0.8.0.
 ---@param events { type: astral.DispatchType|string, data: table }[]
 ---@return boolean delivered
+---@return astral.DispatchIssue? issue the first problem, with its `index` (API 0.19.0)
 function astral.gateway.dispatch_many(events) end
 ---Sends Discord's last presence (op 3) again, so `astral.Event.GatewaySend` subscribers can change it. Needs `gateway.send`, API 0.1.37.
 ---@return boolean sent false before Discord has sent a presence
