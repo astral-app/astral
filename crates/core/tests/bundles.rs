@@ -351,6 +351,27 @@ fn only_whole_bundles_are_listed_and_a_cut_off_replacement_comes_back() {
 }
 
 #[test]
+fn packs_come_back_from_a_cut_off_replacement_too() {
+    let root = work("pack-folders");
+
+    for folder in ["icon-packs", "emoji-packs", "font-packs", "sound-packs"] {
+        let home = root.join(folder);
+        write(&home.join(".campfire.previous/manifest.toml"), MANIFEST);
+        write(&home.join(".campfire.installing/manifest.toml"), MANIFEST);
+    }
+
+    recover(&root);
+
+    for folder in ["icon-packs", "emoji-packs", "font-packs", "sound-packs"] {
+        let home = root.join(folder);
+        assert!(home.join("campfire/manifest.toml").is_file(), "{folder}");
+        assert!(!home.join(".campfire.installing").exists(), "{folder}");
+    }
+
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
 fn settings_show_a_bundle_with_a_switch_and_label_its_parts() {
     let root = work("bundle-pages");
     let handle = crate::support::settings(&root);
