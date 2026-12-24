@@ -364,6 +364,8 @@ export class Workspace {
 		this.session.fromLink = fromLink && !isVisual(content.kind);
 
 		if (isVisual(content.kind)) {
+			this.session.leaveCoEdit();
+
 			if (!this.ranPlugin) {
 				this.session.open('');
 			}
@@ -787,6 +789,29 @@ export class Workspace {
 
 			return undefined;
 		}
+	}
+
+	/**
+	 * Edits another studio's plugin live with it, as an addon of its own beside the ones here.
+	 * @param code The code that studio shows.
+	 */
+	async joinCoEdit(code: string) {
+		await this.session.joinCoEdit(code, async ({ [MAIN_FILE]: source, ...modules }, name) => {
+			const addon = this.store(this.projects.home().id, {
+				kind: 'plugin',
+				name: name ?? 'Shared addon',
+				source,
+				files: [],
+				modules,
+			});
+			const place = addon && this.projects.placeOf(addon.id);
+
+			if (place) {
+				await this.openAddon(place);
+			}
+
+			return addon?.id;
+		});
 	}
 
 	private async add(project: string, content: ImportedAddon & Pick<NewAddon, 'lesson'>) {
