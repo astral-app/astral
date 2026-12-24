@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use astral_tools::feed::{self, IpaFacts, Track, add_version};
+use astral_tools::feed::{self, IpaFacts, add_version, follow_daily};
 use astral_tools::hex;
 use plist::Value;
 use serde_json::json;
@@ -26,7 +26,6 @@ fn lists_each_build_once_and_unions_permissions() {
     let mut source = json!({ "apps": [{ "versions": [], "appPermissions": { "entitlements": ["old"], "privacy": {} } }] });
     add_version(
         &mut source,
-        Track::Every,
         &facts("1", "a"),
         "https://x/1.ipa",
         "2026-11-26",
@@ -35,7 +34,6 @@ fn lists_each_build_once_and_unions_permissions() {
     .unwrap();
     add_version(
         &mut source,
-        Track::Every,
         &facts("2", "b"),
         "https://x/2.ipa",
         "2026-11-27",
@@ -44,7 +42,6 @@ fn lists_each_build_once_and_unions_permissions() {
     .unwrap();
     add_version(
         &mut source,
-        Track::Every,
         &facts("2", "b"),
         "https://x/2.ipa",
         "2026-11-27",
@@ -72,20 +69,9 @@ fn drops_builds_without_phoenix() {
     let mut source = json!({ "apps": [{ "versions": [{ "version": "355.0", "downloadURL": "https://x/old.ipa" }] }] });
     let mut old = facts("1", "a");
     old.version = "356.7".into();
-    assert!(
-        add_version(
-            &mut source,
-            Track::Every,
-            &old,
-            "https://x/356.ipa",
-            "2026-11-27",
-            "old"
-        )
-        .is_err()
-    );
+    assert!(add_version(&mut source, &old, "https://x/356.ipa", "2026-11-27", "old").is_err());
     add_version(
         &mut source,
-        Track::Every,
         &facts("2", "b"),
         "https://x/2.ipa",
         "2026-11-27",
@@ -97,41 +83,58 @@ fn drops_builds_without_phoenix() {
     assert_eq!(versions[0]["version"], "357.0");
 }
 
-fn listed_builds(track: Track, dates: &[&str]) -> Vec<String> {
-    let mut source = json!({ "apps": [{ "versions": [] }] });
+fn empty_source() -> serde_json::Value {
+    json!({ "apps": [{ "versions": [] }] })
+}
 
-    for (index, date) in dates.iter().enumerate() {
-        let build = index.to_string();
-        let url = format!("https://x/{build}.ipa");
-        add_version(&mut source, track, &facts(&build, "a"), &url, date, "").unwrap();
-    }
+fn release(source: &mut serde_json::Value, build: &str, date: &str) {
+    let url = format!("https://x/{build}.ipa");
+    add_version(source, &facts(build, build), &url, date, "").unwrap();
+}
 
+fn listed_builds(source: &serde_json::Value) -> Vec<&str> {
     source["apps"][0]["versions"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|version| version["buildVersion"].as_str().unwrap().to_owned())
+        .map(|version| version["buildVersion"].as_str().unwrap())
         .collect()
 }
 
 #[test]
-fn every_track_keeps_the_last_five_builds() {
-    let dates = ["2026-12-23T10:00:00Z"; 7];
-    assert_eq!(
-        listed_builds(Track::Every, &dates),
-        ["6", "5", "4", "3", "2"]
-    );
+fn the_every_source_keeps_the_last_five_builds() {
+    let mut every = empty_source();
+
+    for build in ["0", "1", "2", "3", "4", "5", "6"] {
+        release(&mut every, build, "2026-12-23T10:00:00Z");
+    }
+
+    assert_eq!(listed_builds(&every), ["6", "5", "4", "3", "2"]);
 }
 
 #[test]
-fn daily_track_takes_the_first_build_of_each_day() {
-    let dates = [
-        "2026-12-22T09:00:00Z",
-        "2026-12-23T03:14:00Z",
-        "2026-12-23T14:05:00Z",
-        "2026-12-24T00:01:00Z",
-    ];
-    assert_eq!(listed_builds(Track::Daily, &dates), ["3", "1", "0"]);
+fn the_daily_source_offers_the_last_build_of_each_finished_day() {
+    let (mut every, mut daily) = (empty_source(), empty_source());
+
+    for (build, date) in [
+        ("0", "2026-12-22T09:00:00Z"),
+        ("1", "2026-12-23T03:14:00Z"),
+        ("2", "2026-12-23T14:05:00Z"),
+        ("3", "2026-12-24T00:01:00Z"),
+        ("4", "2026-12-24T08:00:00Z"),
+    ] {
+        release(&mut every, build, date);
+        follow_daily(&mut daily, &mut every, date).unwrap();
+    }
+
+    assert_eq!(listed_builds(&daily), ["2", "0"]);
+    assert_eq!(
+        daily["apps"][0]["appPermissions"]["entitlements"],
+        json!(["0", "1", "2", "3", "4"])
+    );
+    assert!(follow_daily(&mut daily, &mut every, "2026-12-25T00:30:00Z").unwrap());
+    assert_eq!(listed_builds(&daily), ["4", "2", "0"]);
+    assert!(!follow_daily(&mut daily, &mut every, "2026-12-25T01:00:00Z").unwrap());
 }
 
 fn write_release_ipa(directory: &Path, name: &str) -> String {

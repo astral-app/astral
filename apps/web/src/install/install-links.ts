@@ -27,15 +27,13 @@ const altstore: SourceApp = {
 	href: `altstore-classic://source?url=${links.altstore.daily}`,
 };
 
-export const appManagers: SourceApp[] = [
-	feather,
-	{
-		name: 'SideStore',
-		icon: sidestoreIcon,
-		href: `sidestore://source?url=${links.altstore.daily}`,
-	},
-	altstore,
-];
+const sidestore: SourceApp = {
+	name: 'SideStore',
+	icon: sidestoreIcon,
+	href: `sidestore://source?url=${links.altstore.daily}`,
+};
+
+export const appManagers: SourceApp[] = [feather, sidestore, altstore];
 
 export const packageManagers: SourceApp[] = [
 	{ name: 'Sileo', icon: sileoIcon, href: `sileo://source/${links.apt}` },
@@ -92,6 +90,7 @@ export const obtainium = {
 export const sourceApps: Record<StepSource, SourceApp> = {
 	altstore,
 	feather,
+	sidestore,
 	obtainium: obtainium.app,
 	'obtainium-module': obtainium.module,
 };
