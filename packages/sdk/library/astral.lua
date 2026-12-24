@@ -2330,6 +2330,25 @@ astral.messages = {}
 ---@param options? { channel_id: string?, limit: integer? }
 ---@return { channel_id: string, message_id: string, author_id: string, content: string }[]
 function astral.messages.search(query, options) end
+---@class astral.OutgoingMessage
+---@field channel_id astral.Snowflake
+---@field nonce? string the id of the row Discord shows while the message sends
+---@field content string the text before any change
+---Sends a held message, optionally changed.
+---@field release fun(self: astral.OutgoingMessage, message?: table)
+---Keeps a held message unsent and removes its row.
+---@field cancel fun(self: astral.OutgoingMessage)
+---@class astral.ReceivedMessage
+---@field channel_id astral.Snowflake
+---@field edited boolean true for an update, which may hold only the changed fields
+---@field history boolean true when Discord loads older messages
+---@class astral.MessageHooks
+---@field send? fun(message: table, context: astral.OutgoingMessage): table|string|false|nil nil sends it as it is, the message sends it changed, false keeps it unsent, astral.net.HOLD waits for `context:release()` or `context:cancel()`
+---@field receive? fun(message: table, context: astral.ReceivedMessage): table|false|nil nil shows it as it is, the message shows it changed, false hides it
+---@field required? boolean keeps a message unsent when `send` fails, until the user sends it anyway or turns the plugin off
+---Sees every message as a table: `send` before it goes out, with its text, `attachments`, `message_reference` and `sticker_ids`, and `receive` as it arrives, changes or loads from history. Plugins run in the order they are listed, each with the changes of the ones before. Fields you do not touch stay as they were. `send` needs `net.discord`, and `messages.local` to remove an unsent row; `receive` needs `net.discord` and `events.gateway`. API 0.18.0.
+---@param hooks astral.MessageHooks
+function astral.messages.hook(hooks) end
 ---@class astral.TransformOptions
 ---@field required? boolean keeps a message unsent when the callback fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. Needs `discord.messages.send`.

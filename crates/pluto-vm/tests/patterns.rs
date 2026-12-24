@@ -1,3 +1,4 @@
+use astral_pluto_vm::pattern::is_match;
 use astral_pluto_vm::{Vm, display};
 
 const SEARCH: &str = r#"
@@ -73,4 +74,19 @@ fn replacing_keeps_the_text_between_matches() {
     Vm::new()
         .run(REPLACE.as_bytes(), "replace")
         .unwrap_or_else(|error| panic!("{}", display(&error.value())));
+}
+
+#[test]
+fn a_match_outside_a_plugin_ends_even_when_the_pattern_never_would() {
+    assert!(is_match(
+        b"/channels/1/messages",
+        b"^/channels/%d+/messages$"
+    ));
+    assert!(is_match(b"/channels/1/messages", b"messages"));
+    assert!(!is_match(b"/channels/1/messages", b"^messages"));
+    assert!(!is_match(b"/channels", b"[a"));
+
+    let begun = std::time::Instant::now();
+    assert!(!is_match(&[b'a'; 200], b"a*a*a*a*a*a*a*a*b"));
+    assert!(begun.elapsed() < std::time::Duration::from_secs(2));
 }

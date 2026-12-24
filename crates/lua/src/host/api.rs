@@ -263,6 +263,21 @@ pub fn encode_json(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+/// Encodes a value the plugin decoded from `original`, with the nulls Lua dropped put back.
+pub fn encode_json_like(lua: &mut Lua) -> Outcome {
+    let Some(mut value) = lua.to_json(1, 0) else {
+        return Err("value is not JSON-compatible".into());
+    };
+
+    if let Ok(original) = serde_json::from_slice::<Value>(lua.check_bytes(2)?) {
+        crate::json::restore_nulls(&original, &mut value);
+    }
+
+    lua.push_str(&value.to_string());
+
+    Ok(1)
+}
+
 pub fn decode_toml(lua: &mut Lua) -> Outcome {
     let text = lua.check_bytes(1)?;
 
