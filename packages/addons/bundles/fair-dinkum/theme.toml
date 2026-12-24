@@ -83,11 +83,6 @@ saturation = 0.62
 color = "#FFCD00"
 saturation = 0.7
 
-[[elements]]
-id = "chat-input"
-border_color = "#FFCD00"
-border_width = 1.5
-
 [[authors]]
 name = "adrian"
 id = "224617799434108928"
