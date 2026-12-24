@@ -69,7 +69,7 @@ pub fn icon_of(name: &str) -> Option<&'static [u8]> {
     }
 }
 
-fn earned_key(discord_id: &str) -> String {
+pub fn earned_key(discord_id: &str) -> String {
     format!("earned:{discord_id}")
 }
 

@@ -1,5 +1,7 @@
 mod expression;
 
+use astral_pluto::stack_room::is_short;
+
 use super::lexer::{Kind, Token, tokenize};
 
 use super::tree::{
@@ -16,11 +18,16 @@ pub const COMPOUND_OPERATORS: [&str; 12] = [
 pub const UNARY_OPERATORS: [&str; 5] = ["not", "-", "#", "~", "!"];
 pub const UNARY_PRIORITY: u8 = 12;
 
+const MOST_NESTED: usize = 200;
+const TALLEST_TREE: usize = 400;
+
 struct Parser {
     tokens: Vec<Token>,
     position: usize,
     orphans: Vec<Comment>,
     previous_end: usize,
+    depth: usize,
+    height: usize,
 }
 
 fn binary_priority(operator: &str) -> Option<(u8, u8)> {
@@ -150,6 +157,40 @@ impl Parser {
         format!("expected {expected} near {found} on line {}", token.line)
     }
 
+    fn too_deep(&self) -> String {
+        format!("code is nested too deeply on line {}", self.peek().line)
+    }
+
+    /// Parses code that can hold more code of its kind, which may only go on for so long.
+    fn nested<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.depth >= MOST_NESTED || is_short() {
+            return Err(self.too_deep());
+        }
+
+        self.depth += 1;
+        let beside = std::mem::take(&mut self.height);
+        let parsed = parse(self)?;
+        self.grow()?;
+        self.height = self.height.max(beside);
+        self.depth -= 1;
+
+        Ok(parsed)
+    }
+
+    /// Notes that another expression goes around the one that was just parsed.
+    fn grow(&mut self) -> Result<(), String> {
+        self.height += 1;
+
+        if self.height > TALLEST_TREE {
+            return Err(self.too_deep());
+        }
+
+        Ok(())
+    }
+
     fn expect(&mut self, text: &str) -> Result<Token, String> {
         if self.is(text) {
             Ok(self.advance())
@@ -250,6 +291,10 @@ impl Parser {
     }
 
     fn statement(&mut self) -> Result<Statement, String> {
+        self.nested(Self::any_statement)
+    }
+
+    fn any_statement(&mut self) -> Result<Statement, String> {
         let (comments, blank_before, blank_after_comments) = self.take_leading();
         let start = self.peek().start;
         self.orphans.clear();
@@ -632,17 +677,19 @@ impl Parser {
     }
 }
 
-fn parser(source: &str) -> Result<Parser, String> {
+fn parser(source: &str, depth: usize) -> Result<Parser, String> {
     Ok(Parser {
         tokens: tokenize(source)?,
         position: 0,
         orphans: Vec::new(),
         previous_end: 0,
+        depth,
+        height: 0,
     })
 }
 
 pub fn parse(source: &str) -> Result<Block, String> {
-    let mut parser = parser(source)?;
+    let mut parser = parser(source, 0)?;
     let block = parser.block()?;
 
     if parser.peek().kind != Kind::End {
@@ -653,12 +700,17 @@ pub fn parse(source: &str) -> Result<Block, String> {
 }
 
 pub fn parse_expression(source: &str) -> Result<Expression, String> {
-    let mut parser = parser(source)?;
+    expression_inside(source, 0).map(|(expression, _)| expression)
+}
+
+/// An expression that already stands `depth` levels deep, and how deep it goes itself.
+fn expression_inside(source: &str, depth: usize) -> Result<(Expression, usize), String> {
+    let mut parser = parser(source, depth)?;
     let expression = parser.expression()?;
 
     if parser.peek().kind != Kind::End {
         return Err(parser.error("the end of the expression"));
     }
 
-    Ok(expression)
+    Ok((expression, parser.height))
 }

@@ -6,6 +6,8 @@ pub const MAX_TYPED_RETURNS: usize = 3;
 pub const TDN_NOINFO: i8 = -1;
 pub const TDN_LIMIT: i8 = 127;
 const MAX_TYPE_DESCS: usize = 3;
+const DEEPEST_TYPE: usize = 64;
+const LARGEST_TYPE: usize = 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[repr(u8)]
@@ -119,25 +121,73 @@ impl TypeHint {
         let Some(target) = self.descs.iter().position(|desc| desc.ty == ty) else {
             return;
         };
+
         let mut index = target;
+
         while index != MAX_TYPE_DESCS - 1 {
             self.descs[index] = self.descs[index + 1].clone();
             index += 1;
         }
+
         self.descs[index].ty = ValType::None;
     }
+}
+
+/// How far a type reaches through the types of its fields, parameters and results.
+#[derive(Clone, Copy, Default)]
+struct Extent {
+    depth: usize,
+    size: usize,
 }
 
 #[derive(Default)]
 pub struct Types {
     pub hints: Vec<TypeHint>,
+    extents: Vec<Extent>,
     pub records: HashMap<StrId, Vec<(StrId, HintId)>>,
 }
 
 impl Types {
     pub fn alloc(&mut self, hint: TypeHint) -> HintId {
-        self.hints.push(hint);
-        self.hints.len() - 1
+        self.hints.push(TypeHint::default());
+        self.extents.push(Extent::default());
+        let id = self.hints.len() - 1;
+        self.set(id, hint);
+        id
+    }
+
+    /// Types that hold each other over many statements grow without end, so a huge one is only
+    /// known by its kind.
+    pub fn set(&mut self, id: HintId, mut hint: TypeHint) {
+        let mut extent = self.extent(&hint);
+
+        if extent.depth > DEEPEST_TYPE || extent.size > LARGEST_TYPE {
+            for desc in hint.descs.iter_mut().filter(|desc| desc.record.is_none()) {
+                *desc = TypeDesc::new(desc.ty);
+            }
+
+            extent = self.extent(&hint);
+        }
+
+        self.hints[id] = hint;
+        self.extents[id] = extent;
+    }
+
+    fn extent(&self, hint: &TypeHint) -> Extent {
+        let known = hint.descs.iter().filter(|desc| desc.ty != ValType::None);
+        let inner = known.flat_map(|desc| {
+            let returned = desc.returns.iter().flatten();
+            desc.hints.iter().chain(&desc.params).chain(returned)
+        });
+
+        inner.fold(Extent { depth: 1, size: 1 }, |whole, id| {
+            let part = self.extents[*id];
+
+            Extent {
+                depth: whole.depth.max(part.depth + 1),
+                size: whole.size.saturating_add(part.size),
+            }
+        })
     }
 
     pub fn get(&self, id: HintId) -> &TypeHint {
@@ -149,11 +199,13 @@ impl Types {
             if desc.ty != td.ty {
                 continue;
             }
+
             if let Some(record) = desc.record {
                 let fits = match td.record {
                     Some(other) => other == record,
                     None => self.fits_record(record, td),
                 };
+
                 if !fits {
                     continue;
                 }
@@ -164,6 +216,7 @@ impl Types {
                 {
                     for field in 0..desc.nfields() as usize {
                         let mut compatible = false;
+
                         for other in 0..td.nfields() as usize {
                             if desc.names[field] == td.names[other] {
                                 compatible = self.is_compatible_with_hint(
@@ -173,6 +226,7 @@ impl Types {
                                 break;
                             }
                         }
+
                         if !compatible && !self.get(desc.hints[field]).contains_type(ValType::Null)
                         {
                             continue 'alternatives;
@@ -183,6 +237,7 @@ impl Types {
                 if (desc.nparam != TDN_NOINFO && desc.nparam != td.nparam) || desc.nret > td.nret {
                     continue;
                 }
+
                 if desc.nparam != TDN_NOINFO {
                     for index in 0..desc.nparam as usize {
                         if !self.is_compatible_with_hint(
@@ -193,20 +248,24 @@ impl Types {
                         }
                     }
                 }
+
                 if desc.nret != TDN_NOINFO {
                     for index in 0..(desc.nret as usize).min(MAX_TYPED_RETURNS) {
                         let (Some(mine), Some(theirs)) = (desc.returns[index], td.returns[index])
                         else {
                             continue 'alternatives;
                         };
+
                         if !self.is_compatible_with_hint(self.get(mine), self.get(theirs)) {
                             continue 'alternatives;
                         }
                     }
                 }
             }
+
             return true;
         }
+
         false
     }
 
@@ -241,6 +300,7 @@ impl Types {
         if other.empty() {
             return hint.is_nullable();
         }
+
         other
             .descs
             .iter()
@@ -257,19 +317,23 @@ impl Types {
             *known = TypeDesc::new(ValType::Table);
             return;
         }
+
         if self.contains(hint, &td) {
             return;
         }
+
         match td.ty {
             ValType::Int | ValType::Flt => {
                 if hint.contains_type(ValType::Number) {
                     return;
                 }
+
                 let other = if td.ty == ValType::Int {
                     ValType::Flt
                 } else {
                     ValType::Int
                 };
+
                 if let Some(desc) = hint.descs.iter_mut().find(|desc| desc.ty == other) {
                     *desc = TypeDesc::new(ValType::Number);
                     return;
@@ -287,13 +351,16 @@ impl Types {
             }
             _ => {}
         }
+
         if let Some(desc) = hint.descs.iter_mut().find(|desc| desc.ty == ValType::None) {
             *desc = td;
             return;
         }
+
         let nullable = hint.is_nullable();
         hint.clear();
         self.emplace(hint, TypeDesc::new(ValType::Any));
+
         if nullable {
             self.emplace(hint, TypeDesc::new(ValType::Null));
         }
@@ -307,6 +374,7 @@ impl Types {
         if other.empty() {
             hint.clear();
         }
+
         for desc in &other.descs {
             if desc.ty != ValType::None {
                 let desc = if desc.ty == ValType::Null {
@@ -314,6 +382,7 @@ impl Types {
                 } else {
                     desc.clone()
                 };
+
                 self.emplace(hint, desc);
             }
         }
@@ -322,6 +391,6 @@ impl Types {
     pub fn merge_into(&mut self, target: HintId, other: &TypeHint) {
         let mut hint = self.hints[target].clone();
         self.merge(&mut hint, other);
-        self.hints[target] = hint;
+        self.set(target, hint);
     }
 }

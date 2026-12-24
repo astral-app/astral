@@ -13,9 +13,8 @@ use super::notifications::push_registered;
 use super::presenting::{share, strings};
 
 use super::{
-    BACKUP_FILE, NSFontAttributeName, PERMILLE, UIFontWeightBold, UIFontWeightHeavy,
-    UIFontWeightLight, UIFontWeightMedium, UIFontWeightRegular, UIFontWeightSemibold, ns, open_url,
-    pasteboard, url,
+    NSFontAttributeName, PERMILLE, UIFontWeightBold, UIFontWeightHeavy, UIFontWeightLight,
+    UIFontWeightMedium, UIFontWeightRegular, UIFontWeightSemibold, ns, open_url, pasteboard, url,
 };
 
 pub(super) fn insert_composer_text(text: &str, replace: bool) -> Reply {
@@ -80,10 +79,10 @@ pub(super) fn open_report(text: &str, address: &str) -> Reply {
     Reply::Done
 }
 
-pub(super) fn export_backup() -> Reply {
-    let path = std::env::temp_dir().join(BACKUP_FILE);
+pub(super) fn save_file(name: &str, contents: &str) -> Reply {
+    let path = std::env::temp_dir().join(name);
 
-    if std::fs::write(&path, app::export_backup()).is_err() {
+    if std::fs::write(&path, contents).is_err() {
         return Reply::Flag(false);
     }
 

@@ -296,6 +296,9 @@ impl Bridge for JniBridge {
                 Reply::Done
             }
             Request::ExportBackup => self.done(crate::interface::documents::export_backup),
+            Request::SaveFile { name, contents } => {
+                self.done(|env| crate::interface::documents::save_file(env, name, contents))
+            }
             Request::ImportBackup => self.done(crate::interface::documents::import_backup),
             Request::RestartGatewaySession => {
                 self.with_env(crate::network::gateway_session::restart);

@@ -23,7 +23,6 @@ pub mod pattern;
 mod shape;
 mod shared;
 mod stack;
-mod stack_room;
 mod stringextra;
 mod stringlib;
 mod table;

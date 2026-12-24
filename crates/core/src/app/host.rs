@@ -123,6 +123,10 @@ pub enum Request<'a> {
         url: &'a str,
     },
     ExportBackup,
+    SaveFile {
+        name: &'a str,
+        contents: &'a str,
+    },
     ImportBackup,
     RestartGatewaySession,
     EditText {

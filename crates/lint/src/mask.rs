@@ -6,11 +6,18 @@ enum Fill {
     Text,
 }
 
+/// A text template being read. `braces` counts the open ones while in the code of one of its parts.
+struct Interpolated {
+    start: usize,
+    braces: Option<usize>,
+}
+
 struct Masker<'a> {
     bytes: &'a [u8],
     code: Vec<u8>,
     values: Vec<u8>,
     spans: Vec<(usize, usize)>,
+    open: Vec<Interpolated>,
 }
 
 pub(crate) fn long_bracket_level(bytes: &[u8], at: usize) -> Option<usize> {
@@ -72,55 +79,57 @@ impl Masker<'_> {
         end
     }
 
-    fn interpolated_end(&mut self, start: usize, from: usize) -> usize {
-        let mut index = from;
+    fn run(&mut self) {
+        let mut index = 0;
 
         while index < self.bytes.len() {
-            match self.bytes[index] {
-                b'\\' => {
-                    self.blank(index, index + 2, Fill::Text);
-                    index += 2;
-                }
-                b'"' | b'\n' => {
-                    self.blank(index, index + 1, Fill::Text);
-                    self.spans.push((start, index + 1));
-                    return index + 1;
-                }
-                b'{' => {
-                    self.blank(index, index + 1, Fill::Text);
-                    index = self.code_until_brace(index + 1);
-                }
-                _ => {
-                    self.blank(index, index + 1, Fill::Text);
-                    index += 1;
-                }
-            }
+            index = match self.open.last().map(|text| text.braces) {
+                Some(None) => self.interpolated_text(index),
+                Some(Some(depth)) => self.interpolated_code(index, depth),
+                None => self.skip(index),
+            };
         }
 
-        self.spans.push((start, self.bytes.len()));
-
-        self.bytes.len()
+        while let Some(text) = self.open.pop() {
+            self.spans.push((text.start, self.bytes.len()));
+        }
     }
 
-    fn code_until_brace(&mut self, from: usize) -> usize {
-        let mut depth = 0usize;
-        let mut index = from;
+    fn set_braces(&mut self, braces: Option<usize>) {
+        if let Some(text) = self.open.last_mut() {
+            text.braces = braces;
+        }
+    }
 
-        while index < self.bytes.len() {
-            match self.bytes[index] {
-                b'{' => depth += 1,
-                b'}' if depth == 0 => {
-                    self.blank(index, index + 1, Fill::Text);
-                    return index + 1;
-                }
-                b'}' => depth -= 1,
-                _ => {}
+    fn interpolated_text(&mut self, index: usize) -> usize {
+        let end = index + if self.bytes[index] == b'\\' { 2 } else { 1 };
+        self.blank(index, end, Fill::Text);
+
+        match self.bytes[index] {
+            b'"' | b'\n' => {
+                let closed = self.open.pop();
+                self.spans.extend(closed.map(|text| (text.start, end)));
             }
-
-            index = self.skip(index);
+            b'{' => self.set_braces(Some(0)),
+            _ => {}
         }
 
-        self.bytes.len()
+        end
+    }
+
+    fn interpolated_code(&mut self, index: usize, depth: usize) -> usize {
+        match self.bytes[index] {
+            b'{' => self.set_braces(Some(depth + 1)),
+            b'}' if depth == 0 => {
+                self.blank(index, index + 1, Fill::Text);
+                self.set_braces(None);
+                return index + 1;
+            }
+            b'}' => self.set_braces(Some(depth - 1)),
+            _ => {}
+        }
+
+        self.skip(index)
     }
 
     fn skip(&mut self, index: usize) -> usize {
@@ -146,7 +155,11 @@ impl Masker<'_> {
 
         if rest.starts_with(b"$\"") {
             self.blank(index, index + 2, Fill::Text);
-            return self.interpolated_end(index, index + 2);
+            self.open.push(Interpolated {
+                start: index,
+                braces: None,
+            });
+            return index + 2;
         }
 
         if matches!(bytes[index], b'"' | b'\'') {
@@ -184,13 +197,10 @@ pub fn masked(source: &str) -> Masked {
         code: bytes.to_vec(),
         values: bytes.to_vec(),
         spans: Vec::new(),
+        open: Vec::new(),
     };
 
-    let mut index = 0;
-
-    while index < bytes.len() {
-        index = masker.skip(index);
-    }
+    masker.run();
 
     let starts = line_starts(bytes);
     let verbatim_lines = starts

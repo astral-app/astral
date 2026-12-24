@@ -154,6 +154,10 @@ fn max_to_store(freereg: u8) -> i32 {
 
 impl Parser<'_> {
     pub fn check_type_hint(&mut self, th: &mut TypeHint) -> Result<()> {
+        self.nested(|parser| parser.type_hint(th))
+    }
+
+    fn type_hint(&mut self, th: &mut TypeHint) -> Result<()> {
         if self.testnext(ch(b'?')) {
             self.types.emplace_type(th, ValType::Null);
         }
@@ -750,7 +754,7 @@ impl Parser<'_> {
                     let parhint = self.get_type_hint()?;
                     let vidx = self.new_localvar(parname, Some(parhint.clone()));
                     let prop = self.local_vardesc(vidx).prop;
-                    self.types.hints[prop] = parhint;
+                    self.types.set(prop, parhint);
 
                     if self.testnext(ch(b'=')) {
                         if self.t.token == TK_NIL {
@@ -2321,6 +2325,16 @@ impl Parser<'_> {
         &mut self,
         v: &mut ExpDesc,
         limit: i32,
+        prop: Option<&mut Prop>,
+        flags: i32,
+    ) -> Result<BinOpr> {
+        self.nested(|parser| parser.operands(v, limit, prop, flags))
+    }
+
+    fn operands(
+        &mut self,
+        v: &mut ExpDesc,
+        limit: i32,
         mut prop: Option<&mut Prop>,
         mut flags: i32,
     ) -> Result<BinOpr> {
@@ -2527,6 +2541,10 @@ impl Parser<'_> {
             return Ok(());
         }
 
+        self.nested(|parser| parser.ternary(v, prop, flags))
+    }
+
+    fn ternary(&mut self, v: &mut ExpDesc, mut prop: Option<&mut Prop>, flags: i32) -> Result<()> {
         v.findings = None;
 
         if flags & E_NO_CONSUME_COLON != 0 {
@@ -2603,7 +2621,11 @@ impl Parser<'_> {
 
         let name = self.current_name();
 
-        match name.as_slice() {
+        self.nested(|parser| parser.constant_expression(v, &name))
+    }
+
+    fn constant_expression(&mut self, v: &mut ExpDesc, name: &[u8]) -> Result<()> {
+        match name {
             b"object" => self.const_object(v),
             b"declare" => self.const_declare(),
             b"type" => {
@@ -2613,7 +2635,7 @@ impl Parser<'_> {
                 let id = self.named_type(name);
                 let mut hint = TypeHint::default();
                 self.check_type_hint(&mut hint)?;
-                self.types.hints[id] = hint;
+                self.types.set(id, hint);
                 Ok(())
             }
             b"getproptype" => {
@@ -2634,15 +2656,15 @@ impl Parser<'_> {
 
                 Ok(())
             }
-            _ if crate::constexpr::is_base_function(&name) => {
+            _ if crate::constexpr::is_base_function(name) => {
                 self.next();
-                self.constexpr_call(v, None, &name)
+                self.constexpr_call(v, None, name)
             }
             _ => {
-                let Some(functions) = crate::constexpr::library_functions(&name) else {
+                let Some(functions) = crate::constexpr::library_functions(name) else {
                     let message = format!(
                         "{} is not available in constant expression",
-                        String::from_utf8_lossy(&name)
+                        String::from_utf8_lossy(name)
                     );
                     return Err(self.error_here(&message, "unrecognized name."));
                 };
@@ -2659,13 +2681,13 @@ impl Parser<'_> {
                     let message = format!(
                         "{} is not a member of {}",
                         String::from_utf8_lossy(&function),
-                        String::from_utf8_lossy(&name)
+                        String::from_utf8_lossy(name)
                     );
                     return Err(self.error_here(&message, "unknown function."));
                 }
 
                 self.next();
-                self.constexpr_call(v, Some(&name), &function)
+                self.constexpr_call(v, Some(name), &function)
             }
         }
     }
@@ -2705,7 +2727,7 @@ impl Parser<'_> {
             let id = self.global_prop(name);
             let mut hint = TypeHint::default();
             self.types.emplace(&mut hint, desc);
-            self.types.hints[id] = hint;
+            self.types.set(id, hint);
             return Ok(());
         }
 
@@ -2714,7 +2736,7 @@ impl Parser<'_> {
         let id = self.global_prop(name);
         let mut hint = TypeHint::default();
         self.check_type_hint(&mut hint)?;
-        self.types.hints[id] = hint;
+        self.types.set(id, hint);
         Ok(())
     }
 

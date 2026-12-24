@@ -56,6 +56,7 @@ fn clear() {
     }
 
     super::sessions::forget();
+    super::stored_data::forget();
 }
 
 pub fn expire() {
