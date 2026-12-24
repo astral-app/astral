@@ -402,10 +402,10 @@ fn attempt(request: Request) -> Result<(), ApiError> {
         planned.actions.extend(themes.actions.iter().cloned());
     }
 
-    let installed_synced = planned.actions.iter().any(|action| {
-        matches!(action, Action::Install { install, .. }
-            if stores.as_ref().is_some_and(|stores| stores.stores.contains_key(&install.id)))
-    });
+    let installs = planned
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Install { .. }));
     APPLYING.store(true, Ordering::Release);
     let failed = device::apply(&planned.actions);
     APPLYING.store(false, Ordering::Release);
@@ -444,7 +444,7 @@ fn attempt(request: Request) -> Result<(), ApiError> {
 
     forget_removed_addons(&uninstalled, &agreed);
 
-    if installed_synced && failed.is_empty() {
+    if installs && failed.is_empty() {
         RERUN.store(true, Ordering::Release);
     }
 

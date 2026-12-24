@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -8,7 +8,7 @@ use super::merge::{Action, Bucket, Document, Install, KINDS, KindDocument};
 use super::storage_merge::LocalStores;
 use super::theme_merge::LocalThemes;
 use crate::app::own_themes;
-use crate::settings::pages as settings;
+use crate::settings::pages::{self as settings, InstallOutcome};
 
 use crate::plugins::bundles::is_part;
 
@@ -20,8 +20,6 @@ pub const PLUGIN_BUCKET: &str = "plugins";
 pub const DEFAULT_APPLIED: &str = "discord";
 
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(90);
-const INSTALL_POLL: Duration = Duration::from_millis(250);
-const INSTALLING: &str = "installing";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KindSummary {
@@ -336,24 +334,19 @@ pub fn summarize(document: &Document) -> BTreeMap<String, KindSummary> {
         .collect()
 }
 
-fn wait_for_install(kind: &str, id: &str) -> bool {
-    let started = Instant::now();
+fn install_and_wait(package: &Value, kind: &str) -> InstallOutcome {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    settings::install_package(
+        package,
+        singular(kind),
+        Box::new(move |outcome| {
+            let _ = sender.send(outcome);
+        }),
+    );
 
-    while started.elapsed() < INSTALL_TIMEOUT {
-        let status = settings::host("installStatus", &json!([id]));
-
-        if status.as_str() != Some(INSTALLING) && is_installed(kind, id) {
-            return true;
-        }
-
-        if status.as_str().is_some_and(|status| status != INSTALLING) {
-            return false;
-        }
-
-        std::thread::sleep(INSTALL_POLL);
-    }
-
-    false
+    receiver
+        .recv_timeout(INSTALL_TIMEOUT)
+        .unwrap_or_else(|_| InstallOutcome::Failed("it took too long".to_owned()))
 }
 
 fn install(kind: &str, install: &Install) -> bool {
@@ -369,11 +362,9 @@ fn install(kind: &str, install: &Install) -> bool {
         return false;
     };
 
-    settings::install_package(&package, singular(kind), std::sync::Arc::new(|| {}));
-
-    if !wait_for_install(kind, &install.id) {
+    if let InstallOutcome::Failed(reason) = install_and_wait(&package, kind) {
         crate::app::host::log(&format!(
-            "Failed to install the synced {kind} {}",
+            "Failed to install the synced {kind} {}: {reason}",
             install.id
         ));
         return false;
@@ -546,16 +537,46 @@ fn touched_plugins(actions: &[Action]) -> Vec<String> {
     plugins
 }
 
+fn installed_plugins(actions: &[Action]) -> Vec<String> {
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Install { kind, install } if kind == "plugins" => Some(install.id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether an action can be saved before the downloads, so a change made while they run is not written over.
+fn stored_without(action: &Action, installing: &[String]) -> bool {
+    match action {
+        Action::SetSetting { store: addon, .. } | Action::SetStorage { plugin: addon, .. } => {
+            !installing.contains(addon)
+        }
+        Action::SetTheme { .. } => true,
+        _ => false,
+    }
+}
+
 pub fn apply(actions: &[Action]) -> Vec<Action> {
     let mut ordered = actions.to_vec();
     ordered.sort_by_key(Action::order);
-    let (installs, others): (Vec<Action>, Vec<Action>) = ordered
+    let installing = installed_plugins(actions);
+    let (stored, others): (Vec<Action>, Vec<Action>) = ordered
+        .into_iter()
+        .partition(|action| stored_without(action, &installing));
+    let (installs, others): (Vec<Action>, Vec<Action>) = others
         .into_iter()
         .partition(|action| matches!(action, Action::Install { .. }));
-    let mut failed: Vec<Action> = installs
+    let mut failed: Vec<Action> = stored
         .into_iter()
-        .filter(|action| !apply_one(action) && !apply_one(action))
+        .filter(|action| !apply_one(action))
         .collect();
+    failed.extend(
+        installs
+            .into_iter()
+            .filter(|action| !apply_one(action) && !apply_one(action)),
+    );
     failed.extend(others.into_iter().filter(|action| !apply_one(action)));
     let reloaded = touched_plugins(actions);
 
