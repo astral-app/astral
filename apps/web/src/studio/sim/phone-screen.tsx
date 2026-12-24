@@ -3,7 +3,16 @@ import './real-screen.css';
 import { rememberLayer } from './phone-layout';
 import { androidFling, flingTravel } from './android-fling';
 
-import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js';
+import {
+	For,
+	Show,
+	createEffect,
+	createMemo,
+	createSignal,
+	flush,
+	onCleanup,
+	untrack,
+} from 'solid-js';
 
 import type { DrawSheet } from '~/studio/engine/preview';
 import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/studio/engine/phone';
@@ -12,6 +21,8 @@ import { asArranged } from './arrange';
 import { nodeOf } from './phoenix-inspector';
 import { isField, type Field } from './field';
 import { bounceBack, pullOf, scrollOrPull, type Axis } from './list-bounce';
+import { PhoneFocus } from './phone-focus';
+import { spokenOf } from './spoken';
 import { carryScroll, revealRow, scrollToEnd } from './carry-scroll';
 import { PhoenixScreen } from './phoenix-view';
 import {
@@ -83,6 +94,8 @@ const SWIPE_SHARE = 1 / 2;
 const SHEET_SHARE = 1 / 3;
 const SLIDER_THUMB = 38;
 const ICON_BUTTON = 48;
+const KEYS_HINT =
+	'Arrow keys move, Enter presses, Shift+F10 holds, Escape goes back, Tab moves to the text field.';
 const COMPOSER = 'composer';
 const PICKER_ROUTE = 'emoji';
 const MESSAGE_ROW = 'message-row';
@@ -125,6 +138,18 @@ function idOf(element: Element): number | undefined {
 	const node = nodeOf(element) as ScreenNode | undefined;
 
 	return node?.id;
+}
+
+function drawnId(element: Element): number | undefined {
+	for (let around: Element | null = element; around; around = around.parentElement) {
+		const id = idOf(around);
+
+		if (id !== undefined) {
+			return id;
+		}
+	}
+
+	return undefined;
 }
 
 function sheetAround(element: HTMLElement, page: HTMLElement, point: Point): boolean {
@@ -355,6 +380,13 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		return target && !isScrim(target) && !isField(target) ? target : null;
 	}
 
+	const [tabbed, setTabbed] = createSignal(false);
+	const focus = new PhoneFocus({
+		page: () => untrack(frontElement),
+		route: () => untrack(frontRoute),
+		idOf: drawnId,
+	});
+
 	const [typingInto, setTypingInto] = createSignal<Field | undefined>();
 	const frontRoute = () => pages().find((page) => page.key === front())?.frame.route ?? '';
 	const keyboardShown = () => (frontRoute().startsWith(PICKER_ROUTE) ? undefined : typingInto());
@@ -364,12 +396,31 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function focusIn({ target }: FocusEvent) {
+		if (target === device) {
+			focus.arrive();
+
+			return;
+		}
+
+		if (target instanceof HTMLElement) {
+			focus.entered(target);
+			setTabbed(true);
+		}
+
 		if (isComposer(target)) {
 			setTypingInto(target);
 		}
 	}
 
 	function focusOut({ target, relatedTarget }: FocusEvent) {
+		if (relatedTarget instanceof Node && !device?.contains(relatedTarget)) {
+			focus.gone();
+		} else if (target instanceof HTMLElement) {
+			focus.left(target, relatedTarget);
+		}
+
+		setTabbed(relatedTarget instanceof Node && device?.contains(relatedTarget) === true);
+
 		if (target === typingInto() && !isComposer(relatedTarget)) {
 			setTypingInto(undefined);
 		}
@@ -390,13 +441,111 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		);
 	}
 
-	function keyDown(event: KeyboardEvent) {
-		const { target } = event;
-		const node = isField(target) ? idOf(target) : undefined;
+	function coverId(): number | undefined {
+		const cover = [...(frontElement()?.querySelectorAll('[data-scrim]') ?? [])].at(-1);
 
-		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && node !== undefined) {
+		return cover && idOf(cover);
+	}
+
+	function goBack() {
+		const node = coverId();
+
+		void phone.happen(node === undefined ? { kind: 'back' } : { kind: 'dismiss', node });
+	}
+
+	function pressElement(element: HTMLElement, kind: PressKind) {
+		const node = drawnId(element);
+		const { link } = element.dataset;
+
+		if (node === undefined || element.getAttribute('aria-disabled') === 'true') {
+			return;
+		}
+
+		if (link !== undefined) {
+			void phone.happen({ kind: 'link', node, link, text: element.textContent });
+		} else if (isScrim(element)) {
+			dismiss(element);
+		} else if (takes(element, kind)) {
+			void phone.happen({ kind, nodes: [node] });
+		}
+	}
+
+	function nudge(element: HTMLElement, key: string): boolean {
+		const slider = nodeOf(element)?.kind === 'slider' ? nodeOf(element) : undefined;
+		const node = idOf(element);
+		const step = { ArrowLeft: -1, ArrowRight: 1 }[key];
+
+		if (!slider || node === undefined || step === undefined) {
+			return false;
+		}
+
+		const from = Number(slider.props.value ?? 0);
+		const value = Math.min(Number(slider.props.steps ?? 1), Math.max(0, from + step));
+
+		if (value !== from) {
+			void phone.happen({ kind: 'slide', node, value });
+		}
+
+		return true;
+	}
+
+	function answersKey(element: HTMLElement, { key, shiftKey }: KeyboardEvent): boolean {
+		if (key === 'ContextMenu' || (key === 'F10' && shiftKey)) {
+			pressElement(element, 'hold');
+		} else if (key === 'Enter' || key === ' ') {
+			pressElement(element, 'tap');
+		} else if (key === 'Escape') {
+			goBack();
+		} else {
+			return nudge(element, key) || focus.move(key, element);
+		}
+
+		return true;
+	}
+
+	function fieldKey(event: KeyboardEvent, field: Field) {
+		const node = idOf(field);
+
+		if (event.key === 'Escape' && !event.isComposing) {
+			event.preventDefault();
+			event.stopPropagation();
+			focus.arrive();
+		} else if (
+			event.key === 'Enter' &&
+			!event.shiftKey &&
+			!event.isComposing &&
+			node !== undefined
+		) {
 			event.preventDefault();
 			void phone.happen({ kind: 'submit', node });
+		}
+	}
+
+	function keyDown(event: KeyboardEvent) {
+		const { target } = event;
+
+		if (isField(target)) {
+			fieldKey(event, target);
+		} else if (
+			target instanceof HTMLElement &&
+			target.matches('[data-stop]') &&
+			!event.metaKey &&
+			!event.ctrlKey &&
+			!event.altKey &&
+			answersKey(target, event)
+		) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+	}
+
+	function clicked({ detail, target }: MouseEvent) {
+		if (detail === 0 && target instanceof HTMLElement && !isField(target)) {
+			const stop = target.closest<HTMLElement>('[data-stop], [data-scrim]');
+
+			if (stop) {
+				pressElement(stop, 'tap');
+			}
 		}
 	}
 
@@ -836,6 +985,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function painted(key: number) {
+		if (key === front() && !moving()) {
+			focus.keepSoon();
+		}
+
 		if (waiting?.key === key) {
 			waiting.layers -= 1;
 
@@ -1099,6 +1252,15 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		},
 	);
 
+	createEffect(
+		() => [front(), moving()] as const,
+		([, isMoving]) => {
+			if (!isMoving) {
+				focus.keepSoon();
+			}
+		},
+	);
+
 	createEffect(pages, (shown) => {
 		const kept = new Set(shown.map((page) => page.key));
 
@@ -1139,35 +1301,49 @@ export function PhoneScreen(props: PhoneScreenProps) {
 						onFocusIn={focusIn}
 						onFocusOut={focusOut}
 						onContextMenu={(event) => event.preventDefault()}
-						role='presentation'
+						onClick={clicked}
+						role='group'
+						aria-label='Phone screen'
+						aria-description={KEYS_HINT}
+						tabindex={tabbed() ? -1 : 0}
 					>
 						<For each={pages()} keyed={(page) => page.key}>
-							{(page) => (
-								<div
-									class={[
-										'real-page',
-										{
-											front: page().key === front(),
-											resting: rests(page().key),
-										},
-									]}
-									ref={(element) => elements.set(page().key, element)}
-								>
-									<For each={layers(asArranged(page().frame.tree))} keyed={false}>
-										{(layer, index) => (
-											<PhoenixScreen
-												node={layer()}
-												scene={`${page().key}:${page().frame.page}`}
-												painted={() => painted(page().key)}
-												resting={rests(page().key)}
-												laidOut={(tree, frames) =>
-													rememberLayer(index, { tree, frames })
-												}
-											/>
-										)}
-									</For>
-								</div>
-							)}
+							{(page) => {
+								const spoken = createMemo(() =>
+									spokenOf(page().frame.tree, page().frame),
+								);
+
+								return (
+									<div
+										class={[
+											'real-page',
+											{
+												front: page().key === front(),
+												resting: rests(page().key),
+											},
+										]}
+										ref={(element) => elements.set(page().key, element)}
+									>
+										<For
+											each={layers(asArranged(page().frame.tree))}
+											keyed={false}
+										>
+											{(layer, index) => (
+												<PhoenixScreen
+													node={layer()}
+													scene={`${page().key}:${page().frame.page}`}
+													painted={() => painted(page().key)}
+													resting={rests(page().key)}
+													spoken={spoken()}
+													laidOut={(tree, frames) =>
+														rememberLayer(index, { tree, frames })
+													}
+												/>
+											)}
+										</For>
+									</div>
+								);
+							}}
 						</For>
 						<Show when={keyboardShown()}>
 							{(field) => <PhoneKeyboard platform={props.platform} field={field()} />}
