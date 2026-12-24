@@ -1,4 +1,17 @@
 const BROTLI = 'br';
+const DIFFERENCE = 'dcz';
+const SHA256_LENGTH = 32;
+
+function takes(encoding: string, accepted: string | null): boolean {
+	return (accepted ?? '').split(',').some((entry) => {
+		const [name = '', ...parameters] = entry.split(';').map((part) => part.trim());
+
+		return (
+			name.toLowerCase() === encoding &&
+			!parameters.some((parameter) => /^q=0(?:\.0*)?$/i.test(parameter))
+		);
+	});
+}
 
 /**
  * Whether a request takes Brotli.
@@ -6,14 +19,55 @@ const BROTLI = 'br';
  * @returns True when Brotli is listed and not refused.
  */
 export function takesBrotli(accepted: string | null): boolean {
-	return (accepted ?? '').split(',').some((entry) => {
-		const [name = '', ...parameters] = entry.split(';').map((part) => part.trim());
+	return takes(BROTLI, accepted);
+}
 
-		return (
-			name.toLowerCase() === BROTLI &&
-			!parameters.some((parameter) => /^q=0(?:\.0*)?$/i.test(parameter))
-		);
-	});
+/**
+ * Names the older file a browser still has and can build on.
+ * @param request The request.
+ * @returns The older file's SHA-256 in hex, or undefined when the browser has none or takes no differences.
+ */
+export function availableDictionary(request: Request): string | undefined {
+	const [, encoded] =
+		/^:([\w+/]+=*):$/.exec(request.headers.get('available-dictionary') ?? '') ?? [];
+
+	if (!encoded || !takes(DIFFERENCE, request.headers.get('accept-encoding'))) {
+		return undefined;
+	}
+
+	const hash = Buffer.from(encoded, 'base64');
+
+	return hash.length === SHA256_LENGTH ? hash.toString('hex') : undefined;
+}
+
+/**
+ * Answers with only what changed since the file a browser still has, or with the whole file.
+ * @param request The request.
+ * @param differences What turns older files into this one, by their SHA-256.
+ * @param match The addresses this file can be an older file for.
+ * @param whole The answer with the whole file.
+ * @returns The response.
+ */
+export function changedFile(
+	request: Request,
+	differences: Map<string, Bun.BunFile>,
+	match: string,
+	whole: Response,
+): Response {
+	const { headers } = whole;
+
+	headers.set('use-as-dictionary', `match="${match}"`);
+	headers.set('vary', 'accept-encoding, available-dictionary');
+
+	const difference = differences.get(availableDictionary(request) ?? '');
+
+	if (!difference) {
+		return whole;
+	}
+
+	headers.set('content-encoding', DIFFERENCE);
+
+	return new Response(difference, { headers });
 }
 
 /**
