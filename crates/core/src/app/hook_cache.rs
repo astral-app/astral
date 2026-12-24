@@ -24,6 +24,7 @@ fn change_section(table: &mut Table, name: &str, change: impl FnOnce(&mut Table)
         Some(Value::Table(section)) => section,
         _ => Table::new(),
     };
+
     change(&mut section);
     table.insert(name.to_owned(), Value::Table(section));
 }

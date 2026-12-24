@@ -204,6 +204,7 @@ impl Wrapper<'_> {
 
     fn shortened(&mut self, line: usize, pieces: Vec<Piece>) -> Line {
         let (start, height) = (self.lines[line].start, self.lines[line].height);
+
         let mut cut = Line {
             pieces: Vec::new(),
             start,
@@ -221,6 +222,7 @@ impl Wrapper<'_> {
             }
 
             let emoji = self.label.runs[piece.run].emoji.is_some();
+
             let part = if emoji || piece.text.is_empty() {
                 String::new()
             } else {
@@ -228,6 +230,7 @@ impl Wrapper<'_> {
                     .trim_end()
                     .to_owned()
             };
+
             let shown = format!("{part}{ELLIPSIS}");
             let width = self.measure(&shown, piece.run);
             push_piece(&mut cut, shown, width, piece.run, true);
@@ -261,6 +264,7 @@ impl Wrapper<'_> {
                             );
                         }
                     }
+
                     continue;
                 }
                 PieceKind::Word => {}

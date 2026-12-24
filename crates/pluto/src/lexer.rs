@@ -341,9 +341,11 @@ impl<'a> Lexer<'a> {
     fn increment_line(&mut self) {
         let old = self.current;
         self.next();
+
         if self.is_newline() && self.current != old {
             self.next();
         }
+
         self.lines += 1;
         self.line_start = self.current_index();
     }
@@ -367,9 +369,11 @@ impl<'a> Lexer<'a> {
         let mut exponent = b"Ee";
         let first = self.current;
         self.save_and_next();
+
         if first == b'0' as i32 && self.check_next2(b"xX") {
             exponent = b"Pp";
         }
+
         loop {
             if self.check_next2(exponent) {
                 self.check_next2(b"-+");
@@ -384,9 +388,11 @@ impl<'a> Lexer<'a> {
                 break;
             }
         }
+
         if is_alpha(self.current) {
             self.save_and_next();
         }
+
         match str_to_number(&self.buffer) {
             Some(Number::Int(value)) => Ok((TK_INT, Sem::Int(value))),
             Some(Number::Float(value)) => Ok((TK_FLT, Sem::Float(value))),
@@ -398,10 +404,12 @@ impl<'a> Lexer<'a> {
         let mut count = 0;
         let delimiter = self.current;
         self.save_and_next();
+
         while self.current == b'=' as i32 {
             self.save_and_next();
             count += 1;
         }
+
         if self.current == delimiter {
             count + 2
         } else if count == 0 {
@@ -413,9 +421,11 @@ impl<'a> Lexer<'a> {
 
     fn read_long_string(&mut self, separator: usize) -> Result<StrId> {
         self.save_and_next();
+
         if self.is_newline() {
             self.increment_line();
         }
+
         loop {
             match self.current {
                 EOZ => {
@@ -438,6 +448,7 @@ impl<'a> Lexer<'a> {
                 _ => self.save_and_next(),
             }
         }
+
         let end = self.buffer.len() - separator;
         let content = self.buffer[1..end].to_vec();
         Ok(self.intern(&content))
@@ -445,31 +456,41 @@ impl<'a> Lexer<'a> {
 
     fn hex_digit_value(&mut self) -> Result<u32> {
         self.next();
+
         if !is_hex_digit(self.current) {
             return Err(self.string_error("hexadecimal digit expected"));
         }
+
         Ok(char::from(self.current as u8).to_digit(16).unwrap_or(0))
     }
 
     fn read_utf8_escape(&mut self) -> Result<()> {
         self.next();
+
         if self.current != b'{' as i32 {
             return Err(self.string_error("missing '{'"));
         }
+
         let mut value = self.hex_digit_value()?;
+
         loop {
             self.next();
+
             if !is_hex_digit(self.current) {
                 break;
             }
+
             if value > (0x7FFF_FFFF >> 4) {
                 return Err(self.string_error("UTF-8 value too large"));
             }
+
             value = (value << 4) + char::from(self.current as u8).to_digit(16).unwrap_or(0);
         }
+
         if self.current != b'}' as i32 {
             return Err(self.string_error("missing '}'"));
         }
+
         self.next();
         let mut encoded = [0u8; 8];
         let length = utf8_escape(&mut encoded, value);
@@ -480,19 +501,23 @@ impl<'a> Lexer<'a> {
     fn read_decimal_escape(&mut self) -> Result<i32> {
         let mut value = 0;
         let mut digits = 0;
+
         while digits < 3 && is_digit(self.current) {
             value = 10 * value + self.current - b'0' as i32;
             self.next();
             digits += 1;
         }
+
         if value > 255 {
             return Err(self.string_error("decimal escape too large"));
         }
+
         Ok(value)
     }
 
     fn process_escape(&mut self) -> Result<()> {
         self.next();
+
         let decoded = match self.current {
             c if c == b'a' as i32 => 0x07,
             c if c == b'b' as i32 => 0x08,
@@ -518,6 +543,7 @@ impl<'a> Lexer<'a> {
             EOZ => return Ok(()),
             c if c == b'z' as i32 => {
                 self.next();
+
                 while is_space(self.current) {
                     if self.is_newline() {
                         self.increment_line();
@@ -525,6 +551,7 @@ impl<'a> Lexer<'a> {
                         self.next();
                     }
                 }
+
                 return Ok(());
             }
             c if is_digit(c) => {
@@ -534,6 +561,7 @@ impl<'a> Lexer<'a> {
             }
             _ => return Err(self.string_error("invalid escape sequence")),
         };
+
         self.next();
         self.save(decoded);
         Ok(())
@@ -541,6 +569,7 @@ impl<'a> Lexer<'a> {
 
     fn read_string(&mut self, delimiter: i32) -> Result<StrId> {
         self.next();
+
         while self.current != delimiter {
             match self.current {
                 EOZ => return Err(self.error("unfinished string", "<eof>")),
@@ -551,6 +580,7 @@ impl<'a> Lexer<'a> {
                 _ => self.save_and_next(),
             }
         }
+
         self.next();
         let content = std::mem::take(&mut self.buffer);
         Ok(self.intern(&content))
@@ -585,12 +615,14 @@ impl<'a> Lexer<'a> {
     fn read_interpolated(&mut self, delimiter: i32) -> Result<()> {
         self.push(b'(' as i32, Sem::Int(0));
         let mut need_concat = false;
+
         while self.current != delimiter {
             match self.current {
                 c if c == b'{' as i32 => {
                     if need_concat {
                         self.push(TK_CONCAT, Sem::Int(0));
                     }
+
                     if !self.buffer.is_empty() {
                         let content = std::mem::take(&mut self.buffer);
                         let text = self.intern(&content);
@@ -599,15 +631,20 @@ impl<'a> Lexer<'a> {
                         let tostring = self.intern(b"tostring");
                         self.push(TK_NAME, Sem::Str(tostring));
                     }
+
                     self.next();
                     self.push(b'(' as i32, Sem::Int(0));
+
                     loop {
                         let (token, sem) = self.lex()?;
+
                         if token == b'}' as i32 || token == TK_EOS {
                             break;
                         }
+
                         self.push(token, sem);
                     }
+
                     self.push(b')' as i32, Sem::Int(0));
                     need_concat = true;
                 }
@@ -619,14 +656,17 @@ impl<'a> Lexer<'a> {
                 _ => self.save_and_next(),
             }
         }
+
         if !self.buffer.is_empty() {
             if need_concat {
                 self.push(TK_CONCAT, Sem::Int(0));
             }
+
             let content = std::mem::take(&mut self.buffer);
             let text = self.intern(&content);
             self.push(TK_STRING, Sem::Str(text));
         }
+
         self.next();
         self.push(b')' as i32, Sem::Int(0));
         Ok(())
@@ -643,25 +683,31 @@ impl<'a> Lexer<'a> {
     fn read_name(&mut self) -> (i32, Sem) {
         loop {
             self.save_and_next();
+
             if !(is_alnum(self.current) || is_high_bit(self.current)) {
                 break;
             }
         }
+
         let name = std::mem::take(&mut self.buffer);
         let id = self.intern(&name);
+
         if let Some(index) = RESERVED_WORDS
             .iter()
             .position(|word| word.as_bytes() == name.as_slice())
         {
             let token = FIRST_RESERVED + index as i32;
+
             match token {
                 TK_NEW | TK_PNEW => self.builtin_operators.new = true,
                 TK_EXTENDS => self.builtin_operators.extends = true,
                 TK_INSTANCEOF => self.builtin_operators.instanceof = true,
                 _ => {}
             }
+
             return (token, Sem::Str(id));
         }
+
         (TK_NAME, Sem::Str(id))
     }
 
@@ -669,44 +715,55 @@ impl<'a> Lexer<'a> {
         if self.current == b'[' as i32 {
             let separator = self.skip_separator();
             self.buffer.clear();
+
             if separator >= 2 {
                 self.read_long_string(separator)?;
                 self.buffer.clear();
                 return Ok(self.line_mentions(b"@fallthrough"));
             }
         }
+
         while self.current == b' ' as i32 {
             self.next();
         }
+
         while !self.is_newline() && self.current != EOZ {
             self.next();
         }
+
         self.buffer.clear();
         Ok(self.line_mentions(b"@fallthrough"))
     }
 
     fn lex(&mut self) -> Result<(i32, Sem)> {
         self.buffer.clear();
+
         loop {
             self.token_start = self.current_index();
             self.token_line = self.lines;
             let c = self.current;
+
             match c {
                 EOZ => return Ok((TK_EOS, Sem::Int(0))),
                 0x0a | 0x0d => self.increment_line(),
                 0x20 | 0x0c | 0x09 | 0x0b => self.next(),
                 0x2d => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((b'=' as i32, Sem::Int(i64::from(b'-'))));
                     }
+
                     if self.check_next1(b'>') {
                         return Ok((TK_ARROW, Sem::Int(0)));
                     }
+
                     if self.current != b'-' as i32 {
                         return Ok((b'-' as i32, Sem::Int(0)));
                     }
+
                     self.next();
+
                     if self.skip_comment()? {
                         return Ok((TK_FALLTHROUGH, Sem::Int(0)));
                     }
@@ -714,64 +771,82 @@ impl<'a> Lexer<'a> {
                 0x5b => {
                     let separator = self.skip_separator();
                     self.buffer.clear();
+
                     if separator >= 2 {
                         let text = self.read_long_string(separator)?;
                         return Ok((TK_STRING, Sem::Str(text)));
                     }
+
                     if separator == 0 {
                         return Err(self.string_error("invalid long string delimiter"));
                     }
+
                     return Ok((b'[' as i32, Sem::Int(0)));
                 }
                 0x3d => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((TK_EQ, Sem::Int(0)));
                     }
+
                     return Ok((b'=' as i32, Sem::Int(0)));
                 }
                 0x3c => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         if self.check_next1(b'>') {
                             self.builtin_operators.spaceship = true;
                             return Ok((TK_SPACESHIP, Sem::Int(0)));
                         }
+
                         return Ok((TK_LE, Sem::Int(0)));
                     }
+
                     if self.check_next1(b'<') {
                         return Ok(self.compound(TK_SHL, TK_SHL));
                     }
+
                     return Ok((b'<' as i32, Sem::Int(0)));
                 }
                 0x3e => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((TK_GE, Sem::Int(0)));
                     }
+
                     if self.check_next1(b'>') {
                         return Ok(self.compound(TK_SHR, TK_SHR));
                     }
+
                     return Ok((b'>' as i32, Sem::Int(0)));
                 }
                 0x2f => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((b'=' as i32, Sem::Int(i64::from(b'/'))));
                     }
+
                     if self.check_next1(b'/') {
                         return Ok(self.compound(TK_IDIV, TK_IDIV));
                     }
+
                     return Ok((b'/' as i32, Sem::Int(0)));
                 }
                 0x3a => {
                     self.next();
+
                     if self.check_next1(b':') {
                         return Ok((TK_DBCOLON, Sem::Int(0)));
                     }
+
                     if self.check_next1(b'=') {
                         return Ok((TK_WALRUS, Sem::Int(0)));
                     }
+
                     return Ok((b':' as i32, Sem::Int(0)));
                 }
                 0x22 | 0x27 => {
@@ -781,76 +856,97 @@ impl<'a> Lexer<'a> {
                 0x24 => {
                     self.next();
                     let delimiter = self.current;
+
                     if !self.check_next1(b'"') && !self.check_next1(b'\'') {
                         return Ok((b'$' as i32, Sem::Int(0)));
                     }
+
                     self.read_interpolated(delimiter)?;
                 }
                 0x2e => {
                     self.save_and_next();
+
                     if self.check_next1(b'.') {
                         if self.check_next1(b'.') {
                             return Ok((TK_DOTS, Sem::Int(0)));
                         }
+
                         return Ok(self.compound(TK_CONCAT, TK_CONCAT));
                     }
+
                     if !is_digit(self.current) {
                         return Ok((b'.' as i32, Sem::Int(0)));
                     }
+
                     return self.read_numeral();
                 }
                 0x30..=0x39 => return self.read_numeral(),
                 0x7e => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((TK_NE, Sem::Int(0)));
                     }
+
                     return Ok((b'~' as i32, Sem::Int(0)));
                 }
                 0x21 => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((TK_NE2, Sem::Int(0)));
                     }
+
                     let bang = self.intern(b"!");
                     return Ok((TK_NOT, Sem::Str(bang)));
                 }
                 0x3f => {
                     self.next();
+
                     if self.check_next1(b'?') {
                         return Ok(self.compound(TK_COAL, TK_COAL));
                     }
+
                     return Ok((b'?' as i32, Sem::Int(0)));
                 }
                 0x2a => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((b'=' as i32, Sem::Int(i64::from(b'*'))));
                     }
+
                     if self.check_next1(b'*') {
                         self.builtin_operators.ipow = true;
                         return Ok(self.compound(TK_IPOW, TK_IPOW));
                     }
+
                     return Ok((b'*' as i32, Sem::Int(0)));
                 }
                 0x7c => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((b'=' as i32, Sem::Int(i64::from(c))));
                     }
+
                     if self.check_next1(b'>') {
                         return Ok((TK_PIPE, Sem::Int(0)));
                     }
+
                     return Ok((c, Sem::Int(0)));
                 }
                 0x2b => {
                     self.next();
+
                     if self.check_next1(b'=') {
                         return Ok((b'=' as i32, Sem::Int(i64::from(c))));
                     }
+
                     if self.check_next1(b'+') {
                         return Ok((TK_PLUSPLUS, Sem::Int(0)));
                     }
+
                     return Ok((c, Sem::Int(0)));
                 }
                 0x5e | 0x25 | 0x26 => {
@@ -861,6 +957,7 @@ impl<'a> Lexer<'a> {
                     if is_alpha(c) || is_high_bit(c) {
                         return Ok(self.read_name());
                     }
+
                     self.next();
                     return Ok((c, Sem::Int(0)));
                 }
@@ -871,21 +968,26 @@ impl<'a> Lexer<'a> {
 
 fn utf8_escape(buffer: &mut [u8; 8], mut value: u32) -> usize {
     let mut count = 1;
+
     if value < 0x80 {
         buffer[7] = value as u8;
     } else {
         let mut first_byte_max: u32 = 0x3f;
+
         loop {
             buffer[8 - count] = (0x80 | (value & 0x3f)) as u8;
             count += 1;
             value >>= 6;
             first_byte_max >>= 1;
+
             if value <= first_byte_max {
                 break;
             }
         }
+
         buffer[8 - count] = ((!first_byte_max << 1) | value) as u8;
     }
+
     count
 }
 
@@ -897,11 +999,14 @@ fn include_file(path: &[u8], strings: &mut Strings) -> Result<Included> {
     let Ok(source) = std::fs::read(String::from_utf8_lossy(path).as_ref()) else {
         return Ok(None);
     };
+
     let chunk = format!("@{}", String::from_utf8_lossy(path));
+
     let reporter = Reporter {
         source: &source,
         chunk: &chunk,
     };
+
     let (mut lexed, macros) = tokenize_with_macros(reporter, strings)?;
 
     for token in &mut lexed.tokens {
@@ -926,11 +1031,13 @@ fn tokenize_with_macros(reporter: Reporter<'_>, strings: &mut Strings) -> Result
         strings,
         builtin_operators: crate::builtin::BuiltinOperators::default(),
     };
+
     lexer.next();
 
     loop {
         let (token, sem) = lexer.lex()?;
         lexer.push(token, sem);
+
         if token == TK_EOS {
             break;
         }
