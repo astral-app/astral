@@ -3,8 +3,7 @@ use crate::value::Kind;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::table::Table;
-use crate::value::{FALLBACK, Value, number_text, parse_number};
+use crate::value::{FALLBACK, TableRef, Value, number_text, parse_number};
 use crate::vm::{Error, Status, Vm, display};
 
 pub fn argument(arguments: &[Value], index: usize) -> Value {
@@ -26,11 +25,7 @@ pub fn expected(arguments: &[Value], index: usize, function: &str, wanted: &str)
     bad_argument(index, function, &format!("{wanted} expected, got {got}"))
 }
 
-pub fn check_table(
-    arguments: &[Value],
-    index: usize,
-    function: &str,
-) -> Result<Rc<RefCell<Table>>, Error> {
+pub fn check_table(arguments: &[Value], index: usize, function: &str) -> Result<TableRef, Error> {
     match arguments.get(index).map(Value::kind) {
         Some(Kind::Table(table)) => Ok(table.clone()),
         _ => Err(expected(arguments, index, function, "table")),

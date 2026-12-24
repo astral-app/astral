@@ -5,14 +5,15 @@ use std::cell::RefCell;
 use std::ffi::CStr;
 use std::rc::Rc;
 
+use crate::links::Tracked;
 use crate::load::{PF_VATAB, Proto};
 use crate::op::*;
 use crate::shared::{Hint, ProtoRef};
 use crate::stack::Stack;
 use crate::table::Table;
 use crate::value::{
-    Closure, FALLBACK, Native, QuickFn, TableRef, Upvalue, Value, float_to_int, format_float,
-    number_text,
+    CellRef, Closure, FALLBACK, Native, QuickFn, TableRef, Upvalue, Value, float_to_int,
+    format_float, number_text,
 };
 
 pub(crate) const REGISTER_REACH: usize = 260;
@@ -59,7 +60,7 @@ pub enum Status {
 struct ThreadState {
     stack: Vec<Value>,
     frames: Vec<Frame>,
-    open: Vec<Rc<RefCell<Upvalue>>>,
+    open: Vec<CellRef>,
     top: usize,
 }
 
@@ -99,7 +100,7 @@ impl Coroutine {
         &self,
         value: &mut dyn FnMut(&Value),
         closure: &mut dyn FnMut(&Rc<Closure>),
-        cell: &mut dyn FnMut(&Rc<RefCell<Upvalue>>),
+        cell: &mut dyn FnMut(&CellRef),
     ) {
         self.body.iter().for_each(&mut *value);
         self.failure.iter().for_each(&mut *value);
@@ -656,7 +657,7 @@ pub struct Vm {
     pub output: Output,
     pub(crate) stack: Stack,
     pub(crate) frames: Vec<Frame>,
-    pub(crate) open: Vec<Rc<RefCell<Upvalue>>>,
+    pub(crate) open: Vec<CellRef>,
     open_top: usize,
     pub(crate) top: usize,
     pub(crate) native_depth: usize,
@@ -756,7 +757,7 @@ impl Vm {
         let method_key = hashed_key(&mut interner, "__mindex");
 
         Vm {
-            globals: Rc::new(RefCell::new(Table::default())),
+            globals: Tracked::new(RefCell::new(Table::default())),
             index_key,
             newindex_key,
             len_key,
@@ -849,7 +850,7 @@ impl Vm {
     }
 
     pub fn new_table(&mut self) -> TableRef {
-        let table = Rc::new(RefCell::new(Table::default()));
+        let table = Tracked::new(RefCell::new(Table::default()));
         self.heap.track_table(&table);
         table
     }
@@ -859,7 +860,7 @@ impl Vm {
             return meta.clone();
         }
 
-        let meta = Rc::new(RefCell::new(Table::default()));
+        let meta = Tracked::new(RefCell::new(Table::default()));
         let library = self.global("table");
         meta.borrow_mut().set_str("__mindex", library);
         self.table_meta = Some(meta.clone());
@@ -869,7 +870,7 @@ impl Vm {
     pub fn fresh_table(&mut self, array: usize, hash: usize) -> TableRef {
         let mut table = Table::with_capacity(array, hash);
         table.meta = Some(self.default_table_meta());
-        let table = Rc::new(RefCell::new(table));
+        let table = Tracked::new(RefCell::new(table));
         self.heap.track_table(&table);
         table
     }
@@ -887,20 +888,20 @@ impl Vm {
     }
 
     pub(crate) fn main_closure(&mut self, proto: ProtoRef) -> Value {
-        let environment = Rc::new(RefCell::new(Upvalue::Closed(Value::Table(
+        let environment = Tracked::new(RefCell::new(Upvalue::Closed(Value::Table(
             self.globals.clone(),
         ))));
         self.heap.track_cell(&environment);
         let mut upvalues = vec![environment];
 
         for _ in 1..proto.upvalues.len() {
-            let empty = Rc::new(RefCell::new(Upvalue::Closed(Value::Nil)));
+            let empty = Tracked::new(RefCell::new(Upvalue::Closed(Value::Nil)));
             self.heap.track_cell(&empty);
             upvalues.push(empty);
         }
 
         upvalues.truncate(proto.upvalues.len());
-        let closure = Rc::new(Closure { proto, upvalues });
+        let closure = Closure::new(proto, upvalues);
         self.heap.track_closure(&closure);
 
         Value::Lua(closure)
@@ -1592,7 +1593,7 @@ impl Vm {
     }
 
     #[inline(always)]
-    pub(crate) fn upvalue_value(&self, cell: &Rc<RefCell<Upvalue>>) -> Value {
+    pub(crate) fn upvalue_value(&self, cell: &CellRef) -> Value {
         if let Ok(upvalue) = unsafe { cell.try_borrow_unguarded() } {
             match upvalue {
                 Upvalue::Closed(value) => return value.duplicate(),
@@ -1606,7 +1607,7 @@ impl Vm {
         self.upvalue_get(cell)
     }
 
-    pub(crate) fn upvalue_get(&self, cell: &Rc<RefCell<Upvalue>>) -> Value {
+    pub(crate) fn upvalue_get(&self, cell: &CellRef) -> Value {
         match &*cell.borrow() {
             Upvalue::Closed(value) => value.clone(),
             Upvalue::Open(thread, index) if *thread == self.current => self.stack[*index].clone(),
@@ -1629,7 +1630,7 @@ impl Vm {
         self.threads.get(id).and_then(std::rc::Weak::upgrade)
     }
 
-    fn upvalue_set(&mut self, cell: &Rc<RefCell<Upvalue>>, value: Value) {
+    fn upvalue_set(&mut self, cell: &CellRef, value: Value) {
         let (thread, index) = match &mut *cell.borrow_mut() {
             Upvalue::Closed(slot) => {
                 *slot = value;
@@ -1647,7 +1648,7 @@ impl Vm {
         }
     }
 
-    fn find_upvalue(&mut self, index: usize) -> Rc<RefCell<Upvalue>> {
+    fn find_upvalue(&mut self, index: usize) -> CellRef {
         for cell in self.open.iter().rev() {
             if let Upvalue::Open(_, at) = *cell.borrow() {
                 if at == index {
@@ -1660,7 +1661,7 @@ impl Vm {
             }
         }
 
-        let cell = Rc::new(RefCell::new(Upvalue::Open(self.current, index)));
+        let cell = Tracked::new(RefCell::new(Upvalue::Open(self.current, index)));
         self.heap.track_cell(&cell);
         let position = self
             .open
@@ -3610,10 +3611,7 @@ impl Vm {
                                 }
                             })
                             .collect();
-                        let created = Rc::new(Closure {
-                            proto: child,
-                            upvalues,
-                        });
+                        let created = Closure::new(child, upvalues);
                         self.heap.track_closure(&created);
                         self.stack[ra].store(Value::Lua(created));
 

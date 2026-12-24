@@ -1,6 +1,4 @@
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use super::helpers::{Helper, append_growing, get_index, get_table, set_index, set_table};
 use super::layout::table_layout;
@@ -14,7 +12,7 @@ use crate::jit::{Frame, Intrinsic};
 use crate::load::Proto;
 use crate::op::*;
 use crate::shared::Hint;
-use crate::value::{Kind, Upvalue, Value};
+use crate::value::{CellRef, Kind, Upvalue, Value};
 
 const MAX_BODY: usize = 256;
 const INT_TAG: u64 = 0xFFFF;
@@ -52,13 +50,13 @@ pub(super) struct Compiled {
 #[derive(Default)]
 struct Held {
     callees: Vec<Value>,
-    cells: Vec<Rc<RefCell<Upvalue>>>,
+    cells: Vec<CellRef>,
     #[expect(clippy::vec_box)]
     paths: Vec<Box<LookupPath>>,
 }
 
 struct LookupPath {
-    environment: Rc<RefCell<Upvalue>>,
+    environment: CellRef,
     keys: Vec<PathKey>,
     expected: u64,
 }
@@ -782,7 +780,7 @@ impl Site {
 
 enum Loader {
     Register(usize),
-    Cell(Rc<RefCell<Upvalue>>, u64),
+    Cell(CellRef, u64),
     Path(Box<LookupPath>),
 }
 

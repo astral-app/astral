@@ -27,7 +27,7 @@ pub(crate) const HOT_TRIPS: u64 = 32;
 pub(crate) struct Frame<'a> {
     pub regs: *mut crate::value::Value,
     pub consts: *const crate::value::Value,
-    pub upvalues: &'a [std::rc::Rc<std::cell::RefCell<crate::value::Upvalue>>],
+    pub upvalues: &'a [crate::value::CellRef],
     pub intrinsics: &'a [(crate::value::Value, Intrinsic)],
     pub room: usize,
 }
