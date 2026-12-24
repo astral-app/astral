@@ -9,7 +9,7 @@ fn recorded_dispatches_keep_their_shape_without_ids_or_personal_text() {
     let message = json!({
         "id": "1234567890123456789",
         "channel_id": "1234567890123456790",
-        "author": {"id": "1234567890123456791", "username": "someone", "email": "a@b.c"},
+        "author": {"id": "1234567890123456791", "username": "someone", "email": "a@b."},
         "content": "my secret plans",
         "timestamp": "2026-12-11T10:00:00.000000+00:00",
         "type": 0,

@@ -1,7 +1,7 @@
 //! Tells the studio which way every condition in a plugin went, and what it compared: a bug hunt
 //! once for each way, and a question about one handler in the order it happened.
 
-use core::ffi::{CStr, c_int};
+use core::ffi::c_int;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -9,25 +9,26 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use astral_lint::syntax::concrete::{Node, parse};
 use serde::Serialize;
 
-use crate::api::{self as lua, LuaState};
+use crate::api::{self as lua, Outcome};
 use crate::callbacks;
 use crate::debugger::{defined_at, described};
 use crate::handle::Lua;
 use crate::origins::Insertion;
 
 const BRANCH: &str = "__astral_branch";
-const BRANCH_GLOBAL: &CStr = c"__astral_branch";
+const BRANCH_GLOBAL: &str = "__astral_branch";
 const SEEN: &str = "__astral_seen";
-const SEEN_GLOBAL: &CStr = c"__astral_seen";
+const SEEN_GLOBAL: &str = "__astral_seen";
 const ENTERED: &str = "__astral_entered";
-const ENTERED_GLOBAL: &CStr = c"__astral_entered";
+const ENTERED_GLOBAL: &str = "__astral_entered";
 const HANDED: &str = "__astral_handed";
-const HANDED_GLOBAL: &CStr = c"__astral_handed";
+const HANDED_GLOBAL: &str = "__astral_handed";
 const LONGEST_TEXT: usize = 256;
 const LONGEST_TRAIL: usize = 1 << 16;
 const MOST_PAIRS: usize = 32;
 const COMPARISONS: [&str; 7] = ["==", "~=", "!=", "<", "<=", ">", ">="];
 const SEARCHES: [&str; 5] = ["find", "match", "gmatch", "startswith", "contains"];
+
 const UNWRAPPABLE: [&str; 4] = [
     "variable_declaration",
     "implicit_variable_declaration",
@@ -321,6 +322,7 @@ impl Marker<'_> {
             node.child_by_field_name("left"),
             node.child_by_field_name("right"),
         );
+
         let (Some(left), Some(right)) = sides else {
             return;
         };
@@ -400,6 +402,7 @@ impl Marker<'_> {
                 (Some(id), Some("alternative")) => Some((id, false)),
                 _ => inside,
             };
+
             self.visit(child);
         }
 
@@ -419,9 +422,11 @@ fn clipped(text: &str) -> &str {
 /// Loading the same chunk again keeps its numbers.
 pub(crate) fn insertions(chunk: &str, source: &str) -> Vec<Insertion> {
     let mut guard = hunt();
+
     let Some(hunt) = guard.as_mut() else {
         return Vec::new();
     };
+
     let tree = parse(source);
 
     if tree.root_node().has_error() {
@@ -433,6 +438,7 @@ pub(crate) fn insertions(chunk: &str, source: &str) -> Vec<Insertion> {
         .get(chunk)
         .filter(|(seen, _)| seen == source)
         .map(|(_, first)| *first);
+
     let mut marker = Marker {
         source,
         chunk,
@@ -446,6 +452,7 @@ pub(crate) fn insertions(chunk: &str, source: &str) -> Vec<Insertion> {
         function: None,
         guard: None,
     };
+
     marker.visit(tree.root_node());
 
     if known.is_none() {
@@ -464,16 +471,15 @@ pub fn mark(chunk: &str, source: &str) -> String {
 
 fn operand(lua: &mut Lua, index: c_int) -> Option<Operand> {
     match lua.kind(index) {
-        lua::TNUMBER => Some(Operand::Number(lua.to_number(index))),
-        lua::TSTRING => lua
+        lua::Type::Number => Some(Operand::Number(lua.to_number(index))),
+        lua::Type::String => lua
             .text(index)
             .map(|text| Operand::Text(clipped(&text).to_owned())),
         _ => None,
     }
 }
 
-unsafe extern "C" fn branch(state: *mut LuaState) -> c_int {
-    let mut lua = unsafe { Lua::from_raw(state) };
+fn branch(lua: &mut Lua) -> Outcome {
     lua.set_top(2);
     let id = lua.to_integer(1) as usize;
     let side = lua.to_bool(2);
@@ -489,18 +495,15 @@ unsafe extern "C" fn branch(state: *mut LuaState) -> c_int {
         pass(hunt, Passed::Went(id, side));
     }
 
-    1
+    Ok(1)
 }
 
-unsafe extern "C" fn seen(state: *mut LuaState) -> c_int {
-    let mut lua = unsafe { Lua::from_raw(state) };
+fn seen(lua: &mut Lua) -> Outcome {
     lua.set_top(3);
     let id = lua.to_integer(1) as usize;
     let is_right = lua.to_integer(2) == 1;
-    let value = operand(&mut lua, 3);
-    let shown = FOLLOWING
-        .load(Ordering::Relaxed)
-        .then(|| described(&mut lua, 3));
+    let value = operand(lua, 3);
+    let shown = FOLLOWING.load(Ordering::Relaxed).then(|| described(lua, 3));
 
     if let Some(hunt) = hunt().as_mut() {
         if let (Some(follow), Some(shown)) = (&mut hunt.follow, shown) {
@@ -526,11 +529,10 @@ unsafe extern "C" fn seen(state: *mut LuaState) -> c_int {
         }
     }
 
-    1
+    Ok(1)
 }
 
-unsafe extern "C" fn entered(state: *mut LuaState) -> c_int {
-    let lua = unsafe { Lua::from_raw(state) };
+fn entered(lua: &mut Lua) -> Outcome {
     let id = lua.to_integer(1) as usize;
 
     if let Some(hunt) = hunt().as_mut() {
@@ -548,11 +550,10 @@ unsafe extern "C" fn entered(state: *mut LuaState) -> c_int {
         );
     }
 
-    0
+    Ok(0)
 }
 
-unsafe extern "C" fn hand(state: *mut LuaState) -> c_int {
-    let mut lua = unsafe { Lua::from_raw(state) };
+fn hand(lua: &mut Lua) -> Outcome {
     lua.set_top(2);
     let site = lua.to_integer(1) as usize;
     let registered = lua.plugin().map_or((0, 0, 0), |plugin| {
@@ -566,7 +567,7 @@ unsafe extern "C" fn hand(state: *mut LuaState) -> c_int {
         )
     });
 
-    if let Some((chunk, line)) = defined_at(&mut lua, 2)
+    if let Some((chunk, line)) = defined_at(lua, 2)
         && let Some(follow) = hunt().as_mut().and_then(|hunt| hunt.follow.as_mut())
         && follow.handed.len() < LONGEST_TRAIL
     {
@@ -581,7 +582,7 @@ unsafe extern "C" fn hand(state: *mut LuaState) -> c_int {
         });
     }
 
-    1
+    Ok(1)
 }
 
 /// Lets marked source run in this state.

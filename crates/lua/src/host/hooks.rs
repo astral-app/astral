@@ -7,7 +7,6 @@ use crate::enums::{NodeKind, Target};
 use crate::plugins::capability::Capability;
 use serde_json::Value;
 
-use crate::api::LuaState;
 use crate::handle::Lua;
 use crate::host::drawing::Part;
 use crate::host::{self as host, Plugin, drawing};
@@ -137,20 +136,6 @@ pub fn opaque(value: i64) -> u32 {
     } else {
         color | 0xFF00_0000
     }
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn set_text(state: *mut LuaState, key: &str, value: &str) {
-    unsafe { Lua::from_raw(state) }.set_text(key, value);
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn set_optional(state: *mut LuaState, key: &str, value: &str) {
-    unsafe { Lua::from_raw(state) }.set_optional(key, value);
 }
 
 pub fn running_plugins() -> Vec<*mut Plugin> {
@@ -293,7 +278,7 @@ pub unsafe fn astral_lua_relabel(
             }
 
             if drawing::call(plugin, reference, 1, Part::Relabel) != host::Stage::Failed {
-                if lua.kind(-1) == crate::api::TSTRING
+                if lua.kind(-1) == crate::api::Type::String
                     && let Some(result) = lua
                         .bytes(-1)
                         .filter(|result| !result.is_empty() && result.len() < capacity)
@@ -471,65 +456,6 @@ pub unsafe fn astral_lua_message_text_color(
     }
 
     1
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn patch_color(state: *mut LuaState, field: &str) -> Option<u32> {
-    read_color(&mut unsafe { Lua::from_raw(state) }, field)
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn patch_number(
-    state: *mut LuaState,
-    field: &str,
-    minimum: f64,
-    maximum: f64,
-) -> Option<f64> {
-    read_number(
-        &mut unsafe { Lua::from_raw(state) },
-        field,
-        minimum,
-        maximum,
-    )
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn patch_quad(state: *mut LuaState, field: &str) -> Option<[f32; 4]> {
-    read_quad(&mut unsafe { Lua::from_raw(state) }, field)
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn read_node_patch(state: *mut LuaState, patch: &mut AstralNodePatch) {
-    read_patch(&mut unsafe { Lua::from_raw(state) }, patch);
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn push_snowflake_field(state: *mut LuaState, field: &str, value: u64) {
-    snowflake_field(&mut unsafe { Lua::from_raw(state) }, field, value);
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn push_target_author(state: *mut LuaState, target: &AstralPatchTarget) {
-    target_author(&mut unsafe { Lua::from_raw(state) }, target);
-}
-
-/// # Safety
-///
-/// `state` must be a live Lua state with a table on top of its stack.
-pub unsafe fn push_target_channel(state: *mut LuaState, target: &AstralPatchTarget) {
-    target_channel(&mut unsafe { Lua::from_raw(state) }, target);
 }
 
 /// `field` of the table on top of the stack as a `0xAARRGGBB` color.

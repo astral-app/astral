@@ -1,4 +1,4 @@
-use astral_pluto_capi::{HeldTables, Str, Trace, TracedFrame, chunk_id};
+use astral_pluto_vm::{HeldTables, Str, Trace, TracedFrame, chunk_id};
 
 const MOST_LINES: usize = 64;
 const BYTES_PER_KIB: usize = 1024;
@@ -44,11 +44,13 @@ impl HotLines {
 
 fn frame_line(frame: &TracedFrame) -> String {
     let place = format!("{}:{}", chunk_id(&frame.source), frame.line);
+
     let function = match &frame.name {
         Some(name) => format!("in {}", String::from_utf8_lossy(name)),
         None if frame.line_defined == 0 => "in the main chunk".to_owned(),
         None => format!("in the function at line {}", frame.line_defined),
     };
+
     let locals = frame
         .locals
         .iter()

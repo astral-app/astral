@@ -1,7 +1,7 @@
 use core::ffi::c_int;
 
 use super::Lua;
-use crate::api::{self as lua, CFunction};
+use crate::api as lua;
 use crate::host::Plugin;
 
 impl Lua {
@@ -11,11 +11,6 @@ impl Lua {
         let state = plugin.state();
 
         (!state.is_null()).then(|| unsafe { Self::from_raw(state) })
-    }
-
-    /// Pushes a C function with the `upvalues` values on top of the stack as its upvalues.
-    pub fn push_closure(&mut self, function: CFunction, upvalues: c_int) {
-        unsafe { lua::lua_pushcclosure(self.as_ptr(), function, upvalues) }
     }
 
     /// Sets `key` to `value` in the table on top of the stack.
@@ -39,6 +34,6 @@ impl Lua {
 
     /// True when the value at `index` is the boolean `true`.
     pub fn is_true(&self, index: c_int) -> bool {
-        self.kind(index) == lua::TBOOLEAN && self.to_bool(index)
+        self.kind(index) == lua::Type::Boolean && self.to_bool(index)
     }
 }

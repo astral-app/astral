@@ -32,7 +32,7 @@ fn remove(lua: &mut Lua, path: &str) {
         return;
     }
 
-    lua.get_global(c"astral");
+    lua.get_global("astral");
 
     while let Some(part) = parts.next() {
         if !lua.is_table(-1) {

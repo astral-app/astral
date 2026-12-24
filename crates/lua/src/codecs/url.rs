@@ -1,9 +1,5 @@
-use core::ffi::c_int;
-
-use super::resource::{argument_bytes, host_functions, push_bytes};
-use crate::api::{self as lua, LuaState};
+use crate::api::Outcome;
 use crate::handle::Lua;
-use crate::host::api::Outcome;
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
@@ -28,6 +24,7 @@ pub fn encode(text: &[u8]) -> Vec<u8> {
 fn hex_pair(pair: &[u8]) -> Option<u8> {
     let digit = |byte: u8| char::from(byte).to_digit(16);
     let last = digit(pair[1]);
+
     let value = match digit(pair[0]) {
         Some(first) => last.map_or(first, |last| first * 16 + last),
         None if pair[0] == b'+' => last?,
@@ -142,58 +139,47 @@ pub fn parse(uri: &[u8]) -> Parts<'_> {
 }
 
 fn encode_argument(lua: &mut Lua) -> Outcome {
-    let encoded = encode(argument_bytes(lua, 1)?);
-    push_bytes(lua, &encoded)
+    let encoded = encode(lua.check_bytes(1)?);
+    super::give(lua, &encoded)
 }
 
 fn decode_argument(lua: &mut Lua) -> Outcome {
-    let decoded = decode(argument_bytes(lua, 1)?);
-    push_bytes(lua, &decoded)
+    let decoded = decode(lua.check_bytes(1)?);
+    super::give(lua, &decoded)
 }
 
 fn parse_argument(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let parts = parse(argument_bytes(lua, 1)?);
+    let uri = lua.check_bytes(1)?.to_vec();
+    let parts = parse(&uri);
+    lua.create_table(0, 8);
 
-    unsafe {
-        lua::lua_createtable(state, 0, 8);
-
-        for (name, value) in [
-            (c"scheme", parts.scheme),
-            (c"host", parts.host),
-            (c"user", parts.user),
-            (c"pass", parts.pass),
-            (c"path", parts.path),
-            (c"query", parts.query),
-            (c"fragment", parts.fragment),
-        ] {
-            lua::push_bytes(state, value);
-            lua::lua_setfield(state, -2, name.as_ptr());
-        }
-
-        lua::lua_pushinteger(state, i64::from(parts.port));
-        lua::lua_setfield(state, -2, c"port".as_ptr());
+    for (name, value) in [
+        ("scheme", parts.scheme),
+        ("host", parts.host),
+        ("user", parts.user),
+        ("pass", parts.pass),
+        ("path", parts.path),
+        ("query", parts.query),
+        ("fragment", parts.fragment),
+    ] {
+        lua.push_bytes(value);
+        lua.set_field(-2, name);
     }
+
+    lua.push_integer(i64::from(parts.port));
+    lua.set_field(-2, "port");
 
     Ok(1)
 }
 
-host_functions! {
-    url_encode => encode_argument;
-    url_decode => decode_argument;
-    url_parse => parse_argument;
-}
-
 /// Opens Pluto's `url` library: `encode`, `decode` and `parse`.
-pub unsafe extern "C" fn open_url(state: *mut LuaState) -> c_int {
-    unsafe {
-        super::library(
-            state,
-            &[
-                (c"encode", url_encode),
-                (c"decode", url_decode),
-                (c"parse", url_parse),
-            ],
-        )
-    }
+pub fn open_url(lua: &mut Lua) -> Outcome {
+    super::library(
+        lua,
+        &[
+            ("encode", encode_argument),
+            ("decode", decode_argument),
+            ("parse", parse_argument),
+        ],
+    )
 }

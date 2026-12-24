@@ -45,7 +45,7 @@ fn tables_held(shared: &Shared, plugin: &str, replacing: &str) -> usize {
 
 pub fn share(lua: &mut Lua) -> Outcome {
     let name = check_name(lua, "astral.data.share")?;
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
     let plugin = owner(lua)?;
     let value = lua
         .to_json(2, 0)
@@ -90,6 +90,7 @@ fn push_found(lua: &mut Lua, found: Option<Arc<Frozen>>) -> Outcome {
 
 pub fn get(lua: &mut Lua) -> Outcome {
     let name = check_name(lua, "astral.data.get")?;
+
     let plugin = match lua.is_none_or_nil(2) {
         true => owner(lua)?,
         false => lua.check_text(2)?,
@@ -100,6 +101,7 @@ pub fn get(lua: &mut Lua) -> Outcome {
 
 pub fn worker_get(lua: &mut Lua) -> Outcome {
     let name = check_name(lua, "astral.data.get")?;
+
     let plugin = match lua.is_none_or_nil(2) {
         true => lua.check_text(lua::upvalue_index(1))?,
         false => lua.check_text(2)?,

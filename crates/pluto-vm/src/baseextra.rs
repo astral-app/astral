@@ -64,7 +64,7 @@ fn compareversions(_: &mut Vm, arguments: Vec<Value>) -> Results {
 }
 
 fn newuserdata(vm: &mut Vm, _: Vec<Value>) -> Results {
-    let userdata = Userdata::new(0, 0);
+    let userdata = Userdata::holding(());
     *userdata.meta.borrow_mut() = Some(vm.new_table());
     Ok(vec![Value::Userdata(Rc::new(userdata))])
 }
@@ -128,6 +128,7 @@ impl Dump {
             Some(f64::NEG_INFINITY) if self.exported => "-math.huge".to_owned(),
             _ => number_text(value),
         };
+
         self.text.extend_from_slice(text.as_bytes());
     }
 
@@ -140,6 +141,7 @@ impl Dump {
                     let label = format!("string({}) ", text.len());
                     self.text.extend_from_slice(label.as_bytes());
                 }
+
                 self.text.extend_from_slice(&quote_utf8(&text));
             }
             Kind::Nil | Kind::Bool(_) => self.described(vm, value)?,
@@ -170,6 +172,7 @@ impl Dump {
             if self.exported {
                 return Err(Error::message("Can't export recursive table"));
             }
+
             self.text.extend_from_slice(b"*RECURSION*");
             return Ok(());
         }
@@ -180,26 +183,32 @@ impl Dump {
 
         self.parents.push(table.clone());
         let depth = self.parents.len();
+
         let name = match &table.borrow().meta {
             Some(meta) if !self.exported => meta.borrow().get_str("__name"),
             _ => Value::Nil,
         };
+
         let mut key = Value::Nil;
         let mut empty = true;
         self.text.push(b'{');
 
         loop {
             let entry = table.borrow().next(&key).map_err(Error::message)?;
+
             let Some((next_key, value)) = entry else {
                 break;
             };
+
             if std::mem::take(&mut empty) {
                 if !name.is_nil() {
                     self.text.extend_from_slice(b" -- ");
                     self.described(vm, &name)?;
                 }
+
                 self.text.push(b'\n');
             }
+
             self.indent(depth);
             self.text.push(b'[');
             self.value(vm, &next_key, true)?;
@@ -229,6 +238,7 @@ fn dump(vm: &mut Vm, value: &Value, exported: bool) -> Results {
         exported,
         parents: Vec::new(),
     };
+
     dump.value(vm, value, false)?;
     Ok(vec![Value::bytes(&dump.text)])
 }
@@ -252,6 +262,7 @@ fn xresume(vm: &mut Vm, mut arguments: Vec<Value>) -> Results {
         Some(Kind::Thread(thread)) => (*thread).clone(),
         _ => return Err(expected(&arguments, 0, "xresume", "coroutine")),
     };
+
     arguments.remove(0);
     vm.resume(&coroutine, arguments).map_err(Error::unlocated)
 }

@@ -3,6 +3,7 @@ pub mod ai;
 pub mod api;
 pub mod arrange;
 pub mod background_holds;
+pub mod background_work;
 pub mod boundary;
 pub mod bus;
 pub mod capture;
@@ -67,7 +68,7 @@ pub use started::Callback;
 use crate::enums::Event;
 use crate::plugins::capability::Capability;
 use crate::support::trace;
-use astral_pluto_capi::marks::{self, Marks};
+use astral_pluto_vm::marks::{self, Marks};
 use core::cell::{Cell, RefCell, UnsafeCell};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -76,11 +77,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 
-use crate::api::{self as lua, LuaState, NOREF};
+use crate::api::{self as lua, Mode, NOREF, State};
 use crate::handle::Lua;
 use crate::plugins::package::{self as plugin_package, Limits, Package};
 use crate::plugins::package::{COMMAND_ACTIVATION, EVENT_ACTIVATION, SCREEN_ACTIVATION};
-use crate::sandbox::{Ran, Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
+use crate::sandbox::{Ran, Sandbox};
 use crate::support::settings_store::{AstralSettingsHandle, Store};
 use crate::wire::provenance;
 
@@ -540,7 +541,7 @@ pub struct Plugin {
     pub enabled: bool,
     pub internal: bool,
     pub sandbox: Option<core::ptr::NonNull<Sandbox>>,
-    pub state: Option<core::ptr::NonNull<LuaState>>,
+    pub state: Option<core::ptr::NonNull<State>>,
     pub switches: Vec<Switch>,
     pub settings_buttons: Vec<SettingsButton>,
     pub composer_buttons: Vec<ComposerButton>,
@@ -577,6 +578,7 @@ pub struct Plugin {
     pub file_picks: BTreeMap<u64, Callback>,
     pub captures: BTreeMap<u64, Callback>,
     pub file_shares: BTreeMap<u64, Callback>,
+    pub background_works: BTreeMap<u64, background_work::BackgroundJob>,
     pub image_conversions: BTreeMap<u64, Callback>,
     pub event_callbacks: BTreeMap<u64, EventCallback>,
     pub event_mask: u64,
@@ -603,7 +605,7 @@ impl Plugin {
         &self.package.identifier
     }
 
-    pub fn state(&self) -> *mut LuaState {
+    pub fn state(&self) -> *mut State {
         self.state
             .map_or(core::ptr::null_mut(), core::ptr::NonNull::as_ptr)
     }
@@ -1247,7 +1249,7 @@ pub(crate) fn call_started(
     stage: &str,
 ) -> bool {
     run_stage(plugin, started, results, stage, |sandbox| {
-        match unsafe { sandbox.call(arguments, results) } {
+        match sandbox.call(arguments, results) {
             Some(message) => Ran::Failed(message),
             None => Ran::Finished,
         }
@@ -1270,9 +1272,11 @@ pub(crate) fn run_stage(
     work: impl FnOnce(&mut Sandbox) -> Ran,
 ) -> Stage {
     let (identifier, sandbox) = unsafe { ((*plugin).identifier().to_owned(), (*plugin).sandbox) };
+
     let Some(sandbox) = sandbox else {
         return Stage::Failed;
     };
+
     unsafe { (*plugin).refused = false };
     trace_enter_stage(&identifier, stage);
     let observed = unsafe { !(*plugin).signed } && !SETUP_STAGES.contains(&stage);
@@ -1302,6 +1306,7 @@ pub(crate) fn run_stage(
             Ran::Failed(message) => Some(String::from_utf8_lossy(message)),
             Ran::Finished | Ran::Paused => None,
         };
+
         activity::leave(unsafe { (*sandbox.as_ptr()).spent() }, message.as_deref());
     }
 
@@ -1449,7 +1454,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
 
     if let Some(lua) = &mut lua {
         let top = lua.top();
-        lua.get_global(c"astral");
+        lua.get_global("astral");
 
         if lua.is_table(-1) {
             lua.get_field(-1, "on_stop");
@@ -1485,6 +1490,14 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
         }
 
         release_all(lua.as_mut(), [callback.reference]);
+    }
+
+    for (request, job) in core::mem::take(&mut plugin_ref.background_works) {
+        platform(crate::host::platform_call::Call::EndWork {
+            request,
+            success: false,
+        });
+        release_all(lua.as_mut(), job.references());
     }
 
     for (sheet, callback) in core::mem::take(&mut plugin_ref.sheets) {
@@ -1620,7 +1633,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     );
 
     if let Some(sandbox) = plugin_ref.sandbox.take() {
-        unsafe { astral_lua_sandbox_free(sandbox.as_ptr()) };
+        drop(unsafe { Box::from_raw(sandbox.as_ptr()) });
     }
 
     plugin_ref.state = None;
@@ -1815,21 +1828,20 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
     let prepared = prepare::take(unsafe { (*plugin).identifier() });
     let ready = prepared.is_some();
-    let sandbox = prepared
-        .unwrap_or_else(|| astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS));
+    let sandbox = prepared.unwrap_or_else(|| {
+        Box::new(Sandbox::new(
+            MEMORY_LIMIT,
+            BUDGET_SLICES,
+            SLICE_INSTRUCTIONS,
+        ))
+    });
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.permissions = allowed_permissions(&plugin_ref.package);
     plugin_ref.missed_settings.clear();
     plugin_ref.reset_health();
     suggestions::unknown_permissions(plugin_ref);
-    plugin_ref.sandbox = core::ptr::NonNull::new(sandbox);
-    plugin_ref.state =
-        core::ptr::NonNull::new(unsafe { crate::sandbox::astral_lua_sandbox_state(sandbox) });
-
-    if plugin_ref.state.is_none() {
-        stop_plugin(plugin);
-        return false;
-    }
+    plugin_ref.state = core::ptr::NonNull::new(sandbox.state());
+    plugin_ref.sandbox = core::ptr::NonNull::new(Box::into_raw(sandbox));
 
     if !ready {
         let _span = trace::span("install api");
@@ -1877,7 +1889,11 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
             lua.remove(1);
             None
         } else if compiled {
-            (*sandbox.as_ptr()).load(&plugin_ref.package.main_bytecode, &identifier, b"b\0")
+            (*sandbox.as_ptr()).load(
+                &plugin_ref.package.main_bytecode,
+                &identifier,
+                Mode::Bytecode,
+            )
         } else {
             load_marked(sandbox, &plugin_ref.package.source, &identifier)
         }
@@ -1991,7 +2007,7 @@ fn apply_settings_schema(plugin: *mut Plugin) -> bool {
         return false;
     };
 
-    lua.get_global(c"astral");
+    lua.get_global("astral");
     lua.get_field(-1, "settings");
     lua.get_field(-1, "apply_schema");
     lua.insert(-3);
@@ -2810,14 +2826,11 @@ fn push_reference(lua: &mut Lua, reference: c_int, release: bool) {
     }
 }
 
-pub unsafe fn push_callback(plugin: *mut Plugin, reference: c_int, release: bool) -> *mut LuaState {
-    let plugin = unsafe { &*plugin };
+pub unsafe fn push_callback(plugin: *mut Plugin, reference: c_int, release: bool) -> Option<Lua> {
+    let mut lua = unsafe { &*plugin }.lua()?;
+    push_reference(&mut lua, reference, release);
 
-    if let Some(mut lua) = plugin.lua() {
-        push_reference(&mut lua, reference, release);
-    }
-
-    plugin.state()
+    Some(lua)
 }
 
 /// The running plugin's state with the callback at `reference` pushed, released from the registry
@@ -2875,7 +2888,7 @@ fn truncated(text: &str, limit: usize) -> String {
 
 pub fn require_network_host(lua: &Lua, url: &str, call: &str) -> Result<(), String> {
     let host = http::url_host(url);
-    let allowed = unsafe { plugin_of(lua.as_ptr()).as_ref() }
+    let allowed = unsafe { plugin_of(lua).as_ref() }
         .is_none_or(|plugin| plugin.package.allows_network_host(&host));
 
     if allowed {
@@ -2886,12 +2899,12 @@ pub fn require_network_host(lua: &Lua, url: &str, call: &str) -> Result<(), Stri
 }
 
 pub fn identifier_of(lua: &Lua) -> String {
-    unsafe { (*plugin_of(lua.as_ptr())).identifier().to_owned() }
+    unsafe { (*plugin_of(lua)).identifier().to_owned() }
 }
 
 pub fn start_callback(lua: &mut Lua, index: c_int) -> u64 {
     let request = next_request();
-    let plugin = unsafe { &mut *plugin_of(lua.as_ptr()) };
+    let plugin = unsafe { &mut *plugin_of(lua) };
     let callback = Callback::at(lua, plugin, index);
     plugin.network_requests.insert(request, callback);
 
@@ -2899,7 +2912,7 @@ pub fn start_callback(lua: &mut Lua, index: c_int) -> u64 {
 }
 
 pub fn release_callback(lua: &mut Lua, request: u64) {
-    let plugin = unsafe { &mut *plugin_of(lua.as_ptr()) };
+    let plugin = unsafe { &mut *plugin_of(lua) };
 
     if let Some(callback) = plugin.network_requests.remove(&request) {
         lua.release(callback.reference);
@@ -3348,8 +3361,8 @@ fn collect_all_garbage() {
     let _held = lock();
 
     for plugin in plugins() {
-        if let Some(state) = unsafe { (*plugin).state } {
-            unsafe { lua::lua_gc(state.as_ptr(), lua::GCCOLLECT) };
+        if let Some(mut lua) = unsafe { (*plugin).lua() } {
+            lua.collect_garbage();
         }
     }
 }
@@ -3476,8 +3489,9 @@ fn evaluate(
     let top = lua.top();
     let expression = [b"return ".as_slice(), code.as_bytes()].concat();
 
-    if unsafe { (*sandbox.as_ptr()).load(&expression, b"eval", b"t\0") }.is_some()
-        && let Some(error) = unsafe { (*sandbox.as_ptr()).load(code.as_bytes(), b"eval", b"t\0") }
+    if unsafe { (*sandbox.as_ptr()).load(&expression, b"eval", Mode::Text) }.is_some()
+        && let Some(error) =
+            unsafe { (*sandbox.as_ptr()).load(code.as_bytes(), b"eval", Mode::Text) }
     {
         lua.set_top(top);
         return format!("error: {}", String::from_utf8_lossy(&error));
@@ -3503,7 +3517,7 @@ fn kept_state(plugin: Option<*mut Plugin>) -> Option<Value> {
     let plugin = plugin?;
     let mut lua = unsafe { (*plugin).lua() }?;
     let top = lua.top();
-    lua.get_global(c"astral");
+    lua.get_global("astral");
 
     if lua.is_table(-1) {
         lua.get_field(-1, "state");
@@ -3533,7 +3547,7 @@ fn restore_state(plugin: *mut Plugin, kept: &Value) {
     };
 
     let top = lua.top();
-    lua.get_global(c"astral");
+    lua.get_global("astral");
 
     if !lua.is_table(-1) {
         lua.set_top(top);
@@ -3604,8 +3618,8 @@ pub fn reload_all(identifiers: &[String]) {
     refresh_decorations();
 }
 
-pub(crate) fn plugin_of(state: *mut LuaState) -> *mut Plugin {
-    unsafe { lua::lua_touserdata(state, lua::upvalue_index(1)).cast::<Plugin>() }
+pub(crate) fn plugin_of(lua: &Lua) -> *mut Plugin {
+    lua.address_at(lua::upvalue_index(1)).cast()
 }
 
 pub fn no_reference() -> c_int {

@@ -4,8 +4,11 @@ use core::ffi::{CStr, c_char};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use astral_core::lua::api::Mode;
+use astral_core::lua::handle::OwnedLua;
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::host::{self as lua_host, events, hooks, http, nodes, ui};
+use astral_core::support::enums::BackgroundWork;
 use astral_core::support::sqlite_api::{self as sqlite, Database};
 
 use astral_core::wire::abi::{
@@ -755,6 +758,94 @@ fn background_refreshes(work: &Path) {
         "false"
     );
     stop_host();
+}
+
+fn continued_jobs(work: &Path) {
+    let root = work.join("continued-host");
+    let identifier = "astral.continued-test";
+    plugin(
+        &root,
+        "worker",
+        &manifest(identifier, &["background"]),
+        "astral.state.seen = {}\nfunction begin(title)\n  return astral.background.continue(title, function(kind, token)\n    table.insert(astral.state.seen, kind .. ':' .. token)\n  end, function(token)\n    table.insert(astral.state.seen, 'stopped:' .. token)\n  end)\nend\nastral.state.first = begin('Uploading')\nastral.state.second = begin('Exporting')\nastral.state.third = begin('Refused')\n",
+    );
+    let calls = recorder::<(&'static str, Vec<Value>)>();
+
+    for name in ["continueWork", "reportWork", "endWork"] {
+        let record = calls.clone();
+        on(name, move |arguments| {
+            push(
+                &record,
+                (name, arguments.as_array().cloned().unwrap_or_default()),
+            );
+            json!(arguments[1] != "Refused")
+        });
+    }
+
+    start_host(&root, developer_settings(&root), None);
+    let state = |field: &str| number(&eval(identifier, &format!("return astral.state.{field}")));
+    let seen = || eval(identifier, "return table.concat(astral.state.seen, ' ')");
+    let (first, second, third) = (state("first"), state("second"), state("third"));
+
+    for _ in 0..HOLD_ATTEMPTS {
+        if !seen().is_empty() {
+            break;
+        }
+
+        std::thread::sleep(HOLD_POLL);
+    }
+
+    assert_eq!(seen(), format!("none:{third}"));
+    astral_core::app::background_work_started(first, BackgroundWork::Continued);
+    astral_core::app::background_work_started(first, BackgroundWork::Short);
+    assert_eq!(seen(), format!("none:{third} continued:{first}"));
+    assert_eq!(
+        eval(
+            identifier,
+            "return astral.background.progress(astral.state.first, 0.25, 'A quarter')"
+        ),
+        "true"
+    );
+    assert_eq!(
+        last(&calls),
+        Some((
+            "reportWork",
+            vec![
+                json!(first),
+                json!("Uploading"),
+                json!(250),
+                json!("A quarter")
+            ]
+        ))
+    );
+    assert_eq!(
+        eval(
+            identifier,
+            "return astral.background.release(astral.state.first, false)"
+        ),
+        "true"
+    );
+    assert_eq!(
+        last(&calls),
+        Some(("endWork", vec![json!(first), json!(false)]))
+    );
+    assert_eq!(
+        eval(
+            identifier,
+            "return astral.background.progress(astral.state.first, 1)"
+        ),
+        "false"
+    );
+    astral_core::app::background_work_stopped(second);
+    assert_eq!(
+        seen(),
+        format!("none:{third} continued:{first} stopped:{second}")
+    );
+    stop_host();
+    assert_eq!(
+        last(&calls),
+        Some(("endWork", vec![json!(third), json!(false)]))
+    );
 }
 
 fn picked_uploads(work: &Path) {
@@ -2202,45 +2293,10 @@ fn node_insert(work: &Path) {
 }
 
 fn compiled_chunk(source: &str, chunk: &str) -> Vec<u8> {
-    dumped_chunk(source, chunk, 0)
-}
+    let mut lua = OwnedLua::new();
+    assert!(lua.load(source.as_bytes(), chunk, Mode::Text));
 
-fn dumped_chunk(source: &str, chunk: &str, strip: i32) -> Vec<u8> {
-    use astral_core::lua::api as lua;
-
-    unsafe extern "C" fn collect(
-        _: *mut lua::LuaState,
-        bytes: *const core::ffi::c_void,
-        size: usize,
-        out: *mut core::ffi::c_void,
-    ) -> i32 {
-        let out = unsafe { &mut *out.cast::<Vec<u8>>() };
-
-        if !bytes.is_null() && size > 0 {
-            out.extend_from_slice(unsafe { core::slice::from_raw_parts(bytes.cast::<u8>(), size) });
-        }
-
-        0
-    }
-
-    let state = unsafe { lua::luaL_newstate() };
-    let name = std::ffi::CString::new(chunk).expect("chunk");
-    assert_eq!(
-        unsafe {
-            lua::luaL_loadbufferx(
-                state,
-                source.as_ptr().cast(),
-                source.len(),
-                name.as_ptr(),
-                c"t".as_ptr(),
-            )
-        },
-        0
-    );
-    let mut bytecode = Vec::new();
-    unsafe { lua::lua_dump(state, collect, (&raw mut bytecode).cast(), strip) };
-    unsafe { lua::lua_close(state) };
-    bytecode
+    lua.dump(false).expect("bytecode")
 }
 
 fn internal_plugins_stay_on(work: &Path) {
@@ -2632,12 +2688,12 @@ fn signed_bytecode_keeps_error_lines(work: &Path) {
     write(&root.join("plugins/stripped/lib/helper.lua"), helper);
     std::fs::write(
         root.join("plugins/stripped/main.luac"),
-        dumped_chunk(main, "=astral.stripped", 0),
+        compiled_chunk(main, "=astral.stripped"),
     )
     .expect("main");
     std::fs::write(
         root.join("plugins/stripped/lib/helper.luac"),
-        dumped_chunk(helper, "=astral.stripped/lib.helper", 0),
+        compiled_chunk(helper, "=astral.stripped/lib.helper"),
     )
     .expect("helper");
     on("verifySignature", |_| json!(true));
@@ -2865,6 +2921,7 @@ fn a_turned_off_permission_is_no_plugin_error(work: &Path) {
 
 fn draw_overview() {
     let overview = support::batch::Batch::overview();
+
     let mut buffer = astral_core::wire::out::AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
@@ -2882,11 +2939,13 @@ fn draw_overview() {
 
 fn a_failing_insert_never_blocks_the_draw(work: &Path) {
     let root = work.join("failing-insert-host");
+
     let insert = |body: &str| {
         format!(
             "astral.state.calls = 0\nastral.ui.insert('settings.row.', fn() astral.state.calls += 1 {body} end)\n"
         )
     };
+
     plugin(
         &root,
         "broken",
@@ -5992,11 +6051,13 @@ fn failure_reports_show_the_calls_but_no_values(work: &Path) {
 
     for (folder, _, error, shown) in &plugins {
         let identifier = format!("astral.{folder}");
+
         let find = || {
             recorded(&reports)
                 .into_iter()
                 .find(|report| report[0] == identifier.as_str())
         };
+
         eventually("the failure is reported", || find().is_some());
         let report = find().expect("report");
         let trace = report[3].as_str().unwrap_or_default();
@@ -6431,6 +6492,7 @@ fn lua_host_scenarios() {
     discord_sounds(&work);
     received_shares(&work);
     background_refreshes(&work);
+    continued_jobs(&work);
     picked_uploads(&work);
     live_markdown_instruction_budget(&work);
     declutter_server_themes_instruction_budget(&work);

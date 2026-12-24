@@ -1,4 +1,4 @@
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -11,240 +11,82 @@ use astral_lint::lint::Severity;
 use astral_lint::lint::{ApiEntries, LintInput, Problem};
 use astral_lint::place::{Placed, Want, place};
 use astral_lint::syntax;
+use astral_lua::api::{Flow, HookMask, HostFunction, Mode};
+use astral_lua::handle::{Lua, OwnedLua};
+use astral_lua::{codecs, libraries};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-type State = *mut c_void;
-type OpenLibrary = unsafe extern "C-unwind" fn(State) -> c_int;
-type Hook = unsafe extern "C-unwind" fn(State, *mut c_void);
-type Writer = unsafe extern "C-unwind" fn(State, *const c_void, usize, *mut c_void) -> c_int;
+const COST_GRAIN: u32 = 100;
+const TEST_BUDGET: u64 = 1_000_000_000;
+const TEST_RUNAWAY: &str = "stopped after 1000000000 instructions; does the test loop forever?";
+const CHUNK_NAME: &str = "=studio";
+const MAIN_CHUNK: &str = "=main.lua";
 
-const LUA_OK: c_int = 0;
-const LUA_MASKCOUNT: c_int = 1 << 3;
-const COST_GRAIN: c_int = 100;
-const TEST_BUDGET: c_int = 1_000_000_000;
-const TEST_RUNAWAY: &CStr = c"stopped after 1000000000 instructions; does the test loop forever?";
-const CHUNK_NAME: &CStr = c"=studio";
-const MAIN_CHUNK: &CStr = c"=main.lua";
-const TEXT_MODE: &CStr = c"t";
-
-unsafe extern "C-unwind" {
-    fn luaL_newstate() -> State;
-    fn lua_close(state: State);
-    fn luaL_requiref(state: State, name: *const c_char, open: OpenLibrary, global: c_int);
-    fn lua_settop(state: State, index: c_int);
-    fn lua_pushlstring(state: State, text: *const c_char, length: usize) -> *const c_char;
-    fn lua_sethook(state: State, hook: Hook, mask: c_int, count: c_int);
-    #[link_name = "luaL_loadbufferx"]
-    fn pluto_loadbufferx(
-        state: State,
-        buffer: *const c_char,
-        size: usize,
-        name: *const c_char,
-        mode: *const c_char,
-    ) -> c_int;
-    fn lua_pushstring(state: State, text: *const c_char) -> *const c_char;
-    fn lua_dump(state: State, writer: Writer, data: *mut c_void, strip: c_int) -> c_int;
-    fn lua_pcallk(
-        state: State,
-        arguments: c_int,
-        results: c_int,
-        handler: c_int,
-        context: isize,
-        continuation: *const c_void,
-    ) -> c_int;
-    fn lua_tolstring(state: State, index: c_int, length: *mut usize) -> *const c_char;
-    fn lua_error(state: State) -> c_int;
-    fn luaopen_base(state: State) -> c_int;
-    fn luaopen_table(state: State) -> c_int;
-    fn luaopen_string(state: State) -> c_int;
-    fn luaopen_math(state: State) -> c_int;
-    fn luaopen_utf8(state: State) -> c_int;
-    fn luaopen_coroutine(state: State) -> c_int;
-    fn luaopen_url(state: State) -> c_int;
-    fn luaopen_xml(state: State) -> c_int;
-    fn luaopen_bigint(state: State) -> c_int;
-    fn luaopen_buffer(state: State) -> c_int;
-}
-
-#[allow(non_snake_case)]
-unsafe fn luaL_loadbufferx(
-    state: State,
-    buffer: *const c_char,
-    size: usize,
-    name: *const c_char,
-    mode: *const c_char,
-) -> c_int {
-    let source = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
-
-    if let Err(message) = astral_lua::bytecode_check::check(source) {
-        unsafe { lua_pushlstring(state, message.as_ptr().cast(), message.len()) };
-        return astral_lua::bytecode_check::ERRSYNTAX;
-    }
-
-    let name_text = unsafe { CStr::from_ptr(name) };
-    let mode_text = unsafe { CStr::from_ptr(mode) };
-
-    if let Some(bytecode) = astral_lua::compiler::compile_text(source, name_text, mode_text) {
-        return unsafe {
-            pluto_loadbufferx(
-                state,
-                bytecode.as_ptr().cast(),
-                bytecode.len(),
-                name,
-                BINARY_MODE.as_ptr(),
-            )
-        };
-    }
-
-    let desugared = astral_lua::fn_keyword::desugar(source);
-
-    let status = unsafe {
-        pluto_loadbufferx(
-            state,
-            desugared.as_ptr().cast(),
-            desugared.len(),
-            name,
-            mode,
-        )
-    };
-
-    if status != 0 && matches!(desugared, std::borrow::Cow::Owned(_)) {
-        unsafe { restore_error(state, source) };
-    }
-
-    status
-}
-
-unsafe fn restore_error(state: State, source: &[u8]) {
-    let mut length = 0;
-    let text = unsafe { lua_tolstring(state, -1, &mut length) };
-
-    if text.is_null() {
-        return;
-    }
-
-    let message = unsafe { core::slice::from_raw_parts(text.cast::<u8>(), length) };
-    let restored =
-        astral_lua::fn_keyword::restore_message(&String::from_utf8_lossy(message), source);
-
-    unsafe {
-        lua_settop(state, -2);
-        lua_pushlstring(state, restored.as_ptr().cast(), restored.len());
-    }
-}
-
-unsafe extern "C-unwind" fn open_base64(state: State) -> c_int {
-    unsafe { astral_lua::codecs::open_base64(state.cast()) }
-}
-
-unsafe extern "C-unwind" fn open_base32(state: State) -> c_int {
-    unsafe { astral_lua::codecs::open_base32(state.cast()) }
-}
-
-unsafe extern "C-unwind" fn open_crypto(state: State) -> c_int {
-    unsafe { astral_lua::codecs::crypto::open_crypto(state.cast()) }
-}
-
-const LIBRARIES: [(&CStr, OpenLibrary); 13] = [
-    (c"_G", luaopen_base),
-    (c"table", luaopen_table),
-    (c"string", luaopen_string),
-    (c"math", luaopen_math),
-    (c"utf8", luaopen_utf8),
-    (c"coroutine", luaopen_coroutine),
-    (c"base64", open_base64),
-    (c"base32", open_base32),
-    (c"crypto", open_crypto),
-    (c"url", luaopen_url),
-    (c"xml", luaopen_xml),
-    (c"bigint", luaopen_bigint),
-    (c"buffer", luaopen_buffer),
+const LIBRARIES: [(&str, HostFunction); 7] = [
+    ("base64", codecs::open_base64),
+    ("base32", codecs::open_base32),
+    ("crypto", codecs::crypto::open_crypto),
+    ("url", codecs::url::open_url),
+    ("xml", codecs::xml::open_xml),
+    ("bigint", codecs::bigint::open_bigint),
+    ("buffer", codecs::buffer::open_buffer),
 ];
 
 static mut REPLY: Option<CString> = None;
 
-unsafe extern "C-unwind" fn stop_runaway(state: State, _: *mut c_void) {
-    unsafe {
-        lua_pushstring(state, TEST_RUNAWAY.as_ptr());
-        lua_error(state);
-    }
-}
-
 static EXECUTED: AtomicU64 = AtomicU64::new(0);
 static BUDGET: AtomicU64 = AtomicU64::new(0);
 
-unsafe extern "C-unwind" fn count_instructions(state: State, record: *mut c_void) {
-    let grain = COST_GRAIN as u64;
+fn count_instructions() -> Result<Flow, String> {
+    let grain = u64::from(COST_GRAIN);
     let executed = EXECUTED.fetch_add(grain, Ordering::Relaxed) + grain;
 
     if executed >= BUDGET.load(Ordering::Relaxed) {
-        unsafe { stop_runaway(state, record) };
+        return Err(TEST_RUNAWAY.to_owned());
     }
+
+    Ok(Flow::Continue)
 }
 
-unsafe fn top_text(state: State) -> Option<String> {
-    let text = unsafe { lua_tolstring(state, -1, ptr::null_mut()) };
-    (!text.is_null()).then(|| {
-        unsafe { CStr::from_ptr(text) }
-            .to_string_lossy()
-            .into_owned()
-    })
+fn error_text(lua: &Lua) -> String {
+    lua.text(-1).unwrap_or_else(|| "unknown error".to_owned())
 }
 
-unsafe fn error_reply(state: State) -> String {
-    let message = unsafe { top_text(state) }.unwrap_or_else(|| "unknown error".to_owned());
-    json!({ "error": message }).to_string()
-}
+fn run(harness: &[u8], source: &[u8]) -> String {
+    let mut lua = OwnedLua::new();
+    lua.open_libraries(&libraries::STANDARD);
+    lua.open_libraries(&LIBRARIES);
+    astral_lua::host::test_globals::install(&mut lua);
 
-unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
-    unsafe {
-        for (name, open) in LIBRARIES {
-            luaL_requiref(state, name.as_ptr(), open, 1);
-            lua_settop(state, -2);
-        }
+    EXECUTED.store(0, Ordering::Relaxed);
+    BUDGET.store(TEST_BUDGET, Ordering::Relaxed);
+    let hook = lua.hook(|_, _| count_instructions());
 
-        astral_lua::host::test_globals::install(state.cast());
+    let mask = HookMask {
+        count: COST_GRAIN,
+        lines: false,
+    };
 
-        EXECUTED.store(0, Ordering::Relaxed);
-        BUDGET.store(TEST_BUDGET as u64, Ordering::Relaxed);
-        lua_sethook(state, count_instructions, LUA_MASKCOUNT, COST_GRAIN);
-        let bytes = harness.to_bytes();
+    lua.set_hook(&hook, mask);
 
-        if luaL_loadbufferx(
-            state,
-            harness.as_ptr(),
-            bytes.len(),
-            CHUNK_NAME.as_ptr(),
-            TEXT_MODE.as_ptr(),
-        ) != LUA_OK
-        {
-            return error_reply(state);
-        }
-
-        lua_pushstring(state, source);
-
-        if lua_pcallk(state, 1, 1, 0, 0, ptr::null()) != LUA_OK {
-            return error_reply(state);
-        }
-
-        top_text(state).unwrap_or_else(|| "{}".to_owned())
+    if !lua.load(harness, CHUNK_NAME, Mode::Text) {
+        return json!({ "error": error_text(&lua) }).to_string();
     }
+
+    lua.push_bytes(source);
+
+    if !lua.pcall(1, 1) {
+        return json!({ "error": error_text(&lua) }).to_string();
+    }
+
+    lua.text(-1).unwrap_or_else(|| "{}".to_owned())
 }
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn studio_test(harness: *const c_char, source: *const c_char) -> *const c_char {
-    let reply = unsafe {
-        let state = luaL_newstate();
-
-        if state.is_null() {
-            "{\"error\":\"out of memory\"}".to_owned()
-        } else {
-            let reply = run(state, CStr::from_ptr(harness), source);
-            lua_close(state);
-            reply
-        }
-    };
+    let (harness, source) = unsafe { (CStr::from_ptr(harness), CStr::from_ptr(source)) };
+    let reply = run(harness.to_bytes(), source.to_bytes());
 
     store_reply(&reply)
 }
@@ -725,39 +567,14 @@ fn lottie_frame(request: &LottieFrame) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(png))
 }
 
-const BINARY_MODE: &CStr = c"b";
 const MAX_BYTECODE_LOADS: u64 = 64;
 
-unsafe extern "C-unwind" fn collect_bytecode(
-    _: State,
-    data: *const c_void,
-    size: usize,
-    into: *mut c_void,
-) -> c_int {
-    if !data.is_null() && size > 0 {
-        let into = unsafe { &mut *into.cast::<Vec<u8>>() };
-        into.extend_from_slice(unsafe { core::slice::from_raw_parts(data.cast::<u8>(), size) });
+fn load_chunk(lua: &mut Lua, bytes: &[u8], mode: Mode) -> Result<(), String> {
+    if lua.load(bytes, MAIN_CHUNK, mode) {
+        Ok(())
+    } else {
+        Err(error_text(lua))
     }
-
-    0
-}
-
-unsafe fn load_chunk(state: State, bytes: &[u8], mode: &CStr) -> Result<(), String> {
-    let status = unsafe {
-        luaL_loadbufferx(
-            state,
-            bytes.as_ptr().cast(),
-            bytes.len(),
-            MAIN_CHUNK.as_ptr(),
-            mode.as_ptr(),
-        )
-    };
-
-    if status == LUA_OK {
-        return Ok(());
-    }
-
-    Err(unsafe { top_text(state) }.unwrap_or_else(|| "unknown error".to_owned()))
 }
 
 #[derive(Serialize)]
@@ -766,32 +583,21 @@ struct BytecodeSizes {
     bytecode: usize,
 }
 
-unsafe fn compile_and_load(
-    state: State,
-    source: &str,
-    loads: u64,
-) -> Result<BytecodeSizes, String> {
-    unsafe {
-        load_chunk(state, source.as_bytes(), TEXT_MODE)?;
-        let mut bytecode = Vec::new();
-        lua_dump(
-            state,
-            collect_bytecode,
-            (&mut bytecode as *mut Vec<u8>).cast(),
-            1,
-        );
-        lua_settop(state, 0);
+fn compile_and_load(source: &str, loads: u64) -> Result<BytecodeSizes, String> {
+    let mut lua = OwnedLua::new();
+    load_chunk(&mut lua, source.as_bytes(), Mode::Text)?;
+    let bytecode = lua.dump(true).unwrap_or_default();
+    lua.set_top(0);
 
-        for _ in 0..loads.min(MAX_BYTECODE_LOADS) {
-            load_chunk(state, &bytecode, BINARY_MODE)?;
-            lua_settop(state, 0);
-        }
-
-        Ok(BytecodeSizes {
-            source: source.len(),
-            bytecode: bytecode.len(),
-        })
+    for _ in 0..loads.min(MAX_BYTECODE_LOADS) {
+        load_chunk(&mut lua, &bytecode, Mode::Bytecode)?;
+        lua.set_top(0);
     }
+
+    Ok(BytecodeSizes {
+        source: source.len(),
+        bytecode: bytecode.len(),
+    })
 }
 
 const API_SOURCE: &str = include_str!("../../lua/src/lib.rs");
@@ -825,16 +631,7 @@ struct BytecodeRequest {
 }
 
 fn bytecode(request: &BytecodeRequest) -> Result<BytecodeSizes, String> {
-    let state = unsafe { luaL_newstate() };
-
-    if state.is_null() {
-        return Err("out of memory".into());
-    }
-
-    let result = unsafe { compile_and_load(state, &request.source, request.loads) };
-    unsafe { lua_close(state) };
-
-    result
+    compile_and_load(&request.source, request.loads)
 }
 
 #[derive(Deserialize)]

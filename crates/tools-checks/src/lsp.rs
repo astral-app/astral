@@ -1,5 +1,7 @@
 use std::io::BufReader;
 
+use astral_core::lua::api::Mode;
+use astral_core::lua::sandbox::Sandbox;
 use astral_lint::lint::{ApiEntries, Problem, Severity};
 
 pub use astral_lsp::{ApiEntry, api_entries, completions, path_before, sdk_source};
@@ -11,12 +13,9 @@ const USAGE: &str = "usage: astral lsp                 language server on stdin 
        astral lsp --check <files>   print the diagnostics the server would show";
 
 fn compile_error(source: &str) -> Option<String> {
-    let pointer = astral_core::lua::sandbox::astral_lua_sandbox_new(SANDBOX_MEMORY, 1, 1);
-    let error = unsafe { pointer.as_mut() }
-        .and_then(|sandbox| unsafe { sandbox.load(source.as_bytes(), CHUNK, b"t\0") });
-    unsafe { astral_core::lua::sandbox::astral_lua_sandbox_free(pointer) };
-
-    error.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    Sandbox::new(SANDBOX_MEMORY, 1, 1)
+        .load(source.as_bytes(), CHUNK, Mode::Text)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub fn syntax_error(source: &str) -> Option<String> {

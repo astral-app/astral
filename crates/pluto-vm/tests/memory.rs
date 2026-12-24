@@ -99,14 +99,14 @@ fn userdata_is_finalized_once_when_nothing_points_to_it() {
             let Some(Kind::Userdata(userdata)) = arguments.first().map(Value::kind) else {
                 return Ok(Vec::new());
             };
-            seen.set(seen.get() + usize::from(unsafe { *userdata.data() }));
+
+            seen.set(seen.get() + *userdata.object::<usize>().expect("weight"));
             Ok(Vec::new())
         }),
     );
 
     for (name, weight) in [("dropped", 1), ("kept", 100)] {
-        let userdata = Rc::new(Userdata::new(8, 0));
-        unsafe { *userdata.data() = weight };
+        let userdata = Rc::new(Userdata::holding::<usize>(weight));
         vm.set_userdata_metatable(&userdata, Some(meta.clone()));
         vm.set_global(name, Value::Userdata(userdata));
     }

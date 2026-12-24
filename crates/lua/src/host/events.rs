@@ -1,4 +1,4 @@
-use astral_pluto_capi::marks::{self, Marks};
+use astral_pluto_vm::marks::{self, Marks};
 
 use crate::discord::identity;
 use crate::enums::Event;
@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
-use crate::api::{self as lua, LuaState};
+use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
 use crate::host::{self as host, Plugin};
 use crate::runtime::runtime;
@@ -175,6 +175,7 @@ pub fn view_event(target: &ViewTarget, event: &str, payload: &Value) -> bool {
             .is_some_and(|wanted| wanted.name == event)
             && entry.covers(target.identifier, target.kind)
     };
+
     let channel = crate::wire::ids::current_channel();
     let message = crate::wire::patch::message_of_identifier(target.identifier.as_bytes());
 
@@ -378,7 +379,7 @@ fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
             lua.set_text("author_id", &facts.author_id);
             lua.set_flag("edited", edited);
             lua.set_text("referenced_author_id", &facts.referenced_author_id);
-            unsafe { content.push(lua.as_ptr()) };
+            content.push(&mut lua);
             lua.set_field(-2, "content");
             lua.set_flag("from_me", facts.from_me);
             lua.set_flag("direct", facts.direct);
@@ -610,14 +611,14 @@ fn raw_data(message: &[u8]) -> Option<String> {
 }
 
 fn push_lazy(lua: &mut Lua, raw: &str) -> bool {
-    if lua.get_field(lua::REGISTRYINDEX, crate::json::LAZY_NEW) != lua::TFUNCTION {
+    if lua.get_field(lua::REGISTRYINDEX, crate::json::LAZY_NEW) != lua::Type::Function {
         lua.pop(1);
         return false;
     }
 
     lua.push_bytes(raw.as_bytes());
 
-    if lua.pcall(1, 1) != lua::OK {
+    if !lua.pcall(1, 1) {
         lua.pop(1);
         return false;
     }
@@ -701,7 +702,7 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
 
             note_dispatch(plugin, &lua, &kind);
 
-            if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
+            if lua.kind(-1) == lua::Type::Boolean && !lua.to_bool(-1) {
                 lua.pop(1);
                 envelope["t"] = json!(FILTERED_EVENT);
                 return Verdict::Drop;
@@ -731,7 +732,7 @@ fn note_dispatch(plugin: *mut Plugin, lua: &Lua, kind: &str) {
         return;
     }
 
-    let outcome = if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
+    let outcome = if lua.kind(-1) == lua::Type::Boolean && !lua.to_bool(-1) {
         "dropped"
     } else if lua.is_table(-1) {
         "replaced"
@@ -1308,13 +1309,13 @@ fn finish_media_save(id: u64) {
 }
 
 fn reply_album(lua: &mut Lua) -> Option<String> {
-    if lua.kind(2) != lua::TTABLE {
+    if lua.kind(2) != lua::Type::Table {
         return None;
     }
 
     lua.get_field(2, "album");
 
-    let album = if lua.kind(-1) == lua::TSTRING {
+    let album = if lua.kind(-1) == lua::Type::String {
         lua.text(-1).and_then(|text| album_name(&text))
     } else {
         None
@@ -1325,23 +1326,22 @@ fn reply_album(lua: &mut Lua) -> Option<String> {
     album
 }
 
-unsafe extern "C" fn reply_media_save(state: *mut LuaState) -> c_int {
-    let mut lua = unsafe { Lua::from_raw(state) };
+fn reply_media_save(lua: &mut Lua) -> Outcome {
     let id = lua.to_integer(lua::upvalue_index(1)) as u64;
     let step = lua.to_integer(lua::upvalue_index(2)) as usize;
 
-    let url = if lua.kind(1) == lua::TSTRING {
+    let url = if lua.kind(1) == lua::Type::String {
         lua.text(1)
     } else {
         None
     };
 
-    let album = reply_album(&mut lua);
+    let album = reply_album(lua);
     let _held = host::lock();
     let mut saves = media_saves();
 
     let Some(pending) = saves.0.get_mut(&id).filter(|pending| pending.next == step) else {
-        return 0;
+        return Ok(0);
     };
 
     if album.is_some() {
@@ -1355,7 +1355,7 @@ unsafe extern "C" fn reply_media_save(state: *mut LuaState) -> c_int {
     drop(saves);
     advance_media_save(id);
 
-    0
+    Ok(0)
 }
 
 fn push_media_save(lua: &mut Lua, save: &MediaSave) {
@@ -1547,7 +1547,7 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
                 break;
             }
 
-            if lua.kind(-1) == lua::TSTRING
+            if lua.kind(-1) == lua::Type::String
                 && let Some(value) = lua.bytes(-1).filter(|value| value.len() <= 20000)
             {
                 let identifier = unsafe { (*plugin).identifier() };
@@ -1743,7 +1743,7 @@ pub fn silence_sound(sound: &str) -> bool {
                 continue;
             }
 
-            let silenced = lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1);
+            let silenced = lua.kind(-1) == lua::Type::Boolean && !lua.to_bool(-1);
             lua.pop(1);
 
             if silenced {
@@ -1848,7 +1848,7 @@ pub fn rewrite_push(push: &Push) -> PushRewrite {
                 break;
             }
 
-            if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
+            if lua.kind(-1) == lua::Type::Boolean && !lua.to_bool(-1) {
                 lua.pop(1);
                 return PushRewrite::Drop;
             }

@@ -272,6 +272,7 @@ impl Bridge for JniBridge {
                         for message in messages.lines() {
                             crate::network::gateway_session::dispatch_local(env, message);
                         }
+
                         Ok(())
                     })
                 })
@@ -431,6 +432,9 @@ impl Bridge for JniBridge {
             Request::AppIcons
             | Request::SetAppIcon { .. }
             | Request::KeepAlive { .. }
+            | Request::ContinueWork { .. }
+            | Request::ReportWork { .. }
+            | Request::EndWork { .. }
             | Request::OfferPick { .. }
             | Request::DismissSheets
             | Request::RefreshSettings

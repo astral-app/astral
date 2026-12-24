@@ -7,6 +7,7 @@ use crate::host::hooks::read_patch;
 use crate::host::text_style::{Field, TextStyle};
 use crate::host::{self as host, Plugin};
 use crate::plugins::capability::Capability;
+
 use crate::wire::abi::{
     AstralNodePatch, PATCH_BACKGROUND, PATCH_BORDER, PATCH_GRADIENT, PATCH_LABEL_COLOR,
     PATCH_LABEL_TEXT, PATCH_LABEL_TINT, PATCH_MARGIN, PATCH_OPACITY, PATCH_PADDING, PATCH_RADIUS,
@@ -14,6 +15,7 @@ use crate::wire::abi::{
 };
 
 const MOST_CONDITIONS: i64 = 16;
+
 const BOUND: [(&str, u32, f64, f64); 4] = [
     ("radius", PATCH_RADIUS, 0.0, 64.0),
     ("opacity", PATCH_OPACITY, 0.0, 1.0),
@@ -69,12 +71,14 @@ pub struct Row<'a> {
 
 fn scalar(lua: &mut Lua, field: &str) -> Option<Value> {
     lua.get_field(-1, field);
+
     let found = match lua.kind(-1) {
-        lua::TBOOLEAN => Some(json!(lua.to_bool(-1))),
-        lua::TNUMBER => Some(json!(lua.to_number(-1))),
-        lua::TSTRING => lua.text(-1).map(Value::String),
+        lua::Type::Boolean => Some(json!(lua.to_bool(-1))),
+        lua::Type::Number => Some(json!(lua.to_number(-1))),
+        lua::Type::String => lua.text(-1).map(Value::String),
         _ => None,
     };
+
     lua.pop(1);
 
     found
@@ -109,6 +113,7 @@ fn read_condition(lua: &mut Lua, plugin: &Plugin) -> Result<Condition, String> {
         ),
         _ => return Err("when: a condition names either a setting or a fact".into()),
     };
+
     let check = match (
         scalar(lua, "is"),
         scalar(lua, "is_not"),
@@ -131,7 +136,7 @@ fn read_conditions(lua: &mut Lua, plugin: &Plugin) -> Result<Vec<Condition>, Str
     let top = lua.top();
     lua.get_field(-1, "when");
 
-    if lua.kind(-1) == lua::TNIL {
+    if lua.kind(-1) == lua::Type::Nil {
         lua.set_top(top);
         return Ok(Vec::new());
     }
@@ -146,11 +151,13 @@ fn read_conditions(lua: &mut Lua, plugin: &Plugin) -> Result<Vec<Condition>, Str
     let conditions = (1..=lua.len(-1))
         .map(|index| {
             lua.raw_get_index(-1, index);
+
             let condition = if lua.is_table(-1) {
                 read_condition(lua, plugin)
             } else {
                 Err("when: every condition is a table".into())
             };
+
             lua.pop(1);
 
             condition
@@ -251,6 +258,7 @@ impl Binding {
             PATCH_TEXT_SCALE => &mut onto.text_scale,
             _ => &mut onto.size_scale,
         };
+
         *slot = value;
         onto.fields |= self.field;
     }

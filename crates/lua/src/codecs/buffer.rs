@@ -1,12 +1,9 @@
-use core::ffi::c_int;
-
-use super::resource::{Resource, argument_bytes, host_functions};
-use crate::api::{self as lua, LuaState};
+use super::resource::Resource;
+use crate::api::Outcome;
 use crate::handle::Lua;
-use crate::host::api::Outcome;
 
 const CAPACITY: usize = 8 << 20;
-const BUFFER: Resource<Vec<u8>> = Resource::new(c"astral:buffer", "buffer");
+const BUFFER: Resource<Vec<u8>> = Resource::new("astral:buffer", "buffer");
 
 fn new(lua: &mut Lua) -> Outcome {
     BUFFER.push(lua, Vec::new());
@@ -14,8 +11,9 @@ fn new(lua: &mut Lua) -> Outcome {
 }
 
 fn append(lua: &mut Lua) -> Outcome {
-    let addition = argument_bytes(lua, 2)?.to_vec();
+    let addition = lua.check_bytes(2)?.to_vec();
     let buffer = BUFFER.at(lua, 1)?;
+    let mut buffer = buffer.borrow_mut();
 
     if buffer.len() + addition.len() > CAPACITY {
         return Err("allocation failed".to_owned());
@@ -26,25 +24,16 @@ fn append(lua: &mut Lua) -> Outcome {
 }
 
 fn text(lua: &mut Lua) -> Outcome {
-    unsafe { lua::push_bytes(lua.as_ptr(), BUFFER.view(lua, 1)?) };
+    let buffer = BUFFER.at(lua, 1)?;
+    lua.push_bytes(&buffer.borrow());
     Ok(1)
 }
 
-host_functions! {
-    buffer_new => new;
-    buffer_append => append;
-    buffer_tostring => text;
-}
-
 /// Opens Pluto's `buffer` library, for building a long string from many pieces.
-pub unsafe extern "C" fn open_buffer(state: *mut LuaState) -> c_int {
+pub fn open_buffer(lua: &mut Lua) -> Outcome {
     BUFFER.open(
-        &mut unsafe { Lua::from_raw(state) },
-        &[
-            (c"new", buffer_new),
-            (c"append", buffer_append),
-            (c"tostring", buffer_tostring),
-        ],
-        &[(c"__tostring", buffer_tostring)],
+        lua,
+        &[("new", new), ("append", append), ("tostring", text)],
+        &[("__tostring", text)],
     )
 }

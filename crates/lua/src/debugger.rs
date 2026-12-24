@@ -1,4 +1,4 @@
-use core::ffi::{CStr, c_char, c_int, c_void};
+use core::ffi::c_int;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
@@ -6,10 +6,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::api::{self as lua, LuaDebug};
-use super::handle::Lua;
+use super::api::{self as lua, FrameInfo, Mode};
+use super::handle::{CallFrame, Lua};
 
-const ID_SIZE: usize = 60;
 const IDLE_RESUME: Duration = Duration::from_secs(300);
 const REPLY_WAIT: Duration = Duration::from_secs(5);
 const MAX_CHILDREN: usize = 200;
@@ -17,86 +16,8 @@ const MAX_TEXT: usize = 200;
 const MAX_STEPS: usize = 1 << 19;
 const MAX_PREVIEWED: usize = 8;
 const MAX_FRAMES: c_int = 64;
-const TFUNCTION: c_int = 6;
-const NAMED_CHUNK: u8 = b'=';
 const TEMPORARY: u8 = b'(';
 pub(crate) const HIDDEN: &str = "hidden";
-
-/// A `lua_Debug` record. Only [`Lua::frame`] and a debug hook hand one out, so `i_ci` always
-/// points at a live call frame when [`Lua::frame_info`] or [`Lua::get_local`] reads it.
-#[repr(C)]
-pub struct DebugRecord {
-    event: c_int,
-    name: *const c_char,
-    namewhat: *const c_char,
-    what: *const c_char,
-    source: *const c_char,
-    srclen: usize,
-    currentline: c_int,
-    linedefined: c_int,
-    lastlinedefined: c_int,
-    nups: u8,
-    nparams: u8,
-    isvararg: c_char,
-    extraargs: u8,
-    istailcall: c_char,
-    ftransfer: c_int,
-    ntransfer: c_int,
-    short_src: [c_char; ID_SIZE],
-    i_ci: *mut c_void,
-}
-
-impl DebugRecord {
-    /// # Safety
-    ///
-    /// The record has no call frame; pass it only to `lua_getstack`.
-    pub(crate) unsafe fn empty() -> DebugRecord {
-        unsafe { core::mem::zeroed() }
-    }
-
-    /// # Safety
-    ///
-    /// `debug` must be null or the record Lua passed to the running hook.
-    pub unsafe fn from_hook<'a>(debug: *mut LuaDebug) -> Option<&'a mut DebugRecord> {
-        unsafe { debug.cast::<DebugRecord>().as_mut() }
-    }
-
-    pub(crate) fn raw(&mut self) -> *mut LuaDebug {
-        (self as *mut DebugRecord).cast()
-    }
-
-    pub(crate) fn as_raw(&self) -> *const LuaDebug {
-        (self as *const DebugRecord).cast()
-    }
-
-    pub fn event(&self) -> c_int {
-        self.event
-    }
-
-    pub(crate) fn source_pointer(&self) -> *const c_char {
-        self.source
-    }
-
-    pub(crate) fn name_pointer(&self) -> *const c_char {
-        self.name
-    }
-
-    pub(crate) fn line_defined(&self) -> c_int {
-        self.linedefined
-    }
-
-    pub(crate) fn short_source(&self) -> String {
-        text_of(self.short_src.as_ptr())
-    }
-
-    pub(crate) fn current_line(&self) -> c_int {
-        self.currentline
-    }
-
-    pub(crate) fn last_line_defined(&self) -> c_int {
-        self.lastlinedefined
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Step {
@@ -215,28 +136,13 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
-pub(crate) fn text_of(pointer: *const c_char) -> String {
-    if pointer.is_null() {
-        return String::new();
-    }
-
-    unsafe { CStr::from_ptr(pointer) }
-        .to_string_lossy()
-        .into_owned()
+pub(crate) fn chunk_of(source: &[u8]) -> Option<String> {
+    source
+        .strip_prefix(b"=")
+        .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
 }
 
-pub(crate) fn chunk_of(record: &DebugRecord) -> Option<String> {
-    if record.source.is_null() {
-        return None;
-    }
-
-    let source = unsafe { CStr::from_ptr(record.source) }.to_bytes();
-    let (first, rest) = source.split_first()?;
-
-    (*first == NAMED_CHUNK).then(|| String::from_utf8_lossy(rest).into_owned())
-}
-
-pub(crate) fn stack_depth(lua: &Lua) -> usize {
+pub(crate) fn stack_depth(lua: &mut Lua) -> usize {
     let mut depth = 0;
 
     while lua.frame(depth).is_some() {
@@ -246,19 +152,12 @@ pub(crate) fn stack_depth(lua: &Lua) -> usize {
     depth as usize
 }
 
-fn universe_of(lua: &Lua) -> usize {
-    let mut user: *mut c_void = core::ptr::null_mut();
-    unsafe { lua::lua_getallocf(lua.as_ptr(), &mut user) };
-
-    user as usize
-}
-
 fn pause_reason(
     shared: &Shared,
     chunk: &str,
     line: c_int,
     universe: usize,
-    depth: impl Fn() -> usize,
+    mut depth: impl FnMut() -> usize,
 ) -> Option<&'static str> {
     if shared
         .breakpoints
@@ -283,16 +182,12 @@ fn pause_reason(
     }
 }
 
-pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
-    if !lua.frame_info(record, c"Sl") {
-        return;
-    }
-
-    let Some(chunk) = chunk_of(record) else {
+pub fn on_line(lua: &mut Lua, info: &FrameInfo) {
+    let Some(chunk) = chunk_of(&info.source) else {
         return;
     };
 
-    let line = record.currentline;
+    let line = info.current_line;
 
     if record_line(lua, &chunk, line) {
         return;
@@ -300,7 +195,7 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
 
     let mut guard = shared();
 
-    let universe = universe_of(lua);
+    let universe = lua.address();
 
     let Some(reason) = pause_reason(&guard, &chunk, line, universe, || stack_depth(lua)) else {
         return;
@@ -362,8 +257,8 @@ fn fields_preview(lua: &mut Lua, index: c_int, hides: &dyn Fn(&str) -> bool) -> 
 
         let value = describe(lua, -1).0;
         parts.push(match lua.kind(-2) {
-            lua::TNUMBER => value,
-            lua::TSTRING => {
+            lua::Type::Number => value,
+            lua::Type::String => {
                 let key = lua.text(-2).unwrap_or_default();
                 let value = if hides(&key) { HIDDEN } else { &value };
                 format!("{key} = {value}")
@@ -379,12 +274,12 @@ fn fields_preview(lua: &mut Lua, index: c_int, hides: &dyn Fn(&str) -> bool) -> 
 fn recorded_locals(lua: &mut Lua, texts: &mut Interned<String>) -> Vec<[u32; 2]> {
     let mut found = Vec::new();
 
-    let Some(record) = lua.frame(0) else {
+    let Some(frame) = lua.frame(0) else {
         return found;
     };
 
     for slot in 1..=MAX_CHILDREN as c_int {
-        let Some(name) = lua.get_local(&record, slot) else {
+        let Some(name) = lua.get_local(frame, slot) else {
             break;
         };
 
@@ -409,11 +304,11 @@ fn recorded_frames(lua: &mut Lua, texts: &mut Interned<String>) -> Vec<[u32; 2]>
     let mut level = 0;
 
     while level < MAX_FRAMES
-        && let Some(mut record) = lua.frame(level)
+        && let Some(frame) = lua.frame(level)
     {
-        if lua.frame_info(&mut record, c"Snl") {
-            let line = u32::try_from(record.currentline).unwrap_or_default();
-            frames.push([texts.id(frame_name(&record)), line]);
+        if let Some(info) = lua.frame_info(frame) {
+            let line = u32::try_from(info.current_line).unwrap_or_default();
+            frames.push([texts.id(frame_name(lua, frame, &info)), line]);
         }
 
         level += 1;
@@ -592,18 +487,16 @@ fn answer(lua: &mut Lua, shared: &mut Shared, request: &Value) -> Value {
     reply
 }
 
-fn frame_name(record: &DebugRecord) -> String {
-    let name = text_of(record.name);
-
-    if !name.is_empty() {
+fn frame_name(lua: &mut Lua, frame: CallFrame, info: &FrameInfo) -> String {
+    if let Some(name) = lua.frame_name(frame).filter(|name| !name.is_empty()) {
         return name;
     }
 
-    if text_of(record.what) == "main" {
+    if info.is_main {
         return "main chunk".into();
     }
 
-    format!("function at line {}", record.linedefined)
+    format!("function at line {}", info.line_defined)
 }
 
 fn stack(lua: &mut Lua) -> Value {
@@ -611,14 +504,14 @@ fn stack(lua: &mut Lua) -> Value {
     let mut level = 0;
 
     while level < MAX_FRAMES
-        && let Some(mut record) = lua.frame(level)
+        && let Some(frame) = lua.frame(level)
     {
-        if lua.frame_info(&mut record, c"Snl") {
+        if let Some(info) = lua.frame_info(frame) {
             frames.push(json!({
                 "id": level,
-                "name": frame_name(&record),
-                "chunk": chunk_of(&record),
-                "line": record.currentline,
+                "name": frame_name(lua, frame, &info),
+                "chunk": chunk_of(&info.source),
+                "line": info.current_line,
             }));
         }
 
@@ -645,18 +538,15 @@ fn scopes(shared: &mut Shared, frame: c_int) -> Value {
 }
 
 fn push_frame_function(lua: &mut Lua, level: c_int) -> bool {
-    let Some(mut record) = lua.frame(level) else {
-        return false;
-    };
-
-    lua.frame_info(&mut record, c"f")
+    lua.frame(level)
+        .is_some_and(|frame| lua.push_frame_function(frame))
 }
 
 fn push_holder(lua: &mut Lua, holders: &[Holder], index: usize) -> bool {
     match holders.get(index) {
         Some(Holder::Local(level, slot)) => lua
             .frame(*level)
-            .is_some_and(|record| lua.get_local(&record, *slot).is_some()),
+            .is_some_and(|frame| lua.get_local(frame, *slot).is_some()),
         Some(Holder::Upvalue(level, slot)) => {
             if !push_frame_function(lua, *level) {
                 return false;
@@ -714,15 +604,15 @@ fn describe(lua: &mut Lua, index: c_int) -> (String, &'static str) {
     let index = lua.absolute(index);
 
     match lua.kind(index) {
-        lua::TNIL => ("nil".into(), "nil"),
-        lua::TBOOLEAN => (lua.to_bool(index).to_string(), "boolean"),
-        lua::TNUMBER if lua.is_integer(index) => (lua.to_integer(index).to_string(), "number"),
-        lua::TNUMBER => (lua.to_number(index).to_string(), "number"),
-        lua::TSTRING => {
+        lua::Type::Nil => ("nil".into(), "nil"),
+        lua::Type::Boolean => (lua.to_bool(index).to_string(), "boolean"),
+        lua::Type::Number if lua.is_integer(index) => (lua.to_integer(index).to_string(), "number"),
+        lua::Type::Number => (lua.to_number(index).to_string(), "number"),
+        lua::Type::String => {
             let text = lua.text(index).unwrap_or_default();
             (quoted(&shortened(&text)), "string")
         }
-        lua::TTABLE => {
+        lua::Type::Table => {
             let length = lua.raw_len(index);
             (
                 if length > 0 {
@@ -733,7 +623,7 @@ fn describe(lua: &mut Lua, index: c_int) -> (String, &'static str) {
                 "table",
             )
         }
-        TFUNCTION => ("function".into(), "function"),
+        lua::Type::Function => ("function".into(), "function"),
         _ => (shortened(&lua.display(index)), "userdata"),
     }
 }
@@ -744,20 +634,10 @@ pub(crate) fn described(lua: &mut Lua, index: c_int) -> String {
 }
 
 /// The chunk and line where the Lua function at `index` was written.
-pub(crate) fn defined_at(lua: &mut Lua, index: c_int) -> Option<(String, usize)> {
-    if !lua.is_function(index) {
-        return None;
-    }
+pub(crate) fn defined_at(lua: &Lua, index: c_int) -> Option<(String, usize)> {
+    let (source, line) = lua.defined_at(index)?;
 
-    let mut record = unsafe { DebugRecord::empty() };
-    lua.push_value(index);
-    let known = unsafe { lua::lua_getinfo(lua.as_ptr(), c">S".as_ptr(), record.raw()) != 0 };
-    let line = usize::try_from(record.linedefined).ok()?;
-
-    known
-        .then(|| chunk_of(&record))
-        .flatten()
-        .map(|chunk| (chunk, line))
+    Some((chunk_of(&source)?, usize::try_from(line).ok()?))
 }
 
 fn variable(lua: &mut Lua, shared: &mut Shared, name: &str, holder: Option<Holder>) -> Value {
@@ -774,7 +654,7 @@ fn variable(lua: &mut Lua, shared: &mut Shared, name: &str, holder: Option<Holde
 fn scope_variables(lua: &mut Lua, shared: &mut Shared, level: c_int, upvalues: bool) -> Vec<Value> {
     let mut found = Vec::new();
 
-    let Some(record) = lua.frame(level) else {
+    let Some(frame) = lua.frame(level) else {
         return found;
     };
 
@@ -786,7 +666,7 @@ fn scope_variables(lua: &mut Lua, shared: &mut Shared, level: c_int, upvalues: b
         let name = if upvalues {
             lua.get_upvalue(-1, slot)
         } else {
-            lua.get_local(&record, slot)
+            lua.get_local(frame, slot)
         };
 
         let Some(name) = name else {
@@ -821,8 +701,8 @@ fn table_variables(lua: &mut Lua, shared: &mut Shared, parent: usize) -> Vec<Val
 
     while found.len() < MAX_CHILDREN && lua.next(table) {
         let key = match lua.kind(-2) {
-            lua::TNUMBER if lua.is_integer(-2) => Some(Key::Integer(lua.to_integer(-2))),
-            lua::TSTRING => lua.bytes(-2).map(|bytes| Key::Text(bytes.to_vec())),
+            lua::Type::Number if lua.is_integer(-2) => Some(Key::Integer(lua.to_integer(-2))),
+            lua::Type::String => lua.bytes(-2).map(|bytes| Key::Text(bytes.to_vec())),
             _ => None,
         };
 
@@ -859,7 +739,7 @@ fn variables(lua: &mut Lua, shared: &mut Shared, reference: usize) -> Value {
 }
 
 fn copy_scope(lua: &mut Lua, environment: c_int, level: c_int, upvalues: bool) {
-    let Some(record) = lua.frame(level) else {
+    let Some(frame) = lua.frame(level) else {
         return;
     };
 
@@ -871,7 +751,7 @@ fn copy_scope(lua: &mut Lua, environment: c_int, level: c_int, upvalues: bool) {
         let name = if upvalues {
             lua.get_upvalue(-1, slot)
         } else {
-            lua.get_local(&record, slot)
+            lua.get_local(frame, slot)
         };
 
         let Some(name) = name else {
@@ -892,7 +772,7 @@ fn copy_scope(lua: &mut Lua, environment: c_int, level: c_int, upvalues: bool) {
 
 fn load_expression(lua: &mut Lua, expression: &str) -> Result<(), String> {
     for code in [format!("return {expression}"), expression.to_owned()] {
-        if lua.load(code.as_bytes(), c"=debugger", c"t") == lua::OK {
+        if lua.load(code.as_bytes(), "=debugger", Mode::Text) {
             return Ok(());
         }
 
@@ -914,12 +794,12 @@ fn evaluate(lua: &mut Lua, shared: &mut Shared, frame: c_int, expression: &str) 
     copy_scope(lua, environment, frame, true);
     copy_scope(lua, environment, frame, false);
     lua.new_table();
-    lua.raw_get_index(lua::REGISTRYINDEX, lua::RIDX_GLOBALS);
+    lua.raw_get_index(lua::REGISTRYINDEX, lua::GLOBALS);
     lua.set_field(-2, "__index");
     lua.set_metatable(environment);
     lua.set_upvalue(function, 1);
 
-    if lua.pcall(0, 1) != lua::OK {
+    if !lua.pcall(0, 1) {
         let message = lua.text(-1).unwrap_or_default();
         return json!({ "error": message });
     }

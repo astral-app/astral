@@ -1,6 +1,8 @@
 use core::ffi::c_int;
 use std::rc::Rc;
 
+use astral_pluto_vm::chunk_id;
+
 use super::api::Outcome;
 use super::{Plugin, plugin_of};
 use crate::handle::Lua;
@@ -48,16 +50,16 @@ impl Callback {
 
 fn running_line(lua: &mut Lua) -> Option<String> {
     for level in 0..MAX_FRAMES {
-        let mut frame = lua.frame(level)?;
+        let frame = lua.frame(level)?;
 
-        if !lua.frame_info(&mut frame, c"Sl") || frame.current_line() <= 0 {
+        let Some(info) = lua.frame_info(frame).filter(|info| info.current_line > 0) else {
             continue;
-        }
+        };
 
-        let source = frame.short_source();
+        let source = chunk_id(&info.source);
 
         if !OWN_CHUNKS.contains(&source.as_str()) {
-            return Some(format!("{source}:{}", frame.current_line()));
+            return Some(format!("{source}:{}", info.current_line));
         }
     }
 
@@ -83,7 +85,7 @@ pub fn here(lua: &mut Lua, plugin: &Plugin) -> Option<Started> {
 }
 
 pub fn enter_task(lua: &mut Lua) -> Outcome {
-    let plugin = unsafe { &mut *plugin_of(lua.as_ptr()) };
+    let plugin = unsafe { &mut *plugin_of(lua) };
     let started = here(lua, plugin);
     let outer = core::mem::replace(&mut plugin.started, started);
     lua.push_optional(outer.as_deref());
@@ -92,7 +94,7 @@ pub fn enter_task(lua: &mut Lua) -> Outcome {
 }
 
 pub fn leave_task(lua: &mut Lua) -> Outcome {
-    let plugin = unsafe { &mut *plugin_of(lua.as_ptr()) };
+    let plugin = unsafe { &mut *plugin_of(lua) };
     plugin.started = lua.text(1).map(Started::from);
 
     Ok(0)
