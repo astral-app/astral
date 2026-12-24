@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
+use crate::lua::enums::Event;
 use crate::support::base64::encode_base64;
 
 pub const MAX_FILE_BYTES: usize = 8 << 20;
@@ -9,6 +10,7 @@ pub const MAX_FILES: usize = 10;
 
 static EARLY: Mutex<Vec<Share>> = Mutex::new(Vec::new());
 
+#[derive(Clone)]
 pub struct SharedFile {
     pub name: String,
     pub kind: String,
@@ -54,6 +56,10 @@ pub fn share_json(share: &Share) -> Value {
     }
 
     value
+}
+
+pub fn wanted() -> bool {
+    super::expected_listeners::listens(Event::ShareReceive)
 }
 
 pub fn receive(share: &Share) -> bool {

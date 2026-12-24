@@ -54,6 +54,7 @@ mod env_report;
 mod environment;
 mod event_stream;
 mod executor;
+mod expected_listeners;
 mod file_pick;
 mod following;
 mod fonts;

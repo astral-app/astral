@@ -1,11 +1,14 @@
+use std::sync::mpsc::{Sender, channel};
+use std::time::{Duration, Instant};
+
 use astral_core::app::shares::{MAX_FILE_BYTES, MAX_FILES, Share, SharedFile};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
 use crate::host::content;
-use crate::interface::documents::picked_name;
-use crate::runtime::java;
+use crate::interface::documents::{picked_name, picked_size};
+use crate::runtime::java::{self, GlobalRef};
 
 const ACTION_SEND: &str = "android.intent.action.SEND";
 const ACTION_SEND_MULTIPLE: &str = "android.intent.action.SEND_MULTIPLE";
@@ -14,6 +17,9 @@ const EXTRA_TEXT: &str = "android.intent.extra.TEXT";
 const EXTRA_SUBJECT: &str = "android.intent.extra.SUBJECT";
 const EXTRA_STREAM: &str = "android.intent.extra.STREAM";
 const READ_CHUNK: usize = 64 * 1024;
+const READING_LIMIT: Duration = Duration::from_secs(2);
+const UNKNOWN_NAME: &str = "file";
+const UNKNOWN_KIND: &str = "application/octet-stream";
 
 fn text_of(env: &mut Env, value: &JObject) -> Result<Option<String>> {
     if value.is_null() {
@@ -106,12 +112,11 @@ fn streams<'local>(
     Ok(uris)
 }
 
-fn read_capped(env: &mut Env, stream: &JObject) -> Result<(Option<Vec<u8>>, u64)> {
+fn read_capped(env: &mut Env, stream: &JObject) -> Result<Option<Vec<u8>>> {
     let buffer = env.new_byte_array(READ_CHUNK)?;
     let mut bytes = Vec::new();
-    let mut size = 0u64;
 
-    loop {
+    while bytes.len() <= MAX_FILE_BYTES {
         let count = env
             .call_method(
                 stream,
@@ -122,22 +127,18 @@ fn read_capped(env: &mut Env, stream: &JObject) -> Result<(Option<Vec<u8>>, u64)
             .i()?;
 
         if count < 0 {
-            break;
+            return Ok(Some(bytes));
         }
 
-        size += u64::try_from(count).unwrap_or(0);
-
-        if bytes.len() <= MAX_FILE_BYTES {
-            let mut chunk = vec![0i8; usize::try_from(count).unwrap_or(0)];
-            buffer.get_region(env, 0, &mut chunk)?;
-            bytes.extend(chunk.into_iter().map(|byte| byte as u8));
-        }
+        let mut chunk = vec![0i8; usize::try_from(count).unwrap_or(0)];
+        buffer.get_region(env, 0, &mut chunk)?;
+        bytes.extend(chunk.into_iter().map(|byte| byte as u8));
     }
 
-    Ok(((bytes.len() <= MAX_FILE_BYTES).then_some(bytes), size))
+    Ok(None)
 }
 
-fn shared_file(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<SharedFile> {
+fn describe(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<SharedFile> {
     let name = picked_name(env, resolver, uri);
     let kind = env
         .call_method(
@@ -147,7 +148,16 @@ fn shared_file(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Share
             &[JValue::Object(uri)],
         )?
         .l()?;
-    let kind = text_of(env, &kind)?.unwrap_or_else(|| "application/octet-stream".to_owned());
+
+    Ok(SharedFile {
+        name,
+        kind: text_of(env, &kind)?.unwrap_or_else(|| UNKNOWN_KIND.to_owned()),
+        bytes: None,
+        size: picked_size(env, resolver, uri).unwrap_or(0),
+    })
+}
+
+fn contents(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Option<Vec<u8>>> {
     let stream = env
         .call_method(
             resolver,
@@ -158,43 +168,103 @@ fn shared_file(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Share
         .l()?;
 
     if stream.is_null() {
-        return Ok(SharedFile {
-            name,
-            kind,
-            bytes: None,
-            size: 0,
-        });
+        return Err(jni::errors::Error::NullPtr("shared file stream"));
     }
 
-    let read = read_capped(env, &stream);
+    let bytes = read_capped(env, &stream);
     content::close(env, &stream);
-    let (bytes, size) = read?;
 
-    Ok(SharedFile {
-        name,
-        kind,
+    bytes
+}
+
+fn send_file(
+    env: &mut Env,
+    resolver: &JObject,
+    uri: &JObject,
+    send: impl Fn(SharedFile) -> bool,
+) -> Result<()> {
+    let described = describe(env, resolver, uri)?;
+    let fits = described.size <= MAX_FILE_BYTES as u64;
+
+    if !send(described.clone()) || !fits {
+        return Ok(());
+    }
+
+    let bytes = contents(env, resolver, uri)?;
+    let size = bytes
+        .as_ref()
+        .map_or(MAX_FILE_BYTES + 1, |bytes| bytes.len()) as u64;
+    send(SharedFile {
         bytes,
         size,
-    })
+        ..described
+    });
+
+    Ok(())
+}
+
+fn send_files(
+    env: &mut Env,
+    resolver: &GlobalRef,
+    uris: &[GlobalRef],
+    files: &Sender<(usize, SharedFile)>,
+) {
+    for (index, uri) in uris.iter().enumerate() {
+        let sent = send_file(env, resolver.as_obj(), uri.as_obj(), |file| {
+            files.send((index, file)).is_ok()
+        });
+        java::log_failure(env, "read a shared file", sent);
+    }
+}
+
+fn read_files(env: &mut Env, uris: Vec<JObject>) -> Result<Vec<SharedFile>> {
+    if uris.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let application = content::application(env)?;
+    let resolver = content::resolver(env, &application)?;
+    let resolver = java::keep(env, &resolver)?;
+    let mut held = Vec::with_capacity(uris.len());
+
+    for uri in &uris {
+        held.push(java::keep(env, uri)?);
+    }
+
+    let mut files = vec![
+        SharedFile {
+            name: UNKNOWN_NAME.to_owned(),
+            kind: UNKNOWN_KIND.to_owned(),
+            bytes: None,
+            size: 0,
+        };
+        held.len()
+    ];
+    let vm = env.get_java_vm()?;
+    let (sender, receiver) = channel();
+    std::thread::spawn(move || {
+        let _ = java::attached(&vm, |env| send_files(env, &resolver, &held, &sender));
+    });
+    let deadline = Instant::now() + READING_LIMIT;
+
+    while let Ok((index, file)) =
+        receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    {
+        files[index] = file;
+    }
+
+    Ok(files)
 }
 
 fn share_of(env: &mut Env, intent: &JObject, multiple: bool) -> Result<Share> {
     let text = string_extra(env, intent, EXTRA_TEXT)?;
     let subject = string_extra(env, intent, EXTRA_SUBJECT)?;
-    let application = content::application(env)?;
-    let resolver = content::resolver(env, &application)?;
-    let mut files = Vec::new();
-
-    for uri in streams(env, intent, multiple)? {
-        if let Some(file) = java::attempt(env, |env| shared_file(env, &resolver, &uri)) {
-            files.push(file);
-        }
-    }
+    let uris = streams(env, intent, multiple)?;
 
     Ok(Share {
         text,
         subject,
-        files,
+        files: read_files(env, uris)?,
     })
 }
 
@@ -214,7 +284,7 @@ pub fn claim_share(env: &mut Env, activity: &JObject, intent: &JObject) -> Resul
     let action = text_of(env, &action)?.unwrap_or_default();
     let multiple = action == ACTION_SEND_MULTIPLE;
 
-    if action != ACTION_SEND && !multiple {
+    if action != ACTION_SEND && !multiple || !astral_core::app::shares::wanted() {
         return Ok(());
     }
 
