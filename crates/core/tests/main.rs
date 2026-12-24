@@ -125,6 +125,7 @@ mod revocations;
 mod rich;
 mod runtime_engine;
 mod safe_start;
+mod scheduled_notifications;
 mod search_rank;
 mod secret_mask;
 mod serde_layout;

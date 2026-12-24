@@ -45,6 +45,7 @@ pub mod recovery;
 pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
+pub mod scheduled_notifications;
 pub mod shares;
 pub mod shown_screen;
 pub mod star_prompt;
