@@ -80,6 +80,8 @@ const REMIX_FOLDERS: [&str; 3] = ["lib", "i18n", "tests"];
 const REMIX_SETTINGS: &str = "settings.toml";
 const REMIX_LARGEST_PACK: u64 = 20 * 1024 * 1024;
 const SIGNATURE: &str = "signature";
+const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/";
+const LFS_POINTER_LIMIT: u64 = 1024;
 
 fn text_files(path: &Path, prefix: &str, found: &mut Map<String, Value>) {
     for entry in std::fs::read_dir(path)
@@ -156,6 +158,24 @@ fn files_under(path: &Path, prefix: &str, found: &mut Vec<String>) {
     }
 }
 
+/// How large a file is, going by its pointer when Git LFS left the content on the server.
+fn file_size(path: &Path) -> u64 {
+    let length = std::fs::metadata(path).map_or(0, |metadata| metadata.len());
+
+    if length > LFS_POINTER_LIMIT {
+        return length;
+    }
+
+    std::fs::read_to_string(path)
+        .ok()
+        .filter(|text| text.starts_with(LFS_POINTER))
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("size ")?.parse().ok())
+        })
+        .unwrap_or(length)
+}
+
 fn folder_size(path: &Path) -> u64 {
     std::fs::read_dir(path)
         .into_iter()
@@ -165,7 +185,7 @@ fn folder_size(path: &Path) -> u64 {
             if entry.path().is_dir() {
                 folder_size(&entry.path())
             } else {
-                entry.metadata().map_or(0, |metadata| metadata.len())
+                file_size(&entry.path())
             }
         })
         .sum()
@@ -818,6 +838,21 @@ mod tests {
         write("sprout.png", "");
         assert_eq!(remix_source("plugin", &folder), None);
 
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_left_on_the_lfs_server_counts_with_its_real_size() {
+        let folder = std::env::temp_dir().join(format!("astral-lfs-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("pointer.png"),
+            "version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 30000000\n",
+        )
+        .unwrap();
+        std::fs::write(folder.join("small.png"), "size 5").unwrap();
+
+        assert_eq!(folder_size(&folder), 30_000_006);
         std::fs::remove_dir_all(folder).unwrap();
     }
 
