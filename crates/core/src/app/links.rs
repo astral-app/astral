@@ -25,6 +25,7 @@ const REPOSITORY_ROUTE: &str = "repo/add";
 const URL_ROUTE: &str = "install/url";
 const DEV_PAIR_ROUTE: &str = "dev/pair";
 const SETUP_ROUTE: &str = "setup";
+const THEME_ROUTE: &str = "theme";
 const SETUP_LISTED: usize = 6;
 
 const KINDS: [&str; 6] = [
@@ -218,7 +219,7 @@ fn handles(url: &str) -> bool {
     install_target(url).is_some()
         || matches!(
             route(url),
-            Some(REPOSITORY_ROUTE | URL_ROUTE | DEV_PAIR_ROUTE | SETUP_ROUTE)
+            Some(REPOSITORY_ROUTE | URL_ROUTE | DEV_PAIR_ROUTE | SETUP_ROUTE | THEME_ROUTE)
         )
 }
 
@@ -496,6 +497,7 @@ fn install_setup(mut addons: Vec<(String, String)>, installed: usize) {
 fn prompt(url: &str) {
     match route(url) {
         Some(SETUP_ROUTE) => return prompt_setup(url),
+        Some(THEME_ROUTE) => return super::theme_prompt::open_link(url),
         Some(REPOSITORY_ROUTE) => return prompt_repository(url),
         Some(URL_ROUTE) => return prompt_url(url),
         Some(DEV_PAIR_ROUTE) => return prompt_dev_pair(url),

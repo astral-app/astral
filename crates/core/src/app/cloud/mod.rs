@@ -4,6 +4,7 @@ pub mod device;
 pub mod local;
 pub mod merge;
 pub mod storage_merge;
+pub mod theme_merge;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -21,6 +22,7 @@ use merge::{
 };
 
 use storage_merge::{LocalStores, MergedStores, Stores, agreed_stores, merge_stores, pull_base};
+use theme_merge::{agreed_themes, plan_themes};
 
 use crate::support::translations::{tr, tr_with};
 
@@ -179,6 +181,14 @@ fn forget_removed(handled: &BTreeSet<(String, String)>) {
 
 fn removed_addons() -> RemovedAddons {
     listed(ADDONS_REMOVED).into_iter().collect()
+}
+
+fn removed_themes(removed: &RemovedAddons) -> BTreeSet<String> {
+    removed
+        .iter()
+        .filter(|(kind, _)| kind == "themes")
+        .map(|(_, id)| id.clone())
+        .collect()
 }
 
 fn put_removed_addons(removed: RemovedAddons) {
@@ -349,6 +359,12 @@ fn attempt(request: Request) -> Result<(), ApiError> {
         keep_unexplained(&mut device, &base, &remote.document, &uninstalled);
     }
 
+    let own_themes = device::collect_themes(removed_themes(&uninstalled));
+
+    if remote.document.themes.is_some() {
+        device::name_own_theme(&mut device, &own_themes);
+    }
+
     let mut planned = plan(strategy, &base, &device, &remote.document);
 
     if request == Request::Automatic {
@@ -366,6 +382,18 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     if let Some(stores) = &stores {
         planned.document.storage = Some(stores.stores.clone());
         planned.actions.extend(stores.actions.iter().cloned());
+    }
+
+    let previous_themes = base.themes.clone().unwrap_or_default();
+    let themes = remote
+        .document
+        .themes
+        .as_ref()
+        .map(|cloud| plan_themes(strategy, &previous_themes, &own_themes, cloud));
+
+    if let Some(themes) = &themes {
+        planned.document.themes = Some(themes.themes.clone());
+        planned.actions.extend(themes.actions.iter().cloned());
     }
 
     let installed_synced = planned.actions.iter().any(|action| {
@@ -397,6 +425,16 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     } else {
         agreed.storage = base.storage;
     }
+
+    agreed.themes = match (&themes, &saved.document.themes) {
+        (Some(themes), Some(cloud)) => Some(agreed_themes(
+            cloud,
+            &previous_themes,
+            &themes.skipped,
+            &failed,
+        )),
+        _ => base.themes,
+    };
 
     forget_removed_addons(&uninstalled, &agreed);
 

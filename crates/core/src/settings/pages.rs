@@ -38,7 +38,7 @@ mod sideload;
 pub mod startup_timings;
 mod updates;
 
-pub use setup_share::{link as setup_link, parse as parse_setup};
+pub use setup_share::{link as setup_link, parse as parse_setup, share_theme};
 pub use sideload::{Installed, Variant, release_ipa, sideloader_links};
 
 pub(super) const ROW_LINK: i64 = 0;

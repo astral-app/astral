@@ -3,13 +3,15 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::model::{Page, Row};
+
 use super::pages::{
-    ROW_ACTION, ROW_LINK, ROW_NUMBER, capable, color_icon, format_number, host_reply, page, row,
-    section,
+    ROW_ACTION, ROW_CHOICE, ROW_DANGER, ROW_LINK, ROW_NUMBER, ROW_SELECTED, capable, color_icon,
+    format_number, host_reply, page, row, section, share_theme,
 };
 
 use crate::app::state::app;
 use crate::app::theme_editor::{self, FIELDS, Field, Kind};
+use crate::app::{own_themes, theme, theme_prompt};
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
 
@@ -17,6 +19,7 @@ pub const ROUTE: &str = "theme-editor";
 pub const OPEN_KEY: &str = "theme-editor";
 const TEXT_LIMIT: usize = 512;
 const RESET_PREFIX: &str = "reset.";
+const PICK_PREFIX: &str = "pick.";
 
 #[optimize(size)]
 fn text_of(theme: &Value, field: Field) -> String {
@@ -104,6 +107,67 @@ pub fn open_row() -> Row {
 }
 
 #[optimize(size)]
+fn theme_rows(theme: &Value, own: bool) -> Vec<Row> {
+    let name = own_themes::text(theme, "name");
+    let named = row(
+        "name",
+        tr("ASTRAL_THEME_NAME"),
+        "res://ic_mana_pencil",
+        ROW_LINK,
+    )
+    .detail(name);
+    let mut rows = vec![
+        if own {
+            named
+        } else {
+            named.subtitle(tr("ASTRAL_THEME_COPY_NOTE"))
+        },
+        row(
+            "duplicate",
+            tr("ASTRAL_THEME_SAVE_AS_NEW"),
+            "res://ic_mana_copy",
+            ROW_ACTION,
+        ),
+        row(
+            "share",
+            tr("ASTRAL_THEME_SHARE"),
+            "res://ic_mana_share",
+            ROW_ACTION,
+        ),
+    ];
+
+    if own {
+        rows.push(row(
+            "delete",
+            tr("ASTRAL_THEME_DELETE"),
+            "res://ic_mana_trash",
+            ROW_DANGER,
+        ));
+    }
+
+    rows
+}
+
+#[optimize(size)]
+fn own_rows(themes: &astral_sync_format::Themes, active: &str) -> Vec<Row> {
+    themes
+        .iter()
+        .map(|(identifier, theme)| {
+            row(
+                &format!("{PICK_PREFIX}{identifier}"),
+                own_themes::text(theme, "name"),
+                "res://ic_mana_paint_palette",
+                if identifier == active {
+                    ROW_SELECTED
+                } else {
+                    ROW_CHOICE
+                },
+            )
+        })
+        .collect()
+}
+
+#[optimize(size)]
 pub fn model() -> Page {
     let Some(current) = app() else {
         return page(tr("ASTRAL_THEME_EDITOR"), Vec::new());
@@ -122,7 +186,11 @@ pub fn model() -> Page {
             )
         })
         .collect();
+    let own = own_themes::all(current);
+    let active = theme::active(current);
     let mut sections = vec![
+        section("", theme_rows(&theme, own.contains_key(&active))),
+        section(tr("ASTRAL_THEME_YOURS"), own_rows(&own, &active)),
         section(tr("ASTRAL_THEME_EDITOR_COLORS"), rows(&theme, &["tint"])),
         section(
             tr("ASTRAL_THEME_EDITOR_SHAPE"),
@@ -144,7 +212,71 @@ pub fn model() -> Page {
 #[optimize(size)]
 fn save(field: Field, value: Option<Value>) {
     if let Some(current) = app() {
-        theme_editor::set(current, field, value, tr("ASTRAL_THEME_EDITOR_NAME"));
+        report(theme_editor::set(
+            current,
+            field,
+            value,
+            tr("ASTRAL_THEME_EDITOR_NAME"),
+        ));
+    }
+}
+
+#[optimize(size)]
+fn report(saved: bool) {
+    if !saved {
+        crate::app::host::toast(tr("ASTRAL_THEME_SAVE_FAILED"), "");
+    }
+}
+
+#[optimize(size)]
+fn active_theme() -> Option<Value> {
+    app().map(theme_editor::starting_point)
+}
+
+#[optimize(size)]
+fn ask_name(changed: &Changed) {
+    let Some(theme) = active_theme().filter(|_| capable("editText")) else {
+        return;
+    };
+
+    let changed = changed.clone();
+    host_reply(
+        "editText",
+        &json!([
+            tr("ASTRAL_THEME_NAME"),
+            own_themes::text(&theme, "name"),
+            own_themes::MAX_NAME
+        ]),
+        Arc::new(move |edited: Option<String>| {
+            if let (Some(edited), Some(current)) = (edited, app())
+                && !own_themes::clean_name(&edited).is_empty()
+            {
+                report(theme_editor::rename(current, &edited));
+            }
+
+            changed();
+        }),
+    );
+}
+
+#[optimize(size)]
+fn theme_action(key: &str, changed: &Changed) {
+    let Some((current, theme)) = app().zip(active_theme()) else {
+        return;
+    };
+
+    match key {
+        "name" => ask_name(changed),
+        "duplicate" => report(theme_editor::duplicate(
+            current,
+            tr("ASTRAL_THEME_EDITOR_NAME"),
+        )),
+        "share" => share_theme(&theme),
+        "delete" => theme_prompt::ask_to_delete(
+            own_themes::text(&theme, "id"),
+            own_themes::text(&theme, "name"),
+        ),
+        _ => {}
     }
 }
 
@@ -198,6 +330,10 @@ pub fn action(key: &str, changed: &Changed) -> Option<String> {
         set_position(field, position);
     } else if let Some(field) = key.strip_prefix(RESET_PREFIX).and_then(theme_editor::field) {
         save(field, None);
+    } else if let Some((current, identifier)) = app().zip(key.strip_prefix(PICK_PREFIX)) {
+        own_themes::apply(current, identifier);
+    } else {
+        theme_action(key, changed);
     }
 
     None

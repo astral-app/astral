@@ -7,18 +7,22 @@ use worker::{D1Database, Method, Request, Response, Result, RouteContext, Router
 use crate::account::{caller, signed_out};
 use crate::api::{self, error, now_ms};
 
-pub use astral_sync_format::{Bucket, Document, Install, KINDS, KindDocument, State, Stores};
+pub use astral_sync_format::{
+    Bucket, Document, Install, KINDS, KindDocument, State, Stores, Themes,
+};
 
 pub use astral_sync_format::{
     CORE_BUCKET, LOCAL_BUCKET_PREFIX, MAX_DOCUMENT_BYTES, MAX_INSTALLS, MAX_STORAGE_BYTES,
-    MAX_STORAGE_STORE_BYTES, MAX_STORE_BYTES, SETTINGS_MAX_DEPTH, URL_MAX_LENGTH,
+    MAX_STORAGE_STORE_BYTES, MAX_STORE_BYTES, MAX_THEMES, MAX_THEMES_BYTES, SETTINGS_MAX_DEPTH,
+    URL_MAX_LENGTH,
 };
 
-use astral_sync_format::{Put, is_refused};
+use astral_sync_format::{Put, is_own_theme, is_portable_theme, is_refused};
 
 const STORAGE_KEY_MAX_LENGTH: usize = 64;
 const MAX_STORES: usize = 1000;
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+const THEMES: &str = "themes";
 const DATABASE: &str = "INSTALLS";
 
 const READ_DOCUMENT: &str =
@@ -43,6 +47,7 @@ pub struct TooLarge(pub String);
 pub fn empty_document() -> Document {
     Document {
         storage: Some(Stores::new()),
+        themes: Some(Themes::new()),
         ..Document::empty()
     }
 }
@@ -102,13 +107,16 @@ fn strip_installs(
     Ok(installs)
 }
 
-fn strip_applied(kind: &str, applied: Option<&str>, installs: &[Install]) -> Option<String> {
+fn strip_applied(
+    kind: &str,
+    applied: Option<&str>,
+    installs: &[Install],
+    themes: Option<&Themes>,
+) -> Option<String> {
     let applied = applied.filter(|_| kind != "plugins")?;
+    let own = kind == THEMES && themes.is_some_and(|themes| themes.contains_key(applied));
 
-    installs
-        .iter()
-        .any(|install| install.id == applied)
-        .then(|| applied.to_owned())
+    (own || installs.iter().any(|install| install.id == applied)).then(|| applied.to_owned())
 }
 
 fn depth(value: &Value) -> usize {
@@ -143,6 +151,7 @@ fn is_synced_store(name: &str, install_ids: &HashSet<String>) -> bool {
 }
 
 pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarge> {
+    let themes = input.themes.as_ref().map(strip_themes).transpose()?;
     let mut addons = BTreeMap::new();
 
     for kind in KINDS {
@@ -152,6 +161,7 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
             kind,
             given.and_then(|kind| kind.applied.as_deref()),
             &installs,
+            themes.as_ref(),
         );
         addons.insert(kind.to_owned(), KindDocument { installs, applied });
     }
@@ -174,6 +184,7 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
         addons,
         settings,
         storage: None,
+        themes: None,
     };
 
     if byte_length(&document) > MAX_DOCUMENT_BYTES {
@@ -185,8 +196,23 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
         .as_ref()
         .map(|storage| strip_storage(storage, &document))
         .transpose()?;
+    document.themes = themes;
 
     Ok(document)
+}
+
+fn strip_themes(themes: &Themes) -> std::result::Result<Themes, TooLarge> {
+    let stripped: Themes = themes
+        .iter()
+        .filter(|(id, theme)| is_portable_theme(id, theme) && depth(theme) <= SETTINGS_MAX_DEPTH)
+        .map(|(id, theme)| (id.clone(), theme.clone()))
+        .collect();
+
+    if stripped.len() > MAX_THEMES || byte_length(&stripped) > MAX_THEMES_BYTES {
+        return Err(TooLarge("Your own themes are too large to sync.".into()));
+    }
+
+    Ok(stripped)
 }
 
 fn strip_storage(storage: &Stores, document: &Document) -> std::result::Result<Stores, TooLarge> {
@@ -239,6 +265,21 @@ pub fn keep_storage(
     Ok(())
 }
 
+/// Keeps the user's own themes, and the applied one, when a client too old to know about them uploads a document.
+pub fn keep_themes(document: &mut Document, stored: &Document) {
+    if document.themes.is_some() {
+        return;
+    }
+
+    document.themes = Some(stored.themes.clone().unwrap_or_default());
+    let applied = stored.kind(THEMES).applied.filter(|id| is_own_theme(id));
+    let kind = document.kind_mut(THEMES);
+
+    if kind.applied.is_none() {
+        kind.applied = applied;
+    }
+}
+
 pub fn iso_time(ms: i64) -> String {
     let days = ms.div_euclid(86_400_000);
     let rest = ms.rem_euclid(86_400_000);
@@ -278,6 +319,7 @@ fn empty_state() -> State {
 
 fn with_storage(mut document: Document) -> Document {
     document.storage.get_or_insert_default();
+    document.themes.get_or_insert_default();
     document
 }
 
@@ -367,10 +409,12 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
                 Err(TooLarge(message)) => return error("sync_document_too_large", &message, 413),
             };
 
-            if document.storage.is_none() {
-                let stored = read_state(&database, &account.id).await?.document.storage;
+            if document.storage.is_none() || document.themes.is_none() {
+                let stored = read_state(&database, &account.id).await?.document;
+                keep_themes(&mut document, &stored);
 
-                if let Err(TooLarge(message)) = keep_storage(&mut document, stored.as_ref()) {
+                if let Err(TooLarge(message)) = keep_storage(&mut document, stored.storage.as_ref())
+                {
                     return error("sync_document_too_large", &message, 413);
                 }
             }

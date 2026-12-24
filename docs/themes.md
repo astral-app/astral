@@ -4,7 +4,9 @@ Themes live in [`packages/addons/themes`](../packages/addons/themes/), one TOML 
 
 ## Editing on the device
 
-Design → Themes → Customize theme edits the tint colour and strength, corner roundness, text size and the chat background (image, Lottie animation, opacity) on the phone. The first edit copies the active theme into `themes/custom.toml` in astral's folder, applies it, and every later edit rewrites that file; the Clear section removes a field from it, so astral falls back to its default.
+Design → Themes → Customize theme edits the tint colour and strength, corner roundness, text size and the chat background (image, Lottie animation, opacity) on the phone. The first edit of a theme from the marketplace copies it into a theme of your own (`themes/custom.toml`, then `custom-2.toml` and so on in astral's folder) and applies it; later edits rewrite that file, and the Clear section removes a field from it, so astral falls back to its default. The same page renames, duplicates, shares and deletes your themes, and switches between them.
+
+Themes made or imported on a phone (`custom`, `custom-*`, `css-*` and `unbound-*`) travel whole in backups (`[[own_themes]]`) and in sync, up to 64 KiB each and 256 KiB together. A share link, `astral://theme?data=`, holds the theme's fields as compressed JSON, up to 16 KiB; astral shows every address the theme loads from before adding it.
 
 ## Format
 
