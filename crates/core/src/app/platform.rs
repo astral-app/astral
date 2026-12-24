@@ -407,10 +407,17 @@ fn verify_signature(directory: &str, main: &str) -> bool {
         })
     };
 
-    verified_by(signing_key())
-        || crate::plugins::repositories::trusted_keys()
-            .iter()
-            .any(|key| verified_by(key))
+    let identifier = directory.rsplit('/').next().unwrap_or(directory);
+    let pinned = crate::plugins::signers::signer(identifier);
+    let trusted = crate::plugins::repositories::trusted_keys();
+    let accepted =
+        crate::plugins::signers::accepted(pinned.as_deref(), signing_key(), &trusted, verified_by);
+
+    if let Some(key) = accepted {
+        crate::plugins::signers::record(identifier, key);
+    }
+
+    accepted.is_some()
 }
 
 fn render_image(spec: &Value) -> Value {
@@ -477,12 +484,12 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         })),
         Method::ReadSecret => optional_text(
             host::request(Request::ReadSecret {
-                name: arguments.text(0),
+                name: &crate::plugins::signers::secret_name(arguments.text(0)),
             })
             .into_text(),
         ),
         Method::WriteSecret => flag(&host::request(Request::WriteSecret {
-            name: arguments.text(0),
+            name: &crate::plugins::signers::secret_name(arguments.text(0)),
             value: arguments.text(1),
         })),
         Method::Speak => flag(&host::request(Request::Speak {

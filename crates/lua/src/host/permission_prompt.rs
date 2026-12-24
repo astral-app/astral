@@ -161,6 +161,18 @@ pub fn forget(identifier: &str) {
     });
 }
 
+/// Takes back what the user allowed, so the plugin has to ask again.
+pub fn revoke(identifier: &str) {
+    for permission in super::always_permissions(identifier) {
+        super::set_permission_always(identifier, &permission, false);
+    }
+
+    with(|prompts| {
+        prompts.granted.remove(identifier);
+        prompts.refused.remove(identifier);
+    });
+}
+
 fn ask(identifier: &str) {
     let queued = with(|prompts| {
         let known = prompts
@@ -212,11 +224,13 @@ fn others_undecided(identifier: &str) -> Vec<String> {
 
 fn spec(plugin: &Plugin, capabilities: &[Capability]) -> Value {
     let others_ask = !others_undecided(plugin.identifier()).is_empty();
+
     let hosts = if reaches_any_host(&plugin.package.network_hosts) {
         tr("ASTRAL_PERMISSION_ANY_HOST").to_owned()
     } else {
         plugin.package.network_hosts.join(", ")
     };
+
     let mut items: Vec<Value> = capabilities
         .iter()
         .map(|capability| {

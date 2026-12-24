@@ -1792,8 +1792,11 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         stop_plugin(plugin);
         let plugin = unsafe { &mut *plugin };
         plugin.failed = true;
-        plugin.last_error =
-            "unsigned; turn on developer mode in astral's settings to run it".into();
+        plugin.last_error = crate::runtime::runtime()
+            .and_then(|runtime| runtime.unsigned_reason(plugin.identifier()))
+            .unwrap_or_else(|| {
+                "unsigned; turn on developer mode in astral's settings to run it".into()
+            });
         return false;
     }
 
