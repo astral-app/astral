@@ -10,8 +10,8 @@ export type TrackChoice = { on: boolean; volume: number };
 export type SoundChoice = Record<Track, TrackChoice>;
 
 const DEFAULTS: SoundChoice = {
-	music: { on: true, volume: 0.35 },
-	chimes: { on: true, volume: 0.3 },
+	music: { on: true, volume: 0.6 },
+	chimes: { on: true, volume: 0.5 },
 };
 
 /**
