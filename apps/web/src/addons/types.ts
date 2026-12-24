@@ -5,9 +5,8 @@ export type AddonKind =
 	| 'icon-pack'
 	| 'emoji-pack'
 	| 'font-pack'
-	| 'sound-pack';
-
-export type ListedKind = AddonKind | 'bundle';
+	| 'sound-pack'
+	| 'bundle';
 
 export type Change = {
 	type: 'added' | 'fixed' | 'improved' | 'changed';
@@ -22,7 +21,7 @@ export type Author = { name: string; id: string };
 
 export type Addon = {
 	id: string;
-	kind: ListedKind;
+	kind: AddonKind;
 	name: string;
 	description: string;
 	version: string;
@@ -44,6 +43,8 @@ export type Addon = {
 	releases: Release[];
 	permissions: { key: string; text: string }[];
 	settings: { type: string; title: string; subtitle?: string }[];
+	/** The kinds of addon a bundle holds. */
+	parts?: Exclude<AddonKind, 'plugin' | 'bundle'>[];
 	theme?: {
 		accent: string;
 		gradient?: string[];

@@ -1,7 +1,7 @@
 // The addon catalog as the site reads it: lookups, listing tabs, tags and formatting.
 import { addons } from 'virtual:astral-addons';
 
-import type { Addon, ListedKind } from './types';
+import type { Addon, AddonKind } from './types';
 
 import { catalogIndex } from './catalog-wasm';
 import { type FilterSearch, type RawSearch, filtersFromSearch, readFilters } from './filters';
@@ -9,7 +9,7 @@ import { type FilterSearch, type RawSearch, filtersFromSearch, readFilters } fro
 export { addons };
 export type { Addon };
 
-export type ListingTab = 'plugins' | 'themes' | 'packs';
+export type ListingTab = 'plugins' | 'themes' | 'packs' | 'bundles';
 
 export type Tab = {
 	key: ListingTab;
@@ -17,7 +17,7 @@ export type Tab = {
 	label: string;
 	title: string;
 	lede: string;
-	kinds: ListedKind[];
+	kinds: AddonKind[];
 };
 
 export const tabs: Tab[] = [
@@ -43,11 +43,19 @@ export const tabs: Tab[] = [
 		label: 'Packs',
 		title: 'Icon, emoji, font and sound packs',
 		lede: 'New icons, emoji, fonts and sounds in one go.',
-		kinds: ['icon-pack', 'emoji-pack', 'font-pack', 'sound-pack', 'bundle'],
+		kinds: ['icon-pack', 'emoji-pack', 'font-pack', 'sound-pack'],
+	},
+	{
+		key: 'bundles',
+		path: '/addons/bundles',
+		label: 'Bundles',
+		title: 'Bundles',
+		lede: 'A theme and packs that belong together, applied in one tap.',
+		kinds: ['bundle'],
 	},
 ];
 
-export const kindLabel: Record<ListedKind, string> = {
+export const kindLabel: Record<AddonKind, string> = {
 	plugin: 'Plugin',
 	theme: 'Theme',
 	'icon-pack': 'Icon pack',
@@ -62,7 +70,7 @@ export const kindLabel: Record<ListedKind, string> = {
  * @param kind The addon's kind.
  * @returns The tab holding that kind.
  */
-export const tabOf = (kind: ListedKind) => tabs.find((tab) => tab.kinds.includes(kind))!;
+export const tabOf = (kind: AddonKind) => tabs.find((tab) => tab.kinds.includes(kind))!;
 /**
  * Looks up an addon by id.
  * @param id The addon's id.
@@ -119,11 +127,15 @@ export const areaOf = (permission: string) =>
 	areas.find(([, keys]) => keys.includes(permission))?.[0];
 
 /**
- * An addon's tags: a plugin's areas, or the kind for anything else.
+ * An addon's tags: a plugin's areas, what a bundle holds, or the kind for anything else.
  * @param addon The addon.
  * @returns The tag names, in area order.
  */
 export function tagsOf(addon: Addon): string[] {
+	if (addon.kind === 'bundle') {
+		return (addon.parts ?? []).map((kind) => kindLabel[kind]);
+	}
+
 	if (addon.kind !== 'plugin') {
 		return [kindLabel[addon.kind]];
 	}

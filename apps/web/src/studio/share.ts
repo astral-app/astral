@@ -1,6 +1,9 @@
 import type { AddonKind } from '~/addons/types';
+import { PART_KINDS, type PartKind } from '~/studio/builders/bundle-parts';
 
 import type { Positions } from './flow/scene';
+import type { PartContents } from './workspace/addon-files';
+import { fromBase64, toBase64 } from './workspace/pack-store';
 import { pluginFiles, type PluginFiles } from './workspace/plugin-files';
 
 export type Shared = {
@@ -10,7 +13,11 @@ export type Shared = {
 	modules?: PluginFiles;
 	kind?: AddonKind;
 	positions?: Positions;
+	/** What a bundle's parts hold, their files in base64. */
+	contents?: SharedParts;
 };
+export type SharedPart = { title: string; source: string; files: Record<string, string> };
+export type SharedParts = Partial<Record<PartKind, SharedPart>>;
 
 const PREFIX = '#p=';
 const PHONE_PATH = '/studio/phone';
@@ -49,10 +56,55 @@ function fromBase64Url(text: string): Uint8Array {
 	);
 }
 
-function isShared(value: unknown): value is Shared {
-	const candidate = value as Partial<Shared> | null;
+function isShared<T extends { title: string; source: string }>(value: unknown): value is T {
+	const candidate = value as Partial<Shared> | null | undefined;
 
 	return typeof candidate?.source === 'string' && typeof candidate.title === 'string';
+}
+
+/**
+ * A bundle's parts as a link carries them.
+ * @param contents The parts.
+ * @returns Each part's name, source and files as text.
+ */
+export function shareParts(contents: PartContents): SharedParts {
+	return Object.fromEntries(
+		Object.entries(contents).map(([kind, { name, source, files }]) => [
+			kind,
+			{
+				title: name,
+				source,
+				files: Object.fromEntries(files.map((file) => [file.name, toBase64(file.bytes)])),
+			},
+		]),
+	);
+}
+
+/**
+ * Reads the parts of a bundle from a link.
+ * @param shared The parts the link carries.
+ * @returns The parts a bundle can hold; anything else is left out.
+ */
+export function sharedParts(shared: SharedParts = {}): PartContents {
+	const contents: PartContents = {};
+
+	for (const kind of PART_KINDS) {
+		const part = shared[kind];
+
+		if (isShared<SharedPart>(part)) {
+			contents[kind] = {
+				kind,
+				name: part.title,
+				source: part.source,
+				files: Object.entries(part.files ?? {}).map(([name, bytes]) => ({
+					name,
+					bytes: fromBase64(bytes),
+				})),
+			};
+		}
+	}
+
+	return contents;
 }
 
 /**
@@ -109,7 +161,9 @@ export async function readShared(hash = location.hash): Promise<Shared | undefin
 		);
 		const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
 
-		return isShared(parsed) ? { ...parsed, modules: pluginFiles(parsed.modules) } : undefined;
+		return isShared<Shared>(parsed)
+			? { ...parsed, modules: pluginFiles(parsed.modules) }
+			: undefined;
 	} catch {
 		return undefined;
 	}

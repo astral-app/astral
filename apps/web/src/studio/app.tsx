@@ -29,6 +29,7 @@ import { Segmented } from '~/ui';
 import { CodeEditor, type EditorApi } from './editor/code-editor';
 import { FileTabs } from './editor/file-tabs';
 import { recordingClip, startClip, stopClip } from './clip-recorder';
+import { BundleBar, BundleBuilder } from './builders/bundle-builder';
 import { EmojiPackBuilder } from './builders/emoji-pack-builder';
 import { AssetsDialog } from './discord-assets/assets-dialog';
 import { takeReturnedToken } from './publish/github-sign-in';
@@ -719,6 +720,7 @@ export function StudioApp() {
 						>
 							<FileTabs session={session} workspace={workspace} />
 						</Show>
+						<BundleBar workspace={workspace} />
 						<Switch>
 							<Match when={studio.currentView === 'code'}>
 								<div class={['pane', { 'with-outline': layout.outline }]}>
@@ -822,6 +824,11 @@ export function StudioApp() {
 									<SoundPackBuilder pack={studio.soundPack} />
 								</div>
 							</Match>
+							<Match when={studio.mode === 'bundle'}>
+								<div class='pane builder'>
+									<BundleBuilder studio={studio} workspace={workspace} />
+								</div>
+							</Match>
 						</Switch>
 					</section>
 					<div
@@ -865,7 +872,9 @@ export function StudioApp() {
 								versions={workspace.history.versions(
 									workspace.projects.open?.addon ?? '',
 								)}
-								restoreVersion={(source) => workspace.restoreVersion({ source })}
+								restoreVersion={(source) =>
+									void workspace.restoreVersion({ source })
+								}
 								reveal={reveal}
 							/>
 						</>
@@ -902,7 +911,7 @@ export function StudioApp() {
 				onOpenChange={setHistoryOpen}
 				versions={workspace.history.versions(workspace.projects.open?.addon ?? '')}
 				current={workspace.source}
-				restore={(version) => workspace.restoreVersion(version)}
+				restore={(version) => void workspace.restoreVersion(version)}
 			/>
 			<PublishDialog
 				open={publishOpen()}

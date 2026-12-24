@@ -33,6 +33,7 @@ export type Tools = {
 	api_needed: { input: string; reply: string };
 	api_version: { input: null; reply: string | null };
 	bytecode: { input: Studio.BytecodeRequest; reply: Studio.BytecodeSizes };
+	bundle_lint: { input: Studio.BundleRequest; reply: Array<string> };
 	manifest_lint: { input: Studio.ManifestRequest; reply: Array<string> };
 	markdown: { input: string; reply: JsonValue };
 	qr: { input: string; reply: string };

@@ -1,5 +1,6 @@
 import { slug, zip, type ZipFile } from '~/studio/export';
 import type { AddonKind } from '~/addons/types';
+import type { BundleParts, PartKind } from '~/studio/builders/bundle-parts';
 import type { Positions } from '~/studio/flow/scene';
 
 import {
@@ -8,11 +9,20 @@ import {
 	type AddonContent,
 	type AddonFile,
 	type BuiltAddon,
+	type PartContents,
 } from './addon-files';
 
 const INDEX = 'collection.json';
 
-type IndexEntry = { name: string; folder: string; kind?: AddonKind; positions?: Positions };
+type PartFolders = Partial<Record<PartKind, string>>;
+type IndexEntry = {
+	name: string;
+	folder: string;
+	kind?: AddonKind;
+	positions?: Positions;
+	/** The folders of the project's addons a bundle is made of. */
+	parts?: PartFolders;
+};
 type ProjectIndex = {
 	format: 'astral-collection';
 	version: 1;
@@ -20,12 +30,18 @@ type ProjectIndex = {
 	plugins: IndexEntry[];
 };
 export type PackedAddon = {
+	id?: string;
 	kind: AddonKind;
 	name: string;
 	positions?: Positions;
+	parts?: BundleParts;
 	built: BuiltAddon;
 };
-export type ImportedAddon = AddonContent & { positions?: Positions };
+export type ImportedAddon = AddonContent & {
+	positions?: Positions;
+	/** The addon's folder in a project's archive. */
+	folder?: string;
+};
 export type Imported = {
 	project?: string;
 	addons: ImportedAddon[];
@@ -44,6 +60,22 @@ function uniqueFolders(names: string[]): string[] {
 	});
 }
 
+function partFolders(
+	parts: BundleParts | undefined,
+	folderOf: Map<string, string>,
+): PartFolders | undefined {
+	return (
+		parts &&
+		Object.fromEntries(
+			Object.entries(parts).flatMap(([kind, part]) => {
+				const folder = folderOf.get(part.id);
+
+				return folder ? [[kind, folder]] : [];
+			}),
+		)
+	);
+}
+
 /**
  * Zips a project: an index, then a folder per addon with the files astral installs.
  * @param name The project's name.
@@ -52,6 +84,9 @@ function uniqueFolders(names: string[]): string[] {
  */
 export function projectArchive(name: string, addons: PackedAddon[]): Blob {
 	const folders = uniqueFolders(addons.map((addon) => addon.name));
+	const folderOf = new Map(
+		addons.flatMap(({ id }, index) => (id ? [[id, folders[index]] as const] : [])),
+	);
 	const files: ZipFile[] = addons.flatMap((addon, index) =>
 		addon.built.files.map((file) => ({ ...file, name: `${folders[index]}/${file.name}` })),
 	);
@@ -64,6 +99,7 @@ export function projectArchive(name: string, addons: PackedAddon[]): Blob {
 			folder: folders[position],
 			kind: addon.kind,
 			positions: addon.positions,
+			parts: partFolders(addon.parts, folderOf),
 		})),
 	};
 
@@ -160,15 +196,26 @@ function readIndex(file: AddonFile | undefined): ProjectIndex | undefined {
 	}
 }
 
+function withFolders(contents: PartContents, folders: PartFolders): PartContents {
+	return Object.fromEntries(
+		Object.entries(contents).map(([kind, part]) => [
+			kind,
+			{ ...part, folder: folders[kind as PartKind] },
+		]),
+	);
+}
+
 function indexed(index: ProjectIndex, prefix: string, files: AddonFile[]): ImportedAddon[] {
 	return index.plugins.flatMap((entry) => {
 		const folder = `${prefix}${entry.folder}/`;
 		const own = files.filter((file) => file.name.startsWith(folder));
 
-		return addonsIn(own, entry.name).map((addon) => ({
+		return addonsIn(own, entry.name, entry.kind).map((addon) => ({
 			...addon,
 			name: entry.name,
 			positions: entry.positions,
+			folder: entry.folder,
+			...(addon.contents ? { contents: withFolders(addon.contents, entry.parts ?? {}) } : {}),
 		}));
 	});
 }

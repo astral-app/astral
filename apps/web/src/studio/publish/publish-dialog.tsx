@@ -6,11 +6,12 @@ import {
 	DialogTitle,
 } from '@ui-sdk/solid/dialog';
 import { For, Show, createMemo, createSignal } from 'solid-js';
-import { manifestProblems } from '~/studio/engine/tools';
+import { bundleProblems, manifestProblems } from '~/studio/engine/tools';
 
 import type { Studio } from '~/studio/studio';
 import { addonId, CATALOG_FOLDERS } from '~/studio/workspace/addon-files';
 import type { Workspace } from '~/studio/workspace/workspace';
+import type { PartKind } from '~/studio/builders/bundle-parts';
 import { kindEntry } from '~/studio/projects/kinds';
 import { TEST_FILE, testStore } from '~/studio/testing/test-store';
 import { AddonCard } from '~/addons/card';
@@ -76,6 +77,7 @@ export function PublishDialog(props: PublishDialogProps) {
 		name: name(),
 		description: description(),
 		version: '0.0.1',
+		parts: Object.keys(props.studio.bundle.parts) as PartKind[],
 		authors: [...props.workspace.authors, STUDIO_AUTHOR],
 		platforms: ['ios', 'android'],
 		size: 0,
@@ -94,7 +96,14 @@ export function PublishDialog(props: PublishDialogProps) {
 		const text = own.find((file) => file.name === manifestFile)?.text ?? '';
 		const place = kind() === 'theme' ? folderName : (folder().split('/').at(-1) ?? '');
 
-		return manifestProblems(kind(), place, text);
+		return kind() === 'bundle'
+			? [
+					...new Set([
+						...manifestProblems('bundle', place, text),
+						...bundleProblems(id(), own),
+					]),
+				]
+			: manifestProblems(kind(), place, text);
 	});
 	const problemsAbout = (field: string) =>
 		problems()
@@ -132,7 +141,7 @@ export function PublishDialog(props: PublishDialogProps) {
 		const key = await unlockSigningKey(stored);
 		const { main } = built();
 		const manifestName = main === 'main.lua' ? 'manifest.toml' : main;
-		const manifestFile = own.find((file) => file.path.endsWith(`/${manifestName}`));
+		const manifestFile = own.find((file) => file.path === `${folder()}/${manifestName}`);
 		const folderAddon = kind() !== 'theme';
 		const signature = folderAddon ? [await signFolder(own, folder(), key)] : [];
 		const index = await signIndex({

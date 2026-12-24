@@ -3,7 +3,16 @@ import type { JSX } from '@solidjs/web';
 import { createSignal, For, Show } from 'solid-js';
 
 import { Button } from '~/ui';
-import { ChevronLeftIcon, ShieldIcon, SlidersIcon, SmileIcon, SpeakerIcon } from '~/ui/icons';
+import {
+	ChevronLeftIcon,
+	FontIcon,
+	GridIcon,
+	PaletteIcon,
+	ShieldIcon,
+	SlidersIcon,
+	SmileIcon,
+	SpeakerIcon,
+} from '~/ui/icons';
 
 import { type Addon, areaNames, areaOf } from './catalog';
 import { soundLabel } from './discord-sounds';
@@ -336,6 +345,24 @@ function SoundList(props: SoundListProps) {
 	);
 }
 
+type PartProps = AddonProps & {
+	id: string;
+	title: string;
+	icon: () => JSX.Element;
+	children: JSX.Element;
+};
+
+/** A preview under its own heading in a bundle, which shows several, and alone for any other addon. */
+function Part(props: PartProps) {
+	return (
+		<Show when={props.addon.kind === 'bundle'} fallback={props.children}>
+			<Section id={props.id} title={props.title} icon={props.icon}>
+				{props.children}
+			</Section>
+		</Show>
+	);
+}
+
 /**
  * An addon page's main column: its preview, settings and permissions.
  * @param props The addon.
@@ -346,11 +373,41 @@ export function AddonBody(props: AddonProps) {
 
 	return (
 		<div class='addon-body'>
-			<Show when={addon().theme}>{(theme) => <ThemePreview theme={theme()} />}</Show>
-			<Show when={addon().iconPack}>{(pack) => <IconGrid pack={pack()} />}</Show>
-			<Show when={addon().emojiPack}>{(pack) => <EmojiGrid pack={pack()} />}</Show>
-			<Show when={addon().fontPack}>{(pack) => <FontSpecimen pack={pack()} />}</Show>
-			<Show when={addon().soundPack}>{(pack) => <SoundList pack={pack()} />}</Show>
+			<Show when={addon().theme}>
+				{(theme) => (
+					<Part addon={addon()} id='theme' title='Theme' icon={() => <PaletteIcon />}>
+						<ThemePreview theme={theme()} />
+					</Part>
+				)}
+			</Show>
+			<Show when={addon().iconPack}>
+				{(pack) => (
+					<Part addon={addon()} id='icons' title='Icons' icon={() => <GridIcon />}>
+						<IconGrid pack={pack()} />
+					</Part>
+				)}
+			</Show>
+			<Show when={addon().emojiPack}>
+				{(pack) => (
+					<Part addon={addon()} id='emoji' title='Emoji' icon={() => <SmileIcon />}>
+						<EmojiGrid pack={pack()} />
+					</Part>
+				)}
+			</Show>
+			<Show when={addon().fontPack}>
+				{(pack) => (
+					<Part addon={addon()} id='font' title='Font' icon={() => <FontIcon />}>
+						<FontSpecimen pack={pack()} />
+					</Part>
+				)}
+			</Show>
+			<Show when={addon().soundPack}>
+				{(pack) => (
+					<Part addon={addon()} id='sounds' title='Sounds' icon={() => <SpeakerIcon />}>
+						<SoundList pack={pack()} />
+					</Part>
+				)}
+			</Show>
 			<Show when={addon().settings.length > 0}>
 				<Settings addon={addon()} />
 			</Show>

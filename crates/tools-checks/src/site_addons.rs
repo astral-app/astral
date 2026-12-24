@@ -532,21 +532,28 @@ fn details(kind: &str, path: &Path, base: &str) -> Option<(&'static str, Value)>
     })
 }
 
+/// The parts a bundle's folder holds, in the order astral lists them.
+pub fn bundle_parts(path: &Path) -> impl Iterator<Item = &'static bundle::Part> {
+    bundle::PARTS
+        .iter()
+        .filter(move |part| path.join(part.path).exists())
+}
+
 fn all_details(kind: &str, path: &Path, base: &str) -> Vec<(&'static str, Value)> {
     if kind != "bundle" {
         return details(kind, path, base).into_iter().collect();
     }
 
-    bundle::PARTS
-        .iter()
-        .filter(|part| path.join(part.path).exists())
-        .filter_map(|part| {
+    let kinds: Vec<&str> = bundle_parts(path).map(|part| part.kind).collect();
+
+    std::iter::once(("parts", json!(kinds)))
+        .chain(bundle_parts(path).filter_map(|part| {
             details(
                 part.kind,
                 &path.join(part.path),
                 &format!("{base}{}", part.path),
             )
-        })
+        }))
         .collect()
 }
 
@@ -747,11 +754,10 @@ mod tests {
     #[test]
     fn a_bundle_shows_what_each_of_its_parts_holds() {
         let folder = repo::path(&["packages", "addons", "bundles", "campfire"]);
-        let names: Vec<&str> = all_details("bundle", &folder, "bundles/campfire/")
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        assert_eq!(names, ["theme", "fontPack", "soundPack"]);
+        let details = all_details("bundle", &folder, "bundles/campfire/");
+        let names: Vec<&str> = details.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["parts", "theme", "fontPack", "soundPack"]);
+        assert_eq!(details[0].1, json!(["theme", "font-pack", "sound-pack"]));
         assert!(all_details("plugin", &folder, "").is_empty());
     }
 }

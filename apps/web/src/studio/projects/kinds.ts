@@ -1,5 +1,6 @@
 import type { AddonKind } from '~/addons/types';
 import {
+	BoxIcon,
 	FontIcon,
 	GridIcon,
 	PaletteIcon,
@@ -59,6 +60,13 @@ export const KINDS: KindEntry[] = [
 		icon: SpeakerIcon,
 		text: "Replace Discord's sounds.",
 		name: 'My sounds',
+	},
+	{
+		kind: 'bundle',
+		label: 'Bundle',
+		icon: BoxIcon,
+		text: 'A theme and packs in one.',
+		name: 'My bundle',
 	},
 ];
 

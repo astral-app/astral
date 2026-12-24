@@ -91,7 +91,7 @@ function AddonRow(props: AddonRowProps) {
 	const target = () => ({ project: props.project.id, addon: props.addon.id });
 	const active = () => workspace().projects.open?.addon === props.addon.id;
 	const kind = () => kindEntry(kindOf(props.addon));
-	const worn = () => workspace().projects.worn[kind().kind] === props.addon.id;
+	const worn = () => workspace().projects.isWorn(props.addon);
 
 	return (
 		<li>

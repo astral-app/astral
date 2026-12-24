@@ -102,3 +102,80 @@ test('deleting leaves tombstones for the project and its addons', () => {
 	expect(Object.keys(projects.deleted).sort()).toEqual([home, plugin, theme].sort());
 	expect(projects.wornAddon('theme')).toBeUndefined();
 });
+
+function withBundle() {
+	const { projects, home, plugin, theme } = filled();
+	const parts = {
+		theme: { id: theme, name: 'Night' },
+		'sound-pack': { id: 'gone', name: 'Bells' },
+	};
+	const bundle = projects.addAddon(home, { ...addon('bundle', 'Evening'), parts });
+
+	if (!bundle) {
+		throw new Error('The project took no bundle');
+	}
+
+	return { projects, home, plugin, theme, bundle, parts };
+}
+
+test('a bundle is saved as a theme with parts, which a studio from before bundles leaves alone', () => {
+	const { projects, home, bundle, parts } = withBundle();
+	const state = projects.cloudState();
+	const saved = state.collections[0].plugins.find((entry) => entry.id === bundle.id);
+
+	expect(saved).toMatchObject({ kind: 'theme', source: 'Evening source', parts });
+
+	const reopened = new Projects();
+
+	reopened.adopt(structuredClone(state));
+
+	expect(reopened.find({ project: home, addon: bundle.id })).toMatchObject({
+		kind: 'bundle',
+		parts,
+	});
+	expect(reopened.cloudState()).toEqual(state);
+});
+
+test('an empty bundle stays a bundle', () => {
+	const { projects, home } = filled();
+	const bundle = projects.addAddon(home, { ...addon('bundle', 'Empty'), parts: {} });
+	const reopened = new Projects();
+
+	reopened.adopt(projects.cloudState());
+
+	expect(reopened.addon(bundle?.id)?.kind).toBe('bundle');
+});
+
+test('a bundle knows its parts and loses the deleted ones', () => {
+	const { projects, home, theme, bundle } = withBundle();
+
+	expect(projects.partsOf(bundle).map(([kind, part]) => [kind, part.id])).toEqual([
+		['theme', theme],
+	]);
+	expect(projects.bundlesWith(theme).map(({ name }) => name)).toEqual(['Evening']);
+
+	projects.removeAddon({ project: home, addon: theme });
+
+	expect(projects.partsOf(bundle)).toEqual([]);
+});
+
+test('a bundle is on the phone while all its parts are', () => {
+	const { projects, theme, bundle } = withBundle();
+
+	expect(projects.isWorn(bundle)).toBe(false);
+
+	projects.wear('theme', theme);
+
+	expect(projects.isWorn(bundle)).toBe(true);
+});
+
+test('saving a bundle writes its parts and saving another addon adds none', () => {
+	const { projects, home, plugin, theme, bundle } = withBundle();
+
+	projects.save({ project: home, addon: bundle.id }, { name: 'Late', source: 'late', parts: {} });
+	projects.save({ project: home, addon: plugin }, { name: 'Toast', source: 'print()' });
+
+	expect(projects.addon(bundle.id)?.parts).toEqual({});
+	expect(projects.bundlesWith(theme)).toEqual([]);
+	expect(projects.addon(plugin)?.parts).toBeUndefined();
+});

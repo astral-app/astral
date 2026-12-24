@@ -6,9 +6,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::{
-    BytecodeRequest, BytecodeSizes, CostRequest, FlowEdits, LintRequest, ManifestRequest,
-    PlaceReply, PlaceRequest, PrintInput, addon_signing, clip, language_server, qr, selector,
-    tap_macro, text,
+    BundleRequest, BytecodeRequest, BytecodeSizes, CostRequest, FlowEdits, LintRequest,
+    ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, clip, language_server,
+    qr, selector, tap_macro, text,
 };
 
 #[cfg(feature = "preview")]
@@ -77,6 +77,7 @@ tools! {
     "api_needed": String => String = |source| Ok(astral_lsp::introduced::needed(&source).to_owned());
     "api_version": Nothing => Option<String> = |_| Ok(crate::api_version());
     "bytecode": Json<BytecodeRequest> => BytecodeSizes = |Json(request)| crate::bytecode(&request);
+    "bundle_lint": Json<BundleRequest> => Vec<String> = |Json(request)| Ok(crate::bundle_lint(&request));
     "manifest_lint": Json<ManifestRequest> => Vec<String> = |Json(request)| Ok(crate::manifest_lint(&request));
     "markdown": String => Value = |source| crate::json_value(&astral_markdown::parse(&source));
     "qr": String => String = |text| qr::svg(&text);
