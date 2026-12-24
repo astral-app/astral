@@ -112,6 +112,7 @@ fn perform_custom_action(action: &AnyObject) -> bool {
 
     let target: Option<Retained<AnyObject>> = unsafe { msg_send![action, target] };
     let selector: Option<Sel> = unsafe { msg_send![action, selector] };
+
     let (Some(target), Some(selector)) = (target, selector) else {
         return false;
     };
@@ -137,6 +138,7 @@ fn open_message_actions(view: &AnyObject) -> bool {
     let Some(cell) = ancestor(view, class!(UICollectionViewCell)) else {
         return false;
     };
+
     let mut actions = Vec::new();
     descendants_with_actions(&cell, &mut actions);
 
@@ -207,6 +209,7 @@ fn set_state(recognizer: &AnyObject, state: isize) {
     }
 
     let offset = unsafe { objc2::ffi::ivar_getOffset(variable.cast()) };
+
     unsafe {
         core::ptr::from_ref(recognizer)
             .cast::<u8>()
@@ -238,6 +241,7 @@ fn fire_through(recognizer: &AnyObject, states: &[isize]) -> bool {
 
         for state in states {
             set_state(recognizer, *state);
+
             let _: *mut AnyObject =
                 unsafe { msg_send![&*target, performSelector: action, withObject: recognizer] };
         }
@@ -345,14 +349,18 @@ fn select_row(view: &AnyObject) -> bool {
     let Some(cell) = ancestor(view, class!(UICollectionViewCell)) else {
         return false;
     };
+
     let Some(list) = ancestor(&cell, class!(UICollectionView)) else {
         return false;
     };
+
     let path: Option<Retained<AnyObject>> = unsafe { msg_send![&*list, indexPathForCell: &*cell] };
     let delegate: Option<Retained<AnyObject>> = unsafe { msg_send![&*list, delegate] };
+
     let (Some(path), Some(delegate)) = (path, delegate) else {
         return false;
     };
+
     let selects: bool = unsafe {
         msg_send![&*delegate, respondsToSelector: sel!(collectionView:didSelectItemAtIndexPath:)]
     };
@@ -392,16 +400,20 @@ fn activate(view: &AnyObject) -> bool {
 
 fn screen_point(window: &AnyObject, view: &AnyObject) -> Option<(f64, f64)> {
     let bounds: CGRect = unsafe { msg_send![view, bounds] };
+
     let frame: CGRect =
         unsafe { msg_send![view, convertRect: bounds, toView: core::ptr::null::<AnyObject>()] };
+
     let visible: CGRect = unsafe { msg_send![window, bounds] };
     let point = CGPoint::new(
         frame.origin.x + frame.size.width / 2.0,
         frame.origin.y + frame.size.height / 2.0,
     );
     let nothing: *const AnyObject = core::ptr::null();
+
     let hit: Option<Retained<AnyObject>> =
         unsafe { msg_send![window, hitTest: point, withEvent: nothing] };
+
     let inside = point.x >= 0.0
         && point.y >= 0.0
         && point.x <= visible.size.width
@@ -427,6 +439,7 @@ pub(super) fn press_identified_view(
     prefix: bool,
     after: usize,
     label: &str,
+    locate: bool,
 ) -> (bool, Option<(f64, f64)>) {
     for window in scene_windows().iter().rev() {
         let Some(view) = identified_view(window, identifier, prefix) else {
@@ -438,11 +451,12 @@ pub(super) fn press_identified_view(
         } else {
             Some(view)
         };
+
         let Some(view) = target.filter(|view| reads(view, label)) else {
             return (false, None);
         };
 
-        if astral_core::app::press_outcome::locating() {
+        if locate {
             let point = screen_point(window, &view);
             return (point.is_some(), point);
         }
@@ -506,6 +520,7 @@ fn topmost_hit(x: f64, y: f64) -> Option<(Retained<AnyObject>, Retained<AnyObjec
         let bounds: CGRect = unsafe { msg_send![&*window, bounds] };
         let point = CGPoint::new(x * bounds.size.width, y * bounds.size.height);
         let nothing: *const AnyObject = core::ptr::null();
+
         let hit: Option<Retained<AnyObject>> =
             unsafe { msg_send![&*window, hitTest: point, withEvent: nothing] };
 

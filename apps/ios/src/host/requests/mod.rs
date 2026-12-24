@@ -287,12 +287,14 @@ fn answer(request: &Request) -> Reply {
             let identifier = identifier.to_owned();
             let label = label.to_owned();
             let after = usize::try_from(after).unwrap_or(0);
+            let locate = astral_core::app::press_outcome::locating();
             astral_core::app::press_outcome::queued();
             main_async(move || {
-                let (matched, point) = press_identified_view(&identifier, prefix, after, &label);
+                let (matched, point) =
+                    press_identified_view(&identifier, prefix, after, &label, locate);
                 astral_core::app::press_outcome::finished(matched, point);
 
-                if !matched {
+                if !matched && !locate {
                     astral_core::app::developer_log(&format!(
                         "astral.ui.press: no control matched {identifier}"
                     ));

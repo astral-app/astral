@@ -156,6 +156,7 @@ impl Phone {
         let Some(batch) = self.guest.show(&screen) else {
             return false;
         };
+
         let rewritten = app::rewrite(&batch);
         self.apply(rewritten.as_deref().unwrap_or(&batch));
         self.settle();
@@ -175,10 +176,12 @@ impl Phone {
         let rewritten = app::rewrite(&batch);
         self.apply(rewritten.as_deref().unwrap_or(&batch));
         let mut backdrop = Vec::new();
+
         {
             let _held = app::state::wire();
             app::theme::collect_backdrop(&mut backdrop);
         }
+
         self.apply(&backdrop);
         self.settle();
     }
@@ -219,6 +222,12 @@ impl Phone {
             identified(&tree, &press.identifier, press.prefix, press.after)
                 .filter(|node| reads(&tree, *node, &press.label))
         });
+
+        if press.locate {
+            app::press_outcome::performed(found.is_some());
+            return;
+        }
+
         let Some(node) = found else {
             self.missed = true;
             app::press_outcome::performed(false);
@@ -228,6 +237,7 @@ impl Phone {
             ));
             return;
         };
+
         app::press_outcome::performed(true);
         let pressed = self.event(node, PRESS, &Payload::Empty);
 
@@ -396,6 +406,7 @@ pub(crate) fn identified(
 ) -> Option<i32> {
     let mut nodes = Vec::new();
     in_screen_order(tree, false, &mut nodes);
+
     let matches = |node: &Value| {
         node["props"][IDENTIFIER].as_str().is_some_and(|own| {
             if prefix {
@@ -405,9 +416,11 @@ pub(crate) fn identified(
             }
         })
     };
+
     let start = nodes
         .iter()
         .rposition(|shown| !shown.hidden && matches(shown.node))?;
+
     let chosen = if after == 0 {
         nodes[start..]
             .iter()
@@ -474,6 +487,7 @@ fn complete(answer: &Value) {
             let data = answer["data"]
                 .as_str()
                 .and_then(astral_core::support::base64::decode_base64);
+
             match (data, answer["error"].as_str()) {
                 (Some(data), None) => app::complete_file_pick_from(
                     request,
@@ -498,6 +512,7 @@ fn complete(answer: &Value) {
             let data = answer["data"]
                 .as_str()
                 .and_then(astral_core::support::base64::decode_base64);
+
             let outcome = match &data {
                 Some(data) => Ok(capture::Captured {
                     data,
@@ -508,6 +523,7 @@ fn complete(answer: &Value) {
                 }),
                 None => Err(answer["error"].as_str().unwrap_or("cancelled")),
             };
+
             app::complete_capture(request, outcome);
         }
         "motion" => app::motion_sample(Sample {

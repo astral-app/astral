@@ -518,11 +518,14 @@ fn locale(parsed: &Value) -> Value {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+
     let Some(current) = app() else {
         return response(BAD_REQUEST, json!({ "error": "astral has not started" }));
     };
+
     let state = std::path::Path::new(&current.state);
     let reset = requested == RESET_LOCALE;
+
     let saved = if reset {
         crate::support::pseudo_locale::clear_locale_override(state)
     } else {
@@ -627,6 +630,7 @@ fn answer_at(parsed: &Value, asking: impl Fn(f64, f64) -> super::host::Request<'
             json!({ "error": "x and y are fractions of the screen from 0 to 1" }),
         );
     };
+
     let ticket = super::node_pick::asked();
 
     if !super::host::request(asking(x, y)).flag() {
@@ -668,16 +672,23 @@ fn press(parsed: &Value) -> Value {
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let count = super::press_outcome::count();
-    super::press_outcome::locate(locate);
-    let queued =
+
+    let ask = || {
         crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::PressNode {
             wanted,
             prefix: identifier.ends_with('*'),
             after,
             label: "",
-        });
+        })
+    };
+
+    let queued = if locate {
+        super::press_outcome::locate(ask)
+    } else {
+        ask()
+    };
+
     let pressed = queued && super::press_outcome::wait(count);
-    super::press_outcome::locate(false);
     let point = super::press_outcome::point().filter(|_| locate && pressed);
 
     response(
