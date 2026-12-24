@@ -23,7 +23,7 @@ const KEY_COMMAND: u64 = u64::MAX;
 const SEARCH: &str = "everywhere";
 const OPEN: &str = "open:";
 const SHOWN_PER_SECTION: usize = 8;
-const DECLARED_ROUTES: [&str; 2] = ["general", "updates"];
+const DECLARED_ROUTES: [&str; 2] = [super::GENERAL, "updates"];
 
 const PACKS: [(&str, &str, &str); 5] = [
     ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
@@ -272,18 +272,40 @@ pub fn model() -> Page {
         })
         .collect::<Vec<_>>();
     let nothing = sections.is_empty();
-    let mut found = page(tr("ASTRAL_SEARCH"), sections);
-    found.toolbar = Some(search_toolbar(
-        SEARCH,
-        "ASTRAL_SEARCH_EVERYWHERE",
-        Vec::new(),
-    ));
+    let mut found = with_field(page(tr("ASTRAL_SEARCH"), sections));
 
     if nothing {
         found.empty = Some(super::empty::no_results());
     }
 
     found
+}
+
+#[optimize(size)]
+fn with_field(mut page: Page) -> Page {
+    page.toolbar = Some(search_toolbar(
+        SEARCH,
+        "ASTRAL_SEARCH_EVERYWHERE",
+        Vec::new(),
+    ));
+
+    page
+}
+
+#[optimize(size)]
+pub fn searchable(page: Page) -> Page {
+    if query(SEARCH).trim().is_empty() {
+        return with_field(page);
+    }
+
+    Page {
+        title: page.title,
+        ..model()
+    }
+}
+
+pub fn start_over() {
+    super::search(SEARCH, "");
 }
 
 fn open() {

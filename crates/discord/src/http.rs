@@ -3,6 +3,7 @@ use std::io::Read;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use astral_base::address::is_https;
 use serde_json::{Map, Value, json};
 
 use crate::http_answer::{DEFAULT_TIMEOUT_MS, MAX_RESPONSE_BYTES, failure};
@@ -156,7 +157,7 @@ fn prepare(options: &Value, extra_headers: &[(&str, &str)]) -> Result<Prepared, 
         .and_then(Value::as_str)
         .unwrap_or_default();
 
-    if !url.starts_with("https://") {
+    if !is_https(url) {
         return Err(failure(url, "invalid https URL"));
     }
 
@@ -497,13 +498,7 @@ pub fn stream(
 }
 
 pub fn fetch_https(url: &str, limit: u64) -> Option<Vec<u8>> {
-    let parsed: ureq::http::Uri = url.parse().ok()?;
-    let authority = parsed.authority()?;
-
-    if parsed.scheme_str() != Some("https")
-        || authority.host().is_empty()
-        || authority.as_str().contains('@')
-    {
+    if !is_https(url) {
         return None;
     }
 
@@ -523,7 +518,7 @@ fn followed(url: &str, range: Option<&str>) -> Option<ureq::http::Response<ureq:
     let mut target = url.to_owned();
 
     for _ in 0..=MAX_REDIRECTS {
-        if !target.starts_with("https://") {
+        if !is_https(&target) {
             return None;
         }
 

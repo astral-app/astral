@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 pub const PACK_KINDS: [&str; 4] = ["icon-packs", "emoji-packs", "font-packs", "sound-packs"];
 pub const CATALOG: &str = "packages/catalog/index.toml";
-pub const VERSION: &str = include_str!("../../../version.txt").trim_ascii();
+const BUILT_VERSION: &str = include_str!("../../../version.txt").trim_ascii();
 
 pub fn root() -> Result<PathBuf, String> {
     let mut directory = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -32,6 +32,35 @@ pub fn path(parts: &[&str]) -> PathBuf {
     }
 
     path
+}
+
+/// The checkout's version, so one build of the tools serves every release, or the built one outside a checkout.
+pub fn version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION.get_or_init(|| {
+        root()
+            .and_then(|root| read(&root.join("version.txt")))
+            .map_or_else(
+                |_| BUILT_VERSION.to_owned(),
+                |version| version.trim().to_owned(),
+            )
+    })
+}
+
+const TOOLCHAIN_FILE: &str = "rust-toolchain.toml";
+
+/// The compiler `rust-toolchain.toml` pins, the one place that names it.
+pub fn toolchain() -> Result<String, String> {
+    let text = read(&path(&[TOOLCHAIN_FILE]))?;
+    let document: toml::Value =
+        toml::from_str(&text).map_err(|error| format!("{TOOLCHAIN_FILE}: {error}"))?;
+
+    document
+        .get("toolchain")
+        .and_then(|section| section.get("channel"))
+        .and_then(toml::Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{TOOLCHAIN_FILE} names no channel"))
 }
 
 pub fn text(path: &Path) -> String {

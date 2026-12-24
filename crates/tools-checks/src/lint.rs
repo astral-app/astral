@@ -14,6 +14,7 @@ pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/l
 
 const PLUGIN_FOLDER: &str = "packages/addons/";
 const TESTS_FOLDER: &str = "/tests/";
+
 const PLUGIN_GLOBALS: &str = r#"local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
 local names = { "_G", "_VERSION", "astral", "regex", "require", "table", "string", "math", "utf8", "coroutine",
     "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "canvas", "debug" }
@@ -36,10 +37,12 @@ pub fn taplo(arguments: &[String]) -> Result<(), String> {
 
 pub fn typos(files: &[String]) -> Result<(), String> {
     let mut arguments = strings(&["--format", "brief"]);
+
     if !files.is_empty() {
         arguments.push("--force-exclude".to_owned());
         arguments.extend(files.iter().cloned());
     }
+
     repo::run(&repo::path(&[]), "typos", &arguments)
 }
 
@@ -166,25 +169,27 @@ fn forge_test(root: &std::path::Path, packages: Option<&[String]>) -> Result<(),
     repo::run(root, "forge", &arguments)
 }
 
-pub const CRANELIFT_TOOLCHAIN: &str = "nightly-2026-12-23";
 const NIGHTLY_RUSTFLAGS: &str = "-Zthreads=8 -Zshare-generics=y";
 const DEPENDENCIES_ON_LLVM: &str = "profile.dev.package.\"*\".codegen-backend=\"llvm\"";
 const TAIL_CALLS_ON_LLVM: &str = "profile.dev.package.astral-pluto-vm.codegen-backend=\"llvm\"";
 
 pub fn cranelift_ready() -> bool {
     std::env::var("ASTRAL_CRANELIFT").as_deref() != Ok("0")
-        && repo::output(
-            &repo::path(&[]),
-            "rustup",
-            &strings(&[
-                "component",
-                "list",
-                "--installed",
-                "--toolchain",
-                CRANELIFT_TOOLCHAIN,
-            ]),
-        )
-        .is_ok_and(|installed| installed.contains("rustc-codegen-cranelift"))
+        && repo::toolchain()
+            .and_then(|toolchain| {
+                repo::output(
+                    &repo::path(&[]),
+                    "rustup",
+                    &strings(&[
+                        "component",
+                        "list",
+                        "--installed",
+                        "--toolchain",
+                        &toolchain,
+                    ]),
+                )
+            })
+            .is_ok_and(|installed| installed.contains("rustc-codegen-cranelift"))
 }
 
 pub enum TestArchive {
@@ -284,7 +289,7 @@ pub fn test_rust() -> Result<(), String> {
     let mut arguments = Vec::new();
 
     if cranelift {
-        arguments.push(format!("+{CRANELIFT_TOOLCHAIN}"));
+        arguments.push(format!("+{}", repo::toolchain()?));
     }
 
     let scope = match changes::changed_files() {
@@ -338,6 +343,7 @@ pub fn test_rust() -> Result<(), String> {
         } else {
             root.join("target")
         };
+
         crate::build_budget::check(&root, &target)?;
     }
 
@@ -471,6 +477,15 @@ fn platform_variants(source: Vec<u8>) -> Vec<Vec<u8>> {
         .to_vec()
 }
 
+/// The folder with the manifest of the addon that a file belongs to.
+fn addon_folder(file: &str) -> Option<std::path::PathBuf> {
+    repo::path(&[file])
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("manifest.toml").is_file())
+        .map(std::path::Path::to_owned)
+}
+
 fn compile_problems(source: &[u8], file: &str) -> Vec<String> {
     match astral_pluto::warnings(source, &format!("@{file}")) {
         Ok(warnings) => warnings
@@ -504,7 +519,12 @@ pub fn check_pluto(files: &[String]) -> Result<(), String> {
         source.extend_from_slice(&astral_core::lua::fn_keyword::desugar(&text));
 
         for variant in platform_variants(source) {
-            problems.extend(compile_problems(&variant, file));
+            problems.extend(match addon_folder(file) {
+                Some(folder) => astral_core::lua::compiler::from_folder(&folder, || {
+                    compile_problems(&variant, file)
+                }),
+                None => compile_problems(&variant, file),
+            });
         }
     }
 

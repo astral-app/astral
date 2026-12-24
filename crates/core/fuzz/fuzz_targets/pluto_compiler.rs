@@ -3,16 +3,7 @@
 use astral_core::lua::fn_keyword;
 use libfuzzer_sys::fuzz_target;
 
-const INCLUDE: &[u8] = b"include";
-
 fuzz_target!(|source: &[u8]| {
-    if source
-        .windows(INCLUDE.len())
-        .any(|window| window == INCLUDE)
-    {
-        return;
-    }
-
     let source = fn_keyword::desugar(source);
     let _ = astral_pluto::warnings(&source, "=fuzz");
 

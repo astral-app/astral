@@ -136,3 +136,10 @@ path = "fuzz_targets/pluto_text.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "codec_readers"
+path = "fuzz_targets/codec_readers.rs"
+test = false
+doc = false
+bench = false

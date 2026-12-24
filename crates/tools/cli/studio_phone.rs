@@ -101,7 +101,7 @@ pub fn start_phone(state: &Path, look: &Look, plugins: &[String]) -> Result<Simu
 
     let setup: Setup = serde_json::from_value(json!({
         "root": state.to_string_lossy(),
-        "version": repo::VERSION,
+        "version": repo::version(),
         "now_ms": now_ms(),
         "scene": (!look.scene.is_empty()).then_some(&look.scene),
         "device": look.device(),

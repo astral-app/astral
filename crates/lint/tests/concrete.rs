@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use astral_lint::syntax::concrete::{Span, errors, highlight, parse};
+use astral_lint::syntax::concrete::{Span, TokenKind, errors, highlight, parse, tokens};
 
 const PLUTO: &str = r#"local class Counter extends Base
 	static count = 0
@@ -284,4 +284,35 @@ fn fields_name_the_parts_of_a_declaration() {
         "{}",
         tree.root_node().to_sexp()
     );
+}
+
+#[test]
+fn a_zero_byte_in_text_ends_nothing() {
+    for source in ["$\"\0", "$\"\0\"", "$'a\0b{1}\0'", "\"a\0b\"", "'\0", "\0"] {
+        let found = tokens(source);
+        assert!(found.len() <= source.len() + 1, "{source:?}: {found:?}");
+        assert_eq!(found.last().map(|token| token.end), Some(source.len()));
+        parse(source);
+        highlight(source);
+    }
+
+    let words = tokens("\"a\0fn\"");
+    assert_eq!(words[0].kind, TokenKind::QuotedString);
+    assert!(words[0].closed);
+}
+
+#[test]
+fn an_escape_without_its_digits_keeps_to_whole_characters() {
+    for source in [
+        "return $\"\\x\u{1f600}\"",
+        "return $\"\\x1\u{e9}\"",
+        "return \"\\x\u{1f600}\"",
+    ] {
+        for token in tokens(source) {
+            assert!(source.get(token.start..token.end).is_some(), "{source:?}");
+        }
+
+        assert_eq!(errors(source), Vec::<[usize; 2]>::new(), "{source:?}");
+        highlight(source);
+    }
 }

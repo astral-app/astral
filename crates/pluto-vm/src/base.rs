@@ -317,6 +317,10 @@ fn rawlen_answer(arguments: &[Value]) -> Option<Value> {
 fn select_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     let answer = match vm.quick_argument(base, count, 0).map(Value::kind) {
         Some(Kind::Str(text)) if &**text == b"#" => Value::Int(count as i64 - 1),
+        Some(Kind::Int(index)) if index > 0 => {
+            vm.skipped = clamped_size(index).min(count);
+            return Ok(count - vm.skipped);
+        }
         _ => return Ok(FALLBACK),
     };
 
@@ -765,23 +769,23 @@ fn install_coroutine(vm: &mut Vm) {
 
             let created = vm.create_coroutine(body);
 
-            let Kind::Thread(coroutine) = created.kind() else {
-                unreachable!()
-            };
-
-            let coroutine = (*coroutine).clone();
-            Ok(vec![Value::native("wrap", move |vm, arguments| {
-                vm.resume(&coroutine, arguments)
-                    .map_err(|error| match error.value().kind() {
-                        Kind::Str(text) if !text.starts_with(b"cannot resume") => {
-                            Error::Runtime(Value::Str((*text).clone()))
-                        }
-                        Kind::Str(text) => Error::Runtime(Value::str(
-                            &vm.located(&String::from_utf8_lossy(&text), 1),
-                        )),
-                        _ => Error::Runtime(error.value().clone()),
-                    })
-            })])
+            Ok(vec![Value::native_holding(
+                "wrap",
+                vec![created],
+                |vm, held, arguments| {
+                    let coroutine = coroutine_of(held, "wrap")?;
+                    vm.resume(&coroutine, arguments)
+                        .map_err(|error| match error.value().kind() {
+                            Kind::Str(text) if !text.starts_with(b"cannot resume") => {
+                                Error::Runtime(Value::Str((*text).clone()))
+                            }
+                            Kind::Str(text) => Error::Runtime(Value::str(
+                                &vm.located(&String::from_utf8_lossy(&text), 1),
+                            )),
+                            _ => Error::Runtime(error.value().clone()),
+                        })
+                },
+            )])
         }),
     ));
 

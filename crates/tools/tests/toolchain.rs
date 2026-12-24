@@ -51,3 +51,20 @@ to = "miri-preview"
         ]
     );
 }
+
+#[test]
+fn no_workflow_names_a_dated_nightly() {
+    let folder =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/*.yml");
+    let workflows = astral_tools::files::glob(&folder);
+    assert!(!workflows.is_empty());
+
+    for workflow in workflows {
+        let text = std::fs::read_to_string(&workflow).expect("workflow");
+        assert!(
+            !text.contains("nightly-20"),
+            "{} names a nightly; the weekly toolchain bump may not change workflows, so read it from rust-toolchain.toml",
+            workflow.display()
+        );
+    }
+}

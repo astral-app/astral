@@ -1,4 +1,4 @@
-use astral_core::app::links::{discord_settings_page, install_target, settings_routes};
+use astral_core::app::links::{discord_settings_page, find_after, install_target, settings_routes};
 
 #[test]
 fn reads_install_links() {
@@ -86,4 +86,23 @@ fn reads_percent_encoded_link_queries() {
         Some("My Repo")
     );
     assert_eq!(astral_core::app::links::query(url, "missing"), None);
+}
+
+#[test]
+fn a_link_waits_for_the_catalog_before_it_says_an_addon_is_unknown() {
+    let loads = std::cell::Cell::new(0);
+    let load = || loads.set(loads.get() + 1);
+
+    let found_after = |needed: u32| {
+        loads.set(0);
+        find_after(
+            || (loads.get() >= needed).then_some("addon"),
+            &[&load, &load],
+        )
+    };
+
+    assert_eq!((found_after(0), loads.get()), (Some("addon"), 0));
+    assert_eq!((found_after(1), loads.get()), (Some("addon"), 1));
+    assert_eq!((found_after(2), loads.get()), (Some("addon"), 2));
+    assert_eq!((found_after(3), loads.get()), (None, 2));
 }

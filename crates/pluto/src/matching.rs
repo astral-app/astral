@@ -187,7 +187,7 @@ impl Parser<'_> {
 
         while !matches!(self.t.token, TK_THEN | TK_IF | TK_EOS) {
             if self.t.token == ch(b'{') {
-                self.pattern_names(&mut names, &mut tables, 0);
+                self.pattern_names(&mut names, &mut tables, 0)?;
             } else {
                 self.skip_pattern_value();
             }
@@ -228,7 +228,12 @@ impl Parser<'_> {
         Ok(arm)
     }
 
-    fn pattern_names(&mut self, names: &mut Vec<StrId>, tables: &mut usize, depth: usize) {
+    fn pattern_names(
+        &mut self,
+        names: &mut Vec<StrId>,
+        tables: &mut usize,
+        depth: usize,
+    ) -> Result<()> {
         *tables = (*tables).max(depth);
         self.next();
 
@@ -240,7 +245,7 @@ impl Parser<'_> {
                 self.next();
 
                 if self.t.token == ch(b'{') {
-                    self.pattern_names(names, tables, depth + 1);
+                    self.nested(|parser| parser.pattern_names(names, tables, depth + 1))?;
                 } else {
                     self.skip_pattern_value();
                 }
@@ -258,6 +263,7 @@ impl Parser<'_> {
         }
 
         self.testnext(ch(b'}'));
+        Ok(())
     }
 
     fn skip_pattern_value(&mut self) {
@@ -333,7 +339,7 @@ impl Parser<'_> {
                 if self.t.token == ch(b'{') {
                     let inner = arm.table(depth);
                     self.exp2reg(&mut value, inner)?;
-                    self.table_pattern(arm, inner, depth + 1, failed)?;
+                    self.nested(|parser| parser.table_pattern(arm, inner, depth + 1, failed))?;
                 } else {
                     self.equal_pattern(value, failed)?;
                 }

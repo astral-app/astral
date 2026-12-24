@@ -142,3 +142,66 @@ fn a_beta_restarts_only_a_cancelled_test_run() {
     assert_eq!(run_to_restart(&format!("[{cancelled},{failed}]")), "");
     assert_eq!(run_to_restart(&format!("[{given_up}]")), "");
 }
+
+#[path = "../../../.github/actions/cli-key/closure.rs"]
+#[allow(dead_code)]
+mod closure;
+
+fn phone_pattern(
+    root: &std::path::Path,
+    crates: &std::collections::BTreeSet<std::path::PathBuf>,
+) -> regex::Regex {
+    let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci.yml");
+    let listed: Vec<String> = crates
+        .iter()
+        .filter_map(|folder| Some(folder.strip_prefix(root).ok()?.display().to_string()))
+        .collect();
+    let pattern = workflow
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("phone=\"")?.strip_suffix('"'))
+        .expect("the phone apps' inputs")
+        .replace("$crates", &listed.join("|"));
+
+    regex::Regex::new(&pattern).expect("a valid pattern")
+}
+
+#[test]
+fn ci_builds_the_phone_apps_for_every_file_compiled_into_them() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("repository");
+    let starts = ["apps/ios", "apps/android/native"].map(str::to_owned);
+    let crates = closure::closure(&root, &starts);
+    let pattern = phone_pattern(&root, &crates);
+    let included = regex::Regex::new(r#"include_(?:str|bytes)!\(\s*"([^"]+)""#).expect("pattern");
+    let mut files = 0;
+
+    for folder in &crates {
+        for source in astral_tools::files::glob(&folder.join("src/**/*.rs")) {
+            let text = std::fs::read_to_string(&source).expect("source");
+
+            for (_, [path]) in included.captures_iter(&text).map(|found| found.extract()) {
+                let file = source
+                    .with_file_name(path)
+                    .canonicalize()
+                    .unwrap_or_else(|error| {
+                        panic!("{} includes {path}: {error}", source.display())
+                    });
+                let file = file.strip_prefix(&root).expect("inside the repository");
+                files += 1;
+                assert!(
+                    pattern.is_match(&file.to_string_lossy()),
+                    "{} is compiled into a phone app, and ci.yml does not list it",
+                    file.display()
+                );
+            }
+        }
+    }
+
+    assert!(files > 0);
+    assert!(pattern.is_match("Cargo.lock"));
+    assert!(pattern.is_match("crates/core/src/lib.rs"));
+    assert!(!pattern.is_match("crates/studio/src/lib.rs"));
+    assert!(!pattern.is_match(".github/workflows/nightly.yml"));
+}

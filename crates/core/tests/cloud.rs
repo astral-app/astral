@@ -251,6 +251,61 @@ fn a_failed_install_is_retried_instead_of_read_as_a_delete() {
     assert_eq!(merge(&base, &empty(), &remote).actions, merged.actions);
 }
 
+fn with_theme(mut document: Document, id: &str) -> Document {
+    let themes = document.addons.get_mut("themes").expect("themes");
+    themes.installs.push(plugin(id, true));
+    themes.applied = Some(id.into());
+    document
+}
+
+fn phone_a_setup() -> Document {
+    with_theme(
+        doc(
+            vec![plugin("a", true)],
+            None,
+            &json!({"a": {"color": "red"}}),
+        ),
+        "dark",
+    )
+}
+
+#[test]
+fn a_failed_install_never_removes_settings_or_the_theme_from_the_cloud() {
+    let remote = phone_a_setup();
+    let phone_b = doc(vec![], Some("own"), &json!({}));
+    let first = merge(&empty(), &phone_b, &remote);
+    let failed: Vec<Action> = first
+        .actions
+        .iter()
+        .filter(|action| matches!(action, Action::Install { .. } | Action::Apply { .. }))
+        .cloned()
+        .collect();
+    let mut base = reconcile_base(&first.document, &empty(), &failed);
+    assert!(!base.settings.contains_key("a"));
+
+    for _ in 0..3 {
+        let next = merge(&base, &phone_b, &remote);
+        assert_eq!(next.document, remote);
+        base = reconcile_base(&next.document, &base, &failed);
+    }
+
+    let phone_a = merge(&remote, &remote, &remote);
+    assert!(phone_a.actions.is_empty());
+}
+
+#[test]
+fn a_base_saved_by_an_older_version_after_a_failed_install_removes_nothing() {
+    let remote = phone_a_setup();
+    let mut base = remote.clone();
+
+    for kind in base.addons.values_mut() {
+        kind.installs.clear();
+    }
+
+    let planned = merge(&base, &empty(), &remote);
+    assert_eq!(planned.document, remote);
+}
+
 #[test]
 fn a_failed_delete_is_retried_instead_of_read_as_an_add() {
     let previous = doc(vec![plugin("a", true)], None, &json!({}));
@@ -521,4 +576,55 @@ fn only_other_devices_can_be_signed_out_from_the_list() {
     assert!(rows[0].button.is_none() && rows[1].button.is_some());
     assert_eq!(session_rows(&listed[..1]).len(), 1);
     assert!(matches!(read(Ok(json!({}))), Sessions::Failed(_)));
+}
+
+fn scheduled_phone(shown: Option<&str>, on: bool, day: &str) -> Document {
+    doc(
+        vec![],
+        shown,
+        &json!({"astral": {"theme-schedule": on, "theme-day": day, "theme-night": "dark"}}),
+    )
+}
+
+#[test]
+fn a_scheduled_theme_shown_elsewhere_is_never_applied_or_pushed() {
+    let phone = scheduled_phone(Some("light"), true, "light");
+    let cloud = scheduled_phone(Some("dark"), true, "light");
+
+    for base in [&phone, &cloud] {
+        let merged = merge(base, &phone, &cloud);
+        assert!(merged.actions.is_empty());
+        assert_eq!(merged.document, cloud);
+    }
+}
+
+#[test]
+fn a_theme_picked_on_another_phone_reaches_the_day_slot_alone() {
+    let base = scheduled_phone(Some("light"), true, "light");
+    let cloud = scheduled_phone(Some("paper"), true, "paper");
+    assert_eq!(
+        merge(&base, &base, &cloud).actions,
+        vec![Action::SetSetting {
+            store: "astral".into(),
+            key: "theme-day".into(),
+            value: Some(json!("paper"))
+        }]
+    );
+}
+
+#[test]
+fn turning_the_schedule_off_keeps_the_theme_of_the_phone_that_did() {
+    let on = scheduled_phone(Some("light"), true, "light");
+    let off = scheduled_phone(Some("dark"), false, "light");
+
+    let here = merge(&on, &off, &on);
+    assert!(here.actions.is_empty());
+    assert_eq!(here.document, off);
+
+    let other = merge(&on, &on, &off);
+    assert!(other.actions.contains(&Action::Apply {
+        kind: "themes".into(),
+        id: Some("dark".into())
+    }));
+    assert_eq!(other.document, off);
 }

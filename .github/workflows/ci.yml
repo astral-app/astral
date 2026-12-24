@@ -36,6 +36,7 @@ jobs:
       native: ${{ steps.diff.outputs.native }}
       core: ${{ steps.diff.outputs.core }}
       extension: ${{ steps.diff.outputs.extension }}
+      cli: ${{ steps.cli.outputs.cache-hit }}
       image-base: ${{ steps.images.outputs.base }}
       image-ios: ${{ steps.images.outputs.ios }}
       image-android: ${{ steps.images.outputs.android }}
@@ -49,19 +50,37 @@ jobs:
       - uses: ./.github/actions/ci-images
         id: images
 
+      - uses: ./.github/actions/cli-key
+        id: key
+
+      - name: Look for a finished CLI
+        id: cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .astral-cli
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
       - name: Compare with the base
         id: diff
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          CLOSURE: ${{ steps.key.outputs.closure }}
         run: |
+          phone_jobs() {
+            git show "$1:.github/workflows/ci.yml" | awk '/^[^ ]/ { kept = !/^(on|concurrency):/ } /^  [^ ]/ && jobs { kept = /^  (android-core|package):/ } /^jobs:/ { jobs = 1 } kept'
+          }
           native=true
           core=true
           extension=true
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
-            if ! grep -qvE '^(apps/(web|vscode|service)/|packages/(addons|catalog|sdk)/|docs/|[^/]*\.md$)' <<<"$changed"; then
+            crates=$("$CLOSURE" apps/ios apps/android/native | paste -sd '|' -)
+            phone="^(($crates|apps/ios|apps/android|crates/tools-build|vendor|keys|docs/themes/palettes|packages/assets|packages/sdk/library|\.cargo|\.github/ci-image|\.github/actions/(deps|download))/|crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$|packages/sdk/[^/]+\.toml$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
+            if ! grep -vE '^crates/[^/]+/(tests|benches|fuzz|proofs)/' <<<"$changed" | grep -qE "$phone" && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
               native=false
             fi
+            echo "Building the phone apps: $native" >> "$GITHUB_STEP_SUMMARY"
             if ! grep -qE '^(crates/|apps/(ios|android)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
               core=false
             fi
@@ -224,7 +243,7 @@ jobs:
           - name: Install Rust tools
             run: |
               rustup component add clippy rustfmt
-              rustup toolchain install nightly-2026-12-23 --profile minimal --component rustc-codegen-cranelift-preview
+              rustup toolchain install "$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustc-codegen-cranelift-preview
 
           - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
             with:
@@ -366,7 +385,7 @@ jobs:
           - name: Install Rust tools
             run: |
               rustup component add clippy rustfmt
-              rustup toolchain install nightly-2026-12-23 --profile minimal --component rustc-codegen-cranelift-preview
+              rustup toolchain install "$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustc-codegen-cranelift-preview
 
           - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
             with:
@@ -501,112 +520,21 @@ jobs:
         if: matrix.shard == 'parity'
         run: astral studio lessons
 
-  runner-cli:
-    name: Choose runner for Build the astral CLI
+  cli:
+    name: Shared astral CLI
     needs: changes
     if: github.event.action != 'closed'
-    uses: ./.github/workflows/runners.yml
+    uses: ./.github/workflows/cli.yml
     permissions:
       actions: read
+      contents: read
+      packages: read
     with:
-      job-name: Build the astral CLI
-      wait-seconds: 60
+      cached: ${{ needs.changes.outputs.cli == 'true' }}
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
-  cli:
-    name: Build the astral CLI
-    needs: [changes, runner-cli]
-    if: github.event.action != 'closed'
-    runs-on: ${{ fromJSON(needs.runner-cli.outputs.small || '["ubuntu-latest"]') }}
-    outputs:
-      key: ${{ steps.key.outputs.key }}
-    container:
-      env:
-        MBX_CACHE_DIR: /astral-cache/mbx
-        MBX_SHIMS_DIR: /astral-cache/shims/ci-cli
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-cli.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-cli.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
-        ASTRAL_NATIVE_CACHE: /astral-cache/native
-        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
-        GRADLE_USER_HOME: /astral-cache/gradle
-      volumes:
-        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
-        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
-        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ${{ needs.changes.outputs.image-base }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/deps
-        id: deps
-
-      - uses: ./.github/actions/cli-key
-        id: key
-
-      - name: Use the homelab's own copy
-        id: kept
-        if: runner.environment == 'self-hosted'
-        uses: ./.github/actions/kept-cli
-        with:
-          key: ${{ steps.key.outputs.key }}
-          path: .astral-cli/astral
-
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        id: built
-        if: steps.kept.outputs.found != 'true'
-        with:
-          path: .astral-cli
-          key: ${{ steps.key.outputs.key }}
-
-      - if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
-        uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
-        with:
-          version: "2.5.1"
-          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
-          remote-url: ${{ env.SHARED_CACHE }}
-          namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}
-          restore-keys: |
-            mbx-ci-${{ steps.deps.outputs.digest }}-
-            mbx-ci-${{ steps.deps.outputs.toolchain }}-
-          github-cache-mode: objects
-          isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
-
-      - id: compile
-        if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
-        run: |
-          mbx build --quiet -p astral-tools
-          mkdir -p .astral-cli
-          cp target/debug/astral .astral-cli/astral
-
-      - parallel:
-          - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-            with:
-              name: astral-cli
-              path: .astral-cli/astral
-              retention-days: 1
-
-          - if: steps.compile.outcome == 'success'
-            uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-            with:
-              path: .astral-cli
-              key: ${{ steps.key.outputs.key }}
-
-      - name: Keep a copy on the homelab
-        if: runner.environment == 'self-hosted' && steps.kept.outputs.found != 'true'
-        uses: ./.github/actions/keep-cli
-        with:
-          key: ${{ steps.key.outputs.key }}
-          path: .astral-cli/astral
+      MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+      MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
 
   android-core:
     name: Build the native library for Android
@@ -649,7 +577,7 @@ jobs:
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}-arm64-v8a
+          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-android-library
           restore-keys: |
             mbx-ci-${{ steps.deps.outputs.digest }}-
             mbx-ci-${{ steps.deps.outputs.toolchain }}-
@@ -668,58 +596,7 @@ jobs:
 
       - run: astral android-core --ndk "$ANDROID_NDK_LATEST_HOME" --abi arm64-v8a
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: astral-native-android-arm64-v8a
-          path: apps/android/build/native/
-
-  android-module:
-    name: Build the Android module
-    needs: [changes, cli, android-core]
-    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ubuntu-latest
-    container:
-      env:
-        MBX_CACHE_DIR: /astral-cache/mbx
-        MBX_SHIMS_DIR: /astral-cache/shims/ci-android-module
-        MBX_GC_MAX_TOTAL_SIZE: none
-        MBX_GC_MIN_FREE_SIZE: 5GiB
-        ASTRAL_NATIVE_CACHE: /astral-cache/native
-        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
-        GRADLE_USER_HOME: /astral-cache/gradle
-      volumes:
-        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
-        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
-        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ${{ needs.changes.outputs.image-android }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/download
-        with:
-          name: astral-cli
-          path: ${{ runner.temp }}/astral-cli
-
-      - name: Use the shared astral CLI
-        run: |
-          chmod +x "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
-
-      - uses: ./.github/actions/download
-        with:
-          pattern: astral-native-android-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/native
-
-      - run: astral android build --abi arm64-v8a --native "$RUNNER_TEMP/native"
+      - run: astral android build --abi arm64-v8a --native apps/android/build/native
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -939,7 +816,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension, runner-rust-build, runner-cli]
+    needs: [check, rust-lint-verdict, rust-build, rust, cli, android-core, package, safari-extension, runner-rust-build]
     if: ${{ always() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     steps:

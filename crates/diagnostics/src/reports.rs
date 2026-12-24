@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use serde_json::{Map, Value, json};
 
-use crate::privacy::sanitize;
+use crate::privacy::{mask_ids, sanitize};
 use astral_base::bridge::path;
 use astral_base::files::{read_toml, write_toml};
 
@@ -181,6 +181,21 @@ fn ran_version(environment: &Value, addon: Option<&str>) -> Option<String> {
         .map(|(_, version)| version.to_owned())
 }
 
+/// A copy of a report that is fit to publish, without the Discord IDs the one on the phone keeps.
+pub fn shareable(report: &Value) -> Value {
+    match report {
+        Value::String(text) => json!(mask_ids(text)),
+        Value::Array(items) => items.iter().map(shareable).collect(),
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, value)| (key.clone(), shareable(value)))
+                .collect(),
+        ),
+        _ => report.clone(),
+    }
+}
+
 /// Whether a version is the fixed one or a later one.
 pub fn has_fix(version: &str, fix: &Value) -> bool {
     let fixed = fix.get("version").and_then(Value::as_str).and_then(release);
@@ -320,7 +335,7 @@ pub fn plugin_failure(
         "plugin": identifier,
         "title": format!("{} stopped after errors", sanitize(name.as_bytes())),
         "detail": if error.is_empty() { "Plugin failure" } else { detail.trim_end() },
-        "fingerprint": fingerprint(&format!("{identifier}{error}")),
+        "fingerprint": fingerprint(&format!("{identifier}{}", mask_ids(&error))),
         "environment": environment,
     }))
 }
@@ -437,7 +452,7 @@ pub fn process_exit(
         "detail": detail,
         "exit": format!("{kind}:{time}:{reason}"),
         "frame": first_frame(detail),
-        "fingerprint": fingerprint(&format!("exit:{kind}:{}", crash_signature(detail))),
+        "fingerprint": fingerprint(&format!("exit:{kind}:{}", mask_ids(&crash_signature(detail)))),
         "environment": environment,
     });
 

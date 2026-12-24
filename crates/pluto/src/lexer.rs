@@ -1,3 +1,4 @@
+use crate::includes::Includes;
 use crate::number::{Number, str_to_number};
 use crate::preprocessor::{Included, Macros};
 use crate::report::{Place, Reporter};
@@ -263,6 +264,7 @@ struct Lexer<'a> {
     tokens: Vec<Token>,
     strings: &'a mut Strings,
     builtin_operators: crate::builtin::BuiltinOperators,
+    interpolating: usize,
 }
 
 fn is_alpha(c: i32) -> bool {
@@ -616,6 +618,10 @@ impl<'a> Lexer<'a> {
     }
 
     fn read_interpolated(&mut self, delimiter: i32) -> Result<()> {
+        self.reporter
+            .check_nesting(self.interpolating, || Place::Line(self.lines))?;
+        self.interpolating += 1;
+
         self.push(b'(' as i32, Sem::Int(0));
         let mut need_concat = false;
 
@@ -672,6 +678,7 @@ impl<'a> Lexer<'a> {
 
         self.next();
         self.push(b')' as i32, Sem::Int(0));
+        self.interpolating -= 1;
         Ok(())
     }
 
@@ -995,12 +1002,13 @@ fn utf8_escape(buffer: &mut [u8; 8], mut value: u32) -> usize {
 }
 
 pub fn tokenize(reporter: Reporter<'_>, strings: &mut Strings) -> Result<Lexed> {
-    tokenize_with_macros(reporter, strings).map(|(lexed, _)| lexed)
+    tokenize_with_macros(reporter, strings, &mut Includes::new()).map(|(lexed, _)| lexed)
 }
 
-fn include_file(path: &[u8], strings: &mut Strings) -> Result<Included> {
-    let Ok(source) = std::fs::read(String::from_utf8_lossy(path).as_ref()) else {
-        return Ok(None);
+fn include_file(path: &[u8], strings: &mut Strings, includes: &mut Includes) -> Result<Included> {
+    let source = match includes.open(path) {
+        Ok(source) => source,
+        Err(refused) => return Ok(Err(refused)),
     };
 
     let chunk = format!("@{}", String::from_utf8_lossy(path));
@@ -1010,16 +1018,21 @@ fn include_file(path: &[u8], strings: &mut Strings) -> Result<Included> {
         chunk: &chunk,
     };
 
-    let (mut lexed, macros) = tokenize_with_macros(reporter, strings)?;
+    let (mut lexed, macros) = tokenize_with_macros(reporter, strings, includes)?;
+    includes.close();
 
     for token in &mut lexed.tokens {
         (token.start, token.end) = (0, 0);
     }
 
-    Ok(Some((lexed.tokens, macros)))
+    Ok(Ok((lexed.tokens, macros)))
 }
 
-fn tokenize_with_macros(reporter: Reporter<'_>, strings: &mut Strings) -> Result<(Lexed, Macros)> {
+fn tokenize_with_macros(
+    reporter: Reporter<'_>,
+    strings: &mut Strings,
+    includes: &mut Includes,
+) -> Result<(Lexed, Macros)> {
     let mut lexer = Lexer {
         source: reporter.source,
         reporter,
@@ -1033,6 +1046,7 @@ fn tokenize_with_macros(reporter: Reporter<'_>, strings: &mut Strings) -> Result
         tokens: Vec::new(),
         strings,
         builtin_operators: crate::builtin::BuiltinOperators::default(),
+        interpolating: 0,
     };
 
     lexer.next();
@@ -1048,8 +1062,12 @@ fn tokenize_with_macros(reporter: Reporter<'_>, strings: &mut Strings) -> Result
 
     let builtin_operators = lexer.builtin_operators;
     let mut tokens = lexer.tokens;
-    let macros =
-        crate::preprocessor::preprocess(&mut tokens, lexer.strings, &mut include_file, reporter)?;
+    let macros = crate::preprocessor::preprocess(
+        &mut tokens,
+        lexer.strings,
+        &mut |path, strings| include_file(path, strings, includes),
+        reporter,
+    )?;
     Ok((
         Lexed {
             tokens,

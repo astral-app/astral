@@ -75,6 +75,7 @@ use astral_pluto_vm::marks::{self, Marks};
 use core::cell::{Cell, RefCell, UnsafeCell};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
@@ -1941,7 +1942,9 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
                 Mode::Bytecode,
             )
         } else {
-            load_marked(sandbox, &plugin_ref.package.source, &identifier)
+            crate::compiler::from_folder(Path::new(&plugin_ref.package.directory), || {
+                load_marked(sandbox, &plugin_ref.package.source, &identifier)
+            })
         }
     };
 
@@ -2934,7 +2937,7 @@ fn truncated(text: &str, limit: usize) -> String {
 }
 
 pub fn require_network_host(lua: &Lua, url: &str, call: &str) -> Result<(), String> {
-    let host = http::url_host(url);
+    let host = crate::support::address::host_of(url);
     let allowed = unsafe { plugin_of(lua).as_ref() }
         .is_none_or(|plugin| plugin.package.allows_network_host(&host));
 

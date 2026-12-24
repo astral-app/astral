@@ -72,6 +72,8 @@ pub struct Parser<'s> {
     pub warnings: Vec<crate::warnings::Warning>,
     pub quiet: bool,
     pub nodiscard: bool,
+    pub depth: usize,
+    pub reads: usize,
 }
 
 impl<'s> Parser<'s> {
@@ -128,6 +130,8 @@ impl<'s> Parser<'s> {
             warnings: Vec::new(),
             quiet: true,
             nodiscard: false,
+            depth: 0,
+            reads: 0,
         }
     }
 
@@ -154,6 +158,8 @@ impl<'s> Parser<'s> {
     }
 
     pub fn next(&mut self) {
+        self.reads += 1;
+
         if self.tidx + 1 < self.tokens.len() {
             self.tidx += 1;
         }
@@ -578,7 +584,7 @@ impl<'s> Parser<'s> {
         if let Some(over) = block.var_override_th
             && i32::from(block.var_override_vidx) == vidx
         {
-            self.types.hints[over] = t.clone();
+            self.types.set(over, t.clone());
         }
     }
 
@@ -653,7 +659,7 @@ impl<'s> Parser<'s> {
         if let Some(hint) = hint
             && !hint.empty()
         {
-            self.types.hints[hint_id] = hint;
+            self.types.set(hint_id, hint);
         }
 
         let slot = self.actvar_n;
