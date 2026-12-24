@@ -93,7 +93,7 @@ pub(super) fn toggle(identifier: &str) {
 }
 
 #[optimize(size)]
-fn part_row(bundle: &Value, (part, name, icon): (&str, &str, &str)) -> Row {
+fn part_row(bundle: &Value, (part, name, icon): (&str, &'static str, &str)) -> Row {
     let state = if holds(bundle, "used", part) {
         "ASTRAL_BUNDLE_IN_USE"
     } else {
