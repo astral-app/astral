@@ -1,3 +1,4 @@
+"0.18.0" = ["astral.cache.lookup"]
 "0.17.0" = ["astral.BackgroundWork", "astral.background.continue", "astral.background.progress"]
 "0.16.0" = ["astral.ui.drag", "astral.ui.off", "astral.ui.on"]
 "0.15.0" = [

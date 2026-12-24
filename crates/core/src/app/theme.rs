@@ -6,9 +6,11 @@ use super::ffi::{collect, raw, take_json, take_optional};
 use super::host;
 use super::state::{App, app, signing_key, wire};
 use crate::lua::host as lua_host;
+
 use crate::plugins::marketplace::{
     KIND_EMOJI_PACK, KIND_FONT_PACK, KIND_ICON_PACK, KIND_SOUND_PACK,
 };
+
 use crate::support::bridge::AstralRustString;
 use crate::support::generated_images;
 
@@ -385,24 +387,12 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
     );
     drop(store);
 
-    let installs = match outcome {
-        Ok(installs) => installs,
+    let import = match outcome {
+        Ok(import) => import,
         Err(failure) => return Some(failure.to_owned()),
     };
 
-    for install in installs.as_array().into_iter().flatten() {
-        let kind = PackageKind::parse(
-            install
-                .get("kind")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-        );
-        marketplace_install(
-            install.get("package").unwrap_or(&Value::Null),
-            kind,
-            refresh_navigator(),
-        );
-    }
+    install_restored(&import.installs);
 
     for plugin in installed["plugins"].as_array().into_iter().flatten() {
         let Some(identifier) = plugin
@@ -424,7 +414,24 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
     }
 
     super::soft_restart_without_reload(current);
+    super::backup_restore::finish(&import.sources, import.unlisted);
     None
+}
+
+pub fn install_restored(installs: &[Value]) {
+    for install in installs {
+        let kind = PackageKind::parse(
+            install
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        );
+        marketplace_install(
+            install.get("package").unwrap_or(&Value::Null),
+            kind,
+            refresh_navigator(),
+        );
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

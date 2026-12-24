@@ -26,19 +26,19 @@ CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, li
 
 ## Shared build cache
 
-Every mbx step in `ci.yml` keys its GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores the newest entry any job saved for the same digest, then for the same toolchain alone. `cli` runs first, so after a dependency change `android-core`, `package` and the rest start from its objects, and a toolchain bump never restores objects built by the old compiler. The Rust lint and test builds share a `mbx-tests` key of their own.
+Every mbx step in `ci.yml`, the release builds, the website and the editor extension key their GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores the newest entry any job saved for the same digest, then for the same toolchain alone. `cli` runs first, so after a dependency change `android-core`, `package` and the rest start from its objects, and a toolchain bump never restores objects built by the old compiler. The Rust lint and test builds share a `mbx-tests` key of their own.
 
 `MBX_REMOTE_URL` turns on the remote `astral/shared` namespace. It stays unset: reading objects one by one from R2 took 2272 s where the same build took 164 s without it.
 
 ## Homelab runner
 
-The homelab runs one job at a time, so only the compiles ask for it: `cli` and `rust-build` in CI, and the iOS and Android builds of a beta. Each reserves it for that one job, never for a whole run. The Android build takes it only when it is free and otherwise starts on GitHub at once, because waiting for the iOS build took longer than building there. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
+The homelab runs one job at a time, so only `cli` and `rust-build` in CI ask for it. Each reserves it for that one job, never for a whole run. The iOS and Android builds of a beta run on GitHub: they take about ten minutes on either, and on the homelab they made every other run wait for its Rust tests, which it compiles in 2 minutes instead of 20. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
 
-The picker (`runners.yml`) waits for a busy homelab, up to 8 minutes for `cli` and 12 for `rust-build`, because a warm homelab build takes about 2 minutes and a cold one on GitHub took 17. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
+The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` and 12 for `rust-build`. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
 
 ## The astral CLI
 
-`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it.
+`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have, so it is shared only when it does not.
 
 ## Author tools
 
@@ -51,6 +51,8 @@ The picker (`runners.yml`) waits for a busy homelab, up to 8 minutes for `cli` a
 ## Release natives
 
 With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.
+
+The packages carry the Android library stripped. The unstripped one stays in the `astral-android-symbols` artifact of the release run for 90 days, next to `astral-ios-symbols`. `astral android symbolicate --library libastral.so report.txt` adds function names and lines to a crash report, and refuses a library whose build id differs from the one in the report. Without `--library` it reads the library in `target`.
 
 Release compiles (`artifacts.yml`'s `deb` and `android` jobs) keep mbx's object cache and the Pluto archives in the Actions cache, which Avrea serves from a proxy on its runners, so a release only recompiles what changed since the last one. Avrea's persistent disks would keep the whole `target` directory instead; they are a paid repository setting and stay off.
 

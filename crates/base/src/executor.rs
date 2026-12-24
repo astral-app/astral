@@ -7,7 +7,25 @@ const MAX_WORKERS: usize = 16;
 const IDLE_WORKERS: usize = 2;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
-type Job = Box<dyn FnOnce() + Send + 'static>;
+struct Job {
+    name: &'static str,
+    run: Box<dyn FnOnce() + Send + 'static>,
+}
+
+impl Job {
+    fn new<T, F: FnOnce() -> T + Send + 'static>(run: F) -> Self {
+        Self {
+            name: core::any::type_name::<F>(),
+            run: Box::new(move || {
+                run();
+            }),
+        }
+    }
+
+    fn run(self) {
+        crate::running_task::run(self.name, self.run);
+    }
+}
 
 struct Pool {
     queue: VecDeque<Job>,
@@ -76,11 +94,7 @@ fn work() {
     loop {
         if let Some(job) = pool.queue.pop_front() {
             drop(pool);
-
-            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
-                crate::log::log(crate::log::ERROR, "default", "A background job panicked.");
-            }
-
+            job.run();
             pool = locked(&POOL);
             continue;
         }
@@ -100,10 +114,12 @@ fn work() {
 }
 
 pub fn spawn<T>(job: impl FnOnce() -> T + Send + 'static) {
+    enqueue(Job::new(job));
+}
+
+fn enqueue(job: Job) {
     let mut pool = locked(&POOL);
-    pool.queue.push_back(Box::new(move || {
-        job();
-    }));
+    pool.queue.push_back(job);
     let needs_worker = pool.idle < pool.queue.len() && pool.workers < MAX_WORKERS;
 
     if needs_worker {
@@ -136,7 +152,7 @@ fn tick() {
             .is_some_and(|Reverse(next)| next.due <= now)
         {
             if let Some(Reverse(due)) = timers.heap.pop() {
-                spawn(due.job);
+                enqueue(due.job);
             }
         }
 
@@ -154,6 +170,7 @@ fn tick() {
 }
 
 pub fn after<T>(delay: Duration, job: impl FnOnce() -> T + Send + 'static) {
+    let job = Job::new(job);
     let mut timers = locked(&TIMERS);
 
     #[cfg(not(target_os = "wasi"))]
@@ -168,7 +185,7 @@ pub fn after<T>(delay: Duration, job: impl FnOnce() -> T + Send + 'static) {
             drop(timers);
             spawn(move || {
                 std::thread::sleep(delay);
-                job()
+                job.run();
             });
             return;
         }
@@ -181,9 +198,7 @@ pub fn after<T>(delay: Duration, job: impl FnOnce() -> T + Send + 'static) {
     timers.heap.push(Reverse(Delayed {
         due: Instant::now() + delay,
         order,
-        job: Box::new(move || {
-            job();
-        }),
+        job,
     }));
     drop(timers);
     DUE.notify_one();
@@ -227,6 +242,6 @@ pub fn run_due() {
             return;
         };
 
-        job();
+        job.run();
     }
 }

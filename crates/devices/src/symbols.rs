@@ -1,9 +1,11 @@
 use std::borrow::Cow;
 
 use addr2line::gimli;
+
 use object::macho::{
     CPU_SUBTYPE_ARM64E, CPU_TYPE_ARM64, CPU_TYPE_X86_64, CpuSubtype, CpuSubtypeId, CpuType,
 };
+
 use object::read::macho::{FatArch, MachOFatFile32, MachOFatFile64};
 use object::{Object, ObjectSection, ObjectSegment};
 
@@ -96,6 +98,12 @@ pub fn symbolicate(
         .find(|segment| segment.name().ok().flatten() == Some("__TEXT"))
         .map_or(0, |segment| segment.address());
 
+    with_context(&file, |context| locate(context, image, text + offset))?
+}
+
+pub type Context<'data> = addr2line::Context<gimli::EndianSlice<'data, gimli::RunTimeEndian>>;
+
+pub fn with_context<T>(file: &object::File, work: impl FnOnce(&Context) -> T) -> Option<T> {
     let endian = if file.is_little_endian() {
         gimli::RunTimeEndian::Little
     } else {
@@ -111,7 +119,12 @@ pub fn symbolicate(
     .ok()?;
     let dwarf = sections.borrow(|section| gimli::EndianSlice::new(section, endian));
     let context = addr2line::Context::from_dwarf(dwarf).ok()?;
-    let mut frames = context.find_frames(text + offset).skip_all_loads().ok()?;
+
+    Some(work(&context))
+}
+
+pub fn locate(context: &Context, image: &str, address: u64) -> Option<String> {
+    let mut frames = context.find_frames(address).skip_all_loads().ok()?;
     let frame = frames.next().ok()??;
     let name = frame.function.as_ref()?.demangle().ok()?.into_owned();
     let location = frame

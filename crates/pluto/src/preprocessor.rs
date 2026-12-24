@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::builtin::LINE_INJECTED;
-use crate::lexer::{TK_EOS, TK_NAME, TK_STRING, Token};
+use crate::lexer::{TK_EOS, TK_NAME, Token};
 use crate::report::{Place, Reporter, quoted, quoted_kind};
 use crate::strings::{StrId, Strings};
 use crate::{Error, Result};
@@ -94,11 +94,10 @@ fn read_alias(
 ) -> Result<usize> {
     let mut i = begin + 2;
 
-    if tokens[i].token != TK_NAME {
+    let Some(name) = tokens[i].name() else {
         return Err(problems.near(tokens, i, "expected alias name", strings));
-    }
+    };
 
-    let name = tokens[i].str().expect("alias name");
     let entry = macros.entry(name).or_default();
     i += 1;
 
@@ -108,15 +107,15 @@ fn read_alias(
         loop {
             i += 1;
 
-            if tokens[i].token != TK_NAME {
+            let Some(parameter) = tokens[i].name() else {
                 return Err(problems.at(
                     tokens,
                     i,
                     "expected parameter name for function-like alias",
                 ));
-            }
+            };
 
-            entry.params.push(tokens[i].str().expect("parameter name"));
+            entry.params.push(parameter);
             i += 1;
 
             if tokens[i].token != ch(b',') {
@@ -169,13 +168,11 @@ fn splice_include(
 ) -> Result<usize> {
     let at = begin + 2;
 
-    if tokens[at].token != TK_STRING {
+    let Some(path) = tokens[at].string() else {
         return Err(problems.at(tokens, at, "expected string after $include"));
-    }
+    };
 
-    let path = strings
-        .get(tokens[at].str().expect("include path"))
-        .to_vec();
+    let path = strings.get(path).to_vec();
 
     let Some((mut included, included_macros)) = include(&path, strings)? else {
         return Err(problems.at(tokens, at, "cannot open file for $include"));

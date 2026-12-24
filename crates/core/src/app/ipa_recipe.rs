@@ -11,10 +11,13 @@ use zip::{CompressionMethod, ZipWriter};
 use crate::support::files::is_contained_relative;
 
 pub const EXTENSION: &str = "-recipe";
+pub const SIGNATURE_EXTENSION: &str = ".sig";
+pub const SIGNATURE_LIMIT: usize = 1 << 10;
 pub const PAGE_SIZE: usize = 4096;
 pub const DIGEST_SIZE: usize = 32;
 pub const SIZE_LIMIT: usize = 16 << 20;
 const SCHEMA: u32 = 1;
+const SIGNED_HEADER: &str = "astral-ipa-recipe-v1";
 const COMPRESSION_LEVEL: i32 = 19;
 const FAST_DEFLATE: i64 = 1;
 const MERGED_GAP: u64 = 64 << 10;
@@ -58,9 +61,17 @@ pub struct Recipe {
     pub entries: Vec<Entry>,
 }
 
+/// What the signature of a recipe covers: the name of the IPA it describes, and its bytes.
+pub fn signed_message(file_name: &str, recipe: &[u8]) -> Vec<u8> {
+    let mut message = format!("{SIGNED_HEADER}\n{file_name}\n").into_bytes();
+    message.extend_from_slice(recipe);
+    message
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     Download,
+    Unsigned,
     Changed,
     Space,
     Stopped,
@@ -166,6 +177,23 @@ impl Recipe {
         let bytes = postcard::to_stdvec(&(SCHEMA, self)).map_err(|error| error.to_string())?;
 
         zstd::bulk::compress(&bytes, COMPRESSION_LEVEL).map_err(|error| error.to_string())
+    }
+
+    /// Reads a recipe only when astral's key signed it for this very file, so neither a changed recipe nor
+    /// one of another release is followed.
+    pub fn decode_signed(
+        public_key: &str,
+        file_name: &str,
+        bytes: &[u8],
+        signature: &[u8],
+    ) -> Option<Recipe> {
+        crate::plugins::signatures::verify(
+            public_key.as_bytes(),
+            &signed_message(file_name, bytes),
+            signature,
+        )
+        .then(|| Recipe::decode(bytes))
+        .flatten()
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Recipe> {

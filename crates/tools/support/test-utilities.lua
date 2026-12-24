@@ -81,9 +81,39 @@ local function lru(capacity)
 	return cache
 end
 
-return function(text)
+local function current(namespace)
+	return setmetatable({}, {
+		__index = function(_, name)
+			return astral[namespace][name]
+		end,
+	})
+end
+
+local function prelude_lookup(load_prelude)
+	local lookup
+
+	return function(options)
+		if not lookup then
+			local host = {
+				settings = {},
+				ui = {},
+				discord = {},
+				enums = astral.enums,
+				time = current("time"),
+				log = function(...)
+					return astral.log(...)
+				end,
+			}
+			load_prelude(setmetatable({ astral = host }, { __index = _G }))
+			lookup = host.cache.lookup
+		end
+		return lookup(options)
+	end
+end
+
+return function(text, load_prelude)
 	local utilities = {
-		cache = { lru = lru },
+		cache = { lru = lru, lookup = load_prelude and prelude_lookup(load_prelude) },
 		text = text or code_point_text,
 	}
 
