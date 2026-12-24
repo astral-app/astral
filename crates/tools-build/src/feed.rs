@@ -311,7 +311,10 @@ fn write_feed(
 
     let rendered = serde_json::to_string_pretty(&source).map_err(|error| error.to_string())?;
 
-    std::fs::write(&path, rendered + "\n").map_err(|error| format!("{name}: {error}"))
+    path.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, rendered + "\n"))
+        .map_err(|error| format!("{name}: {error}"))
 }
 
 fn read_build(ipa: &str, folder: &str) -> Result<Build, String> {
