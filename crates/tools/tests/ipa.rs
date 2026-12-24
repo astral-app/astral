@@ -304,6 +304,53 @@ fn manifest_records_source_and_astral_extensions() {
 }
 
 #[test]
+fn leaves_out_only_the_push_extension() {
+    let directory = temporary("push-extension");
+    let ipa = directory.0.join("Discord.ipa");
+    let mut entries = vec![(
+        entry("Info.plist"),
+        plist(&[(
+            "CFBundleIdentifier",
+            Value::String("com.hammerandchisel.discord".into()),
+        )]),
+    )];
+
+    for name in ["Share", "NotificationService"] {
+        entries.push((
+            entry(&format!("PlugIns/{name}.appex/Info.plist")),
+            extension_info(&format!("com.hammerandchisel.discord.{name}"), name),
+        ));
+        entries.push((
+            entry(&format!("PlugIns/{name}.appex/{name}")),
+            bundle_binary(),
+        ));
+    }
+
+    let borrowed: Vec<(&str, Vec<u8>)> = entries
+        .iter()
+        .map(|(name, data)| (name.as_str(), data.clone()))
+        .collect();
+    write_zip(&ipa, &borrowed);
+    let kept = groups::drop_push_extension(&ipa).expect("dropped");
+
+    assert_eq!(
+        read_zip(&ipa).keys().cloned().collect::<Vec<_>>(),
+        [
+            entry("Info.plist"),
+            entry("PlugIns/Share.appex/Info.plist"),
+            entry("PlugIns/Share.appex/Share"),
+        ]
+    );
+    let manifest =
+        groups::extension_manifest(&kept, &groups::REQUIRED_EXTENSIONS).expect("manifest");
+    assert!(
+        !String::from_utf8(manifest)
+            .expect("utf-8")
+            .contains("NotificationService")
+    );
+}
+
+#[test]
 fn signed_app_reports_missing_manifest_extensions() {
     let directory = temporary("signed-manifest");
     let app = &directory.0;

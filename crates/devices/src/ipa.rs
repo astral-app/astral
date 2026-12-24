@@ -510,11 +510,12 @@ fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), Strin
         build_suffix,
     } = *source;
     let work = repo::scratch()?;
-    let source_entries = archive::entries(ipa)?;
     let bundle = work.0.join("astral.bundle");
     stage::stage_resources(&bundle)?;
     let built = work.0.join("astral.ipa");
     files::copy(ipa, &built)?;
+    let source_entries = groups::drop_push_extension(&built)
+        .map_err(|error| format!("removing the push extension failed: {error}"))?;
     open_phoenix_access(&built)?;
 
     if slim {

@@ -46,7 +46,8 @@ const BANNED: RouteError = {
 
 const APP_ID_LIMIT: RouteError = {
 	shown: '“You may only register 10 App IDs every 7 days”',
-	meaning: 'A limit on free Apple Accounts. Wait until the oldest App ID expires.',
+	meaning:
+		'A limit on free Apple Accounts. astral uses five: one for the app and one for each of its four extensions. Wait until the oldest App ID expires.',
 };
 
 const ALTSTORE_ERRORS: RouteError[] = [
