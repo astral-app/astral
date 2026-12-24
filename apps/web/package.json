@@ -30,6 +30,9 @@
 		"@tanstack/solid-start": "2.0.0-rc.12",
 		"@ui-sdk/core": "0.1.0-beta.26",
 		"@ui-sdk/solid": "0.1.0-beta.26",
+		"@yume-chan/adb": "2.6.4",
+		"@yume-chan/adb-credential-web": "2.1.0",
+		"@yume-chan/adb-daemon-webusb": "2.3.2",
 		"loro-crdt": "^1.21.2",
 		"solid-js": "^2"
 	},
