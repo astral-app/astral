@@ -310,7 +310,8 @@ fn intake_request(method: &str, path: &str, body: Option<String>) -> Option<Valu
 }
 
 fn send(report: &Value) -> Option<Option<Value>> {
-    let answer = intake_request("POST", "/v1/reports", Some(report.to_string()))?;
+    let shared = crate::diagnostics::reports::shareable(report);
+    let answer = intake_request("POST", "/v1/reports", Some(shared.to_string()))?;
     let fingerprint = text(report, "fingerprint");
     let issue = answer
         .get("issue")
@@ -428,6 +429,7 @@ pub fn open_report(index: usize) {
 }
 
 fn share_report(report: &Value) {
+    let report = &crate::diagnostics::reports::shareable(report);
     let mut content = report_text(report, "title");
 
     if content.is_empty() {
@@ -669,15 +671,18 @@ pub fn record_diagnostics(payload: &Value) -> usize {
             };
 
             let detail = sanitize(stack.as_bytes());
+            let signature = crate::diagnostics::metrickit::signature(diagnostic)
+                .unwrap_or_else(|| detail.clone());
             let first_line = detail.lines().next().unwrap_or_default().to_owned();
             let now = std::time::UNIX_EPOCH
                 .elapsed()
                 .map_or(0.0, |elapsed| elapsed.as_secs_f64());
             let added = crate::diagnostics::reports::add(&json!({
                 "kind": kind.name(),
+                "exit": format!("{}:{}", kind.name(), crate::diagnostics::reports::fingerprint(&detail)),
                 "time": now,
                 "title": format!("{}: {first_line}", kind.title()),
-                "fingerprint": crate::diagnostics::reports::fingerprint(&detail),
+                "fingerprint": crate::diagnostics::reports::fingerprint(&format!("{}:{signature}", kind.name())),
                 "detail": detail,
                 "environment": report_environment(),
             }));
