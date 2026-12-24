@@ -25,7 +25,7 @@ import { History } from './history';
 import { erasePackFiles, readPackFiles, writePackFiles } from './pack-store';
 import { listing, MAIN_FILE, pathProblem, pluginFiles, type PluginFiles } from './plugin-files';
 import { kindOf, Projects, type NewAddon, type OpenAddon, type SavedAddon } from './projects';
-import { readRemix, type Remix } from './remix';
+import { loadRemix, takeRemixId } from './remix';
 
 const BLANK_PLUGIN = `astral.toasts.success("Hello", { content = "My plugin is running." })\n`;
 const SIDEBAR_KEY = 'astral.playground.sidebar';
@@ -33,7 +33,13 @@ const OLD_THEME_KEY = 'astral.playground.theme';
 const SIDEBAR_MIN_WIDTH = 1180;
 const AUTOSAVE_MS = 500;
 
-export type NewAddonAnswer = { kind: AddonKind; name: string; project: string; start?: string };
+export type NewAddonAnswer = {
+	kind: AddonKind;
+	name: string;
+	project: string;
+	start?: string;
+	remix?: string;
+};
 export type NewAddonRequest = { kind?: AddonKind; project?: string; start?: string };
 
 function readSidebar(): boolean {
@@ -185,12 +191,12 @@ export class Workspace {
 
 	private async showFirst() {
 		const shared = await readShared();
-		const remix = await readRemix();
+		const remix = await this.readRemix(takeRemixId());
 		const kind = this.takeRequestedKind();
 		const open = this.projects.open;
 
 		if (remix) {
-			await this.remix(remix);
+			await this.add(this.projects.home().id, remix);
 		} else if (shared) {
 			await this.showShared(shared);
 		} else if (kind && isVisual(kind)) {
@@ -546,12 +552,27 @@ export class Workspace {
 		this.markSaved();
 	}
 
-	/**
-	 * Copies a marketplace plugin into the open project, keeping its authors, and opens it.
-	 * @param remix The plugin's name, authors and code.
-	 */
-	async remix(remix: Remix) {
-		await this.add(this.projects.home().id, { kind: 'plugin', files: [], ...remix });
+	private async readRemix(id: string | undefined): Promise<AddonContent | undefined> {
+		if (!id) {
+			return undefined;
+		}
+
+		try {
+			const remix = await loadRemix(id);
+
+			if (!remix) {
+				await this.dialogs.notify(
+					"Couldn't remix that addon",
+					`The studio can't copy ${id}.`,
+				);
+			}
+
+			return remix;
+		} catch (failure) {
+			await this.dialogs.notify("Couldn't remix that addon", messageOf(failure));
+
+			return undefined;
+		}
 	}
 
 	private async add(project: string, content: ImportedAddon & Pick<NewAddon, 'lesson'>) {
@@ -564,12 +585,26 @@ export class Workspace {
 
 	/**
 	 * Makes the addon the New addon dialog asked for and opens it.
-	 * @param answer Its kind, name, project, and the example or theme it starts from.
+	 * @param answer Its kind, name, project, and the example, theme or marketplace addon it starts from.
 	 */
 	async create(answer: NewAddonAnswer) {
 		this.creating = null;
 
-		const { kind, name, project, start } = answer;
+		const { kind, name, project, start, remix } = answer;
+
+		if (remix) {
+			const copy = await this.readRemix(remix);
+
+			if (copy) {
+				await this.add(project, {
+					...copy,
+					name,
+					source: renamedSource(copy.kind, copy.source, name),
+				});
+			}
+
+			return;
+		}
 
 		if (!isVisual(kind)) {
 			const source = (start && examples[start]) || BLANK_PLUGIN;

@@ -48,14 +48,21 @@ function withAssetImports(data: string): string {
 	return `${imports}\nexport const addons = ${body};\n`;
 }
 
-type Remixes = Record<string, unknown>;
+type Remixes = Record<string, { kind: string; name: string; description?: string }>;
 
 function remixLoaders(remixes: Remixes): string {
 	const loaders = Object.keys(remixes).map(
 		(id) => `${JSON.stringify(id)}: () => import(${JSON.stringify(`${remixId}/${id}`)})`,
 	);
 
-	return `export const remixes = {\n${loaders.join(',\n')}\n};\n`;
+	const listed = Object.entries(remixes).map(([id, { kind, name, description }]) => ({
+		id,
+		kind,
+		name,
+		description,
+	}));
+
+	return `export const listed = ${JSON.stringify(listed)};\nexport const remixes = {\n${loaders.join(',\n')}\n};\n`;
 }
 
 /**

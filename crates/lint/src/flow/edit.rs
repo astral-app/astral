@@ -152,6 +152,28 @@ fn list<'a>(tree: &'a mut Value, pointer: &str) -> Result<&'a mut Vec<Value>, St
         .ok_or_else(|| format!("{pointer}: not a list"))
 }
 
+fn is_return(statement: &Value) -> bool {
+    statement["kind"] == "return"
+}
+
+fn end_with_return(statements: &mut Vec<Value>) -> Result<(), String> {
+    let mut returns = (0..statements.len()).filter(|index| is_return(&statements[*index]));
+    let first = returns.next();
+
+    if returns.next().is_some() {
+        return Err(
+            "These steps already finish with a result, and they can only do that once.".into(),
+        );
+    }
+
+    if let Some(at) = first {
+        let last = statements.remove(at);
+        statements.push(last);
+    }
+
+    Ok(())
+}
+
 fn forget_spans(tree: &mut Value, pointer: &str) {
     let parts: Vec<&str> = pointer.split('/').collect();
 
@@ -185,6 +207,7 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             let target = list(tree, &format!("{block}/statements"))?;
             let at = (*index).min(target.len());
             target.splice(at..at, added);
+            end_with_return(target)?;
             forget_spans(tree, block);
         }
         Edit::Field { pointer, lua } => {
@@ -256,6 +279,7 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             let target = list(tree, &destination)?;
             let at = at.min(target.len());
             target.insert(at, moved);
+            end_with_return(target)?;
             forget_spans(tree, &block);
         }
         Edit::Replace { pointer, lua } => {
@@ -268,6 +292,7 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             }
 
             items.splice(index..=index, added);
+            end_with_return(items)?;
             forget_spans(tree, parent);
         }
         Edit::Otherwise { pointer } => {

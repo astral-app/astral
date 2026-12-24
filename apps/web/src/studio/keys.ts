@@ -3,6 +3,8 @@ export const KEYS = {
 	run: 'Mod+Enter',
 	save: 'Mod+S',
 	format: 'Mod+Shift+F',
+	undo: 'Mod+Z',
+	redo: 'Mod+Shift+Z',
 	console: 'Mod+J',
 	sidebar: 'Mod+B',
 	project: 'Mod+,',

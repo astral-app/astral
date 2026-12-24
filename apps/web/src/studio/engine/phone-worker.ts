@@ -93,6 +93,8 @@ const FIRST_SCREEN = 'flow';
 const MOVING_MS = 8;
 const LONGEST_SLEEP_MS = 60_000;
 const SAVE_AFTER_MS = 750;
+const PANIC = /panicked at /;
+const PANIC_LINES = 2;
 
 const files = new Directory(new Map());
 const encoder = new TextEncoder();
@@ -106,6 +108,7 @@ let kept: PhoneFrame[] = [];
 let unread: PhoneFrame[] = [];
 let mailbox: FrameMailbox | undefined;
 let drawing = false;
+let panicked: string[] | undefined;
 let diskKey: string | undefined;
 let disk: PhoneDisk = new Map();
 let saving: ReturnType<typeof setTimeout> | undefined;
@@ -411,7 +414,7 @@ function tick() {
 			alarm = setTimeout(tick, Math.min(LONGEST_SLEEP_MS, Math.max(MOVING_MS, next)));
 		}
 	} catch (error) {
-		post({ event: 'stopped', reason: (error as Error).message });
+		post({ event: 'stopped', reason: crashReason(error as Error) });
 	}
 }
 
@@ -460,8 +463,26 @@ function bootKey(identity: string, boot: PhoneBoot): Promise<string> {
 	]);
 }
 
+function heard(line: string) {
+	if (PANIC.test(line)) {
+		panicked = [];
+	}
+
+	if (panicked && panicked.length < PANIC_LINES) {
+		panicked.push(line.trim());
+	}
+
+	post({ event: 'line', line });
+}
+
+function crashReason(error: Error): string {
+	return panicked?.join(' ') || error.message;
+}
+
 function makeEngine(module: WebAssembly.Module, resume?: Resume): Promise<Pluto> {
-	return createPluto(module, (line) => post({ event: 'line', line }), files, answer, resume);
+	panicked = undefined;
+
+	return createPluto(module, heard, files, answer, resume);
 }
 
 async function resumeFrom(key: string, module: WebAssembly.Module): Promise<JsonValue | undefined> {
@@ -655,5 +676,11 @@ self.addEventListener('message', ({ data }: MessageEvent<PhoneRequest>) => {
 			post({ id: data.id, value });
 			tick();
 		})
-		.catch((error: Error) => post({ id: data.id, error: error.message }));
+		.catch((error: Error) => {
+			post({ id: data.id, error: error.message });
+
+			if (error instanceof WebAssembly.RuntimeError) {
+				post({ event: 'stopped', reason: crashReason(error) });
+			}
+		});
 });

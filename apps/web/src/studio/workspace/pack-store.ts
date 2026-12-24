@@ -2,6 +2,7 @@ import type { AddonFile } from './addon-files';
 import { eraseStored, readStored, writeStored } from './opfs-store';
 
 const PREFIX = 'astral.playground.files.';
+const written = new Map<string, AddonFile[]>();
 
 function toBase64(bytes: Uint8Array): string {
 	let binary = '';
@@ -23,6 +24,12 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
  * @returns The files by their path in the pack, none when the pack was made in another browser.
  */
 export async function readPackFiles(addon: string): Promise<AddonFile[]> {
+	const fresh = written.get(addon);
+
+	if (fresh) {
+		return [...fresh];
+	}
+
 	const text = await readStored(`${PREFIX}${addon}`);
 
 	try {
@@ -40,6 +47,7 @@ export async function readPackFiles(addon: string): Promise<AddonFile[]> {
  * @param files The files by their path in the pack.
  */
 export function writePackFiles(addon: string, files: AddonFile[]) {
+	written.set(addon, [...files]);
 	writeStored(
 		`${PREFIX}${addon}`,
 		JSON.stringify(Object.fromEntries(files.map((file) => [file.name, toBase64(file.bytes)]))),
@@ -51,5 +59,6 @@ export function writePackFiles(addon: string, files: AddonFile[]) {
  * @param addon The addon's id.
  */
 export function erasePackFiles(addon: string) {
+	written.delete(addon);
 	eraseStored(`${PREFIX}${addon}`);
 }

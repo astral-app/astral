@@ -239,6 +239,67 @@
 	flex: none;
 }
 
+.undo-controls {
+	display: flex;
+	flex: none;
+	gap: 2px;
+}
+
+.undo-controls .pg-icon-button:disabled {
+	opacity: 0.35;
+}
+
+.undo-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 280px;
+	max-height: 320px;
+	padding: 6px;
+	overflow: auto;
+	border-radius: var(--r-md);
+	background: var(--pop-bg);
+	color: var(--fg);
+	box-shadow: var(--sh-pop);
+	font: var(--pg-meta);
+	outline: none;
+}
+
+.undo-step {
+	display: flex;
+	flex: none;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--s-2);
+	padding: 7px 10px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--fg);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.undo-step:hover {
+	background: oklch(from var(--accent) l c h / 0.14);
+}
+
+.undo-step[aria-current] {
+	background: oklch(from var(--accent) l c h / 0.22);
+}
+
+.undo-step[data-undone] {
+	color: var(--fg-2);
+	opacity: 0.7;
+}
+
+.undo-step time {
+	flex: none;
+	color: var(--fg-2);
+	font-size: 12px;
+}
+
 .pane-title {
 	margin: 0;
 	padding: 0 12px;

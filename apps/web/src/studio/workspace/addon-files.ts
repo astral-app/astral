@@ -256,7 +256,7 @@ export function addonsIn(files: AddonFile[], fallback: string): AddonContent[] {
 						name: nameIn(table, folderName(folder)),
 						source,
 						files: own.filter((entry) =>
-							/^(icons|fonts|emoji|animated)\//.test(entry.name),
+							/^(icons|fonts|emoji|animated|sounds)\//.test(entry.name),
 						),
 						authors: authorsIn(table),
 					},

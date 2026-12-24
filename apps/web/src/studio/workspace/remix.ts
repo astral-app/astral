@@ -1,14 +1,56 @@
-import type { Author } from '~/addons/types';
+import { addonsIn, type AddonContent, type AddonFile } from './addon-files';
+import { pluginFiles } from './plugin-files';
 
-import { pluginFiles, type PluginFiles } from './plugin-files';
+const CATALOG = import.meta.env.DEV ? 'https://astral.llc/catalog/' : '/catalog/';
+const AT_ONCE = 16;
 
-export type Remix = { name: string; authors: Author[]; source: string; modules?: PluginFiles };
+async function catalogFile(base: string, name: string): Promise<AddonFile> {
+	const response = await fetch(`${CATALOG}${base}${name}`);
+
+	if (!response.ok) {
+		throw new Error(`The catalog didn't send ${name} (${response.status}).`);
+	}
+
+	return { name, bytes: new Uint8Array(await response.arrayBuffer()) };
+}
+
+async function catalogFiles(base: string, names: string[]): Promise<AddonFile[]> {
+	const files: AddonFile[] = [];
+
+	for (let start = 0; start < names.length; start += AT_ONCE) {
+		const batch = names.slice(start, start + AT_ONCE);
+
+		files.push(...(await Promise.all(batch.map((name) => catalogFile(base, name)))));
+	}
+
+	return files;
+}
 
 /**
- * Reads the marketplace plugin named by `?remix=<id>`, then drops the parameter so a reload doesn't copy it again.
- * @returns The plugin to copy, or nothing.
+ * Reads an addon from the marketplace so the studio can make a copy of it.
+ * @param id The addon's id.
+ * @returns The addon with its authors, or nothing when it can't be copied.
  */
-export async function readRemix(): Promise<Remix | undefined> {
+export async function loadRemix(id: string): Promise<AddonContent | undefined> {
+	const { remixes } = await import('virtual:astral-addons/remix');
+	const remix = (await remixes[id]?.())?.remix;
+
+	if (!remix) {
+		return undefined;
+	}
+
+	if ('files' in remix) {
+		return addonsIn(await catalogFiles(remix.base, remix.files), remix.name)[0];
+	}
+
+	return { ...remix, files: [], modules: pluginFiles(remix.modules) };
+}
+
+/**
+ * Takes the marketplace addon named by `?remix=<id>` out of the address, so a reload doesn't copy it again.
+ * @returns The addon's id, or nothing.
+ */
+export function takeRemixId(): string | undefined {
 	const url = new URL(location.href);
 	const id = url.searchParams.get('remix');
 
@@ -19,9 +61,5 @@ export async function readRemix(): Promise<Remix | undefined> {
 	url.searchParams.delete('remix');
 	history.replaceState(history.state, '', url);
 
-	const { remixes } = await import('virtual:astral-addons/remix');
-
-	const loaded = await remixes[id]?.();
-
-	return loaded && { ...loaded.remix, modules: pluginFiles(loaded.remix.modules) };
+	return id;
 }

@@ -78,6 +78,8 @@ fn folder_of(kind: &str, entry: &Value) -> PathBuf {
 
 const REMIX_FOLDERS: [&str; 3] = ["lib", "i18n", "tests"];
 const REMIX_SETTINGS: &str = "settings.toml";
+const REMIX_LARGEST_PACK: u64 = 20 * 1024 * 1024;
+const SIGNATURE: &str = "signature";
 
 fn text_files(path: &Path, prefix: &str, found: &mut Map<String, Value>) {
     for entry in std::fs::read_dir(path)
@@ -138,6 +140,80 @@ fn remix_source(kind: &str, path: &Path) -> Option<String> {
         .flatten()
 }
 
+fn files_under(path: &Path, prefix: &str, found: &mut Vec<String>) {
+    for entry in std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+    {
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+
+        if entry.path().is_dir() {
+            files_under(&entry.path(), &format!("{name}/"), found);
+        } else if name != SIGNATURE {
+            found.push(name);
+        }
+    }
+}
+
+fn folder_size(path: &Path) -> u64 {
+    std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| {
+            if entry.path().is_dir() {
+                folder_size(&entry.path())
+            } else {
+                entry.metadata().map_or(0, |metadata| metadata.len())
+            }
+        })
+        .sum()
+}
+
+fn remix_pack_files(kind: &str, path: &Path) -> Option<Vec<String>> {
+    let is_pack = kind.ends_with("-pack");
+
+    if !is_pack || folder_size(path) > REMIX_LARGEST_PACK {
+        return None;
+    }
+
+    let mut files = Vec::new();
+    files_under(path, "", &mut files);
+    files.sort();
+
+    (!files.is_empty()).then_some(files)
+}
+
+fn remix_theme(kind: &str, path: &Path) -> Option<String> {
+    (kind == "theme")
+        .then(|| std::fs::read_to_string(path).ok())
+        .flatten()
+}
+
+fn remix(kind: &str, entry: &Value, path: &Path) -> Option<Value> {
+    let mut remix = json!({
+        "kind": kind,
+        "name": entry["name"],
+        "description": entry["description"],
+    });
+
+    if let Some(source) = remix_source(kind, path) {
+        let manifest = read_toml(&path.join("manifest.toml"));
+        remix["authors"] = authors(entry, &manifest);
+        remix["source"] = json!(source);
+        remix["modules"] = Value::Object(remix_modules(path));
+    } else if let Some(source) = remix_theme(kind, path) {
+        remix["authors"] = authors(entry, &read_toml(path));
+        remix["source"] = json!(source);
+    } else {
+        remix["files"] = json!(remix_pack_files(kind, path)?);
+        remix["base"] = entry["base"].clone();
+    }
+
+    Some(remix)
+}
+
 fn catalog() -> Value {
     read_toml(&packages().join("catalog").join("index.toml"))
 }
@@ -162,18 +238,12 @@ pub fn remixes() -> Value {
     let catalog = catalog();
     let mut remixes = Map::new();
 
-    for entry in entries(&catalog, "plugins") {
-        let path = folder_of("plugin", entry);
-
-        let Some(source) = remix_source("plugin", &path) else {
-            continue;
-        };
-
-        let manifest = read_toml(&path.join("manifest.toml"));
-        remixes.insert(
-            text(entry, "id").unwrap_or_default().to_owned(),
-            json!({ "name": entry["name"], "authors": authors(entry, &manifest), "source": source, "modules": remix_modules(&path) }),
-        );
+    for (section, kind) in SECTIONS {
+        for entry in entries(&catalog, section) {
+            if let Some(remix) = remix(kind, entry, &folder_of(kind, entry)) {
+                remixes.insert(text(entry, "id").unwrap_or_default().to_owned(), remix);
+            }
+        }
     }
 
     Value::Object(remixes)
@@ -616,7 +686,7 @@ fn addon(kind: &str, section: &str, entry: &Value, permission_strings: &Value) -
         "platforms": if ios_only { json!(["iOS"]) } else { json!(["iOS", "Android"]) },
         "size": shipped_size(&path),
         "source": format!("{GITHUB}/tree/main/{relative}"),
-        "remixable": remix_source(kind, &path).is_some(),
+        "remixable": remix(kind, entry, &path).is_some(),
         "updated": recent.first().and_then(|release| release.get("date")),
         "created": created,
         "releases": recent,
@@ -742,6 +812,21 @@ mod tests {
         assert_eq!(remix_source("plugin", &folder), None);
 
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn every_theme_and_small_pack_can_be_remixed() {
+        let remixes = remixes();
+
+        assert_eq!(remixes["ember"]["kind"], "theme");
+        assert!(text(&remixes["ember"], "source").is_some());
+        assert_eq!(remixes["chimes"]["base"], "sound-packs/chimes/");
+
+        let sounds = remixes["chimes"]["files"].as_array().unwrap();
+        assert!(sounds.contains(&json!("manifest.toml")));
+        assert!(!sounds.contains(&json!(SIGNATURE)));
+        assert!(remixes.get("fluent").is_none());
+        assert!(remixes.get("campfire").is_none());
     }
 
     #[test]
