@@ -80,7 +80,12 @@ fn an_unchanged_dependency_list_is_not_written_again() {
         .open(&file)
         .and_then(|list| list.set_modified(old))
         .expect("age the list");
-    let modified = || file.metadata().and_then(|list| list.modified()).expect("time");
+
+    let modified = || {
+        file.metadata()
+            .and_then(|list| list.modified())
+            .expect("time")
+    };
 
     astral_tools::files::write_if_changed(&file, b"one").expect("same content");
     assert_eq!(modified(), old);

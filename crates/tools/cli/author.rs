@@ -169,9 +169,11 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         "create" => create(rest),
         "test" => test(rest),
         "lint" => lint(rest),
-        "lsp" => {
-            crate::lsp::run_with_commands(rest, crate::repo::version(), Some(crate::editor::command))
-        }
+        "lsp" => crate::lsp::run_with_commands(
+            rest,
+            crate::repo::version(),
+            Some(crate::editor::command),
+        ),
         "dap" => crate::dap::run(),
         "editor" => crate::editor::run(rest),
         "keygen" | "sign" | "link" => {
