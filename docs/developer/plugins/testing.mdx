@@ -1,6 +1,6 @@
 ---
 title: 'Testing'
-description: 'Run plugin tests against a mocked astral API.'
+description: 'Run plugin tests on a simulated phone or against a mocked astral API.'
 icon: 'check'
 ---
 
@@ -18,6 +18,36 @@ dofile(arg[1])
 assert(#toasts == 1, "shows one toast on start")
 print("my-plugin ok")
 ```
+
+## Tests on a simulated phone
+
+A mock answers whatever the test tells it to, so it can't notice that astral behaves differently. For anything that sends, holds or changes requests and messages, write the test in `tests/phone/` instead: `astral-dev test` starts your plugin in the real addon system on a simulated phone, with a Discord that keeps messages, slowmode and permissions. The script runs outside your plugin and uses the `phone` table.
+
+```lua tests/phone/my-plugin-test.lua
+phone.set("greeting", "hi")
+local sent = phone.send("hello"):wait()
+assert(sent.status == 200)
+assert(phone.sent().content == "hi, hello", "adds the greeting")
+
+phone.hears("ping")
+phone.wait("the answer", || -> phone.sent().content == "pong")
+```
+
+| Call | What it does |
+| --- | --- |
+| `phone.send(content, fields?)` | Sends a message as Discord would |
+| `phone.request(method, route, body?)` | Makes any other request |
+| `exchange:wait()`, `:held()`, `:answer()` | On what those two return: wait for `{ status, body }`, or ask whether the plugin still holds it |
+| `phone.hears(content, fields?)` | Lets someone else write |
+| `phone.act(command)`, `phone.gateway(kind, data)` | Does something else as a person, or delivers a raw event |
+| `phone.change_channel(fields)` | Changes the open channel, for example `{ rate_limit_per_user = 2 }` for slowmode |
+| `phone.messages()`, `phone.sent()` | Reads what reached Discord |
+| `phone.received(id)` | Reads what the app was given after your hooks |
+| `phone.shows(text)`, `phone.press(label)` | Looks at and presses what is on screen |
+| `phone.set(key, value)` | Changes one of your settings |
+| `phone.wait(what, check)` | Waits up to 15 seconds for `check` to return something |
+
+Both kinds of test can live in one plugin. `tests/*.lua` files keep using mocks.
 
 ## Properties
 

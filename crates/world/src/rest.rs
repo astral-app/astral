@@ -205,7 +205,9 @@ impl World {
             return limited(wait, GLOBAL);
         }
 
-        let allowance = self.spend(method, &call.path);
+        let allowance = (!self.unhurried)
+            .then(|| self.spend(method, &call.path))
+            .flatten();
 
         let mut response = match &allowance {
             Some(allowance) if allowance.refused => limited(allowance.wait_ms, "user"),
@@ -1037,9 +1039,14 @@ impl World {
         }
 
         limits::channel(body, &found["type"])?;
+
+        Ok(self.change_channel(channel, found, body))
+    }
+
+    pub fn change_channel(&mut self, channel: &str, found: &Value, fields: &Value) -> Value {
         let mut changed = found.clone();
 
-        for (name, value) in body.as_object().into_iter().flatten() {
+        for (name, value) in fields.as_object().into_iter().flatten() {
             if is_thread(found)
                 && ["archived", "locked", "auto_archive_duration"].contains(&name.as_str())
             {
@@ -1059,7 +1066,7 @@ impl World {
 
         self.emit(event, changed.clone());
 
-        Ok(changed)
+        changed
     }
 
     fn delete_channel(&mut self, channel: &str, found: &Value) -> Answer {

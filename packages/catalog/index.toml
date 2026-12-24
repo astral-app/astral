@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.57.0"
 published = "0.57.0"
-sequence = 84
+sequence = 85
 
 [compatibility]
 passive = []
@@ -3048,5 +3048,16 @@ description = "Soft bell chimes for messages, mute, deafen, push to talk, voice 
 base = "sound-packs/chimes/"
 
 [[sound-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[bundles]]
+id = "campfire"
+name = "Campfire"
+version = "0.0.1"
+description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
+base = "bundles/campfire/"
+
+[[bundles.authors]]
 name = "adrian"
 id = "224617799434108928"

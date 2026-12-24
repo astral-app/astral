@@ -1537,7 +1537,12 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
     let mut transformed = content.to_owned();
     let mut changed_by: Option<String> = None;
 
-    for plugin in having(|plugin| !plugin.outgoing_message_transforms.is_empty()) {
+    let runs_there = |plugin: &Plugin| {
+        !plugin.outgoing_message_transforms.is_empty()
+            && super::scopes::allows_id(plugin.identifier(), channel)
+    };
+
+    for plugin in having(runs_there) {
         let Some(_held) = plugin_turn(plugin) else {
             continue;
         };
@@ -1645,14 +1650,16 @@ pub fn composer_styles(text: &[u8]) -> Value {
         return Value::Array(result);
     }
 
-    let channel = match crate::wire::ids::current_channel() {
-        0 => String::new(),
-        id => id.to_string(),
-    };
-
+    let open = crate::wire::ids::current_channel();
+    let channel = crate::host::hooks::snowflake(open);
     let guild = crate::host::hooks::guild_of(&channel);
 
-    for plugin in having(|plugin| !plugin.composer_decorators.is_empty()) {
+    let runs_there = |plugin: &Plugin| {
+        !plugin.composer_decorators.is_empty()
+            && super::scopes::allows_channel(plugin.identifier(), open)
+    };
+
+    for plugin in having(runs_there) {
         let Some(_held) = plugin_turn(plugin) else {
             continue;
         };
