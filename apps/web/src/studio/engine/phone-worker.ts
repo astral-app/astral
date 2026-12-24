@@ -46,6 +46,7 @@ export type PhoneBoot = {
 	disk?: string;
 	/** Whether the phone only reads the disk and never reaches a real server, as it stands in for another. */
 	standsIn?: boolean;
+	isolated?: boolean;
 	session: string | null;
 	/** The phone's connection from its first moment on, online by default. */
 	network?: NetworkName;
@@ -347,10 +348,14 @@ function fetchScreen(name: string): Promise<void> {
 	return loading;
 }
 
-function connect(network: NetworkName) {
-	connectAs(network);
+let isolated = false;
 
-	if (network === 'offline') {
+function connect(network: NetworkName) {
+	const reach = isolated ? 'offline' : network;
+
+	connectAs(reach);
+
+	if (reach === 'offline') {
 		running.forEach((control) => control.abort(LOST_CONNECTION));
 		cutSockets();
 	}
@@ -499,8 +504,9 @@ async function boot(asked: PhoneBoot) {
 
 	mailbox = shared;
 	signIn(session);
-	const network = asked.standsIn ? 'offline' : (asked.network ?? 'online');
+	const network = asked.network ?? 'online';
 
+	isolated = Boolean(asked.standsIn || asked.isolated);
 	connect(network);
 
 	if (key) {
