@@ -1291,7 +1291,7 @@ fn download_shared_file(request: u64, url: &str, name: &str) -> bool {
         return false;
     };
 
-    let folder = std::env::temp_dir()
+    let folder = crate::support::os::temporary_folder()
         .join("astral-shares")
         .join(request.to_string());
     let path = folder.join(name);
