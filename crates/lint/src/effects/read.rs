@@ -156,6 +156,7 @@ pub(crate) fn read(source: &str) -> Unit {
                 .map(|(index, symbol)| (symbol.definition.start, index)),
         )
         .collect();
+
     let mut reader = Reader {
         source,
         symbols,
@@ -176,6 +177,7 @@ pub(crate) fn read(source: &str) -> Unit {
         known: HashMap::new(),
         is_guarded: false,
     };
+
     reader.children(tree.root_node(), 0);
 
     reader.unit
@@ -235,6 +237,7 @@ impl<'s> Reader<'s> {
             "if_statement" | "elseif_statement" | "ternary_expression" => {
                 self.choice(node, "condition", owner);
             }
+            "match_statement" => self.choice(node, "value", owner),
             "binary_expression" if is_choice(node) => self.choice(node, "left", owner),
             "function_call" => self.call(node, owner),
             "type" | "string" | "comment" | "record_declaration" => {}
@@ -340,12 +343,15 @@ impl<'s> Reader<'s> {
         let Some(name) = node.child_by_field_name("name") else {
             return;
         };
+
         let place = self.meaning(name);
         let takes_self = name.kind() == "method_index_expression";
+
         let table = match &place {
             Meaning::Field(table, _) => Some((**table).clone()),
             _ => None,
         };
+
         let slot = Slot::of(&place);
 
         if let Some(table) = table {
@@ -371,6 +377,7 @@ impl<'s> Reader<'s> {
             let Some(name) = member.child_by_field_name("name") else {
                 continue;
             };
+
             let slot = Slot::of(&place).map(|slot| slot.field(self.text(name)));
 
             if member.kind() == "method_declaration" {
@@ -396,6 +403,7 @@ impl<'s> Reader<'s> {
                 .into_iter()
                 .find(|child| child.kind() == kind)
         };
+
         let targets = list("variable_list")
             .map(|list| list.children_by_field_name("name"))
             .unwrap_or_default();
@@ -458,6 +466,7 @@ impl<'s> Reader<'s> {
         ) else {
             return;
         };
+
         let was_guarded = self.is_guarded;
         let is_default = node.children().any(|child| child.kind() == "??=");
         self.is_guarded |= is_default;
@@ -531,6 +540,7 @@ impl<'s> Reader<'s> {
             line: line_at(self.source, name.start_byte()),
             is_guarded: self.is_guarded,
         };
+
         self.unit.functions[owner].calls.push(call);
     }
 
@@ -541,10 +551,12 @@ impl<'s> Reader<'s> {
             let Some(value) = field.child_by_field_name("value") else {
                 continue;
             };
+
             let name = field
                 .child_by_field_name("name")
                 .filter(|_| field.child(0).is_some_and(|first| first.kind() != "["))
                 .map(|name| self.text(name).to_owned());
+
             let meaning = if is_function(value) {
                 Meaning::Function(self.function(value, name.clone(), false))
             } else {
@@ -576,6 +588,7 @@ impl<'s> Reader<'s> {
         let Some(name) = node.child_by_field_name("name") else {
             return Meaning::Unknown(self.shown(node));
         };
+
         let first = node
             .child_by_field_name("arguments")
             .and_then(|arguments| arguments.named_children().first().copied());
@@ -619,9 +632,11 @@ impl<'s> Reader<'s> {
                 let field = node
                     .child_by_field_name("field")
                     .or_else(|| node.child_by_field_name("method"));
+
                 let (Some(table), Some(field)) = (node.child_by_field_name("table"), field) else {
                     return Meaning::Unknown(self.shown(node));
                 };
+
                 let meaning =
                     Meaning::Field(Box::new(self.meaning(table)), self.text(field).to_owned());
                 self.spot(field, &meaning);

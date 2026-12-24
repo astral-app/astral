@@ -22,6 +22,26 @@ type Location = { uri: string; range: Range };
 type Hint = { position: Position; label: string; paddingLeft?: boolean; paddingRight?: boolean };
 type TextEdit = { range: Range; newText: string };
 
+export type Suggestion = { label: string; type: string; detail: string; documentation: string };
+export type Signature = {
+	label: string;
+	documentation: string;
+	parameters: string[];
+	active: number;
+};
+
+const COMPLETION_TYPES: Record<number, string> = {
+	2: 'method',
+	3: 'function',
+	5: 'property',
+	6: 'variable',
+	7: 'class',
+	9: 'namespace',
+	12: 'constant',
+	13: 'enum',
+	14: 'keyword',
+};
+
 type Document = { uri: string; version: number };
 
 let nextId = 1;
@@ -122,6 +142,54 @@ function closed(view: EditorView): void {
 
 function at(view: EditorView, offset = view.state.selection.main.head): JsonObject {
 	return { textDocument: { uri: uriOf(view) }, position: positionAt(view.state.doc, offset) };
+}
+
+function textOf(value: JsonValue | undefined): string {
+	return typeof value === 'string' ? value : '';
+}
+
+/**
+ * What the language server offers at a place in the text.
+ * @param view The editor.
+ * @param offset The place.
+ * @returns The suggestions.
+ */
+export function completionsAt(view: EditorView, offset: number): Suggestion[] {
+	const result = request('textDocument/completion', at(view, offset));
+
+	return (Array.isArray(result) ? result : []).filter(isObject).map((item) => ({
+		label: textOf(item.label),
+		type: COMPLETION_TYPES[Number(item.kind)] ?? 'text',
+		detail: textOf(item.detail),
+		documentation: textOf(item.documentation),
+	}));
+}
+
+/**
+ * The function whose arguments are being written at a place in the text.
+ * @param view The editor.
+ * @param offset The place.
+ * @returns Its parameters and which one is being written.
+ */
+export function signatureAt(view: EditorView, offset: number): Signature | undefined {
+	const result = request('textDocument/signatureHelp', at(view, offset));
+
+	if (!isObject(result) || !Array.isArray(result.signatures)) {
+		return undefined;
+	}
+
+	const [found] = result.signatures;
+
+	if (!isObject(found) || !Array.isArray(found.parameters)) {
+		return undefined;
+	}
+
+	return {
+		label: textOf(found.label),
+		documentation: isObject(found.documentation) ? textOf(found.documentation.value) : '',
+		parameters: found.parameters.filter(isObject).map((parameter) => textOf(parameter.label)),
+		active: Number(result.activeParameter ?? 0),
+	};
 }
 
 function locations(view: EditorView, result: JsonValue | undefined): Location[] {

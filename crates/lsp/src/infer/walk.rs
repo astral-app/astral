@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
-use astral_lint::syntax::concrete::{Node, parse};
+use astral_lint::syntax::concrete::{Node, Tree, parse};
 
 use super::library::{Library, hint};
 use super::model::{Part, Type};
@@ -10,10 +10,34 @@ use crate::analysis::{Analysis, Span, SymbolKind, analyse};
 
 const MOST_ROUNDS: usize = 16;
 const PATIENT_ROUNDS: usize = 8;
+const SUBSCRIBE: &str = "astral.events.on";
+
+const EVENTS: [(&str, &str); 7] = [
+    ("astral.Event.MessageCreate", "astral.MessageEvent"),
+    ("astral.Event.MessageFilter", "astral.MessageEvent"),
+    ("astral.Event.Gateway", "astral.GatewayEvent"),
+    ("astral.Event.GatewaySend", "astral.GatewayFrame"),
+    ("astral.Event.VoiceGatewaySend", "astral.GatewayFrame"),
+    ("astral.Event.VoiceGatewayReceive", "astral.GatewayFrame"),
+    ("astral.Event.VoiceState", "astral.VoiceState"),
+];
+
 const ENDS: [&str; 2] = ["error", "halt"];
+
+const STANDS_ALONE: [&str; 8] = [
+    "identifier",
+    "dot_index_expression",
+    "safe_index_expression",
+    "bracket_index_expression",
+    "function_call",
+    "parenthesized_expression",
+    "string",
+    "interpolated_string",
+];
 
 type Place = (usize, String);
 type Env = HashMap<Place, Type>;
+type Records = HashMap<String, BTreeMap<String, Type>>;
 
 #[derive(Clone, Default, PartialEq)]
 struct Totals {
@@ -42,6 +66,9 @@ struct Walker<'s, 't> {
     open_places: HashSet<Place>,
     open_returns: HashSet<usize>,
     found: Option<Inference>,
+    records: Records,
+    probe: Option<usize>,
+    probed: Option<(usize, Type)>,
 }
 
 fn is_function(node: Node) -> bool {
@@ -158,27 +185,85 @@ fn find_writes(
 
     for child in node.named_children() {
         let is_inside = starts_function && child.field_name() != Some("name");
+
         let function = if is_inside {
             node.start_byte() + 1
         } else {
             function
         };
+
         find_writes(child, symbols, function, declared_in, writes);
     }
 }
 
+/// What the callback of `astral.events.on` gets for the event written as `name`.
+fn event_type(name: &str) -> Option<Type> {
+    EVENTS
+        .iter()
+        .find(|(event, _)| *event == name)
+        .map(|(_, class)| Part::Named((*class).into()).into())
+}
+
+fn collect_records(node: Node, source: &str, records: &mut Records) {
+    let text = |node: Node| source[node.start_byte()..node.end_byte()].to_owned();
+
+    if node.kind() == "record_declaration"
+        && let Some(name) = node.child_by_field_name("name")
+    {
+        let fields = node
+            .children_by_field_name("field")
+            .into_iter()
+            .filter_map(|field| {
+                let name = field.child_by_field_name("name")?;
+                let value = field.child_by_field_name("type")?;
+
+                Some((text(name), hint(&text(value))))
+            })
+            .collect();
+        records.insert(text(name), fields);
+    }
+
+    for child in node.named_children() {
+        collect_records(child, source, records);
+    }
+}
+
+pub fn records(source: &str) -> Records {
+    let mut found = Records::new();
+
+    if source.contains("record") {
+        collect_records(parse(source).root_node(), source, &mut found);
+    }
+
+    found
+}
+
 pub fn infer(source: &str, library: &Library) -> Inference {
     let tree = parse(source);
-    let root = tree.root_node();
 
-    if root.has_error() {
+    if tree.root_node().has_error() {
         return Inference::default();
     }
 
+    walked(source, library, &tree, None).0
+}
+
+pub fn type_at(source: &str, library: &Library, end: usize) -> Option<Type> {
+    walked(source, library, &parse(source), Some(end)).1
+}
+
+fn walked(
+    source: &str,
+    library: &Library,
+    tree: &Tree,
+    probe: Option<usize>,
+) -> (Inference, Option<Type>) {
+    let root = tree.root_node();
     let analysis = analyse(source);
     let symbols = symbols_by_offset(&analysis);
     let mut writes = Writes::default();
     find_writes(root, &symbols, 0, &mut HashMap::new(), &mut writes);
+
     let mut walker = Walker {
         source,
         library,
@@ -194,6 +279,9 @@ pub fn infer(source: &str, library: &Library) -> Inference {
         open_places: HashSet::new(),
         open_returns: HashSet::new(),
         found: None,
+        records: records(source),
+        probe,
+        probed: None,
     };
 
     for round in 0..MOST_ROUNDS {
@@ -202,7 +290,8 @@ pub fn infer(source: &str, library: &Library) -> Inference {
         if walker.next == walker.last {
             walker.found = Some(Inference::default());
             walker.round(root);
-            return walker.found.unwrap_or_default();
+            let probed = walker.probed.take().map(|(_, value)| value);
+            return (walker.found.unwrap_or_default(), probed);
         }
 
         if round >= PATIENT_ROUNDS {
@@ -212,7 +301,7 @@ pub fn infer(source: &str, library: &Library) -> Inference {
         walker.last = std::mem::take(&mut walker.next);
     }
 
-    Inference::default()
+    (Inference::default(), None)
 }
 
 impl<'s, 't> Walker<'s, 't> {
@@ -304,6 +393,7 @@ impl<'s, 't> Walker<'s, 't> {
         let Some(&symbol) = self.symbols.get(&name.start_byte()) else {
             return;
         };
+
         let hinted = self.analysis.symbols[symbol]
             .hint
             .as_deref()
@@ -324,6 +414,7 @@ impl<'s, 't> Walker<'s, 't> {
         } else {
             value
         };
+
         self.hint(name.end_byte(), &shown);
     }
 
@@ -407,6 +498,7 @@ impl<'s, 't> Walker<'s, 't> {
             "function_declaration" => self.declaration(node),
             "class_declaration" => self.class(node),
             "if_statement" => self.choice(node),
+            "match_statement" => self.matched(node),
             "compile_time_if_statement" | "switch_statement" => self.loose(node, &[]),
             "while_statement" | "repeat_statement" => self.repeated(node),
             "for_statement" => self.counted(node),
@@ -432,6 +524,7 @@ impl<'s, 't> Walker<'s, 't> {
         let Some(name) = node.child_by_field_name("name") else {
             return;
         };
+
         let name = self.text(name);
 
         if ENDS.contains(&name) {
@@ -530,28 +623,33 @@ impl<'s, 't> Walker<'s, 't> {
         ) else {
             return;
         };
+
         let before = self.expression(name);
         let value = self.expression(given);
         let operator = node
             .child_by_field_name("operator")
             .map(|operator| self.text(operator))
             .unwrap_or_default();
+
         let after = match operator {
             "??=" => before.without_nil().join(&value),
             "..=" => Part::String.into(),
             _ => arithmetic(&before, &value, operator),
         };
+
         self.assign(name, after);
     }
 
     fn joined(&self, sides: Vec<(Env, bool)>) -> (Env, bool) {
         let mut living = sides.iter().filter(|(_, ended)| !ended).map(|(env, _)| env);
+
         let Some(first) = living.next() else {
             return sides
                 .into_iter()
                 .next()
                 .map_or_else(|| (Env::new(), true), |(env, _)| (env, true));
         };
+
         let mut joined = first.clone();
 
         for other in living {
@@ -604,6 +702,115 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         (self.env, self.ended) = self.joined(sides);
+    }
+
+    fn matched(&mut self, node: Node<'t>) {
+        let value = node
+            .child_by_field_name("value")
+            .map_or_else(Type::unknown, |value| self.expression(value));
+        let before = self.env.clone();
+        let mut sides = Vec::new();
+        let mut fits_anything = false;
+
+        for arm in node.children_by_field_name("arm") {
+            let patterns = arm.children_by_field_name("pattern");
+            let condition = arm.child_by_field_name("condition");
+            self.bind(&patterns, &value);
+
+            if let ([pattern], Some(matched)) =
+                (patterns.as_slice(), node.child_by_field_name("value"))
+                && let Some(tested) = pattern.child_by_field_name("record")
+            {
+                self.tested(matched, tested, true);
+            }
+
+            if let Some(condition) = condition {
+                self.expression(condition);
+                self.narrow(condition, true);
+            }
+
+            if let Some(body) = arm.child_by_field_name("body") {
+                self.block(body);
+            }
+
+            fits_anything |=
+                condition.is_none() && patterns.iter().any(|pattern| pattern.kind() == "wildcard");
+            sides.push((std::mem::replace(&mut self.env, before.clone()), self.ended));
+            self.ended = false;
+        }
+
+        if !fits_anything {
+            sides.push((before, false));
+        }
+
+        (self.env, self.ended) = self.joined(sides);
+    }
+
+    fn bind(&mut self, patterns: &[Node<'t>], value: &Type) {
+        let mut bound = Vec::new();
+
+        for pattern in patterns {
+            self.pattern(*pattern, value, &mut bound);
+        }
+
+        let mut declared = HashSet::new();
+
+        for (name, _) in &bound {
+            let text = self.text(*name);
+
+            if !declared.insert(text) {
+                continue;
+            }
+
+            let mut found = bound
+                .iter()
+                .filter(|(other, _)| self.text(*other) == text)
+                .fold(Type::default(), |found, (_, value)| found.join(value));
+            let times = bound
+                .iter()
+                .filter(|(other, _)| self.text(*other) == text)
+                .count();
+
+            if times < patterns.len() {
+                found.add(Part::Nil(None));
+            }
+
+            self.declare(*name, found, true);
+        }
+    }
+
+    fn pattern(&mut self, node: Node<'t>, value: &Type, bound: &mut Vec<(Node<'t>, Type)>) {
+        if node.kind() != "table_pattern" {
+            if !matches!(node.kind(), "wildcard" | "type_pattern") {
+                self.expression(node);
+            }
+
+            return;
+        }
+
+        for field in node.children_by_field_name("field") {
+            let Some(name) = field.child_by_field_name("name") else {
+                continue;
+            };
+
+            let found = self
+                .field(name, &value.without_nil(), self.text(name))
+                .without_nil();
+
+            if let Some(inner) = field.child_by_field_name("value") {
+                self.pattern(inner, &found, bound);
+            } else if let Some(tested) = field.child_by_field_name("record") {
+                let tested = match of_kind(self.text(tested)) {
+                    Some(known) => known,
+                    None if self.is_record(tested) => Part::Named(self.text(tested).into()).into(),
+                    None => Type::unknown(),
+                };
+
+                bound.push((name, tested));
+            } else {
+                bound.push((name, found));
+            }
+        }
     }
 
     fn widen(&mut self, node: Node<'t>) {
@@ -697,11 +904,13 @@ impl<'s, 't> Walker<'s, 't> {
             }
 
             let is_whole = value.parts == [Part::Integer] && !value.is_open;
+
             let part = if is_whole {
                 Part::Integer
             } else {
                 Part::Number
             };
+
             let names = clause.child_by_field_name("name").into_iter().collect();
             return (names, vec![part.into()]);
         }
@@ -795,6 +1004,7 @@ impl<'s, 't> Walker<'s, 't> {
         let Some(name) = node.child_by_field_name("name") else {
             return;
         };
+
         let value = Type::from(Part::Own(node.start_byte()));
 
         if name.kind() == "method_index_expression" {
@@ -902,6 +1112,7 @@ impl<'s, 't> Walker<'s, 't> {
                         [only] => only.clone(),
                         _ => Type::unknown(),
                     };
+
                     self.hint(place.end, &shown);
                 }
             }
@@ -914,6 +1125,31 @@ impl<'s, 't> Walker<'s, 't> {
     }
 
     fn expression(&mut self, node: Node<'t>) -> Type {
+        let value = self.evaluated(node);
+
+        if STANDS_ALONE.contains(&node.kind()) {
+            self.answer(node, &value);
+        }
+
+        value
+    }
+
+    /// Keeps the type of the longest expression that ends where the question is.
+    fn answer(&mut self, node: Node, value: &Type) {
+        if self.found.is_none() || self.probe != Some(node.end_byte()) {
+            return;
+        }
+
+        let start = node.start_byte();
+
+        self.probed = Some(match self.probed.take() {
+            Some((known, found)) if known < start => (known, found),
+            Some((known, found)) if known == start => (known, found.join(value)),
+            _ => (start, value.clone()),
+        });
+    }
+
+    fn evaluated(&mut self, node: Node<'t>) -> Type {
         match node.kind() {
             "nil" => Type::nil(),
             "true" => Part::True.into(),
@@ -921,6 +1157,7 @@ impl<'s, 't> Walker<'s, 't> {
             "number" => {
                 let text = self.text(node);
                 let is_whole = text.starts_with("0x") || !text.contains(['.', 'e', 'E']);
+
                 if is_whole {
                     Part::Integer.into()
                 } else {
@@ -998,7 +1235,17 @@ impl<'s, 't> Walker<'s, 't> {
                 is_plain = false;
                 continue;
             };
+
             let found = self.expression(value);
+
+            if field.kind() == "record_copy" {
+                match found.parts.as_slice() {
+                    [Part::Shape(fields)] => named.extend((**fields).clone()),
+                    _ => is_plain = false,
+                }
+
+                continue;
+            }
 
             match field.child_by_field_name("name") {
                 Some(name) if field.child(0).is_some_and(|first| first.kind() != "[") => {
@@ -1041,6 +1288,7 @@ impl<'s, 't> Walker<'s, 't> {
                     Part::Nil(_) | Part::True | Part::False | Part::Integer | Part::Number
                 )
             });
+
         let Some(found) = &mut self.found else {
             return;
         };
@@ -1078,6 +1326,7 @@ impl<'s, 't> Walker<'s, 't> {
         ) else {
             return Type::unknown();
         };
+
         let base = self.expression(table);
         let is_safe = node.kind() == "safe_index_expression";
         let name = self.text(field);
@@ -1101,7 +1350,17 @@ impl<'s, 't> Walker<'s, 't> {
     }
 
     fn field(&self, node: Node, base: &Type, name: &str) -> Type {
+        let record = base.parts.iter().find_map(|part| match part {
+            Part::Named(record) => self.records.get(&**record),
+            _ => None,
+        });
+
+        if let Some(fields) = record {
+            return fields.get(name).cloned().unwrap_or_else(Type::unknown);
+        }
+
         let base = self.library.opened(base);
+
         let mut found = Type {
             parts: Vec::new(),
             is_open: base.is_open || self.found.is_some() && base.parts.is_empty(),
@@ -1120,12 +1379,14 @@ impl<'s, 't> Walker<'s, 't> {
                 Part::Map(_, value) => value.without_nil().join(&Type::nil()),
                 _ => Type::unknown(),
             };
+
             found = found.join(&value);
         }
 
         let Some(place) = self.place(node) else {
             return found;
         };
+
         let given = self.total(&place);
         let is_own = base
             .parts
@@ -1147,6 +1408,7 @@ impl<'s, 't> Walker<'s, 't> {
             self.parts(node);
             return Type::unknown();
         };
+
         let base = self.expression(table);
         self.expression(key);
         self.doubt(table, &base, "reading a field");
@@ -1166,6 +1428,7 @@ impl<'s, 't> Walker<'s, 't> {
             self.parts(node);
             return vec![Type::unknown()];
         };
+
         let given = node
             .child_by_field_name("arguments")
             .map(|arguments| {
@@ -1176,10 +1439,19 @@ impl<'s, 't> Walker<'s, 't> {
                 }
             })
             .unwrap_or_default();
+
         let callee = if name.kind() == "method_index_expression" {
             self.method(name)
         } else {
             let callee = self.expression(name);
+
+            if self.is_record(name) {
+                for argument in given {
+                    self.expression(argument);
+                }
+
+                return vec![Part::Named(self.text(name).into()).into()];
+            }
 
             if name.kind() == "identifier" {
                 self.doubt(name, &callee, "calling it");
@@ -1188,10 +1460,14 @@ impl<'s, 't> Walker<'s, 't> {
 
             callee.without_nil()
         };
+
+        self.answer(name, &callee);
+
         let signature = match callee.parts.as_slice() {
             [Part::Function(signature)] if !callee.is_open => Some(signature.clone()),
             _ => None,
         };
+
         let mut arguments = Vec::new();
 
         for (index, argument) in given.iter().enumerate() {
@@ -1205,14 +1481,29 @@ impl<'s, 't> Walker<'s, 't> {
                         _ => None,
                     })
                 });
+            let event = signature
+                .as_ref()
+                .filter(|signature| signature.name == SUBSCRIBE)
+                .and_then(|_| event_type(self.text(given[0])));
+
+            let expected = match event {
+                Some(event) if index > 0 => Some(vec![event]),
+                _ => expected,
+            };
+
             let value = match expected {
                 Some(expected) if is_function(*argument) => self.function(*argument, &expected),
                 _ => self.expression(*argument),
             };
+
             arguments.push(value);
         }
 
         self.results(&callee, &arguments)
+    }
+
+    fn is_record(&self, name: Node) -> bool {
+        name.kind() == "identifier" && self.records.contains_key(self.text(name))
     }
 
     fn method(&mut self, name: Node<'t>) -> Type {
@@ -1222,6 +1513,7 @@ impl<'s, 't> Walker<'s, 't> {
         ) else {
             return Type::unknown();
         };
+
         let base = self.expression(table);
         let text = self.text(method);
         self.doubt(table, &base, &format!("calling :{text}()"));
@@ -1289,6 +1581,7 @@ impl<'s, 't> Walker<'s, 't> {
             self.parts(node);
             return Type::unknown();
         };
+
         let first = self.expression(left);
         let operator = self.text(operator);
 
@@ -1356,6 +1649,7 @@ impl<'s, 't> Walker<'s, 't> {
             self.parts(node);
             return Type::unknown();
         };
+
         self.expression(condition);
         let before = self.env.clone();
         self.narrow(condition, true);
@@ -1369,12 +1663,30 @@ impl<'s, 't> Walker<'s, 't> {
 
     fn peek(&mut self, node: Node<'t>) -> Type {
         let found = self.found.take();
+
         let value = match node.kind() {
             "identifier" => self.name(node),
             _ => self.expression(node),
         };
+
         self.found = found;
         value
+    }
+
+    fn tested(&mut self, value: Node<'t>, tested: Node<'t>, is_true: bool) {
+        let kind = self.text(tested);
+
+        if of_kind(kind).is_some() {
+            self.narrow_kind(value, kind, is_true);
+        } else if is_true && let Some(place) = self.place(value) {
+            let tested = if self.is_record(tested) {
+                Part::Named(kind.into()).into()
+            } else {
+                Type::unknown()
+            };
+
+            self.env.insert(place, tested);
+        }
     }
 
     fn narrow(&mut self, node: Node<'t>, is_true: bool) {
@@ -1394,21 +1706,23 @@ impl<'s, 't> Walker<'s, 't> {
                 }
             }
             "binary_expression" => self.narrow_binary(node, is_true),
-            "record_test" if is_true => {
-                if let Some(place) = node
-                    .child_by_field_name("value")
-                    .and_then(|value| self.place(value))
-                {
-                    self.env.insert(place, Type::unknown());
+            "record_test" => {
+                if let (Some(value), Some(tested)) = (
+                    node.child_by_field_name("value"),
+                    node.child_by_field_name("record"),
+                ) {
+                    self.tested(value, tested, is_true);
                 }
             }
             "identifier" | "dot_index_expression" | "safe_index_expression" => {
                 let value = self.peek(node);
+
                 let value = if is_true {
                     value.truthy()
                 } else {
                     self.falsy(&value)
                 };
+
                 self.keep(node, value);
 
                 if is_true {
@@ -1502,6 +1816,7 @@ impl<'s, 't> Walker<'s, 't> {
     fn narrow_equal(&mut self, node: Node<'t>, other: Node<'t>, is_equal: bool) {
         if other.kind() == "nil" {
             let value = self.peek(node);
+
             let value = if is_equal {
                 self.library
                     .opened(&value)
@@ -1509,6 +1824,7 @@ impl<'s, 't> Walker<'s, 't> {
             } else {
                 value.without_nil()
             };
+
             self.keep(node, value);
 
             if !is_equal {
@@ -1577,6 +1893,7 @@ fn arithmetic(left: &Type, right: &Type, operator: &str) -> Type {
             .iter()
             .all(|part| matches!(part, Part::Integer | Part::Number))
     };
+
     let is_whole = |value: &Type| value.parts.iter().all(|part| *part == Part::Integer);
 
     if left.is_open || right.is_open || !is_number(left) || !is_number(right) {

@@ -1,23 +1,47 @@
 use crate::syntax::concrete::{Node, parse};
 
+/// The names `is` takes besides records.
+pub const TYPE_NAMES: [&str; 11] = [
+    "number", "int", "integer", "float", "table", "string", "boolean", "bool", "nil", "userdata",
+    "function",
+];
+
 type Syntax = (&'static str, &'static str);
 
 const DEFER: Syntax = ("0.14.0", "defer");
 const TRY: Syntax = ("0.14.0", "try");
 const RECORD: Syntax = ("0.15.0", "record");
 const IS: Syntax = ("0.16.0", "is");
+const TYPE_TEST: Syntax = ("0.19.0", "is with a type name");
+const MATCH: Syntax = ("0.19.0", "match");
+const TRAILING_BLOCK: Syntax = ("0.19.0", "a block after a call");
+const RECORD_COPY: Syntax = ("0.19.0", "'..' in a record");
 
-fn syntax_in(node: Node) -> Option<Syntax> {
+fn tests_type_name(test: Node, source: &str) -> bool {
+    test.child_by_field_name("record")
+        .is_some_and(|name| TYPE_NAMES.contains(&&source[name.start_byte()..name.end_byte()]))
+}
+
+fn is_trailing_block(function: Node) -> bool {
+    function.child(0).is_some_and(|first| first.kind() == "do")
+}
+
+fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
     match node.kind() {
         "record_declaration" => Some(RECORD),
         kind => {
             let own = match kind {
                 "defer_statement" => Some(DEFER),
                 "try_expression" => Some(TRY),
+                "record_test" if tests_type_name(node, source) => Some(TYPE_TEST),
                 "record_test" => Some(IS),
+                "match_statement" => Some(MATCH),
+                "record_copy" => Some(RECORD_COPY),
+                "function_definition" if is_trailing_block(node) => Some(TRAILING_BLOCK),
                 _ => None,
             };
-            let inner = node.children().filter_map(syntax_in);
+
+            let inner = node.children().filter_map(|child| syntax_in(child, source));
 
             own.into_iter()
                 .chain(inner)
@@ -28,14 +52,7 @@ fn syntax_in(node: Node) -> Option<Syntax> {
 
 /// The API version that added the newest syntax in `source`, and the word it uses.
 pub fn newest_syntax(source: &str) -> Option<Syntax> {
-    if ![DEFER, TRY, RECORD, IS]
-        .iter()
-        .any(|(_, word)| source.contains(word))
-    {
-        return None;
-    }
-
-    syntax_in(parse(source).root_node())
+    syntax_in(parse(source).root_node(), source)
 }
 
 #[cfg(test)]
@@ -74,7 +91,36 @@ mod tests {
             assert_eq!(newest_syntax(source), Some(("0.16.0", "is")), "{source}");
         }
 
+        for source in ["print(x is string)", "f = f() is nil"] {
+            assert_eq!(
+                newest_syntax(source),
+                Some(("0.19.0", "is with a type name")),
+                "{source}"
+            );
+        }
+
         for source in [
+            "match x do case 1 then f() end",
+            "if on then match (x) do case { a = { b } } then f(b) case _ then end end",
+        ] {
+            assert_eq!(newest_syntax(source), Some(("0.19.0", "match")), "{source}");
+        }
+
+        for (source, name) in [
+            ("after(5) do f() end", "a block after a call"),
+            ("while (f() do end) do end", "a block after a call"),
+            ("p = Point { ..p, x = 1 }", "'..' in a record"),
+        ] {
+            assert_eq!(newest_syntax(source), Some(("0.19.0", name)), "{source}");
+        }
+
+        for source in [
+            "f()\ndo end",
+            "while f(x) do end for v in f() do end for i = 1, f() do end for f() as v do end",
+            "t = { a .. b }",
+            "match(x)",
+            "local match = string.match\nmatch(x, y)\ndo f() end",
+            "match.x = 1",
             "local is = 1\nprint(is)",
             "is(1)",
             "local record = 1\nprint(record)",

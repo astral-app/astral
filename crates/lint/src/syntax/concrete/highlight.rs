@@ -38,8 +38,9 @@ const BUILTIN_FUNCTIONS: [&str; 21] = [
     "xpcall",
 ];
 
-const CONDITIONAL: [&str; 11] = [
+const CONDITIONAL: [&str; 12] = [
     "if", "then", "elseif", "else", "switch", "case", "default", "$if", "$elseif", "$else", "$end",
+    "match",
 ];
 
 const REPEAT: [&str; 7] = ["for", "while", "repeat", "until", "do", "in", "as"];
@@ -140,30 +141,39 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
     if text == "self" {
         found.push((1, "variable.builtin"));
     }
+
     if text == "astral" {
         found.push((2, "module"));
     }
+
     if is_constant_name(text) {
         found.push((3, "constant"));
     }
+
     if is_type_name(text) {
         found.push((4, "type"));
     }
+
     if BUILTIN_MODULES.contains(&text) {
         found.push((5, "module.builtin"));
     }
+
     if is_field_of(node, "field", "dot_index_expression") {
         found.push((6, "property"));
     }
+
     if is_field_of(node, "field", "safe_index_expression") {
         found.push((7, "property"));
     }
+
     if is_field_of(node, "name", "field") {
         found.push((8, "property"));
     }
+
     if is_field_of(node, "name", "parameter") {
         found.push((9, "variable.parameter"));
     }
+
     if parent_kind(node) == "lambda_parameters" {
         found.push((10, "variable.parameter"));
     }
@@ -173,6 +183,7 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
             || is_field_of(node, "field", "dot_index_expression")
                 && node.parent().is_some_and(|index| named_by(index, kind))
     };
+
     let method_in = |kind: &str| {
         is_field_of(node, "method", "method_index_expression")
             && node.parent().is_some_and(|index| named_by(index, kind))
@@ -181,46 +192,68 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
     if named_in("function_declaration") {
         found.push((11, "function"));
     }
+
     if method_in("function_declaration") {
         found.push((11, "function.method"));
     }
+
     if is_field_of(node, "name", "method_declaration") {
         found.push((12, "function.method"));
     }
+
     if named_in("function_call") {
         found.push((13, "function.call"));
     }
+
     if method_in("function_call") {
         found.push((13, "function.method.call"));
     }
+
     if named_by(node, "function_call") && BUILTIN_FUNCTIONS.contains(&text) {
         found.push((14, "function.builtin"));
     }
+
     if is_field_of(node, "name", "class_declaration") {
         found.push((15, "type"));
     }
+
     if ["enum_declaration", "record_declaration"]
         .iter()
         .any(|declaration| is_field_of(node, "name", declaration))
-        || is_field_of(node, "record", "record_test")
+        || ["record_test", "type_pattern", "pattern_field"]
+            .iter()
+            .any(|test| is_field_of(node, "record", test))
     {
         found.push((16, "type"));
     }
+
     if is_field_of(node, "name", "enum_member") {
         found.push((17, "constant"));
     }
+
     if is_field_of(node, "class", "new_expression") {
         found.push((18, "type"));
     }
+
     if parent_kind(node) == "type" {
         found.push((19, "type"));
     }
+
     if ["field_declaration", "record_field"]
         .iter()
         .any(|declaration| is_field_of(node, "name", declaration))
     {
         found.push((20, "property"));
     }
+
+    if named_by(node, "pattern_field")
+        && node
+            .parent()
+            .is_some_and(|field| field.child_by_field_name("value").is_some())
+    {
+        found.push((20, "property"));
+    }
+
     if in_declared_attribute(node) {
         found.push((21, "attribute"));
     }
@@ -239,24 +272,31 @@ fn anonymous_patterns(node: Node, found: &mut Vec<(usize, &'static str)>) {
     if matches!(kind, "<" | ">") && in_declared_attribute(node) {
         found.push((21, "punctuation.bracket"));
     }
+
     if kind == "return" {
         found.push((23, "keyword.return"));
     }
+
     if matches!(kind, "function" | "fn") {
         found.push((24, "keyword.function"));
     }
+
     if CONDITIONAL.contains(&kind) {
         found.push((25, "keyword.conditional"));
     }
+
     if REPEAT.contains(&kind) {
         found.push((26, "keyword.repeat"));
     }
+
     if KEYWORDS.contains(&kind) {
         found.push((27, "keyword"));
     }
+
     if matches!(kind, "and" | "or" | "not") {
         found.push((29, "keyword.operator"));
     }
+
     if node.field_name() == Some("operator") {
         match parent {
             "binary_expression" => found.push((31, "operator")),
@@ -265,21 +305,27 @@ fn anonymous_patterns(node: Node, found: &mut Vec<(usize, &'static str)>) {
             _ => {}
         }
     }
+
     if parent == "ternary_expression" && matches!(kind, "?" | ":") {
         found.push((34, "operator"));
     }
+
     if matches!(kind, "=" | "->") {
         found.push((35, "operator"));
     }
+
     if parent == "lambda_expression" && kind == "|" {
         found.push((36, "punctuation.bracket"));
     }
+
     if matches!(kind, ";" | ":" | "," | "." | "?.") {
         found.push((37, "punctuation.delimiter"));
     }
+
     if matches!(kind, "(" | ")" | "[" | "]" | "{" | "}") {
         found.push((38, "punctuation.bracket"));
     }
+
     if parent == "interpolation" && matches!(kind, "{" | "}") {
         found.push((39, "punctuation.special"));
     }

@@ -65,6 +65,7 @@ pub struct Parser<'s> {
     pub tryn: StrId,
     pub recordn: StrId,
     pub isn: StrId,
+    pub matchn: StrId,
     pub findings: Vec<Findings>,
     pub optimizer: Option<crate::optimize::Optimizer>,
     pub reporter: Reporter<'s>,
@@ -86,7 +87,9 @@ impl<'s> Parser<'s> {
         let tryn = strings.intern(b"try");
         let recordn = strings.intern(b"record");
         let isn = strings.intern(b"is");
+        let matchn = strings.intern(b"match");
         let first = tokens[0];
+
         Parser {
             strings,
             tokens,
@@ -118,6 +121,7 @@ impl<'s> Parser<'s> {
             tryn,
             recordn,
             isn,
+            matchn,
             findings: Vec::new(),
             optimizer: None,
             reporter,
@@ -141,6 +145,7 @@ impl<'s> Parser<'s> {
 
     fn on_pos_update(&mut self) {
         self.t = self.tokens[self.tidx];
+
         self.lastline = if self.tidx == 0 {
             1
         } else {
@@ -152,6 +157,7 @@ impl<'s> Parser<'s> {
         if self.tidx + 1 < self.tokens.len() {
             self.tidx += 1;
         }
+
         self.on_pos_update();
     }
 
@@ -213,6 +219,7 @@ impl<'s> Parser<'s> {
         } else {
             token
         };
+
         self.keyword_states[(normalized - FIRST_NON_COMPAT) as usize]
     }
 
@@ -230,6 +237,7 @@ impl<'s> Parser<'s> {
 
     fn enable_keyword(&mut self, token: i32) {
         let word = reserved_name(token).as_bytes();
+
         let Some(id) = self.tokens[self.tidx..]
             .iter()
             .filter(|entry| entry.token == TK_NAME)
@@ -238,6 +246,7 @@ impl<'s> Parser<'s> {
         else {
             return;
         };
+
         for entry in &mut self.tokens[self.tidx..] {
             if entry.token == TK_NAME && entry.str() == Some(id) {
                 entry.token = token;
@@ -253,19 +262,23 @@ impl<'s> Parser<'s> {
                 self.disable_keyword(token);
             }
         }
+
         let state = if enable {
             KeywordState::EnabledByScripter
         } else {
             KeywordState::DisabledByScripter
         };
+
         self.set_keyword_state(token, state);
     }
 
     pub fn check_for_non_portable_code(&mut self) {
         if self.t.is_non_compatible() && !self.t.is_overridable() {
             let token = self.t.token;
+
             if self.keyword_state(token) == KeywordState::EnabledByPlutoUninformed {
                 let next = self.lookahead();
+
                 if next == b'=' as i32
                     || next == b'.' as i32
                     || next == b':' as i32
@@ -285,6 +298,7 @@ impl<'s> Parser<'s> {
 
     pub fn try_disable_keyword(&mut self) -> bool {
         let token = self.t.token;
+
         if self.keyword_state(token) == KeywordState::EnabledByPlutoUninformed {
             self.disable_keyword(token);
             self.set_keyword_state(token, KeywordState::DisabledByPlutoInformed);
@@ -292,10 +306,11 @@ impl<'s> Parser<'s> {
             self.setpos(pos);
             return true;
         }
+
         false
     }
 
-    fn near(&self) -> String {
+    pub fn near(&self) -> String {
         quoted(&self.t, self.strings)
     }
 
@@ -313,7 +328,7 @@ impl<'s> Parser<'s> {
     pub fn syntax_error(&self, message: &str) -> Error {
         let message = format!("{message} near {}", self.near());
         self.reporter
-            .error(&message, "", Place::Line(self.line_number()))
+            .error(&message, "", Place::Token(self.tokens[self.tidx]))
     }
 
     /// An error that points at the current token and says what is wrong with it.
@@ -333,6 +348,18 @@ impl<'s> Parser<'s> {
     pub fn semantic_error(&self, message: &str) -> Error {
         let line = self.tokens[self.tidx.saturating_sub(1)].line;
         self.reporter.error(message, "", Place::Line(line))
+    }
+
+    /// An error that points at the last place where `name` was written.
+    pub fn name_error(&self, name: StrId, message: &str) -> Error {
+        let last = self.tokens[..=self.tidx]
+            .iter()
+            .rfind(|token| token.str() == Some(name));
+
+        match last {
+            Some(token) => self.reporter.error(message, "", Place::Token(*token)),
+            None => self.semantic_error(message),
+        }
     }
 
     pub fn text(&self, name: StrId) -> String {
@@ -359,6 +386,7 @@ impl<'s> Parser<'s> {
                 return self.error_here(&message, "this is invalid syntax.");
             }
         };
+
         self.error_here(message, label)
     }
 
@@ -368,6 +396,7 @@ impl<'s> Parser<'s> {
         }
 
         let opener = quoted_kind(who);
+
         let message = match (what, who) {
             (TK_END, TK_ARROW) => {
                 format!("missing 'end' to terminate lambda starting on line {line}")
@@ -378,6 +407,7 @@ impl<'s> Parser<'s> {
                 quoted_kind(what)
             ),
         };
+
         let last = self.reporter.last_written_line(self.line_number());
         self.error_on_line(&message, "this was the last statement.", last)
     }
@@ -385,15 +415,18 @@ impl<'s> Parser<'s> {
     pub fn check_limit(&self, value: i32, limit: i32, what: &str) -> Result<()> {
         if value > limit {
             let start = self.fs_ref().f.linedefined;
+
             let place = if start == 0 {
                 "main function".to_owned()
             } else {
                 format!("function at line {start}")
             };
+
             return Err(
                 self.syntax_error(&format!("too many {what} (limit is {limit}) in {place}"))
             );
         }
+
         Ok(())
     }
 
@@ -410,6 +443,7 @@ impl<'s> Parser<'s> {
         if self.t.token != c {
             return Err(self.expected(c));
         }
+
         Ok(())
     }
 
@@ -423,6 +457,7 @@ impl<'s> Parser<'s> {
         if !self.testnext(what) {
             return Err(self.unmatched(what, who, line));
         }
+
         Ok(())
     }
 
@@ -439,6 +474,7 @@ impl<'s> Parser<'s> {
             if self.t.is_non_compatible() && self.try_disable_keyword() {
                 return self.str_checkname(flags);
             }
+
             if self.t.is_non_compatible() {
                 let found = self.near();
                 return Err(self.error_here(
@@ -446,8 +482,10 @@ impl<'s> Parser<'s> {
                     &format!("{found} has a different meaning in Pluto, but you can disable this: https://pluto.do/compat"),
                 ));
             }
+
             return Err(self.expected(TK_NAME));
         }
+
         let name = self.t.str().ok_or_else(|| self.expected(TK_NAME))?;
         self.next();
         Ok(name)
@@ -494,6 +532,7 @@ impl<'s> Parser<'s> {
     pub fn exp_propagate(&self, e: &ExpDesc, t: &mut TypeHint) {
         if e.k == ExpKind::Local {
             let block = self.fs_ref().block();
+
             if let Some(record) = self.narrowed_hint(e.var_vidx()) {
                 let source = self.types.get(record).clone();
                 self.types.merge(t, &source);
@@ -515,6 +554,7 @@ impl<'s> Parser<'s> {
                 Constant::Float(_) => ValType::Flt,
                 Constant::Str(_) => ValType::Str,
             };
+
             self.types.emplace_type(t, ty);
         }
     }
@@ -525,13 +565,16 @@ impl<'s> Parser<'s> {
         let hinted = !hint.empty();
         let known_value = !t.empty();
         let incompatible = !self.types.is_compatible_with_hint(&hint, t);
+
         if hinted && known_value && incompatible {
             self.warn_assignment(var.name, &hint, t, line);
             self.types.hints[var.prop].clear();
         } else {
             self.types.merge_into(var.prop, t);
         }
+
         let block = self.fs_ref().block();
+
         if let Some(over) = block.var_override_th
             && i32::from(block.var_override_vidx) == vidx
         {
@@ -543,6 +586,7 @@ impl<'s> Parser<'s> {
         if let Some(id) = self.named_types.get(&name) {
             return *id;
         }
+
         let id = self.new_typehint();
         self.named_types.insert(name, id);
         id
@@ -552,6 +596,7 @@ impl<'s> Parser<'s> {
         if let Some(id) = self.global_props.get(&name) {
             return *id;
         }
+
         let id = self.new_typehint();
         self.global_props.insert(name, id);
         id
@@ -561,10 +606,12 @@ impl<'s> Parser<'s> {
         while nvar > 0 {
             nvar -= 1;
             let vd = self.local_vardesc_in(fsi, nvar);
+
             if vd.in_reg() {
                 return i32::from(vd.ridx) + 1;
             }
         }
+
         0
     }
 
@@ -602,11 +649,13 @@ impl<'s> Parser<'s> {
         self.warn_shadowing(name, line);
         let hint_id = self.new_typehint();
         let prop = self.new_typehint();
+
         if let Some(hint) = hint
             && !hint.empty()
         {
             self.types.hints[hint_id] = hint;
         }
+
         let slot = self.actvar_n;
         put(
             &mut self.actvar,
@@ -657,8 +706,17 @@ impl<'s> Parser<'s> {
                 .find(|token| token.token == TK_NAME)
                 .and_then(Token::str),
         };
-        let name = name.map_or_else(String::new, |name| format!(" '{}'", self.text(name)));
-        self.semantic_error(&format!("attempt to assign to const variable{name}"))
+
+        match name {
+            Some(name) => {
+                let text = self.text(name);
+                self.name_error(
+                    name,
+                    &format!("attempt to assign to const variable '{text}'"),
+                )
+            }
+            None => self.semantic_error("attempt to assign to const variable"),
+        }
     }
 
     pub fn check_readonly(&mut self, e: &mut ExpDesc) -> Result<()> {
@@ -674,15 +732,18 @@ impl<'s> Parser<'s> {
             ExpKind::IndexUp | ExpKind::IndexStr | ExpKind::Indexed => e.ind_ro(),
             _ => false,
         };
+
         if readonly {
             return Err(self.read_only_error(e));
         }
+
         Ok(())
     }
 
     pub fn adjust_local_vars(&mut self, nvars: i32) {
         let fsi = self.fs.len() - 1;
         let first_reg = self.nvarstack();
+
         for reglevel in (first_reg..).take(nvars.max(0) as usize) {
             let vidx = i32::from(self.fs[fsi].nactvar);
             self.fs[fsi].nactvar += 1;
@@ -697,15 +758,18 @@ impl<'s> Parser<'s> {
         let fsi = self.fs.len() - 1;
         let removed = i32::from(self.fs[fsi].nactvar) - tolevel;
         let new_len = (self.actvar_n as i32 - removed) as usize;
+
         while i32::from(self.fs[fsi].nactvar) > tolevel {
             self.fs[fsi].nactvar -= 1;
             let vidx = i32::from(self.fs[fsi].nactvar);
             self.warn_unused(vidx);
+
             if let Some(index) = self.local_debug_info(fsi, vidx) {
                 let pc = self.fs[fsi].pc;
                 self.fs[fsi].f.locvars[index].endpc = pc;
             }
         }
+
         self.actvar_n = new_len;
     }
 
@@ -719,10 +783,12 @@ impl<'s> Parser<'s> {
     fn new_upvalue(&mut self, fsi: usize, name: StrId, v: &ExpDesc) -> Result<i32> {
         self.check_limit(i32::from(self.fs[fsi].nups) + 1, 255, "upvalues")?;
         let prev = fsi - 1;
+
         let up = if v.k == ExpKind::Local {
             let first = self.fs[prev].firstlocal;
             let vd = &mut self.actvar[(first + v.var_vidx()) as usize];
             vd.used = true;
+
             Upvaldesc {
                 name: Some(name),
                 instack: true,
@@ -737,6 +803,7 @@ impl<'s> Parser<'s> {
                 kind: self.fs[prev].f.upvalues[v.info() as usize].kind,
             }
         };
+
         let fs = &mut self.fs[fsi];
         let index = fs.nups as usize;
         put(&mut fs.f.upvalues, index, up);
@@ -747,8 +814,10 @@ impl<'s> Parser<'s> {
     fn search_var(&mut self, fsi: usize, name: StrId, var: &mut ExpDesc) -> i32 {
         let nactvar = i32::from(self.fs[fsi].nactvar);
         let first = self.fs[fsi].firstlocal;
+
         for i in (0..nactvar).rev() {
             let vd = self.actvar[(first + i) as usize].clone();
+
             if vd.is_global() {
                 if vd.name == COLLECTIVE {
                     if var.info() < 0 {
@@ -765,27 +834,33 @@ impl<'s> Parser<'s> {
                     *var = ExpDesc::new(ExpKind::Const, first + i);
                 } else if vd.kind == RDKENUM {
                     *var = ExpDesc::new(ExpKind::Enum, 0);
+
                     if let Constant::Int(value) = vd.k {
                         var.set_ival(value);
                     }
                 } else {
                     self.init_var(fsi, var, i);
+
                     if vd.kind == RDKVAVAR {
                         var.k = ExpKind::VargVar;
                     }
                 }
+
                 return var.k as i32;
             }
         }
+
         -1
     }
 
     fn mark_upval(&mut self, fsi: usize, level: i32) {
         let fs = &mut self.fs[fsi];
         let mut index = fs.bl.len() - 1;
+
         while i32::from(fs.bl[index].nactvar) > level {
             index -= 1;
         }
+
         fs.bl[index].upval = true;
         fs.needclose = true;
     }
@@ -806,29 +881,36 @@ impl<'s> Parser<'s> {
         base: bool,
     ) -> Result<()> {
         let v = self.search_var(fsi, name, var);
+
         if v >= 0 {
             if !base {
                 if var.k == ExpKind::VargVar {
                     self.fs[fsi].f.need_vatab();
                     var.k = ExpKind::Local;
                 }
+
                 if var.k == ExpKind::Local {
                     self.mark_upval(fsi, var.var_vidx());
                 }
             }
+
             return Ok(());
         }
+
         let mut idx = self.search_upvalue(fsi, name);
+
         if idx < 0 {
             if fsi > 0 {
                 self.singlevaraux(fsi - 1, name, var, false)?;
             }
+
             if var.k == ExpKind::Local || var.k == ExpKind::Upval {
                 idx = self.new_upvalue(fsi, name, var)?;
             } else {
                 return Ok(());
             }
         }
+
         *var = ExpDesc::new(ExpKind::Upval, idx);
         Ok(())
     }
@@ -836,6 +918,7 @@ impl<'s> Parser<'s> {
     pub fn adjust_assign(&mut self, nvars: i32, nexps: i32, e: &mut ExpDesc) -> Result<()> {
         let needed = nvars - nexps;
         self.check_stack(needed)?;
+
         if e.k.has_multret() || e.k == ExpKind::SafeCall {
             let extra = (needed + 1).max(0);
             self.set_returns(e, extra)?;
@@ -843,17 +926,20 @@ impl<'s> Parser<'s> {
             if e.k != ExpKind::Void {
                 self.exp2nextreg(e)?;
             }
+
             if needed > 0 {
                 let freereg = i32::from(self.fs_ref().freereg);
                 self.k_nil(freereg, needed)?;
             }
         }
+
         if needed > 0 {
             self.reserve_regs(needed)?;
         } else {
             let fs = self.fs();
             fs.freereg = (i32::from(fs.freereg) + needed) as u8;
         }
+
         Ok(())
     }
 
@@ -862,12 +948,14 @@ impl<'s> Parser<'s> {
         let fsi = self.fs.len() - 1;
         let envn = self.envn;
         self.singlevaraux(fsi, envn, var, true)?;
+
         if var.k == ExpKind::Global {
             let name = self.text(varname);
             return Err(
                 self.semantic_error(&format!("_ENV is global when accessing variable '{name}'"))
             );
         }
+
         self.exp2anyregup(var)?;
         let mut key = ExpDesc::string(varname);
         self.indexed(var, &mut key)
@@ -877,17 +965,22 @@ impl<'s> Parser<'s> {
         *var = ExpDesc::new(ExpKind::Global, -1);
         let fsi = self.fs.len() - 1;
         self.singlevaraux(fsi, varname, var, true)?;
+
         if var.k == ExpKind::Global && !local_only {
             let info = var.info();
+
             if info == -2 {
                 let name = self.text(varname);
-                return Err(self.semantic_error(&format!("variable '{name}' not declared")));
+                return Err(self.name_error(varname, &format!("variable '{name}' not declared")));
             }
+
             self.build_global(varname, var)?;
+
             if info != -1 && self.actvar[info as usize].kind == GDKCONST {
                 var.set_ind_ro(true);
             }
         }
+
         Ok(())
     }
 
@@ -898,21 +991,27 @@ impl<'s> Parser<'s> {
 
     fn close_goto(&mut self, g: usize, label: Labeldesc, bup: bool) -> Result<()> {
         let gt = self.gt[g];
+
         if gt.nactvar < label.nactvar {
             let variable = match self.local_vardesc(i32::from(gt.nactvar)).name {
                 COLLECTIVE => "*".to_owned(),
                 name => self.text(name),
             };
+
             let line = gt.line;
+
             let jump = match gt.name {
                 LabelName::Name(name) => format!("<goto {}>", self.text(name)),
                 LabelName::Block(_) => "break or continue".to_owned(),
             };
+
             return Err(self.semantic_error(&format!(
                 "{jump} at line {line} jumps into the scope of '{variable}'"
             )));
         }
+
         let mut pc = gt.pc;
+
         if gt.close || (label.nactvar < gt.nactvar && bup) {
             let stklevel = self.reglevel(i32::from(label.nactvar));
             let code = &mut self.fs().f.code;
@@ -920,6 +1019,7 @@ impl<'s> Parser<'s> {
             code[pc as usize] = create_abc_k(OP_CLOSE, stklevel, 0, 0, 0);
             pc += 1;
         }
+
         self.patch_list(pc, label.pc)?;
         self.gt.remove(g);
         Ok(())
@@ -940,11 +1040,13 @@ impl<'s> Parser<'s> {
             nactvar: self.fs_ref().nactvar,
             close: false,
         };
+
         let list = if to_goto {
             &mut self.gt
         } else {
             &mut self.label
         };
+
         list.push(entry);
         list.len() - 1
     }
@@ -958,6 +1060,7 @@ impl<'s> Parser<'s> {
     pub fn create_label(&mut self, name: LabelName, last: bool) {
         let pc = self.get_label();
         let index = self.new_label_entry(false, name, pc);
+
         if last {
             self.label[index].nactvar = self.fs_ref().block().nactvar;
         }
@@ -966,18 +1069,22 @@ impl<'s> Parser<'s> {
     fn solve_gotos(&mut self, bl: &BlockCnt) -> Result<()> {
         let outlevel = self.reglevel(i32::from(bl.nactvar));
         let mut igt = bl.firstgoto as usize;
+
         while igt < self.gt.len() {
             let gt = self.gt[igt];
+
             if let Some(label) = self.find_label(gt.name, bl.firstlabel as usize) {
                 self.close_goto(igt, label, bl.upval)?;
             } else {
                 if bl.upval && self.reglevel(i32::from(gt.nactvar)) > outlevel {
                     self.gt[igt].close = true;
                 }
+
                 self.gt[igt].nactvar = bl.nactvar;
                 igt += 1;
             }
         }
+
         self.label.truncate(bl.firstlabel as usize);
         Ok(())
     }
@@ -1010,21 +1117,28 @@ impl<'s> Parser<'s> {
         let bl = self.fs_ref().block().clone();
         let has_previous = self.fs_ref().bl.len() > 1;
         let stklevel = self.reglevel(i32::from(bl.nactvar));
+
         if has_previous && bl.upval {
             self.code_abc_k(OP_CLOSE, stklevel, 0, 0, 0)?;
         }
+
         self.fs().freereg = stklevel as u8;
         self.remove_vars(i32::from(bl.nactvar));
+
         if bl.ty != BlockType::Default {
             self.create_label(LabelName::Block(bl.id), false);
         }
+
         self.solve_gotos(&bl)?;
+
         if !has_previous && (bl.firstgoto as usize) < self.gt.len() {
             let jump = self.gt[bl.firstgoto as usize];
+
             let name = match jump.name {
                 LabelName::Name(name) => self.text(name),
                 LabelName::Block(_) => "break".to_owned(),
             };
+
             let line = jump.line;
             return Err(self.error_on_line(
                 &format!("no visible label '{name}' for <goto> at line {line}"),
@@ -1032,6 +1146,7 @@ impl<'s> Parser<'s> {
                 line,
             ));
         }
+
         self.fs().bl.pop();
         self.laststat = TK_EOS;
         Ok(())
@@ -1059,6 +1174,7 @@ impl<'s> Parser<'s> {
     pub fn open_func(&mut self, mut f: Proto) {
         f.source = Some(self.source);
         f.maxstacksize = 2;
+
         let fs = FuncState {
             previousline: f.linedefined,
             firstlocal: self.actvar_n as i32,
@@ -1067,6 +1183,7 @@ impl<'s> Parser<'s> {
             f,
             ..FuncState::default()
         };
+
         self.fs.push(fs);
         self.enter_block(BlockType::Default);
     }
@@ -1098,6 +1215,7 @@ impl<'s> Parser<'s> {
             }
             TK_ELSE | TK_ELSEIF | TK_END | TK_EOS => true,
             TK_UNTIL => withuntil,
+            TK_CASE => self.fs_ref().block().ty == BlockType::Arm,
             _ => false,
         }
     }
@@ -1106,11 +1224,13 @@ impl<'s> Parser<'s> {
         for block in self.fs_ref().bl.iter().rev() {
             if block.ty == ty {
                 depth -= 1;
+
                 if depth == 0 {
                     return Some(block.id);
                 }
             }
         }
+
         None
     }
 }

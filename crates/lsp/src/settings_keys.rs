@@ -12,6 +12,7 @@ use crate::workspace::{Files, SETTINGS, lua_files};
 const REGISTERS: [&str; 8] = [
     "switch", "choice", "number", "text", "color", "entities", "button", "notice",
 ];
+
 const USES: [&str; 3] = ["get", "set", "on_change"];
 const PREFIX: &str = "astral.settings.";
 
@@ -21,6 +22,11 @@ static SCHEMA_KEY: LazyLock<Regex> =
 static ANNOTATED_KEY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^\s*--.*@setting\b.*?\bkey\s*=\s*"([^"]+)""#).expect("annotation pattern")
 });
+
+/// Whether `astral.settings.<name>` takes the key of a setting first.
+pub fn uses_key(name: &str) -> bool {
+    USES.contains(&name)
+}
 
 fn captured(pattern: &Regex, text: &str) -> Vec<String> {
     pattern
@@ -71,6 +77,7 @@ impl Keys {
             declared: captured(&SCHEMA_KEY, schema).into_iter().collect(),
             ..Self::default()
         };
+
         let mut read = BTreeSet::new();
         let mut written = BTreeSet::new();
 
@@ -102,6 +109,11 @@ impl Keys {
 
         keys.stored = read.intersection(&written).cloned().collect();
         keys
+    }
+
+    /// Every key the plugin declares or keeps itself.
+    pub fn names(self) -> Vec<String> {
+        self.declared.union(&self.stored).cloned().collect()
     }
 
     pub fn of_plugin(root: &Path, files: &Files) -> Self {

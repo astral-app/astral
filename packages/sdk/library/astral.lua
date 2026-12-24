@@ -1861,6 +1861,20 @@ astral.events = {}
 ---@class astral.GatewayFrame
 ---@field op integer the gateway opcode; identify's presence arrives as op 3
 ---@field data any the frame's payload
+---@class astral.MessageEvent what `astral.Event.MessageCreate` and `astral.Event.MessageFilter` get
+---@field message_id string
+---@field channel_id string
+---@field author_id string
+---@field guild_id? string only of a new message in a server
+---@field from_me boolean
+---@field direct boolean
+---@field open boolean whether its channel is on screen
+---@field mentioned? boolean only of a new message
+---@field everyone? boolean only of a new message
+---@field role_mentioned? boolean only of a new message
+---@field content? string only for `astral.Event.MessageFilter`
+---@field referenced_author_id? string only for `astral.Event.MessageFilter`
+---@field edited? boolean only for `astral.Event.MessageFilter`
 ---Subscribes to an event. `astral.Event.Gateway` sees every Discord gateway dispatch, or only the types listed in `types`;
 ---return `false` to drop the event or a table to replace its data.
 ---`astral.Event.GatewaySend` (needs `gateway.send`, API 0.1.37) gets each frame Discord sends as an `astral.GatewayFrame`, or only the opcodes in `types` ("3");

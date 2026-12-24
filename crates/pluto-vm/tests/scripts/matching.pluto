@@ -1,0 +1,131 @@
+record Author { id: string, name: string }
+
+local function describe(event)
+	match event do
+	case { type = "MESSAGE_CREATE", author, content } then
+		return author.name .. ": " .. content
+	case { type = "TYPING_START", user_id } then
+		if user_id == 1 then
+			return "you are typing"
+		end
+		return "someone is typing"
+	case "ping", "pong" then
+		return "game"
+	case { channel_id } then
+		local function label(id) return "channel " .. id end
+		return label(channel_id)
+	case _ then
+		return "other"
+	end
+end
+
+print(describe({ type = "MESSAGE_CREATE", author = { name = "adrian" }, content = "hi" }))
+print(describe({ type = "TYPING_START", user_id = 1 }), describe({ type = "TYPING_START", user_id = 2 }))
+print(describe("pong"), describe({ channel_id = "7" }), describe({ type = "MESSAGE_CREATE", author = {} }), describe(42))
+
+local function shapes(value)
+	match value do
+	case { author = { name, bot = true }, content } if #content > 3 then return "long", name, content
+	case { author = { name, bot = true } } then return "bot", name
+	case { a }, { b } then return "either", a, b
+	case { left = { x } }, { right = { x } } then return "side", x
+	case { n is number } if n > 5 then return "big", n
+	case { n is string } then return "text", n
+	case { n is Author } then return "author", n.name
+	case { deep = { deeper = { x = 1, y } } } then return "deep", (function() return y end)()
+	case is string then return "string"
+	case 1, 2 then return "low"
+	case is nil then return
+	case {} then return "table"
+	end
+	return "none"
+end
+
+print(shapes({ author = { name = "x", bot = true }, content = "hello" }))
+print(shapes({ author = { name = "x", bot = true }, content = "h" }))
+print(shapes({ author = { name = "x", bot = false } }), shapes({ author = "x" }))
+print(shapes({ a = 1 }))
+print(shapes({ b = 2 }))
+print(shapes({ a = 1, b = 2 }))
+print(shapes({ left = { x = 1 } }))
+print(shapes({ left = {}, right = { x = 2 } }))
+print(shapes({ n = 7 }))
+print(shapes({ n = 2 }), shapes({ n = "q" }))
+print(shapes({ n = { id = "1", name = "ann" } }))
+print(shapes({ n = { id = 1, name = "ann" } }))
+print(shapes({ deep = { deeper = { x = 1, y = "found" } } }))
+print(shapes("s"), shapes(1), shapes(2), shapes(3), shapes(false))
+print(select("#", shapes(nil)))
+
+local handlers = {}
+for i = 1, 5 do
+	match { index = i, odd = i % 2 == 1 } do
+	case { index = 4 } then break
+	case { odd = false } then continue
+	case { index } if index ~= 3 or handlers[1] then handlers:insert(function() return index end)
+	end
+	print("kept", i)
+end
+for handlers as handler do print(handler()) end
+
+match { kind = "a", inner = 2 } do
+case { kind = "a", inner } then
+	match inner do
+	case 1 then print("one")
+	case 2 then print("two")
+	end
+	print("after", inner)
+end
+
+local kinds, limit = { create = "MESSAGE_CREATE" }, 3
+local function check(event)
+	match event do
+	case { type = kinds.create, content } then return content
+	case limit + 1 then return "four"
+	end
+end
+print(check({ type = "MESSAGE_CREATE", content = "hi" }), check(4), check(5))
+
+local log = {}
+local function note(kind)
+	match kind do
+	case "one" then defer log:insert("deferred") end log:insert("one")
+	case "two" then
+		defer
+			log:insert("later")
+		end
+		log:insert("two")
+	end
+	log:insert("after")
+end
+note("one")
+note("two")
+print(log:concat(" "))
+
+local reads = {}
+local lazy = setmetatable({}, { __index = function(_, key) reads:insert(key) return key == "kind" ? "b" : nil end })
+match lazy do
+case { kind = "a", other } then print("never")
+case { kind = "b" } then print("lazy", reads:concat(" "))
+end
+
+match (3) do case 3 then print("three") end
+local match = string.match
+print(match("abc", "b"), ("abc"):match("c"))
+match("a", "a")
+do local case = 1 print(case) end
+
+print(1 is number, 1 is int, 1.5 is integer, 1.5 is float, "a" is string, print is function, nil is nil, {} is table, true is bool, 1 is boolean)
+local word = "text"
+if word is string and not (word is number) then print(#word) end
+
+local function problem(source)
+	local _, message = load(source, "=match")
+	print(message)
+end
+problem("match x do\ncase { a + 1 } then\nend")
+problem("match x do\ncase then\nend")
+problem("match x do\ncase { a } print(a)\nend")
+problem("match x do\ncase { a } then print(a)\n")
+problem("match x do\ncase { a is Reply } then print(a)\nend")
+print(select(2, pcall(load("local x = 1\nmatch x do\ncase 1 then\n\terror(\"boom\")\nend\n", "=lines"))))

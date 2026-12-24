@@ -150,6 +150,7 @@ impl<'t> Reader<'t> {
     }
 
     fn function(&mut self) -> Type {
+        let mut names = Vec::new();
         let mut parameters = Vec::new();
         self.eat("(");
 
@@ -161,8 +162,9 @@ impl<'t> Reader<'t> {
                 continue;
             }
 
-            self.name();
+            names.push(self.name().to_owned());
             let is_optional = self.eat("?");
+
             let mut value = if self.eat(":") {
                 self.union()
             } else {
@@ -193,6 +195,7 @@ impl<'t> Reader<'t> {
 
         Part::Function(Rc::new(Function {
             name: String::new(),
+            names,
             parameters,
             returns,
         }))
@@ -254,10 +257,14 @@ fn field(line: &str) -> Option<(String, Type)> {
 
 impl Notes {
     fn function(&self, name: String, listed: &str) -> Type {
-        let parameters = listed
+        let names: Vec<String> = listed
             .split(',')
             .map(str::trim)
             .filter(|listed| !listed.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let parameters = names
+            .iter()
             .map(|listed| {
                 self.parameters
                     .iter()
@@ -280,6 +287,7 @@ impl Notes {
 
         Part::Function(Rc::new(Function {
             name,
+            names,
             parameters,
             returns,
         }))
@@ -325,11 +333,13 @@ impl Library {
                 class = Some(rest.trim().to_owned());
             } else if let Some(rest) = line.strip_prefix("---@alias ") {
                 let (name, value) = rest.trim().split_once(' ').unwrap_or((rest.trim(), ""));
+
                 let value = if value.is_empty() {
                     Type::default()
                 } else {
                     annotation(value)
                 };
+
                 library.aliases.insert(name.to_owned(), value);
                 alias = Some(name.to_owned());
             } else if let Some(rest) = line.strip_prefix("---|") {
@@ -416,6 +426,7 @@ impl Library {
                 self.enums.insert(name.to_owned(), class.clone());
                 Part::Namespace(name.into()).into()
             };
+
             self.values.insert(name.to_owned(), value);
         } else if let Some(value) = &notes.value {
             self.values.insert(name.to_owned(), value.clone());
@@ -451,6 +462,31 @@ impl Library {
         }
 
         None
+    }
+
+    /// The fields and methods of `class` and of what it extends.
+    pub fn class_members(&self, class: &str) -> Vec<(String, Type)> {
+        let mut found = Vec::new();
+        let mut class = class;
+
+        for _ in 0..DEEPEST_NAME {
+            let Some(own) = self.classes.get(class) else {
+                break;
+            };
+
+            found.extend(
+                own.iter()
+                    .map(|(name, value)| (name.clone(), value.clone())),
+            );
+
+            let Some(parent) = self.parents.get(class) else {
+                break;
+            };
+
+            class = parent;
+        }
+
+        found
     }
 
     pub fn is_class(&self, name: &str) -> bool {
