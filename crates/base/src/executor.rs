@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BinaryHeap, VecDeque};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,18 @@ impl Job {
             name: core::any::type_name::<F>(),
             run: Box::new(move || {
                 run();
+            }),
+        }
+    }
+
+    fn then_next_of(self, lane: String) -> Self {
+        let run = self.run;
+
+        Self {
+            name: self.name,
+            run: Box::new(move || {
+                run();
+                run_next(lane);
             }),
         }
     }
@@ -72,6 +84,8 @@ static POOL: Mutex<Pool> = Mutex::new(Pool {
     idle: 0,
 });
 
+static LANES: Mutex<BTreeMap<String, VecDeque<Job>>> = Mutex::new(BTreeMap::new());
+
 static WORK: Condvar = Condvar::new();
 
 static TIMERS: Mutex<Timers> = Mutex::new(Timers {
@@ -115,6 +129,35 @@ fn work() {
 
 pub fn spawn<T>(job: impl FnOnce() -> T + Send + 'static) {
     enqueue(Job::new(job));
+}
+
+/// Runs the jobs of one lane one after another, in the order they came; other lanes don't wait.
+pub fn spawn_in_order<T>(lane: String, job: impl FnOnce() -> T + Send + 'static) {
+    let job = Job::new(job);
+    let mut lanes = locked(&LANES);
+
+    match lanes.get_mut(&lane) {
+        Some(waiting) => waiting.push_back(job),
+        None => {
+            lanes.insert(lane.clone(), VecDeque::new());
+            drop(lanes);
+            enqueue(job.then_next_of(lane));
+        }
+    }
+}
+
+fn run_next(lane: String) {
+    let mut lanes = locked(&LANES);
+
+    match lanes.get_mut(&lane).and_then(VecDeque::pop_front) {
+        Some(job) => {
+            drop(lanes);
+            enqueue(job.then_next_of(lane));
+        }
+        None => {
+            lanes.remove(&lane);
+        }
+    }
 }
 
 fn enqueue(job: Job) {

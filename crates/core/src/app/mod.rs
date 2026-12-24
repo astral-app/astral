@@ -547,6 +547,7 @@ pub fn start() -> usize {
         }
 
         links::open_early();
+        shares::open_early();
         crate::settings::pages::everywhere::publish_shortcuts();
         crate::wire::client_switch::keep_phoenix();
     }
