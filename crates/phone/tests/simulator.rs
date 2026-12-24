@@ -14,7 +14,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice", "ui.navigate"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice", "ui.navigate", "net.discord", "messages.local"]
 
 [[authors]]
 name = "adrian"
@@ -357,6 +357,49 @@ end, { "MESSAGE_CREATE" })
         run.effects
             .contains(&json!({ "kind": "clipboard", "text": "sent 200" }))
     });
+}
+
+#[test]
+fn one_hook_changes_sent_and_received_messages() {
+    let source = r#"
+astral.messages.hook({
+    send = function(message)
+        if message.content == "kept back" then return false end
+        message.content = message.content:gsub("colour", "color")
+        return message
+    end,
+    receive = function(message)
+        if message.content == "out of sight" then return false end
+        if message.content ~= "knock knock" then return nil end
+        message.content = "who is there"
+        return message
+    end,
+})
+print("hooked")
+"#;
+    let mut run = start(Some(source), "usual");
+    run.wait("the hook", |run| {
+        run.effects.iter().any(|effect| {
+            effect["line"]
+                .as_str()
+                .is_some_and(|line| line.ends_with(": hooked"))
+        })
+    });
+    run.write("kept back");
+    run.tap("send");
+    run.write("colour cat");
+    run.tap("send");
+    run.wait("the changed message", |run| run.shows("color cat"));
+    assert!(!run.shows("kept back"));
+
+    for content in ["out of sight", "knock knock"] {
+        run.simulator
+            .act_as(&json!({ "kind": "message", "user": SOL, "content": content }))
+            .expect("a message");
+    }
+
+    run.wait("the changed answer", |run| run.shows("who is there"));
+    assert!(!run.shows("out of sight") && !run.shows("knock knock"));
 }
 
 #[test]
