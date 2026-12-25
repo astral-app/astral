@@ -4,6 +4,7 @@ use astral_layout::draw::{Label, Scroller, Shape};
 use crate::{Mode, Placing, SQUARE, WHOLE, packed_picture, packed_shape};
 
 const HALF_TURN: f32 = 180.0;
+const STRETCH_EVENNESS: f32 = 0.3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mask {
@@ -12,10 +13,53 @@ pub struct Mask {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scrolled {
+    pub offset: [f32; 2],
+    pub stretch: [f32; 2],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    pub viewport: Frame,
+    pub amount: [f32; 2],
+}
+
+impl Stretch {
+    fn moved(&self, point: [f32; 2]) -> [f32; 2] {
+        [0, 1].map(|axis| {
+            let start = self.viewport[axis];
+            let length = self.viewport[axis + 2].max(1.0);
+
+            start + stretched((point[axis] - start) / length, self.amount[axis]) * length
+        })
+    }
+
+    pub fn place(&self, [x, y, width, height]: Frame) -> Frame {
+        let [left, top] = self.moved([x, y]);
+        let [right, bottom] = self.moved([x + width, y + height]);
+
+        [left, top, right - left, bottom - top]
+    }
+}
+
+fn stretched(place: f32, amount: f32) -> f32 {
+    let from_end = amount < 0.0;
+    let along = if from_end { 1.0 - place } else { place };
+    let more = amount.abs();
+    let left = 1.0 / (1.0 + more) - along;
+    let moved = 1.0
+        - left * STRETCH_EVENNESS.mul_add(more, 1.0)
+            / ((1.0 - STRETCH_EVENNESS) * more).mul_add(-left, 1.0);
+
+    if from_end { 1.0 - moved } else { moved }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Layer {
     pub shift: [f32; 2],
     pub clip: Option<Frame>,
     pub mask: Option<Mask>,
+    pub stretch: Option<Stretch>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,7 +197,7 @@ pub fn layer_of(scroller: Option<usize>) -> usize {
     scroller.map_or(0, |index| index + 1)
 }
 
-pub fn place_layers(scrollers: &[Scroller], offsets: &[[f32; 2]], scale: f32) -> Vec<Layer> {
+pub fn place_layers(scrollers: &[Scroller], scrolled: &[Scrolled], scale: f32) -> Vec<Layer> {
     let snap = |value: f32| (value * scale + 0.5).floor() / scale;
     let mut layers = vec![Layer::default()];
 
@@ -163,17 +207,30 @@ pub fn place_layers(scrollers: &[Scroller], offsets: &[[f32; 2]], scale: f32) ->
             .copied()
             .unwrap_or_default();
         let viewport = shifted(scroller.viewport, parent.shift);
-        let [left, top] = offsets.get(index).copied().unwrap_or(scroller.offset);
+        let Scrolled {
+            offset: [left, top],
+            stretch,
+        } = scrolled.get(index).copied().unwrap_or(Scrolled {
+            offset: scroller.offset,
+            stretch: [0.0; 2],
+        });
         let mask = scroller.clip.map(|clip| Mask {
             frame: shifted(clip.frame, parent.shift),
             radii: clip.radii,
         });
         let seen = mask.map_or(viewport, |mask| intersect(Some(mask.frame), viewport));
 
+        let seen = parent.stretch.map_or(seen, |around| around.place(seen));
+        let own = (stretch != [0.0; 2]).then_some(Stretch {
+            viewport,
+            amount: stretch,
+        });
+
         layers.push(Layer {
             shift: [snap(viewport[0] - left), snap(viewport[1] - top)],
             clip: Some(intersect(parent.clip, seen)),
             mask: mask.or(parent.mask),
+            stretch: own.or(parent.stretch),
         });
     }
 

@@ -4,8 +4,8 @@ use astral_layout::draw::{Gradient, Label, Scroller, Shape, Stop};
 use astral_layout::space::Clip;
 
 use astral_paint::scene::{
-    Ink, LabelImage, Layer, PlacedGlyph, PlacedLabel, Scissor, Step, Steps, TextInk, place_layers,
-    scissor_of, steps,
+    Ink, LabelImage, Layer, PlacedGlyph, PlacedLabel, Scissor, Scrolled, Step, Steps, TextInk,
+    place_layers, scissor_of, steps,
 };
 
 use astral_paint::{
@@ -315,6 +315,84 @@ fn scroller(parent: Option<usize>, viewport: [f32; 4], offset: [f32; 2]) -> Scro
     }
 }
 
+fn at(offset: [f32; 2]) -> Scrolled {
+    Scrolled {
+        offset,
+        ..Scrolled::default()
+    }
+}
+
+#[test]
+fn a_stretched_list_keeps_its_edge_and_carries_the_lists_inside_it() {
+    let scrollers = [
+        scroller(None, [0.0, 100.0, 300.0, 400.0], [0.0, 0.0]),
+        scroller(Some(0), [0.0, 200.0, 300.0, 100.0], [0.0, 0.0]),
+    ];
+
+    let inner_clip = |amount: f32| {
+        let list = Scrolled {
+            offset: [0.0, 0.0],
+            stretch: [0.0, amount],
+        };
+
+        let layers = place_layers(&scrollers, &[list], 1.0);
+
+        assert_eq!(layers[1].clip, Some([0.0, 100.0, 300.0, 400.0]));
+        assert_eq!(layers[2].stretch, layers[1].stretch);
+
+        let stretch = layers[1].stretch.unwrap();
+        let whole = stretch.place([0.0, 100.0, 300.0, 400.0]);
+
+        (whole, layers[2].clip.unwrap())
+    };
+
+    let (from_start, below) = inner_clip(0.03);
+    let (from_end, above) = inner_clip(-0.03);
+
+    assert!((from_start[1] - 100.0).abs() < 0.01);
+    assert!(from_start[1] + from_start[3] > 505.0);
+    assert!((from_end[1] + from_end[3] - 500.0).abs() < 0.01);
+    assert!(from_end[1] < 95.0);
+    assert!(below[1] > 300.0 && below[3] > 100.0);
+    assert!(above[1] < 300.0 && above[3] > 100.0);
+}
+
+#[cfg(feature = "readback")]
+#[test]
+fn the_gpu_stretches_a_list_as_its_layer_says() {
+    let Ok(canvas) = Canvas::new(8, 100, 1.0, [0.0, 0.0, 0.0, 1.0]) else {
+        return;
+    };
+
+    let row = Shape {
+        frame: [0.0, 80.0, 8.0, 10.0],
+        fill: [1.0; 4],
+        scroller: Some(0),
+        ..Shape::default()
+    };
+
+    let drawn = steps(&[row], &[], &mut Ribbon::default(), 1.0);
+    let list = scroller(None, [0.0, 0.0, 8.0, 100.0], [0.0, 0.0]);
+
+    let pulled = Scrolled {
+        stretch: [0.0, 0.2],
+        ..Scrolled::default()
+    };
+
+    let layers = place_layers(&[list], &[pulled], 1.0);
+    let [_, top, _, height] = layers[1].stretch.unwrap().place([0.0, 80.0, 8.0, 10.0]);
+
+    canvas.scene(drawn, &layers, &Sheets::default());
+
+    let pixels = canvas.read().unwrap();
+    let lit = |y: f32| pixels[(y as usize * 8 + 4) * 4] > 200;
+
+    assert!(top > 88.0 && top + height > 100.0, "{top} {height}");
+    assert!(!lit(top - 2.0));
+    assert!(lit(top + 2.0));
+    assert!(lit(99.0));
+}
+
 #[test]
 fn a_scroller_inside_another_moves_with_it_and_stays_inside() {
     let rounded = Clip {
@@ -330,7 +408,7 @@ fn a_scroller_inside_another_moves_with_it_and_stays_inside() {
         },
         scroller(Some(0), [0.0, 380.0, 300.0, 100.0], [10.0, 0.0]),
     ];
-    let layers = place_layers(&scrollers, &[[0.0, 30.2], [10.0, 0.0]], 2.0);
+    let layers = place_layers(&scrollers, &[at([0.0, 30.2]), at([10.0, 0.0])], 2.0);
 
     assert_eq!(layers.len(), 3);
     assert_eq!(layers[1].shift, [0.0, 70.0]);
@@ -342,8 +420,9 @@ fn a_scroller_inside_another_moves_with_it_and_stays_inside() {
 fn half_pixels_snap_the_same_way_on_both_sides_of_zero() {
     let scroller = scroller(None, [0.0, 100.25, 300.0, 400.0], [0.0, 0.0]);
 
-    let shift_at =
-        |offset| place_layers(std::slice::from_ref(&scroller), &[[0.0, offset]], 2.0)[1].shift[1];
+    let shift_at = |offset| {
+        place_layers(std::slice::from_ref(&scroller), &[at([0.0, offset])], 2.0)[1].shift[1]
+    };
 
     assert_eq!(shift_at(300.0), -199.5);
     assert_eq!(shift_at(0.0), 100.5);

@@ -20,6 +20,15 @@ import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/studio/engine/pho
 import { asArranged } from './arrange';
 import { nodeOf } from './phoenix-inspector';
 import { isField, type Field } from './field';
+import {
+	reach,
+	reachedBy,
+	scrollOrStretch,
+	springBack,
+	stretchOf,
+	takesThrow,
+} from './edge-stretch';
+import { pagesOf, turnToPage } from './page-snap';
 import { bounceBack, pullOf, scrollOrPull, type Axis } from './list-bounce';
 import { PhoneFocus } from './phone-focus';
 import { spokenOf } from './spoken';
@@ -95,6 +104,7 @@ const SWIPE_VELOCITY = 0.35;
 const SWIPE_SHARE = 1 / 2;
 const SHEET_SHARE = 1 / 3;
 const SLIDER_THUMB = 38;
+const PAGE_SLACK = 1;
 const ICON_BUTTON = 48;
 const KEYS_HINT =
 	'Arrow keys move, Enter presses, Shift+F10 holds, Escape goes back, Tab moves to the text field.';
@@ -185,6 +195,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	let press: Press | null = null;
 	let pressed: Element | null = null;
 	let fling = 0;
+	let turning: HTMLElement | null = null;
 	let bouncing: { scroller: HTMLElement; axis: Axis } | null = null;
 	let left: number | null = null;
 	let toldPlace: ChatPlace | undefined;
@@ -261,15 +272,51 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		highlight(null);
 	}
 
+	function keepFrame(frame: number) {
+		fling = frame;
+	}
+
 	function bounce(scroller: HTMLElement, axis: Axis, velocity?: number) {
 		bouncing = { scroller, axis };
-		bounceBack(scroller, axis, velocity, (frame) => {
-			fling = frame;
-		});
+
+		if (props.platform === 'android') {
+			springBack(scroller, axis, velocity ?? 0, keepFrame);
+		} else {
+			bounceBack(scroller, axis, velocity, keepFrame);
+		}
 	}
 
 	function isPulled(scroller: HTMLElement): boolean {
-		return pullOf(scroller).some((pull) => pull !== 0);
+		return [...pullOf(scroller), ...stretchOf(scroller)].some((pull) => pull !== 0);
+	}
+
+	function turnPage(scroller: HTMLElement, velocity: number) {
+		turning = scroller;
+		turnToPage(scroller, velocity, props.platform, keepFrame, (page) => {
+			const node = Number(scroller.dataset.node);
+
+			void phone.happen({ kind: 'page', node, page });
+		});
+	}
+
+	function isBetweenPages(scroller: HTMLElement): boolean {
+		const paged = pagesOf(scroller);
+
+		return paged !== undefined && paged.at < paged.room && paged.at % paged.page > PAGE_SLACK;
+	}
+
+	function letScrollerGo(scroller: HTMLElement, axis: Axis, velocity: number) {
+		const stretched = stretchOf(scroller).some((stretch) => stretch !== 0);
+
+		if (stretched && takesThrow(scroller, axis, velocity)) {
+			bounce(scroller, axis, -velocity);
+		} else if (!stretched && isPulled(scroller)) {
+			bounce(scroller, axis);
+		} else if (axis === 'x' && pagesOf(scroller)) {
+			turnPage(scroller, -velocity);
+		} else if (velocity !== 0) {
+			glide(scroller, axis, velocity);
+		}
 	}
 
 	function msOf(element: Element | null | undefined, prop: string, fallback: number): number {
@@ -282,22 +329,23 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		const { duration, distance } = androidFling(
 			Math.max(-MAX_FLING, Math.min(MAX_FLING, velocity)),
 		);
-		const start = axis === 'y' ? scroller.scrollTop : scroller.scrollLeft;
+		const start = reachedBy(scroller, axis);
 		const began = performance.now();
+		let previous = began;
+		let last = start;
 
 		function step(now: number) {
-			const size = axis === 'y' ? scroller.clientHeight : scroller.clientWidth;
-			const room = (axis === 'y' ? scroller.scrollHeight : scroller.scrollWidth) - size;
 			const progress = duration > 0 ? (now - began) / duration : 1;
-			const wanted = Math.min(room, Math.max(0, start - distance * flingTravel(progress)));
+			const at = start - distance * flingTravel(progress);
+			const speed = (at - last) / Math.max(1, now - previous);
+			const over = reach(scroller, axis, at);
 
-			if (axis === 'y') {
-				scroller.scrollTop = wanted;
-			} else {
-				scroller.scrollLeft = wanted;
-			}
+			previous = now;
+			last = at;
 
-			if (progress < 1 && wanted > 0 && wanted < room) {
+			if (over * speed > 0) {
+				bounce(scroller, axis, speed);
+			} else if (progress < 1) {
 				fling = requestFrame(step);
 			}
 		}
@@ -913,7 +961,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			press.travel = Math.max(0, press.travel + delta);
 			drag(press.page, press.travel);
 		} else if (press.scroller) {
-			scrollOrPull(press.scroller, axis, -delta);
+			const move = props.platform === 'android' ? scrollOrStretch : scrollOrPull;
+
+			move(press.scroller, axis, -delta);
 		}
 
 		press.lastX = event.clientX;
@@ -934,6 +984,12 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 		if (!ended.dragging && bouncing && isPulled(bouncing.scroller)) {
 			bounce(bouncing.scroller, bouncing.axis);
+
+			return;
+		}
+
+		if (!ended.dragging && turning && isBetweenPages(turning)) {
+			turnPage(turning, 0);
 
 			return;
 		}
@@ -970,10 +1026,8 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			return;
 		}
 
-		if (ended.scroller && ended.axis && isPulled(ended.scroller)) {
-			bounce(ended.scroller, ended.axis);
-		} else if (ended.scroller && ended.axis && !still) {
-			glide(ended.scroller, ended.axis, ended.velocity);
+		if (ended.scroller && ended.axis) {
+			letScrollerGo(ended.scroller, ended.axis, still ? 0 : ended.velocity);
 		}
 	}
 
@@ -988,6 +1042,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 		if (press?.page) {
 			endSwipe(press.page, press.travel, -1);
+		}
+
+		if (press?.scroller && press.axis) {
+			letScrollerGo(press.scroller, press.axis, 0);
 		}
 
 		press = null;

@@ -211,7 +211,7 @@ pub const SCREENS: [Screen; 166] = [
 ];
 
 const SEARCH: &str = "search-screen";
-const DETAILS: &str = "channel.details";
+pub const DETAILS: &str = "channel.details";
 const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
 
 const KEYED: [&str; 8] = [
@@ -270,10 +270,20 @@ const PAGES: [(&str, &str); 34] = [
     ("Advanced", "settings.advanced"),
 ];
 
+const SOCIAL_PAGER: &str = "social-pager";
+
 const TABS: [(&str, &str); 2] = [
     ("social-tabs:segment:0", "settings.social"),
     ("social-tabs:segment:1", "settings.social.games"),
 ];
+
+/// The route of a page that turns by swiping as well as by its tab.
+pub fn tab_beside(pager: &str, page: usize) -> Option<&'static str> {
+    (pager == SOCIAL_PAGER)
+        .then(|| TABS.get(page))
+        .flatten()
+        .map(|(_, route)| *route)
+}
 
 fn listed(list: &[(&str, &'static str)], id: &str) -> Option<&'static str> {
     list.iter()
@@ -468,7 +478,7 @@ fn after<'a>(id: &'a str, prefix: &str) -> Option<&'a str> {
     id.strip_prefix(prefix).filter(|rest| !rest.is_empty())
 }
 
-fn within(pressed: &Pressed<'_>, id: &str) -> bool {
+pub fn within(pressed: &Pressed<'_>, id: &str) -> bool {
     pressed.above.iter().any(|node| id_of(node) == id)
 }
 

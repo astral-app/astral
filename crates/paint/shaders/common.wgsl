@@ -1,12 +1,25 @@
+const STRETCH_EVENNESS = 0.3;
 const CORNERS = array<vec2f, 6>(vec2f(0, 0), vec2f(1, 0), vec2f(0, 1), vec2f(0, 1), vec2f(1, 0), vec2f(1, 1));
 
-struct Layer { size: vec2f, shift: vec2f, clip: vec4f, radii: vec4f, scale: f32 };
+struct Layer { size: vec2f, shift: vec2f, clip: vec4f, radii: vec4f, scale: f32, stretch: vec2f, viewport: vec4f };
 struct Cut { clip: vec4f, radii: vec4f, hole: vec4f };
 
 @group(0) @binding(0) var<uniform> layer: Layer;
 
+fn stretched(place: f32, amount: f32) -> f32 {
+	let along = select(place, 1.0 - place, amount < 0.0);
+	let more = abs(amount);
+	let left = 1.0 / (1.0 + more) - along;
+	let moved = 1.0 - left * (1.0 + STRETCH_EVENNESS * more) / (1.0 - (1.0 - STRETCH_EVENNESS) * more * left);
+	return select(moved, 1.0 - moved, amount < 0.0);
+}
+
 fn on_screen(point: vec2f) -> vec4f {
-	return vec4f((point + layer.shift) / layer.size * vec2f(2, -2) + vec2f(-1, 1), 0, 1);
+	let shown = point + layer.shift;
+	let place = (shown - layer.viewport.xy) / max(layer.viewport.zw, vec2f(1));
+	let pulled = layer.viewport.xy + vec2f(stretched(place.x, layer.stretch.x), stretched(place.y, layer.stretch.y)) * layer.viewport.zw;
+	let seen = select(shown, pulled, layer.stretch != vec2f(0));
+	return vec4f(seen / layer.size * vec2f(2, -2) + vec2f(-1, 1), 0, 1);
 }
 
 fn turned(offset: vec2f, degrees: f32) -> vec2f {

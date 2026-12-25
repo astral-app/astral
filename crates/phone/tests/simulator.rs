@@ -1068,6 +1068,17 @@ fn settings_open_their_pages_and_keep_what_is_changed() {
     assert_eq!(run.frame().depth, depth + 1);
     run.tap("social-tabs:segment:0");
     assert_eq!(checked(&run, share), Some(json!(true)));
+
+    let pager = run
+        .node(|node| node["props"]["accessibilityId"] == "social-pager")
+        .expect("the pages");
+    run.simulator.happen(Input::Page {
+        node: pager,
+        page: 1,
+    });
+    run.tick();
+    assert_eq!(find_props(&run, "social-pager", "page")["index"], json!(1));
+    assert_eq!(run.frame().depth, depth + 1);
 }
 
 fn find_props(run: &Run, id: &str, name: &str) -> Value {

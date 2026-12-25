@@ -2,6 +2,7 @@ mod bots;
 mod connection;
 mod listening;
 mod moment;
+mod paging;
 mod reading;
 
 use std::collections::{BTreeMap, BTreeSet};

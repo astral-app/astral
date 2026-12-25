@@ -86,6 +86,7 @@ export function scrollOrPull(element: HTMLElement, axis: Axis, delta: number): b
 	const start = pull === 0 ? at : (pull < 0 ? 0 : room) + taken(pull, size);
 	const wanted = start + delta;
 	const kept = Math.max(0, Math.min(room, wanted));
+	const isFirm = element.dataset.firm !== undefined;
 
 	if (axis === 'x') {
 		element.scrollLeft = kept;
@@ -93,7 +94,7 @@ export function scrollOrPull(element: HTMLElement, axis: Axis, delta: number): b
 		element.scrollTop = kept;
 	}
 
-	pullTo(element, axis, kept === wanted ? 0 : given(wanted - kept, size));
+	pullTo(element, axis, isFirm || kept === wanted ? 0 : given(wanted - kept, size));
 
 	return kept !== wanted;
 }
