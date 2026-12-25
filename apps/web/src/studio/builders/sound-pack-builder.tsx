@@ -184,54 +184,56 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 								<span class='builder-label'>
 									{entry.label} <span class='builder-meta'>{entry.sound}</span>
 								</span>
-								<Show when={playable(props.pack, entry.sound)}>
-									<Button
-										class={
-											playing() === entry.sound
-												? 'builder-add playing'
-												: 'builder-add'
-										}
-										variant='secondary'
-										size='sm'
-										aria-label={`${playing() === entry.sound ? 'Stop' : 'Play'} ${props.pack.sounds[entry.sound] ? '' : "Discord's "}${entry.label}`}
-										onClick={() => play(entry.sound)}
-									>
-										<SpeakerIcon />
-									</Button>
-								</Show>
-								<Show when={!props.pack.sounds[entry.sound]}>
+								<span class='sound-actions'>
+									<Show when={playable(props.pack, entry.sound)}>
+										<Button
+											class={
+												playing() === entry.sound
+													? 'builder-add playing'
+													: 'builder-add'
+											}
+											variant='secondary'
+											size='sm'
+											aria-label={`${playing() === entry.sound ? 'Stop' : 'Play'} ${props.pack.sounds[entry.sound] ? '' : "Discord's "}${entry.label}`}
+											onClick={() => play(entry.sound)}
+										>
+											<SpeakerIcon />
+										</Button>
+									</Show>
+									<Show when={!props.pack.sounds[entry.sound]}>
+										<Button
+											class='builder-add'
+											variant='secondary'
+											size='sm'
+											aria-label={`Make ${entry.label}`}
+											onClick={() => make(entry.sound)}
+										>
+											Make
+										</Button>
+									</Show>
 									<Button
 										class='builder-add'
 										variant='secondary'
 										size='sm'
-										aria-label={`Make ${entry.label}`}
-										onClick={() => make(entry.sound)}
+										aria-label={`${props.pack.sounds[entry.sound] ? 'Cut' : 'Record'} ${entry.label}`}
+										onClick={() =>
+											setEdited({
+												...entry,
+												file: props.pack.sounds[entry.sound],
+											})
+										}
 									>
-										Make
+										{props.pack.sounds[entry.sound] ? 'Cut' : 'Record'}
 									</Button>
-								</Show>
-								<Button
-									class='builder-add'
-									variant='secondary'
-									size='sm'
-									aria-label={`${props.pack.sounds[entry.sound] ? 'Cut' : 'Record'} ${entry.label}`}
-									onClick={() =>
-										setEdited({
-											...entry,
-											file: props.pack.sounds[entry.sound],
-										})
-									}
-								>
-									{props.pack.sounds[entry.sound] ? 'Cut' : 'Record'}
-								</Button>
-								<Button
-									class='builder-add'
-									variant='secondary'
-									size='sm'
-									onClick={() => toggleFile(entry.sound)}
-								>
-									{props.pack.sounds[entry.sound] ? 'Remove' : 'Upload'}
-								</Button>
+									<Button
+										class='builder-add'
+										variant='secondary'
+										size='sm'
+										onClick={() => toggleFile(entry.sound)}
+									>
+										{props.pack.sounds[entry.sound] ? 'Remove' : 'Upload'}
+									</Button>
+								</span>
 							</div>
 						)}
 					</For>

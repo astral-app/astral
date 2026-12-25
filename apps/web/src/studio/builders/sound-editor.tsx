@@ -1,10 +1,4 @@
-import {
-	Dialog,
-	DialogBackdrop,
-	DialogClose,
-	DialogContent,
-	DialogTitle,
-} from '@ui-sdk/solid/dialog';
+import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/solid/dialog';
 import { createMemo, createSignal, For, onCleanup, onSettled, Show } from 'solid-js';
 
 import { Button } from '~/ui';
@@ -35,6 +29,7 @@ type Samples = Float32Array<ArrayBuffer>;
 const BARS = 120;
 const BAR_HEIGHT = 40;
 const STEP = 0.01;
+const QUIETEST = 0.01;
 const SHORTEST = SAMPLE_RATE / 20;
 const NOTHING: Samples = new Float32Array(0);
 
@@ -53,7 +48,12 @@ export function SoundEditor(props: SoundEditorProps) {
 	const [recording, setRecording] = createSignal(false);
 	const [line, setLine] = createSignal('');
 	const limit = () => longestSound(props.edited.sound) * SAMPLE_RATE;
-	const bars = createMemo(() => outline(samples(), BARS));
+	const bars = createMemo(() => {
+		const heights = outline(samples(), BARS);
+		const tallest = Math.max(QUIETEST, ...heights);
+
+		return heights.map((height) => height / tallest);
+	});
 	let running: Recording | undefined;
 	let stopSoon: ReturnType<typeof setTimeout> | undefined;
 	let closed = false;
@@ -237,10 +237,10 @@ export function SoundEditor(props: SoundEditorProps) {
 						</Button>
 					</Show>
 				</div>
-				<footer class='pg-project-foot'>
-					<DialogClose data-variant='secondary' data-size='sm' class='pg-btn'>
+				<footer class='pg-project-foot na-foot'>
+					<Button variant='secondary' size='sm' onClick={() => props.onClose()}>
 						Cancel
-					</DialogClose>
+					</Button>
 					<Button
 						variant='primary'
 						size='sm'

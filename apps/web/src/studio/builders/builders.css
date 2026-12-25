@@ -473,6 +473,12 @@
 	min-width: 0;
 }
 
+.sound-actions {
+	display: flex;
+	gap: var(--s-2);
+	margin-left: auto;
+}
+
 .sound-row svg {
 	width: 14px;
 	height: 14px;
