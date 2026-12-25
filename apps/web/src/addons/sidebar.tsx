@@ -4,17 +4,9 @@ import { For, Show } from 'solid-js';
 
 import { ChevronRightIcon, CommitIcon, GitHubIcon, WandIcon } from '~/ui/icons';
 
-import type { Author, Release } from './types';
-
-import {
-	type Addon,
-	commitUrl,
-	formatDate,
-	formatSize,
-	kindLabel,
-	profileUrl,
-	pullUrl,
-} from './catalog';
+import { commitUrl, formatDate, formatSize, profileUrl, pullUrl } from './describe';
+import { kindLabel } from './tabs';
+import type { Author, Release, Addon } from './types';
 import { Avatar } from './card';
 
 type CardProps = { title: JSX.Element; children: JSX.Element; class?: string; index: number };

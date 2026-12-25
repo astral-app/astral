@@ -8,7 +8,10 @@ import { For, onSettled, Show } from 'solid-js';
 import { ChevronLeftIcon, DownloadIcon, LinkIcon, PhoneIcon } from '~/ui/icons';
 import { Tooltip, toast } from '~/ui';
 
-import { type Addon, addons, formatDate, formatSize, installUrl, tabOf, tagsOf } from './catalog';
+import { addons } from './catalog';
+import { formatDate, formatSize, installUrl, tagsOf } from './describe';
+import { tabOf } from './tabs';
+import type { Addon } from './types';
 import { AddonCard, AddonGlyph, Tag } from './card';
 import { resumeSend, send } from './send-to-phone';
 import { AddonSidebar } from './sidebar';

@@ -1,4 +1,4 @@
-import type { Addon } from '~/addons/catalog';
+import type { Addon } from '~/addons/types';
 import type { Failure } from '~/studio/engine/rust/service-api.gen';
 
 import { API } from './session';
