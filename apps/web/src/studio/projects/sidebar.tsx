@@ -21,8 +21,16 @@ import {
 } from './actions';
 import { KindIcon } from './kind-icon';
 import { kindEntry } from './kinds';
-
-const DRAGGED = 'application/x-astral-addon';
+import {
+	DRAFT_DRAG,
+	addonDrag,
+	createDropTarget,
+	entryBehind,
+	placeAddon,
+	startDrag,
+	type Drag,
+	type Place,
+} from './tree-drag';
 
 type SidebarProps = { host: ProjectHost };
 type FolderProps = { host: ProjectHost; project: Project };
@@ -32,47 +40,20 @@ type RowProps = {
 	actions: () => Action[];
 	active?: boolean;
 	folder?: boolean;
-	dragged?: string;
-	drop: (dragged: string) => void;
+	drag?: Drag;
+	over?: Place;
 	children: JSX.Element;
 };
 
 function Row(props: RowProps) {
-	const [over, setOver] = createSignal(false);
-
-	function dragOver(event: DragEvent) {
-		if (event.dataTransfer?.types.includes(DRAGGED)) {
-			event.preventDefault();
-			event.stopPropagation();
-			setOver(true);
-		}
-	}
-
-	function drop(event: DragEvent) {
-		const dragged = event.dataTransfer?.getData(DRAGGED);
-
-		setOver(false);
-
-		if (dragged) {
-			event.preventDefault();
-			event.stopPropagation();
-			props.drop(dragged);
-		}
-	}
-
 	return (
 		<Menu>
 			<MenuContextTrigger
 				class={['tree-row', { 'tree-folder': props.folder }]}
 				data-active={props.active ? '' : undefined}
-				data-over={over() ? '' : undefined}
-				draggable={props.dragged ? 'true' : undefined}
-				onDragStart={(event: DragEvent) =>
-					props.dragged && event.dataTransfer?.setData(DRAGGED, props.dragged)
-				}
-				onDragOver={dragOver}
-				onDragLeave={() => setOver(false)}
-				onDrop={drop}
+				data-over={props.over}
+				draggable={props.drag ? 'true' : undefined}
+				onDragStart={(event: DragEvent) => props.drag && startDrag(event, props.drag)}
 			>
 				{props.children}
 				<MenuTrigger class='ws-row-menu' aria-label={`${props.label} actions`}>
@@ -92,15 +73,32 @@ function AddonRow(props: AddonRowProps) {
 	const active = () => workspace().projects.open?.addon === props.addon.id;
 	const kind = () => kindEntry(kindOf(props.addon));
 	const worn = () => workspace().projects.isWorn(props.addon);
+	const landing = createDropTarget({
+		accepts: { addon: 'beside' },
+		drop: ({ value }, place) => {
+			const ids = props.project.addons.map(({ id }) => id);
+
+			placeAddon(
+				workspace(),
+				value,
+				props.project.id,
+				entryBehind(ids, props.addon.id, place),
+			);
+		},
+	});
 
 	return (
-		<li>
+		<li
+			onDragOver={landing.onDragOver}
+			onDragLeave={landing.onDragLeave}
+			onDrop={landing.onDrop}
+		>
 			<Row
 				label={props.addon.name}
 				active={active()}
 				actions={() => addonActions(props.host, target())}
-				dragged={`${props.project.id}:${props.addon.id}`}
-				drop={(dragged) => moveTo(props.host, dragged, props.project.id, props.addon.id)}
+				drag={addonDrag(props.project.id, props.addon.id)}
+				over={landing.over()}
 			>
 				<button
 					type='button'
@@ -120,23 +118,35 @@ function AddonRow(props: AddonRowProps) {
 	);
 }
 
-function moveTo(host: ProjectHost, dragged: string, project: string, before?: string) {
-	const [from, addon] = dragged.split(':');
-
-	host.workspace.projects.moveAddon({ project: from, addon }, project, before);
-}
-
 function Folder(props: FolderProps) {
 	const projects = () => props.host.workspace.projects;
 	const id = () => props.project.id;
+	const landing = createDropTarget({
+		accepts: { addon: 'into', project: 'beside' },
+		drop: ({ kind, value }, place) => {
+			if (kind === 'addon') {
+				placeAddon(props.host.workspace, value, id());
+			} else {
+				const ids = projects().projects.map((project) => project.id);
+
+				projects().moveProject(value, entryBehind(ids, id(), place));
+			}
+		},
+	});
 
 	return (
-		<li>
+		<li
+			class='tree-project'
+			data-over={landing.over()}
+			onDragOver={landing.onDragOver}
+			onDragLeave={landing.onDragLeave}
+			onDrop={landing.onDrop}
+		>
 			<Row
 				label={props.project.name}
 				folder
 				actions={() => projectActions(props.host.workspace, id())}
-				drop={(dragged) => moveTo(props.host, dragged, id())}
+				drag={{ kind: 'project', value: id() }}
 			>
 				<button
 					type='button'
@@ -189,6 +199,10 @@ export function ProjectSidebar(props: SidebarProps) {
 	const workspace = () => props.host.workspace;
 
 	function drop(event: DragEvent) {
+		if (event.defaultPrevented) {
+			return;
+		}
+
 		event.preventDefault();
 		setDropping(false);
 		void workspace().importFiles([...(event.dataTransfer?.files ?? [])]);
@@ -243,7 +257,7 @@ export function ProjectSidebar(props: SidebarProps) {
 							label={workspace().title}
 							active
 							actions={() => addonActions(props.host, null)}
-							drop={() => undefined}
+							drag={DRAFT_DRAG}
 						>
 							<span class='tree-button tree-draft' aria-current='page'>
 								<KindIcon kind={props.host.studio.mode} class='tree-kind' />

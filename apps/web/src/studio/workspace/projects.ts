@@ -543,6 +543,26 @@ export class Projects {
 	}
 
 	/**
+	 * Moves a project in front of another one or to the end of the sidebar.
+	 * @param id The project's id.
+	 * @param before The id of the project it goes in front of.
+	 */
+	moveProject(id: string, before?: string) {
+		if (!this.project(id) || id === before) {
+			return;
+		}
+
+		this.update((draft) => {
+			const from = draft.projects.findIndex((project) => project.id === id);
+			const [moved] = draft.projects.splice(from, 1);
+			const index = draft.projects.findIndex((project) => project.id === before);
+
+			draft.projects.splice(index < 0 ? draft.projects.length : index, 0, moved);
+		});
+		this.persist();
+	}
+
+	/**
 	 * Expands or collapses a project in the sidebar. Not synced.
 	 * @param id The project's id.
 	 */
