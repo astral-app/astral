@@ -1,0 +1,3 @@
+TITLE = "Lagringen är nästan full"
+LOW = "Bara {free} kvar. astral har pausat sina cacheminnen tills du frigör utrymme."
+FAILED = "astral kunde inte spara {file} eftersom enhetens lagring är full. Frigör utrymme för att behålla dina inställningar."

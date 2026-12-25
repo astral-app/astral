@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Publicerar astrals felsökningskort för support"
+MESSAGE_DESCRIPTION = "Lägg till en anteckning ovanför kortet"
+DIAGNOSTICS_DESCRIPTION = "Bifoga en zip med astrals loggar, kraschrapporter och status"
+FAILED = "Det gick inte att skapa felsökningsrapporten på den här enheten."

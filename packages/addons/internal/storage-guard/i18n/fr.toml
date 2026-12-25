@@ -1,0 +1,3 @@
+TITLE = "Stockage presque plein"
+LOW = "Il ne reste que {free}. astral a suspendu ses caches jusqu'à ce que vous libériez de l'espace."
+FAILED = "astral n'a pas pu enregistrer {file} car le stockage de l'appareil est plein. Libérez de l'espace pour conserver vos réglages."

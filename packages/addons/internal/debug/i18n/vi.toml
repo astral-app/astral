@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Đăng thẻ gỡ lỗi của astral để được hỗ trợ"
+MESSAGE_DESCRIPTION = "Thêm ghi chú phía trên thẻ"
+DIAGNOSTICS_DESCRIPTION = "Đính kèm tệp ZIP gồm nhật ký, báo cáo sự cố và trạng thái của astral"
+FAILED = "Không thể tạo báo cáo gỡ lỗi trên thiết bị này."

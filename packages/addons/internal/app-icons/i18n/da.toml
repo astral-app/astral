@@ -1,0 +1,3 @@
+APP_ICON = "Appikon"
+APP_ICON_SUBTITLE = "Ændrer ikonet på din startskærm."
+UNSUPPORTED_SUBTITLE = "Denne installation kan ikke skifte ikon."

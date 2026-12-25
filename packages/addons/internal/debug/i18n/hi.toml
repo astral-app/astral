@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "सहायता के लिए astral का डीबग कार्ड पोस्ट करता है"
+MESSAGE_DESCRIPTION = "कार्ड के ऊपर एक नोट जोड़ें"
+DIAGNOSTICS_DESCRIPTION = "astral के लॉग, क्रैश रिकॉर्ड और स्थिति की ZIP जोड़ें"
+FAILED = "इस डिवाइस पर डीबग रिपोर्ट नहीं बन सकी।"

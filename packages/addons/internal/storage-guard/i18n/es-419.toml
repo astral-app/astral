@@ -1,0 +1,3 @@
+TITLE = "Almacenamiento casi lleno"
+LOW = "Solo quedan {free}. astral pausó sus cachés hasta que liberes espacio."
+FAILED = "astral no pudo guardar {file} porque el dispositivo no tiene espacio. Libera espacio para conservar tus ajustes."

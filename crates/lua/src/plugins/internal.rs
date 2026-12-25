@@ -1,100 +1,86 @@
 use std::path::{Path, PathBuf};
 
+use super::package::STRING_ID_LOCALE;
+use crate::support::locale::best_locale;
+
 const FOLDER: &str = "internal";
+
+type File = (&'static str, &'static [u8]);
 
 struct InternalPlugin {
     identifier: &'static str,
-    files: &'static [(&'static str, &'static [u8])],
+    files: &'static [File],
+    languages: &'static [File],
 }
 
-macro_rules! internal_file {
-    ($plugin:literal, $name:literal) => {
-        (
-            $name,
-            include_bytes!(concat!(
-                "../../../../packages/addons/internal/",
-                $plugin,
-                "/",
-                $name
-            )),
-        )
+macro_rules! internal_bytes {
+    ($($part:expr),+) => {
+        include_bytes!(concat!("../../../../packages/addons/internal/", $($part),+))
+    };
+}
+
+macro_rules! internal_files {
+    ($plugin:literal, $($name:literal),+ $(,)?) => {
+        &[$(($name, internal_bytes!($plugin, "/", $name))),+]
+    };
+}
+
+macro_rules! internal_languages {
+    ($plugin:literal, $($locale:literal),+ $(,)?) => {
+        &[$(($locale, internal_bytes!($plugin, "/i18n/", $locale, ".toml"))),+]
+    };
+}
+
+macro_rules! internal_plugin {
+    ($plugin:literal) => {
+        InternalPlugin {
+            identifier: concat!("astral.", $plugin),
+            files: internal_files!($plugin, "manifest.toml", "main.lua", "main.luac"),
+            languages: internal_languages!(
+                $plugin, "bg", "cs", "da", "de", "el", "en-GB", "en-US", "es-419", "es-ES", "fi",
+                "fr", "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "nl", "no", "pl", "pt-BR",
+                "ro", "ru", "sv-SE", "th", "tr", "uk", "vi", "zh-CN", "zh-TW",
+            ),
+        }
     };
 }
 
 const PLUGINS: &[InternalPlugin] = &[
-    InternalPlugin {
-        identifier: "astral.support-gate",
-        files: &[
-            internal_file!("support-gate", "manifest.toml"),
-            internal_file!("support-gate", "main.lua"),
-            internal_file!("support-gate", "main.luac"),
-            internal_file!("support-gate", "i18n/en-US.toml"),
-        ],
-    },
-    InternalPlugin {
-        identifier: "astral.debug",
-        files: &[
-            internal_file!("debug", "manifest.toml"),
-            internal_file!("debug", "main.lua"),
-            internal_file!("debug", "main.luac"),
-            internal_file!("debug", "i18n/en-US.toml"),
-        ],
-    },
-    InternalPlugin {
-        identifier: "astral.arrange",
-        files: &[
-            internal_file!("arrange", "manifest.toml"),
-            internal_file!("arrange", "main.lua"),
-            internal_file!("arrange", "main.luac"),
-            internal_file!("arrange", "i18n/en-US.toml"),
-        ],
-    },
-    InternalPlugin {
-        identifier: "astral.app-icons",
-        files: &[
-            internal_file!("app-icons", "manifest.toml"),
-            internal_file!("app-icons", "main.lua"),
-            internal_file!("app-icons", "main.luac"),
-            internal_file!("app-icons", "i18n/en-US.toml"),
-        ],
-    },
-    InternalPlugin {
-        identifier: "astral.cutout",
-        files: &[
-            internal_file!("cutout", "manifest.toml"),
-            internal_file!("cutout", "main.lua"),
-            internal_file!("cutout", "main.luac"),
-            internal_file!("cutout", "i18n/en-US.toml"),
-        ],
-    },
-    InternalPlugin {
-        identifier: "astral.network-inspector",
-        files: &[
-            internal_file!("network-inspector", "manifest.toml"),
-            internal_file!("network-inspector", "main.lua"),
-            internal_file!("network-inspector", "main.luac"),
-            internal_file!("network-inspector", "i18n/en-US.toml"),
-        ],
-    },
-    InternalPlugin {
-        identifier: "astral.badges",
-        files: &[
-            internal_file!("badges", "manifest.toml"),
-            internal_file!("badges", "main.lua"),
-            internal_file!("badges", "main.luac"),
-            internal_file!("badges", "i18n/en-US.toml"),
-        ],
-    },
-    InternalPlugin {
-        identifier: "astral.storage-guard",
-        files: &[
-            internal_file!("storage-guard", "manifest.toml"),
-            internal_file!("storage-guard", "main.lua"),
-            internal_file!("storage-guard", "main.luac"),
-            internal_file!("storage-guard", "i18n/en-US.toml"),
-        ],
-    },
+    internal_plugin!("support-gate"),
+    internal_plugin!("debug"),
+    internal_plugin!("arrange"),
+    internal_plugin!("app-icons"),
+    internal_plugin!("cutout"),
+    internal_plugin!("network-inspector"),
+    internal_plugin!("badges"),
+    internal_plugin!("storage-guard"),
 ];
+
+impl InternalPlugin {
+    fn languages_for(&self, preferred: &[String]) -> impl Iterator<Item = &'static File> {
+        let available: Vec<String> = self
+            .languages
+            .iter()
+            .map(|(locale, _)| (*locale).to_owned())
+            .collect();
+        let best = best_locale(&available, preferred);
+
+        self.languages.iter().filter(move |(locale, _)| {
+            *locale == STRING_ID_LOCALE || best.as_deref() == Some(*locale)
+        })
+    }
+
+    fn write(&self, directory: &Path, preferred: &[String]) -> bool {
+        let languages = directory.join("i18n");
+
+        self.files
+            .iter()
+            .all(|(name, contents)| write_if_changed(&directory.join(name), contents))
+            && self.languages_for(preferred).all(|(locale, contents)| {
+                write_if_changed(&languages.join(format!("{locale}.toml")), contents)
+            })
+    }
+}
 
 pub fn root_beside(plugins: &str) -> Option<PathBuf> {
     Path::new(plugins)
@@ -102,15 +88,14 @@ pub fn root_beside(plugins: &str) -> Option<PathBuf> {
         .map(|parent| parent.join(FOLDER))
 }
 
-pub fn extract(root: &Path) -> Vec<String> {
+pub fn extract(root: &Path, preferred: &[String]) -> Vec<String> {
     PLUGINS
         .iter()
         .filter_map(|plugin| {
             let directory = root.join(plugin.identifier);
+
             plugin
-                .files
-                .iter()
-                .all(|(name, contents)| write_if_changed(&directory.join(name), contents))
+                .write(&directory, preferred)
                 .then(|| directory.to_string_lossy().into_owned())
         })
         .collect()
@@ -128,17 +113,66 @@ fn write_if_changed(path: &Path, contents: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use super::{PLUGINS, extract, root_beside};
+
+    fn folder(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("astral-internal-{name}-{}", std::process::id()))
+    }
+
+    fn languages_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| {
+                entry
+                    .unwrap()
+                    .path()
+                    .file_stem()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
 
     #[test]
     fn internal_plugins_extract_beside_the_plugin_folder() {
-        let base = std::env::temp_dir().join(format!("astral-internal-{}", std::process::id()));
+        let base = folder("files");
         let root = root_beside(&base.join("plugins").to_string_lossy()).unwrap();
-        let directories = extract(&root);
+        let directories = extract(&root, &[]);
         assert_eq!(directories.len(), PLUGINS.len());
         assert!(root.join("astral.support-gate/manifest.toml").is_file());
         assert!(root.join("astral.debug/main.luac").is_file());
-        assert_eq!(extract(&root), directories);
+        assert_eq!(extract(&root, &[]), directories);
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn internal_plugins_extract_only_the_language_in_use() {
+        let base = folder("languages");
+        extract(&base, &["de-AT".to_owned(), "fr-FR".to_owned()]);
+        assert_eq!(
+            languages_in(&base.join("astral.debug/i18n")),
+            ["de", "en-US"]
+        );
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn internal_plugins_embed_every_language_they_have() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/addons/internal");
+
+        for plugin in PLUGINS {
+            let name = plugin.identifier.trim_start_matches("astral.");
+            let embedded: Vec<&str> = plugin.languages.iter().map(|(locale, _)| *locale).collect();
+            assert_eq!(
+                languages_in(&source.join(name).join("i18n")),
+                embedded,
+                "{name}"
+            );
+        }
     }
 }

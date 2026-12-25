@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Plaatst de debugkaart van astral voor ondersteuning"
+MESSAGE_DESCRIPTION = "Een notitie boven de kaart zetten"
+DIAGNOSTICS_DESCRIPTION = "Een zip met logs, crashrapporten en status van astral bijvoegen"
+FAILED = "Kan het debugrapport op dit apparaat niet maken."
