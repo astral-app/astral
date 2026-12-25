@@ -90,7 +90,7 @@ fn removing_a_repository_names_the_plugins_that_stop() {
     };
 
     let actions = |affected: &[String]| -> Vec<String> {
-        spec(&repository, affected)["footer"][0]["buttons"]
+        spec(&repository, affected, &[])["footer"][0]["buttons"]
             .as_array()
             .unwrap()
             .iter()
@@ -101,7 +101,7 @@ fn removing_a_repository_names_the_plugins_that_stop() {
     assert_eq!(actions(&[]), ["keep"]);
     assert_eq!(actions(&["Clock".to_owned()]), ["uninstall", "keep"]);
     assert!(
-        spec(&repository, &["Clock".to_owned()])
+        spec(&repository, &["Clock".to_owned()], &[])
             .to_string()
             .contains("Clock")
     );

@@ -2,7 +2,11 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::{plugin_with_id, plugins, store_setting, string, uninstall_plugin};
+use super::{
+    host, host_list, plugin_with_id, plugins, setup_share::LISTED_KINDS, store_setting, string,
+    uninstall_plugin,
+};
+
 use crate::plugins::repositories::{self, Repository};
 use crate::plugins::signers;
 use crate::support::translations::{tr, tr_with};
@@ -23,7 +27,38 @@ fn dependent_plugins(remaining: &[Repository], key: &str) -> Vec<Value> {
         .collect()
 }
 
-pub fn spec(repository: &Repository, affected: &[String]) -> Value {
+struct Look {
+    folder: String,
+    identifier: String,
+    name: String,
+}
+
+/// Installed themes, packs and bundles that came from this repository and can still load from it.
+fn dependent_looks(remaining: &[Repository], key: &str) -> Vec<Look> {
+    if remaining.iter().any(|repository| repository.key == key) {
+        return Vec::new();
+    }
+
+    LISTED_KINDS
+        .iter()
+        .flat_map(|(kind, listed)| {
+            host_list(listed)
+                .into_iter()
+                .filter(crate::app::addon_removal::removable)
+                .map(move |entry| Look {
+                    folder: format!("{kind}s"),
+                    identifier: string(&entry, "id"),
+                    name: string(&entry, "name"),
+                })
+        })
+        .filter(|look| {
+            let addon = signers::addon_name(&look.folder, &look.identifier);
+            signers::signer(&addon).as_deref() == Some(key)
+        })
+        .collect()
+}
+
+pub fn spec(repository: &Repository, plugins: &[String], looks: &[String]) -> Value {
     let mut items = vec![json!({
         "type": "text",
         "text": tr("ASTRAL_REPOSITORY_REMOVE_MESSAGE"),
@@ -31,21 +66,44 @@ pub fn spec(repository: &Repository, affected: &[String]) -> Value {
     })];
     let mut buttons = Vec::new();
 
-    if affected.is_empty() {
+    if plugins.is_empty() && looks.is_empty() {
         buttons.push(json!({"label": tr("ASTRAL_REMOVE"), "action": KEEP, "style": "danger"}));
     } else {
-        items.push(json!({
-            "type": "text",
-            "text": tr_with("ASTRAL_REPOSITORY_REMOVE_PLUGINS", &[("names", affected.join(", "))]),
-            "color": "danger",
-            "align": "center",
-        }));
+        items.extend(
+            [
+                ("ASTRAL_REPOSITORY_REMOVE_PLUGINS", plugins),
+                ("ASTRAL_REPOSITORY_REMOVE_LOOKS", looks),
+            ]
+            .into_iter()
+            .filter(|(_, names)| !names.is_empty())
+            .map(|(text, names)| {
+                json!({
+                    "type": "text",
+                    "text": tr_with(text, &[("names", names.join(", "))]),
+                    "color": "danger",
+                    "align": "center",
+                })
+            }),
+        );
+
+        let (with, keep) = if looks.is_empty() {
+            (
+                "ASTRAL_REPOSITORY_REMOVE_WITH_PLUGINS",
+                "ASTRAL_REPOSITORY_REMOVE_KEEP",
+            )
+        } else {
+            (
+                "ASTRAL_REPOSITORY_REMOVE_WITH_ADDONS",
+                "ASTRAL_REPOSITORY_REMOVE_KEEP_ADDONS",
+            )
+        };
+
         buttons.push(json!({
-            "label": tr("ASTRAL_REPOSITORY_REMOVE_WITH_PLUGINS"),
+            "label": tr(with),
             "action": UNINSTALL,
             "style": "danger",
         }));
-        buttons.push(json!({"label": tr("ASTRAL_REPOSITORY_REMOVE_KEEP"), "action": KEEP}));
+        buttons.push(json!({"label": tr(keep), "action": KEEP}));
     }
 
     json!({
@@ -67,6 +125,10 @@ fn remove(repository: &Repository, uninstall: bool) {
             if let Some(plugin) = plugin_with_id(&identifier) {
                 uninstall_plugin(&identifier, &plugin);
             }
+        }
+
+        for look in dependent_looks(&remaining, &repository.key) {
+            host("uninstallAddon", &json!([look.folder, look.identifier]));
         }
     }
 
@@ -91,7 +153,11 @@ pub fn ask(url: &str) {
         .iter()
         .map(|plugin| string(plugin, "name"))
         .collect();
-    let spec = spec(&repository, &affected);
+    let looks: Vec<String> = dependent_looks(&remaining, &repository.key)
+        .into_iter()
+        .map(|look| look.name)
+        .collect();
+    let spec = spec(&repository, &affected, &looks);
     let events: crate::app::phoenix_sheets::EventHandler =
         Arc::new(move |action: &str, _: &str, ended: bool| {
             if ended || ![KEEP, UNINSTALL].contains(&action) {

@@ -584,7 +584,7 @@ kind = "view"
 path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/0:"
 
 [screens.astral.props]
-text = "Discord's own colours"
+text = "Discord's own colors"
 color = "#fbfbfbff"
 fontSize = 14
 fontWeight = 400
@@ -3558,7 +3558,7 @@ kind = "view"
 path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/0:"
 
 [screens.astral.props]
-text = "Discord's own colours"
+text = "Discord's own colors"
 color = "#fbfbfbff"
 fontSize = 14
 fontWeight = 400

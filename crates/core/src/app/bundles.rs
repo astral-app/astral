@@ -185,6 +185,10 @@ pub fn uninstall(current: &App, identifier: &str) -> bool {
     let removed =
         std::fs::remove_dir_all(String::from_utf8_lossy(&bundle.directory).as_ref()).is_ok();
     current.invalidate_packs();
+    crate::plugins::signers::uninstalled(&crate::plugins::signers::addon_name(
+        astral_sync_format::BUNDLES,
+        identifier,
+    ));
     super::cloud::addon_uninstalled(astral_sync_format::BUNDLES, identifier);
     super::cloud::local_changed();
     crate::lua::host::emit_event("addons.change");

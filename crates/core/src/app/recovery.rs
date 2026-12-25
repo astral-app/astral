@@ -7,7 +7,6 @@ use super::state::app;
 use crate::lua::host as lua_host;
 use crate::support::translations::{tr, tr_with};
 
-pub const PROMPT: u64 = i64::MAX as u64;
 const SETTLE: Duration = Duration::from_millis(1500);
 
 static SAFE_START: Mutex<Option<Reason>> = Mutex::new(None);
@@ -66,17 +65,12 @@ fn prompt(message: String) {
             "confirm": tr("ASTRAL_RECOVERY_RESUME"),
             "cancel": tr("ASTRAL_RECOVERY_KEEP_PAUSED"),
             "destructive": false,
-        })
-        .to_string();
-        super::confirm(PROMPT, &spec);
+        });
+        super::questions::ask_to(&spec, resume);
     });
 }
 
-pub fn answered(resume: bool) {
-    if !resume {
-        return;
-    }
-
+fn resume() {
     let safe_started = safe_start().take().is_some();
 
     if app().is_some_and(|current| current.end_recovery()) || safe_started {

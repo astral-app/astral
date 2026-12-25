@@ -119,6 +119,7 @@ mod plugins;
 mod pressable;
 mod private_text;
 mod properties;
+mod questions;
 mod read_state;
 mod reducer_table;
 mod refresh_task;
@@ -140,6 +141,7 @@ mod sheet_text;
 mod signature_cache;
 mod signers;
 mod sigstore;
+mod source_health;
 mod star_prompt;
 mod sticker_identifiers;
 

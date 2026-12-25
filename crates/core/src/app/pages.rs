@@ -55,6 +55,7 @@ enum Method {
     ApplyBundle,
     StopBundle,
     UninstallBundle,
+    UninstallAddon,
     EmojiAnimated,
     Catalog,
     CatalogState,
@@ -125,6 +126,7 @@ impl Method {
             "applyBundle" => Method::ApplyBundle,
             "stopBundle" => Method::StopBundle,
             "uninstallBundle" => Method::UninstallBundle,
+            "uninstallAddon" => Method::UninstallAddon,
             "emojiAnimated" => Method::EmojiAnimated,
             "catalog" => Method::Catalog,
             "catalogState" => Method::CatalogState,
@@ -342,6 +344,11 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::UninstallBundle => {
             json!(super::bundles::uninstall(current, arguments.text(0)))
         }
+        Method::UninstallAddon => json!(super::addon_removal::uninstall(
+            current,
+            arguments.text(0),
+            arguments.text(1)
+        )),
         Method::EmojiAnimated => json!(current.emoji_animated()),
         Method::Catalog => crate::plugins::marketplace::current_catalog(),
         Method::CatalogState => {
@@ -393,11 +400,9 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
             Value::Null
         }
         Method::InstallStatus => {
-            let (pointer, length) = super::ffi::raw(arguments.text(0));
-            super::ffi::take_optional(unsafe {
-                crate::plugins::marketplace::astral_marketplace_install_status(pointer, length)
-            })
-            .map_or(Value::Null, Value::String)
+            json!(crate::plugins::marketplace::install_status(
+                arguments.text(0)
+            ))
         }
         Method::InstallPackage => {
             theme::marketplace_install(

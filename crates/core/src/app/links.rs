@@ -4,19 +4,19 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::cloud::sent_installs::{self, SentInstall};
-use super::host;
+use super::{host, questions};
 use crate::plugins::marketplace;
 use crate::plugins::repositories::key_label;
 use crate::plugins::signers::takeover_warning;
 
 use crate::settings::pages::{
-    GENERAL, install_linked, known_route, link_package, linked_installed, parse_setup,
+    GENERAL, InstallOutcome, failure_text, install_linked, known_route, link_package,
+    linked_installed, parse_setup,
 };
 
 pub use crate::support::bytes::percent_decoded;
 use crate::support::translations::{tr, tr_with};
 
-pub const PROMPT: u64 = super::recovery::PROMPT - 1;
 const SCHEME: &str = "astral://";
 const DISCORD_FORMS: [&str; 2] = ["discord://app/astral/", "discord://-/astral/"];
 const SETTINGS: &str = "settings";
@@ -51,17 +51,6 @@ const KINDS: [&str; 7] = [
     "bundle",
 ];
 
-enum Pending {
-    Package(String, String),
-    Repository(String, String, String),
-    Url(serde_json::Value),
-    DevPair(super::dev_relay::Pairing),
-    StudioPair(String),
-    Setup(Vec<(String, String)>),
-    Sent(Vec<(String, String)>),
-}
-
-static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 static EARLY: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn is_kind(kind: &str) -> bool {
@@ -378,6 +367,7 @@ fn confirm(
     subtitle: &str,
     details: &[serde_json::Value],
     action: &str,
+    answer: impl FnOnce(bool) + Send + 'static,
 ) {
     let spec = json!({
         "title": title,
@@ -389,22 +379,16 @@ fn confirm(
         "confirm": action,
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": false,
-    })
-    .to_string();
-    super::confirm(PROMPT, &spec);
+    });
+    questions::ask(&spec, answer);
 }
 
-fn already_asking() -> bool {
-    PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .is_some()
-}
-
-fn set_pending(pending: Pending) {
-    *PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(pending);
+fn on_yes(accepted: impl FnOnce() + Send + 'static) -> impl FnOnce(bool) + Send + 'static {
+    move |yes| {
+        if yes {
+            accepted();
+        }
+    }
 }
 
 fn prompt_repository(url: &str) {
@@ -432,7 +416,6 @@ fn prompt_repository(url: &str) {
         json!({"icon": "res://ic_mana_link", "text": tr_with("ASTRAL_LINK_REPOSITORY_SOURCE", &[("url", source.clone())])}),
         json!({"icon": "res://ic_mana_key", "text": crate::plugins::repositories::key_label(&key)}),
     ];
-    set_pending(Pending::Repository(source, key, name));
     confirm(
         &tr_with("ASTRAL_LINK_REPOSITORY_TITLE", &[("name", shown)]),
         tr("ASTRAL_LINK_REPOSITORY_MESSAGE"),
@@ -440,6 +423,7 @@ fn prompt_repository(url: &str) {
         "",
         &details,
         tr("ASTRAL_LINK_REPOSITORY_ADD"),
+        on_yes(move || add_repository(&source, &key, &name)),
     );
 }
 
@@ -464,14 +448,23 @@ fn prompt_dev_pair(url: &str) {
     };
 
     let address = format!("{}:{}", pairing.host, pairing.port);
-    set_pending(Pending::DevPair(pairing));
     confirm(
         tr("ASTRAL_LINK_DEV_PAIR_TITLE"),
-        &tr_with("ASTRAL_LINK_DEV_PAIR_MESSAGE", &[("address", address)]),
+        &tr_with(
+            "ASTRAL_LINK_DEV_PAIR_MESSAGE",
+            &[("address", address.clone())],
+        ),
         "res://ic_mana_link",
         "",
         &[],
         tr("ASTRAL_LINK_DEV_PAIR"),
+        on_yes(move || {
+            super::dev_relay::pair(pairing);
+            host::toast(
+                &tr_with("ASTRAL_LINK_DEV_PAIRED", &[("address", address)]),
+                "",
+            );
+        }),
     );
 }
 
@@ -481,14 +474,17 @@ fn prompt_studio_pair(code: String) {
         return;
     }
 
-    set_pending(Pending::StudioPair(code.clone()));
     confirm(
         tr("ASTRAL_LINK_STUDIO_PAIR_TITLE"),
-        &tr_with("ASTRAL_LINK_STUDIO_PAIR_MESSAGE", &[("code", code)]),
+        &tr_with("ASTRAL_LINK_STUDIO_PAIR_MESSAGE", &[("code", code.clone())]),
         "res://ic_mana_link",
         "",
         &[],
         tr("ASTRAL_LINK_DEV_PAIR"),
+        on_yes(move || {
+            super::dev_rtc::pair(code);
+            host::toast(tr("ASTRAL_LINK_STUDIO_PAIRING"), "");
+        }),
     );
 }
 
@@ -523,7 +519,7 @@ fn prompt_url(url: &str) {
                 found.package["takes_over"] = json!(true);
             }
 
-            set_pending(Pending::Url(found.package));
+            let package = found.package;
             confirm(
                 &tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", name)]),
                 &description,
@@ -531,6 +527,7 @@ fn prompt_url(url: &str) {
                 "",
                 &details,
                 tr("ASTRAL_LINK_INSTALL"),
+                on_yes(move || install_url_package(&package)),
             );
         }
         Err(failure) => host::toast(tr("ASTRAL_LINK_URL_FAILED"), &failure),
@@ -610,7 +607,7 @@ pub fn prompt_sent(sent: &[SentInstall]) {
         find_in_catalog(|| Some(listed_addons(&wanted)).filter(|all| all.len() == wanted.len()))
             .unwrap_or_else(|| listed_addons(&wanted));
 
-    if known.is_empty() || already_asking() {
+    if known.is_empty() || questions::any_open() {
         return;
     }
 
@@ -623,13 +620,13 @@ pub fn prompt_sent(sent: &[SentInstall]) {
     if let [(kind, identifier)] = addons.as_slice()
         && let Some(package) = link_package(kind, identifier)
     {
-        set_pending(Pending::Sent(addons.clone()));
-        confirm_package(package, vec![sent_detail()]);
+        confirm_package(package, vec![sent_detail()], move |install| {
+            answer_sent(addons, install);
+        });
         return;
     }
 
     let count = addons.len().to_string();
-    set_pending(Pending::Sent(addons));
     let mut details = vec![sent_detail()];
     details.extend(name_details(&known));
     confirm(
@@ -639,6 +636,7 @@ pub fn prompt_sent(sent: &[SentInstall]) {
         "",
         &details,
         tr("ASTRAL_LINK_INSTALL"),
+        move |install| answer_sent(addons, install),
     );
 }
 
@@ -691,12 +689,10 @@ fn prompt_setup(url: &str) {
 
         let details = name_details(&missing);
         let count = missing.len().to_string();
-        set_pending(Pending::Setup(
-            missing
-                .into_iter()
-                .map(|(kind, identifier, _)| (kind, identifier))
-                .collect(),
-        ));
+        let addons: Vec<(String, String)> = missing
+            .into_iter()
+            .map(|(kind, identifier, _)| (kind, identifier))
+            .collect();
         confirm(
             &tr_with("ASTRAL_SETUP_TITLE", &[("count", count)]),
             tr("ASTRAL_SETUP_MESSAGE"),
@@ -704,6 +700,9 @@ fn prompt_setup(url: &str) {
             "",
             &details,
             tr("ASTRAL_LINK_INSTALL"),
+            on_yes(move || {
+                crate::support::executor::spawn(move || install_setup(addons, 0));
+            }),
         );
     });
 }
@@ -720,13 +719,24 @@ fn install_setup(mut addons: Vec<(String, String)>, installed: usize) {
         return;
     };
 
-    let (checked_kind, checked_identifier) = (kind.clone(), identifier.clone());
-    let done: crate::support::host_callback::Changed = std::sync::Arc::new(move || {
-        let added = usize::from(linked_installed(&checked_kind, &checked_identifier));
-        let rest = addons.clone();
-        crate::support::executor::spawn(move || install_setup(rest, installed + added));
-    });
-    install_linked(&kind, &identifier, done);
+    install_linked(
+        &kind,
+        &identifier,
+        Box::new(move |outcome| {
+            let added = usize::from(outcome == InstallOutcome::Installed);
+            crate::support::executor::spawn(move || install_setup(addons, installed + added));
+        }),
+    );
+}
+
+fn say_installed(name: &str, outcome: InstallOutcome) {
+    let (key, detail) = match outcome {
+        InstallOutcome::Installed => ("ASTRAL_LINK_INSTALLED", String::new()),
+        InstallOutcome::Failed(reason) => ("ASTRAL_LINK_INSTALL_FAILED", failure_text(&reason)),
+        InstallOutcome::Declined => return,
+    };
+
+    host::toast(&tr_with(key, &[("name", name.to_owned())]), &detail);
 }
 
 fn prompt(url: &str) {
@@ -752,13 +762,17 @@ fn prompt_package(kind: String, identifier: String) {
         return;
     };
 
-    set_pending(Pending::Package(kind, identifier));
-    confirm_package(package, Vec::new());
+    confirm_package(
+        package,
+        Vec::new(),
+        on_yes(move || install_package(kind, identifier)),
+    );
 }
 
 fn confirm_package(
     package: crate::settings::pages::LinkedPackage,
     mut details: Vec<serde_json::Value>,
+    answer: impl FnOnce(bool) + Send + 'static,
 ) {
     details.extend([
         json!({"icon": "res://ic_mana_shop", "text": tr("ASTRAL_LINK_FROM_MARKETPLACE")}),
@@ -774,9 +788,8 @@ fn confirm_package(
         "confirm": tr("ASTRAL_LINK_INSTALL"),
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": false,
-    })
-    .to_string();
-    super::confirm(PROMPT, &spec);
+    });
+    questions::ask(&spec, answer);
 }
 
 fn add_repository(url: &str, key: &str, name: &str) {
@@ -803,59 +816,12 @@ fn add_repository(url: &str, key: &str, name: &str) {
 }
 
 fn install_url_package(package: &serde_json::Value) {
-    let name = package
-        .get("name")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let identifier = package
-        .get("id")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let done: crate::support::host_callback::Changed = std::sync::Arc::new(move || {
-        let key = if linked_installed("plugin", &identifier) {
-            "ASTRAL_LINK_INSTALLED"
-        } else {
-            "ASTRAL_LINK_INSTALL_FAILED"
-        };
-
-        host::toast(&tr_with(key, &[("name", name.clone())]), "");
-    });
-    crate::settings::pages::install_package(package, "plugin", done);
-}
-
-pub fn answered(install: bool) {
-    let pending = PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take();
-
-    if let Some(Pending::Sent(addons)) = pending {
-        return answer_sent(addons, install);
-    }
-
-    match pending.filter(|_| install) {
-        Some(Pending::Repository(url, key, name)) => add_repository(&url, &key, &name),
-        Some(Pending::Url(package)) => install_url_package(&package),
-        Some(Pending::DevPair(pairing)) => {
-            let address = format!("{}:{}", pairing.host, pairing.port);
-            super::dev_relay::pair(pairing);
-            host::toast(
-                &tr_with("ASTRAL_LINK_DEV_PAIRED", &[("address", address)]),
-                "",
-            );
-        }
-        Some(Pending::StudioPair(code)) => {
-            super::dev_rtc::pair(code);
-            host::toast(tr("ASTRAL_LINK_STUDIO_PAIRING"), "");
-        }
-        Some(Pending::Setup(addons)) => {
-            crate::support::executor::spawn(move || install_setup(addons, 0));
-        }
-        Some(Pending::Package(kind, identifier)) => install_package(kind, identifier),
-        Some(Pending::Sent(_)) | None => {}
-    }
+    let name = package["name"].as_str().unwrap_or_default().to_owned();
+    crate::settings::pages::install_package(
+        package,
+        "plugin",
+        Box::new(move |outcome| say_installed(&name, outcome)),
+    );
 }
 
 fn install_package(kind: String, identifier: String) {
@@ -863,16 +829,10 @@ fn install_package(kind: String, identifier: String) {
         let name = link_package(&kind, &identifier)
             .map(|package| package.name)
             .unwrap_or_default();
-        let (installed_kind, installed_identifier) = (kind.clone(), identifier.clone());
-        let done: crate::support::host_callback::Changed = std::sync::Arc::new(move || {
-            let key = if linked_installed(&installed_kind, &installed_identifier) {
-                "ASTRAL_LINK_INSTALLED"
-            } else {
-                "ASTRAL_LINK_INSTALL_FAILED"
-            };
-
-            host::toast(&tr_with(key, &[("name", name.clone())]), "");
-        });
-        install_linked(&kind, &identifier, done);
+        install_linked(
+            &kind,
+            &identifier,
+            Box::new(move |outcome| say_installed(&name, outcome)),
+        );
     });
 }
