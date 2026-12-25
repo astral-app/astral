@@ -840,7 +840,7 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.0.16"
+version = "0.1.0"
 min_api_version = "0.2.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
@@ -852,6 +852,7 @@ permissions = [
 	"discord.messages",
 	"discord.messages.content",
 	"messages.local",
+	"net.discord",
 	"ui.text",
 	"ui.message_actions",
 	"storage",

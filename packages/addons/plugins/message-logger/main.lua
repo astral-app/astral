@@ -1,5 +1,7 @@
 local t = astral.i18n.t
 local pickers = require("lib.ignore-pickers")
+local kept_messages = require("lib.kept-messages")
+local log_store = require("lib.log-store")
 
 local MAXIMUM_ENTRIES = 500
 local MAXIMUM_EDITS = 5
@@ -10,6 +12,8 @@ local EDITED = 0xFF949BA4
 local HIGHLIGHT = "#26F23F43"
 local HIGHLIGHT_BAR = "#F23F43"
 local BAR_WIDTH = 2
+local LISTED_MESSAGES = 100
+local DISCORD_EPOCH_MS = 1420070400000
 local REDRAW_DELAY_MS = 300
 local waiting_redraws = {}
 
@@ -58,7 +62,12 @@ preferences:button(
 )
 preferences:button("ignoreGuildsPicker", t("IGNORE_GUILDS"), pickers.open_guilds, { subtitle = t("IGNORE_GUILDS_SUBTITLE") })
 
-local log = { deleted = {}, edits = {}, attachments = {}, order = {} }
+local fn empty_log()
+	return { deleted = {}, edits = {}, attachments = {}, messages = {}, order = {} }
+end
+
+local log = empty_log()
+local evicted = {}
 local deleted_channels = {}
 local dismissed = {}
 local recent, recent_order = {}, {}
@@ -110,10 +119,11 @@ local fn remember_recent(data)
 		end
 	end
 	recent[data.id] = {
-		author = { id = data.author.id, bot = data.author.bot == true },
+		author = data.author,
 		content = data.content,
 		channel_id = data.channel_id,
 		attachments = data.attachments,
+		record = kept_messages.record(data, data.channel_id),
 	}
 end
 
@@ -121,37 +131,83 @@ local fn message_of(channel, id)
 	return astral.discord.message(channel, id) or recent[id]
 end
 
+local fn is_logged(id)
+	return log.deleted[id] != nil or log.edits[id] != nil or log.attachments[id] != nil
+end
+
+local fn forget(id)
+	log.deleted[id] = nil
+	log.edits[id] = nil
+	log.attachments[id] = nil
+	log.messages[id] = nil
+end
+
+local fn entry_of(id)
+	return {
+		deleted = log.deleted[id],
+		edits = log.edits[id],
+		attachments = log.attachments[id],
+		message = log.messages[id],
+	}
+end
+
+local fn save(ids)
+	local entries, forgotten = {}, evicted
+	evicted = {}
+	if not setting("persistLog", true) then
+		return false
+	end
+	for _, id in ipairs(ids) do
+		if is_logged(id) then
+			entries[#entries + 1] = { id = id, entry = entry_of(id) }
+		else
+			forgotten[#forgotten + 1] = id
+		end
+	end
+	return log_store.save(entries, forgotten)
+end
+
+local fn load_older_log()
+	local saved = astral.storage.get("log")
+	if type(saved) != "table" then
+		return
+	end
+	for _, id in ipairs(saved.order or {}) do
+		log.deleted[id] = saved.deleted?[id]
+		log.edits[id] = saved.edits?[id]
+		log.attachments[id] = saved.attachments?[id]
+		log.order[#log.order + 1] = id
+	end
+	if save(log.order) then
+		astral.storage.set("log", nil)
+	end
+end
+
 local fn load()
 	if not setting("persistLog", true) then
 		return
 	end
-	local saved = astral.storage.get("log")
-	if type(saved) == "table" then
-		log.deleted = saved.deleted or {}
-		log.edits = saved.edits or {}
-		log.attachments = saved.attachments or {}
-		log.order = saved.order or {}
+	for _, saved in ipairs(log_store.load()) do
+		log.deleted[saved.id] = saved.entry.deleted
+		log.edits[saved.id] = saved.entry.edits
+		log.attachments[saved.id] = saved.entry.attachments
+		log.messages[saved.id] = saved.entry.message
+		log.order[#log.order + 1] = saved.id
 	end
+	load_older_log()
 	local channels = astral.storage.get("deleted_channels")
 	deleted_channels = type(channels) == "table" and channels or {}
 end
 
-local fn save()
-	if setting("persistLog", true) then
-		astral.storage.set("log", log)
-	end
-end
-
 local fn track(id)
-	if log.deleted[id] or log.edits[id] or log.attachments[id] then
+	if is_logged(id) then
 		return
 	end
 	log.order[#log.order + 1] = id
 	while #log.order > MAXIMUM_ENTRIES do
 		local oldest = table.remove(log.order, 1)
-		log.deleted[oldest] = nil
-		log.edits[oldest] = nil
-		log.attachments[oldest] = nil
+		forget(oldest)
+		evicted[#evicted + 1] = oldest
 	end
 end
 
@@ -171,12 +227,17 @@ local fn ignored(message, channel)
 	return id_listed("ignoreGuilds", channel and astral.discord.channel_guild(channel))
 end
 
+local fn record_of(channel, id)
+	return kept_messages.record(astral.discord.raw_message(channel, id), channel) or recent[id]?.record
+end
+
 local fn on_delete(channel, id)
 	if ignored(message_of(channel, id), channel) then
 		return false
 	end
 	track(id)
 	log.deleted[id] = true
+	log.messages[id] = record_of(channel, id)
 	return true
 end
 
@@ -215,6 +276,9 @@ local fn on_update(data)
 	local previous = message?.content
 	if recent[data.id] then
 		recent[data.id].content = data.content
+		if recent[data.id].record then
+			recent[data.id].record.content = data.content
+		end
 	end
 	if type(previous) != "string" or previous == data.content then
 		return noted
@@ -262,7 +326,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	end
 	if event.type == astral.DispatchType.MessageUpdate then
 		if setting("logEdits", true) and on_update(data) then
-			save()
+			save({ data.id })
 			redraw(data.id)
 			redraw_later(data.id)
 		end
@@ -279,21 +343,23 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		if not on_delete(data.channel_id, data.id) then
 			return nil
 		end
-		save()
+		save({ data.id })
 		redraw(data.id)
 		return false
 	end
 	local ids = data.ids or {}
-	local kept = astral.json.array()
+	local kept, logged = astral.json.array(), {}
 	for _, id in ipairs(ids) do
-		if not on_delete(data.channel_id, id) then
+		if on_delete(data.channel_id, id) then
+			logged[#logged + 1] = id
+		else
 			kept[#kept + 1] = id
 		end
 	end
 	if #kept == #ids then
 		return nil
 	end
-	save()
+	save(logged)
 	astral.ui.refresh()
 	if #kept == 0 then
 		return false
@@ -391,10 +457,13 @@ astral.ui.insert("message-row", fn(node)
 	}
 end)
 
-local fn forget(id)
-	log.deleted[id] = nil
-	log.edits[id] = nil
-	log.attachments[id] = nil
+local fn drop_from_order(id)
+	for index, logged in ipairs(log.order) do
+		if logged == id then
+			table.remove(log.order, index)
+			return
+		end
+	end
 end
 
 local fn dismiss(node)
@@ -403,8 +472,9 @@ local fn dismiss(node)
 		return
 	end
 	forget(id)
+	drop_from_order(id)
 	dismissed[id] = true
-	save()
+	save({ id })
 	astral.gateway.dispatch(astral.DispatchType.MessageDelete, { id = id, channel_id = node.channel_id })
 end
 
@@ -415,7 +485,10 @@ local fn clear_history(node)
 	end
 	log.edits[id] = nil
 	log.attachments[id] = nil
-	save()
+	if not is_logged(id) then
+		drop_from_order(id)
+	end
+	save({ id })
 	astral.ui.refresh()
 end
 
@@ -501,10 +574,98 @@ end
 
 local fn clear_log()
 	local count = #log.order
-	log = { deleted = {}, edits = {}, attachments = {}, order = {} }
-	save()
+	log, evicted = empty_log(), {}
+	log_store.clear()
 	astral.ui.refresh()
 	astral.ui.toast(cleared_text(count))
+end
+
+local fn deleted_records(channel)
+	local records = {}
+	for _, id in ipairs(log.order) do
+		local record = log.deleted[id] and log.messages[id]
+		if record and (not channel or record.channel_id == channel) then
+			records[#records + 1] = record
+		end
+	end
+	return records
+end
+
+astral.net.intercept({
+	method = "GET",
+	path = "^/api/v%d+/channels/%d+/messages$",
+	response = fn(request, response)
+		if response.status != 200 or not setting("logDeletes", true) then
+			return nil
+		end
+		local records = deleted_records(request.path:match("/channels/(%d+)/"))
+		local page = #records > 0 and astral.json.decode(response.body or "")
+		if type(page) != "table" then
+			return nil
+		end
+		local is_changed = kept_messages.restore(request.url, page, records, t("DELETED_ATTACHMENT_PREFIX"))
+		return is_changed and { body = astral.json.encode(page) } or nil
+	end,
+})
+
+local fn place_and_time(record)
+	local sent = astral.time.iso((kept_messages.id_number(record.id) >> 22) + DISCORD_EPOCH_MS, { local_time = true })
+	local channel = pickers.channel_name(record.channel_id)
+	return channel != record.channel_id and $"{channel} · {sent}" or sent
+end
+
+local fn deleted_message_item(record)
+	return {
+		type = astral.SheetItemType.Column,
+		spacing = 2,
+		items = {
+			{
+				type = astral.SheetItemType.Text,
+				text = record.author.global_name or record.author.username or record.author.id,
+				bold = true,
+			},
+			{
+				type = astral.SheetItemType.Text,
+				text = place_and_time(record),
+				size = 12,
+				color = astral.SheetColor.Muted,
+			},
+			{
+				type = astral.SheetItemType.Text,
+				text = kept_messages.text(record, t("DELETED_ATTACHMENT_PREFIX")),
+			},
+		},
+	}
+end
+
+local fn show_deleted_messages()
+	local records = deleted_records()
+	local items = {}
+	for index = #records, math.max(1, #records - LISTED_MESSAGES + 1), -1 do
+		items[#items + 1] = deleted_message_item(records[index])
+	end
+	if #items == 0 then
+		items[1] = { type = astral.SheetItemType.Text, text = t("NO_DELETED_MESSAGES") }
+	end
+	local sheet
+	sheet = astral.ui.sheet({
+		title = t("DELETED_MESSAGES"),
+		expanded = true,
+		items = items,
+		header = {
+			{
+				type = astral.SheetItemType.Buttons,
+				buttons = {
+					{ label = t("CLEAR_MESSAGE_LOG"), action = "clear", style = astral.ButtonStyle.Danger },
+				},
+			},
+		},
+	}, fn(action)
+		if action == "clear" then
+			clear_log()
+			sheet:close()
+		end
+	end)
 end
 
 local fn channel_label(entry)
@@ -568,8 +729,17 @@ local fn show_deleted_channels()
 	end)
 end
 
+logging:button("deletedMessages", t("DELETED_MESSAGES"), show_deleted_messages)
 logging:button("deletedChannels", t("DELETED_CHANNELS"), show_deleted_channels)
 local manage = astral.settings.section(t("ABOUT_MESSAGE_LOGGER"))
 manage:button("clearLog", t("CLEAR_MESSAGE_LOG"), clear_log)
+
+astral.settings.on_change("persistLog", fn()
+	if setting("persistLog", true) then
+		save(log.order)
+	else
+		log_store.clear()
+	end
+end)
 
 load()
