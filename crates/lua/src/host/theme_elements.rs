@@ -38,6 +38,7 @@ impl ElementRule {
 }
 
 static RULES: RwLock<Vec<ElementRule>> = RwLock::new(Vec::new());
+static OWN_RULES: RwLock<Vec<ElementRule>> = RwLock::new(Vec::new());
 
 fn color(rule: &Value, key: &str) -> Option<u32> {
     rule.get(key)
@@ -166,16 +167,13 @@ pub fn parse(rules: &Value) -> Vec<ElementRule> {
         .collect()
 }
 
-/// Takes a theme's rules, and says whether elements on screen need drawing again.
-pub fn set(rules: Vec<ElementRule>) -> bool {
-    let had_rules = {
-        let mut stored = RULES.write().unwrap_or_else(PoisonError::into_inner);
-        let had_rules = !stored.is_empty();
-        *stored = rules;
-        had_rules
-    };
-
-    let touched = had_rules || !prefixes().is_empty();
+fn replace(layer: &RwLock<Vec<ElementRule>>, rules: Vec<ElementRule>) -> bool {
+    let has_rules = !rules.is_empty();
+    let before = core::mem::replace(
+        &mut *layer.write().unwrap_or_else(PoisonError::into_inner),
+        rules,
+    );
+    let touched = has_rules || !before.is_empty();
 
     if touched {
         super::sync_patch_prefixes();
@@ -185,13 +183,27 @@ pub fn set(rules: Vec<ElementRule>) -> bool {
     touched
 }
 
+/// Takes a theme's rules, and says whether elements on screen need drawing again.
+pub fn set(rules: Vec<ElementRule>) -> bool {
+    replace(&RULES, rules)
+}
+
+/// Takes the user's own rules, which stay whatever the theme and win over it.
+pub fn set_own(rules: Vec<ElementRule>) -> bool {
+    replace(&OWN_RULES, rules)
+}
+
 pub fn prefixes() -> Vec<String> {
-    RULES
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .iter()
-        .map(|rule| rule.prefix.clone())
-        .collect()
+    let prefixes = |layer: &RwLock<Vec<ElementRule>>| -> Vec<String> {
+        layer
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|rule| rule.prefix.clone())
+            .collect()
+    };
+
+    [prefixes(&RULES), prefixes(&OWN_RULES)].concat()
 }
 
 fn merge(into: &mut AstralNodePatch, from: &AstralNodePatch) {
@@ -235,11 +247,12 @@ fn merge(into: &mut AstralNodePatch, from: &AstralNodePatch) {
 }
 
 pub fn apply(identifier: &str, kind: &str, patch: &mut AstralNodePatch) -> bool {
-    let rules = RULES.read().unwrap_or_else(PoisonError::into_inner);
     let mut applied = false;
 
-    for rule in rules.iter() {
-        if rule.covers(identifier, kind) {
+    for layer in [&RULES, &OWN_RULES] {
+        let rules = layer.read().unwrap_or_else(PoisonError::into_inner);
+
+        for rule in rules.iter().filter(|rule| rule.covers(identifier, kind)) {
             merge(patch, &rule.style.patch);
             applied = true;
         }

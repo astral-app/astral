@@ -68,6 +68,8 @@ pub mod theme_schedule;
 pub mod toast_style;
 pub mod toasts;
 pub mod token_tables;
+pub mod tweak_words;
+pub mod tweaks;
 pub mod ui_audit;
 pub mod usage_hours;
 pub mod visibility;
@@ -507,6 +509,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     let startup_theme =
         theme_schedule::scheduled(current).unwrap_or_else(|| theme::active(current));
     theme::apply(current, &startup_theme);
+    tweaks::apply(current);
     crate::wire::emoji::astral_wire_set_emoji_resolver(Some(resolve_emoji));
 
     current
@@ -1526,6 +1529,7 @@ pub(crate) fn soft_restart_without_reload(current: &App) {
     current.invalidate_packs();
     refresh_images(current);
     theme::apply(current, &theme::active(current));
+    tweaks::apply(current);
     refresh_emoji();
     refresh_settings();
 }
@@ -1615,6 +1619,10 @@ pub fn ai_tool_call(request: u64, name: &str, arguments: &str) -> String {
 }
 
 pub fn complete_ai_generation(request: u64, result: &Value) {
+    if tweak_words::answered(request, result) {
+        return;
+    }
+
     lua_host::ai::forget_tools(request);
     complete_platform_callback(request, result);
 }

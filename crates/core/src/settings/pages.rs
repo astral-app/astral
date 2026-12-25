@@ -26,7 +26,7 @@ const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 
-const TARGETED_ROUTES: [&str; 9] = [
+const TARGETED_ROUTES: [&str; 10] = [
     PLUGIN_ROUTE,
     PLUGIN_SETTINGS_ROUTE,
     PLUGIN_COLOR_ROUTE,
@@ -36,6 +36,7 @@ const TARGETED_ROUTES: [&str; 9] = [
     super::plugin_scope_page::ROUTE,
     super::reviews_page::ROUTE,
     super::review_page::ROUTE,
+    super::tweaks_page::PART_ROUTE,
 ];
 
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
@@ -2156,6 +2157,7 @@ fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Section> {
                 )
                 .subtitle(tr("ASTRAL_THEME_FOLLOW_SUN_SUBTITLE"))
                 .on(flag(state, "theme_follow_sun")),
+                super::tweaks_page::open_row(),
             ],
         )],
         "emoji" => vec![section(
@@ -2325,6 +2327,7 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
             None
         }
         super::theme_editor_page::OPEN_KEY => Some(super::theme_editor_page::ROUTE.into()),
+        super::tweaks_page::ROUTE => Some(super::tweaks_page::ROUTE.into()),
         _ => None,
     }
 }
@@ -4012,6 +4015,10 @@ pub fn model(route: &str) -> Page {
         return super::review_page::model(target);
     }
 
+    if let Some(part) = route.strip_prefix(super::tweaks_page::PART_ROUTE) {
+        return super::tweaks_page::part(part);
+    }
+
     fixed_page(route).map_or_else(|| page("astral", Vec::new()), |build| build())
 }
 
@@ -4027,6 +4034,9 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         super::reported_reviews_page::ROUTE => super::reported_reviews_page::model,
         super::theme_editor_page::ROUTE => super::theme_editor_page::model,
         super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours,
+        super::tweaks_page::ROUTE => super::tweaks_page::model,
+        super::tweaks_page::PARTS_ROUTE => super::tweaks_page::parts,
+        super::tweaks_page::EDIT_ROUTE => super::tweaks_page::edit,
         "crashes" => crashes_page,
         permissions::ROUTE => permissions::model,
         following::ROUTE => following::model,
@@ -4128,6 +4138,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     .contains(&route)
     {
         return super::theme_editor_page::action(key, &changed);
+    }
+
+    if route.starts_with(super::tweaks_page::ROUTE) {
+        return super::tweaks_page::action(key, &changed);
     }
 
     if let Some(name) = key.strip_prefix(commands::RUN) {
