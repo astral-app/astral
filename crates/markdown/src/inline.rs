@@ -75,8 +75,9 @@ const DELIMITERS: [(&str, Apply); 6] = [
     ("*", |style| style.italic = true),
     ("_", |style| style.italic = true),
 ];
+
 const ESCAPABLE: &str = "\\*_~`|<>[]()#-:";
-const TIMESTAMP_FORMATS: &str = "tTdDfFR";
+const TIMESTAMP_FORMATS: &str = "tTdDfFsSR";
 
 struct Parser {
     runs: Vec<Run>,
@@ -319,6 +320,7 @@ fn angle(rest: &str, style: Style) -> Option<(usize, Run)> {
     let close = rest.find('>')?;
     let inner = &rest[1..close];
     let consumed = close + 1;
+
     let run = |text: String| Run {
         text,
         style,
@@ -378,6 +380,7 @@ fn angle(rest: &str, style: Style) -> Option<(usize, Run)> {
         Some(body) => (true, body),
         None => (false, inner.strip_prefix(':')?),
     };
+
     let (name, id) = body.split_once(':')?;
 
     if name.is_empty() || !digits(id) {
@@ -394,12 +397,34 @@ fn angle(rest: &str, style: Style) -> Option<(usize, Run)> {
     Some((consumed, emoji))
 }
 
+fn closing_index(text: &str, open: char, close: char) -> Option<usize> {
+    let mut depth = 0usize;
+
+    for (index, character) in text.char_indices() {
+        if character == open {
+            depth += 1;
+        } else if character == close {
+            if depth == 0 {
+                return Some(index);
+            }
+
+            depth -= 1;
+        }
+    }
+
+    None
+}
+
+fn until_space(text: &str) -> &str {
+    text.split(char::is_whitespace).next().unwrap_or_default()
+}
+
 fn masked_link(rest: &str) -> Option<(usize, &str, &str)> {
-    let label_end = rest.find("](")?;
-    let label = &rest[1..label_end];
-    let after = &rest[label_end + 2..];
-    let close = after.find(')')?;
-    let url = &after[..close];
+    let inside = rest.strip_prefix('[')?;
+    let label = &inside[..closing_index(inside, '[', ']')?];
+    let address = until_space(inside[label.len() + 1..].strip_prefix('(')?);
+    let close = closing_index(address, '(', ')').or_else(|| address.find(')'))?;
+    let url = &address[..close];
 
     if label.is_empty()
         || label.contains('\n')
@@ -408,16 +433,21 @@ fn masked_link(rest: &str) -> Option<(usize, &str, &str)> {
         return None;
     }
 
-    Some((label_end + 2 + close + 1, label, url))
+    Some((label.len() + url.len() + "[]()".len(), label, url))
+}
+
+fn closes_nothing(url: &str) -> bool {
+    url.ends_with(')') && url.matches(')').count() > url.matches('(').count()
 }
 
 fn bare_url_length(rest: &str) -> usize {
-    let end = rest
-        .find(|character: char| character.is_whitespace() || character == '<')
-        .unwrap_or(rest.len());
-    let trimmed = rest[..end].trim_end_matches(['.', ',', ':', ';', '"', '\'', ')', '!', '?']);
+    let mut url = until_space(rest).split('<').next().unwrap_or_default();
 
-    trimmed.len()
+    while url.ends_with(['.', ',', ':', ';', '"', '\'', ']', '!', '?']) || closes_nothing(url) {
+        url = &url[..url.len() - 1];
+    }
+
+    url.len()
 }
 
 pub fn inline(source: &str) -> Vec<Run> {
