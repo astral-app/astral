@@ -256,6 +256,10 @@ pub fn wire_mark_refresh_busy() {
     REFRESH_BUSY.store(true, Ordering::Relaxed);
 }
 
+pub fn refresh_busy() -> bool {
+    REFRESH_BUSY.load(Ordering::Relaxed)
+}
+
 pub fn astral_wire_take_refresh_busy() -> c_int {
     c_int::from(REFRESH_BUSY.swap(false, Ordering::Relaxed))
 }

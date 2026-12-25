@@ -7,6 +7,7 @@ pub mod classic_client;
 pub mod cloud;
 pub mod daylight;
 pub mod debug;
+pub mod decoration_retry;
 mod dev;
 pub mod dev_mirror;
 pub mod dev_relay;

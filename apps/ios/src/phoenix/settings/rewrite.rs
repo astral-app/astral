@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use astral_core::app;
 use astral_core::wire::out::AstralWireBuffer;
-use astral_core::wire::{mentions, rewrite, tween};
+use astral_core::wire::{rewrite, tween};
 use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::rc::autoreleasepool;
 use serde_json::json;
@@ -16,8 +16,8 @@ use super::route::set_route;
 use super::timings::{record_first_frame, record_timing};
 
 use super::{
-    COMMIT, LATER, LOCK, MAX_REWRITE_FAILURES, PLUGIN_WAIT, PLUGIN_WAIT_OVER, PLUGINS_READY, QUEUE,
-    RETRY_SCHEDULED, REWRITE_DISABLED, SOON, TWEEN_FRAME, TWEEN_SCHEDULED, hooks_path, log,
+    COMMIT, LOCK, MAX_REWRITE_FAILURES, PLUGIN_WAIT, PLUGIN_WAIT_OVER, PLUGINS_READY, QUEUE,
+    REWRITE_DISABLED, TWEEN_FRAME, TWEEN_SCHEDULED, hooks_path, log,
     phoenix_uuid,
 };
 
@@ -118,15 +118,12 @@ pub(super) fn schedule_retry() {
         return;
     };
 
-    let soon = app::decorations_pending();
-    let pending = mentions::astral_wire_pending_mentions() != 0;
-
-    if (!soon && !pending) || RETRY_SCHEDULED.swap(true, Ordering::SeqCst) {
+    let Some(delay) = app::decoration_retry::plan() else {
         return;
-    }
+    };
 
-    let _ = queue.after(later(if soon { SOON } else { LATER }), || {
-        RETRY_SCHEDULED.store(false, Ordering::SeqCst);
+    let _ = queue.after(later(delay), || {
+        app::decoration_retry::begin();
         flush();
     });
 }
