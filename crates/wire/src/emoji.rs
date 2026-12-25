@@ -99,7 +99,7 @@ fn emoji_properties(bytes: &[u8], span: &Span) -> (bool, Vec<EmojiProperty>) {
 }
 
 fn track_emoji_nodes(bytes: &[u8], spans: &[Span]) {
-    for removed in super::children::removed_descendants() {
+    for removed in super::children::removed_descendants().iter().copied() {
         forget(&TRACKED, removed);
         forget(&REACTIONS, removed);
     }

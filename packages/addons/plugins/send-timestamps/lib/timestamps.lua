@@ -3,9 +3,9 @@ local M = {}
 local MINUTE_MS = 60 * 1000
 local DAY_MS = 24 * 60 * MINUTE_MS
 
-M.STYLES = { "R", "t", "T", "d", "D", "f", "F" }
+M.STYLES = { "R", "t", "T", "d", "D", "f", "F", "s", "S" }
 
-local VALID_STYLE = { R = true, t = true, T = true, d = true, D = true, f = true, F = true }
+local VALID_STYLE = { R = true, t = true, T = true, d = true, D = true, f = true, F = true, s = true, S = true }
 
 local MONTHS = {
 	"January",
@@ -73,12 +73,21 @@ fn M.offset_ms(now)
 	return (local_time - universal) * MINUTE_MS
 end
 
-local fn local_moment(year, month, day, hours, minutes, seconds, offset)
-	local days = days_from_civil(year, month, day)
-	return days * DAY_MS + ((hours * 60 + minutes) * 60 + seconds) * 1000 - offset
+local fn moment_at(local_ms)
+	local before, after = M.offset_ms(local_ms - DAY_MS), M.offset_ms(local_ms + DAY_MS)
+	local first, second = local_ms - before, local_ms - after
+	if M.offset_ms(first) != before and M.offset_ms(second) == after then
+		return second
+	end
+	return first
 end
 
-fn M.clock_time(text, now, offset)
+local fn local_moment(year, month, day, hours, minutes, seconds)
+	local days = days_from_civil(year, month, day)
+	return moment_at(days * DAY_MS + ((hours * 60 + minutes) * 60 + seconds) * 1000)
+end
+
+fn M.clock_time(text, now)
 	local hours, minutes, half = text:match("^%s*(%d%d?):(%d%d) ?([AaPp][Mm])%s*$")
 	if not hours then
 		hours, minutes = text:match("^%s*(%d%d?):(%d%d)%s*$")
@@ -96,16 +105,14 @@ fn M.clock_time(text, now, offset)
 	elseif half == "AM" and hours == 12 then
 		hours = 0
 	end
-	local local_now = now + offset
+	local local_now = now + M.offset_ms(now)
 	local midnight = local_now - local_now % DAY_MS
-	local moment = midnight + (hours * 60 + minutes) * MINUTE_MS - offset
-	if moment < now then
-		moment += DAY_MS
-	end
-	return moment
+	local today = midnight + (hours * 60 + minutes) * MINUTE_MS
+	local moment = moment_at(today)
+	return moment < now and moment_at(today + DAY_MS) or moment
 end
 
-local fn date_time(text, offset)
+local fn date_time(text)
 	local year, month, day, rest = text:match("^%s*(%d%d%d%d)%-(%d%d?)%-(%d%d?)(.*)$")
 	if not year then
 		return nil
@@ -115,18 +122,18 @@ local fn date_time(text, offset)
 		return nil
 	end
 	if rest:match("^%s*$") then
-		return local_moment(year, month, day, 0, 0, 0, offset)
+		return local_moment(year, month, day, 0, 0, 0)
 	end
 	local hours, minutes, seconds = rest:match("^[T ](%d%d?):(%d%d):?(%d?%d?)%s*$")
 	hours, minutes = tonumber(hours), tonumber(minutes)
 	if not hours or hours > 23 or minutes > 59 then
 		return nil
 	end
-	return local_moment(year, month, day, hours, minutes, tonumber(seconds) or 0, offset)
+	return local_moment(year, month, day, hours, minutes, tonumber(seconds) or 0)
 end
 
-fn M.parse(text, now, offset)
-	return M.clock_time(text, now, offset) or date_time(text, offset)
+fn M.parse(text, now)
+	return M.clock_time(text, now) or date_time(text)
 end
 
 fn M.is_style(style)
@@ -137,10 +144,10 @@ fn M.markup(moment, style)
 	return string.format("<t:%d:%s>", moment // 1000, style)
 end
 
-fn M.replace_times(content, now, offset)
+fn M.replace_times(content, now)
 	return (
 		content:gsub("`([^`\n]+)`", fn(inner)
-			local moment = M.clock_time(inner, now, offset)
+			local moment = M.clock_time(inner, now)
 			return moment and M.markup(moment, "t") or nil
 		end)
 	)
@@ -184,21 +191,27 @@ local fn clock(at, twelve_hour, with_seconds)
 	return string.format("%d:%02d%s %s", hours, at.minutes, seconds, at.hours < 12 and "AM" or "PM")
 end
 
-fn M.preview(moment, style, now, offset, locale)
+local fn short_date(at, american)
+	local first, second = at.day, at.month
+	if american then
+		first, second = at.month, at.day
+	end
+	return string.format("%02d/%02d/%d", first, second, at.year)
+end
+
+fn M.preview(moment, style, now, locale)
 	if style == "R" then
 		return M.relative((moment - now) / 1000)
 	end
-	local at = parts(moment, offset)
+	local at = parts(moment, M.offset_ms(moment))
 	local american = locale == "en-US"
 	local long_date = american and $"{MONTHS[at.month]} {at.day}, {at.year}" or $"{at.day} {MONTHS[at.month]} {at.year}"
 	if style == "t" or style == "T" then
 		return clock(at, american, style == "T")
 	elseif style == "d" then
-		local first, second = at.day, at.month
-		if american then
-			first, second = at.month, at.day
-		end
-		return string.format("%02d/%02d/%d", first, second, at.year)
+		return short_date(at, american)
+	elseif style == "s" or style == "S" then
+		return $"{short_date(at, american)}, {clock(at, american, style == "S")}"
 	elseif style == "D" then
 		return long_date
 	elseif style == "f" then
