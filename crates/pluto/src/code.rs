@@ -104,6 +104,7 @@ fn to_numeral(e: &ExpDesc) -> Option<Number> {
     if e.has_jumps() {
         return None;
     }
+
     match e.k {
         ExpKind::KInt => Some(Number::Int(e.ival())),
         ExpKind::KFlt => Some(Number::Float(e.nval())),
@@ -133,6 +134,7 @@ fn is_scnumber(e: &ExpDesc, isfloat: &mut bool) -> Option<i32> {
         }
         _ => return None,
     };
+
     if !e.has_jumps() && fits_c(value) {
         Some(int_to_sc(value as i32))
     } else {
@@ -143,26 +145,32 @@ fn is_scnumber(e: &ExpDesc, isfloat: &mut bool) -> Option<i32> {
 fn ceil_log2(mut x: u32) -> i32 {
     let mut l = 0;
     x -= 1;
+
     while x >= 256 {
         l += 8;
         x >>= 8;
     }
+
     l + i32::from(LOG2_TABLE[x as usize])
 }
 
 const LOG2_TABLE: [u8; 256] = {
     let mut table = [0u8; 256];
     let mut i = 1;
+
     while i < 256 {
         let mut bits = 0;
         let mut value = i;
+
         while value > 0 {
             bits += 1;
             value >>= 1;
         }
+
         table[i] = bits;
         i += 1;
     }
+
     table
 };
 
@@ -179,6 +187,7 @@ impl Parser<'_> {
         if e.has_jumps() {
             return None;
         }
+
         match e.k {
             ExpKind::False => Some(Constant::False),
             ExpKind::True => Some(Constant::True),
@@ -206,31 +215,37 @@ impl Parser<'_> {
 
     pub fn k_nil(&mut self, mut from: i32, n: i32) -> Result<()> {
         let mut last = from + n - 1;
+
         if self.previous_opcode() == OP_LOADNIL
             && let Some(index) = self.previous_instruction()
         {
             let previous = self.fs_ref().f.code[index];
             let pfrom = arg_a(previous);
             let plast = pfrom + arg_b(previous);
+
             if (pfrom <= from && from <= plast + 1) || (from <= pfrom && pfrom <= last + 1) {
                 if pfrom < from {
                     from = pfrom;
                 }
+
                 if plast > last {
                     last = plast;
                 }
+
                 let instruction = &mut self.fs().f.code[index];
                 set_a(instruction, from);
                 set_b(instruction, last - from);
                 return Ok(());
             }
         }
+
         self.code_abc_k(OP_LOADNIL, from, n - 1, 0, 0)?;
         Ok(())
     }
 
     pub fn get_jump(&self, pc: i32) -> i32 {
         let offset = arg_sj(self.fs_ref().f.code[pc as usize]);
+
         if offset == NO_JUMP {
             NO_JUMP
         } else {
@@ -240,9 +255,11 @@ impl Parser<'_> {
 
     pub fn fix_jump(&mut self, pc: i32, dest: i32) -> Result<()> {
         let offset = dest - (pc + 1);
+
         if !(-OFFSET_SJ..=MAXARG_SJ - OFFSET_SJ).contains(&offset) {
             return Err(self.syntax_error("control structure too long"));
         }
+
         set_sj(&mut self.fs().f.code[pc as usize], offset);
         Ok(())
     }
@@ -251,18 +268,24 @@ impl Parser<'_> {
         if l2 == NO_JUMP {
             return Ok(());
         }
+
         if *l1 == NO_JUMP {
             *l1 = l2;
             return Ok(());
         }
+
         let mut list = *l1;
+
         loop {
             let next = self.get_jump(list);
+
             if next == NO_JUMP {
                 break;
             }
+
             list = next;
         }
+
         self.fix_jump(list, l2)
     }
 
@@ -276,6 +299,7 @@ impl Parser<'_> {
             1 => OP_RETURN1,
             _ => OP_RETURN,
         };
+
         self.check_limit(nret + 1, MAXARG_B, "returns")?;
         self.code_abc_k(op, first, nret + 1, 0, 0)?;
         Ok(())
@@ -294,6 +318,7 @@ impl Parser<'_> {
 
     fn jump_control(&self, pc: i32) -> usize {
         let code = &self.fs_ref().f.code;
+
         if pc >= 1 && is_test_mode(opcode(code[(pc - 1) as usize])) {
             (pc - 1) as usize
         } else {
@@ -304,14 +329,17 @@ impl Parser<'_> {
     fn patch_test_reg(&mut self, node: i32, reg: i32) -> bool {
         let index = self.jump_control(node);
         let instruction = &mut self.fs().f.code[index];
+
         if opcode(*instruction) != OP_TESTSET {
             return false;
         }
+
         if reg != NO_REG && reg != arg_b(*instruction) {
             set_a(instruction, reg);
         } else {
             *instruction = create_abc_k(OP_TEST, arg_b(*instruction), 0, 0, arg_k(*instruction));
         }
+
         true
     }
 
@@ -331,13 +359,16 @@ impl Parser<'_> {
     ) -> Result<()> {
         while list != NO_JUMP {
             let next = self.get_jump(list);
+
             if self.patch_test_reg(list, reg) {
                 self.fix_jump(list, vtarget)?;
             } else {
                 self.fix_jump(list, dtarget)?;
             }
+
             list = next;
         }
+
         Ok(())
     }
 
@@ -364,6 +395,7 @@ impl Parser<'_> {
             fs.iwthabs = fs.iwthabs.wrapping_add(1);
             old >= MAXIWTHABS
         };
+
         if absolute {
             let index = fs.nabslineinfo as usize;
             put(&mut fs.f.abslineinfo, index, (pc as i32, line));
@@ -371,6 +403,7 @@ impl Parser<'_> {
             linedif = i32::from(ABSLINEINFO);
             fs.iwthabs = 1;
         }
+
         put(&mut fs.f.lineinfo, pc, linedif as i8);
         fs.previousline = line;
     }
@@ -379,6 +412,7 @@ impl Parser<'_> {
         let fs = self.fs();
         let pc = (fs.pc - 1) as usize;
         let info = fs.f.lineinfo[pc];
+
         if info != ABSLINEINFO {
             fs.previousline -= i32::from(info);
             fs.iwthabs = fs.iwthabs.wrapping_sub(1);
@@ -440,10 +474,12 @@ impl Parser<'_> {
     pub fn check_stack(&mut self, n: i32) -> Result<()> {
         let fs = self.fs();
         let newstack = i32::from(fs.freereg) + n;
+
         if newstack > i32::from(fs.f.maxstacksize) {
             self.check_limit(newstack, MAX_FSTACK, "registers")?;
             self.fs().f.maxstacksize = newstack as u8;
         }
+
         Ok(())
     }
 
@@ -475,6 +511,7 @@ impl Parser<'_> {
     fn free_reg(&mut self, reg: i32) {
         let nvarstack = self.nvarstack();
         let fs = self.fs();
+
         if reg != i32::from(fs.pinnedreg) && reg >= nvarstack {
             fs.freereg = fs.freereg.wrapping_sub(1);
         }
@@ -504,6 +541,7 @@ impl Parser<'_> {
                 -1
             }
         };
+
         self.free_regs(register(e1), register(e2));
     }
 
@@ -519,6 +557,7 @@ impl Parser<'_> {
         if let Some(k) = self.fs_ref().kcache.get(&key) {
             return *k;
         }
+
         let k = self.add_k(value);
         self.fs().kcache.insert(key, k);
         k
@@ -536,8 +575,10 @@ impl Parser<'_> {
         if r == 0.0 {
             return self.k2proto(KKey::FloatZero, Constant::Float(r));
         }
+
         let q = (2.0f64).powi(-MANTISSA_DIGITS + 1);
         let k = r * (1.0 + q);
+
         if float_to_exact_int(k).is_none() {
             let n = self.k2proto(KKey::Float(k.to_bits()), Constant::Float(r));
             let stored = self
@@ -547,10 +588,12 @@ impl Parser<'_> {
                 .get(n as usize)
                 .copied()
                 .unwrap_or(Constant::Nil);
+
             if stored.raw_equal(Constant::Float(r)) {
                 return n;
             }
         }
+
         self.add_k(Constant::Float(r))
     }
 
@@ -573,6 +616,7 @@ impl Parser<'_> {
             let k = self.int_k(value);
             self.code_k(reg, k)?;
         }
+
         Ok(())
     }
 
@@ -586,6 +630,7 @@ impl Parser<'_> {
                 self.code_k(reg, k)?;
             }
         }
+
         Ok(())
     }
 
@@ -612,14 +657,17 @@ impl Parser<'_> {
     pub fn set_returns(&mut self, e: &mut ExpDesc, nresults: i32) -> Result<()> {
         self.check_limit(nresults + 1, MAXARG_C, "multiple results")?;
         let pc = e.pc() as usize;
+
         match e.k {
             ExpKind::Call => set_c(&mut self.fs().f.code[pc], nresults + 1),
             ExpKind::SafeCall | ExpKind::ChainCall => {
                 let fs_pc = self.fs_ref().pc;
                 let code = &mut self.fs().f.code;
                 set_c(&mut code[pc], nresults + 1);
+
                 if nresults != LUA_MULTRET {
                     set_b(&mut code[pc + 2], nresults - 1);
+
                     if (pc as i32) + 4 < fs_pc
                         && opcode(code[pc + 3]) == OP_JMP
                         && opcode(code[pc + 4]) == OP_LOADNIL
@@ -638,6 +686,7 @@ impl Parser<'_> {
                 self.reserve_regs(1)?;
             }
         }
+
         Ok(())
     }
 
@@ -683,6 +732,7 @@ impl Parser<'_> {
                 if e.k == ExpKind::VargVar {
                     self.vapar2local(e);
                 }
+
                 let prop = self.local_vardesc(e.var_vidx()).prop;
                 e.code_primitive = self.types.get(prop).to_primitive();
                 let ridx = e.var_ridx();
@@ -735,11 +785,13 @@ impl Parser<'_> {
             }
             _ => {}
         }
+
         Ok(())
     }
 
     fn discharge2reg(&mut self, e: &mut ExpDesc, reg: i32) -> Result<()> {
         self.discharge_vars(e)?;
+
         match e.k {
             ExpKind::Nil => self.k_nil(reg, 1)?,
             ExpKind::False => {
@@ -752,6 +804,7 @@ impl Parser<'_> {
                 if e.k == ExpKind::KStr {
                     self.str2k(e);
                 }
+
                 self.code_k(reg, e.info())?;
             }
             ExpKind::KFlt => self.k_float(reg, e.nval())?,
@@ -767,6 +820,7 @@ impl Parser<'_> {
             }
             _ => return Ok(()),
         }
+
         e.set_reg(reg);
         e.k = ExpKind::NonReloc;
         Ok(())
@@ -778,6 +832,7 @@ impl Parser<'_> {
             let reg = i32::from(self.fs_ref().freereg) - 1;
             self.discharge2reg(e, reg)?;
         }
+
         Ok(())
     }
 
@@ -789,38 +844,47 @@ impl Parser<'_> {
     fn need_value(&self, mut list: i32) -> bool {
         while list != NO_JUMP {
             let instruction = self.fs_ref().f.code[self.jump_control(list)];
+
             if opcode(instruction) != OP_TESTSET {
                 return true;
             }
+
             list = self.get_jump(list);
         }
+
         false
     }
 
     fn exp2reg_inner(&mut self, e: &mut ExpDesc, reg: i32) -> Result<()> {
         self.discharge2reg(e, reg)?;
+
         if e.k == ExpKind::Jmp {
             let mut t = e.t;
             self.concat_jumps(&mut t, e.pc())?;
             e.t = t;
         }
+
         if e.has_jumps() {
             let mut p_f = NO_JUMP;
             let mut p_t = NO_JUMP;
+
             if self.need_value(e.t) || self.need_value(e.f) {
                 let fj = if e.k == ExpKind::Jmp {
                     NO_JUMP
                 } else {
                     self.jump()?
                 };
+
                 p_f = self.code_loadbool(reg, OP_LFALSESKIP)?;
                 p_t = self.code_loadbool(reg, OP_LOADTRUE)?;
                 self.patch_to_here(fj)?;
             }
+
             let final_label = self.get_label();
             self.patch_list_aux(e.f, final_label, reg, p_f)?;
             self.patch_list_aux(e.t, final_label, reg, p_t)?;
         }
+
         e.f = NO_JUMP;
         e.t = NO_JUMP;
         e.set_reg(reg);
@@ -838,16 +902,19 @@ impl Parser<'_> {
 
     pub fn exp2anyreg(&mut self, e: &mut ExpDesc) -> Result<i32> {
         self.discharge_vars(e)?;
+
         if e.k == ExpKind::NonReloc || e.k.is_skippable_call() {
             if !e.has_jumps() {
                 return Ok(e.reg());
             }
+
             if e.reg() >= self.nvarstack() {
                 let reg = e.reg();
                 self.exp2reg_inner(e, reg)?;
                 return Ok(e.reg());
             }
         }
+
         self.exp2nextreg(e)?;
         Ok(e.reg())
     }
@@ -856,6 +923,7 @@ impl Parser<'_> {
         if (e.k != ExpKind::Upval && e.k != ExpKind::VargVar) || e.has_jumps() {
             self.exp2anyreg(e)?;
         }
+
         Ok(())
     }
 
@@ -865,6 +933,7 @@ impl Parser<'_> {
         } else {
             self.discharge_vars(e)?;
         }
+
         Ok(())
     }
 
@@ -872,6 +941,7 @@ impl Parser<'_> {
         if e.has_jumps() {
             return false;
         }
+
         let info = match e.k {
             ExpKind::True => self.bool_t(),
             ExpKind::False => self.bool_f(),
@@ -882,11 +952,13 @@ impl Parser<'_> {
             ExpKind::K => e.info(),
             _ => return false,
         };
+
         if info <= MAXINDEXRK {
             e.k = ExpKind::K;
             e.set_info(info);
             return true;
         }
+
         false
     }
 
@@ -894,6 +966,7 @@ impl Parser<'_> {
         if self.exp2k(e) {
             return Ok(true);
         }
+
         self.exp2anyreg(e)?;
         Ok(false)
     }
@@ -906,6 +979,7 @@ impl Parser<'_> {
 
     pub fn store_var(&mut self, var: &ExpDesc, ex: &mut ExpDesc) -> Result<()> {
         self.forget_narrowed(var);
+
         match var.k {
             ExpKind::Local => {
                 self.free_exp(ex);
@@ -922,10 +996,12 @@ impl Parser<'_> {
                 if var.k == ExpKind::VargInd {
                     self.fs().f.need_vatab();
                 }
+
                 self.code_abrk(OP_SETTABLE, var.ind_t(), var.ind_idx(), ex)?;
             }
             _ => {}
         }
+
         self.free_exp(ex);
         Ok(())
     }
@@ -936,17 +1012,21 @@ impl Parser<'_> {
         self.free_exps(e, func);
         let basereg = i32::from(self.fs_ref().freereg);
         self.reserve_regs(2)?;
+
         let mut freg = if func.k == ExpKind::NonReloc {
             func.reg()
         } else {
             -1
         };
+
         let mut ereg = if e.k == ExpKind::NonReloc {
             e.reg()
         } else {
             -1
         };
+
         let mut fcanreloc = true;
+
         if ereg == basereg {
             if freg == basereg + 1 {
                 self.check_stack(1)?;
@@ -954,14 +1034,17 @@ impl Parser<'_> {
                 self.code_abc_k(OP_MOVE, tmpreg, freg, 0, 0)?;
                 freg = tmpreg;
             }
+
             self.code_abc_k(OP_MOVE, basereg + 1, ereg, 0, 0)?;
             ereg = basereg + 1;
             fcanreloc = false;
         }
+
         if freg == basereg + 1 {
             self.code_abc_k(OP_MOVE, basereg, freg, 0, 0)?;
             freg = basereg;
         }
+
         if freg == -1 {
             if !fcanreloc {
                 self.check_stack(1)?;
@@ -973,16 +1056,20 @@ impl Parser<'_> {
                 self.exp2reg_inner(func, freg)?;
             }
         }
+
         if ereg == -1 {
             ereg = basereg + 1;
             self.exp2reg_inner(e, ereg)?;
         }
+
         if basereg != freg {
             self.code_abc_k(OP_MOVE, basereg, freg, 0, 0)?;
         }
+
         if basereg + 1 != ereg {
             self.code_abc_k(OP_MOVE, basereg + 1, ereg, 0, 0)?;
         }
+
         self.fs().freereg = (basereg + 2) as u8;
         e.set_reg(basereg);
         e.k = ExpKind::NonReloc;
@@ -1003,11 +1090,13 @@ impl Parser<'_> {
     fn jump_on_cond(&mut self, e: &mut ExpDesc, cond: i32) -> Result<i32> {
         if e.k == ExpKind::Reloc {
             let instruction = self.fs_ref().f.code[e.pc() as usize];
+
             if opcode(instruction) == OP_NOT {
                 self.remove_last_instruction();
                 return self.condjump(OP_TEST, arg_b(instruction), 0, 0, i32::from(cond == 0));
             }
         }
+
         self.discharge2anyreg(e)?;
         self.free_exp(e);
         self.condjump(OP_TESTSET, NO_REG, e.reg(), 0, cond)
@@ -1021,9 +1110,11 @@ impl Parser<'_> {
         if e.has_jumps() && !jumps_are_ok {
             return false;
         }
+
         if e.k == ExpKind::Const {
             return self.const_value(e) == Constant::Nil;
         }
+
         e.k == ExpKind::Nil
     }
 
@@ -1031,12 +1122,14 @@ impl Parser<'_> {
         if e.has_jumps() && !jumps_are_ok {
             return false;
         }
+
         if e.k == ExpKind::Const {
             return matches!(
                 self.const_value(e),
                 Constant::Int(_) | Constant::Float(_) | Constant::Str(_) | Constant::True
             );
         }
+
         matches!(
             e.k,
             ExpKind::K | ExpKind::KFlt | ExpKind::KInt | ExpKind::KStr | ExpKind::True
@@ -1047,14 +1140,17 @@ impl Parser<'_> {
         if e.has_jumps() && !jumps_are_ok {
             return false;
         }
+
         if e.k == ExpKind::Const {
             return matches!(self.const_value(e), Constant::Nil | Constant::False);
         }
+
         e.k == ExpKind::Nil || e.k == ExpKind::False
     }
 
     pub fn go_if_true(&mut self, e: &mut ExpDesc) -> Result<()> {
         self.discharge_vars(e)?;
+
         let pc = if self.is_always_true(e, true) {
             NO_JUMP
         } else if e.k == ExpKind::Jmp {
@@ -1063,6 +1159,7 @@ impl Parser<'_> {
         } else {
             self.jump_on_cond(e, 0)?
         };
+
         let mut f = e.f;
         self.concat_jumps(&mut f, pc)?;
         e.f = f;
@@ -1073,6 +1170,7 @@ impl Parser<'_> {
 
     pub fn go_if_false(&mut self, e: &mut ExpDesc) -> Result<()> {
         self.discharge_vars(e)?;
+
         let pc = if self.is_always_false(e, true) {
             NO_JUMP
         } else if e.k == ExpKind::Jmp {
@@ -1080,6 +1178,7 @@ impl Parser<'_> {
         } else {
             self.jump_on_cond(e, 1)?
         };
+
         let mut t = e.t;
         self.concat_jumps(&mut t, pc)?;
         e.t = t;
@@ -1104,6 +1203,7 @@ impl Parser<'_> {
             }
             _ => {}
         }
+
         std::mem::swap(&mut e.f, &mut e.t);
         self.remove_values(e.f);
         self.remove_values(e.t);
@@ -1128,6 +1228,7 @@ impl Parser<'_> {
         e.set_info(base);
         e.k = ExpKind::NonReloc;
         self.reserve_regs(2)?;
+
         if self.strings.is_short(key.strval()) && self.exp2k(key) {
             self.code_abc_k(OP_SELF, base, ereg, key.info(), 1)?;
         } else {
@@ -1135,18 +1236,22 @@ impl Parser<'_> {
             self.code_abc_k(OP_MOVE, base + 1, ereg, 0, 0)?;
             self.code_abc_k(OP_GETTABLE, base, ereg, key.info(), 1)?;
         }
+
         self.free_exp(key);
         Ok(())
     }
 
     pub fn indexed(&mut self, t: &mut ExpDesc, k: &mut ExpDesc) -> Result<()> {
         let mut keystr = -1;
+
         if k.k == ExpKind::KStr {
             keystr = self.str2k(k);
         }
+
         if t.k == ExpKind::Upval && !self.is_kstr(k) {
             self.exp2anyreg(t)?;
         }
+
         if t.k == ExpKind::Upval {
             let upvalue = t.info();
             t.set_ind_t(upvalue);
@@ -1164,7 +1269,9 @@ impl Parser<'_> {
             } else {
                 t.info()
             };
+
             t.set_ind_t(table);
+
             if self.is_kstr(k) {
                 t.set_ind_idx(k.info());
                 t.k = ExpKind::IndexStr;
@@ -1177,6 +1284,7 @@ impl Parser<'_> {
                 t.k = ExpKind::Indexed;
             }
         }
+
         t.set_ind_keystr(keystr);
         t.set_ind_ro(false);
         Ok(())
@@ -1186,9 +1294,11 @@ impl Parser<'_> {
         let (Some(v1), Some(v2)) = (to_numeral(e1), to_numeral(e2)) else {
             return false;
         };
+
         if !valid_op(op, v1, v2) {
             return false;
         }
+
         match raw_arith(op, v1, v2) {
             Number::Int(value) => {
                 e1.k = ExpKind::KInt;
@@ -1198,10 +1308,12 @@ impl Parser<'_> {
                 if value.is_nan() || value == 0.0 {
                     return false;
                 }
+
                 e1.k = ExpKind::KFlt;
                 e1.set_nval(value);
             }
         }
+
         true
     }
 
@@ -1287,10 +1399,13 @@ impl Parser<'_> {
         if !is_kint(e2) {
             return Ok(false);
         }
+
         let i2 = e2.ival();
+
         if !(fits_c(i2) && fits_c(i2.wrapping_neg())) {
             return Ok(false);
         }
+
         let v2 = i2 as i32;
         self.finish_binexpval(e1, e2, op, int_to_sc(-v2), 0, line, OP_MMBINI, event)?;
         let pc = (self.fs_ref().pc - 1) as usize;
@@ -1309,6 +1424,7 @@ impl Parser<'_> {
         if flip {
             std::mem::swap(e1, e2);
         }
+
         self.code_binexpval(opr, e1, e2, line)
     }
 
@@ -1335,10 +1451,12 @@ impl Parser<'_> {
         line: i32,
     ) -> Result<()> {
         let mut flip = false;
+
         if to_numeral(e1).is_some() {
             std::mem::swap(e1, e2);
             flip = true;
         }
+
         if op == BinOpr::Add && is_scint(e2) {
             self.code_bini(OP_ADDI, e1, e2, i32::from(flip), line, TM_ADD)
         } else {
@@ -1354,10 +1472,12 @@ impl Parser<'_> {
         line: i32,
     ) -> Result<()> {
         let mut flip = false;
+
         if e1.k == ExpKind::KInt {
             std::mem::swap(e1, e2);
             flip = true;
         }
+
         if e2.k == ExpKind::KInt && self.exp2k(e2) {
             self.code_bink(opr, e1, e2, i32::from(flip), line)
         } else {
@@ -1369,6 +1489,7 @@ impl Parser<'_> {
         let order = if opr == BinOpr::Lt { 0 } else { 1 };
         let (r1, r2, op);
         let mut isfloat = false;
+
         if let Some(im) = is_scnumber(e2, &mut isfloat) {
             r1 = self.exp2anyreg(e1)?;
             r2 = im;
@@ -1382,6 +1503,7 @@ impl Parser<'_> {
             r2 = self.exp2anyreg(e2)?;
             op = OP_LT + order;
         }
+
         self.free_exps(e1, e2);
         self.condjump(op, r1, r2, i32::from(isfloat), 1)
     }
@@ -1390,6 +1512,7 @@ impl Parser<'_> {
         if e1.k != ExpKind::NonReloc && !e1.k.is_skippable_call() {
             std::mem::swap(e1, e2);
         }
+
         if e1.k.is_const()
             && e2.k.is_const()
             && !e1.has_jumps()
@@ -1398,6 +1521,7 @@ impl Parser<'_> {
             && (e1.k != ExpKind::KFlt || e2.k != ExpKind::KInt)
         {
             let mut eq = false;
+
             if e1.k == e2.k {
                 eq = match e1.k {
                     ExpKind::KFlt => e1.nval() == e2.nval(),
@@ -1407,16 +1531,20 @@ impl Parser<'_> {
                     _ => true,
                 };
             }
+
             e1.k = if eq ^ (opr != BinOpr::Eq) {
                 ExpKind::True
             } else {
                 ExpKind::False
             };
+
             return Ok(());
         }
+
         let r1 = self.exp2anyreg(e1)?;
         let (op, r2);
         let mut isfloat = false;
+
         if let Some(im) = is_scnumber(e2, &mut isfloat) {
             op = OP_EQI;
             r2 = im;
@@ -1427,6 +1555,7 @@ impl Parser<'_> {
             op = OP_EQ;
             r2 = self.exp2anyreg(e2)?;
         }
+
         self.free_exps(e1, e2);
         let pc = self.condjump(op, r1, r2, i32::from(isfloat), i32::from(opr == BinOpr::Eq))?;
         e1.set_pc(pc);
@@ -1440,8 +1569,10 @@ impl Parser<'_> {
             code_primitive: ValType::Any,
             ..ExpDesc::default()
         };
+
         ef.set_ival(0);
         self.discharge_vars(e)?;
+
         match opr {
             UnOpr::Minus | UnOpr::BNot => {
                 let op = if opr == UnOpr::Minus {
@@ -1449,9 +1580,11 @@ impl Parser<'_> {
                 } else {
                     ArithOp::BitNot
                 };
+
                 if Self::const_folding(op, e, &ef) {
                     return Ok(());
                 }
+
                 let code = if opr == UnOpr::Minus { OP_UNM } else { OP_BNOT };
                 self.code_unexpval(code, e, line)
             }
@@ -1463,6 +1596,7 @@ impl Parser<'_> {
 
     fn loaded_string(&self, e: &ExpDesc) -> Option<StrId> {
         let fs = self.fs_ref();
+
         if self.optimizer.is_none()
             || e.k != ExpKind::NonReloc
             || e.info() != i32::from(fs.freereg) - 1
@@ -1470,10 +1604,13 @@ impl Parser<'_> {
         {
             return None;
         }
+
         let instruction = fs.f.code[(fs.pc - 1) as usize];
+
         if opcode(instruction) != OP_LOADK || arg_a(instruction) != e.info() {
             return None;
         }
+
         match fs.f.k.get((instruction >> POS_BX) as usize) {
             Some(Constant::Str(id)) => Some(*id),
             _ => None,
@@ -1482,6 +1619,7 @@ impl Parser<'_> {
 
     pub fn infix(&mut self, op: BinOpr, v: &mut ExpDesc) -> Result<()> {
         self.discharge_vars(v)?;
+
         match op {
             BinOpr::And => self.go_if_true(v)?,
             BinOpr::Or => self.go_if_false(v)?,
@@ -1494,10 +1632,12 @@ impl Parser<'_> {
                 } else {
                     self.exp2nextreg(v)?;
                     self.infix(BinOpr::Ne, v)?;
+
                     let mut nil = ExpDesc {
                         k: ExpKind::Nil,
                         ..ExpDesc::default()
                     };
+
                     let line = self.line_number();
                     self.posfix(BinOpr::Ne, v, &mut nil, line)?;
                     let fs = self.fs();
@@ -1533,6 +1673,7 @@ impl Parser<'_> {
             }
             _ => {}
         }
+
         Ok(())
     }
 
@@ -1550,6 +1691,7 @@ impl Parser<'_> {
             self.free_exp(e2);
             self.fix_line(line);
         }
+
         Ok(())
     }
 
@@ -1561,11 +1703,14 @@ impl Parser<'_> {
         line: i32,
     ) -> Result<()> {
         self.discharge_vars(e2)?;
+
         if opr <= BinOpr::Shr && Self::const_folding(arith_op(opr), e1, e2) {
             return Ok(());
         }
+
         if e1.k == ExpKind::NonReloc && e1.code_primitive == ValType::Int {
             let pow2 = |value: i64| value & value.wrapping_sub(1) == 0;
+
             match opr {
                 BinOpr::Mod if e2.k == ExpKind::KInt && pow2(e2.ival()) => {
                     opr = BinOpr::BAnd;
@@ -1586,6 +1731,7 @@ impl Parser<'_> {
                 _ => {}
             }
         }
+
         match opr {
             BinOpr::And => {
                 let mut f = e2.f;
@@ -1650,6 +1796,7 @@ impl Parser<'_> {
                 } else {
                     BinOpr::Le
                 };
+
                 let mut left = *e2;
                 let mut right = *e1;
                 let pc = self.code_order(order, &mut left, &mut right)?;
@@ -1667,6 +1814,7 @@ impl Parser<'_> {
             }
             _ => {}
         }
+
         Ok(())
     }
 
@@ -1679,11 +1827,13 @@ impl Parser<'_> {
         let extra = asize / (MAXARG_VC + 1);
         let rc = asize % (MAXARG_VC + 1);
         let k = i32::from(extra > 0);
+
         let hsize = if hsize != 0 {
             ceil_log2(hsize as u32) + 1
         } else {
             0
         };
+
         let code = &mut self.fs().f.code;
         code[pc as usize] = create_vabc_k(OP_NEWTABLE, ra, hsize, rc, k);
         code[pc as usize + 1] = create_ax(OP_EXTRAARG, extra);
@@ -1693,6 +1843,7 @@ impl Parser<'_> {
         if tostore == LUA_MULTRET {
             tostore = 0;
         }
+
         if nelems <= MAXARG_VC {
             self.code_vabc_k(OP_SETLIST, base, tostore, nelems, 0)?;
         } else {
@@ -1701,6 +1852,7 @@ impl Parser<'_> {
             self.code_vabc_k(OP_SETLIST, base, tostore, nelems, 1)?;
             self.code_extra_arg(extra)?;
         }
+
         self.fs().freereg = (base + 1) as u8;
         Ok(())
     }
@@ -1708,38 +1860,49 @@ impl Parser<'_> {
     fn final_target(code: &[u32], mut i: usize) -> usize {
         for _ in 0..100 {
             let instruction = code[i];
+
             if opcode(instruction) != OP_JMP {
                 break;
             }
+
             i = (i as i32 + arg_sj(instruction) + 1) as usize;
         }
+
         i
     }
 
     pub fn finish(&mut self) -> Result<()> {
         let fs = self.fs();
+
         if fs.f.flag & PF_VATAB != 0 {
             fs.f.flag &= !PF_VAHID;
         }
+
         let flag = fs.f.flag;
         let numparams = i32::from(fs.f.numparams);
         let needclose = fs.needclose;
+
         for i in 0..fs.pc as usize {
             self.fit_call_arguments(i)?;
             let code = &mut self.fs().f.code;
             let op = opcode(code[i]);
+
             match op {
                 OP_RETURN0 | OP_RETURN1 | OP_RETURN | OP_TAILCALL => {
                     let short_return = op == OP_RETURN0 || op == OP_RETURN1;
+
                     if short_return && !(needclose || flag & PF_VAHID != 0) {
                         continue;
                     }
+
                     if short_return {
                         set_opcode(&mut code[i], OP_RETURN);
                     }
+
                     if needclose {
                         set_k(&mut code[i], 1);
                     }
+
                     if flag & PF_VAHID != 0 {
                         set_c(&mut code[i], numparams + 1);
                     }
@@ -1753,6 +1916,7 @@ impl Parser<'_> {
                 _ => {}
             }
         }
+
         Ok(())
     }
 

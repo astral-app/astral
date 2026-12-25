@@ -101,6 +101,7 @@ impl ExpDesc {
             k,
             ..ExpDesc::default()
         };
+
         e.set_info(info);
         e.set_pc(info);
         e
@@ -112,6 +113,7 @@ impl ExpDesc {
             code_primitive: ValType::Str,
             ..ExpDesc::default()
         };
+
         e.set_strval(value);
         e
     }

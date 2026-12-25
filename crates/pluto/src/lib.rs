@@ -185,6 +185,7 @@ fn warnings_with(
         });
         parser.quiet = false;
     };
+
     let (_, mut warnings, _) = parse(source, chunkname, &prepare)?;
     warnings.retain(|warning| warning.kind.on_by_default());
     warnings.sort_by_key(|warning| warning.line);

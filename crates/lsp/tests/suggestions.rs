@@ -149,6 +149,7 @@ fn stored_values_and_dynamic_keys_are_left_alone() {
 
 fn warn(source: &str, is_test: bool) -> Vec<astral_pluto::Warning> {
     let globals = ["print".to_owned()];
+
     let found = if is_test {
         astral_pluto::warnings(source.as_bytes(), "=main.lua")
     } else {
@@ -209,6 +210,7 @@ fn misspelled_names_are_marked_with_the_name_that_was_meant() {
             .iter()
             .all(|(_, message)| !message.as_str().unwrap().contains("not declared"))
     };
+
     assert!(is_silent(marked(
         &mut server,
         &uri("tests/main-test.lua"),
