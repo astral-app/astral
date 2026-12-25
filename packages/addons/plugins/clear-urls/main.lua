@@ -207,7 +207,7 @@ end
 
 local fn is_tracking(providers, key)
 	for _, provider in ipairs(providers) do
-		for _, pattern in ipairs(provider.keys or {}) do
+		for _index, pattern in ipairs(provider.keys or {}) do
 			if key:find($"^{pattern}$") then
 				return true
 			end
@@ -218,7 +218,7 @@ end
 
 local fn clean_path(providers, path)
 	for _, provider in ipairs(providers) do
-		for _, pattern in ipairs(provider.raw or {}) do
+		for _index, pattern in ipairs(provider.raw or {}) do
 			path = path:gsub(pattern, "")
 		end
 	end
