@@ -5,16 +5,29 @@ import {
 	MenuGroup,
 	MenuItem,
 	MenuSeparator,
+	MenuSub,
+	MenuSubContent,
+	MenuSubTrigger,
 } from '@ui-sdk/solid/menu';
 import { createFormatForDisplay } from '@tanstack/solid-hotkeys';
 import { openSearchPanel, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
 import { For, Show, createSignal } from 'solid-js';
 
-import { ClipboardIcon, CopyIcon, PencilIcon, SearchIcon, WandIcon, type Icon } from '~/ui/icons';
+import type { PluginFiles } from '~/studio/workspace/plugin-files';
+import {
+	ChevronRightIcon,
+	ClipboardIcon,
+	CopyIcon,
+	PencilIcon,
+	SearchIcon,
+	WandIcon,
+	type Icon,
+} from '~/ui/icons';
 
-import { callsAt, isLua } from './language-server';
+import { applyReshape, callsAt, isLua, reshapesAt } from './language-server';
 import { goToSymbol, showCalls } from './navigation-panel';
+import type { Reshape } from './reshape';
 
 type Keys = Parameters<ReturnType<typeof createFormatForDisplay>>[0];
 
@@ -28,11 +41,12 @@ type EditorAction = {
 	run: (editor: EditorView, props: EditorMenuProps) => void | Promise<void>;
 };
 
-type Context = { available: Set<string>; selection: boolean };
+type Context = { available: Set<string>; selection: boolean; reshapes: Reshape[] };
 
 export type EditorMenuProps = {
 	editor: () => EditorView | undefined;
 	onFormat: () => void;
+	onChangeFiles: (files: PluginFiles, label: string) => void;
 	ref: (element: HTMLDivElement) => void;
 	class: string;
 };
@@ -118,7 +132,7 @@ const GROUPS: EditorAction[][] = [
 	],
 ];
 
-const EMPTY: Context = { available: new Set(), selection: false };
+const EMPTY: Context = { available: new Set(), selection: false, reshapes: [] };
 
 /**
  * The editor's area with the site's right-click menu in place of the browser's: right-click, long press,
@@ -146,7 +160,7 @@ export function EditorMenu(props: EditorMenuProps) {
 		);
 		const selection = editor.state.selection.ranges.some((range) => !range.empty);
 
-		setContext({ available, selection });
+		setContext({ available, selection, reshapes: isLua(editor) ? reshapesAt(editor) : [] });
 	}
 
 	function shown(group: EditorAction[]) {
@@ -158,7 +172,7 @@ export function EditorMenu(props: EditorMenuProps) {
 	}
 
 	// The menu hands focus back to the editor first, so actions that need text focus (the clipboard) run.
-	function run(action: EditorAction) {
+	function whenFocused(use: (editor: EditorView) => void) {
 		const editor = props.editor();
 
 		if (!editor) {
@@ -167,8 +181,16 @@ export function EditorMenu(props: EditorMenuProps) {
 
 		setTimeout(() => {
 			editor.focus();
-			void action.run(editor, props);
+			use(editor);
 		}, 0);
+	}
+
+	function run(action: EditorAction) {
+		whenFocused((editor) => void action.run(editor, props));
+	}
+
+	function reshape(change: Reshape) {
+		whenFocused((editor) => applyReshape(editor, change, props.onChangeFiles));
 	}
 
 	function input() {
@@ -218,6 +240,35 @@ export function EditorMenu(props: EditorMenuProps) {
 						</>
 					)}
 				</For>
+				<Show when={context().reshapes.length > 0}>
+					<MenuSeparator />
+					<MenuSub>
+						<MenuSubTrigger data-slot='menu-item'>
+							<WandIcon />
+							<span class='pg-actions-text'>Refactor</span>
+							<ChevronRightIcon />
+						</MenuSubTrigger>
+						<MenuSubContent class='pg-actions'>
+							<For each={context().reshapes}>
+								{(change) => (
+									<MenuItem
+										disabled={change.reason !== undefined}
+										onSelect={() => reshape(change)}
+									>
+										<span class='pg-actions-text'>
+											{change.title}
+											<Show when={change.reason}>
+												<small class='pg-editor-menu-reason'>
+													{change.reason}
+												</small>
+											</Show>
+										</span>
+									</MenuItem>
+								)}
+							</For>
+						</MenuSubContent>
+					</MenuSub>
+				</Show>
 			</MenuContent>
 		</Menu>
 	);

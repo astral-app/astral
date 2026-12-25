@@ -52,6 +52,7 @@ impl Phone {
         loops::set_hidden(false);
         loops::set_reduced(false);
         loops::set_saving(false);
+        loops::note_touch();
         [DOT, SHINE, ZOOM].into_iter().for_each(wire_tween_forget);
         name_properties();
 
@@ -216,7 +217,26 @@ fn a_calm_loop_rests_while_the_phone_saves_power_and_others_go_on() {
 
     wire_tween_forget(DOT);
     loops::set_saving(false);
+    loops::note_touch();
     assert!(phone.updates_in(TEN_SECONDS) >= 2);
+}
+
+#[test]
+fn a_calm_loop_pauses_when_nobody_touches_the_phone_and_goes_on_after() {
+    let mut phone = Phone::with_engine();
+    let mut out = Out::batch();
+    wire_tween_calm(&mut out, ZOOM, drifting());
+    out.discard();
+    assert!(phone.updates_in(3.0 * TEN_SECONDS) > 3);
+    phone.updates_in(2.0 * TEN_SECONDS);
+    assert_eq!(phone.updates_in(6.0 * TEN_SECONDS), 0);
+    wire_tween_pulse(DOT, 1000.0, 200.0);
+    assert!(phone.updates_in(TEN_SECONDS) > 10);
+
+    wire_tween_forget(DOT);
+    assert!(loops::note_touch());
+    assert!(!loops::note_touch());
+    assert!((2..=3).contains(&phone.updates_in(TEN_SECONDS)));
 }
 
 #[test]
