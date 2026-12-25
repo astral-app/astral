@@ -377,6 +377,8 @@ pub struct MirroredMessage {
     pub content: String,
     pub reply: Option<MirroredReply>,
     pub images: Vec<MirroredImage>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub videos: Vec<MirroredImage>,
     pub files: Vec<String>,
     pub embeds: Vec<MirroredEmbed>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -768,6 +770,28 @@ pub fn mentioned_roles<'a>(
         .collect()
 }
 
+fn is_picture(attachment: &Attachment) -> bool {
+    attachment
+        .content_type
+        .as_deref()
+        .is_some_and(|kind| kind.starts_with("image/"))
+}
+
+fn shown_attachment(attachment: &Attachment) -> Option<MirroredImage> {
+    picture(&attachment.url, attachment.width, attachment.height).map(|shown| MirroredImage {
+        described: attachment.description.is_some(),
+        ..shown
+    })
+}
+
+fn video(attachment: &Attachment) -> Option<MirroredImage> {
+    attachment
+        .content_type
+        .as_deref()
+        .filter(|kind| kind.starts_with("video/"))
+        .and_then(|_| shown_attachment(attachment))
+}
+
 fn is_only_media(message: &Message) -> bool {
     let link = message.content.trim();
     let attached = !message.attachments.is_empty() || !message.sticker_items.is_empty();
@@ -785,12 +809,6 @@ pub fn message(message: &Message) -> Option<MirroredMessage> {
         return None;
     }
 
-    let is_picture = |attachment: &&Attachment| {
-        attachment
-            .content_type
-            .as_deref()
-            .is_some_and(|kind| kind.starts_with("image/"))
-    };
     let reply = (message.kind == REPLY).then_some(message.referenced_message.as_deref());
 
     Some(MirroredMessage {
@@ -812,18 +830,14 @@ pub fn message(message: &Message) -> Option<MirroredMessage> {
         images: message
             .attachments
             .iter()
-            .filter(is_picture)
-            .filter_map(|image| {
-                picture(&image.url, image.width, image.height).map(|shown| MirroredImage {
-                    described: image.description.is_some(),
-                    ..shown
-                })
-            })
+            .filter(|attachment| is_picture(attachment))
+            .filter_map(shown_attachment)
             .collect(),
+        videos: message.attachments.iter().filter_map(video).collect(),
         files: message
             .attachments
             .iter()
-            .filter(|attachment| !is_picture(attachment))
+            .filter(|attachment| !is_picture(attachment) && video(attachment).is_none())
             .map(|attachment| attachment.filename.clone())
             .collect(),
         embeds: message.embeds.iter().take(MAX_EMBEDS).map(embed).collect(),
