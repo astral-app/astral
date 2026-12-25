@@ -17,7 +17,7 @@ fn renders_classes_enums_and_snowflakes() {
     }}});
     let rendered = render(&spec);
     assert!(rendered.starts_with("---@meta discord\n"));
-    assert!(rendered.contains("---@class discord.Message\n---@field content? string The text of the message\n---@field embeds? discord.MessageEmbed[]\n---@field id discord.SnowflakeType\n---@field type discord.MessageType\n"));
+    assert!(rendered.contains("---@class discord.Message\n---@field content? string The text of the message\n---@field embeds? discord.MessageEmbed[]\n---@field id astral.MessageId\n---@field type discord.MessageType\n"));
     assert!(
         rendered.contains("---@alias discord.MessageType\n---| 0 # DEFAULT\n---| 19 # REPLY\n")
     );
