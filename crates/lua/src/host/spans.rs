@@ -465,11 +465,7 @@ pub unsafe fn astral_lua_span_transform(
             continue;
         }
 
-        let mut index = 0;
-
-        while index < unsafe { (*plugin).text_transforms.len() } {
-            let reference = unsafe { (&(*plugin).text_transforms)[index] };
-            index += 1;
+        for reference in unsafe { &*plugin }.text_transforms.clone() {
             let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
             let top = lua.top();
             let _marks = marks::Scope::with(Marks::MESSAGE);

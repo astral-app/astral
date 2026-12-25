@@ -15,6 +15,7 @@ use crate::host::api::Outcome;
 use crate::host::authorize::{self, Access};
 use crate::host::gateway_events;
 use crate::host::permission_prompt::Decision;
+use crate::host::registrations::{self, Registration};
 use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
 use crate::support::address::{Address, host_of, is_https, same_origin};
@@ -1869,7 +1870,7 @@ pub fn register_image_rewrite(lua: &mut Lua) -> Outcome {
     let reference = lua.reference_at(2);
     plugin.image_rewriters.push((prefix, reference));
 
-    Ok(0)
+    registrations::keep(lua, plugin, Registration::ImageRewriter(reference))
 }
 
 pub fn register_text_transform(lua: &mut Lua) -> Outcome {
@@ -1886,7 +1887,7 @@ pub fn register_text_transform(lua: &mut Lua) -> Outcome {
     crate::wire::message_text::astral_wire_invalidate_transforms();
     host::refresh_decorations();
 
-    Ok(0)
+    registrations::keep(lua, plugin, Registration::TextTransform(reference))
 }
 
 fn option_type(kind: &str) -> i64 {
@@ -2816,6 +2817,7 @@ fn register_function(
     permission: Option<Capability>,
     limit: usize,
     message: &str,
+    registration: impl FnOnce(c_int) -> Registration,
     list: impl FnOnce(&mut Plugin) -> &mut Vec<c_int>,
 ) -> Outcome {
     if let Some(permission) = permission {
@@ -2832,7 +2834,7 @@ fn register_function(
     let reference = lua.reference_at(1);
     list.push(reference);
 
-    Ok(0)
+    registrations::keep(lua, me(lua), registration(reference))
 }
 
 pub fn register_outgoing_transform(lua: &mut Lua) -> Outcome {
@@ -2860,7 +2862,7 @@ pub fn register_outgoing_transform(lua: &mut Lua) -> Outcome {
         plugin.required_hooks.push(RequiredHook::MessageText);
     }
 
-    Ok(0)
+    registrations::keep(lua, plugin, Registration::OutgoingTransform(reference))
 }
 
 pub fn register_media_save_handler(lua: &mut Lua) -> Outcome {
@@ -2869,6 +2871,7 @@ pub fn register_media_save_handler(lua: &mut Lua) -> Outcome {
         Some(Capability::MediaSave),
         4,
         "astral.media.on_save: at most 4 handlers per plugin",
+        Registration::MediaSaveHandler,
         |plugin| &mut plugin.media_save_handlers,
     )
 }
@@ -2879,6 +2882,7 @@ pub fn register_composer_decorator(lua: &mut Lua) -> Outcome {
         Some(Capability::UiComposer),
         1,
         "astral.ui.composer: at most one formatter per plugin",
+        Registration::ComposerFormatter,
         |plugin| &mut plugin.composer_decorators,
     )
 }
@@ -2889,6 +2893,7 @@ pub fn register_message_background(lua: &mut Lua) -> Outcome {
         Some(Capability::UiMessageBackground),
         1,
         "astral.ui.message_background: at most one decorator per plugin",
+        Registration::MessageBackground,
         |plugin| &mut plugin.message_background_decorators,
     )
 }
@@ -2928,13 +2933,19 @@ pub fn style_text(lua: &mut Lua) -> Outcome {
         lua.push_value(1);
         let rule = TextRule::read(lua, plugin);
         lua.pop(1);
-        plugin
-            .text_rules
-            .push(rule.map_err(|error| format!("astral.ui.style_text: {error}"))?);
+        let rule = Arc::new(rule.map_err(|error| format!("astral.ui.style_text: {error}"))?);
+        plugin.text_rules.push(rule.clone());
 
-        0
+        registrations::keep(lua, plugin, Registration::TextRule(rule))?
     } else {
-        register_function(lua, None, usize::MAX, "", |plugin| &mut plugin.text_stylers)?
+        register_function(
+            lua,
+            None,
+            usize::MAX,
+            "",
+            Registration::TextStyler,
+            |plugin| &mut plugin.text_stylers,
+        )?
     };
 
     crate::wire::message_text::astral_wire_invalidate_transforms();
@@ -2949,6 +2960,7 @@ pub fn style_sheets(lua: &mut Lua) -> Outcome {
         None,
         1,
         "astral.ui.style_sheets: at most one styler per plugin",
+        Registration::SheetStyler,
         |plugin| &mut plugin.sheet_stylers,
     )
 }
@@ -3110,7 +3122,7 @@ pub fn register_node_insert(lua: &mut Lua) -> Outcome {
     });
     host::sync_insert_prefixes();
 
-    Ok(0)
+    registrations::keep(lua, plugin, Registration::NodeInsert(identifier))
 }
 
 const PROFILE_TAB_LABEL: core::ops::RangeInclusive<usize> = 1..=32;
@@ -3188,7 +3200,7 @@ pub fn register_profile_tab(lua: &mut Lua) -> Outcome {
     host::sync_insert_prefixes();
     host::sync_profile_tabs();
 
-    Ok(0)
+    registrations::keep(lua, plugin, Registration::ProfileTab(identifier))
 }
 
 pub fn register_node_patch(lua: &mut Lua) -> Outcome {
@@ -3199,19 +3211,17 @@ pub fn register_node_patch(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.patch: at most 32 patches per plugin".into());
     }
 
-    let (reference, rule) = if lua.is_table(3) {
+    let (reference, rule, registration) = if lua.is_table(3) {
         lua.push_value(3);
         let rule = PatchRule::read(lua, plugin);
         lua.pop(1);
+        let rule = Arc::new(rule.map_err(|error| format!("astral.ui.patch: {error}"))?);
 
-        (
-            NOREF,
-            Some(Arc::new(
-                rule.map_err(|error| format!("astral.ui.patch: {error}"))?,
-            )),
-        )
+        (NOREF, Some(rule.clone()), Registration::NodePatchRule(rule))
     } else {
-        (lua.reference_at(3), None)
+        let reference = lua.reference_at(3);
+
+        (reference, None, Registration::NodePatch(reference))
     };
 
     plugin.node_patches.push(crate::host::NodePatch {
@@ -3223,7 +3233,7 @@ pub fn register_node_patch(lua: &mut Lua) -> Outcome {
     });
     host::sync_patch_prefixes();
 
-    Ok(0)
+    registrations::keep(lua, plugin, registration)
 }
 
 const TYPED_EVENTS: [&str; 4] = ["text", "submit", "keypress", "editing"];
@@ -3374,7 +3384,7 @@ pub fn decorate(lua: &mut Lua) -> Outcome {
     });
     crate::host::nodes::forget_decorations();
 
-    Ok(0)
+    registrations::keep(lua, me(lua), Registration::Decorator(registration))
 }
 
 pub fn relabel(lua: &mut Lua) -> Outcome {
@@ -3388,7 +3398,7 @@ pub fn relabel(lua: &mut Lua) -> Outcome {
     let reference = lua.reference_at(2);
     me(lua).relabelers.push((target, reference));
 
-    Ok(0)
+    registrations::keep(lua, me(lua), Registration::Relabeler(reference))
 }
 
 pub fn motion(lua: &mut Lua) -> Outcome {
@@ -3708,20 +3718,27 @@ pub fn get_message_text(lua: &mut Lua) -> Outcome {
 }
 
 pub fn message_action(lua: &mut Lua) -> Outcome {
-    register_action(lua, "astral.ui.message_action", |plugin| {
-        &mut plugin.message_actions
-    })
+    register_action(
+        lua,
+        "astral.ui.message_action",
+        Registration::MessageAction,
+        |plugin| &mut plugin.message_actions,
+    )
 }
 
 pub fn menu_action(lua: &mut Lua) -> Outcome {
-    register_action(lua, "astral.ui.menu_action", |plugin| {
-        &mut plugin.menu_actions
-    })
+    register_action(
+        lua,
+        "astral.ui.menu_action",
+        Registration::MenuAction,
+        |plugin| &mut plugin.menu_actions,
+    )
 }
 
 fn register_action(
     lua: &mut Lua,
     name: &str,
+    registration: impl FnOnce(u64) -> Registration,
     actions: impl Fn(&mut Plugin) -> &mut Vec<crate::host::MessageAction>,
 ) -> Outcome {
     let plugin = me(lua);
@@ -3790,9 +3807,8 @@ fn register_action(
         reference,
         when,
     });
-    lua.push_integer(identifier as i64);
 
-    Ok(1)
+    registrations::keep(lua, plugin, registration(identifier))
 }
 
 fn discord_api_url(url: &str) -> bool {

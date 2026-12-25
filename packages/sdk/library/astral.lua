@@ -1379,10 +1379,12 @@ function astral.ui.scroll_to(message_id, options) end
 ---@field underline? boolean
 ---Changes how message text is drawn. Return a new list of spans, or nothing to keep Discord's.
 ---@param transform fun(spans: astral.TextSpan[], context: { message_id: string, author_id?: string }): astral.TextSpan[]?
+---@return astral.Registration
 function astral.ui.text_transform(transform) end
 ---Rewrites the URL of every image Discord draws whose URL starts with `prefix`.
 ---@param prefix string
 ---@param rewrite fun(url: string): string?
+---@return astral.Registration
 function astral.ui.image_rewrite(prefix, rewrite) end
 ---Presses Discord's own control with this accessibility id, or the first starting with it when it ends in "*". With `after`, presses the control that many places later in screen order (API 0.1.34). With `label`, presses only a control with that accessibility label, and `string` names the Discord string it is, so it matches in every language (API 0.16.0).
 ---@param identifier string
@@ -1489,16 +1491,22 @@ function astral.ui.measure(node) end
 ---@field image? string for `image`: a Discord CDN image drawn over the run, whose text stays as typed
 ---Styles the composer as the user types; `context` names the open channel and its server.
 ---@param formatter fun(text: string, context: { channel_id?: astral.Snowflake, guild_id?: astral.Snowflake }): astral.ComposerRun[]
+---@return astral.Registration
 function astral.ui.composer(formatter) end
 ---Closes the sheets and pages Discord shows over its main screen.
 ---@return boolean dismissed
 function astral.ui.dismiss() end
+---What a function that adds something to Discord's screens returns, to take it back without stopping the plugin. API 0.26.0.
+---@class astral.Registration
+---@field remove fun(self: astral.Registration): boolean takes away what was added and draws what it changed again; false when it was already gone
 ---@param target astral.Target
 ---@param decorator fun(node: astral.Node): astral.Decoration
 ---@param on_press? fun(node: astral.Node, action: string)
+---@return astral.Registration
 function astral.ui.decorate(target, decorator, on_press) end
 ---@param target astral.Target
 ---@param relabeler fun(node: astral.Node): string?
+---@return astral.Registration
 function astral.ui.relabel(target, relabeler) end
 ---Turns one kind of Discord's view animation on or off while the plugin runs: `fade` (views fading in and out), `layout` (views sliding to new positions, such as a message arriving), `springs` (timed and spring animations on views; turned off they finish at once) or `transitions` (iOS: Discord's native screen slides, such as the channel drawer, which Discord skips as it does under the system's Reduce Motion).
 ---@param kind "fade"|"layout"|"springs"|"transitions"
@@ -1542,6 +1550,7 @@ function astral.ui.drag(node, options) end
 ---Animates each node matching `selector` in as Discord draws it: from `from` (default `{ opacity = 0, scale = 0.92 }`) to rest on Phoenix's animation thread, once per node, such as a fade or scale-fade for arriving messages. Needs `ui.patch`; API 0.7.0.
 ---@param selector string|astral.PatchSelector
 ---@param options? { from?: {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number}, spring?: {mass?: number, stiffness?: number, damping?: number} }
+---@return astral.Registration
 function astral.ui.entrance(selector, options) end
 function astral.ui.composer_button(key, options, on_press) end
 ---How many composer buttons the user moved into the dock above the composer.
@@ -1586,12 +1595,14 @@ function astral.ui.arrange(kind, items) end
 ---@field when? astral.Condition[] apply only while all of these hold, at most 16
 ---Styles runs of Discord's text: message author names, member-list headers, poll voters, typing names, mentions and whole message text. `node.kind` says which; return a style, a colour, or nil. A table instead of a function styles without running Lua (API 0.12.0).
 ---@param styler astral.TextRule|fun(node: astral.Node): astral.TextRunStyle|astral.Color|integer|string|nil
+---@return astral.Registration
 function astral.ui.style_text(styler) end
 ---@class astral.SheetStyle
 ---@field background? integer the sheet's background colour
 ---@field gradient? { angle: number, colors: integer[] } a gradient drawn over the background
 ---Styles every sheet astral presents (What's New, Sort & Filter, plugin sheets); called as each sheet opens. One styler per plugin (API 0.1.49).
 ---@param styler fun(): astral.SheetStyle|nil
+---@return astral.Registration
 function astral.ui.style_sheets(styler) end
 ---What an element near the match has to be; every field given has to fit.
 ---@class astral.NearSelector
@@ -1654,6 +1665,7 @@ function astral.ui.style_sheets(styler) end
 ---Changes how matching nodes are drawn. A table instead of a function applies without running Lua, and follows the settings it names (API 0.12.0).
 ---@param selector string|astral.PatchSelector
 ---@param patcher astral.PatchRule|fun(node: astral.PatchTarget): astral.NodePatch?
+---@return astral.Registration
 function astral.ui.patch(selector, patcher) end
 ---Keeps every node the selector matches hidden across Phoenix redraws, without running Lua per node. Shares `astral.ui.patch`'s limit of 32 per plugin and ends when the plugin stops. Needs `ui.patch`; API 0.2.0.
 ---@param selector string|astral.PatchSelector
@@ -1741,6 +1753,7 @@ function astral.ui.show(selector) end
 ---@param selector string|astral.PatchSelector|astral.PatchSelector[] a list is tried in order: the first one Discord draws pins the insert, API 0.5.0
 ---@param build fun(node: astral.PatchTarget): astral.InsertNode|astral.InsertNode[]|nil
 ---@param on_press? fun(node: astral.PatchTarget, action: string, value?: number) `value` is a slider's new position
+---@return astral.Registration
 function astral.ui.insert(selector, build, on_press) end
 ---@class astral.Region
 ---@field update fun(self: astral.Region, tree: astral.InsertNode|astral.InsertNode[]) redraws every copy of the region
@@ -1764,6 +1777,7 @@ function astral.ui.region(anchor, tree, options) end
 ---@param build fun(node: astral.PatchTarget): astral.InsertNode|astral.InsertNode[]|nil
 ---@param on_press? fun(node: astral.PatchTarget, action: string, value?: number|string) `value` is a slider's position or an `input`'s submitted text
 ---@param options? astral.ProfileTabOptions
+---@return astral.Registration
 function astral.ui.profile_tab(label, build, on_press, options) end
 ---@class astral.MessageBackgroundStyle
 ---@field color astral.Color|integer|string
@@ -1785,6 +1799,7 @@ function astral.ui.profile_tab(label, build, on_press, options) end
 ---@field border_color? astral.Color|integer|string outline colour, API 0.1.35
 ---@field border_width? number outline width, API 0.1.35
 ---@param decorator fun(node: astral.Node): astral.MessageBackgroundStyle?
+---@return astral.Registration
 function astral.ui.message_background(decorator) end
 ---@class astral.CodeBlock : astral.PatchTarget
 ---@field index integer which code block of the message, from 0
@@ -1798,6 +1813,7 @@ function astral.ui.message_background(decorator) end
 ---@param label string
 ---@param callback fun(node: astral.Node)
 ---@param options? astral.MessageActionOptions
+---@return astral.Registration
 function astral.ui.message_action(label, callback, options) end
 ---@class astral.Menu : astral.Node
 ---@field kind "message" | "server" | "channel" | "user" | "menu" which long-press menu this is, API 0.9.0
@@ -1815,6 +1831,7 @@ function astral.ui.message_action(label, callback, options) end
 ---@param label string
 ---@param callback fun(menu: astral.Menu)
 ---@param options? astral.MenuActionOptions
+---@return astral.Registration
 function astral.ui.menu_action(label, callback, options) end
 ---Discord's current app background gradient, or the active theme's, as ARGB colours.
 ---@return { angle: number, colors: integer[] }?
@@ -2351,6 +2368,7 @@ astral.media = {}
 ---@field album? string files the saved item into this Photos album on iOS, or Pictures/<album> on Android (API 0.1.38)
 ---Runs when Discord saves media to Photos. Call `reply(url)` with an https URL to save that file instead, or `reply(nil)` to keep Discord's; `reply(url, {album = name})` also files the saved item into an album. Needs `media.save`.
 ---@param callback fun(save: astral.MediaSave, reply: fun(url: string?, options: astral.MediaSaveOptions?))
+---@return astral.Registration
 function astral.media.on_save(callback) end
 ---@class astral.PickedMedia
 ---@field size? integer bytes, when the photo library knows them
@@ -2424,6 +2442,7 @@ function astral.messages.preview(content, channel_id) end
 ---Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. `operation` is `create`, `edit`, `thread` for the first message of a forum post, `send` for the send button on Android, or `preview` when nothing is sent (`thread` and `preview` from API 0.22.0). Needs `discord.messages.send`.
 ---@param callback fun(content: string, context: { channel_id: astral.Snowflake, operation: string }): string?
 ---@param options? astral.TransformOptions
+---@return astral.Registration
 function astral.messages.transform(callback, options) end
 ---@param channel astral.Snowflake
 ---@param message astral.Snowflake
