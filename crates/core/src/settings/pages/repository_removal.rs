@@ -44,7 +44,7 @@ fn dependent_looks(remaining: &[Repository], key: &str) -> Vec<Look> {
         .flat_map(|(kind, listed)| {
             host_list(listed)
                 .into_iter()
-                .filter(|entry| crate::app::addon_removal::removable(entry))
+                .filter(crate::app::addon_removal::removable)
                 .map(move |entry| Look {
                     folder: format!("{kind}s"),
                     identifier: string(&entry, "id"),
