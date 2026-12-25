@@ -125,6 +125,7 @@ mod questions;
 mod read_state;
 mod reducer_table;
 mod refresh_task;
+mod registrations;
 mod reports;
 mod repositories;
 mod reviews;

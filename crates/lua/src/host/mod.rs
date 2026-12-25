@@ -50,6 +50,7 @@ pub mod private_text;
 mod recent_rows;
 pub mod regex;
 pub mod regions;
+mod registrations;
 pub mod required_hooks;
 pub mod rules;
 pub mod scopes;
@@ -570,7 +571,7 @@ pub struct Plugin {
     pub relabelers: Vec<(crate::enums::Target, c_int)>,
     pub motion_off: Vec<crate::wire::motion::Motion>,
     pub text_stylers: Vec<c_int>,
-    pub text_rules: Vec<rules::TextRule>,
+    pub text_rules: Vec<std::sync::Arc<rules::TextRule>>,
     pub sheet_stylers: Vec<c_int>,
     pub outgoing_message_transforms: Vec<OutgoingTransform>,
     pub media_save_handlers: Vec<c_int>,
@@ -588,6 +589,7 @@ pub struct Plugin {
     pub web_auth_requests: BTreeMap<u64, Callback>,
     pub confirm_requests: BTreeMap<u64, Callback>,
     pub date_requests: BTreeMap<u64, Callback>,
+    pub registrations: registrations::Registrations,
     pub phoenix_calls: BTreeMap<u64, Callback>,
     pub key_commands: BTreeMap<u64, keys::KeyBinding>,
     pub edit_requests: BTreeMap<u64, Callback>,
@@ -1719,6 +1721,7 @@ fn halt(plugin: *mut Plugin) {
     plugin_ref.composer_buttons.clear();
     plugin_ref.settings_notices.clear();
     plugin_ref.setting_count = 0;
+    plugin_ref.registrations = registrations::Registrations::default();
     plugin_ref.decorators.clear();
     nodes::forget_decorations();
     plugin_ref.relabelers.clear();

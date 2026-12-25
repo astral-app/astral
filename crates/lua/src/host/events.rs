@@ -1340,7 +1340,7 @@ pub type MediaSaveDone = Box<dyn FnOnce(MediaSaveChoice) + Send>;
 
 struct PendingMediaSave {
     save: MediaSave,
-    handlers: Vec<(String, usize)>,
+    handlers: Vec<(String, c_int)>,
     next: usize,
     url: Option<String>,
     album: Option<String>,
@@ -1449,7 +1449,7 @@ fn push_media_save(lua: &mut Lua, save: &MediaSave) {
 
 fn advance_media_save(id: u64) {
     loop {
-        let (plugin_id, index, step, save) = {
+        let (plugin_id, reference, step, save) = {
             let mut saves = media_saves();
 
             let Some(pending) = saves.0.get_mut(&id) else {
@@ -1462,7 +1462,7 @@ fn advance_media_save(id: u64) {
                 return;
             }
 
-            let (plugin_id, index) = pending.handlers[pending.next].clone();
+            let (plugin_id, reference) = pending.handlers[pending.next].clone();
             pending.next += 1;
 
             let save = MediaSave {
@@ -1472,21 +1472,19 @@ fn advance_media_save(id: u64) {
                 message_id: pending.save.message_id.clone(),
             };
 
-            (plugin_id, index, pending.next, save)
+            (plugin_id, reference, pending.next, save)
         };
 
         let Some(plugin) = host::find(&plugin_id) else {
             continue;
         };
 
-        let Some(reference) = (unsafe { &*plugin })
-            .media_save_handlers
-            .get(index)
-            .copied()
-            .filter(|_| unsafe { (*plugin).running() })
-        else {
+        let waits = unsafe { &*plugin }.media_save_handlers.contains(&reference)
+            && unsafe { (*plugin).running() };
+
+        if !waits {
             continue;
-        };
+        }
 
         let Some(mut lua) = plugin_lua(plugin) else {
             continue;
@@ -1536,8 +1534,10 @@ pub fn resolve_media_save(save: MediaSave, done: MediaSaveDone) -> u64 {
 
         if plugin.running() {
             handlers.extend(
-                (0..plugin.media_save_handlers.len())
-                    .map(|index| (plugin.identifier().to_owned(), index)),
+                plugin
+                    .media_save_handlers
+                    .iter()
+                    .map(|reference| (plugin.identifier().to_owned(), *reference)),
             );
         }
     }

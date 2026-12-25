@@ -49,6 +49,7 @@ local native = {
 	add_layer = astral.add_layer,
 	redraw_layers = astral.redraw_layers,
 	remove_layer = astral.remove_layer,
+	remove_registration = astral.remove_registration,
 	preview_send = astral.preview_send,
 	hooks_every_send = astral.hooks_every_send,
 	refusal_text = astral.refusal_text,
@@ -65,6 +66,7 @@ astral.encode_like = nil
 astral.add_layer = nil
 astral.redraw_layers = nil
 astral.remove_layer = nil
+astral.remove_registration = nil
 astral.preview_send = nil
 astral.hooks_every_send = nil
 astral.refusal_text = nil
@@ -224,6 +226,33 @@ fn astral.class(name, parent)
 		end,
 	})
 end
+
+local Registration = astral.class("Registration")
+
+fn Registration:init(handles)
+	self.handles = handles
+end
+
+fn Registration:remove()
+	local removed = false
+	for _, handle in ipairs(self.handles) do
+		removed = native.remove_registration(handle) or removed
+	end
+	return removed
+end
+
+local fn returns_registration(owner, names)
+	for _, name in ipairs(names) do
+		local register = owner[name]
+		if register then
+			owner[name] = |...| -> Registration({ register(...) })
+		end
+	end
+end
+
+returns_registration(astral.ui, { "image_rewrite", "profile_tab", "style_sheets", "text_transform" })
+returns_registration(astral.messages or {}, { "transform" })
+returns_registration(astral.media or {}, { "on_save" })
 
 local enum_members = native.enums
 
@@ -1525,13 +1554,13 @@ local fn build_pills(result)
 end
 
 fn astral.ui.decorate(target, decorator, on_press)
-	return native.decorate(target, |node| -> build_pills(decorator(wrap_node(node))), on_press and fn(node, action)
+	return Registration({ native.decorate(target, |node| -> build_pills(decorator(wrap_node(node))), on_press and fn(node, action)
 		on_press(wrap_node(node), action)
-	end)
+	end) })
 end
 
 fn astral.ui.message_background(decorator)
-	return native.message_background(fn(node)
+	return Registration({ native.message_background(fn(node)
 		local style = decorator(wrap_node(node))
 		if type(style) != "table" or style.color == nil then
 			return nil
@@ -1556,7 +1585,7 @@ fn astral.ui.message_background(decorator)
 			border_color = style.border_color != nil and astral.Color.from(style.border_color).value or nil,
 			border_width = style.border_width,
 		}
-	end)
+	end) })
 end
 
 fn astral.ui.message_action(label, callback, options)
@@ -1573,7 +1602,7 @@ fn astral.ui.message_action(label, callback, options)
 			end,
 		}
 	end
-	return native.message_action(label, |node| -> callback(wrap_node(node)), wrapped)
+	return Registration({ native.message_action(label, |node| -> callback(wrap_node(node)), wrapped) })
 end
 
 local fn message_menu(node)
@@ -1605,9 +1634,9 @@ fn astral.ui.menu_action(label, callback, options)
 		end
 		return true
 	end
-	local registered = true
+	local handles = {}
 	if menus == nil or #menus > 1 or menus[1] != "message" then
-		registered = native.menu_action(label, |menu| -> callback(wrap_node(menu)), {
+		handles[1] = native.menu_action(label, |menu| -> callback(wrap_node(menu)), {
 			icon = options?.icon,
 			danger = options?.danger,
 			keep_menu = options?.keep_menu,
@@ -1615,7 +1644,7 @@ fn astral.ui.menu_action(label, callback, options)
 		})
 	end
 	if lists_menu(menus, "message") then
-		registered = native.message_action(label, |node| -> callback(message_menu(node)), {
+		handles[#handles + 1] = native.message_action(label, |node| -> callback(message_menu(node)), {
 			icon = options?.icon,
 			danger = options?.danger,
 			keep_menu = options?.keep_menu,
@@ -1623,11 +1652,11 @@ fn astral.ui.menu_action(label, callback, options)
 			when = |node| -> shown(message_menu(node)),
 		})
 	end
-	return registered
+	return Registration(handles)
 end
 
 fn astral.ui.composer(formatter)
-	return native.composer(formatter)
+	return Registration({ native.composer(formatter) })
 end
 
 fn astral.ui.sheet(spec, handler)
@@ -1935,9 +1964,9 @@ end
 
 fn astral.ui.style_text(styler)
 	if type(styler) == "table" then
-		return native.style_text(text_style(styler))
+		return Registration({ native.style_text(text_style(styler)) })
 	end
-	return native.style_text(fn(node)
+	return Registration({ native.style_text(fn(node)
 		local style = styler(wrap_node(node))
 		if style == nil then
 			return nil
@@ -1946,7 +1975,7 @@ fn astral.ui.style_text(styler)
 			style = { color = style }
 		end
 		return text_style(style)
-	end)
+	end) })
 end
 
 local fn shown_label(selector)
@@ -2053,12 +2082,12 @@ end
 fn astral.ui.patch(selector, patcher)
 	local id, kind = node_selector(selector)
 	if type(patcher) == "table" then
-		return native.patch(id, kind, node_patch(patcher))
+		return Registration({ native.patch(id, kind, node_patch(patcher)) })
 	end
-	return native.patch(id, kind, fn(node)
+	return Registration({ native.patch(id, kind, fn(node)
 		local result = patcher(node)
 		return type(result) == "table" and node_patch(result) or result
-	end)
+	end) })
 end
 
 fn astral.ui.entrance(selector, options)
@@ -2135,9 +2164,9 @@ local fn anchor_choices(selector)
 end
 
 local fn insert_pinned(choices, build, on_press)
-	local pinned = #choices + 1
+	local pinned, handles = #choices + 1, {}
 	for index, choice in ipairs(choices) do
-		insert_one(choice, fn(node)
+		handles[index] = insert_one(choice, fn(node)
 			if index > pinned then
 				return nil
 			end
@@ -2150,6 +2179,7 @@ local fn insert_pinned(choices, build, on_press)
 			return build(node)
 		end, on_press)
 	end
+	return Registration(handles)
 end
 
 fn astral.ui.insert(selector, build, on_press)
@@ -2157,7 +2187,7 @@ fn astral.ui.insert(selector, build, on_press)
 	if choices then
 		return insert_pinned(choices, build, on_press)
 	end
-	return insert_one(selector, build, on_press)
+	return Registration({ insert_one(selector, build, on_press) })
 end
 
 fn astral.ui.region(anchor, tree, options)
@@ -2249,7 +2279,7 @@ fn astral.ui.composer_button(key, options, on_press)
 end
 
 fn astral.ui.relabel(target, relabeler)
-	return native.relabel(target, |node| -> relabeler(wrap_node(node)))
+	return Registration({ native.relabel(target, |node| -> relabeler(wrap_node(node))) })
 end
 
 local toast_show, toast_update, toast_close = astral.ui.toast_show, astral.ui.toast_update, astral.ui.toast_close
