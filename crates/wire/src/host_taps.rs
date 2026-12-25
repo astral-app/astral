@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 
+use super::host_log::Heard;
 use super::host_names;
 
 pub type TapHandler = fn(Value);
@@ -63,6 +64,44 @@ const OPEN_EVENTS: [&str; 48] = [
     "upload",
 ];
 
+/// Native modules whose calls carry no login, payment, stored or private data.
+const OPEN_MODULES: [&str; 32] = [
+    "Announcer",
+    "AppIcon",
+    "AppReview",
+    "AppState",
+    "BackgroundSync",
+    "BackgroundTask",
+    "Browser",
+    "BundledMusic",
+    "Data",
+    "DeviceInfo",
+    "DeviceSilentMode",
+    "Diagnostics",
+    "DiscordVariants",
+    "FoldableLayout",
+    "FrameTrace",
+    "Haptics",
+    "ImageLoads",
+    "Images",
+    "KeyCommands",
+    "Keyboard",
+    "Linking",
+    "Lottie",
+    "Media",
+    "MediaTranscoder",
+    "Orientation",
+    "Perf",
+    "ScreenWakeLock",
+    "SystemOverlay",
+    "Timing",
+    "Tracking",
+    "UserActivity",
+    "Updates",
+];
+
+const WITHHELD_METHODS: [&str; 2] = ["Browser.closeAuthSession", "Browser.openAuthSession"];
+
 static TAPPED_EVENTS: RwLock<BTreeSet<u16>> = RwLock::new(BTreeSet::new());
 static TAPPED: RwLock<BTreeSet<u16>> = RwLock::new(BTreeSet::new());
 static HANDLER: RwLock<Option<TapHandler>> = RwLock::new(None);
@@ -98,7 +137,7 @@ fn observe_library(number: u16, frame: &[u8]) {
     };
 
     if let Some(listing) = super::host_log::event_arguments(frame) {
-        handler(listing);
+        handler(listing.arguments);
     }
 }
 
@@ -124,8 +163,26 @@ pub fn is_event(name: &str) -> bool {
     name.starts_with(EVENT_MARK)
 }
 
-pub fn is_withheld(event: &str) -> bool {
-    !OPEN_EVENTS.contains(&event.trim_start_matches(EVENT_MARK))
+/// Whether addons may not hear this module's calls or this event.
+pub fn is_withheld(name: &str) -> bool {
+    match name.strip_prefix(EVENT_MARK) {
+        Some(event) => !OPEN_EVENTS.contains(&event),
+        None => !OPEN_MODULES.contains(&name),
+    }
+}
+
+fn report(mut call: Value, heard: Heard) {
+    let Some(handler) = *HANDLER.read().unwrap_or_else(PoisonError::into_inner) else {
+        return;
+    };
+
+    call["arguments"] = heard.arguments;
+
+    if heard.shortened {
+        call["shortened"] = json!(true);
+    }
+
+    handler(call);
 }
 
 pub fn observe_event(frame: &[u8]) {
@@ -144,22 +201,18 @@ pub fn observe_event(frame: &[u8]) {
         return;
     }
 
-    let Some(handler) = *HANDLER.read().unwrap_or_else(PoisonError::into_inner) else {
-        return;
-    };
-
     let Some((name, _)) = host_names::matching(&EVENT_MARK.to_string())
         .into_iter()
-        .find(|(name, known)| *known == number && is_event(name))
+        .find(|(name, known)| *known == number && is_event(name) && !is_withheld(name))
     else {
         return;
     };
 
-    let Some(arguments) = super::host_log::event_arguments(frame) else {
+    let Some(heard) = super::host_log::event_arguments(frame) else {
         return;
     };
 
-    handler(json!({ "module": name, "arguments": arguments }));
+    report(json!({ "module": name }), heard);
 }
 
 pub fn module_number(name: &str) -> Option<u16> {
@@ -178,11 +231,20 @@ fn method_name(module: &str, method: u16) -> String {
         )
 }
 
-fn module_name(module: u16) -> String {
-    host_names::matching("")
+/// A method astral cannot name counts as withheld in a module that has withheld ones.
+fn is_withheld_method(module: &str, method: &str) -> bool {
+    let is_unnamed = method.bytes().all(|byte| byte.is_ascii_digit());
+
+    WITHHELD_METHODS
+        .iter()
+        .filter_map(|name| name.split_once('.'))
+        .any(|(owner, withheld)| owner == module && (is_unnamed || withheld == method))
+}
+
+fn open_module(module: u16) -> Option<&'static str> {
+    OPEN_MODULES
         .into_iter()
-        .find(|(name, number)| *number == module && !name.contains('.') && !name.starts_with('@'))
-        .map_or_else(|| module.to_string(), |(name, _)| name)
+        .find(|name| host_names::number(name) == Some(module))
 }
 
 pub fn observe(frame: &[u8]) {
@@ -200,16 +262,19 @@ pub fn observe(frame: &[u8]) {
         return;
     }
 
-    let Some(handler) = *HANDLER.read().unwrap_or_else(PoisonError::into_inner) else {
+    let Some(module) = open_module(module) else {
         return;
     };
 
-    let Some((module, method, arguments)) = super::host_log::tapped_call(frame) else {
+    let Some((_, method, heard)) = super::host_log::tapped_call(frame) else {
         return;
     };
 
-    let module = module_name(module);
-    let method = method_name(&module, method);
+    let method = method_name(module, method);
 
-    handler(json!({ "module": module, "method": method, "arguments": arguments }));
+    if is_withheld_method(module, &method) {
+        return;
+    }
+
+    report(json!({ "module": module, "method": method }), heard);
 }

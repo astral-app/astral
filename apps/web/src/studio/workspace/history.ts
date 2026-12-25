@@ -2,11 +2,12 @@ import { createSignal, flush } from 'solid-js';
 
 import { partsListing, type BundleParts } from '~/studio/builders/bundle-parts';
 
-import { readStored as readStoredText, writeStored } from './opfs-store';
+import { changeStored, readStored as readStoredText } from './opfs-store';
 import { listing, type PluginFiles } from './plugin-files';
+import { withoutVersions, withVersion, type StoredVersions } from './stored-change';
+import type { TabNews } from './tabs';
 
 const STORAGE_KEY = 'astral.playground.history';
-const MAX_VERSIONS = 40;
 const AUTOMATIC_GAP_MS = 5 * 60 * 1000;
 
 export type Version = {
@@ -17,11 +18,9 @@ export type Version = {
 };
 export type VersionContent = Omit<Version, 'at'>;
 
-type Stored = Record<string, Version[]>;
-
-function parseStored(text: string | undefined): Stored {
+function parseStored(text: string | undefined): StoredVersions {
 	try {
-		return text ? (JSON.parse(text) as Stored) : {};
+		return text ? (JSON.parse(text) as StoredVersions) : {};
 	} catch {
 		return {};
 	}
@@ -45,7 +44,7 @@ function sameVersion(first: VersionContent, second: VersionContent): boolean {
 
 /** Saved versions of each plugin, newest first, kept in the browser. */
 export class History {
-	private readonly storedSignal = createSignal<Stored>({});
+	private readonly storedSignal = createSignal<StoredVersions>({});
 
 	/** Reads the versions this browser saved. */
 	async load() {
@@ -55,15 +54,29 @@ export class History {
 		flush();
 	}
 
-	private get stored(): Stored {
+	private get stored(): StoredVersions {
 		return this.storedSignal[0]();
 	}
 
-	private write(next: Stored) {
+	private show(next: StoredVersions) {
 		this.storedSignal[1](() => next);
 		flush();
+	}
 
-		writeStored(STORAGE_KEY, JSON.stringify(next));
+	/**
+	 * Follows what another tab did to the versions.
+	 * @param news The other tab's change.
+	 */
+	hear({ key, change }: TabNews) {
+		if (key !== STORAGE_KEY) {
+			return;
+		}
+
+		if (change?.kind === 'version') {
+			this.show(withVersion(this.stored, change.addon, change.version));
+		} else if (change?.kind === 'forget') {
+			this.show(withoutVersions(this.stored, change.addon));
+		}
 	}
 
 	/**
@@ -93,13 +106,22 @@ export class History {
 			return;
 		}
 
-		this.write({
-			...this.stored,
-			[plugin]: [
-				{ at: Date.now(), source, modules, ...(parts ? { parts } : {}) },
-				...versions,
-			].slice(0, MAX_VERSIONS),
-		});
+		const version = { at: Date.now(), source, modules, ...(parts ? { parts } : {}) };
+
+		this.show(withVersion(this.stored, plugin, version));
+		changeStored(STORAGE_KEY, { kind: 'version', addon: plugin, version });
+	}
+
+	/**
+	 * Keeps a version that lost to a newer one from another tab or computer, unless it is saved already.
+	 * @param plugin The plugin's id.
+	 * @param content The version that lost.
+	 * @param force Keep it even when the last version is recent.
+	 */
+	rescue(plugin: string, content: VersionContent, force: boolean) {
+		if (!this.versions(plugin).some((version) => sameVersion(version, content))) {
+			this.record(plugin, content, force);
+		}
 	}
 
 	/**
@@ -107,8 +129,7 @@ export class History {
 	 * @param plugin The plugin's id.
 	 */
 	forget(plugin: string) {
-		const { [plugin]: _dropped, ...rest } = this.stored;
-
-		this.write(rest);
+		this.show(withoutVersions(this.stored, plugin));
+		changeStored(STORAGE_KEY, { kind: 'forget', addon: plugin });
 	}
 }

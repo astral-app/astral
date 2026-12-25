@@ -29,10 +29,14 @@ test('an editor names the addon whose source it sends', () => {
 	const parent = new EventTarget() as Window;
 	const sent = (data: object) => editorSource(message(parent, data), parent);
 
-	expect(sent({ kind: 'astral.source', source: 'a', title: 'mine' })).toEqual({
+	const modules = { 'lib/util.lua': 'return 1', '../x.lua': '', 'a.lua': 1 };
+
+	expect(sent({ kind: 'astral.source', source: 'a', title: 'mine', modules })).toEqual({
 		source: 'a',
 		title: 'mine',
+		files: { 'lib/util.lua': 'return 1' },
 	});
+	expect(sent({ kind: 'astral.source', source: 'a' })?.files).toEqual({});
 	expect(sent({ kind: 'astral.source', source: 'a' })?.title).toBe('');
 	expect(sent({ kind: 'other', source: 'a' })).toBeUndefined();
 });

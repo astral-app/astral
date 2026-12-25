@@ -1,5 +1,5 @@
 name: Get the astral CLI
-description: Puts the astral CLI in $RUNNER_TEMP/astral-cli and on the PATH, taking a build of the same sources from the cache, or the one CI built for this commit, waiting for CI's build job when it is still running, and builds it only when CI has none.
+description: Puts the astral CLI in $RUNNER_TEMP/astral-cli and on the PATH, taking a build of the same sources from the cache, or the one CI built for this commit, waiting for CI's build job when it is still running, and builds it only when CI has none. A pull request takes the one its own CI run built, which no job that signs or publishes can see.
 
 inputs:
   token:
@@ -59,6 +59,7 @@ runs:
         WAIT_MINUTES: ${{ inputs.wait-minutes }}
         COMMIT: ${{ inputs.commit }}
         KEY: ${{ steps.key.outputs.key }}
+        PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
       run: |
         api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
         fetch() { curl --fail --silent --show-error --location --header "Authorization: Bearer $TOKEN" "$@"; }
@@ -69,6 +70,10 @@ runs:
           [ -n "$parent" ] || break
           builder=$parent
         done
+        wanted="head_sha=$builder&event=push"
+        if [ -n "$PULL_REQUEST_HEAD" ]; then
+          wanted="head_sha=$PULL_REQUEST_HEAD&event=pull_request"
+        fi
         deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
         while :; do
           stored=$(fetch "$api/actions/caches?key=$KEY&ref=refs/heads/main" | jq '.total_count') || stored=0
@@ -78,13 +83,13 @@ runs:
           fi
           runs=""
           for workflow in cli ci; do
-            runs+=$(fetch "$api/actions/workflows/$workflow.yml/runs?head_sha=$builder&event=push&per_page=5" | jq -r '.workflow_runs[] | "\(.id) \(.status)"')$'\n' || true
+            runs+=$(fetch "$api/actions/workflows/$workflow.yml/runs?$wanted&per_page=5" | jq -r '.workflow_runs[] | "\(.id) \(.status)"')$'\n' || true
           done
           pending=false
           while read -r run state; do
             [ -n "$run" ] || continue
             url=""
-            if [ "$builder" = "$COMMIT" ]; then
+            if [ -n "$PULL_REQUEST_HEAD" ] || [ "$builder" = "$COMMIT" ]; then
               url=$(fetch "$api/actions/runs/$run/artifacts?name=astral-cli" | jq -r '.artifacts[0].archive_download_url // empty') || url=""
             fi
             if [ -n "$url" ] && fetch --retry 5 --retry-delay 3 --retry-all-errors --output "$RUNNER_TEMP/astral-cli.zip" "$url"; then

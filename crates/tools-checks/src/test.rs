@@ -79,11 +79,14 @@ fn run_plugin_folders(
             .map(|_| {
                 scope.spawn(|| {
                     let mut failures = Vec::new();
+
                     loop {
                         let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
                         let Some(folder) = folders.get(index) else {
                             return failures;
                         };
+
                         if let Err(failure) = run_plugin_folder(folder, work, mirror, shared) {
                             failures.push(failure);
                         }
@@ -133,6 +136,7 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
         {
             continue;
         }
+
         mirror.tree(&folder)?;
         folders.push(folder);
     }
@@ -178,6 +182,7 @@ fn selected_plugin_folders() -> Result<Option<std::collections::BTreeSet<String>
     else {
         return Ok(None);
     };
+
     let selected = crate::changes::with_plugin_dependents(changed, &plugin_dependencies()?);
     println!(
         "lua: testing {} changed plugin(s) and their dependents",
@@ -185,26 +190,6 @@ fn selected_plugin_folders() -> Result<Option<std::collections::BTreeSet<String>
     );
 
     Ok(Some(selected))
-}
-
-pub fn test_signatures() -> Result<(), String> {
-    let key = signing::public_key()?;
-    let folders = repo::plugin_folders()?;
-
-    for folder in &folders {
-        signing::verify_plugin(folder, &key)?;
-        signing::verify_bytecode(folder)?;
-    }
-
-    for folder in repo::internal_plugin_folders()? {
-        signing::verify_bytecode(&folder)?;
-    }
-
-    for folder in repo::pack_folders()? {
-        signing::verify_pack(&folder, &key)?;
-    }
-
-    signing::verify_catalog(&key)
 }
 
 fn test_locator(phoenix: &str) -> Result<(), String> {
@@ -238,8 +223,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         test_lua(&work.0)?;
         let running = crate::stand_in::run_stand_in(&work.0.join("stand-in"), "")?;
         println!("stand-in Phoenix: {running} plugins ran without errors");
+
         if !flags.flag("skip-signatures") {
-            test_signatures()?;
+            signing::verify_all()?;
         }
 
         astral_tools_build::readme::test()?;

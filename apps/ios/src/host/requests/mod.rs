@@ -27,8 +27,8 @@ use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
 use date_picker::pick_date;
 
 use device::{
-    announce, can_open_link, capture_screen, haptic, keep_awake, open_link, screen, show_alert,
-    silent_mode,
+    announce, can_open_link, capture_screen, haptic, keep_awake, open_first_link, open_link,
+    screen, show_alert, silent_mode,
 };
 
 use main_thread::main_async;
@@ -95,6 +95,7 @@ const ACTION_DEFAULT: isize = 0;
 const ACTION_CANCEL: isize = 1;
 const DATE_PICKER_HEIGHT: CGFloat = 216.0;
 const STATUS_SUCCESS: i32 = 0;
+const STATUS_ITEM_NOT_FOUND: i32 = -25300;
 
 unsafe extern "C" {
     fn notify_register_check(name: *const core::ffi::c_char, token: *mut i32) -> u32;
@@ -128,6 +129,7 @@ unsafe extern "C" {
     fn UIAccessibilityPostNotification(notification: u32, argument: *const AnyObject);
     fn SecItemCopyMatching(query: *const AnyObject, result: *mut *mut AnyObject) -> i32;
     fn SecItemAdd(query: *const AnyObject, result: *mut *mut AnyObject) -> i32;
+    fn SecItemUpdate(query: *const AnyObject, attributes: *const AnyObject) -> i32;
     fn SecItemDelete(query: *const AnyObject) -> i32;
     fn class_getInstanceVariable(
         class: *const AnyClass,
@@ -224,6 +226,7 @@ fn answer(request: &Request) -> Reply {
         Request::ReadClipboard => read_clipboard(),
         Request::WriteClipboardImage { data, mime } => write_clipboard_image(data, mime),
         Request::OpenUrl { url } => open_link(url),
+        Request::OpenFirstUrl { urls } => open_first_link(urls),
         Request::CanOpenUrl { url } => can_open_link(url),
         Request::Notify {
             delay_ms,

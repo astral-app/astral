@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit on main to release once its CI passes; the newest one that passed when empty
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -30,7 +35,7 @@ jobs:
         id: commit
         env:
           GH_TOKEN: ${{ github.token }}
-          PUSHED: ${{ github.event_name == 'push' && github.sha || '' }}
+          PUSHED: ${{ github.event_name == 'push' && github.sha || inputs.commit }}
         run: |
           set -euo pipefail
           if [ -n "$PUSHED" ]; then
@@ -74,6 +79,10 @@ jobs:
           git fetch --quiet origin main
           if ! git diff --quiet "$COMMIT" origin/main -- .github/workflows; then
             echo "main's workflows changed after $COMMIT, and GitHub refuses to tag such a commit; a newer one ships instead." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! astral sign --check; then
+            echo "The addons of $COMMIT are not signed yet; the commit that signs them ships instead." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           notes="$(astral release --dry-run)"

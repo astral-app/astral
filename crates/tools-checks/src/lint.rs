@@ -216,8 +216,22 @@ fn require_nextest() -> Result<(), String> {
     )
 }
 
+const EVERY_NIGHTLY_TEST: &str = "ASTRAL_NIGHTLY_TESTS";
+const WITHOUT_NIGHTLY_TESTS: &str = "not test(/(^|::)nightly_/)";
+
+fn run_filter(nightly: bool) -> Vec<String> {
+    if nightly {
+        Vec::new()
+    } else {
+        strings(&["--filterset", WITHOUT_NIGHTLY_TESTS])
+    }
+}
+
 fn run_options(arguments: &mut Vec<String>) {
-    arguments.extend(strings(&["--no-fail-fast", "--status-level", "fail"]));
+    arguments.extend(strings(&["--no-fail-fast", "--status-level", "slow"]));
+    arguments.extend(run_filter(
+        std::env::var(EVERY_NIGHTLY_TEST).as_deref() == Ok("1"),
+    ));
 
     if let Some(partition) = test_partition() {
         arguments.extend(["--partition".to_owned(), format!("hash:{partition}")]);

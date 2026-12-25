@@ -1,6 +1,8 @@
 use astral_core::app::daylight::{Daylight, daylight, zone_coordinates};
+
 use astral_core::app::theme_schedule::{
-    DAY_STARTS, NIGHT_STARTS, Period, period_at, period_for, period_with_daylight,
+    DAY_STARTS, NIGHT_STARTS, Period, minutes_to_change, period_at, period_for,
+    period_with_daylight,
 };
 
 #[test]
@@ -79,4 +81,26 @@ fn polar_nights_and_unknown_zones_have_no_daylight() {
 
     assert_eq!(daylight(355, latitude, longitude, 60), None);
     assert_eq!(zone_coordinates("Mars/Olympus"), None);
+}
+
+#[test]
+fn the_next_change_is_known_unless_the_system_decides() {
+    let evening = 18 * 60 + 55;
+
+    let sun = Daylight {
+        sunrise: 8 * 60,
+        sunset: 16 * 60,
+    };
+
+    assert_eq!(minutes_to_change(evening, false, None, None), Some(5));
+    assert_eq!(
+        minutes_to_change(NIGHT_STARTS, false, None, None),
+        Some(12 * 60)
+    );
+    assert_eq!(
+        minutes_to_change(evening, false, None, Some(sun)),
+        Some(13 * 60 + 5)
+    );
+    assert_eq!(minutes_to_change(evening, true, None, None), Some(5));
+    assert_eq!(minutes_to_change(evening, true, Some(true), None), None);
 }

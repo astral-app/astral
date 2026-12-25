@@ -20,19 +20,38 @@ pub struct Replacement {
     pub italic: bool,
 }
 
-struct Loaded {
+pub struct Loaded {
     checked: Option<Instant>,
     ready: bool,
-    pack: String,
+    pack: Value,
     faces: BTreeMap<String, Face>,
 }
 
-static LOADED: Mutex<Loaded> = Mutex::new(Loaded {
-    checked: None,
-    ready: false,
-    pack: String::new(),
-    faces: BTreeMap::new(),
-});
+impl Loaded {
+    pub const fn nothing() -> Self {
+        Loaded {
+            checked: None,
+            ready: false,
+            pack: Value::Null,
+            faces: BTreeMap::new(),
+        }
+    }
+
+    /// Reads the faces again when the pack is another one, or the same one installed again.
+    pub fn read(&mut self, pack: Value) -> &BTreeMap<String, Face> {
+        self.checked = Some(Instant::now());
+        self.ready = pack.get("ready").and_then(Value::as_bool).unwrap_or(false);
+
+        if pack != self.pack {
+            self.faces = faces_of(&pack);
+            self.pack = pack;
+        }
+
+        &self.faces
+    }
+}
+
+static LOADED: Mutex<Loaded> = Mutex::new(Loaded::nothing());
 
 pub fn weight_of(style: &str) -> (&'static str, u16) {
     match style.trim_end_matches("Italic") {
@@ -104,21 +123,9 @@ fn current_faces(spec: impl FnOnce() -> String) -> BTreeMap<String, Face> {
         return loaded.faces.clone();
     }
 
-    loaded.checked = Some(Instant::now());
-    let spec: Value = serde_json::from_str(&spec()).unwrap_or(Value::Null);
-    loaded.ready = spec.get("ready").and_then(Value::as_bool).unwrap_or(false);
-    let pack = spec
-        .get("id")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-
-    if pack != loaded.pack {
-        loaded.faces = faces_of(&spec);
-        loaded.pack = pack;
-    }
-
-    loaded.faces.clone()
+    loaded
+        .read(serde_json::from_str(&spec()).unwrap_or(Value::Null))
+        .clone()
 }
 
 pub fn pick(faces: &BTreeMap<String, Face>, requested: &str) -> Option<Replacement> {

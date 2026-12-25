@@ -1,5 +1,6 @@
 // The listing's filters, after Unbound's (and Linear's): a field, how it matches, and the values picked.
-import { type Addon, areaNames, tagsOf } from './catalog';
+import { areaNames, tagsOf } from './describe';
+import type { Addon } from './types';
 
 export type FilterField = 'tag' | 'author' | 'updated';
 export type Operator = 'any' | 'all' | 'none';

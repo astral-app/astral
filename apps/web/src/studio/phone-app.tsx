@@ -25,7 +25,7 @@ export function PhoneApp() {
 		if (sent) {
 			const title = sent.title || (workspace.draft ?? '');
 
-			session.open(sent.source, {}, session.authors, editorDisk(title));
+			session.open(sent.source, {}, session.authors, editorDisk(title), sent.files);
 		}
 	}
 

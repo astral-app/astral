@@ -107,6 +107,21 @@
 	width: 20px;
 	height: 20px;
 }
+.addon-link-form {
+	margin: 0;
+	font-size: 0.875rem;
+	color: var(--fg-2);
+}
+.addon-link-form button {
+	min-height: 44px;
+	padding: 0;
+	font: inherit;
+	color: var(--fg);
+	text-decoration: underline;
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
 .addon-lede {
 	max-width: 66ch;
 	margin: 0;

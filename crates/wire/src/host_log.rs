@@ -10,7 +10,8 @@ use super::tag::Tag;
 
 const KEPT: usize = 200;
 const HEADER: usize = 16;
-pub(super) const MAX_TEXT: usize = 512;
+const MAX_TEXT: usize = 512;
+const MAX_HEARD_TEXT: usize = 64 << 10;
 const MAX_ANSWER_TEXT: usize = 256 << 10;
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
@@ -40,7 +41,7 @@ pub fn since(after: u64) -> Vec<Value> {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Labels {
+enum Labels {
     Numbered,
     Plain,
 }
@@ -85,12 +86,70 @@ fn key_of(number: u16, names: &[(String, u16)], labels: Labels) -> String {
     }
 }
 
-pub(super) fn decode(
+/// How much of each text is kept, and whether one was longer.
+struct Texts {
+    most: usize,
+    shortened: bool,
+}
+
+impl Texts {
+    fn up_to(most: usize) -> Self {
+        Self {
+            most,
+            shortened: false,
+        }
+    }
+
+    fn take(&mut self, text: &[u8]) -> String {
+        if text.len() <= self.most {
+            return String::from_utf8_lossy(text).into_owned();
+        }
+
+        self.shortened = true;
+        let mut end = self.most;
+
+        while end > 0 && text[end] & 0b1100_0000 == 0b1000_0000 {
+            end -= 1;
+        }
+
+        String::from_utf8_lossy(&text[..end]).into_owned()
+    }
+}
+
+/// What an addon hears of a call or an event, with a mark when a text was too long to pass whole.
+#[derive(Debug, PartialEq)]
+pub struct Heard {
+    pub arguments: Value,
+    pub shortened: bool,
+}
+
+pub(super) fn heard(bytes: &[u8], start: usize, names: &[(String, u16)]) -> Heard {
+    let mut texts = Texts::up_to(MAX_HEARD_TEXT);
+
+    let arguments = if start >= bytes.len() {
+        Value::Null
+    } else {
+        decode(
+            &mut Cursor::new(bytes, start),
+            names,
+            0,
+            Labels::Plain,
+            &mut texts,
+        )
+    };
+
+    Heard {
+        arguments,
+        shortened: texts.shortened,
+    }
+}
+
+fn decode(
     cursor: &mut Cursor,
     names: &[(String, u16)],
     depth: u32,
     labels: Labels,
-    max_text: usize,
+    texts: &mut Texts,
 ) -> Value {
     if depth > MAX_DEPTH || cursor.failed() {
         return Value::Null;
@@ -116,16 +175,14 @@ pub(super) fn decode(
         Some(Tag::String) => {
             let length = cursor.read32() as usize;
             let text = cursor.take(length).unwrap_or_default();
-            let shown = String::from_utf8_lossy(&text[..text.len().min(max_text)]).into_owned();
-            json!(shown)
+            json!(texts.take(text))
         }
         Some(Tag::Array) => {
             let count = cursor.read32();
             Value::Array(
                 (0..count)
                     .map_while(|_| {
-                        (!cursor.failed())
-                            .then(|| decode(cursor, names, depth + 1, labels, max_text))
+                        (!cursor.failed()).then(|| decode(cursor, names, depth + 1, labels, texts))
                     })
                     .collect(),
             )
@@ -140,7 +197,7 @@ pub(super) fn decode(
                 }
 
                 let key = key_of(cursor.read16(), names, labels);
-                let value = decode(cursor, names, depth + 1, labels, max_text);
+                let value = decode(cursor, names, depth + 1, labels, texts);
                 fields.insert(key, value);
             }
 
@@ -158,7 +215,7 @@ pub(super) fn decode(
                 let length = cursor.read32() as usize;
                 let key =
                     String::from_utf8_lossy(cursor.take(length).unwrap_or_default()).into_owned();
-                fields.insert(key, decode(cursor, names, depth + 1, labels, max_text));
+                fields.insert(key, decode(cursor, names, depth + 1, labels, texts));
             }
 
             Value::Object(fields)
@@ -185,7 +242,13 @@ pub fn describe(frame: &[u8]) -> Option<Value> {
     let arguments = if arguments_length == 0 {
         Value::Null
     } else {
-        decode(&mut cursor, &names, 0, Labels::Numbered, MAX_TEXT)
+        decode(
+            &mut cursor,
+            &names,
+            0,
+            Labels::Numbered,
+            &mut Texts::up_to(MAX_TEXT),
+        )
     };
 
     Some(json!({
@@ -196,41 +259,23 @@ pub fn describe(frame: &[u8]) -> Option<Value> {
     }))
 }
 
-pub fn tapped_call(frame: &[u8]) -> Option<(u16, u16, Value)> {
-    if frame.len() < HEADER || frame[0] != 1 {
-        return None;
-    }
-
-    let names = host_names::matching("");
-    let module = u16::from_le_bytes([frame[2], frame[3]]);
-    let method = u16::from_le_bytes([frame[4], frame[5]]);
-    let arguments_length = u32::from_le_bytes(frame[12..16].try_into().ok()?) as usize;
-    let end = HEADER.checked_add(arguments_length)?.min(frame.len());
-    let mut cursor = Cursor::new(&frame[..end], HEADER);
-    let arguments = if arguments_length == 0 {
-        Value::Null
-    } else {
-        decode(&mut cursor, &names, 0, Labels::Plain, MAX_TEXT)
-    };
-
-    Some((module, method, arguments))
-}
-
-pub fn event_arguments(frame: &[u8]) -> Option<Value> {
+pub fn event_arguments(frame: &[u8]) -> Option<Heard> {
     let length = u32::from_le_bytes(frame.get(12..HEADER)?.try_into().ok()?) as usize;
     let end = HEADER.checked_add(length)?.min(frame.len());
 
-    if length == 0 {
-        return Some(Value::Null);
+    Some(heard(&frame[..end], HEADER, &host_names::matching("")))
+}
+
+pub fn tapped_call(frame: &[u8]) -> Option<(u16, u16, Heard)> {
+    if frame.first() != Some(&1) {
+        return None;
     }
 
-    Some(decode(
-        &mut Cursor::new(&frame[..end], HEADER),
-        &host_names::matching(""),
-        0,
-        Labels::Plain,
-        MAX_TEXT,
-    ))
+    let heard = event_arguments(frame)?;
+    let module = u16::from_le_bytes([frame[2], frame[3]]);
+    let method = u16::from_le_bytes([frame[4], frame[5]]);
+
+    Some((module, method, heard))
 }
 
 pub fn record(frame: &[u8], origin: &str) {
@@ -264,6 +309,6 @@ pub fn decode_answer(bytes: &[u8]) -> Value {
         &names,
         0,
         Labels::Plain,
-        MAX_ANSWER_TEXT,
+        &mut Texts::up_to(MAX_ANSWER_TEXT),
     )
 }

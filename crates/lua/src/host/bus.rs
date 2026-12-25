@@ -1,4 +1,6 @@
-use super::events::{having, plugin_turn};
+use std::sync::Arc;
+
+use super::events::having;
 use crate::handle::Lua;
 use core::ffi::c_int;
 
@@ -15,6 +17,12 @@ const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 pub struct Subscription {
     pub topic: String,
     pub reference: c_int,
+}
+
+struct Message {
+    topic: String,
+    payload: Value,
+    sender: String,
 }
 
 fn me(lua: &mut Lua) -> Result<&mut Plugin, String> {
@@ -89,7 +97,7 @@ pub fn emit(lua: &mut Lua) -> Outcome {
     }
 
     let sender = me(lua)?.identifier().to_owned();
-    crate::support::executor::spawn(move || deliver(&topic, &payload, &sender));
+    queue(&topic, payload, &sender);
 
     Ok(0)
 }
@@ -103,38 +111,54 @@ fn listeners(plugin: *mut Plugin, topic: &str) -> Vec<c_int> {
         .collect()
 }
 
-pub fn deliver(topic: &str, payload: &Value, sender: &str) {
-    let subscribed = |plugin: &Plugin| {
-        plugin
-            .bus_subscriptions
-            .values()
-            .any(|subscription| subscription.topic == topic)
+fn subscribed(plugin: &Plugin, topic: &str) -> bool {
+    plugin
+        .bus_subscriptions
+        .values()
+        .any(|subscription| subscription.topic == topic)
+}
+
+fn queue(topic: &str, payload: Value, sender: &str) {
+    let message = Arc::new(Message {
+        topic: topic.to_owned(),
+        payload,
+        sender: sender.to_owned(),
+    });
+
+    for plugin in having(|plugin| subscribed(plugin, topic)) {
+        let receiver = unsafe { (*plugin).identifier() }.to_owned();
+        let message = Arc::clone(&message);
+        crate::support::executor::spawn_in_order(format!("bus/{receiver}"), move || {
+            deliver(&receiver, &message);
+        });
+    }
+}
+
+fn deliver(receiver: &str, message: &Message) {
+    let _held = host::lock();
+
+    let Some(plugin) = host::find(receiver).filter(|plugin| unsafe { (**plugin).running() }) else {
+        return;
     };
 
-    for plugin in having(subscribed) {
-        let Some(_held) = plugin_turn(plugin) else {
-            continue;
+    for reference in listeners(plugin, &message.topic) {
+        if !unsafe { (*plugin).running() } {
+            return;
+        }
+
+        let Some(mut lua) = (unsafe { host::push_callback(plugin, reference, false) }) else {
+            return;
         };
 
-        for reference in listeners(plugin, topic) {
-            if !unsafe { (*plugin).running() } {
-                break;
-            }
+        if !lua.push_json_protected(&message.payload, 0) {
+            lua.pop(1);
+            continue;
+        }
 
-            let Some(mut lua) = (unsafe { host::push_callback(plugin, reference, false) }) else {
-                break;
-            };
+        lua.push_str(&message.sender);
 
-            if !lua.push_json_protected(payload, 0) {
-                lua.pop(1);
-                continue;
-            }
-
-            lua.push_str(sender);
-
-            if !host::call_or_stop(plugin, 2, 0, "bus") {
-                break;
-            }
+        if !host::call_or_stop(plugin, 2, 0, "bus") {
+            return;
         }
     }
 }

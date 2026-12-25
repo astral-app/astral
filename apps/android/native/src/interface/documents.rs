@@ -31,6 +31,7 @@ const BACKUP_NAME: &str = "astral-backup.toml";
 const BACKUP_TYPE: &str = "application/toml";
 const ANY_TYPE: &str = "application/octet-stream";
 const DISPLAY_NAME: &str = "_display_name";
+const SIZE: &str = "_size";
 
 static PENDING_EXPORT: Mutex<Option<String>> = Mutex::new(None);
 static PENDING_FILE_PICK: Mutex<Option<u64>> = Mutex::new(None);
@@ -237,9 +238,15 @@ pub fn cancel_file_pick(env: &mut Env, request: u64) -> Result<()> {
     })
 }
 
-fn display_name(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Option<String>> {
+fn picked_column<T>(
+    env: &mut Env,
+    resolver: &JObject,
+    uri: &JObject,
+    column: &str,
+    read: impl FnOnce(&mut Env, &JObject) -> Result<T>,
+) -> Result<Option<T>> {
     let query = Query {
-        columns: &[DISPLAY_NAME],
+        columns: &[column],
         selection: None,
         arguments: &[],
         order: None,
@@ -259,11 +266,28 @@ fn display_name(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Opti
             &[],
         )?
         .z()?
-        .then(|| content::cursor_text(env, &cursor, 0))
+        .then(|| read(env, &cursor))
         .transpose();
     content::close(env, &cursor);
 
     found
+}
+
+fn display_name(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Option<String>> {
+    picked_column(env, resolver, uri, DISPLAY_NAME, |env, cursor| {
+        content::cursor_text(env, cursor, 0)
+    })
+}
+
+pub(crate) fn picked_size(env: &mut Env, resolver: &JObject, uri: &JObject) -> Option<u64> {
+    java::attempt(env, |env| {
+        picked_column(env, resolver, uri, SIZE, |env, cursor| {
+            content::cursor_long(env, cursor, 0)
+        })
+    })
+    .flatten()
+    .flatten()
+    .and_then(|size| u64::try_from(size).ok())
 }
 
 fn last_segment(env: &mut Env, uri: &JObject) -> Result<Option<String>> {

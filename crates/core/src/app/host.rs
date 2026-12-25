@@ -28,6 +28,9 @@ pub enum Request<'a> {
     OpenUrl {
         url: &'a str,
     },
+    OpenFirstUrl {
+        urls: &'a [String],
+    },
     CanOpenUrl {
         url: &'a str,
     },
