@@ -11,7 +11,7 @@ import { For, createSignal } from 'solid-js';
 
 import { CheckIcon, XIcon } from '~/ui/icons';
 
-import type { Addon } from './catalog';
+import type { Addon } from './types';
 
 import {
 	type AddonFilter,
