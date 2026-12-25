@@ -75,7 +75,7 @@ fn schedule_expiry()
 	end
 	local soonest
 	for _, users in typing do
-		for _, until_ms in users do
+		for _user, until_ms in users do
 			soonest = math.min(soonest or until_ms, until_ms)
 		end
 	end
