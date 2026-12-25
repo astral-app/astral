@@ -2518,6 +2518,11 @@ impl<'s, 't> Walker<'s, 't> {
             .is_some_and(|signature| signature.gives_more);
         let mut results = self.results(&callee, &call, &bound);
 
+        if self.probe == Some(node.end_byte()) {
+            self.probed_one =
+                !callee.is_open && !self.gives_more && results.len() == 1 && results[0].is_known();
+        }
+
         if let Some(first) = results.first_mut() {
             *first = self.end_of_chain(node, std::mem::take(first));
         } else {

@@ -1,6 +1,6 @@
 import type { Extension, Text } from '@codemirror/state';
 import { foldService } from '@codemirror/language';
-import { Prec, StateEffect, StateField } from '@codemirror/state';
+import { Facet, Prec, StateEffect, StateField } from '@codemirror/state';
 import {
 	Decoration,
 	type DecorationSet,
@@ -16,17 +16,24 @@ import { marksOf } from '~/studio/engine/checker';
 import { filesBeside, type Marks } from '~/studio/engine/checking';
 import { onEngineReplaced } from '~/studio/engine/engine';
 import { languageServer, type LspMessage } from '~/studio/engine/tools';
-import type { PluginFiles } from '~/studio/workspace/plugin-files';
+import { MAIN_FILE, type PluginFiles } from '~/studio/workspace/plugin-files';
+
+import {
+	isRange,
+	isTextEdit,
+	reshapesIn,
+	type Position,
+	type Range,
+	type Reshape,
+	type TextEdit,
+} from './reshape';
 
 const FOLDER = 'file:///studio/editor-';
-const FILE = '/main.lua';
+const openFile = Facet.define<string, string>({ combine: ([path]) => path ?? MAIN_FILE });
 
-type Position = { line: number; character: number };
-type Range = { start: Position; end: Position };
 type Location = { uri: string; range: Range };
 type Hint = { position: Position; label: string; paddingLeft?: boolean; paddingRight?: boolean };
 type Fold = { startLine: number; endLine: number };
-type TextEdit = { range: Range; newText: string };
 
 export type Suggestion = { label: string; type: string; detail: string; documentation: string };
 export type Signature = {
@@ -54,7 +61,13 @@ const COMPLETION_TYPES: Record<number, string> = {
 	14: 'keyword',
 };
 
-type Document = { uri: string; version: number; files: PluginFiles };
+type Document = {
+	folder: string;
+	uri: string;
+	version: number;
+	/** The plugin's other files. */
+	files: PluginFiles;
+};
 
 let nextId = 1;
 let nextEditor = 1;
@@ -69,20 +82,12 @@ function isPosition(value: JsonValue | undefined): value is Position {
 	return isObject(value) && typeof value.line === 'number' && typeof value.character === 'number';
 }
 
-function isRange(value: JsonValue | undefined): value is Range {
-	return isObject(value) && isPosition(value.start) && isPosition(value.end);
-}
-
 function isLocation(value: JsonValue | undefined): value is Location {
 	return isObject(value) && typeof value.uri === 'string' && isRange(value.range);
 }
 
 function isHint(value: JsonValue | undefined): value is Hint {
 	return isObject(value) && isPosition(value.position) && typeof value.label === 'string';
-}
-
-function isTextEdit(value: JsonValue | undefined): value is TextEdit {
-	return isObject(value) && isRange(value.range) && typeof value.newText === 'string';
 }
 
 function isFold(value: JsonValue | undefined): value is Fold {
@@ -130,8 +135,11 @@ function uriOf(view: EditorView): string {
 function initialize(): void {
 	initialized = true;
 	request('initialize', {
-		capabilities: {},
-		initializationOptions: { publishDiagnostics: false },
+		capabilities: {
+			textDocument: { codeAction: { disabledSupport: true } },
+			workspace: { workspaceEdit: { resourceOperations: ['create'] } },
+		},
+		initializationOptions: { publishDiagnostics: false, renamesNewNames: true },
 	});
 }
 
@@ -143,8 +151,8 @@ function closeText(uri: string): void {
 	send('textDocument/didClose', { textDocument: { uri } });
 }
 
-function textsBeside({ uri, files }: Document): Map<string, string> {
-	return filesBeside(uri.slice(0, uri.lastIndexOf('/') + 1), files);
+function textsBeside({ folder, files }: Document): Map<string, string> {
+	return filesBeside(folder, files);
 }
 
 function openDocument(view: EditorView, document: Document): void {
@@ -158,7 +166,7 @@ function openDocument(view: EditorView, document: Document): void {
 /**
  * Tells the language server about the other files of the plugin, so that it knows their types.
  * @param view The editor of one file.
- * @param files The plugin's files beside its main.lua.
+ * @param files Every file of the plugin.
  */
 export function openBeside(view: EditorView, files: PluginFiles): void {
 	const document = documents.get(view);
@@ -169,7 +177,9 @@ export function openBeside(view: EditorView, files: PluginFiles): void {
 
 	const before = textsBeside(document);
 
-	document.files = files;
+	const { [view.state.facet(openFile)]: _open, ...others } = files;
+
+	document.files = others;
 
 	const after = textsBeside(document);
 
@@ -200,7 +210,13 @@ function opened(view: EditorView): void {
 		onEngineReplaced(reopenDocuments);
 	}
 
-	const document: Document = { uri: `${FOLDER}${nextEditor++}${FILE}`, version: 1, files: {} };
+	const folder = `${FOLDER}${nextEditor++}/`;
+	const document: Document = {
+		folder,
+		uri: `${folder}${view.state.facet(openFile)}`,
+		version: 1,
+		files: {},
+	};
 
 	documents.set(view, document);
 	openDocument(view, document);
@@ -357,6 +373,68 @@ export function applyFix(
 		);
 
 	applyEdits(view, editsIn(view, fix?.edit));
+}
+
+/**
+ * How the language server can change the shape of the selected code.
+ * @param view The editor.
+ * @returns Each change, with the reason when it can't be made here.
+ */
+export function reshapesAt(view: EditorView): Reshape[] {
+	const document = documents.get(view);
+
+	if (!document) {
+		return [];
+	}
+
+	const { doc, selection } = view.state;
+	const result = request('textDocument/codeAction', {
+		textDocument: { uri: document.uri },
+		range: {
+			start: positionAt(doc, selection.main.from),
+			end: positionAt(doc, selection.main.to),
+		},
+		context: { diagnostics: [], only: ['refactor'] },
+	});
+
+	return reshapesIn(result, document.folder, {
+		...document.files,
+		[view.state.facet(openFile)]: doc.toString(),
+	});
+}
+
+/**
+ * Changes the shape of the code, then asks for a better name when the change made one up.
+ * @param view The editor.
+ * @param reshape The change.
+ * @param changeFiles Takes the new texts when more files than the open one change.
+ */
+export function applyReshape(
+	view: EditorView,
+	reshape: Reshape,
+	changeFiles: (files: PluginFiles, label: string) => void,
+): void {
+	const { [view.state.facet(openFile)]: text, ...others } = reshape.files;
+
+	if (Object.keys(others).length > 0) {
+		changeFiles(reshape.files, reshape.title);
+
+		return;
+	}
+
+	if (text === undefined) {
+		return;
+	}
+
+	view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+
+	if (reshape.name) {
+		view.dispatch({
+			selection: { anchor: offsetOf(view.state.doc, reshape.name) },
+			scrollIntoView: true,
+		});
+		rename(view);
+	}
 }
 
 /**
@@ -652,10 +730,12 @@ const definitionClick = EditorView.domEventHandlers({
 
 /**
  * Go to definition (F12 or Mod-click), find references (Shift-F12), rename (F2), inline hints, folding and the other uses of the name at the cursor, answered by astral's language server in the studio's wasm. Hints and folding come from a worker a moment after the last key.
+ * @param path The file's path in the plugin's folder.
  * @returns The editor extensions.
  */
-export function languageServerFeatures(): Extension[] {
+export function languageServerFeatures(path: string): Extension[] {
 	return [
+		openFile.of(path),
 		Prec.highest(sync),
 		marksField,
 		folding,

@@ -55,6 +55,17 @@ pub(super) fn ancestors<'t>(node: Node<'t>) -> impl Iterator<Item = Node<'t>> {
     std::iter::successors(node.parent(), Node::parent)
 }
 
+/// Whether a name stands for a field and not for a variable.
+pub(super) fn is_field_name(node: Node) -> bool {
+    match node.field_name() {
+        Some("field" | "method") => true,
+        Some("name") => node
+            .parent()
+            .is_some_and(|parent| matches!(parent.kind(), "field" | "named_argument")),
+        _ => false,
+    }
+}
+
 /// The statement of a block that `node` belongs to, which can be `node` itself.
 pub(super) fn statement_of(node: Node) -> Option<Node> {
     std::iter::once(node)
@@ -173,13 +184,7 @@ impl<'s> Reader<'s> {
         let mut found = BTreeMap::new();
 
         for node in below(self.root()) {
-            let is_field = matches!(node.field_name(), Some("field" | "method"))
-                || node.field_name() == Some("name")
-                    && node
-                        .parent()
-                        .is_some_and(|parent| matches!(parent.kind(), "field" | "named_argument"));
-
-            if node.kind() == "identifier" && !is_field && self.symbol(node).is_none() {
+            if node.kind() == "identifier" && !is_field_name(node) && self.symbol(node).is_none() {
                 *found.entry(self.of_node(node).to_owned()).or_default() += 1;
             }
         }
@@ -191,7 +196,7 @@ impl<'s> Reader<'s> {
     pub fn new_name(&self, wanted: &str) -> String {
         let names: Vec<&str> = below(self.root())
             .into_iter()
-            .filter(|node| node.kind() == "identifier")
+            .filter(|node| node.kind() == "identifier" && !is_field_name(*node))
             .map(|node| self.of_node(node))
             .collect();
 
@@ -271,16 +276,24 @@ impl<'s> Reader<'s> {
     /// The part to take out so that nothing is left of a statement, not even an empty line.
     pub fn whole_lines(&self, part: Span) -> Span {
         let start = self.line_start(part.start);
-        let rest = &self.text[part.end..];
-        let line = rest.find('\n').map_or(rest.len(), |index| index + 1);
+        let line = |from: usize| self.text[from..].split_inclusive('\n').next().unwrap_or("");
+        let rest = line(part.end);
 
-        if self.text[start..part.start].trim().is_empty() && rest[..line].trim().is_empty() {
-            Span {
-                start,
-                end: part.end + line,
-            }
+        if !self.text[start..part.start].trim().is_empty() || !rest.trim().is_empty() {
+            return part;
+        }
+
+        let end = part.end + rest.len();
+        let follows_gap = start == 0 || self.text[..start].ends_with("\n\n");
+        let gap = if follows_gap && line(end) == "\n" {
+            1
         } else {
-            part
+            0
+        };
+
+        Span {
+            start,
+            end: end + gap,
         }
     }
 }

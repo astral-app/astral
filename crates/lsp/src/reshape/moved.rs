@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 
 use astral_lint::syntax::concrete::Node;
 
-use super::reader::{Reader, ancestors, apply, below, span, statement_of};
+use super::reader::{Reader, ancestors, apply, below, is_field_name, span, statement_of};
 use super::{Change, MOVE, Proposal, Selection};
 use crate::Compile;
 use crate::analysis::{Shorthand, Span, SymbolKind, Value};
 use crate::navigation::{Context, Edit};
-use crate::workspace::{lua_files_of_tests, module_name};
+use crate::workspace::module_name;
 
 const MOST_FILES: usize = 12;
 const NEW_FOLDER: &str = "lib";
@@ -221,8 +221,8 @@ fn loaded_by(reader: &Reader) -> Vec<String> {
 /// What the function needs from its file, and takes along.
 #[derive(Default)]
 struct Needs {
-    /// Declarations that the other file needs too, each with its name.
-    carried: Vec<(String, String)>,
+    /// Declarations that the other file needs too, each by its place and with its name.
+    carried: BTreeMap<usize, (String, String)>,
     /// Declarations that only the function used.
     unused: Vec<Span>,
     /// Names of the other file's own table in the function.
@@ -296,9 +296,10 @@ fn needs(moving: &Moving, module: &str) -> Result<Needs, String> {
             _ => return Err(refused()),
         }
 
-        found
-            .carried
-            .push((known.name.clone(), reader.of_node(declaration).to_owned()));
+        found.carried.insert(
+            declaration.start_byte(),
+            (known.name.clone(), reader.of_node(declaration).to_owned()),
+        );
 
         if !is_used_by_others {
             found.unused.push(reader.whole_lines(span(declaration)));
@@ -458,7 +459,7 @@ fn received(
 
     let mut lines = Vec::new();
 
-    for (wanted, line) in &needs.carried {
+    for (wanted, line) in needs.carried.values() {
         if !taken(wanted) {
             lines.push(line.clone());
         } else if !reader.text.contains(line.as_str()) {
@@ -471,7 +472,7 @@ fn received(
         node.kind() == "identifier"
             && free.contains_key(moving.reader.of_node(*node))
             && moving.reader.symbol(*node).is_none()
-            && !matches!(node.field_name(), Some("field" | "method"))
+            && !is_field_name(*node)
             && taken(moving.reader.of_node(*node))
     });
 
@@ -640,6 +641,10 @@ fn uses_elsewhere(reader: &Reader, module: &str, name: &str) -> Result<Vec<Span>
     Ok(found)
 }
 
+fn had(before: &str, name: &str) -> bool {
+    Reader::of(before).free_names().contains_key(name)
+}
+
 fn check_compiles(
     addon: &Addon,
     compile: Compile,
@@ -655,7 +660,13 @@ fn check_compiles(
             return Err(format!("the result wouldn't compile: {problem}"));
         }
 
-        if let Some(name) = super::lost_name(&before, &after) {
+        let known = Reader::of(addon.context.text).free_names();
+        let lost = Reader::of(&after)
+            .free_names()
+            .into_keys()
+            .find(|name| name != "require" && !known.contains_key(name) && !had(&before, name));
+
+        if let Some(name) = lost {
             return Err(format!("the new place doesn't know '{name}'"));
         }
     }
@@ -734,7 +745,7 @@ fn move_to(
 
     if let Some(here) = here.filter(|_| is_shared) {
         let mut others = context.files.lua_files(addon.root);
-        others.extend(lua_files_of_tests(addon.root));
+        others.extend(context.files.test_files(addon.root));
 
         for path in others {
             if path == context.path {

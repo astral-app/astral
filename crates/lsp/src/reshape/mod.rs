@@ -59,7 +59,12 @@ impl Selection {
     }
 }
 
-/// The free names of the changed text that the text before didn't have.
+/// The open file with a change made to it.
+pub fn text_after(context: &Context, change: &Change) -> Option<String> {
+    Some(apply(context.text, change.edits.get(&context.path)?))
+}
+
+/// A name that `after` uses more often without declaring it than `before`.
 fn lost_name(before: &str, after: &str) -> Option<String> {
     let known = Reader::of(before).free_names();
 

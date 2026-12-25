@@ -168,14 +168,14 @@ fn comments_in(reader: &Reader, part: Span) -> usize {
 
 /// The code of a branch, on lines of its own.
 fn body_text(reader: &Reader, body: Span, indent: &str) -> String {
-    let text = &reader.text[body.start..body.end];
+    let text = reader.text[body.start..body.end].trim_end();
 
-    if text.trim().is_empty() {
+    if text.is_empty() {
         return String::new();
     }
 
     if text.contains('\n') {
-        return text.trim_end().to_owned();
+        return text.to_owned();
     }
 
     format!("\n{indent}\t{}", text.trim())

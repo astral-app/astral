@@ -69,6 +69,7 @@ fn reads_once(inner: Node, outer: Node, reader: &Reader) -> Result<(), String> {
             field == Some("value")
         }
         "while_statement" | "repeat_statement" => return Err(REPEATED.into()),
+        "try_expression" => return Err("'try' needs everything that the call gives".into()),
         "elseif_statement" => false,
         _ => return Err(ELSEWHERE.into()),
     };
@@ -199,7 +200,6 @@ pub(super) fn takes_all(place: Node) -> Result<bool, String> {
     };
 
     Ok(match parent.kind() {
-        "try_expression" => return Err("'try' needs everything that the call gives".into()),
         "field" => {
             parent.child_by_field_name("name").is_none()
                 && parent

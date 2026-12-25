@@ -222,11 +222,12 @@ export class Session {
 	}
 
 	private changedHere() {
-		this.#shared?.write(this.folder());
+		this.#shared?.write(this.folder);
 		this.scheduleHotReload();
 	}
 
-	private folder(): PluginFiles {
+	/** Every file of the plugin, its main.lua too. */
+	get folder(): PluginFiles {
 		return { ...this.#files.get(), [MAIN_FILE]: this.#source.get() };
 	}
 
@@ -755,6 +756,23 @@ export class Session {
 			this.files = { ...this.files, [path]: text };
 		});
 		this.syncPhone();
+	}
+
+	/**
+	 * Changes several files of the plugin in one step.
+	 * @param changed The new text of each file, by its path.
+	 * @param label What the history calls the change.
+	 */
+	changeFiles({ [MAIN_FILE]: source, ...files }: PluginFiles, label: string) {
+		this.edits.change({ label }, () => {
+			if (source !== undefined) {
+				this.source = source;
+			}
+
+			this.files = { ...this.files, ...files };
+		});
+		this.relint();
+		this.restartPhone();
 	}
 
 	/**

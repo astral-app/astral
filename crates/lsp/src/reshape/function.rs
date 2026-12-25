@@ -1,7 +1,9 @@
 use astral_lint::syntax::concrete::Node;
 
 use super::Selection;
-use super::reader::{Reader, ancestors, below, is_block, is_function, statement_of, targets};
+use super::reader::{
+    Reader, ancestors, below, is_block, is_field_name, is_function, statement_of, targets,
+};
 use crate::analysis::Span;
 use crate::navigation::Edit;
 
@@ -241,10 +243,6 @@ fn shape_of(reader: &Reader, selected: &Selected, insertion: usize) -> Result<Sh
     }
 
     Ok(shape)
-}
-
-fn is_field_name(node: Node) -> bool {
-    matches!(node.field_name(), Some("field" | "method"))
 }
 
 /// Whether a variable belongs to the file itself, so that every function after it sees it.

@@ -382,8 +382,17 @@ async function startLanguageServer(context: vscode.ExtensionContext) {
 	client = new LanguageClient('astral', 'astral', serverOptions(context, workspaceRoot()), {
 		documentSelector: [{ scheme: 'file', language: 'lua' }],
 		outputChannel: output,
+		initializationOptions: { renamesNewNames: true },
 	});
 	await client.start();
+}
+
+async function renameAt(uri: string, place: { line: number; character: number }) {
+	const editor = await vscode.window.showTextDocument(vscode.Uri.parse(uri));
+	const position = new vscode.Position(place.line, place.character);
+
+	editor.selection = new vscode.Selection(position, position);
+	await vscode.commands.executeCommand('editor.action.rename');
 }
 
 async function manifestCompletions(
@@ -434,6 +443,7 @@ export function activate(context: vscode.ExtensionContext) {
 			{ provideCompletionItems: manifestCompletions },
 			'"',
 		),
+		vscode.commands.registerCommand('astral.renameAt', renameAt),
 		vscode.commands.registerCommand('astral.runSelection', runSelection),
 		vscode.commands.registerCommand('astral.push', fileCommand('push', 'pushed')),
 		vscode.commands.registerCommand('astral.test', fileCommand('test', 'tests passed')),

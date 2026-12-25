@@ -34,15 +34,19 @@ use crate::complete::{Around, Kind, Suggestion};
 use crate::framing::{frame, read_message};
 use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
 use crate::infer::{ReadModule, infer, possible_problems};
-use crate::navigation::{Context, Location, Target, definition, references, renamable, target_at};
+use crate::navigation::{
+    Context, Edit, Location, Target, definition, references, renamable, target_at,
+};
 use crate::permissions::manifest_permissions;
 use crate::reach::reach_text;
+use crate::reshape::{Change, EXTRACT, INLINE, MOVE, Proposal, REWRITE, Selection};
 use crate::settings_keys::Keys;
 use crate::workspace::{
     Files, MANIFEST, lua_files, module_name, path_of, plugin_root, source_texts, uri_of,
 };
 
-const MAIN_MODULE: &str = "main";
+const QUICK_FIX: &str = "quickfix";
+const RENAME_COMMAND: &str = "astral.renameAt";
 const FULL_SYNC: u8 = 1;
 const COMPLETION_TEXT: u8 = 1;
 const COMPLETION_METHOD: u8 = 2;
@@ -376,7 +380,7 @@ fn shorter_fields(uri: &str, text: &str, start: usize, end: usize) -> Option<Val
     (!edits.is_empty()).then(|| {
         json!({
             "title": "Write fields named like their variable the short way",
-            "kind": "refactor.rewrite",
+            "kind": REWRITE,
             "edit": { "changes": { uri: edits } },
         })
     })
@@ -539,6 +543,7 @@ pub struct Server {
     commands: Option<Commands>,
     documents: BTreeMap<String, String>,
     publishes: bool,
+    client: Client,
     entries: BTreeMap<String, ApiEntry>,
     lint_entries: ApiEntries,
     signatures: BTreeMap<String, SdkSignature>,
@@ -572,6 +577,29 @@ fn sdk_file(version: &str) -> Option<PathBuf> {
 fn send(output: &mut impl Write, message: &Value) {
     let _ = output.write_all(&frame(message));
     let _ = output.flush();
+}
+
+/// What the editor can do with a change to the code.
+#[derive(Clone, Copy, Default)]
+struct Client {
+    creates_files: bool,
+    shows_disabled: bool,
+    /// Whether it lets the author rename what a change named.
+    renames: bool,
+}
+
+impl Client {
+    fn of(params: &Value) -> Self {
+        let capabilities = &params["capabilities"];
+
+        Self {
+            creates_files: capabilities["workspace"]["workspaceEdit"]["resourceOperations"]
+                .as_array()
+                .is_some_and(|known| known.iter().any(|operation| operation == "create")),
+            shows_disabled: capabilities["textDocument"]["codeAction"]["disabledSupport"] == true,
+            renames: params["initializationOptions"]["renamesNewNames"] == true,
+        }
+    }
 }
 
 fn manifest_completion(params: &Value) -> Value {
@@ -611,6 +639,7 @@ impl Server {
             commands: None,
             documents: BTreeMap::new(),
             publishes: true,
+            client: Client::default(),
             entries,
             lint_entries,
             signatures: sdk_signatures(sdk_source()),
@@ -673,8 +702,25 @@ impl Server {
 
         let start = offset(&params["range"]["start"]);
         let end = offset(&params["range"]["end"]);
+        let wanted: Vec<&str> = params["context"]["only"]
+            .as_array()
+            .map(|kinds| kinds.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let is_wanted = |kind: &str| {
+            wanted.is_empty()
+                || wanted.iter().any(|wanted| {
+                    kind.strip_prefix(wanted)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+                })
+        };
 
-        self.problems(uri, text)
+        let problems = if is_wanted(QUICK_FIX) {
+            self.problems(uri, text)
+        } else {
+            Vec::new()
+        };
+
+        problems
             .iter()
             .filter_map(|problem| Some((problem, problem.fix.as_ref()?)))
             .filter(|(problem, fix)| {
@@ -684,14 +730,93 @@ impl Server {
             .map(|(problem, fix)| {
                 json!({
                     "title": title_of(fix),
-                    "kind": "quickfix",
+                    "kind": QUICK_FIX,
                     "isPreferred": true,
                     "diagnostics": [diagnostic_json(problem, text)],
                     "edit": { "changes": { uri: [{ "range": range_of(text, fix_span(fix)), "newText": fix.replacement }] } },
                 })
             })
-            .chain(shorter_fields(uri, text, start, end))
+            .chain(
+                shorter_fields(uri, text, start, end)
+                    .into_iter()
+                    .chain(self.reshapes(uri, text, Selection { start, end }))
+                    .filter(|action| action["kind"].as_str().is_some_and(is_wanted)),
+            )
             .collect()
+    }
+
+    /// Changes to the shape of the code, each with its edits or the reason against it.
+    fn reshapes(&self, uri: &str, text: &str, selection: Selection) -> Vec<Value> {
+        let Some(context) = self.context(uri, text) else {
+            return Vec::new();
+        };
+
+        let modules = |module: &str| context.module_source(module);
+
+        reshape::proposals(
+            &context,
+            &modules,
+            self.compile,
+            selection,
+            self.client.creates_files,
+        )
+        .into_iter()
+        .filter(|proposal| proposal.outcome.is_ok() || self.client.shows_disabled)
+        .filter_map(|proposal| self.proposal_json(&context, proposal))
+        .collect()
+    }
+
+    fn proposal_json(&self, context: &Context, proposal: Proposal) -> Option<Value> {
+        let mut action = json!({ "title": proposal.title, "kind": proposal.kind });
+
+        let change = match proposal.outcome {
+            Ok(change) => change,
+            Err(reason) => {
+                action["disabled"] = json!({ "reason": reason });
+                return Some(action);
+            }
+        };
+
+        if let Some(offset) = change.name.filter(|_| self.client.renames) {
+            let after = reshape::text_after(context, &change)?;
+            let place = Span {
+                start: offset,
+                end: offset,
+            };
+
+            action["command"] = json!({
+                "title": "Choose the name",
+                "command": RENAME_COMMAND,
+                "arguments": [uri_of(&context.path), range_of(&after, place)["start"]],
+            });
+        }
+
+        action["edit"] = self.change_json(context, change).ok()?;
+        Some(action)
+    }
+
+    fn change_json(&self, context: &Context, change: Change) -> Result<Value, String> {
+        let changes = self.edits_json(context, change.edits)?;
+
+        let Some((path, text)) = change.created else {
+            return Ok(json!({ "changes": changes }));
+        };
+
+        let uri = uri_of(&path);
+        let start = json!({ "line": 0, "character": 0 });
+        let mut steps = vec![
+            json!({ "kind": "create", "uri": uri }),
+            json!({
+                "textDocument": { "uri": uri, "version": null },
+                "edits": [{ "range": { "start": start, "end": start }, "newText": text }],
+            }),
+        ];
+
+        steps.extend(changes.into_iter().map(|(uri, edits)| {
+            json!({ "textDocument": { "uri": uri, "version": null }, "edits": edits })
+        }));
+
+        Ok(json!({ "documentChanges": steps }))
     }
 
     fn publish(&self, output: &mut impl Write, uri: &str) {
@@ -1100,6 +1225,16 @@ impl Server {
 
         let name = params["newName"].as_str().unwrap_or_default();
         let edits = navigation::rename(&context, &analysis, &target, name)?;
+
+        Ok(json!({ "changes": self.edits_json(&context, edits)? }))
+    }
+
+    /// The edits to each file, by its address.
+    fn edits_json(
+        &self,
+        context: &Context,
+        edits: BTreeMap<PathBuf, Vec<Edit>>,
+    ) -> Result<serde_json::Map<String, Value>, String> {
         let mut changes = serde_json::Map::new();
 
         for (path, edits) in edits {
@@ -1118,7 +1253,7 @@ impl Server {
             changes.insert(uri_of(&path), json!(items));
         }
 
-        Ok(json!({ "changes": changes }))
+        Ok(changes)
     }
 
     fn inlay_hint(&self, params: &Value) -> Value {
@@ -1253,7 +1388,7 @@ impl Server {
                 "inlayHintProvider": true,
                 "documentSymbolProvider": true,
                 "documentFormattingProvider": true,
-                "codeActionProvider": { "codeActionKinds": ["quickfix", "refactor.rewrite"] },
+                "codeActionProvider": { "codeActionKinds": [QUICK_FIX, EXTRACT, INLINE, MOVE, REWRITE] },
                 "codeLensProvider": { "resolveProvider": false },
                 "semanticTokensProvider": {
                     "legend": { "tokenTypes": SEMANTIC_TYPES, "tokenModifiers": SEMANTIC_MODIFIERS },
@@ -1275,6 +1410,7 @@ impl Server {
         let result = match method {
             "initialize" => {
                 self.publishes = params["initializationOptions"]["publishDiagnostics"] != false;
+                self.client = Client::of(params);
                 Some(Ok(self.capabilities()))
             }
             "shutdown" => Some(Ok(Value::Null)),

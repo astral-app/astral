@@ -7,7 +7,8 @@ const MAIN_MODULE: &str = "main";
 const I18N: &str = "i18n";
 const SOURCE_LOCALE: &str = "en-US.toml";
 const PLURAL_FORMS: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
-const SKIPPED_FOLDERS: [&str; 3] = ["tests", "node_modules", "target"];
+const TESTS: &str = "tests";
+const SKIPPED_FOLDERS: [&str; 3] = [TESTS, "node_modules", "target"];
 
 pub fn path_of(uri: &str) -> Option<PathBuf> {
     let encoded = uri.strip_prefix("file://")?;
@@ -87,11 +88,6 @@ fn collect(folder: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-/// The files with an addon's tests.
-pub fn lua_files_of_tests(root: &Path) -> Vec<PathBuf> {
-    lua_files(&root.join("tests"))
-}
-
 /// The name that `require` takes for a file, or nothing for the main file.
 pub fn module_name(root: &Path, file: &Path) -> Option<String> {
     let relative = file.strip_prefix(root).ok()?.with_extension("");
@@ -155,6 +151,11 @@ impl<'a> Files<'a> {
             .get(&uri_of(path))
             .cloned()
             .or_else(|| std::fs::read_to_string(path).ok())
+    }
+
+    /// The files with an addon's tests.
+    pub fn test_files(&self, root: &Path) -> Vec<PathBuf> {
+        self.lua_files(&root.join(TESTS))
     }
 
     /// The Lua files of an addon, also those that are only open.

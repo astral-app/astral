@@ -16,6 +16,7 @@ use library::Library;
 pub use model::{Function, Part, Type};
 use modules::Modules;
 pub use modules::{Module, ReadModule};
+pub(crate) use walk::targets;
 
 thread_local! {
     static LIBRARY: OnceCell<Rc<Library>> = const { OnceCell::new() };
