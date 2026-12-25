@@ -11,6 +11,7 @@ use crate::support::address::Address;
 
 #[cfg(not(target_family = "wasm"))]
 mod native;
+
 #[cfg(not(target_family = "wasm"))]
 use native::Outbox;
 
