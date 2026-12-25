@@ -15,6 +15,7 @@ const VOICES: [Voice; 5] = [
     Voice::Glass,
     Voice::Retro,
 ];
+
 const TUNES: [Tune; 5] = [
     Tune::Single,
     Tune::Rise,

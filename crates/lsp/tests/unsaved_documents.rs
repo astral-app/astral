@@ -36,6 +36,7 @@ fn definition_works_in_a_document_with_no_folder_on_disk() {
     );
 
     let result = &reply["result"];
+
     let location = if result.is_array() {
         &result[0]
     } else {

@@ -26,6 +26,7 @@ const SOFT: &[Partial] = &[
     partial(3.0, 0.18, 0.5),
     partial(4.0, 0.1, 0.35),
 ];
+
 const BELL: &[Partial] = &[
     partial(1.0, 1.0, 1.0),
     partial(2.0, 0.7, 0.8),
@@ -34,17 +35,20 @@ const BELL: &[Partial] = &[
     partial(5.4, 0.25, 0.3),
     partial(6.8, 0.15, 0.2),
 ];
+
 const WOOD: &[Partial] = &[
     partial(1.0, 1.0, 0.5),
     partial(3.93, 0.4, 0.16),
     partial(9.24, 0.2, 0.06),
 ];
+
 const GLASS: &[Partial] = &[
     partial(1.0, 1.0, 1.0),
     partial(2.32, 0.5, 0.65),
     partial(4.25, 0.35, 0.35),
     partial(6.63, 0.2, 0.2),
 ];
+
 const RETRO: &[Partial] = &[
     partial(1.0, 1.0, 0.7),
     partial(3.0, 0.33, 0.7),
