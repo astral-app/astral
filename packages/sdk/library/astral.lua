@@ -2536,6 +2536,16 @@ function astral.discord.message(channel, message) end
 ---@param message_id string
 ---@return discord.Message?
 function astral.discord.raw_message(channel_id, message_id) end
+---@class astral.FetchOptions
+---@field fresh? boolean asks Discord even when the phone has a copy, such as before changing the record
+
+---Gets a message, user or channel wherever it is, as Discord sends it: from the phone when it is there, else from Discord. Returns the record when it is known now, `false` when Discord has none, or nil while astral asks. `callback(record, problem)` runs once, at once for a known answer; `problem` is `missing`, `failed` or `busy` (100 requests are waiting). Without a callback the screen is drawn again once there is an answer. Requests for the same record are sent once, two run at a time, a slow-down from Discord is waited out, and answers are kept for five minutes, after which the old one is returned while a new one is fetched. Needs `discord.api` with `discord.messages` and `discord.messages.content` for messages, `discord.users` for users or `discord.guilds` for channels. API 0.26.0.
+---@param kind "message"|"user"|"channel"
+---@param target astral.Snowflake|{ channel_id: astral.Snowflake, message_id: astral.Snowflake } an id, or for a message a table with both ids, such as a node
+---@param callback? fun(record: table?, problem: string?)
+---@param options? astral.FetchOptions
+---@return table|false|nil record
+function astral.discord.fetch(kind, target, callback, options) end
 ---A record from Discord's on-device store, read-only, or nil. `key` joins ids with `:`. API 0.1.22.
 ---@param table "guilds"|"channels"|"channel_topics"|"channel_overwrites"|"channel_stubs"|"guild_emojis"|"guild_stickers"|"members"|"users"|"relationships"|"messages"|"message_channels"
 ---@param key string

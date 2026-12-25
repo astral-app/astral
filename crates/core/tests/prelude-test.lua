@@ -199,6 +199,64 @@ assert(tries == 6)
 assert(not pcall(astral.cache.lookup, {}))
 later = {}
 
+local asked, heard, refreshed = {}, {}, 0
+local kept = { discord = { raw_message = astral.discord.raw_message, stored = astral.discord.stored, request = astral.discord.request }, refresh = astral.ui.refresh }
+astral.discord.raw_message = |channel, message| -> message == "11" and { id = "11", channel_id = channel } or nil
+astral.discord.stored = |_, key| -> key == "21" and { id = "21" } or nil
+astral.discord.request = fn(options, callback)
+	asked[#asked + 1] = { path = options.path, answer = callback }
+end
+astral.ui.refresh = fn()
+	refreshed += 1
+end
+local fn hear(record, problem)
+	heard[#heard + 1] = record?.id or problem
+end
+local fn idle()
+	while #later > 0 do
+		run_later()
+	end
+end
+assert(astral.discord.fetch("message", { channel_id = "1", message_id = "11" }, hear).id == "11")
+assert(astral.discord.fetch("user", "21").id == "21" and heard[1] == "11" and #asked == 0)
+for _ = 1, 3 do
+	assert(astral.discord.fetch("message", { channel_id = "1", message_id = "12" }, hear) == nil)
+end
+assert(#asked == 1 and asked[1].path == "/channels/1/messages?around=12&limit=1")
+asked[1].answer({ ok = true, status = 200, json = { { id = "12" } } })
+assert(#heard == 4 and heard[4] == "12" and refreshed == 0)
+idle()
+assert(astral.discord.fetch("message", { channel_id = "1", message_id = "12" }).id == "12" and #asked == 1)
+astral.discord.fetch("message", { channel_id = "1", message_id = "11" }, hear, { fresh = true })
+asked[2].answer({ ok = true, status = 200, json = { { id = "10" } } })
+assert(heard[5] == "missing")
+idle()
+assert(astral.discord.fetch("user", "22") == nil and asked[3].path == "/users/22")
+asked[3].answer({ ok = false, status = 429, json = { retry_after = 2 } })
+assert(later[1].delay == 2000 and #asked == 3)
+idle()
+assert(#asked == 4)
+asked[4].answer({ ok = true, status = 200, json = { id = "22" } })
+assert(refreshed == 1)
+idle()
+astral.discord.fetch("channel", "31", hear)
+asked[5].answer({ ok = false, status = 404 })
+assert(heard[6] == "missing" and astral.discord.fetch("channel", "31") == false)
+idle()
+local private_channel = { id = "32", type = 1, recipient_ids = { "9" } }
+astral.discord.stored = |_, key| -> key == "32" and private_channel or nil
+assert(astral.discord.fetch("channel", "32") == nil and #asked == 6)
+asked[6].answer({ ok = true, status = 200, json = { id = "32", recipients = { { id = "9" } } } })
+idle()
+for id = 100, 260 do
+	astral.discord.fetch("user", tostring(id), hear)
+end
+assert(#asked == 8 and heard[#heard] == "busy")
+assert(not pcall(astral.discord.fetch, "role", "1") and not pcall(astral.discord.fetch, "user", "me"))
+astral.discord.raw_message, astral.discord.stored, astral.discord.request = kept.discord.raw_message, kept.discord.stored, kept.discord.request
+astral.ui.refresh = kept.refresh
+later = {}
+
 local cdn = "https://cdn.discordapp.com"
 assert(astral.discord.avatar_url({ id = "175928847299117063", avatar = "abc" }) == $"{cdn}/avatars/175928847299117063/abc.webp?size=128")
 assert(astral.discord.avatar_url({ id = "1", avatar = "a_abc" }, { size = 64, animated = true }) == $"{cdn}/avatars/1/a_abc.gif?size=64")

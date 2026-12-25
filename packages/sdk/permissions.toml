@@ -71,6 +71,7 @@
 "astral.discord.clear_setting" = "discord.settings"
 "astral.discord.emoji" = "discord.messages"
 "astral.discord.emoji_named" = "discord.guilds"
+"astral.discord.fetch" = "discord.api"
 "astral.discord.guild" = "discord.guilds"
 "astral.discord.guilds" = "discord.guilds"
 "astral.discord.ignored" = "discord.relationships"

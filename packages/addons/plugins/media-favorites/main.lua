@@ -9,9 +9,6 @@ local BUTTON_PADDING = 10
 local BUTTON_GAP = 8
 local ICON_SIZE = 24
 
-local media = {}
-local loading = {}
-
 local fn varint(value)
 	local bytes = {}
 	repeat
@@ -95,30 +92,10 @@ local fn first_media(message)
 	return false
 end
 
-local fn load(target)
-	local key = target.message_id
-	loading[key] = true
-	astral.discord.request({
-		path = $"/channels/{target.channel_id}/messages?around={key}&limit=1",
-	}, fn(response)
-		loading[key] = nil
-		local ok, messages = pcall(astral.json.decode, response?.ok and response.body or "")
-		local message = ok and type(messages) == "table" and messages[1] or nil
-		media[key] = type(message) == "table" and message.id == key and first_media(message) or false
-		astral.ui.refresh()
-	end)
-end
-
 local fn current()
 	local target = astral.ui.last_message()
-	if not target then
-		return nil
-	end
-	local item = media[target.message_id]
-	if item == nil and not loading[target.message_id] then
-		load(target)
-	end
-	return item or nil
+	local message = target and astral.discord.fetch("message", target)
+	return message and first_media(message) or nil
 end
 
 local fn favorite(item)
