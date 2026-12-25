@@ -7,14 +7,25 @@ const RESERVED: [&str; 22] = [
     "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while",
 ];
 
-const SYMBOLS: [&str; 53] = [
-    "...", "..=", "//=", "<<=", ">>=", "??=", "..", "==", "~=", "!=", "<=", ">=", "<<", ">>", "//",
-    "::", "->", "??", "?.", "?:", "+=", "-=", "*=", "/=", "%=", "^=", "|=", "&=", "+", "-", "*",
-    "/", "%", "^", "#", "&", "~", "|", "<", ">", "=", "(", ")", "{", "}", "[", "]", ";", ":", ",",
-    ".", "!", "?",
+const SYMBOLS: [&str; 59] = [
+    "...", "..=", "//=", "<<=", ">>=", "??=", "**=", "<=>", "|>", "++", ":=", "**", "..", "==",
+    "~=", "!=", "<=", ">=", "<<", ">>", "//", "::", "->", "??", "?.", "?:", "+=", "-=", "*=", "/=",
+    "%=", "^=", "|=", "&=", "+", "-", "*", "/", "%", "^", "#", "&", "~", "|", "<", ">", "=", "(",
+    ")", "{", "}", "[", "]", ";", ":", ",", ".", "!", "?",
 ];
 
-const DIRECTIVES: [&str; 4] = ["$if", "$elseif", "$else", "$end"];
+const DIRECTIVES: [&str; 10] = [
+    "$if",
+    "$elseif",
+    "$else",
+    "$end",
+    "$alias",
+    "$declare",
+    "$define",
+    "$haltcompiler",
+    "$include",
+    "$type",
+];
 
 const HEX_ESCAPE_DIGITS: usize = 2;
 const DECIMAL_ESCAPE_DIGITS: usize = 3;
@@ -255,13 +266,12 @@ impl Lexer<'_> {
             self.index += 1;
         }
 
-        let kind = if DIRECTIVES.contains(&&self.source[start..self.index]) {
-            TokenKind::Directive
+        if DIRECTIVES.contains(&&self.source[start..self.index]) {
+            self.push(TokenKind::Directive, start, true);
         } else {
-            TokenKind::Unknown
-        };
-
-        self.push(kind, start, true);
+            self.index = start + 1;
+            self.push(TokenKind::Symbol, start, true);
+        }
     }
 
     fn number(&mut self) {
@@ -345,7 +355,7 @@ impl Lexer<'_> {
     }
 }
 
-pub(super) fn escape_end(bytes: &[u8], backslash: usize) -> usize {
+pub(in crate::syntax) fn escape_end(bytes: &[u8], backslash: usize) -> usize {
     let next = backslash + 1;
 
     match bytes.get(next).copied() {

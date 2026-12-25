@@ -70,6 +70,20 @@ fn code_that_does_not_parse_is_left_alone() {
 }
 
 #[test]
+fn every_piece_of_syntax_still_compiles_when_marked() {
+    for case in include_str!("../../lint/tests/syntax/accepted.pluto").split("=====\n") {
+        let marked = origins::mark(case);
+        let mut sandbox = Sandbox::new(64 << 20, 40, 5000);
+        let failed = sandbox.load_source(marked.as_bytes(), b"probe");
+        assert_eq!(
+            failed.map(|error| String::from_utf8_lossy(&error).into_owned()),
+            None,
+            "{marked}"
+        );
+    }
+}
+
+#[test]
 fn every_addon_still_compiles_when_marked() {
     let addons = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/addons/plugins");
     let mut marked_addons = 0;
