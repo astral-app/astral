@@ -155,7 +155,12 @@ impl Bridge for JniBridge {
                 title,
                 payload,
             } => self.run(|env| {
-                crate::host::notifications::notify(env, delay_ms, title.to_owned(), payload)
+                crate::host::notifications::notify(
+                    env,
+                    delay_ms,
+                    title.to_owned(),
+                    payload.to_owned(),
+                )
             }),
             Request::Speak {
                 rate_permille,

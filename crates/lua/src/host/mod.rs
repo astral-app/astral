@@ -31,6 +31,7 @@ pub mod install;
 pub mod intents;
 pub mod keys;
 mod large_ready;
+mod login_text;
 pub mod message_layers;
 mod message_lists;
 mod message_originals;
@@ -688,18 +689,17 @@ impl Plugin {
 
     pub fn translate(&self, key: &str, values: &[(String, String)]) -> String {
         let count = plural_count(values);
-        let text = plural_form(&self.package.strings, &self.package.locale, key, count)
+        let own = self.package.locale.as_str();
+        let fallback = plugin_package::STRING_ID_LOCALE;
+        let (locale, text) = plural_form(&self.package.strings, own, key, count)
+            .map(|text| (own, text))
             .or_else(|| {
-                plural_form(
-                    &self.package.fallback_strings,
-                    plugin_package::STRING_ID_LOCALE,
-                    key,
-                    count,
-                )
+                plural_form(&self.package.fallback_strings, fallback, key, count)
+                    .map(|text| (fallback, text))
             })
-            .unwrap_or(key);
+            .unwrap_or((fallback, key));
 
-        plugin_package::fill_placeholders(text, values)
+        plugin_package::fill_placeholders(locale, text, values)
     }
 }
 

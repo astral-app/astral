@@ -91,12 +91,16 @@ pub fn standalone(mut addon: Value) -> Value {
     addon
 }
 
-/// Puts back the bundle an install had moved aside when Discord closed before the new one took its place, and
-/// deletes what else a cut-off install left, so an uninstalled bundle never comes back from it.
+/// Puts back each bundle and pack an install had moved aside when Discord closed before the new one took its
+/// place, and deletes what else a cut-off install left, so an uninstalled one never comes back from it.
 pub fn recover(state: &Path) {
-    let root = state.join(bundle::FOLDER);
+    for folder in super::packs::FOLDERS.into_iter().chain([bundle::FOLDER]) {
+        recover_in(&state.join(folder));
+    }
+}
 
-    for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+fn recover_in(root: &Path) {
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
 
         let Some(leftover) = name.strip_prefix('.') else {

@@ -29,6 +29,7 @@ mod support_scan;
 pub mod sync;
 pub mod usage;
 pub mod website;
+pub mod workflows;
 
 use worker::{
     Context, Env, Request, Response, Result, Router, ScheduleContext, ScheduledEvent, event,
@@ -41,6 +42,7 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         return;
     }
 
+    workflows::start_due(&env, event.schedule() as i64).await;
     gateway::keep_online(&env).await;
     support_scan::scan(&env).await;
     installs::forget_old_sightings(&env).await;

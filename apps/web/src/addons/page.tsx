@@ -8,11 +8,16 @@ import { For, onSettled, Show } from 'solid-js';
 import { ChevronLeftIcon, DownloadIcon, LinkIcon, PhoneIcon } from '~/ui/icons';
 import { Tooltip, toast } from '~/ui';
 
-import { type Addon, addons, formatDate, formatSize, installUrl, tabOf, tagsOf } from './catalog';
+import { addons } from './catalog';
+import { formatDate, formatSize, tagsOf } from './describe';
+import { tabOf } from './tabs';
+import type { Addon } from './types';
 import { AddonCard, AddonGlyph, Tag } from './card';
+import { installUrl } from './install-link';
 import { resumeSend, send } from './send-to-phone';
 import { AddonSidebar } from './sidebar';
 import { AddonBody } from './previews';
+import { LinkForm } from './link-form';
 
 type BlurTitleProps = { text: string };
 export type AddonPageProps = { addon: Addon };
@@ -110,6 +115,7 @@ export function AddonPage(props: AddonPageProps) {
 						</a>
 					</div>
 				</div>
+				<LinkForm />
 				<p class='addon-lede reveal' style={{ '--i': 2 }}>
 					{addon().description}
 				</p>

@@ -9,6 +9,7 @@ use objc2::{class, msg_send};
 use objc2_foundation::{NSDictionary, NSString};
 use serde_json::{Map, Value};
 
+use crate::host::notification_center::notification_center;
 use crate::runtime::shared::Shared;
 
 use super::main_thread::{is_main_thread, main_async};
@@ -17,10 +18,6 @@ use super::{
     ALERT_SOUND_BADGE, LINK_KEY, NOT_DETERMINED, PERMILLE, PUSH_REGISTERED, REPLY_KEY, app_link,
     application, dictionary_of, field, log_line, ns, spec_of,
 };
-
-fn notification_center() -> Retained<AnyObject> {
-    unsafe { msg_send![class!(UNUserNotificationCenter), currentNotificationCenter] }
-}
 
 fn post_notification(request: &AnyObject) {
     let identifier: Retained<NSString> = unsafe { msg_send![request, identifier] };

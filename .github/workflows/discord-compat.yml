@@ -8,8 +8,8 @@ on:
       channel:
         description: Discord release channel to scan (alpha is Android only)
         type: choice
-        options: [stable, beta, alpha]
-        default: stable
+        options: [all, stable, beta, alpha]
+        default: all
 
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.channel) || '["stable","beta"]') }}
+        channel: ${{ fromJSON(contains(fromJSON('["stable","beta","alpha"]'), inputs.channel) && format('["{0}"]', inputs.channel) || '["stable","beta"]') }}
     env:
       CHANNEL: ${{ matrix.channel }}
       IOS_SOURCE: ${{ matrix.channel == 'stable' && 'appstore' || 'testflight' }}
@@ -183,7 +183,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.channel) || '["stable","beta","alpha"]') }}
+        channel: ${{ fromJSON(contains(fromJSON('["stable","beta","alpha"]'), inputs.channel) && format('["{0}"]', inputs.channel) || '["stable","beta","alpha"]') }}
     env:
       CHANNEL: ${{ matrix.channel }}
       GH_TOKEN: ${{ github.token }}
@@ -272,8 +272,8 @@ jobs:
 
   record:
     name: Record the results in the docs
-    needs: [scan, android]
-    if: always() && github.ref == 'refs/heads/main'
+    needs: [cli, scan, android]
+    if: always() && needs.cli.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -293,11 +293,17 @@ jobs:
           pattern: compat-result-*
           path: results
 
+      - uses: ./.github/actions/download
+        with:
+          name: compat-cli
+          path: ${{ runner.temp }}/astral-cli
+
       - name: Commit changed results
         env:
           GH_TOKEN: ${{ github.token }}
         run: |-
           set -euo pipefail
+          chmod +x "$RUNNER_TEMP/astral-cli/astral"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
@@ -307,11 +313,15 @@ jobs:
               name="${folder#results/compat-result-}"
               cp "$folder"/*.toml "docs/compat/${name}.toml"
             done
-            if git diff --quiet -- docs/compat; then
+            alpha=results/compat-result-android-alpha/android-compat.toml
+            if [ -f "$alpha" ]; then
+              "$RUNNER_TEMP/astral-cli/astral" android pin "$alpha"
+            fi
+            if git diff --quiet -- docs/compat packages/release/discord-android.toml; then
               echo "The recorded results are current" >> "$GITHUB_STEP_SUMMARY"
               break
             fi
-            git add docs/compat
+            git add docs/compat packages/release/discord-android.toml
             git commit -qm "docs(compat): record the latest Discord compatibility scans"
             if git push -q "$remote" HEAD:main; then
               break

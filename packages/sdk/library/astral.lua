@@ -1660,6 +1660,7 @@ function astral.ui.hide(selector) end
 ---@field node integer
 ---@field message_id? string
 ---@field channel_id? string the open channel
+---@field shortened? true a text in the payload was longer than 64 KiB and was cut; API 0.24.0
 
 ---Runs `listener` when Phoenix sends `event` for a node the selector matches, such as `press`, `longPress`, `layout`, `dismiss` or `pageSelect`. Returning true claims the event, so neither Discord nor a later plugin sees it. astral asks the phone for events Discord does not listen to and keeps them from Discord. `payload` holds what the event carries, or nil. Typed text is not available here. Counts towards `astral.ui.patch`'s limit of 32. Needs `ui.patch`; API 0.16.0.
 ---@param selector string|astral.PatchSelector
@@ -2322,8 +2323,9 @@ function astral.events.off(subscription) end
 ---@class astral.TappedCall
 ---@field module string the native module, such as `"Browser"`, or the event, such as `"@thermalState"`
 ---@field method? string the method, such as `"open"`; nil for an event
----@field arguments any the decoded arguments
----Calls `callback` with each call Phoenix's guest makes into a native module, such as storage, notifications, haptics or links, including local state changes that never reach the gateway. Calls arrive after the fact and cannot be changed. At most 8 taps per plugin. Needs `events.gateway`; API 0.2.0.
+---@field arguments any the decoded arguments, with logins replaced by `•••`
+---@field shortened? true a text in `arguments` was longer than 64 KiB and was cut; API 0.24.0
+---Calls `callback` with each call Phoenix's guest makes into a native module, such as haptics, links or the keyboard, including local state changes that never reach the gateway. Calls arrive after the fact and cannot be changed. Modules that carry sign-in, network, stored, payment or private data, such as `Networking` or `Storage`, are refused. At most 8 taps per plugin. Needs `events.gateway`; API 0.2.0.
 ---A module that starts with `@` taps an event the phone sends to Phoenix instead, such as `@keyboardSettled`, `@thermalState`, `@upload` or `@playFinished`; API 0.16.0. Events that can carry sign-in, payment or private data are refused.
 ---@param module string a native module name as Phoenix registers it, or an event name with its `@`
 ---@param callback fun(call: astral.TappedCall)

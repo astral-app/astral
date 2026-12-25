@@ -77,7 +77,6 @@ pub(super) fn value(name: &str) -> Value {
             Status::Astral(latest) => {
                 tr_with("ASTRAL_UPDATE_AVAILABLE", &[("version", latest.clone())])
             }
-            Status::Addons(1) => tr("ASTRAL_ONE_UPDATE").to_owned(),
             Status::Addons(count) => {
                 tr_with("ASTRAL_UPDATE_COUNT", &[("count", count.to_string())])
             }

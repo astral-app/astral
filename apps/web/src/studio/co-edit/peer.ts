@@ -1,4 +1,5 @@
 import type { Answered, Offered, Paired } from '~/studio/engine/rust/service-signal.gen';
+import { Wire } from './wire';
 import { SIGNAL, STUN, gathered, signalled } from '~/studio/phone-channel';
 
 const LABEL = 'astral-co-edit';
@@ -7,15 +8,15 @@ const ANSWER_WAIT_MS = 10 * 60 * 1000;
 const NO_CONTENT = 204;
 const HEADERS = { 'Content-Type': 'text/plain' };
 
-function opened(connection: RTCPeerConnection, channel: RTCDataChannel): Promise<RTCDataChannel> {
-	channel.binaryType = 'arraybuffer';
+function opened(connection: RTCPeerConnection, wire: Wire): Promise<Wire> {
+	const { channel } = wire;
 
 	if (channel.readyState === 'open') {
-		return Promise.resolve(channel);
+		return Promise.resolve(wire);
 	}
 
 	return new Promise((resolve, reject) => {
-		channel.addEventListener('open', () => resolve(channel));
+		channel.addEventListener('open', () => resolve(wire));
 		connection.addEventListener('connectionstatechange', () => {
 			if (connection.connectionState === 'failed') {
 				reject(new Error('The other studio could not be reached directly.'));
@@ -43,11 +44,11 @@ async function answerOf(code: string, secret: string): Promise<string> {
 /**
  * Opens a co-editing session and waits for another studio to join with its code.
  * @param shown Called with the code to share while waiting.
- * @returns The open channel to the other studio.
+ * @returns The open wire to the other studio.
  */
-export async function hostCoEdit(shown: (code: string) => void): Promise<RTCDataChannel> {
+export async function hostCoEdit(shown: (code: string) => void): Promise<Wire> {
 	const connection = new RTCPeerConnection({ iceServers: [{ urls: STUN }] });
-	const channel = connection.createDataChannel(LABEL, { ordered: true });
+	const wire = new Wire(connection.createDataChannel(LABEL, { ordered: true }));
 
 	await connection.setLocalDescription(await connection.createOffer());
 	await gathered(connection);
@@ -65,21 +66,21 @@ export async function hostCoEdit(shown: (code: string) => void): Promise<RTCData
 		JSON.parse(await answerOf(code, secret)) as RTCSessionDescriptionInit,
 	);
 
-	return opened(connection, channel);
+	return opened(connection, wire);
 }
 
 /**
  * Joins another studio's co-editing session.
  * @param code The code the other studio shows.
- * @returns The open channel to that studio.
+ * @returns The open wire to that studio.
  */
-export async function joinCoEdit(code: string): Promise<RTCDataChannel> {
+export async function joinCoEdit(code: string): Promise<Wire> {
 	const { offer } = await signalled<Offered>(
 		await fetch(`${SIGNAL}/${code.trim().toUpperCase()}`),
 	);
 	const connection = new RTCPeerConnection({ iceServers: [{ urls: STUN }] });
-	const channel = new Promise<RTCDataChannel>((resolve) => {
-		connection.addEventListener('datachannel', (event) => resolve(event.channel));
+	const wire = new Promise<Wire>((resolve) => {
+		connection.addEventListener('datachannel', (event) => resolve(new Wire(event.channel)));
 	});
 
 	await connection.setRemoteDescription(JSON.parse(offer) as RTCSessionDescriptionInit);
@@ -93,5 +94,5 @@ export async function joinCoEdit(code: string): Promise<RTCDataChannel> {
 		}),
 	);
 
-	return opened(connection, await channel);
+	return opened(connection, await wire);
 }
