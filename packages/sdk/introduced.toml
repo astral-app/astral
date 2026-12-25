@@ -1,6 +1,8 @@
 "0.27.0" = [
 	"astral.client.add_home_icon",
 	"astral.files.read_upload",
+	"astral.i18n.compare",
+	"astral.i18n.fold",
 	"astral.net.url",
 	"astral.time.add",
 	"astral.time.days_between",
