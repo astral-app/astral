@@ -153,6 +153,7 @@ pub fn set_events(events: impl IntoIterator<Item = u16>) {
 
 pub fn watches_events() -> bool {
     LIBRARY_WATCHED.load(Ordering::Acquire)
+        || super::uploads::waits()
         || !TAPPED_EVENTS
             .read()
             .unwrap_or_else(PoisonError::into_inner)

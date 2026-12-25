@@ -1,6 +1,9 @@
+package.path = arg[1]:gsub("main.lua$", "?.lua;") .. package.path
 local values, stored, rates, inserts, intercepts = {}, {}, {}, {}, {}
 local gateway, refreshes, changes = nil, 0, {}
 local toasts, shares, streams, playback, requests = {}, {}, {}, nil, {}
+
+local files, waiting_reads = {}, {}
 
 local section = {}
 fn section.choice(_, key, _, _, default)
@@ -71,6 +74,16 @@ astral = {
 		raw_message = |channel, message| -> channel == "1" and message == "9" and {
 			attachments = { { url = "https://cdn.discordapp.com/a/voice-message.ogg", filename = "voice-message.ogg" } },
 		} or nil,
+	},
+	files = {
+		read_upload = fn(name, callback, options)
+			local data = files[name]
+			if not data then
+				return false
+			end
+			waiting_reads[#waiting_reads + 1] = || -> callback(data:sub(options.offset + 1, options.offset + options.length))
+			return true
+		end,
 	},
 	net = {
 		intercept = fn(spec)
@@ -150,6 +163,34 @@ intercepts.uploads.response({
 })
 local voice = send_files("1", "", { id = "0", filename = "clip.mp3", uploaded_filename = "up/clip.mp3" })
 assert(voice.body.flags == 8192 and voice.body.attachments[1].duration_secs == 200, "the length follows the file's size")
+
+local wav = "RIFF" .. string.pack("<I4", 0) .. "WAVE" .. "fmt " .. string.pack("<I4I2I2I4I4I2I2", 16, 1, 1, 8000, 8000, 1, 8)
+wav ..= "data" .. string.pack("<I4", 12345) .. ("\0"):rep(12345)
+local fn upload(name, ...)
+	local asked, given = {}, {}
+	for index, data in ipairs({ ... }) do
+		files[$"up{index}/{name}"] = data
+		asked[index] = { filename = name, file_size = #data }
+		given[index] = { upload_filename = $"up{index}/{name}" }
+	end
+	intercepts.uploads.response({ body = { files = asked } }, { status = 200, body = { attachments = given } })
+end
+local fn finish_reads()
+	while #waiting_reads > 0 do
+		table.remove(waiting_reads, 1)()
+	end
+end
+upload("take.wav", wav)
+finish_reads()
+local measured = send_files("1", "", { filename = "take.wav", uploaded_filename = "up1/take.wav" })
+assert(measured.body.attachments[1].duration_secs == 1.54, "the length comes from the file itself")
+upload("pair.wav", wav, wav)
+assert(#waiting_reads == 0, "two files never become a voice message")
+upload("noise.wav", ("x"):rep(176375))
+finish_reads()
+local unread = send_files("1", "", { filename = "noise.wav", uploaded_filename = "up1/noise.wav" })
+assert(unread.body.attachments[1].duration_secs == 1, "an unreadable header falls back to the size")
+
 assert(send_files("1", "", { filename = "clip.mp3" }).body.attachments[1].duration_secs == 60)
 assert(send_files("1", "hi", { filename = "clip.mp3" }) == nil)
 assert(send_files("1", "", { filename = "photo.png" }) == nil)
