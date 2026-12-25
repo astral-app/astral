@@ -16,6 +16,7 @@ astral = {
 		preview_send = callback
 	end,
 	mark_task = fn() end,
+	needs_discord_api = fn() end,
 	enter_task = fn() end,
 	leave_task = fn() end,
 	lazy_field = fn(raw, key)

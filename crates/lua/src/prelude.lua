@@ -50,6 +50,7 @@ local native = {
 	redraw_layers = astral.redraw_layers,
 	remove_layer = astral.remove_layer,
 	remove_registration = astral.remove_registration,
+	needs_discord_api = astral.needs_discord_api,
 	preview_send = astral.preview_send,
 	hooks_every_send = astral.hooks_every_send,
 	refusal_text = astral.refusal_text,
@@ -58,6 +59,7 @@ local native = {
 }
 astral.read_synced_settings = nil
 astral.change_synced_settings = nil
+astral.needs_discord_api = nil
 astral.platform_supports = nil
 astral.mark_task = nil
 astral.enter_task = nil
@@ -1048,6 +1050,7 @@ end
 local fetch_record
 
 fn astral.discord.fetch(kind, target, callback, options)
+	native.needs_discord_api()
 	fetch_record = fetch_record or build_fetch()
 	return fetch_record(kind, target, callback, options)
 end
@@ -1073,6 +1076,7 @@ local fn unpacked_settings(group, packed)
 end
 
 fn astral.discord.synced_settings(group, callback)
+	native.needs_discord_api()
 	astral.discord.request({ path = synced_settings_path(group) }, fn(response)
 		local packed = packed_settings(response)
 		local settings = packed and unpacked_settings(group, packed)
@@ -1126,6 +1130,7 @@ local fn next_synced_save()
 end
 
 fn astral.discord.change_synced_settings(group, change, callback)
+	native.needs_discord_api()
 	synced_saves[#synced_saves + 1] = {
 		group = group,
 		path = synced_settings_path(group),
