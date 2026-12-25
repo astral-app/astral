@@ -2009,6 +2009,63 @@ fn node_insert_test() {
     unsafe { astral_wire_set_insert_prefixes(null(), 0) };
 }
 
+unsafe fn dotted_rows(
+    target: *const AstralPatchTarget,
+    nodes: *mut AstralInsertNode,
+    _capacity: usize,
+    at_start: *mut c_int,
+) -> c_int {
+    if !target_identifier(unsafe { &*target }).starts_with(b"demo.row:") {
+        return 0;
+    }
+
+    unsafe { *at_start = 0 };
+    let node = unsafe { &mut *nodes };
+    *node = AstralInsertNode::empty();
+    node.kind = INSERT_TEXT;
+    node.parent = -1;
+    put_text(&mut node.text, "...");
+
+    1
+}
+
+fn dotted_row(id: i32) -> i32 {
+    let mut row = batch();
+    row.create(id, "view", 1);
+    row.string(9, &format!("demo.row:{id}"));
+    row.create(id + 1, "text", 0);
+    row.children(id, &[id + 1]);
+
+    inserted_after(&rewritten_line(&row), &format!("[3,{id},[{},", id + 1))
+}
+
+fn leftover_insert_test() {
+    set_prefixes(&[c"demo.row:"], astral_wire_set_insert_prefixes);
+    astral_wire_set_node_inserter(Some(dotted_rows));
+    let inserted = dotted_row(70_000);
+    let mut reused = update(70_000, 1);
+    reused.string(9, "demo.heading");
+    let line = rewritten_line(&reused);
+    assert!(line.contains(&format!("[4,[{inserted}]]")), "{line}");
+    assert!(line.contains("[3,70000,[70001]]"), "{line}");
+
+    let oldest = dotted_row(71_000);
+    let mut many = batch();
+
+    for id in (72_000..72_000 + 2 * 300).step_by(2) {
+        many.create(id, "view", 1);
+        many.string(9, &format!("demo.row:{id}"));
+        many.create(id + 1, "text", 0);
+        many.children(id, &[id + 1]);
+    }
+
+    let line = rewritten_line(&many);
+    assert!(line.contains(&format!("[4,[{oldest}]]")));
+    assert!(line.contains("[3,71000,[71001]]"));
+    astral_wire_set_node_inserter(None);
+    unsafe { astral_wire_set_insert_prefixes(null(), 0) };
+}
+
 unsafe fn picker_preview_nodes(
     target: *const AstralPatchTarget,
     nodes: *mut AstralInsertNode,
@@ -2400,6 +2457,7 @@ fn wire_harness_scenarios() {
     text_span_theme_test();
     assert_eq!(astral_wire_rewrite_failures(), 0);
     node_insert_test();
+    leftover_insert_test();
     picker_preview_insert_test();
     changed_picture_insert_test();
     unsupported_version_test();
