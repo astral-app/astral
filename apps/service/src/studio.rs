@@ -6,6 +6,7 @@ use worker::{Method, Request, Response, Result, RouteContext, Router};
 
 use crate::account::{caller, signed_out};
 use crate::api::{cors, error, now_ms, preflight};
+use crate::{studio_files, studio_shares};
 
 const DATABASE: &str = "INSTALLS";
 const ROUTE: &str = "/v1/playground/workspace";
@@ -222,6 +223,8 @@ async fn respond(mut request: Request, context: &RouteContext<()>) -> Result<Res
             Response::from_json(&merged)
         }
         Method::Delete => {
+            studio_shares::forget_all(&context.env, &id).await?;
+            studio_files::forget_all(&context.env, &id).await?;
             context
                 .d1(DATABASE)?
                 .prepare(FORGET_STATE)

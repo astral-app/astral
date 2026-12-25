@@ -1,7 +1,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use astral_core::settings::store::Store;
+use astral_core::settings::store::{
+    AstralSettingsHandle, Store, astral_settings_open, flush, save_soon, set_away, store,
+};
+
 use serde_json::{Value, json};
 
 fn directory(name: &str) -> PathBuf {
@@ -140,5 +143,85 @@ fn a_fresh_install_that_saves_nothing_is_not_corrupt_at_the_next_start() {
         .collect();
     assert_eq!(names, ["settings.toml"]);
     assert_eq!(read(&file), json!({}));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+struct Shared(*const AstralSettingsHandle);
+
+unsafe impl Sync for Shared {}
+
+impl Shared {
+    fn open(file: &std::path::Path) -> Shared {
+        let path = file.to_string_lossy().into_owned();
+
+        Shared(unsafe { astral_settings_open(path.as_ptr().cast(), path.len(), 0) })
+    }
+
+    fn set(&self, key: &str, value: Value) {
+        unsafe { store(self.0) }.unwrap().set("a", key, value);
+        unsafe { save_soon(self.0) };
+    }
+}
+
+#[test]
+fn settings_changed_together_are_written_once_and_never_lost() {
+    let root = directory("together");
+    let file = root.join("settings.toml");
+    let settings = Shared::open(&file);
+
+    settings.set("launch", json!(1));
+    assert_eq!(read(&file), json!({"a":{"launch":1}}));
+
+    set_away(false);
+    settings.set("slider", json!(1));
+    settings.set("slider", json!(2));
+    assert_eq!(read(&file), json!({"a":{"launch":1}}));
+    std::thread::sleep(Duration::from_millis(20));
+    write(&file, &json!({"a":{"launch":1,"edited":true}}));
+    set_away(true);
+    assert_eq!(
+        read(&file),
+        json!({"a":{"launch":1,"edited":true,"slider":2}})
+    );
+
+    settings.set("away", json!(true));
+    assert_eq!(read(&file)["a"]["away"], true);
+
+    set_away(false);
+    settings.set("timer", json!(true));
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+
+    while read(&file)["a"]["timer"] != true {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    std::thread::scope(|scope| {
+        for writer in 0..4 {
+            let settings = &settings;
+            scope.spawn(move || {
+                for count in 0..100 {
+                    settings.set(&format!("writer{writer}"), json!(count));
+
+                    if count % 25 == writer {
+                        assert!(unsafe { store(settings.0) }.unwrap().save());
+                    }
+                }
+            });
+        }
+
+        for _ in 0..40 {
+            flush();
+        }
+    });
+
+    set_away(true);
+    let saved = read(&file);
+
+    for writer in 0..4 {
+        assert_eq!(saved["a"][format!("writer{writer}")], 99);
+    }
+
+    assert_eq!(saved["a"]["edited"], true);
     std::fs::remove_dir_all(root).unwrap();
 }

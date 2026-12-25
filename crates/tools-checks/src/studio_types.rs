@@ -21,7 +21,7 @@ const TABLE_MACRO: &str = "tools";
 const SERVICE_CRATE: &str = "service";
 
 /// The types of the studio's requests to the service and of its answers, by module.
-const SERVICE_TYPES: [(&str, &str, Direction); 9] = [
+const SERVICE_TYPES: [(&str, &str, Direction); 14] = [
     ("account", "Me", Direction::Reply),
     ("api", "Failure", Direction::Reply),
     ("mirror", "Profile", Direction::Reply),
@@ -31,6 +31,11 @@ const SERVICE_TYPES: [(&str, &str, Direction); 9] = [
     ("signal", "Offered", Direction::Reply),
     ("signal", "Paired", Direction::Reply),
     ("studio", "State", Direction::Reply),
+    ("studio_files", "FileList", Direction::Input),
+    ("studio_files", "Missing", Direction::Reply),
+    ("studio_shares", "Share", Direction::Input),
+    ("studio_shares", "Shared", Direction::Reply),
+    ("studio_shares", "SharedAddon", Direction::Reply),
 ];
 
 const OUTPUT: [&str; 6] = ["apps", "web", "src", "studio", "engine", "rust"];

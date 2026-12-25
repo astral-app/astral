@@ -13,7 +13,7 @@ export type CloudAccount = Omit<Caller, 'role'>;
 export type CloudStatus =
 	| { kind: 'idle' }
 	| { kind: 'syncing' }
-	| { kind: 'synced'; at: number }
+	| { kind: 'synced'; at: number; note?: string }
 	| { kind: 'failed'; message: string };
 
 /** How the signed-in account looks in Discord. */
@@ -48,6 +48,7 @@ export class Cloud {
 	constructor(
 		private projects: Projects,
 		private adopt: (state: CloudState) => Promise<void>,
+		private storeFiles: () => Promise<string | undefined>,
 	) {}
 
 	/** @returns The signed-in account. */
@@ -75,6 +76,11 @@ export class Cloud {
 		return this.signedIn ? this.token : null;
 	}
 
+	/** @returns True while this browser holds a session, even before the service confirmed it. */
+	get hasSession(): boolean {
+		return this.token !== null;
+	}
+
 	/** @returns Where the last sync got to. */
 	get status(): CloudStatus {
 		return this.statusSignal[0]();
@@ -90,25 +96,41 @@ export class Cloud {
 		return this.account !== null;
 	}
 
-	/** Calls the service with the session; a 401 signs out. */
-	private async request<T>(method: string, path: string, body?: CloudState): Promise<T> {
+	/**
+	 * Calls the service with the session; a 401 signs out.
+	 * @param method The method.
+	 * @param path The path under the service's address.
+	 * @param body JSON as text, or the bytes of a file.
+	 * @returns The answer, whatever its status.
+	 */
+	async send(
+		method: string,
+		path: string,
+		body?: string | Uint8Array<ArrayBuffer>,
+	): Promise<Response> {
 		const headers: Record<string, string> = { authorization: `Bearer ${this.token}` };
 
 		if (body !== undefined) {
-			headers['content-type'] = 'application/json';
+			headers['content-type'] =
+				typeof body === 'string' ? 'application/json' : 'application/octet-stream';
 		}
 
-		const response = await fetch(`${API}${path}`, {
-			method,
-			headers,
-			body: body === undefined ? undefined : JSON.stringify(body),
-		});
+		const response = await fetch(`${API}${path}`, { method, headers, body });
 
 		if (response.status === 401) {
 			this.forget();
 			throw new Error('Your session ended. Sign in again.');
 		}
 
+		return response;
+	}
+
+	private async request<T>(method: string, path: string, body?: CloudState): Promise<T> {
+		const response = await this.send(
+			method,
+			path,
+			body === undefined ? undefined : JSON.stringify(body),
+		);
 		const parsed = (await response.json().catch(() => ({}))) as T & Partial<Failure>;
 
 		if (!response.ok) {
@@ -210,11 +232,15 @@ export class Cloud {
 		}
 
 		clearTimeout(this.pending);
-		const changes = this.projects.changes;
-
 		this.status = { kind: 'syncing' };
 
+		let changes = this.projects.changes;
+
 		try {
+			const note = await this.storeFiles();
+
+			changes = this.projects.changes;
+
 			const merged = await this.request<State>(
 				'PUT',
 				'/v1/playground/workspace',
@@ -230,7 +256,7 @@ export class Cloud {
 				deleted: merged.deleted ?? {},
 			});
 			this.syncedChanges = changes;
-			this.status = { kind: 'synced', at: Date.now() };
+			this.status = { kind: 'synced', at: Date.now(), note };
 		} catch (failure) {
 			this.status = { kind: 'failed', message: messageOf(failure) };
 		}

@@ -15,7 +15,8 @@ use astral_core::plugins::themes::{
 
 use astral_core::plugins::trace::{
     AstralPreviousSession, astral_trace_close, astral_trace_enter, astral_trace_leave,
-    astral_trace_open, astral_trace_set_running, set_away,
+    astral_trace_open, astral_trace_set_running, note_environment, note_version, previous_versions,
+    set_away,
 };
 
 use astral_core::settings::store::AstralSettingsHandle;
@@ -758,6 +759,43 @@ fn open_trace(root: &str, now: i64) -> Option<(i64, String, String, Vec<String>,
     );
 
     found.then_some(opened)
+}
+
+#[test]
+fn plugin_trace_keeps_the_versions_of_the_last_session() {
+    let root = support::work("plugin-trace-versions")
+        .to_string_lossy()
+        .into_owned();
+    assert!(open_trace(&root, 100).is_none());
+    assert_eq!(previous_versions(), None);
+    note_environment(r#"{"astral":"0.58.0"}"#);
+    note_version("astral.two", "1.0.0-beta.1+5");
+    note_version("astral.one", "1.0.0");
+    note_version("astral.one", "1.0.1");
+    note_version("astral.odd", "1.0\n");
+    astral_trace_close();
+
+    open_trace(&root, 200);
+    let kept = previous_versions().expect("kept");
+    assert_eq!(kept.started, 100);
+    assert_eq!(kept.environment, r#"{"astral":"0.58.0"}"#);
+    assert_eq!(
+        kept.plugins,
+        ["astral.one@1.0.1", "astral.two@1.0.0-beta.1+5"]
+    );
+    astral_trace_close();
+
+    let file = format!("{root}/plugin-trace");
+    let mut record = std::fs::read(&file).unwrap();
+    record[..8].copy_from_slice(b"astrltr3");
+    record[16..26].copy_from_slice(b"astral.one");
+    record.truncate(4112);
+    std::fs::write(&file, record).unwrap();
+
+    let (started, active, ..) = open_trace(&root, 300).expect("an older record");
+    assert_eq!((started, active.as_str()), (200, "astral.one"));
+    assert_eq!(previous_versions(), None);
+    astral_trace_close();
 }
 
 #[test]
