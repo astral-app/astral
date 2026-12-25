@@ -42,6 +42,10 @@ database_id = "fcc8e596-1941-47e7-81c3-46b5d913a646"
 binding = "BUILDS"
 bucket_name = "astral-ci-cache"
 
+[[r2_buckets]]
+binding = "PICTURES"
+bucket_name = "astral-addon-pictures"
+
 [[ratelimits]]
 name = "RELAY_LIMIT"
 namespace_id = "1002"
