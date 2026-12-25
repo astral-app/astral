@@ -2,7 +2,7 @@ use std::io::Write;
 
 use astral_tools::axml::{add_scheme_filter, attribute_values};
 use astral_tools::axml_writer::{Attribute, Element, Value, android, element, write};
-use astral_tools::launcher_icons::{add, patched};
+use astral_tools::launcher_icons::{Patched, add, patched};
 use zip::CompressionMethod;
 use zip::write::SimpleFileOptions;
 
@@ -90,7 +90,7 @@ fn adds_a_launcher_entry_for_each_astral_icon() {
         launcher_entry("com.discord.main.MainDefault", false),
         launcher_entry("com.discord.main.MainPastel", true),
     ]);
-    let (manifest, table) = patched(&manifest, &empty_table())
+    let Patched { manifest, table } = patched(&manifest, &empty_table())
         .expect("patch")
         .expect("icons");
     assert_eq!(

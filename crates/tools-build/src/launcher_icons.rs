@@ -131,7 +131,12 @@ fn additions(pictures: &Path) -> Result<Vec<Addition>, String> {
     Ok(added)
 }
 
-pub fn patched(manifest: &[u8], table: &[u8]) -> Result<Option<(Vec<u8>, Vec<u8>)>, String> {
+pub struct Patched {
+    pub manifest: Vec<u8>,
+    pub table: Vec<u8>,
+}
+
+pub fn patched(manifest: &[u8], table: &[u8]) -> Result<Option<Patched>, String> {
     let aliases: Vec<(&str, u32)> = ICONS
         .iter()
         .enumerate()
@@ -142,7 +147,10 @@ pub fn patched(manifest: &[u8], table: &[u8]) -> Result<Option<(Vec<u8>, Vec<u8>
         return Ok(None);
     };
 
-    Ok(Some((manifest, with_icons(table)?)))
+    Ok(Some(Patched {
+        manifest,
+        table: with_icons(table)?,
+    }))
 }
 
 pub fn add(apk: &Path, pictures: &Path) -> Result<bool, String> {
@@ -150,7 +158,7 @@ pub fn add(apk: &Path, pictures: &Path) -> Result<bool, String> {
     let found = patched(&opened.read(MANIFEST)?, &opened.read(RESOURCES)?)?;
     drop(opened);
 
-    let Some((manifest, table)) = found else {
+    let Some(Patched { manifest, table }) = found else {
         return Ok(false);
     };
 
