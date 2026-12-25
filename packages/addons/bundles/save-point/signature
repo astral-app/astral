@@ -1,4 +1,4 @@
-signature = "HvYkiPT6UFT9D+D0Qk23lih2IVm+RvT9nZRBxMBX91J5s1K69Xg+/c7b+kap4+WopRd9RbrjZNt9AX0GcffDDQ=="
+signature = "8oipzSofv9dxmxOs7/Gxs1ete8C0v0vqOLzxv5UUzvFRL3G2Gm98qMiA2tvZ08SS3Cu1lIrpxfQVO1KXUxP/Bw=="
 
 [files]
 "emoji-pack/animated/1f31f.webp" = "90e74f4b5741dd9e1a35eddf588432098b8d9e184bea3e329f0e8592f84bdd5f"
@@ -142,7 +142,7 @@ signature = "HvYkiPT6UFT9D+D0Qk23lih2IVm+RvT9nZRBxMBX91J5s1K69Xg+/c7b+kap4+WopRd
 "font-pack/fonts/SavePointPixel-ExtraBold.ttf" = "a90992bdde12260b1d5daa04a4cdb871ccd797a84d133423c49a675d3aee5468"
 "font-pack/fonts/SavePointPixel-Medium.ttf" = "33c544670583eae58ef545481560ae53cb24b0737f5caa0400c2dc75d5ac77bd"
 "font-pack/fonts/SavePointPixel-SemiBold.ttf" = "8e76a949d79f55b29b0e1dd5c5bb28962487795495d0f6558bd712afb66980d2"
-"font-pack/manifest.toml" = "8efd04b2dd2ca689a4931ebf2578a0abe03b7078854a3f48b6577dbac84218bc"
+"font-pack/manifest.toml" = "cd3b01664d0fc82f24b731a02e80105849c8d29a2eb9cb97a0aea6172e9d1893"
 "icon-pack/icons/ic_mana_accessibility@3x.png" = "765e58a1d4e7da7ba063d197e11e01bc161e2fb0af67a70d2ba7f539bbf25071"
 "icon-pack/icons/ic_mana_achievements@3x.png" = "10dcb7cbd5d33326e5261d13cfe3ceebb35472fa9b16d977ac271946314efb3a"
 "icon-pack/icons/ic_mana_activities@3x.png" = "dda1b1fc2219232cc6d829c40912fe2b08cc6233bb4c75df0f03a3636d3694f2"
@@ -524,7 +524,7 @@ signature = "HvYkiPT6UFT9D+D0Qk23lih2IVm+RvT9nZRBxMBX91J5s1K69Xg+/c7b+kap4+WopRd
 "icon-pack/icons/ic_mana_x_small@3x.png" = "51a4b56231d0e3969ad301318bac236960cbb970b8d9562152ce4eb8350d8266"
 "icon-pack/icons/ic_mana_x_small_bold@3x.png" = "aa807b0a0128c286488c559ae2d9677d5d770f0402dd7a8b6caf076fd766a662"
 "icon-pack/manifest.toml" = "fdc975b3e279d6a1d761484f78b976c1ecaf2c20aa49b11ce061ff691b23b359"
-"manifest.toml" = "d838d320b7c1fcf5befbd76caded7b03a9fe4733c466d099e873159579e60350"
+"manifest.toml" = "0f7082b519a8f5494d188b75aac4f2701744e39874dc71f945d31d36a5a01768"
 "sound-pack/manifest.toml" = "94cf3a51e623a36006a2036db0184cef2510c4b50791d60fd99bea5aacaed8de"
 "sound-pack/sounds/call_ringing.m4a" = "14f6c928d296793e36e8f44af09d385babe185330a30c63c29fa59c5fe0113b3"
 "sound-pack/sounds/deafen.m4a" = "05714a967993b72c8167543108252018836367547d10367f57586fbdad0e851f"

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use serde_json::{Value, json};
 
 use crate::app::forwarded_notifications;
+use crate::lua::host::rooms;
 use crate::plugins::bundles::is_part;
 use crate::plugins::listing_texts;
 use crate::plugins::marketplace::InstallStatus;
@@ -26,7 +27,7 @@ const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 
-const TARGETED_ROUTES: [&str; 10] = [
+const TARGETED_ROUTES: [&str; 11] = [
     PLUGIN_ROUTE,
     PLUGIN_SETTINGS_ROUTE,
     PLUGIN_COLOR_ROUTE,
@@ -36,9 +37,11 @@ const TARGETED_ROUTES: [&str; 10] = [
     super::plugin_scope_page::ROUTE,
     super::reviews_page::ROUTE,
     super::review_page::ROUTE,
+    super::tweaks_page::PART_ROUTE,
     super::listing_page::ROUTE,
 ];
 
+const LEAVE_ROOM: &str = "leave-room.";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
 pub mod addon_install;
@@ -1519,6 +1522,12 @@ fn plugin_page(identifier: &str) -> Page {
         section(tr("ASTRAL_PERMISSIONS"), permissions),
     ];
 
+    let rooms = room_rows(identifier);
+
+    if !rooms.is_empty() {
+        sections.insert(1, section(tr("ASTRAL_ROOMS"), rooms));
+    }
+
     if !manage.is_empty() {
         sections.push(section(tr("ASTRAL_MANAGE"), manage));
     }
@@ -1527,6 +1536,32 @@ fn plugin_page(identifier: &str) -> Page {
     result.header = Some(plugin_header(&plugin));
 
     result
+}
+
+#[optimize(size)]
+fn room_rows(identifier: &str) -> Vec<Row> {
+    rooms::listed(identifier)
+        .into_iter()
+        .map(|room| {
+            let members = tr_with(
+                "ASTRAL_ROOM_MEMBERS",
+                &[("count", room.members.to_string())],
+            );
+
+            row(
+                &format!("room.{}", room.request),
+                &room.name,
+                "res://ic_mana_group",
+                ROW_INFO,
+            )
+            .subtitle(members)
+            .button(
+                format!("{LEAVE_ROOM}{}", room.request),
+                tr("ASTRAL_ROOM_LEAVE"),
+                true,
+            )
+        })
+        .collect()
 }
 
 #[optimize(size)]
@@ -2169,6 +2204,8 @@ fn theme_rows(state: &Value) -> Vec<Row> {
         );
     }
 
+    rows.push(super::tweaks_page::open_row());
+
     rows
 }
 
@@ -2350,6 +2387,7 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
             None
         }
         super::theme_editor_page::OPEN_KEY => Some(super::theme_editor_page::ROUTE.into()),
+        super::tweaks_page::ROUTE => Some(super::tweaks_page::ROUTE.into()),
         _ => None,
     }
 }
@@ -3768,6 +3806,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
 
     if key == "switch.enabled" || key == "retry" {
         toggle_enabled(identifier, &plugin);
+    } else if let Some(room) = key.strip_prefix(LEAVE_ROOM) {
+        room.parse().map(rooms::leave_room).ok();
     } else if let Some(setting_key) = key.strip_prefix("switch.setting.") {
         for entry in array(&plugin, "switches")
             .iter()
@@ -4063,6 +4103,10 @@ pub fn model(route: &str) -> Page {
         return super::review_page::model(target);
     }
 
+    if let Some(part) = route.strip_prefix(super::tweaks_page::PART_ROUTE) {
+        return super::tweaks_page::part(part);
+    }
+
     if let Some(target) = route.strip_prefix(super::listing_page::ROUTE) {
         return super::listing_page::model(target);
     }
@@ -4082,6 +4126,9 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         super::reported_reviews_page::ROUTE => super::reported_reviews_page::model,
         super::theme_editor_page::ROUTE => super::theme_editor_page::model,
         super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours,
+        super::tweaks_page::ROUTE => super::tweaks_page::model,
+        super::tweaks_page::PARTS_ROUTE => super::tweaks_page::parts,
+        super::tweaks_page::EDIT_ROUTE => super::tweaks_page::edit,
         "crashes" => crashes_page,
         permissions::ROUTE => permissions::model,
         following::ROUTE => following::model,
@@ -4191,6 +4238,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     .contains(&route)
     {
         return super::theme_editor_page::action(key, &changed);
+    }
+
+    if route.starts_with(super::tweaks_page::ROUTE) {
+        return super::tweaks_page::action(key, &changed);
     }
 
     if let Some(name) = key.strip_prefix(commands::RUN) {

@@ -451,6 +451,11 @@ fn set_setting(store: &str, key: &str, value: Option<&Value>) -> bool {
     }
 
     super::local::put(&bucket, &path, value.cloned());
+
+    if store == CORE_BUCKET && key == crate::app::tweaks::SETTING {
+        crate::app::state::app().map(crate::app::tweaks::apply);
+    }
+
     true
 }
 

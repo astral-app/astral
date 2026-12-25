@@ -1789,6 +1789,17 @@ impl Parser<'_> {
             let close = self.anonymous();
             kids.add(open).add(close);
         }
+
+        self.list_marks(kids);
+    }
+
+    /// `[]` after a type, once for every list around it.
+    fn list_marks(&mut self, kids: &mut Kids) {
+        while self.is("[") && self.is_at(1, "]") {
+            let open = self.anonymous();
+            let close = self.anonymous();
+            kids.add(open).add(close);
+        }
     }
 
     /// `{ name: string, age: number }`.

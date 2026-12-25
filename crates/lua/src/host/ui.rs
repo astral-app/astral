@@ -205,6 +205,21 @@ pub fn format_number(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+pub fn fold_text(lua: &mut Lua) -> Outcome {
+    let text = lua.check_text(1)?;
+    lua.push_str(&crate::support::text_order::fold(&text));
+
+    Ok(1)
+}
+
+pub fn compare_text(lua: &mut Lua) -> Outcome {
+    let (left, right) = (lua.check_text(1)?, lua.check_text(2)?);
+    let order = crate::support::text_order::compare(&display_language(), &left, &right);
+    lua.push_integer(order as i64);
+
+    Ok(1)
+}
+
 pub fn format_date(lua: &mut Lua) -> Outcome {
     use crate::support::locale_format::DateLength;
 

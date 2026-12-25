@@ -256,7 +256,7 @@ mod tests {
             ("export type A = string", "'export' before a type"),
             ("local a: (string | int)? = 1", "'()' in a type"),
         ] {
-            assert_eq!(newest_syntax(source), Some(("0.27.0", name)), "{source}");
+            assert_eq!(newest_syntax(source), Some(("0.28.0", name)), "{source}");
         }
 
         for (source, name) in [

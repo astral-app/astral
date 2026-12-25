@@ -5,9 +5,10 @@ local fn arrives(content, reply)
 	return phone.received(message.id) != nil, message.id
 end
 
-phone.set("keywords", "spoiler\nfree nitro")
+phone.set("keywords", "spoiler\nfree nitro\nпривет")
 assert(not arrives("A SPOILER ahead"), "a hidden word hides the message")
 assert(not arrives("join free nitro now"), "a hidden phrase hides the message")
+assert(not arrives("ПРИВЕТ всем"), "capitals do not matter in any alphabet")
 assert(arrives("ordinary message"), "ordinary messages arrive")
 
 phone.act({ kind = "tie", user = friend, tie = "blocked" })

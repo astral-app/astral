@@ -2,7 +2,12 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.66.0"
 published = "0.66.0"
-sequence = 119
+sequence = 121
+
+[astral.languages]
+de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
+es-ES = "4f881d54a10cd1917d3cfe1faee62ca02a7ce96bd18e5a862d3de89a5d6bc981"
+fr = "b0cdc578ea9d56292ad9450053d29a6347e8fb4a7398f63e6344f8e671efbab4"
 
 [compatibility]
 passive = []
@@ -17,11 +22,19 @@ icon = "GifIcon"
 permissions = ["media.save", "network", "discord.messages", "discord.messages.content"]
 base = "plugins/astral.fix-gif-download/"
 added = 1795596831
-updated = 1798029399
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.2.0"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/fix-gif-download"
+base = "plugins/astral.fix-gif-download@0.0.6/"
+permissions = ["media.save", "network", "discord.messages", "discord.messages.content"]
 
 [[plugins.previous]]
 version = "0.0.3"
@@ -200,7 +213,7 @@ permissions = [
 ]
 base = "plugins/astral.reviewdb/"
 added = 1795585773
-updated = 1798130093
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
@@ -381,7 +394,7 @@ icon = "MusicIcon"
 permissions = ["events.gateway", "messages.local", "net.discord", "network"]
 base = "plugins/astral.music-previews/"
 added = 1796471300
-updated = 1798200774
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
@@ -516,11 +529,29 @@ permissions = [
 ]
 base = "plugins/astral.dictionary/"
 added = 1796473088
-updated = 1798204580
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.1.40"
+commit = "e6d827b8ccd7da4b3ad762ce56e8010355bddbbe"
+folder = "packages/addons/plugins/dictionary"
+base = "plugins/astral.dictionary@0.0.6/"
+permissions = [
+	"audio",
+	"commands",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.message_actions",
+	"ui.dialogs",
+	"ui.toasts",
+]
 
 [[plugins]]
 id = "astral.local-notifications"
@@ -599,7 +630,7 @@ permissions = [
 ]
 base = "plugins/astral.preview-message/"
 added = 1795583376
-updated = 1798140624
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -676,7 +707,7 @@ permissions = [
 ]
 base = "plugins/astral.message-link-embeds/"
 added = 1795583376
-updated = 1798200774
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -746,7 +777,7 @@ icon = "ReactionIcon"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 base = "plugins/astral.gif-provider-switcher/"
 added = 1795583376
-updated = 1798106197
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
@@ -810,7 +841,7 @@ icon = "UserCircleIcon"
 permissions = ["network", "discord.api"]
 base = "plugins/astral.pronoundb/"
 added = 1795583376
-updated = 1798092226
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -898,7 +929,7 @@ permissions = [
 ]
 base = "plugins/astral.message-logger/"
 added = 1795582586
-updated = 1798198999
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -1092,18 +1123,26 @@ permissions = ["discord.messages", "events.gateway", "ui.toasts"]
 [[plugins]]
 id = "astral.new-member-sprout"
 name = "New Member Sprout"
-version = "0.0.6"
-min_api_version = "0.27.0"
+version = "0.0.7"
+min_api_version = "0.28.0"
 description = "Shows desktop's new member sprout beside people who joined the server in the last week, with its tooltip."
 icon = "UserPlusIcon"
 permissions = ["discord.guilds", "discord.members", "discord.messages", "ui.toasts"]
 base = "plugins/astral.new-member-sprout/"
 added = 1795548873
-updated = 1797340890
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.0.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/new-member-sprout"
+base = "plugins/astral.new-member-sprout@0.0.5/"
+permissions = ["discord.guilds", "discord.members", "discord.messages", "ui.toasts"]
 
 [[plugins]]
 id = "astral.force-owner-crown"
@@ -1370,8 +1409,8 @@ permissions = ["events.messages", "ui.haptics", "discord.guilds", "discord.relat
 [[plugins]]
 id = "astral.enhanced-blocking"
 name = "Enhanced Blocking"
-version = "0.0.14"
-min_api_version = "0.21.0"
+version = "0.0.16"
+min_api_version = "0.28.0"
 description = "Hides messages by user, keyword or reply author, including people you blocked, edits and messages already loaded."
 icon = "EyeSlashIcon"
 permissions = [
@@ -1385,11 +1424,27 @@ permissions = [
 ]
 base = "plugins/astral.enhanced-blocking/"
 added = 1795450153
-updated = 1798203817
+updated = 1798208209
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.14"
+min_api_version = "0.21.0"
+commit = "0d4c275805187b2c3ced5543d657335bbaf9c8e9"
+folder = "packages/addons/plugins/enhanced-blocking"
+base = "plugins/astral.enhanced-blocking@0.0.14/"
+permissions = [
+	"events.messages.filter",
+	"ui.patch",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.relationships",
+	"net.discord",
+	"events.gateway",
+]
 
 [[plugins.previous]]
 version = "0.0.11"
@@ -1413,22 +1468,6 @@ min_api_version = "0.1.57"
 commit = "6bea57ad6662ef537a82354244b4ee621e225929"
 folder = "packages/addons/plugins/enhanced-blocking"
 base = "plugins/astral.enhanced-blocking@0.0.9/"
-permissions = [
-	"events.messages.filter",
-	"ui.patch",
-	"discord.messages",
-	"discord.messages.content",
-	"discord.relationships",
-	"net.discord",
-	"events.gateway",
-]
-
-[[plugins.previous]]
-version = "0.0.8"
-min_api_version = "0.1.55"
-commit = "3c86cfdcbcf861346e9724e6f5b6523a7f0db85e"
-folder = "packages/addons/plugins/enhanced-blocking"
-base = "plugins/astral.enhanced-blocking@0.0.8/"
 permissions = [
 	"events.messages.filter",
 	"ui.patch",
@@ -1484,11 +1523,30 @@ permissions = [
 ]
 base = "plugins/astral.translate/"
 added = 1795504260
-updated = 1798185026
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.13"
+min_api_version = "0.2.0"
+commit = "03b946b8675ef1264ae3091734528c5f071d1768"
+folder = "packages/addons/plugins/translate"
+base = "plugins/astral.translate@0.0.13/"
+permissions = [
+	"secrets",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.clipboard",
+	"messages.display",
+	"ui.message_actions",
+	"ui.toasts",
+	"ui.web_auth",
+]
 
 [[plugins.previous]]
 version = "0.0.12"
@@ -1517,24 +1575,6 @@ folder = "packages/addons/plugins/translate"
 base = "plugins/astral.translate@0.0.7/"
 permissions = [
 	"secrets",
-	"discord.messages",
-	"discord.messages.content",
-	"network",
-	"storage",
-	"ui.clipboard",
-	"messages.display",
-	"ui.message_actions",
-	"ui.toasts",
-	"ui.web_auth",
-]
-
-[[plugins.previous]]
-version = "0.0.6"
-min_api_version = "0.0.0"
-commit = "8ad30772e2a3be12ef492c6364ecf8f4721f306f"
-folder = "packages/addons/plugins/translate"
-base = "plugins/astral.translate@0.0.6/"
-permissions = [
 	"discord.messages",
 	"discord.messages.content",
 	"network",
@@ -1586,7 +1626,7 @@ permissions = [
 ]
 base = "plugins/astral.more-user-tags/"
 added = 1795314027
-updated = 1797340890
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -1766,11 +1806,19 @@ icon = "ReactionIcon"
 permissions = ["discord.api", "discord.messages", "events.gateway", "ui.insert"]
 base = "plugins/astral.reaction-avatars/"
 added = 1795390268
-updated = 1798173301
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.8"
+min_api_version = "0.2.0"
+commit = "506b59427a36ad9171eea5f0216f93629c0b4b08"
+folder = "packages/addons/plugins/reaction-avatars"
+base = "plugins/astral.reaction-avatars@0.0.8/"
+permissions = ["discord.api", "discord.messages", "events.gateway", "ui.insert"]
 
 [[plugins.previous]]
 version = "0.0.4"
@@ -1934,8 +1982,8 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.11"
-min_api_version = "0.26.0"
+version = "0.0.13"
+min_api_version = "0.28.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
 permissions = [
@@ -1955,11 +2003,33 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798189656
+updated = 1798208209
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.11"
+min_api_version = "0.26.0"
+commit = "272aad76752b3f6b80753176839478886238f405"
+folder = "packages/addons/plugins/expression-tools"
+base = "plugins/astral.expression-tools@0.0.11/"
+permissions = [
+	"discord.api",
+	"ui.insert",
+	"ui.patch",
+	"ui.clipboard",
+	"ui.toasts",
+	"ui.dialogs",
+	"discord.messages",
+	"discord.guilds",
+	"discord.permissions",
+	"network",
+	"media.offer",
+	"ui.press",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.10"
@@ -2083,7 +2153,7 @@ permissions = [
 ]
 base = "plugins/astral.shiki-codeblocks/"
 added = 1795617631
-updated = 1798029399
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -2131,7 +2201,7 @@ icon = "TextIcon"
 permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
 base = "plugins/astral.character-counter/"
 added = 1796176113
-updated = 1797169087
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -2164,18 +2234,26 @@ permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
 [[plugins]]
 id = "astral.show-timeout-duration"
 name = "Show Timeout Duration"
-version = "0.0.5"
-min_api_version = "0.27.0"
+version = "0.0.6"
+min_api_version = "0.28.0"
 description = "Shows how much longer a user's timeout will last."
 icon = "TimerIcon"
 permissions = ["discord.members", "ui.toasts"]
 base = "plugins/astral.show-timeout-duration/"
 added = 1796176967
-updated = 1798173301
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.4"
+min_api_version = "0.0.0"
+commit = "506b59427a36ad9171eea5f0216f93629c0b4b08"
+folder = "packages/addons/plugins/show-timeout-duration"
+base = "plugins/astral.show-timeout-duration@0.0.4/"
+permissions = ["discord.members", "ui.toasts"]
 
 [[plugins]]
 id = "astral.platform-indicators"
@@ -2187,7 +2265,7 @@ icon = "LaptopPhoneIcon"
 permissions = ["events.gateway", "ui.insert"]
 base = "plugins/astral.platform-indicators/"
 added = 1796179025
-updated = 1798106197
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -2304,11 +2382,19 @@ icon = "MusicIcon"
 permissions = ["network", "ui.navigate"]
 base = "plugins/astral.song-link-converter/"
 added = 1796184443
-updated = 1798200774
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.1.17"
+commit = "98e885931d18e94c31d90f0c1e845c1f7c479d07"
+folder = "packages/addons/plugins/song-link-converter"
+base = "plugins/astral.song-link-converter@0.0.5/"
+permissions = ["network", "ui.navigate"]
 
 [[plugins]]
 id = "astral.stream-codec-selector"
@@ -2442,18 +2528,26 @@ permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
 [[plugins]]
 id = "astral.gif-collections"
 name = "GIF Collections"
-version = "0.0.7"
-min_api_version = "0.1.42"
+version = "0.0.9"
+min_api_version = "0.28.0"
 description = "Sort GIFs into your own collections and open them from the GIF picker."
 icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 base = "plugins/astral.gif-collections/"
 added = 1796213705
-updated = 1798200774
+updated = 1798208209
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.7"
+min_api_version = "0.1.42"
+commit = "98e885931d18e94c31d90f0c1e845c1f7c479d07"
+folder = "packages/addons/plugins/gif-collections"
+base = "plugins/astral.gif-collections@0.0.7/"
+permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 
 [[plugins.previous]]
 version = "0.0.5"
@@ -2497,7 +2591,7 @@ icon = "UserPlusIcon"
 permissions = ["events.gateway", "ui.patch"]
 base = "plugins/astral.better-status-indicators/"
 added = 1797030606
-updated = 1798200774
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -2593,18 +2687,26 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.hide-unusable-expressions"
 name = "Hide Unusable Expressions"
-version = "0.0.8"
-min_api_version = "0.2.0"
+version = "0.0.10"
+min_api_version = "0.28.0"
 description = "Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked."
 icon = "ReactionIcon"
 permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
 base = "plugins/astral.hide-unusable-expressions/"
 added = 1796219296
-updated = 1798200774
+updated = 1798208209
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.8"
+min_api_version = "0.2.0"
+commit = "98e885931d18e94c31d90f0c1e845c1f7c479d07"
+folder = "packages/addons/plugins/hide-unusable-expressions"
+base = "plugins/astral.hide-unusable-expressions@0.0.8/"
+permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
 
 [[plugins.previous]]
 version = "0.0.5"
@@ -2798,7 +2900,7 @@ icon = "BellIcon"
 permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.gateway"]
 base = "plugins/astral.no-pending-count/"
 added = 1796568778
-updated = 1798203817
+updated = 1798208004
 
 [[plugins.authors]]
 name = "adrian"
@@ -2823,8 +2925,8 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.8"
-min_api_version = "0.27.0"
+version = "0.1.9"
+min_api_version = "0.28.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
 permissions = [
@@ -2838,11 +2940,27 @@ permissions = [
 ]
 base = "plugins/astral.send-timestamps/"
 added = 1796569475
-updated = 1798202590
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.7"
+min_api_version = "0.26.0"
+commit = "9d31fb3b863ce8c62cdd08e30f17bce040acd05c"
+folder = "packages/addons/plugins/send-timestamps"
+base = "plugins/astral.send-timestamps@0.1.7/"
+permissions = [
+	"discord.messages.send",
+	"commands",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.composer",
+	"ui.clipboard",
+	"ui.toasts",
+]
 
 [[plugins.previous]]
 version = "0.1.5"
@@ -2866,22 +2984,6 @@ min_api_version = "0.1.51"
 commit = "5206b37ed2c51bf93d7a9a6a2880128ac185e32c"
 folder = "packages/addons/plugins/send-timestamps"
 base = "plugins/astral.send-timestamps@0.1.3/"
-permissions = [
-	"discord.messages.send",
-	"commands",
-	"ui.insert",
-	"ui.dialogs",
-	"ui.composer",
-	"ui.clipboard",
-	"ui.toasts",
-]
-
-[[plugins.previous]]
-version = "0.1.2"
-min_api_version = "0.1.50"
-commit = "01ab1270754254323cfe8bdfb65a925f6c1868ed"
-folder = "packages/addons/plugins/send-timestamps"
-base = "plugins/astral.send-timestamps@0.1.2/"
 permissions = [
 	"discord.messages.send",
 	"commands",
@@ -3229,11 +3331,19 @@ icon = "MusicIcon"
 permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 base = "plugins/astral.music-rich-presence/"
 added = 1796462387
-updated = 1798029399
+updated = 1798208023
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.2.0"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/music-rich-presence"
+base = "plugins/astral.music-rich-presence@0.0.6/"
+permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 
 [[plugins.previous]]
 version = "0.0.2"
@@ -3493,7 +3603,7 @@ version = "0.0.3"
 description = "Discord's text in Avenir Next, the geometric sans built into iOS."
 base = "font-packs/avenir-next/"
 added = 1795810192
-updated = 1796751263
+updated = 1798206743
 
 [[font-packs.authors]]
 name = "adrian"
@@ -3519,7 +3629,7 @@ version = "0.0.2"
 description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
 base = "bundles/campfire/"
 added = 1798135873
-updated = 1798135873
+updated = 1798206743
 
 [[bundles.authors]]
 name = "adrian"
@@ -3532,7 +3642,7 @@ version = "0.0.4"
 description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
 base = "bundles/fair-dinkum/"
 added = 1798141794
-updated = 1798144142
+updated = 1798206743
 
 [[bundles.authors]]
 name = "adrian"
@@ -3545,7 +3655,7 @@ version = "0.0.2"
 description = "Discord as a medieval manuscript: parchment and ink, gold-leaf headings, a pigeon to carry thy messages, a portcullis on locked channels, a dungeon for the muted and heralds for thy callers."
 base = "bundles/hear-ye/"
 added = 1798166702
-updated = 1798166702
+updated = 1798206743
 
 [[bundles.authors]]
 name = "adrian"
@@ -3558,7 +3668,7 @@ version = "0.0.2"
 description = "Discord on an 8-bit handheld: four shades of green, pixel icons and emoji, a chunky pixel font, a level-up jingle for messages and a boss battle when the phone rings."
 base = "bundles/save-point/"
 added = 1798169542
-updated = 1798169542
+updated = 1798206743
 
 [[bundles.authors]]
 name = "adrian"
