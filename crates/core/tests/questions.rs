@@ -1,31 +1,9 @@
 use std::sync::{Arc, Mutex};
 
-use astral_core::app::host::{self, Bridge, Reply, Request};
-use astral_core::app::{complete_confirm, questions};
-use serde_json::{Value, json};
+use astral_core::app::{complete_confirm, host, questions};
+use serde_json::json;
 
-#[derive(Default)]
-struct AskingBridge {
-    shown: Mutex<Vec<(u64, String)>>,
-}
-
-impl Bridge for AskingBridge {
-    fn deliver(&self, _: &[u8]) {}
-
-    fn request(&self, request: Request) -> Reply {
-        let Request::Confirm { request, spec } = request else {
-            return Reply::Unsupported;
-        };
-
-        let spec: Value = serde_json::from_str(spec).expect("question");
-        let title = spec["title"].as_str().unwrap_or_default().to_owned();
-        let known = title != "Unknown";
-        self.shown.lock().expect("shown").push((request, title));
-        Reply::Flag(known)
-    }
-
-    fn log(&self, _: &str) {}
-}
+use crate::support::AskingBridge;
 
 #[test]
 fn every_question_hears_only_its_own_answer() {
@@ -40,14 +18,7 @@ fn every_question_hears_only_its_own_answer() {
         });
     }
 
-    let number = |title: &str| {
-        let shown = bridge.shown.lock().expect("shown");
-        shown
-            .iter()
-            .find(|(_, shown)| shown == title)
-            .expect("shown")
-            .0
-    };
+    let number = |title: &str| bridge.asked(title).expect("shown");
 
     complete_confirm(number("Install"), true);
     complete_confirm(number("Install"), false);
