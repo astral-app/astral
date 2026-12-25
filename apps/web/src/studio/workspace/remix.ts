@@ -1,4 +1,5 @@
 import { addonsIn, type AddonContent, type AddonFile } from './addon-files';
+import { copiedDetails, detailsIn } from './plugin-details';
 import { pluginFiles } from './plugin-files';
 
 const CATALOG = import.meta.env.DEV ? 'https://astral.llc/catalog/' : '/catalog/';
@@ -43,7 +44,14 @@ export async function loadRemix(id: string): Promise<AddonContent | undefined> {
 		return addonsIn(await catalogFiles(remix.base, remix.files), remix.name)[0];
 	}
 
-	return { ...remix, files: [], modules: pluginFiles(remix.modules) };
+	const { manifest, ...text } = remix;
+
+	return {
+		...text,
+		files: [],
+		modules: pluginFiles(remix.modules),
+		...(manifest ? { details: copiedDetails(detailsIn(manifest)) } : {}),
+	};
 }
 
 /**

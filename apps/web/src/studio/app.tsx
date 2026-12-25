@@ -904,6 +904,7 @@ export function StudioApp() {
 			<DetailsDialog
 				open={detailsOpen()}
 				onOpenChange={setDetailsOpen}
+				session={session}
 				studio={studio}
 				workspace={workspace}
 			/>

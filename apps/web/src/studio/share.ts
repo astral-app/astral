@@ -4,6 +4,7 @@ import { PART_KINDS, type PartKind } from '~/studio/builders/bundle-parts';
 import type { Positions } from './flow/scene';
 import type { PartContents } from './workspace/addon-files';
 import { fromBase64, toBase64 } from './workspace/pack-store';
+import { detailsFrom, type PluginDetails } from './workspace/plugin-details';
 import { pluginFiles, type PluginFiles } from './workspace/plugin-files';
 
 export type Shared = {
@@ -11,6 +12,8 @@ export type Shared = {
 	source: string;
 	/** A plugin's files beside its main.lua. */
 	modules?: PluginFiles;
+	/** What a plugin's manifest says beside its name, authors and code. */
+	details?: PluginDetails;
 	kind?: AddonKind;
 	positions?: Positions;
 	/** What a bundle's parts hold, their files in base64. */
@@ -113,8 +116,14 @@ export function sharedParts(shared: SharedParts = {}): PartContents {
  * @returns The key.
  */
 export async function sharedDisk(shared: Shared): Promise<string> {
-	const { kind = 'plugin', title, source, modules = {} } = shared;
-	const text = JSON.stringify([kind, title, source, Object.entries(modules).sort()]);
+	const { kind = 'plugin', title, source, modules = {}, details } = shared;
+	const text = JSON.stringify([
+		kind,
+		title,
+		source,
+		Object.entries(modules).sort(),
+		...(details ? [details] : []),
+	]);
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
 
 	return `shared:${toBase64Url(new Uint8Array(digest))}`;
@@ -162,7 +171,11 @@ export async function readShared(hash = location.hash): Promise<Shared | undefin
 		const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
 
 		return isShared<Shared>(parsed)
-			? { ...parsed, modules: pluginFiles(parsed.modules) }
+			? {
+					...parsed,
+					modules: pluginFiles(parsed.modules),
+					details: detailsFrom(parsed.details),
+				}
 			: undefined;
 	} catch {
 		return undefined;

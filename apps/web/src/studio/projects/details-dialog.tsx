@@ -7,16 +7,19 @@ import {
 } from '@ui-sdk/solid/dialog';
 import { For, Show } from 'solid-js';
 
+import type { Session } from '~/studio/session';
 import type { Studio } from '~/studio/studio';
 import { edit, type Editable } from '~/studio/builders/editable';
 import type { Workspace } from '~/studio/workspace/workspace';
 
 import { draftKind } from './actions';
 import { kindEntry } from './kinds';
+import { PluginFields } from './plugin-fields';
 
 type DetailsDialogProps = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	session: Session;
 	studio: Studio;
 	workspace: Workspace;
 };
@@ -28,7 +31,7 @@ const FIELDS: { key: TextKey; label: string }[] = [
 ];
 
 /**
- * The open addon's name, project, and a theme's or pack's version and description.
+ * The open addon's name, project, and what its manifest says about it.
  * @param props Whether it's open, and the studio and workspace it edits.
  * @returns The dialog.
  */
@@ -91,6 +94,9 @@ export function DetailsDialog(props: DetailsDialogProps) {
 							)}
 						</Show>
 					</label>
+					<Show when={props.studio.mode === 'plugin'}>
+						<PluginFields session={props.session} title={props.workspace.title} />
+					</Show>
 					<Show when={addon()}>
 						{(current) => (
 							<For each={FIELDS}>

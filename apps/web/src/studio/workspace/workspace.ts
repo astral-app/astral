@@ -41,7 +41,14 @@ import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
 import { History, versionText, type VersionContent } from './history';
 import { erasePackFiles, hearPackFiles, readPackFiles, writePackFiles } from './pack-store';
-import { MAIN_FILE, pathProblem, pluginFiles } from './plugin-files';
+import {
+	copiedDetails,
+	creditedAuthors,
+	detailsBeyond,
+	type PluginDetails,
+	type PluginNeeds,
+} from './plugin-details';
+import { MAIN_FILE, pathProblem, pluginCode, pluginFiles } from './plugin-files';
 import {
 	kindOf,
 	Projects,
@@ -139,7 +146,9 @@ export class Workspace {
 		private session: Session,
 		private studio: Studio,
 		private framed = false,
-	) {}
+	) {
+		session.signedIn = () => this.author;
+	}
 
 	/** @returns True while the sidebar shows the projects. */
 	get sidebar(): boolean {
@@ -187,7 +196,7 @@ export class Workspace {
 
 		return isVisual(kind)
 			? `${kind}:${this.studio.signature(kind)}`
-			: `${kind}:${this.session.source}${JSON.stringify([this.session.files, this.session.flowPositions])}`;
+			: `${kind}:${this.session.source}${JSON.stringify([this.session.files, this.session.flowPositions, this.session.details])}`;
 	}
 
 	/** @returns True when the editor has edits not saved yet. */
@@ -209,9 +218,21 @@ export class Workspace {
 		return versionText(this.content());
 	}
 
-	/** @returns The authors the open addon credits besides its user. */
+	/** @returns The authors the open addon credits, whoever is signed in included. */
 	get authors(): Author[] {
-		return this.content().authors ?? [];
+		return creditedAuthors(this.content().authors, this.author);
+	}
+
+	/** @returns What the open plugin's manifest says beside its name, authors and code. */
+	get details(): PluginDetails {
+		return this.session.details;
+	}
+
+	/** @returns Whoever is signed in, as an addon's author. */
+	get author(): Author | undefined {
+		const { account } = this.cloud;
+
+		return account ? { name: account.name, id: account.id } : undefined;
 	}
 
 	async start() {
@@ -292,7 +313,7 @@ export class Workspace {
 			this.studio.wear(kind, { ...addon, files });
 			flush();
 		} else {
-			this.session.takeNewer(addon.source, addon.modules, addon.positions);
+			this.session.takeNewer(addon.source, addon.modules, addon.positions, addon.details);
 		}
 
 		this.markSaved();
@@ -375,6 +396,7 @@ export class Workspace {
 			source: shared.source,
 			files: [],
 			modules: shared.modules,
+			details: shared.details,
 			positions: shared.positions,
 			...(shared.kind === 'bundle' ? { contents: sharedParts(shared.contents) } : {}),
 		};
@@ -466,6 +488,7 @@ export class Workspace {
 				content.authors,
 				disk,
 				content.modules,
+				content.details,
 			);
 		}
 
@@ -543,6 +566,7 @@ export class Workspace {
 					source: this.session.source,
 					files: [],
 					modules: this.session.files,
+					details: this.session.details,
 					positions: this.session.flowPositions,
 					authors: this.session.authors,
 				};
@@ -725,6 +749,9 @@ export class Workspace {
 		const addon = this.projects.addAddon(project, {
 			...content,
 			...(content.kind === 'bundle' ? { parts: parts ?? content.parts ?? {} } : {}),
+			...(content.details
+				? { details: detailsBeyond(content.details, this.needsOf(content)) }
+				: {}),
 			name,
 			source: renamedSource(content.kind, content.source, name),
 			files: content.files.length,
@@ -1195,7 +1222,11 @@ export class Workspace {
 		const content = await this.contentOf(open);
 
 		if (content) {
-			this.store(open.project, { ...content, name: `${content.name} copy` });
+			this.store(open.project, {
+				...content,
+				details: copiedDetails(content.details),
+				name: `${content.name} copy`,
+			});
 		}
 	}
 
@@ -1268,8 +1299,12 @@ export class Workspace {
 	 * What the open plugin's code needs its manifest to say.
 	 * @returns The oldest API version it runs on and its permissions.
 	 */
-	pluginNeeds() {
-		const { code } = this.session;
+	pluginNeeds(): PluginNeeds {
+		return this.needsOf({ source: this.session.source, modules: this.session.files });
+	}
+
+	private needsOf({ source, modules = {} }: Pick<AddonContent, 'source' | 'modules'>) {
+		const code = pluginCode(source, modules);
 
 		return {
 			min_api_version: neededApi(code),
@@ -1279,6 +1314,7 @@ export class Workspace {
 
 	private build(content: AddonContent, options: Omit<BuildOptions, 'permissions'> = {}) {
 		return buildAddon(content, {
+			author: this.author,
 			...options,
 			permissions: (source) => this.session.permissionsOf(source),
 		});
@@ -1387,6 +1423,7 @@ export class Workspace {
 				kind: content.kind,
 				source: content.source,
 				modules: pluginFiles(content.modules),
+				details: content.details,
 				positions: content.positions,
 				...(content.contents ? { contents: shareParts(content.contents) } : {}),
 			}

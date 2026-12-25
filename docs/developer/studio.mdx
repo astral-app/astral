@@ -108,7 +108,7 @@ Your saved projects keep working in a studio that was opened before bundles exis
 - `settings.toml`, its settings
 - `tests/*.lua`, which **Run tests** runs and which are never sent to the phone
 
-**New addon** can start from any plugin, theme, pack or bundle in the marketplace, not only from the examples: search for it under **Start from**. Your copy keeps its authors. Every addon page has **Remix in studio** too. Packs and bundles over 20 MB can't be copied.
+**New addon** can start from any plugin, theme, pack or bundle in the marketplace, not only from the examples: search for it under **Start from**. Your copy keeps its authors, icon, description, version, allowed websites and synced data, and gets an ID of its own. Every addon page has **Remix in studio** too. Packs and bundles over 20 MB can't be copied.
 
 **Undo** and **redo** sit beside **Code** and **Flow** and cover both, along with files you add, rename or delete: `⌘Z` and `⇧⌘Z`, or `Ctrl+Z` and `Ctrl+Y`. The clock next to them lists every change since you opened the plugin; pick one to go back to it.
 
@@ -120,7 +120,7 @@ What other people send carries the fields Discord sends, and the sample files ca
 
 An addon from a share link gets its own storage, named after everything in the link, and its phone stays offline until you choose **Let it go online**.
 
-**Export** downloads the open addon as `<id>.zip`, ready to install. A plugin holds its files and a `manifest.toml` whose permissions and `min_api_version` come from the APIs your code calls. Push it with `astral-dev push`, or unzip it into `packages/addons/plugins/`. **Export project** downloads all of a project's addons in one `.zip`, which **Import** reads back. **Copy share link** puts an addon's files in the URL to share it.
+**Export** downloads the open addon as `<id>.zip`, ready to install. A plugin holds its files and a `manifest.toml` whose permissions and `min_api_version` come from the APIs your code calls. **Details…** sets the rest: version, description, ID, icon, the websites it may reach (`network_hosts`) and the storage it syncs (`synced_storage`). An imported plugin or a copy from the marketplace keeps everything its manifest said. Signed in, you are credited as the author. Push it with `astral-dev push`, or unzip it into `packages/addons/plugins/`. **Export project** downloads all of a project's addons in one `.zip`, which **Import** reads back. **Copy share link** puts an addon's files in the URL to share it.
 
 <Note>
 	To use what the phone can't simulate, push the plugin to a device.
