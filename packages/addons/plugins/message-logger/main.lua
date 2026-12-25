@@ -173,9 +173,9 @@ local fn load_older_log()
 		return
 	end
 	for _, id in ipairs(saved.order or {}) do
-		log.deleted[id] = saved.deleted?[id]
-		log.edits[id] = saved.edits?[id]
-		log.attachments[id] = saved.attachments?[id]
+		log.deleted[id] = saved.deleted and saved.deleted[id]
+		log.edits[id] = saved.edits and saved.edits[id]
+		log.attachments[id] = saved.attachments and saved.attachments[id]
 		log.order[#log.order + 1] = id
 	end
 	if save(log.order) then
