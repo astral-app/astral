@@ -107,6 +107,7 @@ mod name_owners;
 mod network_policy;
 mod notification_log;
 mod panic_anchor;
+mod patch_props;
 mod pattern_locate;
 mod permissions;
 mod phoenix_gate;

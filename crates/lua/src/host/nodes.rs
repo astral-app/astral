@@ -382,7 +382,7 @@ pub unsafe fn astral_lua_patch_node(
 
             if lua.is_table(-1) {
                 let before = crate::host::conflicts::PatchOwners::snapshot(patch);
-                lua.read_node_patch(patch);
+                lua.read_node_patch(unsafe { &*plugin }, patch);
                 owners.note(
                     &before,
                     patch,
@@ -618,6 +618,18 @@ fn note_native_problem(plugin: &Plugin, kind: &str, problem: &str) {
     }
 }
 
+/// The named properties in the table on top of the stack.
+pub fn read_props(plugin: &Plugin, lua: &mut Lua, call: &str) -> Option<serde_json::Value> {
+    if !lua.is_table(-1) {
+        return None;
+    }
+
+    let mut props = lua.to_json(-1, 0).filter(serde_json::Value::is_object)?;
+    super::private_text::keep_drawable(plugin, lua, &mut props, call);
+
+    Some(props)
+}
+
 fn read_native(plugin: &Plugin, lua: &mut Lua, node: &mut AstralInsertNode) -> bool {
     let Some(kind) = field_text(lua, "kind").filter(|kind| valid_native_kind(kind)) else {
         return false;
@@ -626,15 +638,10 @@ fn read_native(plugin: &Plugin, lua: &mut Lua, node: &mut AstralInsertNode) -> b
     write_text(&mut node.native_kind, &kind);
     lua.get_field(-1, "props");
 
-    let props = if lua.is_table(-1) {
-        lua.to_json(-1, 0)
-    } else {
-        None
-    };
-
+    let props = read_props(plugin, lua, "native props");
     lua.set_top(-2);
 
-    if let Some(props) = props.filter(serde_json::Value::is_object) {
+    if let Some(props) = props {
         match NativeProps::new(props) {
             Ok(props) => {
                 if !props.dropped().is_empty() {
