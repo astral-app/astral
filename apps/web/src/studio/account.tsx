@@ -52,9 +52,13 @@ function syncTag(status: CloudStatus): string {
 	return status.kind === 'failed' ? 'sync failed' : 'synced';
 }
 
-/** Why the last sync failed, if it did. */
-function failure(status: CloudStatus): string | undefined {
-	return status.kind === 'failed' ? status.message : undefined;
+/** Why the last sync failed, or what it left out. */
+function trouble(status: CloudStatus): string | undefined {
+	if (status.kind === 'failed') {
+		return status.message;
+	}
+
+	return status.kind === 'synced' ? status.note : undefined;
 }
 
 /**
@@ -182,13 +186,12 @@ export function Account(props: AccountProps) {
 							<Avatar account={account()} class='pg-avatar pg-avatar-lg' />
 							<div class='pg-account-text'>
 								<span class='pg-account-name'>{account().name}</span>
-								<span
-									class='pg-account-status'
-									data-state={cloud().status.kind}
-									title={failure(cloud().status)}
-								>
+								<span class='pg-account-status' data-state={cloud().status.kind}>
 									{syncLabel(cloud().status)}
 								</span>
+								<Show when={trouble(cloud().status)}>
+									{(reason) => <span class='pg-account-trouble'>{reason()}</span>}
+								</Show>
 							</div>
 						</div>
 						<MenuSeparator />

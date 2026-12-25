@@ -3,7 +3,13 @@ import { manifest, slug, type ZipFile } from '~/studio/export';
 import { PART_KINDS, type BundleParts, type PartKind } from '~/studio/builders/bundle-parts';
 import { neededApi, parseToml, stringifyToml, type TomlTable } from '~/studio/engine/tools';
 
-import { creditedAuthors, detailsIn, STUDIO_AUTHOR, type PluginDetails } from './plugin-details';
+import {
+	creditedAuthors,
+	detailsIn,
+	isPlaceholder,
+	mergedAuthors,
+	type PluginDetails,
+} from './plugin-details';
 import { pathProblem, pluginCode, pluginFiles, type PluginFiles } from './plugin-files';
 
 export type AddonFile = { name: string; bytes: Uint8Array<ArrayBuffer> };
@@ -155,7 +161,7 @@ export function buildAddon(content: AddonContent, options: BuildOptions): BuiltA
 		id,
 		name,
 		...(options.description === undefined ? {} : { description: options.description }),
-		authors: creditedAuthors(content.authors, author),
+		authors: creditedAuthors(mergedAuthors(content.authors ?? [], authorsIn(table)), author),
 	});
 	const main = kind === 'theme' ? `${id}.toml` : 'manifest.toml';
 
@@ -210,7 +216,7 @@ function authorsIn(table: TomlTable): Author[] {
 				(author): author is Author =>
 					typeof author?.name === 'string' &&
 					typeof author.id === 'string' &&
-					author.id !== STUDIO_AUTHOR.id,
+					!isPlaceholder(author as Author),
 			)
 		: [];
 }

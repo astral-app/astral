@@ -996,8 +996,10 @@ pub fn set_permission_revoked(plugin: &str, permission: &str, revoked: bool) {
     }
 
     permissions.sort();
-    store(&revoked_permissions_key(plugin), json!(permissions));
-    set_permission_always(plugin, permission, !revoked);
+    store_now([
+        (revoked_permissions_key(plugin), json!(permissions)),
+        always_permission(plugin, permission, !revoked),
+    ]);
 }
 
 fn always_permissions_key(plugin: &str) -> String {
@@ -1013,8 +1015,7 @@ pub fn always_permissions(plugin: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn set_permission_always(plugin: &str, permission: &str, always: bool) {
-    let _held = lock();
+fn always_permission(plugin: &str, permission: &str, always: bool) -> (String, Value) {
     let mut permissions = always_permissions(plugin);
     permissions.retain(|known| known != permission);
 
@@ -1023,7 +1024,13 @@ pub fn set_permission_always(plugin: &str, permission: &str, always: bool) {
     }
 
     permissions.sort();
-    store(&always_permissions_key(plugin), json!(permissions));
+
+    (always_permissions_key(plugin), json!(permissions))
+}
+
+pub fn set_permission_always(plugin: &str, permission: &str, always: bool) {
+    let _held = lock();
+    store_now([always_permission(plugin, permission, always)]);
 }
 
 fn allowed_permissions(package: &Package) -> BTreeSet<Capability> {
@@ -1075,9 +1082,20 @@ pub fn stored_number(key: &str, fallback: f64) -> f64 {
         .unwrap_or(fallback)
 }
 
+/// Keeps a value and saves it shortly, together with others that change until then.
 pub fn store(key: &str, value: Value) {
+    if with_store(false, |store| store.set("plugins", key, value)) {
+        unsafe { crate::support::settings_store::save_soon(host().store as *const _) };
+    }
+}
+
+/// Keeps values and returns once they are saved, for what has to hold even if Discord ends right after.
+fn store_now(values: impl IntoIterator<Item = (String, Value)>) {
     with_store((), |store| {
-        store.set("plugins", key, value);
+        for (key, value) in values {
+            store.set("plugins", &key, value);
+        }
+
         store.save();
     });
 }
@@ -1912,6 +1930,9 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     }
 
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
+    crate::plugins::trace::note_version(unsafe { (*plugin).identifier() }, unsafe {
+        &(*plugin).package.version
+    });
     let prepared = prepare::take(unsafe { (*plugin).identifier() });
     let ready = prepared.is_some();
     let sandbox = prepared.unwrap_or_else(|| {
@@ -2328,7 +2349,12 @@ pub fn scan() {
         let enabled_key = format!("{}.enabled", plugin.identifier());
         let plugin = Box::into_raw(plugin);
         host().plugins.push(plugin);
-        unsafe { (*plugin).enabled = (*plugin).package.library || stored_bool(&enabled_key, true) };
+
+        unsafe {
+            (*plugin).enabled =
+                (*plugin).package.library || (*plugin).internal || stored_bool(&enabled_key, true);
+        }
+
         added.push(plugin);
     }
 
@@ -2445,6 +2471,12 @@ fn start_when_idle(plugins: &[*mut Plugin]) {
     });
 }
 
+/// Lends the settings to what has to be stored before the addons start, such as turning off one that crashed.
+pub fn use_settings(settings: *const AstralSettingsHandle) {
+    let _held = lock();
+    host().store = settings as usize;
+}
+
 pub fn start(
     directories: Vec<String>,
     settings: *const AstralSettingsHandle,
@@ -2542,6 +2574,7 @@ pub fn stop() {
     authorize::reset();
     history_pages::reset();
     message_layers::reset();
+    crate::support::settings_store::flush();
     host.started = false;
     host.store = 0;
     host.directories.clear();
@@ -2833,7 +2866,7 @@ pub fn turn_off_after_crash(identifier: &str) -> bool {
             true
         }
         None => {
-            store(&format!("{identifier}.enabled"), json!(false));
+            store_now([(format!("{identifier}.enabled"), json!(false))]);
             true
         }
     }
@@ -2849,7 +2882,7 @@ fn switch(identifier: &str, enabled: bool) {
     }
 
     unsafe { (*plugin).enabled = enabled };
-    store(&format!("{identifier}.enabled"), json!(enabled));
+    store_now([(format!("{identifier}.enabled"), json!(enabled))]);
 
     if enabled && unsafe { !(*plugin).activates_on_event() } {
         start_plugin(plugin);
@@ -3174,13 +3207,6 @@ fn deliver_network_response(request: u64, result: &Value) {
         _ => String::new(),
     };
 
-    if body.len() <= 64 << 10
-        && !crate::support::json_bounds::nests_too_deeply(body.as_bytes(), 64)
-        && let Ok(parsed) = serde_json::from_str::<Value>(&body)
-    {
-        response["json"] = parsed;
-    }
-
     if let Some(error) = field("error").and_then(Value::as_str) {
         response["error"] = json!(truncated(error, 512));
     }
@@ -3205,6 +3231,8 @@ fn deliver_network_response(request: u64, result: &Value) {
     if lua.push_json_protected(&response, 0) {
         lua.push_str(&body);
         lua.set_field(-2, "body");
+        lua.get_field(lua::REGISTRYINDEX, crate::json::RESPONSE_METATABLE);
+        lua.set_metatable(-2);
     } else {
         let refused = json!({ "ok": false, "status": 0, "error": "response does not fit in the plugin's memory" });
         lua.push_json(&refused, 0);

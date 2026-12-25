@@ -1,6 +1,8 @@
 import { parseToml, stringifyToml, type TomlTable } from '~/studio/engine/tools';
 import { slug, type ZipFile } from '~/studio/export';
 import type { AddonFile } from '~/studio/workspace/addon-files';
+import type { Author } from '~/addons/types';
+import { sourceAuthor, STUDIO_AUTHOR } from '~/studio/workspace/plugin-details';
 
 import { packedFile, type PackedFile } from './icon-pack';
 
@@ -8,6 +10,8 @@ export type EmojiPack = {
 	name: string;
 	version: string;
 	description: string;
+	/** Who drew the pictures. */
+	credit: string;
 	emoji: Record<string, PackedFile>;
 	animated: Record<string, PackedFile>;
 };
@@ -38,6 +42,7 @@ export function emptyEmojiPack(): EmojiPack {
 		name: 'My Emoji',
 		version: '0.0.1',
 		description: 'Made in the astral addon studio.',
+		credit: '',
 		emoji: {},
 		animated: {},
 	};
@@ -92,13 +97,16 @@ function imagesIn(folder: string, files: AddonFile[]): Record<string, PackedFile
  * @returns The pack.
  */
 export function emojiPackFrom(source: string, files: AddonFile[]): EmojiPack {
-	const table = parseToml<Partial<Pick<EmojiPack, 'name' | 'version' | 'description'>>>(source);
+	const table = parseToml<
+		Partial<Pick<EmojiPack, 'name' | 'version' | 'description'>> & { authors?: Author[] }
+	>(source);
 	const empty = emptyEmojiPack();
 
 	return {
 		name: table.name ?? empty.name,
 		version: table.version ?? empty.version,
 		description: table.description ?? empty.description,
+		credit: sourceAuthor(table.authors)?.name ?? '',
 		emoji: imagesIn('emoji/', files),
 		animated: imagesIn('animated/', files),
 	};
@@ -110,7 +118,7 @@ function emojiPackManifest(pack: EmojiPack): string {
 		name: pack.name,
 		description: pack.description,
 		version: pack.version,
-		authors: [{ name: 'you', id: '0' }],
+		authors: [pack.credit ? { name: pack.credit, id: STUDIO_AUTHOR.id } : STUDIO_AUTHOR],
 	};
 
 	return stringifyToml(table);

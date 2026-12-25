@@ -170,12 +170,28 @@ export async function readFile(file: File, type: string): Promise<PackedFile> {
  * @returns The picked files, empty when cancelled.
  */
 export function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
+	return pick((input) => {
+		input.accept = accept;
+		input.multiple = multiple;
+	});
+}
+
+/**
+ * Opens the folder picker.
+ * @returns Every file in the folder, none when it was cancelled.
+ */
+export function pickFolder(): Promise<File[]> {
+	return pick((input) => {
+		input.webkitdirectory = true;
+	});
+}
+
+function pick(prepare: (input: HTMLInputElement) => void): Promise<File[]> {
 	return new Promise((resolve) => {
 		const input = document.createElement('input');
 
 		input.type = 'file';
-		input.accept = accept;
-		input.multiple = multiple;
+		prepare(input);
 		input.addEventListener('change', () => resolve([...(input.files ?? [])]));
 		input.addEventListener('cancel', () => resolve([]));
 		input.click();

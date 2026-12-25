@@ -155,6 +155,34 @@ fn copying_keeps_values_the_new_plugin_already_has() {
 }
 
 #[test]
+fn the_kept_total_matches_what_is_stored() {
+    let path = scratch("total");
+    let storage = Storage::open(&path, 512 << 10);
+    let added_up_again = |plugin: &str| Storage::open(&path, 512 << 10).used(plugin);
+    let large = json!("é".repeat(5000));
+
+    storage.set("a", "ключ", &large);
+    storage.set("a", "plain", &json!("one"));
+    storage.set("a", "plain", &json!("longer than before"));
+    assert_eq!(storage.used("a"), added_up_again("a"));
+    storage.remove("a", "ключ");
+    storage.remove("a", "missing");
+    assert_eq!(
+        storage.used("a"),
+        "plain".len() + r#""longer than before""#.len()
+    );
+    assert_eq!(storage.used("a"), added_up_again("a"));
+    assert_eq!(storage.used("b"), 0);
+    storage.set("b", "own", &json!(1));
+    storage.copy("a", "b");
+    assert_eq!(storage.used("b"), added_up_again("b"));
+    assert!(storage.used("b") > storage.used("a"));
+    storage.remove_all("a");
+    assert_eq!(storage.used("a"), 0);
+    assert_eq!(added_up_again("a"), 0);
+}
+
+#[test]
 fn a_declared_limit_below_the_global_one_is_enforced() {
     let storage = Storage::open(&scratch("declared"), 512 << 10);
     let value = json!("x".repeat(3000));

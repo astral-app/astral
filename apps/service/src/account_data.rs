@@ -6,6 +6,7 @@ use worker::{
 
 use crate::account::{Account, SessionEntry, StoredSession, caller, session_entry, signed_out};
 use crate::api::{self, bearer_token, error, hex_sha256, now_ms};
+use crate::studio_files;
 use crate::sync::before_migration;
 
 const DATABASE: &str = "INSTALLS";
@@ -36,6 +37,12 @@ const READ_PHONE_INSTALLS: &str =
 
 const READ_SYNC_DELETION: &str = "SELECT deleted_at FROM sync_deletions WHERE account_id = ?1";
 
+const READ_STUDIO_FILES: &str =
+    "SELECT hash, size, used_at FROM studio_files WHERE account_id = ?1 ORDER BY used_at";
+
+const READ_STUDIO_SHARES: &str = "SELECT id, document, files, created_at, expires_at FROM studio_shares \
+     WHERE account_id = ?1 ORDER BY created_at";
+
 const DELETE_ACCOUNT: &str = "DELETE FROM accounts WHERE id = ?1";
 
 /// Everything the service holds about one account, as it is stored.
@@ -49,6 +56,8 @@ pub struct Stored {
     pub reviews: Vec<Value>,
     pub reports: Vec<Value>,
     pub phone_installs: Vec<Value>,
+    pub studio_files: Vec<Value>,
+    pub studio_shares: Vec<Value>,
     pub usage: Value,
     pub link: Value,
     pub badges: Value,
@@ -79,8 +88,11 @@ pub fn export(stored: Stored, now: i64) -> Value {
         "reviews": stored.reviews,
         "review_reports": stored.reports,
         "phone_installs": stored.phone_installs,
+        "studio_files": stored.studio_files,
+        "studio_shares": stored.studio_shares,
         "usage": stored.usage,
         "github_login": stored.link["github_login"],
+        "github_id": stored.link["github_id"],
         "badges": stored.badges,
         "support_threads": stored.support_threads,
     })
@@ -138,6 +150,8 @@ async fn read_stored(env: &Env, id: &str, own_hash: &str) -> Result<Stored> {
         reviews: many(&database, READ_REVIEWS, id).await?,
         reports: many(&database, READ_REPORTS, id).await?,
         phone_installs: many(&database, READ_PHONE_INSTALLS, id).await?,
+        studio_files: many(&database, READ_STUDIO_FILES, id).await?,
+        studio_shares: many(&database, READ_STUDIO_SHARES, id).await?,
         usage: one(&database, READ_USAGE, id).await?,
         link: kept(&store, &link).await?,
         badges: kept(&store, &badges).await?,
@@ -147,6 +161,8 @@ async fn read_stored(env: &Env, id: &str, own_hash: &str) -> Result<Stored> {
 
 async fn delete_stored(env: &Env, account: &Account) -> Result<()> {
     let store = env.kv(LINKS)?;
+
+    studio_files::forget_all(env, &account.id).await?;
 
     for key in stored_keys(&account.id) {
         store.delete(&key).await?;

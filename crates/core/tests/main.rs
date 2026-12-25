@@ -22,6 +22,7 @@ mod support;
 
 mod addon_archive;
 mod addon_guards;
+mod addon_room;
 mod addon_targets;
 mod arrange;
 mod background_launch;
@@ -135,6 +136,7 @@ mod scheduled_notifications;
 mod search_rank;
 mod secret_mask;
 mod serde_layout;
+mod session_environment;
 mod settings_layout;
 mod settings_search;
 mod settings_store;

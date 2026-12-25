@@ -1,6 +1,9 @@
 use astral_service::support::{
-    ForumReply, answers, helpers, issue_search, solved_tag, with_thread,
+    ForumReply, MARKABLE_MS, answers, credited, helpers, issue_search, may_be_marked, solved_tag,
+    turn, with_thread,
 };
+
+use std::collections::BTreeSet;
 
 fn reply(author_id: &str, marked_by_owner: bool) -> ForumReply {
     ForumReply {
@@ -70,4 +73,43 @@ fn threads_are_added_once_and_removed_when_no_longer_helped() {
     assert_eq!(threads, ["1", "2"]);
     assert_eq!(with_thread(threads.clone(), "2", true), ["1", "2"]);
     assert_eq!(with_thread(threads, "1", false), ["2"]);
+}
+
+fn names(all: &[&str]) -> BTreeSet<String> {
+    all.iter().map(|&name| name.to_owned()).collect()
+}
+
+#[test]
+fn a_thread_read_in_part_takes_no_credit_away() {
+    let before = names(&["a", "b"]);
+
+    assert_eq!(
+        credited(&before, names(&["c"]), false),
+        names(&["a", "b", "c"])
+    );
+    assert_eq!(credited(&before, names(&["c"]), true), names(&["c"]));
+}
+
+#[test]
+fn an_open_thread_is_read_again_while_an_answer_may_still_be_marked() {
+    let sent_at = 1_462_015_105_796;
+    let last = "175928847299117063";
+
+    assert!(may_be_marked(false, last, sent_at + 1));
+    assert!(!may_be_marked(true, last, sent_at + 1));
+    assert!(!may_be_marked(false, last, sent_at + MARKABLE_MS));
+}
+
+#[test]
+fn every_waiting_thread_gets_its_turn() {
+    let threads = [1, 2, 3, 4, 5];
+    let seen: BTreeSet<i32> = (0..3)
+        .flat_map(|run| turn(&threads, run, 2))
+        .copied()
+        .collect();
+
+    assert_eq!(seen, BTreeSet::from(threads));
+    assert_eq!(turn(&threads, 2, 2).collect::<Vec<_>>(), [&5, &1]);
+    assert_eq!(turn(&threads[..1], 7, 2).count(), 1);
+    assert_eq!(turn::<i32>(&[], 7, 2).count(), 0);
 }

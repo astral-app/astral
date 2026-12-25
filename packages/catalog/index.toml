@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.62.0"
-published = "0.62.0"
-sequence = 102
+version = "0.63.0"
+published = "0.63.0"
+sequence = 104
 
 [compatibility]
 passive = []
@@ -2846,14 +2846,14 @@ permissions = [
 [[plugins]]
 id = "astral.add-attachments"
 name = "Add Attachments"
-version = "0.1.4"
+version = "0.1.5"
 min_api_version = "0.1.27"
 description = "Adds a file to a message you already sent, from its long-press menu."
 icon = "FileIcon"
 permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.add-attachments/"
 added = 1796378340
-updated = 1798029399
+updated = 1798176176
 
 [[plugins.authors]]
 name = "adrian"

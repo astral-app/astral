@@ -180,10 +180,21 @@ impl App {
     }
 
     pub fn set(&self, store: &str, key: &str, value: Value) {
-        if let Some(mut settings) = self.settings() {
-            settings.set(store, key, value);
-            settings.save();
+        let changed = self
+            .settings()
+            .is_some_and(|mut settings| settings.set(store, key, value));
+
+        if changed {
+            unsafe { settings::save_soon(self.settings_handle()) };
         }
+    }
+
+    pub fn remove(&self, store: &str, key: &str) {
+        if let Some(mut settings) = self.settings() {
+            settings.remove(store, key);
+        }
+
+        unsafe { settings::save_soon(self.settings_handle()) };
     }
 
     fn packs_handle(&self) -> *const AstralPacksHandle {

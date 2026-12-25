@@ -2327,7 +2327,8 @@ fn node_insert(work: &Path) {
     assert!(inserted[3].kind == INSERT_NATIVE && inserted[3].parent == 0);
     assert_eq!(c_text(&inserted[3].native_kind), "ring");
     let props: Value =
-        serde_json::from_str(&c_text(&inserted[3].native_props)).expect("native props");
+        serde_json::from_str(inserted[3].native_props.as_ref().expect("props").text())
+            .expect("native props");
     assert_eq!(props, json!({"on": ["press"], "thickness": 3}));
     assert!(
         inserted[0].kind == INSERT_VIEW
@@ -2914,6 +2915,15 @@ fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
     assert!(astral_core::lua::host::turn_off_after_crash(
         "astral.not-loaded-yet"
     ));
+    stop_host();
+
+    let settings = developer_settings(&root);
+    astral_core::lua::host::use_settings(settings);
+    assert!(astral_core::lua::host::turn_off_after_crash(
+        "astral.bystander"
+    ));
+    start_host(&root, settings, None);
+    assert!(!enabled("astral.bystander"));
     stop_host();
 }
 
