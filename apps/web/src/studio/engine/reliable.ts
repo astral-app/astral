@@ -3,6 +3,7 @@ import type { Pluto } from './pluto';
 const PANIC = /panicked at/;
 const PANIC_LINES = 2;
 const INPUT_SHOWN = 200;
+const SPARES = 2;
 
 /** A crash inside the engine: what went wrong, and the input that did it. */
 export class EngineCrash extends Error {
@@ -66,12 +67,12 @@ type Running = { pluto: Pluto; panic: PanicNote };
 export type EngineMaker = (print: (line: string) => void) => Promise<Pluto>;
 
 /**
- * An engine that is thrown away when it crashes. A fresh one, made ahead of time, gets back what the page had told
+ * An engine that is thrown away when it crashes. A fresh one of a few made ahead of time gets back what the page had told
  * the old one, and repeats the call.
  */
 export class ReliableEngine {
 	#current?: Running;
-	#spare?: Running;
+	readonly #spares: Running[] = [];
 	#preparing?: Promise<void>;
 	#restoring = false;
 	readonly #restorers = new Set<() => void>();
@@ -120,7 +121,7 @@ export class ReliableEngine {
 	#again<T>(crash: EngineCrash, use: (pluto: Pluto) => T): T {
 		console.error(crash.message, { input: crash.input });
 
-		if (this.#restoring) {
+		if (this.#restoring || !this.#current) {
 			throw crash;
 		}
 
@@ -133,7 +134,15 @@ export class ReliableEngine {
 		try {
 			return this.#attempt(use);
 		} catch (error) {
-			throw error instanceof Crash ? crash : error;
+			if (!(error instanceof Crash)) {
+				throw error;
+			}
+
+			if (this.#current) {
+				this.#restore();
+			}
+
+			throw crash;
 		}
 	}
 
@@ -151,8 +160,7 @@ export class ReliableEngine {
 				throw error;
 			}
 
-			this.#current = this.#spare;
-			this.#spare = undefined;
+			this.#current = this.#spares.shift();
 			void this.#prepare();
 
 			throw new Crash(running.panic.reason(error));
@@ -194,14 +202,15 @@ export class ReliableEngine {
 		this.#preparing = undefined;
 
 		if (this.#current) {
-			this.#spare = fresh;
-
-			return;
+			this.#spares.push(fresh);
+		} else {
+			this.#current = fresh;
+			this.#restore();
 		}
 
-		this.#current = fresh;
-		this.#restore();
-		void this.#prepare();
+		if (this.#spares.length < SPARES) {
+			void this.#prepare();
+		}
 	}
 
 	async #made(): Promise<Running> {

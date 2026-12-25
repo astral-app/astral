@@ -109,3 +109,13 @@ test('an open file that crashes the engine is not opened again and again', async
 	expect(run('good')).toBe('good');
 	expect(made.length).toBeLessThan(7);
 });
+
+test('after a call that always crashes, the next one works at once and knows the open files', async () => {
+	const { engine, made, run } = await reliable([(input) => (input === 'bad' ? trap() : input)]);
+
+	await Bun.sleep(1);
+	engine.onReplaced(() => void run('open file'));
+	expect(() => run('bad')).toThrow(EngineCrash);
+	expect(run('good')).toBe('good');
+	expect(made[2].known).toEqual(['open file', 'good']);
+});
