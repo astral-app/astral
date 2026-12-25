@@ -140,7 +140,11 @@ fn start_set(plugin: Option<&str>, released: &[&str], choices: &Value) -> Run {
 
 impl Run {
     fn tick(&mut self) {
-        let tick = self.simulator.tick(now_ms());
+        self.tick_at(now_ms());
+    }
+
+    fn tick_at(&mut self, now_ms: f64) {
+        let tick = self.simulator.tick(now_ms);
         self.frames.extend(tick.frames);
         let (loads, effects): (Vec<_>, Vec<_>) = tick
             .effects
@@ -669,9 +673,10 @@ fn a_playing_voice_message_is_drawn_only_when_its_wave_moves_on() {
     let play = run.starting("message.voice.play:");
     run.tap(&play);
     let drawn = run.frames.len();
+    let now = now_ms();
 
     for _ in 0..10 {
-        run.tick();
+        run.tick_at(now);
     }
 
     assert!(run.frames.len() <= drawn + 1);
