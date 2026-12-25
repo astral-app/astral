@@ -19,6 +19,8 @@ use super::ids::parse_id;
 use super::out::{AstralWireBuffer, Out};
 use super::owned_nodes::OwnedNodes;
 use super::properties::{self, AstralWireProperties};
+use super::property_kinds;
+use super::saved_props::{Saved, SavedProps};
 
 pub type NodePatcher = unsafe fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
 
@@ -29,7 +31,7 @@ const ORDER_SLACK: usize = 4;
 const SEEN_CAPACITY: usize = 4096;
 const RAW_CAPACITY: usize = 40;
 const EVENTS_CAPACITY: usize = 512;
-const PATCH_PROPS: usize = Slot::ALL.len();
+const SLOTS: usize = Slot::ALL.len();
 const VOICE_MESSAGE: &[u8] = b"Record Voice Message";
 const COMPOSER_SEND: &[u8] = b"send";
 
@@ -138,7 +140,10 @@ struct Patched {
     identifier: Vec<u8>,
     kind: Vec<u8>,
     applied: u32,
-    originals: [Option<RawProp>; PATCH_PROPS],
+    saved: SavedProps,
+    props: Vec<u16>,
+    awaited: Vec<u16>,
+    originals: [Option<RawProp>; SLOTS],
     see_through: Vec<i32>,
     background: u32,
     cleared: bool,
@@ -1056,6 +1061,9 @@ fn capture_originals(
             break;
         };
 
+        property_kinds::learn(property, tag);
+        patched.saved.store(property, tag, value);
+
         for slot in Slot::ALL {
             if slot.property(properties) == property && value.len() <= slot.capacity() {
                 patched.originals[slot.index()] = Some(RawProp {
@@ -1280,18 +1288,25 @@ fn write_patch(out: &mut Out, id: i32, patched: &mut Patched, patch: &AstralNode
     }
 
     let reordered = reverses(patched.written.as_ref()) != reverses(Some(patch));
-    patched.written = Some(*patch);
+    patched.written = Some(patch.clone());
 
     if reordered {
         put_child_order(out, id, reverses(Some(patch)));
     }
 
+    let restyled = write_slots(out, id, patched, patch);
+    let set = write_props(out, id, patched, patch);
+
+    reordered || restyled || set
+}
+
+fn write_slots(out: &mut Out, id: i32, patched: &mut Patched, patch: &AstralNodePatch) -> bool {
     let properties = properties::current();
     let wanted = slot_mask(patch_fields(patch));
     let touched = wanted | patched.applied;
 
     if touched == 0 {
-        return reordered;
+        return false;
     }
 
     out.update(id, touched.count_ones() as u16);
@@ -1322,6 +1337,162 @@ fn write_patch(out: &mut Out, id: i32, patched: &mut Patched, patch: &AstralNode
     write_see_through(out, patched, patch.fields & PATCH_SEE_THROUGH != 0);
 
     true
+}
+
+fn slot_of(property: u16, properties: &AstralWireProperties) -> Option<Slot> {
+    Slot::ALL
+        .into_iter()
+        .find(|slot| slot.property(properties) == property)
+}
+
+fn chosen_props<'a>(
+    patched: &mut Patched,
+    patch: &'a AstralNodePatch,
+    properties: &AstralWireProperties,
+) -> Vec<(u16, Tag, &'a serde_json::Value)> {
+    let reserved = [properties.accessibility_id, properties.on];
+    let mut chosen = Vec::new();
+    patched.awaited.clear();
+
+    for (name, value) in patch.props.iter().flat_map(|props| props.iter()) {
+        let Some(property) = properties::property_named(name) else {
+            continue;
+        };
+
+        let is_styled =
+            slot_of(property, properties).is_some_and(|slot| patched.applied & slot.bit() != 0);
+
+        if is_styled || reserved.contains(&property) {
+            continue;
+        }
+
+        let own = match patched.saved.get(property) {
+            Saved::Value(tag, _) => Some(tag),
+            Saved::Absent => None,
+            Saved::Lost => continue,
+        };
+
+        if let Some(tag) = property_kinds::fitting(property, value, own) {
+            chosen.push((property, tag, value));
+        } else if !property_kinds::is_known(property) {
+            patched.awaited.push(property);
+        }
+    }
+
+    chosen
+}
+
+fn put_saved(out: &mut Out, property: u16, patched: &Patched, properties: &AstralWireProperties) {
+    match (patched.saved.get(property), slot_of(property, properties)) {
+        (Saved::Value(tag, value), _) => {
+            out.put16(property);
+            out.put8(tag);
+            out.put(value);
+        }
+        (_, Some(slot)) => put_original(out, slot, None, properties),
+        (_, None) => {
+            out.put16(property);
+            out.put_tag(Tag::Null);
+        }
+    }
+}
+
+fn write_props(out: &mut Out, id: i32, patched: &mut Patched, patch: &AstralNodePatch) -> bool {
+    if patch.props.is_none() && patched.props.is_empty() {
+        return false;
+    }
+
+    let properties = properties::current();
+    let chosen = chosen_props(patched, patch, &properties);
+
+    if !patched.awaited.is_empty() {
+        AWAITS_KINDS.store(true, Ordering::Relaxed);
+    }
+
+    let restored: Vec<u16> = patched
+        .props
+        .iter()
+        .copied()
+        .filter(|property| !chosen.iter().any(|(kept, ..)| kept == property))
+        .filter(|property| {
+            slot_of(*property, &properties).is_none_or(|slot| patched.applied & slot.bit() == 0)
+        })
+        .collect();
+    patched.props = chosen.iter().map(|(property, ..)| *property).collect();
+    let count = chosen.len() + restored.len();
+
+    if count == 0 {
+        return false;
+    }
+
+    out.update(id, count as u16);
+
+    for (property, tag, value) in chosen {
+        out.put16(property);
+        property_kinds::put_value(out, tag, value);
+    }
+
+    for property in restored {
+        put_saved(out, property, patched, &properties);
+    }
+
+    true
+}
+
+/// Set while a patch waits to see what kind of value Discord gives a property.
+static AWAITS_KINDS: AtomicBool = AtomicBool::new(false);
+
+fn learn_awaited_kinds(state: &mut State, bytes: *const u8, spans: &[Span]) {
+    if !AWAITS_KINDS.load(Ordering::Relaxed) {
+        return;
+    }
+
+    for span in spans
+        .iter()
+        .filter(|span| matches!(Op::parse(span.op), Some(Op::Create | Op::Update)))
+    {
+        learn_kinds(batch_of(bytes, span), span);
+    }
+
+    let mut ready = Vec::new();
+    let mut waits = false;
+
+    for (id, patched) in state.patched.iter_mut() {
+        if patched
+            .awaited
+            .iter()
+            .any(|property| property_kinds::is_known(*property))
+        {
+            patched.written = None;
+            ready.push(*id);
+        } else {
+            waits |= !patched.awaited.is_empty();
+        }
+    }
+
+    AWAITS_KINDS.store(waits, Ordering::Relaxed);
+
+    for id in ready {
+        retry_later(state, id);
+    }
+}
+
+fn learn_kinds(bytes: &[u8], span: &Span) {
+    let (mut cursor, count) = super::format::property_cursor(bytes, span);
+
+    for _ in 0..count {
+        if cursor.failed() {
+            break;
+        }
+
+        let property = cursor.read16();
+        let tag = cursor.read8();
+        cursor.skip_value(tag, 0);
+
+        if !cursor.failed() {
+            property_kinds::learn(property, tag);
+        }
+    }
 }
 
 fn write_see_through(out: &mut Out, patched: &mut Patched, wanted: bool) {
@@ -1540,7 +1711,7 @@ fn adopt_late_texts(
         let Some(patch) = state
             .patched
             .get(&owner)
-            .and_then(|patched| patched.written)
+            .and_then(|patched| patched.written.clone())
         else {
             continue;
         };
@@ -1627,7 +1798,7 @@ fn rescale_after_size_update(
     let Some(patch) = state
         .patched
         .get(&owner)
-        .and_then(|patched| patched.written)
+        .and_then(|patched| patched.written.clone())
     else {
         return;
     };
@@ -1965,7 +2136,7 @@ fn relabel_after_child_update(
     let Some(patch) = state
         .patched
         .get(&owner)
-        .and_then(|patched| patched.written)
+        .and_then(|patched| patched.written.clone())
     else {
         return;
     };
@@ -2136,7 +2307,7 @@ fn reapply_after_update(
         return;
     };
 
-    if patched.applied == 0 {
+    if patched.applied == 0 && patched.props.is_empty() {
         patched.written = Some(patch);
         return;
     }
@@ -2197,10 +2368,8 @@ pub unsafe fn wire_patch_nodes(
                     capture_originals(data, span, known, &properties);
                 }
 
-                if let Some(patched) = state.patched.get_mut(&span.id)
-                    && let Some((_, events)) = raw_props(data, span, &[properties.on]).pop()
-                {
-                    patched.originals[Slot::Events.index()] = Some(events);
+                if let Some(patched) = state.patched.get_mut(&span.id) {
+                    capture_originals(data, span, patched, &properties);
                 }
 
                 retarget(state, bytes, spans, span, data);
@@ -2363,6 +2532,7 @@ pub unsafe fn wire_patch_nodes(
         }
 
         adopt_late_texts(state, bytes, spans, out, changed, length);
+        learn_awaited_kinds(state, bytes, spans);
     });
 }
 
@@ -2439,7 +2609,8 @@ pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) ->
 
             let labels_changed = patched
                 .written
-                .is_none_or(|written| label_differs(&written, &patch));
+                .as_ref()
+                .is_none_or(|written| label_differs(written, &patch));
             let wrote = write_patch(&mut out, *id, patched, &patch)
                 | write_wrappers(&mut out, wrappers.get_mut(id), &patch);
             let relabeled = write_labels(&mut out, &mut state.labeled, *id, &patch, labels_changed);

@@ -1,4 +1,4 @@
-use crate::host::hooks;
+use crate::host::{Plugin, hooks};
 use crate::wire::abi::{AstralNodePatch, AstralPatchTarget};
 
 use super::Lua;
@@ -20,8 +20,8 @@ impl Lua {
     }
 
     /// Reads the patch table on top into `patch`.
-    pub fn read_node_patch(&mut self, patch: &mut AstralNodePatch) {
-        hooks::read_patch(self, patch)
+    pub fn read_node_patch(&mut self, plugin: &Plugin, patch: &mut AstralNodePatch) {
+        hooks::read_patch(plugin, self, patch)
     }
 
     /// Sets `field` on the table on top to a nonzero snowflake.

@@ -12,7 +12,7 @@ const MAX_RULES: usize = 64;
 const WITHIN_PREFIX: &str = "within:";
 const WITHIN_SEPARATOR: char = '\u{1d}';
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct Styled {
     patch: AstralNodePatch,
 }
