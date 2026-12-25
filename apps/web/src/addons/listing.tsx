@@ -30,6 +30,7 @@ import { docLink } from '~/site/doc-link';
 
 import { featured, listing, tabPool } from './catalog';
 import type { ListingSearch, Sort } from './listing-search';
+import { restoreLinkForm } from './install-link';
 import { type ListingTab, tabs } from './tabs';
 import { type AddonFilter, filtersFromSearch, searchFromFilters } from './filters';
 import { AddonCard, AddonChip } from './card';
@@ -89,6 +90,7 @@ export function AddonListing(props: ListingProps) {
 
 	// Only the plugins tab has a featured rail.
 	onSettled(() => (rail ? animateRail(rail) : undefined));
+	onSettled(restoreLinkForm);
 
 	// As in Unbound and Linear, F opens the filter menu from anywhere outside a text field.
 	onSettled(() => {

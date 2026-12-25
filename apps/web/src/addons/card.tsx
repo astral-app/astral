@@ -3,7 +3,8 @@ import { For, Show } from 'solid-js';
 
 import { BoxIcon, DownloadIcon, PaletteIcon, SpeakerIcon } from '~/ui/icons';
 
-import { byline, hash, installUrl, tagsOf, tintOf } from './describe';
+import { byline, hash, tagsOf, tintOf } from './describe';
+import { installUrl } from './install-link';
 import type { Author, Addon } from './types';
 
 export type AddonGlyphProps = { addon: Addon; size?: 'md' | 'lg' };

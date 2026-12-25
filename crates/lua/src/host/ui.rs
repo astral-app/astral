@@ -3221,7 +3221,7 @@ pub fn register_node_patch(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
-const TYPED_EVENTS: [&str; 2] = ["changeText", "submit"];
+const TYPED_EVENTS: [&str; 4] = ["text", "submit", "keypress", "editing"];
 const MOST_EVENT_NAME: usize = 48;
 
 pub fn listen_to_nodes(lua: &mut Lua) -> Outcome {
@@ -3235,7 +3235,9 @@ pub fn listen_to_nodes(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.on: the event must be one of Phoenix's names, such as press".into());
     }
 
-    if TYPED_EVENTS.contains(&name.as_str()) {
+    let lower = name.to_ascii_lowercase();
+
+    if TYPED_EVENTS.iter().any(|typed| lower.contains(typed)) {
         return Err(format!(
             "astral.ui.on: '{name}' carries typed text; use astral.ui.composer or an inserted input"
         ));

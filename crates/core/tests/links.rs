@@ -1,4 +1,6 @@
-use astral_core::app::links::{discord_settings_page, find_after, install_target, settings_routes};
+use astral_core::app::links::{
+    astral_form, discord_settings_page, find_after, install_target, settings_routes,
+};
 
 #[test]
 fn reads_install_links() {
@@ -23,6 +25,22 @@ fn reads_install_links() {
     assert_eq!(install_target("astral://install/plugin/../etc"), None);
     assert_eq!(install_target("astral://-/channels/@me"), None);
     assert_eq!(install_target("https://astral/install/plugin/x"), None);
+}
+
+#[test]
+fn reads_astral_links_that_travel_as_discord_links() {
+    for form in ["discord://app/astral/", "discord://-/astral/"] {
+        assert_eq!(
+            astral_form(&format!("{form}install/plugin/astral.translate?ref=x")),
+            "astral://install/plugin/astral.translate?ref=x"
+        );
+    }
+
+    assert_eq!(astral_form("astral://settings"), "astral://settings");
+    assert_eq!(
+        astral_form("discord://-/channels/1/2"),
+        "discord://-/channels/1/2"
+    );
 }
 
 #[test]
