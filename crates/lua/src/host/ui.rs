@@ -4014,7 +4014,15 @@ fn network_call(
 
 fn send_network(method: host::platform_call::Method, request: u64, options: Value) -> bool {
     let sent = match method {
-        host::platform_call::Method::NetworkRequest => host::shared_gets::start(request, &options),
+        host::platform_call::Method::NetworkRequest => {
+            let sent = host::shared_gets::start(request, &options);
+
+            if sent.is_none() {
+                host::expire_shared_request(request, &options);
+            }
+
+            sent
+        }
         _ => Some(options),
     };
 

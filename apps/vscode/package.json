@@ -1,16 +1,31 @@
 {
 	"name": "astral",
 	"displayName": "astral",
-	"version": "0.3.0",
-	"description": "Pluto syntax, the astral language server (diagnostics, completion, hover, formatting), push-on-save and on-device debugging for astral plugins",
+	"version": "0.4.0",
+	"description": "Write astral plugins for Discord: Pluto syntax, completion and checks as you type, a simulated phone beside the editor, push on save and on-device debugging",
 	"categories": [
-		"Other",
-		"Programming Languages"
+		"Debuggers",
+		"Formatters",
+		"Linters",
+		"Programming Languages",
+		"Testing"
 	],
+	"keywords": [
+		"astral",
+		"discord",
+		"lua",
+		"plugin",
+		"pluto"
+	],
+	"homepage": "https://astral.llc",
+	"bugs": {
+		"url": "https://github.com/astral-app/astral/issues"
+	},
 	"license": "AGPL-3.0-only",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/astral-app/astral"
+		"url": "https://github.com/astral-app/astral",
+		"directory": "apps/vscode"
 	},
 	"publisher": "astral-app",
 	"main": "./dist/extension.js",
@@ -18,7 +33,7 @@
 		"build": "bun build src/extension.ts src/wasm-server.ts --outdir dist --target node --format cjs --external vscode",
 		"typecheck": "tsc",
 		"test": "bun test tests",
-		"package": "bun run build && vsce package --no-dependencies"
+		"package": "bun run build && cp ../../LICENSE LICENSE.txt && vsce package --no-dependencies"
 	},
 	"dependencies": {
 		"vscode-languageclient": "12"
@@ -174,7 +189,12 @@
 		"workspaceContains:**/manifest.toml"
 	],
 	"icon": "icon.png",
+	"galleryBanner": {
+		"color": "#1e1b2e",
+		"theme": "dark"
+	},
 	"engines": {
 		"vscode": "^1.91.0"
-	}
+	},
+	"pricing": "Free"
 }
