@@ -657,6 +657,7 @@ struct State {
     navigators: Vec<Navigator>,
     navigations: u64,
     settings_navigator: i32,
+    settings_screen: i32,
     pages: Vec<Page>,
 }
 
@@ -676,6 +677,7 @@ impl State {
             navigators: Vec::new(),
             navigations: 0,
             settings_navigator: 0,
+            settings_screen: 0,
             pages: Vec::new(),
         }
     }
@@ -684,6 +686,13 @@ impl State {
         self.navigators
             .iter_mut()
             .find(|navigator| navigator.id == id)
+    }
+
+    fn open_settings(&self) -> Option<&Navigator> {
+        self.navigators.iter().find(|navigator| {
+            navigator.id == self.settings_navigator
+                && navigator.children.contains(&self.settings_screen)
+        })
     }
 }
 
@@ -1110,9 +1119,11 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
     let value = first(&ids, Role::RowTrailing);
     set(&mut ids, Role::RowChevron, value);
     let mut ancestor = get(&ids, Role::Root);
+    let mut screen = 0;
     let mut navigator = None;
 
     for _ in 0..SETTINGS_ANCESTOR_LIMIT {
+        screen = ancestor;
         let parent = batch.parent(ancestor);
 
         ancestor = if parent == 0 {
@@ -1157,6 +1168,7 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
 
     state.template_failure.clear();
     state.settings_navigator = navigator;
+    state.settings_screen = screen;
     state.header_has_pad = has_pad;
     state.title_has_inner = has_inner;
     state.templates_ready = true;
@@ -2360,12 +2372,8 @@ pub fn navigations() -> u64 {
 
 pub fn push_blocker() -> Option<String> {
     with_state(|state| {
-        let Some(navigator) = state
-            .navigators
-            .iter()
-            .find(|navigator| navigator.id == state.settings_navigator)
-        else {
-            return Some("Discord's settings navigator was not found".to_string());
+        let Some(navigator) = state.open_settings() else {
+            return Some("Discord's settings are not open".to_string());
         };
 
         if !state.templates_ready {
@@ -2378,10 +2386,6 @@ pub fn push_blocker() -> Option<String> {
 
         if state.pages.len() >= MAX_PAGES {
             return Some(format!("{MAX_PAGES} astral pages are already open"));
-        }
-
-        if navigator.children.is_empty() {
-            return Some("Discord's settings navigator has no screens".to_string());
         }
 
         (navigator.children.len() >= MAX_NAVIGATOR_CHILDREN).then(|| {
@@ -2401,18 +2405,12 @@ pub unsafe fn astral_page_push(
 
     let page = page_of(spec);
     with_state(|state| {
-        let Some(navigator) = state
-            .navigators
-            .iter()
-            .find(|navigator| navigator.id == state.settings_navigator)
-            .cloned()
-        else {
+        let Some(navigator) = state.open_settings().cloned() else {
             return 0;
         };
 
         if !state.templates_ready
             || state.pages.len() >= MAX_PAGES
-            || navigator.children.is_empty()
             || navigator.children.len() >= MAX_NAVIGATOR_CHILDREN
         {
             return 0;
