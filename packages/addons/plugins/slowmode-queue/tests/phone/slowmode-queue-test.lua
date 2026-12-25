@@ -1,8 +1,12 @@
-phone.change_channel({ rate_limit_per_user = 2 })
+local MANAGE_MESSAGES = 1 << 13
+phone.change_channel({
+	rate_limit_per_user = 4,
+	permission_overwrites = { { id = phone.me(), type = 1, allow = tostring(MANAGE_MESSAGES), deny = "0" } },
+})
 assert(phone.send("first"):wait().status == 200, "the first send goes straight out")
 
 local second, third = phone.send("second"), phone.send("third")
-assert(second:held() and third:held(), "sends during slowmode are held")
+assert(second:held() and third:held(), "sends during slowmode are held, also for someone who manages messages")
 assert(phone.shows("Cancel"), "a toast counts down")
 assert(phone.sent().content == "first", "nothing reaches Discord while it is held")
 
