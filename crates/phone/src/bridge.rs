@@ -394,7 +394,9 @@ impl PhoneBridge {
                 "kind": "share", "text": astral_core::app::export_backup(), "name": "astral-backup.toml",
             })),
             Request::SaveFile { name, contents } => {
-                self.performed(json!({ "kind": "share", "text": contents, "name": name }))
+                self.performed(json!({
+                    "kind": "share", "text": str::from_utf8(contents).unwrap_or(name), "name": name,
+                }))
             }
             Request::ImportBackup => {
                 self.effect(json!({ "kind": "importBackup" }));

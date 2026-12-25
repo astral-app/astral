@@ -2172,6 +2172,10 @@ function astral.client.set_app_icon(name) end
 ---Lets the user pick a photo and puts a Discord icon with it on the home screen: a pinned shortcut on Android, a web clip profile the user installs on iOS. Returns false when no photo picker opens. Internal plugins only (`internal`, API 0.28.0).
 ---@return boolean
 function astral.client.add_home_icon() end
+---Downloads a picture and offers to add the theme inside it. Built-in addons only; API 0.29.0.
+---@param url string
+---@return boolean
+function astral.client.add_theme_picture(url) end
 ---Shows or hides astral's logo in the screen cutout. Internal plugins only (`internal`).
 ---@param visible boolean
 ---@return boolean

@@ -79,7 +79,7 @@ pub(super) fn open_report(text: &str, address: &str) -> Reply {
     Reply::Done
 }
 
-pub(super) fn save_file(name: &str, contents: &str) -> Reply {
+pub(super) fn save_file(name: &str, contents: &[u8]) -> Reply {
     let path = std::env::temp_dir().join(name);
 
     if std::fs::write(&path, contents).is_err() {

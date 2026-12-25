@@ -64,6 +64,7 @@ pub mod signer_news;
 pub mod star_prompt;
 pub mod state;
 pub mod theme;
+pub mod theme_card;
 pub mod theme_editor;
 mod theme_import;
 pub mod theme_picture;

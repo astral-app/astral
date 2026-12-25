@@ -647,6 +647,18 @@ criteria = "safe-to-deploy"
 version = "0.3.34"
 criteria = "safe-to-deploy"
 
+[[exemptions.g2gen]]
+version = "1.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.g2p]]
+version = "1.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.g2poly]]
+version = "1.2.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.gen-lsp-types]]
 version = "0.11.0"
 criteria = "safe-to-deploy"
@@ -1877,6 +1889,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.roxmltree]]
 version = "0.21.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.rqrr]]
+version = "0.11.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.rsa]]

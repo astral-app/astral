@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::{catalog_package, flag, host_list, plugins, string};
+use crate::app::theme_card;
 use crate::plugins::bundles::is_part;
 use crate::support::translations::{tr, tr_with};
 
@@ -20,6 +21,7 @@ const SHARE_SHEET: u64 = crate::app::star_prompt::SHEET - 3;
 const QR_MODULE_PIXELS: u32 = 8;
 
 const QR_SIZE: f64 = 240.0;
+const CARD_WIDTH: f64 = 200.0;
 
 const KINDS: [&str; 6] = [
     "plugin",
@@ -271,34 +273,66 @@ fn share_spec(link: &str, count: usize, left_out: usize) -> Value {
     sheet_spec(tr("ASTRAL_SETUP_SHARE"), link, texts)
 }
 
+fn share_text(text: &str) {
+    crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::ShareText { text });
+}
+
 fn open_sheet(spec: &Value, link: String) {
     let events: crate::app::phoenix_sheets::EventHandler =
         Arc::new(move |action: &str, _: &str, ended: bool| {
             if !ended && action == "share" {
-                crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::ShareText {
-                    text: &link,
-                });
+                share_text(&link);
             }
         });
     crate::app::phoenix_sheets::open(SHARE_SHEET, spec, events);
 }
 
-pub fn share_theme(theme: &Value) {
-    let Some(link) = crate::app::own_themes::link(theme) else {
-        crate::app::host::toast(tr("ASTRAL_THEME_SHARE_TOO_LARGE"), "");
-        return;
-    };
+fn theme_picture_uri(theme: &Value) -> Option<String> {
+    let picture = theme_card::picture(theme)?;
 
-    let text = tr_with(
-        "ASTRAL_THEME_SHARE_NOTE",
-        &[("name", string(theme, "name"))],
-    );
-    let spec = sheet_spec(
-        tr("ASTRAL_THEME_SHARE"),
-        &link,
-        vec![json!({"type": "text", "text": text})],
-    );
-    open_sheet(&spec, link);
+    Some(format!(
+        "res://{}",
+        crate::support::generated_images::register(picture)
+    ))
+}
+
+fn theme_spec(theme: &Value, link: Option<&str>) -> Value {
+    let name = string(theme, "name");
+    let mut items = Vec::new();
+    let mut buttons = Vec::new();
+
+    if let Some(image) = theme_picture_uri(theme) {
+        items.push(json!({"type": "row", "justify": "center", "items": [
+            {"type": "image", "url": image, "width": CARD_WIDTH, "height": CARD_WIDTH * theme_card::HEIGHT / theme_card::WIDTH},
+        ]}));
+        items.push(json!({"type": "text", "text": tr_with("ASTRAL_THEME_SHARE_PICTURE_NOTE", &[("name", name.clone())])}));
+        buttons.push(json!({"label": tr("ASTRAL_THEME_SHARE_PICTURE"), "action": "picture", "style": "primary"}));
+    }
+
+    if link.is_some() {
+        items.push(
+            json!({"type": "text", "text": tr_with("ASTRAL_THEME_SHARE_NOTE", &[("name", name)])}),
+        );
+        buttons.push(json!({"label": tr("ASTRAL_SETUP_SHARE_LINK"), "action": "share"}));
+    }
+
+    items.push(json!({"type": "buttons", "buttons": buttons}));
+
+    json!({"title": tr("ASTRAL_THEME_SHARE"), "compact": true, "items": items})
+}
+
+pub fn share_theme(theme: &Value) {
+    let link = crate::app::own_themes::link(theme);
+    let spec = theme_spec(theme, link.as_deref());
+    let theme = theme.clone();
+    let events: crate::app::phoenix_sheets::EventHandler =
+        Arc::new(move |action: &str, _: &str, ended: bool| match action {
+            _ if ended => {}
+            "picture" => theme_card::send(&theme),
+            "share" => share_text(link.as_deref().unwrap_or_default()),
+            _ => {}
+        });
+    crate::app::phoenix_sheets::open(SHARE_SHEET, &spec, events);
 }
 
 pub fn share() {

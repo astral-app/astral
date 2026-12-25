@@ -1,0 +1,10 @@
+id = "astral.theme-pictures"
+name = "Theme Pictures"
+description = "Adds a shared theme when you hold its picture in a chat."
+version = "1.0.0"
+icon = "res://ic_mana_paint_palette"
+main = "main.lua"
+permissions = ["internal", "ui.message_actions"]
+
+[[authors]]
+name = "astral"

@@ -70,6 +70,14 @@ pub fn add_home_icon(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+pub fn add_theme_picture(lua: &mut Lua) -> Outcome {
+    lua.require_internal("astral.client.add_theme_picture")?;
+    let url = lua.check_text(1)?;
+    lua.push_bool(platform_flag(Call::AddThemePicture { url: &url }));
+
+    Ok(1)
+}
+
 pub fn set_cutout(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.client.set_cutout")?;
     let visible = lua.to_bool(1);

@@ -147,7 +147,7 @@ pub enum Request<'a> {
     ExportBackup,
     SaveFile {
         name: &'a str,
-        contents: &'a str,
+        contents: &'a [u8],
     },
     ImportBackup,
     RestartGatewaySession,

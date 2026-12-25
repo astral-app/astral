@@ -30,14 +30,15 @@ const OWN_REQUESTS: [i32; 6] = [
 const RESULT_OK: i32 = -1;
 const BACKUP_NAME: &str = "astral-backup.toml";
 const BACKUP_TYPE: &str = "application/toml";
+const PNG_TYPE: &str = "image/png";
 const ANY_TYPE: &str = "application/octet-stream";
 const DISPLAY_NAME: &str = "_display_name";
 const SIZE: &str = "_size";
 
-static PENDING_EXPORT: Mutex<Option<String>> = Mutex::new(None);
+static PENDING_EXPORT: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 static PENDING_FILE_PICK: Mutex<Option<u64>> = Mutex::new(None);
 
-fn pending_export() -> std::sync::MutexGuard<'static, Option<String>> {
+fn pending_export() -> std::sync::MutexGuard<'static, Option<Vec<u8>>> {
     PENDING_EXPORT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -117,12 +118,18 @@ pub fn export_backup(env: &mut Env) -> Result<()> {
         EXPORT_BACKUP_REQUEST,
         BACKUP_NAME,
         BACKUP_TYPE,
-        app::export_backup(),
+        app::export_backup().into_bytes(),
     )
 }
 
-pub fn save_file(env: &mut Env, name: &str, contents: &str) -> Result<()> {
-    create_document(env, SAVE_FILE_REQUEST, name, ANY_TYPE, contents.to_owned())
+pub fn save_file(env: &mut Env, name: &str, contents: &[u8]) -> Result<()> {
+    let mime = if name.ends_with(".png") {
+        PNG_TYPE
+    } else {
+        ANY_TYPE
+    };
+
+    create_document(env, SAVE_FILE_REQUEST, name, mime, contents.to_owned())
 }
 
 fn create_document(
@@ -130,7 +137,7 @@ fn create_document(
     request: i32,
     name: &str,
     mime: &'static str,
-    contents: String,
+    contents: Vec<u8>,
 ) -> Result<()> {
     let name = name.to_owned();
     java::on_main(env, move |env| {
@@ -372,7 +379,7 @@ fn complete_pick(env: &mut Env, activity: &JObject, request: u64, uri: &JObject)
     Ok(())
 }
 
-fn write_backup(env: &mut Env, activity: &JObject, uri: &JObject, contents: &str) -> Result<bool> {
+fn write_backup(env: &mut Env, activity: &JObject, uri: &JObject, contents: &[u8]) -> Result<bool> {
     let resolver = content::resolver(env, activity)?;
     let stream = env
         .call_method(
@@ -387,18 +394,18 @@ fn write_backup(env: &mut Env, activity: &JObject, uri: &JObject, contents: &str
         return Ok(false);
     }
 
-    let written = content::write_stream(env, &stream, contents.as_bytes());
+    let written = content::write_stream(env, &stream, contents);
     content::close(env, &stream);
 
     written.map(|()| true)
 }
 
-fn pending_contents(request: i32) -> String {
+fn pending_contents(request: i32) -> Vec<u8> {
     pending_export().take().unwrap_or_else(|| {
         if request == EXPORT_BACKUP_REQUEST {
-            app::export_backup()
+            app::export_backup().into_bytes()
         } else {
-            String::new()
+            Vec::new()
         }
     })
 }

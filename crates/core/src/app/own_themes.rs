@@ -19,7 +19,7 @@ const NEW_VERSION: &str = "0.0.1";
 const LISTING_ONLY: [&str; 3] = ["path", "bundled", "bundle"];
 const LEFT_BEHIND: [&str; 2] = ["description", "authors"];
 
-const SHARED_FIELDS: [&str; 9] = [
+const SHARED_FIELDS: [&str; 11] = [
     "name",
     "description",
     "colors",
@@ -29,6 +29,8 @@ const SHARED_FIELDS: [&str; 9] = [
     "tint",
     "tokens",
     "elements",
+    "living",
+    "glass",
 ];
 
 pub fn text<'a>(theme: &'a Value, key: &str) -> &'a str {
@@ -205,7 +207,8 @@ fn shared_fields(theme: &Value) -> Map<String, Value> {
         .collect()
 }
 
-pub fn link(theme: &Value) -> Option<String> {
+/// A theme's link, however long it is.
+pub fn full_link(theme: &Value) -> Option<String> {
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
     encoder
         .write_all(
@@ -217,18 +220,23 @@ pub fn link(theme: &Value) -> Option<String> {
     let packed = encode_base64(&encoder.finish().ok()?)
         .replace('+', "-")
         .replace('/', "_");
-    let link = format!("{LINK_PREFIX}{}", packed.trim_end_matches('='));
 
-    (link.len() <= MAX_LINK).then_some(link)
+    Some(format!("{LINK_PREFIX}{}", packed.trim_end_matches('=')))
+}
+
+pub fn link(theme: &Value) -> Option<String> {
+    full_link(theme).filter(|link| link.len() <= MAX_LINK)
 }
 
 /// Reads a shared theme. It keeps only what a theme draws with, never the sender's id.
 pub fn parse_link(url: &str) -> Option<Value> {
-    let packed = url.strip_prefix(LINK_PREFIX)?;
+    (url.len() <= LINK_PREFIX.len() + MAX_LINK)
+        .then(|| parse_full_link(url))
+        .flatten()
+}
 
-    if packed.len() > MAX_LINK {
-        return None;
-    }
+pub fn parse_full_link(url: &str) -> Option<Value> {
+    let packed = url.strip_prefix(LINK_PREFIX)?;
 
     let packed = decode_base64(packed.split(['#', '&']).next()?)?;
     let mut contents = Vec::new();

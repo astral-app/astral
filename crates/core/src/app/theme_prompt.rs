@@ -10,6 +10,10 @@ pub fn open_link(url: &str) {
         return;
     };
 
+    ask_to_add(theme);
+}
+
+pub fn ask_to_add(theme: Value) {
     let details: Vec<Value> = own_themes::addresses(&theme)
         .into_iter()
         .map(|address| {
