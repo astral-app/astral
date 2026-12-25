@@ -3097,3 +3097,14 @@ base = "bundles/fair-dinkum/"
 [[bundles.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[bundles]]
+id = "hear-ye"
+name = "Hear Ye"
+version = "0.0.1"
+description = "Discord as a medieval manuscript: parchment and ink, gold-leaf headings, a pigeon to carry thy messages, a portcullis on locked channels, a dungeon for the muted and heralds for thy callers."
+base = "bundles/hear-ye/"
+
+[[bundles.authors]]
+name = "adrian"
+id = "224617799434108928"
