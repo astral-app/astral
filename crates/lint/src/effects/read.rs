@@ -238,6 +238,7 @@ impl<'s> Reader<'s> {
                 self.choice(node, "condition", owner);
             }
             "match_statement" | "match_expression" => self.choice(node, "value", owner),
+            "list_expression" => self.choice(node, "clause", owner),
             "binary_expression" if is_choice(node) => self.choice(node, "left", owner),
             "function_call" => self.call(node, owner),
             "type" | "string" | "comment" | "record_declaration" => {}
@@ -441,7 +442,10 @@ impl<'s> Reader<'s> {
     }
 
     fn assign(&mut self, target: Node, meaning: Meaning, owner: usize) {
-        if target.kind() != "bracket_index_expression" {
+        if !matches!(
+            target.kind(),
+            "bracket_index_expression" | "append_expression"
+        ) {
             if let Some(table) = target.child_by_field_name("table") {
                 self.walk(table, owner);
             }
@@ -654,6 +658,7 @@ impl<'s> Reader<'s> {
             "ternary_expression" => either(self, ["consequence", "alternative"]),
             "binary_expression" if is_choice(node) => either(self, ["left", "right"]),
             "bracket_index_expression"
+            | "list_expression"
             | "vararg_expression"
             | "try_expression"
             | "new_expression" => Meaning::Unknown(self.shown(node)),

@@ -218,6 +218,12 @@ impl Bridge for JniBridge {
             } => self.run(|env| {
                 crate::interface::documents::pick_file(env, request, extensions.to_owned())
             }),
+            Request::PinShortcut { title, url, icon } => {
+                self.flag_from(|env| crate::host::shortcuts::pin(env, title, url, icon))
+            }
+            Request::PickPhoto { request, max_side } => {
+                self.run(|env| crate::interface::capture::pick_photo(env, request, max_side))
+            }
             Request::CapturePhoto {
                 request,
                 front,
@@ -242,6 +248,7 @@ impl Bridge for JniBridge {
 
                 Reply::Done
             }
+            Request::FindPickedVideo { .. } => Reply::Done,
             Request::IdentifyAt { x, y } => {
                 self.flag_from(|env| crate::host::system_actions::identify_at(env, x, y))
             }
@@ -448,13 +455,24 @@ impl Bridge for JniBridge {
             Request::SetIntents { intents } => {
                 self.flag_from(|env| crate::host::shortcuts::publish(env, intents))
             }
-            Request::SetAudioRate { .. } | Request::CanOpenUrl { .. } => Reply::Flag(false),
+            Request::SetAudioRate { .. }
+            | Request::SetGlass { .. }
+            | Request::CanOpenUrl { .. } => Reply::Flag(false),
             Request::PictureInPicture { width, height } => self.flag_from(|env| {
                 crate::interface::picture_in_picture::enter(env, signed(width), signed(height))
             }),
-            Request::AppIcons
-            | Request::SetAppIcon { .. }
-            | Request::KeepAlive { .. }
+            Request::AppIcons => Reply::Text(
+                self.with_env(|env| {
+                    let state = crate::host::app_icons::state(env);
+                    java_value(env, "read the home screen icons", state)
+                })
+                .flatten()
+                .flatten(),
+            ),
+            Request::SetAppIcon { name } => {
+                self.flag_from(|env| crate::host::app_icons::set(env, name))
+            }
+            Request::KeepAlive { .. }
             | Request::ContinueWork { .. }
             | Request::ReportWork { .. }
             | Request::EndWork { .. }

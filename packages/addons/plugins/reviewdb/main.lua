@@ -730,9 +730,7 @@ local fn finish_sign_in(location, done)
 	end)
 end
 
-local fn encoded(text)
-	return (text:gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
-end
+local encoded = url.encode
 
 local fn authorize_url()
 	return $"client_id={CLIENT_ID}&response_type=code&scope=identify&redirect_uri={encoded(AUTH_REDIRECT_URI)}"

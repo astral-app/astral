@@ -346,8 +346,10 @@ impl World {
         });
     }
 
-    /// Lets bots finish what they were slow with.
+    /// Lets bots finish what they were slow with, and closes polls whose time is up.
     pub fn keep_promises(&mut self) {
+        self.close_polls();
+        self.keep_calls();
         let now_ms = self.now_ms;
         let (due, later) = std::mem::take(&mut self.promises)
             .into_iter()
@@ -369,6 +371,11 @@ impl World {
     }
 
     pub fn next_promise_ms(&self) -> Option<i64> {
-        self.promises.iter().map(|promise| promise.due_ms).min()
+        self.promises
+            .iter()
+            .map(|promise| promise.due_ms)
+            .chain(self.next_poll_ms())
+            .chain(self.next_call_ms())
+            .min()
     }
 }

@@ -9,6 +9,7 @@ pub mod css_theme;
 pub mod dictionary;
 pub mod install_counts;
 pub mod install_progress;
+pub mod listing_details;
 pub mod listing_texts;
 pub mod marketplace;
 pub mod packs;

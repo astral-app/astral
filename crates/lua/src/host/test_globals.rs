@@ -1,6 +1,7 @@
 use crate::api::{self as lua, HostFunction, Outcome};
 use crate::handle::Lua;
 use crate::host::api::{decode_json, encode_json, mark_json_array};
+use crate::host::calendar;
 use crate::host::regex;
 
 pub fn desugar(lua: &mut Lua) -> Outcome {
@@ -32,6 +33,16 @@ const JSON: [(&str, HostFunction); 3] = [
     ("array", mark_json_array),
 ];
 
+const CALENDAR: [(&str, HostFunction); 7] = [
+    ("parse", calendar::time_parse),
+    ("parts", calendar::time_parts),
+    ("from_parts", calendar::time_from_parts),
+    ("add", calendar::time_add),
+    ("start_of", calendar::time_start_of),
+    ("days_between", calendar::time_days_between),
+    ("set_zone", calendar::set_test_zone),
+];
+
 fn push_functions(lua: &mut Lua, functions: &[(&str, HostFunction)]) {
     lua.new_table();
 
@@ -51,9 +62,12 @@ fn install_regex(lua: &mut Lua) {
 }
 
 pub fn install(lua: &mut Lua) {
+    calendar::forget_test_zone();
     install_regex(lua);
     push_functions(lua, &JSON);
     lua.set_global("json");
+    push_functions(lua, &CALENDAR);
+    lua.set_global("calendar");
     lua.push_function(desugar);
     lua.set_global("native_desugar");
     lua.push_function(with_values);

@@ -102,6 +102,7 @@ impl World {
 
             if !contact.bot {
                 self.set_relationship(id, Some(FRIEND));
+                self.acquaintances.insert(id.clone());
             }
 
             let channel = self.private_channel(std::slice::from_ref(id));
@@ -109,11 +110,13 @@ impl World {
 
             for said in contact.messages {
                 self.now_ms = now - MINUTE_MS * said.minutes;
+
                 let author = if said.mine {
                     self.me.clone()
                 } else {
                     id.clone()
                 };
+
                 let message = self.compose(&channel, &author, &said.content);
                 self.insert(message);
             }

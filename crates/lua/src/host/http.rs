@@ -1707,6 +1707,33 @@ fn may_leave_messages_out(request: &HttpRequest) -> bool {
             })
 }
 
+fn has_response_hook(method: &str, path: &str) -> bool {
+    host::plugins()
+        .into_iter()
+        .filter(|plugin| runs_for(*plugin, path))
+        .flat_map(|plugin| unsafe { &(*plugin).http_hooks })
+        .any(|hook| hook.response != NOREF && hook_matches(hook, method, path))
+}
+
+/// Whether `intercept_response` has anything to do with the answer to `request`.
+pub fn reads_response(request: &HttpRequest) -> bool {
+    let (method, path) = (request.method.as_str(), request.path.as_str());
+
+    if super::history_pages::waits(request.id)
+        || gif_results(method, path)
+        || is_current_user(method, &address::host_of(&request.url), path)
+        || place_of(method, path).is_some()
+        || (method == "POST" && path.ends_with("/messages"))
+    {
+        return true;
+    }
+
+    let _held = host::lock();
+
+    (is_command_index(method, path) && has_commands())
+        || (!shielded(method, path, &request.body) && has_response_hook(method, path))
+}
+
 pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) -> bool {
     let page = super::history_pages::take(request.id);
 

@@ -158,10 +158,14 @@ if astral.media then
 	astral.media.picked_url = nil
 	fn astral.media.picked(uri)
 		local media = native.picked(uri)
-		if media and media.type == astral.PickedMediaType.Video then
-			media.url = native.picked_url(uri)
+		if not media or media.type != astral.PickedMediaType.Video then
+			return media
 		end
-		return media
+		return setmetatable(media, {
+			__index = fn(_, key)
+				return key == "url" and native.picked_url(uri) or nil
+			end,
+		})
 	end
 end
 
@@ -517,6 +521,35 @@ local fn build_colors()
 end
 
 local BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local fn add_query(parts, name, value)
+	if type(value) == "table" then
+		for _, item in ipairs(value) do
+			add_query(parts, name, item)
+		end
+		return
+	end
+	parts[#parts + 1] = $"{url.encode(tostring(name))}={url.encode(tostring(value))}"
+end
+
+if astral.net then
+	fn astral.net.url(address, query)
+		local before, fragment = address:match("^([^#]*)(.*)$")
+		local names, parts = {}, {}
+		for name in pairs(query) do
+			names[#names + 1] = name
+		end
+		table.sort(names, |a, b| -> tostring(a) < tostring(b))
+		for _, name in ipairs(names) do
+			add_query(parts, name, query[name])
+		end
+		if #parts == 0 then
+			return address
+		end
+		local joint = before:find("?", 1, true) == nil and "?" or before:match("[?&]$") and "" or "&"
+		return before .. joint .. table.concat(parts, "&") .. fragment
+	end
+end
+
 local BASE64_VALUES = {}
 for index = 1, #BASE64_ALPHABET do
 	BASE64_VALUES[BASE64_ALPHABET:byte(index)] = index - 1

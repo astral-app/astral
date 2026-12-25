@@ -1,6 +1,6 @@
 use crate::ink;
 use crate::message::{avatar_uri, name_color, name_weight, picture};
-use crate::node::{Node, node};
+use crate::node::{Node, Prop, node};
 use crate::snapshot::{Channel, Person, ServerTag};
 use crate::text::label;
 use std::cmp::Reverse;
@@ -197,6 +197,7 @@ fn member(id: &str, person: &Person, first: bool, last: bool) -> Node {
     } else {
         12.0
     };
+
     let row = node("view")
         .set("direction", "row")
         .set("padding", [12.0, 0.0, end, 0.0])
@@ -208,7 +209,15 @@ fn member(id: &str, person: &Person, first: bool, last: bool) -> Node {
         .set("accessibilityLabel", person.name.clone())
         .set("accessibilityId", format!("channel.details.member:{id}"))
         .with(node("view").set("align", "stretch").with(face(person)))
-        .with(names(person));
+        .with(match &person.doing {
+            None => names(person),
+            Some(doing) => node("view")
+                .set("direction", "column")
+                .set("flex", 1.0)
+                .set("align", "stretch")
+                .with(names(person).set("flex", Prop::Unset))
+                .with(label(doing.clone(), 12.0, 400, 16.0, ink::SUBTLE).set("maxLines", 1)),
+        });
     let line = node("view")
         .set("padding", [56.0, 0.0, 0.0, 0.0])
         .set("margin", [0.0, -1.0, 0.0, 0.0])

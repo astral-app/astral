@@ -449,7 +449,7 @@ fn code_registrations(
             _ => {}
         }
 
-        at += instruction_width(dex, at)?;
+        at += instruction_width(dex, at)? * 2;
     }
 
     Ok(())

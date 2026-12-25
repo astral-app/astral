@@ -48,7 +48,7 @@ match:2: 'is' needs a type or a record, and 'Reply' is neither; declare it with 
 lines:4: boom
 bot	ada is 36	bo	text or one	text or one	nobody
 nil	five	7
-2	a	n	nil
+2	a	n	1
 1	2	30
 lucky 7	after
 3	one
@@ -64,3 +64,4 @@ main:1: unexpected symbol near '->'
 main:1: unexpected symbol near 'end'
     1 | return match a do case 1, 2 end
       |                             ^^^ here: expected 'if' or '->' after the pattern.
+14	5	9

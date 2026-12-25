@@ -122,11 +122,8 @@ pub(super) fn after_message(env: &mut Env, from: &JObject, method: &GlobalRef) -
 }
 
 fn deliver_binary(env: &mut Env, current: &Snapshot, method: &GlobalRef, text: &str) -> Result<()> {
-    let encoded = with_stream(env, current.listener.as_obj(), |stream| {
-        stream.encode(text.as_bytes())
-    })?
-    .ok_or_else(|| reflection::missing("the gateway zstd stream"))?
-    .map_err(|error| reflection::missing(&format!("an encoded gateway frame: {error}")))?;
+    let encoded = with_stream(env, current.listener.as_obj(), |stream| stream.write(text))?
+        .ok_or_else(|| reflection::missing("the gateway zstd stream"))?;
     let frame = byte_string::from_bytes(env, &encoded)?;
 
     reflection::invoke(

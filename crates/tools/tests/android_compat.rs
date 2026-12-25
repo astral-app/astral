@@ -12,6 +12,9 @@ const LAMBDA: &str = "Lcom/discord/nativeapp/modules/l;";
 const MAIN_ACTIVITY: &str = "Lcom/discord/nativeapp/MainActivity;";
 const FUNCTION0: &str = "Lkotlin/jvm/functions/Function0;";
 const INTENT: &str = "Landroid/content/Intent;";
+const STRING: &str = "Ljava/lang/String;";
+const FLAG_READER: &str = "flag";
+const READING_FLAGS: &str = "readFlags";
 
 fn uleb(data: &mut Vec<u8>, mut value: u32) {
     while value >= 0x80 {
@@ -37,6 +40,20 @@ fn index_of<T: PartialEq>(items: &[T], item: &T) -> usize {
         .expect("indexed")
 }
 
+fn code_reading(reader: usize, names: &[usize]) -> Vec<u8> {
+    let mut units: Vec<u16> = Vec::new();
+
+    for name in names {
+        units.extend([0x001a, *name as u16, 0x206e, reader as u16, 0x0001]);
+    }
+
+    units.push(0x000e);
+    let mut code = vec![0; 12];
+    code.extend((units.len() as u32).to_le_bytes());
+    code.extend(units.iter().flat_map(|unit| unit.to_le_bytes()));
+    code
+}
+
 fn test_dex() -> Vec<u8> {
     dex_with(GUEST_HOST, false)
 }
@@ -54,6 +71,7 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         (vec!["I", "I", INTENT], "V"),
         (vec![], "V"),
         (vec!["[B"], "[B"),
+        (vec![STRING], "Z"),
     ];
     let declared = [
         (guest_host, "applyOps", 0usize),
@@ -62,6 +80,8 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         (MAIN_ACTIVITY, "onActivityResult", 2),
         (MAIN_ACTIVITY, "onPause", 3),
         (MAIN_ACTIVITY, "onResume", 3),
+        (MAIN_ACTIVITY, FLAG_READER, 5),
+        (MAIN_ACTIVITY, READING_FLAGS, 3),
     ];
     let mut strings: Vec<&str> = vec![
         guest_host,
@@ -69,9 +89,13 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         MAIN_ACTIVITY,
         FUNCTION0,
         INTENT,
+        STRING,
         "[B",
         "I",
         "V",
+        "Z",
+        FLAG_READER,
+        READING_FLAGS,
         "applyOps",
         "a",
         "invoke",
@@ -91,9 +115,11 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         MAIN_ACTIVITY,
         FUNCTION0,
         INTENT,
+        STRING,
         "[B",
         "I",
         "V",
+        "Z",
     ];
     types.sort_unstable();
     let mut methods: Vec<(usize, usize, usize)> = declared
@@ -136,6 +162,20 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         }
     }
 
+    let method_named = |name: &str| {
+        methods
+            .iter()
+            .position(|method| method.1 == index_of(&strings, &name))
+            .expect("a method")
+    };
+
+    data.resize(data.len().div_ceil(4) * 4, 0);
+    let code_offset = data_offset + data.len();
+    data.extend(code_reading(
+        method_named(FLAG_READER),
+        &[index_of(&strings, &"text"), index_of(&strings, &"uri")],
+    ));
+    let reading = method_named(READING_FLAGS);
     let mut class_data = BTreeMap::new();
 
     for class in &classes {
@@ -160,7 +200,14 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
                 } as u32,
             );
             uleb(&mut data, 1);
-            uleb(&mut data, 0);
+            uleb(
+                &mut data,
+                if *method == reading {
+                    code_offset as u32
+                } else {
+                    0
+                },
+            );
             previous = *method;
         }
     }
@@ -270,6 +317,19 @@ fn scans_phoenix_classes_methods_properties_and_events() {
         result.methods.get("MainActivity.onActivityResult"),
         Some(&true)
     );
+}
+
+#[test]
+fn reads_every_property_a_method_asks_for() {
+    let wanted = BTreeSet::from(["text", "uri"]);
+    let index = android_compat::parse_dex(&test_dex(), &wanted).expect("a dex");
+    let asked: Vec<(&str, &str)> = index
+        .registrations
+        .iter()
+        .map(|found| (found.method.as_str(), found.property.as_str()))
+        .collect();
+
+    assert_eq!(asked, [(FLAG_READER, "text"), (FLAG_READER, "uri")]);
 }
 
 #[test]

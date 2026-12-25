@@ -5,6 +5,7 @@ use astral_pluto_vm::SharedCode;
 use crate::api::{self as lua, HostFunction, Mode};
 use crate::handle::{Lua, OwnedLua};
 use crate::host::api;
+use crate::host::calendar;
 use crate::host::client;
 use crate::host::graphemes;
 use crate::host::http;
@@ -195,6 +196,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(lua, plugin, "discord", ui::translate_discord);
     function(lua, plugin, "number", ui::format_number);
     function(lua, plugin, "date", ui::format_date);
+    function(lua, plugin, "fold", ui::fold_text);
+    function(lua, plugin, "compare", ui::compare_text);
     lua.push_str(&identity.locale);
     lua.set_field(-2, "locale");
     push_languages(lua, &identity.languages);
@@ -222,6 +225,12 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("cancel", ui::time_cancel),
             ("idle", ui::idle),
             ("iso", api::time_iso),
+            ("parse", calendar::time_parse),
+            ("parts", calendar::time_parts),
+            ("from_parts", calendar::time_from_parts),
+            ("add", calendar::time_add),
+            ("start_of", calendar::time_start_of),
+            ("days_between", calendar::time_days_between),
         ],
     );
     group(
@@ -542,6 +551,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "client",
         &[
+            ("add_home_icon", client::add_home_icon),
             ("app_icons", client::app_icons),
             ("set_app_icon", client::set_app_icon),
             ("set_cutout", client::set_cutout),

@@ -28,3 +28,11 @@ fn checks_the_name_of_a_named_vararg() {
 
     assert_eq!(names, vec!["badArgs".to_owned()]);
 }
+
+#[test]
+fn a_loop_with_as_has_no_names_before_the_next_equals_sign() {
+    assert_eq!(
+        findings("for value as nested do\n\tlocal found = nested\nend\n"),
+        vec![]
+    );
+}

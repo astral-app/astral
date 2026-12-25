@@ -50,8 +50,18 @@ impl Parser<'_> {
 
         let mut depth = 0;
         let mut previous = TK_NAME;
+        let mut list_end = 0;
 
         for (index, token) in self.tokens[self.tidx + 1..].iter().enumerate() {
+            let position = self.tidx + 1 + index;
+
+            list_end = self.end_of_list(position).unwrap_or(list_end);
+
+            if position <= list_end {
+                previous = token.token;
+                continue;
+            }
+
             let is_member = b".:".iter().any(|sign| ch(*sign) == previous);
             let starts_another =
                 token.name() == Some(self.matchn) && token.line > self.t.line && !is_member;
@@ -109,6 +119,10 @@ impl Parser<'_> {
     /// `match value do case pattern if condition -> value ... end`: the value of the first arm
     /// that fits, or nil.
     pub fn match_expr(&mut self, v: &mut ExpDesc) -> Result<()> {
+        self.with_own_variables(|parser| parser.match_value(v))
+    }
+
+    fn match_value(&mut self, v: &mut ExpDesc) -> Result<()> {
         let line = self.line_number();
         let target = i32::from(self.fs_ref().freereg);
         let level = self.nvarstack();
@@ -345,6 +359,7 @@ impl Parser<'_> {
         let mut depth = 0;
 
         while self.t.token != TK_EOS {
+            self.skip_list();
             let token = self.t.token;
             let closes = b")}]".iter().any(|close| ch(*close) == token);
             let ends = closes

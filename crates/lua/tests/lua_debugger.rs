@@ -241,3 +241,173 @@ fn a_condition_that_fails_or_never_ends_stops_and_says_why() {
     assert_eq!(reply["lines"], json!([]));
     assert_eq!(reply["problems"][0]["line"], 3);
 }
+
+const FAILING: &[u8] = b"local outer = { count = 1, 'first' }
+local function fail(value)
+  local seen = value
+  return seen.missing.field
+end
+print(pcall(fail, { missing = false }))
+local text = pcall and 'before'
+fail({ text = text, outer = outer })
+";
+
+fn run_failing(source: &'static [u8], chunk: &'static [u8]) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut sandbox = Sandbox::new(8 << 20, 40, 5000);
+        assert!(sandbox.load(source, chunk, Mode::Text).is_none());
+        let error = sandbox.call(0, 1).unwrap_or_default();
+
+        String::from_utf8_lossy(&error).into_owned()
+    })
+}
+
+fn wait_for_next(last: &Value) -> Value {
+    let started = Instant::now();
+
+    loop {
+        let state = command("state", json!({}));
+        let is_new = state["paused"] == json!(true) && state["pause"] != last["pause"];
+
+        if is_new || started.elapsed() > Duration::from_secs(5) {
+            return state;
+        }
+
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn locals() -> Vec<String> {
+    let scopes = command("scopes", json!({ "frame": 0 }));
+
+    names(&command(
+        "variables",
+        json!({ "reference": scopes[0]["reference"] }),
+    ))
+}
+
+#[test]
+fn pauses_where_an_error_is_raised_unless_the_addon_catches_it() {
+    let _debugger = DEBUGGER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    command("attach", json!({}));
+    command("exceptions", json!({ "filters": ["uncaught"] }));
+    let worker = run_failing(FAILING, b"probe");
+    let paused = wait_for_pause();
+    assert_eq!(paused["reason"], "exception");
+    assert_eq!(paused["line"], 4);
+    assert!(
+        paused["problem"]
+            .as_str()
+            .is_some_and(|text| text.contains("field 'missing'")),
+        "{paused}"
+    );
+    let stack = command("stack", json!({}));
+    assert_eq!(stack[1]["line"], 8);
+    assert_eq!(locals(), ["value=table", "seen=table"]);
+    assert_eq!(
+        command("evaluate", json!({ "frame": 0, "expression": "seen.text" }))["value"],
+        "\"before\""
+    );
+    command("continue", json!({}));
+    assert!(worker.join().expect("probe").contains("field 'missing'"));
+
+    command("exceptions", json!({ "filters": ["uncaught", "all"] }));
+    let worker = run_failing(FAILING, b"probe");
+    let caught = wait_for_pause();
+    assert_eq!(command("stack", json!({}))[1]["line"], 6);
+    command("continue", json!({}));
+    let uncaught = wait_for_next(&caught);
+    assert_eq!(command("stack", json!({}))[1]["line"], 8);
+    assert_eq!(uncaught["reason"], "exception");
+    command("continue", json!({}));
+    worker.join().expect("probe");
+
+    command("exceptions", json!({ "filters": [] }));
+    run_failing(FAILING, b"probe").join().expect("probe");
+    command("detach", json!({}));
+}
+
+#[test]
+fn an_error_that_only_astral_catches_still_pauses() {
+    let _debugger = DEBUGGER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    command("attach", json!({}));
+    command("exceptions", json!({ "filters": ["uncaught"] }));
+    let worker = std::thread::spawn(|| {
+        let mut sandbox = Sandbox::new(8 << 20, 40, 5000);
+        assert!(
+            sandbox
+                .load(
+                    b"return function() error('oh no') end",
+                    b"probe",
+                    Mode::Text
+                )
+                .is_none()
+        );
+        assert!(sandbox.call(0, 1).is_none());
+        sandbox.lua().set_global("handler");
+        assert!(
+            sandbox
+                .load(b"pcall(handler)", b"astral", Mode::Text)
+                .is_none()
+        );
+        assert!(sandbox.call(0, 0).is_none());
+    });
+    let paused = wait_for_pause();
+    assert_eq!(paused["chunk"], "probe");
+    assert_eq!(paused["problem"], "probe:1: oh no");
+    command("detach", json!({}));
+    worker.join().expect("probe");
+}
+
+#[test]
+fn a_variable_can_be_changed_while_paused() {
+    let _debugger = DEBUGGER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    command("attach", json!({}));
+    command("breakpoints", json!({ "chunk": "probe", "lines": [4] }));
+    let worker = std::thread::spawn(run_probe);
+    wait_for_pause();
+    let scopes = command("scopes", json!({ "frame": 0 }));
+
+    let set = |reference: &Value, name: &str, value: &str| {
+        command(
+            "set",
+            json!({ "reference": reference, "name": name, "value": value }),
+        )
+    };
+
+    assert_eq!(
+        set(&scopes[0]["reference"], "total", "left * 100")["value"],
+        "300"
+    );
+    assert_eq!(
+        set(&scopes[1]["reference"], "scale", "total + 3")["value"],
+        "303"
+    );
+    let table = set(&scopes[0]["reference"], "right", "{ 1, inner = { a = 1 } }");
+    assert_eq!(set(&table["reference"], "[1]", "'one'")["value"], "\"one\"");
+    assert_eq!(set(&table["reference"], "inner", "nil")["value"], "nil");
+    assert_eq!(
+        command(
+            "evaluate",
+            json!({ "frame": 0, "expression": "right[1] .. tostring(right.inner)" })
+        )["value"],
+        "\"onenil\""
+    );
+    assert_eq!(
+        set(&scopes[0]["reference"], "absent", "1")["error"],
+        "absent can't be changed here"
+    );
+    assert!(
+        set(&scopes[0]["reference"], "total", "oh no")["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("Failed to compile"))
+    );
+    command("detach", json!({}));
+    assert_eq!(worker.join().expect("probe"), 90_900);
+}

@@ -16,6 +16,7 @@ import type { CrowdChoice } from './world-seed';
 import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
+import { CallSound, type CallState } from './sim/call-sound';
 import { cutMedia, mayLoad } from './sim/phone-media';
 import { listenToMotion } from './sim/tilt';
 import { playVoice, stopVoice } from './sim/voice-player';
@@ -179,6 +180,7 @@ export class PhoneControl {
 	#packageMe: JsonObject | null = null;
 	#starting?: Promise<void>;
 	#again = false;
+	#calls = new CallSound();
 	#audio?: HTMLAudioElement;
 	/** The last values beside the addon's lines. */
 	readonly values = new LiveValues((command, about) =>
@@ -870,6 +872,7 @@ export class PhoneControl {
 		if (disk) {
 			listenToMotion(0, () => undefined);
 			stopVoice();
+			this.#calls.close();
 			this.phone.stop();
 			await eraseDisk(disk);
 		}
@@ -1195,6 +1198,7 @@ export class PhoneControl {
 		}
 
 		stopVoice();
+		this.#calls.close();
 		await this.phone.start({
 			files: phoneFiles(addon),
 			setup: {
@@ -1413,6 +1417,12 @@ export class PhoneControl {
 				break;
 			case 'stopAudio':
 				this.#audio?.pause();
+				break;
+			case 'call':
+				this.#calls.hear(effect as unknown as CallState);
+				break;
+			case 'callSound':
+				this.#calls.play(text('name'));
 				break;
 			case 'voice':
 				this.hearVoice(effect);

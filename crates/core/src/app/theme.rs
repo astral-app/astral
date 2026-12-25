@@ -112,6 +112,7 @@ pub fn apply_style(style: &Value) {
     let image = style
         .get("image")
         .and_then(Value::as_str)
+        .filter(|image| !super::theme_picture::is_missing(image))
         .unwrap_or_default();
 
     let (source, animated) = if animation.is_empty() {
@@ -155,7 +156,7 @@ pub fn apply(current: &App, identifier: &str) {
     let (state, state_length) = raw(&current.state);
     let (resources, resources_length) = raw(&current.resources);
     let (pointer, length) = raw(identifier);
-    let style = take_json(unsafe {
+    let mut style = take_json(unsafe {
         crate::plugins::themes::astral_themes_select(
             current.settings_handle(),
             state,
@@ -166,6 +167,10 @@ pub fn apply(current: &App, identifier: &str) {
             length,
         )
     });
+
+    if style.is_object() {
+        super::glass::follow_theme(current, &mut style);
+    }
 
     let bytes = {
         let _held = wire();
@@ -592,6 +597,10 @@ fn prune_generated_images(directory: &std::path::Path) {
 pub fn generated_image_path(name: &str) -> String {
     if !generated_images::is_name(name) {
         return String::new();
+    }
+
+    if let Some(picture) = super::theme_picture::path(name) {
+        return picture.to_string_lossy().into_owned();
     }
 
     let Some(current) = app() else {

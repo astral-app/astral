@@ -863,6 +863,15 @@ function astral.i18n.number(value, options) end
 ---@param options? { length?: "short"|"medium"|"long", time?: boolean } length defaults to medium; time adds hours and minutes, with the phone's 12- or 24-hour clock
 ---@return string?
 function astral.i18n.date(milliseconds, options) end
+---`text` for comparing and searching without capitals in every language, unlike `string.lower`, which only knows A to Z: `fold("ПРИВЕТ") == fold("привет")`. Not for showing, and positions in it do not fit the original, because the length can change. API 0.27.0.
+---@param text string
+---@return string
+function astral.i18n.fold(text) end
+---Which of two texts comes first for readers of the device's preferred language: -1 for `left`, 1 for `right`, 0 when they are equal. Numbers inside names go by value, so `room2` comes before `room10`. API 0.27.0.
+---@param left string
+---@param right string
+---@return integer
+function astral.i18n.compare(left, right) end
 ---Discord's own translation of `key` (such as `"CROP"`) in the first of the device's preferred languages Discord ships, else British English, with `{name}` placeholders filled from `values`; nil when Discord has no such string. API 0.2.0.
 ---@param key string
 ---@param values? table<string, string|number>
@@ -1003,6 +1012,36 @@ function astral.plugins.use(spec) end
 astral.time = {}
 ---@class astral.IsoOptions
 ---@field local_time? boolean
+---@class astral.ZoneOptions
+---@field utc? boolean Count in UTC instead of the phone's time zone.
+---@class astral.TimeParts
+---@field year integer
+---@field month integer 1 to 12
+---@field day integer
+---@field hour integer 0 to 23
+---@field minute integer
+---@field second integer
+---@field millisecond integer
+---@field weekday integer 1 for Monday to 7 for Sunday
+---@field day_of_year integer
+---@field offset_minutes integer How far the clock is ahead of UTC at that moment.
+---@class astral.TimeFields
+---@field year integer
+---@field month? integer 1 to 12
+---@field day? integer
+---@field hour? integer 0 to 23
+---@field minute? integer
+---@field second? integer
+---@field millisecond? integer
+---@class astral.TimeAmount
+---@field years? integer
+---@field months? integer
+---@field weeks? integer
+---@field days? integer
+---@field hours? integer
+---@field minutes? integer
+---@field seconds? integer
+---@field milliseconds? integer
 ---Milliseconds since the Unix epoch.
 ---@return integer
 function astral.time.now_ms() end
@@ -1026,6 +1065,39 @@ function astral.time.idle(callback, deadline_ms) end
 function astral.time.iso(milliseconds, options) end
 ---@param timer integer
 function astral.time.cancel(timer) end
+---Reads a date such as Discord's `2026-12-25T18:00:00.000000+00:00`, or `2026-12-25 18:00` and `2026-12-25`, which count in the phone's time zone. Returns milliseconds since the Unix epoch, or nil when the text is no date. API 0.27.0.
+---@param text string
+---@param options? astral.ZoneOptions
+---@return integer?
+function astral.time.parse(text, options) end
+---What the calendar and the clock show at a time, or now, in the phone's time zone. API 0.27.0.
+---@param milliseconds? integer
+---@param options? astral.ZoneOptions
+---@return astral.TimeParts
+function astral.time.parts(milliseconds, options) end
+---The time at which the calendar and the clock show `parts`, or nil when there is no such date. A missing month or day is 1, and a missing part of the time of day is 0. API 0.27.0.
+---@param parts astral.TimeFields
+---@param options? astral.ZoneOptions
+---@return integer?
+function astral.time.from_parts(parts, options) end
+---Moves a time by `amount`, back when a number is negative. Years, months, weeks and days keep the time of day even when the clock changes in between, and end on the last day of a shorter month; the rest is time that passes. Returns nil past the year 9999. API 0.27.0.
+---@param milliseconds integer
+---@param amount astral.TimeAmount
+---@param options? astral.ZoneOptions
+---@return integer?
+function astral.time.add(milliseconds, amount, options) end
+---The start of the minute, hour, day, week (from Monday), month or year that a time, or now, is in. API 0.27.0.
+---@param unit string
+---@param milliseconds? integer
+---@param options? astral.ZoneOptions
+---@return integer
+function astral.time.start_of(unit, milliseconds, options) end
+---How many times midnight passes from one time to another: 0 for the same day, 1 for the next one and -1 for the one before. API 0.27.0.
+---@param from integer
+---@param to integer
+---@param options? astral.ZoneOptions
+---@return integer
+function astral.time.days_between(from, to, options) end
 
 astral.base64 = {}
 ---Encodes bytes as standard base64.
@@ -2086,6 +2158,9 @@ function astral.client.app_icons() end
 ---@param name string
 ---@return boolean
 function astral.client.set_app_icon(name) end
+---Lets the user pick a photo and puts a Discord icon with it on the home screen: a pinned shortcut on Android, a web clip profile the user installs on iOS. Returns false when no photo picker opens. Internal plugins only (`internal`, API 0.27.0).
+---@return boolean
+function astral.client.add_home_icon() end
 ---Shows or hides astral's logo in the screen cutout. Internal plugins only (`internal`).
 ---@param visible boolean
 ---@return boolean
@@ -2686,6 +2761,11 @@ astral.net = {}
 ---@param callback fun(response: astral.Response)
 ---@return integer request
 function astral.net.request(options, callback) end
+---Adds `query` to an address, with every name and value made safe for one: `astral.net.url("https://example.com/search", { q = "a & b", tag = { "x", "y" } })` is `https://example.com/search?q=a%20%26%20b&tag=x&tag=y`. The names come in alphabetical order, and what the address already has stays. `url.encode(text)` makes a single text safe. API 0.27.0.
+---@param address string
+---@param query table<string, string|number|boolean|(string|number|boolean)[]>
+---@return string
+function astral.net.url(address, query) end
 ---@class astral.StreamEvent
 ---@field event string the event name, `message` when the server names none
 ---@field data string the event's data lines joined with newlines

@@ -380,6 +380,7 @@ struct State {
     seen: HashMap<i32, Vec<u8>>,
     orphans: Vec<i32>,
     orphaned_players: Vec<i32>,
+    abandoned: Vec<(i32, Target)>,
 }
 
 impl State {
@@ -391,15 +392,26 @@ impl State {
         let Some(oldest) = self
             .targets
             .iter()
-            .min_by_key(|(_, target)| target.seen)
+            .min_by_key(|(_, target)| (!target.inserted.is_empty(), target.seen))
             .map(|(id, _)| *id)
         else {
             return false;
         };
 
-        self.discard(oldest);
+        self.abandon(oldest);
 
         true
+    }
+
+    /// Stops following a part that stays on screen, so what was drawn into it has to go.
+    fn abandon(&mut self, id: i32) {
+        if let Some(target) = self.targets.remove(&id)
+            && !target.inserted.is_empty()
+        {
+            self.abandoned.push((id, target));
+        }
+
+        unpublish(id);
     }
 
     fn discard(&mut self, id: i32) {
@@ -2092,6 +2104,44 @@ fn insert_at_image(
     state.track(parent, target);
 }
 
+fn clear_abandoned(state: &mut State, bytes: *const u8, spans: &[Span], writer: &mut Writer) {
+    let gone = super::children::removed_descendants();
+
+    for (id, mut target) in core::mem::take(&mut state.abandoned) {
+        if gone.contains(&id) || removed_in(bytes, spans, id) {
+            state.orphaned_players.append(&mut target.players);
+            continue;
+        }
+
+        if !spans.is_empty()
+            && let Some(children) = list_children(bytes, spans, id)
+        {
+            remember_children(&mut target, children.into_iter());
+        }
+
+        let mut staged = Out::default();
+        remove_inserted(&mut staged, &mut target);
+
+        if !state.targets.contains_key(&id) {
+            put_target_children(&mut staged, id, &target);
+            unpublish(id);
+        }
+
+        writer.append(&staged);
+        staged.discard();
+    }
+}
+
+fn removed_in(bytes: *const u8, spans: &[Span], id: i32) -> bool {
+    spans
+        .iter()
+        .filter(|span| span.op == Op::Remove)
+        .any(|span| {
+            let data = batch_of(bytes, span);
+            (0..span.child_count).any(|position| child(data, span, position) == id)
+        })
+}
+
 fn remove_orphans(state: &mut State, writer: &mut Writer) {
     if state.orphans.is_empty() {
         return;
@@ -2249,7 +2299,7 @@ fn retarget(
 
     if prefix_length(prefixes, identifier) == 0 {
         if tracked.is_some() {
-            state.discard(span.id);
+            state.abandon(span.id);
         }
 
         return;
@@ -2397,6 +2447,7 @@ pub unsafe fn wire_insert_nodes(
         note_bases(state, bytes, spans);
         remove_orphans(state, &mut writer);
         resolve_paths(state, bytes, spans, &mut writer);
+        clear_abandoned(state, bytes, spans, &mut writer);
 
         if composer_changed {
             let mut staged = Out::default();
@@ -2458,6 +2509,7 @@ pub unsafe fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) ->
         };
 
         resolve_paths(state, core::ptr::null(), &[], &mut writer);
+        clear_abandoned(state, core::ptr::null(), &[], &mut writer);
         remove_orphans(state, &mut writer);
         any || changed != 0
     })

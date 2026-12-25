@@ -87,6 +87,33 @@ fn start(name: &str) {
 }
 
 #[test]
+fn answers_are_only_held_back_when_an_addon_reads_them() {
+    start("answers-read");
+
+    eval(
+        "astral.changes",
+        "astral.net.intercept({ path = '/sent$', request = fn() return { headers = { ['x-kept'] = 'no' } } end }) return true",
+    );
+
+    let exchange_of = |path: &str| match begin_request(
+        HttpRequest {
+            url: format!("https://discord.com{path}"),
+            path: path.to_owned(),
+            ..request()
+        },
+        EVERY_STAGE,
+    ) {
+        Decision::Forward { request, exchange } => (request.is_some(), exchange.is_some()),
+        _ => panic!("{path} was not forwarded"),
+    };
+
+    assert_eq!(exchange_of("/api/v9/sent"), (true, false));
+    assert!(exchange_of("/api/v9/users/1/profile").1);
+    assert!(exchange_of("/api/v9/users/@me").1);
+    stop_host();
+}
+
+#[test]
 fn a_changed_address_only_counts_when_its_host_is_certain() {
     start("changed-address");
 

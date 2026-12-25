@@ -87,7 +87,7 @@ local fn managed_guilds()
 			list[#list + 1] = guild
 		end
 	end
-	table.sort(list, |a, b| -> a.name:lower() < b.name:lower())
+	table.sort(list, |a, b| -> astral.i18n.compare(a.name, b.name) < 0)
 	return list
 end
 
@@ -173,10 +173,10 @@ local fn upload(expression, guild, name)
 end
 
 local fn matching(guilds, query)
-	local wanted = query:lower()
+	local wanted = astral.i18n.fold(query)
 	local found = {}
 	for _, guild in ipairs(guilds) do
-		if wanted == "" or guild.name:lower():find(wanted, 1, true) then
+		if wanted == "" or astral.i18n.fold(guild.name):find(wanted, 1, true) then
 			found[#found + 1] = guild
 		end
 	end
