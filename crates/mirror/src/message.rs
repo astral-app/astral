@@ -1,12 +1,15 @@
 use crate::bots;
 use crate::clock::sent_at;
+use crate::embed_parts;
 use crate::ink;
 use crate::node::Prop;
 use crate::node::{Node, node};
 use crate::notices;
+
 use crate::snapshot::{
     Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag, Sticker,
 };
+
 use crate::text::{Writing, label, link_label};
 
 const GROUP_MS: i64 = 420_000;
@@ -26,6 +29,7 @@ const TITLE_LINES: i32 = 8;
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
 pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
+
 const SHADES: [&str; 6] = [
     DEFAULT_AVATAR,
     "/discord-icons/default_avatar_1.png",
@@ -34,6 +38,7 @@ const SHADES: [&str; 6] = [
     "/discord-icons/default_avatar_4.png",
     "/discord-icons/default_avatar_5.png",
 ];
+
 const STICKER: f64 = 160.0;
 const STICKER_HOST: &str = "https://media.discordapp.net/stickers/";
 const LOTTIE_HOST: &str = "https://cdn.discordapp.com/stickers/";
@@ -43,6 +48,7 @@ const GIF: u8 = 4;
 const CDN_HOST: &str = "https://cdn.discordapp.com/attachments/";
 const PROXY_HOST: &str = "https://images-ext-";
 const MEDIA_HOST: &str = "https://media.discordapp.net/attachments/";
+
 const WELCOMES: [(&str, &str); 13] = [
     ("", " joined the party."),
     ("", " is here."),
@@ -248,11 +254,13 @@ fn sized(url: &str, width: f64, height: f64) -> String {
         Some(path) => {
             let joint = if path.contains('?') { "&" } else { "?" };
             let path = path.trim_end_matches('&');
+
             let moves = if path.contains(".gif") {
                 "&animated=true"
             } else {
                 ""
             };
+
             format!(
                 "{MEDIA_HOST}{path}{joint}format=webp&width={}&height={}{moves}",
                 width * 2.0,
@@ -434,6 +442,7 @@ fn video_card(embed: &Embed) -> Node {
     let line = |text: &String, size: f64, weight: i32, height: f64, color: u32| {
         label(text.clone(), size, weight, height, color).set("width", "fill")
     };
+
     let words = node("view")
         .set("direction", "column")
         .set("gap", 8.0)
@@ -519,6 +528,7 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
             label(text.clone(), size, weight, size + 4.0, color).set("maxLines", 2),
         ])
     };
+
     let words = node("view")
         .set("align", "start")
         .set("direction", "column")
@@ -530,12 +540,14 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
                 .as_ref()
                 .map(|text| plain(text, 12.0, 400, ink::SUBTLE)),
         )
-        .maybe(
+        .maybe(if embed.author_icon.is_some() {
+            embed_parts::author(embed)
+        } else {
             embed
                 .author
                 .as_ref()
-                .map(|text| plain(text, 14.0, 600, ink::NORMAL)),
-        )
+                .map(|text| plain(text, 14.0, 600, ink::NORMAL))
+        })
         .maybe(embed.title.as_ref().map(|text| match embed.url {
             Some(_) => column(vec![
                 link_label(text, 16.0, 500, 22.0).set("maxLines", TITLE_LINES),
@@ -547,11 +559,14 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
                 .description
                 .as_ref()
                 .map(|text| column(writing.embed(text, 400))),
-        );
+        )
+        .maybe(embed_parts::fields(embed, writing));
+
     let (large, small) = match embed.kind.as_str() {
         "article" => (embed.image.as_ref().or(embed.thumbnail.as_ref()), None),
         _ => (embed.image.as_ref(), embed.thumbnail.as_ref()),
     };
+
     let thumbnail = small.map(|image| media(image, THUMBNAIL, THUMBNAIL, GIF_RADIUS));
     let top = node("view")
         .set("align", "stretch")
@@ -576,7 +591,8 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
         .set("gap", 8.0)
         .set("padding", [15.0, 15.0, 15.0, 15.0])
         .with(top)
-        .maybe(large.map(|image| media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS)));
+        .maybe(large.map(|image| media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS)))
+        .maybe(embed_parts::footer(embed, writing));
 
     node("stack")
         .set("background", ink::TILE)
@@ -750,6 +766,7 @@ fn media_icon() -> [Prop; 2] {
 
 fn quoted_text(reply: &Reply, writing: &Writing) -> Vec<Prop> {
     let hidden = reply.media || writing.plain(&reply.content).is_empty();
+
     let mut spans = if hidden {
         vec![Prop::Map(vec![
             ("text", "Tap to see attachment".into()),
@@ -864,8 +881,10 @@ fn welcome(message: &Message, person: &Person, writing: &Writing) -> Node {
     let sent = sent_at(&message.id);
     let pick = usize::try_from(sent.rem_euclid(13)).unwrap_or_default();
     let (before, after) = WELCOMES[pick];
+
     let piece =
         |text: String, color: u32| Prop::Map(vec![("text", text.into()), ("color", color.into())]);
+
     let spans = vec![
         piece(before.to_owned(), ink::SUBTLE),
         piece(person.name.clone(), name_color(person)),
@@ -1026,6 +1045,7 @@ fn row(message: &Message, leads: bool, answered: bool, writing: &Writing) -> Nod
         .maybe((!message.is_only_media()).then(|| content(message, leads, writing)))
         .maybe(extras(message, writing))
         .maybe(notices::thread_card(message, writing));
+
     let gutter = if leads {
         avatar(&message.id, &person)
     } else {
@@ -1101,6 +1121,7 @@ pub fn intro(channel: &Channel) -> Node {
         .set("background", ink::CARD_SHEEN)
         .set("radius", 32.0)
         .with(picture("res://ic_mana_text", 32.0, 32.0, 0.0).set("tint", ink::PRIMARY));
+
     let line = |text: String, size: f64, weight: i32, height: f64, color: u32| {
         node("text")
             .set("text", text)

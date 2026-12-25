@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use astral_mirror::{
-    BotMenu, Button, Channel, ChoiceOption, ControlRow, Direct, Embed, File, Friend, Group, ME,
-    Message, Notice, Person, Picture, Reaction, Reply, Role, SERVER_ID, Server, ServerTag,
-    Snapshot, Sticker, Tag, Thread, Unsent, Used,
+    BotMenu, Button, Channel, ChoiceOption, ControlRow, Direct, Embed, EmbedField, File, Friend,
+    Group, ME, Message, Notice, Person, Picture, Reaction, Reply, Role, SERVER_ID, Server,
+    ServerTag, Snapshot, Sticker, Tag, Thread, Unsent, Used,
 };
 
 use serde_json::{Value, json};
@@ -107,13 +107,42 @@ fn embed_json(embed: &Embed) -> Value {
         }
     }
 
-    for (name, value) in [
-        ("provider", embed.provider.as_ref()),
-        ("author", embed.author.as_ref()),
+    for (name, key, value, icon) in [
+        ("provider", "name", embed.provider.as_ref(), None),
+        (
+            "author",
+            "name",
+            embed.author.as_ref(),
+            embed.author_icon.as_ref(),
+        ),
+        (
+            "footer",
+            "text",
+            embed.footer.as_ref(),
+            embed.footer_icon.as_ref(),
+        ),
     ] {
         if let Some(value) = value {
-            shown[name] = json!({ "name": value });
+            shown[name] = json!({ key: value });
         }
+
+        if let Some(icon) = icon {
+            shown[name]["icon_url"] = json!(icon);
+        }
+    }
+
+    if !embed.fields.is_empty() {
+        shown["fields"] = embed
+            .fields
+            .iter()
+            .map(
+                |field| json!({ "name": field.name, "value": field.value, "inline": field.inline }),
+            )
+            .collect();
+    }
+
+    if let Some(sent) = embed.sent_ms {
+        shown["timestamp"] = json!(ids::timestamp(sent));
     }
 
     for (name, value) in [
@@ -137,14 +166,35 @@ fn embed_of(value: &Value) -> Embed {
     let own = |name: &str| value[name].as_str().map(str::to_owned);
     let name_of = |name: &str| value[name]["name"].as_str().map(str::to_owned);
 
+    let icon_of = |name: &str| {
+        ["proxy_icon_url", "icon_url"]
+            .iter()
+            .find_map(|key| value[name][*key].as_str())
+            .map(str::to_owned)
+    };
+
     Embed {
         kind: own("type").unwrap_or_else(|| "rich".to_owned()),
         url: own("url"),
         provider: name_of("provider"),
         author: name_of("author"),
+        author_icon: icon_of("author"),
         title: own("title"),
         description: own("description"),
         color: value["color"].as_u64().and_then(color_text),
+        fields: value["fields"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|field| EmbedField {
+                name: text(field, "name").to_owned(),
+                value: text(field, "value").to_owned(),
+                inline: field["inline"] == true,
+            })
+            .collect(),
+        footer: value["footer"]["text"].as_str().map(str::to_owned),
+        footer_icon: icon_of("footer"),
+        sent_ms: value["timestamp"].as_str().map(ids::moment),
         image: picture_of(&value["image"]),
         thumbnail: picture_of(&value["thumbnail"]),
         video: picture_of(&value["video"]),
@@ -364,7 +414,7 @@ fn message_json(
         "tts": false,
         "mention_everyone": message.content.contains("@everyone"),
         "mentions": [],
-        "mention_roles": [],
+        "mention_roles": world.roles_named(channel, &message.content),
         "attachments": attachments,
         "embeds": message.embeds.iter().map(embed_json).collect::<Vec<_>>(),
         "pinned": false,

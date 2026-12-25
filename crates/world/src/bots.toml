@@ -115,6 +115,51 @@ label = "Green"
 value = "green"
 
 [[bots.commands]]
+id = "1300000000000009007"
+name = "card"
+description = "Sends a card with everything a card can hold"
+
+[[bots.commands.reply.embeds]]
+type = "rich"
+title = "Weekly report"
+url = "https://astral.llc/"
+description = "Everything a bot can put into a **card**."
+color = 8150271
+timestamp = "2026-12-01T09:30:00.000000+00:00"
+
+[bots.commands.reply.embeds.author]
+name = "Helper"
+icon_url = "https://astral.llc/samples/studio-photo.jpg"
+
+[bots.commands.reply.embeds.thumbnail]
+url = "https://astral.llc/samples/studio-photo.jpg"
+width = 960
+height = 640
+
+[[bots.commands.reply.embeds.fields]]
+name = "Members"
+value = "1,204"
+inline = true
+
+[[bots.commands.reply.embeds.fields]]
+name = "Messages"
+value = "8,390"
+inline = true
+
+[[bots.commands.reply.embeds.fields]]
+name = "Joined"
+value = "+37"
+inline = true
+
+[[bots.commands.reply.embeds.fields]]
+name = "Busiest channel"
+value = "Most people wrote in the *general* chat."
+
+[bots.commands.reply.embeds.footer]
+text = "Updated every Monday"
+icon_url = "https://astral.llc/samples/studio-photo.jpg"
+
+[[bots.commands]]
 id = "1300000000000009006"
 name = "feedback"
 description = "Asks for feedback in a form"
