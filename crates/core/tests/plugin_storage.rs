@@ -1,6 +1,7 @@
 use astral_core::plugins::storage::{
     OVER_LIMIT, REMOVED, SAVED, Storage, UNAVAILABLE, decode, encode,
 };
+
 use serde_json::json;
 
 fn scratch(name: &str) -> String {
@@ -67,6 +68,19 @@ fn reports_unavailable_when_the_path_cannot_open() {
     assert!(!storage.available());
     assert_eq!(storage.set("p", "k", &json!(1)), UNAVAILABLE);
     assert_eq!(storage.get("p", "k"), None);
+}
+
+#[test]
+fn a_write_ahead_database_does_not_wait_for_the_storage_on_every_save() {
+    use astral_core::support::sqlite_api::{Database, OPEN_CREATE, OPEN_READWRITE, ROW};
+
+    const NORMAL: i64 = 1;
+    let database = Database::open(&scratch("durability"), OPEN_READWRITE | OPEN_CREATE).unwrap();
+    database.write_ahead();
+    let mut statement = database.prepare("PRAGMA synchronous", &[]);
+
+    assert_eq!(statement.step(), ROW);
+    assert_eq!(statement.integer(0), NORMAL);
 }
 
 #[test]

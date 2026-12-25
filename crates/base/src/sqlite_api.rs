@@ -176,6 +176,11 @@ impl Database {
         Some(Database(handle))
     }
 
+    /// Keeps a write-ahead log that survives a crash of the app without waiting for the storage on every write.
+    pub fn write_ahead(&self) {
+        self.execute("PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL");
+    }
+
     pub fn execute(&self, sql: &str) -> bool {
         let Ok(sql) = CString::new(sql) else {
             return false;

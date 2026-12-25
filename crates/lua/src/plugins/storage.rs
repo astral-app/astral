@@ -51,8 +51,9 @@ pub struct Storage {
 impl Storage {
     pub fn open(path: &str, limit: usize) -> Storage {
         let database = Database::open(path, sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE | sqlite::OPEN_FULLMUTEX).map(|database| {
+            database.write_ahead();
             database.execute(
-                "PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS storage (plugin TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, key))",
+                "CREATE TABLE IF NOT EXISTS storage (plugin TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, key))",
             );
             Mutex::new(database)
         });
@@ -123,6 +124,7 @@ impl Storage {
         CHANGES.fetch_add(1, Ordering::Relaxed);
         let text = value.to_string();
         let stored = encode(&text);
+
         let bound = if stored.len() == text.len() {
             Bound::Text(&stored)
         } else {
@@ -142,6 +144,7 @@ impl Storage {
             ) else {
                 return FAILED;
             };
+
             if statement.step() == sqlite::DONE { SAVED } else { FAILED }
         })
     }
