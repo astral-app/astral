@@ -1,0 +1,43 @@
+true	false	false	false
+true	false	true	false	false
+true	false
+true	false	true	true
+true	true	false	true
+true	nil
+true	nil
+false	users[3].name is an integer, not a string
+false	users[2].status is "away", not "online", "idle" or "dnd"
+false	users[2].tags[2] is a boolean, not a string
+false	users[1].id is a float, not an integer or a string
+false	users[1].name is missing
+false	users is a table, not a list
+false	users is a string, not a list
+false	total is a float, not an integer
+false	groups[2][2] is "c", not "a" or "b"
+false	by is a table that fits none of its types
+false	the value is a string, not a table
+true	the value is missing
+nil	the value is "away", not "online", "idle" or "dnd"
+nil	the value is a function, not an integer or a string
+1
+nil	value[3] is an integer, not a string
+2	0
+nil	the value is "longlonglonglonglonglonglonglonglonglong...", not "online", "idle" or "dnd"
+true
+false	nil	children[2].value is a string, not an integer
+true
+true	false
+nil	[string "type A = Missing return 1 is A"]:1: type 'A' names a type that isn't declared before it
+    1 | type A = Missing return 1 is A
+      |                              ^ here
+true	nil	one is a table that fits none of its types
+nil	many[2].a is a string, not an integer
+true	false
+true	false
+ada
+users	1
+users
+ada	?
+ada	idle
+number	string	table
+5

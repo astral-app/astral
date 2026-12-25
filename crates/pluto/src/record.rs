@@ -113,7 +113,7 @@ impl Parser<'_> {
             let text = self.text(record);
             return Err(self.name_error(
                 record,
-                &format!("record '{text}' is a type; build one with {text} {{ ... }}"),
+                &format!("record '{text}' is a type; build one with {text} {{ ... }} or read one with {text}(value)"),
             ));
         }
 
@@ -320,7 +320,7 @@ impl Parser<'_> {
                 |field| format!("field '{}'", self.text(field))
             ),
             self.hint_to_string(&declared),
-            self.hint_to_string(provided)
+            self.provided_to_string(&declared, provided)
         );
 
         Err(match field {
@@ -376,39 +376,12 @@ impl Parser<'_> {
         self.t.str() == Some(self.isn) && matches!(self.lookahead(), TK_NAME | TK_NIL | TK_FUNCTION)
     }
 
-    /// `value is Reply`: whether the value has every field the record declares, which it returns.
-    /// `value is string`: whether the value has that type.
-    pub fn type_test(&mut self, v: &mut ExpDesc) -> Result<Option<StrId>> {
-        self.next();
-        let name = self.str_checkname(N_RESERVED)?;
-
-        if !self.names_record(name)? {
-            let Some(letter) = self.kind_letter(name) else {
-                let text = self.text(name);
-                return Err(self.name_error(
-                    name,
-                    &format!(
-                        "'is' needs a type or a record, and '{text}' is neither; declare it with record {text} {{ ... }}"
-                    ),
-                ));
-            };
-
-            self.kind_test(v, &format!("{ONLY_KIND}{letter}"))?;
-            return Ok(None);
-        }
-
-        let findings = (v.k == ExpKind::Local).then(|| Findings {
-            when_true: vec![Narrowed {
-                variable: v.var_vidx(),
-                record: name,
-            }],
+    /// What a test tells about a variable: that it is the record that `record` names.
+    pub fn finding(&mut self, variable: i32, record: StrId) -> usize {
+        self.keep_findings(Findings {
+            when_true: vec![Narrowed { variable, record }],
             when_false: Vec::new(),
-        });
-        let shape = self.shape(name);
-        self.kind_test(v, &shape)?;
-        v.findings = findings.map(|findings| self.keep_findings(findings));
-
-        Ok(Some(name))
+        })
     }
 
     /// Replaces a value with whether it fits `shape`, as `shape` below writes it.
@@ -428,24 +401,6 @@ impl Parser<'_> {
         v.findings = None;
 
         Ok(())
-    }
-
-    /// The letter for a type that a name such as `string` stands for.
-    fn kind_letter(&self, name: StrId) -> Option<char> {
-        let ty = match self.str_bytes(name) {
-            b"number" => ValType::Number,
-            b"int" | b"integer" => ValType::Int,
-            b"float" => ValType::Flt,
-            b"table" => ValType::Table,
-            b"string" => ValType::Str,
-            b"boolean" | b"bool" => ValType::Bool,
-            b"nil" => ValType::Nil,
-            b"userdata" => ValType::Userdata,
-            b"function" => ValType::Func,
-            _ => return None,
-        };
-
-        Some(kind_of(ty))
     }
 
     fn keep_findings(&mut self, findings: Findings) -> usize {
@@ -535,16 +490,29 @@ impl Parser<'_> {
         }
     }
 
-    /// The record's fields and types as text, which the VM reads: records are separated by `;`
-    /// and fields by `,`, and `t1` is a table that fits the second record. `=s` is any string.
-    fn shape(&self, record: StrId) -> String {
-        let mut known = vec![self.types.records[&record].clone()];
-        let mut names = vec![Some(record)];
+    /// A type as text, which the VM reads: `=` and what fits, then the records, each after a `;`
+    /// and its fields after `,`. A letter stands for a kind, `t1` is a table that fits the first
+    /// record, `l(s)` a list of texts and `"6:online` one text with its length. A record alone is
+    /// only its fields, and the first record is then `t0`.
+    pub fn shape(&self, hint: &TypeHint) -> String {
+        let mut shape = Shape::default();
         let mut text = String::new();
+
+        match hint.descs.as_slice() {
+            [only] if only.record.is_some() => {
+                shape.index_of(self, only);
+            }
+            _ => {
+                shape.has_root = true;
+                text.push(ONLY_KIND);
+                self.kinds(&mut text, hint, &mut shape);
+            }
+        }
+
         let mut at = 0;
 
-        while let Some(fields) = known.get(at).cloned() {
-            if at > 0 {
+        while let Some(fields) = shape.records.get(at).cloned() {
+            if at > 0 || shape.has_root {
                 text.push(';');
             }
 
@@ -555,7 +523,7 @@ impl Parser<'_> {
 
                 text.push_str(&self.text(*name));
                 text.push(':');
-                self.kinds(&mut text, *hint, &mut known, &mut names);
+                self.kinds(&mut text, self.types.get(*hint), &mut shape);
             }
 
             at += 1;
@@ -564,54 +532,60 @@ impl Parser<'_> {
         text
     }
 
-    fn kinds(
-        &self,
-        text: &mut String,
-        hint: HintId,
-        known: &mut Vec<Vec<(StrId, HintId)>>,
-        names: &mut Vec<Option<StrId>>,
-    ) {
-        let hint = self.types.get(hint);
-
+    fn kinds(&self, text: &mut String, hint: &TypeHint, shape: &mut Shape) {
         if hint.empty() {
-            text.push('*');
+            text.push(kind_of(ValType::Any));
         }
 
         for desc in &hint.descs {
-            if desc.ty == ValType::None {
-                continue;
-            }
-
-            text.push(kind_of(desc.ty));
-
-            if desc.ty != ValType::Table {
-                continue;
-            }
-
-            let index = match desc.record {
-                Some(record) => names
-                    .iter()
-                    .position(|name| *name == Some(record))
-                    .unwrap_or_else(|| {
-                        known.push(self.types.records[&record].clone());
-                        names.push(Some(record));
-                        names.len() - 1
-                    }),
-                None if desc.nfields() > 0 && desc.nfields() != TDN_LIMIT => {
-                    known.push(
-                        desc.names
-                            .iter()
-                            .copied()
-                            .zip(desc.hints.iter().copied())
-                            .collect(),
-                    );
-                    names.push(None);
-                    names.len() - 1
+            if let Some(item) = desc.item {
+                text.push_str("l(");
+                self.kinds(text, self.types.get(item), shape);
+                text.push(')');
+            } else if !desc.choices.is_empty() {
+                for choice in &desc.choices {
+                    let choice = self.text(*choice);
+                    text.push_str(&format!("\"{}:{choice}", choice.len()));
                 }
-                None => continue,
-            };
+            } else {
+                text.push(kind_of(desc.ty));
 
-            text.push_str(&index.to_string());
+                if let Some(index) = shape.index_of(self, desc) {
+                    text.push_str(&index.to_string());
+                }
+            }
         }
+    }
+}
+
+/// The records that a shape names, in the order in which it writes them.
+#[derive(Default)]
+struct Shape {
+    records: Vec<Vec<(StrId, HintId)>>,
+    names: Vec<Option<StrId>>,
+    has_root: bool,
+}
+
+impl Shape {
+    /// The number of the record that a table has to fit, if it is described.
+    fn index_of(&mut self, parser: &Parser, desc: &TypeDesc) -> Option<usize> {
+        let first = usize::from(self.has_root);
+
+        if let Some(record) = desc.record {
+            if let Some(known) = self.names.iter().position(|name| *name == Some(record)) {
+                return Some(known + first);
+            }
+
+            self.records.push(parser.types.records[&record].clone());
+        } else if desc.ty == ValType::Table && desc.nfields() > 0 && desc.nfields() != TDN_LIMIT {
+            let hints = desc.hints.iter().copied();
+            self.records
+                .push(desc.names.iter().copied().zip(hints).collect());
+        } else {
+            return None;
+        }
+
+        self.names.push(desc.record);
+        Some(self.names.len() - 1 + first)
     }
 }

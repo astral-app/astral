@@ -53,6 +53,8 @@ pub struct Parser<'s> {
     pub keyword_states: [KeywordState; (END_NON_COMPAT - FIRST_NON_COMPAT) as usize],
     pub global_props: HashMap<StrId, HintId>,
     pub named_types: HashMap<StrId, HintId>,
+    /// What the next call reads its value as.
+    pub read_type: Option<HintId>,
     pub envn: StrId,
     pub source: StrId,
     pub next_block_id: u32,
@@ -67,6 +69,7 @@ pub struct Parser<'s> {
     pub tryn: StrId,
     pub recordn: StrId,
     pub isn: StrId,
+    pub typen: StrId,
     pub matchn: StrId,
     pub findings: Vec<Findings>,
     pub optimizer: Option<crate::optimize::Optimizer>,
@@ -102,6 +105,7 @@ impl<'s> Parser<'s> {
         let tryn = strings.intern(b"try");
         let recordn = strings.intern(b"record");
         let isn = strings.intern(b"is");
+        let typen = strings.intern(b"type");
         let matchn = strings.intern(b"match");
         let first = tokens[0];
 
@@ -136,6 +140,8 @@ impl<'s> Parser<'s> {
             tryn,
             recordn,
             isn,
+            typen,
+            read_type: None,
             matchn,
             findings: Vec::new(),
             optimizer: None,
@@ -598,6 +604,8 @@ impl<'s> Parser<'s> {
     }
 
     pub fn exp_propagate(&self, e: &ExpDesc, t: &mut TypeHint) {
+        t.literal = (e.k == ExpKind::KStr && !e.has_jumps()).then(|| e.strval());
+
         if e.k == ExpKind::Local {
             let block = self.fs_ref().block();
 

@@ -28,6 +28,10 @@ const GUARD: Syntax = ("0.26.0", "'else' after a local");
 
 const LIST: Syntax = ("0.28.0", "a list made by a loop");
 const APPEND: Syntax = ("0.28.0", "'[] ='");
+const NAMED_TYPE: Syntax = ("0.28.0", "type");
+const LIST_TYPE: Syntax = ("0.28.0", "'[]' in a type");
+const CHOICE: Syntax = ("0.28.0", "a text as a type");
+const GROUPED_TYPE: Syntax = ("0.28.0", "'()' in a type");
 
 fn is_safe_step(node: Node) -> bool {
     match node.kind() {
@@ -74,6 +78,32 @@ fn tests_type_name(test: Node, source: &str) -> bool {
         .is_some_and(|name| TYPE_NAMES.contains(&&source[name.start_byte()..name.end_byte()]))
 }
 
+fn is_plain_type(statement: Node, source: &str) -> bool {
+    statement
+        .child(0)
+        .is_some_and(|word| &source[word.start_byte()..word.end_byte()] == "type")
+}
+
+/// What a type has that older versions of astral can't read.
+fn new_in_type(node: Node) -> Option<Syntax> {
+    let is_type = node.kind() == "type";
+    let mut before = "|";
+
+    for child in node
+        .children()
+        .skip_while(|child| !is_type && child.field_name() != Some("record"))
+    {
+        match child.kind() {
+            "[" => return Some(LIST_TYPE),
+            "string" if is_type => return Some(CHOICE),
+            "(" if is_type && matches!(before, "|" | "?") => return Some(GROUPED_TYPE),
+            kind => before = kind,
+        }
+    }
+
+    None
+}
+
 fn is_trailing_block(function: Node) -> bool {
     function.child(0).is_some_and(|first| first.kind() == "do")
 }
@@ -83,38 +113,38 @@ fn is_in_template(node: Node) -> bool {
 }
 
 fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
-    match node.kind() {
+    let own = match node.kind() {
         "record_declaration" => Some(RECORD),
-        kind => {
-            let own = match kind {
-                "defer_statement" => Some(DEFER),
-                "try_expression" => Some(TRY),
-                "record_test" if tests_type_name(node, source) => Some(TYPE_TEST),
-                "record_test" => Some(IS),
-                "match_statement" => Some(MATCH),
-                "match_expression" => Some(MATCH_VALUE),
-                "record_copy" => Some(RECORD_COPY),
-                "interpolation" if node.child_by_field_name("format").is_some() => {
-                    Some(TEMPLATE_FORMAT)
-                }
-                "table_constructor" if is_in_template(node) => Some(TEMPLATE_TABLE),
-                "function_definition" if is_trailing_block(node) => Some(TRAILING_BLOCK),
-                "guard" => Some(GUARD),
-                "list_expression" => Some(LIST),
-                "append_expression" => Some(APPEND),
-                "field" if is_short(node) => Some(SHORT_FIELD),
-                _ if is_safe_step(node) && is_target(node) => Some(SAFE_ASSIGNMENT),
-                _ if goes_on_after_safe_step(node) => Some(SAFE_CHAIN),
-                _ => None,
-            };
-
-            let inner = node.children().filter_map(|child| syntax_in(child, source));
-
-            own.into_iter()
-                .chain(inner)
-                .reduce(|newest, other| if other.0 > newest.0 { other } else { newest })
+        "defer_statement" => Some(DEFER),
+        "try_expression" => Some(TRY),
+        "type_statement" if is_plain_type(node, source) => Some(NAMED_TYPE),
+        "type" | "record_test" | "type_pattern" | "pattern_field"
+            if new_in_type(node).is_some() =>
+        {
+            new_in_type(node)
         }
-    }
+        "record_test" if tests_type_name(node, source) => Some(TYPE_TEST),
+        "record_test" => Some(IS),
+        "match_statement" => Some(MATCH),
+        "match_expression" => Some(MATCH_VALUE),
+        "record_copy" => Some(RECORD_COPY),
+        "interpolation" if node.child_by_field_name("format").is_some() => Some(TEMPLATE_FORMAT),
+        "table_constructor" if is_in_template(node) => Some(TEMPLATE_TABLE),
+        "function_definition" if is_trailing_block(node) => Some(TRAILING_BLOCK),
+        "guard" => Some(GUARD),
+        "list_expression" => Some(LIST),
+        "append_expression" => Some(APPEND),
+        "field" if is_short(node) => Some(SHORT_FIELD),
+        _ if is_safe_step(node) && is_target(node) => Some(SAFE_ASSIGNMENT),
+        _ if goes_on_after_safe_step(node) => Some(SAFE_CHAIN),
+        _ => None,
+    };
+
+    let inner = node.children().filter_map(|child| syntax_in(child, source));
+
+    own.into_iter()
+        .chain(inner)
+        .reduce(|newest, other| if other.0 > newest.0 { other } else { newest })
 }
 
 /// The API version that added the newest syntax in `source`, and the word it uses.
@@ -207,6 +237,11 @@ mod tests {
             ),
             ("list[] = 1", "'[] ='"),
             ("a?.b.list[] = 1", "'[] ='"),
+            ("type Id = string", "type"),
+            ("record A { b: string[] }", "'[]' in a type"),
+            ("if a is string[] then end", "'[]' in a type"),
+            ("local function f(a: \"x\" | \"y\") end", "a text as a type"),
+            ("local a: (string | int)? = 1", "'()' in a type"),
         ] {
             assert_eq!(newest_syntax(source), Some(("0.28.0", name)), "{source}");
         }

@@ -460,11 +460,17 @@ fn locals(text: &str, start: usize, offset: usize) -> Vec<Suggestion> {
 
 fn records(text: &str) -> Vec<Suggestion> {
     fn collect(node: Node, text: &str, found: &mut Vec<Suggestion>) {
-        if node.kind() == "record_declaration"
+        let word = match node.kind() {
+            "record_declaration" => Some("record"),
+            "type_statement" => Some("type"),
+            _ => None,
+        };
+
+        if let Some(word) = word
             && let Some(name) = node.child_by_field_name("name")
         {
             let name = &text[name.start_byte()..name.end_byte()];
-            found.push(suggestion(name, Kind::Type, "record"));
+            found.push(suggestion(name, Kind::Type, word));
         }
 
         for child in node.children() {
