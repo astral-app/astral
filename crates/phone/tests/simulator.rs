@@ -617,6 +617,115 @@ fn a_shared_video_shows_its_first_picture() {
     assert!(run.shows("studio-clip.mp4?format=webp"));
 }
 
+fn share(run: &mut Run, part: &str) {
+    run.simulator
+        .act_as(&json!({ "kind": "share", "user": SOL, "part": part }))
+        .expect("it was sent");
+    run.tick();
+}
+
+#[test]
+fn a_picture_marked_as_a_spoiler_is_blurred_until_it_is_tapped() {
+    let mut run = start(None, "usual");
+    share(&mut run, "spoiler");
+    assert!(run.shows("contentBlur"));
+    let cover = run.starting("media.spoiler:");
+    run.tap(&cover);
+    assert!(!run.shows("contentBlur"));
+    assert!(!run.shows("media.spoiler:"));
+}
+
+fn voice_effects(run: &Run) -> Vec<&Value> {
+    run.effects
+        .iter()
+        .filter(|effect| effect["kind"] == "voice")
+        .collect()
+}
+
+#[test]
+fn a_voice_message_plays_pauses_and_changes_speed() {
+    let mut run = start(None, "usual");
+    share(&mut run, "voice");
+    assert!(run.shows("\"text\":\"0:03\""));
+    let play = run.starting("message.voice.play:");
+    run.tap(&play);
+    assert!(run.shows("Pause"));
+    run.wait("a second of it", |run| run.shows("\"text\":\"0:01\""));
+    let speed = run.starting("message.voice.speed:");
+    run.tap(&speed);
+    assert!(run.shows("1.5x"));
+    run.tap(&play);
+    assert!(run.shows("\"accessibilityLabel\":\"Play\""));
+    let told: Vec<&Value> = voice_effects(&run);
+    assert_eq!(told[0]["at"], json!(0.0));
+    assert_eq!(told[1]["speed"], json!(1.5));
+    assert_eq!(told[2]["url"], Value::Null);
+}
+
+#[test]
+fn a_voice_message_ends_by_itself_and_stops_with_its_channel() {
+    let mut run = start(None, "usual");
+    share(&mut run, "voice");
+    let play = run.starting("message.voice.play:");
+    run.tap(&play);
+    run.wait("the end", |run| !run.shows("message.voice.speed:"));
+    run.tap(&play);
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.channel:1580000000000001003");
+    assert_eq!(
+        voice_effects(&run).last().expect("a stop")["url"],
+        Value::Null
+    );
+}
+
+#[test]
+fn messages_that_arrived_elsewhere_start_below_a_red_line() {
+    const LOUNGE: &str = "navigation.channel:1580000000000001001";
+    const CHAT: &str = "navigation.channel:1580000000000001002";
+    let mut run = start(None, "usual");
+    write_as_someone(&mut run, "read at once");
+    run.tick();
+    run.tick();
+    assert!(!run.shows("new-messages"));
+    assert!(run.simulator.back());
+    run.tick();
+    run.tap(LOUNGE);
+    run.simulator
+        .act_as(&json!({
+            "user": SOL, "kind": "message", "channel": "1580000000000001002",
+            "content": format!("<@{ME}> over here"),
+        }))
+        .expect("it was sent");
+    run.tick();
+    assert!(run.simulator.back());
+    run.tick();
+    assert!(run.shows("1 mention"));
+    run.tap(CHAT);
+    run.tick();
+    assert!(run.shows("new-messages"));
+    assert!(run.simulator.back());
+    run.tick();
+    assert!(!run.shows("1 mention"));
+}
+
+#[test]
+fn a_chat_scrolled_away_offers_the_way_back() {
+    let mut run = start(None, "usual");
+    assert!(!run.shows("Jump To Present"));
+    run.simulator.happen(Input::Scrolled {
+        away: true,
+        past_new: false,
+    });
+    run.tick();
+    let jump = run
+        .node(|node| node["props"]["accessibilityLabel"] == "Jump To Present")
+        .expect("a button");
+    assert!(run.simulator.touch(&[jump], Touch::Tap));
+    run.tick();
+    assert!(run.effects.iter().any(|effect| effect["kind"] == "reveal"));
+}
+
 #[test]
 fn a_moderator_may_delete_what_others_wrote() {
     let mut run = start(None, "moderator");

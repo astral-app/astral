@@ -11,12 +11,15 @@ use crate::node::{Node, Prop, Writer};
 use crate::notices::thread_intro;
 use crate::profile;
 use crate::search;
+
 use crate::server::{
     add_server, channel_icon, channel_rows, grouped, members, rail_item, rail_top,
 };
+
 use crate::snapshot::{Channel, Message, Person, Snapshot, View};
 use crate::suggest;
 use crate::text::Writing;
+use crate::unread;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -87,6 +90,8 @@ impl<'a> Composer<'a> {
             starter: self.thread().map(|thread| thread.owner.as_str()),
             private: self.direct().is_some(),
             revealed: &self.view.revealed,
+            playing: self.view.playing.as_ref(),
+            read_to: self.view.read_to.as_deref(),
         }
     }
 
@@ -101,6 +106,7 @@ impl<'a> Composer<'a> {
         let Some(id) = id_of(list) else {
             return;
         };
+
         let mut shown = kept;
 
         for row in rows {
@@ -205,13 +211,16 @@ impl<'a> Composer<'a> {
         let sheet = sheets
             .into_iter()
             .rfind(|sheet| named(sheet, "profile-scroll").is_some());
+
         let (Some(sheet), Some(author)) = (sheet, self.shown_person().map(str::to_owned)) else {
             return;
         };
+
         let clock = Clock {
             now_ms: self.view.now_ms,
             offset_minutes: self.view.offset_minutes,
         };
+
         let person = self.writing().person(&author);
         let rewrite = profile::of(sheet, &author, &person, clock);
 
@@ -230,13 +239,17 @@ impl<'a> Composer<'a> {
 
     fn chat(&mut self) {
         let tree = self.tree;
+
         let Some(body) = named(tree, "chat-body") else {
             return;
         };
+
         let lists = of_kind(body, "list");
+
         let Some(list) = lists.first() else {
             return;
         };
+
         let writing = self.writing();
         let start = self
             .snapshot
@@ -268,12 +281,14 @@ impl<'a> Composer<'a> {
             .into_iter()
             .chain(rows(&messages, &writing, replying))
             .collect();
+
         let rows = match post {
             Some(post) => self.post_rows(post, &messages, replying),
             None => rows,
         };
 
         self.fill(list, Vec::new(), &rows);
+        self.ways_through(body, list, &messages);
         self.chat_header();
         self.input();
         self.suggestions();
@@ -285,16 +300,36 @@ impl<'a> Composer<'a> {
         }
     }
 
+    fn ways_through(&mut self, body: &Value, list: &Value, messages: &[Message]) {
+        let unseen = unread::unseen(messages, self.view.read_to.as_deref());
+        let bar = self
+            .view
+            .is_past_new
+            .then(|| unread::bar(unseen, self.writing().clock))
+            .flatten();
+        let has_list = |node: &Value| children(node).any(|child| child["id"] == list["id"]);
+
+        if let Some(holder) = all(body, &has_list).first() {
+            let kept = id_of(list).into_iter().collect();
+            self.fill(holder, kept, &Vec::from_iter(bar));
+        }
+
+        let jump = self.view.is_away.then(unread::jump_to_present);
+        self.replace(named(body, "floating-nav-slot"), &Vec::from_iter(jump));
+    }
+
     fn suggestions(&mut self) {
         let Some(slot) = named(self.tree, "suggestions") else {
             return;
         };
+
         let (Some(id), Some(panel)) = (
             id_of(slot),
             suggest::panel(&self.view.suggested, self.snapshot),
         ) else {
             return;
         };
+
         let panel = self.writer.create(&panel);
 
         self.writer.children(id, &[panel]);
@@ -303,6 +338,7 @@ impl<'a> Composer<'a> {
 
     fn search_pages(&mut self) {
         let tree = self.tree;
+
         let (Some(screen), Some(search), Some(channel)) = (
             named(tree, "search-screen"),
             &self.view.search,
@@ -310,6 +346,7 @@ impl<'a> Composer<'a> {
         ) else {
             return;
         };
+
         let typed = !search.query.trim().is_empty();
         let shown = search::tabs(self.snapshot, &channel.id, &search.query);
         let picked = search.tab.min(shown.len().saturating_sub(1));
@@ -346,19 +383,23 @@ impl<'a> Composer<'a> {
 
     fn preview(&mut self) {
         let tree = self.tree;
+
         let Some(jump) = named(tree, "search.preview.jump").and_then(id_of) else {
             return;
         };
+
         let holds_jump = |node: &Value| all(node, &|part| id_of(part) == Some(jump)).len() == 1;
         let pages = all(tree, &|node| {
             node["props"]["uikitPush"] == true && holds_jump(node)
         });
+
         let (Some(page), Some(channel)) = (
             pages.last().copied(),
             self.snapshot.channel(&self.view.channel),
         ) else {
             return;
         };
+
         let rows = rows(
             &self.messages(),
             &self.writing(),
@@ -390,6 +431,7 @@ impl<'a> Composer<'a> {
         let Some(id) = parent.and_then(id_of) else {
             return;
         };
+
         let shown: Vec<i32> = shown.iter().map(|node| self.writer.create(node)).collect();
 
         self.writer.children(id, &shown);
@@ -411,10 +453,12 @@ impl<'a> Composer<'a> {
         let holders = all(tree, &|node| {
             children(node).any(|child| prop(child, "accessibilityId") == "composer-controls-frame")
         });
+
         let Some((holder, id)) = holders.first().and_then(|node| Some((*node, id_of(node)?)))
         else {
             return;
         };
+
         let shown: Vec<i32> = bar
             .iter()
             .map(|part| self.writer.create(part))
@@ -427,6 +471,7 @@ impl<'a> Composer<'a> {
 
     fn chat_header(&mut self) {
         let tree = self.tree;
+
         let (Some(header), Some(channel)) = (
             named(tree, "dm.header"),
             self.snapshot.channel(&self.view.channel),
@@ -463,6 +508,7 @@ impl<'a> Composer<'a> {
             images.first().copied(),
             &[("uri", format!("res://{}", channel_icon(channel)).into())],
         );
+
         if let Some(parent) = channel
             .parent
             .as_deref()
@@ -517,6 +563,7 @@ impl<'a> Composer<'a> {
                         } else {
                             "Message"
                         };
+
                         format!("{lead} \"{}\"", channel.name).into()
                     } else {
                         format!("Message #{}", channel.name).into()
@@ -556,9 +603,11 @@ impl<'a> Composer<'a> {
 
     fn replace_composer(&mut self, card: Node) {
         let floating = named(self.tree, "composer-floating");
+
         let Some(id) = floating.and_then(id_of) else {
             return;
         };
+
         let shown: Vec<i32> = guard::floating(card)
             .iter()
             .map(|part| self.writer.create(part))
@@ -598,12 +647,14 @@ impl<'a> Composer<'a> {
 
     fn search_field(&mut self) {
         let tree = self.tree;
+
         let (Some(screen), Some(channel)) = (
             named(tree, "search-screen"),
             self.snapshot.channel(&self.view.channel),
         ) else {
             return;
         };
+
         let field = all(screen, &|node| {
             children(node).any(|child| child["kind"] == "input")
         })
@@ -630,6 +681,7 @@ impl<'a> Composer<'a> {
         }
 
         let tree = self.tree;
+
         let (Some(sheet), Some(channel)) = (
             named(tree, "channel.details"),
             self.snapshot.channel(&self.view.channel),
@@ -662,9 +714,11 @@ impl<'a> Composer<'a> {
         );
 
         let topic = channel.topic.as_deref().filter(|topic| !topic.is_empty());
+
         let (Some(topic), Some(body), Some(id)) = (topic, body, body.and_then(id_of)) else {
             return;
         };
+
         let line = self.writer.create(&member_list::topic(topic));
         let shown: Vec<i32> = children(body).filter_map(id_of).chain([line]).collect();
 
@@ -697,9 +751,11 @@ impl<'a> Composer<'a> {
 
     fn channel_list(&mut self) {
         let tree = self.tree;
+
         let Some(list) = named(tree, "channel-list").filter(|_| !self.shows_favorites()) else {
             return;
         };
+
         let header = children(list)
             .find(|row| named(row, "guild.menu").is_some())
             .and_then(id_of);
@@ -723,12 +779,15 @@ impl<'a> Composer<'a> {
                     )
                 })
         });
+
         let Some(rail) = rails.first() else {
             return;
         };
+
         let Some(id) = id_of(rail) else {
             return;
         };
+
         let elsewhere = children(rail).any(|row| {
             let leads_away = matches!(
                 prop(row, "accessibilityId"),
