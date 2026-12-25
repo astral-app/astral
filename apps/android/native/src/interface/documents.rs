@@ -16,14 +16,15 @@ use crate::{
 const EXPORT_BACKUP_REQUEST: i32 = 0xA571;
 const IMPORT_BACKUP_REQUEST: i32 = 0xA572;
 const PICK_FILE_REQUEST: i32 = 0xA574;
-const SAVE_FILE_REQUEST: i32 = 0xA575;
+const SAVE_FILE_REQUEST: i32 = 0xA573;
 
-const OWN_REQUESTS: [i32; 5] = [
+const OWN_REQUESTS: [i32; 6] = [
     EXPORT_BACKUP_REQUEST,
     IMPORT_BACKUP_REQUEST,
     PICK_FILE_REQUEST,
     SAVE_FILE_REQUEST,
     capture::CAMERA_REQUEST,
+    capture::LIBRARY_REQUEST,
 ];
 
 const RESULT_OK: i32 = -1;
@@ -470,6 +471,7 @@ fn follow_result(
 
     match request {
         capture::CAMERA_REQUEST => capture::camera_result(env, activity, result)?,
+        capture::LIBRARY_REQUEST => capture::library_result(env, activity, uri.as_ref())?,
         PICK_FILE_REQUEST => {
             let Some(id) = pending_file_pick().take() else {
                 return Ok(());
@@ -568,4 +570,15 @@ pub fn install(env: &mut Env) -> Result<()> {
     log("Hooked Phoenix document picker results");
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OWN_REQUESTS;
+
+    #[test]
+    fn every_request_has_a_code_of_its_own() {
+        let codes: std::collections::BTreeSet<i32> = OWN_REQUESTS.into_iter().collect();
+        assert_eq!(codes.len(), OWN_REQUESTS.len());
+    }
 }

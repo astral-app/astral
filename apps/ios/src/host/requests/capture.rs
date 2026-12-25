@@ -17,6 +17,7 @@ use super::ns;
 use crate::phoenix::image::top_controller;
 use crate::runtime::shared::Sendable;
 
+const LIBRARY_SOURCE: isize = 0;
 const CAMERA_SOURCE: isize = 1;
 const REAR_CAMERA: isize = 0;
 const FRONT_CAMERA: isize = 1;
@@ -107,6 +108,15 @@ define_class!(
     struct CameraDelegate;
 
     impl CameraDelegate {
+    fn is_shown(&self) -> bool {
+        self.ivars().picker.borrow().as_ref().is_some_and(|picker| {
+            let presenting: Option<Retained<AnyObject>> =
+                unsafe { msg_send![&**picker, presentingViewController] };
+
+            presenting.is_some()
+        })
+    }
+
         #[unsafe(method(imagePickerController:didFinishPickingMediaWithInfo:))]
         fn did_finish(&self, _picker: &AnyObject, info: &NSDictionary<NSString, AnyObject>) {
             let image = info.objectForKey(unsafe { UIImagePickerControllerOriginalImage });
@@ -239,16 +249,15 @@ fn with_access(media: &'static NSString, request: u64, then: impl FnOnce() + Sen
     };
 }
 
-fn open_camera(request: u64, front: bool, max_side: i64) {
+fn open_picker(request: u64, source: isize, max_side: i64, prepare: impl FnOnce(&AnyObject)) {
     let picker_class = class!(UIImagePickerController);
-    let available: bool = unsafe { msg_send![picker_class, isSourceTypeAvailable: CAMERA_SOURCE] };
+    let available: bool = unsafe { msg_send![picker_class, isSourceTypeAvailable: source] };
     let (Some(marker), Some(top), true) = (MainThreadMarker::new(), top_controller(), available)
     else {
         deliver(request, Err("unavailable"));
         return;
     };
     let picker: Retained<AnyObject> = unsafe { msg_send![picker_class, new] };
-    let camera = if front { FRONT_CAMERA } else { REAR_CAMERA };
     let state = CameraState {
         request,
         max_side: max_side as CGFloat,
@@ -256,18 +265,38 @@ fn open_camera(request: u64, front: bool, max_side: i64) {
     };
     let delegate: Retained<CameraDelegate> =
         unsafe { msg_send![super(CameraDelegate::alloc(marker).set_ivars(state)), init] };
-    unsafe {
-        let _: () = msg_send![&*picker, setSourceType: CAMERA_SOURCE];
-        let has: bool = msg_send![picker_class, isCameraDeviceAvailable: camera];
-
-        if has {
-            let _: () = msg_send![&*picker, setCameraDevice: camera];
-        }
-
-        let _: () = msg_send![&*picker, setDelegate: &*delegate];
-    }
+    let _: () = unsafe { msg_send![&*picker, setSourceType: source] };
+    prepare(&picker);
+    let _: () = unsafe { msg_send![&*picker, setDelegate: &*delegate] };
     CAMERA.set(Some(delegate));
     present(&top, &picker);
+}
+
+fn open_camera(request: u64, front: bool, max_side: i64) {
+    let camera = if front { FRONT_CAMERA } else { REAR_CAMERA };
+
+    open_picker(request, CAMERA_SOURCE, max_side, |picker| {
+        let has: bool =
+            unsafe { msg_send![class!(UIImagePickerController), isCameraDeviceAvailable: camera] };
+
+        if has {
+            let _: () = unsafe { msg_send![picker, setCameraDevice: camera] };
+        }
+    });
+}
+
+pub(super) fn pick_photo(request: u64, max_side: i64) -> Reply {
+    main_async(move || {
+        if CAMERA.with_borrow(|delegate| delegate.as_deref().is_some_and(CameraDelegate::is_shown))
+        {
+            deliver(request, Err("busy"));
+            return;
+        }
+
+        open_picker(request, LIBRARY_SOURCE, max_side, |_| {});
+    });
+
+    Reply::Flag(true)
 }
 
 pub(super) fn capture_photo(request: u64, front: bool, max_side: i64) -> Reply {

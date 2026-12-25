@@ -1,5 +1,6 @@
 use astral_core::app::own_themes::{addresses, link, parse_link};
 use astral_core::app::theme_editor::{draft, field, value, with_value};
+use astral_core::app::theme_picture::{accents, finish, local_name};
 use serde_json::json;
 
 fn imported() -> serde_json::Value {
@@ -94,4 +95,56 @@ fn a_broken_or_oversized_theme_link_is_refused() {
     bomb["colors"]["FF5865F2"] = json!("0".repeat(1 << 20));
     let shared = link(&bomb).expect("a repetitive theme packs small");
     assert_eq!(parse_link(&shared), None);
+}
+
+const PHOTO: &str = "res://astral_image_0123456789abcdef";
+
+#[test]
+fn a_photo_from_the_phone_stays_out_of_a_theme_link() {
+    let mut theme = imported();
+    theme["background"] = json!({ "image": PHOTO, "opacity": 0.45 });
+    let shared = parse_link(&link(&theme).expect("link")).expect("theme");
+
+    assert_eq!(shared["background"], json!({ "opacity": 0.45 }));
+}
+
+#[test]
+fn only_a_registered_picture_name_counts_as_a_local_photo() {
+    assert_eq!(local_name(PHOTO), Some("astral_image_0123456789abcdef"));
+    assert_eq!(local_name("res://astral_image_../../secret"), None);
+    assert_eq!(local_name("file:///etc/passwd"), None);
+    assert_eq!(local_name("https://example.com/a.png"), None);
+}
+
+fn picture(colors: [[u8; 3]; 2]) -> Vec<u8> {
+    let picture = image::RgbImage::from_fn(60, 40, |column, _| {
+        image::Rgb(colors[usize::from(column >= 40)])
+    });
+    let mut bytes = Vec::new();
+    picture
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .expect("png");
+    bytes
+}
+
+#[test]
+fn a_photo_offers_its_strongest_colours_first() {
+    assert_eq!(
+        accents(&picture([[200, 40, 40], [40, 60, 200]])).expect("colours"),
+        ["#C82828", "#283CC8"]
+    );
+    assert_eq!(
+        accents(&picture([[90, 90, 90], [240, 240, 240]])).expect("grey"),
+        Vec::<String>::new()
+    );
+    assert_eq!(accents(b"not a picture"), None);
+}
+
+#[test]
+fn an_answer_nobody_asked_for_is_not_taken() {
+    assert!(!finish(0, Ok(b"photo")));
+    assert!(!finish(77, Err("cancelled")));
 }

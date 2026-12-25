@@ -112,6 +112,7 @@ pub fn apply_style(style: &Value) {
     let image = style
         .get("image")
         .and_then(Value::as_str)
+        .filter(|image| !super::theme_picture::is_missing(image))
         .unwrap_or_default();
 
     let (source, animated) = if animation.is_empty() {
@@ -591,6 +592,10 @@ fn prune_generated_images(directory: &std::path::Path) {
 pub fn generated_image_path(name: &str) -> String {
     if !generated_images::is_name(name) {
         return String::new();
+    }
+
+    if let Some(picture) = super::theme_picture::path(name) {
+        return picture.to_string_lossy().into_owned();
     }
 
     let Some(current) = app() else {

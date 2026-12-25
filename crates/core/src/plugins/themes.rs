@@ -36,7 +36,7 @@ fn text(object: &Value, key: &str) -> String {
 fn background_url(background: &Value, key: &str) -> String {
     let url = text(background, key);
 
-    if url.starts_with("https://") {
+    if url.starts_with("https://") || crate::app::theme_picture::local_name(&url).is_some() {
         url
     } else {
         String::new()

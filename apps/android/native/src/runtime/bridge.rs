@@ -213,6 +213,9 @@ impl Bridge for JniBridge {
             } => self.run(|env| {
                 crate::interface::documents::pick_file(env, request, extensions.to_owned())
             }),
+            Request::PickPhoto { request, max_side } => {
+                self.run(|env| crate::interface::capture::pick_photo(env, request, max_side))
+            }
             Request::CapturePhoto {
                 request,
                 front,

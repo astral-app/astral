@@ -234,6 +234,10 @@ pub enum Request<'a> {
     SetMotion {
         rate: i64,
     },
+    PickPhoto {
+        request: u64,
+        max_side: i64,
+    },
     CapturePhoto {
         request: u64,
         front: bool,
