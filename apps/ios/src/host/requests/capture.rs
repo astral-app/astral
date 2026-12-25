@@ -17,6 +17,7 @@ use super::ns;
 use crate::phoenix::image::top_controller;
 use crate::runtime::shared::Sendable;
 
+const LIBRARY_SOURCE: isize = 0;
 const CAMERA_SOURCE: isize = 1;
 const REAR_CAMERA: isize = 0;
 const FRONT_CAMERA: isize = 1;
@@ -134,6 +135,15 @@ define_class!(
 );
 
 impl CameraDelegate {
+    fn is_shown(&self) -> bool {
+        self.ivars().picker.borrow().as_ref().is_some_and(|picker| {
+            let presenting: Option<Retained<AnyObject>> =
+                unsafe { msg_send![&**picker, presentingViewController] };
+
+            presenting.is_some()
+        })
+    }
+
     fn close(&self) {
         CAMERA.set(None);
 
@@ -145,12 +155,14 @@ impl CameraDelegate {
 
 fn dismiss(controller: &AnyObject) {
     let nothing: *const AnyObject = core::ptr::null();
+
     let _: () =
         unsafe { msg_send![controller, dismissViewControllerAnimated: true, completion: nothing] };
 }
 
 fn present(top: &AnyObject, controller: &AnyObject) {
     let nothing: *const AnyObject = core::ptr::null();
+
     let _: () = unsafe {
         msg_send![top, presentViewController: controller, animated: true, completion: nothing]
     };
@@ -159,22 +171,28 @@ fn present(top: &AnyObject, controller: &AnyObject) {
 fn encoded(image: &AnyObject, max_side: CGFloat) -> Option<(Retained<NSData>, CGSize)> {
     let size: CGSize = unsafe { msg_send![image, size] };
     let scale = (max_side / size.width.max(size.height)).min(1.0);
+
     let fitted = CGSize {
         width: (size.width * scale).round().max(1.0),
         height: (size.height * scale).round().max(1.0),
     };
+
     let format: Retained<AnyObject> =
         unsafe { msg_send![class!(UIGraphicsImageRendererFormat), defaultFormat] };
+
     let _: () = unsafe { msg_send![&*format, setScale: 1.0 as CGFloat] };
+
     let renderer: Retained<AnyObject> = unsafe {
         msg_send![msg_send![class!(UIGraphicsImageRenderer), alloc], initWithSize: fitted, format: &*format]
     };
+
     let drawn: Retained<AnyObject> = image_ref(image);
     let draw = RcBlock::new(move |_context: *mut AnyObject| {
         let bounds = CGRect {
             origin: CGPoint { x: 0.0, y: 0.0 },
             size: fitted,
         };
+
         let _: () = unsafe { msg_send![&*drawn, drawInRect: bounds] };
     });
     let resized: Retained<AnyObject> = unsafe { msg_send![&*renderer, imageWithActions: &*draw] };
@@ -212,6 +230,7 @@ fn with_access(media: &'static NSString, request: u64, then: impl FnOnce() + Sen
         deliver(request, Err("unavailable"));
         return;
     };
+
     let status: isize = unsafe { msg_send![device, authorizationStatusForMediaType: media] };
 
     if status == DENIED || status == RESTRICTED {
@@ -234,40 +253,65 @@ fn with_access(media: &'static NSString, request: u64, then: impl FnOnce() + Sen
             }
         });
     });
+
     let _: () = unsafe {
         msg_send![device, requestAccessForMediaType: media, completionHandler: &*answered]
     };
 }
 
-fn open_camera(request: u64, front: bool, max_side: i64) {
+fn open_picker(request: u64, source: isize, max_side: i64, prepare: impl FnOnce(&AnyObject)) {
     let picker_class = class!(UIImagePickerController);
-    let available: bool = unsafe { msg_send![picker_class, isSourceTypeAvailable: CAMERA_SOURCE] };
+    let available: bool = unsafe { msg_send![picker_class, isSourceTypeAvailable: source] };
+
     let (Some(marker), Some(top), true) = (MainThreadMarker::new(), top_controller(), available)
     else {
         deliver(request, Err("unavailable"));
         return;
     };
+
     let picker: Retained<AnyObject> = unsafe { msg_send![picker_class, new] };
-    let camera = if front { FRONT_CAMERA } else { REAR_CAMERA };
+
     let state = CameraState {
         request,
         max_side: max_side as CGFloat,
         picker: RefCell::new(Some(picker.clone())),
     };
+
     let delegate: Retained<CameraDelegate> =
         unsafe { msg_send![super(CameraDelegate::alloc(marker).set_ivars(state)), init] };
-    unsafe {
-        let _: () = msg_send![&*picker, setSourceType: CAMERA_SOURCE];
-        let has: bool = msg_send![picker_class, isCameraDeviceAvailable: camera];
 
-        if has {
-            let _: () = msg_send![&*picker, setCameraDevice: camera];
-        }
-
-        let _: () = msg_send![&*picker, setDelegate: &*delegate];
-    }
+    let _: () = unsafe { msg_send![&*picker, setSourceType: source] };
+    prepare(&picker);
+    let _: () = unsafe { msg_send![&*picker, setDelegate: &*delegate] };
     CAMERA.set(Some(delegate));
     present(&top, &picker);
+}
+
+fn open_camera(request: u64, front: bool, max_side: i64) {
+    let camera = if front { FRONT_CAMERA } else { REAR_CAMERA };
+
+    open_picker(request, CAMERA_SOURCE, max_side, |picker| {
+        let has: bool =
+            unsafe { msg_send![class!(UIImagePickerController), isCameraDeviceAvailable: camera] };
+
+        if has {
+            let _: () = unsafe { msg_send![picker, setCameraDevice: camera] };
+        }
+    });
+}
+
+pub(super) fn pick_photo(request: u64, max_side: i64) -> Reply {
+    main_async(move || {
+        if CAMERA.with_borrow(|delegate| delegate.as_deref().is_some_and(CameraDelegate::is_shown))
+        {
+            deliver(request, Err("busy"));
+            return;
+        }
+
+        open_picker(request, LIBRARY_SOURCE, max_side, |_| {});
+    });
+
+    Reply::Flag(true)
 }
 
 pub(super) fn capture_photo(request: u64, front: bool, max_side: i64) -> Reply {
@@ -294,6 +338,7 @@ fn recorder(file: &std::path::Path) -> Option<Retained<AnyObject>> {
             AVEncoderBitRateKey,
         ]
     };
+
     let values = [
         NSNumber::new_u32(AAC),
         NSNumber::new_f64(SAMPLE_RATE),
@@ -331,9 +376,11 @@ fn recording_alert(request: u64, seconds: i64) -> Retained<AnyObject> {
         ("Stop", DEFAULT_ACTION, true),
     ] {
         let pressed = RcBlock::new(move |_action: *mut AnyObject| finish(request, keep));
+
         let action: Retained<AnyObject> = unsafe {
             msg_send![class!(UIAlertAction), actionWithTitle: &*ns(title), style: style, handler: &*pressed]
         };
+
         let _: () = unsafe { msg_send![&*alert, addAction: &*action] };
     }
 
@@ -362,14 +409,17 @@ fn start_recording(request: u64, seconds: i64) {
         deliver(request, Err("unavailable"));
         return;
     };
+
     let session = session();
     let category: Option<Retained<NSString>> = unsafe { msg_send![&*session, category] };
     let options: usize = unsafe { msg_send![&*session, categoryOptions] };
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
     let file = std::env::temp_dir().join(format!("astral-recording-{request}.m4a"));
+
     let ready: bool = unsafe {
         msg_send![&*session, setCategory: AVAudioSessionCategoryPlayAndRecord, error: failure]
     };
+
     let active: bool = unsafe { msg_send![&*session, setActive: true, error: failure] };
     let started = recorder(&file)
         .filter(|recorder| ready && active && unsafe { msg_send![&**recorder, record] });
@@ -419,6 +469,7 @@ fn finish(request: u64, keep: bool) {
     let Some((file, elapsed)) = close_recording(request) else {
         return;
     };
+
     let data = keep.then(|| std::fs::read(&file));
     let _ = std::fs::remove_file(&file);
 

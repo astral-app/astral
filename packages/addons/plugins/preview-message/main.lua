@@ -168,11 +168,15 @@ local fn show_preview(channel)
 	)
 end
 
+local fn redraw_input()
+	astral.ui.refresh({ user = astral.discord.me() })
+end
+
 astral.ui.composer(fn(text)
 	local now = not text:match("^%s*$")
 	if now != composing then
 		composing = now
-		astral.time.after(0, astral.ui.refresh)
+		astral.time.after(0, redraw_input)
 	end
 	return {}
 end)
@@ -188,7 +192,7 @@ local fn watch_for_empty()
 		watching = false
 		if astral.ui.composer_text():match("^%s*$") then
 			composing = false
-			astral.ui.refresh()
+			redraw_input()
 		else
 			watch_for_empty()
 		end

@@ -1,4 +1,4 @@
-use astral_world::{Act, Part, World};
+use astral_world::{Act, Part, VoiceState, World};
 use serde_json::{Value, json};
 
 use super::Deed;
@@ -144,6 +144,7 @@ pub fn events(world: &World, channel: &str) -> Vec<Value> {
     let mut world = world.clone();
     world.take_events();
     let guild = world.guild_of(channel).unwrap_or_default();
+
     let Some(person) = world
         .users
         .keys()
@@ -158,6 +159,7 @@ pub fn events(world: &World, channel: &str) -> Vec<Value> {
     else {
         return Vec::new();
     };
+
     let me = world.users.get(&world.me).cloned().unwrap_or_default();
     let written = world
         .act(
@@ -209,16 +211,18 @@ pub fn events(world: &World, channel: &str) -> Vec<Value> {
         Act::Timeout {
             minutes: MUTED_MINUTES,
         },
-        Act::Voice {
+        Act::Voice(VoiceState {
             voice: channel.to_owned(),
             stream: false,
             muted: false,
-        },
-        Act::Voice {
+            ..VoiceState::default()
+        }),
+        Act::Voice(VoiceState {
             voice: String::new(),
             stream: false,
             muted: false,
-        },
+            ..VoiceState::default()
+        }),
         Act::Delete { message },
         Act::Leave,
         Act::Join {
@@ -262,6 +266,7 @@ pub fn sent(world: &World, channel: &str) -> Vec<Deed> {
             "self_video": video, "flags": 2,
         }),
     };
+
     let guild = json!(world.guild_of(channel).unwrap_or_default());
 
     vec![

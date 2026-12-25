@@ -400,6 +400,14 @@ pub fn style(tree: &Tree) -> String {
         rules.set("overflow", "hidden");
     }
 
+    if tree
+        .children
+        .iter()
+        .any(|child| number(&child.props, "zIndex").is_some())
+    {
+        rules.set("isolation", "isolate");
+    }
+
     rules.set(
         "min-width",
         &pixels(props, "minWidth").unwrap_or_else(|| "0".to_owned()),

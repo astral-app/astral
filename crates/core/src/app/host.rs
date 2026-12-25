@@ -84,6 +84,10 @@ pub enum Request<'a> {
     FetchPickedMedia {
         limit: u64,
     },
+    FindPickedVideo {
+        url: &'a str,
+        source: &'a str,
+    },
     IdentifyAt {
         x: f64,
         y: f64,
@@ -118,6 +122,11 @@ pub enum Request<'a> {
     },
     RefreshEmoji,
     AppIcons,
+    PinShortcut {
+        title: &'a str,
+        url: &'a str,
+        icon: &'a [u8],
+    },
     SetAppIcon {
         name: &'a str,
     },
@@ -180,6 +189,9 @@ pub enum Request<'a> {
     PrivacyScreen {
         on: bool,
     },
+    SetGlass {
+        glass: super::glass::Glass,
+    },
     SilentMode,
     FpsOverlay {
         on: bool,
@@ -233,6 +245,10 @@ pub enum Request<'a> {
     },
     SetMotion {
         rate: i64,
+    },
+    PickPhoto {
+        request: u64,
+        max_side: i64,
     },
     CapturePhoto {
         request: u64,

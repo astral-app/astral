@@ -187,7 +187,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "site",
-        "site addons | remixes | plugin-count | release | sideload-tools | studio-manifest (the data the website builds from)",
+        "site addons | listings <directory> | remixes | plugin-count | release | sideload-tools | studio-manifest (the data the website builds from)",
         astral_tools_checks::site_addons::run,
     ),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),

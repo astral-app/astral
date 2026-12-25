@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use crate::compose::{Composer, all, children, id_of, prop};
 use crate::ink;
+use crate::message::{avatar_uri, picture};
 use crate::node::{Node, Prop, node};
-use crate::snapshot::{Channel, Server, Snapshot};
+use crate::snapshot::{Channel, InVoice, Person, Server, Snapshot};
 use crate::unread::badge;
 use serde_json::Value;
 
@@ -126,6 +127,53 @@ pub fn channel_row(channel: &Channel, selected: bool) -> Node {
         .with(row)
 }
 
+fn in_voice_row(person: &Person, state: &InVoice) -> Node {
+    let live = state.live.then(|| {
+        node("view")
+            .set("padding", [6.0, 1.0, 6.0, 1.0])
+            .set("margin", [4.0, 0.0, 0.0, 0.0])
+            .set("background", ink::PING)
+            .set("radius", 8.0)
+            .set("align", "center")
+            .with(exact("LIVE", 11.0, 700, 14.0, ink::WHITE))
+    });
+
+    let sign = |shown: bool, name: &str| {
+        shown.then(|| icon(name, 16.0, ink::MUTED).set("margin", [4.0, 0.0, 0.0, 0.0]))
+    };
+
+    let state_text = [
+        (state.muted, ", muted"),
+        (state.deafened, ", deafened"),
+        (state.live, ", live"),
+    ]
+    .into_iter()
+    .filter_map(|(shown, text)| shown.then_some(text))
+    .collect::<String>();
+
+    node("view")
+        .set("direction", "row")
+        .set("align", "center")
+        .set("width", "fill")
+        .set("minHeight", 32.0)
+        .set("padding", [42.0, 4.0, 16.0, 4.0])
+        .set("role", "button")
+        .set(
+            "accessibilityId",
+            format!("navigation.voice_user:{}", state.id),
+        )
+        .set("accessibilityLabel", format!("{}{state_text}", person.name))
+        .with(
+            picture(avatar_uri(person), 24.0, 24.0, 9999.0)
+                .set("placeholder", "res://rn_default_avatar_0")
+                .set("margin", [0.0, 0.0, 8.0, 0.0]),
+        )
+        .with(exact(&person.name, 14.0, 500, 18.0, ink::MUTED).set("flex", 1.0))
+        .maybe(live)
+        .maybe(sign(state.muted, "ic_mana_microphone_slash"))
+        .maybe(sign(state.deafened, "ic_mana_headphones_slash"))
+}
+
 fn category_row(category: &Channel, collapsed: bool) -> Node {
     let arrow = if collapsed {
         "ic_mana_chevron_small_right"
@@ -206,12 +254,20 @@ pub fn channel_rows(
     selected: &str,
     collapsed: &BTreeSet<String>,
 ) -> Vec<Node> {
-    let channels = snapshot.channels.iter().map(|channel| {
-        if channel.kind == "category" {
+    let channels = snapshot.channels.iter().flat_map(|channel| {
+        let row = if channel.kind == "category" {
             category_row(channel, collapsed.contains(&channel.id))
         } else {
             channel_row(channel, channel.id == selected)
-        }
+        };
+
+        let people = snapshot.voices.get(&channel.id).into_iter().flatten();
+
+        std::iter::once(row).chain(
+            people
+                .map(|state| in_voice_row(&snapshot.person(&state.id), state))
+                .collect::<Vec<_>>(),
+        )
     });
 
     snapshot

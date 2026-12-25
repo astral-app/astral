@@ -1,3 +1,4 @@
+use astral_core::lua::codecs::url;
 use astral_core::lua::host::regex::{self, CaptureKey, Compiled};
 use astral_pluto_vm::{Error, TableRef, Value, Vm};
 use base64::Engine;
@@ -7,11 +8,10 @@ use std::rc::Rc;
 
 use crate::vm_runner::{argument, bytes_of, library, text_of};
 
-const STUBBED_MODULES: [&str; 8] = [
+const STUBBED_MODULES: [&str; 7] = [
     "pluto:base32",
     "pluto:base58",
     "pluto:crypto",
-    "pluto:url",
     "pluto:xml",
     "pluto:bigint",
     "pluto:buffer",
@@ -77,6 +77,21 @@ fn base64_library(vm: &mut Vm) -> Value {
             ("urldecode", urldecode),
         ],
     ))
+}
+
+fn url_library(vm: &mut Vm) -> Value {
+    let encode = Value::native("encode", |_, arguments| {
+        Ok(vec![Value::bytes(&url::encode(&bytes_of(&argument(
+            &arguments, 0,
+        ))))])
+    });
+    let decode = Value::native("decode", |_, arguments| {
+        Ok(vec![Value::bytes(&url::decode(&bytes_of(&argument(
+            &arguments, 0,
+        ))))])
+    });
+
+    Value::Table(library(vm, vec![("encode", encode), ("decode", decode)]))
 }
 
 fn compiled_at(arguments: &[Value]) -> Result<Rc<Compiled>, Error> {
@@ -187,11 +202,13 @@ pub fn install(vm: &mut Vm) {
     let preload = vm.new_table();
     let json = crate::vm_json::library_value(vm);
     let base64 = base64_library(vm);
+    let url = url_library(vm);
 
     {
         let mut borrowed = preload.borrow_mut();
         borrowed.set_str("pluto:json", preloaded(json));
         borrowed.set_str("pluto:base64", preloaded(base64));
+        borrowed.set_str("pluto:url", preloaded(url));
     }
 
     for name in STUBBED_MODULES {
@@ -201,6 +218,8 @@ pub fn install(vm: &mut Vm) {
 
     let regex = regex_library(vm);
     vm.set_global("regex", Value::Table(regex));
+    let calendar = crate::vm_hosted::calendar(vm);
+    vm.set_global("calendar", calendar);
 
     let package = vm.new_table();
     let loaded = vm.new_table();

@@ -4,7 +4,7 @@ use crate::clock::Clock;
 use crate::compose::ME;
 use crate::ink;
 use crate::node::{Node, Prop, node};
-use crate::snapshot::{Message, Person, Playing, Snapshot, Unsent};
+use crate::snapshot::{Message, Person, Playing, Polling, Snapshot, Unsent};
 use astral_markdown::{Block, BlockKind, Emoji, Mention, MentionKind, Run, parse};
 
 const BODY_SIZE: f64 = 16.0;
@@ -32,6 +32,7 @@ pub struct Writing<'a> {
     pub starter: Option<&'a str>,
     pub private: bool,
     pub revealed: &'a BTreeSet<String>,
+    pub polling: &'a Polling,
     pub playing: Option<&'a Playing>,
     pub read_to: Option<&'a str>,
 }

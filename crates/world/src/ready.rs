@@ -103,7 +103,7 @@ impl World {
             .filter_map(|user| self.presences.get(user))
             .collect();
         let supplemental = json!({
-            "guilds": self.guilds.keys().map(|id| json!({ "id": id, "voice_states": [], "embedded_activities": [] })).collect::<Vec<_>>(),
+            "guilds": self.guilds.keys().map(|id| json!({ "id": id, "voice_states": self.voice_states(id), "embedded_activities": [] })).collect::<Vec<_>>(),
             "merged_members": self.guilds.keys().map(|_| json!([])).collect::<Vec<_>>(),
             "merged_presences": { "friends": friends, "guilds": self.guilds.keys().map(|_| json!([])).collect::<Vec<_>>() },
             "lazy_private_channels": [],
@@ -111,6 +111,13 @@ impl World {
         });
         self.emit("READY", ready);
         self.emit("READY_SUPPLEMENTAL", supplemental);
+    }
+
+    fn voice_states(&self, guild: &str) -> Vec<&Value> {
+        self.voices
+            .values()
+            .filter(|state| state["guild_id"] == guild)
+            .collect()
     }
 
     pub fn drop_session(&mut self, resumable: bool) {

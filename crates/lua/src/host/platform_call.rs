@@ -75,6 +75,7 @@ pub enum Method {
     SilentMode,
     AppIcons,
     SetAppIcon,
+    AddHomeIcon,
     SetCutout,
     PushRegistered,
     FocusComposer,
@@ -159,6 +160,7 @@ impl Method {
             Self::SilentMode => "silentMode",
             Self::AppIcons => "appIcons",
             Self::SetAppIcon => "setAppIcon",
+            Self::AddHomeIcon => "addHomeIcon",
             Self::SetCutout => "setCutout",
             Self::PushRegistered => "pushRegistered",
             Self::FocusComposer => "focusComposer",
@@ -420,6 +422,7 @@ pub enum Call<'a> {
     },
     SilentMode,
     AppIcons,
+    AddHomeIcon,
     SetAppIcon {
         name: &'a str,
     },
@@ -520,6 +523,7 @@ impl Call<'_> {
             Self::SilentMode => Method::SilentMode,
             Self::AppIcons => Method::AppIcons,
             Self::SetAppIcon { .. } => Method::SetAppIcon,
+            Self::AddHomeIcon => Method::AddHomeIcon,
             Self::SetCutout { .. } => Method::SetCutout,
             Self::PushRegistered => Method::PushRegistered,
             Self::FocusComposer { .. } => Method::FocusComposer,
@@ -556,6 +560,7 @@ impl Call<'_> {
             | Self::DismissSheets
             | Self::SilentMode
             | Self::AppIcons
+            | Self::AddHomeIcon
             | Self::PushRegistered => json!([]),
             Self::Notify {
                 identifier,

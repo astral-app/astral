@@ -410,6 +410,14 @@ export function WorldPanel(props: { control: PhoneControl }) {
 									<Button
 										variant='secondary'
 										size='sm'
+										title='Rings your phone in a direct message'
+										onClick={() => void act('ring')}
+									>
+										Call you
+									</Button>
+									<Button
+										variant='secondary'
+										size='sm'
 										title='Join as yourself and Go Live: sends select protocol through voice gateway hooks'
 										onClick={() =>
 											void act(

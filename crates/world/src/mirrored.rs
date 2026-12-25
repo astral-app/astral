@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use astral_mirror::{
     Beside, BotContainer, BotMenu, BotPart, BotSection, Button, Channel, ChoiceOption, ControlRow,
-    Direct, Divider, Embed, EmbedField, File, Friend, Group, ME, MediaItem, Message, Notice,
-    Person, Picture, Reaction, Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag,
-    Thread, Unsent, Used, Voice, avatar_uri, channel_icon, emoji_picture,
+    Direct, Divider, Embed, EmbedField, File, Friend, Group, InVoice, ME, MediaItem, Message,
+    Notice, Person, Picture, Poll, PollAnswer, Reaction, Reply, Role, SERVER_ID, Server, ServerTag,
+    Snapshot, Sticker, Tag, Thread, Unsent, Used, Voice, avatar_uri, channel_icon, emoji_picture,
 };
 
 use astral_base::base64::decode_base64;
@@ -14,15 +14,19 @@ use crate::bots::{EPHEMERAL, THINKING};
 use crate::contents::VOICE_MESSAGE;
 use crate::ids;
 use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL};
+use crate::polls;
 
 use crate::state::{
-    ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, TEXT, VOICE, World, is_thread,
-    text,
+    ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, REQUESTED, TEXT, VOICE, World,
+    is_thread, text,
 };
 
 const TAG_PICTURES: &str = "https://cdn.discordapp.com/emojis/";
 const TAG_PICTURE_SIZE: &str = ".webp?size=48";
+const CALLED: u64 = 3;
+const MINUTE_MS: i64 = 60_000;
 const STAGE: u64 = 13;
+const CUSTOM_STATUS: u64 = 4;
 const DEFAULT_AVATARS: u64 = 6;
 const SPOILER_NAME: &str = "SPOILER_";
 const PINNED: u64 = 1 << 1;
@@ -495,20 +499,74 @@ fn unsent_of(message: &Value) -> Option<Unsent> {
     })
 }
 
-fn poll_card(poll: &Value) -> Embed {
-    let answers: Vec<&str> = poll["answers"]
-        .as_array()
+fn poll_of(message: &Value) -> Option<Poll> {
+    let poll = &message["poll"];
+    let counts = poll["results"]["answer_counts"].as_array();
+
+    let counted = |id: u64| {
+        counts
+            .into_iter()
+            .flatten()
+            .find(|counted| counted["id"] == id)
+    };
+
+    let total: u64 = counts
         .into_iter()
         .flatten()
-        .map(|answer| text(&answer["poll_media"], "text"))
+        .filter_map(|counted| counted["count"].as_u64())
+        .sum();
+    let answers = polls::answers(message)
+        .into_iter()
+        .zip(poll["answers"].as_array().into_iter().flatten())
+        .map(|(id, answer)| {
+            let votes = counted(id)
+                .and_then(|counted| counted["count"].as_u64())
+                .unwrap_or_default();
+
+            PollAnswer {
+                id,
+                text: text(&answer["poll_media"], "text").to_owned(),
+                icon: icon_of(&answer["poll_media"]["emoji"]),
+                votes,
+                percent: polls::share(votes, total),
+                voted: counted(id).is_some_and(|counted| counted["me_voted"] == true),
+            }
+        })
         .collect();
 
-    Embed {
-        kind: "rich".to_owned(),
-        title: Some(text(&poll["question"], "text").to_owned()),
-        description: Some(answers.join("\n")),
-        ..Embed::default()
-    }
+    poll.is_object().then(|| Poll {
+        question: text(&poll["question"], "text").to_owned(),
+        answers,
+        takes_several: poll["allow_multiselect"] == true,
+        ends_ms: ids::moment(text(poll, "expiry")),
+        is_closed: !polls::is_open(message),
+    })
+}
+
+fn closed_poll(message: &Value) -> Notice {
+    let result = polls::result_of(message);
+
+    let said = |name: &str| {
+        result
+            .get(name)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+
+    let votes = |name: &str| said(name).parse().unwrap_or_default();
+    let winner = said("victor_answer_text");
+    let share = polls::share(votes("victor_answer_votes"), votes("total_votes"));
+
+    Notice::Poll(
+        text(&message["message_reference"], "message_id").to_owned(),
+        said("poll_question_text"),
+        if winner.is_empty() {
+            winner
+        } else {
+            format!("\u{201c}{winner}\u{201d} ({share}%)")
+        },
+    )
 }
 
 fn emoji_json(reaction: &Reaction) -> Value {
@@ -964,8 +1022,49 @@ impl World {
                 name: "Unknown User".to_owned(),
                 ..Person::default()
             },
-            |user| person_of(self.faces.get(id), user, member, roles),
+            |user| Person {
+                doing: self.doing(id),
+                ..person_of(self.faces.get(id), user, member, roles)
+            },
         )
+    }
+
+    fn doing(&self, id: &str) -> Option<String> {
+        let activity = self.presences.get(id)?["activities"]
+            .as_array()?
+            .iter()
+            .find(|activity| activity["type"] != CUSTOM_STATUS)?;
+        let name = text(activity, "name");
+
+        Some(match activity["type"].as_i64() {
+            Some(1) => format!("Streaming {name}"),
+            Some(2) => format!("Listening to {name}"),
+            Some(3) => format!("Watching {name}"),
+            Some(5) => format!("Competing in {name}"),
+            _ => format!("Playing {name}"),
+        })
+    }
+
+    fn in_voice(&self) -> BTreeMap<String, Vec<InVoice>> {
+        let mut rooms: BTreeMap<String, Vec<InVoice>> = BTreeMap::new();
+
+        for (user, state) in &self.voices {
+            rooms
+                .entry(text(state, "channel_id").to_owned())
+                .or_default()
+                .push(InVoice {
+                    id: self.shown_as(user),
+                    muted: state["self_mute"] == true || state["mute"] == true,
+                    deafened: state["self_deaf"] == true || state["deaf"] == true,
+                    live: state["self_stream"] == true,
+                });
+        }
+
+        for people in rooms.values_mut() {
+            people.sort_by_cached_key(|person| self.person(&person.id).name.to_lowercase());
+        }
+
+        rooms
     }
 
     fn contact(&self, id: &str) -> Person {
@@ -1015,11 +1114,31 @@ impl World {
         }
     }
 
-    fn notice(message: &Value) -> Option<Notice> {
+    fn called(&self, message: &Value) -> Notice {
+        let call = &message["call"];
+        let ended = call["ended_timestamp"].as_str().map(ids::moment);
+        let took_part = call["participants"]
+            .as_array()
+            .is_some_and(|people| people.iter().any(|person| person == self.me.as_str()));
+        let minutes = ended.map(|ended| {
+            let lasted = ended - ids::moment(text(message, "timestamp"));
+
+            u64::try_from(lasted / MINUTE_MS).unwrap_or_default().max(1)
+        });
+
+        Notice::Call {
+            missed: ended.is_some() && !took_part,
+            minutes,
+        }
+    }
+
+    fn notice(&self, message: &Value) -> Option<Notice> {
         let reference = &message["message_reference"];
 
         match message["type"].as_u64()? {
             BOOSTED => Some(Notice::Boost),
+            CALLED => Some(self.called(message)),
+            polls::POLL_RESULT => Some(closed_poll(message)),
             PIN_NOTICE => Some(Notice::Pin(text(reference, "message_id").to_owned())),
             THREAD_NOTICE => Some(Notice::Thread(
                 text(reference, "channel_id").to_owned(),
@@ -1099,12 +1218,13 @@ impl World {
             joined: message["type"] == JOINED,
             pinned: message["pinned"] == true,
             forwarded: false,
-            notice: Self::notice(message),
+            notice: self.notice(message),
             content: text(message, "content").to_owned(),
             reply,
             images: images.into_iter().filter_map(picture_of).collect(),
             videos: videos.into_iter().filter_map(picture_of).collect(),
             voice: voice_of(message),
+            poll: poll_of(message),
             files: files
                 .into_iter()
                 .filter(|_| !has_flag(message, VOICE_MESSAGE))
@@ -1118,11 +1238,6 @@ impl World {
                 .into_iter()
                 .flatten()
                 .map(embed_of)
-                .chain(
-                    message["poll"]
-                        .is_object()
-                        .then(|| poll_card(&message["poll"])),
-                )
                 .collect(),
             stickers: message["sticker_items"]
                 .as_array()
@@ -1257,6 +1372,16 @@ impl World {
             directs,
             contacts,
             friends,
+            requests: self
+                .relationships
+                .iter()
+                .filter(|(_, tie)| tie["type"] == REQUESTED)
+                .map(|(id, tie)| Friend {
+                    id: id.clone(),
+                    since_ms: ids::moment(text(tie, "since")),
+                })
+                .collect(),
+            voices: self.in_voice(),
             statuses: self
                 .presences
                 .iter()

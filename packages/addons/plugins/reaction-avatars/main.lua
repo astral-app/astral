@@ -15,9 +15,7 @@ local fn avatar_url(user)
 	return astral.discord.avatar_url(user, { size = 48 })
 end
 
-local fn encoded(text)
-	return (text:gsub("[^%w]", |character| -> string.format("%%%02X", character:byte())))
-end
+local encoded = url.encode
 
 local fn public_users(body)
 	local ok, parsed = pcall(astral.json.decode, body or "")

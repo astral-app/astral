@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -9,6 +9,7 @@ const FETCH_BATCH: u64 = 64;
 const FRESH: Duration = Duration::from_secs(20);
 const TOKEN_LIMIT: usize = 256;
 const FILE_LIMIT: usize = 64;
+const FIND_ATTEMPTS: u32 = 3;
 const VIDEO_HOST: &str = "media.discordapp.net";
 const VIDEO_PATH: &str = "/astral-picked/";
 const VIDEO_EXTENSION: &str = ".mp4";
@@ -147,6 +148,8 @@ struct State {
     fetching: bool,
     tokens: HashMap<String, String>,
     files: HashMap<String, String>,
+    finding: HashSet<String>,
+    misses: HashMap<String, u32>,
     listed: HashMap<u64, Listed>,
     known: HashMap<u64, Entry>,
     listing: u64,
@@ -246,6 +249,7 @@ pub fn listed(listing: &Value) {
         }
 
         state.listing += 1;
+        state.misses.clear();
     });
 }
 
@@ -279,8 +283,45 @@ fn token(source: &str) -> String {
     format!("{hash:016x}")
 }
 
-pub fn video_url(slot: u64) -> Option<String> {
-    with_state(|state| {
+impl State {
+    fn wants_file(&mut self, token: &str) -> bool {
+        self.misses.get(token).copied().unwrap_or(0) < FIND_ATTEMPTS
+            && self.finding.insert(token.to_owned())
+    }
+
+    fn found(&mut self, token: &str, file: Option<&str>) -> bool {
+        self.finding.remove(token);
+
+        let Some(file) = file else {
+            let misses = self.misses.entry(token.to_owned()).or_default();
+            *misses += 1;
+
+            return *misses < FIND_ATTEMPTS;
+        };
+
+        self.misses.remove(token);
+        self.remember(token, file);
+
+        true
+    }
+
+    fn remember(&mut self, token: &str, file: &str) {
+        if self.files.len() >= FILE_LIMIT {
+            self.files.clear();
+        }
+
+        self.files.insert(token.to_owned(), file.to_owned());
+    }
+}
+
+pub fn found(url: &str, file: Option<&str>) -> bool {
+    token_of(url)
+        .and_then(|token| with_state(|state| state.found(token, file)))
+        .unwrap_or(false)
+}
+
+pub fn video_url(slot: u64, find: impl FnOnce(&str, &str)) -> Option<String> {
+    let (url, wanted) = with_state(|state| {
         let entry = state.resolve(slot)?;
 
         if entry.kind != VIDEO {
@@ -288,20 +329,31 @@ pub fn video_url(slot: u64) -> Option<String> {
         }
 
         if let Some(url) = entry.url {
-            return Some(url);
+            return Some((Some(url), None));
         }
 
         let token = token(&entry.source);
+        let url = format!("https://{VIDEO_HOST}{VIDEO_PATH}{token}{VIDEO_EXTENSION}");
+
+        if state.files.contains_key(&token) {
+            return Some((Some(url), None));
+        }
 
         if state.tokens.len() >= TOKEN_LIMIT {
             state.tokens.clear();
         }
 
-        state.tokens.insert(token.clone(), entry.source);
-        Some(format!(
-            "https://{VIDEO_HOST}{VIDEO_PATH}{token}{VIDEO_EXTENSION}"
-        ))
-    })?
+        state.tokens.insert(token.clone(), entry.source.clone());
+        let wanted = state.wants_file(&token).then_some((url, entry.source));
+
+        Some((None, wanted))
+    })??;
+
+    if let Some((url, source)) = wanted {
+        find(&url, &source);
+    }
+
+    url
 }
 
 fn token_of(url: &str) -> Option<&str> {
@@ -346,13 +398,7 @@ pub fn video_file(url: &str) -> VideoFile {
 
 pub fn remember_video_file(url: &str, file: &str) {
     let Some(token) = token_of(url) else { return };
-    with_state(|state| {
-        if state.files.len() >= FILE_LIMIT {
-            state.files.clear();
-        }
-
-        state.files.insert(token.to_owned(), file.to_owned());
-    });
+    with_state(|state| state.remember(token, file));
 }
 
 pub fn byte_range(header: &str, length: u64) -> Option<(u64, u64)> {
@@ -499,6 +545,25 @@ mod tests {
         list(&mut state, &[(1, "video/mp4")]);
         fetch(&mut state, &["i1", "v2", "v3"]);
         assert_eq!(source(&mut state, 1), None);
+    }
+
+    #[test]
+    fn a_file_that_is_hard_to_find_is_looked_up_a_few_times_per_listing() {
+        let mut state = State::default();
+        assert!(state.wants_file("a"));
+        assert!(!state.wants_file("a"));
+
+        assert!(state.found("a", None));
+        assert!(state.wants_file("a"));
+        assert!(state.found("a", None));
+        assert!(state.wants_file("a"));
+        assert!(!state.found("a", None));
+        assert!(!state.wants_file("a"));
+
+        state.misses.clear();
+        assert!(state.wants_file("a"));
+        assert!(state.found("a", Some("/a.mp4")));
+        assert_eq!(state.files["a"], "/a.mp4");
     }
 
     #[test]

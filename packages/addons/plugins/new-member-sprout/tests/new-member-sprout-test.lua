@@ -11,6 +11,7 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
+		parse = calendar.parse,
 	},
 	ui = {
 		decorate = fn(_, func, press)

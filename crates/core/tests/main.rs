@@ -8,7 +8,12 @@ mod dev_server;
 mod discord_sounds;
 mod discord_strings;
 mod gateway_watchdog;
+mod glass;
 mod history_pages;
+
+#[cfg(feature = "graphics")]
+mod home_icon;
+
 mod hook_points;
 mod http3;
 mod install_progress;
@@ -97,6 +102,7 @@ mod image_render;
 mod inspector;
 mod json_bounds;
 mod links;
+mod listing_page;
 mod listing_texts;
 mod locale_format;
 mod locator_chains;

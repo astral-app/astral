@@ -16,6 +16,7 @@ enum News<'a> {
     Reply(&'a Channel, &'a Message),
     Mention(&'a Channel, &'a Message),
     Friend(&'a str),
+    Request(&'a str),
 }
 
 struct Notice<'a> {
@@ -99,6 +100,7 @@ impl Writing<'_> {
 fn face(person: &Person) -> Node {
     let own = picture(avatar_uri(person), 32.0, 32.0, 9999.0)
         .set("placeholder", "res://rn_default_avatar_0");
+
     let shown = match &person.decoration {
         None => own,
         Some(worn) => node("stack")
@@ -214,10 +216,44 @@ fn quoted(spans: Vec<Prop>, media: bool) -> Node {
         )
 }
 
+fn choice(id: String, name: &str, background: u32) -> Node {
+    node("view")
+        .set("direction", "row")
+        .set("align", "center")
+        .set("justify", "center")
+        .set("minHeight", 32.0)
+        .set("padding", [16.0, 6.0, 16.0, 6.0])
+        .set("background", background)
+        .set("radius", 9999.0)
+        .set("role", "button")
+        .set("accessibilityLabel", name)
+        .set("accessibilityId", id)
+        .with(label(name, 14.0, 600, 18.0, ink::WHITE))
+}
+
+fn choices(person: &str) -> Node {
+    node("view")
+        .set("direction", "row")
+        .set("gap", 8.0)
+        .set("margin", [0.0, 8.0, 0.0, 4.0])
+        .set("align", "center")
+        .with(choice(
+            format!("inbox.accept:{person}"),
+            "Accept",
+            ink::BLURPLE,
+        ))
+        .with(choice(
+            format!("inbox.ignore:{person}"),
+            "Ignore",
+            ink::SELECTED,
+        ))
+}
+
 fn item(writing: &Writing, notice: &Notice) -> Node {
     let (short, long) = writing.clock.ago(notice.at);
     let strong = |text: &str| span(text, ink::MUTED, Some(500));
     let soft = |text: &str| span(text, ink::MUTED, None);
+
     let (person, spans, quote) = match &notice.news {
         News::Friend(id) => {
             let person = writing.contact(id);
@@ -225,13 +261,21 @@ fn item(writing: &Writing, notice: &Notice) -> Node {
 
             (person, spans, None)
         }
+        News::Request(id) => {
+            let person = writing.contact(id);
+            let spans = vec![strong(&person.name), soft(" sent you a friend request.")];
+
+            (person, spans, Some(choices(id)))
+        }
         News::Reply(channel, message) | News::Mention(channel, message) => {
             let person = writing.person(&message.author);
+
             let did = if matches!(notice.news, News::Reply(..)) {
                 " replied to you in "
             } else {
                 " mentioned you in "
             };
+
             let spans = vec![
                 strong(&person.name),
                 soft(did),
@@ -249,8 +293,10 @@ fn item(writing: &Writing, notice: &Notice) -> Node {
             )
         }
     };
+
     let spoken = match &notice.news {
         News::Friend(_) => format!("{} accepted your friend request.", person.name),
+        News::Request(_) => format!("{} sent you a friend request.", person.name),
         News::Reply(channel, message) => format!(
             "{} replied to you in {} - {}: {}",
             person.name,
@@ -309,6 +355,11 @@ impl Composer<'_> {
                 id: &friend.id,
                 news: News::Friend(&friend.id),
             })
+            .chain(snapshot.requests.iter().map(|request| Notice {
+                at: request.since_ms,
+                id: &request.id,
+                news: News::Request(&request.id),
+            }))
             .collect();
 
         for channel in channels {
@@ -319,6 +370,7 @@ impl Composer<'_> {
                     .reply
                     .as_ref()
                     .is_some_and(|reply| reply.author == ME && reply.pinged);
+
                 let news = if answers_me {
                     News::Reply(channel, message)
                 } else if writing.pings_me(
@@ -350,6 +402,7 @@ impl Composer<'_> {
         else {
             return;
         };
+
         let writing = self.writing();
         let rows: Vec<Node> = self
             .notices()
