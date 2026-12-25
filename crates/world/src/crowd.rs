@@ -322,9 +322,11 @@ impl Crowd {
     fn may_write(&self, world: &World, member: usize, channel: &str) -> bool {
         let needed = SEND_MESSAGES | VIEW_CHANNEL;
         let known = &self.members[member];
+
         let (Some(user), Some(guild)) = (known.user.as_deref(), world.guild_of(channel)) else {
             return false;
         };
+
         let silenced = world.member(&guild, user)["communication_disabled_until"]
             .as_str()
             .is_some_and(|until| until > ids::timestamp(world.now_ms).as_str());
@@ -415,11 +417,13 @@ impl Crowd {
         let around: Vec<usize> = (0..self.members.len())
             .filter(|index| Some(*index) != writer && self.is_member(world, *index, channel))
             .collect();
+
         let responder = if writer.is_none() && self.dice.chance(FIRST_RESPONDER) {
             self.dice.pick(&around).copied()
         } else {
             None
         };
+
         let reading = (READING_MS + content.chars().count() as i64 * READING_MS_PER_LETTER)
             .min(LONGEST_READING_MS);
 
@@ -430,20 +434,22 @@ impl Crowd {
 
             let persona = &self.members[index].persona;
             let user = self.members[index].user.clone().unwrap_or_default();
-            let addressed = message["mentions"]
-                .as_array()
-                .is_some_and(|people| people.iter().any(|person| person["id"] == user.as_str()));
+            let addressed = world.names(message, &user);
+
             let interest = if persona.interests.iter().any(|word| lowered.contains(word)) {
                 INTERESTED
             } else {
                 0
             };
+
             let reacts = persona.reacts / 4 + interest;
+
             let replies = if addressed || responder == Some(index) {
                 ADDRESSED >> depth
             } else {
                 (persona.replies / SECOND_RESPONDER_SHARE + interest) >> (depth * 2)
             };
+
             let emoji = persona.emoji.clone();
             let read_ms = world.now_ms + reading + self.pause();
 
@@ -454,6 +460,7 @@ impl Crowd {
                     message: id.to_owned(),
                     emoji,
                 };
+
                 self.plan(read_ms, index, channel, step);
             }
 
@@ -464,6 +471,7 @@ impl Crowd {
                     name: display_name(&message["author"]).to_owned(),
                     depth: depth + 1,
                 };
+
                 let due = read_ms + self.pause();
                 self.plan(due, index, channel, Step::Type(speech));
             }
@@ -476,6 +484,7 @@ impl Crowd {
         let author = world
             .message(channel, text(reaction, "message_id"))
             .and_then(|message| self.member_of(text(&message["author"], "id")));
+
         let Some(member) = author.filter(|_| self.member_of(from).is_none() && self.has_room())
         else {
             return;
@@ -493,6 +502,7 @@ impl Crowd {
                     .to_owned(),
                 depth: DEEPEST_CHAIN,
             };
+
             let due = world.now_ms + READING_MS + self.pause();
             self.plan(due, member, channel, Step::Type(speech));
         }
@@ -507,6 +517,7 @@ impl Crowd {
                     && self.may_write(world, *index, &place)
             })
             .collect();
+
         let likely = if present.len() < EARLY_MEMBERS {
             WELCOMING_EARLY
         } else {
@@ -524,6 +535,7 @@ impl Crowd {
                 name: display_name(&arrival["user"]).to_owned(),
                 depth: DEEPEST_CHAIN,
             };
+
             let due = world.now_ms + READING_MS + self.pause();
             self.plan(due, member, &place, Step::Type(speech));
         }
@@ -553,11 +565,13 @@ impl Crowd {
             .iter()
             .filter(|member| member.joined.contains(guild))
             .count();
+
         let gap = if seated + 1 < EARLY_MEMBERS {
             EARLY_JOIN_GAP_MS
         } else {
             LATE_JOIN_GAP_MS
         };
+
         self.join_ms = Some(now + gap);
         let known = &mut self.members[index];
         known.joined.insert(guild.to_owned());
@@ -596,17 +610,20 @@ impl Crowd {
 
         let first = able.remove(self.dice.index(able.len()));
         let second = self.dice.pick(&able).copied().unwrap_or(first);
+
         let member = if self.dice.chance(self.members[first].persona.talkative) {
             first
         } else {
             second
         };
+
         let speech = Speech {
             intent: Intent::Opener,
             answering: None,
             name: String::new(),
             depth: 1,
         };
+
         self.plan(now, member, &place, Step::Type(speech));
 
         if second != member && self.dice.chance(DRIFTING_OFF) {
@@ -718,14 +735,17 @@ impl Crowd {
                 }
 
                 let edits = self.members[plan.member].persona.edits;
+
                 let slip = if !self.model && self.dice.chance(edits) {
                     misspelled(&text, &mut self.dice)
                 } else {
                     None
                 };
+
                 let fixed = slip.is_some().then(|| text.clone());
                 let content = slip.unwrap_or(text);
                 let reply = speech.answering.unwrap_or_default();
+
                 let act = match self.shared(world, &plan, speech.intent) {
                     Some(part) if fixed.is_none() => Act::Share {
                         part,
@@ -738,7 +758,9 @@ impl Crowd {
                     },
                     _ => Act::Message { content, reply },
                 };
+
                 let mut deed = self.deed(world, &plan, "message", act);
+
                 deed.after = After::Said {
                     depth: speech.depth,
                     fixed,
@@ -884,6 +906,7 @@ impl Crowd {
                 speech: asked.speech,
                 text: text.to_owned(),
             };
+
             self.plan(now_ms, asked.member, &asked.channel, step);
         }
     }

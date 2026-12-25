@@ -1,3 +1,4 @@
+import { requestFrame } from './phone-window';
 import { createEffect, createSignal } from 'solid-js';
 
 import { lottieFrame, lottieLoad, type LoadedLottie } from '../engine/preview';
@@ -55,7 +56,7 @@ function play(image: HTMLImageElement, src: string, loop: boolean, still: boolea
 				return;
 			}
 
-			await new Promise((resolve) => requestAnimationFrame(resolve));
+			await new Promise((resolve) => requestFrame(resolve));
 		}
 	}
 

@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS sync_deletions (account_id TEXT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE, token_hash TEXT NOT NULL, deleted_at INTEGER NOT NULL);

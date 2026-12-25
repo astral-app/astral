@@ -141,7 +141,7 @@ impl Gpu {
         let (width, height) = (bitmap.width(), bitmap.height());
         let mut pictures = self.0.pictures.borrow_mut();
         let picture = pictures.entry(source).or_insert_with(|| {
-            let texture = renderer.picture_texture(width, height);
+            let texture = renderer.shrinking_texture(width, height);
 
             Picture {
                 group: renderer.picture_group(&texture),
@@ -157,6 +157,15 @@ impl Gpu {
                 &picture.texture,
                 height,
             );
+            renderer.shrink(&picture.texture);
+        }
+    }
+
+    pub fn forget(&self, source: &str) {
+        self.0.moving.borrow_mut().remove(source);
+
+        if let Some(picture) = self.0.pictures.borrow_mut().remove(source) {
+            picture.texture.destroy();
         }
     }
 

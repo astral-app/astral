@@ -21,8 +21,8 @@ use astral_sync_format::{Put, State};
 use device::KindSummary;
 
 use merge::{
-    Action, Document, RemovedAddons, Strategy, drop_unknown_kinds, keep_unexplained, mass_removal,
-    plan, reconcile_base,
+    Action, Document, RemovedAddons, Strategy, drop_unknown_kinds, keep_unexplained,
+    leave_out_unfit_settings, mass_removal, plan, reconcile_base,
 };
 
 use storage_merge::{LocalStores, MergedStores, Stores, agreed_stores, merge_stores, pull_base};
@@ -34,6 +34,8 @@ pub const BUCKET: &str = "astral::sync";
 const STORAGE_OFF: &str = "storageOff";
 const STORAGE_REMOVED: &str = "storageRemoved";
 const STORAGE_SKIPPED: &str = "storageSkipped";
+const SETTINGS_SKIPPED: &str = "settingsSkipped";
+const DELETED_ELSEWHERE: &str = "deletedElsewhere";
 const ADDONS_REMOVED: &str = "addonsRemoved";
 const HOURS_OFF: &str = "hoursOff";
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(120);
@@ -144,6 +146,16 @@ pub fn storage_turned_off() -> Vec<String> {
 
 pub fn storage_skipped() -> Vec<String> {
     listed(STORAGE_SKIPPED)
+}
+
+/// The addons whose settings were too large for the last sync.
+pub fn settings_skipped() -> Vec<String> {
+    listed(SETTINGS_SKIPPED)
+}
+
+/// Whether syncing stopped here because another device deleted the cloud data.
+pub fn was_deleted_elsewhere() -> bool {
+    local::flag(BUCKET, DELETED_ELSEWHERE)
 }
 
 /// Stops one plugin from syncing what it saves until the user turns it back on.
@@ -272,6 +284,7 @@ fn reset_base() {
         "cloudUpdatedAt",
         STORAGE_REMOVED,
         STORAGE_SKIPPED,
+        SETTINGS_SKIPPED,
         ADDONS_REMOVED,
     ] {
         local::put(BUCKET, key, None);
@@ -294,13 +307,14 @@ fn fetch() -> Result<State, ApiError> {
         .map_err(|_| ApiError::local("the astral cloud sent an unreadable document"))
 }
 
-fn save(remote: &State, document: &Document) -> Result<State, ApiError> {
+fn save(remote: &State, document: &Document, restart: bool) -> Result<State, ApiError> {
     let body = api::authenticated(
         "PUT",
         "/v1/sync",
         Some(&json!(Put {
             revision: remote.revision,
             document: document.clone(),
+            restart,
         })),
     )?;
     serde_json::from_value(body)
@@ -355,6 +369,13 @@ fn attempt(request: Request) -> Result<(), ApiError> {
 
     let strategy = request.strategy();
     let remote = fetch()?;
+
+    let nothing_to_pull = strategy == Strategy::Pull && remote.revision == 0;
+
+    if nothing_to_pull || (remote.deleted && request == Request::Automatic) {
+        return Err(ApiError::deleted_elsewhere());
+    }
+
     let base = read_base(remote.revision);
     let uninstalled = removed_addons();
     let mut device = device::collect(&[&base, &remote.document]);
@@ -372,6 +393,7 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     let mut planned = plan(strategy, &base, &device, &remote.document);
 
     drop_unknown_kinds(&mut planned.document, &remote.document);
+    let mut skipped_settings = leave_out_unfit_settings(&mut planned, &remote.document);
 
     if request == Request::Automatic {
         refuse_mass_removal(&device, &planned.actions)?;
@@ -414,8 +436,13 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     let saved = if strategy == Strategy::Pull || planned.document == remote.document {
         remote
     } else {
-        save(&remote, &planned.document)?
+        save(&remote, &planned.document, request != Request::Automatic)?
     };
+
+    skipped_settings.extend(saved.skipped.iter().cloned());
+    skipped_settings.sort();
+    skipped_settings.dedup();
+    put_list(SETTINGS_SKIPPED, &skipped_settings);
 
     let mut agreed = reconcile_base(&saved.document, &base, &failed);
 
@@ -470,6 +497,27 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Turns syncing off here too, since going on would put back what the user deleted.
+fn stop_after_deletion() {
+    if !wants_sync() {
+        return;
+    }
+
+    turn_off();
+    local::put(BUCKET, DELETED_ELSEWHERE, Some(json!(true)));
+    crate::app::host::toast(
+        tr("ASTRAL_CLOUD_SYNC_STATUS_OFF"),
+        tr("ASTRAL_CLOUD_SYNC_DELETED_ELSEWHERE"),
+    );
+}
+
+fn turn_off() {
+    local::put(BUCKET, "enabled", Some(json!(false)));
+    local::put(BUCKET, "lastSyncedAt", None);
+    clear_error();
+    reset_base();
+}
+
 fn run(request: Request) -> bool {
     if account::current().is_none() {
         return false;
@@ -492,6 +540,10 @@ fn run(request: Request) -> bool {
             );
             clear_error();
             true
+        }
+        Err(error) if error.is_deleted_elsewhere() => {
+            stop_after_deletion();
+            false
         }
         Err(error) => {
             crate::app::host::log(&format!(
@@ -544,6 +596,7 @@ fn begin() -> bool {
             let revision = local::number(BUCKET, "revision");
             let agreed = revision > 0 && remote.revision >= revision;
             local::put(BUCKET, "enabled", Some(json!(true)));
+            local::put(BUCKET, DELETED_ELSEWHERE, None);
             clear_error();
             local::put(
                 BUCKET,
@@ -580,7 +633,13 @@ pub fn connect() -> bool {
 }
 
 pub fn disconnect() {
-    for key in ["pendingChoice", "enabled", "lastSyncedAt", "lastError"] {
+    for key in [
+        "pendingChoice",
+        "enabled",
+        "lastSyncedAt",
+        "lastError",
+        DELETED_ELSEWHERE,
+    ] {
         local::put(BUCKET, key, None);
     }
 
@@ -621,12 +680,7 @@ pub fn resolve_first_sync(strategy: Strategy) {
 pub fn delete_data() {
     crate::support::executor::spawn(|| {
         match api::authenticated("DELETE", "/v1/sync", None) {
-            Ok(_) => {
-                local::put(BUCKET, "enabled", Some(json!(false)));
-                local::put(BUCKET, "lastSyncedAt", None);
-                clear_error();
-                reset_base();
-            }
+            Ok(_) => turn_off(),
             Err(error) => {
                 crate::app::host::log(&format!(
                     "Failed to delete the astral cloud data: {}",

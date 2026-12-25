@@ -1993,6 +1993,22 @@ fn returned_text(lua: &mut Lua, key: &str) -> Option<String> {
     text
 }
 
+pub fn reply_listeners() -> Vec<String> {
+    listeners(Event::NotificationReply)
+        .into_iter()
+        .filter_map(|plugin| {
+            let _held = plugin_turn(plugin)?;
+            Some(unsafe { (*plugin).identifier() }.to_owned())
+        })
+        .collect()
+}
+
+pub fn awaits_answers(plugin_id: &str) -> bool {
+    let _held = host::lock();
+
+    host::find(plugin_id).is_some_and(|plugin| !unsafe { &(*plugin).network_requests }.is_empty())
+}
+
 pub fn emit_notification_reply(plugin_id: &str, channel: &str, message: &str, text: &str) {
     if !host::listening(Event::NotificationReply) {
         return;

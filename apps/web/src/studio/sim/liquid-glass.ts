@@ -1,4 +1,5 @@
 import { onCleanup } from 'solid-js';
+import { phoneWindow, requestFrame } from './phone-window';
 
 const REGION_FLOATS = 12;
 const MAX_REGIONS = 16;
@@ -14,7 +15,7 @@ const panes = new Set<HTMLElement>();
 const watchers = new Set<() => void>();
 let settleUntil = 0;
 let settling = 0;
-let listening = false;
+const listening = new WeakSet<Document>();
 
 function settle() {
 	settleUntil = performance.now() + SETTLE_MS;
@@ -25,10 +26,10 @@ function settle() {
 
 	const tick = () => {
 		watchers.forEach((watch) => watch());
-		settling = performance.now() < settleUntil ? requestAnimationFrame(tick) : 0;
+		settling = performance.now() < settleUntil ? requestFrame(tick) : 0;
 	};
 
-	settling = requestAnimationFrame(tick);
+	settling = requestFrame(tick);
 }
 
 function settleWhenPanesMove(event: Event) {
@@ -40,12 +41,14 @@ function settleWhenPanesMove(event: Event) {
 }
 
 function listenForMotion() {
-	if (listening) {
+	const { document: shown } = phoneWindow();
+
+	if (listening.has(shown)) {
 		return;
 	}
 
-	listening = true;
-	PANE_MOTIONS.forEach((motion) => document.addEventListener(motion, settleWhenPanesMove, true));
+	listening.add(shown);
+	PANE_MOTIONS.forEach((motion) => shown.addEventListener(motion, settleWhenPanesMove, true));
 }
 
 /**

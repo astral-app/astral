@@ -5,8 +5,10 @@ phone.change_channel({
 })
 assert(phone.send("first"):wait().status == 200, "the first send goes straight out")
 
-local second, third = phone.send("second"), phone.send("third")
-assert(second:held() and third:held(), "sends during slowmode are held, also for someone who manages messages")
+local second = phone.send("second")
+local second_held = second:held()
+local third = phone.send("third")
+assert(second_held and third:held(), "sends during slowmode are held, also for someone who manages messages")
 assert(phone.shows("Cancel"), "a toast counts down")
 assert(phone.sent().content == "first", "nothing reaches Discord while it is held")
 

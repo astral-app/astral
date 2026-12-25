@@ -130,3 +130,44 @@ fn splits_lines_into_blocks() {
     assert_eq!(blocks[7].runs[0].text, "let x = 1;");
     assert_eq!(blocks[8].runs[0].text, "rest\nof it");
 }
+
+fn links(source: &str) -> Vec<(String, String)> {
+    inline(source)
+        .into_iter()
+        .filter_map(|run| Some((run.text, run.url?)))
+        .collect()
+}
+
+fn link(text: &str, url: &str) -> (String, String) {
+    (text.to_owned(), url.to_owned())
+}
+
+#[test]
+fn brackets_in_links_are_read_in_pairs() {
+    const ARTICLE: &str = "https://en.wikipedia.org/wiki/Foo_(bar)";
+
+    assert_eq!(links(ARTICLE), [link(ARTICLE, ARTICLE)]);
+    assert_eq!(
+        links(&format!("(see {ARTICLE}).")),
+        [link(ARTICLE, ARTICLE)]
+    );
+    assert_eq!(links("(https://a.b)"), [link("https://a.b", "https://a.b")]);
+    assert_eq!(links(&format!("[x]({ARTICLE})!")), [link("x", ARTICLE)]);
+    assert_eq!(
+        links("[x](https://a.b/(c) d"),
+        [link("x", "https://a.b/(c")]
+    );
+}
+
+#[test]
+fn a_link_takes_the_label_right_before_it() {
+    assert_eq!(
+        links("[1] see [docs](https://a.b)"),
+        [link("docs", "https://a.b")]
+    );
+    assert_eq!(links("[a [b](https://a.b)"), [link("b", "https://a.b")]);
+    assert_eq!(
+        links("[see [1]](https://a.b)"),
+        [link("see [1]", "https://a.b")]
+    );
+}
