@@ -26,8 +26,8 @@ const SAFE_ASSIGNMENT: Syntax = ("0.26.0", "an assignment to a field after '?'")
 const SHORT_FIELD: Syntax = ("0.26.0", "a field that ends with '='");
 const GUARD: Syntax = ("0.26.0", "'else' after a local");
 
-const LIST: Syntax = ("0.27.0", "a list made by a loop");
-const APPEND: Syntax = ("0.27.0", "'[] ='");
+const LIST: Syntax = ("0.28.0", "a list made by a loop");
+const APPEND: Syntax = ("0.28.0", "'[] ='");
 
 fn is_safe_step(node: Node) -> bool {
     match node.kind() {
@@ -208,7 +208,7 @@ mod tests {
             ("list[] = 1", "'[] ='"),
             ("a?.b.list[] = 1", "'[] ='"),
         ] {
-            assert_eq!(newest_syntax(source), Some(("0.27.0", name)), "{source}");
+            assert_eq!(newest_syntax(source), Some(("0.28.0", name)), "{source}");
         }
 
         for (source, name) in [
