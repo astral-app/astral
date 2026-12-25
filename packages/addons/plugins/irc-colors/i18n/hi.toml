@@ -1,0 +1,8 @@
+LIGHTNESS = "हल्कापन"
+SATURATION = "सैचुरेशन"
+SEED = "सीड"
+SEED_SUBTITLE = "यहां लिखा कोई भी टेक्स्ट सबके रंग फिर से बदल देता है।"
+ONLY_WITHOUT_COLOR = "सिर्फ़ बिना रोल रंग वाले यूज़र्स"
+ONLY_WITHOUT_COLOR_SUBTITLE = "रंगीन रोल वाले सदस्यों का रंग वही रहता है।"
+ONLY_IN_DMS = "सिर्फ़ DM में"
+ONLY_IN_DMS_SUBTITLE = "सर्वर में यूज़रनेम नहीं बदलता।"

@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Bugün {time}"
+YESTERDAY_AT = "Dün {time}"

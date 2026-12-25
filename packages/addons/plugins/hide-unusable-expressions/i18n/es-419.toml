@@ -1,0 +1,4 @@
+EMOJIS = "Ocultar emojis que no puedes usar"
+EMOJIS_SUBTITLE = "Quita del selector los emojis que no puedes enviar."
+STICKERS = "Ocultar stickers que no puedes usar"
+STICKERS_SUBTITLE = "Quita del selector los stickers que no puedes enviar en este canal."

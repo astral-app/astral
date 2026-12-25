@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Knop Favorieten"
+SHOW_FAVORITES_SUBTITLE = "Een ster in de Jij-balk die je favoriete kanalen opent."
+SHOW_SETTINGS = "Knop Instellingen"
+SHOW_SETTINGS_SUBTITLE = "Een tandwiel in de Jij-balk dat de gebruikersinstellingen opent."
+FAVORITES = "Favorieten"
+SETTINGS = "Instellingen"

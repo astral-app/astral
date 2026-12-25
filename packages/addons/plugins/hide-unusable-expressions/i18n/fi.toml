@@ -1,0 +1,4 @@
+EMOJIS = "Piilota emojit, joita et voi käyttää"
+EMOJIS_SUBTITLE = "Jättää emojivalitsimesta pois emojit, joita et voi lähettää."
+STICKERS = "Piilota tarrat, joita et voi käyttää"
+STICKERS_SUBTITLE = "Jättää tarravalitsimesta pois tarrat, joita et voi lähettää tällä kanavalla."

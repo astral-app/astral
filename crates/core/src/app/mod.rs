@@ -21,6 +21,7 @@ pub mod expected_listeners;
 mod ffi;
 pub mod file_offer;
 pub mod fonts;
+pub mod forwarded_notifications;
 mod gateway_watchdog;
 pub mod guest_event;
 pub mod guest_source;

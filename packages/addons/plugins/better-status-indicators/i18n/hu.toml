@@ -1,0 +1,6 @@
+KEEP_DOT = "Állapotpötty megtartása"
+KEEP_DOT_SUBTITLE = "A gyűrű mellett a Discord pöttyét is mutatja."
+THICKNESS = "Gyűrű vastagsága"
+THICKNESS_SUBTITLE = "Az avatárok körüli gyűrű szélessége pontban."
+OFFLINE = "Gyűrű az offline felhasználóknak"
+OFFLINE_SUBTITLE = "Az offline és láthatatlan felhasználóknak is ad egy szürke gyűrűt."

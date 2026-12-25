@@ -1,0 +1,3 @@
+SCALE = "Rozmiar tekstu wiadomości"
+SCALE_SUBTITLE = "W procentach rozmiaru z Discorda. Wiadomości już widoczne na ekranie zmienią się po ponownym narysowaniu."
+TEXT = "Tekst"

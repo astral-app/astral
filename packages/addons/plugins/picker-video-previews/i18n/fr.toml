@@ -1,0 +1,4 @@
+DOWNLOADING = "Téléchargement…"
+PLAYBACK = "Lecture"
+SOUND = "Lire le son"
+SOUND_SUBTITLE = "Les aperçus sont lus avec le son au lieu d'être muets."

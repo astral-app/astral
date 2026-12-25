@@ -1,0 +1,8 @@
+LIGHTNESS = "ความสว่าง"
+SATURATION = "ความอิ่มตัวของสี"
+SEED = "ค่าเริ่มต้น"
+SEED_SUBTITLE = "ข้อความใดก็ได้ตรงนี้จะสุ่มสีของทุกคนใหม่"
+ONLY_WITHOUT_COLOR = "เฉพาะผู้ใช้ที่ไม่มีสีบทบาท"
+ONLY_WITHOUT_COLOR_SUBTITLE = "สมาชิกที่มีบทบาทมีสีจะยังใช้สีนั้น"
+ONLY_IN_DMS = "เฉพาะใน DM"
+ONLY_IN_DMS_SUBTITLE = "ไม่เปลี่ยนชื่อผู้ใช้ในเซิร์ฟเวอร์"

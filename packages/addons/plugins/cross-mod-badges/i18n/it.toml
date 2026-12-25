@@ -1,0 +1,2 @@
+BADGE = "{mod}: {name}"
+CATALOG_DESCRIPTION = "Un badge di un'altra mod del client, mostrato da astral."

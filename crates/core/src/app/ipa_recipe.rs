@@ -27,7 +27,8 @@ const FAST_DEFLATE: i64 = 1;
 const MERGED_GAP: u64 = 64 << 10;
 const CHANGED_LIMIT: u64 = 2 << 20;
 
-const ASTRAL_PATHS: [&str; 4] = [
+const ASTRAL_PATHS: [&str; 5] = [
+    "astral.intentdefinition",
     "astral.bundle/",
     "Frameworks/astral",
     "Frameworks/Astral",

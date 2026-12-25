@@ -596,6 +596,7 @@ pub struct Plugin {
     pub file_shares: BTreeMap<u64, Callback>,
     pub background_works: BTreeMap<u64, background_work::BackgroundJob>,
     pub image_conversions: BTreeMap<u64, Callback>,
+    pub upload_reads: BTreeMap<u64, Callback>,
     pub event_callbacks: BTreeMap<u64, EventCallback>,
     pub event_mask: u64,
     pub bus_subscriptions: BTreeMap<u64, bus::Subscription>,
@@ -1618,6 +1619,10 @@ fn halt(plugin: *mut Plugin) {
     release_all(
         lua.as_mut(),
         references(core::mem::take(&mut plugin_ref.image_conversions)),
+    );
+    release_all(
+        lua.as_mut(),
+        references(core::mem::take(&mut plugin_ref.upload_reads)),
     );
 
     for (request, callback) in core::mem::take(&mut plugin_ref.web_auth_requests) {
@@ -3442,6 +3447,32 @@ pub fn complete_image_conversion(
     }
 
     callback.call_or_stop(plugin, 1, 0, "image conversion");
+}
+
+pub fn complete_upload_read(request: u64, read: Result<Vec<u8>, String>) {
+    let _held = lock();
+
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.upload_reads.remove(&request))
+    else {
+        return;
+    };
+
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
+        return;
+    };
+
+    match read {
+        Ok(bytes) => {
+            lua.push_bytes(&bytes);
+            lua.push_nil();
+        }
+        Err(error) => {
+            lua.push_nil();
+            lua.push_str(&error);
+        }
+    }
+
+    callback.call_or_stop(plugin, 2, 0, "outgoing file");
 }
 
 pub fn complete_kept_file_pick(request: u64, name: &[u8], kept: &picked_files::Kept) {

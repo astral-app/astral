@@ -1,4 +1,5 @@
 local t = astral.i18n.t
+local audio_length = require("lib.audio-length")
 
 local IS_VOICE_MESSAGE = 1 << 13
 local FLAT_WAVEFORM = "AEtWPyUaGA4OEAcA"
@@ -30,6 +31,7 @@ settings:switch("autoplay", t("AUTOPLAY"), false, t("AUTOPLAY_SUBTITLE"))
 local applied
 local voices = {}
 local upload_sizes = astral.cache.lru(REMEMBERED_UPLOADS)
+local upload_seconds = astral.cache.lru(REMEMBERED_UPLOADS)
 
 local fn next_speed(current)
 	for index, speed in ipairs(SPEEDS) do
@@ -164,8 +166,8 @@ local fn likely_seconds(name, bytes)
 	return math.max(1, math.floor(bytes / (kilobits * BYTES_PER_KILOBIT) + 0.5))
 end
 
-local fn give_voice_details(attachment, bytes)
-	attachment.duration_secs = attachment.duration_secs or likely_seconds(attachment.filename, bytes)
+local fn give_voice_details(attachment, bytes, seconds)
+	attachment.duration_secs = attachment.duration_secs or seconds or likely_seconds(attachment.filename, bytes)
 	attachment.waveform = attachment.waveform or FLAT_WAVEFORM
 end
 
@@ -249,11 +251,25 @@ local fn voice_allowed(channel)
 	return granted != nil and (granted & (astral.Permission.ADMINISTRATOR | SEND_VOICE_MESSAGES)) != 0
 end
 
+local fn measure_upload(uploaded, size)
+	audio_length.measure(size, fn(offset, length, answer)
+		if not astral.files.read_upload(uploaded, answer, { offset = offset, length = length }) then
+			answer(nil)
+		end
+	end, fn(seconds)
+		upload_seconds:set(uploaded, math.floor(seconds * 100 + 0.5) / 100)
+	end)
+end
+
 local fn remember_sizes(asked, given)
 	for index, file in ipairs(asked) do
 		local uploaded = type(given[index]) == "table" and given[index].upload_filename
 		if uploaded and audio_name(file.filename) then
-			upload_sizes:set(uploaded, tonumber(file.file_size))
+			local size = tonumber(file.file_size)
+			upload_sizes:set(uploaded, size)
+			if size and #asked == 1 and astral.settings.values.sendAudio then
+				measure_upload(uploaded, size)
+			end
 		end
 	end
 end
@@ -283,7 +299,8 @@ astral.net.intercept({
 		end
 		message.flags = IS_VOICE_MESSAGE
 		local attachment = message.attachments[1]
-		give_voice_details(attachment, upload_sizes:get(attachment.uploaded_filename or ""))
+		local uploaded = attachment.uploaded_filename or ""
+		give_voice_details(attachment, upload_sizes:get(uploaded), upload_seconds:get(uploaded))
 		return { body = astral.json.encode(message) }
 	end,
 })

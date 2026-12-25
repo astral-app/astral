@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "즐겨찾기 버튼"
+SHOW_FAVORITES_SUBTITLE = "나 바에서 즐겨찾는 채널을 여는 별이에요."
+SHOW_SETTINGS = "설정 버튼"
+SHOW_SETTINGS_SUBTITLE = "나 바에서 사용자 설정을 여는 톱니바퀴예요."
+FAVORITES = "즐겨찾기"
+SETTINGS = "설정"

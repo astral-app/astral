@@ -10,6 +10,14 @@ pub fn desugar(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+pub fn with_values(lua: &mut Lua) -> Outcome {
+    let source = lua.text(1).unwrap_or_default();
+    lua.push_str(&astral_lint::assert_values::with_values(&source));
+    lua.push_str(astral_lint::assert_values::RUNTIME);
+
+    Ok(2)
+}
+
 const REGEX: [(&str, HostFunction); 5] = [
     ("new", regex::new),
     ("match", regex::match_text),
@@ -48,4 +56,6 @@ pub fn install(lua: &mut Lua) {
     lua.set_global("json");
     lua.push_function(desugar);
     lua.set_global("native_desugar");
+    lua.push_function(with_values);
+    lua.set_global("native_with_values");
 }

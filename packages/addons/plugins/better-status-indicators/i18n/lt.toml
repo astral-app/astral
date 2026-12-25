@@ -1,0 +1,6 @@
+KEEP_DOT = "Palikti būsenos tašką"
+KEEP_DOT_SUBTITLE = "Kartu su žiedu rodo ir „Discord“ tašką."
+THICKNESS = "Žiedo storis"
+THICKNESS_SUBTITLE = "Žiedo aplink pseudoportretus plotis taškais."
+OFFLINE = "Žiedas neprisijungusiems naudotojams"
+OFFLINE_SUBTITLE = "Prideda pilką žiedą ir neprisijungusiems bei nematomiems naudotojams."
