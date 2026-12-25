@@ -9,8 +9,8 @@ use serde_json::{Map, Value};
 
 use crate::{
     BundleRequest, BytecodeRequest, BytecodeSizes, CostRequest, FlowEdits, LintRequest,
-    ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, clip, language_server,
-    qr, selector, tap_macro, text,
+    ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, clip, keyboard,
+    language_server, palette, qr, selector, tap_macro, text, theme,
 };
 
 #[cfg(feature = "preview")]
@@ -120,6 +120,14 @@ tools! {
     "catalog_with_addon": Json<addon_signing::CatalogChange> => String = |Json(change)| addon_signing::catalog_with_addon(&change);
     "toml_parse": String => Value = |text| toml_json::parse(&text);
     "toml_stringify": Json<Value> => String = |Json(value)| Ok(toml_json::stringify(&value));
+    "theme_read": String => theme::Theme = |text| theme::read(&text);
+    "theme_write": Json<theme::Theme> => String = |Json(theme)| Ok(theme::write(&theme));
+    "theme_preview": Json<theme::PreviewRequest> => theme::Preview = |Json(request)| Ok(theme::preview(&request));
+    "palette": Json<palette::PaletteRequest> => palette::Palette = |Json(request)| palette::palette(&request);
+    "gradient_presets": String => Vec<palette::GradientPreset> = |text| palette::gradient_presets(&text);
+    "keyboard": Json<keyboard::KeyboardRequest> => keyboard::Keyboard = |Json(request)| Ok(keyboard::keyboard(request.platform));
+    "keyboard_press": Json<keyboard::Press> => keyboard::Edited = |Json(press)| Ok(keyboard::press(&press));
+    "keyboard_hints": String => keyboard::Hints = |before| Ok(keyboard::hints(&before));
     "flow_read": String => flow::Flow = |source| flow::read(&source);
     "flow_apply": Json<FlowEdits> => String = |Json(request)| flow::apply(&request.source, &request.edits);
     "flow_palette": Nothing => Vec<flow::Group> = |_| Ok(flow::palette());
@@ -206,4 +214,24 @@ tools! {
     "phone_line": Json<phone::LineJob> => () = |Json(job)| phone::line(&job);
     #[cfg(feature = "preview")]
     "drive_steps": Json<Value> => Vec<Value> = |Json(recording)| Ok(astral_core::app::drive::steps(&recording));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run;
+
+    #[test]
+    fn the_keyboard_answers_what_the_page_sends() {
+        for (name, input) in [
+            ("keyboard", r#"{"platform":"ios"}"#),
+            ("keyboard_hints", ""),
+            (
+                "keyboard_press",
+                r#"{"does":"type","text":"a","value":"","start":0,"end":0}"#,
+            ),
+        ] {
+            let answer = run(name, input);
+            assert!(answer.is_ok(), "{name}: {answer:?}");
+        }
+    }
 }

@@ -12,6 +12,7 @@ function frame(page: number): PhoneFrame {
 		motion: null,
 		taps: [],
 		holds: [],
+		spoken: {},
 		activity: 0,
 	};
 }

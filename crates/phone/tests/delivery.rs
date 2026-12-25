@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use astral_phone::delivery::{delivered, performed_by_page, pictures};
 use astral_phone::{Frame, Tick};
 use serde_json::json;
@@ -11,6 +13,7 @@ fn frame(tree: serde_json::Value) -> Frame {
         motion: None,
         taps: Vec::new(),
         holds: Vec::new(),
+        spoken: BTreeMap::new(),
         activity: 0,
     }
 }

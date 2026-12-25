@@ -1,11 +1,6 @@
 export type Argb = { a: number; r: number; g: number; b: number };
 
-/**
- * Rounds and clamps a channel to 0-255.
- * @param value The channel value.
- * @returns The clamped byte.
- */
-export function clampByte(value: number): number {
+function clampByte(value: number): number {
 	return Math.max(0, Math.min(255, Math.round(value)));
 }
 
@@ -58,26 +53,4 @@ export function rgbHex(color: Argb): string {
  */
 export function cssColor(color: Argb): string {
 	return `rgba(${clampByte(color.r)}, ${clampByte(color.g)}, ${clampByte(color.b)}, ${(clampByte(color.a) / 255).toFixed(3)})`;
-}
-
-/**
- * Blends two colours channel by channel.
- * @param first The colour at amount 0.
- * @param second The colour at amount 1.
- * @param amount How far to move toward the second colour, 0 to 1.
- * @returns The blended colour.
- */
-export function mix(first: Argb, second: Argb, amount: number): Argb {
-	const weight = Math.max(0, Math.min(1, amount));
-
-	function blend(left: number, right: number): number {
-		return left + (right - left) * weight;
-	}
-
-	return {
-		a: blend(first.a, second.a),
-		r: blend(first.r, second.r),
-		g: blend(first.g, second.g),
-		b: blend(first.b, second.b),
-	};
 }

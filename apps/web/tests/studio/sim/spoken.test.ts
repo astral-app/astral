@@ -3,116 +3,44 @@ import { expect, test } from 'bun:test';
 import type { JsonObject } from '../../../src/json';
 import type { ScreenNode } from '../../../src/studio/engine/phone';
 import { placeAfter } from '../../../src/studio/sim/phone-focus';
-import {
-	piecesOf,
-	saidBy,
-	spokenAttributes,
-	spokenField,
-	spokenOf,
-	wordsIn,
-} from '../../../src/studio/sim/spoken';
+import { piecesOf, saidBy, spokenAttributes, spokenField } from '../../../src/studio/sim/spoken';
 
 let nextId = 1;
 
-function node(kind: string, props: JsonObject = {}, children: ScreenNode[] = []): ScreenNode {
-	return { id: nextId++, kind, props, children };
-}
-
 function text(words: string, props: JsonObject = {}): ScreenNode {
-	return node('text', { text: words, ...props });
+	return { id: nextId++, kind: 'text', props: { text: words, ...props }, children: [] };
 }
 
-function attributes(tree: ScreenNode, target: ScreenNode, taps: number[] = []) {
-	return spokenAttributes(saidBy(spokenOf(tree, { taps, holds: [] }), target));
-}
-
-test('a button says its label, or else the words inside it', () => {
-	const labelled = node('view', { role: 'button', accessibilityLabel: 'Send' }, [text('icon')]);
-	const plain = node('view', { role: 'button' }, [text('Add'), text('Friend')]);
-	const tree = node('view', {}, [labelled, plain]);
-
-	expect(attributes(tree, labelled)).toMatchObject({ role: 'button', 'aria-label': 'Send' });
-	expect(attributes(tree, plain)).toMatchObject({ 'aria-label': 'Add, Friend', tabindex: '-1' });
-	expect(attributes(tree, plain.children[0]!)['aria-hidden']).toBe('true');
-});
-
-test('a view that only answers a press is a button and a text beside it is read as text', () => {
-	const row = node('view', {}, [text('general')]);
-	const title = text('Channels');
-	const tree = node('view', {}, [title, row]);
-
-	expect(attributes(tree, row, [row.id])).toMatchObject({
+test('what a node says becomes the attributes its role can carry', () => {
+	expect(
+		spokenAttributes({ role: 'button', name: 'Send', selected: true, stop: true, order: 4 }),
+	).toMatchObject({
 		role: 'button',
-		'aria-label': 'general',
-	});
-	expect(attributes(tree, title, [row.id]).tabindex).toBeUndefined();
-	expect(attributes(tree, title, [row.id])['aria-hidden']).toBeUndefined();
-});
-
-test('a view behind buttons is no button itself, unless it can be held', () => {
-	const inside = node('view', { role: 'button', accessibilityLabel: 'Inside' });
-	const backdrop = node('view', {}, [inside]);
-	const spoken = (holds: number[]) =>
-		saidBy(spokenOf(backdrop, { taps: [backdrop.id, inside.id], holds }), backdrop);
-
-	expect(spoken([])?.stop).toBeUndefined();
-	expect(spoken([backdrop.id])).toMatchObject({ role: 'button', name: 'Inside' });
-});
-
-test('states reach the roles that can carry them', () => {
-	const toggle = node('view', { role: 'switch', accessibilityChecked: false });
-	const tab = node('view', { role: 'tab', accessibilitySelected: true });
-	const row = node('view', {
-		role: 'button',
-		accessibilitySelected: true,
-		accessibilityDisabled: true,
-		accessibilityHint: 'Opens it',
-	});
-	const slider = node('slider', { value: 2, steps: 5 });
-	const tree = node('view', {}, [toggle, tab, row, slider]);
-
-	expect(attributes(tree, toggle)).toMatchObject({ role: 'switch', 'aria-checked': 'false' });
-	expect(attributes(tree, tab)).toMatchObject({ role: 'tab', 'aria-selected': 'true' });
-	expect(attributes(tree, row)).toMatchObject({
+		tabindex: '-1',
+		'data-order': '4',
+		'aria-label': 'Send',
 		'aria-current': 'true',
-		'aria-disabled': 'true',
-		'aria-description': 'Opens it',
 	});
-	expect(attributes(tree, slider)).toMatchObject({
-		role: 'slider',
+	expect(spokenAttributes({ role: 'tab', selected: true })).toMatchObject({
+		'aria-selected': 'true',
+		'aria-current': undefined,
+	});
+	expect(spokenAttributes({ role: 'slider', slider: { value: 2, steps: 5 } })).toMatchObject({
 		'aria-valuemax': '5',
 		'aria-valuenow': '2',
 	});
 });
 
-test('what a sheet covers and what is hidden is silent and out of reach', () => {
-	const below = node('view', { role: 'button', accessibilityLabel: 'Below' });
-	const field = node('input', { placeholder: 'Message' });
-	const inside = node('view', { role: 'button', accessibilityLabel: 'Inside' });
-	const quiet = node('view', { role: 'button', accessibilityHidden: true });
-	const tree = node('view', {}, [
-		node('view', {}, [below, field]),
-		node('sheet', {}, [inside, quiet]),
-	]);
-	const spoken = spokenOf(tree, { taps: [], holds: [] });
+test('a node the screen leaves out is silent and out of reach', () => {
+	const covered = saidBy({}, text('Below'));
 
-	expect(attributes(tree, below)).toMatchObject({ 'aria-hidden': 'true', tabindex: undefined });
-	expect(spokenField(saidBy(spoken, field)).tabindex).toBe('-1');
-	expect(attributes(tree, inside).tabindex).toBe('-1');
-	expect(attributes(tree, quiet)['aria-hidden']).toBe('true');
-});
-
-test('only the page a navigator shows speaks, and a field says its placeholder', () => {
-	const old = node('view', { role: 'button', accessibilityLabel: 'Old' });
-	const field = node('input', { placeholder: 'Message' });
-	const tree = node('navigator', {}, [old, node('view', {}, [field])]);
-	const spoken = spokenOf(tree, { taps: [], holds: [] });
-
-	expect(attributes(tree, old)['aria-hidden']).toBe('true');
-	expect(spokenField(saidBy(spoken, field))).toMatchObject({
-		'aria-label': 'Message',
-		tabindex: '0',
+	expect(spokenAttributes(covered)).toMatchObject({
+		'aria-hidden': 'true',
+		role: undefined,
+		tabindex: undefined,
 	});
+	expect(spokenField(covered).tabindex).toBe('-1');
+	expect(spokenField({ name: 'Message', stop: true }).tabindex).toBe('0');
 });
 
 test('a screen without a phone behind it adds nothing', () => {
@@ -129,7 +57,6 @@ test('links in a text are pieces of their own', () => {
 		{ text: 'this', link: 'https://a.b' },
 	]);
 	expect(piecesOf(text('Hi', { accessibilityLabel: 'Hello' }))).toEqual([{ text: 'Hello' }]);
-	expect(wordsIn(linked)).toBe('See this');
 });
 
 test('arrows, Home and End move between stops and stay inside them', () => {

@@ -5,23 +5,8 @@ import { For, Show, createMemo, createSignal } from 'solid-js';
 import type { Field } from '~/studio/sim/field';
 import type { PhonePlatform } from '~/studio/session';
 
-import {
-	EMOJI,
-	type Edited,
-	type Key,
-	type KeyboardLayer,
-	autocorrect,
-	deleteBack,
-	keyRows,
-	keyboardHeight,
-	pickSuggestion,
-	startsSentence,
-	suggestionBarHeight,
-	suggestions,
-	typeText,
-} from './keyboard-layout';
-
-const FINISHES_WORD = /^[\s.,!?;:]$/;
+import type { Key, Layers, Pressing } from '~/studio/engine/rust/studio-keyboard.gen';
+import { keyboardHints, keyboardOf, pressKey } from '~/studio/engine/tools';
 
 /**
  * The platform's on-screen keyboard over the bottom of the simulated phone, typing into the focused composer.
@@ -29,52 +14,42 @@ const FINISHES_WORD = /^[\s.,!?;:]$/;
  * @returns The keyboard.
  */
 export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) {
-	const [layer, setLayer] = createSignal<KeyboardLayer>('letters');
+	const [layer, setLayer] = createSignal<keyof Layers>('letters');
 	const [shiftLocked, setShiftLocked] = createSignal(false);
 	const [shiftOnce, setShiftOnce] = createSignal(false);
 	const [before, setBefore] = createSignal(textBefore());
-	const shifted = () => shiftLocked() || shiftOnce() || startsSentence(before());
-	const rows = createMemo(() => keyRows(props.platform, layer()));
-	const offered = createMemo(() => suggestions(before()));
+	const hints = createMemo(() => keyboardHints(before()));
+	const shifted = () => shiftLocked() || shiftOnce() || hints().starts_sentence;
+	const keyboard = createMemo(() => keyboardOf(props.platform));
 
 	function textBefore(): string {
 		return props.field.value.slice(0, props.field.selectionStart ?? props.field.value.length);
 	}
 
-	function apply({ value, caret }: Edited) {
-		props.field.value = value;
-		props.field.setSelectionRange(caret, caret);
+	function apply(does: Pressing, text = '') {
+		const { value, selectionStart, selectionEnd } = props.field;
+		const edited = pressKey({
+			does,
+			text,
+			value,
+			start: selectionStart ?? value.length,
+			end: selectionEnd ?? value.length,
+		});
+
+		props.field.value = edited.value;
+		props.field.setSelectionRange(edited.caret, edited.caret);
 		props.field.dispatchEvent(
 			new InputEvent('input', { bubbles: true, inputType: 'insertText' }),
 		);
 		setBefore(textBefore());
 	}
 
-	function selection(): [string, number, number] {
-		const { value } = props.field;
-
-		return [
-			value,
-			props.field.selectionStart ?? value.length,
-			props.field.selectionEnd ?? value.length,
-		];
-	}
-
 	function typeChar(text: string) {
-		const [value, start, end] = selection();
-		const fixed =
-			FINISHES_WORD.test(text) && start === end
-				? autocorrect(value, start)
-				: { value, caret: start };
-		const grown = fixed.caret - start;
-
-		apply(typeText(fixed.value, fixed.caret, end + grown, text));
+		apply('type', text);
 		setShiftOnce(false);
 	}
 
 	function press(key: Key) {
-		const [value, start, end] = selection();
-
 		switch (key.kind) {
 			case 'char':
 				typeChar(shifted() && layer() === 'letters' ? key.value.toUpperCase() : key.value);
@@ -83,7 +58,7 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 				typeChar(' ');
 				break;
 			case 'delete':
-				apply(deleteBack(value, start, end));
+				apply('delete');
 				break;
 			case 'shift':
 				if (shiftOnce()) {
@@ -95,21 +70,15 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 				}
 				break;
 			case 'layer':
-				setLayer(key.value as KeyboardLayer);
+				setLayer(key.value as keyof Layers);
 				break;
 			case 'return':
-				apply(autocorrect(value, start));
+				apply('finish');
 				props.field.dispatchEvent(
 					new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
 				);
 				setBefore(textBefore());
 		}
-	}
-
-	function pick(word: string) {
-		const [value, start] = selection();
-
-		apply(pickSuggestion(value, start, word));
 	}
 
 	function hold(event: PointerEvent) {
@@ -120,7 +89,7 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 	return (
 		<div
 			class={['phone-keyboard', `phone-keyboard-${props.platform}`]}
-			style={{ height: `${keyboardHeight(props.platform)}px` }}
+			style={{ height: `${keyboard().height}px` }}
 			onPointerDown={hold}
 			onPointerUp={(event) => event.stopPropagation()}
 			onPointerMove={(event) => event.stopPropagation()}
@@ -129,14 +98,14 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 		>
 			<div
 				class='phone-keyboard-suggestions'
-				style={{ height: `${suggestionBarHeight()}px` }}
+				style={{ height: `${keyboard().suggestion_bar}px` }}
 			>
-				<For each={offered()}>
+				<For each={hints().suggestions}>
 					{(suggestion) => (
 						<button
 							type='button'
 							class={['phone-keyboard-suggestion', { best: suggestion.best }]}
-							onClick={() => pick(suggestion.word)}
+							onClick={() => apply('pick', suggestion.word)}
 						>
 							{suggestion.label}
 						</button>
@@ -145,7 +114,7 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 			</div>
 			<Show when={layer() === 'emoji'}>
 				<div class='phone-keyboard-emoji'>
-					<For each={EMOJI}>
+					<For each={keyboard().emoji}>
 						{(emoji) => (
 							<button
 								type='button'
@@ -159,7 +128,7 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 				</div>
 			</Show>
 			<div class='phone-keyboard-keys'>
-				<For each={rows()}>
+				<For each={keyboard().layers[layer()]}>
 					{(row) => (
 						<div class='phone-keyboard-row'>
 							<For each={row}>

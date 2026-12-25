@@ -9,8 +9,17 @@ import type { ManifestChange } from './rust/lint-toml-update.gen';
 import type { Sound } from './rust/sounds.gen';
 import type { Style as SoundStyle } from './rust/sounds-styles.gen';
 import type { SignatureMessage } from './rust/studio-addon-signing.gen';
+import type {
+	Edited,
+	Hints,
+	Keyboard,
+	Platform as KeyboardPlatform,
+	Press,
+} from './rust/studio-keyboard.gen';
+import type { GradientPreset, Palette, PaletteRequest } from './rust/studio-palette.gen';
 import type { SelectorCalls } from './rust/studio-selector.gen';
 import type { RecordedTap } from './rust/studio-tap-macro.gen';
+import type { Preview, Theme } from './rust/studio-theme.gen';
 
 export type {
 	DiffLine,
@@ -45,6 +54,79 @@ export type ApiEntry = {
 // Parsed TOML is open-ended: themes and manifests carry whatever keys their author wrote.
 // oxlint-disable-next-line oxc-config/no-unsafe-dictionary-type
 export type TomlTable = Record<string, unknown>;
+
+/**
+ * Reads a theme's TOML, filling what it leaves out with defaults.
+ * @param text The TOML; empty for a theme that changes nothing.
+ * @returns The theme. Throws on invalid TOML.
+ */
+export function readTheme(text: string): Theme {
+	return engine.tool('theme_read', text);
+}
+
+/**
+ * Writes a theme as TOML, leaving out defaults and keeping what the builder has no controls for.
+ * @param theme The theme.
+ * @returns Its TOML.
+ */
+export function writeTheme(theme: Theme): string {
+	return engine.tool('theme_write', theme);
+}
+
+/**
+ * The CSS that shows a theme on the simulated phone.
+ * @param theme The theme.
+ * @param tokens Discord's own colours, by token.
+ * @returns Its CSS properties, and one loud colour for each variable it leaves alone.
+ */
+export function previewTheme(theme: Theme, tokens: Record<string, string>): Preview {
+	return engine.tool('theme_preview', { theme, tokens });
+}
+
+/**
+ * Resolves Discord's colours for one app theme.
+ * @param request The palettes' TOML, the app theme and a gradient theme to tint with.
+ * @returns The colours by token and by raw name.
+ */
+export function resolvePalette(request: PaletteRequest): Palette {
+	return engine.tool('palette', request);
+}
+
+/**
+ * Reads Discord's gradient themes.
+ * @param text Their TOML.
+ * @returns The presets, in Discord's order.
+ */
+export function gradientPresets(text: string): GradientPreset[] {
+	return engine.tool('gradient_presets', text);
+}
+
+/**
+ * The keys and size of a platform's keyboard.
+ * @param platform iOS or Android.
+ * @returns The keyboard.
+ */
+export function keyboardOf(platform: KeyboardPlatform): Keyboard {
+	return engine.tool('keyboard', { platform });
+}
+
+/**
+ * What a key press makes of a field.
+ * @param press The key and the field's text and selection.
+ * @returns The new text and caret.
+ */
+export function pressKey(press: Press): Edited {
+	return engine.tool('keyboard_press', press);
+}
+
+/**
+ * What the keyboard shows for the text before the caret.
+ * @param before The text.
+ * @returns Its suggestions, and whether the next letter starts a sentence.
+ */
+export function keyboardHints(before: string): Hints {
+	return engine.tool('keyboard_hints', before);
+}
 
 /**
  * Formats Pluto source the way astral's formatter does.
