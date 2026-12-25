@@ -4,7 +4,7 @@ local values = { mode = "newlines", delay = 1, maxParts = 20 }
 local section = { choice = fn() end }
 astral = {
 	log = fn() end,
-	Permission = { MANAGE_MESSAGES = 8192, MANAGE_CHANNELS = 16 },
+	Permission = { ADMINISTRATOR = 8, BYPASS_SLOWMODE = 1 << 52 },
 	Event = { Gateway = "gateway" },
 	i18n = { t = |key| -> key },
 	settings = { values = values, section = || -> section, number = fn() end, option = |value| -> value },
