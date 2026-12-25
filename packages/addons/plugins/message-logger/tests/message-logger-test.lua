@@ -196,7 +196,9 @@ local channels = sheets[#sheets]
 assert(channels.spec.title == "Guild One" and channels.spec.items[1].items[1].text == "#general")
 channels.handler("toggle:1")
 assert(values.ignoreChannels == "301")
-timers[#timers]()
+for _, run in ipairs(timers) do
+	run()
+end
 local before = #timers
 for index = 1, 100 do
 	gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "3", content = "burst " .. index } })
