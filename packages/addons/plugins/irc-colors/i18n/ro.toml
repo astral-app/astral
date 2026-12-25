@@ -1,0 +1,8 @@
+LIGHTNESS = "Luminozitate"
+SATURATION = "Saturație"
+SEED = "Valoare inițială"
+SEED_SUBTITLE = "Orice text aici amestecă din nou culorile tuturor."
+ONLY_WITHOUT_COLOR = "Doar utilizatorii fără culoare de rol"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Membrii cu un rol colorat își păstrează culoarea."
+ONLY_IN_DMS = "Doar în mesaje directe"
+ONLY_IN_DMS_SUBTITLE = "Lasă neschimbate numele de utilizator de pe servere."

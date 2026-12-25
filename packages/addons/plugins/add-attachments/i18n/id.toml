@@ -1,0 +1,7 @@
+ADD = "Tambah lampiran"
+ATTACHMENTS_ADDED = "Lampiran ditambahkan!"
+LIMIT_REACHED = "Kamu tidak bisa menambahkan lampiran lagi ke pesan ini."
+NOT_ADDED = "Lampiran tidak dapat ditambahkan."
+PICKER_FAILED = "Pemilih media gagal."
+UPLOADING = "Mengunggah, ini bisa memakan waktu..."
+UPLOAD_FAILED = "Lampiran tidak dapat diunggah."

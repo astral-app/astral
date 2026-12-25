@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Tlačítko oblíbených"
+SHOW_FAVORITES_SUBTITLE = "Hvězda na liště Ty, která otevře oblíbené kanály."
+SHOW_SETTINGS = "Tlačítko nastavení"
+SHOW_SETTINGS_SUBTITLE = "Ozubené kolo na liště Ty, které otevře uživatelské nastavení."
+FAVORITES = "Oblíbené"
+SETTINGS = "Nastavení"

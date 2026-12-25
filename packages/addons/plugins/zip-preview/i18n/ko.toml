@@ -1,0 +1,6 @@
+PREVIEW_FILE = "{name}의 파일 보기"
+LOADING = "불러오는 중…"
+LOAD_FAILED = "이 파일을 불러오지 못했어요."
+NOT_A_ZIP = "이 파일은 읽을 수 있는 ZIP 압축 파일이 아니에요."
+EMPTY_ZIP = "이 압축 파일은 비어 있어요."
+FILE_COUNT = "{count, plural, other {파일 #개}}"

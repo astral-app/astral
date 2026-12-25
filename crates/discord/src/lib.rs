@@ -1,6 +1,7 @@
 #![allow(clippy::missing_safety_doc)]
 
 pub mod cache;
+pub mod chat_names;
 pub mod entities;
 pub mod event_stream;
 pub mod gateway_url;

@@ -1,0 +1,6 @@
+PREVIEW_FILE = "{name} fájljainak megjelenítése"
+LOADING = "Betöltés…"
+LOAD_FAILED = "Ezt a fájlt nem sikerült betölteni."
+NOT_A_ZIP = "Ez a fájl nem olvasható ZIP-archívum."
+EMPTY_ZIP = "Ez az archívum üres."
+FILE_COUNT = "{count, plural, one {# fájl} other {# fájl}}"

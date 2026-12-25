@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Rodyti {name} failus"
+LOADING = "Įkeliama…"
+LOAD_FAILED = "Nepavyko įkelti šio failo."
+NOT_A_ZIP = "Šis failas nėra skaitomas ZIP archyvas."
+EMPTY_ZIP = "Šis archyvas tuščias."
+FILE_COUNT = "{count, plural, one {# failas} few {# failai} many {# failo} other {# failų}}"

@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.65.0"
-published = "0.65.0"
-sequence = 111
+version = "0.66.0"
+published = "0.66.0"
+sequence = 116
 
 [compatibility]
 passive = []
@@ -317,14 +317,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.save-to-album"
 name = "Save To Album"
-version = "0.0.2"
+version = "0.0.3"
 min_api_version = "0.1.38"
 description = "Puts the images and videos you save from Discord into their own Photos album instead of loose in your library."
 icon = "ImageIcon"
 permissions = ["media.save"]
 base = "plugins/astral.save-to-album/"
 added = 1796468434
-updated = 1797340890
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -374,14 +374,14 @@ permissions = ["events.gateway", "net.discord", "messages.local"]
 [[plugins]]
 id = "astral.music-previews"
 name = "Music Previews"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.20.0"
 description = "Plays 30-second previews of Spotify, Apple Music, Deezer and Tidal links right in their messages, like desktop."
 icon = "MusicIcon"
 permissions = ["events.gateway", "messages.local", "net.discord", "network"]
 base = "plugins/astral.music-previews/"
 added = 1796471300
-updated = 1798106197
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -483,14 +483,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.custom-upload-hosts"
 name = "Custom Upload Hosts"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.2.0"
 description = "Uploads files to Catbox, Litterbox or your own host from a button beside the chat input, and puts the links in your message."
 icon = "UploadIcon"
 permissions = ["files.read", "network", "ui.composer", "ui.insert", "ui.toasts"]
 base = "plugins/astral.custom-upload-hosts/"
 added = 1797030606
-updated = 1798029399
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -659,7 +659,7 @@ permissions = [
 [[plugins]]
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
-version = "0.0.18"
+version = "0.0.19"
 min_api_version = "0.26.0"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
@@ -676,7 +676,7 @@ permissions = [
 ]
 base = "plugins/astral.message-link-embeds/"
 added = 1795583376
-updated = 1798189656
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -779,14 +779,14 @@ permissions = ["network", "net.discord"]
 [[plugins]]
 id = "astral.cross-mod-badges"
 name = "Cross Mod Badges"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.18.0"
 description = "Shows the badges people have from other client mods, such as Vencord, Aliucord and BetterDiscord, on their profile."
 icon = "UserCircleIcon"
 permissions = ["network", "net.discord", "ui.images"]
 base = "plugins/astral.cross-mod-badges/"
 added = 1795583376
-updated = 1798092226
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -835,14 +835,14 @@ permissions = ["network", "discord.api"]
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.0.21"
+version = "0.0.22"
 min_api_version = "0.16.0"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 base = "plugins/astral.declutter/"
 added = 1795582586
-updated = 1798055460
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -898,7 +898,7 @@ permissions = [
 ]
 base = "plugins/astral.message-logger/"
 added = 1795582586
-updated = 1798173301
+updated = 1798198999
 
 [[plugins.authors]]
 name = "adrian"
@@ -1242,14 +1242,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.message-text-size"
 name = "Message Text Size"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.12.0"
 description = "Makes the text of chat messages bigger or smaller, leaving the rest of Discord as it is."
 icon = "TextIcon"
 permissions = ["ui.patch"]
 base = "plugins/astral.message-text-size/"
 added = 1795581678
-updated = 1797989677
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -1662,14 +1662,14 @@ permissions = ["discord.messages", "discord.relationships"]
 [[plugins]]
 id = "astral.settings-theme"
 name = "Settings Theme"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.1.49"
 description = "Shows your Nitro or custom app theme behind User Settings and every page in it, which Discord leaves plain."
 icon = "PaintPaletteIcon"
 permissions = ["ui.patch"]
 base = "plugins/astral.settings-theme/"
 added = 1795382278
-updated = 1797169087
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -1686,14 +1686,14 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.mention-avatars"
 name = "Mention Avatars"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.2.0"
 description = "Shows user avatars and role icons inside mentions."
 icon = "UserCircleIcon"
 permissions = ["discord.messages", "discord.guilds"]
 base = "plugins/astral.mention-avatars/"
 added = 1795384271
-updated = 1797150111
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2021,13 +2021,13 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.irc-colors"
 name = "IRC Colors"
-version = "0.0.5"
+version = "0.0.6"
 description = "Gives everyone in chat their own username color, picked from their user id like in IRC clients."
 icon = "PaintPaletteIcon"
 permissions = ["discord.guilds", "discord.members", "ui.patch"]
 base = "plugins/astral.irc-colors/"
 added = 1795547853
-updated = 1797340890
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2036,14 +2036,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.picker-video-previews"
 name = "Picker Video Previews"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.1.7"
 description = "Plays videos when you long-press them in the media picker, instead of showing a still frame."
 icon = "VideoIcon"
 permissions = ["media.picker", "ui.insert"]
 base = "plugins/astral.picker-video-previews/"
 added = 1795620678
-updated = 1796371153
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2091,14 +2091,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.picture-in-picture"
 name = "Picture In Picture"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.1.23"
 description = "Adds a picture in picture button to videos and video embeds such as YouTube in the media viewer, so they keep playing in a floating window."
 icon = "VideoIcon"
 permissions = ["ui.insert", "ui.navigate", "ui.patch", "ui.toasts"]
 base = "plugins/astral.picture-in-picture/"
 added = 1795858665
-updated = 1797340890
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2227,7 +2227,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.zip-preview"
 name = "Zip Preview"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.26.0"
 description = "Lists the files inside zip archives, such as .zip, .jar, .apk and .ipa, from the message's long-press menu, without downloading them."
 icon = "FolderIcon"
@@ -2241,7 +2241,7 @@ permissions = [
 ]
 base = "plugins/astral.zip-preview/"
 added = 1796180730
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2296,14 +2296,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.song-link-converter"
 name = "Song Link Converter"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.1.17"
 description = "Tapping a Spotify, Apple Music, YouTube Music or Deezer link opens the song in the music service you use instead."
 icon = "MusicIcon"
 permissions = ["network", "ui.navigate"]
 base = "plugins/astral.song-link-converter/"
 added = 1796184443
-updated = 1798029399
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2328,10 +2328,39 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.voice-message-tools"
 name = "Voice Message Tools"
-version = "0.0.10"
-min_api_version = "0.2.0"
+version = "0.0.11"
+min_api_version = "0.27.0"
 description = "Plays voice messages faster or slower from a button in the player, and sends and shows audio files as voice messages."
 icon = "MicrophoneIcon"
+permissions = [
+	"audio",
+	"discord.api",
+	"discord.messages",
+	"discord.messages.content",
+	"events.gateway",
+	"files.read",
+	"media.offer",
+	"net.discord",
+	"storage",
+	"ui.insert",
+	"ui.toasts",
+	"discord.guilds",
+	"discord.permissions",
+]
+base = "plugins/astral.voice-message-tools/"
+added = 1796210861
+updated = 1798201385
+
+[[plugins.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.2.0"
+commit = "d4dc4bd3d2ff41436311eb21bee16abe58e6beae"
+folder = "packages/addons/plugins/voice-message-tools"
+base = "plugins/astral.voice-message-tools@0.0.10/"
 permissions = [
 	"audio",
 	"discord.api",
@@ -2346,13 +2375,6 @@ permissions = [
 	"discord.guilds",
 	"discord.permissions",
 ]
-base = "plugins/astral.voice-message-tools/"
-added = 1796210861
-updated = 1798175211
-
-[[plugins.authors]]
-name = "adrian"
-id = "224617799434108928"
 
 [[plugins.previous]]
 version = "0.0.7"
@@ -2392,35 +2414,17 @@ permissions = [
 	"ui.toasts",
 ]
 
-[[plugins.previous]]
-version = "0.0.5"
-min_api_version = "0.1.26"
-commit = "f94bfb1a0e5ff03343c66e9e59ba3046b3e78a86"
-folder = "packages/addons/plugins/voice-message-tools"
-base = "plugins/astral.voice-message-tools@0.0.5/"
-permissions = [
-	"audio",
-	"discord.messages",
-	"discord.messages.content",
-	"events.gateway",
-	"media.offer",
-	"net.discord",
-	"storage",
-	"ui.insert",
-	"ui.toasts",
-]
-
 [[plugins]]
 id = "astral.media-favorites"
 name = "Media Favorites"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.26.0"
 description = "Lets you favorite any image or video from the media viewer, so it shows up with your favorite GIFs."
 icon = "StarIcon"
 permissions = ["discord.api", "discord.messages", "discord.messages.content", "ui.insert", "ui.toasts"]
 base = "plugins/astral.media-favorites/"
 added = 1796211878
-updated = 1798189656
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2437,14 +2441,14 @@ permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
 [[plugins]]
 id = "astral.gif-collections"
 name = "GIF Collections"
-version = "0.0.6"
+version = "0.0.7"
 min_api_version = "0.1.42"
 description = "Sort GIFs into your own collections and open them from the GIF picker."
 icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 base = "plugins/astral.gif-collections/"
 added = 1796213705
-updated = 1798185026
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2485,14 +2489,14 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.better-status-indicators"
 name = "Better Status Indicators"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.20.0"
 description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
 icon = "UserPlusIcon"
 permissions = ["events.gateway", "ui.patch"]
 base = "plugins/astral.better-status-indicators/"
 added = 1797030606
-updated = 1798106197
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2509,14 +2513,14 @@ permissions = ["events.gateway", "ui.patch"]
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.16.0"
 description = "Adds Favorites and Settings shortcuts to the You bar."
 icon = "StarIcon"
 permissions = ["ui.insert", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 added = 1797784583
-updated = 1798055460
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2564,14 +2568,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.sticker-sizes"
 name = "Sticker Sizes"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.12.0"
 description = "Shows stickers in chat at the size you pick."
 icon = "StickerIcon"
 permissions = ["ui.patch"]
 base = "plugins/astral.sticker-sizes/"
 added = 1796215630
-updated = 1797989677
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2588,14 +2592,14 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.hide-unusable-expressions"
 name = "Hide Unusable Expressions"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.2.0"
 description = "Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked."
 icon = "ReactionIcon"
 permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
 base = "plugins/astral.hide-unusable-expressions/"
 added = 1796219296
-updated = 1797340890
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2714,14 +2718,14 @@ permissions = []
 [[plugins]]
 id = "astral.slowmode-queue"
 name = "Slowmode Queue"
-version = "0.1.4"
+version = "0.1.5"
 min_api_version = "0.25.0"
 description = "Lets you send while slowmode is cooling down: the message waits with a countdown you can cancel, then sends."
 icon = "HourglassIcon"
 permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toasts"]
 base = "plugins/astral.slowmode-queue/"
 added = 1796420503
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2746,7 +2750,7 @@ permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toast
 [[plugins]]
 id = "astral.undo-send"
 name = "Undo Send"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.25.0"
 description = "Holds each message you send for a few seconds, with an Undo button that puts it back in the chat input before it goes out."
 icon = "ArrowAngleLeftUpIcon"
@@ -2761,7 +2765,7 @@ permissions = [
 ]
 base = "plugins/astral.undo-send/"
 added = 1796568379
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2818,7 +2822,7 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.6"
+version = "0.1.7"
 min_api_version = "0.26.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
@@ -2833,7 +2837,7 @@ permissions = [
 ]
 base = "plugins/astral.send-timestamps/"
 added = 1796569475
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2938,14 +2942,14 @@ permissions = ["events.gateway", "discord.api", "ui.message_actions", "ui.toasts
 [[plugins]]
 id = "astral.message-burst"
 name = "Message Burst"
-version = "0.1.3"
+version = "0.1.4"
 min_api_version = "0.2.0"
 description = "Merges a quick follow-up into your previous message as an edit, when nobody else wrote in between."
 icon = "ChatDotsIcon"
 permissions = ["events.gateway", "net.discord", "discord.api"]
 base = "plugins/astral.message-burst/"
 added = 1796377525
-updated = 1796851360
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2970,7 +2974,7 @@ permissions = ["events.gateway", "net.discord", "discord.api"]
 [[plugins]]
 id = "astral.split-large-messages"
 name = "Split Large Messages"
-version = "0.1.5"
+version = "0.1.6"
 min_api_version = "0.25.0"
 description = "Sends a message over Discord's length limit as several messages instead of failing."
 icon = "TextIcon"
@@ -2985,7 +2989,7 @@ permissions = [
 ]
 base = "plugins/astral.split-large-messages/"
 added = 1796377738
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -3042,14 +3046,14 @@ permissions = [
 [[plugins]]
 id = "astral.add-attachments"
 name = "Add Attachments"
-version = "0.1.6"
+version = "0.1.7"
 min_api_version = "0.26.0"
 description = "Adds a file to a message you already sent, from its long-press menu."
 icon = "FileIcon"
 permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.add-attachments/"
 added = 1796378340
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -3311,13 +3315,13 @@ permissions = [
 [[plugins]]
 id = "astral.dashless"
 name = "Dashless"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.1.49"
 description = "Displays dashes in server channel names as spaces in the channel list."
 icon = "TextIcon"
 base = "plugins/astral.dashless/"
 added = 1796730063
-updated = 1796851360
+updated = 1798200774
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3398,14 +3402,14 @@ permissions = [
 [[plugins]]
 id = "astral.silent-typing"
 name = "Silent Typing"
-version = "0.0.1"
+version = "0.0.2"
 min_api_version = "0.1.51"
 description = "Hides that you are typing, with a toggle in the chat input to turn it on and off."
 icon = "KeyboardIcon"
 permissions = ["net.discord", "ui.insert", "ui.haptics", "ui.toasts"]
 base = "plugins/astral.silent-typing/"
 added = 1797030606
-updated = 1797030606
+updated = 1798202590
 
 [[plugins.authors]]
 name = "neoarz"

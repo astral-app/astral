@@ -1,0 +1,4 @@
+EMOJIS = "隐藏无法使用的表情"
+EMOJIS_SUBTITLE = "在表情选择器中不显示你无法发送的表情。"
+STICKERS = "隐藏无法使用的贴纸"
+STICKERS_SUBTITLE = "在贴纸选择器中不显示你无法在此频道发送的贴纸。"

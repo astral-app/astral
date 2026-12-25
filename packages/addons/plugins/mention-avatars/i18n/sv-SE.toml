@@ -1,0 +1,3 @@
+MENTIONS = "Omnämnanden"
+SHOW_AT_SYMBOL = "Visa @-tecknet"
+SHOW_AT_SYMBOL_SUBTITLE = "Behåller @ före en användares namn, bredvid avataren."

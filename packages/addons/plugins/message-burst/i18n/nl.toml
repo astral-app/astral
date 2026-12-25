@@ -1,0 +1,6 @@
+ATTACHMENTS = "Samenvoegen met berichten met bijlagen"
+BURST = "Samenvoegen"
+SPACE = "Verbinden met een spatie"
+SPACE_SUBTITLE = "In plaats van een nieuwe regel"
+WINDOW = "Tijd om samen te voegen"
+WINDOW_SUBTITLE = "Seconden na je laatste bericht waarin nieuwe berichten er nog mee worden samengevoegd"

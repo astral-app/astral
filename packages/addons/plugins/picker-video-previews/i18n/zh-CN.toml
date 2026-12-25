@@ -1,0 +1,4 @@
+DOWNLOADING = "正在下载…"
+PLAYBACK = "播放"
+SOUND = "播放声音"
+SOUND_SUBTITLE = "预览会播放声音，而不是静音。"

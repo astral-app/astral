@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Dnes v {time}"
+YESTERDAY_AT = "Včera v {time}"

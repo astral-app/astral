@@ -1,0 +1,7 @@
+ADD = "Lägg till bilaga"
+ATTACHMENTS_ADDED = "Bilagan har lagts till!"
+LIMIT_REACHED = "Du kan inte lägga till fler bilagor i det här meddelandet."
+NOT_ADDED = "Bilagorna kunde inte läggas till."
+PICKER_FAILED = "Medieväljaren fungerade inte."
+UPLOADING = "Laddar upp, det kan ta en stund..."
+UPLOAD_FAILED = "En bilaga kunde inte laddas upp."

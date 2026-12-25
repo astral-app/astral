@@ -262,7 +262,14 @@ fn attach_bridge(env: &Env) {
     astral_core::wire::host_send::astral_host_calls_set_answering_invoker(Some(
         invoke_host_answered,
     ));
+    astral_core::wire::send_event::set_sender(Some(send_view_event));
     app::set_bridge(bridge);
+}
+
+fn send_view_event(frame: &[u8]) -> bool {
+    HOST_BRIDGE
+        .get()
+        .is_some_and(|bridge| bridge.send_view_event(frame))
 }
 
 unsafe fn invoke_host(frame: *const u8, length: usize) -> core::ffi::c_int {

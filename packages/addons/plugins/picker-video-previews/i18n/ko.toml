@@ -1,0 +1,4 @@
+DOWNLOADING = "다운로드 중…"
+PLAYBACK = "재생"
+SOUND = "소리 재생"
+SOUND_SUBTITLE = "미리보기를 음소거하지 않고 소리와 함께 재생해요."

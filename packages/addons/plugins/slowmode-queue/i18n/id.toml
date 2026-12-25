@@ -1,0 +1,2 @@
+CANCEL = "Batal"
+WAITING = "Mengirim dalam {seconds} dtk, saat mode lambat berakhir"

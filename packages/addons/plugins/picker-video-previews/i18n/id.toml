@@ -1,0 +1,4 @@
+DOWNLOADING = "Mengunduh…"
+PLAYBACK = "Pemutaran"
+SOUND = "Putar suara"
+SOUND_SUBTITLE = "Pratinjau diputar dengan suara, bukan tanpa suara."

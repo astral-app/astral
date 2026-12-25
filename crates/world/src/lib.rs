@@ -12,6 +12,7 @@ mod mentions;
 mod mirrored;
 mod people;
 pub mod permissions;
+mod pushes;
 mod ready;
 mod rest;
 mod scenes;

@@ -1,0 +1,6 @@
+KEEP_DOT = "Statusstip behouden"
+KEEP_DOT_SUBTITLE = "Toont naast de ring ook de stip van Discord."
+THICKNESS = "Dikte van de ring"
+THICKNESS_SUBTITLE = "Hoe breed de ring rond avatars is, in punten."
+OFFLINE = "Ring bij offline gebruikers"
+OFFLINE_SUBTITLE = "Geeft ook offline en onzichtbare gebruikers een grijze ring."

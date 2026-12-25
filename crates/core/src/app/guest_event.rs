@@ -336,6 +336,11 @@ fn batched_frames(batch: &[u8]) -> Option<(usize, Vec<&[u8]>)> {
 pub fn filter(dispatch: &[u8], mut handle: impl FnMut(&[u8]) -> i32) -> Remaining {
     let mut taken = |frame: &[u8]| {
         crate::wire::host_taps::observe_event(frame);
+
+        if crate::wire::uploads::answers(frame) {
+            return true;
+        }
+
         is_view_frame(frame) && handle(&frame[VIEW_EVENT_OFFSET..]) != PASS
     };
 
@@ -375,8 +380,8 @@ pub fn filter(dispatch: &[u8], mut handle: impl FnMut(&[u8]) -> i32) -> Remainin
     Remaining::Only(batch)
 }
 
-pub fn observe(dispatch: &[u8]) {
-    let _ = filter(dispatch, |_| PASS);
+pub fn observe(dispatch: &[u8]) -> Remaining {
+    filter(dispatch, |_| PASS)
 }
 
 fn row_pressed(event: crate::lua::enums::Event, list: i32, row: i64) -> i32 {

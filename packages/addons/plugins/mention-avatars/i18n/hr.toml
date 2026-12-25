@@ -1,0 +1,3 @@
+MENTIONS = "Spominjanja"
+SHOW_AT_SYMBOL = "Prikaži znak @"
+SHOW_AT_SYMBOL_SUBTITLE = "Zadržava @ ispred imena korisnika, pokraj avatara."

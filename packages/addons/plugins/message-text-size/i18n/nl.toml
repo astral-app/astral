@@ -1,0 +1,3 @@
+SCALE = "Tekstgrootte van berichten"
+SCALE_SUBTITLE = "In procenten van de grootte van Discord. Berichten die al in beeld zijn, veranderen zodra ze opnieuw worden getekend."
+TEXT = "Tekst"

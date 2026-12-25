@@ -25,7 +25,16 @@ local values = {}
 astral = {
 	i18n = {
 		locale = "en-GB",
-		t = |key, args| -> args and $"{key}:{args.time or args.style}" or key,
+		t = fn(key, args)
+			if key == "WEEKDAY_AND_DATE" then
+				return $"{args.weekday}, {args.date}"
+			end
+			return args and $"{key}:{args.time or args.style or args.count}" or key
+		end,
+		date = fn(_, options)
+			local date = options.length == "long" and "24 December 2026" or "24/12/2026"
+			return options.time and $"{date} 19:00" or date
+		end,
 	},
 	settings = {
 		get = fn(key, fallback)
@@ -122,20 +131,19 @@ assert(
 local fn preview(style, locale)
 	return timestamps.preview(CHRISTMAS_EVE_18_UTC, style, NOW, locale)
 end
-assert(preview("R") == "in 2 hours", preview("R"))
+assert(preview("R") == "IN_HOURS:2", preview("R"))
 assert(preview("t") == "19:00")
 assert(preview("T") == "19:00:00")
 assert(preview("t", "en-US") == "7:00 PM")
 assert(preview("d") == "24/12/2026")
-assert(preview("d", "en-US") == "12/24/2026")
 assert(preview("D") == "24 December 2026")
-assert(preview("f", "en-US") == "December 24, 2026 7:00 PM")
-assert(preview("F") == "Thursday, 24 December 2026 19:00", preview("F"))
-assert(timestamps.relative(-3 * 24 * 3600) == "3 days ago")
-assert(timestamps.relative(60) == "in 1 minute")
+assert(preview("f") == "24 December 2026 19:00")
+assert(preview("F") == "WEEKDAY_4, 24 December 2026 19:00", preview("F"))
+assert(timestamps.relative(-3 * 24 * 3600) == "DAYS_AGO:3")
+assert(timestamps.relative(60) == "IN_MINUTES:1")
 
 assert(preview("s") == "24/12/2026, 19:00" and preview("S") == "24/12/2026, 19:00:00")
-assert(preview("s", "en-US") == "12/24/2026, 7:00 PM")
+assert(preview("s", "en-US") == "24/12/2026, 7:00 PM")
 
 local fn utc(text)
 	local moment = timestamps.parse(text, NOW)
@@ -194,7 +202,7 @@ local rows = sheets[1].spec.items
 snapshot("styles-sheet", "sheet", sheets[1].spec)
 assert(sheets[1].spec.subtitle == "STYLES_TITLE")
 assert(rows[1].action == "insert:R" and rows[1].items[1].items[2].text == "NAME_RELATIVE · <t:1798135200:R>")
-assert(rows[7].items[1].items[1].text == "Thursday, 24 December 2026 19:00")
+assert(rows[7].items[1].items[1].text == "WEEKDAY_4, 24 December 2026 19:00")
 assert(rows[1].items[2].action == "copy:R" and rows[1].items[2].background != nil)
 assert(rows[1].items[2].label == "COPY_STYLE_LABEL:NAME_RELATIVE")
 

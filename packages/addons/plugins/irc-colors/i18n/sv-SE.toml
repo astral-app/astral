@@ -1,0 +1,8 @@
+LIGHTNESS = "Ljushet"
+SATURATION = "Mättnad"
+SEED = "Startvärde"
+SEED_SUBTITLE = "All text här blandar om allas färger."
+ONLY_WITHOUT_COLOR = "Bara användare utan rollfärg"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Medlemmar med en färgad roll behåller den färgen."
+ONLY_IN_DMS = "Bara i DM"
+ONLY_IN_DMS_SUBTITLE = "Låter användarnamn på servrar vara."

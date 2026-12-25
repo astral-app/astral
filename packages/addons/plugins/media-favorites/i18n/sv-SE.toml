@@ -1,0 +1,3 @@
+FAVORITE = "Lägg till i favoriter"
+ADDED = "Tillagd bland dina favorit-GIF:ar"
+FAILED = "Det gick inte att lägga till den i dina favoriter"

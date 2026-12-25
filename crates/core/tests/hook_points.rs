@@ -40,6 +40,7 @@ const ONE_SHOT: &[&str] = &[
     "edit",
     "pick",
     "pixels",
+    "read_upload",
     "request",
     "share_file",
     "sheet",

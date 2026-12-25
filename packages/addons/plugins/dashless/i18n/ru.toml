@@ -1,0 +1,2 @@
+ENABLED = "Заменять дефисы пробелами"
+ENABLED_SUBTITLE = "Показывает названия каналов вроде general-chat как general chat."

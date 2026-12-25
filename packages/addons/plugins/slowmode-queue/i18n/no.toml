@@ -1,0 +1,2 @@
+CANCEL = "Avbryt"
+WAITING = "Sendes om {seconds} s, når saktemodus er over"

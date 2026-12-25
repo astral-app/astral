@@ -20,6 +20,7 @@ use crate::host::registrations::{self, Registration};
 use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
 use crate::support::address::{Address, host_of, is_https, same_origin};
+use crate::wire::uploads;
 
 use crate::host::{
     self as host, NoticeTone, OutgoingTransform, Platform, Plugin, SettingsButton, SettingsNotice,
@@ -1653,12 +1654,12 @@ pub fn web_inject(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
-pub fn press_node(lua: &mut Lua) -> Outcome {
-    lua.require_permission(Capability::UiPress)?;
+/// The accessibility id in the first argument, and whether it is only the start of one.
+fn wanted_control(lua: &mut Lua, call: &str) -> Result<(String, bool), String> {
     let raw = lua.check_bytes(1)?;
 
     if raw.is_empty() || raw.len() > 128 {
-        return Err("astral.ui.press: identifiers are 1 to 128 characters".into());
+        return Err(format!("{call}: identifiers are 1 to 128 characters"));
     }
 
     let mut wanted = String::from_utf8_lossy(raw).into_owned();
@@ -1669,9 +1670,37 @@ pub fn press_node(lua: &mut Lua) -> Outcome {
     }
 
     if wanted.bytes().any(|byte| byte.is_ascii_control()) {
-        return Err("astral.ui.press: identifier has control characters".into());
+        return Err(format!("{call}: identifier has control characters"));
     }
 
+    Ok((wanted, prefix))
+}
+
+pub fn send_event(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiPress)?;
+    let (wanted, prefix) = wanted_control(lua, "astral.ui.send_event")?;
+    let event = lua.check_text(2)?;
+
+    let payload = if lua.kind(3) == lua::Type::Table {
+        lua.to_json(3, 0).unwrap_or(Value::Bool(false))
+    } else {
+        Value::Null
+    };
+
+    match crate::wire::send_event::send(&wanted, prefix, &event, &payload) {
+        Ok(()) => push_flag(lua, true),
+        Err(refusal) => {
+            lua.push_bool(false);
+            lua.push_str(refusal.value());
+
+            Ok(2)
+        }
+    }
+}
+
+pub fn press_node(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiPress)?;
+    let (wanted, prefix) = wanted_control(lua, "astral.ui.press")?;
     let after = press_offset(lua)?;
     let label = press_label(lua)?;
 
@@ -2190,6 +2219,59 @@ pub fn release_picked_file(lua: &mut Lua) -> Outcome {
     let released = host::picked_files::release(me(lua).identifier(), &handle);
 
     push_flag(lua, released)
+}
+
+fn upload_range_field(lua: &mut Lua, field: &str, default: u64) -> Result<u64, String> {
+    if lua.is_none_or_nil(3) {
+        return Ok(default);
+    }
+
+    lua.check_type(3, lua::Type::Table)?;
+    lua.get_field(3, field);
+    let number = lua.integer(-1);
+    let missing = lua.is_none_or_nil(-1);
+    lua.pop(1);
+
+    if missing {
+        return Ok(default);
+    }
+
+    number
+        .and_then(|number| u64::try_from(number).ok())
+        .ok_or_else(|| {
+            format!("astral.files.read_upload: options.{field} must be a whole number from 0")
+        })
+}
+
+pub fn read_upload(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::FilesRead)?;
+    let name = lua.check_text(1)?;
+    lua.check_type(2, lua::Type::Function)?;
+
+    let range = uploads::Range {
+        offset: upload_range_field(lua, "offset", 0)?,
+        length: upload_range_field(lua, "length", uploads::MAX_READ_BYTES)?,
+    };
+
+    if name.is_empty() {
+        return Err("astral.files.read_upload: name must not be empty".into());
+    }
+
+    if range.length == 0 || range.length > uploads::MAX_READ_BYTES {
+        return Err("astral.files.read_upload: options.length must be 1 byte to 1 MiB".into());
+    }
+
+    let request = start_request(|plugin| &mut plugin.upload_reads, me(lua), lua, 2);
+    let answered = Box::new(move |read| host::complete_upload_read(request, read));
+
+    if let Err(error) = uploads::read(&name, range, answered) {
+        abandon_request(|plugin| &mut plugin.upload_reads, me(lua), lua, request);
+        lua.push_bool(false);
+        lua.push_str(&error);
+        return Ok(2);
+    }
+
+    push_flag(lua, true)
 }
 
 pub fn cancel_file_pick(lua: &mut Lua) -> Outcome {
@@ -4274,6 +4356,10 @@ pub fn mark_task(lua: &mut Lua) -> Outcome {
 
 pub fn platform_supports(lua: &mut Lua) -> Outcome {
     let path = lua.check_text(1)?;
+
+    if path == "astral.ui.send_event" {
+        return push_flag(lua, crate::wire::send_event::is_supported());
+    }
 
     match PLATFORM_GATED.iter().find(|(gated, _)| *gated == path) {
         Some((_, method)) => lua.push_bool(host::platform_has(*method)),

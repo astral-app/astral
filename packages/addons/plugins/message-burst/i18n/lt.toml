@@ -1,0 +1,6 @@
+ATTACHMENTS = "Sujungti su žinutėmis, turinčiomis priedų"
+BURST = "Sujungimas"
+SPACE = "Jungti tarpu"
+SPACE_SUBTITLE = "Vietoj naujos eilutės"
+WINDOW = "Sujungimo laikas"
+WINDOW_SUBTITLE = "Sekundės po paskutinės tavo žinutės, kai naujos dar sujungiamos su ja"
