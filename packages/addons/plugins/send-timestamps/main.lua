@@ -11,6 +11,8 @@ local STYLE_NAMES = {
 	D = "NAME_LONG_DATE",
 	f = "NAME_SHORT_FULL",
 	F = "NAME_LONG_FULL",
+	s = "NAME_SHORT_DATE_TIME",
+	S = "NAME_LONG_DATE_TIME",
 }
 
 local settings = astral.settings
@@ -18,12 +20,7 @@ local settings = astral.settings
 local styles_sheet
 local open_picker
 
-local fn clock()
-	local now = astral.time.now_ms()
-	return now, timestamps.offset_ms(now)
-end
-
-local fn style_row(moment, style, now, offset)
+local fn style_row(moment, style, now)
 	local markup = timestamps.markup(moment, style)
 	local name = t(STYLE_NAMES[style])
 	return {
@@ -41,7 +38,7 @@ local fn style_row(moment, style, now, offset)
 				items = {
 					{
 						type = astral.SheetItemType.Text,
-						text = timestamps.preview(moment, style, now, offset, astral.i18n.locale),
+						text = timestamps.preview(moment, style, now, astral.i18n.locale),
 						bold = true,
 						lines = 1,
 					},
@@ -70,10 +67,10 @@ local fn style_row(moment, style, now, offset)
 end
 
 local fn styles_items(moment)
-	local now, offset = clock()
+	local now = astral.time.now_ms()
 	local items = {}
 	for _, style in ipairs(timestamps.STYLES) do
-		items[#items + 1] = style_row(moment, style, now, offset)
+		items[#items + 1] = style_row(moment, style, now)
 	end
 	items[#items + 1] = astral.ui.build.buttons({
 		{ label = t("CHANGE_TIME"), action = "change", style = astral.ButtonStyle.Secondary },
@@ -136,8 +133,8 @@ astral.messages.transform(fn(content)
 	if not settings.get("replace", true) or not content:find("`", 1, true) then
 		return nil
 	end
-	local now, offset = clock()
-	local replaced = timestamps.replace_times(content, now, offset)
+	local now = astral.time.now_ms()
+	local replaced = timestamps.replace_times(content, now)
 	return replaced != content and replaced or nil
 end)
 
@@ -149,8 +146,8 @@ astral.commands.register({
 		{ name = "style", description = t("STYLE_DESC"), type = astral.OptionType.String },
 	},
 	execute = fn(args)
-		local now, offset = clock()
-		local moment = timestamps.parse(tostring(args.time or ""), now, offset)
+		local now = astral.time.now_ms()
+		local moment = timestamps.parse(tostring(args.time or ""), now)
 		if not moment then
 			return t("NOT_A_TIME", { time = tostring(args.time or "") })
 		end

@@ -4,6 +4,20 @@ local HOUR = 3600 * 1000
 local CHRISTMAS_EVE_18_UTC = 1798135200 * 1000
 local NOW = CHRISTMAS_EVE_18_UTC - 2 * HOUR
 
+local SUMMERS = {
+	{ 1774746000, 1792890000 },
+	{ 1806195600, 1824944400 },
+}
+
+local fn berlin_offset(moment)
+	for _, summer in ipairs(SUMMERS) do
+		if moment // 1000 >= summer[1] and moment // 1000 < summer[2] then
+			return 2 * HOUR
+		end
+	end
+	return HOUR
+end
+
 local transform, command, insert_build, insert_action, picker, sheet_handler
 local inserted, copied, toasts, sheets, refreshed = {}, {}, {}, {}, 0
 local values = {}
@@ -24,8 +38,9 @@ astral = {
 	},
 	time = {
 		now_ms = || -> NOW,
-		iso = fn(_, options)
-			return options and "2026-12-24 17:00" or "2026-12-24 16:00 UTC"
+		iso = fn(moment, options)
+			local shown = options?.local_time and moment + berlin_offset(moment) or moment
+			return os.date("!%Y-%m-%d %H:%M", shown // 1000)
 		end,
 	},
 	messages = {
@@ -84,28 +99,28 @@ local timestamps = require("lib.timestamps")
 local offset = timestamps.offset_ms(NOW)
 assert(offset == HOUR, $"offset {offset}")
 
-local tonight = timestamps.clock_time("19:00", NOW, offset)
+local tonight = timestamps.clock_time("19:00", NOW)
 assert(tonight == CHRISTMAS_EVE_18_UTC, $"19:00 local is {tonight}")
-assert(timestamps.clock_time("7:00 PM", NOW, offset) == CHRISTMAS_EVE_18_UTC)
-assert(timestamps.clock_time("16:00", NOW, offset) == CHRISTMAS_EVE_18_UTC - 3 * HOUR + 24 * HOUR)
-assert(timestamps.clock_time("12:00 AM", NOW, offset) == CHRISTMAS_EVE_18_UTC + 5 * HOUR)
-assert(timestamps.clock_time("13:00 PM", NOW, offset) == nil)
-assert(timestamps.clock_time("17:75", NOW, offset) == nil)
-assert(timestamps.clock_time("soon", NOW, offset) == nil)
+assert(timestamps.clock_time("7:00 PM", NOW) == CHRISTMAS_EVE_18_UTC)
+assert(timestamps.clock_time("16:00", NOW) == CHRISTMAS_EVE_18_UTC - 3 * HOUR + 24 * HOUR)
+assert(timestamps.clock_time("12:00 AM", NOW) == CHRISTMAS_EVE_18_UTC + 5 * HOUR)
+assert(timestamps.clock_time("13:00 PM", NOW) == nil)
+assert(timestamps.clock_time("17:75", NOW) == nil)
+assert(timestamps.clock_time("soon", NOW) == nil)
 
-assert(timestamps.parse("2026-12-24 19:00", NOW, offset) == CHRISTMAS_EVE_18_UTC)
-assert(timestamps.parse("2026-12-24T19:00:30", NOW, offset) == CHRISTMAS_EVE_18_UTC + 30000)
-assert(timestamps.parse("2026-12-25", NOW, offset) == CHRISTMAS_EVE_18_UTC + 5 * HOUR)
-assert(timestamps.parse("2026-13-01", NOW, offset) == nil)
+assert(timestamps.parse("2026-12-24 19:00", NOW) == CHRISTMAS_EVE_18_UTC)
+assert(timestamps.parse("2026-12-24T19:00:30", NOW) == CHRISTMAS_EVE_18_UTC + 30000)
+assert(timestamps.parse("2026-12-25", NOW) == CHRISTMAS_EVE_18_UTC + 5 * HOUR)
+assert(timestamps.parse("2026-13-01", NOW) == nil)
 
 assert(timestamps.markup(CHRISTMAS_EVE_18_UTC, "R") == "<t:1798135200:R>")
 assert(
-	timestamps.replace_times("meet at `19:00`, not `later` or 19:00", NOW, offset)
+	timestamps.replace_times("meet at `19:00`, not `later` or 19:00", NOW)
 		== "meet at <t:1798135200:t>, not `later` or 19:00"
 )
 
 local fn preview(style, locale)
-	return timestamps.preview(CHRISTMAS_EVE_18_UTC, style, NOW, offset, locale)
+	return timestamps.preview(CHRISTMAS_EVE_18_UTC, style, NOW, locale)
 end
 assert(preview("R") == "in 2 hours", preview("R"))
 assert(preview("t") == "19:00")
@@ -118,6 +133,23 @@ assert(preview("f", "en-US") == "December 24, 2026 7:00 PM")
 assert(preview("F") == "Thursday, 24 December 2026 19:00", preview("F"))
 assert(timestamps.relative(-3 * 24 * 3600) == "3 days ago")
 assert(timestamps.relative(60) == "in 1 minute")
+
+assert(preview("s") == "24/12/2026, 19:00" and preview("S") == "24/12/2026, 19:00:00")
+assert(preview("s", "en-US") == "12/24/2026, 7:00 PM")
+
+local fn utc(text)
+	local moment = timestamps.parse(text, NOW)
+	return moment and os.date("!%Y-%m-%d %H:%M", moment // 1000)
+end
+assert(utc("2027-07-01 20:00") == "2027-07-01 18:00", "a summer date uses summer time")
+assert(timestamps.preview(1814464800 * 1000, "t", NOW, "en-GB") == "20:00")
+assert(utc("2026-10-24 12:00") == "2026-10-24 10:00" and utc("2026-10-26 12:00") == "2026-10-26 11:00")
+assert(utc("2026-10-25 02:30") == "2026-10-25 00:30", "a time that comes twice means its first turn")
+assert(utc("2027-03-28 02:30") == "2027-03-28 01:30", "a skipped time moves on by the skipped hour")
+assert(utc("2027-03-28 01:30") == "2027-03-28 00:30" and utc("2027-03-28 03:30") == "2027-03-28 01:30")
+
+local NIGHT_BEFORE_WINTER = 1792864800 * 1000
+assert(timestamps.clock_time("19:00", NIGHT_BEFORE_WINTER) == NIGHT_BEFORE_WINTER + 24 * HOUR)
 
 dofile(arg[1])
 
