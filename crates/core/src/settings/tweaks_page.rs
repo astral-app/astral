@@ -30,6 +30,16 @@ fn saved() -> Vec<Tweak> {
     app().map(tweaks::all).unwrap_or_default()
 }
 
+fn part_title(name: &str) -> String {
+    let title = tweaks::element_title(name);
+    let mut letters = title.chars();
+
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
 pub fn open_row() -> Row {
     row(
         ROUTE,
@@ -122,7 +132,7 @@ pub fn parts() -> Page {
         .map(|element| {
             row(
                 &format!("{PART_ROUTE}{}", element.name),
-                tweaks::element_title(element.name),
+                &part_title(element.name),
                 "",
                 ROW_LINK,
             )
@@ -148,7 +158,7 @@ pub fn part(name: &str) -> Page {
         })
         .collect();
 
-    page(tweaks::element_title(name), vec![section("", rows)])
+    page(&part_title(name), vec![section("", rows)])
 }
 
 pub fn edit() -> Page {
