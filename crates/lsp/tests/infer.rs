@@ -157,6 +157,13 @@ later = astral.discord.user('2')
 }
 
 #[test]
+fn the_text_of_code_points_has_methods() {
+    let source = "local text = utf8.char(65)\nprint(text:sub(1, 1))\n";
+
+    assert_eq!(certain_problems(source).len(), 0);
+}
+
+#[test]
 fn values_the_sdk_may_leave_out_are_doubted_until_checked() {
     let doubted = "local user = astral.discord.user('1')\nprint(user.id)\nprint(user.username)\n";
     assert_eq!(

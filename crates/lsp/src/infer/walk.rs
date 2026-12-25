@@ -102,10 +102,10 @@ fn children_named<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
 fn library_returns(path: &str) -> Option<Type> {
     Some(match path {
         "tostring" | "type" | "string.format" | "string.rep" | "string.sub" | "string.lower"
-        | "string.upper" | "string.gsub" | "string.reverse" | "string.char" | "string.trim"
-        | "table.concat" => Part::String.into(),
+        | "string.upper" | "string.gsub" | "string.reverse" | "string.char" | "utf8.char"
+        | "string.trim" | "table.concat" => Part::String.into(),
         "tonumber" => Type::from(Part::Number).join(&Type::nil()),
-        "math.floor" | "math.ceil" | "string.len" | "os.time" | "utf8.char" => Part::Integer.into(),
+        "math.floor" | "math.ceil" | "string.len" | "os.time" => Part::Integer.into(),
         "math.sqrt" | "math.sin" | "math.cos" | "math.abs" | "math.random" | "os.clock" => {
             Part::Number.into()
         }

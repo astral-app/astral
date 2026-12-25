@@ -1594,7 +1594,12 @@ impl Parser<'_> {
         if self.t.token == ch(b'=') || self.t.token == ch(b',') || self.t.token == TK_NE {
             let mut lhs = vec![v];
             self.restassign(&mut lhs)?;
-            return self.patch_to_here(skipped);
+
+            if skipped != NO_JUMP {
+                self.patch_to_here(skipped)?;
+            }
+
+            return Ok(());
         }
 
         if v.k != ExpKind::Call && !v.k.is_skippable_call() {
