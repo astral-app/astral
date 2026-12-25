@@ -11,6 +11,7 @@ const WIDE_OPERAND: usize = 60;
 const SHORT_VALUES: [&str; 6] = ["number", "string", "true", "false", "nil", "identifier"];
 const CHOICES: [&str; 2] = ["and", "or"];
 const CONCATENATION: [&str; 1] = [".."];
+
 const BLOCKS: [&str; 7] = [
     "function_definition",
     "function_declaration",
@@ -20,8 +21,10 @@ const BLOCKS: [&str; 7] = [
     "do_statement",
     "method_declaration",
 ];
+
 const BLOCK_WORDS: [&str; 3] = ["else_statement", "elseif_statement", "end"];
 const WITH_FIELDS: [&str; 2] = ["table_constructor", "function_definition"];
+
 const UNBREAKABLE: [&str; 4] = [
     "interpolated_string",
     "string",
@@ -100,6 +103,7 @@ fn group_breaks(page: &Page, node: Node) -> Breaks {
     let holds_chain = elements.iter().any(|element| {
         is_whole_chain(*element, &CHOICES) || is_whole_chain(*element, &CONCATENATION)
     });
+
     let least = if node.kind() == "table_constructor" || holds_chain {
         1
     } else {
@@ -124,6 +128,7 @@ fn group_breaks(page: &Page, node: Node) -> Breaks {
     }
 
     let has_comma = children[children.len() - 2].kind() == ",";
+
     let ending = if node.kind() == "table_constructor" && !has_comma {
         ",\n"
     } else {
@@ -151,6 +156,7 @@ fn is_short_field(node: Node) -> bool {
 /// Only breaks where a line is full, for a table that already holds rows of short values.
 fn row_breaks(page: &Page, node: Node) -> Option<Breaks> {
     let children: Vec<Node> = node.children().collect();
+
     let [open, first, ..] = children.as_slice() else {
         return None;
     };
@@ -192,6 +198,7 @@ fn argument_breaks(page: &Page, node: Node) -> Breaks {
         let head = last
             .child_by_field_name("parameters")
             .map_or(last.start_byte() + 1, |parameters| parameters.end_byte());
+
         let breaks = if last.kind() == "table_constructor" {
             group_breaks(page, *last)
         } else {

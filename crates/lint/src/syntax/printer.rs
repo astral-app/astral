@@ -5,7 +5,7 @@ use super::tree::{
     StatementKind,
 };
 
-use crate::format::format;
+use crate::format::indented;
 
 const RIGHT_ASSOCIATIVE: [&str; 2] = ["..", "^"];
 
@@ -585,7 +585,7 @@ pub fn print(block: &Block, source: Option<&str>) -> String {
     let mut printer = Printer::new(source);
     printer.statements(block);
 
-    format(&printer.output)
+    indented(&printer.output)
 }
 
 pub fn print_expression(expression: &Expression) -> String {

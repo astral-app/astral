@@ -9,6 +9,7 @@ const CORPORA: [&str; 3] = [
     "../pluto-vm/tests/scripts",
     "../pluto/tests/corpus",
 ];
+
 const LUA: [&str; 2] = ["lua", "pluto"];
 const NARROW: usize = 24;
 

@@ -13,6 +13,7 @@ enum Gap {
 
 const LEFT_ALONE: [&str; 3] = ["attribute", "preprocessor_statement", "ERROR"];
 const JOINING: [&str; 3] = [".", "?.", "::"];
+
 const OPERATIONS: [&str; 6] = [
     "binary_expression",
     "assignment_statement",
@@ -21,6 +22,7 @@ const OPERATIONS: [&str; 6] = [
     "membership_expression",
     "ternary_expression",
 ];
+
 const BETWEEN_SPACES: [&str; 4] = ["=", "->", "=>", ":="];
 const ENDINGS: [&str; 4] = [",", ";", ")", "}"];
 
