@@ -80,7 +80,7 @@ end
 
 `value is string` tests a value's type the same way. Besides records, `is` takes `number`, `int`, `float`, `string`, `boolean`, `table`, `function`, `userdata` and `nil`. The type names need API 0.19.0.
 
-From API 0.27.0 on, a type can also describe lists and fixed choices, and have a name of its own:
+From API 0.28.0 on, a type can also describe lists and fixed choices, and have a name of its own:
 
 ```lua
 type Status = "online" | "idle" | "dnd"
@@ -93,7 +93,7 @@ if not answer then return print(problem) end -- users[3].roles[1] is an integer,
 
 `string[]` is a list of texts, `(string | int)[]` a list of either, and `"online" | "idle"` one of these texts. A type can have up to 16 alternatives, records among them. `type Name = ...` works for any type, and stands before the code that uses it. `Answer(value)` checks a value from outside in one step: it gives the value back, or `nil` and what is wrong with it, so it works with `try`, `or` and `else`. `value is User[]` and `value is Status` test the same without a reason. Both look at every item of a list, so test an answer once, where it arrives. An empty table counts as an empty list; a table that has only named fields is no list.
 
-A file of the addon can share its types with `export`, and another file names them behind the variable that holds the file:
+A file of the addon can also share its types with `export`, and another file names them behind the variable that holds the file:
 
 ```lua
 -- users.lua
