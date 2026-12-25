@@ -532,7 +532,7 @@ fn flag_field(lua: &mut Lua, field: &str) -> bool {
 }
 
 /// Reads the node patch in the table on top of the stack into `patch`.
-pub fn read_patch(lua: &mut Lua, patch: &mut AstralNodePatch) {
+pub fn read_patch(plugin: &Plugin, lua: &mut Lua, patch: &mut AstralNodePatch) {
     if let Some(color) = read_color(lua, "background") {
         patch.background = color;
         patch.fields |= PATCH_BACKGROUND;
@@ -607,6 +607,9 @@ pub fn read_patch(lua: &mut Lua, patch: &mut AstralNodePatch) {
         read_label(lua, patch);
     }
 
+    lua.pop(1);
+    lua.get_field(-1, "props");
+    super::patch_props::read(plugin, lua, patch);
     lua.pop(1);
 }
 

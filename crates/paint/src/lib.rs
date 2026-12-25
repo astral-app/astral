@@ -21,7 +21,7 @@ pub const GLASS: &str = include_str!("../shaders/glass.wgsl");
 
 pub const SHAPE_FLOATS: usize = 60;
 pub const PICTURE_FLOATS: usize = 36;
-pub const LAYER_FLOATS: usize = 16;
+pub const LAYER_FLOATS: usize = 20;
 pub const REGION_FLOATS: usize = 12;
 pub const MAX_REGIONS: usize = 16;
 pub const MAX_STOPS: usize = 4;
@@ -187,6 +187,12 @@ pub fn packed_layer(size: [f32; 2], layer: &scene::Layer, scale: f32) -> [f32; L
     packed[4..8].copy_from_slice(&mask.frame);
     packed[8..12].copy_from_slice(&mask.radii);
     packed[12] = scale;
+
+    if let Some(stretch) = layer.stretch {
+        packed[14..16].copy_from_slice(&stretch.amount);
+        packed[16..].copy_from_slice(&stretch.viewport);
+    }
+
     packed
 }
 

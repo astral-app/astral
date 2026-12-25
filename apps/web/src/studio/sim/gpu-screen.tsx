@@ -10,13 +10,22 @@ import {
 	type PhoenixNode,
 } from '~/studio/engine/preview';
 
+import { drawnStretch, stretchOf } from './edge-stretch';
 import { pullOf } from './list-bounce';
-import { createGpuPainter, type GpuPainter, type Layer, type Offset } from './gpu-painter';
+import {
+	createGpuPainter,
+	type GpuPainter,
+	type Layer,
+	type Offset,
+	type Place,
+} from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
 import { arranging, inspecting, pickingColours } from './inspecting';
 import { packFamily } from './label-runs';
 import { createPageGlide } from './page-glide';
+import { pagesOf, restingPage } from './page-snap';
+import { afterPause } from './phone-window';
 import { createWheelGlide } from './wheel-glide';
 import { fadedNode, withFaded } from './pressed-node';
 import type { Spoken } from './spoken';
@@ -40,6 +49,7 @@ type Drawn = {
 };
 
 const SCROLL_EPSILON = 2;
+const WHEEL_REST_MS = 250;
 
 function close(left: Offset, right: Offset): boolean {
 	return (
@@ -81,9 +91,11 @@ export function GpuScreen(props: GpuScreenProps) {
 	const pager = createPageGlide();
 	let disposed = false;
 	let latest = 0;
+	let stopWheelRest: (() => void) | undefined;
 
 	onCleanup(() => {
 		disposed = true;
+		stopWheelRest?.();
 		wheel.stop();
 		pager.stop();
 		painter()?.destroy();
@@ -157,7 +169,7 @@ export function GpuScreen(props: GpuScreenProps) {
 
 			scrollers.forEach(settle);
 
-			const resting = scrollers.map(offsetOf);
+			const resting = scrollers.map(placeOf);
 
 			try {
 				gpu.load(shown.drawing, [shown.width, shown.height], resting, [...edited]);
@@ -235,6 +247,13 @@ export function GpuScreen(props: GpuScreenProps) {
 		return [element.scrollLeft + x, element.scrollTop + y];
 	}
 
+	function placeOf(scroller: DrawScroller): Place {
+		const element = elements.get(scroller.path);
+		const [x, y] = element ? stretchOf(element) : [0, 0];
+
+		return [...offsetOf(scroller), drawnStretch(x), drawnStretch(y)];
+	}
+
 	function scrolled() {
 		const scrollers = drawn()?.drawing.scrollers ?? [];
 		const current = scrollers.map(offsetOf);
@@ -248,8 +267,19 @@ export function GpuScreen(props: GpuScreenProps) {
 				moved.set(scroller.path, offset);
 			}
 		});
-		painter()?.scroll(current);
+		painter()?.scroll(scrollers.map(placeOf));
 		setLayers(painter()?.layers() ?? []);
+	}
+
+	function restOnPage(element: HTMLElement) {
+		stopWheelRest?.();
+		stopWheelRest = afterPause(() => {
+			const paged = pagesOf(element);
+
+			if (paged) {
+				pager.turn(element, restingPage(paged, 0, 'ios'));
+			}
+		}, WHEEL_REST_MS);
 	}
 
 	function onWheel(event: WheelEvent & { currentTarget: HTMLElement }) {
@@ -266,7 +296,8 @@ export function GpuScreen(props: GpuScreenProps) {
 		const element = root.ownerDocument
 			.elementsFromPoint(event.clientX, event.clientY)
 			.find(
-				(hit) =>
+				(hit): hit is HTMLElement =>
+					hit instanceof HTMLElement &&
 					root.contains(hit) &&
 					hit.classList.contains('phoenix-gpu-scroller') &&
 					canMove(hit, wheel.headingOf(hit), moveX, moveY),
@@ -275,6 +306,7 @@ export function GpuScreen(props: GpuScreenProps) {
 		if (element) {
 			event.preventDefault();
 			wheel.push(element, moveX, moveY);
+			restOnPage(element);
 		}
 	}
 

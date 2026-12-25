@@ -27,9 +27,9 @@ function GpuVideo(props: GpuVideoProps) {
 	let element: HTMLVideoElement | undefined;
 
 	createEffect(
-		() => props.seen,
-		(seen) => {
-			if (seen) {
+		() => props.seen && props.node.props.playing !== false,
+		(plays) => {
+			if (plays) {
 				element?.play().catch(() => undefined);
 			} else {
 				element?.pause();

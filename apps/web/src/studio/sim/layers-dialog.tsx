@@ -17,7 +17,7 @@ import {
 	type WastedShape,
 } from '~/studio/engine/preview';
 import { Button } from '~/ui';
-import { createGpuPainter, type GpuPainter, type Offset } from './gpu-painter';
+import { createGpuPainter, type GpuPainter, type Offset, type Place } from './gpu-painter';
 import { nodeName } from './node-names';
 import { shownLayout } from './phone-layout';
 import './layers-dialog.css';
@@ -143,7 +143,7 @@ function PlaneCanvas(props: { plane: Plane; onFail: () => void }) {
 		painter.load(
 			{ ...sheet.drawing, shapes: shapes.map((shape) => sheet.drawing.shapes[shape]) },
 			sheet.size,
-			sheet.drawing.scrollers.map(({ offset }) => offset),
+			sheet.drawing.scrollers.map(({ offset }): Place => [...offset, 0, 0]),
 			[],
 		);
 	}

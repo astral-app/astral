@@ -2356,6 +2356,12 @@ local fn node_patch(result)
 				gradient_colors[index] = astral.Color.from(color).value
 			end
 			patch.gradient = { angle = value.angle, colors = gradient_colors }
+		elseif field == "props" and type(value) == "table" then
+			local props = {}
+			for name, item in value do
+				props[name] = astral.Color.is(item) and item.value or item
+			end
+			patch.props = props
 		else
 			patch[field] = value
 		end

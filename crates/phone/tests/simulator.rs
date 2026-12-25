@@ -140,7 +140,33 @@ fn start_set(plugin: Option<&str>, released: &[&str], choices: &Value) -> Run {
 
 impl Run {
     fn tick(&mut self) {
-        let tick = self.simulator.tick(now_ms());
+        self.tick_at(now_ms());
+    }
+
+    fn settle_at(&mut self, now_ms: f64) {
+        let mut quiet = 0;
+
+        for _ in 0..500 {
+            let drawn = self.frames.len();
+            self.tick_at(now_ms);
+            quiet = if self.frames.len() == drawn {
+                quiet + 1
+            } else {
+                0
+            };
+
+            if quiet == 20 {
+                return;
+            }
+
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        panic!("the phone keeps drawing");
+    }
+
+    fn tick_at(&mut self, now_ms: f64) {
+        let tick = self.simulator.tick(now_ms);
         self.frames.extend(tick.frames);
         let (loads, effects): (Vec<_>, Vec<_>) = tick
             .effects
@@ -635,6 +661,46 @@ fn a_picture_marked_as_a_spoiler_is_blurred_until_it_is_tapped() {
     assert!(!run.shows("media.spoiler:"));
 }
 
+#[test]
+fn a_picture_opens_full_screen_and_turns_to_the_others() {
+    let mut run = start(None, "usual");
+    share(&mut run, "picture");
+    let depth = run.frame().depth;
+    let picture = run.starting("message.media:");
+    run.tap(&picture);
+    assert_eq!(
+        (run.frame().route, run.frame().depth),
+        ("viewer", depth + 1)
+    );
+    assert_eq!(find_props(&run, "viewer-content-0", "key"), json!(picture));
+
+    run.tap("viewer-content-tap");
+    assert!(!run.shows("viewer-header"));
+    run.tap("viewer-content-tap");
+    run.tap("viewer-close");
+    assert_eq!((run.frame().route, run.frame().depth), ("chat", depth));
+
+    share(&mut run, "video");
+    pressed_by(&mut run, "accessibilityLabel", "Video");
+    assert_eq!(find_props(&run, "viewer-pages", "paging"), json!(true));
+    run.tap("viewer-mute");
+    assert!(run.shows("\"Unmute\""));
+    run.tap("viewer-content-tap");
+    assert!(run.shows("viewer-play"));
+}
+
+#[test]
+fn an_avatar_opens_full_screen_from_its_profile() {
+    let mut run = start(None, "usual");
+    let avatar = run.starting("message.author:");
+    run.tap(&avatar);
+    assert_eq!(run.frame().route, "profile");
+    run.tap("Avatar");
+    assert_eq!(run.frame().route, "viewer");
+    assert_eq!(find_props(&run, "viewer-content-0", "key"), json!("Avatar"));
+    assert!(!run.shows("viewer-more"));
+}
+
 fn voice_effects(run: &Run) -> Vec<&Value> {
     run.effects
         .iter()
@@ -668,10 +734,12 @@ fn a_playing_voice_message_is_drawn_only_when_its_wave_moves_on() {
     share(&mut run, "voice");
     let play = run.starting("message.voice.play:");
     run.tap(&play);
+    let now = now_ms();
+    run.settle_at(now);
     let drawn = run.frames.len();
 
     for _ in 0..10 {
-        run.tick();
+        run.tick_at(now + 1.0);
     }
 
     assert!(run.frames.len() <= drawn + 1);
@@ -1068,6 +1136,17 @@ fn settings_open_their_pages_and_keep_what_is_changed() {
     assert_eq!(run.frame().depth, depth + 1);
     run.tap("social-tabs:segment:0");
     assert_eq!(checked(&run, share), Some(json!(true)));
+
+    let pager = run
+        .node(|node| node["props"]["accessibilityId"] == "social-pager")
+        .expect("the pages");
+    run.simulator.happen(Input::Page {
+        node: pager,
+        page: 1,
+    });
+    run.tick();
+    assert_eq!(find_props(&run, "social-pager", "page")["index"], json!(1));
+    assert_eq!(run.frame().depth, depth + 1);
 }
 
 fn find_props(run: &Run, id: &str, name: &str) -> Value {
