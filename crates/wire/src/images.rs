@@ -55,8 +55,8 @@ pub unsafe fn wire_track_images(bytes: *const u8, pointer: *const Span, count: u
 
     let images = images.get_or_insert_with(HashMap::default);
 
-    for removed in super::children::removed_descendants().iter().copied() {
-        images.remove(&removed);
+    for removed in super::children::removed_descendants().iter() {
+        images.remove(removed);
     }
 
     for span in spans_of(pointer, count) {
