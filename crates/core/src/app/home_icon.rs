@@ -14,6 +14,8 @@ use crate::support::translations::tr;
 
 const LABEL: &str = "Discord";
 const OPENS: &str = "discord://";
+const OWN_SCHEME: &str = "astral";
+const OPENS_THIS_APP: &str = "astral://";
 const PROFILE_FILE: &str = "discord-icon.mobileconfig";
 const PICTURE_SIDE: i64 = 1024;
 const ICON_SIDE: u32 = 432;
@@ -128,9 +130,18 @@ fn escaped(text: &str) -> String {
 
 pub struct Clip<'a> {
     pub icon: &'a [u8],
+    pub opens: &'a str,
     pub bundle: &'a str,
     pub description: &'a str,
     pub ids: [[u8; UUID_BYTES]; 2],
+}
+
+pub fn link_to_this_app(facts: &serde_json::Value) -> &'static str {
+    let own = facts["urlSchemes"]
+        .as_array()
+        .is_some_and(|schemes| schemes.iter().any(|scheme| scheme == OWN_SCHEME));
+
+    if own { OPENS_THIS_APP } else { OPENS }
 }
 
 pub fn profile(clip: &Clip) -> String {
@@ -146,6 +157,7 @@ pub fn profile(clip: &Clip) -> String {
     };
 
     let icon = encode_base64(clip.icon);
+    let opens = escaped(clip.opens);
     let description = escaped(clip.description);
 
     format!(
@@ -166,7 +178,7 @@ pub fn profile(clip: &Clip) -> String {
 <key>PayloadUUID</key><string>{clip_id}</string>
 <key>PayloadDisplayName</key><string>{LABEL}</string>
 <key>Label</key><string>{LABEL}</string>
-<key>URL</key><string>{OPENS}</string>
+<key>URL</key><string>{opens}</string>
 <key>Icon</key><data>{icon}</data>
 <key>IsRemovable</key><true/>
 <key>FullScreen</key><true/>
@@ -182,6 +194,7 @@ pub fn profile(clip: &Clip) -> String {
 fn write_profile(folder: &Path, icon: &[u8]) -> std::io::Result<Offer> {
     let profile = profile(&Clip {
         icon,
+        opens: link_to_this_app(&reports::environment_facts()),
         bundle: &reports::bundle_identifier(),
         description: tr("ASTRAL_HOME_ICON_PROFILE"),
         ids: [file_offer::random()?, file_offer::random()?],
