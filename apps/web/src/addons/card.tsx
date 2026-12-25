@@ -3,10 +3,9 @@ import { For, Show } from 'solid-js';
 
 import { BoxIcon, DownloadIcon, PaletteIcon, SpeakerIcon } from '~/ui/icons';
 
-import type { Author } from './types';
-
-import { type Addon, byline, hash, tagsOf, tintOf } from './catalog';
+import { byline, hash, tagsOf, tintOf } from './describe';
 import { installUrl } from './install-link';
+import type { Author, Addon } from './types';
 
 export type AddonGlyphProps = { addon: Addon; size?: 'md' | 'lg' };
 export type AvatarProps = { author: Author; size?: 'sm' | 'md' };

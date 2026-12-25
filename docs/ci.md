@@ -64,6 +64,8 @@ The packages carry the Android library stripped. The unstripped one stays in the
 
 Release compiles (`artifacts.yml`'s `deb` and `android` jobs) keep mbx's object cache and the Pluto archives in the Actions cache, which Avrea serves from a proxy on its runners, so a release only recompiles what changed since the last one. Avrea's persistent disks would keep the whole `target` directory instead; they are a paid repository setting and stay off.
 
+A beta packs only the files of the IPA that changed: it downloads the newest release and takes over the packed form of every file with the same contents (`astral build-ipa --packed-from`). Without that download, or for a new Discord build, it packs everything itself and the result is the same.
+
 Published libraries carry their dependency list in the `.dep-v0` section, in cargo-auditable's format, so `cargo audit bin` can read it. `astral` writes that list itself and the library's build script embeds it. `cargo auditable` would wrap the compiler, and mbx caches nothing behind a wrapper.
 
 ## Nightly
@@ -73,3 +75,5 @@ Published libraries carry their dependency list in the `.dep-v0` section, in car
 ## Website
 
 `deploy.yml` builds the website on GitHub (`apps/web/deploy/bundle.sh`) and stores it in the `astral-ci-cache` bucket under a hash of everything the site is built from (`inputs.sh`). The API worker serves only that folder, at `https://api.astral.llc/v1/website/<hash>.tar.zst`. The production server still runs `apps/web/Dockerfile`, which unpacks the bundle for its commit and compiles the site itself when there is none after fifteen minutes. One bundle builds at a time, and only the newest waiting push builds next. A run skips its deploy when main has moved on to a commit without a bundle; that commit's own run deploys it. Commits a workflow pushes start no other workflow, so the release and the catalog signer start `deploy.yml` themselves.
+
+The studio's simulator takes most of a website build, so it is stored on its own too, under a hash of everything it is compiled from (`apps/web/deploy/simulator.sh digest`). An update that leaves those files alone unpacks it instead of compiling it. The list of sources is checked after every real build: `simulator.sh check` reads the files the compiler used, and a simulator made of a file the list lacks is not stored.

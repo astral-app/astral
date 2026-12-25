@@ -28,16 +28,10 @@ import {
 import { EmptyState } from '~/site/empty-state';
 import { docLink } from '~/site/doc-link';
 
-import {
-	type ListingSearch,
-	type ListingTab,
-	type Sort,
-	featured,
-	listing,
-	tabPool,
-	tabs,
-} from './catalog';
+import { featured, listing, tabPool } from './catalog';
+import type { ListingSearch, Sort } from './listing-search';
 import { restoreLinkForm } from './install-link';
+import { type ListingTab, tabs } from './tabs';
 import { type AddonFilter, filtersFromSearch, searchFromFilters } from './filters';
 import { AddonCard, AddonChip } from './card';
 import { FilterChips } from './filter-chips';

@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 
-import type { Addon } from './catalog';
+import type { Addon } from './types';
 
 const DISCORD_LINKS = 'astral.discord-links';
 const ASTRAL_FORM = 'astral://';
