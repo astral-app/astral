@@ -1,3 +1,5 @@
+local public = require("rules")
+
 local rules = {
 	"action_object_map",
 	"action_type_map",
@@ -184,6 +186,45 @@ local fn rule_matches(rule, key, host)
 	return wildcard(pattern, normalized_host)
 end
 
+local fn matches_any(patterns, value)
+	for _, pattern in ipairs(patterns or {}) do
+		if value:find(pattern) then
+			return true
+		end
+	end
+	return false
+end
+
+local fn providers_for(url)
+	local found = {}
+	for _, provider in ipairs(public.providers) do
+		if (not provider.urls or matches_any(provider.urls, url)) and not matches_any(provider.except, url) then
+			found[#found + 1] = provider
+		end
+	end
+	return found
+end
+
+local fn is_tracking(providers, key)
+	for _, provider in ipairs(providers) do
+		for _index, pattern in ipairs(provider.keys or {}) do
+			if key:find($"^{pattern}$") then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local fn clean_path(providers, path)
+	for _, provider in ipairs(providers) do
+		for _index, pattern in ipairs(provider.raw or {}) do
+			path = path:gsub(pattern, "")
+		end
+	end
+	return path
+end
+
 local fn clean_url(value)
 	local scheme, authority, rest = value:match("^(https?://)([^/%?#]+)(.*)$")
 	if not authority then
@@ -200,8 +241,10 @@ local fn clean_url(value)
 		before_fragment, fragment = rest, ""
 	end
 	local path, query = before_fragment:match("^(.-)%?(.*)$")
+	local providers = providers_for(value:lower())
+	path = clean_path(providers, path or before_fragment)
 	if not query then
-		return value
+		return scheme .. authority .. path .. fragment
 	end
 	local kept = {}
 	local position = 1
@@ -209,8 +252,8 @@ local fn clean_url(value)
 		local query_separator = query:find("&", position, true)
 		local item = query:sub(position, query_separator and query_separator - 1 or #query)
 		local key = decode_key(item:match("^([^=]*)") or "")
-		local remove = false
-		for _, rule in ipairs(rules) do
+		local remove = is_tracking(providers, key:lower())
+		for _, rule in ipairs(remove and {} or rules) do
 			if rule_matches(rule, key, host) then
 				remove = true
 				break
@@ -225,7 +268,7 @@ local fn clean_url(value)
 		position = query_separator + 1
 	end
 	local query_text = table.concat(kept, "&")
-	return scheme .. authority .. (path or "") .. (query_text != "" and $"?{query_text}" or "") .. fragment
+	return scheme .. authority .. path .. (query_text != "" and $"?{query_text}" or "") .. fragment
 end
 
 local fn clean_urls(content)

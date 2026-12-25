@@ -333,6 +333,7 @@ impl State {
             .get(&node)
             .map(|bound| bound.channels.clone())
             .unwrap_or_default();
+
         let start = |channel: Channel| {
             from.iter()
                 .find(|(known, _)| *known == channel)
@@ -340,6 +341,7 @@ impl State {
                 .or_else(|| channel.rest())
                 .ok_or(Refusal::NoStart)
         };
+
         let missing: Vec<(Channel, Level)> = targets
             .iter()
             .map(|(channel, _)| *channel)
@@ -405,6 +407,7 @@ impl State {
                 .and_then(|binding| binding.slots.first().copied())
                 .ok_or(Refusal::NoSlots)
         };
+
         let program = drag.program([slot(Channel::TranslateX)?, slot(Channel::TranslateY)?]);
         self.drags.push((node, Some(program)));
         Ok(())
@@ -460,6 +463,19 @@ pub fn drag(node: i32, drag: &Drag) -> Result<(), Refusal> {
 
 pub fn stop_drag(node: i32) {
     with_state(|state| state.stop_drag(node));
+}
+
+/// Whether Discord has sent a program astral can copy, so that springs can start.
+pub fn ready() -> bool {
+    with_state(|state| state.trailer.is_some())
+}
+
+/// Gives back what `node` used once astral no longer draws or animates it.
+pub fn forget(node: i32) {
+    with_state(|state| {
+        state.programs.retain(|(known, _)| *known != node);
+        state.release(node);
+    });
 }
 
 pub fn pending() -> bool {

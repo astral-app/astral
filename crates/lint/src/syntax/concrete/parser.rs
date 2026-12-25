@@ -1051,6 +1051,7 @@ impl Parser<'_> {
         self.finish("for_statement", &kids)
     }
 
+<<<<<<< HEAD
     fn loop_clause(&mut self) -> usize {
         if self.is_name() && self.is_at(1, "=") {
             self.numeric_clause()
@@ -1084,6 +1085,8 @@ impl Parser<'_> {
         })
     }
 
+=======
+>>>>>>> origin/main
     /// The condition of an `if` or a `while`, which can name its values: `line := read()`.
     fn condition(&mut self) -> usize {
         if !self.names_values() {
@@ -2237,7 +2240,11 @@ impl Parser<'_> {
                 matches!(
                     self.text(),
                     "(" | "{" | "-" | "#" | "~" | "!" | "..." | "|" | "+" | "++" | "$"
+<<<<<<< HEAD
                 ) || self.starts_list()
+=======
+                )
+>>>>>>> origin/main
             }
             _ => false,
         }
@@ -2395,9 +2402,13 @@ impl Parser<'_> {
             {
                 self.suffixes(value, false)
             }
+<<<<<<< HEAD
             "table_constructor" | "list_expression"
                 if [":", "[", ".", "|>"].iter().any(|next| self.is(next)) =>
             {
+=======
+            "table_constructor" if [":", "[", ".", "|>"].iter().any(|next| self.is(next)) => {
+>>>>>>> origin/main
                 self.suffixes(value, false)
             }
             "vararg_expression" | "new_expression" | "constant_call" => self.suffixes(value, false),

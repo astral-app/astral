@@ -18,12 +18,27 @@ A repository is a folder anyone can host over https:
 		<Folder name='font-packs' defaultOpen={false} />
 		<Folder name='sound-packs' defaultOpen={false} />
 		<Folder name='bundles' defaultOpen={false} />
+		<Folder name='languages'>
+			<File name='de.toml'>names and descriptions in German</File>
+		</Folder>
 	</Folder>
 </Files>
 
 `index.toml` uses the same format as astral's own `packages/catalog/index.toml`, with `base` paths relative to it.
 
 A folder under `bundles` holds a `manifest.toml`, plus any of `theme.toml`, `icon-pack/`, `emoji-pack/`, `font-pack/` and `sound-pack/`, each with its own manifest and the bundle's `id`. A bundle can't hold code, and astral refuses to install one that does. List it in `index.toml` under `[[bundles]]`.
+
+## Names and descriptions in other languages
+
+A file under `languages`, named after a language such as `de` or `pt-BR`, holds the names and descriptions of your addons in that language. Leave out a name or description to keep the original.
+
+```toml title="languages/de.toml"
+["me.shorter-links"]
+name = "Kürzere Links"
+description = "Links ohne Tracking."
+```
+
+Signing writes the SHA-256 of each file under `[astral.languages]` in `index.toml`. astral downloads only the file for the language it shows, falls back to a related one such as `es-ES` for `es-419`, and uses it only when its digest matches. The marketplace search finds an addon in both languages.
 
 ## Publishing
 

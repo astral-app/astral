@@ -699,8 +699,12 @@ impl<'s> Walker<'s> {
         }
     }
 
+<<<<<<< HEAD
     /// A loop whose names count in the fields `parts`.
     fn looped(&mut self, node: Node, parts: &[&str]) {
+=======
+    fn for_statement(&mut self, node: Node) {
+>>>>>>> origin/main
         let clause = node.child_by_field_name("clause");
         let mut names = Vec::new();
 

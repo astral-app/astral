@@ -9,6 +9,7 @@ medium = "Grenze-SemiBold.ttf"
 semibold = "GrenzeGotisch-SemiBold.ttf"
 bold = "GrenzeGotisch-Bold.ttf"
 extrabold = "GrenzeGotisch-ExtraBold.ttf"
+heading = "GrenzeGotisch-ExtraBold.ttf"
 
 [[authors]]
 name = "adrian"

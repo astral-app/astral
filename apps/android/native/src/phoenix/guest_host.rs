@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use crate::runtime::java::GlobalRef;
 use astral_core::app::guest_event::Remaining;
 use astral_core::app::{self, guest_event};
-use astral_core::wire::{host_calls, host_taps};
+use astral_core::wire::{host_calls, host_taps, loops};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JByteArray, JClass, JObject, JValue};
@@ -21,7 +21,6 @@ const BRIDGE_PACKAGES: [&str; 2] = [
 ];
 
 const FUNCTION0: &str = "kotlin.jvm.functions.Function0";
-const TWEEN_FRAME_MS: jlong = 16;
 const GUEST_EVENT_PASS: i32 = 0;
 const GUEST_EVENT_CLOSE_MENU: i32 = 2;
 const MINIMUM_HOST_REQUEST: usize = 16;
@@ -34,7 +33,6 @@ thread_local! {
 }
 
 static CAPTURING: AtomicBool = AtomicBool::new(false);
-static TWEENING: AtomicBool = AtomicBool::new(false);
 static HOST: Mutex<Option<GlobalRef>> = Mutex::new(None);
 static APPLY_OPS: OnceLock<GlobalRef> = OnceLock::new();
 static HOST_INVOKE: OnceLock<GlobalRef> = OnceLock::new();
@@ -256,12 +254,7 @@ fn uptime_ms(env: &mut Env) -> Result<f64> {
 
 fn tween_frame(env: &mut Env) -> Result<()> {
     let applied = uptime_ms(env).and_then(|now| apply_if_any(env, &app::tween_frame(now)));
-    TWEENING.store(false, Ordering::Release);
-
-    if app::tweens_active() {
-        schedule_tween(env);
-    }
-
+    schedule_tween(env);
     applied
 }
 
@@ -273,17 +266,24 @@ pub fn wake_tweens(env: &mut Env) -> Result<()> {
 }
 
 fn schedule_tween(env: &mut Env) {
-    if TWEENING
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
+    if !app::tweens_active() {
         return;
     }
 
-    let scheduled = post_after(env, TWEEN_FRAME_MS, tween_frame);
+    let Some(plan) = uptime_ms(env).ok().and_then(loops::plan) else {
+        return;
+    };
+
+    let scheduled = post_after(env, plan.delay_ms as jlong, move |env| {
+        if loops::begin(plan.ticket) {
+            tween_frame(env)?;
+        }
+
+        Ok(())
+    });
 
     if scheduled.is_err() {
-        TWEENING.store(false, Ordering::Release);
+        loops::begin(plan.ticket);
     }
 
     java::log_failure(env, "schedule a ViewWire tween frame", scheduled);
