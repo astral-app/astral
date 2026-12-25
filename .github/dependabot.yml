@@ -16,6 +16,7 @@ updates:
   - package-ecosystem: cargo
     directories:
       - /
+      - /apps/bot
       - /apps/crash-intake
       - /apps/service
       - /apps/ios/extensions/OpenInAstral/logic

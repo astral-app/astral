@@ -5,6 +5,7 @@
 # mirrors this list, so a push touching only these paths starts no deploy at all.
 .github
 apps/android
+apps/bot
 apps/crash-intake
 apps/ios
 apps/service

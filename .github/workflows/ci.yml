@@ -88,7 +88,7 @@ jobs:
           native=true
           core=true
           extension=true
-          standalone="apps/crash-intake apps/service crates/catalog crates/lint crates/site"
+          standalone="apps/bot apps/crash-intake apps/service crates/catalog crates/lint crates/site"
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
             crates=$("$CLOSURE" apps/ios apps/android/native | paste -sd '|' -)
@@ -108,6 +108,7 @@ jobs:
             for crate in $standalone; do
               crates=$("$CLOSURE" "$crate" | paste -sd '|' -)
               case "$crate" in
+                apps/bot) crates="$crates|vendor/serenity|packages/catalog" ;;
                 apps/service) crates="$crates|\.github/FUNDING\.yml" ;;
                 crates/lint|crates/site) crates="$crates|vendor|packages/addons|packages/sdk" ;;
               esac
@@ -786,7 +787,7 @@ jobs:
           CRATES: ${{ needs.changes.outputs.standalone }}
         run: |
           for crate in $CRATES; do
-            if [[ "$crate" == apps/* ]]; then
+            if [[ "$crate" == apps/* && "$crate" != apps/bot ]]; then
               cargo build --locked --target wasm32-unknown-unknown --manifest-path "$crate/Cargo.toml"
             fi
           done

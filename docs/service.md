@@ -50,13 +50,23 @@ GitHub starts scheduled workflows hours late or not at all. The same cron run th
 
 It needs the secret `GITHUB_WORKFLOWS_TOKEN`, a fine-grained GitHub token for `astral-app/astral` with only the repository permission Actions: Read and write. Without the secret nothing is started. To set it: `cargo astral worker secret apps/service GITHUB_WORKFLOWS_TOKEN` with the token on standard input.
 
-## The bot's presence
+## The bot
 
-The astral bot shows as online from a phone, with `astral.llc/studio` as its custom status. The `Gateway` Durable Object (`src/gateway.rs`) holds its one connection to Discord's gateway, receives new messages of servers, and an alarm sends the heartbeats. The cron run starts it when it isn't running, for example after a first deploy. It connects at most every 2 minutes, well under Discord's 1000 sign-ins a day.
+`apps/bot` is the astral bot, written with serenity and poise. It shows as online from a phone with `astral.llc/studio` as its custom status, answers "no" to every message with the word "ETA" in it in astral's own server, and has the commands `/addon`, `/install`, `/studio` and `/eta`. `vendor/serenity` is serenity 0.12.5 with one change: it signs in as Discord's iPhone app, which is what makes the status a phone.
+
+It needs a process that keeps running, which a Worker can't be. `.github/workflows/bot.yml` publishes it as `ghcr.io/astral-app/astral-bot`. To run it, with the token in a file `bot.env` as `DISCORD_BOT_TOKEN=…`:
+
+```sh
+docker run --detach --name astral-bot --restart unless-stopped --pull always --env-file bot.env ghcr.io/astral-app/astral-bot
+```
+
+The running bot renews a lease with `POST /v1/bot/lease` every five minutes, signed in with its own token. While the lease lasts, 12 minutes, the stand-in below stays offline, so nobody gets two answers.
+
+### The stand-in
+
+While the bot isn't running, the Worker keeps it online with the same status and the ETA answer, but without the commands. The bot shows as online from a phone, with `astral.llc/studio` as its custom status. The `Gateway` Durable Object (`src/gateway.rs`) holds its one connection to Discord's gateway, receives new messages of servers, and an alarm sends the heartbeats. The cron run starts it when it isn't running, for example after a first deploy. It connects at most every 2 minutes, well under Discord's 1000 sign-ins a day.
 
 In astral's own server the bot answers "no" to every message with the word "ETA" in it (`src/eta.rs`). Reading messages needs the Message Content intent of the Discord app; when Discord refuses it, the bot stays online without reading any.
-
-Only one program may hold the bot's gateway connection at a time.
 
 ## Accounts and sync
 
