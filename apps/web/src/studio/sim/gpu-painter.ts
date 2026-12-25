@@ -12,9 +12,13 @@ import { regionsOver, watchGlass } from './liquid-glass';
 import { pictureSource } from './phoenix-style';
 import { afterPause, cancelFrame, phoneWindow, requestFrame } from './phone-window';
 import { mayLoad, onMediaBack } from './phone-media';
+import { createPictureShelf, type PictureShelf } from './picture-shelf';
 
 const ICON_SIZE = 96;
 const LAYER_NUMBERS = 6;
+const BLURRED = 'blurred:';
+const BLURRED_SIDE = 10;
+const BLURRED_ZOOM = 16;
 
 /** How far something is scrolled or moved, in points. */
 export type Offset = [x: number, y: number];
@@ -26,6 +30,8 @@ type Painted = {
 	paint: () => void;
 	copy: (photo: HTMLCanvasElement, left: number, top: number) => boolean;
 };
+
+type Opened = { gpu: Gpu; shelf: PictureShelf; moving: Map<string, MovingPicture> };
 
 export type GpuPainter = {
 	load: (
@@ -41,19 +47,55 @@ export type GpuPainter = {
 };
 
 const painters = new WeakMap<HTMLCanvasElement, Painted>();
-const bitmaps = new Map<string, Promise<ImageBitmap | null>>();
-const moving = new Map<string, MovingPicture>();
 const reloads = new Set<() => void>();
 const repaints = new Set<() => void>();
-let shared: Promise<Gpu | undefined> | undefined;
+let shared: Promise<Opened | undefined> | undefined;
 
-onMediaBack(() => reloads.forEach((reload) => reload()));
+function reloadAll() {
+	reloads.forEach((reload) => reload());
+}
+
+function repaintAll() {
+	repaints.forEach((repaint) => repaint());
+}
+
+onMediaBack(() => {
+	void shared?.then((opened) => opened?.shelf.forgive()).then(reloadAll);
+});
+
+function addressIn(source: string): string {
+	return source.startsWith(BLURRED) ? source.slice(BLURRED.length) : source;
+}
 
 function sourceOf(uri: string): string {
+	if (uri.startsWith(BLURRED)) {
+		return BLURRED + sourceOf(uri.slice(BLURRED.length));
+	}
+
 	return pictureSource({ kind: 'image', props: { uri }, children: [] });
 }
 
+async function outOfFocus(sharp: ImageBitmap): Promise<ImageBitmap> {
+	const scale = BLURRED_SIDE / Math.max(sharp.width, sharp.height);
+	const sides = [sharp.width, sharp.height].map((side) => Math.max(1, Math.round(side * scale)));
+	const small = await createImageBitmap(sharp, {
+		resizeWidth: sides[0],
+		resizeHeight: sides[1],
+		resizeQuality: 'high',
+	});
+
+	return createImageBitmap(small, {
+		resizeWidth: sides[0]! * BLURRED_ZOOM,
+		resizeHeight: sides[1]! * BLURRED_ZOOM,
+		resizeQuality: 'high',
+	});
+}
+
 async function decode(source: string): Promise<ImageBitmap> {
+	if (source.startsWith(BLURRED)) {
+		return outOfFocus(await decode(addressIn(source)));
+	}
+
 	const image = new Image();
 	image.crossOrigin = 'anonymous';
 	image.src = readableFrom(source);
@@ -63,21 +105,6 @@ async function decode(source: string): Promise<ImageBitmap> {
 	const height = image.naturalHeight || ICON_SIZE;
 
 	return createImageBitmap(image, { resizeWidth: width, resizeHeight: height });
-}
-
-function bitmapOf(source: string): Promise<ImageBitmap | null> {
-	let pending = bitmaps.get(source);
-
-	if (!pending && !mayLoad(source)) {
-		return Promise.resolve(null);
-	}
-
-	if (!pending) {
-		pending = decode(source).catch(() => null);
-		bitmaps.set(source, pending);
-	}
-
-	return pending;
 }
 
 function dropUnknownLimits() {
@@ -96,7 +123,7 @@ function dropUnknownLimits() {
 	};
 }
 
-async function openGpu(): Promise<Gpu | undefined> {
+async function openGpu(): Promise<Opened | undefined> {
 	if (!navigator.gpu) {
 		return undefined;
 	}
@@ -111,45 +138,59 @@ async function openGpu(): Promise<Gpu | undefined> {
 		(message: string) => console.error('Failed to paint the phone with WebGPU:', message),
 		() => {
 			shared = undefined;
-			moving.clear();
 		},
 	).finally(restoreRequests);
 
-	if (gpu) {
-		document.fonts.addEventListener('loadingdone', () => {
-			gpu.clear_text();
-			reloads.forEach((reload) => reload());
-		});
+	if (!gpu) {
+		return undefined;
 	}
 
-	return gpu;
+	document.fonts.addEventListener('loadingdone', () => {
+		gpu.clear_text();
+		reloadAll();
+	});
+
+	return withPictures(gpu);
 }
 
-async function animate(gpu: Gpu, source: string) {
-	const picture = await openMovingPicture(source, (image) => {
-		gpu.picture(source, image);
-		repaints.forEach((repaint) => repaint());
-	}).catch(() => undefined);
+function withPictures(gpu: Gpu): Opened {
+	const moving = new Map<string, MovingPicture>();
 
-	if (picture) {
-		moving.set(source, picture);
-		gpu.moves(source);
-		repaints.forEach((repaint) => repaint());
+	async function animate(source: string) {
+		const picture = await openMovingPicture(source, (image) => {
+			if (gpu.has_picture(source)) {
+				gpu.picture(source, image);
+				repaintAll();
+			}
+		}).catch(() => undefined);
+
+		if (picture && gpu.has_picture(source)) {
+			moving.set(source, picture);
+			gpu.moves(source);
+			repaintAll();
+		} else {
+			picture?.close();
+		}
 	}
-}
 
-async function loadPicture(gpu: Gpu, source: string) {
-	const bitmap = await bitmapOf(source);
+	async function load(source: string) {
+		const bitmap = await decode(source);
 
-	if (!bitmap || gpu.has_picture(source)) {
-		return;
+		gpu.picture(source, bitmap);
+		bitmap.close();
+
+		if (canMove(source) && !source.startsWith(BLURRED)) {
+			void animate(source);
+		}
 	}
 
-	gpu.picture(source, bitmap);
-
-	if (canMove(source) && mayLoad(source)) {
-		void animate(gpu, source);
+	function drop(source: string) {
+		moving.get(source)?.close();
+		moving.delete(source);
+		gpu.forget(source);
 	}
+
+	return { gpu, moving, shelf: createPictureShelf({ load, drop, again: reloadAll }) };
 }
 
 /**
@@ -194,12 +235,14 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		throw error;
 	});
 
-	const gpu = await shared;
-	const painter = gpu?.painter(canvas);
+	const opened = await shared;
+	const painter = opened?.gpu.painter(canvas);
 
-	if (!gpu || !painter) {
+	if (!opened || !painter) {
 		return undefined;
 	}
+
+	const { moving, shelf } = opened;
 
 	let loaded: Parameters<GpuPainter['load']> | undefined;
 	let scheduled = 0;
@@ -270,10 +313,16 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			return;
 		}
 
-		for (const source of untrack(() => inDirection(directionOf(canvas), loadInDirection))) {
-			void loadPicture(gpu!, source).then(() => {
-				schedule();
-				canvas.dispatchEvent(new Event(PICTURE_LOADED, { bubbles: true }));
+		const missing = untrack(() => inDirection(directionOf(canvas), loadInDirection));
+
+		shelf.show(canvas, painter!.sources());
+
+		for (const source of missing.filter((wanted) => mayLoad(addressIn(wanted)))) {
+			void shelf.want(source).then((arrived) => {
+				if (arrived) {
+					schedule();
+					canvas.dispatchEvent(new Event(PICTURE_LOADED, { bubbles: true }));
+				}
 			});
 		}
 
@@ -318,6 +367,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		stopWaiting?.();
 		cancelFrame(scheduled);
 		painters.delete(canvas);
+		shelf.leave(canvas);
 		loaded = undefined;
 		painter!.free();
 	}

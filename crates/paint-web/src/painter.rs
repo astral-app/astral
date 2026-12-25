@@ -190,6 +190,14 @@ impl Painter {
         Ok(missing)
     }
 
+    pub fn sources(&self) -> Vec<String> {
+        self.scene
+            .iter()
+            .flat_map(|scene| scene.prepared.sources())
+            .map(str::to_owned)
+            .collect()
+    }
+
     pub fn scroll(&mut self, offsets: &[f32]) {
         if let Some(scene) = &mut self.scene {
             scene.layers = place_layers(&scene.scrollers, &pairs(offsets), scene.screen.scale);

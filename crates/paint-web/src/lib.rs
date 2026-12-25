@@ -160,6 +160,14 @@ impl Gpu {
         }
     }
 
+    pub fn forget(&self, source: &str) {
+        self.0.moving.borrow_mut().remove(source);
+
+        if let Some(picture) = self.0.pictures.borrow_mut().remove(source) {
+            picture.texture.destroy();
+        }
+    }
+
     pub fn moves(&self, source: String) {
         self.0.moving.borrow_mut().insert(source);
     }

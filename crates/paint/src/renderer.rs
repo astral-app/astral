@@ -2,7 +2,7 @@ use std::num::NonZeroU64;
 
 use wgpu::util::DeviceExt;
 
-use crate::scene::{Ink, Layer, Step, Steps, is_seen, scissor_of};
+use crate::scene::{Ink, Layer, Step, Steps, is_seen, scissor_of, sources_of};
 use crate::{
     GLASS, LAYER_FLOATS, MAX_REGIONS, REGION_FLOATS, packed_layer, picture_shader, shape_shader,
 };
@@ -47,6 +47,12 @@ pub struct Prepared {
     layer_groups: Vec<wgpu::BindGroup>,
     boxes: wgpu::BindGroup,
     pictures: wgpu::BindGroup,
+}
+
+impl Prepared {
+    pub fn sources(&self) -> impl Iterator<Item = &str> {
+        sources_of(&self.steps)
+    }
 }
 
 impl Drop for Prepared {

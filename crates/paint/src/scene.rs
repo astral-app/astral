@@ -108,11 +108,15 @@ impl Steps {
     }
 
     pub fn sources(&self) -> impl Iterator<Item = &str> {
-        self.list.iter().filter_map(|step| match &step.ink {
-            Ink::Picture(source) => Some(source.as_str()),
-            _ => None,
-        })
+        sources_of(&self.list)
     }
+}
+
+pub fn sources_of(steps: &[Step]) -> impl Iterator<Item = &str> {
+    steps.iter().filter_map(|step| match &step.ink {
+        Ink::Picture(source) => Some(source.as_str()),
+        _ => None,
+    })
 }
 
 fn around(left: Frame, right: Frame) -> Frame {
