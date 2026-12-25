@@ -4,10 +4,12 @@ use super::helpers::{Helper, append_growing, get_index, get_table, set_index, se
 use super::layout::table_layout;
 use super::memory::Executable;
 use super::patch::{Base, Cache, Condition, Context, Fill, Slot, Target, emit, fits};
+
 use super::stencils::{
     ABS, ADD, CACHE, COMPARE, EPILOGUE, EXIT, FORLOOP, GET_ARRAY, GUARD, GUARD_CELL, GUARD_PATH,
     HELPER, IDIV, JUMP, MAX, MIN, MOD, MUL, PROLOGUE, SET_ARRAY, STORE, SUB, Stencil, TEST, WHOLE,
 };
+
 use crate::jit::{Frame, Intrinsic};
 use crate::load::Proto;
 use crate::op::*;
@@ -25,6 +27,7 @@ const MAX_FUNCTION: usize = 1024;
 const MAX_INLINED: usize = 48;
 const MAX_ARGUMENT_SETUP: usize = 32;
 const SITE_SHIFT: u32 = 20;
+
 const INLINABLE: [&Stencil; 10] = [
     &STORE, &ADD, &SUB, &MUL, &MOD, &IDIV, &COMPARE, &TEST, &JUMP, &GET_ARRAY,
 ];
@@ -70,15 +73,19 @@ struct PathKey {
 impl LookupPath {
     fn resolve(&self) -> Option<Value> {
         let cell = self.environment.try_borrow().ok()?;
+
         let Upvalue::Closed(environment) = &*cell else {
             return None;
         };
+
         let mut value = environment.duplicate();
         drop(cell);
+
         for key in &self.keys {
             let next = value.table()?.try_borrow().ok()?.get(&key.name);
             value = next;
         }
+
         Some(value)
     }
 
@@ -87,19 +94,25 @@ impl LookupPath {
         else {
             return false;
         };
+
         let mut current: *const Value = environment;
+
         for key in &self.keys {
             let Some(table) = (unsafe { &*current }).table() else {
                 return false;
             };
+
             let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
                 return false;
             };
+
             let Some(found) = table.find_hinted(&key.name, key.hash, &key.hint) else {
                 return false;
             };
+
             current = found;
         }
+
         unsafe { &*current }.bits() == self.expected
     }
 }
@@ -127,17 +140,21 @@ impl Compiled {
         if self.extent > frame.room {
             return false;
         }
+
         for slot in proto.max_stack..self.extent {
             let value = unsafe { &mut *frame.regs.add(slot) };
+
             if !value.is_scalar() {
                 *value = Value::Nil;
             }
         }
+
         true
     }
 
     fn enter(&self, frame: &Frame, offset: usize) -> usize {
         let entry: Entry = unsafe { std::mem::transmute(self.memory.at(0)) };
+
         unsafe {
             entry(
                 frame.regs,
@@ -160,6 +177,7 @@ impl Compiled {
         if !self.ready(proto, frame) {
             return None;
         }
+
         let exit = self.enter(frame, self.entries[0].1);
         self.count(exit == self.finish);
         Some(exit)
@@ -170,9 +188,11 @@ impl Compiled {
             .entries
             .binary_search_by_key(&pc, |(entry, _)| *entry)
             .ok()?;
+
         if !self.ready(proto, frame) {
             return None;
         }
+
         let exit = self.enter(frame, self.entries[at].1);
         self.count(self.planned_exits.contains(&exit));
         Some(exit)
@@ -204,6 +224,7 @@ impl Pool {
 
     fn bits(&mut self, bits: u64) -> Slot {
         self.0.push(bits);
+
         Slot {
             base: Base::Pool,
             index: (self.0.len() - 1) as u16,
@@ -220,6 +241,7 @@ fn constant(proto: &Proto, index: usize) -> Option<(Slot, &Value)> {
         base: Base::Constants,
         index: u16::try_from(index).ok()?,
     };
+
     Some((slot, proto.constants.get(index)?)).filter(|(slot, _)| fits(*slot))
 }
 
@@ -289,9 +311,11 @@ fn branch(
     skip_when: bool,
 ) -> Option<Plan> {
     let jump = *code.get(pc + 1)?;
+
     if opcode(jump) != OP_JMP {
         return None;
     }
+
     Some(Plan::Lay(Step {
         pc,
         stencil,
@@ -311,6 +335,7 @@ fn compare(code: &[u32], pc: usize, left: Slot, right: Slot, condition: Conditio
         right: Some(right),
         ..Fill::default()
     };
+
     branch(code, pc, &COMPARE, fill, condition, !arg_k(code[pc]))
 }
 
@@ -318,6 +343,7 @@ fn table_access(proto: &Proto, pool: &mut Pool, pc: usize, instruction: u32) -> 
     let a = arg_a(instruction);
     let b = arg_b(instruction);
     let c = arg_c(instruction);
+
     let fill = match opcode(instruction) {
         OP_GETTABLE => Fill {
             left: Some(Slot::register(b)),
@@ -337,11 +363,13 @@ fn table_access(proto: &Proto, pool: &mut Pool, pc: usize, instruction: u32) -> 
             } else {
                 Slot::register(c)
             };
+
             let key = if opcode(instruction) == OP_SETI {
                 pool.slot(Value::Int(b as i64))
             } else {
                 Slot::register(b)
             };
+
             Fill {
                 left: Some(Slot::register(a)),
                 key: Some(key),
@@ -353,11 +381,13 @@ fn table_access(proto: &Proto, pool: &mut Pool, pc: usize, instruction: u32) -> 
         }
         _ => return None,
     };
+
     let stencil = if fill.dest.is_some() {
         &GET_ARRAY
     } else {
         &SET_ARRAY
     };
+
     Some(Plan::Lay(Step {
         pc,
         stencil,
@@ -377,9 +407,11 @@ fn arithmetic_plan(proto: &Proto, pool: &mut Pool, pc: usize, instruction: u32) 
     {
         return None;
     }
+
     let a = arg_a(instruction);
     let left = Slot::register(arg_b(instruction));
     let register_right = Slot::register(arg_c(instruction));
+
     let plan = match opcode(instruction) {
         OP_ADD => arithmetic(&ADD, pc, left, register_right, a),
         OP_SUB => arithmetic(&SUB, pc, left, register_right, a),
@@ -416,18 +448,22 @@ fn arithmetic_plan(proto: &Proto, pool: &mut Pool, pc: usize, instruction: u32) 
         ),
         OP_MODK | OP_IDIVK => {
             let (slot, divisor) = int_constant(proto, arg_c(instruction))?;
+
             if divisor <= 0 {
                 return None;
             }
+
             let stencil = if opcode(instruction) == OP_MODK {
                 &MOD
             } else {
                 &IDIV
             };
+
             arithmetic(stencil, pc, left, slot, a)
         }
         _ => return None,
     };
+
     Some(plan)
 }
 
@@ -436,18 +472,23 @@ fn plan(proto: &Proto, pool: &mut Pool, pc: usize, region: Region) -> Option<Pla
     let instruction = code[pc];
     let a = arg_a(instruction);
     let register_a = Slot::register(a);
+
     let plan = match opcode(instruction) {
         OP_MOVE => store(pc, Slot::register(arg_b(instruction)), a),
         OP_LOADI => store(pc, pool.slot(Value::Int(arg_sbx(instruction))), a),
         OP_LOADF => store(pc, pool.slot(Value::Float(arg_sbx(instruction) as f64)), a),
         OP_LOADFALSE => store(pc, pool.slot(Value::Bool(false)), a),
         OP_LOADTRUE => store(pc, pool.slot(Value::Bool(true)), a),
-        OP_LOADNIL if arg_b(instruction) == 0 => store(pc, pool.slot(Value::Nil), a),
+        OP_LOADNIL if arg_b(instruction) == 0 && !arg_k(instruction) => {
+            store(pc, pool.slot(Value::Nil), a)
+        }
         OP_LOADK => {
             let (slot, value) = constant(proto, arg_bx(instruction))?;
+
             if !value.is_scalar() {
                 return None;
             }
+
             store(pc, slot, a)
         }
         OP_ADD | OP_SUB | OP_MUL | OP_MOD | OP_IDIV | OP_ADDI | OP_ADDK | OP_SUBK | OP_MULK
@@ -497,6 +538,7 @@ fn plan(proto: &Proto, pool: &mut Pool, pc: usize, region: Region) -> Option<Pla
                 OP_GTI => Condition::Greater,
                 _ => Condition::GreaterOrEqual,
             };
+
             let right = pool.slot(Value::Int(arg_sb(instruction)));
             compare(code, pc, register_a, right, condition)?
         }
@@ -505,12 +547,14 @@ fn plan(proto: &Proto, pool: &mut Pool, pc: usize, region: Region) -> Option<Pla
                 a: Some(a as u16),
                 ..Fill::default()
             };
+
             branch(code, pc, &TEST, fill, Condition::Equal, arg_k(instruction))?
         }
         OP_FORLOOP => {
             let Region::Loop { start } = region else {
                 return None;
             };
+
             Plan::Lay(Step {
                 pc,
                 stencil: &FORLOOP,
@@ -525,6 +569,7 @@ fn plan(proto: &Proto, pool: &mut Pool, pc: usize, region: Region) -> Option<Pla
         }
         _ => return None,
     };
+
     Some(plan)
 }
 
@@ -547,34 +592,42 @@ fn targets(fill: &Fill) -> impl Iterator<Item = Target> {
 fn register_uses(step: &Step) -> Vec<(u16, usize)> {
     let fill = &step.fill;
     let mut uses = Vec::new();
+
     for slot in [fill.left, fill.right, fill.key].into_iter().flatten() {
         if slot.base == Base::Registers {
             uses.push((slot.index, 1));
         }
     }
+
     if let Some(dest) = fill.dest {
         uses.push((dest, 1));
     }
+
     if let Some(a) = fill.a {
         let weight = if std::ptr::eq(step.stencil, &FORLOOP) {
             LOOP_STATE_WEIGHT
         } else {
             1
         };
+
         uses.push((a, weight));
+
         if std::ptr::eq(step.stencil, &FORLOOP) {
             uses.push((a + 1, 1));
             uses.push((a + 2, weight));
         }
     }
+
     uses
 }
 
 fn pin_hot_registers(steps: &[Step]) -> Cache {
     let mut counts: BTreeMap<u16, usize> = BTreeMap::new();
+
     for (slot, weight) in steps.iter().flat_map(register_uses) {
         *counts.entry(slot).or_default() += weight;
     }
+
     let mut ranked: Vec<(u16, usize)> = counts.into_iter().collect();
     ranked.sort_by(|left, right| right.1.cmp(&left.1).then(left.0.cmp(&right.0)));
     Cache::new(
@@ -600,6 +653,7 @@ fn extent(steps: &[Step]) -> usize {
         slot.filter(|slot| slot.base == Base::Registers)
             .map(|slot| usize::from(slot.index) + 1)
     };
+
     steps
         .iter()
         .flat_map(|step| {
@@ -626,6 +680,7 @@ fn assemble(layout: Layout) -> Option<Compiled> {
         start,
         finish,
     } = layout;
+
     if pool.0.len() > usize::from(u16::MAX) || entries.is_empty() {
         return None;
     }
@@ -644,9 +699,11 @@ fn assemble(layout: Layout) -> Option<Compiled> {
             _ => None,
         })
         .collect();
+
     if exit_pcs.iter().any(|pc| *pc >= finish.max(1 << SITE_SHIFT)) {
         return None;
     }
+
     let planned_exits = exit_pcs
         .iter()
         .copied()
@@ -667,15 +724,19 @@ fn assemble(layout: Layout) -> Option<Compiled> {
     let preheader = PROLOGUE.tags.len() * 4;
     let mut at = preheader + entries.len() * trampoline;
     let mut offsets = BTreeMap::new();
+
     for (step, elided) in steps.iter().zip(&elide) {
         offsets.insert(step.pc, at);
         at += (step.stencil.tags.len() - usize::from(*elided)) * 4;
     }
+
     let mut exits = BTreeMap::new();
+
     for pc in &exit_pcs {
         exits.insert(*pc, at);
         at += EXIT.tags.len() * 4;
     }
+
     let epilogue = at;
 
     let resolve = |target: Target| match target {
@@ -692,36 +753,46 @@ fn assemble(layout: Layout) -> Option<Compiled> {
         resolve: &resolve,
         cache: &cache,
     };
+
     let mut words = Vec::with_capacity(epilogue / 4 + EPILOGUE.tags.len());
     emit(&PROLOGUE, &Fill::default(), false, &context, &mut words)?;
+
     for &entry in &entries {
         if !offsets.contains_key(&entry) {
             return None;
         }
+
         for &(slot, machine) in cache.pinned() {
             let fill = Fill {
                 dest: Some(slot),
                 machine,
                 ..Fill::default()
             };
+
             emit(&CACHE, &fill, false, &context, &mut words)?;
         }
+
         let fill = Fill {
             jump: Some(Target::Pc(entry)),
             ..Fill::default()
         };
+
         emit(&JUMP, &fill, false, &context, &mut words)?;
     }
+
     for (step, elided) in steps.iter().zip(&elide) {
         emit(step.stencil, &step.fill, *elided, &context, &mut words)?;
     }
+
     for pc in &exit_pcs {
         let fill = Fill {
             pc: u32::try_from(*pc).ok()?,
             ..Fill::default()
         };
+
         emit(&EXIT, &fill, false, &context, &mut words)?;
     }
+
     emit(&EPILOGUE, &Fill::default(), false, &context, &mut words)?;
 
     if words.len() * 4 != epilogue + EPILOGUE.tags.len() * 4 {
@@ -795,13 +866,16 @@ impl Inlining<'_> {
 
     fn load_pc(&self, call: usize, a: usize) -> Option<usize> {
         let lowest = call.saturating_sub(MAX_ARGUMENT_SETUP).max(self.first);
+
         for pc in (lowest..call).rev() {
             let instruction = self.proto.code[pc];
+
             if matches!(opcode(instruction), OP_MOVE | OP_GETUPVAL | OP_GETTABUP)
                 && arg_a(instruction) == a
             {
                 return Some(pc);
             }
+
             if opcode(instruction) == OP_GETFIELD
                 && arg_a(instruction) == a
                 && arg_b(instruction) == a
@@ -811,6 +885,7 @@ impl Inlining<'_> {
             {
                 return Some(pc - 1);
             }
+
             match self.plan_at(pc)? {
                 Plan::Skip => {}
                 Plan::Lay(step) => {
@@ -822,17 +897,20 @@ impl Inlining<'_> {
                     let writes_below = step.fill.dest.is_some_and(|dest| usize::from(dest) <= a);
                     let leaves = targets(&step.fill)
                         .any(|target| matches!(target, Target::Pc(to) if to <= pc || to > call));
+
                     if !setup || writes_below || leaves {
                         return None;
                     }
                 }
             }
         }
+
         None
     }
 
     fn loader(&self, load: usize) -> Option<(Loader, Value)> {
         let instruction = self.proto.code[load];
+
         match opcode(instruction) {
             OP_MOVE => {
                 let source = arg_b(instruction);
@@ -841,9 +919,11 @@ impl Inlining<'_> {
             }
             OP_GETUPVAL => {
                 let cell = self.frame.upvalues.get(arg_b(instruction))?;
+
                 let Upvalue::Closed(value) = (unsafe { &*cell.as_ptr() }) else {
                     return None;
                 };
+
                 let address = value as *const Value as u64;
                 Some((Loader::Cell(cell.clone(), address), value.duplicate()))
             }
@@ -851,17 +931,20 @@ impl Inlining<'_> {
                 let environment = self.frame.upvalues.get(arg_b(instruction))?.clone();
                 let mut keys = vec![self.path_key(arg_c(instruction))?];
                 let field = self.proto.code[load + 1];
+
                 if opcode(field) == OP_GETFIELD
                     && arg_a(field) == arg_a(instruction)
                     && arg_b(field) == arg_a(instruction)
                 {
                     keys.push(self.path_key(arg_c(field))?);
                 }
+
                 let mut path = LookupPath {
                     environment,
                     keys,
                     expected: 0,
                 };
+
                 let value = path.resolve()?;
                 path.expected = value.bits();
                 Some((Loader::Path(Box::new(path)), value))
@@ -882,10 +965,12 @@ impl Inlining<'_> {
     fn relocate(&mut self, callee: &Proto, step: Step, site: &Site) -> Option<Step> {
         let offset = site.offset();
         let mut fill = step.fill;
+
         let mut shift = |slot: Option<Slot>| -> Option<Option<Slot>> {
             let Some(slot) = slot else {
                 return Some(None);
             };
+
             Some(Some(match slot.base {
                 Base::Registers => Some(Slot::register(usize::from(slot.index) + offset))
                     .filter(|slot| fits(*slot))?,
@@ -895,6 +980,7 @@ impl Inlining<'_> {
                 Base::Pool => slot,
             }))
         };
+
         fill.left = shift(fill.left)?;
         fill.right = shift(fill.right)?;
         fill.key = shift(fill.key)?;
@@ -906,6 +992,7 @@ impl Inlining<'_> {
             .transpose()
             .ok()?;
         fill.a = fill.a.map(moved).map(|a| a.ok_or(())).transpose().ok()?;
+
         let retarget = |target: Option<Target>| {
             target.map(|target| match target {
                 Target::Pc(pc) => Target::Pc(site.pc(pc)),
@@ -913,6 +1000,7 @@ impl Inlining<'_> {
                 Target::Epilogue => Target::Epilogue,
             })
         };
+
         fill.exit = retarget(fill.exit);
         fill.after = retarget(fill.after);
         fill.skip = retarget(fill.skip);
@@ -928,6 +1016,7 @@ impl Inlining<'_> {
     fn intrinsic(intrinsic: Intrinsic, site: &Site) -> Step {
         let pc = site.pc(0);
         let after = Target::Pc(site.call + 1);
+
         if site.wanted == 1 {
             return Step {
                 pc,
@@ -938,14 +1027,17 @@ impl Inlining<'_> {
                 },
             };
         }
+
         let stencil = match intrinsic {
             Intrinsic::Whole => &WHOLE,
             Intrinsic::Abs => &ABS,
             Intrinsic::Max => &MAX,
             Intrinsic::Min => &MIN,
         };
+
         let first = Slot::register(site.offset());
         let second = Slot::register(site.offset() + intrinsic.arity() - 1);
+
         Step {
             pc,
             stencil,
@@ -962,6 +1054,7 @@ impl Inlining<'_> {
 
     fn returning(instruction: u32, pc: usize, site: &Site) -> Step {
         let after = Target::Pc(site.call + 1);
+
         let source = match opcode(instruction) {
             OP_RETURN1 => Slot::register(arg_a(instruction) + site.offset()),
             _ => Slot {
@@ -969,6 +1062,7 @@ impl Inlining<'_> {
                 index: 0,
             },
         };
+
         if site.wanted == 1 {
             return Step {
                 pc,
@@ -979,6 +1073,7 @@ impl Inlining<'_> {
                 },
             };
         }
+
         Step {
             pc,
             stencil: &STORE,
@@ -996,12 +1091,15 @@ impl Inlining<'_> {
         let mut scratch = Pool(Vec::new());
         std::mem::swap(&mut scratch, &mut self.pool);
         let mut planned = Vec::new();
+
         for pc in 0..callee.code.len() {
             let instruction = callee.code[pc];
+
             if matches!(opcode(instruction), OP_RETURN0 | OP_RETURN1) {
                 planned.push(Some((pc, None)));
                 continue;
             }
+
             match plan(callee, &mut scratch, pc, Region::Function) {
                 Some(Plan::Lay(step)) => planned.push(Some((pc, Some(step)))),
                 Some(Plan::Skip) => planned.push(None),
@@ -1011,15 +1109,18 @@ impl Inlining<'_> {
                 }
             }
         }
+
         std::mem::swap(&mut scratch, &mut self.pool);
 
         let laid: BTreeSet<usize> = planned.iter().flatten().map(|(pc, _)| *pc).collect();
         let mut steps = Vec::new();
+
         for (pc, step) in planned.into_iter().flatten() {
             let Some(step) = step else {
                 steps.push(Self::returning(callee.code[pc], site.pc(pc), site));
                 continue;
             };
+
             let inlinable = INLINABLE
                 .iter()
                 .any(|allowed| std::ptr::eq(*allowed, step.stencil));
@@ -1029,11 +1130,14 @@ impl Inlining<'_> {
                 .is_some_and(|dest| usize::from(dest) < callee.params);
             let unlaid_target = targets(&step.fill)
                 .any(|target| matches!(target, Target::Pc(to) if !laid.contains(&to)));
+
             if !inlinable || writes_parameter || unlaid_target {
                 return None;
             }
+
             steps.push(self.relocate(callee, step, site)?);
         }
+
         Some(steps)
     }
 
@@ -1042,11 +1146,14 @@ impl Inlining<'_> {
         let a = arg_a(instruction);
         let arguments = arg_b(instruction).checked_sub(1)?;
         let wanted = arg_c(instruction);
+
         if !matches!(wanted, 1 | 2) {
             return None;
         }
+
         let load = self.load_pc(call, a)?;
         let (loader, value) = self.loader(load)?;
+
         let site = Site {
             index: site,
             call,
@@ -1054,12 +1161,15 @@ impl Inlining<'_> {
             load,
             wanted,
         };
+
         let (target, steps) = match value.kind() {
             Kind::Lua(closure) => {
                 let callee = closure.proto.clone();
+
                 if callee.params != arguments || callee.code.len() > MAX_INLINED {
                     return None;
                 }
+
                 (Target::Pc(site.pc(0)), self.body(&callee, &site)?)
             }
             Kind::Native(_) => {
@@ -1069,9 +1179,11 @@ impl Inlining<'_> {
                     .iter()
                     .find(|(known, _)| known.bits() == value.bits())
                     .map(|(_, intrinsic)| *intrinsic)?;
+
                 if intrinsic.arity() != arguments {
                     return None;
                 }
+
                 let step = Self::intrinsic(intrinsic, &site);
                 (Target::Pc(step.pc), vec![step])
             }
@@ -1079,6 +1191,7 @@ impl Inlining<'_> {
         };
 
         let expected = self.pool.bits(value.bits());
+
         let guard = match &loader {
             Loader::Register(source) => Step {
                 pc: load,
@@ -1115,12 +1228,15 @@ impl Inlining<'_> {
                 },
             },
         };
+
         if let Loader::Path(path) = &loader
             && path.keys.len() == 2
         {
             self.set_plan(load + 1, Plan::Skip);
         }
+
         self.set_plan(load, Plan::Lay(guard));
+
         for pc in load + 1..call {
             if let Some(Some(Plan::Lay(step))) = self.plans.get_mut(pc - self.first) {
                 for target in [
@@ -1136,6 +1252,7 @@ impl Inlining<'_> {
                 }
             }
         }
+
         self.set_plan(
             call,
             Plan::Lay(Step {
@@ -1148,17 +1265,20 @@ impl Inlining<'_> {
             }),
         );
         self.extra.extend(steps);
+
         match loader {
             Loader::Cell(cell, _) => self.held.cells.push(cell),
             Loader::Path(path) => self.held.paths.push(path),
             Loader::Register(_) => {}
         }
+
         self.held.callees.push(value);
         Some(())
     }
 
     fn inline_calls(&mut self) {
         let mut site = 0;
+
         for pc in self.first..self.first + self.plans.len() {
             if opcode(self.proto.code[pc]) == OP_CALL
                 && self.plan_at(pc).is_none()
@@ -1180,6 +1300,7 @@ impl Inlining<'_> {
             })
             .collect();
         steps.extend(self.extra);
+
         Layout {
             steps,
             pool: self.pool,
@@ -1202,6 +1323,7 @@ fn plan_range<'a>(
         .clone()
         .map(|pc| plan(proto, &mut pool, pc, region))
         .collect();
+
     let mut inlining = Inlining {
         proto,
         frame,
@@ -1211,6 +1333,7 @@ fn plan_range<'a>(
         held: Held::default(),
         extra: Vec::new(),
     };
+
     inlining.inline_calls();
     inlining
 }
@@ -1219,9 +1342,11 @@ pub(super) fn compile(proto: &Proto, frame: &Frame, prep: usize) -> Option<Compi
     let end = loop_end(&proto.code, prep)?;
     let start = prep + 1;
     let inlining = plan_range(proto, frame, start..end + 1, Region::Loop { start });
+
     if inlining.plans.iter().any(Option::is_none) {
         return None;
     }
+
     assemble(inlining.into_layout(vec![start], start, end + 1))
 }
 
@@ -1242,9 +1367,11 @@ fn loop_headers(proto: &Proto, covered: &[bool]) -> Vec<usize> {
 
 pub(super) fn compile_function(proto: &Proto, frame: &Frame) -> Option<Compiled> {
     let length = proto.code.len();
+
     if length == 0 || length > MAX_FUNCTION {
         return None;
     }
+
     let inlining = plan_range(proto, frame, 0..length, Region::Function);
     let covered: Vec<bool> = inlining.plans.iter().map(Option::is_some).collect();
     let laid: BTreeSet<usize> = inlining

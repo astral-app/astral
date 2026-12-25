@@ -42,3 +42,16 @@ fn a_function_may_be_called_continue() {
 
     assert_eq!(format(source), source);
 }
+
+#[test]
+fn the_else_of_a_local_opens_its_own_block() {
+    let source = "local fn greet(id)\n\tlocal user = find(id) else return \"nobody\" end\n\tlocal name = pick({\n\t\tuser,\n\t}) else\n\t\tlog(id)\n\t\treturn \"no name\"\n\tend\n\n\tif user.bot then\n\t\tlocal owner = find(user.owner) else return \"nobody's\" end\n\t\treturn owner.name\n\tend\n\n\treturn name\nend\n";
+
+    assert_eq!(format(source), source);
+    assert_eq!(format(&source.replace('\t', "")), source);
+
+    let kept =
+        "if on then local a = 1 else return end\n\nif on then\n\tlocal a = 1 else\n\treturn\nend\n";
+
+    assert_eq!(format(kept), kept);
+}

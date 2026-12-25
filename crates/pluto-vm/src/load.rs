@@ -80,6 +80,15 @@ impl Proto {
             .or_else(|| self.line(next))
     }
 
+    /// The lines that have code, here and in the functions inside.
+    pub fn lines_with_code(&self) -> std::collections::BTreeSet<i32> {
+        let own_first = usize::from(self.flag & (PF_VAHID | PF_VATAB) != 0);
+        let own = (own_first..self.code.len()).filter_map(|pc| self.line(pc));
+        let inner = self.protos.iter().flat_map(|proto| proto.lines_with_code());
+
+        own.chain(inner).collect()
+    }
+
     pub fn line(&self, pc: usize) -> Option<i32> {
         if self.line_info.is_empty() {
             return None;
@@ -434,6 +443,7 @@ fn quick_frame_size(flag: u8, max_stack: usize) -> usize {
     if flag & (PF_VAHID | PF_VATAB) != 0 {
         return usize::MAX / 2;
     }
+
     max_stack.max(crate::vm::REGISTER_REACH) + 1
 }
 

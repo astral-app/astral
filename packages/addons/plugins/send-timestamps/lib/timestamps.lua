@@ -5,8 +5,6 @@ local DAY_MS = 24 * 60 * MINUTE_MS
 
 M.STYLES = { "R", "t", "T", "d", "D", "f", "F", "s", "S" }
 
-local VALID_STYLE = { R = true, t = true, T = true, d = true, D = true, f = true, F = true, s = true, S = true }
-
 local MONTHS = {
 	"January",
 	"February",
@@ -134,10 +132,6 @@ end
 
 fn M.parse(text, now)
 	return M.clock_time(text, now) or date_time(text)
-end
-
-fn M.is_style(style)
-	return VALID_STYLE[style] == true
 end
 
 fn M.markup(moment, style)

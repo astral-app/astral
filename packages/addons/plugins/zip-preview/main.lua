@@ -33,35 +33,11 @@ local fn listable(attachment)
 	return ZIP_EXTENSIONS[extension_of(attachment.filename)] or attachment.content_type == "application/zip"
 end
 
-local fetched, fetching = {}, {}
-
-local fn fetch_message(channel_id, message_id)
-	local key = $"{channel_id}:{message_id}"
-	if fetching[key] then
-		return
-	end
-	fetching[key] = true
-	local path = string.format("/channels/%s/messages?around=%s&limit=1", channel_id, message_id)
-	astral.discord.request({ method = "GET", path = path }, fn(response)
-		local ok, list = pcall(astral.json.decode, response.body or "")
-		local found = response.ok and ok and type(list) == "table" and list[1] or nil
-		if type(found) == "table" and found.id == message_id then
-			fetched[key] = found
-			astral.ui.refresh()
-		end
-	end)
-end
-
 local fn message_of(node)
 	if not node.message_id or not node.channel_id then
 		return nil
 	end
-	local cached = astral.discord.raw_message(node.channel_id, node.message_id)
-		or fetched[$"{node.channel_id}:{node.message_id}"]
-	if not cached then
-		fetch_message(node.channel_id, node.message_id)
-	end
-	return cached
+	return astral.discord.fetch("message", node) or nil
 end
 
 local fn listable_attachments(node)

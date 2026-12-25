@@ -11,8 +11,10 @@ pub mod host_requests;
 
 #[cfg(feature = "http")]
 pub mod content_encoding;
+
 #[cfg(feature = "http")]
 pub mod http;
+
 #[cfg(feature = "http")]
 pub mod http3;
 
@@ -37,4 +39,5 @@ pub mod settings_override;
 pub mod sink;
 pub mod status;
 pub mod strings;
+pub mod synced_settings;
 pub mod xxh64;

@@ -17,7 +17,7 @@ astral = {
 		decode = |text| -> text,
 	},
 	discord = {
-		raw_message = |_, id| -> messages[id],
+		fetch = |_, target| -> messages[target.message_id],
 	},
 	net = {
 		request = fn(options, callback)

@@ -9,6 +9,7 @@ pub mod boundary;
 pub mod bus;
 pub mod capture;
 pub mod client;
+pub mod commands;
 pub mod conflicts;
 pub mod crypto;
 pub mod debug_alt;
@@ -66,6 +67,7 @@ pub mod spans;
 pub mod started;
 pub mod suggestions;
 mod switches;
+mod synced_settings;
 pub mod taps;
 pub mod test_globals;
 pub mod text_style;
@@ -520,14 +522,6 @@ pub struct OutgoingTransform {
     pub required: bool,
 }
 
-pub struct Command {
-    pub name: String,
-    pub description: String,
-    pub options: Value,
-    pub reference: c_int,
-    pub completers: Vec<(String, c_int)>,
-}
-
 #[derive(Clone)]
 pub struct Timer {
     pub callback: Callback,
@@ -612,7 +606,7 @@ pub struct Plugin {
     pub image_rewriters: Vec<(String, c_int)>,
     pub text_transforms: Vec<c_int>,
     pub drawing: drawing::Drawing,
-    pub commands: Vec<Command>,
+    pub commands: Vec<commands::Command>,
     pub web_scripts: Vec<web_scripts::WebScript>,
 }
 
@@ -1653,7 +1647,7 @@ fn halt(plugin: *mut Plugin) {
         lua.as_mut(),
         core::mem::take(&mut plugin_ref.commands)
             .into_iter()
-            .map(|command| command.reference),
+            .flat_map(|command| command.references().collect::<Vec<_>>()),
     );
     plugin_ref.web_scripts.clear();
 

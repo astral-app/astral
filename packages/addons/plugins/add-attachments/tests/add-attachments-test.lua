@@ -12,12 +12,14 @@ astral = {
 	base64 = { encode = |value| -> "b64:" .. #value },
 	discord = {
 		me = || -> "1",
+		fetch = fn(kind, target, done, options)
+			requests[#requests + 1] = { kind = kind, target = target, fresh = options.fresh }
+			done(nearest == target.message_id and { id = nearest, attachments = existing } or nil, "missing")
+		end,
 		request = fn(request, done)
 			requests[#requests + 1] = request
 			if request.method == "POST" then
 				done({ ok = true, body = { attachments = { { id = "0", upload_url = "https://uploads.example/x", upload_filename = "tmp/cat.png" } } } })
-			elseif request.method == "GET" then
-				done({ ok = true, body = { { id = nearest, attachments = existing } } })
 			else
 				done({ ok = true })
 			end
@@ -57,7 +59,7 @@ assert(not action.when(node({ author = { id = "1" }, type = 7 })), "system messa
 action.press(node({ author = { id = "1" }, type = 0 }))
 assert(requests[1].path == "/channels/5/attachments" and requests[1].body.files[1].file_size == 3, "it reserves an upload")
 assert(uploads[1].method == "PUT" and uploads[1].body_base64 == "b64:3", "it uploads the bytes")
-assert(requests[2].path == "/channels/5/messages?around=7&limit=1", "it reads the message as people may")
+assert(requests[2].kind == "message" and requests[2].target.message_id == "7" and requests[2].fresh, "it reads the message as Discord has it now")
 local patch = requests[3]
 assert(patch.method == "PATCH" and patch.path == "/channels/5/messages/7", "it edits the message")
 assert(#patch.body.attachments == 2 and patch.body.attachments[1].id == "a1", "existing attachments stay")

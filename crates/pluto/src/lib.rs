@@ -77,42 +77,87 @@ fn parser_for<'s>(
     Ok(parser)
 }
 
+type Prepare<'a> = &'a dyn Fn(&mut parser::Parser<'_>);
+
+struct Attempt {
+    strings: strings::Strings,
+    warnings: Vec<Warning>,
+    main: Result<proto::Proto>,
+    met_unclear_guard: bool,
+}
+
+fn attempt(source: &[u8], chunkname: &str, prepare: Prepare, guards: bool) -> Result<Attempt> {
+    let mut strings = strings::Strings::default();
+    let mut parser = parser_for(source, chunkname, &mut strings)?;
+    parser.prefers_guards = guards;
+    prepare(&mut parser);
+    let main = parser.mainfunc();
+    let warnings = std::mem::take(&mut parser.warnings);
+    let met_unclear_guard = parser.met_unclear_guard;
+
+    Ok(Attempt {
+        strings,
+        warnings,
+        main,
+        met_unclear_guard,
+    })
+}
+
+/// Reads the source as it always was, and once more for a file that only compiles when the `else`
+/// behind a local belongs to the local rather than to the `if` around it.
 fn parse(
     source: &[u8],
     chunkname: &str,
-    optimize: bool,
-) -> Result<(strings::Strings, proto::Proto)> {
-    let mut strings = strings::Strings::default();
-    let mut parser = parser_for(source, chunkname, &mut strings)?;
+    prepare: Prepare,
+) -> Result<(strings::Strings, Vec<Warning>, proto::Proto)> {
+    let first = attempt(source, chunkname, prepare, false)?;
 
-    if optimize {
-        parser.optimizer = Some(optimize::Optimizer::new(&parser.tokens));
+    let error = match first.main {
+        Ok(main) => return Ok((first.strings, first.warnings, main)),
+        Err(error) => error,
+    };
+
+    if !first.met_unclear_guard {
+        return Err(error);
     }
 
-    let main = parser.mainfunc()?;
-    Ok((strings, main))
+    let second = attempt(source, chunkname, prepare, true)?;
+
+    match second.main {
+        Ok(main) => Ok((second.strings, second.warnings, main)),
+        Err(Error::Syntax(message)) if !message.contains(stat::GUARD_STAYS) => {
+            Err(Error::Syntax(message))
+        }
+        Err(_) => Err(error),
+    }
+}
+
+fn plain(_: &mut parser::Parser) {}
+
+fn optimized(parser: &mut parser::Parser) {
+    parser.optimizer = Some(optimize::Optimizer::new(&parser.tokens));
 }
 
 /// Changes whenever the compiler writes different bytecode for the same source.
 pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 4";
 
 pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
-    let (strings, main) = parse(source, chunkname, false)?;
+    let (strings, _, main) = parse(source, chunkname, &plain)?;
     Ok(dump::dump(&strings, &main))
 }
 
 pub fn compile_optimized(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
-    let (strings, main) = parse(source, chunkname, true)?;
+    let (strings, _, main) = parse(source, chunkname, &optimized)?;
     Ok(dump::dump(&strings, &main))
 }
 
 pub fn listing_optimized(source: &[u8], chunkname: &str) -> Result<String> {
-    let (strings, main) = parse(source, chunkname, true)?;
+    let (strings, _, main) = parse(source, chunkname, &optimized)?;
     Ok(listing::listing(&strings, &main))
 }
 
 pub fn listing(source: &[u8], chunkname: &str) -> Result<String> {
-    let (strings, main) = parse(source, chunkname, false)?;
+    let (strings, _, main) = parse(source, chunkname, &plain)?;
     Ok(listing::listing(&strings, &main))
 }
 
@@ -131,18 +176,17 @@ fn warnings_with(
     chunkname: &str,
     globals: Option<&[String]>,
 ) -> Result<Vec<Warning>> {
-    let mut strings = strings::Strings::default();
-    let known_globals = globals.map(|globals| {
-        globals
-            .iter()
-            .map(|name| strings.intern(name.as_bytes()))
-            .collect()
-    });
-    let mut parser = parser_for(source, chunkname, &mut strings)?;
-    parser.known_globals = known_globals;
-    parser.quiet = false;
-    parser.mainfunc()?;
-    let mut warnings = parser.warnings;
+    let prepare = |parser: &mut parser::Parser| {
+        parser.known_globals = globals.map(|globals| {
+            globals
+                .iter()
+                .map(|name| parser.intern(name.as_bytes()))
+                .collect()
+        });
+        parser.quiet = false;
+    };
+
+    let (_, mut warnings, _) = parse(source, chunkname, &prepare)?;
     warnings.retain(|warning| warning.kind.on_by_default());
     warnings.sort_by_key(|warning| warning.line);
     Ok(warnings)
