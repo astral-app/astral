@@ -52,6 +52,10 @@ A run that finds the homelab busy leaves a `runner-wait-` label on the repositor
 
 `author-tools.yml` builds `astral` and `astral-dev` for Linux and macOS after each push, which keeps its caches warm. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of the two fails, the beta ships without it.
 
+## Website tests
+
+`Lint and test` also runs the website's Bun tests with `astral test --only web`. They need no engine build: a test that would load one replaces it. Each file runs in a process that shares nothing with the others, so their order never matters.
+
 ## Editor extension
 
 `vscode.yml` tests and packages the VS Code extension. On `main` it then publishes the package to the VS Code Marketplace and Open VSX, each in its own job, and does nothing when that version is already there. A new version is a higher `version` in `apps/vscode/package.json` and an entry in its `CHANGELOG.md`.
