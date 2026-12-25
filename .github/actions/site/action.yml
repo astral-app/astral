@@ -111,7 +111,8 @@ runs:
         fi
         listed_tags="$(jq -r '.apps[0].versions[].downloadURL | split("/")[-2]' site/app-repo.json site/repo/app-repo*.json | sort -u | tr '\n' ' ')"
         echo "listed-tags=$listed_tags" >> "$GITHUB_OUTPUT"
-        jq -n --arg version "${latest#v}" '{version: $version}' | tee site/release.json > site/repo/release.json
+        daily="$(jq -r '.apps[0].versions[0].downloadURL // "" | split("/")[-2] // "" | ltrimstr("v")' site/repo/app-repo-daily.json)"
+        jq -n --arg version "${latest#v}" --arg daily "$daily" '{version: $version, daily: $daily}' | tee site/release.json > site/repo/release.json
         if [ -n "$latest" ]; then
           gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --dir site/repo/debs --clobber || true
         fi

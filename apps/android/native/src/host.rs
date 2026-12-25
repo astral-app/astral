@@ -7,6 +7,7 @@ pub mod media_store;
 pub mod notifications;
 pub mod plugin_secrets;
 pub mod push_rewrite;
+pub mod scheduled_notifications;
 pub mod shares;
 pub mod shortcuts;
 pub mod system_actions;

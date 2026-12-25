@@ -55,7 +55,6 @@ struct Build {
 #[derive(Debug, PartialEq)]
 pub struct IpaFacts {
     pub version: String,
-    pub build: String,
     pub minimum_os: String,
     pub size: u64,
     pub sha256: String,
@@ -112,7 +111,6 @@ pub fn ipa_facts(path: &Path) -> Result<IpaFacts, String> {
 
     Ok(IpaFacts {
         version: text(&info, "CFBundleShortVersionString"),
-        build: text(&info, "CFBundleVersion"),
         minimum_os: text(&info, "MinimumOSVersion"),
         size,
         sha256: file_sha256(path)?,
@@ -240,7 +238,6 @@ pub fn add_version(
     let mut versions = kept_versions(app, url);
     let mut entry = Map::new();
     entry.insert("version".into(), json!(facts.version));
-    entry.insert("buildVersion".into(), json!(facts.build));
     entry.insert("date".into(), json!(date));
     entry.insert("size".into(), json!(facts.size));
     entry.insert("sha256".into(), json!(facts.sha256));

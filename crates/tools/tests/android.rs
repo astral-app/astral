@@ -20,3 +20,28 @@ fn releases_refuse_an_apk_signed_with_another_key() {
         "{refusal}"
     );
 }
+
+const PIN: &str = "channel = \"alpha\"\nversion = 361203\n";
+
+fn pinned_after(channel: &str, version: i64, supported: bool) -> Option<String> {
+    let scan =
+        format!("channel = \"{channel}\"\nversionCode = {version}\nsupported = {supported}\n");
+    astral_tools::android::pin_after_scan(PIN, &scan).expect("pin")
+}
+
+#[test]
+fn releases_stay_on_the_last_discord_build_that_passed_the_scan() {
+    assert_eq!(pinned_after("alpha", 361_204, false), None);
+    assert_eq!(pinned_after("alpha", 361_202, true), None);
+    assert_eq!(pinned_after("beta", 370_000, true), None);
+    assert_eq!(
+        pinned_after("alpha", 361_205, true).as_deref(),
+        Some("channel = \"alpha\"\nversion = 361205\n")
+    );
+}
+
+#[test]
+fn the_pinned_channel_names_the_recorded_build() {
+    let pinned = astral_tools::android::version_code("pinned").expect("pinned build");
+    assert!(pinned >= 361_203, "{pinned}");
+}

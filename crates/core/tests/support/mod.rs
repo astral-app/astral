@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 #[path = "../../../wire/tests/support/batch.rs"]
 pub mod batch;
+pub mod signing;
 
 const ADVERTISED: [&str; 8] = [
     "confirm",

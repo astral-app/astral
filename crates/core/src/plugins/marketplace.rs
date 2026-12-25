@@ -208,12 +208,48 @@ struct SignedPackage {
     files: Vec<(String, String)>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Published {
+    pub version: String,
+    pub daily: String,
+}
+
+impl Published {
+    #[optimize(size)]
+    pub fn from_release(release: &Value) -> Option<Self> {
+        let text = |key: &str| release[key].as_str().unwrap_or_default().to_owned();
+        let version = text("version");
+
+        (!version.is_empty()).then(|| Self {
+            version,
+            daily: text("daily"),
+        })
+    }
+
+    #[optimize(size)]
+    pub fn from_cache(text: &str) -> Option<Self> {
+        let mut lines = text.lines().map(|line| line.trim().to_owned());
+        let version = lines.next().filter(|version| !version.is_empty())?;
+
+        Some(Self {
+            version,
+            daily: lines.next().unwrap_or_default(),
+        })
+    }
+
+    #[optimize(size)]
+    pub fn to_cache(&self) -> String {
+        format!("{}\n{}\n", self.version, self.daily)
+    }
+}
+
 #[optimize(size)]
-fn with_published(mut catalog: Value, published: Option<String>) -> Value {
+fn with_published(mut catalog: Value, published: Option<Published>) -> Value {
     if let Some(published) = published
         && let Some(astral) = catalog.get_mut("astral").and_then(Value::as_object_mut)
     {
-        astral.insert("published".into(), Value::String(published));
+        astral.insert("published".into(), Value::String(published.version));
+        astral.insert("daily".into(), Value::String(published.daily));
     }
 
     catalog
@@ -599,29 +635,25 @@ impl Config {
         let published = self.published_release(url);
 
         if let Some(published) = &published {
-            write_atomically(&self.published_cache(), published.as_bytes());
+            write_atomically(&self.published_cache(), published.to_cache().as_bytes());
         }
 
         Ok(with_published(catalog, published))
     }
 
     #[optimize(size)]
-    fn cached_published(&self) -> Option<String> {
+    fn cached_published(&self) -> Option<Published> {
         read_text(&self.published_cache())
-            .map(|text| String::from_utf8_lossy(&text).trim().to_owned())
-            .filter(|text| !text.is_empty())
+            .and_then(|text| Published::from_cache(&String::from_utf8_lossy(&text)))
     }
 
     #[optimize(size)]
-    fn published_release(&self, catalog_url: &str) -> Option<String> {
+    fn published_release(&self, catalog_url: &str) -> Option<Published> {
         let url = release_url(catalog_url)?;
         let contents = self.fetch_content(&url, RELEASE_LIMIT).ok()?;
         let release: Value = serde_json::from_slice(&contents).ok()?;
-        release
-            .get("version")
-            .and_then(Value::as_str)
-            .filter(|version| !version.is_empty())
-            .map(str::to_owned)
+
+        Published::from_release(&release)
     }
 
     #[optimize(size)]

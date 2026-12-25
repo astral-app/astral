@@ -23,7 +23,7 @@ description: Prove an astral change on the iOS vphone or the Android emulator. U
 
 ## Plugins on either device
 
-`cargo astral watch` pushes each edited plugin, swaps the library after core or native edits and deploys after theme edits (`DEVICE=android` targets the emulator). A swapped library is unoptimised: deploy again before measuring speed.
+`cargo astral watch` pushes each edited plugin and each edited file of an installed pack or bundle, swaps the library after core, native, built-in addon or shared Lua library edits, and deploys after theme edits (`DEVICE=android` targets the emulator). A swapped library is unoptimised: deploy again before measuring speed.
 
 `cargo astral dev push packages/addons/plugins/<folder>`, `cargo astral dev eval <id> '<lua>'`, `cargo astral dev status`, `cargo astral dev logs -f`. Set `DEVICE=android` to reach the emulator.
 

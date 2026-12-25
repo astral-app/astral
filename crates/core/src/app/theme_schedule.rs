@@ -1,4 +1,5 @@
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -17,6 +18,10 @@ const APPEARANCE_UNKNOWN: u8 = 0;
 const APPEARANCE_LIGHT: u8 = 1;
 const APPEARANCE_DARK: u8 = 2;
 
+const MINUTES_PER_DAY: u32 = 24 * 60;
+const SECONDS_PER_MINUTE: u64 = 60;
+
+static AWAITED_CHANGE: AtomicU64 = AtomicU64::new(0);
 static SYSTEM_APPEARANCE: AtomicU8 = AtomicU8::new(APPEARANCE_UNKNOWN);
 pub const DAY_STARTS: u32 = 7 * 60;
 pub const NIGHT_STARTS: u32 = 19 * 60;
@@ -61,19 +66,88 @@ fn system_dark() -> Option<bool> {
     }
 }
 
-fn current_period(current: &App) -> Period {
+/// Minutes until the period changes on its own, or nothing when only the system's appearance changes it.
+pub fn minutes_to_change(
+    minute_of_day: u32,
+    follow_system: bool,
+    system_dark: Option<bool>,
+    daylight: Option<Daylight>,
+) -> Option<u32> {
+    let period_after = |minutes: u32| {
+        period_with_daylight(
+            (minute_of_day + minutes) % MINUTES_PER_DAY,
+            follow_system,
+            system_dark,
+            daylight,
+        )
+    };
+
+    (1..MINUTES_PER_DAY).find(|minutes| period_after(*minutes) != period_after(0))
+}
+
+struct Clock {
+    minute_of_day: u32,
+    second: u64,
+    daylight: Option<Daylight>,
+}
+
+fn clock(current: &App) -> Clock {
     let now = local_time();
-    let daylight = current
-        .flag(STORE, FOLLOW_SUN, false)
-        .then(|| todays_daylight(&now))
-        .flatten();
+
+    Clock {
+        minute_of_day: u32::try_from(now.tm_hour * 60 + now.tm_min).unwrap_or(0),
+        second: u64::try_from(now.tm_sec).unwrap_or(0),
+        daylight: follows_sun(current)
+            .then(|| todays_daylight(&now))
+            .flatten(),
+    }
+}
+
+fn current_period(current: &App) -> Period {
+    let clock = clock(current);
 
     period_with_daylight(
-        u32::try_from(now.tm_hour * 60 + now.tm_min).unwrap_or(0),
-        current.flag(STORE, FOLLOW_SYSTEM, false),
+        clock.minute_of_day,
+        follows_system(current),
         system_dark(),
-        daylight,
+        clock.daylight,
     )
+}
+
+fn time_to_change(current: &App) -> Option<Duration> {
+    let clock = clock(current);
+    let minutes = minutes_to_change(
+        clock.minute_of_day,
+        follows_system(current),
+        system_dark(),
+        clock.daylight,
+    )?;
+    let seconds = u64::from(minutes) * SECONDS_PER_MINUTE;
+
+    Some(Duration::from_secs(
+        seconds.saturating_sub(clock.second).max(1),
+    ))
+}
+
+/// Switches the theme by itself at the next change while Discord stays open.
+pub fn await_change(current: &App) {
+    let awaited = AWAITED_CHANGE.fetch_add(1, Ordering::AcqRel) + 1;
+
+    let Some(delay) = enabled(current).then(|| time_to_change(current)).flatten() else {
+        return;
+    };
+
+    crate::support::executor::after(delay, move || {
+        if AWAITED_CHANGE.load(Ordering::Acquire) == awaited
+            && let Some(current) = super::state::app()
+        {
+            follow(current);
+        }
+    });
+}
+
+pub fn stop_awaiting() {
+    AWAITED_CHANGE.fetch_add(1, Ordering::AcqRel);
 }
 
 fn todays_daylight(now: &libc::tm) -> Option<Daylight> {
@@ -156,6 +230,8 @@ pub fn set_enabled(current: &App, on: bool) {
         current.set(STORE, DAY_THEME, Value::String(active.clone()));
         current.set(STORE, NIGHT_THEME, Value::String(active));
     }
+
+    await_change(current);
 }
 
 pub fn remember(current: &App, identifier: &str) {
@@ -192,4 +268,6 @@ pub fn follow(current: &App) {
     if let Some(wanted) = scheduled(current) {
         theme::apply(current, &wanted);
     }
+
+    await_change(current);
 }

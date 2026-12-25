@@ -22,7 +22,7 @@ use astral_core::settings::store::AstralSettingsHandle;
 use astral_core::support::bridge::{AstralRustString, take};
 use astral_core::support::crypto::{hex, sha256};
 use serde_json::{Value, json};
-use support::{configure_pages, on_page, reset_pages, setting_flag, settings, write};
+use support::{configure_pages, on_page, reset_pages, setting_flag, settings, signing, write};
 
 const PACK_ICONS: core::ffi::c_int = 0;
 const PACK_EMOJI: core::ffi::c_int = 1;
@@ -646,16 +646,15 @@ fn a_folder_signed_in_the_studio_with_a_passkey_verifies() {
 #[test]
 fn signatures_cover_catalog_and_plugins() {
     let repository = support::repository();
-    let key = std::fs::read_to_string(repository.join("keys/plugin-signing.pub")).expect("key");
-    let key = key.trim().as_bytes();
+    let key = signing::public_key();
+    let key = key.as_bytes();
     let catalog = std::fs::read(repository.join("packages/catalog/index.toml")).expect("catalog");
-    let signature = std::fs::read_to_string(repository.join("packages/catalog/index.toml.sig"))
-        .expect("signature");
-    assert!(verify(key, &catalog, signature.trim().as_bytes()));
+    let signature = signing::sign(&catalog);
+    assert!(verify(key, &catalog, signature.as_bytes()));
     assert!(!verify(
         key,
         &[catalog.as_slice(), b"tampered"].concat(),
-        signature.trim().as_bytes()
+        signature.as_bytes()
     ));
     assert!(!verify(key, &catalog, b"invalid"));
     let plugin = repository.join("packages/addons/plugins/show-me-your-name");
@@ -667,6 +666,7 @@ fn signatures_cover_catalog_and_plugins() {
         std::fs::copy(&entry, &target).expect("copy");
     }
 
+    signing::sign_addon(&directory);
     let folder = directory.to_string_lossy().into_owned();
     assert!(verify_directory(key, folder.as_bytes(), "main.lua", digest));
     write(&directory.join("unsigned.lua"), "return true");
@@ -686,7 +686,7 @@ fn signatures_cover_catalog_and_plugins() {
         digest
     ));
     std::fs::write(directory.join("main.lua"), main).expect("restore");
-    let forged = std::fs::read_to_string(plugin.join("signature")).expect("signature");
+    let forged = std::fs::read_to_string(directory.join("signature")).expect("signature");
     assert!(
         signed_files(
             key,

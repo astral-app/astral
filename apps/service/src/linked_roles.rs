@@ -9,7 +9,7 @@ use worker::{
 
 pub(crate) const DISCORD_API: &str = "https://discord.com/api/v10";
 const GITHUB_API: &str = "https://api.github.com";
-const REPOSITORY: &str = "astral-app/astral";
+pub(crate) const REPOSITORY: &str = "astral-app/astral";
 pub(crate) const USER_AGENT: &str = "astral-api";
 const STATE_COOKIE: &str = "astral_oauth_state";
 const STATE_TTL_SECONDS: u64 = 600;

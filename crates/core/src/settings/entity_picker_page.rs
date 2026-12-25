@@ -63,17 +63,14 @@ fn setting(identifier: &str, key: &str) -> Option<Value> {
 
 #[optimize(size)]
 fn count_detail(kind: &str, count: usize) -> String {
-    let (one, many) = match kind {
-        "users" => ("ASTRAL_ENTITY_USER", "ASTRAL_ENTITY_USERS"),
-        "channels" => ("ASTRAL_ENTITY_CHANNEL", "ASTRAL_ENTITY_CHANNELS"),
-        "guilds" => ("ASTRAL_ENTITY_SERVER", "ASTRAL_ENTITY_SERVERS"),
-        _ => ("ASTRAL_ENTITY_ROLE", "ASTRAL_ENTITY_ROLES"),
+    let key = match kind {
+        "users" => "ASTRAL_ENTITY_USERS",
+        "channels" => "ASTRAL_ENTITY_CHANNELS",
+        "guilds" => "ASTRAL_ENTITY_SERVERS",
+        _ => "ASTRAL_ENTITY_ROLES",
     };
 
-    tr_with(
-        if count == 1 { one } else { many },
-        &[("count", count.to_string())],
-    )
+    tr_with(key, &[("count", count.to_string())])
 }
 
 #[optimize(size)]

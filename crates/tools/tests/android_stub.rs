@@ -39,6 +39,18 @@ fn writes_a_manifest_the_patcher_can_read() {
         axml::attribute_values(&written, "package", "name").expect("query"),
         ["com.discord"]
     );
+    assert_eq!(
+        axml::attribute_values(&written, "activity", "name").expect("activity"),
+        ["app.astral.android.LinkActivity"]
+    );
+    assert_eq!(
+        axml::attribute_values(&written, "data", "scheme").expect("scheme"),
+        ["astral"]
+    );
+
+    if let Ok(path) = std::env::var("ASTRAL_MODULE_MANIFEST_OUT") {
+        std::fs::write(path, &written).expect("write");
+    }
 }
 
 #[test]

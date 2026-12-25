@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use astral_core::app::fonts::{Face, faces_of, pick, requested_style};
+use astral_core::app::fonts::{Face, Loaded, faces_of, pick, requested_style};
 use serde_json::json;
 
 fn face(name: &str) -> Face {
@@ -53,4 +53,13 @@ fn faces_without_a_file_keep_their_system_font_name() {
     );
     assert_eq!(faces["normal"], face("Avenir-Book"));
     assert_eq!(faces["bold"].file, "/missing.ttf");
+}
+
+#[test]
+fn an_updated_pack_is_read_again_under_the_same_id() {
+    let mut loaded = Loaded::nothing();
+    let pack = |installed: u64, name: &str| json!({ "id": "pack", "installed": installed, "faces": { "normal": { "name": name } } });
+    assert_eq!(loaded.read(pack(1, "Old"))["normal"], face("Old"));
+    assert_eq!(loaded.read(pack(2, "New"))["normal"], face("New"));
+    assert!(loaded.read(json!({ "ready": true })).is_empty());
 }
