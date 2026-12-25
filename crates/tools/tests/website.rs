@@ -9,7 +9,7 @@ fn names(files: &[&str]) -> BTreeSet<String> {
 }
 
 #[test]
-fn the_compilers_list_keeps_only_this_repositorys_sources() {
+fn the_compilers_list_keeps_only_sources_of_this_repository() {
     let listing = "/repo/target/wasm/a.wasm: /repo/crates/a/src/lib.rs /repo/crates/a/../b/x.toml /opt/registry/c.rs /repo/target/gen.rs\n";
 
     assert_eq!(
