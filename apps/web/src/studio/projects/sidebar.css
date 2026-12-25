@@ -69,8 +69,34 @@
 	color: var(--accent);
 }
 
-.tree-row[data-over] {
+.tree-project[data-over='into'] {
+	border-radius: var(--r-xs);
 	background: oklch(from var(--accent) l c h / 0.12);
+}
+
+.tree-row[data-over],
+.tree-project[data-over] {
+	position: relative;
+}
+
+.tree-row[data-over]::after,
+.tree-project:is([data-over='before'], [data-over='after'])::after {
+	content: '';
+	position: absolute;
+	inset: -1px 8px auto;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--accent);
+	pointer-events: none;
+}
+
+.tree-row[data-over='after']::after,
+.tree-project[data-over='after']::after {
+	inset-block: auto -1px;
+}
+
+.tree-draft {
+	cursor: grab;
 }
 
 .tree-draft {
