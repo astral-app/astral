@@ -47,6 +47,10 @@ pub enum Input {
     Reply {
         message: String,
     },
+    Scrolled {
+        away: bool,
+        past_new: bool,
+    },
     Open {
         route: String,
     },
@@ -95,14 +99,17 @@ fn control(tree: &Value, pressed: &Pressed<'_>) -> Option<Control> {
 impl Simulator {
     fn touched(&mut self, nodes: &[i32], touch: Touch) -> Option<Cause> {
         let tree = self.phone().tree()?;
+
         let event = match touch {
             Touch::Tap => "press",
             Touch::Hold => "longPress",
         };
+
         let found = nodes.iter().find_map(|id| {
             let mut above = Vec::new();
             let node = locate(&tree, i64::from(*id), &mut above)?;
             above.reverse();
+
             let pressed = Pressed {
                 node,
                 above: &above,
@@ -142,7 +149,7 @@ impl Simulator {
         Some(match input {
             Input::Tap { nodes } => return self.touched(nodes, Touch::Tap),
             Input::Hold { nodes } => return self.touched(nodes, Touch::Hold),
-            Input::Row { .. } => return None,
+            Input::Row { .. } | Input::Scrolled { .. } => return None,
             Input::Link { text, .. } => Cause::Tap {
                 label: text.trim().to_owned(),
                 control: None,
@@ -201,6 +208,7 @@ impl Simulator {
             Input::Submit { node } => self.submit(node),
             Input::Dismiss { node } => self.dismiss(node),
             Input::Reply { message } => self.reply_to(&message),
+            Input::Scrolled { away, past_new } => self.scrolled(away, past_new),
             Input::Capture { cut } => self.open_captured(cut),
             Input::Theme { theme, choice } => self.set_theme(&theme, choice),
             Input::Network { mode } => self.set_network(mode),

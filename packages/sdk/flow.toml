@@ -94,6 +94,8 @@ value = "the composer text"
 title = "Vibrate"
 [steps."astral.ui.notify"]
 title = "Send a notification"
+[steps."astral.ui.dismiss_notifications"]
+title = "Remove notifications"
 [steps."astral.ui.share"]
 title = "Share text"
 [steps."astral.ui.dismiss"]

@@ -306,10 +306,11 @@ impl World {
             }
         }
 
+        let is_first = self.remember_read(channel);
         self.insert(message.clone());
         self.stop_typing(channel, &author_id);
 
-        if self.count_ping(&message) {
+        if self.count_ping(&message) || is_first {
             rows.push(self.read_row(channel));
         }
 

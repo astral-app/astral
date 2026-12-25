@@ -4,6 +4,7 @@ use crate::compose::{Composer, all, children, id_of, prop};
 use crate::ink;
 use crate::node::{Node, Prop, node};
 use crate::snapshot::{Channel, Server, Snapshot};
+use crate::unread::badge;
 use serde_json::Value;
 
 const SUGGESTIONS: &str = "Join communities";
@@ -68,11 +69,13 @@ pub fn channel_icon(channel: &Channel) -> &'static str {
 
 pub fn channel_row(channel: &Channel, selected: bool) -> Node {
     let is_unread = channel.unread && !channel.muted;
+
     let (tint, color) = if selected || is_unread {
         (ink::PRIMARY, ink::PRIMARY)
     } else {
         (ink::CHANNEL_ICON, ink::MUTED)
     };
+
     let weight = if is_unread && !selected { 600 } else { 500 };
     let dot = is_unread.then(|| {
         node("stack")
@@ -105,7 +108,9 @@ pub fn channel_row(channel: &Channel, selected: bool) -> Node {
         .set("role", "button")
         .set("width", "fill")
         .with(icon(channel_icon(channel), 18.0, tint).set("margin", [0.0, 0.0, 8.0, 0.0]))
-        .with(exact(&channel.name, 16.0, weight, 22.0, color).set("flex", 1.0));
+        .with(exact(&channel.name, 16.0, weight, 22.0, color).set("flex", 1.0))
+        .maybe(badge(channel.mentions));
+
     let row = if channel.muted && !selected {
         row.set("opacity", MUTED_OPACITY)
     } else if selected {
@@ -314,12 +319,14 @@ pub fn add_server() -> Node {
 impl Composer<'_> {
     pub fn add_server_page(&mut self) {
         let tree = self.tree;
+
         let Some(list) = all(tree, &|node| {
             node["kind"] == "list" && !all(node, &is_suggestions_header).is_empty()
         })
         .pop() else {
             return;
         };
+
         let Some(first) = children(list).next() else {
             return;
         };

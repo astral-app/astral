@@ -9,6 +9,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use super::ipa_patches::{Patch, Patches};
+use super::ipa_pieces::Origin;
 use crate::support::files::is_contained_relative;
 use crate::support::mapped_file::MappedFile;
 
@@ -95,7 +96,7 @@ pub struct Plan {
 
 pub struct Part {
     pub start: u64,
-    pub bytes: Vec<u8>,
+    pub bytes: MappedFile,
 }
 
 #[derive(Default)]
@@ -109,6 +110,7 @@ fn downloaded(parts: &[Part], start: u64, length: u64) -> Option<&[u8]> {
         let from = usize::try_from(start.checked_sub(part.start)?).ok()?;
 
         part.bytes
+            .bytes()
             .get(from..from.checked_add(usize::try_from(length).ok()?)?)
     })
 }
@@ -194,12 +196,17 @@ impl Entry {
 }
 
 impl Plan {
-    pub fn download(&self) -> u64 {
+    pub fn wanted(&self) -> impl Iterator<Item = (Origin, Range<u64>)> {
+        let of = |origin| move |span: &Range<u64>| (origin, span.clone());
+
         self.spans
             .iter()
-            .chain(&self.patch_spans)
-            .map(|span| span.end - span.start)
-            .sum()
+            .map(of(Origin::Release))
+            .chain(self.patch_spans.iter().map(of(Origin::Patches)))
+    }
+
+    pub fn download(&self) -> u64 {
+        self.wanted().map(|(_, span)| span.end - span.start).sum()
     }
 }
 

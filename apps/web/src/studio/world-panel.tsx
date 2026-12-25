@@ -43,6 +43,8 @@ const TEXT = 'text';
 const PARTS = [
 	{ value: TEXT, label: 'Text', words: true },
 	{ value: 'picture', label: 'Picture', words: true },
+	{ value: 'album', label: 'Several pictures', words: true },
+	{ value: 'spoiler', label: 'Picture marked as a spoiler', words: true },
 	{ value: 'video', label: 'Video', words: true },
 	{ value: 'voice', label: 'Voice message', words: false },
 	{ value: 'sticker', label: 'Sticker', words: false },

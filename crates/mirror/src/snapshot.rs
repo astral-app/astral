@@ -37,6 +37,7 @@ pub struct Channel {
     pub tags: Vec<Tag>,
     pub private: bool,
     pub unread: bool,
+    pub mentions: u64,
     pub muted: bool,
 }
 
@@ -83,6 +84,7 @@ pub struct Picture {
     pub width: u32,
     pub height: u32,
     pub described: bool,
+    pub spoiler: bool,
 }
 
 /// A fact in a bot's card.
@@ -147,6 +149,25 @@ pub struct Sticker {
 pub struct File {
     pub name: String,
     pub bytes: u64,
+}
+
+/// A recording sent as a voice message, with how loud it is over time.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Voice {
+    pub url: String,
+    pub seconds: f64,
+    pub levels: Vec<u8>,
+}
+
+/// How far the voice message someone listens to is.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Playing {
+    pub message: String,
+    pub seconds: f64,
+    pub speed: f64,
+    pub is_on: bool,
 }
 
 #[derive(Deserialize)]
@@ -265,6 +286,7 @@ pub struct Message {
     pub images: Vec<Picture>,
     pub videos: Vec<Picture>,
     pub files: Vec<File>,
+    pub voice: Option<Voice>,
     pub embeds: Vec<Embed>,
     pub stickers: Vec<Sticker>,
     pub reactions: Vec<Reaction>,
@@ -296,6 +318,7 @@ impl Message {
         !self.images.is_empty()
             || !self.videos.is_empty()
             || !self.files.is_empty()
+            || self.voice.is_some()
             || !self.embeds.is_empty()
     }
 
@@ -425,6 +448,10 @@ pub struct View {
     pub managing: Managing,
     pub collapsed: BTreeSet<String>,
     pub revealed: BTreeSet<String>,
+    pub playing: Option<Playing>,
+    pub read_to: Option<String>,
+    pub is_away: bool,
+    pub is_past_new: bool,
     pub suggested: Suggested,
     pub search: Option<Search>,
     pub order: Order,

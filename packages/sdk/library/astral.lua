@@ -1441,9 +1441,13 @@ function astral.ui.focus_composer(focus) end
 ---Posts a system notification. A title over 120 characters or a body over 2,048 is shortened; before API 0.25.0 it was an error.
 ---@param title string
 ---@param body string
----@param options? { delay: number?, channel_id: string?, message_id: string?, reply: { title: string, placeholder: string?, send: string? }? } `reply` adds a text reply action; the answer arrives as a `notification.reply` event with `channel_id`, `message_id` and `text`
+---@param options? { delay: number?, channel_id: string?, message_id: string?, id: string?, group: string?, image: string?, reply: { title: string, placeholder: string?, send: string? }? } `reply` adds a text reply action; the answer arrives as a `notification.reply` event with `channel_id`, `message_id` and `text`, after the next launch when Discord was closed. A notification with the same `id` is replaced, those with the same `group` are stacked, and `image` is an https PNG, JPEG or GIF shown beside the text, added a moment later the first time (`id`, `group` and `image` API 0.26.0)
 ---@return boolean
 function astral.ui.notify(title, body, options) end
+---Takes away the plugin's own notifications, shown or still scheduled: the one with `id`, those in `group`, or all of them. Needs `ui.notifications`; API 0.26.0.
+---@param options? { id: string?, group: string? }
+---@return boolean
+function astral.ui.dismiss_notifications(options) end
 ---Moves the playing video into a picture-in-picture window; `size` sets its aspect ratio. Needs `ui.navigate`.
 ---@param size? { width: number, height: number }
 ---@return boolean entered

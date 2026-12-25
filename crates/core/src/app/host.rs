@@ -174,6 +174,9 @@ pub enum Request<'a> {
     KeepAwake {
         on: bool,
     },
+    DismissNotifications {
+        spec: &'a str,
+    },
     PrivacyScreen {
         on: bool,
     },
@@ -338,20 +341,23 @@ fn current() -> Option<Arc<dyn Bridge>> {
         .clone()
 }
 
-fn notification_body(payload: &str) -> String {
-    serde_json::from_str::<serde_json::Value>(payload)
-        .ok()
-        .and_then(|parsed| parsed["body"].as_str().map(str::to_owned))
-        .unwrap_or_default()
+fn log_notification(title: &str, payload: &str) {
+    let payload: serde_json::Value = serde_json::from_str(payload).unwrap_or_default();
+
+    if payload[super::notices::REPEATED] == true {
+        return;
+    }
+
+    super::notification_log::record(
+        super::notification_log::Kind::Notification,
+        title,
+        payload["body"].as_str().unwrap_or_default(),
+    );
 }
 
 pub fn request(request: Request) -> Reply {
     if let Request::Notify { title, payload, .. } = &request {
-        super::notification_log::record(
-            super::notification_log::Kind::Notification,
-            title,
-            &notification_body(payload),
-        );
+        log_notification(title, payload);
     }
 
     current().map_or(Reply::Unsupported, |bridge| bridge.request(request))

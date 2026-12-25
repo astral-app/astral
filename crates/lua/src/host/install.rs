@@ -338,6 +338,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("image_rewrite", ui::register_image_rewrite),
             ("text_transform", ui::register_text_transform),
             ("notify", api::ui_notify),
+            ("dismiss_notifications", api::ui_dismiss_notifications),
             ("composer", ui::register_composer_decorator),
             ("message_background", ui::register_message_background),
             ("patch", ui::register_node_patch),

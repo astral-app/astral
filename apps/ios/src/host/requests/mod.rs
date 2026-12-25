@@ -32,7 +32,7 @@ use device::{
 };
 
 use main_thread::main_async;
-use notifications::{notify, read_push_registered};
+use notifications::{dismiss_notifications, notify, read_push_registered};
 
 use presenting::{
     confirm, dismiss_sheets, edit_media, edit_text, open_sheet, pick_file, share_text,
@@ -386,6 +386,7 @@ fn answer(request: &Request) -> Reply {
         Request::LinksOpenElsewhere => Reply::Flag(false),
         Request::OpenLinkSettings => Reply::Unsupported,
         Request::SilentMode => Reply::Flag(silent_mode()),
+        Request::DismissNotifications { spec } => dismiss_notifications(spec),
         Request::PrivacyScreen { on } => {
             crate::host::privacy_screen::set(on);
             Reply::Flag(true)

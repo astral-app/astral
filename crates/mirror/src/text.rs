@@ -4,7 +4,7 @@ use crate::clock::Clock;
 use crate::compose::ME;
 use crate::ink;
 use crate::node::{Node, Prop, node};
-use crate::snapshot::{Message, Person, Snapshot, Unsent};
+use crate::snapshot::{Message, Person, Playing, Snapshot, Unsent};
 use astral_markdown::{Block, BlockKind, Emoji, Mention, MentionKind, Run, parse};
 
 const BODY_SIZE: f64 = 16.0;
@@ -32,6 +32,8 @@ pub struct Writing<'a> {
     pub starter: Option<&'a str>,
     pub private: bool,
     pub revealed: &'a BTreeSet<String>,
+    pub playing: Option<&'a Playing>,
+    pub read_to: Option<&'a str>,
 }
 
 #[derive(Clone, Copy)]
@@ -286,6 +288,7 @@ impl Writing<'_> {
             } else {
                 ink::HIDDEN
             };
+
             span.push(("bg", fill.into()));
         }
 
@@ -347,11 +350,13 @@ impl Writing<'_> {
 
     fn line(&self, runs: &[Run], look: Look, edited: bool) -> Node {
         let jumbo = look.size.to_bits() == BODY_SIZE.to_bits() && !edited && is_jumbo(runs);
+
         let emoji_size = if jumbo {
             JUMBO_EMOJI_SIZE
         } else {
             look.size * EMOJI_SCALE
         };
+
         let mut spans = Vec::new();
 
         for run in runs {
@@ -396,6 +401,7 @@ impl Writing<'_> {
             (BlockKind::CodeBlock, _) => Look { size: 14.0, ..base },
             _ => base,
         };
+
         let line = self.line(&block.runs, look, edited);
 
         match block.kind {
@@ -486,6 +492,7 @@ impl Writing<'_> {
                     text: run.text.replace('\n', " "),
                     ..run.clone()
                 };
+
                 self.spans(&run, QUOTED, QUOTED.size * EMOJI_SCALE, &mut spans);
             }
         }
