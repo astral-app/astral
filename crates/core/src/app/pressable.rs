@@ -50,10 +50,18 @@ fn last_press() -> std::sync::MutexGuard<'static, Option<(String, std::time::Ins
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+fn repeats(
+    previous: Option<&(String, std::time::Instant)>,
+    identifier: &str,
+    now: std::time::Instant,
+) -> bool {
+    previous.is_some_and(|(pressed, at)| {
+        pressed == identifier && now.saturating_duration_since(*at) < REPEAT_WINDOW
+    })
+}
+
 fn repeated(identifier: &str) -> bool {
-    last_press()
-        .as_ref()
-        .is_some_and(|(previous, at)| previous == identifier && at.elapsed() < REPEAT_WINDOW)
+    repeats(last_press().as_ref(), identifier, std::time::Instant::now())
 }
 
 fn remember_press(identifier: &str) {
@@ -133,4 +141,23 @@ fn press_profile_tab(identifier: &str) -> bool {
     }
 
     pressed
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::{REPEAT_WINDOW, repeats};
+
+    #[test]
+    fn a_second_press_counts_only_after_the_window() {
+        let pressed = Instant::now();
+        let previous = ("astral.back".to_owned(), pressed);
+        let late = pressed + REPEAT_WINDOW;
+
+        assert!(repeats(Some(&previous), "astral.back", pressed));
+        assert!(!repeats(Some(&previous), "astral.back", late));
+        assert!(!repeats(Some(&previous), "astral.other", pressed));
+        assert!(!repeats(None, "astral.back", pressed));
+    }
 }

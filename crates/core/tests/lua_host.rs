@@ -6790,11 +6790,7 @@ fn slider_settings_and_navigation(work: &Path) {
     assert!(astral_core::app::pressable::press(
         "astral.row.open-settings"
     ));
-    assert!(astral_core::app::pressable::press(
-        "astral.row.open-settings"
-    ));
     assert_eq!(astral_core::wire::pages::astral_page_depth(), depth + 1);
-    assert!(astral_core::app::pressable::press("astral.back"));
     assert!(astral_core::app::pressable::press("astral.back"));
     assert_eq!(astral_core::wire::pages::astral_page_depth(), depth);
     assert!(navigator::open());
