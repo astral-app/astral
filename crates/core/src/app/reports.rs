@@ -96,14 +96,18 @@ fn turn_off_blamed(identifier: &str) {
 }
 
 pub fn record_unexpected_exit(opened: OpenedSession) {
-    let Some(session) = opened
-        .0
-        .filter(|session| !session.active.is_empty() && !session.away)
-    else {
+    let Some(session) = opened.0 else {
         return;
     };
 
-    turn_off_blamed(&session.active);
+    if session.active.is_empty() || session.away {
+        crate::plugins::crash_holds::clear_suspect();
+        return;
+    }
+
+    if crate::plugins::crash_holds::suspected_again(&session.active) {
+        turn_off_blamed(&session.active);
+    }
 
     crate::diagnostics::reports::unexpected_exit(
         &session.active,

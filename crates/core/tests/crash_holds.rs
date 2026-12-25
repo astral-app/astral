@@ -1,4 +1,4 @@
-use astral_core::plugins::crash_holds::{held, with_hold, without_hold};
+use astral_core::plugins::crash_holds::{held, is_suspect, with_hold, without_hold};
 use serde_json::json;
 
 #[test]
@@ -24,4 +24,12 @@ fn releases_only_a_held_plugin() {
         Some(vec!["astral.b".to_owned()])
     );
     assert_eq!(without_hold(held, "astral.c"), None);
+}
+
+#[test]
+fn only_the_same_addon_twice_in_a_row_is_suspected() {
+    assert!(!is_suspect(None, "astral.a"));
+    assert!(!is_suspect(Some(&json!("")), "astral.a"));
+    assert!(!is_suspect(Some(&json!("astral.b")), "astral.a"));
+    assert!(is_suspect(Some(&json!("astral.a")), "astral.a"));
 }
