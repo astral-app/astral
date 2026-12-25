@@ -28,8 +28,8 @@ fn an_addon_takes_away_only_its_own_notifications() {
         withdrawn(r#"{"prefix":"a/","group":"a/chat"}"#, &shown),
         [0, 1]
     );
-    assert_eq!(withdrawn(r#"{"prefix":"a/","id":"a.b/1"}"#, &shown), []);
-    assert_eq!(withdrawn("{}", &shown), []);
+    assert!(withdrawn(r#"{"prefix":"a/","id":"a.b/1"}"#, &shown).is_empty());
+    assert!(withdrawn("{}", &shown).is_empty());
 }
 
 #[test]
