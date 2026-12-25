@@ -117,8 +117,6 @@ pub(super) fn notify(delay_ms: i64, title: &str, payload: &str) -> Reply {
         if let Some(info) = dictionary_of(&Value::Object(info)) {
             let _: () = unsafe { msg_send![&*content, setUserInfo: &*info] };
         }
-
-        crate::host::notification_taps::astral_route_notification_taps();
     }
 
     let delay = delay_ms as f64 / PERMILLE;

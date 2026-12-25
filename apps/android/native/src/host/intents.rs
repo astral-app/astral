@@ -49,6 +49,17 @@ pub fn set_package(env: &mut Env, intent: &JObject, package: &JObject) -> Result
     Ok(())
 }
 
+pub fn set_class(env: &mut Env, intent: &JObject, package: &JObject, class: &str) -> Result<()> {
+    let class = env.new_string(class)?;
+    env.call_method(
+        intent,
+        jni::jni_str!("setClassName"),
+        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+        &[JValue::Object(package), JValue::Object(&class)],
+    )?;
+    Ok(())
+}
+
 pub fn put_text(env: &mut Env, intent: &JObject, key: &str, value: &str) -> Result<()> {
     let key = env.new_string(key)?;
     let value = env.new_string(value)?;

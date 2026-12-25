@@ -24,6 +24,7 @@ pub mod fonts;
 mod gateway_watchdog;
 pub mod guest_event;
 pub mod guest_source;
+pub mod held_replies;
 pub mod hook_cache;
 pub mod host;
 pub mod ipa_patches;
@@ -511,6 +512,10 @@ pub fn started() -> bool {
     STARTED.load(Ordering::Acquire)
 }
 
+pub fn signed_in() -> bool {
+    started() && crate::network::session_credentials::known()
+}
+
 fn in_studio(current: &App) -> bool {
     current
         .environment
@@ -563,6 +568,7 @@ pub fn start() -> usize {
 
         links::open_early();
         shares::open_early();
+        held_replies::deliver_when_signed_in();
         crate::settings::pages::everywhere::publish_shortcuts();
         crate::wire::client_switch::keep_phoenix();
 
@@ -642,6 +648,7 @@ fn play_pack_sound(sound: &str) -> bool {
 const FIRST_FRAME_MARK: &str = "first frame";
 
 pub fn mark_visible() {
+    held_replies::set_visible(true);
     crate::settings::store::set_away(false);
     crate::support::trace::mark(FIRST_FRAME_MARK);
     gateway_watchdog::set_hidden(false);
@@ -652,6 +659,7 @@ pub fn mark_visible() {
         guard_file(crate::diagnostics::exit_record::astral_exit_record_clear);
         cloud::foreground();
         gateway_watchdog::foreground();
+        held_replies::deliver_when_signed_in();
         crate::settings::pages::returned_from_link_settings();
 
         if let Some(current) = app() {
@@ -661,6 +669,7 @@ pub fn mark_visible() {
 }
 
 pub fn mark_hidden() {
+    held_replies::set_visible(false);
     gateway_watchdog::set_hidden(true);
     theme_schedule::stop_awaiting();
     usage_hours::hidden();
@@ -1168,13 +1177,14 @@ pub fn rewrite_push(
 }
 
 pub fn notification_reply(plugin: String, channel: String, message: String, text: String) {
-    if plugin.is_empty() || channel.is_empty() || text.trim().is_empty() {
-        return;
-    }
-
-    crate::support::executor::spawn(move || {
-        crate::lua::host::events::emit_notification_reply(&plugin, &channel, &message, &text)
-    });
+    held_replies::receive(
+        plugin,
+        channel,
+        message,
+        text,
+        held_replies::LONGEST_WAIT,
+        || {},
+    );
 }
 
 pub fn emit_event(name: &str) {

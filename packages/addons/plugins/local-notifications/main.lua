@@ -180,6 +180,18 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	return nil
 end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate })
 
+local fn reply_options()
+	return { title = t("REPLY"), placeholder = t("REPLY_PLACEHOLDER"), send = t("REPLY_SEND") }
+end
+
+local fn announce_failure(event)
+	astral.ui.notify(t("REPLY_FAILED"), astral.text.truncate(event.text, MAXIMUM_BODY), {
+		channel_id = event.channel_id,
+		message_id = event.message_id,
+		reply = reply_options(),
+	})
+end
+
 astral.events.on(astral.Event.NotificationReply, fn(event)
 	local body = { content = event.text }
 	if event.message_id then
@@ -190,7 +202,7 @@ astral.events.on(astral.Event.NotificationReply, fn(event)
 		fn(response)
 			if not response.ok then
 				astral.log($"Failed to send a reply to channel {event.channel_id}:", response.status, response.error)
-				astral.ui.notify(t("REPLY_FAILED"), event.text, { channel_id = event.channel_id })
+				announce_failure(event)
 			end
 		end
 	)
