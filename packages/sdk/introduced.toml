@@ -1,17 +1,20 @@
-"0.27.0" = [
+"0.28.0" = [
 	"astral.client.add_home_icon",
-	"astral.files.read_upload",
 	"astral.i18n.compare",
 	"astral.i18n.fold",
 	"astral.net.url",
+	"astral.room.join",
+	"astral.room.leave",
+	"astral.room.members",
+	"astral.room.send",
 	"astral.time.add",
 	"astral.time.days_between",
 	"astral.time.from_parts",
 	"astral.time.parse",
 	"astral.time.parts",
 	"astral.time.start_of",
-	"astral.ui.send_event",
 ]
+"0.27.0" = ["astral.files.read_upload", "astral.ui.send_event"]
 "0.26.0" = [
 	"astral.discord.change_synced_settings",
 	"astral.discord.fetch",

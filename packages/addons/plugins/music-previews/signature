@@ -1,4 +1,4 @@
-signature = "qD0pN7FI4PpfPgxAH99RDxk6Kq3GDUZoKiAA+0LOuApG9R0E3fsDDnkx/23j/AMBhAeU6/7iZiwf+uD5iMCNCw=="
+signature = "LtCHkl7zDvF4NtSo70O1Sn+zzzUwGVwWz4SqdT5I9aGvP67GmhbEmR8NWBday5njf9TpeW6fakxRJCdhUvK9CQ=="
 
 [files]
 "i18n/bg.toml" = "fb7882047cc07dccba33905d0f4bec901a480181ffd4bc1a3fcf4d26ab64b60c"
@@ -35,8 +35,8 @@ signature = "qD0pN7FI4PpfPgxAH99RDxk6Kq3GDUZoKiAA+0LOuApG9R0E3fsDDnkx/23j/AMBhAe
 "i18n/zh-TW.toml" = "5add6426b9aef1983a6995a65f353198ace9a13dfc1ffd8c760503e109921649"
 "lib/links.lua" = "ccd625b96f4d4d7d1a7cda851a714378d45504d4d8dcb1c096b86707e7af148c"
 "lib/links.luac" = "eccf2f9644e9005a59be2ba58b8ba66f6c88746df9d0bf0a69b99d87bb8201f9"
-"lib/sources.lua" = "acf372d57a3fc92cb95f0d014e6aede32758c5b100f16c7b3168ce16c52f3c85"
-"lib/sources.luac" = "4485dde6507361a5083ed70e07d266f7b3e74af4e1639c992024075e5a21c6d8"
+"lib/sources.lua" = "c8eb5f584f93e805f4f3f9308141a877a823cc66074fd18067303a2d7291d342"
+"lib/sources.luac" = "2581aae10e8e5969d95f13df06aefc728ba8476afcd216e18df029dc60553591"
 "main.lua" = "9fecbe2b8c597ee65f0040049e7d0ed0bff00810ee32164d34a97bd1dcd6eb6b"
 "main.luac" = "93f561c1ee2b2e437a3bcb7d5d92d17821b54d3b4f21eeab5fafc4a0335b7b04"
-"manifest.toml" = "725b18a8ef7c6e25aa6ca3ed5bca74fec0c46dfb8dfa67edd43108d5b9398e45"
+"manifest.toml" = "83c4e9c4bb6709d9498fcf7aaddd75f09754dd075be2322e5cf4ddd331b6c59a"

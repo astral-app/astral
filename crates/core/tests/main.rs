@@ -148,6 +148,7 @@ mod repositories;
 mod reviews;
 mod revocations;
 mod rich;
+mod rooms;
 mod runtime_engine;
 mod safe_start;
 mod scheduled_notifications;

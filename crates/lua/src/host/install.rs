@@ -463,6 +463,17 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     group(
         lua,
         plugin,
+        "room",
+        &[
+            ("join", super::rooms::join),
+            ("send", super::rooms::send),
+            ("members", super::rooms::members),
+            ("leave", super::rooms::leave),
+        ],
+    );
+    group(
+        lua,
+        plugin,
         "bus",
         &[
             ("on", super::bus::subscribe),

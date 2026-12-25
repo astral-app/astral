@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use serde_json::{Value, json};
 
 use crate::app::forwarded_notifications;
+use crate::lua::host::rooms;
 use crate::plugins::bundles::is_part;
 use crate::plugins::listing_texts;
 use crate::plugins::marketplace::InstallStatus;
@@ -40,6 +41,7 @@ const TARGETED_ROUTES: [&str; 11] = [
     super::listing_page::ROUTE,
 ];
 
+const LEAVE_ROOM: &str = "leave-room.";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
 pub mod addon_install;
@@ -1520,6 +1522,12 @@ fn plugin_page(identifier: &str) -> Page {
         section(tr("ASTRAL_PERMISSIONS"), permissions),
     ];
 
+    let rooms = room_rows(identifier);
+
+    if !rooms.is_empty() {
+        sections.insert(1, section(tr("ASTRAL_ROOMS"), rooms));
+    }
+
     if !manage.is_empty() {
         sections.push(section(tr("ASTRAL_MANAGE"), manage));
     }
@@ -1528,6 +1536,32 @@ fn plugin_page(identifier: &str) -> Page {
     result.header = Some(plugin_header(&plugin));
 
     result
+}
+
+#[optimize(size)]
+fn room_rows(identifier: &str) -> Vec<Row> {
+    rooms::listed(identifier)
+        .into_iter()
+        .map(|room| {
+            let members = tr_with(
+                "ASTRAL_ROOM_MEMBERS",
+                &[("count", room.members.to_string())],
+            );
+
+            row(
+                &format!("room.{}", room.request),
+                &room.name,
+                "res://ic_mana_group",
+                ROW_INFO,
+            )
+            .subtitle(members)
+            .button(
+                format!("{LEAVE_ROOM}{}", room.request),
+                tr("ASTRAL_ROOM_LEAVE"),
+                true,
+            )
+        })
+        .collect()
 }
 
 #[optimize(size)]
@@ -3772,6 +3806,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
 
     if key == "switch.enabled" || key == "retry" {
         toggle_enabled(identifier, &plugin);
+    } else if let Some(room) = key.strip_prefix(LEAVE_ROOM) {
+        room.parse().map(rooms::leave_room).ok();
     } else if let Some(setting_key) = key.strip_prefix("switch.setting.") {
         for entry in array(&plugin, "switches")
             .iter()
