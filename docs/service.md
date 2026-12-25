@@ -52,7 +52,11 @@ It needs the secret `GITHUB_WORKFLOWS_TOKEN`, a fine-grained GitHub token for `a
 
 ## The bot's presence
 
-The astral bot shows as online from a phone, with `astral.llc/studio` as its custom status. The `Gateway` Durable Object (`src/gateway.rs`) holds its one connection to Discord's gateway, without subscribing to any events, and an alarm sends the heartbeats. The cron run starts it when it isn't running, for example after a first deploy. It connects at most every 2 minutes, well under Discord's 1000 sign-ins a day. Only one program may hold the bot's gateway connection at a time.
+The astral bot shows as online from a phone, with `astral.llc/studio` as its custom status. The `Gateway` Durable Object (`src/gateway.rs`) holds its one connection to Discord's gateway, receives new messages of servers, and an alarm sends the heartbeats. The cron run starts it when it isn't running, for example after a first deploy. It connects at most every 2 minutes, well under Discord's 1000 sign-ins a day.
+
+In astral's own server the bot answers "no" to every message with the word "ETA" in it (`src/eta.rs`). Reading messages needs the Message Content intent of the Discord app; when Discord refuses it, the bot stays online without reading any.
+
+Only one program may hold the bot's gateway connection at a time.
 
 ## Accounts and sync
 
