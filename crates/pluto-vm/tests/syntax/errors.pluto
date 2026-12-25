@@ -142,6 +142,21 @@ local cases = {
 	"while true do f(function() break end) end",
 	"while a do while b do break 3 end end",
 	"record P { x: number }\nlocal p = P { ..5 + 1, x = 2 }",
+	"local s = $\"{a b}\"",
+	"local s = $\"{a + }\"",
+	"local s = $\"{a b:.2f}\"",
+	"local s = $\"{a = 1}\"",
+	"local s = $\"{a)}\"",
+	"local s = $\"{f(a}\"",
+	"local on, name local a = on ? name:upper() : name",
+	"local on, a, b local c = on ? a:f() : b:g()",
+	"local on, a local c = on ? a:f() + 1 : 2",
+	"local on, a f(on ? a:f() : 2)",
+	"local on, a f(true ? a:f() : 2)",
+	"local on, a f(on ? a : g() : 2)",
+	"local on, a, b local c = on ? a:f(on ? 1 : 2) : b.c",
+	"local on, a, b local c = on ? (a:f()) : b",
+	"local on, a, b local c = on ? a:f() : b()",
 }
 for index, case in cases do
 	local chunk, problem = load(case, "=main.lua")
