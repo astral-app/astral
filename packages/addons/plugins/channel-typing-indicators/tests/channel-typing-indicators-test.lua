@@ -2,6 +2,7 @@ local gateway, insert, press
 local now = 1000
 local values = {}
 local tooltip, opened
+local timers, refreshed = {}, {}
 astral = {
 	log = fn() end,
 	InsertNodeType = { View = "view", Text = "text", Image = "image" },
@@ -23,7 +24,10 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
-		after = || -> 1,
+		after = fn(delay, func)
+			timers[#timers + 1] = { at = now + delay, func = func }
+			return #timers
+		end,
 		cancel = fn() end,
 	},
 	events = {
@@ -54,7 +58,9 @@ astral = {
 		insert = fn(_, func, on_press)
 			insert, press = func, on_press
 		end,
-		refresh = fn() end,
+		refresh = fn(target)
+			refreshed[target?.channel or "all"] = true
+		end,
 		tooltip = fn(text)
 			tooltip = text
 		end,
@@ -126,4 +132,26 @@ values.appearance = "dots"
 assert(joined(insert({ key = "c1" })) == "•••")
 now += 11000
 assert(insert({ key = "c1" }) == nil)
+
+local fn pass(time)
+	now += time
+	for index, timer in ipairs(timers) do
+		if timer.at <= now then
+			table.remove(timers, index)
+			timer.func()
+			break
+		end
+	end
+end
+
+pass(0)
+assert(#timers == 0, "no timer runs while nobody types")
+gateway({ type = astral.DispatchType.TypingStart, data = { channel_id = "quiet", user_id = "a" } })
+for _ = 1, 4 do
+	pass(3000)
+	gateway({ type = astral.DispatchType.TypingStart, data = { channel_id = "busy", user_id = "b" } })
+	refreshed.busy = nil
+end
+assert(refreshed.quiet and not refreshed.all, "a busy channel does not keep the dots of a quiet one")
+assert(insert({ key = "quiet" }) == nil and insert({ key = "busy" }))
 print("channel-typing-indicators ok")

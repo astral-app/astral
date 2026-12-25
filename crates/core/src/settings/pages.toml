@@ -47,6 +47,9 @@ insert = "crashes"
 insert = "notification-log"
 
 [[general.sections.rows]]
+insert = "messages"
+
+[[general.sections.rows]]
 insert = "startup-timings"
 
 [[general.sections]]

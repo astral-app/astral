@@ -20,7 +20,7 @@ A theme (TOML) maps ARGB colours to ARGB colours under `[colors]` (gradient stop
 
 ## Elements
 
-`[[elements]]` restyles one element of Discord's layout by its element ID, the `accessibilityId` Phoenix lays it out with. Each rule names an `id` (matched as a prefix, so `message.content:` covers every message), optionally a `within` ancestor ID and a node `type`, and the style to apply: `background`, `text_color` and `border_color` (hex, like `[colors]`), `border_width` (0 to 8, default 1), `radius` (0 to 64), `opacity` (0 to 1), `text_scale` (0.5 to 3), `padding` and `margin` (one number or four edges), or `hidden = true`.
+`[[elements]]` restyles one element of Discord's layout by its element ID, the `accessibilityId` Phoenix lays it out with. Each rule names an `id` (matched as a prefix, so `message.content:` covers every message; `exact = true`, from astral 0.63, takes only that ID, so `composer` leaves `composer.gift` alone), optionally a `within` ancestor ID and a node `type`, and the style to apply: `background`, `text_color` and `border_color` (hex, like `[colors]`), `border_width` (0 to 8, default 1), `radius` (0 to 64), `opacity` (0 to 1), `text_scale` (0.5 to 3), `padding` and `margin` (one number or four edges), or `hidden = true`.
 
 ```toml
 [[elements]]
@@ -34,7 +34,7 @@ within = "chat-input"
 border_color = "#c792ea"
 ```
 
-Rules apply under plugin patches, so a plugin that styles the same element wins. A theme holds up to 64 rules. The studio's Elements tab lists the IDs Discord lays out on each screen, with the IDs around them.
+Rules apply under plugin patches, so a plugin that styles the same element wins. A theme holds up to 64 rules. In the studio's theme builder, **Pick on the phone** and a tap write a rule for you; its Elements tab lists the IDs Discord lays out on each screen, with the IDs around them.
 
 ## Discord's palettes
 

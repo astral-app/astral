@@ -236,6 +236,10 @@ impl World {
     }
 
     fn route(&mut self, call: &Call<'_>) -> Option<Answer> {
+        if let Err(refusal) = self.may_use(call.method, &call.path) {
+            return Some(Err(refusal));
+        }
+
         match call.path.as_slice() {
             ["channels", channel, rest @ ..] => self.channel_route(call, channel, rest),
             ["users", "@me", rest @ ..] => self.own_route(call, rest),

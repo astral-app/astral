@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 
+use astral_core::app::theme::apply_style;
+use astral_core::plugins::themes::theme_style;
 use astral_core::wire::capture::{CapturedScreen, decode};
 use astral_guest::Tree;
 use astral_phone::{ANDROID, Captured, IPHONE, Phone, Start, property_names};
@@ -85,4 +87,42 @@ fn astral_rows_show_once() {
     );
 
     assert_eq!(settings.matches("settings.row.astral.plugins").count(), 1);
+}
+
+#[test]
+fn a_changed_element_rule_shows_at_once() {
+    let session = captured("flow");
+    let mut tree = Tree::default();
+
+    for batch in &session.batches[..HOME] {
+        tree.apply(batch);
+    }
+
+    let root = std::env::temp_dir().join(format!("astral-elements-{}", std::process::id()));
+    let start: Start = serde_json::from_value(json!({
+        "root": root.to_string_lossy(), "device": {},
+    }))
+    .expect("a start");
+    let mut phone = Phone::start(start, &property_names(), |_| Value::Null);
+    phone.show(&tree, &session.properties, IPHONE);
+
+    let mut painted = |rules: Value| {
+        apply_style(&theme_style(
+            &json!({ "elements": rules }),
+            &Value::Null,
+            &Value::Null,
+        ));
+        phone.restyle();
+        phone.tree().expect("a tree").to_string()
+    };
+
+    let first = painted(json!([{ "id": "channel-list", "background": "#aa0001" }]));
+    let second = painted(json!([{ "id": "channel-list", "background": "#0002aa" }]));
+    let none = painted(json!([]));
+    let _ = std::fs::remove_dir_all(root);
+
+    assert!(first.contains("#aa0001ff"), "the first rule shows");
+    assert!(second.contains("#0002aaff"), "a changed rule shows");
+    assert!(!second.contains("#aa0001ff"), "the old colour is gone");
+    assert!(!none.contains("#0002aaff"), "a removed rule is gone");
 }

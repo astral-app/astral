@@ -96,8 +96,16 @@ local fn wanted()
 	}
 end
 
-local fn plain(span, text)
-	return { text = text, color = span.color, weight = span.weight, bold = span.bold }
+local NOT_COPIED = { text = true, advance = true }
+
+local fn piece(span, text)
+	local copy = { text = text }
+	for field, value in span do
+		if not NOT_COPIED[field] then
+			copy[field] = value
+		end
+	end
+	return copy
 end
 
 local MAX_REMEMBERED = 200
@@ -127,15 +135,15 @@ local fn split_span(span, preferences, out, message_id)
 	local emitted = 1
 	for _, replacement in ipairs(found) do
 		if replacement.start > emitted then
-			out[#out + 1] = plain(span, span.text:sub(emitted, replacement.start - 1))
+			out[#out + 1] = piece(span, span.text:sub(emitted, replacement.start - 1))
 		end
-		local shaded = plain(span, replacement.text)
+		local shaded = piece(span, replacement.text)
 		shaded.bg, shaded.bg_radius = SHADE, 4
 		out[#out + 1] = shaded
 		emitted = replacement.finish + 1
 	end
 	if emitted <= #span.text then
-		out[#out + 1] = plain(span, span.text:sub(emitted))
+		out[#out + 1] = piece(span, span.text:sub(emitted))
 	end
 	return true
 end

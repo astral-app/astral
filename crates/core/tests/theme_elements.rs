@@ -18,12 +18,13 @@ fn theme_elements_restyle_nodes_by_element_id() {
         { "id": "chat-input", "background": "#202030", "radius": 18, "padding": [4, 8, 4, 8] },
         { "id": "send-button", "within": "chat-input", "border_color": "#ff8800" },
         { "id": "gift-button", "hidden": true },
+        { "id": "tab", "exact": true, "radius": 4 },
         { "id": "ignored-without-style" },
         { "background": "#000000" }
     ]));
 
-    assert_eq!(rules.len(), 3);
-    theme_elements::set(rules);
+    assert_eq!(rules.len(), 4);
+    assert!(theme_elements::set(rules));
 
     let mut input = AstralNodePatch::default();
     assert!(theme_elements::apply("chat-input", "view", &mut input));
@@ -53,15 +54,21 @@ fn theme_elements_restyle_nodes_by_element_id() {
     assert!(theme_elements::apply("gift-button", "view", &mut gift));
     assert_eq!(gift.fields, PATCH_HIDDEN);
 
+    let mut tab = AstralNodePatch::default();
+    assert!(theme_elements::apply("tab", "view", &mut tab));
+    assert_eq!(tab.fields, PATCH_RADIUS);
+    assert!(!theme_elements::apply("tab-label", "view", &mut tab));
+
     assert_eq!(
         theme_elements::prefixes(),
         [
             "chat-input",
             "within:chat-input\u{1d}send-button",
-            "gift-button"
+            "gift-button",
+            "tab"
         ]
     );
 
-    theme_elements::set(Vec::new());
+    assert!(theme_elements::set(Vec::new()));
     assert!(theme_elements::prefixes().is_empty());
 }

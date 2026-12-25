@@ -1,7 +1,7 @@
 use crate::plugins::capability::Capability;
 use core::ffi::c_char;
 use core::sync::atomic::{AtomicBool, Ordering};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
@@ -47,6 +47,7 @@ pub mod crash_fixes;
 mod empty;
 pub mod everywhere;
 pub mod following;
+mod messages;
 mod options;
 mod permissions;
 pub mod rebuild;
@@ -794,13 +795,14 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 14] = [
+pub const LAYOUT_ROWS: [&str; 15] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
     DEV_BRIDGES_ROW,
     "crashes",
     "notification-log",
+    messages::ROUTE,
     startup_timings::ROUTE,
     console::ROUTE,
     "addon-updates",
@@ -845,6 +847,7 @@ impl layout::Source for PageSource {
             LINK_OPENING_ROW => link_opening_row().into_iter().collect(),
             permissions::ROUTE => vec![permissions::link_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
+            messages::ROUTE => vec![messages::link_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
@@ -2612,10 +2615,15 @@ fn package_meta(package: &Value, identifier: &str) -> String {
         None => format!("v{}", string(package, "version")),
     };
 
+    let dated = match package_date(package) {
+        date if date.is_empty() => version,
+        date => format!("{version} · {date}"),
+    };
+
     match crate::plugins::install_counts::installs(identifier) {
-        0 => version,
+        0 => dated,
         installs => format!(
-            "{version} · {}",
+            "{dated} · {}",
             tr_with(
                 "ASTRAL_INSTALL_COUNT",
                 &[("count", crate::plugins::install_counts::short(installs))]
@@ -2645,7 +2653,7 @@ fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<
         .collect();
 
     match selected_option("market.sort", "popular").as_str() {
-        "newest" => list.reverse(),
+        "newest" => newest_first(&mut list, &following::first_seen(packages, kind), kind),
         "name" => list = by_name(list),
         _ => {
             list = by_name(list);
@@ -2658,6 +2666,46 @@ fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<
     }
 
     relevant(list, &search)
+}
+
+/// Puts the addons that appeared last on top, and those that appeared together in the order of their last update.
+#[optimize(size)]
+pub fn newest_first(list: &mut [Value], first_seen: &BTreeMap<String, i64>, kind: &str) {
+    list.sort_by_key(|package| {
+        let added = package["added"].as_i64().or_else(|| {
+            first_seen
+                .get(&format!("{kind}.{}", string(package, "id")))
+                .copied()
+        });
+
+        std::cmp::Reverse((
+            added.unwrap_or_default(),
+            package["updated"].as_i64().unwrap_or_default(),
+        ))
+    });
+}
+
+/// When a listed addon last changed, or appeared if it never did. Empty for sources that give no dates.
+#[optimize(size)]
+fn package_date(package: &Value) -> String {
+    let date = |key: &str| {
+        package[key].as_i64().and_then(|seconds| {
+            crate::support::locale_format::format_date(
+                crate::support::translations::chosen_locale(),
+                seconds * 1000,
+                crate::support::locale_format::DateLength::Medium,
+                false,
+            )
+        })
+    };
+
+    let (text, shown) = if package["updated"] == package["added"] {
+        ("ASTRAL_ADDED_ON", date("added"))
+    } else {
+        ("ASTRAL_UPDATED_ON", date("updated"))
+    };
+
+    shown.map_or_else(String::new, |shown| tr_with(text, &[("date", shown)]))
 }
 
 #[optimize(size)]
@@ -2935,6 +2983,7 @@ fn auto_updates() -> bool {
     })
 }
 
+const HELD_NOTICE: &str = "held-updates-notice";
 const UPDATE_NOTIFICATIONS: &str = "update-notifications";
 const UPDATES_LINK: &str = "astral://settings/updates";
 
@@ -3069,16 +3118,115 @@ fn disable_revoked_plugins() {
 }
 
 #[optimize(size)]
-fn install_pending_updates(changed: &Changed) {
+fn install_pending_updates(changed: &Changed) -> Vec<HeldUpdate> {
     if !capable("installPackage") {
+        return Vec::new();
+    }
+
+    let mut held = Vec::new();
+
+    for (package, kind) in pending_updates() {
+        if was_undone(&package, kind) {
+            continue;
+        }
+
+        let added = added_permissions(&package, kind);
+
+        if added.is_empty() {
+            host_with("installPackage", &json!([package, kind]), changed.clone());
+        } else {
+            held.push(HeldUpdate { package, added });
+        }
+    }
+
+    held
+}
+
+/// A plugin update that waits for a yes, since it asks for more than the installed version.
+struct HeldUpdate {
+    package: Value,
+    added: Vec<String>,
+}
+
+#[optimize(size)]
+fn permission_names(added: &[String]) -> String {
+    added
+        .iter()
+        .map(|permission| permission_description(permission).0)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Asks once for the new permissions of every update that was held back, then installs them all.
+#[optimize(size)]
+fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
+    if held.is_empty() {
         return;
     }
 
-    for (package, kind) in pending_updates() {
-        if added_permissions(&package, kind).is_empty() && !was_undone(&package, kind) {
-            host_with("installPackage", &json!([package, kind]), changed.clone());
+    let listed: Vec<String> = held
+        .iter()
+        .map(|update| {
+            format!(
+                "• {}: {}",
+                string(&update.package, "name"),
+                permission_names(&update.added)
+            )
+        })
+        .collect();
+    let count = held.len().to_string();
+    let spec = json!({
+        "title": tr_with("ASTRAL_UPDATES_PERMISSIONS_TITLE", &[("count", count)]),
+        "message": format!("{}\n\n{}", tr("ASTRAL_UPDATES_PERMISSIONS_MESSAGE"), listed.join("\n")),
+        "image": "",
+        "confirm": tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW"),
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": false,
+    });
+    let changed = changed.clone();
+    crate::app::questions::ask_to(&spec, move || {
+        for update in &held {
+            host_with(
+                "installPackage",
+                &json!([update.package, "plugin"]),
+                changed.clone(),
+            );
         }
+    });
+}
+
+/// Tells once about the versions automatic updates held back, so they do not stay behind unnoticed.
+#[optimize(size)]
+fn notice_held_updates(held: &[HeldUpdate]) {
+    let versions: Vec<String> = held
+        .iter()
+        .map(|update| {
+            format!(
+                "{}@{}",
+                string(&update.package, "id"),
+                string(&update.package, "version")
+            )
+        })
+        .collect();
+    let told = with_settings(Vec::new(), |settings| {
+        settings
+            .get("astral", HELD_NOTICE)
+            .and_then(|told| serde_json::from_value::<Vec<String>>(told).ok())
+            .unwrap_or_default()
+    });
+
+    if !has_settings() || versions.iter().all(|version| told.contains(version)) {
+        return;
     }
+
+    store_setting(HELD_NOTICE, json!(versions));
+    host(
+        "notify",
+        &json!([
+            tr_with("ASTRAL_UPDATES_HELD", &[("count", held.len().to_string())]),
+            tr("ASTRAL_SEE_SETTINGS_ASTRAL_UPDATES")
+        ]),
+    );
 }
 
 static REPAIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -3309,7 +3457,7 @@ fn catalog_refreshed(changed: &Changed) {
     repair_damaged_plugins(changed);
 
     if auto_updates() {
-        install_pending_updates(changed);
+        notice_held_updates(&install_pending_updates(changed));
     }
 
     notice_astral_update();
@@ -3853,6 +4001,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         permissions::ROUTE => permissions::model,
         following::ROUTE => following::model,
         NOTIFICATION_LOG_ROUTE => notification_log_page,
+        messages::ROUTE => messages::model,
         startup_timings::ROUTE => startup_timings::startup_timings_page,
         _ => return None,
     })
@@ -3988,6 +4137,15 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     if let Some(author) = key.strip_prefix(following::FOLLOW) {
         following::toggle(author);
         return None;
+    }
+
+    if route == messages::ROUTE {
+        messages::action(key);
+        return None;
+    }
+
+    if key == messages::ROUTE {
+        return Some(messages::ROUTE.into());
     }
 
     if key == startup_timings::ROUTE {
@@ -4149,7 +4307,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
             return None;
         }
         "update-all" => {
-            install_pending_updates(&changed);
+            ask_for_held_updates(install_pending_updates(&changed), &changed);
             return None;
         }
         "astral-update" => {

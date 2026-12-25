@@ -31,6 +31,23 @@ const DELETABLE_MS: i64 = 14 * DAY_MS;
 const LONGEST_TIMEOUT_MS: i64 = 28 * DAY_MS;
 const LEFT_IN_TIMEOUT: u64 = VIEW_CHANNEL | READ_HISTORY;
 
+fn is_for_bots(method: &str, path: &[&str]) -> bool {
+    match (method, path) {
+        ("GET", ["channels", _, "messages", id]) => !["pins", "search"].contains(id),
+        (
+            "GET",
+            ["channels" | "guilds", _, "threads", "active"]
+            | ["channels", _, "thread-members"]
+            | ["channels", _, "thread-members", _]
+            | ["guilds", _, "members"]
+            | ["guilds", _, "members", "search"],
+        )
+        | ("POST", ["channels", _, "messages", "bulk-delete"]) => true,
+        ("PUT", ["guilds", _, "members", user]) => *user != "@me",
+        _ => false,
+    }
+}
+
 pub(crate) fn at_most(body: &Value, field: &str, most: usize) -> Result<(), Refusal> {
     if text(body, field).chars().count() <= most {
         return Ok(());
@@ -174,11 +191,15 @@ impl World {
         }
     }
 
-    pub(crate) fn may_delete_together(&self, chosen: &[String]) -> Result<(), Refusal> {
-        if self.users[&self.me]["bot"] != true {
-            return Err(refuse(403, 20002, "Only bots can use this endpoint"));
+    pub(crate) fn may_use(&self, method: &str, path: &[&str]) -> Result<(), Refusal> {
+        if is_for_bots(method, path) && self.users[&self.me]["bot"] != true {
+            Err(refuse(403, 20002, "Only bots can use this endpoint"))
+        } else {
+            Ok(())
         }
+    }
 
+    pub(crate) fn may_delete_together(&self, chosen: &[String]) -> Result<(), Refusal> {
         if !(FEWEST_DELETED..=MOST_DELETED).contains(&chosen.len()) {
             return Err(refuse(
                 400,

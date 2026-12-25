@@ -1,6 +1,7 @@
 const CREATE: u8 = 1;
 const SET_ROOT: u8 = 2;
 const SET_CHILDREN: u8 = 3;
+const REMOVE: u8 = 4;
 const STRING: u8 = 6;
 const ARRAY: u8 = 7;
 const INTEGER_ARRAY: u8 = 11;
@@ -170,11 +171,25 @@ impl Batch {
         batch
     }
 
+    pub fn without_row(row: i32) -> Batch {
+        let mut batch = Batch::default();
+        batch.byte(1);
+        batch.byte(REMOVE);
+        batch.int(1);
+        batch.int(2000 + row * 4);
+
+        batch
+    }
+
     pub fn chat(rows: i32) -> Batch {
+        Batch::chat_from(0, rows)
+    }
+
+    pub fn chat_from(first: i32, rows: i32) -> Batch {
         let mut batch = Batch::default();
         batch.byte(1);
 
-        for row in 0..rows {
+        for row in first..first + rows {
             let base = 2000 + row * 4;
             batch.create(base, "view", 1);
             batch.string(IDENTIFIER, "message-row");
