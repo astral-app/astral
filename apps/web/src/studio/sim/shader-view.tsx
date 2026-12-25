@@ -172,9 +172,7 @@ export function ShaderView(props: ShaderViewProps) {
 					scene = opened;
 					requestFrame(step);
 				})
-				.catch((error: Error) =>
-					console.error("Failed to draw the shader:", error),
-				);
+				.catch((error: Error) => console.error('Failed to draw the shader:', error));
 
 			return () => {
 				closed = true;

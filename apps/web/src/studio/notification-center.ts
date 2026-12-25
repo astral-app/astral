@@ -105,8 +105,7 @@ export class NotificationCenter {
 	 * @param delay Milliseconds until it is delivered.
 	 */
 	schedule(notice: JsonValue | undefined, delay: number) {
-		const fields =
-			notice && typeof notice === 'object' && !Array.isArray(notice) ? notice : {};
+		const fields = notice && typeof notice === 'object' && !Array.isArray(notice) ? notice : {};
 		const scheduled = { name: textOf(fields.id), group: textOf(fields.group) };
 
 		if (fields.repeated === true) {
@@ -140,7 +139,8 @@ export class NotificationCenter {
 	 * @param dismissal The prefix of the addon's names, and the id or group asked for.
 	 */
 	dismiss(dismissal: JsonValue | undefined) {
-		const fields = dismissal && typeof dismissal === 'object' && !Array.isArray(dismissal)
+		const fields =
+			dismissal && typeof dismissal === 'object' && !Array.isArray(dismissal)
 				? dismissal
 				: {};
 		const prefix = textOf(fields.prefix);
