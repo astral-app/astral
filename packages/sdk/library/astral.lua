@@ -347,6 +347,8 @@ local OptionType = {
 	User = "user",
 	Channel = "channel",
 	Role = "role",
+	Mentionable = "mentionable",
+	Attachment = "attachment",
 }
 
 ---@enum astral.MediaKind
@@ -2128,19 +2130,36 @@ astral.commands = {}
 ---@field type? astral.OptionType
 ---@field required? boolean
 ---@field autocomplete? fun(typed: string|number|nil, context: { channel_id: astral.Snowflake, guild_id?: astral.Snowflake }): (string|number|{ name: string, value: string|number })[] suggestions for a string, integer or number option, shown in Discord's own list as the user types (API 0.4.0)
+---@field choices? (string|number|{ name: string, value: string|number })[] up to 25 fixed answers for a string, integer or number option; API 0.26.0
+---@field min_value? number smallest integer or number; API 0.26.0
+---@field max_value? number largest integer or number; API 0.26.0
+---@field min_length? integer shortest text, 0 to 6000; API 0.26.0
+---@field max_length? integer longest text, 0 to 6000; API 0.26.0
+---@field channel_types? integer[] Discord's numbers for the channel kinds a channel option offers, such as `{ 0, 5 }` for text and announcement channels; API 0.26.0
+---@class astral.Subcommand
+---@field name string lower-case, up to 32 characters
+---@field description? string
+---@field options? astral.CommandOption[]
+---@field execute? fun(args: table<string, any>, context: astral.CommandContext): string|table|nil
+---@field subcommands? astral.Subcommand[] makes this a group; groups hold only subcommands
+---@class astral.CommandContext
+---@field channel_id string
+---@field guild_id? string
+---@field subcommand? string the subcommand that was picked, such as "add" or "list all"; API 0.26.0
 ---@class astral.Command
 ---@field name string lower-case, up to 32 characters
 ---@field description string
 ---@field options? astral.CommandOption[]
----@field execute fun(args: table<string, any>, context: { channel_id: string, guild_id?: string }): string|table|nil
+---@field execute? fun(args: table<string, any>, context: astral.CommandContext): string|table|nil needed unless the command has subcommands
+---@field subcommands? astral.Subcommand[] up to 25, instead of options and execute, such as `/note add` and `/note list`; API 0.26.0
 ---Adds a slash command to Discord's own command picker. Return text or a message to reply only to you,
----or `{ send = { content, file = { name, data, content_type, description } } }`, or `files` with up to 10 of them, to have Discord send it to the channel; give binary files as `data_base64` (API 0.1.32). Return nil to answer later with `astral.messages.send_local`.
+---or `{ send = { content, file = { name, data, content_type, description } } }`, or `files` with up to 10 of them, to have Discord send it to the channel; give binary files as `data_base64` (API 0.1.32). A value outside an option's choices or limits is refused before `execute` runs. An attachment option gives the file Discord uploaded, as `{ id, filename, uploaded_filename }`. Return nil to answer later with `astral.messages.send_local`.
 ---@param command astral.Command
 function astral.commands.register(command) end
 ---Removes a slash command this plugin registered. Needs `commands`.
 ---@param name string
 function astral.commands.unregister(name) end
----Runs a slash command another running plugin registered and returns what its `execute` returned, or nil. Defaults to the open channel. Needs `commands`; API 0.1.42.
+---Runs a slash command another running plugin registered and returns what its `execute` returned, or nil. Name a subcommand after its command, such as "note add" (API 0.26.0). Defaults to the open channel. Needs `commands`; API 0.1.42.
 ---@param name string
 ---@param args? table<string, any> option values by name
 ---@param context? { channel_id?: string, guild_id?: string }

@@ -1,5 +1,6 @@
-use crate::enums::{Event, OptionType, SheetItemType, Target};
+use crate::enums::{Event, SheetItemType, Target};
 use crate::handle::Lua;
+use crate::host::commands::Command;
 use crate::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::BTreeSet;
@@ -1889,18 +1890,6 @@ pub fn register_text_transform(lua: &mut Lua) -> Outcome {
     registrations::keep(lua, plugin, Registration::TextTransform(reference))
 }
 
-fn option_type(kind: &str) -> i64 {
-    OptionType::parse(kind).map_or(0, OptionType::discord_type)
-}
-
-fn command_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 32
-        && name.bytes().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
-        })
-}
-
 fn string_field_or(lua: &mut Lua, index: c_int, name: &str, fallback: &str) -> String {
     lua.get_field(index, name);
 
@@ -1915,14 +1904,6 @@ fn string_field_or(lua: &mut Lua, index: c_int, name: &str, fallback: &str) -> S
     value
 }
 
-const AUTOCOMPLETE_TYPES: [i64; 3] = [3, 4, 10];
-
-fn release_completers(lua: &mut Lua, completers: &[(String, c_int)]) {
-    for (_, reference) in completers {
-        lua.release(*reference);
-    }
-}
-
 pub fn register_command(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::Commands)?;
@@ -1932,81 +1913,7 @@ pub fn register_command(lua: &mut Lua) -> Outcome {
         return Err("astral.commands.register: at most 16 commands per plugin".into());
     }
 
-    let name = string_field_or(lua, 1, "name", "");
-    let description = string_field_or(lua, 1, "description", "");
-
-    if !command_name(&name) {
-        return Err(
-            "astral.commands.register: names are 1 to 32 lower-case letters, digits, - or _".into(),
-        );
-    }
-
-    if description.is_empty() || description.len() > 100 {
-        return Err("astral.commands.register: descriptions are 1 to 100 characters".into());
-    }
-
-    let mut options = Vec::new();
-    let mut completers = Vec::new();
-    lua.get_field(1, "options");
-
-    if lua.is_table(-1) {
-        let count = lua.len(-1);
-
-        if count > 25 {
-            return Err("astral.commands.register: at most 25 options".into());
-        }
-
-        for index in 1..=count {
-            lua.raw_get_index(-1, index);
-            let option_name = string_field_or(lua, -1, "name", "");
-
-            let option_description = string_field_or(lua, -1, "description", &option_name);
-
-            let kind = option_type(&string_field_or(lua, -1, "type", "string"));
-            lua.get_field(-1, "required");
-            let required = lua.to_bool(-1);
-            lua.pop(1);
-
-            if !command_name(&option_name) || kind == 0 {
-                lua.pop(1);
-                release_completers(lua, &completers);
-                return Err(format!(
-                    "astral.commands.register: option {index} needs a valid name and type"
-                ));
-            }
-
-            lua.get_field(-1, "autocomplete");
-            let completes = lua.is_function(-1) && AUTOCOMPLETE_TYPES.contains(&kind);
-
-            if completes {
-                completers.push((option_name.clone(), lua.reference()));
-            } else {
-                lua.pop(1);
-            }
-
-            lua.pop(1);
-
-            options.push(json!({"name": option_name, "description": clip(&option_description, 100), "type": kind, "required": required, "autocomplete": completes}));
-        }
-    }
-
-    lua.pop(1);
-    lua.get_field(1, "execute");
-
-    if !lua.is_function(-1) {
-        release_completers(lua, &completers);
-        return Err("astral.commands.register: execute must be a function".into());
-    }
-
-    let reference = lua.reference();
-
-    let command = crate::host::Command {
-        name,
-        description,
-        options: Value::Array(options),
-        reference,
-        completers,
-    };
+    let command = Command::read(lua)?;
 
     match plugin
         .commands
@@ -2014,8 +1921,7 @@ pub fn register_command(lua: &mut Lua) -> Outcome {
         .find(|existing| existing.name == command.name)
     {
         Some(existing) => {
-            lua.release(existing.reference);
-            release_completers(lua, &existing.completers);
+            existing.release(lua);
             *existing = command;
         }
         None => plugin.commands.push(command),
@@ -2034,9 +1940,7 @@ pub fn unregister_command(lua: &mut Lua) -> Outcome {
         .iter()
         .position(|command| command.name == name)
     {
-        let command = plugin.commands.remove(index);
-        lua.release(command.reference);
-        release_completers(lua, &command.completers);
+        plugin.commands.remove(index).release(lua);
     }
 
     Ok(0)
