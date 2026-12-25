@@ -1,0 +1,15 @@
+id = "hear-ye"
+name = "Hear Ye"
+description = "Blackletter for names and headings, a readable book hand for the rest: Grenze Gotisch and Grenze by Omnibus-Type, SIL Open Font License."
+version = "0.0.1"
+
+[faces]
+normal = "Grenze-Medium.ttf"
+medium = "Grenze-SemiBold.ttf"
+semibold = "GrenzeGotisch-SemiBold.ttf"
+bold = "GrenzeGotisch-Bold.ttf"
+extrabold = "GrenzeGotisch-ExtraBold.ttf"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
