@@ -25,7 +25,7 @@ function useNow(): () => number {
 }
 
 function pictureOf(uri: string): string | undefined {
-	return iconSource(uri) ?? discordIcon(uri);
+	return uri.startsWith('/') ? uri : (iconSource(uri) ?? discordIcon(uri));
 }
 
 function SenderPicture(props: { uri: string }) {
@@ -46,6 +46,7 @@ function NotificationCard(props: {
 	const now = useNow();
 	const [replying, setReplying] = createSignal(false);
 	const glassRef = createGlassRef();
+	const isGlass = () => props.banner && props.control.notifications.cover === null;
 	const [text, setText] = createSignal('');
 
 	function send(event: SubmitEvent) {
@@ -56,8 +57,8 @@ function NotificationCard(props: {
 	return (
 		<div
 			class={['phone-notification', { banner: props.banner }]}
-			ref={(element) => props.banner && glassRef(element)}
-			data-glass={props.banner ? '' : undefined}
+			ref={(element) => isGlass() && glassRef(element)}
+			data-glass={isGlass() ? '' : undefined}
 		>
 			<button
 				type='button'

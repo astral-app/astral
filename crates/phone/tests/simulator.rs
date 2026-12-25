@@ -621,9 +621,12 @@ fn a_bots_buttons_menu_and_form_work_on_the_screen() {
 
 fn notifications(run: &mut Run) -> Vec<Value> {
     run.tick();
+    run.tick();
     std::mem::take(&mut run.effects)
         .into_iter()
-        .filter(|effect| effect["kind"] == "notification")
+        .filter(|effect| {
+            effect["kind"] == "notification" || effect["kind"] == "dismissNotifications"
+        })
         .collect()
 }
 
@@ -634,7 +637,11 @@ fn a_mention_notifies_only_while_discord_is_away() {
     let me = run.simulator.server().me.clone();
     let call = format!("<@{me}> **look** here");
     write_as_someone(&mut run, &call);
-    assert_eq!(notifications(&mut run), Vec::<Value>::new());
+    assert!(
+        notifications(&mut run)
+            .iter()
+            .all(|shown| shown["kind"] == "dismissNotifications")
+    );
 
     run.simulator.announce("app.background");
     write_as_someone(&mut run, "nothing for you");
@@ -655,6 +662,7 @@ fn a_mention_notifies_only_while_discord_is_away() {
     let link = shown[0]["payload"]["link"].as_str().expect("a link");
     run.simulator.announce("app.foreground");
     assert!(run.simulator.visit(link));
+    run.tick();
     run.tick();
     let kinds: Vec<&Value> = run.effects.iter().map(|effect| &effect["kind"]).collect();
     assert!(kinds.iter().any(|kind| **kind == "reveal"));

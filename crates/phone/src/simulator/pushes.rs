@@ -3,7 +3,7 @@ use astral_core::lua::host::events::PushRewrite;
 use astral_mirror::{avatar_uri, notification_text};
 use serde_json::{Value, json};
 
-use super::{CHAT, Simulator};
+use super::Simulator;
 
 const BACKGROUND: &str = "app.background";
 const FOREGROUND: &str = "app.foreground";
@@ -11,16 +11,10 @@ const NAMED: &str = "message:";
 
 impl Simulator {
     /// Follows whether Discord is on the screen, since only then it needs no notifications.
-    pub(super) fn turn_away(&mut self, event: &str) {
+    pub(super) fn follow_app(&mut self, event: &str) {
         match event {
-            BACKGROUND => self.is_away = true,
-            FOREGROUND => {
-                self.is_away = false;
-
-                if self.route() == Some(CHAT) {
-                    self.clear_pushes(&self.channel.clone());
-                }
-            }
+            BACKGROUND => self.in_background = true,
+            FOREGROUND => self.in_background = false,
             _ => {}
         }
     }
@@ -40,7 +34,7 @@ impl Simulator {
             Some("MESSAGE_ACK") => {
                 self.clear_pushes(data["channel_id"].as_str().unwrap_or_default());
             }
-            Some("MESSAGE_CREATE") if self.is_away && self.client.notifies(data) => {
+            Some("MESSAGE_CREATE") if self.in_background && self.client.notifies(data) => {
                 self.push(data);
             }
             _ => {}
