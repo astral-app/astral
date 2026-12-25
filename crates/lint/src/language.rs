@@ -35,6 +35,9 @@ const TYPE_ELSEWHERE: Syntax = ("0.28.0", "'.' in a type");
 const EXPORTED_TYPE: Syntax = ("0.28.0", "'export' before a type");
 const GROUPED_TYPE: Syntax = ("0.28.0", "'()' in a type");
 
+const DURATION: Syntax = ("0.29.0", "a number with a unit of time");
+const UNPACKED_PARAMETER: Syntax = ("0.29.0", "a parameter in braces");
+
 fn is_safe_step(node: Node) -> bool {
     match node.kind() {
         "safe_index_expression" => true,
@@ -58,6 +61,12 @@ fn goes_on_after_safe_step(node: Node) -> bool {
     };
 
     is_plain && node.child(0).is_some_and(is_safe_step)
+}
+
+fn is_duration(number: Node, source: &str) -> bool {
+    let text = &source[number.start_byte()..number.end_byte()];
+
+    !text.starts_with("0x") && !text.starts_with("0X") && text.ends_with(['s', 'm', 'h', 'd'])
 }
 
 fn is_target(node: Node) -> bool {
@@ -142,6 +151,8 @@ fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
         "table_constructor" if is_in_template(node) => Some(TEMPLATE_TABLE),
         "function_definition" if is_trailing_block(node) => Some(TRAILING_BLOCK),
         "guard" => Some(GUARD),
+        "number" if is_duration(node, source) => Some(DURATION),
+        "destructured_parameter" => Some(UNPACKED_PARAMETER),
         "list_expression" => Some(LIST),
         "append_expression" => Some(APPEND),
         "field" if is_short(node) => Some(SHORT_FIELD),
@@ -260,6 +271,14 @@ mod tests {
         }
 
         for (source, name) in [
+            ("wait(1.5s)", "a number with a unit of time"),
+            ("local function f({ a }) end", "a parameter in braces"),
+            ("f(|[a, b], c| -> a)", "a parameter in braces"),
+        ] {
+            assert_eq!(newest_syntax(source), Some(("0.29.0", name)), "{source}");
+        }
+
+        for (source, name) in [
             ("after(5) do f() end", "a block after a call"),
             ("while (f() do end) do end", "a block after a call"),
             ("p = Point { ..p, x = 1 }", "'..' in a record"),
@@ -269,6 +288,7 @@ mod tests {
 
         for source in [
             "v = a?.b?.c or a?:b() or (a?.b).c",
+            "v = 0xad + 5 local { a } = b",
             "v = { b = 1, c = b == a }",
             "if on then local v = f() else return end",
             "f()\ndo end",

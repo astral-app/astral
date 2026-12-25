@@ -38,7 +38,10 @@ fn personal_answers_are_never_kept() {
 
     assert!(may_keep(&open, &answer()));
     assert!(!may_keep(&signed, &answer()));
-    assert!(!may_keep(&get("https://kept.test/list?api_key=mine"), &answer()));
+    assert!(!may_keep(
+        &get("https://kept.test/list?api_key=mine"),
+        &answer()
+    ));
     assert!(!may_keep(&get("https://me:mine@kept.test/list"), &answer()));
     assert!(!may_keep(&open, &private) && !may_keep(&open, &cookie));
 }
@@ -64,6 +67,8 @@ fn the_next_launch_asks_whether_an_answer_changed() {
     remember("other", &answer());
     forget(&key);
     assert!(read(&key).is_none());
-    assert!(soon(|| std::fs::read_dir(state.join("web-answers")).is_ok_and(|files| files.count() == 1)));
+    assert!(soon(
+        || std::fs::read_dir(state.join("web-answers")).is_ok_and(|files| files.count() == 1)
+    ));
     let _ = std::fs::remove_dir_all(state);
 }
