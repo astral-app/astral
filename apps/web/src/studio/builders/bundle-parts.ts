@@ -13,6 +13,7 @@ export const PART_KINDS: PartKind[] = [
 	'emoji-pack',
 	'font-pack',
 	'sound-pack',
+	'shader',
 ];
 
 const PART_TITLES: Record<PartKind, string> = {
@@ -21,6 +22,7 @@ const PART_TITLES: Record<PartKind, string> = {
 	'emoji-pack': 'Emoji',
 	'font-pack': 'Font',
 	'sound-pack': 'Sounds',
+	shader: 'Shader',
 };
 
 /**

@@ -6,6 +6,7 @@ import {
 	PaletteIcon,
 	PlugIcon,
 	SmileIcon,
+	SparkleIcon,
 	SpeakerIcon,
 	type Icon,
 } from '~/ui/icons';
@@ -62,10 +63,17 @@ export const KINDS: KindEntry[] = [
 		name: 'My sounds',
 	},
 	{
+		kind: 'shader',
+		label: 'Shader',
+		icon: SparkleIcon,
+		text: 'Something that moves behind the chats.',
+		name: 'My shader',
+	},
+	{
 		kind: 'bundle',
 		label: 'Bundle',
 		icon: BoxIcon,
-		text: 'A theme and packs in one.',
+		text: 'A theme, a shader and packs in one.',
 		name: 'My bundle',
 	},
 ];

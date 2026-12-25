@@ -37,6 +37,7 @@ const USAGE: &str = "usage: astral dev <command>
   emoji use <id>         switch emoji pack (discord for Discord's own)
   icons use <id>         switch icon pack (discord for Discord's own) and refresh icons in place
   fonts use <id>         switch font pack (discord for Discord's own)
+  shaders use <id>       switch shader (discord for none)
   bundles use <id>       use every part of an installed bundle
   locale <tag>|reset     show astral in a locale (en-XA is the pseudo-locale); reset returns to Discord's
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
@@ -624,6 +625,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         }
         ("fonts", [use_, id]) if use_ == "use" => {
             println!("{}", dev.json("POST", "/font-pack", &json!({"id": id}))?)
+        }
+        ("shaders", [use_, id]) if use_ == "use" => {
+            println!("{}", dev.json("POST", "/shader", &json!({"id": id}))?)
         }
         ("locale", [tag]) => println!("{}", dev.json("POST", "/locale", &json!({"locale": tag}))?),
         ("tree", _) => tree(&dev, rest)?,

@@ -184,6 +184,9 @@ impl Phone {
     }
 }
 
+const SHADER: &str =
+    "fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f { return vec4f(at, 0.0, 1.0); }";
+
 fn campfire(sound: &'static str) -> Vec<(&'static str, &'static str)> {
     vec![
         ("manifest.toml", MANIFEST),
@@ -192,6 +195,8 @@ fn campfire(sound: &'static str) -> Vec<(&'static str, &'static str)> {
         ("sound-pack/sounds/mute.m4a", sound),
         ("emoji-pack/manifest.toml", MANIFEST),
         ("emoji-pack/emoji/1f600.png", "a picture"),
+        ("shader/manifest.toml", MANIFEST),
+        ("shader/shader.wgsl", SHADER),
     ]
 }
 
@@ -208,7 +213,7 @@ fn a_bundle_installs_applies_updates_and_uninstalls_as_one() {
     assert!(!phone.state().join("sound-packs").exists());
     assert_eq!(
         phone.bundle()["parts"],
-        json!(["theme", "emoji-pack", "sound-pack"])
+        json!(["theme", "emoji-pack", "sound-pack", "shader"])
     );
     assert_eq!(phone.bundle()["applied"], json!(false));
 
@@ -220,12 +225,19 @@ fn a_bundle_installs_applies_updates_and_uninstalls_as_one() {
         phone.app.emoji_url("1f600"),
         format!("file://{}/emoji-pack/emoji/1f600.png", served.display())
     );
+    assert_eq!(
+        phone.app.shader().expect("the bundle's shader")["source"],
+        json!(SHADER)
+    );
     let (sound, _) = phone.app.pack_sound("mute").expect("the bundle's sound");
     assert_eq!(std::fs::read_to_string(&sound).expect("sound"), "a bell");
 
     theme::apply(phone.app, "discord");
     assert_eq!(phone.bundle()["applied"], json!(false));
-    assert_eq!(phone.bundle()["used"], json!(["emoji-pack", "sound-pack"]));
+    assert_eq!(
+        phone.bundle()["used"],
+        json!(["emoji-pack", "sound-pack", "shader"])
+    );
     let used = bundles::used(phone.app);
     bundles::stop(phone.app, "campfire");
     assert_eq!(phone.active(), ["discord", "discord", "discord"]);

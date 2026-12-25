@@ -225,6 +225,10 @@ impl App {
         self.text("astral", kind.setting(), DEFAULT_PACK)
     }
 
+    pub fn shader(&self) -> Option<Value> {
+        unsafe { packs::astral_packs_shader(self.packs_handle()) }
+    }
+
     pub fn invalidate_packs(&self) {
         unsafe { packs::astral_packs_invalidate(self.packs_handle()) };
     }
@@ -260,6 +264,7 @@ pub enum PackKind {
     Emoji,
     Fonts,
     Sounds,
+    Shaders,
 }
 
 impl PackKind {
@@ -269,6 +274,7 @@ impl PackKind {
             PackKind::Emoji => 1,
             PackKind::Fonts => 2,
             PackKind::Sounds => 3,
+            PackKind::Shaders => 4,
         }
     }
 
@@ -278,6 +284,7 @@ impl PackKind {
             PackKind::Emoji => "emoji-pack",
             PackKind::Fonts => "font-pack",
             PackKind::Sounds => "sound-pack",
+            PackKind::Shaders => "shader",
         }
     }
 }

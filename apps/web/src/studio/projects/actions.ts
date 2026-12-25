@@ -203,7 +203,7 @@ export function addonActions(host: ProjectHost, open: OpenAddon | null): Action[
 	const { workspace, studio } = host;
 	const saved = open ? workspace.projects.find(open) : undefined;
 	const kind = saved ? kindOf(saved) : studio.mode;
-	const textOnly = kind.endsWith('-pack') ? PACKS_HOLD_FILES : undefined;
+	const textOnly = kind.endsWith('-pack') || kind === 'shader' ? PACKS_HOLD_FILES : undefined;
 	const oneFile = kind === 'bundle' ? BUNDLES_HOLD_PARTS : textOnly;
 	const group = 'Addon';
 	const opened = (then: () => void) => () => {

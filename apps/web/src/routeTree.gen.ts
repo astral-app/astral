@@ -21,6 +21,7 @@ import { Route as StudioPhoneRouteImport } from './routes/studio_.phone'
 import { Route as AddonsListingBundlesRouteImport } from './routes/addons/_listing/bundles'
 import { Route as AddonsListingPacksRouteImport } from './routes/addons/_listing/packs'
 import { Route as AddonsListingPluginsRouteImport } from './routes/addons/_listing/plugins'
+import { Route as AddonsListingShadersRouteImport } from './routes/addons/_listing/shaders'
 import { Route as AddonsListingThemesRouteImport } from './routes/addons/_listing/themes'
 import { Route as DocsSectionSlugRouteImport } from './routes/docs/$section.$slug'
 
@@ -84,6 +85,11 @@ const AddonsListingPluginsRoute = AddonsListingPluginsRouteImport.update({
   path: '/plugins',
   getParentRoute: () => AddonsListingRoute,
 } as any)
+const AddonsListingShadersRoute = AddonsListingShadersRouteImport.update({
+  id: '/shaders',
+  path: '/shaders',
+  getParentRoute: () => AddonsListingRoute,
+} as any)
 const AddonsListingThemesRoute = AddonsListingThemesRouteImport.update({
   id: '/themes',
   path: '/themes',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/addons/bundles': typeof AddonsListingBundlesRoute
   '/addons/packs': typeof AddonsListingPacksRoute
   '/addons/plugins': typeof AddonsListingPluginsRoute
+  '/addons/shaders': typeof AddonsListingShadersRoute
   '/addons/themes': typeof AddonsListingThemesRoute
   '/docs/$section/$slug': typeof DocsSectionSlugRoute
 }
@@ -123,6 +130,7 @@ export interface FileRoutesByTo {
   '/addons/bundles': typeof AddonsListingBundlesRoute
   '/addons/packs': typeof AddonsListingPacksRoute
   '/addons/plugins': typeof AddonsListingPluginsRoute
+  '/addons/shaders': typeof AddonsListingShadersRoute
   '/addons/themes': typeof AddonsListingThemesRoute
   '/docs/$section/$slug': typeof DocsSectionSlugRoute
 }
@@ -140,6 +148,7 @@ export interface FileRoutesById {
   '/addons/_listing/bundles': typeof AddonsListingBundlesRoute
   '/addons/_listing/packs': typeof AddonsListingPacksRoute
   '/addons/_listing/plugins': typeof AddonsListingPluginsRoute
+  '/addons/_listing/shaders': typeof AddonsListingShadersRoute
   '/addons/_listing/themes': typeof AddonsListingThemesRoute
   '/docs/$section/$slug': typeof DocsSectionSlugRoute
 }
@@ -158,6 +167,7 @@ export interface FileRouteTypes {
     | '/addons/bundles'
     | '/addons/packs'
     | '/addons/plugins'
+    | '/addons/shaders'
     | '/addons/themes'
     | '/docs/$section/$slug'
   fileRoutesByTo: FileRoutesByTo
@@ -173,6 +183,7 @@ export interface FileRouteTypes {
     | '/addons/bundles'
     | '/addons/packs'
     | '/addons/plugins'
+    | '/addons/shaders'
     | '/addons/themes'
     | '/docs/$section/$slug'
   id:
@@ -189,6 +200,7 @@ export interface FileRouteTypes {
     | '/addons/_listing/bundles'
     | '/addons/_listing/packs'
     | '/addons/_listing/plugins'
+    | '/addons/_listing/shaders'
     | '/addons/_listing/themes'
     | '/docs/$section/$slug'
   fileRoutesById: FileRoutesById
@@ -292,6 +304,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AddonsListingPluginsRouteImport
       parentRoute: typeof AddonsListingRoute
     }
+    '/addons/_listing/shaders': {
+      id: '/addons/_listing/shaders'
+      path: '/shaders'
+      fullPath: '/addons/shaders'
+      preLoaderRoute: typeof AddonsListingShadersRouteImport
+      parentRoute: typeof AddonsListingRoute
+    }
     '/addons/_listing/themes': {
       id: '/addons/_listing/themes'
       path: '/themes'
@@ -313,6 +332,7 @@ interface AddonsListingRouteChildren {
   AddonsListingBundlesRoute: typeof AddonsListingBundlesRoute
   AddonsListingPacksRoute: typeof AddonsListingPacksRoute
   AddonsListingPluginsRoute: typeof AddonsListingPluginsRoute
+  AddonsListingShadersRoute: typeof AddonsListingShadersRoute
   AddonsListingThemesRoute: typeof AddonsListingThemesRoute
 }
 
@@ -320,6 +340,7 @@ const AddonsListingRouteChildren: AddonsListingRouteChildren = {
   AddonsListingBundlesRoute: AddonsListingBundlesRoute,
   AddonsListingPacksRoute: AddonsListingPacksRoute,
   AddonsListingPluginsRoute: AddonsListingPluginsRoute,
+  AddonsListingShadersRoute: AddonsListingShadersRoute,
   AddonsListingThemesRoute: AddonsListingThemesRoute,
 }
 

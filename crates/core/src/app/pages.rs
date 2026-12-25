@@ -50,6 +50,9 @@ enum Method {
     SoundPacks,
     ActiveSoundPack,
     SelectSoundPack,
+    Shaders,
+    ActiveShader,
+    SelectShader,
     ActiveEmojiPack,
     Bundles,
     ApplyBundle,
@@ -123,6 +126,9 @@ impl Method {
             "soundPacks" => Method::SoundPacks,
             "activeSoundPack" => Method::ActiveSoundPack,
             "selectSoundPack" => Method::SelectSoundPack,
+            "shaders" => Method::Shaders,
+            "activeShader" => Method::ActiveShader,
+            "selectShader" => Method::SelectShader,
             "activeEmojiPack" => Method::ActiveEmojiPack,
             "bundles" => Method::Bundles,
             "applyBundle" => Method::ApplyBundle,
@@ -338,6 +344,8 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::ActiveFontPack => json!(current.active_pack(PackKind::Fonts)),
         Method::SoundPacks => current.packs(PackKind::Sounds),
         Method::ActiveSoundPack => json!(current.active_pack(PackKind::Sounds)),
+        Method::Shaders => current.packs(PackKind::Shaders),
+        Method::ActiveShader => json!(current.active_pack(PackKind::Shaders)),
         Method::ActiveEmojiPack => json!(current.active_pack(PackKind::Emoji)),
         Method::Bundles => super::bundles::list(current),
         Method::ApplyBundle => json!(super::bundles::apply(current, arguments.text(0))),
@@ -403,6 +411,10 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         }
         Method::SelectSoundPack => {
             select_pack(current, PackKind::Sounds, arguments.text(0));
+            Value::Null
+        }
+        Method::SelectShader => {
+            select_pack(current, PackKind::Shaders, arguments.text(0));
             Value::Null
         }
         Method::SelectEmojiPack => {

@@ -42,7 +42,7 @@ struct Pick {
     title: &'static str,
 }
 
-const PICKS: [Pick; 5] = [
+const PICKS: [Pick; 6] = [
     Pick {
         method: "applyTheme",
         list: "themes",
@@ -72,6 +72,12 @@ const PICKS: [Pick; 5] = [
         list: "soundPacks",
         active: "activeSoundPack",
         title: "ASTRAL_BUNDLE_SOUNDS",
+    },
+    Pick {
+        method: "selectShader",
+        list: "shaders",
+        active: "activeShader",
+        title: "ASTRAL_BUNDLE_SHADER",
     },
 ];
 

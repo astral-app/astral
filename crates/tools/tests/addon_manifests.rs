@@ -224,17 +224,12 @@ fn a_bundle_never_shares_its_id_with_another_addon() {
 }
 
 #[test]
-fn a_theme_with_a_broken_shader_is_not_published() {
-    let theme = |shader: &str| {
-        toml::from_str::<toml::Table>(&format!("[living]\nshader = \"{shader}\"")).expect("a theme")
-    };
+fn a_broken_shader_is_not_published() {
     let head = "fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f";
 
-    assert!(
-        shader_problems(&theme(&format!("{head} {{ return vec4f(at, 0.0, 1.0); }}"))).is_empty()
-    );
+    assert!(shader_problems(&format!("{head} {{ return vec4f(at, 0.0, 1.0); }}")).is_empty());
     assert_eq!(
-        shader_problems(&theme(&format!("{head} {{ return at; }}"))).len(),
+        shader_problems(&format!("{head} {{ return at; }}")).len(),
         1
     );
 }

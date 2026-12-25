@@ -2,14 +2,15 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use astral_core::render::shader::gl_stages;
+use astral_core::render::shader::{gl, vulkan};
 use astral_core::wire::shader::{self, Painting};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 use jni::sys::jlong;
 
-use super::gles::Canvas;
+use super::gles;
+use super::vulkan_canvas;
 use crate::host::system_actions::identified_view;
 use crate::interface::screen_geometry;
 use crate::launch::activities;
@@ -82,9 +83,37 @@ fn monotonic_ms() -> f64 {
     time.tv_sec as f64 * 1000.0 + time.tv_nsec as f64 / 1_000_000.0
 }
 
+/// What a shader is drawn with: Vulkan, or OpenGL ES where the phone has no Vulkan that works.
+enum Canvas {
+    Vulkan(vulkan_canvas::Canvas),
+    Gles(gles::Canvas),
+}
+
+impl Canvas {
+    fn new(window: &Window, source: &str) -> std::result::Result<Self, String> {
+        let program = vulkan::translated(source)?;
+
+        match vulkan_canvas::Canvas::new(window.pointer, &program) {
+            Ok(canvas) => Ok(Self::Vulkan(canvas)),
+            Err(reason) => {
+                log(&format!("Drawing the shader without Vulkan: {reason}"));
+                let (corners, points) = gl::translated(source)?;
+
+                gles::Canvas::new(window.pointer, &corners, &points).map(Self::Gles)
+            }
+        }
+    }
+
+    fn draw(&mut self, inputs: &[f32]) -> bool {
+        match self {
+            Self::Vulkan(canvas) => canvas.draw(inputs),
+            Self::Gles(canvas) => canvas.draw(inputs),
+        }
+    }
+}
+
 fn paint(window: &Window, painting: &Painting, round: u64) -> std::result::Result<(), String> {
-    let (corners, points) = gl_stages(&painting.source).ok_or("the shader has one half only")?;
-    let canvas = Canvas::new(window.pointer, corners, points)?;
+    let mut canvas = Canvas::new(window, &painting.source)?;
     let mut inputs = painting.inputs.clone();
     let (mut seconds, mut drawn) = (0.0, None);
 
@@ -225,7 +254,7 @@ fn start(env: &mut Env, canvas: &JObject, round: u64) -> Result<()> {
         Ok(()) => {
             let _ = PAINTED.compare_exchange(round, 0, Ordering::AcqRel, Ordering::Acquire);
         }
-        Err(reason) => log(&format!("Failed to draw the theme's shader: {reason}")),
+        Err(reason) => log(&format!("Failed to draw the shader: {reason}")),
     });
 
     Ok(())
@@ -284,7 +313,7 @@ fn look(env: &mut Env, round: u64, looks: u32) -> Result<()> {
     java::on_main_after(env, LOOK_MS, move |env| look(env, round, looks - 1))
 }
 
-/// Draws the theme's shader wherever the wire opens a view for one.
+/// Draws the picked shader wherever the wire opens a view for one.
 pub fn install(env: &mut Env) {
     let Ok(vm) = env.get_java_vm() else {
         return;
@@ -298,9 +327,7 @@ pub fn install(env: &mut Env) {
         .and_then(|posted| posted);
 
         if let Err(error) = outcome {
-            log(&format!(
-                "Failed to look for the theme's shader view: {error}"
-            ));
+            log(&format!("Failed to look for the shader's view: {error}"));
         }
     });
 }

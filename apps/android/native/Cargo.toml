@@ -23,6 +23,11 @@ default-features = false
 [dependencies.astral-core]
 path = "../../../crates/core"
 
+[dependencies.ash]
+version = "0.38"
+default-features = false
+features = ["loaded", "std"]
+
 [dependencies.jni]
 version = "0.22"
 default-features = false

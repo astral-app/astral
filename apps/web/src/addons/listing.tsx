@@ -21,6 +21,7 @@ import {
 	GridIcon,
 	PaletteIcon,
 	PlugIcon,
+	SparkleIcon,
 	SearchIcon,
 	SortIcon,
 	XIcon,
@@ -55,10 +56,11 @@ function chosenSort(choice: SortChoice, searching: boolean): Sort | undefined {
 
 type Creator = { icon: () => JSX.Element; href?: string };
 
-// Each tab's Create button: plugins start from the guide, themes, packs and bundles in addon studio's builders.
+// Each tab's Create button: plugins start from the guide, themes, shaders, packs and bundles in addon studio's builders.
 const creators = {
 	plugins: { icon: () => <PlugIcon /> },
 	themes: { icon: () => <PaletteIcon />, href: '/studio?mode=theme' },
+	shaders: { icon: () => <SparkleIcon />, href: '/studio?mode=shader' },
 	packs: { icon: () => <GridIcon />, href: '/studio?mode=icon-pack' },
 	bundles: { icon: () => <BoxIcon />, href: '/studio?mode=bundle' },
 } satisfies Record<ListingTab, Creator>;

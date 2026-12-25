@@ -30,7 +30,6 @@ scale = 1.05
 | `[background] gradient` | Replaces the stops of Discord's background gradients, which Nitro app themes draw with |
 | `[background] image` | A picture behind the messages of every chat, at `opacity` 0 to 1 |
 | `[living] scene` | A drawing that drifts slowly behind the messages: `aurora`, `waves` or `glow` |
-| `[living] shader` | Your own WGSL shader behind the messages (see below) |
 | `[living] colors` | Up to three colours for it, `["#34D399", "#22D3EE"]` |
 | `[living] speed` | 0.25 to 3, normally 1 |
 | `[living] opacity` | How strong it is, 0 to 1, normally 0.6 |
@@ -39,28 +38,32 @@ scale = 1.05
 
 A living background lies over the theme's own picture. Discord's animation engine moves it. That takes about 7 percent of one core on a phone, so it stands still when nobody has touched the phone for 30 seconds and goes on at the next touch. It also stands still while the chat is closed or Discord is in the background, in Low Power Mode, while the phone is warm and when Reduce Motion is on.
 
-### Your own shader
+## Shaders
 
-Write a `paint` function in WGSL, the language of WebGPU, and astral draws it behind every chat:
+A shader is an addon of its own that moves behind every chat, over any theme. Make one in the studio with **New addon**, then **Shader**. It is a folder with a manifest and `shader.wgsl`, a `paint` function in WGSL, the language of WebGPU:
 
-```toml
-[living]
-scene = "waves"
+```toml title="manifest.toml"
+id = "slow-waves"
+name = "Slow Waves"
+description = "Waves that roll behind your chats."
+version = "0.0.1"
 colors = ["#34D399", "#22D3EE"]
-shader = '''
+speed = 1
+opacity = 0.6
+```
+
+```wgsl title="shader.wgsl"
 fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
     let wave = 0.5 + 0.5 * sin(at.y * size.y / 60.0 + sin(at.x * 4.0 + time) + time);
     return vec4f(mix(theme_color(0), theme_color(1), wave), 0.8);
 }
-'''
 ```
 
 - `at` runs from 0, 0 in the top left corner to 1, 1 in the bottom right one, `size` is the chat's size in pixels and `time` the seconds it has run, times `speed`.
-- `theme_color(0)` and up give the theme's `colors` in turn. Return the colour and how solid it is.
+- `theme_color(0)` and up give the colours in turn. Leave `colors` out and they are the theme's. Return the colour and how solid it is.
 - You can add more functions and constants, up to 16 KB in all. There are no pictures, and nothing about your chats reaches a shader.
-- `scene` stays the fallback for a Discord without shaders.
 
-The studio's phone shows the shader while you type, with the line that is wrong when it does not compile. On a phone the reason is in astral's log. It is drawn 30 times a second and rests at the same times as the other living backgrounds; keep it simple, since it covers the whole chat.
+The studio's phone draws the shader while you type and marks the line that is wrong when it does not compile. On a phone the reason is in astral's log. It is drawn 30 times a second and rests at the same times as living backgrounds; keep it simple, since it covers the whole chat.
 
 astral applies all of it before Discord's host decodes each screen, so Discord draws its own views with the theme.
 

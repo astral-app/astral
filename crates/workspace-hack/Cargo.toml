@@ -166,6 +166,7 @@ zerovec = { version = "0.11", default-features = false, features = ["alloc", "de
 zlib-rs = { version = "0.6" }
 
 [target.x86_64-unknown-linux-gnu.dependencies]
+ash = { version = "0.38" }
 half = { version = "2", features = ["num-traits"] }
 libc = { version = "0.2", features = ["extra_traits"] }
 mio = { version = "1", features = ["net", "os-ext"] }
@@ -188,7 +189,7 @@ errno = { version = "0.3" }
 half = { version = "2", features = ["num-traits"] }
 libc = { version = "0.2", features = ["extra_traits"] }
 mio = { version = "1", features = ["net", "os-ext"] }
-naga = { version = "31", features = ["glsl-out", "msl-out", "wgsl-in"] }
+naga = { version = "31", features = ["glsl-out", "msl-out", "spv-out", "wgsl-in"] }
 naga-types = { version = "31", default-features = false, features = ["std"] }
 num-traits = { version = "0.2", default-features = false, features = ["libm"] }
 objc2 = { version = "0.6" }

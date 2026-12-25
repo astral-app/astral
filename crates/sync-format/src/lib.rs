@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 8] = [
     "plugins",
     "themes",
     "icon-packs",
     "emoji-packs",
     "font-packs",
     "sound-packs",
+    "shaders",
     BUNDLES,
 ];
 
@@ -44,13 +45,14 @@ pub const DEVICE_KEYS: [&str; 18] = [
 ];
 
 /// Settings that travel as the applied addon of a kind, so they never sync as plain settings too.
-pub const APPLIED_KEYS: [&str; 6] = [
+pub const APPLIED_KEYS: [&str; 7] = [
     "icon",
     "theme",
     "icon-pack",
     "emoji-pack",
     "font-pack",
     SOUND_PACK_KEY,
+    "shader",
 ];
 
 const SOUND_PACK_KEY: &str = "sound-pack";

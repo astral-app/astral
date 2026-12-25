@@ -50,42 +50,49 @@ const STRIPES: &str = "fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
     return vec4f(mix(theme_color(0), theme_color(1), wave), 0.8);
 }";
 
-#[test]
-fn a_theme_can_bring_its_own_shader() {
-    let drawn = painting(&styled(
-        &json!({ "shader": STRIPES, "colors": ["#FF0000", "#0000FF"], "speed": 2 }),
-    ))
-    .expect("a shader")
-    .expect("it compiles");
-
-    assert_eq!(drawn.speed, 2.0);
-    assert_eq!(&drawn.inputs[..8], [0.0, 2.0, 2.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
-    assert_eq!(drawn.inputs.len(), 20);
-    assert!(drawn.source.contains("#include <metal_stdlib>"));
-    assert!(drawn.source.contains("vs_main(") && drawn.source.contains("fs_main("));
-    assert!(drawn.source.contains("[[buffer(0)]]") && !drawn.source.contains("fake"));
-    assert!(painting(&styled(&json!({ "scene": "aurora" }))).is_none());
+fn shader(source: &str) -> Value {
+    json!({ "id": "stripes", "source": source })
 }
 
 #[test]
-fn a_shader_becomes_two_programs_for_android() {
+fn a_shader_brings_its_own_colors_or_takes_the_themes() {
+    let mut stripes = shader(STRIPES);
+    stripes["speed"] = json!(2);
+    let theme = styled(&json!({ "colors": ["#00FF00"] }));
+    let borrowed = painting(&stripes, &theme).expect("it compiles");
+
+    assert_eq!(borrowed.speed, 2.0);
+    assert_eq!(
+        &borrowed.inputs[..8],
+        [0.0, 1.0, 2.0, 0.0, 0.0, 1.0, 0.0, 1.0]
+    );
+
+    stripes["colors"] = json!(["#FF0000", "#0000FF"]);
+    let own = painting(&stripes, &theme).expect("it compiles");
+
+    assert_eq!(&own.inputs[..8], [0.0, 2.0, 2.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(own.inputs.len(), 20);
+    assert!(own.source.contains("#include <metal_stdlib>"));
+    assert!(own.source.contains("vs_main(") && own.source.contains("fs_main("));
+    assert!(own.source.contains("[[buffer(0)]]") && !own.source.contains("fake"));
+}
+
+#[test]
+fn a_shader_is_translated_for_both_graphics_libraries_of_android() {
     let whole = astral_core::render::shader::framed(STRIPES).expect("a shader");
-    let translated = astral_core::render::shader::gl::translated(&whole).expect("OpenGL ES");
-    let (corners, points) =
-        astral_core::render::shader::gl_stages(&translated).expect("two programs");
+    let (corners, points) = astral_core::render::shader::gl::translated(&whole).expect("OpenGL ES");
+    let vulkan = astral_core::render::shader::vulkan::translated(&whole).expect("Vulkan");
 
     assert!(corners.starts_with("#version 300 es") && corners.contains("gl_VertexID"));
     assert!(points.starts_with("#version 300 es") && points.contains("uniform"));
     assert!(points.contains("vec4 paint("));
-    assert!(astral_core::render::shader::gl_stages("one program").is_none());
+    assert_eq!(vulkan.first(), Some(&0x0723_0203));
 }
 
 #[test]
 fn a_broken_shader_says_which_line_is_wrong() {
-    let reason = |shader: &str| {
-        painting(&styled(&json!({ "shader": shader })))
-            .expect("a shader")
-            .expect_err("it does not compile")
+    let reason = |source: &str| {
+        painting(&shader(source), &styled(&json!({}))).expect_err("it does not compile")
     };
 
     assert!(reason(&STRIPES.replace("time);", "tide);")).starts_with("line 2: "));

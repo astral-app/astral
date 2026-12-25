@@ -36,6 +36,7 @@ import { takeReturnedToken } from './publish/github-sign-in';
 import { FontPackBuilder } from './builders/font-pack-builder';
 import { PREVIEW_FAMILY, packFaces } from './builders/font-pack';
 import { engine, onEngineReplaced } from './engine/engine';
+import { ShaderBuilder } from './builders/shader-builder';
 import { SoundPackBuilder } from './builders/sound-pack-builder';
 import { IconPackBuilder } from './builders/icon-pack-builder';
 import { HistoryDialog } from './workspace/history-dialog';
@@ -184,7 +185,11 @@ export function StudioApp() {
 		(crowd) => history.replaceState(history.state, '', withCrowd(location.href, crowd)),
 	);
 	createEffect(
-		() => ({ theme: scrubbedTheme() ?? studio.themeSource, emoji: studio.emojiImages }),
+		() => ({
+			theme: scrubbedTheme() ?? studio.themeSource,
+			shader: studio.shaderLook,
+			emoji: studio.emojiImages,
+		}),
 		(look) => session.control.wear(look),
 	);
 	createEffect(
@@ -835,6 +840,11 @@ export function StudioApp() {
 							<Match when={studio.mode === 'sound-pack'}>
 								<div class='pane builder'>
 									<SoundPackBuilder pack={studio.soundPack} />
+								</div>
+							</Match>
+							<Match when={studio.mode === 'shader'}>
+								<div class='pane builder'>
+									<ShaderBuilder shader={studio.shader} />
 								</div>
 							</Match>
 							<Match when={studio.mode === 'bundle'}>

@@ -18,13 +18,14 @@ const THEMES: &str = "themes";
 const OWN_THEMES: &str = "own_themes";
 const ASK_PERMISSIONS: &str = "ask-permissions";
 
-pub const KINDS: [(&str, &str); 7] = [
+pub const KINDS: [(&str, &str); 8] = [
     ("plugin", "plugins"),
     ("theme", "themes"),
     ("icon-pack", "icon-packs"),
     ("emoji-pack", "emoji-packs"),
     ("font-pack", "font-packs"),
     ("sound-pack", "sound-packs"),
+    ("shader", "shaders"),
     ("bundle", "bundles"),
 ];
 

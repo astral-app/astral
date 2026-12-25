@@ -27,12 +27,13 @@ const OPEN: &str = "open:";
 const SHOWN_PER_SECTION: usize = 8;
 const DECLARED_ROUTES: [&str; 2] = [super::GENERAL, "updates"];
 
-const PACKS: [(&str, &str, &str); 6] = [
+const PACKS: [(&str, &str, &str); 7] = [
     ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
     ("icon_packs", "ASTRAL_ICON_PACKS", "ImageIcon"),
     ("emoji_packs", "ASTRAL_EMOJI_PACKS", "ReactionIcon"),
     ("font_packs", "ASTRAL_FONTS", "LettersIcon"),
     ("sound_packs", "ASTRAL_SOUNDS", "MusicIcon"),
+    ("shaders", "ASTRAL_SHADERS", "SparklesIcon"),
     ("bundles", "ASTRAL_BUNDLES", "MagicWandIcon"),
 ];
 

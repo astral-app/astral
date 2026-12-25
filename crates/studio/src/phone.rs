@@ -299,10 +299,12 @@ pub fn complete(answer: &Value) -> Result<(), String> {
 #[derive(Deserialize)]
 pub struct Style {
     theme: String,
+    shader: String,
     emoji: String,
 }
 
 pub fn style(style: &Style) -> Result<(), String> {
+    astral_core::app::living::try_on(serde_json::from_str(&style.shader).ok());
     super::apply_screen_theme(&style.theme);
     super::apply_screen_emoji(&style.emoji);
 

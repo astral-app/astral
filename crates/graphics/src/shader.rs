@@ -57,10 +57,14 @@ pub fn compiled(paint: &str) -> Result<String, String> {
     framed(paint)
 }
 
-/// The shader as this phone draws it: Metal on iPhones, OpenGL ES on Android, WGSL in the studio.
+/// The shader as this phone keeps it: Metal on iPhones, WGSL on Android, whose drawing translates it for the
+/// graphics library it found, and in the studio.
 #[cfg(target_os = "android")]
 pub fn compiled(paint: &str) -> Result<String, String> {
-    gl::translated(&framed(paint)?)
+    let whole = framed(paint)?;
+    checked::checked(&whole)?;
+
+    Ok(whole)
 }
 
 /// The shader as this phone draws it: Metal on iPhones, OpenGL ES on Android, WGSL in the studio.
@@ -68,13 +72,6 @@ pub fn compiled(paint: &str) -> Result<String, String> {
 pub fn compiled(paint: &str) -> Result<String, String> {
     metal::translated(&framed(paint)?)
 }
-
-/// The two OpenGL ES programs in a compiled shader, for the corners and for the points between them.
-pub fn gl_stages(compiled: &str) -> Option<(&str, &str)> {
-    compiled.split_once(STAGES_APART)
-}
-
-const STAGES_APART: char = '\u{0}';
 
 #[cfg(not(target_family = "wasm"))]
 mod checked {
@@ -155,13 +152,38 @@ pub mod gl {
         Ok(text)
     }
 
-    /// Both programs of a WGSL shader in OpenGL ES 3.0, one after the other.
-    pub fn translated(source: &str) -> Result<String, String> {
+    /// The programs of a WGSL shader in OpenGL ES 3.0, for the corners and for the points between them.
+    pub fn translated(source: &str) -> Result<(String, String), String> {
         let (module, info) = checked(source)?;
         let corners = stage(&module, &info, ShaderStage::Vertex, "vs_main")?;
         let points = stage(&module, &info, ShaderStage::Fragment, "fs_main")?;
 
-        Ok(format!("{corners}{}{points}", super::STAGES_APART))
+        Ok((corners, points))
+    }
+}
+
+#[cfg(not(any(target_os = "ios", target_family = "wasm")))]
+pub mod vulkan {
+    use naga::back::spv::{Options, WriterFlags, write_vec};
+    use naga::proc::{BoundsCheckPolicies, BoundsCheckPolicy};
+
+    use super::checked::{checked, reasons};
+
+    /// A WGSL shader in SPIR-V for Vulkan, with both of its entry points.
+    pub fn translated(source: &str) -> Result<Vec<u32>, String> {
+        let (module, info) = checked(source)?;
+        let options = Options {
+            flags: WriterFlags::ADJUST_COORDINATE_SPACE,
+            bounds_check_policies: BoundsCheckPolicies {
+                index: BoundsCheckPolicy::Restrict,
+                buffer: BoundsCheckPolicy::Restrict,
+                ..BoundsCheckPolicies::default()
+            },
+            force_loop_bounding: true,
+            ..Options::default()
+        };
+
+        write_vec(&module, &info, &options, None).map_err(|error| reasons(&error))
     }
 }
 
