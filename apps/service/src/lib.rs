@@ -4,6 +4,7 @@ pub mod addon_pictures;
 pub mod api;
 pub mod badges;
 mod edge_cache;
+pub mod eta;
 mod favicon;
 pub mod gateway;
 pub mod github_account;
