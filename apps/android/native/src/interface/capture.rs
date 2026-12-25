@@ -10,6 +10,7 @@ use jni::errors::Result;
 use jni::objects::{JByteArray, JObject, JValue};
 
 use crate::runtime::bridge::log;
+
 use crate::{
     host::content, host::intents, interface::dialogs, launch::activities, runtime::bitmaps,
     runtime::java,
@@ -366,6 +367,7 @@ pub fn pick_photo(env: &mut Env, request: u64, max_side: i64) -> Result<()> {
 
 pub fn library_result(env: &mut Env, activity: &JObject, picked: Option<&JObject>) -> Result<()> {
     let taken = current().take_if(|capture| matches!(capture.stage, Stage::Library { .. }));
+
     let Some(Capture {
         request,
         stage: Stage::Library { max_side },
@@ -373,10 +375,12 @@ pub fn library_result(env: &mut Env, activity: &JObject, picked: Option<&JObject
     else {
         return Ok(());
     };
+
     let Some(uri) = picked else {
         fail(request, "cancelled");
         return Ok(());
     };
+
     let resolver = content::resolver(env, activity)?;
     let resolver = java::keep(env, resolver)?;
     let uri = java::keep(env, uri)?;
@@ -410,6 +414,7 @@ fn deliver(request: u64, photo: core::result::Result<&Photo, &str>) {
 
 pub fn camera_result(env: &mut Env, activity: &JObject, result: i32) -> Result<()> {
     let taken = current().take_if(|capture| matches!(capture.stage, Stage::Camera { .. }));
+
     let Some(Capture {
         request,
         stage: Stage::Camera { uri, max_side },
@@ -417,6 +422,7 @@ pub fn camera_result(env: &mut Env, activity: &JObject, result: i32) -> Result<(
     else {
         return Ok(());
     };
+
     let resolver = content::resolver(env, activity)?;
     let resolver = java::keep(env, resolver)?;
     let vm = env.get_java_vm()?;
@@ -432,6 +438,7 @@ pub fn camera_result(env: &mut Env, activity: &JObject, result: i32) -> Result<(
             } else {
                 Err("cancelled")
             };
+
             delete(env, resolver.as_obj(), uri.as_obj());
             deliver(request, photo.as_ref().map_err(|reason| *reason));
         });
@@ -554,9 +561,11 @@ fn read_photo(
     let stream = open_stream(env, resolver, uri)?;
     let bytes = content::read_stream(env, &stream)?;
     let degrees = java::attempt(env, |env| turned_degrees(env, resolver, uri)).unwrap_or(0.0);
+
     let Some(bitmap) = bitmaps::decode_scaled(env, &bytes, max_side.saturating_mul(2))? else {
         return Ok(None);
     };
+
     let bitmap = upright(env, &bitmap, degrees, max_side)?;
     let (width, height) = sides(env, &bitmap)?;
     let output = env.new_object(
@@ -717,6 +726,7 @@ fn start_recording(env: &mut Env, activity: &JObject, request: u64, seconds: u64
             &[],
         )?
         .l()?;
+
     let stage = Stage::Recording {
         recorder: java::keep(env, recorder)?,
         dialog: java::keep(env, dialog)?,
@@ -724,6 +734,7 @@ fn start_recording(env: &mut Env, activity: &JObject, request: u64, seconds: u64
         started: Instant::now(),
         seconds,
     };
+
     *current() = Some(Capture { request, stage });
 
     tick(env, request)
@@ -744,6 +755,7 @@ fn tick(env: &mut Env, request: u64) -> Result<()> {
             }) if *held == request => Some((dialog.clone(), started.elapsed().as_secs(), *seconds)),
             _ => None,
         };
+
         let Some((dialog, elapsed, seconds)) = shown else {
             return Ok(());
         };
@@ -769,6 +781,7 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
     let Some(capture) = take(request) else {
         return;
     };
+
     let Stage::Recording {
         recorder,
         dialog,
@@ -779,6 +792,7 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
     else {
         return;
     };
+
     let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     let stopped = java::attempt(env, |env| {
         env.call_method(
@@ -809,6 +823,7 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
     std::thread::spawn(move || {
         let data = std::fs::read(&file);
         let _ = std::fs::remove_file(&file);
+
         let outcome = match &data {
             _ if !keep => Err("cancelled"),
             Ok(data) if stopped => Ok(Captured {
@@ -820,6 +835,7 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
             }),
             _ => Err("unavailable"),
         };
+
         app::complete_capture(request, outcome);
     });
 }

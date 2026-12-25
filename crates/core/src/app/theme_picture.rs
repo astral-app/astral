@@ -114,6 +114,7 @@ fn keep(current: &App, bytes: &[u8]) -> bool {
     }
 
     let name = generated_images::name_of(bytes);
+
     let Some(field) = theme_editor::field(FIELD) else {
         return false;
     };
