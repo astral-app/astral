@@ -28,7 +28,6 @@ local fn allow_me(permission)
 end
 
 allow_me(MANAGE_MESSAGES)
-phone.send("start the cooldown")
 local moderating = phone.send("managing messages is not enough")
 assert(moderating:held(), "managing messages no longer skips slowmode")
 phone.press("Cancel")
