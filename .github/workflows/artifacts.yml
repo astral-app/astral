@@ -4,15 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       android_channel:
-        description: Discord APK channel to patch (Phoenix ships in alpha first)
+        description: Discord APK channel to patch; pinned is the last alpha that passed the compatibility scan
         type: choice
-        options: [alpha, beta, stable]
-        default: alpha
+        options: [pinned, alpha, beta, stable]
+        default: pinned
   workflow_call:
     inputs:
       android_channel:
         type: string
-        default: alpha
+        default: pinned
       package_suffix:
         type: string
         default: ""
@@ -250,7 +250,7 @@ jobs:
         shell: bash
     timeout-minutes: 60
     env:
-      CHANNEL: ${{ inputs.android_channel || 'alpha' }}
+      CHANNEL: ${{ inputs.android_channel || 'pinned' }}
       ASTRAL_APK_CACHE: discord-apks
       RUSTFLAGS: -Zthreads=8
 
@@ -272,7 +272,7 @@ jobs:
           commit: ${{ inputs.commit || github.sha }}
           token: ${{ github.token }}
 
-      - name: Look up the newest Discord APK version
+      - name: Look up the Discord APK version
         id: discord-android
         run: echo "code=$(astral android version --channel "$CHANNEL")" >> "$GITHUB_OUTPUT"
 

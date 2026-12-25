@@ -309,7 +309,7 @@ pub fn rules() -> Vec<Rule> {
                     &["packages/addons/plugins/", "packages/catalog/", "keys/"],
                 )
             },
-            |_, _| test::test_signatures(),
+            |_, _| astral_tools_build::signing::verify_all(),
         ),
     ]
 }

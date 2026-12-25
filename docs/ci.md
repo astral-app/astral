@@ -8,6 +8,8 @@
 
 A push to `main` starts its beta right away, next to CI, unless the last beta is under an hour old. `release.yml` tags that exact commit and opens a draft release, the iOS, Android and tools jobs add their own files to the draft, and `tested` waits for the commit's CI. Only then does `publish` attest the files and make the draft public. When CI or a build fails, `discard` deletes the draft and its tag. The hourly schedule releases the newest commit on `main` whose CI passed.
 
+A merge that changes an addon leaves it unsigned for a few minutes. The Rust tests sign their own copies with a test key, so such a commit still passes, but `beta.yml` runs `astral sign --check` first and never ships it. The Catalog workflow signs the addons, checks every signature, pushes the commit, and starts CI and the beta for it. That CI run compares with the newest commit that passed, so it builds the phone apps whenever one of them changed since.
+
 `publish` runs on GitHub: it only moves files, and the homelab's upload took 383 to 565 s where GitHub took 194 s. The homelab does the compiling.
 
 ## Runners
@@ -57,6 +59,10 @@ A beta's phone builds keep no build cache. Three warm builds took as long as col
 `android-core` builds the native library for `arm64-v8a` only and packages it into `astral-module-android` in the same job. GitHub never builds x86_64; `astral android-core --abi x86_64` still builds it locally.
 
 Linker flags for the library belong in `apps/android/native/build.rs`. In `RUSTFLAGS` they are part of every crate's cache key: one new linker flag there made every CI run compile all 380 crates again, four minutes each, until the cache got a new name.
+
+## Discord builds for releases
+
+Releases patch the last Discord build that passed astral's compatibility scan, not the newest upload. `packages/release/discord-ios.toml` names the iPhone build and `discord-pin.yml` moves it. `packages/release/discord-android.toml` names the Android build; the compatibility scan moves it with `astral android pin` when a newer alpha is supported, and `astral android download --channel pinned` downloads it. To ship a build the scan refused, edit `version` by hand. The scan never moves it back. Android refuses to install an older Discord over a newer one, so a lower number only helps new installs until the next build passes.
 
 ## Release natives
 

@@ -586,6 +586,27 @@ pub fn verify_catalog(key: &VerifyingKey) -> Result<(), String> {
     crate::transparency::verify_current()
 }
 
+/// Checks every addon, its compiled code and the catalog against the release key.
+pub fn verify_all() -> Result<(), String> {
+    let key = public_key()?;
+    let folders = repo::plugin_folders()?;
+
+    for folder in &folders {
+        verify_plugin(folder, &key)?;
+        verify_bytecode(folder)?;
+    }
+
+    for folder in repo::internal_plugin_folders()? {
+        verify_bytecode(&folder)?;
+    }
+
+    for folder in repo::pack_folders()? {
+        verify_pack(&folder, &key)?;
+    }
+
+    verify_catalog(&key)
+}
+
 pub fn default_signing_key() -> String {
     let configured = environment("ASTRAL_SIGNING_KEY_FILE");
 

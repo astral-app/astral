@@ -260,7 +260,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "sign",
-        "sign [--key <pem>] [--changed]",
+        "sign [--key <pem>] [--changed] | --check",
         previous_versions::sign,
     ),
     (
