@@ -15,6 +15,7 @@ sources=(
 	apps/web/deploy/simulator.sh
 	apps/web/public/discord-fonts
 	apps/web/public/discord-icons
+	apps/web/src/studio/discord-data
 	crates/tools-build/src/wasm_glue.rs
 	crates/tools-checks/src/icon_pack.rs
 	crates/tools-checks/src/studio.rs

@@ -24,21 +24,16 @@ use astral_core::plugins::marketplace::{
 };
 
 use astral_core::settings::pages::{action, model};
-use astral_core::support::base64::encode_base64;
 use astral_core::support::bridge::AstralRustString;
 use astral_core::support::crypto::{hex, sha256};
-use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 
+use crate::support::signing::{public_key, sign_listed};
 use crate::support::{changed, configure_pages, on_page, reset_pages, work, write};
 
 const MANIFEST: &str = "id = \"campfire\"\nname = \"Campfire\"\nversion = \"0.0.1\"\n";
 const THEME: &str = "id = \"campfire\"\nname = \"Campfire\"\n[colors]\nFF5865F2 = \"FFF97316\"\n";
 const WAIT: Duration = Duration::from_secs(10);
-
-fn key() -> SigningKey {
-    SigningKey::from_bytes(&[7; 32])
-}
 
 fn publish(folder: &Path, files: &[(&str, &str)]) {
     let _ = std::fs::remove_dir_all(folder);
@@ -46,23 +41,10 @@ fn publish(folder: &Path, files: &[(&str, &str)]) {
 
     for (relative, text) in files {
         write(&folder.join(relative), text);
-        digests.insert(*relative, hex(&sha256(text.as_bytes())));
+        digests.insert((*relative).to_owned(), hex(&sha256(text.as_bytes())));
     }
 
-    let listed: String = digests
-        .iter()
-        .map(|(relative, digest)| format!("{relative} {digest}\n"))
-        .collect();
-    let message = format!("astral-plugin-v2\n{listed}");
-    let signature = encode_base64(&key().sign(message.as_bytes()).to_bytes());
-    let table: String = digests
-        .iter()
-        .map(|(relative, digest)| format!("\"{relative}\" = \"{digest}\"\n"))
-        .collect();
-    write(
-        &folder.join("signature"),
-        &format!("signature = \"{signature}\"\n\n[files]\n{table}"),
-    );
+    sign_listed(folder, &digests);
 }
 
 unsafe fn no_network(
@@ -109,7 +91,7 @@ impl Phone {
             recovering: false,
             environment: Value::Null,
         });
-        let public = encode_base64(&key().verifying_key().to_bytes());
+        let public = public_key();
 
         unsafe {
             astral_marketplace_configure(
