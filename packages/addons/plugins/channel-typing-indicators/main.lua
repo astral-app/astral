@@ -1,6 +1,7 @@
 local t = astral.i18n.t
 
 local TYPING_MS = 10000
+local EXPIRY_SLACK_MS = 100
 local DOTS = 0xFF949BA4
 local MAX_AVATARS = 3
 local AVATAR_SIZE = 16
@@ -37,9 +38,7 @@ end
 local fn typers(channel, now)
 	local users = {}
 	for user, until_ms in typing[channel] or {} do
-		if until_ms <= now then
-			typing[channel][user] = nil
-		elseif not hidden_user(user) then
+		if until_ms > now and not hidden_user(user) then
 			users[#users + 1] = user
 		end
 	end
@@ -47,14 +46,42 @@ local fn typers(channel, now)
 	return users
 end
 
-local fn schedule_expiry()
-	if expiry_timer then
-		astral.time.cancel(expiry_timer)
+local schedule_expiry
+
+local fn expire()
+	local now = astral.time.now_ms()
+	expiry_timer = nil
+	for channel, users in typing do
+		local stopped = false
+		for user, until_ms in users do
+			if until_ms <= now then
+				users[user] = nil
+				stopped = true
+			end
+		end
+		if next(users) == nil then
+			typing[channel] = nil
+		end
+		if stopped then
+			astral.ui.refresh({ channel = channel })
+		end
 	end
-	expiry_timer = astral.time.after(TYPING_MS + 100, fn()
-		expiry_timer = nil
-		astral.ui.refresh()
-	end)
+	schedule_expiry()
+end
+
+fn schedule_expiry()
+	if expiry_timer then
+		return
+	end
+	local soonest
+	for _, users in typing do
+		for _, until_ms in users do
+			soonest = math.min(soonest or until_ms, until_ms)
+		end
+	end
+	if soonest then
+		expiry_timer = astral.time.after(math.max(soonest - astral.time.now_ms(), 0) + EXPIRY_SLACK_MS, expire)
+	end
 end
 
 local fn avatar_url(id)
