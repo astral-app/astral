@@ -1,8 +1,10 @@
+import type * as LintFlowText from './lint-flow-text.gen';
+
 export type Branch = { label: string; block: string; end: number; inputs: Array<Input>; condition: FieldView | null; steps: Array<Step> };
 
 export type Choice = { label: string; code: string };
 
-export type FieldView = { pointer: string; label: string; control: string; text: string; code: string; note: string; choices: Array<Choice>; fields: Array<FieldView>; missing: Array<Missing>; removable: boolean };
+export type FieldView = { pointer: string; label: string; control: string; text: string; parts: Array<LintFlowText.TextPart>; code: string; note: string; choices: Array<Choice>; fields: Array<FieldView>; missing: Array<Missing>; removable: boolean };
 
 export type Flow = { lanes: Array<Lane> };
 

@@ -21,7 +21,7 @@ import {
 	indentService,
 	indentUnit,
 } from '@codemirror/language';
-import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import { lintGutter, setDiagnostics, type Action, type Diagnostic } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import {
 	Compartment,
@@ -56,7 +56,7 @@ import { KEYS, type Hotkey } from '~/studio/keys';
 
 import { EditorMenu } from './context-menu';
 import { intellisense } from './intellisense';
-import { fixesFor, isLua, languageServerFeatures } from './language-server';
+import { applyFix, isLua, languageServerFeatures } from './language-server';
 import { navigationPanel } from './navigation-panel';
 import { liveValues, setLiveValues } from './live-values';
 import { DECREASE_INDENT, INCREASE_INDENT, pluto } from './language';
@@ -263,6 +263,13 @@ const heatGutter = gutter({
 		),
 });
 
+function actionsFor({ message, fixes = [] }: Problem): Action[] {
+	return fixes.map((name) => ({
+		name,
+		apply: (view, from, to) => applyFix(view, { from, to, message }, name),
+	}));
+}
+
 function diagnostics(view: EditorView, problems: readonly Problem[]): Diagnostic[] {
 	const { state } = view;
 	const isFixable = isLua(view);
@@ -289,7 +296,7 @@ function diagnostics(view: EditorView, problems: readonly Problem[]): Diagnostic
 		};
 
 		return isFixable && problem.severity !== 'info'
-			? { ...diagnostic, actions: fixesFor(view, diagnostic) }
+			? { ...diagnostic, actions: actionsFor(problem) }
 			: diagnostic;
 	});
 }

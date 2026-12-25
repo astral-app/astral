@@ -2,11 +2,10 @@ import type { JsonObject, JsonValue } from '~/json';
 
 import { compiledEngine } from './compiled-engine';
 import { measureInFont } from './phone-ruler';
-import { createPluto } from './pluto';
+import { createPluto, toolText, type Pluto } from './pluto';
+import { ReliableEngine } from './reliable';
 
 const { module: engineModule } = await compiledEngine();
-
-let printed: string[] = [];
 
 function answer(question: JsonValue): JsonValue {
 	const asked = question as JsonObject;
@@ -16,21 +15,40 @@ function answer(question: JsonValue): JsonValue {
 		: null;
 }
 
-export const engine = await createPluto(
-	engineModule,
-	(line) => printed.push(line),
-	undefined,
-	answer,
+const running = new ReliableEngine(
+	(print) => createPluto(engineModule, print, undefined, answer),
+	() => undefined,
 );
 
+await running.start();
+
+/** The page's engine. A call that crashes it is repeated in a fresh one, and throws an EngineCrash if that crashes too. */
+export const engine: Pick<Pluto, 'test' | 'tool' | 'reply'> = {
+	test: (harness, source) =>
+		running.run(
+			'test',
+			() => source,
+			(pluto) => pluto.test(harness, source),
+		),
+	tool: (name, input) =>
+		running.run(
+			name,
+			() => toolText(input),
+			(pluto) => pluto.tool(name, input),
+		),
+	reply: (name, input) =>
+		running.run(
+			name,
+			() => input,
+			(pluto) => pluto.reply(name, input),
+		),
+};
+
 /**
- * Takes the lines the engine printed since the last call.
- * @returns The lines.
+ * Tells a fresh engine what the crashed one knew.
+ * @param restore Runs each time the engine was replaced.
+ * @returns Stops it.
  */
-export function takePrinted(): string[] {
-	const lines = printed;
-
-	printed = [];
-
-	return lines;
+export function onEngineReplaced(restore: () => void): () => void {
+	return running.onReplaced(restore);
 }

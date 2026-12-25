@@ -5,6 +5,7 @@ import type {
 	Group as PaletteGroup,
 	Item as PaletteItem,
 } from '~/studio/engine/rust/lint-flow-palette.gen';
+import type { TextPart } from '~/studio/engine/rust/lint-flow-text.gen';
 
 export type { Choice, Edit, Input, PaletteGroup, PaletteItem, ScopeValue };
 
@@ -37,6 +38,7 @@ export type FieldView = {
 	label: string;
 	control: Control;
 	text: string;
+	parts: TextPart[];
 	code: string;
 	note: string;
 	choices: Choice[];

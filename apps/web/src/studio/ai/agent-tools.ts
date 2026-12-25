@@ -31,7 +31,14 @@ export type ModelContext = {
 /** What the tools reach: the open plugin and its simulated phone, and nothing that publishes or sends. */
 export type AgentSession = Pick<
 	Session,
-	'coEditing' | 'entries' | 'files' | 'hotReloading' | 'problems' | 'runSource' | 'source'
+	| 'checked'
+	| 'coEditing'
+	| 'entries'
+	| 'files'
+	| 'hotReloading'
+	| 'problems'
+	| 'runSource'
+	| 'source'
 > & { control: Pick<Session['control'], 'addonId' | 'notes' | 'phone' | 'problem'> };
 
 type RunTests = (files: PluginFiles) => Promise<TestResult[]>;
@@ -196,6 +203,7 @@ export function agentTools(session: AgentSession, test: RunTests = runTests): Ag
 
 				await session.runSource(path === MAIN_FILE ? source : session.source);
 				await wait(SETTLE_MS);
+				await session.checked;
 
 				return runReport(
 					session.problems,

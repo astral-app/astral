@@ -452,13 +452,11 @@ jobs:
               ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
               ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
 
-          - name: Compare the studio with the recorded phone
+          - name: Compare the studio with the recorded phone, then work through its lessons
             if: runner.environment == 'self-hosted'
-            run: astral parity
-
-          - name: Work through the studio's lessons
-            if: runner.environment == 'self-hosted'
-            run: astral studio lessons
+            run: |
+              astral parity
+              astral studio lessons
 
       - name: Archive the affected tests
         id: archive

@@ -95,6 +95,7 @@ mod studio_lessons;
 mod studio_screenshot;
 mod support;
 mod symbols;
+mod toml_update;
 mod toolchain;
 mod tools;
 mod typeface;

@@ -1,14 +1,28 @@
-import type { JsonObject, JsonValue } from '~/json';
+import type { JsonObject } from '~/json';
 
-import { engine, takePrinted } from './engine';
+import type { LspMessage } from './checking';
+import { engine } from './engine';
 import type { StageCost } from './rust/lint-costs.gen';
 import type { Line as DiffLine } from './rust/lint-diff.gen';
-import type { SyncStep } from './rust/lint-repo-sync.gen';
+import type { SyncState, SyncStep } from './rust/lint-repo-sync.gen';
+import type { ManifestChange } from './rust/lint-toml-update.gen';
+import type { Sound } from './rust/sounds.gen';
+import type { Style as SoundStyle } from './rust/sounds-styles.gen';
 import type { SignatureMessage } from './rust/studio-addon-signing.gen';
 import type { SelectorCalls } from './rust/studio-selector.gen';
 import type { RecordedTap } from './rust/studio-tap-macro.gen';
 
-export type { DiffLine, RecordedTap, SelectorCalls, SignatureMessage, StageCost, SyncStep };
+export type {
+	DiffLine,
+	ManifestChange,
+	RecordedTap,
+	SelectorCalls,
+	SignatureMessage,
+	Sound,
+	SoundStyle,
+	StageCost,
+	SyncStep,
+};
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -18,6 +32,7 @@ export type Problem = {
 	length?: number;
 	severity: Severity;
 	message: string;
+	fixes?: string[];
 };
 
 export type ApiEntry = {
@@ -30,13 +45,6 @@ export type ApiEntry = {
 // Parsed TOML is open-ended: themes and manifests carry whatever keys their author wrote.
 // oxlint-disable-next-line oxc-config/no-unsafe-dictionary-type
 export type TomlTable = Record<string, unknown>;
-
-export type LintOptions = {
-	entries?: Map<string, ApiEntry>;
-	literals?: EnumLiteral[];
-	warnings?: string[];
-	error?: string | null;
-};
 
 /**
  * Formats Pluto source the way astral's formatter does.
@@ -119,26 +127,6 @@ export function outline(source: string): OutlineSymbol[] {
 }
 
 /**
- * Lints Pluto source against the SDK.
- * @param source The source.
- * @param options Known API entries, Pluto warnings and the run's error.
- * @returns The problems found.
- */
-export function lint(source: string, options: LintOptions): Problem[] {
-	const known = options.entries
-		? [...options.entries.values()].map((entry): [string, string] => [entry.path, entry.kind])
-		: null;
-
-	return engine.tool('lint', {
-		source,
-		entries: known,
-		literals: options.literals ?? [],
-		warnings: options.warnings ?? [],
-		error: options.error ?? null,
-	});
-}
-
-/**
  * Writes the `ui.patch` and `ui.insert` calls that target a node, cut before the parts that change per item.
  * @param id The node's accessibility id.
  * @param kind The node's type.
@@ -216,11 +204,30 @@ export function gitBlobId(text: string): string {
 
 /**
  * Which way a file syncs, from the blob id both sides last agreed on.
- * @param state The last synced blob id, the local text and the remote blob id.
+ * @param state The remote's blob id after the last sync and the local text's when it differs, the local text now and the remote's blob id now.
  * @returns Whether the sides already match, which side moved, or that both did.
  */
-export function syncPlan(state: { base?: string; local: string; remote?: string }): SyncStep {
+export function syncPlan(state: SyncState): SyncStep {
 	return engine.tool('sync_plan', state);
+}
+
+/**
+ * A plugin's manifest with only what its code outgrew changed.
+ * @param change The manifest, a new name, and the API version and permissions the code needs.
+ * @returns The manifest text. Throws when it doesn't parse.
+ */
+export function updatedManifest(change: ManifestChange): string {
+	return engine.tool('manifest_update', change);
+}
+
+/**
+ * A theme's file with only the values that differ from the studio's copy changed.
+ * @param theirs The file.
+ * @param ours The studio's copy.
+ * @returns The file's new text. Throws when it doesn't parse.
+ */
+export function updatedTheme(theirs: string, ours: string): string {
+	return engine.tool('theme_update', [theirs, ours]);
 }
 
 /**
@@ -232,55 +239,31 @@ export function tapMacro(taps: RecordedTap[]): string {
 	return engine.tool('tap_macro', taps);
 }
 
-export type BytecodeCost = { source: number; bytecode: number; loadMs: number };
-
-const BYTECODE_LOADS = 64;
-
-export type Compiled = { cost?: BytecodeCost; warnings: string[]; error?: string };
-
-const WARNING = 'Pluto warning:';
-
-function warningsIn(lines: string[]): string[] {
-	const blocks: string[][] = [];
-
-	for (const line of lines) {
-		if (line.startsWith(WARNING)) {
-			blocks.push([line]);
-		} else {
-			blocks.at(-1)?.push(line);
-		}
-	}
-
-	return blocks.map((block) => block.join('\n'));
+/**
+ * The sounds the sound maker starts from.
+ * @returns Each with its name and sliders.
+ */
+export function soundStyles(): SoundStyle[] {
+	return engine.tool('sound_styles', null);
 }
 
 /**
- * Compiles the source to stripped Pluto bytecode, as `astral sign` ships it, and times loading it here.
- * @param source The plugin's source.
- * @returns Its sizes and load time, the compiler's warnings, and why it does not compile when it does not.
+ * A sound picked by chance, within ranges that sound good.
+ * @param seed Any whole number; the same one gives the same sound.
+ * @returns The sound.
  */
-export function compile(source: string): Compiled {
-	takePrinted();
+export function surpriseSound(seed: number): Sound {
+	return engine.tool('sound_surprise', seed);
+}
 
-	try {
-		const started = performance.now();
-		const sizes = engine.tool('bytecode', { source, loads: 0 });
-		const compiled = performance.now();
-		const warnings = warningsIn(takePrinted());
-
-		engine.tool('bytecode', { source, loads: BYTECODE_LOADS });
-		const loaded = performance.now();
-		const loading = loaded - compiled - (compiled - started);
-
-		takePrinted();
-
-		return {
-			cost: { ...sizes, loadMs: Math.max(0, loading) / BYTECODE_LOADS },
-			warnings,
-		};
-	} catch (error) {
-		return { warnings: warningsIn(takePrinted()), error: (error as Error).message };
-	}
+/**
+ * Plays a sound the way one of Discord's sounds needs it, such as falling for mute, into a wav file.
+ * @param sound The sound.
+ * @param event The name Discord plays it under.
+ * @returns The file, in base64.
+ */
+export function soundWav(sound: Sound, event: string): string {
+	return engine.tool('sound_wav', { sound, event });
 }
 
 /**
@@ -399,13 +382,7 @@ export function catalogWithAddon(change: {
 	return engine.tool('catalog_with_addon', change);
 }
 
-export type LspMessage = {
-	jsonrpc: '2.0';
-	id?: number;
-	method?: string;
-	params?: JsonValue;
-	result?: JsonValue;
-};
+export type { LspMessage };
 
 /**
  * Sends one message to astral's language server, which runs in the studio's wasm.

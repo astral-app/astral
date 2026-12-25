@@ -1,6 +1,8 @@
 use astral_lint::flow;
 use astral_lint::lint::Problem;
-use astral_lint::{diff, format, native_insert, repo_sync, syntax, toml_json};
+use astral_lint::{diff, format, native_insert, repo_sync, syntax, toml_json, toml_update};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -83,9 +85,14 @@ tools! {
     "qr": String => String = |text| qr::svg(&text);
     "git_blob_id": String => String = |text| Ok(repo_sync::blob_id(&text));
     "sync_plan": Json<repo_sync::SyncState> => repo_sync::SyncStep = |Json(state)| Ok(repo_sync::plan(&state));
+    "manifest_update": Json<toml_update::ManifestChange> => String = |Json(change)| toml_update::manifest(&change);
+    "theme_update": Json<(String, String)> => String = |Json((theirs, ours))| toml_update::theme(&theirs, &ours);
     "native_insert": Json<(String, Map<String, Value>)> => String = |Json((kind, props))| Ok(native_insert::lua(&kind, &props));
     "tap_macro": Json<Vec<tap_macro::RecordedTap>> => String = |Json(taps)| Ok(tap_macro::skeleton(&taps));
     "diff": Json<(String, String)> => Vec<diff::Line> = |Json((before, after))| Ok(diff::lines(&before, &after));
+    "sound_styles": Nothing => Vec<astral_sounds::Style> = |_| Ok(astral_sounds::styles());
+    "sound_surprise": Json<u32> => astral_sounds::Sound = |Json(seed)| Ok(astral_sounds::surprise(seed));
+    "sound_wav": Json<astral_sounds::SoundRequest> => String = |Json(request)| astral_sounds::wav(&request).map(|file| STANDARD.encode(file));
     "indent_after": String => String = |before| Ok(format::indent_after(&before));
     "indent_of": Json<(String, String)> => String = |Json((before, line))| Ok(format::indent_of(&before, &line));
     "lint": Json<LintRequest> => Vec<Problem> = |Json(request)| Ok(crate::lint(request));

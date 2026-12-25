@@ -14,12 +14,14 @@ const BUILD_DIRECTORY: &str = "build";
 const MAIN_MODULE: &str = "index.js";
 const GLUE_NAME: &str = "glue";
 const WASM_TARGET: &str = "wasm32-unknown-unknown";
+const MIGRATIONS: &str = "migrations";
 const EVENT_HANDLERS: [&str; 4] = ["fetch", "scheduled", "queue", "tail"];
 const BOUNDARY: &str = "astral-worker-upload-7d3f1c";
 
 const USAGE: &str = "usage: astral worker <command> <worker directory>
   build <directory>                               build the wasm, its glue and the module shim into build/
-  deploy [--dry-run] [--skip-build] <directory>   build, then upload the script, crons and custom domains
+  deploy [--dry-run] [--skip-build] <directory>   build, run the new database migrations, then upload the script, crons and custom domains
+  migrate [--dry-run] <directory>                 run the database migrations the live database has not seen
   secret <directory> <NAME>                       read a secret from stdin and store it on the worker";
 
 #[derive(Deserialize)]
@@ -418,6 +420,124 @@ fn load(directory: &Path) -> Result<WorkerConfig, String> {
     read_config(&text)
 }
 
+fn database_files(directory: &Path) -> Result<Vec<(String, String)>, String> {
+    let folder = directory.join(MIGRATIONS);
+
+    let Ok(entries) = std::fs::read_dir(&folder) else {
+        return Ok(Vec::new());
+    };
+
+    let mut files = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "sql"))
+        .map(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            std::fs::read_to_string(&path)
+                .map(|sql| (name.into_owned(), sql))
+                .map_err(|error| format!("Failed to read {}: {error}", path.display()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    files.sort();
+
+    Ok(files)
+}
+
+pub fn unseen(files: Vec<(String, String)>, seen: &[String]) -> Vec<(String, String)> {
+    files
+        .into_iter()
+        .filter(|(name, _)| !seen.contains(name))
+        .collect()
+}
+
+pub fn recorded(name: &str, sql: &str) -> String {
+    let sql = sql.trim_end().trim_end_matches(';');
+
+    format!("{sql};\nINSERT INTO d1_migrations (name) VALUES ('{name}');")
+}
+
+fn query(config: &WorkerConfig, database: &str, token: &str, sql: &str) -> Result<Value, String> {
+    checked(
+        agent()
+            .post(&format!(
+                "{API}/accounts/{}/d1/database/{database}/query",
+                config.account_id
+            ))
+            .header("Authorization", &format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .send(json!({ "sql": sql }).to_string()),
+        &format!("query the database of {}", config.name),
+    )
+}
+
+fn migrate_database(directory: &Path, config: &WorkerConfig, dry_run: bool) -> Result<(), String> {
+    let files = database_files(directory)?;
+
+    if files.is_empty() {
+        return Ok(());
+    }
+
+    let [database] = config.d1_databases.as_slice() else {
+        return Err(format!(
+            "{} has migrations but not exactly one database in {CONFIG_FILE}",
+            directory.display()
+        ));
+    };
+
+    let token = token()?;
+    let rows = query(
+        config,
+        &database.database_id,
+        &token,
+        "SELECT name FROM d1_migrations ORDER BY id",
+    )?;
+    let seen: Vec<String> = rows[0]["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row["name"].as_str().map(str::to_owned))
+        .collect();
+
+    if seen.is_empty() {
+        return Err(format!(
+            "The database of {} names no finished migration, so astral can't tell which are new",
+            config.name
+        ));
+    }
+
+    for (name, sql) in unseen(files, &seen) {
+        if dry_run {
+            println!("would run {name}");
+            continue;
+        }
+
+        query(
+            config,
+            &database.database_id,
+            &token,
+            &recorded(&name, &sql),
+        )
+        .map_err(|error| format!("{name}: {error}"))?;
+        println!("ran {name}");
+    }
+
+    Ok(())
+}
+
+fn migrate(arguments: &[String]) -> Result<(), String> {
+    let flags = Flags::new("worker migrate")
+        .boolean("dry-run")
+        .parse(arguments)?;
+
+    let [directory] = flags.rest.as_slice() else {
+        return Err(USAGE.into());
+    };
+
+    let directory = Path::new(directory);
+
+    migrate_database(directory, &load(directory)?, flags.flag("dry-run"))
+}
+
 fn deploy(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("worker deploy")
         .boolean("dry-run")
@@ -450,6 +570,7 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
+    migrate_database(directory, &config, false)?;
     let token = token()?;
     let authorization = format!("Bearer {token}");
     let account = format!("{API}/accounts/{}", config.account_id);
@@ -544,6 +665,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("build") => build(&arguments[1..]),
         Some("deploy") => deploy(&arguments[1..]),
+        Some("migrate") => migrate(&arguments[1..]),
         Some("secret") => secret(&arguments[1..]),
         _ => Err(USAGE.into()),
     }
