@@ -350,10 +350,19 @@ local fn fetch_api(current, guild_ids)
 	end
 end
 
+local fn next_rows(guild_id, rows)
+	if #rows < SCAN_LIMIT then
+		return nil
+	end
+	local more = astral.discord.stored_scan("channels", guild_id, SCAN_LIMIT, rows[#rows].key) or {}
+	return #more > 0 and more or nil
+end
+
 local fn scan_store(current, guild_ids)
 	local guild_index = 1
 	local rows = nil
 	local row_index = 1
+	local first_key = nil
 	local missing = {}
 	local fn step()
 		if run ~= current then
@@ -369,7 +378,8 @@ local fn scan_store(current, guild_ids)
 			if rows == nil then
 				rows = astral.discord.stored_scan("channels", guild_id, SCAN_LIMIT) or {}
 				row_index = 1
-				if #rows == 0 or #rows >= SCAN_LIMIT then
+				first_key = rows[1]?.key
+				if #rows == 0 then
 					missing[#missing + 1] = guild_id
 				end
 			end
@@ -380,8 +390,16 @@ local fn scan_store(current, guild_ids)
 				allowance = allowance - 1
 			end
 			if row_index > #rows then
-				rows = nil
-				guild_index = guild_index + 1
+				local more = next_rows(guild_id, rows)
+				if more and more[1]?.key == first_key then
+					missing[#missing + 1] = guild_id
+					more = nil
+				end
+				rows = more
+				row_index = 1
+				if not rows then
+					guild_index = guild_index + 1
+				end
 			end
 		end
 		pump()

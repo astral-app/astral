@@ -3465,7 +3465,7 @@ permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patc
 [[plugins]]
 id = "astral.mark-all-as-read"
 name = "Mark All As Read"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.20.0"
 description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
 icon = "ChatCheckIcon"
