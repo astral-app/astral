@@ -7,7 +7,7 @@ use astral_tools_build::{repo, signing};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::api_floor;
+use crate::{api_floor, release_dates};
 
 pub const KEPT: usize = 3;
 const MAIN: &str = "origin/main";
@@ -174,6 +174,7 @@ fn write_previous(
     let mut document: toml_edit::DocumentMut = catalog
         .parse()
         .map_err(|error| format!("{}: {error}", repo::CATALOG))?;
+
     let Some(plugins) = document
         .get_mut("plugins")
         .and_then(toml_edit::Item::as_array_of_tables_mut)
@@ -223,7 +224,10 @@ pub fn refresh() -> Result<(), String> {
 
     let path = repo::path(&[repo::CATALOG]);
     let catalog = repo::read(&path)?;
-    let updated = write_previous(&catalog, &chosen)?;
+    let updated = release_dates::write(
+        &write_previous(&catalog, &chosen)?,
+        &release_dates::find(history_ref())?,
+    )?;
 
     if updated != catalog {
         std::fs::write(&path, updated).map_err(|error| format!("{}: {error}", path.display()))?;

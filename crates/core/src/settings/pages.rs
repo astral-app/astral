@@ -1,7 +1,7 @@
 use crate::plugins::capability::Capability;
 use core::ffi::c_char;
 use core::sync::atomic::{AtomicBool, Ordering};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
@@ -2608,10 +2608,15 @@ fn package_meta(package: &Value, identifier: &str) -> String {
         None => format!("v{}", string(package, "version")),
     };
 
+    let dated = match package_date(package) {
+        date if date.is_empty() => version,
+        date => format!("{version} · {date}"),
+    };
+
     match crate::plugins::install_counts::installs(identifier) {
-        0 => version,
+        0 => dated,
         installs => format!(
-            "{version} · {}",
+            "{dated} · {}",
             tr_with(
                 "ASTRAL_INSTALL_COUNT",
                 &[("count", crate::plugins::install_counts::short(installs))]
@@ -2641,7 +2646,7 @@ fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<
         .collect();
 
     match selected_option("market.sort", "popular").as_str() {
-        "newest" => list.reverse(),
+        "newest" => newest_first(&mut list, &following::first_seen(packages, kind), kind),
         "name" => list = by_name(list),
         _ => {
             list = by_name(list);
@@ -2654,6 +2659,46 @@ fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<
     }
 
     relevant(list, &search)
+}
+
+/// Puts the addons that appeared last on top, and those that appeared together in the order of their last update.
+#[optimize(size)]
+pub fn newest_first(list: &mut [Value], first_seen: &BTreeMap<String, i64>, kind: &str) {
+    list.sort_by_key(|package| {
+        let added = package["added"].as_i64().or_else(|| {
+            first_seen
+                .get(&format!("{kind}.{}", string(package, "id")))
+                .copied()
+        });
+
+        std::cmp::Reverse((
+            added.unwrap_or_default(),
+            package["updated"].as_i64().unwrap_or_default(),
+        ))
+    });
+}
+
+/// When a listed addon last changed, or appeared if it never did. Empty for sources that give no dates.
+#[optimize(size)]
+fn package_date(package: &Value) -> String {
+    let date = |key: &str| {
+        package[key].as_i64().and_then(|seconds| {
+            crate::support::locale_format::format_date(
+                crate::support::translations::chosen_locale(),
+                seconds * 1000,
+                crate::support::locale_format::DateLength::Medium,
+                false,
+            )
+        })
+    };
+
+    let (text, shown) = if package["updated"] == package["added"] {
+        ("ASTRAL_ADDED_ON", date("added"))
+    } else {
+        ("ASTRAL_UPDATED_ON", date("updated"))
+    };
+
+    shown.map_or_else(String::new, |shown| tr_with(text, &[("date", shown)]))
 }
 
 #[optimize(size)]

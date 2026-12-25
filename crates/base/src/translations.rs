@@ -110,7 +110,7 @@ fn chosen_text(key: &str) -> Option<&'static str> {
     text_in(unsafe { CHOSEN.load(Ordering::Acquire).as_ref() }?, key)
 }
 
-fn chosen_locale() -> &'static str {
+pub fn chosen_locale() -> &'static str {
     *CHOSEN_LOCALE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
