@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.66.0"
 published = "0.66.0"
-sequence = 118
+sequence = 119
 
 [compatibility]
 passive = []
@@ -1304,7 +1304,7 @@ icon = "LinkIcon"
 permissions = ["discord.messages.send"]
 base = "plugins/astral.clear-urls/"
 added = 1795447180
-updated = 1798185026
+updated = 1798206419
 
 [[plugins.authors]]
 name = "adrian"
