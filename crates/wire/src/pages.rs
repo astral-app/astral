@@ -25,6 +25,8 @@ mod toolbar;
 
 use buttons::{Size, Variant};
 
+/// A longer version line would squeeze the description next to it.
+const SHORT_VERSION: usize = 16;
 const LOGO_ICON: &[u8] = b"res://astral_logo";
 const TITLE_DEPTH: c_int = 4;
 const SETTINGS_ANCESTOR_LIMIT: usize = 8;
@@ -2099,6 +2101,7 @@ impl Builder<'_> {
         self.out.prop_string(properties.width, b"fill");
         self.children(top, &[tile, heading, actions]);
         let mut bottom_children = Vec::new();
+        let tags_below = !card.description.is_empty() && card.version.len() > SHORT_VERSION;
 
         if card.description.is_empty() {
             let spacer = self.node(b"view", 1);
@@ -2108,8 +2111,10 @@ impl Builder<'_> {
             bottom_children.push(self.text(&card.description, style(14.0, 400, 1.0, 0, true)));
         }
 
-        if let Some(tags) = self.card_tags(card) {
-            bottom_children.push(tags);
+        let tags = self.card_tags(card);
+
+        if !tags_below {
+            bottom_children.extend(tags);
         }
 
         let bottom = self.node(b"view", 3);
@@ -2118,6 +2123,13 @@ impl Builder<'_> {
         self.out.prop_number(properties.gap, 12.0);
         self.children(bottom, &bottom_children);
         let mut card_children = vec![top, bottom];
+
+        if let Some(tags) = tags.filter(|_| tags_below) {
+            let row = self.node(b"view", 1);
+            self.out.prop_string(properties.direction, b"row");
+            self.children(row, &[tags]);
+            card_children.push(row);
+        }
 
         // A conflict's detail shows on a running plugin too; only a failed one dims.
         if !card.error.is_empty() {

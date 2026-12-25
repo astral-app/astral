@@ -25,6 +25,7 @@ mod sideloader_links;
 mod signer_news;
 mod startup_timings;
 mod support;
+mod text_order;
 
 mod addon_archive;
 mod addon_guards;
@@ -94,6 +95,7 @@ mod haptics;
 mod held_replies;
 
 mod image_convert;
+mod tweaks;
 mod ui_audit;
 
 #[cfg(feature = "graphics")]
@@ -145,6 +147,7 @@ mod repositories;
 mod reviews;
 mod revocations;
 mod rich;
+mod rooms;
 mod runtime_engine;
 mod safe_start;
 mod scheduled_notifications;

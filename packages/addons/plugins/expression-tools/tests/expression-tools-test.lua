@@ -15,6 +15,8 @@ end
 astral = {
 	i18n = {
 		t = |key| -> key,
+		compare = |left, right| -> left:lower() < right:lower() and -1 or 1,
+		fold = |text| -> text:lower(),
 	},
 	time = {
 		after = fn(_, func)

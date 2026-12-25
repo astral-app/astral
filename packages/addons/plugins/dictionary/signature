@@ -1,4 +1,4 @@
-signature = "QwyIRW05RSb506tFCDc75j94nkgOlw+RNmupRCO0a5A8Q2Jm1zH0cQaEJV/dOP6YTZx7iGvGu5wECs5Gng1tCg=="
+signature = "/MlTjwkF8Kl6umPNofz1NIbyuu8Mu4qvCqz36owSOjOMTqagdonqdxn5/AzZWO3a64nVs/15nRANDJh846DTDQ=="
 
 [files]
 "i18n/bg.toml" = "1534f31b5831459c8b94c04af91f74d7bc2361a36283717782fc269f58716f2b"
@@ -39,12 +39,12 @@ signature = "QwyIRW05RSb506tFCDc75j94nkgOlw+RNmupRCO0a5A8Q2Jm1zH0cQaEJV/dOP6YTZx
 "lib/lookup.luac" = "c2c1cb86da0772455e07f56cd8f59669733540c819c172df164ad48fd77a496d"
 "lib/pronunciation.lua" = "4eff2aa75c92b93e5fb2262d6d0464d4cbb5a1d5bc5d16327aaf03d059fde9be"
 "lib/pronunciation.luac" = "a89cc132d3a50b360c4623647cff1fbd962ad38035c8cdac41e2203a85be6dd1"
-"lib/requests.lua" = "83686cacc522a309dd53297434643de4773b27ebcf1bfd0deac78df467d17315"
-"lib/requests.luac" = "c32af142136f98d0b5ebcbcb98ba042bd7747038f3a29fecfef4dbf026533373"
+"lib/requests.lua" = "aca56b1e03f450097f2b11374866ca5b61fd40afa348bf6425c7b1f1073865ff"
+"lib/requests.luac" = "29b40a5c8454c9bd4f356fab1ef505724e5802b31fb15dd9d0820d7e049e3e06"
 "lib/vocabulary.lua" = "aa8bee2f1f17fa2a4fd8b0106c4671a916094e93fa9a147346fca39379858ee0"
 "lib/vocabulary.luac" = "7c6acc705ceb87b214a826c1ba19d0f1880aa882db4e68003d56c01cf72610ef"
 "lib/words.lua" = "7929b1157b25b77fde08ea7ebe6668c2c112a1b7460cfd81591b14b8ff8c572d"
 "lib/words.luac" = "6d2dbcf3e3ec05b10f0b8a46a43d8a6fe6493bef2eb6f04cd2e7c744a88d9566"
 "main.lua" = "5371bef6d68be8bef4c6a64413dc388a2992428535922d5b8173c5dcc4add204"
-"main.luac" = "5aff3f973d991d86e9af3d0be679af43b8e40cb9b8a7fa4d71b3a6f5b2e2764e"
-"manifest.toml" = "4143b12ffd84241750c26b8e22d455f5a0df5d9345be708ef18f0c9892e37f9f"
+"main.luac" = "1c3f35794ecdf741f79e0e3974e94f71f87afd2fb55ba33ffdc7916c89e47459"
+"manifest.toml" = "e787b12b55e19c2cc5ca848856e040b8881198fe9704fe6fe98fea95c1d3e036"

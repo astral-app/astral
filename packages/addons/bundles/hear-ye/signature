@@ -1,4 +1,4 @@
-signature = "BG67sZQuC7Z788uxb8SASyY6uwQxo/k1nsgEYZ6p94y9yTVzxuUZ+CDWBuMGIzB64Y+4i8AsuVHBgqP27C1KAA=="
+signature = "3yjEIPL8VokTawE+mg4VbVxMP6Kl3Gcm7noAs+0lX9Y/W0s7K+vaIZgqJC9eY4GQKAzeTeycwBJFM1zGia3SAg=="
 
 [files]
 "emoji-pack/emoji/1f30d.png" = "b44969ef9395996e5eb91a5ef360cfa56a89d9745a33fd16d6d1318b3c3a17dc"
@@ -97,7 +97,7 @@ signature = "BG67sZQuC7Z788uxb8SASyY6uwQxo/k1nsgEYZ6p94y9yTVzxuUZ+CDWBuMGIzB64Y+
 "font-pack/fonts/GrenzeGotisch-Bold.ttf" = "878621d1e9bdb90b2150a7a55ae258ba8b2362031c6fd08111d1dd0ff0b16690"
 "font-pack/fonts/GrenzeGotisch-ExtraBold.ttf" = "206e204ec2c8bd4e6107a4ecb3207c1cf5a477183a0a79fa946abbf3965288b0"
 "font-pack/fonts/GrenzeGotisch-SemiBold.ttf" = "d8c4f857be233aafb9aa20275df4c9b0df9bbf3cc79f24be949cc54be79360e8"
-"font-pack/manifest.toml" = "fc8c3735e970b1d1c004c3c503b56e4f1c58e8a9fd6469ca5ac7bd3d5bdab523"
+"font-pack/manifest.toml" = "6e5952d6f254efc1298a80d31c79be1b82119653aab435ab00f7d4ab60b2b0ae"
 "icon-pack/icons/ic_mana_accessibility@3x.png" = "53f17d6738c6a555530dad2035c7bb7c8209b68c3dbfbc6ed6282dcad0617fe9"
 "icon-pack/icons/ic_mana_achievements@3x.png" = "554ede3772d4ff7ac40114b2ed48c5a9675a87b5e622a77fd51aa6fe717cfb77"
 "icon-pack/icons/ic_mana_airplay@3x.png" = "180b649445f069c0969163334d2bf454fc2afd016931cb018fe909c9244ac8ce"
@@ -452,7 +452,7 @@ signature = "BG67sZQuC7Z788uxb8SASyY6uwQxo/k1nsgEYZ6p94y9yTVzxuUZ+CDWBuMGIzB64Y+
 "icon-pack/icons/ic_mana_x_small@3x.png" = "e1922313b8d19d4a090c0677a5c085f598dd41725108ff8b8f5d726d35330d26"
 "icon-pack/icons/ic_mana_x_small_bold@3x.png" = "234964cba95559be96304a7aeb5e71dbc69b15d58711239192f64c9b1fdafcf3"
 "icon-pack/manifest.toml" = "70b56190490f7e570d107b762d3c26a5a59639c04f03a26c7fafec10ebedbc3e"
-"manifest.toml" = "5b26aa0df472f6c2a53a7c0583d93a0124cdd9e8b5fc68217172ef6744e4b1d6"
+"manifest.toml" = "793ceedfeda7c82ac6389256f69d238eb659abed0acb5c40127710e85fe52508"
 "sound-pack/manifest.toml" = "c28923f46f152b7c63f9d271ba51841aa730202f9c39e1ca49204974a0415869"
 "sound-pack/sounds/call_ringing.m4a" = "29a73b4b6160e6e68e375d07ef2199ae553d6d62484bd9d20087de5c329f4dcd"
 "sound-pack/sounds/deafen.m4a" = "d9dc3f36de957d2c05fc3a2f8550f3a86438e42fef05f437a261b0702446261d"
