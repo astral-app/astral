@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.66.0"
 published = "0.66.0"
-sequence = 115
+sequence = 116
 
 [compatibility]
 passive = []
@@ -324,7 +324,7 @@ icon = "ImageIcon"
 permissions = ["media.save"]
 base = "plugins/astral.save-to-album/"
 added = 1796468434
-updated = 1797340890
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -490,7 +490,7 @@ icon = "UploadIcon"
 permissions = ["files.read", "network", "ui.composer", "ui.insert", "ui.toasts"]
 base = "plugins/astral.custom-upload-hosts/"
 added = 1797030606
-updated = 1798029399
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2241,7 +2241,7 @@ permissions = [
 ]
 base = "plugins/astral.zip-preview/"
 added = 1796180730
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2725,7 +2725,7 @@ icon = "HourglassIcon"
 permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toasts"]
 base = "plugins/astral.slowmode-queue/"
 added = 1796420503
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2765,7 +2765,7 @@ permissions = [
 ]
 base = "plugins/astral.undo-send/"
 added = 1796568379
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2837,7 +2837,7 @@ permissions = [
 ]
 base = "plugins/astral.send-timestamps/"
 added = 1796569475
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2949,7 +2949,7 @@ icon = "ChatDotsIcon"
 permissions = ["events.gateway", "net.discord", "discord.api"]
 base = "plugins/astral.message-burst/"
 added = 1796377525
-updated = 1796851360
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2989,7 +2989,7 @@ permissions = [
 ]
 base = "plugins/astral.split-large-messages/"
 added = 1796377738
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -3053,7 +3053,7 @@ icon = "FileIcon"
 permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.add-attachments/"
 added = 1796378340
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -3409,7 +3409,7 @@ icon = "KeyboardIcon"
 permissions = ["net.discord", "ui.insert", "ui.haptics", "ui.toasts"]
 base = "plugins/astral.silent-typing/"
 added = 1797030606
-updated = 1797030606
+updated = 1798202590
 
 [[plugins.authors]]
 name = "neoarz"
