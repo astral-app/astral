@@ -7,7 +7,7 @@ use crate::enums::{
 
 use crate::host::text_style::{self, Field};
 use core::ffi::{c_char, c_int};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -23,6 +23,7 @@ use crate::host::hooks::{
 
 use crate::host::arrange;
 use crate::host::drawing::Part;
+use crate::host::recent_rows::RecentRows;
 use crate::host::rules::{PatchRule, Row};
 use crate::host::{self as host, NodeInsert, Plugin, drawing};
 use crate::support::bridge::AstralRustString;
@@ -1463,47 +1464,31 @@ pub unsafe fn astral_lua_name_color(context: *const AstralNameContext, color: *m
     1
 }
 
-const REMEMBERED_TAG_ROWS: usize = 512;
 const DECORATION_CAPACITY: usize = 4;
 const FRESH_TAGS: std::time::Duration = std::time::Duration::from_secs(30);
 
-struct TagMemory {
-    rows: BTreeMap<(u64, u64), (Vec<AstralTag>, std::time::Instant)>,
-    order: VecDeque<(u64, u64)>,
-}
+type TagRow = (u64, u64);
 
-static TAG_MEMORY: Mutex<TagMemory> = Mutex::new(TagMemory {
-    rows: BTreeMap::new(),
-    order: VecDeque::new(),
-});
+type RememberedTags = (Vec<AstralTag>, std::time::Instant);
+
+static TAG_MEMORY: Mutex<RecentRows<TagRow, RememberedTags>> = Mutex::new(RecentRows::new());
 
 fn remember_tags(context: &AstralDecorationContext, tags: &[AstralTag]) {
-    let mut memory = TAG_MEMORY
+    TAG_MEMORY
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let row = (context.message_id, context.user_id);
-
-    if !memory.rows.contains_key(&row) {
-        memory.order.push_back(row);
-
-        if memory.order.len() > REMEMBERED_TAG_ROWS
-            && let Some(oldest) = memory.order.pop_front()
-        {
-            memory.rows.remove(&oldest);
-        }
-    }
-
-    memory
-        .rows
-        .insert(row, (tags.to_vec(), std::time::Instant::now()));
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remember(
+            (context.message_id, context.user_id),
+            (tags.to_vec(), std::time::Instant::now()),
+        );
 }
 
 type BackgroundRow = (u64, u64, u64);
 
 type RememberedBackground = (c_int, AstralMessageBackgroundStyle, std::time::Instant);
 
-static BACKGROUND_MEMORY: Mutex<BTreeMap<BackgroundRow, RememberedBackground>> =
-    Mutex::new(BTreeMap::new());
+static BACKGROUND_MEMORY: Mutex<RecentRows<BackgroundRow, RememberedBackground>> =
+    Mutex::new(RecentRows::new());
 
 fn background_row(context: &AstralMessageBackgroundContext) -> BackgroundRow {
     (context.message_id, context.user_id, context.channel_id)
@@ -1525,27 +1510,20 @@ fn remember_background(
     result: c_int,
     style: AstralMessageBackgroundStyle,
 ) {
-    let mut rows = BACKGROUND_MEMORY
+    BACKGROUND_MEMORY
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-
-    if rows.len() >= REMEMBERED_TAG_ROWS {
-        rows.clear();
-    }
-
-    rows.insert(
-        background_row(context),
-        (result, style, std::time::Instant::now()),
-    );
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remember(
+            background_row(context),
+            (result, style, std::time::Instant::now()),
+        );
 }
 
 pub fn forget_decorations() {
-    let mut memory = TAG_MEMORY
+    TAG_MEMORY
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    memory.rows.clear();
-    memory.order.clear();
-    drop(memory);
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
     BACKGROUND_MEMORY
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1565,12 +1543,11 @@ pub fn forget_decorations_in(scope: &Scope) {
     TAG_MEMORY
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .rows
-        .retain(|(message, user), _| !covered(*message, *user));
+        .forget(|(message, user)| covered(*message, *user));
     BACKGROUND_MEMORY
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .retain(|(message, user, _), _| !covered(*message, *user));
+        .forget(|(message, user, _)| covered(*message, *user));
 }
 
 fn remembered_tags(
@@ -1581,7 +1558,7 @@ fn remembered_tags(
     let memory = TAG_MEMORY
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let (found, stored) = memory.rows.get(&(context.message_id, context.user_id))?;
+    let (found, stored) = memory.get(&(context.message_id, context.user_id))?;
 
     if fresh && stored.elapsed() > FRESH_TAGS {
         return None;
