@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -9,6 +9,8 @@ use worker::{
     Date, DurableObject, Env, Request, Response, Result, State, Url, WebSocket, WebsocketEvent,
     console_error, durable_object,
 };
+
+use crate::eta;
 
 const ADDRESS: &str = "wss://gateway.discord.gg/?v=10&encoding=json";
 const BINDING: &str = "GATEWAY";
@@ -24,6 +26,11 @@ const INVALID_SESSION: u64 = 9;
 const HELLO: u64 = 10;
 const HEARTBEAT_ACK: u64 = 11;
 const CUSTOM_STATUS: u64 = 4;
+
+const GUILD_MESSAGES: u64 = 1 << 9;
+const MESSAGE_CONTENT: u64 = 1 << 15;
+pub const INTENTS: u64 = GUILD_MESSAGES | MESSAGE_CONTENT;
+const REFUSED_INTENTS: u16 = 4014;
 
 const DEFAULT_BEAT_MS: u64 = 41_250;
 const SHORTEST_BEAT_MS: u64 = 10_000;
@@ -44,14 +51,16 @@ pub struct Link {
     answered: bool,
     sequence: Option<u64>,
     beat_ms: Option<u64>,
+    intents: u64,
 }
 
 impl Link {
-    /// A connection that was just opened.
-    pub fn opened() -> Self {
+    /// A connection that was just opened, which asks Discord for `intents`.
+    pub fn opened(intents: u64) -> Self {
         Self {
             open: true,
             answered: true,
+            intents,
             ..Self::default()
         }
     }
@@ -92,7 +101,7 @@ impl Link {
                     .as_u64()
                     .map(|interval| interval.max(SHORTEST_BEAT_MS));
 
-                Some(identify(token))
+                Some(identify(token, self.intents))
             }
             HEARTBEAT => Some(self.beat()),
             HEARTBEAT_ACK => {
@@ -115,13 +124,13 @@ impl Link {
     }
 }
 
-/// The sign-in message: no events, a phone as the client and the studio's address as the status.
-pub fn identify(token: &str) -> Value {
+/// The sign-in message: the events to receive, a phone as the client and the studio's address as the status.
+pub fn identify(token: &str, intents: u64) -> Value {
     json!({
         "op": IDENTIFY,
         "d": {
             "token": token,
-            "intents": 0,
+            "intents": intents,
             "properties": { "os": "iOS", "browser": PHONE_CLIENT, "device": PHONE_CLIENT },
             "presence": {
                 "since": null,
@@ -141,6 +150,7 @@ pub struct Gateway {
     state: State,
     env: Env,
     current: RefCell<Option<(WebSocket, Connection)>>,
+    intents: Rc<Cell<u64>>,
 }
 
 impl DurableObject for Gateway {
@@ -149,6 +159,7 @@ impl DurableObject for Gateway {
             state,
             env,
             current: RefCell::new(None),
+            intents: Rc::new(Cell::new(INTENTS)),
         }
     }
 
@@ -220,24 +231,32 @@ impl Gateway {
     async fn connect(&self) -> Result<()> {
         let token = self.env.secret("DISCORD_BOT_TOKEN")?.to_string();
         let socket = WebSocket::connect(Url::parse(ADDRESS)?).await?;
-        let link = Rc::new(RefCell::new(Link::opened()));
+        let link = Rc::new(RefCell::new(Link::opened(self.intents.get())));
         socket.accept()?;
         *self.current.borrow_mut() = Some((socket.clone(), link.clone()));
-        spawn_local(listen(socket, link, token));
+        spawn_local(listen(socket, link, token, self.intents.clone()));
 
         Ok(())
     }
 }
 
-async fn listen(socket: WebSocket, link: Connection, token: String) {
+async fn listen(socket: WebSocket, link: Connection, token: String, intents: Rc<Cell<u64>>) {
     let Ok(mut events) = socket.events() else {
         link.borrow_mut().close();
         return;
     };
 
     while let Some(Ok(event)) = events.next().await {
-        let WebsocketEvent::Message(message) = event else {
-            break;
+        let message = match event {
+            WebsocketEvent::Message(message) => message,
+            WebsocketEvent::Close(closed) => {
+                if closed.code() == REFUSED_INTENTS {
+                    console_error!("Failed to read messages: the bot may not see their text");
+                    intents.set(0);
+                }
+
+                break;
+            }
         };
         let Some(message) = message
             .text()
@@ -245,6 +264,11 @@ async fn listen(socket: WebSocket, link: Connection, token: String) {
         else {
             continue;
         };
+
+        if let Some((channel, reply)) = eta::answer(&message) {
+            spawn_local(eta::respond(token.clone(), channel, reply));
+        }
+
         let answer = link.borrow_mut().receive(&message, &token);
 
         if let Some(answer) = answer
