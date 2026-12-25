@@ -419,3 +419,112 @@ fn document_symbols_outline_functions_and_module_fields() {
 
     assert_eq!(names, [("M", 13), ("M.pick", 6)]);
 }
+
+fn renamed(source: &str, word: &str, nth: usize, name: &str) -> String {
+    let mut server = Server::new(compile, "test");
+    let uri = "file:///renamed.lua";
+    open(&mut server, uri, source);
+    let reply = request(
+        &mut server,
+        "textDocument/rename",
+        json!({ "textDocument": { "uri": uri }, "position": at(source, word, nth), "newName": name }),
+    );
+    let mut edits: Vec<(usize, usize, String)> = reply["result"]["changes"][uri]
+        .as_array()
+        .unwrap_or_else(|| panic!("{reply}"))
+        .iter()
+        .map(|edit| {
+            let offset = |place: &str| {
+                let place = &edit["range"][place];
+                let line = place["line"].as_u64().unwrap() as usize;
+                let before: usize = source
+                    .split('\n')
+                    .take(line)
+                    .map(|text| text.len() + 1)
+                    .sum();
+                before + place["character"].as_u64().unwrap() as usize
+            };
+
+            (
+                offset("start"),
+                offset("end"),
+                edit["newText"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    edits.sort();
+
+    let mut text = source.to_owned();
+
+    for (start, end, new) in edits.iter().rev() {
+        text.replace_range(*start..*end, new);
+    }
+
+    text
+}
+
+#[test]
+fn renaming_a_parameter_renames_the_arguments_given_by_name() {
+    let source = "local fn greet(name, loud)\n\treturn name\nend\nlocal other = fn(name) return name end\ngreet(name = 1, loud = 2)\nother(name = 3)\n";
+    let expected = "local fn greet(who, loud)\n\treturn who\nend\nlocal other = fn(name) return name end\ngreet(who = 1, loud = 2)\nother(name = 3)\n";
+
+    assert_eq!(renamed(source, "name, loud", 0, "who"), expected);
+    assert_eq!(renamed(source, "name = 1", 0, "who"), expected);
+}
+
+#[test]
+fn renaming_a_name_written_once_writes_both_out() {
+    assert_eq!(
+        renamed("local { name } = t\nprint(name)\n", "name", 0, "who"),
+        "local { who = name } = t\nprint(who)\n"
+    );
+    assert_eq!(
+        renamed(
+            "local { name = title } = t\nprint(name)\n",
+            "name",
+            0,
+            "who"
+        ),
+        "local { who = title } = t\nprint(who)\n"
+    );
+    assert_eq!(
+        renamed(
+            "local title = 1\nreturn { title=, body = title }\n",
+            "title",
+            0,
+            "text"
+        ),
+        "local text = 1\nreturn { title = text, body = text }\n"
+    );
+}
+
+#[test]
+fn renaming_a_field_of_a_record_changes_every_place_that_names_it() {
+    let source = "record Author { id: string, name: string }
+record Reply { name: string, author: Author }
+local name = \"x\"
+local reply = Reply { name=, author = Author { id = \"1\", name = \"ada\" } }
+reply.name = \"y\"
+print(reply.name, reply.author.name, name)
+local { author, name = name } = reply
+local fn show(value)
+	if value is Reply then print(value.name) end
+end
+";
+    let renamed = renamed(source, "name: string", 1, "title");
+
+    assert_eq!(
+        renamed,
+        "record Author { id: string, name: string }
+record Reply { title: string, author: Author }
+local name = \"x\"
+local reply = Reply { title = name, author = Author { id = \"1\", name = \"ada\" } }
+reply.title = \"y\"
+print(reply.title, reply.author.name, name)
+local { author, name = title } = reply
+local fn show(value)
+	if value is Reply then print(value.title) end
+end
+"
+    );
+}

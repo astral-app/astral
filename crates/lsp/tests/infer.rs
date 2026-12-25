@@ -157,6 +157,13 @@ later = astral.discord.user('2')
 }
 
 #[test]
+fn the_text_of_code_points_has_methods() {
+    let source = "local text = utf8.char(65)\nprint(text:sub(1, 1))\n";
+
+    assert_eq!(certain_problems(source).len(), 0);
+}
+
+#[test]
 fn values_the_sdk_may_leave_out_are_doubted_until_checked() {
     let doubted = "local user = astral.discord.user('1')\nprint(user.id)\nprint(user.username)\n";
     assert_eq!(
@@ -213,5 +220,50 @@ end
     assert_eq!(
         at(source, &found, "user)\n", 0),
         Some("user: astral.User".into())
+    );
+}
+
+#[test]
+fn a_missing_value_skips_the_rest_of_its_chain() {
+    let source = "local user = astral.discord.user('1')
+local name = user?.id:upper()
+local size = #(user?.id:rep(2) ?? '')
+local tail = user?.id:sub(1):lower()
+print(name, size, tail)
+user?.id:rep(3)
+print(user)
+";
+    let found = infer(source);
+
+    assert_eq!(messages(possible_problems(source)), Vec::<String>::new());
+    assert_eq!(
+        at(source, &found, "tail =", 0),
+        Some("tail: string?".into())
+    );
+    assert_eq!(
+        at(source, &found, "user)\n", 0),
+        Some("user: astral.User?".into())
+    );
+}
+
+#[test]
+fn a_local_has_a_value_after_its_else() {
+    let source = "local fn name_of(id)
+	local user = astral.discord.user(id) else return nil end
+	return user.username
+end
+local { username, tag = id } = astral.discord.user('1')
+local card = { username= }
+print(name_of('1'), tag, card)
+";
+    let found = infer(source);
+
+    assert_eq!(
+        at(source, &found, "user.username", 0),
+        Some("user: astral.User".into())
+    );
+    assert_eq!(
+        at(source, &found, "username= }", 0),
+        at(source, &found, "username, tag", 0)
     );
 }

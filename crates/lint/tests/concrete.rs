@@ -342,3 +342,50 @@ fn a_template_part_can_have_a_format_and_a_table() {
         ["punctuation.special"]
     );
 }
+
+#[test]
+fn an_else_belongs_to_the_local_on_its_line_unless_an_if_needs_it() {
+    let guards = |source: &str| {
+        let tree = parse(source);
+        let shape = tree.root_node().to_sexp();
+        assert!(!tree.root_node().has_error(), "{source}\n{shape}");
+        shape.matches("guard: (guard").count()
+    };
+
+    for source in [
+        "local user = find(id) else return end\nprint(user)",
+        "local a, b = f(\n\t1\n) else\n\tlog()\n\treturn\nend",
+        "if on then\n\tlocal a = f() else return end\n\tprint(a)\nend",
+        "for x in f() do local a = g(x) else continue end end",
+    ] {
+        assert_eq!(guards(source), 1, "{source}");
+    }
+
+    for source in [
+        "if on then local a = 1 else return end",
+        "if on then\n\tlocal a = 1 else return 2\nend\nreturn 3",
+        "if on then\n\tlocal a = 1\nelse\n\treturn 2\nend",
+    ] {
+        assert_eq!(guards(source), 0, "{source}");
+    }
+}
+
+#[test]
+fn a_name_can_stand_for_a_field_and_a_variable() {
+    let source = "local { name, who = author, [2] } = message";
+    assert!(parse(source).root_node().has_error());
+
+    for source in [
+        "local card = { title=, body=; 1, last= }",
+        "local { name, who = author, first = [\"first name\"] } = message",
+        "local [first, second] = list",
+        "greet(name = \"ada\", 2)",
+    ] {
+        let tree = parse(source);
+        let shape = tree.root_node().to_sexp();
+        assert!(!tree.root_node().has_error(), "{source}\n{shape}");
+    }
+
+    let source = "local card = { title= }";
+    assert_eq!(spanned(&highlight(source), source, "title"), ["property"]);
+}

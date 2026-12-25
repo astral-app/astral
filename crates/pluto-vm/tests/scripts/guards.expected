@@ -1,0 +1,21 @@
+hello Ann	false stays	nobody
+Ann	nil
+missing cid	nil
+in the loop	Ann
+false	no user cid
+true	Ann
+none in the branch	Ann	no id
+cid	Ann
+Title	7
+2	Title	7	7	Title
+nil	nil	[string "return { end= }"]:1: unexpected symbol near '}'
+    1 | return { end= }
+      |               ^ here: unexpected symbol.
+nil	[string "local a = 1 else print(2) end"]:1: the 'else' of a local has to leave with 'return', 'break', 'continue', 'goto' or 'error'
+    1 | local a = 1 else print(2) end
+      |             ^^^^ here: end this block with one of them.
+function
+nil	[string "local a = 1..."]:2: '<eof>' expected near 'else'
+    2 | else return end
+      | ^^^^ here: this is invalid syntax.
+1

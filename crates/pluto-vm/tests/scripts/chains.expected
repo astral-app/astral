@@ -1,0 +1,26 @@
+nil	false	nil	5	5	2
+nil	nil	nil	nil	nil	nil
+6	1	1	7	nil	nil	nil	7
+8	9	nil
+nil	nil	nil
+nil	nil
+nil	nil
+11	12
+22	36	9	3
+nil	36	nil	36
+nil	36
+or	true	true	2
+false	chains.pluto:37: attempt to index a nil value (field 'x')
+nil	2
+1	nil
+1	2
+nil	nil	text	true
+2
+36
+9
+2
+6 14 22
+4	5
+none	nil
+2	1	1	4
+4	5	nil

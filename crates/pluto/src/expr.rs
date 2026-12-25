@@ -21,6 +21,10 @@ pub const E_WALRUS: i32 = 1 << 4;
 pub const E_OR_KILLED_WALRUS: i32 = 1 << 5;
 pub const E_NO_CONSUME_COLON: i32 = 1 << 6;
 pub const E_NESTED: i32 = 1 << 7;
+pub const E_TARGET: i32 = 1 << 8;
+
+/// How far the instruction that gives nil is behind a call that a chain may skip.
+const SAFE_CALL_NIL: i32 = 2;
 
 const UNARY_PRIORITY: i32 = 12;
 
@@ -403,6 +407,7 @@ impl Parser<'_> {
 
     fn recfield(&mut self, cc: &mut ConsControl, for_class: bool) -> Result<()> {
         let reg = self.fs_ref().freereg;
+        let written = self.getpos();
         let mut name = None;
 
         let mut key = if self.t.token == TK_NAME {
@@ -449,6 +454,12 @@ impl Parser<'_> {
             }
         } else {
             self.checknext(ch(b'='))?;
+            let after = self.getpos();
+            let is_short = name.is_some() && self.ends_field();
+
+            if is_short {
+                self.setpos(written);
+            }
 
             match (name, cc.td.as_mut()) {
                 (Some(name), Some(td)) if td.nfields() != TDN_LIMIT => {
@@ -462,11 +473,20 @@ impl Parser<'_> {
                 }
                 _ => self.expr(&mut val, None, 0)?,
             }
+
+            if is_short {
+                self.setpos(after);
+            }
         }
 
         self.store_var(&tab, &mut val)?;
         self.fs().freereg = reg;
         Ok(())
+    }
+
+    /// Whether a field stops after its `=`, so that it takes the variable of the same name.
+    fn ends_field(&self) -> bool {
+        [ch(b','), ch(b';'), ch(b'}')].contains(&self.t.token)
     }
 
     fn prenamedfield(&mut self, cc: &mut ConsControl, name: &str) -> Result<()> {
@@ -1234,7 +1254,7 @@ impl Parser<'_> {
                     let mut hint = TypeHint::default();
                     self.types.emplace_type(&mut hint, ValType::Func);
                     arguments.push(hint);
-                } else if args.k.has_multret() && args.k != ExpKind::SafeCall {
+                } else if args.k.has_multret() {
                     self.set_multret(&mut args)?;
                 }
             }
@@ -1264,7 +1284,7 @@ impl Parser<'_> {
 
         let base = f.reg();
 
-        let nparams = if args.k.has_multret() && args.k != ExpKind::SafeCall {
+        let nparams = if args.k.has_multret() {
             LUA_MULTRET
         } else {
             if args.k != ExpKind::Void {
@@ -1282,31 +1302,107 @@ impl Parser<'_> {
     }
 
     pub fn method_call_funcargs(&mut self, v: &mut ExpDesc) -> Result<()> {
-        if self.testnext(ch(b'?')) {
-            self.code_abc_k(OP_TEST, v.reg(), NO_REG, 0, 0)?;
-            let jf = self.jump()?;
+        if !self.testnext(ch(b'?')) {
+            return self.funcargs(v);
+        }
+
+        let jf = self.jump_if_missing(v)?;
+        self.funcargs(v)?;
+        self.finish_safe_call(v, jf)
+    }
+
+    /// Jumps past the rest of a chain when the value in the register of `v` is nil or false.
+    fn jump_if_missing(&mut self, v: &ExpDesc) -> Result<i32> {
+        self.code_abc_k(OP_TEST, v.reg(), NO_REG, 0, 0)?;
+        self.jump()
+    }
+
+    /// Lets the jumps in `missing` give nil in place of each result of the call `v`.
+    fn finish_safe_call(&mut self, v: &mut ExpDesc, missing: i32) -> Result<()> {
+        let pc = v.pc();
+        self.exp2nextreg(v)?;
+        v.k = ExpKind::SafeCall;
+        v.set_pc(pc);
+        let jt = self.jump()?;
+        self.patch_to_here(missing)?;
+        self.k_nil(v.reg() + 1, 1)?;
+        self.patch_to_here(jt)
+    }
+
+    /// Reads the arguments of a method, and returns the jumps for when the rest of the chain has to
+    /// be skipped because there is no such method.
+    fn chained_method_call(&mut self, v: &mut ExpDesc, flags: i32) -> Result<i32> {
+        if self.t.token != ch(b'?') {
             self.funcargs(v)?;
-            let pc = v.pc();
-            self.exp2nextreg(v)?;
-            v.k = ExpKind::SafeCall;
-            v.set_pc(pc);
-            let jt = self.jump()?;
-            self.patch_to_here(jf)?;
-            self.k_nil(v.reg() + 1, 1)?;
-            self.patch_to_here(jt)?;
-            Ok(())
-        } else {
-            self.funcargs(v)
+            return Ok(NO_JUMP);
+        }
+
+        self.next();
+        let jf = self.jump_if_missing(v)?;
+        self.funcargs(v)?;
+
+        if self.continues_chain(flags) {
+            return Ok(jf);
+        }
+
+        self.finish_safe_call(v, jf)?;
+        Ok(NO_JUMP)
+    }
+
+    /// Whether what follows still belongs to a chain, so that a missing value skips it too. Another
+    /// `?.` checks the value again and needs no skipping.
+    fn continues_chain(&self, flags: i32) -> bool {
+        match self.t.token {
+            TK_NE => flags & E_TARGET != 0,
+            TK_STRING => flags & E_NO_CALL == 0,
+            token => match u8::try_from(token) {
+                Ok(b'.' | b'[') => true,
+                Ok(b'=') => flags & E_TARGET != 0,
+                Ok(b':') => flags & (E_NO_METHOD_CALL | E_NO_CONSUME_COLON) == 0,
+                Ok(b'{') => flags & E_NO_CALL == 0,
+                Ok(b'(') => flags & (E_NO_CALL | E_PIPERHS) == 0,
+                _ => false,
+            },
         }
     }
 
-    fn safe_navigation(&mut self, v: &mut ExpDesc) -> Result<()> {
+    /// Ends a chain in which `missing` jumps over everything after a missing value.
+    fn finish_chain(&mut self, v: &mut ExpDesc, missing: i32, flags: i32) -> Result<()> {
+        if missing == NO_JUMP {
+            return Ok(());
+        }
+
+        if v.k.is_indexed() && self.is_assignment() && flags & E_TARGET != 0 {
+            self.skipped_assignment = missing;
+            return Ok(());
+        }
+
+        match v.k {
+            ExpKind::Call => {
+                self.finish_safe_call(v, missing)?;
+                v.k = ExpKind::ChainCall;
+                Ok(())
+            }
+            ExpKind::SafeCall => self.patch_list(missing, v.pc() + SAFE_CALL_NIL),
+            _ => {
+                self.exp2nextreg(v)?;
+                self.patch_to_here(missing)
+            }
+        }
+    }
+
+    fn is_assignment(&self) -> bool {
+        self.t.token == ch(b'=') || self.t.token == TK_NE
+    }
+
+    /// Reads one step such as `?.name`, and returns the jumps for when the rest of the chain has to
+    /// be skipped because the value before it is missing.
+    fn safe_navigation(&mut self, v: &mut ExpDesc, flags: i32) -> Result<i32> {
         self.exp2nextreg(v)?;
-        self.code_abc_k(OP_TEST, v.reg(), NO_REG, 0, 0)?;
         let is_method_call = self.t.token == ch(b':');
         let old_free = self.fs_ref().freereg;
         let vreg = v.reg();
-        let jf = self.jump()?;
+        let mut jf = self.jump_if_missing(v)?;
 
         match self.t.token {
             t if t == ch(b'[') => {
@@ -1325,9 +1421,14 @@ impl Parser<'_> {
                 self.next();
                 let mut key = self.codename(N_RESERVED)?;
                 self.k_self(v, &mut key)?;
-                self.method_call_funcargs(v)?;
+                let missing = self.chained_method_call(v, flags)?;
+                self.concat_jumps(&mut jf, missing)?;
             }
             _ => return Err(self.syntax_error("unexpected symbol")),
+        }
+
+        if self.continues_chain(flags) {
+            return Ok(jf);
         }
 
         self.exp2nextreg(v)?;
@@ -1352,7 +1453,7 @@ impl Parser<'_> {
             self.patch_to_here(jt)?;
         }
 
-        Ok(())
+        Ok(NO_JUMP)
     }
 
     fn is_walrus_assign(&mut self) -> bool {
@@ -1420,7 +1521,7 @@ impl Parser<'_> {
                 self.adjust_assign(nvars, 1, v)?;
                 self.adjust_local_vars(nvars);
 
-                if v.k == ExpKind::Call || v.k == ExpKind::SafeCall {
+                if v.k == ExpKind::Call || v.k.is_skippable_call() {
                     v.k = ExpKind::NonReloc;
                     let instruction = self.fs_ref().f.code[v.pc() as usize];
                     v.set_reg(arg_a(instruction));
@@ -1688,19 +1789,40 @@ impl Parser<'_> {
         v: &mut ExpDesc,
         line: i32,
         flags: i32,
-        mut prop: Option<&mut Prop>,
+        prop: Option<&mut Prop>,
     ) -> Result<()> {
+        let missing = self.suffixes(v, line, flags, prop)?;
+        self.finish_chain(v, missing, flags)
+    }
+
+    /// Reads what follows a value, and returns the jumps of the missing values in the chain that it
+    /// ends with.
+    fn suffixes(
+        &mut self,
+        v: &mut ExpDesc,
+        line: i32,
+        flags: i32,
+        mut prop: Option<&mut Prop>,
+    ) -> Result<i32> {
+        let mut missing = NO_JUMP;
+
         loop {
             match self.t.token {
                 t if t == ch(b'?') => {
                     let next = self.lookahead();
 
                     if next != ch(b'[') && next != ch(b'.') && next != ch(b':') {
-                        return Ok(());
+                        return Ok(missing);
                     }
 
                     self.next();
-                    self.safe_navigation(v)?;
+
+                    if missing != NO_JUMP {
+                        self.exp2nextreg(v)?;
+                        self.patch_to_here(missing)?;
+                    }
+
+                    missing = self.safe_navigation(v, flags)?;
                     Self::forget_type(v, prop.as_deref_mut());
                 }
                 t if t == ch(b'.') => {
@@ -1715,22 +1837,23 @@ impl Parser<'_> {
                 }
                 t if t == ch(b':') => {
                     if flags & (E_NO_METHOD_CALL | E_NO_CONSUME_COLON) != 0 {
-                        return Ok(());
+                        return Ok(missing);
                     }
 
                     self.next();
                     let mut key = self.codename(N_RESERVED)?;
                     self.k_self(v, &mut key)?;
-                    self.method_call_funcargs(v)?;
+                    let absent = self.chained_method_call(v, flags)?;
+                    self.concat_jumps(&mut missing, absent)?;
                     Self::forget_type(v, prop.as_deref_mut());
                 }
                 t if t == ch(b'(') || t == TK_STRING || t == ch(b'{') => {
                     if flags & E_NO_CALL != 0 {
-                        return Ok(());
+                        return Ok(missing);
                     }
 
                     if flags & E_PIPERHS != 0 && t == ch(b'(') {
-                        return Ok(());
+                        return Ok(missing);
                     }
 
                     let funcdesc = self.funcdesc_for(v);
@@ -1754,9 +1877,11 @@ impl Parser<'_> {
                 }
                 TK_PIPE => {
                     if flags & (E_NO_CALL | E_PIPERHS) != 0 {
-                        return Ok(());
+                        return Ok(missing);
                     }
 
+                    self.finish_chain(v, missing, flags)?;
+                    missing = NO_JUMP;
                     self.next();
                     let mut nparams = 1;
 
@@ -1819,10 +1944,10 @@ impl Parser<'_> {
                         || self.t.token == TK_STRING
                         || self.t.token == ch(b'{')
                     {
-                        return Ok(());
+                        return Ok(missing);
                     }
                 }
-                _ => return Ok(()),
+                _ => return Ok(missing),
             }
         }
     }

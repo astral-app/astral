@@ -3045,6 +3045,10 @@ impl Vm {
                     OP_LOADTRUE => self.stack[ra].store(Value::Bool(true)),
                     OP_LOADNIL => {
                         self.stack[ra..=ra + arg_b(instruction)].fill(Value::Nil);
+
+                        if arg_k(instruction) {
+                            self.top = ra;
+                        }
                     }
                     OP_GETUPVAL => {
                         self.stack[ra] = self.upvalue_get(&closure.upvalues[arg_b(instruction)])

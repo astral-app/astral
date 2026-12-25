@@ -1,0 +1,56 @@
+local none, no = nil, false
+local log = {}
+function note(value) log[#log + 1] = tostring(value) return value end
+local t = { a = { b = { c = 5, f = |x| -> x, g = function(self, x) return x, x + 1 end, list = { 1, 2 } } }, m = function(self) return { deep = { n = 7 } } end }
+print(none?.b.c, no?.b.c.d, t.x?.b.c.d.e, t?.a.b.c, t.a?.b.c, t?.a.b.list[2])
+print(none?.b(note(1)), none?.b.c(note(2)), none?.b:c(note(3)), none?.b[note(4)], none?["b"].c, none?["b"][note(5)].d)
+print(t?.a.b.f(note(6)), t.a?.b:g(1), (t.a?.b:g(1)), t?:m().deep.n, none?:m().deep.n, t?:gone?().deep.n, t:gone?().deep.n, t:m?().deep.n)
+local x, y, z = t.a?.b:g(8)
+print(x, y, z)
+x, y, z = none?.b:g(8)
+print(x, y, z)
+x, y = none?.b:gone?(note(9))
+print(x, y)
+x, y = t.a?.b:gone?(note(10))
+print(x, y)
+x, y = t.a?.b:g?(11)
+print(x, y)
+none?.b(note(12))
+none?.b.c:d(note(13))
+t.a?.b.f(note(14))
+none?.b = note(15)
+none?.b.c = note(16)
+none?.b.c.d += note(17)
+none?[note(18)] = 1
+none?.b **= note(19)
+none?.b ??= note(20)
+none?.b ..= note(21)
+t?.fresh = note(22)
+t?.a.b.c += 1
+t.a?.b.list[1] = 9
+t.a?.b.h ??= 3
+t.a?.b.c **= 2
+print(t.fresh, t.a.b.c, t.a.b.list[1], t.a.b.h)
+print(t?.x?.b.c, t?.a?.b.c, t?.a.x?.y.z, t?.a.b?.c)
+print(none?.a.b |> tostring, t?.a.b.c |> tostring)
+print(none?.a.b ?? "or", none?.a.b == nil, not none?.a.b, #(t?.a.b.list))
+print(pcall(|| -> t?.x.y))
+print(true ? none?.a.b : 1, none?.a.b ? 1 : 2)
+function many() return t.a?.b:g(1) end
+function missing() return none?.b:g(1) end
+print(many(), missing())
+print(select("#", missing()), select("#", many()))
+print(none?.f "text", none?.f { 1 }, t.a?.b.f "text", t.a?.b.f { 1 } ~= nil)
+local up = function() none?.q.r = 1 t?.up = 2 return t?.up end
+print(up())
+if deep := t?.a.b.c then print(deep) end
+while w := none?.a.b do print(w) end
+for _, item in ipairs(t?.a.b.list) do print(item) end
+print(table.concat(log, " "))
+local two = function() return t?.a.b.g(0, 4) end
+print(two())
+print("none", none?.b.g(0, 4))
+print(#{ t?.a.b.g(0, 4) }, #{ 1, none?.b.g(0, 4) }, select("#", none?.b.g()), (t?.a.b.g(0, 4)))
+local first, second, third = t?.a.b.g(0, 4)
+print(first, second, third)
+for i = 1, 200 do local kept, also = select(1, t?.a.b.g(0, i)) assert(also == i + 1) assert(select("#", none?.b.g(i)) == 1) end

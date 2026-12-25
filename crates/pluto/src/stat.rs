@@ -1,6 +1,6 @@
 use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
-use crate::expr::{E_WALRUS, Prop, binopr, ch};
+use crate::expr::{E_TARGET, E_WALRUS, Prop, binopr, ch};
 
 use crate::func::{
     BlockType, COLLECTIVE, GDKCONST, GDKREG, LabelName, Narrowed, RDKCONST, RDKCTC, RDKENUM,
@@ -12,19 +12,26 @@ use crate::opcodes::*;
 use crate::operators::COMPARE;
 use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
 use crate::proto::{Constant, Upvaldesc};
+use crate::report::Place;
 use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeHint, ValType};
 use crate::warnings::WarningKind;
 use crate::{Error, Result};
 
+pub const GUARD_STAYS: &str =
+    "the 'else' of a local has to leave with 'return', 'break', 'continue', 'goto' or 'error'";
+
 impl Parser<'_> {
     pub fn statlist(&mut self, mut prop: Option<&mut Prop>) -> Result<()> {
         let mut ret = false;
+        self.last_statement = None;
 
         while !self.block_follow(true) {
             ret = self.t.token == TK_RETURN;
+            let start = self.getpos();
             let mut local = Prop::default();
             self.statement(Some(&mut local))?;
+            self.last_statement = Some(start);
 
             if let Some(prop) = prop.as_deref_mut()
                 && local.n != TDN_NOINFO
@@ -582,6 +589,7 @@ impl Parser<'_> {
         escapelist: &mut i32,
         prop: Option<&mut Prop>,
     ) -> Result<(Vec<Narrowed>, bool)> {
+        let line = self.line_number();
         self.next();
         let narrowing = self.type_narrowing()?;
         self.used_walrus = false;
@@ -610,6 +618,7 @@ impl Parser<'_> {
         }
 
         self.enter_block(BlockType::Default);
+        self.fs().block_mut().branch_line = Some(line);
 
         if let Some((hint, vidx)) = narrowing {
             let block = self.fs().block_mut();
@@ -826,7 +835,7 @@ impl Parser<'_> {
         }
 
         name_position(self)?;
-        self.localstat(true)
+        self.localstat(true, None)
     }
 
     fn unused_local_function(&mut self, line: i32) -> Result<()> {
@@ -1340,7 +1349,7 @@ impl Parser<'_> {
         self.rest_destructuring(pairs)
     }
 
-    pub fn localstat(&mut self, exported: bool) -> Result<()> {
+    pub fn localstat(&mut self, exported: bool, prop: Option<&mut Prop>) -> Result<()> {
         if self.t.token == ch(b'{') {
             return self.destructuring();
         }
@@ -1452,7 +1461,90 @@ impl Parser<'_> {
             self.adjust_local_vars(nvars);
         }
 
-        self.check_to_close(toclose)
+        self.check_to_close(toclose)?;
+
+        if self.is_guard() {
+            self.guard(vidx - nvars + 1, prop)?;
+        }
+
+        Ok(())
+    }
+
+    /// Whether an `else` on the line of a local belongs to it, as in
+    /// `local user = find(id) else return end`. Right in a branch of an `if` it ends that branch,
+    /// unless the file only makes sense when the `else` is the local's own.
+    fn is_guard(&mut self) -> bool {
+        let line = self.line_number();
+
+        if self.t.token != TK_ELSE || self.lastline != line {
+            return false;
+        }
+
+        let Some(branch) = self.fs_ref().block().branch_line else {
+            return true;
+        };
+
+        let is_unclear = branch < line;
+        self.met_unclear_guard |= is_unclear;
+        is_unclear && self.prefers_guards
+    }
+
+    /// Runs the block after `else` when the first variable is nil. The block has to leave, so what
+    /// follows it can count on the variable.
+    fn guard(&mut self, variable: i32, prop: Option<&mut Prop>) -> Result<()> {
+        let line = self.line_number();
+        let keyword = self.getpos();
+        self.next();
+
+        let name = self.local_vardesc(variable).name;
+        let mut value = ExpDesc::default();
+        self.build_var(name, &mut value, true)?;
+        let record = self.declared_record(&value);
+        let is_local = value.k == ExpKind::Local;
+        let mut nil = ExpDesc::new(ExpKind::Nil, 0);
+        self.infix(BinOpr::Eq, &mut value)?;
+        self.posfix(BinOpr::Eq, &mut value, &mut nil, line)?;
+        self.go_if_true(&mut value)?;
+        let present = value.f;
+
+        self.enter_block(BlockType::Default);
+        self.statlist(prop)?;
+
+        if !self.last_statement.is_some_and(|start| self.leaves(start)) {
+            return Err(self.reporter.error(
+                GUARD_STAYS,
+                "end this block with one of them.",
+                Place::Token(self.tokens[keyword]),
+            ));
+        }
+
+        self.leave_block()?;
+        self.check_match(TK_END, TK_ELSE, line)?;
+        self.patch_to_here(present)?;
+
+        if let Some(record) = record.filter(|_| is_local) {
+            self.narrow(&[Narrowed { variable, record }]);
+        }
+
+        Ok(())
+    }
+
+    /// Whether the statement at `start` leaves the block it is in.
+    fn leaves(&self, start: usize) -> bool {
+        let first = &self.tokens[start];
+        let is_error = first
+            .str()
+            .is_some_and(|name| self.str_bytes(name) == b"error")
+            && self
+                .tokens
+                .get(start + 1)
+                .is_some_and(|next| next.token == ch(b'(') || next.token == TK_STRING);
+
+        is_error
+            || matches!(
+                first.token,
+                TK_RETURN | TK_BREAK | TK_GOTO | TK_CONTINUE | TK_PCONTINUE
+            )
     }
 
     fn funcname(&mut self, v: &mut ExpDesc) -> Result<i32> {
@@ -1496,14 +1588,21 @@ impl Parser<'_> {
 
     fn exprstat(&mut self) -> Result<()> {
         let mut v = ExpDesc::default();
-        self.suffixedexp(&mut v, 0, None)?;
+        self.suffixedexp(&mut v, E_TARGET, None)?;
+        let skipped = std::mem::replace(&mut self.skipped_assignment, NO_JUMP);
 
         if self.t.token == ch(b'=') || self.t.token == ch(b',') || self.t.token == TK_NE {
             let mut lhs = vec![v];
-            return self.restassign(&mut lhs);
+            self.restassign(&mut lhs)?;
+
+            if skipped != NO_JUMP {
+                self.patch_to_here(skipped)?;
+            }
+
+            return Ok(());
         }
 
-        if v.k != ExpKind::Call && v.k != ExpKind::SafeCall {
+        if v.k != ExpKind::Call && !v.k.is_skippable_call() {
             return Err(self.syntax_error("syntax error"));
         }
 
@@ -1705,7 +1804,7 @@ impl Parser<'_> {
                     self.next();
                     self.local_class_statement()?;
                 } else {
-                    self.localstat(false)?;
+                    self.localstat(false, prop)?;
                 }
             }
             TK_EXPORT | TK_PEXPORT => self.exportstat()?,
