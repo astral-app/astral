@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    MARKET_KINDS, ROW_INFO, ROW_LINK, ROW_SWITCH, array, catalog, page, query, row, search_toolbar,
-    section, store_setting, string, with_settings,
+    MARKET_KINDS, ROW_INFO, ROW_LINK, ROW_SWITCH, array, catalog, page, query, row,
+    save_settings_soon, search_toolbar, section, store_setting, string, with_settings,
 };
 
 use crate::settings::model::{Page, Row};
@@ -81,20 +81,22 @@ fn remembered<T: DeserializeOwned>(key: &str) -> Option<T> {
 }
 
 fn remember(key: &str, value: Value) {
-    with_settings((), |settings| {
-        if settings.set(VISITS, key, value) {
-            settings.save();
-        }
-    });
+    if with_settings(false, |settings| settings.set(VISITS, key, value)) {
+        save_settings_soon();
+    }
 }
 
 fn forget(key: &str) {
-    with_settings((), |settings| {
-        if settings.get(VISITS, key).is_some() {
-            settings.remove(VISITS, key);
-            settings.save();
-        }
+    let known = with_settings(false, |settings| {
+        let known = settings.get(VISITS, key).is_some();
+        settings.remove(VISITS, key);
+
+        known
     });
+
+    if known {
+        save_settings_soon();
+    }
 }
 
 #[optimize(size)]

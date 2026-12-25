@@ -642,6 +642,7 @@ fn play_pack_sound(sound: &str) -> bool {
 const FIRST_FRAME_MARK: &str = "first frame";
 
 pub fn mark_visible() {
+    crate::settings::store::set_away(false);
     crate::support::trace::mark(FIRST_FRAME_MARK);
     gateway_watchdog::set_hidden(false);
     usage_hours::shown();
@@ -663,6 +664,7 @@ pub fn mark_hidden() {
     gateway_watchdog::set_hidden(true);
     theme_schedule::stop_awaiting();
     usage_hours::hidden();
+    crate::settings::store::set_away(true);
     expected_listeners::remember();
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
     guard_file(crate::diagnostics::exit_record::astral_exit_record_mark_ended);
@@ -1183,6 +1185,10 @@ pub fn emit_event(name: &str) {
     }
 
     lua_host::emit_event(name);
+
+    if event == Some(Event::AppInactive) {
+        crate::settings::store::flush();
+    }
 
     if event == Some(Event::AppMemoryWarning) {
         crate::render::swatch::forget_swatches();

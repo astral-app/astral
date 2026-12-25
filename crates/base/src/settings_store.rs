@@ -1,6 +1,6 @@
 use core::ffi::{c_char, c_int};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::bridge::{bytes, path};
 use crate::files::{list_directory, read_text, remove, write_atomically};
 use crate::log::{ERROR, INFO, WARNING, log};
+use crate::toml_json::members_without_nulls;
 pub use crate::toml_json::without_nulls;
 
 const CATEGORY: &str = "settings";
@@ -18,6 +19,7 @@ pub fn on_change(listener: fn(&[Value])) {
     let _ = CHANGE_LISTENER.set(listener);
 }
 
+const SAVE_DELAY: Duration = Duration::from_millis(500);
 const CORRUPT_BACKUPS_KEPT: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -27,16 +29,75 @@ struct Stamp {
     size: u64,
 }
 
+/// What astral itself last wrote. Whoever holds it is the only one writing the file.
+#[derive(Default)]
+struct Written {
+    generation: u64,
+    stamp: Stamp,
+}
+
+struct Change {
+    generation: u64,
+    entry: Value,
+}
+
+/// The settings as they were at one moment, to be written while others go on using the store.
+struct Snapshot {
+    path: PathBuf,
+    contents: String,
+    generation: u64,
+    written: Arc<Mutex<Written>>,
+}
+
+impl Snapshot {
+    fn write(&self) -> bool {
+        let mut written = locked(&self.written);
+
+        if written.generation >= self.generation {
+            return true;
+        }
+
+        if !write_atomically(&self.path, self.contents.as_bytes()) {
+            return false;
+        }
+
+        *written = Written {
+            generation: self.generation,
+            stamp: stamp_of(&self.path),
+        };
+
+        true
+    }
+}
+
 pub struct Store {
     path: PathBuf,
     data: Map<String, Value>,
     stamp: Stamp,
     dirty: bool,
-    journal: Vec<Value>,
+    journal: Vec<Change>,
+    generation: u64,
+    settled: u64,
+    written: Arc<Mutex<Written>>,
     replaced: bool,
     unreadable: bool,
     recheck: Duration,
     checked_at: Option<Instant>,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn stamp_of(path: &Path) -> Stamp {
+    match std::fs::metadata(path) {
+        Ok(metadata) if metadata.is_file() => Stamp {
+            exists: true,
+            modified: metadata.modified().ok(),
+            size: metadata.len(),
+        },
+        _ => Stamp::default(),
+    }
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
@@ -82,6 +143,9 @@ impl Store {
             stamp: Stamp::default(),
             dirty: false,
             journal: Vec::new(),
+            generation: 0,
+            settled: 0,
+            written: Arc::default(),
             replaced: false,
             unreadable: false,
             recheck,
@@ -90,14 +154,16 @@ impl Store {
     }
 
     fn stamp_on_disk(&self) -> Stamp {
-        match std::fs::metadata(&self.path) {
-            Ok(metadata) if metadata.is_file() => Stamp {
-                exists: true,
-                modified: metadata.modified().ok(),
-                size: metadata.len(),
-            },
-            _ => Stamp::default(),
-        }
+        stamp_of(&self.path)
+    }
+
+    fn changed(&mut self, entry: Value) {
+        self.dirty = true;
+        self.generation += 1;
+        self.journal.push(Change {
+            generation: self.generation,
+            entry,
+        });
     }
 
     fn adopt(&mut self, contents: &[u8]) -> bool {
@@ -158,9 +224,7 @@ impl Store {
     }
 
     fn set_locked(&mut self, store: &str, key: &str, value: Value) {
-        self.dirty = true;
-        self.journal
-            .push(json!({"store": store, "key": key, "value": value}));
+        self.changed(json!({"store": store, "key": key, "value": value}));
         let payload = self
             .data
             .entry(store.to_owned())
@@ -204,9 +268,7 @@ impl Store {
         }
 
         let empty = payload.is_empty();
-        self.dirty = true;
-        self.journal
-            .push(json!({"store": store, "key": key, "remove": true}));
+        self.changed(json!({"store": store, "key": key, "remove": true}));
 
         if empty {
             self.data.remove(store);
@@ -223,8 +285,7 @@ impl Store {
                 let erased = self.data.remove(store).is_some();
 
                 if erased {
-                    self.dirty = true;
-                    self.journal.push(json!({"store": store, "clear": true}));
+                    self.changed(json!({"store": store, "clear": true}));
                 }
 
                 continue;
@@ -247,9 +308,7 @@ impl Store {
     }
 
     fn dump(&self) -> String {
-        let Some(Value::Object(stores)) = without_nulls(&Value::Object(self.data.clone())) else {
-            return String::new();
-        };
+        let stores = members_without_nulls(&self.data);
 
         toml::to_string(&stores).unwrap_or_else(|error| {
             log(
@@ -422,7 +481,10 @@ impl Store {
             return;
         }
 
-        let journal = std::mem::take(&mut self.journal);
+        let journal: Vec<Value> = std::mem::take(&mut self.journal)
+            .into_iter()
+            .map(|change| change.entry)
+            .collect();
         self.apply_locked(&journal);
         self.stamp = current;
         log(
@@ -432,9 +494,49 @@ impl Store {
         );
     }
 
+    /// Takes the stamp of what was written while the store was in use, so it is not taken for someone else's edit.
+    fn know_own_write(&mut self, written: &Written) {
+        if written.generation > self.settled {
+            self.stamp = written.stamp;
+        }
+    }
+
+    fn settle(&mut self, generation: u64, stamp: Stamp) {
+        self.stamp = stamp;
+        self.settled = generation;
+
+        if self.generation == generation {
+            self.dirty = false;
+            self.replaced = false;
+        }
+
+        let kept = self
+            .journal
+            .partition_point(|change| change.generation <= generation);
+        let saved: Vec<Value> = self
+            .journal
+            .drain(..kept)
+            .map(|change| change.entry)
+            .collect();
+
+        if let Some(listener) = CHANGE_LISTENER.get()
+            && !saved.is_empty()
+        {
+            listener(&saved);
+        }
+    }
+
     pub fn save(&mut self) -> bool {
         if self.unreadable {
             return false;
+        }
+
+        let written = Arc::clone(&self.written);
+        let mut written = locked(&written);
+        self.know_own_write(&written);
+
+        if !self.dirty && self.stamp.exists && self.stamp_on_disk() == self.stamp {
+            return true;
         }
 
         self.merge_external();
@@ -443,19 +545,39 @@ impl Store {
             return false;
         }
 
-        self.stamp = self.stamp_on_disk();
-        self.dirty = false;
-        self.replaced = false;
+        *written = Written {
+            generation: self.generation,
+            stamp: self.stamp_on_disk(),
+        };
 
-        if let Some(listener) = CHANGE_LISTENER.get()
-            && !self.journal.is_empty()
-        {
-            listener(&self.journal);
-        }
-
-        self.journal.clear();
+        self.settle(self.generation, written.stamp);
 
         true
+    }
+
+    fn snapshot_to_write(&mut self) -> Option<Snapshot> {
+        if self.unreadable || !self.dirty {
+            return None;
+        }
+
+        let written = Arc::clone(&self.written);
+        self.know_own_write(&locked(&written));
+        self.merge_external();
+
+        Some(Snapshot {
+            path: self.path.clone(),
+            contents: self.dump(),
+            generation: self.generation,
+            written,
+        })
+    }
+
+    fn finish(&mut self, snapshot: &Snapshot) {
+        let written = locked(&snapshot.written);
+
+        if self.settled < snapshot.generation {
+            self.settle(snapshot.generation, written.stamp);
+        }
     }
 
     pub fn reload(&mut self) {
@@ -492,6 +614,7 @@ impl Store {
 
         self.data = parsed;
         self.dirty = true;
+        self.generation += 1;
         self.replaced = true;
         self.journal.clear();
 
@@ -551,12 +674,96 @@ pub struct AstralSettingsHandle(Mutex<Store>);
 fn lock(handle: *const AstralSettingsHandle) -> Option<MutexGuard<'static, Store>> {
     let handle = unsafe { handle.as_ref() }?;
 
-    Some(
-        handle
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()),
-    )
+    Some(locked(&handle.0))
+}
+
+struct Waiting {
+    stores: Vec<usize>,
+    scheduled: bool,
+    away: bool,
+}
+
+static WAITING: Mutex<Waiting> = Mutex::new(Waiting {
+    stores: Vec::new(),
+    scheduled: false,
+    away: true,
+});
+
+static WRITING: Mutex<()> = Mutex::new(());
+
+fn wait_for_flush(store: usize) {
+    let mut waiting = locked(&WAITING);
+
+    if !waiting.stores.contains(&store) {
+        waiting.stores.push(store);
+    }
+}
+
+/// Saves a store shortly, together with what else changes until then. While Discord is not on screen it may be
+/// ended at any time, so the store is saved at once.
+pub unsafe fn save_soon(handle: *const AstralSettingsHandle) {
+    if handle.is_null() {
+        return;
+    }
+
+    wait_for_flush(handle as usize);
+    let mut waiting = locked(&WAITING);
+
+    if waiting.away {
+        drop(waiting);
+        flush();
+        return;
+    }
+
+    if !std::mem::replace(&mut waiting.scheduled, true) {
+        drop(waiting);
+        crate::executor::after(SAVE_DELAY, flush);
+    }
+}
+
+fn flush_store(store: usize) -> bool {
+    let handle = store as *const AstralSettingsHandle;
+
+    let Some(snapshot) = lock(handle).and_then(|mut store| store.snapshot_to_write()) else {
+        return true;
+    };
+
+    if !snapshot.write() {
+        return false;
+    }
+
+    if let Some(mut store) = lock(handle) {
+        store.finish(&snapshot);
+    }
+
+    true
+}
+
+/// Writes every store with changes that wait to be saved, and returns once they are on the disk. A store that
+/// could not be written waits for the next time.
+pub fn flush() {
+    let _writing = locked(&WRITING);
+
+    let stores = {
+        let mut waiting = locked(&WAITING);
+        waiting.scheduled = false;
+        std::mem::take(&mut waiting.stores)
+    };
+
+    for store in stores {
+        if !flush_store(store) {
+            wait_for_flush(store);
+        }
+    }
+}
+
+/// Notes whether Discord is on screen, and saves what waits when it is not.
+pub fn set_away(away: bool) {
+    locked(&WAITING).away = away;
+
+    if away {
+        flush();
+    }
 }
 
 pub unsafe fn store(handle: *const AstralSettingsHandle) -> Option<MutexGuard<'static, Store>> {

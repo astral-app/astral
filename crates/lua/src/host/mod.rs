@@ -996,8 +996,10 @@ pub fn set_permission_revoked(plugin: &str, permission: &str, revoked: bool) {
     }
 
     permissions.sort();
-    store(&revoked_permissions_key(plugin), json!(permissions));
-    set_permission_always(plugin, permission, !revoked);
+    store_now([
+        (revoked_permissions_key(plugin), json!(permissions)),
+        always_permission(plugin, permission, !revoked),
+    ]);
 }
 
 fn always_permissions_key(plugin: &str) -> String {
@@ -1013,8 +1015,7 @@ pub fn always_permissions(plugin: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn set_permission_always(plugin: &str, permission: &str, always: bool) {
-    let _held = lock();
+fn always_permission(plugin: &str, permission: &str, always: bool) -> (String, Value) {
     let mut permissions = always_permissions(plugin);
     permissions.retain(|known| known != permission);
 
@@ -1023,7 +1024,13 @@ pub fn set_permission_always(plugin: &str, permission: &str, always: bool) {
     }
 
     permissions.sort();
-    store(&always_permissions_key(plugin), json!(permissions));
+
+    (always_permissions_key(plugin), json!(permissions))
+}
+
+pub fn set_permission_always(plugin: &str, permission: &str, always: bool) {
+    let _held = lock();
+    store_now([always_permission(plugin, permission, always)]);
 }
 
 fn allowed_permissions(package: &Package) -> BTreeSet<Capability> {
@@ -1075,9 +1082,20 @@ pub fn stored_number(key: &str, fallback: f64) -> f64 {
         .unwrap_or(fallback)
 }
 
+/// Keeps a value and saves it shortly, together with others that change until then.
 pub fn store(key: &str, value: Value) {
+    if with_store(false, |store| store.set("plugins", key, value)) {
+        unsafe { crate::support::settings_store::save_soon(host().store as *const _) };
+    }
+}
+
+/// Keeps values and returns once they are saved, for what has to hold even if Discord ends right after.
+fn store_now(values: impl IntoIterator<Item = (String, Value)>) {
     with_store((), |store| {
-        store.set("plugins", key, value);
+        for (key, value) in values {
+            store.set("plugins", &key, value);
+        }
+
         store.save();
     });
 }
@@ -2331,10 +2349,12 @@ pub fn scan() {
         let enabled_key = format!("{}.enabled", plugin.identifier());
         let plugin = Box::into_raw(plugin);
         host().plugins.push(plugin);
+
         unsafe {
             (*plugin).enabled =
                 (*plugin).package.library || (*plugin).internal || stored_bool(&enabled_key, true);
         }
+
         added.push(plugin);
     }
 
@@ -2554,6 +2574,7 @@ pub fn stop() {
     authorize::reset();
     history_pages::reset();
     message_layers::reset();
+    crate::support::settings_store::flush();
     host.started = false;
     host.store = 0;
     host.directories.clear();
@@ -2845,7 +2866,7 @@ pub fn turn_off_after_crash(identifier: &str) -> bool {
             true
         }
         None => {
-            store(&format!("{identifier}.enabled"), json!(false));
+            store_now([(format!("{identifier}.enabled"), json!(false))]);
             true
         }
     }
@@ -2861,7 +2882,7 @@ fn switch(identifier: &str, enabled: bool) {
     }
 
     unsafe { (*plugin).enabled = enabled };
-    store(&format!("{identifier}.enabled"), json!(enabled));
+    store_now([(format!("{identifier}.enabled"), json!(enabled))]);
 
     if enabled && unsafe { !(*plugin).activates_on_event() } {
         start_plugin(plugin);

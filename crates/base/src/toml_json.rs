@@ -24,14 +24,20 @@ pub fn without_nulls(value: &serde_json::Value) -> Option<serde_json::Value> {
         serde_json::Value::Array(items) => Some(serde_json::Value::Array(
             items.iter().filter_map(without_nulls).collect(),
         )),
-        serde_json::Value::Object(members) => Some(serde_json::Value::Object(
-            members
-                .iter()
-                .filter_map(|(key, member)| without_nulls(member).map(|kept| (key.clone(), kept)))
-                .collect(),
-        )),
+        serde_json::Value::Object(members) => {
+            Some(serde_json::Value::Object(members_without_nulls(members)))
+        }
         other => Some(other.clone()),
     }
+}
+
+pub fn members_without_nulls(
+    members: &serde_json::Map<String, serde_json::Value>,
+) -> serde_json::Map<String, serde_json::Value> {
+    members
+        .iter()
+        .filter_map(|(key, member)| without_nulls(member).map(|kept| (key.clone(), kept)))
+        .collect()
 }
 
 pub fn parse(text: &str) -> Option<serde_json::Value> {

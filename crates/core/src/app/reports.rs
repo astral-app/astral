@@ -89,6 +89,7 @@ fn turn_off_blamed(identifier: &str) {
     }
 
     crate::plugins::crash_holds::hold(identifier);
+    crate::settings::store::flush();
     host::log(&format!(
         "Turned off {identifier} after Discord closed while it was running"
     ));
