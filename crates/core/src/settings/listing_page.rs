@@ -9,6 +9,7 @@ use super::pages::{
 };
 
 use crate::plugins::listing_details::{self, Details, Release, State};
+use crate::plugins::listing_texts;
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
 
@@ -197,11 +198,11 @@ fn author_section(package: &Value, key: &str) -> Option<Section> {
             Some(
                 row(
                     &format!("{OPEN}{other}"),
-                    &string(package, "name"),
+                    &listing_texts::name(package),
                     &icon,
                     ROW_LINK,
                 )
-                .subtitle(string(package, "description")),
+                .subtitle(listing_texts::description(package)),
             )
         })
         .collect();
@@ -291,7 +292,7 @@ pub fn model(key: &str) -> Page {
     }
 
     sections.extend(author_section(&package, key));
-    let mut result = page(&string(&package, "name"), sections);
+    let mut result = page(&listing_texts::name(&package), sections);
     result.pictures = shown;
     result.header = Some(Card {
         action: String::new(),

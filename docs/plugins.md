@@ -255,6 +255,8 @@ Marketplace plugins and the catalog are signed with astral's Ed25519 key (`keys/
 
 `astral sign` also keeps `packages/catalog/transparency.log`, an append-only record of every catalog it signs. Each line holds the catalog's sequence number, the SHA-256 of that `index.toml`, and a chain hash: the SHA-256 of the previous line's chain hash followed by this digest, starting from 64 zeros. A changed catalog gets the next sequence number, written into `[astral] sequence` before it is signed, and a new line. `astral test` fails when the chain is broken or the catalog isn't its last entry. Because the log lives in git, anyone can check that the catalog a device was served appears in it. A device remembers the highest sequence it has accepted and refuses an older catalog, even a validly signed one, so a mirror or attacker can't roll it back to versions that have since been revoked or withdrawn.
 
+Names and descriptions in other languages live in `packages/catalog/languages/<locale>.toml`, one section per addon id with a `name`, a `description` or both. They need no version bump: `astral sign` writes the SHA-256 of each file under `[astral.languages]` in the catalog, and a device downloads only the file for the language it shows. `astral test` fails when a file names an addon the catalog lacks.
+
 A plugin version found to be harmful is pulled through the signed catalog: list it under `[[revoked]]` with `id`, `versions` and a `reason`, sign and merge. On the next catalog refresh every device running a listed version turns the plugin off and shows the reason, and the switch refuses to turn it back on until the plugin is updated to an unlisted version. Only astral's own catalog can revoke; third-party repositories cannot.
 
 Unsigned plugins, which run only with Developer mode on, get their `astral.*` calls checked against the annotations in `packages/sdk/library/astral.lua`: an argument of the wrong kind (a number where a string is documented, a missing required table) logs one warning per function, argument and kind to the developer log, such as `my.plugin type check: astral.settings.get: argument 1 'key' expects string, got number`. The call still runs. Signed plugins skip the checks. Plugins that ship without signed bytecode have their compiled chunks cached on the device per Pluto version, so a second launch skips compiling.
@@ -277,6 +279,12 @@ A version that is broken but harmless is withdrawn instead: list it under `[[wit
 id = "astral.example"
 versions = ["1.3.0"]
 ```
+
+## Marketplace pages
+
+Tapping an addon in the marketplace opens its page. The phone reads `https://astral.llc/catalog/pages/<kind>/<id>.json` when the page opens; `astral site listings <directory>` writes these files whenever the site is published, from the manifests, changelogs and packs. They only describe an addon. What gets installed still comes from the signed catalog.
+
+Two optional additions live in `packages/catalog/pages/<kind>/<id>/`: `about.txt` holds a longer description, and `.webp` files, shown in name order at 180 by 390 points, are its screenshots.
 
 ## Platform constants
 
@@ -583,7 +591,7 @@ Every pack is a folder holding `manifest.toml` (`id`, `name`, `description`, `ve
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Icon pack  | `icons/<icon>@3x.png`, such as `icons/ic_mana_bell@3x.png`, plus optional `[aliases]` in the manifest                                                                                                                                                                                                                                                             |
 | Emoji pack | `emoji/<codepoints>.png` and, for the ones that move, `animated/<codepoints>.webp`: lowercase hex joined with dashes, such as `1f469-200d-1f4bb.png` or `2764-fe0f.png`. An emoji without a file keeps Discord's                                                                                                                                                  |
-| Font pack  | `fonts/<file>`, named per weight under `[faces]`                                                                                                                                                                                                                                                                                                                  |
+| Font pack  | `fonts/<file>`, named under `[faces]`: `normal`, `medium`, `semibold`, `bold` and `extrabold` for text, each with an `_italic` twin, `code`, `code_semibold` and `code_bold` for code, and `heading` and `heading_italic` for display titles. Code fonts need equally wide letters. Code and headings without a face keep Discord's                                                                                                                                                                                                                                                                                                                  |
 | Sound pack | `sounds/<sound>.<mp3, m4a, wav, caf or aac>` named after the Discord sound it replaces, such as `sounds/message1.m4a`, `mute`, `deafen`, `ptt_start`, `user_join` or `disconnect`, plus an optional `volume` from 0 to 1 in the manifest. A sound without a file keeps Discord's, and a plugin that silences a sound through `sound.play` silences the pack's too |
 
 Icon, font and sound packs download whole. Emoji packs are kept at full quality and can run to hundreds of megabytes, so installing one fetches only the manifest and signature; each image is fetched from the pack's catalog folder the first time Discord draws it, and stored in Git LFS in this repository.

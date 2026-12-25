@@ -606,7 +606,7 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 				const { family, faces } = asked.input as PackFontRequest;
 
 				if (hasFonts(self)) {
-					await usePackFaces(self.fonts, family ?? '', family ? faces : []);
+					await usePackFaces(self.fonts, family ? faces : []);
 				}
 			}
 
