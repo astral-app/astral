@@ -1,7 +1,6 @@
 use astral_core::app::links::{
     astral_form, discord_settings_page, find_after, install_target, settings_routes,
 };
-
 use astral_core::settings::pages::known_route;
 
 #[test]

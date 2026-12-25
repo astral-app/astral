@@ -174,7 +174,6 @@ fn write_previous(
     let mut document: toml_edit::DocumentMut = catalog
         .parse()
         .map_err(|error| format!("{}: {error}", repo::CATALOG))?;
-
     let Some(plugins) = document
         .get_mut("plugins")
         .and_then(toml_edit::Item::as_array_of_tables_mut)
