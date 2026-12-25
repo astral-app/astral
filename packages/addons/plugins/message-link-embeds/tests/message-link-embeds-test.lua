@@ -1,5 +1,5 @@
 local build, press, opened
-local scheduled, refreshes = {}, 0
+local scheduled, redraws = {}, {}
 local messages = {
 	["10"] = { content = "look https://discord.com/channels/1/2/3 and https://discord.com/channels/@me/4/5" },
 }
@@ -125,8 +125,8 @@ astral = {
 		open_channel = fn(channel, message)
 			opened = $"{channel}/{message}"
 		end,
-		refresh = fn()
-			refreshes += 1
+		refresh = fn(target)
+			redraws[#redraws + 1] = target?.message or "everything"
 		end,
 	},
 }
@@ -148,12 +148,14 @@ now = 2 * 86400000
 
 assert(gateway_types[1] == astral.DispatchType.MessageCreate and gateway_types[2] == astral.DispatchType.MessageUpdate)
 assert(build({ message_id = "30", channel_id = "9" }) == nil)
-local refreshed_before = refreshes
+local redrawn_before = #redraws
 assert(gateway({ data = { id = "30", content = "new https://discord.com/channels/1/2/3" } }) == nil)
-assert(refreshes == refreshed_before + 1)
+assert(#redraws == redrawn_before + 1 and redraws[#redraws] == "30")
+gateway({ data = { id = "30", content = "new https://discord.com/channels/1/2/3" } })
+assert(#redraws == redrawn_before + 1, "the same text redraws nothing")
 assert(#build({ message_id = "30", channel_id = "9" }) == 1)
 gateway({ data = { id = "31", content = "no links here" } })
-assert(refreshes == refreshed_before + 1)
+assert(#redraws == redrawn_before + 1)
 assert(column.children[2].text == "linked text <:wave:42> @Ada")
 assert(cards[1].align == astral.Align.Start)
 local image = column.children[3]
@@ -186,7 +188,7 @@ assert(opened == "2/3")
 assert(build({ message_id = "99", channel_id = "9" }) == nil)
 assert(#scheduled == 1)
 table.remove(scheduled, 1)()
-refreshes = 0
+redraws = {}
 for _ = 1, 6 do
 	for index = 1, 100 do
 		assert(build({ message_id = $"missing-{index}", channel_id = "9" }) == nil)
@@ -194,7 +196,10 @@ for _ = 1, 6 do
 	assert(#scheduled == 1)
 	table.remove(scheduled, 1)()
 end
-assert(#scheduled == 0 and refreshes == 6)
+assert(#scheduled == 0 and #redraws == 600)
+for _, target in ipairs(redraws) do
+	assert(target != "everything")
+end
 local before = #requests
 ahead({ channel_id = "9", older = true, messages = {
 	{ id = "20", content = "see https://discord.com/channels/1/7/8" },

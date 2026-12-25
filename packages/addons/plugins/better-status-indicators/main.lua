@@ -39,10 +39,11 @@ local fn status_of(presence)
 end
 
 local fn remember(user_id, status)
-	if type(user_id) != "string" or type(status) != "string" then
-		return
+	if type(user_id) != "string" or type(status) != "string" or statuses:get(user_id) == status then
+		return false
 	end
 	statuses:set(user_id, status)
+	return true
 end
 
 local fn remember_presence(presence)
@@ -50,8 +51,7 @@ local fn remember_presence(presence)
 		return
 	end
 	local user_id = presence.user_id or (type(presence.user) == "table" and presence.user.id)
-	remember(user_id, status_of(presence))
-	return user_id
+	return remember(user_id, status_of(presence)) and user_id or nil
 end
 
 local fn remember_merged(merged)
@@ -75,8 +75,12 @@ local fn remember_sessions(sessions)
 			chosen = session
 		end
 	end
-	if chosen then
-		remember(me, status_of(chosen))
+	return chosen != nil and remember(me, status_of(chosen))
+end
+
+local fn redraw_user(user_id)
+	if user_id then
+		astral.ui.refresh({ user = user_id })
 	end
 end
 
@@ -89,9 +93,10 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	elseif event.type == astral.DispatchType.ReadySupplemental then
 		remember_merged(data.merged_presences)
 	elseif event.type == astral.DispatchType.SessionsReplace then
-		remember_sessions(data)
+		redraw_user(remember_sessions(data) and me)
+		return
 	else
-		astral.ui.refresh({ user = remember_presence(data) })
+		redraw_user(remember_presence(data))
 		return
 	end
 	astral.ui.refresh()

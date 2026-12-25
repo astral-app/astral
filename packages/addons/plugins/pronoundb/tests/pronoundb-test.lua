@@ -1,3 +1,4 @@
+local redraws = {}
 local decorator, request_callback, requested, profile_callback
 local values = {}
 local retries = {}
@@ -62,7 +63,9 @@ astral = {
 		decorate = fn(_, func)
 			decorator = func
 		end,
-		refresh = fn() end,
+		refresh = fn(target)
+			redraws[#redraws + 1] = target?.user or "everything"
+		end,
 	},
 }
 dofile(arg[1])
@@ -97,4 +100,5 @@ assert(decorator({ user_id = "me" }) == nil)
 values.showSelf = true
 values.priority = "pronoundb"
 assert(decorator({ user_id = "me" }).text == "he/him")
+assert(table.concat(redraws, " ") == "1 1 me", "an answer redraws the person it is about")
 print("pronoundb ok")
