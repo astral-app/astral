@@ -176,3 +176,7 @@ reason = "Customize theme got a row that uses your own photo as the background; 
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.number.background-opacity"
 property = "radiusBottomRight"
 reason = "Customize theme got a row that uses your own photo as the background; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/4:*"
+reason = "Customize theme got living backgrounds; the phone was recorded before it."

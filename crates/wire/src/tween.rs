@@ -126,7 +126,7 @@ impl Tween {
     fn step_loop(&mut self, out: &mut Out, now: f64, started: f64) {
         let [near, far] = self.swing_ends();
 
-        if loops::still() {
+        if self.swing.rests() {
             if self.swing.settle() {
                 if self.swing.by_engine {
                     let rest = if self.rests_far() { far } else { near };
@@ -159,7 +159,7 @@ impl Tween {
             return Some(0.0);
         }
 
-        if loops::hidden() || (loops::still() && self.swing.settled()) {
+        if loops::hidden() || (self.swing.rests() && self.swing.settled()) {
             return None;
         }
 
@@ -322,6 +322,15 @@ fn put_motion_frame(out: &mut Out, node: i32, motion: &InsertMotion, amount: f64
 }
 
 pub fn wire_tween_motion(out: &mut Out, node: i32, motion: InsertMotion) {
+    start_motion(out, node, motion, Swing::default());
+}
+
+/// A looping motion that also rests while the phone saves power.
+pub fn wire_tween_calm(out: &mut Out, node: i32, motion: InsertMotion) {
+    start_motion(out, node, motion, Swing::calm());
+}
+
+fn start_motion(out: &mut Out, node: i32, motion: InsertMotion, swing: Swing) {
     forget(node);
     put_motion_frame(out, node, &motion, 0.0);
     start(Tween {
@@ -336,7 +345,7 @@ pub fn wire_tween_motion(out: &mut Out, node: i32, motion: InsertMotion) {
         toast: None,
         glide: None,
         motion: Some(motion),
-        swing: Swing::default(),
+        swing,
     });
 }
 

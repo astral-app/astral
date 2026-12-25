@@ -1,5 +1,9 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use astral_wire::backdrop::{
+    LivingLayer, astral_wire_refresh_backdrop, set_living, wire_observe_app_gradient,
+};
+
 use astral_wire::format::{MAX_SPANS, Span, scan};
 use astral_wire::insert::InsertMotion;
 use astral_wire::loops;
@@ -9,8 +13,8 @@ use astral_wire::rewrite::astral_wire_buffer_free;
 use astral_wire::springs;
 
 use astral_wire::tween::{
-    astral_wire_tween_frame, wire_tween_fade, wire_tween_forget, wire_tween_motion,
-    wire_tween_pulse, wire_tween_sweep,
+    astral_wire_tween_frame, wire_tween_calm, wire_tween_fade, wire_tween_forget,
+    wire_tween_motion, wire_tween_pulse, wire_tween_sweep,
 };
 
 const WORKLET: u16 = 1000;
@@ -47,6 +51,7 @@ impl Phone {
         springs::reset();
         loops::set_hidden(false);
         loops::set_reduced(false);
+        loops::set_saving(false);
         [DOT, SHINE, ZOOM].into_iter().for_each(wire_tween_forget);
         name_properties();
 
@@ -183,4 +188,127 @@ fn a_short_animation_does_not_wait_for_a_loop() {
     assert!(soon.delay_ms < 20.0);
     assert!(!loops::begin(slow.ticket));
     assert!(loops::begin(soon.ticket));
+}
+
+fn drifting() -> InsertMotion {
+    InsertMotion {
+        x: 40.0,
+        scale: 1.4,
+        duration_ms: 5000.0,
+        looping: true,
+        ..InsertMotion::REST
+    }
+}
+
+#[test]
+fn a_calm_loop_rests_while_the_phone_saves_power_and_others_go_on() {
+    let mut phone = Phone::with_engine();
+    let mut out = Out::batch();
+    wire_tween_calm(&mut out, ZOOM, drifting());
+    out.discard();
+    assert!((2..=3).contains(&phone.updates_in(TEN_SECONDS)));
+
+    loops::set_saving(true);
+    assert_eq!(phone.updates_in(TEN_SECONDS), 1);
+    assert_eq!(phone.updates_in(TEN_SECONDS), 0);
+    wire_tween_pulse(DOT, 1000.0, 200.0);
+    assert!(phone.updates_in(TEN_SECONDS) > 10);
+
+    wire_tween_forget(DOT);
+    loops::set_saving(false);
+    assert!(phone.updates_in(TEN_SECONDS) >= 2);
+}
+
+#[test]
+fn a_calm_loop_without_the_engine_moves_at_most_twenty_times_a_second() {
+    let mut phone = Phone::new();
+    let mut out = Out::batch();
+    wire_tween_calm(&mut out, ZOOM, drifting());
+    out.discard();
+    assert!((150..=201).contains(&phone.updates_in(TEN_SECONDS)));
+}
+
+fn observed(batch: &Out) -> Vec<u8> {
+    let bytes = batch.to_vec();
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let used = scan(&bytes, &mut spans).expect("a readable batch");
+    let mut out = Out::default();
+    let mut changed = 0;
+
+    unsafe {
+        wire_observe_app_gradient(
+            bytes.as_ptr(),
+            spans.as_ptr(),
+            used,
+            &mut out,
+            &mut changed,
+            bytes.len(),
+        );
+    }
+
+    let sent = if changed == 0 { bytes } else { out.to_vec() };
+    out.discard();
+    sent
+}
+
+fn chat(body: i32) -> Out {
+    let mut out = Out::batch();
+    out.create(body, b"view", 1);
+    out.prop_string(current().accessibility_id, b"chat-body");
+    out.put_op(astral_wire::tag::Op::SetChildren);
+    out.put(&body.to_le_bytes());
+    out.put32(1);
+    out.put(&(body + 1).to_le_bytes());
+    out
+}
+
+fn moving() -> i32 {
+    astral_wire::tween::astral_wire_tweens_active()
+}
+
+#[test]
+fn a_living_background_moves_only_while_its_chat_exists() {
+    let _phone = Phone::with_engine();
+    let mut names: Vec<Option<String>> = vec![None; usize::from(WORKLET) + 2];
+
+    for (index, name) in NAMES.iter().enumerate() {
+        names[usize::from(current().get(index).unwrap())] = Some((*name).to_owned());
+    }
+
+    names[usize::from(WORKLET) + 1] = Some("clip".to_owned());
+    resolve_names(&names);
+    let before = moving();
+
+    let layer = |name: &str| LivingLayer {
+        picture: format!("res://{name}"),
+        motion: drifting(),
+    };
+
+    set_living(vec![layer("one"), layer("two")], 0.5);
+
+    let shown = observed(&chat(500));
+    let text = String::from_utf8_lossy(&shown).into_owned();
+    assert!(text.contains("res://one") && text.contains("res://two"));
+    assert_eq!(moving(), before + 2);
+
+    let mut gone = Out::batch();
+    gone.put_op(astral_wire::tag::Op::Remove);
+    gone.put32(1);
+    gone.put(&500i32.to_le_bytes());
+    observed(&gone);
+    assert_eq!(moving(), before);
+
+    observed(&chat(600));
+    assert_eq!(moving(), before + 2);
+    set_living(Vec::new(), 1.0);
+    assert_eq!(moving(), before);
+
+    let mut buffer = AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+
+    assert_ne!(unsafe { astral_wire_refresh_backdrop(&mut buffer) }, 0);
+    unsafe { astral_wire_buffer_free(&mut buffer) };
+    assert_eq!(unsafe { astral_wire_refresh_backdrop(&mut buffer) }, 0);
 }

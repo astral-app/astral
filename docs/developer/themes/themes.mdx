@@ -29,8 +29,14 @@ scale = 1.05
 | `[colors]` | Maps ARGB colours to ARGB colours, gradient stops included |
 | `[background] gradient` | Replaces the stops of Discord's background gradients, which Nitro app themes draw with |
 | `[background] image` | A picture behind the messages of every chat, at `opacity` 0 to 1 |
+| `[living] scene` | A drawing that drifts slowly behind the messages: `aurora`, `waves` or `glow` |
+| `[living] colors` | Up to three colours for it, `["#34D399", "#22D3EE"]` |
+| `[living] speed` | 0.25 to 3, normally 1 |
+| `[living] opacity` | How strong it is, 0 to 1, normally 0.6 |
 | `[radius] scale` | Scales corner radii |
 | `[font] scale` | Scales font sizes and line heights |
+
+A living background lies over the theme's own picture. Discord's animation engine moves it, so it costs little, and it stands still while the chat is closed or Discord is in the background, in Low Power Mode, while the phone is warm and when Reduce Motion is on.
 
 astral applies all of it before Discord's host decodes each screen, so Discord draws its own views with the theme.
 
