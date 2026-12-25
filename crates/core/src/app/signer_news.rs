@@ -3,7 +3,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
-pub const ADDRESS: &str = "https://raw.githubusercontent.com/astral-app/astral/main/packages/release/signer-news.toml";
+pub const ADDRESS: &str =
+    "https://raw.githubusercontent.com/astral-app/astral/main/packages/release/signer-news.toml";
 const SIZE_LIMIT: u64 = 64 << 10;
 
 #[derive(Clone, Debug, Deserialize)]
