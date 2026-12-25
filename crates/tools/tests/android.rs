@@ -31,11 +31,11 @@ fn pinned_after(channel: &str, version: i64, supported: bool) -> Option<String> 
 
 #[test]
 fn releases_stay_on_the_last_discord_build_that_passed_the_scan() {
-    assert_eq!(pinned_after("alpha", 361204, false), None);
-    assert_eq!(pinned_after("alpha", 361202, true), None);
-    assert_eq!(pinned_after("beta", 370000, true), None);
+    assert_eq!(pinned_after("alpha", 361_204, false), None);
+    assert_eq!(pinned_after("alpha", 361_202, true), None);
+    assert_eq!(pinned_after("beta", 370_000, true), None);
     assert_eq!(
-        pinned_after("alpha", 361205, true).as_deref(),
+        pinned_after("alpha", 361_205, true).as_deref(),
         Some("channel = \"alpha\"\nversion = 361205\n")
     );
 }
@@ -43,5 +43,5 @@ fn releases_stay_on_the_last_discord_build_that_passed_the_scan() {
 #[test]
 fn the_pinned_channel_names_the_recorded_build() {
     let pinned = astral_tools::android::version_code("pinned").expect("pinned build");
-    assert!(pinned >= 361203, "{pinned}");
+    assert!(pinned >= 361_203, "{pinned}");
 }
