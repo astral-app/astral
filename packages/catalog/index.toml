@@ -3108,3 +3108,14 @@ base = "bundles/hear-ye/"
 [[bundles.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[bundles]]
+id = "save-point"
+name = "Save Point"
+version = "0.0.1"
+description = "Discord on an 8-bit handheld: four shades of green, pixel icons and emoji, a chunky pixel font, a level-up jingle for messages and a boss battle when the phone rings."
+base = "bundles/save-point/"
+
+[[bundles.authors]]
+name = "adrian"
+id = "224617799434108928"
