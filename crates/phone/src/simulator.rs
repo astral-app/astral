@@ -1,8 +1,10 @@
 mod bots;
+mod calls;
 mod connection;
 mod listening;
 mod moment;
 mod paging;
+mod polling;
 mod pushes;
 mod reading;
 mod viewing;
@@ -17,8 +19,8 @@ use astral_guest::Payload;
 
 use astral_mirror::{
     BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME,
-    Managing, Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot,
-    View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
+    Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile, SERVER_ID, Search,
+    Snapshot, View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
 
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
@@ -50,6 +52,7 @@ use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
 use bots::AskedMenu;
+use calls::Calls;
 pub use connection::Network;
 use connection::{Connection, failed_answer};
 use listening::Listening;
@@ -253,6 +256,7 @@ pub struct Simulator {
     collapsed: BTreeSet<String>,
     revealed: BTreeSet<String>,
     in_background: bool,
+    polling: Polling,
     listening: Option<Listening>,
     viewing: Option<Viewing>,
     reading: Reading,
@@ -269,6 +273,7 @@ pub struct Simulator {
     waiting: Vec<Waiting>,
     journal: Journal,
     crowd: Option<Crowd>,
+    calls: Calls,
     heard: Option<BTreeSet<String>>,
 }
 
@@ -684,6 +689,7 @@ impl Simulator {
             collapsed: BTreeSet::new(),
             revealed: BTreeSet::new(),
             in_background: false,
+            polling: Polling::default(),
             listening: None,
             viewing: None,
             reading: Reading::default(),
@@ -700,6 +706,7 @@ impl Simulator {
             waiting: Vec::new(),
             journal: Journal::default(),
             crowd: None,
+            calls: Calls::default(),
             heard: None,
         };
 
@@ -850,6 +857,7 @@ impl Simulator {
             managing: self.shown_settings(),
             collapsed: self.collapsed.iter().cloned().collect(),
             revealed: self.revealed.clone(),
+            polling: self.polling.clone(),
             playing: self.playing(),
             viewing: self.viewing(),
             screen: self.phone.bridge().screen(),
@@ -879,6 +887,8 @@ impl Simulator {
             name_draft: self.name_draft.clone(),
             server_muted: self.server_muted,
             voice_mode: self.voice_mode.clone(),
+            call: self.calling(),
+            incoming: self.incoming(),
             bot_form: self.bot_form.clone(),
             choice: self
                 .menu_choice()
@@ -2430,6 +2440,21 @@ impl Simulator {
                     None => self.open_profile(id),
                 }
             }
+            Act::AcceptFriend(person) => {
+                self.discord_request(
+                    "PUT",
+                    &format!("/users/@me/relationships/{person}"),
+                    &json!({}),
+                );
+            }
+            Act::IgnoreFriend(person) => {
+                self.discord_request(
+                    "DELETE",
+                    &format!("/users/@me/relationships/{person}"),
+                    &Value::Null,
+                );
+            }
+            Act::Call(press) => self.press_call(press),
             Act::Greet => {
                 let person = self.person.clone().or_else(|| self.pressed_author());
 
@@ -2504,6 +2529,7 @@ impl Simulator {
             Act::Myself => self.open_profile(self.client.me.clone()),
             Act::Latest => self.reveal_latest(),
             Act::Uncover(picture) => self.uncover(picture),
+            Act::Poll(message, tap) => self.touch_poll(&message, tap),
             Act::Listen(message) => self.listen(&message),
             Act::ViewMedia(source) => self.view_media(&source),
             Act::ViewAvatar => self.view_avatar(),
@@ -2592,6 +2618,16 @@ impl Simulator {
     }
 
     fn open_channel(&mut self, id: &str, node: &Value) {
+        if self
+            .client
+            .channels
+            .get(id)
+            .is_some_and(|channel| channel["type"] == VOICE_CHANNEL)
+        {
+            self.open_call_page(id);
+            return;
+        }
+
         if !self.client.messages.contains_key(id) {
             let readable = self.client.channels.get(id).is_some_and(|channel| {
                 matches!(
@@ -3968,6 +4004,7 @@ impl Simulator {
         self.sync();
         self.let_crowd_act();
         self.keep_listening();
+        self.keep_talking();
         self.read_along();
         let drawn = self.stale;
 
@@ -4004,6 +4041,7 @@ impl Simulator {
             .chain(pumped.next_ms)
             .chain(self.crowd_due_in())
             .chain(self.listening_due_in())
+            .chain(self.talking_due_in())
             .chain(self.stale.then_some(0.0))
             .reduce(f64::min);
 

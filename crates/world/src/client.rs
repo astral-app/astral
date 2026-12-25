@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use crate::calls::Call;
 use crate::ids;
 use crate::state::{World, is_thread, same_emoji, text};
 
@@ -163,6 +164,11 @@ impl World {
             }
             "MESSAGE_REACTION_ADD" => self.receive_reaction(data, &channel, true),
             "MESSAGE_REACTION_REMOVE" => self.receive_reaction(data, &channel, false),
+            "MESSAGE_POLL_VOTE_ADD" | "MESSAGE_POLL_VOTE_REMOVE" => {
+                self.receive_vote(data, event["t"] == "MESSAGE_POLL_VOTE_ADD");
+
+                vec![self.message_row(&channel, text(data, "message_id"))]
+            }
             "MESSAGE_REACTION_REMOVE_ALL" => {
                 let id = text(data, "message_id");
 
@@ -273,6 +279,44 @@ impl World {
 
                 vec![row("user_guild_settings", &[own_guild(&guild)], data)]
             }
+            "CALL_CREATE" | "CALL_UPDATE" => {
+                let now_ms = self.now_ms;
+                let call = self.calls.entry(channel).or_insert_with(|| Call {
+                    since_ms: now_ms,
+                    ..Call::default()
+                });
+                text(data, "message_id").clone_into(&mut call.message);
+                call.ringing = data["ringing"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|person| person.as_str().map(str::to_owned))
+                    .collect();
+
+                Vec::new()
+            }
+            "CALL_DELETE" => {
+                self.calls.remove(&channel);
+
+                Vec::new()
+            }
+            "VOICE_STATE_UPDATE" => {
+                self.receive_voice(data);
+
+                Vec::new()
+            }
+            "READY_SUPPLEMENTAL" => {
+                self.voices.clear();
+                let guilds = data["guilds"].as_array().into_iter().flatten();
+
+                for state in
+                    guilds.flat_map(|guild| guild["voice_states"].as_array().into_iter().flatten())
+                {
+                    self.receive_voice(state);
+                }
+
+                Vec::new()
+            }
             "PRESENCE_UPDATE" => {
                 self.presences
                     .insert(text(&data["user"], "id").to_owned(), data.clone());
@@ -284,6 +328,16 @@ impl World {
 
                 Vec::new()
             }
+        }
+    }
+
+    fn receive_voice(&mut self, state: &Value) {
+        let user = text(state, "user_id").to_owned();
+
+        if text(state, "channel_id").is_empty() {
+            self.voices.remove(&user);
+        } else {
+            self.voices.insert(user, state.clone());
         }
     }
 

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::bots::{Promise, THINKING};
 use crate::buckets::Bucket;
+use crate::calls::Call;
 use crate::ids;
 use crate::mirrored::has_flag;
 use crate::permissions::{self, EVERYTHING, MEMBER};
@@ -21,6 +22,7 @@ pub const MEDIA: u64 = 16;
 
 pub const FRIEND: i64 = 1;
 pub const BLOCKED: i64 = 2;
+pub const REQUESTED: i64 = 3;
 
 #[derive(Clone, Debug, Default)]
 pub struct Guild {
@@ -69,6 +71,9 @@ pub struct World {
     pub read_states: BTreeMap<String, Value>,
     pub guild_settings: BTreeMap<String, Value>,
     pub presences: BTreeMap<String, Value>,
+    pub voices: BTreeMap<String, Value>,
+    pub calls: BTreeMap<String, Call>,
+    pub acquaintances: BTreeSet<String>,
     pub notes: BTreeMap<String, String>,
     pub bans: BTreeMap<String, BTreeSet<String>>,
     pub typing: BTreeMap<String, BTreeMap<String, i64>>,

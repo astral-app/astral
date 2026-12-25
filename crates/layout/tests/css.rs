@@ -72,3 +72,17 @@ fn styles_follow_the_navigator_s_current_screen() {
     assert_eq!(styles.keys().collect::<Vec<_>>(), ["", "0", "0.0"]);
     assert!(styles["0"].contains("background-color:blue"));
 }
+
+#[test]
+fn a_raised_child_stays_inside_its_parent() {
+    let parent: Tree = serde_json::from_value(serde_json::json!({
+        "kind": "view",
+        "children": [{ "kind": "view", "props": { "zIndex": 1 } }],
+    }))
+    .expect("a tree");
+    let raised = &parent.children[0];
+
+    assert!(style(&parent).contains("isolation:isolate"));
+    assert!(style(raised).contains("z-index:1"));
+    assert!(!style(raised).contains("isolation"));
+}
