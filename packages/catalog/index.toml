@@ -1097,8 +1097,8 @@ permissions = ["discord.messages", "events.gateway", "ui.toasts"]
 [[plugins]]
 id = "astral.new-member-sprout"
 name = "New Member Sprout"
-version = "0.0.6"
-min_api_version = "0.27.0"
+version = "0.0.7"
+min_api_version = "0.28.0"
 description = "Shows desktop's new member sprout beside people who joined the server in the last week, with its tooltip."
 icon = "UserPlusIcon"
 permissions = ["discord.guilds", "discord.members", "discord.messages", "ui.toasts"]
@@ -1375,8 +1375,8 @@ permissions = ["events.messages", "ui.haptics", "discord.guilds", "discord.relat
 [[plugins]]
 id = "astral.enhanced-blocking"
 name = "Enhanced Blocking"
-version = "0.0.15"
-min_api_version = "0.27.0"
+version = "0.0.16"
+min_api_version = "0.28.0"
 description = "Hides messages by user, keyword or reply author, including people you blocked, edits and messages already loaded."
 icon = "EyeSlashIcon"
 permissions = [
@@ -1939,8 +1939,8 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.12"
-min_api_version = "0.27.0"
+version = "0.0.13"
+min_api_version = "0.28.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
 permissions = [
@@ -2169,8 +2169,8 @@ permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
 [[plugins]]
 id = "astral.show-timeout-duration"
 name = "Show Timeout Duration"
-version = "0.0.5"
-min_api_version = "0.27.0"
+version = "0.0.6"
+min_api_version = "0.28.0"
 description = "Shows how much longer a user's timeout will last."
 icon = "TimerIcon"
 permissions = ["discord.members", "ui.toasts"]
@@ -2447,8 +2447,8 @@ permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
 [[plugins]]
 id = "astral.gif-collections"
 name = "GIF Collections"
-version = "0.0.8"
-min_api_version = "0.27.0"
+version = "0.0.9"
+min_api_version = "0.28.0"
 description = "Sort GIFs into your own collections and open them from the GIF picker."
 icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
@@ -2598,8 +2598,8 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.hide-unusable-expressions"
 name = "Hide Unusable Expressions"
-version = "0.0.9"
-min_api_version = "0.27.0"
+version = "0.0.10"
+min_api_version = "0.28.0"
 description = "Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked."
 icon = "ReactionIcon"
 permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
@@ -2828,8 +2828,8 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.8"
-min_api_version = "0.27.0"
+version = "0.1.9"
+min_api_version = "0.28.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
 permissions = [
