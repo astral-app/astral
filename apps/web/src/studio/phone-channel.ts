@@ -1,5 +1,6 @@
 import type { Failure } from './engine/rust/service-api.gen';
 import type { Answered, Paired } from './engine/rust/service-signal.gen';
+import type { Job } from './engine/rust/studio-bridge-jobs.gen';
 
 export const SIGNAL = 'https://api.astral.llc/v1/studio/signal';
 export const STUN = 'stun:stun.cloudflare.com:3478';
@@ -11,13 +12,6 @@ const ANSWER_WAIT_MS = 10 * 60 * 1000;
 const GATHER_WAIT_MS = 4000;
 const REPLY_WAIT_MS = 30_000;
 const NO_CONTENT = 204;
-
-export type Job = {
-	method: string;
-	route: string;
-	query?: Record<string, string>;
-	body?: string;
-};
 
 /** A phone that answers the studio's requests without `cargo astral dev bridge`. */
 export type PhoneLink = {
@@ -99,76 +93,6 @@ export class Assembler {
 }
 
 /**
- * Turns a request the studio makes of `cargo astral dev bridge` into the job the phone runs.
- * @param path The bridge path, such as `/logs?since=4`.
- * @param method The HTTP method.
- * @param body The request body.
- * @returns The job, or undefined for a path the phone has no answer for.
- */
-export function jobFor(path: string, method: string, body: string): Job | undefined {
-	const url = new URL(path, 'http://bridge');
-	const parsed = (): Record<string, unknown> =>
-		body ? (JSON.parse(body) as Record<string, unknown>) : {};
-
-	switch (`${method} ${url.pathname}`) {
-		case 'POST /push': {
-			const { manifest, main, modules = {} } = parsed();
-
-			return {
-				method: 'PUT',
-				route: '/plugin',
-				body: JSON.stringify({ manifest, main, modules, assets: {} }),
-			};
-		}
-		case 'POST /eval': {
-			const { plugin, code } = parsed();
-
-			return {
-				method: 'POST',
-				route: '/eval',
-				body: JSON.stringify({ plugin, code, shapes: true }),
-			};
-		}
-		case 'GET /logs':
-			return {
-				method: 'GET',
-				route: '/logs',
-				query: { since: url.searchParams.get('since') ?? '0' },
-			};
-		case 'GET /presses':
-			return {
-				method: 'POST',
-				route: '/presses',
-				body: JSON.stringify({ after: Number(url.searchParams.get('after') ?? 0) }),
-			};
-		case 'POST /at':
-		case 'POST /tap': {
-			const { x, y } = parsed();
-
-			return { method: 'POST', route: url.pathname, body: JSON.stringify({ x, y }) };
-		}
-		case 'POST /type': {
-			const { text } = parsed();
-
-			return { method: 'POST', route: '/type', body: JSON.stringify({ text }) };
-		}
-		case 'POST /gateway/record':
-			return {
-				method: 'POST',
-				route: '/gateway/record',
-				body: JSON.stringify({ on: parsed().on === true }),
-			};
-		case 'POST /tree':
-			return { method: 'POST', route: '/tree', body: '{}' };
-		case 'GET /screenshot':
-		case 'GET /status':
-			return { method: 'GET', route: url.pathname };
-		default:
-			return undefined;
-	}
-}
-
-/**
  * Answers a request the studio makes of the device bridge by running a job on a phone.
  * @param path The bridge path.
  * @param init The request.
@@ -181,7 +105,8 @@ export async function answerFrom(
 	send: (job: Job) => Promise<{ status: number; body: string }>,
 ): Promise<Response> {
 	const body = typeof init.body === 'string' ? init.body : '';
-	const job = jobFor(path, init.method ?? 'GET', body);
+	const { engine } = await import('./engine/engine');
+	const job = engine.tool('bridge_job', [path, init.method ?? 'GET', body]);
 
 	if (!job) {
 		return new Response(JSON.stringify({ error: `the phone has no ${path}` }), { status: 404 });

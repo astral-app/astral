@@ -10,6 +10,7 @@ use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::{Deed, Hunt, Report};
+use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
 
 use astral_phone::{
@@ -30,6 +31,7 @@ static HTTP: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 static STREAMS: Mutex<Option<HashMap<u64, Parser>>> = Mutex::new(None);
 static RECORDED: Mutex<Option<Har>> = Mutex::new(None);
 static REPLAYED: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
+static REQUESTS: Mutex<Option<Requests>> = Mutex::new(None);
 static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
 static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
 
@@ -453,44 +455,20 @@ pub fn contrast() -> Result<Vec<ContrastFailure>, String> {
     })
 }
 
-#[derive(Deserialize)]
-pub struct NetAnswer {
-    url: String,
-    #[serde(default)]
-    status: u16,
-    #[serde(default)]
-    headers: Value,
-    #[serde(default)]
-    body_base64: String,
-    #[serde(default)]
-    protocol: String,
-    error: Option<String>,
+fn with_requests<T>(work: impl FnOnce(&mut Requests) -> T) -> T {
+    work(locked(&REQUESTS).get_or_insert_with(Requests::default))
 }
 
-pub fn net_answer(answer: NetAnswer) -> Result<Value, String> {
-    if let Some(error) = answer.error {
-        return Ok(astral_core::discord::http_answer::failure(
-            &answer.url,
-            &error,
-        ));
-    }
+pub fn net_leave(leaving: &Leaving) -> Next {
+    with_requests(|requests| requests.leave(leaving))
+}
 
-    let body = decode_base64(&answer.body_base64)
-        .ok_or_else(|| format!("Failed to decode the answer body of {}", answer.url))?;
+pub fn net_fail(failed: &Failed) -> Next {
+    with_requests(|requests| requests.fail(failed))
+}
 
-    let headers = if answer.headers.is_object() {
-        answer.headers
-    } else {
-        Value::Object(Default::default())
-    };
-
-    Ok(astral_core::discord::http_answer::answer(
-        &answer.url,
-        answer.status,
-        &headers,
-        body,
-        &answer.protocol,
-    ))
+pub fn net_arrive(arrived: Arrived) -> Result<Next, String> {
+    with_requests(|requests| requests.arrive(arrived))
 }
 
 pub fn facts() -> Result<Value, String> {

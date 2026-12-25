@@ -741,6 +741,7 @@ mod ask;
 
 #[cfg(feature = "bench")]
 mod bench;
+mod bridge_jobs;
 
 mod clip;
 

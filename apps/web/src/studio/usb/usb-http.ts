@@ -1,4 +1,4 @@
-import type { Job } from '../phone-channel';
+import type { Job } from '../engine/rust/studio-bridge-jobs.gen';
 
 import { joined, readAll, type Dial } from './wire';
 
@@ -18,7 +18,7 @@ export type Reply = { status: number; body: string };
  */
 export function requestBytes(job: Job, pairing: string): Uint8Array<ArrayBuffer> {
 	const body = new TextEncoder().encode(job.body ?? '');
-	const query = new URLSearchParams(job.query).toString();
+	const query = new URLSearchParams(job.query ?? {}).toString();
 	const head = [
 		`${job.method} ${job.route}${query ? `?${query}` : ''} HTTP/1.1`,
 		`Host: 127.0.0.1:${DEV_PORT}`,

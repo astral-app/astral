@@ -55,6 +55,29 @@ class RealRequest {
 	}
 }
 
+function answered(url: string, error: string): JsonObject {
+	return { kind: 'answer', after_ms: 0, answer: { url, error }, first_relayed: null };
+}
+
+function leave({ network, options }: JsonObject): JsonObject {
+	const url = (options as JsonObject).url as string;
+
+	return network === 'offline'
+		? answered(url, OFFLINE)
+		: {
+				kind: 'send',
+				after_ms: 0,
+				request: {
+					url,
+					method: 'GET',
+					headers: [],
+					sends_body: false,
+					timeout_ms: 1000,
+					relay: null,
+				},
+			};
+}
+
 function engine(ask: (question: JsonObject) => JsonObject) {
 	return {
 		loadScreen: () => null,
@@ -82,8 +105,13 @@ function engine(ask: (question: JsonObject) => JsonObject) {
 					answers.push(input);
 
 					return null;
-				case 'net_answer':
-					return input;
+				case 'net_leave':
+					return leave(input);
+				case 'net_fail':
+					return answered(
+						((input.leaving as JsonObject).options as JsonObject).url as string,
+						input.why === 'lost' ? OFFLINE : String(input.why),
+					);
 				default:
 					return null;
 			}
