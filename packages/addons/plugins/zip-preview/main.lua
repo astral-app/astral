@@ -13,7 +13,7 @@ local ZIP_EXTENSIONS = {
 	epub = true,
 }
 local MAX_ROWS = 3
-local LABEL_LIMIT = 63
+local LABEL_BYTES = 63
 local END_OF_DIRECTORY = "PK\5\6"
 local DIRECTORY_ENTRY = 0x02014b50
 local END_RECORD_SIZE = 22
@@ -75,18 +75,14 @@ local fn listable_attachments(node)
 	return found
 end
 
-local fn shortened(text, limit)
-	if #text <= limit then
-		return text
+local fn shortened(text, bytes)
+	for characters = math.min(bytes, astral.text.length(text)), 1, -1 do
+		local cut = astral.text.truncate(text, characters)
+		if #cut <= bytes then
+			return cut
+		end
 	end
-	local cut = text:sub(1, limit - 3)
-	while #cut > 0 and cut:byte(#cut) >= 0x80 and cut:byte(#cut) < 0xC0 do
-		cut = cut:sub(1, -2)
-	end
-	if #cut > 0 and cut:byte(#cut) >= 0xC0 then
-		cut = cut:sub(1, -2)
-	end
-	return $"{cut}…"
+	return ""
 end
 
 local fn format_size(bytes)
@@ -234,7 +230,7 @@ for index = 1, MAX_ROWS do
 		icon = "res://ic_mana_folder",
 		when = fn(node)
 			local attachment = listable_attachments(node)[index]
-			return attachment and shortened(t("PREVIEW_FILE", { name = attachment.filename }), LABEL_LIMIT) or false
+			return attachment and shortened(t("PREVIEW_FILE", { name = attachment.filename }), LABEL_BYTES) or false
 		end,
 	})
 end

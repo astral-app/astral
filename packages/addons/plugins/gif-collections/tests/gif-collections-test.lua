@@ -76,6 +76,13 @@ add.press({}, "add")
 sheets[3].handler("add:1")
 assert(toasts[3] == "REMOVED_FROM:Reactions" and #stored.collections[1].gifs == 1)
 
+add.press({}, "add")
+sheets[4].handler("create", "a" .. string.rep("é", 40))
+assert(stored.collections[2].name == "a" .. string.rep("é", 31), "a name is cut after a whole letter")
+sheets[4].closed = true
+table.remove(stored.collections)
+table.remove(sheets)
+
 media = {}
 assert(add.build({}) == nil)
 

@@ -107,6 +107,13 @@ impl Backlog {
                 .is_some_and(|call| call.question == Some(question) && call.edition == edition())
     }
 
+    fn into_references(self) -> impl Iterator<Item = c_int> {
+        self.paused
+            .map(|call| call.rest)
+            .into_iter()
+            .chain(self.waiting.into_iter().flat_map(|call| call.arguments))
+    }
+
     fn is_empty(&self) -> bool {
         self.paused.is_none() && self.waiting.is_empty()
     }
@@ -123,13 +130,10 @@ pub struct Drawing {
 impl Drawing {
     pub(crate) fn into_references(self) -> impl Iterator<Item = c_int> {
         let answers = self.answers.into_values().map(|answer| answer.reference);
-        let unfinished = self.backlogs.into_values().flat_map(|backlog| {
-            backlog
-                .paused
-                .map(|call| call.rest)
-                .into_iter()
-                .chain(backlog.waiting.into_iter().flat_map(|call| call.arguments))
-        });
+        let unfinished = self
+            .backlogs
+            .into_values()
+            .flat_map(Backlog::into_references);
 
         answers.chain(unfinished)
     }
@@ -173,6 +177,23 @@ impl Drawing {
             .map(|(key, _)| *key);
 
         self.forget(lua, oldest);
+    }
+
+    /// Drops the answers and unfinished calls of a callback that was taken away.
+    pub(super) fn forget_callback(&mut self, lua: &mut Lua, callback: c_int) {
+        let answers = self
+            .answers
+            .extract_if(.., |(owner, _), _| *owner == callback)
+            .map(|(_, answer)| answer.reference);
+        let unfinished = self
+            .backlogs
+            .remove(&callback)
+            .into_iter()
+            .flat_map(Backlog::into_references);
+
+        for reference in answers.chain(unfinished) {
+            lua.release(reference);
+        }
     }
 
     fn forget(&mut self, lua: &mut Lua, key: Option<(c_int, u64)>) {

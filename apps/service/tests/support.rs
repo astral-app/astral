@@ -2,6 +2,7 @@ use astral_service::support::{
     ForumReply, MARKABLE_MS, answers, credited, helpers, issue_search, may_be_marked, solved_tag,
     turn, with_thread,
 };
+
 use std::collections::BTreeSet;
 
 fn reply(author_id: &str, marked_by_owner: bool) -> ForumReply {

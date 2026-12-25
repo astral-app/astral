@@ -1,6 +1,6 @@
 //! What sync stores, for the phone that writes it and the service that keeps it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -106,12 +106,25 @@ pub struct State {
     pub updated_at: Option<String>,
     #[serde(default)]
     pub document: Document,
+    /// The stores of settings the service did not take, whose copy in the cloud stays as it was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<String>,
+    /// Whether another device deleted the cloud data while this one was signed in.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub deleted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Put {
     pub revision: u64,
     pub document: Document,
+    /// Whether the user chose to sync again, which another device's deletion does not stop.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub restart: bool,
+}
+
+fn is_false(flag: &bool) -> bool {
+    !flag
 }
 
 impl Document {
@@ -134,6 +147,57 @@ impl Document {
     pub fn kind_mut(&mut self, kind: &str) -> &mut KindDocument {
         self.addons.entry(kind.to_owned()).or_default()
     }
+}
+
+fn depth(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => 1 + items.iter().map(depth).max().unwrap_or(0),
+        Value::Object(entries) => 1 + entries.values().map(depth).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+pub fn is_too_deep(value: &Value) -> bool {
+    depth(value) > SETTINGS_MAX_DEPTH
+}
+
+pub fn byte_length<T: Serialize>(value: &T) -> usize {
+    serde_json::to_string(value).map_or(usize::MAX, |text| text.len())
+}
+
+/// A store of settings as it can be synced, with the keys whose change was left out of it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settled {
+    pub store: Bucket,
+    pub left_out: BTreeSet<String>,
+}
+
+/// Settles what is synced of a store of settings. What is too large or nested too deep keeps the cloud's copy,
+/// because other phones would read its absence as deleted.
+pub fn settle_store(changed: &Bucket, stored: Option<&Bucket>) -> Settled {
+    let nothing = Bucket::new();
+    let stored = stored.unwrap_or(&nothing);
+    let mut store = changed.clone();
+
+    for (key, _) in changed.iter().filter(|(_, value)| is_too_deep(value)) {
+        match stored.get(key) {
+            Some(value) => store.insert(key.clone(), value.clone()),
+            None => store.remove(key),
+        };
+    }
+
+    if byte_length(&store) > MAX_STORE_BYTES {
+        store.clone_from(stored);
+    }
+
+    let left_out = changed
+        .keys()
+        .chain(store.keys())
+        .filter(|key| changed.get(*key) != store.get(*key))
+        .cloned()
+        .collect();
+
+    Settled { store, left_out }
 }
 
 /// The bundle each part in use comes from, read from a value such as `font-pack:campfire,theme:campfire`.

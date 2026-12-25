@@ -7,7 +7,10 @@ use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JObjectArray, JValue};
 
-use crate::{interface::screen_geometry, launch::activities, runtime::bitmaps, runtime::java};
+use crate::{
+    interface::phone_clock, interface::screen_geometry, launch::activities, runtime::bitmaps,
+    runtime::java,
+};
 
 const NO_DATE: i64 = i64::MIN;
 const IMAGE_SIDE_DP: f32 = 160.0;
@@ -455,14 +458,7 @@ fn pick_time(
 ) -> Result<()> {
     let hour = calendar_field(env, calendar.as_obj(), CALENDAR_HOUR)?;
     let minute = calendar_field(env, calendar.as_obj(), CALENDAR_MINUTE)?;
-    let wide = env
-        .call_static_method(
-            jni::jni_str!("android/text/format/DateFormat"),
-            jni::jni_str!("is24HourFormat"),
-            jni::jni_sig!("(Landroid/content/Context;)Z"),
-            &[JValue::Object(activity)],
-        )?
-        .z()?;
+    let wide = phone_clock::shows_24_hours(env, activity)?;
     let chosen = answer.clone();
     let picked_calendar = calendar.clone();
     let set = listener(

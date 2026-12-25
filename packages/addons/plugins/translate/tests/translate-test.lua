@@ -19,9 +19,11 @@ local strings = {
 	TRANSLATE_ERROR = "Translate Error",
 	SHOW_ORIGINAL = "Show Original",
 	LOGIN_COMPLETED = "Discord login completed",
+	ACCOUNT_DISCONNECTED = "Discord account disconnected",
 }
 astral = {
 	i18n = {
+		languages = { "tlh", "de-AT", "en-US" },
 		t = |key| -> strings[key] or key,
 	},
 	settings = {
@@ -107,6 +109,9 @@ astral = {
 dofile(arg[2])
 dofile(arg[1])
 
+assert(values.target == "de", "translates into the phone's language until another is picked")
+values.target = "en"
+
 local node = { channel_id = "1", message_id = "2" }
 action(node)
 assert(#requests == 1)
@@ -143,11 +148,39 @@ assert(requests[4].options.url:find("langpair=fr%7Cde", 1, true))
 requests[4].callback({ ok = true, json = { responseStatus = 403, responseData = { translatedText = "invalid" } } })
 assert(toast.title == "Translate Error")
 
+local fn decoded_query(request)
+	return (request.options.url:match("&q=(.*)$"):gsub("%%(%x%x)", |hex| -> string.char(tonumber(hex, 16))))
+end
+
 local before_long_message = #requests
-message_content = string.rep("x", 401)
+message_content = string.rep("長い文です。", 30) .. "\n\n" .. string.rep("x", 100)
 action(node)
-assert(#requests == before_long_message)
-assert(toast.title == "Translate")
+local queries = {}
+for index = before_long_message + 1, before_long_message + 2 do
+	local query = decoded_query(requests[index])
+	assert(#query <= 400 and utf8.len(query), "pieces hold whole characters")
+	queries[#queries + 1] = query
+	requests[index].callback({ ok = true, json = { responseStatus = 200, responseData = { translatedText = query:upper() } } })
+end
+assert(#requests == before_long_message + 2)
+assert(queries[1]:sub(-3) == "。", "a long text is cut at the end of a sentence")
+assert(displayed["2"].text == $"{message_content}\n{message_content:upper()}")
+displayed = {}
+
+values.service = "google"
+message_content = string.rep("長", 520)
+local before_google = #requests
+action(node)
+requests[before_google + 1].callback({ ok = true, json = { { "one", "ja" } } })
+requests[before_google + 2].callback({ ok = true, json = { { "two", "ja" } } })
+assert(displayed["2"].text:sub(-6) == "onetwo" and #requests == before_google + 2)
+displayed = {}
+values.service = "mymemory"
+
+local before_huge_message = #requests
+message_content = string.rep("x", 16001)
+action(node)
+assert(#requests == before_huge_message and toast.message == "TOO_LONG")
 
 astral.on_setting("account_action", "connect")
 assert(web_auth.url == "https://translate.unbound.rip/auth/login")

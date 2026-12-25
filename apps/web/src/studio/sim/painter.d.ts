@@ -13,6 +13,7 @@ declare module '*/target/studio/painter.js' {
 		paint(regions: Float32Array): string[];
 		copy(photo: HTMLCanvasElement, left: number, top: number): boolean;
 		layers(): Float32Array;
+		sources(): string[];
 		free(): void;
 	}
 
@@ -25,6 +26,7 @@ declare module '*/target/studio/painter.js' {
 		): Promise<Gpu | undefined>;
 		painter(canvas: HTMLCanvasElement): Painter | undefined;
 		has_picture(source: string): boolean;
+		forget(source: string): void;
 		picture(source: string, bitmap: ImageBitmap): void;
 		moves(source: string): void;
 		clear_text(): void;

@@ -1,3 +1,5 @@
+import { requestFrame } from './phone-window';
+
 export type Axis = 'x' | 'y';
 
 type Offset = [number, number];
@@ -121,9 +123,9 @@ export function bounceBack(
 		pullTo(element, axis, rests ? 0 : at);
 
 		if (!rests && element.isConnected) {
-			next(requestAnimationFrame(step));
+			next(requestFrame(step));
 		}
 	}
 
-	next(requestAnimationFrame(step));
+	next(requestFrame(step));
 }

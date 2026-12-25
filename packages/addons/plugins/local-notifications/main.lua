@@ -218,18 +218,6 @@ local fn announce_failure(event)
 	})
 end
 
-local fn reply_options()
-	return { title = t("REPLY"), placeholder = t("REPLY_PLACEHOLDER"), send = t("REPLY_SEND") }
-end
-
-local fn announce_failure(event)
-	astral.ui.notify(t("REPLY_FAILED"), astral.text.truncate(event.text, MAXIMUM_BODY), {
-		channel_id = event.channel_id,
-		message_id = event.message_id,
-		reply = reply_options(),
-	})
-end
-
 astral.events.on(astral.Event.NotificationReply, fn(event)
 	local body = { content = event.text }
 	if event.message_id then

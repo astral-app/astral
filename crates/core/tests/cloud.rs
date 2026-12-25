@@ -5,8 +5,8 @@ use astral_core::app::cloud::sessions::{Sessions, read};
 use astral_core::settings::sync_devices_page::session_rows;
 
 use astral_core::app::cloud::merge::{
-    Action, Bucket, Document, Install, RemovedAddons, Strategy, keep_unexplained, mass_removal,
-    merge, plan, reconcile_base,
+    Action, Bucket, Document, Install, RemovedAddons, Strategy, keep_unexplained,
+    leave_out_unfit_settings, mass_removal, merge, plan, reconcile_base,
 };
 
 use serde_json::{Value, json};
@@ -694,4 +694,65 @@ fn turning_the_schedule_off_keeps_the_theme_of_the_phone_that_did() {
         id: Some("dark".into())
     }));
     assert_eq!(other.document, off);
+}
+
+#[test]
+fn settings_too_large_to_sync_stay_on_both_sides() {
+    let large = "x".repeat(70 * 1024);
+    let base = doc(
+        vec![],
+        None,
+        &json!({"plugins": {"a.note": "old", "a.color": 1}}),
+    );
+    let local = doc(
+        vec![],
+        None,
+        &json!({"plugins": {"a.note": large, "a.color": 1}}),
+    );
+    let remote = doc(
+        vec![],
+        None,
+        &json!({"plugins": {"a.note": "old", "a.color": 2}}),
+    );
+    let mut planned = merge(&base, &local, &remote);
+
+    assert_eq!(
+        leave_out_unfit_settings(&mut planned, &remote),
+        vec!["plugins".to_owned()]
+    );
+    assert_eq!(
+        planned.actions,
+        vec![Action::SetSetting {
+            store: "plugins".into(),
+            key: "a.color".into(),
+            value: Some(json!(2))
+        }]
+    );
+    assert_eq!(planned.document.settings, remote.settings);
+}
+
+#[test]
+fn a_value_nested_too_deep_does_not_hold_back_the_others() {
+    let deep = json!([[[[[[[[[[1]]]]]]]]]]);
+    let local = doc(
+        vec![],
+        None,
+        &json!({"plugins": {"a.tree": deep, "a.color": 1}}),
+    );
+    let mut planned = merge(&empty(), &local, &empty());
+
+    assert_eq!(leave_out_unfit_settings(&mut planned, &empty()).len(), 1);
+    assert_eq!(
+        planned.document.settings["plugins"],
+        bucket(&json!({"a.color": 1}))
+    );
+}
+
+#[test]
+fn settings_that_fit_are_synced_as_they_are() {
+    let local = doc(vec![], None, &json!({"plugins": {"a.color": 1}}));
+    let mut planned = merge(&empty(), &local, &empty());
+
+    assert!(leave_out_unfit_settings(&mut planned, &empty()).is_empty());
+    assert_eq!(planned.document, local);
 }
