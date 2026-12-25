@@ -1,8 +1,9 @@
-import { For, createSignal } from 'solid-js';
+import { For, createSignal, onSettled } from 'solid-js';
 
 import { Segmented } from '~/ui';
 
-import { type Answers, sideloadRoute } from './sideload-routes';
+import { currentNews, fetchSignerNews, today } from './signer-news';
+import { type Answers, type SideloadRoute, sideloadRoute } from './sideload-routes';
 import { RouteCard } from './route-card';
 
 type Question<Key extends keyof Answers> = {
@@ -49,7 +50,19 @@ const MOST_COMMON: Answers = { ios: 'newest', computer: 'desktop', certificate: 
  */
 export function SideloadGuide() {
 	const [answers, setAnswers] = createSignal(MOST_COMMON);
-	const route = () => sideloadRoute(answers());
+	const [news, setNews] = createSignal<Awaited<ReturnType<typeof fetchSignerNews>>>([]);
+	const route = (): SideloadRoute => {
+		const chosen = sideloadRoute(answers());
+
+		return {
+			...chosen,
+			errors: [...currentNews(news(), chosen.tool, today()), ...chosen.errors],
+		};
+	};
+
+	onSettled(() => {
+		void fetchSignerNews().then(setNews);
+	});
 
 	function pick(key: keyof Answers, value: string | null) {
 		if (value) {

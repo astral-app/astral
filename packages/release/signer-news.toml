@@ -1,0 +1,35 @@
+[[entries]]
+tool = "altstore"
+from = "2026-12-20"
+until = "2027-01-15"
+shown = "-29004, or “possible environment mismatch”, while signing in or refreshing"
+meaning = "Apple has refused many sign-ins from every sideloading tool since about 20 December, before it looks at your account or password. Your account is fine, and going back to an older AltServer does not help. AltStore has no fix yet, so try again later."
+source = "AltStore’s report"
+href = "https://github.com/altstoreio/AltStore/issues/1919"
+
+[[entries]]
+tool = "sidestore"
+from = "2026-12-20"
+until = "2027-01-15"
+shown = "-29004, or “possible environment mismatch”, while signing in or refreshing"
+meaning = "Apple has refused many sign-ins from every sideloading tool since about 20 December, before it looks at your account or password. Your account is fine. Some people got past it by choosing Reset Anisette State in iloader’s settings and installing SideStore again from there."
+source = "Reports for iloader"
+href = "https://github.com/nab138/iloader/issues/1600"
+
+[[entries]]
+tool = "iloader"
+from = "2026-12-20"
+until = "2027-01-15"
+shown = "-29004, or “possible environment mismatch”, while signing in"
+meaning = "Apple has refused many sign-ins from every sideloading tool since about 20 December, before it looks at your account or password. Your account is fine. Choose Reset Anisette State in iloader’s settings and sign in again. It can take several tries."
+source = "Reports for iloader"
+href = "https://github.com/nab138/iloader/issues/1591"
+
+[[entries]]
+tool = "sideinstaller"
+from = "2026-12-20"
+until = "2027-01-15"
+shown = "-29004, or “possible environment mismatch”, while signing in"
+meaning = "Apple has refused many sign-ins from every sideloading tool since about 20 December, before it looks at your account or password. Your account is fine. SideInstaller 2.7.0 and newer try again by themselves. Version 2.6.0 and older repeat the error, so update first."
+source = "SideInstaller’s explanation"
+href = "https://github.com/FrizzleM/SideInstaller#sign-in-stops-at-error--29004"

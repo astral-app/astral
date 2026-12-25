@@ -192,7 +192,7 @@ fn updates_page_leads_with_a_status_hero_and_check_tile() {
     assert_eq!(sections[0]["rows"][0]["detail"], "<astral-version>");
     assert_eq!(
         row_keys(&sections[2]),
-        ["auto-update", "update-notifications"]
+        ["auto-update", "update-notifications", "daily-updates"]
     );
     assert!(sections[2]["rows"][0].get("subtitle").is_none());
 }
