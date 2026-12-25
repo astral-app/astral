@@ -152,7 +152,7 @@ pub fn ask(url: &str) {
     let remaining = repositories::removed(trusted, url);
     let affected: Vec<String> = dependent_plugins(&remaining, &repository.key)
         .iter()
-        .map(|plugin| listing_texts::name(plugin))
+        .map(listing_texts::name)
         .collect();
     let looks: Vec<String> = dependent_looks(&remaining, &repository.key)
         .into_iter()
