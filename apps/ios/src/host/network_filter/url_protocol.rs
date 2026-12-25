@@ -1,23 +1,26 @@
 use core::ffi::c_void;
 use std::collections::HashMap;
 
-use astral_core::app::{self, exchange, network};
+use astral_core::app::exchange::{self, Decision};
+use astral_core::app::{self, network};
+use astral_core::lua::host::http::HttpResponse;
 use block2::RcBlock;
 use dispatch2::DispatchQoS;
 use objc2::rc::{Retained, Weak, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
 use objc2::{Message, class, define_class, msg_send, sel};
 use objc2_foundation::{NSData, NSNumber, NSRange, NSURL, NSURLProtocol};
-use serde_json::Value;
 
 use crate::runtime::shared::Sendable;
 
 use super::discord_requests::{TaskCompletion, global, remember_discord_template, start_task};
 
 use super::plain_messages::{
-    apply_plain_request, body_of, http_response, is_http_response, materialize_body, plain_request,
+    apply_plain_request, http_response, is_http_response, materialize_body, plain_request,
     plain_response, response_of, wants,
 };
+
+use super::streaming::{self, StreamPart};
 
 use super::request_fields::{as_pointer, header, host_of, ns_string, path_of, retained, url_of};
 
@@ -188,10 +191,32 @@ impl NetworkFilter {
         );
     }
 
-    fn deliver_local_response(&self, plain: &Value) {
-        let body = body_of(plain);
-        let url = url_of(&self.request());
-        self.deliver(&response_of(url.as_deref(), plain, body.length()), &body);
+    fn deliver_plain(&self, url: Option<&NSURL>, plain: &HttpResponse) {
+        self.deliver(&response_of(url, plain), &NSData::with_bytes(&plain.body));
+    }
+
+    /// Hands a part of the answer to Discord while the rest is still on its way.
+    pub(super) fn receive(&self, part: StreamPart) {
+        let (Some(client), Some(_)) = (self.client(), self.forwarded()) else {
+            return;
+        };
+
+        unsafe {
+            match part {
+                StreamPart::Response(response) => {
+                    let _: () = msg_send![&*client, URLProtocol: self, didReceiveResponse: response, cacheStoragePolicy: CACHE_NOT_ALLOWED];
+                }
+                StreamPart::Data(data) => {
+                    let _: () = msg_send![&*client, URLProtocol: self, didLoadData: data];
+                }
+                StreamPart::End(None) => {
+                    let _: () = msg_send![&*client, URLProtocolDidFinishLoading: self];
+                }
+                StreamPart::End(Some(error)) => {
+                    let _: () = msg_send![&*client, URLProtocol: self, didFailWithError: error];
+                }
+            }
+        }
     }
 
     fn start(&self) {
@@ -225,29 +250,43 @@ impl NetworkFilter {
     fn forward(&self) {
         let request: Retained<AnyObject> = unsafe { msg_send![&*self.request(), mutableCopy] };
         materialize_body(&request);
-        let decision = exchange::begin(&plain_request(&request).to_string(), exchange::EVERY_STAGE);
 
-        if decision["block"].as_bool().unwrap_or(false) {
-            self.finish_empty();
-            return;
+        let (changed, exchange) =
+            match exchange::begin_request(plain_request(&request), exchange::EVERY_STAGE) {
+                Decision::Block => {
+                    self.finish_empty();
+                    return;
+                }
+                Decision::Respond(response) => {
+                    self.deliver_plain(url_of(&self.request()).as_deref(), &response);
+                    return;
+                }
+                Decision::Forward { request, exchange } => (request, exchange),
+            };
+
+        if let Some(changed) = changed {
+            apply_plain_request(&request, &changed);
         }
 
-        if decision["respond"].is_object() {
-            self.deliver_local_response(&decision["respond"]);
-            return;
-        }
-
-        if decision["request"].is_object() {
-            apply_plain_request(&request, &decision["request"]);
-        }
-
-        let exchange_id = decision["exchange"].as_u64().unwrap_or(0);
         let handled = NSNumber::new_bool(true);
 
         let _: () = unsafe {
             msg_send![class!(NSURLProtocol), setProperty: &*handled, forKey: &*ns_string(HANDLED_KEY), inRequest: &*request]
         };
 
+        match exchange {
+            Some(exchange) => self.exchange(&request, exchange),
+            None => self.stream(&request),
+        }
+    }
+
+    fn stream(&self, request: &AnyObject) {
+        let task = streaming::task(request, self);
+        self.set_forwarded(Some(&task));
+        let _: () = unsafe { msg_send![&*task, resume] };
+    }
+
+    fn exchange(&self, request: &AnyObject, exchange: u64) {
         let weak = Weak::from_retained(&self.retain());
         let completion: TaskCompletion = RcBlock::new(
             move |data: *mut NSData, response: *mut AnyObject, error: *mut AnyObject| {
@@ -258,9 +297,7 @@ impl NetworkFilter {
                 let (Some(this), Some(response), None) =
                     (this.as_deref(), response.as_deref(), error.as_deref())
                 else {
-                    if exchange_id != 0 {
-                        exchange::abandon(exchange_id);
-                    }
+                    exchange::abandon(exchange);
 
                     if let Some(this) = this.as_deref() {
                         this.fail(&error.unwrap_or_else(|| url_error(UNKNOWN_ERROR)));
@@ -271,26 +308,20 @@ impl NetworkFilter {
 
                 let data = unsafe { Retained::retain(data) };
                 let body = data.unwrap_or_else(NSData::new);
-                let http = is_http_response(response);
 
-                if exchange_id != 0 && http {
-                    let changed =
-                        exchange::finish(exchange_id, &plain_response(response, &body).to_string());
-
-                    if let Some(changed) = changed.filter(Value::is_object) {
-                        let body = body_of(&changed);
-                        let url = url_of(response);
-                        this.deliver(&response_of(url.as_deref(), &changed, body.length()), &body);
-                        return;
-                    }
-                } else if exchange_id != 0 {
-                    exchange::abandon(exchange_id);
+                if !is_http_response(response) {
+                    exchange::abandon(exchange);
+                    this.deliver(response, &body);
+                    return;
                 }
 
-                this.deliver(response, &body);
+                match exchange::finish_response(exchange, plain_response(response, &body)) {
+                    Some(changed) => this.deliver_plain(url_of(response).as_deref(), &changed),
+                    None => this.deliver(response, &body),
+                }
             },
         );
-        let task = start_task(&request, &completion);
+        let task = start_task(request, &completion);
         self.set_forwarded(Some(&task));
     }
 
