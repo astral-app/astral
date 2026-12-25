@@ -8,7 +8,7 @@ mod favicon;
 pub mod gateway;
 pub mod github_identity;
 pub mod installs;
-mod invite;
+pub mod invite;
 pub mod invite_embed;
 pub mod invite_emojis;
 pub mod linked_roles;
