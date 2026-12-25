@@ -3,9 +3,9 @@ use astral_pluto::templates::{Braces, Symbol};
 use super::{Kind, Parser, UNARY_OPERATORS, UNARY_PRIORITY, binary_priority, expression_inside};
 use crate::syntax::tree::{Expression, Field, FieldKind, Part};
 
-impl Parser {
+impl Parser<'_> {
     pub fn expression(&mut self) -> Result<Expression, String> {
-        self.binary(0)
+        self.expression_or_code()
     }
 
     pub(super) fn binary(&mut self, limit: u8) -> Result<Expression, String> {

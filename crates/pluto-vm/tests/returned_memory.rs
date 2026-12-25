@@ -160,6 +160,7 @@ fn a_vm_closes_once() {
     assert_eq!(calls.borrow().length(), 1);
 }
 
+#[cfg(panic = "unwind")]
 #[test]
 fn unwinding_runs_no_finalizer() {
     let ran = std::rc::Rc::new(Cell::new(false));

@@ -20,7 +20,6 @@ const SOUND_PACKS: &str = "sound-packs";
 pub const FOLDERS: [&str; 4] = [ICON_PACKS, EMOJI_PACKS, FONT_PACKS, SOUND_PACKS];
 const SOUND_FOLDER: &[u8] = b"sounds";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
-const FONT_FACES: [&str; 5] = ["normal", "medium", "semibold", "bold", "extrabold"];
 const ICON_CACHE_LIMIT: usize = 4096;
 
 #[derive(Default)]
@@ -508,7 +507,7 @@ impl AstralPacksHandle {
         let directory = text(&pack, "directory");
         let mut faces = serde_json::Map::new();
 
-        for face in FONT_FACES {
+        for face in crate::app::fonts::FACES {
             let Some(value) = pack
                 .get("faces")
                 .and_then(|faces| faces.get(face))

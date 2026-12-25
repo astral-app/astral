@@ -16,21 +16,20 @@ export function hasFonts(
 /**
  * Registers a font pack's faces where this thread's canvases measure text, replacing the previous pack's.
  * @param fonts The thread's font set: `document.fonts` or a worker's `self.fonts`.
- * @param family The family the faces are drawn under.
  * @param faces The pack's faces, empty to remove them.
  * @returns Once every face has loaded or failed.
  */
-export async function usePackFaces(
-	fonts: FontFaceSet,
-	family: string,
-	faces: PackFace[],
-): Promise<void> {
+export async function usePackFaces(fonts: FontFaceSet, faces: PackFace[]): Promise<void> {
 	for (const font of added) {
 		fonts.delete(font);
 	}
 
 	added = faces.map(
-		({ weight, source }) => new FontFace(family, source, { weight: String(weight) }),
+		({ family, weight, italic, source }) =>
+			new FontFace(family, source, {
+				weight: String(weight),
+				style: italic ? 'italic' : 'normal',
+			}),
 	);
 
 	for (const font of added) {

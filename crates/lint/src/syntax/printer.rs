@@ -33,7 +33,7 @@ fn expression_priority(expression: &Expression) -> u8 {
     match expression {
         Expression::Binary { operator, .. } => priority_of(operator),
         Expression::Unary { .. } => UNARY_PRIORITY,
-        Expression::Lambda { .. } => 0,
+        Expression::Lambda { .. } | Expression::Code { .. } => 0,
         _ => u8::MAX,
     }
 }
@@ -290,6 +290,7 @@ impl<'a> Printer<'a> {
             StatementKind::Break => self.push("break"),
             StatementKind::Continue => self.push("continue"),
             StatementKind::Goto { label } => self.push(&format!("goto {label}")),
+            StatementKind::Code { text } => self.push(text),
             StatementKind::Label { label } => self.push(&format!("::{label}::")),
         }
     }
@@ -483,7 +484,9 @@ impl<'a> Printer<'a> {
             Expression::True => self.push("true"),
             Expression::False => self.push("false"),
             Expression::Vararg => self.push("..."),
-            Expression::Number { text } | Expression::String { text } => self.push(text),
+            Expression::Number { text }
+            | Expression::String { text }
+            | Expression::Code { text } => self.push(text),
             Expression::Interpolated { quote, parts } => {
                 self.push("$");
                 self.push(quote);

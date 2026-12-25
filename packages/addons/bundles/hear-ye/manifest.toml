@@ -1,7 +1,7 @@
 id = "hear-ye"
 name = "Hear Ye"
 description = "Discord as a medieval manuscript: parchment and ink, gold-leaf headings, a pigeon to carry thy messages, a portcullis on locked channels, a dungeon for the muted and heralds for thy callers."
-version = "0.0.1"
+version = "0.0.2"
 
 [[authors]]
 name = "adrian"

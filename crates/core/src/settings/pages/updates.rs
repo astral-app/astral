@@ -9,6 +9,7 @@ use super::{
     row, string, version, version_is_newer, was_undone,
 };
 
+use crate::plugins::listing_texts;
 use crate::settings::model::Row;
 
 use crate::support::translations::{tr, tr_with};
@@ -140,7 +141,7 @@ pub(super) fn addon_rows() -> Vec<Row> {
                 format!("{jump}\n{asks}")
             };
 
-            let built = row(&key, &string(package, "name"), icon, ROW_LINK).subtitle(subtitle);
+            let built = row(&key, &listing_texts::name(package), icon, ROW_LINK).subtitle(subtitle);
 
             match install_status(&identifier) {
                 Some(status) => built.detail(super::status_text(&status)),

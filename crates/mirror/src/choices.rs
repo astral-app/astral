@@ -1,5 +1,6 @@
 use serde_json::Value;
 
+use crate::bots::submit;
 use crate::clock::Clock;
 use crate::compose::{Composer, all, children, named, of_kind, prop};
 use crate::ink;
@@ -16,6 +17,7 @@ const OWN_EMOJI: &str = "emoji://1f600";
 pub const MAIN_PROFILE: &str = "Main Profile";
 pub const SERVER_PROFILE: &str = "server";
 pub const UNCATEGORIZED: &str = "Uncategorized";
+
 pub const CLEAR_AFTER: [(&str, i64); 5] = [
     ("24 hours", 1440),
     ("4 hours", 240),
@@ -23,6 +25,7 @@ pub const CLEAR_AFTER: [(&str, i64); 5] = [
     ("30 minutes", 30),
     ("Don't clear", 0),
 ];
+
 const ROW_FILL: u32 = 0x1497_979f;
 const RING: u32 = 0xa397_979f;
 const ICON_INSET: f32 = 56.0;
@@ -66,7 +69,14 @@ fn rule(inset: f32) -> Node {
         )
 }
 
-fn row(id: &str, name: &str, spoken: String, icon: &str, chosen: Option<bool>) -> Node {
+fn row(
+    id: &str,
+    name: &str,
+    detail: &str,
+    spoken: String,
+    icon: &str,
+    chosen: Option<bool>,
+) -> Node {
     let mut line = node("view")
         .set("direction", "row")
         .set("padding", [12.0, 12.0, 12.0, 12.0])
@@ -76,6 +86,7 @@ fn row(id: &str, name: &str, spoken: String, icon: &str, chosen: Option<bool>) -
 
     if !icon.is_empty() {
         let image = picture(icon, 24.0, 24.0, 0.0);
+
         let image = if icon.starts_with("res://") {
             image.set("tint", ink::PRIMARY)
         } else {
@@ -99,7 +110,11 @@ fn row(id: &str, name: &str, spoken: String, icon: &str, chosen: Option<bool>) -
             .set("direction", "column")
             .set("flex", 1.0)
             .set("align", "stretch")
-            .with(label(name.to_owned(), 16.0, 500, 20.0, ink::PRIMARY)),
+            .with(label(name.to_owned(), 16.0, 500, 20.0, ink::PRIMARY))
+            .maybe(
+                (!detail.is_empty())
+                    .then(|| label(detail.to_owned(), 14.0, 400, 18.0, ink::SUBTLE)),
+            ),
     );
 
     if let Some(on) = chosen {
@@ -131,7 +146,7 @@ fn row(id: &str, name: &str, spoken: String, icon: &str, chosen: Option<bool>) -
     }
 }
 
-fn rows(options: &[ChoiceOption], chosen: &str) -> Vec<Node> {
+fn rows(options: &[ChoiceOption], is_chosen: impl Fn(&str) -> bool) -> Vec<Node> {
     let mut shown = Vec::new();
 
     for (place, option) in options.iter().enumerate() {
@@ -146,9 +161,10 @@ fn rows(options: &[ChoiceOption], chosen: &str) -> Vec<Node> {
         shown.push(row(
             &option.id,
             &option.name,
+            &option.detail,
             format!("{}, ", option.name),
             &option.icon,
-            Some(option.id == chosen),
+            Some(is_chosen(&option.id)),
         ));
     }
 
@@ -182,15 +198,18 @@ impl Composer<'_> {
 
     fn choose(&mut self, choice: &Choice) {
         let tree = self.tree;
+
         let Some(sheet) = of_kind(tree, "sheet").last().copied() else {
             return;
         };
+
         let Some(group) = all(sheet, &|node| prop(node, "role") == "radiogroup")
             .last()
             .copied()
         else {
             return;
         };
+
         let titles = of_kind(sheet, "text");
         self.update(
             titles.first().copied(),
@@ -211,15 +230,21 @@ impl Composer<'_> {
             Some(group),
             &[("accessibilityLabel", choice.title.clone().into())],
         );
-        self.fill(group, Vec::new(), &rows(&choice.options, &choice.chosen));
+        let mut shown = rows(&choice.options, |id| {
+            id == choice.chosen || choice.picked.iter().any(|picked| picked == id)
+        });
+        shown.extend(choice.submits.map(submit));
+        self.fill(group, Vec::new(), &shown);
     }
 
     fn answer(&mut self, control: &str, shown: &str) {
         let tree = self.tree;
         let is_control = |node: &Value| prop(node, "accessibilityId") == control;
+
         let Some(row) = all(tree, &is_control).last().copied() else {
             return;
         };
+
         let spoken = prop(row, "accessibilityLabel");
         let spoken = spoken
             .rsplit_once(", ")
@@ -237,6 +262,7 @@ impl Composer<'_> {
 
     fn categories(&mut self) {
         let tree = self.tree;
+
         let Some(page) = all(tree, &|node| {
             node["kind"] == "scroll" && named(node, UNCATEGORIZED).is_some()
         })
@@ -244,6 +270,7 @@ impl Composer<'_> {
         .and_then(|scroll| children(scroll).next()) else {
             return;
         };
+
         let here = self.view.managing.values["parent_id"]
             .as_str()
             .unwrap_or_default()
@@ -261,6 +288,7 @@ impl Composer<'_> {
                 row(
                     &format!("move-to-{}", channel.id),
                     &channel.name,
+                    "",
                     channel.name.clone(),
                     "",
                     None,
@@ -272,6 +300,7 @@ impl Composer<'_> {
             heading,
             &[("text", format!("Move from {current} to").into())],
         );
+
         let Some(group) = all(page, &|node| {
             children(node).any(|row| prop(row, "accessibilityId") == "category")
         })
@@ -279,6 +308,7 @@ impl Composer<'_> {
         .copied() else {
             return;
         };
+
         let mut shown = Vec::new();
 
         for (place, option) in options.into_iter().enumerate() {
@@ -300,23 +330,27 @@ impl Composer<'_> {
         let Some(group) = self.choice_group().cloned() else {
             return;
         };
+
         let clock = Clock {
             now_ms: self.view.now_ms,
             offset_minutes: self.view.offset_minutes,
         };
+
         let options: Vec<ChoiceOption> = (0..CLEAR_AFTER.len())
             .map(|place| ChoiceOption {
                 id: format!("clear-after-{place}"),
                 name: clear_name(&clock, place),
                 icon: String::new(),
+                detail: String::new(),
             })
             .collect();
         let chosen = format!("clear-after-{}", self.view.clear_after);
-        self.fill(&group, Vec::new(), &rows(&options, &chosen));
+        self.fill(&group, Vec::new(), &rows(&options, |id| id == chosen));
     }
 
     fn profile_choice(&mut self) {
         let is_choice = |node: &Value| prop(node, "accessibilityLabel") == "Choose a Profile";
+
         let Some(group) = self
             .choice_group()
             .filter(|group| is_choice(group))
@@ -324,37 +358,44 @@ impl Composer<'_> {
         else {
             return;
         };
+
         let server = &self.snapshot.server;
         let options = [
             ChoiceOption {
                 id: MAIN_PROFILE.to_owned(),
                 name: MAIN_PROFILE.to_owned(),
                 icon: "res://ic_mana_clyde".to_owned(),
+                detail: String::new(),
             },
             ChoiceOption {
                 id: SERVER_PROFILE.to_owned(),
                 name: server.name.clone(),
                 icon: server.icon.clone().unwrap_or_default(),
+                detail: String::new(),
             },
         ];
+
         let chosen = if self.view.server_profile {
             SERVER_PROFILE
         } else {
             MAIN_PROFILE
         };
-        self.fill(&group, Vec::new(), &rows(&options, chosen));
+
+        self.fill(&group, Vec::new(), &rows(&options, |id| id == chosen));
     }
 
     fn event_radios(&mut self) {
         let Some(chosen) = self.view.event_place.clone() else {
             return;
         };
+
         let tree = self.tree;
 
         for place in ["Voice Channel", "Somewhere Else"] {
             let Some(row) = named(tree, place) else {
                 continue;
             };
+
             let on = chosen == place;
             self.update(
                 Some(row),
@@ -398,6 +439,7 @@ impl Composer<'_> {
             } else {
                 "accessibilityLabel"
             };
+
             self.update(Some(part), &[(name, REPORT_PERSON.into())]);
         }
     }
@@ -435,5 +477,6 @@ pub fn channel_option(channel: &Channel) -> ChoiceOption {
         id: channel.id.clone(),
         name: channel.name.clone(),
         icon: format!("res://{}", channel_icon(channel)),
+        detail: String::new(),
     }
 }

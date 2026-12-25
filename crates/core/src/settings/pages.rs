@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::app::forwarded_notifications;
 use crate::plugins::bundles::is_part;
+use crate::plugins::listing_texts;
 use crate::plugins::marketplace::InstallStatus;
 use crate::plugins::package::reaches_any_host;
 use crate::plugins::search_rank;
@@ -344,7 +345,7 @@ fn plugins() -> Vec<Value> {
 
 #[optimize(size)]
 fn by_name(mut list: Vec<Value>) -> Vec<Value> {
-    list.sort_by_cached_key(|entry| string(entry, "name").to_lowercase());
+    list.sort_by_cached_key(|entry| listing_texts::name(entry).to_lowercase());
     list
 }
 
@@ -982,6 +983,8 @@ fn matches_query(entry: &Value, query: &str) -> bool {
         || [
             string(entry, "name"),
             string(entry, "description"),
+            listing_texts::name(entry),
+            listing_texts::description(entry),
             author_names(entry),
             string(entry, "id"),
         ]
@@ -1196,11 +1199,11 @@ fn built_in_action(key: &str, changed: &Changed) -> Option<Option<String>> {
 fn plugin_card(plugin: &Value) -> Card {
     let mut card = Card {
         key: format!("plugin.{}", string(plugin, "id")),
-        title: string(plugin, "name"),
+        title: listing_texts::name(plugin),
         authors: author_names(plugin),
         avatars: author_avatars(plugin),
         has_settings: has_plugin_settings(plugin),
-        description: string(plugin, "description"),
+        description: listing_texts::description(plugin),
         version: format!("v{}", string(plugin, "version")),
         icon: plugin_icon(plugin),
         on: plugin_enabled(plugin),
@@ -1236,10 +1239,7 @@ fn plugin_card(plugin: &Value) -> Card {
 fn conflict_detail(plugin: &Value) -> Option<String> {
     let conflicts = array(plugin, "conflicts");
     let first = conflicts.first()?;
-    let names: Vec<String> = conflicts
-        .iter()
-        .map(|conflict| string(conflict, "name"))
-        .collect();
+    let names: Vec<String> = conflicts.iter().map(listing_texts::name).collect();
     let target = array(first, "on")
         .first()
         .and_then(Value::as_str)
@@ -1324,10 +1324,10 @@ fn version_label(plugin: &Value) -> String {
 fn plugin_header(plugin: &Value) -> Card {
     Card {
         key: format!("plugin.{}", string(plugin, "id")),
-        title: string(plugin, "name"),
+        title: listing_texts::name(plugin),
         authors: author_names(plugin),
         avatars: author_avatars(plugin),
-        description: string(plugin, "description"),
+        description: listing_texts::description(plugin),
         version: version_label(plugin),
         icon: plugin_icon(plugin),
         ..Card::default()
@@ -1522,7 +1522,7 @@ fn plugin_page(identifier: &str) -> Page {
         sections.push(section(tr("ASTRAL_MANAGE"), manage));
     }
 
-    let mut result = page(&string(&plugin, "name"), sections);
+    let mut result = page(&listing_texts::name(&plugin), sections);
     result.header = Some(plugin_header(&plugin));
 
     result
@@ -2092,7 +2092,7 @@ fn pack_meta(pack: &Value) -> String {
 fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
     let identifier = string(pack, "id");
     let applied = identifier == active;
-    let name = string(pack, "name");
+    let name = listing_texts::name(pack);
 
     Card {
         key: format!("pack.{}.{identifier}", kind.pack),
@@ -2103,7 +2103,7 @@ fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
         },
         authors: author_names(pack),
         avatars: author_avatars(pack),
-        description: string(pack, "description"),
+        description: listing_texts::description(pack),
         version: pack_meta(pack),
         icon: kind.icon.to_owned(),
         action: tr(if applied {
@@ -2236,7 +2236,7 @@ fn ask_to_uninstall(pack: &str, identifier: &str) {
     let name = array(&pack_state(), kind.list)
         .iter()
         .find(|entry| string(entry, "id") == identifier)
-        .map(|entry| string(entry, "name"))
+        .map(listing_texts::name)
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| identifier.to_owned());
 
@@ -2338,7 +2338,7 @@ fn plugin_settings_page(identifier: &str) -> Page {
     let entries = setting_entries(&plugin);
 
     if entries.is_empty() {
-        let mut result = page(&string(&plugin, "name"), Vec::new());
+        let mut result = page(&listing_texts::name(&plugin), Vec::new());
         result.empty = Some(Empty {
             icon: "res://ic_mana_settings".to_owned(),
             body: tr("ASTRAL_NO_PLUGIN_SETTINGS").to_owned(),
@@ -2413,7 +2413,7 @@ fn plugin_settings_page(identifier: &str) -> Page {
         })
         .collect();
     sections.push(section(tr("ASTRAL_MANAGE"), vec![reset_row()]));
-    page(&string(&plugin, "name"), sections)
+    page(&listing_texts::name(&plugin), sections)
 }
 
 #[optimize(size)]
@@ -2610,10 +2610,10 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
 
     Card {
         key: format!("{kind}.{identifier}"),
-        title: string(package, "name"),
+        title: listing_texts::name(package),
         authors: author_names(package),
         avatars: author_avatars(package),
-        description: string(package, "description"),
+        description: listing_texts::description(package),
         version: match &status {
             Some(InstallStatus::Failed { reason }) => failure_text(reason),
             _ => package_meta(package, &identifier),
@@ -2751,9 +2751,9 @@ fn relevant(list: Vec<Value>, search: &str) -> Vec<Value> {
             );
             (
                 [
-                    string(package, "name"),
+                    listing_texts::name(package),
                     id,
-                    string(package, "description"),
+                    listing_texts::searchable(package),
                     author_names(package),
                 ],
                 popularity,
@@ -3126,7 +3126,10 @@ fn notify_revoked(plugin: &Value) {
     host(
         "notify",
         &json!([
-            tr_with("ASTRAL_PLUGIN_REVOKED", &[("name", string(plugin, "name"))]),
+            tr_with(
+                "ASTRAL_PLUGIN_REVOKED",
+                &[("name", listing_texts::name(plugin))]
+            ),
             reason
         ]),
     );
@@ -3196,7 +3199,7 @@ fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
         .map(|update| {
             format!(
                 "• {}: {}",
-                string(&update.package, "name"),
+                listing_texts::name(&update.package),
                 permission_names(&update.added)
             )
         })
@@ -3398,7 +3401,7 @@ fn ask_update_consent(
         .map(|permission| format!("• {}", permission_description(permission).0))
         .collect();
     let spec = json!({
-        "title": tr_with("ASTRAL_UPDATE_PERMISSIONS_TITLE", &[("name", string(package, "name"))]),
+        "title": tr_with("ASTRAL_UPDATE_PERMISSIONS_TITLE", &[("name", listing_texts::name(package))]),
         "message": format!("{}\n\n{}", tr("ASTRAL_UPDATE_PERMISSIONS_MESSAGE"), listed.join("\n")),
         "image": "",
         "confirm": tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW"),
@@ -3422,7 +3425,7 @@ fn ask_consent(key: &str, changed: &Changed, spec: &Value, ended: InstallEnded) 
 
 #[optimize(size)]
 fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: InstallEnded) {
-    let name = string(package, "name");
+    let name = listing_texts::name(package);
     let kind = key.split_once('.').map_or("plugin", |(kind, _)| kind);
     let signer = crate::plugins::marketplace::package_signer(package).unwrap_or_default();
     let warning =
@@ -3443,7 +3446,7 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: Instal
 fn ask_to_clear_data(identifier: &str, plugin: &Value) {
     let spec = json!({
         "title": tr("ASTRAL_CLEAR_PLUGIN_DATA_TITLE"),
-        "message": tr_with("ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM", &[("plugin", string(plugin, "name"))]),
+        "message": tr_with("ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM", &[("plugin", listing_texts::name(plugin))]),
         "image": "",
         "confirm": tr("ASTRAL_CLEAR_PLUGIN_DATA_ACTION"),
         "cancel": tr("ASTRAL_LINK_CANCEL"),
@@ -3612,8 +3615,8 @@ pub fn link_package(kind: &str, identifier: &str) -> Option<LinkedPackage> {
     .collect::<Vec<_>>()
     .join(" · ");
     Some(LinkedPackage {
-        name: string(&package, "name"),
-        description: string(&package, "description"),
+        name: listing_texts::name(&package),
+        description: listing_texts::description(&package),
         icon: if kind == "plugin" {
             mana_asset(&string(&package, "icon"))
         } else {

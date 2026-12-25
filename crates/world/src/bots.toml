@@ -167,6 +167,161 @@ description = "Asks for feedback in a form"
 [bots.commands.reply]
 form = "feedback"
 
+[[bots.commands]]
+id = "1300000000000009008"
+name = "layout"
+description = "Sends a message built from boxes, sections and pictures"
+
+[[bots.commands.reply.components]]
+type = 10
+content = "# Weekly report\nBuilt from **parts** instead of text."
+
+[[bots.commands.reply.components]]
+type = 17
+accent_color = 8150271
+
+[[bots.commands.reply.components.components]]
+type = 9
+
+[[bots.commands.reply.components.components.components]]
+type = 10
+content = "**Studio Lounge**\nWhat people shared this week."
+
+[bots.commands.reply.components.components.accessory]
+type = 11
+description = "A photo"
+
+[bots.commands.reply.components.components.accessory.media]
+url = "https://astral.llc/samples/studio-photo.jpg"
+width = 960
+height = 640
+content_type = "image/jpeg"
+
+[[bots.commands.reply.components.components]]
+type = 14
+divider = true
+spacing = 2
+
+[[bots.commands.reply.components.components]]
+type = 12
+
+[[bots.commands.reply.components.components.items]]
+description = "The first photo"
+
+[bots.commands.reply.components.components.items.media]
+url = "https://astral.llc/samples/studio-photo.jpg"
+width = 960
+height = 640
+content_type = "image/jpeg"
+
+[[bots.commands.reply.components.components.items]]
+description = "The second photo"
+
+[bots.commands.reply.components.components.items.media]
+url = "https://astral.llc/samples/studio-photo.jpg"
+width = 960
+height = 640
+content_type = "image/jpeg"
+
+[[bots.commands.reply.components.components]]
+type = 13
+name = "studio-notes.txt"
+size = 104
+
+[bots.commands.reply.components.components.file]
+url = "https://astral.llc/samples/studio-notes.txt"
+
+[[bots.commands.reply.components.components]]
+type = 9
+
+[[bots.commands.reply.components.components.components]]
+type = 10
+content = "Was this useful?"
+
+[bots.commands.reply.components.components.accessory]
+type = 2
+style = 3
+label = "Yes"
+custom_id = "useful"
+
+[bots.commands.reply.components.components.accessory.emoji]
+name = "👍"
+
+[[bots.commands]]
+id = "1300000000000009009"
+name = "pick"
+description = "Sends menus for people, roles, channels and several choices"
+
+[bots.commands.reply]
+content = "Pick somebody or something."
+
+[[bots.commands.reply.components]]
+type = 1
+
+[[bots.commands.reply.components.components]]
+type = 5
+custom_id = "person"
+placeholder = "Pick a person"
+
+[[bots.commands.reply.components]]
+type = 1
+
+[[bots.commands.reply.components.components]]
+type = 6
+custom_id = "role"
+placeholder = "Pick a role"
+
+[[bots.commands.reply.components]]
+type = 1
+
+[[bots.commands.reply.components.components]]
+type = 7
+custom_id = "mention"
+placeholder = "Pick a person or a role"
+
+[[bots.commands.reply.components]]
+type = 1
+
+[[bots.commands.reply.components.components]]
+type = 8
+custom_id = "channel"
+placeholder = "Pick a channel"
+channel_types = [0, 5]
+
+[[bots.commands.reply.components]]
+type = 1
+
+[[bots.commands.reply.components.components]]
+type = 3
+custom_id = "toppings"
+placeholder = "Pick up to two toppings"
+min_values = 1
+max_values = 2
+
+[[bots.commands.reply.components.components.options]]
+label = "Cheese"
+value = "cheese"
+description = "A lot of it"
+
+[bots.commands.reply.components.components.options.emoji]
+name = "🧀"
+
+[[bots.commands.reply.components.components.options]]
+label = "Mushrooms"
+value = "mushrooms"
+description = "Fresh ones"
+
+[bots.commands.reply.components.components.options.emoji]
+name = "🍄"
+
+[[bots.commands.reply.components.components.options]]
+label = "Pineapple"
+value = "pineapple"
+description = "If you must"
+
+[bots.commands.reply.components.components.options.emoji]
+name = "🍍"
+
 [bots.controls.change]
 content = "You changed this message."
 update = true
@@ -184,6 +339,30 @@ silent = true
 [bots.controls.color]
 content = "You picked {values}."
 update = true
+
+[bots.controls.person]
+content = "You picked {values}."
+ephemeral = true
+
+[bots.controls.role]
+content = "You picked {values}."
+ephemeral = true
+
+[bots.controls.mention]
+content = "You picked {values}."
+ephemeral = true
+
+[bots.controls.channel]
+content = "You picked {values}."
+ephemeral = true
+
+[bots.controls.toppings]
+content = "You picked {values}."
+ephemeral = true
+
+[bots.controls.useful]
+content = "Thank you, {user}."
+ephemeral = true
 
 [bots.controls.feedback]
 content = "Thank you for \"{title}\"."
