@@ -44,7 +44,7 @@ runs:
     - name: See where astral.llc takes the pack pictures from
       id: pictures
       shell: bash
-      run: '"$GITHUB_ACTION_PATH/pictures.sh" served'
+      run: astral website pictures served
     - name: List the LFS images
       if: steps.pictures.outputs.served != 'true'
       shell: bash
@@ -133,7 +133,7 @@ runs:
       env:
         SERVED: ${{ steps.pictures.outputs.served }}
         SIGNED: ${{ steps.signed.outputs.commit }}
-      run: '"$GITHUB_ACTION_PATH/pictures.sh" store'
+      run: astral website pictures store
 
     - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
       with:

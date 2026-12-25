@@ -29,8 +29,6 @@ on:
         type: string
         default: ""
     secrets:
-      RUNNER_STATUS_TOKEN:
-        required: false
       DKRYPT_API_KEY:
         required: true
       ASTRAL_ANDROID_SIGNING_KEY:
@@ -56,45 +54,44 @@ env:
   RETENTION_DAYS: 14
 
 jobs:
-  runner-ios:
-    name: Choose runner for Build the iOS tweak and sideload IPA
-    uses: ./.github/workflows/runners.yml
+  images:
+    name: Read the pinned CI images
+    runs-on: ubuntu-latest
     permissions:
-      actions: read
-    with:
-      job-name: Build the iOS tweak and sideload IPA
-      force-hosted: true
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+      contents: read
+    outputs:
+      ios: ${{ steps.pins.outputs.ios }}
+      android: ${{ steps.pins.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            rust-toolchain.toml
+          sparse-checkout-cone-mode: false
 
-  runner-android:
-    name: Choose runner for Build the Android module and patched APKs
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Build the Android module and patched APKs
-      force-hosted: true
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+      - id: pins
+        uses: ./.github/actions/ci-images
 
   deb:
-    needs: runner-ios
+    needs: images
     name: Build the iOS tweak and sideload IPA
     permissions:
       actions: read
       contents: write
       packages: read
     timeout-minutes: 75
-    runs-on: ${{ fromJSON(needs.runner-ios.outputs.large) }}
+    runs-on: ubuntu-latest
     env:
       RUSTFLAGS: -Zthreads=8
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/artifacts-deb
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-ios.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-ios.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -102,7 +99,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ${{ needs.runner-ios.outputs.image-ios }}
+      image: ${{ needs.images.outputs.ios }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -221,19 +218,19 @@ jobs:
           retention-days: 1
 
   android:
-    needs: runner-android
+    needs: images
     name: Build the Android module and patched APKs
     permissions:
       actions: read
       contents: write
       packages: read
-    runs-on: ${{ fromJSON(needs.runner-android.outputs.large) }}
+    runs-on: ubuntu-latest
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/artifacts-android
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-android.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-android.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -241,7 +238,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ${{ needs.runner-android.outputs.image-android }}
+      image: ${{ needs.images.outputs.android }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}

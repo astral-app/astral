@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use worker::js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array, global};
+use worker::js_sys::{Array, Function, Promise, Reflect, Uint8Array, global};
 use worker::wasm_bindgen::{JsCast, JsValue};
 use worker::wasm_bindgen_futures::JsFuture;
 use worker::{Error, Fetch, Request, Result, Url};
@@ -32,24 +32,35 @@ pub struct Claims {
     #[serde(rename = "ref")]
     branch: String,
     workflow_ref: String,
+    #[serde(default)]
+    pub run_id: String,
+    #[serde(default)]
+    pub run_attempt: String,
     exp: i64,
     nbf: i64,
 }
 
 impl Claims {
+    /// Says whether a workflow of astral's own repository asked, at this second.
+    pub fn is_ours(&self, now: i64) -> bool {
+        self.iss == ISSUER
+            && self.aud == AUDIENCE
+            && self.repository == REPOSITORY
+            && self.nbf <= now + LEEWAY_SECONDS
+            && now < self.exp
+    }
+
+    pub fn on_main(&self) -> bool {
+        self.branch == BRANCH
+    }
+
     /// Says whether a publishing workflow of astral's main branch asked, at this second.
     pub fn may_publish(&self, now: i64) -> bool {
         let workflow = WORKFLOWS.iter().any(|name| {
             self.workflow_ref == format!("{REPOSITORY}/.github/workflows/{name}@{BRANCH}")
         });
 
-        workflow
-            && self.iss == ISSUER
-            && self.aud == AUDIENCE
-            && self.repository == REPOSITORY
-            && self.branch == BRANCH
-            && self.nbf <= now + LEEWAY_SECONDS
-            && now < self.exp
+        workflow && self.on_main() && self.is_ours(now)
     }
 }
 
@@ -154,7 +165,7 @@ async fn signed_by(key: &Value, token: &Token<'_>) -> Result<bool> {
         "alg": "RS256",
         "ext": true,
     }))?;
-    let crypto = Reflect::get(&Object::from(global()), &"crypto".into())?;
+    let crypto = Reflect::get(&global(), &"crypto".into())?;
     let subtle = Reflect::get(&crypto, &"subtle".into())?;
     let uses = Array::of1(&"verify".into());
     let imported = call(
@@ -184,8 +195,8 @@ async fn signed_by(key: &Value, token: &Token<'_>) -> Result<bool> {
     Ok(verified.is_truthy())
 }
 
-/// Says whether a request comes from a workflow that may publish addons.
-pub async fn may_publish(request: &Request) -> Result<bool> {
+/// Reads who a request says it is from, once GitHub's signature on it holds.
+pub async fn verified(request: &Request) -> Result<Option<Claims>> {
     let header = request.headers().get("authorization")?.unwrap_or_default();
 
     let Some(token) = header
@@ -193,11 +204,11 @@ pub async fn may_publish(request: &Request) -> Result<bool> {
         .filter(|token| token.len() <= TOKEN_LIMIT)
         .and_then(read_token)
     else {
-        return Ok(false);
+        return Ok(None);
     };
 
-    if !token.claims.may_publish(now_ms() / 1000) {
-        return Ok(false);
+    if !token.claims.is_ours(now_ms() / 1000) {
+        return Ok(None);
     }
 
     let keys = keys().await?;
@@ -206,8 +217,15 @@ pub async fn may_publish(request: &Request) -> Result<bool> {
         .as_array()
         .and_then(|keys| keys.iter().find(|key| key["kid"] == token.key.as_str()))
     else {
-        return Ok(false);
+        return Ok(None);
     };
 
-    signed_by(key, &token).await
+    Ok(signed_by(key, &token).await?.then_some(token.claims))
+}
+
+/// Says whether a request comes from a workflow that may publish addons.
+pub async fn may_publish(request: &Request) -> Result<bool> {
+    Ok(verified(request)
+        .await?
+        .is_some_and(|claims| claims.may_publish(now_ms() / 1000)))
 }

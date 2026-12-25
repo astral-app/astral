@@ -5,9 +5,9 @@ use astral_tools::{
     create, dependabot, dev, device, dictionary, discord_assets, discord_build, discord_strings,
     doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package, ios_sdk, ipa,
     ipa_patches, ipa_recipe, issues, lint, lsp, mcp, og, palette, parity, phoenix_layout,
-    phone_bench, previous_versions, proto_fixture, readme, release, release_notes, render, repo,
-    sbom, sideload, site_wasm, stage, stand_in, studio_phone, test, third_party, toml_get,
-    toolchain, vphone, watch, wire_diff, wire_words, worker,
+    phone_bench, previous_versions, proto_fixture, readme, release, release_notes, release_upload,
+    render, repo, sbom, sideload, site_wasm, stage, stand_in, studio_phone, test, third_party,
+    toml_get, toolchain, vphone, watch, website, wire_diff, wire_words, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -81,6 +81,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "release",
         "release [--minor | --patch] [--dry-run] [--next | --last] | release --stamp <version> | release --record <version> | release --catalog <version>",
         release::run,
+    ),
+    (
+        "release-upload",
+        "release-upload --release <id> <directory>",
+        release_upload::run,
     ),
     (
         "sbom",
@@ -193,6 +198,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "site",
         "site addons | listings <directory> | remixes | plugin-count | release | sideload-tools | studio-manifest (the data the website builds from)",
         astral_tools_checks::site_addons::run,
+    ),
+    (
+        "website",
+        "website simulator digest | simulator check | bundle <directory> | pictures served | pictures store",
+        website::run,
     ),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),
     (

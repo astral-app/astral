@@ -48,6 +48,7 @@ jobs:
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
+      id-token: write
     with:
       job-name: Build the astral CLI
       force-hosted: ${{ inputs.cached == true }}
@@ -68,6 +69,7 @@ jobs:
         MBX_SHIMS_DIR: /astral-cache/shims/ci-cli
         MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
         MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_TARGET_KEEP: /astral-cache/target
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle

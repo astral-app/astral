@@ -29,8 +29,14 @@ RUN --mount=type=cache,id=astral-web-target,target=/repo/target \
     --mount=type=cache,id=astral-web-cargo-registry,target=/opt/cargo/registry \
     --mount=type=cache,id=astral-web-cargo-git,target=/opt/cargo/git \
     --mount=type=cache,id=astral-web-tools,target=/opt/tools \
-    apps/web/deploy/fetch.sh /out \
-    || { rm -rf target/studio target/og && apps/web/deploy/toolchain.sh && apps/web/deploy/bundle.sh /out; }
+    bun apps/web/deploy/bundle.ts fetch /out \
+    || { rm -rf target/studio target/og /out \
+        && apt-get install -y --no-install-recommends build-essential clang pkg-config libssl-dev libsqlite3-dev fonts-dejavu-core \
+        && curl --fail --silent --show-error --location https://sh.rustup.rs -o /tmp/rustup.sh \
+        && sh /tmp/rustup.sh -y --no-modify-path --profile minimal --default-toolchain none \
+        && rustup toolchain install \
+        && rustup target add wasm32-wasip1 \
+        && cargo astral website bundle /out; }
 
 FROM scratch AS runtime
 COPY --from=build /out/ /

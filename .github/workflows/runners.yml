@@ -24,7 +24,7 @@ on:
         default: true
     secrets:
       RUNNER_STATUS_TOKEN:
-        description: Token with repository administration and issues write access for runner reservations
+        description: Token that may read the repository's runners
         required: false
     outputs:
       small:
@@ -44,6 +44,9 @@ permissions:
 jobs:
   pick:
     name: Pick build runners
+    permissions:
+      actions: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -83,121 +86,40 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-          FORCE_HOSTED: ${{ inputs.force-hosted }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          JOB_NAME: ${{ inputs.job-name }}
+          HOMELAB: '["self-hosted","Linux","X64","astral-ci"]'
+          JOB_NAME: ${{ inputs.job-name || github.job }}
+          SERVICE: https://api.astral.llc
+          USABLE: ${{ !inputs.force-hosted && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
           WAIT_SECONDS: ${{ inputs.wait-seconds || 0 }}
-          TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) }}
         run: |
+          set -uo pipefail
           runner='["ubuntu-latest"]'
-          api() { timeout 10s gh api "$@" 2>/dev/null; }
-          delete_lock() {
-            jq -cn --arg id "$1" '{query:"mutation($id: ID!) { deleteLabel(input: {id: $id}) { clientMutationId } }",variables:{id:$id}}' | api graphql --input - | jq -e '(.errors // [] | length) == 0 and .data.deleteLabel != null' >/dev/null
+          misses=0
+          ask() {
+            local seen identity
+            seen=$(timeout 10s gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" 2>/dev/null |
+              jq -sec --arg job "$JOB_NAME" '[.[].runners[] | select(.status == "online" and ([.labels[].name] | index("astral-ci")))] | {job: $job, online: length, busy: map(select(.busy)) | length}') || return 1
+            [ "$(jq .online <<< "$seen")" -gt 0 ] || return 1
+            identity=$(curl --fail --silent --max-time 10 --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$SERVICE" | jq -er .value) || return 1
+            curl --fail --silent --max-time 10 --header "Authorization: Bearer $identity" --json "$seen" "$SERVICE/v1/runners"
           }
-          if [ "$TRUSTED" != "true" ] && [ -n "$PR_NUMBER" ] && [ -n "$GH_TOKEN" ]; then
-            pull=$(api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || pull=$(sleep 3; api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || pull=''
-            author=$(jq -er --arg repository "$GITHUB_REPOSITORY" 'select(.head.repo.full_name == $repository) | .user.login' <<< "$pull") || author=''
-            if [ -n "$author" ]; then
-              permission=$(api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq '.permission') || permission=$(sleep 3; api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq '.permission') || permission=''
-              case "$permission" in admin|maintain|write) TRUSTED=true ;; esac
-            fi
-          fi
-          desired_lease="astral-reserved-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
-          [ -z "$JOB_NAME" ] || desired_lease="$desired_lease:$JOB_NAME"
-          claim=$(jq -cn --arg run "$GITHUB_RUN_ID" --arg attempt "${GITHUB_RUN_ATTEMPT:-1}" --arg job "$JOB_NAME" '{run:$run,attempt:$attempt,job:$job}')
-          now=$(date +%s)
-          place="runner-wait-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}-$(cksum <<< "$JOB_NAME" | cut -d' ' -f1)"
-          turn=$(jq -cn --arg run "$GITHUB_RUN_ID" --argjson main "$([ "$GITHUB_REF" = refs/heads/main ] && echo true || echo false)" --argjson since "$now" --argjson until "$((now + WAIT_SECONDS + 60))" '{run:$run,main:$main,since:$since,until:$until}')
-          leave_queue() {
-            [ -z "${queued:-}" ] || api --silent --method DELETE "repos/$GITHUB_REPOSITORY/labels/$place" || true
-            queued=''
-          }
-          join_queue() {
-            [ -z "${queued:-}" ] || return 0
-            jq -cn --arg name "$place" --arg description "$turn" '{name:$name,description:$description,color:"ededed"}' | api --silent --method POST "repos/$GITHUB_REPOSITORY/labels" --input - || return 0
-            queued=yes
-          }
-          waiting_ahead() {
-            local ahead=0 id run gone labels
-            labels=$(api --paginate "repos/$GITHUB_REPOSITORY/labels?per_page=100") || labels='[]'
-            while read -r id run gone; do
-              [ -n "$id" ] || continue
-              if [ "$gone" != true ] && [ "$(api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.status')" != completed ]; then
-                ahead=$((ahead + 1))
-              else
-                delete_lock "$id" || true
-              fi
-            done < <(jq -rs --arg place "$place" --argjson turn "$turn" --argjson now "$(date +%s)" 'def rank: [(.main | not), .since, .name]; ($turn + {name: $place}) as $mine | [.[][] | select((.name | startswith("runner-wait-")) and .name != $place) | . as $label | (.description | fromjson?) + {name: $label.name, id: $label.node_id}] | sort_by(rank) | .[] | select(.until < $now or rank < ($mine | rank)) | "\(.id) \(.run) \(.until < $now)"' <<< "$labels")
-            echo "$ahead"
-          }
-          trap leave_queue EXIT
-          echo "Trusted: $TRUSTED"
-          if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
-            deadline=$((SECONDS + WAIT_SECONDS))
-            absences=0
-            reserved=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online") | .labels[].name' | grep -cxF "$desired_lease") || reserved=0
-            if [ "$reserved" -gt 0 ]; then
-              runner=$(jq -cn --arg lease "$desired_lease" '["self-hosted","Linux","X64","astral-ci",$lease]')
-              echo "This run already holds the homelab"
-            fi
-            while [ "$reserved" -eq 0 ]; do
-              online=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online") | select(([.labels[].name] | index("astral-ci")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | "\(.id) \(.busy)"') || online=''
-              ids=$(awk '$2 == "false" { print $1 }' <<< "$online")
-              if [ -n "$ids" ]; then
-                ahead=$(waiting_ahead)
-                if [ "$ahead" -ge "$(wc -w <<< "$ids")" ]; then
-                  echo "$ahead runs are first in line"
-                  ids=''
-                fi
-              fi
-              for id in $ids; do
-                info=$(api "repos/$GITHUB_REPOSITORY/actions/runners/$id") || continue
-                jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
-                lock_name="runner-lock-$id"
-                lock=$(api "repos/$GITHUB_REPOSITORY/labels/$lock_name") || lock=''
-                if [ -n "$lock" ]; then
-                  holder=$(jq -ec '.description | fromjson' <<< "$lock") || continue
-                  if ! jq -e --argjson claim "$claim" '. == $claim' <<< "$holder" >/dev/null; then
-                    owner=$(jq -r '.run // ""' <<< "$holder")
-                    attempt=$(jq -r '.attempt // ""' <<< "$holder")
-                    job=$(jq -r '.job // ""' <<< "$holder")
-                    case "$owner" in ''|*[!0-9]*) continue ;; esac
-                    case "$attempt" in ''|*[!0-9]*) continue ;; esac
-                    owner_run=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner") || continue
-                    if [ -n "$job" ]; then
-                      jobs=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$owner/attempts/$attempt/jobs?per_page=100") || continue
-                      job_status=$(jq -rs --arg job "$job" '[.[].jobs[] | select(.name == $job or (.name | endswith(" / " + $job)))] | last | .status // ""' <<< "$jobs") || continue
-                      if [ "$job_status" != completed ]; then
-                        jq -e '.status == "completed" and .conclusion == "cancelled"' <<< "$owner_run" >/dev/null || continue
-                      fi
-                    else
-                      jq -e '.status == "completed"' <<< "$owner_run" >/dev/null || continue
-                    fi
-                    lock_id=$(jq -er '.node_id' <<< "$lock") || continue
-                    delete_lock "$lock_id" || continue
-                    lock=''
-                  fi
-                fi
-                if [ -z "$lock" ]; then
-                  lock=$(jq -cn --arg name "$lock_name" --arg description "$claim" '{name:$name,description:$description,color:"8b5cf6"}' | api --method POST "repos/$GITHUB_REPOSITORY/labels" --input -) || continue
-                  jq -e --argjson claim "$claim" '.description | fromjson | . == $claim' <<< "$lock" >/dev/null || continue
-                fi
-                labels=$(jq -c --arg lease "$desired_lease" '{labels:([.labels[] | select(.type == "custom") | .name | select(. != "astral" and . != "astral-available" and (startswith("astral-reserved-") | not))] + [$lease])}' <<< "$info")
-                if printf '%s\n' "$labels" | api --silent --method PUT "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels" --input -; then
-                  runner=$(jq -cn --arg lease "$desired_lease" '["self-hosted","Linux","X64","astral-ci",$lease]')
-                  break
-                fi
-                echo "::warning::Runner reservation failed; using GitHub-hosted infrastructure"
-              done
-              if [ -n "$online" ]; then absences=0; else absences=$((absences + 1)); fi
-              echo "${SECONDS}s: runners and busy state: ${online:-none online}"
-              if [ "$runner" != '["ubuntu-latest"]' ] || [ "$absences" -ge 4 ] || [ "$SECONDS" -ge "$deadline" ]; then
+          while [ "$USABLE" = true ] && [ -n "$GH_TOKEN" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; do
+            if turn=$(ask); then
+              misses=0
+              echo "${SECONDS}s: $turn"
+              if [ "$(jq .granted <<< "$turn")" = true ]; then
+                runner=$HOMELAB
                 break
               fi
-              join_queue
-              sleep 20
-            done
-          fi
+            else
+              misses=$((misses + 1))
+              echo "${SECONDS}s: no homelab runner answers"
+            fi
+            if [ "$misses" -ge 3 ] || [ "$SECONDS" -ge "$WAIT_SECONDS" ]; then
+              break
+            fi
+            sleep 10
+          done
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
           echo "Build runner: $runner" >> "$GITHUB_STEP_SUMMARY"
 
