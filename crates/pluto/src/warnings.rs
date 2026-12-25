@@ -5,6 +5,7 @@ use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeDesc, TypeHint, ValType};
 
 const COMMON_GLOBALS: [&[u8]; 3] = [b"table", b"string", b"arg"];
+
 const HIDE_NEXT: [&str; 2] = [
     "@pluto_warnings: disable-next",
     "@pluto_warnings disable-next",
@@ -178,6 +179,14 @@ impl Parser<'_> {
         );
     }
 
+    /// A value's type, or the text itself where only some texts fit.
+    pub fn provided_to_string(&self, declared: &TypeHint, provided: &TypeHint) -> String {
+        match provided.literal {
+            Some(text) if declared.has_choices() => format!("\"{}\"", self.text(text)),
+            _ => self.hint_to_string(provided),
+        }
+    }
+
     pub fn warn_assignment(&mut self, name: StrId, hint: &TypeHint, value: &TypeHint, line: i32) {
         if self.quiet {
             return;
@@ -187,7 +196,7 @@ impl Parser<'_> {
             "variable type mismatch: '{}' type-hinted as '{}', but provided with '{}' value",
             self.text(name),
             self.hint_to_string(hint),
-            self.hint_to_string(value)
+            self.provided_to_string(hint, value)
         );
         self.warn(WarningKind::TypeMismatch, line, message);
     }
@@ -246,10 +255,11 @@ impl Parser<'_> {
                 Some(Some(name)) => format!("Function's '{}' parameter", self.text(*name)),
                 _ => format!("Parameter {}", index + 1),
             };
+
             let message = format!(
                 "argument type mismatch: {named} was type-hinted as '{}' but provided with '{}'",
                 self.hint_to_string(&hint),
-                self.hint_to_string(&argument)
+                self.provided_to_string(&hint, &argument)
             );
             self.warn(WarningKind::TypeMismatch, line, message);
         }

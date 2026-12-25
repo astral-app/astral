@@ -1,0 +1,117 @@
+type Status = "online" | "idle" | "dnd"
+type Id = string | integer
+record User { id: Id, name: string, status: ?Status, tags: string[]? }
+record Bot { id: Id, owner: User }
+type Author = User | Bot
+record Answer { users: User[], total: int, groups: ("a" | "b")[][]?, by: ?Author }
+
+print("online" is Status, "away" is Status, nil is Status, 1 is Status)
+print({ "a", "b" } is string[], { "a", 1 } is string[], {} is string[], { a = "b" } is string[], "a" is string[])
+print({ { 1 }, {} } is int[][], { { 1.5 } } is int[][])
+print(5 is Id, 5.5 is Id, "5" is Id, { 5, "5" } is Id[])
+
+local ada = { id = 1, name = "ada", status = "idle", tags = { "x" } }
+local bot = { id = "2", owner = ada }
+print(ada is Author, bot is Author, { id = 1 } is Author, { ada, bot } is Author[])
+
+local function check(value)
+	local answer, problem = Answer(value)
+	print(answer == value, problem)
+	return answer
+end
+
+check({ users = { ada, ada }, total = 2, groups = { { "a", "b" }, {} }, by = bot })
+check({ users = {}, total = 0 })
+check({ users = { ada, ada, { id = 1, name = 7 } }, total = 2 })
+check({ users = { ada, { id = 1, name = "x", status = "away" } }, total = 2 })
+check({ users = { ada, { id = 1, name = "x", tags = { "a", false } } }, total = 2 })
+check({ users = { { id = 1.5, name = "x" } }, total = 2 })
+check({ users = { { id = 1 } }, total = 2 })
+check({ users = { first = ada }, total = 2 })
+check({ users = "none", total = 2 })
+check({ users = {}, total = 2.5 })
+check({ users = {}, total = 2, groups = { { "a" }, { "a", "c" } } })
+check({ users = {}, total = 2, by = { id = 1 } })
+check("text")
+check(nil)
+print(Status("away"))
+print(Id(print))
+print(select("#", Id(1)))
+
+type Names = string[]
+local names, wrong = Names({ "a", "b", 3 })
+print(names, wrong)
+print(#(Names({ "a", "b" }) ?? {}), #(Names(5) ?? {}))
+print(Status(string.rep("long", 20)))
+
+record Node { value: int, next: ?Node, children: Node[]? }
+local loop = { value = 1 }
+loop.next = loop
+loop.children = { loop, { value = 2, next = loop } }
+print(loop is Node)
+loop.children[2].value = "2"
+print(loop is Node, Node(loop))
+
+local long = nil
+
+for i = 1, 100000 do
+	long = { value = i, next = long }
+end
+
+print(long is Node)
+
+record Leaf { leaf: int }
+record Branch { left: Branch | Leaf, right: Branch | Leaf }
+type Tree = Branch | Leaf
+
+local tree = { leaf = 1 }
+
+for _ = 1, 20 do
+	tree = { left = tree, right = tree }
+end
+
+print(tree is Tree, { left = tree, right = { leaf = "1" } } is Tree)
+print(load("type A = Missing return 1 is A"))
+
+record Both { one: { a: int } | { b: int }, many: ({ a: int } | string)[] }
+print(Both({ one = { b = 1 }, many = { "x", { a = 1 } } }) ~= nil, Both({ one = { c = 1 }, many = {} }))
+print(Both({ one = { a = 1 }, many = { "x", { a = "1" } } }))
+
+local lazy = setmetatable({}, { __index = |_, key| -> key == "id" and 1 or key == "name" and "lazy" or nil })
+print(lazy is User, lazy is Bot)
+local proxy = setmetatable({}, { __len = || -> 2, __index = |_, index| -> "item " .. index })
+print(proxy is string[], proxy is int[])
+
+local function first(users: User[]): string
+	return users[1].name
+end
+
+print(first({ ada }))
+
+local value: any = { ada }
+
+if value is Names then
+	print("names")
+elseif value is User[] then
+	print("users", #value)
+end
+
+print(match value do case is string[] -> "texts" case is User[] -> "users" case _ -> "other" end)
+
+local function one(author: any)
+	if author is User then
+		return author.name
+	end
+
+	return "?"
+end
+
+print(one(ada), one(bot))
+
+local fields = User(ada)
+print(fields?.name, fields.status)
+
+local type = type
+print(type(1), type "x", type { 1 })
+type = 5
+print(type)

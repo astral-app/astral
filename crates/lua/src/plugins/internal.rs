@@ -4,8 +4,14 @@ use super::package::STRING_ID_LOCALE;
 use crate::support::locale::best_locale;
 
 const FOLDER: &str = "internal";
+const PREFIX: &str = "astral.";
 
 type File = (&'static str, &'static [u8]);
+
+const BYTECODE: &str = "luac";
+
+/// The signed bytecode of each internal addon: one file, or one per platform when its code asks for the platform.
+const COMPILED: &[(&str, &[File])] = include!(concat!(env!("OUT_DIR"), "/internal_bytecode.rs"));
 
 struct InternalPlugin {
     identifier: &'static str,
@@ -35,7 +41,7 @@ macro_rules! internal_plugin {
     ($plugin:literal) => {
         InternalPlugin {
             identifier: concat!("astral.", $plugin),
-            files: internal_files!($plugin, "manifest.toml", "main.lua", "main.luac"),
+            files: internal_files!($plugin, "manifest.toml", "main.lua"),
             languages: internal_languages!(
                 $plugin, "bg", "cs", "da", "de", "el", "en-GB", "en-US", "es-419", "es-ES", "fi",
                 "fr", "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "nl", "no", "pl", "pt-BR",
@@ -70,11 +76,20 @@ impl InternalPlugin {
         })
     }
 
+    fn compiled(&self) -> &'static [File] {
+        COMPILED
+            .iter()
+            .find(|(name, _)| self.identifier.strip_prefix(PREFIX) == Some(*name))
+            .map_or(&[], |(_, files)| *files)
+    }
+
     fn write(&self, directory: &Path, preferred: &[String]) -> bool {
         let languages = directory.join("i18n");
+        remove_other_bytecode(directory, self.compiled());
 
         self.files
             .iter()
+            .chain(self.compiled())
             .all(|(name, contents)| write_if_changed(&directory.join(name), contents))
             && self.languages_for(preferred).all(|(locale, contents)| {
                 write_if_changed(&languages.join(format!("{locale}.toml")), contents)
@@ -99,6 +114,23 @@ pub fn extract(root: &Path, preferred: &[String]) -> Vec<String> {
                 .then(|| directory.to_string_lossy().into_owned())
         })
         .collect()
+}
+
+/// Bytecode of an earlier astral would run instead of the new code when only its file name changed.
+fn remove_other_bytecode(directory: &Path, kept: &[File]) {
+    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let is_bytecode = path
+            .extension()
+            .is_some_and(|extension| extension == BYTECODE);
+        let is_kept = kept
+            .iter()
+            .any(|(name, _)| entry.file_name().to_str() == Some(*name));
+
+        if is_bytecode && !is_kept {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn write_if_changed(path: &Path, contents: &[u8]) -> bool {
@@ -147,6 +179,30 @@ mod tests {
         assert!(root.join("astral.support-gate/manifest.toml").is_file());
         assert!(root.join("astral.debug/main.luac").is_file());
         assert_eq!(extract(&root, &[]), directories);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn every_internal_plugin_brings_bytecode_for_both_platforms() {
+        for plugin in PLUGINS {
+            let names: Vec<&str> = plugin.compiled().iter().map(|(name, _)| *name).collect();
+            assert!(
+                names == ["main.luac"] || names == ["main.android.luac", "main.ios.luac"],
+                "{}: {names:?}",
+                plugin.identifier
+            );
+        }
+    }
+
+    #[test]
+    fn an_update_takes_away_bytecode_it_no_longer_has() {
+        let base = folder("stale");
+        let stale = base.join("astral.debug/main.ios.luac");
+        extract(&base, &[]);
+        std::fs::write(&stale, "old").unwrap();
+        extract(&base, &[]);
+        assert!(!stale.exists());
+        assert!(base.join("astral.debug/main.luac").is_file());
         let _ = std::fs::remove_dir_all(base);
     }
 

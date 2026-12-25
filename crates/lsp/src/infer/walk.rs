@@ -8,8 +8,10 @@ use super::certain::{Sources, collect_sources};
 use super::library::{Library, hint};
 use super::model::{Part, Type};
 use super::{Doubt, Inference, InferredHint, RecordField, Seen};
+use astral_lint::language::TYPE_NAMES;
 use crate::analysis::{Analysis, Span, SymbolKind, analyse};
 
+const DEEPEST_NAME: usize = 8;
 const MOST_ROUNDS: usize = 16;
 const PATIENT_ROUNDS: usize = 8;
 const SUBSCRIBE: &str = "astral.events.on";
@@ -40,6 +42,7 @@ const STANDS_ALONE: [&str; 8] = [
 type Place = (usize, String);
 type Env = HashMap<Place, Type>;
 type Records = HashMap<String, BTreeMap<String, Type>>;
+type NamedTypes = HashMap<String, Type>;
 
 #[derive(Clone, Default, PartialEq)]
 struct Totals {
@@ -70,6 +73,7 @@ pub(super) struct Walker<'s, 't> {
     open_returns: HashSet<usize>,
     pub(super) found: Option<Inference>,
     records: Records,
+    types: NamedTypes,
     probe: Option<usize>,
     probed: Option<(usize, Type)>,
     /// Whether a `?.` earlier in the chain may skip the rest of it.
@@ -246,11 +250,77 @@ fn collect_records(node: Node, source: &str, records: &mut Records) {
     }
 }
 
+fn collect_types(node: Node, source: &str, types: &mut NamedTypes) {
+    let text = |node: Node| &source[node.start_byte()..node.end_byte()];
+
+    if node.kind() == "type_statement"
+        && let (Some(name), Some(written)) = (
+            node.child_by_field_name("name"),
+            node.child_by_field_name("type"),
+        )
+    {
+        types.insert(text(name).to_owned(), hint(text(written)));
+    }
+
+    for child in node.named_children() {
+        collect_types(child, source, types);
+    }
+}
+
+fn named_types(source: &str) -> NamedTypes {
+    let mut found = NamedTypes::new();
+
+    if source.contains("type") {
+        collect_types(parse(source).root_node(), source, &mut found);
+    }
+
+    found
+}
+
+/// Puts what the file's own names for types stand for in their place.
+fn resolved(value: &Type, types: &NamedTypes, depth: usize) -> Type {
+    if types.is_empty() || depth == DEEPEST_NAME {
+        return value.clone();
+    }
+
+    let inner = |value: &Rc<Type>| Rc::new(resolved(value, types, depth + 1));
+
+    let mut found = Type {
+        parts: Vec::new(),
+        is_open: value.is_open,
+    };
+
+    for part in &value.parts {
+        match part {
+            Part::Named(name) if types.contains_key(&**name) => {
+                found = found.join(&resolved(&types[&**name], types, depth + 1));
+            }
+            Part::List(item) => found.add(Part::List(inner(item))),
+            Part::Map(key, value) => found.add(Part::Map(inner(key), inner(value))),
+            Part::Shape(fields) => found.add(Part::Shape(Rc::new(
+                fields
+                    .iter()
+                    .map(|(name, value)| (name.clone(), resolved(value, types, depth + 1)))
+                    .collect(),
+            ))),
+            other => found.add(other.clone()),
+        }
+    }
+
+    found
+}
+
 pub fn records(source: &str) -> Records {
     let mut found = Records::new();
 
     if source.contains("record") {
         collect_records(parse(source).root_node(), source, &mut found);
+    }
+
+    let types = named_types(source);
+
+    for value in found.values_mut().flat_map(BTreeMap::values_mut) {
+        *value = resolved(value, &types, 0);
     }
 
     found
@@ -332,6 +402,7 @@ fn walked(
         open_returns: HashSet::new(),
         found: None,
         records: records(source),
+        types: named_types(source),
         probe,
         probed: None,
         skips: false,
@@ -450,7 +521,7 @@ impl<'s, 't> Walker<'s, 't> {
         let hinted = self.analysis.symbols[symbol]
             .hint
             .as_deref()
-            .map(hint)
+            .map(|written| resolved(&hint(written), &self.types, 0))
             .filter(Type::is_known);
         let is_hinted = hinted.is_some();
         let value = hinted.unwrap_or(value);
@@ -1092,13 +1163,7 @@ impl<'s, 't> Walker<'s, 't> {
             if let Some(inner) = field.child_by_field_name("value") {
                 self.pattern(inner, &found, bound);
             } else if let Some(tested) = field.child_by_field_name("record") {
-                let tested = match of_kind(self.text(tested)) {
-                    Some(known) => known,
-                    None if self.is_record(tested) => Part::Named(self.text(tested).into()).into(),
-                    None => Type::unknown(),
-                };
-
-                bound.push((name, tested));
+                bound.push((name, self.tested_type(tested)));
             } else {
                 bound.push((name, found));
             }
@@ -1818,6 +1883,14 @@ impl<'s, 't> Walker<'s, 't> {
         } else {
             let callee = self.expression(name);
 
+            if self.is_type(name) && !given.iter().any(|one| one.kind() == "table_constructor") {
+                for argument in given {
+                    self.expression(argument);
+                }
+
+                return self.reading(name);
+            }
+
             if self.is_record(name) {
                 for argument in given {
                     self.expression(argument);
@@ -1892,6 +1965,22 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         results
+    }
+
+    /// Whether `name` is a record or a type with a name.
+    fn is_type(&self, name: Node) -> bool {
+        self.is_record(name)
+            || name.kind() == "identifier" && self.types.contains_key(self.text(name))
+    }
+
+    /// What `Reply(answer)` gives: the value, or nil and what is wrong with it.
+    fn reading(&self, name: Node) -> Vec<Type> {
+        let read = resolved(&hint(self.text(name)), &self.types, 0);
+
+        vec![
+            read.join(&Type::nil()),
+            Type::from(Part::String).join(&Type::nil()),
+        ]
     }
 
     fn is_record(&self, name: Node) -> bool {
@@ -2071,18 +2160,30 @@ impl<'s, 't> Walker<'s, 't> {
     }
 
     fn tested(&mut self, value: Node<'t>, tested: Node<'t>, is_true: bool) {
-        let kind = self.text(tested);
+        let kind = self.tested_text(tested);
 
         if of_kind(kind).is_some() {
             self.narrow_kind(value, kind, is_true);
         } else if is_true && let Some(place) = self.place(value) {
-            let tested = if self.is_record(tested) {
-                Part::Named(kind.into()).into()
-            } else {
-                Type::unknown()
-            };
-
+            let tested = self.tested_type(tested);
             self.env.insert(place, tested);
+        }
+    }
+
+    /// The type after `is`, with the `[]` that follow its name.
+    fn tested_text(&self, name: Node<'t>) -> &'s str {
+        let end = name.parent().map_or(name.end_byte(), |test| test.end_byte());
+
+        &self.source[name.start_byte()..end]
+    }
+
+    fn tested_type(&self, name: Node<'t>) -> Type {
+        let is_known = self.is_type(name) || TYPE_NAMES.contains(&self.text(name));
+
+        if is_known {
+            resolved(&hint(self.tested_text(name)), &self.types, 0)
+        } else {
+            Type::unknown()
         }
     }
 

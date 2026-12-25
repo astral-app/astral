@@ -679,6 +679,7 @@ impl Parser<'_> {
             "export" => self.attempt(Self::export_statement),
             "global" => self.attempt(Self::global_statement),
             "record" if self.is_name_at(1) => Some(self.record_declaration()),
+            "type" if self.is_name_at(1) => Some(self.type_statement()),
             "defer" if self.opens_a_block(1) => Some(self.defer_statement()),
             "try" if self.is_name_on_line(1) => Some(self.try_expression()),
             _ => None,
@@ -754,7 +755,7 @@ impl Parser<'_> {
         self.finish("define_statement", &kids)
     }
 
-    /// `$type Person = { name: string }`.
+    /// `type Person = { name: string }`, or the same with `$type`.
     fn type_statement(&mut self) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
@@ -904,6 +905,10 @@ impl Parser<'_> {
 
     fn is_name_at(&self, offset: usize) -> bool {
         self.token_at(offset).kind == TokenKind::Name
+    }
+
+    fn is_string_at(&self, offset: usize) -> bool {
+        self.token_at(offset).kind == TokenKind::QuotedString
     }
 
     fn continues_expression(&self, offset: usize) -> bool {
@@ -1710,7 +1715,8 @@ impl Parser<'_> {
 
     fn starts_type_at(&self, offset: usize) -> bool {
         self.is_name_at(offset)
-            || ["{", "function", "nil"]
+            || self.is_string_at(offset)
+            || ["{", "(", "function", "nil"]
                 .iter()
                 .any(|start| self.is_at(offset, start))
     }
@@ -1740,7 +1746,15 @@ impl Parser<'_> {
     }
 
     fn one_type(&mut self, kids: &mut Kids) {
-        if self.is("{") {
+        if self.is("(") {
+            let open = self.anonymous();
+            let inner = self.type_hint();
+            let close = self.expect(")");
+            kids.add(open).add(inner).add(close);
+        } else if self.is_string_at(0) {
+            let choice = self.string();
+            kids.add(choice);
+        } else if self.is("{") {
             self.table_shape(kids);
         } else if self.is("nil") {
             let name = self.leaf("identifier", true);
@@ -1755,6 +1769,17 @@ impl Parser<'_> {
         } else {
             let name = self.identifier();
             kids.add(name);
+        }
+
+        self.list_marks(kids);
+    }
+
+    /// `[]` after a type, once for every list around it.
+    fn list_marks(&mut self, kids: &mut Kids) {
+        while self.is("[") && self.is_at(1, "]") {
+            let open = self.anonymous();
+            let close = self.anonymous();
+            kids.add(open).add(close);
         }
     }
 
@@ -2377,6 +2402,7 @@ impl Parser<'_> {
         let keyword = self.anonymous();
         let record = self.leaf("identifier", true);
         kids.add(keyword).field("record", record);
+        self.list_marks(kids);
     }
 
     fn record_test(&mut self, value: usize) -> usize {

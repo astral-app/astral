@@ -241,7 +241,7 @@ impl<'s> Reader<'s> {
             "list_expression" => self.choice(node, "clause", owner),
             "binary_expression" if is_choice(node) => self.choice(node, "left", owner),
             "function_call" => self.call(node, owner),
-            "type" | "string" | "comment" | "record_declaration" => {}
+            "type" | "string" | "comment" | "record_declaration" | "type_statement" => {}
             _ => self.children(node, owner),
         }
     }

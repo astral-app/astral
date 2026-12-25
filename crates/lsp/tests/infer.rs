@@ -415,3 +415,21 @@ fn a_list_made_by_a_loop_has_the_type_of_its_values() {
         ]
     );
 }
+
+#[test]
+fn lists_choices_and_named_types_are_understood() {
+    let source = "type Id = string | integer\ntype Ids = Id[]\nrecord User { id: Id, tags: string[], state: \"on\" | \"off\" }\nlocal user, problem = User(astral.thing)\nlocal ids = Ids(astral.thing)\nlocal function f(users: User[], other: any)\n\tlocal first = users[1]\n\tlocal state = first.state\n\tlocal tags = first.tags\n\tif other is User[] then\n\t\tlocal same = other\n\tend\nend\n";
+
+    assert_eq!(
+        hints(source),
+        [
+            (4, ": User?".to_owned()),
+            (4, ": string?".to_owned()),
+            (5, ": (string|integer)[]?".to_owned()),
+            (7, ": User?".to_owned()),
+            (8, ": string".to_owned()),
+            (9, ": string[]".to_owned()),
+            (11, ": User[]".to_owned()),
+        ]
+    );
+}

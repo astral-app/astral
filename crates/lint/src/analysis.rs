@@ -325,7 +325,7 @@ impl<'s> Walker<'s> {
             "identifier" => {
                 self.reference(node);
             }
-            "class_declaration" | "enum_declaration" | "record_declaration" => {
+            "class_declaration" | "enum_declaration" | "record_declaration" | "type_statement" => {
                 if let Some(name) = node
                     .child_by_field_name("name")
                     .filter(|name| name.kind() == "identifier")
@@ -351,7 +351,7 @@ impl<'s> Walker<'s> {
                     self.declare(name, SymbolKind::Local, Value::Unknown);
                 }
             }
-            "string" | "type" | "type_statement" | "declare_statement" | "class_expression"
+            "string" | "type" | "declare_statement" | "class_expression"
             | "goto_statement" | "label_statement" | "comment" => {}
             _ => self.children(node),
         }

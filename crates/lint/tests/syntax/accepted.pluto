@@ -340,3 +340,15 @@ seen?.list[] = if #names > 1 then grid else nil end
 ("x"):rep(2)
 local later = |list| -> [for item in list -> |x| -> item + x]
 print(later, match #[for i = 1, 2 -> i] do case 2 -> "two" end, match [for i = 1, 2 -> i] do case { first } -> first end)
+
+type Status = "online" | 'idle' | nil
+type Id = string | int
+$type Older = string[]
+record Shaped { id: Id, tags: string[], grid: (int | string)[][]?, status: "a" | "b", inner: ({ x: int }?)[] }
+local shaped = nil
+local function takes(ids: Id[], status: ("on" | "off")?): Shaped[]? end
+if shaped is Shaped[] and shaped is string[][] then end
+local read, wrong = Shaped(shaped)
+print(Id(5), (Status("idle")), shaped is Id)
+local kind = match shaped do case is Shaped[] -> 1 case { id is Id, tags is string[] } -> 2 case _ -> 3 end
+print(type(5), type "x")
