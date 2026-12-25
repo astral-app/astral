@@ -747,7 +747,7 @@ fn view_identifier(env: &mut Env, view: &JObject) -> Option<String> {
     .flatten()
 }
 
-fn identified_view<'local>(
+pub fn identified_view<'local>(
     env: &mut Env<'local>,
     view: JObject<'local>,
     identifier: &str,

@@ -70,10 +70,20 @@ optional = true
 version = "0.50"
 optional = true
 
+[target.'cfg(not(target_family = "wasm"))'.dependencies.naga]
+version = "31"
+default-features = false
+features = ["wgsl-in"]
+
 [target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies.naga]
 version = "31"
 default-features = false
-features = ["msl-out", "wgsl-in"]
+features = ["msl-out"]
+
+[target.'cfg(not(any(target_os = "ios", target_family = "wasm")))'.dependencies.naga]
+version = "31"
+default-features = false
+features = ["glsl-out"]
 
 [features]
 default = ["highlight", "graphics"]
