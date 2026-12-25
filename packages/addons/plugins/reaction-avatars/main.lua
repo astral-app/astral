@@ -9,7 +9,7 @@ local PARALLEL = 4
 local entries = astral.cache.lru(MAX_ENTRIES)
 local queue, queued = {}, {}
 local active, paused = 0, false
-local retry_scheduled = false
+local scheduled = {}
 
 local fn avatar_url(user)
 	return astral.discord.avatar_url(user, { size = 48 })
@@ -49,17 +49,19 @@ end
 
 local pump
 
-local fn refresh_after_retry_delay()
-	retry_scheduled = false
-	astral.ui.refresh()
+local fn refresh_message(message_id)
+	astral.ui.refresh({ message = message_id })
 end
 
-local fn schedule_retry_refresh()
-	if retry_scheduled then
+local fn refresh_message_later(message_id, delay)
+	if scheduled[message_id] then
 		return
 	end
-	retry_scheduled = true
-	astral.time.after(RETRY_AFTER_MS, refresh_after_retry_delay)
+	scheduled[message_id] = true
+	astral.time.after(delay, fn()
+		scheduled[message_id] = nil
+		refresh_message(message_id)
+	end)
 end
 
 local fn finish(job, response)
@@ -73,9 +75,9 @@ local fn finish(job, response)
 		failed = users == nil and astral.time.now_ms() or nil,
 	})
 	if users then
-		astral.ui.refresh()
+		refresh_message(job.message_id)
 	elseif (response.status or 0) == 0 then
-		schedule_retry_refresh()
+		refresh_message_later(job.message_id, RETRY_AFTER_MS)
 	end
 	active -= 1
 	local wait = response.status == TOO_MANY_REQUESTS and rate_limit_wait(response.body) or 0
@@ -119,10 +121,14 @@ local fn lookup(node)
 	local stale = not entry or entry.count != node.count
 	local retry = entry?.failed and now - entry.failed >= RETRY_AFTER_MS
 	local cooled = not entry or not entry.fetched or now - entry.fetched >= REFRESH_COOLDOWN_MS
+	if stale and not cooled then
+		refresh_message_later(node.message_id, REFRESH_COOLDOWN_MS - (now - entry.fetched))
+	end
 	if (stale and cooled or retry) and not queued[key] then
 		queued[key] = true
 		queue[#queue + 1] = {
 			key = key,
+			message_id = node.message_id,
 			count = node.count,
 			path = string.format(
 				"/channels/%s/messages/%s/reactions/%s?limit=%d&type=%d",
@@ -249,6 +255,6 @@ astral.ui.insert("message.reaction:", fn(node)
 	}
 end)
 
-astral.events.on(astral.Event.Gateway, fn()
-	astral.ui.refresh()
+astral.events.on(astral.Event.Gateway, fn(event)
+	refresh_message(event.data.message_id)
 end, { astral.DispatchType.MessageReactionAdd, astral.DispatchType.MessageReactionRemove })
