@@ -1,8 +1,8 @@
+"0.27.0" = ["astral.files.read_upload"]
 "0.26.0" = [
 	"astral.discord.change_synced_settings",
 	"astral.discord.fetch",
 	"astral.discord.synced_settings",
-	"astral.files.read_upload",
 	"astral.ui.dismiss_notifications",
 ]
 "0.25.0" = ["astral.ui.composer_channel"]
