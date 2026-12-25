@@ -149,6 +149,7 @@ fn stored_values_and_dynamic_keys_are_left_alone() {
 
 fn warn(source: &str, is_test: bool) -> Vec<astral_pluto::Warning> {
     let globals = ["print".to_owned()];
+
     let found = if is_test {
         astral_pluto::warnings(source.as_bytes(), "=main.lua")
     } else {
@@ -209,6 +210,7 @@ fn misspelled_names_are_marked_with_the_name_that_was_meant() {
             .iter()
             .all(|(_, message)| !message.as_str().unwrap().contains("not declared"))
     };
+
     assert!(is_silent(marked(
         &mut server,
         &uri("tests/main-test.lua"),
@@ -216,4 +218,26 @@ fn misspelled_names_are_marked_with_the_name_that_was_meant() {
     )));
     assert!(is_silent(marked(&mut server, URI, source)));
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn fields_named_like_their_variable_can_be_shortened() {
+    let mut server = Server::new(compile, "test");
+    opened(
+        &mut server,
+        "f({ title = title, body = text, inner = { a = a }, size = size })\n",
+    );
+    let place = json!({ "line": 0, "character": 8 });
+    let actions = send(
+        &mut server,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "textDocument/codeAction", "params": { "textDocument": { "uri": URI }, "range": { "start": place, "end": place } } }),
+    );
+    let edits: Vec<&Value> = actions["result"][0]["edit"]["changes"][URI]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|edit| &edit["newText"])
+        .collect();
+
+    assert_eq!(edits, ["title=", "size="]);
 }

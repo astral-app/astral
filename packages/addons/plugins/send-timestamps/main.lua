@@ -138,12 +138,20 @@ astral.messages.transform(fn(content)
 	return replaced != content and replaced or nil
 end)
 
+local fn style_choices()
+	local choices = {}
+	for index, style in ipairs(timestamps.STYLES) do
+		choices[index] = { name = t(STYLE_NAMES[style]), value = style }
+	end
+	return choices
+end
+
 astral.commands.register({
 	name = "timestamp",
 	description = t("TIMESTAMP_DESC"),
 	options = {
 		{ name = "time", description = t("TIME_DESC"), type = astral.OptionType.String, required = true },
-		{ name = "style", description = t("STYLE_DESC"), type = astral.OptionType.String },
+		{ name = "style", description = t("STYLE_DESC"), type = astral.OptionType.String, choices = style_choices() },
 	},
 	execute = fn(args)
 		local now = astral.time.now_ms()
@@ -151,11 +159,7 @@ astral.commands.register({
 		if not moment then
 			return t("NOT_A_TIME", { time = tostring(args.time or "") })
 		end
-		local style = args.style and tostring(args.style):match("^%s*(%a)%s*$") or "f"
-		if not timestamps.is_style(style) then
-			return t("NOT_A_STYLE", { style = tostring(args.style) })
-		end
-		return { send = { content = timestamps.markup(moment, style) } }
+		return { send = { content = timestamps.markup(moment, args.style or "f") } }
 	end,
 })
 

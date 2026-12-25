@@ -155,7 +155,10 @@ pub fn parse(source: &str) -> Tree {
 }
 
 pub fn errors(source: &str) -> Vec<[usize; 2]> {
-    let tree = parse(source);
+    errors_in(&parse(source))
+}
+
+fn errors_in(tree: &Tree) -> Vec<[usize; 2]> {
     let mut found = tree.unclosed.clone();
 
     collect_errors(tree.root_node(), &mut found);

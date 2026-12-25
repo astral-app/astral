@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.64.0"
 published = "0.64.0"
-sequence = 108
+sequence = 109
 
 [compatibility]
 passive = []
@@ -541,11 +541,28 @@ permissions = [
 ]
 base = "plugins/astral.local-notifications/"
 added = 1795584554
-updated = 1798183608
+updated = 1798188040
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.25.0"
+commit = "dd2211df7fb4e424bf98e62ee74eef0ec8127f35"
+folder = "packages/addons/plugins/local-notifications"
+base = "plugins/astral.local-notifications@0.0.10/"
+permissions = [
+	"events.gateway",
+	"events.lifecycle",
+	"ui.notifications",
+	"background",
+	"discord.guilds",
+	"discord.api",
+	"discord.members",
+	"discord.relationships",
+]
 
 [[plugins.previous]]
 version = "0.0.8"
@@ -642,8 +659,8 @@ permissions = [
 [[plugins]]
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
-version = "0.0.17"
-min_api_version = "0.2.0"
+version = "0.0.18"
+min_api_version = "0.26.0"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
 permissions = [
@@ -1897,8 +1914,8 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.10"
-min_api_version = "0.1.13"
+version = "0.0.11"
+min_api_version = "0.26.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
 permissions = [
@@ -2169,8 +2186,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.zip-preview"
 name = "Zip Preview"
-version = "0.0.6"
-min_api_version = "0.1.42"
+version = "0.0.7"
+min_api_version = "0.26.0"
 description = "Lists the files inside zip archives, such as .zip, .jar, .apk and .ipa, from the message's long-press menu, without downloading them."
 icon = "FolderIcon"
 permissions = [
@@ -2341,11 +2358,11 @@ permissions = [
 [[plugins]]
 id = "astral.media-favorites"
 name = "Media Favorites"
-version = "0.0.5"
-min_api_version = "0.1.18"
+version = "0.0.7"
+min_api_version = "0.26.0"
 description = "Lets you favorite any image or video from the media viewer, so it shows up with your favorite GIFs."
 icon = "StarIcon"
-permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
+permissions = ["discord.api", "discord.messages", "discord.messages.content", "ui.insert", "ui.toasts"]
 base = "plugins/astral.media-favorites/"
 added = 1796211878
 updated = 1797340890
@@ -2532,11 +2549,11 @@ permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.per
 [[plugins]]
 id = "astral.call-join-confirmation"
 name = "Call Join Confirmation"
-version = "0.1.0"
-min_api_version = "0.1.54"
+version = "0.1.1"
+min_api_version = "0.26.0"
 description = "Asks before you join a voice channel or start a call, so a stray tap does not put you in one."
 icon = "MicrophoneIcon"
-permissions = ["gateway.send", "discord.api", "ui.dialogs"]
+permissions = ["gateway.send", "discord.api", "discord.guilds", "ui.dialogs"]
 base = "plugins/astral.call-join-confirmation/"
 added = 1796772961
 updated = 1796772961
@@ -2730,8 +2747,8 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.5"
-min_api_version = "0.2.0"
+version = "0.1.6"
+min_api_version = "0.26.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
 permissions = [
@@ -2954,8 +2971,8 @@ permissions = [
 [[plugins]]
 id = "astral.add-attachments"
 name = "Add Attachments"
-version = "0.1.5"
-min_api_version = "0.1.27"
+version = "0.1.6"
+min_api_version = "0.26.0"
 description = "Adds a file to a message you already sent, from its long-press menu."
 icon = "FileIcon"
 permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
@@ -3021,8 +3038,8 @@ permissions = [
 [[plugins]]
 id = "astral.quote-card"
 name = "Quote Card"
-version = "0.2.8"
-min_api_version = "0.2.0"
+version = "0.2.9"
+min_api_version = "0.26.0"
 description = "Turns a message into a shareable quote image from its long-press menu, with a preview and a choice of styles before you send it."
 icon = "ImageIcon"
 permissions = [

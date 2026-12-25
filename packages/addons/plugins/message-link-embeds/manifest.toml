@@ -1,8 +1,8 @@
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
 description = "Adds previews to messages that link to other Discord messages."
-version = "0.0.17"
-min_api_version = "0.2.0"
+version = "0.0.18"
+min_api_version = "0.26.0"
 icon = "LinkIcon"
 main = "main.lua"
 permissions = [

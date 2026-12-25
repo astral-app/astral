@@ -3,7 +3,8 @@ local copied, toasts, opened, offered, sheet_spec, sheet_handler = nil, {}, nil,
 local offers_supported = true
 local timers = {}
 local requests, last_press, refreshes = {}, nil, 0
-local stored_settings
+local settings = { favorite_stickers = { sticker_ids = { "111", "222" } } }
+local answer_settings
 local fn run()
 	local pending = timers
 	timers = {}
@@ -46,6 +47,13 @@ astral = {
 	},
 	log = fn() end,
 	discord = {
+		synced_settings = fn(_, callback)
+			answer_settings = || -> callback(settings)
+		end,
+		change_synced_settings = fn(_, change, callback)
+			change(settings)
+			callback(settings)
+		end,
 		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
@@ -137,20 +145,6 @@ run()
 assert(opened == "discord://-/guilds/8/settings/emoji")
 run()
 assert(presses[1] == "Upload Emoji")
-local fn varint(value)
-	local out = ""
-	repeat
-		local byte = value & 0x7F
-		value = value >> 7
-		out ..= string.char(value > 0 and (byte | 0x80) or byte)
-	until value == 0
-	return out
-end
-local fn field(number, payload)
-	return varint((number << 3) | 2) .. varint(#payload) .. payload
-end
-local gifs = field(2, string.rep("g", 300))
-stored_settings = gifs .. field(3, field(1, string.pack("<i8", 111) .. string.pack("<i8", 222)))
 local fn answer(index, body)
 	requests[index].callback({ ok = true, status = 200, body = body })
 end
@@ -159,12 +153,9 @@ assert(favorite.build({}) == nil)
 last_press = "message.sticker:333"
 assert(favorite.build({})[1].children[1].text == "FAVORITE")
 local count = #requests
-assert(
-	requests[count - 1].options.path == "/stickers/333"
-		and requests[count].options.path == "/users/@me/settings-proto/2"
-)
-answer(count - 1, "Big Wave!")
-answer(count, $"B:{stored_settings}")
+assert(requests[count].options.path == "/stickers/333")
+answer(count, "Big Wave!")
+answer_settings()
 assert(refreshes == 2)
 local buttons = favorite.build({})
 assert(#buttons == 3 and buttons[2].action == "url" and buttons[3].action == "clone", "stickers get Copy URL and Clone")
@@ -186,22 +177,13 @@ sheet_handler("guild:7")
 assert(toasts[#toasts] == "STICKER_UPLOADS_UNAVAILABLE", "a device without picker offers says cloning is unavailable")
 offers_supported = true
 favorite.press({}, "favorite")
-answer(#requests, $"B:{stored_settings}")
-local patch = requests[#requests]
-assert(patch.options.method == "PATCH")
-local written = patch.options.body.settings:sub(3)
-assert(written:sub(1, #gifs) == gifs)
-assert(
-	written:sub(#gifs + 1)
-		== field(3, field(1, string.pack("<i8", 333) .. string.pack("<i8", 111) .. string.pack("<i8", 222)))
-)
-patch.callback({ ok = true, status = 204, body = "" })
+local fn saved_stickers()
+	return table.concat(settings.favorite_stickers.sticker_ids, " ")
+end
+assert(saved_stickers() == "333 111 222")
 assert(toasts[#toasts] == "ADDED_TO_FAVORITES" and favorite.build({})[1].children[1].text == "UNFAVORITE")
-stored_settings = written
 favorite.press({}, "favorite")
-answer(#requests, $"B:{stored_settings}")
-local removed = requests[#requests].options.body.settings:sub(3)
-assert(removed:sub(#gifs + 1) == field(3, field(1, string.pack("<i8", 111) .. string.pack("<i8", 222))))
+assert(saved_stickers() == "111 222")
 last_press = nil
 assert(beside_discord.build({}) == nil, "no pressed sticker, no tools")
 print("expression-tools ok")

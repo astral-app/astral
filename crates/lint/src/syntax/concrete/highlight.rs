@@ -170,7 +170,7 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
         found.push((8, "property"));
     }
 
-    if is_field_of(node, "name", "parameter") {
+    if is_field_of(node, "name", "parameter") || named_by(node, "named_argument") {
         found.push((9, "variable.parameter"));
     }
 

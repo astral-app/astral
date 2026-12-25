@@ -1,24 +1,24 @@
 #[derive(Clone, Copy)]
-struct Field {
-    number: u32,
-    wire: u8,
-    start: usize,
-    value: u64,
-    payload_start: usize,
-    payload_end: usize,
-    end: usize,
+pub(crate) struct Field {
+    pub(crate) number: u32,
+    pub(crate) wire: u8,
+    pub(crate) start: usize,
+    pub(crate) value: u64,
+    pub(crate) payload_start: usize,
+    pub(crate) payload_end: usize,
+    pub(crate) end: usize,
 }
 
 const MAX_FIELD_NUMBER: u64 = (1 << 29) - 1;
 const MAX_PATH_DEPTH: usize = 16;
 const MAX_VARINT_BYTES: usize = 10;
 const MAX_VARINT_FINAL_BYTE: u8 = 1;
-const WIRE_TYPE_VARINT: u8 = 0;
-const WIRE_TYPE_FIXED64: u8 = 1;
-const WIRE_TYPE_LENGTH_DELIMITED: u8 = 2;
-const WIRE_TYPE_FIXED32: u8 = 5;
+pub(crate) const WIRE_TYPE_VARINT: u8 = 0;
+pub(crate) const WIRE_TYPE_FIXED64: u8 = 1;
+pub(crate) const WIRE_TYPE_LENGTH_DELIMITED: u8 = 2;
+pub(crate) const WIRE_TYPE_FIXED32: u8 = 5;
 
-fn read_varint(bytes: &[u8], mut position: usize) -> Option<(u64, usize)> {
+pub(crate) fn read_varint(bytes: &[u8], mut position: usize) -> Option<(u64, usize)> {
     let mut value = 0u64;
 
     for index in 0..MAX_VARINT_BYTES {
@@ -39,7 +39,7 @@ fn read_varint(bytes: &[u8], mut position: usize) -> Option<(u64, usize)> {
     None
 }
 
-fn read_field(bytes: &[u8], start: usize) -> Option<Field> {
+pub(crate) fn read_field(bytes: &[u8], start: usize) -> Option<Field> {
     let (key, after_key) = read_varint(bytes, start)?;
     let number = key >> 3;
     let wire = (key & 7) as u8;
@@ -86,7 +86,7 @@ fn read_field(bytes: &[u8], start: usize) -> Option<Field> {
     })
 }
 
-fn write_varint(output: &mut Vec<u8>, mut value: u64) {
+pub(crate) fn write_varint(output: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {
         output.push((value as u8 & 0x7f) | 0x80);
         value >>= 7;
@@ -133,7 +133,7 @@ fn set_varint(bytes: &[u8], number: u32, value: u64) -> Option<(Vec<u8>, bool, b
     Some((output, changed, true))
 }
 
-fn write_message(output: &mut Vec<u8>, field: u32, payload: &[u8]) {
+pub(crate) fn write_message(output: &mut Vec<u8>, field: u32, payload: &[u8]) {
     write_varint(
         output,
         (u64::from(field) << 3) | u64::from(WIRE_TYPE_LENGTH_DELIMITED),

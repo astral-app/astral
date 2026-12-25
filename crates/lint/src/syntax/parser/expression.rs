@@ -337,8 +337,15 @@ impl Parser {
         if named {
             let name = self.advance().text;
             self.expect("=")?;
-            let value = self.expression()?;
-            return Ok(FieldKind::Named { name, value });
+            let short = self.is(",") || self.is(";") || self.is("}");
+
+            let value = if short {
+                Expression::Name { name: name.clone() }
+            } else {
+                self.expression()?
+            };
+
+            return Ok(FieldKind::Named { name, value, short });
         }
 
         Ok(FieldKind::Positional {

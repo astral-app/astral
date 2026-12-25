@@ -344,6 +344,29 @@ fn diagnostic_json(problem: &Problem, source: &str) -> Value {
     })
 }
 
+/// Offers `title=` for `title = title` in the table around the selection.
+fn shorter_fields(uri: &str, text: &str, start: usize, end: usize) -> Option<Value> {
+    let edits: Vec<Value> = astral_lint::short_fields::around(text, start, end)
+        .into_iter()
+        .map(|field| {
+            let span = Span {
+                start: field.start,
+                end: field.end,
+            };
+
+            json!({ "range": range_of(text, span), "newText": format!("{}=", field.name) })
+        })
+        .collect();
+
+    (!edits.is_empty()).then(|| {
+        json!({
+            "title": "Write fields named like their variable the short way",
+            "kind": "refactor.rewrite",
+            "edit": { "changes": { uri: edits } },
+        })
+    })
+}
+
 fn title_of(fix: &Fix) -> String {
     fix.title
         .clone()
@@ -660,6 +683,7 @@ impl Server {
                     "edit": { "changes": { uri: [{ "range": range_of(text, fix_span(fix)), "newText": fix.replacement }] } },
                 })
             })
+            .chain(shorter_fields(uri, text, start, end))
             .collect()
     }
 
@@ -1051,7 +1075,7 @@ impl Server {
         let edits = navigation::rename(&context, &analysis, &target, name)?;
         let mut changes = serde_json::Map::new();
 
-        for (path, spans) in edits {
+        for (path, edits) in edits {
             let text = if path == context.path {
                 context.text.to_owned()
             } else {
@@ -1060,9 +1084,9 @@ impl Server {
                     .ok_or_else(|| format!("Failed to read {}", path.display()))?
             };
 
-            let items: Vec<Value> = spans
+            let items: Vec<Value> = edits
                 .into_iter()
-                .map(|span| json!({ "range": range_of(&text, span), "newText": name }))
+                .map(|edit| json!({ "range": range_of(&text, edit.span), "newText": edit.text }))
                 .collect();
             changes.insert(uri_of(&path), json!(items));
         }
@@ -1200,7 +1224,7 @@ impl Server {
                 "inlayHintProvider": true,
                 "documentSymbolProvider": true,
                 "documentFormattingProvider": true,
-                "codeActionProvider": { "codeActionKinds": ["quickfix"] },
+                "codeActionProvider": { "codeActionKinds": ["quickfix", "refactor.rewrite"] },
                 "codeLensProvider": { "resolveProvider": false },
                 "semanticTokensProvider": {
                     "legend": { "tokenTypes": SEMANTIC_TYPES, "tokenModifiers": SEMANTIC_MODIFIERS },

@@ -274,10 +274,6 @@ end, fn(_, action)
 	end
 end)
 
-local FRECENCY = "/users/@me/settings-proto/2"
-local FAVORITE_STICKERS = 3
-local STICKER_IDS = 1
-local LENGTH_DELIMITED, FIXED64 = 2, 1
 local STICKER_ANCHOR = "sticker-view-more^"
 local DISCORD_FAVORITE_ANCHOR = "sticker-favorite^"
 local BUTTON_BACKGROUND = 0x1F97979F
@@ -286,126 +282,8 @@ local favorites
 local loading = false
 local stickers = {}
 
-local fn read_varint(bytes, at)
-	local value, shift = 0, 0
-	repeat
-		local byte = bytes:byte(at)
-		if not byte or shift > 63 then
-			return nil, at
-		end
-		value = value | ((byte & 0x7F) << shift)
-		shift += 7
-		at += 1
-	until byte < 0x80
-	return value, at
-end
-
-local fn write_varint(value)
-	local out = {}
-	repeat
-		local byte = value & 0x7F
-		value = value >> 7
-		out[#out + 1] = string.char(value > 0 and (byte | 0x80) or byte)
-	until value == 0
-	return table.concat(out)
-end
-
-local fn skip_value(bytes, at, wire)
-	if wire == 0 then
-		local _, next_at = read_varint(bytes, at)
-		return next_at
-	elseif wire == FIXED64 then
-		return at + 8
-	elseif wire == LENGTH_DELIMITED then
-		local length, next_at = read_varint(bytes, at)
-		return length and next_at + length or nil
-	elseif wire == 5 then
-		return at + 4
-	end
-	return nil
-end
-
-local fn each_field(bytes, visit)
-	local at = 1
-	while at <= #bytes do
-		local key, value_at = read_varint(bytes, at)
-		if not key then
-			return false
-		end
-		local finish = skip_value(bytes, value_at, key & 7)
-		if not finish or finish > #bytes + 1 then
-			return false
-		end
-		visit(key >> 3, key & 7, at, value_at, finish)
-		at = finish
-	end
-	return true
-end
-
-local fn payload_of(bytes, value_at)
-	local length, start = read_varint(bytes, value_at)
-	return bytes:sub(start, start + length - 1)
-end
-
-local fn decode_sticker_ids(payload)
-	local ids = {}
-	each_field(payload, fn(number, wire, _, value_at, finish)
-		if number != STICKER_IDS then
-			return
-		end
-		local packed = wire == LENGTH_DELIMITED and payload_of(payload, value_at)
-			or wire == FIXED64 and payload:sub(value_at, finish - 1)
-			or ""
-		for offset = 1, #packed - 7, 8 do
-			ids[#ids + 1] = tostring(string.unpack("<i8", packed, offset))
-		end
-	end)
-	return ids
-end
-
 local fn favorite_ids(settings)
-	local ids = {}
-	each_field(settings, fn(number, wire, _, value_at)
-		if number == FAVORITE_STICKERS and wire == LENGTH_DELIMITED then
-			for _position, id in ipairs(decode_sticker_ids(payload_of(settings, value_at))) do
-				ids[#ids + 1] = id
-			end
-		end
-	end)
-	return ids
-end
-
-local fn length_delimited(number, payload)
-	return write_varint((number << 3) | LENGTH_DELIMITED) .. write_varint(#payload) .. payload
-end
-
-local fn with_favorites(settings, ids)
-	local kept = {}
-	local complete = each_field(settings, fn(number, _, start, _, finish)
-		if number != FAVORITE_STICKERS then
-			kept[#kept + 1] = settings:sub(start, finish - 1)
-		end
-	end)
-	if not complete then
-		return nil
-	end
-	local packed = {}
-	for _, id in ipairs(ids) do
-		local number = math.tointeger(tonumber(id))
-		if number then
-			packed[#packed + 1] = string.pack("<i8", number)
-		end
-	end
-	kept[#kept + 1] = length_delimited(FAVORITE_STICKERS, length_delimited(STICKER_IDS, table.concat(packed)))
-	return table.concat(kept)
-end
-
-local fn load_settings(done)
-	astral.discord.request({ method = "GET", path = FRECENCY }, fn(response)
-		local ok, body = pcall(astral.json.decode, response.body or "")
-		local settings = response.ok and ok and type(body) == "table" and astral.base64.decode(body.settings or "")
-		done(settings or nil)
-	end)
+	return settings.favorite_stickers?.sticker_ids or {}
 end
 
 local fn refresh_favorites()
@@ -413,7 +291,7 @@ local fn refresh_favorites()
 		return
 	end
 	loading = true
-	load_settings(fn(settings)
+	astral.discord.synced_settings("frecency", fn(settings)
 		loading = false
 		if settings then
 			favorites = favorite_ids(settings)
@@ -459,38 +337,34 @@ local fn pressed_sticker()
 	return pressed and pressed:match("^message%.sticker:(%d+)$") or nil
 end
 
+local fn toggled(ids, sticker, adding)
+	local updated = adding and { sticker } or {}
+	for _, id in ipairs(ids) do
+		if id != sticker then
+			updated[#updated + 1] = id
+		end
+	end
+	return updated
+end
+
 local fn toggle_favorite(sticker)
 	local name = sticker_name(sticker)
-	load_settings(fn(settings)
-		local ids = settings and favorite_ids(settings)
-		if not ids then
+	local adding
+	astral.discord.change_synced_settings("frecency", fn(settings)
+		local ids = favorite_ids(settings)
+		adding = not contains(ids, sticker)
+		settings.favorite_stickers ??= {}
+		settings.favorite_stickers.sticker_ids = toggled(ids, sticker, adding)
+	end, fn(settings, problem)
+		if not settings then
+			astral.log($"Failed to update favorite sticker {sticker}: {problem}")
 			astral.ui.toast(t("EXPRESSION_TOOLS"), t("FAVORITES_UNAVAILABLE"))
 			return
 		end
-		local adding = not contains(ids, sticker)
-		local updated = adding and { sticker } or {}
-		for _, id in ipairs(ids) do
-			if id != sticker then
-				updated[#updated + 1] = id
-			end
-		end
-		local rewritten = with_favorites(settings, updated)
-		if not rewritten then
-			astral.ui.toast(t("EXPRESSION_TOOLS"), t("FAVORITES_UNAVAILABLE"))
-			return
-		end
-		local body = { settings = astral.base64.encode(rewritten) }
-		astral.discord.request({ method = "PATCH", path = FRECENCY, body = body }, fn(response)
-			if not response.ok then
-				astral.log($"Failed to update favorite sticker {sticker}: HTTP {tostring(response.status)}")
-				astral.ui.toast(t("EXPRESSION_TOOLS"), t("FAVORITES_UNAVAILABLE"))
-				return
-			end
-			favorites = updated
-			local key = adding and "ADDED_TO_FAVORITES" or "REMOVED_FROM_FAVORITES"
-			astral.ui.toast(t("EXPRESSION_TOOLS"), t(key, { name = name }))
-			astral.ui.refresh()
-		end)
+		favorites = favorite_ids(settings)
+		local key = adding and "ADDED_TO_FAVORITES" or "REMOVED_FROM_FAVORITES"
+		astral.ui.toast(t("EXPRESSION_TOOLS"), t(key, { name = name }))
+		astral.ui.refresh()
 	end)
 end
 
