@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "ข้อความส่วนตัว"
+DIRECT_MESSAGES_SUBTITLE = "สั่นเมื่อมีข้อความใหม่ทุกข้อความใน DM หรือ DM กลุ่มด้วย"
+OPEN_CHANNEL = "ในช่องที่เปิดอยู่"
+OPEN_CHANNEL_SUBTITLE = "สั่นเมื่อมีข้อความในช่องที่คุณกำลังดูด้วย"
+STRENGTH = "ความแรง"
+STRENGTH_HEAVY = "แรง"
+STRENGTH_LIGHT = "เบา"
+STRENGTH_MEDIUM = "ปานกลาง"

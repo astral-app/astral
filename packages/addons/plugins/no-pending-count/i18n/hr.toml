@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Sakrij broj zahtjeva za prijateljstvo"
+FRIEND_REQUESTS_SUBTITLE = "Dolazni zahtjevi za prijateljstvo ne povećavaju crveni broj."
+MESSAGE_REQUESTS = "Sakrij broj zahtjeva za poruke"
+MESSAGE_REQUESTS_SUBTITLE = "Zahtjevi za poruke i neželjena pošta ne povećavaju crveni broj."

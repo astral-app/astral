@@ -1,0 +1,4 @@
+DOMAIN = "Faire confiance à tous les liens"
+DOMAIN_SUBTITLE = "Ouvre les liens vers des sites inconnus sans demander avant"
+FILE = "Faire confiance à tous les téléchargements"
+FILE_SUBTITLE = "Télécharge sans avertissement les fichiers signalés par Discord"

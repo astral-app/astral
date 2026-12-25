@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "친구 요청 수 숨기기"
+FRIEND_REQUESTS_SUBTITLE = "받은 친구 요청이 빨간 숫자에 더해지지 않아요."
+MESSAGE_REQUESTS = "메시지 요청 수 숨기기"
+MESSAGE_REQUESTS_SUBTITLE = "메시지 요청과 스팸 요청이 빨간 숫자에 더해지지 않아요."
