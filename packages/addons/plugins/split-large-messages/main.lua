@@ -174,7 +174,7 @@ local fn send_delay(channel)
 	end
 	local me = astral.discord.me()
 	local granted = me and astral.discord.permissions(guild, me, channel)
-	if granted and (granted & (Permission.MANAGE_MESSAGES | Permission.MANAGE_CHANNELS)) != 0 then
+	if granted and astral.permissions.any(granted, Permission.ADMINISTRATOR, Permission.BYPASS_SLOWMODE) then
 		return delay
 	end
 	local record = astral.discord.stored("channels", $"{guild}:{channel}")
