@@ -33,11 +33,7 @@ welcome = [
 	"oh a new face, hi {name}",
 	"welcome in {name}, make yourself at home",
 ]
-private = [
-	"hey {name}, are you around",
-	"i made you a playlist, want it",
-	"guess what the cat did today",
-]
+private = ["hey {name}, are you around", "i made you a playlist, want it", "guess what the cat did today"]
 
 [[personas]]
 name = "Dorian"
@@ -120,11 +116,7 @@ welcome = [
 	"{name} is here, everyone act normal",
 	"hi {name}!! pick a colour",
 ]
-private = [
-	"can i show you a sketch",
-	"which one looks better, blue or green",
-	"hi {name}! what are you working on",
-]
+private = ["can i show you a sketch", "which one looks better, blue or green", "hi {name}! what are you working on"]
 
 [[personas]]
 name = "Tobias"
@@ -156,11 +148,7 @@ welcome = [
 	"Hello {name}. Sit anywhere.",
 	"Welcome {name}. No refunds.",
 ]
-private = [
-	"Coffee tomorrow?",
-	"The train is late again, entertain me.",
-	"How was your day?",
-]
+private = ["Coffee tomorrow?", "The train is late again, entertain me.", "How was your day?"]
 
 [[personas]]
 name = "Suri"
@@ -238,11 +226,7 @@ welcome = [
 	"welcome {name}, what do you main",
 	"ayy new player, hi {name}",
 ]
-private = [
-	"one game later?",
-	"you missed a great match",
-	"queue with me tonight",
-]
+private = ["one game later?", "you missed a great match", "queue with me tonight"]
 
 [[personas]]
 name = "Elowen"
