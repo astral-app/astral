@@ -1,5 +1,5 @@
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use astral_core::app::ipa_pieces::{Origin, PIECE, Pieces};
 use astral_core::app::ipa_recipe::{Failure, Plan};
@@ -7,10 +7,14 @@ use astral_core::settings::pages::rebuild::download;
 
 const TOTAL: u64 = PIECE * 3 + 10;
 
+fn spans(only: Range<u64>) -> Vec<Range<u64>> {
+    std::iter::once(only).collect()
+}
+
 fn plan() -> Plan {
     Plan {
-        spans: vec![100..100 + PIECE * 2 + 10],
-        patch_spans: vec![0..PIECE],
+        spans: spans(100..100 + PIECE * 2 + 10),
+        patch_spans: spans(0..PIECE),
         ..Plan::default()
     }
 }
@@ -28,7 +32,7 @@ fn folder(name: &str) -> PathBuf {
     folder
 }
 
-fn started(folder: &PathBuf) -> Pieces {
+fn started(folder: &Path) -> Pieces {
     let pieces = Pieces::in_folder(folder.join("this"));
     pieces.prepare().expect("folder");
     let mut left = 2;
