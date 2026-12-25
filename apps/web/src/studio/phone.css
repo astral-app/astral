@@ -41,7 +41,7 @@
 	--green: #23a55a;
 	--red: #f23f43;
 	--divider: #33343c;
-	--mono: 'gg mono', ui-monospace, 'SF Mono', Menlo, monospace;
+	--mono: 'astral-font-pack-code', 'gg mono', ui-monospace, 'SF Mono', Menlo, monospace;
 	position: relative;
 	width: 393px;
 	height: 852px;

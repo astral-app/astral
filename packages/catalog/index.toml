@@ -3488,7 +3488,7 @@ id = "224617799434108928"
 [[font-packs]]
 id = "avenir-next"
 name = "Avenir Next"
-version = "0.0.2"
+version = "0.0.3"
 description = "Discord's text in Avenir Next, the geometric sans built into iOS."
 base = "font-packs/avenir-next/"
 added = 1795810192
@@ -3514,7 +3514,7 @@ id = "224617799434108928"
 [[bundles]]
 id = "campfire"
 name = "Campfire"
-version = "0.0.1"
+version = "0.0.2"
 description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
 base = "bundles/campfire/"
 added = 1798135873
@@ -3527,7 +3527,7 @@ id = "224617799434108928"
 [[bundles]]
 id = "fair-dinkum"
 name = "Fair Dinkum"
-version = "0.0.3"
+version = "0.0.4"
 description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
 base = "bundles/fair-dinkum/"
 added = 1798141794
@@ -3540,7 +3540,7 @@ id = "224617799434108928"
 [[bundles]]
 id = "hear-ye"
 name = "Hear Ye"
-version = "0.0.1"
+version = "0.0.2"
 description = "Discord as a medieval manuscript: parchment and ink, gold-leaf headings, a pigeon to carry thy messages, a portcullis on locked channels, a dungeon for the muted and heralds for thy callers."
 base = "bundles/hear-ye/"
 added = 1798166702
@@ -3553,7 +3553,7 @@ id = "224617799434108928"
 [[bundles]]
 id = "save-point"
 name = "Save Point"
-version = "0.0.1"
+version = "0.0.2"
 description = "Discord on an 8-bit handheld: four shades of green, pixel icons and emoji, a chunky pixel font, a level-up jingle for messages and a boss battle when the phone rings."
 base = "bundles/save-point/"
 added = 1798169542
