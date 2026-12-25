@@ -122,7 +122,7 @@ fn a_long_drawing_keeps_its_details() {
         &root,
         "astral.drawing",
         "'ui.insert'",
-        "astral.ui.insert('demo.canvas', fn() local points = {} for index = 1, count do points[index] = index end return { type = 'native', kind = 'markup', props = { src = 'https://example.com/a.png', ops = { { points = points } } } } end) count = 1000",
+        "astral.ui.insert('demo.canvas', fn() local points = {} for index = 1, count do points[index] = index end return { type = 'native', kind = 'markup', props = { src = 'https://example.com/a.png', ops = { { points = points, note = note } } } } end) count = 1000",
     );
     start_host(&root, developer_settings(&root), None);
 
@@ -135,7 +135,7 @@ fn a_long_drawing_keeps_its_details() {
         Some(1000)
     );
 
-    eval("astral.drawing", "count = 60000");
+    eval("astral.drawing", "note = string.rep('x', 70000)");
     assert!(inserted(c"demo.canvas")[0].native_props.is_none());
     stop_host();
 }
