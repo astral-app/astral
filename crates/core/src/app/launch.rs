@@ -1,11 +1,12 @@
 use std::io::Read;
-use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 
 const STATUS_SCHEMA: u64 = 2;
 const STATUS_FILE: &str = "status.toml";
+const STATUS_MERGE_DELAY: Duration = Duration::from_millis(250);
 const READINESS_ATTEMPTS: u32 = 24;
 const READY: &str = "ready";
 const CHECKING: &str = "checking";
@@ -28,6 +29,46 @@ struct Launch {
     retry_scheduled: bool,
 }
 
+struct StageNote {
+    stage: String,
+    facts: String,
+}
+
+#[derive(PartialEq, Debug)]
+enum NextWrite {
+    Now,
+    Later,
+    Waiting,
+}
+
+struct StageNotes {
+    first_written: bool,
+    waiting: Option<StageNote>,
+}
+
+impl StageNotes {
+    const fn new() -> Self {
+        Self {
+            first_written: false,
+            waiting: None,
+        }
+    }
+
+    fn add(&mut self, note: StageNote) -> NextWrite {
+        let replaced = self.waiting.replace(note).is_some();
+
+        if !std::mem::replace(&mut self.first_written, true) {
+            NextWrite::Now
+        } else if replaced {
+            NextWrite::Waiting
+        } else {
+            NextWrite::Later
+        }
+    }
+}
+
+static STAGE_NOTES: Mutex<StageNotes> = Mutex::new(StageNotes::new());
+static WRITING_STATUS: Mutex<()> = Mutex::new(());
 static LAUNCH: Mutex<Option<Launch>> = Mutex::new(None);
 
 fn with_launch<T>(work: impl FnOnce(&mut Launch) -> T) -> Option<T> {
@@ -91,11 +132,9 @@ pub fn runtime_mode() -> Value {
 }
 
 pub fn status_report(stage: &str, facts: &Value) -> Value {
-    let (run_id, compatibility) = with_launch(|launch| {
-        launch.stage = stage.to_owned();
-        (launch.run_id.clone(), launch.compatibility.clone())
-    })
-    .unwrap_or_default();
+    let (run_id, compatibility) =
+        with_launch(|launch| (launch.run_id.clone(), launch.compatibility.clone()))
+            .unwrap_or_default();
     let mut report = Map::new();
 
     if let Some(facts) = facts.as_object() {
@@ -133,7 +172,49 @@ pub fn status_report(stage: &str, facts: &Value) -> Value {
     Value::Object(report)
 }
 
+fn note_stage(stage: &str) {
+    with_launch(|launch| stage.clone_into(&mut launch.stage));
+}
+
+/// Writes the first stage at once, since it explains a launch that crashes, and later ones in the background.
 pub fn write_status(stage: &str, facts: &str) {
+    note_stage(stage);
+
+    let note = StageNote {
+        stage: stage.to_owned(),
+        facts: facts.to_owned(),
+    };
+
+    let next = STAGE_NOTES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .add(note);
+
+    match next {
+        NextWrite::Now => write_waiting_status(),
+        NextWrite::Later => {
+            crate::support::executor::after(STATUS_MERGE_DELAY, write_waiting_status);
+        }
+        NextWrite::Waiting => {}
+    }
+}
+
+fn write_waiting_status() {
+    let _writing = WRITING_STATUS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let waiting = STAGE_NOTES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .waiting
+        .take();
+
+    if let Some(note) = waiting {
+        write_stage(&note.stage, &note.facts);
+    }
+}
+
+fn write_stage(stage: &str, facts: &str) {
     let report = status_report(stage, &serde_json::from_str(facts).unwrap_or(Value::Null));
 
     let Some(directory) = super::state::app().map(|current| current.state.clone()) else {
@@ -244,12 +325,34 @@ mod tests {
     }
 
     #[test]
+    fn only_the_first_stage_is_written_at_once_and_later_ones_share_a_write() {
+        let mut notes = StageNotes::new();
+
+        let add = |notes: &mut StageNotes, stage: &str| {
+            notes.add(StageNote {
+                stage: stage.to_owned(),
+                facts: String::new(),
+            })
+        };
+
+        assert_eq!(add(&mut notes, "injected"), NextWrite::Now);
+        notes.waiting.take();
+        assert_eq!(add(&mut notes, "route-changed"), NextWrite::Later);
+        assert_eq!(add(&mut notes, "ready"), NextWrite::Waiting);
+        assert_eq!(
+            notes.waiting.map(|note| note.stage).as_deref(),
+            Some("ready")
+        );
+    }
+
+    #[test]
     fn starts_once_and_reports_the_run() {
         let _guard = TEST_LOCK.lock().unwrap();
         reset();
         assert!(claim_start());
         assert!(!claim_start());
         assert!(started());
+        note_stage("ready");
         let report = status_report("ready", &json!({ "route": "home" }));
         assert_eq!(report["stage"], "ready");
         assert_eq!(report["route"], "home");

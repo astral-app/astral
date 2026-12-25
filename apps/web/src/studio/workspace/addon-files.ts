@@ -1,8 +1,9 @@
 import type { AddonKind, Author } from '~/addons/types';
-import { manifest, slug, STUDIO_AUTHOR, type ZipFile } from '~/studio/export';
+import { manifest, slug, type ZipFile } from '~/studio/export';
 import { PART_KINDS, type BundleParts, type PartKind } from '~/studio/builders/bundle-parts';
 import { neededApi, parseToml, stringifyToml, type TomlTable } from '~/studio/engine/tools';
 
+import { creditedAuthors, detailsIn, STUDIO_AUTHOR, type PluginDetails } from './plugin-details';
 import { pathProblem, pluginCode, pluginFiles, type PluginFiles } from './plugin-files';
 
 export type AddonFile = { name: string; bytes: Uint8Array<ArrayBuffer> };
@@ -14,6 +15,8 @@ export type AddonContent = {
 	files: AddonFile[];
 	/** A plugin's files beside its main.lua. */
 	modules?: PluginFiles;
+	/** What a plugin's manifest says beside its name, authors and code. */
+	details?: PluginDetails;
 	authors?: Author[];
 	/** The saved addons a bundle is made of. */
 	parts?: BundleParts;
@@ -31,6 +34,8 @@ export type PartContents = Partial<Record<PartKind, PartContent>>;
 export type BuildOptions = {
 	id?: string;
 	description?: string;
+	/** Whoever is signed in, credited beside the authors. */
+	author?: Author;
 	permissions: (source: string) => string[];
 };
 export type BuiltAddon = { id: string; main: string; files: ZipFile[] };
@@ -90,7 +95,7 @@ export function renamedSource(kind: AddonKind, source: string, name: string): st
 /**
  * A bundle's parts as its folder holds them, all under the bundle's ID, which is how astral keeps them from clashing.
  */
-function partFiles(contents: PartContents, id: string): ZipFile[] {
+function partFiles(contents: PartContents, id: string, author?: Author): ZipFile[] {
 	return PART_KINDS.flatMap((kind) => {
 		const part = contents[kind];
 
@@ -98,7 +103,7 @@ function partFiles(contents: PartContents, id: string): ZipFile[] {
 			return [];
 		}
 
-		const { main, files } = buildAddon(part, { id, permissions: () => [] });
+		const { main, files } = buildAddon(part, { id, author, permissions: () => [] });
 
 		return files.map((file) => ({
 			...file,
@@ -115,6 +120,7 @@ function partFiles(contents: PartContents, id: string): ZipFile[] {
  */
 export function buildAddon(content: AddonContent, options: BuildOptions): BuiltAddon {
 	const { kind, name, source } = content;
+	const { author } = options;
 
 	if (kind === 'plugin') {
 		const modules = content.modules ?? {};
@@ -125,7 +131,9 @@ export function buildAddon(content: AddonContent, options: BuildOptions): BuiltA
 			description: options.description,
 			api: neededApi(code),
 			permissions: options.permissions(code),
+			details: content.details,
 			authors: content.authors,
+			author,
 		});
 
 		return {
@@ -147,14 +155,18 @@ export function buildAddon(content: AddonContent, options: BuildOptions): BuiltA
 		id,
 		name,
 		...(options.description === undefined ? {} : { description: options.description }),
-		authors: [...(content.authors ?? []), STUDIO_AUTHOR],
+		authors: creditedAuthors(content.authors, author),
 	});
 	const main = kind === 'theme' ? `${id}.toml` : 'manifest.toml';
 
 	return {
 		id,
 		main,
-		files: [{ name: main, text }, ...content.files, ...partFiles(content.contents ?? {}, id)],
+		files: [
+			{ name: main, text },
+			...content.files,
+			...partFiles(content.contents ?? {}, id, author),
+		],
 	};
 }
 
@@ -342,6 +354,7 @@ export function addonsIn(
 					source: decoder.decode(file.bytes),
 					files: [],
 					modules: modulesIn(folder),
+					details: detailsIn(table),
 					authors: authorsIn(table),
 				},
 			];

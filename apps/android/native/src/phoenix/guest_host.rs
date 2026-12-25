@@ -20,7 +20,6 @@ const BRIDGE_PACKAGES: [&str; 2] = [
 ];
 
 const FUNCTION0: &str = "kotlin.jvm.functions.Function0";
-const RETRY_INTERVAL_MS: jlong = 1000;
 const TWEEN_FRAME_MS: jlong = 16;
 const GUEST_EVENT_PASS: i32 = 0;
 const GUEST_EVENT_CLOSE_MENU: i32 = 2;
@@ -166,6 +165,7 @@ fn applied_ops<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result
     };
 
     schedule_tween(env);
+    schedule_retry(env);
     Ok(result)
 }
 
@@ -196,11 +196,39 @@ fn apply(env: &mut Env, ops: &[u8]) -> Result<()> {
 }
 
 fn apply_if_any(env: &mut Env, ops: &[u8]) -> Result<()> {
-    if ops.is_empty() || host().is_none() {
+    if ops.is_empty() {
         return Ok(());
     }
 
     apply(env, ops)
+}
+
+fn flush(env: &mut Env) -> Result<()> {
+    if host().is_none() {
+        return Ok(());
+    }
+
+    let applied = apply_if_any(env, &app::pending_updates());
+    schedule_retry(env);
+    applied
+}
+
+fn schedule_retry(env: &mut Env) {
+    let Some(delay) = app::decoration_retry::plan() else {
+        return;
+    };
+
+    let delay = jlong::try_from(delay.as_millis()).unwrap_or(jlong::MAX);
+    let scheduled = post_after(env, delay, |env| {
+        app::decoration_retry::begin();
+        flush(env)
+    });
+
+    if scheduled.is_err() {
+        app::decoration_retry::begin();
+    }
+
+    java::log_failure(env, "schedule waiting decorations", scheduled);
 }
 
 pub fn deliver(env: &mut Env, ops: Vec<u8>) -> Result<()> {
@@ -208,7 +236,7 @@ pub fn deliver(env: &mut Env, ops: Vec<u8>) -> Result<()> {
 }
 
 pub fn post_pending_updates(env: &mut Env) -> Result<()> {
-    post(env, |env| apply_if_any(env, &app::pending_updates()))
+    post(env, flush)
 }
 
 fn uptime_ms(env: &mut Env) -> Result<f64> {
@@ -256,13 +284,6 @@ fn schedule_tween(env: &mut Env) {
     }
 
     java::log_failure(env, "schedule a ViewWire tween frame", scheduled);
-}
-
-fn retry(env: &mut Env) -> Result<()> {
-    let applied = apply_if_any(env, &app::pending_updates());
-    schedule_tween(env);
-    post_after(env, RETRY_INTERVAL_MS, retry)?;
-    applied
 }
 
 fn send_unhooked<'local>(
@@ -492,7 +513,10 @@ fn guest_event_call<'local>(
         java::log_failure(env, "deliver the rewritten message text", delivered);
     }
 
-    if !handled(env, &event)? {
+    let handled = handled(env, &event)?;
+    schedule_retry(env);
+
+    if !handled {
         return java::proceed(env, chain);
     }
 
@@ -584,6 +608,7 @@ fn watched_dispatch<'local>(
         && let Some(dispatch) = byte_argument(env, chain, 1)?
     {
         guest_event::observe(&dispatch);
+        schedule_retry(env);
     }
 
     java::proceed(env, chain)
@@ -632,7 +657,6 @@ pub fn install(env: &mut Env) -> Result<()> {
     java::log_failure(env, "hook GuestHost events", events);
     let dispatch = hook_dispatch(env);
     java::log_failure(env, "hook the phone's events", dispatch);
-    post_after(env, RETRY_INTERVAL_MS, retry)?;
     log("Hooked GuestHost.applyOps");
     Ok(())
 }

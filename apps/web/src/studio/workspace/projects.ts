@@ -6,6 +6,7 @@ import type { Positions } from '~/studio/flow/scene';
 
 import { addonsById, mergeStates } from './merge';
 import { changeStored, readStored as readStoredText } from './opfs-store';
+import type { PluginDetails } from './plugin-details';
 import type { PluginFiles } from './plugin-files';
 import type { TabNews } from './tabs';
 
@@ -30,6 +31,8 @@ export type SavedAddon = {
 	source: string;
 	files?: number;
 	modules?: PluginFiles;
+	/** What a plugin's manifest says beside its name, authors and code. */
+	details?: PluginDetails;
 	positions?: Positions;
 	authors?: Author[];
 	parts?: BundleParts;
@@ -38,7 +41,12 @@ export type SavedAddon = {
 	updated: number;
 };
 export type NewAddon = Pick<SavedAddon, 'kind' | 'name' | 'source'> &
-	Partial<Pick<SavedAddon, 'files' | 'modules' | 'positions' | 'authors' | 'parts' | 'lesson'>>;
+	Partial<
+		Pick<
+			SavedAddon,
+			'files' | 'modules' | 'details' | 'positions' | 'authors' | 'parts' | 'lesson'
+		>
+	>;
 export type Project = {
 	id: string;
 	name: string;
@@ -78,8 +86,8 @@ export function kindOf(addon: Pick<SavedAddon, 'kind'>): AddonKind {
 	return addon.kind ?? 'plugin';
 }
 
-function hasFiles(files: PluginFiles | undefined): boolean {
-	return Object.keys(files ?? {}).length > 0;
+function isFilled(table: object | undefined): boolean {
+	return Object.keys(table ?? {}).length > 0;
 }
 
 function newId(): string {
@@ -582,7 +590,10 @@ export class Projects {
 			name: this.freeName(projectId, content.name),
 			source: content.source,
 			...(content.files ? { files: content.files } : {}),
-			...(hasFiles(content.modules) ? { modules: { ...content.modules } } : {}),
+			...(isFilled(content.modules) ? { modules: { ...content.modules } } : {}),
+			...(isFilled(content.details)
+				? { details: structuredClone(snapshot(content.details)) }
+				: {}),
 			positions: structuredClone(snapshot(content.positions ?? {})),
 			...(content.authors?.length
 				? { authors: structuredClone(snapshot(content.authors)) }
@@ -616,11 +627,12 @@ export class Projects {
 	/**
 	 * Writes what the editor holds into a saved addon.
 	 * @param open Where the addon lives.
-	 * @param content Its name, source, other files, Flow positions, parts and file count.
+	 * @param content Its name, source, other files, manifest details, Flow positions, parts and file count.
 	 */
 	save(open: OpenAddon, content: Omit<NewAddon, 'kind' | 'authors' | 'lesson'>) {
 		const positions = structuredClone(snapshot(content.positions ?? {}));
 		const parts = structuredClone(snapshot(content.parts));
+		const details = structuredClone(snapshot(content.details));
 
 		this.changeAddon(open, (addon) => {
 			addon.name = content.name;
@@ -637,7 +649,13 @@ export class Projects {
 				addon.parts = parts;
 			}
 
-			if (hasFiles(content.modules)) {
+			if (isFilled(details)) {
+				addon.details = details;
+			} else {
+				delete addon.details;
+			}
+
+			if (isFilled(content.modules)) {
 				addon.modules = { ...content.modules };
 			} else {
 				delete addon.modules;

@@ -6,6 +6,7 @@
 		"dev": "vite dev",
 		"build": "vite build",
 		"start": "bun scripts/serve.ts",
+		"test": "bun test --parallel --only-failures",
 		"typecheck": "tsc --noEmit -p ."
 	},
 	"dependencies": {
