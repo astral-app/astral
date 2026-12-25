@@ -463,7 +463,7 @@ export function StudioApp() {
 				icon: PhoneIcon,
 				run: () => setPairOpen(true),
 			},
-			{
+			plugin && {
 				id: 'co-edit',
 				label: 'Edit together…',
 				group: 'Code',
@@ -935,7 +935,12 @@ export function StudioApp() {
 					/>
 				)}
 			</Show>
-			<CoEditDialog open={coEditOpen()} onOpenChange={setCoEditOpen} session={session} />
+			<CoEditDialog
+				open={coEditOpen()}
+				onOpenChange={setCoEditOpen}
+				session={session}
+				workspace={workspace}
+			/>
 			<PhoneLinkDialog
 				link={phoneLink()}
 				onOpenChange={(open) => !open && setPhoneLink(undefined)}

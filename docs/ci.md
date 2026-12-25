@@ -16,7 +16,7 @@ GitHub-hosted jobs take their label from `LINUX_RUNNER` (default `ubuntu-latest`
 
 ## CI images
 
-Jobs in a container run in the images `ci-image.yml` builds. `.github/ci-image/images.toml` pins them by digest and names the Rust nightly they hold; `changes` and `runners.yml` read it. A change to the Dockerfile, which every toolchain bump makes, builds new images and commits their digests to `main` about twenty minutes later. Until then CI warns that the image and `rust-toolchain.toml` disagree, and each job downloads the compiler.
+Jobs in a container run in the images `ci-image.yml` builds. `.github/ci-image/images.toml` pins them by digest and names the Rust nightly they hold; `changes` and `runners.yml` read it. The picker downloads the file and checks it out when that fails, and a picker that breaks altogether hands out a GitHub runner, so choosing one never fails a run. A change to the Dockerfile, which every toolchain bump makes, builds new images and commits their digests to `main` about twenty minutes later. Until then CI warns that the image and `rust-toolchain.toml` disagree, and each job downloads the compiler.
 
 The CI image is pushed with zstd layers, which the runners' Docker unpacks several times faster than gzip. Lazy pulling (eStargz, SOCI) needs a snapshotter that GitHub's runners do not have, and runners with a persistent disk need a provider that keeps one per runner, which neither GitHub nor Ubicloud offer for public labels.
 
@@ -32,7 +32,7 @@ Every mbx step in `ci.yml`, the release builds, the website and the editor exten
 
 ## Homelab runner
 
-The homelab runs one job at a time, so only `cli` and `rust-build` in CI ask for it. Each reserves it for that one job, never for a whole run. The iOS and Android builds of a beta run on GitHub: they take about ten minutes on either, and on the homelab they made every other run wait for its Rust tests, which it compiles in 2 minutes instead of 20. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
+The homelab runs one job at a time, so only `cli` and `rust-build` in CI ask for it. Each reserves it for that one job, never for a whole run. The iOS and Android builds of a beta run on GitHub: they take about ten minutes on either, and on the homelab they made every other run wait for its Rust tests, which it compiles in 2 minutes instead of 20. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests, the phone comparison and the studio's lessons in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
 
 The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` and 12 for `rust-build`. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
 
@@ -70,6 +70,8 @@ The packages carry the Android library stripped. The unstripped one stays in the
 
 Release compiles (`artifacts.yml`'s `deb` and `android` jobs) keep mbx's object cache and the Pluto archives in the Actions cache, which Avrea serves from a proxy on its runners, so a release only recompiles what changed since the last one. Avrea's persistent disks would keep the whole `target` directory instead; they are a paid repository setting and stay off.
 
+A beta packs only the files of the IPA that changed: it downloads the newest release and takes over the packed form of every file with the same contents (`astral build-ipa --packed-from`). Without that download, or for a new Discord build, it packs everything itself and the result is the same.
+
 Published libraries carry their dependency list in the `.dep-v0` section, in cargo-auditable's format, so `cargo audit bin` can read it. `astral` writes that list itself and the library's build script embeds it. `cargo auditable` would wrap the compiler, and mbx caches nothing behind a wrapper.
 
 ## Nightly
@@ -79,3 +81,5 @@ Published libraries carry their dependency list in the `.dep-v0` section, in car
 ## Website
 
 `deploy.yml` builds the website on GitHub (`apps/web/deploy/bundle.sh`) and stores it in the `astral-ci-cache` bucket under a hash of everything the site is built from (`inputs.sh`). The API worker serves only that folder, at `https://api.astral.llc/v1/website/<hash>.tar.zst`. The production server still runs `apps/web/Dockerfile`, which unpacks the bundle for its commit and compiles the site itself when there is none after fifteen minutes. One bundle builds at a time, and only the newest waiting push builds next. A run skips its deploy when main has moved on to a commit without a bundle; that commit's own run deploys it. Commits a workflow pushes start no other workflow, so the release and the catalog signer start `deploy.yml` themselves.
+
+The studio's simulator takes most of a website build, so it is stored on its own too, under a hash of everything it is compiled from (`apps/web/deploy/simulator.sh digest`). An update that leaves those files alone unpacks it instead of compiling it. The list of sources is checked after every real build: `simulator.sh check` reads the files the compiler used, and a simulator made of a file the list lacks is not stored.

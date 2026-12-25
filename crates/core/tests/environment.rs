@@ -38,13 +38,24 @@ fn describes_signing() {
         provisions_all_devices: true,
         lists_devices: false,
         profile_expiry: Some(b"2027-01-01"),
+        profile_expired: false,
         team_name: Some(" Team `X` · Corp ".as_bytes()),
         sideloader: b"",
     };
 
     assert_eq!(
         String::from_utf8(signing_details(&facts)).unwrap(),
-        "Enterprise (`ABCDE12345`) · Team X - Corp · exp 2027-01-01"
+        "Enterprise (`ABCDE12345`) · Team X - Corp · signed until at least 2027-01-01"
+    );
+
+    let renewed = SigningFacts {
+        profile_expired: true,
+        ..facts
+    };
+
+    assert_eq!(
+        String::from_utf8(signing_details(&renewed)).unwrap(),
+        "Enterprise (`ABCDE12345`) · Team X - Corp · renewed since 2027-01-01"
     );
 
     let discord = SigningFacts {

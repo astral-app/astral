@@ -5,6 +5,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 output="$1"
 
 rm -rf "$root/target/studio"
+if [ -n "${SIMULATOR:-}" ]; then
+	mkdir -p "$root/target"
+	tar --zstd -xf "$SIMULATOR" -C "$root/target"
+fi
 cd "$root/apps/web"
 bun install --frozen-lockfile
 bun run build

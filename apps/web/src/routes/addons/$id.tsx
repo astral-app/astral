@@ -8,8 +8,9 @@ import { AddonPage } from '~/addons/page';
 import { linkPreview } from '~/site/link-preview';
 
 export const Route = createFileRoute('/addons/$id')({
-	loader: ({ params }) => {
-		const addon = findAddon(params.id);
+	loader: async ({ params }) => {
+		const catalog = await import('~/addons/catalog');
+		const addon = catalog.findAddon(params.id);
 
 		if (!addon) {
 			throw notFound();
