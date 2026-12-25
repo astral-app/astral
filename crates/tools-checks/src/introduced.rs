@@ -11,7 +11,9 @@ pub fn table(introduced: &BTreeMap<String, ApiVersion>) -> String {
     let mut versions: BTreeMap<ApiVersion, Vec<&str>> = BTreeMap::new();
 
     for (name, version) in introduced {
-        if *version > ApiVersion::default() && name.starts_with("astral.") {
+        if *version > ApiVersion::default()
+            && (name.starts_with("astral.") || name.starts_with(':'))
+        {
             versions.entry(*version).or_default().push(name);
         }
     }
@@ -36,9 +38,12 @@ pub fn table(introduced: &BTreeMap<String, ApiVersion>) -> String {
 pub fn run(check: bool) -> Result<(), String> {
     let path = repo::path(&[FILE]);
     let recorded = std::fs::read_to_string(&path).unwrap_or_default();
-    let wanted = table(&crate::api_floor::introduced_now()?);
+    let wanted = table(&keep_recorded(
+        crate::api_floor::introduced_now()?,
+        &recorded,
+    ));
 
-    if recorded == wanted {
+    if std::fs::read_to_string(&path).is_ok_and(|known| known == wanted) {
         return Ok(());
     }
 
@@ -59,6 +64,19 @@ pub fn keep_recorded(
     for (name, version) in recorded_versions(recorded) {
         if let Some(current) = found.get_mut(&name) {
             *current = version;
+        }
+    }
+
+    found
+}
+
+pub fn no_later_than_recorded(
+    mut found: BTreeMap<String, ApiVersion>,
+    recorded: &str,
+) -> BTreeMap<String, ApiVersion> {
+    for (name, version) in recorded_versions(recorded) {
+        if let Some(current) = found.get_mut(&name) {
+            *current = (*current).min(version);
         }
     }
 

@@ -99,24 +99,20 @@ fn after_releases(released: &[Snapshot], current: ApiVersion) -> ApiVersion {
         .map_or(current, |newest| newest.next_feature().min(current))
 }
 
-fn earliest_introduction(released: &[Snapshot], api: ApiVersion) -> ApiVersion {
-    released
-        .iter()
-        .map(|snapshot| snapshot.api)
-        .filter(|older| *older < api)
-        .max()
-        .map_or_else(ApiVersion::default, |older| older.next_feature().min(api))
-}
-
 pub fn introduced(released: &[Snapshot], current: &Snapshot) -> BTreeMap<String, ApiVersion> {
     let unreleased = after_releases(released, current.api);
     let mut found: BTreeMap<String, ApiVersion> = declared_functions(&current.sdk)
         .into_iter()
         .map(|name| (name, unreleased))
         .collect();
+    let oldest = released.iter().map(|snapshot| snapshot.api).min();
 
     for snapshot in released {
-        let floor = earliest_introduction(released, snapshot.api);
+        let floor = if Some(snapshot.api) == oldest {
+            ApiVersion::default()
+        } else {
+            snapshot.api
+        };
 
         for name in declared_functions(&snapshot.sdk) {
             if let Some(version) = found.get_mut(&name) {
@@ -181,9 +177,9 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
 }
 
 pub fn introduced_now() -> Result<BTreeMap<String, ApiVersion>, String> {
-    let recorded = repo::read(&repo::path(&[crate::introduced::FILE])).unwrap_or_default();
+    let recorded = repo::read(&repo::path(&[crate::introduced::FILE]))?;
 
-    Ok(crate::introduced::keep_recorded(
+    Ok(crate::introduced::no_later_than_recorded(
         introduced(&released_snapshots()?, &current_snapshot()?),
         &recorded,
     ))

@@ -59,27 +59,6 @@ fn a_function_dates_from_the_oldest_release_that_declares_it() {
 }
 
 #[test]
-fn a_deleted_release_does_not_raise_the_floor() {
-    let released = [
-        snapshot(ApiVersion::new(0, 17, 0), &["astral.net.request"]),
-        snapshot(
-            ApiVersion::new(0, 19, 0),
-            &["astral.net.request", "astral.messages.hook"],
-        ),
-    ];
-    let current = snapshot(
-        ApiVersion::new(0, 24, 0),
-        &["astral.net.request", "astral.messages.hook"],
-    );
-
-    assert_eq!(
-        introduced(&released, &current).get("astral.messages.hook"),
-        Some(&ApiVersion::new(0, 18, 0)),
-        "the release with API 0.18.0 is gone, so the function may date from it"
-    );
-}
-
-#[test]
 fn the_floor_ignores_calls_in_strings_and_comments() {
     let source = "-- astral.bus.emit(\"x\")\nlocal note = \"astral.bus.emit(1)\"\nastral.ui.sheet({}, fn() end)\n".to_owned();
     assert_eq!(
