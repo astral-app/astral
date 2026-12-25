@@ -411,6 +411,7 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
     };
 
     restore_themes(current, &import.themes);
+    super::tweaks::apply(current);
     install_restored(&import.installs);
 
     for plugin in installed["plugins"].as_array().into_iter().flatten() {

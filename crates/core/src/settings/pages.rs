@@ -27,7 +27,7 @@ const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 
-const TARGETED_ROUTES: [&str; 10] = [
+const TARGETED_ROUTES: [&str; 11] = [
     PLUGIN_ROUTE,
     PLUGIN_SETTINGS_ROUTE,
     PLUGIN_COLOR_ROUTE,
@@ -37,6 +37,7 @@ const TARGETED_ROUTES: [&str; 10] = [
     super::plugin_scope_page::ROUTE,
     super::reviews_page::ROUTE,
     super::review_page::ROUTE,
+    super::tweaks_page::PART_ROUTE,
     super::listing_page::ROUTE,
 ];
 
@@ -2203,6 +2204,8 @@ fn theme_rows(state: &Value) -> Vec<Row> {
         );
     }
 
+    rows.push(super::tweaks_page::open_row());
+
     rows
 }
 
@@ -2384,6 +2387,7 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
             None
         }
         super::theme_editor_page::OPEN_KEY => Some(super::theme_editor_page::ROUTE.into()),
+        super::tweaks_page::ROUTE => Some(super::tweaks_page::ROUTE.into()),
         _ => None,
     }
 }
@@ -4099,6 +4103,10 @@ pub fn model(route: &str) -> Page {
         return super::review_page::model(target);
     }
 
+    if let Some(part) = route.strip_prefix(super::tweaks_page::PART_ROUTE) {
+        return super::tweaks_page::part(part);
+    }
+
     if let Some(target) = route.strip_prefix(super::listing_page::ROUTE) {
         return super::listing_page::model(target);
     }
@@ -4118,6 +4126,9 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         super::reported_reviews_page::ROUTE => super::reported_reviews_page::model,
         super::theme_editor_page::ROUTE => super::theme_editor_page::model,
         super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours,
+        super::tweaks_page::ROUTE => super::tweaks_page::model,
+        super::tweaks_page::PARTS_ROUTE => super::tweaks_page::parts,
+        super::tweaks_page::EDIT_ROUTE => super::tweaks_page::edit,
         "crashes" => crashes_page,
         permissions::ROUTE => permissions::model,
         following::ROUTE => following::model,
@@ -4227,6 +4238,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     .contains(&route)
     {
         return super::theme_editor_page::action(key, &changed);
+    }
+
+    if route.starts_with(super::tweaks_page::ROUTE) {
+        return super::tweaks_page::action(key, &changed);
     }
 
     if let Some(name) = key.strip_prefix(commands::RUN) {
