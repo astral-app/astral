@@ -1,30 +1,31 @@
 use std::io;
 
-use zstd::stream::raw::{Decoder, Encoder, InBuffer, Operation, OutBuffer};
+use zstd::stream::raw::{Decoder, InBuffer, Operation, OutBuffer};
+
+use crate::zstd_blocks::Boundary;
 
 const CHUNK: usize = 64 * 1024;
-const LEVEL: i32 = -5;
 
+/// Reads Discord's compressed gateway stream and hands it on: in its own bytes until something changes, and in
+/// unpacked blocks from then on, since later packed bytes refer to text Discord then never saw.
 pub struct GatewayTranscoder {
     decoder: Decoder<'static>,
-    encoder: Encoder<'static>,
     chunk: Vec<u8>,
+    sent: Boundary,
+    changed: bool,
 }
 
 impl GatewayTranscoder {
     pub fn new() -> io::Result<Self> {
-        Self::with_level(LEVEL)
-    }
-
-    pub fn with_level(level: i32) -> io::Result<Self> {
         Ok(Self {
             decoder: Decoder::new()?,
-            encoder: Encoder::new(level)?,
             chunk: vec![0; CHUNK],
+            sent: Boundary::default(),
+            changed: false,
         })
     }
 
-    pub fn decode(&mut self, frame: &[u8]) -> io::Result<Vec<u8>> {
+    pub fn decode(&mut self, frame: &[u8]) -> io::Result<String> {
         let mut input = InBuffer::around(frame);
         let mut decoded = Vec::new();
 
@@ -35,43 +36,30 @@ impl GatewayTranscoder {
             decoded.extend_from_slice(&self.chunk[..written]);
 
             if input.pos() == frame.len() && written < CHUNK {
-                return Ok(decoded);
+                return String::from_utf8(decoded).map_err(io::Error::other);
             }
         }
     }
 
-    pub fn encode(&mut self, text: &[u8]) -> io::Result<Vec<u8>> {
-        let mut input = InBuffer::around(text);
-        let mut encoded = Vec::new();
-
-        while input.pos() < text.len() {
-            let mut output = OutBuffer::around(&mut self.chunk[..]);
-            self.encoder.run(&mut input, &mut output)?;
-            let written = output.pos();
-            encoded.extend_from_slice(&self.chunk[..written]);
+    /// Whether Discord can have `frame` as the server sent it. Otherwise its text has to go through `write`.
+    pub fn passes(&mut self, frame: &[u8]) -> bool {
+        if self.changed {
+            return false;
         }
 
-        loop {
-            let mut output = OutBuffer::around(&mut self.chunk[..]);
-            let remaining = self.encoder.flush(&mut output)?;
-            let written = output.pos();
-            encoded.extend_from_slice(&self.chunk[..written]);
+        let after = self.sent.after(frame);
+        self.changed = after.is_none();
+        self.sent = after.unwrap_or(self.sent);
 
-            if remaining == 0 {
-                return Ok(encoded);
-            }
-        }
+        after.is_some()
     }
 
-    pub fn transcode(
-        &mut self,
-        frame: &[u8],
-        process: impl FnOnce(String) -> String,
-    ) -> io::Result<Vec<u8>> {
-        let decoded = self.decode(frame)?;
-        let text = String::from_utf8(decoded)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    /// The bytes that give Discord a text the server did not send.
+    pub fn write(&mut self, text: &str) -> Vec<u8> {
+        self.changed = true;
+        let (bytes, after) = self.sent.plain(text.as_bytes());
+        self.sent = after;
 
-        self.encode(process(text).as_bytes())
+        bytes
     }
 }
