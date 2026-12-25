@@ -2120,44 +2120,61 @@ fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
 }
 
 #[optimize(size)]
+fn theme_rows(state: &Value) -> Vec<Row> {
+    let mut rows = vec![
+        super::theme_editor_page::open_row(),
+        row(
+            "import-unbound-theme",
+            tr("ASTRAL_IMPORT_UNBOUND_THEME"),
+            "res://ic_mana_download",
+            ROW_ACTION,
+        ),
+        row(
+            "theme-schedule",
+            tr("ASTRAL_THEME_SCHEDULE"),
+            "res://ic_mana_moon",
+            ROW_SWITCH,
+        )
+        .subtitle(tr("ASTRAL_THEME_SCHEDULE_SUBTITLE"))
+        .on(flag(state, "theme_schedule")),
+        row(
+            "theme-follow-system",
+            tr("ASTRAL_THEME_FOLLOW_SYSTEM"),
+            "res://ic_mana_mobile_phone",
+            ROW_SWITCH,
+        )
+        .subtitle(tr("ASTRAL_THEME_FOLLOW_SYSTEM_SUBTITLE"))
+        .on(flag(state, "theme_follow_system")),
+        row(
+            "theme-follow-sun",
+            tr("ASTRAL_THEME_FOLLOW_SUN"),
+            "res://ic_mana_theme_light",
+            ROW_SWITCH,
+        )
+        .subtitle(tr("ASTRAL_THEME_FOLLOW_SUN_SUBTITLE"))
+        .on(flag(state, "theme_follow_sun")),
+    ];
+
+    if let Some(on) = state["liquid_glass"].as_bool() {
+        rows.push(
+            row(
+                "liquid-glass",
+                tr("ASTRAL_LIQUID_GLASS"),
+                "res://ic_mana_paint_palette",
+                ROW_SWITCH,
+            )
+            .subtitle(tr("ASTRAL_LIQUID_GLASS_SUBTITLE"))
+            .on(on),
+        );
+    }
+
+    rows
+}
+
+#[optimize(size)]
 fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Section> {
     match kind.tab {
-        "themes" => vec![section(
-            "",
-            vec![
-                super::theme_editor_page::open_row(),
-                row(
-                    "import-unbound-theme",
-                    tr("ASTRAL_IMPORT_UNBOUND_THEME"),
-                    "res://ic_mana_download",
-                    ROW_ACTION,
-                ),
-                row(
-                    "theme-schedule",
-                    tr("ASTRAL_THEME_SCHEDULE"),
-                    "res://ic_mana_moon",
-                    ROW_SWITCH,
-                )
-                .subtitle(tr("ASTRAL_THEME_SCHEDULE_SUBTITLE"))
-                .on(flag(state, "theme_schedule")),
-                row(
-                    "theme-follow-system",
-                    tr("ASTRAL_THEME_FOLLOW_SYSTEM"),
-                    "res://ic_mana_mobile_phone",
-                    ROW_SWITCH,
-                )
-                .subtitle(tr("ASTRAL_THEME_FOLLOW_SYSTEM_SUBTITLE"))
-                .on(flag(state, "theme_follow_system")),
-                row(
-                    "theme-follow-sun",
-                    tr("ASTRAL_THEME_FOLLOW_SUN"),
-                    "res://ic_mana_theme_light",
-                    ROW_SWITCH,
-                )
-                .subtitle(tr("ASTRAL_THEME_FOLLOW_SUN_SUBTITLE"))
-                .on(flag(state, "theme_follow_sun")),
-            ],
-        )],
+        "themes" => vec![section("", theme_rows(state))],
         "emoji" => vec![section(
             "",
             vec![
@@ -2309,6 +2326,13 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
             );
             None
         }
+        "switch.liquid-glass" => {
+            host(
+                "setLiquidGlass",
+                &json!([!flag(&pack_state(), "liquid_glass")]),
+            );
+            None
+        }
         "switch.theme-schedule" => {
             host(
                 "setThemeSchedule",
@@ -2436,6 +2460,7 @@ fn pack_state() -> Value {
         "theme_schedule": host("themeSchedule", &json!([])).as_bool().unwrap_or(false),
         "theme_follow_system": host("themeFollowsSystem", &json!([])).as_bool().unwrap_or(false),
         "theme_follow_sun": host("themeFollowsSun", &json!([])).as_bool().unwrap_or(false),
+        "liquid_glass": host("liquidGlass", &json!([])),
     })
 }
 
