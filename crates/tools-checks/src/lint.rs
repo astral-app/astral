@@ -530,7 +530,11 @@ fn lint_lua() -> Result<(), String> {
     workflows::lint_all()
 }
 
-pub fn format(_: &[String]) -> Result<(), String> {
+pub fn format(paths: &[String]) -> Result<(), String> {
+    if !paths.is_empty() {
+        return crate::lua_format::lay_out(paths);
+    }
+
     astral_tools_build::toml_json::write_all()?;
     crate::lua_format::fix(&crate::lua_format::sdk_files()?)?;
     crate::toml_tables::fix(&crate::toml_tables::tracked_files()?)?;

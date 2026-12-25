@@ -9,6 +9,7 @@ pub const USAGE: &str = "usage: astral-dev <command>
   create [--template decorator|sheet|command|interceptor] [--name <name>] [--author <name>] [--dir <directory>] <id like you.my-plugin>
   test [<plugin folder> ...]       run each plugin's tests/*.lua against astral's Pluto
   lint [<plugin folder> ...]       compile every module and check permissions, res:// images and settings.toml
+  format [<folder or file> ...]    space, wrap and indent the code
   lsp [--check <files>]            the astral language server on stdio: diagnostics, completion, hover, formatting
   dap                              a Debug Adapter Protocol server on stdio for the VS Code debugger
   editor folder <file> | save <file> | push|test|lint <file>

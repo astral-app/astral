@@ -1,6 +1,8 @@
+use std::path::{Path, PathBuf};
+
 use astral_tools_build::repo;
 
-use astral_lint::format::format_plain_lua;
+use astral_lint::format::{format, format_plain_lua};
 
 pub const SDK_LIBRARY: &str = "packages/sdk/library";
 
@@ -43,6 +45,53 @@ pub fn fix(files: &[String]) -> Result<(), String> {
 
         if formatted != source {
             std::fs::write(&path, formatted).map_err(|error| format!("{file}: {error}"))?;
+        }
+    }
+
+    Ok(())
+}
+
+fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
+    if path.is_file() {
+        files.push(path.to_owned());
+        return Ok(());
+    }
+
+    let entries =
+        std::fs::read_dir(path).map_err(|error| format!("{}: {error}", path.display()))?;
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_lua = path
+            .extension()
+            .is_some_and(|extension| extension == "lua" || extension == "pluto");
+
+        if path.is_dir() || is_lua {
+            collect(&path, files)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Spaces, wraps and indents the code of addons, given as files or folders.
+pub fn lay_out(paths: &[String]) -> Result<(), String> {
+    let mut files = Vec::new();
+
+    for path in paths {
+        collect(Path::new(path), &mut files)?;
+    }
+
+    files.sort();
+
+    for file in files {
+        let failed = |error| format!("{}: {error}", file.display());
+        let source = std::fs::read_to_string(&file).map_err(failed)?;
+        let formatted = format(&source);
+
+        if formatted != source {
+            std::fs::write(&file, formatted).map_err(failed)?;
+            println!("{}", file.display());
         }
     }
 
