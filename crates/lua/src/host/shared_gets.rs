@@ -9,6 +9,11 @@ const CACHED_BODY: usize = 256 << 10;
 const NOT_MODIFIED: u64 = 304;
 const OK: u64 = 200;
 
+const DEFAULT_TIMEOUT_MS: u64 = 15_000;
+
+/// What a request asks for, and how many milliseconds it may take.
+type FlightKey = (String, u64);
+
 struct Flight {
     leader: u64,
     followers: Vec<u64>,
@@ -23,8 +28,8 @@ struct Validated {
 }
 
 pub struct SharedGets {
-    flights: BTreeMap<String, Flight>,
-    keys: BTreeMap<u64, String>,
+    flights: BTreeMap<FlightKey, Flight>,
+    keys: BTreeMap<u64, FlightKey>,
     validated: BTreeMap<String, Validated>,
     order: VecDeque<String>,
     bytes: usize,
@@ -70,6 +75,13 @@ pub fn key_of(options: &Value) -> Option<String> {
     Some(canonical(&Value::Object(identity)))
 }
 
+pub fn timeout_of(options: &Value) -> u64 {
+    options
+        .get("timeout_ms")
+        .and_then(Value::as_u64)
+        .unwrap_or(DEFAULT_TIMEOUT_MS)
+}
+
 fn header<'a>(headers: Option<&'a Value>, wanted: &str) -> Option<&'a str> {
     headers?
         .as_object()?
@@ -110,6 +122,10 @@ pub fn leave(request: u64) -> bool {
     shared().leave(request)
 }
 
+pub fn expire(request: u64) -> bool {
+    shared().expire(request)
+}
+
 pub fn finish(request: u64, result: &Value) -> (Option<Value>, Vec<u64>) {
     shared().finish(request, result)
 }
@@ -135,11 +151,17 @@ impl SharedGets {
         let Some(key) = key_of(options) else {
             return Some(options.clone());
         };
+
+        let timeout = timeout_of(options);
         let shared = self;
 
-        if let Some(flight) = shared.flights.get_mut(&key) {
+        if let Some((joined, flight)) = shared
+            .flights
+            .range_mut((key.clone(), timeout)..=(key.clone(), u64::MAX))
+            .next()
+        {
             flight.followers.push(request);
-            shared.keys.insert(request, key);
+            shared.keys.insert(request, joined.clone());
             return None;
         }
 
@@ -151,23 +173,41 @@ impl SharedGets {
             || options.clone(),
             |validated| with_validators(options, validated),
         );
+
         let flight = Flight {
             leader: request,
             followers: Vec::new(),
             revalidated: validated.map(|validated| validated.response.clone()),
         };
 
-        shared.flights.insert(key.clone(), flight);
-        shared.keys.insert(request, key);
+        shared.flights.insert((key.clone(), timeout), flight);
+        shared.keys.insert(request, (key, timeout));
 
         Some(sent)
     }
 
+    /// Whether a request that shares another's answer was still waiting; it no longer does.
+    pub fn expire(&mut self, request: u64) -> bool {
+        let is_waiting = self
+            .keys
+            .get(&request)
+            .and_then(|key| self.flights.get(key))
+            .is_some_and(|flight| flight.followers.contains(&request));
+
+        if is_waiting {
+            self.leave(request);
+        }
+
+        is_waiting
+    }
+
     pub fn leave(&mut self, request: u64) -> bool {
         let shared = self;
+
         let Some(key) = shared.keys.get(&request).cloned() else {
             return true;
         };
+
         let Some(flight) = shared.flights.get_mut(&key) else {
             shared.keys.remove(&request);
             return true;
@@ -269,6 +309,7 @@ impl SharedGets {
 impl SharedGets {
     pub fn finish(&mut self, request: u64, result: &Value) -> (Option<Value>, Vec<u64>) {
         let shared = self;
+
         let Some(key) = shared.keys.get(&request).cloned() else {
             return (None, vec![request]);
         };
@@ -284,6 +325,7 @@ impl SharedGets {
         let Some(flight) = shared.flights.remove(&key) else {
             return (None, vec![request]);
         };
+
         let mut recipients = vec![flight.leader];
         recipients.extend(flight.followers);
 
@@ -291,6 +333,9 @@ impl SharedGets {
             shared.keys.remove(recipient);
         }
 
-        (shared.settle(&key, result, flight.revalidated), recipients)
+        (
+            shared.settle(&key.0, result, flight.revalidated),
+            recipients,
+        )
     }
 }

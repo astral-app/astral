@@ -1,4 +1,4 @@
-use astral_lua::host::shared_gets::{finish, key_of, leave, start};
+use astral_lua::host::shared_gets::{expire, finish, key_of, leave, start};
 use serde_json::{Value, json};
 
 fn get(url: &str) -> Value {
@@ -89,4 +89,39 @@ fn no_store_and_plugin_validators_skip_the_cache() {
     );
     let (replacement, _) = finish(4003, &json!({ "status": 304, "ok": false, "body": "" }));
     assert_eq!(replacement, None);
+}
+
+fn get_within(url: &str, timeout: u64) -> Value {
+    let mut options = get(url);
+    options["timeout_ms"] = json!(timeout);
+    options
+}
+
+#[test]
+fn a_patient_get_does_not_depend_on_an_impatient_one() {
+    let url = "https://share.test/patient";
+    let failed = json!({ "status": 0, "ok": false, "error": "timeout" });
+    let answered = json!({ "status": 200, "ok": true, "body": "late" });
+
+    assert!(start(6001, &get_within(url, 1000)).is_some());
+    assert!(start(6002, &get_within(url, 30_000)).is_some());
+    assert!(start(6003, &get_within(url, 20_000)).is_none());
+    assert_eq!(finish(6001, &failed).1, vec![6001]);
+    assert_eq!(finish(6002, &answered).1, vec![6002, 6003]);
+}
+
+#[test]
+fn an_impatient_get_stops_waiting_for_the_shared_answer() {
+    let url = "https://share.test/impatient";
+
+    assert!(start(7001, &get_within(url, 30_000)).is_some());
+    assert!(start(7002, &get_within(url, 1000)).is_none());
+    assert!(expire(7002));
+    assert!(!expire(7002));
+    assert!(!expire(7001));
+    assert_eq!(
+        finish(7001, &json!({ "status": 200, "ok": true })).1,
+        vec![7001]
+    );
+    assert!(!expire(7001));
 }
