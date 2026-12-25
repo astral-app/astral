@@ -15,7 +15,7 @@ local fn new_id()
 end
 
 local fn text_field(value)
-	return type(value) == "string" and value:sub(1, MAXIMUM_FIELD_LENGTH) or ""
+	return type(value) == "string" and astral.text.truncate(value, MAXIMUM_FIELD_LENGTH, "") or ""
 end
 
 local fn normalize_rules(value)

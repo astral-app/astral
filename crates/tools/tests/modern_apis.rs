@@ -1,4 +1,6 @@
-use astral_lint::modern::{Finding, GUARD, LOOP_CONCAT, UNBOUNDED_CACHE, UTF8_LENGTH, findings};
+use astral_lint::modern::{
+    BYTE_CUT, Finding, GUARD, LOOP_CONCAT, UNBOUNDED_CACHE, UTF8_LENGTH, findings,
+};
 
 fn sdk(path: &str) -> bool {
     matches!(
@@ -43,6 +45,16 @@ fn utf8_length_maths_is_flagged_but_code_points_are_not() {
     assert_eq!(
         lines(source),
         vec![(1, UTF8_LENGTH.to_owned()), (2, UTF8_LENGTH.to_owned())]
+    );
+}
+
+#[test]
+fn cutting_text_at_a_byte_limit_is_flagged() {
+    let source = "local a = text:sub(1, MAX_NAME)\nlocal b = string.sub(text, 1, 4)\nlocal c = text:sub(1, limit - 3)\nlocal d = text:sub(1, #prefix)\nlocal e = kind:sub(1, 6)\nlocal f = text:sub(1, finish)\nlocal g = text:sub(1, #text - #MAX)\n";
+
+    assert_eq!(
+        lines(source),
+        vec![(1, BYTE_CUT.to_owned()), (3, BYTE_CUT.to_owned())]
     );
 }
 

@@ -112,4 +112,7 @@ assert(sheets[4].spec.items[1].text == "LOAD_FAILED")
 local long = string.rep("a", 80) .. ".zip"
 messages["3"] = { attachments = { { filename = long, url = "https://cdn/x.zip" } } }
 assert(#actions[1].when({ message_id = "3", channel_id = "2" }) <= 63)
+messages["4"] = { attachments = { { filename = string.rep("Ж", 60) .. ".zip", url = "https://cdn/x.zip" } } }
+local cyrillic = actions[1].when({ message_id = "4", channel_id = "2" })
+assert(#cyrillic <= 63 and #cyrillic > 60 and utf8.len(cyrillic) and cyrillic:find("Ж…$"), cyrillic)
 print("zip-preview ok")
