@@ -1,14 +1,12 @@
 use std::io::BufReader;
 
-use astral_lua::compiler::syntax_error;
+use astral_lsp::Server;
+use astral_lua::compiler::{editor_warnings, syntax_error};
 
 fn main() {
     let mut input = BufReader::new(std::io::stdin().lock());
     let mut output = std::io::stdout().lock();
-    astral_lsp::serve(
-        syntax_error,
-        env!("CARGO_PKG_VERSION"),
-        &mut input,
-        &mut output,
-    );
+    let server =
+        Server::new(syntax_error, env!("CARGO_PKG_VERSION")).with_warnings(editor_warnings);
+    astral_lsp::serve(server, &mut input, &mut output);
 }

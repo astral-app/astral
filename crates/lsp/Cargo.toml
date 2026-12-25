@@ -11,6 +11,9 @@ serde_json = "1"
 [dependencies.astral-lint]
 path = "../lint"
 
+[dependencies.astral-pluto]
+path = "../pluto"
+
 [dependencies.serde]
 version = "1"
 features = ["derive"]

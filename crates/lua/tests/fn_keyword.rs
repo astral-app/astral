@@ -69,3 +69,17 @@ fn errors_at_fn_name_the_keyword_as_written() {
         "main.lua:1: unexpected symbol near 'fn'\n    1 | x = 1 fn\n      |       ^^ here: unexpected symbol."
     );
 }
+
+#[test]
+fn warnings_mark_names_where_they_stand_in_the_original_source() {
+    let source = "local f = fn(a) return fn() return prnt(a) end end\nif astral.platform == 'ios' then f(usr) end\n";
+    let found: Vec<(i32, &str)> = astral_lua::compiler::editor_warnings(source, false)
+        .into_iter()
+        .map(|warning| {
+            let [start, end] = warning.name.unwrap();
+            (warning.line, &source[start..end])
+        })
+        .collect();
+
+    assert_eq!(found, [(1, "prnt"), (2, "usr")]);
+}

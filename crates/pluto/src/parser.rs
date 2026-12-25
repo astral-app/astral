@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::ch;
@@ -61,7 +61,7 @@ pub struct Parser<'s> {
     pub used_walrus: bool,
     pub enums: Vec<Vec<(StrId, i64)>>,
     pub classes: Vec<crate::class::ClassData>,
-    pub class_protected_fields: HashMap<Vec<u8>, std::collections::HashSet<Vec<u8>>>,
+    pub class_protected_fields: HashMap<Vec<u8>, HashSet<Vec<u8>>>,
     pub glbn: StrId,
     pub defern: StrId,
     pub tryn: StrId,
@@ -73,6 +73,8 @@ pub struct Parser<'s> {
     pub reporter: Reporter<'s>,
     pub warnings: Vec<crate::warnings::Warning>,
     pub quiet: bool,
+    /// The globals that exist without a declaration, when any other one is a mistake.
+    pub known_globals: Option<HashSet<StrId>>,
     pub nodiscard: bool,
     pub depth: usize,
     pub reads: usize,
@@ -131,6 +133,7 @@ impl<'s> Parser<'s> {
             reporter,
             warnings: Vec::new(),
             quiet: true,
+            known_globals: None,
             nodiscard: false,
             depth: 0,
             reads: 0,
@@ -410,13 +413,35 @@ impl<'s> Parser<'s> {
                 "expected 'end' symbol after or on this line.",
             ),
             TK_NAME => ("expected an identifier", "this needs a name."),
-            _ => {
-                let message = format!("{} expected near {}", quoted_kind(token), self.near());
-                return self.error_here(&message, "this is invalid syntax.");
-            }
+            _ => return self.expected_symbol(&quoted_kind(token)),
         };
 
         self.error_here(message, label)
+    }
+
+    fn expected_symbol(&self, symbol: &str) -> Error {
+        self.error_here(
+            &format!("{symbol} expected near {}", self.near()),
+            "this is invalid syntax.",
+        )
+    }
+
+    /// Reads the end of `(value)` or of a value in the braces of a text template.
+    pub fn close_bracket(&mut self, opening: Token) -> Result<()> {
+        if !opening.is_template_brace() {
+            return self.check_match(ch(b')'), ch(b'('), opening.line);
+        }
+
+        if self.is_comparison_mistake() {
+            return Err(self.unexpected_symbol(COMPARE));
+        }
+
+        if self.t.token != ch(b')') || !self.t.is_template_brace() {
+            return Err(self.expected_symbol("'}'"));
+        }
+
+        self.next();
+        Ok(())
     }
 
     fn unmatched(&self, what: i32, who: i32, line: i32) -> Error {
@@ -1001,6 +1026,10 @@ impl<'s> Parser<'s> {
             if info == -2 {
                 let name = self.text(varname);
                 return Err(self.name_error(varname, &format!("variable '{name}' not declared")));
+            }
+
+            if info == -1 {
+                self.warn_undeclared(varname);
             }
 
             self.build_global(varname, var)?;
