@@ -2465,9 +2465,9 @@ function astral.discord.permissions(guild, user, channel) end
 ---@field path string an API path such as "/channels/1/messages/2"; the version prefix is added
 ---@field method? "GET"|"POST"|"PATCH"|"PUT"|"DELETE" defaults to GET
 ---@field body? string|table a table is sent as JSON
----Calls Discord's API as the signed-in account, with Discord's own headers. Needs `discord.api`.
+---Calls Discord's API as the signed-in account, with Discord's own headers. The answer is an `astral.Response`, so `response.json` holds a JSON body as Lua values (at any size since API 0.25.0). Needs `discord.api`.
 ---@param options astral.DiscordApiRequest
----@param callback fun(response: astral.Response)
+---@param callback fun(response: { ok: boolean, status: integer, body: string, error?: string })
 ---@return integer request
 function astral.discord.request(options, callback) end
 ---Authorizes an OAuth2 app as the signed-in account without a browser, as Discord's own authorize screen does, and passes the code the app's server exchanges for a token. astral first asks the user, naming the app and its access; a no gives the error `declined` (API 0.21.0). Needs `discord.api`; API 0.1.42.

@@ -65,7 +65,10 @@ fn answers_of_any_size_are_ready_to_use() {
     );
     answer(name, "{\"a\":1}");
     assert_eq!(
-        eval(name, "return astral.json.decode(astral.json.encode(heard)).json.a"),
+        eval(
+            name,
+            "return astral.json.decode(astral.json.encode(heard)).json.a"
+        ),
         "1"
     );
 
