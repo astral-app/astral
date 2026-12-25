@@ -11,6 +11,8 @@ use serde_json::{Map, Value, json};
 
 use crate::runtime::shared::Shared;
 
+use super::sessions::discord_cache;
+
 use super::plain_messages::{is_http_response, status_code};
 
 use super::request_fields::{
@@ -88,22 +90,32 @@ pub(super) fn global(quality: DispatchQoS, work: impl FnOnce() + core::marker::S
     DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(quality)).exec_async(work);
 }
 
+/// A configuration that skips astral's filter and keeps downloads where Discord's own sessions keep them.
+pub(super) fn forwarding_configuration() -> Retained<AnyObject> {
+    let configuration: Retained<AnyObject> = unsafe {
+        msg_send![
+            class!(NSURLSessionConfiguration),
+            defaultSessionConfiguration
+        ]
+    };
+
+    let empty: Retained<AnyObject> = unsafe { msg_send![class!(NSArray), array] };
+    let _: () = unsafe { msg_send![&*configuration, setProtocolClasses: &*empty] };
+
+    if let Some(cache) = discord_cache() {
+        let _: () = unsafe { msg_send![&*configuration, setURLCache: &*cache] };
+    }
+
+    configuration
+}
+
 fn forwarding_session() -> &'static AnyObject {
     static SESSION: OnceLock<Shared<AnyObject>> = OnceLock::new();
 
     SESSION
         .get_or_init(|| {
-            let configuration: Retained<AnyObject> = unsafe {
-                msg_send![
-                    class!(NSURLSessionConfiguration),
-                    defaultSessionConfiguration
-                ]
-            };
-
-            let empty: Retained<AnyObject> = unsafe { msg_send![class!(NSArray), array] };
-            let _: () = unsafe { msg_send![&*configuration, setProtocolClasses: &*empty] };
             Shared(unsafe {
-                msg_send![class!(NSURLSession), sessionWithConfiguration: &*configuration]
+                msg_send![class!(NSURLSession), sessionWithConfiguration: &*forwarding_configuration()]
             })
         })
         .get()

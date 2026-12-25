@@ -33,6 +33,7 @@ mod gateway_sockets;
 mod plain_messages;
 mod request_fields;
 mod sessions;
+mod streaming;
 mod url_protocol;
 mod voice_frames;
 
