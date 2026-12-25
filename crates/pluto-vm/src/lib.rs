@@ -50,7 +50,8 @@ pub use trace::{HeldTables, Trace, TracedFrame, TracedLocal};
 pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};
 
 pub use vm::{
-    Error, FrameInfo, HookEvent, HookFn, HookMask, Pausable, ReplacedHook, Vm, chunk_id, display,
+    Error, Failing, FrameInfo, HookEvent, HookFn, HookMask, Pausable, ReplacedHook, Vm, chunk_id,
+    display,
 };
 
 impl Vm {
