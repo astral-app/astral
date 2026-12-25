@@ -32,9 +32,10 @@ local fn attachment_count(node)
 end
 
 local fn attach(channel, id, uploaded, name)
-	astral.discord.request({ method = "GET", path = $"/channels/{channel}/messages/{id}" }, fn(response)
-		local message = response.ok and astral.json.decode(response.body or "")
-		if type(message) != "table" then
+	astral.discord.request({ method = "GET", path = $"/channels/{channel}/messages?around={id}&limit=1" }, fn(response)
+		local found = response.ok and astral.json.decode(response.body or "")
+		local message = type(found) == "table" and found[1]
+		if type(message) != "table" or message.id != id then
 			return fail("read the message", id, response.status)
 		end
 		local attachments = {}

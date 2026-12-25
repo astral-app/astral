@@ -421,3 +421,36 @@ fn every_limited_answer_says_what_is_left() {
     let again = in_chat(&mut world, "POST", "messages", &hello);
     assert_eq!(header(&again, "x-ratelimit-remaining"), "4");
 }
+
+#[test]
+fn people_may_not_use_the_addresses_for_bots() {
+    let mut world = moderator();
+    let sent = in_chat(
+        &mut world,
+        "POST",
+        "messages",
+        &json!({ "content": "hello" }),
+    );
+    let message = sent.body["id"].as_str().expect("an id").to_owned();
+
+    let addresses = [
+        format!("/channels/{CHAT}/messages/{message}"),
+        format!("/channels/{CHAT}/thread-members"),
+        format!("/guilds/{SERVER_ID}/threads/active"),
+        format!("/guilds/{SERVER_ID}/members"),
+        format!("/guilds/{SERVER_ID}/members/search?query=a"),
+    ];
+
+    for address in &addresses {
+        let answer = world.request("GET", address, &Value::Null);
+        assert_eq!(code(&answer), (403, 20002), "{address}");
+    }
+
+    let around = format!("/channels/{CHAT}/messages?around={message}&limit=1");
+    let found = world.request("GET", &around, &Value::Null);
+    assert_eq!(found.body[0]["id"], message);
+
+    world.users.get_mut(ME).expect("me")["bot"] = json!(true);
+    let answer = world.request("GET", &addresses[0], &Value::Null);
+    assert_eq!(answer.body["id"], message);
+}

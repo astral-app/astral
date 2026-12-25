@@ -3,6 +3,7 @@ local requests = {}
 local uploads = {}
 local toasts = {}
 local picked = { name = "cat.png", data = "\0\1\2" }
+local nearest = "7"
 local existing = { { id = "a1" } }
 astral = {
 	log = fn() end,
@@ -16,7 +17,7 @@ astral = {
 			if request.method == "POST" then
 				done({ ok = true, body = { attachments = { { id = "0", upload_url = "https://uploads.example/x", upload_filename = "tmp/cat.png" } } } })
 			elseif request.method == "GET" then
-				done({ ok = true, body = { attachments = existing } })
+				done({ ok = true, body = { { id = nearest, attachments = existing } } })
 			else
 				done({ ok = true })
 			end
@@ -56,6 +57,7 @@ assert(not action.when(node({ author = { id = "1" }, type = 7 })), "system messa
 action.press(node({ author = { id = "1" }, type = 0 }))
 assert(requests[1].path == "/channels/5/attachments" and requests[1].body.files[1].file_size == 3, "it reserves an upload")
 assert(uploads[1].method == "PUT" and uploads[1].body_base64 == "b64:3", "it uploads the bytes")
+assert(requests[2].path == "/channels/5/messages?around=7&limit=1", "it reads the message as people may")
 local patch = requests[3]
 assert(patch.method == "PATCH" and patch.path == "/channels/5/messages/7", "it edits the message")
 assert(#patch.body.attachments == 2 and patch.body.attachments[1].id == "a1", "existing attachments stay")
@@ -73,4 +75,9 @@ assert(toasts[#toasts] == "LIMIT_REACHED" and #requests == 2, "a message filled 
 requests = {}
 action.press(node({ author = { id = "1" }, type = 0, attachments = existing }))
 assert(toasts[#toasts] == "LIMIT_REACHED" and #requests == 0, "a full message is refused before picking")
+nearest = "8"
+existing = {}
+requests = {}
+action.press(node({ author = { id = "1" }, type = 0 }))
+assert(toasts[#toasts] == "NOT_ADDED" and #requests == 2, "a message deleted meanwhile is not confused with its neighbour")
 print("add-attachments ok")

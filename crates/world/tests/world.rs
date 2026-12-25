@@ -232,12 +232,13 @@ fn reactions_count_people() {
     assert_eq!(reactors.body.as_array().map(Vec::len), Some(2));
     let read = world.request(
         "GET",
-        &format!("/channels/{CHAT}/messages/{message}"),
+        &format!("/channels/{CHAT}/messages?around={message}&limit=1"),
         &Value::Null,
     );
-    assert_eq!(read.body["reactions"][0]["count"], 2);
-    assert_eq!(read.body["reactions"][0]["me"], true);
-    assert!(read.body["reactions"][0].get("by").is_none());
+    let reactions = &read.body[0]["reactions"];
+    assert_eq!(reactions[0]["count"], 2);
+    assert_eq!(reactions[0]["me"], true);
+    assert!(reactions[0].get("by").is_none());
     world.request("DELETE", &format!("{path}/@me"), &Value::Null);
     world.react(
         CHAT,
@@ -264,6 +265,7 @@ fn reactions_count_people() {
 #[test]
 fn history_pages_like_discord() {
     let mut world = lounge();
+
     let ids = |reply: &astral_world::Response| -> Vec<String> {
         reply
             .body
@@ -273,6 +275,7 @@ fn history_pages_like_discord() {
             .filter_map(|message| message["id"].as_str().map(str::to_owned))
             .collect()
     };
+
     let mut page = |query: &str| {
         world.request(
             "GET",
@@ -280,6 +283,7 @@ fn history_pages_like_discord() {
             &Value::Null,
         )
     };
+
     let all = ids(&page("limit=100"));
     assert_eq!(all.len(), 9);
     assert!(
