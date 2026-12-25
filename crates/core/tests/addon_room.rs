@@ -131,7 +131,7 @@ fn a_name_shows_the_badges_of_eight_addons() {
         plugin(
             &root,
             &format!("astral.badge{index}"),
-            "'ui.decorate'",
+            "",
             "astral.ui.decorate(astral.Target.MessageAuthor, fn() return { text = 'new', color = 0xFF112233 } end)",
         );
     }

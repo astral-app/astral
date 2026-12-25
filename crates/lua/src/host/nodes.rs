@@ -7,7 +7,7 @@ use crate::enums::{
 
 use crate::host::text_style::{self, Field};
 use core::ffi::{c_char, c_int};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
