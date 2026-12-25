@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -112,6 +113,52 @@ fn debug(client: &DevClient, request: &Value) -> Result<Value, String> {
     }
 }
 
+/// The event for a pause, with what went wrong when the condition of a breakpoint failed.
+pub fn stopped(state: &Value) -> Value {
+    let mut event =
+        json!({ "reason": state["reason"], "threadId": THREAD, "allThreadsStopped": true });
+
+    if let Some(problem) = state["problem"].as_str() {
+        event["description"] = json!("Paused because the condition failed");
+        event["text"] = json!(problem);
+    }
+
+    event
+}
+
+/// What an editor shows for each breakpoint it asked for. `lines` are those with code.
+pub fn checked_breakpoints(
+    wanted: &[Value],
+    lines: &Result<BTreeSet<i32>, String>,
+    problems: &[Value],
+) -> Vec<Value> {
+    wanted
+        .iter()
+        .map(|breakpoint| {
+            let line = &breakpoint["line"];
+            let refused = problems.iter().find(|problem| problem["line"] == *line);
+
+            let has_code = |lines: &BTreeSet<i32>| {
+                line.as_i64()
+                    .and_then(|line| i32::try_from(line).ok())
+                    .is_some_and(|line| lines.contains(&line))
+            };
+
+            let problem = match (refused, lines) {
+                (Some(refused), _) => refused["error"].as_str(),
+                (None, Err(error)) => Some(error.as_str()),
+                (None, Ok(lines)) if !has_code(lines) => Some("This line has no code to stop at"),
+                _ => None,
+            };
+
+            match problem {
+                Some(problem) => json!({ "verified": false, "line": line, "message": problem }),
+                None => json!({ "verified": true, "line": line }),
+            }
+        })
+        .collect()
+}
+
 fn watch_state(client: &DevClient, output: &Output, running: &AtomicBool) {
     let mut seen: Option<u64> = None;
 
@@ -122,10 +169,9 @@ fn watch_state(client: &DevClient, output: &Output, running: &AtomicBool) {
                 .filter(|_| state["paused"] == json!(true));
 
             match (seen, pause) {
-                (_, Some(number)) if seen != Some(number) => output.event(
-                    "stopped",
-                    &json!({ "reason": state["reason"], "threadId": THREAD, "allThreadsStopped": true }),
-                ),
+                (_, Some(number)) if seen != Some(number) => {
+                    output.event("stopped", &stopped(&state));
+                }
                 (Some(_), None) => output.event(
                     "continued",
                     &json!({ "threadId": THREAD, "allThreadsContinued": true }),
@@ -216,31 +262,32 @@ impl Session {
 
     fn breakpoints(&self, arguments: &Value) -> Result<Value, String> {
         let path = arguments["source"]["path"].as_str().unwrap_or_default();
-        let lines: Vec<i64> = arguments["breakpoints"]
+        let wanted = arguments["breakpoints"]
             .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|breakpoint| breakpoint["line"].as_i64())
-            .collect();
-        let chunk = self.plugin()?.chunk_for(Path::new(path));
+            .cloned()
+            .unwrap_or_default();
 
-        let verified = match &chunk {
-            Some(chunk) => {
-                debug(
-                    self.client()?,
-                    &json!({ "command": "breakpoints", "chunk": chunk, "lines": lines }),
-                )?;
-                true
-            }
-            None => false,
+        let Some(chunk) = self.plugin()?.chunk_for(Path::new(path)) else {
+            let outside = Err("This file is not part of the plugin".to_owned());
+            return Ok(json!({ "breakpoints": checked_breakpoints(&wanted, &outside, &[]) }));
         };
 
-        let breakpoints: Vec<Value> = lines
-            .iter()
-            .map(|line| json!({ "verified": verified, "line": line }))
-            .collect();
+        let lines = std::fs::read_to_string(path)
+            .map_err(|error| format!("Failed to read {path}: {error}"))
+            .and_then(|source| astral_core::lua::compiler::lines_with_code(&source));
+        let numbers: Vec<&Value> = wanted.iter().map(|wanted| &wanted["line"]).collect();
+        let reply = debug(
+            self.client()?,
+            &json!({
+                "command": "breakpoints",
+                "chunk": chunk,
+                "breakpoints": wanted,
+                "lines": numbers,
+            }),
+        )?;
+        let problems = reply["problems"].as_array().cloned().unwrap_or_default();
 
-        Ok(json!({ "breakpoints": breakpoints }))
+        Ok(json!({ "breakpoints": checked_breakpoints(&wanted, &lines, &problems) }))
     }
 
     fn stack(&self) -> Result<Value, String> {
@@ -340,6 +387,9 @@ impl Session {
             "initialize" => Ok(json!({
                 "supportsConfigurationDoneRequest": true,
                 "supportsEvaluateForHovers": true,
+                "supportsConditionalBreakpoints": true,
+                "supportsHitConditionalBreakpoints": true,
+                "supportsLogPoints": true,
             })),
             "launch" => self.start(arguments, true),
             "attach" => self.start(arguments, false),

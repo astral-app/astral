@@ -7,7 +7,7 @@
 - astral: Run selection on the device (Cmd+Alt+Enter) evaluates the selection, or the current line, inside the running plugin.
 - astral: Show the simulator opens the studio's simulated phone beside the editor with the plugin of the open file running on it, all its files included; an edit to any of them reaches it as you type, without saving or a device. `astral.studioUrl` points it at a local studio.
 - Commands: `astral: Push plugin to the device`, `astral: Run plugin tests`, `astral: Lint plugin` and `astral: Restart the language server`.
-- Debugging on the device: add an `astral` launch configuration with `plugin` set to the plugin folder, set breakpoints and press F5. The plugin is pushed, pauses at breakpoints, and shows its stack, locals, upvalues and tables; the debug console evaluates expressions in the paused frame and steps over, into and out. Discord's interface waits while a plugin is paused, and resumes on its own after five idle minutes.
+- Debugging on the device: add an `astral` launch configuration with `plugin` set to the plugin folder, set breakpoints and press F5. The plugin is pushed, pauses at breakpoints, and shows its stack, locals, upvalues and tables; the debug console evaluates expressions in the paused frame and steps over, into and out. Discord's interface waits while a plugin is paused, and resumes on its own after five idle minutes. A breakpoint can carry a condition, a hit count such as `5`, `>= 5` or `% 10`, or a log message that prints `{expressions}` and carries on; a condition that fails or takes too long stops and says why. A breakpoint on a line without code stays grey.
 
 Device commands and debugging run through `astral-dev editor`; install `astral-dev` for them:
 
