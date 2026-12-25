@@ -1,4 +1,4 @@
-signature = "nK/Jg/qYEXTWdqvSxIn3uFALfq7PHWUvL1kNZAFd2Z44TNrmtj/1xu1slK8wLVYeLIIOZu67fKA8P/bo1cI3Aw=="
+signature = "6kl1VJcnnj1hwGNZjJ9eVeEG1EyrwRckCubStbEfoUQlShvL+lG2k/scHuuyvjKuZVQIPq6VcQsQNlJAhwQAAQ=="
 
 [files]
 "i18n/bg.toml" = "6c8b52da4f2f9eeb6a0a4a2ab2ee41058d1491b9b40c11c547111e97fe270314"
@@ -39,6 +39,6 @@ signature = "nK/Jg/qYEXTWdqvSxIn3uFALfq7PHWUvL1kNZAFd2Z44TNrmtj/1xu1slK8wLVYeLII
 "lib/highlight_js.luac" = "ee25ac37dc50ca7122f3239fea0e92581dc9405d30b16fceb544276a2f5aab72"
 "lib/themes.lua" = "53c3b7205ab792b9cf7ea1dd7810853884b1001c4194497084eb398cbbcf0d87"
 "lib/themes.luac" = "c08277320253adaa8deb57d966ec742c3aa0c7e6fb884861f5c683e4ddf4b8a5"
-"main.lua" = "3926da45d1d3082dc22d487610d269d1b549be4800d936adf2d06c907c8e7a34"
-"main.luac" = "ba9abcfc25c5ea472be60990e132e4636a02c90026ee2bf36b5ed0904dc39829"
-"manifest.toml" = "c14080bf9276e7e891858b6dc076b92e0cddd8329e4a67bb3c1c8061b5dba899"
+"main.lua" = "a46788bac4f8ac4f2831f023306720ec026255dc2c2e87b09c7aef5f490c3025"
+"main.luac" = "95ab5925606f9d4c1531b02a2ca178af217ef20257b4047d1ef5a091d1bb6695"
+"manifest.toml" = "97964f678234c46cec2f083ccdb5101a8ebb5cc9bd8fee38433028ff83fb6614"

@@ -14,3 +14,4 @@ pub mod stored_data_page;
 pub mod sync_devices_page;
 pub mod sync_page;
 pub mod theme_editor_page;
+pub mod tweaks_page;

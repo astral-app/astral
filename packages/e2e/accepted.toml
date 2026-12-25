@@ -142,6 +142,24 @@ control = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/2:*"
 reason = "The Design page got a Bundles tab and shows its tabs on two lines; the phone was recorded before it."
 
 [[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/9:*"
+reason = "The Design page got a row that opens Your Changes; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/10:astral.row.tweaks*"
+reason = "The Design page got a row that opens Your Changes; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/8:astral.row.theme-follow-sun"
+property = "radiusBottomLeft"
+reason = "The Design page got a row that opens Your Changes; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/8:astral.row.theme-follow-sun"
+property = "radiusBottomRight"
+reason = "The Design page got a row that opens Your Changes; the phone was recorded before it."
+
+[[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/5:*"
 reason = "Customize theme got a row that uses your own photo as the background; the phone was recorded before it."
 

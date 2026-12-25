@@ -19,6 +19,7 @@ end
 astral = {
 	i18n = {
 		t = |key| -> key,
+		fold = |text| -> text:lower(),
 	},
 	settings = {
 		values = values,

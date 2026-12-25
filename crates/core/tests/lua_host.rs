@@ -3885,7 +3885,7 @@ fn translations_pick_plural_forms_and_format_numbers(work: &Path) {
         &root,
         "plurals",
         &manifest("astral.plurals", &[]),
-        "local t = astral.i18n.t\nastral.state.seen = t('FILES', { count = 1 }) .. '|' .. t('FILES', { count = 4 }) .. '|' .. t('FILES') .. '|' .. astral.i18n.number(1234.5, { fraction = 1 }) .. '|' .. tostring(astral.i18n.date(0) ~= nil)\n",
+        "local t = astral.i18n.t\nastral.state.seen = t('FILES', { count = 1 }) .. '|' .. t('FILES', { count = 4 }) .. '|' .. t('FILES') .. '|' .. astral.i18n.number(1234.5, { fraction = 1 }) .. '|' .. tostring(astral.i18n.date(0) ~= nil) .. '|' .. tostring(astral.i18n.fold('ÉCOLE') == astral.i18n.fold('école')) .. '|' .. astral.i18n.compare('Äpfel', 'Zebra')\n",
     );
     write(
         &root.join("plugins/plurals/i18n/en-US.toml"),
@@ -3894,7 +3894,7 @@ fn translations_pick_plural_forms_and_format_numbers(work: &Path) {
     start_host(&root, developer_settings(&root), None);
     assert_eq!(
         eval("astral.plurals", "return astral.state.seen"),
-        "1 file|4 files|{count} files|1,234.5|true"
+        "1 file|4 files|{count} files|1,234.5|true|true|-1"
     );
     stop_host();
 }
