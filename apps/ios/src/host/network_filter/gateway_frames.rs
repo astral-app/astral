@@ -38,9 +38,7 @@ pub(super) fn transcoding() -> bool {
     gateway(|gateway| gateway.transcoder.is_some()).unwrap_or(false)
 }
 
-fn with_transcoder<T>(
-    work: impl FnOnce(&mut GatewayTranscoder) -> T,
-) -> Option<T> {
+fn with_transcoder<T>(work: impl FnOnce(&mut GatewayTranscoder) -> T) -> Option<T> {
     gateway(|gateway| gateway.transcoder.as_mut().map(work)).flatten()
 }
 
@@ -55,10 +53,8 @@ fn changed_gateway_text(text: &str) -> Option<String> {
 }
 
 pub(super) fn gateway_message(text: &str) -> Retained<AnyObject> {
-    with_transcoder(|transcoder| transcoder.write(text)).map_or_else(
-        || web_socket_message(text),
-        |bytes| data_message(&bytes),
-    )
+    with_transcoder(|transcoder| transcoder.write(text))
+        .map_or_else(|| web_socket_message(text), |bytes| data_message(&bytes))
 }
 
 fn drop_gateway_stream(task: Option<&AnyObject>, error: &std::io::Error) {
