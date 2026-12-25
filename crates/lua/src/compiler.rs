@@ -8,6 +8,7 @@ use crate::bytecode_check::is_bytecode;
 use crate::platform_constants::{PLATFORMS, source_for, uses_constants, with_defines};
 
 const MAIN_FILE: &str = "=main.lua";
+
 const ADDON_GLOBALS: &str = r#"local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
 local names = { "_G", "_VERSION", "astral", "regex", "require", "table", "string", "math", "utf8", "coroutine",
     "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "canvas", "debug" }

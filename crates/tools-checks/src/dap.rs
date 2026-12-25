@@ -137,6 +137,7 @@ pub fn checked_breakpoints(
         .map(|breakpoint| {
             let line = &breakpoint["line"];
             let refused = problems.iter().find(|problem| problem["line"] == *line);
+
             let has_code = |lines: &BTreeSet<i32>| {
                 line.as_i64()
                     .and_then(|line| i32::try_from(line).ok())

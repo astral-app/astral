@@ -443,6 +443,7 @@ fn quick_frame_size(flag: u8, max_stack: usize) -> usize {
     if flag & (PF_VAHID | PF_VATAB) != 0 {
         return usize::MAX / 2;
     }
+
     max_stack.max(crate::vm::REGISTER_REACH) + 1
 }
 
