@@ -1,16 +1,19 @@
 use core::ffi::c_int;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::api::{self as lua, FrameInfo, Mode};
+use super::api::{self as lua, Flow, FrameInfo, HookMask, Mode};
 use super::handle::{CallFrame, Lua};
 
 const IDLE_RESUME: Duration = Duration::from_secs(300);
 const REPLY_WAIT: Duration = Duration::from_secs(5);
+const CONDITION_LIMIT: Duration = Duration::from_millis(50);
+const EVALUATE_LIMIT: Duration = Duration::from_secs(1);
+const INSTRUCTIONS_BETWEEN_CHECKS: u32 = 1000;
 const MAX_CHILDREN: usize = 200;
 const MAX_TEXT: usize = 200;
 const MAX_STEPS: usize = 1 << 19;
@@ -44,17 +47,61 @@ enum Holder {
     Field(usize, Key),
 }
 
+/// What a hit count such as `5`, `>= 5` or `% 5` asks for.
+#[derive(Clone, Copy)]
+struct Hits {
+    operator: &'static str,
+    wanted: u64,
+}
+
+impl Hits {
+    const OPERATORS: [&'static str; 7] = [">=", "<=", "==", ">", "<", "=", "%"];
+
+    fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let operator = Self::OPERATORS
+            .into_iter()
+            .find(|operator| text.starts_with(operator));
+        let number = text[operator.map_or(0, str::len)..].trim();
+
+        Some(Self {
+            operator: operator.unwrap_or("=="),
+            wanted: number.parse().ok().filter(|wanted| *wanted > 0)?,
+        })
+    }
+
+    fn fit(self, count: u64) -> bool {
+        match self.operator {
+            ">=" => count >= self.wanted,
+            "<=" => count <= self.wanted,
+            ">" => count > self.wanted,
+            "<" => count < self.wanted,
+            "%" => count.is_multiple_of(self.wanted),
+            _ => count == self.wanted,
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct Breakpoint {
+    condition: Option<String>,
+    hits: Option<Hits>,
+    message: Option<String>,
+    count: u64,
+}
+
 struct Paused {
     number: u64,
     chunk: String,
     line: c_int,
     depth: usize,
     reason: &'static str,
+    problem: Option<String>,
     universe: usize,
 }
 
 struct Shared {
-    breakpoints: HashMap<String, BTreeSet<c_int>>,
+    breakpoints: HashMap<String, BTreeMap<c_int, Breakpoint>>,
     step: Step,
     paused: Option<Paused>,
     request: Option<Value>,
@@ -152,21 +199,11 @@ pub(crate) fn stack_depth(lua: &mut Lua) -> usize {
     depth as usize
 }
 
-fn pause_reason(
+fn step_reason(
     shared: &Shared,
-    chunk: &str,
-    line: c_int,
     universe: usize,
     mut depth: impl FnMut() -> usize,
 ) -> Option<&'static str> {
-    if shared
-        .breakpoints
-        .get(chunk)
-        .is_some_and(|lines| lines.contains(&line))
-    {
-        return Some("breakpoint");
-    }
-
     if matches!(shared.step, Step::Into | Step::Over(_) | Step::Out(_))
         && shared.stepping != universe
     {
@@ -182,6 +219,100 @@ fn pause_reason(
     }
 }
 
+/// Whether a breakpoint stops here, and what went wrong with its condition.
+struct Stop {
+    problem: Option<String>,
+}
+
+fn reach(lua: &mut Lua, chunk: &str, line: c_int) -> Option<Stop> {
+    let breakpoint = shared().breakpoints.get(chunk)?.get(&line)?.clone();
+
+    if let Some(condition) = &breakpoint.condition {
+        match holds(lua, condition) {
+            Ok(true) => {}
+            Ok(false) => return None,
+            Err(problem) => {
+                return Some(Stop {
+                    problem: Some(problem),
+                });
+            }
+        }
+    }
+
+    if let Some(hits) = breakpoint.hits
+        && !hits.fit(count_hit(chunk, line))
+    {
+        return None;
+    }
+
+    if let Some(message) = &breakpoint.message {
+        let text = filled(lua, message);
+        crate::support::log::log(crate::support::log::INFO, "debugger", &text);
+        crate::host::developer_log(&text);
+        return None;
+    }
+
+    Some(Stop { problem: None })
+}
+
+fn count_hit(chunk: &str, line: c_int) -> u64 {
+    shared()
+        .breakpoints
+        .get_mut(chunk)
+        .and_then(|lines| lines.get_mut(&line))
+        .map_or(0, |breakpoint| {
+            breakpoint.count += 1;
+            breakpoint.count
+        })
+}
+
+fn holds(lua: &mut Lua, condition: &str) -> Result<bool, String> {
+    let top = lua.top();
+    let held = run_expression(lua, 0, condition, CONDITION_LIMIT).map(|()| lua.is_true(-1));
+    lua.set_top(top);
+    held
+}
+
+/// The message of a logpoint, with the value of each expression in braces.
+fn filled(lua: &mut Lua, message: &str) -> String {
+    let mut text = String::new();
+    let mut rest = message;
+
+    while let Some(open) = rest.find('{') {
+        text.push_str(&rest[..open]);
+        rest = &rest[open + 1..];
+
+        let Some(close) = closing_brace(rest) else {
+            text.push('{');
+            break;
+        };
+
+        let top = lua.top();
+        let value = run_expression(lua, 0, &rest[..close], CONDITION_LIMIT);
+        text.push_str(&value.map_or_else(|error| format!("<{error}>"), |()| lua.display(-1)));
+        lua.set_top(top);
+        rest = &rest[close + 1..];
+    }
+
+    text.push_str(rest);
+    text
+}
+
+fn closing_brace(text: &str) -> Option<usize> {
+    let mut depth = 0;
+
+    text.char_indices().find_map(|(at, letter)| {
+        match letter {
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some(at),
+            '}' => depth -= 1,
+            _ => {}
+        }
+
+        None
+    })
+}
+
 pub fn on_line(lua: &mut Lua, info: &FrameInfo) {
     let Some(chunk) = chunk_of(&info.source) else {
         return;
@@ -193,11 +324,16 @@ pub fn on_line(lua: &mut Lua, info: &FrameInfo) {
         return;
     }
 
+    let stop = reach(lua, &chunk, line);
+    let universe = lua.address();
     let mut guard = shared();
 
-    let universe = lua.address();
+    let reason = match stop {
+        Some(_) if active() => Some("breakpoint"),
+        _ => step_reason(&guard, universe, || stack_depth(lua)),
+    };
 
-    let Some(reason) = pause_reason(&guard, &chunk, line, universe, || stack_depth(lua)) else {
+    let Some(reason) = reason else {
         return;
     };
 
@@ -209,6 +345,7 @@ pub fn on_line(lua: &mut Lua, info: &FrameInfo) {
         line,
         depth,
         reason,
+        problem: stop.and_then(|stop| stop.problem),
         universe,
     });
     guard.step = Step::Run;
@@ -782,10 +919,14 @@ fn load_expression(lua: &mut Lua, expression: &str) -> Result<(), String> {
     Err(format!("Failed to compile {expression}"))
 }
 
-fn evaluate(lua: &mut Lua, shared: &mut Shared, frame: c_int, expression: &str) -> Value {
-    if let Err(error) = load_expression(lua, expression) {
-        return json!({ "error": error });
-    }
+/// Leaves the value of `expression`, read with the variables of `frame`, on top of the stack.
+fn run_expression(
+    lua: &mut Lua,
+    frame: c_int,
+    expression: &str,
+    limit: Duration,
+) -> Result<(), String> {
+    load_expression(lua, expression)?;
 
     let function = lua.top();
     lua.new_table();
@@ -799,9 +940,31 @@ fn evaluate(lua: &mut Lua, shared: &mut Shared, frame: c_int, expression: &str) 
     lua.set_metatable(environment);
     lua.set_upvalue(function, 1);
 
-    if !lua.pcall(0, 1) {
-        let message = lua.text(-1).unwrap_or_default();
-        return json!({ "error": message });
+    let started = Instant::now();
+
+    let hook = lua.hook(move |_, _| {
+        if started.elapsed() < limit {
+            Ok(Flow::Continue)
+        } else {
+            Err(format!("stopped after {} ms", limit.as_millis()))
+        }
+    });
+
+    let mask = HookMask {
+        count: INSTRUCTIONS_BETWEEN_CHECKS,
+        lines: false,
+    };
+
+    if lua.under_hook(&hook, mask, |lua| lua.pcall(0, 1)) {
+        Ok(())
+    } else {
+        Err(lua.text(-1).unwrap_or_default())
+    }
+}
+
+fn evaluate(lua: &mut Lua, shared: &mut Shared, frame: c_int, expression: &str) -> Value {
+    if let Err(error) = run_expression(lua, frame, expression, EVALUATE_LIMIT) {
+        return json!({ "error": error });
     }
 
     let (value, kind) = describe(lua, -1);
@@ -872,14 +1035,35 @@ fn set_breakpoints(request: &Value) -> Value {
         return json!({ "error": "chunk is required" });
     };
 
-    let lines: BTreeSet<c_int> = request["lines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_i64)
-        .filter_map(|line| c_int::try_from(line).ok())
-        .collect();
-    let reply = json!({ "lines": lines.iter().collect::<Vec<_>>() });
+    let mut lines = BTreeMap::new();
+    let mut problems = Vec::new();
+
+    for wanted in request["breakpoints"].as_array().into_iter().flatten() {
+        let line = number(wanted, "line");
+
+        match breakpoint(wanted) {
+            Ok(breakpoint) => {
+                lines.insert(line, breakpoint);
+            }
+            Err(error) => problems.push(json!({ "line": line, "error": error })),
+        }
+    }
+
+    for line in request["lines"].as_array().into_iter().flatten() {
+        let is_refused = problems
+            .iter()
+            .any(|problem: &Value| problem["line"] == *line);
+
+        if let Some(line) = line
+            .as_i64()
+            .and_then(|line| c_int::try_from(line).ok())
+            .filter(|_| !is_refused)
+        {
+            lines.entry(line).or_insert_with(Breakpoint::default);
+        }
+    }
+
+    let reply = json!({ "lines": lines.keys().collect::<Vec<_>>(), "problems": problems });
     let mut guard = shared();
 
     if lines.is_empty() {
@@ -891,6 +1075,30 @@ fn set_breakpoints(request: &Value) -> Value {
     reply
 }
 
+fn breakpoint(wanted: &Value) -> Result<Breakpoint, String> {
+    let text = |key: &str| {
+        wanted[key]
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+            .map(str::to_owned)
+    };
+
+    let hits = match text("hitCondition") {
+        Some(hits) => Some(
+            Hits::parse(&hits)
+                .ok_or("write a hit count as a number, or as one after >=, >, < or %")?,
+        ),
+        None => None,
+    };
+
+    Ok(Breakpoint {
+        condition: text("condition"),
+        hits,
+        message: text("logMessage"),
+        count: 0,
+    })
+}
+
 fn state() -> Value {
     match &shared().paused {
         Some(paused) => json!({
@@ -899,6 +1107,7 @@ fn state() -> Value {
             "chunk": paused.chunk,
             "line": paused.line,
             "reason": paused.reason,
+            "problem": paused.problem,
         }),
         None => json!({ "paused": false, "attached": active() }),
     }

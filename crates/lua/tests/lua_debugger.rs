@@ -127,3 +127,117 @@ fn runs_freely_without_breakpoints() {
         "the plugins are not paused"
     );
 }
+
+const LOOP: &[u8] = b"local total = 0
+for index = 1, 6 do
+  total += index
+end
+return total
+";
+
+fn run_loop() -> i64 {
+    let mut sandbox = Sandbox::new(8 << 20, 40, 5000);
+    assert!(sandbox.load(LOOP, b"loop", Mode::Text).is_none());
+    assert!(sandbox.call(0, 1).is_none());
+
+    sandbox.lua().to_integer(-1)
+}
+
+fn value_of(expression: &str) -> Value {
+    command("evaluate", json!({ "frame": 0, "expression": expression }))
+}
+
+/// Runs the loop with one breakpoint, and gives `index` at each stop with what went wrong there.
+fn stops(breakpoint: Value) -> Vec<(String, Option<String>)> {
+    command("attach", json!({}));
+    let reply = command(
+        "breakpoints",
+        json!({ "chunk": "loop", "breakpoints": [breakpoint] }),
+    );
+    assert_eq!(reply["problems"], json!([]));
+    let worker = std::thread::spawn(run_loop);
+    let mut found = Vec::new();
+
+    while !worker.is_finished() {
+        let state = command("state", json!({}));
+
+        if state["paused"] == json!(true) {
+            found.push((
+                value_of("index")["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                state["problem"].as_str().map(str::to_owned),
+            ));
+            command("continue", json!({}));
+        }
+
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    assert_eq!(worker.join().expect("loop"), 21);
+    command("detach", json!({}));
+    found
+}
+
+fn places(found: &[(String, Option<String>)]) -> Vec<&str> {
+    found.iter().map(|(index, _)| index.as_str()).collect()
+}
+
+#[test]
+fn a_breakpoint_can_wait_for_a_condition_and_a_count() {
+    let _debugger = DEBUGGER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let condition = stops(json!({ "line": 3, "condition": "index % 2 == 0 and total > 2" }));
+    assert_eq!(places(&condition), ["4", "6"]);
+    assert!(condition.iter().all(|(_, problem)| problem.is_none()));
+
+    assert_eq!(
+        places(&stops(json!({ "line": 3, "hitCondition": "4" }))),
+        ["4"]
+    );
+    assert_eq!(
+        places(&stops(json!({ "line": 3, "hitCondition": ">= 5" }))),
+        ["5", "6"]
+    );
+    assert_eq!(
+        places(&stops(
+            json!({ "line": 3, "condition": "index > 1", "hitCondition": "% 2" })
+        )),
+        ["3", "5"]
+    );
+    assert_eq!(stops(json!({ "line": 3, "logMessage": "at {index}" })), []);
+}
+
+#[test]
+fn a_condition_that_fails_or_never_ends_stops_and_says_why() {
+    let _debugger = DEBUGGER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    for (condition, problem) in [
+        ("missing.field", "attempt to index"),
+        ("index ==", "Failed to compile"),
+        (
+            "(function() while true do end end)()",
+            "stopped after 50 ms",
+        ),
+    ] {
+        let found = stops(json!({ "line": 3, "condition": condition }));
+        assert_eq!(found.len(), 6, "{condition}");
+        assert!(
+            found
+                .iter()
+                .all(|(_, found)| found.as_ref().is_some_and(|found| found.contains(problem))),
+            "{found:?}"
+        );
+    }
+
+    let reply = command(
+        "breakpoints",
+        json!({ "chunk": "loop", "lines": [3], "breakpoints": [{ "line": 3, "hitCondition": "often" }] }),
+    );
+    assert_eq!(reply["lines"], json!([]));
+    assert_eq!(reply["problems"][0]["line"], 3);
+}
