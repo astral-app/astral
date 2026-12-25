@@ -22,6 +22,7 @@ mod support;
 
 mod addon_archive;
 mod addon_guards;
+mod addon_room;
 mod addon_targets;
 mod arrange;
 mod background_launch;

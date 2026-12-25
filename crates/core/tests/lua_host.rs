@@ -2251,7 +2251,8 @@ fn node_insert(work: &Path) {
     assert!(inserted[3].kind == INSERT_NATIVE && inserted[3].parent == 0);
     assert_eq!(c_text(&inserted[3].native_kind), "ring");
     let props: Value =
-        serde_json::from_str(&c_text(&inserted[3].native_props)).expect("native props");
+        serde_json::from_str(inserted[3].native_props.as_ref().expect("props").text())
+            .expect("native props");
     assert_eq!(props, json!({"on": ["press"], "thickness": 3}));
     assert!(
         inserted[0].kind == INSERT_VIEW

@@ -10,7 +10,7 @@ use super::insert::{
     ABSOLUTE, ALIGN, ANIMATED, AstralInsertNode, BACKGROUND, BOLD, COLOR, COVER, FILL, FILL_HEIGHT,
     FIXED, FONT_SIZE, HEIGHT, INSERT_CAPACITY, INSERT_HSCROLL, INSERT_IMAGE, INSERT_INPUT,
     INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW, JUSTIFY,
-    MARGIN, MUTED, PADDING, RADIUS, ROW, TINT, WIDTH, put_node,
+    MARGIN, MUTED, NativeProps, PADDING, RADIUS, ROW, TINT, WIDTH, put_node,
 };
 
 use super::out::Out;
@@ -205,7 +205,9 @@ fn read_insert(spec: &Value, parent: c_int, nodes: &mut Vec<AstralInsertNode>) {
                 write(&mut node.native_kind, &kind);
 
                 if spec["props"].is_object() {
-                    write(&mut node.native_props, &spec["props"].to_string());
+                    node.native_props = NativeProps::new(spec["props"].clone())
+                        .ok()
+                        .map(std::sync::Arc::new);
                 }
             }
             None => node.kind = INSERT_VIEW,

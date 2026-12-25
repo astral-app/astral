@@ -42,7 +42,7 @@ use crate::wire::decorate::{
 use crate::wire::insert::{
     AstralInsertNode, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_SURFACE_RADIUS, INSERT_FOLLOW_TEXT,
     INSERT_HSCROLL, INSERT_IMAGE, INSERT_INPUT, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER,
-    INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW, InsertMotion,
+    INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW, InsertMotion, NativeProps,
 };
 
 use crate::wire::message_menu::AstralMenuEntry;
@@ -604,7 +604,25 @@ fn valid_native_kind(kind: &str) -> bool {
             .all(|byte| byte.is_ascii_alphabetic() || byte == b'_')
 }
 
-fn read_native(lua: &mut Lua, node: &mut AstralInsertNode) -> bool {
+static NATIVE_PROBLEMS: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+
+fn note_native_problem(plugin: &Plugin, kind: &str, problem: &str) {
+    let is_new = NATIVE_PROBLEMS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert((plugin.identifier().to_owned(), format!("{kind}: {problem}")));
+
+    if is_new {
+        let line = format!(
+            "{}: the {kind} view lacks props: {problem}",
+            plugin.identifier()
+        );
+        crate::support::log::log(crate::support::log::INFO, "plugin", &line);
+        host::developer_log(&line);
+    }
+}
+
+fn read_native(plugin: &Plugin, lua: &mut Lua, node: &mut AstralInsertNode) -> bool {
     let Some(kind) = field_text(lua, "kind").filter(|kind| valid_native_kind(kind)) else {
         return false;
     };
@@ -620,12 +638,18 @@ fn read_native(lua: &mut Lua, node: &mut AstralInsertNode) -> bool {
 
     lua.set_top(-2);
 
-    if let Some(props) = props
-        .filter(serde_json::Value::is_object)
-        .map(|props| props.to_string())
-        && props.len() < node.native_props.len()
-    {
-        write_text(&mut node.native_props, &props);
+    if let Some(props) = props.filter(serde_json::Value::is_object) {
+        match NativeProps::new(props) {
+            Ok(props) => {
+                if !props.dropped().is_empty() {
+                    let names = props.dropped().join(", ");
+                    note_native_problem(plugin, &kind, &format!("{names} nested too deeply"));
+                }
+
+                node.native_props = Some(Arc::new(props));
+            }
+            Err(problem) => note_native_problem(plugin, &kind, &problem),
+        }
     }
 
     true
@@ -681,7 +705,7 @@ fn group_frame(groups: &[InsertGroup], name: &str) -> Option<AstralInsertNode> {
     let mut frame = groups
         .iter()
         .filter(|group| group.name == name)
-        .find_map(|group| group.frame)?;
+        .find_map(|group| group.frame.clone())?;
     frame.parent = -1;
 
     Some(frame)
@@ -711,7 +735,7 @@ fn group_container(groups: &[InsertGroup], name: &str) -> AstralInsertNode {
     let mut container = groups
         .iter()
         .filter(|group| group.name == name)
-        .find_map(|group| group.style)
+        .find_map(|group| group.style.clone())
         .unwrap_or_else(|| {
             let mut plain = AstralInsertNode::empty();
             plain.kind = INSERT_VIEW;
@@ -818,7 +842,7 @@ fn read_insert_node(
         write_text(&mut node.uri, &video);
     }
 
-    if node.kind == INSERT_NATIVE && !read_native(lua, node) {
+    if node.kind == INSERT_NATIVE && !read_native(context.plugin, lua, node) {
         node.kind = INSERT_VIEW;
     }
 

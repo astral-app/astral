@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, VecDeque};
 
 use super::fast_map::{HashMap, HashSet};
 use std::ffi::CString;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use super::abi::{AstralPatchTarget, Callback, current_channel, wire_message_author};
 
@@ -113,7 +113,8 @@ pub const INSERT_NATIVE: c_int = 8;
 pub const INSERT_INPUT: c_int = 9;
 const INPUT_EVENTS: [&[u8]; 2] = [b"changeText", b"submit"];
 const INPUT_PLACEHOLDER_COLOR: u32 = 0xFF94_9BA4;
-const MAX_NATIVE_PROPS: usize = 24;
+const MAX_NATIVE_PROPS: usize = 64;
+const MAX_NATIVE_BYTES: usize = 64 << 10;
 const MAX_NATIVE_DEPTH: u32 = 4;
 const DEFAULT_SLIDER_STEPS: i32 = 100;
 pub const INSERT_CAPACITY: usize = 32;
@@ -197,8 +198,63 @@ impl InsertMotion {
     };
 }
 
+/// The properties a plugin gives one of Discord's own views.
+pub struct NativeProps {
+    text: String,
+    fields: serde_json::Map<String, serde_json::Value>,
+    dropped: Vec<String>,
+}
+
+impl NativeProps {
+    pub fn new(props: serde_json::Value) -> Result<Self, String> {
+        let text = props.to_string();
+
+        let serde_json::Value::Object(mut fields) = props else {
+            return Err("props must be a table with names".into());
+        };
+
+        if text.len() > MAX_NATIVE_BYTES {
+            return Err(format!(
+                "props are larger than {} KiB",
+                MAX_NATIVE_BYTES >> 10
+            ));
+        }
+
+        if fields.len() > MAX_NATIVE_PROPS {
+            return Err(format!("more than {MAX_NATIVE_PROPS} props"));
+        }
+
+        let mut dropped = Vec::new();
+
+        fields.retain(|name, value| {
+            let is_encodable = encodable(value, 0);
+
+            if !is_encodable {
+                dropped.push(name.clone());
+            }
+
+            is_encodable
+        });
+
+        Ok(Self {
+            text,
+            fields,
+            dropped,
+        })
+    }
+
+    /// The names of properties with values Discord's views cannot take.
+    pub fn dropped(&self) -> &[String] {
+        &self.dropped
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
+
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct AstralInsertNode {
     pub kind: c_int,
     pub parent: c_int,
@@ -223,7 +279,7 @@ pub struct AstralInsertNode {
     pub value: f64,
     pub steps: i32,
     pub native_kind: [c_char; 32],
-    pub native_props: [c_char; 1024],
+    pub native_props: Option<Arc<NativeProps>>,
     pub label: [c_char; 128],
     pub placeholder: [c_char; 128],
     pub owner: u32,
@@ -255,7 +311,7 @@ impl AstralInsertNode {
             value: 0.0,
             steps: 0,
             native_kind: [0; 32],
-            native_props: [0; 1024],
+            native_props: None,
             label: [0; 128],
             placeholder: [0; 128],
             owner: 0,
@@ -801,7 +857,7 @@ pub(crate) fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
 
     for (property, value) in native_props(node) {
         out.put16(property);
-        put_native_value(out, &value);
+        put_native_value(out, value);
     }
 
     if node.kind == INSERT_SLIDER {
@@ -992,13 +1048,11 @@ fn property_key(name: &str) -> Option<u16> {
     super::properties::property_named(name)
 }
 
-fn native_props(node: &AstralInsertNode) -> Vec<(u16, serde_json::Value)> {
-    if node.kind != INSERT_NATIVE {
-        return Vec::new();
-    }
-
-    let Ok(serde_json::Value::Object(fields)) =
-        serde_json::from_slice::<serde_json::Value>(text_of(&node.native_props))
+fn native_props(node: &AstralInsertNode) -> Vec<(u16, &serde_json::Value)> {
+    let Some(props) = node
+        .native_props
+        .as_ref()
+        .filter(|_| node.kind == INSERT_NATIVE)
     else {
         return Vec::new();
     };
@@ -1007,13 +1061,11 @@ fn native_props(node: &AstralInsertNode) -> Vec<(u16, serde_json::Value)> {
     let reserved = [properties.accessibility_id, properties.on];
     let styled = |property: u16| styled_property(node, property);
 
-    fields
-        .into_iter()
-        .filter_map(|(name, value)| Some((property_key(&name)?, value)))
-        .filter(|(property, value)| {
-            !reserved.contains(property) && !styled(*property) && encodable(value, 0)
-        })
-        .take(MAX_NATIVE_PROPS)
+    props
+        .fields
+        .iter()
+        .filter_map(|(name, value)| Some((property_key(name)?, value)))
+        .filter(|(property, _)| !reserved.contains(property) && !styled(*property))
         .collect()
 }
 
@@ -1281,7 +1333,7 @@ fn followed(
     nodes
         .iter()
         .map(|node| {
-            let mut node = *node;
+            let mut node = node.clone();
 
             if node.fields & INSERT_FOLLOW_TEXT != 0
                 && let Some(color) = text
@@ -1425,11 +1477,14 @@ impl Fnv {
             &node.uri,
             &node.tap,
             &node.native_kind,
-            &node.native_props,
             &node.label,
             &node.placeholder,
         ] {
             self.text(field);
+        }
+
+        if let Some(props) = &node.native_props {
+            self.bytes(props.text.as_bytes());
         }
 
         self.bytes(&node.color.to_le_bytes());
