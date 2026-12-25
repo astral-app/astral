@@ -139,3 +139,15 @@ fn chatting_members_send_more_than_text() {
 
     assert!(shared.len() >= 4, "{shared:?}");
 }
+
+#[test]
+fn several_pictures_and_a_spoiler_can_be_shared() {
+    let mut world = lounge();
+    let album = share(&mut world, Part::Album, "");
+    let spoiler = share(&mut world, Part::Spoiler, "");
+
+    assert_eq!(album["attachments"].as_array().map(Vec::len), Some(4));
+    assert_ne!(album["attachments"][0]["id"], album["attachments"][1]["id"]);
+    assert_eq!(album["attachments"][0]["is_spoiler"], Value::Null);
+    assert_eq!(spoiler["attachments"][0]["is_spoiler"], json!(true));
+}
