@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use crate::analysis::{Analysis, SymbolKind, Value, analyse};
+use crate::analysis::{Analysis, Symbol, SymbolKind, Value, analyse};
 use crate::infer::{Function, Part, Type, record_fields, type_at};
 use crate::library::{GLOBALS, KEYWORDS, members, methods};
 use crate::{ApiEntry, completions};
 use astral_lint::language::TYPE_NAMES;
-use astral_lint::syntax::concrete::{Node, Token, TokenKind, parse, tokens};
+use astral_lint::syntax::concrete::{Node, Token, TokenKind, Tree, parse, tokens};
 
 const SETTINGS_PREFIX: &str = "astral.settings.";
 const TRANSLATE: &str = "astral.i18n.t";
@@ -404,20 +404,43 @@ fn deepest(node: Node, offset: usize) -> Option<Node> {
         .or(Some(node))
 }
 
-fn locals(text: &str, start: usize, offset: usize) -> Vec<Suggestion> {
-    let tree = parse(text);
-    let root = tree.root_node();
-    let analysis = analyse(text);
+/// The local names of a file with the code that each can be used in.
+pub struct Visible {
+    tree: Tree,
+    analysis: Analysis,
+}
 
-    analysis
-        .symbols
-        .iter()
-        .rev()
-        .filter(|symbol| symbol.definition.end < start)
-        .filter(|symbol| {
-            scope_of(root, symbol.definition.start)
-                .is_some_and(|(from, to)| from <= start && to.is_none_or(|to| offset <= to))
-        })
+impl Visible {
+    pub fn of(text: &str) -> Self {
+        Self {
+            tree: parse(text),
+            analysis: analyse(text),
+        }
+    }
+
+    /// The symbols that can be used from `start` to `offset`, the last one first.
+    fn symbols(&self, start: usize, offset: usize) -> impl Iterator<Item = &Symbol> {
+        self.analysis
+            .symbols
+            .iter()
+            .rev()
+            .filter(move |symbol| symbol.definition.end < start)
+            .filter(move |symbol| {
+                scope_of(self.tree.root_node(), symbol.definition.start)
+                    .is_some_and(|(from, to)| from <= start && to.is_none_or(|to| offset <= to))
+            })
+    }
+
+    pub fn names_at(&self, offset: usize) -> Vec<String> {
+        self.symbols(offset, offset)
+            .map(|symbol| symbol.name.clone())
+            .collect()
+    }
+}
+
+fn locals(text: &str, start: usize, offset: usize) -> Vec<Suggestion> {
+    Visible::of(text)
+        .symbols(start, offset)
         .map(|symbol| {
             let is_function =
                 symbol.kind == SymbolKind::Function || matches!(symbol.value, Value::Function(_));

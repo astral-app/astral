@@ -36,9 +36,6 @@ default-features = false
 [dependencies.astral-phone]
 path = "../phone"
 
-[dependencies.astral-pluto]
-path = "../pluto"
-
 [dependencies.astral-pluto-vm]
 path = "../pluto-vm"
 

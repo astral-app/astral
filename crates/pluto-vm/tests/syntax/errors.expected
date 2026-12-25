@@ -419,6 +419,47 @@
     1 | while a do while b do break 3 end end
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: there are only 2 enclosing loops.
 143	compiles
+144	main.lua:1: '}' expected near 'b'
+    1 | local s = $"{a b}"
+      |                ^ here: this is invalid syntax.
+145	main.lua:1: unexpected symbol near '}'
+    1 | local s = $"{a + }"
+      |                  ^ here: unexpected symbol.
+146	main.lua:1: '}' expected near 'b'
+    1 | local s = $"{a b:.2f}"
+      |                ^ here: this is invalid syntax.
+147	main.lua:1: unexpected symbol near '='
+    1 | local s = $"{a = 1}"
+      |                ^ here: write '==' to compare.
+148	main.lua:1: '}' expected near ')'
+    1 | local s = $"{a)}"
+      |               ^ here: this is invalid syntax.
+149	main.lua:1: ')' expected near '<eof>'
+    1 | local s = $"{f(a}"
+      | ^^^^^^^^^^^^^^^^^^ here: this is invalid syntax.
+150	main.lua:1: a method call before the ':' of a ternary expression needs brackets around it
+    1 | local on, name local a = on ? name:upper() : name
+      |                               ^^^^^^^^^^^^ here: put this in brackets.
+151	main.lua:1: a method call before the ':' of a ternary expression needs brackets around it
+    1 | local on, a, b local c = on ? a:f() : b:g()
+      |                               ^^^^^ here: put this in brackets.
+152	main.lua:1: a method call before the ':' of a ternary expression needs brackets around it
+    1 | local on, a local c = on ? a:f() + 1 : 2
+      |                            ^^^^^^^^^ here: put this in brackets.
+153	main.lua:1: a method call before the ':' of a ternary expression needs brackets around it
+    1 | local on, a f(on ? a:f() : 2)
+      |                    ^^^^^ here: put this in brackets.
+154	main.lua:1: a method call before the ':' of a ternary expression needs brackets around it
+    1 | local on, a f(true ? a:f() : 2)
+      |                      ^^^^^ here: put this in brackets.
+155	main.lua:1: expected an identifier
+    1 | local on, a f(on ? a : g() : 2)
+      |                              ^ here: this needs a name.
+156	main.lua:1: a method call before the ':' of a ternary expression needs brackets around it
+    1 | local on, a, b local c = on ? a:f(on ? 1 : 2) : b.c
+      |                               ^^^^^^^^^^^^^^^ here: put this in brackets.
+157	compiles
+158	compiles
 folder/file.lua:1: unexpected symbol near 'end'
     1 | a = end
       |     ^^^ here: unexpected symbol.
