@@ -1,13 +1,13 @@
 use crate::invite_embed::{self, InviteDetails};
 use crate::linked_roles::{DISCORD_API, USER_AGENT, send_json};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use worker::{Headers, Method, Request, Response, Result, RouteContext, Router, Url};
 
 const INVITE_CHANNEL: &str = "1575508340916625595";
 const INVITE_KEY: &str = "invite:astral";
-const INVITE_MAX_AGE_SECONDS: u64 = 604_800;
-const INVITE_CACHE_SECONDS: u64 = 86_400;
+pub const INVITE_MAX_AGE_SECONDS: u64 = 604_800;
+pub const INVITE_CACHE_SECONDS: u64 = 86_400;
 const INVITE_HOST: &str = "discord.";
 
 #[derive(Deserialize)]
@@ -17,6 +17,11 @@ struct Invite {
 
 pub fn invite_url(code: &str) -> String {
     format!("https://discord.gg/{code}")
+}
+
+/// Asks for an invite of its own, because Discord may otherwise hand back one that is about to expire.
+pub fn invite_request() -> Value {
+    json!({ "max_age": INVITE_MAX_AGE_SECONDS, "max_uses": 0, "unique": true })
 }
 
 fn bot_headers(context: &RouteContext<()>) -> Result<Headers> {
@@ -32,12 +37,11 @@ async fn create_invite(context: &RouteContext<()>) -> Result<String> {
     let headers = bot_headers(context)?;
     headers.set("Content-Type", "application/json")?;
     headers.set("X-Audit-Log-Reason", "astral.llc invite link")?;
-    let body = json!({ "max_age": INVITE_MAX_AGE_SECONDS, "max_uses": 0, "unique": false });
     let invite: Invite = send_json(
         &format!("{DISCORD_API}/channels/{INVITE_CHANNEL}/invites"),
         Method::Post,
         headers,
-        Some(body.to_string()),
+        Some(invite_request().to_string()),
     )
     .await?;
 

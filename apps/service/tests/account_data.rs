@@ -22,6 +22,7 @@ fn the_copy_holds_what_is_stored_and_nothing_that_signs_in() {
             reviews: vec![json!({ "addon_id": "astral.a", "rating": 5 })],
             link: json!({
                 "github_login": "ada",
+                "github_id": 7,
                 "github_token": "gho_secret",
                 "discord": { "access_token": "discord_secret" }
             }),
@@ -33,6 +34,7 @@ fn the_copy_holds_what_is_stored_and_nothing_that_signs_in() {
     assert_eq!(copy["sync"]["document"], json!({ "plugins": {} }));
     assert_eq!(copy["workspace"]["state"], "not json");
     assert_eq!(copy["github_login"], "ada");
+    assert_eq!(copy["github_id"], 7);
     assert_eq!(copy["devices"][0]["device"], "iPhone SE");
     assert_eq!(copy["usage"], json!(null));
     let text = copy.to_string();
