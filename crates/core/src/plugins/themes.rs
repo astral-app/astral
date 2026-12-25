@@ -156,6 +156,7 @@ pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
         "image": background_url(&background, "image"),
         "animation": background_url(&background, "animation"),
         "imageOpacity": number(&background, "opacity"),
+        "living": living(&object(theme, "living")),
         "radius": number(&object(theme, "radius"), "scale"),
         "font": number(&object(theme, "font"), "scale"),
         "tint": color(&text(&tint, "color")),
@@ -165,6 +166,24 @@ pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
         "tokens": token_overrides(&object(theme, "tokens")),
         "elements": element_rules(theme),
         "glass": glass(&object(theme, "glass")),
+    })
+}
+
+fn living(table: &Value) -> Value {
+    let colors: Vec<u32> = table
+        .get("colors")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|entry| entry.as_str().map_or(0, color))
+        .filter(|entry| *entry != 0)
+        .collect();
+
+    json!({
+        "scene": text(table, "scene"),
+        "colors": colors,
+        "speed": number(table, "speed"),
+        "opacity": number(table, "opacity"),
     })
 }
 

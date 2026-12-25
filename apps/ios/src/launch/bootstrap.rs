@@ -40,6 +40,8 @@ unsafe extern "C" {
     static UIApplicationDidEnterBackgroundNotification: &'static NSString;
     static UIApplicationWillResignActiveNotification: &'static NSString;
     static UIAccessibilityReduceMotionStatusDidChangeNotification: &'static NSString;
+    static NSProcessInfoPowerStateDidChangeNotification: &'static NSString;
+    static NSProcessInfoThermalStateDidChangeNotification: &'static NSString;
     fn NSLog(format: &NSString, ...);
     fn nw_path_monitor_create() -> *mut c_void;
     fn nw_path_monitor_set_queue(monitor: *mut c_void, queue: &DispatchQueue);
@@ -380,6 +382,7 @@ fn check_readiness() {
 fn foregrounded() {
     app::mark_visible();
     crate::interface::reduced_motion::read();
+    crate::interface::power_saving::read();
     read_phone_clock();
 
     if app::launch::foregrounded() {
@@ -467,6 +470,16 @@ fn observe_lifecycle() {
         unsafe { UIAccessibilityReduceMotionStatusDidChangeNotification },
         crate::interface::reduced_motion::read,
     );
+
+    for name in unsafe {
+        [
+            NSProcessInfoPowerStateDidChangeNotification,
+            NSProcessInfoThermalStateDidChangeNotification,
+        ]
+    } {
+        observe(&center, name, crate::interface::power_saving::read);
+    }
+
     observe(
         &center,
         unsafe { UIApplicationDidBecomeActiveNotification },

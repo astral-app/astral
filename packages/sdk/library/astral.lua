@@ -2839,22 +2839,22 @@ astral.room = {}
 ---@field from? string on `message`: who sent it
 ---@field data? string on `message`: the text
 ---@field reason? "declined" | "full" | "left" | "unavailable" | "closed" on `close`
----Asks the user, then opens the live room `name` that phones with this plugin and the same invite share. Without `invite` it is a new room; give the `invite` from its `open` event to the people who may join. After `close` the callback is not called again. A room holds 16 members, a plugin 2 rooms; they close when the plugin stops. Members have random names that change with every visit. Messages are sealed on the phone: astral's server passes them on without reading or keeping them. Needs `rooms`; API 0.27.0.
+---Asks the user, then opens the live room `name` that phones with this plugin and the same invite share. Without `invite` it is a new room; give the `invite` from its `open` event to the people who may join. After `close` the callback is not called again. A room holds 16 members, a plugin 2 rooms; they close when the plugin stops. Members have random names that change with every visit. Messages are sealed on the phone: astral's server passes them on without reading or keeping them. Needs `rooms`; API 0.28.0.
 ---@param name string
 ---@param callback fun(event: astral.RoomEvent)
 ---@param invite? string
 ---@return integer room
 function astral.room.join(name, callback, invite) end
----Sends up to 8 KB of text to everyone else in the room. False while the room is not open, or after 80 messages in 10 seconds. Text from messages or the account is refused. API 0.27.0.
+---Sends up to 8 KB of text to everyone else in the room. False while the room is not open, or after 80 messages in 10 seconds. Text from messages or the account is refused. API 0.28.0.
 ---@param room integer
 ---@param text string
 ---@return boolean
 function astral.room.send(room, text) end
----The random names of everyone in the room, yours included. API 0.27.0.
+---The random names of everyone in the room, yours included. API 0.28.0.
 ---@param room integer
 ---@return string[]
 function astral.room.members(room) end
----Leaves a room; its callback then receives `close`. API 0.27.0.
+---Leaves a room; its callback then receives `close`. API 0.28.0.
 ---@param room integer
 ---@return boolean
 function astral.room.leave(room) end
