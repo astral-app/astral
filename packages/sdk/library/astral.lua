@@ -857,7 +857,7 @@ function astral.i18n.t(key, values) end
 function astral.i18n.number(value, options) end
 ---The local date of a Unix timestamp in milliseconds, written for the device's preferred language and its calendar. API 0.5.0.
 ---@param milliseconds integer
----@param options? { length?: "short"|"medium"|"long", time?: boolean } length defaults to medium; time adds hours and minutes
+---@param options? { length?: "short"|"medium"|"long", time?: boolean } length defaults to medium; time adds hours and minutes, with the phone's 12- or 24-hour clock
 ---@return string?
 function astral.i18n.date(milliseconds, options) end
 ---Discord's own translation of `key` (such as `"CROP"`) in the first of the device's preferred languages Discord ships, else British English, with `{name}` placeholders filled from `values`; nil when Discord has no such string. API 0.2.0.
