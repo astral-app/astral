@@ -31,6 +31,7 @@ import {
 	buildAddon,
 	renamedSource,
 	type AddonContent,
+	type AddonFile,
 	type BuildOptions,
 	type BuiltAddon,
 	type PartContents,
@@ -39,10 +40,19 @@ import { projectArchive, readImport, type ImportedAddon, type PackedAddon } from
 import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
 import { History, versionText, type VersionContent } from './history';
-import { erasePackFiles, readPackFiles, writePackFiles } from './pack-store';
+import { erasePackFiles, hearPackFiles, readPackFiles, writePackFiles } from './pack-store';
 import { MAIN_FILE, pathProblem, pluginFiles } from './plugin-files';
-import { kindOf, Projects, type NewAddon, type OpenAddon, type SavedAddon } from './projects';
+import {
+	kindOf,
+	Projects,
+	type CloudState,
+	type NewAddon,
+	type OpenAddon,
+	type Replaced,
+	type SavedAddon,
+} from './projects';
 import { loadRemix, takeRemixId } from './remix';
+import { onTabNews, type TabNews } from './tabs';
 
 const BLANK_PLUGIN = `astral.toasts.success("Hello", { content = "My plugin is running." })\n`;
 const SIDEBAR_KEY = 'astral.playground.sidebar';
@@ -111,7 +121,7 @@ export function editorDisk(title: string): string {
 export class Workspace {
 	readonly projects = new Projects();
 	readonly dialogs = new Dialogs();
-	readonly cloud = new Cloud(this.projects);
+	readonly cloud = new Cloud(this.projects, (state) => this.takeAccount(state));
 	readonly history = new History();
 	private readonly sidebarSignal = createSignal(readSidebar());
 	private readonly draftSignal = createSignal<string | null>(null);
@@ -119,6 +129,7 @@ export class Workspace {
 	private readonly creatingSignal = createSignal<NewAddonRequest | null>(null);
 	private savedSignature = '';
 	private savedFiles = '';
+	private savedFileCount = 0;
 	private opening = 0;
 	private ranPlugin = false;
 	private pendingSave?: ReturnType<typeof setTimeout>;
@@ -206,7 +217,11 @@ export class Workspace {
 	async start() {
 		addEventListener('pagehide', () => this.saveNow());
 		addEventListener('blur', () => this.saveNow());
-		await Promise.all([this.projects.load(), this.history.load()]);
+
+		const loaded = Promise.all([this.projects.load(), this.history.load()]);
+
+		onTabNews((news) => void loaded.then(() => this.hear(news)));
+		await loaded;
 		this.adoptOldTheme();
 		void this.cloud.start();
 
@@ -215,6 +230,82 @@ export class Workspace {
 		} finally {
 			this.ready = true;
 		}
+	}
+
+	/**
+	 * Merges the account's copy of the projects into the ones here.
+	 * @param state The account's copy.
+	 */
+	takeAccount(state: CloudState): Promise<void> {
+		return this.takeIn(() => this.projects.adopt(state));
+	}
+
+	private async hear(news: TabNews) {
+		hearPackFiles(news);
+		this.history.hear(news);
+
+		if (news.change?.kind === 'projects') {
+			await this.takeIn(() => this.projects.hear(news));
+		}
+	}
+
+	/**
+	 * Merges projects from the account or another tab, then shows the open addon as it is after that.
+	 * The editor's unsaved edits are saved first, so they count as the newest.
+	 */
+	private async takeIn(merge: () => Replaced[]): Promise<void> {
+		const open = this.projects.current;
+		const files = open ? await this.filesOf(open) : [];
+
+		if (this.projects.current?.id !== open?.id) {
+			return this.takeIn(merge);
+		}
+
+		this.saveNow();
+
+		const title = this.title;
+		const before = this.projects.current?.updated;
+		const phone = this.wornVersions();
+
+		for (const { addon, unseen } of merge()) {
+			this.history.rescue(addon.id, addon, unseen);
+		}
+
+		const after = this.projects.current;
+
+		if (open && !after) {
+			this.keepLostParts();
+			this.draft = title;
+		} else if (after && after.updated !== before && this.ready) {
+			this.showNewer(after, files);
+		}
+
+		if (this.wornVersions() !== phone) {
+			await this.dress(this.opening);
+		}
+	}
+
+	private showNewer(addon: SavedAddon, files: AddonFile[]) {
+		const kind = kindOf(addon);
+
+		if (isVisual(kind)) {
+			this.studio.wear(kind, { ...addon, files });
+			flush();
+		} else {
+			this.session.takeNewer(addon.source, addon.modules, addon.positions);
+		}
+
+		this.markSaved();
+	}
+
+	private wornVersions(): string {
+		const parts = this.shownParts();
+
+		return PART_KINDS.map((kind) => {
+			const addon = this.projects.addon(parts[kind]?.id) ?? this.projects.wornAddon(kind);
+
+			return addon ? `${addon.id}@${addon.updated}` : '';
+		}).join();
 	}
 
 	private async showFirst() {
@@ -312,15 +403,11 @@ export class Workspace {
 
 	private async show(open: OpenAddon) {
 		const turn = (this.opening += 1);
+		const saved = this.projects.find(open);
+		const files = saved ? await this.filesOf(saved) : [];
 		const addon = this.projects.find(open);
 
-		if (!addon) {
-			return;
-		}
-
-		const files = await this.filesOf(addon);
-
-		if (turn !== this.opening) {
+		if (!addon || turn !== this.opening) {
 			return;
 		}
 
@@ -414,12 +501,21 @@ export class Workspace {
 	}
 
 	private async filesOf(addon: SavedAddon) {
-		return addon.files ? readPackFiles(addon.id) : [];
+		return kindOf(addon).endsWith('-pack') ? readPackFiles(addon.id) : [];
 	}
 
 	private markSaved() {
 		this.savedSignature = this.signature;
 		this.savedFiles = this.fileSignature();
+		this.savedFileCount = this.content().files.length;
+		this.ready = true;
+	}
+
+	/** How many files the open addon has once its files here are saved, those kept in other browsers included. */
+	private fileCount(here: number): number {
+		const saved = this.projects.current?.files ?? 0;
+
+		return Math.max(here, saved + here - this.savedFileCount);
 	}
 
 	private fileSignature(): string {
@@ -579,12 +675,11 @@ export class Workspace {
 
 		const content = this.content();
 
-		this.projects.save(open, { ...content, files: content.files.length });
-
 		if (this.fileSignature() !== this.savedFiles) {
 			writePackFiles(open.addon, content.files);
 		}
 
+		this.projects.save(open, { ...content, files: this.fileCount(content.files.length) });
 		this.history.record(open.addon, content);
 		this.markSaved();
 	}
@@ -761,7 +856,7 @@ export class Workspace {
 		this.projects.save(open, {
 			...restored,
 			name: this.title,
-			files: content.files.length,
+			files: this.fileCount(content.files.length),
 		});
 		this.history.record(open.addon, restored, true);
 		this.markSaved();

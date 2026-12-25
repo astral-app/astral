@@ -29,8 +29,9 @@ fn sync_modules(taps: &[Tap]) {
     host_taps::set_events(numbers(true));
 }
 
-fn deliver(call: Value) {
-    crate::support::executor::spawn(move || {
+fn deliver(mut call: Value) {
+    crate::support::executor::spawn_in_order("taps".to_owned(), move || {
+        super::login_text::mask(&mut call["arguments"]);
         let module = call["module"].as_str().unwrap_or_default().to_owned();
         let requests: Vec<u64> = TAPS
             .lock()
@@ -52,12 +53,16 @@ fn deliver(call: Value) {
     });
 }
 
+fn is_known(module: &str) -> bool {
+    host_taps::is_event(module) || host_taps::module_number(module).is_some()
+}
+
 pub fn tap(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::EventsGateway)?;
     let module = lua.check_text(1)?;
     lua.check_type(2, crate::api::Type::Function)?;
 
-    if host_taps::is_event(&module) && host_taps::is_withheld(&module) {
+    if host_taps::is_withheld(&module) && is_known(&module) {
         return Err(format!(
             "astral.events.tap: '{module}' can carry sign-in, payment or private data and is withheld"
         ));

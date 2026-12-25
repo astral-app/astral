@@ -438,6 +438,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             &crate::device::newest_deb()?,
             &[(built.clone(), false)],
             "",
+            None,
         )?;
         built
     };
