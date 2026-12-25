@@ -85,8 +85,31 @@ local FRACTIONS = { ["½"] = 0.5, ["¼"] = 0.25, ["¾"] = 0.75, ["⅓"] = 1 / 3,
 
 local NBSP = "\u{A0}"
 
-local fn word_byte(byte)
-	return byte != nil and (byte >= 0x80 or string.char(byte):match("[%w_]") != nil)
+local LETTERS_END = 0x530
+local SUPERSCRIPTS_START, SUPERSCRIPTS_END = 0x2070, 0x209F
+local SPACE_OR_QUOTE = { [0xA0] = true, [0xAB] = true, [0xBB] = true }
+local CHARACTER = "[\x01-\x7F\xC2-\xF4][\x80-\xBF]*"
+
+local fn joins_words(character)
+	local valid, code = pcall(utf8.codepoint, character or "")
+	if not valid or not code then
+		return false
+	end
+	if code < 0x80 then
+		return character:match("[%w_]") != nil
+	end
+	if code < LETTERS_END then
+		return not SPACE_OR_QUOTE[code]
+	end
+	return code >= SUPERSCRIPTS_START and code <= SUPERSCRIPTS_END
+end
+
+local fn word_before(text, position)
+	return joins_words(text:sub(math.max(1, position - 4), position - 1):match(CHARACTER .. "$"))
+end
+
+local fn word_at(text, position)
+	return joins_words(text:match("^" .. CHARACTER, position))
 end
 
 fn M.system_for(languages)
@@ -107,9 +130,8 @@ local fn unit_at(text, position, spaced)
 		local placed = spacing == nil or (spacing == "spaced") == spaced
 		local shouted_gram = written == "g" and text:sub(position, position) == "G"
 		if placed and rest:sub(1, #written) == written and not shouted_gram then
-			local after = text:byte(position + #written)
 			local degree = not written:sub(1, 1):match("%a")
-			if degree or not word_byte(after) then
+			if degree or not word_at(text, position + #written) then
 				return key, position + #written - 1
 			end
 		end
@@ -162,8 +184,7 @@ local fn extend_fraction(text, quantity)
 	end
 	for glyph, value in pairs(FRACTIONS) do
 		if text:sub(finish + 1, finish + #glyph) == glyph then
-			quantity.value = (tonumber(quantity.token) or 0) + value
-			return quantity.token .. glyph
+			return quantity.token .. glyph, (tonumber(quantity.token) or 0) + value
 		end
 	end
 	return quantity.token
@@ -175,7 +196,7 @@ local fn heights(text)
 	local found = {}
 	for _, pattern in ipairs(COMPOUND_HEIGHTS) do
 		for start, feet, inches, after in text:gmatch(pattern) do
-			if not word_byte(text:byte(start - 1)) and tonumber(inches) < 12 then
+			if not word_before(text, start) and tonumber(inches) < 12 then
 				found[#found + 1] = {
 					start = start,
 					finish = after - 1,
@@ -197,28 +218,101 @@ local fn covered(ranges, position)
 	return false
 end
 
+local fn value_of(text, quantity)
+	if quantity.value then
+		return quantity.value, quantity.start + #quantity.token
+	end
+	local token, value = extend_fraction(text, quantity)
+	return value or number_value(token), quantity.start + #token
+end
+
+local RANGE_WORDS = { "^ ?%- ?()", "^ ?– ?()", "^ ?— ?()", "^ ?~ ?()", "^ ?〜 ?()", "^ ?～ ?()", "^ to ()" }
+
+local fn after_range_word(text, position)
+	for _, word in ipairs(RANGE_WORDS) do
+		local after = text:match(word, position)
+		if after then
+			return after
+		end
+	end
+	return nil
+end
+
+local fn quantity_at(found, position)
+	for _, quantity in ipairs(found) do
+		if quantity.start == position then
+			return quantity
+		end
+	end
+	return nil
+end
+
+local fn range_end(text, found, low, position)
+	local start = after_range_word(text, position)
+	local quantity = start and quantity_at(found, start)
+	if not quantity and start and text:sub(start - 1, start - 1) == "-" then
+		local signed = quantity_at(found, start - 1)
+		quantity = signed and { start = start, token = signed.token:sub(2) }
+	end
+	if not quantity then
+		return nil
+	end
+	local high, after = value_of(text, quantity)
+	if not high or high <= low then
+		return nil
+	end
+	return high, after
+end
+
+local fn unit_after(text, position)
+	local spaced = text:sub(position, position) == " " and 1 or text:sub(position, position + 1) == NBSP and 2 or 0
+	return unit_at(text, position + spaced, spaced > 0)
+end
+
+local fn without_dash(quantity)
+	return { start = quantity.start + 1, token = quantity.token:sub(2) }
+end
+
+local fn measure_at(text, found, quantity)
+	local value, after = value_of(text, quantity)
+	if not value then
+		return nil
+	end
+	local unit, finish = unit_after(text, after)
+	local high
+	if not unit then
+		high, after = range_end(text, found, value, after)
+		if high then
+			unit, finish = unit_after(text, after)
+		end
+	end
+	if not unit or (value < 0 and UNITS[unit].kind != "temperature") then
+		return nil
+	end
+	return { start = quantity.start, finish = finish, value = value, high = high, unit = unit }
+end
+
 fn M.find(text)
 	local compound = heights(text)
 	local measures, resume = {}, 1
 	for _, height in ipairs(compound) do
 		measures[#measures + 1] = height
 	end
-	for _, quantity in ipairs(quantities(text)) do
+	local found = quantities(text)
+	for _, quantity in ipairs(found) do
+		local follows_measure = quantity.start == resume and resume > 1
+		if follows_measure and quantity.token:sub(1, 1) == "-" then
+			quantity = without_dash(quantity)
+		end
 		if
 			quantity.start >= resume
 			and not covered(compound, quantity.start)
-			and not word_byte(text:byte(quantity.start - 1))
+			and (follows_measure or not word_before(text, quantity.start))
 		then
-			local token = quantity.value and quantity.token or extend_fraction(text, quantity)
-			local value = quantity.value or number_value(token)
-			local unit_start = quantity.start + #token
-			local spaced = text:sub(unit_start, unit_start) == " " and 1
-				or text:sub(unit_start, unit_start + 1) == NBSP and 2
-				or 0
-			local unit, finish = unit_at(text, unit_start + spaced, spaced > 0)
-			if value and unit and (value >= 0 or UNITS[unit].kind == "temperature") then
-				measures[#measures + 1] = { start = quantity.start, finish = finish, value = value, unit = unit }
-				resume = finish + 1
+			local measure = measure_at(text, found, quantity)
+			if measure then
+				measures[#measures + 1] = measure
+				resume = measure.finish + 1
 			end
 		end
 	end
@@ -226,9 +320,13 @@ fn M.find(text)
 	return measures
 end
 
-local fn rounded(value, comma)
+local fn decimals_for(value)
 	local size = math.abs(value)
-	local decimals = size >= 100 and 0 or size >= 10 and 1 or 2
+	return size >= 100 and 0 or size >= 10 and 1 or 2
+end
+
+local fn rounded(value, comma, decimals)
+	decimals = decimals or decimals_for(value)
 	local text = string.format("%." .. decimals .. "f", value)
 	if decimals > 0 then
 		text = text:gsub("0+$", ""):gsub("%.$", "")
@@ -239,13 +337,25 @@ local fn rounded(value, comma)
 	return comma and (text:gsub("%.", ",")) or text
 end
 
-local fn with_unit(value, unit, comma)
+local fn numbers(low, high, comma)
+	if not high then
+		return rounded(low, comma)
+	end
+	local decimals = decimals_for(high)
+	local first, second = rounded(low, comma, decimals), rounded(high, comma, decimals)
+	if first == "0" or first == second then
+		first = rounded(low, comma)
+	end
+	return first == second and first or $"{first}–{second}"
+end
+
+local fn with_unit(low, high, unit, comma)
 	local symbol = SYMBOLS[unit]
-	if unit == "cup" and math.abs(value - 1) < 0.005 then
+	if unit == "cup" and not high and math.abs(low - 1) < 0.005 then
 		symbol = "cup"
 	end
 	local joiner = (unit == "c" or unit == "f") and "" or NBSP
-	return rounded(value, comma) .. joiner .. symbol
+	return numbers(low, high, comma) .. joiner .. symbol
 end
 
 local fn feet_and_inches(meters)
@@ -258,23 +368,32 @@ local fn temperature(value, from)
 	return from == "c" and value * 9 / 5 + 32 or (value - 32) * 5 / 9
 end
 
+local fn converted_length(low, high)
+	local shortest = feet_and_inches(low)
+	local longest = high and feet_and_inches(high)
+	return longest and longest != shortest and $"{shortest} – {longest}" or shortest
+end
+
 fn M.convert(measure, system, comma)
 	local unit = UNITS[measure.unit]
 	if unit.system == system then
 		return nil
 	end
+	local low, high = measure.value, measure.high
 	if unit.kind == "temperature" then
 		local target = system == "us" and "f" or "c"
-		return with_unit(temperature(measure.value, measure.unit), target, comma)
+		return with_unit(temperature(low, measure.unit), high and temperature(high, measure.unit), target, comma)
 	end
-	local base = measure.value * unit.factor
-	if unit.kind == "length" and system == "us" and base >= 0.3048 and base < 3.048 then
-		return feet_and_inches(base)
+	low, high = low * unit.factor, high and high * unit.factor
+	local largest = high or low
+	if unit.kind == "length" and system == "us" and low >= 0.3048 and largest < 3.048 then
+		return converted_length(low, high)
 	end
 	for _, step in ipairs(LADDERS[unit.kind][system]) do
 		local limit, target = step[1], step[2]
-		if base < limit then
-			return with_unit(base / UNITS[target].factor, target, comma)
+		if largest < limit then
+			local factor = UNITS[target].factor
+			return with_unit(low / factor, high and high / factor, target, comma)
 		end
 	end
 	return nil
