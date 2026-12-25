@@ -1,4 +1,4 @@
-local values, patchers, changes, gateway, refreshes = {}, {}, {}, nil, 0
+local values, patchers, changes, gateway, redraws = {}, {}, {}, nil, {}
 
 astral = {
 	cache = {
@@ -39,8 +39,8 @@ astral = {
 		patch = fn(selector, func)
 			patchers[selector.source .. (selector.path or "")] = func
 		end,
-		refresh = fn()
-			refreshes += 1
+		refresh = fn(target)
+			redraws[#redraws + 1] = target?.user or "everything"
 		end,
 	},
 }
@@ -61,7 +61,7 @@ gateway({
 		},
 	},
 })
-assert(refreshes == 1)
+assert(#redraws == 1 and redraws[1] == "everything")
 assert(ring({ key = "1/hash.webp" }).border_color == 0xFFF23F43)
 assert(ring({ key = "2/hash.webp" }).border_width == 2)
 assert(ring({ key = "2/hash.webp" }).no_holes == true)
@@ -71,6 +71,17 @@ assert(ring({ key = "3/hash.webp" }).border_color == 0xFF80848E)
 
 gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "2" }, status = "online", activities = { { type = 1 } } } })
 assert(ring({ key = "2/hash.webp" }).border_color == 0xFF593695)
+assert(#redraws == 2 and redraws[2] == "2")
+for index = 1, 20 do
+	gateway({
+		type = astral.DispatchType.PresenceUpdate,
+		data = { user = { id = "2" }, status = "online", activities = { { type = 1, name = $"song {index}" } } },
+	})
+end
+gateway({ type = astral.DispatchType.SessionsReplace, data = { { session_id = "all", status = "dnd" } } })
+assert(#redraws == 2, "a song change redraws nobody")
+gateway({ type = astral.DispatchType.SessionsReplace, data = { { session_id = "all", status = "idle" } } })
+assert(#redraws == 3 and redraws[3] == "1")
 assert(members({ key = "9/users/2/avatars/hash.webp" }).border_color == 0xFF593695)
 assert(ring({ key = "4/hash.webp" }) == nil)
 
@@ -79,5 +90,5 @@ values.keepDot = true
 assert(dot({}) == nil)
 assert(ring({ key = "2/hash.webp" }).no_holes == false)
 changes.thickness()
-assert(refreshes == 3)
+assert(redraws[#redraws] == "everything")
 print("better-status-indicators ok")

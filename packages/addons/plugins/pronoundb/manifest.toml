@@ -1,7 +1,7 @@
 id = "astral.pronoundb"
 name = "PronounDB"
 description = "Adds pronouns to user messages using PronounDB."
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.18.0"
 icon = "UserCircleIcon"
 main = "main.lua"

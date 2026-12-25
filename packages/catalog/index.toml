@@ -583,7 +583,7 @@ permissions = ["events.gateway", "events.lifecycle", "ui.notifications", "backgr
 [[plugins]]
 id = "astral.preview-message"
 name = "Preview Message"
-version = "0.0.14"
+version = "0.0.15"
 min_api_version = "0.22.0"
 description = "Preview a message before sending it."
 icon = "ChatDotsIcon"
@@ -659,7 +659,7 @@ permissions = [
 [[plugins]]
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
-version = "0.0.19"
+version = "0.0.20"
 min_api_version = "0.26.0"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
@@ -803,7 +803,7 @@ permissions = ["network", "net.discord", "ui.images"]
 [[plugins]]
 id = "astral.pronoundb"
 name = "PronounDB"
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.18.0"
 description = "Adds pronouns to user messages using PronounDB."
 icon = "UserCircleIcon"
@@ -875,7 +875,7 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.2.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
@@ -1572,7 +1572,7 @@ permissions = ["discord.guilds", "ui.composer"]
 [[plugins]]
 id = "astral.more-user-tags"
 name = "More User Tags"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.2.0"
 description = "Adds tags for webhooks and moderative roles."
 permissions = [
@@ -2068,7 +2068,7 @@ permissions = ["media.picker", "ui.insert"]
 [[plugins]]
 id = "astral.shiki-codeblocks"
 name = "Shiki Codeblocks"
-version = "0.0.7"
+version = "0.0.8"
 description = "Highlights code blocks with VS Code-style syntax colors."
 icon = "TextIcon"
 permissions = [
@@ -2123,7 +2123,7 @@ permissions = ["ui.insert", "ui.navigate", "ui.patch", "ui.toasts"]
 [[plugins]]
 id = "astral.character-counter"
 name = "Character Counter"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.2.0"
 description = "Shows the current message length and Discord's character limit in the composer."
 icon = "TextIcon"
@@ -2179,7 +2179,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.20.0"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages."
 icon = "LaptopPhoneIcon"
@@ -2489,7 +2489,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.better-status-indicators"
 name = "Better Status Indicators"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.20.0"
 description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
 icon = "UserPlusIcon"
@@ -2790,7 +2790,7 @@ permissions = ["net.discord", "ui.toasts", "ui.composer", "messages.local", "dis
 [[plugins]]
 id = "astral.no-pending-count"
 name = "No Pending Count"
-version = "0.1.4"
+version = "0.1.5"
 min_api_version = "0.2.0"
 description = "Hides the red counts for incoming friend requests and message requests."
 icon = "BellIcon"

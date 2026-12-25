@@ -40,7 +40,8 @@ astral = {
 		decorate = fn(_, func)
 			decorator = func
 		end,
-		refresh = fn()
+		refresh = fn(target)
+			assert(target.user == "1")
 			refresh_count += 1
 		end,
 	},
@@ -65,6 +66,7 @@ astral = {
 		end,
 	},
 	discord = {
+		me = || -> "1",
 		permission = {
 			KICK_MEMBERS = 2,
 			BAN_MEMBERS = 4,
