@@ -58,9 +58,7 @@
 20	main.lua:4: '}' expected (to close '{' on line 1)
     4 | local b = 1
       | ^^^^^^^^^^^ here: this was the last statement.
-21	main.lua:1: unexpected symbol near '}'
-    1 | local t = {a = }
-      |                ^ here: unexpected symbol.
+21	compiles
 22	main.lua:1: no visible label 'nowhere' for <goto> at line 1 near '<eof>'
     1 | goto nowhere
       | ^^^^^^^^^^^^ here

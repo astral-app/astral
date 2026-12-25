@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use astral_lint::syntax::concrete::parse;
 use regex::Regex;
 
 use crate::ApiEntry;
-use crate::analysis::{Analysis, FieldUse, Span, SymbolKind, analyse};
+use crate::analysis::{Analysis, FieldUse, Shorthand, Span, SymbolKind, analyse};
+use crate::infer::infer;
 
 use crate::workspace::{
     Files, SETTINGS, locale_files, lua_files, module_file, toml_key, toml_string_value,
@@ -16,11 +18,25 @@ const TRANSLATE: &str = "astral.i18n.t";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     Local(usize),
-    Field { module: PathBuf, field: String },
+    Field {
+        module: PathBuf,
+        field: String,
+    },
     Astral(String),
     Module(PathBuf),
     Setting(String),
     Text(String),
+    /// A field of a record that the open file declares.
+    RecordField {
+        record: String,
+        field: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub span: Span,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,6 +123,26 @@ pub fn target_at(context: &Context, analysis: &Analysis, offset: usize) -> Optio
         }
     }
 
+    if let Some((_, parameter)) = analysis
+        .named_arguments()
+        .find(|(name, _)| name.contains(offset))
+    {
+        return Some(Target::Local(parameter));
+    }
+
+    let is_shorthand = analysis
+        .shorthands
+        .iter()
+        .any(|(name, _)| name.contains(offset));
+
+    if is_shorthand && let Some(symbol) = analysis.symbol_at(offset) {
+        return Some(Target::Local(symbol));
+    }
+
+    if let Some(target) = record_field_at(context.text, offset) {
+        return Some(target);
+    }
+
     if let Some(field) = analysis.field_at(offset)
         && let Some(table) = field.table
     {
@@ -144,6 +180,72 @@ pub fn target_at(context: &Context, analysis: &Analysis, offset: usize) -> Optio
         .then_some(Target::Astral(path))
 }
 
+fn record_field_at(source: &str, offset: usize) -> Option<Target> {
+    if !source.contains("record") {
+        return None;
+    }
+
+    let used = infer(source)
+        .record_fields
+        .into_iter()
+        .find(|used| used.span.contains(offset))
+        .map(|used| (used.span, used.record));
+    let (span, record) = used.or_else(|| {
+        declared_fields(source)
+            .into_iter()
+            .find(|(span, _)| span.contains(offset))
+    })?;
+
+    Some(Target::RecordField {
+        record,
+        field: source[span.start..span.end].to_owned(),
+    })
+}
+
+/// The fields in the declarations of records, each with the name of its record.
+fn declared_fields(source: &str) -> Vec<(Span, String)> {
+    let tree = parse(source);
+    let mut found = Vec::new();
+    let mut waiting = vec![tree.root_node()];
+
+    while let Some(node) = waiting.pop() {
+        if node.kind() == "record_declaration"
+            && let Some(record) = node.child_by_field_name("name")
+        {
+            let record = &source[record.start_byte()..record.end_byte()];
+
+            found.extend(
+                node.children_by_field_name("field")
+                    .into_iter()
+                    .filter_map(|field| field.child_by_field_name("name"))
+                    .map(|name| (span(name.start_byte(), name.end_byte()), record.to_owned())),
+            );
+        }
+
+        waiting.extend(node.named_children());
+    }
+
+    found
+}
+
+/// Where a record names its field, the declaration first.
+fn record_spans(source: &str, record: &str, field: &str) -> Vec<Span> {
+    let is_named = |span: &Span| &source[span.start..span.end] == field;
+    let used = infer(source)
+        .record_fields
+        .into_iter()
+        .filter(|used| used.record == record)
+        .map(|used| used.span);
+
+    declared_fields(source)
+        .into_iter()
+        .filter(|(_, declared)| declared == record)
+        .map(|(span, _)| span)
+        .chain(used)
+        .filter(is_named)
+        .collect()
+}
+
 pub fn definition(context: &Context, analysis: &Analysis, target: &Target) -> Vec<Location> {
     let found = match target {
         Target::Local(symbol) => analysis.symbols.get(*symbol).map(|symbol| Location {
@@ -158,6 +260,13 @@ pub fn definition(context: &Context, analysis: &Analysis, target: &Target) -> Ve
         }),
         Target::Setting(key) => setting_spans(context, key).into_iter().next(),
         Target::Text(key) => text_spans(context, key).into_iter().next(),
+        Target::RecordField { record, field } => record_spans(context.text, record, field)
+            .into_iter()
+            .next()
+            .map(|span| Location {
+                path: context.path.clone(),
+                span,
+            }),
     };
 
     found.into_iter().collect()
@@ -254,6 +363,12 @@ pub fn references(
         Target::Local(symbol) => analysis
             .occurrences(*symbol)
             .into_iter()
+            .chain(
+                analysis
+                    .named_arguments()
+                    .filter(|(_, parameter)| parameter == symbol)
+                    .map(|(name, _)| name),
+            )
             .enumerate()
             .filter(|(index, _)| include_declaration || *index > 0)
             .map(|(_, span)| Location {
@@ -264,6 +379,15 @@ pub fn references(
         Target::Field { module, field } => {
             field_references(context, module, field, include_declaration)
         }
+        Target::RecordField { record, field } => record_spans(context.text, record, field)
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| include_declaration || *index > 0)
+            .map(|(_, span)| Location {
+                path: context.path.clone(),
+                span,
+            })
+            .collect(),
         Target::Astral(path) => astral_references(context, path),
         Target::Module(module) => key_references(context, |_, call, key| {
             call.path == "require" && context.module(key).as_ref() == Some(module)
@@ -436,7 +560,11 @@ pub fn valid_identifier(name: &str) -> bool {
 pub fn renamable(target: &Target) -> bool {
     matches!(
         target,
-        Target::Local(_) | Target::Field { .. } | Target::Setting(_) | Target::Text(_)
+        Target::Local(_)
+            | Target::Field { .. }
+            | Target::RecordField { .. }
+            | Target::Setting(_)
+            | Target::Text(_)
     )
 }
 
@@ -445,15 +573,17 @@ pub fn rename(
     analysis: &Analysis,
     target: &Target,
     name: &str,
-) -> Result<BTreeMap<PathBuf, Vec<Span>>, String> {
+) -> Result<BTreeMap<PathBuf, Vec<Edit>>, String> {
     let valid = match target {
-        Target::Local(_) | Target::Field { .. } => valid_identifier(name),
+        Target::Local(_) | Target::Field { .. } | Target::RecordField { .. } => {
+            valid_identifier(name)
+        }
         Target::Setting(_) | Target::Text(_) => {
             !name.is_empty() && !name.contains(['"', '\n', '\\'])
         }
         _ => {
             return Err(
-                "only locals, module fields, setting keys and text keys can be renamed".into(),
+                "only locals, module fields, record fields, setting keys and text keys can be renamed".into(),
             );
         }
     };
@@ -468,11 +598,58 @@ pub fn rename(
         return Err("a case takes this name from the table's field, so it can't be renamed".into());
     }
 
-    let mut edits: BTreeMap<PathBuf, Vec<Span>> = BTreeMap::new();
+    let mut spans: BTreeMap<PathBuf, Vec<Span>> = BTreeMap::new();
 
     for location in references(context, analysis, target, true) {
-        edits.entry(location.path).or_default().push(location.span);
+        spans.entry(location.path).or_default().push(location.span);
     }
 
-    Ok(edits)
+    let is_variable = matches!(target, Target::Local(_));
+
+    Ok(spans
+        .into_iter()
+        .map(|(path, spans)| {
+            let edits = match context.analysed(&path) {
+                Some((text, analysis)) => spans
+                    .into_iter()
+                    .map(|span| renamed(&text, &analysis, span, name, is_variable))
+                    .collect(),
+                None => spans.into_iter().map(|span| plain(span, name)).collect(),
+            };
+
+            (path, edits)
+        })
+        .collect())
+}
+
+fn plain(span: Span, name: &str) -> Edit {
+    Edit {
+        span,
+        text: name.to_owned(),
+    }
+}
+
+/// A name written once for a field and a variable is written out, so that only one of them changes.
+fn renamed(text: &str, analysis: &Analysis, name: Span, new: &str, is_variable: bool) -> Edit {
+    let Some(shorthand) = analysis.shorthand_at(name) else {
+        return plain(name, new);
+    };
+
+    let old = &text[name.start..name.end];
+
+    let (span, field_first) = match shorthand {
+        Shorthand::Field(whole) => (whole, true),
+        Shorthand::Binding => (name, false),
+    };
+
+    let (left, right) = if is_variable == field_first {
+        (old, new)
+    } else {
+        (new, old)
+    };
+
+    Edit {
+        span,
+        text: format!("{left} = {right}"),
+    }
 }

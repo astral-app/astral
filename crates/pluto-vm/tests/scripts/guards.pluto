@@ -1,0 +1,58 @@
+local users = { ann = { name = "Ann" }, bob = false }
+local function find(id) return users[id] end
+
+local function greet(id)
+	local user = find(id) else return "nobody" end
+	return user and "hello " .. user.name or "false stays"
+end
+print(greet("ann"), greet("bob"), greet("cid"))
+
+local function several(id)
+	local user, extra = find(id), nil else
+		local text = "missing " .. id
+		return text, user
+	end
+	return user.name, extra
+end
+print(several("ann"))
+print(several("cid"))
+
+for _, id in { "cid", "ann", "cid", "ann" } do
+	local user = find(id) else continue end
+	print("in the loop", user.name)
+	break
+end
+
+local function raises(id)
+	local user = find(id) else error("no user " .. id, 0) end
+	return user.name
+end
+print(pcall(raises, "cid"))
+print(pcall(raises, "ann"))
+
+local function in_branch(id)
+	if id ~= nil then
+		local user = find(id) else return "none in the branch" end
+		return user.name
+	end
+	return "no id"
+end
+print(in_branch("cid"), in_branch("ann"), in_branch())
+
+local function captured(id)
+	local user = find(id) else return function() return id end end
+	return function() return user.name end
+end
+print(captured("cid")(), captured("ann")())
+
+local title, body = "Title", 7
+local function plain() return title end
+local card = { title=, body= }
+print(card.title, card.body)
+local mixed = { 1, title=; body=, 2, other = body, plain= }
+print(#mixed, mixed.title, mixed.body, mixed.other, mixed.plain())
+print(load("return { missing= }")().missing, load("return { end= }"))
+print(load("local a = 1 else print(2) end"))
+print(type(load("if a then local b = 1 else return 2 end")))
+print(load("local a = 1\nelse return end"))
+print(select("#", load("if a then local b = 1 else return 2 end return 3")()))

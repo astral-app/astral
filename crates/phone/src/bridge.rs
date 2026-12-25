@@ -83,6 +83,12 @@ impl PhoneBridge {
         state.device.theme = Some(theme.to_owned());
     }
 
+    pub fn screen(&self) -> (f64, f64) {
+        let state = self.state();
+
+        (state.device.width, state.device.height)
+    }
+
     pub fn set_device(&self, device: Device) {
         self.state().device = device;
     }
@@ -458,6 +464,10 @@ impl PhoneBridge {
             }
             Request::SetMotion { rate } => self.performed(json!({ "kind": "motion", "rate": rate })),
             Request::KeepAwake { on } => self.performed(json!({ "kind": "keepAwake", "on": on })),
+            Request::DismissNotifications { spec } => self.performed(json!({
+                "kind": "dismissNotifications",
+                "spec": serde_json::from_str::<Value>(spec).unwrap_or_default(),
+            })),
             Request::PrivacyScreen { on } => {
                 self.performed(json!({ "kind": "privacyScreen", "on": on }))
             }

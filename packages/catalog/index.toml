@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.64.0"
-published = "0.64.0"
-sequence = 108
+version = "0.65.0"
+published = "0.65.0"
+sequence = 111
 
 [compatibility]
 passive = []
@@ -525,8 +525,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.local-notifications"
 name = "Local Notifications"
-version = "0.0.10"
-min_api_version = "0.25.0"
+version = "0.0.11"
+min_api_version = "0.26.0"
 description = "Notifies you of mentions and DMs on installs where Discord's push notifications do not arrive, by keeping Discord connected in the background for as long as you choose. iOS only."
 icon = "BellIcon"
 permissions = [
@@ -541,11 +541,28 @@ permissions = [
 ]
 base = "plugins/astral.local-notifications/"
 added = 1795584554
-updated = 1798183608
+updated = 1798188040
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.25.0"
+commit = "dd2211df7fb4e424bf98e62ee74eef0ec8127f35"
+folder = "packages/addons/plugins/local-notifications"
+base = "plugins/astral.local-notifications@0.0.10/"
+permissions = [
+	"events.gateway",
+	"events.lifecycle",
+	"ui.notifications",
+	"background",
+	"discord.guilds",
+	"discord.api",
+	"discord.members",
+	"discord.relationships",
+]
 
 [[plugins.previous]]
 version = "0.0.8"
@@ -642,8 +659,8 @@ permissions = [
 [[plugins]]
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
-version = "0.0.17"
-min_api_version = "0.2.0"
+version = "0.0.18"
+min_api_version = "0.26.0"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
 permissions = [
@@ -659,11 +676,29 @@ permissions = [
 ]
 base = "plugins/astral.message-link-embeds/"
 added = 1795583376
-updated = 1797340890
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.17"
+min_api_version = "0.2.0"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/message-link-embeds"
+base = "plugins/astral.message-link-embeds@0.0.17/"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.members",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.users",
+	"events.gateway",
+	"ui.insert",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.12"
@@ -840,7 +875,7 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.0.16"
+version = "0.1.0"
 min_api_version = "0.2.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
@@ -852,6 +887,7 @@ permissions = [
 	"discord.messages",
 	"discord.messages.content",
 	"messages.local",
+	"net.discord",
 	"ui.text",
 	"ui.message_actions",
 	"storage",
@@ -1897,8 +1933,8 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.10"
-min_api_version = "0.1.13"
+version = "0.0.11"
+min_api_version = "0.26.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
 permissions = [
@@ -1918,11 +1954,33 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798029399
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.1.13"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/expression-tools"
+base = "plugins/astral.expression-tools@0.0.10/"
+permissions = [
+	"discord.api",
+	"ui.insert",
+	"ui.patch",
+	"ui.clipboard",
+	"ui.toasts",
+	"ui.dialogs",
+	"discord.messages",
+	"discord.guilds",
+	"discord.permissions",
+	"network",
+	"media.offer",
+	"ui.press",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.3"
@@ -2169,8 +2227,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.zip-preview"
 name = "Zip Preview"
-version = "0.0.6"
-min_api_version = "0.1.42"
+version = "0.0.7"
+min_api_version = "0.26.0"
 description = "Lists the files inside zip archives, such as .zip, .jar, .apk and .ipa, from the message's long-press menu, without downloading them."
 icon = "FolderIcon"
 permissions = [
@@ -2183,11 +2241,26 @@ permissions = [
 ]
 base = "plugins/astral.zip-preview/"
 added = 1796180730
-updated = 1798185026
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.1.42"
+commit = "03b946b8675ef1264ae3091734528c5f071d1768"
+folder = "packages/addons/plugins/zip-preview"
+base = "plugins/astral.zip-preview@0.0.6/"
+permissions = [
+	"discord.api",
+	"network",
+	"ui.dialogs",
+	"ui.message_actions",
+	"discord.messages",
+	"discord.messages.content",
+]
 
 [[plugins.previous]]
 version = "0.0.5"
@@ -2340,18 +2413,26 @@ permissions = [
 [[plugins]]
 id = "astral.media-favorites"
 name = "Media Favorites"
-version = "0.0.5"
-min_api_version = "0.1.18"
+version = "0.0.7"
+min_api_version = "0.26.0"
 description = "Lets you favorite any image or video from the media viewer, so it shows up with your favorite GIFs."
 icon = "StarIcon"
-permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
+permissions = ["discord.api", "discord.messages", "discord.messages.content", "ui.insert", "ui.toasts"]
 base = "plugins/astral.media-favorites/"
 added = 1796211878
-updated = 1797340890
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.1.18"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/media-favorites"
+base = "plugins/astral.media-favorites@0.0.5/"
+permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
 
 [[plugins]]
 id = "astral.gif-collections"
@@ -2531,18 +2612,26 @@ permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.per
 [[plugins]]
 id = "astral.call-join-confirmation"
 name = "Call Join Confirmation"
-version = "0.1.0"
-min_api_version = "0.1.54"
+version = "0.1.1"
+min_api_version = "0.26.0"
 description = "Asks before you join a voice channel or start a call, so a stray tap does not put you in one."
 icon = "MicrophoneIcon"
-permissions = ["gateway.send", "discord.api", "ui.dialogs"]
+permissions = ["gateway.send", "discord.api", "discord.guilds", "ui.dialogs"]
 base = "plugins/astral.call-join-confirmation/"
 added = 1796772961
-updated = 1796772961
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.0"
+min_api_version = "0.1.54"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/call-join-confirmation"
+base = "plugins/astral.call-join-confirmation@0.1.0/"
+permissions = ["gateway.send", "discord.api", "ui.dialogs"]
 
 [[plugins]]
 id = "astral.privacy-screen"
@@ -2729,8 +2818,8 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.5"
-min_api_version = "0.2.0"
+version = "0.1.6"
+min_api_version = "0.26.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
 permissions = [
@@ -2744,11 +2833,27 @@ permissions = [
 ]
 base = "plugins/astral.send-timestamps/"
 added = 1796569475
-updated = 1798175211
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.5"
+min_api_version = "0.2.0"
+commit = "d4dc4bd3d2ff41436311eb21bee16abe58e6beae"
+folder = "packages/addons/plugins/send-timestamps"
+base = "plugins/astral.send-timestamps@0.1.5/"
+permissions = [
+	"discord.messages.send",
+	"commands",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.composer",
+	"ui.clipboard",
+	"ui.toasts",
+]
 
 [[plugins.previous]]
 version = "0.1.3"
@@ -2772,22 +2877,6 @@ min_api_version = "0.1.50"
 commit = "01ab1270754254323cfe8bdfb65a925f6c1868ed"
 folder = "packages/addons/plugins/send-timestamps"
 base = "plugins/astral.send-timestamps@0.1.2/"
-permissions = [
-	"discord.messages.send",
-	"commands",
-	"ui.insert",
-	"ui.dialogs",
-	"ui.composer",
-	"ui.clipboard",
-	"ui.toasts",
-]
-
-[[plugins.previous]]
-version = "0.1.1"
-min_api_version = "0.1.45"
-commit = "5aad06499b58409f670ca477d36c113ede71e202"
-folder = "packages/addons/plugins/send-timestamps"
-base = "plugins/astral.send-timestamps@0.1.1/"
 permissions = [
 	"discord.messages.send",
 	"commands",
@@ -2953,18 +3042,26 @@ permissions = [
 [[plugins]]
 id = "astral.add-attachments"
 name = "Add Attachments"
-version = "0.1.5"
-min_api_version = "0.1.27"
+version = "0.1.6"
+min_api_version = "0.26.0"
 description = "Adds a file to a message you already sent, from its long-press menu."
 icon = "FileIcon"
 permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.add-attachments/"
 added = 1796378340
-updated = 1798176176
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.5"
+min_api_version = "0.1.27"
+commit = "65b241250e63e28b5013a3d621c0c0ffdf4e27fc"
+folder = "packages/addons/plugins/add-attachments"
+base = "plugins/astral.add-attachments@0.1.5/"
+permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 
 
 [[plugins]]
@@ -3020,8 +3117,8 @@ permissions = [
 [[plugins]]
 id = "astral.quote-card"
 name = "Quote Card"
-version = "0.2.8"
-min_api_version = "0.2.0"
+version = "0.2.9"
+min_api_version = "0.26.0"
 description = "Turns a message into a shareable quote image from its long-press menu, with a preview and a choice of styles before you send it."
 icon = "ImageIcon"
 permissions = [
@@ -3036,11 +3133,28 @@ permissions = [
 ]
 base = "plugins/astral.quote-card/"
 added = 1796455706
-updated = 1798029399
+updated = 1798189656
 
 [[plugins.authors]]
 name = "spin"
 id = "308440976723148800"
+
+[[plugins.previous]]
+version = "0.2.8"
+min_api_version = "0.2.0"
+commit = "fefdb47bc9253e0f251d668a65a2944f278cfa16"
+folder = "packages/addons/plugins/quote-card"
+base = "plugins/astral.quote-card@0.2.8/"
+permissions = [
+	"ui.message_actions",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.members",
+	"discord.api",
+	"network",
+	"ui.toasts",
+	"ui.dialogs",
+]
 
 [[plugins.previous]]
 version = "0.2.4"

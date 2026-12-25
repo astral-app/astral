@@ -51,6 +51,10 @@ pub enum Input {
         away: bool,
         past_new: bool,
     },
+    Page {
+        node: i32,
+        page: usize,
+    },
     Open {
         route: String,
     },
@@ -149,7 +153,7 @@ impl Simulator {
         Some(match input {
             Input::Tap { nodes } => return self.touched(nodes, Touch::Tap),
             Input::Hold { nodes } => return self.touched(nodes, Touch::Hold),
-            Input::Row { .. } | Input::Scrolled { .. } => return None,
+            Input::Row { .. } | Input::Scrolled { .. } | Input::Page { .. } => return None,
             Input::Link { text, .. } => Cause::Tap {
                 label: text.trim().to_owned(),
                 control: None,
@@ -209,6 +213,7 @@ impl Simulator {
             Input::Dismiss { node } => self.dismiss(node),
             Input::Reply { message } => self.reply_to(&message),
             Input::Scrolled { away, past_new } => self.scrolled(away, past_new),
+            Input::Page { node, page } => self.turned_page(node, page),
             Input::Capture { cut } => self.open_captured(cut),
             Input::Theme { theme, choice } => self.set_theme(&theme, choice),
             Input::Network { mode } => self.set_network(mode),

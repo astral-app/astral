@@ -347,6 +347,8 @@ local OptionType = {
 	User = "user",
 	Channel = "channel",
 	Role = "role",
+	Mentionable = "mentionable",
+	Attachment = "attachment",
 }
 
 ---@enum astral.MediaKind
@@ -1439,9 +1441,13 @@ function astral.ui.focus_composer(focus) end
 ---Posts a system notification. A title over 120 characters or a body over 2,048 is shortened; before API 0.25.0 it was an error.
 ---@param title string
 ---@param body string
----@param options? { delay: number?, channel_id: string?, message_id: string?, reply: { title: string, placeholder: string?, send: string? }? } `reply` adds a text reply action; the answer arrives as a `notification.reply` event with `channel_id`, `message_id` and `text`
+---@param options? { delay: number?, channel_id: string?, message_id: string?, id: string?, group: string?, image: string?, reply: { title: string, placeholder: string?, send: string? }? } `reply` adds a text reply action; the answer arrives as a `notification.reply` event with `channel_id`, `message_id` and `text`, after the next launch when Discord was closed. A notification with the same `id` is replaced, those with the same `group` are stacked, and `image` is an https PNG, JPEG or GIF shown beside the text, added a moment later the first time (`id`, `group` and `image` API 0.26.0)
 ---@return boolean
 function astral.ui.notify(title, body, options) end
+---Takes away the plugin's own notifications, shown or still scheduled: the one with `id`, those in `group`, or all of them. Needs `ui.notifications`; API 0.26.0.
+---@param options? { id: string?, group: string? }
+---@return boolean
+function astral.ui.dismiss_notifications(options) end
 ---Moves the playing video into a picture-in-picture window; `size` sets its aspect ratio. Needs `ui.navigate`.
 ---@param size? { width: number, height: number }
 ---@return boolean entered
@@ -1655,6 +1661,7 @@ function astral.ui.style_sheets(styler) end
 ---@field gradient? { angle?: number, colors: (astral.Color|integer|string)[] } a background gradient of up to 8 colours
 ---@field see_through? boolean children painted with this node's own background turn transparent, so a new background shows through
 ---@field label? { text?: string, color?: astral.Color|integer|string, tint?: astral.Color|integer|string } sets the text and colour of the texts inside the node and tints its images; the patcher runs again when Discord flips `checked`
+---@field props? table<string, any> up to 64 more properties by Phoenix's own names, such as `{ numberOfLines = 1 }`. A value is used only when Discord gives that property the same kind of value in the running build, and stays across redraws; the fields above win over the same property here. API 0.26.0
 
 ---@class astral.PatchRule: astral.NodePatch
 ---@field when? astral.Condition[] apply only while all of these hold, at most 16
@@ -2128,19 +2135,36 @@ astral.commands = {}
 ---@field type? astral.OptionType
 ---@field required? boolean
 ---@field autocomplete? fun(typed: string|number|nil, context: { channel_id: astral.Snowflake, guild_id?: astral.Snowflake }): (string|number|{ name: string, value: string|number })[] suggestions for a string, integer or number option, shown in Discord's own list as the user types (API 0.4.0)
+---@field choices? (string|number|{ name: string, value: string|number })[] up to 25 fixed answers for a string, integer or number option; API 0.26.0
+---@field min_value? number smallest integer or number; API 0.26.0
+---@field max_value? number largest integer or number; API 0.26.0
+---@field min_length? integer shortest text, 0 to 6000; API 0.26.0
+---@field max_length? integer longest text, 0 to 6000; API 0.26.0
+---@field channel_types? integer[] Discord's numbers for the channel kinds a channel option offers, such as `{ 0, 5 }` for text and announcement channels; API 0.26.0
+---@class astral.Subcommand
+---@field name string lower-case, up to 32 characters
+---@field description? string
+---@field options? astral.CommandOption[]
+---@field execute? fun(args: table<string, any>, context: astral.CommandContext): string|table|nil
+---@field subcommands? astral.Subcommand[] makes this a group; groups hold only subcommands
+---@class astral.CommandContext
+---@field channel_id string
+---@field guild_id? string
+---@field subcommand? string the subcommand that was picked, such as "add" or "list all"; API 0.26.0
 ---@class astral.Command
 ---@field name string lower-case, up to 32 characters
 ---@field description string
 ---@field options? astral.CommandOption[]
----@field execute fun(args: table<string, any>, context: { channel_id: string, guild_id?: string }): string|table|nil
+---@field execute? fun(args: table<string, any>, context: astral.CommandContext): string|table|nil needed unless the command has subcommands
+---@field subcommands? astral.Subcommand[] up to 25, instead of options and execute, such as `/note add` and `/note list`; API 0.26.0
 ---Adds a slash command to Discord's own command picker. Return text or a message to reply only to you,
----or `{ send = { content, file = { name, data, content_type, description } } }`, or `files` with up to 10 of them, to have Discord send it to the channel; give binary files as `data_base64` (API 0.1.32). Return nil to answer later with `astral.messages.send_local`.
+---or `{ send = { content, file = { name, data, content_type, description } } }`, or `files` with up to 10 of them, to have Discord send it to the channel; give binary files as `data_base64` (API 0.1.32). A value outside an option's choices or limits is refused before `execute` runs. An attachment option gives the file Discord uploaded, as `{ id, filename, uploaded_filename }`. Return nil to answer later with `astral.messages.send_local`.
 ---@param command astral.Command
 function astral.commands.register(command) end
 ---Removes a slash command this plugin registered. Needs `commands`.
 ---@param name string
 function astral.commands.unregister(name) end
----Runs a slash command another running plugin registered and returns what its `execute` returned, or nil. Defaults to the open channel. Needs `commands`; API 0.1.42.
+---Runs a slash command another running plugin registered and returns what its `execute` returned, or nil. Name a subcommand after its command, such as "note add" (API 0.26.0). Defaults to the open channel. Needs `commands`; API 0.1.42.
 ---@param name string
 ---@param args? table<string, any> option values by name
 ---@param context? { channel_id?: string, guild_id?: string }
@@ -2502,6 +2526,19 @@ function astral.discord.request(options, callback) end
 ---@return integer request
 function astral.discord.authorize(client_id, scopes, callback, options) end
 
+---@alias astral.SyncedSettingsGroup "preferences"|"frecency"
+
+---Reads the settings Discord syncs between devices, as a table with Discord's own names. `preferences` holds `appearance`, `text_and_images`, `notifications`, `status`, `localization`, `guild_folders`, `favorites`, `voice_and_video` and more; `frecency` holds `favorite_gifs`, `favorite_stickers`, `favorite_emojis`, `favorite_soundboard_sounds` and how often each emoji, sticker and command is used. IDs are text, and a setting Discord leaves at its default is absent. Problems: `failed`. Needs `discord.api`; API 0.26.0.
+---@param group astral.SyncedSettingsGroup
+---@param callback fun(settings: table<string, any>?, problem: string?)
+function astral.discord.synced_settings(group, callback) end
+
+---Changes the settings Discord syncs between devices. `change` gets a fresh copy, edits it in place, and may return false to leave everything as it is. Only the groups it changed are sent, and settings Discord added that astral doesn't know stay. When another device changed them in between, nothing is saved and the problem is `changed`; other problems are `failed`. Saves from one addon wait for each other. Needs `discord.api`; API 0.26.0.
+---@param group astral.SyncedSettingsGroup
+---@param change fun(settings: table<string, any>): boolean?
+---@param callback? fun(settings: table<string, any>?, problem: string?)
+function astral.discord.change_synced_settings(group, change, callback) end
+
 ---Makes one of Discord's own user settings read as `value` on this device, by rewriting the settings protobuf at `path` (field numbers, wrapper field included). Overrides from every plugin apply together and end when the plugin stops. Needs `discord.settings`.
 ---@param path integer[] such as `{ 6, 11, 1 }` for text and images → GIF autoplay
 ---@param value boolean|integer
@@ -2541,6 +2578,16 @@ function astral.discord.message(channel, message) end
 ---@param message_id string
 ---@return discord.Message?
 function astral.discord.raw_message(channel_id, message_id) end
+---@class astral.FetchOptions
+---@field fresh? boolean asks Discord even when the phone has a copy, such as before changing the record
+
+---Gets a message, user or channel wherever it is, as Discord sends it: from the phone when it is there, else from Discord. Returns the record when it is known now, `false` when Discord has none, or nil while astral asks. `callback(record, problem)` runs once, at once for a known answer; `problem` is `missing`, `failed` or `busy` (100 requests are waiting). Without a callback the screen is drawn again once there is an answer. Requests for the same record are sent once, two run at a time, a slow-down from Discord is waited out, and answers are kept for five minutes, after which the old one is returned while a new one is fetched. Needs `discord.api` with `discord.messages` and `discord.messages.content` for messages, `discord.users` for users or `discord.guilds` for channels. API 0.26.0.
+---@param kind "message"|"user"|"channel"
+---@param target astral.Snowflake|{ channel_id: astral.Snowflake, message_id: astral.Snowflake } an id, or for a message a table with both ids, such as a node
+---@param callback? fun(record: table?, problem: string?)
+---@param options? astral.FetchOptions
+---@return table|false|nil record
+function astral.discord.fetch(kind, target, callback, options) end
 ---A record from Discord's on-device store, read-only, or nil. `key` joins ids with `:`. API 0.1.22.
 ---@param table "guilds"|"channels"|"channel_topics"|"channel_overwrites"|"channel_stubs"|"guild_emojis"|"guild_stickers"|"members"|"users"|"relationships"|"messages"|"message_channels"
 ---@param key string

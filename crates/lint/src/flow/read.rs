@@ -74,9 +74,9 @@ fn starts_lane(expression: &Expression) -> bool {
 fn lane_call(statement: &Statement) -> Option<(&Expression, &'static str, Option<&str>)> {
     match &statement.kind {
         StatementKind::Call { call } if starts_lane(call) => Some((call, "/call", None)),
-        StatementKind::Local { bindings, values }
-            if bindings.len() == 1 && values.len() == 1 && starts_lane(&values[0]) =>
-        {
+        StatementKind::Local {
+            bindings, values, ..
+        } if bindings.len() == 1 && values.len() == 1 && starts_lane(&values[0]) => {
             Some((&values[0], "/values/0", Some(bindings[0].name.as_str())))
         }
         StatementKind::Assign { targets, values }
@@ -314,7 +314,9 @@ impl Reader<'_> {
 
     fn declare(&mut self, statement: &Statement) {
         match &statement.kind {
-            StatementKind::Local { bindings, values } => {
+            StatementKind::Local {
+                bindings, values, ..
+            } => {
                 for (index, binding) in bindings.iter().enumerate() {
                     let kind = values.get(index).and_then(|value| self.type_of(value));
                     self.add_var(&binding.name, kind);
@@ -467,9 +469,9 @@ impl Reader<'_> {
             StatementKind::Call { call } => {
                 self.call_step(&mut step, call, &format!("{pointer}/call"))
             }
-            StatementKind::Local { bindings, values }
-                if bindings.len() == 1 && values.len() <= 1 =>
-            {
+            StatementKind::Local {
+                bindings, values, ..
+            } if bindings.len() == 1 && values.len() <= 1 => {
                 self.save_step(&mut step, &bindings[0].name, values.first(), pointer);
             }
             StatementKind::Assign { targets, values }
@@ -895,6 +897,7 @@ impl Reader<'_> {
             if let FieldKind::Named {
                 name,
                 value: Expression::Function { function },
+                ..
             } = &field.kind
             {
                 let param_kind = class
@@ -1027,7 +1030,7 @@ impl Reader<'_> {
             let value_pointer = format!("{pointer}/fields/{index}/value");
 
             let child = match &field.kind {
-                FieldKind::Named { name, value } => {
+                FieldKind::Named { name, value, .. } => {
                     present.push(name.clone());
                     let param = class.iter().find(|param| &param.name == name);
                     let child_kind = param.map(|param| param.kind.clone()).unwrap_or_default();

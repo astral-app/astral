@@ -1,1 +1,1 @@
-export type Motion = 'push' | 'sheet' | 'step';
+export type Motion = 'push' | 'sheet' | 'step' | 'grow';

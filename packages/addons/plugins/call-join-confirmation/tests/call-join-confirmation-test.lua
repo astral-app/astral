@@ -20,9 +20,9 @@ astral = {
 		end,
 	},
 	discord = {
-		request = fn(request, done)
-			local id = request.path:match("/channels/(%d+)")
-			done({ ok = channels[id] != nil, body = channels[id] })
+		fetch = fn(kind, id, done)
+			assert(kind == astral.NodeKind.Channel)
+			done(channels[id])
 		end,
 	},
 	ui = {

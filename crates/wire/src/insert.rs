@@ -251,6 +251,10 @@ impl NativeProps {
     pub fn text(&self) -> &str {
         &self.text
     }
+
+    pub fn into_fields(self) -> serde_json::Map<String, serde_json::Value> {
+        self.fields
+    }
 }
 
 #[repr(C)]
@@ -1085,7 +1089,7 @@ fn styled_property(node: &AstralInsertNode, property: u16) -> bool {
         || (has(FONT_SIZE) && property == properties.font_size)
 }
 
-fn put_native_value(out: &mut Out, value: &serde_json::Value) {
+pub(crate) fn put_native_value(out: &mut Out, value: &serde_json::Value) {
     match value {
         serde_json::Value::Bool(flag) => out.put_tag(Tag::flag(*flag)),
         serde_json::Value::Number(number) => match (number.as_i64(), number.as_f64()) {

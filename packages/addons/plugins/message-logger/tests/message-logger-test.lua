@@ -15,6 +15,8 @@ local strings = {
 }
 local timers = {}
 local saves, redraws = 0, {}
+local rows, row_order, history, changes = {}, {}, nil, {}
+local buttons = {}
 astral = {
 	log = fn() end,
 	i18n = {
@@ -36,24 +38,63 @@ astral = {
 		end,
 		section = fn()
 			local section = {}
-			for _, name in ipairs({ "switch", "text", "color", "button" }) do
+			for _, name in ipairs({ "switch", "text", "color" }) do
 				section[name] = fn() end
+			end
+			fn section.button(_, key, _, press)
+				buttons[key] = press
 			end
 			return section
 		end,
 		set = fn(key, value)
 			values[key] = value
 		end,
+		on_change = fn(key, func)
+			changes[key] = func
+		end,
 	},
 	storage = {
 		get = |key| -> stored[key],
 		set = fn(key, value)
-			saves += 1
 			stored[key] = value
 		end,
 	},
 	json = {
-		array = || -> {},
+		array = |list| -> list ?? {},
+		encode = |value| -> value,
+		decode = |value| -> value,
+	},
+	db = {
+		exec = fn(sql, params)
+			if sql:find("INSERT", 1, true) then
+				saves += 1
+				for _, row in ipairs(params[1]) do
+					if not rows[row[1]] then
+						row_order[#row_order + 1] = row[1]
+					end
+					rows[row[1]] = row[2]
+				end
+			elseif params then
+				for _, id in ipairs(params[1]) do
+					rows[id] = nil
+				end
+			elseif sql:find("DELETE", 1, true) then
+				rows, row_order = {}, {}
+			end
+			return 1
+		end,
+		query = fn()
+			local found = {}
+			for _, id in ipairs(row_order) do
+				found[#found + 1] = rows[id] and { id = id, entry = rows[id] } or nil
+			end
+			return found
+		end,
+	},
+	net = {
+		intercept = fn(spec)
+			history = spec.response
+		end,
 	},
 	events = {
 		on = fn(_, func)
@@ -65,7 +106,7 @@ astral = {
 		channel_guild = || -> "g",
 		raw_message = fn(_, id)
 			local message = cache[id]
-			return message and { id = message.id, content = message.content, flags = 4 } or nil
+			return message and { id = message.id, content = message.content, author = message.author, flags = 4 } or nil
 		end,
 	},
 	gateway = {
@@ -114,11 +155,14 @@ astral.discord.stored_scan = fn(name, prefix)
 	return {}
 end
 astral.discord.stored = fn() return nil end
-astral.SheetItemType = { Row = "row", Text = "text" }
+astral.SheetItemType = { Row = "row", Text = "text", Column = "column", Buttons = "buttons" }
+astral.ButtonStyle = { Danger = "danger" }
 astral.SheetColor = { Muted = "muted" }
 astral.InsertNodeType = { View = "view" }
 astral.InsertPosition = { Start = "start" }
+stored.log = { deleted = {}, edits = { ["40"] = { { text = "older", at = 1 } } }, attachments = {}, order = { "40" } }
 dofile(arg[1])
+assert(stored.log == nil and rows["40"].edits[1].text == "older", "the log of an older version moves over")
 assert(gateway({ type = astral.DispatchType.MessageDelete, data = { channel_id = "c", id = "1" } }) == false)
 assert(gateway({ type = astral.DispatchType.MessageDelete, data = { channel_id = "c", id = "2" } }) == nil)
 local deleted = transform({ { text = "hello" } }, { message_id = "1" })
@@ -134,7 +178,7 @@ assert(transform({ { text = "second" } }, { message_id = "3" })[2].text == " cha
 values.editedText = nil
 local bulk = gateway({ type = astral.DispatchType.MessageDeleteBulk, data = { channel_id = "c", ids = { "2", "3" } } })
 assert(bulk.ids[1] == "2" and #bulk.ids == 1)
-assert(stored.log and stored.log.deleted["1"])
+assert(rows["1"].deleted and rows["1"].message.content == "hello")
 assert(transform({ { text = "x" } }, { message_id = "9" }) == nil)
 local dismiss = actions[1]
 assert(
@@ -177,7 +221,7 @@ assert(stored.deleted_channels[1].name == "talk" and stored.deleted_channels[1].
 cache["80"] = { id = "80", content = "- first\n- second", author = { id = "u" } }
 gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "80", content = "- first\n- third" } })
 assert(transform({ { text = "first" } }, { channel_id = "c", message_id = "80" }) == nil)
-assert(stored.log.edits["80"][1].text == "- first\n- second")
+assert(rows["80"].edits[1].text == "- first\n- second")
 values.ignoreUsers, values.ignoreGuilds, values.ignoreChannels = nil, nil, nil
 local pickers = require("lib.ignore-pickers")
 pickers.open_users()
@@ -222,4 +266,66 @@ assert(saves == 0 and #redraws == 0 and #timers == waiting)
 gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "3", content = "last" } })
 timers[#timers]()
 assert(saves == 1 and #redraws == 2 and redraws[1] == "3" and redraws[2] == "3")
+
+local fn epoch(index)
+	return tostring(1 << 40 | index)
+end
+local fn send(index, message)
+	message.id, message.channel_id = epoch(index), "77"
+	message.author ??= { id = "u", username = "sam", email = "hidden" }
+	gateway({ type = astral.DispatchType.MessageCreate, data = message })
+	gateway({ type = astral.DispatchType.MessageDelete, data = { channel_id = "77", id = message.id } })
+end
+send(15, { content = "gone", mentions = { { id = "5" } }, flags = 1 << 15 })
+send(16, { content = "", attachments = { { id = "f", filename = "cat.png" } } })
+send(17, { content = "only for you", flags = 1 << 6 })
+send(5, { content = "long ago" })
+
+local fn load_page(query, ...)
+	local page = {}
+	for _, index in ipairs({ ... }) do
+		page[#page + 1] = { id = epoch(index) }
+	end
+	local answer = history(
+		{ path = "/api/v9/channels/77/messages", url = $"https://discord.com/api/v9/channels/77/messages{query}" },
+		{ status = 200, body = page }
+	)
+	local ids = {}
+	for _, message in ipairs(answer?.body or {}) do
+		ids[#ids + 1] = tostring(tonumber(message.id) - (1 << 40))
+	end
+	return table.concat(ids, " "), answer?.body
+end
+local ids, page = load_page("?limit=3", 20, 14, 10)
+assert(ids == "20 16 15 14 10", ids)
+assert(page[3].content == "gone" and page[3].flags == 0 and page[3].mentions[1].id == "5")
+assert(page[3].author.username == "sam" and page[3].author.email == nil)
+assert(page[2].content == "(deleted) cat.png" and #page[2].attachments == 0)
+assert(page[2].timestamp:find("T") or page[2].timestamp == "now")
+assert(load_page("?limit=50", 20, 14, 10) == "20 16 15 14 10 5", "a page that is not full reaches the start")
+assert(load_page($"?limit=2&before={epoch(15)}", 14, 10) == "", "nothing was deleted between these")
+assert(load_page($"?limit=2&before={epoch(10)}", 4) == "5 4")
+assert(load_page($"?limit=2&after={epoch(14)}", 19, 18) == "19 18 16 15")
+assert(load_page($"?limit=2&after={epoch(15)}") == "16")
+assert(load_page($"?limit=50&around={epoch(12)}", 14, 10) == "")
+assert(load_page("?limit=50", 16, 15, 14, 5) == "", "messages Discord still has are not doubled")
+
+buttons.deletedMessages()
+local listed = sheets[#sheets].spec.items
+assert(listed[1].items[1].text == "sam" and listed[1].items[3].text == "long ago", "newest deletion first")
+assert(listed[2].items[3].text == "(deleted) cat.png" and listed[3].items[3].text == "gone")
+
+values.persistLog = false
+changes.persistLog()
+assert(next(rows) == nil, "turning the saved log off removes the saved texts")
+assert(load_page("?limit=50", 14) == "16 15 14 5", "the open session still shows them")
+values.persistLog = true
+changes.persistLog()
+assert(rows[epoch(15)].message.content == "gone")
+dofile(arg[1])
+assert(load_page("?limit=50", 14) == "16 15 14 5", "a restart keeps them")
+astral.ui.toast = fn() end
+sheets[#sheets].close = fn() end
+buttons.clearLog()
+assert(next(rows) == nil and load_page("?limit=50", 14) == "")
 print("message-logger ok")

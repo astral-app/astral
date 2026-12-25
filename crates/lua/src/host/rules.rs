@@ -192,7 +192,7 @@ impl PatchRule {
     pub fn read(lua: &mut Lua, plugin: &Plugin) -> Result<PatchRule, String> {
         let when = read_conditions(lua, plugin)?;
         let mut patch = AstralNodePatch::default();
-        read_patch(lua, &mut patch);
+        read_patch(plugin, lua, &mut patch);
         let bindings: Vec<Binding> = BOUND
             .iter()
             .filter_map(|&(name, field, lowest, highest)| {
@@ -225,7 +225,7 @@ impl PatchRule {
             return false;
         }
 
-        let before = *onto;
+        let before = onto.clone();
         overlay(&self.patch, onto);
 
         for binding in &self.bindings {
@@ -374,6 +374,10 @@ fn overlay(from: &AstralNodePatch, onto: &mut AstralNodePatch) {
 
     if sets(PATCH_LABEL_TINT) {
         onto.label_tint = from.label_tint;
+    }
+
+    if let Some(props) = &from.props {
+        super::patch_props::add(onto, props);
     }
 
     onto.fields |= from.fields;

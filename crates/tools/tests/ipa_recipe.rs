@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use astral_core::app::ipa_patches::Patches;
+use astral_core::app::ipa_pieces::Pieces;
 use astral_core::app::ipa_recipe::{Failure, Plan, Recipe};
 use astral_core::settings::pages::rebuild::{Origin, download};
 use astral_tools::adhoc_sign::{SignOptions, sign};
@@ -149,10 +150,19 @@ fn resigned(entries: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
+fn pieces(folder: &Path) -> Pieces {
+    let pieces = Pieces::in_folder(folder.join("this-update"));
+    pieces.forget();
+    pieces.prepare().expect("folder");
+    pieces
+}
+
 fn rebuild(recipe: &Recipe, plan: &Plan, ipa: &Path, bundle: &Path) -> BTreeMap<String, Vec<u8>> {
     let published = std::fs::read(ipa).expect("ipa");
+    let pieces_folder = bundle.with_file_name("pieces");
     let parts = download(
         plan,
+        &pieces(&pieces_folder),
         |_, range| Some(published[range.start as usize..range.end as usize].to_vec()),
         |_| true,
     )
@@ -247,8 +257,12 @@ fn a_stopped_or_failed_download_reports_why() {
 
     let mut asked = Vec::new();
 
+    let directory = temporary("ipa-recipe-stopped");
+    let pieces = pieces(&directory.0.join("pieces"));
+
     let stopped = download(
         &plan,
+        &pieces,
         |_, range| {
             asked.push(range.clone());
             Some(vec![0; (range.end - range.start) as usize])
@@ -259,7 +273,7 @@ fn a_stopped_or_failed_download_reports_why() {
     assert_eq!(stopped.err(), Some(Failure::Stopped));
     assert_eq!(asked, [0..2 << 20, 2 << 20..4 << 20]);
     assert_eq!(
-        download(&plan, |_, _| None, |_| true).err(),
+        download(&plan, &pieces, |_, _| None, |_| true).err(),
         Some(Failure::Download)
     );
 }
@@ -349,8 +363,10 @@ fn next_discord(name: &str) -> Published {
 
 fn rebuild_from_older(published: &Published, plan: &Plan, data: &[u8]) -> Result<(), Failure> {
     let ipa = std::fs::read(&published.ipa).expect("ipa");
+    let pieces_folder = published.bundle.with_file_name("pieces");
     let parts = download(
         plan,
+        &pieces(&pieces_folder),
         |origin, range| {
             let source = match origin {
                 Origin::Release => ipa.as_slice(),

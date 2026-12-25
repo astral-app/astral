@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -8,20 +9,32 @@ use serde_json::{Value, json};
 use super::size_text;
 
 use crate::app::ipa_patches::{self, Patches};
+use crate::app::ipa_pieces::{self, Pieces};
 
 use crate::app::ipa_recipe::{
-    Downloaded, EXTENSION, Failure, Part, Plan, Recipe, SIGNATURE_EXTENSION, SIGNATURE_LIMIT,
-    SIZE_LIMIT,
+    Downloaded, EXTENSION, Failure, Plan, Recipe, SIGNATURE_EXTENSION, SIGNATURE_LIMIT, SIZE_LIMIT,
 };
 
+use crate::lua::host::platform_call::Call;
+use crate::lua::host::platform_flag;
 use crate::network::http;
+use crate::support::enums::BackgroundWork;
 use crate::support::translations::{tr, tr_with};
 
 pub(super) const START: &str = "rebuild.start";
 pub(super) const RETRY: &str = "rebuild.retry";
 const FOLDER: &str = "astral-update";
-const CHUNK: u64 = 2 << 20;
 const STALE_AFTER: Duration = Duration::from_hours(1);
+const PIECES_STALE_AFTER: Duration = Duration::from_hours(3 * 24);
+
+const RETRY_PAUSES: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(3),
+    Duration::from_secs(8),
+];
+
+const WHOLE: u64 = 1000;
+const DOWNLOAD_SHARE: u64 = 800;
 
 #[derive(Clone)]
 pub struct Source {
@@ -38,11 +51,7 @@ pub struct Ready {
     patch_data: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Origin {
-    Release,
-    Patches,
-}
+pub use crate::app::ipa_pieces::Origin;
 
 #[derive(Clone)]
 enum Step {
@@ -129,7 +138,10 @@ fn ready_items(ready: &Ready, handover: &str) -> Vec<Value> {
     };
 
     vec![
-        text(&tr_with(key, &[("size", size_text(ready.plan.download()))])),
+        text(&tr_with(
+            key,
+            &[("size", size_text(ready.left_to_download()))],
+        )),
         text(handover),
         button(tr("ASTRAL_REBUILD_START"), START),
     ]
@@ -137,7 +149,8 @@ fn ready_items(ready: &Ready, handover: &str) -> Vec<Value> {
 
 fn failure_text(failure: Failure, needed: u64) -> String {
     match failure {
-        Failure::Download | Failure::Stopped => tr("ASTRAL_REBUILD_FAILED_DOWNLOAD").to_owned(),
+        Failure::Download => tr("ASTRAL_REBUILD_FAILED_DOWNLOAD").to_owned(),
+        Failure::Stopped => tr("ASTRAL_REBUILD_FAILED_STOPPED").to_owned(),
         Failure::Unsigned => tr("ASTRAL_REBUILD_FAILED_UNSIGNED").to_owned(),
         Failure::Changed => tr("ASTRAL_REBUILD_FAILED_CHANGED").to_owned(),
         Failure::Space => tr_with(
@@ -157,10 +170,10 @@ pub(super) fn items(handover: &str) -> Vec<Value> {
             "ASTRAL_REBUILD_NEW_DISCORD",
             &[("size", size_text(size))],
         ))],
-        Step::Downloading(done, total) => vec![text(&tr_with(
-            "ASTRAL_REBUILD_DOWNLOADING",
-            &[("done", size_text(done)), ("size", size_text(total))],
-        ))],
+        Step::Downloading(done, total) => vec![
+            text(&downloading_text(done, total)),
+            text(tr("ASTRAL_REBUILD_LEAVE")),
+        ],
         Step::Building => vec![text(tr("ASTRAL_REBUILD_BUILDING"))],
         Step::Failed(failure, needed) => vec![
             text(&failure_text(failure, needed)),
@@ -250,64 +263,46 @@ pub(super) fn check(source: Source, redraw: Redraw) {
     });
 }
 
-fn chunks(span: &Range<u64>) -> impl Iterator<Item = Range<u64>> + use<> {
-    let end = span.end;
-
-    (span.start..end)
-        .step_by(CHUNK as usize)
-        .map(move |start| start..end.min(start + CHUNK))
-}
-
-fn download_spans(
-    spans: &[Range<u64>],
-    done: &mut u64,
-    mut fetch: impl FnMut(&Range<u64>) -> Option<Vec<u8>>,
-    mut proceed: impl FnMut(u64) -> bool,
-) -> Result<Vec<Part>, Failure> {
-    let mut parts = Vec::with_capacity(spans.len());
-
-    for span in spans {
-        let mut bytes = Vec::with_capacity((span.end - span.start) as usize);
-
-        for chunk in chunks(span) {
-            bytes.extend(fetch(&chunk).ok_or(Failure::Download)?);
-            *done += chunk.end - chunk.start;
-
-            if !proceed(*done) {
-                return Err(Failure::Stopped);
-            }
-        }
-
-        parts.push(Part {
-            start: span.start,
-            bytes,
-        });
-    }
-
-    Ok(parts)
-}
-
 pub fn download(
     plan: &Plan,
+    pieces: &Pieces,
     mut fetch: impl FnMut(Origin, &Range<u64>) -> Option<Vec<u8>>,
     mut proceed: impl FnMut(u64) -> bool,
 ) -> Result<Downloaded, Failure> {
     let mut done = 0;
+    let mut downloaded = Downloaded::default();
 
-    Ok(Downloaded {
-        files: download_spans(
-            &plan.spans,
-            &mut done,
-            |range| fetch(Origin::Release, range),
-            &mut proceed,
-        )?,
-        patches: download_spans(
-            &plan.patch_spans,
-            &mut done,
-            |range| fetch(Origin::Patches, range),
-            &mut proceed,
-        )?,
-    })
+    let mut saved = |length: u64| {
+        done += length;
+        proceed(done)
+    };
+
+    for (origin, span) in plan.wanted() {
+        let part = pieces.fill(origin, &span, &mut fetch, &mut saved)?;
+
+        match origin {
+            Origin::Release => downloaded.files.push(part),
+            Origin::Patches => downloaded.patches.push(part),
+        }
+    }
+
+    Ok(downloaded)
+}
+
+fn fetch_again<T>(mut fetch: impl FnMut() -> Option<T>, turn: u64) -> Option<T> {
+    for pause in RETRY_PAUSES {
+        if let Some(fetched) = fetch() {
+            return Some(fetched);
+        }
+
+        std::thread::sleep(pause);
+
+        if !is_current(turn) {
+            return None;
+        }
+    }
+
+    fetch()
 }
 
 fn updates_folder() -> PathBuf {
@@ -333,31 +328,164 @@ fn prepare_folder(folder: &Path, needed: u64) -> Result<(), Failure> {
     Ok(())
 }
 
-fn build(source: &Source, ready: &Ready, turn: u64, redraw: &Redraw) -> Result<PathBuf, Failure> {
+impl Ready {
+    fn pieces(&self) -> Option<Pieces> {
+        Pieces::of(&self.recipe, &self.plan)
+    }
+
+    fn left_to_download(&self) -> u64 {
+        let saved = self.pieces().map_or(0, |pieces| pieces.saved(&self.plan));
+
+        self.plan.download().saturating_sub(saved)
+    }
+
+    fn needed_space(&self) -> u64 {
+        needed_space(&self.recipe) + self.left_to_download()
+    }
+}
+
+struct Work {
+    request: u64,
+    turn: u64,
+    kind: BackgroundWork,
+    redraw: Redraw,
+}
+
+static WORK: Mutex<Option<Work>> = Mutex::new(None);
+
+fn work() -> MutexGuard<'static, Option<Work>> {
+    WORK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn work_title() -> &'static str {
+    tr("ASTRAL_REBUILD_WORK")
+}
+
+fn begin_work(turn: u64, redraw: &Redraw) -> u64 {
+    let request = crate::lua::host::next_request();
+    *work() = Some(Work {
+        request,
+        turn,
+        kind: BackgroundWork::None,
+        redraw: redraw.clone(),
+    });
+    platform_flag(Call::ContinueWork {
+        request,
+        title: work_title(),
+    });
+
+    request
+}
+
+fn end_work(request: u64, success: bool) {
+    work().take_if(|work| work.request == request);
+    platform_flag(Call::EndWork { request, success });
+}
+
+pub fn work_started(request: u64, kind: BackgroundWork) -> bool {
+    work()
+        .as_mut()
+        .filter(|work| work.request == request)
+        .map(|work| work.kind = kind)
+        .is_some()
+}
+
+/// Ends the update when the system or the person stopped its background job. The short extra time running
+/// out only pauses the app, so the update goes on once Discord is open again.
+pub fn work_stopped(request: u64) -> bool {
+    let Some(stopped) = work().take_if(|work| work.request == request) else {
+        return false;
+    };
+
+    if stopped.kind == BackgroundWork::Continued && is_current(stopped.turn) {
+        next_turn(Step::Failed(Failure::Stopped, 0));
+        (stopped.redraw)();
+    }
+
+    true
+}
+
+fn report(request: u64, permille: u64, subtitle: &str) {
+    platform_flag(Call::ReportWork {
+        request,
+        title: work_title(),
+        permille: i64::try_from(permille).unwrap_or_default(),
+        subtitle,
+    });
+}
+
+fn report_written(request: u64, written: u64, recipe: &Recipe) {
+    let entries = recipe.entries.len().max(1) as u64;
+    let share = |written: u64| (WHOLE - DOWNLOAD_SHARE) * written / entries;
+
+    if written == 0 || share(written) != share(written - 1) {
+        report(
+            request,
+            DOWNLOAD_SHARE + share(written),
+            tr("ASTRAL_REBUILD_BUILDING"),
+        );
+    }
+}
+
+fn downloading_text(done: u64, total: u64) -> String {
+    tr_with(
+        "ASTRAL_REBUILD_DOWNLOADING",
+        &[("done", size_text(done)), ("size", size_text(total))],
+    )
+}
+
+fn build(
+    source: &Source,
+    ready: &Ready,
+    turn: u64,
+    request: u64,
+    redraw: &Redraw,
+) -> Result<PathBuf, Failure> {
     let Ready {
         recipe,
         plan,
         patch_data,
     } = ready;
+    let pieces = ready.pieces().ok_or(Failure::Space)?;
+    pieces.prepare()?;
     let folder = turn_folder(turn);
-    prepare_folder(&folder, needed_space(recipe))?;
+    prepare_folder(&folder, ready.needed_space())?;
     let total = plan.download();
     let parts = download(
         plan,
-        |origin, range| match origin {
-            Origin::Release => http::fetch_range(&source.ipa, range),
-            Origin::Patches => http::fetch_range(patch_data.as_deref()?, range),
+        &pieces,
+        |origin, range| {
+            let address = match origin {
+                Origin::Release => source.ipa.as_str(),
+                Origin::Patches => patch_data.as_deref()?,
+            };
+
+            fetch_again(|| http::fetch_range(address, range), turn)
         },
         |done| {
             advance(turn, Step::Downloading(done, total), redraw);
+            report(
+                request,
+                done * DOWNLOAD_SHARE / total.max(1),
+                &downloading_text(done, total),
+            );
             is_current(turn)
         },
     )?;
     advance(turn, Step::Building, redraw);
     let output = folder.join(&source.file_name);
-    recipe.assemble(&source.bundle, plan, &parts, &output, || !is_current(turn))?;
+    let written = Cell::new(0);
+    let assembled = recipe.assemble(&source.bundle, plan, &parts, &output, || {
+        report_written(request, written.replace(written.get() + 1), recipe);
+        !is_current(turn)
+    });
+    drop(parts);
 
-    Ok(output)
+    if !matches!(assembled, Err(Failure::Stopped | Failure::Space)) {
+        pieces.forget();
+    }
+
+    assembled.map(|()| output)
 }
 
 pub(super) fn start(source: Source, redraw: Redraw, finished: impl FnOnce(&Path) + Send + 'static) {
@@ -374,26 +502,42 @@ pub(super) fn start(source: Source, redraw: Redraw, finished: impl FnOnce(&Path)
     };
 
     redraw();
-    crate::support::executor::spawn(move || match build(&source, &ready, turn, &redraw) {
-        Ok(ipa) if is_current(turn) => finished(&ipa),
-        Ok(_) | Err(Failure::Stopped) => {
-            let _ = std::fs::remove_dir_all(turn_folder(turn));
+    let request = begin_work(turn, &redraw);
+    crate::support::executor::spawn(move || {
+        let built = build(&source, &ready, turn, request, &redraw);
+
+        match &built {
+            Ok(ipa) if is_current(turn) => finished(ipa),
+            Ok(_) | Err(Failure::Stopped) => {
+                let _ = std::fs::remove_dir_all(turn_folder(turn));
+            }
+            Err(failure) => {
+                let _ = std::fs::remove_dir_all(turn_folder(turn));
+                let step = Step::Failed(*failure, ready.needed_space());
+                advance(turn, step, &redraw);
+            }
         }
-        Err(failure) => {
-            let _ = std::fs::remove_dir_all(turn_folder(turn));
-            let step = Step::Failed(failure, needed_space(&ready.recipe));
-            advance(turn, step, &redraw);
-        }
+
+        end_work(request, built.is_ok());
     });
 }
 
-pub(super) fn remove_leftovers() {
-    let folder = updates_folder();
-    let stale = std::fs::metadata(&folder)
-        .and_then(|metadata| metadata.modified())
-        .is_ok_and(|modified| modified.elapsed().is_ok_and(|age| age > STALE_AFTER));
+fn remove_stale(folder: &Path, after: Duration) {
+    let modified = |path: &Path| std::fs::metadata(path).and_then(|found| found.modified());
+    let newest = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| modified(&entry.path()).ok())
+        .chain(modified(folder).ok())
+        .max();
 
-    if stale {
-        let _ = std::fs::remove_dir_all(&folder);
+    if newest.is_some_and(|newest| newest.elapsed().is_ok_and(|age| age > after)) {
+        let _ = std::fs::remove_dir_all(folder);
     }
+}
+
+pub(super) fn remove_leftovers() {
+    remove_stale(&updates_folder(), STALE_AFTER);
+    remove_stale(&ipa_pieces::root(), PIECES_STALE_AFTER);
 }

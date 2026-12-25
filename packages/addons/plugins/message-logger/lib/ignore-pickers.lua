@@ -194,4 +194,5 @@ return {
 	open_guilds = open_guilds,
 	open_channels = open_channels,
 	count_detail = count_detail,
+	channel_name = channel_name,
 }

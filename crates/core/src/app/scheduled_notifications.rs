@@ -20,6 +20,13 @@ impl Scheduled {
     pub fn delay_ms(&self, now_ms: i64) -> i64 {
         (self.at_ms - now_ms).max(0)
     }
+
+    pub fn taken_by(&self, dismissal: &super::notices::Dismissal) -> bool {
+        let payload: serde_json::Value = serde_json::from_str(&self.payload).unwrap_or_default();
+        let field = |key: &str| payload[key].as_str().unwrap_or_default();
+
+        dismissal.covers(field("id"), field("group"))
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]

@@ -4,12 +4,12 @@ declare module '*/target/studio/painter.js' {
 			shapes: string,
 			scrollers: string,
 			size: Float64Array,
-			offsets: Float32Array,
+			places: Float32Array,
 			hidden: string[],
 			rightToLeft: boolean,
 			pack: string | undefined,
 		): string[];
-		scroll(offsets: Float32Array): void;
+		scroll(places: Float32Array): void;
 		paint(regions: Float32Array): string[];
 		copy(photo: HTMLCanvasElement, left: number, top: number): boolean;
 		layers(): Float32Array;

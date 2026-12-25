@@ -25,13 +25,12 @@ local MENTIONED = {
 	{ id = "u1", username = "alice", global_name = "Alice" },
 }
 -- What Discord's API returns for a message in the test cache: the same message, plus its mentions.
-fn around_copy(key)
-	local message = raw[key]
-	if not message then
-		return {}
-	end
-	return { { id = message.id, content = message.content, author = message.author, mentions = MENTIONED } }
+local fn discord_copy(target)
+	local message = raw[target.channel_id .. ":" .. target.message_id]
+	return message and { id = message.id, content = message.content, author = message.author, mentions = MENTIONED }
 end
+-- Messages only Discord has.
+local answers = { m2 = { id = "m2", content = "fetched text", author = { id = "u2", username = "zed" } } }
 local timers = {}
 local dismissed = 0
 -- Runs timers, and the timers those schedule, until none are left.
@@ -76,11 +75,8 @@ astral = {
 	},
 	snowflake = { timestamp = || -> 0 },
 	json = {
-		decode = |text| -> text:find("^around:") and around_copy(text:sub(8)) or ({
+		decode = |text| -> ({
 			attachments = { attachments = { { id = "0", upload_url = "https://upload.example/x", upload_filename = "up/quote.png" } } },
-			-- `?around=` answers with a list: the message itself when it exists.
-			message_list = { { id = "m2", content = "fetched text", author = { id = "u2", username = "zed" } } },
-			neighbour_list = { { id = "m1", content = "a different message", author = { id = "u2", username = "zed" } } },
 		})[text],
 		array = || -> {},
 		-- Hands the table through, so tests can read what would have been sent.
@@ -126,19 +122,13 @@ astral = {
 			error("Quote Card doesn't have discord.users")
 		end,
 		member = |guild, user| -> guild == "g1" and ({ u1 = { nick = "Nick" }, u2 = { avatar = "serverhash" } })[user] or nil,
+		-- Discord's copy of a message, which also names the people it mentions.
+		fetch = fn(kind, target, callback, options)
+			assert(kind == "message" and options.fresh)
+			fetches[#fetches + 1] = target
+			callback(not fetch_fails and (answers[target.message_id] or discord_copy(target)) or nil)
+		end,
 		request = fn(options, callback)
-			local channel, id = options.path:match("^/channels/(%w+)/messages%?around=(%w+)&limit=1$")
-			if channel and #request_responses == 0 and not fetch_fails then
-				-- Discord's copy of a cached message, which also names the people it mentions.
-				fetches[#fetches + 1] = options
-				callback({ ok = true, body = "around:" .. channel .. ":" .. id })
-				return
-			end
-			if channel and fetch_fails then
-				fetches[#fetches + 1] = options
-				callback({ ok = false, status = 500, body = "" })
-				return
-			end
 			requests[#requests + 1] = options
 			local response = table.remove(request_responses, 1) or { ok = true, body = "" }
 			callback(response)
@@ -417,21 +407,14 @@ values.date, values.style = true, "dark"
 
 -- Uncached messages are fetched.
 requests = {}
-request_responses = { { ok = true, body = "message_list" } }
 action(node("c9", "m2", "x"))
--- User accounts can't fetch one message by id ("Only bots can use this endpoint"), so it asks for
--- the messages around it.
-assert(requests[1].method == "GET" and requests[1].path == "/channels/c9/messages?around=m2&limit=1")
+assert(#requests == 0 and fetches[#fetches].channel_id == "c9" and fetches[#fetches].message_id == "m2")
 drawn = texts(renders[#renders])
 assert(drawn[2] == "fetched text" and drawn[#drawn - 1] == "zed" and drawn[#drawn] == "2026-12-04")
 
 -- A message that can't be loaded, or has nothing to quote, gets a toast.
-request_responses = { { ok = false, status = 404, body = "" } }
 action(node("c9", "missing", "x"))
 assert(toasts[#toasts] == "LOAD_FAILED")
-request_responses = { { ok = true, body = "neighbour_list" } }
-action(node("c9", "m2", "x"))
-assert(toasts[#toasts] == "LOAD_FAILED", "the message nearest to a deleted one isn't quoted instead")
 raw["c1:empty"] = { id = "empty", content = "||  ||", author = { id = "u1", username = "alice" } }
 action(node("c1", "empty", "x"))
 assert(toasts[#toasts] == "NOTHING_TO_QUOTE")

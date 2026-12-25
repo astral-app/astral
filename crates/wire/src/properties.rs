@@ -92,9 +92,15 @@ fn remember_all_names(names: &[*const c_char]) {
             )
         })
         .collect();
-    *ALL_NAMES
+    let mut known = ALL_NAMES
         .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(table);
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    if known.as_ref().is_some_and(|known| *known != table) {
+        super::property_kinds::forget();
+    }
+
+    *known = Some(table);
 }
 
 pub fn resolve_names(names: &[Option<String>]) -> usize {
@@ -151,6 +157,13 @@ pub fn all_names() -> Vec<Option<String>> {
 
 pub fn names_json() -> String {
     serde_json::to_string(&all_names()).unwrap_or_default()
+}
+
+pub fn has_names() -> bool {
+    ALL_NAMES
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .is_some()
 }
 
 pub fn property_named(name: &str) -> Option<u16> {

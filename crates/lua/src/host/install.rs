@@ -115,6 +115,13 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         super::message_layers::redraw_messages,
     );
     function(lua, plugin, "remove_layer", super::message_layers::remove);
+    function(lua, plugin, "needs_discord_api", ui::needs_discord_api);
+    function(
+        lua,
+        plugin,
+        "remove_registration",
+        super::registrations::remove,
+    );
     function(
         lua,
         plugin,
@@ -126,6 +133,18 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "preview_send",
         super::message_preview::register,
+    );
+    function(
+        lua,
+        plugin,
+        "read_synced_settings",
+        super::synced_settings::read_synced_settings,
+    );
+    function(
+        lua,
+        plugin,
+        "change_synced_settings",
+        super::synced_settings::change_synced_settings,
     );
     function(lua, plugin, "hooks_every_send", api::hooks_every_send);
     function(lua, plugin, "refusal_text", api::refusal_text);
@@ -319,6 +338,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("image_rewrite", ui::register_image_rewrite),
             ("text_transform", ui::register_text_transform),
             ("notify", api::ui_notify),
+            ("dismiss_notifications", api::ui_dismiss_notifications),
             ("composer", ui::register_composer_decorator),
             ("message_background", ui::register_message_background),
             ("patch", ui::register_node_patch),

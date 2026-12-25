@@ -21,6 +21,51 @@ const MATCH_VALUE: Syntax = ("0.23.0", "a match that gives a value");
 const TEMPLATE_FORMAT: Syntax = ("0.23.0", "a format in a text template");
 const TEMPLATE_TABLE: Syntax = ("0.23.0", "'{' inside the braces of a text template");
 
+const SAFE_CHAIN: Syntax = ("0.26.0", "a chain that goes on after '?'");
+const SAFE_ASSIGNMENT: Syntax = ("0.26.0", "an assignment to a field after '?'");
+const SHORT_FIELD: Syntax = ("0.26.0", "a field that ends with '='");
+const GUARD: Syntax = ("0.26.0", "'else' after a local");
+
+fn is_safe_step(node: Node) -> bool {
+    match node.kind() {
+        "safe_index_expression" => true,
+        "bracket_index_expression" => node.child(1).is_some_and(|symbol| symbol.kind() == "?"),
+        "function_call" => node
+            .child_by_field_name("name")
+            .and_then(|name| name.child(1))
+            .is_some_and(|symbol| symbol.kind() == "?:"),
+        _ => false,
+    }
+}
+
+/// Whether `node` is the next step of a chain, and only runs when `?` before it found a value.
+fn goes_on_after_safe_step(node: Node) -> bool {
+    let is_plain = match node.kind() {
+        "dot_index_expression" => true,
+        "bracket_index_expression" => !is_safe_step(node),
+        "method_index_expression" => node.child(1).is_some_and(|symbol| symbol.kind() == ":"),
+        "function_call" => true,
+        _ => false,
+    };
+
+    is_plain && node.child(0).is_some_and(is_safe_step)
+}
+
+fn is_target(node: Node) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+
+    node.field_name() == Some("name")
+        && (parent.kind() == "variable_list" || parent.kind() == "compound_assignment_statement")
+}
+
+fn is_short(field: Node) -> bool {
+    field
+        .child(1)
+        .is_some_and(|value| value.field_name() == Some("value"))
+}
+
 fn tests_type_name(test: Node, source: &str) -> bool {
     test.child_by_field_name("record")
         .is_some_and(|name| TYPE_NAMES.contains(&&source[name.start_byte()..name.end_byte()]))
@@ -51,6 +96,10 @@ fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
                 }
                 "table_constructor" if is_in_template(node) => Some(TEMPLATE_TABLE),
                 "function_definition" if is_trailing_block(node) => Some(TRAILING_BLOCK),
+                "guard" => Some(GUARD),
+                "field" if is_short(node) => Some(SHORT_FIELD),
+                _ if is_safe_step(node) && is_target(node) => Some(SAFE_ASSIGNMENT),
+                _ if goes_on_after_safe_step(node) => Some(SAFE_CHAIN),
                 _ => None,
             };
 
@@ -134,6 +183,18 @@ mod tests {
         }
 
         for (source, name) in [
+            ("v = a?.b.c", "a chain that goes on after '?'"),
+            ("a?.b:c()", "a chain that goes on after '?'"),
+            ("v = a?[1].c", "a chain that goes on after '?'"),
+            ("v = a?:b().c", "a chain that goes on after '?'"),
+            ("a?.b = 1", "an assignment to a field after '?'"),
+            ("v = { b= }", "a field that ends with '='"),
+            ("local v = f() else return end", "'else' after a local"),
+        ] {
+            assert_eq!(newest_syntax(source), Some(("0.26.0", name)), "{source}");
+        }
+
+        for (source, name) in [
             ("after(5) do f() end", "a block after a call"),
             ("while (f() do end) do end", "a block after a call"),
             ("p = Point { ..p, x = 1 }", "'..' in a record"),
@@ -142,6 +203,9 @@ mod tests {
         }
 
         for source in [
+            "v = a?.b?.c or a?:b() or (a?.b).c",
+            "v = { b = 1, c = b == a }",
+            "if on then local v = f() else return end",
             "f()\ndo end",
             "while f(x) do end for v in f() do end for i = 1, f() do end for f() as v do end",
             "t = { a .. b }",

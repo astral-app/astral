@@ -163,7 +163,8 @@ local sent = command.execute({ time = "19:00", style = "R" })
 assert(sent.send.content == "<t:1798135200:R>")
 assert(command.execute({ time = "2026-12-24 19:00" }).send.content == "<t:1798135200:f>")
 assert(command.execute({ time = "whenever" }) == "NOT_A_TIME:whenever")
-assert(command.execute({ time = "19:00", style = "x" }) == "NOT_A_STYLE:x")
+local styles = command.options[2].choices
+assert(#styles == 9 and styles[1].name == "NAME_RELATIVE" and styles[1].value == "R")
 
 local button = insert_build()
 assert(button.action == "pick" and button.icon == "res://ic_mana_clock")

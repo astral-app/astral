@@ -178,9 +178,32 @@ struct Parser<'s> {
     depth: usize,
     too_deep: Option<Token>,
     refused: HashSet<(usize, bool)>,
+    /// Where the `if` or `elseif` starts whose block this is.
+    branch: Option<usize>,
+    prefers_guards: bool,
+    met_unclear_guard: bool,
 }
 
+/// Reads the source as it always was, and once more for a file that only makes sense when the
+/// `else` behind a local belongs to the local rather than to the `if` around it.
 pub fn parse(source: &str) -> Tree {
+    let (tree, met_unclear_guard) = attempt(source, false);
+
+    if !met_unclear_guard || !tree.root_node().has_error() {
+        return tree;
+    }
+
+    let (guarded, _) = attempt(source, true);
+    let mistakes = |tree: &Tree| super::errors_in(tree).len();
+
+    if mistakes(&guarded) < mistakes(&tree) {
+        guarded
+    } else {
+        tree
+    }
+}
+
+fn attempt(source: &str, prefers_guards: bool) -> (Tree, bool) {
     let mut comments = Vec::new();
     let mut unclosed = Vec::new();
     let mut kept = Vec::new();
@@ -208,6 +231,9 @@ pub fn parse(source: &str) -> Tree {
         depth: 0,
         too_deep: None,
         refused: HashSet::new(),
+        branch: None,
+        prefers_guards,
+        met_unclear_guard: false,
     };
 
     let mut root = parser.chunk();
@@ -216,12 +242,14 @@ pub fn parse(source: &str) -> Tree {
         root = parser.nothing_but_error(token);
     }
 
-    Tree {
+    let tree = Tree {
         nodes: parser.nodes,
         root,
         comments,
         unclosed,
-    }
+    };
+
+    (tree, parser.met_unclear_guard)
 }
 
 impl Parser<'_> {
@@ -494,9 +522,19 @@ impl Parser<'_> {
     }
 
     fn block(&mut self, ends: &[&str]) -> Option<usize> {
+        self.block_of(None, ends)
+    }
+
+    fn branch_block(&mut self, start: usize) -> Option<usize> {
+        self.block_of(Some(start), &[])
+    }
+
+    fn block_of(&mut self, branch: Option<usize>, ends: &[&str]) -> Option<usize> {
         let mut kids = Kids::default();
+        let outer = std::mem::replace(&mut self.branch, branch);
 
         self.enclosed(|parser| parser.statements(&mut kids, ends));
+        self.branch = outer;
         (!kids.0.is_empty()).then(|| self.finish("block", &kids))
     }
 
@@ -717,23 +755,25 @@ impl Parser<'_> {
         };
 
         let mut kids = Kids::default();
+        let start = self.here();
         let keyword = self.anonymous();
         let condition = self.header(Self::expression);
         let then = self.expect("then");
         kids.add(keyword).field("condition", condition).add(then);
 
-        if let Some(block) = self.block(&[]) {
+        if let Some(block) = self.branch_block(start) {
             kids.field("consequence", block);
         }
 
         while self.is(elseif) {
             let mut branch = Kids::default();
+            let start = self.here();
             let keyword = self.anonymous();
             let condition = self.header(Self::expression);
             let then = self.expect("then");
             branch.add(keyword).field("condition", condition).add(then);
 
-            if let Some(block) = self.block(&[]) {
+            if let Some(block) = self.branch_block(start) {
                 branch.field("consequence", block);
             }
 
@@ -1144,8 +1184,105 @@ impl Parser<'_> {
                 let keyword = self.anonymous();
                 self.enum_declaration(Some(keyword))
             }
-            _ => self.variable_declaration("variable_declaration"),
+            _ if self.is_at(1, "{") || self.is_at(1, "[") => self.destructuring(),
+            _ => self.guarded_declaration(),
         }
+    }
+
+    /// `local { name, who = author } = message` or `local [first, second] = list`.
+    fn destructuring(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let keyword = self.anonymous();
+        let by_name = self.is("{");
+        let open = self.anonymous();
+        kids.add(keyword).add(open);
+
+        while self.is_name() {
+            let field = self.destructured_field(by_name);
+            kids.field("field", field);
+
+            if !self.is(",") {
+                break;
+            }
+
+            let comma = self.anonymous();
+            kids.add(comma);
+        }
+
+        let close = self.expect(if by_name { "}" } else { "]" });
+        let equals = self.expect("=");
+        let value = self.expression();
+        kids.add(close).add(equals).field("value", value);
+        self.finish("destructuring_declaration", &kids)
+    }
+
+    fn destructured_field(&mut self, by_name: bool) -> usize {
+        let mut kids = Kids::default();
+        let name = self.identifier();
+        kids.field("name", name);
+
+        if by_name && self.is("=") {
+            let equals = self.anonymous();
+            kids.add(equals);
+
+            if self.is("[") {
+                let open = self.anonymous();
+                let key = self.expression();
+                let close = self.expect("]");
+                kids.add(open).field("key", key).add(close);
+            } else {
+                let key = self.identifier();
+                kids.field("key", key);
+            }
+        } else if by_name {
+            let key = self.same_name(name);
+            kids.field("key", key);
+        }
+
+        self.finish("destructured_field", &kids)
+    }
+
+    /// A local, with the `else` that runs when its value is missing.
+    fn guarded_declaration(&mut self) -> usize {
+        let line_start = self.token().start;
+        let declaration = self.variable_declaration("variable_declaration");
+
+        if !self.is("else") || !self.owns_else(line_start) {
+            return declaration;
+        }
+
+        let mut branch = Kids::default();
+        let keyword = self.anonymous();
+        branch.add(keyword);
+        self.body(&mut branch, &[]);
+        let end = self.expect("end");
+        branch.add(end);
+        let guard = self.finish("guard", &branch);
+
+        self.nodes[guard].parent = Some(declaration);
+        self.nodes[guard].field = Some("guard");
+        self.nodes[declaration].end = self.nodes[guard].end;
+        self.nodes[declaration].height = self.nodes[declaration]
+            .height
+            .max(self.nodes[guard].height + 1);
+        self.nodes[declaration].children.push(guard);
+        declaration
+    }
+
+    /// Whether the `else` on the line of a local belongs to it. Right in a branch of an `if` it
+    /// ends that branch, unless the file only makes sense when the `else` is the local's own.
+    fn owns_else(&mut self, declared: usize) -> bool {
+        if self.source[self.tokens[self.at - 1].end..self.here()].contains('\n') {
+            return false;
+        }
+
+        let Some(branch) = self.branch else {
+            return true;
+        };
+
+        let is_unclear = self.source[branch..declared].contains('\n');
+        self.met_unclear_guard |= is_unclear;
+        is_unclear && self.prefers_guards
     }
 
     fn global_statement(&mut self) -> usize {
@@ -1929,6 +2066,17 @@ impl Parser<'_> {
         self.finish("record_copy", &kids)
     }
 
+    /// Whether a field stops after its `=`, as in `{ title= }`, which takes the variable `title`.
+    fn ends_field(&self) -> bool {
+        self.is(",") || self.is(";") || self.is("}")
+    }
+
+    /// The other thing that a name written once stands for.
+    fn same_name(&mut self, name: usize) -> usize {
+        let (start, end) = (self.nodes[name].start, self.nodes[name].end);
+        self.push("identifier", true, start, end)
+    }
+
     fn table_field(&mut self) -> usize {
         let mut kids = Kids::default();
 
@@ -1946,8 +2094,14 @@ impl Parser<'_> {
         } else if self.is_name() && self.is_at(1, "=") && !self.is_at(1, "==") {
             let name = self.identifier();
             let equals = self.anonymous();
-            let value = self.expression();
-            kids.field("name", name).add(equals).field("value", value);
+
+            if self.ends_field() {
+                let value = self.same_name(name);
+                kids.field("name", name).field("value", value).add(equals);
+            } else {
+                let value = self.expression();
+                kids.field("name", name).add(equals).field("value", value);
+            }
         } else {
             let value = self.expression();
             kids.field("value", value);
@@ -1982,7 +2136,12 @@ impl Parser<'_> {
 
             if !self.is(")") {
                 loop {
-                    let value = self.enclosed(Self::expression);
+                    let value = if self.is_name() && self.is_at(1, "=") {
+                        self.named_argument()
+                    } else {
+                        self.enclosed(Self::expression)
+                    };
+
                     kids.add(value);
 
                     if !self.is(",") {
@@ -2004,6 +2163,16 @@ impl Parser<'_> {
         }
 
         self.finish("arguments", &kids)
+    }
+
+    /// `name = value` in a call, for the parameter with that name.
+    fn named_argument(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let name = self.identifier();
+        let equals = self.anonymous();
+        let value = self.enclosed(Self::expression);
+        kids.field("name", name).add(equals).field("value", value);
+        self.finish("named_argument", &kids)
     }
 
     fn is_trailing_block(&self) -> bool {
@@ -2050,17 +2219,24 @@ impl Parser<'_> {
                 let mut kids = Kids::default();
                 kids.field("table", node).add(dot).field("field", field);
                 node = self.finish(kind, &kids);
-            } else if self.is("[") {
+            } else if self.is("[") || self.is("?") && self.is_at(1, "[") {
+                let mut kids = Kids::default();
+                kids.field("table", node);
+
+                if self.is("?") {
+                    let optional = self.anonymous();
+                    kids.add(optional);
+                }
+
                 let open = self.anonymous();
                 let key = self.enclosed(Self::expression);
                 let close = self.expect("]");
-                let mut kids = Kids::default();
-                kids.field("table", node)
-                    .add(open)
-                    .field("field", key)
-                    .add(close);
+                kids.add(open).field("field", key).add(close);
                 node = self.finish("bracket_index_expression", &kids);
-            } else if (self.is(":") || self.is("?:")) && self.is_name_at(1) && self.calls_at(2) {
+            } else if (self.is(":") || self.is("?:"))
+                && self.is_name_at(1)
+                && self.calls_method_at(2)
+            {
                 let colon = self.anonymous();
                 let method = self.identifier();
                 let mut index = Kids::default();
@@ -2069,9 +2245,16 @@ impl Parser<'_> {
                     .add(colon)
                     .field("method", method);
                 let name = self.finish("method_index_expression", &index);
-                let arguments = self.arguments();
                 let mut kids = Kids::default();
-                kids.field("name", name).field("arguments", arguments);
+                kids.field("name", name);
+
+                if self.is("?") {
+                    let optional = self.anonymous();
+                    kids.add(optional);
+                }
+
+                let arguments = self.arguments();
+                kids.field("arguments", arguments);
                 node = self.finish("function_call", &kids);
             } else if self.starts_arguments() {
                 let arguments = self.arguments();
@@ -2082,6 +2265,18 @@ impl Parser<'_> {
                 return node;
             }
         }
+    }
+
+    /// Whether a method is called there, as in `value:name()` or `value:name?()`.
+    fn calls_method_at(&self, offset: usize) -> bool {
+        let is_joined =
+            |offset: usize| self.token_at(offset - 1).end == self.token_at(offset).start;
+
+        self.calls_at(offset)
+            || self.is_at(offset, "?")
+                && is_joined(offset)
+                && is_joined(offset + 1)
+                && self.calls_at(offset + 1)
     }
 
     fn calls_at(&self, offset: usize) -> bool {

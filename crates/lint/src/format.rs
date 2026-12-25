@@ -1,5 +1,6 @@
 use crate::keywords::{fix, is_word_byte};
 use crate::mask::{code_mask, masked};
+use crate::syntax::concrete::parse;
 
 const OPENERS: [&str; 7] = ["fn", "function", "do", "then", "repeat", "class", "begin"];
 const CLOSERS: [&str; 2] = ["end", "until"];
@@ -171,8 +172,57 @@ fn bracket(text: &str) -> i8 {
     }
 }
 
-fn kinds(line: &str, following: &str) -> Vec<Kind> {
-    tokens(line)
+/// Where the `else` of a local such as `local user = find(id) else return end` stands.
+fn guards(code: &str) -> Vec<usize> {
+    let may_have_one = code.lines().any(|line| {
+        tokens(line)
+            .iter()
+            .skip(1)
+            .any(|token| token.text == "else")
+    });
+
+    if !may_have_one {
+        return Vec::new();
+    }
+
+    let tree = parse(code);
+    let mut found = Vec::new();
+    let mut waiting = vec![tree.root_node()];
+
+    while let Some(node) = waiting.pop() {
+        if node.kind() == "guard" {
+            found.push(node.start_byte());
+        }
+
+        waiting.extend(node.children());
+    }
+
+    found
+}
+
+struct Line<'a> {
+    code: &'a str,
+    /// The columns of each `else` that belongs to a local.
+    guards: Vec<usize>,
+}
+
+impl<'a> Line<'a> {
+    fn new(code: &'a str, start: usize, guards: &[usize]) -> Self {
+        let place = start..start + code.len();
+
+        Self {
+            code,
+            guards: guards
+                .iter()
+                .filter(|guard| place.contains(guard))
+                .map(|guard| guard - start)
+                .collect(),
+        }
+    }
+}
+
+fn kinds(line: &Line, following: &str) -> Vec<Kind> {
+    tokens(line.code)
         .iter()
         .filter(|token| !is_member(token))
         .map(|token| {
@@ -180,6 +230,8 @@ fn kinds(line: &str, following: &str) -> Vec<Kind> {
 
             if CLOSERS.contains(&token.text) || direction < 0 {
                 Kind::Close
+            } else if line.guards.contains(&token.before.len()) {
+                Kind::Open
             } else if token.text == "else" {
                 Kind::Else
             } else if token.text == "elseif" || is_match_arm(token, following) {
@@ -209,7 +261,7 @@ fn width(stack: &[Level]) -> usize {
     stack.iter().map(|level| level.width).sum()
 }
 
-fn step(stack: &mut Vec<Level>, line: &str, following: &str, continued: bool) -> usize {
+fn step(stack: &mut Vec<Level>, line: &Line, following: &str, continued: bool) -> usize {
     let kinds = kinds(line, following);
     let mut index = 0;
     let mut middle = false;
@@ -386,6 +438,7 @@ fn layout(renamed: &str) -> String {
             Some(*end)
         })
         .collect();
+    let guards = guards(&masks.code);
     let mut stack = Vec::new();
     let mut previous = String::new();
     let lines: Vec<String> = renamed
@@ -398,8 +451,10 @@ fn layout(renamed: &str) -> String {
                 && !copies_a_record
                 && (continues_after(&previous) || continues_before(code));
             let following = &masks.code[ends[index].min(masks.code.len())..];
+            let start = index.checked_sub(1).map_or(0, |before| ends[before]);
+            let code_line = Line::new(code_lines[index], start, &guards);
             let computed =
-                step(&mut stack, code_lines[index], following, continued) + usize::from(continued);
+                step(&mut stack, &code_line, following, continued) + usize::from(continued);
 
             let indent = if continued {
                 kept_continuation(line, computed)
@@ -430,10 +485,14 @@ fn layout(renamed: &str) -> String {
 }
 
 fn levels_after(text_before: &str) -> Vec<Level> {
+    let code = code_mask(text_before);
+    let guards = guards(&code);
     let mut stack = Vec::new();
+    let mut start = 0;
 
-    for line in code_mask(text_before).split('\n') {
-        step(&mut stack, line, "", false);
+    for line in code.split('\n') {
+        step(&mut stack, &Line::new(line, start, &guards), "", false);
+        start += line.len() + 1;
     }
 
     stack
@@ -446,5 +505,12 @@ pub fn indent_after(text_before: &str) -> String {
 pub fn indent_of(text_before: &str, line: &str) -> String {
     let mut stack = levels_after(text_before);
 
-    "\t".repeat(step(&mut stack, &code_mask(line), "", false))
+    let code = code_mask(line);
+
+    "\t".repeat(step(
+        &mut stack,
+        &Line::new(&code, 0, &guards(&code)),
+        "",
+        false,
+    ))
 }
