@@ -1653,12 +1653,12 @@ pub fn web_inject(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
-pub fn press_node(lua: &mut Lua) -> Outcome {
-    lua.require_permission(Capability::UiPress)?;
+/// The accessibility id in the first argument, and whether it is only the start of one.
+fn wanted_control(lua: &mut Lua, call: &str) -> Result<(String, bool), String> {
     let raw = lua.check_bytes(1)?;
 
     if raw.is_empty() || raw.len() > 128 {
-        return Err("astral.ui.press: identifiers are 1 to 128 characters".into());
+        return Err(format!("{call}: identifiers are 1 to 128 characters"));
     }
 
     let mut wanted = String::from_utf8_lossy(raw).into_owned();
@@ -1669,9 +1669,37 @@ pub fn press_node(lua: &mut Lua) -> Outcome {
     }
 
     if wanted.bytes().any(|byte| byte.is_ascii_control()) {
-        return Err("astral.ui.press: identifier has control characters".into());
+        return Err(format!("{call}: identifier has control characters"));
     }
 
+    Ok((wanted, prefix))
+}
+
+pub fn send_event(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiPress)?;
+    let (wanted, prefix) = wanted_control(lua, "astral.ui.send_event")?;
+    let event = lua.check_text(2)?;
+
+    let payload = if lua.kind(3) == lua::Type::Table {
+        lua.to_json(3, 0).unwrap_or(Value::Bool(false))
+    } else {
+        Value::Null
+    };
+
+    match crate::wire::send_event::send(&wanted, prefix, &event, &payload) {
+        Ok(()) => push_flag(lua, true),
+        Err(refusal) => {
+            lua.push_bool(false);
+            lua.push_str(refusal.value());
+
+            Ok(2)
+        }
+    }
+}
+
+pub fn press_node(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiPress)?;
+    let (wanted, prefix) = wanted_control(lua, "astral.ui.press")?;
     let after = press_offset(lua)?;
     let label = press_label(lua)?;
 
@@ -4274,6 +4302,10 @@ pub fn mark_task(lua: &mut Lua) -> Outcome {
 
 pub fn platform_supports(lua: &mut Lua) -> Outcome {
     let path = lua.check_text(1)?;
+
+    if path == "astral.ui.send_event" {
+        return push_flag(lua, crate::wire::send_event::is_supported());
+    }
 
     match PLATFORM_GATED.iter().find(|(gated, _)| *gated == path) {
         Some((_, method)) => lua.push_bool(host::platform_has(*method)),

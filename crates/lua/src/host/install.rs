@@ -320,6 +320,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("dismiss", api::ui_dismiss),
             ("picture_in_picture", api::ui_picture_in_picture),
             ("press", ui::press_node),
+            ("send_event", ui::send_event),
             ("last_press", ui::last_press),
             ("node", ui::view_node),
             ("last_message", ui::last_message),

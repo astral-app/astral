@@ -60,6 +60,7 @@ pub mod rewriter;
 pub mod rich;
 pub mod runtime;
 pub mod saved_props;
+pub mod send_event;
 pub mod sheets;
 pub mod springs;
 pub mod summary;
