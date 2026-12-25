@@ -77,4 +77,28 @@ draft_patch({ key = "1" })
 draft_press()
 local kept = intercepts[1].request({ headers = json, body = '{files = {{filename = "d.png", id = "5"}}}' })
 assert(kept.body.files[1].filename != "d.png")
+values.anonymise = nil
+values.method = nil
+local post = intercepts[3].request({
+	headers = json,
+	body = '{name = "Trip", message = {attachments = {{filename = "holiday.png", id = "0", uploaded_filename = "x/holiday"}}}}',
+})
+assert(post.body.message.attachments[1].filename:match("^%w+%.png$") and post.body.name == "Trip")
+assert(post.body.message.attachments[1].filename != "holiday.png", "the first post of a thread hides its file names")
+assert(intercepts[3].request({ headers = json, body = '{name = "No files"}' }) == nil)
+
+values.anonymise = false
+draft_patch({ key = "1" })
+draft_press()
+intercepts[3].request({ headers = json, body = '{name = "Trip", message = {content = "hi"}}' })
+assert(intercepts[1].request({ headers = json, body = '{files = {{filename = "e.png", id = "6"}}}' }) == nil, "a choice ends with its post")
+
+values.anonymise = nil
+local edited = intercepts[4].request({
+	headers = json,
+	body = '{attachments = {{filename = "sent.png", id = "1200000000000000000"}, {filename = "added.png", id = "0", uploaded_filename = "x/added"}}}',
+})
+assert(edited.body.attachments[1].filename == "sent.png", "files already sent keep their names")
+assert(edited.body.attachments[2].filename != "added.png", "files added while editing are renamed")
+assert(intercepts[4].request({ headers = json, body = '{content = "typo"}' }) == nil)
 print("anonymise-filenames ok")
