@@ -33,6 +33,7 @@ const HIDDEN = /(?:^|\/)(?:__MACOSX\/|\.)/;
 const COLOURLESS = /(?:^|\/)[^/]*(?:black|mono|outline|high.contrast)[^/]*\//i;
 const FOLDER_SIZE = /(?:^|\/)[^/]*?(\d{2,4})(?:x\d+)?(?:px)?\/[^/]*$/;
 const SHARP = 128;
+const PNG_START = [0x89, 0x50, 0x4e, 0x47];
 const AT_ONCE = 8;
 const RANK = { colourless: 0, small: 1, drawing: 2, unknown: 3, sharp: 4 };
 
@@ -117,11 +118,9 @@ export async function emojiSetIn(
 
 	async function addStill(codepoints: string, { type, read }: Picture) {
 		const bytes = await read();
+		const png = PNG_START.every((byte, place) => bytes[place] === byte);
 
-		set.emoji[codepoints] = packedFile(
-			'x.png',
-			type === TYPES.png ? bytes : await draw(type, bytes),
-		);
+		set.emoji[codepoints] = packedFile('x.png', png ? bytes : await draw(type, bytes));
 	}
 
 	async function add(codepoints: string) {

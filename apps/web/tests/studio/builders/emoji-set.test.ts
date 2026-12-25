@@ -20,7 +20,11 @@ const match = emojiMatcher([
 	{ surrogates: '🔥', names: ['fire'], category: 'nature', skin_tones: false },
 ]);
 
-function file(path: string, bytes = encode(path)) {
+function png(path: string) {
+	return Uint8Array.from([0x89, 0x50, 0x4e, 0x47, ...encode(path)]);
+}
+
+function file(path: string, bytes = path.endsWith('.png') ? png(path) : encode(path)) {
 	return { path, read: async () => bytes };
 }
 
@@ -38,7 +42,7 @@ test('a set with several pictures of an emoji gives the best one', async () => {
 		file('set/72x72/1f525.png'),
 	]);
 
-	expect(set.emoji['1f600'].bytes).toEqual(encode('set/png/128/1F600.png'));
+	expect(set.emoji['1f600'].bytes).toEqual(png('set/png/128/1F600.png'));
 	expect(set.emoji['1f525'].bytes).toEqual(DRAWN);
 	expect(set.unmatched).toEqual([]);
 });
