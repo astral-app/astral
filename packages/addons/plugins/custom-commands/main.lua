@@ -112,7 +112,7 @@ local fn validate(command, list, original)
 	if DISCORD_COMMANDS[command.name] then
 		return t("NAME_TAKEN_BY_DISCORD")
 	end
-	if #(command.description or "") > DESCRIPTION_LIMIT then
+	if astral.text.length(command.description or "") > DESCRIPTION_LIMIT then
 		return t("DESCRIPTION_TOO_LONG", { max = DESCRIPTION_LIMIT })
 	end
 	if (command.response or "") == "" and #media_of(command) == 0 then
@@ -147,7 +147,7 @@ local fn register(command)
 		or t("DEFAULT_DESCRIPTION", { name = command.name })
 	astral.commands.register({
 		name = command.name,
-		description = description:sub(1, DESCRIPTION_LIMIT),
+		description = astral.text.truncate(description, DESCRIPTION_LIMIT, ""),
 		options = options,
 		execute = fn(values)
 			local text = fill(command.response, values)
