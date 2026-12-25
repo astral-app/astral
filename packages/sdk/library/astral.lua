@@ -863,6 +863,15 @@ function astral.i18n.number(value, options) end
 ---@param options? { length?: "short"|"medium"|"long", time?: boolean } length defaults to medium; time adds hours and minutes, with the phone's 12- or 24-hour clock
 ---@return string?
 function astral.i18n.date(milliseconds, options) end
+---`text` for comparing and searching without capitals in every language, unlike `string.lower`, which only knows A to Z: `fold("ПРИВЕТ") == fold("привет")`. Not for showing, and positions in it do not fit the original, because the length can change. API 0.27.0.
+---@param text string
+---@return string
+function astral.i18n.fold(text) end
+---Which of two texts comes first for readers of the device's preferred language: -1 for `left`, 1 for `right`, 0 when they are equal. Numbers inside names go by value, so `room2` comes before `room10`. API 0.27.0.
+---@param left string
+---@param right string
+---@return integer
+function astral.i18n.compare(left, right) end
 ---Discord's own translation of `key` (such as `"CROP"`) in the first of the device's preferred languages Discord ships, else British English, with `{name}` placeholders filled from `values`; nil when Discord has no such string. API 0.2.0.
 ---@param key string
 ---@param values? table<string, string|number>

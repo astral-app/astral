@@ -36,6 +36,7 @@ pub mod settings_store;
 pub mod sqlite_api;
 pub mod system_trace;
 pub mod tag;
+pub mod text_order;
 pub mod thread_priority;
 pub mod thread_samples;
 pub mod toml_json;

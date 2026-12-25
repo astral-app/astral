@@ -132,12 +132,12 @@ local fn servers_named(text)
 		guild_names = {}
 		guild_names_at = now
 		for _, guild in ipairs(astral.discord.guilds()) do
-			local name = guild.name:lower()
+			local name = astral.i18n.fold(guild.name)
 			guild_names[name] = guild_names[name] or {}
 			table.insert(guild_names[name], guild.id)
 		end
 	end
-	return guild_names[text:lower()] or {}
+	return guild_names[astral.i18n.fold(text)] or {}
 end
 
 local fn hide_unusable_header(node)
