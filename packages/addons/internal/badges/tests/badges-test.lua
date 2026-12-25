@@ -1,6 +1,7 @@
 local rewrite, released, requested
 local intercepts = {}
 local network
+local timers = {}
 astral = {
 	log = fn() end,
 	i18n = {
@@ -32,6 +33,11 @@ astral = {
 			released = id
 		end,
 	},
+	time = {
+		after = fn(delay, func)
+			timers[#timers + 1] = { delay = delay, run = func }
+		end,
+	},
 	ui = {
 		image_rewrite = fn(_, func)
 			rewrite = func
@@ -44,7 +50,18 @@ local profile = intercepts[1]
 local request = { id = "7", path = "/api/v9/users/42/profile" }
 assert(profile.request(request) == "hold")
 assert(requested == "https://api.astral.llc/v1/users/42/badges")
+assert(timers[1].delay == 1500 and released == nil)
+timers[1].run()
+assert(released == "7", "the profile opens without its badges when the server is slow")
+network({ ok = false, status = 503 })
+assert(profile.request(request) == nil, "a server that just failed is not asked again right away")
+assert(profile.response(request, { status = 200, body = "{}" }) == nil)
+timers[2].run()
+released = nil
+assert(profile.request(request) == "hold", "a failed lookup is tried again")
 network({
+	ok = true,
+	status = 200,
 	json = {
 		badges = {
 			{ id = "sponsor", description = "astral Sponsor", icon = "https://api.astral.llc/v1/badges/sponsor.png" },
@@ -69,7 +86,12 @@ assert(catalog.body.badges[2].description == "CATALOG_DESCRIPTION")
 local other = { id = "9", path = "/api/v9/users/77/badges" }
 assert(intercepts[2].request(other) == "hold", "another user's collection waits for their astral badges")
 assert(requested == "https://api.astral.llc/v1/users/77/badges")
-network({ json = { badges = { { id = "contributor", description = "astral Contributor", icon = "https://api.astral.llc/v1/badges/contributor.png" } } } })
+network({ ok = true, status = 200, json = { badges = { { id = "contributor", description = "astral Contributor", icon = "https://api.astral.llc/v1/badges/contributor.png" } } } })
 assert(released == "9")
 local others = intercepts[2].response(other, { status = 200, body = "catalog" })
 assert(#others.body.badges == 2 and others.body.badges[2].name == "astral Contributor", "another user's collection lists their astral badges")
+
+local missing = { id = "11", path = "/api/v9/users/88/profile" }
+assert(profile.request(missing) == "hold")
+network({ ok = false, status = 404 })
+assert(released == "11" and profile.request(missing) == nil, "someone without badges is remembered")

@@ -5,10 +5,11 @@ local ICON_FALLBACK = "https://api.astral.llc/v1/badges/"
 local ICON_VERSION = 2
 local ICON_PREFIX = "https://cdn.discordapp.com/badge-icons/astral-badge-"
 local CATALOG_ID_BASE = 2100000000
+local REQUEST_TIMEOUT_MS = 10000
+local LONGEST_WAIT_MS = 1500
+local HTTP_NOT_FOUND = 404
 
-local badges_by_user = {}
 local icons = {}
-local waiting = {}
 
 local fn badges_from(body)
 	local badges = {}
@@ -27,27 +28,25 @@ local fn badges_from(body)
 	return badges
 end
 
-local fn load(user, request_id)
-	if waiting[user] then
-		waiting[user][#waiting[user] + 1] = request_id
-		return
-	end
-	waiting[user] = { request_id }
-	astral.net.request({ url = $"{API}{user}/badges" }, fn(response)
-		badges_by_user[user] = badges_from(response?.json)
-		for _, id in ipairs(waiting[user]) do
-			astral.net.release(id)
-		end
-		waiting[user] = nil
-	end)
-end
+local badges_by_user = astral.cache.lookup({
+	at_once = 2,
+	load = fn(users, done)
+		local user = users[1]
+		astral.net.request({ url = $"{API}{user}/badges", timeout_ms = REQUEST_TIMEOUT_MS }, fn(response)
+			if response?.ok or response?.status == HTTP_NOT_FOUND then
+				done({ [user] = badges_from(response.ok and response.json) })
+			else
+				done(nil, response)
+			end
+		end)
+	end,
+})
 
 local fn hold_for(user, request)
-	if not user or badges_by_user[user] then
-		return nil
+	if user and badges_by_user:wait(user, || -> astral.net.release(request.id), LONGEST_WAIT_MS) then
+		return astral.net.HOLD
 	end
-	load(user, request.id)
-	return astral.net.HOLD
+	return nil
 end
 
 astral.ui.image_rewrite(ICON_PREFIX, fn(url)
@@ -61,7 +60,7 @@ astral.net.intercept({
 	request = |request| -> hold_for(request.path:match("/users/(%d+)/profile"), request),
 	response = fn(request, response)
 		local user = request.path:match("/users/(%d+)/profile")
-		local extra = user and badges_by_user[user]
+		local extra = user and badges_by_user:peek(user)
 		if response.status != 200 or not extra or #extra == 0 then
 			return nil
 		end
@@ -113,7 +112,7 @@ astral.net.intercept({
 	path = "^/api/v%d+/users/[^/]+/badges$",
 	request = |request| -> hold_for(collection_owner(request.path), request),
 	response = fn(request, response)
-		local extra = badges_by_user[collection_owner(request.path) or ""]
+		local extra = badges_by_user:peek(collection_owner(request.path) or "")
 		if response.status != 200 or not extra or #extra == 0 then
 			return nil
 		end
