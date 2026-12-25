@@ -108,6 +108,7 @@ fn every_addon_still_compiles_when_marked() {
     let _one = ONE_HUNT.lock().unwrap_or_else(PoisonError::into_inner);
     branches::set_hunting(true);
     every_addon_compiles();
+    every_piece_of_syntax_compiles();
     branches::set_hunting(false);
 }
 
@@ -116,7 +117,23 @@ fn every_addon_still_compiles_when_followed() {
     let _one = ONE_HUNT.lock().unwrap_or_else(PoisonError::into_inner);
     branches::set_following(true);
     every_addon_compiles();
+    every_piece_of_syntax_compiles();
     branches::set_following(false);
+}
+
+fn every_piece_of_syntax_compiles() {
+    let cases = include_str!("../../lint/tests/syntax/accepted.pluto").split("=====\n");
+
+    for (index, case) in cases.enumerate() {
+        let marked = branches::mark(&format!("case {index}"), case);
+        let mut sandbox = Sandbox::new(64 << 20, 40, 5000);
+        let failed = sandbox.load_source(marked.as_bytes(), b"probe");
+        assert_eq!(
+            failed.map(|error| String::from_utf8_lossy(&error).into_owned()),
+            None,
+            "{marked}"
+        );
+    }
 }
 
 fn every_addon_compiles() {

@@ -667,14 +667,35 @@ impl<'s> Walker<'s> {
 
     fn lambda(&mut self, node: Node) {
         self.scoped(|walker| {
-            for name in lambda_parameters(node) {
-                walker.declare(name, SymbolKind::Parameter, Value::Unknown);
-            }
+            walker.lambda_names(node);
 
             if let Some(body) = node.child_by_field_name("body") {
                 walker.walk(body);
             }
         });
+    }
+
+    fn lambda_names(&mut self, node: Node) {
+        let mut last = None;
+
+        for child in node
+            .child_by_field_name("parameters")
+            .map(named_children)
+            .unwrap_or_default()
+        {
+            match child.field_name() {
+                Some("name") => {
+                    last = Some(self.declare(child, SymbolKind::Parameter, Value::Unknown));
+                }
+                Some("type") => {
+                    if let Some(symbol) = last {
+                        self.analysis.symbols[symbol].hint = Some(self.text(child).to_owned());
+                    }
+                }
+                Some("default") => self.walk(child),
+                _ => {}
+            }
+        }
     }
 
     fn for_statement(&mut self, node: Node) {

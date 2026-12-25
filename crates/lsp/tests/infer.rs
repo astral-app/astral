@@ -267,3 +267,29 @@ print(name_of('1'), tag, card)
         at(source, &found, "username, tag", 0)
     );
 }
+
+#[test]
+fn an_unfinished_line_only_loses_its_own_types() {
+    let source = "local name = \"a\"\nlocal broken = name +\nlocal size = #name\nlocal fn shout()\n\treturn name .. size\nend\n";
+
+    assert_eq!(
+        hints(source),
+        [(3, ": integer".to_owned()), (4, ": string".to_owned()),]
+    );
+}
+
+#[test]
+fn newer_syntax_keeps_its_types() {
+    let source = "local four = 2\nfour++\nlocal low = if four > 2 then \"a\" else \"b\" end\nlocal name = switch four do\n\tcase -1 -> \"less\"\n\tdefault -> \"more\"\nend\nlocal is_listed = four in { 1, 2 }\nif found := name then\n\tlocal shown = found\nend\n";
+
+    assert_eq!(
+        hints(source),
+        [
+            (3, ": string".to_owned()),
+            (4, ": string".to_owned()),
+            (8, ": boolean".to_owned()),
+            (9, ": string".to_owned()),
+            (10, ": string".to_owned()),
+        ]
+    );
+}

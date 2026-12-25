@@ -572,7 +572,7 @@ impl Parser<'_> {
     fn statements(&mut self, kids: &mut Kids, ends: &[&str]) {
         while !self.block_ends(ends) {
             if self.is("return") {
-                let returned = self.return_statement();
+                let returned = self.return_statement(ends);
                 kids.add(returned);
                 return;
             }
@@ -611,12 +611,12 @@ impl Parser<'_> {
         }
     }
 
-    fn return_statement(&mut self) -> usize {
+    fn return_statement(&mut self, ends: &[&str]) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
         kids.add(keyword);
 
-        if self.starts_expression() {
+        if self.starts_expression() && !self.block_ends(ends) {
             let values = self.expression_list(None);
             kids.add(values);
         }
@@ -962,6 +962,15 @@ impl Parser<'_> {
         self.finish("repeat_statement", &kids)
     }
 
+    /// The `then` of a condition, or the `do` that can stand there.
+    fn opener(&mut self) -> usize {
+        if self.is("do") {
+            self.anonymous()
+        } else {
+            self.expect("then")
+        }
+    }
+
     fn if_statement(&mut self, opener: &'static str, elseif_kind: &'static str) -> usize {
         let compile_time = opener == "$if";
 
@@ -975,7 +984,7 @@ impl Parser<'_> {
         let start = self.here();
         let keyword = self.anonymous();
         let condition = self.header(Self::condition);
-        let then = self.expect("then");
+        let then = self.opener();
         kids.add(keyword).field("condition", condition).add(then);
 
         if let Some(block) = self.branch_block(start) {
@@ -987,7 +996,7 @@ impl Parser<'_> {
             let start = self.here();
             let keyword = self.anonymous();
             let condition = self.header(Self::condition);
-            let then = self.expect("then");
+            let then = self.opener();
             branch.add(keyword).field("condition", condition).add(then);
 
             if let Some(block) = self.branch_block(start) {

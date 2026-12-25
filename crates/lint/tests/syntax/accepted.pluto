@@ -305,3 +305,21 @@ print(1 == 1 == true, "a" .. "b" .. 1)
 local Shape = class extends_not = 1 end
 local nested = { class x = 1 end, switch 1 do default -> 1 end }
 print(Shape, nested)
+=====
+local later = |action| -> action()
+if later() do print("five") end
+local shown = later(nil) do return 1 end
+print(shown)
+=====
+record Author { name: string }
+local fn shape(value)
+	match value do
+	case is nil then return
+	case { x = 1 } then return "x"
+	case {} then return "table"
+	end
+end
+switch 1 do
+	case 1: return
+	default: print(shape)
+end

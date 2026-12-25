@@ -91,6 +91,15 @@ impl<'t> Node<'t> {
         self.is_error() || self.is_missing() || self.children().any(|child| child.has_error())
     }
 
+    /// Whether the compiler works this out itself, so that it can't hold calls to anything else.
+    pub fn is_constant(&self) -> bool {
+        matches!(self.kind(), "constant_call" | "define_statement")
+            || self.field_name() == Some("condition")
+                && self
+                    .parent()
+                    .is_some_and(|parent| parent.kind().starts_with("compile_time_"))
+    }
+
     pub fn field_name(&self) -> Option<&'static str> {
         self.data().field
     }

@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
 use std::rc::Rc;
 
-use astral_lint::syntax::concrete::{Node, Tree, parse};
+use astral_lint::syntax::concrete::{Node, Tree, errors, parse};
 
 use super::library::{Library, hint};
 use super::model::{Part, Type};
@@ -161,6 +162,10 @@ fn targets(node: Node) -> Vec<Node> {
             .map(|list| list.children_by_field_name("name"))
             .unwrap_or_default(),
         "compound_assignment_statement" => node.child_by_field_name("name").into_iter().collect(),
+        "increment_expression" => node.child_by_field_name("operand").into_iter().collect(),
+        "unary_expression" if node.child(0).is_some_and(|first| first.kind() == "++") => {
+            node.child_by_field_name("operand").into_iter().collect()
+        }
         "function_declaration" if node.child(0).is_none_or(|first| first.kind() != "local") => {
             node.child_by_field_name("name").into_iter().collect()
         }
@@ -257,13 +262,40 @@ pub fn records(source: &str) -> Records {
 }
 
 pub fn infer(source: &str, library: &Library) -> Inference {
-    let tree = parse(source);
+    let mut found = walked(source, library, &parse(source), None).0;
+    let unreadable = unreadable_lines(source);
 
-    if tree.root_node().has_error() {
-        return Inference::default();
+    if !unreadable.is_empty() {
+        let is_readable = |offset: usize| !unreadable.iter().any(|line| line.contains(&offset));
+
+        found.seen.retain(|seen| is_readable(seen.span.start));
+        found.hints.retain(|hint| is_readable(hint.offset));
+        found.certain.retain(|doubt| is_readable(doubt.offset));
+        found.possible.retain(|doubt| is_readable(doubt.offset));
     }
 
-    walked(source, library, &tree, None).0
+    found
+}
+
+/// The lines with code that is not finished, about which nothing can be said.
+fn unreadable_lines(source: &str) -> Vec<Range<usize>> {
+    errors(source)
+        .into_iter()
+        .map(|[start, end]| {
+            let is_gap = start == end;
+
+            let start = if is_gap {
+                source[..start].trim_end().len()
+            } else {
+                start
+            };
+
+            let end = if is_gap { start } else { end };
+            let first = source[..start].rfind('\n').map_or(0, |at| at + 1);
+            let last = source[end..].find('\n').map_or(source.len(), |at| end + at);
+            first..last + 1
+        })
+        .collect()
 }
 
 pub fn type_at(source: &str, library: &Library, end: usize) -> Option<Type> {
@@ -521,6 +553,7 @@ impl<'s, 't> Walker<'s, 't> {
             "compound_assignment_statement" => self.compound(node),
             "function_declaration" => self.declaration(node),
             "class_declaration" => self.class(node),
+            "define_statement" => self.definition(node),
             "if_statement" => self.choice(node),
             "match_statement" => {
                 self.matched(node);
@@ -538,8 +571,15 @@ impl<'s, 't> Walker<'s, 't> {
             | "default_clause"
             | "compile_time_elseif_clause"
             | "compile_time_else_clause" => self.block(node),
-            "label_statement" | "comment" | "enum_declaration" | "record_declaration"
-            | "empty_statement" => {}
+            "label_statement"
+            | "comment"
+            | "enum_declaration"
+            | "record_declaration"
+            | "empty_statement"
+            | "use_statement"
+            | "preprocessor_statement"
+            | "type_statement"
+            | "declare_statement" => {}
             _ => {
                 self.expression(node);
             }
@@ -751,6 +791,110 @@ impl<'s, 't> Walker<'s, 't> {
         for (name, value) in names.into_iter().zip(values) {
             self.assign(name, value);
         }
+    }
+
+    fn definition(&mut self, node: Node<'t>) {
+        let value = node
+            .child_by_field_name("value")
+            .map_or_else(Type::unknown, |value| self.expression(value));
+
+        if let Some(name) = node.child_by_field_name("name") {
+            self.declare(name, value, true);
+        }
+    }
+
+    /// `line := read()` as a condition.
+    fn named_condition(&mut self, node: Node<'t>) -> Type {
+        let value = node
+            .child_by_field_name("value")
+            .map_or_else(Type::unknown, |value| self.expression(value));
+        let names = node
+            .child_by_field_name("names")
+            .map(|names| names.children_by_field_name("name"))
+            .unwrap_or_default();
+
+        for (index, name) in names.into_iter().enumerate() {
+            let value = if index == 0 {
+                value.clone()
+            } else {
+                Type::unknown()
+            };
+
+            self.declare(name, value, true);
+        }
+
+        value
+    }
+
+    fn increment(&mut self, node: Node<'t>) -> Type {
+        let Some(target) = node.child_by_field_name("operand") else {
+            return Type::unknown();
+        };
+
+        let before = self.expression(target);
+        let after = arithmetic(&before, &Part::Integer.into(), "+");
+        self.assign(target, after.clone());
+
+        if node.kind() == "increment_expression" {
+            before
+        } else {
+            after
+        }
+    }
+
+    fn switched(&mut self, node: Node<'t>) -> Type {
+        if let Some(value) = node.child_by_field_name("value") {
+            self.expression(value);
+        }
+
+        let before = self.env.clone();
+        let mut given = Type::default();
+
+        for field in ["case", "default"] {
+            for arm in node.children_by_field_name(field) {
+                for value in arm.children_by_field_name("value") {
+                    self.expression(value);
+                }
+
+                if let Some(body) = arm.child_by_field_name("body") {
+                    given = given.join(&self.expression(body));
+                }
+
+                self.env.clone_from(&before);
+            }
+        }
+
+        if node.child_by_field_name("default").is_none() {
+            given.add(Part::Nil(None));
+        }
+
+        given
+    }
+
+    fn piped(&mut self, node: Node<'t>) -> Type {
+        let mut given = Vec::new();
+
+        if let Some(value) = node.child_by_field_name("value") {
+            given.push(self.expression(value));
+        }
+
+        let callee = match node.child_by_field_name("function") {
+            Some(function) if function.kind() != "method_index_expression" => {
+                self.expression(function).without_nil()
+            }
+            _ => Type::unknown(),
+        };
+
+        if let Some(arguments) = node.child_by_field_name("arguments") {
+            for argument in arguments.named_children() {
+                given.push(self.expression(argument));
+            }
+        }
+
+        self.results(&callee, &given)
+            .into_iter()
+            .next()
+            .unwrap_or_else(Type::nil)
     }
 
     fn compound(&mut self, node: Node<'t>) {
@@ -1241,7 +1385,7 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         if let Some(body) = node.child_by_field_name("body") {
-            if node.kind() == "lambda_expression" {
+            if node.kind() == "lambda_expression" && body.kind() != "block" {
                 let value = self.expression(body);
                 self.give_back(vec![value]);
             } else {
@@ -1328,8 +1472,21 @@ impl<'s, 't> Walker<'s, 't> {
                 .first()
                 .map_or_else(Type::unknown, |inner| self.expression(*inner)),
             "binary_expression" => self.binary(node),
+            "increment_expression" => self.increment(node),
+            "unary_expression" if !targets(node).is_empty() => self.increment(node),
             "unary_expression" => self.unary(node),
-            "ternary_expression" => self.ternary(node),
+            "ternary_expression" | "if_expression" => self.ternary(node),
+            "switch_expression" => self.switched(node),
+            "pipe_expression" => self.piped(node),
+            "named_condition" => self.named_condition(node),
+            "class_expression" => {
+                self.class(node);
+                Type::unknown()
+            }
+            "membership_expression" => {
+                self.parts(node);
+                Type::boolean()
+            }
             "match_expression" => self.matched(node),
             "record_test" => {
                 if let Some(value) = node.child_by_field_name("value") {
@@ -1797,7 +1954,7 @@ impl<'s, 't> Walker<'s, 't> {
         let second = self.expression(right);
 
         match operator {
-            "==" | "~=" | "!=" | "<" | ">" | "<=" | ">=" | "in" => Type::boolean(),
+            "==" | "~=" | "!=" | "<" | ">" | "<=" | ">=" | "instanceof" => Type::boolean(),
             ".." => {
                 let is_text = |value: &Type| {
                     value
@@ -1898,6 +2055,14 @@ impl<'s, 't> Walker<'s, 't> {
                 }
             }
             "binary_expression" => self.narrow_binary(node, is_true),
+            "named_condition" => {
+                if let Some(name) = node
+                    .child_by_field_name("names")
+                    .and_then(|names| names.child_by_field_name("name"))
+                {
+                    self.narrow(name, is_true);
+                }
+            }
             "record_test" => {
                 if let (Some(value), Some(tested)) = (
                     node.child_by_field_name("value"),
@@ -2096,7 +2261,7 @@ fn arithmetic(left: &Type, right: &Type, operator: &str) -> Type {
         return Type::default();
     }
 
-    if is_whole(left) && is_whole(right) && !operator.starts_with(['/', '^']) {
+    if is_whole(left) && is_whole(right) && !operator.starts_with(['/', '^']) && operator != "**" {
         Part::Integer.into()
     } else {
         Part::Number.into()
