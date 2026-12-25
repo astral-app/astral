@@ -482,6 +482,7 @@ extern "C" fn bootstrap() {
     crate::host::browser_login::astral_install_browser_login();
     crate::host::incoming_links::astral_route_incoming_links();
     crate::host::notification_taps::install();
+    crate::host::shortcut_notifications::install();
     crate::host::background_refresh::install();
     crate::host::network_filter::install();
     crate::launch::virtual_camera::astral_fix_virtual_camera();

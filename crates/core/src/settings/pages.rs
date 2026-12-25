@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
 
+use crate::app::forwarded_notifications;
 use crate::plugins::bundles::is_part;
 use crate::plugins::marketplace::InstallStatus;
 use crate::plugins::package::reaches_any_host;
@@ -711,6 +712,26 @@ pub fn returned_from_link_settings() {
     }
 }
 
+#[optimize(size)]
+fn forwarded_notifications_row() -> Option<Row> {
+    let install = crate::app::reports::install();
+
+    if flag(&install, "android") || !string(&install, "jailbreak").is_empty() {
+        return None;
+    }
+
+    Some(
+        row(
+            forwarded_notifications::SETTING,
+            tr("ASTRAL_FORWARD_NOTIFICATIONS"),
+            "res://ic_mana_bell",
+            ROW_SWITCH,
+        )
+        .subtitle(tr("ASTRAL_FORWARD_NOTIFICATIONS_SUBTITLE"))
+        .on(setting(forwarded_notifications::SETTING)),
+    )
+}
+
 const DEV_BRIDGES_ROW: &str = "dev-bridges";
 const DEV_BRIDGE_PREFIX: &str = "dev-bridge.";
 const PAIRING_CODE_LIMIT: usize = 24;
@@ -798,13 +819,14 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 15] = [
+pub const LAYOUT_ROWS: [&str; 16] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
     DEV_BRIDGES_ROW,
     "crashes",
     "notification-log",
+    forwarded_notifications::SETTING,
     messages::ROUTE,
     startup_timings::ROUTE,
     console::ROUTE,
@@ -850,6 +872,7 @@ impl layout::Source for PageSource {
             LINK_OPENING_ROW => link_opening_row().into_iter().collect(),
             permissions::ROUTE => vec![permissions::link_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
+            forwarded_notifications::SETTING => forwarded_notifications_row().into_iter().collect(),
             messages::ROUTE => vec![messages::link_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             console::ROUTE => console::link_row(),
@@ -4279,6 +4302,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         "switch.staff-devtools" => {
             toggle("staff-devtools");
             return simple("restartGatewaySession", &json!([]));
+        }
+        "switch.forward-notifications" => {
+            toggle(forwarded_notifications::SETTING);
+            return None;
         }
         "switch.fps-overlay" => {
             toggle("fps-overlay");
