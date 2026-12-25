@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use icu_calendar::Iso;
 use icu_datetime::fieldsets::YMD;
 use icu_datetime::input::{Date, DateTime, Time};
@@ -6,6 +8,7 @@ use icu_datetime::{DateTimeFormatter, DateTimeFormatterPreferences};
 use icu_decimal::input::Decimal;
 use icu_decimal::{DecimalFormatter, DecimalFormatterPreferences};
 use icu_locale_core::Locale;
+use icu_locale_core::preferences::extensions::unicode::keywords::HourCycle;
 use icu_plurals::{PluralCategory, PluralRules, PluralRulesPreferences};
 
 const MAX_FRACTION_DIGITS: usize = 20;
@@ -21,6 +24,46 @@ pub enum DateLength {
     Long,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DayClock {
+    TwelveHours,
+    TwentyFourHours,
+}
+
+const CLOCK_UNKNOWN: u8 = 0;
+const CLOCK_TWELVE_HOURS: u8 = 1;
+const CLOCK_TWENTY_FOUR_HOURS: u8 = 2;
+
+static PHONE_CLOCK: AtomicU8 = AtomicU8::new(CLOCK_UNKNOWN);
+
+/// Remembers whether the phone's settings ask for a 12-hour or a 24-hour clock.
+pub fn set_phone_clock(clock: DayClock) {
+    let stored = match clock {
+        DayClock::TwelveHours => CLOCK_TWELVE_HOURS,
+        DayClock::TwentyFourHours => CLOCK_TWENTY_FOUR_HOURS,
+    };
+
+    PHONE_CLOCK.store(stored, Ordering::Relaxed);
+}
+
+/// The clock the phone asked for, or none before it was read.
+pub fn phone_clock() -> Option<DayClock> {
+    match PHONE_CLOCK.load(Ordering::Relaxed) {
+        CLOCK_TWELVE_HOURS => Some(DayClock::TwelveHours),
+        CLOCK_TWENTY_FOUR_HOURS => Some(DayClock::TwentyFourHours),
+        _ => None,
+    }
+}
+
+impl From<DayClock> for HourCycle {
+    fn from(clock: DayClock) -> Self {
+        match clock {
+            DayClock::TwelveHours => HourCycle::Clock12,
+            DayClock::TwentyFourHours => HourCycle::Clock24,
+        }
+    }
+}
+
 fn locale(tag: &str) -> Locale {
     Locale::try_from_str(&tag.replace('_', "-")).unwrap_or(icu_locale_core::locale!("en"))
 }
@@ -30,6 +73,7 @@ pub fn plural_category(tag: &str, count: f64) -> &'static str {
     else {
         return "other";
     };
+
     let Some(decimal) = decimal(count, None) else {
         return "other";
     };
@@ -102,9 +146,15 @@ pub fn format_date(
     milliseconds: i64,
     length: DateLength,
     with_time: bool,
+    clock: Option<DayClock>,
 ) -> Option<String> {
     let moment = local_date_time(milliseconds)?;
-    let preferences = DateTimeFormatterPreferences::from(&locale(tag));
+    let mut preferences = DateTimeFormatterPreferences::from(&locale(tag));
+
+    if let Some(clock) = clock {
+        preferences.hour_cycle = Some(clock.into());
+    }
+
     let date = YMD::for_length(match length {
         DateLength::Short => Length::Short,
         DateLength::Medium => Length::Medium,

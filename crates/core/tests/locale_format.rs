@@ -1,5 +1,5 @@
 use astral_core::support::locale_format::{
-    DateLength, format_date, format_number, plural_category,
+    DateLength, DayClock, format_date, format_number, plural_category,
 };
 
 const NEW_YEAR_2026_NOON_UTC: i64 = 1_767_268_800_000;
@@ -44,10 +44,16 @@ fn numbers_group_by_locale() {
 
 #[test]
 fn dates_follow_the_locale() {
-    let english =
-        format_date("en-US", NEW_YEAR_2026_NOON_UTC, DateLength::Long, false).expect("formats");
+    let english = format_date(
+        "en-US",
+        NEW_YEAR_2026_NOON_UTC,
+        DateLength::Long,
+        false,
+        None,
+    )
+    .expect("formats");
     let german =
-        format_date("de", NEW_YEAR_2026_NOON_UTC, DateLength::Long, false).expect("formats");
+        format_date("de", NEW_YEAR_2026_NOON_UTC, DateLength::Long, false, None).expect("formats");
 
     assert!(english.contains("2026"), "{english}");
     assert!(english.contains("January"), "{english}");
@@ -56,8 +62,36 @@ fn dates_follow_the_locale() {
 
 #[test]
 fn dates_with_time_include_the_minutes() {
-    let text =
-        format_date("en-US", NEW_YEAR_2026_NOON_UTC, DateLength::Short, true).expect("formats");
+    let text = format_date(
+        "en-US",
+        NEW_YEAR_2026_NOON_UTC,
+        DateLength::Short,
+        true,
+        None,
+    )
+    .expect("formats");
 
     assert!(text.contains(':'), "{text}");
+}
+
+#[test]
+fn times_follow_the_phones_clock_setting() {
+    let written = |tag, clock| {
+        format_date(
+            tag,
+            NEW_YEAR_2026_NOON_UTC,
+            DateLength::Short,
+            true,
+            Some(clock),
+        )
+        .expect("formats")
+        .to_uppercase()
+    };
+
+    let has_half = |text: &str| text.contains("AM") || text.contains("PM");
+
+    assert!(!has_half(&written("en-US", DayClock::TwentyFourHours)));
+    assert!(has_half(&written("en-US", DayClock::TwelveHours)));
+    assert!(!has_half(&written("de", DayClock::TwentyFourHours)));
+    assert!(has_half(&written("de", DayClock::TwelveHours)));
 }

@@ -155,4 +155,9 @@ buttons.import()
 assert(toasts[#toasts] == "RULESET_IMPORTED")
 assert(transform("brb", {}) == "be right back")
 
+local long_word = "a" .. string.rep("é", 600)
+clipboard = astral.json.encode({ version = 1, stringRules = { { find = long_word, replace = "" } }, regexRules = {} })
+buttons.import()
+assert(stored.ruleset.stringRules[1].find == "a" .. string.rep("é", 511), "a long rule is cut after a whole letter")
+
 print("text-replace ok")

@@ -10,7 +10,9 @@ export type ControlRow = { buttons?: Array<Button>; menu?: BotMenu | null };
 
 export type Direct = { people?: Array<string>; unread?: boolean } & Channel;
 
-export type Embed = { kind?: string; url?: string | null; provider?: string | null; author?: string | null; title?: string | null; description?: string | null; color?: string | null; image?: Picture | null; thumbnail?: Picture | null; video?: Picture | null };
+export type Embed = { kind?: string; url?: string | null; provider?: string | null; author?: string | null; author_icon?: string | null; title?: string | null; description?: string | null; color?: string | null; fields?: Array<EmbedField>; footer?: string | null; footer_icon?: string | null; sent_ms?: number | null; image?: Picture | null; thumbnail?: Picture | null; video?: Picture | null };
+
+export type EmbedField = { name?: string; value?: string; inline?: boolean };
 
 export type File = { name: string; bytes: number };
 

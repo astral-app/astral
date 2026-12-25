@@ -6,7 +6,7 @@ use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
-use super::notifications::{FLAG_IMMUTABLE, FLAG_UPDATE_CURRENT, next_id, post};
+use super::notifications::{FLAG_IMMUTABLE, FLAG_UPDATE_CURRENT, next_id, post, replied};
 use crate::runtime::bridge::log;
 use crate::{host::content, host::intents, runtime::java};
 
@@ -49,6 +49,13 @@ pub fn install(env: &mut Env) -> Result<()> {
                     let intent = java::argument(env, chain, 1)?;
 
                     if delivered(env, &intent)? {
+                        return Ok(JObject::null());
+                    }
+
+                    let receiver = java::this_object(env, chain)?;
+                    let context = java::argument(env, chain, 0)?;
+
+                    if replied(env, &receiver, &context, &intent)? {
                         return Ok(JObject::null());
                     }
 
@@ -194,7 +201,7 @@ fn disarm(env: &mut Env, id: i32) -> Result<()> {
     Ok(())
 }
 
-fn receiver(env: &mut Env) -> Result<Option<&'static str>> {
+pub(super) fn receiver(env: &mut Env) -> Result<Option<&'static str>> {
     for name in RECEIVERS {
         if java::discord_class(env, name, false)?.is_some() {
             return Ok(Some(name));
@@ -223,13 +230,7 @@ fn alarm<'local>(
 ) -> Result<JObject<'local>> {
     let intent = intents::new(env, action)?;
     let package = intents::package_name(env, context)?;
-    let receiver = env.new_string(receiver)?;
-    env.call_method(
-        &intent,
-        jni::jni_str!("setClassName"),
-        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
-        &[JValue::Object(&package), JValue::Object(&receiver)],
-    )?;
+    intents::set_class(env, &intent, &package, receiver)?;
     intents::put_int(env, &intent, EXTRA_ID, id)?;
 
     env.call_static_method(

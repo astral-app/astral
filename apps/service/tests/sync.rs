@@ -1,8 +1,10 @@
 use astral_service::sync::{
-    Bucket, Document, Install, KINDS, KindDocument, MAX_INSTALLS, MAX_STORAGE_STORE_BYTES, Stores,
-    Themes, TooLarge, empty_document, iso_time, keep_bundles, keep_storage, keep_themes,
-    normalize_install_url, strip_document,
+    Bucket, Document, Install, KINDS, KindDocument, MAX_INSTALLS, MAX_STORAGE_STORE_BYTES, State,
+    Stores, Themes, TooLarge, empty_document, iso_time, keep_bundles, keep_settings, keep_storage,
+    keep_themes, normalize_install_url, strip_document, unfit_settings,
 };
+
+use astral_sync_format::Put;
 
 use serde_json::json;
 
@@ -300,4 +302,55 @@ fn an_older_client_keeps_the_bundles_it_does_not_know() {
     let mut never_had_any = strip_document(&sent).unwrap();
     keep_bundles(&mut never_had_any, &empty_document());
     assert_eq!(never_had_any.kind("bundles"), KindDocument::default());
+}
+
+fn with_settings(settings: serde_json::Value) -> Document {
+    let mut document = with_plugins(vec![install("a", "https://example.com/a/")]);
+    document.settings.insert("a".into(), bucket(settings));
+
+    document
+}
+
+#[test]
+fn settings_that_do_not_fit_keep_the_stored_copy_and_are_named() {
+    let stored = with_settings(json!({"note": "old", "color": 1}));
+    let too_large = with_settings(json!({"note": "x".repeat(70 * 1024), "color": 2}));
+    let mut document = strip_document(&too_large).unwrap();
+    let unfit = unfit_settings(&too_large, &document);
+
+    assert_eq!(unfit, vec!["a".to_owned()]);
+    keep_settings(&mut document, &too_large, &stored, &unfit).unwrap();
+    assert_eq!(document.settings, stored.settings);
+
+    let too_deep = with_settings(json!({"note": [[[[[[[[[[1]]]]]]]]]], "color": 2}));
+    let mut document = strip_document(&too_deep).unwrap();
+    let unfit = unfit_settings(&too_deep, &document);
+    keep_settings(&mut document, &too_deep, &stored, &unfit).unwrap();
+    assert_eq!(
+        document.settings["a"],
+        bucket(json!({"note": "old", "color": 2}))
+    );
+}
+
+#[test]
+fn settings_that_fit_are_not_named() {
+    let sent = with_settings(json!({"color": 2}));
+    assert!(unfit_settings(&sent, &strip_document(&sent).unwrap()).is_empty());
+}
+
+#[test]
+fn an_answer_says_nothing_new_to_older_clients_unless_it_has_to() {
+    let answer = json!(State {
+        revision: 1,
+        updated_at: None,
+        document: empty_document(),
+        skipped: vec![],
+        deleted: false,
+    });
+    assert!(answer.get("skipped").is_none());
+    assert!(answer.get("deleted").is_none());
+
+    let older: Put =
+        serde_json::from_value(json!({"revision": 1, "document": empty_document()})).unwrap();
+    assert!(!older.restart);
 }

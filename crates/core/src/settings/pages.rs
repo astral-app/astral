@@ -2698,6 +2698,7 @@ fn package_date(package: &Value) -> String {
                 seconds * 1000,
                 crate::support::locale_format::DateLength::Medium,
                 false,
+                None,
             )
         })
     };
