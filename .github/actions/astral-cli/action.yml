@@ -12,6 +12,10 @@ inputs:
     description: How long to wait for CI's build job
     default: "15"
 
+  recent:
+    description: Whether any recent build of main will do, so the job never waits for this commit's own
+    default: "false"
+
 runs:
   using: composite
   steps:
@@ -48,7 +52,9 @@ runs:
       with:
         path: .astral-cli
         key: ${{ steps.key.outputs.key }}
-        restore-keys: ${{ steps.host.outputs.key }}
+        restore-keys: |
+          ${{ steps.host.outputs.key }}
+          ${{ inputs.recent == 'true' && format('astral-cli-portable-{0}-', runner.os) || steps.host.outputs.key }}
 
     - name: Download CI's astral CLI
       id: download

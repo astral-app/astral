@@ -332,6 +332,7 @@ jobs:
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
+      id-token: write
     with:
       job-name: Build the Rust tests
       wait-seconds: 720
@@ -350,6 +351,7 @@ jobs:
         MBX_SHIMS_DIR: /astral-cache/shims/ci-rust
         MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-rust-build.outputs.small || '["ubuntu-latest"]'), 'self-hosted') && '200GiB' || 'none' }}
         MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-rust-build.outputs.small || '["ubuntu-latest"]'), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_TARGET_KEEP: /astral-cache/target
         ASTRAL_NATIVE_CACHE: /astral-cache/native
       volumes:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
@@ -574,6 +576,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      id-token: write
       packages: read
     with:
       cached: ${{ needs.changes.outputs.cli == 'true' }}
