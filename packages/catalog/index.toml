@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.66.0"
 published = "0.66.0"
-sequence = 117
+sequence = 118
 
 [compatibility]
 passive = []
@@ -474,7 +474,7 @@ icon = "ArrowsLeftRightIcon"
 permissions = ["events.lifecycle", "network", "storage", "ui.message_actions", "ui.text", "ui.toasts"]
 base = "plugins/astral.unit-conversion/"
 added = 1797030606
-updated = 1798175211
+updated = 1798204580
 
 [[plugins.authors]]
 name = "adrian"
@@ -516,7 +516,7 @@ permissions = [
 ]
 base = "plugins/astral.dictionary/"
 added = 1796473088
-updated = 1798029399
+updated = 1798204580
 
 [[plugins.authors]]
 name = "adrian"
@@ -1233,7 +1233,7 @@ icon = "TextIcon"
 permissions = ["ui.text"]
 base = "plugins/astral.tone-indicators/"
 added = 1795581678
-updated = 1798175211
+updated = 1798204580
 
 [[plugins.authors]]
 name = "adrian"
@@ -2319,7 +2319,7 @@ icon = "VideoIcon"
 permissions = ["gateway.send"]
 base = "plugins/astral.stream-codec-selector/"
 added = 1797613339
-updated = 1797618837
+updated = 1798204580
 
 [[plugins.authors]]
 name = "adrian"
@@ -2349,7 +2349,7 @@ permissions = [
 ]
 base = "plugins/astral.voice-message-tools/"
 added = 1796210861
-updated = 1798201385
+updated = 1798204580
 
 [[plugins.authors]]
 name = "adrian"
@@ -3137,7 +3137,7 @@ permissions = [
 ]
 base = "plugins/astral.quote-card/"
 added = 1796455706
-updated = 1798189656
+updated = 1798204580
 
 [[plugins.authors]]
 name = "spin"
@@ -3204,7 +3204,7 @@ icon = "GlobeEarthIcon"
 permissions = ["gateway.send", "discord.api"]
 base = "plugins/astral.custom-rpc/"
 added = 1796462387
-updated = 1798025603
+updated = 1798204580
 
 [[plugins.authors]]
 name = "adrian"
