@@ -22,12 +22,13 @@ pub const CORE_BUCKET: &str = "astral";
 pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
 
 /// Settings of astral itself that never leave the device.
-pub const DEVICE_KEYS: [&str; 15] = [
+pub const DEVICE_KEYS: [&str; 16] = [
     "safe-mode",
     "developer-mode",
     "keep-screen",
     "staff-devtools",
     "fps-overlay",
+    "forward-notifications",
     "dev-pairing-code",
     "catalog",
     "catalog-refreshed-at",

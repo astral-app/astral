@@ -236,6 +236,33 @@ fn info_entries_are_declared_once() {
         [astral_tools::bonjour::BRIDGE_SERVICE]
     );
     assert!(info["NSLocalNetworkUsageDescription"].as_string().is_some());
+    assert_eq!(strings(ipa::INTENTS_SUPPORTED), [ipa::NOTIFICATION_INTENT]);
+}
+
+#[test]
+fn adds_the_shortcut_action_that_the_app_declares() {
+    let directory = temporary("ipa-intent");
+    let ipa = directory.0.join("Discord.ipa");
+    write_zip(&ipa, &[(&entry("Info.plist"), plist(&[]))]);
+    ipa::add_intent_definition(&ipa).expect("first");
+    ipa::add_intent_definition(&ipa).expect("second");
+    let files = read_zip(&ipa);
+    let definition =
+        archive::read_plist(&files[&entry(ipa::INTENT_DEFINITION)]).expect("definition");
+    let intents = definition["INIntents"].as_array().expect("intents");
+    let intent = intents[0].as_dictionary().expect("intent");
+    let parameters: Vec<_> = intent["INIntentParameters"]
+        .as_array()
+        .expect("parameters")
+        .iter()
+        .filter_map(|parameter| parameter.as_dictionary()?["INIntentParameterName"].as_string())
+        .collect();
+
+    assert_eq!(
+        intent["INIntentClassName"].as_string(),
+        Some(ipa::NOTIFICATION_INTENT)
+    );
+    assert_eq!(parameters, ["heading", "subheading", "message"]);
 }
 
 #[test]

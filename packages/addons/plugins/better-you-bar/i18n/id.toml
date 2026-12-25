@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Tombol favorit"
+SHOW_FAVORITES_SUBTITLE = "Bintang di bilah Anda yang membuka kanal favoritmu."
+SHOW_SETTINGS = "Tombol pengaturan"
+SHOW_SETTINGS_SUBTITLE = "Roda gigi di bilah Anda yang membuka Pengaturan Pengguna."
+FAVORITES = "Favorit"
+SETTINGS = "Pengaturan"

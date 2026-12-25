@@ -1,0 +1,6 @@
+KEEP_DOT = "Durum noktasını koru"
+KEEP_DOT_SUBTITLE = "Halkanın yanında Discord'un noktasını da gösterir."
+THICKNESS = "Halka kalınlığı"
+THICKNESS_SUBTITLE = "Avatarların çevresindeki halkanın nokta cinsinden genişliği."
+OFFLINE = "Çevrimdışı kullanıcılara halka"
+OFFLINE_SUBTITLE = "Çevrimdışı ve görünmez kullanıcılara da gri bir halka ekler."

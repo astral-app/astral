@@ -1,0 +1,3 @@
+MENTIONS = "Lượt nhắc đến"
+SHOW_AT_SYMBOL = "Hiện ký hiệu @"
+SHOW_AT_SYMBOL_SUBTITLE = "Giữ dấu @ trước tên người dùng, cạnh ảnh đại diện."

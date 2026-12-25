@@ -5,7 +5,7 @@ use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
 use crate::stage;
 use astral_tools_build::files;
 use astral_tools_build::flags::Flags;
-use astral_tools_build::ipa_archive::{self as archive, Action, Ipa};
+use astral_tools_build::ipa_archive::{self as archive, Action, Addition, Ipa};
 use astral_tools_build::ipa_inject;
 use astral_tools_build::macho;
 use astral_tools_build::repo;
@@ -166,6 +166,9 @@ pub fn add_url_scheme(ipa_path: &Path, scheme: &str) -> Result<(), String> {
 pub const BACKGROUND_TASK: &str = astral_base::refresh_task::IDENTIFIER;
 pub const CONTINUED_TASK: &str = astral_base::refresh_task::CONTINUED_IDENTIFIER;
 pub const PERMITTED_TASKS: &str = "BGTaskSchedulerPermittedIdentifiers";
+pub const INTENTS_SUPPORTED: &str = "INIntentsSupported";
+pub const NOTIFICATION_INTENT: &str = "AstralShowNotificationIntent";
+pub const INTENT_DEFINITION: &str = "astral.intentdefinition";
 const BACKGROUND_FETCH_MODE: &str = "fetch";
 const LOCAL_NETWORK_USAGE: &str = "astral finds the addon studio's dev bridge on your network.";
 
@@ -207,6 +210,7 @@ pub fn add_info_entries(ipa_path: &Path) -> Result<(), String> {
         "NSBonjourServices",
         crate::bonjour::BRIDGE_SERVICE,
     );
+    let intent_added = push_missing(&mut info, INTENTS_SUPPORTED, NOTIFICATION_INTENT);
     let usage_added = !info.contains_key("NSLocalNetworkUsageDescription");
 
     if usage_added {
@@ -216,7 +220,7 @@ pub fn add_info_entries(ipa_path: &Path) -> Result<(), String> {
         );
     }
 
-    if !task_added && !mode_added && !bonjour_added && !usage_added {
+    if !task_added && !mode_added && !bonjour_added && !intent_added && !usage_added {
         return Ok(());
     }
 
@@ -235,6 +239,32 @@ pub fn add_info_entries(ipa_path: &Path) -> Result<(), String> {
             Action::Patch(Box::new(move |_| Ok(encoded)))
         },
         Vec::new(),
+    )
+}
+
+pub fn add_intent_definition(ipa_path: &Path) -> Result<(), String> {
+    let mut ipa = Ipa::open(ipa_path)?;
+    let name = format!("{}{INTENT_DEFINITION}", ipa.app()?);
+    let present = ipa.has(&name);
+    drop(ipa);
+
+    if present {
+        return Ok(());
+    }
+
+    let source = repo::path(&["apps", "ios", "intents", INTENT_DEFINITION]);
+    let definition =
+        std::fs::read(&source).map_err(|error| format!("{}: {error}", source.display()))?;
+
+    archive::rewrite(
+        ipa_path,
+        "intent-definition",
+        |_| Action::Keep,
+        vec![Addition {
+            name,
+            data: definition,
+            mode: 0o644,
+        }],
     )
 }
 
@@ -540,6 +570,8 @@ fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), Strin
         .map_err(|error| format!("adding astral's app icons failed: {error}"))?;
     add_info_entries(&built)
         .map_err(|error| format!("registering astral's background refresh failed: {error}"))?;
+    add_intent_definition(&built)
+        .map_err(|error| format!("adding astral's shortcut action failed: {error}"))?;
     let astral_version =
         astral_tools_build::deb_reader::control_field(&package, "Version")?.unwrap_or_default();
     stamp_build(&built, build_suffix, &astral_version)

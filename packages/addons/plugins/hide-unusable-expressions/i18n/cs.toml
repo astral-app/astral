@@ -1,0 +1,4 @@
+EMOJIS = "Skrýt nepoužitelná emoji"
+EMOJIS_SUBTITLE = "Vynechá z výběru emoji, která nemůžeš poslat."
+STICKERS = "Skrýt nepoužitelné samolepky"
+STICKERS_SUBTITLE = "Vynechá z výběru samolepky, které v tomto kanálu nemůžeš poslat."

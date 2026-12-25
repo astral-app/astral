@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Butonul de favorite"
+SHOW_FAVORITES_SUBTITLE = "O stea în bara Tu care deschide canalele tale favorite."
+SHOW_SETTINGS = "Butonul de setări"
+SHOW_SETTINGS_SUBTITLE = "O rotiță în bara Tu care deschide setările de utilizator."
+FAVORITES = "Favorite"
+SETTINGS = "Setări"

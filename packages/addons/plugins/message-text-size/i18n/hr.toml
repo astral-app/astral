@@ -1,0 +1,3 @@
+SCALE = "Veličina teksta poruka"
+SCALE_SUBTITLE = "U postotku Discordove veličine. Poruke koje su već na zaslonu mijenjaju se kad se ponovno iscrtaju."
+TEXT = "Tekst"

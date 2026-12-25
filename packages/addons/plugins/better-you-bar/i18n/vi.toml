@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Nút yêu thích"
+SHOW_FAVORITES_SUBTITLE = "Ngôi sao trên thanh Bạn để mở các kênh yêu thích."
+SHOW_SETTINGS = "Nút cài đặt"
+SHOW_SETTINGS_SUBTITLE = "Bánh răng trên thanh Bạn để mở Cài đặt người dùng."
+FAVORITES = "Yêu thích"
+SETTINGS = "Cài đặt"

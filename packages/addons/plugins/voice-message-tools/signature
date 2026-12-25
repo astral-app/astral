@@ -1,7 +1,9 @@
-signature = "UfypxhikABciQsOBrWoAoKYEwk1u4NrPHN48YkgJkNayRxuGRAUF5FAcTpG4Go13M2WlcVs43ZuvagMvQU9aDg=="
+signature = "lgU1MQIAWb5YovydehpFvjg2z6ameAshKKWedDjhxwPWQlJQ5vzDMv8d/3dNs2DLIO1CWikfnPtC2w7SkgtZDA=="
 
 [files]
-"i18n/en-US.toml" = "15e9f6362f5ace503c3ed7ee88459c1ad50adf127bcc7671ad46693025fa08bd"
-"main.lua" = "cda7f6ef35a700a2560cd5cb933004af777a00f3101543d30623a3db04d3c847"
-"main.luac" = "f56e43db33f7bb89b1a0b5153c763e69a6ad38c0b00fd8606ca5e9d239f93ad6"
-"manifest.toml" = "5e82a9490e3e7e8e612da7e8e12553f026a7214d0d3782e3cc04239a3a36a140"
+"i18n/en-US.toml" = "dab28255186d61b78b03244305b27b9de4012f4175c1c4e8d8479073e348185a"
+"lib/audio-length.lua" = "d1b4b7b735a1d04480e2e0333c7614a31e2210ec9aceaf18069617ee60e5e96b"
+"lib/audio-length.luac" = "2766b7f0ed70ac8131236a03ea457ca38d8b89a12522b5898c7ba15a06eb3681"
+"main.lua" = "2c8c7cd7f6c1838fbbd54a400b8744c1018fbf94d7e41883781bbd45a969c737"
+"main.luac" = "a0bc0b2ebb7383b076f0e6ddcd57d61e52dddbf4cd4bcccf874c192e03e12ac0"
+"manifest.toml" = "29c5087233e70e481e5e9f129f42e8cdf4a537e566f97207a4433d90e5fe0cca"

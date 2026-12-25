@@ -214,7 +214,7 @@ fn answer_for_the_delegate() {
     };
 }
 
-fn observe(name: &NSString, action: impl Fn() + 'static) {
+pub(super) fn observe(name: &NSString, action: impl Fn() + 'static) {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
 

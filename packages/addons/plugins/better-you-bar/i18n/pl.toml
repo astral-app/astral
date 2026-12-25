@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Przycisk ulubionych"
+SHOW_FAVORITES_SUBTITLE = "Gwiazdka na pasku Ty, która otwiera ulubione kanały."
+SHOW_SETTINGS = "Przycisk ustawień"
+SHOW_SETTINGS_SUBTITLE = "Koło zębate na pasku Ty, które otwiera ustawienia użytkownika."
+FAVORITES = "Ulubione"
+SETTINGS = "Ustawienia"

@@ -11,4 +11,5 @@ pub mod notification_taps;
 pub mod privacy_screen;
 pub mod requests;
 pub mod screen_posture;
+pub mod shortcut_notifications;
 pub mod trait_events;

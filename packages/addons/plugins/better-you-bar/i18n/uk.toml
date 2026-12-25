@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Кнопка обраного"
+SHOW_FAVORITES_SUBTITLE = "Зірка на панелі «Ви», що відкриває обрані канали."
+SHOW_SETTINGS = "Кнопка налаштувань"
+SHOW_SETTINGS_SUBTITLE = "Шестерня на панелі «Ви», що відкриває налаштування користувача."
+FAVORITES = "Обране"
+SETTINGS = "Налаштування"

@@ -1,0 +1,3 @@
+MENTIONS = "Menciones"
+SHOW_AT_SYMBOL = "Mostrar el símbolo @"
+SHOW_AT_SYMBOL_SUBTITLE = "Conserva la @ antes del nombre de un usuario, junto a su avatar."

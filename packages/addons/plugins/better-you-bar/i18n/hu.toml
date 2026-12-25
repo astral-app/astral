@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Kedvencek gomb"
+SHOW_FAVORITES_SUBTITLE = "Csillag a Te sávban, amely megnyitja a kedvenc csatornáidat."
+SHOW_SETTINGS = "Beállítások gomb"
+SHOW_SETTINGS_SUBTITLE = "Fogaskerék a Te sávban, amely megnyitja a felhasználói beállításokat."
+FAVORITES = "Kedvencek"
+SETTINGS = "Beállítások"

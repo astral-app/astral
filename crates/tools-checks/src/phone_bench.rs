@@ -5,6 +5,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_core::lua::fn_keyword::desugar;
 use astral_core::lua::host as lua_host;
+use astral_lint::assert_values;
 use astral_phone::{Sending, Simulator, Touch};
 use astral_pluto_vm::{Error, Value as LuaValue, Vm};
 use serde_json::{Value, json};
@@ -362,9 +363,20 @@ fn run_script(bench: &Rc<RefCell<Bench>>, test: &Path) -> Result<(), String> {
     vm.call(library, vec![LuaValue::Table(acts), enums])
         .map_err(|error| vm_runner::message_of(&error))?;
 
-    let source = std::fs::read(test)
+    let shows_values =
+        vm_runner::load(&mut vm, assert_values::RUNTIME.as_bytes(), "=assert-values")?;
+    vm.call(shows_values, Vec::new())
+        .map_err(|error| vm_runner::message_of(&error))?;
+
+    let source = std::fs::read_to_string(test)
         .map_err(|error| format!("Failed to read {}: {error}", test.display()))?;
-    let script = vm_runner::load(&mut vm, &desugar(&source), &format!("@{}", test.display()))?;
+    let source = assert_values::with_values(&source);
+
+    let script = vm_runner::load(
+        &mut vm,
+        &desugar(source.as_bytes()),
+        &format!("@{}", test.display()),
+    )?;
     vm.call(script, Vec::new())
         .map(|_| ())
         .map_err(|error| vm_runner::message_of(&error))

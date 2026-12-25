@@ -1,0 +1,4 @@
+EMOJIS = "Nicht nutzbare Emojis ausblenden"
+EMOJIS_SUBTITLE = "Lässt Emojis, die du nicht senden kannst, in der Emoji-Auswahl weg."
+STICKERS = "Nicht nutzbare Sticker ausblenden"
+STICKERS_SUBTITLE = "Lässt Sticker, die du in diesem Kanal nicht senden kannst, in der Sticker-Auswahl weg."
