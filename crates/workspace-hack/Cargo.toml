@@ -47,7 +47,11 @@ hmac = { version = "0.13", default-features = false, features = ["zeroize"] }
 http = { version = "1" }
 httparse = { version = "1" }
 hybrid-array = { version = "0.4", default-features = false, features = ["alloc", "subtle", "zeroize"] }
+icu_locale_core = { version = "2", default-features = false, features = ["alloc", "zerovec"] }
+icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
+icu_provider = { version = "2", default-features = false, features = ["alloc", "baked"] }
 indexmap = { version = "2", features = ["rayon", "serde"] }
+litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 lzma-rust2 = { version = "0.27" }
 memchr = { version = "2" }
@@ -63,6 +67,7 @@ phf = { version = "0.14", features = ["macros"] }
 phf_shared = { version = "0.14", features = ["ptrhash"] }
 pkcs8 = { version = "0.11", default-features = false, features = ["pem", "std"] }
 plist = { version = "1" }
+potential_utf = { version = "0.1", default-features = false, features = ["alloc", "zerovec"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quinn = { version = "0.11", default-features = false, features = ["futures-io", "runtime-tokio", "rustls"] }
 quote = { version = "1" }
@@ -88,6 +93,7 @@ subtle = { version = "2", features = ["const-generics"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 thiserror = { version = "2" }
 time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
+tinystr = { version = "0.8", default-features = false, features = ["alloc", "zerovec"] }
 tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["codec"] }
 toml = { version = "1", features = ["preserve_order"] }
@@ -101,6 +107,8 @@ winnow = { version = "1" }
 writeable = { version = "0.6", default-features = false, features = ["alloc", "either"] }
 yoke = { version = "0.8", features = ["derive"] }
 zeroize = { version = "1", features = ["derive"] }
+zerotrie = { version = "0.2", default-features = false, features = ["alloc", "yoke", "zerofrom"] }
+zerovec = { version = "0.11", default-features = false, features = ["alloc", "derive", "yoke"] }
 zlib-rs = { version = "0.6" }
 zstd = { version = "0.14", default-features = false, features = ["zdict_builder"] }
 zstd-safe = { version = "8", default-features = false, features = ["std", "zdict_builder"] }
@@ -116,7 +124,10 @@ either = { version = "1", default-features = false, features = ["use_std"] }
 fastrand = { version = "2" }
 flate2 = { version = "1", features = ["zlib-rs"] }
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17" }
+icu_locale_core = { version = "2", default-features = false, features = ["alloc", "zerovec"] }
+icu_provider = { version = "2", default-features = false, features = ["alloc", "baked"] }
 indexmap = { version = "2", features = ["rayon", "serde"] }
+litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 memchr = { version = "2" }
 once_cell = { version = "1" }
 oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
@@ -126,6 +137,7 @@ oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0
 oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["schemars", "serialize"] }
 phf = { version = "0.14", features = ["macros"] }
 phf_shared = { version = "0.14", features = ["ptrhash"] }
+potential_utf = { version = "0.1", default-features = false, features = ["alloc", "zerovec"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quote = { version = "1" }
 regex = { version = "1" }
@@ -140,6 +152,7 @@ smallvec = { version = "1", default-features = false, features = ["const_new", "
 stable_deref_trait = { version = "1", default-features = false, features = ["std"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
+tinystr = { version = "0.8", default-features = false, features = ["alloc", "zerovec"] }
 toml = { version = "1", features = ["preserve_order"] }
 toml_datetime = { version = "1", features = ["serde"] }
 toml_parser = { version = "1" }
@@ -147,6 +160,8 @@ toml_writer = { version = "1" }
 winnow = { version = "1" }
 writeable = { version = "0.6", default-features = false, features = ["alloc", "either"] }
 yoke = { version = "0.8", features = ["derive"] }
+zerotrie = { version = "0.2", default-features = false, features = ["alloc", "yoke", "zerofrom"] }
+zerovec = { version = "0.11", default-features = false, features = ["alloc", "derive", "yoke"] }
 zlib-rs = { version = "0.6" }
 
 [target.x86_64-unknown-linux-gnu.dependencies]
