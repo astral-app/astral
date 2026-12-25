@@ -7,7 +7,7 @@ pub const RATE: usize = 32_000;
 const SECOND: f32 = RATE as f32;
 const ATTACK: f32 = 0.004;
 const SLIDE_TIME: f32 = 0.05;
-const SLIDE_NOTES: f32 = 12.0;
+const SETTLED: f32 = 0.0005;
 const HIGHEST: f32 = SECOND * 0.45;
 const SILENT_AFTER: f32 = 6.0;
 const ECHO_DELAYS: [f32; 2] = [0.091, 0.137];
@@ -45,20 +45,42 @@ fn loudness(partial: Partial, order: usize, brightness: f32) -> f32 {
     partial.level * (0.15 + 1.1 * brightness).powi(order as i32)
 }
 
+fn falloff(time: f32) -> f32 {
+    (-1.0 / (time * SECOND)).exp()
+}
+
 fn add_partial(out: &mut [f32], score: &Score, note: &Note, partial: Partial, level: f32) {
     let ring = score.ring * partial.ring;
-    let mut phase = 0.0;
+    let settled = hertz(note.pitch) * partial.ratio * TAU / SECOND;
 
-    for (at, sample) in out.iter_mut().take(index(ring * SILENT_AFTER)).enumerate() {
-        let time = at as f32 / SECOND;
-        let bend = score.slide * SLIDE_NOTES * (-time / SLIDE_TIME).exp();
-        let frequency = hertz(note.pitch - bend) * partial.ratio;
+    if settled > HIGHEST * TAU / SECOND {
+        return;
+    }
 
-        phase = (phase + TAU * frequency / SECOND) % TAU;
+    let fades = falloff(ring);
+    let settles = falloff(SLIDE_TIME);
+    let rise = 1.0 / (ATTACK * SECOND);
+    let mut bend = -score.slide;
+    let mut loudness = level;
+    let mut attack = 0.0_f32;
+    let mut phase = 0.0_f32;
 
-        if frequency < HIGHEST {
-            *sample += phase.sin() * level * (-time / ring).exp() * (time / ATTACK).min(1.0);
+    for sample in out.iter_mut().take(index(ring * SILENT_AFTER)) {
+        *sample += phase.sin() * loudness * attack;
+
+        phase += if bend.abs() > SETTLED {
+            settled * bend.exp2()
+        } else {
+            settled
+        };
+
+        if phase > TAU {
+            phase -= TAU;
         }
+
+        attack = (attack + rise).min(1.0);
+        loudness *= fades;
+        bend *= settles;
     }
 }
 

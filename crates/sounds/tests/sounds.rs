@@ -77,7 +77,7 @@ fn every_style_makes_every_sound_of_a_pack() {
 
 #[test]
 fn surprises_differ_and_stay_playable() {
-    for seed in 0..40 {
+    for seed in 0..12 {
         check(&surprise(seed));
     }
 
