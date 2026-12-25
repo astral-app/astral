@@ -627,7 +627,7 @@ fn a_message_built_from_parts_is_drawn_and_several_choices_are_sent_together() {
     run.wait("the parts", |run| {
         run.shows("What people shared this week.")
     });
-    assert!(run.shows("report.pdf"));
+    assert!(run.shows("studio-notes.txt"));
     let built = sent_by_helper(&run);
     run.tap(&format!("message.media:{built}:1"));
     assert_eq!(run.frame().route, "viewer");

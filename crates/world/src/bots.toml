@@ -225,11 +225,11 @@ content_type = "image/jpeg"
 
 [[bots.commands.reply.components.components]]
 type = 13
-name = "report.pdf"
-size = 48213
+name = "studio-notes.txt"
+size = 104
 
 [bots.commands.reply.components.components.file]
-url = "https://astral.llc/samples/report.pdf"
+url = "https://astral.llc/samples/studio-notes.txt"
 
 [[bots.commands.reply.components.components]]
 type = 9
