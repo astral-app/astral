@@ -101,3 +101,24 @@ local paused = coroutine.wrap(function()
 end)
 print(paused(), paused("x"), paused("y"))
 show(paused("z"))
+
+local function problem(source)
+	print(select(2, load("local names, other = {}\n" .. source, "=lists")))
+end
+problem("return [for name in names]")
+problem("return [for name in names if name name]")
+problem("return [for name in names -> name, 2]")
+problem("return [for name names -> name]")
+problem("names[] += 1")
+problem("names[] = 1, 2")
+problem("names[], other = 1, 2")
+problem("other, names[] = 1, 2")
+problem("return names[]")
+problem("names[]")
+problem("return [for name in names -> name] + name")
+print(pcall(function()
+	local kept = names
+	kept[] = kept
+	return #kept, kept[#kept] == kept
+end))
+for index, first in [for user in users -> user.name] do print(index, first) end

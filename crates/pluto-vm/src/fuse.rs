@@ -10,6 +10,9 @@ pub const OP_GETTABLE_ADD_LOOP: u32 = 106;
 pub const OP_MOVE_CALL: u32 = 107;
 pub const OP_FORLOOP_JIT: u32 = 108;
 pub const OP_JIT_ENTER: u32 = 109;
+pub const OP_APPEND: u32 = 110;
+
+pub const APPEND_LENGTH: usize = 4;
 
 const MAX_CALL_ARGUMENTS: usize = 8;
 
@@ -64,6 +67,26 @@ fn call_after_move(code: &[u32], at: usize) -> bool {
     false
 }
 
+/// Whether `list[#list + 1] = value` starts there, with the value not in the register of the place.
+fn append_starts(code: &[u32], at: usize) -> bool {
+    let Some(&[length, next, fallback, store]) = code.get(at..at + APPEND_LENGTH) else {
+        return false;
+    };
+    let place = arg_a(length);
+
+    opcode(length) == OP_LEN
+        && opcode(next) == OP_ADDI
+        && arg_a(next) == place
+        && arg_b(next) == place
+        && arg_sc(next) == 1
+        && opcode(fallback) == OP_MMBINI
+        && opcode(store) == OP_SETTABLE
+        && arg_a(store) == arg_b(length)
+        && arg_a(store) != place
+        && arg_b(store) == place
+        && (arg_k(store) || arg_c(store) != place)
+}
+
 fn with_opcode(instruction: u32, code: u32) -> u32 {
     (instruction & !OPCODE_MASK) | code
 }
@@ -90,6 +113,12 @@ pub fn fast_code(code: &[u32]) -> Box<[u32]> {
     for at in 0..code.len() {
         if call_after_move(code, at) {
             fused[at] = with_opcode(code[at], OP_MOVE_CALL);
+        }
+    }
+
+    for at in 0..code.len() {
+        if append_starts(code, at) {
+            fused[at] = with_opcode(code[at], OP_APPEND);
         }
     }
 
@@ -178,12 +207,37 @@ mod tests {
         assert_eq!(&*fast_code(&code), &code);
     }
 
+    fn append(value: u32) -> [u32; 4] {
+        [
+            encode(OP_LEN, 5, 0, 0),
+            encode(OP_ADDI, 5, 5, 128),
+            encode(OP_MMBINI, 5, 128, 6),
+            encode(OP_SETTABLE, 0, 5, value),
+        ]
+    }
+
+    #[test]
+    fn adding_to_the_end_of_a_list_fuses() {
+        let code = append(4);
+        let fused = fast_code(&code);
+
+        assert_eq!(opcode(fused[0]), OP_APPEND);
+        assert_eq!(&fused[1..], &code[1..]);
+    }
+
+    #[test]
+    fn storing_the_new_length_itself_stays() {
+        let code = append(5);
+
+        assert_eq!(&*fast_code(&code), &code);
+    }
+
     #[test]
     fn fused_opcodes_are_free_in_pluto() {
         for fused in LOOP_FUSIONS
             .map(|(_, fused)| fused)
             .into_iter()
-            .chain([OP_GETTABLE_ADD_LOOP, OP_MOVE_CALL])
+            .chain([OP_GETTABLE_ADD_LOOP, OP_MOVE_CALL, OP_APPEND])
         {
             assert!(fused > OP_IN && fused < 128);
         }

@@ -2054,6 +2054,40 @@ extern "rust-preserve-none" fn op_len(
     )
 }
 
+extern "rust-preserve-none" fn op_append(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let store = fetch(code, pc + APPEND_LENGTH - 1);
+
+    let place = vm
+        .length_fast(register(regs, arg_b(instruction)))
+        .map(|size| size + 1)
+        .filter(|&place| {
+            array_store(consts, regs, store, place) || int_set(vm, consts, regs, store, place)
+        });
+
+    let Some(place) = place else {
+        become op_len(vm, ctx, regs, code, consts, instruction, pc);
+    };
+
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        consts,
+        arg_a(instruction),
+        Value::small(place).unwrap_or_default(),
+        pc + APPEND_LENGTH
+    )
+}
+
 extern "rust-preserve-none" fn op_forprep(
     vm: &mut Vm,
     ctx: &Ctx,
@@ -2234,6 +2268,7 @@ static HANDLERS: [Handler; 128] = {
     table[OP_FORLOOP_JIT as usize] = op_forloop_jit;
     table[OP_JIT_ENTER as usize] = op_jit_enter;
     table[OP_LEN as usize] = op_len;
+    table[OP_APPEND as usize] = op_append;
     table[OP_ADD_LOOP as usize] = op_arith_loop::<{ arith::ADD }>;
     table[OP_SUB_LOOP as usize] = op_arith_loop::<{ arith::SUB }>;
     table[OP_MUL_LOOP as usize] = op_arith_loop::<{ arith::MUL }>;
