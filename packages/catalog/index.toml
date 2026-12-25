@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.66.0"
 published = "0.66.0"
-sequence = 116
+sequence = 117
 
 [compatibility]
 passive = []
@@ -308,7 +308,7 @@ icon = "LinkIcon"
 permissions = ["ui.patch", "ui.press"]
 base = "plugins/astral.always-trust/"
 added = 1796419564
-updated = 1797340890
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -453,7 +453,7 @@ icon = "BellZIcon"
 permissions = ["audio", "events.gateway", "events.messages"]
 base = "plugins/astral.one-ping-per-dm/"
 added = 1797030606
-updated = 1797030606
+updated = 1798203817
 
 [[plugins.authors]]
 name = "ProffDea"
@@ -541,7 +541,7 @@ permissions = [
 ]
 base = "plugins/astral.local-notifications/"
 added = 1795584554
-updated = 1798188040
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -1352,7 +1352,7 @@ icon = "BellIcon"
 permissions = ["events.messages", "ui.haptics", "discord.guilds", "discord.relationships"]
 base = "plugins/astral.mention-haptics/"
 added = 1795449296
-updated = 1797150111
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -1384,7 +1384,7 @@ permissions = [
 ]
 base = "plugins/astral.enhanced-blocking/"
 added = 1795450153
-updated = 1798140624
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -2623,7 +2623,7 @@ icon = "MicrophoneIcon"
 permissions = ["gateway.send", "discord.api", "discord.guilds", "ui.dialogs"]
 base = "plugins/astral.call-join-confirmation/"
 added = 1796772961
-updated = 1798189656
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -2797,7 +2797,7 @@ icon = "BellIcon"
 permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.gateway"]
 base = "plugins/astral.no-pending-count/"
 added = 1796568778
-updated = 1797340890
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -2917,7 +2917,7 @@ icon = "BellIcon"
 permissions = ["events.gateway", "discord.api", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.new-guild-settings/"
 added = 1796377250
-updated = 1796851360
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -3091,7 +3091,7 @@ permissions = [
 ]
 base = "plugins/astral.relationship-notifier/"
 added = 1796455706
-updated = 1797760868
+updated = 1798203817
 
 [[plugins.authors]]
 name = "spin"
@@ -3270,7 +3270,7 @@ permissions = [
 ]
 base = "plugins/astral.valid-user/"
 added = 1796730063
-updated = 1797939223
+updated = 1798203817
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3337,7 +3337,7 @@ icon = "HammerIcon"
 permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 base = "plugins/astral.better-ban-reasons/"
 added = 1797030606
-updated = 1798185026
+updated = 1798203817
 
 [[plugins.authors]]
 name = "Vanity"
@@ -3371,7 +3371,7 @@ permissions = [
 ]
 base = "plugins/astral.mark-all-as-read/"
 added = 1797030606
-updated = 1798106197
+updated = 1798203817
 
 [[plugins.authors]]
 name = "Vanity"
