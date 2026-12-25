@@ -47,7 +47,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # The astral-cli action builds the CLI with mbx when CI has none for this commit, as on pull requests.
       - uses: ./.github/actions/deps
         id: deps
 

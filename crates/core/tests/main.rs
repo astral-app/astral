@@ -3,6 +3,7 @@ mod content_encoding;
 mod dev_mirror;
 mod dev_relay;
 mod dev_rtc;
+mod dev_server;
 mod discord_sounds;
 mod discord_strings;
 mod gateway_watchdog;
