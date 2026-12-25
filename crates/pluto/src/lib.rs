@@ -50,6 +50,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+pub use expr::METHOD_CALL_IN_TERNARY;
 pub use report::chunk_id;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -93,7 +94,7 @@ fn parse(
 }
 
 /// Changes whenever the compiler writes different bytecode for the same source.
-pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 3";
+pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 4";
 
 pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
     let (strings, main) = parse(source, chunkname, false)?;
