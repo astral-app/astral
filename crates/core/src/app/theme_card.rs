@@ -138,12 +138,12 @@ mod drawing {
     const LONGEST_CODE: usize = 1800;
     const SWATCHES: usize = 9;
 
-    fn rect(x: f64, y: f64, w: f64, h: f64, radius: f64, color: u32) -> Value {
-        json!({"type": "rect", "x": x, "y": y, "w": w, "h": h, "radius": radius, "color": color})
+    fn rect(x: f64, y: f64, width: f64, height: f64, radius: f64, color: u32) -> Value {
+        json!({"type": "rect", "x": x, "y": y, "w": width, "h": height, "radius": radius, "color": color})
     }
 
-    fn circle(x: f64, y: f64, r: f64, color: u32) -> Value {
-        json!({"type": "circle", "x": x, "y": y, "r": r, "color": color})
+    fn circle(x: f64, y: f64, radius: f64, color: u32) -> Value {
+        json!({"type": "circle", "x": x, "y": y, "r": radius, "color": color})
     }
 
     /// The theme's own colour for one of Discord's, or what the theme in use makes of it.

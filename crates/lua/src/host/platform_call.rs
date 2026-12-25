@@ -609,7 +609,6 @@ impl Call<'_> {
             } => json!([title, starts_ms, ends_ms, location, notes]),
             Self::WriteSecret { name, value } => json!([name, value]),
             Self::ReadSecret { name } | Self::SetAppIcon { name } => json!([name]),
-            Self::AddThemePicture { url } => json!([url]),
             Self::TriggerHaptic { strength } => json!([strength]),
             Self::PlayHaptics { events } => json!([events]),
             Self::WriteClipboardImage { encoded, mime } => json!([encoded, mime]),
@@ -679,7 +678,7 @@ impl Call<'_> {
                 after,
                 label,
             } => json!([wanted, prefix, after, label]),
-            Self::OpenUrl { url } => json!([url]),
+            Self::AddThemePicture { url } | Self::OpenUrl { url } => json!([url]),
             Self::SetAudioRate { rate } => json!([rate]),
             Self::KeepAwake { on } | Self::KeepAlive { on } | Self::PrivacyScreen { on } => {
                 json!([on])
