@@ -242,6 +242,7 @@ impl Bridge for JniBridge {
 
                 Reply::Done
             }
+            Request::FindPickedVideo { .. } => Reply::Done,
             Request::IdentifyAt { x, y } => {
                 self.flag_from(|env| crate::host::system_actions::identify_at(env, x, y))
             }

@@ -1,5 +1,6 @@
 use core::time::Duration;
-use std::sync::mpsc;
+use std::collections::HashMap;
+use std::sync::{Mutex, mpsc};
 
 use block2::RcBlock;
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
@@ -8,6 +9,8 @@ use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSRange, NSString, NSURL};
 use serde_json::{Value, json};
+
+use crate::runtime::shared::Sendable;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(50);
 const READ_WRITE: isize = 2;
@@ -23,6 +26,11 @@ const USER_LIBRARY: isize = 209;
 const CURRENT_VERSION: isize = 0;
 const ORIGINAL_VERSION: isize = 1;
 const NOT_FOUND: usize = isize::MAX as usize;
+const KEPT_ASSETS: usize = 64;
+
+type KeptAssets = HashMap<String, Sendable<Retained<AnyObject>>>;
+
+static KEPT: Mutex<Option<KeptAssets>> = Mutex::new(None);
 
 fn type_name(kind: isize) -> &'static str {
     match kind {
@@ -164,13 +172,30 @@ fn local_path(video: Option<&AnyObject>) -> Option<String> {
     url.path().map(|path| path.to_string())
 }
 
-fn request_video_file(identifier: &str) -> Option<String> {
-    let asset = video_asset(identifier)?;
+fn keep_access(identifier: &str, video: Sendable<Retained<AnyObject>>) {
+    let Ok(mut kept) = KEPT.lock() else { return };
+    let kept = kept.get_or_insert_default();
 
-    request_version(&asset, CURRENT_VERSION).or_else(|| request_version(&asset, ORIGINAL_VERSION))
+    if kept.len() >= KEPT_ASSETS {
+        kept.clear();
+    }
+
+    kept.insert(identifier.to_owned(), video);
 }
 
-fn request_version(asset: &AnyObject, version: isize) -> Option<String> {
+fn request_video_file(identifier: &str) -> Option<String> {
+    let asset = video_asset(identifier)?;
+    let (path, video) = request_version(&asset, CURRENT_VERSION)
+        .or_else(|| request_version(&asset, ORIGINAL_VERSION))?;
+    keep_access(identifier, video);
+
+    Some(path)
+}
+
+fn request_version(
+    asset: &AnyObject,
+    version: isize,
+) -> Option<(String, Sendable<Retained<AnyObject>>)> {
     let options: Retained<AnyObject> = unsafe { msg_send![class!(PHVideoRequestOptions), new] };
 
     unsafe {
@@ -181,7 +206,9 @@ fn request_version(asset: &AnyObject, version: isize) -> Option<String> {
     let (sender, receiver) = mpsc::channel();
     let handler = RcBlock::new(
         move |video: *mut AnyObject, _: *mut AnyObject, _: *mut AnyObject| {
-            let _ = sender.send(local_path(unsafe { video.as_ref() }));
+            let video = unsafe { Retained::retain(video) };
+            let found = video.and_then(|video| Some((local_path(Some(&video))?, Sendable(video))));
+            let _ = sender.send(found);
         },
     );
     let manager: Retained<AnyObject> = unsafe { msg_send![class!(PHImageManager), defaultManager] };
@@ -191,6 +218,18 @@ fn request_version(asset: &AnyObject, version: isize) -> Option<String> {
     };
 
     receiver.recv_timeout(REQUEST_TIMEOUT).ok().flatten()
+}
+
+pub fn astral_find_picked_video(url: &str, source: &str) {
+    let (url, source) = (url.to_owned(), source.to_owned());
+    let initiated = DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(
+        DispatchQoS::UserInitiated,
+    ));
+
+    initiated.exec_async(move || {
+        let file = autoreleasepool(|_| request_video_file(&source));
+        astral_core::app::picked_video_found(&url, file.as_deref());
+    });
 }
 
 fn absolute(url: &NSURL) -> String {

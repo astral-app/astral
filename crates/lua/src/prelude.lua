@@ -158,10 +158,14 @@ if astral.media then
 	astral.media.picked_url = nil
 	fn astral.media.picked(uri)
 		local media = native.picked(uri)
-		if media and media.type == astral.PickedMediaType.Video then
-			media.url = native.picked_url(uri)
+		if not media or media.type != astral.PickedMediaType.Video then
+			return media
 		end
-		return media
+		return setmetatable(media, {
+			__index = fn(_, key)
+				return key == "url" and native.picked_url(uri) or nil
+			end,
+		})
 	end
 end
 

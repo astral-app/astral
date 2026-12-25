@@ -84,6 +84,10 @@ pub enum Request<'a> {
     FetchPickedMedia {
         limit: u64,
     },
+    FindPickedVideo {
+        url: &'a str,
+        source: &'a str,
+    },
     IdentifyAt {
         x: f64,
         y: f64,

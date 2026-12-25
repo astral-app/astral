@@ -513,7 +513,8 @@ impl PhoneBridge {
             | Request::RefreshDecorations
             | Request::RefreshSettings
             | Request::RestartGatewaySession
-            | Request::FetchPickedMedia { .. } => Reply::Done,
+            | Request::FetchPickedMedia { .. }
+            | Request::FindPickedVideo { .. } => Reply::Done,
             Request::OpenSheet { sheet, spec } => self.open_sheet(sheet, spec),
             Request::UpdateSheet { sheet, spec } => self.update_sheet(sheet, spec),
             Request::CloseSheet { sheet } => self.close_sheet(sheet),
