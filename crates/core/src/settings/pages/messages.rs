@@ -41,7 +41,7 @@ fn duration_title(milliseconds: &str) -> String {
 
 #[optimize(size)]
 fn choices(
-    title: &str,
+    title: &'static str,
     setting: &str,
     options: &[&str],
     chosen: &str,
