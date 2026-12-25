@@ -1,5 +1,5 @@
 local handlers, gateway, notified, alive = {}, nil, {}, nil
-local pushed, mode, posted = true, "automatic", nil
+local pushed, mode, posted, answered = true, "automatic", nil, nil
 local span, timers, cancelled = nil, {}, {}
 astral = {
 	i18n = {
@@ -26,8 +26,8 @@ astral = {
 	},
 	discord = {
 		guild = || -> { name = "Cave" },
-		request = fn(options)
-			posted = options
+		request = fn(options, callback)
+			posted, answered = options, callback
 		end,
 	},
 	background = {
@@ -111,4 +111,9 @@ assert(alive == true)
 handlers["notification.reply"]({ channel_id = "c", message_id = "2", text = "thanks" })
 assert(posted.method == "POST" and posted.path == "/channels/c/messages" and posted.body.content == "thanks")
 assert(posted.body.message_reference.message_id == "2")
+local before = #notified
+answered({ ok = true, status = 200 })
+assert(#notified == before)
+answered({ ok = false, status = 0 })
+assert(#notified == before + 1 and notified[#notified] == "REPLY_FAILED: thanks")
 print("local-notifications ok")

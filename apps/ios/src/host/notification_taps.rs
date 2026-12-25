@@ -1,21 +1,30 @@
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ptr::NonNull;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use block2::{DynBlock, RcBlock};
-use dispatch2::DispatchQueue;
-use objc2::ffi::{class_addMethod, class_getInstanceMethod, method_setImplementation};
+use dispatch2::{DispatchQueue, DispatchTime};
+use objc2::ffi::class_addMethod;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSArray, NSDictionary, NSString, NSURL};
 
+use astral_core::app::held_replies;
+
 use super::notification_center::notification_center;
+use crate::runtime::shared::{Sendable, Shared};
+use crate::runtime::swizzle;
 
 const LINK_KEY: &str = "astral_link";
 const REPLY_KEY: &str = "astral_reply";
 const REPLY_ACTION: &str = "astral.reply";
 const NO_OPTIONS: usize = 0;
+const BACKGROUND_STATE: isize = 2;
+const LINK_RETRY: Duration = Duration::from_millis(200);
+const LONGEST_LINK_WAIT: Duration = Duration::from_secs(10);
 
 type ResponseHandler = unsafe extern "C-unwind" fn(
     *mut AnyObject,
@@ -25,8 +34,40 @@ type ResponseHandler = unsafe extern "C-unwind" fn(
     *mut DynBlock<dyn Fn()>,
 );
 
-static ORIGINAL: OnceLock<ResponseHandler> = OnceLock::new();
-static ROUTED: Mutex<Option<usize>> = Mutex::new(None);
+type DelegateSetter = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject);
+
+type Completion = Sendable<RcBlock<dyn Fn()>>;
+
+static ORIGINALS: Mutex<Option<HashMap<usize, Option<ResponseHandler>>>> = Mutex::new(None);
+static SET_DELEGATE: OnceLock<DelegateSetter> = OnceLock::new();
+
+unsafe extern "C" {
+    static UIApplicationDidFinishLaunchingNotification: &'static NSString;
+}
+
+fn originals() -> MutexGuard<'static, Option<HashMap<usize, Option<ResponseHandler>>>> {
+    ORIGINALS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn identity(class: &AnyClass) -> usize {
+    core::ptr::from_ref(class) as usize
+}
+
+fn original_for(object: &AnyObject) -> Option<ResponseHandler> {
+    let originals = originals();
+    let originals = originals.as_ref()?;
+    let mut class = Some(object.class());
+
+    while let Some(current) = class {
+        if let Some(original) = originals.get(&identity(current)) {
+            return *original;
+        }
+
+        class = current.superclass();
+    }
+
+    None
+}
 
 fn user_info(response: &AnyObject) -> Option<Retained<NSDictionary<NSString, AnyObject>>> {
     let notification: Retained<AnyObject> = unsafe { msg_send![response, notification] };
@@ -67,15 +108,41 @@ fn open_astral_link(response: &AnyObject) -> bool {
         return true;
     }
 
-    let url = crate::runtime::shared::Shared(url);
-    DispatchQueue::main().exec_async(move || {
-        let application: Retained<AnyObject> = unsafe { msg_send![class!(UIApplication), sharedApplication] };
-        let options = NSDictionary::<NSString, AnyObject>::new();
-        let nothing: *mut AnyObject = core::ptr::null_mut();
-        let _: () = unsafe { msg_send![&*application, openURL: url.get(), options: &*options, completionHandler: nothing] };
-    });
+    open_when_shown(Shared(url), Instant::now() + LONGEST_LINK_WAIT);
 
     true
+}
+
+fn application() -> Retained<AnyObject> {
+    unsafe { msg_send![class!(UIApplication), sharedApplication] }
+}
+
+fn shows_discord() -> bool {
+    let state: isize = unsafe { msg_send![&*application(), applicationState] };
+
+    state != BACKGROUND_STATE && astral_core::app::signed_in()
+}
+
+fn open_now(url: &NSURL) {
+    let options = NSDictionary::<NSString, AnyObject>::new();
+    let nothing: *mut AnyObject = core::ptr::null_mut();
+    let _: () = unsafe {
+        msg_send![&*application(), openURL: url, options: &*options, completionHandler: nothing]
+    };
+}
+
+fn open_when_shown(url: Shared<NSURL>, deadline: Instant) {
+    let work = move || {
+        if shows_discord() || Instant::now() >= deadline {
+            open_now(url.get());
+            return;
+        }
+
+        let later = DispatchTime::try_from(LINK_RETRY).unwrap_or(DispatchTime::NOW);
+        let _ = DispatchQueue::main().after(later, move || open_when_shown(url, deadline));
+    };
+
+    DispatchQueue::main().exec_async(work);
 }
 
 fn is_reply(response: &AnyObject) -> bool {
@@ -88,7 +155,15 @@ fn is_reply(response: &AnyObject) -> bool {
         })
 }
 
-fn send_reply(response: &AnyObject) -> bool {
+fn finish(completion: Option<Completion>) {
+    DispatchQueue::main().exec_async(move || {
+        if let Some(completion) = completion {
+            completion.into_inner().call(());
+        }
+    });
+}
+
+fn send_reply(response: &AnyObject, completion: Option<&DynBlock<dyn Fn()>>) -> bool {
     if !is_reply(response) {
         return false;
     }
@@ -104,11 +179,14 @@ fn send_reply(response: &AnyObject) -> bool {
         unsafe { Retained::cast_unchecked(reply) };
 
     let text: Option<Retained<NSString>> = unsafe { msg_send![response, userText] };
-    astral_core::app::notification_reply(
+    let completion = completion.map(|completion| Sendable(completion.copy()));
+    held_replies::receive(
         field(&reply, "plugin"),
         field(&reply, "channel_id"),
         field(&reply, "message_id"),
         text.map(|text| text.to_string()).unwrap_or_default(),
+        held_replies::LONGEST_WAIT,
+        move || finish(completion),
     );
 
     true
@@ -121,40 +199,45 @@ unsafe extern "C-unwind" fn did_receive_response(
     response: *mut AnyObject,
     completion: *mut DynBlock<dyn Fn()>,
 ) {
-    let handled = unsafe { response.as_ref() }
-        .is_some_and(|response| send_reply(response) || open_astral_link(response));
+    let answered = unsafe { completion.as_ref() };
 
-    if !handled && let Some(original) = ORIGINAL.get() {
+    if let Some(response) = unsafe { response.as_ref() } {
+        if send_reply(response, answered) {
+            return;
+        }
+
+        if open_astral_link(response) {
+            finish(answered.map(|completion| Sendable(completion.copy())));
+            return;
+        }
+    }
+
+    if let Some(original) = unsafe { this.as_ref() }.and_then(original_for) {
         unsafe { original(this, selector, center, response, completion) };
         return;
     }
 
-    if let Some(completion) = unsafe { completion.as_ref() } {
+    if let Some(completion) = answered {
         completion.call(());
     }
 }
 
 fn route(delegate: &AnyObject) {
     let class = delegate.class();
+    let mut originals = originals();
+    let originals = originals.get_or_insert_default();
 
-    let Ok(mut routed) = ROUTED.lock() else {
-        return;
-    };
-
-    let identity = core::ptr::from_ref(class) as usize;
-
-    if *routed == Some(identity) {
+    if originals.contains_key(&identity(class)) {
         return;
     }
 
-    *routed = Some(identity);
     let selector =
         sel!(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:);
     let replacement: ResponseHandler = did_receive_response;
     let replacement: Imp = unsafe { core::mem::transmute::<ResponseHandler, Imp>(replacement) };
-    let method = unsafe { class_getInstanceMethod(class, selector) };
+    let original = unsafe { swizzle::install(class, selector, replacement) };
 
-    if method.is_null() {
+    if original.is_none() {
         unsafe {
             class_addMethod(
                 core::ptr::from_ref(class).cast_mut(),
@@ -163,24 +246,83 @@ fn route(delegate: &AnyObject) {
                 c"v@:@@@?".as_ptr(),
             )
         };
-
-        return;
     }
 
-    if let Some(original) = unsafe { method_setImplementation(method.cast_mut(), replacement) } {
-        let _ = ORIGINAL.set(unsafe { core::mem::transmute::<Imp, ResponseHandler>(original) });
+    let inherited = original.filter(|original| *original as usize != replacement as usize);
+
+    let original = match inherited {
+        Some(original) => Some(unsafe { core::mem::transmute::<Imp, ResponseHandler>(original) }),
+        None => superclass_original(originals, class),
+    };
+
+    originals.insert(identity(class), original);
+}
+
+fn superclass_original(
+    originals: &HashMap<usize, Option<ResponseHandler>>,
+    class: &AnyClass,
+) -> Option<ResponseHandler> {
+    let mut class = class.superclass();
+
+    while let Some(current) = class {
+        if let Some(original) = originals.get(&identity(current)) {
+            return *original;
+        }
+
+        class = current.superclass();
+    }
+
+    None
+}
+
+fn route_current_delegate() {
+    let delegate: Option<Retained<AnyObject>> =
+        unsafe { msg_send![&*notification_center(), delegate] };
+
+    if let Some(delegate) = delegate {
+        route(&delegate);
     }
 }
 
-pub fn astral_route_notification_taps() {
-    DispatchQueue::main().exec_async(|| {
-        let delegate: Option<Retained<AnyObject>> =
-            unsafe { msg_send![&*notification_center(), delegate] };
+unsafe extern "C-unwind" fn set_delegate(
+    this: *mut AnyObject,
+    selector: Sel,
+    delegate: *mut AnyObject,
+) {
+    if let Some(delegate) = unsafe { delegate.as_ref() } {
+        route(delegate);
+    }
 
-        if let Some(delegate) = delegate {
-            route(&delegate);
-        }
-    });
+    if let Some(original) = SET_DELEGATE.get() {
+        unsafe { original(this, selector, delegate) };
+    }
+}
+
+fn follow_delegate() {
+    let Some(class) = AnyClass::get(c"UNUserNotificationCenter") else {
+        return;
+    };
+
+    let setter: DelegateSetter = set_delegate;
+    let replacement = unsafe { core::mem::transmute::<DelegateSetter, Imp>(setter) };
+
+    if let Some(original) = unsafe { swizzle::install(class, sel!(setDelegate:), replacement) } {
+        let _ = SET_DELEGATE.set(unsafe { core::mem::transmute::<Imp, DelegateSetter>(original) });
+    }
+}
+
+pub fn install() {
+    follow_delegate();
+
+    let center: Retained<AnyObject> =
+        unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
+    let nothing: *mut AnyObject = core::ptr::null_mut();
+    let handler = RcBlock::new(|_: NonNull<AnyObject>| route_current_delegate());
+
+    let _: Option<Retained<AnyObject>> = unsafe {
+        msg_send![&*center, addObserverForName: UIApplicationDidFinishLaunchingNotification, object: nothing, queue: nothing, usingBlock: &*handler]
+    };
 }
 
 fn category_name(title: &str, send: &str, placeholder: &str) -> String {
