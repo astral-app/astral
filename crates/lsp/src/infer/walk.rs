@@ -2522,6 +2522,10 @@ impl<'s, 't> Walker<'s, 't> {
             self.check_arguments(signature, &given, &arguments);
         }
 
+        if let Some(signature) = &signature {
+            self.check_ids(signature, shift, &given, &arguments);
+        }
+
         self.note_insert(name, &callee, &given, &arguments);
 
         let call = Call {

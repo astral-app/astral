@@ -375,6 +375,34 @@ if count == 1 or count == 2 or (3) or 4 then print(4) end
 }
 
 #[test]
+fn an_id_of_something_else_is_a_mistake() {
+    let source = "astral.events.on(astral.Event.MessageCreate, fn(message)
+	astral.discord.user(message.channel_id)
+	astral.discord.member(message.author_id, message.guild_id)
+	astral.discord.user(message.author_id)
+	astral.discord.guild(message.guild_id)
+	if message.author_id == message.guild_id then print(1) end
+	if message.author_id == astral.discord.me() then print(2) end
+	local id = message.channel_id
+	astral.discord.muted(id)
+	astral.discord.nickname(id)
+	astral.discord.user('123')
+end)
+";
+
+    assert_eq!(
+        mistakes(source),
+        [
+            "2: astral.discord.user: 'id' is the ID of a user, but this is the ID of a channel",
+            "3: astral.discord.member: 'guild' is the ID of a server, but this is the ID of a user",
+            "3: astral.discord.member: 'user' is the ID of a user, but this is the ID of a server",
+            "6: this is always false, because it compares the ID of a user with the ID of a server",
+            "10: astral.discord.nickname: 'id' is the ID of a user, but this is the ID of a channel",
+        ]
+    );
+}
+
+#[test]
 fn code_that_may_be_right_is_no_mistake() {
     let source = "local text = 'abc'
 local seen = nil

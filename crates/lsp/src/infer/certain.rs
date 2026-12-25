@@ -30,6 +30,9 @@ const EQUALITIES: [&str; 3] = ["==", "~=", "!="];
 const LENGTHS: [&str; 3] = ["length", "size", "count"];
 const PLAIN_FIND: usize = 3;
 
+/// Things Discord gives one ID: a server and its @everyone role, a thread and the message it began with.
+const SHARED_IDS: [[&str; 2]; 2] = [["Guild", "Role"], ["Channel", "Message"]];
+
 /// What each local gets from where, for the ones that only get single values.
 pub type Sources<'t> = HashMap<usize, Option<Vec<Node<'t>>>>;
 
@@ -105,6 +108,13 @@ fn described(kind: &str) -> &str {
         "table" => "a table",
         "function" => "a function",
         _ => "something else",
+    }
+}
+
+fn thing(id: &str) -> String {
+    match id {
+        "Guild" => "server".to_owned(),
+        _ => id.to_lowercase(),
     }
 }
 
@@ -291,6 +301,18 @@ impl<'t> Walker<'_, 't> {
         }
 
         let [(left, first), (right, second)] = sides;
+
+        if is_equality && let Some((one, other)) = self.mixed_ids(first, second) {
+            self.mistake(
+                node,
+                format!(
+                    "this is always {}, because it compares the ID of a {one} with the ID of a {other}",
+                    operator != "=="
+                ),
+                None,
+            );
+            return;
+        }
 
         let kinds = |value: &Type| kinds(&self.library.opened(value));
 
@@ -710,6 +732,47 @@ impl<'t> Walker<'_, 't> {
                 );
             }
         }
+    }
+
+    /// An ID of one thing where the ID of another belongs, such as a channel's for a user's.
+    pub(super) fn check_ids(
+        &mut self,
+        function: &Function,
+        shift: usize,
+        given: &[Node<'t>],
+        values: &[Type],
+    ) {
+        if self.found.is_none() || values.len() != given.len() {
+            return;
+        }
+
+        for (index, (argument, value)) in given.iter().zip(values).enumerate() {
+            let place = index + shift;
+
+            if let Some(wanted) = function.parameters.get(place)
+                && let Some((wanted, found)) = self.mixed_ids(wanted, value)
+                && let Some(name) = function.names.get(place)
+            {
+                self.mistake(
+                    *argument,
+                    format!(
+                        "{}: '{name}' is the ID of a {wanted}, but this is the ID of a {found}",
+                        function.name
+                    ),
+                    None,
+                );
+            }
+        }
+    }
+
+    fn mixed_ids(&self, one: &Type, other: &Type) -> Option<(String, String)> {
+        let one = self.library.id_kind(one)?;
+        let other = self.library.id_kind(other)?;
+        let is_shared = SHARED_IDS
+            .iter()
+            .any(|pair| pair.contains(&one.as_str()) && pair.contains(&other.as_str()));
+
+        (one != other && !is_shared).then(|| (thing(&one), thing(&other)))
     }
 
     fn written(&self, values: &[Node], index: usize) -> Option<String> {
