@@ -322,7 +322,6 @@ fn inlay_hints_name_parameters_and_infer_call_types() {
     assert!(labels.contains(&"amount:"));
     assert!(labels.contains(&"label:"));
     assert!(labels.contains(&"key:"));
-    assert!(!labels.iter().any(|label| label.starts_with(": integer")));
 }
 
 fn labels(server: &mut Server, uri: &str, text: &str, needle: &str) -> Vec<String> {

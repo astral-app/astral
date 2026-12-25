@@ -70,6 +70,8 @@ struct Call {
     has_names: bool,
     /// Whether the last argument can stand for more values.
     is_open: bool,
+    /// Whether the first argument is the text `#`, which asks `select` for a number.
+    counts_values: bool,
     arguments: Vec<Type>,
 }
 
@@ -126,6 +128,8 @@ pub(super) struct Walker<'s, 't> {
     probed: Option<(usize, Type)>,
     /// Whether a `?.` earlier in the chain may skip the rest of it.
     skips: bool,
+    /// Whether the last call may give more values like its last one.
+    gives_more: bool,
 }
 
 pub(super) fn is_function(node: Node) -> bool {
@@ -532,6 +536,7 @@ fn settled<R>(
         probe,
         probed: None,
         skips: false,
+        gives_more: false,
     };
 
     add_modules(&mut walker);
@@ -1086,6 +1091,7 @@ impl<'s, 't> Walker<'s, 't> {
 
     fn values(&mut self, values: &[Node<'t>], wanted: usize) -> Vec<Type> {
         let mut found = Vec::new();
+        self.gives_more = false;
 
         for (index, value) in values.iter().enumerate() {
             let is_last = index + 1 == values.len();
@@ -1099,16 +1105,20 @@ impl<'s, 't> Walker<'s, 't> {
                 found.resize(wanted.max(index + 1), Type::unknown());
             } else {
                 found.push(self.expression(*value));
+                self.gives_more = false;
             }
         }
 
+        let more = found.last().filter(|_| self.gives_more).cloned();
         let is_open = values
             .last()
             .is_some_and(|value| value.kind() == "function_call")
             && found.last().is_some_and(|value| value.is_open);
 
         while found.len() < wanted {
-            found.push(if is_open {
+            found.push(if let Some(value) = &more {
+                value.clone()
+            } else if is_open {
                 Type::unknown()
             } else {
                 Type::nil()
@@ -1380,6 +1390,7 @@ impl<'s, 't> Walker<'s, 't> {
             is_method: false,
             has_names: false,
             is_open: false,
+            counts_values: false,
             arguments: given,
         };
 
@@ -1752,11 +1763,6 @@ impl<'s, 't> Walker<'s, 't> {
             .and_then(|_| node.child_by_field_name("arguments"))
             .and_then(|arguments| arguments.named_children().first().copied());
 
-        if walked.is_none() && node.kind() == "function_call" {
-            self.expression(node);
-            return Vec::new();
-        }
-
         let is_list = node
             .child_by_field_name("name")
             .is_some_and(|name| walked.is_some() && self.text(name) == "ipairs");
@@ -1771,6 +1777,19 @@ impl<'s, 't> Walker<'s, 't> {
                 vec![(**key).clone(), value.without_nil()]
             }
             _ if is_list => vec![Part::Integer.into()],
+            [Part::Function(_) | Part::Own(_)] => {
+                let mut values = self.returns_of(&given);
+
+                if let Some(first) = values.first_mut() {
+                    *first = first.without_nil();
+                }
+
+                if self.text(node).contains("()") && self.text(node).contains("gmatch") {
+                    values.clear();
+                }
+
+                values
+            }
             _ => Vec::new(),
         }
     }
@@ -2133,6 +2152,20 @@ impl<'s, 't> Walker<'s, 't> {
         }
     }
 
+    /// Whether a chain starts with a parameter whose type only its calls tell. They may have checked
+    /// the value in ways that can't be seen here.
+    fn is_from_calls(&self, chain: Node) -> bool {
+        self.symbols.get(&chain.start_byte()).is_some_and(|symbol| {
+            self.analysis.symbols[*symbol].hint.is_none()
+                && self
+                    .uses
+                    .called
+                    .keys()
+                    .filter_map(|function| self.functions.get(function))
+                    .any(|parameters| parameters.contains(symbol))
+        })
+    }
+
     fn doubt(&mut self, table: Node, value: &Type, field: &str) {
         let is_plain_name =
             table.kind() == "identifier" && self.symbols.contains_key(&table.start_byte());
@@ -2151,6 +2184,10 @@ impl<'s, 't> Walker<'s, 't> {
                     Part::Nil(_) | Part::True | Part::False | Part::Integer | Part::Number
                 )
             });
+
+        if self.is_from_calls(table) {
+            return;
+        }
 
         let Some(found) = &mut self.found else {
             return;
@@ -2455,9 +2492,15 @@ impl<'s, 't> Walker<'s, 't> {
             is_method: name.kind() == "method_index_expression",
             has_names: arguments.len() < given.len(),
             is_open: given.last().is_some_and(|last| gives_many(*last)),
+            counts_values: given
+                .first()
+                .is_some_and(|first| literal(self.text(*first)).as_deref() == Some("#")),
             arguments,
         };
         self.note_arguments(&callee, &call);
+        self.gives_more = signature
+            .as_ref()
+            .is_some_and(|signature| signature.gives_more);
         let mut results = self.results(&callee, &call, &bound);
 
         if let Some(first) = results.first_mut() {
@@ -2656,6 +2699,9 @@ impl<'s, 't> Walker<'s, 't> {
                     || vec![Type::default()],
                     |found| found.iter().map(|value| value.filled(&given)).collect(),
                 )
+            }
+            [Part::Library(path)] if &**path == "select" && call.counts_values => {
+                vec![Part::Integer.into()]
             }
             [Part::Library(path)] if &**path == "assert" => {
                 arguments.iter().map(Type::without_nil).collect()

@@ -38,7 +38,12 @@ pub fn collect_sources<'t>(
     symbols: &HashMap<usize, usize>,
     found: &mut Sources<'t>,
 ) {
-    let symbol_of = |name: Node| symbols.get(&name.start_byte()).copied();
+    let symbol_of = |name: Node| {
+        symbols
+            .get(&name.start_byte())
+            .copied()
+            .filter(|_| name.kind() == "identifier")
+    };
 
     match node.kind() {
         "assignment_statement" => {
