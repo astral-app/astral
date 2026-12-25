@@ -320,11 +320,13 @@ pub unsafe fn astral_trace_enter_stage(
     stage_length: usize,
 ) {
     let plugin = bytes(plugin, length);
+
     let stage = if stage.is_null() {
         &[][..]
     } else {
         bytes(stage, stage_length)
     };
+
     let mut trace = lock();
     let depth = trace.depth;
 
