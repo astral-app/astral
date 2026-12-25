@@ -27,7 +27,8 @@ fn a_check_in_never_credits_more_than_the_time_since_the_last_one() {
     let before = checked_in(100, NOON);
     assert_eq!(credit(before, 15, NOON + 4 * MINUTE).minutes, 104);
     assert_eq!(credit(before, 3, NOON + 30 * MINUTE).minutes, 103);
-    assert_eq!(credit(before, 15, NOON + 90 * MINUTE).minutes, 115);
+    assert_eq!(credit(before, 80, NOON + 90 * MINUTE).minutes, 180);
+    assert_eq!(credit(before, 200, NOON + 90 * MINUTE).minutes, 190);
 }
 
 #[test]

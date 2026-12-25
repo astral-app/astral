@@ -148,6 +148,7 @@ pub fn schedule(
         at_ms: now_ms() + delay_ms,
         title,
         payload,
+        armed: true,
     };
 
     if stored().is_none_or(|schedule| !schedule.add(notification.clone())) {

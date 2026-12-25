@@ -315,7 +315,6 @@ ASTRAL_NOTIFICATION_LOG = "บันทึกการแจ้งเตือ�
 ASTRAL_NOTIFICATION_LOG_CLEAR = "ล้างบันทึก"
 ASTRAL_NOTIFICATION_LOG_EMPTY = "ยังไม่มีข้อความแจ้งหรือการแจ้งเตือน"
 ASTRAL_NOTIFICATION_LOG_NOTIFICATION = "การแจ้งเตือน"
-ASTRAL_NOTIFICATION_LOG_SINCE_LAUNCH = "ตั้งแต่เปิด Discord"
 ASTRAL_NOTIFICATION_LOG_TOAST = "ข้อความแจ้ง"
 ASTRAL_THEME_IMPORT_FAILED = "นำเข้าธีมไม่ได้"
 ASTRAL_THEME_IMPORT_REMOTE_CSS = "ธีมนี้โหลดเพียง CSS ระยะไกลด้วย @import เปิดไฟล์ที่นำเข้าแล้วนำเข้าไฟล์นั้นแทน"

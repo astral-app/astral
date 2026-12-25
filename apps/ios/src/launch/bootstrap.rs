@@ -384,6 +384,7 @@ fn foregrounded() {
     crate::interface::reduced_motion::read();
     crate::interface::power_saving::read();
     read_phone_clock();
+    crate::host::requests::hold_next();
 
     if app::launch::foregrounded() {
         check_readiness();

@@ -64,6 +64,8 @@ mod secrets;
 mod speech;
 mod vision;
 
+pub(crate) use notifications::hold_next;
+
 const PERMILLE: f64 = 1000.0;
 const SILENCE_SAMPLE_RATE: u32 = 8000;
 const MAIN_WAIT: Duration = Duration::from_secs(1);

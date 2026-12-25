@@ -93,6 +93,26 @@ fn array_length(lua: &mut Lua, index: c_int, border: lua::Integer) -> Option<lua
     (highest <= border.max(count.saturating_mul(2))).then_some(highest)
 }
 
+struct Counted(usize);
+
+impl std::io::Write for Counted {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// How many bytes a value takes as JSON, without writing it anywhere.
+pub fn encoded_length(value: &Value) -> usize {
+    let mut counted = Counted(0);
+
+    serde_json::to_writer(&mut counted, value).map_or(usize::MAX, |()| counted.0)
+}
+
 pub(crate) fn to_json(lua: &mut Lua, index: c_int, depth: i32) -> Option<Value> {
     read(lua, index, depth, false)
 }

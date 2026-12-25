@@ -8,8 +8,15 @@ use std::time::{Duration, Instant};
 use crate::handle::Lua;
 use crate::host;
 
+/// A timer and the addon that set it; the address is only compared until the addon is known to run.
+#[derive(Clone, Copy)]
+struct Due {
+    timer: u64,
+    owner: usize,
+}
+
 struct Queue {
-    due: BTreeMap<(Instant, u64), u64>,
+    due: BTreeMap<(Instant, u64), Due>,
     sequence: u64,
 }
 
@@ -59,16 +66,16 @@ fn queue() -> std::sync::MutexGuard<'static, Queue> {
 }
 
 #[cfg_attr(target_os = "wasi", allow(dead_code))]
-fn take_due(guard: &mut Queue, now: Instant) -> Vec<u64> {
+fn take_due(guard: &mut Queue, now: Instant) -> Vec<Due> {
     let mut due = Vec::new();
 
-    while let Some((&key, &identifier)) = guard.due.iter().next() {
+    while let Some((&key, &timer)) = guard.due.iter().next() {
         if key.0 > now {
             break;
         }
 
         guard.due.remove(&key);
-        due.push(identifier);
+        due.push(timer);
     }
 
     due
@@ -83,8 +90,8 @@ pub fn next_due() -> Option<Instant> {
 pub fn fire_due() {
     let due = take_due(&mut queue(), Instant::now());
 
-    for identifier in due {
-        fire(identifier);
+    for timer in due {
+        fire_due_timer(timer);
     }
 }
 
@@ -113,8 +120,8 @@ fn run() {
         let due = take_due(&mut guard, now);
         drop(guard);
 
-        for identifier in due {
-            fire(identifier);
+        for timer in due {
+            fire_due_timer(timer);
         }
 
         guard = queue();
@@ -139,7 +146,7 @@ pub fn coalesced_due(now: Instant, delay: i64) -> Instant {
     epoch() + Duration::from_millis(snapped)
 }
 
-pub fn schedule(identifier: u64, delay: i64) {
+pub fn schedule(plugin: *mut host::Plugin, timer: u64, delay: i64) {
     #[cfg(not(target_os = "wasi"))]
     THREAD.call_once(|| {
         std::thread::spawn(|| {
@@ -152,60 +159,82 @@ pub fn schedule(identifier: u64, delay: i64) {
     let mut guard = queue();
     guard.sequence += 1;
     let sequence = guard.sequence;
-    guard
-        .due
-        .insert((coalesced_due(Instant::now(), delay), sequence), identifier);
+    guard.due.insert(
+        (coalesced_due(Instant::now(), delay), sequence),
+        Due {
+            timer,
+            owner: plugin.addr(),
+        },
+    );
     WAKE.notify_one();
 }
 
+fn holds(plugin: *mut host::Plugin, timer: u64) -> bool {
+    unsafe { &*plugin }.timers.contains_key(&timer)
+}
+
+fn fire_due_timer(due: Due) {
+    let _held = host::lock();
+
+    if let Some(plugin) = host::running_at(due.owner).filter(|plugin| holds(*plugin, due.timer)) {
+        fire_timer(plugin, due.timer);
+    }
+}
+
+/// Runs a timer known only by its number, as the studio does.
 pub(crate) fn fire(identifier: u64) {
     let _held = host::lock();
 
-    for plugin in host::plugins() {
-        let Some(timer) = (unsafe { &*plugin }).timers.get(&identifier).cloned() else {
-            continue;
-        };
+    if let Some(plugin) = host::plugins()
+        .into_iter()
+        .find(|plugin| holds(*plugin, identifier))
+    {
+        fire_timer(plugin, identifier);
+    }
+}
 
-        if let Some(wait) = postponed(&timer, Instant::now()) {
-            schedule(identifier, wait.max(1));
-            return;
-        }
-
-        if timer.interval == 0 {
-            unsafe { (*plugin).timers.remove(&identifier) };
-        }
-
-        if !unsafe { (*plugin).running() } {
-            return;
-        }
-
-        let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
-        let top = lua.top();
-        lua.push_reference(timer.callback.reference);
-
-        if timer.interval == 0 {
-            lua.release(timer.callback.reference);
-        }
-
-        let stage = if timer.idle_deadline.is_some() {
-            IDLE_STAGE
-        } else {
-            "timer"
-        };
-
-        if !host::call_started(plugin, timer.callback.started.as_ref(), 0, 0, stage) {
-            lua.set_top(top);
-            host::callback_failed(plugin);
-            return;
-        }
-
-        lua.set_top(top);
-
-        if timer.interval != 0 && unsafe { (*plugin).timers.contains_key(&identifier) } {
-            schedule(identifier, timer.interval);
-        }
-
+fn fire_timer(plugin: *mut host::Plugin, identifier: u64) {
+    let Some(timer) = (unsafe { &*plugin }).timers.get(&identifier).cloned() else {
         return;
+    };
+
+    if let Some(wait) = postponed(&timer, Instant::now()) {
+        schedule(plugin, identifier, wait.max(1));
+        return;
+    }
+
+    if timer.interval == 0 {
+        unsafe { (*plugin).timers.remove(&identifier) };
+    }
+
+    if !unsafe { (*plugin).running() } {
+        return;
+    }
+
+    let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
+    let top = lua.top();
+    lua.push_reference(timer.callback.reference);
+
+    if timer.interval == 0 {
+        lua.release(timer.callback.reference);
+    }
+
+    let stage = if timer.idle_deadline.is_some() {
+        IDLE_STAGE
+    } else {
+        "timer"
+    };
+
+    if !host::call_started(plugin, timer.callback.started.as_ref(), 0, 0, stage) {
+        lua.set_top(top);
+        host::callback_failed(plugin);
+        return;
+    }
+
+    lua.set_top(top);
+
+    if timer.interval != 0 && unsafe { (*plugin).timers.contains_key(&identifier) } {
+        schedule(plugin, identifier, timer.interval);
     }
 }
 
