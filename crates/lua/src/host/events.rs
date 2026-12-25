@@ -936,6 +936,7 @@ fn note_ready_user(user: &Value) {
 fn show_oversized_ready(message: &[u8]) {
     let kind = EventKind::Named(large_ready::READY.to_owned());
     super::voice::observe_gateway(message, &kind);
+    super::threads::observe_gateway(message, &kind);
     activate_dormant_plugins(&kind);
 
     if !has_gateway_subscriber(large_ready::READY) {
@@ -1002,6 +1003,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     super::gateway_recording::note(message);
     let kind = event_kind(message);
     super::voice::observe_gateway(message, &kind);
+    super::threads::observe_gateway(message, &kind);
 
     activate_dormant_plugins(&kind);
 

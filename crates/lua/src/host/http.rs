@@ -1777,6 +1777,8 @@ fn draw_layers(request: &HttpRequest, response: &mut HttpResponse) -> bool {
         return false;
     }
 
+    super::threads::observe_history(&response.body);
+
     let Some(body) = super::message_layers::on_history(&response.body) else {
         return false;
     };
