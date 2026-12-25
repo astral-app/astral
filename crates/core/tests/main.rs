@@ -20,6 +20,7 @@ mod sideloader_links;
 mod signer_news;
 mod startup_timings;
 mod support;
+mod text_order;
 
 mod addon_archive;
 mod addon_guards;

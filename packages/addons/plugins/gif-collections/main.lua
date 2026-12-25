@@ -26,9 +26,9 @@ local fn collections()
 end
 
 local fn find(list, name)
-	local key = name:lower()
+	local key = astral.i18n.fold(name)
 	for index, collection in ipairs(list) do
-		if collection.name:lower() == key then
+		if astral.i18n.fold(collection.name) == key then
 			return collection, index
 		end
 	end

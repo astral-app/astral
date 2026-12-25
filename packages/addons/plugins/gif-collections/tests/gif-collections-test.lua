@@ -16,6 +16,7 @@ end
 astral = {
 	i18n = {
 		t = |key, fields| -> fields and fields.name and ($"{key}:{fields.name}") or key,
+		fold = |text| -> text:lower(),
 	},
 	storage = {
 		get = |key| -> stored[key],
