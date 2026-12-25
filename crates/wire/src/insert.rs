@@ -2616,7 +2616,11 @@ mod follow_text_tests {
             radius: Some(20.0),
         };
 
-        let resolved = followed(&[text, icon, fixed, dock], Some(0xFF11_2C01), surface);
+        let resolved = followed(
+            &[text.clone(), icon.clone(), fixed, dock],
+            Some(0xFF11_2C01),
+            surface,
+        );
         assert_eq!(
             (resolved[0].fields, resolved[0].color),
             (COLOR | BOLD, 0xFF11_2C01)
@@ -2634,7 +2638,7 @@ mod follow_text_tests {
             ),
             (BACKGROUND | RADIUS, 0xFF20_2024, 20.0)
         );
-        let unresolved = followed(&[text, icon], None, Surface::default());
+        let unresolved = followed(&[text.clone(), icon], None, Surface::default());
         assert_eq!((unresolved[0].fields, unresolved[1].fields), (BOLD, 0));
         assert_eq!(property_count(&text), property_count(&unresolved[0]));
     }
