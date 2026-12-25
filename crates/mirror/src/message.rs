@@ -13,6 +13,7 @@ use crate::snapshot::{
 
 use crate::text::{Writing, label, link_label};
 use crate::unread;
+use crate::viewer::source;
 use crate::voice;
 
 const GROUP_MS: i64 = 420_000;
@@ -32,6 +33,7 @@ const TITLE_LINES: i32 = 8;
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
 const PLAY: f64 = 64.0;
+pub const LINKED: &str = "media.link:";
 const PLAY_SHARE: f64 = 28.0 / 64.0;
 pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
 
@@ -306,11 +308,12 @@ pub fn alt_badge() -> Node {
         .with(label("ALT", 12.0, 500, 16.0, ink::WHITE))
 }
 
-fn media(image: &Picture, width: f64, height: f64, radius: f64) -> Node {
+fn media(image: &Picture, opens: &str, width: f64, height: f64, radius: f64) -> Node {
     let (shown_width, shown_height) = fitted(image, width, height);
 
     framed(shown_width, shown_height, radius)
         .set("accessibilityLabel", "Image")
+        .set("accessibilityId", opens)
         .with(picture(
             &sized(&image.url, shown_width, shown_height),
             shown_width,
@@ -382,11 +385,12 @@ fn column(children: Vec<Node>) -> Node {
         .all(children)
 }
 
-fn clip(video: &Picture) -> Node {
+fn clip(video: &Picture, opens: &str) -> Node {
     let (width, height) = fitted(video, MEDIA_WIDTH, GIF_HEIGHT);
 
     framed(width, height, GIF_RADIUS)
         .set("accessibilityLabel", "GIF")
+        .set("accessibilityId", opens)
         .with(
             node("player")
                 .set("uri", video.url.as_str())
@@ -398,17 +402,17 @@ fn clip(video: &Picture) -> Node {
         )
 }
 
-fn embed_media(embed: &Embed) -> Option<Node> {
+fn embed_media(embed: &Embed, opens: &str) -> Option<Node> {
     embed
         .video
         .as_ref()
         .filter(|_| embed.kind != "image")
-        .map(clip)
+        .map(|video| clip(video, opens))
         .or_else(|| {
             embed
                 .thumbnail
                 .as_ref()
-                .map(|image| media(image, MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS))
+                .map(|image| media(image, opens, MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS))
         })
 }
 
@@ -475,8 +479,16 @@ fn video_card(embed: &Embed) -> Node {
         .as_ref()
         .or(embed.image.as_ref())
         .map(|image| {
+            let opens = format!("{LINKED}{}", embed.url.as_deref().unwrap_or_default());
+
             node("stack")
-                .with(media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS))
+                .with(media(
+                    image,
+                    &opens,
+                    EMBED_MEDIA_WIDTH,
+                    GIF_HEIGHT,
+                    GIF_RADIUS,
+                ))
                 .with(play_button(PLAY))
         });
     let edge = node("view").set("width", 4.0).set("height", "fill").set(
@@ -519,8 +531,14 @@ fn video_card(embed: &Embed) -> Node {
         .with(outline)
 }
 
-fn embed(embed: &Embed, writing: &Writing) -> Node {
-    if let Some(shown) = embed.is_media().then(|| embed_media(embed)).flatten() {
+fn embed(embed: &Embed, message: &str, first: usize, writing: &Writing) -> Node {
+    let opens = source(message, first);
+
+    if let Some(shown) = embed
+        .is_media()
+        .then(|| embed_media(embed, &opens))
+        .flatten()
+    {
         return shown;
     }
 
@@ -567,12 +585,9 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
         )
         .maybe(embed_parts::fields(embed, writing));
 
-    let (large, small) = match embed.kind.as_str() {
-        "article" => (embed.image.as_ref().or(embed.thumbnail.as_ref()), None),
-        _ => (embed.image.as_ref(), embed.thumbnail.as_ref()),
-    };
-
-    let thumbnail = small.map(|image| media(image, THUMBNAIL, THUMBNAIL, GIF_RADIUS));
+    let (large, small) = (embed.large(), embed.small());
+    let large_opens = source(message, first + usize::from(small.is_some()));
+    let thumbnail = small.map(|image| media(image, &opens, THUMBNAIL, THUMBNAIL, GIF_RADIUS));
     let top = node("view")
         .set("align", "stretch")
         .set("direction", "row")
@@ -596,7 +611,15 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
         .set("gap", 8.0)
         .set("padding", [15.0, 15.0, 15.0, 15.0])
         .with(top)
-        .maybe(large.map(|image| media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS)))
+        .maybe(large.map(|image| {
+            media(
+                image,
+                &large_opens,
+                EMBED_MEDIA_WIDTH,
+                GIF_HEIGHT,
+                GIF_RADIUS,
+            )
+        }))
         .maybe(embed_parts::footer(embed, writing));
 
     node("stack")
@@ -927,12 +950,27 @@ pub fn still(video: &Picture) -> Picture {
     }
 }
 
+fn embeds(message: &Message, writing: &Writing) -> Vec<Node> {
+    let mut place = message.images.len() + message.videos.len();
+
+    message
+        .embeds
+        .iter()
+        .map(|shown| {
+            let first = place;
+            place += shown.opened().len();
+
+            embed(shown, &message.id, first, writing)
+        })
+        .collect()
+}
+
 fn extras(message: &Message, writing: &Writing) -> Option<Node> {
     let shown: Vec<Node> = gallery::gallery(message, writing)
         .into_iter()
         .chain(voice::bubble(message, writing))
         .chain(message.files.iter().map(|shared| file(&shared.name)))
-        .chain(message.embeds.iter().map(|shown| embed(shown, writing)))
+        .chain(embeds(message, writing))
         .chain(message.stickers.iter().map(sticker))
         .chain(bots::controls(message))
         .chain(message.whispered.then(|| bots::whisper(&message.id)))

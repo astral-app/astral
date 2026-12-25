@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
 use astral_pluto_vm::marks::{self, Marks};
+use serde_json::Value;
 
 use super::Plugin;
 use crate::handle::Lua;
@@ -107,6 +108,41 @@ fn media_allowed(plugin: &Plugin, marks: Marks, url: &str, call: &str) -> Result
     }
 
     Ok(())
+}
+
+/// Leaves out every address in `value`, read from the table on top of the stack, that would carry
+/// private text to an unnamed host.
+pub fn keep_drawable(plugin: &Plugin, lua: &mut Lua, value: &mut Value, call: &str) {
+    match value {
+        Value::Object(fields) => fields.retain(|key, item| {
+            lua.get_field(-1, key);
+            is_drawable(plugin, lua, item, call)
+        }),
+        Value::Array(items) => {
+            let mut index = 0;
+
+            items.retain_mut(|item| {
+                index += 1;
+                lua.raw_get_index(-1, index);
+                is_drawable(plugin, lua, item, call)
+            });
+        }
+        _ => {}
+    }
+}
+
+fn is_drawable(plugin: &Plugin, lua: &mut Lua, item: &mut Value, call: &str) -> bool {
+    if lua.is_table(-1) {
+        keep_drawable(plugin, lua, item, call);
+        lua.pop(1);
+
+        return true;
+    }
+
+    let allowed = !lua.is_string(-1) || may_draw(plugin, lua, -1, call);
+    lua.pop(1);
+
+    allowed
 }
 
 /// Whether what `plugin` draws may use the address at `index`; a refused one is left out.

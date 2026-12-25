@@ -42,6 +42,7 @@ pub mod native_rules;
 pub mod nodes;
 pub mod older;
 pub mod outgoing;
+mod patch_props;
 pub mod permission_prompt;
 pub mod phoenix;
 pub mod picked_files;

@@ -1,3 +1,5 @@
+import type { Motion } from '~/studio/engine/rust/phone-routes.gen';
+
 import {
 	PAGE_IN,
 	PAGE_OUT,
@@ -8,8 +10,8 @@ import {
 	type Timing,
 } from './motion-curves';
 
-/** How a screen enters: sliding in from the right, as a sheet from below, or as Android pages step in. */
-export type Motion = 'push' | 'sheet' | 'step';
+/** How a screen enters: sliding in from the right, as a sheet from below, as Android pages step in, or growing out of a picture. */
+export type { Motion };
 
 const FADE: Timing = { ...PAGE_IN, duration: 200 };
 
@@ -17,11 +19,13 @@ const AWAY: Record<Motion, Keyframe> = {
 	push: { transform: 'translateX(100%)' },
 	sheet: { opacity: 0 },
 	step: { opacity: 0 },
+	grow: { opacity: 0 },
 };
 const HERE: Record<Motion, Keyframe> = {
 	push: { transform: 'translateX(0)' },
 	sheet: { opacity: 1 },
 	step: { opacity: 1 },
+	grow: { opacity: 1 },
 };
 
 function play(element: HTMLElement, frames: Keyframe[], timing: Timing): Promise<void> {
@@ -92,7 +96,7 @@ export function enter(element: HTMLElement, motion: Motion, below?: HTMLElement)
 		return step(element, below, true);
 	}
 
-	return play(element, [AWAY[motion], HERE[motion]], motion === 'sheet' ? FADE : PAGE_IN);
+	return play(element, [AWAY[motion], HERE[motion]], motion === 'push' ? PAGE_IN : FADE);
 }
 
 /**
@@ -115,7 +119,7 @@ export function leave(
 
 	const start = from ? { transform: `translateX(${from}px)` } : HERE[motion];
 
-	return play(element, [start, AWAY[motion]], motion === 'sheet' ? FADE : PAGE_OUT);
+	return play(element, [start, AWAY[motion]], motion === 'push' ? PAGE_OUT : FADE);
 }
 
 /**

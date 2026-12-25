@@ -2,7 +2,9 @@ mod bots;
 mod connection;
 mod listening;
 mod moment;
+mod paging;
 mod reading;
+mod viewing;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,7 +17,7 @@ use astral_guest::Payload;
 use astral_mirror::{
     BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME,
     Managing, Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot,
-    View, clear_name, opening_channel, shelf_key, suggested_thread_name,
+    View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
 
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
@@ -34,7 +36,7 @@ use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
 use crate::pictures::Pictures;
 use crate::property_names;
 use crate::rest;
-use crate::routes::{self, ANDROID_CAPTURE, Act, Motion, Pressed, Screen, Touch};
+use crate::routes::{self, ANDROID_CAPTURE, Act, Motion, Pressed, Screen, Touch, VIEWER};
 
 use crate::server_settings::{
     CHANNEL, CHANNEL_CATEGORY, CHANNEL_PERMISSIONS, CHANNELS, Deed, MEMBERS, MODERATION, OVERVIEW,
@@ -250,6 +252,7 @@ pub struct Simulator {
     collapsed: BTreeSet<String>,
     revealed: BTreeSet<String>,
     listening: Option<Listening>,
+    viewing: Option<Viewing>,
     reading: Reading,
     signed_in: bool,
     android: bool,
@@ -679,6 +682,7 @@ impl Simulator {
             collapsed: BTreeSet::new(),
             revealed: BTreeSet::new(),
             listening: None,
+            viewing: None,
             reading: Reading::default(),
             signed_in: setup.me.is_some(),
             android,
@@ -843,6 +847,8 @@ impl Simulator {
             collapsed: self.collapsed.iter().cloned().collect(),
             revealed: self.revealed.clone(),
             playing: self.playing(),
+            viewing: self.viewing(),
+            screen: self.phone.bridge().screen(),
             read_to: self.reading.read_to.clone(),
             is_away: self.reading.is_away,
             is_past_new: self.reading.is_past_new,
@@ -1279,6 +1285,10 @@ impl Simulator {
             self.forget_bots();
         }
 
+        if left.is_some_and(|stop| stop.screen.route == VIEWER) {
+            self.viewing = None;
+        }
+
         self.managing.query.clear();
         let in_place = matches!(self.route(), Some(CHAT | FORUM));
 
@@ -1308,6 +1318,10 @@ impl Simulator {
 
     fn close_menu(&mut self) {
         if self.route() == Some("menu") {
+            self.back();
+        }
+
+        if self.route() == Some(VIEWER) {
             self.back();
         }
     }
@@ -2487,6 +2501,15 @@ impl Simulator {
             Act::Latest => self.reveal_latest(),
             Act::Uncover(picture) => self.uncover(picture),
             Act::Listen(message) => self.listen(&message),
+            Act::ViewMedia(source) => self.view_media(&source),
+            Act::ViewAvatar => self.view_avatar(),
+            Act::TurnViewer(place) => self.turn_viewer(place),
+            Act::TouchViewer => self.touch_viewer(),
+            Act::MuteViewer => self.mute_viewer(),
+            Act::MoreInViewer => {
+                self.open("menu");
+            }
+            Act::FollowMedia(url) => self.follow_link(json!({ "kind": "open", "url": url })),
             Act::Speed => self.change_speed(),
             Act::FirstNew => self.reveal_first_new(),
             Act::Nothing => self.not_simulated(node),

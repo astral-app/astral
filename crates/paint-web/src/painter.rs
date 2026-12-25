@@ -3,7 +3,11 @@ use std::rc::Rc;
 use astral_layout::Frame;
 use astral_layout::draw::{Label, Scroller, Shape};
 use astral_paint::renderer::{Prepared, Screen, Target};
-use astral_paint::scene::{Ink, Layer, PlacedGlyph, PlacedLabel, TextInk, place_layers, steps};
+
+use astral_paint::scene::{
+    Ink, Layer, PlacedGlyph, PlacedLabel, Scrolled, TextInk, place_layers, steps,
+};
+
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
@@ -11,6 +15,7 @@ use crate::Shared;
 use crate::labels::Setting;
 
 const LAYER_NUMBERS: usize = 6;
+const SCROLLED_NUMBERS: usize = 4;
 
 struct Scene {
     prepared: Prepared,
@@ -62,10 +67,15 @@ pub struct Painter {
     scene: Option<Scene>,
 }
 
-fn pairs(numbers: &[f32]) -> Vec<[f32; 2]> {
-    numbers
-        .chunks_exact(2)
-        .map(|pair| [pair[0], pair[1]])
+fn scrolled(numbers: &[f32]) -> Vec<Scrolled> {
+    let (places, _) = numbers.as_chunks::<SCROLLED_NUMBERS>();
+
+    places
+        .iter()
+        .map(|&[left, top, sideways, down]| Scrolled {
+            offset: [left, top],
+            stretch: [sideways, down],
+        })
         .collect()
 }
 
@@ -133,7 +143,7 @@ impl Painter {
         shapes: &str,
         scrollers: &str,
         size: &[f64],
-        offsets: &[f32],
+        places: &[f32],
         hidden: Vec<String>,
         right_to_left: bool,
         pack: Option<String>,
@@ -178,7 +188,7 @@ impl Painter {
         labels.upload(&renderer.queue);
         self.scene = Some(Scene {
             prepared: renderer.prepare(steps, scrollers.len() + 1),
-            layers: place_layers(&scrollers, &pairs(offsets), scale),
+            layers: place_layers(&scrollers, &scrolled(places), scale),
             scrollers,
             screen: Screen {
                 size: [width, height],
@@ -201,9 +211,9 @@ impl Painter {
             .collect()
     }
 
-    pub fn scroll(&mut self, offsets: &[f32]) {
+    pub fn scroll(&mut self, places: &[f32]) {
         if let Some(scene) = &mut self.scene {
-            scene.layers = place_layers(&scene.scrollers, &pairs(offsets), scene.screen.scale);
+            scene.layers = place_layers(&scene.scrollers, &scrolled(places), scene.screen.scale);
         }
     }
 

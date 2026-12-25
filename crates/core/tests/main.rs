@@ -111,6 +111,7 @@ mod notices;
 mod notification_log;
 mod outgoing_files;
 mod panic_anchor;
+mod patch_props;
 mod pattern_locate;
 mod permissions;
 mod phoenix_gate;

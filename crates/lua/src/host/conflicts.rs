@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Map, Value};
 
 use crate::wire::abi::{
     AstralNodePatch, PATCH_BACKGROUND, PATCH_BORDER, PATCH_GRADIENT, PATCH_LABEL_COLOR,
@@ -120,18 +122,23 @@ fn signature(patch: &AstralNodePatch, field: u32) -> Vec<u8> {
 #[derive(Default)]
 pub struct PatchOwners {
     owners: BTreeMap<u32, String>,
+    props: BTreeMap<String, String>,
 }
 
-pub struct FieldSnapshot(Vec<(u32, Vec<u8>)>);
+pub struct FieldSnapshot {
+    fields: Vec<(u32, Vec<u8>)>,
+    props: Option<Arc<Map<String, Value>>>,
+}
 
 impl PatchOwners {
     pub fn snapshot(patch: &AstralNodePatch) -> FieldSnapshot {
-        FieldSnapshot(
-            VALUED_FIELDS
+        FieldSnapshot {
+            fields: VALUED_FIELDS
                 .iter()
                 .map(|(field, _)| (*field, signature(patch, *field)))
                 .collect(),
-        )
+            props: patch.props.clone(),
+        }
     }
 
     pub fn note(
@@ -141,7 +148,7 @@ impl PatchOwners {
         plugin: &str,
         node: &str,
     ) {
-        for ((field, name), (_, earlier)) in VALUED_FIELDS.iter().zip(&before.0) {
+        for ((field, name), (_, earlier)) in VALUED_FIELDS.iter().zip(&before.fields) {
             if after.fields & field == 0 || signature(after, *field) == *earlier {
                 continue;
             }
@@ -151,6 +158,28 @@ impl PatchOwners {
             }
 
             self.owners.insert(*field, plugin.to_owned());
+        }
+
+        self.note_props(before, after, plugin, node);
+    }
+
+    fn note_props(
+        &mut self,
+        before: &FieldSnapshot,
+        after: &AstralNodePatch,
+        plugin: &str,
+        node: &str,
+    ) {
+        for (name, value) in after.props.iter().flat_map(|props| props.iter()) {
+            let earlier = before.props.as_ref().and_then(|props| props.get(name));
+
+            if earlier == Some(value) {
+                continue;
+            }
+
+            if let Some(owner) = self.props.insert(name.clone(), plugin.to_owned()) {
+                record(&owner, plugin, &format!("ui.patch {node} props.{name}"));
+            }
         }
     }
 }

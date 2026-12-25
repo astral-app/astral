@@ -1,0 +1,33 @@
+.media-flight {
+	grid-area: 1 / 1;
+	position: relative;
+	z-index: 1;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.media-flight-dim {
+	position: absolute;
+	inset: 0;
+	background: #000;
+}
+
+.media-flight-hole {
+	position: absolute;
+	background: #000;
+}
+
+.media-flight-picture {
+	position: absolute;
+	top: 0;
+	left: 0;
+	overflow: hidden;
+	will-change: transform, width, height;
+}
+
+.media-flight-photo {
+	position: absolute;
+	top: 0;
+	left: 0;
+	max-width: none;
+}

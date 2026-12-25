@@ -77,7 +77,7 @@ pub struct Role {
     pub holders: usize,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Picture {
     pub url: String,
@@ -168,6 +168,29 @@ pub struct Playing {
     pub seconds: f64,
     pub speed: f64,
     pub is_on: bool,
+}
+
+/// A picture or video the full-screen viewer can show.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Seen {
+    pub source: String,
+    pub picture: Picture,
+    pub is_video: bool,
+    pub is_clip: bool,
+}
+
+/// What the full-screen viewer shows.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Viewing {
+    pub message: Option<String>,
+    pub author: String,
+    pub media: Vec<Seen>,
+    pub place: usize,
+    pub is_paused: bool,
+    pub is_muted: bool,
+    pub is_bare: bool,
 }
 
 #[derive(Deserialize)]
@@ -293,6 +316,43 @@ pub struct Message {
 }
 
 impl Embed {
+    /// What of the embed opens in the full-screen viewer, whether it is a video, and whether it is a GIF.
+    pub fn opened(&self) -> Vec<(&Picture, bool, bool)> {
+        if self.kind == "video" && !self.is_media() {
+            return Vec::new();
+        }
+
+        if self.is_media() {
+            let moving = self.video.as_ref().filter(|_| self.kind != "image");
+
+            return moving
+                .map(|video| (video, true, true))
+                .or_else(|| self.thumbnail.as_ref().map(|image| (image, false, false)))
+                .into_iter()
+                .collect();
+        }
+
+        [self.small(), self.large()]
+            .into_iter()
+            .flatten()
+            .map(|image| (image, false, false))
+            .collect()
+    }
+
+    /// The picture drawn across the card.
+    pub fn large(&self) -> Option<&Picture> {
+        let leads = (self.kind == "article")
+            .then_some(self.thumbnail.as_ref())
+            .flatten();
+
+        self.image.as_ref().or(leads)
+    }
+
+    /// The picture drawn in the card's corner.
+    pub fn small(&self) -> Option<&Picture> {
+        self.thumbnail.as_ref().filter(|_| self.kind != "article")
+    }
+
     pub fn is_media(&self) -> bool {
         match self.kind.as_str() {
             "gifv" | "image" => self.thumbnail.is_some(),
@@ -449,6 +509,8 @@ pub struct View {
     pub collapsed: BTreeSet<String>,
     pub revealed: BTreeSet<String>,
     pub playing: Option<Playing>,
+    pub viewing: Option<Viewing>,
+    pub screen: (f64, f64),
     pub read_to: Option<String>,
     pub is_away: bool,
     pub is_past_new: bool,

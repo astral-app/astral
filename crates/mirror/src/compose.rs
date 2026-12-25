@@ -893,6 +893,12 @@ pub fn compose(
         touched: false,
     };
 
+    if let Some(viewing) = &view.viewing {
+        composer.viewer(viewing);
+
+        return Some(composer.writer.finish());
+    }
+
     composer.status();
     composer.account_sheet();
     composer.events_sheet();
