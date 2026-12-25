@@ -39,7 +39,7 @@ fn may_call(plugin: &Plugin, module: &str, method: &str) -> bool {
         && (plugin.internal || native_rules::rule(module, method) != Rule::Withheld)
 }
 
-fn caller(lua: &Lua) -> Result<&'static mut Plugin, String> {
+pub(super) fn caller(lua: &Lua) -> Result<&'static mut Plugin, String> {
     let plugin = host::plugin_of(lua);
 
     if plugin.is_null() {
@@ -185,7 +185,7 @@ fn hold(plugin: &Plugin, request: Option<u64>, call: NativeCall) -> Result<(), S
     }
 }
 
-fn keep_callback(
+pub(super) fn keep_callback(
     lua: &mut Lua,
     plugin: &mut Plugin,
     index: core::ffi::c_int,

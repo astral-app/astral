@@ -47,6 +47,7 @@ const words: Record<string, [Icon, string]> = {
 	'discord.members': [UsersIcon, 'Sees server members'],
 	'discord.permissions': [ShieldIcon, 'Checks server permissions'],
 	'discord.users': [UserIcon, 'Sees profiles'],
+	'discord.accounts': [UsersIcon, 'Sees the accounts in your account switcher'],
 	'discord.relationships': [UsersIcon, 'Sees your friends list'],
 	'discord.settings': [ShieldIcon, 'Reads your Discord settings'],
 	storage: [BoxIcon, 'Saves its own data on this phone'],

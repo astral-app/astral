@@ -1209,6 +1209,42 @@ pub fn confirm(lua: &mut Lua) -> Outcome {
 
 const DATE_MODES: [&str; 3] = ["date", "time", "datetime"];
 
+const HOUR_MS: i64 = 3_600_000;
+
+pub fn add_to_calendar(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiDialogs)?;
+    lua.check_type(1, lua::Type::Table)?;
+    let title = confirm_text(lua, "title", 200, "")?;
+
+    if title.is_empty() {
+        return Err("astral.ui.add_to_calendar: title is missing".into());
+    }
+
+    let starts_ms = super::api::table_number(lua, 1, "starts_at")
+        .ok_or("astral.ui.add_to_calendar: starts_at is missing")? as i64;
+    let ends_ms = super::api::table_number(lua, 1, "ends_at")
+        .map_or(starts_ms.saturating_add(HOUR_MS), |ends| ends as i64);
+
+    if ends_ms < starts_ms {
+        return Err("astral.ui.add_to_calendar: ends_at is before starts_at".into());
+    }
+
+    let location = confirm_text(lua, "location", 500, "")?;
+    let notes = confirm_text(lua, "notes", 4000, "")?;
+
+    lua.push_bool(host::platform_flag(
+        crate::host::platform_call::Call::AddToCalendar {
+            title: &title,
+            starts_ms,
+            ends_ms,
+            location: &location,
+            notes: &notes,
+        },
+    ));
+
+    Ok(1)
+}
+
 pub fn pick_date(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::UiDialogs)?;

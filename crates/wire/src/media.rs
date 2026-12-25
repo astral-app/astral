@@ -10,6 +10,12 @@ const MAX_IDENTIFIER: usize = 128;
 const MAX_URI: usize = 2048;
 const DEPTH: usize = 8;
 const LIMIT: usize = 16;
+const POSTED: [&str; 4] = [
+    "attachments/",
+    "ephemeral-attachments/",
+    "external/",
+    "stickers/",
+];
 
 #[derive(Default)]
 struct Tracked {
@@ -87,6 +93,41 @@ pub fn media_of(node: i32) -> Option<String> {
     TRACKED.lock().ok()?.as_ref()?.media.get(&node).cloned()
 }
 
+/// Whether an address is a picture someone posted, not an avatar, emoji or badge.
+fn is_posted(uri: &str) -> bool {
+    let address = uri.split_once("://").map_or(uri, |(_, address)| address);
+    let (host, path) = address.split_once('/').unwrap_or((address, ""));
+    let is_discord = ["discordapp.com", "discordapp.net", "discord.com"]
+        .iter()
+        .any(|name| host == *name || host.ends_with(&format!(".{name}")));
+
+    !is_discord || POSTED.iter().any(|folder| path.starts_with(folder))
+}
+
+/// The posted pictures, videos and GIFs in a node that is smaller than a message.
+pub fn posted_under(node: i32) -> Vec<String> {
+    let Ok(tracked) = TRACKED.lock() else {
+        return Vec::new();
+    };
+
+    let Some(tracked) = tracked.as_ref() else {
+        return Vec::new();
+    };
+
+    let is_message = tracked
+        .named
+        .iter()
+        .any(|(name, holder)| *holder == node && super::message_menu::is_message_boundary(name));
+
+    if is_message {
+        return Vec::new();
+    }
+
+    let mut found = found_under(tracked, node);
+    found.retain(|uri| is_posted(uri));
+    found
+}
+
 pub fn media_under(identifier: &str) -> Vec<String> {
     let Ok(tracked) = TRACKED.lock() else {
         return Vec::new();
@@ -100,6 +141,10 @@ pub fn media_under(identifier: &str) -> Vec<String> {
         return Vec::new();
     };
 
+    found_under(tracked, root)
+}
+
+fn found_under(tracked: &Tracked, root: i32) -> Vec<String> {
     let mut found = Vec::new();
     let mut queue = vec![(root, 0)];
     let mut cursor = 0;
@@ -122,4 +167,29 @@ pub fn media_under(identifier: &str) -> Vec<String> {
     }
 
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_posted;
+
+    #[test]
+    fn avatars_emoji_and_badges_are_not_posted_pictures() {
+        for uri in [
+            "https://cdn.discordapp.com/attachments/1/2/cat.png?ex=1",
+            "https://media.discordapp.net/external/abc/https/example.com/cat.gif",
+            "https://media.discordapp.net/stickers/5.png",
+            "https://static.klipy.com/tile.webp",
+        ] {
+            assert!(is_posted(uri), "{uri}");
+        }
+
+        for uri in [
+            "https://cdn.discordapp.com/avatars/1/a.webp",
+            "https://cdn.discordapp.com/emojis/2.webp",
+            "https://cdn.discordapp.com/badge-icons/3.png",
+        ] {
+            assert!(!is_posted(uri), "{uri}");
+        }
+    }
 }

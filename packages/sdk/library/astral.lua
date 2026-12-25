@@ -71,6 +71,7 @@
 ---@field channel_id? astral.Snowflake
 ---@field guild_id? astral.Snowflake
 ---@field message_id? astral.Snowflake
+---@field media? string[] in a message menu that was opened by holding a photo, video, GIF or sticker, the addresses of what was held; API 0.29.0
 ---@field emoji? string
 ---@field burst? boolean
 ---@field count? integer
@@ -1240,6 +1241,16 @@ function astral.ui.confirm(spec, callback) end
 ---@param callback fun(milliseconds: integer?)
 ---@return integer request
 function astral.ui.pick_date(spec, callback) end
+---@class astral.CalendarEntry
+---@field title string
+---@field starts_at integer milliseconds since 1970
+---@field ends_at? integer an hour after the start when left out
+---@field location? string
+---@field notes? string
+---Opens the phone's calendar with a new event filled in, which the person can change, save or drop. Answers whether it could be opened. Needs `ui.dialogs`. API 0.29.0.
+---@param entry astral.CalendarEntry
+---@return boolean
+function astral.ui.add_to_calendar(entry) end
 ---@class (partial) astral.SheetItemFields : astral.SheetItem
 ---@class astral.SheetItem
 ---@field type astral.SheetItemType
@@ -1910,7 +1921,7 @@ function astral.ui.message_action(label, callback, options) end
 ---@field icon? string
 ---@field danger? boolean
 ---@field when? fun(menu: astral.Menu): boolean|string shows the action only in menus it returns true for; a string shows it under that label
----@field menus? ("message" | "server" | "channel" | "user" | "menu")[] the long-press menus the row joins; every menu but messages when left out, API 0.9.0
+---@field menus? ("message" | "media" | "server" | "channel" | "user" | "menu")[] the long-press menus the row joins; every menu but messages when left out, API 0.9.0. `media` joins a message's menu only when a photo, video, GIF or sticker was held, and `menu.media` lists its addresses; API 0.29.0
 ---@field keep_menu? boolean presents a plugin sheet over the menu and returns to it when the sheet closes
 ---@field place? "top" | "before_delete" where the row goes in message menus
 ---Adds a row to Discord's long-press menus: a server's popover, a channel's sheet after Copy Channel ID, a profile's menu, any other titled popover, and with `menus` a message's menu, where `menu` also carries the message's fields. Needs `ui.message_actions`.
@@ -2667,11 +2678,21 @@ function astral.discord.message(channel, message) end
 ---@param message_id string
 ---@return discord.Message?
 function astral.discord.raw_message(channel_id, message_id) end
+---@class astral.Account
+---@field id astral.Snowflake
+---@field username? string
+---@field global_name? string
+---@field avatar? string
+---@field current boolean whether Discord is signed in to it right now
+
+---Calls `callback` with the accounts in Discord's account switcher, the current one first. It has names and pictures only, never a login, and switching stays with Discord. Needs `discord.accounts`. API 0.29.0.
+---@param callback fun(accounts: astral.Account[])
+function astral.discord.accounts(callback) end
 ---@class astral.FetchOptions
 ---@field fresh? boolean asks Discord even when the phone has a copy, such as before changing the record
 
 ---Gets a message, user or channel wherever it is, as Discord sends it: from the phone when it is there, else from Discord. Returns the record when it is known now, `false` when Discord has none, or nil while astral asks. `callback(record, problem)` runs once, at once for a known answer; `problem` is `missing`, `failed` or `busy` (100 requests are waiting). Without a callback the screen is drawn again once there is an answer. Requests for the same record are sent once, two run at a time, a slow-down from Discord is waited out, and answers are kept for five minutes, after which the old one is returned while a new one is fetched. Needs `discord.api` with `discord.messages` and `discord.messages.content` for messages, `discord.users` for users or `discord.guilds` for channels. API 0.26.0.
----@param kind "message"|"user"|"channel"
+---@param kind "message"|"user"|"channel"|"events" `events` is the list of a server's events that have not ended, for its id, read again after five minutes; API 0.29.0
 ---@param target astral.Snowflake|{ channel_id: astral.Snowflake, message_id: astral.Snowflake } an id, or for a message a table with both ids, such as a node
 ---@param callback? fun(record: table?, problem: string?)
 ---@param options? astral.FetchOptions

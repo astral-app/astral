@@ -220,6 +220,7 @@ fn handle_builtin(event: &[u8]) -> i32 {
             if super::long_press(node) {
                 HANDLED
             } else {
+                super::hold_media(node);
                 PASS
             }
         }
@@ -285,6 +286,10 @@ pub fn handle_beside_native(event: &[u8]) -> i32 {
             }
 
             super::touch_message(node, NO_ROW);
+            PASS
+        }
+        Event::LongPress(node) => {
+            super::hold_media(node);
             PASS
         }
         Event::RowPressDown(..)

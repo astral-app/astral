@@ -78,6 +78,7 @@ enum Method {
     PickDate,
     EditMedia,
     ShareText,
+    AddToCalendar,
     MeasureText,
     Screen,
     AiAvailability,
@@ -174,6 +175,7 @@ impl Method {
             "pickDate" => Method::PickDate,
             "editMedia" => Method::EditMedia,
             "shareText" => Method::ShareText,
+            "addToCalendar" => Method::AddToCalendar,
             "measureText" => Method::MeasureText,
             "screen" => Method::Screen,
             _ => return None,
@@ -803,6 +805,15 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::EditMedia => flag(&host::request(Request::EditMedia {
             request: arguments.identifier(0),
             url: arguments.text(1),
+        })),
+        Method::AddToCalendar => flag(&host::request(Request::AddToCalendar {
+            entry: host::CalendarEntry {
+                title: arguments.text(0),
+                starts_ms: arguments.number(1) as i64,
+                ends_ms: arguments.number(2) as i64,
+                location: arguments.text(3),
+                notes: arguments.text(4),
+            },
         })),
         Method::ShareText => flag(&host::request(Request::ShareText {
             text: arguments.text(0),

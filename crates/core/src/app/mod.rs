@@ -124,7 +124,7 @@ pub struct Launch {
     pub environment: Value,
 }
 
-fn now_seconds() -> i64 {
+pub(crate) fn now_seconds() -> i64 {
     std::time::UNIX_EPOCH.elapsed().map_or(0, |elapsed| {
         i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
     })
@@ -809,6 +809,18 @@ pub fn composer_event(event: &[u8]) -> Option<Vec<u8>> {
         )
     } != 0)
         .then(|| before.bytes().to_vec())
+}
+
+/// Notes the pictures that are held, for the menu that opens next.
+pub fn hold_media(node: i32) {
+    let held = {
+        let _held = wire();
+        crate::wire::media::posted_under(node)
+    };
+
+    if !held.is_empty() {
+        crate::lua::host::nodes::set_menu_media(held);
+    }
 }
 
 pub fn touch_message(node: i32, row: i64) {

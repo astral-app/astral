@@ -299,16 +299,24 @@ pub fn record(frame: &[u8], origin: &str) {
 }
 
 pub fn decode_answer(bytes: &[u8]) -> Value {
+    decode_answer_with_body(bytes).0
+}
+
+/// An answer and the raw bytes behind it, such as a stored value.
+pub fn decode_answer_with_body(bytes: &[u8]) -> (Value, &[u8]) {
     if bytes.is_empty() {
-        return Value::Null;
+        return (Value::Null, bytes);
     }
 
     let names = host_names::matching("");
-    decode(
-        &mut Cursor::new(bytes, 0),
+    let mut cursor = Cursor::new(bytes, 0);
+    let answer = decode(
+        &mut cursor,
         &names,
         0,
         Labels::Plain,
         &mut Texts::up_to(MAX_ANSWER_TEXT),
-    )
+    );
+
+    (answer, bytes.get(cursor.offset()..).unwrap_or_default())
 }

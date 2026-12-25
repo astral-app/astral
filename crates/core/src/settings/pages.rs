@@ -47,6 +47,7 @@ const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 pub mod addon_install;
 mod bundles;
 mod catalog_checks;
+mod changes;
 pub mod commands;
 pub mod console;
 pub mod crash_fixes;
@@ -239,7 +240,9 @@ fn call_host(method: &str, arguments: &Value, callback: AstralCallback) -> Value
 
 #[optimize(size)]
 pub(crate) fn host(method: &str, arguments: &Value) -> Value {
-    call_host(method, arguments, AstralCallback::none())
+    changes::around(method, arguments, || {
+        call_host(method, arguments, AstralCallback::none())
+    })
 }
 
 #[optimize(size)]
@@ -824,7 +827,7 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 16] = [
+pub const LAYOUT_ROWS: [&str; 17] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
@@ -833,6 +836,7 @@ pub const LAYOUT_ROWS: [&str; 16] = [
     "notification-log",
     forwarded_notifications::SETTING,
     messages::ROUTE,
+    changes::ROUTE,
     startup_timings::ROUTE,
     console::ROUTE,
     "addon-updates",
@@ -879,6 +883,7 @@ impl layout::Source for PageSource {
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
             forwarded_notifications::SETTING => forwarded_notifications_row().into_iter().collect(),
             messages::ROUTE => vec![messages::link_row()],
+            changes::ROUTE => vec![changes::link_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
@@ -3788,10 +3793,12 @@ fn toggle_enabled(identifier: &str, plugin: &Value) {
         return;
     }
 
-    set_enabled(
-        identifier,
-        flag(plugin, "failed") || !flag(plugin, "enabled"),
-    );
+    changes::enabling(identifier, || {
+        set_enabled(
+            identifier,
+            flag(plugin, "failed") || !flag(plugin, "enabled"),
+        );
+    });
 }
 
 #[optimize(size)]
@@ -4134,6 +4141,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         following::ROUTE => following::model,
         NOTIFICATION_LOG_ROUTE => notification_log_page,
         messages::ROUTE => messages::model,
+        changes::ROUTE => changes::changes_page,
         startup_timings::ROUTE => startup_timings::startup_timings_page,
         _ => return None,
     })
@@ -4158,8 +4166,12 @@ fn simple(method: &str, arguments: &Value) -> Option<String> {
     None
 }
 
-#[optimize(size)]
 pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
+    changes::pressing(route, key, || act(route, key, changed))
+}
+
+#[optimize(size)]
+fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
     if let Some(search_key) = key.strip_prefix("search-clear.") {
         search(search_key, "");
         return None;
@@ -4290,6 +4302,15 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == messages::ROUTE {
         return Some(messages::ROUTE.into());
+    }
+
+    if route == changes::ROUTE {
+        changes::action(key);
+        return None;
+    }
+
+    if key == changes::ROUTE {
+        return Some(changes::ROUTE.into());
     }
 
     if key == startup_timings::ROUTE {

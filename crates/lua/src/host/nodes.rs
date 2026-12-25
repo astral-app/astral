@@ -1998,6 +1998,22 @@ pub fn set_menu_message(channel: u64, message: u64) {
     let host = host::host();
     host.menu_channel = channel;
     host.menu_message = message;
+    host.menu_media.clear();
+}
+
+/// The addresses of the pictures, videos and GIFs that are held.
+pub fn set_menu_media(media: Vec<String>) {
+    let _held = host::lock();
+    host::host().menu_media = media;
+}
+
+fn set_media(lua: &mut Lua) {
+    let media = &host::host().menu_media;
+
+    if !media.is_empty() {
+        lua.push_json(&serde_json::json!(media), 0);
+        lua.set_field(-2, "media");
+    }
 }
 
 pub fn press_inserted_node(identifier: &str) -> bool {
@@ -2511,6 +2527,7 @@ pub fn press_message_action(identifier: &str) -> bool {
         set_text(&mut lua, "guild_id", guild);
     }
 
+    set_media(&mut lua);
     host::call_or_stop(owner, 1, 0, "message.action");
 
     true
@@ -2542,6 +2559,7 @@ fn action_shows(plugin: *mut Plugin, when: c_int) -> Option<Option<String>> {
     lua.create_table(0, 2);
     set_text(&mut lua, "message_id", &message);
     set_text(&mut lua, "channel_id", &channel);
+    set_media(&mut lua);
 
     if !host::call(plugin, 1, 1, "message.action when") {
         lua.set_top(top);

@@ -53,6 +53,9 @@ insert = "forward-notifications"
 insert = "messages"
 
 [[general.sections.rows]]
+insert = "recent-changes"
+
+[[general.sections.rows]]
 insert = "startup-timings"
 
 [[general.sections]]

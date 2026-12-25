@@ -46,6 +46,7 @@ mod ai;
 mod app_actions;
 mod app_icons;
 mod audio;
+mod calendar;
 mod capture;
 mod clipboard;
 mod continued_work;
@@ -410,6 +411,7 @@ fn answer(request: &Request) -> Reply {
         }
         Request::PickDate { request, spec } => pick_date(request, spec),
         Request::EditMedia { request, url } => edit_media(request, url),
+        Request::AddToCalendar { entry } => calendar::add(&entry),
         Request::ShareText { text } => share_text(text),
         Request::MeasureText {
             text,

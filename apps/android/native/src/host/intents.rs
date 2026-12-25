@@ -6,6 +6,7 @@ use crate::host::content;
 
 pub const ACTION_VIEW: &str = "android.intent.action.VIEW";
 pub const ACTION_SEND: &str = "android.intent.action.SEND";
+pub const ACTION_INSERT: &str = "android.intent.action.INSERT";
 pub const ACTION_EDIT: &str = "android.intent.action.EDIT";
 pub const ACTION_OPEN_DOCUMENT: &str = "android.intent.action.OPEN_DOCUMENT";
 pub const ACTION_CREATE_DOCUMENT: &str = "android.intent.action.CREATE_DOCUMENT";
@@ -36,6 +37,29 @@ pub fn view<'local>(env: &mut Env<'local>, url: &str) -> Result<JObject<'local>>
     )?;
 
     Ok(intent)
+}
+
+pub fn on_data<'local>(env: &mut Env<'local>, action: &str, url: &str) -> Result<JObject<'local>> {
+    let action = env.new_string(action)?;
+    let uri = content::parse_uri(env, url)?;
+
+    env.new_object(
+        jni::jni_str!("android/content/Intent"),
+        jni::jni_sig!("(Ljava/lang/String;Landroid/net/Uri;)V"),
+        &[JValue::Object(&action), JValue::Object(&uri)],
+    )
+}
+
+pub fn put_long(env: &mut Env, intent: &JObject, key: &str, value: i64) -> Result<()> {
+    let key = env.new_string(key)?;
+    env.call_method(
+        intent,
+        jni::jni_str!("putExtra"),
+        jni::jni_sig!("(Ljava/lang/String;J)Landroid/content/Intent;"),
+        &[JValue::Object(&key), JValue::Long(value)],
+    )?;
+
+    Ok(())
 }
 
 pub fn set_package(env: &mut Env, intent: &JObject, package: &JObject) -> Result<()> {

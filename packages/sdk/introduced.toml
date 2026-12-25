@@ -1,3 +1,4 @@
+"0.29.0" = ["astral.discord.accounts", "astral.ui.add_to_calendar"]
 "0.28.0" = [
 	"astral.client.add_home_icon",
 	"astral.i18n.compare",

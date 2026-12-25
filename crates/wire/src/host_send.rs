@@ -11,13 +11,14 @@ const CALL_KIND: u8 = 1;
 pub type Invoker = unsafe fn(*const u8, usize) -> c_int;
 pub type AnsweringInvoker = unsafe fn(*const u8, usize, u64) -> c_int;
 pub type Answered = Box<dyn FnOnce(serde_json::Value) + Send>;
+pub type AnsweredBody = Box<dyn FnOnce(serde_json::Value, &[u8]) + Send>;
 
 const MAX_PENDING_ANSWERS: usize = 256;
 
 static INVOKER: crate::abi::Callback = crate::abi::Callback::new();
 static ANSWERING_INVOKER: crate::abi::Callback = crate::abi::Callback::new();
 static NEXT_ANSWER: AtomicU64 = AtomicU64::new(1);
-static PENDING_ANSWERS: Mutex<BTreeMap<u64, Answered>> = Mutex::new(BTreeMap::new());
+static PENDING_ANSWERS: Mutex<BTreeMap<u64, AnsweredBody>> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostValue {
@@ -59,7 +60,7 @@ pub fn answers_calls() -> bool {
     answering_invoker().is_some()
 }
 
-fn pending_answers() -> std::sync::MutexGuard<'static, BTreeMap<u64, Answered>> {
+fn pending_answers() -> std::sync::MutexGuard<'static, BTreeMap<u64, AnsweredBody>> {
     PENDING_ANSWERS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -70,13 +71,15 @@ pub unsafe fn astral_host_call_answered(token: u64, bytes: *const u8, length: us
         return;
     };
 
-    let answer = if bytes.is_null() || length == 0 {
-        serde_json::Value::Null
-    } else {
-        super::host_log::decode_answer(unsafe { core::slice::from_raw_parts(bytes, length) })
-    };
+    if bytes.is_null() || length == 0 {
+        answered(serde_json::Value::Null, &[]);
+        return;
+    }
 
-    answered(answer);
+    let bytes = unsafe { core::slice::from_raw_parts(bytes, length) };
+    let (answer, body) = super::host_log::decode_answer_with_body(bytes);
+
+    answered(answer, body);
 }
 
 fn put_length(out: &mut Vec<u8>, length: usize) {
@@ -217,6 +220,21 @@ pub fn call_json_answered(
     arguments: &serde_json::Value,
     body: &[u8],
     answered: Answered,
+) -> Result<(), String> {
+    call_json_with_body(
+        method,
+        arguments,
+        body,
+        Box::new(move |answer, _| answered(answer)),
+    )
+}
+
+/// Calls Phoenix's host and hands over the answer with the raw bytes that follow it.
+pub fn call_json_with_body(
+    method: &str,
+    arguments: &serde_json::Value,
+    body: &[u8],
+    answered: AnsweredBody,
 ) -> Result<(), String> {
     let invoke = answering_invoker()
         .ok_or_else(|| "Phoenix's host bridge cannot answer calls on this client".to_owned())?;

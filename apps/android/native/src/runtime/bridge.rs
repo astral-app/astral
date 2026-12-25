@@ -427,6 +427,9 @@ impl Bridge for JniBridge {
             Request::SetCutout { visible } => {
                 self.flag_from(|env| crate::interface::cutout_overlay::set_enabled(env, visible))
             }
+            Request::AddToCalendar { entry } => {
+                self.flag_from(|env| crate::host::system_actions::add_to_calendar(env, &entry))
+            }
             Request::ShareText { text } => {
                 self.flag_from(|env| crate::host::system_actions::share_text(env, text))
             }
