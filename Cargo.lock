@@ -262,7 +262,7 @@ dependencies = [
 
 [[package]]
 name = "astral-android"
-version = "0.63.0"
+version = "0.64.0"
 dependencies = [
  "astral-art",
  "astral-core",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.63.0"
+version = "0.64.0"
 dependencies = [
  "arc-swap",
  "astral-addon-rules",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "astral-ios"
-version = "0.63.0"
+version = "0.64.0"
 dependencies = [
  "astral-app-group",
  "astral-core",
@@ -518,6 +518,7 @@ name = "astral-lsp"
 version = "0.10.0"
 dependencies = [
  "astral-lint",
+ "astral-pluto",
  "regex",
  "serde",
  "serde_json",
@@ -695,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "astral-tools"
-version = "0.63.0"
+version = "0.64.0"
 dependencies = [
  "astral-core",
  "astral-devices",
@@ -771,7 +772,6 @@ dependencies = [
  "astral-lint",
  "astral-lsp",
  "astral-phone",
- "astral-pluto",
  "astral-pluto-vm",
  "astral-tools-build",
  "base64 0.23.1",

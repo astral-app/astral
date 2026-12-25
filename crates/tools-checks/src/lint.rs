@@ -1,5 +1,6 @@
 use crate::changes;
 use crate::workflows;
+use astral_core::lua::compiler;
 use astral_tools_build::flags::Flags;
 use astral_tools_build::repo::{self, strings};
 
@@ -14,17 +15,6 @@ pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/l
 
 const PLUGIN_FOLDER: &str = "packages/addons/";
 const TESTS_FOLDER: &str = "/tests/";
-
-const PLUGIN_GLOBALS: &str = r#"local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
-local names = { "_G", "_VERSION", "astral", "regex", "require", "table", "string", "math", "utf8", "coroutine",
-    "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "canvas", "debug" }
-for name, value in pairs(_G) do
-    if type(value) == "function" and not removed[name] then
-        names[#names + 1] = name
-    end
-end
-return "global " .. table.concat(names, ", ") .. " "
-"#;
 
 pub fn taplo(arguments: &[String]) -> Result<(), String> {
     repo::run_with_env(
@@ -462,35 +452,6 @@ fn collect_lua(directory: &std::path::Path, files: &mut Vec<String>) -> Result<(
     Ok(())
 }
 
-fn plugin_globals() -> Result<Vec<u8>, String> {
-    let values = astral_pluto_vm::Vm::new()
-        .run(PLUGIN_GLOBALS.as_bytes(), "=globals")
-        .map_err(|error| crate::vm_runner::text_of(&error.value()))?;
-
-    values
-        .first()
-        .map(crate::vm_runner::bytes_of)
-        .ok_or_else(|| "no plugin globals".into())
-}
-
-fn platform_variants(source: Vec<u8>) -> Vec<Vec<u8>> {
-    if !astral_core::lua::platform_constants::uses_constants(&source) {
-        return vec![source];
-    }
-
-    [true, false]
-        .map(|ios| {
-            let mut variant = format!(
-                "$define ASTRAL_IOS = {ios} $define ASTRAL_ANDROID = {} ",
-                !ios
-            )
-            .into_bytes();
-            variant.extend_from_slice(&source);
-            variant
-        })
-        .to_vec()
-}
-
 /// The folder with the manifest of the addon that a file belongs to.
 fn addon_folder(file: &str) -> Option<std::path::PathBuf> {
     repo::path(&[file])
@@ -501,7 +462,10 @@ fn addon_folder(file: &str) -> Option<std::path::PathBuf> {
 }
 
 fn compile_problems(source: &[u8], file: &str) -> Vec<String> {
-    match astral_pluto::warnings(source, &format!("@{file}")) {
+    let is_addon_code = file.contains(PLUGIN_FOLDER) && !file.contains(TESTS_FOLDER);
+    let globals = is_addon_code.then(compiler::addon_globals);
+
+    match compiler::warnings(source, &format!("@{file}"), globals) {
         Ok(warnings) => warnings
             .iter()
             .map(|warning| {
@@ -518,28 +482,17 @@ fn compile_problems(source: &[u8], file: &str) -> Vec<String> {
 }
 
 pub fn check_pluto(files: &[String]) -> Result<(), String> {
-    let globals = plugin_globals()?;
     let mut problems = std::collections::BTreeSet::new();
 
     for file in files {
         let path = repo::path(&[file]);
         let text = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-        let mut source = Vec::new();
+        let check = || compile_problems(&text, file);
 
-        if file.contains(PLUGIN_FOLDER) && !file.contains(TESTS_FOLDER) {
-            source.extend_from_slice(&globals);
-        }
-
-        source.extend_from_slice(&astral_core::lua::fn_keyword::desugar(&text));
-
-        for variant in platform_variants(source) {
-            problems.extend(match addon_folder(file) {
-                Some(folder) => astral_core::lua::compiler::from_folder(&folder, || {
-                    compile_problems(&variant, file)
-                }),
-                None => compile_problems(&variant, file),
-            });
-        }
+        problems.extend(match addon_folder(file) {
+            Some(folder) => compiler::from_folder(&folder, check),
+            None => check(),
+        });
     }
 
     if problems.is_empty() {

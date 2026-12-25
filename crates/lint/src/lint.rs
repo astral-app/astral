@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use astral_pluto::METHOD_CALL_IN_TERNARY;
 use serde::Serialize;
 
 use crate::consts::constants;
@@ -205,13 +206,30 @@ fn underlined(source: &str, line: usize, error: &str) -> Option<(usize, usize)> 
     (start < end).then_some((row + start, row + end))
 }
 
+fn in_brackets(source: &str, start: usize, end: usize) -> Fix {
+    Fix {
+        start,
+        end,
+        replacement: format!("({})", &source[start..end]),
+        title: None,
+    }
+}
+
 fn error_problems(source: &str, error: Option<&str>) -> Vec<Problem> {
     let Some((line, message)) = error.and_then(script_location) else {
         return Vec::new();
     };
 
     let first = match error.and_then(|error| underlined(source, line, error)) {
-        Some((start, end)) => Problem::marking(source, start, end, Severity::Error, message),
+        Some((start, end)) => {
+            let problem = Problem::marking(source, start, end, Severity::Error, message);
+
+            if message == METHOD_CALL_IN_TERNARY {
+                problem.with_fix(in_brackets(source, start, end))
+            } else {
+                problem
+            }
+        }
         None => Problem::new(line, Severity::Error, message),
     };
 

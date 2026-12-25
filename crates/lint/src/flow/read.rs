@@ -3,7 +3,7 @@ use crate::syntax::{parse, print, print_expression};
 
 use super::model::{Branch, Choice, FieldView, Flow, Input, Lane, Missing, ScopeValue, Step};
 use super::sdk::{self, Param};
-use super::text::{self, TextPart};
+use super::text;
 use super::words::{Vocabulary, humanize, last_segment, sentence, vocabulary};
 
 const COMPARISONS: [(&str, &str); 7] = [
