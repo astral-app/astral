@@ -1,4 +1,4 @@
-use astral_core::app::living::{FIELD, SCENES, choice, chosen, layers};
+use astral_core::app::living::{FIELD, NONE, SCENES, choice, chosen, layers};
 use astral_core::app::theme_editor::with_value;
 use astral_core::plugins::themes::theme_style;
 use serde_json::{Value, json};
@@ -40,7 +40,7 @@ fn a_theme_picks_its_colors_and_speed_within_limits() {
 fn choosing_none_takes_the_scene_out_of_the_theme() {
     let aurora = with_value(json!({}), FIELD, choice("aurora"));
     assert_eq!(chosen(&aurora), "aurora");
-    let none = with_value(aurora, FIELD, choice(""));
-    assert_eq!(chosen(&none), "");
+    let none = with_value(aurora, FIELD, choice(NONE));
+    assert_eq!(chosen(&none), NONE);
     assert!(none.get("living").is_none());
 }

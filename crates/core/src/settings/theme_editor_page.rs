@@ -77,7 +77,7 @@ fn background_rows(theme: &Value) -> Vec<Row> {
 #[optimize(size)]
 fn living_rows(theme: &Value) -> Vec<Row> {
     let chosen = living::chosen(theme);
-    let none = ("", "ASTRAL_THEME_LIVING_NONE");
+    let none = (living::NONE, "ASTRAL_THEME_LIVING_NONE");
 
     let mut rows: Vec<Row> = std::iter::once(none)
         .chain(living::SCENES.iter().map(|scene| (scene.name, scene.title)))

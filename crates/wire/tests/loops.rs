@@ -3,6 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use astral_wire::backdrop::{
     LivingLayer, astral_wire_refresh_backdrop, set_living, wire_observe_app_gradient,
 };
+
 use astral_wire::format::{MAX_SPANS, Span, scan};
 use astral_wire::insert::InsertMotion;
 use astral_wire::loops;
@@ -277,10 +278,12 @@ fn a_living_background_moves_only_while_its_chat_exists() {
     names[usize::from(WORKLET) + 1] = Some("clip".to_owned());
     resolve_names(&names);
     let before = moving();
+
     let layer = |name: &str| LivingLayer {
         picture: format!("res://{name}"),
         motion: drifting(),
     };
+
     set_living(vec![layer("one"), layer("two")], 0.5);
 
     let shown = observed(&chat(500));
@@ -299,6 +302,7 @@ fn a_living_background_moves_only_while_its_chat_exists() {
     assert_eq!(moving(), before + 2);
     set_living(Vec::new(), 1.0);
     assert_eq!(moving(), before);
+
     let mut buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,

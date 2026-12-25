@@ -12,6 +12,7 @@ const LAYERS: usize = 3;
 const DEFAULT_OPACITY: f64 = 0.6;
 const MIN_SPEED: f64 = 0.25;
 const MAX_SPEED: f64 = 3.0;
+pub const NONE: &str = "none";
 
 pub const FIELD: Field = Field {
     key: "living-scene",
@@ -174,7 +175,7 @@ pub(super) fn apply(style: &Value) {
 pub fn chosen(theme: &Value) -> &str {
     super::theme_editor::value(theme, FIELD)
         .and_then(Value::as_str)
-        .unwrap_or_default()
+        .unwrap_or(NONE)
 }
 
 pub fn choice(name: &str) -> Option<Value> {
