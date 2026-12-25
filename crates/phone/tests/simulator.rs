@@ -140,7 +140,33 @@ fn start_set(plugin: Option<&str>, released: &[&str], choices: &Value) -> Run {
 
 impl Run {
     fn tick(&mut self) {
-        let tick = self.simulator.tick(now_ms());
+        self.tick_at(now_ms());
+    }
+
+    fn settle_at(&mut self, now_ms: f64) {
+        let mut quiet = 0;
+
+        for _ in 0..500 {
+            let drawn = self.frames.len();
+            self.tick_at(now_ms);
+            quiet = if self.frames.len() == drawn {
+                quiet + 1
+            } else {
+                0
+            };
+
+            if quiet == 20 {
+                return;
+            }
+
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        panic!("the phone keeps drawing");
+    }
+
+    fn tick_at(&mut self, now_ms: f64) {
+        let tick = self.simulator.tick(now_ms);
         self.frames.extend(tick.frames);
         let (loads, effects): (Vec<_>, Vec<_>) = tick
             .effects
@@ -668,10 +694,12 @@ fn a_playing_voice_message_is_drawn_only_when_its_wave_moves_on() {
     share(&mut run, "voice");
     let play = run.starting("message.voice.play:");
     run.tap(&play);
+    let now = now_ms();
+    run.settle_at(now);
     let drawn = run.frames.len();
 
     for _ in 0..10 {
-        run.tick();
+        run.tick_at(now + 1.0);
     }
 
     assert!(run.frames.len() <= drawn + 1);
