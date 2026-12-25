@@ -8,7 +8,7 @@ use super::code_blocks::wire_code_blocks;
 use super::composer::wire_track_composer;
 use super::decorate::{wire_decorate, wire_observe, wire_observe_removals};
 use super::emoji::{wire_emoji_batch, wire_reaction_emoji};
-use super::format::{MAX_SPANS, Span, unknown_op, wire_scan};
+use super::format::{MAX_SPANS, Span, readable, unknown_op, wire_scan};
 use super::image_rewrite::wire_rewrite_images;
 use super::images::wire_track_images;
 use super::insert::wire_insert_nodes;
@@ -29,7 +29,7 @@ use super::patch::wire_patch_nodes;
 use super::profile_tabs::wire_profile_tabs;
 use super::regions::wire_regions;
 use super::springs::wire_observe_springs;
-use super::theme::{wire_patch_colors, wire_theme_active, wire_track_colors};
+use super::theme::{color_changes, wire_patch_colors, wire_theme_active, wire_track_colors};
 
 unsafe extern "C" {
     fn free(pointer: *mut c_void);
@@ -99,20 +99,46 @@ fn scans(bytes: *const u8, length: usize, spans: &mut [Span]) -> Option<usize> {
     (unsafe { wire_scan(bytes, length, spans.as_mut_ptr(), &mut count) } == 0).then_some(count)
 }
 
-struct Owned(Vec<*mut u8>);
+struct Expanded(Option<Out>);
 
-impl Owned {
-    fn keep(&mut self, pointer: *mut u8) {
-        self.0.push(pointer);
+impl Expanded {
+    fn replace(&mut self, bytes: *mut u8, length: usize) {
+        self.release();
+        self.0 = Some(Out::adopt(bytes, length));
+    }
+
+    fn take(&mut self) -> Option<Out> {
+        self.0.take()
+    }
+
+    fn release(&mut self) {
+        if let Some(bytes) = self.0.take() {
+            bytes.discard();
+        }
     }
 }
 
-impl Drop for Owned {
+impl Drop for Expanded {
     fn drop(&mut self) {
-        for pointer in self.0.drain(..) {
-            unsafe { free(pointer.cast()) };
-        }
+        self.release();
     }
+}
+
+fn copy_of(bytes: &[u8]) -> Out {
+    let mut copy = Out::default();
+    copy.put(bytes);
+    copy
+}
+
+fn joined(base: Option<Out>, added: Out) -> Out {
+    let Some(mut base) = base else {
+        return added;
+    };
+
+    base.put(added.written());
+    base.failed |= added.failed;
+    added.discard();
+    base
 }
 
 fn note_version(bytes: &[u8]) -> bool {
@@ -132,6 +158,29 @@ fn note_version(bytes: &[u8]) -> bool {
     UNSUPPORTED_VERSION.load(Ordering::Relaxed) != 0
 }
 
+fn recolored(bytes: &[u8], spans: &[Span]) -> Option<Out> {
+    if wire_theme_active() == 0 {
+        return None;
+    }
+
+    let changes = color_changes(bytes, spans);
+
+    if changes.is_empty() {
+        return None;
+    }
+
+    let mut copy = copy_of(bytes);
+
+    if copy.failed != 0 {
+        copy.discard();
+        return None;
+    }
+
+    changes.apply(copy.written_mut());
+    super::property_index::scanned(copy.written());
+    Some(copy)
+}
+
 fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -> bool {
     if note_version(original) {
         return false;
@@ -146,7 +195,7 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     }
 
     let pointer = spans.as_mut_ptr();
-    let mut owned = Owned(Vec::new());
+    let mut owned = Expanded(None);
     let mut bytes = original.as_ptr();
     let mut length = original.len();
     let mut changed: c_int = 0;
@@ -157,7 +206,7 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
         let expanded = unsafe { expand(bytes, length, pointer, &mut count, &mut expanded_length) };
 
         if !expanded.is_null() {
-            owned.keep(expanded);
+            owned.replace(expanded, expanded_length);
             bytes = expanded;
             length = expanded_length;
             changed = 1;
@@ -168,7 +217,7 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     let relabelled = unsafe { wire_relabel(bytes, length, pointer, count, &mut relabelled_length) };
 
     if !relabelled.is_null() {
-        owned.keep(relabelled);
+        owned.replace(relabelled, relabelled_length);
         bytes = relabelled;
         length = relabelled_length;
         changed = 1;
@@ -178,7 +227,7 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     let emoji = unsafe { wire_emoji_batch(bytes, length, pointer, &mut count, &mut emoji_length) };
 
     if !emoji.is_null() {
-        owned.keep(emoji);
+        owned.replace(emoji, emoji_length);
         bytes = emoji;
         length = emoji_length;
         changed = 1;
@@ -192,22 +241,17 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     }
 
     let raw = bytes;
-    let mut themed = Vec::new();
+    let batch = unsafe { core::slice::from_raw_parts(bytes, length) };
+    let recolored = recolored(batch, unsafe {
+        core::slice::from_raw_parts(pointer.cast_const(), count)
+    });
 
-    if wire_theme_active() != 0 {
-        themed = unsafe { core::slice::from_raw_parts(bytes, length) }.to_vec();
-
-        if unsafe { wire_patch_colors(themed.as_mut_ptr(), pointer, count) } != 0 || changed != 0 {
-            bytes = themed.as_ptr();
-            changed = 1;
-        }
+    if let Some(recolored) = &recolored {
+        bytes = recolored.bytes;
+        changed = 1;
     }
 
     let mut out = Out::default();
-
-    if changed != 0 {
-        out.put(unsafe { core::slice::from_raw_parts(bytes, length) });
-    }
 
     unsafe {
         wire_observe(bytes, pointer, count);
@@ -222,15 +266,19 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
         }
     }
 
-    drop(themed);
-    drop(owned);
+    let base = match recolored {
+        Some(recolored) => Some(recolored),
+        None => owned.take(),
+    };
+
+    let out = joined(base, out);
 
     if changed == 0 || out.failed != 0 {
         out.discard();
         return false;
     }
 
-    if scans(out.bytes, out.length, spans).is_none() {
+    if !readable(out.written()) {
         REWRITE_FAILURES.fetch_add(1, Ordering::Relaxed);
         out.discard();
         return false;
@@ -359,7 +407,7 @@ fn theme_page(buffer: &mut AstralWireBuffer, spans: &mut [Span]) -> c_int {
         )
     };
 
-    if appended == 0 || out.failed != 0 || scans(out.bytes, out.length, spans).is_none() {
+    if appended == 0 || out.failed != 0 || !readable(out.written()) {
         out.discard();
         return changed;
     }
@@ -381,4 +429,74 @@ pub unsafe fn astral_wire_theme_page(buffer: *mut AstralWireBuffer) -> c_int {
     }
 
     with_spans(&THEME_SPANS, |spans| theme_page(buffer, spans))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AstralWireBuffer, Out, Span, WIRE_VERSION, recolored, rewrite, scans};
+    use crate::format::MAX_SPANS;
+    use crate::index::{INDEXED_SPANS, with_index};
+    use crate::tag::Op;
+    use crate::theme::astral_wire_set_palette;
+
+    const DISCORD_GREY: u32 = 0xFF31_3338;
+    const THEMED: u32 = 0xFF10_2030;
+
+    fn colored_rows(count: i32, color: u32) -> Vec<u8> {
+        let mut out = Out::default();
+        out.put8(WIRE_VERSION);
+
+        for node in 1..=count {
+            out.create(node, b"view", 1);
+            out.prop_long(crate::properties::current().background, i64::from(color));
+        }
+
+        let bytes = out.to_vec();
+        out.discard();
+        bytes
+    }
+
+    fn use_palette() {
+        unsafe { astral_wire_set_palette(&DISCORD_GREY, &THEMED, 1) };
+    }
+
+    #[test]
+    fn a_batch_without_themed_colours_is_not_copied() {
+        use_palette();
+        let mut spans = vec![Span::default(); MAX_SPANS];
+
+        for (color, copied) in [(0xFF00_FF00, false), (DISCORD_GREY, true)] {
+            let batch = colored_rows(3, color);
+            let count = scans(batch.as_ptr(), batch.len(), &mut spans).expect("a batch");
+            let copy = recolored(&batch, &spans[..count]);
+            assert_eq!(copy.is_some(), copied);
+
+            if let Some(copy) = copy {
+                assert_eq!(copy.written(), colored_rows(3, THEMED));
+                copy.discard();
+            }
+        }
+    }
+
+    #[test]
+    fn the_check_of_the_result_does_not_index_it() {
+        use_palette();
+        let rows = i32::try_from(INDEXED_SPANS).expect("a count") + 4;
+        let batch = colored_rows(rows, DISCORD_GREY);
+        let mut spans = vec![Span::default(); MAX_SPANS];
+
+        let mut buffer = AstralWireBuffer {
+            bytes: core::ptr::null_mut(),
+            length: 0,
+        };
+
+        assert!(rewrite(&batch, &mut spans, &mut buffer));
+        assert_eq!(spans[0].op, Op::Create as u8);
+        assert_eq!(crate::index::fills(), 1);
+        assert_eq!(
+            with_index(spans.as_ptr(), rows as usize, |index| index.creation(rows)),
+            Some(Some(rows as usize - 1))
+        );
+        unsafe { super::astral_wire_buffer_free(&mut buffer) };
+    }
 }

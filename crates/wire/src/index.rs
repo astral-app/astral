@@ -76,6 +76,16 @@ struct Remembered {
     index: BatchIndex,
 }
 
+#[cfg(test)]
+thread_local! {
+    static FILLS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub fn fills() -> usize {
+    FILLS.get()
+}
+
 static BATCHES: Mutex<Vec<Remembered>> = Mutex::new(Vec::new());
 
 pub fn remember(spans: *const Span, count: usize, bytes: &[u8], scanned: &[Span]) {
@@ -106,6 +116,8 @@ pub fn remember(spans: *const Span, count: usize, bytes: &[u8], scanned: &[Span]
     entry.count = count;
     entry.index.clear();
     entry.index.fill(bytes, scanned);
+    #[cfg(test)]
+    FILLS.set(FILLS.get() + 1);
     batches.push(entry);
 }
 

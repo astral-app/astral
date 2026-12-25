@@ -105,6 +105,31 @@ fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
     true
 }
 
+/// Whether a batch can be read, without listing or remembering its operations.
+pub fn readable(bytes: &[u8]) -> bool {
+    let mut cursor = Cursor::new(bytes, 0);
+
+    if cursor.read8() != BATCH_VERSION {
+        return false;
+    }
+
+    let mut count = 0;
+
+    while !cursor.at_end() {
+        if count == MAX_SPANS {
+            return false;
+        }
+
+        count += 1;
+
+        if !scan_span(&mut cursor, &mut Span::default()) {
+            break;
+        }
+    }
+
+    !cursor.failed()
+}
+
 /// Lists the operations of a batch. From an operation this version doesn't know, the rest is one
 /// span that is passed on as it came.
 pub fn scan(bytes: &[u8], out: &mut [Span]) -> Option<usize> {

@@ -41,6 +41,32 @@ impl Default for Out {
 }
 
 impl Out {
+    /// Continues a buffer that was made with malloc, which this takes over.
+    pub fn adopt(bytes: *mut u8, length: usize) -> Self {
+        Out {
+            bytes,
+            length,
+            capacity: length,
+            failed: 0,
+        }
+    }
+
+    pub fn written(&self) -> &[u8] {
+        if self.bytes.is_null() {
+            return &[];
+        }
+
+        unsafe { core::slice::from_raw_parts(self.bytes, self.length) }
+    }
+
+    pub fn written_mut(&mut self) -> &mut [u8] {
+        if self.bytes.is_null() {
+            return &mut [];
+        }
+
+        unsafe { core::slice::from_raw_parts_mut(self.bytes, self.length) }
+    }
+
     pub fn batch() -> Self {
         let mut out = Out::default();
         out.reserve(BATCH_CAPACITY.load(Ordering::Relaxed));

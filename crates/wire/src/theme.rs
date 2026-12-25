@@ -465,18 +465,44 @@ fn span_cursor<'a>(bytes: &'a [u8], span: &Span) -> (Cursor<'a>, u16) {
     (cursor, count)
 }
 
+#[derive(Default)]
+pub struct ColorChanges {
+    numbers: Vec<(usize, f64)>,
+    colors: Vec<Write>,
+}
+
+impl ColorChanges {
+    pub fn is_empty(&self) -> bool {
+        self.numbers.is_empty() && self.colors.is_empty()
+    }
+
+    pub fn apply(&self, bytes: &mut [u8]) {
+        for (at, value) in &self.numbers {
+            bytes[*at..*at + 8].copy_from_slice(&value.to_le_bytes());
+        }
+
+        apply(bytes, &self.colors);
+    }
+}
+
 pub fn patch_colors(bytes: &mut [u8], spans: &[Span]) -> bool {
+    let changes = color_changes(bytes, spans);
+    changes.apply(bytes);
+
+    !changes.is_empty()
+}
+
+pub fn color_changes(bytes: &[u8], spans: &[Span]) -> ColorChanges {
     let properties = properties::current();
 
-    let Some(patched) = theme(|theme| {
-        let mut patched = false;
+    theme(|theme| {
+        let mut changes = ColorChanges::default();
+        let ColorChanges { numbers, colors } = &mut changes;
 
         for span in spans
             .iter()
             .filter(|span| span.op == Op::Create || span.op == Op::Update)
         {
-            let mut numbers = Vec::new();
-            let mut colors = Vec::new();
             let (mut cursor, count) = span_cursor(bytes, span);
 
             for _ in 0..count {
@@ -553,22 +579,11 @@ pub fn patch_colors(bytes: &mut [u8], spans: &[Span]) -> bool {
                     });
                 }
             }
-
-            patched |= !numbers.is_empty() || !colors.is_empty();
-
-            for (at, value) in numbers {
-                bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
-            }
-
-            apply(bytes, &colors);
         }
 
-        patched
-    }) else {
-        return false;
-    };
-
-    patched
+        changes
+    })
+    .unwrap_or_default()
 }
 
 pub unsafe fn wire_patch_colors(bytes: *mut u8, pointer: *const Span, count: usize) -> c_int {
