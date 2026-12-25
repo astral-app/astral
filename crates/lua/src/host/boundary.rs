@@ -40,6 +40,10 @@ impl Boundary {
         *failures == CONSECUTIVE_FAILURES
     }
 
+    pub fn forget_reference(&mut self, plugin: &str, reference: c_int) {
+        self.failures.remove(&(plugin.to_owned(), reference));
+    }
+
     pub fn forget(&mut self, plugin: &str) {
         self.failures.retain(|(owner, _), _| owner != plugin);
     }
@@ -121,6 +125,10 @@ pub(crate) fn record(plugin: *mut Plugin, reference: c_int, stage: &str, succeed
     if tripped_now {
         announce(plugin, stage);
     }
+}
+
+pub(crate) fn forget_reference(plugin: &str, reference: c_int) {
+    with_boundary(|boundary| boundary.forget_reference(plugin, reference));
 }
 
 pub(crate) fn forget(plugin: *mut Plugin) {

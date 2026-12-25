@@ -190,10 +190,12 @@ fn a_signed_in_profile_takes_the_captured_ones_place() {
         "name": "Grace", "username": "grace", "color": "#0000ff",
         "avatar": "https://cdn/grace.png", "tag": { "name": "SKY" },
     });
+
     let view = View {
         me: serde_json::from_value(me).expect("a profile"),
         ..view()
     };
+
     let chat = shown_as(CHAT_CUT, &view);
     let sent = find(&chat, "accessibilityId", "message-row");
 
@@ -243,11 +245,13 @@ fn a_gif_link_shows_only_the_gif() {
 #[test]
 fn a_reply_is_announced_over_the_composer_and_quoted_once_sent() {
     let answered = snapshot().messages["3"][0].id.clone();
+
     let replying = View {
         replying: Some(answered.clone()),
         sent: Vec::new(),
         ..view()
     };
+
     let chat = shown_as(CHAT_CUT, &replying);
 
     assert_eq!(
@@ -310,6 +314,7 @@ fn the_member_sheet_lists_the_servers_people_by_role() {
     ] {
         assert!(drawn.contains(text), "{text} is missing");
     }
+
     assert!(!drawn.contains("Manage channel access"));
 }
 
@@ -346,8 +351,10 @@ fn only_my_own_messages_can_be_edited_and_deleted() {
             pressed: Some(pressed),
             ..view()
         };
+
         shown_as(MENU_CUT, &view).to_string()
     };
+
     let mine = menu_of(view().sent[0].id.clone());
     let theirs = menu_of("1".to_owned());
 
@@ -373,6 +380,7 @@ fn a_pressed_author_opens_their_own_profile() {
         pressed: Some(held.messages["3"][0].id.clone()),
         ..view()
     };
+
     let names = screen.properties;
     let before = render_batches(names.clone(), &screen.batches[..PROFILE_CUT]);
     let batch = compose(&before["tree"], &names, &held, &view).expect("a batch");
@@ -471,4 +479,33 @@ fn an_article_shows_its_picture_large() {
     let shown = find(&tree, "uri", "https://site/post.png");
 
     assert!(shown[0]["props"]["width"].as_f64() > Some(200.0));
+}
+
+#[test]
+fn a_card_shows_its_facts_faces_footer_and_time() {
+    let mut held = snapshot();
+    let sent = held.messages.get_mut("3").expect("chat");
+    let fact = |name: &str, inline: bool| json!({ "name": name, "value": "1", "inline": inline });
+    *sent = serde_json::from_value(json!([{
+        "id": id_at(NOW_MS - 1000), "author": "7",
+        "embeds": [{
+            "kind": "rich", "author": "Helper", "author_icon": "https://site/author.png",
+            "fields": [fact("One", true), fact("Two", true), fact("Three", true), fact("Four", true), fact("Wide", false), fact("Last", true)],
+            "footer": "Weekly", "footer_icon": "https://site/footer.png", "sent_ms": NOW_MS - HOUR_MS,
+        }],
+    }]))
+    .expect("a card");
+    let tree = drawn(CHAT_CUT, &held, &view());
+    assert_eq!(find(&tree, "uri", "https://site/author.png").len(), 1);
+    assert_eq!(find(&tree, "uri", "https://site/footer.png").len(), 1);
+    assert_eq!(find(&tree, "text", "Weekly • 18:20").len(), 1);
+
+    let mut all = Vec::new();
+    nodes(&tree, &mut all);
+    let together = |facts: &str| all.iter().any(|node| text(node) == facts);
+
+    assert!(together("One|1|Two|1|Three|1"));
+    assert!(!together("One|1|Two|1|Three|1|Four|1"));
+    assert!(!together("Four|1|Wide|1"));
+    assert!(!together("Wide|1|Last|1"));
 }

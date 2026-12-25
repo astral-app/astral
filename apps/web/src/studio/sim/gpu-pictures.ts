@@ -7,8 +7,8 @@ const SHORTEST_FRAME_MS = 20;
 const DEFAULT_FRAME_MS = 100;
 const MICROSECONDS = 1000;
 
-/** Shows one picture of an animated image at a time, and says when the next is due. */
-export type MovingPicture = { tick: (now: number) => number };
+/** Shows one picture of an animated image at a time, and says when the next is due, until it is closed. */
+export type MovingPicture = { tick: (now: number) => number; close: () => void };
 
 type Show = (image: ImageBitmap) => void;
 
@@ -96,5 +96,5 @@ export async function openMovingPicture(
 		return due;
 	}
 
-	return { tick };
+	return { tick, close: () => decoder.close() };
 }
