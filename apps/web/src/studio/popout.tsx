@@ -171,10 +171,24 @@ export function PhonePopout(props: PopoutProps) {
 
 		body.classList.add('pp-body');
 
-		return render(
-			() => <PhoneStage window={opened} session={session} studio={studio} popIn={popIn} />,
-			body,
-		);
+		let close: (() => void) | undefined;
+		let isGone = false;
+
+		queueMicrotask(() => {
+			if (!isGone) {
+				close = render(
+					() => (
+						<PhoneStage window={opened} session={session} studio={studio} popIn={popIn} />
+					),
+					body,
+				);
+			}
+		});
+
+		return () => {
+			isGone = true;
+			close?.();
+		};
 	});
 
 	return null;
