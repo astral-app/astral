@@ -307,11 +307,14 @@ pub fn store_value(key: &str, value: Value) {
 
 #[optimize(size)]
 fn store_setting(key: &str, value: Value) {
-    with_settings((), |settings| {
-        if settings.set("astral", key, value) {
-            settings.save();
-        }
-    });
+    if with_settings(false, |settings| settings.set("astral", key, value)) {
+        save_settings_soon();
+    }
+}
+
+#[optimize(size)]
+fn save_settings_soon() {
+    unsafe { crate::settings::store::save_soon(settings_handle()) };
 }
 
 #[optimize(size)]

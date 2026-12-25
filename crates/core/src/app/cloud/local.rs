@@ -25,18 +25,14 @@ pub fn number(bucket: &str, key: &str) -> u64 {
 }
 
 pub fn put(bucket: &str, key: &str, value: Option<Value>) {
-    let Some(mut settings) = app().and_then(|current| current.settings()) else {
+    let Some(current) = app() else {
         return;
     };
 
     match value {
-        Some(value) => {
-            settings.set(bucket, key, value);
-        }
-        None => settings.remove(bucket, key),
+        Some(value) => current.set(bucket, key, value),
+        None => current.remove(bucket, key),
     }
-
-    settings.save();
 }
 
 pub fn snapshot() -> Value {

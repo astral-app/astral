@@ -35,12 +35,22 @@ fn app_images() -> String {
     .to_string()
 }
 
+fn covered_until(payload: &MXDiagnosticPayload) -> i64 {
+    let ended: f64 = unsafe { msg_send![&*payload.timeStampEnd(), timeIntervalSince1970] };
+
+    ended as i64
+}
+
 fn record(payloads: &NSArray<MXDiagnosticPayload>) {
     let images = app_images();
 
     for payload in payloads {
         let report = unsafe { payload.JSONRepresentation() };
-        astral_core::app::record_diagnostics(&String::from_utf8_lossy(&report.to_vec()), &images);
+        astral_core::app::record_diagnostics(
+            &String::from_utf8_lossy(&report.to_vec()),
+            &images,
+            covered_until(&payload),
+        );
     }
 }
 
