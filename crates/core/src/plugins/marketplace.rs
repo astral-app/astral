@@ -11,8 +11,9 @@ use astral_addon_rules::bundle;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::plugins::repositories::{Repository, fingerprint, trusted};
+use crate::plugins::repositories::{Repository, trusted};
 use crate::plugins::signatures::{signed_files, verify, verify_directory};
+use crate::plugins::source_health::{self, Health};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::address::is_https;
 use crate::support::bridge::{AstralRustString, bytes, optional, path};
@@ -679,21 +680,17 @@ impl Config {
     }
 
     #[optimize(size)]
-    fn repository_cache(&self, repository: &Repository) -> (PathBuf, PathBuf) {
-        let directory = self
-            .state
+    fn repository_folder(&self, repository: &Repository) -> PathBuf {
+        self.state
             .join("catalog")
             .join("repositories")
-            .join(fingerprint(&repository.key));
-        (
-            directory.join("index.toml"),
-            directory.join("index.toml.sig"),
-        )
+            .join(repository.folder())
     }
 
     #[optimize(size)]
-    fn repository_catalog(&self, repository: &Repository) -> Option<Value> {
-        let cache = self.repository_cache(repository);
+    fn repository_catalog(&self, repository: &Repository, online: bool) -> Option<Value> {
+        let folder = self.repository_folder(repository);
+        let cache = (folder.join("index.toml"), folder.join("index.toml.sig"));
         let downloaded =
             self.download_signed_catalog(&repository.url, repository.key.as_bytes(), cache.clone());
 
@@ -703,6 +700,12 @@ impl Config {
                 "marketplace",
                 &format!("Failed to load repository {}: {failure}", repository.url),
             );
+        }
+
+        match &downloaded {
+            Ok(_) => source_health::loaded(&folder, crate::support::bridge::epoch_ms() / 1000),
+            Err(failure) if online => source_health::failed(&folder, failure),
+            Err(_) => {}
         }
 
         downloaded.ok().or_else(|| {
@@ -1226,7 +1229,7 @@ fn refresh(notify: Notify) {
 
         if let Some(official) = result.as_mut() {
             for repository in trusted() {
-                if let Some(extra) = config.repository_catalog(&repository) {
+                if let Some(extra) = config.repository_catalog(&repository, failure.is_empty()) {
                     merge_repository(official, &extra, &repository);
                 }
             }
@@ -1249,6 +1252,14 @@ fn refresh(notify: Notify) {
 #[optimize(size)]
 fn key_text(key: &[u8]) -> String {
     String::from_utf8_lossy(key).trim().to_owned()
+}
+
+/// How well an added source has been loading.
+#[optimize(size)]
+pub fn repository_health(repository: &Repository) -> Health {
+    config().map_or_else(Health::default, |config| {
+        Health::read(&config.repository_folder(repository))
+    })
 }
 
 /// The key a catalog package has to be signed with.

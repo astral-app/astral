@@ -2735,12 +2735,59 @@ fn marketplace_page() -> Page {
     result
 }
 
+/// Says that a source keeps failing to load, since when, and why. Empty while it works.
+#[optimize(size)]
+fn source_trouble(repository: &crate::plugins::repositories::Repository) -> String {
+    let health = crate::plugins::marketplace::repository_health(repository);
+
+    if !health.stopped_working() {
+        return String::new();
+    }
+
+    let since = match health.loaded_at {
+        0 => tr("ASTRAL_REPOSITORY_NEVER_LOADED").to_owned(),
+        seconds => tr_with(
+            "ASTRAL_REPOSITORY_LAST_LOADED",
+            &[("time", local_time(seconds))],
+        ),
+    };
+
+    format!("{since} {}", source_failure_text(&health.reason))
+}
+
+#[optimize(size)]
+fn source_failure_text(reason: &str) -> String {
+    if let Some(status) = reason.strip_prefix("HTTP ") {
+        return tr_with(
+            "ASTRAL_REPOSITORY_FAILED_SERVER",
+            &[("status", status.to_owned())],
+        );
+    }
+
+    if reason == "request failed" {
+        return tr("ASTRAL_REPOSITORY_FAILED_UNREACHABLE").to_owned();
+    }
+
+    if reason.contains("signature") {
+        return tr("ASTRAL_REPOSITORY_FAILED_SIGNATURE").to_owned();
+    }
+
+    reason.to_owned()
+}
+
 #[optimize(size)]
 fn repository_rows() -> Vec<Row> {
     crate::plugins::repositories::trusted()
         .iter()
         .map(|repository| {
-            let subtitle = crate::plugins::repositories::key_label(&repository.key);
+            let subtitle = [
+                source_trouble(repository),
+                crate::plugins::repositories::key_label(&repository.key),
+            ]
+            .into_iter()
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
             row(
                 &format!("repository-info.{}", repository.url),
                 &repository.name,

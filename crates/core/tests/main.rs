@@ -135,6 +135,7 @@ mod sheet_text;
 mod signature_cache;
 mod signers;
 mod sigstore;
+mod source_health;
 mod star_prompt;
 mod sticker_identifiers;
 
