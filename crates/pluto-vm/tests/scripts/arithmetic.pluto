@@ -29,3 +29,13 @@ print(x)
 local s = "a"
 s ..= "b"
 print(s)
+
+for base in { 2, 3, 10, 0, 2.0, -2, 0.5 } do
+  for power in { -3, -1, 0, 1, 4 } do
+    assert(base ** power == base ^ power, base .. " ** " .. power)
+  end
+end
+print(2 ** -1, 10 ** -3, 0 ** -1, 2 ** 10)
+local halved = 2
+halved **= -2
+print(halved)

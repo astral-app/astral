@@ -50,6 +50,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+pub use expr::METHOD_CALL_IN_TERNARY;
 pub use report::chunk_id;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -93,7 +94,7 @@ fn parse(
 }
 
 /// Changes whenever the compiler writes different bytecode for the same source.
-pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 3";
+pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 4";
 
 pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
     let (strings, main) = parse(source, chunkname, false)?;
@@ -117,8 +118,28 @@ pub fn listing(source: &[u8], chunkname: &str) -> Result<String> {
 
 /// What looks wrong in source that compiles, in source order.
 pub fn warnings(source: &[u8], chunkname: &str) -> Result<Vec<Warning>> {
+    warnings_with(source, chunkname, None)
+}
+
+/// The same, with each use of a global that is not in `globals`.
+pub fn warnings_among(source: &[u8], chunkname: &str, globals: &[String]) -> Result<Vec<Warning>> {
+    warnings_with(source, chunkname, Some(globals))
+}
+
+fn warnings_with(
+    source: &[u8],
+    chunkname: &str,
+    globals: Option<&[String]>,
+) -> Result<Vec<Warning>> {
     let mut strings = strings::Strings::default();
+    let known_globals = globals.map(|globals| {
+        globals
+            .iter()
+            .map(|name| strings.intern(name.as_bytes()))
+            .collect()
+    });
     let mut parser = parser_for(source, chunkname, &mut strings)?;
+    parser.known_globals = known_globals;
     parser.quiet = false;
     parser.mainfunc()?;
     let mut warnings = parser.warnings;
