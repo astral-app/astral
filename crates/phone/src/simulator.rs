@@ -4,6 +4,7 @@ mod listening;
 mod moment;
 mod paging;
 mod pushes;
+mod polling;
 mod reading;
 mod viewing;
 
@@ -18,7 +19,7 @@ use astral_guest::Payload;
 use astral_mirror::{
     BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME,
     Managing, Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot,
-    View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
+    Polling, View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
 
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
@@ -253,6 +254,7 @@ pub struct Simulator {
     collapsed: BTreeSet<String>,
     revealed: BTreeSet<String>,
     in_background: bool,
+    polling: Polling,
     listening: Option<Listening>,
     viewing: Option<Viewing>,
     reading: Reading,
@@ -684,6 +686,7 @@ impl Simulator {
             collapsed: BTreeSet::new(),
             revealed: BTreeSet::new(),
             in_background: false,
+            polling: Polling::default(),
             listening: None,
             viewing: None,
             reading: Reading::default(),
@@ -850,6 +853,7 @@ impl Simulator {
             managing: self.shown_settings(),
             collapsed: self.collapsed.iter().cloned().collect(),
             revealed: self.revealed.clone(),
+            polling: self.polling.clone(),
             playing: self.playing(),
             viewing: self.viewing(),
             screen: self.phone.bridge().screen(),
@@ -2504,6 +2508,7 @@ impl Simulator {
             Act::Myself => self.open_profile(self.client.me.clone()),
             Act::Latest => self.reveal_latest(),
             Act::Uncover(picture) => self.uncover(picture),
+            Act::Poll(message, tap) => self.touch_poll(&message, tap),
             Act::Listen(message) => self.listen(&message),
             Act::ViewMedia(source) => self.view_media(&source),
             Act::ViewAvatar => self.view_avatar(),

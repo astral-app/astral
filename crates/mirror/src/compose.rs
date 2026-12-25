@@ -90,6 +90,7 @@ impl<'a> Composer<'a> {
             starter: self.thread().map(|thread| thread.owner.as_str()),
             private: self.direct().is_some(),
             revealed: &self.view.revealed,
+            polling: &self.view.polling,
             playing: self.view.playing.as_ref(),
             read_to: self.view.read_to.as_deref(),
         }

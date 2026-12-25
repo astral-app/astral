@@ -34,13 +34,26 @@ fn said(notice: &Notice) -> Vec<Prop> {
             piece(name.clone(), ink::PRIMARY, 700),
             piece(".", ink::NORMAL, 400),
         ],
+        Notice::Poll(_, question, winner) => {
+            let end = if winner.is_empty() {
+                " has closed.".to_owned()
+            } else {
+                format!(" has closed. The winner was {winner}.")
+            };
+
+            vec![
+                piece("'s poll ", ink::NORMAL, 400),
+                piece(question.clone(), ink::PRIMARY, 700),
+                piece(end, ink::NORMAL, 400),
+            ]
+        }
     }
 }
 
 fn target(message: &Message, notice: &Notice) -> String {
     match notice {
         Notice::Boost => message.id.clone(),
-        Notice::Pin(message) => format!("{PIN_NOTICE}{message}"),
+        Notice::Pin(message) | Notice::Poll(message, ..) => format!("{PIN_NOTICE}{message}"),
         Notice::Thread(thread, _) => format!("{THREAD_CARD}{thread}"),
     }
 }
@@ -51,6 +64,7 @@ pub fn row(message: &Message, notice: &Notice, writing: &Writing) -> Node {
         Notice::Boost => "res://ic_mana_boost_gem",
         Notice::Pin(_) => "res://ic_mana_pin",
         Notice::Thread(..) => "res://ic_mana_thread",
+        Notice::Poll(..) => "res://ic_mana_polls",
     };
     let time = Prop::Map(vec![
         (

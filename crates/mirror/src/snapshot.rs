@@ -215,6 +215,7 @@ pub enum Notice {
     Boost,
     Pin(String),
     Thread(String, String),
+    Poll(String, String, String),
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -247,6 +248,68 @@ pub struct BotMenu {
 pub struct ControlRow {
     pub buttons: Vec<Button>,
     pub menu: Option<BotMenu>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct PollAnswer {
+    pub id: u64,
+    pub text: String,
+    pub icon: String,
+    pub votes: u64,
+    pub percent: u64,
+    pub voted: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Poll {
+    pub question: String,
+    pub answers: Vec<PollAnswer>,
+    pub takes_several: bool,
+    pub ends_ms: i64,
+    pub is_closed: bool,
+}
+
+impl Poll {
+    pub fn votes(&self) -> u64 {
+        self.answers.iter().map(|answer| answer.votes).sum()
+    }
+
+    pub fn is_answered(&self) -> bool {
+        self.answers.iter().any(|answer| answer.voted)
+    }
+
+    /// Whether nobody got more votes than this answer.
+    pub fn leads(&self, answer: &PollAnswer) -> bool {
+        answer.votes > 0 && self.answers.iter().all(|other| other.votes <= answer.votes)
+    }
+}
+
+/// What the phone's owner picked in polls without having voted yet, and whose results they look at.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Polling {
+    pub picked: BTreeMap<String, Vec<u64>>,
+    pub peeked: BTreeSet<String>,
+}
+
+impl Polling {
+    pub fn is_picked(&self, message: &str, answer: u64) -> bool {
+        self.picked
+            .get(message)
+            .is_some_and(|picked| picked.contains(&answer))
+    }
+
+    pub fn has_picked(&self, message: &str) -> bool {
+        self.picked
+            .get(message)
+            .is_some_and(|picked| !picked.is_empty())
+    }
+
+    pub fn shows_results(&self, message: &str, poll: &Poll) -> bool {
+        poll.is_closed || poll.is_answered() || self.peeked.contains(message)
+    }
 }
 
 /// A picture or video in one of a bot's galleries.
@@ -404,6 +467,7 @@ pub struct Message {
     pub videos: Vec<Picture>,
     pub files: Vec<File>,
     pub voice: Option<Voice>,
+    pub poll: Option<Poll>,
     pub embeds: Vec<Embed>,
     pub stickers: Vec<Sticker>,
     pub reactions: Vec<Reaction>,
@@ -491,6 +555,7 @@ impl Message {
             || self.voice.is_some()
             || !self.embeds.is_empty()
             || !self.parts.is_empty()
+            || self.poll.is_some()
     }
 
     pub fn is_only_media(&self) -> bool {
@@ -618,6 +683,7 @@ pub struct View {
     pub managing: Managing,
     pub collapsed: BTreeSet<String>,
     pub revealed: BTreeSet<String>,
+    pub polling: Polling,
     pub playing: Option<Playing>,
     pub viewing: Option<Viewing>,
     pub screen: (f64, f64),

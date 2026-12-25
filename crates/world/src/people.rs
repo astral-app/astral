@@ -41,6 +41,10 @@ pub enum Act {
         message: String,
         emoji: String,
     },
+    Vote {
+        message: String,
+        answers: Vec<u64>,
+    },
     Edit {
         message: String,
         content: String,
@@ -115,6 +119,7 @@ impl World {
             Act::Unreact { message, emoji } => {
                 json!(self.react(channel, &message, &emoji_named(&emoji), user, false))
             }
+            Act::Vote { message, answers } => json!(self.vote(channel, &message, user, &answers)),
             Act::Edit { message, content } => self
                 .edit_message(channel, &message, &json!({ "content": content }))
                 .unwrap_or_default(),

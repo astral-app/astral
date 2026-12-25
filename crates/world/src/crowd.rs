@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::dice::Dice;
 use crate::ids;
 use crate::people::Act;
+use crate::polls;
 use crate::permissions::{ATTACH_FILES, SEND_MESSAGES, VIEW_CHANNEL};
 use crate::shares::Part;
 use crate::state::{World, text};
@@ -40,6 +41,8 @@ const ADDRESSED: u64 = 950;
 const FIRST_RESPONDER: u64 = 980;
 const SECOND_RESPONDER_SHARE: u64 = 5;
 const INTERESTED: u64 = 200;
+const VOTING: u64 = 750;
+const VOTING_RANGE_MS: u64 = 25_000;
 const THANKFUL: u64 = 300;
 const WELCOMING: u64 = 600;
 const WELCOMING_EARLY: u64 = 120;
@@ -159,6 +162,7 @@ enum Step {
     Say { speech: Speech, text: String },
     React { message: String, emoji: String },
     Correct { message: String, content: String },
+    Vote { message: String },
     Rest,
 }
 
@@ -391,7 +395,26 @@ impl Crowd {
         }
     }
 
+    fn heard_poll(&mut self, world: &World, message: &Value) {
+        let channel = text(message, "channel_id");
+
+        for index in 0..self.members.len() {
+            if self.is_member(world, index, channel) && self.dice.chance(VOTING) {
+                let due = world.now_ms + READING_MS + self.dice.below(VOTING_RANGE_MS) as i64;
+                let step = Step::Vote {
+                    message: text(message, "id").to_owned(),
+                };
+
+                self.plan(due, index, channel, step);
+            }
+        }
+    }
+
     fn heard_message(&mut self, world: &World, message: &Value) {
+        if message["poll"].is_object() {
+            self.heard_poll(world, message);
+        }
+
         let kind = message["type"].as_i64().unwrap_or_default();
         let content = text(message, "content");
         let channel = text(message, "channel_id");
@@ -773,6 +796,20 @@ impl Crowd {
 
                 (known && self.is_member(world, plan.member, &plan.channel))
                     .then(|| self.deed(world, &plan, "react", Act::React { message, emoji }))
+            }
+            Step::Vote { message } => {
+                let found = world
+                    .message(&plan.channel, &message)
+                    .filter(|found| polls::is_open(found))?;
+
+                if !self.is_member(world, plan.member, &plan.channel) {
+                    return None;
+                }
+
+                let answer = self.dice.pick(&polls::answers(found)).copied()?;
+                let answers = vec![answer];
+
+                Some(self.deed(world, &plan, "vote", Act::Vote { message, answers }))
             }
             Step::Correct { message, content } => {
                 let known = world.message(&plan.channel, &message).is_some();

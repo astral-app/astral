@@ -14,6 +14,7 @@ use crate::permissions::{
     SEND_MESSAGES, VIEW_CHANNEL,
 };
 
+use crate::polls;
 use crate::settings;
 
 use crate::state::{
@@ -174,6 +175,8 @@ pub fn public(message: &Value) -> Value {
             fields.remove("by");
         }
     }
+
+    polls::without_voters(&mut message);
 
     message
 }
@@ -340,6 +343,15 @@ impl World {
                 Some(self.reaction(channel, id, emoji, rest, call.method == "PUT"))
             }
             ("DELETE", ["messages", id, "reactions"]) => Some(self.clear_reactions(channel, id)),
+            ("PUT", ["polls", id, "answers", "@me"]) => Some(self.vote_mine(channel, id, call.body)),
+            ("GET", ["polls", id, "answers", answer]) => Some(self.poll_voters(
+                channel,
+                id,
+                answer,
+                call.query("after").unwrap_or_default(),
+                call.limit(),
+            )),
+            ("POST", ["polls", id, "expire"]) => Some(self.end_poll(channel, id)),
             ("POST", ["typing"]) => Some(self.type_in(channel, &found)),
             ("POST", ["invites"]) => Some(self.invite(channel)),
             ("GET", ["messages", "search"]) => {

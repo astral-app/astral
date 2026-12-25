@@ -163,6 +163,11 @@ impl World {
             }
             "MESSAGE_REACTION_ADD" => self.receive_reaction(data, &channel, true),
             "MESSAGE_REACTION_REMOVE" => self.receive_reaction(data, &channel, false),
+            "MESSAGE_POLL_VOTE_ADD" | "MESSAGE_POLL_VOTE_REMOVE" => {
+                self.receive_vote(data, event["t"] == "MESSAGE_POLL_VOTE_ADD");
+
+                vec![self.message_row(&channel, text(data, "message_id"))]
+            }
             "MESSAGE_REACTION_REMOVE_ALL" => {
                 let id = text(data, "message_id");
 

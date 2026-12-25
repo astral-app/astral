@@ -3,7 +3,7 @@ use astral_core::lua::host::voice;
 
 use super::{
     AskedMenu, BTreeMap, BTreeSet, BotForm, Connection, Controls, Form, Forwarding, Gathering,
-    Listening, Picking, Question, Reading, Search, Simulator, Slid, Stop, Subject, Value, Viewing,
+    Listening, Picking, Polling, Question, Reading, Search, Simulator, Slid, Stop, Subject, Value, Viewing,
     Waiting, World,
 };
 
@@ -84,6 +84,7 @@ moment! {
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
     revealed: BTreeSet<String>,
+    polling: Polling,
     listening: Option<Listening>,
     viewing: Option<Viewing>,
     reading: Reading,

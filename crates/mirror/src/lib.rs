@@ -26,6 +26,7 @@ mod node;
 mod notices;
 mod pages;
 mod parts;
+mod polls;
 mod posts;
 mod profile;
 mod pushes;
@@ -57,6 +58,9 @@ pub use message::{LINKED, avatar_uri};
 pub use new_thread::suggested as suggested_thread_name;
 pub use pages::{FOLLOW, NAME_FIELD, STATUS_FIELD};
 pub use pushes::notification_text;
+pub use polls::{
+    ANSWER as POLL_ANSWER, PRIMARY as POLL_PRIMARY, REMOVE as POLL_REMOVE, RESULTS as POLL_RESULTS,
+};
 pub use search::{Tab, tabs};
 pub use server::{SERVER_ID, channel_icon};
 pub use server_settings::COOLDOWNS;
@@ -66,7 +70,7 @@ pub use snapshot::{
     Beside, BotContainer, BotForm, BotMenu, BotPart, BotSection, Button, Channel, ChannelMenu,
     Choice, ChoiceOption, Command, CommandGroup, ControlRow, Direct, Divider, Embed, EmbedField,
     File, Form, FormField, Forwarding, Friend, Gathering, Group, Managing, MediaItem, Message,
-    NamedEmoji, Notice, Order, Person, Picker, Pickings, Picture, Playing, Profile, Reaction,
+    NamedEmoji, Notice, Order, Person, Picker, Pickings, Picture, Playing, Poll, PollAnswer, Polling, Profile, Reaction,
     Reply, Role, Search, Seen, Sent, Server, ServerTag, Shelf, Snapshot, Sticker, Suggested, Tag,
     Thread, Unsent, Used, View, Viewing, Voice,
 };

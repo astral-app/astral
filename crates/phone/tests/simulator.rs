@@ -704,6 +704,40 @@ fn a_message_built_from_parts_is_drawn_and_several_choices_are_sent_together() {
 }
 
 #[test]
+fn a_poll_is_voted_in_on_the_screen() {
+    let mut run = start(None, "usual");
+    let channel = run.simulator.channel().to_owned();
+    let poll = json!({
+        "question": { "text": "Tea?" },
+        "answers": [{ "poll_media": { "text": "Green" } }, { "poll_media": { "text": "Black" } }],
+        "duration": 24,
+    });
+    let sent = run
+        .simulator
+        .discord_request(
+            "POST",
+            &format!("/channels/{channel}/messages"),
+            &json!({ "content": "", "poll": poll }),
+        )
+        .expect("an answer");
+    let sent: Value = serde_json::from_slice(&sent.body).expect("a message");
+    let id = sent["id"].as_str().expect("an id").to_owned();
+    run.wait("the poll", |run| run.shows("Select one answer"));
+    assert!(run.shows("23h left") || run.shows("1d left"));
+
+    run.tap(&format!("poll-answer:{id}:1"));
+    run.tap(&format!("poll-answer:{id}:2"));
+    run.tap(&format!("poll-primary:{id}"));
+    run.wait("the vote", |run| run.shows("Remove Vote"));
+    assert!(run.shows("100%"));
+
+    run.tap(&format!("poll-remove:{id}"));
+    run.wait("no vote", |run| run.shows("Show results"));
+    run.tap(&format!("poll-show-results:{id}"));
+    assert!(run.shows("0%"));
+}
+
+#[test]
 fn a_slow_bot_is_shown_thinking() {
     let mut run = start(None, "usual");
     run.write("/ping");

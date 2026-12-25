@@ -15,6 +15,15 @@ pub enum Motion {
     Grow,
 }
 
+/// What someone pressed in a poll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PollTap {
+    Answer(u64),
+    Results,
+    Vote,
+    Remove,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Screen {
     pub route: &'static str,
@@ -425,6 +434,7 @@ pub enum Act {
     Myself,
     Latest,
     Uncover(String),
+    Poll(String, PollTap),
     Listen(String),
     ViewMedia(String),
     ViewAvatar,
@@ -591,6 +601,22 @@ fn expressions(pressed: &Pressed<'_>) -> Option<Act> {
     }
 }
 
+fn poll_tap(id: &str) -> Option<(&str, PollTap)> {
+    if let Some(picked) = after(id, astral_mirror::POLL_ANSWER) {
+        let (message, answer) = picked.split_once(':')?;
+
+        return Some((message, PollTap::Answer(answer.parse().ok()?)));
+    }
+
+    [
+        (astral_mirror::POLL_RESULTS, PollTap::Results),
+        (astral_mirror::POLL_PRIMARY, PollTap::Vote),
+        (astral_mirror::POLL_REMOVE, PollTap::Remove),
+    ]
+    .into_iter()
+    .find_map(|(prefix, tap)| Some((after(id, prefix)?, tap)))
+}
+
 fn message(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
     let key = prop(pressed.node, "key");
@@ -624,6 +650,10 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
 
     if let Some(picture) = after(id, astral_mirror::SPOILER) {
         return Some(Act::Uncover(picture.to_owned()));
+    }
+
+    if let Some((message, tap)) = poll_tap(id) {
+        return Some(Act::Poll(message.to_owned(), tap));
     }
 
     if let Some(message) = after(id, astral_mirror::DISMISS) {
