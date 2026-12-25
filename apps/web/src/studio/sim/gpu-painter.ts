@@ -23,6 +23,9 @@ const BLURRED_ZOOM = 16;
 /** How far something is scrolled or moved, in points. */
 export type Offset = [x: number, y: number];
 
+/** Where a scroller stands: its offset, and how strongly its content is stretched sideways and down. */
+export type Place = [x: number, y: number, stretchX: number, stretchY: number];
+
 /** Where a scroller's content is drawn, and the part of the screen it shows in. */
 export type Layer = { shift: Offset; clip: PhoenixFrame };
 
@@ -37,10 +40,10 @@ export type GpuPainter = {
 	load: (
 		drawing: Drawing,
 		size: [width: number, height: number],
-		offsets: Offset[],
+		places: Place[],
 		hidden: string[],
 	) => void;
-	scroll: (offsets: Offset[]) => void;
+	scroll: (places: Place[]) => void;
 	layers: () => Layer[];
 	rest: (resting: boolean) => void;
 	destroy: () => void;
@@ -295,13 +298,13 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	}
 
 	function loadInDirection() {
-		const [drawing, size, offsets, hidden] = loaded!;
+		const [drawing, size, places, hidden] = loaded!;
 
 		return painter!.load(
 			JSON.stringify(drawing.shapes),
 			JSON.stringify(drawing.scrollers),
 			new Float64Array([...size, phoneWindow().devicePixelRatio || 1]),
-			new Float32Array(offsets.flat()),
+			new Float32Array(places.flat()),
 			hidden,
 			screenDirection() === 'rtl',
 			packFamily(),
@@ -335,10 +338,10 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		reload();
 	}
 
-	function scroll(offsets: Offset[]) {
+	function scroll(places: Place[]) {
 		if (loaded) {
-			loaded[2] = offsets;
-			painter!.scroll(new Float32Array(offsets.flat()));
+			loaded[2] = places;
+			painter!.scroll(new Float32Array(places.flat()));
 			schedule();
 		}
 	}

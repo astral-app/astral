@@ -8,6 +8,8 @@ import type {
 	PhoenixNode,
 } from '~/studio/engine/preview';
 
+import type { ScreenNode } from '~/studio/engine/phone';
+
 import { LottieView } from './lottie-view';
 import { rememberNode } from './phoenix-inspector';
 import { nodeAt, pictureSource } from './phoenix-style';
@@ -67,6 +69,25 @@ function inputStyle(target: DrawTarget, node: PhoenixNode | undefined): string {
 
 function spacerStyle({ viewport, max }: DrawScroller): string {
 	return `position:relative;width:${viewport[2] + max[0]}px;height:${viewport[3] + max[1]}px`;
+}
+
+function pageLength({ path, viewport }: DrawScroller, tree: PhoenixNode): number | undefined {
+	const props = nodeAt(tree, path)?.props;
+	const step = props?.pageStep;
+
+	if (props?.paging !== true) {
+		return undefined;
+	}
+
+	return typeof step === 'number' && step > 0 ? step : viewport[2];
+}
+
+function idAt({ path }: DrawScroller, tree: PhoenixNode): number | undefined {
+	return (nodeAt(tree, path) as ScreenNode | undefined)?.id;
+}
+
+function isFirm({ path }: DrawScroller, tree: PhoenixNode): boolean {
+	return nodeAt(tree, path)?.props.bounces === false;
 }
 
 function nameOf({ input, id, path }: DrawTarget): string {
@@ -269,6 +290,11 @@ export function GpuTargets(props: GpuTargetsProps) {
 									tabindex={-1}
 									class='phoenix-gpu-scroller'
 									style={placed(shown().scroller.viewport)}
+									data-node={idAt(shown().scroller, props.tree)}
+									data-page={pageLength(shown().scroller, props.tree)}
+									data-firm={
+										isFirm(shown().scroller, props.tree) ? '' : undefined
+									}
 									ref={(element) => props.mounted(shown().scroller.path, element)}
 									onScroll={() => props.scrolled()}
 								>

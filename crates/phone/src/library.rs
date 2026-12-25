@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use astral_core::wire::capture::{CapturedScreen, decode};
 use astral_core::wire::replay::{Replay, read};
 use astral_guest::Tree;
-use astral_mirror::{Snapshot, View, compose};
+use astral_mirror::{Snapshot, VIEWER_NAMES, View, compose};
 
 struct Source {
     screen: CapturedScreen,
@@ -18,7 +18,18 @@ pub struct Library {
 }
 
 impl Source {
-    fn new(screen: CapturedScreen) -> Source {
+    fn new(mut screen: CapturedScreen) -> Source {
+        for name in VIEWER_NAMES {
+            if !screen
+                .properties
+                .iter()
+                .flatten()
+                .any(|known| known == name)
+            {
+                screen.properties.push(Some(name.to_owned()));
+            }
+        }
+
         Source {
             applied: 0,
             tree: Tree::default(),
