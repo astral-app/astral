@@ -23,6 +23,7 @@ pub mod file_offer;
 pub mod fonts;
 pub mod forwarded_notifications;
 mod gateway_watchdog;
+pub mod glass;
 pub mod guest_event;
 pub mod guest_source;
 pub mod held_replies;
@@ -97,7 +98,7 @@ use crate::support::trace;
 use crate::wire::pages::AstralRowSpec;
 
 pub use self::host::{Bridge, set_bridge};
-pub use self::platform::picked_media_fetched;
+pub use self::platform::{picked_media_fetched, picked_video_found};
 pub use crate::lua::host::{debug_alt, inspector, sheet_text};
 
 const IDENTIFIER_CAPACITY: usize = 128;
@@ -921,6 +922,17 @@ pub fn tweens_active() -> bool {
     let _held = wire();
 
     crate::wire::tween::astral_wire_tweens_active() != 0
+}
+
+/// Stops endless motion, such as pulsing dots, while the phone asks for less of it.
+pub fn set_reduced_motion(reduced: bool) {
+    crate::wire::loops::set_reduced(reduced);
+    host::wake_tweens();
+}
+
+/// The milliseconds until an animation has something to send, or `None` while nothing moves.
+pub fn tween_wait(now_ms: f64) -> Option<f64> {
+    crate::wire::tween::wait_ms(now_ms)
 }
 
 pub fn tween_frame(now_ms: f64) -> Vec<u8> {

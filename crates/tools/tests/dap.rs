@@ -78,3 +78,12 @@ fn a_failed_condition_is_shown_with_the_pause() {
     assert_eq!(event["text"], "attempt to index nil");
     assert!(stopped(&json!({ "reason": "step" }))["text"].is_null());
 }
+
+#[test]
+fn an_error_says_what_was_raised() {
+    let event = stopped(&json!({ "reason": "exception", "problem": "main:3: oh no" }));
+
+    assert_eq!(event["reason"], "exception");
+    assert_eq!(event["description"], "Paused on an error");
+    assert_eq!(event["text"], "main:3: oh no");
+}

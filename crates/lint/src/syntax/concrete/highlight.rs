@@ -45,9 +45,18 @@ const CONDITIONAL: [&str; 12] = [
 
 const REPEAT: [&str; 7] = ["for", "while", "repeat", "until", "do", "in", "as"];
 
-const KEYWORDS: [&str; 14] = [
+const KEYWORDS: [&str; 15] = [
     "local", "global", "goto", "end", "class", "extends", "enum", "begin", "export", "new",
-    "defer", "try", "record", "is",
+    "defer", "try", "record", "is", "use",
+];
+
+const DIRECTIVES: [&str; 6] = [
+    "$alias",
+    "$declare",
+    "$define",
+    "$haltcompiler",
+    "$include",
+    "$type",
 ];
 
 const CAPTURE_NAMES: [&str; 33] = [
@@ -213,7 +222,8 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
         found.push((14, "function.builtin"));
     }
 
-    if is_field_of(node, "name", "class_declaration") {
+    if is_field_of(node, "name", "class_declaration") || is_field_of(node, "name", "type_statement")
+    {
         found.push((15, "type"));
     }
 
@@ -239,7 +249,7 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
         found.push((19, "type"));
     }
 
-    if ["field_declaration", "record_field"]
+    if ["field_declaration", "record_field", "shape_field"]
         .iter()
         .any(|declaration| is_field_of(node, "name", declaration))
     {
@@ -293,7 +303,9 @@ fn anonymous_patterns(node: Node, found: &mut Vec<(usize, &'static str)>) {
         found.push((27, "keyword"));
     }
 
-    if matches!(kind, "and" | "or" | "not") {
+    if matches!(kind, "and" | "or" | "not" | "instanceof")
+        || parent == "membership_expression" && kind == "in"
+    {
         found.push((29, "keyword.operator"));
     }
 
@@ -310,11 +322,11 @@ fn anonymous_patterns(node: Node, found: &mut Vec<(usize, &'static str)>) {
         found.push((34, "operator"));
     }
 
-    if matches!(kind, "=" | "->") {
+    if matches!(kind, "=" | "->" | "|>" | ":=" | "++") {
         found.push((35, "operator"));
     }
 
-    if parent == "lambda_expression" && kind == "|" {
+    if matches!(parent, "lambda_expression" | "pipe_arguments") && kind == "|" {
         found.push((36, "punctuation.bracket"));
     }
 
@@ -324,6 +336,10 @@ fn anonymous_patterns(node: Node, found: &mut Vec<(usize, &'static str)>) {
 
     if matches!(kind, "(" | ")" | "[" | "]" | "{" | "}") {
         found.push((38, "punctuation.bracket"));
+    }
+
+    if kind == "$" || DIRECTIVES.contains(&kind) {
+        found.push((48, "keyword.directive"));
     }
 
     if parent == "interpolation" && matches!(kind, "{" | "}") {
@@ -353,6 +369,9 @@ fn named_patterns(node: Node, found: &mut Vec<(usize, &'static str)>) {
         "interpolated_string" => (45, "string"),
         "interpolation_format" => (39, "punctuation.special"),
         "escape_sequence" => (46, "string.escape"),
+        "constant_name" => (14, "function.builtin"),
+        "used_word" => (27, "keyword"),
+        "alias_word" => (0, "variable"),
         "hash_bang_line" => (48, "keyword.directive"),
         _ => return,
     };

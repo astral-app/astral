@@ -1,6 +1,6 @@
 local composer, build, gateway, change
 local dock_size = 0
-local timers, refreshes = {}, 0
+local timers, refreshes, full_refreshes = {}, 0, 0
 local composer_text = ""
 local values = {}
 astral = {
@@ -32,8 +32,9 @@ astral = {
 		insert = fn(_, func)
 			build = func
 		end,
-		refresh = fn()
+		refresh = fn(target)
 			refreshes += 1
+			full_refreshes += target and 0 or 1
 		end,
 		composer_text = || -> composer_text,
 		composer_dock_size = || -> dock_size,
@@ -65,7 +66,7 @@ composer("hi 👋")
 composer("hi 👋")
 assert(#timers == 2)
 flush()
-assert(refreshes == 1 and #timers == 1)
+assert(refreshes == 1 and full_refreshes == 0 and #timers == 1)
 local row = build()
 local pill = row.children[1]
 assert(row.absolute and pill.children[1].text == "5/2000")

@@ -158,6 +158,10 @@ impl<'t> Reader<'t> {
             let before = self.rest.len();
 
             if self.eat("...") {
+                if self.eat(":") {
+                    self.union();
+                }
+
                 self.eat(",");
                 continue;
             }
@@ -303,14 +307,14 @@ fn assigned_name(line: &str) -> Option<(&str, &str)> {
 }
 
 impl Library {
-    pub fn read(source: &str) -> Self {
+    pub fn read(sources: &[&str]) -> Self {
         let mut library = Self::default();
         let mut notes = Notes::default();
         let mut class: Option<String> = None;
         let mut alias: Option<String> = None;
         let mut locals: HashMap<String, String> = HashMap::new();
 
-        for line in source.lines() {
+        for line in sources.iter().flat_map(|source| source.lines()) {
             if let Some(rest) = line.strip_prefix("---@class ") {
                 let (name, parent) = rest
                     .split_once(':')
@@ -448,6 +452,22 @@ impl Library {
                     .then(|| Part::Named(self.enums[table].as_str().into()).into())
             })
             .unwrap_or_else(|| Part::Namespace(path.into()).into())
+    }
+
+    /// What Pluto itself has under `path`.
+    pub fn builtin_value(&self, path: &str) -> Type {
+        self.values
+            .get(path)
+            .filter(|_| self.builtin(path).is_none())
+            .cloned()
+            .unwrap_or_else(|| Part::Library(path.into()).into())
+    }
+
+    pub fn builtin(&self, path: &str) -> Option<&Rc<Function>> {
+        match self.values.get(path)?.parts.as_slice() {
+            [Part::Function(function)] => Some(function),
+            _ => None,
+        }
     }
 
     pub fn class_field(&self, class: &str, field: &str) -> Option<&Type> {

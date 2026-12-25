@@ -1,5 +1,6 @@
 local patcher
 local gateway
+local refreshes = 0
 local values = { friendRequests = true, messageRequests = true }
 local listeners = {}
 local stored = {
@@ -29,7 +30,9 @@ astral = {
 			patcher = func
 		end,
 		node = |id| -> labels[id] and { label = labels[id], children = {} },
-		refresh = fn() end,
+		refresh = fn()
+			refreshes += 1
+		end,
 	},
 }
 dofile(arg[1])
@@ -50,6 +53,16 @@ assert(badge().label.text == "2", "READY replaces the stored requests")
 gateway({ type = astral.DispatchType.RelationshipRemove, data = { id = "7" } })
 gateway({ type = astral.DispatchType.RelationshipAdd, data = { id = "9", type = 1 } })
 assert(badge().label.text == "3", "tracks requests as they come and go")
+
+refreshes = 0
+for index = 1, 20 do
+	gateway({ type = astral.DispatchType.ChannelUpdate, data = { id = $"c{index}" } })
+end
+assert(refreshes == 0, "an ordinary channel redraws nothing")
+gateway({ type = astral.DispatchType.ChannelCreate, data = { id = "c1", is_message_request = true } })
+assert(refreshes == 1, "a new request redraws the count")
+gateway({ type = astral.DispatchType.ChannelDelete, data = { id = "c1" } })
+assert(refreshes == 2, "a request that is gone redraws the count")
 
 labels[10] = "1 mention"
 assert(badge().hidden, "hides the badge when only requests made it")

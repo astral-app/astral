@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use astral_core::app;
 use astral_core::wire::out::AstralWireBuffer;
-use astral_core::wire::{rewrite, tween};
+use astral_core::wire::{loops, rewrite};
 use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::rc::autoreleasepool;
 use serde_json::json;
@@ -17,7 +17,7 @@ use super::timings::{record_first_frame, record_timing};
 
 use super::{
     COMMIT, LOCK, MAX_REWRITE_FAILURES, PLUGIN_WAIT, PLUGIN_WAIT_OVER, PLUGINS_READY, QUEUE,
-    REWRITE_DISABLED, TWEEN_FRAME, TWEEN_SCHEDULED, hooks_path, log, phoenix_uuid,
+    REWRITE_DISABLED, hooks_path, log, phoenix_uuid,
 };
 
 const WIRE_BLAME: &str = "astral wire";
@@ -84,26 +84,28 @@ pub(super) fn schedule_tween() {
         return;
     };
 
-    if tween::astral_wire_tweens_active() == 0 || TWEEN_SCHEDULED.swap(true, Ordering::SeqCst) {
+    let Some(plan) = loops::plan(monotonic_ms()) else {
         return;
-    }
+    };
 
-    let _ = queue.after(later(TWEEN_FRAME), || {
+    let delay = Duration::from_secs_f64(plan.delay_ms / 1000.0);
+    let planned = queue.after(later(delay), move || {
+        if !loops::begin(plan.ticket) {
+            return;
+        }
+
+        let frame = app::tween_frame(monotonic_ms());
         LOCK.held(|| {
-            let mut buffer = empty_buffer();
-            let live = live();
-
-            if unsafe { tween::astral_wire_tween_frame(&mut buffer, monotonic_ms()) } != 0 {
-                let frame = take_buffer(&mut buffer);
-
-                if live {
-                    send_bytes(&frame);
-                }
+            if !frame.is_empty() && live() {
+                send_bytes(&frame);
             }
         });
-        TWEEN_SCHEDULED.store(false, Ordering::SeqCst);
         schedule_tween();
     });
+
+    if planned.is_err() {
+        loops::begin(plan.ticket);
+    }
 }
 
 pub fn wake_tweens() {

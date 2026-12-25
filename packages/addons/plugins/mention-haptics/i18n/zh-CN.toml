@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "私信"
+DIRECT_MESSAGES_SUBTITLE = "私信或群组私信中的每条新消息也会振动。"
+OPEN_CHANNEL = "在打开的频道中"
+OPEN_CHANNEL_SUBTITLE = "你正在查看的频道中的消息也会振动。"
+STRENGTH = "强度"
+STRENGTH_HEAVY = "强"
+STRENGTH_LIGHT = "弱"
+STRENGTH_MEDIUM = "中"

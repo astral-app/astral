@@ -90,6 +90,7 @@ impl<'a> Composer<'a> {
             starter: self.thread().map(|thread| thread.owner.as_str()),
             private: self.direct().is_some(),
             revealed: &self.view.revealed,
+            polling: &self.view.polling,
             playing: self.view.playing.as_ref(),
             read_to: self.view.read_to.as_deref(),
         }
@@ -934,6 +935,8 @@ pub fn compose(
     composer.rail();
     composer.add_server_page();
     composer.recorded_pages();
+    composer.call_page();
+    composer.call_overlay();
 
     let touched = composer.touched;
     let bytes = composer.writer.finish();

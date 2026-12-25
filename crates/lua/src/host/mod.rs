@@ -7,6 +7,7 @@ pub mod background_holds;
 pub mod background_work;
 pub mod boundary;
 pub mod bus;
+pub mod calendar;
 pub mod capture;
 pub mod client;
 pub mod commands;
@@ -2262,9 +2263,11 @@ fn load_internal(added: &mut Vec<*mut Plugin>) {
         return;
     };
 
-    let directories = crate::plugins::internal::extract(&root);
-
     let languages = host().config.preferred_languages.clone();
+    let directories = crate::plugins::internal::extract(
+        &root,
+        &crate::support::pseudo_locale::with_locale_override(&languages),
+    );
 
     for read in read_all(&directories, &languages).into_iter().flatten() {
         let mut plugin = plugin_from(read);

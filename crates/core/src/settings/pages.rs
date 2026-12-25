@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::app::forwarded_notifications;
 use crate::plugins::bundles::is_part;
+use crate::plugins::listing_texts;
 use crate::plugins::marketplace::InstallStatus;
 use crate::plugins::package::reaches_any_host;
 use crate::plugins::search_rank;
@@ -25,7 +26,7 @@ const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 
-const TARGETED_ROUTES: [&str; 9] = [
+const TARGETED_ROUTES: [&str; 10] = [
     PLUGIN_ROUTE,
     PLUGIN_SETTINGS_ROUTE,
     PLUGIN_COLOR_ROUTE,
@@ -35,6 +36,7 @@ const TARGETED_ROUTES: [&str; 9] = [
     super::plugin_scope_page::ROUTE,
     super::reviews_page::ROUTE,
     super::review_page::ROUTE,
+    super::listing_page::ROUTE,
 ];
 
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
@@ -344,7 +346,7 @@ fn plugins() -> Vec<Value> {
 
 #[optimize(size)]
 fn by_name(mut list: Vec<Value>) -> Vec<Value> {
-    list.sort_by_cached_key(|entry| string(entry, "name").to_lowercase());
+    list.sort_by_cached_key(|entry| listing_texts::name(entry).to_lowercase());
     list
 }
 
@@ -982,6 +984,8 @@ fn matches_query(entry: &Value, query: &str) -> bool {
         || [
             string(entry, "name"),
             string(entry, "description"),
+            listing_texts::name(entry),
+            listing_texts::description(entry),
             author_names(entry),
             string(entry, "id"),
         ]
@@ -1042,7 +1046,7 @@ fn plugin_icon(plugin: &Value) -> String {
 }
 
 #[optimize(size)]
-fn permission_description(permission: &str) -> (String, &'static str) {
+pub(super) fn permission_description(permission: &str) -> (String, &'static str) {
     if let Some(module) = crate::lua::host::phoenix::module_of_permission(permission) {
         return (
             tr_with(
@@ -1196,11 +1200,11 @@ fn built_in_action(key: &str, changed: &Changed) -> Option<Option<String>> {
 fn plugin_card(plugin: &Value) -> Card {
     let mut card = Card {
         key: format!("plugin.{}", string(plugin, "id")),
-        title: string(plugin, "name"),
+        title: listing_texts::name(plugin),
         authors: author_names(plugin),
         avatars: author_avatars(plugin),
         has_settings: has_plugin_settings(plugin),
-        description: string(plugin, "description"),
+        description: listing_texts::description(plugin),
         version: format!("v{}", string(plugin, "version")),
         icon: plugin_icon(plugin),
         on: plugin_enabled(plugin),
@@ -1236,10 +1240,7 @@ fn plugin_card(plugin: &Value) -> Card {
 fn conflict_detail(plugin: &Value) -> Option<String> {
     let conflicts = array(plugin, "conflicts");
     let first = conflicts.first()?;
-    let names: Vec<String> = conflicts
-        .iter()
-        .map(|conflict| string(conflict, "name"))
-        .collect();
+    let names: Vec<String> = conflicts.iter().map(listing_texts::name).collect();
     let target = array(first, "on")
         .first()
         .and_then(Value::as_str)
@@ -1324,10 +1325,10 @@ fn version_label(plugin: &Value) -> String {
 fn plugin_header(plugin: &Value) -> Card {
     Card {
         key: format!("plugin.{}", string(plugin, "id")),
-        title: string(plugin, "name"),
+        title: listing_texts::name(plugin),
         authors: author_names(plugin),
         avatars: author_avatars(plugin),
-        description: string(plugin, "description"),
+        description: listing_texts::description(plugin),
         version: version_label(plugin),
         icon: plugin_icon(plugin),
         ..Card::default()
@@ -1522,7 +1523,7 @@ fn plugin_page(identifier: &str) -> Page {
         sections.push(section(tr("ASTRAL_MANAGE"), manage));
     }
 
-    let mut result = page(&string(&plugin, "name"), sections);
+    let mut result = page(&listing_texts::name(&plugin), sections);
     result.header = Some(plugin_header(&plugin));
 
     result
@@ -2092,7 +2093,7 @@ fn pack_meta(pack: &Value) -> String {
 fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
     let identifier = string(pack, "id");
     let applied = identifier == active;
-    let name = string(pack, "name");
+    let name = listing_texts::name(pack);
 
     Card {
         key: format!("pack.{}.{identifier}", kind.pack),
@@ -2103,7 +2104,7 @@ fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
         },
         authors: author_names(pack),
         avatars: author_avatars(pack),
-        description: string(pack, "description"),
+        description: listing_texts::description(pack),
         version: pack_meta(pack),
         icon: kind.icon.to_owned(),
         action: tr(if applied {
@@ -2120,44 +2121,61 @@ fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
 }
 
 #[optimize(size)]
+fn theme_rows(state: &Value) -> Vec<Row> {
+    let mut rows = vec![
+        super::theme_editor_page::open_row(),
+        row(
+            "import-unbound-theme",
+            tr("ASTRAL_IMPORT_UNBOUND_THEME"),
+            "res://ic_mana_download",
+            ROW_ACTION,
+        ),
+        row(
+            "theme-schedule",
+            tr("ASTRAL_THEME_SCHEDULE"),
+            "res://ic_mana_moon",
+            ROW_SWITCH,
+        )
+        .subtitle(tr("ASTRAL_THEME_SCHEDULE_SUBTITLE"))
+        .on(flag(state, "theme_schedule")),
+        row(
+            "theme-follow-system",
+            tr("ASTRAL_THEME_FOLLOW_SYSTEM"),
+            "res://ic_mana_mobile_phone",
+            ROW_SWITCH,
+        )
+        .subtitle(tr("ASTRAL_THEME_FOLLOW_SYSTEM_SUBTITLE"))
+        .on(flag(state, "theme_follow_system")),
+        row(
+            "theme-follow-sun",
+            tr("ASTRAL_THEME_FOLLOW_SUN"),
+            "res://ic_mana_theme_light",
+            ROW_SWITCH,
+        )
+        .subtitle(tr("ASTRAL_THEME_FOLLOW_SUN_SUBTITLE"))
+        .on(flag(state, "theme_follow_sun")),
+    ];
+
+    if let Some(on) = state["liquid_glass"].as_bool() {
+        rows.push(
+            row(
+                "liquid-glass",
+                tr("ASTRAL_LIQUID_GLASS"),
+                "res://ic_mana_paint_palette",
+                ROW_SWITCH,
+            )
+            .subtitle(tr("ASTRAL_LIQUID_GLASS_SUBTITLE"))
+            .on(on),
+        );
+    }
+
+    rows
+}
+
+#[optimize(size)]
 fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Section> {
     match kind.tab {
-        "themes" => vec![section(
-            "",
-            vec![
-                super::theme_editor_page::open_row(),
-                row(
-                    "import-unbound-theme",
-                    tr("ASTRAL_IMPORT_UNBOUND_THEME"),
-                    "res://ic_mana_download",
-                    ROW_ACTION,
-                ),
-                row(
-                    "theme-schedule",
-                    tr("ASTRAL_THEME_SCHEDULE"),
-                    "res://ic_mana_moon",
-                    ROW_SWITCH,
-                )
-                .subtitle(tr("ASTRAL_THEME_SCHEDULE_SUBTITLE"))
-                .on(flag(state, "theme_schedule")),
-                row(
-                    "theme-follow-system",
-                    tr("ASTRAL_THEME_FOLLOW_SYSTEM"),
-                    "res://ic_mana_mobile_phone",
-                    ROW_SWITCH,
-                )
-                .subtitle(tr("ASTRAL_THEME_FOLLOW_SYSTEM_SUBTITLE"))
-                .on(flag(state, "theme_follow_system")),
-                row(
-                    "theme-follow-sun",
-                    tr("ASTRAL_THEME_FOLLOW_SUN"),
-                    "res://ic_mana_theme_light",
-                    ROW_SWITCH,
-                )
-                .subtitle(tr("ASTRAL_THEME_FOLLOW_SUN_SUBTITLE"))
-                .on(flag(state, "theme_follow_sun")),
-            ],
-        )],
+        "themes" => vec![section("", theme_rows(state))],
         "emoji" => vec![section(
             "",
             vec![
@@ -2236,7 +2254,7 @@ fn ask_to_uninstall(pack: &str, identifier: &str) {
     let name = array(&pack_state(), kind.list)
         .iter()
         .find(|entry| string(entry, "id") == identifier)
-        .map(|entry| string(entry, "name"))
+        .map(listing_texts::name)
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| identifier.to_owned());
 
@@ -2309,6 +2327,13 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
             );
             None
         }
+        "switch.liquid-glass" => {
+            host(
+                "setLiquidGlass",
+                &json!([!flag(&pack_state(), "liquid_glass")]),
+            );
+            None
+        }
         "switch.theme-schedule" => {
             host(
                 "setThemeSchedule",
@@ -2338,7 +2363,7 @@ fn plugin_settings_page(identifier: &str) -> Page {
     let entries = setting_entries(&plugin);
 
     if entries.is_empty() {
-        let mut result = page(&string(&plugin, "name"), Vec::new());
+        let mut result = page(&listing_texts::name(&plugin), Vec::new());
         result.empty = Some(Empty {
             icon: "res://ic_mana_settings".to_owned(),
             body: tr("ASTRAL_NO_PLUGIN_SETTINGS").to_owned(),
@@ -2413,7 +2438,7 @@ fn plugin_settings_page(identifier: &str) -> Page {
         })
         .collect();
     sections.push(section(tr("ASTRAL_MANAGE"), vec![reset_row()]));
-    page(&string(&plugin, "name"), sections)
+    page(&listing_texts::name(&plugin), sections)
 }
 
 #[optimize(size)]
@@ -2436,6 +2461,7 @@ fn pack_state() -> Value {
         "theme_schedule": host("themeSchedule", &json!([])).as_bool().unwrap_or(false),
         "theme_follow_system": host("themeFollowsSystem", &json!([])).as_bool().unwrap_or(false),
         "theme_follow_sun": host("themeFollowsSun", &json!([])).as_bool().unwrap_or(false),
+        "liquid_glass": host("liquidGlass", &json!([])),
     })
 }
 
@@ -2578,6 +2604,30 @@ fn catalog() -> Value {
 }
 
 #[optimize(size)]
+pub(super) fn listing_card(package: &Value, kind: &str) -> Card {
+    package_card(package, kind, false)
+}
+
+/// Every addon on the marketplace this phone can run, by its `kind.identifier`.
+#[optimize(size)]
+pub(super) fn market_listings() -> Vec<(String, Value)> {
+    let packages = catalog();
+    let platform = platform_name();
+    let discord = discord_version();
+
+    MARKET_KINDS
+        .iter()
+        .flat_map(|(kind, _)| {
+            array(&packages, &format!("{kind}s"))
+                .into_iter()
+                .map(move |package| (format!("{kind}.{}", string(&package, "id")), package))
+        })
+        .filter(|(_, package)| crate::plugins::compatible::runs_on(package, platform))
+        .filter(|(_, package)| crate::plugins::compatible::runs_on_discord(package, &discord))
+        .collect()
+}
+
+#[optimize(size)]
 fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
     let shown = compatible(newest.clone());
     let package = shown.as_ref().unwrap_or(newest);
@@ -2610,10 +2660,10 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
 
     Card {
         key: format!("{kind}.{identifier}"),
-        title: string(package, "name"),
+        title: listing_texts::name(package),
         authors: author_names(package),
         avatars: author_avatars(package),
-        description: string(package, "description"),
+        description: listing_texts::description(package),
         version: match &status {
             Some(InstallStatus::Failed { reason }) => failure_text(reason),
             _ => package_meta(package, &identifier),
@@ -2626,6 +2676,7 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         } else {
             String::new()
         },
+        opens: true,
         ..Card::default()
     }
 }
@@ -2751,9 +2802,9 @@ fn relevant(list: Vec<Value>, search: &str) -> Vec<Value> {
             );
             (
                 [
-                    string(package, "name"),
+                    listing_texts::name(package),
                     id,
-                    string(package, "description"),
+                    listing_texts::searchable(package),
                     author_names(package),
                 ],
                 popularity,
@@ -3126,7 +3177,10 @@ fn notify_revoked(plugin: &Value) {
     host(
         "notify",
         &json!([
-            tr_with("ASTRAL_PLUGIN_REVOKED", &[("name", string(plugin, "name"))]),
+            tr_with(
+                "ASTRAL_PLUGIN_REVOKED",
+                &[("name", listing_texts::name(plugin))]
+            ),
             reason
         ]),
     );
@@ -3196,7 +3250,7 @@ fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
         .map(|update| {
             format!(
                 "• {}: {}",
-                string(&update.package, "name"),
+                listing_texts::name(&update.package),
                 permission_names(&update.added)
             )
         })
@@ -3398,7 +3452,7 @@ fn ask_update_consent(
         .map(|permission| format!("• {}", permission_description(permission).0))
         .collect();
     let spec = json!({
-        "title": tr_with("ASTRAL_UPDATE_PERMISSIONS_TITLE", &[("name", string(package, "name"))]),
+        "title": tr_with("ASTRAL_UPDATE_PERMISSIONS_TITLE", &[("name", listing_texts::name(package))]),
         "message": format!("{}\n\n{}", tr("ASTRAL_UPDATE_PERMISSIONS_MESSAGE"), listed.join("\n")),
         "image": "",
         "confirm": tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW"),
@@ -3422,7 +3476,7 @@ fn ask_consent(key: &str, changed: &Changed, spec: &Value, ended: InstallEnded) 
 
 #[optimize(size)]
 fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: InstallEnded) {
-    let name = string(package, "name");
+    let name = listing_texts::name(package);
     let kind = key.split_once('.').map_or("plugin", |(kind, _)| kind);
     let signer = crate::plugins::marketplace::package_signer(package).unwrap_or_default();
     let warning =
@@ -3443,7 +3497,7 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: Instal
 fn ask_to_clear_data(identifier: &str, plugin: &Value) {
     let spec = json!({
         "title": tr("ASTRAL_CLEAR_PLUGIN_DATA_TITLE"),
-        "message": tr_with("ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM", &[("plugin", string(plugin, "name"))]),
+        "message": tr_with("ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM", &[("plugin", listing_texts::name(plugin))]),
         "image": "",
         "confirm": tr("ASTRAL_CLEAR_PLUGIN_DATA_ACTION"),
         "cancel": tr("ASTRAL_LINK_CANCEL"),
@@ -3612,8 +3666,8 @@ pub fn link_package(kind: &str, identifier: &str) -> Option<LinkedPackage> {
     .collect::<Vec<_>>()
     .join(" · ");
     Some(LinkedPackage {
-        name: string(&package, "name"),
-        description: string(&package, "description"),
+        name: listing_texts::name(&package),
+        description: listing_texts::description(&package),
         icon: if kind == "plugin" {
             mana_asset(&string(&package, "icon"))
         } else {
@@ -4009,6 +4063,10 @@ pub fn model(route: &str) -> Page {
         return super::review_page::model(target);
     }
 
+    if let Some(target) = route.strip_prefix(super::listing_page::ROUTE) {
+        return super::listing_page::model(target);
+    }
+
     fixed_page(route).map_or_else(|| page("astral", Vec::new()), |build| build())
 }
 
@@ -4096,6 +4154,14 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if let Some(target) = route.strip_prefix(super::review_page::ROUTE) {
         return super::review_page::action(target, key, &changed);
+    }
+
+    if let Some(target) = route.strip_prefix(super::listing_page::ROUTE) {
+        return super::listing_page::action(target, key, changed);
+    }
+
+    if let Some(target) = key.strip_prefix(super::listing_page::OPEN) {
+        return Some(format!("{}{target}", super::listing_page::ROUTE));
     }
 
     if route == super::reported_reviews_page::ROUTE {

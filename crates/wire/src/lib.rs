@@ -32,6 +32,7 @@ pub mod index;
 pub mod insert;
 pub mod kind_defaults;
 pub mod labels;
+pub mod loops;
 pub mod media;
 pub mod media_save;
 pub mod mentions;

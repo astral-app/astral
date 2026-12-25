@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Yksityisviestit"
+DIRECT_MESSAGES_SUBTITLE = "Värisee myös jokaisesta uudesta yksityis- tai ryhmäviestistä."
+OPEN_CHANNEL = "Avoimella kanavalla"
+OPEN_CHANNEL_SUBTITLE = "Värisee myös katsomasi kanavan viesteistä."
+STRENGTH = "Voimakkuus"
+STRENGTH_HEAVY = "Voimakas"
+STRENGTH_LIGHT = "Kevyt"
+STRENGTH_MEDIUM = "Keskitaso"

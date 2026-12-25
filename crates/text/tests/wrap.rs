@@ -1,5 +1,5 @@
 use astral_text::{
-    Emoji, Label, Line, Picture, PieceKind, Run, Shaper, measured, wrap, wrap_aligned,
+    Emoji, Label, Line, Picture, PieceKind, Run, Shaper, css_font_in, measured, wrap, wrap_aligned,
 };
 
 fn ten_per_character(text: &str, _run: &Run) -> f64 {
@@ -115,6 +115,7 @@ fn keeps_runs_apart_and_honours_newlines() {
         weight: Some(700.0),
         ..Run::plain("b")
     };
+
     let lines = wrap(
         &label_of(vec![Run::plain("a "), bold, Run::plain("\nc")], None),
         200.0,
@@ -137,10 +138,12 @@ fn indents_the_first_line_and_grows_a_line_with_its_picture() {
         image: Some(Picture { size: Some(48.0) }),
         ..Run::plain("")
     };
+
     let label = Label {
         indent: 30.0,
         ..label_of(vec![Run::plain("one "), picture, Run::plain(" two")], None)
     };
+
     let lines = wrap(&label, 100.0, &mut ten_per_character);
     let shapes: Vec<(f64, f64)> = lines
         .iter()
@@ -166,6 +169,7 @@ fn keeps_the_parts_of_a_tag_chip_on_one_line() {
         advance: Some(4.0),
         ..Run::plain("")
     };
+
     let lines = wrap(
         &label_of(
             vec![Run::plain("name "), spacer(), Run::plain("TAG"), spacer()],
@@ -260,6 +264,21 @@ fn measures_everything_in_a_font_pack_through_the_fallback() {
             .all(|(_, font)| font.contains("\"astral-font-pack\", ")),
         "{asked:?}"
     );
+}
+
+#[test]
+fn code_draws_in_the_packs_code_face_and_never_its_text_face() {
+    let label = label_of(vec![Run::plain("let")], None);
+
+    let code = Run {
+        monospace: true,
+        ..Run::plain("let")
+    };
+
+    let font = css_font_in(&label, &code, Some("pack"));
+
+    assert!(font.contains("\"pack-code\", 'Source Code Pro'"), "{font}");
+    assert!(!font.contains("\"pack\""), "{font}");
 }
 
 #[test]

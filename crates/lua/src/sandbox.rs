@@ -129,6 +129,12 @@ fn budget_hook(lua: &Lua, budget: Rc<Budget>) -> Hook {
             return Ok(Flow::Continue);
         }
 
+        if event == HookEvent::Error {
+            crate::debugger::on_error(lua);
+
+            return Ok(Flow::Continue);
+        }
+
         if crate::instrument::measuring() {
             let heap_bytes = lua.memory();
             crate::instrument::on_count(lua, heap_bytes, instrument_clock_ms());

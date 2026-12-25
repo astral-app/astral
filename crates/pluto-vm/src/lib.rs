@@ -43,13 +43,15 @@ pub use dump::dump;
 pub use load::{Interner, Proto, load};
 pub use marks::Marks;
 pub use shared::{ProtoRef, SharedCode};
+pub use stringlib::values_in_format;
 pub use table::{Table, hash_bytes};
 pub use text::Str;
 pub use trace::{HeldTables, Trace, TracedFrame, TracedLocal};
 pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};
 
 pub use vm::{
-    Error, FrameInfo, HookEvent, HookFn, HookMask, Pausable, ReplacedHook, Vm, chunk_id, display,
+    Error, Failing, FrameInfo, HookEvent, HookFn, HookMask, Pausable, ReplacedHook, Vm, chunk_id,
+    display,
 };
 
 impl Vm {

@@ -97,7 +97,7 @@ local fn request_profile()
 		end
 		profile_retry_attempt = 0
 		last_profile_refresh = astral.time.now_ms()
-		astral.ui.refresh()
+		astral.ui.refresh({ user = astral.discord.me() })
 	end)
 end
 

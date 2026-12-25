@@ -299,11 +299,21 @@ fn picked_video(slot: &str) -> Value {
         return value(Value::Null);
     };
 
-    optional_text(super::picked_media::video_url(index))
+    let url = super::picked_media::video_url(index, |url, source| {
+        host::request(Request::FindPickedVideo { url, source });
+    });
+
+    optional_text(url)
 }
 
 pub fn picked_media_fetched(entries: &str) {
     if super::picked_media::fetched(entries) {
+        refresh_decorations();
+    }
+}
+
+pub fn picked_video_found(url: &str, file: Option<&str>) {
+    if super::picked_media::found(url, file) {
         refresh_decorations();
     }
 }

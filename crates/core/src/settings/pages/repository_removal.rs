@@ -7,6 +7,7 @@ use super::{
     uninstall_plugin,
 };
 
+use crate::plugins::listing_texts;
 use crate::plugins::repositories::{self, Repository};
 use crate::plugins::signers;
 use crate::support::translations::{tr, tr_with};
@@ -48,7 +49,7 @@ fn dependent_looks(remaining: &[Repository], key: &str) -> Vec<Look> {
                 .map(move |entry| Look {
                     folder: format!("{kind}s"),
                     identifier: string(&entry, "id"),
-                    name: string(&entry, "name"),
+                    name: listing_texts::name(&entry),
                 })
         })
         .filter(|look| {
@@ -151,7 +152,7 @@ pub fn ask(url: &str) {
     let remaining = repositories::removed(trusted, url);
     let affected: Vec<String> = dependent_plugins(&remaining, &repository.key)
         .iter()
-        .map(|plugin| string(plugin, "name"))
+        .map(listing_texts::name)
         .collect();
     let looks: Vec<String> = dependent_looks(&remaining, &repository.key)
         .into_iter()

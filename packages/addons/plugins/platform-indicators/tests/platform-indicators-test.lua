@@ -1,6 +1,6 @@
 local decorator, gateway, relabel
 local inserts = {}
-local values, refreshes = {}, 0
+local values, redraws = {}, {}
 astral = {
 	cache = {
 		lru = fn()
@@ -56,8 +56,8 @@ astral = {
 		insert = fn(selector, func)
 			inserts[#inserts + 1] = { selector = selector, build = func }
 		end,
-		refresh = fn()
-			refreshes += 1
+		refresh = fn(target)
+			redraws[#redraws + 1] = target?.user or "everything"
 		end,
 	},
 	Event = { Gateway = "gateway" },
@@ -103,6 +103,18 @@ assert(decorator({ user_id = "2" }).text == "• PLATFORM_VR")
 assert(decorator({ user_id = "9" }).text == "• PLATFORM_MOBILE")
 gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "1" }, client_status = { mobile = "online" } } })
 assert(decorator({ user_id = "1" }).text == "• PLATFORM_MOBILE")
+assert(table.concat(redraws, " ") == "everything everything 1")
+for index = 1, 20 do
+	gateway({
+		type = astral.DispatchType.PresenceUpdate,
+		data = { user = { id = "1" }, client_status = { mobile = "online" }, activities = { { name = $"song {index}" } } },
+	})
+end
+assert(#redraws == 3, "a song change redraws nobody")
+gateway({ type = astral.DispatchType.SessionsReplace, data = { { client_info = { client = "mobile" }, status = "idle" } } })
+assert(#redraws == 3, "the same own sessions redraw nobody")
+gateway({ type = astral.DispatchType.SessionsReplace, data = { { client_info = { client = "mobile" }, status = "dnd" } } })
+assert(#redraws == 4 and redraws[4] == "9")
 local member = inserts[2].build({ key = "1" })
 assert(#member == 1 and member[1].icon == "assets/mobile.png" and member[1].color == 0xFF23A55A)
 assert(inserts[2].build({ key = "nobody" }) == nil)

@@ -37,6 +37,7 @@ pub fn source(message: &str, place: usize) -> String {
 
 /// Everything in a message that opens in the viewer, in the order the chat shows it.
 pub fn viewable(message: &Message, revealed: &BTreeSet<String>) -> Vec<Seen> {
+    let parts = message.part_pictures();
     let shared = message
         .images
         .iter()
@@ -45,6 +46,11 @@ pub fn viewable(message: &Message, revealed: &BTreeSet<String>) -> Vec<Seen> {
 
     shared
         .chain(message.embeds.iter().flat_map(Embed::opened))
+        .chain(
+            parts
+                .iter()
+                .map(|item| (&item.picture, item.is_video, false)),
+        )
         .enumerate()
         .filter(|(place, (picture, ..))| {
             !picture.spoiler || revealed.contains(&format!("{}:{place}", message.id))

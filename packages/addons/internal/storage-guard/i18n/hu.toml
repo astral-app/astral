@@ -1,0 +1,3 @@
+TITLE = "Majdnem megtelt a tárhely"
+LOW = "Már csak {free} maradt. Az astral szünetelteti a gyorsítótárait, amíg helyet nem szabadítasz fel."
+FAILED = "Az astral nem tudta menteni ezt: {file}, mert megtelt az eszköz tárhelye. Szabadíts fel helyet a beállításaid megőrzéséhez."

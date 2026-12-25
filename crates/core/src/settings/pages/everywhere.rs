@@ -13,6 +13,7 @@ use crate::app::recovery::Reason;
 use crate::lua::host::intents::{self, BuiltIn};
 use crate::lua::host::keys::{self, KeyCommand};
 use crate::plugins::bundles::is_part;
+use crate::plugins::listing_texts;
 use crate::settings::model::{Page, Row};
 use crate::support::translations::tr;
 
@@ -115,9 +116,9 @@ fn addon_candidates(installed: &[Value]) -> Vec<Candidate> {
         .cloned()
         .map(|plugin| Candidate {
             group: Group::Addons,
-            name: string(&plugin, "name"),
+            name: listing_texts::name(&plugin),
             id: string(&plugin, "id"),
-            description: string(&plugin, "description"),
+            description: listing_texts::searchable(&plugin),
             build: Box::new(move || {
                 let route = if plugin_enabled(&plugin) && has_plugin_settings(&plugin) {
                     PLUGIN_SETTINGS_ROUTE
@@ -127,9 +128,9 @@ fn addon_candidates(installed: &[Value]) -> Vec<Candidate> {
 
                 opening(
                     &format!("{route}{}", string(&plugin, "id")),
-                    &string(&plugin, "name"),
+                    &listing_texts::name(&plugin),
                     &plugin_icon(&plugin),
-                    &string(&plugin, "description"),
+                    &listing_texts::description(&plugin),
                 )
             }),
         });
@@ -141,7 +142,7 @@ fn addon_candidates(installed: &[Value]) -> Vec<Candidate> {
             .into_iter()
             .filter(|pack| !is_part(pack))
             .map(move |pack| {
-                let name = string(&pack, "name");
+                let name = listing_texts::name(&pack);
 
                 Candidate {
                     group: Group::Addons,
@@ -166,7 +167,7 @@ fn setting_candidates(installed: &[Value]) -> Vec<Candidate> {
         .filter(|plugin| plugin_enabled(plugin))
         .flat_map(|plugin| {
             let identifier = string(plugin, "id");
-            let owner = string(plugin, "name");
+            let owner = listing_texts::name(plugin);
 
             setting_entries(plugin)
                 .into_iter()

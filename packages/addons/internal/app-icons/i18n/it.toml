@@ -1,0 +1,3 @@
+APP_ICON = "Icona dell'app"
+APP_ICON_SUBTITLE = "Cambia l'icona nella schermata Home."
+UNSUPPORTED_SUBTITLE = "Questa installazione non può cambiare icona."

@@ -59,6 +59,16 @@ pub struct Person {
     pub group: Option<Group>,
     pub shade: u8,
     pub roles: Vec<String>,
+    pub doing: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct InVoice {
+    pub id: String,
+    pub muted: bool,
+    pub deafened: bool,
+    pub live: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -215,6 +225,8 @@ pub enum Notice {
     Boost,
     Pin(String),
     Thread(String, String),
+    Poll(String, String, String),
+    Call { missed: bool, minutes: Option<u64> },
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -224,6 +236,7 @@ pub struct Button {
     pub label: String,
     pub style: u8,
     pub url: Option<String>,
+    pub icon: String,
     pub disabled: bool,
 }
 
@@ -231,8 +244,13 @@ pub struct Button {
 #[serde(default)]
 pub struct BotMenu {
     pub id: String,
+    pub kind: u64,
     pub placeholder: String,
     pub options: Vec<ChoiceOption>,
+    pub picked: Vec<String>,
+    pub least: usize,
+    pub most: usize,
+    pub disabled: bool,
 }
 
 /// One row of what a bot lets people press.
@@ -241,6 +259,156 @@ pub struct BotMenu {
 pub struct ControlRow {
     pub buttons: Vec<Button>,
     pub menu: Option<BotMenu>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct PollAnswer {
+    pub id: u64,
+    pub text: String,
+    pub icon: String,
+    pub votes: u64,
+    pub percent: u64,
+    pub voted: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Poll {
+    pub question: String,
+    pub answers: Vec<PollAnswer>,
+    pub takes_several: bool,
+    pub ends_ms: i64,
+    pub is_closed: bool,
+}
+
+impl Poll {
+    pub fn votes(&self) -> u64 {
+        self.answers.iter().map(|answer| answer.votes).sum()
+    }
+
+    pub fn is_answered(&self) -> bool {
+        self.answers.iter().any(|answer| answer.voted)
+    }
+
+    /// Whether nobody got more votes than this answer.
+    pub fn leads(&self, answer: &PollAnswer) -> bool {
+        answer.votes > 0 && self.answers.iter().all(|other| other.votes <= answer.votes)
+    }
+}
+
+/// What the phone's owner picked in polls without having voted yet, and whose results they look at.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Polling {
+    pub picked: BTreeMap<String, Vec<u64>>,
+    pub peeked: BTreeSet<String>,
+}
+
+impl Polling {
+    pub fn is_picked(&self, message: &str, answer: u64) -> bool {
+        self.picked
+            .get(message)
+            .is_some_and(|picked| picked.contains(&answer))
+    }
+
+    pub fn has_picked(&self, message: &str) -> bool {
+        self.picked
+            .get(message)
+            .is_some_and(|picked| !picked.is_empty())
+    }
+
+    pub fn shows_results(&self, message: &str, poll: &Poll) -> bool {
+        poll.is_closed || poll.is_answered() || self.peeked.contains(message)
+    }
+}
+
+/// A picture or video in one of a bot's galleries.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct MediaItem {
+    pub picture: Picture,
+    pub is_video: bool,
+}
+
+/// What a section shows next to its words.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Beside {
+    Button(Button),
+    Picture(Picture),
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct BotSection {
+    pub texts: Vec<String>,
+    pub beside: Option<Beside>,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Divider {
+    pub is_drawn: bool,
+    pub is_large: bool,
+}
+
+/// A box a bot put other parts in.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct BotContainer {
+    pub color: Option<String>,
+    pub is_spoiler: bool,
+    pub parts: Vec<BotPart>,
+}
+
+/// One of the parts a bot builds a message from.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum BotPart {
+    Controls(ControlRow),
+    Words(String),
+    Section(BotSection),
+    Pictures(Vec<MediaItem>),
+    File(File),
+    Divider(Divider),
+    Container(BotContainer),
+}
+
+impl BotPart {
+    fn rows(&self) -> Vec<ControlRow> {
+        match self {
+            BotPart::Controls(row) => vec![row.clone()],
+            BotPart::Section(BotSection {
+                beside: Some(Beside::Button(button)),
+                ..
+            }) => vec![ControlRow {
+                buttons: vec![button.clone()],
+                menu: None,
+            }],
+            BotPart::Container(container) => {
+                container.parts.iter().flat_map(BotPart::rows).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn pictures(&self) -> Vec<MediaItem> {
+        match self {
+            BotPart::Section(BotSection {
+                beside: Some(Beside::Picture(picture)),
+                ..
+            }) => vec![MediaItem {
+                picture: picture.clone(),
+                is_video: false,
+            }],
+            BotPart::Pictures(items) => items.clone(),
+            BotPart::Container(container) => {
+                container.parts.iter().flat_map(BotPart::pictures).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// The command a bot answered.
@@ -297,7 +465,7 @@ pub struct Message {
     pub thinking: bool,
     pub whispered: bool,
     pub used: Option<Used>,
-    pub controls: Vec<ControlRow>,
+    pub parts: Vec<BotPart>,
     pub author: String,
     pub edited: bool,
     pub joined: bool,
@@ -310,6 +478,7 @@ pub struct Message {
     pub videos: Vec<Picture>,
     pub files: Vec<File>,
     pub voice: Option<Voice>,
+    pub poll: Option<Poll>,
     pub embeds: Vec<Embed>,
     pub stickers: Vec<Sticker>,
     pub reactions: Vec<Reaction>,
@@ -363,6 +532,22 @@ impl Embed {
 }
 
 impl Message {
+    /// Every row of buttons and menus of the message, those inside boxes too.
+    pub fn controls(&self) -> Vec<ControlRow> {
+        self.parts.iter().flat_map(BotPart::rows).collect()
+    }
+
+    /// How many pictures come before those in the parts of the message.
+    pub fn first_part_picture(&self) -> usize {
+        let carded = self.embeds.iter().map(|embed| embed.opened().len());
+
+        self.images.len() + self.videos.len() + carded.sum::<usize>()
+    }
+
+    pub fn part_pictures(&self) -> Vec<MediaItem> {
+        self.parts.iter().flat_map(BotPart::pictures).collect()
+    }
+
     pub fn quoted(&self) -> Reply {
         Reply {
             of: self.id.clone(),
@@ -380,6 +565,8 @@ impl Message {
             || !self.files.is_empty()
             || self.voice.is_some()
             || !self.embeds.is_empty()
+            || !self.parts.is_empty()
+            || self.poll.is_some()
     }
 
     pub fn is_only_media(&self) -> bool {
@@ -400,7 +587,6 @@ impl Message {
             && self.content.is_empty()
             && !self.has_media()
             && !self.thinking
-            && self.controls.is_empty()
             && self.stickers.is_empty()
     }
 }
@@ -419,6 +605,8 @@ pub struct Snapshot {
     pub directs: Vec<Direct>,
     pub contacts: BTreeMap<String, Person>,
     pub friends: Vec<Friend>,
+    pub requests: Vec<Friend>,
+    pub voices: BTreeMap<String, Vec<InVoice>>,
     pub statuses: BTreeMap<String, String>,
 }
 
@@ -508,6 +696,7 @@ pub struct View {
     pub managing: Managing,
     pub collapsed: BTreeSet<String>,
     pub revealed: BTreeSet<String>,
+    pub polling: Polling,
     pub playing: Option<Playing>,
     pub viewing: Option<Viewing>,
     pub screen: (f64, f64),
@@ -534,6 +723,8 @@ pub struct View {
     pub name_draft: Option<String>,
     pub server_muted: bool,
     pub voice_mode: Option<String>,
+    pub call: Option<Calling>,
+    pub incoming: Option<String>,
     pub choice: Option<Choice>,
     pub bot_form: Option<BotForm>,
     pub answers: Vec<(String, String)>,
@@ -551,6 +742,19 @@ pub struct View {
     pub sent: Vec<Sent>,
 }
 
+/// A call on the screen, as a page or in the small floating window.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Calling {
+    pub channel: String,
+    pub is_page: bool,
+    pub is_joined: bool,
+    pub is_muted: bool,
+    pub is_deafened: bool,
+    pub speaking: Vec<String>,
+    pub ringing: Vec<String>,
+}
+
 #[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Choice {
@@ -558,6 +762,8 @@ pub struct Choice {
     pub detail: String,
     pub options: Vec<ChoiceOption>,
     pub chosen: String,
+    pub picked: Vec<String>,
+    pub submits: Option<bool>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -566,6 +772,7 @@ pub struct ChoiceOption {
     pub id: String,
     pub name: String,
     pub icon: String,
+    pub detail: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

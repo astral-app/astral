@@ -6,6 +6,8 @@ use crate::ink;
 use crate::node::Prop;
 use crate::node::{Node, node};
 use crate::notices;
+use crate::parts;
+use crate::polls;
 
 use crate::snapshot::{
     Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag, Sticker,
@@ -308,7 +310,7 @@ pub fn alt_badge() -> Node {
         .with(label("ALT", 12.0, 500, 16.0, ink::WHITE))
 }
 
-fn media(image: &Picture, opens: &str, width: f64, height: f64, radius: f64) -> Node {
+pub fn media(image: &Picture, opens: &str, width: f64, height: f64, radius: f64) -> Node {
     let (shown_width, shown_height) = fitted(image, width, height);
 
     framed(shown_width, shown_height, radius)
@@ -323,7 +325,7 @@ fn media(image: &Picture, opens: &str, width: f64, height: f64, radius: f64) -> 
         .maybe(image.described.then(alt_badge))
 }
 
-fn file(name: &str) -> Node {
+pub fn file(name: &str) -> Node {
     node("view")
         .set("direction", "row")
         .set("align", "center")
@@ -970,9 +972,15 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
         .into_iter()
         .chain(voice::bubble(message, writing))
         .chain(message.files.iter().map(|shared| file(&shared.name)))
+        .chain(
+            message
+                .poll
+                .as_ref()
+                .map(|poll| polls::card(&message.id, poll, writing)),
+        )
         .chain(embeds(message, writing))
         .chain(message.stickers.iter().map(sticker))
-        .chain(bots::controls(message))
+        .chain(parts::drawn(message, writing))
         .chain(message.whispered.then(|| bots::whisper(&message.id)))
         .collect();
     let reactions = (!message.reactions.is_empty()).then(|| {

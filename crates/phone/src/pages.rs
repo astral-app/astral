@@ -2,6 +2,7 @@ use astral_mirror::{
     Choice, ChoiceOption, FOLLOW, MAIN_PROFILE, NAME_FIELD, SERVER_PROFILE, STATUS_FIELD,
     UNCATEGORIZED,
 };
+
 use serde_json::Value;
 
 use crate::choices::{CHOICE, Question, SHORT_CHOICE, question};
@@ -29,12 +30,14 @@ const CLEAR_DONE: &str = "custom-status-duration-ok";
 pub const CLEAR_ROW: &str = "custom-status-clear-at-row";
 const FROM_ROW: &str = "menu-row-0";
 const HAS_ROW: &str = "menu-row-2";
+
 const DATE_ROWS: [(&str, &str); 4] = [
     ("menu-row-4", "during:"),
     ("menu-row-5", "before:"),
     ("menu-row-6", "after:"),
     ("menu-row-7", "authorType:"),
 ];
+
 const KINDS: [&str; 9] = [
     "image", "video", "link", "file", "embed", "sound", "poll", "sticker", "forward",
 ];
@@ -87,6 +90,7 @@ pub enum Confirm {
 
 const VERIFICATION_URL: &str = "https://astral-api.dylib.dev/linked-roles";
 const EVERYWHERE: [(&str, &str); 2] = [("Favorites", "favorites"), ("Add a Server", "servers.add")];
+
 const CONFIRMS: [(&str, &str, Confirm); 5] = [
     ("server", "Leave Server", Confirm::LeaveServer),
     ("server.channel", "Delete Channel", Confirm::DeleteChannel),
@@ -102,7 +106,9 @@ const CONFIRMS: [(&str, &str, Confirm); 5] = [
         Confirm::ClearBrowserData,
     ),
 ];
+
 const OPENS: [(&str, &str, &str); 1] = [("dm", "Options", "dm.details")];
+
 const PAGES: [(&str, &str, &str); 52] = [
     ("you", "Badge Directory", "badges.directory"),
     ("profile", "Badge Directory", "badges.directory"),
@@ -257,6 +263,7 @@ const PAGES: [(&str, &str, &str); 52] = [
     ("server.channels", "hangout", "server.channel"),
     ("settings.account", "Display Name", "profile.edit"),
 ];
+
 const BADGE_DETAILS: [(&str, &str); 8] = [
     ("Early Verified Bot Developer", "badges.detail.early"),
     ("Account Age", "badges.detail.age"),
@@ -267,8 +274,10 @@ const BADGE_DETAILS: [(&str, &str); 8] = [
     ("Streaming", "badges.detail.streaming"),
     ("Game Time", "badges.detail.games"),
 ];
+
 const BLOCKED: &str = "settings.blocked";
 const SHOW_BLOCKED: &str = "settings.blocked.show";
+
 const SERVER_TEMPLATES: [&str; 7] = [
     "Create My Own",
     "Gaming",
@@ -278,6 +287,7 @@ const SERVER_TEMPLATES: [&str; 7] = [
     "Artists & Creators",
     "Local Community",
 ];
+
 const BACKS: [(&str, &str); 5] = [
     ("invite.roles", "Done"),
     ("server.automod.exempt.roles", "Done"),
@@ -288,11 +298,13 @@ const BACKS: [(&str, &str); 5] = [
         "channel-permissions-tabs:segment:0",
     ),
 ];
+
 const OUTSIDE: [(&str, &str, &str); 1] = [(
     "server.report",
     "report-link",
     "https://discord.com/guidelines",
 )];
+
 const AUTOMOD_RULES: [&str; 5] = [
     "server.automod.rule",
     "server.automod.spam",
@@ -300,6 +312,7 @@ const AUTOMOD_RULES: [&str; 5] = [
     "server.automod.profile",
     "server.automod.keywords",
 ];
+
 const TEMPLATE_CARDS: [&str; 3] = ["Just to hangout, ", "For gaming, ", "For hobbies, "];
 const COMMUNITY_SERVER: (&str, &str) = ("Community Server", "People with an invite link can join.");
 
@@ -433,6 +446,7 @@ fn move_option(name: &str) -> ChoiceOption {
         id: name.to_owned(),
         name: name.to_owned(),
         icon: String::new(),
+        detail: String::new(),
     }
 }
 
@@ -459,6 +473,7 @@ fn reorder_row(pressed: &Pressed<'_>) -> Option<Errand> {
         detail: String::new(),
         options: moves.into_iter().flatten().map(move_option).collect(),
         chosen: String::new(),
+        ..Choice::default()
     }))
 }
 

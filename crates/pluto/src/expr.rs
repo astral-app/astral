@@ -628,7 +628,7 @@ impl Parser<'_> {
                     self.recfield(cc, for_class)
                 }
             }
-            t if t == ch(b'[') => self.recfield(cc, for_class),
+            t if t == ch(b'[') && self.lookahead() != TK_FOR => self.recfield(cc, for_class),
             TK_FUNCTION => {
                 if self.lookahead() == ch(b'(') {
                     self.listfield(cc)
@@ -714,6 +714,7 @@ impl Parser<'_> {
         let mut curlys = 0;
 
         while self.t.token != TK_EOS {
+            self.skip_list();
             let token = self.t.token;
 
             if token == ch(b'(') {
@@ -1091,6 +1092,7 @@ impl Parser<'_> {
         let mut curlys = 0;
 
         while self.t.token != TK_EOS {
+            self.skip_list();
             let token = self.t.token;
 
             if token == ch(b'(') {
@@ -1372,7 +1374,10 @@ impl Parser<'_> {
             return Ok(());
         }
 
-        if v.k.is_indexed() && self.is_assignment() && flags & E_TARGET != 0 {
+        if (v.k.is_indexed() || self.appended.is_some())
+            && self.is_assignment()
+            && flags & E_TARGET != 0
+        {
             self.skipped_assignment = missing;
             return Ok(());
         }
@@ -1828,6 +1833,12 @@ impl Parser<'_> {
                 t if t == ch(b'.') => {
                     let hint = prop.as_deref_mut().map(|prop| &mut prop.h[0]);
                     self.fieldsel(v, hint)?;
+                }
+                t if t == ch(b'[') && flags & E_TARGET != 0 && self.lookahead() == ch(b']') => {
+                    self.next();
+                    self.next();
+                    self.appended = Some(self.exp2anyreg(v)?);
+                    return Ok(missing);
                 }
                 t if t == ch(b'[') => {
                     self.exp2anyregup(v)?;
@@ -2365,6 +2376,15 @@ impl Parser<'_> {
                 let pc = self.code_abc_k(OP_VARARG, 0, numparams, 1, 0)?;
                 *v = ExpDesc::new(ExpKind::Vararg, pc);
                 self.next();
+            }
+            t if t == ch(b'[') && self.lookahead() == TK_FOR => {
+                set_prop(self, &mut prop, ValType::Table);
+                self.list_expression(v)?;
+                let token = self.t.token;
+
+                if !(token == ch(b':') || token == ch(b'.') || token == TK_PIPE) {
+                    return Ok(());
+                }
             }
             t if t == ch(b'{') => {
                 if let Some(prop) = prop.as_deref_mut() {

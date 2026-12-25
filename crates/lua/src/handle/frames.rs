@@ -123,6 +123,25 @@ impl Lua {
         Some(text_of(&name))
     }
 
+    /// Pops a value into the frame's local `slot`.
+    pub fn set_local(&mut self, frame: CallFrame, slot: c_int) -> bool {
+        let (CallFrame::Plugin(level), 1..) = (frame, slot) else {
+            return false;
+        };
+
+        let value = self.state_mut().pop();
+
+        self.vm().set_frame_local(level, count_of(slot), value)
+    }
+
+    /// Pushes the error that was raised last, and gives the source of what catches it.
+    pub(crate) fn push_failing(&mut self) -> Option<Option<Str>> {
+        let failing = self.vm().failing()?.clone();
+        self.push(failing.error);
+
+        Some(failing.caught_in)
+    }
+
     /// Pushes upvalue `slot` of the function at `function` and returns its name, or pushes
     /// nothing and returns `None`.
     pub fn get_upvalue(&mut self, function: c_int, slot: c_int) -> Option<String> {

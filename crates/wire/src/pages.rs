@@ -20,6 +20,7 @@ mod card;
 mod empty;
 mod header;
 mod hero;
+mod pictures;
 mod toolbar;
 
 use buttons::{Size, Variant};
@@ -288,6 +289,8 @@ pub struct AstralCardSpec {
     pub tag_variant: c_int,
     /// A brand tag before the version, such as Unsigned for a development copy.
     pub badge: *const c_char,
+    /// Whether a tap beside the buttons opens the card, reported as `astral.row.open.<key>`.
+    pub opens: c_int,
 }
 
 #[repr(C)]
@@ -295,6 +298,16 @@ pub struct AstralTileSpec {
     pub key: *const c_char,
     pub title: *const c_char,
     pub icon: *const c_char,
+}
+
+#[repr(C)]
+pub struct AstralPictureSpec {
+    pub source: *const c_char,
+    pub title: *const c_char,
+    /// The fill of a picture without a source.
+    pub color: u32,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[repr(C)]
@@ -319,6 +332,8 @@ pub struct AstralPageSpec {
     pub empty_brand: c_int,
     /// A plugin page's header: icon, name, version, authors and description.
     pub header: *const AstralCardSpec,
+    pub pictures: *const AstralPictureSpec,
+    pub picture_count: usize,
 }
 
 fn text(pointer: *const c_char) -> Option<Vec<u8>> {
@@ -428,6 +443,7 @@ struct Card {
     tag: Vec<u8>,
     tag_variant: TagVariant,
     badge: Vec<u8>,
+    opens: bool,
 }
 
 /// Unbound's addon tag variants: a muted label, a brand-coloured label, or a red pill with a white label.
@@ -457,6 +473,7 @@ struct PageSpec {
     cards: Vec<Card>,
     empty: Option<empty::Empty>,
     header: Option<Card>,
+    pictures: Vec<pictures::Picture>,
 }
 
 const PLAIN_SEPARATOR: [f32; 4] = [12.0, 0.0, 0.0, 0.0];
@@ -534,6 +551,7 @@ fn page_of(spec: &AstralPageSpec) -> PageSpec {
         title: text_or_empty(spec.title),
         hero: hero::hero_of(spec),
         tiles: hero::tiles_of(spec),
+        pictures: pictures::pictures_of(spec),
         empty: empty::empty_of(spec),
         sections: list(spec.sections, spec.count)
             .iter()
@@ -578,6 +596,7 @@ fn card_of(card: &AstralCardSpec) -> Card {
         tag: text_or_empty(card.tag),
         tag_variant: TagVariant::of(card.tag_variant),
         badge: text_or_empty(card.badge),
+        opens: card.opens != 0,
     }
 }
 
@@ -2106,7 +2125,15 @@ impl Builder<'_> {
         }
 
         let (background, border) = self.card_surface();
-        let node = self.node(b"view", 9);
+        let node = self.node(b"view", if card.opens { 11 } else { 9 });
+
+        if card.opens {
+            let identifier = [b"astral.row.open.".as_slice(), &card.key].concat();
+            self.out
+                .prop_string(properties.accessibility_id, &identifier);
+            self.events(properties.on, b"press");
+        }
+
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_number(properties.gap, 6.0);
         self.out.prop_quad(properties.padding, [16.0; 4]);
@@ -2193,6 +2220,14 @@ impl Builder<'_> {
             sections.push(self.reuse_or_build(signature("header", header), |builder| {
                 builder.plugin_header(header)
             }));
+        }
+
+        if !page.pictures.is_empty() {
+            sections.push(
+                self.reuse_or_build(signature("pictures", &page.pictures), |builder| {
+                    builder.picture_strip(&page.pictures)
+                }),
+            );
         }
 
         if let Some(toolbar) = &page.toolbar

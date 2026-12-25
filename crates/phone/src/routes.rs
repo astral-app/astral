@@ -15,6 +15,15 @@ pub enum Motion {
     Grow,
 }
 
+/// What someone pressed in a poll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PollTap {
+    Answer(u64),
+    Results,
+    Vote,
+    Remove,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Screen {
     pub route: &'static str,
@@ -364,6 +373,21 @@ pub enum Touch {
     Hold,
 }
 
+/// What a button of a call does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallPress {
+    Friend,
+    Join,
+    Leave,
+    Mute,
+    Deafen,
+    Minimize,
+    Chat,
+    Expand,
+    Accept,
+    Decline,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     Back,
@@ -379,6 +403,9 @@ pub enum Act {
     Peer,
     Greet,
     Notice(String),
+    Call(CallPress),
+    AcceptFriend(String),
+    IgnoreFriend(String),
     Direct(String),
     Menu(String),
     Message(String),
@@ -425,6 +452,7 @@ pub enum Act {
     Myself,
     Latest,
     Uncover(String),
+    Poll(String, PollTap),
     Listen(String),
     ViewMedia(String),
     ViewAvatar,
@@ -591,6 +619,22 @@ fn expressions(pressed: &Pressed<'_>) -> Option<Act> {
     }
 }
 
+fn poll_tap(id: &str) -> Option<(&str, PollTap)> {
+    if let Some(picked) = after(id, astral_mirror::POLL_ANSWER) {
+        let (message, answer) = picked.split_once(':')?;
+
+        return Some((message, PollTap::Answer(answer.parse().ok()?)));
+    }
+
+    [
+        (astral_mirror::POLL_RESULTS, PollTap::Results),
+        (astral_mirror::POLL_PRIMARY, PollTap::Vote),
+        (astral_mirror::POLL_REMOVE, PollTap::Remove),
+    ]
+    .into_iter()
+    .find_map(|(prefix, tap)| Some((after(id, prefix)?, tap)))
+}
+
 fn message(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
     let key = prop(pressed.node, "key");
@@ -624,6 +668,10 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
 
     if let Some(picture) = after(id, astral_mirror::SPOILER) {
         return Some(Act::Uncover(picture.to_owned()));
+    }
+
+    if let Some((message, tap)) = poll_tap(id) {
+        return Some(Act::Poll(message.to_owned(), tap));
     }
 
     if let Some(message) = after(id, astral_mirror::DISMISS) {
@@ -676,6 +724,25 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
     }
 }
 
+fn call(pressed: &Pressed<'_>) -> Option<Act> {
+    let press = match id_of(pressed.node) {
+        "dm.call" | "dm.video" => CallPress::Friend,
+        "prejoin-join" => CallPress::Join,
+        "prejoin-mic" | "call.mute" => CallPress::Mute,
+        "call.deafen" => CallPress::Deafen,
+        "call.leave" => CallPress::Leave,
+        "panel-close" => CallPress::Minimize,
+        "prejoin-chat" | "panel-chat" | "call.chat" => CallPress::Chat,
+        "voice.pip.expand" => CallPress::Expand,
+        "call.accept" => CallPress::Accept,
+        "call.decline" => CallPress::Decline,
+        "panel-invite" | "voice-invite-cta-row" => return Some(Act::Open("invite")),
+        id => return after(id, "tile-pill-").map(|person| Act::Person(person.to_owned())),
+    };
+
+    Some(Act::Call(press))
+}
+
 fn friends(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
 
@@ -715,6 +782,14 @@ fn friends(pressed: &Pressed<'_>) -> Option<Act> {
 
     if prop(pressed.node, "accessibilityLabel") == "Message" && within(pressed, "profile-scroll") {
         return Some(Act::Greet);
+    }
+
+    if let Some(person) = after(id, "inbox.accept:") {
+        return Some(Act::AcceptFriend(person.to_owned()));
+    }
+
+    if let Some(person) = after(id, "inbox.ignore:") {
+        return Some(Act::IgnoreFriend(person.to_owned()));
     }
 
     if let Some(notice) = after(id, "inbox.item:") {
@@ -931,6 +1006,7 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
     }
 
     if let Some(act) = message(pressed)
+        .or_else(|| call(pressed))
         .or_else(|| elsewhere(pressed))
         .or_else(|| friends(pressed))
         .or_else(|| forum(pressed))

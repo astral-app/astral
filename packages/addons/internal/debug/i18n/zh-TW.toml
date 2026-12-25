@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "張貼 astral 的偵錯卡片以取得支援"
+MESSAGE_DESCRIPTION = "在卡片上方新增備註"
+DIAGNOSTICS_DESCRIPTION = "附上包含 astral 記錄、當機紀錄和狀態的 ZIP"
+FAILED = "無法在此裝置上產生偵錯報告。"

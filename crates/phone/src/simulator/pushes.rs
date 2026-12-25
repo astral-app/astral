@@ -8,6 +8,8 @@ use super::Simulator;
 const BACKGROUND: &str = "app.background";
 const FOREGROUND: &str = "app.foreground";
 const NAMED: &str = "message:";
+const CALLED: &str = "call:";
+const INCOMING_CALL: &str = "Incoming Call\u{2026}";
 
 impl Simulator {
     /// Follows whether Discord is on the screen, since only then it needs no notifications.
@@ -36,6 +38,9 @@ impl Simulator {
             }
             Some("MESSAGE_CREATE") if self.in_background && self.client.notifies(data) => {
                 self.push(data);
+            }
+            Some("CALL_CREATE" | "CALL_UPDATE" | "CALL_DELETE") => {
+                self.push_call(data["channel_id"].as_str().unwrap_or_default());
             }
             _ => {}
         }
@@ -71,6 +76,38 @@ impl Simulator {
                 "body": body,
                 "link": format!("discord://-/channels/{guild}/{channel}/{id}"),
                 "sender": avatar_uri(&sender),
+            },
+        }));
+    }
+
+    /// Says who calls while the app is away, for as long as it rings.
+    fn push_call(&mut self, channel: &str) {
+        let caller = self
+            .client
+            .calls
+            .get(channel)
+            .filter(|call| self.in_background && call.ringing.contains(&self.client.me))
+            .and_then(|call| self.client.message(channel, &call.message))
+            .and_then(|message| message["author"]["id"].as_str());
+
+        let Some(caller) = caller else {
+            self.effects.push(json!({
+                "kind": "dismissNotifications", "spec": { "prefix": CALLED, "group": channel },
+            }));
+            return;
+        };
+
+        let caller = self.client.person(caller);
+        self.effects.push(json!({
+            "kind": "notification",
+            "delay": 0,
+            "title": caller.name,
+            "payload": {
+                "id": format!("{CALLED}{channel}"),
+                "group": channel,
+                "body": INCOMING_CALL,
+                "link": format!("discord://-/channels/@me/{channel}"),
+                "sender": avatar_uri(&caller),
             },
         }));
     }

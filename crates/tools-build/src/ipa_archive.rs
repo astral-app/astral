@@ -105,9 +105,13 @@ pub fn entries(path: &Path) -> Result<Vec<String>, String> {
 
 const NATIVE_LIBRARY: &str = ".so";
 const EMBEDDED_PACKAGE: &str = ".apk";
+const RESOURCE_TABLE: &str = "resources.arsc";
 
 fn options(name: &str, mode: u32) -> SimpleFileOptions {
-    let method = if name.ends_with(NATIVE_LIBRARY) || name.ends_with(EMBEDDED_PACKAGE) {
+    let method = if name.ends_with(NATIVE_LIBRARY)
+        || name.ends_with(EMBEDDED_PACKAGE)
+        || name == RESOURCE_TABLE
+    {
         CompressionMethod::Stored
     } else {
         CompressionMethod::Deflated

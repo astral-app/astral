@@ -9,7 +9,6 @@ use jni::objects::{JObject, JValue};
 use crate::runtime::bridge::log;
 use crate::runtime::java;
 
-const GG_SANS: &str = "fonts/ggsans-";
 const FONT_SLANT_UPRIGHT: i32 = 0;
 const FONT_SLANT_ITALIC: i32 = 1;
 
@@ -41,7 +40,7 @@ fn asset_paths(env: &mut Env) -> Result<&'static GlobalRef> {
 fn remember_path(env: &mut Env, chain: &JObject) -> Result<()> {
     let path = java::argument(env, chain, 1)?;
 
-    if !java::text(env, &path)?.starts_with(GG_SANS) {
+    if app::fonts::requested_font(&java::text(env, &path)?).is_none() {
         return Ok(());
     }
 

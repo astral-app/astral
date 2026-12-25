@@ -580,6 +580,83 @@ struct Spec {
     precision: Option<usize>,
 }
 
+/// Reads what follows a `%`, and gives the conversion and where it ends.
+fn read_spec(template: &[u8], mut index: usize) -> Result<(Spec, u8, usize), Error> {
+    let mut flags = String::new();
+
+    while let Some(&flag) = template.get(index).filter(|flag| b"-+ #0".contains(flag)) {
+        flags.push(flag as char);
+        index += 1;
+    }
+
+    let number = |index: &mut usize| {
+        let mut found = None;
+
+        while let Some(&digit) = template.get(*index).filter(|digit| digit.is_ascii_digit()) {
+            found = Some(found.unwrap_or(0usize) * 10 + usize::from(digit - b'0'));
+            *index += 1;
+        }
+
+        found
+    };
+
+    let width = number(&mut index);
+    let mut precision = None;
+
+    if template.get(index) == Some(&b'.') {
+        index += 1;
+        precision = Some(number(&mut index).unwrap_or(0));
+    }
+
+    if width.is_some_and(|width| width > 99) || precision.is_some_and(|precision| precision > 99) {
+        return Err(Error::message(
+            "invalid conversion (width or precision too long)",
+        ));
+    }
+
+    let Some(&conversion) = template.get(index) else {
+        return Err(Error::message("invalid conversion '%' to 'format'"));
+    };
+
+    let spec = Spec {
+        flags,
+        width,
+        precision,
+    };
+
+    Ok((spec, conversion, index + 1))
+}
+
+/// How many values `string.format` needs for a text, or the error that it raises.
+pub fn values_in_format(template: &[u8]) -> Result<usize, String> {
+    let mut index = 0;
+    let mut values = 0;
+
+    while let Some(offset) = memchr::memchr(b'%', &template[index..]) {
+        index += offset + 1;
+
+        if template.get(index) == Some(&b'%') {
+            index += 1;
+            continue;
+        }
+
+        let (_, conversion, end) =
+            read_spec(template, index).map_err(|error| crate::vm::display(&error.value()))?;
+
+        if !b"diucxXoaAeEfFgGqsp".contains(&conversion) {
+            return Err(format!(
+                "invalid conversion '%{}' to 'format'",
+                conversion as char
+            ));
+        }
+
+        values += 1;
+        index = end;
+    }
+
+    Ok(values)
+}
+
 fn pad(text: String, spec: &Spec, numeric: bool) -> String {
     let Some(width) = spec.width else {
         return text;
@@ -749,53 +826,10 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             continue;
         }
 
-        let mut flags = String::new();
-
-        while let Some(&flag) = template.get(index).filter(|flag| b"-+ #0".contains(flag)) {
-            flags.push(flag as char);
-            index += 1;
-        }
-
-        let mut width = None;
-
-        while let Some(&digit) = template.get(index).filter(|digit| digit.is_ascii_digit()) {
-            width = Some(width.unwrap_or(0) * 10 + usize::from(digit - b'0'));
-            index += 1;
-        }
-
-        let mut precision = None;
-
-        if template.get(index) == Some(&b'.') {
-            index += 1;
-            precision = Some(0);
-
-            while let Some(&digit) = template.get(index).filter(|digit| digit.is_ascii_digit()) {
-                precision = Some(precision.unwrap_or(0) * 10 + usize::from(digit - b'0'));
-                index += 1;
-            }
-        }
-
-        if width.is_some_and(|width| width > 99)
-            || precision.is_some_and(|precision| precision > 99)
-        {
-            return Err(Error::message(
-                "invalid conversion (width or precision too long)",
-            ));
-        }
-
-        let Some(&conversion) = template.get(index) else {
-            return Err(Error::message("invalid conversion '%' to 'format'"));
-        };
-
-        index += 1;
+        let (spec, conversion, end) = read_spec(&template, index)?;
+        index = end;
 
         vm.charge(FORMAT_STEPS)?;
-
-        let spec = Spec {
-            flags,
-            width,
-            precision,
-        };
 
         if next >= arguments.len() && conversion != b'%' {
             return Err(bad_argument(next, "format", "no value"));
