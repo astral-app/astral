@@ -1464,7 +1464,7 @@ pub unsafe fn astral_lua_name_color(context: *const AstralNameContext, color: *m
 }
 
 const REMEMBERED_TAG_ROWS: usize = 512;
-const DECORATION_CAPACITY: usize = 4;
+const DECORATION_CAPACITY: usize = crate::wire::decorate::MAX_TAGS;
 const FRESH_TAGS: std::time::Duration = std::time::Duration::from_secs(30);
 
 struct TagMemory {
@@ -1770,6 +1770,18 @@ fn collect_tags(
     lua.pop(1);
 }
 
+static FULL_NAME_NOTED: AtomicBool = AtomicBool::new(false);
+
+fn note_full_name() {
+    if !FULL_NAME_NOTED.swap(true, Ordering::Relaxed) {
+        crate::support::log::log(
+            crate::support::log::INFO,
+            "plugin",
+            "A name shows at most eight badges, so some of a plugin's were left out",
+        );
+    }
+}
+
 fn decorate_with_lua(context: &AstralDecorationContext, tags: &mut [AstralTag]) -> usize {
     let message = snowflake(context.message_id);
     let channel = resolve_channel(context.channel_id, &message);
@@ -1796,7 +1808,8 @@ fn decorate_with_lua(context: &AstralDecorationContext, tags: &mut [AstralTag]) 
 
         for (reference, registration) in decorators {
             if count >= tags.len() {
-                break;
+                note_full_name();
+                return count;
             }
 
             if host::boundary::tripped(plugin, reference) {
