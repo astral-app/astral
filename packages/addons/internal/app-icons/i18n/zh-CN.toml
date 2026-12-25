@@ -1,0 +1,3 @@
+APP_ICON = "应用图标"
+APP_ICON_SUBTITLE = "更改主屏幕上的图标。"
+UNSUPPORTED_SUBTITLE = "此安装无法切换图标。"

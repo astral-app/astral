@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Pubblica la scheda di debug di astral per l'assistenza"
+MESSAGE_DESCRIPTION = "Aggiungi una nota sopra la scheda"
+DIAGNOSTICS_DESCRIPTION = "Allega uno ZIP con log, rapporti dei crash e stato di astral"
+FAILED = "Impossibile creare il rapporto di debug su questo dispositivo."

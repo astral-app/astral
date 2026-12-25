@@ -1,0 +1,3 @@
+APP_ICON = "Ícone do app"
+APP_ICON_SUBTITLE = "Muda o ícone na sua tela inicial."
+UNSUPPORTED_SUBTITLE = "Esta instalação não consegue trocar de ícone."

@@ -1,0 +1,3 @@
+TITLE = "Pohrana je gotovo puna"
+LOW = "Preostalo je samo {free}. astral je zaustavio predmemorije dok ne oslobodiš prostor."
+FAILED = "astral nije mogao spremiti {file} jer na uređaju nema mjesta. Oslobodi prostor da zadržiš postavke."

@@ -1,0 +1,3 @@
+APP_ICON = "Alkalmazásikon"
+APP_ICON_SUBTITLE = "Megváltoztatja az ikont a kezdőképernyőn."
+UNSUPPORTED_SUBTITLE = "Ez a telepítés nem tud ikont váltani."

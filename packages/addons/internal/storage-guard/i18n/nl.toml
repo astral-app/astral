@@ -1,0 +1,3 @@
+TITLE = "Opslag bijna vol"
+LOW = "Nog maar {free} vrij. astral heeft zijn caches gepauzeerd tot je ruimte vrijmaakt."
+FAILED = "astral kon {file} niet opslaan omdat de opslag van het apparaat vol is. Maak ruimte vrij om je instellingen te behouden."

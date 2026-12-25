@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Postet die Debug-Karte von astral für den Support"
+MESSAGE_DESCRIPTION = "Eine Notiz über der Karte hinzufügen"
+DIAGNOSTICS_DESCRIPTION = "Ein ZIP mit Logs, Absturzberichten und Status von astral anhängen"
+FAILED = "Der Debug-Bericht konnte auf diesem Gerät nicht erstellt werden."
