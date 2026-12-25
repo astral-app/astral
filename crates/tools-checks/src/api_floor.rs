@@ -177,7 +177,12 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
 }
 
 pub fn introduced_now() -> Result<BTreeMap<String, ApiVersion>, String> {
-    Ok(introduced(&released_snapshots()?, &current_snapshot()?))
+    let recorded = repo::read(&repo::path(&[crate::introduced::FILE]))?;
+
+    Ok(crate::introduced::no_later_than_recorded(
+        introduced(&released_snapshots()?, &current_snapshot()?),
+        &recorded,
+    ))
 }
 
 fn current_snapshot() -> Result<Snapshot, String> {

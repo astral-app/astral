@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.60.1"
-published = "0.60.1"
-sequence = 92
+version = "0.61.0"
+published = "0.61.0"
+sequence = 94
 
 [compatibility]
 passive = []
@@ -333,7 +333,7 @@ id = "224617799434108928"
 
 [[plugins.previous]]
 version = "0.0.9"
-min_api_version = "0.18.0"
+min_api_version = "0.19.0"
 commit = "886d9865288534e983f3abd84719cab268631b6e"
 folder = "packages/addons/plugins/image-embeds"
 base = "plugins/astral.image-embeds@0.0.9/"
@@ -371,7 +371,7 @@ id = "224617799434108928"
 
 [[plugins.previous]]
 version = "0.0.6"
-min_api_version = "0.18.0"
+min_api_version = "0.19.0"
 commit = "886d9865288534e983f3abd84719cab268631b6e"
 folder = "packages/addons/plugins/music-previews"
 base = "plugins/astral.music-previews@0.0.6/"
@@ -1696,7 +1696,7 @@ id = "224617799434108928"
 
 [[plugins.previous]]
 version = "0.0.6"
-min_api_version = "0.18.0"
+min_api_version = "0.19.0"
 commit = "886d9865288534e983f3abd84719cab268631b6e"
 folder = "packages/addons/plugins/dearrow"
 base = "plugins/astral.dearrow@0.0.6/"
