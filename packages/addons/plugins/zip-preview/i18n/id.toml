@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Tampilkan file di {name}"
+LOADING = "Memuat…"
+LOAD_FAILED = "File ini tidak dapat dimuat."
+NOT_A_ZIP = "File ini bukan arsip ZIP yang bisa dibaca."
+EMPTY_ZIP = "Arsip ini kosong."
+FILE_COUNT = "{count, plural, other {# file}}"

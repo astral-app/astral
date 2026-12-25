@@ -1,0 +1,6 @@
+ATTACHMENTS = "Unisci ai messaggi con allegati"
+BURST = "Unione"
+SPACE = "Unisci con uno spazio"
+SPACE_SUBTITLE = "Invece di andare a capo"
+WINDOW = "Tempo per unire"
+WINDOW_SUBTITLE = "Secondi dopo il tuo ultimo messaggio in cui i nuovi si uniscono ancora a quello"

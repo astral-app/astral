@@ -1,0 +1,6 @@
+SECONDS = "Secondi di attesa"
+SECONDS_SUBTITLE = "Quanto aspetta ogni messaggio prima di essere inviato. Fino ad allora puoi annullare."
+SENDING = "Invio tra {seconds} s"
+UNDO = "Annulla"
+COPIED_INSTEAD = "Il testo non è potuto tornare nella sua chat, quindi è stato copiato."
+FILES_AGAIN = "Allega di nuovo i file. Annulla recupera solo il testo."

@@ -55,6 +55,11 @@ dofile = function(path)
 	end
 	local source = file:read("a")
 	file:close()
+	if path == test then
+		local shows_values
+		source, shows_values = native.with_values(source)
+		load(shows_values, "=assert-values")()
+	end
 	local chunk, problem = load(with_platform(source), "@" .. path)
 	if not chunk then
 		error(problem, 2)

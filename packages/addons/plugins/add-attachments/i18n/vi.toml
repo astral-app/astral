@@ -1,0 +1,7 @@
+ADD = "Thêm tệp đính kèm"
+ATTACHMENTS_ADDED = "Đã thêm tệp đính kèm!"
+LIMIT_REACHED = "Bạn không thể thêm tệp đính kèm vào tin nhắn này nữa."
+NOT_ADDED = "Không thể thêm các tệp đính kèm."
+PICKER_FAILED = "Trình chọn phương tiện gặp lỗi."
+UPLOADING = "Đang tải lên, việc này có thể mất một lúc..."
+UPLOAD_FAILED = "Không thể tải lên một tệp đính kèm."

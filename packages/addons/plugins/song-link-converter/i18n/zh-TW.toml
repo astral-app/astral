@@ -1,0 +1,7 @@
+SERVICE = "用以下服務開啟音樂"
+SERVICE_SUBTITLE = "其他服務的歌曲和專輯連結會在這裡搜尋相同的音樂。"
+SPOTIFY = "Spotify"
+APPLE_MUSIC = "Apple Music"
+YOUTUBE_MUSIC = "YouTube Music"
+DEEZER = "Deezer"
+TIDAL = "Tidal"

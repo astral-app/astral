@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Сегодня в {time}"
+YESTERDAY_AT = "Вчера в {time}"

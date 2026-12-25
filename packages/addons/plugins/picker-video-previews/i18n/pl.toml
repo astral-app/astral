@@ -1,0 +1,4 @@
+DOWNLOADING = "Pobieranie…"
+PLAYBACK = "Odtwarzanie"
+SOUND = "Odtwarzaj dźwięk"
+SOUND_SUBTITLE = "Podglądy są odtwarzane z dźwiękiem zamiast wyciszone."

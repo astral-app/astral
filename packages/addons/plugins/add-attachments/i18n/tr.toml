@@ -1,0 +1,7 @@
+ADD = "Ek ekle"
+ATTACHMENTS_ADDED = "Ek eklendi!"
+LIMIT_REACHED = "Bu mesaja daha fazla ek ekleyemezsin."
+NOT_ADDED = "Ekler eklenemedi."
+PICKER_FAILED = "Medya seçici çalışmadı."
+UPLOADING = "Yükleniyor, bu biraz sürebilir..."
+UPLOAD_FAILED = "Bir ek yüklenemedi."

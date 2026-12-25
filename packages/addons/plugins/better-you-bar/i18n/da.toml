@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Favoritknap"
+SHOW_FAVORITES_SUBTITLE = "En stjerne i Dig-bjælken, der åbner dine favoritkanaler."
+SHOW_SETTINGS = "Indstillingsknap"
+SHOW_SETTINGS_SUBTITLE = "Et tandhjul i Dig-bjælken, der åbner Brugerindstillinger."
+FAVORITES = "Favoritter"
+SETTINGS = "Indstillinger"

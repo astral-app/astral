@@ -1,0 +1,3 @@
+MENTIONS = "Wzmianki"
+SHOW_AT_SYMBOL = "Pokaż znak @"
+SHOW_AT_SYMBOL_SUBTITLE = "Zachowuje @ przed nazwą użytkownika, obok awatara."

@@ -1,0 +1,6 @@
+KEEP_DOT = "Statuspunkt behalten"
+KEEP_DOT_SUBTITLE = "Zeigt zusätzlich zum Ring auch den Punkt von Discord."
+THICKNESS = "Ringdicke"
+THICKNESS_SUBTITLE = "Wie breit der Ring um Avatare ist, in Punkten."
+OFFLINE = "Ring für Offline-Nutzer"
+OFFLINE_SUBTITLE = "Gibt auch Nutzern, die offline oder unsichtbar sind, einen grauen Ring."

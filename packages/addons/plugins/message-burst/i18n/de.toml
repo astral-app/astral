@@ -1,0 +1,6 @@
+ATTACHMENTS = "Mit Nachrichten mit Anhängen zusammenführen"
+BURST = "Zusammenführen"
+SPACE = "Mit einem Leerzeichen verbinden"
+SPACE_SUBTITLE = "Statt mit einem Zeilenumbruch"
+WINDOW = "Zeitfenster"
+WINDOW_SUBTITLE = "Sekunden nach deiner letzten Nachricht, in denen neue noch mit ihr zusammengeführt werden"

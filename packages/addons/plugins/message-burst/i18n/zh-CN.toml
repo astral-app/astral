@@ -1,0 +1,6 @@
+ATTACHMENTS = "与带附件的消息合并"
+BURST = "合并"
+SPACE = "用空格连接"
+SPACE_SUBTITLE = "代替换行"
+WINDOW = "合并时限"
+WINDOW_SUBTITLE = "在你上一条消息之后的多少秒内，新消息仍会与其合并"

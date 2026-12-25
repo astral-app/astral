@@ -59,6 +59,20 @@ Plugins from outside the marketplace stay off and are marked **unsigned**. They 
 
 **Notification Log**, on the astral page, lists the last 100 toasts and notifications that astral and your plugins showed since Discord opened, newest first, with the time and whether each was a toast or a system notification. **Clear Log** empties it.
 
+## Notifications from the Discord App
+
+A sideloaded astral can't receive Discord's push notifications. On iOS 27, the Discord app from the App Store can pass its own on: an automation in Apple's Shortcuts app hands each one to astral, which shows it again so that a tap opens the chat in astral.
+
+This is experimental and off until you turn it on. iOS decides when an automation runs and may skip some, so don't rely on it for anything important. Discord keeps showing its own notification too.
+
+1. Install Discord from the App Store beside astral, sign in to the same account and allow its notifications.
+2. Turn on **Notifications from the Discord App** on the astral page.
+3. In Shortcuts, add an automation that runs when a notification from Discord arrives, and let it run immediately.
+4. Add the action **Show Notification in astral** and fill Title, Subtitle and Message from the notification.
+5. In iOS Settings, turn off banners and sounds for the App Store's Discord if you don't want to see both.
+
+The tap opens the chat only when the notification's title names one chat that this phone knows. Otherwise it opens astral.
+
 ## Pop-up Messages
 
 **Pop-up Messages**, on the astral page, sets where the messages from astral and your addons appear, how long they stay, how many show at once and whether they take the theme's colors. A length set by an addon wins over yours. Messages that find no free place wait for one, up to 16 of them.

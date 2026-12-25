@@ -1,0 +1,4 @@
+EMOJIS = "Masquer les émojis inutilisables"
+EMOJIS_SUBTITLE = "Retire du sélecteur les émojis que vous ne pouvez pas envoyer."
+STICKERS = "Masquer les autocollants inutilisables"
+STICKERS_SUBTITLE = "Retire du sélecteur les autocollants que vous ne pouvez pas envoyer dans ce salon."

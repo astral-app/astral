@@ -1,0 +1,3 @@
+MENTIONS = "मेंशन"
+SHOW_AT_SYMBOL = "@ चिह्न दिखाएं"
+SHOW_AT_SYMBOL_SUBTITLE = "यूज़र के नाम से पहले, अवतार के बगल में @ बनाए रखता है।"

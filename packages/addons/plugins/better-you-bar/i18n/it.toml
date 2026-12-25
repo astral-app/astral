@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Pulsante Preferiti"
+SHOW_FAVORITES_SUBTITLE = "Una stella nella barra Tu che apre i tuoi canali preferiti."
+SHOW_SETTINGS = "Pulsante Impostazioni"
+SHOW_SETTINGS_SUBTITLE = "Un ingranaggio nella barra Tu che apre le Impostazioni utente."
+FAVORITES = "Preferiti"
+SETTINGS = "Impostazioni"

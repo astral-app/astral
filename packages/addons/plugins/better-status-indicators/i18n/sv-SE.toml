@@ -1,0 +1,6 @@
+KEEP_DOT = "Behåll statuspricken"
+KEEP_DOT_SUBTITLE = "Visar Discords prick utöver ringen."
+THICKNESS = "Ringens tjocklek"
+THICKNESS_SUBTITLE = "Hur bred ringen runt avatarer är, i punkter."
+OFFLINE = "Ring för frånkopplade användare"
+OFFLINE_SUBTITLE = "Ger även frånkopplade och osynliga användare en grå ring."

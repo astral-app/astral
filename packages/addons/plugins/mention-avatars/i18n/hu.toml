@@ -1,0 +1,3 @@
+MENTIONS = "Említések"
+SHOW_AT_SYMBOL = "@ jel megjelenítése"
+SHOW_AT_SYMBOL_SUBTITLE = "Megtartja a @ jelet a felhasználó neve előtt, az avatárja mellett."
