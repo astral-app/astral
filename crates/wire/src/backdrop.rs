@@ -9,6 +9,7 @@ use super::insert::InsertMotion;
 use super::out::{AstralWireBuffer, Out};
 use super::patch::read_identifier;
 use super::properties;
+use super::shader::{self, Painting};
 
 use super::theme::wire_background_stops;
 
@@ -32,8 +33,15 @@ struct Backdrop {
     animated: bool,
     opacity: f64,
     living: Vec<LivingLayer>,
+    painting: Option<Painting>,
     living_opacity: f64,
     bodies: BTreeMap<i32, Body>,
+}
+
+impl Backdrop {
+    fn lives(&self) -> bool {
+        !self.living.is_empty() || self.painting.is_some()
+    }
 }
 
 #[derive(Default)]
@@ -50,6 +58,7 @@ struct Body {
 struct Living {
     node: i32,
     layers: Vec<i32>,
+    painted: i32,
     left: bool,
 }
 
@@ -63,6 +72,7 @@ static BACKDROP: Mutex<Backdrop> = Mutex::new(Backdrop {
     animated: false,
     opacity: 1.0,
     living: Vec::new(),
+    painting: None,
     living_opacity: 1.0,
     bodies: BTreeMap::new(),
 });
@@ -128,17 +138,26 @@ impl Living {
         self.layers
             .drain(..)
             .for_each(super::tween::wire_tween_forget);
+        shader::forget(std::mem::take(&mut self.painted));
         self.left = self.left || self.node != 0;
         self.node = 0;
     }
 
     /// Nothing moves before the box can hide what the pictures drift past its edges.
-    fn show(&mut self, out: &mut Out, layers: &[LivingLayer], opacity: f64) {
+    fn show(
+        &mut self,
+        out: &mut Out,
+        layers: &[LivingLayer],
+        painting: Option<&Painting>,
+        opacity: f64,
+    ) {
         let Some(clip) = properties::property_named("clip") else {
             return;
         };
 
-        if self.node != 0 || layers.is_empty() {
+        let painting = painting.filter(|_| shader::supported());
+
+        if self.node != 0 || (layers.is_empty() && painting.is_none()) {
             return;
         }
 
@@ -150,6 +169,13 @@ impl Living {
         out.prop_string(properties.height, b"fill");
         out.prop_number(properties.opacity, opacity);
         out.prop_bool(clip, true);
+
+        if let Some(painting) = painting {
+            self.painted = super::decorate::wire_allocate_node();
+            shader::create(out, self.painted, painting);
+            put_children(out, self.node, &[self.painted]);
+            return;
+        }
 
         for layer in layers {
             let node = super::decorate::wire_allocate_node();
@@ -494,7 +520,7 @@ pub unsafe fn wire_observe_app_gradient(
     observe_app_gradient(&mut backdrop, bytes, spans);
     let touched = observe_bodies(&mut backdrop, bytes, spans);
 
-    if touched.is_empty() || (backdrop.image.is_empty() && backdrop.living.is_empty()) {
+    if touched.is_empty() || (backdrop.image.is_empty() && !backdrop.lives()) {
         return;
     }
 
@@ -509,10 +535,12 @@ pub unsafe fn wire_observe_app_gradient(
     *changed = 1;
     let (image, opacity, animated) = (backdrop.image.clone(), backdrop.opacity, backdrop.animated);
     let (living, living_opacity) = (backdrop.living.clone(), backdrop.living_opacity);
+    let painting = backdrop.painting.clone();
 
     for id in touched {
         if let Some(body) = backdrop.bodies.get_mut(&id) {
-            body.living.show(out, &living, living_opacity);
+            body.living
+                .show(out, &living, painting.as_ref(), living_opacity);
             put_body(out, id, body, &image, opacity, animated);
         }
     }
@@ -530,13 +558,18 @@ pub fn set_background(source: &[u8], opacity: f64, animated: bool) {
     }
 }
 
-pub fn set_living(layers: Vec<LivingLayer>, opacity: f64) {
+/// What moves behind every chat: a shader where Discord can draw one, else the pictures.
+pub fn set_living(layers: Vec<LivingLayer>, painting: Option<Painting>, opacity: f64) {
     if let Ok(mut backdrop) = BACKDROP.lock() {
-        if backdrop.living == layers && backdrop.living_opacity == opacity {
+        if backdrop.living == layers
+            && backdrop.painting == painting
+            && backdrop.living_opacity == opacity
+        {
             return;
         }
 
         backdrop.living = layers;
+        backdrop.painting = painting;
         backdrop.living_opacity = opacity;
 
         for body in backdrop.bodies.values_mut() {
@@ -547,9 +580,7 @@ pub fn set_living(layers: Vec<LivingLayer>, opacity: f64) {
 }
 
 pub fn is_living() -> bool {
-    BACKDROP
-        .lock()
-        .is_ok_and(|backdrop| !backdrop.living.is_empty())
+    BACKDROP.lock().is_ok_and(|backdrop| backdrop.lives())
 }
 
 pub unsafe fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_int {
@@ -568,15 +599,18 @@ pub unsafe fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_i
 
     let (image, opacity, animated) = (backdrop.image.clone(), backdrop.opacity, backdrop.animated);
     let (living, living_opacity) = (backdrop.living.clone(), backdrop.living_opacity);
+    let painting = backdrop.painting.clone();
     let mut out = Out::batch();
     let mut any = false;
 
     for (id, body) in backdrop.bodies.iter_mut() {
         let painted = !image.is_empty() || body.image_node != 0;
-        let lives = !living.is_empty() || std::mem::take(&mut body.living.left);
+        let lives =
+            !living.is_empty() || painting.is_some() || std::mem::take(&mut body.living.left);
 
         if !body.children.is_empty() && (painted || lives) {
-            body.living.show(&mut out, &living, living_opacity);
+            body.living
+                .show(&mut out, &living, painting.as_ref(), living_opacity);
             put_body(&mut out, *id, body, &image, opacity, animated);
             any = true;
         }

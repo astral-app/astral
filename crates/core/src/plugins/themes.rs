@@ -181,6 +181,7 @@ fn living(table: &Value) -> Value {
 
     json!({
         "scene": text(table, "scene"),
+        "shader": text(table, "shader"),
         "colors": colors,
         "speed": number(table, "speed"),
         "opacity": number(table, "opacity"),

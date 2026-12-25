@@ -142,6 +142,18 @@ pub fn bundle_problems(folder: &Path) -> Vec<String> {
     })
 }
 
+/// Why the shader a theme brings would not draw.
+pub fn shader_problems(theme: &toml::Table) -> Vec<String> {
+    theme
+        .get("living")
+        .and_then(|living| living.get("shader"))
+        .and_then(toml::Value::as_str)
+        .and_then(|shader| astral_core::render::shader::compiled(shader).err())
+        .map(|reason| format!("living.shader: {reason}"))
+        .into_iter()
+        .collect()
+}
+
 /// Bundles that share an id with an addon published on its own, which would win over the bundle's part.
 pub fn shared_bundle_ids(ids: &[(AddonKind, String)]) -> Vec<String> {
     ids.iter()
@@ -178,6 +190,10 @@ pub fn check() -> Result<(), String> {
         let text = repo::read(&manifest)?;
 
         if let Ok(table) = toml::from_str::<toml::Table>(&text) {
+            for problem in shader_problems(&table) {
+                problems.push(format!("{}: {problem}", repo::relative(&manifest)));
+            }
+
             parsed.push((repo::relative(&manifest), table));
         }
 

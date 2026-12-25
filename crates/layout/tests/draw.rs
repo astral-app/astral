@@ -458,6 +458,15 @@ fn a_player_cuts_a_rounded_window_at_its_depth() {
 }
 
 #[test]
+fn a_shader_is_seen_through_a_window_too() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "shader", "props": { "width": 80, "height": 40, "shaderSource": "fn paint" } },
+    ] }));
+
+    assert!(drawing.shapes[0].hole && drawing.targets[0].media);
+}
+
+#[test]
 fn a_tag_chip_keeps_its_shape_picture_and_gaps() {
     let tree: Tree = serde_json::from_value(json!({ "kind": "view", "children": [
         { "kind": "text", "props": { "fontSize": 14, "firstLineIndent": 22, "spans": [

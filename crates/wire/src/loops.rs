@@ -166,7 +166,7 @@ pub fn saving() -> bool {
     SAVING.load(Ordering::Acquire)
 }
 
-fn left_alone(now: f64) -> bool {
+pub(super) fn left_alone(now: f64) -> bool {
     if TOUCHED.swap(false, Ordering::AcqRel) {
         AWAKE_UNTIL.store((now + LEFT_ALONE_MS).to_bits(), Ordering::Release);
     }

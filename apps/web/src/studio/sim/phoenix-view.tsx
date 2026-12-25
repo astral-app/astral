@@ -38,6 +38,7 @@ import { withKindDefaults } from './phoenix-kind-defaults';
 import { rememberNode } from './phoenix-inspector';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
+import { ShaderView } from './shader-view';
 import { wraps, type Field } from './field';
 import { echoInto } from './typed-echo';
 import { GpuScreen } from './gpu-screen';
@@ -362,6 +363,9 @@ export function PhoenixView(props: PhoenixViewProps) {
 			</Match>
 			<Match when={node().kind === 'rive'}>
 				<RiveView props={node().props} style={style()} />
+			</Match>
+			<Match when={node().kind === 'shader'}>
+				<ShaderView node={node()} style={style()} />
 			</Match>
 			<Match when={node().kind === 'player' && reachable(pictureSource(node()))}>
 				{(source) => (

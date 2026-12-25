@@ -1,4 +1,4 @@
-use astral_core::app::living::{FIELD, NONE, SCENES, choice, chosen, layers};
+use astral_core::app::living::{FIELD, NONE, SCENES, choice, chosen, layers, painting};
 use astral_core::app::theme_editor::with_value;
 use astral_core::plugins::themes::theme_style;
 use serde_json::{Value, json};
@@ -43,4 +43,42 @@ fn choosing_none_takes_the_scene_out_of_the_theme() {
     let none = with_value(aurora, FIELD, choice(NONE));
     assert_eq!(chosen(&none), NONE);
     assert!(none.get("living").is_none());
+}
+
+const STRIPES: &str = "fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
+    let wave = 0.5 + 0.5 * sin(at.y * size.y / 40.0 + time);
+    return vec4f(mix(theme_color(0), theme_color(1), wave), 0.8);
+}";
+
+#[test]
+fn a_theme_can_bring_its_own_shader() {
+    let drawn = painting(&styled(
+        &json!({ "shader": STRIPES, "colors": ["#FF0000", "#0000FF"], "speed": 2 }),
+    ))
+    .expect("a shader")
+    .expect("it compiles");
+
+    assert_eq!(drawn.speed, 2.0);
+    assert_eq!(&drawn.inputs[..8], [0.0, 2.0, 2.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(drawn.inputs.len(), 20);
+    assert!(drawn.source.contains("#include <metal_stdlib>"));
+    assert!(drawn.source.contains("vs_main(") && drawn.source.contains("fs_main("));
+    assert!(drawn.source.contains("[[buffer(0)]]") && !drawn.source.contains("fake"));
+    assert!(painting(&styled(&json!({ "scene": "aurora" }))).is_none());
+}
+
+#[test]
+fn a_broken_shader_says_which_line_is_wrong() {
+    let reason = |shader: &str| {
+        painting(&styled(&json!({ "shader": shader })))
+            .expect("a shader")
+            .expect_err("it does not compile")
+    };
+
+    assert!(reason(&STRIPES.replace("time);", "tide);")).starts_with("line 2: "));
+    assert!(reason("fn draw() {}").contains("paint"));
+    assert!(reason(&" ".repeat(17_000)).contains("longer"));
+    assert!(
+        !reason("fn paint(at: vec2f, size: vec2f, time: f32) -> f32 { return 1.0; }").is_empty()
+    );
 }

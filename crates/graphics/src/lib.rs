@@ -41,5 +41,6 @@ pub mod svg;
 #[path = "svg_off.rs"]
 pub mod svg;
 
+pub mod shader;
 pub mod swatch;
 pub mod tooltip;

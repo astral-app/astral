@@ -70,6 +70,11 @@ optional = true
 version = "0.50"
 optional = true
 
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies.naga]
+version = "31"
+default-features = false
+features = ["msl-out", "wgsl-in"]
+
 [features]
 default = ["highlight", "graphics"]
 highlight = ["dep:syntect", "dep:two-face"]
