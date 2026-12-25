@@ -25,7 +25,8 @@ import {
 } from './engine/tools';
 import { checkFile } from './engine/checker';
 import type { BytecodeCost } from './engine/checking';
-import { download, manifest, slug, zip } from './export';
+import { deviceId, download, manifest, slug, zip } from './export';
+import { phoneDetails, type PluginDetails } from './workspace/plugin-details';
 import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
@@ -137,7 +138,10 @@ export class Session {
 	#flowPositions = cell<Positions>({});
 	#files = cell<PluginFiles>({});
 	#openPath = cell(MAIN_FILE);
+	/** Answers whoever is signed in, as an addon's author. */
+	signedIn: () => Author | undefined = () => undefined;
 	#authors = cell<Author[]>([]);
+	#details = cell<PluginDetails>({});
 	#plugin = 'draft';
 	#shared: SharedFiles | undefined;
 	#departures = 0;
@@ -456,6 +460,15 @@ export class Session {
 	}
 	set flowPositions(value: Positions) {
 		this.#flowPositions.set(value);
+	}
+
+	/** What the plugin's manifest says beside its name, authors and code. */
+	get details(): PluginDetails {
+		return this.#details.get();
+	}
+	set details(details: PluginDetails) {
+		this.#details.set(details);
+		this.syncPhone();
 	}
 
 	/** The plugin's original authors when it was remixed from the marketplace, credited before the studio's author. */
@@ -788,8 +801,14 @@ export class Session {
 	 * @param source Its main.lua.
 	 * @param files Its other files.
 	 * @param positions Where the flow's steps go.
+	 * @param details Its manifest details.
 	 */
-	takeNewer(source: string, files: PluginFiles = {}, positions: Positions = {}) {
+	takeNewer(
+		source: string,
+		files: PluginFiles = {},
+		positions: Positions = {},
+		details: PluginDetails = {},
+	) {
 		const known = Object.keys(this.files);
 
 		this.edits.change({ label: 'Changed in another tab or browser' }, () => {
@@ -797,6 +816,7 @@ export class Session {
 			this.files = files;
 			this.flowPositions = positions;
 		});
+		this.#details.set(details);
 		this.relint();
 
 		if (known.some((path) => !(path in files))) {
@@ -920,6 +940,7 @@ export class Session {
 		authors: Author[] = [],
 		plugin = 'draft',
 		files: PluginFiles = {},
+		details: PluginDetails = {},
 	) {
 		if (plugin !== this.#plugin) {
 			this.leaveCoEdit();
@@ -932,6 +953,7 @@ export class Session {
 		this.source = source;
 		this.flowPositions = positions;
 		this.#authors.set(authors);
+		this.#details.set(details);
 		this.relint();
 		this.restartPhone();
 	}
@@ -1005,11 +1027,10 @@ export class Session {
 	 * @returns Core's `/eval` answer text.
 	 */
 	async evalOnDevice(name: string, code: string): Promise<string> {
-		const { id } = manifest({ name, api: neededApi(this.source), permissions: [] });
 		const response = await this.bridge(`/eval`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ plugin: id, code }),
+			body: JSON.stringify({ plugin: deviceId(name), code }),
 		});
 		const reply = (await response.json()) as { result?: string; error?: string };
 
@@ -1027,6 +1048,7 @@ export class Session {
 			api: neededApi(main),
 			permissions: this.permissionsOf(main),
 			authors: this.authors,
+			author: this.signedIn(),
 		});
 
 		download(
@@ -1041,9 +1063,12 @@ export class Session {
 	async pushToDevice(name: string): Promise<boolean> {
 		const built = manifest({
 			name,
+			id: deviceId(name),
+			details: this.details,
 			api: neededApi(this.code),
 			permissions: this.permissionsOf(this.code),
 			authors: this.authors,
+			author: this.signedIn(),
 		});
 
 		try {
@@ -1429,6 +1454,7 @@ export class Session {
 		);
 		const built = manifest({
 			name: 'Addon studio',
+			details: phoneDetails(this.details),
 			api: this.olderApi || this.apiVersion(),
 			permissions,
 			authors: this.authors,
