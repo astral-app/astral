@@ -73,6 +73,13 @@ pub struct Parser<'s> {
     pub reporter: Reporter<'s>,
     pub warnings: Vec<crate::warnings::Warning>,
     pub quiet: bool,
+    /// The token that the last statement of the block read before starts with.
+    pub last_statement: Option<usize>,
+    /// Whether an `else` behind a local in a branch of an `if` belongs to the local.
+    pub prefers_guards: bool,
+    pub met_unclear_guard: bool,
+    /// The jumps over an assignment to a field of a value that is missing.
+    pub skipped_assignment: i32,
     /// The globals that exist without a declaration, when any other one is a mistake.
     pub known_globals: Option<HashSet<StrId>>,
     pub nodiscard: bool,
@@ -133,6 +140,10 @@ impl<'s> Parser<'s> {
             reporter,
             warnings: Vec::new(),
             quiet: true,
+            last_statement: None,
+            prefers_guards: false,
+            met_unclear_guard: false,
+            skipped_assignment: NO_JUMP,
             known_globals: None,
             nodiscard: false,
             depth: 0,
@@ -1166,6 +1177,7 @@ impl<'s> Parser<'s> {
             var_override_th: None,
             var_override_vidx: 0,
             narrowed: Vec::new(),
+            branch_line: None,
             export_symbols: Vec::new(),
         });
         id

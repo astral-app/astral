@@ -19,6 +19,7 @@ pub mod place;
 pub mod repo_sync;
 pub mod safe_navigation;
 pub mod shared_tables;
+pub mod short_fields;
 pub mod signatures;
 pub mod suggest;
 pub mod syntax;

@@ -76,6 +76,8 @@ pub enum StatementKind {
     Local {
         bindings: Vec<Binding>,
         values: Vec<Expression>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        otherwise: Option<Block>,
     },
     Assign {
         targets: Vec<Expression>,
@@ -188,9 +190,19 @@ pub struct Field {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "field", rename_all = "snake_case")]
 pub enum FieldKind {
-    Positional { value: Expression },
-    Named { name: String, value: Expression },
-    Keyed { key: Expression, value: Expression },
+    Positional {
+        value: Expression,
+    },
+    Named {
+        name: String,
+        value: Expression,
+        #[serde(default, skip_serializing_if = "is_false")]
+        short: bool,
+    },
+    Keyed {
+        key: Expression,
+        value: Expression,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

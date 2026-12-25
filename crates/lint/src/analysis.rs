@@ -68,6 +68,17 @@ pub struct Argument {
     pub text: String,
     pub string: Option<(String, Span)>,
     pub value: Value,
+    /// The parameter that `name = value` is for.
+    pub name: Option<(Span, String)>,
+}
+
+/// A name written once that stands for a field and for a variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shorthand {
+    /// `{ title= }`, with everything up to its `=`.
+    Field(Span),
+    /// `local { title } = message`.
+    Binding,
 }
 
 #[derive(Clone, Debug)]
@@ -102,6 +113,9 @@ pub struct Analysis {
     pub references: Vec<Reference>,
     pub fields: Vec<FieldUse>,
     pub calls: Vec<Call>,
+    pub shorthands: Vec<(Span, Shorthand)>,
+    /// Where the parameters of a function stand, and the symbol the function has.
+    pub parameter_lists: Vec<(Span, usize)>,
     pub exported: Option<usize>,
     pub outline: Vec<OutlineItem>,
 }
@@ -117,6 +131,33 @@ impl Analysis {
                     .find(|reference| reference.span.contains(offset))
                     .map(|reference| reference.symbol)
             })
+    }
+
+    /// The names of `f(name = 1)` in the calls of a function, each with the parameter it is for.
+    pub fn named_arguments(&self) -> impl Iterator<Item = (Span, usize)> + '_ {
+        self.calls.iter().flat_map(move |call| {
+            call.arguments.iter().filter_map(move |argument| {
+                let (list, _) = self
+                    .parameter_lists
+                    .iter()
+                    .find(|(_, function)| Some(*function) == call.symbol)?;
+                let (name, text) = argument.name.as_ref()?;
+                let parameter = self.symbols.iter().position(|symbol| {
+                    symbol.kind == SymbolKind::Parameter
+                        && symbol.name == *text
+                        && list.contains(symbol.definition.start)
+                })?;
+
+                Some((*name, parameter))
+            })
+        })
+    }
+
+    pub fn shorthand_at(&self, span: Span) -> Option<Shorthand> {
+        self.shorthands
+            .iter()
+            .find(|(name, _)| *name == span)
+            .map(|(_, shorthand)| *shorthand)
     }
 
     pub fn field_at(&self, offset: usize) -> Option<&FieldUse> {
@@ -267,6 +308,7 @@ impl<'s> Walker<'s> {
         match node.kind() {
             "block" => self.scoped(|walker| walker.children(node)),
             "variable_declaration" => self.local_declaration(node),
+            "destructuring_declaration" => self.destructuring(node),
             "function_declaration" => self.function_declaration(node),
             "function_definition" | "method_declaration" => self.function_body(node),
             "lambda_expression" => self.lambda(node),
@@ -274,6 +316,11 @@ impl<'s> Walker<'s> {
             "dot_index_expression" | "safe_index_expression" => self.index(node, "field"),
             "method_index_expression" => self.index(node, "method"),
             "field" => self.table_field(node),
+            "named_argument" => {
+                if let Some(value) = node.child_by_field_name("value") {
+                    self.walk(value);
+                }
+            }
             "assignment_statement" => self.assignment(node),
             "function_call" => self.call(node),
             "match_arm" => self.match_arm(node),
@@ -460,6 +507,61 @@ impl<'s> Walker<'s> {
             {
                 self.constructor_fields(*table, symbol);
             }
+
+            if let Some(function) = values.get(index) {
+                self.parameter_list(*function, symbol);
+            }
+        }
+
+        if let Some(body) = node
+            .child_by_field_name("guard")
+            .and_then(|guard| guard.child_by_field_name("body"))
+        {
+            self.walk(body);
+        }
+    }
+
+    fn parameter_list(&mut self, function: Node, symbol: usize) {
+        if let Some(list) = function.child_by_field_name("parameters") {
+            self.analysis.parameter_lists.push((Span::of(list), symbol));
+        }
+    }
+
+    fn destructuring(&mut self, node: Node) {
+        let value = node.child_by_field_name("value");
+
+        if let Some(value) = value {
+            self.walk(value);
+        }
+
+        let table = value
+            .filter(|value| value.kind() == "identifier")
+            .and_then(|value| self.lookup(self.text(value)));
+
+        for field in field_children(node, "field") {
+            let name = field.child_by_field_name("name");
+            let key = field.child_by_field_name("key");
+
+            if let Some(key) = key.filter(|key| key.kind() == "identifier") {
+                self.analysis.fields.push(FieldUse {
+                    table,
+                    field: self.text(key).to_owned(),
+                    span: Span::of(key),
+                    assigns: false,
+                });
+            }
+
+            let Some(name) = name else {
+                continue;
+            };
+
+            if key.is_some_and(|key| Span::of(key) == Span::of(name)) {
+                self.analysis
+                    .shorthands
+                    .push((Span::of(name), Shorthand::Binding));
+            }
+
+            self.declare(name, SymbolKind::Local, Value::Unknown);
         }
     }
 
@@ -491,6 +593,7 @@ impl<'s> Walker<'s> {
                     let symbol =
                         self.declare(name, SymbolKind::Function, Value::Function(parameters));
                     self.analysis.symbols[symbol].parameter_hints = self.parameter_hints(node);
+                    self.parameter_list(node, symbol);
                 }
                 "identifier" => {
                     self.reference(name);
@@ -674,6 +777,15 @@ impl<'s> Walker<'s> {
 
     fn table_field(&mut self, node: Node) {
         let name = node.child_by_field_name("name");
+        let value = node.child_by_field_name("value");
+
+        if let (Some(name), Some(value)) = (name, value)
+            && Span::of(name) == Span::of(value)
+        {
+            self.analysis
+                .shorthands
+                .push((Span::of(name), Shorthand::Field(Span::of(node))));
+        }
 
         for child in named_children(node) {
             if Some(child) == name && child.kind() == "identifier" {
@@ -730,12 +842,7 @@ impl<'s> Walker<'s> {
                 named_children(arguments)
                     .into_iter()
                     .filter(|argument| argument.kind() != "comment")
-                    .map(|argument| Argument {
-                        span: Span::of(argument),
-                        text: self.text(argument).to_owned(),
-                        string: string_content(self.source, argument),
-                        value: self.value_of(argument),
-                    })
+                    .map(|argument| self.argument(argument))
                     .collect()
             })
             .unwrap_or_default();
@@ -755,6 +862,24 @@ impl<'s> Walker<'s> {
             arguments,
         });
         self.children(node);
+    }
+
+    fn argument(&self, node: Node) -> Argument {
+        let name = node
+            .child_by_field_name("name")
+            .filter(|_| node.kind() == "named_argument");
+        let value = node
+            .child_by_field_name("value")
+            .filter(|_| name.is_some())
+            .unwrap_or(node);
+
+        Argument {
+            span: Span::of(node),
+            text: self.text(value).to_owned(),
+            string: string_content(self.source, value),
+            value: self.value_of(value),
+            name: name.map(|name| (Span::of(name), self.text(name).to_owned())),
+        }
     }
 
     fn return_statement(&mut self, node: Node) {

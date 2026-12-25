@@ -3,7 +3,8 @@ use astral_core::lua::host::voice;
 
 use super::{
     AskedMenu, BTreeMap, BTreeSet, BotForm, Connection, Controls, Form, Forwarding, Gathering,
-    Picking, Question, Search, Simulator, Slid, Stop, Subject, Value, Waiting, World,
+    Listening, Picking, Question, Reading, Search, Simulator, Slid, Stop, Subject, Value, Waiting,
+    World,
 };
 
 macro_rules! moment {
@@ -83,6 +84,8 @@ moment! {
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
     revealed: BTreeSet<String>,
+    listening: Option<Listening>,
+    reading: Reading,
     waiting: Vec<Waiting>,
     bot_menu: Option<AskedMenu>,
     bot_form: Option<BotForm>,

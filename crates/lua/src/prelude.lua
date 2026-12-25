@@ -50,10 +50,16 @@ local native = {
 	redraw_layers = astral.redraw_layers,
 	remove_layer = astral.remove_layer,
 	remove_registration = astral.remove_registration,
+	needs_discord_api = astral.needs_discord_api,
 	preview_send = astral.preview_send,
 	hooks_every_send = astral.hooks_every_send,
 	refusal_text = astral.refusal_text,
+	read_synced_settings = astral.read_synced_settings,
+	change_synced_settings = astral.change_synced_settings,
 }
+astral.read_synced_settings = nil
+astral.change_synced_settings = nil
+astral.needs_discord_api = nil
 astral.platform_supports = nil
 astral.mark_task = nil
 astral.enter_task = nil
@@ -856,6 +862,284 @@ local fn asked_pause(response)
 	local body = type(response.json) == "table" and response.json or {}
 	local seconds = tonumber(body.retry_after) or tonumber(headers["retry-after"] or headers["Retry-After"])
 	return seconds and math.max(0, math.min(math.ceil(seconds * 1000), LOOKUP_LONGEST_PAUSE_MS))
+end
+
+local FETCH_KEPT = 200
+local FETCH_KEEP_MS = 300000
+local FETCH_FAILED_MS = 30000
+local FETCH_SPACING_MS = 200
+local FETCH_AT_ONCE = 2
+local FETCH_WAITING = 100
+local FETCH_ATTEMPTS = 3
+local STATUS_BAD_REQUEST = 400
+local STATUS_FORBIDDEN = 403
+local STATUS_NOT_FOUND = 404
+local STATUS_SLOW_DOWN = 429
+local STATUS_SERVER_ERROR = 500
+
+local fn fetched_record(response, id)
+	local found = type(response.json) == "table" and response.json or nil
+	return found?.id == id and found or nil
+end
+
+local DIRECT_MESSAGE, GROUP_MESSAGE = 1, 3
+local PRIVATE_CHANNELS = { [DIRECT_MESSAGE] = true, [GROUP_MESSAGE] = true }
+
+local FETCH_KINDS = {
+	message = {
+		ids = |target| -> type(target) == "table" and { target.channel_id, target.message_id } or {},
+		stored = |channel, message| -> astral.discord.raw_message(channel, message),
+		path = |channel, message| -> $"/channels/{channel}/messages?around={message}&limit=1",
+		read = fn(response, _, message)
+			local list = response.json
+			return type(list) == "table" and list[1]?.id == message and list[1] or nil
+		end,
+	},
+	user = {
+		ids = |id| -> { id },
+		stored = |id| -> astral.discord.stored("users", id),
+		path = |id| -> $"/users/{id}",
+		read = fetched_record,
+	},
+	channel = {
+		ids = |id| -> { id },
+		stored = fn(id)
+			local channel = astral.discord.stored("channels", id)
+			local names_people = type(channel?.recipients) == "table" and type(channel.recipients[1]) == "table"
+			return channel and (not PRIVATE_CHANNELS[channel.type] or names_people) and channel or nil
+		end,
+		path = |id| -> $"/channels/{id}",
+		read = fetched_record,
+	},
+}
+FETCH_KINDS.message.count, FETCH_KINDS.user.count, FETCH_KINDS.channel.count = 2, 1, 1
+
+local fn fetch_ids(kind, target)
+	local ids = kind.ids(target)
+	for index = 1, kind.count do
+		if type(ids[index]) != "string" or not ids[index]:match("^%d+$") then
+			return nil
+		end
+	end
+	return ids
+end
+
+local fn build_fetch()
+	local answers = astral.cache.lru(FETCH_KEPT)
+	local entries, queue = {}, {}
+	local running, paused = 0, false
+	local pump
+
+	local fn is_current(answer)
+		return answer != nil and astral.time.now_ms() <= answer.expires
+	end
+
+	local fn finish(entry, record, problem)
+		entries[entry.key] = nil
+		answers:set(entry.key, {
+			record = record,
+			problem = problem,
+			expires = astral.time.now_ms() + (problem == "failed" and FETCH_FAILED_MS or FETCH_KEEP_MS),
+		})
+		for _, callback in ipairs(entry.callbacks) do
+			local called, failure = pcall(callback, record, problem)
+			if not called then
+				astral.log(tostring(failure))
+			end
+		end
+		if entry.draws and record then
+			astral.ui.refresh()
+		end
+	end
+
+	local fn pause(delay)
+		paused = true
+		astral.time.after(delay, fn()
+			paused = false
+			pump()
+		end)
+	end
+
+	local fn settle(entry, response)
+		local record = response.ok and entry.kind.read(response, table.unpack(entry.ids)) or nil
+		local status = response.status or 0
+		entry.attempts += 1
+		if record then
+			finish(entry, record)
+		elseif response.ok or status == STATUS_BAD_REQUEST or status == STATUS_FORBIDDEN or status == STATUS_NOT_FOUND then
+			finish(entry, nil, "missing")
+		elseif (status == STATUS_SLOW_DOWN or status >= STATUS_SERVER_ERROR) and entry.attempts < FETCH_ATTEMPTS then
+			table.insert(queue, 1, entry)
+			if not paused then
+				pause(asked_pause(response) or FETCH_SPACING_MS * 2 ^ entry.attempts // 1)
+			end
+		else
+			finish(entry, nil, "failed")
+		end
+	end
+
+	local fn start(entry)
+		running += 1
+		local sent, failure = pcall(astral.discord.request, { path = entry.kind.path(table.unpack(entry.ids)) }, fn(response)
+			settle(entry, response)
+			astral.time.after(FETCH_SPACING_MS, fn()
+				running -= 1
+				pump()
+			end)
+		end)
+		if not sent then
+			running -= 1
+			astral.log(tostring(failure))
+			finish(entry, nil, "failed")
+		end
+	end
+
+	pump = fn()
+		while #queue > 0 and running < FETCH_AT_ONCE and not paused do
+			start(table.remove(queue, 1))
+		end
+	end
+
+	return fn(kind, target, callback, options)
+		local reads = FETCH_KINDS[kind]
+		if not reads then
+			error("astral.discord.fetch: kind is message, user or channel", 2)
+		end
+		local ids = fetch_ids(reads, target)
+		if not ids then
+			error($"astral.discord.fetch: a {kind} needs its ids", 2)
+		end
+		local key = kind .. ":" .. table.concat(ids, ":")
+		local stored = not options?.fresh and reads.stored(table.unpack(ids)) or nil
+		if stored == nil then
+			local entry = entries[key]
+			local answer = answers:get(key)
+			if not options?.fresh and is_current(answer) then
+				stored = answer.record or false
+				if callback then
+					callback(answer.record, answer.problem)
+				end
+				return stored
+			end
+			if not entry then
+				if #queue >= FETCH_WAITING then
+					if callback then
+						callback(nil, "busy")
+					end
+					return nil
+				end
+				entry = { key = key, kind = reads, ids = ids, callbacks = {}, attempts = 0 }
+				entries[key] = entry
+				queue[#queue + 1] = entry
+			end
+			if callback then
+				entry.callbacks[#entry.callbacks + 1] = callback
+			else
+				entry.draws = true
+			end
+			pump()
+			return not callback and answer?.record or nil
+		end
+		if callback then
+			callback(stored)
+		end
+		return stored
+	end
+end
+
+local fetch_record
+
+fn astral.discord.fetch(kind, target, callback, options)
+	native.needs_discord_api()
+	fetch_record = fetch_record or build_fetch()
+	return fetch_record(kind, target, callback, options)
+end
+
+local SYNCED_SETTINGS = { preferences = 1, frecency = 2 }
+
+local fn synced_settings_path(group)
+	local number = SYNCED_SETTINGS[group]
+	if not number then
+		error("synced settings are \"preferences\" or \"frecency\"", 3)
+	end
+	return $"/users/@me/settings-proto/{number}"
+end
+
+local fn packed_settings(response)
+	local packed = response.ok and type(response.json) == "table" and response.json.settings
+	return type(packed) == "string" and packed or nil
+end
+
+local fn unpacked_settings(group, packed)
+	local read, settings = pcall(native.read_synced_settings, group, packed)
+	return read and settings or nil
+end
+
+fn astral.discord.synced_settings(group, callback)
+	native.needs_discord_api()
+	astral.discord.request({ path = synced_settings_path(group) }, fn(response)
+		local packed = packed_settings(response)
+		local settings = packed and unpacked_settings(group, packed)
+		callback(settings, not settings and "failed" or nil)
+	end)
+end
+
+local synced_saves, saving_settings = {}, false
+
+local fn next_synced_save()
+	local save = table.remove(synced_saves, 1)
+	saving_settings = save != nil
+	if not save then
+		return
+	end
+	local fn finish(settings, problem)
+		if save.callback then
+			local called, failure = pcall(save.callback, settings, problem)
+			if not called then
+				astral.log(tostring(failure))
+			end
+		end
+		next_synced_save()
+	end
+	local fn changed_body(packed, settings)
+		if save.change(settings) == false then
+			return nil
+		end
+		return native.change_synced_settings(save.group, packed, settings)
+	end
+	astral.discord.request({ path = save.path }, fn(response)
+		local packed = packed_settings(response)
+		local settings = packed and unpacked_settings(save.group, packed)
+		if not settings then
+			return finish(nil, "failed")
+		end
+		local made, body = pcall(changed_body, packed, settings)
+		if not made then
+			astral.log(tostring(body))
+			return finish(nil, "failed")
+		elseif not body then
+			return finish(settings)
+		end
+		astral.discord.request({ method = "PATCH", path = save.path, body = body }, fn(answer)
+			if type(answer.json) == "table" and answer.json.out_of_date then
+				return finish(nil, "changed")
+			end
+			finish(answer.ok and settings or nil, not answer.ok and "failed" or nil)
+		end)
+	end)
+end
+
+fn astral.discord.change_synced_settings(group, change, callback)
+	native.needs_discord_api()
+	synced_saves[#synced_saves + 1] = {
+		group = group,
+		path = synced_settings_path(group),
+		change = change,
+		callback = callback,
+	}
+	if not saving_settings then
+		next_synced_save()
+	end
 end
 
 local fn build_lookup(new_lru)

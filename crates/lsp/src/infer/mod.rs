@@ -48,6 +48,14 @@ pub struct Inference {
     pub hints: Vec<InferredHint>,
     pub certain: Vec<Doubt>,
     pub possible: Vec<Doubt>,
+    pub record_fields: Vec<RecordField>,
+}
+
+/// A place that names a field of a record that the file declares.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordField {
+    pub span: Span,
+    pub record: String,
 }
 
 pub fn infer(source: &str) -> Inference {

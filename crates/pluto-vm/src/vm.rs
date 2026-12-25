@@ -787,6 +787,16 @@ pub struct HookMask {
     pub lines: bool,
 }
 
+/// The hook that another one stands in for.
+pub struct ReplacedHook {
+    hook: Option<Rc<HookFn>>,
+    mask: HookMask,
+    countdown: u32,
+    line: Option<(usize, i32)>,
+    is_running: bool,
+    fuel: i64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HookEvent {
     Count,
@@ -2560,6 +2570,29 @@ impl Vm {
         self.hook_line = None;
     }
 
+    /// Puts another hook in place, also from within a hook, until `restore_hook`.
+    pub fn replace_hook(&mut self, hook: Rc<HookFn>, mask: HookMask) -> ReplacedHook {
+        let replaced = ReplacedHook {
+            hook: self.hook.take(),
+            mask: self.hook_mask,
+            countdown: self.hook_countdown,
+            line: self.hook_line,
+            is_running: std::mem::take(&mut self.in_hook),
+            fuel: self.fuel,
+        };
+
+        self.set_hook(Some(hook), mask);
+        replaced
+    }
+
+    pub fn restore_hook(&mut self, replaced: ReplacedHook) {
+        self.set_hook(replaced.hook, replaced.mask);
+        self.hook_countdown = replaced.countdown;
+        self.hook_line = replaced.line;
+        self.in_hook = replaced.is_running;
+        self.fuel = replaced.fuel;
+    }
+
     /// A hook that only counts is charged at loops and calls, so the fast interpreter keeps running.
     fn counts_only(&self) -> bool {
         self.hook.is_some() && self.hook_mask.count > 0 && !self.hook_mask.lines
@@ -3012,6 +3045,10 @@ impl Vm {
                     OP_LOADTRUE => self.stack[ra].store(Value::Bool(true)),
                     OP_LOADNIL => {
                         self.stack[ra..=ra + arg_b(instruction)].fill(Value::Nil);
+
+                        if arg_k(instruction) {
+                            self.top = ra;
+                        }
                     }
                     OP_GETUPVAL => {
                         self.stack[ra] = self.upvalue_get(&closure.upvalues[arg_b(instruction)])

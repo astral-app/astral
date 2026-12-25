@@ -1,6 +1,7 @@
 use crate::bots;
 use crate::clock::sent_at;
 use crate::embed_parts;
+use crate::gallery;
 use crate::ink;
 use crate::node::Prop;
 use crate::node::{Node, node};
@@ -11,13 +12,15 @@ use crate::snapshot::{
 };
 
 use crate::text::{Writing, label, link_label};
+use crate::unread;
+use crate::voice;
 
 const GROUP_MS: i64 = 420_000;
-const MEDIA_WIDTH: f64 = 309.0;
+pub const MEDIA_WIDTH: f64 = 309.0;
 const GIF_HEIGHT: f64 = 350.0;
-const IMAGE_HEIGHT: f64 = 400.0;
+pub const IMAGE_HEIGHT: f64 = 400.0;
 const GIF_RADIUS: f64 = 8.0;
-const IMAGE_RADIUS: f64 = 12.0;
+pub const IMAGE_RADIUS: f64 = 12.0;
 const AVATAR: f64 = 40.0;
 const QUOTED_AVATAR: f64 = 18.0;
 const QUOTED_SIZE: f64 = 14.0;
@@ -28,6 +31,8 @@ const NO_BREAK: &str = "\u{2060}";
 const TITLE_LINES: i32 = 8;
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
+const PLAY: f64 = 64.0;
+const PLAY_SHARE: f64 = 28.0 / 64.0;
 pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
 
 const SHADES: [&str; 6] = [
@@ -242,14 +247,14 @@ fn header(id: &str, person: &Person, starter: bool, writing: &Writing) -> Node {
         .with(time)
 }
 
-fn fitted(image: &Picture, width: f64, height: f64) -> (f64, f64) {
+pub fn fitted(image: &Picture, width: f64, height: f64) -> (f64, f64) {
     let (own_width, own_height) = (f64::from(image.width), f64::from(image.height));
     let scale = (width / own_width).min(height / own_height).min(1.0);
 
     ((own_width * scale).round(), (own_height * scale).round())
 }
 
-fn sized(url: &str, width: f64, height: f64) -> String {
+pub fn sized(url: &str, width: f64, height: f64) -> String {
     match url.strip_prefix(CDN_HOST) {
         Some(path) => {
             let joint = if path.contains('?') { "&" } else { "?" };
@@ -274,7 +279,7 @@ fn sized(url: &str, width: f64, height: f64) -> String {
     }
 }
 
-fn framed(width: f64, height: f64, radius: f64) -> Node {
+pub fn framed(width: f64, height: f64, radius: f64) -> Node {
     node("stack")
         .set("width", width)
         .set("height", height)
@@ -288,7 +293,7 @@ fn framed(width: f64, height: f64, radius: f64) -> Node {
         .on(&["press"])
 }
 
-fn alt_badge() -> Node {
+pub fn alt_badge() -> Node {
     node("stack")
         .set("padding", [6.0, 4.0, 6.0, 4.0])
         .set("absolute", true)
@@ -407,7 +412,7 @@ fn embed_media(embed: &Embed) -> Option<Node> {
         })
 }
 
-fn play_button() -> Node {
+pub fn play_button(size: f64) -> Node {
     node("view")
         .set("direction", "row")
         .set("absolute", true)
@@ -418,8 +423,8 @@ fn play_button() -> Node {
         .with(
             node("view")
                 .set("direction", "row")
-                .set("width", 64.0)
-                .set("height", 64.0)
+                .set("width", size)
+                .set("height", size)
                 .set("align", "center")
                 .set("justify", "center")
                 .set("background", ink::PLAY)
@@ -431,8 +436,8 @@ fn play_button() -> Node {
                 .with(
                     node("image")
                         .set("uri", "res://ic_mana_play")
-                        .set("width", 28.0)
-                        .set("height", 28.0)
+                        .set("width", size * PLAY_SHARE)
+                        .set("height", size * PLAY_SHARE)
                         .set("tint", ink::WHITE),
                 ),
         )
@@ -472,7 +477,7 @@ fn video_card(embed: &Embed) -> Node {
         .map(|image| {
             node("stack")
                 .with(media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS))
-                .with(play_button())
+                .with(play_button(PLAY))
         });
     let edge = node("view").set("width", 4.0).set("height", "fill").set(
         "background",
@@ -909,7 +914,7 @@ fn welcome(message: &Message, person: &Person, writing: &Writing) -> Node {
 }
 
 /// The address of a video's first picture, which Discord's media server makes when asked for a size.
-fn still(video: &Picture) -> Picture {
+pub fn still(video: &Picture) -> Picture {
     let url = if video.url.contains("format=") {
         video.url.clone()
     } else {
@@ -922,21 +927,10 @@ fn still(video: &Picture) -> Picture {
     }
 }
 
-fn video(shown: &Picture) -> Node {
-    node("stack")
-        .with(
-            media(&still(shown), MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS)
-                .set("accessibilityLabel", "Video"),
-        )
-        .with(play_button())
-}
-
 fn extras(message: &Message, writing: &Writing) -> Option<Node> {
-    let shown: Vec<Node> = message
-        .images
-        .iter()
-        .map(|image| media(image, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS))
-        .chain(message.videos.iter().map(video))
+    let shown: Vec<Node> = gallery::gallery(message, writing)
+        .into_iter()
+        .chain(voice::bubble(message, writing))
         .chain(message.files.iter().map(|shared| file(&shared.name)))
         .chain(message.embeds.iter().map(|shown| embed(shown, writing)))
         .chain(message.stickers.iter().map(sticker))
@@ -1204,6 +1198,10 @@ pub fn beginning(person: &Person) -> Node {
 pub fn rows(messages: &[Message], writing: &Writing, replying: Option<&str>) -> Vec<Node> {
     let mut rows = Vec::new();
     let mut previous: Option<&Message> = None;
+    let first_new = unread::unseen(messages, writing.read_to)
+        .iter()
+        .find(|message| !message.is_empty())
+        .map(|message| message.id.as_str());
 
     for message in messages.iter().filter(|message| !message.is_empty()) {
         let sent = sent_at(&message.id);
@@ -1217,13 +1215,22 @@ pub fn rows(messages: &[Message], writing: &Writing, replying: Option<&str>) -> 
                 && sent - sent_at(&previous.id) < GROUP_MS
         });
 
-        if !same_day {
-            rows.push(day_divider(writing.clock.date(sent)));
+        let is_first_new = first_new == Some(message.id.as_str());
+        let date = (!same_day).then(|| writing.clock.date(sent));
+
+        if is_first_new {
+            rows.push(unread::new_line(date));
+        } else {
+            rows.extend(date.map(day_divider));
         }
 
         rows.push(row(
             message,
-            !same_day || !follows || message.reply.is_some() || message.used.is_some(),
+            !same_day
+                || is_first_new
+                || !follows
+                || message.reply.is_some()
+                || message.used.is_some(),
             replying == Some(message.id.as_str()),
             writing,
         ));

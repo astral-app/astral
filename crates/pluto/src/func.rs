@@ -91,6 +91,8 @@ pub struct BlockCnt {
     pub var_override_th: Option<HintId>,
     pub var_override_vidx: u16,
     pub narrowed: Vec<Narrowed>,
+    /// The line of the `if` or `elseif` whose block this is.
+    pub branch_line: Option<i32>,
     pub export_symbols: Vec<StrId>,
 }
 

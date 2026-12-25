@@ -39,7 +39,7 @@ type Drawn = {
 	height: number;
 };
 
-const SCROLL_EPSILON = 1;
+const SCROLL_EPSILON = 2;
 
 function close(left: Offset, right: Offset): boolean {
 	return (

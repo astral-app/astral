@@ -295,6 +295,8 @@ lua_enums! {
         User = "user",
         Channel = "channel",
         Role = "role",
+        Mentionable = "mentionable",
+        Attachment = "attachment",
     }
     MediaKind {
         Video = "video",
@@ -400,7 +402,9 @@ impl OptionType {
             Self::User => 6,
             Self::Channel => 7,
             Self::Role => 8,
+            Self::Mentionable => 9,
             Self::Number => 10,
+            Self::Attachment => 11,
         }
     }
 }

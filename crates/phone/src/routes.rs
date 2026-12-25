@@ -213,6 +213,7 @@ pub const SCREENS: [Screen; 166] = [
 const SEARCH: &str = "search-screen";
 const DETAILS: &str = "channel.details";
 const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
+
 const KEYED: [&str; 8] = [
     CHANNEL_ACTION,
     "server-channel:",
@@ -303,6 +304,7 @@ fn on_android(screen: Screen) -> Screen {
         .find(|(route, _)| *route == screen.route)
         .map(|(_, cut)| *cut);
     let in_navigator = screen.motion == PUSH || recorded.is_some();
+
     let motion = if in_navigator
         && ANDROID_PAGES
             .iter()
@@ -334,6 +336,7 @@ pub fn find(route: &str, android: bool) -> Option<Screen> {
 }
 
 pub const INVITE: &str = "https://discord.gg/astral";
+
 const LINKS: [(&str, &str); 4] = [
     ("Terms of service", "https://discord.com/terms"),
     ("Privacy policy", "https://discord.com/privacy"),
@@ -407,6 +410,10 @@ pub enum Act {
     Copy(&'static str),
     Myself,
     Latest,
+    Uncover(String),
+    Listen(String),
+    Speed,
+    FirstNew,
     Type,
     Invite(String),
     Saved(String, String),
@@ -580,6 +587,22 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
         after(id, astral_mirror::CONTROL).and_then(|control| control.split_once(':'))
     {
         return Some(Act::Control(message.to_owned(), control.to_owned()));
+    }
+
+    if let Some(message) = after(id, astral_mirror::PLAY) {
+        return Some(Act::Listen(message.to_owned()));
+    }
+
+    if id == astral_mirror::TO_NEW {
+        return Some(Act::FirstNew);
+    }
+
+    if id.starts_with(astral_mirror::SPEED) {
+        return Some(Act::Speed);
+    }
+
+    if let Some(picture) = after(id, astral_mirror::SPOILER) {
+        return Some(Act::Uncover(picture.to_owned()));
     }
 
     if let Some(message) = after(id, astral_mirror::DISMISS) {
@@ -769,6 +792,7 @@ fn held(pressed: &Pressed<'_>) -> Option<Act> {
 
 fn elsewhere(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
+
     let named = if id.is_empty() {
         prop(pressed.node, "accessibilityLabel")
     } else {
@@ -958,6 +982,7 @@ pub fn act(pressed: &Pressed<'_>, touch: Touch) -> Option<Act> {
         Touch::Tap => tapped(pressed),
         Touch::Hold => held(pressed),
     };
+
     let event = match touch {
         Touch::Tap => "press",
         Touch::Hold => "longPress",

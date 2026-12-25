@@ -2,7 +2,7 @@ export type BotMenu = { id?: string; placeholder?: string; options?: Array<Choic
 
 export type Button = { id?: string; label?: string; style?: number; url?: string | null; disabled?: boolean };
 
-export type Channel = { id?: string; name?: string; kind?: string; parent?: string | null; topic?: string | null; writable?: boolean; tags?: Array<Tag>; private?: boolean; unread?: boolean; muted?: boolean };
+export type Channel = { id?: string; name?: string; kind?: string; parent?: string | null; topic?: string | null; writable?: boolean; tags?: Array<Tag>; private?: boolean; unread?: boolean; mentions?: number; muted?: boolean };
 
 export type ChoiceOption = { id?: string; name?: string; icon?: string };
 
@@ -20,13 +20,13 @@ export type Friend = { id?: string; since_ms?: number };
 
 export type Group = { name?: string; position?: number };
 
-export type Message = { id?: string; unsent?: Unsent | null; thinking?: boolean; whispered?: boolean; used?: Used | null; controls?: Array<ControlRow>; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
+export type Message = { id?: string; unsent?: Unsent | null; thinking?: boolean; whispered?: boolean; used?: Used | null; controls?: Array<ControlRow>; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; voice?: Voice | null; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
 
 export type Notice = 'boost' | { 'pin': string } | { 'thread': [string, string] };
 
 export type Person = { name?: string; avatar?: string | null; color?: string | null; bot?: boolean; tag?: ServerTag | null; decoration?: string | null; styled?: boolean; verified?: boolean; nameplate?: string | null; username?: string; banner?: string | null; accent?: string | null; group?: Group | null; shade?: number; roles?: Array<string> };
 
-export type Picture = { url?: string; width?: number; height?: number; described?: boolean };
+export type Picture = { url?: string; width?: number; height?: number; described?: boolean; spoiler?: boolean };
 
 export type Reaction = { mine?: boolean; emoji?: string; image?: string | null; count?: number };
 
@@ -49,3 +49,5 @@ export type Thread = { owner?: string; count?: number; pinned?: boolean; locked?
 export type Unsent = 'sending' | 'failed';
 
 export type Used = { person?: string; command?: string };
+
+export type Voice = { url?: string; seconds?: number; levels?: Array<number> };

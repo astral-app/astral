@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -7,6 +8,7 @@ use crate::bytecode_check::is_bytecode;
 use crate::platform_constants::{PLATFORMS, source_for, uses_constants, with_defines};
 
 const MAIN_FILE: &str = "=main.lua";
+
 const ADDON_GLOBALS: &str = r#"local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
 local names = { "_G", "_VERSION", "astral", "regex", "require", "table", "string", "math", "utf8", "coroutine",
     "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "canvas", "debug" }
@@ -42,6 +44,26 @@ pub fn syntax_error(source: &str) -> Option<String> {
         &error.to_string(),
         source.as_bytes(),
     ))
+}
+
+/// The lines of a plugin's file that have code, where a breakpoint can stop.
+pub fn lines_with_code(source: &str) -> Result<BTreeSet<i32>, String> {
+    let desugared = crate::fn_keyword::desugar(source.as_bytes());
+
+    variants(&desugared)
+        .into_iter()
+        .map(|(_, variant)| {
+            let bytecode = astral_pluto::compile(&variant, MAIN_FILE).map_err(|error| {
+                crate::fn_keyword::restore_message(&error.to_string(), source.as_bytes())
+            })?;
+            let main = astral_pluto_vm::load(&bytecode, &mut astral_pluto_vm::Interner::default())?;
+
+            Ok(main.lines_with_code())
+        })
+        .try_fold(BTreeSet::new(), |mut found, lines: Result<_, String>| {
+            found.extend(lines?);
+            Ok(found)
+        })
 }
 
 /// The globals that an addon's code may use.

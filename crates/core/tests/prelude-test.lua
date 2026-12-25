@@ -5,10 +5,18 @@ local preview_send
 astral = {
 	hooks_every_send = || -> true,
 	refusal_text = || -> "unsent",
+	read_synced_settings = |_, packed| -> packed != "broken" and { pinned = packed } or nil,
+	change_synced_settings = fn(group, packed, settings)
+		if settings.pinned == packed then
+			return nil
+		end
+		return { settings = $"{group}:{settings.pinned}", required_data_version = 4 }
+	end,
 	preview_send = fn(callback)
 		preview_send = callback
 	end,
 	mark_task = fn() end,
+	needs_discord_api = fn() end,
 	enter_task = fn() end,
 	leave_task = fn() end,
 	lazy_field = fn(raw, key)
@@ -198,6 +206,104 @@ refused:get("x")
 assert(tries == 6)
 assert(not pcall(astral.cache.lookup, {}))
 later = {}
+
+local asked, fetched, refreshed = {}, {}, 0
+local kept = { discord = { raw_message = astral.discord.raw_message, stored = astral.discord.stored, request = astral.discord.request }, refresh = astral.ui.refresh }
+astral.discord.raw_message = |channel, message| -> message == "11" and { id = "11", channel_id = channel } or nil
+astral.discord.stored = |_, key| -> key == "21" and { id = "21" } or nil
+astral.discord.request = fn(options, callback)
+	asked[#asked + 1] = { path = options.path, answer = callback }
+end
+astral.ui.refresh = fn()
+	refreshed += 1
+end
+local fn hear(record, problem)
+	fetched[#fetched + 1] = record?.id or problem
+end
+local fn idle()
+	while #later > 0 do
+		run_later()
+	end
+end
+assert(astral.discord.fetch("message", { channel_id = "1", message_id = "11" }, hear).id == "11")
+assert(astral.discord.fetch("user", "21").id == "21" and fetched[1] == "11" and #asked == 0)
+for _ = 1, 3 do
+	assert(astral.discord.fetch("message", { channel_id = "1", message_id = "12" }, hear) == nil)
+end
+assert(#asked == 1 and asked[1].path == "/channels/1/messages?around=12&limit=1")
+asked[1].answer({ ok = true, status = 200, json = { { id = "12" } } })
+assert(#fetched == 4 and fetched[4] == "12" and refreshed == 0)
+idle()
+assert(astral.discord.fetch("message", { channel_id = "1", message_id = "12" }).id == "12" and #asked == 1)
+astral.discord.fetch("message", { channel_id = "1", message_id = "11" }, hear, { fresh = true })
+asked[2].answer({ ok = true, status = 200, json = { { id = "10" } } })
+assert(fetched[5] == "missing")
+idle()
+assert(astral.discord.fetch("user", "22") == nil and asked[3].path == "/users/22")
+asked[3].answer({ ok = false, status = 429, json = { retry_after = 2 } })
+assert(later[1].delay == 2000 and #asked == 3)
+idle()
+assert(#asked == 4)
+asked[4].answer({ ok = true, status = 200, json = { id = "22" } })
+assert(refreshed == 1)
+idle()
+astral.discord.fetch("channel", "31", hear)
+asked[5].answer({ ok = false, status = 404 })
+assert(fetched[6] == "missing" and astral.discord.fetch("channel", "31") == false)
+idle()
+local private_channel = { id = "32", type = 1, recipient_ids = { "9" } }
+astral.discord.stored = |_, key| -> key == "32" and private_channel or nil
+assert(astral.discord.fetch("channel", "32") == nil and #asked == 6)
+asked[6].answer({ ok = true, status = 200, json = { id = "32", recipients = { { id = "9" } } } })
+idle()
+for id = 100, 260 do
+	astral.discord.fetch("user", tostring(id), hear)
+end
+assert(#asked == 8 and fetched[#fetched] == "busy")
+assert(not pcall(astral.discord.fetch, "role", "1") and not pcall(astral.discord.fetch, "user", "me"))
+astral.discord.raw_message, astral.discord.stored, astral.discord.request = kept.discord.raw_message, kept.discord.stored, kept.discord.request
+astral.ui.refresh = kept.refresh
+later = {}
+
+asked, fetched = {}, {}
+astral.discord.request = fn(options, callback)
+	asked[#asked + 1] = { method = options.method, path = options.path, body = options.body, answer = callback }
+end
+local fn note_settings(settings, problem)
+	fetched[#fetched + 1] = settings?.pinned or problem
+end
+astral.discord.synced_settings("preferences", note_settings)
+astral.discord.synced_settings("frecency", note_settings)
+assert(asked[1].path == "/users/@me/settings-proto/1" and asked[2].path == "/users/@me/settings-proto/2")
+asked[1].answer({ ok = true, json = { settings = "one" } })
+asked[2].answer({ ok = true, json = { settings = "broken" } })
+assert(fetched[1] == "one" and fetched[2] == "failed")
+
+local fn pin(value)
+	return fn(settings)
+		settings.pinned = value
+	end
+end
+astral.discord.change_synced_settings("frecency", pin("two"), note_settings)
+astral.discord.change_synced_settings("frecency", pin("three"), note_settings)
+assert(#asked == 3, "saves wait for each other")
+asked[3].answer({ ok = true, json = { settings = "one" } })
+assert(asked[4].method == "PATCH" and asked[4].body.settings == "frecency:two" and asked[4].body.required_data_version == 4)
+asked[4].answer({ ok = true, json = { settings = "two" } })
+assert(fetched[3] == "two" and #asked == 5)
+asked[5].answer({ ok = true, json = { settings = "two" } })
+asked[6].answer({ ok = true, json = { settings = "other", out_of_date = true } })
+assert(fetched[4] == "changed", "settings that changed meanwhile are not written over")
+astral.discord.change_synced_settings("frecency", || -> false, note_settings)
+asked[7].answer({ ok = true, json = { settings = "same" } })
+assert(#asked == 7 and fetched[5] == "same", "nothing is sent without a change")
+astral.discord.change_synced_settings("frecency", fn()
+	error("addon mistake")
+end, note_settings)
+asked[8].answer({ ok = true, json = { settings = "same" } })
+assert(#asked == 8 and fetched[6] == "failed")
+assert(not pcall(astral.discord.synced_settings, "other", note_settings))
+astral.discord.request = kept.discord.request
 
 local cdn = "https://cdn.discordapp.com"
 assert(astral.discord.avatar_url({ id = "175928847299117063", avatar = "abc" }) == $"{cdn}/avatars/175928847299117063/abc.webp?size=128")

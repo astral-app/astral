@@ -1,0 +1,13 @@
+local function old(on)
+	if on then
+		local a = "kept" else return "else of the if"
+	end
+	return "after"
+end
+print(old(true), old(false))
+
+local function one_line(on)
+	if on then local a = 1 else return "one line" end
+	return "after"
+end
+print(one_line(true), one_line(false))

@@ -40,4 +40,5 @@ pub mod settings_override;
 pub mod sink;
 pub mod status;
 pub mod strings;
+pub mod synced_settings;
 pub mod xxh64;

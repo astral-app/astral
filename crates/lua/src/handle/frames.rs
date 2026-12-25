@@ -50,6 +50,19 @@ impl Lua {
         self.vm().set_hook(Some(hook.0.clone()), mask);
     }
 
+    /// Runs `work` under `hook` in place of the one that is set, also from within that one.
+    pub fn under_hook<T>(
+        &mut self,
+        hook: &Hook,
+        mask: HookMask,
+        work: impl FnOnce(&mut Lua) -> T,
+    ) -> T {
+        let replaced = self.vm().replace_hook(hook.0.clone(), mask);
+        let result = work(self);
+        self.vm().restore_hook(replaced);
+        result
+    }
+
     pub fn clear_hook(&mut self) {
         self.vm().set_hook(None, HookMask::default());
     }

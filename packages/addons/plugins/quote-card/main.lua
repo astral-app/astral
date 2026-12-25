@@ -531,16 +531,12 @@ local fn load_message(channel_id, message_id, done)
 	elseif not cached.content:find(MENTION) then
 		return done(cached)
 	end
-	-- User accounts can't fetch a single message by id ("Only bots can use this endpoint"), so ask
-	-- for the messages around it and keep it only if it's really the one.
-	astral.discord.request(
-		{ method = "GET", path = $"/channels/{channel_id}/messages?around={message_id}&limit=1" },
-		fn(response)
-			local list = response.ok and astral.json.decode(response.body or "")
-			local message = type(list) == "table" and list[1]
-			-- Without Discord's copy, the cached one still makes a card, with stand-in names.
-			done(type(message) == "table" and message.id == message_id and message or cached)
-		end
+	-- Without Discord's copy, the cached one still makes a card, with stand-in names.
+	astral.discord.fetch(
+		"message",
+		{ channel_id = channel_id, message_id = message_id },
+		|message| -> done(message or cached),
+		{ fresh = true }
 	)
 end
 
