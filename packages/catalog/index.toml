@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.67.0"
 published = "0.67.0"
-sequence = 122
+sequence = 123
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -1130,7 +1130,7 @@ icon = "UserPlusIcon"
 permissions = ["discord.guilds", "discord.members", "discord.messages", "ui.toasts"]
 base = "plugins/astral.new-member-sprout/"
 added = 1795548873
-updated = 1798208023
+updated = 1798208875
 
 [[plugins.authors]]
 name = "adrian"
@@ -1424,7 +1424,7 @@ permissions = [
 ]
 base = "plugins/astral.enhanced-blocking/"
 added = 1795450153
-updated = 1798208209
+updated = 1798208875
 
 [[plugins.authors]]
 name = "adrian"
@@ -2003,7 +2003,7 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798208209
+updated = 1798208875
 
 [[plugins.authors]]
 name = "adrian"
@@ -2241,7 +2241,7 @@ icon = "TimerIcon"
 permissions = ["discord.members", "ui.toasts"]
 base = "plugins/astral.show-timeout-duration/"
 added = 1796176967
-updated = 1798208023
+updated = 1798208875
 
 [[plugins.authors]]
 name = "adrian"
@@ -2535,7 +2535,7 @@ icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 base = "plugins/astral.gif-collections/"
 added = 1796213705
-updated = 1798208209
+updated = 1798208875
 
 [[plugins.authors]]
 name = "adrian"
@@ -2694,7 +2694,7 @@ icon = "ReactionIcon"
 permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
 base = "plugins/astral.hide-unusable-expressions/"
 added = 1796219296
-updated = 1798208209
+updated = 1798208875
 
 [[plugins.authors]]
 name = "adrian"
@@ -2940,7 +2940,7 @@ permissions = [
 ]
 base = "plugins/astral.send-timestamps/"
 added = 1796569475
-updated = 1798208023
+updated = 1798208875
 
 [[plugins.authors]]
 name = "adrian"
