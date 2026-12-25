@@ -8,6 +8,7 @@ mod dice;
 mod hierarchy;
 pub mod ids;
 mod limits;
+mod mentions;
 mod mirrored;
 mod people;
 pub mod permissions;

@@ -31,6 +31,7 @@ impl World {
         let Some(channel) = self.channels.get(id) else {
             return Vec::new();
         };
+
         let guild = text(channel, "guild_id");
 
         vec![
@@ -305,11 +306,10 @@ impl World {
             }
         }
 
-        self.insert(message);
+        self.insert(message.clone());
         self.stop_typing(channel, &author_id);
 
-        if author_id == self.me {
-            self.read_state(channel)["last_message_id"] = json!(id);
+        if self.count_ping(&message) {
             rows.push(self.read_row(channel));
         }
 

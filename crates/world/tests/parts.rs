@@ -1,4 +1,4 @@
-use astral_world::{Response, World, ids};
+use astral_world::{Response, Scene, World, ids};
 use serde_json::{Value, json};
 
 const ME: &str = "1300000000020000100";
@@ -122,6 +122,7 @@ fn a_voice_message_needs_one_recording_with_its_length_and_no_text() {
 #[test]
 fn an_edit_mentions_whom_the_new_text_names() {
     let mut world = lounge();
+    Scene::Moderator.set(&mut world);
     let sent = send(&mut world, &json!({ "content": "hi" })).body;
     let path = format!("messages/{}", sent["id"].as_str().expect("an id"));
     let named = json!({ "content": format!("hi <@{SOL}> and @everyone") });

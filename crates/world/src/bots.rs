@@ -63,6 +63,7 @@ struct Reply {
     update: bool,
     form: String,
     silent: bool,
+    allowed_mentions: Value,
 }
 
 /// What a bot still has to do.
@@ -123,6 +124,7 @@ fn given(body: &Value) -> BTreeMap<String, String> {
             .as_str()
             .map_or_else(|| value.to_string(), str::to_owned)
     };
+
     let options = body["data"]["options"].as_array().into_iter().flatten();
     let fields = body["data"]["components"]
         .as_array()
@@ -164,11 +166,13 @@ impl World {
             .commands
             .iter()
             .find(|command| asked["id"] == command.id.as_str());
+
         let reply = match body["type"].as_u64() {
             Some(COMMAND) => command.map(|command| &command.reply),
             Some(CONTROL | FORM) => control(),
             _ => None,
         };
+
         let ids = json!({ "id": self.fresh_id(), "nonce": body["nonce"] });
         self.emit("INTERACTION_CREATE", ids.clone());
 
@@ -213,6 +217,7 @@ impl World {
         let mut parts = json!({
             "content": filled(&reply.content, &given),
             "embeds": reply.embeds,
+            "allowed_mentions": reply.allowed_mentions,
         });
 
         if reply.update {
@@ -268,9 +273,16 @@ impl World {
 
         message["flags"] = json!(flags);
 
-        for (name, part) in parts.as_object().into_iter().flat_map(Map::iter) {
+        for (name, part) in parts
+            .as_object()
+            .into_iter()
+            .flat_map(Map::iter)
+            .filter(|(name, _)| *name != "allowed_mentions")
+        {
             message[name] = part.clone();
         }
+
+        self.address(&mut message, &reply.allowed_mentions);
 
         self.post(message);
     }

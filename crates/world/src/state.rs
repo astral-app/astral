@@ -295,9 +295,7 @@ impl World {
 
     pub fn compose(&mut self, channel: &str, author: &str, content: &str) -> Value {
         let id = self.fresh_id();
-        let mentions = self.mentions_in(content);
-
-        json!({
+        let mut message = json!({
             "id": id,
             "channel_id": channel,
             "author": self.users.get(author).cloned().unwrap_or_else(|| World::user(author, "Unknown User")),
@@ -305,8 +303,8 @@ impl World {
             "timestamp": ids::timestamp(self.now_ms),
             "edited_timestamp": null,
             "tts": false,
-            "mention_everyone": pings_everyone(content),
-            "mentions": mentions,
+            "mention_everyone": false,
+            "mentions": [],
             "mention_roles": [],
             "attachments": [],
             "embeds": [],
@@ -314,7 +312,10 @@ impl World {
             "type": 0,
             "flags": 0,
             "components": [],
-        })
+        });
+        self.address(&mut message, &Value::Null);
+
+        message
     }
 
     pub fn insert(&mut self, message: Value) {
@@ -371,28 +372,32 @@ impl World {
 
     pub fn post(&mut self, message: Value) -> Value {
         let channel = text(&message, "channel_id").to_owned();
-        let mine = message["author"]["id"] == self.me.as_str();
-        let id = message["id"].clone();
         self.stop_typing(&channel, text(&message["author"], "id"));
-        let pinged = message["mention_everyone"] == true
-            || message["mentions"]
-                .as_array()
-                .is_some_and(|people| people.iter().any(|person| person["id"] == self.me.as_str()))
-            || self.channels.get(&channel).is_some_and(is_private);
         self.insert(message.clone());
         let event = self.delivered(&message);
         self.emit("MESSAGE_CREATE", event);
+        self.count_ping(&message);
 
-        let state = self.read_state(&channel);
+        message
+    }
+
+    pub(crate) fn count_ping(&mut self, message: &Value) -> bool {
+        let mine = message["author"]["id"] == self.me.as_str();
+
+        if !mine && !self.pings_me(message) {
+            return false;
+        }
+
+        let state = self.read_state(text(message, "channel_id"));
 
         if mine {
-            state["last_message_id"] = id;
+            state["last_message_id"] = message["id"].clone();
             state["mention_count"] = json!(0);
-        } else if pinged {
+        } else {
             state["mention_count"] = json!(state["mention_count"].as_i64().unwrap_or(0) + 1);
         }
 
-        message
+        true
     }
 
     pub fn read_state(&mut self, channel: &str) -> &mut Value {
@@ -567,31 +572,26 @@ impl World {
 
     pub fn edit_message(&mut self, channel: &str, id: &str, changes: &Value) -> Option<Value> {
         let edited = ids::timestamp(self.now_ms);
-        let rewritten = changes["content"].as_str().and_then(|content| {
-            let message = self.message(channel, id)?;
+        let before = self.message(channel, id)?;
+        let mut message = before.clone();
 
-            Some((
-                self.mentions_after_edit(message, content),
-                pings_everyone(content),
-            ))
-        });
-        let message = self.message_mut(channel, id)?;
-        let was_thinking = has_flag(message, THINKING);
-
-        for (name, value) in changes.as_object()? {
+        for (name, value) in changes
+            .as_object()?
+            .iter()
+            .filter(|(name, _)| *name != "allowed_mentions")
+        {
             message[name] = value.clone();
         }
 
-        if let Some((mentions, everyone)) = rewritten {
-            if !was_thinking {
+        if changes["content"].is_string() {
+            if !has_flag(before, THINKING) {
                 message["edited_timestamp"] = json!(edited);
             }
 
-            message["mentions"] = json!(mentions);
-            message["mention_everyone"] = json!(everyone);
+            self.address_after_edit(&mut message, before, &changes["allowed_mentions"]);
         }
 
-        let message = message.clone();
+        self.message_mut(channel, id)?.clone_from(&message);
         let event = self.delivered(&message);
         self.emit("MESSAGE_UPDATE", event);
 
@@ -714,10 +714,6 @@ impl World {
     }
 }
 
-fn pings_everyone(content: &str) -> bool {
-    content.contains("@everyone") || content.contains("@here")
-}
-
 pub fn same_emoji(left: &Value, right: &Value) -> bool {
     match (left["id"].as_str(), right["id"].as_str()) {
         (Some(left), Some(right)) => left == right,
@@ -726,9 +722,9 @@ pub fn same_emoji(left: &Value, right: &Value) -> bool {
     }
 }
 
-pub(crate) fn mentioned(content: &str) -> Vec<String> {
+pub(crate) fn mentioned(content: &str, opening: &str) -> Vec<String> {
     content
-        .split("<@")
+        .split(opening)
         .skip(1)
         .filter_map(|rest| rest.split_once('>'))
         .map(|(id, _)| id.trim_start_matches('!').to_owned())

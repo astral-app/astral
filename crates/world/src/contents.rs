@@ -4,7 +4,7 @@ use crate::ids;
 use crate::limits::{at_most, at_most_items};
 use crate::permissions::{SEND_POLLS, SEND_VOICE_MESSAGES};
 use crate::rest::{Refusal, invalid, refuse};
-use crate::state::{World, mentioned, text};
+use crate::state::{World, text};
 
 pub(crate) const VOICE_MESSAGE: u64 = 1 << 13;
 const HOUR_MS: i64 = 3_600_000;
@@ -13,6 +13,7 @@ const LONGEST_POLL_HOURS: i64 = 32 * DAY_HOURS;
 const QUESTION: usize = 300;
 const ANSWER: usize = 55;
 const ANSWERS: usize = 10;
+
 const ATTACHMENT_EXTRAS: [&str; 7] = [
     "title",
     "duration_secs",
@@ -143,27 +144,5 @@ impl World {
 
     pub(crate) fn is_bot(&self, user: &str) -> bool {
         self.users.get(user).is_some_and(|user| user["bot"] == true)
-    }
-
-    pub(crate) fn mentions_in(&self, content: &str) -> Vec<Value> {
-        mentioned(content)
-            .iter()
-            .filter_map(|id| self.users.get(id))
-            .cloned()
-            .collect()
-    }
-
-    pub(crate) fn mentions_after_edit(&self, message: &Value, content: &str) -> Vec<Value> {
-        let mut mentions = self.mentions_in(content);
-        let answered = &message["referenced_message"]["author"];
-        let was_pinged = message["mentions"]
-            .as_array()
-            .is_some_and(|before| before.iter().any(|person| person["id"] == answered["id"]));
-
-        if answered.is_object() && was_pinged && !mentions.contains(answered) {
-            mentions.push(answered.clone());
-        }
-
-        mentions
     }
 }
