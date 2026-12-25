@@ -2,14 +2,17 @@ import './builders.css';
 
 import { createSignal, For, Show } from 'solid-js';
 
+import { soundLabel } from '~/addons/discord-sounds';
 import { soundStyles, type Sound } from '~/studio/engine/tools';
 import { Button } from '~/ui';
 import { SpeakerIcon } from '~/ui/icons';
 
+import { evenSounds } from './even-sounds';
 import { makeSound } from './made-sounds';
 import { pickFiles } from './icon-pack';
 import { Details, Field, Range, Section } from './parts';
 import { edit } from './editable';
+import { SoundEditor, type EditedSound } from './sound-editor';
 import { SoundMaker } from './sound-maker';
 import {
 	DISCORD_SOUNDS,
@@ -56,6 +59,8 @@ function playable(pack: SoundPack, sound: SoundName): string | undefined {
 export function SoundPackBuilder(props: SoundPackBuilderProps) {
 	const [playing, setPlaying] = createSignal<SoundName | ''>('');
 	const [made, setMade] = createSignal<Sound>(soundStyles()[0].sound);
+	const [edited, setEdited] = createSignal<EditedSound | undefined>();
+	const [line, setLine] = createSignal('');
 	let player: HTMLAudioElement | undefined;
 
 	function start(url: string, ended: () => void) {
@@ -89,6 +94,30 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 
 	function make(sound: SoundName) {
 		edit(props.pack, (pack) => (pack.sounds[sound] = makeSound(made(), sound)));
+	}
+
+	function putAll(sounds: SoundPack['sounds']) {
+		for (const sound of Object.keys(sounds) as SoundName[]) {
+			const previous = props.pack.sounds[sound];
+
+			if (previous) {
+				URL.revokeObjectURL(previous.url);
+			}
+		}
+
+		edit(props.pack, (pack) => Object.assign(pack.sounds, sounds));
+	}
+
+	async function evenOut() {
+		setLine('Listening to every sound…');
+
+		const { sounds, unread } = await evenSounds(props.pack);
+		const count = Object.keys(sounds).length;
+
+		putAll(sounds);
+		setLine(
+			`${count === 0 ? 'They were already about as loud as each other.' : `Changed ${count} of them.`}${unread.length > 0 ? ` This browser couldn't read ${unread.map(soundLabel).join(', ')}.` : ''}`,
+		);
 	}
 
 	async function toggleFile(sound: SoundName) {
@@ -131,10 +160,23 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 			<SoundMaker pack={props.pack} sound={made()} onChange={setMade} onPlay={playMade} />
 			<Section
 				title='Sounds'
-				help="Make one from the sound above, or upload an mp3, m4a, wav, caf or aac for any sound. Sounds you leave out keep Discord's."
+				help="Make one from the sound above, record one, or upload an mp3, m4a, wav, caf or aac for any sound. Sounds you leave out keep Discord's."
 				meta={`${replaced()} of ${DISCORD_SOUNDS.length}`}
 				wide
 			>
+				<div class='sound-styles'>
+					<Button
+						variant='secondary'
+						size='sm'
+						disabled={replaced() < 2}
+						onClick={() => void evenOut()}
+					>
+						Make them equally loud
+					</Button>
+					<span class='builder-meta' role='status'>
+						{line()}
+					</span>
+				</div>
 				<div class='sound-rows'>
 					<For each={DISCORD_SOUNDS}>
 						{(entry) => (
@@ -172,6 +214,20 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 									class='builder-add'
 									variant='secondary'
 									size='sm'
+									aria-label={`${props.pack.sounds[entry.sound] ? 'Cut' : 'Record'} ${entry.label}`}
+									onClick={() =>
+										setEdited({
+											...entry,
+											file: props.pack.sounds[entry.sound],
+										})
+									}
+								>
+									{props.pack.sounds[entry.sound] ? 'Cut' : 'Record'}
+								</Button>
+								<Button
+									class='builder-add'
+									variant='secondary'
+									size='sm'
 									onClick={() => toggleFile(entry.sound)}
 								>
 									{props.pack.sounds[entry.sound] ? 'Remove' : 'Upload'}
@@ -181,6 +237,22 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 					</For>
 				</div>
 			</Section>
+			<Show when={edited()}>
+				{(entry) => (
+					<SoundEditor
+						edited={entry()}
+						onPlay={(url, ended) => {
+							setPlaying('');
+							start(url, ended);
+						}}
+						onUse={(file) => {
+							putAll({ [entry().sound]: file });
+							setEdited(undefined);
+						}}
+						onClose={() => setEdited(undefined)}
+					/>
+				)}
+			</Show>
 		</>
 	);
 }
