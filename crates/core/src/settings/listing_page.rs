@@ -19,6 +19,7 @@ const GET: &str = "get";
 const RETRY: &str = "listing-retry";
 const PLAY: &str = "play.";
 const PLUGIN: &str = "plugin";
+const BUNDLE: &str = "bundle";
 const SAMPLE_SIDE: u32 = 48;
 const PICTURE_WIDTH: u32 = 180;
 const PICTURE_HEIGHT: u32 = 390;
@@ -95,6 +96,34 @@ fn release_row(release: &Release) -> Row {
     .subtitle(changes)
 }
 
+/// A sound's file name as words: `call_ringing` becomes `Call ringing` and `message1` becomes `Message 1`.
+pub fn sound_title(name: &str) -> String {
+    let mut title = String::with_capacity(name.len() + 1);
+
+    for letter in name.chars() {
+        match (title.chars().last(), letter) {
+            (_, '_' | '-') => title.push(' '),
+            (None, _) => title.extend(letter.to_uppercase()),
+            (Some(last), _) if letter.is_ascii_digit() && last.is_alphabetic() => {
+                title.push(' ');
+                title.push(letter);
+            }
+            _ => title.push(letter),
+        }
+    }
+
+    title
+}
+
+/// Where an installed addon is switched on or set up.
+pub fn installed_route(kind: &str, identifier: &str) -> String {
+    match kind {
+        PLUGIN => format!("plugin:{identifier}"),
+        BUNDLE => format!("bundle:{identifier}"),
+        _ => "design".to_owned(),
+    }
+}
+
 fn detail_sections(details: &Details) -> Vec<Section> {
     let mut sections = Vec::new();
 
@@ -109,7 +138,7 @@ fn detail_sections(details: &Details) -> Vec<Section> {
         let sounds = details.sounds.iter().enumerate().map(|(index, sound)| {
             row(
                 &format!("sound.{index}"),
-                &sound.name,
+                &sound_title(&sound.name),
                 "res://ic_mana_soundboard",
                 ROW_INFO,
             )
@@ -224,13 +253,13 @@ fn first_rows(card: &Card, kind: &str, identifier: &str) -> Vec<Row> {
         ));
     }
 
-    if kind == PLUGIN && installed_version(identifier, kind).is_some() {
-        rows.push(row(
-            "installed",
-            tr("ASTRAL_SETTINGS"),
-            "res://ic_mana_settings",
-            ROW_LINK,
-        ));
+    if installed_version(identifier, kind).is_some() {
+        let (title, icon) = match kind {
+            PLUGIN | BUNDLE => ("ASTRAL_SETTINGS", "res://ic_mana_settings"),
+            _ => ("ASTRAL_DESIGN", "res://ic_mana_paint_palette"),
+        };
+
+        rows.push(row("installed", tr(title), icon, ROW_LINK));
     }
 
     rows.push(super::reviews_page::open_row(identifier));
@@ -303,7 +332,7 @@ pub fn model(key: &str) -> Page {
 }
 
 pub fn action(target: &str, key: &str, changed: Changed) -> Option<String> {
-    let (_, identifier) = target.split_once('.')?;
+    let (kind, identifier) = target.split_once('.')?;
 
     if let Some(other) = key.strip_prefix(OPEN) {
         return Some(format!("{ROUTE}{other}"));
@@ -323,7 +352,7 @@ pub fn action(target: &str, key: &str, changed: Changed) -> Option<String> {
     }
 
     match key {
-        "installed" => Some(format!("plugin:{identifier}")),
+        "installed" => Some(installed_route(kind, identifier)),
         "reviews" => Some(format!("{}{identifier}", super::reviews_page::ROUTE)),
         RETRY => {
             listing_details::forget(target);

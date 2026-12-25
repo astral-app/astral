@@ -1,5 +1,5 @@
 use astral_core::plugins::listing_details::{has_page, parse};
-use astral_core::settings::listing_page::by_the_same_authors;
+use astral_core::settings::listing_page::{self, by_the_same_authors};
 use serde_json::{Value, json};
 
 fn by(key: &str, author: &str) -> (String, Value) {
@@ -46,4 +46,26 @@ fn a_page_lists_what_else_its_authors_made() {
         by_the_same_authors(&listed[0].1, "plugin.a", &listed),
         ["theme.b"]
     );
+}
+
+#[test]
+fn sounds_are_listed_in_words() {
+    for (name, title) in [
+        ("call_ringing", "Call ringing"),
+        ("message1", "Message 1"),
+        ("deafen", "Deafen"),
+        ("", ""),
+    ] {
+        assert_eq!(listing_page::sound_title(name), title);
+    }
+}
+
+#[test]
+fn an_installed_addon_leads_to_where_it_is_switched_on() {
+    assert_eq!(listing_page::installed_route("plugin", "a.b"), "plugin:a.b");
+    assert_eq!(
+        listing_page::installed_route("bundle", "hear-ye"),
+        "bundle:hear-ye"
+    );
+    assert_eq!(listing_page::installed_route("theme", "ember"), "design");
 }
