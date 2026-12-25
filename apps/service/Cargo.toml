@@ -20,6 +20,9 @@ features = ["parse", "serde"]
 [dependencies.astral-sync-format]
 path = "../../crates/sync-format"
 
+[dependencies.astral-studio-projects]
+path = "../../crates/studio-projects"
+
 [dependencies.futures-util]
 version = "0.3"
 default-features = false

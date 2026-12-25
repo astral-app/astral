@@ -4,7 +4,7 @@ import { API, readSession, signInUrl, takeFragmentSession, writeSession } from '
 import type { Caller, Me } from '~/studio/engine/rust/service-account.gen';
 import type { Failure } from '~/studio/engine/rust/service-api.gen';
 import type { Profile } from '~/studio/engine/rust/service-mirror.gen';
-import type { State } from '~/studio/engine/rust/service-studio.gen';
+import type { State } from '~/studio/engine/rust/studio-projects-merge.gen';
 import type { CloudState, Projects } from './projects';
 
 const SYNC_DELAY_MS = 2000;

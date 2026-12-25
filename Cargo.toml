@@ -40,7 +40,15 @@ members = [
 	"crates/studio",
 	"crates/workspace-hack",
 ]
-exclude = ["apps/crash-intake", "apps/service", "crates/catalog", "crates/core/fuzz", "crates/lint", "crates/site"]
+exclude = [
+	"apps/crash-intake",
+	"apps/service",
+	"crates/catalog",
+	"crates/core/fuzz",
+	"crates/lint",
+	"crates/site",
+	"crates/studio-projects",
+]
 
 [profile.dev.package."*"]
 opt-level = 2

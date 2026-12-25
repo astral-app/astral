@@ -4,7 +4,8 @@ import { partsListing, type BundleParts } from '~/studio/builders/bundle-parts';
 
 import { changeStored, readStored as readStoredText } from './opfs-store';
 import { listing, type PluginFiles } from './plugin-files';
-import { withoutVersions, withVersion, type StoredVersions } from './stored-change';
+import { askRules } from './project-rules';
+import type { StoredVersions } from './stored-change';
 import type { TabNews } from './tabs';
 
 const STORAGE_KEY = 'astral.playground.history';
@@ -42,6 +43,12 @@ function sameVersion(first: VersionContent, second: VersionContent): boolean {
 	);
 }
 
+function withoutVersions(stored: StoredVersions, addon: string): StoredVersions {
+	const { [addon]: _dropped, ...rest } = stored;
+
+	return rest;
+}
+
 /** Saved versions of each plugin, newest first, kept in the browser. */
 export class History {
 	private readonly storedSignal = createSignal<StoredVersions>({});
@@ -56,6 +63,15 @@ export class History {
 
 	private get stored(): StoredVersions {
 		return this.storedSignal[0]();
+	}
+
+	private keep(addon: string, version: Version) {
+		const versions = { [addon]: this.versions(addon) };
+
+		this.show({
+			...this.stored,
+			...askRules('keep_version', { versions, addon, version }),
+		});
 	}
 
 	private show(next: StoredVersions) {
@@ -73,7 +89,7 @@ export class History {
 		}
 
 		if (change?.kind === 'version') {
-			this.show(withVersion(this.stored, change.addon, change.version));
+			this.keep(change.addon, change.version);
 		} else if (change?.kind === 'forget') {
 			this.show(withoutVersions(this.stored, change.addon));
 		}
@@ -108,7 +124,7 @@ export class History {
 
 		const version = { at: Date.now(), source, modules, ...(parts ? { parts } : {}) };
 
-		this.show(withVersion(this.stored, plugin, version));
+		this.keep(plugin, version);
 		changeStored(STORAGE_KEY, { kind: 'version', addon: plugin, version });
 	}
 

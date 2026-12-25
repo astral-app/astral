@@ -21,7 +21,7 @@ const TABLE_MACRO: &str = "tools";
 const SERVICE_CRATE: &str = "service";
 
 /// The types of the studio's requests to the service and of its answers, by module.
-const SERVICE_TYPES: [(&str, &str, Direction); 14] = [
+const SERVICE_TYPES: [(&str, &str, Direction); 13] = [
     ("account", "Me", Direction::Reply),
     ("api", "Failure", Direction::Reply),
     ("mirror", "Profile", Direction::Reply),
@@ -30,13 +30,16 @@ const SERVICE_TYPES: [(&str, &str, Direction); 14] = [
     ("signal", "Answered", Direction::Reply),
     ("signal", "Offered", Direction::Reply),
     ("signal", "Paired", Direction::Reply),
-    ("studio", "State", Direction::Reply),
     ("studio_files", "FileList", Direction::Input),
     ("studio_files", "Missing", Direction::Reply),
     ("studio_shares", "Share", Direction::Input),
     ("studio_shares", "Shared", Direction::Reply),
     ("studio_shares", "SharedAddon", Direction::Reply),
 ];
+
+const PROJECTS_CRATE: &str = "studio_projects";
+const PROJECTS_MODULE: &str = "merge";
+const PROJECTS_TYPE: &str = "State";
 
 const OUTPUT: [&str; 6] = ["apps", "web", "src", "studio", "engine", "rust"];
 const TABLE_FILE: &str = "tools.gen.ts";
@@ -841,6 +844,11 @@ pub fn generated() -> Result<BTreeMap<String, String>, String> {
             .ok_or_else(|| format!("the service's {module} module is gone"))?;
         types.want((opened, name.to_owned()), direction);
     }
+
+    let projects = types
+        .open(PROJECTS_CRATE, &[PROJECTS_MODULE.to_owned()])?
+        .ok_or("the studio projects' merge module is gone")?;
+    types.want((projects, PROJECTS_TYPE.to_owned()), Direction::Reply);
 
     loop {
         let next = types.queue.borrow_mut().pop_front();

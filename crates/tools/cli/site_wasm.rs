@@ -1,44 +1,68 @@
 use crate::repo;
 
-const USAGE: &str = "usage: astral site-wasm";
+const USAGE: &str = "usage: astral site-wasm [site|catalog|projects]";
 const TARGET: &str = "wasm32-unknown-unknown";
 
 struct SiteWasm {
+    name: &'static str,
     folder: &'static str,
+    needs_c: bool,
     built: &'static str,
     output: &'static str,
 }
 
-const MODULES: [SiteWasm; 2] = [
+const MODULES: [SiteWasm; 3] = [
     SiteWasm {
+        name: "site",
         folder: "site",
+        needs_c: true,
         built: "astral_site.wasm",
         output: "site.wasm",
     },
     SiteWasm {
+        name: "catalog",
         folder: "catalog",
+        needs_c: false,
         built: "astral_catalog.wasm",
         output: "catalog.wasm",
+    },
+    SiteWasm {
+        name: "projects",
+        folder: "studio-projects",
+        needs_c: false,
+        built: "astral_studio_projects.wasm",
+        output: "projects.wasm",
     },
 ];
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    if !arguments.is_empty() {
-        return Err(USAGE.into());
+    match arguments {
+        [] => MODULES.iter().try_for_each(build),
+        [wanted] => MODULES
+            .iter()
+            .find(|module| module.name == wanted)
+            .ok_or_else(|| USAGE.to_owned())
+            .and_then(build),
+        _ => Err(USAGE.into()),
     }
-
-    MODULES.iter().try_for_each(build)
 }
 
 fn build(module: &SiteWasm) -> Result<(), String> {
     let directory = repo::path(&["crates", module.folder]);
-    let sdk = astral_tools_checks::studio::wasi_sdk()?;
-    let status = repo::cached_command("cargo")
+    let mut command = repo::cached_command("cargo");
+    command
         .args(["build", "--quiet", "--release", "--target", TARGET])
-        .current_dir(&directory)
-        .env("WASI_SDK_PATH", &sdk)
-        .env("CC_wasm32_unknown_unknown", sdk.join("bin/clang"))
-        .env("AR_wasm32_unknown_unknown", sdk.join("bin/llvm-ar"))
+        .current_dir(&directory);
+
+    if module.needs_c {
+        let sdk = astral_tools_checks::studio::wasi_sdk()?;
+        command
+            .env("WASI_SDK_PATH", &sdk)
+            .env("CC_wasm32_unknown_unknown", sdk.join("bin/clang"))
+            .env("AR_wasm32_unknown_unknown", sdk.join("bin/llvm-ar"));
+    }
+
+    let status = command
         .status()
         .map_err(|error| format!("Failed to run cargo for crates/{}: {error}", module.folder))?;
 
