@@ -9,6 +9,7 @@ mod library;
 pub mod navigation;
 mod permissions;
 pub mod reach;
+pub mod reshape;
 pub mod settings_keys;
 pub mod types;
 pub mod warnings;
@@ -37,7 +38,9 @@ use crate::navigation::{Context, Location, Target, definition, references, renam
 use crate::permissions::manifest_permissions;
 use crate::reach::reach_text;
 use crate::settings_keys::Keys;
-use crate::workspace::{Files, MANIFEST, lua_files, path_of, plugin_root, source_texts, uri_of};
+use crate::workspace::{
+    Files, MANIFEST, lua_files, module_name, path_of, plugin_root, source_texts, uri_of,
+};
 
 const MAIN_MODULE: &str = "main";
 const FULL_SYNC: u8 = 1;
@@ -446,16 +449,6 @@ fn completion_json(item: &Suggestion) -> Value {
         "detail": item.detail,
         "documentation": item.doc,
     })
-}
-
-fn module_name(root: &Path, file: &Path) -> Option<String> {
-    let relative = file.strip_prefix(root).ok()?.with_extension("");
-    let parts: Vec<_> = relative
-        .iter()
-        .map(|part| part.to_string_lossy().into_owned())
-        .collect();
-
-    Some(parts.join(".")).filter(|name| name != MAIN_MODULE)
 }
 
 fn position_offset(text: &str, line: usize, character: usize) -> usize {

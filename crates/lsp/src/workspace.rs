@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 pub const MANIFEST: &str = "manifest.toml";
 pub const SETTINGS: &str = "settings.toml";
+const MAIN_MODULE: &str = "main";
 const I18N: &str = "i18n";
 const SOURCE_LOCALE: &str = "en-US.toml";
 const PLURAL_FORMS: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
@@ -84,6 +85,22 @@ fn collect(folder: &Path, files: &mut Vec<PathBuf>) {
             files.push(path);
         }
     }
+}
+
+/// The files with an addon's tests.
+pub fn lua_files_of_tests(root: &Path) -> Vec<PathBuf> {
+    lua_files(&root.join("tests"))
+}
+
+/// The name that `require` takes for a file, or nothing for the main file.
+pub fn module_name(root: &Path, file: &Path) -> Option<String> {
+    let relative = file.strip_prefix(root).ok()?.with_extension("");
+    let parts: Vec<_> = relative
+        .iter()
+        .map(|part| part.to_string_lossy().into_owned())
+        .collect();
+
+    Some(parts.join(".")).filter(|name| name != MAIN_MODULE)
 }
 
 pub fn locale_files(root: &Path) -> Vec<PathBuf> {

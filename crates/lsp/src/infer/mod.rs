@@ -92,6 +92,11 @@ pub fn type_at(source: &str, modules: ReadModule, end: usize) -> Option<Type> {
     walk::type_at(source, &sdk(), &Modules::new(modules), end)
 }
 
+/// Whether the call that ends at `end` gives exactly one value, as far as that is known.
+pub fn gives_one_value(source: &str, modules: ReadModule, end: usize) -> bool {
+    walk::gives_one_value(source, &sdk(), &Modules::new(modules), end)
+}
+
 pub fn class_members(class: &str) -> impl Iterator<Item = (String, Type)> {
     sdk().class_members(class).into_iter()
 }
