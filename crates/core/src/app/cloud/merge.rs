@@ -4,7 +4,7 @@ use serde_json::Value;
 
 pub use astral_sync_format::{Bucket, Document, Install, KINDS, KindDocument};
 
-use astral_sync_format::{BUNDLES, CORE_BUCKET, stays_on_device, used_parts};
+use astral_sync_format::{BUNDLES, CORE_BUCKET, settle_store, stays_on_device, used_parts};
 
 pub type RemovedAddons = BTreeSet<(String, String)>;
 
@@ -389,6 +389,34 @@ fn is_applied(kind: &str, id: &str, applied: Option<&str>) -> bool {
     }
 
     applied == Some(id)
+}
+
+/// Leaves settings that are too large to sync out of a plan, so the cloud and this device each keep their own.
+/// Names the stores it happened to.
+pub fn leave_out_unfit_settings(planned: &mut Merged, remote: &Document) -> Vec<String> {
+    let mut skipped = Vec::new();
+
+    for (name, store) in &mut planned.document.settings {
+        let settled = settle_store(store, remote.settings.get(name));
+
+        if settled.left_out.is_empty() {
+            continue;
+        }
+
+        planned.actions.retain(|action| {
+            !matches!(action, Action::SetSetting { store, key, .. }
+                if store == name && settled.left_out.contains(key))
+        });
+        *store = settled.store;
+        skipped.push(name.clone());
+    }
+
+    planned
+        .document
+        .settings
+        .retain(|_, store| !store.is_empty());
+
+    skipped
 }
 
 /// Leaves out a kind this device has nothing of when the cloud never stored it, as a version of astral that does

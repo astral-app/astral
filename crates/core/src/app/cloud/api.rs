@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 pub const ORIGIN: &str = "https://api.astral.llc";
 const TIMEOUT_MS: u64 = 20_000;
 const UNAUTHORIZED: i64 = 401;
+const DELETED: &str = "sync_deleted";
 
 #[derive(Debug, PartialEq)]
 pub struct ApiError {
@@ -22,6 +23,17 @@ impl ApiError {
 
     pub fn is_conflict(&self) -> bool {
         self.code == "sync_conflict"
+    }
+
+    pub fn deleted_elsewhere() -> ApiError {
+        ApiError {
+            code: DELETED.into(),
+            ..ApiError::local("the cloud data was deleted on another device")
+        }
+    }
+
+    pub fn is_deleted_elsewhere(&self) -> bool {
+        self.code == DELETED
     }
 }
 

@@ -6,6 +6,7 @@ use worker::{
 
 use crate::account::{Account, SessionEntry, StoredSession, caller, session_entry, signed_out};
 use crate::api::{self, bearer_token, error, hex_sha256, now_ms};
+use crate::sync::before_migration;
 
 const DATABASE: &str = "INSTALLS";
 const LINKS: &str = "LINKS";
@@ -33,6 +34,8 @@ const READ_USAGE: &str =
 const READ_PHONE_INSTALLS: &str =
     "SELECT kind, addon_id, sent_at FROM phone_installs WHERE account_id = ?1 ORDER BY sent_at";
 
+const READ_SYNC_DELETION: &str = "SELECT deleted_at FROM sync_deletions WHERE account_id = ?1";
+
 const DELETE_ACCOUNT: &str = "DELETE FROM accounts WHERE id = ?1";
 
 /// Everything the service holds about one account, as it is stored.
@@ -41,6 +44,7 @@ pub struct Stored {
     pub account: Value,
     pub devices: Vec<SessionEntry>,
     pub sync: Value,
+    pub sync_deletion: Value,
     pub workspace: Value,
     pub reviews: Vec<Value>,
     pub reports: Vec<Value>,
@@ -70,6 +74,7 @@ pub fn export(stored: Stored, now: i64) -> Value {
         "account": stored.account,
         "devices": stored.devices,
         "sync": with_parsed(stored.sync, "document"),
+        "sync_deleted_at": stored.sync_deletion["deleted_at"],
         "workspace": with_parsed(stored.workspace, "state"),
         "reviews": stored.reviews,
         "review_reports": stored.reports,
@@ -128,6 +133,7 @@ async fn read_stored(env: &Env, id: &str, own_hash: &str) -> Result<Stored> {
             .map(|device| session_entry(device, own_hash))
             .collect(),
         sync: one(&database, READ_SYNC, id).await?,
+        sync_deletion: before_migration(one(&database, READ_SYNC_DELETION, id).await)?,
         workspace: one(&database, READ_WORKSPACE, id).await?,
         reviews: many(&database, READ_REVIEWS, id).await?,
         reports: many(&database, READ_REPORTS, id).await?,
