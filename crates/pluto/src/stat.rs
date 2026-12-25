@@ -8,6 +8,7 @@ use crate::func::{
 };
 
 use crate::lexer::*;
+use crate::lists::Filling;
 use crate::opcodes::*;
 use crate::operators::COMPARE;
 use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
@@ -20,6 +21,12 @@ use crate::{Error, Result};
 
 pub const GUARD_STAYS: &str =
     "the 'else' of a local has to leave with 'return', 'break', 'continue', 'goto' or 'error'";
+
+/// What a loop does each time.
+enum Rounds<'p> {
+    Block(Option<&'p mut Prop>),
+    Filling(Filling),
+}
 
 impl Parser<'_> {
     pub fn statlist(&mut self, mut prop: Option<&mut Prop>) -> Result<()> {
@@ -373,15 +380,23 @@ impl Parser<'_> {
         line: i32,
         nvars: i32,
         isgen: bool,
-        prop: Option<&mut Prop>,
+        rounds: Rounds,
     ) -> Result<()> {
-        self.checknext(TK_DO)?;
+        if matches!(rounds, Rounds::Block(_)) {
+            self.checknext(TK_DO)?;
+        }
+
         let prep = self.code_abx(if isgen { OP_TFORPREP } else { OP_FORPREP }, base, 0)?;
         self.fs().freereg -= 1;
         self.enter_block(BlockType::Continue);
         self.adjust_local_vars(nvars);
         self.reserve_regs(nvars)?;
-        self.block(prop)?;
+
+        match rounds {
+            Rounds::Block(prop) => self.block(prop)?,
+            Rounds::Filling(filling) => self.filled(filling, base + if isgen { 3 } else { 2 })?,
+        }
+
         self.leave_block()?;
         let here = self.get_label();
         self.fix_for_jump(prep, here, false)?;
@@ -400,7 +415,7 @@ impl Parser<'_> {
     fn fornum(
         &mut self,
         varname: crate::strings::StrId,
-        prop: Option<&mut Prop>,
+        rounds: Rounds,
         line: i32,
     ) -> Result<()> {
         let base = i32::from(self.fs_ref().freereg);
@@ -421,16 +436,30 @@ impl Parser<'_> {
         }
 
         self.adjust_local_vars(2);
-        self.forbody(base, line, 1, false, prop)
+        self.forbody(base, line, 1, false, rounds)
     }
 
-    fn forlist(&mut self, indexname: crate::strings::StrId, prop: Option<&mut Prop>) -> Result<()> {
+    fn forlist(&mut self, indexname: crate::strings::StrId, mut rounds: Rounds) -> Result<()> {
         let mut nvars = 4;
+        let picks = matches!(rounds, Rounds::Filling(_)) && self.t.token == TK_IN;
+
+        if picks {
+            self.keep_given(&mut rounds)?;
+        }
+
         let base = i32::from(self.fs_ref().freereg);
         self.new_localvar_literal(b"(for state)");
         self.new_localvar_literal(b"(for state)");
         self.new_localvar_literal(b"(for state)");
-        self.new_varkind(indexname, RDKCONST, None, false);
+
+        if picks {
+            self.new_localvar_literal(b"(for state)");
+            self.new_localvar_literal(b"(for state)");
+            self.new_varkind(indexname, RDKCONST, None, false);
+            nvars += 1;
+        } else {
+            self.new_varkind(indexname, RDKCONST, None, false);
+        }
 
         while self.testnext(ch(b',')) {
             let name = self.str_checkname(0)?;
@@ -443,13 +472,33 @@ impl Parser<'_> {
         let mut e = ExpDesc::default();
         let nexps = self.header(|parser| parser.explist(&mut e, None))?;
         self.adjust_assign(4, nexps, &mut e)?;
+
+        if let Rounds::Filling(Filling {
+            given: Some(given), ..
+        }) = rounds
+        {
+            self.code_abc_k(OP_MOVE, given, base, 0, 0)?;
+        }
+
         self.adjust_local_vars(3);
         self.mark_to_be_closed();
         self.check_stack(2)?;
-        self.forbody(base, line, nvars - 3, true, prop)
+        self.forbody(base, line, nvars - 3, true, rounds)
     }
 
-    fn forvlist(&mut self, prop: Option<&mut Prop>) -> Result<()> {
+    /// Keeps what a loop with one name goes through, to tell later whether it is a table.
+    fn keep_given(&mut self, rounds: &mut Rounds) -> Result<()> {
+        if let Rounds::Filling(filling) = rounds {
+            filling.given = Some(i32::from(self.fs_ref().freereg));
+            self.new_localvar_literal(b"(for state)");
+            self.reserve_regs(1)?;
+            self.adjust_local_vars(1);
+        }
+
+        Ok(())
+    }
+
+    fn forvlist(&mut self, rounds: Rounds) -> Result<()> {
         let nvars = 5;
         let base = i32::from(self.fs_ref().freereg);
         self.new_localvar_literal(b"(for state)");
@@ -469,26 +518,38 @@ impl Parser<'_> {
         let name = self.str_checkname(0)?;
         self.warn_shadowing(name, line);
         self.local_vardesc_mut(vidx).name = name;
-        self.forbody(base, line, nvars - 3, true, prop)
+        self.forbody(base, line, nvars - 3, true, rounds)
     }
 
     fn forstat(&mut self, line: i32, prop: Option<&mut Prop>) -> Result<()> {
         self.enter_block(BlockType::Break);
         self.next();
+        self.loop_clause(line, Rounds::Block(prop))?;
+        self.check_match(TK_END, TK_FOR, line)?;
+        self.leave_block()
+    }
+
+    /// The loop of a list that fills itself, from its `for` to the value.
+    pub fn list_loop(&mut self, list: i32) -> Result<()> {
+        let line = self.line_number();
+        self.enter_block(BlockType::Break);
+        self.next();
+        self.loop_clause(line, Rounds::Filling(Filling { list, given: None }))?;
+        self.leave_block()
+    }
+
+    fn loop_clause(&mut self, line: i32, rounds: Rounds) -> Result<()> {
         let ahead = self.lookahead();
 
         if ahead == ch(b'=') {
             let varname = self.str_checkname(0)?;
-            self.fornum(varname, prop, line)?;
+            self.fornum(varname, rounds, line)
         } else if ahead == ch(b',') || ahead == TK_IN {
             let varname = self.str_checkname(0)?;
-            self.forlist(varname, prop)?;
+            self.forlist(varname, rounds)
         } else {
-            self.forvlist(prop)?;
+            self.forvlist(rounds)
         }
-
-        self.check_match(TK_END, TK_FOR, line)?;
-        self.leave_block()
     }
 
     fn type_filter(&self, name: &[u8]) -> ValType {
@@ -1590,6 +1651,11 @@ impl Parser<'_> {
         let mut v = ExpDesc::default();
         self.suffixedexp(&mut v, E_TARGET, None)?;
         let skipped = std::mem::replace(&mut self.skipped_assignment, NO_JUMP);
+
+        if let Some(list) = self.appended.take() {
+            self.append_statement(list)?;
+            return self.patch_to_here(skipped);
+        }
 
         if self.t.token == ch(b'=') || self.t.token == ch(b',') || self.t.token == TK_NE {
             let mut lhs = vec![v];

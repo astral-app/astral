@@ -962,7 +962,7 @@ impl Parser<'_> {
         false
     }
 
-    fn exp2rk(&mut self, e: &mut ExpDesc) -> Result<bool> {
+    pub fn exp2rk(&mut self, e: &mut ExpDesc) -> Result<bool> {
         if self.exp2k(e) {
             return Ok(true);
         }
