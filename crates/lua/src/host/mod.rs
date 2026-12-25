@@ -47,6 +47,7 @@ pub mod platform_call;
 pub mod plugin_apis;
 pub(crate) mod prepare;
 pub mod private_text;
+mod recent_rows;
 pub mod regex;
 pub mod regions;
 pub mod required_hooks;
