@@ -10,6 +10,22 @@ pub const SCHEME: &str = "phone:";
 #[derive(Default)]
 pub struct Pictures {
     known: BTreeMap<String, Option<String>>,
+    uploads: BTreeMap<String, String>,
+}
+
+/// The id of an emoji or sticker in its address on Discord's file servers.
+fn uploaded(address: &str) -> Option<&str> {
+    let path = [
+        "https://cdn.discordapp.com/",
+        "https://media.discordapp.net/",
+    ]
+    .iter()
+    .find_map(|host| address.strip_prefix(host))?;
+    let name = path
+        .strip_prefix("emojis/")
+        .or_else(|| path.strip_prefix("stickers/"))?;
+
+    name.split(['.', '?']).next()
 }
 
 impl Pictures {
@@ -23,6 +39,10 @@ impl Pictures {
     }
 
     fn replacement(&mut self, address: &str) -> Option<String> {
+        if let Some(file) = uploaded(address).and_then(|id| self.uploads.get(id)) {
+            return Some(file.clone());
+        }
+
         if !address.starts_with(RESOURCE) && !address.starts_with(FILE) {
             return None;
         }
@@ -32,6 +52,13 @@ impl Pictures {
         }
 
         self.known.get(address).cloned().flatten()
+    }
+
+    /// Lends the files people added to the simulated server.
+    pub fn lend(&mut self, uploads: &BTreeMap<String, String>) {
+        if self.uploads.len() != uploads.len() || self.uploads.keys().ne(uploads.keys()) {
+            self.uploads.clone_from(uploads);
+        }
     }
 
     pub fn forget(&mut self) {

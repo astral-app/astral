@@ -1,6 +1,7 @@
 mod bots;
 mod calls;
 mod connection;
+mod life;
 mod listening;
 mod moment;
 mod paging;
@@ -18,9 +19,9 @@ use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 
 use astral_mirror::{
-    BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME,
-    Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile, SERVER_ID, Search,
-    Snapshot, View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
+    BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, EventDraft, Form, Forwarding, Gathering,
+    Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile, SERVER_ID,
+    Search, Snapshot, View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
 
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
@@ -115,6 +116,7 @@ const PLUGIN_ROUTE: &str = "/plugin";
 const LINK_ROUTE: &str = "/open";
 const PAGES_PER_STOP: u64 = 64;
 const SHEETS_PER_PAGE: u64 = 8;
+const AUDIT_REASON: &str = "X-Audit-Log-Reason";
 const MAXIMUM_ROUNDS: usize = 8;
 const PRESENCE_UPDATE: u64 = 3;
 const RECENT_MESSAGES: usize = 12;
@@ -236,7 +238,8 @@ pub struct Simulator {
     under_sheet: Option<Value>,
     answers: BTreeMap<&'static str, String>,
     clear_after: usize,
-    event_place: Option<String>,
+    event: Option<EventDraft>,
+    listed_asked: Option<String>,
     picking: Picking,
     keyboard_height: f64,
     reacting: bool,
@@ -669,7 +672,8 @@ impl Simulator {
             under_sheet: None,
             answers: BTreeMap::new(),
             clear_after: CLEAR_AFTER.len() - 1,
-            event_place: None,
+            event: None,
+            listed_asked: None,
             picking: Picking::default(),
             keyboard_height: 0.0,
             reacting: false,
@@ -906,7 +910,8 @@ impl Simulator {
             clear_after: self.clear_after,
             server_profile: self.route_before(pages::CHOOSE_PROFILE)
                 == Some(pages::SERVER_PROFILE_PAGE),
-            event_place: self.event_place.clone(),
+            event: self.event.clone(),
+            listed: self.listed(),
             saved: self.saved.clone(),
             request: self.request.clone(),
             search: Some(self.search.clone()),
@@ -1021,6 +1026,7 @@ impl Simulator {
             rest::raise_keyboard(&mut tree, self.keyboard_height);
         }
 
+        self.pictures.lend(&self.server.uploads);
         self.pictures.resolve(&mut tree);
 
         self.controls.draw(&mut tree);
@@ -1816,6 +1822,11 @@ impl Simulator {
 
         if self.reordering.take().is_some() {
             self.back();
+
+            if let Some(entry) = self.listed_asked.take() {
+                self.act_on_listed(&entry, picked);
+            }
+
             return;
         }
 
@@ -1869,6 +1880,9 @@ impl Simulator {
             Field::Browse => text.clone_into(&mut self.browse_query),
             Field::Status => self.status_draft = Some(text.to_owned()),
             Field::Name => self.name_draft = Some(text.to_owned()),
+            Field::EventName => text.clone_into(&mut self.event_draft().name),
+            Field::EventPlace => text.clone_into(&mut self.event_draft().location),
+            Field::EventAbout => text.clone_into(&mut self.event_draft().about),
         }
 
         self.stale = true;
@@ -1989,6 +2003,7 @@ impl Simulator {
             }
             Errand::Answer(picked) => self.answer(&picked),
             Errand::Reorder(choice) => {
+                self.listed_asked = None;
                 self.reordering = Some(choice);
                 self.open(CHOICE);
             }
@@ -2010,7 +2025,10 @@ impl Simulator {
                 self.back();
                 self.answers.insert(pages::AUDIT_CHIP, action);
             }
-            Errand::EventPlace(place) => self.event_place = Some(place),
+            Errand::Event(step) => self.plan_event(&step),
+            Errand::Listed(entry) => self.press_listed(&entry),
+            Errand::AddWebhook => self.add_webhook(),
+            Errand::AddExpression(shelf) => self.ask_expression(shelf),
             Errand::RemoveReaction => self.remove_reaction(),
             Errand::CopyText(text) => self.copy(text),
             Errand::Link(url) => self.effects.push(json!({ "kind": "open", "url": url })),
@@ -3648,6 +3666,11 @@ impl Simulator {
             .unwrap_or(&request.url)
             .to_owned();
         let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
+        self.server.reason = request
+            .headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(AUDIT_REASON))
+            .map(|(_, reason)| reason.clone());
         let answer = self.server.request(&request.method, &path, &body);
         self.sync();
 
@@ -3735,6 +3758,7 @@ impl Simulator {
         }
 
         self.hear_push(&event);
+        self.hear_sound(&event);
     }
 
     fn receive(&mut self, event: &Value) {
@@ -4062,6 +4086,10 @@ impl Simulator {
     }
 
     pub fn complete(&mut self, answer: &Value) {
+        if self.takes_file(answer) {
+            return;
+        }
+
         self.phone.complete(answer);
     }
 

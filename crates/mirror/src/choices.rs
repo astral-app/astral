@@ -146,7 +146,7 @@ fn row(
     }
 }
 
-fn rows(options: &[ChoiceOption], is_chosen: impl Fn(&str) -> bool) -> Vec<Node> {
+pub fn rows(options: &[ChoiceOption], is_chosen: impl Fn(&str) -> bool) -> Vec<Node> {
     let mut shown = Vec::new();
 
     for (place, option) in options.iter().enumerate() {
@@ -385,7 +385,13 @@ impl Composer<'_> {
     }
 
     fn event_radios(&mut self) {
-        let Some(chosen) = self.view.event_place.clone() else {
+        let Some(chosen) = self
+            .view
+            .event
+            .as_ref()
+            .filter(|draft| !draft.details)
+            .map(|draft| draft.place.clone())
+        else {
             return;
         };
 

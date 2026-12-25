@@ -1,6 +1,6 @@
 use astral_mirror::{
-    Choice, ChoiceOption, FOLLOW, MAIN_PROFILE, NAME_FIELD, SERVER_PROFILE, STATUS_FIELD,
-    UNCATEGORIZED,
+    Choice, ChoiceOption, EVENT_ABOUT, EVENT_NAME, EVENT_NEXT, EVENT_PLACE, EVENT_START, FOLLOW,
+    LISTED, MAIN_PROFILE, NAME_FIELD, SERVER_PROFILE, STATUS_FIELD, UNCATEGORIZED,
 };
 
 use serde_json::Value;
@@ -67,7 +67,10 @@ pub enum Errand {
     ChooseProfile(bool),
     MoveTo(Option<String>),
     AuditAction(String),
-    EventPlace(String),
+    Event(String),
+    Listed(String),
+    AddWebhook,
+    AddExpression(&'static str),
     ProfileMenu(MenuRow),
     CopyText(&'static str),
     Link(&'static str),
@@ -109,7 +112,7 @@ const CONFIRMS: [(&str, &str, Confirm); 5] = [
 
 const OPENS: [(&str, &str, &str); 1] = [("dm", "Options", "dm.details")];
 
-const PAGES: [(&str, &str, &str); 52] = [
+const PAGES: [(&str, &str, &str); 51] = [
     ("you", "Badge Directory", "badges.directory"),
     ("profile", "Badge Directory", "badges.directory"),
     ("profile.edit", "Badges", "badges.customize"),
@@ -243,11 +246,6 @@ const PAGES: [(&str, &str, &str); 52] = [
     ),
     ("settings.social", "Blocked accounts", "settings.blocked"),
     ("settings.social", "Ignored accounts", "settings.ignored"),
-    (
-        "server.event",
-        "guild-event-where-next",
-        "server.event.required",
-    ),
     (
         "server.automod.rule",
         "automod-allow",
@@ -594,8 +592,17 @@ pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
             Some(Errand::Back)
         }
         ("reactions", "Remove") => Some(Errand::RemoveReaction),
-        (EVENT, _) => matches!(id, "Voice Channel" | "Somewhere Else")
-            .then(|| Errand::EventPlace(id.to_owned())),
+        (EVENT, _)
+            if matches!(id, "Voice Channel" | "Somewhere Else")
+                || id == EVENT_NEXT
+                || id.starts_with(EVENT_START) =>
+        {
+            Some(Errand::Event(id.to_owned()))
+        }
+        ("server.integrations.webhooks", _) if id == "webhook-create" => Some(Errand::AddWebhook),
+        ("server.emoji", _) if id == "Upload Emoji" => Some(Errand::AddExpression("emojis")),
+        ("server.stickers", _) if id == "Create Sticker" => Some(Errand::AddExpression("stickers")),
+        (_, _) if id.starts_with(LISTED) => Some(Errand::Listed(id[LISTED.len()..].to_owned())),
         (MENU, name) => Some(Errand::ProfileMenu(match name {
             "Copy Link" => MenuRow::Link,
             "Copy User Info" => MenuRow::Info,
@@ -642,6 +649,9 @@ pub enum Field {
     Browse,
     Status,
     Name,
+    EventName,
+    EventPlace,
+    EventAbout,
 }
 
 pub fn field(route: &str, label: &str) -> Option<Field> {
@@ -649,6 +659,9 @@ pub fn field(route: &str, label: &str) -> Option<Field> {
         (BROWSE, _) => Some(Field::Browse),
         (STATUS, STATUS_FIELD) => Some(Field::Status),
         (PROFILE, NAME_FIELD) => Some(Field::Name),
+        (EVENT, EVENT_NAME) => Some(Field::EventName),
+        (EVENT, EVENT_PLACE) => Some(Field::EventPlace),
+        (EVENT, EVENT_ABOUT) => Some(Field::EventAbout),
         _ => None,
     }
 }

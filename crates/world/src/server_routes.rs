@@ -3,15 +3,13 @@ use serde_json::{Value, json};
 use crate::ids;
 use crate::limits;
 
-use crate::permissions::{
-    BAN_MEMBERS, CREATE_INVITES, MANAGE_CHANNELS, MANAGE_GUILD, MANAGE_ROLES,
-};
+use crate::permissions::{BAN_MEMBERS, MANAGE_CHANNELS, MANAGE_GUILD, MANAGE_ROLES};
 
 use crate::bots::command_index;
+use crate::expressions::Shelf;
 use crate::rest::{Answer, Call, invalid, unknown};
 use crate::state::{World, text};
 
-const INVITE_CODE: &str = "studio";
 const LOWEST_POSITION: u64 = 1;
 const SEARCH_PAGE: usize = 25;
 
@@ -29,6 +27,14 @@ impl World {
             ("PATCH", ["roles", role]) => Some(self.edit_role(guild, role, call.body)),
             ("DELETE", ["roles", role]) => Some(self.delete_role(guild, role)),
             ("GET", ["application-command-index"]) => Some(Ok(command_index())),
+            (_, ["scheduled-events", rest @ ..]) => self.event_route(call, guild, rest),
+            (_, [shelf, rest @ ..]) if Shelf::of(shelf).is_some() => {
+                self.expression_route(call, guild, Shelf::of(shelf)?, rest)
+            }
+            ("GET", ["webhooks"]) => Some(self.webhooks_of(guild, None)),
+            ("GET", ["invites"]) => Some(self.server_invites(guild)),
+            ("GET", ["audit-logs"]) => Some(self.audit_log(guild, call)),
+            ("PATCH", ["voice-states", user]) => Some(self.edit_voice_state(user, call.body)),
             ("GET", ["bans"]) => Some(self.banned(guild)),
             ("DELETE", ["bans", user]) => Some(self.unban(guild, user)),
             ("GET", ["threads", "active"]) => Some(Ok(self.active_threads(guild))),
@@ -155,7 +161,7 @@ impl World {
             .get(guild)
             .into_iter()
             .flatten()
-            .map(|user| json!({ "reason": null, "user": self.users.get(user) }))
+            .map(|user| json!({ "reason": self.ban_reason(guild, user), "user": self.users.get(user) }))
             .collect())
     }
 
@@ -246,21 +252,6 @@ impl World {
             .collect();
 
         json!({ "total_results": total, "messages": page, "analytics_id": null, "doing_deep_historical_index": false })
-    }
-
-    pub(crate) fn invite(&self, channel: &str) -> Answer {
-        self.require(channel, CREATE_INVITES)?;
-        let found = &self.channels[channel];
-        let guild = text(found, "guild_id");
-
-        Ok(json!({
-            "code": INVITE_CODE, "type": 0, "expires_at": null, "max_age": 0, "max_uses": 0, "uses": 0, "temporary": false,
-            "created_at": ids::timestamp(self.now_ms),
-            "inviter": self.users.get(&self.me),
-            "channel": { "id": channel, "name": found["name"], "type": found["type"] },
-            "guild": self.guilds.get(guild).map(|found| found.properties.clone()),
-            "guild_id": guild,
-        }))
     }
 }
 

@@ -17,6 +17,7 @@ pub const GROUP_DM: u64 = 3;
 pub const CATEGORY: u64 = 4;
 pub const ANNOUNCEMENT: u64 = 5;
 pub const PUBLIC_THREAD: u64 = 11;
+pub const STAGE: u64 = 13;
 pub const FORUM: u64 = 15;
 pub const MEDIA: u64 = 16;
 
@@ -31,6 +32,12 @@ pub struct Guild {
     pub members: BTreeMap<String, Value>,
     pub emojis: Vec<Value>,
     pub stickers: Vec<Value>,
+    pub sounds: Vec<Value>,
+    pub events: BTreeMap<String, Value>,
+    pub goers: BTreeMap<String, BTreeSet<String>>,
+    pub stages: BTreeMap<String, Value>,
+    pub webhooks: BTreeMap<String, Value>,
+    pub audit: Vec<Value>,
     pub member_count: u64,
     pub online: u64,
 }
@@ -83,6 +90,11 @@ pub struct World {
     pub(crate) sent_at: BTreeMap<String, i64>,
     pub(crate) asked_at: Vec<i64>,
     pub(crate) buckets: BTreeMap<String, Bucket>,
+    pub invites: BTreeMap<String, Value>,
+    /// The files of added emoji, stickers and sounds, by their id, as data addresses.
+    pub uploads: BTreeMap<String, String>,
+    /// Why the next request is made, for the audit log.
+    pub reason: Option<String>,
     pub viewing_as: Option<Vec<String>>,
     pub(crate) promises: Vec<Promise>,
     pub unhurried: bool,

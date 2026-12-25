@@ -142,6 +142,20 @@ impl World {
         rows
     }
 
+    fn receive_event(&mut self, event: &Value) {
+        let id = text(event, "id").to_owned();
+        let is_over = event["status"].as_u64().is_none_or(|status| status > 2);
+
+        if let Some(found) = self.guilds.get_mut(text(event, "guild_id")) {
+            if is_over {
+                found.events.remove(&id);
+                found.goers.remove(&id);
+            } else {
+                found.events.insert(id, event.clone());
+            }
+        }
+    }
+
     pub fn receive(&mut self, event: &Value) -> Vec<Row> {
         let data = &event["d"];
         let channel = text(data, "channel_id").to_owned();
@@ -313,6 +327,67 @@ impl World {
                     guilds.flat_map(|guild| guild["voice_states"].as_array().into_iter().flatten())
                 {
                     self.receive_voice(state);
+                }
+
+                Vec::new()
+            }
+            "GUILD_SCHEDULED_EVENT_CREATE"
+            | "GUILD_SCHEDULED_EVENT_UPDATE"
+            | "GUILD_SCHEDULED_EVENT_DELETE" => {
+                self.receive_event(data);
+
+                Vec::new()
+            }
+            "GUILD_SCHEDULED_EVENT_USER_ADD" | "GUILD_SCHEDULED_EVENT_USER_REMOVE" => {
+                if let Some(found) = self.guilds.get_mut(text(data, "guild_id")) {
+                    let goers = found
+                        .goers
+                        .entry(text(data, "guild_scheduled_event_id").to_owned())
+                        .or_default();
+                    let user = text(data, "user_id");
+
+                    if event["t"] == "GUILD_SCHEDULED_EVENT_USER_ADD" {
+                        goers.insert(user.to_owned());
+                    } else {
+                        goers.remove(user);
+                    }
+                }
+
+                Vec::new()
+            }
+            "GUILD_EMOJIS_UPDATE" | "GUILD_STICKERS_UPDATE" => {
+                if let Some(found) = self.guilds.get_mut(text(data, "guild_id")) {
+                    if event["t"] == "GUILD_EMOJIS_UPDATE" {
+                        found.emojis = data["emojis"].as_array().cloned().unwrap_or_default();
+                    } else {
+                        found.stickers = data["stickers"].as_array().cloned().unwrap_or_default();
+                    }
+                }
+
+                Vec::new()
+            }
+            "GUILD_SOUNDBOARD_SOUND_CREATE"
+            | "GUILD_SOUNDBOARD_SOUND_UPDATE"
+            | "GUILD_SOUNDBOARD_SOUND_DELETE" => {
+                if let Some(found) = self.guilds.get_mut(text(data, "guild_id")) {
+                    found
+                        .sounds
+                        .retain(|sound| sound["sound_id"] != data["sound_id"]);
+
+                    if event["t"] != "GUILD_SOUNDBOARD_SOUND_DELETE" {
+                        found.sounds.push(data.clone());
+                    }
+                }
+
+                Vec::new()
+            }
+            "STAGE_INSTANCE_CREATE" | "STAGE_INSTANCE_UPDATE" | "STAGE_INSTANCE_DELETE" => {
+                if let Some(found) = self.guilds.get_mut(text(data, "guild_id")) {
+                    if event["t"] == "STAGE_INSTANCE_DELETE" {
+                        found.stages.remove(&channel);
+                    } else {
+                        found.stages.insert(channel, data.clone());
+                    }
                 }
 
                 Vec::new()

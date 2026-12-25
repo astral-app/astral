@@ -350,6 +350,7 @@ impl World {
     pub fn keep_promises(&mut self) {
         self.close_polls();
         self.keep_calls();
+        self.keep_events();
         let now_ms = self.now_ms;
         let (due, later) = std::mem::take(&mut self.promises)
             .into_iter()
@@ -376,6 +377,7 @@ impl World {
             .map(|promise| promise.due_ms)
             .chain(self.next_poll_ms())
             .chain(self.next_call_ms())
+            .chain(self.next_event_ms())
             .min()
     }
 }

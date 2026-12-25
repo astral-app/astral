@@ -41,7 +41,7 @@ pub(crate) type Answer = Result<Value, Refusal>;
 
 pub(crate) struct Call<'a> {
     pub method: &'a str,
-    path: Vec<&'a str>,
+    pub path: Vec<&'a str>,
     query: Vec<(String, String)>,
     pub body: &'a Value,
 }
@@ -211,13 +211,25 @@ impl World {
 
         let mut response = match &allowance {
             Some(allowance) if allowance.refused => limited(allowance.wait_ms, "user"),
-            _ => self.answer(&call, route),
+            _ => self.logged(&call, route),
         };
 
         if let Some(allowance) = allowance {
             allowance.write(&mut response.headers);
         }
 
+        response
+    }
+
+    fn logged(&mut self, call: &Call<'_>, route: &str) -> Response {
+        let planned = self.planned(call);
+        let response = self.answer(call, route);
+
+        if let Some(deed) = planned.filter(|_| response.status < 300) {
+            self.log_deed(deed, call, &response.body);
+        }
+
+        self.reason = None;
         response
     }
 
@@ -254,8 +266,13 @@ impl World {
             ["stickers", sticker] if call.method == "GET" => Some(self.sticker(sticker)),
             ["emojis", emoji, "source"] if call.method == "GET" => Some(self.emoji_source(emoji)),
             ["interactions"] if call.method == "POST" => Some(self.interact(call.body)),
-            ["invites", _]
-            | ["applications", _, "external-assets"]
+            ["invites", code] => self.invite_route(call, code),
+            ["webhooks", rest @ ..] => self.webhook_route(call, rest),
+            ["stage-instances", rest @ ..] => self.stage_route(call, rest),
+            ["soundboard-default-sounds"] if call.method == "GET" => {
+                Some(Ok(crate::stages::standard_sounds()))
+            }
+            ["applications", _, "external-assets"]
             | ["oauth2", "applications", _, "assets"]
             | ["gateway"] => Self::fixed_route(call),
             _ => None,
@@ -266,7 +283,6 @@ impl World {
         match (call.method, call.path.as_slice()) {
             ("GET", ["gateway"]) => Some(Ok(json!({ "url": "wss://gateway.discord.gg" }))),
             ("GET", ["oauth2", "applications", _, "assets"]) => Some(Ok(json!([]))),
-            ("GET", ["invites", _]) => Some(Err(unknown(10006, "Invite"))),
             ("POST", ["applications", _, "external-assets"]) => Some(Ok(Value::Array(
                 call.body["urls"]
                     .as_array()
@@ -356,7 +372,16 @@ impl World {
             ("POST", ["polls", id, "expire"]) => Some(self.end_poll(channel, id)),
             (method, ["call", rest @ ..]) => Some(self.call_route(channel, method, rest)),
             ("POST", ["typing"]) => Some(self.type_in(channel, &found)),
-            ("POST", ["invites"]) => Some(self.invite(channel)),
+            ("POST", ["invites"]) => Some(self.create_invite(channel, call.body)),
+            ("GET", ["invites"]) => Some(self.channel_invites(channel)),
+            ("GET", ["webhooks"]) => {
+                Some(self.webhooks_of(text(&found, "guild_id"), Some(channel)))
+            }
+            ("POST", ["webhooks"]) => Some(self.create_webhook(channel, call.body)),
+            ("POST", ["send-soundboard-sound"]) => {
+                let me = self.me.clone();
+                Some(self.play_sound(channel, &me, call.body))
+            }
             ("GET", ["messages", "search"]) => {
                 Some(Ok(self.search(call, &|_, known| known == channel)))
             }
@@ -1126,6 +1151,7 @@ impl World {
             ("GET", []) => Some(Ok(self.users[&self.me].clone())),
             ("PATCH", []) => Some(self.edit_self(call.body)),
             ("GET", ["guilds"]) => Some(Ok(self.own_guilds())),
+            ("GET", ["scheduled-events"]) => Some(Ok(self.my_events())),
             ("DELETE", ["guilds", guild]) => Some(self.leave(guild)),
             ("PATCH", ["guilds", guild, "settings"]) => {
                 Some(Ok(self.edit_guild_settings(guild, call.body)))
@@ -1521,8 +1547,6 @@ impl World {
                 .cloned()
                 .collect())),
             ("GET", ["roles"]) => Some(Ok(found.roles.values().cloned().collect())),
-            ("GET", ["emojis"]) => Some(Ok(json!(found.emojis))),
-            ("GET", ["stickers"]) => Some(Ok(json!(found.stickers))),
             ("GET", ["members", "search"]) => {
                 let wanted = call.query("query").unwrap_or_default().to_lowercase();
 

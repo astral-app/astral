@@ -57,6 +57,7 @@ const PARTS = [
 	{ value: 'pinned', label: 'Notice: pinned a message', words: false },
 ];
 const REFRESH_MS = 1000;
+const AIRHORN = '2';
 const TIMEOUT_MINUTES = 10;
 const REACTION = '👍';
 
@@ -399,6 +400,22 @@ export function WorldPanel(props: { control: PhoneControl }) {
 										onClick={() => void act('speak', { speaking: false })}
 									>
 										Go quiet
+									</Button>
+									<Button
+										variant='secondary'
+										size='sm'
+										title='Plays an airhorn from the soundboard'
+										onClick={() => void act('sound', { sound: AIRHORN })}
+									>
+										Airhorn
+									</Button>
+									<Button
+										variant='secondary'
+										size='sm'
+										title='Asks to speak on a stage'
+										onClick={() => void act('raiseHand')}
+									>
+										Raise hand
 									</Button>
 									<Button
 										variant='secondary'

@@ -2,9 +2,9 @@ use astral_core::discord::cache;
 use astral_core::lua::host::voice;
 
 use super::{
-    AskedMenu, BTreeMap, BTreeSet, BotForm, Connection, Controls, Form, Forwarding, Gathering,
-    Listening, Picking, Polling, Question, Reading, Search, Simulator, Slid, Stop, Subject, Value,
-    Viewing, Waiting, World,
+    AskedMenu, BTreeMap, BTreeSet, BotForm, Connection, Controls, EventDraft, Form, Forwarding,
+    Gathering, Listening, Picking, Polling, Question, Reading, Search, Simulator, Slid, Stop,
+    Subject, Value, Viewing, Waiting, World,
 };
 
 macro_rules! moment {
@@ -66,7 +66,8 @@ moment! {
     under_sheet: Option<Value>,
     answers: BTreeMap<&'static str, String>,
     clear_after: usize,
-    event_place: Option<String>,
+    event: Option<EventDraft>,
+    listed_asked: Option<String>,
     picking: Picking,
     reacting: bool,
     reaction: usize,

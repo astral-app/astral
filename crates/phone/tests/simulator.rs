@@ -1877,15 +1877,16 @@ fn a_moderator_changes_what_a_role_may_do() {
 
 #[test]
 fn a_control_without_behaviour_says_so() {
-    let mut run = server_settings("moderator");
-    run.tap("tab-settings");
-    run.tap("Integrations");
-    run.tap("integrations-webhooks");
-    run.tap("webhook-create");
+    let mut run = start(None, "usual");
+    run.simulator.visit("voice");
+    run.tick();
+    run.tap("panel-route");
     assert!(
         run.effects
             .iter()
-            .any(|effect| effect["kind"] == "unsimulated" && effect["name"] == "webhook-create")
+            .any(|effect| effect["kind"] == "unsimulated"),
+        "{:?}",
+        run.effects
     );
 }
 
@@ -3609,4 +3610,70 @@ fn a_plugin_listens_to_any_view_event() {
     assert!(asked("longPress", &mut run));
     assert!(asked("drag", &mut run));
     assert!(!asked("press", &mut run));
+}
+
+fn choose_for(run: &mut Run, prefix: &str, picked: &str) {
+    let row = run.starting(prefix);
+    run.tap(&row);
+    run.tap(picked);
+}
+
+#[test]
+fn an_event_is_made_joined_and_canceled_on_the_phone() {
+    let mut run = start(None, "moderator");
+    run.simulator.visit("events");
+    run.tick();
+    pressed_by(&mut run, "accessibilityLabel", "Create Event");
+    run.tap("Somewhere Else");
+    run.tap("guild-event-where-next");
+
+    for (name, text) in [
+        ("Event Topic", "Game night"),
+        ("Enter a location", "The park"),
+    ] {
+        let field = run
+            .node(|node| node["kind"] == "input" && node["props"]["accessibilityLabel"] == name)
+            .expect("a field");
+        run.simulator.type_into(field, text);
+        run.tick();
+    }
+
+    run.tap("event-start-1440");
+    run.tap("guild-event-where-next");
+    assert_eq!(run.frame().route, "events");
+    assert!(run.shows("Game night"));
+    assert!(run.shows("1 person interested"));
+    choose_for(&mut run, "listed-", "leave");
+    assert!(run.shows("0 people interested"));
+    choose_for(&mut run, "listed-", "delete");
+    assert!(run.shows("There are no upcoming events."));
+}
+
+#[test]
+fn server_pages_list_what_the_server_holds() {
+    let mut run = start(None, "moderator");
+    run.simulator.visit("server.integrations.webhooks");
+    run.tick();
+    run.tap("webhook-create");
+    assert!(run.shows("Captain Hook"));
+    run.simulator.visit("server.audit");
+    run.tick();
+    assert!(run.shows("created a webhook"));
+    run.simulator.visit("server.emoji");
+    run.tick();
+    run.tap("Upload Emoji");
+    let asked = run
+        .effects
+        .iter()
+        .find(|effect| effect["kind"] == "pickFile")
+        .cloned()
+        .expect("a file question");
+    run.simulator.complete(&json!({
+        "kind": "pickFile", "request": asked["request"], "name": "party blob.png", "data": "iVBORw0KGgo=",
+    }));
+    run.tick();
+    assert!(run.shows(":party_blob:"));
+    assert!(run.shows("data:image/png;base64,iVBORw0KGgo="));
+    choose_for(&mut run, "listed-", "delete");
+    assert!(!run.shows(":party_blob:"));
 }
