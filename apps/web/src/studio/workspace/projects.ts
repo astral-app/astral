@@ -30,6 +30,8 @@ export type SavedAddon = {
 	name: string;
 	source: string;
 	files?: number;
+	/** The names of the account's stored files that hold a pack's files. */
+	stored?: string[];
 	modules?: PluginFiles;
 	/** What a plugin's manifest says beside its name, authors and code. */
 	details?: PluginDetails;
@@ -288,18 +290,10 @@ export class Projects {
 	 * @param news The other tab's change.
 	 * @returns The versions of addons that lost to newer ones.
 	 */
-	hear({ key, change }: TabNews): Replaced[] {
-		const saved =
-			key === STORAGE_KEY && change?.kind === 'projects'
-				? parseStored(change.text)
-				: undefined;
+	hear(news: TabNews): Replaced[] {
+		const saved = this.heard(news);
 
-		return saved
-			? this.merge(
-					{ collections: saved.collections, deleted: saved.deleted ?? {} },
-					() => false,
-				)
-			: [];
+		return saved ? this.merge(saved, () => false) : [];
 	}
 
 	private merge(theirs: CloudState, onlyHere: (addon: SavedAddon) => boolean): Replaced[] {
@@ -628,8 +622,13 @@ export class Projects {
 	 * Writes what the editor holds into a saved addon.
 	 * @param open Where the addon lives.
 	 * @param content Its name, source, other files, manifest details, Flow positions, parts and file count.
+	 * @param filesChanged True when the account's copy of its files is out of date.
 	 */
-	save(open: OpenAddon, content: Omit<NewAddon, 'kind' | 'authors' | 'lesson'>) {
+	save(
+		open: OpenAddon,
+		content: Omit<NewAddon, 'kind' | 'authors' | 'lesson'>,
+		filesChanged = false,
+	) {
 		const positions = structuredClone(snapshot(content.positions ?? {}));
 		const parts = structuredClone(snapshot(content.parts));
 		const details = structuredClone(snapshot(content.details));
@@ -638,6 +637,10 @@ export class Projects {
 			addon.name = content.name;
 			addon.source = content.source;
 			addon.positions = positions;
+
+			if (filesChanged) {
+				delete addon.stored;
+			}
 
 			if (content.files) {
 				addon.files = content.files;
@@ -661,6 +664,50 @@ export class Projects {
 				delete addon.modules;
 			}
 		});
+	}
+
+	/**
+	 * Lists where the account keeps a pack's files, unless the pack changed meanwhile.
+	 * @param id The pack's id.
+	 * @param stored The names of the stored files.
+	 * @param updated When the pack that was stored last changed.
+	 */
+	noteStored(id: string, stored: string[], updated: number) {
+		const place = this.placeOf(id);
+
+		if (place && this.addon(id)?.updated === updated) {
+			this.changeAddon(place, (addon) => {
+				addon.stored = stored;
+			});
+		}
+	}
+
+	/**
+	 * Marks the account's copy of a pack's files as out of date.
+	 * @param id The pack's id.
+	 */
+	forgetStored(id: string) {
+		const place = this.placeOf(id);
+
+		if (place) {
+			this.changeAddon(place, (addon) => {
+				delete addon.stored;
+			});
+		}
+	}
+
+	/**
+	 * What another tab saved.
+	 * @param news The other tab's change.
+	 * @returns Its projects, or nothing when it changed something else.
+	 */
+	heard({ key, change }: TabNews): CloudState | undefined {
+		const saved =
+			key === STORAGE_KEY && change?.kind === 'projects'
+				? parseStored(change.text)
+				: undefined;
+
+		return saved && { collections: saved.collections, deleted: saved.deleted ?? {} };
 	}
 
 	/**

@@ -46,6 +46,10 @@ bucket_name = "astral-ci-cache"
 binding = "PICTURES"
 bucket_name = "astral-addon-pictures"
 
+[[r2_buckets]]
+binding = "STUDIO_FILES"
+bucket_name = "astral-studio-files"
+
 [[ratelimits]]
 name = "RELAY_LIMIT"
 namespace_id = "1002"

@@ -283,7 +283,6 @@ export function addonActions(host: ProjectHost, open: OpenAddon | null): Action[
 			label: 'Copy share link',
 			group: 'Share',
 			icon: LinkIcon,
-			unavailable: textOnly,
 			run: () => void workspace.shareAddon(open),
 		},
 		{

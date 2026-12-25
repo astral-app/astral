@@ -154,3 +154,10 @@
 .pg-account-status[data-state='failed'] {
 	color: var(--danger);
 }
+
+.pg-account-trouble {
+	max-width: 32ch;
+	color: var(--fg-2);
+	font: var(--pg-meta);
+	white-space: normal;
+}
