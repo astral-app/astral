@@ -134,7 +134,12 @@ fn hero(status: &Status) -> (String, String, &'static str) {
     } else if !status.enabled {
         (
             tr("ASTRAL_CLOUD_SYNC_STATUS_OFF").into(),
-            tr("ASTRAL_CLOUD_SYNC_SIGN_IN_DESC").into(),
+            tr(if cloud::was_deleted_elsewhere() {
+                "ASTRAL_CLOUD_SYNC_DELETED_ELSEWHERE"
+            } else {
+                "ASTRAL_CLOUD_SYNC_SIGN_IN_DESC"
+            })
+            .into(),
             "CloudIcon",
         )
     } else if !status.last_error.is_empty() {
@@ -267,6 +272,23 @@ fn cloud_rows() -> Vec<Row> {
             )
         })
         .collect();
+    let skipped = cloud::settings_skipped();
+
+    if !skipped.is_empty() {
+        rows.push(
+            row(
+                "cloud-settings-skipped",
+                tr("ASTRAL_CLOUD_SYNC_SETTINGS_SKIPPED"),
+                &mana_asset("WarningIcon"),
+                ROW_INFO,
+            )
+            .subtitle(tr_with(
+                "ASTRAL_CLOUD_SYNC_SETTINGS_SKIPPED_DESC",
+                &[("names", list_ids(&skipped))],
+            )),
+        );
+    }
+
     let saved = cloud::cloud_updated_at();
 
     if !saved.is_empty() {

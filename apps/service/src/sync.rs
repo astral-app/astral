@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, HashSet};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use worker::{D1Database, Method, Request, Response, Result, RouteContext, Router, Url};
 
 use crate::account::{caller, signed_out};
-use crate::api::{self, error, now_ms};
+use crate::api::{self, bearer_token, error, hex_sha256, now_ms};
 
 pub use astral_sync_format::{
     Bucket, Document, Install, KINDS, KindDocument, State, Stores, Themes,
@@ -18,7 +18,8 @@ pub use astral_sync_format::{
 };
 
 use astral_sync_format::{
-    BUNDLES, Put, applied_parts, is_own_theme, is_portable_theme, is_refused, used_parts,
+    BUNDLES, Put, applied_parts, byte_length, is_own_theme, is_portable_theme, is_refused,
+    is_too_deep, settle_store, used_parts,
 };
 
 const STORAGE_KEY_MAX_LENGTH: usize = 64;
@@ -35,6 +36,19 @@ const INSERT_DOCUMENT: &str = "INSERT INTO sync_documents (account_id, revision,
 
 const UPDATE_DOCUMENT: &str = "UPDATE sync_documents SET revision = ?2, document = ?3, updated_at = ?4 WHERE account_id = ?1 AND revision = ?5";
 const DELETE_DOCUMENT: &str = "DELETE FROM sync_documents WHERE account_id = ?1";
+
+const REMEMBER_DELETION: &str = "INSERT INTO sync_deletions (account_id, token_hash, deleted_at) VALUES (?1, ?2, ?3) \
+     ON CONFLICT (account_id) DO UPDATE SET token_hash = excluded.token_hash, deleted_at = excluded.deleted_at";
+
+const READ_DELETION: &str = "SELECT sync_deletions.deleted_at FROM sync_deletions \
+     JOIN sessions ON sessions.account_id = sync_deletions.account_id \
+     WHERE sync_deletions.account_id = ?1 AND sessions.token_hash = ?2 \
+     AND sessions.token_hash <> sync_deletions.token_hash AND sessions.created_at <= sync_deletions.deleted_at";
+
+const FORGET_DELETION: &str = "DELETE FROM sync_deletions WHERE account_id = ?1";
+
+const DELETED_ELSEWHERE: &str = "The cloud data was deleted on another device, so nothing was uploaded. \
+     To sync this device again, sign out of the astral cloud and sign in again.";
 
 #[derive(Deserialize)]
 struct Row {
@@ -136,27 +150,12 @@ fn strip_used_parts(applied: &str, installs: &[Install]) -> Option<String> {
     applied_parts(&parts)
 }
 
-fn depth(value: &Value) -> usize {
-    match value {
-        Value::Array(items) => 1 + items.iter().map(depth).max().unwrap_or(0),
-        Value::Object(entries) => 1 + entries.values().map(depth).max().unwrap_or(0),
-        _ => 0,
-    }
-}
-
-fn byte_length<T: Serialize>(value: &T) -> usize {
-    serde_json::to_string(value).map_or(usize::MAX, |text| text.len())
-}
-
-fn strip_store(name: &str, store: &Bucket) -> Option<Bucket> {
-    let stripped: Bucket = store
+fn own_settings(name: &str, store: &Bucket) -> Bucket {
+    store
         .iter()
         .filter(|(key, _)| !(name == CORE_BUCKET && is_refused(key)))
-        .filter(|(_, value)| depth(value) <= SETTINGS_MAX_DEPTH)
         .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-
-    (!stripped.is_empty() && byte_length(&stripped) <= MAX_STORE_BYTES).then_some(stripped)
+        .collect()
 }
 
 fn is_synced_store(name: &str, install_ids: &HashSet<String>) -> bool {
@@ -165,6 +164,13 @@ fn is_synced_store(name: &str, install_ids: &HashSet<String>) -> bool {
     }
 
     name == CORE_BUCKET || install_ids.contains(name)
+}
+
+fn install_ids(addons: &BTreeMap<String, KindDocument>) -> HashSet<String> {
+    addons
+        .values()
+        .flat_map(|kind| kind.installs.iter().map(|install| install.id.clone()))
+        .collect()
 }
 
 pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarge> {
@@ -187,17 +193,15 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
         addons.remove(BUNDLES);
     }
 
-    let install_ids: HashSet<String> = addons
-        .values()
-        .flat_map(|kind| kind.installs.iter().map(|install| install.id.clone()))
-        .collect();
+    let install_ids = install_ids(&addons);
     let settings = input
         .settings
         .iter()
         .take(MAX_STORES)
         .filter(|(name, _)| name.len() <= 256 && is_synced_store(name, &install_ids))
         .filter_map(|(name, store)| {
-            strip_store(name, store).map(|stripped| (name.clone(), stripped))
+            let settled = settle_store(&own_settings(name, store), None);
+            (!settled.store.is_empty()).then(|| (name.clone(), settled.store))
         })
         .collect();
 
@@ -225,7 +229,7 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
 fn strip_themes(themes: &Themes) -> std::result::Result<Themes, TooLarge> {
     let stripped: Themes = themes
         .iter()
-        .filter(|(id, theme)| is_portable_theme(id, theme) && depth(theme) <= SETTINGS_MAX_DEPTH)
+        .filter(|(id, theme)| is_portable_theme(id, theme) && !is_too_deep(theme))
         .map(|(id, theme)| (id.clone(), theme.clone()))
         .collect();
 
@@ -269,6 +273,48 @@ fn strip_storage(storage: &Stores, document: &Document) -> std::result::Result<S
     }
 
     Ok(stripped)
+}
+
+/// The stores of settings that do not fit as they were sent, for addons the document keeps.
+pub fn unfit_settings(sent: &Document, document: &Document) -> Vec<String> {
+    let install_ids = install_ids(&document.addons);
+
+    sent.settings
+        .iter()
+        .take(MAX_STORES)
+        .filter(|(name, _)| name.len() <= 256 && is_synced_store(name, &install_ids))
+        .filter(|(name, store)| {
+            !settle_store(&own_settings(name, store), None)
+                .left_out
+                .is_empty()
+        })
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+/// Keeps the stored copy of settings that do not fit, so no other phone reads them as deleted.
+pub fn keep_settings(
+    document: &mut Document,
+    sent: &Document,
+    stored: &Document,
+    unfit: &[String],
+) -> std::result::Result<(), TooLarge> {
+    for name in unfit {
+        let own = own_settings(name, &sent.settings[name]);
+        let settled = settle_store(&own, stored.settings.get(name));
+
+        if settled.store.is_empty() {
+            document.settings.remove(name);
+        } else {
+            document.settings.insert(name.clone(), settled.store);
+        }
+    }
+
+    if byte_length(&(&document.addons, &document.settings)) > MAX_DOCUMENT_BYTES {
+        return Err(TooLarge("The Sync document is too large.".into()));
+    }
+
+    Ok(())
 }
 
 /// Keeps what plugins saved when a client too old to know about it uploads a document.
@@ -348,6 +394,8 @@ fn empty_state() -> State {
         revision: 0,
         updated_at: None,
         document: empty_document(),
+        skipped: Vec::new(),
+        deleted: false,
     }
 }
 
@@ -370,6 +418,8 @@ async fn read_state(database: &D1Database, account: &str) -> Result<State> {
         document: with_storage(
             serde_json::from_str(&row.document).unwrap_or_else(|_| empty_document()),
         ),
+        skipped: Vec::new(),
+        deleted: false,
     }))
 }
 
@@ -378,6 +428,7 @@ async fn save_state(
     account: &str,
     revision: u64,
     document: Document,
+    skipped: Vec<String>,
 ) -> Result<Option<State>> {
     let now = now_ms();
     let text = serde_json::to_string(&document)?;
@@ -411,7 +462,51 @@ async fn save_state(
         revision: revision + 1,
         updated_at: Some(iso_time(now)),
         document,
+        skipped,
+        deleted: false,
     }))
+}
+
+/// Reads an answer about deletions as none while their table does not exist yet.
+pub fn before_migration<T: Default>(answer: Result<T>) -> Result<T> {
+    match answer {
+        Err(failure) if failure.to_string().contains("no such table") => Ok(T::default()),
+        answer => answer,
+    }
+}
+
+/// Whether another session deleted the cloud data after this one began. One opened later chose to sync again.
+async fn deleted_elsewhere(database: &D1Database, account: &str, session: &str) -> Result<bool> {
+    let found = database
+        .prepare(READ_DELETION)
+        .bind(&[account.into(), session.into()])?
+        .first::<Value>(None)
+        .await
+        .map(|row| row.is_some());
+
+    before_migration(found)
+}
+
+async fn remember_deletion(database: &D1Database, account: &str, session: &str) -> Result<()> {
+    let remembered = database
+        .prepare(REMEMBER_DELETION)
+        .bind(&[account.into(), session.into(), (now_ms() as f64).into()])?
+        .run()
+        .await
+        .map(|_| ());
+
+    before_migration(remembered)
+}
+
+async fn forget_deletion(database: &D1Database, account: &str) -> Result<()> {
+    let forgotten = database
+        .prepare(FORGET_DELETION)
+        .bind(&[account.into()])?
+        .run()
+        .await
+        .map(|_| ());
+
+    before_migration(forgotten)
 }
 
 async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -419,10 +514,16 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
         return signed_out();
     };
 
+    let session = hex_sha256(&bearer_token(&request)?.unwrap_or_default());
     let database = context.d1(DATABASE)?;
 
     match request.method() {
-        Method::Get => api::ok(&read_state(&database, &account.id).await?),
+        Method::Get => {
+            let mut state = read_state(&database, &account.id).await?;
+            state.deleted =
+                state.revision == 0 && deleted_elsewhere(&database, &account.id, &session).await?;
+            api::ok(&state)
+        }
         Method::Put => {
             let body = request.bytes().await?;
 
@@ -438,6 +539,13 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
                 return error("invalid_request", "Not a Sync document.", 400);
             };
 
+            if put.revision == 0
+                && !put.restart
+                && deleted_elsewhere(&database, &account.id, &session).await?
+            {
+                return error("sync_deleted", DELETED_ELSEWHERE, 410);
+            }
+
             let mut document = match strip_document(&put.document) {
                 Ok(document) => document,
                 Err(TooLarge(message)) => return error("sync_document_too_large", &message, 413),
@@ -445,7 +553,13 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
 
             let knows_bundles = put.document.addons.contains_key(BUNDLES);
 
-            if document.storage.is_none() || document.themes.is_none() || !knows_bundles {
+            let unfit = unfit_settings(&put.document, &document);
+
+            if document.storage.is_none()
+                || document.themes.is_none()
+                || !knows_bundles
+                || !unfit.is_empty()
+            {
                 let stored = read_state(&database, &account.id).await?.document;
                 keep_themes(&mut document, &stored);
 
@@ -453,14 +567,22 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
                     keep_bundles(&mut document, &stored);
                 }
 
-                if let Err(TooLarge(message)) = keep_storage(&mut document, stored.storage.as_ref())
-                {
+                let kept = keep_settings(&mut document, &put.document, &stored, &unfit)
+                    .and_then(|()| keep_storage(&mut document, stored.storage.as_ref()));
+
+                if let Err(TooLarge(message)) = kept {
                     return error("sync_document_too_large", &message, 413);
                 }
             }
 
-            match save_state(&database, &account.id, put.revision, document).await? {
-                Some(state) => api::ok(&state),
+            match save_state(&database, &account.id, put.revision, document, unfit).await? {
+                Some(state) => {
+                    if put.revision == 0 {
+                        forget_deletion(&database, &account.id).await?;
+                    }
+
+                    api::ok(&state)
+                }
                 None => error(
                     "sync_conflict",
                     "The Sync document changed. Sync again.",
@@ -469,6 +591,7 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
             }
         }
         Method::Delete => {
+            remember_deletion(&database, &account.id, &session).await?;
             let result = database
                 .prepare(DELETE_DOCUMENT)
                 .bind(&[account.id.as_str().into()])?
