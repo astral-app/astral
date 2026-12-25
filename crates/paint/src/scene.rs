@@ -88,6 +88,7 @@ impl Steps {
         } else {
             &mut self.pictures
         };
+
         let first = (data.len() / packed.len()) as u32;
 
         data.extend_from_slice(packed);
@@ -135,6 +136,7 @@ pub fn intersect(clip: Option<Frame>, frame: Frame) -> Frame {
     let Some(clip) = clip else {
         return frame;
     };
+
     let left = clip[0].max(frame[0]);
     let top = clip[1].max(frame[1]);
     let right = (clip[0] + clip[2]).min(frame[0] + frame[2]);
@@ -180,11 +182,13 @@ pub fn place_layers(scrollers: &[Scroller], offsets: &[[f32; 2]], scale: f32) ->
 
 fn reach_of(shape: &Shape) -> Frame {
     let [x, y, width, height] = shape.frame;
+
     let turned = if shape.rotation % HALF_TURN == 0.0 {
         0.0
     } else {
         (width - height).abs() / 2.0
     };
+
     let extra = shape.blur + turned;
 
     [
@@ -245,7 +249,9 @@ fn add_label(steps: &mut Steps, text: &mut dyn TextInk, shape: &Shape, label: &L
     let Some(placed) = text.label(label, shape.frame, scale) else {
         return;
     };
+
     let [x, y, ..] = shape.frame;
+
     let plain = Placing {
         frame: [x, y, placed.size[0], placed.size[1]],
         uv: placed.uv,

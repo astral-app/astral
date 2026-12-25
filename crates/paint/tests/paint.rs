@@ -1,10 +1,16 @@
+use std::collections::HashMap;
+
 use astral_layout::draw::{Gradient, Label, Scroller, Shape, Stop};
 use astral_layout::space::Clip;
+
 use astral_paint::scene::{
-    Ink, LabelImage, PlacedGlyph, PlacedLabel, Scissor, TextInk, place_layers, scissor_of, steps,
+    Ink, LabelImage, Layer, PlacedGlyph, PlacedLabel, Scissor, Step, Steps, TextInk, place_layers,
+    scissor_of, steps,
 };
+
 use astral_paint::{
-    COMMON, PICTURE_FLOATS, PICTURES, SHAPE_FLOATS, SHAPES, color_of, packed_overlay, packed_shape,
+    COMMON, Canvas, PICTURE_FLOATS, PICTURES, SHAPE_FLOATS, SHAPES, Sheet, Sheets, color_of,
+    packed_overlay, packed_shape,
 };
 
 fn struct_floats(source: &str, name: &str) -> usize {
@@ -18,6 +24,7 @@ fn struct_floats(source: &str, name: &str) -> usize {
         .filter_map(|line| line.trim().strip_suffix(','))
         .map(|field| {
             let kind = field.split(':').nth(1).unwrap().trim();
+
             match kind {
                 "vec4f" => 4,
                 "Cut" => 12,
@@ -73,8 +80,6 @@ fn packs_a_bordered_gradient_box_like_the_studio() {
 #[cfg(feature = "readback")]
 #[test]
 fn paints_a_rounded_box_and_an_overlay_on_the_gpu() {
-    use astral_paint::Canvas;
-
     let Ok(canvas) = Canvas::new(40, 20, 1.0, [1.0, 1.0, 1.0, 1.0]) else {
         return;
     };
@@ -98,6 +103,64 @@ fn paints_a_rounded_box_and_an_overlay_on_the_gpu() {
     assert_eq!(at(0, 0), &[255, 255, 255, 255]);
     assert_eq!(at(30, 10), &[0, 0, 255, 255]);
     assert_eq!(at(35, 5), &[255, 255, 255, 255]);
+}
+
+fn striped(side: u32, every: u32) -> Sheet {
+    let premultiplied_rgba = (0..side * side)
+        .flat_map(|place| {
+            let shade = if (place % side).is_multiple_of(every) {
+                255
+            } else {
+                0
+            };
+
+            [shade, shade, shade, 255]
+        })
+        .collect();
+
+    Sheet {
+        width: side,
+        height: side,
+        premultiplied_rgba,
+    }
+}
+
+#[test]
+fn a_picture_drawn_small_keeps_its_fine_lines() {
+    let Ok(canvas) = Canvas::new(8, 8, 1.0, [0.0, 0.0, 0.0, 1.0]) else {
+        return;
+    };
+
+    let frame = [0.0, 0.0, 8.0, 8.0];
+    let source = "stripes".to_owned();
+
+    let steps = Steps {
+        list: vec![Step {
+            layer: 0,
+            bounds: frame,
+            first: 0,
+            count: 1,
+            ink: Ink::Picture(source.clone()),
+        }],
+        boxes: Vec::new(),
+        pictures: packed_overlay(frame).to_vec(),
+    };
+
+    let sheets = Sheets {
+        pictures: HashMap::from([(source, striped(64, 8))]),
+        ..Sheets::default()
+    };
+
+    canvas.scene(steps, &[Layer::default()], &sheets);
+
+    let pixels = canvas.read().unwrap();
+    let shades = pixels.chunks(4).map(|pixel| pixel[0]);
+
+    assert!(
+        shades.clone().all(|shade| (16..64).contains(&shade)),
+        "{:?}",
+        shades.collect::<Vec<_>>()
+    );
 }
 
 #[derive(Default)]
@@ -184,6 +247,7 @@ fn a_field_being_edited_and_an_empty_shape_are_left_out() {
         field: Some("0.1".to_owned()),
         ..filled(0.0)
     };
+
     let hidden = ["0.1".to_owned()];
 
     assert!(
@@ -205,10 +269,12 @@ fn plain_text_draws_glyphs_and_other_text_a_label_with_its_pictures() {
         uv: [0.0; 4],
         color: [1.0; 4],
     };
+
     let mut plain = Ribbon {
         glyphs: Some(vec![glyph, glyph]),
         ..Ribbon::default()
     };
+
     let mut rich = Ribbon {
         images: vec![LabelImage {
             uri: "cat.png".to_owned(),
@@ -217,6 +283,7 @@ fn plain_text_draws_glyphs_and_other_text_a_label_with_its_pictures() {
         }],
         ..Ribbon::default()
     };
+
     let glyphs = steps(&[worded()], &[], &mut plain, 1.0);
     let label = steps(&[worded()], &[], &mut rich, 1.0);
 
@@ -255,6 +322,7 @@ fn a_scroller_inside_another_moves_with_it_and_stays_inside() {
         radii: [16.0; 4],
         hole: None,
     };
+
     let scrollers = [
         Scroller {
             clip: Some(rounded),
@@ -273,6 +341,7 @@ fn a_scroller_inside_another_moves_with_it_and_stays_inside() {
 #[test]
 fn half_pixels_snap_the_same_way_on_both_sides_of_zero() {
     let scroller = scroller(None, [0.0, 100.25, 300.0, 400.0], [0.0, 0.0]);
+
     let shift_at =
         |offset| place_layers(std::slice::from_ref(&scroller), &[[0.0, offset]], 2.0)[1].shift[1];
 
@@ -283,6 +352,7 @@ fn half_pixels_snap_the_same_way_on_both_sides_of_zero() {
 #[test]
 fn a_scissor_covers_whole_pixels_and_vanishes_off_screen() {
     let screen = [100.0, 100.0];
+
     let clipped = |clip| {
         let layer = astral_paint::scene::Layer {
             clip: Some(clip),

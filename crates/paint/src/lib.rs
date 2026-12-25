@@ -4,8 +4,10 @@ use astral_layout::space::Clip;
 
 #[cfg(feature = "readback")]
 mod canvas;
+
 #[cfg(feature = "gpu")]
 pub mod renderer;
+
 pub mod scene;
 
 #[cfg(feature = "readback")]
@@ -14,6 +16,7 @@ pub use canvas::{Canvas, Sheet, Sheets};
 pub const COMMON: &str = include_str!("../shaders/common.wgsl");
 pub const SHAPES: &str = include_str!("../shaders/shapes.wgsl");
 pub const PICTURES: &str = include_str!("../shaders/pictures.wgsl");
+pub const SHRINK: &str = include_str!("../shaders/shrink.wgsl");
 pub const GLASS: &str = include_str!("../shaders/glass.wgsl");
 
 pub const SHAPE_FLOATS: usize = 60;
@@ -127,11 +130,13 @@ pub fn packed_shape(shape: &Shape) -> [f32; SHAPE_FLOATS] {
 
 pub fn packed_picture(shape: &Shape, placing: &Placing) -> [f32; PICTURE_FLOATS] {
     let clip = shape.clip.as_ref();
+
     let opacity = if placing.mode.is_text() {
         1.0
     } else {
         shape.opacity
     };
+
     let mut packed = Vec::with_capacity(PICTURE_FLOATS);
 
     packed.extend(placing.frame);

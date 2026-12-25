@@ -3,11 +3,15 @@ use std::num::NonZeroU64;
 use wgpu::util::DeviceExt;
 
 use crate::scene::{Ink, Layer, Step, Steps, is_seen, scissor_of, sources_of};
+
 use crate::{
-    GLASS, LAYER_FLOATS, MAX_REGIONS, REGION_FLOATS, packed_layer, picture_shader, shape_shader,
+    GLASS, LAYER_FLOATS, MAX_REGIONS, REGION_FLOATS, SHRINK, packed_layer, picture_shader,
+    shape_shader,
 };
 
 const CORNERS: u32 = 6;
+const TRIANGLE: u32 = 3;
+const PICTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const LAYER_STRIDE: usize = 256;
 const BYTES_PER_FLOAT: usize = size_of::<f32>();
 const LAYER_BYTES: u64 = (LAYER_FLOATS * BYTES_PER_FLOAT) as u64;
@@ -26,6 +30,7 @@ struct Pipelines {
     holes: wgpu::RenderPipeline,
     pictures: wgpu::RenderPipeline,
     glass: wgpu::RenderPipeline,
+    shrink: wgpu::RenderPipeline,
 }
 
 pub struct Renderer {
@@ -138,6 +143,7 @@ impl Layouts {
                 entries,
             })
         };
+
         let storage = wgpu::BufferBindingType::Storage { read_only: true };
         let uniform = buffer_entry(0, wgpu::BufferBindingType::Uniform);
         let [backdrop, sampler] = picture_entries(2);
@@ -222,6 +228,18 @@ impl PipelineMaker<'_> {
     }
 }
 
+fn whole_view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+fn level_view(texture: &wgpu::Texture, level: u32) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        base_mip_level: level,
+        mip_level_count: Some(1),
+        ..wgpu::TextureViewDescriptor::default()
+    })
+}
+
 fn buffer_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
@@ -238,11 +256,14 @@ fn buffer_group(
 impl Renderer {
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         let layouts = Layouts::new(&device);
+
         let maker = PipelineMaker {
             device: &device,
             format,
         };
+
         let over = wgpu::BlendFactor::One;
+
         let pipelines = Pipelines {
             boxes: maker.pipeline(shape_shader(), &[&layouts.layer, &layouts.boxes], over),
             holes: maker.pipeline(
@@ -256,16 +277,25 @@ impl Renderer {
                 over,
             ),
             glass: maker.pipeline(GLASS.to_owned(), &[&layouts.glass], over),
+            shrink: PipelineMaker {
+                device: &device,
+                format: PICTURE_FORMAT,
+            }
+            .pipeline(SHRINK.to_owned(), &[&layouts.picture], over),
         };
-        let sampler = |filter: wgpu::FilterMode| {
+
+        let sampler = |filter: wgpu::FilterMode, mipmaps: wgpu::MipmapFilterMode| {
             device.create_sampler(&wgpu::SamplerDescriptor {
                 mag_filter: filter,
                 min_filter: filter,
+                mipmap_filter: mipmaps,
                 ..wgpu::SamplerDescriptor::default()
             })
         };
-        let linear = sampler(wgpu::FilterMode::Linear);
-        let nearest = sampler(wgpu::FilterMode::Nearest);
+
+        let linear = sampler(wgpu::FilterMode::Linear, wgpu::MipmapFilterMode::Linear);
+        let nearest = sampler(wgpu::FilterMode::Nearest, wgpu::MipmapFilterMode::Nearest);
+
         let floats = |count: usize, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: None,
@@ -274,6 +304,7 @@ impl Renderer {
                 mapped_at_creation: false,
             })
         };
+
         let glass_screen = floats(SCREEN_FLOATS, wgpu::BufferUsages::UNIFORM);
         let glass_regions = floats(MAX_REGIONS * REGION_FLOATS, wgpu::BufferUsages::STORAGE);
 
@@ -292,18 +323,16 @@ impl Renderer {
 
     fn picture_group_with(
         &self,
-        texture: &wgpu::Texture,
+        view: &wgpu::TextureView,
         sampler: &wgpu::Sampler,
     ) -> wgpu::BindGroup {
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &self.layouts.picture,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&view),
+                    resource: wgpu::BindingResource::TextureView(view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -314,14 +343,48 @@ impl Renderer {
     }
 
     pub fn picture_group(&self, texture: &wgpu::Texture) -> wgpu::BindGroup {
-        self.picture_group_with(texture, &self.linear)
+        self.picture_group_with(&whole_view(texture), &self.linear)
     }
 
     pub fn exact_picture_group(&self, texture: &wgpu::Texture) -> wgpu::BindGroup {
-        self.picture_group_with(texture, &self.nearest)
+        self.picture_group_with(&whole_view(texture), &self.nearest)
     }
 
     pub fn picture_texture(&self, width: u32, height: u32) -> wgpu::Texture {
+        self.texture(width, height, 1)
+    }
+
+    /// A picture that `shrink` gives smaller copies, so it stays clean when drawn small.
+    pub fn shrinking_texture(&self, width: u32, height: u32) -> wgpu::Texture {
+        self.texture(width, height, width.max(height).max(1).ilog2() + 1)
+    }
+
+    /// Fills a picture's smaller copies from its largest one.
+    pub fn shrink(&self, texture: &wgpu::Texture) {
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+        for level in 1..texture.mip_level_count() {
+            let larger = self.picture_group_with(&level_view(texture, level - 1), &self.linear);
+            let smaller = level_view(texture, level);
+            let mut pass = begin_pass(
+                &mut encoder,
+                Target {
+                    view: &smaller,
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                },
+            );
+
+            pass.set_pipeline(&self.pipelines.shrink);
+            pass.set_bind_group(0, &larger, &[]);
+            pass.draw(0..TRIANGLE, 0..1);
+        }
+
+        self.queue.submit([encoder.finish()]);
+    }
+
+    fn texture(&self, width: u32, height: u32, mip_level_count: u32) -> wgpu::Texture {
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d {
@@ -329,10 +392,10 @@ impl Renderer {
                 height,
                 depth_or_array_layers: 1,
             },
-            mip_level_count: 1,
+            mip_level_count,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
+            format: PICTURE_FORMAT,
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -435,6 +498,7 @@ impl Renderer {
             else {
                 continue;
             };
+
             let group = group_of(&step.ink);
 
             if (!step.ink.is_box() && group.is_none()) || !is_seen(step, layer, screen.size) {

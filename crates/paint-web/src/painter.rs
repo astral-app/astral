@@ -141,9 +141,11 @@ impl Painter {
         let shapes: Vec<Shape> = serde_json::from_str(shapes).map_err(|error| error.to_string())?;
         let scrollers: Vec<Scroller> =
             serde_json::from_str(scrollers).map_err(|error| error.to_string())?;
+
         let &[width, height, scale] = size else {
             return Err("a screen has a width, a height and a scale".to_owned());
         };
+
         let pixels = [width, height].map(|side| ((side * scale).ceil() as u32).max(1));
         let [width, height, scale] = [width, height, scale].map(|number| number as f32);
 
@@ -159,6 +161,7 @@ impl Painter {
                 pack: pack.as_deref(),
             },
         };
+
         let steps = steps(&shapes, &hidden, &mut words, scale);
         let mut missing: Vec<String> = steps
             .sources()
@@ -208,18 +211,22 @@ impl Painter {
         let Some(scene) = &self.scene else {
             return Vec::new();
         };
+
         let Some(frame) = frame_of(&self.surface) else {
             return Vec::new();
         };
+
         let renderer = &self.shared.renderer;
         let pictures = self.shared.pictures.borrow();
         let glyphs = self.shared.glyphs.borrow().group.clone();
+
         let group_of = |ink: &Ink| match ink {
             Ink::Picture(source) => pictures.get(source).map(|picture| &picture.group),
             Ink::Glyphs => Some(&glyphs),
             Ink::Label(page) => scene.label_groups.get(*page),
             Ink::Box | Ink::Hole => None,
         };
+
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -279,6 +286,7 @@ impl Painter {
         let (Some(from), Some(to)) = (frame_of(&self.surface), frame_of(&target)) else {
             return false;
         };
+
         let start = [left.max(0), top.max(0)];
         let landing = [start[0] - left, start[1] - top];
         let extent = [0, 1].map(|axis| {
@@ -291,6 +299,7 @@ impl Painter {
                 y: y as u32,
                 z: 0,
             };
+
             let mut encoder = renderer
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -321,6 +330,7 @@ impl Painter {
         let Some(scene) = &self.scene else {
             return Vec::new();
         };
+
         let [width, height] = scene.screen.size;
         let screen = [0.0, 0.0, width, height];
         let mut numbers = Vec::with_capacity(scene.layers.len() * LAYER_NUMBERS);
