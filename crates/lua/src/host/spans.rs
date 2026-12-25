@@ -2,6 +2,8 @@ use astral_pluto_vm::marks::{self, Marks};
 
 use crate::wire::tag::Tag;
 use core::ffi::{c_char, c_int};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 use crate::api as lua;
 use crate::handle::Lua;
@@ -105,6 +107,20 @@ impl Reader<'_> {
                 }
             }
             Some(Tag::Quad) => self.advance(16),
+            Some(Tag::Object) => {
+                let count = self.u32();
+
+                for _ in 0..count {
+                    if self.failed {
+                        break;
+                    }
+
+                    let length = self.u32() as usize;
+                    self.advance(length);
+                    let tag = self.u8();
+                    self.skip(tag, depth + 1);
+                }
+            }
             Some(Tag::Words) => {
                 let count = self.u32() as usize;
                 self.advance(count * 4);
@@ -140,6 +156,50 @@ fn fields() -> [(&'static str, u16, Kind); 12] {
         ("strike", properties.strike, Kind::Flag),
         ("underline", properties.underline, Kind::Flag),
     ]
+}
+
+static DETAILED_FLAGS: Mutex<BTreeMap<u16, Vec<u8>>> = Mutex::new(BTreeMap::new());
+
+fn is_detailed(tag: u8) -> bool {
+    tag == Tag::Map || tag == Tag::Object
+}
+
+fn learn_flag(key: u16, value: &[u8]) {
+    let mut detailed = DETAILED_FLAGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+
+    if value.first().is_some_and(|tag| is_detailed(*tag)) {
+        detailed.insert(key, value.to_vec());
+    } else {
+        detailed.remove(&key);
+    }
+}
+
+fn learned_flag(key: u16) -> Option<Vec<u8>> {
+    DETAILED_FLAGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .cloned()
+}
+
+fn original_field(name: &str) -> String {
+    format!("_{name}")
+}
+
+/// A flag in the form Discord uses: yes or no, or a detailed value that is left out when it is off.
+fn flag_value(lua: &mut Lua, name: &str, key: u16) -> Option<Vec<u8>> {
+    let on = lua.to_bool(-1);
+    lua.get_field(-2, &original_field(name));
+    let original = lua.bytes(-1).map(<[u8]>::to_vec);
+    lua.pop(1);
+
+    match (original.or_else(|| learned_flag(key)), on) {
+        (Some(detailed), true) => Some(detailed),
+        (Some(_), false) => None,
+        (None, _) => Some(vec![Tag::flag(on) as u8]),
+    }
 }
 
 fn push_spans(lua: &mut Lua, bytes: &[u8]) -> bool {
@@ -225,7 +285,16 @@ fn push_spans(lua: &mut Lua, bytes: &[u8]) -> bool {
                     true
                 }
                 Some((_, _, Kind::Flag)) if tag == Tag::False || tag == Tag::True => {
+                    learn_flag(key, &bytes[value - 1..value]);
                     lua.push_bool(tag == Tag::True);
+                    true
+                }
+                Some((name, _, Kind::Flag)) if is_detailed(tag) => {
+                    let detailed = &bytes[value - 1..reader.offset];
+                    learn_flag(key, detailed);
+                    lua.push_bytes(detailed);
+                    lua.set_field(-2, &original_field(name));
+                    lua.push_bool(true);
                     true
                 }
                 _ => false,
@@ -327,9 +396,11 @@ fn encode_spans(lua: &mut Lua, index: c_int) -> Option<Vec<u8>> {
                         }
                     }
                     Kind::Flag => {
-                        entries.extend_from_slice(&key.to_ne_bytes());
-                        entries.push(Tag::flag(lua.to_bool(-1)) as u8);
-                        entry_count += 1;
+                        if let Some(value) = flag_value(lua, name, key) {
+                            entries.extend_from_slice(&key.to_ne_bytes());
+                            entries.extend_from_slice(&value);
+                            entry_count += 1;
+                        }
                     }
                 }
             }
