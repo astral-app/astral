@@ -168,6 +168,7 @@ capabilities! {
     WebInject = "web.inject", "ASTRAL_PERMISSION_WEB_INJECT", "res://ic_mana_window_launch";
     DiscordRelationships = "discord.relationships", "ASTRAL_PERMISSION_DISCORD_RELATIONSHIPS", "res://ic_mana_friends";
     Network = "network", "ASTRAL_PERMISSION_NETWORK", "res://ic_mana_link";
+    Rooms = "rooms", "ASTRAL_PERMISSION_ROOMS", "res://ic_mana_group";
     Storage = "storage", "ASTRAL_PERMISSION_STORAGE", "res://ic_mana_download";
     Secrets = "secrets", "ASTRAL_PERMISSION_SECRETS", "res://ic_mana_lock";
     Ai = "ai", "ASTRAL_PERMISSION_AI", "res://ic_mana_chat";

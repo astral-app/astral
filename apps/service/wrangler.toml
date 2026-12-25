@@ -25,9 +25,17 @@ crons = ["*/15 * * * *", "7-59/15 * * * *"]
 name = "GATEWAY"
 class_name = "Gateway"
 
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Gateway"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Room"]
 
 [[kv_namespaces]]
 binding = "LINKS"

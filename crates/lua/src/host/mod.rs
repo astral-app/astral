@@ -56,6 +56,7 @@ pub mod regex;
 pub mod regions;
 mod registrations;
 pub mod required_hooks;
+pub mod rooms;
 pub mod rules;
 pub mod scopes;
 mod send_budget;
@@ -1557,7 +1558,11 @@ fn halt(plugin: *mut Plugin) {
     );
 
     for (request, callback) in core::mem::take(&mut plugin_ref.network_requests) {
-        if !authorize::forget(request) && !sockets::close(request) && shared_gets::leave(request) {
+        if !authorize::forget(request)
+            && !rooms::forget(request)
+            && !sockets::close(request)
+            && shared_gets::leave(request)
+        {
             platform(crate::host::platform_call::Call::CancelNetworkRequest { request });
         }
 
@@ -2579,6 +2584,7 @@ pub fn stop() {
     permission_prompt::reset();
     required_hooks::reset();
     authorize::reset();
+    rooms::reset();
     history_pages::reset();
     message_layers::reset();
     crate::support::settings_store::flush();
@@ -3252,6 +3258,7 @@ pub fn sheet_event(sheet: u64, action: &str, value: &str, closed: bool) {
     if permission_prompt::sheet_event(sheet, action, closed)
         || required_hooks::sheet_event(sheet, action, closed)
         || authorize::sheet_event(sheet, action, closed)
+        || rooms::sheet_event(sheet, action, closed)
     {
         return;
     }

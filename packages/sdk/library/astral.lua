@@ -2828,6 +2828,37 @@ function astral.net.send(socket, data, binary) end
 function astral.net.close(socket) end
 function astral.net.cancel(request) end
 
+astral.room = {}
+
+---@class astral.RoomEvent
+---@field event "open" | "joined" | "left" | "message" | "close"
+---@field invite? string on `open`: what others pass as `invite` to come into this room
+---@field me? string on `open`: your own random name in the room
+---@field members? string[] on `open`: the names of everyone in the room, yours included
+---@field member? string on `joined` and `left`: whose name it is about
+---@field from? string on `message`: who sent it
+---@field data? string on `message`: the text
+---@field reason? "declined" | "full" | "left" | "unavailable" | "closed" on `close`
+---Asks the user, then opens the live room `name` that phones with this plugin and the same invite share. Without `invite` it is a new room; give the `invite` from its `open` event to the people who may join. After `close` the callback is not called again. A room holds 16 members, a plugin 2 rooms; they close when the plugin stops. Members have random names that change with every visit. Messages are sealed on the phone: astral's server passes them on without reading or keeping them. Needs `rooms`; API 0.27.0.
+---@param name string
+---@param callback fun(event: astral.RoomEvent)
+---@param invite? string
+---@return integer room
+function astral.room.join(name, callback, invite) end
+---Sends up to 8 KB of text to everyone else in the room. False while the room is not open, or after 80 messages in 10 seconds. Text from messages or the account is refused. API 0.27.0.
+---@param room integer
+---@param text string
+---@return boolean
+function astral.room.send(room, text) end
+---The random names of everyone in the room, yours included. API 0.27.0.
+---@param room integer
+---@return string[]
+function astral.room.members(room) end
+---Leaves a room; its callback then receives `close`. API 0.27.0.
+---@param room integer
+---@return boolean
+function astral.room.leave(room) end
+
 ---@param name string
 ---@return any
 function require(name) end
