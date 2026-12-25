@@ -663,6 +663,21 @@ fn a_voice_message_plays_pauses_and_changes_speed() {
 }
 
 #[test]
+fn a_playing_voice_message_is_drawn_only_when_its_wave_moves_on() {
+    let mut run = start(None, "usual");
+    share(&mut run, "voice");
+    let play = run.starting("message.voice.play:");
+    run.tap(&play);
+    let drawn = run.frames.len();
+
+    for _ in 0..10 {
+        run.tick();
+    }
+
+    assert!(run.frames.len() <= drawn + 1);
+}
+
+#[test]
 fn a_voice_message_ends_by_itself_and_stops_with_its_channel() {
     let mut run = start(None, "usual");
     share(&mut run, "voice");

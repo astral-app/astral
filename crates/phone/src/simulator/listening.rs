@@ -15,9 +15,20 @@ pub struct Listening {
     since_ms: f64,
     speed: f64,
     is_on: bool,
+    shown: (u64, u64),
 }
 
 impl Listening {
+    fn bar(&self) -> f64 {
+        self.voice.seconds / bar_count(self.voice.seconds) as f64
+    }
+
+    fn shows_at(&self, now_ms: f64) -> (u64, u64) {
+        let heard = self.heard_at(now_ms);
+
+        ((heard / self.bar()).round() as u64, heard.round() as u64)
+    }
+
     fn heard_at(&self, now_ms: f64) -> f64 {
         let passed = if self.is_on {
             (now_ms - self.since_ms).max(0.0) / 1000.0 * self.speed
@@ -35,11 +46,10 @@ impl Listening {
 
     fn next_ms(&self, now_ms: f64) -> f64 {
         let heard = self.heard_at(now_ms);
-        let bar = self.voice.seconds / bar_count(self.voice.seconds) as f64;
         let until_change = |step: f64| ((heard / step).round() + 0.5) * step - heard;
         let left = self.voice.seconds - heard;
 
-        until_change(bar).min(until_change(1.0)).min(left) / self.speed * 1000.0
+        until_change(self.bar()).min(until_change(1.0)).min(left) / self.speed * 1000.0
     }
 }
 
@@ -75,6 +85,7 @@ impl Simulator {
                     since_ms: now_ms,
                     speed: SPEEDS[0],
                     is_on: true,
+                    shown: (0, 0),
                 });
             }
         }
@@ -116,10 +127,11 @@ impl Simulator {
     }
 
     pub(super) fn keep_listening(&mut self) {
-        let Some(listening) = &self.listening else {
+        let Some(listening) = &mut self.listening else {
             return;
         };
 
+        let shows = listening.shows_at(self.now_ms);
         let is_over = listening.heard_at(self.now_ms) >= listening.voice.seconds;
         let is_gone = listening.channel != self.channel
             || self
@@ -130,7 +142,8 @@ impl Simulator {
         if is_over || is_gone {
             self.listening = None;
             self.tell_player();
-        } else if listening.is_on {
+        } else if listening.shown != shows {
+            listening.shown = shows;
             self.stale = true;
         }
     }
