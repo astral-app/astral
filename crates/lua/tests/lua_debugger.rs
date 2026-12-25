@@ -148,7 +148,7 @@ fn value_of(expression: &str) -> Value {
 }
 
 /// Runs the loop with one breakpoint, and gives `index` at each stop with what went wrong there.
-fn stops(breakpoint: Value) -> Vec<(String, Option<String>)> {
+fn stops(breakpoint: &Value) -> Vec<(String, Option<String>)> {
     command("attach", json!({}));
     let reply = command(
         "breakpoints",
@@ -189,25 +189,25 @@ fn a_breakpoint_can_wait_for_a_condition_and_a_count() {
     let _debugger = DEBUGGER
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let condition = stops(json!({ "line": 3, "condition": "index % 2 == 0 and total > 2" }));
+    let condition = stops(&json!({ "line": 3, "condition": "index % 2 == 0 and total > 2" }));
     assert_eq!(places(&condition), ["4", "6"]);
     assert!(condition.iter().all(|(_, problem)| problem.is_none()));
 
     assert_eq!(
-        places(&stops(json!({ "line": 3, "hitCondition": "4" }))),
+        places(&stops(&json!({ "line": 3, "hitCondition": "4" }))),
         ["4"]
     );
     assert_eq!(
-        places(&stops(json!({ "line": 3, "hitCondition": ">= 5" }))),
+        places(&stops(&json!({ "line": 3, "hitCondition": ">= 5" }))),
         ["5", "6"]
     );
     assert_eq!(
         places(&stops(
-            json!({ "line": 3, "condition": "index > 1", "hitCondition": "% 2" })
+            &json!({ "line": 3, "condition": "index > 1", "hitCondition": "% 2" })
         )),
         ["3", "5"]
     );
-    assert_eq!(stops(json!({ "line": 3, "logMessage": "at {index}" })), []);
+    assert_eq!(stops(&json!({ "line": 3, "logMessage": "at {index}" })), []);
 }
 
 #[test]
@@ -224,7 +224,7 @@ fn a_condition_that_fails_or_never_ends_stops_and_says_why() {
             "stopped after 50 ms",
         ),
     ] {
-        let found = stops(json!({ "line": 3, "condition": condition }));
+        let found = stops(&json!({ "line": 3, "condition": condition }));
         assert_eq!(found.len(), 6, "{condition}");
         assert!(
             found
