@@ -50,6 +50,12 @@ A run that finds the homelab busy leaves a `runner-wait-` label on the repositor
 
 `author-tools.yml` builds `astral` and `astral-dev` for Linux and macOS after each push, which keeps its caches warm. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of the two fails, the beta ships without it.
 
+## Editor extension
+
+`vscode.yml` tests and packages the VS Code extension. On `main` it then publishes the package to the VS Code Marketplace and Open VSX, each in its own job, and does nothing when that version is already there. A new version is a higher `version` in `apps/vscode/package.json` and an entry in its `CHANGELOG.md`.
+
+Publishing stays off until the repository variable `PUBLISH_EXTENSION` is `true`. It needs the publisher `astral-app` in the Marketplace and the namespace `astral-app` in Open VSX, and the secrets `VSCE_PAT` and `OVSX_PAT` in the environment `extension-stores`.
+
 ## Nightly Rust tests
 
 A test whose name starts with `nightly_` runs only in the nightly CI run on `main`, where `ASTRAL_NIGHTLY_TESTS=1` is set. The simulated phone's bug finder uses it: a change hunts each planted bug from one starting point, the night from all five. The log names every test that nextest counts as slow.
