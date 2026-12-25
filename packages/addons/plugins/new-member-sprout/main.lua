@@ -7,37 +7,13 @@ local WINDOW_MS = 7 * DAY_MS
 local DISCORD_EPOCH = 1420070400000
 local DID_REJOIN = 1
 
-local fn days_from_civil(year, month, day)
-	year = month <= 2 and year - 1 or year
-	local era = (year >= 0 and year or year - 399) // 400
-	local year_of_era = year - era * 400
-	local day_of_year = (153 * (month + (month > 2 and -3 or 9)) + 2) // 5 + day - 1
-	local day_of_era = year_of_era * 365 + year_of_era // 4 - year_of_era // 100 + day_of_year
-	return era * 146097 + day_of_era - 719468
-end
-
-local fn parse_timestamp(text)
-	local year, month, day, hour, minute, second = tostring(text or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-	if not year then
-		return nil
-	end
-	local sign, offset_hours, offset_minutes = text:match("([+-])(%d%d):(%d%d)$")
-	local offset = sign and (tonumber(offset_hours) * 60 + tonumber(offset_minutes)) * 60 * (sign == "-" and -1 or 1)
-		or 0
-	local seconds = days_from_civil(tonumber(year), tonumber(month), tonumber(day)) * 86400
-		+ tonumber(hour) * 3600
-		+ tonumber(minute) * 60
-		+ tonumber(second)
-		- offset
-	return seconds * 1000
-end
 
 local fn guild_created_at(guild_id)
 	return (math.tointeger(guild_id) >> 22) + DISCORD_EPOCH
 end
 
 local fn is_new_member(guild_id, member, now)
-	local joined = member and parse_timestamp(member.joined_at)
+	local joined = member and astral.time.parse(member.joined_at or "")
 	if not joined or joined > now or now - joined > WINDOW_MS then
 		return false
 	end

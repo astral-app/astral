@@ -17,15 +17,11 @@ settings:choice("provider", t("PROVIDER"), {
 	astral.settings.option("discord", t("PROVIDER_KLIPY"), t("PROVIDER_KLIPY_SUBTITLE")),
 }, "tenor")
 
-local fn encode(text)
-	return (
-		tostring(text or ""):gsub("[^%w%-_%.~]", |character| -> string.format("%%%02X", character:byte()))
-	)
-end
+local encode = url.encode
 
-local fn query_of(url, key)
-	local value = url:match($"[?&]{key}=([^&]*)")
-	return value and value:gsub("+", " "):gsub("%%(%x%x)", |hex| -> string.char(tonumber(hex, 16))) or nil
+local fn query_of(address, key)
+	local value = address:match($"[?&]{key}=([^&]*)")
+	return value and url.decode((value:gsub("+", " "))) or nil
 end
 
 local fn media_format(request)
@@ -218,7 +214,7 @@ local fn report_share(request)
 	local body = astral.json.decode(request.body or "") or {}
 	if body.id then
 		astral.net.request({
-			url = tenor_url("registershare", request, $"&id={encode(body.id)}&q={encode(body.q or "")}"),
+			url = tenor_url("registershare", request, $"&id={encode(tostring(body.id or ""))}&q={encode(tostring(body.q or ""))}"),
 		}, fn() end)
 	end
 	return nil

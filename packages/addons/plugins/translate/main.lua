@@ -290,9 +290,7 @@ astral.settings.on_change("account_action", fn(action)
 	end
 end)
 
-local fn url_encode(value)
-	return value:gsub("([^A-Za-z0-9%-._~])", |character| -> string.format("%%%02X", string.byte(character)))
-end
+local url_encode = url.encode
 
 local fn anonymous_url(service, content, source, target)
 	local query = url_encode(content)
