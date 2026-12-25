@@ -36,7 +36,7 @@ use astral_wire::out::{AstralWireBuffer, Out, wire_put8};
 use astral_wire::pages::{
     AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralPictureSpec, AstralRowSpec,
     AstralSectionSpec, AstralTileSpec, AstralToolButtonSpec, AstralToolbarSpec, astral_page_depth,
-    astral_page_pop, astral_page_push, astral_page_refresh, astral_wire_set_category,
+    astral_page_pop, astral_page_push, astral_page_refresh, astral_wire_set_category, push_blocker,
 };
 
 use astral_wire::patch::{
@@ -2431,6 +2431,14 @@ fn settings_pages_test() {
     assert!(line.contains("[4,[2046820608,"), "{line}");
     assert!(line.contains("[4,[2047082752,"), "{line}");
     assert_eq!(astral_page_depth(), 0);
+
+    assert!(push_blocker().is_some());
+    let (result, _) = taken(|buffer| unsafe { astral_page_push(&page, buffer) });
+    assert_eq!(result, 0, "a page opened over a closed settings screen");
+    let mut reopened = batch();
+    reopened.children(5, &[6, 100]);
+    rewrite(&reopened);
+    assert_eq!(push_blocker(), None);
 }
 
 #[test]
