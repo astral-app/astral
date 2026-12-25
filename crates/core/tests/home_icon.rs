@@ -1,5 +1,6 @@
-use astral_core::app::home_icon::{Clip, finish, profile, square};
+use astral_core::app::home_icon::{Clip, finish, link_to_this_app, profile, square};
 use image::{ImageFormat, Rgb, RgbImage};
+use serde_json::json;
 
 const RED: Rgb<u8> = Rgb([200, 0, 0]);
 const BLUE: Rgb<u8> = Rgb([0, 0, 200]);
@@ -32,6 +33,7 @@ fn an_icon_is_the_middle_square_of_the_picture() {
 fn the_web_clip_opens_this_discord_and_can_be_removed() {
     let profile = profile(&Clip {
         icon: b"icon",
+        opens: "astral://",
         bundle: "com.example.<discord>",
         description: "Adds an icon & opens Discord.",
         ids: [[0x1a; 16], [0x2b; 16]],
@@ -39,7 +41,7 @@ fn the_web_clip_opens_this_discord_and_can_be_removed() {
 
     for expected in [
         "<key>PayloadType</key><string>com.apple.webClip.managed</string>",
-        "<key>URL</key><string>discord://</string>",
+        "<key>URL</key><string>astral://</string>",
         "<key>Icon</key><data>aWNvbg==</data>",
         "<key>IsRemovable</key><true/>",
         "<key>PayloadRemovalDisallowed</key><false/>",
@@ -50,6 +52,15 @@ fn the_web_clip_opens_this_discord_and_can_be_removed() {
     ] {
         assert!(profile.contains(expected), "{expected}");
     }
+}
+
+#[test]
+fn the_icon_uses_the_link_only_this_app_answers() {
+    let link = |schemes: serde_json::Value| link_to_this_app(&json!({ "urlSchemes": schemes }));
+
+    assert_eq!(link(json!(["discord", "astral"])), "astral://");
+    assert_eq!(link(json!(["discord"])), "discord://");
+    assert_eq!(link(json!(null)), "discord://");
 }
 
 #[test]
