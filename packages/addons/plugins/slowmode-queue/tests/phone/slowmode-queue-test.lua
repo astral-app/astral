@@ -18,6 +18,8 @@ assert(phone.sent().content == "second", "a cancelled send never goes out")
 phone.change_channel({ rate_limit_per_user = 0 })
 assert(phone.send("free"):wait().status == 200, "channels without slowmode never wait")
 
+local MANAGE_MESSAGES, BYPASS_SLOWMODE = 1 << 13, 1 << 52
+
 local fn allow_me(permission)
 	phone.change_channel({
 		rate_limit_per_user = 3600,
@@ -25,13 +27,13 @@ local fn allow_me(permission)
 	})
 end
 
-allow_me(astral.Permission.MANAGE_MESSAGES)
+allow_me(MANAGE_MESSAGES)
 phone.send("start the cooldown")
 local moderating = phone.send("managing messages is not enough")
 assert(moderating:held(), "managing messages no longer skips slowmode")
 phone.press("Cancel")
 moderating:wait()
 
-allow_me(astral.Permission.BYPASS_SLOWMODE)
+allow_me(BYPASS_SLOWMODE)
 assert(phone.send("skips the wait"):wait().status == 200, "the bypass permission skips slowmode")
 assert(phone.send("again"):wait().status == 200, "and keeps skipping it")
