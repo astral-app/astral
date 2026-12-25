@@ -1,6 +1,8 @@
 use astral_core::plugins::package::ApiVersion;
 use astral_lint::flow::sdk::Sdk;
-use astral_tools::api_breaks::{Break, Change, Plugin, State, affected, breaks, uses};
+use astral_tools::api_breaks::{
+    Break, Change, Plugin, State, affected, breaks, uses, without_other_names,
+};
 
 const LIBRARY: &str = "---@enum astral.Shape
 local Shape = {
@@ -48,6 +50,24 @@ fn after(replaced: &[(&str, &str)]) -> Vec<Change> {
     .into_iter()
     .map(|found| found.change)
     .collect()
+}
+
+#[test]
+fn another_name_for_the_same_type_is_not_a_break() {
+    let before = "---@alias astral.Snowflake string
+---@param id string
+---@param guild? astral.Snowflake
+function astral.discord.user(id, guild) end
+";
+    let after = "---@alias astral.Snowflake string
+---@alias astral.UserId astral.Snowflake
+---@param id astral.UserId
+---@param guild? astral.UserId
+function astral.discord.user(id, guild) end
+";
+    let sdk = |text: &str| Sdk::parse(&without_other_names(text));
+
+    assert_eq!(breaks(&sdk(before), &sdk(after), "", ""), []);
 }
 
 #[test]
