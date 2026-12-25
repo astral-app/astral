@@ -96,14 +96,6 @@ struct Written {
     returns: Option<Vec<Type>>,
 }
 
-/// What stands in the head of a function.
-#[derive(Clone, Default)]
-struct Written {
-    names: Vec<String>,
-    parameters: Vec<Type>,
-    returns: Option<Vec<Type>>,
-}
-
 #[derive(Default)]
 pub(super) struct Writes {
     pub(super) symbols: HashSet<usize>,
