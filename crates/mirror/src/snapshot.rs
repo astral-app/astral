@@ -730,7 +730,8 @@ pub struct View {
     pub answers: Vec<(String, String)>,
     pub clear_after: usize,
     pub server_profile: bool,
-    pub event_place: Option<String>,
+    pub event: Option<EventDraft>,
+    pub listed: Vec<Listed>,
     pub saved: Vec<(String, String)>,
     pub request: Form,
     pub hides_role_mentions: bool,
@@ -740,6 +741,35 @@ pub struct View {
     pub now_ms: i64,
     pub offset_minutes: i64,
     pub sent: Vec<Sent>,
+}
+
+/// The server event being made on the phone.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct EventDraft {
+    pub place: String,
+    pub details: bool,
+    pub name: String,
+    pub location: String,
+    pub about: String,
+    pub after_minutes: i64,
+}
+
+impl EventDraft {
+    pub fn is_elsewhere(&self) -> bool {
+        self.place == "Somewhere Else"
+    }
+}
+
+/// Something the server holds, such as an event, a webhook or an invite.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Listed {
+    pub id: String,
+    pub name: String,
+    pub detail: String,
+    pub icon: String,
+    pub is_face: bool,
 }
 
 /// A call on the screen, as a page or in the small floating window.

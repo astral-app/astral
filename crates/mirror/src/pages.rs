@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::compose::{Composer, all, children, id_of, named, of_kind, prop};
+use crate::compose::{Composer, all, children, named, of_kind, prop};
 use crate::ink;
 use crate::message::picture;
 use crate::node::{Node, Prop, node};
@@ -232,21 +232,6 @@ impl Composer<'_> {
     }
 
     fn empty_lists(&mut self) {
-        for title in ["invites-title", "audit-title"] {
-            let Some(page) = self.page_body(title) else {
-                continue;
-            };
-            let Some(list) = of_kind(page, "list").first().copied() else {
-                continue;
-            };
-            let kept = children(list)
-                .filter(|row| named(row, "pause-invites").is_some())
-                .filter_map(id_of)
-                .collect();
-
-            self.fill(list, kept, &[]);
-        }
-
         let apps = all(self.tree, &|node| {
             children(node).any(|row| prop(row, "accessibilityId") == "integrations-app")
         });
@@ -402,6 +387,7 @@ impl Composer<'_> {
         self.browse_channels();
         self.favorites();
         self.empty_lists();
+        self.server_life();
         self.status_editor();
         self.status_bar();
         self.own_name();

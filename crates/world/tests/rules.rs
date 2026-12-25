@@ -295,8 +295,9 @@ fn a_bot_deletes_two_to_a_hundred_recent_messages() {
     assert_eq!(code(&delete(&[recent(1)[0].clone(), old])), (400, 50034));
     assert_eq!(delete(&recent(100)).status, 204);
     let events = world.take_events();
-    assert_eq!(events.len(), 1);
+    assert_eq!(events.len(), 2);
     assert_eq!(events[0]["t"], "MESSAGE_DELETE_BULK");
+    assert_eq!(events[1]["t"], "GUILD_AUDIT_LOG_ENTRY_CREATE");
 }
 
 #[test]

@@ -83,6 +83,18 @@ pub enum Act {
     Ban,
     Voice(VoiceState),
     Ring,
+    /// Shows interest in a server event, or no longer.
+    Attend {
+        event: String,
+        #[serde(default)]
+        leaves: bool,
+    },
+    /// Plays a soundboard sound in the voice channel they are in.
+    Sound {
+        sound: String,
+    },
+    /// Asks to speak on a stage.
+    RaiseHand,
     Speak {
         #[serde(default)]
         speaking: bool,
@@ -166,6 +178,19 @@ impl World {
                 );
                 json!(self.part(guild, user))
             }
+            Act::Attend { event, leaves } => self
+                .attend(guild, &event, user, !leaves)
+                .map_err(|refusal| text(&refusal.body, "message").to_owned())?,
+            Act::Sound { sound } => {
+                let place = self.voice_of(user).unwrap_or_default().to_owned();
+                self.play_sound(&place, user, &json!({ "sound_id": sound }))
+                    .map_err(|refusal| text(&refusal.body, "message").to_owned())?
+            }
+            Act::RaiseHand => {
+                let asked = ids::timestamp(self.now_ms);
+                self.edit_voice_state(user, &json!({ "request_to_speak_timestamp": asked }))
+                    .map_err(|refusal| text(&refusal.body, "message").to_owned())?
+            }
             Act::Join { .. } | Act::Speak { .. } => Value::Null,
             Act::Voice(state) => self.voice_state(guild, user, &state),
             Act::Ring => {
@@ -187,6 +212,13 @@ impl World {
                 self.guild_of(place)
                     .or_else(|| (!self.is_direct_place(place)).then(|| guild.to_owned()))
             });
+        let suppressed = channel.is_some_and(|channel| {
+            if before.as_deref() == Some(channel) {
+                self.voices[user]["suppress"] == true
+            } else {
+                self.listens_at(channel, user)
+            }
+        });
         let state = json!({
             "guild_id": guild,
             "channel_id": channel,
@@ -198,7 +230,8 @@ impl World {
             "self_stream": state.stream && channel.is_some(),
             "mute": false,
             "deaf": false,
-            "suppress": false,
+            "suppress": suppressed,
+            "request_to_speak_timestamp": null,
             "member": { "user": self.users[user].clone(), "roles": [] },
         });
 
