@@ -112,11 +112,13 @@ pub fn proposals(
     }
 
     let reader = Reader::of(context.text);
+
     let in_file = |edits: Vec<Edit>, name: Option<usize>| Change {
         edits: BTreeMap::from([(context.path.clone(), edits)]),
         created: None,
         name,
     };
+
     let here = [
         value::extracted(&reader, modules, selection)
             .map(|found| ("Give this value a name", EXTRACT, found)),

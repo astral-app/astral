@@ -1,13 +1,16 @@
 use astral_lint::syntax::concrete::Node;
 
 use super::Selection;
+
 use super::reader::{
     Reader, ancestors, below, is_block, is_field_name, is_function, statement_of, targets,
 };
+
 use crate::analysis::Span;
 use crate::navigation::Edit;
 
 const NEW_FUNCTION: &str = "extracted";
+
 const TYPES: [&str; 4] = [
     "class_declaration",
     "enum_declaration",
@@ -151,6 +154,7 @@ fn contains(part: Span, offset: usize) -> bool {
 
 fn shape_of(reader: &Reader, selected: &Selected, insertion: usize) -> Result<Shape, String> {
     let part = selected.part;
+
     let mut shape = Shape {
         returns: selected
             .statements
@@ -261,13 +265,16 @@ fn extract(reader: &Reader, selected: &Selected) -> Found {
         .chain(std::iter::once(selected.statements[0]))
         .find(|node| node.parent().is_some_and(|parent| parent.kind() == "chunk"))
         .ok_or("it can't stand on its own")?;
+
     let insertion = if is_chunk {
         part.start
     } else {
         reader.above_comments(outermost.start_byte())
     };
+
     let shape = shape_of(reader, selected, insertion)?;
     let name = reader.new_name(NEW_FUNCTION);
+
     let named = |symbols: &[usize]| -> Vec<&str> {
         symbols
             .iter()
@@ -307,11 +314,13 @@ fn extract(reader: &Reader, selected: &Selected) -> Found {
 
     let outer_indent = if is_chunk { indent } else { "" };
     let body = reader.moved_text(part, indent, &format!("{outer_indent}\t"));
+
     let returned = if shape.returns || results.is_empty() {
         String::new()
     } else {
         format!("\n{outer_indent}\treturn {results}")
     };
+
     let head = format!("local {} ", keyword(reader.text));
     let offset = insertion + head.len();
     let function = format!(

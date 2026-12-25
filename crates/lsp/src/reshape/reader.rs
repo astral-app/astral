@@ -285,6 +285,7 @@ impl<'s> Reader<'s> {
 
         let end = part.end + rest.len();
         let follows_gap = start == 0 || self.text[..start].ends_with("\n\n");
+
         let gap = if follows_gap && line(end) == "\n" {
             1
         } else {

@@ -34,13 +34,16 @@ use crate::complete::{Around, Kind, Suggestion};
 use crate::framing::{frame, read_message};
 use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
 use crate::infer::{ReadModule, infer, possible_problems};
+
 use crate::navigation::{
     Context, Edit, Location, Target, definition, references, renamable, target_at,
 };
+
 use crate::permissions::manifest_permissions;
 use crate::reach::reach_text;
 use crate::reshape::{Change, EXTRACT, INLINE, MOVE, Proposal, REWRITE, Selection};
 use crate::settings_keys::Keys;
+
 use crate::workspace::{
     Files, MANIFEST, lua_files, module_name, path_of, plugin_root, source_texts, uri_of,
 };
@@ -706,6 +709,7 @@ impl Server {
             .as_array()
             .map(|kinds| kinds.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
+
         let is_wanted = |kind: &str| {
             wanted.is_empty()
                 || wanted.iter().any(|wanted| {
@@ -779,6 +783,7 @@ impl Server {
 
         if let Some(offset) = change.name.filter(|_| self.client.renames) {
             let after = reshape::text_after(context, &change)?;
+
             let place = Span {
                 start: offset,
                 end: offset,

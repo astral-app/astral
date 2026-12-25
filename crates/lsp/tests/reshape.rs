@@ -46,6 +46,7 @@ fn applied(text: &str, edits: &[Edit]) -> String {
 
 fn offered(files: &BTreeMap<String, String>, path: &Path, selection: Selection) -> Vec<Proposal> {
     let entries = BTreeMap::new();
+
     let context = Context {
         path: path.to_owned(),
         text: &files[&uri_of(path)],
@@ -55,6 +56,7 @@ fn offered(files: &BTreeMap<String, String>, path: &Path, selection: Selection) 
         sdk: None,
         is_one_file: false,
     };
+
     let modules = |module: &str| context.module_source(module);
 
     proposals(&context, &modules, compile, selection, true)
@@ -288,6 +290,7 @@ fn moved(
         .find(|proposal| proposal.title.ends_with(target))
         .expect("offered");
     let change = found.outcome?;
+
     let short = |path: &Path| {
         path.strip_prefix(ROOT)
             .unwrap()
@@ -408,6 +411,7 @@ fn a_function_stays_when_its_file_is_needed() {
         } else {
             "f("
         };
+
         let found = moved(
             &[("main.lua", main), ("lib/words.lua", words)],
             "main.lua",

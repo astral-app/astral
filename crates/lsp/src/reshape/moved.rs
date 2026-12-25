@@ -234,10 +234,12 @@ fn needs(moving: &Moving, module: &str) -> Result<Needs, String> {
     let reader = moving.reader;
     let part = span(moving.function);
     let is_inside = |place: Span| part.start <= place.start && place.end <= part.end;
+
     let itself = match moving.kind {
         Kind::Local(symbol) | Kind::Exported(symbol) => Some(symbol),
         Kind::Member => None,
     };
+
     let mut found = Needs::default();
     let mut seen = BTreeSet::new();
 
@@ -380,6 +382,7 @@ fn received(
     comments: &str,
 ) -> Result<Vec<Edit>, String> {
     let name = moving.name;
+
     let taken = |wanted: &str| {
         reader
             .analysis
@@ -387,6 +390,7 @@ fn received(
             .iter()
             .any(|symbol| symbol.name == wanted)
     };
+
     let giving = giving(reader).ok_or("that file gives nothing to others")?;
     let mut edits = Vec::new();
 
@@ -654,6 +658,7 @@ fn check_compiles(
         let Some(before) = addon.read(path) else {
             continue;
         };
+
         let after = apply(&before, edits);
 
         if let Some(problem) = compile(&after) {
@@ -696,6 +701,7 @@ fn move_to(
         Some(text) => text.to_owned(),
         None => addon.read(&target).ok_or("that file can't be read")?,
     };
+
     let other = Reader::of(&text);
     let needs = needs(moving, module)?;
     let part = span(moving.statement);
@@ -755,6 +761,7 @@ fn move_to(
             let Some(text) = addon.read(&path) else {
                 continue;
             };
+
             let user = Reader::of(&text);
             let uses = uses_elsewhere(&user, &here, moving.name)?;
 
@@ -766,6 +773,7 @@ fn move_to(
 
                     return Err("that file uses it before it would have it".into());
                 };
+
                 into.extend(uses.into_iter().map(|place| Edit {
                     span: place,
                     text: format!("{table}.{}", moving.name),

@@ -15,7 +15,15 @@ import type { EditorView } from '@codemirror/view';
 import { For, Show, createSignal } from 'solid-js';
 
 import type { PluginFiles } from '~/studio/workspace/plugin-files';
-import { ChevronRightIcon, ClipboardIcon, CopyIcon, PencilIcon, SearchIcon, WandIcon, type Icon } from '~/ui/icons';
+import {
+	ChevronRightIcon,
+	ClipboardIcon,
+	CopyIcon,
+	PencilIcon,
+	SearchIcon,
+	WandIcon,
+	type Icon,
+} from '~/ui/icons';
 
 import { applyReshape, callsAt, isLua, reshapesAt } from './language-server';
 import { goToSymbol, showCalls } from './navigation-panel';

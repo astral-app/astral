@@ -52,6 +52,7 @@ fn tests<'s>(reader: &Reader<'s>, condition: Node) -> Option<Vec<Test<'s>>> {
                     } else {
                         (left, right)
                     };
+
                     let is_value = is_written_out(value)
                         || is_path(value) && value.kind() == "dot_index_expression";
 

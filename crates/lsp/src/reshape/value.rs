@@ -31,6 +31,7 @@ const VALUES: [&str; 22] = [
     "true",
     "unary_expression",
 ];
+
 /// Values that need no brackets wherever they stand.
 const TIGHT: [&str; 6] = [
     "bracket_index_expression",
@@ -40,6 +41,7 @@ const TIGHT: [&str; 6] = [
     "parenthesized_expression",
     "safe_index_expression",
 ];
+
 const NEW_VALUE: &str = "value";
 const LOCAL: &str = "local ";
 
@@ -187,6 +189,7 @@ fn declared_value<'t>(reader: &'t Reader, symbol: usize) -> Result<(Node<'t>, No
         .into_iter()
         .find(|child| child.kind() == "assignment_statement")
         .ok_or("it isn't declared with a value")?;
+
     let part = |kind: &str| {
         assignment
             .children()
@@ -194,6 +197,7 @@ fn declared_value<'t>(reader: &'t Reader, symbol: usize) -> Result<(Node<'t>, No
             .map(|list| list.named_children())
             .unwrap_or_default()
     };
+
     let names: Vec<Node> = part("variable_list")
         .into_iter()
         .filter(|child| child.field_name() == Some("name"))
