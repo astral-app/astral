@@ -1,0 +1,6 @@
+ATTACHMENTS = "Łącz z wiadomościami z załącznikami"
+BURST = "Łączenie"
+SPACE = "Łącz spacją"
+SPACE_SUBTITLE = "Zamiast nowym wierszem"
+WINDOW = "Czas na łączenie"
+WINDOW_SUBTITLE = "Sekundy po ostatniej wiadomości, w których nowe są z nią jeszcze łączone"

@@ -1,0 +1,4 @@
+DOMAIN = "Důvěřovat každému odkazu"
+DOMAIN_SUBTITLE = "Otevírá odkazy na neznámé stránky bez předchozího dotazu"
+FILE = "Důvěřovat každému stahování"
+FILE_SUBTITLE = "Stahuje soubory označené Discordem bez varování"

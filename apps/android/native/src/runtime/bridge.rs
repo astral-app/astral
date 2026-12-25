@@ -81,6 +81,11 @@ impl JniBridge {
             .unwrap_or(false)
     }
 
+    pub fn send_view_event(&self, event: &[u8]) -> bool {
+        self.with_env(|env| crate::phoenix::guest_host::send_event(env, event))
+            .unwrap_or(false)
+    }
+
     pub fn invoke_host_answered(&self, frame: &[u8]) -> Option<Vec<u8>> {
         self.with_env(|env| crate::phoenix::guest_host::invoke_host_answered(env, frame))
             .flatten()

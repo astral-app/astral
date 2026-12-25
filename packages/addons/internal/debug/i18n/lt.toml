@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Paskelbia astral derinimo kortelę pagalbai"
+MESSAGE_DESCRIPTION = "Pridėti pastabą virš kortelės"
+DIAGNOSTICS_DESCRIPTION = "Pridėti ZIP su astral žurnalais, strigčių įrašais ir būsena"
+FAILED = "Šiame įrenginyje nepavyko sukurti derinimo ataskaitos."

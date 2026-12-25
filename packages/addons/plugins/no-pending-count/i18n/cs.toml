@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Skrýt počet žádostí o přátelství"
+FRIEND_REQUESTS_SUBTITLE = "Příchozí žádosti o přátelství nezvyšují červené číslo."
+MESSAGE_REQUESTS = "Skrýt počet žádostí o zprávu"
+MESSAGE_REQUESTS_SUBTITLE = "Žádosti o zprávu a spam nezvyšují červené číslo."

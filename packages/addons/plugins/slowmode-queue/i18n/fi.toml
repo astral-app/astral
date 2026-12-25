@@ -1,0 +1,2 @@
+CANCEL = "Peruuta"
+WAITING = "Lähetetään {seconds} s kuluttua, kun hidas tila päättyy"

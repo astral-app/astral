@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "ダイレクトメッセージ"
+DIRECT_MESSAGES_SUBTITLE = "DMやグループDMの新しいメッセージでも毎回振動します。"
+OPEN_CHANNEL = "開いているチャンネル"
+OPEN_CHANNEL_SUBTITLE = "今見ているチャンネルのメッセージでも振動します。"
+STRENGTH = "強さ"
+STRENGTH_HEAVY = "強い"
+STRENGTH_LIGHT = "弱い"
+STRENGTH_MEDIUM = "中くらい"

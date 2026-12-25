@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Objavljuje astralovu karticu za otklanjanje grešaka za podršku"
+MESSAGE_DESCRIPTION = "Dodaj bilješku iznad kartice"
+DIAGNOSTICS_DESCRIPTION = "Priloži ZIP sa zapisnicima, izvješćima o rušenju i stanjem astrala"
+FAILED = "Izvješće o greškama nije moguće izraditi na ovom uređaju."

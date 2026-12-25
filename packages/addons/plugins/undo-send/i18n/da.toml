@@ -1,0 +1,6 @@
+SECONDS = "Ventetid i sekunder"
+SECONDS_SUBTITLE = "Hvor længe hver besked venter, før den sendes. Indtil da kan du fortryde."
+SENDING = "Sendes om {seconds} s"
+UNDO = "Fortryd"
+COPIED_INSTEAD = "Teksten kunne ikke komme tilbage til sin chat, så den blev kopieret."
+FILES_AGAIN = "Vedhæft filerne igen. Fortryd henter kun teksten tilbage."

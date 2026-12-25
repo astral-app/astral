@@ -30,6 +30,7 @@ const HOST_REQUEST_KIND: u8 = 1;
 thread_local! {
     static DELIVERING: Cell<bool> = const { Cell::new(false) };
     static RESENDING: Cell<bool> = const { Cell::new(false) };
+    static SENDING_EVENT: Cell<bool> = const { Cell::new(false) };
 }
 
 static CAPTURING: AtomicBool = AtomicBool::new(false);
@@ -37,6 +38,7 @@ static TWEENING: AtomicBool = AtomicBool::new(false);
 static HOST: Mutex<Option<GlobalRef>> = Mutex::new(None);
 static APPLY_OPS: OnceLock<GlobalRef> = OnceLock::new();
 static HOST_INVOKE: OnceLock<GlobalRef> = OnceLock::new();
+static EVENT_METHOD: OnceLock<EventMethod> = OnceLock::new();
 static WORKER: OnceLock<GlobalRef> = OnceLock::new();
 
 pub fn set_capturing(capturing: bool) {
@@ -478,6 +480,30 @@ fn deliver_event(env: &mut Env, method: &EventMethod, host: &JObject, event: &[u
     Ok(())
 }
 
+fn send_event_now(env: &mut Env, event: &[u8]) -> Result<()> {
+    let (Some(host), Some(method)) = (host(), EVENT_METHOD.get()) else {
+        return Ok(());
+    };
+
+    SENDING_EVENT.with(|sending| sending.set(true));
+    let delivered = deliver_event(env, method, host.as_obj(), event);
+    SENDING_EVENT.with(|sending| sending.set(false));
+    java::log_failure(env, "send an addon's view event", delivered);
+
+    Ok(())
+}
+
+/// Hands Phoenix a view event that no part of the screen sent.
+pub fn send_event(env: &mut Env, event: &[u8]) -> bool {
+    if host().is_none() || EVENT_METHOD.get().is_none() {
+        return false;
+    }
+
+    let event = event.to_vec();
+
+    java::on_main(env, move |env| send_event_now(env, &event)).is_ok()
+}
+
 fn run_completion(env: &mut Env, done: &JObject) -> Result<()> {
     if done.is_null() {
         return Ok(());
@@ -497,6 +523,10 @@ fn guest_event_call<'local>(
     chain: &JObject<'local>,
     method: &EventMethod,
 ) -> Result<JObject<'local>> {
+    if SENDING_EVENT.with(Cell::get) {
+        return java::proceed(env, chain);
+    }
+
     let event_index = i32::from(method.static_dispatch);
 
     let Some(event) = byte_argument(env, chain, event_index)? else {
@@ -594,8 +624,9 @@ fn hook_events(env: &mut Env, class: &JClass) -> Result<()> {
         static_dispatch,
     };
 
+    let method = EVENT_METHOD.get_or_init(|| method);
     java::hook(env, &enqueue, move |env, chain| {
-        guest_event_call(env, chain, &method)
+        guest_event_call(env, chain, method)
     })?;
     log(&format!("Hooked GuestHost.{name} for events"));
     Ok(())

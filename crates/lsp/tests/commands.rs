@@ -63,3 +63,55 @@ fn a_server_without_commands_advertises_none() {
             .is_object()
     );
 }
+
+fn hovered(text: &str, name: &str) -> Value {
+    let mut server = Server::new(compile, "test");
+    let uri = "file:///addon/main.lua";
+    server.handle(
+        &json!({ "method": "textDocument/didOpen", "params": { "textDocument": { "uri": uri, "text": text } } }),
+        &mut Vec::new(),
+    );
+
+    request(
+        &mut server,
+        "textDocument/hover",
+        json!({
+            "textDocument": { "uri": uri },
+            "position": { "line": 0, "character": text.find(name).unwrap() + 1 },
+        }),
+    )["result"]["contents"]["value"]
+        .clone()
+}
+
+#[test]
+fn built_in_functions_explain_themselves_on_hover() {
+    let strip =
+        "```pluto\nstring.strip(text: string, characters?: string): string\n```\n\nRemoves spaces";
+
+    for text in [
+        "print(string.strip(' a '))",
+        "local name = ' a ' print(name:strip())",
+        "local tidy = string.strip print(tidy)",
+    ] {
+        let name = if text.contains("tidy") {
+            "tidy)"
+        } else {
+            "strip"
+        };
+
+        let shown = hovered(text, name);
+        assert!(
+            shown.as_str().is_some_and(|shown| shown.starts_with(strip)),
+            "{text}: {shown}"
+        );
+    }
+
+    assert_eq!(
+        hovered("print({ strip = 1 })", "strip"),
+        json!("```pluto\nstrip: integer\n```")
+    );
+    assert_eq!(
+        hovered("local type = 1 print(type)", "type)"),
+        json!("```pluto\ntype: integer\n```")
+    );
+}

@@ -1,0 +1,6 @@
+SECONDS = "Čekanje u sekundama"
+SECONDS_SUBTITLE = "Koliko svaka poruka čeka prije slanja. Do tada je možeš poništiti."
+SENDING = "Slanje za {seconds} s"
+UNDO = "Poništi"
+COPIED_INSTEAD = "Tekst se nije mogao vratiti u svoj chat pa je kopiran."
+FILES_AGAIN = "Ponovno priloži datoteke. Poništavanje vraća samo tekst."

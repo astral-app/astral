@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Aantal vriendschapsverzoeken verbergen"
+FRIEND_REQUESTS_SUBTITLE = "Binnenkomende vriendschapsverzoeken verhogen de rode teller niet."
+MESSAGE_REQUESTS = "Aantal berichtverzoeken verbergen"
+MESSAGE_REQUESTS_SUBTITLE = "Bericht- en spamverzoeken verhogen de rode teller niet."

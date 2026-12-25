@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "지원용 astral 디버그 카드를 올려요"
+MESSAGE_DESCRIPTION = "카드 위에 메모 추가"
+DIAGNOSTICS_DESCRIPTION = "astral의 로그, 충돌 기록, 상태를 ZIP으로 첨부"
+FAILED = "이 기기에서 디버그 보고서를 만들지 못했어요."

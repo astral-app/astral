@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "私人訊息"
+DIRECT_MESSAGES_SUBTITLE = "私人訊息或群組訊息中的每則新訊息也會震動。"
+OPEN_CHANNEL = "在開啟的頻道中"
+OPEN_CHANNEL_SUBTITLE = "你正在檢視的頻道中的訊息也會震動。"
+STRENGTH = "強度"
+STRENGTH_HEAVY = "強"
+STRENGTH_LIGHT = "弱"
+STRENGTH_MEDIUM = "中"

@@ -1,0 +1,2 @@
+CANCEL = "Annuleren"
+WAITING = "Wordt over {seconds} s verstuurd, als de slowmode eindigt"

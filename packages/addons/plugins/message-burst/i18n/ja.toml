@@ -1,0 +1,6 @@
+ATTACHMENTS = "添付ファイル付きのメッセージにもまとめる"
+BURST = "まとめ方"
+SPACE = "スペースでつなぐ"
+SPACE_SUBTITLE = "改行の代わりに使います"
+WINDOW = "まとめる時間"
+WINDOW_SUBTITLE = "前回のメッセージから何秒以内なら、新しいメッセージをまとめるか"

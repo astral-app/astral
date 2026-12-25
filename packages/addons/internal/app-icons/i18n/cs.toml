@@ -1,0 +1,3 @@
+APP_ICON = "Ikona aplikace"
+APP_ICON_SUBTITLE = "Změní ikonu na ploše."
+UNSUPPORTED_SUBTITLE = "Tato instalace neumí měnit ikony."

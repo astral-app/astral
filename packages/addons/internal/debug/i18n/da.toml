@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Sender astrals fejlfindingskort til support"
+MESSAGE_DESCRIPTION = "Tilføj en note over kortet"
+DIAGNOSTICS_DESCRIPTION = "Vedhæft en zip med astrals logge, nedbrudsrapporter og status"
+FAILED = "Fejlfindingsrapporten kunne ikke laves på denne enhed."
