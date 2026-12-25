@@ -35,7 +35,7 @@ import { AssetsDialog } from './discord-assets/assets-dialog';
 import { takeReturnedToken } from './publish/github-sign-in';
 import { FontPackBuilder } from './builders/font-pack-builder';
 import { PREVIEW_FAMILY, packFaces } from './builders/font-pack';
-import { engine } from './engine/engine';
+import { engine, onEngineReplaced } from './engine/engine';
 import { SoundPackBuilder } from './builders/sound-pack-builder';
 import { IconPackBuilder } from './builders/icon-pack-builder';
 import { HistoryDialog } from './workspace/history-dialog';
@@ -194,8 +194,12 @@ export function StudioApp() {
 			return { family: faces.length > 0 ? PREVIEW_FAMILY : null, faces };
 		},
 		(font) => {
-			engine.tool('text_pack_font', { family: font.family });
+			const wearFont = () => engine.tool('text_pack_font', { family: font.family });
+
+			wearFont();
 			session.control.useFont(font);
+
+			return onEngineReplaced(wearFont);
 		},
 	);
 	session.control.onTheme((name) => {

@@ -1,0 +1,9 @@
+id = "save-point"
+name = "Save Point"
+description = "Square waves and static: a level-up for messages, a coin when someone joins, a menu blip for mute and a boss battle for calls."
+version = "0.0.1"
+volume = 0.8
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

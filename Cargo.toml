@@ -24,6 +24,7 @@ members = [
 	"crates/pluto",
 	"crates/pluto-vm",
 	"crates/search-rank",
+	"crates/sounds",
 	"crates/sync-format",
 	"crates/text",
 	"crates/tools",

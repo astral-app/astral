@@ -11,6 +11,7 @@ import {
 	type Missing,
 	type ScopeValue,
 } from './engine';
+import { PhraseInput } from './phrase-input';
 
 export type FieldEditorProps = {
 	field: FieldView;
@@ -32,58 +33,17 @@ type InputEvent = Event & { currentTarget: HTMLInputElement };
 const CUSTOM_LUA = '__lua';
 const CURRENT_VALUE = '__current';
 
-function TextControl(props: FieldEditorProps) {
-	let input: HTMLInputElement | undefined;
-
-	function insertValue(event: SelectEvent) {
-		const code = event.currentTarget.value;
-
-		event.currentTarget.value = '';
-
-		if (!input) {
-			return;
-		}
-
-		const at = input.selectionStart ?? input.value.length;
-
+function NameControl(props: FieldEditorProps) {
+	function rename(event: InputEvent) {
 		props.edit({
-			op: 'text',
+			op: 'name',
 			pointer: props.field.pointer,
-			text: `${input.value.slice(0, at)}{${code}}${input.value.slice(at)}`,
+			name: event.currentTarget.value.trim(),
 		});
+		event.currentTarget.value = props.field.text;
 	}
 
-	return (
-		<div class='flow-inline'>
-			<input
-				ref={(element) => (input = element)}
-				type='text'
-				value={props.field.text}
-				onChange={(event) =>
-					props.edit({
-						op: 'text',
-						pointer: props.field.pointer,
-						text: event.currentTarget.value,
-					})
-				}
-			/>
-			<Show when={props.values.length > 0}>
-				<select
-					class='flow-insert'
-					aria-label='Insert a value'
-					value=''
-					onChange={insertValue}
-				>
-					<option value='' disabled>
-						+ value
-					</option>
-					<For each={props.values} keyed={(value) => value.code}>
-						{(value) => <option value={value().code}>{value().label}</option>}
-					</For>
-				</select>
-			</Show>
-		</div>
-	);
+	return <input type='text' value={props.field.text} onChange={rename} />;
 }
 
 function ChoiceControl(props: FieldEditorProps) {
@@ -229,7 +189,14 @@ export function FieldEditor(props: FieldEditorProps) {
 			</Show>
 			<Switch>
 				<Match when={field().control === 'text'}>
-					<TextControl {...props} />
+					<PhraseInput
+						label={field().label}
+						parts={field().parts}
+						values={props.values}
+						onChange={(parts) =>
+							props.edit({ op: 'phrase', pointer: field().pointer, parts })
+						}
+					/>
 				</Match>
 				<Match when={field().control === 'number'}>
 					<input
@@ -273,17 +240,7 @@ export function FieldEditor(props: FieldEditorProps) {
 					/>
 				</Match>
 				<Match when={field().control === 'name'}>
-					<input
-						type='text'
-						value={field().text}
-						onChange={(event) =>
-							props.edit({
-								op: 'name',
-								pointer: field().pointer,
-								name: event.currentTarget.value.replace(/[^\w]/g, '_') || 'value',
-							})
-						}
-					/>
+					<NameControl {...props} />
 				</Match>
 				<Match when={field().control === 'value'}>
 					<ValueControl {...props} />

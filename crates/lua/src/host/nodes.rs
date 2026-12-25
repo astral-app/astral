@@ -17,8 +17,8 @@ use crate::api::{NOREF, Type};
 use crate::handle::Lua;
 
 use crate::host::hooks::{
-    busy, c_text, deferred, guild_of, message_author, resolve_channel, running_plugins, snowflake,
-    write_raw, write_text,
+    busy, c_text, deferred, guild_of, message_author, plugins_drawing_in, resolve_channel,
+    running_plugins, snowflake, write_raw, write_text,
 };
 
 use crate::host::arrange;
@@ -161,7 +161,7 @@ pub unsafe fn astral_lua_image_rewrite(
     let mut current = unsafe { c_text(uri) };
     let mut changed = false;
 
-    for plugin in running_plugins() {
+    for plugin in plugins_drawing_in("") {
         let mut index = 0;
 
         while index < unsafe { (*plugin).image_rewriters.len() } {
@@ -959,7 +959,7 @@ pub unsafe fn astral_lua_insert_nodes(
     let mut count = 0;
     let groups = core::cell::RefCell::new(Vec::new());
 
-    let matching: Vec<MatchingInsert> = running_plugins()
+    let matching: Vec<MatchingInsert> = plugins_drawing_in(&snowflake(target.channel_id))
         .into_iter()
         .flat_map(|plugin| {
             let owner = unsafe { &*plugin };
@@ -1159,7 +1159,7 @@ pub unsafe fn astral_lua_code_block(
     let key = format!("{message}.{}", context.index);
     let target = format!("{CODE_PREFIX}{key}");
 
-    for plugin in running_plugins() {
+    for plugin in plugins_drawing_in(&channel) {
         let inserts: Vec<(u64, c_int)> = unsafe { &*plugin }
             .node_inserts
             .iter()
@@ -1261,7 +1261,7 @@ fn computed_background(
         user = message_author(&resolved, &message);
     }
 
-    for plugin in running_plugins() {
+    for plugin in plugins_drawing_in(&channel) {
         let decorators = unsafe { &*plugin }.message_background_decorators.clone();
 
         for reference in decorators {
@@ -1818,7 +1818,7 @@ fn decorate_with_lua(context: &AstralDecorationContext, tags: &mut [AstralTag]) 
     let guild = guild_of(&channel);
     let mut count = 0;
 
-    for plugin in running_plugins() {
+    for plugin in plugins_drawing_in(&channel) {
         let decorators: Vec<(c_int, Option<u64>)> = unsafe { &*plugin }
             .decorators
             .iter()
@@ -2347,6 +2347,19 @@ fn popover_action_shows(plugin: *mut Plugin, when: c_int) -> bool {
     shows
 }
 
+fn plugins_with_menu_in(channel: &str, guild: &str) -> Vec<*mut Plugin> {
+    if !channel.is_empty() || guild.is_empty() {
+        return plugins_drawing_in(channel);
+    }
+
+    running_plugins()
+        .into_iter()
+        .filter(|plugin| {
+            host::scopes::allows(unsafe { (**plugin).identifier() }, Some(guild), None)
+        })
+        .collect()
+}
+
 pub unsafe fn astral_lua_popover_menu(
     title: *const c_char,
     entries: *mut AstralMenuEntry,
@@ -2384,7 +2397,9 @@ pub unsafe fn astral_lua_popover_menu(
     let entries = unsafe { core::slice::from_raw_parts_mut(entries, capacity) };
     let mut count = 0;
 
-    for plugin in running_plugins() {
+    let place = (host.popover_channel.clone(), host.popover_guild.clone());
+
+    for plugin in plugins_with_menu_in(&place.0, &place.1) {
         let actions: Vec<(String, String, String, bool, c_int)> = unsafe { &*plugin }
             .menu_actions
             .iter()
@@ -2580,7 +2595,7 @@ pub unsafe fn astral_lua_message_menu(entries: *mut AstralMenuEntry, capacity: u
     let plugins = running_plugins();
     arrange::adopt_label_ids(&plugins);
     let places = arrange::message_places();
-    let actions: Vec<MenuRow> = plugins
+    let actions: Vec<MenuRow> = plugins_drawing_in(&snowflake(host::host().menu_channel))
         .into_iter()
         .flat_map(|plugin| {
             let owner = unsafe { &*plugin };

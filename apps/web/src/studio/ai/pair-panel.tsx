@@ -45,6 +45,7 @@ export function PairPanel(props: { session: Session }) {
 	async function run(source: string): Promise<string> {
 		await props.session.runSource(source);
 		await settle();
+		await props.session.checked;
 
 		return runReport(
 			props.session.problems,

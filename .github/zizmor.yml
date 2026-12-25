@@ -5,6 +5,7 @@ rules:
   dangerous-triggers:
     ignore:
       - dependabot-merge.yml
+      - servers.yml
   self-repository:
     ignore:
       - action.yml
@@ -25,6 +26,7 @@ rules:
       - issue-triage.yml
       - nightly.yml
       - release.yml
+      - servers.yml
       - toolchain-bump.yml
       - vscode.yml
   unpinned-images:

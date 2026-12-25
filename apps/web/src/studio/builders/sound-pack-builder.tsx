@@ -2,12 +2,15 @@ import './builders.css';
 
 import { createSignal, For, Show } from 'solid-js';
 
+import { soundStyles, type Sound } from '~/studio/engine/tools';
 import { Button } from '~/ui';
 import { SpeakerIcon } from '~/ui/icons';
 
+import { makeSound } from './made-sounds';
 import { pickFiles } from './icon-pack';
 import { Details, Field, Range, Section } from './parts';
 import { edit } from './editable';
+import { SoundMaker } from './sound-maker';
 import {
 	DISCORD_SOUNDS,
 	SOUND_EXTENSIONS,
@@ -52,24 +55,40 @@ function playable(pack: SoundPack, sound: SoundName): string | undefined {
  */
 export function SoundPackBuilder(props: SoundPackBuilderProps) {
 	const [playing, setPlaying] = createSignal<SoundName | ''>('');
+	const [made, setMade] = createSignal<Sound>(soundStyles()[0].sound);
 	let player: HTMLAudioElement | undefined;
+
+	function start(url: string, ended: () => void) {
+		player?.pause();
+		player = new Audio(url);
+		player.volume = props.pack.volume;
+		player.addEventListener('ended', ended);
+		void player.play().catch(ended);
+	}
 
 	function play(sound: SoundName) {
 		const url = playable(props.pack, sound);
 
-		player?.pause();
-
 		if (!url || playing() === sound) {
+			player?.pause();
 			setPlaying('');
 
 			return;
 		}
 
-		player = new Audio(url);
-		player.volume = props.pack.volume;
-		player.addEventListener('ended', () => setPlaying(''));
+		start(url, () => setPlaying(''));
 		setPlaying(sound);
-		void player.play().catch(() => setPlaying(''));
+	}
+
+	function playMade() {
+		const { url } = makeSound(made(), 'message1');
+
+		setPlaying('');
+		start(url, () => URL.revokeObjectURL(url));
+	}
+
+	function make(sound: SoundName) {
+		edit(props.pack, (pack) => (pack.sounds[sound] = makeSound(made(), sound)));
 	}
 
 	async function toggleFile(sound: SoundName) {
@@ -109,9 +128,10 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 					/>
 				</Field>
 			</Section>
+			<SoundMaker pack={props.pack} sound={made()} onChange={setMade} onPlay={playMade} />
 			<Section
 				title='Sounds'
-				help="Upload an mp3, m4a, wav, caf or aac for any sound. Sounds you leave out keep Discord's."
+				help="Make one from the sound above, or upload an mp3, m4a, wav, caf or aac for any sound. Sounds you leave out keep Discord's."
 				meta={`${replaced()} of ${DISCORD_SOUNDS.length}`}
 				wide
 			>
@@ -135,6 +155,17 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 										onClick={() => play(entry.sound)}
 									>
 										<SpeakerIcon />
+									</Button>
+								</Show>
+								<Show when={!props.pack.sounds[entry.sound]}>
+									<Button
+										class='builder-add'
+										variant='secondary'
+										size='sm'
+										aria-label={`Make ${entry.label}`}
+										onClick={() => make(entry.sound)}
+									>
+										Make
 									</Button>
 								</Show>
 								<Button

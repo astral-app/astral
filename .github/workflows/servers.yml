@@ -1,0 +1,163 @@
+name: Deploy servers
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-servers
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: Find changed servers
+    if: >-
+      github.repository == 'astral-app/astral' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+      servers: ${{ steps.servers.outputs.servers }}
+    steps:
+      - name: Choose the newest commit that passed CI
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          commit="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
+          if [ -z "$commit" ]; then
+            echo "::error::No commit on main has passed CI"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.commit.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: key
+        uses: ./.github/actions/cli-key
+
+      - name: Compare with the commit that is live
+        id: servers
+        env:
+          CLOSURE: ${{ steps.key.outputs.closure }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          chosen=""
+          for server in service crash-intake; do
+            live=""
+            for deployment in $(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=servers&task=deploy:$server&per_page=20" --jq '.[].id'); do
+              state="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$deployment/statuses?per_page=1" --jq '.[0].state // empty')"
+              if [ "$state" = success ]; then
+                live="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$deployment" --jq '.sha')"
+                break
+              fi
+            done
+            mapfile -t inputs < <("$CLOSURE" "apps/$server")
+            if [ "$server" = service ]; then
+              inputs+=(.github/FUNDING.yml)
+            fi
+            if [ -n "$live" ] && git cat-file -e "$live^{commit}" 2>/dev/null; then
+              if git merge-base --is-ancestor "$COMMIT" "$live"; then
+                echo "$server: $live is live and not older than $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
+              if git diff --quiet "$live" "$COMMIT" -- "${inputs[@]}"; then
+                echo "$server: unchanged since $live" >> "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
+            fi
+            echo "$server: goes live from $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+            chosen="$chosen $server"
+          done
+          echo "servers=${chosen# }" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy the changed servers
+    needs: changes
+    if: needs.changes.outputs.servers != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: servers
+    permissions:
+      actions: read
+      contents: read
+      deployments: write
+    env:
+      COMMIT: ${{ needs.changes.outputs.commit }}
+    steps:
+      - name: Check that a Cloudflare token is set
+        id: token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::The servers environment has no CLOUDFLARE_API_TOKEN secret, so the servers were not deployed. docs/service.md says how to add it."
+            exit 0
+          fi
+          echo "present=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.token.outputs.present == 'true'
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/wild
+        if: steps.token.outputs.present == 'true'
+
+      - uses: ./.github/actions/astral-cli
+        if: steps.token.outputs.present == 'true'
+        with:
+          commit: ${{ needs.changes.outputs.commit }}
+          token: ${{ github.token }}
+
+      - name: Build
+        if: steps.token.outputs.present == 'true'
+        env:
+          SERVERS: ${{ needs.changes.outputs.servers }}
+        run: |
+          set -euo pipefail
+          for server in $SERVERS; do
+            astral worker build "apps/$server"
+          done
+
+      - name: Migrate the database and deploy
+        if: steps.token.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          SERVERS: ${{ needs.changes.outputs.servers }}
+        run: |
+          set -euo pipefail
+          for server in $SERVERS; do
+            deployment="$(jq -n --arg ref "$COMMIT" --arg task "deploy:$server" '{ref: $ref, task: $task, environment: "servers", auto_merge: false, required_contexts: []}' \
+              | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq '.id')"
+            state=failure
+            if astral worker deploy --skip-build "apps/$server"; then
+              state=success
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/deployments/$deployment/statuses" -f state="$state" --silent
+            if [ "$state" = failure ]; then
+              echo "::error::Failed to deploy apps/$server from $COMMIT"
+              exit 1
+            fi
+            echo "apps/$server is live from $COMMIT." >> "$GITHUB_STEP_SUMMARY"
+          done

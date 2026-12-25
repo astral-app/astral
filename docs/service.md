@@ -80,6 +80,14 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 
 Each answers with the updated listing. A plugin's page in astral opens Ratings & Reviews, where a signed-in user picks stars, writes or edits a review and deletes it. Tapping a review opens it with Report, Hide on This Device and, for the addon's authors, a reply; maintainers find Reported Reviews at the end of any addon's reviews. The tables come from `migrations/0004_reviews.sql` and `migrations/0007_review_moderation.sql`.
 
+## Pack pictures
+
+The pictures of emoji packs and bundles live in the R2 bucket `astral-addon-pictures`, not in the GitHub Pages upload, which may hold 1 GB. A Cloud Connector rule of the `astral.llc` zone answers `/catalog/…/emoji/…` and `/catalog/…/animated/…` from it, so the addresses stay the same. The bucket is also readable at `https://files.astral.llc`.
+
+`.github/actions/site/pictures.sh` keeps it filled. It compares the pictures of the signed packs with the list in `catalog/pictures.txt`, sends what is missing and writes the list last. While the rule is off, the pictures also stay in the Pages upload.
+
+`PUT /v1/addon-pictures/<path>` stores one picture. The caller proves itself with GitHub's OIDC token for the audience `https://api.astral.llc`; only `catalog.yml`, `beta.yml` and `release.yml` on main are accepted. The header `x-sha256` names the picture's digest, which R2 checks.
+
 ## Studio relay
 
 `POST /v1/studio/relay` sends an addon's request for the studio when the browser blocks it (CORS) or cannot send its headers. The caller must be signed in, and gets 120 requests a minute. The request's address, method and headers travel as URI-encoded JSON in `x-relay-request`, the body as it is; the answer's status, address and headers come back in `x-relay-answer`.
@@ -100,4 +108,10 @@ Every 15 minutes a second cron run reads the astral Discord server as `@everyone
 
 Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in D1.
 
-Deploy with `cargo astral worker deploy apps/service`: it builds the wasm, its wasm-bindgen glue and a module shim in-process with `cargo astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.
+`.github/workflows/servers.yml` deploys both workers from main once CI passed, each only when something it is built from changed. It needs a Cloudflare API token that may edit Workers Scripts, Workers Routes, D1 and Workers KV of the account, stored as the secret `CLOUDFLARE_API_TOKEN` of the `servers` environment; without it the workflow says so and deploys nothing.
+
+```bash
+gh secret set CLOUDFLARE_API_TOKEN --env servers --repo astral-app/astral
+```
+
+To deploy by hand, run `cargo astral worker deploy apps/service`. It first runs the files in `migrations` that the live database does not list in `d1_migrations`, so a migration must also work for the old code; `cargo astral worker migrate --dry-run apps/service` names them. Then it builds the wasm, its wasm-bindgen glue and a module shim in-process with `cargo astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.

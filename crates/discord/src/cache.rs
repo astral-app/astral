@@ -805,6 +805,25 @@ impl State {
         self.remember_text(cache_key, name)
     }
 
+    fn channel_parent(&mut self, channel_id: &str) -> Option<String> {
+        if !snowflake(channel_id) {
+            return None;
+        }
+
+        let cache_key = format!("channel-parent:{channel_id}");
+
+        if let Some(hit) = self.text_hit(&cache_key) {
+            return hit;
+        }
+
+        let parent = self
+            .channel_column("json_extract(v, '$.parent_id')", channel_id)
+            .map(|blob| String::from_utf8_lossy(&blob).into_owned())
+            .filter(|parent| snowflake(parent));
+
+        self.remember_text(cache_key, parent)
+    }
+
     fn message_channel(&mut self, message_id: &str) -> Option<String> {
         self.owner_of(
             format!("message:{message_id}"),
@@ -1425,6 +1444,11 @@ pub fn channel_name(channel_id: &str) -> Option<String> {
 
 pub fn channel_guild(channel_id: &str) -> Option<String> {
     with(|state| state.channel_guild(channel_id))
+}
+
+/// The channel a thread belongs to, or the category of any other channel.
+pub fn channel_parent(channel_id: &str) -> Option<String> {
+    with(|state| state.channel_parent(channel_id))
 }
 
 pub fn user(user_id: &str) -> Option<Value> {

@@ -262,7 +262,7 @@ dependencies = [
 
 [[package]]
 name = "astral-android"
-version = "0.61.0"
+version = "0.62.0"
 dependencies = [
  "astral-art",
  "astral-core",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.61.0"
+version = "0.62.0"
 dependencies = [
  "arc-swap",
  "astral-addon-rules",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "astral-ios"
-version = "0.61.0"
+version = "0.62.0"
 dependencies = [
  "astral-app-group",
  "astral-core",
@@ -510,6 +510,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -643,6 +644,14 @@ name = "astral-search-rank"
 version = "0.1.0"
 
 [[package]]
+name = "astral-sounds"
+version = "0.10.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "astral-studio"
 version = "0.10.0"
 dependencies = [
@@ -655,6 +664,7 @@ dependencies = [
  "astral-lua",
  "astral-markdown",
  "astral-phone",
+ "astral-sounds",
  "astral-text",
  "base64 0.23.1",
  "gif",
@@ -685,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "astral-tools"
-version = "0.61.0"
+version = "0.62.0"
 dependencies = [
  "astral-core",
  "astral-devices",
