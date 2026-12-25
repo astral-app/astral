@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Ẩn số lời mời kết bạn"
+FRIEND_REQUESTS_SUBTITLE = "Lời mời kết bạn đến không làm tăng số màu đỏ."
+MESSAGE_REQUESTS = "Ẩn số yêu cầu nhắn tin"
+MESSAGE_REQUESTS_SUBTITLE = "Yêu cầu nhắn tin và thư rác không làm tăng số màu đỏ."

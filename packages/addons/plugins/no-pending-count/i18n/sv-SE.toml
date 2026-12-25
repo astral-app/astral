@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Dölj antal vänförfrågningar"
+FRIEND_REQUESTS_SUBTITLE = "Inkommande vänförfrågningar ökar inte den röda siffran."
+MESSAGE_REQUESTS = "Dölj antal meddelandeförfrågningar"
+MESSAGE_REQUESTS_SUBTITLE = "Meddelande- och spamförfrågningar ökar inte den röda siffran."

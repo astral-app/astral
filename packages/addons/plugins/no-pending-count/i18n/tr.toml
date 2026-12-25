@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Arkadaşlık isteği sayısını gizle"
+FRIEND_REQUESTS_SUBTITLE = "Gelen arkadaşlık istekleri kırmızı sayıyı artırmaz."
+MESSAGE_REQUESTS = "Mesaj isteği sayısını gizle"
+MESSAGE_REQUESTS_SUBTITLE = "Mesaj ve spam istekleri kırmızı sayıyı artırmaz."

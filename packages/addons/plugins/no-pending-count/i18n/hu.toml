@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Barátkérések számának elrejtése"
+FRIEND_REQUESTS_SUBTITLE = "A bejövő barátkérések nem növelik a piros számot."
+MESSAGE_REQUESTS = "Üzenetkérések számának elrejtése"
+MESSAGE_REQUESTS_SUBTITLE = "Az üzenet- és spamkérések nem növelik a piros számot."

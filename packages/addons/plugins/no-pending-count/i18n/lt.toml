@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "Slėpti draugystės užklausų skaičių"
+FRIEND_REQUESTS_SUBTITLE = "Gautos draugystės užklausos nedidina raudono skaičiaus."
+MESSAGE_REQUESTS = "Slėpti žinučių užklausų skaičių"
+MESSAGE_REQUESTS_SUBTITLE = "Žinučių ir brukalo užklausos nedidina raudono skaičiaus."

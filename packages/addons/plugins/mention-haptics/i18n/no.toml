@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Direktemeldinger"
+DIRECT_MESSAGES_SUBTITLE = "Vibrerer også for hver nye melding i en DM eller gruppe-DM."
+OPEN_CHANNEL = "I den åpne kanalen"
+OPEN_CHANNEL_SUBTITLE = "Vibrerer også for meldinger i kanalen du ser på."
+STRENGTH = "Styrke"
+STRENGTH_HEAVY = "Kraftig"
+STRENGTH_LIGHT = "Lett"
+STRENGTH_MEDIUM = "Middels"
