@@ -111,6 +111,32 @@ fn shrink(binary: &Path, crash: &Path, kept: &Path) {
         .status();
 }
 
+/// Drops the inputs that reach nothing the others miss, and keeps them all when that fails.
+fn shrink_corpus(binary: &Path, corpus: &Path) {
+    let smaller = corpus.with_extension("smaller");
+
+    if files::glob(&corpus.join("*")).is_empty() || std::fs::create_dir_all(&smaller).is_err() {
+        return;
+    }
+
+    let merged = Command::new(binary)
+        .args(["-merge=1", "-detect_leaks=0"])
+        .arg(&smaller)
+        .arg(corpus)
+        .env("ASAN_OPTIONS", SANITIZER_OPTIONS)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+
+    if merged && !files::glob(&smaller.join("*")).is_empty() {
+        let _ = std::fs::remove_dir_all(corpus);
+        let _ = std::fs::rename(&smaller, corpus);
+    } else {
+        let _ = std::fs::remove_dir_all(&smaller);
+    }
+}
+
 /// The same input can crash several targets, whose files are named after it alone.
 fn kept_name(target: &str, crash: &Path) -> String {
     let name = crash.file_name().unwrap_or_default().to_string_lossy();
@@ -185,6 +211,7 @@ fn fuzz_all(crate_root: &Path, corpora: &Path, seconds: &str, jobs: usize) -> Re
                     let corpus = corpora.join(&target);
                     let artifacts = work.0.join(&target);
                     let log = work.0.join(format!("{target}.log"));
+                    shrink_corpus(&binaries.join(&target), &corpus);
                     let result = seed_corpus(crate_root, &target, &corpus).and_then(|()| {
                         fuzz_target(
                             &target,

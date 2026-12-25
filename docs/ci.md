@@ -38,15 +38,25 @@ The homelab runs one job at a time, so only `cli` and `rust-build` in CI ask for
 
 The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` and 12 for `rust-build`. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
 
+A run that finds the homelab busy leaves a `runner-wait-` label on the repository with its start time. When the homelab is idle again, runs on `main` go first and the rest follow in the order they asked; a run claims the machine only when nobody is ahead of it. A label is ignored and deleted once its run has finished or its waiting time is over.
+
 ## The astral CLI
 
 `cli.yml` builds the CLI for every push to `main` right away, outside the CI queue, so website deploys and betas find it while CI still waits for the push before. CI calls the same workflow and takes a finished build from the cache on any runner.
 
-`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have. It is then stored under that glibc's version, and only jobs on such a runner take it. A commit a workflow pushed starts no build of its own, so its jobs wait for the build of the commit before it.
+`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have. It is then stored under that glibc's version, and only jobs on such a runner take it. A commit a workflow pushed starts no build of its own, so its jobs wait for the build of the commit before it. On a pull request the editor extension's checks wait for the CLI that pull request's own CI run builds; jobs that sign or publish never run for a pull request, and only look at builds of `main`.
 
 ## Author tools
 
 `author-tools.yml` builds `astral` and `astral-dev` for Linux and macOS after each push, which keeps its caches warm. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of the two fails, the beta ships without it.
+
+## Nightly Rust tests
+
+A test whose name starts with `nightly_` runs only in the nightly CI run on `main`, where `ASTRAL_NIGHTLY_TESTS=1` is set. The simulated phone's bug finder uses it: a change hunts each planted bug from one starting point, the night from all five. The log names every test that nextest counts as slow.
+
+## Crates outside the workspace
+
+The account server (`apps/service`), the crash server (`apps/crash-intake`), `crates/catalog`, `crates/lint` and `crates/site` have their own lockfiles, so `astral test --only rust` never sees them. The `standalone` job tests each one whose files, local crates or lockfile changed and compiles both servers for `wasm32-unknown-unknown`. The nightly run on `main` tests all five.
 
 ## Phone apps
 
@@ -78,7 +88,7 @@ Published libraries carry their dependency list in the `.dep-v0` section, in car
 
 ## Nightly
 
-`nightly.yml` fuzzes, mutates, proves and sanitises what a pull request has no time for. It runs on GitHub's runners, side by side: the homelab takes one job at a time, so the nightly would hold up CI for hours there. All fuzz targets build once in one job, run three at a time for ten minutes each and share one cached corpus. Their compiled output is kept as a workflow artifact for three days instead of in the Actions cache: it is 1.2 GB packed, the cache has room for 10 GB in all and is full, and mbx saves its own cache only after a push. The studio's frame check reads the cache the website deploys save. Mutation testing takes one of 64 shards per job, so all of them pass in 32 nights, and stops after two and a half hours with what it has. The last job opens one issue when anything failed, updates it every night and closes it once every job passes. `Compare the CI image with the toolchain` fails when the containers hold another nightly than `rust-toolchain.toml`.
+`nightly.yml` fuzzes, mutates, proves and sanitises what a pull request has no time for. It runs on GitHub's runners, side by side: the homelab takes one job at a time, so the nightly would hold up CI for hours there. All fuzz targets build once in one job, run three at a time for ten minutes each and grow the inputs earlier nights found. Those inputs are kept as the `fuzz-corpora` artifact for 90 days, shrunk before each run to the ones that still reach something new; in the Actions cache they were gone by the next night. The compiled output is kept as an artifact for three days instead of in the Actions cache: it is 1.2 GB packed, the cache has room for 10 GB in all and is full, and mbx saves its own cache only after a push. The studio's frame check reads the cache the website deploys save. Mutation testing takes one of 64 shards per job, so all of them pass in 32 nights, and stops after two and a half hours with what it has. The last job opens one issue when anything failed, updates it every night and closes it once every job passes. `Compare the CI image with the toolchain` fails when the containers hold another nightly than `rust-toolchain.toml`.
 
 ## Website
 
