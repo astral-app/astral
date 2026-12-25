@@ -73,13 +73,12 @@ impl<'a> Elf<'a> {
                 .ok_or("unterminated ELF section name")?;
             let name = String::from_utf8_lossy(&name[..end]).into_owned();
 
+            let end = offset.checked_add(size).ok_or("invalid ELF section size")?;
+            addr.checked_add(size)
+                .ok_or("invalid ELF section address")?;
+
             if little32(data, shoff + index * shentsize + 4) != Some(8)
-                && data
-                    .get(
-                        offset as usize
-                            ..offset.checked_add(size).ok_or("invalid ELF section size")? as usize,
-                    )
-                    .is_none()
+                && data.get(offset as usize..end as usize).is_none()
             {
                 return Err("ELF section exceeds the file".into());
             }
@@ -104,7 +103,11 @@ impl<'a> Elf<'a> {
 
         let base = offset as usize;
 
-        if self.data.get(base..base + 4) != Some(&[1, 0x1b, 3, 0x3b]) {
+        if !self
+            .data
+            .get(base..)
+            .is_some_and(|table| table.starts_with(&[1, 0x1b, 3, 0x3b]))
+        {
             return Vec::new();
         }
 
@@ -183,8 +186,9 @@ impl<'a> Elf<'a> {
         let mut found = Vec::new();
 
         for name in [".rodata", ".data.rel.ro"] {
-            if let Some((addr, offset, size)) = self.section(name) {
-                let bytes = &self.data[offset as usize..(offset + size) as usize];
+            if let Some((addr, offset, size)) = self.section(name)
+                && let Some(bytes) = self.data.get(offset as usize..(offset + size) as usize)
+            {
                 found.extend(
                     phoenix_gate::experiment_offsets(bytes).map(|offset| addr + offset as u64),
                 );
@@ -359,7 +363,7 @@ fn add_immediate(word: Option<u32>, register: u32, base: u64) -> Option<u64> {
         return None;
     }
 
-    Some(base + u64::from((word >> 10) & 0xfff))
+    Some(base.wrapping_add(u64::from((word >> 10) & 0xfff)))
 }
 
 fn branch_eq_target(word: Option<u32>, address: u64) -> Option<u64> {
@@ -659,6 +663,53 @@ mod tests {
     fn truncated_elf_is_rejected_without_reading_outside_the_file() {
         for size in 0..128 {
             assert!(patch_plan(&vec![0; size]).is_err());
+        }
+    }
+
+    fn library_with(name: &[u8], kind: u32, addr: u64, offset: u64, size: u64) -> Vec<u8> {
+        let mut data = vec![0u8; 64];
+        data[..6].copy_from_slice(&[0x7f, b'E', b'L', b'F', 2, 1]);
+        data[18] = 183;
+        data[40] = 64;
+        data[58] = 64;
+        data[60] = 2;
+        let names = 64 + 2 * 64;
+
+        for (kind, addr, offset, size) in [
+            (3, 0, names as u64, name.len() as u64 + 1),
+            (kind, addr, offset, size),
+        ] {
+            let mut header = [0u8; 64];
+            header[4..8].copy_from_slice(&u32::to_le_bytes(kind));
+            header[16..24].copy_from_slice(&u64::to_le_bytes(addr));
+            header[24..32].copy_from_slice(&u64::to_le_bytes(offset));
+            header[32..40].copy_from_slice(&u64::to_le_bytes(size));
+            data.extend(header);
+        }
+
+        data.extend(name);
+        data.push(0);
+
+        data
+    }
+
+    #[test]
+    fn sections_past_the_end_of_memory_are_rejected() {
+        const NOTHING_STORED: u32 = 8;
+
+        for name in [b".rodata".as_slice(), b".eh_frame_hdr", b".text"] {
+            for (kind, addr, offset, size) in [
+                (1, u64::MAX, 64, 64),
+                (NOTHING_STORED, 0, u64::MAX, 8),
+                (NOTHING_STORED, 0, u64::MAX, 0),
+                (NOTHING_STORED, 0, 1 << 40, 8),
+            ] {
+                let data = library_with(name, kind, addr, offset, size);
+                assert!(!opens_access_gate(&data));
+                assert_eq!(build_expiry_offset(&data), None);
+                let _ = patch_plan(&data);
+                let _ = patch_access_gate(data);
+            }
         }
     }
 
