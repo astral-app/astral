@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::ffi::{collect, raw, take_json, take_optional};
 use super::host;
-use super::state::{App, app, signing_key, wire};
+use super::state::{App, PackKind, app, signing_key, wire};
 use crate::lua::host as lua_host;
 
 use crate::plugins::marketplace::{
@@ -233,6 +233,16 @@ unsafe fn marketplace_fetch(
     status
 }
 
+fn pack_kind(kind: c_int) -> Option<PackKind> {
+    match kind {
+        KIND_ICON_PACK => Some(PackKind::Icons),
+        KIND_EMOJI_PACK => Some(PackKind::Emoji),
+        KIND_FONT_PACK => Some(PackKind::Fonts),
+        KIND_SOUND_PACK => Some(PackKind::Sounds),
+        _ => None,
+    }
+}
+
 unsafe fn marketplace_installed(
     _: *mut c_void,
     kind: c_int,
@@ -243,15 +253,8 @@ unsafe fn marketplace_installed(
         String::from_utf8_lossy(crate::support::bridge::bytes(identifier, length)).into_owned();
     let Some(current) = app() else { return };
 
-    if [
-        KIND_ICON_PACK,
-        KIND_EMOJI_PACK,
-        KIND_FONT_PACK,
-        KIND_SOUND_PACK,
-    ]
-    .contains(&kind)
-    {
-        current.invalidate_packs();
+    if let Some(pack) = pack_kind(kind) {
+        super::pack_installed(current, pack, &identifier);
         return;
     }
 

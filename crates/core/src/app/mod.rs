@@ -542,6 +542,7 @@ pub fn start() -> usize {
         crate::lua::host::api::on_synced_change(cloud::storage_changed);
         crate::lua::host::gateway_events::set_known(phoenix_names::holds);
         cloud::foreground();
+        theme_schedule::await_change(current);
 
         if current.recovering() && !safe_mode {
             recovery::prompt_recovery();
@@ -647,6 +648,7 @@ pub fn mark_visible() {
 
 pub fn mark_hidden() {
     gateway_watchdog::set_hidden(true);
+    theme_schedule::stop_awaiting();
     usage_hours::hidden();
     expected_listeners::remember();
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
@@ -1522,6 +1524,12 @@ fn select_pack(current: &App, kind: PackKind, identifier: &str) -> bool {
         return false;
     }
 
+    show_pack(current, kind);
+
+    true
+}
+
+fn show_pack(current: &App, kind: PackKind) {
     match kind {
         PackKind::Icons => {
             refresh_images(current);
@@ -1533,8 +1541,14 @@ fn select_pack(current: &App, kind: PackKind, identifier: &str) -> bool {
         }
         PackKind::Sounds => {}
     }
+}
 
-    true
+fn pack_installed(current: &App, kind: PackKind, identifier: &str) {
+    current.invalidate_packs();
+
+    if current.active_pack(kind) == identifier {
+        show_pack(current, kind);
+    }
 }
 
 pub fn refresh_settings() {

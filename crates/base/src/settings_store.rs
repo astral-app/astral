@@ -265,7 +265,7 @@ impl Store {
         self.data = Map::new();
 
         if !self.unreadable {
-            write_atomically(&self.path, b"{}");
+            write_atomically(&self.path, b"");
         }
     }
 
@@ -327,7 +327,9 @@ impl Store {
     }
 
     fn keep_last_good(&self, contents: &[u8]) {
-        if contents.len() <= 2 || read_text(&self.last_good()).as_deref() == Some(contents) {
+        if contents.trim_ascii().is_empty()
+            || read_text(&self.last_good()).as_deref() == Some(contents)
+        {
             return;
         }
 

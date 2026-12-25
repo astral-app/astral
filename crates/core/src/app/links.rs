@@ -8,7 +8,11 @@ use super::host;
 use crate::plugins::marketplace;
 use crate::plugins::repositories::key_label;
 use crate::plugins::signers::takeover_warning;
-use crate::settings::pages::{install_linked, link_package, linked_installed, parse_setup};
+
+use crate::settings::pages::{
+    GENERAL, install_linked, known_route, link_package, linked_installed, parse_setup,
+};
+
 pub use crate::support::bytes::percent_decoded;
 use crate::support::translations::{tr, tr_with};
 
@@ -104,7 +108,15 @@ pub fn settings_routes(url: &str) -> Option<Vec<String>> {
     })
 }
 
-fn open_settings(routes: Vec<String>) {
+fn open_settings(mut routes: Vec<String>) {
+    if !routes.iter().all(|route| known_route(route)) {
+        host::toast(
+            tr("ASTRAL_LINK_UNKNOWN_PAGE"),
+            tr("ASTRAL_LINK_UNKNOWN_PAGE_DETAIL"),
+        );
+        routes = vec![GENERAL.to_owned()];
+    }
+
     crate::support::executor::spawn(move || open_when_ready(routes, SETTINGS_ATTEMPTS));
 }
 

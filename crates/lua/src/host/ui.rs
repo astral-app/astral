@@ -239,7 +239,11 @@ pub fn translate_discord(lua: &mut Lua) -> Outcome {
     let preferred = &super::host().config.preferred_languages;
 
     match crate::discord::strings::lookup(preferred, &key) {
-        Some(text) => lua.push_str(&crate::support::locale::fill_placeholders(&text, &values)),
+        Some(text) => lua.push_str(&crate::support::locale::fill_placeholders(
+            &display_language(),
+            &text,
+            &values,
+        )),
         None => lua.push_nil(),
     }
 

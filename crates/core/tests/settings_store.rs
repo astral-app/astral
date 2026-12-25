@@ -126,3 +126,19 @@ fn nulls_are_left_out_of_the_file() {
     assert_eq!(read(&file), json!({"a":{"kept":[1,2]}}));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_fresh_install_that_saves_nothing_is_not_corrupt_at_the_next_start() {
+    let root = directory("fresh");
+    let file = root.join("settings.toml");
+    Store::new(file.clone(), Duration::ZERO).load();
+    Store::new(file.clone(), Duration::ZERO).load();
+    let names: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["settings.toml"]);
+    assert_eq!(read(&file), json!({}));
+    std::fs::remove_dir_all(root).unwrap();
+}

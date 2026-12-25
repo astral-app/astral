@@ -37,10 +37,8 @@ pub fn link_row(identifier: &str) -> Row {
 }
 
 fn picker_row(kind: &str, title: &str, icon: &str, count: usize) -> Row {
-    let detail_key = match (kind, count) {
-        ("guilds", 1) => "ASTRAL_ENTITY_SERVER",
-        ("guilds", _) => "ASTRAL_ENTITY_SERVERS",
-        (_, 1) => "ASTRAL_ENTITY_CHANNEL",
+    let detail_key = match kind {
+        "guilds" => "ASTRAL_ENTITY_SERVERS",
         _ => "ASTRAL_ENTITY_CHANNELS",
     };
 
