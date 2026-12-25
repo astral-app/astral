@@ -358,6 +358,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("pick", ui::pick_file),
             ("cancel", ui::cancel_file_pick),
             ("release", ui::release_picked_file),
+            ("read_upload", ui::read_upload),
             ("write", api::files_write),
             ("read", api::files_read),
             ("remove", api::files_remove),

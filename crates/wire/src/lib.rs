@@ -65,5 +65,6 @@ pub mod tag;
 pub mod theme;
 pub mod transcode;
 pub mod tween;
+pub mod uploads;
 pub mod view_events;
 pub mod view_tree;

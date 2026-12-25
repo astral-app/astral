@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::runtime::java::GlobalRef;
+use astral_core::app::guest_event::Remaining;
 use astral_core::app::{self, guest_event};
 use astral_core::wire::{host_calls, host_taps};
 use jni::Env;
@@ -607,8 +608,12 @@ fn watched_dispatch<'local>(
     if host_taps::watches_events()
         && let Some(dispatch) = byte_argument(env, chain, 1)?
     {
-        guest_event::observe(&dispatch);
+        let remaining = guest_event::observe(&dispatch);
         schedule_retry(env);
+
+        if remaining == Remaining::Nothing {
+            return java::boxed_bool(env, true);
+        }
     }
 
     java::proceed(env, chain)

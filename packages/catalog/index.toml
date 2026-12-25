@@ -2255,8 +2255,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.voice-message-tools"
 name = "Voice Message Tools"
-version = "0.0.10"
-min_api_version = "0.2.0"
+version = "0.0.11"
+min_api_version = "0.26.0"
 description = "Plays voice messages faster or slower from a button in the player, and sends and shows audio files as voice messages."
 icon = "MicrophoneIcon"
 permissions = [
@@ -2265,6 +2265,7 @@ permissions = [
 	"discord.messages",
 	"discord.messages.content",
 	"events.gateway",
+	"files.read",
 	"media.offer",
 	"net.discord",
 	"storage",
