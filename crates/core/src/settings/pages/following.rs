@@ -21,6 +21,7 @@ const FOLLOWED: &str = "followed-authors";
 const NOTICES: &str = "follow-notices";
 const VISITS: &str = "astral::marketplace";
 const SEEN: &str = "seen";
+const FIRST_SEEN: &str = "first-seen";
 const SNAPSHOT: &str = "followed";
 const MARKETPLACE_LINK: &str = "astral://settings/marketplace";
 const WEEK_SECONDS: i64 = 7 * 24 * 60 * 60;
@@ -117,6 +118,27 @@ pub(super) fn new_listings(packages: &Value) -> BTreeSet<String> {
     }
 
     listed.difference(seen).cloned().collect()
+}
+
+/// When each addon that carries no date of its own first showed up on this phone.
+#[optimize(size)]
+pub(super) fn first_seen(packages: &Value, kind: &str) -> BTreeMap<String, i64> {
+    let mut seen: BTreeMap<String, i64> = remembered(FIRST_SEEN).unwrap_or_default();
+    let now = crate::support::bridge::epoch_ms() / 1000;
+    let before = seen.len();
+
+    for package in array(packages, &format!("{kind}s")) {
+        if package["added"].as_i64().is_none() {
+            seen.entry(format!("{kind}.{}", string(&package, "id")))
+                .or_insert(now);
+        }
+    }
+
+    if seen.len() != before {
+        remember(FIRST_SEEN, json!(seen));
+    }
+
+    seen
 }
 
 pub(super) fn followed() -> BTreeSet<String> {

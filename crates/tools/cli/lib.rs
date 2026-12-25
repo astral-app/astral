@@ -59,7 +59,7 @@ pub use astral_tools_checks::{
     addon_manifests, api_breaks, api_diff, api_floor, changes, check, ci_run, dap, framing,
     jni_bindings, json_files, lint, lsp, lua_casing, lua_enums, lua_format, lua_icons,
     lua_keywords, lua_permissions, lua_strings, objc_boxing, objc_calls, phoenix_data, phone_bench,
-    plugin_tests, previous_versions, rust_exports, rust_magic, rust_padding, screen_text,
-    setting_keys, settings_schema, stand_in, studio, studio_screens, test, web_lint, workflow_lint,
-    workflows, yaml_format,
+    plugin_tests, previous_versions, release_dates, rust_exports, rust_magic, rust_padding,
+    screen_text, setting_keys, settings_schema, stand_in, studio, studio_screens, test, web_lint,
+    workflow_lint, workflows, yaml_format,
 };

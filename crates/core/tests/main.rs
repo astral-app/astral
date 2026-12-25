@@ -154,6 +154,7 @@ mod theme_editor;
 mod theme_elements;
 mod theme_schedule;
 mod thread_priority;
+mod toast_style;
 mod toasts;
 mod token_tables;
 mod tooltip_placement;

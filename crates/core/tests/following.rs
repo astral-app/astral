@@ -1,7 +1,7 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use astral_core::settings::pages::following::{Listing, advance};
-use astral_core::settings::pages::{action, model};
+use astral_core::settings::pages::{action, model, newest_first};
 use serde_json::{Value, json};
 
 use crate::support::{self, changed, configure_pages, on_page, reset_pages};
@@ -114,4 +114,22 @@ fn the_marketplace_marks_what_was_listed_since_the_last_visit() {
     action("authors", "follow-author.2", changed());
     assert_eq!(buttons(), ["follow-author.2"]);
     reset_pages();
+}
+
+#[test]
+fn newest_puts_the_latest_addons_first_and_dates_undated_ones_by_when_they_showed_up() {
+    let mut listed = vec![
+        json!({"id": "old", "added": 100, "updated": 900}),
+        json!({"id": "foreign"}),
+        json!({"id": "new", "added": 300, "updated": 300}),
+        json!({"id": "old-too", "added": 100, "updated": 950}),
+    ];
+    let first_seen = BTreeMap::from([("plugin.foreign".to_owned(), 200)]);
+    newest_first(&mut listed, &first_seen, "plugin");
+    let order: Vec<&str> = listed
+        .iter()
+        .filter_map(|package| package["id"].as_str())
+        .collect();
+
+    assert_eq!(order, ["new", "foreign", "old-too", "old"]);
 }

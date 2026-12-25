@@ -121,6 +121,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
             "permissions",
             "crashes",
             "notification-log",
+            "messages",
             "startup-timings"
         ]
     );

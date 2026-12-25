@@ -1,22 +1,18 @@
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 
 use super::phoenix_nodes::{Node, Prop, deliver, edit_children, emit};
+use super::toast_style::{self, Palette};
 use crate::wire::out::Out;
 use crate::wire::properties::{self, AstralWireProperties};
 
 pub const PREFIX: &str = "astral.toast.";
-const DEFAULT_DURATION_MS: u64 = 5000;
-const MAX_TOASTS: usize = 4;
-const CARD_BACKGROUND: u32 = 0xF21E_1F22;
-const TITLE_COLOR: u32 = 0xFFF2_F3F5;
-const CONTENT_COLOR: u32 = 0xFFB5_BAC1;
-const TRACK_COLOR: u32 = 0x33FF_FFFF;
+const MAX_WAITING: usize = 16;
 const PRIMARY_COLOR: u32 = 0xFF58_65F2;
-const SECONDARY_COLOR: u32 = 0x33FF_FFFF;
+const ON_PRIMARY_COLOR: u32 = 0xFFF2_F3F5;
 const ICON_SIZE: f64 = 22.0;
 const ENTER_OFFSET: f64 = -56.0;
 const DETACH_GRACE_MS: f64 = 48.0;
@@ -25,6 +21,58 @@ static ROOT: AtomicI32 = AtomicI32::new(0);
 static TOASTS: Mutex<BTreeMap<u64, Shown>> = Mutex::new(BTreeMap::new());
 static ATTACHED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 static SPECS: Mutex<BTreeMap<u64, Value>> = Mutex::new(BTreeMap::new());
+static WAITING: Mutex<Waiting> = Mutex::new(Waiting::new());
+
+/// Messages that came while every place was taken, oldest first.
+#[derive(Default)]
+pub struct Waiting(VecDeque<(u64, Value)>);
+
+impl Waiting {
+    pub const fn new() -> Self {
+        Waiting(VecDeque::new())
+    }
+
+    /// Keeps a message for the next free place, or brings one that already waits up to date.
+    pub fn keep(&mut self, toast: u64, spec: &Value) -> Kept {
+        if let Some((_, waiting)) = self.0.iter_mut().find(|(waiting, _)| *waiting == toast) {
+            *waiting = spec.clone();
+            return Kept::Updated;
+        }
+
+        if self.0.len() >= MAX_WAITING {
+            return Kept::Full;
+        }
+
+        self.0.push_back((toast, spec.clone()));
+        Kept::Added
+    }
+
+    pub fn holds(&self, toast: u64) -> bool {
+        self.0.iter().any(|(waiting, _)| *waiting == toast)
+    }
+
+    pub fn forget(&mut self, toast: u64) -> bool {
+        let before = self.0.len();
+        self.0.retain(|(waiting, _)| *waiting != toast);
+
+        self.0.len() != before
+    }
+
+    pub fn first(&self) -> Option<(u64, Value)> {
+        self.0.front().cloned()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    Added,
+    Updated,
+    Full,
+}
+
+fn waiting() -> MutexGuard<'static, Waiting> {
+    WAITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 struct Shown {
     banner: i32,
@@ -71,7 +119,7 @@ fn field<'a>(spec: &'a Value, key: &str) -> &'a str {
     spec[key].as_str().unwrap_or_default()
 }
 
-fn icon(properties: &AstralWireProperties, spec: &Value) -> Option<Node> {
+fn icon(properties: &AstralWireProperties, spec: &Value, palette: &Palette) -> Option<Node> {
     let uri = field(spec, "icon");
 
     let resolved = if uri.starts_with("res://") {
@@ -91,13 +139,13 @@ fn icon(properties: &AstralWireProperties, spec: &Value) -> Option<Node> {
         .with(properties.height, Prop::Number(ICON_SIZE));
 
     if tinted {
-        node = node.with(properties.tint, Prop::Long(TITLE_COLOR));
+        node = node.with(properties.tint, Prop::Long(palette.title));
     }
 
     Some(node)
 }
 
-fn progress(properties: &AstralWireProperties, fraction: f64) -> Node {
+fn progress(properties: &AstralWireProperties, fraction: f64, palette: &Palette) -> Node {
     let fraction = fraction.clamp(0.0, 1.0);
 
     let segment = |grow: f64, color: u32| {
@@ -114,12 +162,17 @@ fn progress(properties: &AstralWireProperties, fraction: f64) -> Node {
         .with(properties.height, Prop::Number(4.0))
         .with(properties.radius, Prop::Number(2.0))
         .with(properties.margin, Prop::Quad([0.0, 10.0, 0.0, 0.0]))
-        .with(properties.background, Prop::Long(TRACK_COLOR))
+        .with(properties.background, Prop::Long(palette.fill))
         .child(segment(fraction, PRIMARY_COLOR))
         .child(segment(1.0 - fraction, 0))
 }
 
-fn buttons(properties: &AstralWireProperties, toast: u64, spec: &Value) -> Option<Node> {
+fn buttons(
+    properties: &AstralWireProperties,
+    toast: u64,
+    spec: &Value,
+    palette: &Palette,
+) -> Option<Node> {
     let entries = spec["buttons"]
         .as_array()
         .filter(|entries| !entries.is_empty())?;
@@ -134,9 +187,9 @@ fn buttons(properties: &AstralWireProperties, toast: u64, spec: &Value) -> Optio
         let variant = field(entry, "variant");
 
         let (background, color) = match variant {
-            "" | "primary" => (PRIMARY_COLOR, TITLE_COLOR),
-            "tertiary" => (0, CONTENT_COLOR),
-            _ => (SECONDARY_COLOR, TITLE_COLOR),
+            "" | "primary" => (PRIMARY_COLOR, ON_PRIMARY_COLOR),
+            "tertiary" => (0, palette.content),
+            _ => (palette.fill, palette.title),
         };
 
         let identifier = format!("{PREFIX}{toast}.{}", index + 1);
@@ -158,7 +211,7 @@ fn buttons(properties: &AstralWireProperties, toast: u64, spec: &Value) -> Optio
     Some(row)
 }
 
-fn card(toast: u64, spec: &Value) -> Node {
+fn card(toast: u64, spec: &Value, palette: &Palette) -> Node {
     let properties = properties::current();
     let mut words = Node::new(b"view").with(properties.flex, Prop::Number(1.0));
 
@@ -167,7 +220,7 @@ fn card(toast: u64, spec: &Value) -> Node {
             &properties,
             field(spec, "title"),
             15.0,
-            TITLE_COLOR,
+            palette.title,
             600,
         ));
     }
@@ -177,7 +230,7 @@ fn card(toast: u64, spec: &Value) -> Node {
             &properties,
             field(spec, "content"),
             13.0,
-            CONTENT_COLOR,
+            palette.content,
             400,
         ));
     }
@@ -187,12 +240,12 @@ fn card(toast: u64, spec: &Value) -> Node {
         .with(properties.gap, Prop::Number(10.0))
         .with(properties.align, Prop::Text(b"center".to_vec()));
 
-    if let Some(icon) = icon(&properties, spec) {
+    if let Some(icon) = icon(&properties, spec, palette) {
         header = header.child(icon);
     }
 
     let mut card = Node::new(b"view")
-        .with(properties.background, Prop::Long(CARD_BACKGROUND))
+        .with(properties.background, Prop::Long(palette.card))
         .with(properties.radius, Prop::Number(16.0))
         .with(properties.padding, Prop::Quad([14.0, 12.0, 14.0, 12.0]))
         .with(properties.margin, Prop::Quad(margin(spec)))
@@ -200,10 +253,10 @@ fn card(toast: u64, spec: &Value) -> Node {
         .child(header.child(words));
 
     if let Some(fraction) = spec["progress"].as_f64() {
-        card = card.child(progress(&properties, fraction));
+        card = card.child(progress(&properties, fraction, palette));
     }
 
-    if let Some(row) = buttons(&properties, toast, spec) {
+    if let Some(row) = buttons(&properties, toast, spec, palette) {
         card = card.child(row);
     }
 
@@ -211,7 +264,7 @@ fn card(toast: u64, spec: &Value) -> Node {
 }
 
 pub fn preview(spec: &Value) -> Node {
-    card(0, spec)
+    card(0, spec, &Palette::DARK)
 }
 
 fn at_bottom(spec: &Value) -> bool {
@@ -344,7 +397,7 @@ fn schedule_close(toast: u64, generation: u64, spec: &Value) {
 
     let duration = spec["duration"]
         .as_f64()
-        .map_or(DEFAULT_DURATION_MS, |milliseconds| {
+        .map_or_else(toast_style::duration, |milliseconds| {
             milliseconds.max(0.0) as u64
         });
 
@@ -364,6 +417,49 @@ fn schedule_close(toast: u64, generation: u64, spec: &Value) {
     });
 }
 
+fn note(spec: &Value) {
+    if spec["preview"].as_bool() == Some(true) {
+        return;
+    }
+
+    super::notification_log::record(
+        super::notification_log::Kind::Toast,
+        field(spec, "title"),
+        field(spec, "content"),
+    );
+}
+
+/// Fills the free places with the messages that have waited longest.
+fn show_next() {
+    if anchor() == 0 {
+        *waiting() = Waiting::new();
+        return;
+    }
+
+    loop {
+        let next = waiting().first();
+
+        let Some((toast, spec)) = next else {
+            return;
+        };
+
+        show(toast, &spec);
+
+        if waiting().holds(toast) {
+            return;
+        }
+    }
+}
+
+fn tell_closed(toast: u64) {
+    if toast != 0 {
+        crate::support::executor::spawn(move || {
+            crate::lua::host::sheet_event(toast, "closed", "", true)
+        });
+    }
+}
+
+/// Shows a message, or keeps it until a place is free, and says whether it will be seen.
 pub fn show(toast: u64, spec: &Value) -> bool {
     let root = anchor();
 
@@ -371,25 +467,27 @@ pub fn show(toast: u64, spec: &Value) -> bool {
         return false;
     }
 
-    let mut toasts = TOASTS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut toasts = TOASTS.lock().unwrap_or_else(PoisonError::into_inner);
 
-    if toasts.len() >= MAX_TOASTS && !toasts.contains_key(&toast) {
-        return false;
+    if toasts.len() >= toast_style::limit() && !toasts.contains_key(&toast) {
+        let kept = waiting().keep(toast, spec);
+
+        if kept == Kept::Added {
+            note(spec);
+        }
+
+        return kept != Kept::Full;
     }
 
+    let entered_from_queue = waiting().forget(toast);
+    let spec = &toast_style::placed(spec);
     let mut out = Out::batch();
     let generation = toasts.get(&toast).map_or(0, |shown| shown.generation + 1);
     let previous = toasts.remove(&toast);
     let entering = previous.is_none();
 
-    if entering {
-        super::notification_log::record(
-            super::notification_log::Kind::Toast,
-            field(spec, "title"),
-            field(spec, "content"),
-        );
+    if entering && !entered_from_queue {
+        note(spec);
     }
 
     if let Some(previous) = previous {
@@ -400,7 +498,7 @@ pub fn show(toast: u64, spec: &Value) -> bool {
     let mut nodes = Vec::new();
     let banner = emit(
         &mut out,
-        &banner(&properties, spec, entering).child(card(toast, spec)),
+        &banner(&properties, spec, entering).child(card(toast, spec, &toast_style::palette(root))),
         &mut nodes,
     );
     attach(&mut out, root, banner);
@@ -430,6 +528,11 @@ pub fn show(toast: u64, spec: &Value) -> bool {
 }
 
 pub fn close(toast: u64) {
+    if waiting().forget(toast) {
+        tell_closed(toast);
+        return;
+    }
+
     let root = anchor();
 
     let Some(shown) = TOASTS
@@ -457,12 +560,8 @@ pub fn close(toast: u64) {
             deliver(out);
         },
     );
-
-    if toast != 0 {
-        crate::support::executor::spawn(move || {
-            crate::lua::host::sheet_event(toast, "closed", "", true)
-        });
-    }
+    tell_closed(toast);
+    crate::support::executor::spawn(show_next);
 }
 
 pub fn press(identifier: &str) -> bool {
