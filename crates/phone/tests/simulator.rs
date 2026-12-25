@@ -16,7 +16,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice", "ui.navigate", "net.discord", "messages.local"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice", "ui.navigate", "net.discord", "messages.local", "ui.notifications"]
 
 [[authors]]
 name = "adrian"
@@ -149,6 +149,7 @@ impl Run {
         for _ in 0..500 {
             let drawn = self.frames.len();
             self.tick_at(now_ms);
+
             quiet = if self.frames.len() == drawn {
                 quiet + 1
             } else {
@@ -616,6 +617,48 @@ fn a_bots_buttons_menu_and_form_work_on_the_screen() {
     let whisper = sent_by_helper(&run);
     run.tap(&format!("message.dismiss:{whisper}"));
     assert!(!run.shows("Thank you for"));
+}
+
+fn notifications(run: &mut Run) -> Vec<Value> {
+    run.tick();
+    std::mem::take(&mut run.effects)
+        .into_iter()
+        .filter(|effect| effect["kind"] == "notification")
+        .collect()
+}
+
+#[test]
+fn a_mention_notifies_only_while_discord_is_away() {
+    let source = "astral.events.on('notification.push', fn(push) if push.body:find('secret', 1, true) then return { title = push.title, body = 'hidden' } end end)";
+    let mut run = start(Some(source), "usual");
+    let me = run.simulator.server().me.clone();
+    let call = format!("<@{me}> **look** here");
+    write_as_someone(&mut run, &call);
+    assert_eq!(notifications(&mut run), Vec::<Value>::new());
+
+    run.simulator.announce("app.background");
+    write_as_someone(&mut run, "nothing for you");
+    write_as_someone(&mut run, &call);
+    write_as_someone(&mut run, &format!("<@{me}> secret"));
+    let shown = notifications(&mut run);
+    let channel = run.simulator.channel().to_owned();
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert_eq!(shown[0]["title"], "Sol (#chat, Studio Lounge)");
+    assert_eq!(shown[0]["payload"]["group"], channel.as_str());
+    assert!(
+        shown[0]["payload"]["body"]
+            .as_str()
+            .is_some_and(|body| body.starts_with('@') && body.ends_with(" look here"))
+    );
+    assert_eq!(shown[1]["payload"]["body"], "hidden");
+
+    let link = shown[0]["payload"]["link"].as_str().expect("a link");
+    run.simulator.announce("app.foreground");
+    assert!(run.simulator.visit(link));
+    run.tick();
+    let kinds: Vec<&Value> = run.effects.iter().map(|effect| &effect["kind"]).collect();
+    assert!(kinds.iter().any(|kind| **kind == "reveal"));
+    assert!(kinds.iter().any(|kind| **kind == "dismissNotifications"));
 }
 
 #[test]

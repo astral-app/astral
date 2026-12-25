@@ -3,6 +3,7 @@ mod connection;
 mod listening;
 mod moment;
 mod paging;
+mod pushes;
 mod reading;
 mod viewing;
 
@@ -251,6 +252,7 @@ pub struct Simulator {
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
     revealed: BTreeSet<String>,
+    is_away: bool,
     listening: Option<Listening>,
     viewing: Option<Viewing>,
     reading: Reading,
@@ -681,6 +683,7 @@ impl Simulator {
             pressed: None,
             collapsed: BTreeSet::new(),
             revealed: BTreeSet::new(),
+            is_away: false,
             listening: None,
             viewing: None,
             reading: Reading::default(),
@@ -814,6 +817,7 @@ impl Simulator {
             _ => {
                 self.phone
                     .complete(&json!({ "kind": "event", "name": event }));
+                self.turn_away(event);
                 return;
             }
         }
@@ -3693,6 +3697,8 @@ impl Simulator {
                 }
             }
         }
+
+        self.hear_push(&event);
     }
 
     fn receive(&mut self, event: &Value) {

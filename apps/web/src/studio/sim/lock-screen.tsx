@@ -1,18 +1,19 @@
 import './lock-screen.css';
 
-import { For, Show, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
 
-import type { PostedNotification } from '~/studio/notification-center';
+import { type PostedNotification, stacksOf } from '~/studio/notification-center';
+
 import type { PhoneControl } from '~/studio/phone-control';
 
+import { discordIcon, iconSource } from './icons';
 import { createGlassRef } from './liquid-glass';
+import { notificationAge } from './notification-age';
 import { phoneNow } from './phone-clock';
 
 const TICK_MS = 1000;
 const TIME = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const DATE = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-const AGE = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' });
-const MINUTE_MS = 60_000;
 
 function useNow(): () => number {
 	const [now, setNow] = createSignal(phoneNow());
@@ -23,17 +24,26 @@ function useNow(): () => number {
 	return now;
 }
 
-function ageOf(at: number): string {
-	const minutes = Math.round((at - Date.now()) / MINUTE_MS);
+function pictureOf(uri: string): string | undefined {
+	return iconSource(uri) ?? discordIcon(uri);
+}
 
-	return minutes === 0 ? 'now' : AGE.format(minutes, 'minute');
+function SenderPicture(props: { uri: string }) {
+	return (
+		<span class='phone-notification-sender'>
+			<img class='phone-notification-face' src={pictureOf(props.uri)} alt='' />
+			<span class='phone-notification-icon' />
+		</span>
+	);
 }
 
 function NotificationCard(props: {
 	notification: PostedNotification;
 	control: PhoneControl;
 	banner?: boolean;
+	onPress?: (() => void) | undefined;
 }) {
+	const now = useNow();
 	const [replying, setReplying] = createSignal(false);
 	const glassRef = createGlassRef();
 	const [text, setText] = createSignal('');
@@ -51,13 +61,27 @@ function NotificationCard(props: {
 		>
 			<button
 				type='button'
-				class='phone-notification-open'
-				onClick={() => props.control.openNotification(props.notification)}
+				class={[
+					'phone-notification-open',
+					{ 'from-someone': props.notification.sender !== '' },
+				]}
+				onClick={() =>
+					props.onPress
+						? props.onPress()
+						: props.control.openNotification(props.notification)
+				}
 			>
+				<Show when={props.notification.sender}>
+					{(sender) => <SenderPicture uri={sender()} />}
+				</Show>
 				<span class='phone-notification-app'>
-					<span class='phone-notification-icon' />
-					Discord
-					<span class='phone-notification-age'>{ageOf(props.notification.at)}</span>
+					<Show when={!props.notification.sender}>
+						<span class='phone-notification-icon' />
+						Discord
+					</Show>
+					<span class='phone-notification-age'>
+						{notificationAge(props.notification.at, now())}
+					</span>
 				</span>
 				<span class='phone-notification-title'>{props.notification.title}</span>
 				<Show when={props.notification.body}>
@@ -95,6 +119,40 @@ function NotificationCard(props: {
 						</form>
 					</Show>
 				)}
+			</Show>
+		</div>
+	);
+}
+
+function NotificationStack(props: { notifications: PostedNotification[]; control: PhoneControl }) {
+	const [open, setOpen] = createSignal(false);
+	const covers = () => props.notifications.length > 1 && !open();
+	const shown = () => (covers() ? props.notifications.slice(0, 1) : props.notifications);
+
+	return (
+		<div class={['phone-notification-stack', { covers: covers() }]}>
+			<For each={shown()}>
+				{(notification) => (
+					<NotificationCard
+						notification={notification}
+						control={props.control}
+						onPress={covers() ? () => setOpen(true) : undefined}
+					/>
+				)}
+			</For>
+			<Show when={covers()}>
+				<span class='phone-notification-more'>
+					{`${props.notifications.length - 1} more`}
+				</span>
+			</Show>
+			<Show when={open() && props.notifications.length > 1}>
+				<button
+					type='button'
+					class='phone-notification-fold'
+					onClick={() => setOpen(false)}
+				>
+					Show less
+				</button>
 			</Show>
 		</div>
 	);
@@ -209,6 +267,10 @@ export function HomeScreen(props: { control: PhoneControl }) {
 export function LockScreen(props: { control: PhoneControl }) {
 	const now = useNow();
 	const center = () => props.control.notifications;
+	const stacks = createMemo(() => stacksOf(center().posted));
+	const keys = createMemo(() => stacks().map((stack) => stack.key));
+	const inStack = (key: string) =>
+		stacks().find((stack) => stack.key === key)?.notifications ?? [];
 
 	return (
 		<Show when={center().cover === 'locked' || center().cover === 'shade'}>
@@ -216,9 +278,12 @@ export function LockScreen(props: { control: PhoneControl }) {
 				<div class='phone-lock-date'>{DATE.format(now())}</div>
 				<div class='phone-lock-time'>{TIME.format(now())}</div>
 				<div class='phone-lock-list'>
-					<For each={center().posted}>
-						{(notification) => (
-							<NotificationCard notification={notification} control={props.control} />
+					<For each={keys()}>
+						{(key) => (
+							<NotificationStack
+								notifications={inStack(key)}
+								control={props.control}
+							/>
 						)}
 					</For>
 				</div>
