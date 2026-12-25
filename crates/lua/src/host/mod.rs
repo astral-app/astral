@@ -1912,6 +1912,9 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     }
 
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
+    crate::plugins::trace::note_version(unsafe { (*plugin).identifier() }, unsafe {
+        &(*plugin).package.version
+    });
     let prepared = prepare::take(unsafe { (*plugin).identifier() });
     let ready = prepared.is_some();
     let sandbox = prepared.unwrap_or_else(|| {
@@ -2328,7 +2331,10 @@ pub fn scan() {
         let enabled_key = format!("{}.enabled", plugin.identifier());
         let plugin = Box::into_raw(plugin);
         host().plugins.push(plugin);
-        unsafe { (*plugin).enabled = (*plugin).package.library || stored_bool(&enabled_key, true) };
+        unsafe {
+            (*plugin).enabled =
+                (*plugin).package.library || (*plugin).internal || stored_bool(&enabled_key, true);
+        }
         added.push(plugin);
     }
 
@@ -2443,6 +2449,12 @@ fn start_when_idle(plugins: &[*mut Plugin]) {
             }
         }
     });
+}
+
+/// Lends the settings to what has to be stored before the addons start, such as turning off one that crashed.
+pub fn use_settings(settings: *const AstralSettingsHandle) {
+    let _held = lock();
+    host().store = settings as usize;
 }
 
 pub fn start(

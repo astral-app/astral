@@ -2,11 +2,12 @@ use serde_json::{Value, json};
 
 use super::ffi::{raw, take};
 use super::host::{self, Request};
+use super::session_environment;
 use super::state::{Platform, app};
 use crate::diagnostics::env_report::{AndroidFacts, LocaleFacts};
 use crate::diagnostics::privacy::sanitize;
 use crate::lua::host as lua_host;
-use crate::plugins::trace::AstralPreviousSession;
+use crate::plugins::trace::{self, AstralPreviousSession};
 use crate::support::bridge::AstralRustString;
 
 const ENVIRONMENT_KEYS: [&str; 12] = [
@@ -27,6 +28,7 @@ const ENVIRONMENT_KEYS: [&str; 12] = [
 const ENVIRONMENT_SCHEMA: i64 = 2;
 const CRASH_INTAKE_URL: &str = "https://crash.astral.llc";
 const INTAKE_TIMEOUT_MS: u64 = 15_000;
+const LAST_SECOND_OF_MINUTE: i64 = 59;
 
 struct PreviousSession {
     started: i64,
@@ -105,7 +107,7 @@ pub fn record_unexpected_exit(opened: OpenedSession) {
     crate::diagnostics::reports::unexpected_exit(
         &session.active,
         &session.stage,
-        report_environment(),
+        environment_at(None),
         session.running,
     );
     send_pending();
@@ -135,6 +137,27 @@ fn running_plugins() -> Vec<Value> {
             ))
         })
         .collect()
+}
+
+/// Keeps what runs now for a report the next launch may make about this session.
+pub fn save_environment() {
+    let mut environment = report_environment();
+
+    if let Some(fields) = environment.as_object_mut() {
+        fields.remove("plugins");
+        fields.remove("plugin_versions");
+    }
+
+    trace::note_environment(&environment.to_string());
+}
+
+fn environment_at(time: Option<i64>) -> Value {
+    session_environment::at(
+        time,
+        report_environment(),
+        trace::session_started(),
+        trace::previous_versions().as_ref(),
+    )
 }
 
 pub fn report_environment() -> Value {
@@ -255,7 +278,7 @@ pub fn record_process_exit(
         timestamp,
         reason,
         &detail,
-        report_environment(),
+        environment_at(Some(timestamp)),
         (&active, &stage),
         running,
     );
@@ -652,6 +675,14 @@ impl DiagnosticKind {
         }
     }
 
+    /// When it happened, judged by the whole minute its payload ends in. A crash ended an earlier session.
+    fn time(self, until: i64) -> i64 {
+        match self {
+            DiagnosticKind::Crash => (until + LAST_SECOND_OF_MINUTE).min(trace::session_started()),
+            DiagnosticKind::Hang => until,
+        }
+    }
+
     fn stack(self, diagnostic: &Value) -> Option<String> {
         match self {
             DiagnosticKind::Crash => crate::diagnostics::metrickit::crash_stack(diagnostic),
@@ -660,7 +691,7 @@ impl DiagnosticKind {
     }
 }
 
-pub fn record_diagnostics(payload: &Value) -> usize {
+pub fn record_diagnostics(payload: &Value, until: i64) -> usize {
     let mut recorded = 0;
 
     for kind in DiagnosticKind::ALL {
@@ -688,7 +719,7 @@ pub fn record_diagnostics(payload: &Value) -> usize {
                 "title": format!("{}: {first_line}", kind.title()),
                 "fingerprint": crate::diagnostics::reports::fingerprint(&format!("{}:{signature}", kind.name())),
                 "detail": detail,
-                "environment": report_environment(),
+                "environment": environment_at(Some(kind.time(until))),
             }));
             recorded += usize::from(added);
         }

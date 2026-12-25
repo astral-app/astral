@@ -50,6 +50,7 @@ pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
 pub mod scheduled_notifications;
+pub mod session_environment;
 pub mod shares;
 pub mod shown_screen;
 pub mod signer_news;
@@ -470,6 +471,9 @@ pub fn prepare(launch: Launch) -> &'static App {
         environment,
     });
 
+    lua_host::use_settings(current.settings_handle());
+    reports::save_environment();
+
     if current.platform == Platform::Ios
         && previous_exit == crate::diagnostics::exit_record::EXIT_UNKNOWN
     {
@@ -561,6 +565,8 @@ pub fn start() -> usize {
         shares::open_early();
         crate::settings::pages::everywhere::publish_shortcuts();
         crate::wire::client_switch::keep_phoenix();
+
+        reports::save_environment();
 
         if !safe_mode && !safe_start && !current.recovering() {
             expected_listeners::remember();
@@ -1642,7 +1648,8 @@ pub fn custom_emoji_pack() -> bool {
     app().is_some_and(|current| current.active_pack(PackKind::Emoji) != state::DEFAULT_PACK)
 }
 
-pub fn record_diagnostics(payload: &str, images: &str) -> usize {
+/// Records the crashes and hangs MetricKit describes, which ended by `until`, in seconds since 1970.
+pub fn record_diagnostics(payload: &str, images: &str, until: i64) -> usize {
     let images: Value = serde_json::from_str(images).unwrap_or(Value::Null);
 
     let text = |key: &str| {
@@ -1666,7 +1673,7 @@ pub fn record_diagnostics(payload: &str, images: &str) -> usize {
         frameworks: text("frameworks"),
     });
 
-    reports::record_diagnostics(&serde_json::from_str(payload).unwrap_or(Value::Null))
+    reports::record_diagnostics(&serde_json::from_str(payload).unwrap_or(Value::Null), until)
 }
 
 pub fn record_https_check(check: &str) {
