@@ -142,13 +142,23 @@ impl<'a> Printer<'a> {
 
     fn statement_kind(&mut self, kind: &StatementKind) {
         match kind {
-            StatementKind::Local { bindings, values } => {
+            StatementKind::Local {
+                bindings,
+                values,
+                otherwise,
+            } => {
                 let list: Vec<String> = bindings.iter().map(binding).collect();
                 self.push(&format!("local {}", list.join(", ")));
 
                 if !values.is_empty() {
                     self.push(" = ");
                     self.expressions(values);
+                }
+
+                if let Some(otherwise) = otherwise {
+                    self.push(" else");
+                    self.block(otherwise);
+                    self.push("end");
                 }
             }
             StatementKind::Assign { targets, values } => {
@@ -382,7 +392,12 @@ impl<'a> Printer<'a> {
     fn field(&mut self, field: &Field) {
         match &field.kind {
             FieldKind::Positional { value } => self.expression(value),
-            FieldKind::Named { name, value } => {
+            FieldKind::Named {
+                name,
+                value: Expression::Name { name: variable },
+                short: true,
+            } if name == variable => self.push(&format!("{name}=")),
+            FieldKind::Named { name, value, .. } => {
                 self.push(&format!("{name} = "));
                 self.expression(value);
             }

@@ -28,6 +28,10 @@ struct Parser {
     previous_end: usize,
     depth: usize,
     height: usize,
+    /// The line of the `if` or `elseif` whose block this is.
+    branch: Option<usize>,
+    prefers_guards: bool,
+    met_unclear_guard: bool,
 }
 
 fn binary_priority(operator: &str) -> Option<(u8, u8)> {
@@ -256,7 +260,28 @@ impl Parser {
             || token.kind == Kind::Keyword && BLOCK_ENDS.contains(&token.text.as_str())
     }
 
+    fn whole(&mut self) -> Result<Block, String> {
+        let block = self.block()?;
+
+        if self.peek().kind != Kind::End {
+            return Err(self.error("the end of the file"));
+        }
+
+        Ok(block)
+    }
+
     fn block(&mut self) -> Result<Block, String> {
+        self.block_of(None)
+    }
+
+    fn block_of(&mut self, branch: Option<usize>) -> Result<Block, String> {
+        let outer = std::mem::replace(&mut self.branch, branch);
+        let block = self.block_body();
+        self.branch = outer;
+        block
+    }
+
+    fn block_body(&mut self) -> Result<Block, String> {
         let mut statements = Vec::new();
 
         loop {
@@ -416,8 +441,26 @@ impl Parser {
         }
     }
 
+    /// Whether the `else` on the line of a local belongs to it. Right in a branch of an `if` it
+    /// ends that branch, unless the file only makes sense when the `else` is the local's own.
+    fn owns_else(&mut self, declared: usize) -> bool {
+        let line = self.peek().line;
+
+        if !self.is("else") || self.tokens[self.position - 1].line != line {
+            return false;
+        }
+
+        let Some(branch) = self.branch else {
+            return true;
+        };
+
+        let is_unclear = branch < declared;
+        self.met_unclear_guard |= is_unclear;
+        is_unclear && self.prefers_guards
+    }
+
     fn local(&mut self) -> Result<StatementKind, String> {
-        self.expect("local")?;
+        let line = self.expect("local")?.line;
 
         if self.class_follows(0) {
             return self.class(true);
@@ -462,7 +505,20 @@ impl Parser {
             Vec::new()
         };
 
-        Ok(StatementKind::Local { bindings, values })
+        let otherwise = if self.owns_else(line) {
+            self.advance();
+            let block = self.block()?;
+            self.expect("end")?;
+            Some(block)
+        } else {
+            None
+        };
+
+        Ok(StatementKind::Local {
+            bindings,
+            values,
+            otherwise,
+        })
     }
 
     fn function_statement(&mut self) -> Result<StatementKind, String> {
@@ -534,14 +590,15 @@ impl Parser {
     }
 
     fn if_statement(&mut self) -> Result<StatementKind, String> {
-        self.expect("if")?;
+        let mut line = self.expect("if")?.line;
         let mut branches = Vec::new();
 
         loop {
             let condition = self.expression()?;
             self.expect("then")?;
-            let body = self.block()?;
+            let body = self.block_of(Some(line))?;
             branches.push(Branch { condition, body });
+            line = self.peek().line;
 
             if !self.accept("elseif") {
                 break;
@@ -685,18 +742,24 @@ fn parser(source: &str, depth: usize) -> Result<Parser, String> {
         previous_end: 0,
         depth,
         height: 0,
+        branch: None,
+        prefers_guards: false,
+        met_unclear_guard: false,
     })
 }
 
 pub fn parse(source: &str) -> Result<Block, String> {
-    let mut parser = parser(source, 0)?;
-    let block = parser.block()?;
+    let mut first = parser(source, 0)?;
 
-    if parser.peek().kind != Kind::End {
-        return Err(parser.error("the end of the file"));
-    }
+    first.whole().or_else(|error| {
+        if !first.met_unclear_guard {
+            return Err(error);
+        }
 
-    Ok(block)
+        let mut second = parser(source, 0)?;
+        second.prefers_guards = true;
+        second.whole().map_err(|_| error)
+    })
 }
 
 pub fn parse_expression(source: &str) -> Result<Expression, String> {

@@ -315,7 +315,7 @@ impl Parser<'_> {
                 self.set_keyword_state(TK_CLASS, KeywordState::DisabledByPlutoInformed);
                 let position = self.getpos();
                 self.setpos(position);
-                return self.localstat(false);
+                return self.localstat(false, None);
             }
             return Err(self.syntax_error("expected a class name, found '='"));
         }

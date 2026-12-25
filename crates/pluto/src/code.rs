@@ -491,14 +491,14 @@ impl Parser<'_> {
     }
 
     pub fn free_exp(&mut self, e: &ExpDesc) {
-        if e.k == ExpKind::NonReloc || e.k == ExpKind::SafeCall {
+        if e.k == ExpKind::NonReloc || e.k.is_skippable_call() {
             self.free_reg(e.reg());
         }
     }
 
     fn free_exps(&mut self, e1: &ExpDesc, e2: &ExpDesc) {
         let register = |e: &ExpDesc| {
-            if e.k == ExpKind::NonReloc || e.k == ExpKind::SafeCall {
+            if e.k == ExpKind::NonReloc || e.k.is_skippable_call() {
                 e.reg()
             } else {
                 -1
@@ -614,7 +614,7 @@ impl Parser<'_> {
         let pc = e.pc() as usize;
         match e.k {
             ExpKind::Call => set_c(&mut self.fs().f.code[pc], nresults + 1),
-            ExpKind::SafeCall => {
+            ExpKind::SafeCall | ExpKind::ChainCall => {
                 let fs_pc = self.fs_ref().pc;
                 let code = &mut self.fs().f.code;
                 set_c(&mut code[pc], nresults + 1);
@@ -626,6 +626,8 @@ impl Parser<'_> {
                     {
                         set_b(&mut code[pc + 4], nresults - 1);
                     }
+                } else if e.k == ExpKind::ChainCall {
+                    set_k(&mut code[pc + 2], 1);
                 }
             }
             _ => {
@@ -652,7 +654,7 @@ impl Parser<'_> {
 
     pub fn set_one_ret(&mut self, e: &mut ExpDesc) {
         match e.k {
-            ExpKind::Call | ExpKind::SafeCall => {
+            ExpKind::Call | ExpKind::SafeCall | ExpKind::ChainCall => {
                 let instruction = self.fs_ref().f.code[e.pc() as usize];
                 e.k = ExpKind::NonReloc;
                 e.set_reg(arg_a(instruction));
@@ -727,7 +729,7 @@ impl Parser<'_> {
                 e.k = ExpKind::Reloc;
                 e.code_primitive = ValType::Any;
             }
-            ExpKind::Vararg | ExpKind::Call | ExpKind::SafeCall => {
+            ExpKind::Vararg | ExpKind::Call | ExpKind::SafeCall | ExpKind::ChainCall => {
                 self.set_one_ret(e);
                 e.code_primitive = ValType::Any;
             }
@@ -758,7 +760,7 @@ impl Parser<'_> {
                 let pc = e.pc() as usize;
                 set_a(&mut self.fs().f.code[pc], reg);
             }
-            ExpKind::NonReloc | ExpKind::SafeCall => {
+            ExpKind::NonReloc | ExpKind::SafeCall | ExpKind::ChainCall => {
                 if reg != e.reg() {
                     self.code_abc_k(OP_MOVE, reg, e.reg(), 0, 0)?;
                 }
@@ -771,7 +773,7 @@ impl Parser<'_> {
     }
 
     fn discharge2anyreg(&mut self, e: &mut ExpDesc) -> Result<()> {
-        if e.k != ExpKind::NonReloc && e.k != ExpKind::SafeCall {
+        if e.k != ExpKind::NonReloc && !e.k.is_skippable_call() {
             self.reserve_regs(1)?;
             let reg = i32::from(self.fs_ref().freereg) - 1;
             self.discharge2reg(e, reg)?;
@@ -836,7 +838,7 @@ impl Parser<'_> {
 
     pub fn exp2anyreg(&mut self, e: &mut ExpDesc) -> Result<i32> {
         self.discharge_vars(e)?;
-        if e.k == ExpKind::NonReloc || e.k == ExpKind::SafeCall {
+        if e.k == ExpKind::NonReloc || e.k.is_skippable_call() {
             if !e.has_jumps() {
                 return Ok(e.reg());
             }
@@ -1385,7 +1387,7 @@ impl Parser<'_> {
     }
 
     fn code_eq(&mut self, opr: BinOpr, e1: &mut ExpDesc, e2: &mut ExpDesc) -> Result<()> {
-        if e1.k != ExpKind::NonReloc && e1.k != ExpKind::SafeCall {
+        if e1.k != ExpKind::NonReloc && !e1.k.is_skippable_call() {
             std::mem::swap(e1, e2);
         }
         if e1.k.is_const()

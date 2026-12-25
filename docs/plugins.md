@@ -34,6 +34,19 @@ end
 local text, problem = title("1")
 ```
 
+`local name = value else ... end` runs the block when the first name gets `nil`. The block has to leave: it ends with `return`, `break`, `continue`, `goto` or `error(...)`. After it, the compiler and the editor know that the name has a value. `false` is a value, so it goes on. The `else` stands on the line where the value ends. Right in a branch of an `if`, an `else` that could end that branch still does. It needs API 0.25.0.
+
+```lua
+local fn rename(id, name)
+	local user = find(id) else return end
+	user.name = name
+end
+```
+
+`a?.b.c` stops at a missing `a`: the rest of the chain is skipped and gives `nil`, with every call in it and the arguments of those calls. `?.` only looks at the value before it, so a missing `b` is still an error; write `a?.b?.c` when both can be missing. `a?[key]` and `a?:method()` work the same way, and parentheses end the chain. `row?.title = "New"` does nothing when `row` is missing, and doesn't work out the value either. What follows a `?` in a chain and assignments need API 0.25.0.
+
+`{ title=, body= }` is `{ title = title, body = body }`: a field that ends with its `=` takes the variable with its name. VS Code offers to write the fields of a table the short way, and the editors mark one that has no variable. It needs API 0.25.0.
+
 `record Name { field: type }` names the shape of a table, and `Name { field = value }` builds one. The compiler refuses a field the record doesn't have, a missing one, one given twice and a value of the wrong type; a field whose type starts with `?` can be left out. The same checks apply wherever astral knows the type: a local that starts as a record, a parameter or local hinted with its name, and a field of another record. Anything it can't know, such as the result of a call, is left alone. What it builds is an ordinary table, so it runs as fast as one and works with every library. `record` can still name a variable. It needs API 0.15.0.
 
 ```lua

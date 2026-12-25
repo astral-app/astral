@@ -5,7 +5,7 @@ use astral_lint::syntax::concrete::{Node, Tree, parse};
 
 use super::library::{Library, hint};
 use super::model::{Part, Type};
-use super::{Doubt, Inference, InferredHint, Seen};
+use super::{Doubt, Inference, InferredHint, RecordField, Seen};
 use crate::analysis::{Analysis, Span, SymbolKind, analyse};
 
 const MOST_ROUNDS: usize = 16;
@@ -69,10 +69,28 @@ struct Walker<'s, 't> {
     records: Records,
     probe: Option<usize>,
     probed: Option<(usize, Type)>,
+    /// Whether a `?.` earlier in the chain may skip the rest of it.
+    skips: bool,
 }
 
 fn is_function(node: Node) -> bool {
     matches!(node.kind(), "function_definition" | "lambda_expression")
+}
+
+/// Whether a chain such as `a?.b.c()` goes on after `node`.
+fn is_continued(node: Node) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+
+    match parent.kind() {
+        "dot_index_expression"
+        | "safe_index_expression"
+        | "bracket_index_expression"
+        | "method_index_expression" => node.field_name() == Some("table"),
+        "function_call" => node.field_name() == Some("name"),
+        _ => false,
+    }
 }
 
 fn children_named<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
@@ -282,6 +300,7 @@ fn walked(
         records: records(source),
         probe,
         probed: None,
+        skips: false,
     };
 
     for round in 0..MOST_ROUNDS {
@@ -443,11 +462,13 @@ impl<'s, 't> Walker<'s, 't> {
             let is_hinted = place.1.is_empty() && self.analysis.symbols[place.0].hint.is_some();
             let value = if is_hinted { self.total(&place) } else { value };
 
+            let shown = target.child_by_field_name("field").unwrap_or(target);
+
             if let Some(table) = target.child_by_field_name("table") {
-                self.expression(table);
+                let base = self.expression(table);
+                self.note_field(shown, &base);
             }
 
-            let shown = target.child_by_field_name("field").unwrap_or(target);
             self.see(shown, &value);
             self.set(&place, value);
             return;
@@ -488,11 +509,14 @@ impl<'s, 't> Walker<'s, 't> {
     }
 
     fn statement(&mut self, node: Node<'t>) {
+        self.skips = false;
+
         match node.kind() {
             "block" | "do_statement" | "chunk" | "export_statement" | "defer_statement" => {
                 self.block(node);
             }
             "variable_declaration" => self.local(node),
+            "destructuring_declaration" => self.destructured(node),
             "assignment_statement" => self.assignment(node),
             "compound_assignment_statement" => self.compound(node),
             "function_declaration" => self.declaration(node),
@@ -582,6 +606,7 @@ impl<'s, 't> Walker<'s, 't> {
             .map(|list| list.children_by_field_name("value"))
             .unwrap_or_default();
         let values = self.values(&given, names.len());
+        let first = names.first().copied();
 
         for (index, (name, value)) in names.into_iter().zip(values).enumerate() {
             let is_obvious = given.get(index).is_some_and(|value| {
@@ -603,6 +628,116 @@ impl<'s, 't> Walker<'s, 't> {
             {
                 self.conditions.insert(symbol, *condition);
             }
+
+            self.note_hinted(name, given.get(index).copied());
+        }
+
+        if let Some(guard) = node.child_by_field_name("guard") {
+            self.guard(first, guard);
+        }
+    }
+
+    /// The `else` of a local runs without a value, and what follows has one.
+    fn guard(&mut self, name: Option<Node<'t>>, guard: Node<'t>) {
+        let place = name.and_then(|name| self.place(name));
+        let around = self.env.clone();
+        let found = place
+            .as_ref()
+            .and_then(|place| self.env.get(place).cloned());
+
+        if let Some(place) = &place {
+            self.env.insert(place.clone(), Type::nil());
+        }
+
+        if let Some(body) = guard.child_by_field_name("body") {
+            self.block(body);
+        }
+
+        self.env = around;
+        self.ended = false;
+
+        if let (Some(place), Some(found)) = (place, found) {
+            self.env.insert(place, found.without_nil());
+        }
+    }
+
+    fn destructured(&mut self, node: Node<'t>) {
+        let Some(value) = node.child_by_field_name("value") else {
+            return;
+        };
+
+        let base = self.expression(value);
+
+        for field in node.children_by_field_name("field") {
+            let Some(name) = field.child_by_field_name("name") else {
+                continue;
+            };
+
+            let found = match field.child_by_field_name("key") {
+                Some(key) if key.kind() == "identifier" => {
+                    self.note_field(key, &base);
+                    self.field(key, &base.without_nil(), self.text(key))
+                }
+                _ => Type::unknown(),
+            };
+
+            self.declare(name, found, true);
+        }
+    }
+
+    /// Notes that `name` is a field of the record that `base` is.
+    fn note_field(&mut self, name: Node, base: &Type) {
+        for part in &base.parts {
+            if let Part::Named(record) = part
+                && self.records.contains_key(&**record)
+            {
+                self.note(name, record.to_string());
+            }
+        }
+    }
+
+    fn note(&mut self, name: Node, record: String) {
+        if let Some(found) = &mut self.found {
+            let field = RecordField {
+                span: Span {
+                    start: name.start_byte(),
+                    end: name.end_byte(),
+                },
+                record,
+            };
+
+            if !found.record_fields.contains(&field) {
+                found.record_fields.push(field);
+            }
+        }
+    }
+
+    /// Notes the fields of a table that is written for a record.
+    fn note_table(&mut self, table: Node<'t>, record: &str) {
+        for field in table.named_children() {
+            if field.kind() == "field"
+                && let Some(name) = field
+                    .child_by_field_name("name")
+                    .filter(|_| field.child(0).is_some_and(|first| first.kind() != "["))
+            {
+                self.note(name, record.to_owned());
+            }
+        }
+    }
+
+    fn note_hinted(&mut self, name: Node, value: Option<Node<'t>>) {
+        let hinted = self
+            .symbols
+            .get(&name.start_byte())
+            .and_then(|symbol| self.analysis.symbols[*symbol].hint.as_deref())
+            .map(|hint| hint.trim_start_matches('?').to_owned())
+            .filter(|hint| self.records.contains_key(hint));
+
+        if let (Some(record), Some(table)) = (
+            hinted,
+            value.filter(|value| value.kind() == "table_constructor"),
+        ) {
+            self.note_table(table, &record);
         }
     }
 
@@ -799,6 +934,8 @@ impl<'s, 't> Walker<'s, 't> {
             let Some(name) = field.child_by_field_name("name") else {
                 continue;
             };
+
+            self.note_field(name, value);
 
             let found = self
                 .field(name, &value.without_nil(), self.text(name))
@@ -1338,22 +1475,40 @@ impl<'s, 't> Walker<'s, 't> {
         let base = self.expression(table);
         let is_safe = node.kind() == "safe_index_expression";
         let name = self.text(field);
+        self.link(table, &base, is_safe, &format!("reading .{name}"));
 
-        if !is_safe {
-            self.doubt(table, &base, &format!("reading .{name}"));
-            self.after_use(table, &base);
-        }
-
-        let mut value = self
+        let value = self
             .place(node)
             .and_then(|place| self.env.get(&place).cloned())
             .unwrap_or_else(|| self.field(node, &base.without_nil(), name));
+        let value = self.end_of_chain(node, value);
 
-        if is_safe && base.has_nil() {
+        self.note_field(field, &base);
+        self.see(field, &value);
+        value
+    }
+
+    /// Goes on with a chain behind `table`. A missing value before `?.` skips the rest of it, so
+    /// what follows only counts on the values after that.
+    fn link(&mut self, table: Node, base: &Type, is_safe: bool, use_of_it: &str) {
+        if is_safe {
+            self.skips |= base.has_nil();
+            return;
+        }
+
+        self.doubt(table, base, use_of_it);
+
+        if !self.skips {
+            self.after_use(table, base);
+        }
+    }
+
+    /// The type of a chain that may have been skipped, once nothing more follows `node`.
+    fn end_of_chain(&mut self, node: Node, mut value: Type) -> Type {
+        if !is_continued(node) && std::mem::take(&mut self.skips) {
             value.add(Part::Nil(None));
         }
 
-        self.see(field, &value);
         value
     }
 
@@ -1418,17 +1573,27 @@ impl<'s, 't> Walker<'s, 't> {
         };
 
         let base = self.expression(table);
-        self.expression(key);
-        self.doubt(table, &base, "reading a field");
-        self.after_use(table, &base);
+        let is_safe = node.child(1).is_some_and(|symbol| symbol.kind() == "?");
+        self.link(table, &base, is_safe, "reading a field");
+        self.argument(|walk| walk.expression(key));
         let base = self.library.opened(&base.without_nil());
 
-        match base.parts.as_slice() {
+        let value = match base.parts.as_slice() {
             [Part::List(value) | Part::Map(_, value)] if !base.is_open => {
                 value.without_nil().join(&Type::nil())
             }
             _ => Type::unknown(),
-        }
+        };
+
+        self.end_of_chain(node, value)
+    }
+
+    /// Reads a value inside a chain, which has a chain of its own.
+    fn argument(&mut self, read: impl FnOnce(&mut Self) -> Type) -> Type {
+        let skips = std::mem::take(&mut self.skips);
+        let value = read(self);
+        self.skips = skips;
+        value
     }
 
     fn call(&mut self, node: Node<'t>) -> Vec<Type> {
@@ -1456,6 +1621,7 @@ impl<'s, 't> Walker<'s, 't> {
             if self.is_record(name) {
                 for argument in given {
                     self.expression(argument);
+                    self.note_table(argument, self.text(name));
                 }
 
                 return vec![Part::Named(self.text(name).into()).into()];
@@ -1479,6 +1645,15 @@ impl<'s, 't> Walker<'s, 't> {
         let mut arguments = Vec::new();
 
         for (index, argument) in given.iter().enumerate() {
+            if argument.kind() == "named_argument" {
+                self.argument(|walk| {
+                    argument
+                        .child_by_field_name("value")
+                        .map_or_else(Type::unknown, |value| walk.expression(value))
+                });
+                continue;
+            }
+
             let expected = signature
                 .as_ref()
                 .and_then(|signature| signature.parameters.get(index))
@@ -1499,15 +1674,23 @@ impl<'s, 't> Walker<'s, 't> {
                 _ => expected,
             };
 
-            let value = match expected {
-                Some(expected) if is_function(*argument) => self.function(*argument, &expected),
-                _ => self.expression(*argument),
-            };
+            let value = self.argument(|walk| match expected {
+                Some(expected) if is_function(*argument) => walk.function(*argument, &expected),
+                _ => walk.expression(*argument),
+            });
 
             arguments.push(value);
         }
 
-        self.results(&callee, &arguments)
+        let mut results = self.results(&callee, &arguments);
+
+        if let Some(first) = results.first_mut() {
+            *first = self.end_of_chain(node, std::mem::take(first));
+        } else {
+            self.end_of_chain(node, Type::nil());
+        }
+
+        results
     }
 
     fn is_record(&self, name: Node) -> bool {
@@ -1524,8 +1707,9 @@ impl<'s, 't> Walker<'s, 't> {
 
         let base = self.expression(table);
         let text = self.text(method);
-        self.doubt(table, &base, &format!("calling :{text}()"));
-        self.after_use(table, &base);
+        let is_safe = name.child(1).is_some_and(|symbol| symbol.kind() == "?:");
+        self.note_field(method, &base);
+        self.link(table, &base, is_safe, &format!("calling :{text}()"));
         let base = self.library.opened(&base.without_nil());
 
         match base.parts.as_slice() {
@@ -1674,7 +1858,7 @@ impl<'s, 't> Walker<'s, 't> {
 
         let value = match node.kind() {
             "identifier" => self.name(node),
-            _ => self.expression(node),
+            _ => self.argument(|walk| walk.expression(node)),
         };
 
         self.found = found;

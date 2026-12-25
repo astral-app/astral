@@ -28,6 +28,8 @@ pub enum ExpKind {
     Call,
     Vararg,
     SafeCall,
+    /// A call at the end of a chain that a missing value may skip.
+    ChainCall,
     Enum,
 }
 
@@ -54,7 +56,15 @@ impl ExpKind {
     }
 
     pub fn has_multret(self) -> bool {
-        matches!(self, ExpKind::Call | ExpKind::Vararg)
+        matches!(
+            self,
+            ExpKind::Call | ExpKind::Vararg | ExpKind::ChainCall
+        )
+    }
+
+    /// Whether nil may take the place of the call.
+    pub fn is_skippable_call(self) -> bool {
+        matches!(self, ExpKind::SafeCall | ExpKind::ChainCall)
     }
 }
 

@@ -426,6 +426,10 @@ extern "rust-preserve-none" fn op_loadnil(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    if arg_k(instruction) {
+        return pc;
+    }
+
     let a = arg_a(instruction);
 
     for slot in a..=a + arg_b(instruction) {
