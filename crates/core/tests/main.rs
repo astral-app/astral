@@ -46,6 +46,7 @@ mod crash_holds;
 mod css_color;
 mod css_theme;
 mod cutout;
+mod decoration_retry;
 mod dependencies;
 mod dex;
 mod discord_cache;
