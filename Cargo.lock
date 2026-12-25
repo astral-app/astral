@@ -772,7 +772,6 @@ dependencies = [
  "astral-lint",
  "astral-lsp",
  "astral-phone",
- "astral-pluto",
  "astral-pluto-vm",
  "astral-tools-build",
  "base64 0.23.1",
