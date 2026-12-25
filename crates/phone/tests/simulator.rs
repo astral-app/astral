@@ -2716,6 +2716,190 @@ fn a_voice_channel_lists_who_is_in_it() {
     assert!(!run.shows("Sol, muted"));
 }
 
+const LOUNGE_VOICE: &str = "1580000000000001004";
+const JUNIPER: &str = "1300000000015000101";
+
+fn pass(run: &mut Run, milliseconds: i64) {
+    let until = run.simulator.server().now_ms + milliseconds;
+
+    while run.simulator.server().now_ms < until {
+        let next = run.simulator.server().now_ms + 250;
+        run.tick_at(next as f64);
+    }
+}
+
+fn sounds(run: &mut Run) -> Vec<String> {
+    std::mem::take(&mut run.effects)
+        .iter()
+        .filter(|effect| effect["kind"] == "callSound")
+        .filter_map(|effect| effect["name"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn a_voice_channel_is_joined_muted_and_left() {
+    let mut run = start(None, "usual");
+    let seat = |run: &Run| run.simulator.server().voices.get(ME).cloned();
+    run.simulator
+        .act_as(&json!({ "user": JUNIPER, "kind": "voice", "voice": LOUNGE_VOICE }))
+        .expect("an act");
+    run.simulator.back();
+    run.tick();
+    run.tap(&format!("navigation.channel:{LOUNGE_VOICE}"));
+    assert_eq!(run.frame().route, "voice");
+    assert!(run.shows("Juniper") && run.shows("Join Voice") && seat(&run).is_none());
+
+    run.tap("prejoin-join");
+    assert_eq!(seat(&run).expect("a seat")["channel_id"], LOUNGE_VOICE);
+    assert!(run.shows("tile-clip-1300000000015000101") && run.shows("Disconnect"));
+    assert!(!run.shows("voice-invite-cta-row"));
+
+    run.tap("call.mute");
+    assert_eq!(seat(&run).expect("a seat")["self_mute"], true);
+    assert!(run.shows("Unmute"));
+    run.tap("call.deafen");
+    assert_eq!(seat(&run).expect("a seat")["self_deaf"], true);
+
+    run.tap("panel-close");
+    assert_eq!(run.frame().route, "home");
+    assert!(run.shows("Return to call, Juniper"));
+    run.tap("voice.pip.expand");
+    assert_eq!(run.frame().route, "voice");
+    assert!(!run.shows("voice.pip.expand"));
+
+    run.tap("call.leave");
+    assert!(seat(&run).is_none());
+    assert_eq!(run.frame().route, "home");
+    assert!(!run.shows("voice.pip.expand"));
+    assert_eq!(
+        sounds(&mut run),
+        ["user_join", "mute", "deafen", "disconnect"]
+    );
+}
+
+#[test]
+fn people_in_a_call_take_turns_and_sound_from_their_tile() {
+    let mut run = start(None, "usual");
+
+    let act = |run: &mut Run, act: Value| {
+        run.simulator.act_as(&act).expect("an act");
+        run.tick();
+    };
+
+    for user in [JUNIPER, "1300000000020000103", "1300000000010000102"] {
+        act(
+            &mut run,
+            json!({ "user": user, "kind": "voice", "voice": LOUNGE_VOICE, "muted": user == JUNIPER }),
+        );
+    }
+
+    run.simulator.back();
+    run.tick();
+    run.tap(&format!("navigation.channel:{LOUNGE_VOICE}"));
+    run.tap("prejoin-join");
+    run.effects.clear();
+    pass(&mut run, 60_000);
+    let heard: Vec<Value> = run
+        .effects
+        .iter()
+        .filter(|effect| effect["kind"] == "call")
+        .flat_map(|effect| effect["speakers"].as_array().cloned().unwrap_or_default())
+        .collect();
+
+    assert!(heard.len() > 8, "{}", heard.len());
+    assert!(
+        heard
+            .iter()
+            .all(|speaker| speaker["id"] != JUNIPER && speaker["id"] != ME)
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|speaker| speaker["place"][0].as_f64() < Some(-0.1))
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|speaker| speaker["place"][0].as_f64() > Some(0.1))
+    );
+
+    act(
+        &mut run,
+        json!({ "user": "1300000000020000103", "kind": "speak", "speaking": true }),
+    );
+    assert!(run.shows("tile-speaking"));
+    run.tap("call.deafen");
+    let last = run
+        .effects
+        .iter()
+        .rfind(|effect| effect["kind"] == "call")
+        .expect("what is heard");
+    assert_eq!(last["speakers"], json!([]));
+}
+
+#[test]
+fn a_friend_is_called_from_a_direct_message() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.messages");
+    pressed_by(&mut run, "accessibilityLabel", "Juniper (direct message)");
+    run.tap("dm.call");
+    assert_eq!(run.frame().route, "voice");
+    assert!(run.shows("Juniper, ringing"));
+
+    let ringing = |run: &Run| {
+        run.effects
+            .iter()
+            .rfind(|effect| effect["kind"] == "call")
+            .map(|effect| effect["ringing"].clone())
+    };
+
+    assert_eq!(ringing(&run), Some(json!(true)));
+
+    pass(&mut run, 5_000);
+    assert_eq!(ringing(&run), Some(json!(false)));
+    assert!(!run.shows("Juniper, ringing") && run.shows("Juniper"));
+
+    run.tap("call.leave");
+    pass(&mut run, 500);
+    assert_eq!(run.frame().route, "dm");
+    assert!(run.simulator.server().voices.is_empty());
+    assert!(run.shows("started a call that lasted 1 minute."));
+}
+
+#[test]
+fn a_ringing_friend_is_answered_or_declined() {
+    let mut run = start(None, "usual");
+
+    let ring = |run: &mut Run| {
+        run.simulator
+            .act_as(&json!({ "user": JUNIPER, "kind": "ring" }))
+            .expect("an act");
+        run.tick();
+    };
+
+    ring(&mut run);
+    assert!(run.shows("Incoming call from Juniper"));
+    run.tap("call.decline");
+    pass(&mut run, 500);
+    assert!(!run.shows("Incoming call from Juniper"));
+    assert!(run.simulator.server().calls.is_empty());
+
+    ring(&mut run);
+    run.tap("call.accept");
+    assert_eq!(run.frame().route, "voice");
+    assert!(!run.shows("Incoming call from Juniper") && run.shows("Juniper"));
+    assert_eq!(run.simulator.server().voices.len(), 2);
+
+    run.tap("panel-close");
+    run.simulator
+        .act_as(&json!({ "user": "1300000000020000103", "kind": "ring" }))
+        .expect("an act");
+    run.tick();
+    assert!(run.shows("voice.pip.expand") && run.shows("Incoming call from Sol"));
+}
+
 #[test]
 fn reminders_and_scheduled_messages_open_from_notifications() {
     let mut run = start(None, "usual");

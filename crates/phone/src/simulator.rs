@@ -1,4 +1,5 @@
 mod bots;
+mod calls;
 mod connection;
 mod listening;
 mod moment;
@@ -51,6 +52,7 @@ use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
 use bots::AskedMenu;
+use calls::Calls;
 pub use connection::Network;
 use connection::{Connection, failed_answer};
 use listening::Listening;
@@ -271,6 +273,7 @@ pub struct Simulator {
     waiting: Vec<Waiting>,
     journal: Journal,
     crowd: Option<Crowd>,
+    calls: Calls,
     heard: Option<BTreeSet<String>>,
 }
 
@@ -703,6 +706,7 @@ impl Simulator {
             waiting: Vec::new(),
             journal: Journal::default(),
             crowd: None,
+            calls: Calls::default(),
             heard: None,
         };
 
@@ -883,6 +887,8 @@ impl Simulator {
             name_draft: self.name_draft.clone(),
             server_muted: self.server_muted,
             voice_mode: self.voice_mode.clone(),
+            call: self.calling(),
+            incoming: self.incoming(),
             bot_form: self.bot_form.clone(),
             choice: self
                 .menu_choice()
@@ -2448,6 +2454,7 @@ impl Simulator {
                     &Value::Null,
                 );
             }
+            Act::Call(press) => self.press_call(press),
             Act::Greet => {
                 let person = self.person.clone().or_else(|| self.pressed_author());
 
@@ -2611,6 +2618,16 @@ impl Simulator {
     }
 
     fn open_channel(&mut self, id: &str, node: &Value) {
+        if self
+            .client
+            .channels
+            .get(id)
+            .is_some_and(|channel| channel["type"] == VOICE_CHANNEL)
+        {
+            self.open_call_page(id);
+            return;
+        }
+
         if !self.client.messages.contains_key(id) {
             let readable = self.client.channels.get(id).is_some_and(|channel| {
                 matches!(
@@ -3987,6 +4004,7 @@ impl Simulator {
         self.sync();
         self.let_crowd_act();
         self.keep_listening();
+        self.keep_talking();
         self.read_along();
         let drawn = self.stale;
 
@@ -4023,6 +4041,7 @@ impl Simulator {
             .chain(pumped.next_ms)
             .chain(self.crowd_due_in())
             .chain(self.listening_due_in())
+            .chain(self.talking_due_in())
             .chain(self.stale.then_some(0.0))
             .reduce(f64::min);
 

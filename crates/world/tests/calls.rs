@@ -33,6 +33,7 @@ fn sit(world: &mut World, voice: &str) {
         voice: voice.to_owned(),
         ..VoiceState::default()
     };
+
     world.act(ME, "", "", Act::Voice(state)).expect("a seat");
 }
 

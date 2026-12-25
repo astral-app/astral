@@ -723,6 +723,8 @@ pub struct View {
     pub name_draft: Option<String>,
     pub server_muted: bool,
     pub voice_mode: Option<String>,
+    pub call: Option<Calling>,
+    pub incoming: Option<String>,
     pub choice: Option<Choice>,
     pub bot_form: Option<BotForm>,
     pub answers: Vec<(String, String)>,
@@ -738,6 +740,19 @@ pub struct View {
     pub now_ms: i64,
     pub offset_minutes: i64,
     pub sent: Vec<Sent>,
+}
+
+/// A call on the screen, as a page or in the small floating window.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Calling {
+    pub channel: String,
+    pub is_page: bool,
+    pub is_joined: bool,
+    pub is_muted: bool,
+    pub is_deafened: bool,
+    pub speaking: Vec<String>,
+    pub ringing: Vec<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]

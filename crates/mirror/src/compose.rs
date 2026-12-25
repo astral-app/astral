@@ -935,6 +935,8 @@ pub fn compose(
     composer.rail();
     composer.add_server_page();
     composer.recorded_pages();
+    composer.call_page();
+    composer.call_overlay();
 
     let touched = composer.touched;
     let bytes = composer.writer.finish();

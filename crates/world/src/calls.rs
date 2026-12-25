@@ -34,7 +34,8 @@ impl World {
             .filter(|channel| !channel.is_empty())
     }
 
-    pub(crate) fn is_private_place(&self, channel: &str) -> bool {
+    /// Whether a channel is a direct message or a group.
+    pub fn is_direct_place(&self, channel: &str) -> bool {
         self.channels.get(channel).is_some_and(is_private)
     }
 
@@ -57,7 +58,7 @@ impl World {
 
     /// Starts a call in a direct message and rings everyone else in it.
     pub fn ring(&mut self, channel: &str, caller: &str) -> bool {
-        if !self.is_private_place(channel) || self.calls.contains_key(channel) {
+        if !self.is_direct_place(channel) || self.calls.contains_key(channel) {
             return false;
         }
 
@@ -75,11 +76,13 @@ impl World {
         message["type"] = json!(CALL_MESSAGE);
         message["call"] = json!({ "participants": [caller], "ended_timestamp": null });
         let message = self.post(message);
+
         let call = Call {
             message: text(&message, "id").to_owned(),
             ringing,
             since_ms: self.now_ms,
         };
+
         let event = self.told(channel, &call);
         self.calls.insert(channel.to_owned(), call);
         self.emit("CALL_CREATE", event);
@@ -206,7 +209,7 @@ impl World {
     }
 
     pub(crate) fn call_route(&mut self, channel: &str, method: &str, rest: &[&str]) -> Answer {
-        if !self.is_private_place(channel) {
+        if !self.is_direct_place(channel) {
             return Err(unknown(10003, "Channel"));
         }
 

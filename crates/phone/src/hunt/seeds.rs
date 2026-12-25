@@ -144,6 +144,7 @@ pub fn events(world: &World, channel: &str) -> Vec<Value> {
     let mut world = world.clone();
     world.take_events();
     let guild = world.guild_of(channel).unwrap_or_default();
+
     let Some(person) = world
         .users
         .keys()
@@ -158,6 +159,7 @@ pub fn events(world: &World, channel: &str) -> Vec<Value> {
     else {
         return Vec::new();
     };
+
     let me = world.users.get(&world.me).cloned().unwrap_or_default();
     let written = world
         .act(
@@ -264,6 +266,7 @@ pub fn sent(world: &World, channel: &str) -> Vec<Deed> {
             "self_video": video, "flags": 2,
         }),
     };
+
     let guild = json!(world.guild_of(channel).unwrap_or_default());
 
     vec![

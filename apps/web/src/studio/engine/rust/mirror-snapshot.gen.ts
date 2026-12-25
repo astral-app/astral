@@ -36,7 +36,7 @@ export type MediaItem = { picture?: Picture; is_video?: boolean };
 
 export type Message = { id?: string; unsent?: Unsent | null; thinking?: boolean; whispered?: boolean; used?: Used | null; parts?: Array<BotPart>; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; voice?: Voice | null; poll?: Poll | null; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
 
-export type Notice = 'boost' | { 'pin': string } | { 'thread': [string, string] } | { 'poll': [string, string, string] };
+export type Notice = 'boost' | { 'pin': string } | { 'thread': [string, string] } | { 'poll': [string, string, string] } | { 'call': { missed: boolean; minutes?: number | null } };
 
 export type Person = { name?: string; avatar?: string | null; color?: string | null; bot?: boolean; tag?: ServerTag | null; decoration?: string | null; styled?: boolean; verified?: boolean; nameplate?: string | null; username?: string; banner?: string | null; accent?: string | null; group?: Group | null; shade?: number; roles?: Array<string>; doing?: string | null };
 

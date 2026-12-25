@@ -185,7 +185,7 @@ impl World {
             .or(before.as_deref())
             .map_or(Some(guild.to_owned()), |place| {
                 self.guild_of(place)
-                    .or_else(|| (!self.is_private_place(place)).then(|| guild.to_owned()))
+                    .or_else(|| (!self.is_direct_place(place)).then(|| guild.to_owned()))
             });
         let state = json!({
             "guild_id": guild,
