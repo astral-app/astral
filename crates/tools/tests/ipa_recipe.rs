@@ -151,7 +151,7 @@ fn resigned(entries: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
 }
 
 fn pieces(folder: &Path) -> Pieces {
-    let pieces = Pieces::in_folder(folder.to_owned());
+    let pieces = Pieces::in_folder(folder.join("this-update"));
     pieces.forget();
     pieces.prepare().expect("folder");
     pieces
