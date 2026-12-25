@@ -1,4 +1,3 @@
-use crate::Result;
 use crate::code::{BinOpr, UnOpr};
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::func::{BlockType, LabelName, RDKVAVAR, Vardesc};
@@ -6,8 +5,13 @@ use crate::lexer::*;
 use crate::opcodes::*;
 use crate::parser::{N_OVERRIDABLE, N_RESERVED, N_RESERVED_NON_VALUE, Parser};
 use crate::proto::{Constant, Proto};
+use crate::report::Place;
 use crate::strings::StrId;
 use crate::types::{HintId, MAX_TYPED_RETURNS, TDN_LIMIT, TDN_NOINFO, TypeDesc, TypeHint, ValType};
+use crate::{Error, Result};
+
+pub const METHOD_CALL_IN_TERNARY: &str =
+    "a method call before the ':' of a ternary expression needs brackets around it";
 
 pub const E_NO_METHOD_CALL: i32 = 1 << 0;
 pub const E_NO_CALL: i32 = 1 << 1;
@@ -1446,12 +1450,12 @@ impl Parser<'_> {
 
         match self.t.token {
             t if t == ch(b'(') => {
-                let line = self.line_number();
+                let opening = self.t;
                 self.next();
                 self.enclosed(|parser| {
                     parser.expr(v, None, flags & (E_WALRUS | E_OR_KILLED_WALRUS))
                 })?;
-                self.check_match(ch(b')'), ch(b'('), line)?;
+                self.close_bracket(opening)?;
                 v.hint = None;
                 self.discharge_vars(v)
             }
@@ -2565,20 +2569,19 @@ impl Parser<'_> {
         }
 
         v.normalize_false();
+        let first = self.tidx;
 
         if self.is_always_false(v, false) {
             let cp = self.fs_ref().checkpoint();
             let mut dummy = ExpDesc::default();
             self.expr(&mut dummy, None, E_NO_METHOD_CALL)?;
             self.fs().restore(cp);
-            self.checknext(ch(b':'))?;
-            self.expr(v, prop, flags & E_NO_METHOD_CALL)?;
+            self.otherwise(first, v, prop, flags)?;
         } else if self.is_always_true(v, false) {
             self.expr(v, prop, E_NO_METHOD_CALL)?;
-            self.checknext(ch(b':'))?;
             let cp = self.fs_ref().checkpoint();
             let mut dummy = ExpDesc::default();
-            self.expr(&mut dummy, None, flags & E_NO_METHOD_CALL)?;
+            self.otherwise(first, &mut dummy, None, flags)?;
             self.fs().restore(cp);
         } else {
             let mut escape = NO_JUMP;
@@ -2590,13 +2593,73 @@ impl Parser<'_> {
             let jump = self.jump()?;
             self.concat_jumps(&mut escape, jump)?;
             self.patch_to_here(condition)?;
-            self.checknext(ch(b':'))?;
-            self.expr(v, prop, flags & E_NO_METHOD_CALL)?;
+            self.otherwise(first, v, prop, flags)?;
             self.exp2reg(v, reg)?;
             self.patch_to_here(escape)?;
         }
 
         Ok(())
+    }
+
+    /// Reads `: value`, the last part of the ternary expression whose first value is at `first`.
+    fn otherwise(
+        &mut self,
+        first: usize,
+        v: &mut ExpDesc,
+        prop: Option<&mut Prop>,
+        flags: i32,
+    ) -> Result<()> {
+        let colon = self.tidx;
+        self.checknext(ch(b':'))?;
+        let flags = flags & E_NO_METHOD_CALL;
+        let read = self.expr(v, prop, flags);
+
+        if read.is_ok() && (flags != 0 || self.t.token != ch(b':')) {
+            return Ok(());
+        }
+
+        match self.end_of_split_method_call(colon) {
+            Some(last) => Err(self.in_brackets(METHOD_CALL_IN_TERNARY, first, last)),
+            None => read,
+        }
+    }
+
+    /// The last token of a method call whose `:` ended the first value of a ternary expression, as
+    /// in `on ? name:upper() : name`, which leaves another `:` right before the mistake.
+    fn end_of_split_method_call(&self, colon: usize) -> Option<usize> {
+        let is_joined = self.tokens[colon - 1].end == self.tokens[colon].start
+            && self.tokens[colon].end == self.tokens[colon + 1].start;
+        let is_call = matches!(
+            u8::try_from(self.tokens.get(colon + 2)?.token),
+            Ok(b'(' | b'{')
+        ) || self.tokens[colon + 2].token == TK_STRING;
+
+        if !is_joined || !is_call {
+            return None;
+        }
+
+        let mut depth = 0i32;
+
+        for index in colon + 1..=self.tidx {
+            match u8::try_from(self.tokens[index].token) {
+                Ok(b'(' | b'[' | b'{') => depth += 1,
+                Ok(b')' | b']' | b'}') => depth -= 1,
+                Ok(b':') if depth == 0 && index + 2 >= self.tidx => return Some(index - 1),
+                _ => {}
+            }
+        }
+
+        None
+    }
+
+    fn in_brackets(&self, message: &str, first: usize, last: usize) -> Error {
+        let value = Token {
+            end: self.tokens[last].end,
+            ..self.tokens[first]
+        };
+
+        self.reporter
+            .error(message, "put this in brackets.", Place::Token(value))
     }
 
     pub fn builtin_operator(&mut self, name: &[u8], var: &mut ExpDesc) -> Result<()> {

@@ -11,6 +11,7 @@ mod permissions;
 pub mod reach;
 pub mod settings_keys;
 pub mod types;
+pub mod warnings;
 pub mod workspace;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +23,7 @@ pub use astral_lint::analysis;
 use astral_lint::effects::reach_at;
 use astral_lint::hot_path;
 use astral_lint::lint::{ApiEntries, Fix, LintInput, Problem, Severity};
+use astral_pluto::Warning;
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -57,6 +59,10 @@ const INLAY_TYPE: u8 = 1;
 const INLAY_PARAMETER: u8 = 2;
 
 pub type Compile = fn(&str) -> Option<String>;
+
+/// What the compiler finds in a file that compiles; the second argument tells an addon's tests.
+pub type Warn = fn(&str, bool) -> Vec<Warning>;
+
 pub type Commands = fn(&str, &[Value]) -> Result<Value, String>;
 
 pub const DEVICE_COMMANDS: [&str; 4] = [
@@ -246,6 +252,7 @@ pub fn sdk_source() -> &'static str {
     SDK
 }
 
+const TESTS_FOLDER: &str = "/tests/";
 const PLATFORMS: [&str; 2] = ["ios", "android"];
 
 pub fn syntax_error(source: &str, compile: Compile) -> Option<String> {
@@ -500,6 +507,7 @@ pub fn completions<'a>(entries: &'a BTreeMap<String, ApiEntry>, prefix: &str) ->
 
 pub struct Server {
     compile: Compile,
+    warn: Option<Warn>,
     commands: Option<Commands>,
     documents: BTreeMap<String, String>,
     publishes: bool,
@@ -571,6 +579,7 @@ impl Server {
 
         Self {
             compile,
+            warn: None,
             commands: None,
             documents: BTreeMap::new(),
             publishes: true,
@@ -590,6 +599,7 @@ impl Server {
         );
 
         problems.extend(keys.problems(text));
+        problems.extend(self.warnings(uri, text));
         problems.extend(possible_problems(text));
 
         if let Some(context) = self.context(uri, text) {
@@ -599,6 +609,18 @@ impl Server {
         }
 
         problems
+    }
+
+    fn warnings(&self, uri: &str, text: &str) -> Vec<Problem> {
+        let is_addon_code = cfg!(target_family = "wasm")
+            || path_of(uri).is_some_and(|path| plugin_root(&path).is_some());
+
+        match self.warn {
+            Some(warn) if is_addon_code => {
+                warnings::problems(text, &warn(text, uri.contains(TESTS_FOLDER)))
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn code_actions(&self, params: &Value) -> Value {
@@ -1128,6 +1150,13 @@ impl Server {
         json!({ "data": data })
     }
 
+    #[must_use]
+    pub fn with_warnings(mut self, warn: Warn) -> Self {
+        self.warn = Some(warn);
+        self
+    }
+
+    #[must_use]
     pub fn with_commands(mut self, commands: Commands) -> Self {
         self.commands = Some(commands);
         self
@@ -1430,30 +1459,7 @@ pub fn semantic_tokens(text: &str) -> Vec<u32> {
     data
 }
 
-pub fn serve(
-    compile: Compile,
-    version: &'static str,
-    input: &mut impl BufRead,
-    output: &mut impl Write,
-) {
-    serve_server(Server::new(compile, version), input, output);
-}
-
-pub fn serve_with_commands(
-    compile: Compile,
-    commands: Commands,
-    version: &'static str,
-    input: &mut impl BufRead,
-    output: &mut impl Write,
-) {
-    serve_server(
-        Server::new(compile, version).with_commands(commands),
-        input,
-        output,
-    );
-}
-
-fn serve_server(mut server: Server, input: &mut impl BufRead, output: &mut impl Write) {
+pub fn serve(mut server: Server, input: &mut impl BufRead, output: &mut impl Write) {
     while let Some(message) = read_message(input) {
         if !server.handle(&message, output) {
             break;
@@ -1480,7 +1486,7 @@ fn lens(title: &str, command: &str, uri: &str) -> Value {
 pub fn code_lenses(uri: &str) -> Value {
     let file = uri.rsplit('/').next().unwrap_or_default();
 
-    if uri.contains("/tests/") && file.ends_with(".lua") {
+    if uri.contains(TESTS_FOLDER) && file.ends_with(".lua") {
         return json!([lens("Run test", "astral.test", uri)]);
     }
 

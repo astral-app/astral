@@ -3,6 +3,7 @@ use crate::lexer::{
     TK_FUNCTION, TK_IF, TK_INT, TK_LOCAL, TK_NAME, TK_NE, TK_NOT, TK_RETURN, TK_SHR, TK_STRING,
     TK_THEN, TK_TRUE, TK_WALRUS, TK_WHILE, Token,
 };
+
 use crate::strings::Strings;
 
 pub const LINE_INJECTED: i32 = 1_886_153_070;
@@ -360,6 +361,16 @@ const IPOW: &[Injected] = &[
     P(b','),
     N(b"p"),
     P(b')'),
+    K(TK_IF),
+    N(b"p"),
+    P(b'<'),
+    I(0),
+    K(TK_THEN),
+    K(TK_RETURN),
+    N(b"x"),
+    P(b'^'),
+    N(b"p"),
+    K(TK_END),
     K(TK_LOCAL),
     N(b"res"),
     P(b'='),
@@ -391,6 +402,7 @@ const IPOW: &[Injected] = &[
     N(b"res"),
     K(TK_END),
 ];
+
 fn token(strings: &mut Strings, injected: Injected) -> Token {
     let (token, sem) = match injected {
         K(token) => (token, Sem::Int(0)),
@@ -400,6 +412,7 @@ fn token(strings: &mut Strings, injected: Injected) -> Token {
         I(value) => (TK_INT, Sem::Int(value)),
         C(byte, operator) => (i32::from(byte), Sem::Int(i64::from(operator))),
     };
+
     Token {
         token,
         sem,
