@@ -34,9 +34,9 @@ use astral_wire::message_menu::{astral_wire_message_for_node, astral_wire_messag
 use astral_wire::out::{AstralWireBuffer, Out, wire_put8};
 
 use astral_wire::pages::{
-    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec,
-    AstralTileSpec, AstralToolButtonSpec, AstralToolbarSpec, astral_page_depth, astral_page_pop,
-    astral_page_push, astral_page_refresh, astral_wire_set_category,
+    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralPictureSpec, AstralRowSpec,
+    AstralSectionSpec, AstralTileSpec, AstralToolButtonSpec, AstralToolbarSpec, astral_page_depth,
+    astral_page_pop, astral_page_push, astral_page_refresh, astral_wire_set_category,
 };
 
 use astral_wire::patch::{
@@ -587,12 +587,32 @@ fn card_page_test() {
             title: c"Broken".as_ptr(),
             error: c"start: boom".as_ptr(),
             failed: 1,
+            opens: 1,
             ..zeroed()
+        },
+    ];
+
+    let pictures = [
+        AstralPictureSpec {
+            source: c"https://astral.llc/catalog/sample.png".as_ptr(),
+            title: null(),
+            color: 0,
+            width: 48,
+            height: 48,
+        },
+        AstralPictureSpec {
+            source: null(),
+            title: c"Accent".as_ptr(),
+            color: 0xFF58_65F2,
+            width: 48,
+            height: 48,
         },
     ];
 
     let page = AstralPageSpec {
         title: c"Plugins".as_ptr(),
+        pictures: pictures.as_ptr(),
+        picture_count: 2,
         toolbar: &toolbar,
         cards: cards.as_ptr(),
         card_count: 2,
@@ -614,6 +634,16 @@ fn card_page_test() {
         "{line}"
     );
     assert!(line.contains("[322,5,0.5]"), "{line}");
+    assert!(
+        line.contains("[9,6,\"astral.row.open.plugin.dev.astral.broken\"]"),
+        "{line}"
+    );
+    assert!(
+        !line.contains("astral.row.open.plugin.dev.astral.tags"),
+        "{line}"
+    );
+    assert!(line.contains("[428,6,\"fit\"],[553,5,48]"), "{line}");
+    assert!(line.contains("\"hscroll\""), "{line}");
 
     for text in ["Library", "Unsigned", "v0.0.1", "start: boom"] {
         assert!(
