@@ -6,6 +6,7 @@ const CHUNK_NAME_LENGTH: usize = 59;
 const CHUNK_TEXT_LENGTH: usize = 45;
 const ELLIPSIS: &str = "...";
 const WIDE_LINE: usize = 80;
+const BRACKET: i32 = b')' as i32;
 
 /// The short name of a chunk that errors and debug records show.
 pub fn chunk_id(source: &[u8]) -> String {
@@ -80,6 +81,7 @@ impl Reporter<'_> {
         };
 
         let line_start = line.as_ptr() as usize - self.source.as_ptr() as usize;
+
         let (Some(start), Some(end)) = (
             (token.start as usize).checked_sub(line_start),
             (token.end as usize).checked_sub(line_start),
@@ -100,6 +102,7 @@ impl Reporter<'_> {
             Place::Token(token) if token.token == TK_EOS => self.last_written_line(token.line),
             Place::Token(token) => token.line,
         };
+
         let name = chunk_id(self.chunk.as_bytes());
         let mut report = format!("{name}:{line}: {message}");
         let text = self.line(line);
@@ -117,20 +120,24 @@ impl Reporter<'_> {
         let shown = trimmed(&shown[..comment.unwrap_or(shown.len())]);
         let indent = text.len() - text.trim_ascii_start().len();
         let end = end.min(indent + shown.len()).max(start + 1);
+
         let width = |from: usize, to: usize| {
             String::from_utf8_lossy(text.get(from..to).unwrap_or_default())
                 .chars()
                 .count()
         };
+
         let number = line.to_string();
         let gutter = " ".repeat(number.len() + 5);
         let before = " ".repeat(width(indent, start));
         let marks = "^".repeat(width(start, end).max(1));
+
         let label = if label.is_empty() {
             String::new()
         } else {
             format!(": {label}")
         };
+
         report += &format!(
             "\n    {number} | {}\n{gutter}| {before}{marks} here{label}",
             String::from_utf8_lossy(shown)
@@ -147,6 +154,7 @@ pub fn quoted(token: &Token, strings: &Strings) -> String {
         }
         (TK_INT, Sem::Int(value)) => format!("'{value}'"),
         (TK_FLT, Sem::Float(value)) => format!("'{value}'"),
+        (BRACKET, _) if token.is_template_brace() => "'}'".to_owned(),
         (kind, _) => quoted_kind(kind),
     }
 }

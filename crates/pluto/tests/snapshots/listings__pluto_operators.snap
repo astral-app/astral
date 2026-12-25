@@ -128,20 +128,25 @@ function main.2 (lines 1886153070-1886153070, 2 params, 3 slots, 0 upvalues)
     10 RETURN1    2 2 0
     11 RETURN0    2 1 0
 function main.3 (lines 1886153070-1886153070, 2 params, 4 slots, 0 upvalues)
-     1 LOADI      2 1
-     2 GTI        1 127 0
-     3 JMP        11
-     4 BANDK      3 1 0
-     5 MMBINK     1 0 15
-     6 EQI        3 127 0k
-     7 JMP        2
-     8 MUL        2 2 0
-     9 MMBIN      2 0 10
-    10 SHRI       1 1 128
-    11 MMBINI     1 128 19
-    12 MUL        0 0 0
-    13 MMBIN      0 0 10
-    14 JMP        -13
-    15 RETURN1    2 2 0
-    16 RETURN0    3 1 0
+     1 LTI        1 127 0
+     2 JMP        3
+     3 POW        2 0 1
+     4 MMBIN      0 1 12
+     5 RETURN1    2 2 0
+     6 LOADI      2 1
+     7 GTI        1 127 0
+     8 JMP        11
+     9 BANDK      3 1 0
+    10 MMBINK     1 0 15
+    11 EQI        3 127 0k
+    12 JMP        2
+    13 MUL        2 2 0
+    14 MMBIN      2 0 10
+    15 SHRI       1 1 128
+    16 MMBINI     1 128 19
+    17 MUL        0 0 0
+    18 MMBIN      0 0 10
+    19 JMP        -13
+    20 RETURN1    2 2 0
+    21 RETURN0    3 1 0
   k0 = 1

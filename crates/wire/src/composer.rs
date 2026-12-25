@@ -347,18 +347,14 @@ pub fn wire_composer_node() -> i32 {
     with_composer(|composer| composer.input_node).unwrap_or(0)
 }
 
-pub unsafe fn astral_wire_composer_text(text: *mut c_char, capacity: usize) -> usize {
-    if text.is_null() || capacity == 0 {
+pub fn channel() -> u64 {
+    if wire_composer_node() == 0 {
         return 0;
     }
 
-    let value = with_composer(|composer| composer.value.clone()).unwrap_or_default();
-    let length = value.len().min(capacity - 1);
+    super::ids::current_channel()
+}
 
-    unsafe {
-        core::ptr::copy_nonoverlapping(value.as_ptr(), text.cast::<u8>(), length);
-        *text.add(length) = 0;
-    }
-
-    length
+pub fn text() -> Vec<u8> {
+    with_composer(|composer| composer.value.clone()).unwrap_or_default()
 }
