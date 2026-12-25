@@ -273,6 +273,10 @@ fn answer(request: &Request) -> Reply {
             );
             Reply::Done
         }
+        Request::FindPickedVideo { url, source } => {
+            crate::interface::picked_media::astral_find_picked_video(url, source);
+            Reply::Done
+        }
         Request::IdentifyAt { x, y } => {
             main_async(move || app::node_pick::answered(identify_at(x, y)));
             Reply::Done

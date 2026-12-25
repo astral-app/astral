@@ -95,7 +95,7 @@ use crate::support::trace;
 use crate::wire::pages::AstralRowSpec;
 
 pub use self::host::{Bridge, set_bridge};
-pub use self::platform::picked_media_fetched;
+pub use self::platform::{picked_media_fetched, picked_video_found};
 pub use crate::lua::host::{debug_alt, inspector, sheet_text};
 
 const IDENTIFIER_CAPACITY: usize = 128;
