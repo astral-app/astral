@@ -2979,6 +2979,7 @@ fn auto_updates() -> bool {
     })
 }
 
+const HELD_NOTICE: &str = "held-updates-notice";
 const UPDATE_NOTIFICATIONS: &str = "update-notifications";
 const UPDATES_LINK: &str = "astral://settings/updates";
 
@@ -3111,16 +3112,115 @@ fn disable_revoked_plugins() {
 }
 
 #[optimize(size)]
-fn install_pending_updates(changed: &Changed) {
+fn install_pending_updates(changed: &Changed) -> Vec<HeldUpdate> {
     if !capable("installPackage") {
+        return Vec::new();
+    }
+
+    let mut held = Vec::new();
+
+    for (package, kind) in pending_updates() {
+        if was_undone(&package, kind) {
+            continue;
+        }
+
+        let added = added_permissions(&package, kind);
+
+        if added.is_empty() {
+            host_with("installPackage", &json!([package, kind]), changed.clone());
+        } else {
+            held.push(HeldUpdate { package, added });
+        }
+    }
+
+    held
+}
+
+/// A plugin update that waits for a yes, since it asks for more than the installed version.
+struct HeldUpdate {
+    package: Value,
+    added: Vec<String>,
+}
+
+#[optimize(size)]
+fn permission_names(added: &[String]) -> String {
+    added
+        .iter()
+        .map(|permission| permission_description(permission).0)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Asks once for the new permissions of every update that was held back, then installs them all.
+#[optimize(size)]
+fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
+    if held.is_empty() {
         return;
     }
 
-    for (package, kind) in pending_updates() {
-        if added_permissions(&package, kind).is_empty() && !was_undone(&package, kind) {
-            host_with("installPackage", &json!([package, kind]), changed.clone());
+    let listed: Vec<String> = held
+        .iter()
+        .map(|update| {
+            format!(
+                "• {}: {}",
+                string(&update.package, "name"),
+                permission_names(&update.added)
+            )
+        })
+        .collect();
+    let count = held.len().to_string();
+    let spec = json!({
+        "title": tr_with("ASTRAL_UPDATES_PERMISSIONS_TITLE", &[("count", count)]),
+        "message": format!("{}\n\n{}", tr("ASTRAL_UPDATES_PERMISSIONS_MESSAGE"), listed.join("\n")),
+        "image": "",
+        "confirm": tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW"),
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": false,
+    });
+    let changed = changed.clone();
+    crate::app::questions::ask_to(&spec, move || {
+        for update in &held {
+            host_with(
+                "installPackage",
+                &json!([update.package, "plugin"]),
+                changed.clone(),
+            );
         }
+    });
+}
+
+/// Tells once about the versions automatic updates held back, so they do not stay behind unnoticed.
+#[optimize(size)]
+fn notice_held_updates(held: &[HeldUpdate]) {
+    let versions: Vec<String> = held
+        .iter()
+        .map(|update| {
+            format!(
+                "{}@{}",
+                string(&update.package, "id"),
+                string(&update.package, "version")
+            )
+        })
+        .collect();
+    let told = with_settings(Vec::new(), |settings| {
+        settings
+            .get("astral", HELD_NOTICE)
+            .and_then(|told| serde_json::from_value::<Vec<String>>(told).ok())
+            .unwrap_or_default()
+    });
+
+    if !has_settings() || versions.iter().all(|version| told.contains(version)) {
+        return;
     }
+
+    store_setting(HELD_NOTICE, json!(versions));
+    host(
+        "notify",
+        &json!([
+            tr_with("ASTRAL_UPDATES_HELD", &[("count", held.len().to_string())]),
+            tr("ASTRAL_SEE_SETTINGS_ASTRAL_UPDATES")
+        ]),
+    );
 }
 
 static REPAIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -3351,7 +3451,7 @@ fn catalog_refreshed(changed: &Changed) {
     repair_damaged_plugins(changed);
 
     if auto_updates() {
-        install_pending_updates(changed);
+        notice_held_updates(&install_pending_updates(changed));
     }
 
     notice_astral_update();
@@ -4194,7 +4294,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
             return None;
         }
         "update-all" => {
-            install_pending_updates(&changed);
+            ask_for_held_updates(install_pending_updates(&changed), &changed);
             return None;
         }
         "astral-update" => {

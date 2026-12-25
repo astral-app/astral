@@ -249,10 +249,12 @@ impl Expansion<'_> {
 
     fn referenced(&mut self, reference: &str, depth: usize) -> Option<String> {
         self.references = self.references.checked_sub(1)?;
+
         let (name, fallback) = match reference.split_once(',') {
             Some((name, fallback)) => (name, Some(fallback)),
             None => (reference, None),
         };
+
         let variables = self.variables;
 
         variables
@@ -267,6 +269,7 @@ fn resolve(value: &str, variables: &Variables) -> Option<String> {
         variables,
         references: MAX_REFERENCES,
     };
+
     let expanded = expansion.expand(value, 0)?;
 
     super::css_color::parse(expanded.trim())

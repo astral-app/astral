@@ -4,9 +4,9 @@
 use serde_json::{Value, json};
 
 use super::{
-    ROW_LINK, host_text, install_status, installed_version, last_catalog_refresh,
-    latest_astral_version, local_time, pending_updates, row, string, version, version_is_newer,
-    was_undone,
+    ROW_LINK, added_permissions, host_text, install_status, installed_version,
+    last_catalog_refresh, latest_astral_version, local_time, pending_updates, permission_names,
+    row, string, version, version_is_newer, was_undone,
 };
 
 use crate::settings::model::Row;
@@ -126,10 +126,18 @@ pub(super) fn addon_rows() -> Vec<Row> {
             let installed = installed_version(&identifier, kind).unwrap_or_default();
             let jump = format!("v{installed} → v{}", string(package, "version"));
 
+            let added = added_permissions(package, kind);
+
             let subtitle = if was_undone(package, kind) {
                 format!("{jump}\n{}", tr("ASTRAL_UPDATE_UNDONE"))
-            } else {
+            } else if added.is_empty() {
                 jump
+            } else {
+                let asks = tr_with(
+                    "ASTRAL_UPDATE_ASKS_FOR",
+                    &[("permissions", permission_names(&added))],
+                );
+                format!("{jump}\n{asks}")
             };
 
             let built = row(&key, &string(package, "name"), icon, ROW_LINK).subtitle(subtitle);
