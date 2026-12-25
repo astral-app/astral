@@ -1,5 +1,5 @@
 use crate::includes::Includes;
-use crate::number::{Number, str_to_number};
+use crate::number::{Number, milliseconds, str_to_number};
 use crate::preprocessor::{Included, Macros};
 use crate::report::{Place, Reporter};
 use crate::strings::{StrId, Strings};
@@ -401,9 +401,17 @@ impl<'a> Lexer<'a> {
 
         if is_alpha(self.current) {
             self.save_and_next();
+
+            if self.buffer.ends_with(b"m") && self.current == b's' as i32 {
+                self.save_and_next();
+            }
         }
 
-        match str_to_number(&self.buffer) {
+        while is_alnum(self.current) && milliseconds(&self.buffer).is_some() {
+            self.save_and_next();
+        }
+
+        match str_to_number(&self.buffer).or_else(|| milliseconds(&self.buffer)) {
             Some(Number::Int(value)) => Ok((TK_INT, Sem::Int(value))),
             Some(Number::Float(value)) => Ok((TK_FLT, Sem::Float(value))),
             None => Err(self.error("malformed number", &String::from_utf8_lossy(&self.buffer))),

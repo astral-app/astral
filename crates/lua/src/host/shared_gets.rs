@@ -3,6 +3,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{Value, json};
 
+use super::kept_answers;
+
 const CACHED_ENTRIES: usize = 64;
 const CACHED_BYTES: usize = 4 << 20;
 const CACHED_BODY: usize = 256 << 10;
@@ -18,6 +20,7 @@ struct Flight {
     leader: u64,
     followers: Vec<u64>,
     revalidated: Option<Value>,
+    options: Value,
 }
 
 struct Validated {
@@ -165,6 +168,12 @@ impl SharedGets {
             return None;
         }
 
+        if !shared.validated.contains_key(&key)
+            && let Some(kept) = kept_answers::read(&key).as_ref().and_then(validated_from)
+        {
+            shared.remember(key.clone(), kept);
+        }
+
         let validated = shared
             .validated
             .get(&key)
@@ -178,6 +187,7 @@ impl SharedGets {
             leader: request,
             followers: Vec::new(),
             revalidated: validated.map(|validated| validated.response.clone()),
+            options: options.clone(),
         };
 
         shared.flights.insert((key.clone(), timeout), flight);
@@ -290,13 +300,22 @@ impl SharedGets {
         }
     }
 
-    fn settle(&mut self, key: &str, result: &Value, revalidated: Option<Value>) -> Option<Value> {
+    fn settle(&mut self, key: &str, result: &Value, flight: Flight) -> Option<Value> {
         match status_of(result) {
-            NOT_MODIFIED => revalidated,
+            NOT_MODIFIED => flight.revalidated,
             OK => {
                 match validated_from(result) {
-                    Some(validated) => self.remember(key.to_owned(), validated),
-                    None => self.forget(key),
+                    Some(validated) => {
+                        if kept_answers::may_keep(&flight.options, result) {
+                            kept_answers::remember(key, result);
+                        }
+
+                        self.remember(key.to_owned(), validated);
+                    }
+                    None => {
+                        kept_answers::forget(key);
+                        self.forget(key);
+                    }
                 }
 
                 None
@@ -327,15 +346,12 @@ impl SharedGets {
         };
 
         let mut recipients = vec![flight.leader];
-        recipients.extend(flight.followers);
+        recipients.extend(&flight.followers);
 
         for recipient in &recipients {
             shared.keys.remove(recipient);
         }
 
-        (
-            shared.settle(&key.0, result, flight.revalidated),
-            recipients,
-        )
+        (shared.settle(&key.0, result, flight), recipients)
     }
 }

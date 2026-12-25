@@ -1,0 +1,6 @@
+print(5ms, 10s, 5m, 2h, 1d, 1.5s, 0.25m, .5s, 1_000ms)
+print(math.type(5m), math.type(1.5s), 0.0001ms)
+print(1h == 60m, 10s + 500ms, -5s, 2 * 1m)
+print(0x5d, 0xad, tonumber("5m"))
+print(load("return 5x"), load("return 0x5s"), load("return 1e3s"), load("return 5min"))
+print(load("return 200000000000d"))

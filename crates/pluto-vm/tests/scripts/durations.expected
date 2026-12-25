@@ -1,0 +1,10 @@
+5	10000	300000	7200000	86400000	1500	15000	500	1000
+integer	integer	0.0001
+true	10500	-5000	120000
+93	173	nil
+nil	nil	nil	nil	[string "return 5min"]:1: malformed number near '5mi'
+    1 | return 5min
+      |        ^^^ here
+nil	[string "return 200000000000d"]:1: malformed number near '200000000000d'
+    1 | return 200000000000d
+      |        ^^^^^^^^^^^^^ here

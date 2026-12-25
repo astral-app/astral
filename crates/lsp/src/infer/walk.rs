@@ -140,6 +140,17 @@ pub(super) fn is_function(node: Node) -> bool {
 }
 
 /// Whether an assignment to `target` changes what is in a table: `list[1]` or `list[]`.
+fn unpacked_parameters<'t>(function: Node<'t>) -> Vec<Node<'t>> {
+    let Some(list) = function.child_by_field_name("parameters") else {
+        return Vec::new();
+    };
+
+    list.children()
+        .map(|child| child.child_by_field_name("name").unwrap_or(child))
+        .filter(|name| name.kind() == "destructured_parameter")
+        .collect()
+}
+
 fn is_item(target: Node) -> bool {
     matches!(
         target.kind(),
@@ -1213,7 +1224,10 @@ impl<'s, 't> Walker<'s, 't> {
         };
 
         let base = self.expression(value);
+        self.destructured_fields(node, &base);
+    }
 
+    fn destructured_fields(&mut self, node: Node<'t>, base: &Type) {
         for field in node.children_by_field_name("field") {
             let Some(name) = field.child_by_field_name("name") else {
                 continue;
@@ -1221,7 +1235,7 @@ impl<'s, 't> Walker<'s, 't> {
 
             let found = match field.child_by_field_name("key") {
                 Some(key) if key.kind() == "identifier" => {
-                    self.note_field(key, &base);
+                    self.note_field(key, base);
                     self.field(key, &base.without_nil(), self.text(key))
                 }
                 _ => Type::unknown(),
@@ -1922,6 +1936,7 @@ impl<'s, 't> Walker<'s, 't> {
             .map(|(id, symbol)| (id, symbol.definition))
             .collect();
 
+        let unpacked = unpacked_parameters(node);
         let mut written = Written {
             is_method: node
                 .child_by_field_name("name")
@@ -1956,6 +1971,13 @@ impl<'s, 't> Walker<'s, 't> {
             });
             self.set(&place, value.clone());
 
+            if let Some(names) = unpacked
+                .iter()
+                .find(|names| names.start_byte() == span.start)
+            {
+                self.destructured_fields(*names, &value);
+            }
+
             if value.is_known()
                 && let Some(found) = &mut self.found
             {
@@ -1972,6 +1994,7 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         self.signatures.insert(id, written);
+
         self.functions
             .insert(id, parameters.iter().map(|(symbol, _)| *symbol).collect());
 

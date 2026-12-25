@@ -659,6 +659,25 @@ impl<'s> Walker<'s> {
             .filter(|value| value.kind() == "identifier")
             .and_then(|value| self.lookup(self.text(value)));
 
+        self.destructured_fields(node, table);
+    }
+
+    /// Declares a parameter, and the names its table is unpacked into.
+    fn declare_parameter(&mut self, name: Node) -> usize {
+        let symbol = self.declare(name, SymbolKind::Parameter, Value::Unknown);
+
+        if name.kind() == "destructured_parameter" {
+            if let Some(scope) = self.scopes.last_mut() {
+                scope.pop();
+            }
+
+            self.destructured_fields(name, Some(symbol));
+        }
+
+        symbol
+    }
+
+    fn destructured_fields(&mut self, node: Node, table: Option<usize>) {
         for field in field_children(node, "field") {
             let name = field.child_by_field_name("name");
             let key = field.child_by_field_name("key");
@@ -745,8 +764,7 @@ impl<'s> Walker<'s> {
                             }
 
                             if let Some(name) = parameter.child_by_field_name("name") {
-                                let symbol =
-                                    walker.declare(name, SymbolKind::Parameter, Value::Unknown);
+                                let symbol = walker.declare_parameter(name);
                                 walker.analysis.symbols[symbol].hint = parameter
                                     .child_by_field_name("type")
                                     .map(|hint| walker.text(hint).to_owned());
@@ -786,7 +804,7 @@ impl<'s> Walker<'s> {
         {
             match child.field_name() {
                 Some("name") => {
-                    last = Some(self.declare(child, SymbolKind::Parameter, Value::Unknown));
+                    last = Some(self.declare_parameter(child));
                 }
                 Some("type") => {
                     self.type_names(child);
