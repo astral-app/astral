@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.66.0"
 published = "0.66.0"
-sequence = 114
+sequence = 115
 
 [compatibility]
 passive = []
@@ -2349,11 +2349,32 @@ permissions = [
 ]
 base = "plugins/astral.voice-message-tools/"
 added = 1796210861
-updated = 1798175211
+updated = 1798201385
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.2.0"
+commit = "d4dc4bd3d2ff41436311eb21bee16abe58e6beae"
+folder = "packages/addons/plugins/voice-message-tools"
+base = "plugins/astral.voice-message-tools@0.0.10/"
+permissions = [
+	"audio",
+	"discord.api",
+	"discord.messages",
+	"discord.messages.content",
+	"events.gateway",
+	"media.offer",
+	"net.discord",
+	"storage",
+	"ui.insert",
+	"ui.toasts",
+	"discord.guilds",
+	"discord.permissions",
+]
 
 [[plugins.previous]]
 version = "0.0.7"
@@ -2383,24 +2404,6 @@ base = "plugins/astral.voice-message-tools@0.0.6/"
 permissions = [
 	"audio",
 	"discord.api",
-	"discord.messages",
-	"discord.messages.content",
-	"events.gateway",
-	"media.offer",
-	"net.discord",
-	"storage",
-	"ui.insert",
-	"ui.toasts",
-]
-
-[[plugins.previous]]
-version = "0.0.5"
-min_api_version = "0.1.26"
-commit = "f94bfb1a0e5ff03343c66e9e59ba3046b3e78a86"
-folder = "packages/addons/plugins/voice-message-tools"
-base = "plugins/astral.voice-message-tools@0.0.5/"
-permissions = [
-	"audio",
 	"discord.messages",
 	"discord.messages.content",
 	"events.gateway",
