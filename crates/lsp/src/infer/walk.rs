@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use astral_lint::syntax::concrete::{Node, Tree, parse};
 
+use super::certain::{Sources, collect_sources};
 use super::library::{Library, hint};
 use super::model::{Part, Type};
 use super::{Doubt, Inference, InferredHint, RecordField, Seen};
@@ -46,17 +47,18 @@ struct Totals {
 }
 
 #[derive(Default)]
-struct Writes {
+pub(super) struct Writes {
     symbols: HashSet<usize>,
-    elsewhere: HashSet<usize>,
+    pub(super) elsewhere: HashSet<usize>,
 }
 
-struct Walker<'s, 't> {
-    source: &'s str,
-    library: &'s Library,
-    analysis: &'s Analysis,
-    symbols: &'s HashMap<usize, usize>,
-    writes: &'s Writes,
+pub(super) struct Walker<'s, 't> {
+    pub(super) source: &'s str,
+    pub(super) library: &'s Library,
+    pub(super) analysis: &'s Analysis,
+    pub(super) symbols: &'s HashMap<usize, usize>,
+    pub(super) writes: &'s Writes,
+    pub(super) sources: Sources<'t>,
     last: Totals,
     next: Totals,
     env: Env,
@@ -65,7 +67,7 @@ struct Walker<'s, 't> {
     conditions: HashMap<usize, Node<'t>>,
     open_places: HashSet<Place>,
     open_returns: HashSet<usize>,
-    found: Option<Inference>,
+    pub(super) found: Option<Inference>,
     records: Records,
     probe: Option<usize>,
     probed: Option<(usize, Type)>,
@@ -73,7 +75,7 @@ struct Walker<'s, 't> {
     skips: bool,
 }
 
-fn is_function(node: Node) -> bool {
+pub(super) fn is_function(node: Node) -> bool {
     matches!(node.kind(), "function_definition" | "lambda_expression")
 }
 
@@ -93,13 +95,13 @@ fn is_continued(node: Node) -> bool {
     }
 }
 
-fn children_named<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
+pub(super) fn children_named<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
     node.named_children()
         .into_iter()
         .find(|child| child.kind() == kind)
 }
 
-fn kind_of(part: &Part) -> Option<&'static str> {
+pub(super) fn kind_of(part: &Part) -> Option<&'static str> {
     Some(match part {
         Part::Nil(_) => "nil",
         Part::True | Part::False => "boolean",
@@ -267,12 +269,16 @@ fn walked(
     let mut writes = Writes::default();
     find_writes(root, &symbols, 0, &mut HashMap::new(), &mut writes);
 
+    let mut sources = Sources::new();
+    collect_sources(root, &symbols, &mut sources);
+
     let mut walker = Walker {
         source,
         library,
         analysis: &analysis,
         symbols: &symbols,
         writes: &writes,
+        sources,
         last: Totals::default(),
         next: Totals::default(),
         env: Env::new(),
@@ -332,7 +338,7 @@ impl<'s, 't> Walker<'s, 't> {
         }
     }
 
-    fn text(&self, node: Node) -> &'s str {
+    pub(super) fn text(&self, node: Node) -> &'s str {
         &self.source[node.start_byte()..node.end_byte()]
     }
 
@@ -804,6 +810,7 @@ impl<'s, 't> Walker<'s, 't> {
 
             if let Some(condition) = part.child_by_field_name("condition") {
                 self.expression(condition);
+                self.check_condition(condition);
                 let otherwise = self.env.clone();
                 self.narrow(condition, true);
 
@@ -849,6 +856,7 @@ impl<'s, 't> Walker<'s, 't> {
 
             if let Some(condition) = condition {
                 self.expression(condition);
+                self.check_condition(condition);
                 self.narrow(condition, true);
             }
 
@@ -990,6 +998,7 @@ impl<'s, 't> Walker<'s, 't> {
 
         if let Some(condition) = condition.filter(|_| node.kind() == "while_statement") {
             self.expression(condition);
+            self.check_condition(condition);
             self.narrow(condition, true);
         }
 
@@ -997,6 +1006,7 @@ impl<'s, 't> Walker<'s, 't> {
 
         if let Some(condition) = condition.filter(|_| node.kind() == "repeat_statement") {
             self.expression(condition);
+            self.check_condition(condition);
         }
 
         self.env = before;
@@ -1355,6 +1365,7 @@ impl<'s, 't> Walker<'s, 't> {
     }
 
     fn table(&mut self, node: Node<'t>) -> Type {
+        self.check_keys(node);
         let mut named = BTreeMap::new();
         let mut items = Type::default();
         let mut is_plain = true;
@@ -1461,6 +1472,7 @@ impl<'s, 't> Walker<'s, 't> {
         let is_safe = node.kind() == "safe_index_expression";
         let name = self.text(field);
         self.link(table, &base, is_safe, &format!("reading .{name}"));
+        self.check_member(table, field, &base);
 
         let value = self
             .place(node)
@@ -1621,6 +1633,7 @@ impl<'s, 't> Walker<'s, 't> {
         };
 
         self.answer(name, &callee);
+        self.check_call(name, &callee, &given);
 
         let signature = match callee.parts.as_slice() {
             [Part::Function(signature)] if !callee.is_open => Some(signature.clone()),
@@ -1695,6 +1708,7 @@ impl<'s, 't> Walker<'s, 't> {
         let is_safe = name.child(1).is_some_and(|symbol| symbol.kind() == "?:");
         self.note_field(method, &base);
         self.link(table, &base, is_safe, &format!("calling :{text}()"));
+        self.check_member(table, method, &base);
         let base = self.library.opened(&base.without_nil());
 
         match base.parts.as_slice() {
@@ -1781,6 +1795,7 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         let second = self.expression(right);
+        self.check_comparison(node, [(left, &first), (right, &second)], operator);
 
         match operator {
             "==" | "~=" | "!=" | "<" | ">" | "<=" | ">=" | "in" => Type::boolean(),
@@ -1829,6 +1844,7 @@ impl<'s, 't> Walker<'s, 't> {
         };
 
         self.expression(condition);
+        self.check_condition(condition);
         let before = self.env.clone();
         self.narrow(condition, true);
         let first = self.expression(yes);

@@ -519,6 +519,7 @@ version = "0.10.0"
 dependencies = [
  "astral-lint",
  "astral-pluto",
+ "astral-pluto-vm",
  "regex",
  "serde",
  "serde_json",
