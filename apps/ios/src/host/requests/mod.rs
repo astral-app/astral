@@ -231,11 +231,7 @@ fn answer(request: &Request) -> Reply {
         Request::OpenUrl { url } => open_link(url),
         Request::OpenFirstUrl { urls } => open_first_link(urls),
         Request::CanOpenUrl { url } => can_open_link(url),
-        Request::Notify {
-            delay_ms,
-            title,
-            payload,
-        } => notify(delay_ms, title, payload),
+        Request::Notify { delay_ms, notice } => notify(delay_ms, notice),
         Request::Speak {
             rate_permille,
             text,
@@ -397,7 +393,7 @@ fn answer(request: &Request) -> Reply {
         Request::LinksOpenElsewhere => Reply::Flag(false),
         Request::OpenLinkSettings => Reply::Unsupported,
         Request::SilentMode => Reply::Flag(silent_mode()),
-        Request::DismissNotifications { spec } => dismiss_notifications(spec),
+        Request::DismissNotifications { dismissal } => dismiss_notifications(dismissal),
         Request::SetGlass { glass } => Reply::Flag(crate::interface::glass::follow(glass)),
         Request::PrivacyScreen { on } => {
             crate::host::privacy_screen::set(on);

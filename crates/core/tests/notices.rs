@@ -8,8 +8,13 @@ fn shown(id: &str, group: &str, summary: bool) -> Shown {
     }
 }
 
-fn withdrawn(spec: &str, shown: &[Shown]) -> Vec<usize> {
-    Dismissal::parse(spec).withdrawn(shown)
+fn withdrawn(prefix: &str, id: &str, group: &str, shown: &[Shown]) -> Vec<usize> {
+    Dismissal {
+        prefix: prefix.to_owned(),
+        id: id.to_owned(),
+        group: group.to_owned(),
+    }
+    .withdrawn(shown)
 }
 
 #[test]
@@ -22,14 +27,11 @@ fn an_addon_takes_away_only_its_own_notifications() {
         shown("", "", false),
     ];
 
-    assert_eq!(withdrawn(r#"{"prefix":"a/"}"#, &shown), [0, 1, 2]);
-    assert_eq!(withdrawn(r#"{"prefix":"a/","id":"a/2"}"#, &shown), [1]);
-    assert_eq!(
-        withdrawn(r#"{"prefix":"a/","group":"a/chat"}"#, &shown),
-        [0, 1]
-    );
-    assert!(withdrawn(r#"{"prefix":"a/","id":"a.b/1"}"#, &shown).is_empty());
-    assert!(withdrawn("{}", &shown).is_empty());
+    assert_eq!(withdrawn("a/", "", "", &shown), [0, 1, 2]);
+    assert_eq!(withdrawn("a/", "a/2", "", &shown), [1]);
+    assert_eq!(withdrawn("a/", "", "a/chat", &shown), [0, 1]);
+    assert!(withdrawn("a/", "a.b/1", "", &shown).is_empty());
+    assert!(withdrawn("", "", "", &shown).is_empty());
 }
 
 #[test]
@@ -42,10 +44,7 @@ fn a_group_summary_leaves_with_the_last_of_its_notifications() {
         shown("a/3", "a/other", false),
     ];
 
-    assert_eq!(withdrawn(r#"{"prefix":"a/","id":"a/1"}"#, &shown), [1]);
-    assert_eq!(
-        withdrawn(r#"{"prefix":"a/","group":"a/chat"}"#, &shown),
-        [0, 1, 2]
-    );
-    assert_eq!(withdrawn(r#"{"prefix":"a/","id":"a/3"}"#, &shown), [3, 4]);
+    assert_eq!(withdrawn("a/", "a/1", "", &shown), [1]);
+    assert_eq!(withdrawn("a/", "", "a/chat", &shown), [0, 1, 2]);
+    assert_eq!(withdrawn("a/", "a/3", "", &shown), [3, 4]);
 }

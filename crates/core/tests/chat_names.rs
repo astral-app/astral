@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use astral_core::app::forwarded_notifications::{payload, title_of};
+use astral_core::app::forwarded_notifications::{notice, title_of};
 use astral_core::discord::chat_names::chat_in;
 use astral_core::support::sqlite_api::{self as sqlite, Database};
 
@@ -128,9 +128,10 @@ fn a_notification_that_fits_several_chats_leads_to_none() {
 fn a_forwarded_notification_keeps_what_discord_wrote() {
     assert_eq!(title_of("Robin", " "), "Robin");
     assert_eq!(title_of("Robin", "Trip"), "Robin · Trip");
-    assert_eq!(payload("hello", None), json!({"body": "hello"}));
+    assert_eq!(notice("Robin", "hello", None).body, "hello");
+    assert_eq!(notice("Robin", "hello", None).group, "");
     assert_eq!(
-        payload("hello", Some(ROBIN_CHAT))["group"],
+        notice("Robin", "hello", Some(ROBIN_CHAT)).group,
         format!("astral/{ROBIN_CHAT}")
     );
 }

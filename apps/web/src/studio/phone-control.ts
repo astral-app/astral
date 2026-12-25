@@ -1459,14 +1459,10 @@ export class PhoneControl {
 				this.#themeChosen?.(text('theme'));
 				break;
 			case 'dismissNotifications':
-				this.notifications.dismiss(effect.spec);
+				this.notifications.dismiss(effect.dismissal);
 				break;
 			case 'notification':
-				this.notifications.schedule(
-					text('title'),
-					effect.payload,
-					Number(effect.delay) || 0,
-				);
+				this.notifications.schedule(effect.notice, Number(effect.delay) || 0);
 		}
 	}
 }

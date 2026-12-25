@@ -3,6 +3,8 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use super::notices::{Dismissal, Notice};
+
 const FILE: &str = "scheduled-notifications.toml";
 /// How many notifications may wait. Android arms two alarms for each, and allows an app 500.
 pub const LIMIT: usize = 200;
@@ -13,13 +15,45 @@ const FNV_PRIME: u32 = 0x0100_0193;
 static FILES: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Waiting")]
 pub struct Scheduled {
     pub id: i32,
     pub at_ms: i64,
-    pub title: String,
-    pub payload: String,
-    #[serde(default)]
     pub armed: bool,
+    pub notice: Notice,
+}
+
+/// A waiting notification as its file holds it. Up to 0.69 that was a title and a JSON text.
+#[derive(Deserialize)]
+struct Waiting {
+    id: i32,
+    at_ms: i64,
+    #[serde(default)]
+    armed: bool,
+    #[serde(default)]
+    notice: Notice,
+    #[serde(default)]
+    title: String,
+    payload: Option<String>,
+}
+
+impl From<Waiting> for Scheduled {
+    fn from(waiting: Waiting) -> Self {
+        let notice = waiting
+            .payload
+            .and_then(|payload| serde_json::from_str::<Notice>(&payload).ok())
+            .map_or(waiting.notice, |notice| Notice {
+                title: waiting.title,
+                ..notice
+            });
+
+        Self {
+            id: waiting.id,
+            at_ms: waiting.at_ms,
+            armed: waiting.armed,
+            notice,
+        }
+    }
 }
 
 /// The number a named notification goes by, the same after every launch.
@@ -52,21 +86,16 @@ pub fn has_room(name: &str) -> bool {
 }
 
 impl Scheduled {
-    pub fn name(&self) -> String {
-        let payload: serde_json::Value = serde_json::from_str(&self.payload).unwrap_or_default();
-
-        payload["id"].as_str().unwrap_or_default().to_owned()
+    pub fn name(&self) -> &str {
+        &self.notice.id
     }
 
     pub fn delay_ms(&self, now_ms: i64) -> i64 {
         (self.at_ms - now_ms).max(0)
     }
 
-    pub fn taken_by(&self, dismissal: &super::notices::Dismissal) -> bool {
-        let payload: serde_json::Value = serde_json::from_str(&self.payload).unwrap_or_default();
-        let field = |key: &str| payload[key].as_str().unwrap_or_default();
-
-        dismissal.covers(field("id"), field("group"))
+    pub fn taken_by(&self, dismissal: &Dismissal) -> bool {
+        dismissal.covers(&self.notice.id, &self.notice.group)
     }
 }
 

@@ -3,14 +3,14 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use astral_core::app::host::Reply;
-use astral_core::app::notices::{Dismissal, REPEATED, Shown};
+use astral_core::app::notices::{Dismissal, Notice, Picture, Shown};
 use astral_core::app::scheduled_notifications::{Schedule, Scheduled, named_id};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSDictionary, NSString, NSURL};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::host::notification_center::notification_center;
 use crate::runtime::shared::Shared;
@@ -19,7 +19,7 @@ use super::main_thread::{is_main_thread, main_async};
 
 use super::{
     ALERT_SOUND_BADGE, LINK_KEY, NOT_DETERMINED, PERMILLE, PUSH_REGISTERED, REPLY_KEY, app_link,
-    application, dictionary_of, field, log_line, ns, spec_of,
+    application, dictionary_of, log_line, ns,
 };
 
 const PASSIVE: usize = 0;
@@ -102,29 +102,23 @@ fn notification_request(
     }
 }
 
-fn picture_copy(payload: &Map<String, Value>) -> Option<PathBuf> {
-    let path = field(payload, "image_path", "");
-    let kind = field(payload, "image_type", "");
-
-    if path.is_empty() || kind.is_empty() {
-        return None;
-    }
-
+fn picture_copy(Picture { path, kind }: &Picture) -> Option<PathBuf> {
     let copy = std::env::temp_dir().join(format!("astral-{}.{kind}", unique_name()));
 
     match std::fs::copy(path, &copy) {
         Ok(_) => Some(copy),
         Err(error) => {
             log_line(&format!(
-                "Failed to copy notification picture {path}: {error}"
+                "Failed to copy notification picture {}: {error}",
+                path.display()
             ));
             None
         }
     }
 }
 
-fn attach_picture(content: &AnyObject, payload: &Map<String, Value>) {
-    let Some(copy) = picture_copy(payload) else {
+fn attach_picture(content: &AnyObject, picture: &Picture) {
+    let Some(copy) = picture_copy(picture) else {
         return;
     };
 
@@ -153,31 +147,31 @@ fn alert(content: &AnyObject) {
     let _: () = unsafe { msg_send![content, setSound: &*sound] };
 }
 
-fn notification_content(title: &str, payload: &Map<String, Value>) -> Retained<AnyObject> {
+fn notification_content(notice: &Notice) -> Retained<AnyObject> {
     let content: Retained<AnyObject> =
         unsafe { msg_send![class!(UNMutableNotificationContent), new] };
 
-    let _: () = unsafe { msg_send![&*content, setTitle: &*ns(title)] };
-    let _: () = unsafe { msg_send![&*content, setBody: &*ns(field(payload, "body", ""))] };
+    let _: () = unsafe { msg_send![&*content, setTitle: &*ns(&notice.title)] };
+    let _: () = unsafe { msg_send![&*content, setBody: &*ns(&notice.body)] };
 
-    let _: () =
-        unsafe { msg_send![&*content, setThreadIdentifier: &*ns(field(payload, "group", ""))] };
+    let _: () = unsafe { msg_send![&*content, setThreadIdentifier: &*ns(&notice.group)] };
 
-    attach_picture(&content, payload);
+    if let Some(picture) = &notice.picture {
+        attach_picture(&content, picture);
+    }
 
     content
 }
 
-fn user_info(payload: &Map<String, Value>) -> Map<String, Value> {
-    let link = field(payload, "link", "");
+fn user_info(notice: &Notice) -> Map<String, Value> {
     let mut info = Map::new();
 
-    if !link.is_empty() {
-        info.insert(LINK_KEY.into(), Value::String(app_link(link)));
+    if !notice.link.is_empty() {
+        info.insert(LINK_KEY.into(), Value::String(app_link(&notice.link)));
     }
 
-    if let Some(reply) = payload.get("reply").filter(|reply| reply.is_object()) {
-        info.insert(REPLY_KEY.into(), reply.clone());
+    if let Some(reply) = &notice.reply {
+        info.insert(REPLY_KEY.into(), json!(reply));
     }
 
     info
@@ -277,7 +271,7 @@ pub(crate) fn hold_next() {
             .later
             .iter()
             .filter(|notification| is_pending(notification))
-            .map(|notification| ns(&notification.name()))
+            .map(|notification| ns(notification.name()))
             .collect();
         let early = NSArray::from_retained_slice(&early);
 
@@ -286,36 +280,29 @@ pub(crate) fn hold_next() {
         };
 
         for notification in &turn.overdue {
-            post(0, &notification.title, &notification.payload);
+            post(0, &notification.notice);
         }
 
         for notification in turn.next.iter().filter(|one| !is_pending(one)) {
-            post(
-                notification.delay_ms(now),
-                &notification.title,
-                &notification.payload,
-            );
+            post(notification.delay_ms(now), &notification.notice);
         }
     });
 }
 
 /// Keeps a notification for later, or says that it could not be kept.
-fn wait(delay_ms: i64, title: &str, payload: &str) -> bool {
-    let mut payload = spec_of(payload);
-
-    if field(&payload, "id", "").is_empty() {
-        payload.insert("id".into(), Value::String(unique_name().to_string()));
+fn wait(delay_ms: i64, mut notice: Notice) -> bool {
+    if notice.id.is_empty() {
+        notice.id = unique_name().to_string();
     }
 
-    let name = field(&payload, "id", "").to_owned();
+    let name = notice.id.clone();
 
     let kept = schedule().is_some_and(|schedule| {
         schedule.add(Scheduled {
             id: named_id(&name),
             at_ms: now_ms() + delay_ms,
-            title: title.to_owned(),
-            payload: Value::Object(payload).to_string(),
             armed: false,
+            notice,
         })
     });
 
@@ -331,10 +318,10 @@ fn wait(delay_ms: i64, title: &str, payload: &str) -> bool {
     kept
 }
 
-pub(super) fn dismiss_notifications(spec: &str) -> Reply {
-    forget_scheduled(&Dismissal::parse(spec));
-    let delivered = Dismissal::parse(spec);
-    let pending = Dismissal::parse(spec);
+pub(super) fn dismiss_notifications(dismissal: &Dismissal) -> Reply {
+    forget_scheduled(dismissal);
+    let delivered = dismissal.clone();
+    let pending = dismissal.clone();
 
     with_delivered(move |shown| {
         let identifiers = withdrawn(&delivered, &shown);
@@ -366,19 +353,18 @@ fn post_quietly(request: Retained<AnyObject>) {
     });
 }
 
-pub(super) fn notify(delay_ms: i64, title: &str, payload: &str) -> Reply {
-    if delay_ms as f64 >= MILLISECONDS && wait(delay_ms, title, payload) {
+pub(super) fn notify(delay_ms: i64, notice: &Notice) -> Reply {
+    if delay_ms as f64 >= MILLISECONDS && wait(delay_ms, notice.clone()) {
         return Reply::Flag(true);
     }
 
-    post(delay_ms, title, payload)
+    post(delay_ms, notice)
 }
 
-fn post(delay_ms: i64, title: &str, payload: &str) -> Reply {
-    let payload = spec_of(payload);
+fn post(delay_ms: i64, notice: &Notice) -> Reply {
     let delay = delay_ms as f64 / PERMILLE;
-    let quiet = delay < 1.0 && payload.get(REPEATED) == Some(&Value::Bool(true));
-    let content = notification_content(title, &payload);
+    let quiet = delay < 1.0 && notice.repeated;
+    let content = notification_content(notice);
 
     if quiet {
         let _: () = unsafe { msg_send![&*content, setInterruptionLevel: PASSIVE] };
@@ -386,7 +372,7 @@ fn post(delay_ms: i64, title: &str, payload: &str) -> Reply {
         alert(&content);
     }
 
-    let info = user_info(&payload);
+    let info = user_info(notice);
 
     if !info.is_empty()
         && let Some(info) = dictionary_of(&Value::Object(info))
@@ -398,7 +384,7 @@ fn post(delay_ms: i64, title: &str, payload: &str) -> Reply {
         msg_send![class!(UNTimeIntervalNotificationTrigger), triggerWithTimeInterval: delay, repeats: false]
     });
 
-    let identifier = match field(&payload, "id", "") {
+    let identifier = match notice.id.as_str() {
         "" => unique_name(),
         identifier => ns(identifier),
     };
@@ -413,10 +399,10 @@ fn post(delay_ms: i64, title: &str, payload: &str) -> Reply {
         }
     };
 
-    let Some(reply) = payload
-        .get("reply")
-        .filter(|reply| reply.is_object())
-        .and_then(dictionary_of)
+    let Some(reply) = notice
+        .reply
+        .as_ref()
+        .and_then(|reply| dictionary_of(&json!(reply)))
     else {
         send(&content);
         return Reply::Flag(true);

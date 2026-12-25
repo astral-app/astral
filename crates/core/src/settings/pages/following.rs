@@ -10,6 +10,7 @@ use super::{
     save_settings_soon, search_toolbar, section, store_setting, string, with_settings,
 };
 
+use crate::app::notices::{Notice, announce};
 use crate::plugins::listing_texts;
 use crate::settings::model::{Page, Row};
 use crate::support::translations::{tr, tr_with};
@@ -296,11 +297,11 @@ pub(super) fn announce_releases(now: i64) {
         return;
     }
 
-    let payload = json!({ "body": release_text(&names), "link": MARKETPLACE_LINK }).to_string();
-    crate::app::host::request(crate::app::host::Request::Notify {
-        delay_ms: 0,
-        title: tr("ASTRAL_FOLLOW_NOTICE_TITLE"),
-        payload: &payload,
+    announce(&Notice {
+        title: tr("ASTRAL_FOLLOW_NOTICE_TITLE").to_owned(),
+        body: release_text(&names),
+        link: MARKETPLACE_LINK.to_owned(),
+        ..Notice::default()
     });
 }
 

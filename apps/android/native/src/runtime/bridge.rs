@@ -158,18 +158,9 @@ impl Bridge for JniBridge {
             Request::OpenFirstUrl { urls } => {
                 self.run(|env| crate::host::system_actions::open_first_url(env, urls.to_vec()))
             }
-            Request::Notify {
-                delay_ms,
-                title,
-                payload,
-            } => self.run(|env| {
-                crate::host::notifications::notify(
-                    env,
-                    delay_ms,
-                    title.to_owned(),
-                    payload.to_owned(),
-                )
-            }),
+            Request::Notify { delay_ms, notice } => {
+                self.run(|env| crate::host::notifications::notify(env, delay_ms, notice.clone()))
+            }
             Request::Speak {
                 rate_permille,
                 text,
@@ -415,8 +406,8 @@ impl Bridge for JniBridge {
             }
             Request::OpenLinkSettings => self.run(crate::host::link_handling::open_settings),
             Request::SilentMode => self.flag_from(crate::interface::window_controls::silent_mode),
-            Request::DismissNotifications { spec } => {
-                self.run(|env| crate::host::notifications::dismiss(env, spec.to_owned()))
+            Request::DismissNotifications { dismissal } => {
+                self.run(|env| crate::host::notifications::dismiss(env, dismissal.clone()))
             }
             Request::PrivacyScreen { on } => {
                 self.flag_from(|env| crate::interface::window_controls::privacy_screen(env, on))

@@ -289,15 +289,10 @@ impl PhoneBridge {
                 self.performed(json!({ "kind": "open", "url": urls.first() }))
             }
             Request::CanOpenUrl { .. } => Reply::Flag(false),
-            Request::Notify {
-                delay_ms,
-                title,
-                payload,
-            } => self.performed(json!({
+            Request::Notify { delay_ms, notice } => self.performed(json!({
                 "kind": "notification",
                 "delay": delay_ms,
-                "title": title,
-                "payload": serde_json::from_str::<Value>(payload).unwrap_or_default(),
+                "notice": notice,
             })),
             Request::Speak {
                 rate_permille,
@@ -478,9 +473,9 @@ impl PhoneBridge {
             }
             Request::SetMotion { rate } => self.performed(json!({ "kind": "motion", "rate": rate })),
             Request::KeepAwake { on } => self.performed(json!({ "kind": "keepAwake", "on": on })),
-            Request::DismissNotifications { spec } => self.performed(json!({
+            Request::DismissNotifications { dismissal } => self.performed(json!({
                 "kind": "dismissNotifications",
-                "spec": serde_json::from_str::<Value>(spec).unwrap_or_default(),
+                "dismissal": dismissal,
             })),
             Request::SetGlass { .. } => Reply::Flag(false),
             Request::PrivacyScreen { on } => {

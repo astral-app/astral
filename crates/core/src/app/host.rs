@@ -2,6 +2,8 @@ use std::sync::{Arc, RwLock};
 
 use serde_json::Value;
 
+use super::notices::{Dismissal, Notice};
+
 /// Something to put in the phone's calendar, with times in milliseconds since 1970.
 #[derive(Clone, Copy, Debug)]
 pub struct CalendarEntry<'a> {
@@ -48,8 +50,7 @@ pub enum Request<'a> {
     OpenLinkSettings,
     Notify {
         delay_ms: i64,
-        title: &'a str,
-        payload: &'a str,
+        notice: &'a Notice,
     },
     Speak {
         rate_permille: i64,
@@ -194,7 +195,7 @@ pub enum Request<'a> {
         on: bool,
     },
     DismissNotifications {
-        spec: &'a str,
+        dismissal: &'a Dismissal,
     },
     PrivacyScreen {
         on: bool,
@@ -370,23 +371,21 @@ fn current() -> Option<Arc<dyn Bridge>> {
         .clone()
 }
 
-fn log_notification(title: &str, payload: &str) {
-    let payload: serde_json::Value = serde_json::from_str(payload).unwrap_or_default();
-
-    if payload[super::notices::REPEATED] == true {
+fn log_notification(notice: &Notice) {
+    if notice.repeated {
         return;
     }
 
     super::notification_log::record(
         super::notification_log::Kind::Notification,
-        title,
-        payload["body"].as_str().unwrap_or_default(),
+        &notice.title,
+        &notice.body,
     );
 }
 
 pub fn request(request: Request) -> Reply {
-    if let Request::Notify { title, payload, .. } = &request {
-        log_notification(title, payload);
+    if let Request::Notify { notice, .. } = &request {
+        log_notification(notice);
     }
 
     current().map_or(Reply::Unsupported, |bridge| bridge.request(request))

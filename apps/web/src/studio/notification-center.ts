@@ -101,13 +101,12 @@ export class NotificationCenter {
 
 	/**
 	 * Schedules what `astral.ui.notify` asked for.
-	 * @param title The notification's title.
-	 * @param payload The body, link and reply the core sent.
+	 * @param notice The notification the core sent.
 	 * @param delay Milliseconds until it is delivered.
 	 */
-	schedule(title: string, payload: JsonValue | undefined, delay: number) {
+	schedule(notice: JsonValue | undefined, delay: number) {
 		const fields =
-			payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+			notice && typeof notice === 'object' && !Array.isArray(notice) ? notice : {};
 		const scheduled = { name: textOf(fields.id), group: textOf(fields.group) };
 
 		if (fields.repeated === true) {
@@ -121,7 +120,7 @@ export class NotificationCenter {
 					id: this.#nextId++,
 					name: textOf(fields.id),
 					group: textOf(fields.group),
-					title,
+					title: textOf(fields.title),
 					body: textOf(fields.body),
 					link: textOf(fields.link),
 					image: textOf(fields.image),
@@ -138,10 +137,12 @@ export class NotificationCenter {
 
 	/**
 	 * Takes away what `astral.ui.dismiss_notifications` named, delivered or still scheduled.
-	 * @param spec The prefix of the addon's names, and the id or group asked for.
+	 * @param dismissal The prefix of the addon's names, and the id or group asked for.
 	 */
-	dismiss(spec: JsonValue | undefined) {
-		const fields = spec && typeof spec === 'object' && !Array.isArray(spec) ? spec : {};
+	dismiss(dismissal: JsonValue | undefined) {
+		const fields = dismissal && typeof dismissal === 'object' && !Array.isArray(dismissal)
+				? dismissal
+				: {};
 		const prefix = textOf(fields.prefix);
 		const id = textOf(fields.id);
 		const group = textOf(fields.group);
