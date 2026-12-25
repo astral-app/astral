@@ -24,6 +24,7 @@ import { bounceBack, pullOf, scrollOrPull, type Axis } from './list-bounce';
 import { PhoneFocus } from './phone-focus';
 import { spokenOf } from './spoken';
 import { carryScroll, revealRow, scrollToEnd } from './carry-scroll';
+import { chatPlace, isSamePlace, type ChatPlace } from './chat-place';
 import { PhoenixScreen } from './phoenix-view';
 import {
 	comeBack,
@@ -186,6 +187,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	let fling = 0;
 	let bouncing: { scroller: HTMLElement; axis: Axis } | null = null;
 	let left: number | null = null;
+	let toldPlace: ChatPlace | undefined;
 	let waiting: Waiting | null = null;
 	let lifted: SheetSlide | null = null;
 	let uncovering: number | null = null;
@@ -1129,6 +1131,16 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		}
 	}
 
+	function tellPlace() {
+		const page = frontElement();
+		const place = page && chatPlace(page);
+
+		if (place && !isSamePlace(place, toldPlace)) {
+			toldPlace = place;
+			void phone.happen({ kind: 'scrolled', away: place.away, past_new: place.pastNew });
+		}
+	}
+
 	function startOver(frame: PhoneFrame) {
 		const page = newPage(frame, frame.motion);
 
@@ -1197,7 +1209,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				show(frame);
 			}
 
-			requestFrame(() => phone.drawn());
+			requestFrame(() => {
+				phone.drawn();
+				tellPlace();
+			});
 		}),
 	);
 
@@ -1293,7 +1308,13 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				<Show when={pages().length > 0}>
 					<div
 						class='real-screen-device'
-						ref={(element) => (device = element)}
+						ref={(element) => {
+							device = element;
+							element.addEventListener('scroll', tellPlace, {
+								capture: true,
+								passive: true,
+							});
+						}}
 						style={{
 							width: `${size().width}px`,
 							height: `${size().height}px`,

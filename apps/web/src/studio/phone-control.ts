@@ -17,6 +17,7 @@ import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
 import { cutMedia, mayLoad } from './sim/phone-media';
 import { listenToMotion } from './sim/tilt';
+import { playVoice, stopVoice } from './sim/voice-player';
 import { type PackageFiles, readDataPackage } from './sim/data-package';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
@@ -881,6 +882,7 @@ export class PhoneControl {
 
 		if (disk) {
 			listenToMotion(0, () => undefined);
+			stopVoice();
 			this.phone.stop();
 			await eraseDisk(disk);
 		}
@@ -1205,6 +1207,7 @@ export class PhoneControl {
 			this.#server = undefined;
 		}
 
+		stopVoice();
 		await this.phone.start({
 			files: phoneFiles(addon),
 			setup: {
@@ -1353,6 +1356,20 @@ export class PhoneControl {
 		}
 	}
 
+	private hearVoice({ url, at, speed }: PhoneEffect) {
+		if (typeof url !== 'string') {
+			stopVoice();
+
+			return;
+		}
+
+		void playVoice(url, { at: Number(at), speed: Number(speed) }).catch((error: Error) => {
+			if (error.name !== 'AbortError') {
+				this.note('The browser did not play a voice message.');
+			}
+		});
+	}
+
 	private play(path: string, volume: number) {
 		this.#audio?.pause();
 
@@ -1409,6 +1426,9 @@ export class PhoneControl {
 				break;
 			case 'stopAudio':
 				this.#audio?.pause();
+				break;
+			case 'voice':
+				this.hearVoice(effect);
 				break;
 			case 'motion':
 				listenToMotion(Number(effect.rate) || 0, (reading) => {

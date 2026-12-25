@@ -373,6 +373,7 @@ impl World {
     pub fn post(&mut self, message: Value) -> Value {
         let channel = text(&message, "channel_id").to_owned();
         self.stop_typing(&channel, text(&message["author"], "id"));
+        self.remember_read(&channel);
         self.insert(message.clone());
         let event = self.delivered(&message);
         self.emit("MESSAGE_CREATE", event);
@@ -398,6 +399,26 @@ impl World {
         }
 
         true
+    }
+
+    pub(crate) fn remember_read(&mut self, channel: &str) -> bool {
+        if self.read_states.contains_key(channel) {
+            return false;
+        }
+
+        let read = self
+            .channels
+            .get(channel)
+            .and_then(|found| found["last_message_id"].as_str())
+            .unwrap_or("0")
+            .to_owned();
+        self.read_state(channel)["last_message_id"] = json!(read);
+
+        true
+    }
+
+    pub fn read_to(&self, channel: &str) -> Option<&str> {
+        self.read_states.get(channel)?["last_message_id"].as_str()
     }
 
     pub fn read_state(&mut self, channel: &str) -> &mut Value {

@@ -6,6 +6,7 @@ use crate::message::{avatar_uri, name_color, name_weight, picture};
 use crate::node::{Node, Prop, node};
 use crate::snapshot::{Direct, Person};
 use crate::text::{Writing, label};
+use crate::unread::badge;
 use serde_json::Value;
 
 const MESSAGES: &str = "Messages";
@@ -128,9 +129,11 @@ pub fn face(person: &Person, status: &str) -> Node {
             vec![("holes", holes)]
         })
     };
+
     let own = picture(avatar_uri(person), FACE, FACE, 9999.0)
         .set("placeholder", "res://rn_default_avatar_0")
         .set("clipOutline", outline(circle(27.0, 27.0, 8.0), true));
+
     let Some(worn) = &person.decoration else {
         return node("stack")
             .set("margin", [0.0, 0.0, 12.0, 0.0])
@@ -220,6 +223,7 @@ fn last(writing: &Writing, direct: &Direct) -> Last {
 fn row(writing: &Writing, direct: &Direct) -> Option<Node> {
     let peer = direct.people.first()?;
     let in_group = is_group(direct);
+
     let person = if in_group {
         Person {
             name: direct.channel.name.clone(),
@@ -228,6 +232,7 @@ fn row(writing: &Writing, direct: &Direct) -> Option<Node> {
     } else {
         writing.contact(peer)
     };
+
     let status = writing.snapshot.status(peer);
     let mut last = last(writing, direct);
 
@@ -236,11 +241,13 @@ fn row(writing: &Writing, direct: &Direct) -> Option<Node> {
     }
 
     let worn = person.nameplate.is_some();
+
     let color = if direct.unread || worn {
         ink::PRIMARY
     } else {
         ink::SUBTLE
     };
+
     let time = label(writing.clock.ago(last.at).0, 12.0, 500, 16.0, ink::SUBTLE)
         .set("margin", [8.0, 1.0, 4.0, 1.0]);
     let heading = node("view")
@@ -286,6 +293,16 @@ fn row(writing: &Writing, direct: &Direct) -> Option<Node> {
             .set("padding", [0.0, 0.0, 0.0, 2.0])
             .set("minWidth", 0.0)
             .set("shrink", true),
+        )
+        .all(
+            badge(direct.channel.mentions)
+                .into_iter()
+                .flat_map(|badge| {
+                    [
+                        node("view").set("flex", 1.0).set("minWidth", 8.0),
+                        badge.set("shrink", false),
+                    ]
+                }),
         );
     let body = node("view")
         .set("direction", "row")
@@ -546,6 +563,7 @@ fn friends(writing: &Writing, query: &str) -> Vec<Node> {
         .map(|(id, person)| (person.name.to_lowercase(), id, person))
         .collect();
     people.sort_by(|left, right| (&left.0, left.1).cmp(&(&right.0, right.1)));
+
     let initial = |name: &str| {
         name.chars()
             .next()
@@ -554,6 +572,7 @@ fn friends(writing: &Writing, query: &str) -> Vec<Node> {
             .next()
             .unwrap_or('#')
     };
+
     let mut rows = Vec::new();
 
     for (place, (name, id, person)) in people.iter().enumerate() {
@@ -648,6 +667,7 @@ impl<'a> Composer<'a> {
         let Some(pile) = named(self.tree, FACEPILE) else {
             return;
         };
+
         let writing = self.writing();
         let shown = self.snapshot.friends.len().min(PILED);
         let faces: Vec<Node> = self
@@ -676,11 +696,14 @@ impl<'a> Composer<'a> {
 
     pub fn direct_header(&mut self, direct: &Direct) {
         let tree = self.tree;
+
         let (Some(header), Some(peer)) = (named(tree, "dm.header"), direct.people.first()) else {
             return;
         };
+
         let writing = self.writing();
         let in_group = is_group(direct);
+
         let person = if in_group {
             Person {
                 name: direct.channel.name.clone(),
@@ -690,12 +713,15 @@ impl<'a> Composer<'a> {
         } else {
             writing.contact(peer)
         };
+
         let status = self.snapshot.status(peer);
+
         let about = if in_group {
             person.username.clone()
         } else {
             status_name(status).to_owned()
         };
+
         self.update(
             Some(header),
             &[(
@@ -796,10 +822,13 @@ impl<'a> Composer<'a> {
         let Some(direct) = self.direct() else {
             return;
         };
+
         let tree = self.tree;
+
         let Some(peer) = direct.people.first() else {
             return;
         };
+
         let person = if is_group(direct) {
             Person {
                 name: direct.channel.name.clone(),
@@ -809,6 +838,7 @@ impl<'a> Composer<'a> {
         } else {
             self.writing().contact(peer)
         };
+
         let status = self.snapshot.status(peer);
 
         if let Some(card) = named(tree, PEER) {
@@ -816,9 +846,11 @@ impl<'a> Composer<'a> {
         }
 
         let pages = named(tree, MEMBERS);
+
         let Some(list) = pages.and_then(|pages| of_kind(pages, "list").first().copied()) else {
             return;
         };
+
         let writing = self.writing();
         let mut ids: Vec<&str> = std::iter::once(ME)
             .chain(direct.people.iter().map(String::as_str))

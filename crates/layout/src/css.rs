@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use crate::{Tree, child_path, visible_children};
+use crate::{Tree, child_path, draw, visible_children};
 
 type Props = Map<String, Value>;
 
@@ -149,6 +149,7 @@ fn border(props: &Props, rules: &mut Rules) {
     let Some(width) = number(props, "borderWidth").filter(|width| *width > 0.0) else {
         return;
     };
+
     let line = format!(
         "{width}px solid {}",
         text(props, "borderColor").unwrap_or("transparent")
@@ -191,6 +192,7 @@ fn self_alignment(props: &Props, rules: &mut Rules) {
             "start"
         }
     };
+
     rules.set("justify-self", along("end"));
     rules.set("align-self", along("bottom"));
 }
@@ -202,6 +204,7 @@ fn gradient_color(value: &Value) -> String {
             other => other.to_string(),
         };
     };
+
     let packed = packed as i64 as u32;
     let [alpha, red, green, blue] = packed.to_be_bytes();
 
@@ -210,6 +213,7 @@ fn gradient_color(value: &Value) -> String {
 
 fn gradient(props: &Props) -> Option<String> {
     let gradient = props.get("backgroundGradient")?;
+
     let (colors, angle) = match gradient {
         Value::Array(colors) => (Some(colors), None),
         Value::Object(details) => (
@@ -218,6 +222,7 @@ fn gradient(props: &Props) -> Option<String> {
         ),
         _ => return None,
     };
+
     let colors: Vec<String> = colors.into_iter().flatten().map(gradient_color).collect();
 
     if colors.len() < 2 {
@@ -300,6 +305,7 @@ fn sizing(props: &Props, rules: &mut Rules) {
                 } else {
                     "0"
                 };
+
                 format!("{flex} 1 {basis}")
             }),
     );
@@ -332,7 +338,15 @@ fn paint(tree: &Tree, rules: &mut Rules) {
             Some("stretch") => "fill",
             _ => "cover",
         };
+
         rules.set("object-fit", fit);
+
+        if draw::blurs(props) {
+            rules.add(
+                "filter",
+                pixels(props, "contentBlur").map(|radius| format!("blur({radius})")),
+            );
+        }
     }
 
     if !is_animated_dimmer(props) {
