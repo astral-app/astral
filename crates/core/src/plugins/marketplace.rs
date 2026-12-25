@@ -1,7 +1,7 @@
 use core::ffi::{c_char, c_int, c_void};
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -35,6 +35,7 @@ const FILE_LIMIT: usize = 1 << 20;
 const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
+const COUNTS_SECONDS: i64 = 30 * 60;
 const CATALOG_POLL: Duration = Duration::from_millis(250);
 pub const KIND_PLUGIN: c_int = 0;
 pub const KIND_THEME: c_int = 1;
@@ -50,6 +51,8 @@ pub type Fetch = unsafe fn(*mut c_void, *const c_char, usize, *mut AstralRustStr
 pub type Installed = unsafe fn(*mut c_void, c_int, *const c_char, usize);
 pub type Changed = unsafe fn(*mut c_void);
 pub type Release = unsafe fn(*mut c_void);
+
+static COUNTS_ASKED: AtomicI64 = AtomicI64::new(0);
 
 struct Config {
     settings: usize,
@@ -1252,6 +1255,24 @@ fn refuse_takeover(
     Ok(())
 }
 
+pub fn counts_due(now: i64, asked: i64) -> bool {
+    asked <= 0 || now < asked || now - asked >= COUNTS_SECONDS
+}
+
+/// Asks for install counts and ratings when an addon that shows them is drawn, at most once per half hour.
+#[optimize(size)]
+pub fn keep_counts_fresh() {
+    let now = crate::support::bridge::epoch_ms() / 1000;
+
+    if config().is_none() || !counts_due(now, COUNTS_ASKED.load(Ordering::Relaxed)) {
+        return;
+    }
+
+    COUNTS_ASKED.store(now, Ordering::Relaxed);
+    super::install_counts::refresh(crate::settings::navigator::refresh);
+    super::reviews::refresh_ratings(crate::settings::navigator::refresh);
+}
+
 #[optimize(size)]
 fn refresh(notify: Notify) {
     let Some(config) = config() else { return };
@@ -1271,8 +1292,6 @@ fn refresh(notify: Notify) {
     }
 
     notify.changed();
-    super::install_counts::refresh(crate::settings::navigator::refresh);
-    super::reviews::refresh_ratings(crate::settings::navigator::refresh);
     crate::support::executor::spawn(move || {
         let url = config.catalog_url();
         let downloaded = config.download_catalog(&url);
