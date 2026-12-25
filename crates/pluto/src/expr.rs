@@ -628,7 +628,7 @@ impl Parser<'_> {
                     self.recfield(cc, for_class)
                 }
             }
-            t if t == ch(b'[') => self.recfield(cc, for_class),
+            t if t == ch(b'[') && self.lookahead() != TK_FOR => self.recfield(cc, for_class),
             TK_FUNCTION => {
                 if self.lookahead() == ch(b'(') {
                     self.listfield(cc)

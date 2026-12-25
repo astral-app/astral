@@ -312,7 +312,7 @@ impl<'s> Walker<'s> {
             "function_declaration" => self.function_declaration(node),
             "function_definition" | "method_declaration" => self.function_body(node),
             "lambda_expression" => self.lambda(node),
-            "for_statement" => self.for_statement(node),
+            "for_statement" => self.looped(node, &["body"]),
             "dot_index_expression" | "safe_index_expression" => self.index(node, "field"),
             "method_index_expression" => self.index(node, "method"),
             "field" => self.table_field(node),
@@ -320,6 +320,7 @@ impl<'s> Walker<'s> {
             "assignment_statement" => self.assignment(node),
             "function_call" => self.call(node),
             "match_arm" => self.match_arm(node),
+            "list_expression" => self.looped(node, &["condition", "value"]),
             "return_statement" => self.return_statement(node),
             "identifier" => {
                 self.reference(node);
@@ -698,7 +699,8 @@ impl<'s> Walker<'s> {
         }
     }
 
-    fn for_statement(&mut self, node: Node) {
+    /// A loop whose names count in the fields `parts`.
+    fn looped(&mut self, node: Node, parts: &[&str]) {
         let clause = node.child_by_field_name("clause");
         let mut names = Vec::new();
 
@@ -731,7 +733,8 @@ impl<'s> Walker<'s> {
                     names.extend(
                         named_children(clause)
                             .into_iter()
-                            .filter(|child| child.kind() == "identifier" && Some(*child) != table),
+                            .filter(|child| child.kind() == "variable_list")
+                            .flat_map(|list| field_children(list, "name")),
                     );
                 }
             }
@@ -742,8 +745,10 @@ impl<'s> Walker<'s> {
                 walker.declare(name, SymbolKind::Local, Value::Unknown);
             }
 
-            if let Some(body) = node.child_by_field_name("body") {
-                walker.walk(body);
+            for part in parts {
+                if let Some(part) = node.child_by_field_name(part) {
+                    walker.walk(part);
+                }
             }
         });
     }

@@ -26,6 +26,9 @@ const SAFE_ASSIGNMENT: Syntax = ("0.26.0", "an assignment to a field after '?'")
 const SHORT_FIELD: Syntax = ("0.26.0", "a field that ends with '='");
 const GUARD: Syntax = ("0.26.0", "'else' after a local");
 
+const LIST: Syntax = ("0.27.0", "a list made by a loop");
+const APPEND: Syntax = ("0.27.0", "'[] ='");
+
 fn is_safe_step(node: Node) -> bool {
     match node.kind() {
         "safe_index_expression" => true,
@@ -97,6 +100,8 @@ fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
                 "table_constructor" if is_in_template(node) => Some(TEMPLATE_TABLE),
                 "function_definition" if is_trailing_block(node) => Some(TRAILING_BLOCK),
                 "guard" => Some(GUARD),
+                "list_expression" => Some(LIST),
+                "append_expression" => Some(APPEND),
                 "field" if is_short(node) => Some(SHORT_FIELD),
                 _ if is_safe_step(node) && is_target(node) => Some(SAFE_ASSIGNMENT),
                 _ if goes_on_after_safe_step(node) => Some(SAFE_CHAIN),
@@ -192,6 +197,15 @@ mod tests {
             ("local v = f() else return end", "'else' after a local"),
         ] {
             assert_eq!(newest_syntax(source), Some(("0.26.0", name)), "{source}");
+        }
+
+        for (source, name) in [
+            ("v = [for x in list -> x]", "a list made by a loop"),
+            ("v = [for i = 1, 3 if i > 1 -> f(i)]", "a list made by a loop"),
+            ("list[] = 1", "'[] ='"),
+            ("a?.b.list[] = 1", "'[] ='"),
+        ] {
+            assert_eq!(newest_syntax(source), Some(("0.27.0", name)), "{source}");
         }
 
         for (source, name) in [

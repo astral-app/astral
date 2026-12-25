@@ -293,3 +293,22 @@ fn newer_syntax_keeps_its_types() {
         ]
     );
 }
+
+#[test]
+fn a_list_made_by_a_loop_has_the_type_of_its_values() {
+    let source = "local words = { \"a\", \"b\" }\nlocal sizes = [for word in words if word ~= \"a\" -> #word]\nlocal shown = [for i, word in words -> word]\nlocal squares = [for i = 1, 3 -> i * i]\nshown[] = \"last\"\n";
+    let shown: Vec<String> = hints(source).into_iter().map(|(_, hint)| hint).collect();
+
+    assert_eq!(
+        shown,
+        [
+            ": integer[]",
+            ": string",
+            ": integer",
+            ": string",
+            ": string[]",
+            ": integer",
+            ": integer[]"
+        ]
+    );
+}

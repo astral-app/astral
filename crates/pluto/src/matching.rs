@@ -55,11 +55,12 @@ impl Parser<'_> {
         for (index, token) in self.tokens[self.tidx + 1..].iter().enumerate() {
             let position = self.tidx + 1 + index;
 
-            if position < list_end {
+            list_end = self.end_of_list(position).unwrap_or(list_end);
+
+            if position <= list_end {
+                previous = token.token;
                 continue;
             }
-
-            list_end = self.end_of_list(position).unwrap_or(0);
 
             let is_member = b".:".iter().any(|sign| ch(*sign) == previous);
             let starts_another =

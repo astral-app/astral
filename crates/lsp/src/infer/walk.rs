@@ -78,6 +78,14 @@ fn is_function(node: Node) -> bool {
     matches!(node.kind(), "function_definition" | "lambda_expression")
 }
 
+/// Whether an assignment to `target` changes what is in a table: `list[1]` or `list[]`.
+fn is_item(target: Node) -> bool {
+    matches!(
+        target.kind(),
+        "bracket_index_expression" | "append_expression"
+    )
+}
+
 /// Whether a chain such as `a?.b.c()` goes on after `node`.
 fn is_continued(node: Node) -> bool {
     let Some(parent) = node.parent() else {
@@ -507,12 +515,12 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         for child in target.named_children() {
-            if child.field_name() != Some("field") || target.kind() == "bracket_index_expression" {
+            if child.field_name() != Some("field") || is_item(target) {
                 self.expression(child);
             }
         }
 
-        if target.kind() == "bracket_index_expression"
+        if is_item(target)
             && let Some(place) = target
                 .child_by_field_name("table")
                 .and_then(|table| self.place(table))
@@ -1103,7 +1111,7 @@ impl<'s, 't> Walker<'s, 't> {
 
     fn widen(&mut self, node: Node<'t>) {
         for target in targets(node) {
-            let target = if target.kind() == "bracket_index_expression" {
+            let target = if is_item(target) {
                 target.child_by_field_name("table").unwrap_or(target)
             } else {
                 target
@@ -1177,6 +1185,30 @@ impl<'s, 't> Walker<'s, 't> {
         self.ended = false;
     }
 
+    /// `[for user in users if user.bot -> user.name]`.
+    fn list(&mut self, node: Node<'t>) -> Type {
+        let clause = node.child_by_field_name("clause");
+        let (names, values) = clause.map_or_else(Default::default, |clause| self.clause(clause));
+        self.widen(node);
+        let before = self.env.clone();
+
+        for (name, value) in names.into_iter().zip(values) {
+            self.declare(name, value, true);
+        }
+
+        if let Some(condition) = node.child_by_field_name("condition") {
+            self.expression(condition);
+            self.narrow(condition, true);
+        }
+
+        let item = node
+            .child_by_field_name("value")
+            .map_or_else(Type::unknown, |value| self.expression(value));
+
+        self.env = before;
+        Part::List(Rc::new(item.without_nil())).into()
+    }
+
     fn clause(&mut self, clause: Node<'t>) -> (Vec<Node<'t>>, Vec<Type>) {
         if clause.kind() == "for_numeric_clause" {
             let mut value = Type::default();
@@ -1206,11 +1238,21 @@ impl<'s, 't> Walker<'s, 't> {
         let names = children_named(clause, "variable_list")
             .map(|list| list.children_by_field_name("name"))
             .unwrap_or_default();
+        let picks_items = names.len() == 1
+            && clause.kind() == "for_generic_clause"
+            && clause
+                .parent()
+                .is_some_and(|parent| parent.kind() == "list_expression");
         let given = clause.child_by_field_name("table").or_else(|| {
             children_named(clause, "expression_list")
                 .and_then(|list| list.named_children().first().copied())
         });
         let mut values = given.map_or_else(Vec::new, |given| self.items(given));
+
+        if picks_items {
+            let is_table = given.is_some_and(|given| given.kind() != "function_call");
+            values = values.into_iter().skip(1).filter(|_| is_table).collect();
+        }
 
         if clause.kind() == "for_as_clause" {
             values.clear();
@@ -1488,6 +1530,7 @@ impl<'s, 't> Walker<'s, 't> {
                 Type::boolean()
             }
             "match_expression" => self.matched(node),
+            "list_expression" => self.list(node),
             "record_test" => {
                 if let Some(value) = node.child_by_field_name("value") {
                     self.expression(value);

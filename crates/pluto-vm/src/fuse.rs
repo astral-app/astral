@@ -40,9 +40,11 @@ fn loop_fusion(first: u32) -> Option<u32> {
 
 fn call_after_move(code: &[u32], at: usize) -> bool {
     let first = code[at];
+
     if opcode(first) != OP_MOVE || arg_b(first) >= arg_a(first) {
         return false;
     }
+
     let function = arg_a(first);
 
     for (offset, &next) in code[at + 1..]
@@ -72,6 +74,7 @@ fn append_starts(code: &[u32], at: usize) -> bool {
     let Some(&[length, next, fallback, store]) = code.get(at..at + APPEND_LENGTH) else {
         return false;
     };
+
     let place = arg_a(length);
 
     opcode(length) == OP_LEN

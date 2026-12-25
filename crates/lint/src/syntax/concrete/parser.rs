@@ -1042,21 +1042,46 @@ impl Parser<'_> {
     fn for_statement(&mut self) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
-        let clause = self.header(|parser| {
-            if parser.is_name() && parser.is_at(1, "=") {
-                parser.numeric_clause()
-            } else if parser.is_name() && (parser.is_at(1, ",") || parser.is_at(1, "in")) {
-                parser.generic_clause()
-            } else {
-                parser.as_clause()
-            }
-        });
+        let clause = self.header(Self::loop_clause);
         let doing = self.expect("do");
         kids.add(keyword).field("clause", clause).add(doing);
         self.body(&mut kids, &[]);
         let end = self.expect("end");
         kids.add(end);
         self.finish("for_statement", &kids)
+    }
+
+    fn loop_clause(&mut self) -> usize {
+        if self.is_name() && self.is_at(1, "=") {
+            self.numeric_clause()
+        } else if self.is_name() && (self.is_at(1, ",") || self.is_at(1, "in")) {
+            self.generic_clause()
+        } else {
+            self.as_clause()
+        }
+    }
+
+    /// `[for user in users if user.bot -> user.name]`.
+    fn list_expression(&mut self) -> usize {
+        self.enclosed(|parser| {
+            let mut kids = Kids::default();
+            let open = parser.anonymous();
+            let keyword = parser.anonymous();
+            let clause = parser.loop_clause();
+            kids.add(open).add(keyword).field("clause", clause);
+
+            if parser.is("if") {
+                let keyword = parser.anonymous();
+                let condition = parser.expression();
+                kids.add(keyword).field("condition", condition);
+            }
+
+            let arrow = parser.expect("->");
+            let value = parser.expression();
+            let close = parser.expect("]");
+            kids.add(arrow).field("value", value).add(close);
+            parser.finish("list_expression", &kids)
+        })
     }
 
     /// The condition of an `if` or a `while`, which can name its values: `line := read()`.
@@ -1189,10 +1214,39 @@ impl Parser<'_> {
         self.finish("switch_statement", &kids)
     }
 
-    fn opens_match(&self) -> bool {
+    fn list_length(&self, offset: usize) -> usize {
         let mut depth = 0usize;
 
+        for length in 0.. {
+            if self.is_at(offset + length, "[") {
+                depth += 1;
+            } else if self.is_at(offset + length, "]") {
+                depth -= 1;
+
+                if depth == 0 {
+                    return length;
+                }
+            } else if self.token_at(offset + length).kind == TokenKind::End {
+                break;
+            }
+        }
+
+        0
+    }
+
+    fn opens_match(&self) -> bool {
+        let mut depth = 0usize;
+        let mut list_end = 0;
+
         for offset in 1.. {
+            if self.is_at(offset, "[") && self.is_at(offset + 1, "for") && offset > list_end {
+                list_end = offset + self.list_length(offset);
+            }
+
+            if offset <= list_end {
+                continue;
+            }
+
             let token = self.token_at(offset);
             let text = self.text_of(token);
             let is_member = self.is_at(offset - 1, ".") || self.is_at(offset - 1, ":");
@@ -2183,10 +2237,14 @@ impl Parser<'_> {
                 matches!(
                     self.text(),
                     "(" | "{" | "-" | "#" | "~" | "!" | "..." | "|" | "+" | "++" | "$"
-                )
+                ) || self.starts_list()
             }
             _ => false,
         }
+    }
+
+    fn starts_list(&self) -> bool {
+        self.is("[") && self.is_at(1, "for")
     }
 
     fn expression(&mut self) -> usize {
@@ -2337,7 +2395,8 @@ impl Parser<'_> {
             {
                 self.suffixes(value, false)
             }
-            "table_constructor" if [":", "[", ".", "|>"].iter().any(|next| self.is(next)) => {
+            "table_constructor" | "list_expression"
+                if [":", "[", ".", "|>"].iter().any(|next| self.is(next)) => {
                 self.suffixes(value, false)
             }
             "vararg_expression" | "new_expression" | "constant_call" => self.suffixes(value, false),
@@ -2357,6 +2416,7 @@ impl Parser<'_> {
             (TokenKind::InterpolationStart, _) => self.interpolated_string(),
             (TokenKind::Symbol, "...") => self.leaf("vararg_expression", true),
             (TokenKind::Symbol, "{") => self.table_constructor(),
+            (TokenKind::Symbol, "[") if self.is_at(1, "for") => self.list_expression(),
             (TokenKind::Symbol, "|") => self.lambda(),
             (TokenKind::Keyword, "function") => self.function_definition(),
             (TokenKind::Name, "fn") if self.is_at(1, "(") => self.function_definition(),
@@ -2691,7 +2751,7 @@ impl Parser<'_> {
 
         let mut kids = Kids::default();
 
-        if self.is("[") {
+        if self.is("[") && !self.starts_list() {
             let open = self.anonymous();
             let key = self.expression();
             let close = self.expect("]");
@@ -2916,6 +2976,13 @@ impl Parser<'_> {
                 let mut kids = Kids::default();
                 kids.field("table", node).add(dot).field("field", field);
                 node = self.finish(kind, &kids);
+            } else if self.is("[") && self.is_at(1, "]") {
+                let open = self.anonymous();
+                let close = self.anonymous();
+                let mut kids = Kids::default();
+                kids.field("table", node).add(open).add(close);
+                self.failed |= !self.is("=");
+                return self.finish("append_expression", &kids);
             } else if self.is("[") || self.is("?") && self.is_at(1, "[") {
                 let mut kids = Kids::default();
                 kids.field("table", node);
