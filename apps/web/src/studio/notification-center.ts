@@ -15,12 +15,17 @@ export type Cover = 'locked' | 'shade' | 'home' | null;
 
 export type PostedNotification = {
 	id: number;
+	name: string;
+	group: string;
 	title: string;
 	body: string;
 	link: string;
+	image: string;
 	reply: NotificationReply | null;
 	at: number;
 };
+
+type Named = Pick<PostedNotification, 'name' | 'group'>;
 
 const BANNER_MS = 5000;
 
@@ -50,7 +55,7 @@ export class NotificationCenter {
 	#posted = cell<PostedNotification[]>([]);
 	#banner = cell<PostedNotification | null>(null);
 	#cover = cell<Cover>(null);
-	#timers = new Set<ReturnType<typeof setTimeout>>();
+	#timers = new Map<ReturnType<typeof setTimeout>, Named>();
 	#nextId = 1;
 
 	/** @returns The notifications not yet opened or cleared, newest first. */
@@ -82,14 +87,23 @@ export class NotificationCenter {
 	schedule(title: string, payload: JsonValue | undefined, delay: number) {
 		const fields =
 			payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+		const scheduled = { name: textOf(fields.id), group: textOf(fields.group) };
+
+		if (fields.repeated === true) {
+			return;
+		}
+
 		const timer = setTimeout(
 			() => {
 				this.#timers.delete(timer);
 				this.deliver({
 					id: this.#nextId++,
+					name: textOf(fields.id),
+					group: textOf(fields.group),
 					title,
 					body: textOf(fields.body),
 					link: textOf(fields.link),
+					image: textOf(fields.image),
 					reply: replyOf(fields.reply),
 					at: Date.now(),
 				});
@@ -97,7 +111,34 @@ export class NotificationCenter {
 			Math.max(0, delay),
 		);
 
-		this.#timers.add(timer);
+		this.#timers.set(timer, scheduled);
+	}
+
+	/**
+	 * Takes away what `astral.ui.dismiss_notifications` named, delivered or still scheduled.
+	 * @param spec The prefix of the addon's names, and the id or group asked for.
+	 */
+	dismiss(spec: JsonValue | undefined) {
+		const fields = spec && typeof spec === 'object' && !Array.isArray(spec) ? spec : {};
+		const prefix = textOf(fields.prefix);
+		const id = textOf(fields.id);
+		const group = textOf(fields.group);
+		const covers = (notice: Named) =>
+			prefix !== '' &&
+			notice.name.startsWith(prefix) &&
+			(!id || notice.name === id) &&
+			(!group || notice.group === group);
+
+		for (const [timer, scheduled] of this.#timers) {
+			if (covers(scheduled)) {
+				clearTimeout(timer);
+				this.#timers.delete(timer);
+			}
+		}
+
+		for (const notice of this.posted.filter(covers)) {
+			this.remove(notice.id);
+		}
 	}
 
 	/**
@@ -123,7 +164,7 @@ export class NotificationCenter {
 
 	/** Drops every notification, delivered or still scheduled. */
 	clear() {
-		for (const timer of this.#timers) {
+		for (const timer of this.#timers.keys()) {
 			clearTimeout(timer);
 		}
 
@@ -133,7 +174,11 @@ export class NotificationCenter {
 	}
 
 	private deliver(notification: PostedNotification) {
-		this.#posted.set([notification, ...this.posted]);
+		const others = this.posted.filter(
+			(posted) => !notification.name || posted.name !== notification.name,
+		);
+
+		this.#posted.set([notification, ...others]);
 
 		if (this.cover === 'locked' || this.cover === 'shade') {
 			return;

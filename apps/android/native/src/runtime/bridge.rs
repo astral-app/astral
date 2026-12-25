@@ -403,6 +403,9 @@ impl Bridge for JniBridge {
             }
             Request::OpenLinkSettings => self.run(crate::host::link_handling::open_settings),
             Request::SilentMode => self.flag_from(crate::interface::window_controls::silent_mode),
+            Request::DismissNotifications { spec } => {
+                self.run(|env| crate::host::notifications::dismiss(env, spec.to_owned()))
+            }
             Request::PrivacyScreen { on } => {
                 self.flag_from(|env| crate::interface::window_controls::privacy_screen(env, on))
             }

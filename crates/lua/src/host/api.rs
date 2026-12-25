@@ -1513,6 +1513,8 @@ pub fn audio_stop(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
+const MAX_NOTIFICATION_NAME: usize = 128;
+
 static NOTIFICATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 fn notification_reply(lua: &mut Lua, channel: &str, message: &str) -> Result<Value, String> {
@@ -1548,6 +1550,55 @@ fn notification_reply(lua: &mut Lua, channel: &str, message: &str) -> Result<Val
     }))
 }
 
+fn notification_prefix(lua: &Lua) -> String {
+    format!("{}/", identifier(lua))
+}
+
+fn notification_name(
+    lua: &mut Lua,
+    index: c_int,
+    field: &str,
+    caller: &str,
+) -> Result<String, String> {
+    let name = field_text(lua, index, field).unwrap_or_default();
+
+    if name.len() > MAX_NOTIFICATION_NAME {
+        return Err(format!(
+            "{caller}: {field} is at most {MAX_NOTIFICATION_NAME} bytes"
+        ));
+    }
+
+    if name.is_empty() {
+        return Ok(name);
+    }
+
+    Ok(format!("{}{name}", notification_prefix(lua)))
+}
+
+fn unnamed_notification(lua: &Lua) -> String {
+    let number = NOTIFICATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let started = std::time::UNIX_EPOCH
+        .elapsed()
+        .map_or(0, |elapsed| elapsed.as_millis());
+
+    format!("{}{started}-{number}", notification_prefix(lua))
+}
+
+pub fn ui_dismiss_notifications(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiNotifications)?;
+    let id = notification_name(lua, 1, "id", "astral.ui.dismiss_notifications")?;
+    let group = notification_name(lua, 1, "group", "astral.ui.dismiss_notifications")?;
+    let prefix = notification_prefix(lua);
+
+    let dismissed = platform_flag(crate::host::platform_call::Call::DismissNotifications {
+        prefix: &prefix,
+        id: &id,
+        group: &group,
+    });
+
+    flag(lua, dismissed)
+}
+
 pub fn ui_notify(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNotifications)?;
     let (title, body) = (lua.check_text(1)?, lua.check_text(2)?);
@@ -1576,11 +1627,19 @@ pub fn ui_notify(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.notify: delay is 0 to 604800 seconds".into());
     }
 
-    let identifier = format!(
-        "astral.{}.{}",
-        identifier(lua),
-        NOTIFICATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    );
+    let image = field_text(lua, 3, "image").unwrap_or_default();
+
+    if !image.is_empty() && (image.len() > 2048 || !image.starts_with("https://")) {
+        return Err("astral.ui.notify: image must be an https URL".into());
+    }
+
+    let group = notification_name(lua, 3, "group", "astral.ui.notify")?;
+    let mut identifier = notification_name(lua, 3, "id", "astral.ui.notify")?;
+
+    if identifier.is_empty() {
+        identifier = unnamed_notification(lua);
+    }
+
     let reply = notification_reply(lua, &channel, &message)?;
 
     match platform(crate::host::platform_call::Call::Notify {
@@ -1590,6 +1649,8 @@ pub fn ui_notify(lua: &mut Lua) -> Outcome {
         delay,
         link: &link,
         reply: &reply,
+        group: &group,
+        image: &image,
     }) {
         Platform::Missing => {
             Err("astral.ui.notify: notifications are unavailable on this build".into())

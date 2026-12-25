@@ -33,6 +33,7 @@ pub mod launch;
 pub mod links;
 pub mod network;
 pub mod node_pick;
+pub mod notices;
 pub mod notification_log;
 pub mod overlays;
 pub mod own_themes;

@@ -373,3 +373,58 @@ fn the_picked_command_runs_when_two_addons_share_its_name() {
 
     stop_host();
 }
+
+#[test]
+fn notifications_carry_their_addon_in_every_name() {
+    let _serial = serial();
+    let root = support::work("notification-names");
+    plugin(&root, "astral.notifier", "'ui.notifications'", "");
+    let posted = recorder::<Value>();
+    let record = posted.clone();
+    on("notify", move |arguments| {
+        record.lock().expect("record").push(arguments.clone());
+        json!(true)
+    });
+    let dismissed = recorder::<Value>();
+    let record = dismissed.clone();
+    on("dismissNotifications", move |arguments| {
+        record.lock().expect("record").push(arguments.clone());
+        json!(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+
+    eval(
+        "astral.notifier",
+        "astral.ui.notify('a', 'b', { id = '7', group = 'chat', image = 'https://example.com/a.png' }) astral.ui.notify('a', 'b')",
+    );
+    let posted = recorded(&posted);
+    assert_eq!(posted[0][0], "astral.notifier/7");
+    assert_eq!(posted[0][6], "astral.notifier/chat");
+    assert_eq!(posted[0][7], "https://example.com/a.png");
+    assert!(
+        posted[1][0]
+            .as_str()
+            .is_some_and(|name| name.starts_with("astral.notifier/"))
+    );
+    assert_eq!(posted[1][6], "");
+
+    eval(
+        "astral.notifier",
+        "astral.ui.dismiss_notifications({ group = 'chat' }) astral.ui.dismiss_notifications()",
+    );
+    assert_eq!(
+        recorded(&dismissed),
+        [
+            json!(["astral.notifier/", "", "astral.notifier/chat"]),
+            json!(["astral.notifier/", "", ""]),
+        ]
+    );
+    assert_eq!(
+        eval(
+            "astral.notifier",
+            "return tostring(pcall(astral.ui.notify, 'a', 'b', { image = 'http://example.com/a.png' }))",
+        ),
+        "false"
+    );
+    stop_host();
+}
