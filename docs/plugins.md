@@ -80,6 +80,19 @@ end
 
 `value is string` tests a value's type the same way. Besides records, `is` takes `number`, `int`, `float`, `string`, `boolean`, `table`, `function`, `userdata` and `nil`. The type names need API 0.19.0.
 
+From API 0.27.0 on, a type can also describe lists and fixed choices, and have a name of its own:
+
+```lua
+type Status = "online" | "idle" | "dnd"
+record User { id: string, status: ?Status, roles: string[] }
+record Answer { users: User[], total: int }
+
+local answer, problem = Answer(json.decode(body))
+if not answer then return print(problem) end -- users[3].roles[1] is an integer, not a string
+```
+
+`string[]` is a list of texts, `(string | int)[]` a list of either, and `"online" | "idle"` one of these texts. A type can have up to 16 alternatives, records among them. `type Name = ...` works for any type, and stands before the code that uses it. `Answer(value)` checks a value from outside in one step: it gives the value back, or `nil` and what is wrong with it, so it works with `try`, `or` and `else`. `value is User[]` and `value is Status` test the same without a reason. Both look at every item of a list, so test an answer once, where it arrives. An empty table counts as an empty list; a table that has only named fields is no list.
+
 `match value do`, then arms of `case <pattern> then`, then `end`, runs the first arm whose pattern fits. A pattern is one of these:
 
 - `_` fits anything.

@@ -405,10 +405,12 @@ impl Vm {
         }
 
         let bytes = text.str_bytes().ok_or_else(malformed)?;
+
         let (is_reader, bytes) = match bytes {
             [b'>', shape @ ..] => (true, shape),
             _ => (false, bytes),
         };
+
         let shape = Reader { text: bytes, at: 0 }
             .shape(self)
             .ok_or_else(malformed)?;
@@ -419,6 +421,7 @@ impl Vm {
         } else {
             Read::Shape(shape)
         };
+
         self.shapes.0.insert(address, (text.clone(), read.clone()));
 
         Ok(read)
@@ -469,6 +472,7 @@ impl Vm {
             explains: true,
             ..Check::default()
         };
+
         let misfit = self.misfit(&mut check, shape, value.clone(), &shape.root, 0, 0)?;
 
         Ok(misfit.map(|misfit| format!("{} {}", check.path(misfit.at), misfit.problem)))
@@ -561,6 +565,7 @@ impl Vm {
                 Described::Record(index) => index,
                 Described::List(item) => std::ptr::from_ref(item) as usize,
             };
+
             let key = (value.identity(), which);
 
             if check.seen.insert(key, value).is_some() {

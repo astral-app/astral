@@ -5,8 +5,10 @@ use crate::strings::StrId;
 pub const MAX_TYPED_RETURNS: usize = 3;
 pub const TDN_NOINFO: i8 = -1;
 pub const TDN_LIMIT: i8 = 127;
+
 /// More alternatives than this in code that names no types mean that anything goes.
 const MOST_INFERRED: usize = 3;
+
 const MOST_DECLARED: usize = 16;
 const MOST_CHOICES: usize = 256;
 const DEEPEST_TYPE: usize = 64;

@@ -96,6 +96,7 @@ impl Parser<'_> {
         let Some(kind) = kind_named(self.str_bytes(name)) else {
             return Ok(None);
         };
+
         let mut hint = TypeHint::default();
         self.types.emplace_type(&mut hint, kind);
 

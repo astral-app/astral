@@ -5,6 +5,7 @@ use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeDesc, TypeHint, ValType};
 
 const COMMON_GLOBALS: [&[u8]; 3] = [b"table", b"string", b"arg"];
+
 const HIDE_NEXT: [&str; 2] = [
     "@pluto_warnings: disable-next",
     "@pluto_warnings disable-next",
@@ -254,6 +255,7 @@ impl Parser<'_> {
                 Some(Some(name)) => format!("Function's '{}' parameter", self.text(*name)),
                 _ => format!("Parameter {}", index + 1),
             };
+
             let message = format!(
                 "argument type mismatch: {named} was type-hinted as '{}' but provided with '{}'",
                 self.hint_to_string(&hint),
