@@ -3,6 +3,7 @@ mod lexer;
 mod parser;
 
 pub use highlight::{Span, capture_names, highlight};
+pub(super) use lexer::escape_end;
 pub use lexer::{Token, TokenKind, tokens};
 
 #[derive(Debug, Clone)]
