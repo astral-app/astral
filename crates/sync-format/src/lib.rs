@@ -22,7 +22,7 @@ pub const CORE_BUCKET: &str = "astral";
 pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
 
 /// Settings of astral itself that never leave the device.
-pub const DEVICE_KEYS: [&str; 17] = [
+pub const DEVICE_KEYS: [&str; 18] = [
     "crash-suspect",
     "safe-mode",
     "developer-mode",
@@ -40,6 +40,7 @@ pub const DEVICE_KEYS: [&str; 17] = [
     "changelog-seen",
     "star-prompt-shown",
     "crash-reports",
+    "tweak-model",
 ];
 
 /// Settings that travel as the applied addon of a kind, so they never sync as plain settings too.

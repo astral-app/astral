@@ -95,6 +95,7 @@ mod haptics;
 mod held_replies;
 
 mod image_convert;
+mod tweaks;
 mod ui_audit;
 
 #[cfg(feature = "graphics")]
