@@ -478,6 +478,7 @@ local Permission = {
 	MANAGE_WEBHOOKS = 536870912,
 	MANAGE_THREADS = 17179869184,
 	MODERATE_MEMBERS = 1099511627776,
+	BYPASS_SLOWMODE = 4503599627370496,
 }
 
 ---@class astral.Color
@@ -1413,6 +1414,9 @@ function astral.ui.media_under(identifier) end
 ---The text in the chat input right now.
 ---@return string
 function astral.ui.composer_text() end
+---The channel the chat input on screen writes to, or nil when there is none. Needs `ui.composer`. API 0.25.0.
+---@return astral.Snowflake?
+function astral.ui.composer_channel() end
 function astral.ui.can_send_staged() end
 ---Whether the chat input is replying to a message. Needs `ui.composer`.
 ---@return boolean
@@ -1421,7 +1425,7 @@ function astral.ui.composer_replying() end
 ---With a target only the parts of the screen that belong to that message, user or channel are asked again, which keeps an update about one person cheap (API 0.20.0; older versions refresh everything). A part that names nobody is asked too.
 ---@param target? { message?: astral.Snowflake, user?: astral.Snowflake, channel?: astral.Snowflake }
 function astral.ui.refresh(target) end
----Types text into the chat input at the cursor, or replaces all of it.
+---Types text into the chat input at the cursor, or replaces all of it. The text may be up to 10,000 characters long, counted as Discord does; before API 0.25.0 it was 4,000 bytes.
 ---@param text string
 ---@param options? { replace?: boolean }
 ---@return boolean inserted
@@ -1430,6 +1434,7 @@ function astral.ui.insert_text(text, options) end
 ---@param focus? boolean defaults to true
 ---@return boolean
 function astral.ui.focus_composer(focus) end
+---Posts a system notification. A title over 120 characters or a body over 2,048 is shortened; before API 0.25.0 it was an error.
 ---@param title string
 ---@param body string
 ---@param options? { delay: number?, channel_id: string?, message_id: string?, reply: { title: string, placeholder: string?, send: string? }? } `reply` adds a text reply action; the answer arrives as a `notification.reply` event with `channel_id`, `message_id` and `text`

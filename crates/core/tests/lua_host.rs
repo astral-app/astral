@@ -2916,6 +2916,15 @@ fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
         "astral.not-loaded-yet"
     ));
     stop_host();
+
+    let settings = developer_settings(&root);
+    astral_core::lua::host::use_settings(settings);
+    assert!(astral_core::lua::host::turn_off_after_crash(
+        "astral.bystander"
+    ));
+    start_host(&root, settings, None);
+    assert!(!enabled("astral.bystander"));
+    stop_host();
 }
 
 fn plugin_scopes_limit_where_events_arrive(work: &Path) {

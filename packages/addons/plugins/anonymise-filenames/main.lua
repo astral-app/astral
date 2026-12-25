@@ -138,30 +138,51 @@ local fn rename_all(list)
 	return changed
 end
 
-local fn rewrite(field)
+local fn new_files(list)
+	local added = {}
+	for _, file in ipairs(type(list) == "table" and list or {}) do
+		if type(file) == "table" and file.uploaded_filename then
+			added[#added + 1] = file
+		end
+	end
+	return added
+end
+
+local fn rewrite(files_in)
 	return fn(request)
 		if not tostring(request.headers["content-type"] or ""):find("application/json", 1, true) then
 			return nil
 		end
 		local body = astral.json.decode(request.body)
-		if type(body) != "table" or not rename_all(body[field]) then
+		if type(body) != "table" or not rename_all(files_in(body)) then
 			return nil
 		end
 		return { body = astral.json.encode(body) }
 	end
 end
 
-astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/attachments$", required = true, request = rewrite("files") })
-local rename_attachments = rewrite("attachments")
+local fn intercept_send(method, path, files_in)
+	local rename = rewrite(files_in)
+	astral.net.intercept({
+		method = method,
+		path = path,
+		required = true,
+		request = fn(request)
+			local result = rename(request)
+			if result or method == "POST" then
+				renamed, choices, open_draft = {}, {}, nil
+			end
+			return result
+		end,
+	})
+end
 
 astral.net.intercept({
 	method = "POST",
-	path = "^/api/v%d+/channels/%d+/messages$",
+	path = "^/api/v%d+/channels/%d+/attachments$",
 	required = true,
-	request = fn(request)
-		local result = rename_attachments(request)
-		choices = {}
-		open_draft = nil
-		return result
-	end,
+	request = rewrite(|body| -> body.files),
 })
+intercept_send("POST", "^/api/v%d+/channels/%d+/messages$", |body| -> body.attachments)
+intercept_send("POST", "^/api/v%d+/channels/%d+/threads$", |body| -> type(body.message) == "table" and body.message.attachments)
+intercept_send("PATCH", "^/api/v%d+/channels/%d+/messages/%d+$", |body| -> new_files(body.attachments))

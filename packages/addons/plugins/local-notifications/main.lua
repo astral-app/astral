@@ -1,4 +1,5 @@
 local t = astral.i18n.t
+local Relationship = astral.Relationship
 local MAXIMUM_BODY = 180
 
 local settings = astral.settings.section(t("NOTIFICATIONS"))
@@ -48,37 +49,90 @@ local fn mentions_me(data)
 	return false
 end
 
-local fn wanted(data)
-	if not current_user or type(data.author) != "table" or data.author.id == current_user then
+local fn mentions_my_role(data)
+	if not data.mention_roles or #data.mention_roles == 0 then
 		return false
 	end
+	local me = astral.discord.member(data.guild_id, current_user)
+	for _, role in ipairs(me?.roles or {}) do
+		if table.contains(data.mention_roles, role) then
+			return true
+		end
+	end
+	return false
+end
+
+local fn silenced(data)
+	local author = data.author.id
+	return astral.discord.muted(data.channel_id)
+		or astral.discord.ignored(author)
+		or astral.discord.relationship(author) == Relationship.Blocked
+end
+
+local fn pings_me(data)
 	if not data.guild_id then
 		return setting("direct", true)
 	end
-	if setting("mentions", true) and mentions_me(data) then
+	if setting("mentions", true) and (mentions_me(data) or mentions_my_role(data)) then
 		return true
 	end
 	return setting("everyone", false) and data.mention_everyone == true
 end
 
+local fn wanted(data)
+	if not current_user or type(data.author) != "table" or data.author.id == current_user then
+		return false
+	end
+	return pings_me(data) and not silenced(data)
+end
+
+local fn name_of(user, member)
+	return member?.nick or user.global_name or user.username
+end
+
+local fn mentioned_name(data, id)
+	for _, user in ipairs(data.mentions or {}) do
+		if user.id == id then
+			return name_of(user, user.member)
+		end
+	end
+	return nil
+end
+
+local fn channel_name(data, id)
+	local record = data.guild_id and astral.discord.stored("channels", $"{data.guild_id}:{id}")
+	return record?.name
+end
+
+local fn moment(seconds)
+	return astral.i18n.date(tonumber(seconds) * 1000, { time = true })
+end
+
+local fn readable(data)
+	local roles = data.guild_id and astral.discord.guild(data.guild_id)?.roles or {}
+	return (
+		tostring(data.content or "")
+			:gsub("<@!?(%d+)>", |id| -> "@" .. (mentioned_name(data, id) or t("SOMEONE")))
+			:gsub("<@&(%d+)>", |id| -> "@" .. (roles[id]?.name or t("A_ROLE")))
+			:gsub("<#(%d+)>", |id| -> "#" .. (channel_name(data, id) or t("A_CHANNEL")))
+			:gsub("<a?(:[%w_]+:)%d+>", "%1")
+			:gsub("<(/[^:>]+):%d+>", "%1")
+			:gsub("<t:(%-?%d+):?%a?>", moment)
+	)
+end
+
 local fn body_of(data)
-	local text = setting("preview", true) and tostring(data.content or "") or ""
+	local text = setting("preview", true) and readable(data) or ""
 	if text == "" then
 		text = (data.attachments and #data.attachments > 0) and t("ATTACHMENT") or t("NEW_MESSAGE")
 	end
-	if #text > MAXIMUM_BODY then
-		text = $"{text:sub(1, MAXIMUM_BODY)}…"
-	end
-	return text
+	return astral.text.truncate(text, MAXIMUM_BODY)
 end
 
 local fn title_of(data)
-	local author = data.author.global_name or data.author.username or t("SOMEONE")
-	if not data.guild_id then
-		return author
-	end
-	local guild = astral.discord.guild(data.guild_id)
-	return guild?.name and ($"{author} in {guild.name}") or author
+	local author = name_of(data.author, data.member) or t("SOMEONE")
+	local guild = data.guild_id and astral.discord.guild(data.guild_id)
+	return guild?.name and t("AUTHOR_IN_SERVER", { author = author, server = guild.name }) or author
 end
 
 local fn stop_keeping_alive()
@@ -133,6 +187,11 @@ astral.events.on(astral.Event.NotificationReply, fn(event)
 	end
 	astral.discord.request(
 		{ method = "POST", path = $"/channels/{event.channel_id}/messages", body = body },
-		fn() end
+		fn(response)
+			if not response.ok then
+				astral.log($"Failed to send a reply to channel {event.channel_id}:", response.status, response.error)
+				astral.ui.notify(t("REPLY_FAILED"), event.text, { channel_id = event.channel_id })
+			end
+		end
 	)
 end)

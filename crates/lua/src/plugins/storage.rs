@@ -1,4 +1,5 @@
 use core::ffi::c_int;
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -43,28 +44,80 @@ pub fn changes() -> u64 {
     CHANGES.load(Ordering::Relaxed)
 }
 
+/// The database with how many bytes each plugin holds in it, added up once and then kept current.
+struct Shelf {
+    database: Database,
+    used: HashMap<String, usize>,
+}
+
+impl Shelf {
+    fn number(&self, query: &str, arguments: &[&[u8]]) -> usize {
+        let mut statement = self.database.prepare(query, arguments);
+
+        if statement.step() == sqlite::ROW {
+            usize::try_from(statement.integer(0)).unwrap_or(0)
+        } else {
+            0
+        }
+    }
+
+    fn used(&mut self, plugin: &str) -> usize {
+        if let Some(used) = self.used.get(plugin) {
+            return *used;
+        }
+
+        let used = self.number(
+            "SELECT COALESCE(SUM(LENGTH(CAST(key AS BLOB)) + LENGTH(CAST(value AS BLOB))), 0) FROM storage WHERE plugin = ?",
+            &[plugin.as_bytes()],
+        );
+        self.used.insert(plugin.to_owned(), used);
+
+        used
+    }
+
+    fn used_by(&self, plugin: &str, key: &str) -> usize {
+        self.number(
+            "SELECT LENGTH(CAST(key AS BLOB)) + LENGTH(CAST(value AS BLOB)) FROM storage WHERE plugin = ? AND key = ?",
+            &[plugin.as_bytes(), key.as_bytes()],
+        )
+    }
+
+    fn used_except(&mut self, plugin: &str, key: &str) -> usize {
+        self.used(plugin).saturating_sub(self.used_by(plugin, key))
+    }
+
+    /// Takes over a new total once the change behind it is saved, and adds it up again after a failed one.
+    fn settle(&mut self, plugin: &str, used: usize, saved: bool) {
+        if saved {
+            self.used.insert(plugin.to_owned(), used);
+        } else {
+            self.used.remove(plugin);
+        }
+    }
+}
+
 pub struct Storage {
-    database: Option<Mutex<Database>>,
+    shelf: Option<Mutex<Shelf>>,
     limit: usize,
 }
 
 impl Storage {
     pub fn open(path: &str, limit: usize) -> Storage {
-        let database = Database::open(path, sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE | sqlite::OPEN_FULLMUTEX).map(|database| {
+        let shelf = Database::open(path, sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE | sqlite::OPEN_FULLMUTEX).map(|database| {
             database.write_ahead();
             database.execute(
                 "CREATE TABLE IF NOT EXISTS storage (plugin TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, key))",
             );
-            Mutex::new(database)
+            Mutex::new(Shelf { database, used: HashMap::new() })
         });
 
-        Storage { database, limit }
+        Storage { shelf, limit }
     }
 
-    fn with<T>(&self, fallback: T, work: impl FnOnce(&Database) -> T) -> T {
-        match &self.database {
-            Some(database) => work(
-                &database
+    fn with<T>(&self, fallback: T, work: impl FnOnce(&mut Shelf) -> T) -> T {
+        match &self.shelf {
+            Some(shelf) => work(
+                &mut shelf
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner()),
             ),
@@ -73,12 +126,12 @@ impl Storage {
     }
 
     pub fn available(&self) -> bool {
-        self.database.is_some()
+        self.shelf.is_some()
     }
 
     pub fn get(&self, plugin: &str, key: &str) -> Option<Value> {
-        self.with(None, |database| {
-            let mut statement = database.prepare(
+        self.with(None, |shelf| {
+            let mut statement = shelf.database.prepare(
                 "SELECT value FROM storage WHERE plugin = ? AND key = ?",
                 &[plugin.as_bytes(), key.as_bytes()],
             );
@@ -91,25 +144,12 @@ impl Storage {
         })
     }
 
-    fn bytes_except(database: &Database, plugin: &str, key: &str) -> usize {
-        let mut statement = database.prepare(
-            "SELECT COALESCE(SUM(LENGTH(CAST(key AS BLOB)) + LENGTH(CAST(value AS BLOB))), 0) FROM storage WHERE plugin = ? AND key != ?",
-            &[plugin.as_bytes(), key.as_bytes()],
-        );
-
-        if statement.step() == sqlite::ROW {
-            statement.integer(0).max(0) as usize
-        } else {
-            0
-        }
-    }
-
     pub fn set(&self, plugin: &str, key: &str, value: &Value) -> c_int {
         self.set_within(plugin, key, value, self.limit)
     }
 
     pub fn set_within(&self, plugin: &str, key: &str, value: &Value, limit: usize) -> c_int {
-        if self.database.is_none() {
+        if self.shelf.is_none() {
             return UNAVAILABLE;
         }
 
@@ -131,40 +171,49 @@ impl Storage {
             Bound::Blob(&stored)
         };
 
-        self.with(FAILED, |database| {
-            if Self::bytes_except(database, plugin, key) + key.len() + stored.len()
-                > limit.min(self.limit)
-            {
+        self.with(FAILED, |shelf| {
+            let used = shelf.used_except(plugin, key) + key.len() + stored.len();
+
+            if used > limit.min(self.limit) {
                 return OVER_LIMIT;
             }
 
-            let Ok(mut statement) = database.prepare_bound(
+            let Ok(mut statement) = shelf.database.prepare_bound(
                 "INSERT INTO storage (plugin, key, value) VALUES (?, ?, ?) ON CONFLICT (plugin, key) DO UPDATE SET value = excluded.value",
                 &[Bound::Text(plugin.as_bytes()), Bound::Text(key.as_bytes()), bound],
             ) else {
                 return FAILED;
             };
 
-            if statement.step() == sqlite::DONE { SAVED } else { FAILED }
+            let saved = statement.step() == sqlite::DONE;
+            drop(statement);
+            shelf.settle(plugin, used, saved);
+
+            if saved { SAVED } else { FAILED }
         })
     }
 
     pub fn remove(&self, plugin: &str, key: &str) -> bool {
         CHANGES.fetch_add(1, Ordering::Relaxed);
-        self.with(false, |database| {
-            database
+        self.with(false, |shelf| {
+            let used = shelf.used_except(plugin, key);
+            let removed = shelf
+                .database
                 .prepare(
                     "DELETE FROM storage WHERE plugin = ? AND key = ?",
                     &[plugin.as_bytes(), key.as_bytes()],
                 )
                 .step()
-                == sqlite::DONE
+                == sqlite::DONE;
+            shelf.settle(plugin, used, removed);
+
+            removed
         })
     }
 
     pub fn keys(&self, plugin: &str) -> Vec<String> {
-        self.with(Vec::new(), |database| {
-            let mut statement = database.prepare(
+        self.with(Vec::new(), |shelf| {
+            let mut statement = shelf.database.prepare(
                 "SELECT key FROM storage WHERE plugin = ? ORDER BY key",
                 &[plugin.as_bytes()],
             );
@@ -179,8 +228,10 @@ impl Storage {
     }
 
     pub fn copy(&self, from: &str, to: &str) -> bool {
-        self.with(false, |database| {
-            database
+        self.with(false, |shelf| {
+            shelf.used.remove(to);
+            shelf
+                .database
                 .prepare(
                     "INSERT OR IGNORE INTO storage (plugin, key, value) SELECT ?, key, value FROM storage WHERE plugin = ?",
                     &[to.as_bytes(), from.as_bytes()],
@@ -191,16 +242,20 @@ impl Storage {
     }
 
     pub fn used(&self, plugin: &str) -> usize {
-        self.with(0, |database| Self::bytes_except(database, plugin, ""))
+        self.with(0, |shelf| shelf.used(plugin))
     }
 
     pub fn remove_all(&self, plugin: &str) -> bool {
         CHANGES.fetch_add(1, Ordering::Relaxed);
-        self.with(false, |database| {
-            database
+        self.with(false, |shelf| {
+            let removed = shelf
+                .database
                 .prepare("DELETE FROM storage WHERE plugin = ?", &[plugin.as_bytes()])
                 .step()
-                == sqlite::DONE
+                == sqlite::DONE;
+            shelf.settle(plugin, 0, removed);
+
+            removed
         })
     }
 }

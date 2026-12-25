@@ -212,13 +212,13 @@ fn remember(identifier: &str, access: &Access) {
 
     if !keys.contains(&key) {
         keys.push(key);
-        super::store(&remembered_key(identifier), json!(keys));
+        super::store_now([(remembered_key(identifier), json!(keys))]);
     }
 }
 
 pub(super) fn forget_approvals(identifier: &str) {
     if !remembered(identifier).is_empty() {
-        super::store(&remembered_key(identifier), json!([]));
+        super::store_now([(remembered_key(identifier), json!([]))]);
     }
 }
 

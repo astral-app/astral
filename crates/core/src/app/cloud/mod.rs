@@ -408,6 +408,7 @@ fn attempt(request: Request) -> Result<(), ApiError> {
         .any(|action| matches!(action, Action::Install { .. }));
     APPLYING.store(true, Ordering::Release);
     let failed = device::apply(&planned.actions);
+    crate::settings::store::flush();
     APPLYING.store(false, Ordering::Release);
 
     let saved = if strategy == Strategy::Pull || planned.document == remote.document {
