@@ -55,6 +55,7 @@ pub mod theme_editor;
 mod theme_import;
 pub mod theme_prompt;
 pub mod theme_schedule;
+pub mod toast_style;
 pub mod toasts;
 pub mod token_tables;
 pub mod ui_audit;

@@ -47,6 +47,7 @@ pub mod crash_fixes;
 mod empty;
 pub mod everywhere;
 pub mod following;
+mod messages;
 mod options;
 mod permissions;
 pub mod rebuild;
@@ -792,13 +793,14 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 13] = [
+pub const LAYOUT_ROWS: [&str; 14] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
     DEV_BRIDGES_ROW,
     "crashes",
     "notification-log",
+    messages::ROUTE,
     startup_timings::ROUTE,
     console::ROUTE,
     "addon-updates",
@@ -842,6 +844,7 @@ impl layout::Source for PageSource {
             LINK_OPENING_ROW => link_opening_row().into_iter().collect(),
             permissions::ROUTE => vec![permissions::link_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
+            messages::ROUTE => vec![messages::link_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
@@ -3892,6 +3895,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         permissions::ROUTE => permissions::model,
         following::ROUTE => following::model,
         NOTIFICATION_LOG_ROUTE => notification_log_page,
+        messages::ROUTE => messages::model,
         startup_timings::ROUTE => startup_timings::startup_timings_page,
         _ => return None,
     })
@@ -4027,6 +4031,15 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     if let Some(author) = key.strip_prefix(following::FOLLOW) {
         following::toggle(author);
         return None;
+    }
+
+    if route == messages::ROUTE {
+        messages::action(key);
+        return None;
+    }
+
+    if key == messages::ROUTE {
+        return Some(messages::ROUTE.into());
     }
 
     if key == startup_timings::ROUTE {

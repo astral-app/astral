@@ -1231,6 +1231,13 @@ fn target_text_color(id: i32, target: &Target) -> Option<u32> {
     })
 }
 
+/// The background and text colours Discord uses at or below a node, as far as they are known.
+pub fn discord_colors(target: i32) -> Option<(u32, u32)> {
+    discord_surface(target)
+        .color
+        .zip(discord_text_color(target))
+}
+
 fn discord_surface(target: i32) -> Surface {
     let properties = properties::current();
 
