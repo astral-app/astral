@@ -1,0 +1,7 @@
+ADD = "Dodaj privitak"
+ATTACHMENTS_ADDED = "Privitak dodan!"
+LIMIT_REACHED = "Ne možeš dodati više privitaka ovoj poruci."
+NOT_ADDED = "Privitke nije moguće dodati."
+PICKER_FAILED = "Odabir medija nije uspio."
+UPLOADING = "Prijenos, ovo može potrajati..."
+UPLOAD_FAILED = "Privitak nije moguće prenijeti."

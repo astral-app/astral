@@ -1,0 +1,6 @@
+SECONDS = "等待秒數"
+SECONDS_SUBTITLE = "每則訊息在傳送前等待的時間。在此之前你可以復原。"
+SENDING = "{seconds} 秒後傳送"
+UNDO = "復原"
+COPIED_INSTEAD = "文字無法放回原本的聊天，因此已複製。"
+FILES_AGAIN = "請重新附加檔案。復原只會還原文字。"

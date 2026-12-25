@@ -1,0 +1,6 @@
+ATTACHMENTS = "Juntar a mensagens com anexos"
+BURST = "Junção"
+SPACE = "Juntar com um espaço"
+SPACE_SUBTITLE = "Em vez de uma nova linha"
+WINDOW = "Tempo para juntar"
+WINDOW_SUBTITLE = "Segundos após a sua última mensagem em que as novas ainda se juntam a ela"

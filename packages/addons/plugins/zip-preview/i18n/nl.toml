@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Bestanden in {name} tonen"
+LOADING = "Laden…"
+LOAD_FAILED = "Kan dit bestand niet laden."
+NOT_A_ZIP = "Dit bestand is geen leesbaar zip-archief."
+EMPTY_ZIP = "Dit archief is leeg."
+FILE_COUNT = "{count, plural, one {# bestand} other {# bestanden}}"

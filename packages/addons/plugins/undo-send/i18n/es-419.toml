@@ -1,0 +1,6 @@
+SECONDS = "Segundos de espera"
+SECONDS_SUBTITLE = "Cuánto espera cada mensaje antes de enviarse. Hasta entonces puedes deshacerlo."
+SENDING = "Se envía en {seconds} s"
+UNDO = "Deshacer"
+COPIED_INSTEAD = "El texto no pudo volver a su chat, así que se copió."
+FILES_AGAIN = "Vuelve a adjuntar los archivos. Deshacer solo recupera el texto."

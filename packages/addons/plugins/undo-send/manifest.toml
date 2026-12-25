@@ -1,7 +1,7 @@
 id = "astral.undo-send"
 name = "Undo Send"
 description = "Holds each message you send for a few seconds, with an Undo button that puts it back in the chat input before it goes out."
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.25.0"
 icon = "ArrowAngleLeftUpIcon"
 main = "main.lua"

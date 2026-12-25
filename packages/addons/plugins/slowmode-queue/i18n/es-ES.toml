@@ -1,0 +1,2 @@
+CANCEL = "Cancelar"
+WAITING = "Se envía en {seconds} s, al terminar el modo pausado"

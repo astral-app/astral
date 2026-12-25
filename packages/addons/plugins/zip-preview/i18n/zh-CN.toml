@@ -1,0 +1,6 @@
+PREVIEW_FILE = "显示 {name} 中的文件"
+LOADING = "正在加载…"
+LOAD_FAILED = "无法加载此文件。"
+NOT_A_ZIP = "此文件不是可读取的 ZIP 压缩包。"
+EMPTY_ZIP = "此压缩包为空。"
+FILE_COUNT = "{count, plural, other {# 个文件}}"

@@ -1,0 +1,2 @@
+CANCEL = "Atšaukti"
+WAITING = "Siunčiama po {seconds} s, kai baigsis lėtasis režimas"

@@ -1,7 +1,7 @@
 id = "astral.silent-typing"
 name = "Silent Typing"
 description = "Hides that you are typing, with a toggle in the chat input to turn it on and off."
-version = "0.0.1"
+version = "0.0.2"
 min_api_version = "0.1.51"
 icon = "KeyboardIcon"
 main = "main.lua"
