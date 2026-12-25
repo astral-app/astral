@@ -2871,11 +2871,13 @@ fn a_friend_is_called_from_a_direct_message() {
 #[test]
 fn a_call_rings_through_a_notification_while_the_phone_is_locked() {
     let mut run = start(None, "usual");
+
     let sent = |run: &mut Run, kind: &str| {
         std::mem::take(&mut run.effects)
             .into_iter()
             .find(|effect| effect["kind"] == kind)
     };
+
     run.simulator.announce("app.background");
     run.simulator
         .act_as(&json!({ "user": JUNIPER, "kind": "ring" }))
