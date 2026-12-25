@@ -3,6 +3,7 @@ use astral_lint::repo_sync::{SyncState, SyncStep, blob_id, plan};
 fn state(base: Option<&str>, local: &str, remote: Option<&str>) -> SyncState {
     SyncState {
         base: base.map(blob_id),
+        synced: None,
         local: local.to_owned(),
         remote: remote.map(blob_id),
     }
@@ -25,4 +26,19 @@ fn sync_takes_the_side_that_moved() {
     assert_eq!(plan(&state(Some("a"), "a", Some("c"))), SyncStep::Pull);
     assert_eq!(plan(&state(Some("a"), "b", Some("c"))), SyncStep::Conflict);
     assert_eq!(plan(&state(None, "b", Some("c"))), SyncStep::Conflict);
+}
+
+#[test]
+fn a_local_copy_written_differently_only_moves_when_edited() {
+    let synced = |local: &str, remote: &str| {
+        plan(&SyncState {
+            synced: Some(blob_id("a in the studio")),
+            ..state(Some("a"), local, Some(remote))
+        })
+    };
+
+    assert_eq!(synced("a in the studio", "a"), SyncStep::Same);
+    assert_eq!(synced("a in the studio", "b"), SyncStep::Pull);
+    assert_eq!(synced("edited", "a"), SyncStep::Push);
+    assert_eq!(synced("edited", "b"), SyncStep::Conflict);
 }

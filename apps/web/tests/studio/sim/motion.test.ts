@@ -1,8 +1,10 @@
-import { expect, test } from 'bun:test';
+import { expect, mock, test } from 'bun:test';
 
-import { bounced, given, taken } from '~/studio/sim/list-bounce';
-import { SHEET, STEP_SLIDE, remaining, springTiming } from '~/studio/sim/motion-curves';
-import { replyTravel } from '~/studio/sim/reply-swipe';
+mock.module('~/studio/engine/engine', () => ({ engine: {} }));
+
+const { bounced, given, taken } = await import('~/studio/sim/list-bounce');
+const { SHEET, STEP_SLIDE, remaining, springTiming } = await import('~/studio/sim/motion-curves');
+const { replyTravel } = await import('~/studio/sim/reply-swipe');
 
 const SHEET_ON_A_PHONE = [
 	[75.8, 0.4316],

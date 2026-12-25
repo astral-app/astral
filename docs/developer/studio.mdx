@@ -79,6 +79,8 @@ The studio can be open in several tabs and on several computers at once. The new
 
 A bundle is one addon made of a theme, an icon, emoji, font and sound pack, or any of these, that people install and apply in one tap. Make one with **New addon**, then **Bundle**, and pick each part from your projects or press **New** to start an empty one. The phone shows all the parts at once; sounds play in the sound pack's builder.
 
+A sound pack takes audio files, or sounds you make in its builder: pick a style or **Surprise me**, shape it with the sliders, and **Make sounds** gives every Discord sound its own variation of it. Files you uploaded stay.
+
 **Edit** opens a part in its own builder while the phone keeps the rest of the bundle, and **Back to** returns to it. A part stays an addon of its own: an edit shows up in every bundle that uses it, a duplicated bundle shares its parts, and deleting a part leaves the bundle without it. Version history keeps a bundle's details and which parts it had.
 
 **Export** and **Publish to GitHub** write one folder:
@@ -110,7 +112,7 @@ Your saved projects keep working in a studio that was opened before bundles exis
 
 **Undo** and **redo** sit beside **Code** and **Flow** and cover both, along with files you add, rename or delete: `⌘Z` and `⇧⌘Z`, or `Ctrl+Z` and `Ctrl+Y`. The clock next to them lists every change since you opened the plugin; pick one to go back to it.
 
-Saved versions, share links, export and import, remixing, publishing and editing together all carry every file. Joining someone's **Edit together** session adds their plugin to your project as a copy, next to what you have open. Undo then takes back only your own edits. **Sync with GitHub** still covers `main.lua` and the manifest only. The Flow view, the debugger's recording and breakpoints are about `main.lua`. Images can't be added, so a plugin that ships any can't be remixed.
+Saved versions, share links, export and import, remixing, publishing and editing together all carry every file. Joining someone's **Edit together** session adds their plugin to your project as a copy, next to what you have open. Undo then takes back only your own edits. **Sync with GitHub** still covers `main.lua` and the manifest only. In a manifest that is already in the repository it changes only a new name, a permission the code now needs and a higher `min_api_version`; a theme keeps its ID, authors, comments and layout. The Flow view, the debugger's recording and breakpoints are about `main.lua`. Images can't be added, so a plugin that ships any can't be remixed.
 
 ## Export
 

@@ -281,13 +281,11 @@ export async function createPluto(
 
 	function call(entry: 'studio_test' | 'studio_tool', first: string, second: string) {
 		const strings = [cString(first), cString(second)];
-		const pointers = [strings[0].pointer, strings[1].pointer] as const;
+		const answered = readCString(ready[entry](strings[0].pointer, strings[1].pointer));
 
-		try {
-			return readCString(ready[entry](...pointers));
-		} finally {
-			for (const { pointer, size } of strings) ready.studio_free(pointer, size);
-		}
+		for (const { pointer, size } of strings) ready.studio_free(pointer, size);
+
+		return answered;
 	}
 
 	return {
@@ -307,16 +305,16 @@ export async function createPluto(
 			const label = cString(name);
 			const pointer = ready.studio_alloc(bytes.length);
 
-			try {
-				new Uint8Array(ready.memory.buffer, pointer, bytes.length).set(bytes);
+			new Uint8Array(ready.memory.buffer, pointer, bytes.length).set(bytes);
 
-				return unwrap<T>(
-					readCString(ready.studio_load_screen(label.pointer, pointer, bytes.length)),
-				);
-			} finally {
-				ready.studio_free(pointer, bytes.length);
-				ready.studio_free(label.pointer, label.size);
-			}
+			const answered = readCString(
+				ready.studio_load_screen(label.pointer, pointer, bytes.length),
+			);
+
+			ready.studio_free(pointer, bytes.length);
+			ready.studio_free(label.pointer, label.size);
+
+			return unwrap<T>(answered);
 		},
 	};
 }

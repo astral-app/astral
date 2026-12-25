@@ -231,6 +231,17 @@ fn ci_tests_every_crate_the_workspace_leaves_out() {
     assert_eq!(tested, excluded);
 }
 
+#[test]
+fn ci_on_main_compares_with_a_commit_that_passed() {
+    let workflow = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
+    )
+    .expect("ci.yml");
+
+    assert!(workflow.contains("|| steps.passed.outputs.commit }}"));
+    assert!(!workflow.contains("github.event.before"));
+}
+
 fn ahead_of(place: &str, since: u64, main: bool, labels: &str) -> String {
     let workflow = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

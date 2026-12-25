@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.61.0"
-published = "0.61.0"
-sequence = 93
+version = "0.62.0"
+published = "0.62.0"
+sequence = 99
 
 [compatibility]
 passive = []
@@ -1800,7 +1800,7 @@ permissions = [
 [[plugins]]
 id = "astral.file-size-on-picker"
 name = "File Size On Picker"
-version = "0.0.4"
+version = "0.0.5"
 description = "Shows file sizes on media picker thumbnails."
 icon = "ImageIcon"
 permissions = ["media.picker", "ui.insert"]
@@ -3093,6 +3093,28 @@ name = "Fair Dinkum"
 version = "0.0.3"
 description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
 base = "bundles/fair-dinkum/"
+
+[[bundles.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[bundles]]
+id = "hear-ye"
+name = "Hear Ye"
+version = "0.0.1"
+description = "Discord as a medieval manuscript: parchment and ink, gold-leaf headings, a pigeon to carry thy messages, a portcullis on locked channels, a dungeon for the muted and heralds for thy callers."
+base = "bundles/hear-ye/"
+
+[[bundles.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[bundles]]
+id = "save-point"
+name = "Save Point"
+version = "0.0.1"
+description = "Discord on an 8-bit handheld: four shades of green, pixel icons and emoji, a chunky pixel font, a level-up jingle for messages and a boss battle when the phone rings."
+base = "bundles/save-point/"
 
 [[bundles.authors]]
 name = "adrian"

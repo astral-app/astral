@@ -278,6 +278,7 @@ pub type NodeInserter =
 #[derive(Clone, Default)]
 struct Target {
     style_source: i32,
+    image: i32,
     identifier: Vec<u8>,
     parent: Vec<u8>,
     label: Vec<u8>,
@@ -2010,6 +2011,7 @@ fn insert_at_image(
     identifier.extend_from_slice(uri);
 
     let mut target = Target {
+        image: span.id,
         identifier,
         parent: parent_identifier,
         kind: b"image".to_vec(),
@@ -2125,6 +2127,47 @@ fn note_base(state: &mut State, node: i32, identifier: &[u8], user: u64) {
     }
 }
 
+fn follow_image(
+    state: &mut State,
+    prefixes: &[Vec<u8>],
+    data: &[u8],
+    span: &Span,
+    writer: &mut Writer,
+) {
+    let Some((parent, target)) = state
+        .targets
+        .iter_mut()
+        .find(|(_, target)| target.image == span.id)
+    else {
+        return;
+    };
+
+    let Some(uri) = find_string(data, span, properties::current().uri) else {
+        return;
+    };
+
+    let namespace = if target.identifier.starts_with(PICKER_IMAGE_SELECTOR) {
+        PICKER_IMAGE_SELECTOR
+    } else {
+        IMAGE_SELECTOR
+    };
+
+    let identifier = [namespace, uri].concat();
+
+    if target.identifier == identifier {
+        return;
+    }
+
+    target.identifier = identifier;
+    let mut staged = Out::default();
+
+    if evaluate(&mut staged, prefixes, *parent, target, false) {
+        writer.append(&staged);
+    }
+
+    staged.discard();
+}
+
 fn retarget(
     state: &mut State,
     prefixes: &[Vec<u8>],
@@ -2211,6 +2254,9 @@ pub unsafe fn wire_insert_nodes(
         }
 
         let prefixes = state.prefixes.clone();
+        let follows_images = prefixes.iter().any(|prefix| {
+            prefix.starts_with(IMAGE_SELECTOR) || prefix.starts_with(PICKER_IMAGE_SELECTOR)
+        });
 
         for span in spans {
             let data = batch_of(bytes, span);
@@ -2278,7 +2324,13 @@ pub unsafe fn wire_insert_nodes(
                     staged.discard();
                     state.track(span.id, target);
                 }
-                Some(Op::Update) => retarget(state, &prefixes, data, span, &mut writer),
+                Some(Op::Update) => {
+                    if follows_images {
+                        follow_image(state, &prefixes, data, span, &mut writer);
+                    }
+
+                    retarget(state, &prefixes, data, span, &mut writer);
+                }
                 _ => {}
             }
         }

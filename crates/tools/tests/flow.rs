@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use astral_lint::flow::model::FieldView;
-use astral_lint::flow::{Edit, apply, palette, read};
+use astral_lint::flow::{Edit, TextPart, apply, palette, read};
 use astral_lint::syntax::{parse, print};
 
 fn uses_platform_constants(path: &Path) -> bool {
@@ -39,7 +39,11 @@ fn canonical(source: &str) -> String {
 
 fn identity_edits(field: &FieldView, edits: &mut Vec<Edit>) {
     match field.control {
-        "text" | "number" | "toggle" | "value" | "choice" | "color" => edits.push(Edit::Set {
+        "text" => edits.push(Edit::Phrase {
+            pointer: field.pointer.clone(),
+            parts: field.parts.clone(),
+        }),
+        "number" | "toggle" | "value" | "choice" | "color" => edits.push(Edit::Set {
             pointer: field.pointer.clone(),
             lua: field.code.clone(),
         }),
@@ -141,9 +145,14 @@ fn edits_write_plain_lua() {
     let edited = apply(
         source,
         &[
-            Edit::Text {
+            Edit::Phrase {
                 pointer: "/statements/0/call/arguments/0".into(),
-                text: "Hello {a}".into(),
+                parts: vec![
+                    TextPart::Text {
+                        text: "Hello ".into(),
+                    },
+                    TextPart::Value { code: "a".into() },
+                ],
             },
             Edit::Insert {
                 block: String::new(),
@@ -251,11 +260,13 @@ fn moving_a_step_into_a_later_block_finds_that_block() {
 #[test]
 fn a_step_added_or_moved_after_the_result_goes_before_it() {
     let source = "print(1)\nreturn 2\n";
+
     let insert = |lua: &str| Edit::Insert {
         block: String::new(),
         index: 2,
         lua: lua.into(),
     };
+
     let added = apply(source, &[insert("print(3)")]).unwrap();
     assert_eq!(added, "print(1)\nprint(3)\nreturn 2\n");
     parse(&added).unwrap();
@@ -276,4 +287,119 @@ fn a_step_added_or_moved_after_the_result_goes_before_it() {
             .unwrap_err()
             .contains("already finish")
     );
+}
+
+fn rename(source: &str, statement: usize, name: &str) -> Result<String, String> {
+    apply(
+        source,
+        &[Edit::Name {
+            pointer: format!("/statements/{statement}/bindings/0/name"),
+            name: name.into(),
+        }],
+    )
+}
+
+#[test]
+fn renaming_a_value_renames_its_uses() {
+    let source = "local name = \"Ada\"\nlocal other = { name = name }\nastral.ui.toast($\"Hi {name}\")\nlocal greet = fn(name) return name end\n";
+
+    assert_eq!(
+        rename(source, 0, "who").unwrap(),
+        "local who = \"Ada\"\nlocal other = { name = who }\nastral.ui.toast($\"Hi {who}\")\nlocal greet = fn(name) return name end\n"
+    );
+}
+
+#[test]
+fn a_name_that_would_break_the_code_is_refused() {
+    let source = "local name = 1\nlocal other = 2\nprint(name, other)\n";
+
+    assert!(
+        rename(source, 0, "end")
+            .unwrap_err()
+            .contains("Lua uses itself")
+    );
+
+    for name in ["2nd", "", "a b", "a-b"] {
+        assert!(
+            rename(source, 0, name)
+                .unwrap_err()
+                .contains("can't be a name")
+        );
+    }
+
+    for name in ["other", "print"] {
+        assert!(
+            rename(source, 0, name)
+                .unwrap_err()
+                .contains("already used")
+        );
+    }
+}
+
+fn first_text(source: &str) -> FieldView {
+    let flow = read(source).expect("flow");
+    let step = &flow.lanes[0].branches[0].steps[0];
+    let field = step.fields.iter().find(|field| field.control == "text");
+    field.cloned().expect("a text field")
+}
+
+fn words(text: &str) -> TextPart {
+    TextPart::Text { text: text.into() }
+}
+
+fn rewritten(source: &str, parts: Vec<TextPart>) -> String {
+    let pointer = first_text(source).pointer;
+    apply(source, &[Edit::Phrase { pointer, parts }]).unwrap()
+}
+
+#[test]
+fn brackets_in_a_text_stay_brackets() {
+    for text in ["{\"a\":1}", "{}", "smile :} {", "tab\tand\\n"] {
+        let edited = rewritten("local text = \"x\"\n", vec![words(text)]);
+
+        assert!(!edited.contains('$'), "{edited}");
+        assert_eq!(first_text(&edited).parts, [words(text)], "{edited}");
+    }
+
+    assert_eq!(
+        rewritten(
+            "local text = \"Welcome {name}\"\n",
+            vec![words("Hello {name}")]
+        ),
+        "local text = \"Hello {name}\"\n"
+    );
+}
+
+#[test]
+fn a_value_in_a_text_is_told_from_brackets() {
+    let parts = vec![
+        words("{\"id\": \""),
+        TextPart::Value {
+            code: "user.id".into(),
+        },
+        words("\"}"),
+    ];
+    let edited = rewritten("local text = \"x\"\n", parts.clone());
+
+    assert_eq!(
+        edited,
+        "local text = $\"\\{\\\"id\\\": \\\"{user.id}\\\"}\"\n"
+    );
+    assert_eq!(first_text(&edited).parts, parts);
+}
+
+#[test]
+fn a_long_text_reads_without_its_brackets() {
+    assert_eq!(first_text("local text = [==[\na]]b]==]\n").text, "a]]b");
+}
+
+#[test]
+fn a_string_of_raw_bytes_stays_code() {
+    let flow = read("find(\"[\\xF0-\\xF4]\")\nfind(\"a\\u{2014}b\")\n").expect("flow");
+    let [bytes, dash] = [0, 1].map(|step| &flow.lanes[0].branches[0].steps[step].fields[0]);
+
+    assert_eq!(bytes.control, "value");
+    assert_eq!(bytes.code, "\"[\\xF0-\\xF4]\"");
+    assert_eq!(dash.control, "text");
+    assert_eq!(dash.text, "a\u{2014}b");
 }

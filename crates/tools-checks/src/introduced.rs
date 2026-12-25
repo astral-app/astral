@@ -5,13 +5,15 @@ use astral_core::plugins::package::ApiVersion;
 use astral_tools_build::repo;
 
 const LINE_LENGTH: usize = 120;
-const FILE: &str = "packages/sdk/introduced.toml";
+pub(crate) const FILE: &str = "packages/sdk/introduced.toml";
 
 pub fn table(introduced: &BTreeMap<String, ApiVersion>) -> String {
     let mut versions: BTreeMap<ApiVersion, Vec<&str>> = BTreeMap::new();
 
     for (name, version) in introduced {
-        if *version > ApiVersion::default() && name.starts_with("astral.") {
+        if *version > ApiVersion::default()
+            && (name.starts_with("astral.") || name.starts_with(':'))
+        {
             versions.entry(*version).or_default().push(name);
         }
     }
@@ -62,6 +64,19 @@ pub fn keep_recorded(
     for (name, version) in recorded_versions(recorded) {
         if let Some(current) = found.get_mut(&name) {
             *current = version;
+        }
+    }
+
+    found
+}
+
+pub fn no_later_than_recorded(
+    mut found: BTreeMap<String, ApiVersion>,
+    recorded: &str,
+) -> BTreeMap<String, ApiVersion> {
+    for (name, version) in recorded_versions(recorded) {
+        if let Some(current) = found.get_mut(&name) {
+            *current = (*current).min(version);
         }
     }
 

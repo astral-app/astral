@@ -14,7 +14,14 @@ const FIRST_PROJECT = 'My addons';
 const PLUGIN_ONLY_NAME = 'My plugins';
 const BUNDLE_SAVED_AS: AddonKind = 'theme';
 
-export type GithubLink = { repository: string; branch: string; folder: string; base?: string };
+export type GithubLink = {
+	repository: string;
+	branch: string;
+	folder: string;
+	base?: string;
+	synced?: string;
+	name?: string;
+};
 export type LessonProgress = { id: string; step: number };
 export type SavedAddon = {
 	id: string;

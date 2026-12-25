@@ -1,0 +1,15 @@
+id = "save-point"
+name = "Save Point"
+description = "Save Point Pixel, a square pixel font drawn for this bundle, with Latin and Cyrillic letters in five weights. SIL Open Font License."
+version = "0.0.1"
+
+[faces]
+normal = "SavePointPixel-Medium.ttf"
+medium = "SavePointPixel-SemiBold.ttf"
+semibold = "SavePointPixel-Bold.ttf"
+bold = "SavePointPixel-ExtraBold.ttf"
+extrabold = "SavePointPixel-Black.ttf"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
