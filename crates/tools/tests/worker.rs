@@ -1,5 +1,6 @@
 use astral_tools::worker::{
-    bindings, content_type, metadata, multipart, pending_migrations, read_config, shim,
+    bindings, content_type, metadata, multipart, pending_migrations, read_config, recorded, shim,
+    unseen,
 };
 
 const CONFIG: &str = r#"
@@ -101,4 +102,18 @@ fn multipart_carries_metadata_then_each_module() {
     assert!(text.contains("Content-Type: application/wasm"));
     assert!(text.trim_end().ends_with("--"));
     assert_eq!(content_type("index.js"), "application/javascript+module");
+}
+
+#[test]
+fn only_migrations_the_database_has_not_seen_are_run() {
+    let file = |name: &str| (name.to_owned(), "CREATE TABLE a (b);\n".to_owned());
+    let left = unseen(
+        vec![file("0001_a.sql"), file("0002_b.sql"), file("0003_c.sql")],
+        &["0001_a.sql".to_owned(), "0002_b.sql".to_owned()],
+    );
+    assert_eq!(left, [file("0003_c.sql")]);
+    assert_eq!(
+        recorded(&left[0].0, &left[0].1),
+        "CREATE TABLE a (b);\nINSERT INTO d1_migrations (name) VALUES ('0003_c.sql');"
+    );
 }
