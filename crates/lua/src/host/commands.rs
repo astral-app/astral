@@ -413,7 +413,7 @@ fn read_limits(
         (
             "choices",
             &COMPLETED[..],
-            choices as fn(Value, OptionType) -> Option<Value>,
+            choices as fn(&Value, OptionType) -> Option<Value>,
         ),
         ("min_value", &NUMBERS, number),
         ("max_value", &NUMBERS, number),
@@ -429,7 +429,7 @@ fn read_limits(
             return Err(format!("is a {} and can't have {name}", kind.value()));
         }
 
-        let value = check(value, kind).ok_or_else(|| format!("has a wrong {name}"))?;
+        let value = check(&value, kind).ok_or_else(|| format!("has a wrong {name}"))?;
         option.insert(name.into(), value);
     }
 
@@ -444,31 +444,31 @@ fn read_limits(
     Ok(())
 }
 
-fn number(value: Value, kind: OptionType) -> Option<Value> {
+fn number(value: &Value, kind: OptionType) -> Option<Value> {
     let fits = if kind == OptionType::Integer {
         value.is_i64()
     } else {
         value.is_number()
     };
 
-    fits.then_some(value)
+    fits.then(|| value.clone())
 }
 
-fn length(value: Value, _: OptionType) -> Option<Value> {
+fn length(value: &Value, _: OptionType) -> Option<Value> {
     value
         .as_i64()
         .filter(|length| (0..=LONGEST_VALUE).contains(length))
         .map(Value::from)
 }
 
-fn channel_types(value: Value, _: OptionType) -> Option<Value> {
+fn channel_types(value: &Value, _: OptionType) -> Option<Value> {
     value
         .as_array()
         .is_some_and(|kinds| !kinds.is_empty() && kinds.iter().all(Value::is_u64))
-        .then_some(value)
+        .then(|| value.clone())
 }
 
-fn choices(value: Value, kind: OptionType) -> Option<Value> {
+fn choices(value: &Value, kind: OptionType) -> Option<Value> {
     let entries = value
         .as_array()
         .filter(|entries| (1..=MOST_CHOICES).contains(&entries.len()))?;
@@ -487,7 +487,7 @@ fn choice(entry: &Value, kind: OptionType) -> Option<Value> {
         Value::String(text) => {
             kind == OptionType::String && !text.is_empty() && text.chars().count() <= LONGEST_TEXT
         }
-        Value::Number(_) => kind != OptionType::String && number(value.clone(), kind).is_some(),
+        Value::Number(_) => kind != OptionType::String && number(value, kind).is_some(),
         _ => false,
     };
 
