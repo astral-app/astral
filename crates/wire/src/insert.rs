@@ -358,8 +358,8 @@ impl State {
     }
 
     fn note_seen(&mut self, bytes: *const u8, spans: &[Span]) {
-        for removed in super::children::removed_descendants() {
-            self.seen.remove(&removed);
+        for removed in super::children::removed_descendants().iter() {
+            self.seen.remove(removed);
         }
 
         for span in spans {
