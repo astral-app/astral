@@ -2063,7 +2063,7 @@ function astral.client.clear_network() end
 function astral.client.storage() end
 
 astral.phoenix = {}
----Sends `Module.method` to Phoenix's host bridge with JSON-like arguments and an optional body; returns false and a reason when it can't. With `answered`, Phoenix's reply arrives later as `answered(reply, error)`. Needs `phoenix.<Module>` in the manifest's permissions (any module for internal plugins; billing, attestation and crypto modules are withheld), API 0.2.0.
+---Sends `Module.method` to Phoenix's host bridge with JSON-like arguments and an optional body; returns false and a reason when it can't. With `answered`, Phoenix's reply arrives later as `answered(reply, error)`. Needs `phoenix.<Module>` in the manifest's permissions, plus the permission that covers what the method does and `network` with a listed host for web addresses; modules with sign-in, payment, stored or private data are withheld (internal plugins may call any), API 0.2.0.
 ---@param module string
 ---@param method string
 ---@param arguments? table|string|number|boolean
