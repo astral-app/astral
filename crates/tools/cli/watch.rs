@@ -9,6 +9,7 @@ use crate::signing;
 const PLUGINS: &str = "packages/addons/plugins/";
 
 const BUILT_IN: &str = "packages/addons/internal/";
+
 const PACKS: [&str; 5] = [
     "packages/addons/bundles/",
     "packages/addons/emoji-packs/",
@@ -16,11 +17,13 @@ const PACKS: [&str; 5] = [
     "packages/addons/icon-packs/",
     "packages/addons/sound-packs/",
 ];
+
 const RESOURCES: [&str; 3] = [
     "packages/addons/themes/",
     "packages/assets/",
     "docs/themes/palettes/",
 ];
+
 const EMBEDDED: [&str; 2] = ["packages/sdk/library/astral.lua", "keys/"];
 const VENDORED: &str = "vendor/";
 const IOS_CRATE: &str = "apps/ios";

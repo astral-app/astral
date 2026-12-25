@@ -27,6 +27,7 @@ fn an_edited_file_replaces_the_installed_packs_copy() {
 #[test]
 fn only_files_of_an_installed_pack_can_be_written() {
     let state = support::work("dev-pack-refused");
+
     let status = |folder: &str, id: &str, path: &str| {
         let body = json!({"folder": folder, "id": id, "path": path, "data": "bmV3"});
         put_pack_file(&state, &body).status

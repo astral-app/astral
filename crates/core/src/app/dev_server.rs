@@ -18,6 +18,7 @@ const PORT: u16 = 9324;
 const RELISTEN_DELAY: Duration = Duration::from_millis(500);
 const MAX_ASSET_BYTES: usize = 384 << 10;
 const ASSET_EXTENSIONS: [&str; 7] = ["mp3", "m4a", "wav", "caf", "aac", "png", "webp"];
+
 const PACK_FOLDERS: [&str; 5] = [
     "bundles",
     "emoji-packs",
@@ -25,6 +26,7 @@ const PACK_FOLDERS: [&str; 5] = [
     "icon-packs",
     "sound-packs",
 ];
+
 const MAX_LOG: usize = 500;
 const MAX_REQUEST: usize = 512 << 10;
 const PAIRING_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
