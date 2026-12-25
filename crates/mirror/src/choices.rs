@@ -1,5 +1,6 @@
 use serde_json::Value;
 
+use crate::bots::submit;
 use crate::clock::Clock;
 use crate::compose::{Composer, all, children, named, of_kind, prop};
 use crate::ink;
@@ -66,7 +67,14 @@ fn rule(inset: f32) -> Node {
         )
 }
 
-fn row(id: &str, name: &str, spoken: String, icon: &str, chosen: Option<bool>) -> Node {
+fn row(
+    id: &str,
+    name: &str,
+    detail: &str,
+    spoken: String,
+    icon: &str,
+    chosen: Option<bool>,
+) -> Node {
     let mut line = node("view")
         .set("direction", "row")
         .set("padding", [12.0, 12.0, 12.0, 12.0])
@@ -99,7 +107,11 @@ fn row(id: &str, name: &str, spoken: String, icon: &str, chosen: Option<bool>) -
             .set("direction", "column")
             .set("flex", 1.0)
             .set("align", "stretch")
-            .with(label(name.to_owned(), 16.0, 500, 20.0, ink::PRIMARY)),
+            .with(label(name.to_owned(), 16.0, 500, 20.0, ink::PRIMARY))
+            .maybe(
+                (!detail.is_empty())
+                    .then(|| label(detail.to_owned(), 14.0, 400, 18.0, ink::SUBTLE)),
+            ),
     );
 
     if let Some(on) = chosen {
@@ -131,7 +143,10 @@ fn row(id: &str, name: &str, spoken: String, icon: &str, chosen: Option<bool>) -
     }
 }
 
-fn rows(options: &[ChoiceOption], chosen: &str) -> Vec<Node> {
+fn rows(choice: &Choice) -> Vec<Node> {
+    let Choice {
+        options, chosen, ..
+    } = choice;
     let mut shown = Vec::new();
 
     for (place, option) in options.iter().enumerate() {
@@ -146,11 +161,14 @@ fn rows(options: &[ChoiceOption], chosen: &str) -> Vec<Node> {
         shown.push(row(
             &option.id,
             &option.name,
+            &option.detail,
             format!("{}, ", option.name),
             &option.icon,
-            Some(option.id == chosen),
+            Some(option.id == *chosen || choice.picked.contains(&option.id)),
         ));
     }
+
+    shown.extend(choice.submits.map(submit));
 
     shown
 }
@@ -211,7 +229,7 @@ impl Composer<'_> {
             Some(group),
             &[("accessibilityLabel", choice.title.clone().into())],
         );
-        self.fill(group, Vec::new(), &rows(&choice.options, &choice.chosen));
+        self.fill(group, Vec::new(), &rows(choice));
     }
 
     fn answer(&mut self, control: &str, shown: &str) {

@@ -7,7 +7,6 @@ use crate::choices::{CHOICE, SHORT_CHOICE};
 const CONTROL: u64 = 3;
 const FORM: u64 = 5;
 const BUTTON: u64 = 2;
-const TEXT_MENU: u64 = 3;
 const FEW_OPTIONS: usize = 4;
 const LONG: u64 = 2;
 const LONGEST: i32 = 4000;
@@ -17,7 +16,28 @@ const LONGEST: i32 = 4000;
 pub struct AskedMenu {
     message: String,
     control: String,
+    kind: u64,
+    least: usize,
+    most: usize,
     choice: Choice,
+}
+
+impl AskedMenu {
+    fn takes_several(&self) -> bool {
+        self.most != 1
+    }
+
+    fn pick(&mut self, option: &str) {
+        let picked = &mut self.choice.picked;
+
+        if picked.iter().any(|known| known == option) {
+            picked.retain(|known| known != option);
+        } else if picked.len() < self.most {
+            picked.push(option.to_owned());
+        }
+
+        self.choice.submits = Some(picked.len() >= self.least);
+    }
 }
 
 fn field_of(field: &Value) -> FormField {
@@ -44,7 +64,7 @@ impl Simulator {
 
     fn shown_controls(&self, message: &str) -> Vec<ControlRow> {
         self.message_anywhere(message)
-            .map(|Message { controls, .. }| controls)
+            .map(|message: Message| message.controls())
             .unwrap_or_default()
     }
 
@@ -53,7 +73,7 @@ impl Simulator {
         let menu = rows
             .iter()
             .filter_map(|row| row.menu.as_ref())
-            .find(|menu| menu.id == control);
+            .find(|menu| menu.id == control && !menu.disabled);
 
         if let Some(menu) = menu {
             let page = if menu.options.len() > FEW_OPTIONS {
@@ -64,9 +84,14 @@ impl Simulator {
             self.bot_menu = Some(AskedMenu {
                 message: message.to_owned(),
                 control: control.to_owned(),
+                kind: menu.kind,
+                least: menu.least,
+                most: menu.most,
                 choice: Choice {
                     title: menu.placeholder.clone(),
                     options: menu.options.clone(),
+                    picked: menu.picked.clone(),
+                    submits: (menu.most != 1).then(|| menu.picked.len() >= menu.least),
                     ..Choice::default()
                 },
             });
@@ -117,13 +142,8 @@ impl Simulator {
 
     /// Hears what was picked in a bot's menu or form, and answers whether one was open.
     pub(super) fn answer_bot(&mut self, picked: &str) -> bool {
-        if let Some(menu) = self.bot_menu.take() {
-            self.back();
-            self.interact(
-                CONTROL,
-                &menu.message,
-                &json!({ "component_type": TEXT_MENU, "custom_id": menu.control, "values": [picked] }),
-            );
+        if let Some(menu) = self.bot_menu.clone() {
+            self.answer_menu(menu, picked);
 
             return true;
         }
@@ -137,6 +157,29 @@ impl Simulator {
         }
 
         true
+    }
+
+    fn answer_menu(&mut self, mut menu: AskedMenu, picked: &str) {
+        let values = if !menu.takes_several() {
+            vec![picked.to_owned()]
+        } else if picked != SUBMIT {
+            menu.pick(picked);
+            self.bot_menu = Some(menu);
+            self.stale = true;
+            return;
+        } else if menu.choice.submits == Some(true) {
+            menu.choice.picked
+        } else {
+            return;
+        };
+
+        self.bot_menu = None;
+        self.back();
+        self.interact(
+            CONTROL,
+            &menu.message,
+            &json!({ "component_type": menu.kind, "custom_id": menu.control, "values": values }),
+        );
     }
 
     fn submit_bot_form(&mut self) {

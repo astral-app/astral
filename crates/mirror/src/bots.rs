@@ -2,7 +2,7 @@ use crate::compose::{Composer, all, of_kind, prop};
 use crate::ink;
 use crate::message::picture;
 use crate::node::{Node, Prop, node};
-use crate::snapshot::{BotForm, BotMenu, Button, FormField, Message};
+use crate::snapshot::{BotForm, BotMenu, Button, ControlRow, FormField};
 use crate::text::label;
 
 pub const CONTROL: &str = "message.component:";
@@ -33,7 +33,7 @@ fn control_id(message: &str, control: &str) -> String {
     format!("{CONTROL}{message}:{control}")
 }
 
-fn button(message: &str, shown: &Button) -> Node {
+pub fn button(message: &str, shown: &Button) -> Node {
     let drawn = node("view")
         .set("direction", "row")
         .set("align", "center")
@@ -46,7 +46,11 @@ fn button(message: &str, shown: &Button) -> Node {
         .set("role", "button")
         .set("accessibilityLabel", shown.label.clone())
         .set("accessibilityId", control_id(message, &shown.id))
-        .with(label(shown.label.clone(), 14.0, 600, 18.0, ink::WHITE))
+        .maybe((!shown.icon.is_empty()).then(|| picture(&shown.icon, 16.0, 16.0, 0.0)))
+        .maybe(
+            (!shown.label.is_empty())
+                .then(|| label(shown.label.clone(), 14.0, 600, 18.0, ink::WHITE)),
+        )
         .maybe(shown.url.as_ref().map(|_| {
             picture("res://ic_mana_window_launch", 16.0, 16.0, 0.0).set("tint", ink::WHITE)
         }));
@@ -58,8 +62,26 @@ fn button(message: &str, shown: &Button) -> Node {
     }
 }
 
+fn picked_names(shown: &BotMenu) -> Option<String> {
+    let names: Vec<&str> = shown
+        .options
+        .iter()
+        .filter(|option| shown.picked.contains(&option.id))
+        .map(|option| option.name.as_str())
+        .collect();
+
+    (!names.is_empty()).then(|| names.join(", "))
+}
+
 fn menu(message: &str, shown: &BotMenu) -> Node {
-    node("view")
+    let picked = picked_names(shown);
+    let color = if picked.is_some() {
+        ink::NORMAL
+    } else {
+        ink::MUTED
+    };
+    let words = picked.unwrap_or_else(|| shown.placeholder.clone());
+    let drawn = node("view")
         .set("direction", "row")
         .set("align", "center")
         .set("padding", [12.0, 0.0, 12.0, 0.0])
@@ -72,27 +94,32 @@ fn menu(message: &str, shown: &BotMenu) -> Node {
         .set("role", "button")
         .set("accessibilityLabel", shown.placeholder.clone())
         .set("accessibilityId", control_id(message, &shown.id))
-        .on(&["press"])
-        .with(label(shown.placeholder.clone(), 16.0, 400, 20.0, ink::MUTED).set("flex", 1.0))
-        .with(picture("res://ic_mana_chevron_small_down", 20.0, 20.0, 0.0).set("tint", ink::SUBTLE))
+        .with(
+            label(words, 16.0, 400, 20.0, color)
+                .set("flex", 1.0)
+                .set("maxLines", 1),
+        )
+        .with(
+            picture("res://ic_mana_chevron_small_down", 20.0, 20.0, 0.0).set("tint", ink::SUBTLE),
+        );
+
+    if shown.disabled {
+        drawn.set("opacity", 0.5)
+    } else {
+        drawn.on(&["press"])
+    }
 }
 
-pub fn controls(message: &Message) -> Vec<Node> {
-    message
-        .controls
-        .iter()
-        .map(|row| {
-            let buttons = row.buttons.iter().map(|shown| button(&message.id, shown));
+pub fn control_row(message: &str, row: &ControlRow) -> Node {
+    let buttons = row.buttons.iter().map(|shown| button(message, shown));
 
-            node("flow")
-                .set("direction", "row")
-                .set("gap", 8.0)
-                .set("padding", [0.0, 4.0, 0.0, 0.0])
-                .set("width", "fill")
-                .all(buttons)
-                .maybe(row.menu.as_ref().map(|shown| menu(&message.id, shown)))
-        })
-        .collect()
+    node("flow")
+        .set("direction", "row")
+        .set("gap", 8.0)
+        .set("padding", [0.0, 4.0, 0.0, 0.0])
+        .set("width", "fill")
+        .all(buttons)
+        .maybe(row.menu.as_ref().map(|shown| menu(message, shown)))
 }
 
 pub fn whisper(message: &str) -> Node {
@@ -173,7 +200,7 @@ fn field(shown: &FormField) -> Node {
         )
 }
 
-fn submit(form: &BotForm) -> Node {
+pub fn submit(is_ready: bool) -> Node {
     let button = node("view")
         .set("direction", "row")
         .set("align", "center")
@@ -188,7 +215,7 @@ fn submit(form: &BotForm) -> Node {
         .set("accessibilityId", SUBMIT)
         .with(label("Submit", 16.0, 600, 20.0, ink::WHITE));
 
-    if form.is_complete() {
+    if is_ready {
         button.on(&["press"])
     } else {
         button.set("opacity", 0.5)
@@ -229,7 +256,7 @@ impl Composer<'_> {
             .fields
             .iter()
             .map(field)
-            .chain([submit(&form)])
+            .chain([submit(form.is_complete())])
             .collect();
         self.fill(group, Vec::new(), &rows);
     }

@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::mirrored::{CHANNEL_MENU, MENTION_MENU, PERSON_MENU, ROLE_MENU};
 use crate::rest::{Answer, public, unknown};
 use crate::state::{World, text};
 
@@ -17,6 +18,8 @@ pub(crate) const EPHEMERAL: u64 = 1 << 6;
 pub(crate) const THINKING: u64 = 1 << 7;
 const FAILS_AFTER_MS: i64 = 3000;
 const NO_ANSWER: u64 = 1;
+const BUILT: u64 = 1 << 15;
+const ROW: u64 = 1;
 
 #[derive(Deserialize)]
 struct Cast {
@@ -118,6 +121,22 @@ pub(crate) fn command_index() -> Value {
     json!({ "applications": applications, "application_commands": commands, "version": "1" })
 }
 
+fn picked(data: &Value, value: &str) -> String {
+    let is_role = data["resolved"]["roles"][value].is_object();
+
+    match data["component_type"].as_u64() {
+        Some(ROLE_MENU) => format!("<@&{value}>"),
+        Some(MENTION_MENU) if is_role => format!("<@&{value}>"),
+        Some(PERSON_MENU | MENTION_MENU) => format!("<@{value}>"),
+        Some(CHANNEL_MENU) => format!("<#{value}>"),
+        _ => value.to_owned(),
+    }
+}
+
+fn is_built(components: &[Value]) -> bool {
+    components.iter().any(|part| part["type"] != ROW)
+}
+
 fn given(body: &Value) -> BTreeMap<String, String> {
     let shown = |value: &Value| {
         value
@@ -137,7 +156,10 @@ fn given(body: &Value) -> BTreeMap<String, String> {
         .collect();
 
     if let Some(values) = body["data"]["values"].as_array() {
-        let values: Vec<String> = values.iter().map(shown).collect();
+        let values: Vec<String> = values
+            .iter()
+            .map(|value| picked(&body["data"], &shown(value)))
+            .collect();
         given.insert("values".to_owned(), values.join(", "));
     }
 
@@ -160,6 +182,9 @@ impl World {
             .iter()
             .find(|bot| body["application_id"] == bot.id.as_str())
             .ok_or_else(|| unknown(10002, "Application"))?;
+        let mut body = body.clone();
+        self.resolve_roles(&mut body);
+        let body = &body;
         let asked = &body["data"];
         let control = || bot.controls.get(text(asked, "custom_id"));
         let command = bot
@@ -203,6 +228,26 @@ impl World {
         Ok(Value::Null)
     }
 
+    fn resolve_roles(&self, body: &mut Value) {
+        let guild = self.guild_of(text(body, "channel_id")).unwrap_or_default();
+        let picked = body["data"]["values"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let roles: Map<String, Value> = self
+            .guilds
+            .get(&guild)
+            .into_iter()
+            .flat_map(|guild| &guild.roles)
+            .filter(|(id, _)| picked.iter().any(|value| value == id.as_str()))
+            .map(|(id, role)| (id.clone(), role.clone()))
+            .collect();
+
+        if !roles.is_empty() {
+            body["data"]["resolved"] = json!({ "roles": roles });
+        }
+    }
+
     fn reply_as(
         &mut self,
         bot: &Bot,
@@ -233,7 +278,12 @@ impl World {
         self.users
             .entry(bot.id.clone())
             .or_insert_with(|| account(bot));
-        let flags = if reply.ephemeral { EPHEMERAL } else { 0 };
+        let built = if is_built(&reply.components) {
+            BUILT
+        } else {
+            0
+        };
+        let flags = built | if reply.ephemeral { EPHEMERAL } else { 0 };
         let is_thinking = reply.thinking_ms > 0;
         let mut message = self.compose(channel, &bot.id, "");
         let me = self.users.get(&self.me).cloned().unwrap_or_default();

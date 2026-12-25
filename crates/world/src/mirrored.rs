@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use astral_mirror::{
-    BotMenu, Button, Channel, ChoiceOption, ControlRow, Direct, Embed, EmbedField, File, Friend,
-    Group, ME, Message, Notice, Person, Picture, Reaction, Reply, Role, SERVER_ID, Server,
-    ServerTag, Snapshot, Sticker, Tag, Thread, Unsent, Used, Voice,
+    Beside, BotContainer, BotMenu, BotPart, BotSection, Button, Channel, ChoiceOption, ControlRow,
+    Direct, Divider, Embed, EmbedField, File, Friend, Group, ME, MediaItem, Message, Notice,
+    Person, Picture, Reaction, Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag,
+    Thread, Unsent, Used, Voice, avatar_uri, channel_icon, emoji_picture,
 };
 
 use astral_base::base64::decode_base64;
@@ -31,6 +32,20 @@ const REPLY: u64 = 19;
 const ACTION_ROW: u64 = 1;
 const BUTTON: u64 = 2;
 const TEXT_MENU: u64 = 3;
+pub(crate) const PERSON_MENU: u64 = 5;
+pub(crate) const ROLE_MENU: u64 = 6;
+pub(crate) const MENTION_MENU: u64 = 7;
+pub(crate) const CHANNEL_MENU: u64 = 8;
+const SECTION: u64 = 9;
+const WORDS: u64 = 10;
+const THUMBNAIL: u64 = 11;
+const GALLERY: u64 = 12;
+const FILE: u64 = 13;
+const SEPARATOR: u64 = 14;
+const CONTAINER: u64 = 17;
+const LARGE: u64 = 2;
+const UNKNOWN_SIDE: u32 = 300;
+const ROLE_ICON: &str = "res://ic_mana_shield_user";
 pub(crate) const PIN_NOTICE: u64 = 6;
 pub(crate) const THREAD_NOTICE: u64 = 18;
 pub(crate) const THREAD_STARTER: u64 = 21;
@@ -219,6 +234,27 @@ pub(crate) fn has_flag(message: &Value, flag: u64) -> bool {
     message["flags"].as_u64().unwrap_or_default() & flag != 0
 }
 
+fn icon_of(emoji: &Value) -> String {
+    let name = text(emoji, "name");
+
+    match emoji["id"].as_str() {
+        Some(id) => format!("{TAG_PICTURES}{id}{TAG_PICTURE_SIZE}"),
+        None if name.is_empty() => String::new(),
+        None => emoji_picture(name),
+    }
+}
+
+fn number_of(part: &Value, name: &str, otherwise: usize) -> usize {
+    part[name]
+        .as_u64()
+        .and_then(|number| usize::try_from(number).ok())
+        .unwrap_or(otherwise)
+}
+
+fn listed(part: &Value) -> impl Iterator<Item = &Value> {
+    part["components"].as_array().into_iter().flatten()
+}
+
 fn button_of(part: &Value) -> Button {
     Button {
         id: text(part, "custom_id").to_owned(),
@@ -228,50 +264,210 @@ fn button_of(part: &Value) -> Button {
             .and_then(|style| u8::try_from(style).ok())
             .unwrap_or_default(),
         url: part["url"].as_str().map(str::to_owned),
+        icon: icon_of(&part["emoji"]),
         disabled: part["disabled"] == true,
     }
 }
 
-fn menu_of(part: &Value) -> BotMenu {
-    BotMenu {
-        id: text(part, "custom_id").to_owned(),
-        placeholder: part["placeholder"]
-            .as_str()
-            .unwrap_or("Make a selection")
-            .to_owned(),
-        options: part["options"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|option| ChoiceOption {
-                id: text(option, "value").to_owned(),
-                name: text(option, "label").to_owned(),
-                icon: String::new(),
-            })
-            .collect(),
+fn written_option(option: &Value) -> ChoiceOption {
+    ChoiceOption {
+        id: text(option, "value").to_owned(),
+        name: text(option, "label").to_owned(),
+        icon: icon_of(&option["emoji"]),
+        detail: text(option, "description").to_owned(),
     }
 }
 
-fn controls_of(message: &Value) -> Vec<ControlRow> {
-    let parts = |row: &Value| row["components"].as_array().cloned().unwrap_or_default();
+fn media_of(item: &Value) -> Option<MediaItem> {
+    let media = &item["media"];
+    let shown = picture_of(media)?;
+    let side = |side: u32| if side == 0 { UNKNOWN_SIDE } else { side };
 
-    message["components"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|row| row["type"] == ACTION_ROW)
-        .map(|row| ControlRow {
-            buttons: parts(row)
-                .iter()
-                .filter(|part| part["type"] == BUTTON)
-                .map(button_of)
+    Some(MediaItem {
+        is_video: text(media, "content_type").starts_with("video/"),
+        picture: Picture {
+            width: side(shown.width),
+            height: side(shown.height),
+            described: !text(item, "description").is_empty(),
+            spoiler: item["spoiler"] == true,
+            ..shown
+        },
+    })
+}
+
+fn beside_of(part: &Value) -> Option<Beside> {
+    match part["type"].as_u64()? {
+        BUTTON => Some(Beside::Button(button_of(part))),
+        THUMBNAIL => media_of(part).map(|item| Beside::Picture(item.picture)),
+        _ => None,
+    }
+}
+
+fn section_of(part: &Value) -> BotSection {
+    BotSection {
+        texts: listed(part)
+            .map(|line| text(line, "content").to_owned())
+            .collect(),
+        beside: beside_of(&part["accessory"]),
+    }
+}
+
+fn file_of(part: &Value) -> File {
+    let named = text(&part["file"], "url")
+        .split('?')
+        .next()
+        .and_then(|url| url.rsplit('/').next())
+        .unwrap_or_default();
+
+    File {
+        name: part["name"].as_str().unwrap_or(named).to_owned(),
+        bytes: part["size"].as_u64().unwrap_or_default(),
+    }
+}
+
+impl World {
+    fn person_options(&self, guild: &str) -> Vec<ChoiceOption> {
+        let members = self
+            .guilds
+            .get(guild)
+            .into_iter()
+            .flat_map(|guild| guild.members.keys());
+
+        members
+            .map(|id| {
+                let person = self.person(id);
+
+                ChoiceOption {
+                    id: id.clone(),
+                    icon: avatar_uri(&person).to_owned(),
+                    name: person.name,
+                    detail: person.username,
+                }
+            })
+            .collect()
+    }
+
+    fn role_options(&self, guild: &str) -> Vec<ChoiceOption> {
+        let roles = self
+            .guilds
+            .get(guild)
+            .into_iter()
+            .flat_map(|guild| &guild.roles);
+
+        roles
+            .filter(|(id, _)| *id != guild)
+            .map(|(id, role)| ChoiceOption {
+                id: id.clone(),
+                name: text(role, "name").to_owned(),
+                icon: ROLE_ICON.to_owned(),
+                detail: String::new(),
+            })
+            .collect()
+    }
+
+    fn channel_options(&self, guild: &str, kinds: &Value) -> Vec<ChoiceOption> {
+        let is_offered = |kind: &Value| {
+            kinds
+                .as_array()
+                .is_none_or(|kinds| kinds.is_empty() || kinds.contains(kind))
+        };
+
+        self.channels
+            .values()
+            .filter(|channel| channel["guild_id"] == guild && is_offered(&channel["type"]))
+            .map(|channel| {
+                let shown = self.shown_channel(channel);
+
+                ChoiceOption {
+                    id: shown.id.clone(),
+                    icon: format!("res://{}", channel_icon(&shown)),
+                    name: shown.name,
+                    detail: String::new(),
+                }
+            })
+            .collect()
+    }
+
+    fn menu_of(&self, part: &Value, guild: &str) -> Option<BotMenu> {
+        let kind = part["type"].as_u64()?;
+        let options = match kind {
+            TEXT_MENU => part["options"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(written_option)
                 .collect(),
-            menu: parts(row)
-                .iter()
-                .find(|part| part["type"] == TEXT_MENU)
-                .map(menu_of),
+            PERSON_MENU => self.person_options(guild),
+            ROLE_MENU => self.role_options(guild),
+            MENTION_MENU => [self.person_options(guild), self.role_options(guild)].concat(),
+            CHANNEL_MENU => self.channel_options(guild, &part["channel_types"]),
+            _ => return None,
+        };
+        let written = part["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|option| option["default"] == true)
+            .map(|option| text(option, "value").to_owned());
+        let named = part["default_values"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|picked| text(picked, "id").to_owned());
+
+        Some(BotMenu {
+            id: text(part, "custom_id").to_owned(),
+            kind,
+            placeholder: part["placeholder"]
+                .as_str()
+                .unwrap_or("Make a selection")
+                .to_owned(),
+            picked: written.chain(named).collect(),
+            least: number_of(part, "min_values", 1),
+            most: number_of(part, "max_values", 1),
+            disabled: part["disabled"] == true,
+            options,
         })
-        .collect()
+    }
+
+    fn part_of(&self, part: &Value, guild: &str) -> Option<BotPart> {
+        Some(match part["type"].as_u64()? {
+            ACTION_ROW => BotPart::Controls(ControlRow {
+                buttons: listed(part)
+                    .filter(|part| part["type"] == BUTTON)
+                    .map(button_of)
+                    .collect(),
+                menu: listed(part).find_map(|part| self.menu_of(part, guild)),
+            }),
+            SECTION => BotPart::Section(section_of(part)),
+            WORDS => BotPart::Words(text(part, "content").to_owned()),
+            GALLERY => BotPart::Pictures(
+                part["items"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(media_of)
+                    .collect(),
+            ),
+            FILE => BotPart::File(file_of(part)),
+            SEPARATOR => BotPart::Divider(Divider {
+                is_drawn: part["divider"] != false,
+                is_large: part["spacing"] == LARGE,
+            }),
+            CONTAINER => BotPart::Container(BotContainer {
+                color: part["accent_color"].as_u64().and_then(color_text),
+                is_spoiler: part["spoiler"] == true,
+                parts: self.parts_of(part, guild),
+            }),
+            _ => return None,
+        })
+    }
+
+    fn parts_of(&self, holder: &Value, guild: &str) -> Vec<BotPart> {
+        listed(holder)
+            .filter_map(|part| self.part_of(part, guild))
+            .collect()
+    }
 }
 
 fn unsent_of(message: &Value) -> Option<Unsent> {
@@ -882,7 +1078,12 @@ impl World {
             thinking: has_flag(message, THINKING),
             whispered: has_flag(message, EPHEMERAL),
             used: self.used(message),
-            controls: controls_of(message),
+            parts: self.parts_of(
+                message,
+                &self
+                    .guild_of(text(message, "channel_id"))
+                    .unwrap_or_default(),
+            ),
             author: self.shown_as(text(&message["author"], "id")),
             edited: message["edited_timestamp"].is_string(),
             joined: message["type"] == JOINED,
