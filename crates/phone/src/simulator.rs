@@ -4,8 +4,8 @@ mod connection;
 mod listening;
 mod moment;
 mod paging;
-mod pushes;
 mod polling;
+mod pushes;
 mod reading;
 mod viewing;
 

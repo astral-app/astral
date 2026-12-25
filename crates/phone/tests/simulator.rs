@@ -2869,6 +2869,30 @@ fn a_friend_is_called_from_a_direct_message() {
 }
 
 #[test]
+fn a_call_rings_through_a_notification_while_the_phone_is_locked() {
+    let mut run = start(None, "usual");
+    let sent = |run: &mut Run, kind: &str| {
+        std::mem::take(&mut run.effects)
+            .into_iter()
+            .find(|effect| effect["kind"] == kind)
+    };
+    run.simulator.announce("app.background");
+    run.simulator
+        .act_as(&json!({ "user": JUNIPER, "kind": "ring" }))
+        .expect("an act");
+    run.tick();
+    let shown = sent(&mut run, "notification").expect("a notification");
+    assert_eq!(shown["title"], "Juniper");
+    assert_eq!(shown["payload"]["body"], "Incoming Call\u{2026}");
+
+    run.simulator.announce("app.foreground");
+    run.tap("call.decline");
+    pass(&mut run, 500);
+    let taken = sent(&mut run, "dismissNotifications").expect("no notification");
+    assert_eq!(taken["spec"]["group"], shown["payload"]["group"]);
+}
+
+#[test]
 fn a_ringing_friend_is_answered_or_declined() {
     let mut run = start(None, "usual");
 
