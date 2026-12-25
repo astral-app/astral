@@ -1,4 +1,5 @@
 import type { Offset } from './gpu-painter';
+import { cancelFrame, requestFrame } from './phone-window';
 
 type Glide = { target: Offset; placed: Offset };
 
@@ -69,7 +70,7 @@ export function createWheelGlide() {
 			}
 		}
 
-		frame = glides.size > 0 ? requestAnimationFrame(step) : 0;
+		frame = glides.size > 0 ? requestFrame(step) : 0;
 		last = frame ? last : undefined;
 	}
 
@@ -91,11 +92,11 @@ export function createWheelGlide() {
 				within(top + moveY, element.scrollHeight, element.clientHeight),
 			],
 		});
-		frame ||= requestAnimationFrame(step);
+		frame ||= requestFrame(step);
 	}
 
 	function stop() {
-		cancelAnimationFrame(frame);
+		cancelFrame(frame);
 		frame = 0;
 		last = undefined;
 		glides.clear();

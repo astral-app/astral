@@ -3,6 +3,7 @@ import type { JsonValue } from '~/json';
 
 import { cell } from '~/studio/cell';
 import { keepPhoneFile } from '~/studio/sim/phone-files';
+import { cancelFrame, requestFrame } from '~/studio/sim/phone-window';
 
 import { compiledEngine } from './compiled-engine';
 import type {
@@ -147,7 +148,7 @@ export class SimulatedPhone {
 		this.worker = undefined;
 
 		if (this.painting !== undefined) {
-			cancelAnimationFrame(this.painting);
+			cancelFrame(this.painting);
 			this.painting = undefined;
 		}
 
@@ -306,7 +307,7 @@ export class SimulatedPhone {
 	}
 
 	private paintFrom(worker: Worker, mailbox: FrameMailbox, seen: number) {
-		this.painting = requestAnimationFrame(() => {
+		this.painting = requestFrame(() => {
 			if (worker !== this.worker) {
 				return;
 			}

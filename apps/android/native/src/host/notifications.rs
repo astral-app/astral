@@ -1,14 +1,15 @@
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, LazyLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use astral_core::app;
-use jni::Env;
+use astral_core::app::held_replies;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
+use jni::{Env, JavaVM};
 use serde_json::Value;
 
 use crate::runtime::bridge::log;
+use crate::runtime::java::GlobalRef;
 use crate::{host::content, host::intents, host::scheduled_notifications, runtime::java};
 
 const CHANNEL: &str = "astral";
@@ -25,6 +26,7 @@ const EXTRA_CHANNEL: &str = "astral_channel";
 const EXTRA_MESSAGE: &str = "astral_message";
 const DISCORD_SYMBOL: &str = "drawable/ic_notification_24dp";
 const IDS_PER_SECOND: u128 = 10;
+const LONGEST_BROADCAST: Duration = Duration::from_secs(8);
 
 static NEXT_ID: LazyLock<AtomicI32> = LazyLock::new(|| AtomicI32::new(first_id()));
 static RECEIVING: AtomicBool = AtomicBool::new(false);
@@ -85,7 +87,75 @@ fn reply_text(env: &mut Env, intent: &JObject) -> Result<String> {
     java::text(env, &text)
 }
 
-fn received(env: &mut Env, context: &JObject, intent: &JObject) -> Result<()> {
+fn held_broadcast(env: &mut Env, receiver: &JObject) -> Result<Option<(JavaVM, GlobalRef)>> {
+    if receiver.is_null() {
+        return Ok(None);
+    }
+
+    let pending = env
+        .call_method(
+            receiver,
+            jni::jni_str!("goAsync"),
+            jni::jni_sig!("()Landroid/content/BroadcastReceiver$PendingResult;"),
+            &[],
+        )?
+        .l()?;
+
+    if pending.is_null() {
+        return Ok(None);
+    }
+
+    Ok(Some((env.get_java_vm()?, java::keep(env, &pending)?)))
+}
+
+fn finish_broadcast(vm: &JavaVM, pending: &GlobalRef) {
+    let finished = java::attached(vm, |env| {
+        let finished = env
+            .call_method(
+                pending.as_obj(),
+                jni::jni_str!("finish"),
+                jni::jni_sig!("()V"),
+                &[],
+            )
+            .map(|_| ());
+        java::log_failure(env, "finish a notification reply", finished);
+    });
+
+    if let Err(error) = finished {
+        log(&format!("Failed to finish a notification reply: {error}"));
+    }
+}
+
+fn action_of(env: &mut Env, intent: &JObject) -> Result<String> {
+    let action = env
+        .call_method(
+            intent,
+            jni::jni_str!("getAction"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
+        .l()?;
+
+    java::text(env, &action)
+}
+
+pub(super) fn replied(
+    env: &mut Env,
+    receiver: &JObject,
+    context: &JObject,
+    intent: &JObject,
+) -> Result<bool> {
+    if intent.is_null() || action_of(env, intent)? != REPLY_ACTION {
+        return Ok(false);
+    }
+
+    let delivered = received(env, receiver, context, intent);
+    java::log_failure(env, "deliver a notification reply", delivered);
+
+    Ok(true)
+}
+
+fn received(env: &mut Env, receiver: &JObject, context: &JObject, intent: &JObject) -> Result<()> {
     let text = reply_text(env, intent)?;
     let id = intents::int_extra(env, intent, EXTRA_ID)?;
     let manager = manager(env, context)?;
@@ -106,7 +176,19 @@ fn received(env: &mut Env, context: &JObject, intent: &JObject) -> Result<()> {
     let plugin = intents::text_extra(env, intent, EXTRA_PLUGIN)?;
     let channel = intents::text_extra(env, intent, EXTRA_CHANNEL)?;
     let message = intents::text_extra(env, intent, EXTRA_MESSAGE)?;
-    app::notification_reply(plugin, channel, message, text);
+    let pending = held_broadcast(env, receiver)?;
+    held_replies::receive(
+        plugin,
+        channel,
+        message,
+        text,
+        LONGEST_BROADCAST,
+        move || {
+            if let Some((vm, pending)) = pending {
+                finish_broadcast(&vm, &pending);
+            }
+        },
+    );
 
     Ok(())
 }
@@ -122,7 +204,7 @@ fn register_receiver(env: &mut Env, context: &JObject) -> Result<()> {
         Arc::new(|env, invocation| {
             let context = java::element(env, &invocation.arguments, 0)?;
             let intent = java::element(env, &invocation.arguments, 1)?;
-            let delivered = received(env, &context, &intent);
+            let delivered = received(env, &JObject::null(), &context, &intent);
             java::log_failure(env, "deliver a notification reply", delivered);
             Ok(JObject::null())
         }),
@@ -235,11 +317,16 @@ fn attach_reply(
     id: i32,
     reply: &Value,
 ) -> Result<()> {
-    register_receiver(env, context)?;
     let field = |name: &str| reply[name].as_str().unwrap_or_default().to_owned();
     let intent = intents::new(env, REPLY_ACTION)?;
     let package = intents::package_name(env, context)?;
     intents::set_package(env, &intent, &package)?;
+
+    match scheduled_notifications::receiver(env)? {
+        Some(receiver) => intents::set_class(env, &intent, &package, receiver)?,
+        None => register_receiver(env, context)?,
+    }
+
     intents::put_int(env, &intent, EXTRA_ID, id)?;
     intents::put_text(env, &intent, EXTRA_PLUGIN, &field("plugin"))?;
     intents::put_text(env, &intent, EXTRA_CHANNEL, &field("channel_id"))?;
