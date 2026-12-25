@@ -4,7 +4,6 @@ local Pill, Shape = astral.Pill, astral.Shape
 local MINUTE_MS = 60000
 local MINUTES_PER_HOUR, MINUTES_PER_DAY = 60, 1440
 local SECONDS_PER_DAY = 86400
-local TICK_MS = 30000
 
 local fn days_from_civil(year, month, day)
 	year = month <= 2 and year - 1 or year
@@ -35,8 +34,8 @@ local fn parse_iso_ms(text)
 	return seconds * 1000 + tonumber(fraction:sub(1, 3) .. string.rep("0", 3 - math.min(#fraction, 3)))
 end
 
-local fn format_remaining(deadline, now)
-	local total = math.max(1, math.ceil((deadline - now) / MINUTE_MS))
+local fn format_remaining(left)
+	local total = math.max(1, math.ceil(left / MINUTE_MS))
 	local days = total // MINUTES_PER_DAY
 	local hours = (total % MINUTES_PER_DAY) // MINUTES_PER_HOUR
 	local minutes = total % MINUTES_PER_HOUR
@@ -49,37 +48,36 @@ local fn format_remaining(deadline, now)
 	return string.format("%dm", minutes)
 end
 
-local ticking
+local waiting = {}
 
-local fn keep_ticking()
-	if ticking then
+local fn refresh_at_next_minute(user_id, left)
+	if waiting[user_id] then
 		return
 	end
-	ticking = astral.time.every(TICK_MS, fn()
-		astral.ui.refresh()
+	waiting[user_id] = true
+	astral.time.after((left - 1) % MINUTE_MS + 1, fn()
+		waiting[user_id] = nil
+		astral.ui.refresh({ user = user_id })
 	end)
 end
 
-local fn timeout_remaining(node)
+local fn time_left(node)
 	local member = node.user_id and node:member()
 	local deadline = member and parse_iso_ms(member.communication_disabled_until)
-	local now = astral.time.now_ms()
-	if not deadline or deadline <= now then
-		return nil
-	end
-	return format_remaining(deadline, now)
+	local left = deadline and deadline - astral.time.now_ms() or 0
+	return left > 0 and left or nil
 end
 
 astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
-	local remaining = timeout_remaining(node)
-	if not remaining then
+	local left = time_left(node)
+	if not left then
 		return nil
 	end
-	keep_ticking()
-	return Pill("• " .. t("TIMEOUT_REMAINING", { remaining = remaining })):shaped(Shape.Text):on_press("timeout")
+	refresh_at_next_minute(node.user_id, left)
+	return Pill("• " .. t("TIMEOUT_REMAINING", { remaining = format_remaining(left) })):shaped(Shape.Text):on_press("timeout")
 end, fn(node)
-	local remaining = timeout_remaining(node)
-	if remaining then
-		astral.ui.tooltip(t("TIMEOUT_EXPIRES_IN", { remaining = remaining }))
+	local left = time_left(node)
+	if left then
+		astral.ui.tooltip(t("TIMEOUT_EXPIRES_IN", { remaining = format_remaining(left) }))
 	end
 end)

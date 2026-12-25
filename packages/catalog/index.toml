@@ -781,7 +781,7 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.0.15"
+version = "0.0.16"
 min_api_version = "0.2.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
@@ -1588,7 +1588,7 @@ permissions = ["discord.members", "discord.users"]
 [[plugins]]
 id = "astral.reaction-avatars"
 name = "Reaction Avatars"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.2.0"
 description = "Shows the people who reacted beside each message reaction."
 icon = "ReactionIcon"
@@ -1945,7 +1945,7 @@ permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
 [[plugins]]
 id = "astral.show-timeout-duration"
 name = "Show Timeout Duration"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.0.0"
 description = "Shows how much longer a user's timeout will last."
 icon = "TimerIcon"

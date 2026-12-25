@@ -1,6 +1,6 @@
 local decorator
 local now = 1796180000000
-local timers = 0
+local timers, refreshes = {}, {}
 local members = {}
 astral = {
 	i18n = {
@@ -8,16 +8,17 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
-		every = fn()
-			timers += 1
-			return timers
+		after = fn(delay, callback)
+			timers[#timers + 1] = { delay = delay, callback = callback }
 		end,
 	},
 	ui = {
 		decorate = fn(_, func)
 			decorator = func
 		end,
-		refresh = fn() end,
+		refresh = fn(target)
+			refreshes[#refreshes + 1] = target.user
+		end,
 	},
 }
 astral.Shape = { Text = "text" }
@@ -69,13 +70,20 @@ end
 
 assert(decorator(node("1")) == nil)
 members["1"] = { communication_disabled_until = iso(now + 5 * 60000) }
-assert(decorator(node("1")).text == "• 5m timeout remaining" and decorator(node("1")).shape == "text" and timers == 1)
+assert(decorator(node("1")).text == "• 5m timeout remaining" and decorator(node("1")).shape == "text" and #timers == 1)
+assert(timers[1].delay == 60000)
 members["1"] = { communication_disabled_until = iso(now + (26 * 60 + 30) * 60000) }
 assert(decorator(node("1")).text == "• 1d 2h timeout remaining")
 members["1"] = { communication_disabled_until = iso(now + 90 * 60000) }
-assert(decorator(node("1")).text == "• 1h 30m timeout remaining" and timers == 1)
+assert(decorator(node("1")).text == "• 1h 30m timeout remaining" and #timers == 1)
+timers[1].callback()
+assert(#refreshes == 1 and refreshes[1] == "1" and #timers == 1)
+now += 45000
+decorator(node("1"))
+assert(#timers == 2 and timers[2].delay == 15000)
+timers[2].callback()
 members["1"] = { communication_disabled_until = iso(now - 60000) }
-assert(decorator(node("1")) == nil)
+assert(decorator(node("1")) == nil and #timers == 2)
 members["1"] = { communication_disabled_until = "2026-12-02T03:00:00.123+02:00" }
 local expected = 1796173200123
 now = expected - 2 * 60000
