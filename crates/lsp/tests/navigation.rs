@@ -352,7 +352,7 @@ fn completion_knows_the_other_files_of_the_plugin() {
 
     assert_eq!(
         complete("local hosts = require(\"lib.hosts\")\nhosts.", "\nhosts."),
-        ["pick", "other"]
+        ["other", "pick"]
     );
     assert_eq!(
         complete("print(astral.i18n.t(\"", "t(\""),

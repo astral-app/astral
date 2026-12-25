@@ -53,10 +53,11 @@ import { matchesKeyboardEvent } from '@tanstack/solid-hotkeys';
 import type { EarlierRun, LiveLine } from '~/studio/debugging/live-values';
 import type { ApiEntry, Problem } from '~/studio/engine/tools';
 import { KEYS, type Hotkey } from '~/studio/keys';
+import type { PluginFiles } from '~/studio/workspace/plugin-files';
 
 import { EditorMenu } from './context-menu';
 import { intellisense } from './intellisense';
-import { applyFix, isLua, languageServerFeatures } from './language-server';
+import { applyFix, isLua, languageServerFeatures, openBeside } from './language-server';
 import { navigationPanel } from './navigation-panel';
 import { liveValues, setLiveValues } from './live-values';
 import { DECREASE_INDENT, INCREASE_INDENT, pluto } from './language';
@@ -76,6 +77,8 @@ export type CodeEditorProps = {
 	/** Whether it holds Lua, true by default. */
 	lua?: boolean;
 	entries: Map<string, ApiEntry>;
+	/** The plugin's files beside its main.lua, whose types the editor follows. */
+	files?: PluginFiles;
 	problems: Problem[];
 	onInput?: (value: string) => void;
 	/** Takes a change back in the studio's own history, shared with the other editors. */
@@ -568,6 +571,15 @@ export function CodeEditor(props: CodeEditorProps) {
 						y: 'nearest',
 					}),
 				});
+			}
+		},
+	);
+
+	createEffect(
+		() => [view(), { ...props.files }] as const,
+		([current, files]) => {
+			if (current) {
+				openBeside(current, files);
 			}
 		},
 	);

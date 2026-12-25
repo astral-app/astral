@@ -7,7 +7,7 @@ use astral_lint::suggest;
 use regex::Regex;
 
 use crate::analysis::{Analysis, Argument, analyse};
-use crate::workspace::{Files, SETTINGS, lua_files};
+use crate::workspace::{Files, SETTINGS};
 
 const REGISTERS: [&str; 8] = [
     "switch", "choice", "number", "text", "color", "entities", "button", "notice",
@@ -117,7 +117,8 @@ impl Keys {
     }
 
     pub fn of_plugin(root: &Path, files: &Files) -> Self {
-        let sources: Vec<String> = lua_files(root)
+        let sources: Vec<String> = files
+            .lua_files(root)
             .iter()
             .filter_map(|path| files.read(path))
             .collect();

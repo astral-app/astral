@@ -1485,6 +1485,8 @@ impl Parser<'_> {
             "function" | "fn" => self.function_declaration(None),
             "class" => self.class_declaration(None),
             "enum" => self.enum_declaration(None),
+            "record" if self.is_name_on_line(1) => self.record_declaration(),
+            "type" if self.is_name_on_line(1) => self.type_statement(),
             _ if self.is_name() => {
                 self.declared_names("variable_declaration", &mut Kids::default())
             }
@@ -1769,6 +1771,12 @@ impl Parser<'_> {
         } else {
             let name = self.identifier();
             kids.add(name);
+
+            while self.is(".") && self.is_name_at(1) {
+                let dot = self.anonymous();
+                let name = self.identifier();
+                kids.add(dot).add(name);
+            }
         }
 
         self.list_marks(kids);

@@ -32,12 +32,12 @@ use crate::calls::{Caller, Calls};
 use crate::complete::{Around, Kind, Suggestion};
 use crate::framing::{frame, read_message};
 use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
-use crate::infer::{infer, possible_problems};
+use crate::infer::{ReadModule, infer, possible_problems};
 use crate::navigation::{Context, Location, Target, definition, references, renamable, target_at};
 use crate::permissions::manifest_permissions;
 use crate::reach::reach_text;
 use crate::settings_keys::Keys;
-use crate::workspace::{Files, lua_files, path_of, plugin_root, source_texts, uri_of};
+use crate::workspace::{Files, MANIFEST, lua_files, path_of, plugin_root, source_texts, uri_of};
 
 const MAIN_MODULE: &str = "main";
 const FULL_SYNC: u8 = 1;
@@ -311,7 +311,12 @@ fn enum_literals() -> &'static [astral_lint::enums::EnumLiteral] {
     })
 }
 
-pub fn diagnostics(source: &str, entries: &ApiEntries, compile: Compile) -> Vec<Problem> {
+pub fn diagnostics(
+    source: &str,
+    entries: &ApiEntries,
+    compile: Compile,
+    modules: ReadModule,
+) -> Vec<Problem> {
     let error = syntax_error(source, compile);
 
     let mut problems = astral_lint::lint::lint(&LintInput {
@@ -323,7 +328,7 @@ pub fn diagnostics(source: &str, entries: &ApiEntries, compile: Compile) -> Vec<
     });
 
     if error.is_none() {
-        problems.extend(types::type_problems(source));
+        problems.extend(types::type_problems(source, modules));
     }
 
     problems
@@ -621,21 +626,23 @@ impl Server {
     }
 
     fn problems(&self, uri: &str, text: &str) -> Vec<Problem> {
-        let mut problems = diagnostics(text, &self.lint_entries, self.compile);
+        let context = self.context(uri, text);
+        let modules = |module: &str| context.as_ref()?.module_source(module);
+        let mut problems = diagnostics(text, &self.lint_entries, self.compile, &modules);
         let files = Files::new(&self.documents);
-        let keys = path_of(uri).as_deref().and_then(plugin_root).map_or_else(
-            || Keys::collect("", [text]),
-            |root| Keys::of_plugin(&root, &files),
-        );
+        let keys = path_of(uri)
+            .and_then(|path| self.root_of(&path))
+            .map_or_else(
+                || Keys::collect("", [text]),
+                |root| Keys::of_plugin(&root, &files),
+            );
 
         problems.extend(keys.problems(text));
         problems.extend(self.warnings(uri, text));
-        problems.extend(possible_problems(text));
+        problems.extend(possible_problems(text, &modules));
 
-        if let Some(context) = self.context(uri, text) {
-            problems.extend(hot_path::further_problems(text, &|module| {
-                context.module_source(module)
-            }));
+        if context.is_some() {
+            problems.extend(hot_path::further_problems(text, &modules));
         }
 
         problems
@@ -738,7 +745,8 @@ impl Server {
 
         let modules = || {
             root.map_or_else(Vec::new, |root| {
-                lua_files(root)
+                files
+                    .lua_files(root)
                     .iter()
                     .filter_map(|file| module_name(root, file))
                     .collect()
@@ -762,10 +770,15 @@ impl Server {
     }
 
     fn signature_help(&self, params: &Value) -> Value {
-        let Some(help) = self
-            .offset(params)
-            .and_then(|(text, offset)| complete::help(text, offset, &self.entries))
-        else {
+        let Some((text, offset)) = self.offset(params) else {
+            return Value::Null;
+        };
+
+        let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+        let context = self.context(uri, text);
+        let modules = |module: &str| context.as_ref()?.module_source(module);
+
+        let Some(help) = complete::help(text, offset, &self.entries, &modules) else {
             return Value::Null;
         };
 
@@ -821,7 +834,7 @@ impl Server {
         let modules = |module: &str| context.as_ref()?.module_source(module);
 
         let value: Vec<String> = [
-            infer(text)
+            infer(text, &modules)
                 .at(offset)
                 .map(|name| format!("```pluto\n{name}\n```")),
             reach_at(text, offset, &modules).map(|reach| reach_text(&reach)),
@@ -837,9 +850,19 @@ impl Server {
         json!({ "contents": { "kind": "markdown", "value": value.join("\n\n") } })
     }
 
+    /// The folder of the addon that a file is in, which may only be open and not on the disk.
+    fn root_of(&self, path: &Path) -> Option<PathBuf> {
+        plugin_root(path).or_else(|| {
+            path.ancestors()
+                .skip(1)
+                .find(|folder| self.documents.contains_key(&uri_of(&folder.join(MANIFEST))))
+                .map(Path::to_path_buf)
+        })
+    }
+
     fn context<'a>(&'a self, uri: &str, text: &'a str) -> Option<Context<'a>> {
         let path = path_of(uri)?;
-        let root = plugin_root(&path);
+        let root = self.root_of(&path);
 
         Some(Context {
             path,
@@ -1106,12 +1129,14 @@ impl Server {
     }
 
     fn inlay_hint(&self, params: &Value) -> Value {
-        let Some(text) = params["textDocument"]["uri"]
-            .as_str()
-            .and_then(|uri| self.documents.get(uri))
-        else {
+        let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+
+        let Some(text) = self.documents.get(uri) else {
             return json!([]);
         };
+
+        let context = self.context(uri, text);
+        let modules = |module: &str| context.as_ref()?.module_source(module);
 
         let offset = |key: &str| {
             let position = &params["range"][key];
@@ -1130,7 +1155,7 @@ impl Server {
             end: offset("end").unwrap_or(text.len()),
         };
 
-        let items: Vec<Value> = inlay_hints(&analyse(text), &infer(text), &self.signatures, range)
+        let items: Vec<Value> = inlay_hints(&analyse(text), &infer(text, &modules), &self.signatures, range)
             .into_iter()
             .map(|hint| {
                 let (kind, left, right) = match hint.kind {

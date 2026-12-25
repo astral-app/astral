@@ -1,6 +1,7 @@
 import type { CheckReply, CheckRequest } from './check-worker';
 import type { Checked, KnownApi, Marks } from './checking';
 import { compiledEngine } from './compiled-engine';
+import type { PluginFiles } from '~/studio/workspace/plugin-files';
 
 type Waiting = { resolve: (value: Checked | Marks | null) => void; reject: (error: Error) => void };
 
@@ -57,21 +58,24 @@ async function send<T extends Checked | Marks>(body: Body): Promise<T> {
  * @param source The file's text.
  * @param known The API it may use.
  * @param failure Why the last run failed, for a file that compiles.
+ * @param files The plugin's other files.
  * @returns Its problems, warnings and cost.
  */
 export function checkFile(
 	source: string,
 	known: KnownApi,
 	failure: string | null,
+	files: PluginFiles,
 ): Promise<Checked> {
-	return send({ kind: 'check', source, known, failure });
+	return send({ kind: 'check', source, known, failure, files });
 }
 
 /**
  * Reads a file's inline hints and foldable ranges away from the page.
  * @param text The file's text.
+ * @param files The plugin's other files.
  * @returns What the language server answered.
  */
-export function marksOf(text: string): Promise<Marks> {
-	return send({ kind: 'marks', text });
+export function marksOf(text: string, files: PluginFiles): Promise<Marks> {
+	return send({ kind: 'marks', text, files });
 }

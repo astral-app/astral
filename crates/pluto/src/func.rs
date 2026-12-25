@@ -94,6 +94,8 @@ pub struct BlockCnt {
     /// The line of the `if` or `elseif` whose block this is.
     pub branch_line: Option<i32>,
     pub export_symbols: Vec<StrId>,
+    /// The exported names that are types, which another file gets the readers of.
+    pub export_types: Vec<StrId>,
 }
 
 #[derive(Clone, Copy, Debug)]

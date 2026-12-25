@@ -1,7 +1,7 @@
 use astral_lsp::types::type_problems;
 
 fn messages(source: &str) -> Vec<String> {
-    type_problems(source)
+    type_problems(source, &astral_lsp::infer::alone)
         .into_iter()
         .map(|problem| format!("{}: {}", problem.line, problem.message))
         .collect()

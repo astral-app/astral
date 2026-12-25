@@ -1,7 +1,11 @@
 use std::collections::BTreeMap;
 
 use crate::analysis::{Analysis, Symbol, SymbolKind, Value, analyse};
-use crate::infer::{Function, Part, Type, builtin, record_fields, type_at};
+
+use crate::infer::{
+    Function, Part, ReadModule, Type, alone, builtin, module, record_fields, type_at,
+};
+
 use crate::library::{self, GLOBALS, KEYWORDS, members, methods};
 use crate::{ApiEntry, completions};
 use astral_lint::language::TYPE_NAMES;
@@ -238,21 +242,23 @@ fn assigned(analysis: &Analysis, symbol: usize) -> Vec<Suggestion> {
 }
 
 fn of_module(name: &str, around: &Around) -> Vec<Suggestion> {
-    let Some(source) = (around.module)(name) else {
+    let Some(module) = module(name, around.module) else {
         return Vec::new();
     };
 
-    let analysis = analyse(&source);
-    let mut found = analysis
-        .exported
-        .map(|exported| assigned(&analysis, exported))
-        .unwrap_or_default();
+    of_type(module.value(), false, "", around)
+}
 
-    if let Some(returned) = type_at(&source, source.trim_end().len()) {
-        found.extend(of_type(&returned, false, "", around));
-    }
-
-    found
+/// The types that a file shares, for a place where a type stands: `user: users.`.
+fn shared_types(name: &str, around: &Around) -> Vec<Suggestion> {
+    module(name, around.module)
+        .map(|module| {
+            module
+                .type_names()
+                .map(|name| suggestion(name, Kind::Type, "type"))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn of_type(value: &Type, calls: bool, source: &str, around: &Around) -> Vec<Suggestion> {
@@ -262,7 +268,7 @@ fn of_type(value: &Type, calls: bool, source: &str, around: &Around) -> Vec<Sugg
         match part {
             Part::Named(class) => found.extend(
                 crate::infer::class_members(class)
-                    .chain(record_fields(source, class))
+                    .chain(record_fields(source, class, around.module))
                     .map(|(name, value)| typed(&name, &value)),
             ),
             Part::Namespace(path) => found.extend(
@@ -302,6 +308,16 @@ fn library_methods(library: &str) -> impl Iterator<Item = Suggestion> {
     })
 }
 
+/// The file that the name before `end` holds, where a type stands: `user: users.`.
+fn typed_module(source: &Source, text: &str, end: usize) -> Option<String> {
+    let name = end.checked_sub(1)?;
+    let is_type = name > 0 && source.slice(name - 1) == ":";
+    let analysis = is_type.then(|| analyse(text))?;
+    let symbol = analysis.symbol_at(source.tokens[name].start)?;
+
+    analysis.module_of(symbol).map(str::to_owned)
+}
+
 /// The members of what stands before the `.` or `:` that starts at `separator`.
 fn after_separator(
     source: &Source,
@@ -313,10 +329,14 @@ fn after_separator(
     let calls = text[separator.start..separator.end].ends_with(':');
     let without = format!("{}{}", &text[..separator.start], &text[rest..]);
     let receiver = without[..separator.start].trim_end().len();
-    let mut found = type_at(&without, receiver)
+    let mut found = type_at(&without, around.module, receiver)
         .map(|value| of_type(&value, calls, &without, around))
         .unwrap_or_default();
     let last = source.before(separator.start);
+
+    if let Some(module) = typed_module(source, &without, last) {
+        return shared_types(&module, around);
+    }
 
     let Some(name) = last
         .checked_sub(1)
@@ -626,7 +646,8 @@ pub fn suggestions(text: &str, offset: usize, around: &Around) -> Vec<Suggestion
         && source.tokens[name].kind == TokenKind::Name
     {
         found.extend(
-            record_fields(text, source.slice(name)).map(|(name, value)| typed(&name, &value)),
+            record_fields(text, source.slice(name), around.module)
+                .map(|(name, value)| typed(&name, &value)),
         );
     }
 
@@ -699,7 +720,7 @@ fn own_function(text: &str, start: usize) -> Option<Vec<String>> {
 pub fn builtin_at(text: &str, offset: usize) -> Option<&'static ApiEntry> {
     let end = offset + word_length(&text[offset..]);
 
-    type_at(text, end)?
+    type_at(text, &alone, end)?
         .parts
         .iter()
         .find_map(|part| match part {
@@ -734,7 +755,12 @@ fn returns_of(function: &Function) -> String {
 }
 
 /// The parameters of the call around `offset`, and which of them is being written.
-pub fn help(text: &str, offset: usize, entries: &BTreeMap<String, ApiEntry>) -> Option<Help> {
+pub fn help(
+    text: &str,
+    offset: usize,
+    entries: &BTreeMap<String, ApiEntry>,
+    modules: ReadModule,
+) -> Option<Help> {
     let source = Source::new(text);
     let (open, active) = source.open_call(source.before(offset))?;
     let callee = open.checked_sub(1)?;
@@ -743,7 +769,7 @@ pub fn help(text: &str, offset: usize, entries: &BTreeMap<String, ApiEntry>) -> 
         .find('\n')
         .map_or("", |at| &text[offset + at..]);
     let finished = format!("{}(){line}", &text[..source.tokens[open].start]);
-    let value = type_at(&finished, end)?;
+    let value = type_at(&finished, modules, end)?;
     let is_method = callee
         .checked_sub(1)
         .is_some_and(|before| matches!(source.slice(before), ":" | "?:"));

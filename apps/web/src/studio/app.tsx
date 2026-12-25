@@ -736,6 +736,7 @@ export function StudioApp() {
 												value={session.text}
 												lua={path.endsWith('.lua')}
 												entries={session.entries}
+												files={session.files}
 												problems={session.problems}
 												controls={(api) => (editor = api)}
 												breakpoints={

@@ -352,3 +352,13 @@ local read, wrong = Shaped(shaped)
 print(Id(5), (Status("idle")), shaped is Id)
 local kind = match shaped do case is Shaped[] -> 1 case { id is Id, tags is string[] } -> 2 case _ -> 3 end
 print(type(5), type "x")
+=====
+local users = require("users")
+export record Seen { by: users.User, all: users.User[]?, when: int }
+export type Both = Seen | string
+export function show(user: users.User?, kind: users.Kind | string): users.User
+	local first: users.User = user
+	return first
+end
+local read, wrong = users.User(nil)
+export type = 1

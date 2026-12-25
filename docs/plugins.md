@@ -93,6 +93,30 @@ if not answer then return print(problem) end -- users[3].roles[1] is an integer,
 
 `string[]` is a list of texts, `(string | int)[]` a list of either, and `"online" | "idle"` one of these texts. A type can have up to 16 alternatives, records among them. `type Name = ...` works for any type, and stands before the code that uses it. `Answer(value)` checks a value from outside in one step: it gives the value back, or `nil` and what is wrong with it, so it works with `try`, `or` and `else`. `value is User[]` and `value is Status` test the same without a reason. Both look at every item of a list, so test an answer once, where it arrives. An empty table counts as an empty list; a table that has only named fields is no list.
 
+A file of the addon can also share its types with `export`, and another file names them behind the variable that holds the file:
+
+```lua
+-- users.lua
+export record User { id: string, name: string }
+export type Team = User[]
+export function find(id: string): User?
+  return cache[id]
+end
+```
+
+```lua
+-- main.lua
+local users = require("users")
+
+local function greet(user: users.User)
+  print($"Hello {user.name}")
+end
+
+local user, problem = users.User(json.decode(body))
+```
+
+`users.User(value)` and `users.User { id = "1", name = "Ada" }` check the value while the plugin runs, as in the file itself. In a type such as `user: users.User` the compiler doesn't look into the other file. The editor and the studio do: they complete the fields of `user`, know what `users.find` gives back, and warn when a call gives another file's function a value of the wrong type. `value is users.User` doesn't exist; compare `users.User(value)` with `nil` instead.
+
 `match value do`, then arms of `case <pattern> then`, then `end`, runs the first arm whose pattern fits. A pattern is one of these:
 
 - `_` fits anything.

@@ -58,3 +58,27 @@ test('why a file does not compile goes before why its last run failed', () => {
 	expect(failing.calls.at(-1)?.input.error).toBe('line 1: oops');
 	expect(compiling.calls.at(-1)?.input.error).toBe('crashed');
 });
+
+test('the other files of a plugin are open while one is checked', () => {
+	const { engine, calls } = engineAnswering({
+		bytecode: {},
+		lint: [{ line: 1, severity: 'warning', message: 'oops' }],
+		language_server: [],
+	});
+
+	checkIn(engine, 'x', KNOWN, null, { 'lib/users.lua': 'return {}' });
+
+	const opened = calls
+		.map(({ input }) => input)
+		.filter(({ method }) => method === 'textDocument/didOpen')
+		.map(({ params }) => (params as { textDocument: { uri: string } }).textDocument.uri);
+
+	expect(opened).toEqual([
+		'file:///studio/checked/manifest.toml',
+		'file:///studio/checked/lib/users.lua',
+		'file:///studio/checked/main.lua',
+	]);
+	expect(calls.find(({ name }) => name === 'lint')?.input.files).toEqual({
+		'lib/users.lua': 'return {}',
+	});
+});

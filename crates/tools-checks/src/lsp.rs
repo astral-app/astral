@@ -1,4 +1,5 @@
 use std::io::BufReader;
+use std::path::Path;
 
 use astral_core::lua::api::Mode;
 use astral_core::lua::compiler::editor_warnings;
@@ -6,6 +7,7 @@ use astral_core::lua::sandbox::Sandbox;
 use astral_lint::lint::{ApiEntries, Problem, Severity};
 
 use astral_lsp::Server;
+use astral_lsp::workspace::{module_file, plugin_root};
 pub use astral_lsp::{ApiEntry, api_entries, completions, path_before, sdk_source};
 
 const CHUNK: &[u8] = b"main.lua";
@@ -25,7 +27,7 @@ pub fn syntax_error(source: &str) -> Option<String> {
 }
 
 pub fn diagnostics(source: &str, entries: &ApiEntries) -> Vec<Problem> {
-    astral_lsp::diagnostics(source, entries, compile_error)
+    astral_lsp::diagnostics(source, entries, compile_error, &astral_lsp::infer::alone)
 }
 
 fn serve(version: &'static str, commands: Option<astral_lsp::Commands>) -> Result<(), String> {
@@ -33,13 +35,22 @@ fn serve(version: &'static str, commands: Option<astral_lsp::Commands>) -> Resul
     let mut output = std::io::stdout().lock();
 
     let server = Server::new(compile_error, version).with_warnings(editor_warnings);
+
     let server = match commands {
         Some(commands) => server.with_commands(commands),
         None => server,
     };
+
     astral_lsp::serve(server, &mut input, &mut output);
 
     Ok(())
+}
+
+/// The other files of the addon that `path` is in.
+fn modules_beside(path: &Path) -> impl Fn(&str) -> Option<String> {
+    let root = plugin_root(path);
+
+    move |module| std::fs::read_to_string(module_file(root.as_deref()?, module)).ok()
 }
 
 fn file_problems(files: &[String]) -> Result<Vec<(String, Problem)>, String> {
@@ -52,7 +63,7 @@ fn file_problems(files: &[String]) -> Result<Vec<(String, Problem)>, String> {
             .map_err(|error| format!("Failed to read {file}: {error}"))?;
         let warnings = editor_warnings(&text, file.contains("/tests/"));
         found.extend(
-            diagnostics(&text, &entries)
+            astral_lsp::diagnostics(&text, &entries, compile_error, &modules_beside(&path))
                 .into_iter()
                 .chain(astral_lsp::warnings::problems(&text, &warnings))
                 .map(|problem| (file.clone(), problem)),
@@ -88,7 +99,7 @@ pub fn check_types(files: &[String]) -> Result<(), String> {
         let text = std::fs::read_to_string(&path)
             .map_err(|error| format!("Failed to read {file}: {error}"))?;
 
-        for problem in astral_lsp::types::type_problems(&text) {
+        for problem in astral_lsp::types::type_problems(&text, &modules_beside(&path)) {
             println!("{file}:{}: {}", problem.line, problem.message);
             count += 1;
         }

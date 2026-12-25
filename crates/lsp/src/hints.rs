@@ -32,6 +32,7 @@ pub fn sdk_signatures(sdk: &str) -> BTreeMap<String, SdkSignature> {
         let Some(found) = function.captures(line) else {
             continue;
         };
+
         let parameters = found[3]
             .split(',')
             .map(str::trim)
@@ -97,6 +98,7 @@ pub fn inlay_hints(
         if symbol.kind != SymbolKind::Local || !range.contains(symbol.definition.end) {
             continue;
         }
+
         if let Some(label) = module_label(analysis, &symbol.value) {
             hints.push(Hint {
                 offset: symbol.definition.end,
@@ -106,11 +108,13 @@ pub fn inlay_hints(
         }
     }
 
+    let named: Vec<usize> = hints.iter().map(|hint| hint.offset).collect();
+
     hints.extend(
         inferred
             .hints
             .iter()
-            .filter(|hint| range.contains(hint.offset))
+            .filter(|hint| range.contains(hint.offset) && !named.contains(&hint.offset))
             .map(|hint| Hint {
                 offset: hint.offset,
                 label: hint.label.clone(),
@@ -125,9 +129,11 @@ pub fn inlay_hints(
             if parameter == "..." {
                 break;
             }
+
             if !range.contains(argument.span.start) || argument.text == *parameter {
                 continue;
             }
+
             hints.push(Hint {
                 offset: argument.span.start,
                 label: format!("{parameter}:"),
