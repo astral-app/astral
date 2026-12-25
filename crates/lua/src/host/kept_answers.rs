@@ -67,7 +67,7 @@ fn trimmed(root: &Path) -> BTreeSet<String> {
             Some((facts.modified().ok()?, facts.len(), entry.path()))
         })
         .collect();
-    files.sort_unstable_by(|left, right| right.0.cmp(&left.0));
+    files.sort_unstable_by_key(|file| std::cmp::Reverse(file.0));
 
     let mut total = 0;
     let mut kept = BTreeSet::new();
