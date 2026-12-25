@@ -2,7 +2,7 @@ import { Link, Outlet, createFileRoute } from '@tanstack/solid-router';
 import { For } from 'solid-js';
 
 import { SlidingNav } from '~/ui/sliding-nav';
-import { tabs } from '~/addons/catalog';
+import { tabs } from '~/addons/tabs';
 
 export const Route = createFileRoute('/addons/_listing')({
 	component: AddonsLayout,

@@ -1,3 +1,5 @@
+import type { Plugin } from './plugin-folder';
+
 export const SOURCE_MESSAGE = 'astral.source';
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -11,19 +13,17 @@ function toBase64Url(bytes: Uint8Array): string {
 /**
  * A studio link carrying a plugin in its `#p=` fragment, the way the studio's share links do.
  * @param page The studio page: `/studio`, or `/studio/phone` for the simulator alone.
- * @param title The plugin's title.
- * @param source Its main.lua.
+ * @param plugin The plugin and all its files.
  * @param base The studio's origin.
  * @returns The link.
  */
 export async function studioLink(
 	page: string,
-	title: string,
-	source: string,
+	plugin: Plugin,
 	base = 'https://astral.llc',
 ): Promise<string> {
 	const packed = await new Response(
-		new Blob([JSON.stringify({ title, source })])
+		new Blob([JSON.stringify(plugin)])
 			.stream()
 			.pipeThrough(new CompressionStream('deflate-raw')),
 	).arrayBuffer();
