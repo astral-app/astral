@@ -25,6 +25,10 @@ on:
         description: The key of this commit's CLI
         value: ${{ jobs.build.outputs.key }}
 
+concurrency:
+  group: ${{ github.workflow == 'Astral CLI' && 'astral-cli-main' || format('astral-cli-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.workflow == 'Astral CLI' }}
+
 permissions:
   actions: read
   contents: read
