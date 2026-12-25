@@ -131,11 +131,7 @@ fn result_fields(message: &Value) -> Vec<Value> {
 
 /// How many of a hundred votes went to one answer.
 pub(crate) fn share(votes: u64, total: u64) -> u64 {
-    if total == 0 {
-        0
-    } else {
-        (votes * WHOLE + total / 2) / total
-    }
+    (votes * WHOLE + total / 2).checked_div(total).unwrap_or(0)
 }
 
 impl World {

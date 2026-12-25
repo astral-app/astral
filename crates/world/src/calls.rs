@@ -177,11 +177,12 @@ impl World {
                 for person in &call.ringing {
                     self.stop_ringing(&channel, person);
                 }
-            } else if waited >= ANSWERING_MS && am_in {
-                for person in call.ringing.iter().filter(|person| self.answers(person)) {
-                    self.pick_up(&channel, person);
-                    return;
-                }
+            } else if waited >= ANSWERING_MS
+                && am_in
+                && let Some(person) = call.ringing.iter().find(|person| self.answers(person))
+            {
+                self.pick_up(&channel, person);
+                return;
             }
 
             let rings_me = self
