@@ -7538,6 +7538,49 @@ fn plugin_images(work: &Path) {
     );
 }
 
+fn a_picture_is_asked_about_once_per_download(work: &Path) {
+    use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request};
+    use astral_core::app::network::{Probe, decide};
+
+    let root = work.join("picture-question-host");
+    plugin(
+        &root,
+        "swapper",
+        &manifest("astral.picture-swapper", &["ui.images"]),
+        "astral.state.calls = 0\nastral.ui.image_rewrite('https://cdn.discordapp.com/', function(url)\n  astral.state.calls += 1\n  return url .. '?swapped'\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let url = "https://cdn.discordapp.com/emojis/1.png";
+    let calls = || eval("astral.picture-swapper", "return astral.state.calls");
+
+    let ask = || {
+        decide(&Probe {
+            method: "GET",
+            url,
+            host: "cdn.discordapp.com",
+            path: "/emojis/1.png",
+            json_body: false,
+        })
+        .handles()
+    };
+
+    let sent_to = || match begin_request(request("GET", url, "/emojis/1.png", &[], ""), EVERY_STAGE)
+    {
+        Decision::Forward { request, .. } => request.map(|request| request.url),
+        _ => None,
+    };
+
+    assert!(ask());
+    assert_eq!(sent_to(), Some(format!("{url}?swapped")));
+    assert_eq!(calls(), "1");
+
+    assert!(ask());
+    astral_core::lua::host::refresh_decorations();
+    assert_eq!(sent_to(), Some(format!("{url}?swapped")));
+    assert_eq!(calls(), "3");
+    stop_host();
+}
+
 fn plugin_secrets(work: &Path) {
     let root = work.join("secrets-host");
     plugin(
@@ -7755,6 +7798,7 @@ fn lua_host_scenarios() {
     plugin_conflicts(&work);
     plugin_secrets(&work);
     plugin_images(&work);
+    a_picture_is_asked_about_once_per_download(&work);
     network_requests(&work);
     outgoing_message_transforms(&work);
     transform_conflicts(&work);

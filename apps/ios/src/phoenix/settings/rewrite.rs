@@ -17,8 +17,7 @@ use super::timings::{record_first_frame, record_timing};
 
 use super::{
     COMMIT, LOCK, MAX_REWRITE_FAILURES, PLUGIN_WAIT, PLUGIN_WAIT_OVER, PLUGINS_READY, QUEUE,
-    REWRITE_DISABLED, TWEEN_FRAME, TWEEN_SCHEDULED, hooks_path, log,
-    phoenix_uuid,
+    REWRITE_DISABLED, TWEEN_FRAME, TWEEN_SCHEDULED, hooks_path, log, phoenix_uuid,
 };
 
 const WIRE_BLAME: &str = "astral wire";

@@ -931,6 +931,11 @@ pub fn developer_log(line: &str) {
     platform(crate::host::platform_call::Call::DeveloperLog { line });
 }
 
+/// Changes whenever what addons answer may have changed, such as when one is turned on or off.
+pub fn answers_edition() -> u64 {
+    drawing::edition()
+}
+
 pub fn refresh_decorations() {
     drawing::outdate_answers();
     redraw();

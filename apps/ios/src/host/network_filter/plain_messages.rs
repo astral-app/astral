@@ -14,28 +14,22 @@ use super::request_fields::{
 
 use super::{OK, STREAM_CHUNK};
 
-pub(super) fn plan(request: &AnyObject, note: bool) -> network::Plan {
-    let url = url_of(request);
+pub(super) fn wants(request: &AnyObject, url: &NSURL) -> bool {
     let method = http_method(request);
-    let absolute = absolute_string(url.as_deref());
-    let host = url.as_deref().map(host_of).unwrap_or_default();
-    let path = url.as_deref().map_or_else(|| "/".into(), path_of);
-    let headers = Value::Object(header_fields(request, sel!(allHTTPHeaderFields))).to_string();
+    let absolute = absolute_string(Some(url));
+    let host = host_of(url);
+    let path = path_of(url);
 
     let probe = network::Probe {
         method: &method,
         url: &absolute,
         host: &host,
         path: &path,
-        headers: &headers,
         json_body: is_json_body(request),
     };
 
-    if note {
-        network::note(&probe);
-    }
-
-    network::plan(&probe)
+    network::note(&probe);
+    network::decide(&probe).handles()
 }
 
 fn streamed_body(stream: &AnyObject) -> Retained<NSData> {

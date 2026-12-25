@@ -1,5 +1,7 @@
+use std::collections::VecDeque;
 use std::ffi::CString;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
 
@@ -12,6 +14,7 @@ use crate::lua::host::http::{
 use crate::network::policy as network_policy;
 
 const IMAGE_URL_CAPACITY: usize = 1024;
+const REWRITTEN_CAPACITY: usize = 64;
 const GET: &str = "GET";
 const POST: &str = "POST";
 const MESSAGES_SUFFIX: &str = "/messages";
@@ -27,7 +30,6 @@ pub struct Probe<'a> {
     pub url: &'a str,
     pub host: &'a str,
     pub path: &'a str,
-    pub headers: &'a str,
     pub json_body: bool,
 }
 
@@ -37,7 +39,7 @@ pub struct Plan {
     pub mark_staff: bool,
     pub transform_message: bool,
     pub intercept: bool,
-    pub rewrite_image: bool,
+    pub rewritten_image: Option<String>,
 }
 
 impl Plan {
@@ -46,7 +48,7 @@ impl Plan {
             || self.mark_staff
             || self.transform_message
             || self.intercept
-            || self.rewrite_image
+            || self.rewritten_image.is_some()
     }
 }
 
@@ -84,8 +86,54 @@ pub fn plan(probe: &Probe) -> Plan {
             && network_policy::outgoing_message_target(probe.host, probe.path, method).is_some(),
         intercept: crate::lua::host::http::wants_http(method, &host, probe.path)
             || (super::inspector::recording() && network_policy::is_discord_host(&host)),
-        rewrite_image: rewrite_image(method, &host, probe.url).is_some(),
+        rewritten_image: take_rewritten(probe.url)
+            .or_else(|| rewrite_image(method, &host, probe.url)),
     }
+}
+
+pub fn blocks(host: &str, path: &str) -> bool {
+    network_policy::is_telemetry_request(host, path)
+}
+
+struct Rewritten {
+    url: String,
+    next: String,
+    edition: u64,
+}
+
+static REWRITTEN: Mutex<VecDeque<Rewritten>> = Mutex::new(VecDeque::new());
+
+fn rewritten() -> MutexGuard<'static, VecDeque<Rewritten>> {
+    REWRITTEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn take_rewritten(url: &str) -> Option<String> {
+    let mut kept = rewritten();
+    let position = kept.iter().position(|answer| answer.url == url)?;
+    let answer = kept.remove(position)?;
+
+    (answer.edition == crate::lua::host::answers_edition()).then_some(answer.next)
+}
+
+/// Decides about a request that is asked about before it is sent, and keeps the new picture address for the sending.
+pub fn decide(probe: &Probe) -> Plan {
+    let plan = plan(probe);
+
+    if let Some(next) = &plan.rewritten_image {
+        let mut kept = rewritten();
+
+        if kept.len() >= REWRITTEN_CAPACITY {
+            kept.pop_front();
+        }
+
+        kept.push_back(Rewritten {
+            url: probe.url.to_owned(),
+            next: next.clone(),
+            edition: crate::lua::host::answers_edition(),
+        });
+    }
+
+    plan
 }
 
 pub const ASTRAL_ICON_URL: &str = "https://astral.llc/icon.png";

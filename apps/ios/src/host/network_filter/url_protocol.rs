@@ -1,7 +1,7 @@
 use core::ffi::c_void;
 use std::collections::HashMap;
 
-use astral_core::app::{self, exchange};
+use astral_core::app::{self, exchange, network};
 use block2::RcBlock;
 use dispatch2::DispatchQoS;
 use objc2::rc::{Retained, Weak, autoreleasepool};
@@ -16,10 +16,10 @@ use super::discord_requests::{TaskCompletion, global, remember_discord_template,
 
 use super::plain_messages::{
     apply_plain_request, body_of, http_response, is_http_response, materialize_body, plain_request,
-    plain_response, plan, response_of,
+    plain_response, response_of, wants,
 };
 
-use super::request_fields::{as_pointer, header, ns_string, retained, url_of};
+use super::request_fields::{as_pointer, header, host_of, ns_string, path_of, retained, url_of};
 
 use super::{
     CACHE_NOT_ALLOWED, FILE_DOES_NOT_EXIST, FORWARDED_KEY, HANDLED_KEY, MAPPED_IF_SAFE, NO_CONTENT,
@@ -132,7 +132,7 @@ fn can_handle(request: &AnyObject) -> bool {
         return false;
     };
 
-    is_picked_video(Some(&url)) || plan(request, true).handles()
+    is_picked_video(Some(&url)) || wants(request, &url)
 }
 
 impl NetworkFilter {
@@ -210,7 +210,7 @@ impl NetworkFilter {
             return;
         }
 
-        if plan(&request, false).block {
+        if url.is_some_and(|url| network::blocks(&host_of(&url), &path_of(&url))) {
             app::note_blocked_request();
             self.finish_empty();
             return;

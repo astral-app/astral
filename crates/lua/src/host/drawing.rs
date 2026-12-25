@@ -25,7 +25,7 @@ pub(crate) fn outdate_answers() {
     EDITION.fetch_add(1, Ordering::Relaxed);
 }
 
-fn edition() -> u64 {
+pub(super) fn edition() -> u64 {
     EDITION.load(Ordering::Relaxed)
 }
 
