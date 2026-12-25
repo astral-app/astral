@@ -73,6 +73,7 @@ const ANIMATION_PROPERTIES: u16 = 6;
 const LAYER_PROPERTIES: u16 = 5;
 const LIVING_PROPERTIES: u16 = 4;
 const MAX_BODIES: usize = 32;
+const MAX_NODE_SPANS: usize = 64;
 
 fn put_image(out: &mut Out, body: &mut Body, image: &[u8], opacity: f64) {
     let properties = properties::current();
@@ -422,6 +423,24 @@ fn observe_app_gradient(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span
         {
             backdrop.read_root_child(batch_of(bytes, span), span, gradient);
         }
+    }
+}
+
+/// Reads the app theme again after a theme switch, whose colours astral puts on the screen itself.
+pub fn note_recolored() {
+    let Ok(shown) = BACKDROP.lock().map(|backdrop| backdrop.gradient_node) else {
+        return;
+    };
+
+    let batch = super::theme::recolored_node(shown);
+    let mut spans = [Span::default(); MAX_NODE_SPANS];
+
+    let Some(used) = super::format::scan(&batch, &mut spans) else {
+        return;
+    };
+
+    if let Ok(mut backdrop) = BACKDROP.lock() {
+        observe_app_gradient(&mut backdrop, batch.as_ptr(), &spans[..used]);
     }
 }
 
