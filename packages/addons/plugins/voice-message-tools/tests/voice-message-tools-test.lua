@@ -52,7 +52,11 @@ astral = {
 			callback(false)
 		end,
 	},
+	Permission = { ADMINISTRATOR = 8 },
 	discord = {
+		me = || -> "42",
+		channel_guild = |channel| -> ({ ["20"] = "2", ["30"] = "3" })[channel],
+		permissions = |guild| -> guild == "2" and 1 << 46 or 1 << 11,
 		request = fn(options, callback)
 			requests[#requests + 1] = options.path
 			callback({
@@ -70,7 +74,8 @@ astral = {
 	},
 	net = {
 		intercept = fn(spec)
-			intercepts[spec.method] = spec
+			local name = spec.path:find("attachments", 1, true) and "uploads" or spec.method
+			intercepts[name] = spec
 		end,
 	},
 	json = {
@@ -131,20 +136,38 @@ assert(values.speed == "1.5" and stored.chatSpeeds["2"] == "2.0" and rates[#rate
 assert(play.build({ channel_id = "1" })[1].children[1].text == "1.5×" and rates[#rates] == 1.5)
 
 local send = intercepts.POST.request
-local voice = send({ body = { content = "", attachments = { { id = "0", filename = "clip.mp3" } } } })
-assert(voice.body.flags == 8192 and voice.body.attachments[1].duration_secs == 60)
-assert(send({ body = { content = "hi", attachments = { { filename = "clip.mp3" } } } }) == nil)
-assert(send({ body = { content = "", attachments = { { filename = "photo.png" } } } }) == nil)
+local fn send_files(channel, content, ...)
+	return send({
+		path = $"/api/v9/channels/{channel}/messages",
+		body = { content = content, attachments = { ... } },
+	})
+end
+intercepts.uploads.response({
+	body = { files = { { filename = "clip.mp3", file_size = 4000000 }, { filename = "photo.png", file_size = 9 } } },
+}, {
+	status = 200,
+	body = { attachments = { { upload_filename = "up/clip.mp3" }, { upload_filename = "up/photo.png" } } },
+})
+local voice = send_files("1", "", { id = "0", filename = "clip.mp3", uploaded_filename = "up/clip.mp3" })
+assert(voice.body.flags == 8192 and voice.body.attachments[1].duration_secs == 200, "the length follows the file's size")
+assert(send_files("1", "", { filename = "clip.mp3" }).body.attachments[1].duration_secs == 60)
+assert(send_files("1", "hi", { filename = "clip.mp3" }) == nil)
+assert(send_files("1", "", { filename = "photo.png" }) == nil)
+assert(send_files("1", "", { filename = "a.mp3" }, { filename = "b.mp3" }) == nil, "Discord takes one file per voice message")
+assert(send_files("20", "", { filename = "clip.mp3" }) != nil)
+assert(send_files("30", "", { filename = "clip.mp3" }) == nil, "a server without voice messages gets the file")
 
 local history = intercepts.GET.response({}, {
 	status = 200,
 	body = {
 		{ flags = 0, attachments = { { content_type = "audio/mpeg", filename = "song.mp3" } } },
 		{ flags = 0, attachments = { { content_type = "image/png", filename = "a.png" } } },
+		{ flags = 0, attachments = { { filename = "a.mp3" }, { filename = "b.mp3" } } },
 	},
 })
 assert(history.body[1].flags == 8192 and history.body[1].attachments[1].waveform)
 assert(history.body[2].flags == 0)
+assert(history.body[3].flags == 0, "a message with two songs shows both")
 
 local live = gateway({ type = astral.DispatchType.MessageCreate, data = { flags = 0, attachments = { { filename = "memo.m4a" } } } })
 assert(live and live.flags == 8192)

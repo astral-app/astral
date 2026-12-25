@@ -3,15 +3,17 @@ local t = astral.i18n.t
 local IS_VOICE_MESSAGE = 1 << 13
 local FLAT_WAVEFORM = "AEtWPyUaGA4OEAcA"
 local FALLBACK_SECONDS = 60
+local BYTES_PER_KILOBIT = 125
+local SEND_VOICE_MESSAGES = 1 << 46
 local SPEEDS = { "1.0", "1.5", "2.0", "0.75" }
 local CHAT_SPEEDS = "chatSpeeds"
-local AUDIO_EXTENSIONS =
-	{ mp3 = true, m4a = true, ogg = true, opus = true, wav = true, aac = true, flac = true, caf = true }
+local USUAL_KILOBITS = { mp3 = 160, m4a = 128, ogg = 96, opus = 64, wav = 1411, aac = 128, flac = 900, caf = 128 }
 local PILL_HEIGHT = 22
 local PILL_BACKGROUND = 0x29FFFFFF
 local PILL_TEXT = 0xFFF2F3F5
 local REMEMBERED_VOICES = 200
 local NEXT_LOOKAHEAD = 20
+local REMEMBERED_UPLOADS = 50
 
 local settings = astral.settings.section(t("SPEED"))
 settings:choice("speed", t("SPEED"), {
@@ -27,6 +29,7 @@ settings:switch("autoplay", t("AUTOPLAY"), false, t("AUTOPLAY_SUBTITLE"))
 
 local applied
 local voices = {}
+local upload_sizes = astral.cache.lru(REMEMBERED_UPLOADS)
 
 local fn next_speed(current)
 	for index, speed in ipairs(SPEEDS) do
@@ -144,9 +147,26 @@ for _, control in ipairs({ "Play", "Pause" }) do
 	end)
 end
 
-local fn audio_name(name)
+local fn usual_kilobits(name)
 	local extension = type(name) == "string" and name:match("%.([%w]+)$")
-	return extension != nil and AUDIO_EXTENSIONS[extension:lower()] == true
+	return extension and USUAL_KILOBITS[extension:lower()] or nil
+end
+
+local fn audio_name(name)
+	return usual_kilobits(name) != nil
+end
+
+local fn likely_seconds(name, bytes)
+	local kilobits = usual_kilobits(name)
+	if not kilobits or not bytes then
+		return FALLBACK_SECONDS
+	end
+	return math.max(1, math.floor(bytes / (kilobits * BYTES_PER_KILOBIT) + 0.5))
+end
+
+local fn give_voice_details(attachment, bytes)
+	attachment.duration_secs = attachment.duration_secs or likely_seconds(attachment.filename, bytes)
+	attachment.waveform = attachment.waveform or FLAT_WAVEFORM
 end
 
 local fn is_audio(attachment)
@@ -159,14 +179,11 @@ local fn as_voice(message)
 		return false
 	end
 	local attachments = message.attachments
-	if type(attachments) != "table" or #attachments == 0 or not is_audio(attachments[1]) then
+	if type(attachments) != "table" or #attachments != 1 or not is_audio(attachments[1]) then
 		return false
 	end
 	message.flags = (message.flags or 0) | IS_VOICE_MESSAGE
-	for _, attachment in ipairs(attachments) do
-		attachment.duration_secs = attachment.duration_secs or FALLBACK_SECONDS
-		attachment.waveform = attachment.waveform or FLAT_WAVEFORM
-	end
+	give_voice_details(attachments[1], tonumber(attachments[1].size))
 	return true
 end
 
@@ -213,19 +230,45 @@ end
 
 local fn sendable_as_voice(message)
 	local attachments = type(message) == "table" and message.attachments
-	if type(attachments) != "table" or #attachments == 0 or message.flags then
+	if type(attachments) != "table" or #attachments != 1 or (message.flags or 0) != 0 then
 		return false
 	end
 	if type(message.content) == "string" and message.content:match("%S") then
 		return false
 	end
-	for _, attachment in ipairs(attachments) do
-		if not audio_name(attachment.filename) then
-			return false
+	return audio_name(attachments[1].filename)
+end
+
+local fn voice_allowed(channel)
+	local guild = astral.discord.channel_guild(channel)
+	if not guild then
+		return true
+	end
+	local me = astral.discord.me()
+	local granted = me and astral.discord.permissions(guild, me, channel)
+	return granted != nil and astral.permissions.any(granted, astral.Permission.ADMINISTRATOR, SEND_VOICE_MESSAGES)
+end
+
+local fn remember_sizes(asked, given)
+	for index, file in ipairs(asked) do
+		local uploaded = type(given[index]) == "table" and given[index].upload_filename
+		if uploaded and audio_name(file.filename) then
+			upload_sizes:set(uploaded, tonumber(file.file_size))
 		end
 	end
-	return true
 end
+
+astral.net.intercept({
+	method = "POST",
+	path = "^/api/v%d+/channels/%d+/attachments$",
+	response = fn(request, response)
+		local asked = astral.json.decode(request.body or "")
+		local given = response.status == 200 and astral.json.decode(response.body or "")
+		if type(asked?.files) == "table" and given and type(given.attachments) == "table" then
+			remember_sizes(asked.files, given.attachments)
+		end
+	end,
+})
 
 astral.net.intercept({
 	method = "POST",
@@ -235,14 +278,12 @@ astral.net.intercept({
 			return nil
 		end
 		local ok, message = pcall(astral.json.decode, request.body or "")
-		if not ok or not sendable_as_voice(message) then
+		if not ok or not sendable_as_voice(message) or not voice_allowed(request.path:match("/channels/(%d+)/")) then
 			return nil
 		end
 		message.flags = IS_VOICE_MESSAGE
-		for _, attachment in ipairs(message.attachments) do
-			attachment.duration_secs = attachment.duration_secs or FALLBACK_SECONDS
-			attachment.waveform = attachment.waveform or FLAT_WAVEFORM
-		end
+		local attachment = message.attachments[1]
+		give_voice_details(attachment, upload_sizes:get(attachment.uploaded_filename or ""))
 		return { body = astral.json.encode(message) }
 	end,
 })
