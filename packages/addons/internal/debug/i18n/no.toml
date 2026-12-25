@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Legger ut feilsøkingskortet til astral for brukerstøtte"
+MESSAGE_DESCRIPTION = "Legg til et notat over kortet"
+DIAGNOSTICS_DESCRIPTION = "Legg ved en zip med logger, krasjrapporter og status fra astral"
+FAILED = "Feilsøkingsrapporten kunne ikke lages på denne enheten."

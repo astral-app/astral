@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "โพสต์การ์ดดีบักของ astral เพื่อขอความช่วยเหลือ"
+MESSAGE_DESCRIPTION = "เพิ่มหมายเหตุเหนือการ์ด"
+DIAGNOSTICS_DESCRIPTION = "แนบไฟล์ ZIP ที่มีบันทึก รายงานการขัดข้อง และสถานะของ astral"
+FAILED = "สร้างรายงานดีบักบนอุปกรณ์นี้ไม่ได้"

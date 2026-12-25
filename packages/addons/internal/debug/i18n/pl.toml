@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Publikuje kartę debugowania astral na potrzeby pomocy"
+MESSAGE_DESCRIPTION = "Dodaj notatkę nad kartą"
+DIAGNOSTICS_DESCRIPTION = "Dołącz ZIP z logami, raportami o awariach i stanem astral"
+FAILED = "Nie udało się utworzyć raportu debugowania na tym urządzeniu."

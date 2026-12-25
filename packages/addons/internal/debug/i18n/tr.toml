@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Destek için astral hata ayıklama kartını gönderir"
+MESSAGE_DESCRIPTION = "Kartın üstüne bir not ekle"
+DIAGNOSTICS_DESCRIPTION = "astral günlüklerini, çökme kayıtlarını ve durumunu içeren bir ZIP ekle"
+FAILED = "Hata ayıklama raporu bu cihazda oluşturulamadı."

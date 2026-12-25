@@ -1,0 +1,4 @@
+DOMAIN = "Considera attendibili tutti i link"
+DOMAIN_SUBTITLE = "Apre i link a siti sconosciuti senza chiedere prima"
+FILE = "Considera attendibili tutti i download"
+FILE_SUBTITLE = "Scarica senza avviso i file segnalati da Discord"

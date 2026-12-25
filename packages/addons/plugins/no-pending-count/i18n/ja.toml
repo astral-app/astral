@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "フレンド申請の件数を非表示"
+FRIEND_REQUESTS_SUBTITLE = "受け取ったフレンド申請は赤い件数に加算されません。"
+MESSAGE_REQUESTS = "メッセージリクエストの件数を非表示"
+MESSAGE_REQUESTS_SUBTITLE = "メッセージリクエストとスパムは赤い件数に加算されません。"

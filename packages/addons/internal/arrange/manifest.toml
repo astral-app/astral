@@ -1,7 +1,7 @@
 id = "astral.arrange"
 name = "Arrange"
 description = "Reorders the composer buttons, Discord's emoji button included, and reorders or hides the message menu's rows, Discord's own included."
-version = "1.3.0"
+version = "1.3.1"
 icon = "res://ic_mana_drag"
 main = "main.lua"
 permissions = ["internal", "ui.dialogs"]

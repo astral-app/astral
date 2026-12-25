@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Publică fișa de depanare astral pentru asistență"
+MESSAGE_DESCRIPTION = "Adaugă o notă deasupra fișei"
+DIAGNOSTICS_DESCRIPTION = "Atașează un ZIP cu jurnalele, rapoartele de blocare și starea astral"
+FAILED = "Raportul de depanare nu a putut fi creat pe acest dispozitiv."

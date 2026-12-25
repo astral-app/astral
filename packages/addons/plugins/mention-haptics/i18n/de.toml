@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Direktnachrichten"
+DIRECT_MESSAGES_SUBTITLE = "Vibriert auch bei jeder neuen Nachricht in einer DM oder Gruppen-DM."
+OPEN_CHANNEL = "Im geöffneten Kanal"
+OPEN_CHANNEL_SUBTITLE = "Vibriert auch bei Nachrichten in dem Kanal, den du gerade ansiehst."
+STRENGTH = "Stärke"
+STRENGTH_HEAVY = "Stark"
+STRENGTH_LIGHT = "Leicht"
+STRENGTH_MEDIUM = "Mittel"

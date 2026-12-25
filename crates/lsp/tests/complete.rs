@@ -173,3 +173,63 @@ fn a_call_shows_its_parameters() {
     assert_eq!(helped("astral.async(fn() |"), None);
     assert_eq!(helped("local t = { |"), None);
 }
+
+fn suggested(source: &str, wanted: &str) -> astral_lsp::complete::Suggestion {
+    let (text, offset) = at_cursor(source);
+    let entries = api_entries(sdk_source());
+
+    let around = Around {
+        entries: &entries,
+        settings: &Vec::new,
+        texts: &Vec::new,
+        modules: &Vec::new,
+        module: &|_| None,
+    };
+
+    suggestions(&text, offset, &around)
+        .into_iter()
+        .find(|item| item.label == wanted)
+        .unwrap_or_else(|| panic!("{wanted} is missing in {source}"))
+}
+
+#[test]
+fn built_in_functions_come_with_their_signature_and_help() {
+    for source in ["string.|", "local name = 'a'\nname:|"] {
+        let strip = suggested(source, "strip");
+        assert_eq!(strip.detail, "(text: string, characters?: string): string");
+        assert!(strip.doc.starts_with("Removes spaces"), "{}", strip.doc);
+    }
+
+    assert_eq!(suggested("math.|", "pi").detail, ": number");
+    assert_eq!(
+        suggested("coroutine.|", "resume").detail,
+        "(routine: thread, ...: any): boolean, any..."
+    );
+    assert!(
+        suggested("tonum|", "tonumber")
+            .doc
+            .starts_with("Reads a number")
+    );
+    lacks("string.|", &["trim"]);
+}
+
+#[test]
+fn built_in_functions_show_what_the_next_argument_is() {
+    let called = helped("string.replace('a', |").expect("help");
+    assert_eq!(called.active, 1);
+    assert_eq!(
+        called.parameters,
+        [
+            "text: string",
+            "original: string",
+            "replacement: string",
+            "limit: integer?"
+        ]
+    );
+    assert_eq!(called.returns, "string");
+
+    let method = helped("local name = 'a'\nname:replace(|").expect("help");
+    assert_eq!(method.active, 0);
+    assert_eq!(method.parameters[0], "original: string");
+    assert!(method.doc.starts_with("Replaces `original`"));
+}

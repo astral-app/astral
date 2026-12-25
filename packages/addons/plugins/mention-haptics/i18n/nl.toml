@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Directe berichten"
+DIRECT_MESSAGES_SUBTITLE = "Trilt ook bij elk nieuw bericht in een DM of groeps-DM."
+OPEN_CHANNEL = "In het geopende kanaal"
+OPEN_CHANNEL_SUBTITLE = "Trilt ook bij berichten in het kanaal dat je bekijkt."
+STRENGTH = "Sterkte"
+STRENGTH_HEAVY = "Zwaar"
+STRENGTH_LIGHT = "Licht"
+STRENGTH_MEDIUM = "Gemiddeld"
