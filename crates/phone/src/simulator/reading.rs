@@ -39,7 +39,7 @@ impl Simulator {
             return;
         }
 
-        if !self.reading.is_away {
+        if !self.reading.is_away && !self.in_background {
             self.acknowledge();
         } else if self.reading.read_to.is_none() {
             self.reading.read_to = self.last_read();

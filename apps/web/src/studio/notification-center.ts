@@ -1,4 +1,5 @@
 import { cell } from './cell';
+import { phoneNow } from './sim/phone-clock';
 
 import type { JsonValue } from '~/json';
 
@@ -21,9 +22,12 @@ export type PostedNotification = {
 	body: string;
 	link: string;
 	image: string;
+	sender: string;
 	reply: NotificationReply | null;
 	at: number;
 };
+
+export type NotificationStack = { key: string; notifications: PostedNotification[] };
 
 type Named = Pick<PostedNotification, 'name' | 'group'>;
 
@@ -46,6 +50,23 @@ function replyOf(value: JsonValue | undefined): NotificationReply | null {
 		placeholder: textOf(value.placeholder),
 		send: textOf(value.send) || 'Send',
 	};
+}
+
+/**
+ * Puts notifications of the same group on one stack, as the lock screen does.
+ * @param posted The notifications, newest first.
+ * @returns The stacks, the one with the newest notification first.
+ */
+export function stacksOf(posted: PostedNotification[]): NotificationStack[] {
+	const stacks = new Map<string, PostedNotification[]>();
+
+	for (const notification of posted) {
+		const key = notification.group || `alone:${notification.id}`;
+
+		stacks.set(key, [...(stacks.get(key) ?? []), notification]);
+	}
+
+	return [...stacks].map(([key, notifications]) => ({ key, notifications }));
 }
 
 /**
@@ -104,8 +125,9 @@ export class NotificationCenter {
 					body: textOf(fields.body),
 					link: textOf(fields.link),
 					image: textOf(fields.image),
+					sender: textOf(fields.sender),
 					reply: replyOf(fields.reply),
-					at: Date.now(),
+					at: phoneNow(),
 				});
 			},
 			Math.max(0, delay),
