@@ -2,7 +2,12 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.66.0"
 published = "0.66.0"
-sequence = 119
+sequence = 120
+
+[astral.languages]
+de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
+es-ES = "4f881d54a10cd1917d3cfe1faee62ca02a7ce96bd18e5a862d3de89a5d6bc981"
+fr = "b0cdc578ea9d56292ad9450053d29a6347e8fb4a7398f63e6344f8e671efbab4"
 
 [compatibility]
 passive = []
@@ -3493,7 +3498,7 @@ version = "0.0.3"
 description = "Discord's text in Avenir Next, the geometric sans built into iOS."
 base = "font-packs/avenir-next/"
 added = 1795810192
-updated = 1796751263
+updated = 1798206743
 
 [[font-packs.authors]]
 name = "adrian"
@@ -3519,7 +3524,7 @@ version = "0.0.2"
 description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
 base = "bundles/campfire/"
 added = 1798135873
-updated = 1798135873
+updated = 1798206743
 
 [[bundles.authors]]
 name = "adrian"
@@ -3532,7 +3537,7 @@ version = "0.0.4"
 description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
 base = "bundles/fair-dinkum/"
 added = 1798141794
-updated = 1798144142
+updated = 1798206743
 
 [[bundles.authors]]
 name = "adrian"
@@ -3545,7 +3550,7 @@ version = "0.0.2"
 description = "Discord as a medieval manuscript: parchment and ink, gold-leaf headings, a pigeon to carry thy messages, a portcullis on locked channels, a dungeon for the muted and heralds for thy callers."
 base = "bundles/hear-ye/"
 added = 1798166702
-updated = 1798166702
+updated = 1798206743
 
 [[bundles.authors]]
 name = "adrian"
@@ -3558,7 +3563,7 @@ version = "0.0.2"
 description = "Discord on an 8-bit handheld: four shades of green, pixel icons and emoji, a chunky pixel font, a level-up jingle for messages and a boss battle when the phone rings."
 base = "bundles/save-point/"
 added = 1798169542
-updated = 1798169542
+updated = 1798206743
 
 [[bundles.authors]]
 name = "adrian"
