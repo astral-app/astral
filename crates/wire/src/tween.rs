@@ -139,6 +139,10 @@ impl Tween {
             return;
         }
 
+        if self.swing.pauses(now) {
+            return;
+        }
+
         let half = self.half_swing_ms();
         let first = started + self.swing_delay_ms();
 
@@ -159,7 +163,8 @@ impl Tween {
             return Some(0.0);
         }
 
-        if loops::hidden() || (self.swing.rests() && self.swing.settled()) {
+        if loops::hidden() || (self.swing.rests() && self.swing.settled()) || self.swing.pauses(now)
+        {
             return None;
         }
 

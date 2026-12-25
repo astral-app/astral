@@ -15,6 +15,7 @@ pub fn set(visible: bool) {
     crate::wire::loops::set_hidden(!visible);
 
     if visible {
+        crate::wire::loops::note_touch();
         super::host::wake_tweens();
         run_waiting();
     }
