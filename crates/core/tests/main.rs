@@ -8,6 +8,7 @@ mod dev_server;
 mod discord_sounds;
 mod discord_strings;
 mod gateway_watchdog;
+mod glass;
 mod history_pages;
 mod hook_points;
 mod http3;

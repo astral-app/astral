@@ -23,6 +23,7 @@ pub mod file_offer;
 pub mod fonts;
 pub mod forwarded_notifications;
 mod gateway_watchdog;
+pub mod glass;
 pub mod guest_event;
 pub mod guest_source;
 pub mod held_replies;
