@@ -226,6 +226,7 @@ pub fn format_date(lua: &mut Lua) -> Outcome {
         milliseconds,
         length,
         with_time,
+        crate::support::locale_format::phone_clock(),
     ) {
         Some(text) => lua.push_str(&text),
         None => lua.push_nil(),

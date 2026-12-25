@@ -125,6 +125,12 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(
         lua,
         plugin,
+        "remove_registration",
+        super::registrations::remove,
+    );
+    function(
+        lua,
+        plugin,
         "preview_send",
         super::message_preview::register,
     );

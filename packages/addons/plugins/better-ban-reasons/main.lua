@@ -52,6 +52,10 @@ local fn split_action(action)
 	return kind, position and math.tointeger(tonumber(position))
 end
 
+local fn shortened(text)
+	return astral.text.truncate(text, MAX_REASON_LENGTH, "")
+end
+
 local fn normalize_reason(entry)
 	if type(entry) == "string" then
 		return { text = entry }
@@ -60,7 +64,7 @@ local fn normalize_reason(entry)
 		return nil
 	end
 	return {
-		text = type(entry.text) == "string" and entry.text:sub(1, MAX_REASON_LENGTH) or "",
+		text = type(entry.text) == "string" and shortened(entry.text) or "",
 		delete_seconds = valid_seconds(entry.delete_seconds),
 	}
 end
@@ -124,7 +128,7 @@ local fn open_rename(reason, on_save)
 	local fn save(text)
 		text = trim(text or "")
 		if text ~= "" then
-			on_save(text:sub(1, MAX_REASON_LENGTH))
+			on_save(shortened(text))
 			sheet:close()
 		end
 	end
@@ -235,7 +239,7 @@ local fn open_reasons_editor()
 		elseif action == "add" or action == "add_button" then
 			local text = trim(action == "add" and tostring(value or "") or draft)
 			if text ~= "" and #reasons < MAX_REASONS then
-				reasons[#reasons + 1] = { text = text:sub(1, MAX_REASON_LENGTH) }
+				reasons[#reasons + 1] = { text = shortened(text) }
 				draft = ""
 				added = added + 1
 				commit()
@@ -309,11 +313,7 @@ local fn ban_changes(request, reason, delete_seconds)
 	end
 	reason = trim(reason or "")
 	if reason ~= "" then
-		local text_api = astral.text
-		local cut = type(text_api) == "table" and type(text_api.truncate) == "function"
-			and text_api.truncate(reason, MAX_REASON_LENGTH, "")
-			or reason:sub(1, MAX_REASON_LENGTH)
-		headers[REASON_HEADER] = url_encode(cut)
+		headers[REASON_HEADER] = url_encode(shortened(reason))
 	end
 	local changes = { headers = headers }
 	if delete_seconds ~= nil then
@@ -725,13 +725,13 @@ local fn hold_ban(request)
 			finish(ban_changes(request, reasons[index].text, reasons[index].delete_seconds))
 		elseif action == "draft" then
 			local was_empty = trim(draft) == ""
-			draft = tostring(value or ""):sub(1, MAX_REASON_LENGTH)
+			draft = shortened(tostring(value or ""))
 			if was_empty ~= (trim(draft) == "") then
 				sheet:update(render())
 			end
 		elseif action == "custom" or action == "custom_button" then
 			if action == "custom" then
-				draft = tostring(value or ""):sub(1, MAX_REASON_LENGTH)
+				draft = shortened(tostring(value or ""))
 			end
 			if trim(draft) ~= "" then
 				finish(ban_changes(request, draft, nil))

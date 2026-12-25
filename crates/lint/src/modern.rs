@@ -2,11 +2,14 @@ use crate::mask::code_mask;
 
 pub const GUARD: &str = "is always there: min_api_version and the manifest's permissions guarantee it, so call it without checking";
 pub const UTF8_LENGTH: &str = "count and cut text with astral.text.length and astral.text.truncate, which keep emoji and flags whole; astral.ui.text_width measures it";
+pub const BYTE_CUT: &str = "`sub` counts bytes and can cut a letter or emoji in half; shorten text with astral.text.truncate(text, limit, \"\")";
+
 pub const UNBOUNDED_CACHE: &str =
     "this cache grows with every key; keep it bounded with astral.cache.lru(capacity)";
 
 pub const LOOP_CONCAT: &str = "joining text with `..` inside a loop copies the whole string each pass; collect it with Pluto's buffer.new(), buffer.append and buffer.tostring";
 
+const LIMIT_WORDS: [&str; 5] = ["limit", "length", "max", "maximum", "longest"];
 const CACHE_WORDS: [&str; 4] = ["cache", "cached", "memo", "resolved"];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -108,10 +111,28 @@ fn measures_utf8(line: &str) -> bool {
     })
 }
 
+fn names_a_limit(argument: &str) -> bool {
+    let name = argument
+        .split(|character: char| character.is_whitespace() || character == '-')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+
+    name.bytes().all(is_word_byte) && name.split('_').any(|word| LIMIT_WORDS.contains(&word))
+}
+
+fn cuts_bytes(line: &str) -> bool {
+    line.match_indices("sub(1, ")
+        .filter(|(index, _)| line[..*index].ends_with([':', '.']))
+        .filter_map(|(index, call)| line[index + call.len()..].split_once(')'))
+        .any(|(argument, _)| names_a_limit(argument))
+}
+
 fn unbounded_cache(line: &str) -> bool {
     let Some(rest) = line.strip_prefix("local ") else {
         return false;
     };
+
     let name_end = rest
         .bytes()
         .position(|byte| !is_word_byte(byte))
@@ -295,6 +316,13 @@ pub fn findings(source: &str, is_function: &dyn Fn(&str) -> bool) -> Vec<Finding
             found.push(Finding {
                 line: number,
                 message: UTF8_LENGTH.to_owned(),
+            });
+        }
+
+        if cuts_bytes(line) {
+            found.push(Finding {
+                line: number,
+                message: BYTE_CUT.to_owned(),
             });
         }
 

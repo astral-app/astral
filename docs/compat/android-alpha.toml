@@ -1,8 +1,8 @@
 channel = "alpha"
-versionCode = 361204
+versionCode = 361205
 apks = ["base.apk"]
 phoenix = true
-supported = false
+supported = true
 dexFiles = [
     "base.apk:classes.dex",
     "base.apk:classes2.dex",
@@ -240,7 +240,6 @@ usedControls = [
     "navigation.messages",
     "settings.row.account",
 ]
-changedPropertyKinds = ["strike: boolean -> object"]
 
 [classes]
 GuestHost = true

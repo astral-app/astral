@@ -85,6 +85,8 @@ mod image_assets;
 #[cfg(feature = "graphics")]
 mod haptics;
 
+mod held_replies;
+
 mod image_convert;
 mod ui_audit;
 

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use astral_core::app::{self, Launch, state::Platform};
 use astral_core::lua::enums::Event;
+use astral_core::support::locale_format::{DayClock, set_phone_clock};
 
 use crate::runtime::bridging::json_value;
 
@@ -29,6 +30,8 @@ const ACTIVE_STATE: isize = 0;
 const PATH_SATISFIED: i32 = 1;
 const PATH_UNSATISFIED: i32 = 2;
 const SIDELOAD_BUNDLE: &str = "astral.bundle";
+const PREFERRED_HOUR: &str = "j";
+const DAY_HALF: char = 'a';
 
 unsafe extern "C" {
     static UIApplicationDidReceiveMemoryWarningNotification: &'static NSString;
@@ -182,6 +185,27 @@ fn preferred_languages() -> Vec<String> {
         .iter()
         .map(|language| language.to_string())
         .collect()
+}
+
+fn read_phone_clock() {
+    let locale: Retained<AnyObject> = unsafe { msg_send![class!(NSLocale), currentLocale] };
+
+    let pattern: Option<Retained<NSString>> = unsafe {
+        msg_send![
+            class!(NSDateFormatter),
+            dateFormatFromTemplate: &*NSString::from_str(PREFERRED_HOUR),
+            options: 0usize,
+            locale: &*locale
+        ]
+    };
+
+    let Some(pattern) = pattern else { return };
+
+    set_phone_clock(if pattern.to_string().contains(DAY_HALF) {
+        DayClock::TwelveHours
+    } else {
+        DayClock::TwentyFourHours
+    });
 }
 
 fn system() -> String {
@@ -354,6 +378,7 @@ fn check_readiness() {
 
 fn foregrounded() {
     app::mark_visible();
+    read_phone_clock();
 
     if app::launch::foregrounded() {
         check_readiness();
@@ -481,6 +506,7 @@ extern "C" fn bootstrap() {
     crate::launch::build_number::astral_restore_discord_build();
     crate::host::browser_login::astral_install_browser_login();
     crate::host::incoming_links::astral_route_incoming_links();
+    crate::host::notification_taps::install();
     crate::host::background_refresh::install();
     crate::host::network_filter::install();
     crate::launch::virtual_camera::astral_fix_virtual_camera();

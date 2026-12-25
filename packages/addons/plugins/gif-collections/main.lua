@@ -10,7 +10,7 @@ local ICON_COLOR = 0xFFB5BAC1
 
 local fn clean_name(name)
 	local trimmed = tostring(name or ""):gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
-	trimmed = trimmed:sub(1, MAX_NAME)
+	trimmed = astral.text.truncate(trimmed, MAX_NAME, "")
 	return trimmed != "" and trimmed or nil
 end
 

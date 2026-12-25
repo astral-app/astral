@@ -74,6 +74,7 @@ impl Canvas {
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
+
         let canvas = Self {
             renderer: Renderer::new(device, queue, FORMAT),
             target,
@@ -146,8 +147,23 @@ impl Canvas {
     }
 
     fn uploaded(&self, sheet: &Sheet) -> wgpu::Texture {
-        let texture = self.renderer.picture_texture(sheet.width, sheet.height);
+        self.filled(
+            self.renderer.picture_texture(sheet.width, sheet.height),
+            sheet,
+        )
+    }
 
+    fn shrinking(&self, sheet: &Sheet) -> wgpu::Texture {
+        let texture = self.filled(
+            self.renderer.shrinking_texture(sheet.width, sheet.height),
+            sheet,
+        );
+        self.renderer.shrink(&texture);
+
+        texture
+    }
+
+    fn filled(&self, texture: wgpu::Texture, sheet: &Sheet) -> wgpu::Texture {
         self.renderer.queue.write_texture(
             texture.as_image_copy(),
             &sheet.premultiplied_rgba,
@@ -169,7 +185,11 @@ impl Canvas {
         let pictures: HashMap<&str, _> = sheets
             .pictures
             .iter()
-            .map(|(source, sheet)| (source.as_str(), group(sheet)))
+            .map(|(source, sheet)| {
+                let group = self.renderer.picture_group(&self.shrinking(sheet));
+
+                (source.as_str(), group)
+            })
             .collect();
 
         self.paint_layers(steps, layers, wgpu::LoadOp::Load, &|ink| match ink {

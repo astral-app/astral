@@ -263,7 +263,7 @@ export function GpuScreen(props: GpuScreenProps) {
 		const points = root.offsetWidth / bounds.width;
 		const moveX = event.deltaX * points;
 		const moveY = event.deltaY * points;
-		const element = document
+		const element = root.ownerDocument
 			.elementsFromPoint(event.clientX, event.clientY)
 			.find(
 				(hit) =>
