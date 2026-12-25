@@ -130,6 +130,7 @@
 "astral.net.respond" = "net.discord"
 "astral.net.socket" = "network"
 "astral.net.stream" = "network"
+"astral.room.join" = "rooms"
 "astral.secrets.delete" = "secrets"
 "astral.secrets.get" = "secrets"
 "astral.secrets.set" = "secrets"

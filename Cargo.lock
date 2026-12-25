@@ -538,6 +538,7 @@ dependencies = [
  "astral-pluto",
  "astral-pluto-vm",
  "astral-wire",
+ "chacha20poly1305",
  "flate2",
  "libc",
  "num-bigint 0.5.1",

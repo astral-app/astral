@@ -110,6 +110,12 @@ The pictures of emoji packs and bundles live in the R2 bucket `astral-addon-pict
 
 Only public `https` names are reachable: no IP addresses, ports, local names, or astral's own hosts, and each redirect is checked again. Bodies are limited to 1 MiB each way. Cookies a server sets are dropped, and nothing is stored or logged.
 
+## Live rooms
+
+`GET /v1/rooms/<room>` with `Upgrade: websocket` joins a room of 32 hexadecimal digits, which phones derive from an invite the server never gets. One `Room` Durable Object per room passes each text message on to the others as `{"event": "message", "from", "data"}`, and tells them who `joined` and `left` by a random name made for the connection. The first message is `{"event": "welcome", "me", "members"}`.
+
+A room holds 16 members. A message may have 12 KB and a member may send 100 in 10 seconds; more closes the connection. An address may join as often as the studio relay's limit allows. The connections hibernate, so a quiet room costs nothing, and nothing is stored or logged: not the messages, the names or the addresses. The object never receives the caller's address or headers.
+
 ## Studio server mirror
 
 Every 15 minutes a second cron run reads the astral Discord server as `@everyone` sees it and stores one snapshot, which the addon studio's phone shows:

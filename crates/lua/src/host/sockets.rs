@@ -4,6 +4,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use serde_json::{Value, json};
 
 use super::api::Outcome;
+use super::rooms::{self, Heard};
 use crate::api as lua;
 use crate::handle::Lua;
 use crate::plugins::capability::Capability;
@@ -92,7 +93,17 @@ pub fn target(url: &str) -> Result<Target, String> {
 }
 
 fn deliver(request: u64, event: &Value, finished: bool) -> bool {
-    super::socket_event(request, event, finished)
+    match rooms::heard(request, event, finished) {
+        Heard::NoRoom => super::socket_event(request, event, finished),
+        Heard::Nothing => true,
+        Heard::Tell(event) => super::socket_event(request, &event, finished),
+    }
+}
+
+/// Opens a socket to astral's own server, which needs no permission for its host.
+pub(super) fn open_own(request: u64, plugin: String, url: String) -> Result<(), String> {
+    let target = target(&url)?;
+    launch(request, plugin, url, target)
 }
 
 pub fn open(lua: &mut Lua) -> Outcome {
@@ -211,7 +222,7 @@ fn launch(request: u64, plugin: String, url: String, target: Target) -> Result<(
     }
 }
 
-fn queue(request: u64, message: Outgoing) -> bool {
+pub(super) fn queue(request: u64, message: Outgoing) -> bool {
     let known = with_open(|open| open.get(&request).map(|socket| socket.outgoing.clone()));
 
     match (known, HOST.get()) {
