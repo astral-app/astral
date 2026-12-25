@@ -1,0 +1,2 @@
+CANCEL = "Annuller"
+WAITING = "Sendes om {seconds} s, når langsom tilstand slutter"

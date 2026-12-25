@@ -1,0 +1,6 @@
+ATTACHMENTS = "Slå sammen med meldinger som har vedlegg"
+BURST = "Sammenslåing"
+SPACE = "Sett sammen med et mellomrom"
+SPACE_SUBTITLE = "I stedet for et linjeskift"
+WINDOW = "Tid for sammenslåing"
+WINDOW_SUBTITLE = "Sekunder etter den siste meldingen din der nye fortsatt slås sammen med den"

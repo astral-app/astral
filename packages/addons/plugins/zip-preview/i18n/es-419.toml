@@ -1,0 +1,6 @@
+PREVIEW_FILE = "Mostrar archivos de {name}"
+LOADING = "Cargando…"
+LOAD_FAILED = "No se pudo cargar este archivo."
+NOT_A_ZIP = "Este archivo no es un ZIP que se pueda leer."
+EMPTY_ZIP = "Este archivo ZIP está vacío."
+FILE_COUNT = "{count, plural, one {# archivo} many {# archivos} other {# archivos}}"

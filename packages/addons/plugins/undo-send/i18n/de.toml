@@ -1,0 +1,6 @@
+SECONDS = "Wartezeit in Sekunden"
+SECONDS_SUBTITLE = "Wie lange jede Nachricht wartet, bevor sie gesendet wird. Bis dahin kannst du sie zurückholen."
+SENDING = "Wird in {seconds} s gesendet"
+UNDO = "Rückgängig"
+COPIED_INSTEAD = "Der Text konnte nicht zurück in seinen Chat, deshalb wurde er kopiert."
+FILES_AGAIN = "Hänge die Dateien erneut an. Rückgängig holt nur den Text zurück."

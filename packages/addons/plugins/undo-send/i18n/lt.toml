@@ -1,0 +1,6 @@
+SECONDS = "Laukimas sekundėmis"
+SECONDS_SUBTITLE = "Kiek laiko kiekviena žinutė laukia prieš išsiunčiant. Iki tol gali ją atšaukti."
+SENDING = "Siunčiama po {seconds} s"
+UNDO = "Atšaukti"
+COPIED_INSTEAD = "Tekstas negalėjo grįžti į savo pokalbį, todėl buvo nukopijuotas."
+FILES_AGAIN = "Pridėk failus iš naujo. Atšaukimas grąžina tik tekstą."

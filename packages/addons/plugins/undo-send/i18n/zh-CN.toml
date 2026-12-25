@@ -1,0 +1,6 @@
+SECONDS = "等待秒数"
+SECONDS_SUBTITLE = "每条消息在发送前等待的时间。在此之前你可以撤销。"
+SENDING = "{seconds} 秒后发送"
+UNDO = "撤销"
+COPIED_INSTEAD = "文字无法放回原来的聊天，因此已复制。"
+FILES_AGAIN = "请重新添加文件。撤销只会恢复文字。"
