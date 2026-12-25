@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.64.0"
 published = "0.64.0"
-sequence = 109
+sequence = 110
 
 [compatibility]
 passive = []
@@ -676,11 +676,29 @@ permissions = [
 ]
 base = "plugins/astral.message-link-embeds/"
 added = 1795583376
-updated = 1797340890
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.17"
+min_api_version = "0.2.0"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/message-link-embeds"
+base = "plugins/astral.message-link-embeds@0.0.17/"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.members",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.users",
+	"events.gateway",
+	"ui.insert",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.12"
@@ -1935,11 +1953,33 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798029399
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.1.13"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/expression-tools"
+base = "plugins/astral.expression-tools@0.0.10/"
+permissions = [
+	"discord.api",
+	"ui.insert",
+	"ui.patch",
+	"ui.clipboard",
+	"ui.toasts",
+	"ui.dialogs",
+	"discord.messages",
+	"discord.guilds",
+	"discord.permissions",
+	"network",
+	"media.offer",
+	"ui.press",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.3"
@@ -2200,11 +2240,26 @@ permissions = [
 ]
 base = "plugins/astral.zip-preview/"
 added = 1796180730
-updated = 1798185026
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.1.42"
+commit = "03b946b8675ef1264ae3091734528c5f071d1768"
+folder = "packages/addons/plugins/zip-preview"
+base = "plugins/astral.zip-preview@0.0.6/"
+permissions = [
+	"discord.api",
+	"network",
+	"ui.dialogs",
+	"ui.message_actions",
+	"discord.messages",
+	"discord.messages.content",
+]
 
 [[plugins.previous]]
 version = "0.0.5"
@@ -2364,11 +2419,19 @@ icon = "StarIcon"
 permissions = ["discord.api", "discord.messages", "discord.messages.content", "ui.insert", "ui.toasts"]
 base = "plugins/astral.media-favorites/"
 added = 1796211878
-updated = 1797340890
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.1.18"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/media-favorites"
+base = "plugins/astral.media-favorites@0.0.5/"
+permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
 
 [[plugins]]
 id = "astral.gif-collections"
@@ -2555,11 +2618,19 @@ icon = "MicrophoneIcon"
 permissions = ["gateway.send", "discord.api", "discord.guilds", "ui.dialogs"]
 base = "plugins/astral.call-join-confirmation/"
 added = 1796772961
-updated = 1796772961
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.0"
+min_api_version = "0.1.54"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/call-join-confirmation"
+base = "plugins/astral.call-join-confirmation@0.1.0/"
+permissions = ["gateway.send", "discord.api", "ui.dialogs"]
 
 [[plugins]]
 id = "astral.privacy-screen"
@@ -2761,11 +2832,27 @@ permissions = [
 ]
 base = "plugins/astral.send-timestamps/"
 added = 1796569475
-updated = 1798175211
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.5"
+min_api_version = "0.2.0"
+commit = "d4dc4bd3d2ff41436311eb21bee16abe58e6beae"
+folder = "packages/addons/plugins/send-timestamps"
+base = "plugins/astral.send-timestamps@0.1.5/"
+permissions = [
+	"discord.messages.send",
+	"commands",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.composer",
+	"ui.clipboard",
+	"ui.toasts",
+]
 
 [[plugins.previous]]
 version = "0.1.3"
@@ -2789,22 +2876,6 @@ min_api_version = "0.1.50"
 commit = "01ab1270754254323cfe8bdfb65a925f6c1868ed"
 folder = "packages/addons/plugins/send-timestamps"
 base = "plugins/astral.send-timestamps@0.1.2/"
-permissions = [
-	"discord.messages.send",
-	"commands",
-	"ui.insert",
-	"ui.dialogs",
-	"ui.composer",
-	"ui.clipboard",
-	"ui.toasts",
-]
-
-[[plugins.previous]]
-version = "0.1.1"
-min_api_version = "0.1.45"
-commit = "5aad06499b58409f670ca477d36c113ede71e202"
-folder = "packages/addons/plugins/send-timestamps"
-base = "plugins/astral.send-timestamps@0.1.1/"
 permissions = [
 	"discord.messages.send",
 	"commands",
@@ -2977,11 +3048,19 @@ icon = "FileIcon"
 permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.add-attachments/"
 added = 1796378340
-updated = 1798176176
+updated = 1798189656
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.5"
+min_api_version = "0.1.27"
+commit = "65b241250e63e28b5013a3d621c0c0ffdf4e27fc"
+folder = "packages/addons/plugins/add-attachments"
+base = "plugins/astral.add-attachments@0.1.5/"
+permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 
 
 [[plugins]]
@@ -3053,11 +3132,28 @@ permissions = [
 ]
 base = "plugins/astral.quote-card/"
 added = 1796455706
-updated = 1798029399
+updated = 1798189656
 
 [[plugins.authors]]
 name = "spin"
 id = "308440976723148800"
+
+[[plugins.previous]]
+version = "0.2.8"
+min_api_version = "0.2.0"
+commit = "fefdb47bc9253e0f251d668a65a2944f278cfa16"
+folder = "packages/addons/plugins/quote-card"
+base = "plugins/astral.quote-card@0.2.8/"
+permissions = [
+	"ui.message_actions",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.members",
+	"discord.api",
+	"network",
+	"ui.toasts",
+	"ui.dialogs",
+]
 
 [[plugins.previous]]
 version = "0.2.4"
