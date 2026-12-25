@@ -1,7 +1,7 @@
 id = "astral.reaction-avatars"
 name = "Reaction Avatars"
 description = "Shows the people who reacted beside each message reaction."
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.2.0"
 icon = "ReactionIcon"
 main = "main.lua"

@@ -41,6 +41,10 @@ The search field at the top of Settings → **astral** finds addons, their setti
 
 Holding the app icon on your home screen offers the same search, and on iPad so does Command-Shift-K. The link `astral://settings/search` opens it too.
 
+## Updates
+
+Updates install on their own unless you turn that off. An update that asks for more permissions than the installed version waits: a message tells you once, and Settings → **Updates** names what it asks for. **Update All** installs the rest right away and asks about all the waiting ones in one question.
+
 ## Permissions
 
 A plugin lists what it reads and does, such as `discord.messages` or `ui.notifications`. A call outside that list fails, and the plugin's page shows the full list before you install. The [permission reference](/docs/sdk/manifest-permissions) explains each one.
@@ -54,6 +58,10 @@ Plugins from outside the marketplace stay off and are marked **unsigned**. They 
 ## Notification Log
 
 **Notification Log**, on the astral page, lists the last 100 toasts and notifications that astral and your plugins showed since Discord opened, newest first, with the time and whether each was a toast or a system notification. **Clear Log** empties it.
+
+## Pop-up Messages
+
+**Pop-up Messages**, on the astral page, sets where the messages from astral and your addons appear, how long they stay, how many show at once and whether they take the theme's colors. A length set by an addon wins over yours. Messages that find no free place wait for one, up to 16 of them.
 
 ## Share Your Setup
 

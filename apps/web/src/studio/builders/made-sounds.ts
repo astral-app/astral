@@ -6,6 +6,11 @@ import { soundFile, type SoundFile, type SoundName, type SoundPack } from './sou
 
 const MADE_HERE = 'astral\0\0';
 
+/** The end of a sound file that says astral made it, as `crates/sounds` writes it. */
+export const MADE_HERE_CHUNK = new TextEncoder().encode(
+	`LIST\x14\0\0\0INFOISFT\x08\0\0\0${MADE_HERE}`,
+);
+
 /**
  * Whether the sound maker made a file, so making the pack again may replace it.
  * @param file The file.

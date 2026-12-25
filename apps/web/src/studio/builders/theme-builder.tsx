@@ -8,6 +8,7 @@ import { Button, Switch } from '~/ui';
 
 import { ColorInput, Details, Field, Range, RemoveButton, Section, Swatch } from './parts';
 import { edit } from './editable';
+import { ElementRules } from './element-rules';
 
 export type ThemeBuilderProps = { theme: Theme; palette: Palette };
 
@@ -154,7 +155,7 @@ function Colours(props: BuilderProps) {
 	);
 }
 
-/** Gradient stops and a background image. */
+/** Gradient stops and a background image or animation. */
 function Background(props: BuilderProps) {
 	return (
 		<Section title='Background'>
@@ -205,6 +206,23 @@ function Background(props: BuilderProps) {
 						edit(
 							props.theme,
 							(theme) => (theme.image = event.currentTarget.value.trim()),
+						)
+					}
+				/>
+			</Field>
+			<Field
+				label='Animation URL'
+				changed={Boolean(props.theme.animation)}
+				reset={() => edit(props.theme, (theme) => (theme.animation = ''))}
+			>
+				<input
+					class='builder-input'
+					placeholder='A Lottie file, https://….json'
+					value={props.theme.animation}
+					onChange={(event) =>
+						edit(
+							props.theme,
+							(theme) => (theme.animation = event.currentTarget.value.trim()),
 						)
 					}
 				/>
@@ -334,6 +352,7 @@ export function ThemeBuilder(props: ThemeBuilderProps) {
 			</datalist>
 			<Details addon={props.theme} />
 			<Colours theme={props.theme} palette={props.palette} />
+			<ElementRules theme={props.theme} />
 			<Background theme={props.theme} palette={props.palette} />
 			<Tint theme={props.theme} palette={props.palette} />
 			<Section title='Scale'>

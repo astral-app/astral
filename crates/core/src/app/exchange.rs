@@ -41,22 +41,25 @@ fn is_gateway(host: &str) -> bool {
 }
 
 pub fn plan_flags(method: &str, url: &str, json_body: bool) -> u32 {
+    planned(method, url, json_body).0
+}
+
+fn planned(method: &str, url: &str, json_body: bool) -> (u32, Option<String>) {
     let (host, path) = (host_of(url), path_of(url));
     let plan = network::plan(&Probe {
         method,
         url,
         host: &host,
         path: &path,
-        headers: "",
         json_body,
     });
 
-    [
+    let flags = [
         (plan.block, BLOCK),
         (plan.mark_staff, MARK_STAFF),
         (plan.intercept, INTERCEPT),
         (plan.transform_message, TRANSFORM_MESSAGE),
-        (plan.rewrite_image, REWRITE_IMAGE),
+        (plan.rewritten_image.is_some(), REWRITE_IMAGE),
         (
             is_gateway(&host)
                 && network::wants_uncompressed_gateway()
@@ -66,7 +69,9 @@ pub fn plan_flags(method: &str, url: &str, json_body: bool) -> u32 {
     ]
     .into_iter()
     .filter(|(on, _)| *on)
-    .fold(0, |flags, (_, bit)| flags | bit)
+    .fold(0, |flags, (_, bit)| flags | bit);
+
+    (flags, plan.rewritten_image)
 }
 
 fn without_headers(headers: &mut Vec<(String, String)>, names: &[&str]) {
@@ -114,7 +119,8 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
     }
 
     let host = host_of(&request.url);
-    let flags = plan_flags(&request.method, &request.url, has_json_body(&request)) & stages;
+    let (flags, rewritten_image) = planned(&request.method, &request.url, has_json_body(&request));
+    let flags = flags & stages;
     let inspect = super::inspector::recording() && crate::network::policy::is_discord_host(&host);
 
     if flags & BLOCK != 0 {
@@ -130,7 +136,7 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
     let sent_to = request.url.clone();
 
     if flags & REWRITE_IMAGE != 0
-        && let Some(url) = network::rewrite_image(&request.method, &host, &request.url)
+        && let Some(url) = rewritten_image
     {
         request.url = url;
         changed = true;

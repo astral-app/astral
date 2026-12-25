@@ -11,16 +11,20 @@ local HIGHLIGHT = "#26F23F43"
 local HIGHLIGHT_BAR = "#F23F43"
 local BAR_WIDTH = 2
 local REDRAW_DELAY_MS = 300
-local redraw_pending = false
+local waiting_redraws = {}
 
-local fn redraw_later()
-	if redraw_pending then
+local fn redraw(id)
+	astral.ui.refresh({ message = id })
+end
+
+local fn redraw_later(id)
+	if waiting_redraws[id] then
 		return
 	end
-	redraw_pending = true
+	waiting_redraws[id] = true
 	astral.time.after(REDRAW_DELAY_MS, fn()
-		redraw_pending = false
-		astral.ui.refresh()
+		waiting_redraws[id] = nil
+		redraw(id)
 	end)
 end
 
@@ -199,21 +203,21 @@ end
 local fn on_update(data)
 	local message = message_of(data.channel_id, data.id)
 	if ignored(message, data.channel_id) then
-		return
+		return false
 	end
-	note_removed_attachments(data, message)
+	local noted = note_removed_attachments(data, message)
 	if recent[data.id] and type(data.attachments) == "table" then
 		recent[data.id].attachments = data.attachments
 	end
 	if type(data.content) != "string" then
-		return
+		return noted
 	end
 	local previous = message?.content
 	if recent[data.id] then
 		recent[data.id].content = data.content
 	end
 	if type(previous) != "string" or previous == data.content then
-		return
+		return noted
 	end
 	track(data.id)
 	local edits = log.edits[data.id] or {}
@@ -222,6 +226,7 @@ local fn on_update(data)
 		table.remove(edits, 1)
 	end
 	log.edits[data.id] = edits
+	return true
 end
 
 local fn on_channel_delete(data)
@@ -256,11 +261,10 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		return nil
 	end
 	if event.type == astral.DispatchType.MessageUpdate then
-		if setting("logEdits", true) then
-			on_update(data)
+		if setting("logEdits", true) and on_update(data) then
 			save()
-			astral.ui.refresh()
-			redraw_later()
+			redraw(data.id)
+			redraw_later(data.id)
 		end
 		return nil
 	end
@@ -276,14 +280,18 @@ astral.events.on(astral.Event.Gateway, fn(event)
 			return nil
 		end
 		save()
-		astral.ui.refresh()
+		redraw(data.id)
 		return false
 	end
+	local ids = data.ids or {}
 	local kept = astral.json.array()
-	for _, id in ipairs(data.ids or {}) do
+	for _, id in ipairs(ids) do
 		if not on_delete(data.channel_id, id) then
 			kept[#kept + 1] = id
 		end
+	end
+	if #kept == #ids then
+		return nil
 	end
 	save()
 	astral.ui.refresh()

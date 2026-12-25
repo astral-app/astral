@@ -1,6 +1,8 @@
 import { stringifyToml } from './engine/tools';
 import type { Author } from '~/addons/types';
 
+import { creditedAuthors, manifestEntries, type PluginDetails } from './workspace/plugin-details';
+
 const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
 	let value = index;
 
@@ -39,11 +41,12 @@ export type ManifestOptions = {
 	permissions: string[];
 	id?: string;
 	description?: string;
+	details?: PluginDetails;
 	authors?: Author[];
+	/** Whoever is signed in, credited beside the authors. */
+	author?: Author;
 };
 
-export const STUDIO_AUTHOR: Author = { name: 'you', id: '0' };
-export const DEFAULT_DESCRIPTION = 'Made in the astral addon studio.';
 export type Manifest = { id: string; text: string };
 
 /**
@@ -117,27 +120,37 @@ export function slug(name: string | undefined, fallback = 'my-plugin'): string {
 }
 
 /**
+ * The ID a plugin runs under on a phone it's tried on, apart from one the marketplace installed.
+ * @param name The plugin's name.
+ * @returns The ID.
+ */
+export function deviceId(name: string): string {
+	return `studio.${slug(name)}`;
+}
+
+/**
  * A plugin's manifest.toml.
- * @param options The plugin's name, API version, permissions and, when publishing, its ID.
+ * @param options The plugin's name, authors, details, what its code needs and, when publishing, its ID.
  * @returns The plugin ID and the manifest text.
  */
 export function manifest({
 	name,
 	api,
 	permissions,
-	id = `studio.${slug(name)}`,
-	description = DEFAULT_DESCRIPTION,
-	authors = [],
+	details = {},
+	id = typeof details.id === 'string' ? details.id : deviceId(name),
+	description,
+	authors,
+	author,
 }: ManifestOptions): Manifest {
 	const text = stringifyToml({
+		...manifestEntries(
+			{ ...details, ...(description === undefined ? {} : { description }) },
+			{ min_api_version: api, permissions },
+		),
 		id,
 		name,
-		description,
-		version: '0.0.1',
-		min_api_version: api,
-		main: 'main.lua',
-		permissions,
-		authors: [...authors, STUDIO_AUTHOR],
+		authors: creditedAuthors(authors, author),
 	});
 
 	return { id, text };
