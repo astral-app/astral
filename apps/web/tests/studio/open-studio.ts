@@ -29,8 +29,14 @@ mock.module('~/studio/engine/tools', () => ({
 	manifestProblems: () => [],
 	neededApi: () => '0.1.0',
 	parseToml: (text: string) => JSON.parse(text || '{}') as object,
+	readTheme: (text: string) =>
+		text
+			? (JSON.parse(text) as object)
+			: { name: 'My Theme', colors: [], elements: [], extra: {} },
+	resolvePalette: () => ({ tokens: {}, raw: {} }),
 	stringifyToml: (table: object) => JSON.stringify(table),
 	tapMacro: () => '',
+	writeTheme: (theme: object) => JSON.stringify(theme),
 }));
 mock.module('~/studio/engine/checker', () => ({
 	checkFile: async () => ({ warnings: [], problems: [] }),

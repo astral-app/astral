@@ -3,12 +3,11 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use astral_core::app::held_replies;
-use astral_core::app::notices::{Dismissal, REPEATED, Shown};
+use astral_core::app::notices::{Answer, Dismissal, Notice, Shown};
 use astral_core::app::scheduled_notifications::named_id;
 use jni::errors::Result;
 use jni::objects::{JObject, JObjectArray, JValue};
 use jni::{Env, JavaVM};
-use serde_json::Value;
 
 use crate::runtime::bitmaps;
 use crate::runtime::bridge::log;
@@ -322,9 +321,8 @@ fn attach_reply(
     context: &JObject,
     builder: &JObject,
     id: i32,
-    reply: &Value,
+    reply: &Answer,
 ) -> Result<()> {
-    let field = |name: &str| reply[name].as_str().unwrap_or_default().to_owned();
     let intent = intents::new(env, REPLY_ACTION)?;
     let package = intents::package_name(env, context)?;
     intents::set_package(env, &intent, &package)?;
@@ -335,9 +333,9 @@ fn attach_reply(
     }
 
     intents::put_int(env, &intent, EXTRA_ID, id)?;
-    intents::put_text(env, &intent, EXTRA_PLUGIN, &field("plugin"))?;
-    intents::put_text(env, &intent, EXTRA_CHANNEL, &field("channel_id"))?;
-    intents::put_text(env, &intent, EXTRA_MESSAGE, &field("message_id"))?;
+    intents::put_text(env, &intent, EXTRA_PLUGIN, &reply.plugin)?;
+    intents::put_text(env, &intent, EXTRA_CHANNEL, &reply.channel_id)?;
+    intents::put_text(env, &intent, EXTRA_MESSAGE, &reply.message_id)?;
     let pending = env
         .call_static_method(
             jni::jni_str!("android/app/PendingIntent"),
@@ -359,12 +357,11 @@ fn attach_reply(
         jni::jni_sig!("(Ljava/lang/String;)V"),
         &[JValue::Object(&key)],
     )?;
-    let placeholder = field("placeholder");
 
-    let label = if placeholder.is_empty() {
+    let label = if reply.placeholder.is_empty() {
         JObject::null()
     } else {
-        char_sequence(env, &placeholder)?
+        char_sequence(env, &reply.placeholder)?
     };
 
     env.call_method(
@@ -390,7 +387,7 @@ fn attach_reply(
             &[JValue::Object(context), JValue::Int(icon_id)],
         )?
         .l()?;
-    let title = char_sequence(env, &field("title"))?;
+    let title = char_sequence(env, &reply.title)?;
     let action = env.new_object(
         jni::jni_str!("android/app/Notification$Action$Builder"),
         jni::jni_sig!(
@@ -467,23 +464,20 @@ fn open_link(
     )
 }
 
-fn id_of(payload: &str) -> i32 {
-    let payload: Value = serde_json::from_str(payload).unwrap_or_default();
-
-    payload["id"]
-        .as_str()
-        .filter(|name| !name.is_empty())
-        .map_or_else(next_id, named_id)
+fn id_of(notice: &Notice) -> i32 {
+    if notice.id.is_empty() {
+        next_id()
+    } else {
+        named_id(&notice.id)
+    }
 }
 
-fn add_picture(env: &mut Env, builder: &JObject, options: &Value) -> Result<()> {
-    let path = options["image_path"].as_str().unwrap_or_default();
-
-    if path.is_empty() {
+fn add_picture(env: &mut Env, builder: &JObject, notice: &Notice) -> Result<()> {
+    let Some(picture) = &notice.picture else {
         return Ok(());
-    }
+    };
 
-    let Some(bitmap) = bitmaps::decode_file(env, path)? else {
+    let Some(bitmap) = bitmaps::decode_file(env, &picture.path.to_string_lossy())? else {
         return Ok(());
     };
 
@@ -665,8 +659,8 @@ fn is_shown(env: &mut Env, manager: &JObject, id: i32) -> Result<bool> {
         .any(|(shown, _)| *shown == id))
 }
 
-pub fn dismiss(env: &mut Env, spec: String) -> Result<()> {
-    java::on_main(env, move |env| withdraw(env, &Dismissal::parse(&spec)))
+pub fn dismiss(env: &mut Env, dismissal: Dismissal) -> Result<()> {
+    java::on_main(env, move |env| withdraw(env, &dismissal))
 }
 
 fn withdraw(env: &mut Env, dismissal: &Dismissal) -> Result<()> {
@@ -692,15 +686,11 @@ fn withdraw(env: &mut Env, dismissal: &Dismissal) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result<()> {
-    let Ok(options) = serde_json::from_str::<Value>(payload) else {
-        return Ok(());
-    };
-
+pub(super) fn post(env: &mut Env, id: i32, notice: &Notice) -> Result<()> {
     let context = content::application(env)?;
     let manager = manager(env, &context)?;
 
-    if manager.is_null() || (options[REPEATED] == true && !is_shown(env, &manager, id)?) {
+    if manager.is_null() || (notice.repeated && !is_shown(env, &manager, id)?) {
         return Ok(());
     }
 
@@ -721,7 +711,6 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
         jni::jni_sig!("(Landroid/app/NotificationChannel;)V"),
         &[JValue::Object(&channel)],
     )?;
-    let body = options["body"].as_str().unwrap_or_default();
     let builder = env.new_object(
         jni::jni_str!("android/app/Notification$Builder"),
         jni::jni_sig!("(Landroid/content/Context;Ljava/lang/String;)V"),
@@ -729,7 +718,7 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
     )?;
     let icon = small_icon(env, &context)?;
     builder_call(env, &builder, "setSmallIcon", "I", JValue::Int(icon))?;
-    let title_text = char_sequence(env, title)?;
+    let title_text = char_sequence(env, &notice.title)?;
     builder_call(
         env,
         &builder,
@@ -737,7 +726,7 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
         "Ljava/lang/CharSequence;",
         JValue::Object(&title_text),
     )?;
-    let body_text = char_sequence(env, body)?;
+    let body_text = char_sequence(env, &notice.body)?;
     builder_call(
         env,
         &builder,
@@ -764,14 +753,13 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
         JValue::Object(&style),
     )?;
     builder_call(env, &builder, "setAutoCancel", "Z", JValue::Bool(true))?;
-    let link = options["link"].as_str().unwrap_or_default();
 
-    if !link.is_empty() {
-        open_link(env, &context, &builder, id, link)?;
+    if !notice.link.is_empty() {
+        open_link(env, &context, &builder, id, &notice.link)?;
     }
 
-    if options["reply"].is_object() {
-        attach_reply(env, &context, &builder, id, &options["reply"])?;
+    if let Some(reply) = &notice.reply {
+        attach_reply(env, &context, &builder, id, reply)?;
     }
 
     builder_call(
@@ -779,17 +767,11 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
         &builder,
         "setOnlyAlertOnce",
         "Z",
-        JValue::Bool(options[REPEATED] == true),
+        JValue::Bool(notice.repeated),
     )?;
-    let pictured = add_picture(env, &builder, &options);
+    let pictured = add_picture(env, &builder, notice);
     java::log_failure(env, "add a notification's picture", pictured);
-    let group = options["group"].as_str().unwrap_or_default();
-    let grouped = join_group(
-        env,
-        &builder,
-        options["id"].as_str().unwrap_or_default(),
-        group,
-    );
+    let grouped = join_group(env, &builder, &notice.id, &notice.group);
     java::log_failure(env, "group a notification", grouped);
 
     let notification = env
@@ -809,21 +791,24 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
 
     if let Err(error) = posted {
         let described = java::describe_failure(env, &error);
-        log(&format!("Failed to post notification {title}: {described}"));
+        log(&format!(
+            "Failed to post notification {}: {described}",
+            notice.title
+        ));
         return Ok(());
     }
 
-    if group.is_empty() {
+    if notice.group.is_empty() {
         return Ok(());
     }
 
-    post_summary(env, &context, &manager, group, title)
+    post_summary(env, &context, &manager, &notice.group, &notice.title)
 }
 
-pub fn notify(env: &mut Env, delay_ms: i64, title: String, payload: String) -> Result<()> {
+pub fn notify(env: &mut Env, delay_ms: i64, notice: Notice) -> Result<()> {
     if delay_ms > 0 {
-        return scheduled_notifications::schedule(env, id_of(&payload), delay_ms, title, payload);
+        return scheduled_notifications::schedule(env, id_of(&notice), delay_ms, notice);
     }
 
-    java::on_main(env, move |env| post(env, id_of(&payload), &title, &payload))
+    java::on_main(env, move |env| post(env, id_of(&notice), &notice))
 }

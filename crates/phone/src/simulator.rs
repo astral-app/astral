@@ -48,6 +48,7 @@ use crate::server_settings::{
 };
 
 use crate::session::{Phone, Start};
+use crate::spoken::{Spoken, spoken};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
@@ -154,6 +155,7 @@ pub struct Frame {
     pub motion: Option<Motion>,
     pub taps: Vec<i32>,
     pub holds: Vec<i32>,
+    pub spoken: Spoken,
     pub activity: u64,
 }
 
@@ -1076,6 +1078,7 @@ impl Simulator {
         );
 
         Some(Frame {
+            spoken: spoken(&tree, &taps, &holds),
             tree,
             page,
             depth: self.stack.len() - 1 + self.pages + sheets,

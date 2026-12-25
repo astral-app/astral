@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use serde_json::{Value, json};
 
 use crate::app::forwarded_notifications;
+use crate::app::notices::{Notice, announce};
 use crate::lua::host::rooms;
 use crate::plugins::bundles::is_part;
 use crate::plugins::listing_texts;
@@ -3121,16 +3122,14 @@ fn post_update_notification(version: &str) {
         return;
     }
 
-    let title = tr_with(
-        "ASTRAL_UPDATE_AVAILABLE",
-        &[("version", version.to_owned())],
-    );
-    let payload =
-        json!({ "body": tr("ASTRAL_UPDATE_NOTIFICATION_BODY"), "link": UPDATES_LINK }).to_string();
-    crate::app::host::request(crate::app::host::Request::Notify {
-        delay_ms: 0,
-        title: &title,
-        payload: &payload,
+    announce(&Notice {
+        title: tr_with(
+            "ASTRAL_UPDATE_AVAILABLE",
+            &[("version", version.to_owned())],
+        ),
+        body: tr("ASTRAL_UPDATE_NOTIFICATION_BODY").to_owned(),
+        link: UPDATES_LINK.to_owned(),
+        ..Notice::default()
     });
 }
 

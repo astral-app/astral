@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use super::host::{self, Reply, Request};
 use super::scheduled_notifications;
@@ -12,8 +13,44 @@ const MAX_PICTURE_BYTES: u64 = 2 << 20;
 const BANNER: Duration = Duration::from_secs(5);
 const SCHEDULED_AHEAD: Duration = Duration::from_secs(1);
 
-/// The payload field that marks a notification sent again only to add its picture.
-pub const REPEATED: &str = "repeated";
+/// The answer field of a notification, and what the answer belongs to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Answer {
+    pub title: String,
+    pub placeholder: String,
+    pub send: String,
+    pub plugin: String,
+    pub channel_id: String,
+    pub message_id: String,
+}
+
+/// A stored picture the system can show, and its kind, such as `png`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Picture {
+    pub path: PathBuf,
+    pub kind: String,
+}
+
+/// A notification. Texts it does not have are empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notice {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub link: String,
+    pub group: String,
+    /// The address of its picture.
+    pub image: String,
+    /// The picture, once it is stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<Answer>,
+    /// It was sent before, and comes again only to add its picture.
+    pub repeated: bool,
+}
 
 struct Awaited {
     post: Instant,
@@ -23,7 +60,7 @@ struct Awaited {
 static AWAITED: Mutex<BTreeMap<String, Awaited>> = Mutex::new(BTreeMap::new());
 
 /// Which of an addon's notifications to take away: every one under `prefix`, narrowed by an id or a group.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Dismissal {
     pub prefix: String,
     pub id: String,
@@ -38,21 +75,7 @@ pub struct Shown {
     pub summary: bool,
 }
 
-fn text(spec: &Value, key: &str) -> String {
-    spec[key].as_str().unwrap_or_default().to_owned()
-}
-
 impl Dismissal {
-    pub fn parse(spec: &str) -> Self {
-        let spec: Value = serde_json::from_str(spec).unwrap_or_default();
-
-        Self {
-            prefix: text(&spec, "prefix"),
-            id: text(&spec, "id"),
-            group: text(&spec, "group"),
-        }
-    }
-
     pub fn covers(&self, id: &str, group: &str) -> bool {
         !self.prefix.is_empty()
             && id.starts_with(&self.prefix)
@@ -103,16 +126,15 @@ fn still_awaited(id: &str, post: Instant) -> bool {
     current
 }
 
-fn send(delay: Duration, title: &str, payload: &Value) -> Reply {
-    if delay >= SCHEDULED_AHEAD && !scheduled_notifications::has_room(&text(payload, "id")) {
+fn send(delay: Duration, notice: &Notice) -> Reply {
+    if delay >= SCHEDULED_AHEAD && !scheduled_notifications::has_room(&notice.id) {
         host::log("Failed to schedule a notification: too many are waiting");
         return Reply::Flag(false);
     }
 
     host::request(Request::Notify {
         delay_ms: i64::try_from(delay.as_millis()).unwrap_or(i64::MAX),
-        title,
-        payload: &payload.to_string(),
+        notice,
     })
 }
 
@@ -147,38 +169,33 @@ fn attachable(picture: &str) -> Option<(String, &'static str)> {
     ready.then_some((name, "png"))
 }
 
-fn with_picture(payload: &mut Value, picture: &str) -> bool {
-    let Some((path, kind)) = image_cache::directory()
-        .zip(attachable(picture))
-        .map(|(directory, (name, kind))| (directory.join(image_cache::key(&name)), kind))
-    else {
-        return false;
-    };
+fn stored_picture(picture: &str) -> Option<Picture> {
+    let directory = image_cache::directory()?;
+    let (name, kind) = attachable(picture)?;
 
-    payload["image_path"] = json!(path);
-    payload["image_type"] = json!(kind);
-
-    true
+    Some(Picture {
+        path: directory.join(image_cache::key(&name)),
+        kind: kind.to_owned(),
+    })
 }
 
-fn add_picture(post: Instant, delay: Duration, title: String, mut payload: Value) {
-    let picture = text(&payload, "image");
-    let id = text(&payload, "id");
+fn add_picture(post: Instant, delay: Duration, mut notice: Notice) {
+    let fetched = crate::network::http::fetch_https(&notice.image, MAX_PICTURE_BYTES)
+        .is_some_and(|bytes| image_cache::store(&notice.image, &bytes));
 
-    let fetched = crate::network::http::fetch_https(&picture, MAX_PICTURE_BYTES)
-        .is_some_and(|bytes| image_cache::store(&picture, &bytes));
+    notice.picture = fetched.then(|| stored_picture(&notice.image)).flatten();
 
-    if !fetched || !with_picture(&mut payload, &picture) {
-        still_awaited(&id, post);
+    if notice.picture.is_none() {
+        still_awaited(&notice.id, post);
         return;
     }
 
-    payload[REPEATED] = json!(true);
+    notice.repeated = true;
     let left = delay.saturating_sub(post.elapsed());
 
     if left > SCHEDULED_AHEAD {
-        if still_awaited(&id, post) {
-            send(left, &title, &payload);
+        if still_awaited(&notice.id, post) {
+            send(left, &notice);
         }
 
         return;
@@ -186,42 +203,45 @@ fn add_picture(post: Instant, delay: Duration, title: String, mut payload: Value
 
     let banner_gone = (delay + BANNER).saturating_sub(post.elapsed());
     executor::after(banner_gone, move || {
-        if still_awaited(&id, post) {
-            send(Duration::ZERO, &title, &payload);
+        if still_awaited(&notice.id, post) {
+            send(Duration::ZERO, &notice);
         }
     });
 }
 
 /// Posts a notification at once; a picture that is not stored yet is added when it arrives.
-pub fn post(delay: Duration, title: &str, mut payload: Value) -> Reply {
-    let picture = text(&payload, "image");
-    let id = text(&payload, "id");
-    awaited().remove(&id);
+pub fn post(delay: Duration, mut notice: Notice) -> Reply {
+    awaited().remove(&notice.id);
 
-    if picture.is_empty() || id.is_empty() || with_picture(&mut payload, &picture) {
-        return send(delay, title, &payload);
+    if !notice.image.is_empty() {
+        notice.picture = stored_picture(&notice.image);
+    }
+
+    if notice.image.is_empty() || notice.id.is_empty() || notice.picture.is_some() {
+        return send(delay, &notice);
     }
 
     let post = Instant::now();
-    let group = text(&payload, "group");
-    awaited().insert(id.clone(), Awaited { post, group });
-    let reply = send(delay, title, &payload);
+    let group = notice.group.clone();
+    awaited().insert(notice.id.clone(), Awaited { post, group });
+    let reply = send(delay, &notice);
 
-    if !matches!(reply, Reply::Flag(true)) {
-        still_awaited(&id, post);
-        return reply;
+    if matches!(reply, Reply::Flag(true)) {
+        executor::spawn(move || add_picture(post, delay, notice));
+    } else {
+        still_awaited(&notice.id, post);
     }
-
-    let title = title.to_owned();
-    executor::spawn(move || add_picture(post, delay, title, payload));
 
     reply
 }
 
-pub fn dismiss(spec: &Value) -> Reply {
-    let spec = spec.to_string();
-    let dismissal = Dismissal::parse(&spec);
+/// Posts a notification of astral's own at once.
+pub fn announce(notice: &Notice) {
+    send(Duration::ZERO, notice);
+}
+
+pub fn dismiss(dismissal: &Dismissal) -> Reply {
     awaited().retain(|id, awaited| !dismissal.covers(id, &awaited.group));
 
-    host::request(Request::DismissNotifications { spec: &spec })
+    host::request(Request::DismissNotifications { dismissal })
 }

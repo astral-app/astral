@@ -15,9 +15,9 @@ describe('notifications', () => {
 	test('those of one channel share a stack, the newest first', async () => {
 		const center = new NotificationCenter();
 
-		center.schedule('Sol', { id: 'message:1', group: 'chat', body: 'one' }, 0);
-		center.schedule('Addon', { id: 'addon:1', body: 'alone' }, 0);
-		center.schedule('Sol', { id: 'message:2', group: 'chat', body: 'two' }, 0);
+		center.schedule({ title: 'Sol', id: 'message:1', group: 'chat', body: 'one' }, 0);
+		center.schedule({ title: 'Addon', id: 'addon:1', body: 'alone' }, 0);
+		center.schedule({ title: 'Sol', id: 'message:2', group: 'chat', body: 'two' }, 0);
 		await delivered();
 
 		expect(
@@ -28,8 +28,8 @@ describe('notifications', () => {
 	test('reading a channel takes only its notifications away', async () => {
 		const center = new NotificationCenter();
 
-		center.schedule('Sol', { id: 'message:1', group: 'chat' }, 0);
-		center.schedule('Sol', { id: 'message:2', group: 'other' }, 0);
+		center.schedule({ title: 'Sol', id: 'message:1', group: 'chat' }, 0);
+		center.schedule({ title: 'Sol', id: 'message:2', group: 'other' }, 0);
 		await delivered();
 		center.dismiss({ prefix: 'message:', group: 'chat' });
 
@@ -40,7 +40,7 @@ describe('notifications', () => {
 		const center = new NotificationCenter();
 
 		movePhoneClock(5 * MINUTE_MS, 0);
-		center.schedule('Sol', { id: 'message:1' }, 0);
+		center.schedule({ title: 'Sol', id: 'message:1' }, 0);
 		await delivered();
 		const at = center.posted[0]?.at ?? 0;
 

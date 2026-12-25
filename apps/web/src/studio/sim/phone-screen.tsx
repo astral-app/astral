@@ -3,16 +3,7 @@ import './real-screen.css';
 import { rememberLayer } from './phone-layout';
 import { androidFling, flingTravel } from './android-fling';
 
-import {
-	For,
-	Show,
-	createEffect,
-	createMemo,
-	createSignal,
-	flush,
-	onCleanup,
-	untrack,
-} from 'solid-js';
+import { For, Show, createEffect, createSignal, flush, onCleanup, untrack } from 'solid-js';
 
 import type { DrawSheet } from '~/studio/engine/preview';
 import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/studio/engine/phone';
@@ -31,7 +22,6 @@ import {
 import { pagesOf, turnToPage } from './page-snap';
 import { bounceBack, pullOf, scrollOrPull, type Axis } from './list-bounce';
 import { PhoneFocus } from './phone-focus';
-import { spokenOf } from './spoken';
 import { carryScroll, revealRow, scrollToEnd } from './carry-scroll';
 import { chatPlace, isSamePlace, type ChatPlace } from './chat-place';
 import { PhoenixScreen } from './phoenix-view';
@@ -55,7 +45,7 @@ import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import { hasLinks, linkAt } from './text-links';
 import { screenDirection, type Direction } from './direction';
 import { PhoneKeyboard } from './keyboard/phone-keyboard';
-import { keyboardHeight } from './keyboard/keyboard-layout';
+import { keyboardOf } from '~/studio/engine/tools';
 
 export type PhoneScreenProps = {
 	phone: SimulatedPhone;
@@ -481,7 +471,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	createEffect(
-		() => (keyboardShown() ? keyboardHeight(props.platform) : 0),
+		() => (keyboardShown() ? keyboardOf(props.platform).height : 0),
 		(height) => {
 			if (phone.on) {
 				void phone.tool('phone_keyboard', height).catch(() => undefined);
@@ -1388,6 +1378,8 @@ export function PhoneScreen(props: PhoneScreenProps) {
 								capture: true,
 								passive: true,
 							});
+							element.addEventListener('focusin', focusIn);
+							element.addEventListener('focusout', focusOut);
 						}}
 						style={{
 							width: `${size().width}px`,
@@ -1400,8 +1392,6 @@ export function PhoneScreen(props: PhoneScreenProps) {
 						onPointerCancel={pointerCancel}
 						onKeyDown={keyDown}
 						onInput={typed}
-						onFocusIn={focusIn}
-						onFocusOut={focusOut}
 						onContextMenu={(event) => event.preventDefault()}
 						onClick={clicked}
 						role='group'
@@ -1411,10 +1401,6 @@ export function PhoneScreen(props: PhoneScreenProps) {
 					>
 						<For each={pages()} keyed={(page) => page.key}>
 							{(page) => {
-								const spoken = createMemo(() =>
-									spokenOf(page().frame.tree, page().frame),
-								);
-
 								return (
 									<div
 										class={[
@@ -1436,7 +1422,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 													scene={`${page().key}:${page().frame.page}`}
 													painted={() => painted(page().key)}
 													resting={rests(page().key)}
-													spoken={spoken()}
+													spoken={page().frame.spoken}
 													laidOut={(tree, frames) =>
 														rememberLayer(index, { tree, frames })
 													}

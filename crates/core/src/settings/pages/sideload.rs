@@ -9,6 +9,7 @@ use super::rebuild;
 use super::update_route;
 use super::{ROW_LINK, flag, latest_astral_version, row, string, version, version_is_newer};
 use crate::app::file_offer::Offer;
+use crate::app::notices::{Notice, announce};
 use crate::app::signer_news;
 use crate::app::visibility::{visible, when_visible};
 use crate::lua::host::platform_call::Call;
@@ -266,12 +267,10 @@ fn announce_built(version: &str) {
         return;
     }
 
-    let payload = json!({ "body": tr("ASTRAL_REBUILD_BUILT_DETAIL") }).to_string();
-
-    crate::app::host::request(crate::app::host::Request::Notify {
-        delay_ms: 0,
-        title: &tr_with("ASTRAL_REBUILD_BUILT", &[("version", version.to_owned())]),
-        payload: &payload,
+    announce(&Notice {
+        title: tr_with("ASTRAL_REBUILD_BUILT", &[("version", version.to_owned())]),
+        body: tr("ASTRAL_REBUILD_BUILT_DETAIL").to_owned(),
+        ..Notice::default()
     });
 }
 

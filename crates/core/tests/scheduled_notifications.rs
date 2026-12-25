@@ -1,13 +1,39 @@
+use astral_core::app::notices::{Answer, Notice};
 use astral_core::app::scheduled_notifications::{LIMIT, Schedule, Scheduled, Turn, named_id};
 
 fn scheduled(id: i32, at_ms: i64) -> Scheduled {
     Scheduled {
         id,
         at_ms,
-        title: format!("Reminder {id}"),
-        payload: r#"{"body":"Take a \"break\""}"#.to_owned(),
         armed: false,
+        notice: Notice {
+            id: format!("a/{id}"),
+            title: format!("Reminder {id}"),
+            body: "Take a \"break\"".to_owned(),
+            reply: Some(Answer {
+                title: "Reply".to_owned(),
+                ..Answer::default()
+            }),
+            ..Notice::default()
+        },
     }
+}
+
+#[test]
+fn a_reminder_an_older_astral_saved_is_still_shown() {
+    let state = std::env::temp_dir().join(format!("astral-older-{}", std::process::id()));
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("scheduled-notifications.toml"),
+        "[[notifications]]\nid = 4\nat_ms = 9000\ntitle = \"Tea\"\npayload = '{\"id\":\"a/tea\",\"body\":\"Ready\",\"reply\":null}'\n",
+    )
+    .unwrap();
+    let [saved] = Schedule::in_directory(&state).all().try_into().unwrap();
+
+    assert_eq!(saved.name(), "a/tea");
+    assert_eq!(saved.notice.title, "Tea");
+    assert_eq!(saved.notice.body, "Ready");
+    std::fs::remove_dir_all(&state).unwrap();
 }
 
 #[test]

@@ -3,6 +3,7 @@ use core::ffi::c_char;
 use serde_json::{Value, json};
 
 use super::host::{self, Reply, Request};
+use super::notices::{Dismissal, Notice};
 use super::reports;
 use super::state::{REFRESH_DECORATIONS, signing_key};
 use crate::support::bridge::{AstralRustString, bytes};
@@ -531,26 +532,27 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             done()
         }
         Method::Notify => {
-            let payload = json!({
-                "id": arguments.text(0),
-                "body": arguments.text(2),
-                "link": arguments.text(4),
-                "reply": arguments.at(5),
-                "group": arguments.text(6),
-                "image": arguments.text(7),
-            });
+            let notice = Notice {
+                id: arguments.text(0).to_owned(),
+                title: arguments.text(1).to_owned(),
+                body: arguments.text(2).to_owned(),
+                link: arguments.text(4).to_owned(),
+                reply: serde_json::from_value(arguments.at(5).clone()).unwrap_or_default(),
+                group: arguments.text(6).to_owned(),
+                image: arguments.text(7).to_owned(),
+                ..Notice::default()
+            };
             let delay = u64::try_from(scaled(arguments.number(3))).unwrap_or_default();
             flag(&super::notices::post(
                 std::time::Duration::from_millis(delay),
-                arguments.text(1),
-                payload,
+                notice,
             ))
         }
-        Method::DismissNotifications => flag(&super::notices::dismiss(&json!({
-            "prefix": arguments.text(0),
-            "id": arguments.text(1),
-            "group": arguments.text(2),
-        }))),
+        Method::DismissNotifications => flag(&super::notices::dismiss(&Dismissal {
+            prefix: arguments.text(0).to_owned(),
+            id: arguments.text(1).to_owned(),
+            group: arguments.text(2).to_owned(),
+        })),
         Method::ScrollToMessage => {
             let align = std::ffi::CString::new(arguments.text(2)).unwrap_or_default();
             let scrolled = unsafe {

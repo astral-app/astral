@@ -2,15 +2,7 @@ import { createSignal, snapshot } from 'solid-js';
 
 import { setIconOverrides } from '~/studio/sim/icons';
 
-import {
-	coverageStyle,
-	emptyTheme,
-	themeFromToml,
-	themeStyle,
-	themeToml,
-	unthemedVariables,
-	type Theme,
-} from './theme';
+import { emptyTheme, themeFromToml, themePreview, themeToml, type Theme } from './theme';
 import {
 	emojiImages,
 	emojiPackFiles,
@@ -40,12 +32,11 @@ import {
 } from './builders/icon-pack';
 import {
 	type AppTheme,
-	EMPTY_PALETTE,
 	type GradientPreset,
 	loadGradientPresets,
+	emptyPalette,
 	loadPalette,
 	type Palette,
-	withGradient,
 } from './colors';
 import { slug, type ZipFile } from './export';
 import { manifestProblems } from './engine/tools';
@@ -152,7 +143,7 @@ export class Studio {
 	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
 	#soundPack = createSignal<SoundPack>(editable(emptySoundPack()));
 	#bundle = createSignal<Bundle>(editable(emptyBundle()));
-	#palette = createSignal<Palette>(EMPTY_PALETTE);
+	#palette = createSignal<Palette>(emptyPalette());
 	#appTheme = createSignal<AppTheme>('dark');
 	#platform: PhonePlatform = 'ios';
 	#gradient = createSignal<GradientPreset | undefined>(undefined);
@@ -274,10 +265,7 @@ export class Studio {
 		this.#gradient[1](preset);
 
 		if (this.#fetchText) {
-			this.palette = withGradient(
-				await loadPalette(this.#fetchText, preset.theme, this.#platform),
-				preset,
-			);
+			this.palette = await loadPalette(this.#fetchText, preset.theme, this.#platform, preset);
 		}
 	}
 
@@ -308,11 +296,9 @@ export class Studio {
 
 	/** The CSS variables that preview the theme on the phone. */
 	get phoneStyle(): Record<string, string> {
-		const style = themeStyle(this.theme, this.palette);
+		const { style, coverage } = themePreview(this.theme, this.palette);
 
-		return this.coverage && this.mode === 'theme'
-			? { ...style, ...coverageStyle(this.theme, this.palette) }
-			: style;
+		return this.coverage && this.mode === 'theme' ? { ...style, ...coverage } : style;
 	}
 
 	/** Whether the phone paints the colours the theme leaves unchanged in one loud colour. */
@@ -326,7 +312,7 @@ export class Studio {
 
 	/** How many of the phone's colours the theme leaves as Discord draws them. */
 	get unthemedCount(): number {
-		return unthemedVariables(this.theme, this.palette).length;
+		return Object.keys(themePreview(this.theme, this.palette).coverage).length;
 	}
 
 	/** The theme as TOML, for core to restyle Discord's real screens with. */

@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 use super::background::once;
+use super::notices::{Notice, announce};
 use super::visibility::visible;
 use super::{host, state};
 use crate::lua::host::api::channel_link;
@@ -153,16 +153,14 @@ fn deliver(waited_long: bool) {
 }
 
 fn announce_waiting(reply: &HeldReply) {
-    let payload = json!({
-        "body": tr_with("ASTRAL_REPLY_WAITING_DETAIL", &[("reply", reply.text.clone())]),
-        "link": channel_link(&reply.channel, &reply.message),
-    })
-    .to_string();
-
-    host::request(host::Request::Notify {
-        delay_ms: 0,
-        title: tr("ASTRAL_REPLY_WAITING"),
-        payload: &payload,
+    announce(&Notice {
+        title: tr("ASTRAL_REPLY_WAITING").to_owned(),
+        body: tr_with(
+            "ASTRAL_REPLY_WAITING_DETAIL",
+            &[("reply", reply.text.clone())],
+        ),
+        link: channel_link(&reply.channel, &reply.message),
+        ..Notice::default()
     });
 }
 

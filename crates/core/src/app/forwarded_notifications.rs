@@ -1,6 +1,4 @@
-use serde_json::{Value, json};
-
-use super::host::{self, Request};
+use super::notices::{Notice, announce};
 use super::visibility::visible;
 use crate::lua::host::api::channel_link;
 
@@ -22,15 +20,21 @@ pub fn title_of(title: &str, subtitle: &str) -> String {
         .join(SEPARATOR)
 }
 
-pub fn payload(message: &str, channel: Option<&str>) -> Value {
-    let mut payload = json!({ "body": message });
+pub fn notice(title: &str, message: &str, channel: Option<&str>) -> Notice {
+    let plain = Notice {
+        title: title.to_owned(),
+        body: message.to_owned(),
+        ..Notice::default()
+    };
 
-    if let Some(channel) = channel {
-        payload["link"] = json!(channel_link(channel, ""));
-        payload["group"] = json!(format!("{GROUP}{channel}"));
+    match channel {
+        Some(channel) => Notice {
+            link: channel_link(channel, ""),
+            group: format!("{GROUP}{channel}"),
+            ..plain
+        },
+        None => plain,
     }
-
-    payload
 }
 
 /// Shows a notification of the Discord app as astral's own; returns false while the setting is off.
@@ -47,11 +51,7 @@ pub fn receive(title: &str, subtitle: &str, message: &str) -> bool {
 
     let channel = crate::discord::chat_names::chat(title, subtitle);
 
-    host::request(Request::Notify {
-        delay_ms: 0,
-        title: &shown,
-        payload: &payload(message, channel.as_deref()).to_string(),
-    });
+    announce(&notice(&shown, message, channel.as_deref()));
 
     true
 }

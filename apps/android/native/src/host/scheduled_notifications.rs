@@ -1,6 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use astral_core::app::notices::Dismissal;
+use astral_core::app::notices::{Dismissal, Notice};
 use astral_core::app::scheduled_notifications::{Schedule, Scheduled};
 use astral_core::app::state;
 use jni::Env;
@@ -102,7 +102,7 @@ fn deliver(env: &mut Env, id: i32) -> Result<()> {
     let disarmed = disarm(env, id);
     java::log_failure(env, "cancel a scheduled notification", disarmed);
 
-    post(env, id, &notification.title, &notification.payload)
+    post(env, id, &notification.notice)
 }
 
 fn arm_stored(env: &mut Env) -> Result<()> {
@@ -136,30 +136,18 @@ pub(super) fn withdraw(env: &mut Env, dismissal: &Dismissal) -> Result<()> {
     Ok(())
 }
 
-pub fn schedule(
-    env: &mut Env,
-    id: i32,
-    delay_ms: i64,
-    title: String,
-    payload: String,
-) -> Result<()> {
+pub fn schedule(env: &mut Env, id: i32, delay_ms: i64, notice: Notice) -> Result<()> {
     let notification = Scheduled {
         id,
         at_ms: now_ms() + delay_ms,
-        title,
-        payload,
         armed: true,
+        notice,
     };
 
     if stored().is_none_or(|schedule| !schedule.add(notification.clone())) {
         log("Failed to save a scheduled notification");
         return java::on_main_after(env, delay_ms, move |env| {
-            post(
-                env,
-                notification.id,
-                &notification.title,
-                &notification.payload,
-            )
+            post(env, notification.id, &notification.notice)
         });
     }
 
