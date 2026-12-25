@@ -11,6 +11,7 @@ use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::files::{join_path, list_directory, read_text, resolve_inside};
 use crate::support::toml_json;
+use crate::support::translations::tr;
 
 const ICON_PACKS: &str = "icon-packs";
 const EMOJI_PACKS: &str = "emoji-packs";
@@ -235,10 +236,10 @@ impl AstralPacksHandle {
 
     fn list(&self, kind: &str) -> Vec<Value> {
         let description = match kind {
-            EMOJI_PACKS => "Discord's own emoji",
-            FONT_PACKS => "Discord's own font",
-            SOUND_PACKS => "Discord's own sounds",
-            _ => "Discord's own icons",
+            EMOJI_PACKS => tr("ASTRAL_DISCORD_EMOJI"),
+            FONT_PACKS => tr("ASTRAL_DISCORD_FONT"),
+            SOUND_PACKS => tr("ASTRAL_DISCORD_SOUNDS"),
+            _ => tr("ASTRAL_DISCORD_ICONS"),
         };
 
         let mut result = vec![

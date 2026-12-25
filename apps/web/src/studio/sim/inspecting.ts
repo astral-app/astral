@@ -2,6 +2,7 @@ import { createSignal } from 'solid-js';
 
 const [inspecting, setInspecting] = createSignal(false);
 const [arranging, setArranging] = createSignal(false);
+const [restyling, setRestyling] = createSignal(false);
 const [pickingColours, setPickingColours] = createSignal(false);
 
 export {
@@ -13,6 +14,10 @@ export {
 	arranging,
 	/** Turns arranging on or off. */
 	setArranging,
+	/** Whether a tap on the phone picks an element for the theme to restyle. */
+	restyling,
+	/** Turns picking an element to restyle on or off. */
+	setRestyling,
 	/** Whether a right-click on the phone lists the colours there, which needs every node pointable. */
 	pickingColours,
 	/** Turns colour picking on or off. */

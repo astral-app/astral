@@ -812,7 +812,7 @@ pub fn needs_gateway_events() -> bool {
 
 fn known_gateway_events(envelope: &mut Value) -> Option<String> {
     let kind = envelope.get("t").and_then(Value::as_str)?.to_owned();
-    let data = envelope.get("d").filter(|data| data.is_object())?.clone();
+    let data = envelope.get("d").filter(|data| data.is_object())?;
 
     if kind == "READY" {
         note_ready_user(data.get("user")?);
@@ -886,7 +886,7 @@ fn known_gateway_events(envelope: &mut Value) -> Option<String> {
         .get("mention_everyone")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    mentions.role = !current_user.is_empty() && mentions_my_role(&data, &guild_id, &current_user);
+    mentions.role = !current_user.is_empty() && mentions_my_role(data, &guild_id, &current_user);
     let selected = crate::wire::ids::astral_wire_current_channel();
     let open = selected != 0 && selected.to_string() == channel_id;
     let from_me = author_id == current_user;
@@ -963,6 +963,7 @@ fn note_ready_user(user: &Value) {
 fn show_oversized_ready(message: &[u8]) {
     let kind = EventKind::Named(large_ready::READY.to_owned());
     super::voice::observe_gateway(message, &kind);
+    super::threads::observe_gateway(message, &kind);
     activate_dormant_plugins(&kind);
 
     if !has_gateway_subscriber(large_ready::READY) {
@@ -1029,6 +1030,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     super::gateway_recording::note(message);
     let kind = event_kind(message);
     super::voice::observe_gateway(message, &kind);
+    super::threads::observe_gateway(message, &kind);
 
     activate_dormant_plugins(&kind);
 

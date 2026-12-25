@@ -8,10 +8,12 @@ use std::time::{Duration, Instant};
 use arc_swap::ArcSwapOption;
 use astral_addon_rules::bundle;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::plugins::repositories::{Repository, fingerprint, trusted};
+use crate::plugins::repositories::{Repository, trusted};
 use crate::plugins::signatures::{signed_files, verify, verify_directory};
+use crate::plugins::source_health::{self, Health};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::address::is_https;
 use crate::support::bridge::{AstralRustString, bytes, optional, path};
@@ -33,8 +35,6 @@ const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
 const CATALOG_POLL: Duration = Duration::from_millis(250);
-const INSTALLING: &str = "Installing…";
-const FAILED: &str = "Failed";
 pub const KIND_PLUGIN: c_int = 0;
 pub const KIND_THEME: c_int = 1;
 pub const KIND_ICON_PACK: c_int = 2;
@@ -84,12 +84,23 @@ impl Drop for Notify {
     }
 }
 
+/// What the last install of a package is doing, or why it did not work.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum InstallStatus {
+    Installing { percent: Option<u8> },
+    Failed { reason: String },
+}
+
+pub type InstallEnd = Box<dyn FnOnce(Option<String>) + Send>;
+
 struct Catalog {
     loading: bool,
     state: &'static str,
     error: String,
     entries: Value,
-    installs: HashMap<String, &'static str>,
+    installs: HashMap<String, InstallStatus>,
+    waiting: HashMap<String, Vec<InstallEnd>>,
 }
 
 static CONFIG: ArcSwapOption<Config> = ArcSwapOption::const_empty();
@@ -108,6 +119,7 @@ fn unread_catalog() -> Catalog {
         error: String::new(),
         entries: Value::Object(Map::new()),
         installs: HashMap::new(),
+        waiting: HashMap::new(),
     }
 }
 
@@ -700,21 +712,17 @@ impl Config {
     }
 
     #[optimize(size)]
-    fn repository_cache(&self, repository: &Repository) -> (PathBuf, PathBuf) {
-        let directory = self
-            .state
+    fn repository_folder(&self, repository: &Repository) -> PathBuf {
+        self.state
             .join("catalog")
             .join("repositories")
-            .join(fingerprint(&repository.key));
-        (
-            directory.join("index.toml"),
-            directory.join("index.toml.sig"),
-        )
+            .join(repository.folder())
     }
 
     #[optimize(size)]
-    fn repository_catalog(&self, repository: &Repository) -> Option<Value> {
-        let cache = self.repository_cache(repository);
+    fn repository_catalog(&self, repository: &Repository, online: bool) -> Option<Value> {
+        let folder = self.repository_folder(repository);
+        let cache = (folder.join("index.toml"), folder.join("index.toml.sig"));
         let downloaded =
             self.download_signed_catalog(&repository.url, repository.key.as_bytes(), cache.clone());
 
@@ -724,6 +732,12 @@ impl Config {
                 "marketplace",
                 &format!("Failed to load repository {}: {failure}", repository.url),
             );
+        }
+
+        match &downloaded {
+            Ok(_) => source_health::loaded(&folder, crate::support::bridge::epoch_ms() / 1000),
+            Err(failure) if online => source_health::failed(&folder, failure),
+            Err(_) => {}
         }
 
         downloaded.ok().or_else(|| {
@@ -786,6 +800,11 @@ impl Config {
             return Err("invalid theme package".to_owned());
         }
 
+        let directory = self.state.join("themes");
+        let file = directory.join(format!("{identifier}.toml"));
+        let addon = super::signers::addon_name("themes", identifier);
+        let signer = key_text(&self.package_key(package)?);
+        refuse_takeover(package, &addon, &signer, &file)?;
         let contents = self.fetch_package_path(base, "", FILE_LIMIT)?;
         let theme = std::str::from_utf8(&contents)
             .ok()
@@ -799,12 +818,13 @@ impl Config {
             return Err("theme does not match the catalog".to_owned());
         }
 
-        let directory = self.state.join("themes");
         let _ = std::fs::create_dir_all(&directory);
 
-        if !write_atomically(&directory.join(format!("{identifier}.toml")), &contents) {
+        if !write_atomically(&file, &contents) {
             return Err("could not write theme".to_owned());
         }
+
+        super::signers::record(&addon, &signer);
 
         Ok(())
     }
@@ -1038,11 +1058,11 @@ impl Config {
     #[optimize(size)]
     fn install_pack(&self, package: &Value, folder: &str) -> Result<String, String> {
         let SignedPackage {
+            key,
             identifier,
             base,
             signature,
             files,
-            ..
         } = self.signed_package(package)?;
         let is_bundle = folder == bundle::FOLDER;
 
@@ -1051,6 +1071,9 @@ impl Config {
         }
 
         let root = self.state.join(folder);
+        let addon = super::signers::addon_name(folder, &identifier);
+        let signer = key_text(&key);
+        refuse_takeover(package, &addon, &signer, &root.join(&identifier))?;
         let staging = root.join(format!(".{identifier}.installing"));
         let _ = std::fs::remove_dir_all(&staging);
         let fetched_on_demand =
@@ -1116,6 +1139,7 @@ impl Config {
         }
 
         Self::replace_installed(&root, &identifier, &staging)?;
+        super::signers::record(&addon, &signer);
         Ok(identifier)
     }
 
@@ -1184,17 +1208,33 @@ impl Config {
         }
 
         let signer = key_text(&key);
-        let approved = package["takes_over"].as_bool() == Some(true);
 
-        if installed.exists() && super::signers::takes_over(identifier, &signer) && !approved {
+        if let Err(refusal) = refuse_takeover(package, identifier, &signer, &installed) {
             let _ = std::fs::remove_dir_all(&staging);
-            return Err("the installed plugin comes from another signer".to_owned());
+            return Err(refusal);
         }
 
         super::rollback::replace_keeping_previous(&root, identifier, &staging)?;
         super::signers::installed(&root, identifier, &signer);
         Ok(identifier.to_owned())
     }
+}
+
+/// Stops a package from another signer from replacing an installed addon, unless the user said yes to it.
+#[optimize(size)]
+fn refuse_takeover(
+    package: &Value,
+    addon: &str,
+    signer: &str,
+    installed: &Path,
+) -> Result<(), String> {
+    let approved = package["takes_over"].as_bool() == Some(true);
+
+    if installed.exists() && super::signers::takes_over(addon, signer) && !approved {
+        return Err("the installed addon comes from another signer".to_owned());
+    }
+
+    Ok(())
 }
 
 #[optimize(size)]
@@ -1247,7 +1287,7 @@ fn refresh(notify: Notify) {
 
         if let Some(official) = result.as_mut() {
             for repository in trusted() {
-                if let Some(extra) = config.repository_catalog(&repository) {
+                if let Some(extra) = config.repository_catalog(&repository, failure.is_empty()) {
                     merge_repository(official, &extra, &repository);
                 }
             }
@@ -1270,6 +1310,14 @@ fn refresh(notify: Notify) {
 #[optimize(size)]
 fn key_text(key: &[u8]) -> String {
     String::from_utf8_lossy(key).trim().to_owned()
+}
+
+/// How well an added source has been loading.
+#[optimize(size)]
+pub fn repository_health(repository: &Repository) -> Health {
+    config().map_or_else(Health::default, |config| {
+        Health::read(&config.repository_folder(repository))
+    })
 }
 
 /// The key a catalog package has to be signed with.
@@ -1620,6 +1668,66 @@ fn catalog_provider(spec: &str) -> Option<Value> {
 }
 
 #[optimize(size)]
+fn is_installing(catalog: &Catalog, identifier: &str) -> bool {
+    matches!(
+        catalog.installs.get(identifier),
+        Some(InstallStatus::Installing { .. })
+    )
+}
+
+#[optimize(size)]
+fn end_install(identifier: &str, failure: Option<String>) -> Vec<InstallEnd> {
+    with_catalog(|catalog| {
+        match failure {
+            None => catalog.installs.remove(identifier),
+            Some(reason) => catalog
+                .installs
+                .insert(identifier.to_owned(), InstallStatus::Failed { reason }),
+        };
+
+        catalog.waiting.remove(identifier).unwrap_or_default()
+    })
+}
+
+/// Calls `end` once the running install of a package is over, at once when none runs, with why it did not work.
+#[optimize(size)]
+pub fn when_installed(identifier: &str, end: InstallEnd) {
+    let over = with_catalog(|catalog| {
+        if is_installing(catalog, identifier) {
+            catalog
+                .waiting
+                .entry(identifier.to_owned())
+                .or_default()
+                .push(end);
+            return None;
+        }
+
+        let failure = match catalog.installs.get(identifier) {
+            Some(InstallStatus::Failed { reason }) => Some(reason.clone()),
+            _ => None,
+        };
+
+        Some((end, failure))
+    });
+
+    if let Some((end, failure)) = over {
+        end(failure);
+    }
+}
+
+#[optimize(size)]
+pub fn install_status(identifier: &str) -> Option<InstallStatus> {
+    let status = with_catalog(|catalog| catalog.installs.get(identifier).cloned())?;
+
+    Some(match status {
+        InstallStatus::Installing { .. } => InstallStatus::Installing {
+            percent: super::install_progress::percent_of(identifier),
+        },
+        failed @ InstallStatus::Failed { .. } => failed,
+    })
+}
+
+#[optimize(size)]
 fn install(package: Value, kind: c_int, notify: Notify) {
     let Some(config) = config() else { return };
     let identifier = package
@@ -1634,11 +1742,14 @@ fn install(package: Value, kind: c_int, notify: Notify) {
     }
 
     let claimed = with_catalog(|catalog| {
-        if catalog.installs.get(&identifier) == Some(&INSTALLING) {
+        if is_installing(catalog, &identifier) {
             return false;
         }
 
-        catalog.installs.insert(identifier.clone(), INSTALLING);
+        catalog.installs.insert(
+            identifier.clone(),
+            InstallStatus::Installing { percent: None },
+        );
         true
     });
 
@@ -1662,14 +1773,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
         };
 
         super::install_progress::finish(&identifier);
-        with_catalog(|catalog| match &result {
-            Ok(_) => {
-                catalog.installs.remove(&identifier);
-            }
-            Err(_) => {
-                catalog.installs.insert(identifier.clone(), FAILED);
-            }
-        });
+        let failure = result.as_ref().err().cloned();
 
         match result {
             Ok(installed) => {
@@ -1701,7 +1805,12 @@ fn install(package: Value, kind: c_int, notify: Notify) {
             ),
         }
 
+        let waiting = end_install(&identifier, failure.clone());
         notify.changed();
+
+        for end in waiting {
+            end(failure.clone());
+        }
     });
 }
 
@@ -1765,24 +1874,6 @@ pub fn astral_marketplace_url() -> AstralRustString {
             .unwrap_or_default()
             .into_bytes(),
     )
-}
-
-#[optimize(size)]
-pub unsafe fn astral_marketplace_install_status(
-    identifier: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    let identifier = text(identifier, length);
-    optional(with_catalog(|catalog| {
-        catalog.installs.get(identifier).map(|status| {
-            let shown = match super::install_progress::percent_of(identifier) {
-                Some(percent) if *status == INSTALLING => format!("{status} {percent}%"),
-                _ => (*status).to_owned(),
-            };
-
-            shown.into_bytes()
-        })
-    }))
 }
 
 #[optimize(size)]

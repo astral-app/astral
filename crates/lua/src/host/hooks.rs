@@ -124,8 +124,21 @@ pub fn guild_of(channel: &str) -> Option<String> {
     if channel.is_empty() {
         None
     } else {
-        crate::discord::cache::channel_guild(channel)
+        crate::discord::cache::channel_guild(channel).or_else(|| super::threads::guild_of(channel))
     }
+}
+
+/// The running plugins that may draw in a channel, or in the open one when it is unknown.
+pub fn plugins_drawing_in(channel: &str) -> Vec<*mut Plugin> {
+    let channel = match channel.parse() {
+        Ok(channel) if channel != 0 => channel,
+        _ => crate::wire::ids::current_channel(),
+    };
+
+    running_plugins()
+        .into_iter()
+        .filter(|plugin| host::scopes::allows_channel(unsafe { (**plugin).identifier() }, channel))
+        .collect()
 }
 
 pub fn opaque(value: i64) -> u32 {
@@ -241,7 +254,7 @@ pub unsafe fn astral_lua_relabel(
         String::from_utf8_lossy(crate::support::bridge::bytes(text, length)).into_owned();
     let mut changed = false;
 
-    for plugin in running_plugins() {
+    for plugin in plugins_drawing_in(&channel) {
         let relabelers: Vec<c_int> = unsafe { &*plugin }
             .relabelers
             .iter()

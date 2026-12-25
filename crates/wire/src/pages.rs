@@ -278,6 +278,8 @@ pub struct AstralCardSpec {
     pub failed: c_int,
     pub action: *const c_char,
     pub action_primary: c_int,
+    /// Shows the ••• button next to the action, which cards with a switch always have.
+    pub menu: c_int,
     pub locked: c_int,
     pub group: *const c_char,
     /// A tag after the title, such as Library.
@@ -418,6 +420,7 @@ struct Card {
     has_settings: bool,
     action: Option<Vec<u8>>,
     action_primary: bool,
+    menu: bool,
     on: bool,
     failed: bool,
     locked: bool,
@@ -567,6 +570,7 @@ fn card_of(card: &AstralCardSpec) -> Card {
         has_settings: card.has_settings != 0,
         action: text(card.action),
         action_primary: card.action_primary != 0,
+        menu: card.menu != 0,
         on: card.on != 0,
         failed: card.failed != 0,
         locked: card.locked != 0,
@@ -1199,8 +1203,10 @@ fn remove_all_pages(out: &mut Out, state: &mut State) {
 }
 
 fn removed_in(batch: &Batch) -> std::collections::HashSet<i32> {
-    let mut removed: std::collections::HashSet<i32> =
-        super::children::removed_descendants().into_iter().collect();
+    let mut removed: std::collections::HashSet<i32> = super::children::removed_descendants()
+        .iter()
+        .copied()
+        .collect();
 
     for span in batch.spans.iter().filter(|span| span.op == Op::Remove) {
         let data = batch_of(batch.bytes, span);
@@ -2031,6 +2037,15 @@ impl Builder<'_> {
             } else {
                 Variant::Secondary
             };
+
+            if card.menu {
+                actions_children.push(self.icon_button(
+                    &overflow_key,
+                    b"res://ic_mana_more_horizontal",
+                    Size::Small,
+                    true,
+                ));
+            }
 
             actions_children.push(self.button(&card.key, label, variant, Size::Small));
         } else {

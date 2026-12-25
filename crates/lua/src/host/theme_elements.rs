@@ -21,7 +21,20 @@ pub struct Styled {
 pub struct ElementRule {
     pub prefix: String,
     pub kind: String,
+    pub exact: bool,
     pub style: Styled,
+}
+
+impl ElementRule {
+    fn covers(&self, identifier: &str, kind: &str) -> bool {
+        let named = if self.exact {
+            identifier == self.prefix
+        } else {
+            identifier.starts_with(&self.prefix)
+        };
+
+        named && (self.kind.is_empty() || self.kind == kind)
+    }
 }
 
 static RULES: RwLock<Vec<ElementRule>> = RwLock::new(Vec::new());
@@ -37,6 +50,10 @@ fn number(rule: &Value, key: &str, minimum: f64, maximum: f64) -> Option<f64> {
     rule.get(key)
         .and_then(Value::as_f64)
         .filter(|value| (minimum..=maximum).contains(value))
+}
+
+fn flag(rule: &Value, key: &str) -> bool {
+    rule.get(key).and_then(Value::as_bool) == Some(true)
 }
 
 fn edges(rule: &Value, key: &str) -> Option<[f32; 4]> {
@@ -101,7 +118,7 @@ fn styled(rule: &Value) -> Styled {
         patch.fields |= PATCH_MARGIN;
     }
 
-    if rule.get("hidden").and_then(Value::as_bool) == Some(true) {
+    if flag(rule, "hidden") {
         patch.fields |= PATCH_HIDDEN;
     }
 
@@ -141,6 +158,7 @@ pub fn parse(rules: &Value) -> Vec<ElementRule> {
             Some(ElementRule {
                 prefix: rule_prefix(rule)?,
                 kind: text(rule, "type").to_owned(),
+                exact: flag(rule, "exact"),
                 style,
             })
         })
@@ -148,7 +166,8 @@ pub fn parse(rules: &Value) -> Vec<ElementRule> {
         .collect()
 }
 
-pub fn set(rules: Vec<ElementRule>) {
+/// Takes a theme's rules, and says whether elements on screen need drawing again.
+pub fn set(rules: Vec<ElementRule>) -> bool {
     let had_rules = {
         let mut stored = RULES.write().unwrap_or_else(PoisonError::into_inner);
         let had_rules = !stored.is_empty();
@@ -156,10 +175,14 @@ pub fn set(rules: Vec<ElementRule>) {
         had_rules
     };
 
-    if had_rules || !prefixes().is_empty() {
+    let touched = had_rules || !prefixes().is_empty();
+
+    if touched {
         super::sync_patch_prefixes();
         crate::wire::patch::refresh_all_node_patches();
     }
+
+    touched
 }
 
 pub fn prefixes() -> Vec<String> {
@@ -178,25 +201,32 @@ fn merge(into: &mut AstralNodePatch, from: &AstralNodePatch) {
     if copy(PATCH_BACKGROUND) {
         into.background = from.background;
     }
+
     if copy(PATCH_TEXT_COLOR) {
         into.text_color = from.text_color;
     }
+
     if copy(PATCH_BORDER) {
         into.border_color = from.border_color;
         into.border_width = from.border_width;
     }
+
     if copy(PATCH_RADIUS) {
         into.radius = from.radius;
     }
+
     if copy(PATCH_OPACITY) {
         into.opacity = from.opacity;
     }
+
     if copy(PATCH_TEXT_SCALE) {
         into.text_scale = from.text_scale;
     }
+
     if copy(PATCH_PADDING) {
         into.padding = from.padding;
     }
+
     if copy(PATCH_MARGIN) {
         into.margin = from.margin;
     }
@@ -209,9 +239,7 @@ pub fn apply(identifier: &str, kind: &str, patch: &mut AstralNodePatch) -> bool 
     let mut applied = false;
 
     for rule in rules.iter() {
-        let kind_matches = rule.kind.is_empty() || rule.kind == kind;
-
-        if kind_matches && identifier.starts_with(&rule.prefix) {
+        if rule.covers(identifier, kind) {
             merge(patch, &rule.style.patch);
             applied = true;
         }

@@ -87,9 +87,13 @@ fn apply_tokens(style: &Value) {
 pub fn apply_style(style: &Value) {
     use crate::wire::theme;
     apply_tokens(style);
-    lua_host::theme_elements::set(lua_host::theme_elements::parse(
+
+    if lua_host::theme_elements::set(lua_host::theme_elements::parse(
         style.get("elements").unwrap_or(&Value::Null),
-    ));
+    )) {
+        super::platform::request_decoration_refresh();
+    }
+
     let from = colors(style, "from");
     let to = colors(style, "to");
     let gradient = colors(style, "gradient");

@@ -76,6 +76,7 @@ pub fn export(stored: Stored, now: i64) -> Value {
         "phone_installs": stored.phone_installs,
         "usage": stored.usage,
         "github_login": stored.link["github_login"],
+        "github_id": stored.link["github_id"],
         "badges": stored.badges,
         "support_threads": stored.support_threads,
     })

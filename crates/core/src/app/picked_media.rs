@@ -13,6 +13,10 @@ const VIDEO_HOST: &str = "media.discordapp.net";
 const VIDEO_PATH: &str = "/astral-picked/";
 const VIDEO_EXTENSION: &str = ".mp4";
 const VIDEO: &str = "video";
+const IMAGE: &str = "image";
+const PICKED_PREFIX: &str = "picked://p";
+const SAME_DURATION: f64 = 0.06;
+const MILLISECONDS: f64 = 1000.0;
 const RANGE_PREFIX: &str = "bytes=";
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
@@ -29,6 +33,101 @@ pub struct Entry {
     pub source: String,
     #[serde(default)]
     pub url: Option<String>,
+    #[serde(default)]
+    pub width: i64,
+    #[serde(default)]
+    pub height: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Listed {
+    position: usize,
+    kind: &'static str,
+    asset: Option<String>,
+    size: Option<i64>,
+    duration: Option<f64>,
+    shape: Option<(i64, i64)>,
+}
+
+fn sides(width: i64, height: i64) -> Option<(i64, i64)> {
+    (width > 0 && height > 0).then(|| (width.min(height), width.max(height)))
+}
+
+fn agree<T>(left: Option<T>, right: Option<T>, same: impl Fn(T, T) -> bool) -> bool {
+    match (left, right) {
+        (Some(left), Some(right)) => same(left, right),
+        _ => true,
+    }
+}
+
+impl Listed {
+    fn parse(position: usize, file: &Value) -> Option<(u64, Self)> {
+        let slot = file["handle"]
+            .as_str()?
+            .strip_prefix(PICKED_PREFIX)?
+            .parse::<u64>()
+            .ok()?
+            .checked_sub(1)?;
+        let mime = file["mime"].as_str().unwrap_or_default();
+
+        Some((
+            slot,
+            Self {
+                position,
+                kind: if mime.starts_with(VIDEO) {
+                    VIDEO
+                } else {
+                    IMAGE
+                },
+                asset: file["asset"].as_str().map(str::to_owned),
+                size: file["size"].as_i64().filter(|size| *size > 0),
+                duration: file["duration_ms"]
+                    .as_f64()
+                    .filter(|duration| *duration > 0.0)
+                    .map(|duration| duration / MILLISECONDS),
+                shape: sides(
+                    file["width"].as_i64().unwrap_or(0),
+                    file["height"].as_i64().unwrap_or(0),
+                ),
+            },
+        ))
+    }
+
+    fn describes(&self, entry: &Entry) -> bool {
+        let size = (entry.size > 0).then_some(entry.size);
+        let duration = (entry.duration > 0.0).then_some(entry.duration);
+
+        self.kind == entry.kind
+            && agree(self.size, size, |left, right| left == right)
+            && agree(self.duration, duration, |left, right| {
+                (left - right).abs() < SAME_DURATION
+            })
+            && agree(
+                self.shape,
+                sides(entry.width, entry.height),
+                |left, right| left == right,
+            )
+    }
+
+    fn find<'a>(&self, entries: &'a [Entry]) -> Option<&'a Entry> {
+        if let Some(asset) = &self.asset
+            && let Some(entry) = entries.iter().find(|entry| entry.source == *asset)
+        {
+            return Some(entry);
+        }
+
+        if let Some(entry) = entries
+            .get(self.position)
+            .filter(|entry| self.describes(entry))
+        {
+            return Some(entry);
+        }
+
+        let mut matching = entries.iter().filter(|entry| self.describes(entry));
+        let only = matching.next()?;
+
+        matching.next().is_none().then_some(only)
+    }
 }
 
 const fn unknown_size() -> i64 {
@@ -48,6 +147,55 @@ struct State {
     fetching: bool,
     tokens: HashMap<String, String>,
     files: HashMap<String, String>,
+    listed: HashMap<u64, Listed>,
+    known: HashMap<u64, Entry>,
+    listing: u64,
+    fetching_for: u64,
+    entries_for: u64,
+}
+
+impl State {
+    fn is_behind(&self) -> bool {
+        self.entries_for != self.listing
+    }
+
+    fn resolve(&mut self, slot: u64) -> Option<Entry> {
+        if self.listing == 0 {
+            return self.entries.get(usize::try_from(slot).ok()?).cloned();
+        }
+
+        if let Some(entry) = self.known.get(&slot) {
+            return Some(entry.clone());
+        }
+
+        if self.is_behind() {
+            return None;
+        }
+
+        let entry = self.listed.get(&slot)?.find(&self.entries)?.clone();
+        self.known.insert(slot, entry.clone());
+
+        Some(entry)
+    }
+
+    fn wanted_fetch(&mut self, slot: u64, now: Instant) -> Option<u64> {
+        let limit = if self.listing == 0 {
+            needs_fetch(self, slot, now).then(|| fetch_limit(self.entries.len() as u64, slot))
+        } else {
+            (self.is_behind() && !self.fetching).then(|| {
+                self.listed
+                    .values()
+                    .map(|file| file.position as u64 + 1)
+                    .max()
+                    .unwrap_or(0)
+                    .max(FETCH_BATCH)
+            })
+        }?;
+        self.fetching = true;
+        self.fetching_for = self.listing;
+
+        Some(limit)
+    }
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -74,16 +222,8 @@ fn needs_fetch(state: &State, slot: u64, now: Instant) -> bool {
 
 pub fn entry(slot: u64, fetch: impl FnOnce(u64)) -> Option<Entry> {
     let (entry, limit) = with_state(|state| {
-        let wanted = needs_fetch(state, slot, Instant::now()).then(|| {
-            state.fetching = true;
-            fetch_limit(state.entries.len() as u64, slot)
-        });
-        (
-            usize::try_from(slot)
-                .ok()
-                .and_then(|index| state.entries.get(index).cloned()),
-            wanted,
-        )
+        let wanted = state.wanted_fetch(slot, Instant::now());
+        (state.resolve(slot), wanted)
     })?;
 
     if let Some(limit) = limit {
@@ -91,6 +231,22 @@ pub fn entry(slot: u64, fetch: impl FnOnce(u64)) -> Option<Entry> {
     }
 
     entry
+}
+
+pub fn listed(listing: &Value) {
+    let Some(files) = listing["files"].as_array() else {
+        return;
+    };
+
+    with_state(|state| {
+        for (position, file) in files.iter().enumerate() {
+            if let Some((slot, file)) = Listed::parse(position, file) {
+                state.listed.insert(slot, file);
+            }
+        }
+
+        state.listing += 1;
+    });
 }
 
 pub fn describe(entry: &Entry) -> Value {
@@ -108,7 +264,9 @@ pub fn fetched(entries: &str) -> bool {
         state.entries = parsed;
         state.fetched_at = Some(Instant::now());
         state.fetching = false;
-        changed
+        let was_behind = state.is_behind();
+        state.entries_for = state.fetching_for;
+        changed || was_behind
     })
     .unwrap_or(false)
 }
@@ -123,7 +281,7 @@ fn token(source: &str) -> String {
 
 pub fn video_url(slot: u64) -> Option<String> {
     with_state(|state| {
-        let entry = state.entries.get(usize::try_from(slot).ok()?)?.clone();
+        let entry = state.resolve(slot)?;
 
         if entry.kind != VIDEO {
             return None;
@@ -256,7 +414,9 @@ mod tests {
                 duration: 0.0,
                 kind: "image".into(),
                 source: String::new(),
-                url: None
+                url: None,
+                width: 0,
+                height: 0,
             };
             64
         ];
@@ -265,6 +425,80 @@ mod tests {
         assert_eq!(fetch_limit(64, 64), 128);
         state.fetching = true;
         assert!(!needs_fetch(&state, 64, now));
+    }
+
+    fn library(names: &[&str]) -> Vec<Entry> {
+        names
+            .iter()
+            .map(|name| Entry {
+                size: -1,
+                duration: if name.starts_with('v') { 4.5 } else { 0.0 },
+                kind: if name.starts_with('v') { VIDEO } else { IMAGE }.into(),
+                source: (*name).into(),
+                url: None,
+                width: 100,
+                height: 50,
+            })
+            .collect()
+    }
+
+    fn list(state: &mut State, files: &[(u64, &str)]) {
+        for (position, (number, mime)) in files.iter().enumerate() {
+            let file = json!({
+                "handle": format!("{PICKED_PREFIX}{number}"),
+                "mime": mime,
+                "width": 50,
+                "height": 100,
+            });
+            let (slot, file) = Listed::parse(position, &file).expect("a library file");
+            state.listed.insert(slot, file);
+        }
+
+        state.listing += 1;
+    }
+
+    fn fetch(state: &mut State, names: &[&str]) {
+        assert!(state.wanted_fetch(0, Instant::now()).is_some());
+        state.entries = library(names);
+        state.entries_for = state.fetching_for;
+        state.fetching = false;
+    }
+
+    fn source(state: &mut State, number: u64) -> Option<String> {
+        state.resolve(number - 1).map(|entry| entry.source)
+    }
+
+    #[test]
+    fn a_new_recording_keeps_every_number_on_its_own_file() {
+        let mut state = State::default();
+        list(&mut state, &[(1, "image/jpeg"), (2, "video/mp4")]);
+        assert_eq!(source(&mut state, 2), None);
+        fetch(&mut state, &["i1", "v2"]);
+        assert_eq!(source(&mut state, 2).as_deref(), Some("v2"));
+
+        list(
+            &mut state,
+            &[(3, "video/mp4"), (1, "image/jpeg"), (2, "video/mp4")],
+        );
+        assert_eq!(source(&mut state, 3), None);
+        fetch(&mut state, &["v3", "i1", "v2"]);
+        assert_eq!(source(&mut state, 3).as_deref(), Some("v3"));
+        assert_eq!(source(&mut state, 1).as_deref(), Some("i1"));
+        assert_eq!(source(&mut state, 2).as_deref(), Some("v2"));
+    }
+
+    #[test]
+    fn a_file_out_of_place_is_found_only_when_nothing_else_fits() {
+        let mut state = State::default();
+        list(&mut state, &[(1, "video/mp4"), (2, "image/jpeg")]);
+        fetch(&mut state, &["i1", "i2", "v3"]);
+        assert_eq!(source(&mut state, 1).as_deref(), Some("v3"));
+        assert_eq!(source(&mut state, 2).as_deref(), Some("i2"));
+
+        let mut state = State::default();
+        list(&mut state, &[(1, "video/mp4")]);
+        fetch(&mut state, &["i1", "v2", "v3"]);
+        assert_eq!(source(&mut state, 1), None);
     }
 
     #[test]

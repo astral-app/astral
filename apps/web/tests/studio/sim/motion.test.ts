@@ -1,6 +1,11 @@
 import { expect, mock, test } from 'bun:test';
 
 mock.module('~/studio/engine/engine', () => ({ engine: {} }));
+mock.module('../../../../../target/studio/painter.js', () => ({
+	default: () => undefined,
+	Gpu: {},
+}));
+mock.module('../../../../../target/studio/discord-icons.pack?url', () => ({ default: '' }));
 
 const { bounced, given, taken } = await import('~/studio/sim/list-bounce');
 const { SHEET, STEP_SLIDE, remaining, springTiming } = await import('~/studio/sim/motion-curves');

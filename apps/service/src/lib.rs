@@ -1,12 +1,15 @@
 pub mod account;
 pub mod account_data;
+pub mod addon_pictures;
 pub mod api;
 pub mod badges;
 mod edge_cache;
 mod favicon;
 pub mod gateway;
+pub mod github_account;
+pub mod github_identity;
 pub mod installs;
-mod invite;
+pub mod invite;
 pub mod invite_embed;
 pub mod invite_emojis;
 pub mod linked_roles;
@@ -64,7 +67,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
     let router = phone_installs::routes(router);
     let router = pictures::routes(signal::routes(relay::routes(mirror_scan::routes(router))));
 
-    favicon::routes(website::routes(router))
+    favicon::routes(website::routes(addon_pictures::routes(router)))
         .run(request, env)
         .await
 }

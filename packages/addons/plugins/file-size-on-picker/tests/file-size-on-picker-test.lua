@@ -14,21 +14,22 @@ astral = {
 	},
 	ui = {
 		insert = fn(selector, func)
-			assert(selector.id == "media-tile-" and selector.type == astral.PatchNodeType.Stack)
+			assert(selector == "image:picked://")
 			build = func
 		end,
 	},
 }
 dofile(arg[1])
 
-local fn label(key)
-	local node = build({ id = $"media-tile-{key}", key = key, type = astral.PatchNodeType.Stack })
+local fn label(key, parent)
+	local node = build({ id = $"image:picked://{key}", key = key, parent_id = parent, type = astral.PatchNodeType.Image })
 	return node and node.type == astral.InsertNodeType.View and node.children[1].text
 end
 
-assert(label("1") == "2.68 MB", label("1"))
-assert(label("2") == "129.57 KB", label("2"))
-assert(label("3") == "0 Bytes", label("3"))
-assert(label("4") == "512 Bytes", label("4"))
-assert(label("9") == nil)
-assert(label("camera") == nil)
+assert(label("p1", "media-tile-7") == "2.68 MB", label("p1", "media-tile-7"))
+assert(label("p2", "media-tile-7") == "129.57 KB", label("p2", "media-tile-7"))
+assert(label("p3", "media-tile-7") == "0 Bytes", label("p3", "media-tile-7"))
+assert(label("p4", "media-tile-7") == "512 Bytes", label("p4", "media-tile-7"))
+assert(label("p9", "media-tile-7") == nil)
+assert(label("p1", "message.attachments") == nil)
+assert(label("p1") == nil)

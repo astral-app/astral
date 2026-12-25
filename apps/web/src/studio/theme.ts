@@ -19,6 +19,9 @@ export type ColorMapping = { from: string; to: string };
 export type Surface = { color: string; saturation: number };
 export type Tint = { color: string; saturation: number; neutral: number };
 
+/** What an `[[elements]]` rule says about one element of Discord's layout. */
+export type ElementRule = TomlTable & { id: string };
+
 export type Theme = {
 	name: string;
 	version: string;
@@ -26,11 +29,13 @@ export type Theme = {
 	colors: ColorMapping[];
 	gradient: string[];
 	image: string;
+	animation: string;
 	opacity: number;
 	tint: Tint;
 	surfaces: Record<SurfaceName, Surface>;
 	radius: number;
 	font: number;
+	elements: ElementRule[];
 	extra: TomlTable;
 };
 
@@ -39,10 +44,11 @@ type ThemeToml = {
 	version?: string;
 	description?: string;
 	colors?: Record<string, string>;
-	background?: { gradient?: string[]; image?: string; opacity?: number };
+	background?: { gradient?: string[]; image?: string; animation?: string; opacity?: number };
 	tint?: Partial<Tint> & Partial<Record<SurfaceName, Partial<Surface>>>;
 	radius?: { scale?: number };
 	font?: { scale?: number };
+	elements?: TomlTable[];
 };
 
 type Known = { [key: string]: true | Known };
@@ -54,7 +60,7 @@ const KNOWN: Known = {
 	version: true,
 	description: true,
 	colors: true,
-	background: { gradient: true, image: true, opacity: true },
+	background: { gradient: true, image: true, animation: true, opacity: true },
 	tint: {
 		color: true,
 		saturation: true,
@@ -63,8 +69,9 @@ const KNOWN: Known = {
 	},
 	radius: { scale: true },
 	font: { scale: true },
+	elements: true,
 };
-const EXTRA_CONTENT = ['tokens', 'elements', 'background'];
+const EXTRA_CONTENT = ['tokens', 'background'];
 
 /**
  * A theme that changes nothing.
@@ -78,6 +85,7 @@ export function emptyTheme(): Theme {
 		colors: [],
 		gradient: [],
 		image: '',
+		animation: '',
 		opacity: 1,
 		tint: { color: '', saturation: 0.4, neutral: 0.3 },
 		surfaces: {
@@ -87,6 +95,7 @@ export function emptyTheme(): Theme {
 		},
 		radius: 1,
 		font: 1,
+		elements: [],
 		extra: {},
 	};
 }
@@ -137,6 +146,8 @@ export function hasThemeContent(theme: Theme): boolean {
 		theme.colors.length > 0 ||
 		theme.gradient.length > 0 ||
 		Boolean(theme.image) ||
+		Boolean(theme.animation) ||
+		theme.elements.length > 0 ||
 		Boolean(theme.tint.color) ||
 		SURFACES.some((name) => Boolean(theme.surfaces[name].color)) ||
 		EXTRA_CONTENT.some((key) => key in theme.extra) ||
@@ -191,6 +202,10 @@ export function themeTable(theme: Theme): TomlTable & { id: string } {
 		background.image = theme.image;
 	}
 
+	if (theme.animation) {
+		background.animation = theme.animation;
+	}
+
 	if (theme.image || theme.opacity !== 1) {
 		background.opacity = theme.opacity;
 	}
@@ -211,6 +226,10 @@ export function themeTable(theme: Theme): TomlTable & { id: string } {
 
 	if (theme.font !== 1) {
 		table.font = { scale: theme.font };
+	}
+
+	if (theme.elements.length > 0) {
+		table.elements = theme.elements.map((rule) => ({ ...rule }));
 	}
 
 	return withExtra(table, theme.extra);
@@ -243,7 +262,9 @@ export function themeFromToml(text: string): Theme {
 	}));
 	theme.gradient = (table.background?.gradient ?? []).map(String);
 	theme.image = table.background?.image ?? '';
+	theme.animation = table.background?.animation ?? '';
 	theme.opacity = table.background?.opacity ?? 1;
+	theme.elements = (table.elements ?? []).map((rule) => ({ ...rule, id: String(rule.id ?? '') }));
 
 	const tint = table.tint ?? {};
 

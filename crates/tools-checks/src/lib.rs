@@ -32,6 +32,7 @@ pub mod phoenix_props;
 pub mod phone_bench;
 pub mod plugin_tests;
 pub mod previous_versions;
+pub mod release_dates;
 pub mod sdk_wit;
 pub mod site_addons;
 pub mod site_release;

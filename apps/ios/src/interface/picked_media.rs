@@ -9,7 +9,7 @@ use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSRange, NSString, NSURL};
 use serde_json::{Value, json};
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(50);
 const READ_WRITE: isize = 2;
 const AUTHORIZED: isize = 3;
 const LIMITED: isize = 4;
@@ -18,7 +18,10 @@ const VIDEO: isize = 2;
 const AUDIO: isize = 3;
 const PHOTO_RESOURCE: isize = 1;
 const VIDEO_RESOURCE: isize = 2;
+const SMART_ALBUM: isize = 2;
+const USER_LIBRARY: isize = 209;
 const CURRENT_VERSION: isize = 0;
+const ORIGINAL_VERSION: isize = 1;
 const NOT_FOUND: usize = isize::MAX as usize;
 
 fn type_name(kind: isize) -> &'static str {
@@ -64,35 +67,45 @@ fn entry(asset: &AnyObject) -> Value {
     let duration: f64 = unsafe { msg_send![asset, duration] };
     let kind: isize = unsafe { msg_send![asset, mediaType] };
     let source: Option<Retained<NSString>> = unsafe { msg_send![asset, localIdentifier] };
+    let width: usize = unsafe { msg_send![asset, pixelWidth] };
+    let height: usize = unsafe { msg_send![asset, pixelHeight] };
 
     json!({
         "size": file_size(asset),
         "duration": duration,
         "type": type_name(kind),
+        "width": width,
+        "height": height,
         "source": source.map(|source| source.to_string()).unwrap_or_default(),
     })
 }
 
-fn fetch_entries(limit: usize) -> Vec<Value> {
-    let options: Retained<AnyObject> = unsafe { msg_send![class!(PHFetchOptions), new] };
+/// Discord lists the library like the Recents album, which keeps the newest addition last.
+fn recents() -> Option<Retained<AnyObject>> {
+    let nothing: *mut AnyObject = core::ptr::null_mut();
 
-    let newest_first: Retained<AnyObject> = unsafe {
-        msg_send![class!(NSSortDescriptor), sortDescriptorWithKey: &*NSString::from_str("creationDate"), ascending: false]
+    let albums: Retained<AnyObject> = unsafe {
+        msg_send![class!(PHAssetCollection), fetchAssetCollectionsWithType: SMART_ALBUM, subtype: USER_LIBRARY, options: nothing]
     };
 
-    let sorting = NSArray::from_retained_slice(&[newest_first]);
+    let album: Option<Retained<AnyObject>> = unsafe { msg_send![&*albums, firstObject] };
+    let album = album?;
 
-    unsafe {
-        let _: () = msg_send![&*options, setSortDescriptors: &*sorting];
-        let _: () = msg_send![&*options, setFetchLimit: limit];
-    }
+    Some(unsafe {
+        msg_send![class!(PHAsset), fetchAssetsInAssetCollection: &*album, options: nothing]
+    })
+}
 
-    let assets: Retained<AnyObject> =
-        unsafe { msg_send![class!(PHAsset), fetchAssetsWithOptions: &*options] };
+fn fetch_entries(limit: usize) -> Vec<Value> {
+    let Some(assets) = recents() else {
+        return Vec::new();
+    };
 
     let count: usize = unsafe { msg_send![&*assets, count] };
 
     (0..count)
+        .rev()
+        .take(limit)
         .map(|index| {
             let asset: Retained<AnyObject> = unsafe { msg_send![&*assets, objectAtIndex: index] };
             entry(&asset)
@@ -153,11 +166,16 @@ fn local_path(video: Option<&AnyObject>) -> Option<String> {
 
 fn request_video_file(identifier: &str) -> Option<String> {
     let asset = video_asset(identifier)?;
+
+    request_version(&asset, CURRENT_VERSION).or_else(|| request_version(&asset, ORIGINAL_VERSION))
+}
+
+fn request_version(asset: &AnyObject, version: isize) -> Option<String> {
     let options: Retained<AnyObject> = unsafe { msg_send![class!(PHVideoRequestOptions), new] };
 
     unsafe {
-        let _: () = msg_send![&*options, setNetworkAccessAllowed: false];
-        let _: () = msg_send![&*options, setVersion: CURRENT_VERSION];
+        let _: () = msg_send![&*options, setNetworkAccessAllowed: true];
+        let _: () = msg_send![&*options, setVersion: version];
     }
 
     let (sender, receiver) = mpsc::channel();
@@ -169,7 +187,7 @@ fn request_video_file(identifier: &str) -> Option<String> {
     let manager: Retained<AnyObject> = unsafe { msg_send![class!(PHImageManager), defaultManager] };
 
     let _: i32 = unsafe {
-        msg_send![&*manager, requestAVAssetForVideo: &*asset, options: &*options, resultHandler: &*handler]
+        msg_send![&*manager, requestAVAssetForVideo: asset, options: &*options, resultHandler: &*handler]
     };
 
     receiver.recv_timeout(REQUEST_TIMEOUT).ok().flatten()

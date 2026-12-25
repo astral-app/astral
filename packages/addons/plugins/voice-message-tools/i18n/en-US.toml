@@ -1,5 +1,5 @@
 SEND_AUDIO = "Send audio files as voice messages"
-SEND_AUDIO_SUBTITLE = "A message that is only audio files goes out as a voice message, with a player instead of a file."
+SEND_AUDIO_SUBTITLE = "A message that is only one audio file goes out as a voice message where voice messages are allowed. The length shown is estimated from the size of the file."
 SHOW_AUDIO = "Show audio files as voice messages"
 SHOW_AUDIO_SUBTITLE = "Audio files others send play in the voice message player."
 AUTOPLAY = "Play the next voice message"

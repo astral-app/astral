@@ -397,6 +397,22 @@
 	font: var(--pg-label);
 }
 
+.pg-icon-field {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+}
+
+.pg-icon-field .pg-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.pg-icon-picture {
+	width: 24px;
+	height: 24px;
+}
+
 .pg-starts {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -63,8 +63,17 @@ impl Scope {
         json!({ "mode": self.mode.name(), "guilds": self.guilds, "channels": self.channels })
     }
 
+    /// Whether a channel, or the channel its thread belongs to, was chosen.
+    fn names(&self, channel: &str) -> bool {
+        let is_chosen = |channel: &str| self.channels.iter().any(|id| id == channel);
+
+        !self.channels.is_empty()
+            && (is_chosen(channel)
+                || super::threads::parent_of(channel).is_some_and(|parent| is_chosen(&parent)))
+    }
+
     fn matches(&self, guild: Option<&str>, channel: Option<&str>) -> bool {
-        channel.is_some_and(|channel| self.channels.iter().any(|id| id == channel))
+        channel.is_some_and(|channel| self.names(channel))
             || guild.is_some_and(|guild| self.guilds.iter().any(|id| id == guild))
     }
 
@@ -134,6 +143,7 @@ pub fn set(identifier: &str, scope: Scope) {
         .unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_with(HashMap::new)
         .insert(identifier.to_owned(), scope);
+    super::refresh_decorations();
     crate::wire::patch::refresh_all_node_patches();
 }
 
@@ -211,6 +221,7 @@ pub fn any_limited() -> bool {
 fn channel_changed(_: u64) {
     if any_limited() {
         crate::wire::patch::refresh_all_node_patches();
+        crate::support::executor::spawn(super::redraw);
     }
 }
 

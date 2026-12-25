@@ -55,6 +55,20 @@ view height="fill" width="fill"
               text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_LONG_FULL · <t:1798135200:F>"
             view accessibilityId="astral.sheet.0.13" accessibilityLabel="COPY_STYLE_LABEL:NAME_LONG_FULL" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
               image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view accessibilityId="astral.sheet.0.16" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="24/12/2026, 19:00"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_SHORT_DATE_TIME · <t:1798135200:s>"
+            view accessibilityId="astral.sheet.0.15" accessibilityLabel="COPY_STYLE_LABEL:NAME_SHORT_DATE_TIME" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view accessibilityId="astral.sheet.0.18" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="24/12/2026, 19:00:00"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_LONG_DATE_TIME · <t:1798135200:S>"
+            view accessibilityId="astral.sheet.0.17" accessibilityLabel="COPY_STYLE_LABEL:NAME_LONG_DATE_TIME" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
         view direction="row" gap=8.0 width="fill"
-          view accessibilityId="astral.sheet.0.15" align="center" background="#4e5058ff" flex=1.0 height=44.0 justify="center" radius=8.0 role="button"
+          view accessibilityId="astral.sheet.0.19" align="center" background="#4e5058ff" flex=1.0 height=44.0 justify="center" radius=8.0 role="button"
             text color="#f2f3f5ff" fontSize=15.0 fontWeight=600 text="CHANGE_TIME"

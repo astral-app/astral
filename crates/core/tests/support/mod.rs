@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use astral_core::app::host::{self, Bridge, Request};
 use astral_core::lua::host::{self as lua_host, Config};
 use astral_core::settings::store::{AstralSettingsHandle, astral_settings_open, store};
 use astral_core::support::bridge::{AstralRustString, bytes};
@@ -13,6 +14,7 @@ use serde_json::{Value, json};
 
 #[path = "../../../wire/tests/support/batch.rs"]
 pub mod batch;
+
 pub mod signing;
 
 const ADVERTISED: [&str; 8] = [
@@ -341,4 +343,39 @@ pub fn reset_pages() {
 
 pub fn changed() -> astral_core::support::host_callback::Changed {
     Arc::new(|| {})
+}
+
+/// Records the questions astral asks, and knows no question titled "Unknown".
+#[derive(Default)]
+pub struct AskingBridge {
+    shown: Mutex<Vec<(u64, String)>>,
+}
+
+impl Bridge for AskingBridge {
+    fn deliver(&self, _: &[u8]) {}
+
+    fn request(&self, request: Request) -> host::Reply {
+        let Request::Confirm { request, spec } = request else {
+            return host::Reply::Unsupported;
+        };
+
+        let spec: Value = serde_json::from_str(spec).expect("question");
+        let title = spec["title"].as_str().unwrap_or_default().to_owned();
+        let known = title != "Unknown";
+        self.shown.lock().expect("shown").push((request, title));
+        host::Reply::Flag(known)
+    }
+
+    fn log(&self, _: &str) {}
+}
+
+impl AskingBridge {
+    pub fn asked(&self, title: &str) -> Option<u64> {
+        let shown = self.shown.lock().expect("shown");
+        shown
+            .iter()
+            .rev()
+            .find(|(_, shown)| shown == title)
+            .map(|(request, _)| *request)
+    }
 }

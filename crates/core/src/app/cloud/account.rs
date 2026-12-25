@@ -2,12 +2,10 @@ use serde_json::{Value, json};
 
 use super::api::{self, ApiError};
 use super::local;
-use crate::app::recovery;
 use crate::support::translations::tr;
 
 pub const BUCKET: &str = "astral::account";
-pub const PROMPT: u64 = recovery::PROMPT - 2;
-pub const AUTHORIZE: u64 = recovery::PROMPT - 3;
+pub const AUTHORIZE: u64 = i64::MAX as u64;
 const STATE_BYTES: usize = 16;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,15 +134,10 @@ pub fn sign_in() {
         "confirm": tr("ASTRAL_CLOUD_SIGN_IN"),
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": false,
-    })
-    .to_string();
-    crate::app::confirm(PROMPT, &spec);
-}
-
-pub fn answered(accepted: bool) {
-    if accepted {
+    });
+    crate::app::questions::ask_to(&spec, || {
         crate::support::executor::spawn(request_authorization);
-    }
+    });
 }
 
 fn fail(error: &ApiError) {

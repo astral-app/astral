@@ -27,6 +27,7 @@ runs:
   using: composite
   steps:
     - name: Take main's newest signed addons and catalog
+      id: signed
       shell: bash
       run: |
         set -euo pipefail
@@ -38,16 +39,24 @@ runs:
         fi
         rm -rf packages/addons packages/catalog
         GIT_LFS_SKIP_SMUDGE=1 git checkout --quiet "$signed" -- packages/addons packages/catalog
+        echo "commit=$signed" >> "$GITHUB_OUTPUT"
         echo "The catalog comes from $signed." >> "$GITHUB_STEP_SUMMARY"
+    - name: See where astral.llc takes the pack pictures from
+      id: pictures
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/pictures.sh" served'
     - name: List the LFS images
+      if: steps.pictures.outputs.served != 'true'
       shell: bash
       run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-objects
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      if: steps.pictures.outputs.served != 'true'
       with:
         path: .git/lfs
         key: lfs-${{ hashFiles('.lfs-objects') }}
         restore-keys: lfs-
     - name: Fetch the LFS images
+      if: steps.pictures.outputs.served != 'true'
       shell: bash
       run: git lfs pull
     - name: Assemble
@@ -118,6 +127,12 @@ runs:
         fi
         astral apt-repo site/repo
         astral stage --catalog site/catalog
+    - name: Store the new pack pictures
+      shell: bash
+      env:
+        SERVED: ${{ steps.pictures.outputs.served }}
+        SIGNED: ${{ steps.signed.outputs.commit }}
+      run: '"$GITHUB_ACTION_PATH/pictures.sh" store'
 
     - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
       with:

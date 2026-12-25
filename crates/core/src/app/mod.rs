@@ -1,3 +1,4 @@
+pub mod addon_removal;
 pub mod background;
 mod backup_restore;
 pub mod bridge_discovery;
@@ -7,6 +8,7 @@ pub mod classic_client;
 pub mod cloud;
 pub mod daylight;
 pub mod debug;
+pub mod decoration_retry;
 mod dev;
 pub mod dev_mirror;
 pub mod dev_relay;
@@ -42,6 +44,7 @@ pub mod picked_media;
 pub mod platform;
 pub mod press_outcome;
 pub mod pressable;
+pub mod questions;
 pub mod recovery;
 pub mod reply_jump;
 pub(crate) mod reports;
@@ -57,6 +60,7 @@ pub mod theme_editor;
 mod theme_import;
 pub mod theme_prompt;
 pub mod theme_schedule;
+pub mod toast_style;
 pub mod toasts;
 pub mod token_tables;
 pub mod ui_audit;
@@ -328,6 +332,7 @@ pub fn install_decorators() {
     wire::image_rewrite::astral_wire_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_link_handler(Some(open_link));
+    wire::host_taps::set_library_handler(|listing| picked_media::listed(&listing));
     wire::sheets::on_sheet_change(sheet_changed);
     wire::client_switch::on_refused(classic_client::refused);
     wire::discord_sounds::astral_discord_sounds_set_filter(Some(silence_discord_sound));
@@ -1041,27 +1046,7 @@ pub fn sheet_event(sheet: u64, action: String, value: String, closed: bool) {
 }
 
 pub fn complete_confirm(request: u64, accepted: bool) {
-    if request == recovery::PROMPT {
-        recovery::answered(accepted);
-    } else if request == classic_client::PROMPT {
-        classic_client::answered(accepted);
-    } else if request == backup_restore::PROMPT {
-        backup_restore::answered(accepted);
-    } else if request == theme_prompt::PROMPT {
-        theme_prompt::answered(accepted);
-    } else if request == links::PROMPT {
-        links::answered(accepted);
-    } else if request == cloud::account::PROMPT {
-        cloud::account::answered(accepted);
-    } else if request == cloud::CONFIRM {
-        cloud::answered(accepted);
-    } else if request == crate::settings::pages::UPDATE_CONSENT_PROMPT {
-        crate::settings::pages::update_consent_answered(accepted);
-    } else if request == crate::settings::pages::COMMAND_PROMPT {
-        crate::settings::pages::commands::answered(accepted);
-    } else if request == crate::settings::pages::CLEAR_DATA_PROMPT {
-        crate::settings::pages::clear_data_answered(accepted);
-    } else if request != 0 {
+    if request != 0 && !questions::answered(request, accepted) {
         lua_host::complete_confirm(request, accepted);
     }
 }

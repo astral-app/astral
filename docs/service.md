@@ -27,7 +27,7 @@ A member signed in to the astral cloud earns hours while Discord is on screen an
 | Diamond Rank | 3000 | `#6FE3FF` |
 | Transcendent Rank | 6000 | `#E8D7FF` |
 
-A cron run every 15 minutes scans up to 6 changed `#support` threads, registers the metadata and refreshes 8 linked members, so roles follow new merges and answers by themselves. Credits are kept per thread, so a ✅ taken back or a reply deleted drops the credit on the next scan.
+A cron run every 15 minutes scans up to 6 changed `#support` threads and reads 3 open ones from the last 14 days again, since a ✅ changes nothing a thread list shows, registers the metadata and refreshes 8 linked members, so roles follow new merges and answers by themselves. Credits are kept per thread, so a ✅ taken back or a reply deleted drops the credit once the thread is read again. Only the newest 500 messages of a thread are read, and nobody loses credit in a longer one.
 
 ### Setup
 
@@ -79,6 +79,14 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 - `GET /v1/reviews/reported` and `PUT /v1/reviews/reported/:id/:author` with `{hidden}`: reported and hidden reviews, and the decision on one, which clears its reports. Only for the accounts in `MODERATORS` in `apps/service/src/moderation.rs`. Someone whose review is hidden can't write another for that addon.
 
 Each answers with the updated listing. A plugin's page in astral opens Ratings & Reviews, where a signed-in user picks stars, writes or edits a review and deletes it. Tapping a review opens it with Report, Hide on This Device and, for the addon's authors, a reply; maintainers find Reported Reviews at the end of any addon's reviews. The tables come from `migrations/0004_reviews.sql` and `migrations/0007_review_moderation.sql`.
+
+## Pack pictures
+
+The pictures of emoji packs and bundles live in the R2 bucket `astral-addon-pictures`, not in the GitHub Pages upload, which may hold 1 GB. A Cloud Connector rule of the `astral.llc` zone answers `/catalog/…/emoji/…` and `/catalog/…/animated/…` from it, so the addresses stay the same. The bucket is also readable at `https://files.astral.llc`.
+
+`.github/actions/site/pictures.sh` keeps it filled. It compares the pictures of the signed packs with the list in `catalog/pictures.txt`, sends what is missing and writes the list last. While the rule is off, the pictures also stay in the Pages upload.
+
+`PUT /v1/addon-pictures/<path>` stores one picture. The caller proves itself with GitHub's OIDC token for the audience `https://api.astral.llc`; only `catalog.yml`, `beta.yml` and `release.yml` on main are accepted. The header `x-sha256` names the picture's digest, which R2 checks.
 
 ## Studio relay
 

@@ -24,7 +24,7 @@ type FieldProps = {
 	changed?: boolean;
 	children: JSX.Element;
 };
-type DetailsProps = { addon: Editable };
+type DetailsProps = { addon: Editable; children?: JSX.Element };
 type ColorInputProps = {
 	value: string;
 	onChange: (value: string) => void;
@@ -101,6 +101,7 @@ export function Details(props: DetailsProps) {
 			<div class='builder-details'>
 				<DetailFields addon={props.addon} />
 			</div>
+			{props.children}
 		</Section>
 	);
 }

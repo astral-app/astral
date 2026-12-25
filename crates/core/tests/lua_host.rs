@@ -360,6 +360,82 @@ fn plugin_renames(work: &Path) {
     stop_host();
 }
 
+fn detailed_strike(text: &[u8]) -> Vec<u8> {
+    let strike = astral_core::wire::properties::current().strike;
+    let color = astral_core::wire::properties::current().color;
+    let mut span = text_span(text, 2);
+    span.extend_from_slice(&strike.to_ne_bytes());
+    span.push(8);
+    span.extend_from_slice(&1u32.to_ne_bytes());
+    span.extend_from_slice(&color.to_ne_bytes());
+    span.push(4);
+    span.extend_from_slice(&0xFF11_2233_i64.to_ne_bytes());
+    span
+}
+
+fn text_span(text: &[u8], entries: u32) -> Vec<u8> {
+    let mut span = vec![8];
+    span.extend_from_slice(&entries.to_ne_bytes());
+    span.extend_from_slice(&astral_core::wire::properties::current().text.to_ne_bytes());
+    span.push(6);
+    span.extend_from_slice(&u32::try_from(text.len()).expect("a length").to_ne_bytes());
+    span.extend_from_slice(text);
+    span
+}
+
+fn span_list(spans: &[Vec<u8>]) -> Vec<u8> {
+    let mut list = vec![7];
+    list.extend_from_slice(&u32::try_from(spans.len()).expect("a count").to_ne_bytes());
+    list.extend(spans.iter().flatten());
+    list
+}
+
+fn transformed(spans: &[u8]) -> Option<Vec<u8>> {
+    let mut bytes = core::ptr::null_mut();
+    let mut length = 0;
+
+    let changed = unsafe {
+        astral_core::lua::host::spans::astral_lua_span_transform(
+            300_000_000_000_000_001,
+            spans.as_ptr(),
+            spans.len(),
+            &raw mut bytes,
+            &raw mut length,
+        )
+    };
+
+    (changed == 1).then(|| unsafe { core::slice::from_raw_parts(bytes, length) }.to_vec())
+}
+
+fn crossed_out_text_follows_the_form_discord_uses(work: &Path) {
+    let root = work.join("strike-host");
+    plugin(
+        &root,
+        "striker",
+        &manifest("astral.striker", &["ui.text"]),
+        "astral.ui.text_transform(function(spans)\n  if spans[1].text == 'plain' then return { { text = 'plain', strike = true } } end\n  if spans[1].text == 'clear' then return { { text = 'clear', strike = false } } end\n  if spans[1].strike ~= true then error('not crossed out') end\n  return spans\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    let strike = astral_core::wire::properties::current().strike;
+    let mut flagged = text_span(b"plain", 2);
+    flagged.extend_from_slice(&strike.to_ne_bytes());
+    flagged.push(2);
+    let plain = span_list(&[text_span(b"plain", 1)]);
+    assert_eq!(transformed(&plain), Some(span_list(&[flagged])));
+
+    assert_eq!(transformed(&span_list(&[detailed_strike(b"old")])), None);
+    assert_eq!(
+        transformed(&plain),
+        Some(span_list(&[detailed_strike(b"plain")]))
+    );
+    assert_eq!(
+        transformed(&span_list(&[detailed_strike(b"clear")])),
+        Some(span_list(&[text_span(b"clear", 1)]))
+    );
+    stop_host();
+}
+
 fn outgoing_message_transforms(work: &Path) {
     let root = work.join("message-transform-host");
     plugin(
@@ -2251,7 +2327,8 @@ fn node_insert(work: &Path) {
     assert!(inserted[3].kind == INSERT_NATIVE && inserted[3].parent == 0);
     assert_eq!(c_text(&inserted[3].native_kind), "ring");
     let props: Value =
-        serde_json::from_str(&c_text(&inserted[3].native_props)).expect("native props");
+        serde_json::from_str(inserted[3].native_props.as_ref().expect("props").text())
+            .expect("native props");
     assert_eq!(props, json!({"on": ["press"], "thickness": 3}));
     assert!(
         inserted[0].kind == INSERT_VIEW
@@ -4242,7 +4319,8 @@ fn shortcuts_open_the_search() {
 }
 
 fn run_a_dormant_command_from_search(work: &Path) {
-    use astral_core::settings::pages::commands::{answered, start};
+    use astral_core::app::{complete_confirm, questions};
+    use astral_core::settings::pages::commands::start;
 
     let root = work.join("search-command-host");
     plugin(
@@ -4278,9 +4356,9 @@ fn run_a_dormant_command_from_search(work: &Path) {
         wait_for("the command", || {
             eval("astral.roller", "return astral.state.sides") == "7"
         });
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        wait_for("the question", || questions::newest().is_some());
         assert!(support::recorded(&sent).is_empty());
-        answered(accepted);
+        complete_confirm(questions::newest().expect("the question"), accepted);
     };
 
     shortcuts_open_the_search();
@@ -6790,11 +6868,7 @@ fn slider_settings_and_navigation(work: &Path) {
     assert!(astral_core::app::pressable::press(
         "astral.row.open-settings"
     ));
-    assert!(astral_core::app::pressable::press(
-        "astral.row.open-settings"
-    ));
     assert_eq!(astral_core::wire::pages::astral_page_depth(), depth + 1);
-    assert!(astral_core::app::pressable::press("astral.back"));
     assert!(astral_core::app::pressable::press("astral.back"));
     assert_eq!(astral_core::wire::pages::astral_page_depth(), depth);
     assert!(navigator::open());
@@ -7538,6 +7612,49 @@ fn plugin_images(work: &Path) {
     );
 }
 
+fn a_picture_is_asked_about_once_per_download(work: &Path) {
+    use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request};
+    use astral_core::app::network::{Probe, decide};
+
+    let root = work.join("picture-question-host");
+    plugin(
+        &root,
+        "swapper",
+        &manifest("astral.picture-swapper", &["ui.images"]),
+        "astral.state.calls = 0\nastral.ui.image_rewrite('https://cdn.discordapp.com/', function(url)\n  astral.state.calls += 1\n  return url .. '?swapped'\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let url = "https://cdn.discordapp.com/emojis/1.png";
+    let calls = || eval("astral.picture-swapper", "return astral.state.calls");
+
+    let ask = || {
+        decide(&Probe {
+            method: "GET",
+            url,
+            host: "cdn.discordapp.com",
+            path: "/emojis/1.png",
+            json_body: false,
+        })
+        .handles()
+    };
+
+    let sent_to = || match begin_request(request("GET", url, "/emojis/1.png", &[], ""), EVERY_STAGE)
+    {
+        Decision::Forward { request, .. } => request.map(|request| request.url),
+        _ => None,
+    };
+
+    assert!(ask());
+    assert_eq!(sent_to(), Some(format!("{url}?swapped")));
+    assert_eq!(calls(), "1");
+
+    assert!(ask());
+    astral_core::lua::host::refresh_decorations();
+    assert_eq!(sent_to(), Some(format!("{url}?swapped")));
+    assert_eq!(calls(), "3");
+    stop_host();
+}
+
 fn plugin_secrets(work: &Path) {
     let root = work.join("secrets-host");
     plugin(
@@ -7755,7 +7872,9 @@ fn lua_host_scenarios() {
     plugin_conflicts(&work);
     plugin_secrets(&work);
     plugin_images(&work);
+    a_picture_is_asked_about_once_per_download(&work);
     network_requests(&work);
+    crossed_out_text_follows_the_form_discord_uses(&work);
     outgoing_message_transforms(&work);
     transform_conflicts(&work);
     plugin_renames(&work);

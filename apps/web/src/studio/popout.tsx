@@ -178,7 +178,12 @@ export function PhonePopout(props: PopoutProps) {
 			if (!isGone) {
 				close = render(
 					() => (
-						<PhoneStage window={opened} session={session} studio={studio} popIn={popIn} />
+						<PhoneStage
+							window={opened}
+							session={session}
+							studio={studio}
+							popIn={popIn}
+						/>
 					),
 					body,
 				);

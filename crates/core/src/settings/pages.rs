@@ -1,12 +1,13 @@
 use crate::plugins::capability::Capability;
 use core::ffi::c_char;
 use core::sync::atomic::{AtomicBool, Ordering};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
 
 use crate::plugins::bundles::is_part;
+use crate::plugins::marketplace::InstallStatus;
 use crate::plugins::package::reaches_any_host;
 use crate::plugins::search_rank;
 use crate::render::swatch::{color_text, parse_color, swatch_uri};
@@ -46,6 +47,7 @@ pub mod crash_fixes;
 mod empty;
 pub mod everywhere;
 pub mod following;
+mod messages;
 mod options;
 mod permissions;
 pub mod rebuild;
@@ -104,12 +106,6 @@ static QUERIES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 pub(crate) const GENERAL: &str = "general";
 const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
-static CONSENT_PENDING: Mutex<Option<(String, Changed)>> = Mutex::new(None);
-pub const UPDATE_CONSENT_PROMPT: u64 = crate::app::recovery::PROMPT - 5;
-pub const CLEAR_DATA_PROMPT: u64 = crate::app::recovery::PROMPT - 6;
-pub const COMMAND_PROMPT: u64 = crate::app::recovery::PROMPT - 8;
-
-static CLEAR_DATA_PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static DESIGN_KIND: Mutex<String> = Mutex::new(String::new());
 
 struct DesignKind {
@@ -799,13 +795,14 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 14] = [
+pub const LAYOUT_ROWS: [&str; 15] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
     DEV_BRIDGES_ROW,
     "crashes",
     "notification-log",
+    messages::ROUTE,
     startup_timings::ROUTE,
     console::ROUTE,
     "addon-updates",
@@ -850,6 +847,7 @@ impl layout::Source for PageSource {
             LINK_OPENING_ROW => link_opening_row().into_iter().collect(),
             permissions::ROUTE => vec![permissions::link_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
+            messages::ROUTE => vec![messages::link_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
@@ -2089,6 +2087,7 @@ fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
         })
         .to_owned(),
         action_primary: !applied,
+        menu: crate::app::addon_removal::removable(pack),
         tag: bundles::part_label(pack),
         ..Card::default()
     }
@@ -2201,6 +2200,34 @@ fn design_page() -> Page {
     result
 }
 
+/// Asks before a theme or pack goes, since getting it back needs another download.
+#[optimize(size)]
+fn ask_to_uninstall(pack: &str, identifier: &str) {
+    let Some(kind) = DESIGN_KINDS.iter().find(|kind| kind.pack == pack) else {
+        return;
+    };
+
+    let name = array(&pack_state(), kind.list)
+        .iter()
+        .find(|entry| string(entry, "id") == identifier)
+        .map(|entry| string(entry, "name"))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| identifier.to_owned());
+
+    let spec = json!({
+        "title": tr_with("ASTRAL_UNINSTALL_TITLE", &[("name", name)]),
+        "message": tr("ASTRAL_UNINSTALL_LOOK_MESSAGE"),
+        "image": "",
+        "confirm": tr("ASTRAL_UNINSTALL"),
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": true,
+    });
+    let (folder, identifier) = (format!("{}s", kind.market), identifier.to_owned());
+    crate::app::questions::ask_to(&spec, move || {
+        host("uninstallAddon", &json!([folder, identifier]));
+    });
+}
+
 #[optimize(size)]
 fn design_action(key: &str, changed: Changed) -> Option<String> {
     if let Some(tab) = key.strip_prefix("design.") {
@@ -2212,6 +2239,14 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
 
     if let Some(identifier) = key.strip_prefix(bundles::MORE) {
         return Some(format!("{}{identifier}", bundles::ROUTE));
+    }
+
+    if let Some((kind, identifier)) = key
+        .strip_prefix("more.pack.")
+        .and_then(|rest| rest.split_once('.'))
+    {
+        ask_to_uninstall(kind, identifier);
+        return None;
     }
 
     if let Some((kind, identifier)) = key
@@ -2422,18 +2457,64 @@ pub(super) fn installed_version(identifier: &str, kind: &str) -> Option<String> 
 
 /// Whether a catalog plugin comes from someone other than whoever signed the installed one.
 #[optimize(size)]
-fn takes_over(package: &Value, kind: &str) -> bool {
-    kind == "plugin"
-        && crate::plugins::marketplace::package_signer(package).is_some_and(|signer| {
-            crate::plugins::signers::takes_over(&string(package, "id"), &signer)
-        })
+fn signed_name(addon: &Value, kind: &str) -> String {
+    crate::plugins::signers::addon_name(&format!("{kind}s"), &string(addon, "id"))
 }
 
 #[optimize(size)]
-fn install_status(identifier: &str) -> Option<String> {
-    host("installStatus", &json!([identifier]))
-        .as_str()
-        .map(str::to_owned)
+fn takes_over(package: &Value, kind: &str) -> bool {
+    crate::plugins::marketplace::package_signer(package).is_some_and(|signer| {
+        crate::plugins::signers::takes_over(&signed_name(package, kind), &signer)
+    })
+}
+
+#[optimize(size)]
+fn install_status(identifier: &str) -> Option<InstallStatus> {
+    serde_json::from_value(host("installStatus", &json!([identifier]))).unwrap_or_default()
+}
+
+#[optimize(size)]
+pub fn status_text(status: &InstallStatus) -> String {
+    match status {
+        InstallStatus::Installing { percent: None } => tr("ASTRAL_INSTALLING").to_owned(),
+        InstallStatus::Installing {
+            percent: Some(percent),
+        } => tr_with(
+            "ASTRAL_INSTALLING_PERCENT",
+            &[("percent", percent.to_string())],
+        ),
+        InstallStatus::Failed { .. } => tr("ASTRAL_INSTALL_FAILED").to_owned(),
+    }
+}
+
+/// Says why an install did not work, in words that help where the reason is a known one.
+#[optimize(size)]
+pub fn failure_text(reason: &str) -> String {
+    let cause = reason.rsplit(": ").next().unwrap_or(reason);
+
+    if let Some(status) = cause.strip_prefix("HTTP ") {
+        return tr_with(
+            "ASTRAL_INSTALL_FAILED_SERVER",
+            &[("status", status.to_owned())],
+        );
+    }
+
+    if cause == "request failed" {
+        return tr("ASTRAL_INSTALL_FAILED_OFFLINE").to_owned();
+    }
+
+    if cause.contains("signature") {
+        return tr("ASTRAL_INSTALL_FAILED_SIGNATURE").to_owned();
+    }
+
+    if ["could not write", "could not prepare", "could not replace"]
+        .iter()
+        .any(|start| cause.starts_with(start))
+    {
+        return tr("ASTRAL_INSTALL_FAILED_STORAGE").to_owned();
+    }
+
+    reason.to_owned()
 }
 
 #[optimize(size)]
@@ -2481,12 +2562,15 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         .is_some_and(|installed| offers_update(package, installed));
     let status = install_status(&identifier);
     let replaces = installed.is_some() && takes_over(package, kind);
-    let action = status.clone().unwrap_or_else(|| match &installed {
-        None => tr("ASTRAL_GET").into(),
-        Some(_) if replaces => tr("ASTRAL_REPLACE").into(),
-        Some(_) if newer => tr("ASTRAL_UPDATE").into(),
-        Some(_) => tr("ASTRAL_INSTALLED").into(),
-    });
+    let action = status
+        .as_ref()
+        .map(status_text)
+        .unwrap_or_else(|| match &installed {
+            None => tr("ASTRAL_GET").into(),
+            Some(_) if replaces => tr("ASTRAL_REPLACE").into(),
+            Some(_) if newer => tr("ASTRAL_UPDATE").into(),
+            Some(_) => tr("ASTRAL_INSTALLED").into(),
+        });
 
     let icon = match kind {
         "theme" => "res://ic_mana_paint_palette".to_owned(),
@@ -2504,7 +2588,10 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         authors: author_names(package),
         avatars: author_avatars(package),
         description: string(package, "description"),
-        version: package_meta(package, &identifier),
+        version: match &status {
+            Some(InstallStatus::Failed { reason }) => failure_text(reason),
+            _ => package_meta(package, &identifier),
+        },
         icon,
         action,
         action_primary: status.is_none() && (installed.is_none() || newer || replaces),
@@ -2528,10 +2615,15 @@ fn package_meta(package: &Value, identifier: &str) -> String {
         None => format!("v{}", string(package, "version")),
     };
 
+    let dated = match package_date(package) {
+        date if date.is_empty() => version,
+        date => format!("{version} · {date}"),
+    };
+
     match crate::plugins::install_counts::installs(identifier) {
-        0 => version,
+        0 => dated,
         installs => format!(
-            "{version} · {}",
+            "{dated} · {}",
             tr_with(
                 "ASTRAL_INSTALL_COUNT",
                 &[("count", crate::plugins::install_counts::short(installs))]
@@ -2561,7 +2653,7 @@ fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<
         .collect();
 
     match selected_option("market.sort", "popular").as_str() {
-        "newest" => list.reverse(),
+        "newest" => newest_first(&mut list, &following::first_seen(packages, kind), kind),
         "name" => list = by_name(list),
         _ => {
             list = by_name(list);
@@ -2574,6 +2666,46 @@ fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<
     }
 
     relevant(list, &search)
+}
+
+/// Puts the addons that appeared last on top, and those that appeared together in the order of their last update.
+#[optimize(size)]
+pub fn newest_first(list: &mut [Value], first_seen: &BTreeMap<String, i64>, kind: &str) {
+    list.sort_by_key(|package| {
+        let added = package["added"].as_i64().or_else(|| {
+            first_seen
+                .get(&format!("{kind}.{}", string(package, "id")))
+                .copied()
+        });
+
+        std::cmp::Reverse((
+            added.unwrap_or_default(),
+            package["updated"].as_i64().unwrap_or_default(),
+        ))
+    });
+}
+
+/// When a listed addon last changed, or appeared if it never did. Empty for sources that give no dates.
+#[optimize(size)]
+fn package_date(package: &Value) -> String {
+    let date = |key: &str| {
+        package[key].as_i64().and_then(|seconds| {
+            crate::support::locale_format::format_date(
+                crate::support::translations::chosen_locale(),
+                seconds * 1000,
+                crate::support::locale_format::DateLength::Medium,
+                false,
+            )
+        })
+    };
+
+    let (text, shown) = if package["updated"] == package["added"] {
+        ("ASTRAL_ADDED_ON", date("added"))
+    } else {
+        ("ASTRAL_UPDATED_ON", date("updated"))
+    };
+
+    shown.map_or_else(String::new, |shown| tr_with(text, &[("date", shown)]))
 }
 
 #[optimize(size)]
@@ -2696,12 +2828,59 @@ fn marketplace_page() -> Page {
     result
 }
 
+/// Says that a source keeps failing to load, since when, and why. Empty while it works.
+#[optimize(size)]
+fn source_trouble(repository: &crate::plugins::repositories::Repository) -> String {
+    let health = crate::plugins::marketplace::repository_health(repository);
+
+    if !health.stopped_working() {
+        return String::new();
+    }
+
+    let since = match health.loaded_at {
+        0 => tr("ASTRAL_REPOSITORY_NEVER_LOADED").to_owned(),
+        seconds => tr_with(
+            "ASTRAL_REPOSITORY_LAST_LOADED",
+            &[("time", local_time(seconds))],
+        ),
+    };
+
+    format!("{since} {}", source_failure_text(&health.reason))
+}
+
+#[optimize(size)]
+fn source_failure_text(reason: &str) -> String {
+    if let Some(status) = reason.strip_prefix("HTTP ") {
+        return tr_with(
+            "ASTRAL_REPOSITORY_FAILED_SERVER",
+            &[("status", status.to_owned())],
+        );
+    }
+
+    if reason == "request failed" {
+        return tr("ASTRAL_REPOSITORY_FAILED_UNREACHABLE").to_owned();
+    }
+
+    if reason.contains("signature") {
+        return tr("ASTRAL_REPOSITORY_FAILED_SIGNATURE").to_owned();
+    }
+
+    reason.to_owned()
+}
+
 #[optimize(size)]
 fn repository_rows() -> Vec<Row> {
     crate::plugins::repositories::trusted()
         .iter()
         .map(|repository| {
-            let subtitle = crate::plugins::repositories::key_label(&repository.key);
+            let subtitle = [
+                source_trouble(repository),
+                crate::plugins::repositories::key_label(&repository.key),
+            ]
+            .into_iter()
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
             row(
                 &format!("repository-info.{}", repository.url),
                 &repository.name,
@@ -2804,6 +2983,7 @@ fn auto_updates() -> bool {
     })
 }
 
+const HELD_NOTICE: &str = "held-updates-notice";
 const UPDATE_NOTIFICATIONS: &str = "update-notifications";
 const UPDATES_LINK: &str = "astral://settings/updates";
 
@@ -2938,16 +3118,115 @@ fn disable_revoked_plugins() {
 }
 
 #[optimize(size)]
-fn install_pending_updates(changed: &Changed) {
+fn install_pending_updates(changed: &Changed) -> Vec<HeldUpdate> {
     if !capable("installPackage") {
+        return Vec::new();
+    }
+
+    let mut held = Vec::new();
+
+    for (package, kind) in pending_updates() {
+        if was_undone(&package, kind) {
+            continue;
+        }
+
+        let added = added_permissions(&package, kind);
+
+        if added.is_empty() {
+            host_with("installPackage", &json!([package, kind]), changed.clone());
+        } else {
+            held.push(HeldUpdate { package, added });
+        }
+    }
+
+    held
+}
+
+/// A plugin update that waits for a yes, since it asks for more than the installed version.
+struct HeldUpdate {
+    package: Value,
+    added: Vec<String>,
+}
+
+#[optimize(size)]
+fn permission_names(added: &[String]) -> String {
+    added
+        .iter()
+        .map(|permission| permission_description(permission).0)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Asks once for the new permissions of every update that was held back, then installs them all.
+#[optimize(size)]
+fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
+    if held.is_empty() {
         return;
     }
 
-    for (package, kind) in pending_updates() {
-        if added_permissions(&package, kind).is_empty() && !was_undone(&package, kind) {
-            host_with("installPackage", &json!([package, kind]), changed.clone());
+    let listed: Vec<String> = held
+        .iter()
+        .map(|update| {
+            format!(
+                "• {}: {}",
+                string(&update.package, "name"),
+                permission_names(&update.added)
+            )
+        })
+        .collect();
+    let count = held.len().to_string();
+    let spec = json!({
+        "title": tr_with("ASTRAL_UPDATES_PERMISSIONS_TITLE", &[("count", count)]),
+        "message": format!("{}\n\n{}", tr("ASTRAL_UPDATES_PERMISSIONS_MESSAGE"), listed.join("\n")),
+        "image": "",
+        "confirm": tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW"),
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": false,
+    });
+    let changed = changed.clone();
+    crate::app::questions::ask_to(&spec, move || {
+        for update in &held {
+            host_with(
+                "installPackage",
+                &json!([update.package, "plugin"]),
+                changed.clone(),
+            );
         }
+    });
+}
+
+/// Tells once about the versions automatic updates held back, so they do not stay behind unnoticed.
+#[optimize(size)]
+fn notice_held_updates(held: &[HeldUpdate]) {
+    let versions: Vec<String> = held
+        .iter()
+        .map(|update| {
+            format!(
+                "{}@{}",
+                string(&update.package, "id"),
+                string(&update.package, "version")
+            )
+        })
+        .collect();
+    let told = with_settings(Vec::new(), |settings| {
+        settings
+            .get("astral", HELD_NOTICE)
+            .and_then(|told| serde_json::from_value::<Vec<String>>(told).ok())
+            .unwrap_or_default()
+    });
+
+    if !has_settings() || versions.iter().all(|version| told.contains(version)) {
+        return;
     }
+
+    store_setting(HELD_NOTICE, json!(versions));
+    host(
+        "notify",
+        &json!([
+            tr_with("ASTRAL_UPDATES_HELD", &[("count", held.len().to_string())]),
+            tr("ASTRAL_SEE_SETTINGS_ASTRAL_UPDATES")
+        ]),
+    );
 }
 
 static REPAIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -3080,7 +3359,13 @@ fn added_permissions(package: &Value, kind: &str) -> Vec<String> {
 }
 
 #[optimize(size)]
-fn ask_update_consent(key: &str, package: &Value, added: &[String], changed: &Changed) {
+fn ask_update_consent(
+    key: &str,
+    package: &Value,
+    added: &[String],
+    changed: &Changed,
+    ended: InstallEnded,
+) {
     let listed: Vec<String> = added
         .iter()
         .map(|permission| format!("• {}", permission_description(permission).0))
@@ -3093,22 +3378,28 @@ fn ask_update_consent(key: &str, package: &Value, added: &[String], changed: &Ch
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": false,
     });
-    ask_consent(key, changed, &spec);
+    ask_consent(key, changed, &spec, ended);
 }
 
 #[optimize(size)]
-fn ask_consent(key: &str, changed: &Changed, spec: &Value) {
-    *CONSENT_PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((key.to_owned(), changed.clone()));
-    crate::app::confirm(UPDATE_CONSENT_PROMPT, &spec.to_string());
+fn ask_consent(key: &str, changed: &Changed, spec: &Value, ended: InstallEnded) {
+    let (key, changed) = (key.to_owned(), changed.clone());
+    crate::app::questions::ask(spec, move |accepted| {
+        if accepted {
+            install_package_key(&key, &changed, true, ended);
+        } else {
+            ended(InstallOutcome::Declined);
+        }
+    });
 }
 
 #[optimize(size)]
-fn ask_to_take_over(key: &str, package: &Value, changed: &Changed) {
-    let (name, identifier) = (string(package, "name"), string(package, "id"));
+fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: InstallEnded) {
+    let name = string(package, "name");
+    let kind = key.split_once('.').map_or("plugin", |(kind, _)| kind);
     let signer = crate::plugins::marketplace::package_signer(package).unwrap_or_default();
-    let warning = crate::plugins::signers::takeover_warning(&name, &identifier, &signer);
+    let warning =
+        crate::plugins::signers::takeover_warning(&name, &signed_name(package, kind), &signer);
     let spec = json!({
         "title": tr_with("ASTRAL_REPLACE_TITLE", &[("name", name)]),
         "message": warning.unwrap_or_default(),
@@ -3118,14 +3409,11 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed) {
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": true,
     });
-    ask_consent(key, changed, &spec);
+    ask_consent(key, changed, &spec, ended);
 }
 
 #[optimize(size)]
 fn ask_to_clear_data(identifier: &str, plugin: &Value) {
-    *CLEAR_DATA_PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(identifier.to_owned());
     let spec = json!({
         "title": tr("ASTRAL_CLEAR_PLUGIN_DATA_TITLE"),
         "message": tr_with("ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM", &[("plugin", string(plugin, "name"))]),
@@ -3134,47 +3422,27 @@ fn ask_to_clear_data(identifier: &str, plugin: &Value) {
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": true,
     });
-    crate::app::confirm(CLEAR_DATA_PROMPT, &spec.to_string());
+    let identifier = identifier.to_owned();
+    crate::app::questions::ask_to(&spec, move || clear_data(&identifier));
 }
 
 #[optimize(size)]
-pub fn clear_data_answered(accepted: bool) {
-    let pending = CLEAR_DATA_PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take();
-
-    let Some(identifier) = pending.filter(|_| accepted) else {
-        return;
-    };
-
-    let was_enabled = plugin_with_id(&identifier).is_some_and(|plugin| plugin_enabled(&plugin));
+fn clear_data(identifier: &str) {
+    let was_enabled = plugin_with_id(identifier).is_some_and(|plugin| plugin_enabled(&plugin));
 
     if was_enabled {
-        set_enabled(&identifier, false);
+        set_enabled(identifier, false);
     }
 
     host("resetSettings", &json!([identifier]));
     host("removeStorage", &json!([identifier]));
-    crate::app::cloud::storage_cleared(&identifier);
+    crate::app::cloud::storage_cleared(identifier);
 
     if was_enabled {
-        set_enabled(&identifier, true);
+        set_enabled(identifier, true);
     }
 
     crate::app::refresh_settings();
-}
-
-#[optimize(size)]
-pub fn update_consent_answered(accepted: bool) {
-    let pending = CONSENT_PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take();
-
-    if let Some((key, changed)) = pending.filter(|_| accepted) {
-        install_package_key(&key, &changed, true);
-    }
 }
 
 #[optimize(size)]
@@ -3189,7 +3457,7 @@ fn catalog_refreshed(changed: &Changed) {
     repair_damaged_plugins(changed);
 
     if auto_updates() {
-        install_pending_updates(changed);
+        notice_held_updates(&install_pending_updates(changed));
     }
 
     notice_astral_update();
@@ -3215,20 +3483,18 @@ pub(crate) fn catalog_package(kind: &str, identifier: &str) -> Option<Value> {
 
 #[optimize(size)]
 fn install_from_key(key: &str, changed: &Changed) {
-    install_package_key(key, changed, false);
+    install_package_key(key, changed, false, Box::new(|_| {}));
 }
 
 #[optimize(size)]
-fn install_package_key(key: &str, changed: &Changed, consented: bool) {
-    let Some((kind, identifier)) = key.split_once('.') else {
-        return;
-    };
+fn install_package_key(key: &str, changed: &Changed, consented: bool, ended: InstallEnded) {
+    let found = key.split_once('.').and_then(|(kind, identifier)| {
+        let package = catalog_package(kind, identifier).and_then(compatible)?;
+        Some((kind, identifier, package))
+    });
 
-    if !capable("installPackage") {
-        return;
-    }
-
-    let Some(package) = catalog_package(kind, identifier).and_then(compatible) else {
+    let Some((kind, identifier, package)) = found else {
+        ended(InstallOutcome::Failed(String::new()));
         return;
     };
 
@@ -3240,20 +3506,53 @@ fn install_package_key(key: &str, changed: &Changed, consented: bool) {
         let added = added_permissions(&package, kind);
 
         if replaces && !consented {
-            ask_to_take_over(key, &package, changed);
+            ask_to_take_over(key, &package, changed, ended);
             return;
         }
 
         if !fresh && !consented && !added.is_empty() {
-            ask_update_consent(key, &package, &added, changed);
+            ask_update_consent(key, &package, &added, changed, ended);
             return;
         }
 
         let mut package = package;
         package["fresh"] = json!(fresh);
         package["takes_over"] = json!(replaces);
-        host_with("installPackage", &json!([package, kind]), changed.clone());
+        start_install(&package, kind, changed.clone(), ended);
+    } else {
+        ended(InstallOutcome::Installed);
     }
+}
+
+/// How an install the user or a sync asked for ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InstallOutcome {
+    Installed,
+    Failed(String),
+    Declined,
+}
+
+pub type InstallEnded = Box<dyn FnOnce(InstallOutcome) + Send>;
+
+#[optimize(size)]
+fn start_install(package: &Value, kind: &str, changed: Changed, ended: InstallEnded) {
+    if !capable("installPackage") {
+        ended(InstallOutcome::Failed(String::new()));
+        return;
+    }
+
+    host_with("installPackage", &json!([package, kind]), changed);
+    let (kind, identifier) = (kind.to_owned(), string(package, "id"));
+    let wanted = identifier.clone();
+    crate::plugins::marketplace::when_installed(
+        &wanted,
+        Box::new(move |failure| {
+            ended(match failure {
+                None if linked_installed(&kind, &identifier) => InstallOutcome::Installed,
+                failure => InstallOutcome::Failed(failure.unwrap_or_default()),
+            });
+        }),
+    );
 }
 
 pub struct LinkedPackage {
@@ -3315,24 +3614,19 @@ fn link_kind_icon(kind: &str) -> &'static str {
 }
 
 #[optimize(size)]
-pub fn install_linked(kind: &str, identifier: &str, done: Changed) {
-    let finished: Changed = Arc::new(move || {
-        crate::settings::navigator::refresh();
-        done();
-    });
-    install_from_key(&format!("{kind}.{identifier}"), &finished);
+pub fn install_linked(kind: &str, identifier: &str, ended: InstallEnded) {
+    let changed: Changed = Arc::new(crate::settings::navigator::refresh);
+    install_package_key(&format!("{kind}.{identifier}"), &changed, false, ended);
 }
 
 #[optimize(size)]
-pub fn install_package(package: &Value, kind: &str, done: Changed) {
-    let finished: Changed = Arc::new(move || {
-        crate::settings::navigator::refresh();
-        done();
-    });
-
-    if capable("installPackage") {
-        host_with("installPackage", &json!([package, kind]), finished);
-    }
+pub fn install_package(package: &Value, kind: &str, ended: InstallEnded) {
+    start_install(
+        package,
+        kind,
+        Arc::new(crate::settings::navigator::refresh),
+        ended,
+    );
 }
 
 #[optimize(size)]
@@ -3707,6 +4001,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         permissions::ROUTE => permissions::model,
         following::ROUTE => following::model,
         NOTIFICATION_LOG_ROUTE => notification_log_page,
+        messages::ROUTE => messages::model,
         startup_timings::ROUTE => startup_timings::startup_timings_page,
         _ => return None,
     })
@@ -3842,6 +4137,15 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     if let Some(author) = key.strip_prefix(following::FOLLOW) {
         following::toggle(author);
         return None;
+    }
+
+    if route == messages::ROUTE {
+        messages::action(key);
+        return None;
+    }
+
+    if key == messages::ROUTE {
+        return Some(messages::ROUTE.into());
     }
 
     if key == startup_timings::ROUTE {
@@ -4003,7 +4307,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
             return None;
         }
         "update-all" => {
-            install_pending_updates(&changed);
+            ask_for_held_updates(install_pending_updates(&changed), &changed);
             return None;
         }
         "astral-update" => {

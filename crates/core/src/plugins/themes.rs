@@ -13,6 +13,7 @@ use crate::support::files::{
 };
 
 use crate::support::toml_json;
+use crate::support::translations::tr;
 use crate::wire::theme::astral_wire_surface_of;
 
 const RGB_HEX_LENGTH: usize = 6;
@@ -296,7 +297,7 @@ impl Themes<'_> {
 
     fn list(&self) -> Vec<Value> {
         let mut result = vec![
-            json!({"id": "discord", "name": "Discord", "description": "Discord's own colours", "colors": {}, "bundled": true}),
+            json!({"id": "discord", "name": "Discord", "description": tr("ASTRAL_DISCORD_COLORS"), "colors": {}, "bundled": true}),
         ];
         let mut seen: HashSet<String> = HashSet::from(["discord".to_owned()]);
 

@@ -4331,11 +4331,13 @@ pub fn register_lazy(lua: &mut Lua) -> Outcome {
     lua.check_type(1, lua::Type::Function)?;
     lua.check_type(2, lua::Type::Function)?;
     lua.check_type(3, lua::Type::Table)?;
+    lua.check_type(4, lua::Type::Table)?;
 
     for (position, key) in [
         (1, crate::json::LAZY_NEW),
         (2, crate::json::LAZY_MATERIALIZE),
         (3, crate::json::LAZY_METATABLE),
+        (4, crate::json::RESPONSE_METATABLE),
     ] {
         lua.push_value(position);
         lua.set_field(lua::REGISTRYINDEX, key);
