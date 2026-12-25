@@ -1,4 +1,4 @@
-phone.change_channel({ rate_limit_per_user = 2 })
+phone.change_channel({ rate_limit_per_user = 4 })
 assert(phone.send("first"):wait().status == 200, "the first send goes straight out")
 
 local second, third = phone.send("second"), phone.send("third")
