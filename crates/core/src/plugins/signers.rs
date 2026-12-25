@@ -9,6 +9,7 @@ use crate::support::files::write_atomically;
 
 pub const UNSIGNED: &str = "unsigned";
 const FILE: &str = "plugin-signers.json";
+const PLUGINS: &str = "plugins";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Record {
@@ -17,7 +18,7 @@ struct Record {
     first: String,
 }
 
-/// Who signed each installed plugin, and who signed it first, which owns its saved secrets.
+/// Who signed each installed addon, and who signed it first, which owns a plugin's saved secrets.
 #[derive(Default)]
 pub struct Signers {
     file: Option<PathBuf>,
@@ -129,7 +130,16 @@ pub fn accepted<'a>(
         .find(|key| verified_by(key))
 }
 
-/// Whether installing a package from this signer takes an installed plugin over from another one.
+/// The name an addon's signer is kept under: a plugin's id, or the folder and id of any other kind.
+pub fn addon_name(folder: &str, identifier: &str) -> String {
+    if folder == PLUGINS {
+        identifier.to_owned()
+    } else {
+        format!("{folder}/{identifier}")
+    }
+}
+
+/// Whether installing a package from this signer takes an installed addon over from another one.
 pub fn takes_over(identifier: &str, signer_key: &str) -> bool {
     signer(identifier).is_some_and(|current| current != signer_key)
 }
@@ -165,11 +175,17 @@ pub fn label(signer_key: &str) -> String {
         )
 }
 
-pub fn takeover_warning(name: &str, identifier: &str, signer_key: &str) -> Option<String> {
-    let current = signer(identifier).filter(|current| current != signer_key)?;
+pub fn takeover_warning(name: &str, addon: &str, signer_key: &str) -> Option<String> {
+    let current = signer(addon).filter(|current| current != signer_key)?;
+
+    let text = if addon.contains('/') {
+        "ASTRAL_SIGNER_CHANGED_LOOK"
+    } else {
+        "ASTRAL_SIGNER_CHANGED"
+    };
 
     Some(crate::support::translations::tr_with(
-        "ASTRAL_SIGNER_CHANGED",
+        text,
         &[("name", name.to_owned()), ("signer", label(&current))],
     ))
 }

@@ -768,6 +768,11 @@ impl Config {
             return Err("invalid theme package".to_owned());
         }
 
+        let directory = self.state.join("themes");
+        let file = directory.join(format!("{identifier}.toml"));
+        let addon = super::signers::addon_name("themes", identifier);
+        let signer = key_text(&self.package_key(package)?);
+        refuse_takeover(package, &addon, &signer, &file)?;
         let contents = self.fetch_package_path(base, "", FILE_LIMIT)?;
         let theme = std::str::from_utf8(&contents)
             .ok()
@@ -781,12 +786,13 @@ impl Config {
             return Err("theme does not match the catalog".to_owned());
         }
 
-        let directory = self.state.join("themes");
         let _ = std::fs::create_dir_all(&directory);
 
-        if !write_atomically(&directory.join(format!("{identifier}.toml")), &contents) {
+        if !write_atomically(&file, &contents) {
             return Err("could not write theme".to_owned());
         }
+
+        super::signers::record(&addon, &signer);
 
         Ok(())
     }
@@ -1020,11 +1026,11 @@ impl Config {
     #[optimize(size)]
     fn install_pack(&self, package: &Value, folder: &str) -> Result<String, String> {
         let SignedPackage {
+            key,
             identifier,
             base,
             signature,
             files,
-            ..
         } = self.signed_package(package)?;
         let is_bundle = folder == bundle::FOLDER;
 
@@ -1033,6 +1039,9 @@ impl Config {
         }
 
         let root = self.state.join(folder);
+        let addon = super::signers::addon_name(folder, &identifier);
+        let signer = key_text(&key);
+        refuse_takeover(package, &addon, &signer, &root.join(&identifier))?;
         let staging = root.join(format!(".{identifier}.installing"));
         let _ = std::fs::remove_dir_all(&staging);
         let fetched_on_demand =
@@ -1098,6 +1107,7 @@ impl Config {
         }
 
         Self::replace_installed(&root, &identifier, &staging)?;
+        super::signers::record(&addon, &signer);
         Ok(identifier)
     }
 
@@ -1166,17 +1176,33 @@ impl Config {
         }
 
         let signer = key_text(&key);
-        let approved = package["takes_over"].as_bool() == Some(true);
 
-        if installed.exists() && super::signers::takes_over(identifier, &signer) && !approved {
+        if let Err(refusal) = refuse_takeover(package, identifier, &signer, &installed) {
             let _ = std::fs::remove_dir_all(&staging);
-            return Err("the installed plugin comes from another signer".to_owned());
+            return Err(refusal);
         }
 
         super::rollback::replace_keeping_previous(&root, identifier, &staging)?;
         super::signers::installed(&root, identifier, &signer);
         Ok(identifier.to_owned())
     }
+}
+
+/// Stops a package from another signer from replacing an installed addon, unless the user said yes to it.
+#[optimize(size)]
+fn refuse_takeover(
+    package: &Value,
+    addon: &str,
+    signer: &str,
+    installed: &Path,
+) -> Result<(), String> {
+    let approved = package["takes_over"].as_bool() == Some(true);
+
+    if installed.exists() && super::signers::takes_over(addon, signer) && !approved {
+        return Err("the installed addon comes from another signer".to_owned());
+    }
+
+    Ok(())
 }
 
 #[optimize(size)]

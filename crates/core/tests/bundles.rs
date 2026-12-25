@@ -1,8 +1,10 @@
 use core::ffi::{c_char, c_int, c_void};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
 use std::time::Duration;
 
+use astral_core::app::addon_removal::uninstall;
 use astral_core::app::bundles;
 use astral_core::app::cloud::device::{describe_bundles, describe_installed};
 
@@ -14,10 +16,11 @@ use astral_core::app::state::{self, App, PackKind, Platform, Setup};
 use astral_core::app::{theme, theme_schedule};
 use astral_core::plugins::backup;
 use astral_core::plugins::bundles::{installed, recover};
+use astral_core::plugins::signers;
 
 use astral_core::plugins::marketplace::{
     KIND_BUNDLE, KIND_SOUND_PACK, astral_marketplace_configure, astral_marketplace_install,
-    astral_marketplace_install_status, valid_package_identifier,
+    valid_package_identifier, when_installed,
 };
 
 use astral_core::settings::pages::{action, model};
@@ -31,7 +34,7 @@ use crate::support::{changed, configure_pages, on_page, reset_pages, work, write
 
 const MANIFEST: &str = "id = \"campfire\"\nname = \"Campfire\"\nversion = \"0.0.1\"\n";
 const THEME: &str = "id = \"campfire\"\nname = \"Campfire\"\n[colors]\nFF5865F2 = \"FFF97316\"\n";
-const WAIT: Duration = Duration::from_millis(20);
+const WAIT: Duration = Duration::from_secs(10);
 
 fn key() -> SigningKey {
     SigningKey::from_bytes(&[7; 32])
@@ -80,20 +83,6 @@ unsafe fn after_install(_: *mut c_void, kind: c_int, identifier: *const c_char, 
     } else {
         current.invalidate_packs();
     }
-}
-
-fn status_of(identifier: &str) -> Option<String> {
-    let status =
-        unsafe { astral_marketplace_install_status(identifier.as_ptr().cast(), identifier.len()) };
-
-    let text = (!status.bytes.is_null()).then(|| {
-        let shown = unsafe { core::slice::from_raw_parts(status.bytes, status.length) };
-
-        String::from_utf8_lossy(shown).into_owned()
-    });
-    unsafe { astral_core::support::bridge::astral_rust_string_free(status) };
-
-    text
 }
 
 struct Phone {
@@ -150,11 +139,16 @@ impl Phone {
     }
 
     fn install(&self, folder: &str, kind: c_int) -> bool {
+        self.failure(folder, kind, false).is_none()
+    }
+
+    fn failure(&self, folder: &str, kind: c_int, takes_over: bool) -> Option<String> {
         let identifier = folder.rsplit('/').next().expect("id");
         assert!(valid_package_identifier(identifier));
         let package = json!({
             "id": identifier,
             "base": format!("file://{}/", self.served(folder).display()),
+            "takes_over": takes_over,
         })
         .to_string();
 
@@ -169,18 +163,15 @@ impl Phone {
             );
         }
 
-        loop {
-            let status = status_of(identifier);
+        let (sender, receiver) = channel();
+        when_installed(
+            identifier,
+            Box::new(move |failure| {
+                let _ = sender.send(failure);
+            }),
+        );
 
-            match status.as_deref() {
-                None => {
-                    std::thread::sleep(WAIT * 10);
-                    return true;
-                }
-                Some("Failed") => return false,
-                Some(_) => std::thread::sleep(WAIT),
-            }
-        }
+        receiver.recv_timeout(WAIT).expect("the install ends")
     }
 
     fn bundle(&self) -> Value {
@@ -635,4 +626,76 @@ fn a_bundle_that_vanished_stays_applied_in_the_cloud() {
     let mut uninstalled = Document::empty();
     keep_unexplained(&mut uninstalled, &cloud, &cloud, &removed);
     assert_eq!(uninstalled, Document::empty());
+}
+
+#[test]
+fn an_uninstalled_theme_or_pack_leaves_the_part_a_bundle_brought() {
+    let phone = Phone::new("addon-removal");
+    publish(&phone.served("bundles/campfire"), &campfire("a bell"));
+    publish(
+        &phone.served("sound-packs/campfire"),
+        &[("manifest.toml", MANIFEST), ("sounds/mute.m4a", "its own")],
+    );
+    publish(
+        &phone.served("sound-packs/lonely"),
+        &[
+            ("manifest.toml", &MANIFEST.replace("campfire", "lonely")),
+            ("sounds/mute.m4a", "alone"),
+        ],
+    );
+    assert!(phone.install("bundles/campfire", KIND_BUNDLE));
+    assert!(phone.install("sound-packs/campfire", KIND_SOUND_PACK));
+    assert!(phone.install("sound-packs/lonely", KIND_SOUND_PACK));
+
+    phone.app.select_pack(PackKind::Sounds, "campfire");
+    assert!(uninstall(phone.app, "sound-packs", "campfire"));
+    assert_eq!(phone.app.active_pack(PackKind::Sounds), "campfire");
+    assert!(phone.sounds().contains(&("campfire".to_owned(), true)));
+
+    phone.app.select_pack(PackKind::Sounds, "lonely");
+    assert!(uninstall(phone.app, "sound-packs", "lonely"));
+    assert_eq!(phone.app.active_pack(PackKind::Sounds), "discord");
+    assert!(!phone.state().join("sound-packs/lonely").exists());
+    assert!(!uninstall(phone.app, "sound-packs", "lonely"));
+    assert!(!uninstall(phone.app, "sound-packs", "../themes"));
+
+    write(
+        &phone.state().join("themes/paper.toml"),
+        &THEME.replace("campfire", "paper"),
+    );
+    theme::apply(phone.app, "paper");
+    assert!(uninstall(phone.app, "themes", "paper"));
+    assert_eq!(theme::active(phone.app), "discord");
+    let _ = std::fs::remove_dir_all(&phone.root);
+}
+
+#[test]
+fn a_pack_from_another_signer_replaces_an_installed_one_only_after_a_yes() {
+    let phone = Phone::new("pack-takeover");
+    let folder = "sound-packs/campfire";
+    let addon = signers::addon_name("sound-packs", "campfire");
+    let sound = phone.state().join(folder).join("sounds/mute.m4a");
+    let served = phone.served(folder);
+    publish(
+        &served,
+        &[("manifest.toml", MANIFEST), ("sounds/mute.m4a", "a bell")],
+    );
+    assert!(phone.install(folder, KIND_SOUND_PACK));
+    signers::record(&addon, "another key");
+
+    publish(
+        &served,
+        &[("manifest.toml", MANIFEST), ("sounds/mute.m4a", "a gong")],
+    );
+    assert!(
+        phone
+            .failure(folder, KIND_SOUND_PACK, false)
+            .is_some_and(|failure| failure.contains("another signer"))
+    );
+    assert_eq!(std::fs::read_to_string(&sound).expect("sound"), "a bell");
+
+    assert_eq!(phone.failure(folder, KIND_SOUND_PACK, true), None);
+    assert_eq!(std::fs::read_to_string(&sound).expect("sound"), "a gong");
+    assert_ne!(signers::signer(&addon).as_deref(), Some("another key"));
+    let _ = std::fs::remove_dir_all(&phone.root);
 }

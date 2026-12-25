@@ -2080,6 +2080,7 @@ fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
         })
         .to_owned(),
         action_primary: !applied,
+        menu: crate::app::addon_removal::removable(pack),
         tag: bundles::part_label(pack),
         ..Card::default()
     }
@@ -2192,6 +2193,34 @@ fn design_page() -> Page {
     result
 }
 
+/// Asks before a theme or pack goes, since getting it back needs another download.
+#[optimize(size)]
+fn ask_to_uninstall(pack: &str, identifier: &str) {
+    let Some(kind) = DESIGN_KINDS.iter().find(|kind| kind.pack == pack) else {
+        return;
+    };
+
+    let name = array(&pack_state(), kind.list)
+        .iter()
+        .find(|entry| string(entry, "id") == identifier)
+        .map(|entry| string(entry, "name"))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| identifier.to_owned());
+
+    let spec = json!({
+        "title": tr_with("ASTRAL_UNINSTALL_TITLE", &[("name", name)]),
+        "message": tr("ASTRAL_UNINSTALL_LOOK_MESSAGE"),
+        "image": "",
+        "confirm": tr("ASTRAL_UNINSTALL"),
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": true,
+    });
+    let (folder, identifier) = (format!("{}s", kind.market), identifier.to_owned());
+    crate::app::questions::ask_to(&spec, move || {
+        host("uninstallAddon", &json!([folder, identifier]));
+    });
+}
+
 #[optimize(size)]
 fn design_action(key: &str, changed: Changed) -> Option<String> {
     if let Some(tab) = key.strip_prefix("design.") {
@@ -2203,6 +2232,14 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
 
     if let Some(identifier) = key.strip_prefix(bundles::MORE) {
         return Some(format!("{}{identifier}", bundles::ROUTE));
+    }
+
+    if let Some((kind, identifier)) = key
+        .strip_prefix("more.pack.")
+        .and_then(|rest| rest.split_once('.'))
+    {
+        ask_to_uninstall(kind, identifier);
+        return None;
     }
 
     if let Some((kind, identifier)) = key
@@ -2413,11 +2450,15 @@ pub(super) fn installed_version(identifier: &str, kind: &str) -> Option<String> 
 
 /// Whether a catalog plugin comes from someone other than whoever signed the installed one.
 #[optimize(size)]
+fn signed_name(addon: &Value, kind: &str) -> String {
+    crate::plugins::signers::addon_name(&format!("{kind}s"), &string(addon, "id"))
+}
+
+#[optimize(size)]
 fn takes_over(package: &Value, kind: &str) -> bool {
-    kind == "plugin"
-        && crate::plugins::marketplace::package_signer(package).is_some_and(|signer| {
-            crate::plugins::signers::takes_over(&string(package, "id"), &signer)
-        })
+    crate::plugins::marketplace::package_signer(package).is_some_and(|signer| {
+        crate::plugins::signers::takes_over(&signed_name(package, kind), &signer)
+    })
 }
 
 #[optimize(size)]
@@ -3200,9 +3241,11 @@ fn ask_consent(key: &str, changed: &Changed, spec: &Value, ended: InstallEnded) 
 
 #[optimize(size)]
 fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: InstallEnded) {
-    let (name, identifier) = (string(package, "name"), string(package, "id"));
+    let name = string(package, "name");
+    let kind = key.split_once('.').map_or("plugin", |(kind, _)| kind);
     let signer = crate::plugins::marketplace::package_signer(package).unwrap_or_default();
-    let warning = crate::plugins::signers::takeover_warning(&name, &identifier, &signer);
+    let warning =
+        crate::plugins::signers::takeover_warning(&name, &signed_name(package, kind), &signer);
     let spec = json!({
         "title": tr_with("ASTRAL_REPLACE_TITLE", &[("name", name)]),
         "message": warning.unwrap_or_default(),

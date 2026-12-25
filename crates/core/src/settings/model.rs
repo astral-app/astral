@@ -102,6 +102,7 @@ pub struct Card {
     pub has_settings: bool,
     pub action: String,
     pub action_primary: bool,
+    pub menu: bool,
     pub on: bool,
     pub failed: bool,
     pub locked: bool,

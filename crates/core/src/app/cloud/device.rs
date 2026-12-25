@@ -385,31 +385,10 @@ fn delete(kind: &str, id: &str) -> bool {
         return true;
     };
 
-    match kind {
-        "plugins" => settings::uninstall_plugin(id, &entry),
-        BUNDLES => {
-            settings::host("uninstallBundle", &json!([id]));
-        }
-        "themes" => {
-            if let Some(current) = crate::app::state::app() {
-                let _ = std::fs::remove_file(
-                    std::path::Path::new(&current.state)
-                        .join("themes")
-                        .join(format!("{id}.toml")),
-                );
-            }
-        }
-        _ => {
-            let directory = text(&entry, "directory");
-
-            if !directory.is_empty() {
-                let _ = std::fs::remove_dir_all(&directory);
-            }
-
-            if let Some(current) = crate::app::state::app() {
-                current.invalidate_packs();
-            }
-        }
+    if kind == "plugins" {
+        settings::uninstall_plugin(id, &entry);
+    } else {
+        settings::host("uninstallAddon", &json!([kind, id]));
     }
 
     !is_installed(kind, id)

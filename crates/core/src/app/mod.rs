@@ -1,3 +1,4 @@
+pub mod addon_removal;
 pub mod background;
 mod backup_restore;
 pub mod bridge_discovery;
