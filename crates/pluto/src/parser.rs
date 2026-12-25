@@ -410,13 +410,35 @@ impl<'s> Parser<'s> {
                 "expected 'end' symbol after or on this line.",
             ),
             TK_NAME => ("expected an identifier", "this needs a name."),
-            _ => {
-                let message = format!("{} expected near {}", quoted_kind(token), self.near());
-                return self.error_here(&message, "this is invalid syntax.");
-            }
+            _ => return self.expected_symbol(&quoted_kind(token)),
         };
 
         self.error_here(message, label)
+    }
+
+    fn expected_symbol(&self, symbol: &str) -> Error {
+        self.error_here(
+            &format!("{symbol} expected near {}", self.near()),
+            "this is invalid syntax.",
+        )
+    }
+
+    /// Reads the end of `(value)` or of a value in the braces of a text template.
+    pub fn close_bracket(&mut self, opening: Token) -> Result<()> {
+        if !opening.is_template_brace() {
+            return self.check_match(ch(b')'), ch(b'('), opening.line);
+        }
+
+        if self.is_comparison_mistake() {
+            return Err(self.unexpected_symbol(COMPARE));
+        }
+
+        if self.t.token != ch(b')') || !self.t.is_template_brace() {
+            return Err(self.expected_symbol("'}'"));
+        }
+
+        self.next();
+        Ok(())
     }
 
     fn unmatched(&self, what: i32, who: i32, line: i32) -> Error {

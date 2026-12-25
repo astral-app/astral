@@ -50,6 +50,38 @@ fn a_misspelled_api_marks_the_name_and_offers_the_fix() {
 }
 
 #[test]
+fn a_method_call_in_a_ternary_offers_brackets() {
+    let source = "local on, name = ...\nlocal shown = on ? name:upper() : name\n";
+
+    let compile = |source: &str| {
+        Some(
+            astral_pluto::compile(source.as_bytes(), "@main.lua")
+                .err()?
+                .to_string(),
+        )
+    };
+
+    let mut server = Server::new(compile, "test");
+    let found = opened(&mut server, source);
+    let range =
+        json!({ "start": { "line": 1, "character": 19 }, "end": { "line": 1, "character": 31 } });
+
+    assert_eq!(found[0]["range"], range);
+    assert_eq!(found[0]["message"], astral_pluto::METHOD_CALL_IN_TERNARY);
+
+    let actions = send(
+        &mut server,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "textDocument/codeAction", "params": { "textDocument": { "uri": URI }, "range": range } }),
+    );
+    let action = &actions["result"][0];
+    assert_eq!(action["title"], "Change to (name:upper())");
+    assert_eq!(
+        action["edit"]["changes"][URI],
+        json!([{ "range": range, "newText": "(name:upper())" }])
+    );
+}
+
+#[test]
 fn an_unknown_name_with_nothing_close_offers_nothing() {
     let mut server = Server::new(compile, "test");
     let found = opened(&mut server, "astral.ui.hovercraft()\n");

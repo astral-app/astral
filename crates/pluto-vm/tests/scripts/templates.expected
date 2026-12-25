@@ -26,10 +26,10 @@ main:1: unknown format '' in a text template
 main:1: unknown format 'y' in a text template
     1 | return $"{x:y}"
       |             ^^ here: write one such as ':.2f', ':02d', ':x' or ':8s'.
-main:1: function arguments expected near ')'
+main:1: function arguments expected near '}'
     1 | return $"{x:upper}"
       |                  ^ here
-main:1: ')' expected near ','
+main:1: '}' expected near ','
     1 | return $"{a, b}"
       |            ^ here: this is invalid syntax.
 main:1: unfinished string near '<eof>'
