@@ -5,9 +5,7 @@ const PAGE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../docs/developer/plugins/hook-points.mdx"
 );
-
 const REFERENCE: &str = include_str!("../../../docs/plugins.md");
-
 const HEADER: &str = "---
 title: 'Hook Points'
 description: 'Every place a plugin can attach code, and the permission each needs.'
