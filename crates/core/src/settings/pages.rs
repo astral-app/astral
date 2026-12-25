@@ -795,7 +795,7 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 14] = [
+pub const LAYOUT_ROWS: [&str; 15] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
