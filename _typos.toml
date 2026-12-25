@@ -9,6 +9,7 @@ extend-exclude = [
 	"packages/sdk/res-images.txt",
 	"**/i18n/*.toml",
 	"!**/i18n/en-US.toml",
+	"packages/catalog/languages/",
 	"**/*.bin",
 	"**/*.svg",
 	"**/*.lottie",

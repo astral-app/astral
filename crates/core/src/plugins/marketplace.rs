@@ -11,6 +11,7 @@ use astral_addon_rules::bundle;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::plugins::listing_texts::{self, Update};
 use crate::plugins::repositories::{Repository, trusted};
 use crate::plugins::signatures::{signed_files, verify, verify_directory};
 use crate::plugins::source_health::{self, Health};
@@ -750,6 +751,18 @@ impl Config {
     }
 
     #[optimize(size)]
+    fn fetch_listing_texts(
+        &self,
+        source: &str,
+        file: &str,
+        catalog: &Value,
+    ) -> Result<Vec<u8>, String> {
+        let url = resolve_against(source, file).ok_or_else(|| "invalid catalog URL".to_owned())?;
+
+        self.fetch_preferring_compressed(&url, listing_texts::LIMIT, || catalog.clone())
+    }
+
+    #[optimize(size)]
     fn package_key(&self, package: &Value) -> Result<Vec<u8>, String> {
         let Some(url) = package.get("repository").and_then(Value::as_str) else {
             return Ok(self.key.clone());
@@ -1286,11 +1299,21 @@ fn refresh(notify: Notify) {
         let mut result = result;
 
         if let Some(official) = result.as_mut() {
+            let mut texts = Update::begin(&config.state);
+            texts.add(&url, official, &ENTRY_LISTS, |file| {
+                config.fetch_listing_texts(&url, file, official)
+            });
+
             for repository in trusted() {
                 if let Some(extra) = config.repository_catalog(&repository, failure.is_empty()) {
+                    texts.add(&repository.url, &extra, &ENTRY_LISTS, |file| {
+                        config.fetch_listing_texts(&repository.url, file, &extra)
+                    });
                     merge_repository(official, &extra, &repository);
                 }
             }
+
+            texts.finish();
         }
 
         with_catalog(|catalog| {
@@ -1350,6 +1373,10 @@ pub fn fetch_archive(url: &str) -> Result<Vec<u8>, String> {
     }
 
     config.fetch_content(url, super::addon_archive::ARCHIVE_LIMIT)
+}
+
+pub fn state_folder() -> Option<PathBuf> {
+    config().map(|config| config.state.clone())
 }
 
 pub fn plugins_root() -> Option<PathBuf> {

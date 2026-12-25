@@ -7,6 +7,7 @@ use super::{
     page, row, section, string,
 };
 
+use crate::plugins::listing_texts;
 use crate::settings::model::{Card, Empty, Page, Row};
 use crate::support::translations::{tr, tr_with};
 
@@ -73,10 +74,10 @@ pub(super) fn part_label(pack: &Value) -> String {
 pub(super) fn card(bundle: &Value) -> Card {
     Card {
         key: format!("pack.{PACK}.{}", string(bundle, "id")),
-        title: string(bundle, "name"),
+        title: listing_texts::name(bundle),
         authors: author_names(bundle),
         avatars: author_avatars(bundle),
-        description: string(bundle, "description"),
+        description: listing_texts::description(bundle),
         version: format!("v{} · {}", string(bundle, "version"), part_names(bundle)),
         icon: ICON.to_owned(),
         on: flag(bundle, "applied"),
@@ -154,7 +155,7 @@ pub(super) fn model(identifier: &str) -> Page {
         ));
     }
 
-    page(&string(&bundle, "name"), sections)
+    page(&listing_texts::name(&bundle), sections)
 }
 
 #[optimize(size)]
