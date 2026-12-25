@@ -2656,6 +2656,67 @@ fn a_friend_request_goes_out_by_username() {
 }
 
 #[test]
+fn a_friend_request_is_answered_from_notifications() {
+    let mut run = start(None, "usual");
+
+    let act = |run: &mut Run, user: &str, tie: &str| {
+        run.simulator
+            .act_as(&json!({ "user": user, "kind": "tie", "tie": tie }))
+            .expect("an act");
+        run.tick();
+    };
+
+    let (juniper, sol) = ("1300000000015000101", "1300000000020000103");
+
+    for user in [juniper, sol] {
+        act(&mut run, user, "none");
+        act(&mut run, user, "requested");
+    }
+
+    run.simulator.back();
+    run.tick();
+    run.tap("you_bar_notifications_button");
+    assert!(run.shows("Juniper sent you a friend request."));
+    run.tap(&format!("inbox.accept:{juniper}"));
+    run.tap(&format!("inbox.ignore:{sol}"));
+
+    assert_eq!(run.simulator.server().relationship(juniper), 1);
+    assert_eq!(run.simulator.server().relationship(sol), 0);
+    assert!(run.shows("Juniper accepted your friend request."));
+    assert!(!run.shows("sent you a friend request."));
+}
+
+#[test]
+fn a_voice_channel_lists_who_is_in_it() {
+    let mut run = start(None, "usual");
+    let voice = run
+        .simulator
+        .server()
+        .channels
+        .iter()
+        .find(|(_, channel)| channel["type"] == 2)
+        .map(|(id, _)| id.clone())
+        .expect("a voice channel");
+
+    let act = |run: &mut Run, voice: &str| {
+        run.simulator
+            .act_as(&json!({
+                "user": "1300000000020000103", "kind": "voice", "voice": voice, "muted": true, "stream": true,
+            }))
+            .expect("an act");
+        run.tick();
+    };
+
+    act(&mut run, &voice);
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("Sol, muted, live"));
+
+    act(&mut run, "");
+    assert!(!run.shows("Sol, muted"));
+}
+
+#[test]
 fn reminders_and_scheduled_messages_open_from_notifications() {
     let mut run = start(None, "usual");
     run.simulator.visit("home");

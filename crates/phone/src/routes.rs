@@ -388,6 +388,8 @@ pub enum Act {
     Peer,
     Greet,
     Notice(String),
+    AcceptFriend(String),
+    IgnoreFriend(String),
     Direct(String),
     Menu(String),
     Message(String),
@@ -745,6 +747,14 @@ fn friends(pressed: &Pressed<'_>) -> Option<Act> {
 
     if prop(pressed.node, "accessibilityLabel") == "Message" && within(pressed, "profile-scroll") {
         return Some(Act::Greet);
+    }
+
+    if let Some(person) = after(id, "inbox.accept:") {
+        return Some(Act::AcceptFriend(person.to_owned()));
+    }
+
+    if let Some(person) = after(id, "inbox.ignore:") {
+        return Some(Act::IgnoreFriend(person.to_owned()));
     }
 
     if let Some(notice) = after(id, "inbox.item:") {

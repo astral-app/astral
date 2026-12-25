@@ -59,6 +59,16 @@ pub struct Person {
     pub group: Option<Group>,
     pub shade: u8,
     pub roles: Vec<String>,
+    pub doing: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct InVoice {
+    pub id: String,
+    pub muted: bool,
+    pub deafened: bool,
+    pub live: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -594,6 +604,8 @@ pub struct Snapshot {
     pub directs: Vec<Direct>,
     pub contacts: BTreeMap<String, Person>,
     pub friends: Vec<Friend>,
+    pub requests: Vec<Friend>,
+    pub voices: BTreeMap<String, Vec<InVoice>>,
     pub statuses: BTreeMap<String, String>,
 }
 

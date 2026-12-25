@@ -3,9 +3,8 @@ use serde_json::{Value, json};
 
 use crate::ids;
 use crate::shares::Part;
-use crate::state::{BLOCKED, FRIEND, World, text};
+use crate::state::{BLOCKED, FRIEND, REQUESTED, World, text};
 
-const REQUESTED: i64 = 3;
 const MINUTE_MS: i64 = 60_000;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -33,6 +32,7 @@ pub enum Act {
         reply: String,
     },
     Typing,
+    Direct,
     React {
         message: String,
         emoji: String,
@@ -113,6 +113,7 @@ impl World {
                 self.start_typing(channel, user);
                 Value::Null
             }
+            Act::Direct => self.private_channel(&[user.to_owned()])["id"].clone(),
             Act::React { message, emoji } => {
                 json!(self.react(channel, &message, &emoji_named(&emoji), user, true))
             }
@@ -194,6 +195,12 @@ impl World {
             "suppress": false,
             "member": { "user": self.users[user].clone(), "roles": [] },
         });
+
+        if channel.is_some() {
+            self.voices.insert(user.to_owned(), state.clone());
+        } else {
+            self.voices.remove(user);
+        }
 
         self.emit("VOICE_STATE_UPDATE", state.clone());
         state
@@ -286,6 +293,11 @@ impl World {
         }
 
         found.member_count = found.member_count.saturating_sub(1);
+
+        if self.voices.contains_key(user) {
+            self.voice_state(guild, user, "", false, false);
+        }
+
         self.emit(
             "GUILD_MEMBER_REMOVE",
             json!({ "guild_id": guild, "user": person }),

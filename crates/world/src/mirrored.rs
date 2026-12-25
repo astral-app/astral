@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use astral_mirror::{
     Beside, BotContainer, BotMenu, BotPart, BotSection, Button, Channel, ChoiceOption, ControlRow,
-    Direct, Divider, Embed, EmbedField, File, Friend, Group, ME, MediaItem, Message, Notice,
-    Person, Picture, Poll, PollAnswer, Reaction, Reply, Role, SERVER_ID, Server, ServerTag,
+    Direct, Divider, Embed, EmbedField, File, Friend, Group, InVoice, ME, MediaItem, Message,
+    Notice, Person, Picture, Poll, PollAnswer, Reaction, Reply, Role, SERVER_ID, Server, ServerTag,
     Snapshot, Sticker, Tag, Thread, Unsent, Used, Voice, avatar_uri, channel_icon, emoji_picture,
 };
 
@@ -17,13 +17,14 @@ use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES,
 use crate::polls;
 
 use crate::state::{
-    ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, TEXT, VOICE, World, is_thread,
-    text,
+    ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, REQUESTED, TEXT, VOICE, World,
+    is_thread, text,
 };
 
 const TAG_PICTURES: &str = "https://cdn.discordapp.com/emojis/";
 const TAG_PICTURE_SIZE: &str = ".webp?size=48";
 const STAGE: u64 = 13;
+const CUSTOM_STATUS: u64 = 4;
 const DEFAULT_AVATARS: u64 = 6;
 const SPOILER_NAME: &str = "SPOILER_";
 const PINNED: u64 = 1 << 1;
@@ -1019,8 +1020,49 @@ impl World {
                 name: "Unknown User".to_owned(),
                 ..Person::default()
             },
-            |user| person_of(self.faces.get(id), user, member, roles),
+            |user| Person {
+                doing: self.doing(id),
+                ..person_of(self.faces.get(id), user, member, roles)
+            },
         )
+    }
+
+    fn doing(&self, id: &str) -> Option<String> {
+        let activity = self.presences.get(id)?["activities"]
+            .as_array()?
+            .iter()
+            .find(|activity| activity["type"] != CUSTOM_STATUS)?;
+        let name = text(activity, "name");
+
+        Some(match activity["type"].as_i64() {
+            Some(1) => format!("Streaming {name}"),
+            Some(2) => format!("Listening to {name}"),
+            Some(3) => format!("Watching {name}"),
+            Some(5) => format!("Competing in {name}"),
+            _ => format!("Playing {name}"),
+        })
+    }
+
+    fn in_voice(&self) -> BTreeMap<String, Vec<InVoice>> {
+        let mut rooms: BTreeMap<String, Vec<InVoice>> = BTreeMap::new();
+
+        for (user, state) in &self.voices {
+            rooms
+                .entry(text(state, "channel_id").to_owned())
+                .or_default()
+                .push(InVoice {
+                    id: self.shown_as(user),
+                    muted: state["self_mute"] == true || state["mute"] == true,
+                    deafened: state["self_deaf"] == true || state["deaf"] == true,
+                    live: state["self_stream"] == true,
+                });
+        }
+
+        for people in rooms.values_mut() {
+            people.sort_by_cached_key(|person| self.person(&person.id).name.to_lowercase());
+        }
+
+        rooms
     }
 
     fn contact(&self, id: &str) -> Person {
@@ -1309,6 +1351,16 @@ impl World {
             directs,
             contacts,
             friends,
+            requests: self
+                .relationships
+                .iter()
+                .filter(|(_, tie)| tie["type"] == REQUESTED)
+                .map(|(id, tie)| Friend {
+                    id: id.clone(),
+                    since_ms: ids::moment(text(tie, "since")),
+                })
+                .collect(),
+            voices: self.in_voice(),
             statuses: self
                 .presences
                 .iter()

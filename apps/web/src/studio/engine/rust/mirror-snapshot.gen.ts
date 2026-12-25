@@ -30,13 +30,15 @@ export type Friend = { id?: string; since_ms?: number };
 
 export type Group = { name?: string; position?: number };
 
+export type InVoice = { id?: string; muted?: boolean; deafened?: boolean; live?: boolean };
+
 export type MediaItem = { picture?: Picture; is_video?: boolean };
 
 export type Message = { id?: string; unsent?: Unsent | null; thinking?: boolean; whispered?: boolean; used?: Used | null; parts?: Array<BotPart>; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; voice?: Voice | null; poll?: Poll | null; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
 
 export type Notice = 'boost' | { 'pin': string } | { 'thread': [string, string] } | { 'poll': [string, string, string] };
 
-export type Person = { name?: string; avatar?: string | null; color?: string | null; bot?: boolean; tag?: ServerTag | null; decoration?: string | null; styled?: boolean; verified?: boolean; nameplate?: string | null; username?: string; banner?: string | null; accent?: string | null; group?: Group | null; shade?: number; roles?: Array<string> };
+export type Person = { name?: string; avatar?: string | null; color?: string | null; bot?: boolean; tag?: ServerTag | null; decoration?: string | null; styled?: boolean; verified?: boolean; nameplate?: string | null; username?: string; banner?: string | null; accent?: string | null; group?: Group | null; shade?: number; roles?: Array<string>; doing?: string | null };
 
 export type Picture = { url?: string; width?: number; height?: number; described?: boolean; spoiler?: boolean };
 
@@ -54,7 +56,7 @@ export type Server = { name?: string; icon?: string | null; members?: number; on
 
 export type ServerTag = { name?: string; badge?: string | null };
 
-export type Snapshot = { server?: Server; channels?: Array<Channel>; people?: Record<string, Person>; roles?: Record<string, Role>; messages?: Record<string, Array<Message>>; complete?: Array<string>; threads?: Array<Thread>; me?: string; directs?: Array<Direct>; contacts?: Record<string, Person>; friends?: Array<Friend>; statuses?: Record<string, string> };
+export type Snapshot = { server?: Server; channels?: Array<Channel>; people?: Record<string, Person>; roles?: Record<string, Role>; messages?: Record<string, Array<Message>>; complete?: Array<string>; threads?: Array<Thread>; me?: string; directs?: Array<Direct>; contacts?: Record<string, Person>; friends?: Array<Friend>; requests?: Array<Friend>; voices?: Record<string, Array<InVoice>>; statuses?: Record<string, string> };
 
 export type Sticker = { id?: string; name?: string; format_type?: number };
 

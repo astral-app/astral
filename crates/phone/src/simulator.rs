@@ -2434,6 +2434,20 @@ impl Simulator {
                     None => self.open_profile(id),
                 }
             }
+            Act::AcceptFriend(person) => {
+                self.discord_request(
+                    "PUT",
+                    &format!("/users/@me/relationships/{person}"),
+                    &json!({}),
+                );
+            }
+            Act::IgnoreFriend(person) => {
+                self.discord_request(
+                    "DELETE",
+                    &format!("/users/@me/relationships/{person}"),
+                    &Value::Null,
+                );
+            }
             Act::Greet => {
                 let person = self.person.clone().or_else(|| self.pressed_author());
 

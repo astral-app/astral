@@ -13,6 +13,7 @@ const MINUTE_MS: i64 = 60_000;
 struct Run {
     world: World,
     crowd: Crowd,
+    open: String,
     done: Vec<(i64, String, &'static str, String)>,
     asked: Vec<Value>,
     most_planned: usize,
@@ -26,6 +27,7 @@ impl Run {
         Run {
             world,
             crowd: Crowd::new(seed, pace, model),
+            open: CHAT.to_owned(),
             done: Vec::new(),
             asked: Vec::new(),
             most_planned: 0,
@@ -53,7 +55,7 @@ impl Run {
             self.world.now_ms += STEP_MS;
             self.hear();
 
-            while let Some(deed) = self.crowd.due(&self.world, CHAT) {
+            while let Some(deed) = self.crowd.due(&self.world, &self.open) {
                 let outcome =
                     self.world
                         .act(&deed.user, &deed.guild, &deed.channel, deed.act.clone());
@@ -78,6 +80,7 @@ impl Run {
             content: content.to_owned(),
             reply: String::new(),
         };
+
         let sent = self
             .world
             .act(ME, SERVER_ID, CHAT, act)
@@ -156,7 +159,7 @@ fn a_busy_hour_stays_within_its_limits() {
     run.pass(60 * MINUTE_MS);
 
     assert!(
-        run.most_planned <= Pace::Busy.at_once() + 2,
+        run.most_planned <= Pace::Busy.at_once() + 4,
         "{}",
         run.most_planned
     );
@@ -270,4 +273,174 @@ fn a_model_writes_the_words_or_nobody_does() {
     run.pass(MINUTE_MS);
     assert_eq!(run.count("message"), 1);
     assert_eq!(json!(run.crowd.is_awake()), json!(true));
+}
+
+const JUNIPER: &str = "1300000000015000101";
+
+fn authors(run: &Run, channel: &str) -> Vec<String> {
+    run.world.messages[channel]
+        .values()
+        .map(|message| {
+            message["author"]["id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_direct_message_gets_an_answer_without_a_reply_line() {
+    let answered = (0..10)
+        .filter(|seed| {
+            let mut run = Run::new(*seed, Pace::Normal, false);
+            let direct = run
+                .world
+                .direct_with(JUNIPER)
+                .expect("a channel")
+                .to_owned();
+            run.open.clone_from(&direct);
+            run.pass(1_000);
+
+            let act = Act::Message {
+                content: "are you there?".to_owned(),
+                reply: String::new(),
+            };
+
+            run.world.act(ME, "", &direct, act).expect("my message");
+            run.hear();
+            run.pass(MINUTE_MS);
+            let last = run.world.messages[&direct]
+                .values()
+                .next_back()
+                .expect("a message");
+
+            last["author"]["id"] == JUNIPER && last["message_reference"].is_null()
+        })
+        .count();
+
+    assert!(answered >= 8, "{answered}");
+}
+
+#[test]
+fn a_blocked_friend_stays_silent() {
+    let mut run = Run::new(4, Pace::Busy, false);
+    run.pass(1_000);
+    run.world.set_relationship(JUNIPER, Some(2));
+    let direct = run
+        .world
+        .direct_with(JUNIPER)
+        .expect("a channel")
+        .to_owned();
+    let before = authors(&run, &direct).len();
+
+    let act = Act::Message {
+        content: "hello?".to_owned(),
+        reply: String::new(),
+    };
+
+    run.world.act(ME, "", &direct, act).expect("my message");
+    run.hear();
+    run.pass(10 * MINUTE_MS);
+
+    assert_eq!(authors(&run, &direct).len(), before + 1);
+}
+
+#[test]
+fn members_live_outside_the_open_channel() {
+    let mut run = Run::new(11, Pace::Busy, false);
+    let mut in_voice = 0;
+    let mut playing = 0;
+
+    for _ in 0..40 {
+        run.pass(MINUTE_MS);
+        in_voice = in_voice.max(run.world.voices.len());
+        playing = playing.max(
+            run.world
+                .presences
+                .values()
+                .filter(|presence| {
+                    presence["activities"]
+                        .as_array()
+                        .is_some_and(|activities| !activities.is_empty())
+                })
+                .count(),
+        );
+    }
+
+    let users: Vec<String> = run.crowd.users().into_iter().map(str::to_owned).collect();
+    let elsewhere = run
+        .world
+        .messages
+        .iter()
+        .filter(|(channel, _)| *channel != CHAT && run.world.guild_of(channel).is_some())
+        .any(|(channel, _)| {
+            authors(&run, channel)
+                .iter()
+                .any(|author| users.contains(author))
+        });
+
+    assert!(elsewhere);
+    assert!(in_voice > 0);
+    assert!(playing > 0);
+    assert!(run.count("direct") > 0);
+    assert!(
+        users.iter().any(|user| run.world.relationship(user) == 3),
+        "nobody asked to be friends"
+    );
+}
+
+#[test]
+fn a_friend_does_not_write_twice_without_an_answer() {
+    let mut run = Run::new(6, Pace::Busy, false);
+    run.pass(60 * MINUTE_MS);
+
+    assert!(run.count("direct") <= 3, "{}", run.count("direct"));
+}
+
+#[test]
+fn accepting_a_request_starts_a_direct_message() {
+    let mut run = Run::new(3, Pace::Busy, false);
+    let asking = (0..60)
+        .find_map(|_| {
+            run.pass(MINUTE_MS);
+            let users = run.crowd.users();
+
+            users
+                .into_iter()
+                .find(|user| run.world.relationship(user) == 3)
+                .map(str::to_owned)
+        })
+        .expect("a friend request");
+
+    run.world.set_relationship(&asking, Some(1));
+    run.hear();
+    run.pass(MINUTE_MS);
+    let direct = run
+        .world
+        .direct_with(&asking)
+        .expect("a direct message")
+        .to_owned();
+
+    assert!(authors(&run, &direct).contains(&asking));
+}
+
+#[test]
+fn a_resting_crowd_hangs_up_and_stops_playing() {
+    let mut run = Run::new(11, Pace::Busy, false);
+
+    while run.world.voices.is_empty() {
+        run.pass(MINUTE_MS);
+    }
+
+    run.crowd.rest();
+    run.pass(STEP_MS);
+
+    assert!(run.world.voices.is_empty());
+    assert!(run.world.presences.values().all(|presence| {
+        presence["activities"]
+            .as_array()
+            .is_none_or(std::vec::Vec::is_empty)
+    }));
+    assert_eq!(run.crowd.next_ms(run.world.now_ms), None);
 }

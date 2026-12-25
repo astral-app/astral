@@ -278,6 +278,23 @@ impl World {
 
                 vec![row("user_guild_settings", &[own_guild(&guild)], data)]
             }
+            "VOICE_STATE_UPDATE" => {
+                self.receive_voice(data);
+
+                Vec::new()
+            }
+            "READY_SUPPLEMENTAL" => {
+                self.voices.clear();
+                let guilds = data["guilds"].as_array().into_iter().flatten();
+
+                for state in
+                    guilds.flat_map(|guild| guild["voice_states"].as_array().into_iter().flatten())
+                {
+                    self.receive_voice(state);
+                }
+
+                Vec::new()
+            }
             "PRESENCE_UPDATE" => {
                 self.presences
                     .insert(text(&data["user"], "id").to_owned(), data.clone());
@@ -289,6 +306,16 @@ impl World {
 
                 Vec::new()
             }
+        }
+    }
+
+    fn receive_voice(&mut self, state: &Value) {
+        let user = text(state, "user_id").to_owned();
+
+        if text(state, "channel_id").is_empty() {
+            self.voices.remove(&user);
+        } else {
+            self.voices.insert(user, state.clone());
         }
     }
 
