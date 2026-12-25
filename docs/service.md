@@ -108,4 +108,10 @@ Every 15 minutes a second cron run reads the astral Discord server as `@everyone
 
 Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in D1.
 
-Deploy with `cargo astral worker deploy apps/service`: it builds the wasm, its wasm-bindgen glue and a module shim in-process with `cargo astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.
+`.github/workflows/servers.yml` deploys both workers from main once CI passed, each only when something it is built from changed. It needs a Cloudflare API token that may edit Workers Scripts, Workers Routes, D1 and Workers KV of the account, stored as the secret `CLOUDFLARE_API_TOKEN` of the `servers` environment; without it the workflow says so and deploys nothing.
+
+```bash
+gh secret set CLOUDFLARE_API_TOKEN --env servers --repo astral-app/astral
+```
+
+To deploy by hand, run `cargo astral worker deploy apps/service`. It first runs the files in `migrations` that the live database does not list in `d1_migrations`, so a migration must also work for the old code; `cargo astral worker migrate --dry-run apps/service` names them. Then it builds the wasm, its wasm-bindgen glue and a module shim in-process with `cargo astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.
