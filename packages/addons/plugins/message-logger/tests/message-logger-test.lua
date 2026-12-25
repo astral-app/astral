@@ -14,6 +14,7 @@ local strings = {
 	DELETED_ATTACHMENT_PREFIX = "(deleted) ",
 }
 local timers = {}
+local saves, redraws = 0, {}
 astral = {
 	log = fn() end,
 	i18n = {
@@ -47,6 +48,7 @@ astral = {
 	storage = {
 		get = |key| -> stored[key],
 		set = fn(key, value)
+			saves += 1
 			stored[key] = value
 		end,
 	},
@@ -76,7 +78,9 @@ astral = {
 		text_transform = fn(func)
 			transform = func
 		end,
-		refresh = fn() end,
+		refresh = fn(target)
+			redraws[#redraws + 1] = target?.message or "everything"
+		end,
 		patch = fn(_, func)
 			row_patch = func
 		end,
@@ -201,4 +205,19 @@ assert(#timers - before == 1)
 timers[#timers]()
 gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "3", content = "after" } })
 assert(#timers - before == 2)
+timers[#timers]()
+saves, redraws = 0, {}
+local waiting = #timers
+for _, update in ipairs({
+	{ channel_id = "c", id = "2", content = "a bot edits itself" },
+	{ channel_id = "c", id = "3", embeds = { {} } },
+	{ channel_id = "c", id = "3", content = "first" },
+}) do
+	gateway({ type = astral.DispatchType.MessageUpdate, data = update })
+end
+gateway({ type = astral.DispatchType.MessageDeleteBulk, data = { channel_id = "c", ids = { "2" } } })
+assert(saves == 0 and #redraws == 0 and #timers == waiting)
+gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "3", content = "last" } })
+timers[#timers]()
+assert(saves == 1 and #redraws == 2 and redraws[1] == "3" and redraws[2] == "3")
 print("message-logger ok")
