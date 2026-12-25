@@ -1,0 +1,8 @@
+LIGHTNESS = "Kecerahan"
+SATURATION = "Saturasi"
+SEED = "Nilai awal"
+SEED_SUBTITLE = "Teks apa pun di sini mengacak ulang warna semua orang."
+ONLY_WITHOUT_COLOR = "Hanya pengguna tanpa warna peran"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Anggota dengan peran berwarna tetap memakai warnanya."
+ONLY_IN_DMS = "Hanya di DM"
+ONLY_IN_DMS_SUBTITLE = "Tidak mengubah nama pengguna di server."

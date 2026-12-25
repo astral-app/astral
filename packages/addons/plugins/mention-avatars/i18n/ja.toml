@@ -1,0 +1,3 @@
+MENTIONS = "メンション"
+SHOW_AT_SYMBOL = "@記号を表示"
+SHOW_AT_SYMBOL_SUBTITLE = "ユーザー名の前の@を、アバターの横に残します。"

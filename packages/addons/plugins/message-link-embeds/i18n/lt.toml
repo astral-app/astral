@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Šiandien {time}"
+YESTERDAY_AT = "Vakar {time}"

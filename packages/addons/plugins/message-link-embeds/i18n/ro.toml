@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Azi la {time}"
+YESTERDAY_AT = "Ieri la {time}"

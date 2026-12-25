@@ -1,0 +1,8 @@
+LIGHTNESS = "밝기"
+SATURATION = "채도"
+SEED = "시드"
+SEED_SUBTITLE = "여기에 아무 글자나 넣으면 모두의 색상이 다시 섞여요."
+ONLY_WITHOUT_COLOR = "역할 색상이 없는 사용자만"
+ONLY_WITHOUT_COLOR_SUBTITLE = "색상이 있는 역할의 멤버는 그 색을 유지해요."
+ONLY_IN_DMS = "DM에서만"
+ONLY_IN_DMS_SUBTITLE = "서버의 사용자 이름은 그대로 둬요."

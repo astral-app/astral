@@ -1,0 +1,6 @@
+KEEP_DOT = "Păstrează punctul de stare"
+KEEP_DOT_SUBTITLE = "Arată și punctul Discord, pe lângă inel."
+THICKNESS = "Grosimea inelului"
+THICKNESS_SUBTITLE = "Cât de lat este inelul din jurul avatarelor, în puncte."
+OFFLINE = "Inel pentru utilizatorii offline"
+OFFLINE_SUBTITLE = "Dă un inel gri și utilizatorilor offline sau invizibili."

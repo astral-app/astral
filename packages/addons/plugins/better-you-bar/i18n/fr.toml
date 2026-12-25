@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Bouton Favoris"
+SHOW_FAVORITES_SUBTITLE = "Une étoile dans la barre Toi qui ouvre vos salons favoris."
+SHOW_SETTINGS = "Bouton Paramètres"
+SHOW_SETTINGS_SUBTITLE = "Un engrenage dans la barre Toi qui ouvre les paramètres utilisateur."
+FAVORITES = "Favoris"
+SETTINGS = "Paramètres"

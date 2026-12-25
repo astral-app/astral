@@ -1,0 +1,6 @@
+KEEP_DOT = "상태 점 유지"
+KEEP_DOT_SUBTITLE = "고리와 함께 Discord의 점도 보여줘요."
+THICKNESS = "고리 두께"
+THICKNESS_SUBTITLE = "아바타 주위 고리의 너비예요(포인트 단위)."
+OFFLINE = "오프라인 사용자에게도 고리 표시"
+OFFLINE_SUBTITLE = "오프라인이거나 숨김 상태인 사용자에게도 회색 고리를 보여줘요."

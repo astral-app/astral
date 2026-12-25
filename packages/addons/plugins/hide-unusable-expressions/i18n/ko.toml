@@ -1,0 +1,4 @@
+EMOJIS = "사용할 수 없는 이모지 숨기기"
+EMOJIS_SUBTITLE = "보낼 수 없는 이모지를 이모지 선택기에서 빼요."
+STICKERS = "사용할 수 없는 스티커 숨기기"
+STICKERS_SUBTITLE = "이 채널에서 보낼 수 없는 스티커를 스티커 선택기에서 빼요."

@@ -1,0 +1,8 @@
+LIGHTNESS = "Lysstyrke"
+SATURATION = "Mætning"
+SEED = "Startværdi"
+SEED_SUBTITLE = "Enhver tekst her blander alles farver igen."
+ONLY_WITHOUT_COLOR = "Kun brugere uden rollefarve"
+ONLY_WITHOUT_COLOR_SUBTITLE = "Medlemmer med en farvet rolle beholder farven."
+ONLY_IN_DMS = "Kun i DM'er"
+ONLY_IN_DMS_SUBTITLE = "Lader brugernavne på servere være."

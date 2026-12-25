@@ -1,0 +1,3 @@
+MENTIONS = "Vermeldingen"
+SHOW_AT_SYMBOL = "@-teken tonen"
+SHOW_AT_SYMBOL_SUBTITLE = "Houdt de @ voor de naam van een gebruiker, naast de avatar."
