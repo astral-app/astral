@@ -106,6 +106,7 @@ function closestData(target: EventTarget | Element | null, name: string): string
 
 const EDIT_LABELS: Partial<Record<Edit['op'], string>> = {
 	insert: 'Added a step',
+	name: 'Renamed a value',
 	remove: 'Removed a step',
 	move: 'Moved a step',
 	replace: 'Replaced a step',

@@ -2063,6 +2063,48 @@ fn picker_preview_insert_test() {
     unsafe { astral_wire_set_insert_prefixes(null(), 0) };
 }
 
+unsafe fn tile_nodes(
+    target: *const AstralPatchTarget,
+    nodes: *mut AstralInsertNode,
+    _capacity: usize,
+    at_start: *mut c_int,
+) -> c_int {
+    let target = unsafe { &*target };
+    let identifier = String::from_utf8_lossy(target_identifier(target)).into_owned();
+    unsafe { *at_start = 0 };
+    let node = unsafe { &mut *nodes };
+    *node = AstralInsertNode::empty();
+    node.kind = INSERT_TEXT;
+    node.parent = -1;
+    put_text(&mut node.text, &identifier);
+
+    1
+}
+
+fn changed_picture_insert_test() {
+    set_prefixes(&[c"image:picked://"], astral_wire_set_insert_prefixes);
+    astral_wire_set_node_inserter(Some(tile_nodes));
+    let mut grid = batch();
+    grid.create(6200, "stack", 1);
+    grid.string(9, "media-tile-1");
+    grid.create(6201, "image", 1);
+    grid.string(542, "picked://p1");
+    grid.children(6200, &[6201]);
+    let bytes = rewritten(&grid);
+    let line = line_of(&bytes);
+    assert!(contains(&bytes, b"image:picked://p1"), "{line}");
+    let first = inserted_after(&line, "[3,6200,[6201,");
+
+    let mut moved = update(6201, 1);
+    moved.string(542, "picked://p9");
+    let bytes = rewritten(&moved);
+    let line = line_of(&bytes);
+    assert!(contains(&bytes, b"image:picked://p9"), "{line}");
+    assert!(line.contains(&format!("[4,[{first}]]")), "{line}");
+    astral_wire_set_node_inserter(None);
+    unsafe { astral_wire_set_insert_prefixes(null(), 0) };
+}
+
 fn child_edit(batch: &mut Batch, parent: i32, keep: i32, drop: i32, added: &[i32]) {
     batch.byte(10);
     batch.int(parent);
@@ -2358,5 +2400,6 @@ fn wire_harness_scenarios() {
     assert_eq!(astral_wire_rewrite_failures(), 0);
     node_insert_test();
     picker_preview_insert_test();
+    changed_picture_insert_test();
     unsupported_version_test();
 }

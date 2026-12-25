@@ -207,7 +207,7 @@ fn picked(env: &mut Env, limit: usize) -> Result<Vec<Value>> {
         &resolver,
         &uri,
         &Query {
-            columns: &["_size", "media_type", "duration", "_id"],
+            columns: &["_size", "media_type", "duration", "_id", "width", "height"],
             selection: Some("media_type IN (?, ?)"),
             arguments: &[&image, &video],
             order: Some("date_added DESC"),
@@ -263,6 +263,8 @@ fn picked(env: &mut Env, limit: usize) -> Result<Vec<Value>> {
                 "size": content::cursor_long(env, &cursor, 0)?.unwrap_or(-1),
                 "duration": duration,
                 "type": if is_video { "video" } else { "image" },
+                "width": content::cursor_long(env, &cursor, 4)?.unwrap_or(0),
+                "height": content::cursor_long(env, &cursor, 5)?.unwrap_or(0),
                 "source": item,
                 "url": item,
             }))

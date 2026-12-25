@@ -16,23 +16,24 @@ class SilentPhone {
 mock.module('~/studio/engine/compiled-engine', () => ({ compiledEngine: () => undefined }));
 mock.module('~/studio/engine/engine', () => ({
 	engine: { tool: () => null, test: () => '' },
-	takePrinted: () => [],
+	onEngineReplaced: () => () => undefined,
 }));
 mock.module('~/studio/engine/tools', () => ({
 	apiEntries: () => new Map(),
 	apiVersion: () => '0.1.0',
 	apiVersions: () => [],
 	bundleProblems: () => [],
-	compile: () => ({ warnings: [] }),
 	costHints: () => [],
 	enumLiterals: () => [],
 	format: (text: string) => text,
-	lint: () => [],
 	manifestProblems: () => [],
 	neededApi: () => '0.1.0',
 	parseToml: (text: string) => JSON.parse(text || '{}') as object,
 	stringifyToml: (table: object) => JSON.stringify(table),
 	tapMacro: () => '',
+}));
+mock.module('~/studio/engine/checker', () => ({
+	checkFile: async () => ({ warnings: [], problems: [] }),
 }));
 mock.module('~/studio/assets', () => ({ assetUrl: (path: string) => path }));
 mock.module('~/studio/sim/icons', () => ({ setIconOverrides: () => undefined }));

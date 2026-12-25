@@ -1,0 +1,77 @@
+import type { CheckReply, CheckRequest } from './check-worker';
+import type { Checked, KnownApi, Marks } from './checking';
+import { compiledEngine } from './compiled-engine';
+
+type Waiting = { resolve: (value: Checked | Marks | null) => void; reject: (error: Error) => void };
+
+type Body<Each = CheckRequest> = Each extends CheckRequest ? Omit<Each, 'id'> : never;
+
+const waiting = new Map<number, Waiting>();
+let nextId = 0;
+let starting: Promise<Worker> | undefined;
+
+function receive({ data }: MessageEvent<CheckReply>) {
+	const asked = waiting.get(data.id);
+
+	waiting.delete(data.id);
+
+	if ('error' in data) {
+		asked?.reject(new Error(data.error));
+	} else {
+		asked?.resolve(data.value);
+	}
+}
+
+function ask(worker: Worker, body: Body): Promise<Checked | Marks | null> {
+	nextId += 1;
+
+	const id = nextId;
+
+	return new Promise((resolve, reject) => {
+		waiting.set(id, { resolve, reject });
+		worker.postMessage({ ...body, id });
+	});
+}
+
+async function start(): Promise<Worker> {
+	const { module } = await compiledEngine();
+	const worker = new Worker(new URL('./check-worker.ts', import.meta.url), { type: 'module' });
+
+	worker.addEventListener('message', receive);
+	await ask(worker, { kind: 'start', module });
+
+	return worker;
+}
+
+async function send<T extends Checked | Marks>(body: Body): Promise<T> {
+	starting ??= start();
+	starting.catch(() => {
+		starting = undefined;
+	});
+
+	return (await ask(await starting, body)) as T;
+}
+
+/**
+ * Compiles and lints a file away from the page, so typing never waits for it.
+ * @param source The file's text.
+ * @param known The API it may use.
+ * @param failure Why the last run failed, for a file that compiles.
+ * @returns Its problems, warnings and cost.
+ */
+export function checkFile(
+	source: string,
+	known: KnownApi,
+	failure: string | null,
+): Promise<Checked> {
+	return send({ kind: 'check', source, known, failure });
+}
+
+/**
+ * Reads a file's inline hints and foldable ranges away from the page.
+ * @param text The file's text.
+ * @returns What the language server answered.
+ */
+export function marksOf(text: string): Promise<Marks> {
+	return send({ kind: 'marks', text });
+}

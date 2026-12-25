@@ -1916,6 +1916,11 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     });
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.permissions = allowed_permissions(&plugin_ref.package);
+
+    if plugin_ref.permissions.contains(&Capability::MediaPicker) {
+        crate::wire::host_taps::watch_library();
+    }
+
     plugin_ref.missed_settings.clear();
     plugin_ref.reset_health();
     plugin_ref.required_hooks.clear();

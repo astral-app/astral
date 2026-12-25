@@ -1,6 +1,5 @@
 import type { Extension, Text } from '@codemirror/state';
 import { foldService } from '@codemirror/language';
-import type { Action } from '@codemirror/lint';
 import { Prec, StateEffect, StateField } from '@codemirror/state';
 import {
 	Decoration,
@@ -13,6 +12,9 @@ import {
 } from '@codemirror/view';
 
 import type { JsonObject, JsonValue } from '~/json';
+import { marksOf } from '~/studio/engine/checker';
+import type { Marks } from '~/studio/engine/checking';
+import { onEngineReplaced } from '~/studio/engine/engine';
 import { languageServer, type LspMessage } from '~/studio/engine/tools';
 
 const FOLDER = 'file:///studio/editor-';
@@ -37,6 +39,7 @@ export type Found = { name: string; detail: string; range: Range };
 export type FunctionCalls = { name: string; incoming: Found[]; outgoing: Found[] };
 
 const HIGHLIGHT_DELAY = 120;
+const MARKS_DELAY = 200;
 
 const COMPLETION_TYPES: Record<number, string> = {
 	2: 'method',
@@ -55,8 +58,7 @@ type Document = { uri: string; version: number };
 let nextId = 1;
 let nextEditor = 1;
 let initialized = false;
-const documents = new WeakMap<EditorView, Document>();
-const foldsOf = new WeakMap<Text, Fold[]>();
+const documents = new Map<EditorView, Document>();
 
 function isObject(value: JsonValue | undefined): value is JsonObject {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -88,15 +90,24 @@ function isFold(value: JsonValue | undefined): value is Fold {
 	);
 }
 
+function ask(message: Omit<LspMessage, 'jsonrpc'>): LspMessage[] {
+	try {
+		return languageServer({ jsonrpc: '2.0', ...message });
+	} catch (error) {
+		console.error(`Failed to ask the language server ${message.method}:`, error);
+
+		return [];
+	}
+}
+
 function send(method: string, params: JsonObject): void {
-	languageServer({ jsonrpc: '2.0', method, params });
+	ask({ method, params });
 }
 
 function request(method: string, params: JsonObject): JsonValue | undefined {
 	const id = nextId++;
-	const replies: LspMessage[] = languageServer({ jsonrpc: '2.0', id, method, params });
 
-	return replies.find((reply) => reply.id === id)?.result;
+	return ask({ id, method, params }).find((reply) => reply.id === id)?.result;
 }
 
 function positionAt(doc: Text, offset: number): Position {
@@ -115,23 +126,38 @@ function uriOf(view: EditorView): string {
 	return documents.get(view)?.uri ?? '';
 }
 
+function initialize(): void {
+	initialized = true;
+	request('initialize', {
+		capabilities: {},
+		initializationOptions: { publishDiagnostics: false },
+	});
+}
+
+function openDocument(view: EditorView, { uri, version }: Document): void {
+	send('textDocument/didOpen', {
+		textDocument: { uri, languageId: 'lua', version, text: view.state.doc.toString() },
+	});
+}
+
+function reopenDocuments(): void {
+	initialize();
+
+	for (const [view, document] of documents) {
+		openDocument(view, document);
+	}
+}
+
 function opened(view: EditorView): void {
 	if (!initialized) {
-		request('initialize', { capabilities: {} });
-		initialized = true;
+		initialize();
+		onEngineReplaced(reopenDocuments);
 	}
 
 	const document: Document = { uri: `${FOLDER}${nextEditor++}${FILE}`, version: 1 };
 
 	documents.set(view, document);
-	send('textDocument/didOpen', {
-		textDocument: {
-			uri: document.uri,
-			languageId: 'lua',
-			version: document.version,
-			text: view.state.doc.toString(),
-		},
-	});
+	openDocument(view, document);
 }
 
 function changed(view: EditorView): void {
@@ -257,31 +283,31 @@ function editsIn(view: EditorView, result: JsonValue | undefined): TextEdit[] {
 }
 
 /**
- * What the language server can do about a problem.
+ * Fixes a problem the way the language server suggests.
  * @param view The editor.
  * @param problem The marked text and its message.
- * @returns The fixes, ready to show beside the message.
+ * @param title The fix's name.
  */
-export function fixesFor(
+export function applyFix(
 	view: EditorView,
 	problem: { from: number; to: number; message: string },
-): Action[] {
+	title: string,
+): void {
 	const { doc } = view.state;
 	const result = request('textDocument/codeAction', {
 		textDocument: { uri: uriOf(view) },
 		range: { start: positionAt(doc, problem.from), end: positionAt(doc, problem.to) },
 		context: { diagnostics: [] },
 	});
-	const fixes = (Array.isArray(result) ? result : []).filter(isObject).filter((fix) => {
-		const about = Array.isArray(fix.diagnostics) ? fix.diagnostics : [];
+	const isAbout = (found: JsonValue) => isObject(found) && found.message === problem.message;
+	const fix = (Array.isArray(result) ? result : [])
+		.filter(isObject)
+		.find(
+			({ title: name, diagnostics }) =>
+				name === title && Array.isArray(diagnostics) && diagnostics.some(isAbout),
+		);
 
-		return about.some((found) => isObject(found) && found.message === problem.message);
-	});
-
-	return fixes.map((fix) => ({
-		name: textOf(fix.title),
-		apply: (current) => applyEdits(current, editsIn(current, fix.edit)),
-	}));
+	applyEdits(view, editsIn(view, fix?.edit));
 }
 
 /**
@@ -434,39 +460,59 @@ class HintWidget extends WidgetType {
 	}
 }
 
-function hintsOf(view: EditorView): DecorationSet {
-	const doc = view.state.doc;
-	const result = request('textDocument/inlayHint', {
-		textDocument: { uri: uriOf(view) },
-		range: { start: positionAt(doc, 0), end: positionAt(doc, doc.length) },
-	});
-	const hints = Array.isArray(result) ? result.filter(isHint) : [];
+type Shown = { hints: DecorationSet; folds: { from: number; to: number }[] };
 
-	return Decoration.set(
-		hints.map((hint) =>
-			Decoration.widget({ widget: new HintWidget(hint), side: 1 }).range(
-				offsetOf(doc, hint.position),
+const NOTHING: Shown = { hints: Decoration.none, folds: [] };
+const showMarks = StateEffect.define<Shown>();
+
+function shownIn(doc: Text, { hints, folds }: Marks): Shown {
+	const lines = Array.isArray(folds) ? folds.filter(isFold) : [];
+	const widgets = (Array.isArray(hints) ? hints : []).filter(isHint);
+
+	return {
+		hints: Decoration.set(
+			widgets.map((hint) =>
+				Decoration.widget({ widget: new HintWidget(hint), side: 1 }).range(
+					offsetOf(doc, hint.position),
+				),
 			),
+			true,
 		),
-		true,
-	);
+		folds: lines
+			.filter((fold) => fold.endLine < doc.lines)
+			.map((fold) => ({
+				from: doc.line(fold.startLine + 1).to,
+				to: doc.line(fold.endLine + 1).to,
+			})),
+	};
 }
 
-function readFolds(view: EditorView): void {
-	const result = request('textDocument/foldingRange', {
-		textDocument: { uri: uriOf(view) },
-	});
+const marksField = StateField.define<Shown>({
+	create: () => NOTHING,
+	update(shown, transaction) {
+		const next = transaction.effects.find((effect) => effect.is(showMarks));
 
-	foldsOf.set(view.state.doc, Array.isArray(result) ? result.filter(isFold) : []);
-}
+		if (next) {
+			return next.value;
+		}
 
-const folding = foldService.of((state, lineStart) => {
-	const line = state.doc.lineAt(lineStart);
-	const fold = foldsOf.get(state.doc)?.find((found) => found.startLine === line.number - 1);
+		return transaction.docChanged
+			? {
+					hints: shown.hints.map(transaction.changes),
+					folds: shown.folds.map(({ from, to }) => ({
+						from: transaction.changes.mapPos(from),
+						to: transaction.changes.mapPos(to),
+					})),
+				}
+			: shown;
+	},
+	provide: (field) => EditorView.decorations.from(field, (shown) => shown.hints),
+});
 
-	return fold && fold.endLine < state.doc.lines
-		? { from: line.to, to: state.doc.line(fold.endLine + 1).to }
-		: null;
+const folding = foldService.of((state, _, lineEnd) => {
+	const fold = state.field(marksField).folds.find(({ from }) => from === lineEnd);
+
+	return fold && fold.to > fold.from ? fold : null;
 });
 
 const highlightUses = ViewPlugin.fromClass(
@@ -507,27 +553,40 @@ const highlightUses = ViewPlugin.fromClass(
 
 const sync = ViewPlugin.fromClass(
 	class {
-		hints: DecorationSet;
+		private pending: number | undefined;
 
 		constructor(private readonly view: EditorView) {
 			opened(view);
-			readFolds(view);
-			this.hints = hintsOf(view);
+			void this.readMarks();
 		}
 
 		update(update: ViewUpdate) {
 			if (update.docChanged) {
 				changed(update.view);
-				readFolds(update.view);
-				this.hints = hintsOf(update.view);
+				window.clearTimeout(this.pending);
+				this.pending = window.setTimeout(() => void this.readMarks(), MARKS_DELAY);
 			}
 		}
 
 		destroy() {
+			window.clearTimeout(this.pending);
 			closed(this.view);
 		}
+
+		private async readMarks() {
+			const { doc } = this.view.state;
+
+			try {
+				const marks = await marksOf(doc.toString());
+
+				if (documents.has(this.view) && this.view.state.doc.eq(doc)) {
+					this.view.dispatch({ effects: showMarks.of(shownIn(doc, marks)) });
+				}
+			} catch (error) {
+				console.error('Failed to read the hints of the open file:', error);
+			}
+		}
 	},
-	{ decorations: (plugin) => plugin.hints },
 );
 
 const definitionClick = EditorView.domEventHandlers({
@@ -543,12 +602,13 @@ const definitionClick = EditorView.domEventHandlers({
 });
 
 /**
- * Go to definition (F12 or Mod-click), find references (Shift-F12), rename (F2), inline hints, folding and the other uses of the name at the cursor, answered by astral's language server in the studio's wasm.
+ * Go to definition (F12 or Mod-click), find references (Shift-F12), rename (F2), inline hints, folding and the other uses of the name at the cursor, answered by astral's language server in the studio's wasm. Hints and folding come from a worker a moment after the last key.
  * @returns The editor extensions.
  */
 export function languageServerFeatures(): Extension[] {
 	return [
 		Prec.highest(sync),
+		marksField,
 		folding,
 		highlightUses,
 		referencesField,

@@ -66,6 +66,9 @@ path = "../markdown"
 [dependencies.astral-lint]
 path = "../lint"
 
+[dependencies.astral-sounds]
+path = "../sounds"
+
 [dependencies.astral-text]
 path = "../text"
 

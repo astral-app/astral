@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+use super::text::TextPart;
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Flow {
     pub lanes: Vec<Lane>,
@@ -75,6 +77,7 @@ pub struct FieldView {
     pub label: String,
     pub control: &'static str,
     pub text: String,
+    pub parts: Vec<TextPart>,
     pub code: String,
     pub note: String,
     pub choices: Vec<Choice>,

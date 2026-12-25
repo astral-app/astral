@@ -13,19 +13,18 @@ import {
 	apiEntries,
 	apiVersion,
 	apiVersions,
-	compile,
 	costHints,
 	enumLiterals,
 	format,
-	lint,
 	neededApi,
 	tapMacro,
 	type ApiEntry,
-	type BytecodeCost,
 	type EnumLiteral,
 	type Problem,
 	type RecordedTap,
 } from './engine/tools';
+import { checkFile } from './engine/checker';
+import type { BytecodeCost } from './engine/checking';
 import { download, manifest, slug, zip } from './export';
 import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
@@ -155,6 +154,10 @@ export class Session {
 	readonly edits = new EditHistory(() => this.editState());
 
 	private literals: EnumLiteral[] = [];
+	private knownPaths: [string, string][] = [];
+	#checks = 0;
+	/** Settles once the last change was checked. */
+	checked: Promise<void> = Promise.resolve();
 	private coreTimer?: ReturnType<typeof setTimeout>;
 	private permissions = new Map<string, string>();
 	private pendingLint?: ReturnType<typeof setTimeout>;
@@ -605,6 +608,7 @@ export class Session {
 		this.permissions = permissionsMap(permissions);
 		this.entries = apiEntries(sdk);
 		this.literals = enumLiterals(sdk);
+		this.knownPaths = [...this.entries.values()].map(({ path, kind }) => [path, kind]);
 		this.ready = true;
 		this.relint();
 		this.restartPhone();
@@ -634,37 +638,48 @@ export class Session {
 		void this.control.playGateway(recorded);
 	}
 
+	/** Compiles and lints the open file away from the page, and shows what that finds unless it changed meanwhile. */
 	relint() {
-		if (this.openPath !== MAIN_FILE) {
-			this.problems = this.fileProblems();
+		this.checked = this.check();
+	}
+
+	private async check() {
+		const turn = (this.#checks += 1);
+		const main = this.openPath === MAIN_FILE;
+
+		if (!this.ready || (!main && !this.shipsOpenFile())) {
+			this.problems = [];
 
 			return;
 		}
 
-		const { cost, warnings, error } = compile(this.source);
+		const known = { entries: this.knownPaths, literals: this.literals };
+		const checked = await checkFile(
+			main ? this.source : this.text,
+			known,
+			main ? this.control.problem : null,
+		).catch((error: Error) => ({
+			cost: undefined,
+			warnings: [],
+			problems: [{ line: 1, severity: 'error' as const, message: error.message }],
+		}));
 
-		this.warnings = warnings;
-		this.#bytecode.set(cost);
-		this.problems = [
-			...lint(this.source, {
-				entries: this.entries,
-				literals: this.literals,
-				warnings,
-				error: error ?? this.control.problem,
-			}),
-			...this.#accessibility,
-			...this.#costs,
-		];
-	}
-
-	private fileProblems(): Problem[] {
-		if (!this.openPath.endsWith('.lua') || !(this.openPath in shippedFiles(this.files))) {
-			return [];
+		if (turn !== this.#checks) {
+			return;
 		}
 
-		const { warnings, error } = compile(this.text);
+		if (main) {
+			this.warnings = checked.warnings;
+			this.#bytecode.set(checked.cost);
+		}
 
-		return lint(this.text, { entries: this.entries, literals: this.literals, warnings, error });
+		this.problems = main
+			? [...checked.problems, ...this.#accessibility, ...this.#costs]
+			: checked.problems;
+	}
+
+	private shipsOpenFile(): boolean {
+		return this.openPath.endsWith('.lua') && this.openPath in shippedFiles(this.files);
 	}
 
 	private measureCosts() {
