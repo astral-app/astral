@@ -743,6 +743,7 @@ pub struct Vm {
     /// How many of its arguments the running quick function leaves in front of its results.
     pub(crate) skipped: usize,
     pub(crate) heap: crate::gc::Heap,
+    failing: Option<Failing>,
     hook: Option<Rc<HookFn>>,
     hook_mask: HookMask,
     hook_countdown: u32,
@@ -801,6 +802,16 @@ pub struct ReplacedHook {
 pub enum HookEvent {
     Count,
     Line(i32),
+    /// An error was raised, and every function is still on the stack. `Vm::failing` has it.
+    Error,
+}
+
+/// An error on its way to what catches it.
+#[derive(Clone)]
+pub struct Failing {
+    pub error: Value,
+    /// The source of the function that catches the error, when one does.
+    pub caught_in: Option<Str>,
 }
 
 pub struct FrameInfo {
@@ -893,6 +904,7 @@ impl Vm {
             called_once: Vec::new(),
             shapes: crate::shape::Known::default(),
             raised: None,
+            failing: None,
             closed: false,
         }
     }
@@ -2657,6 +2669,38 @@ impl Vm {
         outcome
     }
 
+    /// The error that the hook was told about last.
+    pub fn failing(&self) -> Option<&Failing> {
+        self.failing.as_ref()
+    }
+
+    /// Tells a hook that watches lines about an error, once until something catches it.
+    #[cold]
+    fn report_failing(&mut self, error: &Value) {
+        let is_known = self.failing.as_ref().is_some_and(|failing| {
+            failing.caught_in.is_none() && failing.error.identity() == error.identity()
+        });
+
+        if is_known || self.in_hook {
+            return;
+        }
+
+        let Some(hook) = self.hook.clone() else {
+            return;
+        };
+
+        let catcher = self.frames.iter().rposition(Frame::catches);
+        self.failing = Some(Failing {
+            error: error.clone(),
+            caught_in: catcher
+                .and_then(|index| self.frames.get(index.checked_sub(1)?))
+                .map(|frame| frame.closure.proto.source.clone()),
+        });
+        self.in_hook = true;
+        let _ = hook(self, HookEvent::Error);
+        self.in_hook = false;
+    }
+
     fn hooked(&self) -> bool {
         self.hook.is_some() && !self.in_hook
     }
@@ -2729,6 +2773,7 @@ impl Vm {
         self.intrinsics.clear();
         self.called_once.clear();
         self.raised = None;
+        self.failing = None;
         let globals = std::mem::take(&mut *self.globals.borrow_mut());
         drop(globals);
         self.collect_garbage();
@@ -2778,6 +2823,23 @@ impl Vm {
             .cloned()
             .unwrap_or_default();
         Some((name, value))
+    }
+
+    /// Gives an active local another value, and says whether there is one.
+    pub fn set_frame_local(&mut self, level: usize, number: usize, value: Value) -> bool {
+        if number == 0 || self.frame_local(level, number).is_none() {
+            return false;
+        }
+
+        let base = self.frames[self.frames.len() - level - 1].base;
+
+        match self.stack.get_mut(base + number - 1) {
+            Some(held) => {
+                *held = value;
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn upvalue(&self, closure: &Rc<Closure>, number: usize) -> Option<(Str, Value)> {
@@ -2876,6 +2938,10 @@ impl Vm {
     }
 
     fn unwind(&mut self, stop: usize, error: Value, yieldable: bool) -> Result<(), Error> {
+        if self.hook_mask.lines {
+            self.report_failing(&error);
+        }
+
         let catcher = (stop + 1..self.frames.len())
             .rev()
             .find(|index| self.frames[*index].catches());

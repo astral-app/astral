@@ -1,11 +1,14 @@
+use astral_core::support::generated_images;
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::host::{content, intents};
+use crate::runtime::{bitmaps, java};
 
 const PREFIX: &str = "astral:";
+const ANDROID_8: i32 = 26;
 
 fn text_list<'local>(env: &mut Env<'local>, values: &[String]) -> Result<JObject<'local>> {
     let list = env.new_object(
@@ -165,6 +168,7 @@ pub fn publish(env: &mut Env, listed: &str) -> Result<bool> {
     let Ok(Value::Array(listed)) = serde_json::from_str::<Value>(listed) else {
         return Ok(false);
     };
+
     let context = content::application(env)?;
     let manager = intents::system_service(env, &context, "shortcut")?;
 
@@ -211,6 +215,63 @@ pub fn publish(env: &mut Env, listed: &str) -> Result<bool> {
         jni::jni_str!("addDynamicShortcuts"),
         jni::jni_sig!("(Ljava/util/List;)Z"),
         &[JValue::Object(&shortcuts)],
+    )?
+    .z()
+}
+
+fn picture_icon<'local>(env: &mut Env<'local>, png: &[u8]) -> Result<Option<JObject<'local>>> {
+    let Some(bitmap) = bitmaps::decode_png(env, png)? else {
+        return Ok(None);
+    };
+
+    env.call_static_method(
+        jni::jni_str!("android/graphics/drawable/Icon"),
+        jni::jni_str!("createWithAdaptiveBitmap"),
+        jni::jni_sig!("(Landroid/graphics/Bitmap;)Landroid/graphics/drawable/Icon;"),
+        &[JValue::Object(&bitmap)],
+    )?
+    .l()
+    .map(Some)
+}
+
+fn can_pin(env: &mut Env, manager: &JObject) -> Result<bool> {
+    env.call_method(
+        manager,
+        jni::jni_str!("isRequestPinShortcutSupported"),
+        jni::jni_sig!("()Z"),
+        &[],
+    )?
+    .z()
+}
+
+pub fn pin(env: &mut Env, title: &str, url: &str, icon: &[u8]) -> Result<bool> {
+    if java::sdk_level(env)? < ANDROID_8 {
+        return Ok(false);
+    }
+
+    let context = content::application(env)?;
+    let manager = intents::system_service(env, &context, "shortcut")?;
+
+    if manager.is_null() || !can_pin(env, &manager)? {
+        return Ok(false);
+    }
+
+    let Some(picture) = picture_icon(env, icon)? else {
+        return Ok(false);
+    };
+
+    let package = intents::package_name(env, &context)?;
+    let details = json!({
+        "title": title,
+        "key": format!("home.{}", generated_images::name_of(icon)),
+        "url": url,
+    });
+    let built = shortcut(env, &context, &package, &picture, &details)?;
+    env.call_method(
+        &manager,
+        jni::jni_str!("requestPinShortcut"),
+        jni::jni_sig!("(Landroid/content/pm/ShortcutInfo;Landroid/content/IntentSender;)Z"),
+        &[JValue::Object(&built), JValue::Object(&JObject::null())],
     )?
     .z()
 }

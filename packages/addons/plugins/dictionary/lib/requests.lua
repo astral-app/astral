@@ -1,8 +1,6 @@
 local TIMEOUT_MS = 15000
 
-local fn encode(value)
-	return (tostring(value):gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
-end
+local encode = url.encode
 
 local fn json(url, callback)
 	astral.net.request({ url = url, headers = { accept = "application/json" }, timeout_ms = TIMEOUT_MS }, fn(response)

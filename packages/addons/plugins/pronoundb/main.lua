@@ -89,8 +89,10 @@ local fn load_profile(ids, done)
 	end)
 end
 
-local fn redraw()
-	astral.ui.refresh()
+local fn redraw(users)
+	for _, id in ipairs(users) do
+		astral.ui.refresh({ user = id })
+	end
 end
 
 local from_pronoundb = astral.cache.lookup({ load = load_pronoundb, ready = redraw, batch = BATCH, capacity = REMEMBERED })

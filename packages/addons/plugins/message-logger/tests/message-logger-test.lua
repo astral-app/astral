@@ -178,6 +178,7 @@ assert(transform({ { text = "second" } }, { message_id = "3" })[2].text == " cha
 values.editedText = nil
 local bulk = gateway({ type = astral.DispatchType.MessageDeleteBulk, data = { channel_id = "c", ids = { "2", "3" } } })
 assert(bulk.ids[1] == "2" and #bulk.ids == 1)
+assert(redraws[#redraws] == "3")
 assert(rows["1"].deleted and rows["1"].message.content == "hello")
 assert(transform({ { text = "x" } }, { message_id = "9" }) == nil)
 local dismiss = actions[1]

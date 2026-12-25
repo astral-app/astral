@@ -51,6 +51,7 @@ pub mod studio;
 pub mod test;
 pub mod toml_tables;
 pub mod ui_snapshots;
+pub mod vm_hosted;
 pub mod vm_io;
 pub mod vm_json;
 pub mod vm_modules;

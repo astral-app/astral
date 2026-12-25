@@ -360,7 +360,9 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		return nil
 	end
 	save(logged)
-	astral.ui.refresh()
+	for _, id in ipairs(logged) do
+		redraw(id)
+	end
 	if #kept == 0 then
 		return false
 	end
@@ -489,7 +491,7 @@ local fn clear_history(node)
 		drop_from_order(id)
 	end
 	save({ id })
-	astral.ui.refresh()
+	redraw(id)
 end
 
 local fn history_items(node)

@@ -42,3 +42,4 @@ pub mod status;
 pub mod strings;
 pub mod synced_settings;
 pub mod xxh64;
+mod zstd_blocks;

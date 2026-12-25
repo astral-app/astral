@@ -63,6 +63,13 @@ pub fn set_app_icon(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+pub fn add_home_icon(lua: &mut Lua) -> Outcome {
+    lua.require_internal("astral.client.add_home_icon")?;
+    lua.push_bool(platform_flag(Call::AddHomeIcon));
+
+    Ok(1)
+}
+
 pub fn set_cutout(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.client.set_cutout")?;
     let visible = lua.to_bool(1);

@@ -38,3 +38,6 @@ if state.supported and #state.icons > 0 then
 else
 	declare_unsupported()
 end
+
+local home_icon_subtitle = astral.platform == "ios" and t("HOME_ICON_IOS") or t("HOME_ICON_ANDROID")
+astral.settings.button("home_icon", t("HOME_ICON"), || -> astral.client.add_home_icon(), { subtitle = home_icon_subtitle, icon = "res://ic_mana_image" })

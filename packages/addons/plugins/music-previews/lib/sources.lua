@@ -21,9 +21,7 @@ local fn child(value, ...)
 	return current
 end
 
-local fn encode(value)
-	return (tostring(value):gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
-end
+local encode = url.encode
 
 local fn get(url, callback)
 	astral.net.request({ url = url, timeout_ms = TIMEOUT_MS }, fn(response)

@@ -14,6 +14,7 @@ use crate::permissions::{
     SEND_MESSAGES, VIEW_CHANNEL,
 };
 
+use crate::polls;
 use crate::settings;
 
 use crate::state::{
@@ -174,6 +175,8 @@ pub fn public(message: &Value) -> Value {
             fields.remove("by");
         }
     }
+
+    polls::without_voters(&mut message);
 
     message
 }
@@ -340,6 +343,18 @@ impl World {
                 Some(self.reaction(channel, id, emoji, rest, call.method == "PUT"))
             }
             ("DELETE", ["messages", id, "reactions"]) => Some(self.clear_reactions(channel, id)),
+            ("PUT", ["polls", id, "answers", "@me"]) => {
+                Some(self.vote_mine(channel, id, call.body))
+            }
+            ("GET", ["polls", id, "answers", answer]) => Some(self.poll_voters(
+                channel,
+                id,
+                answer,
+                call.query("after").unwrap_or_default(),
+                call.limit(),
+            )),
+            ("POST", ["polls", id, "expire"]) => Some(self.end_poll(channel, id)),
+            (method, ["call", rest @ ..]) => Some(self.call_route(channel, method, rest)),
             ("POST", ["typing"]) => Some(self.type_in(channel, &found)),
             ("POST", ["invites"]) => Some(self.invite(channel)),
             ("GET", ["messages", "search"]) => {
@@ -1287,23 +1302,22 @@ impl World {
         Ok(json!({ "settings": merged }))
     }
 
-    pub fn private_channel(&mut self, people: &[String]) -> Value {
-        let known = self
-            .private_channels()
+    pub fn direct_with(&self, person: &str) -> Option<&str> {
+        self.private_channels()
             .into_iter()
-            .filter(|_| people.len() == 1)
             .find(|channel| {
-                channel["recipient_ids"].as_array().is_some_and(|own| {
-                    own.len() == people.len()
-                        && people
-                            .iter()
-                            .all(|person| own.iter().any(|known| known == person))
-                })
+                channel["recipient_ids"]
+                    .as_array()
+                    .is_some_and(|own| own.len() == 1 && own[0] == person)
             })
-            .cloned();
+            .map(|channel| text(channel, "id"))
+    }
 
-        if let Some(known) = known {
-            return known;
+    pub fn private_channel(&mut self, people: &[String]) -> Value {
+        if let [person] = people
+            && let Some(known) = self.direct_with(person)
+        {
+            return self.channels[known].clone();
         }
 
         let id = self.fresh_id();

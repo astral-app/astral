@@ -98,8 +98,11 @@ astral.settings.on_change("friendRequests", astral.ui.refresh)
 astral.settings.on_change("messageRequests", astral.ui.refresh)
 
 astral.events.on(astral.Event.Gateway, fn(event)
+	local hidden = hidden_count()
 	track(event)
-	astral.ui.refresh()
+	if hidden_count() != hidden then
+		astral.ui.refresh()
+	end
 	return nil
 end, TRACKED_EVENTS)
 

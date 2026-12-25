@@ -38,18 +38,18 @@ fn incoming_frame<'local>(
         let Some(outgoing) = app::process_voice_gateway_message(&frame) else {
             return java::proceed(env, chain);
         };
+
         let outgoing = java::string(env, &outgoing)?;
 
         return reflection::proceed_replacing(env, chain, 1, &outgoing);
     }
 
-    let outgoing = processed_text(&frame);
-
-    let result = if outgoing == frame {
-        java::proceed(env, chain)?
-    } else {
-        let outgoing = java::string(env, &outgoing)?;
-        reflection::proceed_replacing(env, chain, 1, &outgoing)?
+    let result = match changed_text(&frame) {
+        None => java::proceed(env, chain)?,
+        Some(outgoing) => {
+            let outgoing = java::string(env, &outgoing)?;
+            reflection::proceed_replacing(env, chain, 1, &outgoing)?
+        }
     };
 
     let followed = after_message(env, &socket, method);
@@ -58,14 +58,14 @@ fn incoming_frame<'local>(
     Ok(result)
 }
 
-fn processed_text(frame: &str) -> String {
-    let outgoing = app::process_gateway_message(frame).unwrap_or_else(|| frame.to_owned());
+fn changed_text(frame: &str) -> Option<String> {
+    let processed = app::process_gateway_message(frame);
 
     if !app::staff_dev_tools_enabled() {
-        return outgoing;
+        return processed;
     }
 
-    app::with_staff_ready(&outgoing).unwrap_or(outgoing)
+    app::with_staff_ready(processed.as_deref().unwrap_or(frame)).or(processed)
 }
 
 fn drop_stream(env: &mut Env, listener: &JObject, socket: &JObject, error: &str) {
@@ -81,16 +81,29 @@ fn drop_stream(env: &mut Env, listener: &JObject, socket: &JObject, error: &str)
 fn decoded_frame(
     env: &mut Env,
     listener: &JObject,
-    message: &JObject,
+    frame: &[u8],
 ) -> Result<std::result::Result<String, String>> {
-    let frame = byte_string::bytes_of(env, message)?;
-    let decoded = with_stream(env, listener, |stream| stream.decode(&frame))?.map(|decoded| {
-        decoded
-            .map_err(|error| error.to_string())
-            .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()))
-    });
+    let decoded = with_stream(env, listener, |stream| stream.decode(frame))?;
 
-    Ok(decoded.unwrap_or_else(|| Err("no zstd stream".to_owned())))
+    Ok(decoded.map_or_else(
+        || Err("no zstd stream".to_owned()),
+        |decoded| decoded.map_err(|error| error.to_string()),
+    ))
+}
+
+/// The bytes Discord gets instead of `frame`, or `None` when it can have the message as it came.
+fn replaced_frame(
+    env: &mut Env,
+    listener: &JObject,
+    frame: &[u8],
+    text: &str,
+    changed: Option<&str>,
+) -> Result<Option<Vec<u8>>> {
+    with_stream(env, listener, |stream| {
+        let passes = changed.is_none() && stream.passes(frame);
+        (!passes).then(|| stream.write(changed.unwrap_or(text)))
+    })?
+    .ok_or_else(|| reflection::missing("the gateway zstd stream"))
 }
 
 fn incoming_binary<'local>(
@@ -106,7 +119,9 @@ fn incoming_binary<'local>(
         return java::proceed(env, chain);
     }
 
-    let text = match decoded_frame(env, &listener, &message)? {
+    let received = byte_string::bytes_of(env, &message)?;
+
+    let text = match decoded_frame(env, &listener, &received)? {
         Ok(text) => text,
         Err(error) => {
             drop_stream(env, &listener, &socket, &error);
@@ -114,13 +129,17 @@ fn incoming_binary<'local>(
         }
     };
 
-    let outgoing = processed_text(&text);
+    let changed = changed_text(&text);
     let result = with_delivery(|| -> Result<JObject<'local>> {
-        let encoded = with_stream(env, &listener, |stream| stream.encode(outgoing.as_bytes()))?
-            .ok_or_else(|| reflection::missing("the gateway zstd stream"))?
-            .map_err(|error| reflection::missing(&format!("an encoded gateway frame: {error}")))?;
-        let frame = byte_string::from_bytes(env, &encoded)?;
-        let result = reflection::proceed_replacing(env, chain, 1, &frame)?;
+        let replaced = replaced_frame(env, &listener, &received, &text, changed.as_deref())?;
+
+        let result = match replaced {
+            None => java::proceed(env, chain)?,
+            Some(bytes) => {
+                let frame = byte_string::from_bytes(env, &bytes)?;
+                reflection::proceed_replacing(env, chain, 1, &frame)?
+            }
+        };
 
         if let Some(current) = snapshot() {
             drain_queued(env, &current, method);

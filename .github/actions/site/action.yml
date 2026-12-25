@@ -127,6 +127,7 @@ runs:
         fi
         astral apt-repo site/repo
         astral stage --catalog site/catalog
+        astral site listings site/catalog/pages
     - name: Store the new pack pictures
       shell: bash
       env:

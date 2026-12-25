@@ -8,6 +8,8 @@ words_per_minute = 75
 tone = "cheerful and curious, writes short lowercase messages"
 interests = ["music", "song", "game", "cat"]
 emoji = ["😄", "🎉", "💜"]
+playing = ["Stardew Valley", "Unpacking"]
+listening = ["Spotify"]
 
 [personas.lines]
 opener = [
@@ -31,6 +33,7 @@ welcome = [
 	"oh a new face, hi {name}",
 	"welcome in {name}, make yourself at home",
 ]
+private = ["hey {name}, are you around", "i made you a playlist, want it", "guess what the cat did today"]
 
 [[personas]]
 name = "Dorian"
@@ -42,6 +45,8 @@ words_per_minute = 60
 tone = "calm and precise, writes full sentences"
 interests = ["code", "plugin", "bug", "theme", "lua"]
 emoji = ["👍", "👀"]
+playing = ["Factorio"]
+listening = ["Spotify"]
 
 [personas.lines]
 opener = [
@@ -70,6 +75,11 @@ welcome = [
 	"Welcome aboard, {name}.",
 	"Good to have you here, {name}.",
 ]
+private = [
+	"Do you have a minute later today?",
+	"I tried the thing you mentioned. It works.",
+	"Is your project coming along?",
+]
 
 [[personas]]
 name = "Mika"
@@ -81,6 +91,8 @@ words_per_minute = 95
 tone = "fast, playful and a little dramatic"
 interests = ["art", "draw", "color", "design", "theme"]
 emoji = ["🔥", "😭", "✨", "💀"]
+playing = ["Townscaper", "Animal Crossing"]
+listening = ["Spotify"]
 
 [personas.lines]
 opener = [
@@ -104,6 +116,7 @@ welcome = [
 	"{name} is here, everyone act normal",
 	"hi {name}!! pick a colour",
 ]
+private = ["can i show you a sketch", "which one looks better, blue or green", "hi {name}! what are you working on"]
 
 [[personas]]
 name = "Tobias"
@@ -115,6 +128,8 @@ words_per_minute = 45
 tone = "dry humour, few words"
 interests = ["coffee", "work", "train", "rain"]
 emoji = ["😂", "☕"]
+playing = ["Euro Truck Simulator 2"]
+listening = ["Spotify"]
 
 [personas.lines]
 opener = [
@@ -133,6 +148,7 @@ welcome = [
 	"Hello {name}. Sit anywhere.",
 	"Welcome {name}. No refunds.",
 ]
+private = ["Coffee tomorrow?", "The train is late again, entertain me.", "How was your day?"]
 
 [[personas]]
 name = "Suri"
@@ -144,6 +160,8 @@ words_per_minute = 70
 tone = "warm and helpful, asks follow-up questions"
 interests = ["help", "question", "learn", "book", "study"]
 emoji = ["❤️", "🙌", "👏"]
+playing = ["Baba Is You"]
+listening = ["Spotify"]
 
 [personas.lines]
 opener = [
@@ -172,6 +190,11 @@ welcome = [
 	"So glad you joined, {name}!",
 	"Welcome {name}! How did you find us?",
 ]
+private = [
+	"can i ask you something small?",
+	"i finished that book, it was so good",
+	"thank you again for the help yesterday",
+]
 
 [[personas]]
 name = "Rook"
@@ -183,6 +206,8 @@ words_per_minute = 85
 tone = "competitive gamer, casual slang"
 interests = ["game", "match", "rank", "stream", "play"]
 emoji = ["🎮", "🏆", "💪"]
+playing = ["Rocket League", "Hollow Knight"]
+listening = ["Spotify"]
 
 [personas.lines]
 opener = [
@@ -201,6 +226,7 @@ welcome = [
 	"welcome {name}, what do you main",
 	"ayy new player, hi {name}",
 ]
+private = ["one game later?", "you missed a great match", "queue with me tonight"]
 
 [[personas]]
 name = "Elowen"
@@ -212,6 +238,8 @@ words_per_minute = 65
 tone = "thoughtful, likes nature and photos"
 interests = ["photo", "garden", "walk", "bird", "tree", "weather"]
 emoji = ["🌿", "🌸", "😍"]
+playing = ["Alto's Odyssey"]
+listening = ["Spotify"]
 
 [personas.lines]
 opener = [
@@ -240,6 +268,11 @@ welcome = [
 	"Welcome {name}. Share a photo if you like.",
 	"Hi {name}, happy you are here.",
 ]
+private = [
+	"I saw a heron this morning and thought of you.",
+	"Do you want the photos from the walk?",
+	"How are your plants doing?",
+]
 
 [[personas]]
 name = "Quill"
@@ -251,6 +284,8 @@ words_per_minute = 110
 tone = "excitable about facts, types fast and makes typos"
 interests = ["space", "science", "fact", "movie", "history"]
 emoji = ["🤯", "🚀", "🤓"]
+playing = ["Kerbal Space Program"]
+listening = ["Spotify"]
 
 [personas.lines]
 opener = [
@@ -278,4 +313,9 @@ welcome = [
 	"hi {name}, you are just in time",
 	"welcome {name}, what are you curious about",
 	"{name}! welcome to the good channel",
+]
+private = [
+	"did you know a day on Venus is longer than its year",
+	"have you seen a good film lately",
+	"I have a fact for you, but only if you want it",
 ]

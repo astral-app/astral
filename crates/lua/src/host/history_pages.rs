@@ -25,6 +25,11 @@ fn open() -> MutexGuard<'static, BTreeMap<u64, Page>> {
     OPEN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether the answer to the request `id` belongs to a page that is still open.
+pub fn waits(id: u64) -> bool {
+    open().contains_key(&id)
+}
+
 fn fields(url: &str) -> impl Iterator<Item = (&str, &str)> {
     url.split_once('?')
         .map_or("", |(_, query)| query)

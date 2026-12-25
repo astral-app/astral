@@ -23,9 +23,11 @@ pub mod file_offer;
 pub mod fonts;
 pub mod forwarded_notifications;
 mod gateway_watchdog;
+pub mod glass;
 pub mod guest_event;
 pub mod guest_source;
 pub mod held_replies;
+pub mod home_icon;
 pub mod hook_cache;
 pub mod host;
 pub mod ipa_patches;
@@ -63,6 +65,7 @@ pub mod state;
 pub mod theme;
 pub mod theme_editor;
 mod theme_import;
+pub mod theme_picture;
 pub mod theme_prompt;
 pub mod theme_schedule;
 pub mod toast_style;
@@ -95,7 +98,7 @@ use crate::support::trace;
 use crate::wire::pages::AstralRowSpec;
 
 pub use self::host::{Bridge, set_bridge};
-pub use self::platform::picked_media_fetched;
+pub use self::platform::{picked_media_fetched, picked_video_found};
 pub use crate::lua::host::{debug_alt, inspector, sheet_text};
 
 const IDENTIFIER_CAPACITY: usize = 128;
@@ -1173,6 +1176,8 @@ pub fn complete_file_pick(
     error: Option<&str>,
 ) {
     if theme_import::finish(request, data, error)
+        || theme_picture::finish(request, data.ok_or(error.unwrap_or_default()))
+        || home_icon::finish(request, data.ok_or(error.unwrap_or_default()))
         || crate::settings::pages::addon_install::finish_pick(request, data, error)
     {
         return;
@@ -1626,7 +1631,11 @@ pub fn complete_platform_callback(request: u64, result: &Value) {
 }
 
 pub fn complete_capture(request: u64, outcome: Result<lua_host::capture::Captured, &str>) {
-    lua_host::capture::complete(request, outcome);
+    if !theme_picture::finish_capture(request, &outcome)
+        && !home_icon::finish_capture(request, &outcome)
+    {
+        lua_host::capture::complete(request, outcome);
+    }
 }
 
 pub fn motion_sample(sample: lua_host::motion::Sample) {

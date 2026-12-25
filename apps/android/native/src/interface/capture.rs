@@ -10,12 +10,14 @@ use jni::errors::Result;
 use jni::objects::{JByteArray, JObject, JValue};
 
 use crate::runtime::bridge::log;
+
 use crate::{
     host::content, host::intents, interface::dialogs, launch::activities, runtime::bitmaps,
     runtime::java,
 };
 
 pub const CAMERA_REQUEST: i32 = 0xA575;
+pub const LIBRARY_REQUEST: i32 = 0xA577;
 const PERMISSION_REQUEST: i32 = 0xA576;
 const RESULT_OK: i32 = -1;
 const GRANTED: i32 = 0;
@@ -36,6 +38,9 @@ const EXIF_UPSIDE_DOWN: i32 = 3;
 const EXIF_CLOCKWISE: i32 = 6;
 const EXIF_COUNTERCLOCKWISE: i32 = 8;
 const CAMERA_FACING: &str = "android.intent.extras.CAMERA_FACING";
+const SDK_13: i32 = 33;
+const ACTION_PICK_IMAGES: &str = "android.provider.action.PICK_IMAGES";
+const ANY_IMAGE: &str = "image/*";
 const ACTION_IMAGE_CAPTURE: &str = "android.media.action.IMAGE_CAPTURE";
 const EXTRA_OUTPUT: &str = "output";
 const CAMERA: &str = "android.permission.CAMERA";
@@ -45,6 +50,9 @@ enum Stage {
     Asking,
     Camera {
         uri: GlobalRef,
+        max_side: i32,
+    },
+    Library {
         max_side: i32,
     },
     Recording {
@@ -307,8 +315,106 @@ fn delete(env: &mut Env, resolver: &JObject, uri: &JObject) {
     });
 }
 
+fn library_intent<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
+    if java::sdk_level(env)? < SDK_13 {
+        return intents::openable_document(env, intents::ACTION_OPEN_DOCUMENT, ANY_IMAGE);
+    }
+
+    let intent = intents::new(env, ACTION_PICK_IMAGES)?;
+    let kind = env.new_string(ANY_IMAGE)?;
+    env.call_method(
+        &intent,
+        jni::jni_str!("setType"),
+        jni::jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
+        &[JValue::Object(&kind)],
+    )?;
+
+    Ok(intent)
+}
+
+pub fn pick_photo(env: &mut Env, request: u64, max_side: i64) -> Result<()> {
+    let max_side = i32::try_from(max_side).unwrap_or(i32::MAX);
+    java::on_main(env, move |env| {
+        let Some(activity) = activities::usable_main(env)? else {
+            fail(request, "unavailable");
+            return Ok(());
+        };
+
+        if current()
+            .as_ref()
+            .is_some_and(|capture| !matches!(capture.stage, Stage::Library { .. }))
+        {
+            std::thread::spawn(move || app::complete_capture(request, Err("busy")));
+            return Ok(());
+        }
+
+        *current() = Some(Capture {
+            request,
+            stage: Stage::Library { max_side },
+        });
+        let opened = library_intent(env)
+            .and_then(|intent| intents::start_for_result(env, &activity, &intent, LIBRARY_REQUEST));
+
+        if let Err(error) = opened {
+            let described = java::describe_failure(env, &error);
+            log(&format!("Failed to open the photo picker: {described}"));
+            fail(request, "unavailable");
+        }
+
+        Ok(())
+    })
+}
+
+pub fn library_result(env: &mut Env, activity: &JObject, picked: Option<&JObject>) -> Result<()> {
+    let taken = current().take_if(|capture| matches!(capture.stage, Stage::Library { .. }));
+
+    let Some(Capture {
+        request,
+        stage: Stage::Library { max_side },
+    }) = taken
+    else {
+        return Ok(());
+    };
+
+    let Some(uri) = picked else {
+        fail(request, "cancelled");
+        return Ok(());
+    };
+
+    let resolver = content::resolver(env, activity)?;
+    let resolver = java::keep(env, resolver)?;
+    let uri = java::keep(env, uri)?;
+    let vm = env.get_java_vm()?;
+
+    std::thread::spawn(move || {
+        let _ = java::attached(&vm, |env| {
+            let photo = java::attempt(env, |env| {
+                read_photo(env, resolver.as_obj(), uri.as_obj(), max_side)
+            })
+            .flatten();
+            deliver(request, photo.as_ref().ok_or("unavailable"));
+        });
+    });
+
+    Ok(())
+}
+
+fn deliver(request: u64, photo: core::result::Result<&Photo, &str>) {
+    app::complete_capture(
+        request,
+        photo.map(|photo| Captured {
+            data: &photo.data,
+            format: "jpg",
+            width: i64::from(photo.width),
+            height: i64::from(photo.height),
+            duration_ms: 0,
+        }),
+    );
+}
+
 pub fn camera_result(env: &mut Env, activity: &JObject, result: i32) -> Result<()> {
     let taken = current().take_if(|capture| matches!(capture.stage, Stage::Camera { .. }));
+
     let Some(Capture {
         request,
         stage: Stage::Camera { uri, max_side },
@@ -316,6 +422,7 @@ pub fn camera_result(env: &mut Env, activity: &JObject, result: i32) -> Result<(
     else {
         return Ok(());
     };
+
     let resolver = content::resolver(env, activity)?;
     let resolver = java::keep(env, resolver)?;
     let vm = env.get_java_vm()?;
@@ -331,20 +438,9 @@ pub fn camera_result(env: &mut Env, activity: &JObject, result: i32) -> Result<(
             } else {
                 Err("cancelled")
             };
+
             delete(env, resolver.as_obj(), uri.as_obj());
-            app::complete_capture(
-                request,
-                photo
-                    .as_ref()
-                    .map_err(|reason| *reason)
-                    .map(|photo| Captured {
-                        data: &photo.data,
-                        format: "jpg",
-                        width: i64::from(photo.width),
-                        height: i64::from(photo.height),
-                        duration_ms: 0,
-                    }),
-            );
+            deliver(request, photo.as_ref().map_err(|reason| *reason));
         });
     });
 
@@ -465,9 +561,11 @@ fn read_photo(
     let stream = open_stream(env, resolver, uri)?;
     let bytes = content::read_stream(env, &stream)?;
     let degrees = java::attempt(env, |env| turned_degrees(env, resolver, uri)).unwrap_or(0.0);
+
     let Some(bitmap) = bitmaps::decode_scaled(env, &bytes, max_side.saturating_mul(2))? else {
         return Ok(None);
     };
+
     let bitmap = upright(env, &bitmap, degrees, max_side)?;
     let (width, height) = sides(env, &bitmap)?;
     let output = env.new_object(
@@ -628,6 +726,7 @@ fn start_recording(env: &mut Env, activity: &JObject, request: u64, seconds: u64
             &[],
         )?
         .l()?;
+
     let stage = Stage::Recording {
         recorder: java::keep(env, recorder)?,
         dialog: java::keep(env, dialog)?,
@@ -635,6 +734,7 @@ fn start_recording(env: &mut Env, activity: &JObject, request: u64, seconds: u64
         started: Instant::now(),
         seconds,
     };
+
     *current() = Some(Capture { request, stage });
 
     tick(env, request)
@@ -655,6 +755,7 @@ fn tick(env: &mut Env, request: u64) -> Result<()> {
             }) if *held == request => Some((dialog.clone(), started.elapsed().as_secs(), *seconds)),
             _ => None,
         };
+
         let Some((dialog, elapsed, seconds)) = shown else {
             return Ok(());
         };
@@ -680,6 +781,7 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
     let Some(capture) = take(request) else {
         return;
     };
+
     let Stage::Recording {
         recorder,
         dialog,
@@ -690,6 +792,7 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
     else {
         return;
     };
+
     let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     let stopped = java::attempt(env, |env| {
         env.call_method(
@@ -720,6 +823,7 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
     std::thread::spawn(move || {
         let data = std::fs::read(&file);
         let _ = std::fs::remove_file(&file);
+
         let outcome = match &data {
             _ if !keep => Err("cancelled"),
             Ok(data) if stopped => Ok(Captured {
@@ -731,6 +835,7 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
             }),
             _ => Err("unavailable"),
         };
+
         app::complete_capture(request, outcome);
     });
 }

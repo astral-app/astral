@@ -278,17 +278,8 @@ astral.settings.notice("about", t("ABOUT_TITLE"), { subtitle = t("ABOUT") })
 
 -- Ban requests: hold, ask, release
 
-local fn url_encode(text)
-	return (text:gsub("[^%w%-%._~]", fn(char)
-		return string.format("%%%02X", char:byte())
-	end))
-end
-
-local fn url_decode(text)
-	return (text:gsub("%%(%x%x)", fn(hex)
-		return string.char(tonumber(hex, 16))
-	end))
-end
+local url_encode = url.encode
+local url_decode = url.decode
 
 local fn decode_body(body)
 	if type(body) ~= "string" or body == "" then

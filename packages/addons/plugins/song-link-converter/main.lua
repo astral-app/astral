@@ -52,9 +52,7 @@ local fn read_music_link(url)
 	return nil
 end
 
-local fn url_encode(text)
-	return (text:gsub("[^%w%-_%.~]", |character| -> string.format("%%%02X", character:byte())))
-end
+local url_encode = url.encode
 
 local fn unescape(text)
 	return (text:gsub("&amp;", "&"):gsub("&#x27;", "'"):gsub("&quot;", '"'))

@@ -97,14 +97,19 @@ impl Simulator {
         }));
     }
 
+    pub(crate) fn receive_speaking(&mut self, user: &str, is_speaking: bool) {
+        self.receive_voice(&json!({
+            "op": SPEAKING,
+            "d": { "user_id": user, "ssrc": ssrc_of(user), "speaking": i32::from(is_speaking) },
+        }));
+    }
+
     pub(crate) fn voice_frames(&mut self, command: &Value, user: &str) {
         match command["kind"].as_str() {
             Some("speak") => {
                 let speaking = command["speaking"].as_bool().unwrap_or_default();
-                self.receive_voice(&json!({
-                    "op": SPEAKING,
-                    "d": { "user_id": user, "ssrc": ssrc_of(user), "speaking": i32::from(speaking) },
-                }));
+                self.speak(user, speaking);
+                self.receive_speaking(user, speaking);
             }
             Some("voice")
                 if user == self.server.me

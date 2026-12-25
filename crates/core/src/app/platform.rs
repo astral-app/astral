@@ -73,6 +73,7 @@ enum Method {
     SilentMode,
     AppIcons,
     SetAppIcon,
+    AddHomeIcon,
     SetCutout,
     PickDate,
     EditMedia,
@@ -168,6 +169,7 @@ impl Method {
             "silentMode" => Method::SilentMode,
             "appIcons" => Method::AppIcons,
             "setAppIcon" => Method::SetAppIcon,
+            "addHomeIcon" => Method::AddHomeIcon,
             "setCutout" => Method::SetCutout,
             "pickDate" => Method::PickDate,
             "editMedia" => Method::EditMedia,
@@ -297,11 +299,21 @@ fn picked_video(slot: &str) -> Value {
         return value(Value::Null);
     };
 
-    optional_text(super::picked_media::video_url(index))
+    let url = super::picked_media::video_url(index, |url, source| {
+        host::request(Request::FindPickedVideo { url, source });
+    });
+
+    optional_text(url)
 }
 
 pub fn picked_media_fetched(entries: &str) {
     if super::picked_media::fetched(entries) {
+        refresh_decorations();
+    }
+}
+
+pub fn picked_video_found(url: &str, file: Option<&str>) {
+    if super::picked_media::found(url, file) {
         refresh_decorations();
     }
 }
@@ -777,6 +789,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::SetAppIcon => flag(&host::request(Request::SetAppIcon {
             name: arguments.text(0),
         })),
+        Method::AddHomeIcon => json!(super::home_icon::choose()),
         Method::SetCutout => flag(&host::request(Request::SetCutout {
             visible: arguments.flag(0),
         })),

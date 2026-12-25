@@ -30,6 +30,7 @@ const INTENTS: Record<string, string> = {
 	greeting: 'greet back',
 	thanks: 'thank someone who liked your message',
 	welcome: 'welcome someone who just joined',
+	private: 'write to a friend first, in a direct message',
 };
 
 /**
