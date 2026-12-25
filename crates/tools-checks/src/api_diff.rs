@@ -235,8 +235,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let head_permissions = repo::read(&repo::path(&[PERMISSIONS]))?;
     let base_sdk = Sdk::parse(&base_library);
     let breaks = api_breaks::breaks(
-        &base_sdk,
-        &Sdk::parse(&head_library),
+        &Sdk::parse(&api_breaks::without_other_names(&base_library)),
+        &Sdk::parse(&api_breaks::without_other_names(&head_library)),
         &base_permissions,
         &head_permissions,
     );

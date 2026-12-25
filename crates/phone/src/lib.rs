@@ -30,6 +30,7 @@ mod server_settings;
 mod session;
 pub mod silence;
 mod simulator;
+pub mod spoken;
 mod store;
 mod suggest;
 mod theme;

@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::routes::Motion;
 use crate::simulator::Frame;
+use crate::spoken::{Spoken, spoken};
 
 const IDENTIFIER: &str = "accessibilityId";
 const MOMENTS: usize = 300;
@@ -102,6 +103,7 @@ pub struct PastFrame {
     pub motion: Option<Motion>,
     pub taps: Vec<i32>,
     pub holds: Vec<i32>,
+    pub spoken: Spoken,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -498,9 +500,12 @@ impl Journal {
         let count = changed.len();
         changed.truncate(NAMED_CHANGES);
 
+        let tree = shot.node(shot.root);
+
         Some(Look {
             frame: PastFrame {
-                tree: shot.node(shot.root),
+                spoken: spoken(&tree, &[], &[]),
+                tree,
                 page: shot.page,
                 depth: shot.depth,
                 route: shot.route,

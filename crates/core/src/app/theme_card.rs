@@ -6,6 +6,7 @@ use crate::support::translations::tr;
 
 pub const WIDTH: f64 = 360.0;
 pub const HEIGHT: f64 = 640.0;
+const FOUND: u16 = 200;
 const FILE_NAME: &str = "astral-theme.png";
 const MAX_PICTURE: usize = 16 << 20;
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -371,7 +372,7 @@ pub fn add_from(url: &str) {
     crate::support::executor::spawn(move || {
         let (status, picture) = theme::fetch(&url);
 
-        if status == 200 && picture.len() <= MAX_PICTURE {
+        if status == FOUND && picture.len() <= MAX_PICTURE {
             offer(&picture);
         } else {
             host::toast(tr("ASTRAL_THEME_IMPORT_FAILED"), "");

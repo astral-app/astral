@@ -747,7 +747,9 @@ mod clip;
 #[cfg_attr(not(feature = "preview"), allow(dead_code))]
 mod held_request;
 
+mod keyboard;
 mod language_server;
+mod palette;
 
 #[cfg(feature = "preview")]
 mod phone;
@@ -759,4 +761,5 @@ mod qr;
 mod selector;
 mod tap_macro;
 mod text;
+mod theme;
 mod tools;
