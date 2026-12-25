@@ -33,7 +33,7 @@ struct PendingLink {
     discord: DiscordTokens,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Link {
     discord_id: String,
     github_login: String,
@@ -609,13 +609,7 @@ async fn link_github(
         discord: pending.discord,
     };
 
-    store
-        .put(
-            &format!("link:{}", link.discord_id),
-            serde_json::to_string(&link)?,
-        )?
-        .execute()
-        .await?;
+    save_link(store, &format!("link:{}", link.discord_id), &link).await?;
 
     Ok((login, found))
 }
@@ -674,12 +668,34 @@ async fn register_metadata(env: &Env) -> Result<()> {
     Ok(())
 }
 
+async fn save_link(store: &KvStore, key: &str, link: &Link) -> Result<()> {
+    store
+        .put(key, serde_json::to_string(link)?)?
+        .execute()
+        .await?;
+
+    Ok(())
+}
+
+async fn with_fresh_tokens(env: &Env, store: &KvStore, key: &str, link: Link) -> Result<Link> {
+    let discord = fresh_discord_tokens(env, link.discord.clone()).await?;
+
+    if discord == link.discord {
+        return Ok(link);
+    }
+
+    let renewed = Link { discord, ..link };
+    save_link(store, key, &renewed).await?;
+
+    Ok(renewed)
+}
+
 async fn refresh_link(env: &Env, store: &KvStore, key: &str) -> Result<()> {
     let Some(link) = store.get(key).json::<Link>().await? else {
         return Ok(());
     };
 
-    let discord = fresh_discord_tokens(env, link.discord.clone()).await?;
+    let link = with_fresh_tokens(env, store, key, link).await?;
     let helped = crate::support_scan::helped_threads(store, &link.discord_id).await;
     let sponsored = crate::badges::earned(store, &link.discord_id).await.sponsor;
     let hours = crate::usage::hours(env, &link.discord_id).await;
@@ -691,20 +707,8 @@ async fn refresh_link(env: &Env, store: &KvStore, key: &str) -> Result<()> {
         hours,
     )
     .await?;
-    push_role_connection(env, &discord, &link.github_login, found).await?;
-    crate::badges::remember(store, &link.discord_id, found).await?;
-
-    if discord == link.discord {
-        return Ok(());
-    }
-
-    let refreshed = Link { discord, ..link };
-    store
-        .put(key, serde_json::to_string(&refreshed)?)?
-        .execute()
-        .await?;
-
-    Ok(())
+    push_role_connection(env, &link.discord, &link.github_login, found).await?;
+    crate::badges::remember(store, &link.discord_id, found).await
 }
 
 pub(crate) async fn refresh_account(env: &Env, discord_id: &str) -> Result<()> {
