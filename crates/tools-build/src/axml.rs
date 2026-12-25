@@ -9,30 +9,30 @@ const ELEMENT_HEADER: usize = 16;
 const ELEMENT_BODY: usize = 20;
 const STRING_TYPE: u8 = 0x03;
 
-fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
+pub(crate) fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
     bytes
         .get(at..at + 2)
         .map(|slice| u16::from_le_bytes([slice[0], slice[1]]))
         .ok_or_else(|| format!("manifest ends before byte {at}"))
 }
 
-fn u32_at(bytes: &[u8], at: usize) -> Result<u32, String> {
+pub(crate) fn u32_at(bytes: &[u8], at: usize) -> Result<u32, String> {
     bytes
         .get(at..at + 4)
         .map(|slice| u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
         .ok_or_else(|| format!("manifest ends before byte {at}"))
 }
 
-fn put_u16(bytes: &mut [u8], at: usize, value: u16) {
+pub(crate) fn put_u16(bytes: &mut [u8], at: usize, value: u16) {
     bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
 }
 
-fn put_u32(bytes: &mut [u8], at: usize, value: u32) {
+pub(crate) fn put_u32(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
 
-struct Pool {
-    strings: Vec<String>,
+pub(crate) struct Pool {
+    pub(crate) strings: Vec<String>,
 }
 
 fn utf8_length(bytes: &[u8], at: usize) -> (usize, usize) {
@@ -107,7 +107,7 @@ pub fn encode_string(text: &str, utf8: bool) -> Vec<u8> {
     encoded
 }
 
-fn read_pool(chunk: &[u8]) -> Result<Pool, String> {
+pub(crate) fn read_pool(chunk: &[u8]) -> Result<Pool, String> {
     let header = usize::from(u16_at(chunk, 2)?);
     let count = u32_at(chunk, 8)? as usize;
     let utf8 = u32_at(chunk, 16)? & UTF8_FLAG != 0;
@@ -125,7 +125,7 @@ fn read_pool(chunk: &[u8]) -> Result<Pool, String> {
     Ok(Pool { strings })
 }
 
-fn append_string(chunk: &[u8], text: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn append_string(chunk: &[u8], text: &str) -> Result<Vec<u8>, String> {
     let header = usize::from(u16_at(chunk, 2)?);
     let size = u32_at(chunk, 4)? as usize;
     let count = u32_at(chunk, 8)? as usize;
@@ -366,6 +366,7 @@ pub fn add_scheme_filter(
 }
 
 const INT_TYPE: u8 = 0x10;
+const ICON_ATTRIBUTES: [&str; 2] = ["icon", "roundIcon"];
 
 struct Parsed<'a> {
     pool_chunk: &'a [u8],
@@ -505,6 +506,69 @@ pub fn add_meta_data(manifest: &[u8], name: &str, value: &str) -> Result<Vec<u8>
     body.splice(insert_at..insert_at, element);
 
     Ok(assemble(manifest, &pool_chunk, &body))
+}
+
+fn launcher_alias(elements: &[Element]) -> Option<(usize, usize)> {
+    elements
+        .iter()
+        .enumerate()
+        .filter(|(_, element)| {
+            element.kind == START_ELEMENT
+                && element.name == "activity-alias"
+                && ["name", "enabled", "icon", "targetActivity"]
+                    .iter()
+                    .all(|attribute| attribute_offset(element, attribute).is_some())
+        })
+        .filter_map(|(start, _)| Some((start, subtree_end(elements, start)?)))
+        .find(|(start, end)| {
+            elements[*start..=*end]
+                .iter()
+                .any(|element| value(element, "name") == Some("android.intent.category.LAUNCHER"))
+        })
+}
+
+pub fn add_launcher_aliases(
+    manifest: &[u8],
+    aliases: &[(&str, u32)],
+) -> Result<Option<Vec<u8>>, String> {
+    let parsed = parse(manifest)?;
+
+    let Some((first, last)) = launcher_alias(&parsed.elements) else {
+        return Ok(None);
+    };
+
+    let template = &parsed.elements[first];
+    let (start, end) = (template.start, parsed.elements[last].end);
+    let mut pool_chunk = parsed.pool_chunk.to_vec();
+    let mut added = Vec::new();
+
+    for (index, (name, icon)) in aliases.iter().enumerate() {
+        pool_chunk = append_string(&pool_chunk, name)?;
+        let mut alias = manifest[start..end].to_vec();
+
+        let mut attribute = |name: &str, change: &dyn Fn(&mut [u8])| {
+            if let Some(offset) = attribute_offset(template, name) {
+                change(&mut alias[offset - start..offset - start + ATTRIBUTE_SIZE]);
+            }
+        };
+
+        attribute("name", &|bytes| {
+            set_string_value(bytes, (parsed.pool.strings.len() + index) as u32);
+        });
+        attribute("enabled", &|bytes| put_u32(bytes, 16, 0));
+
+        for name in ICON_ATTRIBUTES {
+            attribute(name, &|bytes| put_u32(bytes, 16, *icon));
+        }
+
+        added.extend(alias);
+    }
+
+    let insert_at = end - parsed.body_start;
+    let mut body = manifest[parsed.body_start..].to_vec();
+    body.splice(insert_at..insert_at, added);
+
+    Ok(Some(assemble(manifest, &pool_chunk, &body)))
 }
 
 pub fn attribute_values(
