@@ -10,6 +10,7 @@ use astral_wire::loops;
 use astral_wire::out::{AstralWireBuffer, Out};
 use astral_wire::properties::{NAMES, current, resolve_names};
 use astral_wire::rewrite::astral_wire_buffer_free;
+use astral_wire::shader::Painting;
 use astral_wire::springs;
 
 use astral_wire::tween::{
@@ -98,6 +99,10 @@ impl Phone {
 }
 
 fn name_properties() {
+    name_properties_and(&[]);
+}
+
+fn name_properties_and(more: &[&str]) {
     let mut names: Vec<Option<String>> = vec![None; usize::from(WORKLET) + 1];
 
     for (index, name) in NAMES.iter().enumerate() {
@@ -105,6 +110,7 @@ fn name_properties() {
     }
 
     names[usize::from(WORKLET)] = Some("worklet".to_owned());
+    names.extend(more.iter().map(|name| Some((*name).to_owned())));
     resolve_names(&names);
 }
 
@@ -289,14 +295,7 @@ fn moving() -> i32 {
 #[test]
 fn a_living_background_moves_only_while_its_chat_exists() {
     let _phone = Phone::with_engine();
-    let mut names: Vec<Option<String>> = vec![None; usize::from(WORKLET) + 2];
-
-    for (index, name) in NAMES.iter().enumerate() {
-        names[usize::from(current().get(index).unwrap())] = Some((*name).to_owned());
-    }
-
-    names[usize::from(WORKLET) + 1] = Some("clip".to_owned());
-    resolve_names(&names);
+    name_properties_and(&["clip"]);
     let before = moving();
 
     let layer = |name: &str| LivingLayer {
@@ -304,7 +303,7 @@ fn a_living_background_moves_only_while_its_chat_exists() {
         motion: drifting(),
     };
 
-    set_living(vec![layer("one"), layer("two")], 0.5);
+    set_living(vec![layer("one"), layer("two")], None, 0.5);
 
     let shown = observed(&chat(500));
     let text = String::from_utf8_lossy(&shown).into_owned();
@@ -320,7 +319,7 @@ fn a_living_background_moves_only_while_its_chat_exists() {
 
     observed(&chat(600));
     assert_eq!(moving(), before + 2);
-    set_living(Vec::new(), 1.0);
+    set_living(Vec::new(), None, 1.0);
     assert_eq!(moving(), before);
 
     let mut buffer = AstralWireBuffer {
@@ -331,4 +330,51 @@ fn a_living_background_moves_only_while_its_chat_exists() {
     assert_ne!(unsafe { astral_wire_refresh_backdrop(&mut buffer) }, 0);
     unsafe { astral_wire_buffer_free(&mut buffer) };
     assert_eq!(unsafe { astral_wire_refresh_backdrop(&mut buffer) }, 0);
+}
+
+fn stripes() -> Painting {
+    Painting {
+        source: "the shader".to_owned(),
+        inputs: vec![0.0, 1.0],
+        speed: 1.0,
+    }
+}
+
+#[test]
+fn a_shader_is_drawn_thirty_times_a_second_until_the_phone_is_left_alone() {
+    let mut phone = Phone::with_engine();
+    name_properties_and(&["clip", "shaderSource", "uniforms"]);
+    set_living(Vec::new(), Some(stripes()), 1.0);
+    let shown = String::from_utf8_lossy(&observed(&chat(700))).into_owned();
+    assert!(shown.contains("shader") && shown.contains("the shader"));
+
+    loops::note_touch();
+    assert!((200..=301).contains(&phone.updates_in(TEN_SECONDS)));
+    loops::set_saving(true);
+    assert_eq!(phone.updates_in(TEN_SECONDS), 0);
+    loops::set_saving(false);
+    loops::set_hidden(true);
+    assert_eq!(phone.updates_in(TEN_SECONDS), 0);
+    loops::set_hidden(false);
+    phone.updates_in(3.0 * TEN_SECONDS);
+    assert_eq!(phone.updates_in(TEN_SECONDS), 0);
+    loops::note_touch();
+    assert!(phone.updates_in(TEN_SECONDS) > 200);
+
+    set_living(Vec::new(), None, 1.0);
+    assert_eq!(phone.updates_in(TEN_SECONDS), 0);
+}
+
+#[test]
+fn a_discord_without_shaders_shows_the_pictures_instead() {
+    let _phone = Phone::with_engine();
+    name_properties_and(&["clip"]);
+    let picture = LivingLayer {
+        picture: "res://one".to_owned(),
+        motion: drifting(),
+    };
+    set_living(vec![picture], Some(stripes()), 1.0);
+    let shown = String::from_utf8_lossy(&observed(&chat(800))).into_owned();
+    assert!(shown.contains("res://one") && !shown.contains("the shader"));
+    set_living(Vec::new(), None, 1.0);
 }

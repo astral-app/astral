@@ -36,6 +36,16 @@ fn quoted(text: &str) -> String {
     Value::String(text.to_owned()).to_string()
 }
 
+/// Text of several lines as TOML's literal block, when it holds nothing such a block cannot.
+fn many_lines(text: &str) -> Option<String> {
+    let plain = text
+        .chars()
+        .all(|letter| matches!(letter, '\n' | '\t') || !letter.is_control());
+
+    (text.contains('\n') && plain && !text.contains("'''") && !text.ends_with('\''))
+        .then(|| format!("'''\n{text}'''"))
+}
+
 fn format_key(key: &str) -> String {
     if bare_key(key) {
         key.to_owned()
@@ -106,7 +116,11 @@ fn write_table(lines: &mut Vec<String>, table: &Map<String, Value>, path: &[&str
     }
 
     for (key, value) in scalars {
-        lines.push(format!("{} = {}", format_key(key), format_value(value)));
+        let shown = value
+            .as_str()
+            .and_then(many_lines)
+            .unwrap_or_else(|| format_value(value));
+        lines.push(format!("{} = {shown}", format_key(key)));
     }
 
     for (key, value) in table {

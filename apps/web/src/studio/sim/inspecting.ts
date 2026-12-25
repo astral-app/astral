@@ -2,7 +2,7 @@ import { createSignal } from 'solid-js';
 
 const [inspecting, setInspecting] = createSignal(false);
 const [arranging, setArranging] = createSignal(false);
-const [restyling, setRestyling] = createSignal(false);
+const [restyling, setRestyling] = createSignal(false, { ownedWrite: true });
 const [pickingColours, setPickingColours] = createSignal(false);
 
 export {

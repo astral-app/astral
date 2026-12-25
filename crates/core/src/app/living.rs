@@ -2,9 +2,11 @@ use serde_json::{Value, json};
 
 use super::theme::{colors, number};
 use super::theme_editor::{Field, Kind};
+use crate::render::shader;
 use crate::support::generated_images;
 use crate::wire::backdrop::{LivingLayer, set_living};
 use crate::wire::insert::InsertMotion;
+use crate::wire::shader::Painting;
 
 const WIDTH: u32 = 360;
 const HEIGHT: u32 = 640;
@@ -166,10 +168,42 @@ pub fn layers(style: &Value) -> Vec<LivingLayer> {
         .unwrap_or_default()
 }
 
+/// The shader a compiled theme brings, or why it cannot be drawn.
+pub fn painting(style: &Value) -> Option<Result<Painting, String>> {
+    let living = &style["living"];
+    let paint = living["shader"]
+        .as_str()
+        .filter(|paint| !paint.is_empty())?;
+    let mut colors = colors(living, "colors");
+
+    if colors.is_empty() {
+        colors.extend(SCENES[0].colors);
+    }
+
+    let speed = within(number(living, "speed"), 1.0, MIN_SPEED, MAX_SPEED);
+
+    Some(shader::compiled(paint).map(|source| Painting {
+        source,
+        inputs: shader::inputs(&colors, speed),
+        speed,
+    }))
+}
+
 pub(super) fn apply(style: &Value) {
     let opacity = number(&style["living"], "opacity");
+    let painting = painting(style).and_then(|painting| {
+        painting
+            .map_err(|reason| {
+                super::host::log(&format!("Failed to compile the theme's shader: {reason}"));
+            })
+            .ok()
+    });
 
-    set_living(layers(style), within(opacity, DEFAULT_OPACITY, 0.0, 1.0));
+    set_living(
+        layers(style),
+        painting,
+        within(opacity, DEFAULT_OPACITY, 0.0, 1.0),
+    );
 }
 
 pub fn chosen(theme: &Value) -> &str {

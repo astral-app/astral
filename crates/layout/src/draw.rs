@@ -415,11 +415,11 @@ fn gradient(props: &Map<String, Value>, opacity: f32) -> Option<Gradient> {
 }
 
 fn is_media(tree: &Tree) -> bool {
-    matches!(tree.kind.as_str(), "lottie" | "rive" | "player")
+    matches!(tree.kind.as_str(), "lottie" | "rive" | "player" | "shader")
 }
 
 fn window(tree: &Tree, space: &Space, scroller: Option<usize>) -> Option<Shape> {
-    (tree.kind == "player").then(|| Shape {
+    matches!(tree.kind.as_str(), "player" | "shader").then(|| Shape {
         radii: radii(&tree.props, space.scale),
         rotation: space.rotation,
         hole: true,

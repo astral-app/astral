@@ -25,6 +25,7 @@ import { LogLines } from './log-lines';
 import { WorldPanel } from './world-panel';
 import { ElementsPanel } from './elements/elements-panel';
 import { SdkText, sdkLinkIn } from './sdk-text';
+import { shaderProblem } from './sim/shader-problem';
 
 type Tab = { tab: ConsoleTab; label: string };
 
@@ -164,6 +165,9 @@ export function Console(props: ConsoleProps) {
 						<SdkText text={error()} />
 					</div>
 				)}
+			</Show>
+			<Show when={shaderProblem()}>
+				{(problem) => <div class='error-banner'>The theme's shader, {problem()}</div>}
 			</Show>
 			<Show when={props.session.deviceNotice}>
 				{(notice) => (

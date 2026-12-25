@@ -611,6 +611,7 @@ pub fn wait_ms(now: f64) -> Option<f64> {
     tweens
         .iter()
         .filter_map(|tween| tween.wait_ms(now))
+        .chain(super::shader::wait_ms(now))
         .reduce(f64::min)
 }
 
@@ -628,11 +629,9 @@ pub unsafe fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -
         return 0;
     };
 
-    if tweens.is_empty() {
-        return 0;
-    }
-
     let mut out = Out::batch();
+    super::shader::put_frames(&mut out, now);
+
     tweens.retain_mut(|tween| {
         let started = *tween.started.get_or_insert(now);
 

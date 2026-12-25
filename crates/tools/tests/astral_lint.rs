@@ -161,3 +161,15 @@ fn lint_flags_literal_arguments_of_the_wrong_kind() {
         ]
     );
 }
+
+#[test]
+fn toml_keeps_text_of_several_lines_readable() {
+    let theme = serde_json::json!({ "living": { "shader": "fn paint() {\n\treturn;\n}\n" } });
+    let text = stringify(&theme);
+
+    assert_eq!(
+        text,
+        "[living]\nshader = '''\nfn paint() {\n\treturn;\n}\n'''\n"
+    );
+    assert_eq!(parse(&text).expect("the same theme"), theme);
+}

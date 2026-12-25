@@ -74,6 +74,18 @@
 	object-fit: cover;
 }
 
+.phoenix-shader {
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.phoenix-shader > canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
 .phoenix-text {
 	white-space: pre-wrap;
 }
@@ -329,10 +341,14 @@ textarea.phoenix-input {
 	overflow: hidden;
 }
 
-.phoenix-gpu-video {
+.phoenix-gpu-video,
+.phoenix-gpu-videos > .phoenix-shader {
 	position: absolute;
 	left: 0;
 	top: 0;
+}
+
+.phoenix-gpu-video {
 	object-fit: cover;
 	background: #111214;
 }
