@@ -4,16 +4,69 @@ import type { AddonFile } from '~/studio/workspace/addon-files';
 
 import { packedFile, type PackedFile } from './icon-pack';
 
-/** The weights a font pack can replace. */
+/** The faces a font pack can bring, in the groups the builder shows them in. */
 export const FONT_FACES = [
-	{ face: 'normal', label: 'Regular', weight: 400 },
-	{ face: 'medium', label: 'Medium', weight: 500 },
-	{ face: 'semibold', label: 'Semibold', weight: 600 },
-	{ face: 'bold', label: 'Bold', weight: 700 },
-	{ face: 'extrabold', label: 'Extra bold', weight: 800 },
+	{ face: 'normal', label: 'Regular', weight: 400, group: 'text', italic: false },
+	{ face: 'medium', label: 'Medium', weight: 500, group: 'text', italic: false },
+	{ face: 'semibold', label: 'Semibold', weight: 600, group: 'text', italic: false },
+	{ face: 'bold', label: 'Bold', weight: 700, group: 'text', italic: false },
+	{ face: 'extrabold', label: 'Extra bold', weight: 800, group: 'text', italic: false },
+	{ face: 'normal_italic', label: 'Italic', weight: 400, group: 'italic', italic: true },
+	{ face: 'medium_italic', label: 'Medium italic', weight: 500, group: 'italic', italic: true },
+	{
+		face: 'semibold_italic',
+		label: 'Semibold italic',
+		weight: 600,
+		group: 'italic',
+		italic: true,
+	},
+	{ face: 'bold_italic', label: 'Bold italic', weight: 700, group: 'italic', italic: true },
+	{
+		face: 'extrabold_italic',
+		label: 'Extra bold italic',
+		weight: 800,
+		group: 'italic',
+		italic: true,
+	},
+	{ face: 'code', label: 'Code', weight: 400, group: 'code', italic: false },
+	{ face: 'code_semibold', label: 'Code semibold', weight: 600, group: 'code', italic: false },
+	{ face: 'code_bold', label: 'Code bold', weight: 700, group: 'code', italic: false },
+	{ face: 'heading', label: 'Heading', weight: 800, group: 'heading', italic: false },
+	{
+		face: 'heading_italic',
+		label: 'Heading italic',
+		weight: 800,
+		group: 'heading',
+		italic: true,
+	},
+] as const;
+
+/** The builder's sections, in order. */
+export const FACE_GROUPS = [
+	{
+		group: 'text',
+		title: 'Faces',
+		help: "Name an iOS font or upload a .ttf or .otf. Empty weights keep Discord's.",
+	},
+	{
+		group: 'italic',
+		title: 'Italics',
+		help: 'Real italics for leaning text. Without them it uses the upright faces.',
+	},
+	{
+		group: 'code',
+		title: 'Code',
+		help: 'For code blocks and inline code. Pick a font whose letters are all equally wide.',
+	},
+	{
+		group: 'heading',
+		title: 'Headings',
+		help: "For Discord's big display titles.",
+	},
 ] as const;
 
 export type FaceName = (typeof FONT_FACES)[number]['face'];
+export type FaceGroup = (typeof FONT_FACES)[number]['group'];
 export type FontFile = PackedFile & { name: string };
 export type Face = { name: string; file: FontFile | null };
 export type FontPack = {
@@ -34,6 +87,8 @@ export const SYSTEM_FONTS = [
 	'AvenirNext-DemiBold',
 	'AvenirNext-Bold',
 	'AvenirNext-Heavy',
+	'AvenirNext-Italic',
+	'AvenirNext-BoldItalic',
 	'HelveticaNeue',
 	'HelveticaNeue-Medium',
 	'HelveticaNeue-Bold',
@@ -43,6 +98,8 @@ export const SYSTEM_FONTS = [
 	'Georgia-Bold',
 	'Menlo-Regular',
 	'Menlo-Bold',
+	'CourierNewPSMT',
+	'CourierNewPS-BoldMT',
 	'Optima-Regular',
 	'Optima-Bold',
 	'GillSans',
@@ -62,7 +119,16 @@ export const SYSTEM_FONTS = [
 export const PREVIEW_FAMILY = 'astral-font-pack';
 
 /**
- * A font pack that replaces no weight.
+ * The font family one group of faces is previewed under, apart from the others so code never draws in the text font.
+ * @param group The group.
+ * @returns The CSS family name.
+ */
+export function previewFamily(group: FaceGroup): string {
+	return group === 'code' || group === 'heading' ? `${PREVIEW_FAMILY}-${group}` : PREVIEW_FAMILY;
+}
+
+/**
+ * A font pack that replaces no face.
  * @returns A fresh default pack.
  */
 export function emptyFontPack(): FontPack {
@@ -110,8 +176,8 @@ function extensionOf(name: string): string {
 }
 
 /**
- * The name an uploaded font gets in the pack, after the weight it draws.
- * @param face The weight.
+ * The name an uploaded font gets in the pack, after the face it draws.
+ * @param face The face.
  * @param upload The picked file's name.
  * @returns The file name.
  */
@@ -196,31 +262,31 @@ function faceSource(face: Face): string | undefined {
 	return undefined;
 }
 
-export type PackFace = { weight: number; source: string };
+export type PackFace = { family: string; weight: number; italic: boolean; source: string };
 
 /**
- * Each weight the pack replaces, with the CSS source of its face.
+ * Each face the pack replaces, with the CSS source of its font.
  * @param pack The font pack.
- * @returns The set weights, empty when the pack replaces none.
+ * @returns The set faces, empty when the pack replaces none.
  */
 export function packFaces(pack: FontPack): PackFace[] {
-	return FONT_FACES.flatMap(({ face, weight }) => {
+	return FONT_FACES.flatMap(({ face, weight, group, italic }) => {
 		const source = faceSource(pack.faces[face]);
 
-		return source ? [{ weight, source }] : [];
+		return source ? [{ family: previewFamily(group), weight, italic, source }] : [];
 	});
 }
 
 /**
  * The @font-face rules that preview the pack on the phone.
  * @param pack The font pack.
- * @returns CSS text, empty when no weight is set.
+ * @returns CSS text, empty when no face is set.
  */
 export function fontFaceRules(pack: FontPack): string {
 	return packFaces(pack)
 		.map(
-			({ weight, source }) =>
-				`@font-face { font-family: "${PREVIEW_FAMILY}"; font-weight: ${weight}; src: ${source}; }`,
+			({ family, weight, italic, source }) =>
+				`@font-face { font-family: "${family}"; font-weight: ${weight}; font-style: ${italic ? 'italic' : 'normal'}; src: ${source}; }`,
 		)
 		.join('\n');
 }
