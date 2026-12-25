@@ -31,7 +31,6 @@ use theme_merge::{agreed_themes, plan_themes};
 use crate::support::translations::{tr, tr_with};
 
 pub const BUCKET: &str = "astral::sync";
-pub const CONFIRM: u64 = crate::app::recovery::PROMPT - 4;
 const STORAGE_OFF: &str = "storageOff";
 const STORAGE_REMOVED: &str = "storageRemoved";
 const STORAGE_SKIPPED: &str = "storageSkipped";
@@ -403,10 +402,10 @@ fn attempt(request: Request) -> Result<(), ApiError> {
         planned.actions.extend(themes.actions.iter().cloned());
     }
 
-    let installed_synced = planned.actions.iter().any(|action| {
-        matches!(action, Action::Install { install, .. }
-            if stores.as_ref().is_some_and(|stores| stores.stores.contains_key(&install.id)))
-    });
+    let installs = planned
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::Install { .. }));
     APPLYING.store(true, Ordering::Release);
     let failed = device::apply(&planned.actions);
     APPLYING.store(false, Ordering::Release);
@@ -445,7 +444,7 @@ fn attempt(request: Request) -> Result<(), ApiError> {
 
     forget_removed_addons(&uninstalled, &agreed);
 
-    if installed_synced && failed.is_empty() {
+    if installs && failed.is_empty() {
         RERUN.store(true, Ordering::Release);
     }
 
@@ -690,25 +689,11 @@ pub enum Pending {
     DeleteAccount,
 }
 
-static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
-
 pub fn ask(pending: Pending, spec: &Value) {
-    *PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(pending);
-    crate::app::confirm(CONFIRM, &spec.to_string());
+    crate::app::questions::ask_to(spec, move || carry_out(pending));
 }
 
-pub fn answered(accepted: bool) {
-    let pending = PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take();
-
-    let Some(pending) = pending.filter(|_| accepted) else {
-        return;
-    };
-
+fn carry_out(pending: Pending) {
     match pending {
         Pending::Upload => now_in_background(Some(Strategy::Push)),
         Pending::Download => now_in_background(Some(Strategy::Pull)),

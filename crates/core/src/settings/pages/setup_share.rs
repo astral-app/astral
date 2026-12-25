@@ -39,7 +39,7 @@ const COMPACT_KINDS: [(&str, &str); 6] = [
     ("s", "sound-pack"),
 ];
 
-const LISTED_KINDS: [(&str, &str); 6] = [
+pub(super) const LISTED_KINDS: [(&str, &str); 6] = [
     ("theme", "themes"),
     ("icon-pack", "iconPacks"),
     ("emoji-pack", "emojiPacks"),

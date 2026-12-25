@@ -21,6 +21,7 @@ pub mod signatures;
 pub mod signers;
 pub mod sigstore;
 pub mod source_edit;
+pub mod source_health;
 pub mod store;
 pub mod themes;
 

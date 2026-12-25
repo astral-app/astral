@@ -4,9 +4,9 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use astral_core::plugins::marketplace::{
-    astral_marketplace_catalog, astral_marketplace_configure, astral_marketplace_install,
-    astral_marketplace_install_status, astral_marketplace_refresh, astral_marketplace_state,
-    astral_marketplace_stop_list_reason, catalog_sequence,
+    InstallStatus, astral_marketplace_catalog, astral_marketplace_configure,
+    astral_marketplace_install, astral_marketplace_refresh, astral_marketplace_state,
+    astral_marketplace_stop_list_reason, catalog_sequence, install_status, when_installed,
 };
 
 use astral_core::plugins::signers;
@@ -95,6 +95,18 @@ fn wait_for(condition: impl Fn() -> bool) {
     }
 
     panic!("timed out");
+}
+
+fn end_of(identifier: &str) -> Option<String> {
+    let (sender, receiver) = channel();
+    when_installed(
+        identifier,
+        Box::new(move |failure| {
+            let _ = sender.send(failure);
+        }),
+    );
+
+    receiver.recv_timeout(Duration::from_secs(10)).unwrap()
 }
 
 #[test]
@@ -282,8 +294,11 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             .join("plugins/.astral.fix-gif-download.installing")
             .exists()
     );
-    let status = unsafe { astral_marketplace_install_status("mana".as_ptr().cast(), 4) };
-    assert!(take(status).is_none());
+    wait_for(|| {
+        ["mana", "fluent", "astral.fix-gif-download"]
+            .iter()
+            .all(|identifier| install_status(identifier).is_none())
+    });
     let served_main = catalog.join("plugins/astral.fix-gif-download/main.lua");
     let installed_main = state.join("plugins/astral.fix-gif-download/main.lua");
     let original_main = std::fs::read(&installed_main).unwrap();
@@ -304,6 +319,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         receiver.recv_timeout(Duration::from_secs(10)).unwrap(),
         (0, "astral.fix-gif-download".to_owned())
     );
+    assert_eq!(end_of("astral.fix-gif-download"), None);
     assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
     let served_plugin = catalog.join("plugins/astral.fix-gif-download");
     let served_index = served_plugin.join(format!("main.lua{}", chunking::INDEX_EXTENSION));
@@ -340,6 +356,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         receiver.recv_timeout(Duration::from_secs(10)).unwrap(),
         (0, "astral.fix-gif-download".to_owned())
     );
+    assert_eq!(end_of("astral.fix-gif-download"), None);
     assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
 
     signers::record("astral.fix-gif-download", "another key");
@@ -357,13 +374,14 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         )
     };
 
-    wait_for(|| {
-        take(unsafe {
-            astral_marketplace_install_status("astral.fix-gif-download".as_ptr().cast(), 23)
-        })
-        .as_deref()
-            == Some("Failed")
-    });
+    assert_eq!(
+        end_of("astral.fix-gif-download").as_deref(),
+        Some("the installed addon comes from another signer")
+    );
+    assert!(matches!(
+        install_status("astral.fix-gif-download"),
+        Some(InstallStatus::Failed { .. })
+    ));
     assert_eq!(std::fs::read(&installed_main).unwrap(), edited);
 
     let mut approved: serde_json::Value = serde_json::from_str(&plugin).unwrap();
@@ -385,6 +403,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         receiver.recv_timeout(Duration::from_secs(10)).unwrap(),
         (0, "astral.fix-gif-download".to_owned())
     );
+    assert_eq!(end_of("astral.fix-gif-download"), None);
     assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
     assert_eq!(signers::signer("astral.fix-gif-download"), Some(key));
     std::fs::remove_file(&served_index).unwrap();
@@ -403,13 +422,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         )
     };
 
-    wait_for(|| {
-        take(unsafe {
-            astral_marketplace_install_status("astral.fix-gif-download".as_ptr().cast(), 23)
-        })
-        .as_deref()
-            == Some("Failed")
-    });
+    assert!(end_of("astral.fix-gif-download").is_some());
     assert!(
         state
             .join("plugins/astral.fix-gif-download/main.lua")

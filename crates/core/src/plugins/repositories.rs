@@ -18,6 +18,13 @@ pub struct Repository {
     pub name: String,
 }
 
+impl Repository {
+    /// Names the folder of its saved list, which another source with the same key must not share.
+    pub fn folder(&self) -> String {
+        fingerprint(&format!("{}\n{}", self.url, self.key.trim()))
+    }
+}
+
 pub fn valid_url(url: &str) -> bool {
     url.len() <= MAX_URL
         && (url.starts_with("https://") || url.starts_with("file://"))
