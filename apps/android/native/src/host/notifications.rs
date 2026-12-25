@@ -3,11 +3,13 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use astral_core::app::held_replies;
+use astral_core::app::notices::{Dismissal, REPEATED, Shown};
 use jni::errors::Result;
-use jni::objects::{JObject, JValue};
+use jni::objects::{JObject, JObjectArray, JValue};
 use jni::{Env, JavaVM};
 use serde_json::Value;
 
+use crate::runtime::bitmaps;
 use crate::runtime::bridge::log;
 use crate::runtime::java::GlobalRef;
 use crate::{host::content, host::intents, host::scheduled_notifications, runtime::java};
@@ -21,6 +23,12 @@ const RECEIVER_NOT_EXPORTED: i32 = 4;
 const REPLY_ACTION: &str = "app.astral.android.NOTIFICATION_REPLY";
 const REPLY_TEXT: &str = "astral_reply_text";
 const EXTRA_ID: &str = "astral_notification";
+const EXTRA_NAME: &str = "astral_notice";
+const SUMMARY_PREFIX: &str = "group:";
+const GROUP_ALERT_CHILDREN: i32 = 2;
+const FLAG_GROUP_SUMMARY: i32 = 0x200;
+const FNV_OFFSET: u32 = 0x811c_9dc5;
+const FNV_PRIME: u32 = 0x0100_0193;
 const EXTRA_PLUGIN: &str = "astral_plugin";
 const EXTRA_CHANNEL: &str = "astral_channel";
 const EXTRA_MESSAGE: &str = "astral_message";
@@ -460,6 +468,239 @@ fn open_link(
     )
 }
 
+fn named_id(name: &str) -> i32 {
+    let hash = name.bytes().fold(FNV_OFFSET, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(FNV_PRIME)
+    });
+
+    i32::try_from(hash & i32::MAX.unsigned_abs()).unwrap_or_default()
+}
+
+fn id_of(payload: &str) -> i32 {
+    let payload: Value = serde_json::from_str(payload).unwrap_or_default();
+
+    payload["id"]
+        .as_str()
+        .filter(|name| !name.is_empty())
+        .map_or_else(next_id, named_id)
+}
+
+fn add_picture(env: &mut Env, builder: &JObject, options: &Value) -> Result<()> {
+    let path = options["image_path"].as_str().unwrap_or_default();
+
+    if path.is_empty() {
+        return Ok(());
+    }
+
+    let Some(bitmap) = bitmaps::decode_file(env, path)? else {
+        return Ok(());
+    };
+
+    builder_call(
+        env,
+        builder,
+        "setLargeIcon",
+        "Landroid/graphics/Bitmap;",
+        JValue::Object(&bitmap),
+    )
+}
+
+fn join_group(env: &mut Env, builder: &JObject, name: &str, group: &str) -> Result<()> {
+    let extras = env
+        .call_method(
+            builder,
+            jni::jni_str!("getExtras"),
+            jni::jni_sig!("()Landroid/os/Bundle;"),
+            &[],
+        )?
+        .l()?;
+    let key = env.new_string(EXTRA_NAME)?;
+    let name = env.new_string(name)?;
+    env.call_method(
+        &extras,
+        jni::jni_str!("putString"),
+        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
+        &[JValue::Object(&key), JValue::Object(&name)],
+    )?;
+
+    if group.is_empty() {
+        return Ok(());
+    }
+
+    let group = env.new_string(group)?;
+    builder_call(
+        env,
+        builder,
+        "setGroup",
+        "Ljava/lang/String;",
+        JValue::Object(&group),
+    )?;
+    builder_call(
+        env,
+        builder,
+        "setGroupAlertBehavior",
+        "I",
+        JValue::Int(GROUP_ALERT_CHILDREN),
+    )
+}
+
+fn post_summary(
+    env: &mut Env,
+    context: &JObject,
+    manager: &JObject,
+    group: &str,
+    title: &str,
+) -> Result<()> {
+    let channel = env.new_string(CHANNEL)?;
+    let builder = env.new_object(
+        jni::jni_str!("android/app/Notification$Builder"),
+        jni::jni_sig!("(Landroid/content/Context;Ljava/lang/String;)V"),
+        &[JValue::Object(context), JValue::Object(&channel)],
+    )?;
+    let icon = small_icon(env, context)?;
+    builder_call(env, &builder, "setSmallIcon", "I", JValue::Int(icon))?;
+    let title = char_sequence(env, title)?;
+    builder_call(
+        env,
+        &builder,
+        "setContentTitle",
+        "Ljava/lang/CharSequence;",
+        JValue::Object(&title),
+    )?;
+    builder_call(env, &builder, "setAutoCancel", "Z", JValue::Bool(true))?;
+    builder_call(env, &builder, "setGroupSummary", "Z", JValue::Bool(true))?;
+    join_group(env, &builder, "", group)?;
+    let summary = env
+        .call_method(
+            &builder,
+            jni::jni_str!("build"),
+            jni::jni_sig!("()Landroid/app/Notification;"),
+            &[],
+        )?
+        .l()?;
+    env.call_method(
+        manager,
+        jni::jni_str!("notify"),
+        jni::jni_sig!("(ILandroid/app/Notification;)V"),
+        &[
+            JValue::Int(named_id(&format!("{SUMMARY_PREFIX}{group}"))),
+            JValue::Object(&summary),
+        ],
+    )?;
+
+    Ok(())
+}
+
+fn shown_notice(env: &mut Env, status: &JObject) -> Result<(i32, Shown)> {
+    let id = env
+        .call_method(status, jni::jni_str!("getId"), jni::jni_sig!("()I"), &[])?
+        .i()?;
+    let notification = env
+        .call_method(
+            status,
+            jni::jni_str!("getNotification"),
+            jni::jni_sig!("()Landroid/app/Notification;"),
+            &[],
+        )?
+        .l()?;
+    let group = env
+        .call_method(
+            &notification,
+            jni::jni_str!("getGroup"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
+        .l()?;
+    let flags = env
+        .get_field(&notification, jni::jni_str!("flags"), jni::jni_sig!("I"))?
+        .i()?;
+    let extras = env
+        .get_field(
+            &notification,
+            jni::jni_str!("extras"),
+            jni::jni_sig!("Landroid/os/Bundle;"),
+        )?
+        .l()?;
+    let key = env.new_string(EXTRA_NAME)?;
+    let name = env
+        .call_method(
+            &extras,
+            jni::jni_str!("getString"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+            &[JValue::Object(&key)],
+        )?
+        .l()?;
+
+    Ok((
+        id,
+        Shown {
+            id: java::text(env, &name)?,
+            group: java::text(env, &group)?,
+            summary: flags & FLAG_GROUP_SUMMARY != 0,
+        },
+    ))
+}
+
+fn shown_notices(env: &mut Env, manager: &JObject) -> Result<Vec<(i32, Shown)>> {
+    let statuses = env
+        .call_method(
+            manager,
+            jni::jni_str!("getActiveNotifications"),
+            jni::jni_sig!("()[Landroid/service/notification/StatusBarNotification;"),
+            &[],
+        )?
+        .l()?;
+
+    if statuses.is_null() {
+        return Ok(Vec::new());
+    }
+
+    let statuses = java::typed::<JObjectArray>(statuses);
+    let count = statuses.len(env)?;
+    let mut shown = Vec::with_capacity(count);
+
+    for index in 0..count {
+        let status = statuses.get_element(env, index)?;
+        shown.push(shown_notice(env, &status)?);
+        env.delete_local_ref(status);
+    }
+
+    Ok(shown)
+}
+
+fn is_shown(env: &mut Env, manager: &JObject, id: i32) -> Result<bool> {
+    Ok(shown_notices(env, manager)?
+        .iter()
+        .any(|(shown, _)| *shown == id))
+}
+
+pub fn dismiss(env: &mut Env, spec: String) -> Result<()> {
+    java::on_main(env, move |env| withdraw(env, &Dismissal::parse(&spec)))
+}
+
+fn withdraw(env: &mut Env, dismissal: &Dismissal) -> Result<()> {
+    scheduled_notifications::withdraw(env, dismissal)?;
+    let context = content::application(env)?;
+    let manager = manager(env, &context)?;
+
+    if manager.is_null() {
+        return Ok(());
+    }
+
+    let (ids, shown): (Vec<i32>, Vec<Shown>) = shown_notices(env, &manager)?.into_iter().unzip();
+
+    for index in dismissal.withdrawn(&shown) {
+        env.call_method(
+            &manager,
+            jni::jni_str!("cancel"),
+            jni::jni_sig!("(I)V"),
+            &[JValue::Int(ids[index])],
+        )?;
+    }
+
+    Ok(())
+}
+
 pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result<()> {
     let Ok(options) = serde_json::from_str::<Value>(payload) else {
         return Ok(());
@@ -468,7 +709,7 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
     let context = content::application(env)?;
     let manager = manager(env, &context)?;
 
-    if manager.is_null() {
+    if manager.is_null() || (options[REPEATED] == true && !is_shown(env, &manager, id)?) {
         return Ok(());
     }
 
@@ -542,6 +783,24 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
         attach_reply(env, &context, &builder, id, &options["reply"])?;
     }
 
+    builder_call(
+        env,
+        &builder,
+        "setOnlyAlertOnce",
+        "Z",
+        JValue::Bool(options[REPEATED] == true),
+    )?;
+    let pictured = add_picture(env, &builder, &options);
+    java::log_failure(env, "add a notification's picture", pictured);
+    let group = options["group"].as_str().unwrap_or_default();
+    let grouped = join_group(
+        env,
+        &builder,
+        options["id"].as_str().unwrap_or_default(),
+        group,
+    );
+    java::log_failure(env, "group a notification", grouped);
+
     let notification = env
         .call_method(
             &builder,
@@ -560,15 +819,20 @@ pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result
     if let Err(error) = posted {
         let described = java::describe_failure(env, &error);
         log(&format!("Failed to post notification {title}: {described}"));
+        return Ok(());
     }
 
-    Ok(())
+    if group.is_empty() {
+        return Ok(());
+    }
+
+    post_summary(env, &context, &manager, group, title)
 }
 
 pub fn notify(env: &mut Env, delay_ms: i64, title: String, payload: String) -> Result<()> {
     if delay_ms > 0 {
-        return scheduled_notifications::schedule(env, delay_ms, title, payload);
+        return scheduled_notifications::schedule(env, id_of(&payload), delay_ms, title, payload);
     }
 
-    java::on_main(env, move |env| post(env, next_id(), &title, &payload))
+    java::on_main(env, move |env| post(env, id_of(&payload), &title, &payload))
 }

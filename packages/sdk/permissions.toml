@@ -159,6 +159,7 @@
 "astral.ui.copy" = "ui.clipboard"
 "astral.ui.copy_image" = "ui.clipboard"
 "astral.ui.dismiss" = "ui.navigate"
+"astral.ui.dismiss_notifications" = "ui.notifications"
 "astral.ui.drag" = "ui.patch"
 "astral.ui.entrance" = "ui.patch"
 "astral.ui.focus_composer" = "ui.navigate"

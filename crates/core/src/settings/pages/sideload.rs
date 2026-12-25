@@ -10,6 +10,7 @@ use super::update_route;
 use super::{ROW_LINK, flag, latest_astral_version, row, string, version, version_is_newer};
 use crate::app::file_offer::Offer;
 use crate::app::signer_news;
+use crate::app::visibility::{visible, when_visible};
 use crate::lua::host::platform_call::Call;
 use crate::settings::model::Row;
 use crate::support::translations::{tr, tr_with};
@@ -260,6 +261,20 @@ fn open_in_side_store(ipa: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn announce_built(version: &str) {
+    if visible() {
+        return;
+    }
+
+    let payload = json!({ "body": tr("ASTRAL_REBUILD_BUILT_DETAIL") }).to_string();
+
+    crate::app::host::request(crate::app::host::Request::Notify {
+        delay_ms: 0,
+        title: &tr_with("ASTRAL_REBUILD_BUILT", &[("version", version.to_owned())]),
+        payload: &payload,
+    });
+}
+
 fn hand_over(ipa: &Path, side_store: bool) {
     crate::app::phoenix_sheets::close(SIDELOADER_SHEET);
 
@@ -469,8 +484,11 @@ fn sideloader_action(latest: &str, install: &Installed, action: &str) {
         rebuild::START => {
             if let Some(source) = rebuild_source(latest) {
                 let side_store = installs_with_side_store(install, can_open);
-                rebuild::start(source, redraw(latest, install), move |ipa| {
-                    hand_over(ipa, side_store);
+                let latest = latest.to_owned();
+                rebuild::start(source, redraw(&latest, install), move |ipa| {
+                    let ipa = ipa.to_owned();
+                    announce_built(&latest);
+                    when_visible(move || hand_over(&ipa, side_store));
                 });
             }
 

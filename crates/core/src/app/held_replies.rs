@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::background::once;
+use super::visibility::visible;
 use super::{host, state};
 use crate::lua::host::api::channel_link;
 use crate::lua::host::events::{awaits_answers, emit_notification_reply, reply_listeners};
@@ -21,7 +22,6 @@ const RETRY: Duration = Duration::from_millis(250);
 pub const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
 static FILES: Mutex<()> = Mutex::new(());
-static VISIBLE: AtomicBool = AtomicBool::new(false);
 static DELIVERING: AtomicBool = AtomicBool::new(false);
 
 type Finished = Arc<dyn Fn() + Send + Sync>;
@@ -111,15 +111,10 @@ fn holds_any(plugin: Option<&str>) -> bool {
     })
 }
 
-pub fn set_visible(visible: bool) {
-    VISIBLE.store(visible, Ordering::Release);
-}
-
 fn can_send(waited_long: bool) -> bool {
     super::signed_in()
         || (super::started()
-            && (state::app().is_some_and(super::in_studio)
-                || (waited_long && VISIBLE.load(Ordering::Acquire))))
+            && (state::app().is_some_and(super::in_studio) || (waited_long && visible())))
 }
 
 fn deliver(waited_long: bool) {
@@ -163,7 +158,7 @@ fn follow(reply: HeldReply, deadline: Instant, finished: Finished) {
         return;
     }
 
-    if waiting && !VISIBLE.load(Ordering::Acquire) {
+    if waiting && !visible() {
         announce_waiting(&reply);
     }
 

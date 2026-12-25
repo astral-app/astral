@@ -509,3 +509,153 @@ fn a_card_shows_its_facts_faces_footer_and_time() {
     assert!(!together("Four|1|Wide|1"));
     assert!(!together("Wide|1|Last|1"));
 }
+
+fn with_messages(messages: Value) -> Snapshot {
+    let mut held = snapshot();
+    held.messages.insert(
+        "3".to_owned(),
+        serde_json::from_value(messages).expect("messages"),
+    );
+
+    held
+}
+
+fn sizes(tree: &Value) -> Vec<(i64, i64)> {
+    let whole = |value: &Value| value.as_f64().unwrap_or_default().round() as i64;
+
+    find(tree, "accessibilityLabel", "Image")
+        .iter()
+        .map(|node| {
+            (
+                whole(&node["props"]["width"]),
+                whole(&node["props"]["height"]),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn several_pictures_form_a_grid() {
+    let picture = json!({ "url": "https://cdn/a.png", "width": 400, "height": 300 });
+
+    let grid = |count: usize| {
+        let pictures = vec![picture.clone(); count];
+        let held =
+            with_messages(json!([{ "id": id_at(NOW_MS), "author": "7", "images": pictures }]));
+
+        sizes(&drawn(CHAT_CUT, &held, &view()))
+    };
+
+    assert_eq!(grid(1).len(), 1);
+    assert_eq!(grid(2)[0], grid(2)[1]);
+    assert_eq!(grid(3)[1], grid(3)[2]);
+    assert!(grid(3)[0].0 > grid(3)[1].0);
+    assert!(grid(4).iter().all(|size| *size == grid(4)[0]));
+    assert_eq!(grid(5)[0], grid(5)[1]);
+    assert!(grid(5)[0].0 > grid(5)[2].0);
+    assert_eq!(grid(10).len(), 10);
+}
+
+#[test]
+fn a_covered_picture_shows_once_it_is_tapped() {
+    let id = id_at(NOW_MS);
+    let held = with_messages(json!([{ "id": id, "author": "7", "images": [
+        { "url": "https://cdn/a.png", "width": 400, "height": 300, "spoiler": true },
+        { "url": "https://cdn/b.png", "width": 400, "height": 300 },
+    ] }]));
+    let covered = drawn(CHAT_CUT, &held, &view());
+    assert_eq!(sizes(&covered).len(), 1);
+    assert_eq!(
+        find(
+            &covered,
+            "accessibilityId",
+            &format!("media.spoiler:{id}:0")
+        )
+        .len(),
+        1
+    );
+
+    let mut tapped = view();
+    tapped.revealed.insert(format!("{id}:0"));
+    assert_eq!(sizes(&drawn(CHAT_CUT, &held, &tapped)).len(), 2);
+}
+
+fn nodes_of_kind<'a>(tree: &'a Value, kind: &str) -> Vec<&'a Value> {
+    let mut found = Vec::new();
+    nodes(tree, &mut found);
+    found.retain(|node| node["kind"] == kind);
+    found
+}
+
+#[test]
+fn new_messages_start_below_a_red_line_until_something_is_written() {
+    let at = |minutes: i64| id_at(NOW_MS - minutes * 60_000);
+    let mut messages = json!([
+        { "id": at(30), "author": "7", "content": "old" },
+        { "id": at(20), "author": "8", "content": "fresh" },
+        { "id": at(10), "author": "7", "content": "fresher" },
+    ]);
+    let mut opened: View =
+        serde_json::from_value(json!({ "channel": "3", "now_ms": NOW_MS, "read_to": at(30) }))
+            .expect("a view");
+    let tree = drawn(CHAT_CUT, &with_messages(messages.clone()), &opened);
+    let list = nodes_of_kind(find(&tree, "accessibilityId", "chat-body")[0], "list");
+    let shown = text(list[0]);
+    let place = |words: &str| shown.find(words).expect("the words");
+    assert!(place("old") < place("NEW|"));
+    assert!(place("NEW|") < place("fresh"));
+    assert_eq!(find(&tree, "key", "new-messages").len(), 1);
+    assert_eq!(find(&tree, "accessibilityId", "message.new.jump").len(), 0);
+    assert_eq!(
+        find(&tree, "accessibilityLabel", "Jump To Present").len(),
+        0
+    );
+
+    opened.is_past_new = true;
+    opened.is_away = true;
+    let tree = drawn(CHAT_CUT, &with_messages(messages.clone()), &opened);
+    assert_eq!(find(&tree, "text", "2 new messages since 19:00").len(), 1);
+    assert_eq!(
+        find(&tree, "accessibilityLabel", "Jump To Present").len(),
+        1
+    );
+
+    messages
+        .as_array_mut()
+        .expect("messages")
+        .push(json!({ "id": at(5), "author": "me", "content": "answered" }));
+    let tree = drawn(CHAT_CUT, &with_messages(messages), &opened);
+    assert_eq!(find(&tree, "key", "new-messages").len(), 0);
+}
+
+#[test]
+fn a_channel_counts_its_mentions() {
+    let mut held = snapshot();
+    held.channels[0].mentions = 3;
+    let tree = drawn(HOME_CUT, &held, &view());
+    let list = find(&tree, "accessibilityId", "channel-list")[0];
+    assert_eq!(find(list, "accessibilityLabel", "3 mentions").len(), 1);
+    assert_eq!(find(list, "text", "3").len(), 1);
+}
+
+#[test]
+fn a_voice_message_shows_its_wave_and_how_far_it_played() {
+    let id = id_at(NOW_MS);
+    let held = with_messages(json!([{ "id": id, "author": "7",
+        "voice": { "url": "https://cdn/voice.ogg", "seconds": 65.0, "levels": [0, 255, 128] } }]));
+    let tree = drawn(CHAT_CUT, &held, &view());
+    assert_eq!(find(&tree, "text", "1:05").len(), 1);
+    assert_eq!(find(&tree, "accessibilityLabel", "Play").len(), 1);
+
+    let mut listening = view();
+    listening.playing = Some(
+        serde_json::from_value(
+            json!({ "message": id, "seconds": 13.0, "speed": 2.0, "is_on": true }),
+        )
+        .expect("a player"),
+    );
+    let tree = drawn(CHAT_CUT, &held, &listening);
+    assert_eq!(find(&tree, "text", "0:13").len(), 1);
+    assert_eq!(find(&tree, "text", "2x").len(), 1);
+    assert_eq!(find(&tree, "accessibilityLabel", "Pause").len(), 1);
+}

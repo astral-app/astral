@@ -63,6 +63,9 @@ function NotificationCard(props: {
 				<Show when={props.notification.body}>
 					<span class='phone-notification-body'>{props.notification.body}</span>
 				</Show>
+				<Show when={props.notification.image}>
+					{(image) => <img class='phone-notification-picture' src={image()} alt='' />}
+				</Show>
 			</button>
 			<Show when={props.notification.reply}>
 				{(reply) => (

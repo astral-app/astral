@@ -142,3 +142,29 @@ fn a_message_reaches_only_whom_it_allows() {
     assert_eq!(listed["mention_roles"], json!([ROLE]));
     assert_eq!(listed["mentions"][0]["id"], SOL);
 }
+
+#[test]
+fn the_first_message_since_the_start_is_the_only_unread_one() {
+    let mut world = lounge(true);
+    let newest = world.channels[CHAT]["last_message_id"].clone();
+    said(&mut world, SOL, "psst");
+
+    assert!(world.unread(CHAT));
+    assert_eq!(world.read_to(CHAT), newest.as_str());
+}
+
+#[test]
+fn a_channel_shows_how_often_someone_mentioned_me() {
+    let mut world = lounge(true);
+    said(&mut world, SOL, &format!("<@{ME}> look"));
+    said(&mut world, SOL, "nothing");
+    said(&mut world, SOL, &format!("<@{ME}> again"));
+    let snapshot = world.snapshot();
+    let shown = snapshot
+        .channels
+        .iter()
+        .find(|channel| channel.id == CHAT)
+        .expect("the channel");
+
+    assert_eq!(shown.mentions, 2);
+}

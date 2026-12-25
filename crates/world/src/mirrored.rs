@@ -3,12 +3,14 @@ use std::collections::BTreeMap;
 use astral_mirror::{
     BotMenu, Button, Channel, ChoiceOption, ControlRow, Direct, Embed, EmbedField, File, Friend,
     Group, ME, Message, Notice, Person, Picture, Reaction, Reply, Role, SERVER_ID, Server,
-    ServerTag, Snapshot, Sticker, Tag, Thread, Unsent, Used,
+    ServerTag, Snapshot, Sticker, Tag, Thread, Unsent, Used, Voice,
 };
 
+use astral_base::base64::decode_base64;
 use serde_json::{Value, json};
 
 use crate::bots::{EPHEMERAL, THINKING};
+use crate::contents::VOICE_MESSAGE;
 use crate::ids;
 use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL};
 
@@ -21,6 +23,7 @@ const TAG_PICTURES: &str = "https://cdn.discordapp.com/emojis/";
 const TAG_PICTURE_SIZE: &str = ".webp?size=48";
 const STAGE: u64 = 13;
 const DEFAULT_AVATARS: u64 = 6;
+const SPOILER_NAME: &str = "SPOILER_";
 const PINNED: u64 = 1 << 1;
 pub(crate) const JOINED: u64 = 7;
 pub(crate) const BOOSTED: u64 = 8;
@@ -91,6 +94,7 @@ fn picture_of(value: &Value) -> Option<Picture> {
         described: value["description"]
             .as_str()
             .is_some_and(|description| !description.is_empty()),
+        spoiler: value["is_spoiler"] == true || text(value, "filename").starts_with(SPOILER_NAME),
     })
 }
 
@@ -199,6 +203,16 @@ fn embed_of(value: &Value) -> Embed {
         thumbnail: picture_of(&value["thumbnail"]),
         video: picture_of(&value["video"]),
     }
+}
+
+fn voice_of(message: &Value) -> Option<Voice> {
+    let recording = &message["attachments"][0];
+
+    has_flag(message, VOICE_MESSAGE).then(|| Voice {
+        url: text(recording, "url").to_owned(),
+        seconds: recording["duration_secs"].as_f64().unwrap_or_default(),
+        levels: decode_base64(text(recording, "waveform")).unwrap_or_default(),
+    })
 }
 
 pub(crate) fn has_flag(message: &Value, flag: u64) -> bool {
@@ -389,6 +403,10 @@ fn message_json(
 
             if image.described {
                 shown["description"] = json!("Image");
+            }
+
+            if image.spoiler {
+                shown["is_spoiler"] = json!(true);
             }
 
             shown
@@ -875,8 +893,10 @@ impl World {
             reply,
             images: images.into_iter().filter_map(picture_of).collect(),
             videos: videos.into_iter().filter_map(picture_of).collect(),
+            voice: voice_of(message),
             files: files
                 .into_iter()
+                .filter(|_| !has_flag(message, VOICE_MESSAGE))
                 .map(|file| File {
                     name: text(file, "filename").to_owned(),
                     bytes: file["size"].as_u64().unwrap_or_default(),
@@ -1085,6 +1105,9 @@ impl World {
                 .collect(),
             private: is_private(channel),
             unread: self.read_states.contains_key(id) && self.unread(id),
+            mentions: self.read_states.get(id).map_or(0, |state| {
+                state["mention_count"].as_u64().unwrap_or_default()
+            }),
             muted: self.is_muted(id),
         }
     }
