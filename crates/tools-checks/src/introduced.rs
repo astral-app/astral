@@ -5,7 +5,7 @@ use astral_core::plugins::package::ApiVersion;
 use astral_tools_build::repo;
 
 const LINE_LENGTH: usize = 120;
-const FILE: &str = "packages/sdk/introduced.toml";
+pub(crate) const FILE: &str = "packages/sdk/introduced.toml";
 
 pub fn table(introduced: &BTreeMap<String, ApiVersion>) -> String {
     let mut versions: BTreeMap<ApiVersion, Vec<&str>> = BTreeMap::new();
@@ -36,12 +36,9 @@ pub fn table(introduced: &BTreeMap<String, ApiVersion>) -> String {
 pub fn run(check: bool) -> Result<(), String> {
     let path = repo::path(&[FILE]);
     let recorded = std::fs::read_to_string(&path).unwrap_or_default();
-    let wanted = table(&keep_recorded(
-        crate::api_floor::introduced_now()?,
-        &recorded,
-    ));
+    let wanted = table(&crate::api_floor::introduced_now()?);
 
-    if std::fs::read_to_string(&path).is_ok_and(|known| known == wanted) {
+    if recorded == wanted {
         return Ok(());
     }
 
