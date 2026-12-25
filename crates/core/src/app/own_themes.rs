@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use astral_sync_format::{MAX_THEME_BYTES, Themes, is_own_theme, is_portable_theme};
 
 use super::state::App;
-use super::{theme, theme_schedule};
+use super::{theme, theme_picture, theme_schedule};
 use crate::support::base64::{decode_base64, encode_base64};
 use crate::support::files;
 
@@ -145,6 +145,7 @@ pub fn save_and_apply(current: &App, theme: &Value) -> bool {
     }
 
     apply(current, text(theme, "id"));
+    theme_picture::forget_unused(current);
     super::cloud::local_changed();
     true
 }
@@ -190,6 +191,7 @@ pub fn delete(current: &App, identifier: &str) -> bool {
         return false;
     }
 
+    theme_picture::forget_unused(current);
     super::cloud::addon_uninstalled("themes", identifier);
     super::cloud::local_changed();
     super::refresh_settings();
@@ -206,7 +208,11 @@ fn shared_fields(theme: &Value) -> Map<String, Value> {
 pub fn link(theme: &Value) -> Option<String> {
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
     encoder
-        .write_all(Value::Object(shared_fields(theme)).to_string().as_bytes())
+        .write_all(
+            theme_picture::without_picture(Value::Object(shared_fields(theme)))
+                .to_string()
+                .as_bytes(),
+        )
         .ok()?;
     let packed = encode_base64(&encoder.finish().ok()?)
         .replace('+', "-")

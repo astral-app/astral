@@ -11,6 +11,9 @@ const PAUSE: Duration = Duration::from_millis(50);
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
 const NOT_FOUND: &str = "404 Not Found";
 const FOUND: &str = "200 OK";
+const BINARY_TYPE: &str = "application/octet-stream";
+const PROFILE_TYPE: &str = "application/x-apple-aspen-config";
+const PROFILE_EXTENSION: &str = "mobileconfig";
 
 pub struct Offer {
     listener: TcpListener,
@@ -18,16 +21,31 @@ pub struct Offer {
     route: String,
 }
 
-fn token() -> std::io::Result<String> {
+pub fn random() -> std::io::Result<[u8; TOKEN_BYTES]> {
     let mut bytes = [0u8; TOKEN_BYTES];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
 
-    Ok(crate::support::crypto::hex(&bytes))
+    Ok(bytes)
 }
 
-fn head(status: &str, length: u64) -> String {
+fn token() -> std::io::Result<String> {
+    Ok(crate::support::crypto::hex(&random()?))
+}
+
+fn content_type(file: &Path) -> &'static str {
+    if file
+        .extension()
+        .is_some_and(|extension| extension == PROFILE_EXTENSION)
+    {
+        PROFILE_TYPE
+    } else {
+        BINARY_TYPE
+    }
+}
+
+fn head(status: &str, kind: &str, length: u64) -> String {
     format!(
-        "HTTP/1.1 {status}\r\nContent-Type: application/octet-stream\r\nContent-Length: {length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
     )
 }
 
@@ -86,13 +104,14 @@ impl Offer {
         let (method, path) = (words.next(), words.next());
 
         if path != Some(self.route.as_str()) || !matches!(method, Some("GET" | "HEAD")) {
-            client.write_all(head(NOT_FOUND, 0).as_bytes())?;
+            client.write_all(head(NOT_FOUND, BINARY_TYPE, 0).as_bytes())?;
 
             return Ok(false);
         }
 
         let mut file = File::open(&self.file)?;
-        client.write_all(head(FOUND, file.metadata()?.len()).as_bytes())?;
+        client
+            .write_all(head(FOUND, content_type(&self.file), file.metadata()?.len()).as_bytes())?;
 
         if method == Some("HEAD") {
             return Ok(false);

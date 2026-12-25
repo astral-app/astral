@@ -1,4 +1,5 @@
 "0.27.0" = [
+	"astral.client.add_home_icon",
 	"astral.files.read_upload",
 	"astral.net.url",
 	"astral.time.add",

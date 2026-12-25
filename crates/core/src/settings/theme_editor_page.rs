@@ -11,7 +11,7 @@ use super::pages::{
 
 use crate::app::state::app;
 use crate::app::theme_editor::{self, FIELDS, Field, Kind};
-use crate::app::{own_themes, theme, theme_prompt};
+use crate::app::{own_themes, theme, theme_picture, theme_prompt};
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
 
@@ -21,6 +21,8 @@ pub const OPEN_KEY: &str = "theme-editor";
 const TEXT_LIMIT: usize = 512;
 const RESET_PREFIX: &str = "reset.";
 const PICK_PREFIX: &str = "pick.";
+const PHOTO_KEY: &str = "photo";
+const ACCENT_PREFIX: &str = "accent.";
 
 #[optimize(size)]
 fn text_of(theme: &Value, field: Field) -> String {
@@ -47,6 +49,54 @@ fn detail(text: String) -> String {
 }
 
 #[optimize(size)]
+fn address_detail(address: String) -> String {
+    if theme_picture::local_name(&address).is_some() {
+        tr("ASTRAL_THEME_PICTURE_YOURS").to_owned()
+    } else {
+        detail(address)
+    }
+}
+
+#[optimize(size)]
+fn background_rows(theme: &Value) -> Vec<Row> {
+    let mut rows = rows(theme, &["background"]);
+    rows.push(
+        row(
+            PHOTO_KEY,
+            tr("ASTRAL_THEME_PICTURE_CHOOSE"),
+            "res://ic_mana_image",
+            ROW_ACTION,
+        )
+        .subtitle(tr("ASTRAL_THEME_PICTURE_NOTE")),
+    );
+
+    rows
+}
+
+#[optimize(size)]
+fn accent_rows(theme: &Value) -> Vec<Row> {
+    let chosen = theme_editor::field("tint-color")
+        .map(|field| text_of(theme, field))
+        .unwrap_or_default();
+
+    theme_picture::offered_accents(theme)
+        .into_iter()
+        .map(|color| {
+            row(
+                &format!("{ACCENT_PREFIX}{color}"),
+                &color,
+                &color_icon(&color),
+                if color == chosen {
+                    ROW_SELECTED
+                } else {
+                    ROW_CHOICE
+                },
+            )
+        })
+        .collect()
+}
+
+#[optimize(size)]
 fn field_row(theme: &Value, field: Field) -> Row {
     match field.kind {
         Kind::Color => {
@@ -65,7 +115,7 @@ fn field_row(theme: &Value, field: Field) -> Row {
             "res://ic_mana_image",
             ROW_LINK,
         )
-        .detail(detail(text_of(theme, field))),
+        .detail(address_detail(text_of(theme, field))),
         Kind::Number {
             min,
             max,
@@ -195,9 +245,14 @@ pub fn model() -> Page {
         ),
         section(
             tr("ASTRAL_THEME_EDITOR_BACKGROUND"),
-            rows(&theme, &["background"]),
+            background_rows(&theme),
         ),
     ];
+    let accents = accent_rows(&theme);
+
+    if !accents.is_empty() {
+        sections.push(section(tr("ASTRAL_THEME_PICTURE_COLORS"), accents));
+    }
 
     if !resets.is_empty() {
         sections.push(section(tr("ASTRAL_THEME_EDITOR_RESET"), resets));
@@ -316,6 +371,7 @@ fn edit_text(field: Field, changed: &Changed) {
 
     let current = app()
         .map(|current| text_of(&theme_editor::starting_point(current), field))
+        .filter(|address| theme_picture::local_name(address).is_none())
         .unwrap_or_default();
     let changed = changed.clone();
     host_reply(
@@ -362,6 +418,14 @@ pub fn action(key: &str, changed: &Changed) -> Option<String> {
         set_position(field, position);
     } else if let Some(field) = key.strip_prefix(RESET_PREFIX).and_then(theme_editor::field) {
         save(field, None);
+    } else if key == PHOTO_KEY {
+        if !theme_picture::choose() {
+            crate::app::host::toast(tr("ASTRAL_THEME_PICTURE_FAILED"), "");
+        }
+    } else if let Some((field, color)) =
+        theme_editor::field("tint-color").zip(key.strip_prefix(ACCENT_PREFIX))
+    {
+        save(field, Some(json!(color)));
     } else if let Some((current, identifier)) = app().zip(key.strip_prefix(PICK_PREFIX)) {
         own_themes::apply(current, identifier);
     } else {
