@@ -52,6 +52,7 @@ pub mod regions;
 pub mod required_hooks;
 pub mod rules;
 pub mod scopes;
+mod send_budget;
 pub mod shapes;
 pub mod shared_data;
 pub mod shared_gets;
@@ -61,6 +62,7 @@ pub mod sockets;
 pub mod spans;
 pub mod started;
 pub mod suggestions;
+mod switches;
 pub mod taps;
 pub mod test_globals;
 pub mod text_style;
@@ -1520,6 +1522,8 @@ fn halt(plugin: *mut Plugin) {
 
         lua.set_top(top);
     }
+
+    switches::forget(unsafe { (*plugin).identifier() });
 
     let plugin_ref = unsafe { &mut *plugin };
     let timers = core::mem::take(&mut plugin_ref.timers);
@@ -3084,6 +3088,21 @@ pub fn complete_network_request(request: u64, result: &Value) {
     for recipient in recipients {
         deliver_network_response(recipient, result);
     }
+}
+
+/// A request that waits for another addon's answer still ends at its own time limit.
+fn expire_shared_request(request: u64, options: &Value) {
+    let timeout = std::time::Duration::from_millis(shared_gets::timeout_of(options));
+    let url = options["url"].clone();
+
+    crate::support::executor::after(timeout, move || {
+        if shared_gets::expire(request) {
+            deliver_network_response(
+                request,
+                &json!({ "status": 0, "ok": false, "url": url, "error": "timeout" }),
+            );
+        }
+    });
 }
 
 fn deliver_network_response(request: u64, result: &Value) {

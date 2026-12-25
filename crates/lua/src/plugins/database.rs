@@ -2,12 +2,25 @@ use core::ffi::{c_char, c_int, c_void};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use crate::support::sqlite_api::{self as sqlite, Bound, Database};
+use crate::support::sqlite_api::{self as sqlite, Allowance, Bound, Database, Spent};
 
 pub const PAGE_SIZE: u64 = 4096;
 pub const QUOTA: u64 = 16 << 20;
 pub const MAX_ROWS: usize = 10_000;
+
+/// How much text one query may return, counting column names.
+pub const MAX_RESULT_BYTES: usize = 8 << 20;
+
+const LONGEST_VALUE: c_int = 4 << 20;
+const LONGEST_PATTERN: c_int = 512;
+
+const ALLOWANCE: Allowance = Allowance {
+    time: Duration::from_secs(2),
+    memory: 64 << 20,
+};
+
 const ACTION_PRAGMA: c_int = 19;
 
 const READ_ONLY_PRAGMAS: [&str; 7] = [
@@ -83,6 +96,7 @@ fn open_database(file: &Path) -> Result<Database, String> {
         QUOTA / PAGE_SIZE
     ));
     database.busy_timeout(2000);
+    database.limit_values(LONGEST_VALUE, LONGEST_PATTERN);
     database.set_authorizer(authorize);
 
     Ok(database)
@@ -114,29 +128,79 @@ fn cell(statement: &sqlite::Statement, column: c_int) -> Cell {
     }
 }
 
-pub fn query(file: &Path, sql: &str, values: &[Bound<'_>]) -> Result<Vec<Row>, String> {
+fn spent_message(spent: Spent) -> String {
+    match spent {
+        Spent::Time => format!(
+            "the statement took longer than {} seconds",
+            ALLOWANCE.time.as_secs()
+        ),
+        Spent::Memory => format!(
+            "the statement needed more than {} MiB of memory",
+            ALLOWANCE.memory >> 20
+        ),
+    }
+}
+
+fn with_limits<T>(
+    file: &Path,
+    work: impl FnOnce(&Database) -> Result<T, String>,
+) -> Result<T, String> {
     let shared = connection(file)?;
     let database = shared
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (result, spent) = database.within(ALLOWANCE, || work(&database));
+
+    result.map_err(|error| spent.map_or(error, spent_message))
+}
+
+fn size(row: &Row) -> usize {
+    row.iter()
+        .map(|(name, cell)| {
+            let text = match cell {
+                Cell::Text(text) => text.len(),
+                _ => 0,
+            };
+
+            size_of::<(String, Cell)>() + name.len() + text
+        })
+        .sum()
+}
+
+pub fn query(file: &Path, sql: &str, values: &[Bound<'_>]) -> Result<Vec<Row>, String> {
+    with_limits(file, |database| rows(database, sql, values))
+}
+
+fn rows(database: &Database, sql: &str, values: &[Bound<'_>]) -> Result<Vec<Row>, String> {
     let mut statement = database.prepare_bound(sql, values)?;
     let columns: Vec<String> = (0..statement.column_count())
         .map(|column| statement.column_name(column))
         .collect();
     let mut rows = Vec::new();
+    let mut bytes = 0;
 
     loop {
         match statement.step() {
             sqlite::ROW if rows.len() == MAX_ROWS => {
                 return Err(format!("a query returns at most {MAX_ROWS} rows"));
             }
-            sqlite::ROW => rows.push(
-                columns
+            sqlite::ROW => {
+                let row: Row = columns
                     .iter()
                     .enumerate()
                     .map(|(column, name)| (name.clone(), cell(&statement, column as c_int)))
-                    .collect(),
-            ),
+                    .collect();
+                bytes += size(&row);
+
+                if bytes > MAX_RESULT_BYTES {
+                    return Err(format!(
+                        "a query returns at most {} MiB",
+                        MAX_RESULT_BYTES >> 20
+                    ));
+                }
+
+                rows.push(row);
+            }
             sqlite::DONE => return Ok(rows),
             _ => return Err(database.error()),
         }
@@ -144,19 +208,17 @@ pub fn query(file: &Path, sql: &str, values: &[Bound<'_>]) -> Result<Vec<Row>, S
 }
 
 pub fn execute(file: &Path, sql: &str, values: &[Bound<'_>]) -> Result<i64, String> {
-    let shared = connection(file)?;
-    let database = shared
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut statement = database.prepare_bound(sql, values)?;
+    with_limits(file, |database| {
+        let mut statement = database.prepare_bound(sql, values)?;
 
-    loop {
-        match statement.step() {
-            sqlite::ROW => {}
-            sqlite::DONE => return Ok(database.changes()),
-            _ => return Err(database.error()),
+        loop {
+            match statement.step() {
+                sqlite::ROW => {}
+                sqlite::DONE => return Ok(database.changes()),
+                _ => return Err(database.error()),
+            }
         }
-    }
+    })
 }
 
 pub fn remove(file: &Path) {

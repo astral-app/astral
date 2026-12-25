@@ -12,5 +12,6 @@ pub fn after(version: ApiVersion) -> Vec<String> {
             ApiVersion::parse(introduced).is_some_and(|introduced| introduced > version)
         })
         .flat_map(|(_, names)| names)
+        .filter(|name| name.starts_with("astral."))
         .collect()
 }

@@ -10,7 +10,7 @@ use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::message_lists::{Place, place_of};
 use crate::host::required_hooks::{self, RequiredHook};
-use crate::host::{self as host, Plugin};
+use crate::host::{self as host, Command, Plugin};
 use crate::support::address::{self, Address};
 
 pub const HOLD_REQUEST: &str = "hold";
@@ -896,23 +896,19 @@ fn focused_option(options: &Value) -> Option<(String, Value)> {
     })
 }
 
-fn completer(name: &str, option: &str) -> Option<(*mut Plugin, c_int)> {
-    host::plugins().into_iter().find_map(|plugin| {
-        if !unsafe { (*plugin).running() } {
-            return None;
-        }
-
-        let command = unsafe { &*plugin }
-            .commands
-            .iter()
-            .find(|command| command.name == name)?;
-
+fn completer(name: &str, data: &Value, option: &str) -> Option<(*mut Plugin, c_int)> {
+    let of_command = |(plugin, command): (*mut Plugin, &Command)| {
         command
             .completers
             .iter()
             .find(|(field, _)| field == option)
             .map(|(_, reference)| (plugin, *reference))
-    })
+    };
+
+    match picked_command(name, data) {
+        Some(picked) => of_command(picked),
+        None => commands_named(name).find_map(of_command),
+    }
 }
 
 pub fn choices(returned: &Value) -> Value {
@@ -949,7 +945,7 @@ fn answer_autocomplete(name: &str, data: &Value, context: &CommandContext, paylo
         return;
     };
 
-    let Some((plugin, reference)) = completer(name, &option) else {
+    let Some((plugin, reference)) = completer(name, data, &option) else {
         return;
     };
 
@@ -998,26 +994,40 @@ fn run_plugin_command(name: &str, data: &Value, context: &CommandContext) -> Out
     }
 }
 
-fn command_owner(name: &str) -> Option<(*mut Plugin, c_int)> {
-    running_command_owner(name).or_else(|| {
+fn command_owner(name: &str, data: &Value) -> Option<(*mut Plugin, c_int)> {
+    running_command_owner(name, data).or_else(|| {
         (host::activate_for_command(name) > 0)
-            .then(|| running_command_owner(name))
+            .then(|| running_command_owner(name, data))
             .flatten()
     })
 }
 
-fn running_command_owner(name: &str) -> Option<(*mut Plugin, c_int)> {
-    host::plugins().into_iter().find_map(|plugin| {
-        if !unsafe { (*plugin).running() } {
-            return None;
-        }
+fn commands_named(name: &str) -> impl Iterator<Item = (*mut Plugin, &'static Command)> {
+    host::plugins()
+        .into_iter()
+        .filter(|plugin| unsafe { (**plugin).running() })
+        .filter_map(move |plugin| {
+            unsafe { &*plugin }
+                .commands
+                .iter()
+                .find(|command| command.name == name)
+                .map(|command| (plugin, command))
+        })
+}
 
-        (unsafe { &*plugin })
-            .commands
-            .iter()
-            .find(|command| command.name == name)
-            .map(|command| (plugin, command.reference))
-    })
+fn picked(owner: &str, name: &str, data: &Value) -> bool {
+    data.get("id").and_then(Value::as_str) == Some(&command_id(owner, name))
+}
+
+/// The command with exactly the id Discord sent, as two plugins may share a name.
+fn picked_command(name: &str, data: &Value) -> Option<(*mut Plugin, &'static Command)> {
+    commands_named(name).find(|(plugin, _)| picked(unsafe { (**plugin).identifier() }, name, data))
+}
+
+fn running_command_owner(name: &str, data: &Value) -> Option<(*mut Plugin, c_int)> {
+    picked_command(name, data)
+        .or_else(|| commands_named(name).next())
+        .map(|(plugin, command)| (plugin, command.reference))
 }
 
 fn call_plugin_command(
@@ -1026,7 +1036,7 @@ fn call_plugin_command(
     context: &CommandContext,
     caller: *mut Plugin,
 ) -> Called {
-    let Some((plugin, reference)) = command_owner(name) else {
+    let Some((plugin, reference)) = command_owner(name, data) else {
         return Called::Unknown;
     };
 
@@ -1110,7 +1120,7 @@ pub fn command_list() -> Value {
 
 pub fn started_command(name: &str) -> Option<Value> {
     let _held = host::lock();
-    command_owner(name)?;
+    command_owner(name, &Value::Null)?;
 
     command_list()
         .as_array()?
@@ -1273,6 +1283,7 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
     let native = native_commands()
         .into_iter()
         .find(|(command, ..)| *command == name)
+        .filter(|_| picked(NATIVE_OWNER, &name, &data) || picked_command(&name, &data).is_none())
         .map(|(.., execute)| execute);
 
     let reply = match native {

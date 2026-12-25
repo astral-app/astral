@@ -46,6 +46,7 @@ fn directory(lua: &Lua) -> String {
 use crate::host::Platform;
 use crate::host::permission_prompt::{self, Decision};
 
+use crate::host::switches::Switch;
 use crate::host::{platform, platform_flag};
 
 pub fn has_permission(lua: &Lua, capability: Capability) -> bool {
@@ -1295,7 +1296,7 @@ pub fn media_set_audio_rate(lua: &mut Lua) -> Outcome {
         return Err("astral.media.set_audio_rate: rate must be between 0.5 and 3".into());
     }
 
-    let set = platform_flag(crate::host::platform_call::Call::SetAudioRate { rate });
+    let set = crate::host::switches::set_rate(&crate::host::identifier_of(lua), rate);
 
     flag(lua, set)
 }
@@ -1304,17 +1305,21 @@ const DEFAULT_TEXT_SIZE: f64 = 16.0;
 const DEFAULT_TEXT_WEIGHT: f64 = 400.0;
 const MAX_MEASURED_TEXT: usize = 4096;
 
+fn own_switch(lua: &mut Lua, switch: Switch, on: bool) -> bool {
+    crate::host::switches::set(&crate::host::identifier_of(lua), switch, on)
+}
+
 pub fn ui_keep_awake(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let on = lua.to_bool(1);
-    let kept = platform_flag(crate::host::platform_call::Call::KeepAwake { on });
+    let kept = own_switch(lua, Switch::KeepAwake, on);
 
     flag(lua, kept)
 }
 
 pub fn ui_privacy_screen(lua: &mut Lua) -> Outcome {
     let on = lua.to_bool(1);
-    let set = platform_flag(crate::host::platform_call::Call::PrivacyScreen { on });
+    let set = own_switch(lua, Switch::PrivacyScreen, on);
 
     flag(lua, set)
 }
@@ -1373,7 +1378,7 @@ pub fn ui_screen(lua: &mut Lua) -> Outcome {
 pub fn background_keep_alive(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let on = lua.to_bool(1);
-    let kept = platform_flag(crate::host::platform_call::Call::KeepAlive { on });
+    let kept = own_switch(lua, Switch::KeepAlive, on);
 
     flag(lua, kept)
 }

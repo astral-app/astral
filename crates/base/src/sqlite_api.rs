@@ -1,5 +1,6 @@
 use core::ffi::{c_char, c_int, c_void};
 use std::ffi::CString;
+use std::time::{Duration, Instant};
 
 pub enum Sqlite3 {}
 
@@ -41,6 +42,8 @@ pub type Authorizer = unsafe extern "C" fn(
     *const c_char,
     *const c_char,
 ) -> c_int;
+
+type ProgressHandler = unsafe extern "C" fn(*mut c_void) -> c_int;
 
 type Destructor = isize;
 const TRANSIENT: Destructor = -1;
@@ -98,12 +101,57 @@ unsafe extern "C" {
         callback: Option<Authorizer>,
         argument: *mut c_void,
     ) -> c_int;
+    fn sqlite3_progress_handler(
+        database: *mut Sqlite3,
+        steps: c_int,
+        callback: Option<ProgressHandler>,
+        argument: *mut c_void,
+    );
+    fn sqlite3_limit(database: *mut Sqlite3, category: c_int, value: c_int) -> c_int;
+    fn sqlite3_memory_used() -> i64;
+    fn sqlite3_bind_parameter_count(statement: *mut Statement3) -> c_int;
     fn sqlite3_step(statement: *mut Statement3) -> c_int;
     fn sqlite3_finalize(statement: *mut Statement3) -> c_int;
     fn sqlite3_column_blob(statement: *mut Statement3, column: c_int) -> *const c_void;
     fn sqlite3_column_text(statement: *mut Statement3, column: c_int) -> *const u8;
     fn sqlite3_column_bytes(statement: *mut Statement3, column: c_int) -> c_int;
     fn sqlite3_column_int64(statement: *mut Statement3, column: c_int) -> i64;
+}
+
+const LIMIT_LENGTH: c_int = 0;
+const LIMIT_PATTERN_LENGTH: c_int = 8;
+const STEPS_PER_CHECK: c_int = 1000;
+const GIVE_UP: c_int = 1;
+
+#[derive(Clone, Copy)]
+pub struct Allowance {
+    pub time: Duration,
+    pub memory: i64,
+}
+
+/// What a statement used up when SQLite gave up on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spent {
+    Time,
+    Memory,
+}
+
+struct Watch {
+    deadline: Instant,
+    most_memory: i64,
+    spent: Option<Spent>,
+}
+
+unsafe extern "C" fn check(watch: *mut c_void) -> c_int {
+    let watch = unsafe { &mut *watch.cast::<Watch>() };
+
+    if Instant::now() >= watch.deadline {
+        watch.spent = Some(Spent::Time);
+    } else if unsafe { sqlite3_memory_used() } > watch.most_memory {
+        watch.spent = Some(Spent::Memory);
+    }
+
+    if watch.spent.is_some() { GIVE_UP } else { OK }
 }
 
 pub struct Database(*mut Sqlite3);
@@ -207,8 +255,19 @@ impl Database {
             return Err("run one SQL statement per call".to_owned());
         }
 
+        let wanted = statement.parameter_count();
+
+        if values.len() > wanted {
+            return Err(format!(
+                "the statement takes {wanted} parameters, not {}",
+                values.len()
+            ));
+        }
+
         for (index, value) in values.iter().enumerate() {
-            statement.bind(index as c_int + 1, value);
+            if statement.bind(index as c_int + 1, value) != OK {
+                return Err(self.error());
+            }
         }
 
         Ok(statement)
@@ -228,6 +287,31 @@ impl Database {
         unsafe { std::ffi::CStr::from_ptr(message) }
             .to_string_lossy()
             .into_owned()
+    }
+
+    /// Sets the longest text or blob and the longest pattern a statement may use.
+    pub fn limit_values(&self, longest_value: c_int, longest_pattern: c_int) {
+        unsafe {
+            sqlite3_limit(self.0, LIMIT_LENGTH, longest_value);
+            sqlite3_limit(self.0, LIMIT_PATTERN_LENGTH, longest_pattern);
+        }
+    }
+
+    /// Runs statements that SQLite gives up once they take longer or more memory than allowed.
+    pub fn within<T>(&self, allowance: Allowance, work: impl FnOnce() -> T) -> (T, Option<Spent>) {
+        let mut watch = Watch {
+            deadline: Instant::now() + allowance.time,
+            most_memory: unsafe { sqlite3_memory_used() }.saturating_add(allowance.memory),
+            spent: None,
+        };
+
+        let watched: *mut Watch = &raw mut watch;
+
+        unsafe { sqlite3_progress_handler(self.0, STEPS_PER_CHECK, Some(check), watched.cast()) };
+        let result = work();
+        unsafe { sqlite3_progress_handler(self.0, 0, None, core::ptr::null_mut()) };
+
+        (result, unsafe { (*watched).spent })
     }
 
     pub fn set_authorizer(&self, callback: Authorizer) {
@@ -280,7 +364,11 @@ impl Statement {
 }
 
 impl Statement {
-    fn bind(&self, position: c_int, value: &Bound<'_>) {
+    fn parameter_count(&self) -> usize {
+        usize::try_from(unsafe { sqlite3_bind_parameter_count(self.0) }).unwrap_or(0)
+    }
+
+    fn bind(&self, position: c_int, value: &Bound<'_>) -> c_int {
         unsafe {
             match value {
                 Bound::Null => sqlite3_bind_null(self.0, position),
@@ -300,7 +388,7 @@ impl Statement {
                     data.len() as c_int,
                     TRANSIENT,
                 ),
-            };
+            }
         }
     }
 
