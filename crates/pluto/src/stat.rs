@@ -412,12 +412,7 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn fornum(
-        &mut self,
-        varname: crate::strings::StrId,
-        rounds: Rounds,
-        line: i32,
-    ) -> Result<()> {
+    fn fornum(&mut self, varname: crate::strings::StrId, rounds: Rounds, line: i32) -> Result<()> {
         let base = i32::from(self.fs_ref().freereg);
         self.new_localvar_literal(b"(for state)");
         self.new_localvar_literal(b"(for state)");

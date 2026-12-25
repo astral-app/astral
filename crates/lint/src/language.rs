@@ -201,7 +201,10 @@ mod tests {
 
         for (source, name) in [
             ("v = [for x in list -> x]", "a list made by a loop"),
-            ("v = [for i = 1, 3 if i > 1 -> f(i)]", "a list made by a loop"),
+            (
+                "v = [for i = 1, 3 if i > 1 -> f(i)]",
+                "a list made by a loop",
+            ),
             ("list[] = 1", "'[] ='"),
             ("a?.b.list[] = 1", "'[] ='"),
         ] {

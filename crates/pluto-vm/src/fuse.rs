@@ -237,11 +237,11 @@ mod tests {
 
     #[test]
     fn fused_opcodes_are_free_in_pluto() {
-        for fused in LOOP_FUSIONS
-            .map(|(_, fused)| fused)
-            .into_iter()
-            .chain([OP_GETTABLE_ADD_LOOP, OP_MOVE_CALL, OP_APPEND])
-        {
+        for fused in LOOP_FUSIONS.map(|(_, fused)| fused).into_iter().chain([
+            OP_GETTABLE_ADD_LOOP,
+            OP_MOVE_CALL,
+            OP_APPEND,
+        ]) {
             assert!(fused > OP_IN && fused < 128);
         }
     }

@@ -1374,7 +1374,10 @@ impl Parser<'_> {
             return Ok(());
         }
 
-        if (v.k.is_indexed() || self.appended.is_some()) && self.is_assignment() && flags & E_TARGET != 0 {
+        if (v.k.is_indexed() || self.appended.is_some())
+            && self.is_assignment()
+            && flags & E_TARGET != 0
+        {
             self.skipped_assignment = missing;
             return Ok(());
         }

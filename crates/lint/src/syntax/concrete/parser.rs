@@ -2396,7 +2396,8 @@ impl Parser<'_> {
                 self.suffixes(value, false)
             }
             "table_constructor" | "list_expression"
-                if [":", "[", ".", "|>"].iter().any(|next| self.is(next)) => {
+                if [":", "[", ".", "|>"].iter().any(|next| self.is(next)) =>
+            {
                 self.suffixes(value, false)
             }
             "vararg_expression" | "new_expression" | "constant_call" => self.suffixes(value, false),
