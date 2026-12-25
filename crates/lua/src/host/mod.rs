@@ -68,6 +68,7 @@ pub mod test_globals;
 pub mod text_style;
 pub mod theme;
 pub mod theme_elements;
+pub mod threads;
 pub mod timers;
 pub mod type_checks;
 pub mod ui;

@@ -4,7 +4,7 @@ use crate::api as lua;
 use crate::enums::TextKind;
 use crate::handle::Lua;
 use crate::host::drawing::Part;
-use crate::host::hooks::{opaque, running_plugins};
+use crate::host::hooks::{opaque, plugins_drawing_in, running_plugins};
 use crate::host::{self as host, Plugin, drawing};
 use crate::plugins::capability::Capability;
 
@@ -75,11 +75,13 @@ fn merge(plugin: &Plugin, lua: &mut Lua, style: &mut TextStyle) -> bool {
 
     lua.pop(1);
     lua.get_field(-1, "image");
+
     let image = if super::private_text::may_draw(plugin, lua, -1, "astral.ui.style_text") {
         lua.text(-1).unwrap_or_default()
     } else {
         String::new()
     };
+
     lua.pop(1);
 
     if style.image.is_none()
@@ -123,11 +125,21 @@ impl TextStyle {
     }
 }
 
+fn channel_of<'a>(fields: &'a [(&str, Field)]) -> &'a str {
+    fields
+        .iter()
+        .find_map(|(name, field)| match field {
+            Field::Text(channel) if *name == "channel_id" => Some(*channel),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
 pub fn style(kind: TextKind, fields: &[(&str, Field)]) -> Option<TextStyle> {
     let mut style = TextStyle::default();
     let mut styled = false;
 
-    for plugin in running_plugins() {
+    for plugin in plugins_drawing_in(channel_of(fields)) {
         for rule in &unsafe { &*plugin }.text_rules {
             if let Some(found) = rule.style(kind, fields) {
                 style.absorb(found);
