@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { ISOLATED_PAGE_HEADERS, ISOLATED_SCRIPT_HEADERS, isIsolatedPage } from '../build/isolation';
 import { changedFile, encodedFile } from './encoded-file';
+import { isListingSearch } from './listing-search';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 3200);
@@ -27,7 +28,10 @@ const MOVED = [
 	'app-repo-daily.json',
 	'app-repo-daily-slim.json',
 ];
-const routes: Record<string, Bun.BunFile | Response | ((request: Request) => Response)> = {
+const routes: Record<
+	string,
+	Bun.BunFile | Response | ((request: Request) => Response | Promise<Response>)
+> = {
 	[DEPLOY_HEALTH_ROUTE]: () => Response.json({ ok: true }),
 };
 
@@ -75,7 +79,8 @@ for (const path of paths) {
 			: REVALIDATE;
 
 		// A handler, not a static Response, so a rebuild's page is read from disk on each request.
-		routes[route] = () => new Response(file, { headers });
+		routes[route] = (request) =>
+			isListingSearch(request.url) ? server.fetch(request) : new Response(file, { headers });
 	} else {
 		routes[route] = file;
 	}

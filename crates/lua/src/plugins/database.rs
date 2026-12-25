@@ -91,8 +91,10 @@ fn open_database(file: &Path) -> Result<Database, String> {
         sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE | sqlite::OPEN_FULLMUTEX,
     )
     .ok_or("could not open the database")?;
+    database.execute(&format!("PRAGMA page_size={PAGE_SIZE}"));
+    database.write_ahead();
     database.execute(&format!(
-        "PRAGMA page_size={PAGE_SIZE};PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA max_page_count={}",
+        "PRAGMA foreign_keys=ON;PRAGMA max_page_count={}",
         QUOTA / PAGE_SIZE
     ));
     database.busy_timeout(2000);

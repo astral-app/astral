@@ -9,8 +9,10 @@ import { PhoneQuestions } from '~/studio/sim/phone-questions';
 import { ArrangeOverlay } from '~/studio/sim/arrange-overlay';
 import { PerfOverlay } from '~/studio/sim/perf-overlay';
 import { edit } from '~/studio/builders/editable';
+import { MAX_RULES } from '~/studio/builders/element-rules';
 import { tokenNamed } from '~/studio/colors';
 import { pickedColours } from '~/studio/sim/colour-pick';
+import { pickedElements, type PickedElement } from '~/studio/elements/element-picks';
 import { setPickingColours } from '~/studio/sim/inspecting';
 import { setPackFamily } from '~/studio/sim/label-runs';
 import { PREVIEW_FAMILY } from '~/studio/builders/font-pack';
@@ -18,6 +20,7 @@ import { PhoenixInspector } from '~/studio/sim/phoenix-inspector';
 import { PhoneScreen } from '~/studio/sim/phone-screen';
 import { StatusBar } from '~/studio/sim/status-bar';
 import { displaySize } from '~/studio/phone-size';
+import type { ScreenNode } from '~/studio/engine/phone';
 import type { Session } from '~/studio/session';
 import type { Studio } from '~/studio/studio';
 import { type BackEdge, type Point, backEdge, backProgress } from '~/studio/back-gesture';
@@ -50,6 +53,20 @@ function mapToken(studio: Studio, token: string) {
 	}
 
 	showColourRow(from);
+}
+
+function restyle(studio: Studio, { id, exact }: PickedElement) {
+	const known = studio.theme.elements.some((rule) => rule.id === id);
+
+	if (!known && studio.theme.elements.length < MAX_RULES) {
+		edit(studio.theme, (theme) => theme.elements.push(exact ? { id, exact } : { id }));
+	}
+
+	requestAnimationFrame(() => {
+		document
+			.querySelector(`.element-rule[data-element="${CSS.escape(id)}"]`)
+			?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+	});
 }
 
 type Swipe = { edge: BackEdge; start: Point; progress: number };
@@ -188,6 +205,12 @@ export function Phone(props: PhoneProps) {
 									: undefined
 							}
 							onToken={(token) => mapToken(props.studio, token)}
+							elements={(node) => {
+								const tree = props.session.control.phone.frame?.tree;
+
+								return tree ? pickedElements(tree, (node as ScreenNode).id) : [];
+							}}
+							onElement={(element) => restyle(props.studio, element)}
 						>
 							<ArrangeOverlay session={props.session}>
 								<PhoneScreen

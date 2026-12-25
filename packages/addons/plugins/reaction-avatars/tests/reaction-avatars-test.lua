@@ -1,5 +1,5 @@
 local build, gateway = nil, nil
-local requests, refreshes, timers = {}, 0, {}
+local requests, refreshes, timers = {}, {}, {}
 local now = 0
 local messages = {
 	["2"] = {
@@ -46,8 +46,8 @@ astral = {
 	ui = {
 		decorate = fn() end,
 		relabel = fn() end,
-		refresh = fn()
-			refreshes += 1
+		refresh = fn(target)
+			refreshes[#refreshes + 1] = target?.message or "everything"
 		end,
 		insert = fn(selector, _, func)
 			assert(selector == "message.reaction:")
@@ -79,7 +79,7 @@ requests[1].callback({
 		'{"id":"14","avatar":"d"},{"id":"263689920210534400","avatar":null}]',
 	}),
 })
-assert(refreshes == 1)
+assert(#refreshes == 1 and refreshes[1] == "2")
 local stack = build(fire)
 assert(stack.row and stack.fixed and #stack.children == 6)
 assert(stack.children[1].icon == "https://cdn.discordapp.com/avatars/11/abc.webp?size=48")
@@ -99,15 +99,27 @@ requests[3].callback({ ok = false, status = 0, error = "Discord has not called i
 assert(#timers == 2 and timers[2].delay == 3000)
 assert(build({ channel_id = "1", key = "3:normal:unicode:1f525" }) == nil)
 requests[4].callback({ ok = false, status = 0 })
-assert(#timers == 2)
+assert(#timers == 3)
 timers[2].callback()
-assert(refreshes == 2)
+timers[3].callback()
+assert(#refreshes == 3 and refreshes[2] == "2" and refreshes[3] == "3")
 assert(build({ channel_id = "1", key = "4:normal:unicode:1f525" }) == nil)
 requests[5].callback({ ok = false, status = 0 })
-assert(#timers == 3)
+assert(#timers == 4)
 
 assert(gateway.types[1] == astral.DispatchType.MessageReactionAdd)
-gateway.callback({ type = astral.DispatchType.MessageReactionAdd })
-assert(refreshes == 3)
+gateway.callback({ type = astral.DispatchType.MessageReactionAdd, data = { channel_id = "1", message_id = "2" } })
+assert(#refreshes == 4 and refreshes[4] == "2")
+
+now = 4000
+messages["2"].reactions[1].count = 8
+assert(#build(fire).children == 6 and #requests == 5)
+build(fire)
+assert(#timers == 5 and timers[5].delay == 6000)
+now = 10000
+timers[5].callback()
+assert(#refreshes == 5 and refreshes[5] == "2")
+build(fire)
+assert(#requests == 6)
 
 print("reaction-avatars ok")
