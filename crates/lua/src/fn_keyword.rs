@@ -130,6 +130,19 @@ pub fn restore_message(message: &str, original: &[u8]) -> String {
     }
 }
 
+/// Where text of a file stood before `desugar`.
+pub struct Offsets(Vec<usize>);
+
+impl Offsets {
+    pub fn of(original: &str) -> Self {
+        Self(short_starts(original))
+    }
+
+    pub fn before_desugaring(&self, offset: usize) -> usize {
+        original_column(offset, &self.0).0
+    }
+}
+
 pub fn desugar(source: &[u8]) -> Cow<'_, [u8]> {
     if source.first() == Some(&BYTECODE_SIGNATURE) {
         return Cow::Borrowed(source);

@@ -118,8 +118,28 @@ pub fn listing(source: &[u8], chunkname: &str) -> Result<String> {
 
 /// What looks wrong in source that compiles, in source order.
 pub fn warnings(source: &[u8], chunkname: &str) -> Result<Vec<Warning>> {
+    warnings_with(source, chunkname, None)
+}
+
+/// The same, with each use of a global that is not in `globals`.
+pub fn warnings_among(source: &[u8], chunkname: &str, globals: &[String]) -> Result<Vec<Warning>> {
+    warnings_with(source, chunkname, Some(globals))
+}
+
+fn warnings_with(
+    source: &[u8],
+    chunkname: &str,
+    globals: Option<&[String]>,
+) -> Result<Vec<Warning>> {
     let mut strings = strings::Strings::default();
+    let known_globals = globals.map(|globals| {
+        globals
+            .iter()
+            .map(|name| strings.intern(name.as_bytes()))
+            .collect()
+    });
     let mut parser = parser_for(source, chunkname, &mut strings)?;
+    parser.known_globals = known_globals;
     parser.quiet = false;
     parser.mainfunc()?;
     let mut warnings = parser.warnings;

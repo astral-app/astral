@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::ch;
@@ -61,7 +61,7 @@ pub struct Parser<'s> {
     pub used_walrus: bool,
     pub enums: Vec<Vec<(StrId, i64)>>,
     pub classes: Vec<crate::class::ClassData>,
-    pub class_protected_fields: HashMap<Vec<u8>, std::collections::HashSet<Vec<u8>>>,
+    pub class_protected_fields: HashMap<Vec<u8>, HashSet<Vec<u8>>>,
     pub glbn: StrId,
     pub defern: StrId,
     pub tryn: StrId,
@@ -73,6 +73,8 @@ pub struct Parser<'s> {
     pub reporter: Reporter<'s>,
     pub warnings: Vec<crate::warnings::Warning>,
     pub quiet: bool,
+    /// The globals that exist without a declaration, when any other one is a mistake.
+    pub known_globals: Option<HashSet<StrId>>,
     pub nodiscard: bool,
     pub depth: usize,
     pub reads: usize,
@@ -131,6 +133,7 @@ impl<'s> Parser<'s> {
             reporter,
             warnings: Vec::new(),
             quiet: true,
+            known_globals: None,
             nodiscard: false,
             depth: 0,
             reads: 0,
@@ -1023,6 +1026,10 @@ impl<'s> Parser<'s> {
             if info == -2 {
                 let name = self.text(varname);
                 return Err(self.name_error(varname, &format!("variable '{name}' not declared")));
+            }
+
+            if info == -1 {
+                self.warn_undeclared(varname);
             }
 
             self.build_global(varname, var)?;

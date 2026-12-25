@@ -146,3 +146,74 @@ fn stored_values_and_dynamic_keys_are_left_alone() {
         .is_empty()
     );
 }
+
+fn warn(source: &str, is_test: bool) -> Vec<astral_pluto::Warning> {
+    let globals = ["print".to_owned()];
+    let found = if is_test {
+        astral_pluto::warnings(source.as_bytes(), "=main.lua")
+    } else {
+        astral_pluto::warnings_among(source.as_bytes(), "=main.lua", &globals)
+    };
+
+    found.unwrap_or_default()
+}
+
+fn marked(server: &mut Server, uri: &str, text: &str) -> Vec<(Value, Value)> {
+    let published = send(
+        server,
+        &json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": { "uri": uri, "text": text } } }),
+    );
+
+    published["params"]["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|found| (found["range"]["start"].clone(), found["message"].clone()))
+        .collect()
+}
+
+#[test]
+fn misspelled_names_are_marked_with_the_name_that_was_meant() {
+    let root = std::env::temp_dir().join(format!("astral-lsp-names-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("tests")).unwrap();
+    std::fs::write(root.join("manifest.toml"), "").unwrap();
+    let source = "local user = 1\nprnt(usr)\n\tprint(user, whatever_this_is)\n";
+    let uri = |file: &str| format!("file://{}/{file}", root.display());
+    let mut server = Server::new(compile, "test").with_warnings(warn);
+    let found = marked(&mut server, &uri("main.lua"), source);
+    let names: Vec<&(Value, Value)> = found
+        .iter()
+        .filter(|(_, message)| message.as_str().unwrap().contains("not declared"))
+        .collect();
+
+    assert_eq!(
+        names,
+        [
+            &(
+                json!({ "line": 1, "character": 0 }),
+                json!("variable 'prnt' not declared; did you mean 'print'?")
+            ),
+            &(
+                json!({ "line": 1, "character": 5 }),
+                json!("variable 'usr' not declared; did you mean 'user'?")
+            ),
+            &(
+                json!({ "line": 2, "character": 13 }),
+                json!("variable 'whatever_this_is' not declared")
+            ),
+        ]
+    );
+
+    let is_silent = |found: Vec<(Value, Value)>| {
+        found
+            .iter()
+            .all(|(_, message)| !message.as_str().unwrap().contains("not declared"))
+    };
+    assert!(is_silent(marked(
+        &mut server,
+        &uri("tests/main-test.lua"),
+        source
+    )));
+    assert!(is_silent(marked(&mut server, URI, source)));
+    std::fs::remove_dir_all(root).unwrap();
+}

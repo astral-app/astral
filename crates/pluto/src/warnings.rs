@@ -1,5 +1,5 @@
 use crate::func::{COLLECTIVE, RDKTOCLOSE, VDKREG};
-use crate::lexer::{TK_BREAK, TK_CONTINUE, TK_DBCOLON, TK_GOTO, token_name};
+use crate::lexer::{TK_BREAK, TK_CONTINUE, TK_DBCOLON, TK_GOTO, Token, token_name};
 use crate::parser::Parser;
 use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeDesc, TypeHint, ValType};
@@ -20,6 +20,7 @@ pub enum WarningKind {
     DiscardedReturn,
     FieldShadow,
     Unused,
+    Undeclared,
 }
 
 impl WarningKind {
@@ -33,6 +34,7 @@ impl WarningKind {
             WarningKind::DiscardedReturn => "discarded-return",
             WarningKind::FieldShadow => "field-shadow",
             WarningKind::Unused => "unused",
+            WarningKind::Undeclared => "undeclared",
         }
     }
 
@@ -45,6 +47,8 @@ impl WarningKind {
 pub struct Warning {
     pub kind: WarningKind,
     pub line: i32,
+    /// Where the name that it is about starts and ends in the source.
+    pub name: Option<[usize; 2]>,
     pub message: String,
 }
 
@@ -54,9 +58,44 @@ fn joined(parts: impl Iterator<Item = String>) -> String {
 
 impl Parser<'_> {
     pub fn warn(&mut self, kind: WarningKind, line: i32, message: String) {
+        self.warn_at(kind, line, None, message);
+    }
+
+    fn warn_about(&mut self, kind: WarningKind, line: i32, name: StrId, message: String) {
+        let first = self.tokens.partition_point(|token| token.line < line);
+        let found = self.tokens[first..]
+            .iter()
+            .take_while(|token| token.line == line)
+            .find(|token| token.str() == Some(name))
+            .copied();
+        self.warn_at(kind, line, found, message);
+    }
+
+    /// Warns about a global that neither the source nor the caller declares.
+    pub fn warn_undeclared(&mut self, name: StrId) {
+        let is_known = self
+            .known_globals
+            .as_ref()
+            .is_none_or(|known| known.contains(&name));
+
+        if self.quiet || is_known {
+            return;
+        }
+
+        let found = self.tokens[..=self.tidx]
+            .iter()
+            .rfind(|token| token.str() == Some(name))
+            .copied();
+        let line = found.map_or(self.line_number(), |token| token.line);
+        let message = format!("variable '{}' not declared", self.text(name));
+        self.warn_at(WarningKind::Undeclared, line, found, message);
+    }
+
+    fn warn_at(&mut self, kind: WarningKind, line: i32, name: Option<Token>, message: String) {
         let warning = Warning {
             kind,
             line,
+            name: name.map(|token| [token.start as usize, token.end as usize]),
             message,
         };
 
@@ -100,11 +139,12 @@ impl Parser<'_> {
                 let slot = self.fs[fsi].firstlocal + index;
                 self.actvar[slot as usize].used = true;
                 let first = self.local_vardesc_in(fsi, index).line;
-                let name = self.text(name);
-                self.warn(
+                let text = self.text(name);
+                self.warn_about(
                     WarningKind::VarShadow,
                     line,
-                    format!("duplicate local declaration: this shadows the initial declaration of '{name}' on line {first}"),
+                    name,
+                    format!("duplicate local declaration: this shadows the initial declaration of '{text}' on line {first}"),
                 );
                 return;
             }
@@ -129,11 +169,12 @@ impl Parser<'_> {
             return;
         }
 
-        let name = self.text(name);
-        self.warn(
+        let text = self.text(name);
+        self.warn_about(
             WarningKind::Unused,
             line,
-            format!("unused local variable: '{name}' is unused"),
+            name,
+            format!("unused local variable: '{text}' is unused"),
         );
     }
 
@@ -231,11 +272,12 @@ impl Parser<'_> {
 
     pub fn warn_repeated_field(&mut self, name: StrId) {
         let line = self.line_number();
-        let name = self.text(name);
-        self.warn(
+        let text = self.text(name);
+        self.warn_about(
             WarningKind::FieldShadow,
             line,
-            format!("duplicate table field: this overwrites the value assigned to field '{name}' earlier"),
+            name,
+            format!("duplicate table field: this overwrites the value assigned to field '{text}' earlier"),
         );
     }
 
