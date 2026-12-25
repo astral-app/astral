@@ -1,3 +1,4 @@
+mod chat_names;
 mod chunking;
 mod content_encoding;
 mod dev_mirror;
