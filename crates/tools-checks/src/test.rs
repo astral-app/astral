@@ -79,11 +79,14 @@ fn run_plugin_folders(
             .map(|_| {
                 scope.spawn(|| {
                     let mut failures = Vec::new();
+
                     loop {
                         let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
                         let Some(folder) = folders.get(index) else {
                             return failures;
                         };
+
                         if let Err(failure) = run_plugin_folder(folder, work, mirror, shared) {
                             failures.push(failure);
                         }
@@ -133,6 +136,7 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
         {
             continue;
         }
+
         mirror.tree(&folder)?;
         folders.push(folder);
     }
@@ -178,6 +182,7 @@ fn selected_plugin_folders() -> Result<Option<std::collections::BTreeSet<String>
     else {
         return Ok(None);
     };
+
     let selected = crate::changes::with_plugin_dependents(changed, &plugin_dependencies()?);
     println!(
         "lua: testing {} changed plugin(s) and their dependents",
@@ -191,6 +196,20 @@ fn test_locator(phoenix: &str) -> Result<(), String> {
     let image = std::fs::read(phoenix).map_err(|error| format!("{phoenix}: {error}"))?;
 
     astral_tools_build::wire_probe::test_locator(&image)
+}
+
+fn test_web() -> Result<(), String> {
+    let site = repo::path(&["apps", "web"]);
+
+    if !site.join("node_modules").exists() {
+        repo::run(
+            &site,
+            "bun",
+            &["install", "--frozen-lockfile"].map(str::to_owned),
+        )?;
+    }
+
+    repo::run(&site, "bun", &["run", "test"].map(str::to_owned))
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
@@ -218,12 +237,17 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         test_lua(&work.0)?;
         let running = crate::stand_in::run_stand_in(&work.0.join("stand-in"), "")?;
         println!("stand-in Phoenix: {running} plugins ran without errors");
+
         if !flags.flag("skip-signatures") {
             signing::verify_all()?;
         }
 
         astral_tools_build::readme::test()?;
         astral_tools_build::catalog::test()?;
+    }
+
+    if parts.contains(&"web") {
+        test_web()?;
     }
 
     Ok(())
