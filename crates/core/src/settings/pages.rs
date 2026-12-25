@@ -53,11 +53,13 @@ pub mod repository_removal;
 mod setup_share;
 mod sideload;
 pub mod startup_timings;
+pub mod update_route;
+pub mod update_track;
 mod updates;
 
 pub use catalog_checks::{catalog_refresh_due, catalog_retry_delay, refresh_catalog_if_due};
 pub use setup_share::{link as setup_link, parse as parse_setup, share_theme};
-pub use sideload::{Installed, Variant, release_ipa, sideloader_links};
+pub use sideload::{Installed, Variant, installs_with_side_store, release_ipa, sideloader_links};
 
 pub(super) const ROW_LINK: i64 = 0;
 pub(super) const ROW_SWITCH: i64 = 1;
@@ -797,7 +799,7 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 13] = [
+pub const LAYOUT_ROWS: [&str; 14] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
@@ -807,6 +809,7 @@ pub const LAYOUT_ROWS: [&str; 13] = [
     startup_timings::ROUTE,
     console::ROUTE,
     "addon-updates",
+    update_track::SETTING,
     "built-in:astral.app-icons",
     "built-in:astral.cutout",
     "built-in:astral.arrange",
@@ -850,6 +853,7 @@ impl layout::Source for PageSource {
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
+            update_track::SETTING => update_track::rows(),
             DEV_BRIDGES_ROW => dev_bridge_rows(),
             _ => name
                 .strip_prefix(BUILT_IN_ROW)
@@ -2837,7 +2841,9 @@ fn latest_astral_version() -> String {
         return String::new();
     };
 
-    released_version(&string(astral, "version"), &string(astral, "published"))
+    let released = released_version(&string(astral, "version"), &string(astral, "published"));
+
+    update_track::offered(released, &string(astral, "daily"))
 }
 
 #[optimize(size)]
@@ -3952,6 +3958,13 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         "switch.update-notifications" => {
             if has_settings() {
                 store_setting(UPDATE_NOTIFICATIONS, json!(!update_notifications()));
+            }
+
+            return None;
+        }
+        "switch.daily-updates" => {
+            if has_settings() {
+                update_track::toggle();
             }
 
             return None;

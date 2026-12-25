@@ -22,6 +22,7 @@ Addons ship through the signed catalog, not with the app. `cargo astral bump [--
 
 ## Rules
 
+- When a signing tool breaks, edit `packages/release/signer-news.toml` on `main`; the install page and the update sheet read it live. Date every entry, link its source and let it expire within weeks.
 - Never regenerate a signing key; they are stored outside the repository.
 
 Test: the release page lists the expected artifacts and the feeds offer the new version.

@@ -27,8 +27,8 @@ use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
 use date_picker::pick_date;
 
 use device::{
-    announce, can_open_link, capture_screen, haptic, keep_awake, open_link, screen, show_alert,
-    silent_mode,
+    announce, can_open_link, capture_screen, haptic, keep_awake, open_first_link, open_link,
+    screen, show_alert, silent_mode,
 };
 
 use main_thread::main_async;
@@ -226,6 +226,7 @@ fn answer(request: &Request) -> Reply {
         Request::ReadClipboard => read_clipboard(),
         Request::WriteClipboardImage { data, mime } => write_clipboard_image(data, mime),
         Request::OpenUrl { url } => open_link(url),
+        Request::OpenFirstUrl { urls } => open_first_link(urls),
         Request::CanOpenUrl { url } => can_open_link(url),
         Request::Notify {
             delay_ms,
