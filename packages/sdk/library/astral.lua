@@ -2682,12 +2682,13 @@ function astral.discord.fetch(kind, target, callback, options) end
 ---@param key string
 ---@return table?
 function astral.discord.stored(table, key) end
----Up to `limit` records (50 by default, at most 200) whose key starts with the whole ids in `prefix`, in key order. API 0.1.22.
+---Up to `limit` records (50 by default, at most 200) whose key starts with the whole ids in `prefix`, in key order. `after` continues behind a key, such as the last one of the previous records; it needs API 0.28.0. API 0.1.22.
 ---@param table "guilds"|"channels"|"channel_topics"|"channel_overwrites"|"channel_stubs"|"guild_emojis"|"guild_stickers"|"members"|"users"|"relationships"|"messages"|"message_channels"
 ---@param prefix? string
 ---@param limit? integer
+---@param after? string
 ---@return { key: string, value: table }[]
-function astral.discord.stored_scan(table, prefix, limit) end
+function astral.discord.stored_scan(table, prefix, limit, after) end
 ---@param id astral.Snowflake
 ---@return astral.User?
 function astral.discord.user(id) end
