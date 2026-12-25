@@ -66,6 +66,7 @@ jobs:
         if: steps.commit.outputs.commit != ''
         with:
           commit: ${{ steps.commit.outputs.commit }}
+          recent: "true"
           token: ${{ github.token }}
 
       - name: Look for user-facing changes
@@ -113,7 +114,6 @@ jobs:
       version: ${{ needs.beta.outputs.version }}
       commit: ${{ needs.beta.outputs.commit }}
     secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
       DKRYPT_API_KEY: ${{ secrets.DKRYPT_API_KEY }}
       ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
       ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}

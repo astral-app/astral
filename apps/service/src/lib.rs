@@ -25,6 +25,7 @@ pub mod reviews;
 pub mod role_connection;
 pub mod roles;
 pub mod rooms;
+pub mod runners;
 pub mod signal;
 pub mod sponsorship;
 pub mod studio;
@@ -69,7 +70,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
     let router = usage::routes(account_data::routes(account::routes(sync::routes(
         studio::routes(router),
     ))));
-    let router = rooms::routes(phone_installs::routes(router));
+    let router = runners::routes(rooms::routes(phone_installs::routes(router)));
     let router = studio_shares::routes(studio_files::routes(router));
     let router = pictures::routes(signal::routes(relay::routes(mirror_scan::routes(router))));
 

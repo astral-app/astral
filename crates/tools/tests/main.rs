@@ -103,6 +103,7 @@ mod usbmux;
 mod version_bump;
 mod watch;
 mod web_lint;
+mod website;
 mod worker;
 mod worker_build;
 mod workflows;

@@ -100,7 +100,7 @@ Each answers with the updated listing. A plugin's page in astral opens Ratings &
 
 The pictures of emoji packs and bundles live in the R2 bucket `astral-addon-pictures`, not in the GitHub Pages upload, which may hold 1 GB. A Cloud Connector rule of the `astral.llc` zone answers `/catalog/…/emoji/…` and `/catalog/…/animated/…` from it, so the addresses stay the same. The bucket is also readable at `https://files.astral.llc`.
 
-`.github/actions/site/pictures.sh` keeps it filled. It compares the pictures of the signed packs with the list in `catalog/pictures.txt`, sends what is missing and writes the list last. While the rule is off, the pictures also stay in the Pages upload.
+`astral website pictures store` keeps it filled. It compares the pictures of the signed packs with the list in `catalog/pictures.txt`, sends what is missing and writes the list last. While the rule is off, the pictures also stay in the Pages upload.
 
 `PUT /v1/addon-pictures/<path>` stores one picture. The caller proves itself with GitHub's OIDC token for the audience `https://api.astral.llc`; only `catalog.yml`, `beta.yml` and `release.yml` on main are accepted. The header `x-sha256` names the picture's digest, which R2 checks.
 
@@ -109,6 +109,10 @@ The pictures of emoji packs and bundles live in the R2 bucket `astral-addon-pict
 `POST /v1/studio/relay` sends an addon's request for the studio when the browser blocks it (CORS) or cannot send its headers. The caller must be signed in, and gets 120 requests a minute. The request's address, method and headers travel as URI-encoded JSON in `x-relay-request`, the body as it is; the answer's status, address and headers come back in `x-relay-answer`.
 
 Only public `https` names are reachable: no IP addresses, ports, local names, or astral's own hosts, and each redirect is checked again. Bodies are limited to 1 MiB each way. Cookies a server sets are dropped, and nothing is stored or logged.
+
+## Homelab runners
+
+`POST /v1/runners` with a GitHub Actions identity token of this repository and `{job, online, busy}` answers `{granted, ahead}`. One `Runners` Durable Object keeps the line: main's jobs go before pull requests, the longest waiting first. A granted job has 90 seconds to start before its runner is offered again, and a place in line is lost after a minute without asking. `runners.yml` asks every 10 seconds.
 
 ## Live rooms
 

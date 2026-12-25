@@ -25,6 +25,7 @@ jobs:
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
+      id-token: write
     with:
       read-images: false
     secrets:
