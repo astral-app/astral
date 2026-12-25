@@ -15,6 +15,7 @@ pub mod dev_server;
 pub mod discord;
 pub mod drive;
 pub mod exchange;
+pub mod expected_listeners;
 mod ffi;
 pub mod fonts;
 mod gateway_watchdog;
@@ -44,6 +45,7 @@ pub mod recovery;
 pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
+pub mod scheduled_notifications;
 pub mod shares;
 pub mod shown_screen;
 pub mod star_prompt;
@@ -400,6 +402,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     }
 
     let _span = trace::span("prepare");
+    expected_listeners::launching(std::path::Path::new(&launch.state_directory));
     install_hooks();
     install_category();
     let state = launch.state_directory.clone();
@@ -526,6 +529,7 @@ pub fn start() -> usize {
                 ask_permissions: !in_studio(current),
             },
         );
+        expected_listeners::addons_started();
 
         {
             let _span = trace::span("configure pages");
@@ -547,8 +551,13 @@ pub fn start() -> usize {
         }
 
         links::open_early();
+        shares::open_early();
         crate::settings::pages::everywhere::publish_shortcuts();
         crate::wire::client_switch::keep_phoenix();
+
+        if !safe_mode && !safe_start && !current.recovering() {
+            expected_listeners::remember();
+        }
     }
 
     lua_host::plugins().len()
@@ -641,6 +650,7 @@ pub fn mark_hidden() {
     gateway_watchdog::set_hidden(true);
     theme_schedule::stop_awaiting();
     usage_hours::hidden();
+    expected_listeners::remember();
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
     guard_file(crate::diagnostics::exit_record::astral_exit_record_mark_ended);
 }

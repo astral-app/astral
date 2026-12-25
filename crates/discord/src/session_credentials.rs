@@ -59,6 +59,15 @@ pub fn known() -> bool {
     current().is_some()
 }
 
+/// The text with the login replaced, or `None` when it does not contain it.
+pub fn without_login(text: &str, mask: &str) -> Option<String> {
+    let current = current();
+    let token = &current.as_ref()?.token;
+
+    text.contains(token.as_str())
+        .then(|| text.replace(token.as_str(), mask))
+}
+
 fn text<'a>(properties: Option<&'a Value>, field: &str) -> Option<&'a str> {
     properties?
         .get(field)

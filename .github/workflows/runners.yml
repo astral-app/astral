@@ -18,6 +18,10 @@ on:
       wait-seconds:
         type: number
         default: 0
+      read-images:
+        description: Whether the caller needs the image outputs
+        type: boolean
+        default: true
     secrets:
       RUNNER_STATUS_TOKEN:
         description: Token with repository administration and issues write access for runner reservations
@@ -43,22 +47,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
-      runner: ${{ steps.select.outputs.runner }}
-      image-base: ${{ steps.images.outputs.base }}
-      image-ios: ${{ steps.images.outputs.ios }}
-      image-android: ${{ steps.images.outputs.android }}
+      runner: ${{ steps.select.outputs.runner || '["ubuntu-latest"]' }}
+      image-base: ${{ steps.images.outputs.base || steps.checked-out.outputs.base }}
+      image-ios: ${{ steps.images.outputs.ios || steps.checked-out.outputs.ios }}
+      image-android: ${{ steps.images.outputs.android || steps.checked-out.outputs.android }}
     steps:
       - name: Read the pinned CI images
         id: images
+        if: github.event_name == 'workflow_dispatch' || inputs.read-images
+        continue-on-error: true
         env:
           PINS: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/ci-image/images.toml
         run: |
           set -euo pipefail
-          pins=$(curl --fail --silent --show-error --retry 5 --retry-all-errors "$PINS")
+          pins=$(curl --fail --silent --show-error --max-time 20 --retry 2 --retry-all-errors "$PINS")
           sed -nE 's/^(base|ios|android) = "(.*)"$/\1=\2/p' <<< "$pins" >> "$GITHUB_OUTPUT"
+
+      - name: Check the pins out when the download failed
+        if: steps.images.outcome != 'skipped' && steps.images.outputs.base == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            rust-toolchain.toml
+          sparse-checkout-cone-mode: false
+
+      - name: Read the checked out pins
+        id: checked-out
+        if: steps.images.outcome != 'skipped' && steps.images.outputs.base == ''
+        uses: $/.github/actions/ci-images
 
       - name: Prefer an idle homelab runner
         id: select
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           FORCE_HOSTED: ${{ inputs.force-hosted }}

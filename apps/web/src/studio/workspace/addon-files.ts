@@ -47,6 +47,7 @@ const FALLBACK_IDS: Record<AddonKind, string> = {
 
 const MANIFEST = 'manifest.toml';
 const BUNDLE_THEME = 'theme.toml';
+const MAC_COMPANION = /(^|\/)(__MACOSX\/|\._[^/]*$|\.DS_Store$)/;
 const PACK_FILES = /^(icons|fonts|emoji|animated|sounds)\//;
 
 export const CATALOG_FOLDERS: Record<AddonKind, string> = {
@@ -281,12 +282,17 @@ function readBundle(source: string, files: AddonFile[], fallback: string): Addon
 /**
  * Finds every addon among unpacked files: plugins by their main.lua, bundles by the parts beside their manifest,
  * packs by their manifest and themes by their TOML.
- * @param files Every file, by its path.
+ * @param unpacked Every file, by its path; those a Mac adds to its zips are skipped.
  * @param fallback The name for an addon at the top that declares none.
  * @param known What a manifest describes when its files don't tell, such as a pack with nothing in it.
  * @returns The addons, in path order.
  */
-export function addonsIn(files: AddonFile[], fallback: string, known?: AddonKind): AddonContent[] {
+export function addonsIn(
+	unpacked: AddonFile[],
+	fallback: string,
+	known?: AddonKind,
+): AddonContent[] {
+	const files = unpacked.filter((file) => !MAC_COMPANION.test(file.name));
 	const decoder = new TextDecoder();
 	const sorted = [...files].sort((first, second) => (first.name < second.name ? -1 : 1));
 	const text = (name: string) => {

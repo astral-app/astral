@@ -105,13 +105,56 @@ export function fontPackFrom(source: string, files: AddonFile[]): FontPack {
 	return pack;
 }
 
-function faceValue(face: Face): string {
-	return face.file ? face.file.name : face.name;
+function extensionOf(name: string): string {
+	return /\.otf$/i.test(name) ? 'otf' : 'ttf';
 }
 
-function fontPackManifest(pack: FontPack): string {
+/**
+ * The name an uploaded font gets in the pack, after the weight it draws.
+ * @param face The weight.
+ * @param upload The picked file's name.
+ * @returns The file name.
+ */
+export function fontFileName(face: FaceName, upload: string): string {
+	return `${face}.${extensionOf(upload)}`;
+}
+
+function freeFontName(face: FaceName, wanted: string, taken: Map<string, FontFile>): string {
+	const names = [wanted, fontFileName(face, wanted)];
+	let count = 2;
+
+	while (names.every((name) => taken.has(name))) {
+		names.push(`${face}-${count}.${extensionOf(wanted)}`);
+		count += 1;
+	}
+
+	return names.find((name) => !taken.has(name)) ?? wanted;
+}
+
+type NamedFonts = { files: Map<string, FontFile>; names: Partial<Record<FaceName, string>> };
+
+function namedFonts(pack: FontPack): NamedFonts {
+	const files = new Map<string, FontFile>();
+	const names: Partial<Record<FaceName, string>> = {};
+
+	for (const { face } of FONT_FACES) {
+		const file = pack.faces[face].file;
+
+		if (file) {
+			const shared = [...files].find(([, kept]) => kept.bytes === file.bytes)?.[0];
+			const name = shared ?? freeFontName(face, file.name, files);
+
+			files.set(name, file);
+			names[face] = name;
+		}
+	}
+
+	return { files, names };
+}
+
+function fontPackManifest(pack: FontPack, names: NamedFonts['names']): string {
 	const faces = Object.fromEntries(
-		FONT_FACES.map(({ face }) => [face, faceValue(pack.faces[face])]).filter(
+		FONT_FACES.map(({ face }) => [face, names[face] ?? pack.faces[face].name]).filter(
 			([, value]) => value,
 		),
 	);
@@ -133,14 +176,11 @@ function fontPackManifest(pack: FontPack): string {
  */
 export function fontPackFiles(pack: FontPack): ZipFile[] {
 	const id = slug(pack.name, 'my-font');
-	const files = FONT_FACES.map(({ face }) => pack.faces[face].file).filter(
-		(file): file is FontFile => Boolean(file),
-	);
-	const unique = [...new Map(files.map((file) => [file.name, file])).values()];
+	const { files, names } = namedFonts(pack);
 
 	return [
-		{ name: `${id}/manifest.toml`, text: fontPackManifest(pack) },
-		...unique.map((file) => ({ name: `${id}/fonts/${file.name}`, bytes: file.bytes })),
+		{ name: `${id}/manifest.toml`, text: fontPackManifest(pack, names) },
+		...[...files].map(([name, { bytes }]) => ({ name: `${id}/fonts/${name}`, bytes })),
 	];
 }
 

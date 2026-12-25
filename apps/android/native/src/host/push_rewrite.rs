@@ -1,4 +1,5 @@
 use astral_core::app;
+use astral_core::lua::enums::Event;
 use astral_core::lua::host::events::PushRewrite;
 use jni::Env;
 use jni::errors::Result;
@@ -11,6 +12,7 @@ const EXTRA_TITLE: &str = "android.title";
 const EXTRA_TEXT: &str = "android.text";
 const EXTRA_MESSAGES: &str = "android.messages";
 const MESSAGE_TEXT: &str = "text";
+const MESSAGE_CATEGORY: &str = "msg";
 
 thread_local! {
     static REWRITING: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
@@ -74,6 +76,10 @@ fn rewrite(env: &mut Env, notification: &JObject) -> Result<bool> {
         return Ok(true);
     }
 
+    if is_message(env, notification, &extras)? {
+        app::expected_listeners::listens(Event::NotificationPush);
+    }
+
     let title = bundle_text(env, &extras, EXTRA_TITLE)?;
     let body = bundle_text(env, &extras, EXTRA_TEXT)?;
 
@@ -87,6 +93,29 @@ fn rewrite(env: &mut Env, notification: &JObject) -> Result<bool> {
             Ok(true)
         }
     }
+}
+
+fn is_message(env: &mut Env, notification: &JObject, extras: &JObject) -> Result<bool> {
+    let category = env
+        .get_field(
+            notification,
+            jni::jni_str!("category"),
+            jni::jni_sig!("Ljava/lang/String;"),
+        )?
+        .l()?;
+
+    if !category.is_null() && java::text(env, &category)? == MESSAGE_CATEGORY {
+        return Ok(true);
+    }
+
+    let messages = env.new_string(EXTRA_MESSAGES)?;
+    env.call_method(
+        extras,
+        jni::jni_str!("containsKey"),
+        jni::jni_sig!("(Ljava/lang/String;)Z"),
+        &[JValue::Object(&messages)],
+    )?
+    .z()
 }
 
 fn channel_of(env: &mut Env, notification: &JObject) -> Result<String> {

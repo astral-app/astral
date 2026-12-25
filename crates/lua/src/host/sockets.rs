@@ -211,13 +211,27 @@ fn queue(request: u64, message: Outgoing) -> bool {
     }
 }
 
-pub fn send(lua: &mut Lua) -> Outcome {
+fn own_request(lua: &mut Lua) -> Result<Option<u64>, String> {
     let request = u64::try_from(lua.check_integer(1)?).unwrap_or(0);
+
+    Ok(lua
+        .plugin()
+        .is_some_and(|plugin| plugin.network_requests.contains_key(&request))
+        .then_some(request))
+}
+
+pub fn send(lua: &mut Lua) -> Outcome {
+    let request = own_request(lua)?;
     let data = lua.check_bytes(2)?;
 
     if data.len() > MAX_MESSAGE {
         return Err("astral.net.send: messages are at most 1 MiB".into());
     }
+
+    let Some(request) = request else {
+        lua.push_bool(false);
+        return Ok(1);
+    };
 
     if let Some(url) = with_open(|open| open.get(&request).map(|socket| socket.url.clone())) {
         super::private_text::check(lua, &url, "astral.net.send")?;
@@ -240,8 +254,7 @@ pub fn close(request: u64) -> bool {
 }
 
 pub fn close_socket(lua: &mut Lua) -> Outcome {
-    let request = u64::try_from(lua.check_integer(1)?).unwrap_or(0);
-    let closed = close(request);
+    let closed = own_request(lua)?.is_some_and(close);
     lua.push_bool(closed);
 
     Ok(1)

@@ -45,7 +45,10 @@ export class Cloud {
 	private pending?: ReturnType<typeof setTimeout>;
 	private syncedChanges = -1;
 
-	constructor(private projects: Projects) {}
+	constructor(
+		private projects: Projects,
+		private adopt: (state: CloudState) => Promise<void>,
+	) {}
 
 	/** @returns The signed-in account. */
 	get account(): CloudAccount | null {
@@ -222,7 +225,7 @@ export class Cloud {
 				throw new Error("astral sent back something that isn't a workspace.");
 			}
 
-			this.projects.adopt({
+			await this.adopt({
 				collections: merged.collections,
 				deleted: merged.deleted ?? {},
 			});

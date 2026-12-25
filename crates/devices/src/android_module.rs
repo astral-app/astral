@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use zip::CompressionMethod;
 use zip::write::SimpleFileOptions;
 
-use astral_tools_build::android_stub::LoaderConfig;
-use astral_tools_build::axml_writer::{Value, android, element, plain};
+use astral_tools_build::android_stub::{LINK_ACTIVITY, LINK_SCHEME, LoaderConfig};
+use astral_tools_build::axml_writer::{Element, Value, android, element, plain};
 use astral_tools_build::files;
 use astral_tools_build::flags::environment;
 use astral_tools_build::repo;
@@ -16,6 +16,7 @@ const MIN_SDK: u32 = 28;
 const TARGET_SDK: u32 = 36;
 const VERSION_NUMBER_LIMIT: u32 = 1_000;
 const NATIVE_LIBRARY: &str = "libastral.so";
+const THEME_NO_DISPLAY: u32 = 0x0103_0055;
 const MODULE_DESCRIPTION: &str = "astral for Discord";
 
 pub fn tools_cache() -> PathBuf {
@@ -59,6 +60,40 @@ pub fn version_code(version: &str) -> Result<u32, String> {
     Ok((major * VERSION_NUMBER_LIMIT + minor) * VERSION_NUMBER_LIMIT + patch)
 }
 
+fn named(tag: &str, name: &str) -> Element {
+    element(
+        tag,
+        vec![android("name", Value::Text(name.to_owned()))],
+        Vec::new(),
+    )
+}
+
+fn link_activity() -> Element {
+    element(
+        "activity",
+        vec![
+            android("theme", Value::Reference(THEME_NO_DISPLAY)),
+            android("name", Value::Text(LINK_ACTIVITY.to_owned())),
+            android("exported", Value::Flag(true)),
+            android("excludeFromRecents", Value::Flag(true)),
+        ],
+        vec![element(
+            "intent-filter",
+            Vec::new(),
+            vec![
+                named("action", "android.intent.action.VIEW"),
+                named("category", "android.intent.category.DEFAULT"),
+                named("category", "android.intent.category.BROWSABLE"),
+                element(
+                    "data",
+                    vec![android("scheme", Value::Text(LINK_SCHEME.to_owned()))],
+                    Vec::new(),
+                ),
+            ],
+        )],
+    )
+}
+
 pub fn manifest(version: &str) -> Result<Vec<u8>, String> {
     astral_tools_build::axml_writer::write(&element(
         "manifest",
@@ -99,14 +134,17 @@ pub fn manifest(version: &str) -> Result<Vec<u8>, String> {
                     android("label", Value::Text("astral".into())),
                     android("hasCode", Value::Flag(true)),
                 ],
-                vec![element(
-                    "meta-data",
-                    vec![
-                        android("name", Value::Text("xposeddescription".into())),
-                        android("value", Value::Text(MODULE_DESCRIPTION.into())),
-                    ],
-                    Vec::new(),
-                )],
+                vec![
+                    link_activity(),
+                    element(
+                        "meta-data",
+                        vec![
+                            android("name", Value::Text("xposeddescription".into())),
+                            android("value", Value::Text(MODULE_DESCRIPTION.into())),
+                        ],
+                        Vec::new(),
+                    ),
+                ],
             ),
         ],
     ))

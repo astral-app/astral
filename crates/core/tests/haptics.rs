@@ -29,6 +29,18 @@ fn a_waveform_keeps_a_quiet_event_audible() {
 }
 
 #[test]
+fn a_tap_inside_a_longer_rumble_is_felt_at_its_own_strength() {
+    let rumble = event(0.0, 0.3, 500.0);
+    let (timings, amplitudes) = waveform(&[rumble, event(100.0, 1.0, 0.0)]);
+    assert_eq!(timings, [100, 20, 380]);
+    assert_eq!(amplitudes, [77, 255, 77]);
+
+    let (timings, amplitudes) = waveform(&[rumble, event(400.0, 0.8, 300.0)]);
+    assert_eq!(timings, [400, 300]);
+    assert_eq!(amplitudes, [77, 204]);
+}
+
+#[test]
 fn a_core_haptics_pattern_marks_continuous_events_with_seconds() {
     let pattern = core_haptics_pattern(&[event(0.0, 1.0, 0.0), event(500.0, 0.3, 250.0)]);
     let entries = pattern["Pattern"].as_array().unwrap();

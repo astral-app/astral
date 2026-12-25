@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::runtime::java::GlobalRef;
 use jni::Env;
@@ -14,6 +15,7 @@ const QUEUE_ADD: i32 = 1;
 const PERMILLE: f32 = 1000.0;
 const SLOWEST_RATE: f32 = 0.5;
 const RATE_SPAN: f32 = 1.5;
+const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 struct Utterance {
     rate_permille: i64,
@@ -26,6 +28,13 @@ struct Speech {
     engine: Option<GlobalRef>,
     ready: bool,
     queue: Vec<Utterance>,
+    failed: Option<Instant>,
+}
+
+impl Speech {
+    fn resting(&self) -> bool {
+        self.failed.is_some_and(|at| at.elapsed() < RETRY_AFTER)
+    }
 }
 
 static SPEECH: Mutex<Option<Speech>> = Mutex::new(None);
@@ -86,15 +95,42 @@ fn say(env: &mut Env, engine: &JObject, utterance: &Utterance) -> Result<()> {
     Ok(())
 }
 
+fn give_up_engine(env: &mut Env) -> Result<()> {
+    let engine = with_speech(|speech| {
+        let engine = speech.engine.take();
+
+        *speech = Speech {
+            failed: Some(Instant::now()),
+            ..Speech::default()
+        };
+
+        engine
+    });
+
+    if let Some(engine) = engine {
+        env.call_method(
+            engine.as_obj(),
+            jni::jni_str!("shutdown"),
+            jni::jni_sig!("()V"),
+            &[],
+        )?;
+    }
+
+    Ok(())
+}
+
 fn speech_started(env: &mut Env, status: i32) -> Result<()> {
+    if status != SPEECH_SUCCESS {
+        log(&format!("Failed to start text to speech: status {status}"));
+        return give_up_engine(env);
+    }
+
     let (engine, pending) = with_speech(|speech| {
-        speech.ready = status == SPEECH_SUCCESS;
-        let pending = std::mem::take(&mut speech.queue);
-        (speech.engine.clone().filter(|_| speech.ready), pending)
+        speech.ready = true;
+        (speech.engine.clone(), std::mem::take(&mut speech.queue))
     });
 
     let Some(engine) = engine else {
-        log(&format!("Failed to start text to speech: status {status}"));
         return Ok(());
     };
 
@@ -151,10 +187,20 @@ pub fn speak(env: &mut Env, rate_permille: i64, text: String, language: String) 
             return say(env, engine.as_obj(), &utterance);
         }
 
+        if with_speech(|speech| speech.resting()) {
+            return Ok(());
+        }
+
         with_speech(|speech| speech.queue.push(utterance));
 
-        if needs_engine {
-            start_engine(env)?;
+        if !needs_engine {
+            return Ok(());
+        }
+
+        if let Err(error) = start_engine(env) {
+            let described = java::describe_failure(env, &error);
+            log(&format!("Failed to start text to speech: {described}"));
+            return give_up_engine(env);
         }
 
         Ok(())
@@ -261,7 +307,10 @@ pub fn play_sound(env: &mut Env, volume_permille: i64, path: String) -> Result<(
 
 pub fn stop(env: &mut Env) -> Result<()> {
     java::on_main(env, |env| {
-        let engine = with_speech(|speech| speech.engine.clone());
+        let engine = with_speech(|speech| {
+            speech.queue.clear();
+            speech.engine.clone().filter(|_| speech.ready)
+        });
 
         if let Some(engine) = engine {
             env.call_method(

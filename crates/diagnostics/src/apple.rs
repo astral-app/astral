@@ -275,7 +275,23 @@ struct Profile {
     provisions_all_devices: bool,
     lists_devices: bool,
     team_name: Option<String>,
-    expiry: Option<String>,
+    expiry: Option<plist::Date>,
+}
+
+impl Profile {
+    fn expiry_day(&self) -> Option<String> {
+        self.expiry.map(|date| {
+            date.to_xml_format()
+                .chars()
+                .take("YYYY-MM-DD".len())
+                .collect()
+        })
+    }
+
+    fn expired(&self) -> bool {
+        self.expiry
+            .is_some_and(|date| std::time::SystemTime::from(date) < std::time::SystemTime::now())
+    }
 }
 
 fn profile(bundle: &str) -> Option<Profile> {
@@ -300,13 +316,7 @@ fn profile(bundle: &str) -> Option<Profile> {
             .map(str::to_owned),
         expiry: profile
             .get("ExpirationDate")
-            .and_then(plist::Value::as_date)
-            .map(|date| {
-                date.to_xml_format()
-                    .chars()
-                    .take("YYYY-MM-DD".len())
-                    .collect()
-            }),
+            .and_then(plist::Value::as_date),
     })
 }
 
@@ -331,6 +341,7 @@ fn install_details(facts: &Facts, signature: Option<&Signature>) -> String {
         alt_bundle_identifier: facts.alt_bundle_identifier,
         alt_device_identifier: facts.alt_device_identifier,
     });
+    let expiry = profile.as_ref().and_then(Profile::expiry_day);
     let details = environment::signing_details(&SigningFacts {
         team_identifier: team.as_deref().map(str::as_bytes),
         get_task_allow,
@@ -341,10 +352,8 @@ fn install_details(facts: &Facts, signature: Option<&Signature>) -> String {
         lists_devices: profile
             .as_ref()
             .is_some_and(|profile| profile.lists_devices),
-        profile_expiry: profile
-            .as_ref()
-            .and_then(|profile| profile.expiry.as_deref())
-            .map(str::as_bytes),
+        profile_expiry: expiry.as_deref().map(str::as_bytes),
+        profile_expired: profile.as_ref().is_some_and(Profile::expired),
         team_name: profile
             .as_ref()
             .and_then(|profile| profile.team_name.as_deref())

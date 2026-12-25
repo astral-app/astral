@@ -9,6 +9,7 @@ pub const PAGE_SIZE: u64 = 4096;
 pub const QUOTA: u64 = 16 << 20;
 pub const MAX_ROWS: usize = 10_000;
 const ACTION_PRAGMA: c_int = 19;
+
 const READ_ONLY_PRAGMAS: [&str; 7] = [
     "table_info",
     "table_list",
@@ -78,7 +79,7 @@ fn open_database(file: &Path) -> Result<Database, String> {
     )
     .ok_or("could not open the database")?;
     database.execute(&format!(
-        "PRAGMA page_size={PAGE_SIZE};PRAGMA journal_mode=WAL;PRAGMA max_page_count={}",
+        "PRAGMA page_size={PAGE_SIZE};PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA max_page_count={}",
         QUOTA / PAGE_SIZE
     ));
     database.busy_timeout(2000);

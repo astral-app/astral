@@ -608,6 +608,16 @@ fn discord_sounds(work: &Path) {
     stop_host();
 }
 
+fn shares_held_until_start(share: astral_core::app::shares::Share) -> bool {
+    let held = astral_core::app::shares::receive_or_hold(share);
+    assert_eq!(
+        eval("astral.share-test", "return astral.state.text"),
+        "pass"
+    );
+    astral_core::app::shares::open_early();
+    held
+}
+
 fn received_shares(work: &Path) {
     let root = work.join("share-host");
     plugin(
@@ -654,6 +664,12 @@ fn received_shares(work: &Path) {
     assert_eq!(
         eval("astral.share-test", "return astral.state.text"),
         "pass"
+    );
+
+    assert!(shares_held_until_start(share("claim", vec![])));
+    assert_eq!(
+        eval("astral.share-test", "return astral.state.text"),
+        "claim"
     );
 
     let empty = astral_core::app::shares::Share {

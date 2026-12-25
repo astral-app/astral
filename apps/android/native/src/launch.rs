@@ -376,6 +376,8 @@ fn install_startup_hooks(env: &mut Env, data_directory: &str, names: &[String]) 
     java::log_failure(env, "watch touches for tooltips", touches);
     let pushes = crate::host::push_rewrite::install(env);
     java::log_failure(env, "rewrite push notifications", pushes);
+    let scheduled = crate::host::scheduled_notifications::install(env);
+    java::log_failure(env, "show scheduled notifications", scheduled);
     let fonts = font_packs::install(env);
     java::log_failure(env, "install font packs", fonts);
     let web = web_scripts::install(env);

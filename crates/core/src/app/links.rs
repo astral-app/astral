@@ -18,6 +18,7 @@ use crate::support::translations::{tr, tr_with};
 
 pub const PROMPT: u64 = super::recovery::PROMPT - 1;
 const SCHEME: &str = "astral://";
+const DISCORD_FORMS: [&str; 2] = ["discord://app/astral/", "discord://-/astral/"];
 const SETTINGS: &str = "settings";
 const SETTINGS_ATTEMPTS: u32 = 20;
 const PRESS_ANSWER: Duration = Duration::from_millis(150);
@@ -320,6 +321,13 @@ fn handles(url: &str) -> bool {
         )
 }
 
+pub fn astral_form(url: &str) -> std::borrow::Cow<'_, str> {
+    DISCORD_FORMS
+        .iter()
+        .find_map(|form| url.strip_prefix(form))
+        .map_or(url.into(), |rest| format!("{SCHEME}{rest}").into())
+}
+
 pub fn open(url: &str) -> bool {
     if let Some(key) = crate::lua::host::intents::key_of(url) {
         if !crate::settings::pages::everywhere::open_shortcut(key) {
@@ -328,6 +336,8 @@ pub fn open(url: &str) -> bool {
 
         return true;
     }
+
+    let url = &*astral_form(url);
 
     if let Some(routes) = settings_routes(url) {
         open_settings(routes);
