@@ -26,6 +26,8 @@ pub mod roles;
 pub mod signal;
 pub mod sponsorship;
 pub mod studio;
+pub mod studio_files;
+pub mod studio_shares;
 pub mod support;
 mod support_scan;
 pub mod sync;
@@ -52,6 +54,8 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     account::forget_idle_sessions(&env).await;
     oauth_state::forget_expired(&env).await;
     phone_installs::forget_old(&env).await;
+    studio_shares::forget_expired(&env).await;
+    studio_files::clean(&env).await;
 }
 
 #[event(fetch)]
@@ -64,6 +68,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
         studio::routes(router),
     ))));
     let router = phone_installs::routes(router);
+    let router = studio_shares::routes(studio_files::routes(router));
     let router = pictures::routes(signal::routes(relay::routes(mirror_scan::routes(router))));
 
     favicon::routes(website::routes(addon_pictures::routes(router)))

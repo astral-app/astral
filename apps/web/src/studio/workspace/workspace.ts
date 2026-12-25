@@ -36,10 +36,12 @@ import {
 	type BuiltAddon,
 	type PartContents,
 } from './addon-files';
+import { hostedAddon, hostedLink, isHostedLink, readHosted } from './hosted-share';
 import { projectArchive, readImport, type ImportedAddon, type PackedAddon } from './archive';
 import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
 import { History, versionText, type VersionContent } from './history';
+import { holdsFiles, PackCloud, type FoundFiles } from './pack-cloud';
 import { erasePackFiles, hearPackFiles, readPackFiles, writePackFiles } from './pack-store';
 import {
 	copiedDetails,
@@ -49,6 +51,7 @@ import {
 	type PluginNeeds,
 } from './plugin-details';
 import { MAIN_FILE, pathProblem, pluginCode, pluginFiles } from './plugin-files';
+import { addonsById } from './merge';
 import {
 	kindOf,
 	Projects,
@@ -128,7 +131,12 @@ export function editorDisk(title: string): string {
 export class Workspace {
 	readonly projects = new Projects();
 	readonly dialogs = new Dialogs();
-	readonly cloud = new Cloud(this.projects, (state) => this.takeAccount(state));
+	readonly cloud: Cloud = new Cloud(
+		this.projects,
+		(state) => this.takeAccount(state),
+		() => this.packs.upload(),
+	);
+	readonly packs = new PackCloud(this.projects, this.cloud);
 	readonly history = new History();
 	private readonly sidebarSignal = createSignal(readSidebar());
 	private readonly draftSignal = createSignal<string | null>(null);
@@ -258,7 +266,11 @@ export class Workspace {
 	 * @param state The account's copy.
 	 */
 	takeAccount(state: CloudState): Promise<void> {
-		return this.takeIn(() => this.projects.adopt(state));
+		return this.takeIn(
+			() => this.projects.adopt(state),
+			(open) => this.packs.find(open),
+			state,
+		);
 	}
 
 	private async hear(news: TabNews) {
@@ -266,7 +278,16 @@ export class Workspace {
 		this.history.hear(news);
 
 		if (news.change?.kind === 'projects') {
-			await this.takeIn(() => this.projects.hear(news));
+			const saved = this.projects.heard(news);
+
+			await this.takeIn(
+				() => this.projects.hear(news),
+				(open) =>
+					this.packs
+						.find(open)
+						.catch(async () => ({ files: await readPackFiles(open.id) })),
+				saved,
+			);
 		}
 	}
 
@@ -274,12 +295,20 @@ export class Workspace {
 	 * Merges projects from the account or another tab, then shows the open addon as it is after that.
 	 * The editor's unsaved edits are saved first, so they count as the newest.
 	 */
-	private async takeIn(merge: () => Replaced[]): Promise<void> {
+	private async takeIn(
+		merge: () => Replaced[],
+		find: (pack: SavedAddon) => Promise<FoundFiles>,
+		theirs?: CloudState,
+	): Promise<void> {
 		const open = this.projects.current;
-		const files = open ? await this.filesOf(open) : [];
+		const other = open && theirs && addonsById(theirs).get(open.id);
+		const found =
+			other && holdsFiles(other) && other.updated > open.updated
+				? await find(other)
+				: undefined;
 
 		if (this.projects.current?.id !== open?.id) {
-			return this.takeIn(merge);
+			return this.takeIn(merge, find, theirs);
 		}
 
 		this.saveNow();
@@ -298,7 +327,11 @@ export class Workspace {
 			this.keepLostParts();
 			this.draft = title;
 		} else if (after && after.updated !== before && this.ready) {
-			this.showNewer(after, files);
+			if (found) {
+				this.packs.keep(after.id, found);
+			}
+
+			this.showNewer(after, found?.files ?? []);
 		}
 
 		if (this.wornVersions() !== phone) {
@@ -334,6 +367,10 @@ export class Workspace {
 		const remix = await this.readRemix(takeRemixId());
 		const kind = this.takeRequestedKind();
 		const open = this.projects.open;
+
+		if (await this.showHosted()) {
+			return;
+		}
 
 		if (remix) {
 			await this.add(this.projects.home().id, remix);
@@ -408,6 +445,29 @@ export class Workspace {
 		}
 	}
 
+	/** Opens the addon of a share link that the service holds; false when there is none to open. */
+	private async showHosted(): Promise<boolean> {
+		if (!isHostedLink()) {
+			return false;
+		}
+
+		try {
+			const shared = await readHosted();
+
+			if (shared) {
+				await this.showDraft({ ...shared, name: shared.title || 'Shared addon' });
+
+				return true;
+			}
+
+			void this.dialogs.notify('This link has ended', 'Ask for a new one.');
+		} catch (failure) {
+			void this.dialogs.notify("Couldn't open the link", messageOf(failure));
+		}
+
+		return false;
+	}
+
 	private async showDraft(
 		content: ImportedAddon,
 		disk = `example:${content.name}`,
@@ -426,10 +486,10 @@ export class Workspace {
 	private async show(open: OpenAddon) {
 		const turn = (this.opening += 1);
 		const saved = this.projects.find(open);
-		const files = saved ? await this.filesOf(saved) : [];
+		const files = saved ? await this.wholeFilesOf(saved) : [];
 		const addon = this.projects.find(open);
 
-		if (!addon || turn !== this.opening) {
+		if (!addon || !files || turn !== this.opening) {
 			return;
 		}
 
@@ -523,8 +583,24 @@ export class Workspace {
 		);
 	}
 
-	private async filesOf(addon: SavedAddon) {
-		return kindOf(addon).endsWith('-pack') ? readPackFiles(addon.id) : [];
+	/** A pack's files, those of this browser when the account's can't be reached. */
+	private async filesOf(addon: SavedAddon): Promise<AddonFile[]> {
+		if (!holdsFiles(addon)) {
+			return [];
+		}
+
+		return this.packs.filesOf(addon).catch(() => readPackFiles(addon.id));
+	}
+
+	/** A pack's files, or nothing after saying that the account's can't be reached. */
+	private async wholeFilesOf(addon: SavedAddon): Promise<AddonFile[] | undefined> {
+		try {
+			return holdsFiles(addon) ? await this.packs.filesOf(addon) : [];
+		} catch (failure) {
+			await this.dialogs.notify(`Couldn't open ${addon.name}`, messageOf(failure));
+
+			return undefined;
+		}
 	}
 
 	private markSaved() {
@@ -699,11 +775,18 @@ export class Workspace {
 
 		const content = this.content();
 
-		if (this.fileSignature() !== this.savedFiles) {
+		const files = this.fileCount(content.files.length);
+		const filesChanged = this.fileSignature() !== this.savedFiles;
+
+		if (filesChanged) {
 			writePackFiles(open.addon, content.files);
 		}
 
-		this.projects.save(open, { ...content, files: this.fileCount(content.files.length) });
+		this.projects.save(
+			open,
+			{ ...content, files },
+			filesChanged && content.files.length >= files,
+		);
 		this.history.record(open.addon, content);
 		this.markSaved();
 	}
@@ -1372,24 +1455,71 @@ export class Workspace {
 	 * @param open Where the addon lives, or null for a draft.
 	 */
 	async shareAddon(open: OpenAddon | null) {
-		const shared = await this.sharedOf(open);
+		const content = await this.contentOf(open);
 
-		if (!shared) {
+		if (!content) {
 			return;
 		}
 
-		const link = await sharedLink(shared);
+		if (!holdsFiles(content)) {
+			const link = await sharedLink(this.sharedAs(content));
 
-		if (link.length > MAX_LINK_LENGTH) {
+			if (link.length <= MAX_LINK_LENGTH) {
+				await navigator.clipboard.writeText(link);
+
+				return;
+			}
+		}
+
+		if (holdsFiles(content) || content.kind === 'bundle') {
+			await this.shareFiles(content);
+		} else {
+			await this.tooBigForLink(content.name);
+		}
+	}
+
+	private tooBigForLink(name: string) {
+		return this.dialogs.notify(
+			`${name} is too big for a link`,
+			'Export it and send the file instead.',
+		);
+	}
+
+	/** Shares an addon with files through the account, and says how long the link lasts. */
+	private async shareFiles(content: ImportedAddon) {
+		if (!this.cloud.signedIn) {
 			await this.dialogs.notify(
-				`${shared.title} is too big for a link`,
-				'Export it and send the file instead.',
+				`Sign in to share ${content.name}`,
+				'Its files are too big for a link, so your astral account keeps them for it. You can also export it and send the file.',
 			);
 
 			return;
 		}
 
-		await navigator.clipboard.writeText(link);
+		try {
+			const { document, packed } = await hostedAddon(content);
+			const shared = await this.packs.share(document, packed);
+
+			if (!shared) {
+				await this.tooBigForLink(content.name);
+
+				return;
+			}
+
+			const link = hostedLink(shared.id);
+			const until = new Date(shared.expires_at).toLocaleDateString([], { dateStyle: 'long' });
+			const copied = await navigator.clipboard.writeText(link).then(
+				() => true,
+				() => false,
+			);
+
+			await this.dialogs.notify(
+				copied ? 'Link copied' : 'Copy this link',
+				`${copied ? '' : `${link} `}Anyone with it can open ${content.name} until ${until}.`,
+			);
+		} catch (failure) {
+			await this.dialogs.notify(`Couldn't share ${content.name}`, messageOf(failure));
+		}
 	}
 
 	/**
@@ -1417,17 +1547,19 @@ export class Workspace {
 	private async sharedOf(open: OpenAddon | null): Promise<Shared | undefined> {
 		const content = await this.contentOf(open);
 
-		return (
-			content && {
-				title: content.name,
-				kind: content.kind,
-				source: content.source,
-				modules: pluginFiles(content.modules),
-				details: content.details,
-				positions: content.positions,
-				...(content.contents ? { contents: shareParts(content.contents) } : {}),
-			}
-		);
+		return content && this.sharedAs(content);
+	}
+
+	private sharedAs(content: ImportedAddon): Shared {
+		return {
+			title: content.name,
+			kind: content.kind,
+			source: content.source,
+			modules: pluginFiles(content.modules),
+			details: content.details,
+			positions: content.positions,
+			...(content.contents ? { contents: shareParts(content.contents) } : {}),
+		};
 	}
 
 	/**
