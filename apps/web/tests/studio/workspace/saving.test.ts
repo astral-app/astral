@@ -130,3 +130,21 @@ test('an addon deleted on another computer stays in the editor as a draft', asyn
 	expect(workspace.draft).toBe('One');
 	expect(session.source).toBe('v1');
 });
+
+test('what a manifest says is saved with its plugin and stays through later edits', async () => {
+	const { session, workspace, projects, open } = await studioOn('v1');
+
+	session.details = { version: '1.4.2', network_hosts: ['news.example.com'] };
+	workspace.saveNow();
+	session.editedText('v2');
+	workspace.saveNow();
+
+	expect(projects.find(open)).toMatchObject({
+		source: 'v2',
+		details: { version: '1.4.2', network_hosts: ['news.example.com'] },
+	});
+	expect(workspace.built().files[0].text).toContain('news.example.com');
+
+	await workspace.duplicateAddon(open);
+	expect(projects.projects[0].addons.at(-1)?.details).toMatchObject({ version: '1.4.2' });
+});

@@ -16,7 +16,13 @@ import { kindEntry } from '~/studio/projects/kinds';
 import { TEST_FILE, testStore } from '~/studio/testing/test-store';
 import { AddonCard } from '~/addons/card';
 import type { Addon } from '~/addons/types';
-import { DEFAULT_DESCRIPTION, STUDIO_AUTHOR, download, slug, zip } from '~/studio/export';
+import { download, slug, zip } from '~/studio/export';
+import {
+	DEFAULT_DESCRIPTION,
+	FIRST_VERSION,
+	STUDIO_AUTHOR,
+} from '~/studio/workspace/plugin-details';
+import { PLUGIN_ICONS } from '~/studio/projects/plugin-icons';
 import '~/addons/addons.css';
 import { Button, TextField } from '~/ui';
 
@@ -43,6 +49,14 @@ function folderIn(repository: string, folder: string): string {
 	return folder.startsWith(CATALOG_ROOT) ? folder.slice(CATALOG_ROOT.length) : folder;
 }
 
+function textIn(value: unknown): string {
+	return typeof value === 'string' ? value : '';
+}
+
+function folderName(id: string, name: string): string {
+	return slug(id.replace(/^astral\./, ''), slug(name));
+}
+
 type PublishDialogProps = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
@@ -61,24 +75,38 @@ export function PublishDialog(props: PublishDialogProps) {
 	const [repository, setRepository] = createSignal(CATALOG);
 	const kind = () => props.studio.mode;
 	const name = () => props.workspace.title;
+	const details = () => (kind() === 'plugin' ? props.workspace.details : {});
+	const [id, setId] = createSignal(() => textIn(details().id) || addonId(kind(), name()));
 	const [folder, setFolder] = createSignal(() =>
-		kind() === 'theme' ? CATALOG_FOLDERS.theme : `${CATALOG_FOLDERS[kind()]}/${slug(name())}`,
+		kind() === 'theme'
+			? CATALOG_FOLDERS.theme
+			: `${CATALOG_FOLDERS[kind()]}/${folderName(id(), name())}`,
 	);
-	const [id, setId] = createSignal(() => addonId(kind(), name()));
 	const [description, setDescription] = createSignal(() => {
 		const mode = kind();
 
-		return mode === 'plugin' ? DEFAULT_DESCRIPTION : props.studio.addon(mode).description;
+		return mode === 'plugin'
+			? textIn(details().description) || DEFAULT_DESCRIPTION
+			: props.studio.addon(mode).description;
 	});
 	const built = () => props.workspace.built({ id: id(), description: description() });
+	const version = () => {
+		const mode = kind();
+
+		return mode === 'plugin'
+			? textIn(details().version) || FIRST_VERSION
+			: props.studio.addon(mode).version;
+	};
+	const uncredited = () => props.workspace.authors.includes(STUDIO_AUTHOR);
 	const listing = (): Addon => ({
 		id: id(),
 		kind: kind(),
 		name: name(),
 		description: description(),
-		version: '0.0.1',
+		version: version(),
+		icon: PLUGIN_ICONS[textIn(details().icon)],
 		parts: Object.keys(props.studio.bundle.parts) as PartKind[],
-		authors: [...props.workspace.authors, STUDIO_AUTHOR],
+		authors: props.workspace.authors,
 		platforms: ['ios', 'android'],
 		size: 0,
 		source: '',
@@ -280,6 +308,12 @@ export function PublishDialog(props: PublishDialogProps) {
 								</div>
 							)}
 						</Show>
+					</Show>
+					<Show when={uncredited()}>
+						<p class='ws-note'>
+							Sign in to astral in the sidebar first, so the addon credits you as its
+							author.
+						</p>
 					</Show>
 					<For each={otherProblems()}>
 						{(problem) => <p class='ws-note'>{problem}</p>}
