@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::clock::Clock;
-use crate::snapshot::{Message, Person, Snapshot};
+use crate::snapshot::{Message, Person, Polling, Snapshot};
 use crate::text::Writing;
 
 const ATTACHMENT: &str = "Tap to see attachment";
@@ -19,6 +19,7 @@ pub fn notification_text(message: &Message, snapshot: &Snapshot, me: &Person) ->
         private: false,
         revealed: &BTreeSet::new(),
         playing: None,
+        polling: &Polling::default(),
         read_to: None,
     };
 
