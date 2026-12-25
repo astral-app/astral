@@ -1826,12 +1826,12 @@ pub fn stored_matching(table: &str, needle: &str, limit: usize) -> Vec<(String, 
     })
 }
 
-pub fn stored_scan(table: &str, prefix: &str, limit: usize) -> Vec<(String, Value)> {
+pub fn stored_scan(table: &str, prefix: &str, limit: usize, after: &str) -> Vec<(String, Value)> {
     let Some(table) = stored_table(table) else {
         return Vec::new();
     };
 
-    if prefix.len() > MAX_STORED_KEY {
+    if prefix.len() > MAX_STORED_KEY || after.len() > MAX_STORED_KEY {
         return Vec::new();
     }
 
@@ -1843,10 +1843,11 @@ pub fn stored_scan(table: &str, prefix: &str, limit: usize) -> Vec<(String, Valu
         };
 
         let sql = format!(
-            "SELECT k, v FROM {table} WHERE k >= ?1 AND substr(k, 1, length(?1)) = ?1 ORDER BY k LIMIT {limit}"
+            "SELECT k, v FROM {table} WHERE k >= ?1 AND substr(k, 1, length(?1)) = ?1 AND k > ?2 ORDER BY k LIMIT {limit}"
         );
         let prefix = padded_key(prefix);
-        let mut statement = database.prepare(&sql, &[prefix.as_bytes()]);
+        let after = padded_key(after);
+        let mut statement = database.prepare(&sql, &[prefix.as_bytes(), after.as_bytes()]);
         let mut rows = Vec::new();
 
         while statement.step() == sqlite::ROW {
