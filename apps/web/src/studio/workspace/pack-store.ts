@@ -1,5 +1,6 @@
 import type { AddonFile } from './addon-files';
-import { eraseStored, readStored, writeStored } from './opfs-store';
+import { changeStored, readStored } from './opfs-store';
+import type { TabNews } from './tabs';
 
 const PREFIX = 'astral.playground.files.';
 const written = new Map<string, AddonFile[]>();
@@ -48,10 +49,12 @@ export async function readPackFiles(addon: string): Promise<AddonFile[]> {
  */
 export function writePackFiles(addon: string, files: AddonFile[]) {
 	written.set(addon, [...files]);
-	writeStored(
-		`${PREFIX}${addon}`,
-		JSON.stringify(Object.fromEntries(files.map((file) => [file.name, toBase64(file.bytes)]))),
-	);
+	changeStored(`${PREFIX}${addon}`, {
+		kind: 'whole',
+		text: JSON.stringify(
+			Object.fromEntries(files.map((file) => [file.name, toBase64(file.bytes)])),
+		),
+	});
 }
 
 /**
@@ -60,5 +63,15 @@ export function writePackFiles(addon: string, files: AddonFile[]) {
  */
 export function erasePackFiles(addon: string) {
 	written.delete(addon);
-	eraseStored(`${PREFIX}${addon}`);
+	changeStored(`${PREFIX}${addon}`, { kind: 'erase' });
+}
+
+/**
+ * Reads a pack's files again next time after another tab changed them.
+ * @param news The other tab's change.
+ */
+export function hearPackFiles({ key }: TabNews) {
+	if (key.startsWith(PREFIX)) {
+		written.delete(key.slice(PREFIX.length));
+	}
 }

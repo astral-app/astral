@@ -28,3 +28,31 @@ export function isWhole(text: string | undefined): boolean {
 		return false;
 	}
 }
+
+async function readFile(
+	directory: FileSystemDirectoryHandle,
+	name: string,
+): Promise<string | undefined> {
+	try {
+		const file = await directory.getFileHandle(name);
+
+		return await (await file.getFile()).text();
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Reads a saved file, or the copy beside it when the file was cut off.
+ * @param directory The folder it is in.
+ * @param name The file's name.
+ * @returns The text, or undefined when nothing is saved.
+ */
+export async function wholeText(
+	directory: FileSystemDirectoryHandle,
+	name: string,
+): Promise<string | undefined> {
+	const saved = await readFile(directory, name);
+
+	return isWhole(saved) ? saved : ((await readFile(directory, spareName(name))) ?? saved);
+}

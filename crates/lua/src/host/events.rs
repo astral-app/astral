@@ -167,7 +167,7 @@ pub struct ViewTarget<'a> {
     pub kind: &'a str,
 }
 
-pub fn view_event(target: &ViewTarget, event: &str, payload: &Value) -> bool {
+pub fn view_event(target: &ViewTarget, event: &str, payload: &Value, shortened: bool) -> bool {
     let listens = |entry: &host::NodePatch| {
         entry
             .event
@@ -216,6 +216,7 @@ pub fn view_event(target: &ViewTarget, event: &str, payload: &Value) -> bool {
                 "node": target.node,
                 "message_id": (message != 0).then(|| message.to_string()),
                 "channel_id": (channel != 0).then(|| channel.to_string()),
+                "shortened": shortened.then_some(true),
             });
             lua.push_reference(reference);
             lua.push_json(&facts, 0);
@@ -603,6 +604,8 @@ enum Verdict {
 
 const LAZY_PAYLOAD_BYTES: usize = 64 * 1024;
 
+const NEW_LOGIN: &str = "auth_token";
+
 fn handed_over(kind: &str, data: &str) -> Option<String> {
     if data.len() <= LAZY_PAYLOAD_BYTES || !data.starts_with('{') {
         return None;
@@ -647,13 +650,37 @@ fn push_event_data(lua: &mut Lua, raw: Option<&str>, data: &Value) -> bool {
     lua.push_json_protected(data, 0)
 }
 
+/// Runs the addons without the new login that Discord's first message can bring.
 fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
+    let login = envelope["d"]
+        .as_object_mut()
+        .filter(|data| data.get(NEW_LOGIN).is_some_and(Value::is_string))
+        .and_then(|data| data.shift_remove(NEW_LOGIN));
+
+    let Some(login) = login else {
+        return ask_gateway_subscribers(envelope, |kind| raw_data(kind, message));
+    };
+
+    let shown = envelope["d"].to_string();
+    let verdict = ask_gateway_subscribers(envelope, |kind| handed_over(kind, &shown));
+
+    if let Some(data) = envelope["d"].as_object_mut() {
+        data.insert(NEW_LOGIN.to_owned(), login);
+    }
+
+    verdict
+}
+
+fn ask_gateway_subscribers(
+    envelope: &mut Value,
+    raw_of: impl FnOnce(&str) -> Option<String>,
+) -> Verdict {
     let Some(kind) = envelope.get("t").and_then(Value::as_str).map(str::to_owned) else {
         return Verdict::Keep;
     };
 
     let mut verdict = Verdict::Keep;
-    let mut raw = raw_data(&kind, message);
+    let mut raw = raw_of(&kind);
 
     let data = json!({
         "channel_id": envelope["d"]["channel_id"],

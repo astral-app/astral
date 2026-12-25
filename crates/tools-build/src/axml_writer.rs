@@ -11,17 +11,22 @@ const END_NAMESPACE: u16 = 0x0101;
 const START_ELEMENT: u16 = 0x0102;
 const END_ELEMENT: u16 = 0x0103;
 const UTF8_FLAG: u32 = 0x100;
+const TYPE_REFERENCE: u8 = 0x01;
 const TYPE_STRING: u8 = 0x03;
 const TYPE_INT_DEC: u8 = 0x10;
 const TYPE_BOOLEAN: u8 = 0x12;
 const NODE_HEADER: u16 = 16;
 const ATTRIBUTE_SIZE: u16 = 20;
 
-const ANDROID_ATTRIBUTES: [(&str, u32); 8] = [
+const ANDROID_ATTRIBUTES: [(&str, u32); 12] = [
+    ("theme", 0x0101_0000),
     ("label", 0x0101_0001),
     ("name", 0x0101_0003),
     ("hasCode", 0x0101_000c),
+    ("exported", 0x0101_0010),
+    ("excludeFromRecents", 0x0101_0017),
     ("value", 0x0101_0024),
+    ("scheme", 0x0101_0027),
     ("minSdkVersion", 0x0101_020c),
     ("versionCode", 0x0101_021b),
     ("versionName", 0x0101_021c),
@@ -33,6 +38,7 @@ pub enum Value {
     Text(String),
     Integer(u32),
     Flag(bool),
+    Reference(u32),
 }
 
 #[derive(Clone)]
@@ -194,6 +200,7 @@ fn typed_value(value: &Value, strings: &Strings) -> (u32, u8, u32) {
         Value::Text(text) => (strings.get(text), TYPE_STRING, strings.get(text)),
         Value::Integer(number) => (NO_INDEX, TYPE_INT_DEC, *number),
         Value::Flag(flag) => (NO_INDEX, TYPE_BOOLEAN, if *flag { NO_INDEX } else { 0 }),
+        Value::Reference(resource) => (NO_INDEX, TYPE_REFERENCE, *resource),
     }
 }
 
