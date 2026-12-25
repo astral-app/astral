@@ -1,5 +1,4 @@
 use crate::enums::TextKind;
-use crate::host::rules::TextRule;
 use crate::host::text_style::{self, Field};
 use core::ffi::{CStr, c_char, c_int};
 
@@ -434,7 +433,7 @@ pub unsafe fn astral_lua_message_text_color(
                 || (**plugin)
                     .text_rules
                     .iter()
-                    .any(TextRule::asks_about_replies))
+                    .any(|rule| rule.asks_about_replies()))
     });
     let message = snowflake(message_id);
     let channel = resolve_channel(channel_id, &message);

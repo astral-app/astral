@@ -2,6 +2,7 @@ const CONTAIN = 1.0;
 const STRETCH = 2.0;
 const LABEL = 3.0;
 const GLYPH = 4.0;
+const SHARPER = -0.5;
 
 struct Picture {
 	rect: vec4f,
@@ -50,7 +51,7 @@ fn fitted(uv: vec2f, box: vec2f, mode: f32) -> vec2f {
 	let placed = &pictures[in.index];
 	let half = (*placed).rect.zw * 0.5;
 	let uv = fitted(in.local / (half * 2.0) + vec2f(0.5), half, (*placed).look.z);
-	let texel = textureSample(picture, picture_sampler, (*placed).uv.xy + uv * (*placed).uv.zw);
+	let texel = textureSampleBias(picture, picture_sampler, (*placed).uv.xy + uv * (*placed).uv.zw, SHARPER);
 	let filled = all(uv >= vec2f(0)) && all(uv <= vec2f(1));
 	let tint = (*placed).tint;
 	let edge = max(fwidth(texel.a), 0.0001) * 0.5;

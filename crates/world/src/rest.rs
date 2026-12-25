@@ -439,6 +439,7 @@ impl World {
 
         self.hold_back(channel, found)?;
         let mut message = self.compose(channel, &me, &content);
+        self.address(&mut message, &body["allowed_mentions"]);
 
         if self.starts_post(channel, found) {
             message["id"] = json!(channel);
@@ -669,7 +670,14 @@ impl World {
 
         let mut changes = Map::new();
 
-        for name in ["content", "embeds", "flags", "attachments", "components"] {
+        for name in [
+            "content",
+            "embeds",
+            "flags",
+            "attachments",
+            "components",
+            "allowed_mentions",
+        ] {
             if let Some(value) = body.get(name) {
                 changes.insert(name.to_owned(), value.clone());
             }
@@ -1411,11 +1419,7 @@ impl World {
             .messages
             .values()
             .flat_map(|messages| messages.values())
-            .filter(|message| {
-                message["mentions"].as_array().is_some_and(|people| {
-                    people.iter().any(|person| person["id"] == self.me.as_str())
-                })
-            })
+            .filter(|message| self.mentions_me(message))
             .collect();
         found.sort_by_key(|message| std::cmp::Reverse(ids::number(text(message, "id"))));
 

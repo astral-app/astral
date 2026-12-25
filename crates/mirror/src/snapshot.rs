@@ -85,6 +85,15 @@ pub struct Picture {
     pub described: bool,
 }
 
+/// A fact in a bot's card.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct EmbedField {
+    pub name: String,
+    pub value: String,
+    pub inline: bool,
+}
+
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Embed {
@@ -92,9 +101,14 @@ pub struct Embed {
     pub url: Option<String>,
     pub provider: Option<String>,
     pub author: Option<String>,
+    pub author_icon: Option<String>,
     pub title: Option<String>,
     pub description: Option<String>,
     pub color: Option<String>,
+    pub fields: Vec<EmbedField>,
+    pub footer: Option<String>,
+    pub footer_icon: Option<String>,
+    pub sent_ms: Option<i64>,
     pub image: Option<Picture>,
     pub thumbnail: Option<Picture>,
     pub video: Option<Picture>,

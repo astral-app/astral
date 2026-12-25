@@ -1,4 +1,5 @@
 local languages = require("lib.languages")
+local pieces = require("lib.pieces")
 local t = astral.i18n.t
 local language_codes = {}
 local language_options = {}
@@ -15,6 +16,16 @@ for _, language in ipairs(languages) do
 	source_options[#source_options + 1] = astral.settings.option(code, title)
 end
 
+local fn phone_language()
+	for _, tag in ipairs(astral.i18n.languages or {}) do
+		local code = tag:match("^%a+")
+		if code and language_codes[code:lower()] then
+			return code:lower()
+		end
+	end
+	return "en"
+end
+
 local settings = astral.settings.section(t("TRANSLATE_API"))
 settings:choice("service", t("SERVICE"), {
 	astral.settings.option("auto", t("SERVICE_AUTO"), t("SERVICE_AUTO_SUBTITLE")),
@@ -28,7 +39,7 @@ settings:choice("account_action", t("CONNECT_ACCOUNT"), {
 }, "connect")
 local language_section = astral.settings.section(t("LANGUAGES"))
 language_section:choice("source", t("SOURCE_LANGUAGE"), source_options, "auto", { searchable = true })
-language_section:choice("target", t("TARGET_LANGUAGE"), language_options, "en", { searchable = true })
+language_section:choice("target", t("TARGET_LANGUAGE"), language_options, phone_language(), { searchable = true })
 local display_section = astral.settings.section(t("DISPLAY"))
 display_section:choice("display", t("DISPLAY"), {
 	astral.settings.option("toast", t("SHOW_IN_TOAST"), t("SHOW_IN_TOAST_SUBTITLE")),
@@ -123,6 +134,7 @@ local fn clear_session()
 end
 
 local MAX_INLINE_BYTES = 8000
+local MAX_MESSAGE_BYTES = 16000
 
 local fn show_toast(title, message)
 	pcall(astral.ui.toast, title, message)
@@ -196,7 +208,7 @@ local fn response_error(response, fallback)
 		return response.json.error
 	end
 	if response and tonumber(response.status) then
-		return $"{fallback} (HTTP {tostring(response.status)})"
+		return t("WITH_STATUS", { reason = fallback, status = tostring(response.status) })
 	end
 	return fallback
 end
@@ -219,11 +231,11 @@ local fn complete_login(response, generation)
 		return
 	end
 	if not response or not response.ok or type(response.json) != "table" then
-		show_error(response_error(response, "Discord login failed"))
+		show_error(response_error(response, t("LOGIN_FAILED")))
 		return
 	end
 	if not save_session(response.json) then
-		show_error("Translate API returned an invalid login response")
+		show_error(t("LOGIN_INVALID_PAYLOAD"))
 		return
 	end
 	show_toast(t("TRANSLATE"), t("LOGIN_COMPLETED"))
@@ -240,12 +252,12 @@ local fn connect_account()
 		active_auth_request = nil
 		if error then
 			if error != "cancelled" then
-				show_error("Could not finish Discord sign-in")
+				show_error(t("LOGIN_UNFINISHED"))
 			end
 			return
 		end
 		if type(url) != "string" or url == "" then
-			show_error("Discord sign-in did not return a callback")
+			show_error(t("LOGIN_UNFINISHED"))
 			return
 		end
 		if url:find("[?&]error=access_denied") then
@@ -260,7 +272,7 @@ local fn connect_account()
 		end)
 	end)
 	if not ok or type(request_id) != "number" then
-		show_error("Could not open Discord sign-in")
+		show_error(t("LOGIN_NOT_OPENED"))
 		return
 	end
 	if not callback_completed and generation == auth_generation then
@@ -274,7 +286,7 @@ astral.settings.on_change("account_action", fn(action)
 	elseif action == "disconnect" then
 		invalidate_auth()
 		clear_session()
-		show_toast("Translate", "Discord account disconnected")
+		show_toast(t("TRANSLATE"), t("ACCOUNT_DISCONNECTED"))
 	end
 end)
 
@@ -351,7 +363,7 @@ end
 
 local fn save_translation(translation, destination)
 	if type(translation.text) != "string" or translation.text == "" then
-		show_error("Translation service returned an empty result")
+		show_error(t("TRANSLATE_INVALID_PAYLOAD"))
 		return
 	end
 	local text = $"{destination.content}\n{translation.text}"
@@ -366,31 +378,72 @@ local fn save_translation(translation, destination)
 		or nil
 	local ok = pcall(astral.messages.set_text, destination.channel_id, destination.message_id, text, { note = note })
 	if not ok then
-		show_error("Could not show the translation under the message")
+		show_error(t("NOT_SHOWN_INLINE"))
 	end
+end
+
+local PIECE_BYTES = { google = 1200, mymemory = 400 }
+local MOST_PIECES = 12
+
+local fn read_anonymous(service, response)
+	if not response?.ok or type(response.json) != "table" then
+		return nil
+	end
+	return service == "google" and read_google(response.json) or read_my_memory(response.json)
+end
+
+local fn translate_piece(service, piece, source, target, callback)
+	if piece.text == "" then
+		callback({ text = "" })
+		return
+	end
+	request({ url = anonymous_url(service, piece.text, source, target), timeout_ms = 15000 }, fn(response)
+		callback(read_anonymous(service, response))
+	end)
+end
+
+local fn translate_pieces(service, parts, source, target, callback)
+	local translated_parts, detected = {}, nil
+	local fn next_piece()
+		local piece = parts[#translated_parts + 1]
+		if not piece then
+			callback({ text = table.concat(translated_parts), detected = detected })
+			return
+		end
+		translate_piece(service, piece, source, target, fn(translation)
+			if not translation then
+				callback(nil)
+				return
+			end
+			detected ??= translation.detected
+			translated_parts[#translated_parts + 1] = piece.before .. translation.text .. piece.after
+			next_piece()
+		end)
+	end
+	next_piece()
 end
 
 local fn translate_anonymous(service_list, index, content, source, target, destination)
 	local service = service_list[index]
 	if not service then
-		show_error("No translation provider returned a usable result")
+		show_error(t("NO_SERVICE_ANSWERED"))
 		return
 	end
-	local callback = fn(response)
-		local translation
-		if response?.ok and type(response.json) == "table" then
-			translation = service == "google" and read_google(response.json) or read_my_memory(response.json)
-		end
-		if translation then
-			if source == "auto" and type(translation.detected) == "string" then
-				translation.source = translation.detected
-			end
-			save_translation(translation, destination)
-			return
-		end
+	local fn use_next_service()
 		translate_anonymous(service_list, index + 1, content, source, target, destination)
 	end
-	request({ url = anonymous_url(service, content, source, target), timeout_ms = 15000 }, callback)
+	local parts = pieces.split(content, PIECE_BYTES[service])
+	if #parts > MOST_PIECES then
+		use_next_service()
+		return
+	end
+	translate_pieces(service, parts, source, target, fn(translation)
+		if translation then
+			save_translation(translation, destination)
+		else
+			use_next_service()
+		end
+	end)
 end
 
 local refresh_callbacks
@@ -408,7 +461,7 @@ end
 local fn refresh_session(callback)
 	local refresh_token = secret("refresh_token")
 	if refresh_token == "" then
-		callback(nil, "Connect a Discord account in Translate settings")
+		callback(nil, t("NO_REFRESH_TOKEN"))
 		return
 	end
 	if refresh_callbacks then
@@ -430,7 +483,7 @@ local fn refresh_session(callback)
 				local current_access_token = secret("access_token")
 				complete_refresh(
 					current_access_token != "" and current_access_token or nil,
-					current_access_token != "" and nil or "Discord account changed while refreshing Translate"
+					current_access_token != "" and nil or t("ACCOUNT_CHANGED")
 				)
 				return
 			end
@@ -441,7 +494,7 @@ local fn refresh_session(callback)
 			if response and tonumber(response.status) == 401 then
 				clear_session()
 			end
-			complete_refresh(nil, response_error(response, "Translate API token refresh failed"))
+			complete_refresh(nil, response_error(response, t("LOGIN_EXPIRED")))
 		end
 	)
 end
@@ -456,7 +509,7 @@ local fn send_unbound(content, source, target, access_token, retried, destinatio
 			if response and tonumber(response.status) == 401 and not retried then
 				refresh_session(fn(retry_token, refresh_failure)
 					if not retry_token then
-						show_error(refresh_failure or "Translate API authentication failed")
+						show_error(refresh_failure or t("LOGIN_EXPIRED"))
 						return
 					end
 					send_unbound(content, source, target, retry_token, true, destination)
@@ -464,12 +517,12 @@ local fn send_unbound(content, source, target, access_token, retried, destinatio
 				return
 			end
 			if not response or not response.ok or type(response.json) != "table" then
-				show_error(response_error(response, "Translate API request failed"))
+				show_error(response_error(response, t("REQUEST_FAILED")))
 				return
 			end
 			local translation = read_unbound(response.json)
 			if not translation then
-				show_error("Translate API returned an invalid translation")
+				show_error(t("TRANSLATE_INVALID_PAYLOAD"))
 				return
 			end
 			if source == "auto" and type(translation.detected) == "string" then
@@ -489,7 +542,7 @@ local fn translate_unbound(content, source, target, destination)
 	end
 	refresh_session(fn(refreshed_access_token, failure)
 		if not refreshed_access_token then
-			show_error(failure or "Translate API authentication failed")
+			show_error(failure or t("LOGIN_EXPIRED"))
 			return
 		end
 		send_unbound(content, source, target, refreshed_access_token, false, destination)
@@ -516,24 +569,23 @@ local fn translate_message(node)
 	local message = node:message()
 	local content = message?.content
 	if type(content) != "string" or content == "" then
-		show_toast("Translate", "This message has no cached text to translate")
+		show_toast(t("TRANSLATE"), t("NO_TEXT"))
 		return
 	end
 	local service = astral.settings.get("service", "auto")
 	local has_account = secret("refresh_token") != ""
 	local use_unbound = service == "unbound" or service == "auto" and has_account
-	local maximum_bytes = use_unbound and 16000 or 400
-	if #content > maximum_bytes then
-		show_toast("Translate", "This message is too long for the selected translation service")
+	if #content > MAX_MESSAGE_BYTES then
+		show_toast(t("TRANSLATE"), t("TOO_LONG"))
 		return
 	end
 	local source = astral.settings.get("source", "auto")
-	local target = astral.settings.get("target", "en")
+	local target = astral.settings.get("target", phone_language())
 	if source != "auto" and not language_codes[source] then
 		source = "auto"
 	end
 	if not language_codes[target] then
-		target = "en"
+		target = phone_language()
 	end
 	local destination = {
 		channel_id = node.channel_id,

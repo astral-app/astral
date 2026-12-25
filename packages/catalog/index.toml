@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.64.0"
 published = "0.64.0"
-sequence = 106
+sequence = 108
 
 [compatibility]
 passive = []
@@ -526,7 +526,7 @@ id = "224617799434108928"
 id = "astral.local-notifications"
 name = "Local Notifications"
 version = "0.0.11"
-min_api_version = "0.25.0"
+min_api_version = "0.26.0"
 description = "Notifies you of mentions and DMs on installs where Discord's push notifications do not arrive, by keeping Discord connected in the background for as long as you choose. iOS only."
 icon = "BellIcon"
 permissions = [
@@ -541,7 +541,7 @@ permissions = [
 ]
 base = "plugins/astral.local-notifications/"
 added = 1795584554
-updated = 1798180359
+updated = 1798183608
 
 [[plugins.authors]]
 name = "adrian"
@@ -1262,13 +1262,13 @@ permissions = ["discord.messages", "ui.message_background", "ui.dialogs"]
 [[plugins]]
 id = "astral.clear-urls"
 name = "Clear URLs"
-version = "0.0.4"
+version = "0.0.5"
 description = "Removes tracking garbage from URLs before you send them."
 icon = "LinkIcon"
 permissions = ["discord.messages.send"]
 base = "plugins/astral.clear-urls/"
 added = 1795447180
-updated = 1798092226
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
@@ -1277,18 +1277,26 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.text-replace"
 name = "Text Replace"
-version = "0.0.6"
-min_api_version = "0.1.28"
+version = "0.0.7"
+min_api_version = "0.1.42"
 description = "Replace text in messages before you send them."
 icon = "TextIcon"
 permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 base = "plugins/astral.text-replace/"
 added = 1795448401
-updated = 1796391165
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.1.28"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/text-replace"
+base = "plugins/astral.text-replace@0.0.6/"
+permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 
 [[plugins.previous]]
 version = "0.0.4"
@@ -1421,8 +1429,8 @@ permissions = ["discord.messages"]
 [[plugins]]
 id = "astral.translate"
 name = "Translate"
-version = "0.0.12"
-min_api_version = "0.1.31"
+version = "0.0.13"
+min_api_version = "0.2.0"
 description = "Translate messages."
 icon = "LanguageIcon"
 permissions = [
@@ -1439,11 +1447,30 @@ permissions = [
 ]
 base = "plugins/astral.translate/"
 added = 1795504260
-updated = 1798029399
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.12"
+min_api_version = "0.1.31"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/translate"
+base = "plugins/astral.translate@0.0.12/"
+permissions = [
+	"secrets",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.clipboard",
+	"messages.display",
+	"ui.message_actions",
+	"ui.toasts",
+	"ui.web_auth",
+]
 
 [[plugins.previous]]
 version = "0.0.7"
@@ -1839,13 +1866,13 @@ permissions = ["events.gateway", "net.discord", "network", "messages.local", "ui
 id = "astral.custom-commands"
 name = "Custom Commands"
 min_api_version = "0.1.42"
-version = "0.0.9"
+version = "0.0.10"
 description = "Create slash commands that send saved text, images, and videos."
 icon = "KeyboardIcon"
 permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 base = "plugins/astral.custom-commands/"
 added = 1795784920
-updated = 1797340890
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
@@ -2142,8 +2169,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.zip-preview"
 name = "Zip Preview"
-version = "0.0.5"
-min_api_version = "0.1.15"
+version = "0.0.6"
+min_api_version = "0.1.42"
 description = "Lists the files inside zip archives, such as .zip, .jar, .apk and .ipa, from the message's long-press menu, without downloading them."
 icon = "FolderIcon"
 permissions = [
@@ -2156,11 +2183,26 @@ permissions = [
 ]
 base = "plugins/astral.zip-preview/"
 added = 1796180730
-updated = 1798029399
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.1.15"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/zip-preview"
+base = "plugins/astral.zip-preview@0.0.5/"
+permissions = [
+	"discord.api",
+	"network",
+	"ui.dialogs",
+	"ui.message_actions",
+	"discord.messages",
+	"discord.messages.content",
+]
 
 [[plugins]]
 id = "astral.youtube-adblock"
@@ -2314,18 +2356,26 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.gif-collections"
 name = "GIF Collections"
-version = "0.0.5"
-min_api_version = "0.1.18"
+version = "0.0.6"
+min_api_version = "0.1.42"
 description = "Sort GIFs into your own collections and open them from the GIF picker."
 icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 base = "plugins/astral.gif-collections/"
 added = 1796213705
-updated = 1797340890
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.1.18"
+commit = "3abb9f9eae2db525068d06887b777faa739fd8c5"
+folder = "packages/addons/plugins/gif-collections"
+base = "plugins/astral.gif-collections@0.0.5/"
+permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 
 [[plugins]]
 id = "astral.avatar-radius"
@@ -3162,14 +3212,14 @@ id = "957164619061932045"
 [[plugins]]
 id = "astral.better-ban-reasons"
 name = "Better Ban Reasons"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.16.0"
 description = "Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen."
 icon = "HammerIcon"
 permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 base = "plugins/astral.better-ban-reasons/"
 added = 1797030606
-updated = 1798055460
+updated = 1798185026
 
 [[plugins.authors]]
 name = "Vanity"

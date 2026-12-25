@@ -163,12 +163,7 @@ pub unsafe fn astral_lua_image_rewrite(
     let mut changed = false;
 
     for plugin in plugins_drawing_in("") {
-        let mut index = 0;
-
-        while index < unsafe { (*plugin).image_rewriters.len() } {
-            let (prefix, reference) = unsafe { (&(*plugin).image_rewriters)[index].clone() };
-            index += 1;
-
+        for (prefix, reference) in unsafe { &*plugin }.image_rewriters.clone() {
             if !current.starts_with(&prefix) {
                 continue;
             }
