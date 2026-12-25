@@ -107,6 +107,7 @@ impl Type {
         let is_nil = |value: &Self| {
             !value.is_open && value.given.is_none() && value.parts.iter().all(Part::is_nil)
         };
+
         let nothing = Self::default();
 
         match (&self.given, &other.given) {

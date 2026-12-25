@@ -21,6 +21,7 @@ const PATIENT_ROUNDS: usize = 8;
 
 const ITEM: &str = "[]";
 const KEY: &str = "[#]";
+
 /// Stands for the file itself among the functions that give values back.
 const WHOLE_FILE: usize = usize::MAX;
 
@@ -751,8 +752,10 @@ impl<'s, 't> Walker<'s, 't> {
             .returns
             .or_else(|| self.last.returns.get(&id).cloned())
             .unwrap_or_else(|| vec![Type::unknown()]);
+
         let named =
             |index: usize| Type::unknown().standing_for(Given::Named(index.to_string().into()));
+
         let returns: Vec<Type> = returns
             .iter()
             .map(|value| {
@@ -2505,6 +2508,7 @@ impl<'s, 't> Walker<'s, 't> {
                 .is_some_and(|first| literal(self.text(*first)).as_deref() == Some("#")),
             arguments,
         };
+
         self.note_arguments(&callee, &call);
         self.gives_more = signature
             .as_ref()
@@ -2533,6 +2537,7 @@ impl<'s, 't> Walker<'s, 't> {
         };
 
         let is_method = name.kind() == "method_index_expression";
+
         let table = if is_method {
             name.child_by_field_name("table")
         } else {
@@ -2692,6 +2697,7 @@ impl<'s, 't> Walker<'s, 't> {
                     .signatures
                     .get(function)
                     .is_some_and(|written| written.is_method);
+
                 let given = |given: &Given| match given {
                     Given::Parameter(owner, index) if owner == function => {
                         Some(if is_method == call.is_method {

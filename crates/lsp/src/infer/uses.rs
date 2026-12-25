@@ -43,6 +43,7 @@ const READERS: [&str; 34] = [
     "table.unpack",
     "table.values",
 ];
+
 const PLAIN: [&str; 4] = ["tostring", "type", "unpack", "assert"];
 
 /// What is known about every place that names a variable.
@@ -183,11 +184,13 @@ pub fn collect_uses<'t>(
         passed: HashSet::new(),
         calls: HashMap::new(),
     };
+
     reader.read(root);
 
     let is_shared = |symbol: &usize| {
         analysis.exported == Some(*symbol) || analysis.exports.values().any(|one| one == symbol)
     };
+
     let only_value = |symbol: &usize| match sources.get(symbol) {
         Some(Some(values)) => match values.as_slice() {
             [only] => Some(*only),

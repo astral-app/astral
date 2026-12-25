@@ -31,8 +31,10 @@ fn most_locals_of_the_addons_have_a_known_type() {
     for file in files {
         let source = std::fs::read_to_string(&file).unwrap();
         let root = plugin_root(&file);
+
         let read =
             |module: &str| std::fs::read_to_string(module_file(root.as_deref()?, module)).ok();
+
         let found = infer(&source, &read);
 
         for symbol in analyse(&source)
