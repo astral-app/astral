@@ -11,6 +11,7 @@ mod expressions;
 mod extras;
 mod forum;
 mod forward;
+mod gallery;
 mod guard;
 mod inbox;
 mod ink;
@@ -34,6 +35,8 @@ mod snapshot;
 mod suggest;
 mod text;
 mod threads;
+mod unread;
+mod voice;
 
 pub use bots::{CONTROL, DISMISS, FIELD, SUBMIT};
 pub use channel_menu::CHANNEL_ACTION;
@@ -45,6 +48,7 @@ pub use choices::{
 pub use clock::Clock;
 pub use compose::{ME, compose, link, opening_channel};
 pub use expressions::{SHELF_TAB, shelf_key};
+pub use gallery::SPOILER;
 pub use links::Link;
 pub use new_thread::suggested as suggested_thread_name;
 pub use pages::{FOLLOW, NAME_FIELD, STATUS_FIELD};
@@ -56,6 +60,9 @@ pub use snapshot::{
     BotForm, BotMenu, Button, Channel, ChannelMenu, Choice, ChoiceOption, Command, CommandGroup,
     ControlRow, Direct, Embed, EmbedField, File, Form, FormField, Forwarding, Friend, Gathering,
     Group, Managing, Message, NamedEmoji, Notice, Order, Person, Picker, Pickings, Picture,
-    Profile, Reaction, Reply, Role, Search, Sent, Server, ServerTag, Shelf, Snapshot, Sticker,
-    Suggested, Tag, Thread, Unsent, Used, View,
+    Playing, Profile, Reaction, Reply, Role, Search, Sent, Server, ServerTag, Shelf, Snapshot,
+    Sticker, Suggested, Tag, Thread, Unsent, Used, View, Voice,
 };
+
+pub use unread::{NEW_LINE, TO_NEW};
+pub use voice::{PLAY, SPEED, bar_count};

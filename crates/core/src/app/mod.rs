@@ -28,11 +28,13 @@ pub mod held_replies;
 pub mod hook_cache;
 pub mod host;
 pub mod ipa_patches;
+pub mod ipa_pieces;
 pub mod ipa_recipe;
 pub mod launch;
 pub mod links;
 pub mod network;
 pub mod node_pick;
+pub mod notices;
 pub mod notification_log;
 pub mod overlays;
 pub mod own_themes;
@@ -67,6 +69,7 @@ pub mod toasts;
 pub mod token_tables;
 pub mod ui_audit;
 pub mod usage_hours;
+pub mod visibility;
 pub mod web_auth;
 mod wire_runtime;
 pub mod zone_coordinates;
@@ -648,7 +651,7 @@ fn play_pack_sound(sound: &str) -> bool {
 const FIRST_FRAME_MARK: &str = "first frame";
 
 pub fn mark_visible() {
-    held_replies::set_visible(true);
+    visibility::set(true);
     crate::settings::store::set_away(false);
     crate::support::trace::mark(FIRST_FRAME_MARK);
     gateway_watchdog::set_hidden(false);
@@ -669,7 +672,7 @@ pub fn mark_visible() {
 }
 
 pub fn mark_hidden() {
-    held_replies::set_visible(false);
+    visibility::set(false);
     gateway_watchdog::set_hidden(true);
     theme_schedule::stop_awaiting();
     usage_hours::hidden();
@@ -1075,10 +1078,18 @@ pub fn complete_media_edit(request: u64, saved: bool) {
 }
 
 pub fn background_work_started(request: u64, kind: crate::support::enums::BackgroundWork) {
+    if crate::settings::pages::rebuild::work_started(request, kind) {
+        return;
+    }
+
     lua_host::background_work::started(request, kind);
 }
 
 pub fn background_work_stopped(request: u64) {
+    if crate::settings::pages::rebuild::work_stopped(request) {
+        return;
+    }
+
     lua_host::background_work::stopped(request);
 }
 

@@ -135,6 +135,23 @@ local fn title_of(data)
 	return guild?.name and t("AUTHOR_IN_SERVER", { author = author, server = guild.name }) or author
 end
 
+local fn picture_of(author)
+	if not author.avatar then
+		return nil
+	end
+	return $"https://cdn.discordapp.com/avatars/{author.id}/{author.avatar}.png?size=128"
+end
+
+local fn read_on(data)
+	if data.channel_id and not data.manual then
+		astral.ui.dismiss_notifications({ group = data.channel_id })
+	end
+end
+
+local fn reply_options()
+	return { title = t("REPLY"), placeholder = t("REPLY_PLACEHOLDER"), send = t("REPLY_SEND") }
+end
+
 local fn stop_keeping_alive()
 	if release_timer then
 		astral.time.cancel(release_timer)
@@ -170,24 +187,33 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == astral.DispatchType.Ready then
 		current_user = type(data.user) == "table" and data.user.id or nil
+	elseif event.type == astral.DispatchType.MessageAck then
+		read_on(data)
+	elseif event.type == astral.DispatchType.MessageDelete then
+		astral.ui.dismiss_notifications({ id = data.id })
 	elseif in_background and wanted(data) then
 		astral.ui.notify(title_of(data), body_of(data), {
 			channel_id = data.channel_id,
 			message_id = data.id,
-			reply = { title = t("REPLY"), placeholder = t("REPLY_PLACEHOLDER"), send = t("REPLY_SEND") },
+			id = data.id,
+			group = data.channel_id,
+			image = picture_of(data.author),
+			reply = reply_options(),
 		})
 	end
 	return nil
-end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate })
-
-local fn reply_options()
-	return { title = t("REPLY"), placeholder = t("REPLY_PLACEHOLDER"), send = t("REPLY_SEND") }
-end
+end, {
+	astral.DispatchType.Ready,
+	astral.DispatchType.MessageCreate,
+	astral.DispatchType.MessageAck,
+	astral.DispatchType.MessageDelete,
+})
 
 local fn announce_failure(event)
 	astral.ui.notify(t("REPLY_FAILED"), astral.text.truncate(event.text, MAXIMUM_BODY), {
 		channel_id = event.channel_id,
 		message_id = event.message_id,
+		group = event.channel_id,
 		reply = reply_options(),
 	})
 end
