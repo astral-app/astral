@@ -50,6 +50,8 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 
 CI builds the iOS tweak and the Android module only when a file they are made of changed: their crates (read from the manifests with `cli-key/closure.rs`), the assets and SDK files those crates embed, the packaging code, the build settings, the CI images, or the jobs themselves. The nightly run on `main` always builds both. `ci_builds_the_phone_apps_for_every_file_compiled_into_them` fails when an embedded file is missing from the list in `ci.yml`.
 
+A beta's phone builds keep no build cache. Three warm builds took as long as cold ones, since the whole-program optimisation at the end runs every time, and storing 1.9 GB pushed out the caches other jobs use.
+
 ## Android native library
 
 `android-core` builds the native library for `arm64-v8a` only and packages it into `astral-module-android` in the same job. GitHub never builds x86_64; `astral android-core --abi x86_64` still builds it locally.
