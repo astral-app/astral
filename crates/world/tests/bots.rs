@@ -1,4 +1,4 @@
-use astral_mirror::Unsent;
+use astral_mirror::{BotPart, Unsent};
 use astral_world::World;
 use serde_json::{Value, json};
 
@@ -156,9 +156,10 @@ fn buttons_menus_and_forms_are_answered() {
     let events = run(&mut world, "panel", &json!([]));
     let panel = events[2]["d"]["id"].as_str().expect("an id").to_owned();
     let shown = world.shown_message(world.message(CHAT, &panel).expect("a panel"));
-    assert_eq!(shown.controls.len(), 3);
-    assert_eq!(shown.controls[0].buttons.len(), 3);
-    assert!(shown.controls[1].buttons[1].disabled);
+    let controls = shown.controls();
+    assert_eq!(controls.len(), 3);
+    assert_eq!(controls[0].buttons.len(), 3);
+    assert!(controls[1].buttons[1].disabled);
     assert_eq!(shown.unsent, None::<Unsent>);
 
     let events = pressed(&mut world, &panel, "change");
@@ -188,4 +189,96 @@ fn buttons_menus_and_forms_are_answered() {
         &json!({ "custom_id": form, "components": rows }),
     );
     assert_eq!(events[2]["d"]["content"], "Thank you for \"Icons\".");
+}
+
+fn shown_answer(world: &mut World, name: &str) -> (String, astral_mirror::Message) {
+    let events = run(world, name, &json!([]));
+    let id = events[2]["d"]["id"].as_str().expect("an id").to_owned();
+    let shown = world.shown_message(world.message(CHAT, &id).expect("an answer"));
+
+    (id, shown)
+}
+
+#[test]
+fn a_message_built_from_parts_keeps_all_of_them() {
+    let mut world = lounge();
+    let (id, shown) = shown_answer(&mut world, "layout");
+    let sent = world.message(CHAT, &id).expect("an answer");
+    assert_eq!(sent["flags"], 1 << 15);
+
+    let [BotPart::Words(words), BotPart::Container(card)] = shown.parts.as_slice() else {
+        panic!("{:?}", shown.parts);
+    };
+
+    assert!(words.starts_with("# Weekly report"));
+    assert_eq!(card.color.as_deref(), Some("#7c5cff"));
+    assert_eq!(shown.part_pictures().len(), 3);
+    assert_eq!(shown.controls()[0].buttons[0].icon, "emoji://1f44d");
+}
+
+#[test]
+fn menus_offer_people_roles_and_channels() {
+    let mut world = lounge();
+    let (id, shown) = shown_answer(&mut world, "pick");
+    let menus: Vec<_> = shown
+        .controls()
+        .into_iter()
+        .filter_map(|row| row.menu)
+        .collect();
+
+    let [person, role, mention, channel, toppings] = menus.as_slice() else {
+        panic!("{menus:?}");
+    };
+
+    assert_eq!(
+        mention.options.len(),
+        person.options.len() + role.options.len()
+    );
+    assert!(channel.options.iter().any(|option| option.id == CHAT));
+    assert!(
+        channel
+            .options
+            .iter()
+            .all(|option| option.icon.starts_with("res://"))
+    );
+    assert_eq!((toppings.least, toppings.most), (1, 2));
+    assert_eq!(toppings.options[0].detail, "A lot of it");
+
+    let somebody = role.options[0].id.clone();
+    let events = ask(
+        &mut world,
+        3,
+        &id,
+        &json!({ "component_type": 7, "custom_id": "mention", "values": [somebody] }),
+    );
+    assert_eq!(
+        events[2]["d"]["content"],
+        format!("You picked <@&{somebody}>.")
+    );
+}
+
+#[test]
+fn a_menu_in_a_direct_message_offers_the_people_in_it() {
+    let mut world = lounge();
+    let (id, _) = shown_answer(&mut world, "pick");
+    let direct = world
+        .request(
+            "POST",
+            "/users/@me/channels",
+            &json!({ "recipients": [HELPER] }),
+        )
+        .body["id"]
+        .as_str()
+        .expect("a direct message")
+        .to_owned();
+    let mut asked = world.message(CHAT, &id).expect("an answer").clone();
+    asked["channel_id"] = direct.into();
+    let shown = world.shown_message(&asked);
+    let menu = shown.controls()[0].menu.clone().expect("a menu");
+    let offered: Vec<&str> = menu
+        .options
+        .iter()
+        .map(|option| option.id.as_str())
+        .collect();
+    assert_eq!(offered, [HELPER, ME]);
 }

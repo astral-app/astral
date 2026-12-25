@@ -921,6 +921,17 @@ pub fn tweens_active() -> bool {
     crate::wire::tween::astral_wire_tweens_active() != 0
 }
 
+/// Stops endless motion, such as pulsing dots, while the phone asks for less of it.
+pub fn set_reduced_motion(reduced: bool) {
+    crate::wire::loops::set_reduced(reduced);
+    host::wake_tweens();
+}
+
+/// The milliseconds until an animation has something to send, or `None` while nothing moves.
+pub fn tween_wait(now_ms: f64) -> Option<f64> {
+    crate::wire::tween::wait_ms(now_ms)
+}
+
 pub fn tween_frame(now_ms: f64) -> Vec<u8> {
     let _held = wire();
     let mut bytes = Vec::new();

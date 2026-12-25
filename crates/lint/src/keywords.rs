@@ -1,4 +1,5 @@
 use crate::mask::code_mask;
+use crate::syntax::concrete;
 
 pub const KEYWORD: &str = "fn";
 const LONG_KEYWORD: &str = "function";
@@ -122,6 +123,14 @@ fn declares_with_short_keyword(mask: &[u8], word: &Word) -> bool {
         && !FOLLOWING_KEYWORDS.contains(&String::from_utf8_lossy(&name).as_ref())
 }
 
+/// Whether `fn(` starts a function there, rather than calling one that is named `fn`.
+fn starts_functions(source: &str, mask: &[u8], short: &[Word]) -> bool {
+    short
+        .iter()
+        .any(|word| next_code_bytes(mask, word.end).0 == Some(b'('))
+        && concrete::errors(source).is_empty()
+}
+
 pub fn fix(source: &str) -> String {
     let mask = code_mask(source);
     let long = words(&mask, LONG_KEYWORD);
@@ -134,7 +143,9 @@ pub fn fix(source: &str) -> String {
     let short = words(&mask, KEYWORD);
     let short_is_keyword = short
         .iter()
-        .any(|word| declares_with_short_keyword(bytes, word));
+        .any(|word| declares_with_short_keyword(bytes, word))
+        || starts_functions(source, bytes, &short);
+
     let mut replacements: Vec<(usize, usize, &str)> = if short_is_keyword {
         Vec::new()
     } else {
@@ -144,6 +155,7 @@ pub fn fix(source: &str) -> String {
             .map(|word| (word.start, word.end, RENAMED_IDENTIFIER))
             .collect()
     };
+
     replacements.extend(long.into_iter().map(|word| (word.start, word.end, KEYWORD)));
     replacements.sort_by_key(|(start, _, _)| *start);
     let mut fixed = String::with_capacity(source.len());

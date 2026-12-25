@@ -55,3 +55,15 @@ fn the_else_of_a_local_opens_its_own_block() {
 
     assert_eq!(format(kept), kept);
 }
+
+#[test]
+fn both_keywords_for_functions_can_stand_in_one_file() {
+    assert_eq!(
+        format("local a = fn() return 1 end\nlocal b = function() return 2 end\n"),
+        "local a = fn() return 1 end\nlocal b = fn() return 2 end\n"
+    );
+    assert_eq!(
+        format("local fn = print\nfn(1)\nlocal b = function() return 2 end\n"),
+        "local func = print\nfunc(1)\nlocal b = fn() return 2 end\n"
+    );
+}

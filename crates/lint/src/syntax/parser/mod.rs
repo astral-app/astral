@@ -1,8 +1,11 @@
+mod code;
 mod expression;
 
 use astral_pluto::stack_room::is_short;
 
-use super::lexer::{Kind, Token, tokenize};
+use code::Extents;
+
+use super::lexer::{Kind, Token, tokenize, tokenize_any};
 
 use super::tree::{
     Binding, Block, Branch, Comment, Expression, Function, FunctionName, Parameter, Statement,
@@ -21,7 +24,10 @@ pub const UNARY_PRIORITY: u8 = 12;
 const MOST_NESTED: usize = 200;
 const TALLEST_TREE: usize = 400;
 
-struct Parser {
+struct Parser<'s> {
+    source: &'s str,
+    /// Where statements and values end, for a source with code that has no blocks.
+    extents: Option<Extents>,
     tokens: Vec<Token>,
     position: usize,
     orphans: Vec<Comment>,
@@ -55,7 +61,7 @@ pub fn priority_of(operator: &str) -> u8 {
     binary_priority(operator).map_or(0, |(left, _)| left)
 }
 
-impl Parser {
+impl Parser<'_> {
     fn peek(&self) -> &Token {
         &self.tokens[self.position]
     }
@@ -323,7 +329,7 @@ impl Parser {
         let (comments, blank_before, blank_after_comments) = self.take_leading();
         let start = self.peek().start;
         self.orphans.clear();
-        let kind = self.statement_kind()?;
+        let kind = self.statement_or_code()?;
         let end = self.previous_end;
         let inner_comments = std::mem::take(&mut self.orphans);
         let trailing = self.take_trailing();
@@ -734,9 +740,15 @@ impl Parser {
     }
 }
 
-fn parser(source: &str, depth: usize) -> Result<Parser, String> {
-    Ok(Parser {
-        tokens: tokenize(source)?,
+fn parser(source: &str, depth: usize) -> Result<Parser<'_>, String> {
+    Ok(parser_of(source, tokenize(source)?, depth))
+}
+
+fn parser_of(source: &str, tokens: Vec<Token>, depth: usize) -> Parser<'_> {
+    Parser {
+        source,
+        extents: None,
+        tokens,
         position: 0,
         orphans: Vec::new(),
         previous_end: 0,
@@ -745,10 +757,21 @@ fn parser(source: &str, depth: usize) -> Result<Parser, String> {
         branch: None,
         prefers_guards: false,
         met_unclear_guard: false,
-    })
+    }
 }
 
+/// Reads a source into statements. What the flow editor has no blocks for stays as code.
 pub fn parse(source: &str) -> Result<Block, String> {
+    parse_strictly(source).or_else(|error| parse_with_code(source).ok_or(error))
+}
+
+fn parse_with_code(source: &str) -> Option<Block> {
+    let mut parser = parser_of(source, tokenize_any(source).ok()?, 0);
+    parser.extents = Some(Extents::of(source)?);
+    parser.whole().ok()
+}
+
+fn parse_strictly(source: &str) -> Result<Block, String> {
     let mut first = parser(source, 0)?;
 
     first.whole().or_else(|error| {
@@ -763,7 +786,20 @@ pub fn parse(source: &str) -> Result<Block, String> {
 }
 
 pub fn parse_expression(source: &str) -> Result<Expression, String> {
-    expression_inside(source, 0).map(|(expression, _)| expression)
+    expression_inside(source, 0)
+        .map(|(expression, _)| expression)
+        .or_else(|error| expression_with_code(source).ok_or(error))
+}
+
+fn expression_with_code(source: &str) -> Option<Expression> {
+    let mut statements = parse_with_code(&format!("return {source}"))?.statements;
+
+    match statements.pop()?.kind {
+        StatementKind::Return { mut values } if statements.is_empty() && values.len() == 1 => {
+            values.pop()
+        }
+        _ => None,
+    }
 }
 
 /// An expression that already stands `depth` levels deep, and how deep it goes itself.

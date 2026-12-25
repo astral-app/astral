@@ -58,6 +58,20 @@ test('an addon dropped on another goes in front of it', () => {
 	expect(projects.project(home)?.addons.map((entry) => entry.name)).toEqual(['Night', 'Toast']);
 });
 
+test('projects move in front of another one and to the end', () => {
+	const { projects, home, plugin } = filled();
+	const second = projects.createProject('Second').id;
+	const third = projects.createProject('Third').id;
+	const order = () => projects.projects.map(({ id }) => id);
+
+	projects.moveProject(third, home);
+	expect(order()).toEqual([third, home, second]);
+
+	projects.moveProject(third);
+	expect(order()).toEqual([home, second, third]);
+	expect(projects.addon(plugin)?.source).toBe('Toast source');
+});
+
 test('work saved before projects held every kind opens as plugins and keeps everything but the old default name', () => {
 	const projects = new Projects();
 	const saved = {

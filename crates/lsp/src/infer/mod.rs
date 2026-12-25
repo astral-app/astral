@@ -1,3 +1,4 @@
+mod certain;
 mod library;
 mod model;
 mod walk;
@@ -5,7 +6,7 @@ mod walk;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
-use astral_lint::lint::{Problem, Severity};
+use astral_lint::lint::{Fix, Problem, Severity};
 
 use crate::analysis::Span;
 use library::Library;
@@ -47,12 +48,21 @@ pub struct Doubt {
     pub message: String,
 }
 
+/// Code that never does what it says, whatever it is given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mistake {
+    pub span: Span,
+    pub message: String,
+    pub fix: Option<String>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Inference {
     pub seen: Vec<Seen>,
     pub hints: Vec<InferredHint>,
     pub certain: Vec<Doubt>,
     pub possible: Vec<Doubt>,
+    pub mistakes: Vec<Mistake>,
     pub record_fields: Vec<RecordField>,
 }
 
@@ -110,8 +120,33 @@ fn problems(source: &str, doubts: &[Doubt], severity: Severity) -> Vec<Problem> 
         .collect()
 }
 
+fn marked(source: &str, mistake: Mistake) -> Problem {
+    let Span { start, end } = mistake.span;
+    let problem = Problem::marking(source, start, end, Severity::Warning, mistake.message);
+
+    match mistake.fix {
+        Some(replacement) => problem.with_fix(Fix {
+            start,
+            end,
+            replacement,
+            title: None,
+        }),
+        None => problem,
+    }
+}
+
 pub fn certain_problems(source: &str) -> Vec<Problem> {
-    problems(source, &infer(source).certain, Severity::Warning)
+    let found = infer(source);
+
+    problems(source, &found.certain, Severity::Warning)
+        .into_iter()
+        .chain(
+            found
+                .mistakes
+                .into_iter()
+                .map(|mistake| marked(source, mistake)),
+        )
+        .collect()
 }
 
 pub fn possible_problems(source: &str) -> Vec<Problem> {

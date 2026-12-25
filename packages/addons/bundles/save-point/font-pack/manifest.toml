@@ -9,6 +9,7 @@ medium = "SavePointPixel-SemiBold.ttf"
 semibold = "SavePointPixel-Bold.ttf"
 bold = "SavePointPixel-ExtraBold.ttf"
 extrabold = "SavePointPixel-Black.ttf"
+heading = "SavePointPixel-Black.ttf"
 
 [[authors]]
 name = "adrian"

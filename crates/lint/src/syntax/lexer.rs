@@ -1,6 +1,7 @@
 use super::tree::Comment;
 use crate::keywords::is_word_byte;
 use crate::mask::long_bracket_level;
+use crate::syntax::concrete::escape_end;
 
 const KEYWORDS: [&str; 24] = [
     "and", "break", "continue", "do", "else", "elseif", "end", "false", "fn", "for", "function",
@@ -41,6 +42,7 @@ struct Lexer<'a> {
     bytes: &'a [u8],
     index: usize,
     line: usize,
+    takes_any: bool,
 }
 
 pub fn is_keyword(text: &str) -> bool {
@@ -79,7 +81,7 @@ impl Lexer<'_> {
 
         while index < self.bytes.len() {
             match self.bytes[index] {
-                b'\\' => index += 2,
+                b'\\' => index = escape_end(self.bytes, index),
                 b'\n' => break,
                 byte if byte == quote => return Ok(index + 1),
                 _ => index += 1,
@@ -236,23 +238,39 @@ impl Lexer<'_> {
 
         let rest = &self.source[start..];
 
-        SYMBOLS
-            .iter()
-            .find(|symbol| rest.starts_with(**symbol))
-            .map(|symbol| (Kind::Symbol, start + symbol.len()))
-            .ok_or_else(|| {
-                let character = rest.chars().next().unwrap_or(' ');
-                format!("unexpected character {character:?} on line {}", self.line)
-            })
+        if let Some(symbol) = SYMBOLS.iter().find(|symbol| rest.starts_with(**symbol)) {
+            return Ok((Kind::Symbol, start + symbol.len()));
+        }
+
+        let character = rest.chars().next().unwrap_or(' ');
+
+        if self.takes_any {
+            Ok((Kind::Symbol, start + character.len_utf8()))
+        } else {
+            Err(format!(
+                "unexpected character {character:?} on line {}",
+                self.line
+            ))
+        }
     }
 }
 
 pub fn tokenize(source: &str) -> Result<Vec<Token>, String> {
+    read(source, false)
+}
+
+/// The tokens of a source that may hold characters the flow editor has no use for.
+pub fn tokenize_any(source: &str) -> Result<Vec<Token>, String> {
+    read(source, true)
+}
+
+fn read(source: &str, takes_any: bool) -> Result<Vec<Token>, String> {
     let mut lexer = Lexer {
         source,
         bytes: source.as_bytes(),
         index: 0,
         line: 1,
+        takes_any,
     };
 
     if source.starts_with("#!") {

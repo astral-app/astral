@@ -468,6 +468,11 @@ impl Writing<'_> {
         self.blocks(&message.content, look, message.edited)
     }
 
+    /// The words of a bot's part, as large as a message.
+    pub fn part(&self, source: &str) -> Vec<Node> {
+        self.blocks(source, BODY, false)
+    }
+
     pub fn embed(&self, source: &str, weight: i32) -> Vec<Node> {
         let look = Look {
             size: 14.0,

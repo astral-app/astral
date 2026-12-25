@@ -35,6 +35,7 @@ pub mod ipa_recompress;
 pub mod ipa_slim;
 pub mod java_keystore;
 pub mod jni_bindings;
+pub mod languages;
 pub mod launcher_icons;
 pub mod macho;
 pub mod macho_strip;

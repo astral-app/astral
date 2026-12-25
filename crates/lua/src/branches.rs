@@ -29,7 +29,8 @@ const MOST_PAIRS: usize = 32;
 const COMPARISONS: [&str; 7] = ["==", "~=", "!=", "<", "<=", ">", ">="];
 const SEARCHES: [&str; 5] = ["find", "match", "gmatch", "startswith", "contains"];
 
-const UNWRAPPABLE: [&str; 4] = [
+const UNWRAPPABLE: [&str; 5] = [
+    "named_condition",
     "variable_declaration",
     "implicit_variable_declaration",
     "assignment_statement",
@@ -275,6 +276,11 @@ impl Marker<'_> {
 
         if node.kind() == "lambda_expression" {
             if let Some(body) = node.child_by_field_name("body") {
+                if body.kind() == "block" {
+                    self.insert(body.start_byte(), format!("{ENTERED}({id});"));
+                    return;
+                }
+
                 self.insert(body.start_byte(), format!("({ENTERED}({id}) or ("));
                 self.insert(body.end_byte(), "))".to_owned());
             }
@@ -362,6 +368,10 @@ impl Marker<'_> {
     }
 
     fn visit(&mut self, node: Node) {
+        if node.is_constant() {
+            return;
+        }
+
         let around = (self.function, self.guard);
         let condition = node.child_by_field_name("condition");
         let mut chosen = None;

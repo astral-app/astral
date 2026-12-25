@@ -10,6 +10,7 @@ import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
+import { mirroredServer } from './mirrored-server';
 import { type LineRequest, MemberLines } from './ai/member-lines';
 import type { CrowdChoice } from './world-seed';
 import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
@@ -64,8 +65,6 @@ export type PhoneQuestion =
 
 type PushReply = { id?: string; running?: boolean; error?: string | null };
 
-const SNAPSHOT_URL = 'https://api.astral.llc/v1/studio/server';
-const SNAPSHOT_WAIT_MS = 3000;
 const MAX_NOTES = 200;
 const ACTIVITY_POLL_MS = 400;
 const MAIN_FILE = 'main.lua:';
@@ -87,18 +86,6 @@ type PackageRead = {
 	servers: PackageServer[];
 	snapshot: JsonObject & { channels: JsonValue[]; people: Record<string, JsonObject> };
 };
-
-async function fetchServer(): Promise<JsonObject | null> {
-	try {
-		const response = await fetch(SNAPSHOT_URL, {
-			signal: AbortSignal.timeout(SNAPSHOT_WAIT_MS),
-		});
-
-		return response.ok ? ((await response.json()) as JsonObject) : null;
-	} catch {
-		return null;
-	}
-}
 
 async function encoded(file: File): Promise<string> {
 	let binary = '';
@@ -1192,7 +1179,7 @@ export class PhoneControl {
 		this.#id = addon?.id ?? '';
 		this.#playing += 1;
 		this.#activity.set(NO_ACTIVITY);
-		this.#server ??= fetchServer();
+		this.#server ??= mirroredServer();
 		this.fail(null);
 		this.#question.set(null);
 		this.#notes.set([]);

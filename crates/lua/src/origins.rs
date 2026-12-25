@@ -56,6 +56,10 @@ fn builds_a_record(table: Node, source: &str, records: &HashSet<&str>) -> bool {
 }
 
 fn collect(node: Node, source: &str, records: &HashSet<&str>, insertions: &mut Vec<Insertion>) {
+    if node.is_constant() {
+        return;
+    }
+
     if node.kind() == "table_constructor" && !builds_a_record(node, source, records) {
         let bare_argument = node.parent().is_some_and(|parent| {
             parent.kind() == "arguments" && parent.start_byte() == node.start_byte()

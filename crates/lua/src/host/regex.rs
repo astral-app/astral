@@ -29,22 +29,12 @@ thread_local! {
     static CACHE: RefCell<HashMap<String, Rc<Compiled>>> = RefCell::new(HashMap::new());
 }
 
-fn split_source(source: &str) -> (&str, &str) {
-    source
-        .strip_prefix('/')
-        .and_then(|rest| rest.rsplit_once('/'))
-        .filter(|(body, flags)| {
-            !body.is_empty() && flags.chars().all(|flag| flag.is_ascii_alphabetic())
-        })
-        .unwrap_or((source, ""))
-}
-
 pub fn compile(source: &str) -> Result<Compiled, String> {
     if source.len() > MAX_PATTERN {
         return Err(format!("regex: pattern exceeds {MAX_PATTERN} bytes"));
     }
 
-    let (body, flags) = split_source(source);
+    let (body, flags) = astral_lint::regex_source::split(source);
     let mut builder = RegexBuilder::new(body);
     builder.nest_limit(NEST_LIMIT);
     builder.size_limit(MAX_PROGRAM_BYTES);
