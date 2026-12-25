@@ -140,6 +140,79 @@
 	padding-right: 64px;
 }
 
+.pg-phone .phone-notification-open.from-someone {
+	min-height: 62px;
+	padding-left: 64px;
+}
+
+.pg-phone .from-someone .phone-notification-app {
+	position: absolute;
+	top: 12px;
+	right: 14px;
+}
+
+.pg-phone .from-someone .phone-notification-title {
+	padding-right: 72px;
+}
+
+.pg-phone .phone-notification-sender {
+	position: absolute;
+	top: 12px;
+	left: 14px;
+	width: 38px;
+	height: 38px;
+}
+
+.pg-phone .phone-notification-face {
+	width: 100%;
+	height: 100%;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+.pg-phone .phone-notification-sender .phone-notification-icon {
+	position: absolute;
+	right: -4px;
+	bottom: -4px;
+	border: 1px solid rgb(255 255 255 / 0.25);
+}
+
+.pg-phone .phone-notification-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.pg-phone .phone-notification-stack.covers {
+	gap: 0;
+}
+
+.pg-phone .phone-notification-stack.covers .phone-notification {
+	z-index: 1;
+}
+
+.pg-phone .phone-notification-more {
+	margin: -14px 12px 0;
+	padding: 18px 14px 6px;
+	border-radius: 0 0 20px 20px;
+	background: rgb(40 40 46 / 0.5);
+	color: rgb(255 255 255 / 0.7);
+	font-size: 12px;
+	text-align: center;
+}
+
+.pg-phone .phone-notification-fold {
+	align-self: flex-end;
+	padding: 6px 14px;
+	border: 0;
+	border-radius: 16px;
+	background: rgb(40 40 46 / 0.72);
+	color: #fff;
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
 .pg-phone .phone-notification-action {
 	padding: 10px;
 	border: 0;

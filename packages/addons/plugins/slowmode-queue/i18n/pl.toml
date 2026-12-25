@@ -1,0 +1,2 @@
+CANCEL = "Anuluj"
+WAITING = "Wysyłanie za {seconds} s, gdy skończy się tryb powolny"

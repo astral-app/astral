@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "サポート用にastralのデバッグカードを投稿します"
+MESSAGE_DESCRIPTION = "カードの上にメモを追加"
+DIAGNOSTICS_DESCRIPTION = "astralのログ、クラッシュ記録、状態をZIPで添付"
+FAILED = "このデバイスではデバッグレポートを作成できませんでした。"

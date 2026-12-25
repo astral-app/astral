@@ -1,0 +1,4 @@
+DOMAIN = "Megbízás minden hivatkozásban"
+DOMAIN_SUBTITLE = "Kérdés nélkül nyitja meg az ismeretlen oldalakra mutató hivatkozásokat"
+FILE = "Megbízás minden letöltésben"
+FILE_SUBTITLE = "Figyelmeztetés nélkül tölti le a Discord által megjelölt fájlokat"

@@ -1,0 +1,3 @@
+TITLE = "Lagringen er nesten full"
+LOW = "Bare {free} igjen. astral har satt hurtigbufferne på pause til du frigjør plass."
+FAILED = "astral kunne ikke lagre {file} fordi enhetens lagring er full. Frigjør plass for å beholde innstillingene dine."

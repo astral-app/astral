@@ -1,0 +1,3 @@
+TITLE = "Pamięć prawie pełna"
+LOW = "Zostało tylko {free}. astral wstrzymał pamięć podręczną, dopóki nie zwolnisz miejsca."
+FAILED = "astral nie mógł zapisać {file}, ponieważ w urządzeniu brakuje miejsca. Zwolnij miejsce, aby zachować ustawienia."

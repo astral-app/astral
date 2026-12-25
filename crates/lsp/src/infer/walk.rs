@@ -100,21 +100,6 @@ fn children_named<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
         .find(|child| child.kind() == kind)
 }
 
-fn library_returns(path: &str) -> Option<Type> {
-    Some(match path {
-        "tostring" | "type" | "string.format" | "string.rep" | "string.sub" | "string.lower"
-        | "string.upper" | "string.gsub" | "string.reverse" | "string.char" | "utf8.char"
-        | "string.trim" | "table.concat" => Part::String.into(),
-        "tonumber" => Type::from(Part::Number).join(&Type::nil()),
-        "math.floor" | "math.ceil" | "string.len" | "os.time" => Part::Integer.into(),
-        "math.sqrt" | "math.sin" | "math.cos" | "math.abs" | "math.random" | "os.clock" => {
-            Part::Number.into()
-        }
-        "string.split" => Part::List(Rc::new(Part::String.into())).into(),
-        _ => return None,
-    })
-}
-
 fn kind_of(part: &Part) -> Option<&'static str> {
     Some(match part {
         Part::Nil(_) => "nil",
@@ -1694,7 +1679,7 @@ impl<'s, 't> Walker<'s, 't> {
                     .cloned()
                     .unwrap_or_else(Type::unknown),
                 Part::Namespace(path) => self.library.value(&format!("{path}.{name}")),
-                Part::Library(path) => Part::Library(format!("{path}.{name}").into()).into(),
+                Part::Library(path) => self.library.builtin_value(&format!("{path}.{name}")),
                 Part::Shape(fields) => fields.get(name).cloned().unwrap_or_else(Type::unknown),
                 Part::Map(_, value) => value.without_nil().join(&Type::nil()),
                 _ => Type::unknown(),
@@ -1908,9 +1893,10 @@ impl<'s, 't> Walker<'s, 't> {
             [Part::Library(path)] if &**path == "assert" => {
                 arguments.iter().map(Type::without_nil).collect()
             }
-            [Part::Library(path)] => {
-                vec![library_returns(path).unwrap_or_else(Type::unknown)]
-            }
+            [Part::Library(path)] => self.library.builtin(path).map_or_else(
+                || vec![Type::unknown()],
+                |function| function.returns.iter().map(Type::without_origin).collect(),
+            ),
             _ => vec![Type::unknown()],
         }
     }

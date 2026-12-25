@@ -293,3 +293,33 @@ fn newer_syntax_keeps_its_types() {
         ]
     );
 }
+
+#[test]
+fn built_in_functions_tell_what_they_return() {
+    let source = "local text = 'a b'
+local first = text:find('b')
+local short = text:strip()
+local starts = text:startswith('a')
+local parts = text:split(' ')
+local whole = math.tointeger('3')
+local wide = math.pi
+local seconds = os.time()
+local before, after = text:match('(%w) (%w)')
+print(after.size)
+";
+
+    assert_eq!(
+        hints(source),
+        [
+            (2, ": integer?".to_owned()),
+            (3, ": string".to_owned()),
+            (4, ": boolean".to_owned()),
+            (5, ": string[]".to_owned()),
+            (6, ": integer?".to_owned()),
+            (7, ": number".to_owned()),
+            (9, ": string?".to_owned()),
+        ]
+    );
+    assert!(certain_problems(source).is_empty());
+    assert!(possible_problems(source).is_empty());
+}

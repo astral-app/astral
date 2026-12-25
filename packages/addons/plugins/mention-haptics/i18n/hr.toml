@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Izravne poruke"
+DIRECT_MESSAGES_SUBTITLE = "Vibrira i pri svakoj novoj izravnoj ili grupnoj poruci."
+OPEN_CHANNEL = "U otvorenom kanalu"
+OPEN_CHANNEL_SUBTITLE = "Vibrira i pri porukama u kanalu koji gledaš."
+STRENGTH = "Jačina"
+STRENGTH_HEAVY = "Jaka"
+STRENGTH_LIGHT = "Slaba"
+STRENGTH_MEDIUM = "Srednja"

@@ -1,0 +1,6 @@
+SECONDS = "Odotusaika sekunteina"
+SECONDS_SUBTITLE = "Kuinka kauan kukin viesti odottaa ennen lähettämistä. Siihen asti voit kumota."
+SENDING = "Lähetetään {seconds} s kuluttua"
+UNDO = "Kumoa"
+COPIED_INSTEAD = "Teksti ei voinut palata keskusteluunsa, joten se kopioitiin."
+FILES_AGAIN = "Liitä tiedostot uudelleen. Kumoaminen palauttaa vain tekstin."

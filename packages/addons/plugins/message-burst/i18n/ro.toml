@@ -1,0 +1,6 @@
+ATTACHMENTS = "Îmbină cu mesajele care au atașamente"
+BURST = "Îmbinare"
+SPACE = "Unește cu un spațiu"
+SPACE_SUBTITLE = "În loc de un rând nou"
+WINDOW = "Timp de îmbinare"
+WINDOW_SUBTITLE = "Secunde de la ultimul tău mesaj în care cele noi încă se îmbină cu el"

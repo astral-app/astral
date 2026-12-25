@@ -452,12 +452,8 @@ impl World {
     }
 
     pub fn is_muted(&self, channel: &str) -> bool {
-        self.channel_override(channel).is_some_and(|own| {
-            own["muted"] == true
-                && own["mute_config"]["end_time"]
-                    .as_str()
-                    .is_none_or(|end| end > ids::timestamp(self.now_ms).as_str())
-        })
+        self.channel_override(channel)
+            .is_some_and(|own| self.is_muted_now(own))
     }
 
     pub fn unread(&self, channel: &str) -> bool {

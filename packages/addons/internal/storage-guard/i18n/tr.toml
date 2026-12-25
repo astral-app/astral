@@ -1,0 +1,3 @@
+TITLE = "Depolama neredeyse dolu"
+LOW = "Yalnızca {free} kaldı. astral, sen yer açana kadar önbelleklerini duraklattı."
+FAILED = "Cihazda yer kalmadığı için astral {file} dosyasını kaydedemedi. Ayarlarını korumak için yer aç."

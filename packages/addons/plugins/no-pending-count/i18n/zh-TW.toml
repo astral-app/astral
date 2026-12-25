@@ -1,0 +1,4 @@
+FRIEND_REQUESTS = "隱藏好友邀請數量"
+FRIEND_REQUESTS_SUBTITLE = "收到的好友邀請不會增加紅色數字。"
+MESSAGE_REQUESTS = "隱藏訊息請求數量"
+MESSAGE_REQUESTS_SUBTITLE = "訊息請求和垃圾請求不會增加紅色數字。"
