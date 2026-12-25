@@ -55,12 +55,7 @@ fn refresh_task() -> &'static RefreshTask {
 }
 
 pub fn continued_task(request: u64) -> Option<String> {
-    refresh_task::continued(
-        &permitted_tasks(),
-        &bundle_id(),
-        in_live_container(),
-        request,
-    )
+    refresh_task::continued(&permitted_tasks(), &bundle_id(), request)
 }
 
 fn task_identifier() -> Option<Retained<NSString>> {

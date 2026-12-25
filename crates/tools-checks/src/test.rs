@@ -187,26 +187,6 @@ fn selected_plugin_folders() -> Result<Option<std::collections::BTreeSet<String>
     Ok(Some(selected))
 }
 
-pub fn test_signatures() -> Result<(), String> {
-    let key = signing::public_key()?;
-    let folders = repo::plugin_folders()?;
-
-    for folder in &folders {
-        signing::verify_plugin(folder, &key)?;
-        signing::verify_bytecode(folder)?;
-    }
-
-    for folder in repo::internal_plugin_folders()? {
-        signing::verify_bytecode(&folder)?;
-    }
-
-    for folder in repo::pack_folders()? {
-        signing::verify_pack(&folder, &key)?;
-    }
-
-    signing::verify_catalog(&key)
-}
-
 fn test_locator(phoenix: &str) -> Result<(), String> {
     let image = std::fs::read(phoenix).map_err(|error| format!("{phoenix}: {error}"))?;
 
@@ -239,7 +219,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         let running = crate::stand_in::run_stand_in(&work.0.join("stand-in"), "")?;
         println!("stand-in Phoenix: {running} plugins ran without errors");
         if !flags.flag("skip-signatures") {
-            test_signatures()?;
+            signing::verify_all()?;
         }
 
         astral_tools_build::readme::test()?;

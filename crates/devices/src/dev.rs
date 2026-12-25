@@ -25,6 +25,7 @@ const USAGE: &str = "usage: astral dev <command>
   tui                    a live view: plugins (toggle with space), device status, the log and a Lua prompt
   status                 the device's astral version and plugins
   push <plugin folder>   install a plugin and hot reload it
+  push-files <file>...   replace files of installed packs and bundles, then reload in place
   bridge [--wireless]    let the studio at astral.llc push its plugin to this device; --wireless pairs a phone on this network by QR
   enable|disable <id>    turn an installed plugin on or off
   watch <plugin folder>  push the plugin every time a file in it changes
@@ -386,6 +387,39 @@ impl Dev {
         )
     }
 
+    fn push_pack_file(&self, file: &str) -> Result<(), String> {
+        let pack = repo::pack_folders()?
+            .into_iter()
+            .find(|folder| repo::path(&[file]).starts_with(folder))
+            .ok_or_else(|| format!("{file} is not a file of a pack or bundle"))?;
+        let source = repo::path(&[file]);
+        let relative = source
+            .strip_prefix(&pack)
+            .map_err(|error| error.to_string())?;
+        let mut body = json!({
+            "folder": pack.parent().map(signing::name_of).unwrap_or_default(),
+            "id": signing::read_manifest(&pack)?.id,
+            "path": repo::text(relative),
+        });
+
+        if let Ok(data) = std::fs::read(&source) {
+            body["data"] = json!(STANDARD.encode(data));
+        }
+
+        let reply = self.json("PUT", "/pack/file", &body)?;
+        println!("{file}: {}", reply.trim());
+        Ok(())
+    }
+
+    fn push_pack_files(&self, edited: &[String]) -> Result<(), String> {
+        for file in edited {
+            self.push_pack_file(file)?;
+        }
+
+        println!("{}", self.json("POST", "/reload", &json!({}))?.trim());
+        Ok(())
+    }
+
     fn apply_settings(&self, folder: &Path) -> Result<String, String> {
         let manifest = signing::read_manifest(folder)?;
         let settings = repo::read(&folder.join("settings.toml"))?;
@@ -523,6 +557,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("bridge", _) => crate::dev_bridge::serve(&dev.client())?,
         ("status", _) => print_indented(&dev.request("GET", "/status", None)?),
         ("push", [folder, ..]) => dev.push(Path::new(folder))?,
+        ("push-files", [_, ..]) => dev.push_pack_files(rest)?,
         ("watch", [folder, ..]) => dev.watch(Path::new(folder))?,
         ("enable" | "disable", [id]) => println!(
             "{}",
