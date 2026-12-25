@@ -140,6 +140,37 @@ export function phoneDetails(details: PluginDetails): PluginDetails {
 }
 
 /**
+ * Says whether an author stands for nobody, as in an addon made while signed out.
+ * @param author The author.
+ * @returns True for the studio's placeholder.
+ */
+export function isPlaceholder({ name, id }: Author): boolean {
+	return name === STUDIO_AUTHOR.name && id === STUDIO_AUTHOR.id;
+}
+
+/**
+ * Finds who an addon's pictures come from: an author without a Discord account.
+ * @param authors The addon's authors.
+ * @returns That author, if there is one.
+ */
+export function sourceAuthor(authors: Author[] = []): Author | undefined {
+	return authors.find((author) => author.id === STUDIO_AUTHOR.id && !isPlaceholder(author));
+}
+
+/**
+ * Puts two lists of authors together, each author once.
+ * @param first The authors that come first.
+ * @param second The others.
+ * @returns The authors.
+ */
+export function mergedAuthors(first: Author[], second: Author[]): Author[] {
+	const same = (one: Author, other: Author) =>
+		one.id === other.id && (one.id !== STUDIO_AUTHOR.id || one.name === other.name);
+
+	return [...first, ...second.filter((author) => !first.some((known) => same(known, author)))];
+}
+
+/**
  * The authors an addon credits: those it came with, then whoever is signed in.
  * @param authors The authors it came with.
  * @param signedIn The signed-in account.

@@ -27,20 +27,19 @@ function droppedPngs(event: DragEvent): File[] {
 	return [...(event.dataTransfer?.files ?? [])].filter((file) => PNG.test(file.name));
 }
 
-/** One icon in the grid: click or drop a PNG to replace it, right-click to put Discord's back. */
+/** One icon in the grid: click or drop a PNG to replace it, its button puts Discord's back. */
 function IconCell(props: IconCellProps) {
 	function entry() {
 		return props.pack.icons[props.name];
 	}
 
-	function remove(event: MouseEvent) {
+	function remove() {
 		const current = entry();
 
 		if (!current) {
 			return;
 		}
 
-		event.preventDefault();
 		URL.revokeObjectURL(current.url);
 		edit(props.pack, (pack) => {
 			delete pack.icons[props.name];
@@ -59,22 +58,22 @@ function IconCell(props: IconCellProps) {
 	}
 
 	return (
-		<button
-			class={['icon-cell', { replaced: Boolean(entry()) }]}
-			type='button'
-			title={
-				entry()
-					? `${props.name}: click to replace, right-click to remove`
-					: `${props.name}: click to add a PNG`
-			}
-			onClick={async () => props.onPick(await pickFiles('image/png', false), props.name)}
-			onContextMenu={remove}
-			onDragOver={(event) => event.preventDefault()}
-			onDrop={drop}
-		>
-			<Icon name={entry()?.url ?? props.name} size={28} />
-			<span class='icon-cell-name'>{props.name.replace(/^ic_(mana_)?/, '')}</span>
-		</button>
+		<div class='picture-cell'>
+			<button
+				class={['icon-cell', { replaced: Boolean(entry()) }]}
+				type='button'
+				title={`${props.name}: click to ${entry() ? 'replace' : 'add a PNG'}`}
+				onClick={async () => props.onPick(await pickFiles('image/png', false), props.name)}
+				onDragOver={(event) => event.preventDefault()}
+				onDrop={drop}
+			>
+				<Icon name={entry()?.url ?? props.name} size={28} />
+				<span class='icon-cell-name'>{props.name.replace(/^ic_(mana_)?/, '')}</span>
+			</button>
+			<Show when={entry()}>
+				<RemoveButton label={`Put Discord's ${props.name} back`} onClick={remove} />
+			</Show>
+		</div>
 	);
 }
 
