@@ -61,14 +61,12 @@ fn read(name: &str) -> Option<String> {
 }
 
 fn seen(source: &str, name: &str) -> Option<String> {
-    let label = infer(source, &read)
+    infer(source, &read)
         .seen
         .into_iter()
         .rev()
         .find(|seen| seen.name == name)
-        .and_then(|seen| seen.value.label());
-
-    label
+        .and_then(|seen| seen.value.label())
 }
 
 fn messages(source: &str) -> Vec<String> {
