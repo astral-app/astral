@@ -934,25 +934,21 @@ impl Reader<'_> {
         };
 
         match expression {
-            Expression::String { text } => {
-                let value = text::literal(text);
-                let colour = kind.contains("Color") || label.to_lowercase().contains("colo");
+            Expression::String { .. } | Expression::Interpolated { .. } => {
+                if let Some(parts) = text::parts(expression) {
+                    let value = text::shown(&parts);
+                    let colour = kind.contains("Color") || label.to_lowercase().contains("colo");
+                    let plain = matches!(expression, Expression::String { .. });
 
-                view.control = if colour && value.starts_with('#') {
-                    "color"
-                } else {
-                    "text"
-                };
+                    view.control = if plain && colour && value.starts_with('#') {
+                        "color"
+                    } else {
+                        "text"
+                    };
 
-                view.parts = vec![TextPart::Text {
-                    text: value.clone(),
-                }];
-                view.text = value;
-            }
-            Expression::Interpolated { parts, .. } => {
-                view.control = "text";
-                view.parts = text::parts(parts);
-                view.text = text::shown(&view.parts);
+                    view.parts = parts;
+                    view.text = value;
+                }
             }
             Expression::Number { text } => {
                 view.control = "number";
@@ -1305,12 +1301,16 @@ impl Reader<'_> {
             Expression::True => "yes".into(),
             Expression::False => "no".into(),
             Expression::Number { text } => text.clone(),
-            Expression::String { text } => quoted(&text::literal(text)),
+            Expression::String { text } => {
+                quoted(&text::literal(text).unwrap_or_else(|| text.clone()))
+            }
             Expression::Interpolated { parts, .. } => quoted(
                 &parts
                     .iter()
                     .map(|part| match part {
-                        Part::Text { text } => text::unescaped(text),
+                        Part::Text { text } => {
+                            text::unescaped(text).unwrap_or_else(|| text.clone())
+                        }
                         Part::Value { value, .. } => format!("[{}]", self.friendly(value)),
                     })
                     .collect::<String>(),

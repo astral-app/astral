@@ -208,6 +208,24 @@ fn forget_spans(tree: &mut Value, pointer: &str) {
     }
 }
 
+fn says(written: &Value, parts: &[TextPart]) -> bool {
+    serde_json::from_value(written.clone())
+        .ok()
+        .and_then(|written| text::parts(&written))
+        .is_some_and(|current| current == parts)
+}
+
+fn write_text(tree: &mut Value, pointer: &str, parts: &[TextPart]) -> Result<(), String> {
+    let written = slot(tree, pointer)?;
+
+    if !says(written, parts) {
+        *written = expression(&text::phrase(parts))?;
+        forget_spans(tree, pointer);
+    }
+
+    Ok(())
+}
+
 fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
     match edit {
         Edit::Set { pointer, lua } => {
@@ -215,13 +233,9 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             forget_spans(tree, pointer);
         }
         Edit::Text { pointer, text } => {
-            *slot(tree, pointer)? = expression(&text::string(text))?;
-            forget_spans(tree, pointer);
+            write_text(tree, pointer, &[TextPart::Text { text: text.clone() }])?;
         }
-        Edit::Phrase { pointer, parts } => {
-            *slot(tree, pointer)? = expression(&text::phrase(parts))?;
-            forget_spans(tree, pointer);
-        }
+        Edit::Phrase { pointer, parts } => write_text(tree, pointer, parts)?,
         Edit::Name { pointer, name } => {
             *slot(tree, pointer)? = Value::String(name.clone());
             forget_spans(tree, pointer);

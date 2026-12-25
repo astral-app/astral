@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::syntax::print_expression;
-use crate::syntax::tree::Part;
+use crate::syntax::tree::{Expression, Part};
 
 /// A piece of the text in a step: words, or a value that is put between them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,7 +103,8 @@ fn escape(rest: &str) -> Option<(Vec<u8>, usize)> {
     Some((vec![known], 1))
 }
 
-pub fn unescaped(raw: &str) -> String {
+/// What escaped text says, or nothing when it holds bytes that aren't text.
+pub fn unescaped(raw: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(raw.len());
     let mut rest = raw;
 
@@ -120,7 +121,7 @@ pub fn unescaped(raw: &str) -> String {
     }
 
     bytes.extend_from_slice(rest.as_bytes());
-    String::from_utf8(bytes).unwrap_or_else(|_| raw.to_owned())
+    String::from_utf8(bytes).ok()
 }
 
 fn long_text(lua: &str) -> Option<&str> {
@@ -131,32 +132,38 @@ fn long_text(lua: &str) -> Option<&str> {
     Some(inner.strip_prefix('\n').unwrap_or(inner))
 }
 
-/// What a string in the source says.
-pub fn literal(lua: &str) -> String {
+/// What a string in the source says, or nothing when it holds bytes that aren't text.
+pub fn literal(lua: &str) -> Option<String> {
     if let Some(text) = long_text(lua) {
-        return text.to_owned();
+        return Some(text.to_owned());
     }
 
-    lua.get(1..lua.len().saturating_sub(1))
-        .map(unescaped)
-        .unwrap_or_default()
+    unescaped(lua.get(1..lua.len().saturating_sub(1))?)
 }
 
-pub fn parts(parts: &[Part]) -> Vec<TextPart> {
-    parts
-        .iter()
-        .map(|part| match part {
-            Part::Text { text } => TextPart::Text {
-                text: unescaped(text),
+fn part(part: &Part) -> Option<TextPart> {
+    Some(match part {
+        Part::Text { text } => TextPart::Text {
+            text: unescaped(text)?,
+        },
+        Part::Value { value, format } => TextPart::Value {
+            code: match format {
+                Some(format) => format!("{}:{format}", print_expression(value)),
+                None => print_expression(value),
             },
-            Part::Value { value, format } => TextPart::Value {
-                code: match format {
-                    Some(format) => format!("{}:{format}", print_expression(value)),
-                    None => print_expression(value),
-                },
-            },
-        })
-        .collect()
+        },
+    })
+}
+
+/// The parts of a text in the source, or nothing for any other expression.
+pub fn parts(expression: &Expression) -> Option<Vec<TextPart>> {
+    match expression {
+        Expression::String { text } => Some(vec![TextPart::Text {
+            text: literal(text)?,
+        }]),
+        Expression::Interpolated { parts, .. } => parts.iter().map(part).collect(),
+        _ => None,
+    }
 }
 
 /// The parts as one line, with the values in brackets.

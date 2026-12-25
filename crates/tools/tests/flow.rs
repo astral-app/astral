@@ -145,9 +145,14 @@ fn edits_write_plain_lua() {
     let edited = apply(
         source,
         &[
-            Edit::Text {
+            Edit::Phrase {
                 pointer: "/statements/0/call/arguments/0".into(),
-                text: "Hello {a}".into(),
+                parts: vec![
+                    TextPart::Text {
+                        text: "Hello ".into(),
+                    },
+                    TextPart::Value { code: "a".into() },
+                ],
             },
             Edit::Insert {
                 block: String::new(),
@@ -386,4 +391,15 @@ fn a_value_in_a_text_is_told_from_brackets() {
 #[test]
 fn a_long_text_reads_without_its_brackets() {
     assert_eq!(first_text("local text = [==[\na]]b]==]\n").text, "a]]b");
+}
+
+#[test]
+fn a_string_of_raw_bytes_stays_code() {
+    let flow = read("find(\"[\\xF0-\\xF4]\")\nfind(\"a\\u{2014}b\")\n").expect("flow");
+    let [bytes, dash] = [0, 1].map(|step| &flow.lanes[0].branches[0].steps[step].fields[0]);
+
+    assert_eq!(bytes.control, "value");
+    assert_eq!(bytes.code, "\"[\\xF0-\\xF4]\"");
+    assert_eq!(dash.control, "text");
+    assert_eq!(dash.text, "a\u{2014}b");
 }
