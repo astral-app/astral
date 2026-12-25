@@ -35,6 +35,6 @@ main:1: '}' expected near ','
 main:1: unfinished string near '<eof>'
     1 | return $"{a
       | ^^^^^^^^^^^ here
-main:1: unexpected symbol near ')'
+main:1: unexpected symbol near '}'
     1 | return $"{(}"
       |            ^ here: unexpected symbol.
