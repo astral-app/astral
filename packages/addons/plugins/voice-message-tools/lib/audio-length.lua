@@ -144,7 +144,7 @@ local fn mp3_frame(data, at)
 		return nil
 	end
 	local version, layer = second >> 3 & 3, second >> 1 & 3
-	local rate = MP3_RATES[version]?[(third >> 2 & 3) + 1]
+	local rate = (MP3_RATES[version] or {})[(third >> 2 & 3) + 1]
 	local kilobits = (version == MPEG_1 and KILOBITS_1 or KILOBITS_2)[third >> 4]
 	if layer != LAYER_3 or not rate or not kilobits then
 		return nil
