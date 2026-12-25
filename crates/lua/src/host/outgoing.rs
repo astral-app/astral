@@ -227,7 +227,7 @@ fn log_limit(line: &str) {
 fn send_presence(presence: Presence) -> bool {
     match presence {
         Presence::Discord => resend_now(),
-        Presence::Plugin(frame) => send_now(frame),
+        Presence::Plugin(frame) => send_now(&frame),
     }
 }
 
@@ -305,15 +305,15 @@ pub fn send(op: i64, data: &Value) -> Result<bool, String> {
         return Ok(false);
     }
 
-    Ok(send_now(frame))
+    Ok(send_now(&frame))
 }
 
-fn send_now(frame: String) -> bool {
+fn send_now(frame: &str) -> bool {
     SENT_BY_PLUGINS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .push(frame.clone());
-    let sent = host::platform_flag(crate::host::platform_call::Call::SendGateway { frame: &frame });
+        .push(frame.to_owned());
+    let sent = host::platform_flag(crate::host::platform_call::Call::SendGateway { frame });
 
     if !sent {
         sent_by_plugin(frame.as_bytes());
