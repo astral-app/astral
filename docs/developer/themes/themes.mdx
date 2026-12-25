@@ -36,7 +36,7 @@ scale = 1.05
 | `[radius] scale` | Scales corner radii |
 | `[font] scale` | Scales font sizes and line heights |
 
-A living background lies over the theme's own picture. Discord's animation engine moves it, so it costs little, and it stands still while the chat is closed or Discord is in the background, in Low Power Mode, while the phone is warm and when Reduce Motion is on.
+A living background lies over the theme's own picture. Discord's animation engine moves it. That takes about 7 percent of one core on a phone, so it stands still when nobody has touched the phone for 30 seconds and goes on at the next touch. It also stands still while the chat is closed or Discord is in the background, in Low Power Mode, while the phone is warm and when Reduce Motion is on.
 
 astral applies all of it before Discord's host decodes each screen, so Discord draws its own views with the theme.
 

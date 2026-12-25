@@ -98,6 +98,10 @@ pub fn sample_threads(length: Duration, interval: Duration) {
     *SAMPLING_UNTIL
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(stop);
+    RUNTIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
     let mut previous: std::collections::HashMap<u64, Duration> = crate::thread_samples::threads()
         .into_iter()
         .map(|thread| (thread.id, thread.cpu))

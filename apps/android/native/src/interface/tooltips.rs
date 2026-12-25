@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 
 use crate::runtime::java::GlobalRef;
+use astral_core::app;
 use astral_core::render::tooltip;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
@@ -197,6 +198,8 @@ fn record_touch(env: &mut Env, chain: &JObject) -> Result<()> {
     {
         return Ok(());
     }
+
+    app::note_touch();
 
     let x = env
         .call_method(&event, jni::jni_str!("getRawX"), jni::jni_sig!("()F"), &[])?

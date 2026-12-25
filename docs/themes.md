@@ -18,7 +18,7 @@ A theme (TOML) maps ARGB colours to ARGB colours under `[colors]` (gradient stop
 
 `[living] scene = "aurora"` (or `waves`, `glow`) draws three soft pictures in the theme's `colors` over the chat's background, inside a box that clips them, and lets Discord's animation engine drift each one there and back for its own time (7 to 18 seconds, divided by `speed`). astral sends one update per turn, not one per frame. Until Discord has sent its first animation, astral moves the pictures itself, at most 20 times a second.
 
-They stand still, filling the chat, with Reduce Motion, in Low Power Mode (battery saver) and from the first step of the phone's heat warnings. No turns start while Discord is in the background, and removing the chat ends them. iOS reports power and heat as they change; on Android astral asks every 15 seconds while Discord is open. Phoenix also has a `shader` view on iOS that runs Metal code; themes don't use it, because the layout of its inputs is not known and Android has none.
+They stand still, filling the chat, with Reduce Motion, in Low Power Mode (battery saver) and from the first step of the phone's heat warnings. No turns start while Discord is in the background or 30 seconds after the last touch, and removing the chat ends them. iOS reports power and heat as they change; on Android astral asks every 15 seconds while Discord is open. Phoenix also has a `shader` view on iOS that runs Metal code; themes don't use it, because the layout of its inputs is not known and Android has none.
 
 ## Tokens
 

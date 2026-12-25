@@ -12,6 +12,7 @@ use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::NSString;
 use objc2_ui_kit::UIEdgeInsets;
 
+use astral_core::app;
 use astral_core::render::tooltip::{self, AstralTooltipRect};
 
 use crate::phoenix::image::window;
@@ -162,6 +163,8 @@ pub fn astral_note_touch(touch: &AnyObject) {
     };
 
     if phase == TOUCH_BEGAN {
+        app::note_touch();
+
         if TOOLTIP.with_borrow(Option::is_some) && !is_opening() {
             dismiss_tooltip();
         }

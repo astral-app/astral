@@ -1,11 +1,12 @@
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::motion::{Motion, enabled};
 use super::springs::{self, Spring};
 
 pub const FRAME_MS: f64 = 1000.0 / 60.0;
 const CALM_FRAME_MS: f64 = 1000.0 / 20.0;
+const LEFT_ALONE_MS: f64 = 30_000.0;
 
 /// How far a critically damped spring is by the end of its time: `1 - (1 + 6) * e^-6`, or 98 percent.
 const SETTLE: f64 = 6.0;
@@ -14,6 +15,9 @@ static HIDDEN: AtomicBool = AtomicBool::new(false);
 static REDUCED: AtomicBool = AtomicBool::new(false);
 static SAVING: AtomicBool = AtomicBool::new(false);
 static FRAMES_ONLY: AtomicBool = AtomicBool::new(false);
+static TOUCHED: AtomicBool = AtomicBool::new(true);
+static LEFT_ALONE: AtomicBool = AtomicBool::new(false);
+static AWAKE_UNTIL: AtomicU64 = AtomicU64::new(0);
 
 static PLANNED: Mutex<Planner> = Mutex::new(Planner {
     ticket: 0,
@@ -63,6 +67,11 @@ impl Swing {
     /// Whether this loop has to stay where it is for now.
     pub fn rests(&self) -> bool {
         still() || (self.calm && saving())
+    }
+
+    /// Whether a calm loop stays at the end of its swing, as nobody has touched the phone for a while.
+    pub fn pauses(&self, now: f64) -> bool {
+        self.calm && self.by_engine && self.next.is_some_and(|next| now >= next) && left_alone(now)
     }
 
     pub fn settled(&self) -> bool {
@@ -155,6 +164,24 @@ pub fn set_saving(saving: bool) {
 
 pub fn saving() -> bool {
     SAVING.load(Ordering::Acquire)
+}
+
+fn left_alone(now: f64) -> bool {
+    if TOUCHED.swap(false, Ordering::AcqRel) {
+        AWAKE_UNTIL.store((now + LEFT_ALONE_MS).to_bits(), Ordering::Release);
+    }
+
+    let alone = now >= f64::from_bits(AWAKE_UNTIL.load(Ordering::Acquire));
+    LEFT_ALONE.store(alone, Ordering::Release);
+
+    alone
+}
+
+/// Notes that the phone is in use: `true` when loops may have paused and need another look.
+pub fn note_touch() -> bool {
+    TOUCHED.store(true, Ordering::Release);
+
+    LEFT_ALONE.swap(false, Ordering::AcqRel)
 }
 
 pub fn still() -> bool {

@@ -942,6 +942,13 @@ pub fn set_power_saving(saving: bool) {
     }
 }
 
+/// Lets living backgrounds drift on when someone uses the phone again.
+pub fn note_touch() {
+    if crate::wire::loops::note_touch() {
+        host::wake_tweens();
+    }
+}
+
 /// The milliseconds until an animation has something to send, or `None` while nothing moves.
 pub fn tween_wait(now_ms: f64) -> Option<f64> {
     crate::wire::tween::wait_ms(now_ms)
