@@ -87,6 +87,7 @@ end
     assert_eq!(
         hints(source),
         [
+            (1, ": string".to_owned()),
             (1, ": string?".to_owned()),
             (2, ": astral.User?".to_owned()),
             (11, ": astral.PatchTarget".to_owned()),
@@ -435,4 +436,115 @@ fn lists_choices_and_named_types_are_understood() {
             (11, ": User[]".to_owned()),
         ]
     );
+}
+
+fn label_of(source: &str, name: &str) -> Option<String> {
+    infer(source, &alone)
+        .seen
+        .iter()
+        .rev()
+        .find(|seen| seen.name == name)
+        .and_then(|seen| seen.value.label())
+}
+
+#[test]
+fn library_functions_give_back_what_they_get() {
+    let given = "local list = { 1, 2 }
+local by = { a = true }
+";
+
+    for (call, wanted) in [
+        ("table.remove(list)", "integer?"),
+        ("list:remove()", "integer?"),
+        ("next(list)", "integer?"),
+        ("table.sorted(list)", "integer[]"),
+        ("select('#', 1, 2)", "integer"),
+        ("list:find(fn(one) return one > 1 end)", "integer?"),
+        ("table.remove(missing)", "nothing known"),
+    ] {
+        let source = format!("{given}local found = {call}\n");
+        assert_eq!(
+            label_of(&source, "found")
+                .as_deref()
+                .unwrap_or("nothing known"),
+            wanted,
+            "{call}"
+        );
+    }
+
+    let source = format!("{given}local first, second, third = table.unpack(list)\n");
+    assert_eq!(label_of(&source, "third").as_deref(), Some("integer?"));
+}
+
+#[test]
+fn a_function_gives_each_call_what_it_got() {
+    let source = "local fn id(value) return value end
+local number, text = id(5), id('a')
+";
+    assert_eq!(label_of(source, "number").as_deref(), Some("integer"));
+    assert_eq!(label_of(source, "text").as_deref(), Some("string"));
+}
+
+#[test]
+fn a_local_function_knows_what_its_calls_give() {
+    let source = "local fn show(name, size) print(name, size) end
+show('a')
+show('b', 5)
+";
+    assert_eq!(label_of(source, "name").as_deref(), Some("string"));
+    assert_eq!(label_of(source, "size").as_deref(), Some("integer?"));
+
+    let passed_on = format!("{source}astral.events.on('MESSAGE_CREATE', show)\n");
+    assert_eq!(label_of(&passed_on, "size"), None);
+}
+
+#[test]
+fn tables_know_what_the_code_puts_into_them() {
+    for (filled, wanted) in [
+        ("made[#made + 1] = 'a'", "string[]"),
+        ("made[] = 'a'", "string[]"),
+        ("table.insert(made, 'a')", "string[]"),
+        ("table.insert(made, 1, 'a')", "string[]"),
+        ("made['a' .. 1] = 5", "table<string, integer>"),
+        ("made[1] = 'a' made[2] = nil", "string[]"),
+        ("made[1] = 'a' missing(made)", "table"),
+        ("made[1] = 'a' local other = made", "table"),
+        ("made[1] = 'a' made = {}", "table"),
+    ] {
+        let source = format!("local made = {{}}\n{filled}\nprint(made)\n");
+        assert_eq!(
+            label_of(&source, "made").as_deref(),
+            Some(wanted),
+            "{filled}"
+        );
+    }
+}
+
+#[test]
+fn a_parameter_is_not_doubted_for_what_its_calls_give() {
+    let source = "local fn shout(user)
+	return has_name(user) and user.global_name:upper()
+end
+local user = astral.discord.user('1')
+if user then print(shout(user)) end
+";
+    assert!(infer(source, &alone).possible.is_empty());
+}
+
+#[test]
+fn loops_know_what_their_function_gives() {
+    for (walked, wanted) in [
+        ("('a b'):gmatch('%a')", Some("string")),
+        ("('a b'):gmatch('()%a')", None),
+        ("made()", Some("number")),
+        ("listed()", Some("integer")),
+        ("missing()", None),
+    ] {
+        let source = format!(
+            "local fn made() return fn() return math.random(1, 2) end end
+local fn listed() return {{ 'a' }} end
+for item in {walked} do print(item) end\n"
+        );
+        assert_eq!(label_of(&source, "item").as_deref(), wanted, "{walked}");
+    }
 }

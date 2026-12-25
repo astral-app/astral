@@ -1,7 +1,9 @@
+mod bind;
 mod certain;
 mod library;
 mod model;
 mod modules;
+mod uses;
 mod walk;
 
 use std::cell::OnceCell;

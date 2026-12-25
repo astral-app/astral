@@ -38,7 +38,12 @@ pub fn collect_sources<'t>(
     symbols: &HashMap<usize, usize>,
     found: &mut Sources<'t>,
 ) {
-    let symbol_of = |name: Node| symbols.get(&name.start_byte()).copied();
+    let symbol_of = |name: Node| {
+        symbols
+            .get(&name.start_byte())
+            .copied()
+            .filter(|_| name.kind() == "identifier")
+    };
 
     match node.kind() {
         "assignment_statement" => {
@@ -126,7 +131,7 @@ fn unwrapped(mut node: Node) -> Node {
     node
 }
 
-fn gives_many(node: Node) -> bool {
+pub(super) fn gives_many(node: Node) -> bool {
     matches!(
         node.kind(),
         "function_call" | "vararg_expression" | "try_expression"

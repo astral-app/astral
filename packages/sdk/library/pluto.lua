@@ -738,10 +738,11 @@ function table.sort(list, is_before) end
 function table.sorted(list, is_before) end
 
 ---Returns the items of a list as separate values.
----@param list table
+---@generic V
+---@param list V[]
 ---@param first? integer
 ---@param last? integer
----@return any ...
+---@return V|nil ...
 function table.unpack(list, first, last) end
 
 ---Makes a list of the values, in no particular order.
