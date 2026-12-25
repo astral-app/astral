@@ -4378,6 +4378,12 @@ pub fn platform_supports(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+pub fn needs_discord_api(lua: &mut Lua) -> Outcome {
+    lua.require_declared(Capability::DiscordApi)?;
+
+    Ok(0)
+}
+
 pub fn discord_request(lua: &mut Lua) -> Outcome {
     let decision = lua.require_declared(Capability::DiscordApi)?;
 

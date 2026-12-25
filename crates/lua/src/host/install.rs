@@ -115,6 +115,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         super::message_layers::redraw_messages,
     );
     function(lua, plugin, "remove_layer", super::message_layers::remove);
+    function(lua, plugin, "needs_discord_api", ui::needs_discord_api);
     function(
         lua,
         plugin,

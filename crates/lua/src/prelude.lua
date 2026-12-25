@@ -50,10 +50,12 @@ local native = {
 	redraw_layers = astral.redraw_layers,
 	remove_layer = astral.remove_layer,
 	remove_registration = astral.remove_registration,
+	needs_discord_api = astral.needs_discord_api,
 	preview_send = astral.preview_send,
 	hooks_every_send = astral.hooks_every_send,
 	refusal_text = astral.refusal_text,
 }
+astral.needs_discord_api = nil
 astral.platform_supports = nil
 astral.mark_task = nil
 astral.enter_task = nil
@@ -1044,6 +1046,7 @@ end
 local fetch_record
 
 fn astral.discord.fetch(kind, target, callback, options)
+	native.needs_discord_api()
 	fetch_record = fetch_record or build_fetch()
 	return fetch_record(kind, target, callback, options)
 end
