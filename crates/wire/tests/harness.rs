@@ -675,6 +675,7 @@ fn card_page_test() {
         title: c"More User Tags".as_ptr(),
         action: c"Get".as_ptr(),
         action_primary: 1,
+        menu: 0,
         ..zeroed()
     }];
 

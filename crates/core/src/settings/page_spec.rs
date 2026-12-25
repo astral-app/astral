@@ -4,6 +4,7 @@ use core::ffi::{c_char, c_int};
 use std::ffi::CString;
 
 use crate::settings::model::{Card, Page};
+
 use crate::wire::pages::{
     AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec,
     AstralTileSpec, AstralToolButtonSpec, AstralToolbarSpec,
@@ -165,6 +166,7 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
             has_settings: flag(card.has_settings),
             action: keep(optional_text(&card.action)),
             action_primary: flag(card.action_primary),
+            menu: flag(card.menu),
             on: flag(card.on),
             failed: flag(card.failed),
             locked: flag(card.locked),
@@ -193,9 +195,11 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
     let hero_icon = keep(hero.and_then(|hero| optional_text(&hero.icon)));
     let hero_tone = keep(hero.and_then(|hero| optional_text(&hero.tone)));
     let empty_state = model.empty.as_ref();
+
     let mut empty_text = |text: fn(&crate::settings::model::Empty) -> &str| {
         keep(empty_state.and_then(|state| optional_text(text(state))))
     };
+
     let (empty_icon, empty_title, empty_body) = (
         empty_text(|state| &state.icon),
         empty_text(|state| &state.title),
