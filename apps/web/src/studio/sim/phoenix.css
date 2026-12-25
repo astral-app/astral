@@ -376,6 +376,15 @@ textarea.phoenix-input {
 	background: color-mix(in srgb, var(--accent, #a78bfa) 18%, transparent);
 }
 
+.phoenix-colour-pick b {
+	display: block;
+	margin-bottom: 6px;
+}
+
+.phoenix-colour-tokens + b {
+	margin-top: 10px;
+}
+
 .phoenix-colour-row {
 	display: grid;
 	grid-template-columns: 18px minmax(0, 1fr);
@@ -399,7 +408,8 @@ textarea.phoenix-input {
 }
 
 .phoenix-colour-tokens button {
-	padding: 2px 6px;
+	padding: 4px 8px;
+	border: 0;
 	border-radius: 6px;
 	background: rgb(255 255 255 / 0.08);
 	color: inherit;
