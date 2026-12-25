@@ -93,6 +93,20 @@ fn picture_json(picture: &Picture) -> Value {
     })
 }
 
+fn file_name(url: &str) -> &str {
+    let path = url.split('?').next().unwrap_or(url);
+
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn video_type(name: &str) -> &'static str {
+    match name.rsplit('.').next().map(str::to_lowercase).as_deref() {
+        Some("mov" | "qt") => "video/quicktime",
+        Some("webm") => "video/webm",
+        _ => "video/mp4",
+    }
+}
+
 fn picture_of(value: &Value) -> Option<Picture> {
     let url = value["proxy_url"]
         .as_str()
@@ -660,13 +674,7 @@ fn message_json(
         .map(|(index, image)| {
             let mut shown = picture_json(image);
             shown["id"] = json!(ids::snowflake(at, index as u64));
-            shown["filename"] = json!(
-                image
-                    .url
-                    .split('?')
-                    .next()
-                    .and_then(|url| url.rsplit('/').next())
-            );
+            shown["filename"] = json!(file_name(&image.url));
             shown["content_type"] = json!("image/png");
             shown["size"] = json!(0);
 
@@ -680,6 +688,20 @@ fn message_json(
 
             shown
         })
+        .chain(message.videos.iter().enumerate().map(|(index, video)| {
+            let mut shown = picture_json(video);
+            let name = file_name(&video.url);
+            shown["id"] = json!(ids::snowflake(at, 50 + index as u64));
+            shown["filename"] = json!(name);
+            shown["content_type"] = json!(video_type(name));
+            shown["size"] = json!(0);
+
+            if video.spoiler {
+                shown["is_spoiler"] = json!(true);
+            }
+
+            shown
+        }))
         .chain(message.files.iter().enumerate().map(|(index, file)| {
             json!({
                 "id": ids::snowflake(at, 100 + index as u64),
