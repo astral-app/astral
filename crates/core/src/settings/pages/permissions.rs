@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::plugins::listing_texts;
+
 use super::{
     Page, ROW_INFO, ROW_LINK, ROW_SWITCH, Row, array, flag, page, permission_description,
     plugin_enabled, plugins, row, section, set_enabled, string, tr,
@@ -51,7 +53,7 @@ fn holders_by_permission() -> BTreeMap<String, Vec<Holder>> {
                 .push(Holder {
                     undecided: undecided.iter().any(|known| known == permission),
                     identifier: string(plugin, "id"),
-                    name: string(plugin, "name"),
+                    name: listing_texts::name(plugin),
                     granted: !revoked.iter().any(|known| known == permission),
                 });
         }

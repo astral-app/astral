@@ -60,6 +60,10 @@ local fn tone(used, limit)
 	return TONES.red
 end
 
+local fn redraw_input()
+	astral.ui.refresh({ user = astral.discord.me() })
+end
+
 local fn refresh_soon()
 	if refresh_pending then
 		return
@@ -67,7 +71,7 @@ local fn refresh_soon()
 	refresh_pending = true
 	astral.time.after(REFRESH_MS, fn()
 		refresh_pending = false
-		astral.ui.refresh()
+		redraw_input()
 	end)
 end
 
@@ -85,7 +89,7 @@ local fn watch_for_empty()
 		end
 		if astral.ui.composer_text() == "" then
 			length = 0
-			astral.ui.refresh()
+			redraw_input()
 		else
 			watch_for_empty()
 		end

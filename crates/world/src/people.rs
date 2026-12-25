@@ -3,9 +3,8 @@ use serde_json::{Value, json};
 
 use crate::ids;
 use crate::shares::Part;
-use crate::state::{BLOCKED, FRIEND, World, text};
+use crate::state::{BLOCKED, FRIEND, REQUESTED, World, text};
 
-const REQUESTED: i64 = 3;
 const MINUTE_MS: i64 = 60_000;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -15,6 +14,15 @@ pub enum Tie {
     Friend,
     Blocked,
     Requested,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct VoiceState {
+    pub voice: String,
+    pub stream: bool,
+    pub muted: bool,
+    pub deafened: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -33,6 +41,7 @@ pub enum Act {
         reply: String,
     },
     Typing,
+    Direct,
     React {
         message: String,
         emoji: String,
@@ -40,6 +49,10 @@ pub enum Act {
     Unreact {
         message: String,
         emoji: String,
+    },
+    Vote {
+        message: String,
+        answers: Vec<u64>,
     },
     Edit {
         message: String,
@@ -68,14 +81,8 @@ pub enum Act {
     },
     Leave,
     Ban,
-    Voice {
-        #[serde(default)]
-        voice: String,
-        #[serde(default)]
-        stream: bool,
-        #[serde(default)]
-        muted: bool,
-    },
+    Voice(VoiceState),
+    Ring,
     Speak {
         #[serde(default)]
         speaking: bool,
@@ -109,12 +116,14 @@ impl World {
                 self.start_typing(channel, user);
                 Value::Null
             }
+            Act::Direct => self.private_channel(&[user.to_owned()])["id"].clone(),
             Act::React { message, emoji } => {
                 json!(self.react(channel, &message, &emoji_named(&emoji), user, true))
             }
             Act::Unreact { message, emoji } => {
                 json!(self.react(channel, &message, &emoji_named(&emoji), user, false))
             }
+            Act::Vote { message, answers } => json!(self.vote(channel, &message, user, &answers)),
             Act::Edit { message, content } => self
                 .edit_message(channel, &message, &json!({ "content": content }))
                 .unwrap_or_default(),
@@ -158,40 +167,71 @@ impl World {
                 json!(self.part(guild, user))
             }
             Act::Join { .. } | Act::Speak { .. } => Value::Null,
-            Act::Voice {
-                voice,
-                stream,
-                muted,
-            } => self.voice_state(guild, user, &voice, stream, muted),
+            Act::Voice(state) => self.voice_state(guild, user, &state),
+            Act::Ring => {
+                let direct = text(&self.private_channel(&[user.to_owned()]), "id").to_owned();
+                self.ring(&direct, user);
+                self.pick_up(&direct, user);
+
+                json!(direct)
+            }
         })
     }
 
-    fn voice_state(
-        &mut self,
-        guild: &str,
-        user: &str,
-        voice: &str,
-        stream: bool,
-        muted: bool,
-    ) -> Value {
-        let channel = (!voice.is_empty()).then_some(voice);
+    fn voice_state(&mut self, guild: &str, user: &str, state: &VoiceState) -> Value {
+        let channel = (!state.voice.is_empty()).then_some(state.voice.as_str());
+        let before = self.voice_of(user).map(str::to_owned);
+        let guild = channel
+            .or(before.as_deref())
+            .map_or(Some(guild.to_owned()), |place| {
+                self.guild_of(place)
+                    .or_else(|| (!self.is_direct_place(place)).then(|| guild.to_owned()))
+            });
         let state = json!({
             "guild_id": guild,
             "channel_id": channel,
             "user_id": user,
             "session_id": format!("simulated-{user}"),
-            "self_mute": muted,
-            "self_deaf": false,
+            "self_mute": state.muted,
+            "self_deaf": state.deafened,
             "self_video": false,
-            "self_stream": stream && channel.is_some(),
+            "self_stream": state.stream && channel.is_some(),
             "mute": false,
             "deaf": false,
             "suppress": false,
             "member": { "user": self.users[user].clone(), "roles": [] },
         });
 
+        if channel.is_some() {
+            self.voices.insert(user.to_owned(), state.clone());
+        } else {
+            self.voices.remove(user);
+        }
+
         self.emit("VOICE_STATE_UPDATE", state.clone());
+
+        if let Some(channel) = channel {
+            self.picked_up(channel, user);
+        }
+
+        if let Some(before) = before.filter(|before| Some(before.as_str()) != channel) {
+            self.hung_up(&before);
+        }
+
         state
+    }
+
+    pub(crate) fn pick_up(&mut self, channel: &str, user: &str) {
+        let state = VoiceState {
+            voice: channel.to_owned(),
+            ..VoiceState::default()
+        };
+
+        self.voice_state("", user, &state);
+    }
+
+    pub(crate) fn hang_up(&mut self, user: &str) {
+        self.voice_state("", user, &VoiceState::default());
     }
 
     fn write_as(&mut self, user: &str, channel: &str, content: &str, reply: &str) -> Value {
@@ -242,6 +282,7 @@ impl World {
 
             id
         };
+
         let joined = ids::timestamp(self.now_ms);
 
         if let Some(bans) = self.bans.get_mut(guild) {
@@ -270,6 +311,7 @@ impl World {
         }
 
         let person = self.users.get(user).cloned().unwrap_or(Value::Null);
+
         let Some(found) = self.guilds.get_mut(guild) else {
             return false;
         };
@@ -279,6 +321,11 @@ impl World {
         }
 
         found.member_count = found.member_count.saturating_sub(1);
+
+        if self.voices.contains_key(user) {
+            self.voice_state(guild, user, &VoiceState::default());
+        }
+
         self.emit(
             "GUILD_MEMBER_REMOVE",
             json!({ "guild_id": guild, "user": person }),

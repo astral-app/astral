@@ -8,6 +8,7 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
+		parse = calendar.parse,
 		after = fn(delay, callback)
 			timers[#timers + 1] = { delay = delay, callback = callback }
 		end,

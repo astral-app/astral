@@ -26,7 +26,7 @@ static ANONYMOUS: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static LOOPS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\bfor\s+([\w\s,]+?)\s+(?:in\b|=)").expect("pattern"));
+    LazyLock::new(|| Regex::new(r"\bfor\s+(\w+(?:\s*,\s*\w+)*)\s*(?:\bin\b|=)").expect("pattern"));
 
 const TYPE_FACTORIES: [&str; 3] = ["astral.class", "astral.enum", "setmetatable"];
 

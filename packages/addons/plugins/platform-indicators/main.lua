@@ -31,9 +31,21 @@ astral.settings
 
 local presences = astral.cache.lru(MAX_TRACKED)
 
+local fn same_statuses(left, right)
+	if left == nil or #left != #right then
+		return false
+	end
+	for index, entry in ipairs(left) do
+		if entry.platform != right[index].platform or entry.status != right[index].status then
+			return false
+		end
+	end
+	return true
+end
+
 local fn remember(user_id, client_status)
 	if type(user_id) != "string" or type(client_status) != "table" then
-		return
+		return false
 	end
 	local statuses = {}
 	for _, platform in ipairs(PLATFORMS) do
@@ -42,7 +54,11 @@ local fn remember(user_id, client_status)
 			statuses[#statuses + 1] = { platform = platform, status = status }
 		end
 	end
+	if same_statuses(presences:get(user_id), statuses) then
+		return false
+	end
 	presences:set(user_id, statuses)
+	return true
 end
 
 local fn remember_entry(entry)
@@ -50,8 +66,7 @@ local fn remember_entry(entry)
 		return
 	end
 	local user_id = entry.user_id or (type(entry.user) == "table" and entry.user.id)
-	remember(user_id, entry.client_status)
-	return user_id
+	return remember(user_id, entry.client_status) and user_id or nil
 end
 
 local fn remember_merged(merged)
@@ -77,7 +92,7 @@ local fn remember_sessions(user_id, sessions)
 			client_status[client] = session.status
 		end
 	end
-	remember(user_id, client_status)
+	return remember(user_id, client_status)
 end
 
 local fn show_mobile(entry)
@@ -123,21 +138,27 @@ end
 
 local me
 
+local fn redraw_user(user_id)
+	if user_id then
+		astral.ui.refresh({ user = user_id })
+	end
+end
+
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = type(event.data) == "table" and event.data or {}
-	local target
 	if event.type == astral.DispatchType.Ready then
 		me = type(data.user) == "table" and data.user.id or me
 		remember_merged(data.merged_presences)
 		remember_sessions(me, data.sessions)
+		astral.ui.refresh()
 	elseif event.type == astral.DispatchType.ReadySupplemental then
 		remember_merged(data.merged_presences)
+		astral.ui.refresh()
 	elseif event.type == astral.DispatchType.SessionsReplace then
-		remember_sessions(me, data)
+		redraw_user(remember_sessions(me, data) and me)
 	else
-		target = { user = remember_entry(data) }
+		redraw_user(remember_entry(data))
 	end
-	astral.ui.refresh(target)
 	return color_mobile(event, data) and data or nil
 end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental, astral.DispatchType.PresenceUpdate, astral.DispatchType.SessionsReplace })
 
@@ -187,7 +208,7 @@ local profile_user
 astral.ui.relabel(astral.Target.ProfileName, fn(node)
 	if node.user_id and node.user_id != profile_user then
 		profile_user = node.user_id
-		astral.time.after(0, astral.ui.refresh)
+		astral.time.after(0, || -> redraw_user(profile_user))
 	end
 	return nil
 end)

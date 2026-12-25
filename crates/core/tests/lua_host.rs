@@ -1281,6 +1281,20 @@ fn plugin_api_compatibility(work: &Path) {
     assert_eq!(
         eval(
             "astral.api-supported",
+            "local url = astral.net.url return url('https://a.b/c?d=1#top', { q = 'x & y', [2] = true, tag = { 'ä', 5 } }) .. ' ' .. url('https://a.b/', {}) .. ' ' .. url('https://a.b/?', { q = 1 })"
+        ),
+        "https://a.b/c?d=1&2=true&q=x%20%26%20y&tag=%C3%A4&tag=5#top https://a.b/ https://a.b/?q=1"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "local parts = astral.time.parts(0, { utc = true }) return parts.year .. ' ' .. parts.weekday .. ' ' .. astral.time.parse('1970-01-02T00:00:00+00:00') .. ' ' .. astral.time.iso(-60000)"
+        ),
+        "1970 4 86400000 1969-12-31 23:59 UTC"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
             "return astral.crypto.sha256('abc') .. ' ' .. #astral.crypto.sha256('abc', 'raw') .. ' ' .. #astral.crypto.random_bytes(24) .. ' ' .. tostring(astral.crypto.equal(astral.crypto.hmac_sha256('k', 'm'), astral.crypto.hmac_sha256('k', 'm'))) .. ' ' .. #astral.crypto.uuid()"
         ),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad 32 24 true 36"

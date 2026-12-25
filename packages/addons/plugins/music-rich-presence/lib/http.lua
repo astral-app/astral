@@ -1,13 +1,11 @@
 local TIMEOUT_MS = 15000
 
-local fn encode(text)
-	return (tostring(text):gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
-end
+local encode = url.encode
 
 local fn query(params)
 	local parts = {}
 	for _, pair in ipairs(params) do
-		parts[#parts + 1] = $"{pair[1]}={encode(pair[2])}"
+		parts[#parts + 1] = $"{pair[1]}={encode(tostring(pair[2]))}"
 	end
 	return table.concat(parts, "&")
 end

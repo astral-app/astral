@@ -116,6 +116,15 @@ fn sorted(permissions: &[String]) -> Vec<&str> {
 pub fn test() -> Result<(), String> {
     let drift = drift()?;
 
+    let languages = crate::languages::check(&repo::path(&["packages", "catalog"]))?;
+
+    if !languages.is_empty() {
+        return Err(format!(
+            "packages/catalog/languages has mistakes:\n  {}",
+            languages.join("\n  ")
+        ));
+    }
+
     if drift.is_empty() {
         return Ok(());
     }

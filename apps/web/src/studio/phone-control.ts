@@ -10,11 +10,13 @@ import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
+import { mirroredServer } from './mirrored-server';
 import { type LineRequest, MemberLines } from './ai/member-lines';
 import type { CrowdChoice } from './world-seed';
 import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
+import { CallSound, type CallState } from './sim/call-sound';
 import { cutMedia, mayLoad } from './sim/phone-media';
 import { listenToMotion } from './sim/tilt';
 import { playVoice, stopVoice } from './sim/voice-player';
@@ -64,8 +66,6 @@ export type PhoneQuestion =
 
 type PushReply = { id?: string; running?: boolean; error?: string | null };
 
-const SNAPSHOT_URL = 'https://api.astral.llc/v1/studio/server';
-const SNAPSHOT_WAIT_MS = 3000;
 const MAX_NOTES = 200;
 const ACTIVITY_POLL_MS = 400;
 const MAIN_FILE = 'main.lua:';
@@ -87,18 +87,6 @@ type PackageRead = {
 	servers: PackageServer[];
 	snapshot: JsonObject & { channels: JsonValue[]; people: Record<string, JsonObject> };
 };
-
-async function fetchServer(): Promise<JsonObject | null> {
-	try {
-		const response = await fetch(SNAPSHOT_URL, {
-			signal: AbortSignal.timeout(SNAPSHOT_WAIT_MS),
-		});
-
-		return response.ok ? ((await response.json()) as JsonObject) : null;
-	} catch {
-		return null;
-	}
-}
 
 async function encoded(file: File): Promise<string> {
 	let binary = '';
@@ -192,6 +180,7 @@ export class PhoneControl {
 	#packageMe: JsonObject | null = null;
 	#starting?: Promise<void>;
 	#again = false;
+	#calls = new CallSound();
 	#audio?: HTMLAudioElement;
 	/** The last values beside the addon's lines. */
 	readonly values = new LiveValues((command, about) =>
@@ -883,6 +872,7 @@ export class PhoneControl {
 		if (disk) {
 			listenToMotion(0, () => undefined);
 			stopVoice();
+			this.#calls.close();
 			this.phone.stop();
 			await eraseDisk(disk);
 		}
@@ -1192,7 +1182,7 @@ export class PhoneControl {
 		this.#id = addon?.id ?? '';
 		this.#playing += 1;
 		this.#activity.set(NO_ACTIVITY);
-		this.#server ??= fetchServer();
+		this.#server ??= mirroredServer();
 		this.fail(null);
 		this.#question.set(null);
 		this.#notes.set([]);
@@ -1208,6 +1198,7 @@ export class PhoneControl {
 		}
 
 		stopVoice();
+		this.#calls.close();
 		await this.phone.start({
 			files: phoneFiles(addon),
 			setup: {
@@ -1426,6 +1417,12 @@ export class PhoneControl {
 				break;
 			case 'stopAudio':
 				this.#audio?.pause();
+				break;
+			case 'call':
+				this.#calls.hear(effect as unknown as CallState);
+				break;
+			case 'callSound':
+				this.#calls.play(text('name'));
 				break;
 			case 'voice':
 				this.hearVoice(effect);

@@ -17,6 +17,18 @@ pub struct Page {
     pub hero: Option<Hero>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub empty: Option<Empty>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<Picture>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Picture {
+    pub source: String,
+    pub title: String,
+    pub color: u32,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -110,6 +122,7 @@ pub struct Card {
     pub tag: String,
     pub tag_variant: String,
     pub badge: String,
+    pub opens: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

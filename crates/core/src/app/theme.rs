@@ -155,7 +155,7 @@ pub fn apply(current: &App, identifier: &str) {
     let (state, state_length) = raw(&current.state);
     let (resources, resources_length) = raw(&current.resources);
     let (pointer, length) = raw(identifier);
-    let style = take_json(unsafe {
+    let mut style = take_json(unsafe {
         crate::plugins::themes::astral_themes_select(
             current.settings_handle(),
             state,
@@ -166,6 +166,10 @@ pub fn apply(current: &App, identifier: &str) {
             length,
         )
     });
+
+    if style.is_object() {
+        super::glass::follow_theme(current, &mut style);
+    }
 
     let bytes = {
         let _held = wire();

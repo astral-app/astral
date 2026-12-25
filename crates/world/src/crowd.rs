@@ -7,8 +7,11 @@ use crate::dice::Dice;
 use crate::ids;
 use crate::people::Act;
 use crate::permissions::{ATTACH_FILES, SEND_MESSAGES, VIEW_CHANNEL};
+use crate::polls;
 use crate::shares::Part;
-use crate::state::{World, text};
+use crate::state::{World, is_private, text};
+
+mod lives;
 
 const CAST: &str = include_str!("crowd.toml");
 const FIRST_JOIN_MS: i64 = 500;
@@ -40,11 +43,14 @@ const ADDRESSED: u64 = 950;
 const FIRST_RESPONDER: u64 = 980;
 const SECOND_RESPONDER_SHARE: u64 = 5;
 const INTERESTED: u64 = 200;
+const VOTING: u64 = 750;
+const VOTING_RANGE_MS: u64 = 25_000;
 const THANKFUL: u64 = 300;
 const WELCOMING: u64 = 600;
 const WELCOMING_EARLY: u64 = 120;
 const DRIFTING_OFF: u64 = 120;
 const SHARING: u64 = 180;
+const PLAIN_CHANNEL: i64 = 0;
 const PLAIN_MESSAGE: i64 = 0;
 const REPLY_MESSAGE: i64 = 19;
 const GREETINGS: [&str; 7] = ["hi", "hey", "hello", "hii", "yo", "morning", "gm"];
@@ -85,6 +91,7 @@ pub enum Intent {
     Greeting,
     Thanks,
     Welcome,
+    Private,
 }
 
 impl Intent {
@@ -96,6 +103,7 @@ impl Intent {
             Intent::Greeting => "greeting",
             Intent::Thanks => "thanks",
             Intent::Welcome => "welcome",
+            Intent::Private => "private",
         }
     }
 
@@ -127,6 +135,8 @@ struct Persona {
     tone: String,
     interests: Vec<String>,
     emoji: Vec<String>,
+    playing: Vec<String>,
+    listening: Vec<String>,
     lines: BTreeMap<Intent, Vec<String>>,
 }
 
@@ -138,8 +148,11 @@ struct Cast {
 struct Member {
     persona: Persona,
     user: Option<String>,
+    is_acquaintance: bool,
     joined: BTreeSet<String>,
     idle: bool,
+    activity: Option<Value>,
+    has_asked: bool,
     said_ms: BTreeMap<String, i64>,
     recent: VecDeque<String>,
 }
@@ -156,10 +169,36 @@ struct Speech {
 enum Step {
     Type(Speech),
     StillTyping(u64),
-    Say { speech: Speech, text: String },
-    React { message: String, emoji: String },
-    Correct { message: String, content: String },
+    Say {
+        speech: Speech,
+        text: String,
+    },
+    React {
+        message: String,
+        emoji: String,
+    },
+    Correct {
+        message: String,
+        content: String,
+    },
+    Vote {
+        message: String,
+    },
     Rest,
+    Write(Intent),
+    Tie(i64),
+    PickUp {
+        voice: String,
+        muted: bool,
+        stream: bool,
+    },
+    HangUp,
+    Ring,
+    Play {
+        kind: i64,
+        name: String,
+    },
+    StopPlaying,
 }
 
 struct Plan {
@@ -179,6 +218,7 @@ struct Asked {
 enum After {
     Nothing,
     Joined(String),
+    Opened(Speech),
     Said { depth: u32, fixed: Option<String> },
 }
 
@@ -195,6 +235,8 @@ pub struct Deed {
 
 pub struct Crowd {
     dice: Dice,
+    life: Dice,
+    cast: usize,
     pace: Pace,
     model: bool,
     awake: bool,
@@ -207,6 +249,7 @@ pub struct Crowd {
     place: String,
     opener_ms: Option<i64>,
     join_ms: Option<i64>,
+    life_ms: Option<i64>,
 }
 
 fn cast() -> Vec<Persona> {
@@ -249,22 +292,29 @@ fn misspelled(line: &str, dice: &mut Dice) -> Option<String> {
 
 impl Crowd {
     pub fn new(seed: u64, pace: Pace, model: bool) -> Crowd {
+        let members: Vec<Member> = cast()
+            .into_iter()
+            .map(|persona| Member {
+                persona,
+                user: None,
+                is_acquaintance: false,
+                joined: BTreeSet::new(),
+                idle: false,
+                activity: None,
+                has_asked: false,
+                said_ms: BTreeMap::new(),
+                recent: VecDeque::new(),
+            })
+            .collect();
+
         Crowd {
             dice: Dice::new(seed),
+            life: lives::dice(seed),
+            cast: members.len(),
             pace,
             model,
             awake: true,
-            members: cast()
-                .into_iter()
-                .map(|persona| Member {
-                    persona,
-                    user: None,
-                    joined: BTreeSet::new(),
-                    idle: false,
-                    said_ms: BTreeMap::new(),
-                    recent: VecDeque::new(),
-                })
-                .collect(),
+            members,
             plans: Vec::new(),
             depths: VecDeque::new(),
             asking: BTreeMap::new(),
@@ -273,24 +323,40 @@ impl Crowd {
             place: String::new(),
             opener_ms: None,
             join_ms: None,
+            life_ms: None,
         }
     }
 
     pub fn following(mut self, previous: Crowd) -> Crowd {
-        for (member, known) in self.members.iter_mut().zip(previous.members) {
+        let mut known = previous.members.into_iter();
+
+        for (member, known) in self.members.iter_mut().zip(known.by_ref()) {
             member.user = known.user;
             member.joined = known.joined;
+            member.activity = known.activity;
+            member.has_asked = known.has_asked;
         }
 
+        self.members.extend(known);
+        self.plans.extend(
+            previous
+                .plans
+                .into_iter()
+                .filter(|plan| plan.step.is_ending()),
+        );
         self.requests = previous.requests;
         self
     }
 
     pub fn rest(&mut self) {
         self.awake = false;
-        self.plans.clear();
+        self.plans.retain(|plan| plan.step.is_ending());
         self.asking.clear();
         self.asks.clear();
+
+        for plan in &mut self.plans {
+            plan.due_ms = 0;
+        }
     }
 
     pub fn is_awake(&self) -> bool {
@@ -300,16 +366,25 @@ impl Crowd {
     pub fn users(&self) -> Vec<&str> {
         self.members
             .iter()
+            .filter(|member| !member.is_acquaintance)
             .filter_map(|member| member.user.as_deref())
             .collect()
     }
 
     pub fn planned(&self) -> usize {
-        self.plans.len() + self.asking.len()
+        let steps = self.plans.iter().filter(|plan| !plan.step.is_ending());
+
+        steps.count() + self.asking.len()
     }
 
     fn is_member(&self, world: &World, member: usize, channel: &str) -> bool {
-        let Some(user) = self.members[member].user.as_deref() else {
+        if world.channels.get(channel).is_some_and(is_private) {
+            return self.takes_part(world, member, channel);
+        }
+
+        let known = &self.members[member];
+
+        let Some(user) = known.user.as_deref().filter(|_| !known.is_acquaintance) else {
             return false;
         };
 
@@ -323,13 +398,15 @@ impl Crowd {
         let needed = SEND_MESSAGES | VIEW_CHANNEL;
         let known = &self.members[member];
 
-        let (Some(user), Some(guild)) = (known.user.as_deref(), world.guild_of(channel)) else {
+        let Some(user) = known.user.as_deref() else {
             return false;
         };
 
-        let silenced = world.member(&guild, user)["communication_disabled_until"]
-            .as_str()
-            .is_some_and(|until| until > ids::timestamp(world.now_ms).as_str());
+        let silenced = world.guild_of(channel).is_some_and(|guild| {
+            world.member(&guild, user)["communication_disabled_until"]
+                .as_str()
+                .is_some_and(|until| until > ids::timestamp(world.now_ms).as_str())
+        });
         let slow_ms = world
             .channels
             .get(channel)
@@ -387,11 +464,32 @@ impl Crowd {
             Some("MESSAGE_CREATE") => self.heard_message(world, &event["d"]),
             Some("MESSAGE_REACTION_ADD") => self.heard_reaction(world, &event["d"]),
             Some("GUILD_MEMBER_ADD") => self.heard_arrival(world, &event["d"]),
+            Some("RELATIONSHIP_ADD") => self.heard_tie(world, &event["d"]),
             _ => {}
         }
     }
 
+    fn heard_poll(&mut self, world: &World, message: &Value) {
+        let channel = text(message, "channel_id");
+
+        for index in 0..self.members.len() {
+            if self.is_member(world, index, channel) && self.dice.chance(VOTING) {
+                let due = world.now_ms + READING_MS + self.dice.below(VOTING_RANGE_MS) as i64;
+
+                let step = Step::Vote {
+                    message: text(message, "id").to_owned(),
+                };
+
+                self.plan(due, index, channel, step);
+            }
+        }
+    }
+
     fn heard_message(&mut self, world: &World, message: &Value) {
+        if message["poll"].is_object() {
+            self.heard_poll(world, message);
+        }
+
         let kind = message["type"].as_i64().unwrap_or_default();
         let content = text(message, "content");
         let channel = text(message, "channel_id");
@@ -413,10 +511,13 @@ impl Crowd {
             return;
         }
 
+        let is_direct = world.channels.get(channel).is_some_and(is_private);
         let lowered = content.to_lowercase();
         let around: Vec<usize> = (0..self.members.len())
             .filter(|index| Some(*index) != writer && self.is_member(world, *index, channel))
             .collect();
+
+        let alone = around.len() == 1;
 
         let responder = if writer.is_none() && self.dice.chance(FIRST_RESPONDER) {
             self.dice.pick(&around).copied()
@@ -434,7 +535,7 @@ impl Crowd {
 
             let persona = &self.members[index].persona;
             let user = self.members[index].user.clone().unwrap_or_default();
-            let addressed = world.names(message, &user);
+            let addressed = world.names(message, &user) || (is_direct && alone);
 
             let interest = if persona.interests.iter().any(|word| lowered.contains(word)) {
                 INTERESTED
@@ -467,7 +568,7 @@ impl Crowd {
             if self.dice.chance(replies) {
                 let speech = Speech {
                     intent: Intent::to(content),
-                    answering: Some(id.to_owned()),
+                    answering: (!is_direct).then(|| id.to_owned()),
                     name: display_name(&message["author"]).to_owned(),
                     depth: depth + 1,
                 };
@@ -542,10 +643,20 @@ impl Crowd {
     }
 
     fn open_place(&mut self, world: &World, channel: &str) -> Option<String> {
-        let guild = world.guild_of(channel)?;
-        channel.clone_into(&mut self.place);
+        if world.guild_of(channel).is_some() {
+            channel.clone_into(&mut self.place);
+        } else if self.place.is_empty()
+            && let Some(first) = world.order.iter().find(|id| {
+                world
+                    .channels
+                    .get(*id)
+                    .is_some_and(|found| found["type"] == PLAIN_CHANNEL)
+            })
+        {
+            first.clone_into(&mut self.place);
+        }
 
-        Some(guild)
+        world.guild_of(&self.place)
     }
 
     fn joining(&mut self, world: &World, guild: &str) -> Option<Deed> {
@@ -559,7 +670,7 @@ impl Crowd {
         let index = self
             .members
             .iter()
-            .position(|member| !member.joined.contains(guild))?;
+            .position(|member| !member.is_acquaintance && !member.joined.contains(guild))?;
         let seated = self
             .members
             .iter()
@@ -599,7 +710,7 @@ impl Crowd {
 
         let (shortest, range) = self.pace.quiet_ms();
         self.opener_ms = Some(now + shortest + self.dice.below(range) as i64);
-        let place = self.place.clone();
+        let place = self.somewhere(world);
         let mut able: Vec<usize> = (0..self.members.len())
             .filter(|index| self.may_write(world, *index, &place))
             .collect();
@@ -632,19 +743,20 @@ impl Crowd {
     }
 
     pub fn due(&mut self, world: &World, channel: &str) -> Option<Deed> {
-        if !self.awake {
-            return None;
-        }
-
         let now = world.now_ms;
         self.asking.retain(|_, asked| asked.until_ms > now);
 
-        if let Some(guild) = self.open_place(world, channel) {
+        if self.awake
+            && let Some(guild) = self.open_place(world, channel)
+        {
+            self.enlist(world);
+
             if let Some(joining) = self.joining(world, &guild) {
                 return Some(joining);
             }
 
             self.start_conversation(world);
+            self.live(world);
         }
 
         loop {
@@ -653,7 +765,7 @@ impl Crowd {
                 .min_by_key(|index| self.plans[*index].due_ms)?;
             let plan = self.plans.remove(at);
 
-            if now - plan.due_ms <= OVERDUE_MS
+            if (now - plan.due_ms <= OVERDUE_MS || plan.step.is_ending())
                 && let Some(deed) = self.carry_out(world, plan)
             {
                 return Some(deed);
@@ -686,7 +798,7 @@ impl Crowd {
             "presence",
             Act::Presence {
                 status: status.to_owned(),
-                activities: Vec::new(),
+                activities: self.members[plan.member].activity.iter().cloned().collect(),
             },
         )
     }
@@ -696,6 +808,13 @@ impl Crowd {
 
         match plan.step.clone() {
             Step::Rest => Some(self.presence(world, &plan, true)),
+            Step::Write(_)
+            | Step::Tie(_)
+            | Step::PickUp { .. }
+            | Step::HangUp
+            | Step::Ring
+            | Step::Play { .. }
+            | Step::StopPlaying => self.go_on(world, &plan),
             Step::Type(speech) => {
                 if !may_write {
                     return None;
@@ -773,6 +892,20 @@ impl Crowd {
 
                 (known && self.is_member(world, plan.member, &plan.channel))
                     .then(|| self.deed(world, &plan, "react", Act::React { message, emoji }))
+            }
+            Step::Vote { message } => {
+                let found = world
+                    .message(&plan.channel, &message)
+                    .filter(|found| polls::is_open(found))?;
+
+                if !self.is_member(world, plan.member, &plan.channel) {
+                    return None;
+                }
+
+                let answer = self.dice.pick(&polls::answers(found)).copied()?;
+                let answers = vec![answer];
+
+                Some(self.deed(world, &plan, "vote", Act::Vote { message, answers }))
             }
             Step::Correct { message, content } => {
                 let known = world.message(&plan.channel, &message).is_some();
@@ -924,6 +1057,12 @@ impl Crowd {
                 known.joined.insert(guild.clone());
                 known.idle = true;
             }
+            After::Opened(speech) => {
+                if let Some(channel) = outcome.as_str() {
+                    let step = Step::Type(speech.clone());
+                    self.plan(now_ms, deed.member, channel, step);
+                }
+            }
             After::Said { depth, fixed } => {
                 let message = text(outcome, "id").to_owned();
                 self.members[deed.member]
@@ -945,14 +1084,13 @@ impl Crowd {
     }
 
     pub fn next_ms(&self, now_ms: i64) -> Option<i64> {
-        if !self.awake {
-            return None;
-        }
-
-        let waiting = [self.opener_ms, self.join_ms].into_iter().map(|due| {
-            due.filter(|due| *due > now_ms)
-                .unwrap_or(now_ms + IDLE_CHECK_MS)
-        });
+        let waiting = [self.opener_ms, self.join_ms, self.life_ms]
+            .into_iter()
+            .filter(|_| self.awake)
+            .map(|due| {
+                due.filter(|due| *due > now_ms)
+                    .unwrap_or(now_ms + IDLE_CHECK_MS)
+            });
 
         self.plans
             .iter()

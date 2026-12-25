@@ -152,6 +152,10 @@ pub enum StatementKind {
     Label {
         label: String,
     },
+    /// A statement that has no blocks, as it is written.
+    Code {
+        text: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -288,6 +292,10 @@ pub enum Expression {
     New {
         class: Box<Expression>,
         arguments: Vec<Expression>,
+    },
+    /// A value that has no blocks, as it is written.
+    Code {
+        text: String,
     },
 }
 

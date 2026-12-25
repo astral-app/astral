@@ -5,7 +5,7 @@ mock.module('~/studio/engine/tools', () => ({
 	stringifyToml: (table: object) => JSON.stringify(table),
 }));
 
-const { emptyFontPack, fontFileName, fontPackFiles, fontPackFrom } =
+const { emptyFontPack, fontFaceRules, fontFileName, fontPackFiles, fontPackFrom, packFaces } =
 	await import('~/studio/builders/font-pack');
 const { packedFile } = await import('~/studio/builders/icon-pack');
 
@@ -60,4 +60,27 @@ test('one font used for two weights ships once', () => {
 test('an uploaded font is named after its weight', () => {
 	expect(fontFileName('semibold', 'My Font.OTF')).toBe('semibold.otf');
 	expect(fontFileName('normal', 'font')).toBe('normal.ttf');
+});
+
+test('code, headings and italics are drawn apart from the text faces', () => {
+	const pack = emptyFontPack();
+
+	pack.faces.normal.name = 'Text';
+	pack.faces.normal_italic.name = 'TextItalic';
+	pack.faces.code.name = 'Mono';
+	pack.faces.heading.name = 'Big';
+
+	expect(packFaces(pack).map(({ family, italic }) => [family, italic])).toEqual([
+		['astral-font-pack', false],
+		['astral-font-pack', true],
+		['astral-font-pack-code', false],
+		['astral-font-pack-heading', false],
+	]);
+	expect(fontFaceRules(pack)).toContain('font-style: italic; src: local("TextItalic")');
+	expect(built(pack).faces).toEqual({
+		normal: 'Text',
+		normal_italic: 'TextItalic',
+		code: 'Mono',
+		heading: 'Big',
+	});
 });

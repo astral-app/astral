@@ -10,6 +10,7 @@ use super::{
     save_settings_soon, search_toolbar, section, store_setting, string, with_settings,
 };
 
+use crate::plugins::listing_texts;
 use crate::settings::model::{Page, Row};
 use crate::support::translations::{tr, tr_with};
 
@@ -64,7 +65,7 @@ pub fn listings(packages: &Value) -> Vec<Listing> {
                 .into_iter()
                 .map(move |package| Listing {
                     key: format!("{kind}.{}", string(&package, "id")),
-                    name: string(&package, "name"),
+                    name: listing_texts::name(&package),
                     version: string(&package, "version"),
                     authors: array(&package, "authors")
                         .iter()

@@ -9,6 +9,7 @@ medium = "Grandstander-SemiBold.ttf"
 semibold = "Grandstander-Bold.ttf"
 bold = "Grandstander-ExtraBold.ttf"
 extrabold = "Grandstander-Black.ttf"
+heading = "Grandstander-Black.ttf"
 
 [[authors]]
 name = "adrian"

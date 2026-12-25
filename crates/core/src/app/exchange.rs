@@ -2,10 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde_json::{Value, json};
-
 use super::network::{self, Probe};
-use crate::lua::host::http::{HttpRequest, HttpResponse};
+use crate::lua::host::http::{self, HttpRequest, HttpResponse};
 use crate::network::gateway_url;
 use crate::support::address::{host_of, path_of};
 
@@ -29,7 +27,7 @@ const GATEWAY_SUFFIX: &str = ".discord.gg";
 struct Pending {
     request: HttpRequest,
     mark_staff: bool,
-    intercepted: bool,
+    reads_response: bool,
     inspected: u64,
 }
 
@@ -104,6 +102,7 @@ fn take(exchange: u64) -> Option<Pending> {
     PENDING.lock().ok()?.remove(&exchange)
 }
 
+/// What to do with a request. Without an `exchange` nothing reads the answer, so it can go to Discord as it arrives.
 pub enum Decision {
     Block,
     Respond(HttpResponse),
@@ -168,7 +167,7 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
         changed |= decision.changed;
     }
 
-    crate::lua::host::http::forget_login_elsewhere(&mut request, &sent_to);
+    http::forget_login_elsewhere(&mut request, &sent_to);
     let forwarded = changed.then(|| request.clone());
     let mark_staff = flags & MARK_STAFF != 0;
 
@@ -178,11 +177,13 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
         0
     };
 
-    let exchange = (mark_staff || intercepted || inspected != 0).then(|| {
+    let reads_response = intercepted && http::reads_response(&request);
+
+    let exchange = (mark_staff || reads_response || inspected != 0).then(|| {
         remember(Pending {
             request,
             mark_staff,
-            intercepted,
+            reads_response,
             inspected,
         })
     });
@@ -190,19 +191,6 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
     Decision::Forward {
         request: forwarded,
         exchange,
-    }
-}
-
-pub fn begin(request: &str, stages: u32) -> Value {
-    let parsed: Value = serde_json::from_str(request).unwrap_or(Value::Null);
-
-    match begin_request(network::request_of(&parsed), stages) {
-        Decision::Block => json!({ "block": true }),
-        Decision::Respond(response) => json!({ "respond": network::response_json(&response) }),
-        Decision::Forward { request, exchange } => json!({
-            "request": request.as_ref().map(network::request_json),
-            "exchange": exchange,
-        }),
     }
 }
 
@@ -219,7 +207,7 @@ pub fn finish_response(exchange: u64, mut response: HttpResponse) -> Option<Http
         changed = true;
     }
 
-    if pending.intercepted && super::intercept_http_response(&pending.request, &mut response) {
+    if pending.reads_response && super::intercept_http_response(&pending.request, &mut response) {
         without_headers(&mut response.headers, &STALE_RESPONSE_HEADERS);
         changed = true;
     }
@@ -227,12 +215,6 @@ pub fn finish_response(exchange: u64, mut response: HttpResponse) -> Option<Http
     super::inspector::finish(pending.inspected, &response);
 
     changed.then_some(response)
-}
-
-pub fn finish(exchange: u64, response: &str) -> Option<Value> {
-    let response = network::response_of(&serde_json::from_str(response).unwrap_or(Value::Null));
-
-    finish_response(exchange, response).map(|response| network::response_json(&response))
 }
 
 pub fn abandon(exchange: u64) {
@@ -247,9 +229,9 @@ mod tests {
     fn pending_exchanges_stay_bounded() {
         for _ in 0..PENDING_CAPACITY + 10 {
             remember(Pending {
-                request: network::request_of(&Value::Null),
+                request: HttpRequest::default(),
                 mark_staff: false,
-                intercepted: false,
+                reads_response: false,
                 inspected: 0,
             });
         }
@@ -259,7 +241,7 @@ mod tests {
 
     #[test]
     fn unknown_exchanges_finish_unchanged() {
-        assert!(finish(u64::MAX, "{}").is_none());
+        assert!(finish_response(u64::MAX, HttpResponse::default()).is_none());
     }
 
     #[test]

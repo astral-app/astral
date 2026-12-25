@@ -6,8 +6,8 @@ use std::ffi::CString;
 use crate::settings::model::{Card, Page};
 
 use crate::wire::pages::{
-    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec,
-    AstralTileSpec, AstralToolButtonSpec, AstralToolbarSpec,
+    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralPictureSpec, AstralRowSpec,
+    AstralSectionSpec, AstralTileSpec, AstralToolButtonSpec, AstralToolbarSpec,
 };
 
 #[optimize(size)]
@@ -174,6 +174,7 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
             tag: keep(optional_text(&card.tag)),
             tag_variant: tag_variant(&card.tag_variant),
             badge: keep(optional_text(&card.badge)),
+            opens: flag(card.opens),
         }
     };
 
@@ -188,6 +189,17 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
             icon: keep(any_text(&tile.icon)),
         })
         .filter(|tile| !tile.key.is_null())
+        .collect();
+    let pictures: Vec<AstralPictureSpec> = model
+        .pictures
+        .iter()
+        .map(|picture| AstralPictureSpec {
+            source: keep(optional_text(&picture.source)),
+            title: keep(optional_text(&picture.title)),
+            color: picture.color,
+            width: picture.width,
+            height: picture.height,
+        })
         .collect();
     let hero = model.hero.as_ref();
     let hero_title = keep(hero.and_then(|hero| any_text(&hero.title)));
@@ -242,6 +254,8 @@ pub fn with_spec(model: &Page, body: impl FnOnce(&AstralPageSpec)) {
         header: header
             .as_ref()
             .map_or(core::ptr::null(), |header| header as *const AstralCardSpec),
+        pictures: pictures.as_ptr(),
+        picture_count: pictures.len(),
     };
 
     body(&spec);

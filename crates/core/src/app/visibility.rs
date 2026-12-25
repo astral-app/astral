@@ -12,8 +12,10 @@ pub fn visible() -> bool {
 
 pub fn set(visible: bool) {
     VISIBLE.store(visible, Ordering::Release);
+    crate::wire::loops::set_hidden(!visible);
 
     if visible {
+        super::host::wake_tweens();
         run_waiting();
     }
 }

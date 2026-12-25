@@ -6,7 +6,7 @@ use crate::message::{
 };
 
 use crate::node::{Node, node};
-use crate::snapshot::{Message, Picture};
+use crate::snapshot::{MediaItem, Message, Picture};
 use crate::text::{Writing, label};
 use crate::viewer::OPEN;
 
@@ -14,9 +14,6 @@ pub const SPOILER: &str = "media.spoiler:";
 const GAP: f64 = 4.0;
 const INNER_RADIUS: f64 = 2.0;
 const IN_A_ROW: usize = 3;
-const THIRD: f64 = (MEDIA_WIDTH - 2.0 * GAP) / 3.0;
-const HALF: f64 = (MEDIA_WIDTH - GAP) / 2.0;
-const TALL: f64 = 2.0 * THIRD + GAP;
 const BLUR: f64 = 24.0;
 const BIG_PLAY: f64 = 64.0;
 const SMALL_PLAY: f64 = 40.0;
@@ -29,21 +26,42 @@ struct Shown<'a> {
     is_covered: bool,
 }
 
+/// How wide a gallery is, and with it each of its tiles.
+#[derive(Clone, Copy)]
+struct Grid {
+    width: f64,
+}
+
+impl Grid {
+    fn half(self) -> f64 {
+        (self.width - GAP) / 2.0
+    }
+
+    fn third(self) -> f64 {
+        (self.width - 2.0 * GAP) / 3.0
+    }
+
+    fn tall(self) -> f64 {
+        2.0 * self.third() + GAP
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Tile {
     width: f64,
     height: f64,
 }
 
-fn all_shown<'a>(message: &'a Message, writing: &Writing) -> Vec<Shown<'a>> {
-    let images = message.images.iter().map(|picture| (picture, false));
-    let videos = message.videos.iter().map(|picture| (picture, true));
-
-    images
-        .chain(videos)
+fn all_shown<'a>(
+    message: &str,
+    first: usize,
+    items: impl Iterator<Item = (&'a Picture, bool)>,
+    writing: &Writing,
+) -> Vec<Shown<'a>> {
+    items
         .enumerate()
         .map(|(place, (picture, is_video))| {
-            let key = format!("{}:{place}", message.id);
+            let key = format!("{message}:{}", first + place);
 
             Shown {
                 is_covered: picture.spoiler && !writing.revealed.contains(&key),
@@ -70,7 +88,7 @@ fn covering(picture: &Picture, tile: Tile) -> Tile {
     }
 }
 
-fn spoiler_cover() -> Node {
+pub fn spoiler_cover() -> Node {
     node("view")
         .set("direction", "row")
         .set("absolute", true)
@@ -121,8 +139,8 @@ fn framed_picture(shown: &Shown<'_>, tile: Tile, source: Tile, radius: f64, play
         .maybe((shown.picture.described && !shown.is_video).then(alt_badge))
 }
 
-fn alone(shown: &Shown<'_>) -> Node {
-    let (width, height) = fitted(shown.picture, MEDIA_WIDTH, IMAGE_HEIGHT);
+fn alone(shown: &Shown<'_>, grid: Grid) -> Node {
+    let (width, height) = fitted(shown.picture, grid.width, IMAGE_HEIGHT);
     let tile = Tile { width, height };
 
     framed_picture(shown, tile, tile, IMAGE_RADIUS, BIG_PLAY)
@@ -152,41 +170,44 @@ fn even_row(shown: &[Shown<'_>], width: f64, height: f64) -> Node {
     row(shown.iter().map(|one| tiled(one, width, height)))
 }
 
-fn lead_row(shown: &[Shown<'_>]) -> Node {
+fn lead_row(shown: &[Shown<'_>], grid: Grid) -> Node {
     if shown.len() == 1 {
-        even_row(shown, MEDIA_WIDTH, TALL)
+        even_row(shown, grid.width, grid.tall())
     } else {
-        even_row(shown, HALF, TALL)
+        even_row(shown, grid.half(), grid.tall())
     }
 }
 
-fn beside_two(shown: &[Shown<'_>]) -> Node {
+fn beside_two(shown: &[Shown<'_>], grid: Grid) -> Node {
+    let (tall, third) = (grid.tall(), grid.third());
     let side = node("view")
         .set("direction", "column")
         .set("gap", GAP)
         .set("align", "start")
-        .all(shown[1..].iter().map(|one| tiled(one, THIRD, THIRD)));
+        .all(shown[1..].iter().map(|one| tiled(one, third, third)));
 
-    row([tiled(&shown[0], TALL, TALL), side])
+    row([tiled(&shown[0], tall, tall), side])
 }
 
-fn grid(shown: &[Shown<'_>]) -> Vec<Node> {
+fn rows(shown: &[Shown<'_>], grid: Grid) -> Vec<Node> {
+    let third = grid.third();
+
     match shown.len() {
-        2 => vec![lead_row(shown)],
-        3 => vec![beside_two(shown)],
+        2 => vec![lead_row(shown, grid)],
+        3 => vec![beside_two(shown, grid)],
         4 => shown
             .chunks(2)
-            .map(|pair| even_row(pair, HALF, THIRD))
+            .map(|pair| even_row(pair, grid.half(), third))
             .collect(),
         count => {
             let (lead, rest) = shown.split_at(count % IN_A_ROW);
 
             (!lead.is_empty())
-                .then(|| lead_row(lead))
+                .then(|| lead_row(lead, grid))
                 .into_iter()
                 .chain(
                     rest.chunks(IN_A_ROW)
-                        .map(|three| even_row(three, THIRD, THIRD)),
+                        .map(|three| even_row(three, third, third)),
                 )
                 .collect()
         }
@@ -194,20 +215,42 @@ fn grid(shown: &[Shown<'_>]) -> Vec<Node> {
 }
 
 pub fn gallery(message: &Message, writing: &Writing) -> Option<Node> {
-    let shown = all_shown(message, writing);
+    let images = message.images.iter().map(|picture| (picture, false));
+    let videos = message.videos.iter().map(|picture| (picture, true));
 
-    match shown.as_slice() {
+    arranged(
+        &all_shown(&message.id, 0, images.chain(videos), writing),
+        Grid { width: MEDIA_WIDTH },
+    )
+}
+
+/// A gallery a bot put into its message, whose first picture is the message's `first`.
+pub fn of_items(
+    message: &str,
+    first: usize,
+    items: &[MediaItem],
+    width: f64,
+    writing: &Writing,
+) -> Node {
+    let items = items.iter().map(|item| (&item.picture, item.is_video));
+
+    arranged(&all_shown(message, first, items, writing), Grid { width })
+        .unwrap_or_else(|| node("view"))
+}
+
+fn arranged(shown: &[Shown<'_>], grid: Grid) -> Option<Node> {
+    match shown {
         [] => None,
-        [only] => Some(alone(only)),
+        [only] => Some(alone(only, grid)),
         several => Some(
             node("view")
                 .set("direction", "column")
                 .set("gap", GAP)
                 .set("align", "start")
-                .set("width", MEDIA_WIDTH)
+                .set("width", grid.width)
                 .set("radius", IMAGE_RADIUS)
                 .set("clip", true)
-                .all(grid(several)),
+                .all(rows(several, grid)),
         ),
     }
 }

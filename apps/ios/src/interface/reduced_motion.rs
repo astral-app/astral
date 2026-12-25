@@ -10,6 +10,10 @@ const STATUS_NOTIFICATIONS: [&CStr; 2] = [
     c"UIAccessibilityPrefersCrossFadeTransitionsStatusDidChangeNotification",
 ];
 
+unsafe extern "C" {
+    fn UIAccessibilityIsReduceMotionEnabled() -> bool;
+}
+
 fn notification_name(name: &CStr) -> Option<*mut AnyObject> {
     let address = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) };
 
@@ -20,6 +24,7 @@ fn post_status_changes() {
     let Some(center_class) = AnyClass::get(c"NSNotificationCenter") else {
         return;
     };
+
     let center: *mut AnyObject = unsafe { msg_send![center_class, defaultCenter] };
     let sender: *mut AnyObject = core::ptr::null_mut();
 
@@ -45,6 +50,7 @@ fn apply(reduce: bool) {
     let Some(overrides_class) = AnyClass::get(c"AccessibilitySupportOverrides") else {
         return;
     };
+
     let overrides: *mut AnyObject = unsafe { msg_send![overrides_class, shared] };
 
     if overrides.is_null() {
@@ -58,6 +64,10 @@ fn apply(reduce: bool) {
 
 fn transitions_changed(off: bool) {
     DispatchQueue::main().exec_async(move || apply(off));
+}
+
+pub fn read() {
+    astral_core::app::set_reduced_motion(unsafe { UIAccessibilityIsReduceMotionEnabled() });
 }
 
 pub fn astral_install_reduced_motion() {

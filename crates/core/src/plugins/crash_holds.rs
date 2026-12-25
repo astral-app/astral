@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use crate::settings::pages::{store_value, stored_value};
 
 const SETTING: &str = "crash-held";
+const SUSPECT: &str = "crash-suspect";
 
 pub fn held(stored: Option<&Value>) -> Vec<String> {
     stored
@@ -47,4 +48,26 @@ pub fn release(identifier: &str) -> bool {
     };
     store_value(SETTING, json!(remaining));
     true
+}
+
+pub fn is_suspect(stored: Option<&Value>, identifier: &str) -> bool {
+    stored.and_then(Value::as_str) == Some(identifier)
+}
+
+/// Whether an addon was running at the end of two sessions in a row. Closing the app can end one session like that.
+pub fn suspected_again(identifier: &str) -> bool {
+    if is_suspect(stored_value(SUSPECT).as_ref(), identifier) {
+        clear_suspect();
+        return true;
+    }
+
+    store_value(SUSPECT, json!(identifier));
+    crate::settings::store::flush();
+    false
+}
+
+pub fn clear_suspect() {
+    if stored_value(SUSPECT).is_some_and(|suspect| suspect != json!("")) {
+        store_value(SUSPECT, json!(""));
+    }
 }

@@ -110,6 +110,7 @@ impl Phone {
             discord_version: start.device.discord_version.clone(),
             environment: start.device.environment(),
         });
+        astral_core::wire::loops::draw_in_frames();
         app::mark_visible();
         app::emit_event("app.foreground");
 
@@ -288,7 +289,7 @@ impl Phone {
             effects,
             inbound: self.bridge.take_inbound(),
             injected: self.bridge.take_injected(),
-            next_ms: if moving { Some(0.0) } else { next_due_ms() },
+            next_ms: soonest(app::tween_wait(now_ms), next_due_ms()),
         }
     }
 
@@ -359,6 +360,10 @@ fn generated_images() -> impl Iterator<Item = Value> {
                 "png": astral_core::support::base64::encode_base64(&png),
             })
         })
+}
+
+fn soonest(first: Option<f64>, second: Option<f64>) -> Option<f64> {
+    first.into_iter().chain(second).reduce(f64::min)
 }
 
 #[cfg(target_os = "wasi")]

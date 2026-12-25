@@ -44,6 +44,7 @@ fn directory(lua: &Lua) -> String {
 }
 
 use crate::host::Platform;
+use crate::host::calendar::{Civil, Zone};
 use crate::host::graphemes;
 use crate::host::permission_prompt::{self, Decision};
 
@@ -319,46 +320,12 @@ pub fn time_now(lua: &mut Lua) -> Outcome {
 }
 
 pub fn gateway_timestamp(milliseconds: i64) -> String {
-    let seconds = milliseconds / 1000;
-    let (days, rest) = (seconds / 86400, seconds % 86400);
-    let z = days + 719_468;
-    let era = z / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let at = Civil::at(milliseconds);
 
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}000+00:00",
-        rest / 3600,
-        rest % 3600 / 60,
-        rest % 60,
-        milliseconds % 1000
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}000+00:00",
+        at.year, at.month, at.day, at.hour, at.minute, at.second, at.millisecond
     )
-}
-
-fn local_minutes(milliseconds: i64) -> Option<String> {
-    let seconds = (milliseconds / 1000) as libc::time_t;
-    let mut parts: libc::tm = unsafe { core::mem::zeroed() };
-    let mut buffer = [0u8; 32];
-
-    if unsafe { libc::localtime_r(&seconds, &mut parts) }.is_null() {
-        return None;
-    }
-
-    let written = unsafe {
-        libc::strftime(
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-            c"%Y-%m-%d %H:%M".as_ptr(),
-            &parts,
-        )
-    };
-
-    (written > 0).then(|| String::from_utf8_lossy(&buffer[..written]).into_owned())
 }
 
 pub fn time_iso(lua: &mut Lua) -> Outcome {
@@ -368,19 +335,18 @@ pub fn time_iso(lua: &mut Lua) -> Outcome {
         epoch_ms()
     };
 
-    if lua.table_flag(2, "local_time") {
-        let Some(text) = local_minutes(milliseconds) else {
-            return Ok(0);
-        };
+    let (zone, suffix) = if lua.table_flag(2, "local_time") {
+        (Zone::Local, "")
+    } else {
+        (Zone::Utc, " UTC")
+    };
 
-        lua.push_str(&text);
-        return Ok(1);
-    }
+    let at = zone.civil(milliseconds);
 
-    let mut iso: String = gateway_timestamp(milliseconds).chars().take(16).collect();
-    iso.replace_range(10..11, " ");
-    iso.push_str(" UTC");
-    lua.push_str(&iso);
+    lua.push_str(&format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}{suffix}",
+        at.year, at.month, at.day, at.hour, at.minute
+    ));
 
     Ok(1)
 }

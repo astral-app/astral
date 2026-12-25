@@ -1,6 +1,8 @@
-signature = "8ggtR+xGGVGjFFlcgIGBGfOFd2UFuJxC1D/Hn32Diwc9ujWTOSMCY/z0T0lLmy/bzNmXyB/nlMvdWAFXJN8DAA=="
+signature = "0SdAF/Z9h1SnBjPKr9jA6jETTzpA2qf57FAWUkTBtcIjZn4A81dY7FG7yyt2GKT+2iBfXmswu0+CVLDeSdJ/AQ=="
 
 [files]
-"main.lua" = "38b05e1c465b12d621249bee20df1c6dfb864383e2bfa6a0afb189866c433fd0"
-"main.luac" = "f0064afe609451e3c080f24dbaa2668e784b52a8f8a76686e637b90ac988310d"
-"manifest.toml" = "3f814db8d1537d62eb200b7a6ff2b3a7c3adff018ee0836acf29dc2e133b2abb"
+"main.lua" = "b67337363e7ec0d015998512d90801c86f279c64fe7e20dac8ec0746001fe7af"
+"main.luac" = "9e4c91f540b8b4e71b1868dfeff29171e4d7502d33e3cacea196950591a44315"
+"manifest.toml" = "3a490c44c6afa579a77ec18b21e01688d58d7370c35141538ef555b6077ba675"
+"rules.lua" = "204de001e32b869a19d66059f497d873aa596a82b191b9c249b92e61aae03e08"
+"rules.luac" = "d727c8404f2b2b30916185c16e1526dbffd43280611a188cba198749fde85dfc"

@@ -5,7 +5,40 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 const RELOAD_INTERVAL: Duration = Duration::from_secs(1);
-const FAMILY_PREFIX: &str = "ggsans-";
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Family {
+    Text,
+    Code,
+    Heading,
+}
+
+const FAMILIES: [(&str, Family); 5] = [
+    ("ggsans-", Family::Text),
+    ("ggmono-", Family::Code),
+    ("sourcecodepro-", Family::Code),
+    ("abcgintonord-", Family::Heading),
+    ("abcgintodiscordnord-", Family::Heading),
+];
+
+/// Every face a pack can bring, by its key under `[faces]`.
+pub const FACES: [&str; 15] = [
+    "normal",
+    "medium",
+    "semibold",
+    "bold",
+    "extrabold",
+    "normal_italic",
+    "medium_italic",
+    "semibold_italic",
+    "bold_italic",
+    "extrabold_italic",
+    "code",
+    "code_semibold",
+    "code_bold",
+    "heading",
+    "heading_italic",
+];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Face {
@@ -55,6 +88,7 @@ static LOADED: Mutex<Loaded> = Mutex::new(Loaded::nothing());
 
 pub fn weight_of(style: &str) -> (&'static str, u16) {
     match style.trim_end_matches("Italic") {
+        "Black" => ("black", 900),
         "ExtraBold" => ("extrabold", 800),
         "Bold" => ("bold", 700),
         "Semibold" => ("semibold", 600),
@@ -63,11 +97,32 @@ pub fn weight_of(style: &str) -> (&'static str, u16) {
     }
 }
 
-pub fn requested_style(requested: &str) -> Option<&str> {
+/// The family and style of one of Discord's fonts, from its iOS name or its Android asset path.
+pub fn requested_font(requested: &str) -> Option<(Family, &str)> {
     let name = requested.rsplit('/').next().unwrap_or(requested);
     let name = name.split_once('.').map_or(name, |(stem, _)| stem);
 
-    name.strip_prefix(FAMILY_PREFIX)
+    FAMILIES.iter().find_map(|(prefix, family)| {
+        name.get(..prefix.len())
+            .filter(|start| start.eq_ignore_ascii_case(prefix))
+            .map(|_| (*family, &name[prefix.len()..]))
+    })
+}
+
+/// The faces that can stand in for a style, the closest first. Text faces never replace code or headings.
+fn candidates(family: Family, weight: &str, italic: bool) -> Vec<String> {
+    match (family, italic) {
+        (Family::Text, true) => vec![
+            format!("{weight}_italic"),
+            weight.to_owned(),
+            "normal_italic".to_owned(),
+            "normal".to_owned(),
+        ],
+        (Family::Text, false) => vec![weight.to_owned(), "normal".to_owned()],
+        (Family::Code, _) => vec![format!("code_{weight}"), "code".to_owned()],
+        (Family::Heading, true) => vec!["heading_italic".to_owned(), "heading".to_owned()],
+        (Family::Heading, false) => vec!["heading".to_owned()],
+    }
 }
 
 #[cfg(feature = "graphics")]
@@ -129,19 +184,23 @@ fn current_faces(spec: impl FnOnce() -> String) -> BTreeMap<String, Face> {
 }
 
 pub fn pick(faces: &BTreeMap<String, Face>, requested: &str) -> Option<Replacement> {
-    let style = requested_style(requested)?;
+    let (family, style) = requested_font(requested)?;
     let (weight, value) = weight_of(style);
-    let face = faces.get(weight).or_else(|| faces.get("normal"))?.clone();
+    let italic = style.ends_with("Italic");
+    let face = candidates(family, weight, italic)
+        .iter()
+        .find_map(|name| faces.get(name))?
+        .clone();
 
     Some(Replacement {
         face,
         weight: value,
-        italic: style.ends_with("Italic"),
+        italic,
     })
 }
 
 pub fn replacement(requested: &str) -> Option<Replacement> {
-    requested_style(requested)?;
+    requested_font(requested)?;
 
     pick(&current_faces(super::font_faces), requested)
 }

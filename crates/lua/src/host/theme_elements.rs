@@ -1,14 +1,16 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{PoisonError, RwLock};
 
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use crate::wire::abi::{
     AstralNodePatch, PATCH_BACKGROUND, PATCH_BORDER, PATCH_HIDDEN, PATCH_MARGIN, PATCH_OPACITY,
-    PATCH_PADDING, PATCH_RADIUS, PATCH_TEXT_COLOR, PATCH_TEXT_SCALE,
+    PATCH_PADDING, PATCH_PROPS, PATCH_RADIUS, PATCH_TEXT_COLOR, PATCH_TEXT_SCALE,
 };
 
 pub const THEME_OWNER: &str = "theme";
-const MAX_RULES: usize = 64;
+const MAX_RULES: usize = 65;
+const GLASS_BLUR: &str = "ultraThin";
 const WITHIN_PREFIX: &str = "within:";
 const WITHIN_SEPARATOR: char = '\u{1d}';
 
@@ -37,6 +39,7 @@ impl ElementRule {
     }
 }
 
+static GLASS_ALLOWED: AtomicBool = AtomicBool::new(false);
 static RULES: RwLock<Vec<ElementRule>> = RwLock::new(Vec::new());
 
 fn color(rule: &Value, key: &str) -> Option<u32> {
@@ -74,10 +77,29 @@ fn edges(rule: &Value, key: &str) -> Option<[f32; 4]> {
     <[f32; 4]>::try_from(list).ok()
 }
 
+/// Lets rules with `glass` blur what is behind their element, on phones that draw real glass.
+pub fn allow_glass(allowed: bool) {
+    GLASS_ALLOWED.store(allowed, Ordering::Release);
+}
+
+fn glass_props(tint: u32) -> Map<String, Value> {
+    let mut props = Map::new();
+    props.insert("background".into(), json!(0));
+    props.insert(
+        "blur".into(),
+        json!({ "style": GLASS_BLUR, "theme": "default", "amount": 1.0, "tint": tint }),
+    );
+    props
+}
+
 fn styled(rule: &Value) -> Styled {
     let mut patch = AstralNodePatch::default();
 
-    if let Some(background) = color(rule, "background") {
+    if flag(rule, "glass") && GLASS_ALLOWED.load(Ordering::Acquire) {
+        let tint = color(rule, "background").unwrap_or(0);
+        super::patch_props::add(&mut patch, &glass_props(tint));
+        patch.fields |= PATCH_PROPS;
+    } else if let Some(background) = color(rule, "background") {
         patch.background = background;
         patch.fields |= PATCH_BACKGROUND;
     }
@@ -229,6 +251,10 @@ fn merge(into: &mut AstralNodePatch, from: &AstralNodePatch) {
 
     if copy(PATCH_MARGIN) {
         into.margin = from.margin;
+    }
+
+    if let Some(props) = &from.props {
+        super::patch_props::add(into, props);
     }
 
     into.fields |= fields;

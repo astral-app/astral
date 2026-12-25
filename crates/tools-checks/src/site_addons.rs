@@ -11,6 +11,7 @@ const GITHUB: &str = "https://github.com/astral-app/astral";
 const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/";
 const FETCHED_ON_USE: [&str; 2] = ["emoji", "animated"];
 const RECENT_RELEASES: usize = 12;
+const LISTED_RELEASES: usize = 5;
 const ICON_PREVIEWS: usize = 60;
 const EMOJI_SAMPLES: usize = 45;
 pub const ASSET_PREFIX: &str = "asset:";
@@ -743,7 +744,151 @@ pub fn addons() -> Value {
         .collect()
 }
 
+/// The address a file of an addon has once `astral stage --catalog` published it.
+fn published(source: &str, folder: &Path, base: &str) -> Option<String> {
+    let Some(path) = source.strip_prefix(ASSET_PREFIX) else {
+        return Some(source.to_owned());
+    };
+
+    let inside = Path::new(path).strip_prefix(folder).ok()?;
+    Some(format!("{PUBLISHED_CATALOG}{base}{}", inside.display()))
+}
+
+fn samples(found: &Value, folder: &Path, base: &str) -> Vec<Value> {
+    found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|sample| {
+            let source = sample.as_str().or_else(|| text(sample, "src"))?;
+            Some(json!({
+                "name": text(sample, "name").unwrap_or_default(),
+                "source": published(source, folder, base)?,
+            }))
+        })
+        .collect()
+}
+
+fn phone_release(release: &Value) -> Value {
+    let changes: Vec<&str> = release["changes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|change| text(change, "text"))
+        .collect();
+    let date = text(release, "date").unwrap_or_default();
+
+    json!({
+        "version": release["version"],
+        "date": date.split('T').next(),
+        "changes": changes,
+    })
+}
+
+fn theme_colors(theme: &Value) -> Vec<&str> {
+    let mut colors: Vec<&str> = Vec::new();
+    let all = std::iter::once(&theme["accent"])
+        .chain(theme["gradient"].as_array().into_iter().flatten())
+        .chain(theme["swatches"].as_array().into_iter().flatten());
+
+    for color in all.filter_map(Value::as_str) {
+        if !colors.contains(&color) {
+            colors.push(color);
+        }
+    }
+
+    colors
+}
+
+/// What the phone shows on an addon's page before it is installed, next to the signed catalog's fields.
+pub fn listing(
+    addon: &Value,
+    folder: &Path,
+    base: &str,
+    about: &str,
+    pictures: &[String],
+) -> Value {
+    let releases: Vec<Value> = addon["releases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(LISTED_RELEASES)
+        .map(phone_release)
+        .collect();
+    let options: Vec<&str> = addon["settings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|setting| text(setting, "title"))
+        .collect();
+    let mut shown = samples(&addon["iconPack"]["icons"], folder, base);
+    shown.extend(samples(&addon["emojiPack"]["samples"], folder, base));
+
+    json!({
+        "about": about.trim(),
+        "pictures": pictures,
+        "options": options,
+        "releases": releases,
+        "samples": shown,
+        "sounds": samples(&addon["soundPack"]["sounds"], folder, base),
+        "colors": theme_colors(&addon["theme"]),
+    })
+}
+
+fn copy_pictures(source: &Path, target: &Path, address: &str) -> Result<Vec<String>, String> {
+    let mut pictures = Vec::new();
+
+    for name in sorted_names(source)
+        .iter()
+        .filter(|name| name.ends_with(".webp"))
+    {
+        astral_tools_build::files::copy(&source.join(name), &target.join(name))?;
+        pictures.push(format!("{address}/{name}"));
+    }
+
+    Ok(pictures)
+}
+
+fn write_listings(target: &Path) -> Result<(), String> {
+    let catalog = catalog();
+    let permission_strings = json!({});
+
+    for (section, kind) in SECTIONS {
+        for entry in entries(&catalog, section) {
+            let id = text(entry, "id").unwrap_or_default();
+            let own = packages().join("catalog").join("pages").join(kind).join(id);
+            let pictures = copy_pictures(
+                &own,
+                &target.join(kind).join(id),
+                &format!("{PUBLISHED_CATALOG}pages/{kind}/{id}"),
+            )?;
+            let about = std::fs::read_to_string(own.join("about.txt")).unwrap_or_default();
+            let page = listing(
+                &addon(kind, section, entry, &permission_strings),
+                &folder_of(kind, entry),
+                text(entry, "base").unwrap_or_default(),
+                &about,
+                &pictures,
+            );
+            let file = target.join(kind).join(format!("{id}.json"));
+            let folder = target.join(kind);
+            std::fs::create_dir_all(&folder)
+                .map_err(|error| format!("{}: {error}", folder.display()))?;
+            std::fs::write(&file, page.to_string())
+                .map_err(|error| format!("{}: {error}", file.display()))?;
+        }
+    }
+
+    Ok(())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
+    if let [command, target] = arguments
+        && command == "listings"
+    {
+        return write_listings(Path::new(target));
+    }
+
     let output = match arguments.first().map(String::as_str) {
         Some("addons") => addons(),
         Some("remixes") => remixes(),
@@ -753,7 +898,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some("studio-manifest") => crate::site_studio::manifest(),
         _ => {
             return Err(
-                "usage: site addons | remixes | plugin-count | release | sideload-tools | studio-manifest"
+                "usage: site addons | listings <directory> | remixes | plugin-count | release | sideload-tools | studio-manifest"
                     .into(),
             );
         }
@@ -883,5 +1028,34 @@ mod tests {
         assert_eq!(names, ["parts", "theme", "fontPack", "soundPack"]);
         assert_eq!(details[0].1, json!(["theme", "font-pack", "sound-pack"]));
         assert!(all_details("plugin", &folder, "").is_empty());
+    }
+
+    #[test]
+    fn a_listing_points_at_published_files_and_keeps_plain_changes() {
+        let addon = json!({
+            "releases": [{ "version": "1.1", "date": "2026-12-01T10:00:00Z", "changes": [{ "type": "added", "text": "More sounds" }] }],
+            "settings": [{ "type": "switch", "title": "Loud" }],
+            "soundPack": { "sounds": [{ "name": "ping", "src": "asset:/repo/packs/chimes/sounds/ping.m4a" }] },
+            "theme": { "accent": "#111111", "swatches": ["#111111", "#222222"] },
+        });
+        let page = listing(
+            &addon,
+            Path::new("/repo/packs/chimes"),
+            "sound-packs/chimes/",
+            "Soft chimes.\n",
+            &[],
+        );
+
+        assert_eq!(page["about"], json!("Soft chimes."));
+        assert_eq!(page["options"], json!(["Loud"]));
+        assert_eq!(page["colors"], json!(["#111111", "#222222"]));
+        assert_eq!(
+            page["sounds"],
+            json!([{ "name": "ping", "source": "https://astral.llc/catalog/sound-packs/chimes/sounds/ping.m4a" }])
+        );
+        assert_eq!(
+            page["releases"],
+            json!([{ "version": "1.1", "date": "2026-12-01", "changes": ["More sounds"] }])
+        );
     }
 }
