@@ -246,7 +246,7 @@ local fn voice_allowed(channel)
 	end
 	local me = astral.discord.me()
 	local granted = me and astral.discord.permissions(guild, me, channel)
-	return granted != nil and astral.permissions.any(granted, astral.Permission.ADMINISTRATOR, SEND_VOICE_MESSAGES)
+	return granted != nil and (granted & (astral.Permission.ADMINISTRATOR | SEND_VOICE_MESSAGES)) != 0
 end
 
 local fn remember_sizes(asked, given)
