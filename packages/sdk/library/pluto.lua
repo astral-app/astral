@@ -22,7 +22,7 @@ function compareversions(left, right) end
 function callonce(callback) end
 
 ---Describes any value as text for a log, with the contents of tables and the length of texts.
----@param value any
+---@param value? any
 ---@return string
 function dumpvar(value) end
 
@@ -37,7 +37,7 @@ function error(message, level) end
 function exportvar(value) end
 
 ---Returns the metatable of `value`, or its `__metatable` field when that is set.
----@param value any
+---@param value? any
 ---@return table|nil
 function getmetatable(value) end
 
@@ -95,7 +95,7 @@ function rawequal(left, right) end
 
 ---Reads a field without calling `__index`.
 ---@param values table
----@param key any
+---@param key? any
 ---@return any
 function rawget(values, key) end
 
@@ -108,7 +108,7 @@ function rawlen(value) end
 ---@generic T
 ---@param values T
 ---@param key any
----@param value any
+---@param value? any
 ---@return T
 function rawset(values, key, value) end
 
@@ -508,7 +508,7 @@ function table.concat(list, separator, first, last) end
 ---Returns the key under which `value` is in the table, or nil.
 ---@generic K, V
 ---@param values table<K, V>
----@param value V
+---@param value? V
 ---@return K|nil
 function table.contains(values, value) end
 
@@ -654,7 +654,7 @@ function table.modget(list, index) end
 ---Writes an item of a list with a position that starts over after the end.
 ---@param list table
 ---@param index integer
----@param value any
+---@param value? any
 function table.modset(list, index, value) end
 
 ---Copies the items `first` to `last` of a list to position `target` on, in the same list or in `destination`, which it returns.
@@ -859,7 +859,7 @@ function math.frexp(number) end
 function math.hypot(x, y) end
 
 ---Whether a value is the result of a calculation without an answer, such as `0/0`.
----@param value any
+---@param value? any
 ---@return boolean
 function math.isnan(value) end
 
@@ -955,7 +955,7 @@ function math.sqrt(number) end
 function math.tan(angle) end
 
 ---Turns `3.0` or `"3"` into the whole number 3. Returns nil for a value that isn't whole.
----@param value any
+---@param value? any
 ---@return integer|nil
 function math.tointeger(value) end
 
