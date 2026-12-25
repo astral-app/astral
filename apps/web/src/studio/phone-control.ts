@@ -1461,6 +1461,9 @@ export class PhoneControl {
 			case 'theme':
 				this.#themeChosen?.(text('theme'));
 				break;
+			case 'dismissNotifications':
+				this.notifications.dismiss(effect.spec);
+				break;
 			case 'notification':
 				this.notifications.schedule(
 					text('title'),

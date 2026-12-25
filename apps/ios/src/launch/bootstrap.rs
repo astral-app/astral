@@ -543,6 +543,7 @@ extern "C" fn bootstrap() {
         observe_lifecycle();
 
         if is_active() {
+            app::visibility::set(true);
             check_readiness();
         }
     });

@@ -1,12 +1,13 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use astral_core::app::notices::Dismissal;
 use astral_core::app::scheduled_notifications::{Schedule, Scheduled};
 use astral_core::app::state;
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
-use super::notifications::{FLAG_IMMUTABLE, FLAG_UPDATE_CURRENT, next_id, post, replied};
+use super::notifications::{FLAG_IMMUTABLE, FLAG_UPDATE_CURRENT, post, replied};
 use crate::runtime::bridge::log;
 use crate::{host::content, host::intents, runtime::java};
 
@@ -117,9 +118,33 @@ fn arm_stored(env: &mut Env) -> Result<()> {
     Ok(())
 }
 
-pub fn schedule(env: &mut Env, delay_ms: i64, title: String, payload: String) -> Result<()> {
+pub(super) fn withdraw(env: &mut Env, dismissal: &Dismissal) -> Result<()> {
+    let Some(schedule) = stored() else {
+        return Ok(());
+    };
+
+    let withdrawn = schedule
+        .all()
+        .into_iter()
+        .filter(|notification| notification.taken_by(dismissal));
+
+    for notification in withdrawn {
+        schedule.take(notification.id);
+        disarm(env, notification.id)?;
+    }
+
+    Ok(())
+}
+
+pub fn schedule(
+    env: &mut Env,
+    id: i32,
+    delay_ms: i64,
+    title: String,
+    payload: String,
+) -> Result<()> {
     let notification = Scheduled {
-        id: next_id(),
+        id,
         at_ms: now_ms() + delay_ms,
         title,
         payload,
