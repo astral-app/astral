@@ -30,6 +30,18 @@ const HANDLER: &str = "Lapp/astral/android/NativeHandler;";
 const HOOK: &str = "Lapp/astral/android/NativeHook;";
 const CHAIN: &str = "Lapp/astral/android/NativeChain;";
 
+const LINK_CLASS: &str = "Lapp/astral/android/LinkActivity;";
+const ACTIVITY: &str = "Landroid/app/Activity;";
+const BUNDLE: &str = "Landroid/os/Bundle;";
+const URI: &str = "Landroid/net/Uri;";
+
+pub const LINK_ACTIVITY: &str = "app.astral.android.LinkActivity";
+pub const LINK_SCHEME: &str = "astral";
+const LINK_START: &str = "^astral://";
+const DISCORD_LINK_START: &str = "discord://app/astral/";
+const ACTION_VIEW: &str = "android.intent.action.VIEW";
+const FAILED_LINK: &str = "Failed to open an astral link in Discord";
+
 const DISCORD: &str = "com.discord";
 const LOG_TAG: &str = "astral";
 const LIBRARY_FILE: &str = "/libastral.so";
@@ -911,6 +923,96 @@ fn forwarding_classes() -> Vec<Class> {
     ]
 }
 
+fn link_class() -> Class {
+    let mut built = class(LINK_CLASS, ACTIVITY, &[]);
+    let mut constructor = Assembler::new(1);
+    constructor
+        .invoke(
+            Invoke::Direct,
+            method(ACTIVITY, "<init>", proto("V", &[])),
+            &[0],
+        )
+        .return_void();
+    let (link, find, replacement, intent, action) = (0, 1, 2, 1, 2);
+    let (this, saved) = (3, 4);
+    let mut create = Assembler::new(5);
+    create
+        .invoke(
+            Invoke::Super,
+            method(ACTIVITY, "onCreate", proto("V", &[BUNDLE])),
+            &[this, saved],
+        )
+        .label("open_start")
+        .invoke(
+            Invoke::Virtual,
+            method(ACTIVITY, "getIntent", proto(INTENT, &[])),
+            &[this],
+        )
+        .move_result_object(link)
+        .invoke(
+            Invoke::Virtual,
+            method(INTENT, "getDataString", proto(STRING, &[])),
+            &[link],
+        )
+        .move_result_object(link)
+        .const_string(find, LINK_START)
+        .const_string(replacement, DISCORD_LINK_START)
+        .invoke(
+            Invoke::Virtual,
+            method(STRING, "replaceFirst", proto(STRING, &[STRING, STRING])),
+            &[link, find, replacement],
+        )
+        .move_result_object(link)
+        .invoke(
+            Invoke::Static,
+            method(URI, "parse", proto(URI, &[STRING])),
+            &[link],
+        )
+        .move_result_object(link)
+        .new_instance(intent, INTENT)
+        .const_string(action, ACTION_VIEW)
+        .invoke(
+            Invoke::Direct,
+            method(INTENT, "<init>", proto("V", &[STRING, URI])),
+            &[intent, action, link],
+        )
+        .const_string(action, DISCORD)
+        .invoke(
+            Invoke::Virtual,
+            method(INTENT, "setPackage", proto(INTENT, &[STRING])),
+            &[intent, action],
+        )
+        .invoke(
+            Invoke::Virtual,
+            method(ACTIVITY, "startActivity", proto("V", &[INTENT])),
+            &[this, intent],
+        )
+        .label("open_end")
+        .goto("finish")
+        .label("open_failed")
+        .move_exception(0);
+    log_failure(&mut create, 0, 1, FAILED_LINK);
+    create
+        .label("finish")
+        .invoke(
+            Invoke::Virtual,
+            method(ACTIVITY, "finish", proto("V", &[])),
+            &[this],
+        )
+        .return_void()
+        .catching("open_start", "open_end", "open_failed", None);
+    built.methods = vec![
+        coded(
+            "<init>",
+            proto("V", &[]),
+            PUBLIC | CONSTRUCTOR,
+            &mut constructor,
+        ),
+        coded("onCreate", proto("V", &[BUNDLE]), PROTECTED, &mut create),
+    ];
+    built
+}
+
 pub fn classes(config: &LoaderConfig) -> Result<Vec<Class>, String> {
     let mut all = vec![
         astral_class(),
@@ -919,6 +1021,7 @@ pub fn classes(config: &LoaderConfig) -> Result<Vec<Class>, String> {
         handler_class(),
         hook_class(),
         chain_class(),
+        link_class(),
     ];
     all.extend(forwarding_classes());
     Ok(all)

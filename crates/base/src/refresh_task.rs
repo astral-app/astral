@@ -1,3 +1,5 @@
+use std::path::Path;
+
 pub const IDENTIFIER: &str = "com.hammerandchisel.discord.astral-refresh";
 pub const CONTINUED_IDENTIFIER: &str = "com.hammerandchisel.discord.astral-work.*";
 const SUFFIX: &str = ".astral-refresh";
@@ -46,22 +48,24 @@ pub fn wake_session(task: &RefreshTask, bundle_id: &str, live_container: bool) -
         .then(|| format!("{bundle_id}{WAKE_SUFFIX}"))
 }
 
-pub fn continued(
-    permitted: &[String],
-    bundle_id: &str,
-    live_container: bool,
-    request: u64,
-) -> Option<String> {
-    if live_container {
-        return None;
-    }
-
+pub fn continued(permitted: &[String], bundle_id: &str, request: u64) -> Option<String> {
     permitted
         .iter()
         .find(|identifier| {
             identifier.ends_with(CONTINUED_SUFFIX) && is_under(identifier, bundle_id)
         })
         .map(|identifier| format!("{}{request}", identifier.trim_end_matches('*')))
+}
+
+pub fn app_folder(bundle: &Path) -> &Path {
+    bundle
+        .ancestors()
+        .find(|folder| {
+            folder
+                .extension()
+                .is_some_and(|extension| extension == "app")
+        })
+        .unwrap_or(bundle)
 }
 
 pub fn renamed(identifier: &str, original_app_id: &str, bundle_id: &str) -> Option<String> {
