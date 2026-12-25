@@ -40,7 +40,7 @@ pub const TRACK_CHANNEL: u8 = 4;
 pub const TRACK_TIMESTAMP: u8 = 5;
 
 const TRACK_CAPACITY: usize = 32768;
-const MAX_TAGS: usize = 4;
+pub const MAX_TAGS: usize = 8;
 const MAX_BADGES: usize = 1024;
 const MAX_BADGE_LABEL: usize = 12;
 const BADGE_HEIGHT: f64 = 16.0;
@@ -48,7 +48,7 @@ const BADGE_RADIUS: f64 = 8.0;
 const BADGE_JOINER: &[u8] = " · ".as_bytes();
 const MAX_DECORATED: usize = 4096;
 const MAX_TAGGED_CHILDREN: usize = 64;
-const MERGED_CHILDREN: usize = 68;
+const MERGED_CHILDREN: usize = MAX_TAGGED_CHILDREN + MAX_TAGS;
 const FIRST_TAG_ID: i32 = 0x7b00_0000;
 const TAG_ID_RANGE: i32 = 0x00f0_0000;
 
