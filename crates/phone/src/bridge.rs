@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::device::Device;
 use crate::theme::{DARK, LIGHT};
 
+const PHOTO_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 const ICONS: [&str; 2] = ["AstralIcon", "AstralMidnightIcon"];
 const ON_DEVICE_AI: &str = "on-device AI";
 const SPEECH_RECOGNITION: &str = "speech recognition";
@@ -337,6 +338,9 @@ impl PhoneBridge {
                 "request": request,
                 "extensions": extensions.lines().collect::<Vec<_>>(),
             })),
+            Request::PickPhoto { request, .. } => self.performed(json!({
+                "kind": "pickFile", "request": request, "extensions": PHOTO_EXTENSIONS,
+            })),
             Request::CancelFilePick { request } => {
                 self.effect(json!({ "kind": "cancelFilePick", "request": request }));
                 Reply::Done
@@ -509,6 +513,7 @@ impl PhoneBridge {
                     "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "formats": [],
                 }),
             ),
+            Request::PinShortcut { .. } => Reply::Flag(false),
             Request::SetIntents { .. } | Request::FileSavedMedia { .. } => Reply::Flag(true),
             Request::RefreshEmoji
             | Request::RefreshDecorations

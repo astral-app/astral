@@ -10,6 +10,10 @@ mod discord_strings;
 mod gateway_watchdog;
 mod glass;
 mod history_pages;
+
+#[cfg(feature = "graphics")]
+mod home_icon;
+
 mod hook_points;
 mod http3;
 mod install_progress;

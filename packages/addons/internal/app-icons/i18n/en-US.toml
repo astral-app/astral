@@ -1,3 +1,6 @@
 APP_ICON = "App Icon"
 APP_ICON_SUBTITLE = "Changes the icon on your home screen."
 UNSUPPORTED_SUBTITLE = "This install can't switch icons."
+HOME_ICON = "Add an icon with your own picture"
+HOME_ICON_ANDROID = "Puts a second icon on your home screen that opens Discord."
+HOME_ICON_IOS = "Safari downloads a profile. Install it in the Settings app to get a second icon that opens Discord."

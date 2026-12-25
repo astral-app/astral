@@ -378,6 +378,8 @@ fn answer(request: &Request) -> Reply {
             .as_bool(),
         ),
         Request::SetMotion { rate } => motion::set_motion(rate),
+        Request::PinShortcut { .. } => Reply::Unsupported,
+        Request::PickPhoto { request, max_side } => capture::pick_photo(request, max_side),
         Request::CapturePhoto {
             request,
             front,

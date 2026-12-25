@@ -17,7 +17,7 @@ pub fn is_png(bytes: &[u8]) -> bool {
     bytes.starts_with(&PNG_SIGNATURE)
 }
 
-fn name_of(png: &[u8]) -> String {
+pub fn name_of(png: &[u8]) -> String {
     let mut hasher = DefaultHasher::new();
     png.hash(&mut hasher);
 
