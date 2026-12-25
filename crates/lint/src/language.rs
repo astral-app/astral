@@ -21,10 +21,10 @@ const MATCH_VALUE: Syntax = ("0.23.0", "a match that gives a value");
 const TEMPLATE_FORMAT: Syntax = ("0.23.0", "a format in a text template");
 const TEMPLATE_TABLE: Syntax = ("0.23.0", "'{' inside the braces of a text template");
 
-const SAFE_CHAIN: Syntax = ("0.25.0", "a chain that goes on after '?'");
-const SAFE_ASSIGNMENT: Syntax = ("0.25.0", "an assignment to a field after '?'");
-const SHORT_FIELD: Syntax = ("0.25.0", "a field that ends with '='");
-const GUARD: Syntax = ("0.25.0", "'else' after a local");
+const SAFE_CHAIN: Syntax = ("0.26.0", "a chain that goes on after '?'");
+const SAFE_ASSIGNMENT: Syntax = ("0.26.0", "an assignment to a field after '?'");
+const SHORT_FIELD: Syntax = ("0.26.0", "a field that ends with '='");
+const GUARD: Syntax = ("0.26.0", "'else' after a local");
 
 fn is_safe_step(node: Node) -> bool {
     match node.kind() {
@@ -191,7 +191,7 @@ mod tests {
             ("v = { b= }", "a field that ends with '='"),
             ("local v = f() else return end", "'else' after a local"),
         ] {
-            assert_eq!(newest_syntax(source), Some(("0.25.0", name)), "{source}");
+            assert_eq!(newest_syntax(source), Some(("0.26.0", name)), "{source}");
         }
 
         for (source, name) in [
