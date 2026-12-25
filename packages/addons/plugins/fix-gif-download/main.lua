@@ -250,9 +250,7 @@ local fn decoded(response)
 	return type(payload) == "table" and type(payload.data) == "table" and payload.data or nil
 end
 
-local fn encoded(text)
-	return (text:gsub("[^%w%-_.~]", |character| -> string.format("%%%02X", character:byte())))
-end
+local encoded = url.encode
 
 local fn search_klipy(slug, folder, reply)
 	local query = encoded(slug:gsub("[-_]+", " "))

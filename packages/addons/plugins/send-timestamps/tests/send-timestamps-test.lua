@@ -4,19 +4,13 @@ local HOUR = 3600 * 1000
 local CHRISTMAS_EVE_18_UTC = 1798135200 * 1000
 local NOW = CHRISTMAS_EVE_18_UTC - 2 * HOUR
 
-local SUMMERS = {
-	{ 1774746000, 1792890000 },
-	{ 1806195600, 1824944400 },
-}
-
-local fn berlin_offset(moment)
-	for _, summer in ipairs(SUMMERS) do
-		if moment // 1000 >= summer[1] and moment // 1000 < summer[2] then
-			return 2 * HOUR
-		end
-	end
-	return HOUR
-end
+calendar.set_zone({
+	{ 0, 60 },
+	{ 1774746000 * 1000, 120 },
+	{ 1792890000 * 1000, 60 },
+	{ 1806195600 * 1000, 120 },
+	{ 1824944400 * 1000, 60 },
+})
 
 local transform, command, insert_build, insert_action, picker, sheet_handler
 local inserted, copied, toasts, sheets, refreshed = {}, {}, {}, {}, 0
@@ -47,10 +41,10 @@ astral = {
 	},
 	time = {
 		now_ms = || -> NOW,
-		iso = fn(moment, options)
-			local shown = options?.local_time and moment + berlin_offset(moment) or moment
-			return os.date("!%Y-%m-%d %H:%M", shown // 1000)
-		end,
+		parse = calendar.parse,
+		parts = calendar.parts,
+		from_parts = calendar.from_parts,
+		add = calendar.add,
 	},
 	messages = {
 		transform = fn(func)
@@ -105,9 +99,6 @@ astral = {
 }
 
 local timestamps = require("lib.timestamps")
-local offset = timestamps.offset_ms(NOW)
-assert(offset == HOUR, $"offset {offset}")
-
 local tonight = timestamps.clock_time("19:00", NOW)
 assert(tonight == CHRISTMAS_EVE_18_UTC, $"19:00 local is {tonight}")
 assert(timestamps.clock_time("7:00 PM", NOW) == CHRISTMAS_EVE_18_UTC)

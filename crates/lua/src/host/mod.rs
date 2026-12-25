@@ -7,6 +7,7 @@ pub mod background_holds;
 pub mod background_work;
 pub mod boundary;
 pub mod bus;
+pub mod calendar;
 pub mod capture;
 pub mod client;
 pub mod commands;
