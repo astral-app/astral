@@ -1,3 +1,4 @@
+"0.26.0" = ["astral.discord.fetch"]
 "0.25.0" = ["astral.ui.composer_channel"]
 "0.22.0" = ["astral.messages.preview"]
 "0.20.0" = ["astral.DispatchProblem", "astral.messages.layer"]
