@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.65.0"
 published = "0.65.0"
-sequence = 112
+sequence = 113
 
 [compatibility]
 passive = []
@@ -381,7 +381,7 @@ icon = "MusicIcon"
 permissions = ["events.gateway", "messages.local", "net.discord", "network"]
 base = "plugins/astral.music-previews/"
 added = 1796471300
-updated = 1798106197
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -676,7 +676,7 @@ permissions = [
 ]
 base = "plugins/astral.message-link-embeds/"
 added = 1795583376
-updated = 1798189656
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -786,7 +786,7 @@ icon = "UserCircleIcon"
 permissions = ["network", "net.discord", "ui.images"]
 base = "plugins/astral.cross-mod-badges/"
 added = 1795583376
-updated = 1798092226
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -842,7 +842,7 @@ icon = "EyeSlashIcon"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 base = "plugins/astral.declutter/"
 added = 1795582586
-updated = 1798055460
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -1249,7 +1249,7 @@ icon = "TextIcon"
 permissions = ["ui.patch"]
 base = "plugins/astral.message-text-size/"
 added = 1795581678
-updated = 1797989677
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -1669,7 +1669,7 @@ icon = "PaintPaletteIcon"
 permissions = ["ui.patch"]
 base = "plugins/astral.settings-theme/"
 added = 1795382278
-updated = 1797169087
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -1693,7 +1693,7 @@ icon = "UserCircleIcon"
 permissions = ["discord.messages", "discord.guilds"]
 base = "plugins/astral.mention-avatars/"
 added = 1795384271
-updated = 1797150111
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2027,7 +2027,7 @@ icon = "PaintPaletteIcon"
 permissions = ["discord.guilds", "discord.members", "ui.patch"]
 base = "plugins/astral.irc-colors/"
 added = 1795547853
-updated = 1797340890
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2043,7 +2043,7 @@ icon = "VideoIcon"
 permissions = ["media.picker", "ui.insert"]
 base = "plugins/astral.picker-video-previews/"
 added = 1795620678
-updated = 1796371153
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2098,7 +2098,7 @@ icon = "VideoIcon"
 permissions = ["ui.insert", "ui.navigate", "ui.patch", "ui.toasts"]
 base = "plugins/astral.picture-in-picture/"
 added = 1795858665
-updated = 1797340890
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2303,7 +2303,7 @@ icon = "MusicIcon"
 permissions = ["network", "ui.navigate"]
 base = "plugins/astral.song-link-converter/"
 added = 1796184443
-updated = 1798029399
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2420,7 +2420,7 @@ icon = "StarIcon"
 permissions = ["discord.api", "discord.messages", "discord.messages.content", "ui.insert", "ui.toasts"]
 base = "plugins/astral.media-favorites/"
 added = 1796211878
-updated = 1798189656
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2444,7 +2444,7 @@ icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 base = "plugins/astral.gif-collections/"
 added = 1796213705
-updated = 1798185026
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2492,7 +2492,7 @@ icon = "UserPlusIcon"
 permissions = ["events.gateway", "ui.patch"]
 base = "plugins/astral.better-status-indicators/"
 added = 1797030606
-updated = 1798106197
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2516,7 +2516,7 @@ icon = "StarIcon"
 permissions = ["ui.insert", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 added = 1797784583
-updated = 1798055460
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2571,7 +2571,7 @@ icon = "StickerIcon"
 permissions = ["ui.patch"]
 base = "plugins/astral.sticker-sizes/"
 added = 1796215630
-updated = 1797989677
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -2595,7 +2595,7 @@ icon = "ReactionIcon"
 permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
 base = "plugins/astral.hide-unusable-expressions/"
 added = 1796219296
-updated = 1797340890
+updated = 1798200774
 
 [[plugins.authors]]
 name = "adrian"
@@ -3317,7 +3317,7 @@ description = "Displays dashes in server channel names as spaces in the channel 
 icon = "TextIcon"
 base = "plugins/astral.dashless/"
 added = 1796730063
-updated = 1796851360
+updated = 1798200774
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
