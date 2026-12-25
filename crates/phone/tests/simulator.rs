@@ -149,6 +149,7 @@ impl Run {
         for _ in 0..500 {
             let drawn = self.frames.len();
             self.tick_at(now_ms);
+
             quiet = if self.frames.len() == drawn {
                 quiet + 1
             } else {

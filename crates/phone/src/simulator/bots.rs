@@ -81,6 +81,7 @@ impl Simulator {
             } else {
                 SHORT_CHOICE
             };
+
             self.bot_menu = Some(AskedMenu {
                 message: message.to_owned(),
                 control: control.to_owned(),
@@ -186,6 +187,7 @@ impl Simulator {
         let Some(form) = self.bot_form.take_if(|form| form.is_complete()) else {
             return;
         };
+
         self.back();
         let rows: Vec<Value> = form
             .fields

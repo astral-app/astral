@@ -47,6 +47,7 @@ fn divider(shown: &Divider) -> Node {
     } else {
         SMALL_SPACE
     };
+
     let line = shown.is_drawn.then(|| {
         node("view")
             .set("width", "fill")
@@ -85,6 +86,7 @@ impl Drawing<'_> {
                 .iter()
                 .map(|text| words(self.writing.part(text))),
         );
+
         let beside = match &shown.beside {
             Some(Beside::Button(button)) => Some(bots::button(&self.message.id, button)),
             Some(Beside::Picture(picture)) => {

@@ -326,14 +326,26 @@ fn file_of(part: &Value) -> File {
 }
 
 impl World {
-    fn person_options(&self, guild: &str) -> Vec<ChoiceOption> {
-        let members = self
-            .guilds
-            .get(guild)
-            .into_iter()
-            .flat_map(|guild| guild.members.keys());
+    fn people_in(&self, channel: &str) -> Vec<String> {
+        let guild = self.guild_of(channel);
 
-        members
+        if let Some(guild) = guild.and_then(|guild| self.guilds.get(&guild)) {
+            return guild.members.keys().cloned().collect();
+        }
+
+        self.channels
+            .get(channel)
+            .and_then(|channel| channel["recipient_ids"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|person| person.as_str().map(str::to_owned))
+            .chain([self.me.clone()])
+            .collect()
+    }
+
+    fn person_options(&self, channel: &str) -> Vec<ChoiceOption> {
+        self.people_in(channel)
+            .iter()
             .map(|id| {
                 let person = self.person(id);
 
@@ -388,8 +400,10 @@ impl World {
             .collect()
     }
 
-    fn menu_of(&self, part: &Value, guild: &str) -> Option<BotMenu> {
+    fn menu_of(&self, part: &Value, channel: &str) -> Option<BotMenu> {
         let kind = part["type"].as_u64()?;
+        let guild = self.guild_of(channel).unwrap_or_default();
+
         let options = match kind {
             TEXT_MENU => part["options"]
                 .as_array()
@@ -397,12 +411,13 @@ impl World {
                 .flatten()
                 .map(written_option)
                 .collect(),
-            PERSON_MENU => self.person_options(guild),
-            ROLE_MENU => self.role_options(guild),
-            MENTION_MENU => [self.person_options(guild), self.role_options(guild)].concat(),
-            CHANNEL_MENU => self.channel_options(guild, &part["channel_types"]),
+            PERSON_MENU => self.person_options(channel),
+            ROLE_MENU => self.role_options(&guild),
+            MENTION_MENU => [self.person_options(channel), self.role_options(&guild)].concat(),
+            CHANNEL_MENU => self.channel_options(&guild, &part["channel_types"]),
             _ => return None,
         };
+
         let written = part["options"]
             .as_array()
             .into_iter()
@@ -430,14 +445,14 @@ impl World {
         })
     }
 
-    fn part_of(&self, part: &Value, guild: &str) -> Option<BotPart> {
+    fn part_of(&self, part: &Value, channel: &str) -> Option<BotPart> {
         Some(match part["type"].as_u64()? {
             ACTION_ROW => BotPart::Controls(ControlRow {
                 buttons: listed(part)
                     .filter(|part| part["type"] == BUTTON)
                     .map(button_of)
                     .collect(),
-                menu: listed(part).find_map(|part| self.menu_of(part, guild)),
+                menu: listed(part).find_map(|part| self.menu_of(part, channel)),
             }),
             SECTION => BotPart::Section(section_of(part)),
             WORDS => BotPart::Words(text(part, "content").to_owned()),
@@ -457,15 +472,15 @@ impl World {
             CONTAINER => BotPart::Container(BotContainer {
                 color: part["accent_color"].as_u64().and_then(color_text),
                 is_spoiler: part["spoiler"] == true,
-                parts: self.parts_of(part, guild),
+                parts: self.parts_of(part, channel),
             }),
             _ => return None,
         })
     }
 
-    fn parts_of(&self, holder: &Value, guild: &str) -> Vec<BotPart> {
+    fn parts_of(&self, holder: &Value, channel: &str) -> Vec<BotPart> {
         listed(holder)
-            .filter_map(|part| self.part_of(part, guild))
+            .filter_map(|part| self.part_of(part, channel))
             .collect()
     }
 }
@@ -1078,12 +1093,7 @@ impl World {
             thinking: has_flag(message, THINKING),
             whispered: has_flag(message, EPHEMERAL),
             used: self.used(message),
-            parts: self.parts_of(
-                message,
-                &self
-                    .guild_of(text(message, "channel_id"))
-                    .unwrap_or_default(),
-            ),
+            parts: self.parts_of(message, text(message, "channel_id")),
             author: self.shown_as(text(&message["author"], "id")),
             edited: message["edited_timestamp"].is_string(),
             joined: message["type"] == JOINED,

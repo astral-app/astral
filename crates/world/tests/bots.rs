@@ -209,6 +209,7 @@ fn a_message_built_from_parts_keeps_all_of_them() {
     let [BotPart::Words(words), BotPart::Container(card)] = shown.parts.as_slice() else {
         panic!("{:?}", shown.parts);
     };
+
     assert!(words.starts_with("# Weekly report"));
     assert_eq!(card.color.as_deref(), Some("#7c5cff"));
     assert_eq!(shown.part_pictures().len(), 3);
@@ -224,9 +225,11 @@ fn menus_offer_people_roles_and_channels() {
         .into_iter()
         .filter_map(|row| row.menu)
         .collect();
+
     let [person, role, mention, channel, toppings] = menus.as_slice() else {
         panic!("{menus:?}");
     };
+
     assert_eq!(
         mention.options.len(),
         person.options.len() + role.options.len()
@@ -252,4 +255,30 @@ fn menus_offer_people_roles_and_channels() {
         events[2]["d"]["content"],
         format!("You picked <@&{somebody}>.")
     );
+}
+
+#[test]
+fn a_menu_in_a_direct_message_offers_the_people_in_it() {
+    let mut world = lounge();
+    let (id, _) = shown_answer(&mut world, "pick");
+    let direct = world
+        .request(
+            "POST",
+            "/users/@me/channels",
+            &json!({ "recipients": [HELPER] }),
+        )
+        .body["id"]
+        .as_str()
+        .expect("a direct message")
+        .to_owned();
+    let mut asked = world.message(CHAT, &id).expect("an answer").clone();
+    asked["channel_id"] = direct.into();
+    let shown = world.shown_message(&asked);
+    let menu = shown.controls()[0].menu.clone().expect("a menu");
+    let offered: Vec<&str> = menu
+        .options
+        .iter()
+        .map(|option| option.id.as_str())
+        .collect();
+    assert_eq!(offered, [HELPER, ME]);
 }

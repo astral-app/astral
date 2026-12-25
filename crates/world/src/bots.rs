@@ -278,11 +278,13 @@ impl World {
         self.users
             .entry(bot.id.clone())
             .or_insert_with(|| account(bot));
+
         let built = if is_built(&reply.components) {
             BUILT
         } else {
             0
         };
+
         let flags = built | if reply.ephemeral { EPHEMERAL } else { 0 };
         let is_thinking = reply.thinking_ms > 0;
         let mut message = self.compose(channel, &bot.id, "");

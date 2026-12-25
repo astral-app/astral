@@ -129,6 +129,7 @@ const fn listed(
 }
 
 const INVITE_SETTINGS: &str = "invite.link";
+
 const EXPIRE_AFTER: &[&str] = &[
     "30 minutes",
     "1 hour",
@@ -139,6 +140,7 @@ const EXPIRE_AFTER: &[&str] = &[
     "30 days",
     "Never",
 ];
+
 const MAX_USES: &[&str] = &[
     "No limit", "1 use", "5 uses", "10 uses", "25 uses", "50 uses", "100 uses",
 ];
@@ -253,6 +255,7 @@ fn plain(name: &str) -> ChoiceOption {
         id: name.to_owned(),
         name: name.to_owned(),
         icon: String::new(),
+        detail: String::new(),
     }
 }
 
@@ -311,6 +314,7 @@ impl Question {
             detail: self.detail.to_owned(),
             options,
             chosen,
+            ..Choice::default()
         }
     }
 

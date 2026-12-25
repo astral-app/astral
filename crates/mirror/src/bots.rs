@@ -2,7 +2,7 @@ use crate::compose::{Composer, all, of_kind, prop};
 use crate::ink;
 use crate::message::picture;
 use crate::node::{Node, Prop, node};
-use crate::snapshot::{BotForm, BotMenu, Button, ControlRow, FormField};
+use crate::snapshot::{BotMenu, Button, ControlRow, FormField};
 use crate::text::label;
 
 pub const CONTROL: &str = "message.component:";
@@ -75,11 +75,13 @@ fn picked_names(shown: &BotMenu) -> Option<String> {
 
 fn menu(message: &str, shown: &BotMenu) -> Node {
     let picked = picked_names(shown);
+
     let color = if picked.is_some() {
         ink::NORMAL
     } else {
         ink::MUTED
     };
+
     let words = picked.unwrap_or_else(|| shown.placeholder.clone());
     let drawn = node("view")
         .set("direction", "row")
@@ -168,6 +170,7 @@ fn field(shown: &FormField) -> Node {
     } else {
         shown.label.clone()
     };
+
     let height = if shown.long {
         LONG_FIELD_HEIGHT
     } else {
@@ -228,16 +231,20 @@ impl Composer<'_> {
         let Some(form) = self.view.bot_form.clone() else {
             return;
         };
+
         let tree = self.tree;
+
         let Some(sheet) = of_kind(tree, "sheet").last().copied() else {
             return;
         };
+
         let Some(group) = all(sheet, &|node| prop(node, "role") == "radiogroup")
             .last()
             .copied()
         else {
             return;
         };
+
         self.update(
             of_kind(sheet, "text").first().copied(),
             &[
