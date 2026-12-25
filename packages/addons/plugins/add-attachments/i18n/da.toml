@@ -1,0 +1,7 @@
+ADD = "Tilføj vedhæftet fil"
+ATTACHMENTS_ADDED = "Vedhæftet fil tilføjet!"
+LIMIT_REACHED = "Du kan ikke tilføje flere vedhæftede filer til denne besked."
+NOT_ADDED = "De vedhæftede filer kunne ikke tilføjes."
+PICKER_FAILED = "Medievælgeren virkede ikke."
+UPLOADING = "Uploader, det kan tage lidt tid..."
+UPLOAD_FAILED = "En vedhæftet fil kunne ikke uploades."

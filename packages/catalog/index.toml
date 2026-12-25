@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.66.0"
 published = "0.66.0"
-sequence = 114
+sequence = 117
 
 [compatibility]
 passive = []
@@ -301,14 +301,14 @@ permissions = ["discord.messages", "ui.images"]
 [[plugins]]
 id = "astral.always-trust"
 name = "Always Trust"
-version = "0.1.3"
+version = "0.1.4"
 min_api_version = "0.1.34"
 description = "Opens links and downloads files without Discord asking whether you trust them first."
 icon = "LinkIcon"
 permissions = ["ui.patch", "ui.press"]
 base = "plugins/astral.always-trust/"
 added = 1796419564
-updated = 1797340890
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -317,14 +317,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.save-to-album"
 name = "Save To Album"
-version = "0.0.2"
+version = "0.0.3"
 min_api_version = "0.1.38"
 description = "Puts the images and videos you save from Discord into their own Photos album instead of loose in your library."
 icon = "ImageIcon"
 permissions = ["media.save"]
 base = "plugins/astral.save-to-album/"
 added = 1796468434
-updated = 1797340890
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -446,14 +446,14 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.one-ping-per-dm"
 name = "One Ping Per DM"
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.2.0"
 description = "Plays the in-app message sound only for the first unread message in a DM, until you read it."
 icon = "BellZIcon"
 permissions = ["audio", "events.gateway", "events.messages"]
 base = "plugins/astral.one-ping-per-dm/"
 added = 1797030606
-updated = 1797030606
+updated = 1798203817
 
 [[plugins.authors]]
 name = "ProffDea"
@@ -483,14 +483,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.custom-upload-hosts"
 name = "Custom Upload Hosts"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.2.0"
 description = "Uploads files to Catbox, Litterbox or your own host from a button beside the chat input, and puts the links in your message."
 icon = "UploadIcon"
 permissions = ["files.read", "network", "ui.composer", "ui.insert", "ui.toasts"]
 base = "plugins/astral.custom-upload-hosts/"
 added = 1797030606
-updated = 1798029399
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -525,7 +525,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.local-notifications"
 name = "Local Notifications"
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.26.0"
 description = "Notifies you of mentions and DMs on installs where Discord's push notifications do not arrive, by keeping Discord connected in the background for as long as you choose. iOS only."
 icon = "BellIcon"
@@ -541,7 +541,7 @@ permissions = [
 ]
 base = "plugins/astral.local-notifications/"
 added = 1795584554
-updated = 1798188040
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -1345,14 +1345,14 @@ permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs",
 [[plugins]]
 id = "astral.mention-haptics"
 name = "Mention Haptics"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.2.0"
 description = "Taps your phone when a new message mentions you or arrives in a DM while Discord is open."
 icon = "BellIcon"
 permissions = ["events.messages", "ui.haptics", "discord.guilds", "discord.relationships"]
 base = "plugins/astral.mention-haptics/"
 added = 1795449296
-updated = 1797150111
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -1369,7 +1369,7 @@ permissions = ["events.messages", "ui.haptics", "discord.guilds", "discord.relat
 [[plugins]]
 id = "astral.enhanced-blocking"
 name = "Enhanced Blocking"
-version = "0.0.13"
+version = "0.0.14"
 min_api_version = "0.21.0"
 description = "Hides messages by user, keyword or reply author, including people you blocked, edits and messages already loaded."
 icon = "EyeSlashIcon"
@@ -1384,7 +1384,7 @@ permissions = [
 ]
 base = "plugins/astral.enhanced-blocking/"
 added = 1795450153
-updated = 1798140624
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -2227,7 +2227,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.zip-preview"
 name = "Zip Preview"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.26.0"
 description = "Lists the files inside zip archives, such as .zip, .jar, .apk and .ipa, from the message's long-press menu, without downloading them."
 icon = "FolderIcon"
@@ -2241,7 +2241,7 @@ permissions = [
 ]
 base = "plugins/astral.zip-preview/"
 added = 1796180730
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2349,11 +2349,32 @@ permissions = [
 ]
 base = "plugins/astral.voice-message-tools/"
 added = 1796210861
-updated = 1798175211
+updated = 1798201385
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.2.0"
+commit = "d4dc4bd3d2ff41436311eb21bee16abe58e6beae"
+folder = "packages/addons/plugins/voice-message-tools"
+base = "plugins/astral.voice-message-tools@0.0.10/"
+permissions = [
+	"audio",
+	"discord.api",
+	"discord.messages",
+	"discord.messages.content",
+	"events.gateway",
+	"media.offer",
+	"net.discord",
+	"storage",
+	"ui.insert",
+	"ui.toasts",
+	"discord.guilds",
+	"discord.permissions",
+]
 
 [[plugins.previous]]
 version = "0.0.7"
@@ -2383,24 +2404,6 @@ base = "plugins/astral.voice-message-tools@0.0.6/"
 permissions = [
 	"audio",
 	"discord.api",
-	"discord.messages",
-	"discord.messages.content",
-	"events.gateway",
-	"media.offer",
-	"net.discord",
-	"storage",
-	"ui.insert",
-	"ui.toasts",
-]
-
-[[plugins.previous]]
-version = "0.0.5"
-min_api_version = "0.1.26"
-commit = "f94bfb1a0e5ff03343c66e9e59ba3046b3e78a86"
-folder = "packages/addons/plugins/voice-message-tools"
-base = "plugins/astral.voice-message-tools@0.0.5/"
-permissions = [
-	"audio",
 	"discord.messages",
 	"discord.messages.content",
 	"events.gateway",
@@ -2613,14 +2616,14 @@ permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.per
 [[plugins]]
 id = "astral.call-join-confirmation"
 name = "Call Join Confirmation"
-version = "0.1.1"
+version = "0.1.2"
 min_api_version = "0.26.0"
 description = "Asks before you join a voice channel or start a call, so a stray tap does not put you in one."
 icon = "MicrophoneIcon"
 permissions = ["gateway.send", "discord.api", "discord.guilds", "ui.dialogs"]
 base = "plugins/astral.call-join-confirmation/"
 added = 1796772961
-updated = 1798189656
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -2715,14 +2718,14 @@ permissions = []
 [[plugins]]
 id = "astral.slowmode-queue"
 name = "Slowmode Queue"
-version = "0.1.4"
+version = "0.1.5"
 min_api_version = "0.25.0"
 description = "Lets you send while slowmode is cooling down: the message waits with a countdown you can cancel, then sends."
 icon = "HourglassIcon"
 permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toasts"]
 base = "plugins/astral.slowmode-queue/"
 added = 1796420503
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2747,7 +2750,7 @@ permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toast
 [[plugins]]
 id = "astral.undo-send"
 name = "Undo Send"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.25.0"
 description = "Holds each message you send for a few seconds, with an Undo button that puts it back in the chat input before it goes out."
 icon = "ArrowAngleLeftUpIcon"
@@ -2762,7 +2765,7 @@ permissions = [
 ]
 base = "plugins/astral.undo-send/"
 added = 1796568379
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2787,14 +2790,14 @@ permissions = ["net.discord", "ui.toasts", "ui.composer", "messages.local", "dis
 [[plugins]]
 id = "astral.no-pending-count"
 name = "No Pending Count"
-version = "0.1.3"
+version = "0.1.4"
 min_api_version = "0.2.0"
 description = "Hides the red counts for incoming friend requests and message requests."
 icon = "BellIcon"
 permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.gateway"]
 base = "plugins/astral.no-pending-count/"
 added = 1796568778
-updated = 1797340890
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -2819,7 +2822,7 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.6"
+version = "0.1.7"
 min_api_version = "0.26.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
@@ -2834,7 +2837,7 @@ permissions = [
 ]
 base = "plugins/astral.send-timestamps/"
 added = 1796569475
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2907,14 +2910,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.new-guild-settings"
 name = "New Guild Settings"
-version = "0.1.3"
+version = "0.1.4"
 min_api_version = "0.2.0"
 description = "Mutes servers you join and applies your notification defaults to them, or to any server from its long-press menu."
 icon = "BellIcon"
 permissions = ["events.gateway", "discord.api", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.new-guild-settings/"
 added = 1796377250
-updated = 1796851360
+updated = 1798203817
 
 [[plugins.authors]]
 name = "adrian"
@@ -2939,14 +2942,14 @@ permissions = ["events.gateway", "discord.api", "ui.message_actions", "ui.toasts
 [[plugins]]
 id = "astral.message-burst"
 name = "Message Burst"
-version = "0.1.3"
+version = "0.1.4"
 min_api_version = "0.2.0"
 description = "Merges a quick follow-up into your previous message as an edit, when nobody else wrote in between."
 icon = "ChatDotsIcon"
 permissions = ["events.gateway", "net.discord", "discord.api"]
 base = "plugins/astral.message-burst/"
 added = 1796377525
-updated = 1796851360
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -2971,7 +2974,7 @@ permissions = ["events.gateway", "net.discord", "discord.api"]
 [[plugins]]
 id = "astral.split-large-messages"
 name = "Split Large Messages"
-version = "0.1.5"
+version = "0.1.6"
 min_api_version = "0.25.0"
 description = "Sends a message over Discord's length limit as several messages instead of failing."
 icon = "TextIcon"
@@ -2986,7 +2989,7 @@ permissions = [
 ]
 base = "plugins/astral.split-large-messages/"
 added = 1796377738
-updated = 1798180359
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -3043,14 +3046,14 @@ permissions = [
 [[plugins]]
 id = "astral.add-attachments"
 name = "Add Attachments"
-version = "0.1.6"
+version = "0.1.7"
 min_api_version = "0.26.0"
 description = "Adds a file to a message you already sent, from its long-press menu."
 icon = "FileIcon"
 permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.add-attachments/"
 added = 1796378340
-updated = 1798189656
+updated = 1798202590
 
 [[plugins.authors]]
 name = "adrian"
@@ -3068,7 +3071,7 @@ permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.m
 [[plugins]]
 id = "astral.relationship-notifier"
 name = "Relationship Notifier"
-version = "0.2.8"
+version = "0.2.9"
 min_api_version = "0.2.0"
 description = "Tells you when a friend removes you, a friend request is cancelled, or you're removed from a server or group DM. Friends and servers are also checked for changes while you were away."
 icon = "UserCircleIcon"
@@ -3088,7 +3091,7 @@ permissions = [
 ]
 base = "plugins/astral.relationship-notifier/"
 added = 1796455706
-updated = 1797760868
+updated = 1798203817
 
 [[plugins.authors]]
 name = "spin"
@@ -3250,7 +3253,7 @@ permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 [[plugins]]
 id = "astral.valid-user"
 name = "Valid User"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.2.0"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
 icon = "UserCircleIcon"
@@ -3267,7 +3270,7 @@ permissions = [
 ]
 base = "plugins/astral.valid-user/"
 added = 1796730063
-updated = 1797939223
+updated = 1798203817
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3327,14 +3330,14 @@ id = "957164619061932045"
 [[plugins]]
 id = "astral.better-ban-reasons"
 name = "Better Ban Reasons"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.16.0"
 description = "Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen."
 icon = "HammerIcon"
 permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 base = "plugins/astral.better-ban-reasons/"
 added = 1797030606
-updated = 1798185026
+updated = 1798203817
 
 [[plugins.authors]]
 name = "Vanity"
@@ -3351,7 +3354,7 @@ permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patc
 [[plugins]]
 id = "astral.mark-all-as-read"
 name = "Mark All As Read"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.20.0"
 description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
 icon = "ChatCheckIcon"
@@ -3368,7 +3371,7 @@ permissions = [
 ]
 base = "plugins/astral.mark-all-as-read/"
 added = 1797030606
-updated = 1798106197
+updated = 1798203817
 
 [[plugins.authors]]
 name = "Vanity"
@@ -3399,14 +3402,14 @@ permissions = [
 [[plugins]]
 id = "astral.silent-typing"
 name = "Silent Typing"
-version = "0.0.1"
+version = "0.0.2"
 min_api_version = "0.1.51"
 description = "Hides that you are typing, with a toggle in the chat input to turn it on and off."
 icon = "KeyboardIcon"
 permissions = ["net.discord", "ui.insert", "ui.haptics", "ui.toasts"]
 base = "plugins/astral.silent-typing/"
 added = 1797030606
-updated = 1797030606
+updated = 1798202590
 
 [[plugins.authors]]
 name = "neoarz"

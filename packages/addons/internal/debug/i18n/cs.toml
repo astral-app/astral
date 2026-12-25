@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Pošle ladicí kartu astral pro podporu"
+MESSAGE_DESCRIPTION = "Přidat poznámku nad kartu"
+DIAGNOSTICS_DESCRIPTION = "Připojit ZIP s logy, záznamy pádů a stavem astral"
+FAILED = "Na tomto zařízení se nepodařilo vytvořit ladicí zprávu."

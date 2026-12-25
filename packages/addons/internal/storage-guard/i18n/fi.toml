@@ -1,0 +1,3 @@
+TITLE = "Tallennustila lähes täynnä"
+LOW = "Vain {free} jäljellä. astral keskeytti välimuistinsa, kunnes vapautat tilaa."
+FAILED = "astral ei voinut tallentaa tiedostoa {file}, koska laitteen tallennustila on täynnä. Vapauta tilaa, jotta asetuksesi säilyvät."

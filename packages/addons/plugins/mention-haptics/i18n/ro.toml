@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Mesaje directe"
+DIRECT_MESSAGES_SUBTITLE = "Vibrează și la fiecare mesaj nou, direct sau de grup."
+OPEN_CHANNEL = "În canalul deschis"
+OPEN_CHANNEL_SUBTITLE = "Vibrează și la mesajele din canalul la care te uiți."
+STRENGTH = "Intensitate"
+STRENGTH_HEAVY = "Puternică"
+STRENGTH_LIGHT = "Ușoară"
+STRENGTH_MEDIUM = "Medie"

@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Közvetlen üzenetek"
+DIRECT_MESSAGES_SUBTITLE = "Minden új közvetlen vagy csoportos üzenetnél is rezeg."
+OPEN_CHANNEL = "A megnyitott csatornán"
+OPEN_CHANNEL_SUBTITLE = "Az éppen nézett csatorna üzeneteinél is rezeg."
+STRENGTH = "Erősség"
+STRENGTH_HEAVY = "Erős"
+STRENGTH_LIGHT = "Gyenge"
+STRENGTH_MEDIUM = "Közepes"

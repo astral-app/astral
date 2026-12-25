@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Publica la tarjeta de depuración de astral para soporte"
+MESSAGE_DESCRIPTION = "Añadir una nota encima de la tarjeta"
+DIAGNOSTICS_DESCRIPTION = "Adjuntar un ZIP con los registros, los informes de fallos y el estado de astral"
+FAILED = "No se ha podido crear el informe de depuración en este dispositivo."

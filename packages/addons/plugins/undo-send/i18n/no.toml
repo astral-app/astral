@@ -1,0 +1,6 @@
+SECONDS = "Ventetid i sekunder"
+SECONDS_SUBTITLE = "Hvor lenge hver melding venter før den sendes. Du kan angre frem til da."
+SENDING = "Sendes om {seconds} s"
+UNDO = "Angre"
+COPIED_INSTEAD = "Teksten kunne ikke komme tilbake til chatten sin, så den ble kopiert."
+FILES_AGAIN = "Legg ved filene på nytt. Angre henter bare tilbake teksten."

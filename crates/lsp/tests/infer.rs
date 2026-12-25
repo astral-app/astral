@@ -295,6 +295,109 @@ fn newer_syntax_keeps_its_types() {
 }
 
 #[test]
+fn built_in_functions_tell_what_they_return() {
+    let source = "local text = 'a b'
+local first = text:find('b')
+local short = text:strip()
+local starts = text:startswith('a')
+local parts = text:split(' ')
+local whole = math.tointeger('3')
+local wide = math.pi
+local seconds = os.time()
+local before, after = text:match('(%w) (%w)')
+print(after.size)
+";
+
+    assert_eq!(
+        hints(source),
+        [
+            (2, ": integer?".to_owned()),
+            (3, ": string".to_owned()),
+            (4, ": boolean".to_owned()),
+            (5, ": string[]".to_owned()),
+            (6, ": integer?".to_owned()),
+            (7, ": number".to_owned()),
+            (9, ": string?".to_owned()),
+        ]
+    );
+    assert!(certain_problems(source).is_empty());
+    assert!(possible_problems(source).is_empty());
+}
+
+fn mistakes(source: &str) -> Vec<String> {
+    messages(certain_problems(source))
+}
+
+#[test]
+fn code_that_never_does_what_it_says_is_a_mistake() {
+    let source = "local text = 'abc'
+local count = #text
+print({ a = 1, ['a'] = 2 })
+print(astral.id == {})
+print(text == 5, count < 'x')
+print(text.length, text:lowr(), string.lowr)
+if not count == 2 then print(1) end
+print(string.format('%d %d', 1), ('%y'):format(1))
+print(text:find('[a'), text:match('(a'), text:gsub('a'))
+print(regex.new('(a'), regex.new('/a/x'))
+if type(astral.id) == 'strings' then print(2) end
+if count == 1 or 2 then print(3) end
+if count == 1 or count == 2 or (3) or 4 then print(4) end
+";
+
+    assert_eq!(
+        mistakes(source),
+        [
+            "3: this table already has 'a', and only the last one stays",
+            "4: this is always false, because a new table only equals itself; write next(astral.id) == nil to see whether it is empty",
+            "5: this is always false, because it compares text with a number",
+            "5: this fails, because it compares a number with text",
+            "6: 'text' is text, which has no 'length'; write #text for its length",
+            "6: 'text' is text, which has no 'lowr'; did you mean 'lower'?",
+            "6: string has no 'lowr'; did you mean 'lower'?",
+            "7: 'not' only belongs to 'count' here, so this is always false; write count ~= 2",
+            "8: this format needs 2 values, but gets 1",
+            "8: this format fails: invalid conversion '%y' to 'format'",
+            "9: this pattern fails: malformed pattern (missing ']')",
+            "9: this pattern fails: unfinished capture",
+            "9: string.gsub needs 3 values, but gets 2",
+            "10: this regex fails: unclosed group",
+            "10: regex has no flag 'x'",
+            "11: type never gives 'strings', so this is always false; did you mean 'string'?",
+            "12: this is always true, because 2 on its own counts as true; write or count == 2",
+            "13: this is always true, because 4 on its own counts as true; write or count == 4",
+        ]
+    );
+}
+
+#[test]
+fn code_that_may_be_right_is_no_mistake() {
+    let source = "local text = 'abc'
+local seen = nil
+local later = 'a'
+local fn change() later = 5 end
+change()
+if later == 5 then print(seen) end
+for index = 1, 3 do
+	if index == 2 then seen = 'x' end
+end
+if seen == 'x' or later then print(1) end
+local shown = text == 'b' or 'none'
+local fn is_on(value, other) return not value == other end
+print(is_on(true, false), shown, text == nil)
+print(string.format('%5.1f%%', 2), string.format('%d %d', change()), text:find('[', 1, true))
+print(text:gsub('(%w)%1', '%1'), text:match('^%f[%w][]a]-$'), type(text) == 'userdata')
+print({ 1, 2, [3] = 4, a = 1, b = 1 }, select('#', change()))
+string.shout = |value| -> value:upper()
+local fn is_blocked(relationship: astral.Relationship) return relationship == 'blocked' end
+print(is_blocked(astral.Relationship.Friend))
+print(string.shout(text), text:shout(), regex.new('/(?<name>a)+/gi'))
+";
+
+    assert_eq!(mistakes(source), Vec::<String>::new());
+}
+
+#[test]
 fn a_list_made_by_a_loop_has_the_type_of_its_values() {
     let source = "local words = { \"a\", \"b\" }\nlocal sizes = [for word in words if word ~= \"a\" -> #word]\nlocal shown = [for i, word in words -> word]\nlocal squares = [for i = 1, 3 -> i * i]\nshown[] = \"last\"\n";
     let shown: Vec<String> = hints(source).into_iter().map(|(_, hint)| hint).collect();

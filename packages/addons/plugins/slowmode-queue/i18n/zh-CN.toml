@@ -1,0 +1,2 @@
+CANCEL = "取消"
+WAITING = "慢速模式结束后发送，还剩 {seconds} 秒"

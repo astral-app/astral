@@ -1,0 +1,4 @@
+DOMAIN = "Her bağlantıya güven"
+DOMAIN_SUBTITLE = "Bilinmeyen sitelerin bağlantılarını önce sormadan açar"
+FILE = "Her indirmeye güven"
+FILE_SUBTITLE = "Discord'un işaretlediği dosyaları uyarı olmadan indirir"

@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use astral_lint::syntax::concrete::{Node, Tree, errors, parse};
 
+use super::certain::{Sources, collect_sources};
 use super::library::{Library, hint};
 use super::model::{Part, Type};
 use super::{Doubt, Inference, InferredHint, RecordField, Seen};
@@ -47,17 +48,18 @@ struct Totals {
 }
 
 #[derive(Default)]
-struct Writes {
+pub(super) struct Writes {
     symbols: HashSet<usize>,
-    elsewhere: HashSet<usize>,
+    pub(super) elsewhere: HashSet<usize>,
 }
 
-struct Walker<'s, 't> {
-    source: &'s str,
-    library: &'s Library,
-    analysis: &'s Analysis,
-    symbols: &'s HashMap<usize, usize>,
-    writes: &'s Writes,
+pub(super) struct Walker<'s, 't> {
+    pub(super) source: &'s str,
+    pub(super) library: &'s Library,
+    pub(super) analysis: &'s Analysis,
+    pub(super) symbols: &'s HashMap<usize, usize>,
+    pub(super) writes: &'s Writes,
+    pub(super) sources: Sources<'t>,
     last: Totals,
     next: Totals,
     env: Env,
@@ -66,7 +68,7 @@ struct Walker<'s, 't> {
     conditions: HashMap<usize, Node<'t>>,
     open_places: HashSet<Place>,
     open_returns: HashSet<usize>,
-    found: Option<Inference>,
+    pub(super) found: Option<Inference>,
     records: Records,
     probe: Option<usize>,
     probed: Option<(usize, Type)>,
@@ -74,7 +76,7 @@ struct Walker<'s, 't> {
     skips: bool,
 }
 
-fn is_function(node: Node) -> bool {
+pub(super) fn is_function(node: Node) -> bool {
     matches!(node.kind(), "function_definition" | "lambda_expression")
 }
 
@@ -102,28 +104,13 @@ fn is_continued(node: Node) -> bool {
     }
 }
 
-fn children_named<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
+pub(super) fn children_named<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
     node.named_children()
         .into_iter()
         .find(|child| child.kind() == kind)
 }
 
-fn library_returns(path: &str) -> Option<Type> {
-    Some(match path {
-        "tostring" | "type" | "string.format" | "string.rep" | "string.sub" | "string.lower"
-        | "string.upper" | "string.gsub" | "string.reverse" | "string.char" | "utf8.char"
-        | "string.trim" | "table.concat" => Part::String.into(),
-        "tonumber" => Type::from(Part::Number).join(&Type::nil()),
-        "math.floor" | "math.ceil" | "string.len" | "os.time" => Part::Integer.into(),
-        "math.sqrt" | "math.sin" | "math.cos" | "math.abs" | "math.random" | "os.clock" => {
-            Part::Number.into()
-        }
-        "string.split" => Part::List(Rc::new(Part::String.into())).into(),
-        _ => return None,
-    })
-}
-
-fn kind_of(part: &Part) -> Option<&'static str> {
+pub(super) fn kind_of(part: &Part) -> Option<&'static str> {
     Some(match part {
         Part::Nil(_) => "nil",
         Part::True | Part::False => "boolean",
@@ -280,6 +267,9 @@ pub fn infer(source: &str, library: &Library) -> Inference {
         found.hints.retain(|hint| is_readable(hint.offset));
         found.certain.retain(|doubt| is_readable(doubt.offset));
         found.possible.retain(|doubt| is_readable(doubt.offset));
+        found
+            .mistakes
+            .retain(|mistake| is_readable(mistake.span.start));
     }
 
     found
@@ -322,12 +312,16 @@ fn walked(
     let mut writes = Writes::default();
     find_writes(root, &symbols, 0, &mut HashMap::new(), &mut writes);
 
+    let mut sources = Sources::new();
+    collect_sources(root, &symbols, &mut sources);
+
     let mut walker = Walker {
         source,
         library,
         analysis: &analysis,
         symbols: &symbols,
         writes: &writes,
+        sources,
         last: Totals::default(),
         next: Totals::default(),
         env: Env::new(),
@@ -387,7 +381,7 @@ impl<'s, 't> Walker<'s, 't> {
         }
     }
 
-    fn text(&self, node: Node) -> &'s str {
+    pub(super) fn text(&self, node: Node) -> &'s str {
         &self.source[node.start_byte()..node.end_byte()]
     }
 
@@ -971,6 +965,7 @@ impl<'s, 't> Walker<'s, 't> {
 
             if let Some(condition) = part.child_by_field_name("condition") {
                 self.expression(condition);
+                self.check_condition(condition);
                 let otherwise = self.env.clone();
                 self.narrow(condition, true);
 
@@ -1016,6 +1011,7 @@ impl<'s, 't> Walker<'s, 't> {
 
             if let Some(condition) = condition {
                 self.expression(condition);
+                self.check_condition(condition);
                 self.narrow(condition, true);
             }
 
@@ -1157,6 +1153,7 @@ impl<'s, 't> Walker<'s, 't> {
 
         if let Some(condition) = condition.filter(|_| node.kind() == "while_statement") {
             self.expression(condition);
+            self.check_condition(condition);
             self.narrow(condition, true);
         }
 
@@ -1164,6 +1161,7 @@ impl<'s, 't> Walker<'s, 't> {
 
         if let Some(condition) = condition.filter(|_| node.kind() == "repeat_statement") {
             self.expression(condition);
+            self.check_condition(condition);
         }
 
         self.env = before;
@@ -1570,6 +1568,7 @@ impl<'s, 't> Walker<'s, 't> {
     }
 
     fn table(&mut self, node: Node<'t>) -> Type {
+        self.check_keys(node);
         let mut named = BTreeMap::new();
         let mut items = Type::default();
         let mut is_plain = true;
@@ -1676,6 +1675,7 @@ impl<'s, 't> Walker<'s, 't> {
         let is_safe = node.kind() == "safe_index_expression";
         let name = self.text(field);
         self.link(table, &base, is_safe, &format!("reading .{name}"));
+        self.check_member(table, field, &base);
 
         let value = self
             .place(node)
@@ -1737,7 +1737,7 @@ impl<'s, 't> Walker<'s, 't> {
                     .cloned()
                     .unwrap_or_else(Type::unknown),
                 Part::Namespace(path) => self.library.value(&format!("{path}.{name}")),
-                Part::Library(path) => Part::Library(format!("{path}.{name}").into()).into(),
+                Part::Library(path) => self.library.builtin_value(&format!("{path}.{name}")),
                 Part::Shape(fields) => fields.get(name).cloned().unwrap_or_else(Type::unknown),
                 Part::Map(_, value) => value.without_nil().join(&Type::nil()),
                 _ => Type::unknown(),
@@ -1836,6 +1836,7 @@ impl<'s, 't> Walker<'s, 't> {
         };
 
         self.answer(name, &callee);
+        self.check_call(name, &callee, &given);
 
         let signature = match callee.parts.as_slice() {
             [Part::Function(signature)] if !callee.is_open => Some(signature.clone()),
@@ -1910,6 +1911,7 @@ impl<'s, 't> Walker<'s, 't> {
         let is_safe = name.child(1).is_some_and(|symbol| symbol.kind() == "?:");
         self.note_field(method, &base);
         self.link(table, &base, is_safe, &format!("calling :{text}()"));
+        self.check_member(table, method, &base);
         let base = self.library.opened(&base.without_nil());
 
         match base.parts.as_slice() {
@@ -1951,9 +1953,10 @@ impl<'s, 't> Walker<'s, 't> {
             [Part::Library(path)] if &**path == "assert" => {
                 arguments.iter().map(Type::without_nil).collect()
             }
-            [Part::Library(path)] => {
-                vec![library_returns(path).unwrap_or_else(Type::unknown)]
-            }
+            [Part::Library(path)] => self.library.builtin(path).map_or_else(
+                || vec![Type::unknown()],
+                |function| function.returns.iter().map(Type::without_origin).collect(),
+            ),
             _ => vec![Type::unknown()],
         }
     }
@@ -1995,6 +1998,7 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         let second = self.expression(right);
+        self.check_comparison(node, [(left, &first), (right, &second)], operator);
 
         match operator {
             "==" | "~=" | "!=" | "<" | ">" | "<=" | ">=" | "instanceof" => Type::boolean(),
@@ -2043,6 +2047,7 @@ impl<'s, 't> Walker<'s, 't> {
         };
 
         self.expression(condition);
+        self.check_condition(condition);
         let before = self.env.clone();
         self.narrow(condition, true);
         let first = self.expression(yes);

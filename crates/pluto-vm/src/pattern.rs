@@ -251,6 +251,72 @@ impl<'a> Matcher<'a> {
         Ok(at)
     }
 
+    fn check(&self) -> Result<(), Error> {
+        let mut captures: Vec<bool> = Vec::new();
+        let mut at = 0;
+
+        while let Some(&byte) = self.pattern.get(at) {
+            let next = self.pattern.get(at + 1).copied();
+
+            at = match (byte, next) {
+                (b'(', _) => {
+                    if captures.len() >= MAX_CAPTURES {
+                        return Err(Error::message("too many captures"));
+                    }
+
+                    captures.push(next == Some(b')'));
+                    at + 1 + usize::from(next == Some(b')'))
+                }
+                (b')', _) => {
+                    let open = captures
+                        .iter_mut()
+                        .rev()
+                        .find(|is_closed| !**is_closed)
+                        .ok_or_else(|| Error::message("invalid pattern capture"))?;
+                    *open = true;
+                    at + 1
+                }
+                (ESCAPE, Some(b'b')) => {
+                    if at + 3 >= self.pattern.len() {
+                        return Err(Error::message(
+                            "malformed pattern (missing arguments to '%b')",
+                        ));
+                    }
+
+                    at + 4
+                }
+                (ESCAPE, Some(b'f')) => {
+                    if self.pattern.get(at + 2) != Some(&b'[') {
+                        return Err(Error::message("missing '[' after '%f' in pattern"));
+                    }
+
+                    self.class_end(at + 2)?
+                }
+                (ESCAPE, Some(digit)) if digit.is_ascii_digit() => {
+                    let index = usize::from(digit - b'0');
+
+                    if index == 0 || captures.get(index - 1) != Some(&true) {
+                        return Err(Error::message(format!("invalid capture index %{index}")));
+                    }
+
+                    at + 2
+                }
+                _ => {
+                    let end = self.class_end(at)?;
+                    let is_repeated =
+                        matches!(self.pattern.get(end), Some(b'?' | b'+' | b'*' | b'-'));
+                    end + usize::from(is_repeated)
+                }
+            };
+        }
+
+        if captures.contains(&false) {
+            return Err(Error::message("unfinished capture"));
+        }
+
+        Ok(())
+    }
+
     fn single_match(&self, at: usize, pattern_at: usize, end: usize) -> bool {
         let Some(&byte) = self.source.get(at) else {
             return false;
@@ -647,6 +713,15 @@ static CLASS_BIT: [u16; 256] = {
 };
 
 #[inline(always)]
+/// Reads a whole pattern without matching anything, and gives the error that a match would raise.
+pub fn check(pattern: &[u8]) -> Result<(), String> {
+    let pattern = pattern.strip_prefix(b"^").unwrap_or(pattern);
+
+    Matcher::new(b"", pattern)
+        .check()
+        .map_err(|error| crate::vm::display(&error.value()))
+}
+
 fn class_matches(byte: u8, class: u8) -> bool {
     let bit = CLASS_BIT[usize::from(class)];
 
