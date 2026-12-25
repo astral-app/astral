@@ -97,6 +97,7 @@ mod image_render;
 mod inspector;
 mod json_bounds;
 mod links;
+mod listing_texts;
 mod locale_format;
 mod locator_chains;
 mod lua_console;

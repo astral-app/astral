@@ -3,6 +3,7 @@ use std::path::Path;
 use astral_base::chunking;
 use astral_tools_build::files;
 use astral_tools_build::git_blobs;
+use astral_tools_build::languages;
 use astral_tools_build::repo;
 use astral_tools_build::signing;
 
@@ -77,6 +78,7 @@ fn stage_previous(previous: &PreviousVersion, target: &Path) -> Result<(), Strin
             previous.folder, previous.commit
         )
     };
+
     let files = git_blobs::signed_files(&previous.commit, &previous.folder).ok_or_else(missing)?;
     let destination = target.join(&previous.base);
     let mut paths: Vec<String> = files.into_keys().collect();
@@ -142,6 +144,10 @@ pub fn stage_catalog(target: &Path) -> Result<(), String> {
     }
 
     files::copy_glob(&repo::path(&["packages", "catalog", "index.toml*"]), target)?;
+    files::copy_glob(
+        &repo::path(&["packages", "catalog", languages::FOLDER, "*.toml"]),
+        &target.join(languages::FOLDER),
+    )?;
     files::copy_glob(
         &repo::path(&["packages", "addons", "themes", "*.toml"]),
         &target.join("themes"),
