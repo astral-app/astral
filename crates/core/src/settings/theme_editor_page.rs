@@ -11,7 +11,7 @@ use super::pages::{
 
 use crate::app::state::app;
 use crate::app::theme_editor::{self, FIELDS, Field, Kind};
-use crate::app::{own_themes, theme, theme_picture, theme_prompt};
+use crate::app::{living, own_themes, theme, theme_picture, theme_prompt};
 use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
 
@@ -23,6 +23,7 @@ const RESET_PREFIX: &str = "reset.";
 const PICK_PREFIX: &str = "pick.";
 const PHOTO_KEY: &str = "photo";
 const ACCENT_PREFIX: &str = "accent.";
+const LIVING_PREFIX: &str = "living.";
 
 #[optimize(size)]
 fn text_of(theme: &Value, field: Field) -> String {
@@ -69,6 +70,34 @@ fn background_rows(theme: &Value) -> Vec<Row> {
         )
         .subtitle(tr("ASTRAL_THEME_PICTURE_NOTE")),
     );
+
+    rows
+}
+
+#[optimize(size)]
+fn living_rows(theme: &Value) -> Vec<Row> {
+    let chosen = living::chosen(theme);
+    let none = ("", "ASTRAL_THEME_LIVING_NONE");
+
+    let mut rows: Vec<Row> = std::iter::once(none)
+        .chain(living::SCENES.iter().map(|scene| (scene.name, scene.title)))
+        .map(|(name, title)| {
+            row(
+                &format!("{LIVING_PREFIX}{name}"),
+                tr(title),
+                "res://ic_mana_image",
+                if name == chosen {
+                    ROW_SELECTED
+                } else {
+                    ROW_CHOICE
+                },
+            )
+        })
+        .collect();
+
+    if let Some(first) = rows.first_mut() {
+        first.subtitle = tr("ASTRAL_THEME_LIVING_NOTE").into();
+    }
 
     rows
 }
@@ -267,6 +296,7 @@ pub fn model() -> Page {
             ROW_LINK,
         )],
     ));
+    sections.push(section(tr("ASTRAL_THEME_LIVING"), living_rows(&theme)));
     page(tr("ASTRAL_THEME_EDITOR"), sections)
 }
 
@@ -426,6 +456,8 @@ pub fn action(key: &str, changed: &Changed) -> Option<String> {
         theme_editor::field("tint-color").zip(key.strip_prefix(ACCENT_PREFIX))
     {
         save(field, Some(json!(color)));
+    } else if let Some(name) = key.strip_prefix(LIVING_PREFIX) {
+        save(living::FIELD, living::choice(name));
     } else if let Some((current, identifier)) = app().zip(key.strip_prefix(PICK_PREFIX)) {
         own_themes::apply(current, identifier);
     } else {

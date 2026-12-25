@@ -106,6 +106,7 @@ mod json_bounds;
 mod links;
 mod listing_page;
 mod listing_texts;
+mod living;
 mod locale_format;
 mod locator_chains;
 mod lua_console;

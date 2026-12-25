@@ -34,7 +34,7 @@ pub fn list(current: &App) -> Value {
     })
 }
 
-fn colors(style: &Value, key: &str) -> Vec<u32> {
+pub(super) fn colors(style: &Value, key: &str) -> Vec<u32> {
     style
         .get(key)
         .and_then(Value::as_array)
@@ -48,7 +48,7 @@ fn colors(style: &Value, key: &str) -> Vec<u32> {
         .unwrap_or_default()
 }
 
-fn number(style: &Value, key: &str) -> f64 {
+pub(super) fn number(style: &Value, key: &str) -> f64 {
     style.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
@@ -123,6 +123,7 @@ pub fn apply_style(style: &Value) {
 
     let opacity = number(style, "imageOpacity");
     crate::wire::backdrop::set_background(source.as_bytes(), opacity, animated);
+    super::living::apply(style);
     let tint = style
         .get("tint")
         .and_then(Value::as_u64)
@@ -194,6 +195,7 @@ pub fn apply(current: &App, identifier: &str) {
     };
 
     host::deliver(&bytes);
+    host::wake_tweens();
 }
 
 pub fn collect_backdrop(bytes: &mut Vec<u8>) {

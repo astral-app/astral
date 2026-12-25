@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use super::cursor::Cursor;
 use super::format::{Span, batch_of, property_cursor, spans_of};
+use super::insert::InsertMotion;
 use super::out::{AstralWireBuffer, Out};
 use super::patch::read_identifier;
 use super::properties;
@@ -13,6 +14,13 @@ use super::theme::wire_background_stops;
 
 const STOPS: usize = 8;
 const DEFAULT_ANGLE: f64 = 180.0;
+
+/// One picture of a living background and how it drifts; at rest it fills the chat unmoved.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LivingLayer {
+    pub picture: String,
+    pub motion: InsertMotion,
+}
 
 struct Backdrop {
     root: i32,
@@ -23,6 +31,8 @@ struct Backdrop {
     image: Vec<u8>,
     animated: bool,
     opacity: f64,
+    living: Vec<LivingLayer>,
+    living_opacity: f64,
     bodies: BTreeMap<i32, Body>,
 }
 
@@ -32,6 +42,15 @@ struct Body {
     animated: bool,
     children: Vec<i32>,
     shown: Vec<u8>,
+    living: Living,
+}
+
+/// The box over a chat that holds the drifting pictures, and the nodes inside it.
+#[derive(Default)]
+struct Living {
+    node: i32,
+    layers: Vec<i32>,
+    left: bool,
 }
 
 static BACKDROP: Mutex<Backdrop> = Mutex::new(Backdrop {
@@ -43,12 +62,16 @@ static BACKDROP: Mutex<Backdrop> = Mutex::new(Backdrop {
     image: Vec::new(),
     animated: false,
     opacity: 1.0,
+    living: Vec::new(),
+    living_opacity: 1.0,
     bodies: BTreeMap::new(),
 });
 
 const CHAT_BODY: &[u8] = b"chat-body";
 const IMAGE_PROPERTIES: u16 = 6;
 const ANIMATION_PROPERTIES: u16 = 6;
+const LAYER_PROPERTIES: u16 = 5;
+const LIVING_PROPERTIES: u16 = 4;
 const MAX_BODIES: usize = 32;
 
 fn put_image(out: &mut Out, body: &mut Body, image: &[u8], opacity: f64) {
@@ -89,6 +112,63 @@ fn put_animation(out: &mut Out, body: &mut Body, animation: &[u8], opacity: f64)
     body.shown = animation.to_vec();
 }
 
+fn put_children(out: &mut Out, id: i32, children: &[i32]) {
+    out.put_op(Op::SetChildren);
+    out.put(&id.to_le_bytes());
+    out.put32(children.len() as u32);
+
+    for child in children {
+        out.put(&child.to_le_bytes());
+    }
+}
+
+impl Living {
+    fn stop(&mut self) {
+        self.layers
+            .drain(..)
+            .for_each(super::tween::wire_tween_forget);
+        self.left = self.left || self.node != 0;
+        self.node = 0;
+    }
+
+    /// Nothing moves before the box can hide what the pictures drift past its edges.
+    fn show(&mut self, out: &mut Out, layers: &[LivingLayer], opacity: f64) {
+        let Some(clip) = properties::property_named("clip") else {
+            return;
+        };
+
+        if self.node != 0 || layers.is_empty() {
+            return;
+        }
+
+        let properties = properties::current();
+        self.node = super::decorate::wire_allocate_node();
+        out.create(self.node, b"view", LIVING_PROPERTIES + 1);
+        out.prop_bool(properties.absolute, true);
+        out.prop_string(properties.width, b"fill");
+        out.prop_string(properties.height, b"fill");
+        out.prop_number(properties.opacity, opacity);
+        out.prop_bool(clip, true);
+
+        for layer in layers {
+            let node = super::decorate::wire_allocate_node();
+            out.create(node, b"image", LAYER_PROPERTIES);
+            out.prop_bool(properties.absolute, true);
+            out.prop_string(properties.width, b"fill");
+            out.prop_string(properties.height, b"fill");
+            out.prop_string(properties.resize_mode, b"cover");
+            out.prop_string(properties.uri, layer.picture.as_bytes());
+            self.layers.push(node);
+        }
+
+        put_children(out, self.node, &self.layers);
+
+        for (node, layer) in self.layers.iter().zip(layers) {
+            super::tween::wire_tween_calm(out, *node, layer.motion);
+        }
+    }
+}
+
 fn put_body(out: &mut Out, id: i32, body: &mut Body, image: &[u8], opacity: f64, animated: bool) {
     if body.image_node != 0 && body.animated != animated {
         body.image_node = 0;
@@ -105,29 +185,37 @@ fn put_body(out: &mut Out, id: i32, body: &mut Body, image: &[u8], opacity: f64,
         }
     }
 
-    let image_node = body.image_node;
+    let (image_node, living) = (body.image_node, body.living.node);
     let mut children: Vec<i32> = body
         .children
         .iter()
         .copied()
-        .filter(|child| *child != image_node)
+        .filter(|child| *child != image_node && *child != living)
         .collect();
+
+    if living != 0 {
+        children.insert(0, living);
+    }
 
     if !image.is_empty() && image_node != 0 {
         children.insert(0, image_node);
     }
 
-    out.put_op(Op::SetChildren);
-    out.put(&id.to_le_bytes());
-    out.put32(children.len() as u32);
+    put_children(out, id, &children);
+}
 
-    for child in children {
-        out.put(&child.to_le_bytes());
+fn drop_body(backdrop: &mut Backdrop, id: i32) {
+    if let Some(mut body) = backdrop.bodies.remove(&id) {
+        body.living.stop();
     }
 }
 
 fn observe_bodies(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span]) -> Vec<i32> {
     let mut touched = Vec::new();
+
+    for gone in super::children::removed_descendants().iter() {
+        drop_body(backdrop, *gone);
+    }
 
     for span in spans {
         let data = batch_of(bytes, span);
@@ -141,7 +229,7 @@ fn observe_bodies(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span]) -> 
                     continue;
                 }
 
-                backdrop.bodies.entry(span.id).or_default();
+                backdrop.bodies.entry(span.id).or_default().living.stop();
             }
             Some(Op::SetChildren) => {
                 let Some(body) = backdrop.bodies.get_mut(&span.id) else {
@@ -156,9 +244,7 @@ fn observe_bodies(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span]) -> 
             }
             Some(Op::Remove) => {
                 for index in 0..span.child_count {
-                    backdrop
-                        .bodies
-                        .remove(&super::format::child(data, span, index));
+                    drop_body(backdrop, super::format::child(data, span, index));
                 }
             }
             _ => {}
@@ -389,7 +475,7 @@ pub unsafe fn wire_observe_app_gradient(
     observe_app_gradient(&mut backdrop, bytes, spans);
     let touched = observe_bodies(&mut backdrop, bytes, spans);
 
-    if touched.is_empty() || backdrop.image.is_empty() {
+    if touched.is_empty() || (backdrop.image.is_empty() && backdrop.living.is_empty()) {
         return;
     }
 
@@ -403,9 +489,11 @@ pub unsafe fn wire_observe_app_gradient(
 
     *changed = 1;
     let (image, opacity, animated) = (backdrop.image.clone(), backdrop.opacity, backdrop.animated);
+    let (living, living_opacity) = (backdrop.living.clone(), backdrop.living_opacity);
 
     for id in touched {
         if let Some(body) = backdrop.bodies.get_mut(&id) {
+            body.living.show(out, &living, living_opacity);
             put_body(out, id, body, &image, opacity, animated);
         }
     }
@@ -423,6 +511,28 @@ pub fn set_background(source: &[u8], opacity: f64, animated: bool) {
     }
 }
 
+pub fn set_living(layers: Vec<LivingLayer>, opacity: f64) {
+    if let Ok(mut backdrop) = BACKDROP.lock() {
+        if backdrop.living == layers && backdrop.living_opacity == opacity {
+            return;
+        }
+
+        backdrop.living = layers;
+        backdrop.living_opacity = opacity;
+
+        for body in backdrop.bodies.values_mut() {
+            body.living.stop();
+            body.shown.clear();
+        }
+    }
+}
+
+pub fn is_living() -> bool {
+    BACKDROP
+        .lock()
+        .is_ok_and(|backdrop| !backdrop.living.is_empty())
+}
+
 pub unsafe fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
@@ -438,11 +548,16 @@ pub unsafe fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_i
     };
 
     let (image, opacity, animated) = (backdrop.image.clone(), backdrop.opacity, backdrop.animated);
+    let (living, living_opacity) = (backdrop.living.clone(), backdrop.living_opacity);
     let mut out = Out::batch();
     let mut any = false;
 
     for (id, body) in backdrop.bodies.iter_mut() {
-        if !body.children.is_empty() && (!image.is_empty() || body.image_node != 0) {
+        let painted = !image.is_empty() || body.image_node != 0;
+        let lives = !living.is_empty() || std::mem::take(&mut body.living.left);
+
+        if !body.children.is_empty() && (painted || lives) {
+            body.living.show(&mut out, &living, living_opacity);
             put_body(&mut out, *id, body, &image, opacity, animated);
             any = true;
         }

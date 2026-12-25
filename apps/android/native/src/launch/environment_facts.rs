@@ -34,7 +34,7 @@ fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     .l()
 }
 
-fn service<'local>(
+pub fn service<'local>(
     env: &mut Env<'local>,
     context: &JObject,
     class: &'static str,

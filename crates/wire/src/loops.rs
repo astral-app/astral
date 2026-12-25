@@ -5,12 +5,14 @@ use super::motion::{Motion, enabled};
 use super::springs::{self, Spring};
 
 pub const FRAME_MS: f64 = 1000.0 / 60.0;
+const CALM_FRAME_MS: f64 = 1000.0 / 20.0;
 
 /// How far a critically damped spring is by the end of its time: `1 - (1 + 6) * e^-6`, or 98 percent.
 const SETTLE: f64 = 6.0;
 
 static HIDDEN: AtomicBool = AtomicBool::new(false);
 static REDUCED: AtomicBool = AtomicBool::new(false);
+static SAVING: AtomicBool = AtomicBool::new(false);
 static FRAMES_ONLY: AtomicBool = AtomicBool::new(false);
 
 static PLANNED: Mutex<Planner> = Mutex::new(Planner {
@@ -22,12 +24,21 @@ static PLANNED: Mutex<Planner> = Mutex::new(Planner {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Swing {
     pub by_engine: bool,
+    /// Whether this loop also rests while the phone saves power, and is drawn less often without the engine.
+    pub calm: bool,
     next: Option<f64>,
     turns: u32,
     settled: bool,
 }
 
 impl Swing {
+    pub fn calm() -> Swing {
+        Swing {
+            calm: true,
+            ..Swing::default()
+        }
+    }
+
     /// Which way to swing when the next half is due: `true` away from where the loop started.
     pub fn turn(&mut self, now: f64, first: f64, half: f64) -> Option<bool> {
         self.settled = false;
@@ -49,6 +60,11 @@ impl Swing {
         !std::mem::replace(&mut self.settled, true)
     }
 
+    /// Whether this loop has to stay where it is for now.
+    pub fn rests(&self) -> bool {
+        still() || (self.calm && saving())
+    }
+
     pub fn settled(&self) -> bool {
         self.settled
     }
@@ -60,7 +76,7 @@ impl Swing {
 
     pub fn wait_ms(&self, now: f64) -> f64 {
         if !self.by_engine && !self.waits(now) {
-            return 0.0;
+            return if self.calm { CALM_FRAME_MS } else { 0.0 };
         }
 
         self.next.map_or(0.0, |next| (next - now).max(0.0))
@@ -130,6 +146,15 @@ pub fn hidden() -> bool {
 
 pub fn set_reduced(reduced: bool) {
     REDUCED.store(reduced, Ordering::Release);
+}
+
+/// Tells calm loops that the phone is in Low Power Mode or warm.
+pub fn set_saving(saving: bool) {
+    SAVING.store(saving, Ordering::Release);
+}
+
+pub fn saving() -> bool {
+    SAVING.load(Ordering::Acquire)
 }
 
 pub fn still() -> bool {

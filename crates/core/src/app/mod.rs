@@ -35,6 +35,7 @@ pub mod ipa_pieces;
 pub mod ipa_recipe;
 pub mod launch;
 pub mod links;
+pub mod living;
 pub mod network;
 pub mod node_pick;
 pub mod notices;
@@ -931,6 +932,14 @@ pub fn tweens_active() -> bool {
 pub fn set_reduced_motion(reduced: bool) {
     crate::wire::loops::set_reduced(reduced);
     host::wake_tweens();
+}
+
+/// Holds living backgrounds still while the phone is in Low Power Mode or warm.
+pub fn set_power_saving(saving: bool) {
+    if crate::wire::loops::saving() != saving {
+        crate::wire::loops::set_saving(saving);
+        host::wake_tweens();
+    }
 }
 
 /// The milliseconds until an animation has something to send, or `None` while nothing moves.
