@@ -192,6 +192,7 @@
 "astral.ui.profile_tab" = "ui.insert"
 "astral.ui.region" = "ui.insert"
 "astral.ui.scroll_to" = "ui.navigate"
+"astral.ui.send_event" = "ui.press"
 "astral.ui.share" = "media.offer"
 "astral.ui.share_file" = "media.offer"
 "astral.ui.sheet" = "ui.dialogs"
