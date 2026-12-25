@@ -108,15 +108,6 @@ define_class!(
     struct CameraDelegate;
 
     impl CameraDelegate {
-    fn is_shown(&self) -> bool {
-        self.ivars().picker.borrow().as_ref().is_some_and(|picker| {
-            let presenting: Option<Retained<AnyObject>> =
-                unsafe { msg_send![&**picker, presentingViewController] };
-
-            presenting.is_some()
-        })
-    }
-
         #[unsafe(method(imagePickerController:didFinishPickingMediaWithInfo:))]
         fn did_finish(&self, _picker: &AnyObject, info: &NSDictionary<NSString, AnyObject>) {
             let image = info.objectForKey(unsafe { UIImagePickerControllerOriginalImage });
@@ -144,6 +135,15 @@ define_class!(
 );
 
 impl CameraDelegate {
+    fn is_shown(&self) -> bool {
+        self.ivars().picker.borrow().as_ref().is_some_and(|picker| {
+            let presenting: Option<Retained<AnyObject>> =
+                unsafe { msg_send![&**picker, presentingViewController] };
+
+            presenting.is_some()
+        })
+    }
+
     fn close(&self) {
         CAMERA.set(None);
 

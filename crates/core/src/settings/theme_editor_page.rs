@@ -60,8 +60,7 @@ fn address_detail(address: String) -> String {
 #[optimize(size)]
 fn background_rows(theme: &Value) -> Vec<Row> {
     let mut rows = rows(theme, &["background"]);
-    rows.insert(
-        0,
+    rows.push(
         row(
             PHOTO_KEY,
             tr("ASTRAL_THEME_PICTURE_CHOOSE"),
