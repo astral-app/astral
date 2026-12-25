@@ -327,7 +327,11 @@ fn add_timer(lua: &mut Lua, repeating: bool) -> Outcome {
             idle_deadline: None,
         },
     );
-    crate::host::timers::schedule(identifier, if repeating { interval } else { delay });
+    crate::host::timers::schedule(
+        core::ptr::from_mut(plugin),
+        identifier,
+        if repeating { interval } else { delay },
+    );
     lua.push_integer(identifier as i64);
 
     Ok(1)
@@ -376,7 +380,7 @@ pub fn idle(lua: &mut Lua) -> Outcome {
             ),
         },
     );
-    crate::host::timers::schedule(identifier, quiet);
+    crate::host::timers::schedule(core::ptr::from_mut(plugin), identifier, quiet);
     lua.push_integer(identifier as i64);
 
     Ok(1)
@@ -1442,7 +1446,7 @@ fn sheet_spec(lua: &mut Lua, index: c_int, function: &str) -> Result<Value, Stri
 
     super::sheet_text::resolve_rich_text(&mut spec);
 
-    if spec.to_string().len() > 256 * 1024 {
+    if crate::json::encoded_length(&spec) > 256 * 1024 {
         return Err(format!("{function}: the sheet exceeds 256 KiB"));
     }
 
@@ -1563,7 +1567,7 @@ fn toast_spec(lua: &mut Lua, index: c_int, function: &str) -> Result<Value, Stri
 
     host::private_text::check_media_fields(lua, index, function)?;
 
-    if spec.to_string().len() > 8 * 1024 {
+    if crate::json::encoded_length(&spec) > 8 * 1024 {
         return Err(format!("{function}: the toast exceeds 8 KiB"));
     }
 

@@ -6,7 +6,7 @@ use crate::account::{caller, signed_out};
 use crate::api::{error, now_ms};
 
 const DATABASE: &str = "INSTALLS";
-const MAX_CHECK_IN_MINUTES: u64 = 15;
+const FIRST_CHECK_IN_MINUTES: u64 = 15;
 const MAX_DAY_MINUTES: u64 = 24 * 60;
 const MINUTES_PER_HOUR: u64 = 60;
 const DAY_MS: i64 = 86_400_000;
@@ -79,12 +79,11 @@ pub fn credit(previous: Usage, reported: u64, now: i64) -> Usage {
         0
     };
     let elapsed = if previous.checked_in_at == 0 {
-        MAX_CHECK_IN_MINUTES
+        FIRST_CHECK_IN_MINUTES
     } else {
         u64::try_from((now - previous.checked_in_at) / MINUTE_MS).unwrap_or(0)
     };
     let credited = reported
-        .min(MAX_CHECK_IN_MINUTES)
         .min(elapsed)
         .min(MAX_DAY_MINUTES.saturating_sub(day_minutes));
 

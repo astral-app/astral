@@ -25,8 +25,48 @@ pub struct Compiled {
     global: bool,
 }
 
+/// Values by name, of which the one unused for longest leaves when another needs its place.
+pub struct Recent<T> {
+    entries: HashMap<String, (T, u64)>,
+    uses: u64,
+    most: usize,
+}
+
+impl<T: Clone> Recent<T> {
+    pub fn holding(most: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            uses: 0,
+            most,
+        }
+    }
+
+    pub fn get(&mut self, name: &str) -> Option<T> {
+        self.uses += 1;
+        let (value, used) = self.entries.get_mut(name)?;
+        *used = self.uses;
+
+        Some(value.clone())
+    }
+
+    pub fn insert(&mut self, name: &str, value: T) {
+        if self.entries.len() >= self.most
+            && let Some(oldest) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(name, _)| name.clone())
+        {
+            self.entries.remove(&oldest);
+        }
+
+        self.uses += 1;
+        self.entries.insert(name.to_owned(), (value, self.uses));
+    }
+}
+
 thread_local! {
-    static CACHE: RefCell<HashMap<String, Rc<Compiled>>> = RefCell::new(HashMap::new());
+    static CACHE: RefCell<Recent<Rc<Compiled>>> = RefCell::new(Recent::holding(MAX_CACHED));
 }
 
 pub fn compile(source: &str) -> Result<Compiled, String> {
@@ -109,20 +149,12 @@ pub fn rewritten(
 }
 
 pub fn cached(source: &str) -> Result<Rc<Compiled>, String> {
-    if let Some(found) = CACHE.with(|cache| cache.borrow().get(source).cloned()) {
+    if let Some(found) = CACHE.with(|cache| cache.borrow_mut().get(source)) {
         return Ok(found);
     }
 
     let compiled = Rc::new(compile(source)?);
-    CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-
-        if cache.len() >= MAX_CACHED {
-            cache.clear();
-        }
-
-        cache.insert(source.to_owned(), compiled.clone());
-    });
+    CACHE.with(|cache| cache.borrow_mut().insert(source, compiled.clone()));
 
     Ok(compiled)
 }

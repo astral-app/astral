@@ -1,5 +1,5 @@
 // The latin files of the self-hosted fonts in ui/styles/fonts.css, for routes to preload.
-import displayFont from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2?url';
+import displayFont from '~/ui/styles/bricolage/latin-800.woff2?url';
 import bodyFont from '@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2?url';
 import monoFont from '@fontsource/fira-code/files/fira-code-latin-400-normal.woff2?url';
 

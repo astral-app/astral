@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::host::{self, Reply, Request};
+use super::scheduled_notifications;
 use crate::support::{executor, image_cache};
 
 const MAX_PICTURE_BYTES: u64 = 2 << 20;
@@ -103,6 +104,11 @@ fn still_awaited(id: &str, post: Instant) -> bool {
 }
 
 fn send(delay: Duration, title: &str, payload: &Value) -> Reply {
+    if delay >= SCHEDULED_AHEAD && !scheduled_notifications::has_room(&text(payload, "id")) {
+        host::log("Failed to schedule a notification: too many are waiting");
+        return Reply::Flag(false);
+    }
+
     host::request(Request::Notify {
         delay_ms: i64::try_from(delay.as_millis()).unwrap_or(i64::MAX),
         title,
@@ -119,14 +125,33 @@ fn picture_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn with_picture(payload: &mut Value, picture: &str) -> bool {
-    let Some(path) =
-        image_cache::directory().map(|directory| directory.join(image_cache::key(picture)))
-    else {
-        return false;
-    };
+/// The name a picture is stored under once it is turned into a kind every system shows.
+fn converted(picture: &str) -> String {
+    format!("{picture}#png")
+}
 
-    let Some(kind) = image_cache::read(picture).and_then(|bytes| picture_type(&bytes)) else {
+/// Where a stored picture can be attached from, and its kind, converting it when the system cannot show it.
+fn attachable(picture: &str) -> Option<(String, &'static str)> {
+    let bytes = image_cache::read(picture)?;
+
+    if let Some(kind) = picture_type(&bytes) {
+        return Some((picture.to_owned(), kind));
+    }
+
+    let name = converted(picture);
+
+    let ready = image_cache::contains(&name)
+        || crate::render::convert::to_png(&bytes)
+            .is_some_and(|png| image_cache::store(&name, &png.data));
+
+    ready.then_some((name, "png"))
+}
+
+fn with_picture(payload: &mut Value, picture: &str) -> bool {
+    let Some((path, kind)) = image_cache::directory()
+        .zip(attachable(picture))
+        .map(|(directory, (name, kind))| (directory.join(image_cache::key(&name)), kind))
+    else {
         return false;
     };
 

@@ -31,3 +31,4 @@ mod shielded_requests;
 mod suggestions;
 mod theme;
 mod web_scripts;
+mod worker_turns;

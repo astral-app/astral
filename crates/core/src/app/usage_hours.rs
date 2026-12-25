@@ -1,7 +1,9 @@
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::cloud::{self, account, api};
@@ -10,12 +12,55 @@ use crate::support::executor;
 const SAMPLE_EVERY: Duration = Duration::from_secs(60);
 const IDLE_AFTER_SECONDS: u64 = 300;
 const CHECK_IN_MINUTES: u64 = 15;
+const SECONDS_PER_MINUTE: u64 = 60;
+const MOST_KEPT_MINUTES: u64 = 24 * 60;
+const FILE: &str = "uncounted-hours.toml";
 const CHECK_IN_PATH: &str = "/v1/usage";
 
 static HIDDEN: AtomicBool = AtomicBool::new(true);
 static TICKING: AtomicBool = AtomicBool::new(false);
-static PENDING_MINUTES: Mutex<u64> = Mutex::new(0);
+static UNCOUNTED: Mutex<Option<Uncounted>> = Mutex::new(None);
+static COUNTED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 static STANDING: Mutex<Option<Value>> = Mutex::new(None);
+
+/// Time in Discord that astral's service has not heard of yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Uncounted {
+    pub account: String,
+    pub seconds: u64,
+}
+
+impl Uncounted {
+    /// Adds time for an account; what another account left is dropped.
+    pub fn add(&mut self, account: &str, seconds: u64) {
+        if self.account != account {
+            account.clone_into(&mut self.account);
+            self.seconds = 0;
+        }
+
+        self.seconds = (self.seconds + seconds).min(MOST_KEPT_MINUTES * SECONDS_PER_MINUTE);
+    }
+
+    /// Takes the whole minutes and keeps the seconds that are left.
+    pub fn take_minutes(&mut self) -> u64 {
+        let minutes = self.seconds / SECONDS_PER_MINUTE;
+        self.seconds %= SECONDS_PER_MINUTE;
+
+        minutes
+    }
+
+    pub fn read(file: &Path) -> Self {
+        std::fs::read_to_string(file)
+            .ok()
+            .and_then(|text| toml::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn write(&self, file: &Path) -> bool {
+        toml::to_string(self)
+            .is_ok_and(|text| crate::support::files::write_atomically(file, text.as_bytes()))
+    }
+}
 
 pub struct RankLine {
     pub rank: Option<String>,
@@ -64,27 +109,34 @@ fn fetch_standing() {
     });
 }
 
-fn with_pending<T>(work: impl FnOnce(&mut u64) -> T) -> T {
-    work(
-        &mut PENDING_MINUTES
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()),
-    )
+fn file() -> Option<PathBuf> {
+    super::state::app().map(|current| Path::new(&current.state).join(FILE))
+}
+
+fn with_uncounted<T>(work: impl FnOnce(&mut Uncounted) -> T) -> T {
+    let mut uncounted = UNCOUNTED.lock().unwrap_or_else(PoisonError::into_inner);
+    let uncounted = uncounted.get_or_insert_with(|| {
+        file().map_or_else(Uncounted::default, |file| Uncounted::read(&file))
+    });
+
+    work(uncounted)
+}
+
+fn save() {
+    let Some(file) = file() else {
+        return;
+    };
+
+    if !with_uncounted(|uncounted| uncounted.write(&file)) {
+        super::host::log(&format!("Failed to write {}", file.display()));
+    }
 }
 
 fn in_use() -> bool {
     crate::wire::rewrite::seconds_since_batch() <= IDLE_AFTER_SECONDS
 }
 
-fn take_pending() -> u64 {
-    with_pending(core::mem::take)
-}
-
-fn keep_unsent(minutes: u64) {
-    with_pending(|pending| *pending = (*pending + minutes).min(CHECK_IN_MINUTES));
-}
-
-fn send(minutes: u64) {
+fn send(account: String, minutes: u64) {
     if minutes == 0 {
         return;
     }
@@ -98,25 +150,35 @@ fn send(minutes: u64) {
                     "Failed to check in {minutes} minutes of use: {}",
                     error.message
                 ));
-                keep_unsent(minutes);
+                with_uncounted(|uncounted| {
+                    uncounted.add(&account, minutes * SECONDS_PER_MINUTE);
+                });
+                save();
             }
         }
     });
 }
 
-fn count_minute() {
-    if account::current().is_none() || !cloud::counts_hours() || !in_use() {
-        return;
-    }
+/// Adds the time since the last count, and says how much of the account's time is waiting.
+fn count() -> Option<(String, u64)> {
+    let since = COUNTED_UNTIL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .replace(Instant::now())?
+        .elapsed()
+        .as_secs();
+    let account = account::current().filter(|_| cloud::counts_hours())?.id;
+    let used = if in_use() { since } else { 0 };
 
-    let due = with_pending(|pending| {
-        *pending += 1;
-        *pending >= CHECK_IN_MINUTES
-    });
+    Some(with_uncounted(|uncounted| {
+        uncounted.add(&account, used);
+        (account, uncounted.seconds / SECONDS_PER_MINUTE)
+    }))
+}
 
-    if due {
-        send(take_pending());
-    }
+fn send_waiting(account: String) {
+    let minutes = with_uncounted(Uncounted::take_minutes);
+    send(account, minutes);
 }
 
 fn tick() {
@@ -125,18 +187,23 @@ fn tick() {
         return;
     }
 
-    count_minute();
+    if let Some((account, _)) = count().filter(|(_, minutes)| *minutes >= CHECK_IN_MINUTES) {
+        send_waiting(account);
+    }
+
     executor::after(SAMPLE_EVERY, tick);
 }
 
 pub fn forget_uncounted() {
     if !cloud::counts_hours() {
-        take_pending();
+        with_uncounted(|uncounted| *uncounted = Uncounted::default());
+        save();
     }
 }
 
 pub fn shown() {
     HIDDEN.store(false, Ordering::Release);
+    *COUNTED_UNTIL.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     fetch_standing();
 
     if !TICKING.swap(true, Ordering::AcqRel) {
@@ -145,6 +212,15 @@ pub fn shown() {
 }
 
 pub fn hidden() {
-    HIDDEN.store(true, Ordering::Release);
-    send(take_pending());
+    if HIDDEN.swap(true, Ordering::AcqRel) {
+        return;
+    }
+
+    let counted = count();
+    *COUNTED_UNTIL.lock().unwrap_or_else(PoisonError::into_inner) = None;
+
+    if let Some((account, _)) = counted {
+        send_waiting(account);
+        save();
+    }
 }

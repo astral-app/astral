@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 
 use astral_core::app::host::Reply;
 use astral_core::app::notices::{Dismissal, REPEATED, Shown};
+use astral_core::app::scheduled_notifications::{Schedule, Scheduled, named_id};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
@@ -22,6 +23,10 @@ use super::{
 };
 
 const PASSIVE: usize = 0;
+
+/// iOS holds 64 waiting notifications for an app, Discord's own among them.
+const HELD_BY_SYSTEM: usize = 56;
+const MILLISECONDS: f64 = 1000.0;
 
 fn post_notification(request: &AnyObject) {
     let identifier: Retained<NSString> = unsafe { msg_send![request, identifier] };
@@ -231,7 +236,103 @@ fn withdrawn(dismissal: &Dismissal, shown: &[Shown]) -> Retained<NSArray<NSStrin
     NSArray::from_retained_slice(&identifiers)
 }
 
+fn schedule() -> Option<Schedule> {
+    astral_core::app::state::app()
+        .map(|current| Schedule::in_directory(std::path::Path::new(&current.state)))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        })
+}
+
+fn forget_scheduled(dismissal: &Dismissal) {
+    let Some(schedule) = schedule() else {
+        return;
+    };
+
+    for notification in schedule.all() {
+        if notification.taken_by(dismissal) {
+            schedule.take(notification.id);
+        }
+    }
+}
+
+/// Gives iOS the next notifications that wait, as many as it holds, and takes back those further away.
+pub(crate) fn hold_next() {
+    let Some(schedule) = schedule().filter(|schedule| !schedule.all().is_empty()) else {
+        return;
+    };
+
+    with_pending(move |pending| {
+        let now = now_ms();
+        let turn = schedule.turn(now, HELD_BY_SYSTEM);
+        let is_pending =
+            |notification: &Scheduled| pending.iter().any(|one| one.id == notification.name());
+
+        let early: Vec<Retained<NSString>> = turn
+            .later
+            .iter()
+            .filter(|notification| is_pending(notification))
+            .map(|notification| ns(&notification.name()))
+            .collect();
+        let early = NSArray::from_retained_slice(&early);
+
+        let _: () = unsafe {
+            msg_send![&*notification_center(), removePendingNotificationRequestsWithIdentifiers: &*early]
+        };
+
+        for notification in &turn.overdue {
+            post(0, &notification.title, &notification.payload);
+        }
+
+        for notification in turn.next.iter().filter(|one| !is_pending(one)) {
+            post(
+                notification.delay_ms(now),
+                &notification.title,
+                &notification.payload,
+            );
+        }
+    });
+}
+
+/// Keeps a notification for later, or says that it could not be kept.
+fn wait(delay_ms: i64, title: &str, payload: &str) -> bool {
+    let mut payload = spec_of(payload);
+
+    if field(&payload, "id", "").is_empty() {
+        payload.insert("id".into(), Value::String(unique_name().to_string()));
+    }
+
+    let name = field(&payload, "id", "").to_owned();
+
+    let kept = schedule().is_some_and(|schedule| {
+        schedule.add(Scheduled {
+            id: named_id(&name),
+            at_ms: now_ms() + delay_ms,
+            title: title.to_owned(),
+            payload: Value::Object(payload).to_string(),
+            armed: false,
+        })
+    });
+
+    if kept {
+        let name = ns(&name);
+        let replaced = NSArray::from_retained_slice(&[name]);
+        let _: () = unsafe {
+            msg_send![&*notification_center(), removePendingNotificationRequestsWithIdentifiers: &*replaced]
+        };
+        hold_next();
+    }
+
+    kept
+}
+
 pub(super) fn dismiss_notifications(spec: &str) -> Reply {
+    forget_scheduled(&Dismissal::parse(spec));
     let delivered = Dismissal::parse(spec);
     let pending = Dismissal::parse(spec);
 
@@ -266,6 +367,14 @@ fn post_quietly(request: Retained<AnyObject>) {
 }
 
 pub(super) fn notify(delay_ms: i64, title: &str, payload: &str) -> Reply {
+    if delay_ms as f64 >= MILLISECONDS && wait(delay_ms, title, payload) {
+        return Reply::Flag(true);
+    }
+
+    post(delay_ms, title, payload)
+}
+
+fn post(delay_ms: i64, title: &str, payload: &str) -> Reply {
     let payload = spec_of(payload);
     let delay = delay_ms as f64 / PERMILLE;
     let quiet = delay < 1.0 && payload.get(REPEATED) == Some(&Value::Bool(true));
@@ -294,7 +403,7 @@ pub(super) fn notify(delay_ms: i64, title: &str, payload: &str) -> Reply {
         identifier => ns(identifier),
     };
 
-    let post = move |content: &AnyObject| {
+    let send = move |content: &AnyObject| {
         let request = notification_request(&identifier, content, trigger.as_deref());
 
         if quiet {
@@ -309,7 +418,7 @@ pub(super) fn notify(delay_ms: i64, title: &str, payload: &str) -> Reply {
         .filter(|reply| reply.is_object())
         .and_then(dictionary_of)
     else {
-        post(&content);
+        send(&content);
         return Reply::Flag(true);
     };
 
@@ -318,7 +427,7 @@ pub(super) fn notify(delay_ms: i64, title: &str, payload: &str) -> Reply {
 
     let ready = RcBlock::new(move |category: NonNull<NSString>| {
         let _: () = unsafe { msg_send![&*content, setCategoryIdentifier: category.as_ref()] };
-        post(&content);
+        send(&content);
     });
     crate::host::notification_taps::astral_with_reply_category(&reply, &ready);
 

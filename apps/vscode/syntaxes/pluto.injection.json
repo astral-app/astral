@@ -1,4 +1,5 @@
 {
+	"scopeName": "source.lua.pluto",
 	"injectionSelector": "L:source.lua -string -comment, L:meta.embedded.expression.pluto -comment",
 	"patterns": [
 		{
@@ -16,32 +17,32 @@
 	],
 	"repository": {
 		"interpolated-string": {
+			"name": "string.quoted.double.interpolated.pluto",
 			"begin": "\\$\"",
 			"end": "\"",
-			"name": "string.quoted.double.interpolated.pluto",
 			"patterns": [
 				{
-					"match": "\\\\.",
-					"name": "constant.character.escape.pluto"
+					"name": "constant.character.escape.pluto",
+					"match": "\\\\."
 				},
 				{
+					"name": "meta.embedded.expression.pluto",
 					"begin": "\\{",
+					"end": "\\}",
 					"beginCaptures": {
 						"0": {
 							"name": "punctuation.section.embedded.begin.pluto"
 						}
 					},
-					"end": "\\}",
 					"endCaptures": {
 						"0": {
 							"name": "punctuation.section.embedded.end.pluto"
 						}
 					},
-					"name": "meta.embedded.expression.pluto",
 					"patterns": [
 						{
-							"match": ":(?:[-+#0]*\\d{0,2}(?:\\.\\d{0,2})?[cdiuxXoaAeEfFgGs]|q)(?=\\})",
-							"name": "constant.other.placeholder.pluto"
+							"name": "constant.other.placeholder.pluto",
+							"match": ":(?:[-+#0]*\\d{0,2}(?:\\.\\d{0,2})?[cdiuxXoaAeEfFgGs]|q)(?=\\})"
 						},
 						{
 							"include": "#nested-braces"
@@ -52,63 +53,6 @@
 					]
 				}
 			]
-		},
-		"keywords": {
-			"patterns": [
-				{
-					"match": "\\b(switch|case|default|continue|as|begin|pluto_use)\\b",
-					"name": "keyword.control.pluto"
-				},
-				{
-					"captures": {
-						"1": {
-							"name": "keyword.control.pluto"
-						}
-					},
-					"match": "^\\s*(defer)\\b(?=\\s*$|\\s+[A-Za-z_])"
-				},
-				{
-					"match": "(?<![.:])\\bmatch\\b(?=[\\s(].*\\bdo\\b)",
-					"name": "keyword.control.pluto"
-				},
-				{
-					"match": "(?<![.:])\\btry\\b(?=\\s+[A-Za-z_])",
-					"name": "keyword.control.pluto"
-				},
-				{
-					"match": "(?<![.:])\\bis\\b(?=\\s+[A-Za-z_])",
-					"name": "keyword.operator.pluto"
-				},
-				{
-					"match": "\\b(class|extends|enum|export|new)\\b",
-					"name": "storage.type.pluto"
-				},
-				{
-					"match": "\\binstanceof\\b",
-					"name": "keyword.operator.word.pluto"
-				},
-				{
-					"match": "(?<![.:])\\bfn\\b(?!\\s*=[^=])",
-					"name": "keyword.control.lua"
-				}
-			]
-		},
-		"lambda": {
-			"captures": {
-				"1": {
-					"name": "punctuation.definition.parameters.begin.pluto"
-				},
-				"2": {
-					"name": "variable.parameter.pluto"
-				},
-				"3": {
-					"name": "punctuation.definition.parameters.end.pluto"
-				},
-				"4": {
-					"name": "keyword.operator.arrow.pluto"
-				}
-			},
-			"match": "(\\|)([A-Za-z_][\\w\\s,]*|\\s*)(\\|)\\s*(->)"
 		},
 		"nested-braces": {
 			"begin": "\\{",
@@ -122,10 +66,66 @@
 				}
 			]
 		},
+		"lambda": {
+			"match": "(\\|)([A-Za-z_][\\w\\s,]*|\\s*)(\\|)\\s*(->)",
+			"captures": {
+				"1": {
+					"name": "punctuation.definition.parameters.begin.pluto"
+				},
+				"2": {
+					"name": "variable.parameter.pluto"
+				},
+				"3": {
+					"name": "punctuation.definition.parameters.end.pluto"
+				},
+				"4": {
+					"name": "keyword.operator.arrow.pluto"
+				}
+			}
+		},
+		"keywords": {
+			"patterns": [
+				{
+					"name": "keyword.control.pluto",
+					"match": "\\b(switch|case|default|continue|as|begin|pluto_use)\\b"
+				},
+				{
+					"match": "^\\s*(defer)\\b(?=\\s*$|\\s+[A-Za-z_])",
+					"captures": {
+						"1": {
+							"name": "keyword.control.pluto"
+						}
+					}
+				},
+				{
+					"name": "keyword.control.pluto",
+					"match": "(?<![.:])\\bmatch\\b(?=[\\s(].*\\bdo\\b)"
+				},
+				{
+					"name": "keyword.control.pluto",
+					"match": "(?<![.:])\\btry\\b(?=\\s+[A-Za-z_])"
+				},
+				{
+					"name": "keyword.operator.pluto",
+					"match": "(?<![.:])\\bis\\b(?=\\s+[A-Za-z_])"
+				},
+				{
+					"name": "storage.type.pluto",
+					"match": "\\b(class|extends|enum|export|new)\\b"
+				},
+				{
+					"name": "keyword.operator.word.pluto",
+					"match": "\\binstanceof\\b"
+				},
+				{
+					"name": "keyword.control.lua",
+					"match": "(?<![.:])\\bfn\\b(?!\\s*=[^=])"
+				}
+			]
+		},
 		"operators": {
-			"match": "\\?\\?=?|\\?\\.|!=|\\.\\.=|//=|\\+=|-=|\\*=|/=|%=|\\^=|:=",
-			"name": "keyword.operator.pluto"
+			"name": "keyword.operator.pluto",
+			"match": "\\?\\?=?|\\?\\.|!=|\\.\\.=|//=|\\+=|-=|\\*=|/=|%=|\\^=|:="
 		}
-	},
-	"scopeName": "source.lua.pluto"
+	}
 }

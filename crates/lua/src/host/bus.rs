@@ -90,7 +90,7 @@ pub fn emit(lua: &mut Lua) -> Outcome {
         Value::Null
     };
 
-    if payload.to_string().len() > MAX_PAYLOAD_BYTES {
+    if crate::json::encoded_length(&payload) > MAX_PAYLOAD_BYTES {
         return Err(format!(
             "astral.bus.emit: payloads are at most {MAX_PAYLOAD_BYTES} bytes"
         ));
