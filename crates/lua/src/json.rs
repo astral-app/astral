@@ -43,9 +43,14 @@ fn lazy_proxy(lua: &mut Lua, index: c_int) -> bool {
         return false;
     }
 
-    lua.get_field(lua::REGISTRYINDEX, LAZY_METATABLE);
-    let lazy = lua.raw_equal(-1, -2);
-    lua.pop(2);
+    let lazy = [LAZY_METATABLE, RESPONSE_METATABLE].iter().any(|key| {
+        lua.get_field(lua::REGISTRYINDEX, key);
+        let is_same = lua.raw_equal(-1, -2);
+        lua.pop(1);
+
+        is_same
+    });
+    lua.pop(1);
 
     lazy
 }

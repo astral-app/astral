@@ -8,7 +8,7 @@ use astral_core::wire::decorate::{AstralDecorationContext, AstralTag};
 use astral_core::wire::insert::{AstralInsertNode, INSERT_CAPACITY, INSERT_NATIVE};
 use serde_json::{Value, json};
 
-use super::support::{self, developer_settings, eval, start_host, stop_host, write};
+use super::support::{self, developer_settings, eval, on, start_host, stop_host, write};
 
 const BADGES: usize = 8;
 
@@ -42,6 +42,7 @@ fn answers_of_any_size_are_ready_to_use() {
     let root = support::work("whole-answers");
     let name = "astral.reader";
     plugin(&root, name, "'network'", "");
+    on("networkRequest", |_| json!(true));
     start_host(&root, developer_settings(&root), None);
 
     let large: Vec<Value> = (0..20_000).map(|id| json!({ "id": id })).collect();
@@ -52,6 +53,20 @@ fn answers_of_any_size_are_ready_to_use() {
             "local count = 0 for _, entry in ipairs(heard.json) do count += entry.id >= 0 and 1 or 0 end return count .. ' ' .. #heard.json .. ' ' .. tostring(heard.json == heard.json)"
         ),
         "20000 20000 true"
+    );
+
+    answer(name, "{\"a\":1}");
+    assert_eq!(
+        eval(
+            name,
+            "local fields = {} for field, value in pairs(heard) do fields[field] = value end return fields.json.a .. astral.json.encode(heard.json)"
+        ),
+        "1{\"a\":1}"
+    );
+    answer(name, "{\"a\":1}");
+    assert_eq!(
+        eval(name, "return astral.json.decode(astral.json.encode(heard)).json.a"),
+        "1"
     );
 
     for body in ["not json", "", "null"] {
@@ -132,7 +147,7 @@ fn a_name_shows_the_badges_of_eight_addons() {
             &root,
             &format!("astral.badge{index}"),
             "",
-            "astral.ui.decorate(astral.Target.MessageAuthor, fn() return { text = 'new', color = 0xFF112233 } end)",
+            "astral.ui.decorate(astral.Target.MessageAuthor, fn() return { { text = 'new', color = 0xFF112233 } } end)",
         );
     }
 

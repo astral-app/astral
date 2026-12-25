@@ -2577,7 +2577,7 @@ function astral.storage.account.remove(key) end
 function astral.storage.account.keys() end
 
 astral.net = {}
----What a request answers. `json` is made from `body` when it is first read, whatever its size (API 0.24.0; earlier only up to 64 KiB).
+---What a request answers. `json` is made from `body` when it is first read, whatever its size (API 0.25.0; earlier only up to 64 KiB).
 ---@class astral.Response
 ---@field status integer 0 when no answer arrived
 ---@field ok boolean

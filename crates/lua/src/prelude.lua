@@ -75,7 +75,30 @@ astral.ui.keep_origin = nil
 local lazy_states = setmetatable({}, { __mode = "k" })
 local lazy_meta = {}
 
+local decode_json = astral.json?.decode
+local response_meta = {}
+
+local fn with_json(response)
+	setmetatable(response, nil)
+	if response.json == nil and type(response.body) == "string" then
+		response.json = decode_json(response.body)
+	end
+	return response
+end
+
+response_meta.__index = fn(response, key)
+	if key == "json" then
+		return with_json(response).json
+	end
+end
+response_meta.__pairs = fn(response)
+	return next, with_json(response), nil
+end
+
 local fn lazy_materialize(proxy)
+	if getmetatable(proxy) == response_meta then
+		return with_json(proxy)
+	end
 	local state = lazy_states[proxy]
 	if not state.full then
 		for key, value in pairs(native.lazy_all(state.raw) or {}) do
@@ -110,21 +133,6 @@ lazy_meta.__pairs = fn(proxy)
 	return next, lazy_materialize(proxy), nil
 end
 lazy_meta.__len = |proxy| -> #lazy_materialize(proxy)
-
-local decode_json = astral.json?.decode
-local decoded_responses = setmetatable({}, { __mode = "k" })
-local response_meta = {}
-
-response_meta.__index = fn(response, key)
-	if key != "json" or decoded_responses[response] then
-		return nil
-	end
-	decoded_responses[response] = true
-	local body = rawget(response, "body")
-	local decoded = type(body) == "string" and decode_json(body) or nil
-	rawset(response, "json", decoded)
-	return decoded
-end
 
 if native.register_lazy then
 	native.register_lazy(fn(raw)
