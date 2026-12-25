@@ -124,7 +124,7 @@ pub struct Launch {
     pub environment: Value,
 }
 
-fn now_seconds() -> i64 {
+pub(crate) fn now_seconds() -> i64 {
     std::time::UNIX_EPOCH.elapsed().map_or(0, |elapsed| {
         i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
     })
