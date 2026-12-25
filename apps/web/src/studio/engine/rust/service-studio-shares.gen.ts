@@ -1,4 +1,4 @@
-import type { JsonObject } from '~/json';
+import type { JsonObject, JsonValue } from '~/json';
 
 export type Share = { document: JsonObject; files: Array<string> };
 
