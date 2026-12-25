@@ -6,6 +6,7 @@ extend-exclude = [
 	"apps/web/public/",
 	"apps/web/src/studio/discord-data/",
 	"packages/addons/emoji-packs/",
+	"packages/addons/plugins/clear-urls/rules.lua",
 	"packages/sdk/res-images.txt",
 	"**/i18n/*.toml",
 	"!**/i18n/en-US.toml",

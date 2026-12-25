@@ -1298,8 +1298,8 @@ permissions = ["discord.messages", "ui.message_background", "ui.dialogs"]
 [[plugins]]
 id = "astral.clear-urls"
 name = "Clear URLs"
-version = "0.0.5"
-description = "Removes tracking garbage from URLs before you send them."
+version = "0.1.0"
+description = "Removes tracking garbage from URLs before you send them, with the public ClearURLs rules (LGPL-3.0) and a few of its own."
 icon = "LinkIcon"
 permissions = ["discord.messages.send"]
 base = "plugins/astral.clear-urls/"
