@@ -6,7 +6,7 @@ use crate::support::translations::tr;
 
 pub const WIDTH: f64 = 360.0;
 pub const HEIGHT: f64 = 640.0;
-const FOUND: u16 = 200;
+const FOUND: i32 = 200;
 const FILE_NAME: &str = "astral-theme.png";
 const MAX_PICTURE: usize = 16 << 20;
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
