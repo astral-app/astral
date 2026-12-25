@@ -65,6 +65,7 @@ pub mod spans;
 pub mod started;
 pub mod suggestions;
 mod switches;
+mod synced_settings;
 pub mod taps;
 pub mod test_globals;
 pub mod text_style;

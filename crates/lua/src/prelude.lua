@@ -53,7 +53,11 @@ local native = {
 	preview_send = astral.preview_send,
 	hooks_every_send = astral.hooks_every_send,
 	refusal_text = astral.refusal_text,
+	read_synced_settings = astral.read_synced_settings,
+	change_synced_settings = astral.change_synced_settings,
 }
+astral.read_synced_settings = nil
+astral.change_synced_settings = nil
 astral.platform_supports = nil
 astral.mark_task = nil
 astral.enter_task = nil
@@ -1046,6 +1050,91 @@ local fetch_record
 fn astral.discord.fetch(kind, target, callback, options)
 	fetch_record = fetch_record or build_fetch()
 	return fetch_record(kind, target, callback, options)
+end
+
+local SYNCED_SETTINGS = { preferences = 1, frecency = 2 }
+
+local fn synced_settings_path(group)
+	local number = SYNCED_SETTINGS[group]
+	if not number then
+		error("synced settings are \"preferences\" or \"frecency\"", 3)
+	end
+	return $"/users/@me/settings-proto/{number}"
+end
+
+local fn packed_settings(response)
+	local packed = response.ok and type(response.json) == "table" and response.json.settings
+	return type(packed) == "string" and packed or nil
+end
+
+local fn unpacked_settings(group, packed)
+	local read, settings = pcall(native.read_synced_settings, group, packed)
+	return read and settings or nil
+end
+
+fn astral.discord.synced_settings(group, callback)
+	astral.discord.request({ path = synced_settings_path(group) }, fn(response)
+		local packed = packed_settings(response)
+		local settings = packed and unpacked_settings(group, packed)
+		callback(settings, not settings and "failed" or nil)
+	end)
+end
+
+local synced_saves, saving_settings = {}, false
+
+local fn next_synced_save()
+	local save = table.remove(synced_saves, 1)
+	saving_settings = save != nil
+	if not save then
+		return
+	end
+	local fn finish(settings, problem)
+		if save.callback then
+			local called, failure = pcall(save.callback, settings, problem)
+			if not called then
+				astral.log(tostring(failure))
+			end
+		end
+		next_synced_save()
+	end
+	local fn changed_body(packed, settings)
+		if save.change(settings) == false then
+			return nil
+		end
+		return native.change_synced_settings(save.group, packed, settings)
+	end
+	astral.discord.request({ path = save.path }, fn(response)
+		local packed = packed_settings(response)
+		local settings = packed and unpacked_settings(save.group, packed)
+		if not settings then
+			return finish(nil, "failed")
+		end
+		local made, body = pcall(changed_body, packed, settings)
+		if not made then
+			astral.log(tostring(body))
+			return finish(nil, "failed")
+		elseif not body then
+			return finish(settings)
+		end
+		astral.discord.request({ method = "PATCH", path = save.path, body = body }, fn(answer)
+			if type(answer.json) == "table" and answer.json.out_of_date then
+				return finish(nil, "changed")
+			end
+			finish(answer.ok and settings or nil, not answer.ok and "failed" or nil)
+		end)
+	end)
+end
+
+fn astral.discord.change_synced_settings(group, change, callback)
+	synced_saves[#synced_saves + 1] = {
+		group = group,
+		path = synced_settings_path(group),
+		change = change,
+		callback = callback,
+	}
+	if not saving_settings then
+		next_synced_save()
+	end
 end
 
 local fn build_lookup(new_lru)

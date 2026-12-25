@@ -5,6 +5,13 @@ local preview_send
 astral = {
 	hooks_every_send = || -> true,
 	refusal_text = || -> "unsent",
+	read_synced_settings = |_, packed| -> packed != "broken" and { pinned = packed } or nil,
+	change_synced_settings = fn(group, packed, settings)
+		if settings.pinned == packed then
+			return nil
+		end
+		return { settings = $"{group}:{settings.pinned}", required_data_version = 4 }
+	end,
 	preview_send = fn(callback)
 		preview_send = callback
 	end,
@@ -256,6 +263,46 @@ assert(not pcall(astral.discord.fetch, "role", "1") and not pcall(astral.discord
 astral.discord.raw_message, astral.discord.stored, astral.discord.request = kept.discord.raw_message, kept.discord.stored, kept.discord.request
 astral.ui.refresh = kept.refresh
 later = {}
+
+asked, heard = {}, {}
+astral.discord.request = fn(options, callback)
+	asked[#asked + 1] = { method = options.method, path = options.path, body = options.body, answer = callback }
+end
+local fn note_settings(settings, problem)
+	heard[#heard + 1] = settings?.pinned or problem
+end
+astral.discord.synced_settings("preferences", note_settings)
+astral.discord.synced_settings("frecency", note_settings)
+assert(asked[1].path == "/users/@me/settings-proto/1" and asked[2].path == "/users/@me/settings-proto/2")
+asked[1].answer({ ok = true, json = { settings = "one" } })
+asked[2].answer({ ok = true, json = { settings = "broken" } })
+assert(heard[1] == "one" and heard[2] == "failed")
+
+local fn pin(value)
+	return fn(settings)
+		settings.pinned = value
+	end
+end
+astral.discord.change_synced_settings("frecency", pin("two"), note_settings)
+astral.discord.change_synced_settings("frecency", pin("three"), note_settings)
+assert(#asked == 3, "saves wait for each other")
+asked[3].answer({ ok = true, json = { settings = "one" } })
+assert(asked[4].method == "PATCH" and asked[4].body.settings == "frecency:two" and asked[4].body.required_data_version == 4)
+asked[4].answer({ ok = true, json = { settings = "two" } })
+assert(heard[3] == "two" and #asked == 5)
+asked[5].answer({ ok = true, json = { settings = "two" } })
+asked[6].answer({ ok = true, json = { settings = "other", out_of_date = true } })
+assert(heard[4] == "changed", "settings that changed meanwhile are not written over")
+astral.discord.change_synced_settings("frecency", || -> false, note_settings)
+asked[7].answer({ ok = true, json = { settings = "same" } })
+assert(#asked == 7 and heard[5] == "same", "nothing is sent without a change")
+astral.discord.change_synced_settings("frecency", fn()
+	error("addon mistake")
+end, note_settings)
+asked[8].answer({ ok = true, json = { settings = "same" } })
+assert(#asked == 8 and heard[6] == "failed")
+assert(not pcall(astral.discord.synced_settings, "other", note_settings))
+astral.discord.request = kept.discord.request
 
 local cdn = "https://cdn.discordapp.com"
 assert(astral.discord.avatar_url({ id = "175928847299117063", avatar = "abc" }) == $"{cdn}/avatars/175928847299117063/abc.webp?size=128")

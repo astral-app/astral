@@ -1,45 +1,10 @@
 local t = astral.i18n.t
 
-local SETTINGS_PATH = "/users/@me/settings-proto/2"
-local FAVORITE_GIFS_FIELD = 2
-local GIFS_FIELD = 1
 local FORMAT_IMAGE, FORMAT_VIDEO = 1, 2
 local BUTTON_BACKGROUND = 0x8F000000
 local BUTTON_PADDING = 10
 local BUTTON_GAP = 8
 local ICON_SIZE = 24
-
-local fn varint(value)
-	local bytes = {}
-	repeat
-		local byte = value & 0x7F
-		value = value >> 7
-		bytes[#bytes + 1] = string.char(value > 0 and (byte | 0x80) or byte)
-	until value == 0
-	return table.concat(bytes)
-end
-
-local fn tag(field, wire)
-	return varint((field << 3) | wire)
-end
-
-local fn field_varint(field, value)
-	return tag(field, 0) .. varint(value)
-end
-
-local fn field_bytes(field, value)
-	return tag(field, 2) .. varint(#value) .. value
-end
-
-local fn favorite_entry(item, order)
-	local favorite = field_varint(1, item.format)
-		.. field_bytes(2, item.src)
-		.. field_varint(3, item.width)
-		.. field_varint(4, item.height)
-		.. field_varint(5, order)
-	local entry = field_bytes(1, item.url) .. field_bytes(2, favorite)
-	return field_bytes(FAVORITE_GIFS_FIELD, field_bytes(GIFS_FIELD, entry))
-end
 
 local fn is_gif(kind, url)
 	return kind == "image/gif" or kind == "gifv" or (type(url) == "string" and url:lower():match("%.gif[%?]?") != nil)
@@ -99,25 +64,22 @@ local fn current()
 end
 
 local fn favorite(item)
-	astral.discord.request({ path = SETTINGS_PATH }, fn(response)
-		local ok, body = pcall(astral.json.decode, response?.ok and response.body or "")
-		local existing = ok and type(body) == "table" and astral.base64.decode(body.settings or "") or nil
-		if not existing then
+	astral.discord.change_synced_settings("frecency", fn(settings)
+		settings.favorite_gifs ??= {}
+		settings.favorite_gifs.gifs ??= {}
+		settings.favorite_gifs.gifs[item.url] = {
+			format = item.format,
+			src = item.src,
+			width = item.width,
+			height = item.height,
+			order = astral.time.now_ms() // 1000,
+		}
+	end, fn(saved)
+		if saved then
+			astral.toasts.success(t("ADDED"))
+		else
 			astral.toasts.error(t("FAILED"))
-			return
 		end
-		local merged = existing .. favorite_entry(item, astral.time.now_ms() // 1000)
-		astral.discord.request({
-			method = "PATCH",
-			path = SETTINGS_PATH,
-			body = { settings = astral.base64.encode(merged) },
-		}, fn(saved)
-			if saved?.ok then
-				astral.toasts.success(t("ADDED"))
-			else
-				astral.toasts.error(t("FAILED"))
-			end
-		end)
 	end)
 end
 

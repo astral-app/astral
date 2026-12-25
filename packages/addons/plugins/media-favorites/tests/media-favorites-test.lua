@@ -1,4 +1,5 @@
-local requests, toasts, inserts, messages = {}, {}, {}, {}
+local settings, toasts, inserts, messages = {}, {}, {}, {}
+local saved = true
 local last = { channel_id = "10", message_id = "20" }
 
 astral = {
@@ -13,16 +14,11 @@ astral = {
 	},
 	discord = {
 		fetch = |_, target| -> messages[target.message_id],
-		request = fn(options, callback)
-			requests[#requests + 1] = { options = options, callback = callback }
+		change_synced_settings = fn(group, change, callback)
+			assert(group == "frecency")
+			change(settings)
+			callback(saved and settings or nil, not saved and "changed" or nil)
 		end,
-	},
-	json = {
-		decode = |value| -> value,
-	},
-	base64 = {
-		decode = |value| -> value,
-		encode = |value| -> value,
 	},
 	toasts = {
 		success = fn(text)
@@ -40,7 +36,7 @@ astral = {
 }
 dofile(arg[1])
 
-assert(inserts.build() == nil and #requests == 0)
+assert(inserts.build() == nil)
 messages["20"] = {
 	id = "20",
 	attachments = {
@@ -57,17 +53,12 @@ local star = inserts.build()
 assert(star and star.action == "favorite")
 
 inserts.press()
-assert(requests[1].options.path == "/users/@me/settings-proto/2")
-requests[1].callback({ ok = true, body = { settings = "OLD" } })
-local patch = requests[2].options
-assert(patch.method == "PATCH" and patch.body.settings:sub(1, 3) == "OLD")
-local appended = patch.body.settings:sub(4)
-local expected_favorite = "\8\1" .. "\18\15https://p/x.png" .. "\24\2" .. "\32\3" .. "\40\172\2"
-local expected_entry = $"\10\15https://a/x.png\18{string.char(#expected_favorite)}{expected_favorite}"
-local expected = $"\18{string.char(#expected_entry + 2)}\10{string.char(#expected_entry)}{expected_entry}"
-assert(appended == expected)
-requests[2].callback({ ok = true })
+local added = settings.favorite_gifs.gifs["https://a/x.png"]
+assert(added.format == 1 and added.src == "https://p/x.png" and added.width == 2 and added.height == 3 and added.order == 300)
 assert(toasts[1] == "ADDED")
+saved = false
+inserts.press()
+assert(toasts[2] == "FAILED")
 
 last = { channel_id = "10", message_id = "21" }
 messages["21"] = { id = "21", embeds = { { type = "gifv" } } }

@@ -1853,8 +1853,8 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.10"
-min_api_version = "0.1.13"
+version = "0.0.11"
+min_api_version = "0.26.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
 permissions = [
@@ -2281,7 +2281,7 @@ permissions = [
 [[plugins]]
 id = "astral.media-favorites"
 name = "Media Favorites"
-version = "0.0.6"
+version = "0.0.7"
 min_api_version = "0.26.0"
 description = "Lets you favorite any image or video from the media viewer, so it shows up with your favorite GIFs."
 icon = "StarIcon"

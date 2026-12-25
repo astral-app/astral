@@ -2497,6 +2497,19 @@ function astral.discord.request(options, callback) end
 ---@return integer request
 function astral.discord.authorize(client_id, scopes, callback, options) end
 
+---@alias astral.SyncedSettingsGroup "preferences"|"frecency"
+
+---Reads the settings Discord syncs between devices, as a table with Discord's own names. `preferences` holds `appearance`, `text_and_images`, `notifications`, `status`, `localization`, `guild_folders`, `favorites`, `voice_and_video` and more; `frecency` holds `favorite_gifs`, `favorite_stickers`, `favorite_emojis`, `favorite_soundboard_sounds` and how often each emoji, sticker and command is used. IDs are text, and a setting Discord leaves at its default is absent. Problems: `failed`. Needs `discord.api`; API 0.26.0.
+---@param group astral.SyncedSettingsGroup
+---@param callback fun(settings: table<string, any>?, problem: string?)
+function astral.discord.synced_settings(group, callback) end
+
+---Changes the settings Discord syncs between devices. `change` gets a fresh copy, edits it in place, and may return false to leave everything as it is. Only the groups it changed are sent, and settings Discord added that astral doesn't know stay. When another device changed them in between, nothing is saved and the problem is `changed`; other problems are `failed`. Saves from one addon wait for each other. Needs `discord.api`; API 0.26.0.
+---@param group astral.SyncedSettingsGroup
+---@param change fun(settings: table<string, any>): boolean?
+---@param callback? fun(settings: table<string, any>?, problem: string?)
+function astral.discord.change_synced_settings(group, change, callback) end
+
 ---Makes one of Discord's own user settings read as `value` on this device, by rewriting the settings protobuf at `path` (field numbers, wrapper field included). Overrides from every plugin apply together and end when the plugin stops. Needs `discord.settings`.
 ---@param path integer[] such as `{ 6, 11, 1 }` for text and images → GIF autoplay
 ---@param value boolean|integer

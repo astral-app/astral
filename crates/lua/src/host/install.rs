@@ -126,6 +126,18 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         "preview_send",
         super::message_preview::register,
     );
+    function(
+        lua,
+        plugin,
+        "read_synced_settings",
+        super::synced_settings::read_synced_settings,
+    );
+    function(
+        lua,
+        plugin,
+        "change_synced_settings",
+        super::synced_settings::change_synced_settings,
+    );
     function(lua, plugin, "hooks_every_send", api::hooks_every_send);
     function(lua, plugin, "refusal_text", api::refusal_text);
     function(lua, plugin, "closest", super::suggestions::closest);
