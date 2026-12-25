@@ -2090,14 +2090,16 @@ fn changed_picture_insert_test() {
     grid.create(6201, "image", 1);
     grid.string(542, "picked://p1");
     grid.children(6200, &[6201]);
-    let line = rewritten_line(&grid);
-    assert!(line.contains("image:picked://p1"), "{line}");
+    let bytes = rewritten(&grid);
+    let line = line_of(&bytes);
+    assert!(contains(&bytes, b"image:picked://p1"), "{line}");
     let first = inserted_after(&line, "[3,6200,[6201,");
 
     let mut moved = update(6201, 1);
     moved.string(542, "picked://p9");
-    let line = rewritten_line(&moved);
-    assert!(line.contains("image:picked://p9"), "{line}");
+    let bytes = rewritten(&moved);
+    let line = line_of(&bytes);
+    assert!(contains(&bytes, b"image:picked://p9"), "{line}");
     assert!(line.contains(&format!("[4,[{first}]]")), "{line}");
     astral_wire_set_node_inserter(None);
     unsafe { astral_wire_set_insert_prefixes(null(), 0) };
