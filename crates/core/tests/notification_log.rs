@@ -1,4 +1,6 @@
-use astral_core::app::notification_log::{Kind, clear, newest_first, record};
+use std::collections::VecDeque;
+
+use astral_core::app::notification_log::{Entry, Kind, clear, newest_first, read, record, write};
 
 fn texts(value: &serde_json::Value, found: &mut Vec<String>) {
     match value {
@@ -52,4 +54,19 @@ fn the_general_row_opens_the_log() {
     );
 
     assert_eq!(destination.as_deref(), Some("notification-log"));
+}
+
+#[test]
+fn the_log_survives_a_restart() {
+    let file = std::env::temp_dir().join(format!("astral-log-{}.toml", std::process::id()));
+    let entries = VecDeque::from([Entry {
+        seconds: 1_800_000_000,
+        kind: Kind::Notification,
+        title: "Mention".to_owned(),
+        body: "adrian said \"hi\"".to_owned(),
+    }]);
+    assert!(read(&file).is_empty());
+    assert!(write(&file, &entries));
+    assert_eq!(read(&file), entries);
+    let _ = std::fs::remove_file(&file);
 }

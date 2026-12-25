@@ -2840,7 +2840,7 @@ astral.room = {}
 ---@field from? string on `message`: who sent it
 ---@field data? string on `message`: the text
 ---@field reason? "declined" | "full" | "left" | "unavailable" | "closed" on `close`
----Asks the user, then opens the live room `name` that phones with this plugin and the same invite share. Without `invite` it is a new room; give the `invite` from its `open` event to the people who may join. After `close` the callback is not called again. A room holds 16 members, a plugin 2 rooms; they close when the plugin stops. Members have random names that change with every visit. Messages are sealed on the phone: astral's server passes them on without reading or keeping them. Needs `rooms`; API 0.28.0.
+---Asks the user the first time, then opens the live room `name` that phones with this plugin and the same invite share. Without `invite` it is a new room; give the `invite` from its `open` event to the people who may join. After `close` the callback is not called again. A room holds 16 members, a plugin 2 rooms; they close when the plugin stops. Members have random names that change with every visit. Messages are sealed on the phone: astral's server passes them on without reading or keeping them. Needs `rooms`; API 0.28.0.
 ---@param name string
 ---@param callback fun(event: astral.RoomEvent)
 ---@param invite? string

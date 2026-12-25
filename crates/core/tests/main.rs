@@ -97,6 +97,7 @@ mod held_replies;
 mod image_convert;
 mod tweaks;
 mod ui_audit;
+mod usage_hours;
 
 #[cfg(feature = "graphics")]
 mod image_render;

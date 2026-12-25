@@ -74,6 +74,7 @@ fn a_message_keeps_its_text_reply_pictures_and_files() {
         "referenced_message": { "id": "8", "author": { "id": "7" }, "content": "earlier" },
         "attachments": [
             { "url": "https://cdn/a.png", "filename": "a.png", "content_type": "image/png", "width": 4, "height": 3 },
+            { "url": "https://cdn/c.mov", "filename": "c.mov", "content_type": "video/quicktime", "width": 16, "height": 9 },
             { "url": "https://cdn/b.zip", "filename": "b.zip", "content_type": "application/zip" },
         ],
         "sticker_items": [{ "id": "4", "name": "wave", "format_type": 2 }],
@@ -87,6 +88,8 @@ fn a_message_keeps_its_text_reply_pictures_and_files() {
         (shown.images.len(), shown.files),
         (1, vec!["b.zip".to_owned()])
     );
+    assert_eq!(shown.videos.len(), 1);
+    assert_eq!(shown.videos[0].url, "https://cdn/c.mov");
     assert_eq!(
         (shown.stickers[0].id.as_str(), shown.stickers[0].format_type),
         ("4", 2)

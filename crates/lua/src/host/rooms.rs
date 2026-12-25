@@ -32,6 +32,7 @@ const LAST_SHEET: u64 = FIRST_SHEET + u32::MAX as u64;
 const ALLOW: &str = "room.allow";
 const DENY: &str = "room.deny";
 const FULL: &str = "409";
+const MOST_JOINED: usize = 64;
 
 /// What a room's invite carries: whoever has the key can join and read along, astral's server cannot.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,6 +166,31 @@ fn take(wanted: impl Fn(&Room) -> bool) -> Option<Room> {
     let position = rooms.open.iter().position(wanted)?;
 
     Some(rooms.open.swap_remove(position))
+}
+
+pub(super) fn joined_key(plugin: &str) -> String {
+    format!("{plugin}.joined-rooms")
+}
+
+/// The rooms the user agreed to join, newest last, by the name the server knows them by.
+fn joined(plugin: &str) -> Vec<String> {
+    super::stored(&joined_key(plugin))
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default()
+}
+
+fn remember(plugin: &str, room: &str, is_joined: bool) {
+    let _held = super::lock();
+    let mut rooms = joined(plugin);
+    rooms.retain(|known| known != room);
+
+    if is_joined {
+        rooms.push(room.to_owned());
+    }
+
+    let extra = rooms.len().saturating_sub(MOST_JOINED);
+    rooms.drain(..extra);
+    super::store(&joined_key(plugin), json!(rooms));
 }
 
 fn closed(reason: &str) -> Value {
@@ -350,10 +376,10 @@ pub(super) fn sheet_event(sheet: u64, action: &str, was_closed: bool) -> bool {
         .find(|room| room.sheet == Some(sheet))
         .map(|room| {
             room.sheet = None;
-            room.request
+            (room.request, room.plugin.clone(), room.seal.room.clone())
         });
 
-    let Some(request) = answered else {
+    let Some((request, plugin, room)) = answered else {
         return true;
     };
 
@@ -365,6 +391,7 @@ pub(super) fn sheet_event(sheet: u64, action: &str, was_closed: bool) -> bool {
 
     crate::support::executor::spawn(move || {
         if allowed {
+            remember(&plugin, &room, true);
             enter(request);
         } else {
             give_up(request, "declined");
@@ -399,6 +426,21 @@ pub fn listed(plugin: &str) -> Vec<Listed> {
             members: room.members.len(),
         })
         .collect()
+}
+
+/// Leaves a room for the user, who is asked again before the plugin can go back.
+pub fn leave_for_good(request: u64) -> bool {
+    let left = rooms()
+        .open
+        .iter()
+        .find(|room| room.request == request)
+        .map(|room| (room.plugin.clone(), room.seal.room.clone()));
+
+    if let Some((plugin, room)) = left {
+        remember(&plugin, &room, false);
+    }
+
+    leave_room(request)
 }
 
 pub fn leave_room(request: u64) -> bool {
@@ -470,6 +512,7 @@ pub fn join(lua: &mut Lua) -> Outcome {
     let spec = spec(&shown, &name, is_new);
     let request = super::start_callback(lua, 2);
     let seal = key.seal(&plugin, &name);
+    let was_joined = joined(&plugin).contains(&seal.room);
     rooms().open.push(Room {
         request,
         plugin,
@@ -481,7 +524,13 @@ pub fn join(lua: &mut Lua) -> Outcome {
         members: Vec::new(),
         window: None,
     });
-    crate::support::executor::spawn(move || ask(request, &spec));
+    crate::support::executor::spawn(move || {
+        if was_joined {
+            enter(request);
+        } else {
+            ask(request, &spec);
+        }
+    });
     lua.push_integer(request as i64);
 
     Ok(1)

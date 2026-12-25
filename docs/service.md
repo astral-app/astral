@@ -16,7 +16,7 @@ Linked roles get their GitHub data from it. A member links Discord and GitHub on
 
 ### Usage ranks
 
-A member signed in to the astral cloud earns hours while Discord is on screen and in use: astral counts a minute when the app is in the foreground and its screen changed within the last 5 minutes, unless **Count My Hours** on the Sync page is off, and posts the minutes to `POST /v1/usage` every 15 minutes and when Discord leaves the screen. The worker credits at most 15 minutes per check-in, never more than the time since the previous one, and at most 24 hours a day. `GET /v1/usage` answers with the hours, the rank held and the next one; astral shows them on the astral cloud page. When a check-in crosses a rank, the worker pushes the new hours to Discord straight away. The table comes from `migrations/0005_usage.sql`.
+A member signed in to the astral cloud earns hours while Discord is on screen and in use: astral counts the time the app is in the foreground and its screen changed within the last 5 minutes, unless **Count My Hours** on the Sync page is off, and posts the minutes to `POST /v1/usage` every 15 minutes and when Discord leaves the screen. Shorter visits and time without a connection are kept in `uncounted-hours.toml` and sent later. The worker never credits more than the time since the previous one, and at most 24 hours a day. `GET /v1/usage` answers with the hours, the rank held and the next one; astral shows them on the astral cloud page. When a check-in crosses a rank, the worker pushes the new hours to Discord straight away. The table comes from `migrations/0005_usage.sql`.
 
 | Rank | Hours | Colour |
 | --- | --- | --- |

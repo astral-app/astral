@@ -601,7 +601,7 @@ fn notification_log_page() -> Page {
         ));
     }
 
-    let mut sections = vec![section(tr("ASTRAL_NOTIFICATION_LOG_SINCE_LAUNCH"), rows)];
+    let mut sections = vec![section("", rows)];
 
     if !entries.is_empty() {
         sections.push(section(
@@ -3807,7 +3807,7 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
     if key == "switch.enabled" || key == "retry" {
         toggle_enabled(identifier, &plugin);
     } else if let Some(room) = key.strip_prefix(LEAVE_ROOM) {
-        room.parse().map(rooms::leave_room).ok();
+        room.parse().map(rooms::leave_for_good).ok();
     } else if let Some(setting_key) = key.strip_prefix("switch.setting.") {
         for entry in array(&plugin, "switches")
             .iter()

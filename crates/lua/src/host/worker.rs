@@ -1,13 +1,10 @@
 use core::ffi::c_int;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 #[cfg(not(target_os = "wasi"))]
-use std::sync::LazyLock;
-
-use std::sync::Mutex;
-
-#[cfg(not(target_os = "wasi"))]
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::Once;
 
 use serde_json::{Value, json};
 
@@ -18,7 +15,10 @@ use crate::handle::Lua;
 use crate::sandbox::Sandbox;
 
 #[cfg(not(target_os = "wasi"))]
-const THREADS: usize = 2;
+const THREADS: usize = 3;
+
+/// One addon never holds every thread, so a slow job leaves room for the others.
+const THREADS_PER_OWNER: usize = 2;
 
 const MAX_PENDING: usize = 16;
 const MAX_FUNCTION_BYTES: usize = 256 << 10;
@@ -35,12 +35,73 @@ struct Job {
     arguments: Value,
 }
 
+/// Jobs by the addon that asked for them, which take turns.
+pub struct Turns<T> {
+    waiting: VecDeque<(String, VecDeque<T>)>,
+    running: BTreeMap<String, usize>,
+}
+
+impl<T> Turns<T> {
+    pub const fn new() -> Self {
+        Self {
+            waiting: VecDeque::new(),
+            running: BTreeMap::new(),
+        }
+    }
+
+    pub fn push(&mut self, owner: &str, job: T) {
+        if let Some((_, jobs)) = self.waiting.iter_mut().find(|(name, _)| name == owner) {
+            jobs.push_back(job);
+        } else {
+            self.waiting
+                .push_back((owner.to_owned(), VecDeque::from([job])));
+        }
+    }
+
+    /// The next job of the addon that waited longest and has fewer than `most` running.
+    pub fn next(&mut self, most: usize) -> Option<T> {
+        let index = self
+            .waiting
+            .iter()
+            .position(|(owner, _)| self.running.get(owner).is_none_or(|count| *count < most))?;
+        let (owner, mut jobs) = self.waiting.remove(index)?;
+        let job = jobs.pop_front();
+        *self.running.entry(owner.clone()).or_default() += 1;
+
+        if !jobs.is_empty() {
+            self.waiting.push_back((owner, jobs));
+        }
+
+        job
+    }
+
+    pub fn done(&mut self, owner: &str) {
+        if let Some(count) = self.running.get_mut(owner) {
+            *count -= 1;
+
+            if *count == 0 {
+                self.running.remove(owner);
+            }
+        }
+    }
+}
+
+impl<T> Default for Turns<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(not(target_os = "wasi"))]
-static QUEUE: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(start_pool);
+static TURNS: Mutex<Turns<Job>> = Mutex::new(Turns::new());
+#[cfg(not(target_os = "wasi"))]
+static CHANGED: Condvar = Condvar::new();
+#[cfg(not(target_os = "wasi"))]
+static POOL: Once = Once::new();
 
 static PENDING: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
 static PAUSED: Mutex<bool> = Mutex::new(false);
-static RESUMED: std::sync::Condvar = std::sync::Condvar::new();
+static RESUMED: Condvar = Condvar::new();
 
 pub fn set_paused(paused: bool) {
     *PAUSED
@@ -72,38 +133,42 @@ fn wait_while_paused() {
 }
 
 #[cfg(not(target_os = "wasi"))]
-fn start_pool() -> Mutex<Sender<Job>> {
-    let (sender, receiver) = channel::<Job>();
-    let receiver = std::sync::Arc::new(Mutex::new(receiver));
-
-    for index in 0..THREADS {
-        let receiver = receiver.clone();
-        let _ = astral_base::thread_priority::spawn(
-            &format!("astral-worker-{index}"),
-            astral_base::thread_priority::Priority::Utility,
-            move || serve(&receiver),
-        );
-    }
-
-    Mutex::new(sender)
+fn turns() -> MutexGuard<'static, Turns<Job>> {
+    TURNS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(not(target_os = "wasi"))]
-fn serve(receiver: &Mutex<Receiver<Job>>) {
+fn start_pool() {
+    for index in 0..THREADS {
+        let _ = astral_base::thread_priority::spawn(
+            &format!("astral-worker-{index}"),
+            astral_base::thread_priority::Priority::Utility,
+            serve,
+        );
+    }
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn next_job() -> Job {
+    let mut turns = turns();
+
     loop {
-        let job = {
-            let receiver = receiver
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            receiver.recv()
-        };
+        if let Some(job) = turns.next(THREADS_PER_OWNER) {
+            return job;
+        }
 
-        let Ok(job) = job else {
-            return;
-        };
+        turns = CHANGED.wait(turns).unwrap_or_else(PoisonError::into_inner);
+    }
+}
 
+#[cfg(not(target_os = "wasi"))]
+fn serve() {
+    loop {
+        let job = next_job();
         wait_while_paused();
         complete(&job);
+        turns().done(&job.owner);
+        CHANGED.notify_one();
     }
 }
 
@@ -113,21 +178,19 @@ fn complete(job: &Job) {
 }
 
 #[cfg(not(target_os = "wasi"))]
-fn submit(job: Job) -> bool {
-    QUEUE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .send(job)
-        .is_ok()
+fn submit(job: Job) {
+    POOL.call_once(start_pool);
+    let owner = job.owner.clone();
+    turns().push(&owner, job);
+    CHANGED.notify_one();
 }
 
 #[cfg(target_os = "wasi")]
-fn submit(job: Job) -> bool {
+fn submit(job: Job) {
     crate::support::executor::spawn(move || complete(&job));
-    true
 }
 
-fn pending() -> std::sync::MutexGuard<'static, BTreeMap<String, usize>> {
+fn pending() -> MutexGuard<'static, BTreeMap<String, usize>> {
     PENDING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -303,12 +366,7 @@ pub fn run(lua: &mut Lua) -> Outcome {
         arguments,
     };
 
-    if !submit(job) {
-        release(&owner);
-        super::release_callback(lua, request);
-        return Err("astral.worker.run: the worker pool is unavailable".to_owned());
-    }
-
+    submit(job);
     lua.push_integer(request as i64);
 
     Ok(1)

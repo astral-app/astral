@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use astral_core::lua::host::rooms::{Key, listed};
+use astral_core::lua::host::rooms::{Key, leave_for_good, listed};
 use astral_core::lua::host::sockets::{Host, Outgoing, host_event, set_host};
 use astral_core::lua::host::{self as lua_host, sheet_event};
 use serde_json::{Value, json};
@@ -161,5 +161,23 @@ fn a_room_opens_only_after_a_yes_and_carries_sealed_messages() {
         Some(&json!({ "event": "close", "reason": "full" }))
     );
     assert!(listed(PLUGIN).is_empty());
+
+    let rejoin = format!("{JOIN}, '{invite}')");
+    eval(PLUGIN, &rejoin);
+    eventually("the way back without a question", || {
+        !OPENED.lock().unwrap().is_empty()
+    });
+    assert!(SHEETS.lock().unwrap().is_empty());
+    let (request, _) = OPENED.lock().unwrap().pop().unwrap();
+    from_server(
+        request,
+        &json!({ "event": "welcome", "me": "a1", "members": [] }),
+    );
+
+    leave_for_good(request);
+    host_event(request, &json!({ "event": "close" }), true);
+    eval(PLUGIN, &rejoin);
+    asked();
+    assert!(OPENED.lock().unwrap().is_empty());
     stop_host();
 }

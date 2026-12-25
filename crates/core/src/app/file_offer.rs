@@ -1,13 +1,13 @@
 use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const TOKEN_BYTES: usize = 16;
 const MAX_HEAD: usize = 16 << 10;
 const HEAD_END: &[u8] = b"\r\n\r\n";
-const PAUSE: Duration = Duration::from_millis(50);
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
 const NOT_FOUND: &str = "404 Not Found";
 const FOUND: &str = "200 OK";
@@ -123,10 +123,21 @@ impl Offer {
         Ok(true)
     }
 
+    fn wait_for_client(&self, patience: Duration) -> bool {
+        let mut listener = libc::pollfd {
+            fd: self.listener.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let milliseconds = i32::try_from(patience.as_millis()).unwrap_or(i32::MAX);
+
+        milliseconds > 0 && unsafe { libc::poll(&raw mut listener, 1, milliseconds) } != 0
+    }
+
     pub fn wait_for_pickup(self, patience: Duration) -> bool {
         let deadline = Instant::now() + patience;
 
-        while Instant::now() < deadline {
+        while self.wait_for_client(deadline.saturating_duration_since(Instant::now())) {
             match self.listener.accept() {
                 Ok((mut client, _)) => {
                     if self.answer(&mut client).unwrap_or(false) {
@@ -134,10 +145,7 @@ impl Offer {
                     }
                 }
                 Err(error)
-                    if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) =>
-                {
-                    std::thread::sleep(PAUSE);
-                }
+                    if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
                 Err(_) => return false,
             }
         }

@@ -76,7 +76,7 @@ fn checked_schema(schema: &Value, what: &str) -> Result<(), String> {
         return Err(format!("astral.ai.generate: {what} is a JSON Schema table"));
     }
 
-    if schema.to_string().len() > MAX_SCHEMA {
+    if crate::json::encoded_length(schema) > MAX_SCHEMA {
         return Err(format!(
             "astral.ai.generate: {what} is at most {MAX_SCHEMA} bytes"
         ));

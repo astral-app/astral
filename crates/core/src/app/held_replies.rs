@@ -22,6 +22,8 @@ const RETRY: Duration = Duration::from_millis(250);
 pub const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
 static FILES: Mutex<()> = Mutex::new(());
+/// What the file holds, so waiting for a sign-in does not read it again and again.
+static KNOWN: Mutex<Option<(PathBuf, Vec<HeldReply>)>> = Mutex::new(None);
 static DELIVERING: AtomicBool = AtomicBool::new(false);
 
 type Finished = Arc<dyn Fn() + Send + Sync>;
@@ -53,6 +55,21 @@ impl HeldReplies {
     }
 
     pub fn all(&self) -> Vec<HeldReply> {
+        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+
+        if let Some((path, replies)) = known.as_ref()
+            && *path == self.path
+        {
+            return replies.clone();
+        }
+
+        let replies = self.read();
+        *known = Some((self.path.clone(), replies.clone()));
+
+        replies
+    }
+
+    fn read(&self) -> Vec<HeldReply> {
         std::fs::read_to_string(&self.path)
             .ok()
             .and_then(|text| toml::from_str::<Stored>(&text).ok())
@@ -61,6 +78,7 @@ impl HeldReplies {
     }
 
     fn save(&self, replies: Vec<HeldReply>) -> bool {
+        *KNOWN.lock().unwrap_or_else(PoisonError::into_inner) = None;
         let saved = toml::to_string(&Stored { replies })
             .is_ok_and(|text| crate::support::files::write_atomically(&self.path, text.as_bytes()));
 

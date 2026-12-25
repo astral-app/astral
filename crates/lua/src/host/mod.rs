@@ -782,6 +782,15 @@ pub fn host() -> &'static mut Host {
     unsafe { (*HOST.0.get()).get_or_insert_with(Host::default) }
 }
 
+/// The loaded addon at an address, if it is still loaded.
+pub(crate) fn running_at(address: usize) -> Option<*mut Plugin> {
+    host()
+        .plugins
+        .iter()
+        .copied()
+        .find(|plugin| plugin.addr() == address)
+}
+
 pub fn plugins() -> Vec<*mut Plugin> {
     host().plugins.clone()
 }
@@ -2926,6 +2935,7 @@ pub fn forget_plugin_state(identifier: &str) {
 
     with_store((), |store| {
         store.remove("plugins", identifier);
+        store.remove("plugins", &rooms::joined_key(identifier));
         store.save();
     });
 }

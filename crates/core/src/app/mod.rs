@@ -684,6 +684,7 @@ pub fn mark_hidden() {
     gateway_watchdog::set_hidden(true);
     theme_schedule::stop_awaiting();
     usage_hours::hidden();
+    notification_log::save();
     crate::settings::store::set_away(true);
     expected_listeners::remember();
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);

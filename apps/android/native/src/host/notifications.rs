@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use astral_core::app::held_replies;
 use astral_core::app::notices::{Dismissal, REPEATED, Shown};
+use astral_core::app::scheduled_notifications::named_id;
 use jni::errors::Result;
 use jni::objects::{JObject, JObjectArray, JValue};
 use jni::{Env, JavaVM};
@@ -27,8 +28,6 @@ const EXTRA_NAME: &str = "astral_notice";
 const SUMMARY_PREFIX: &str = "group:";
 const GROUP_ALERT_CHILDREN: i32 = 2;
 const FLAG_GROUP_SUMMARY: i32 = 0x200;
-const FNV_OFFSET: u32 = 0x811c_9dc5;
-const FNV_PRIME: u32 = 0x0100_0193;
 const EXTRA_PLUGIN: &str = "astral_plugin";
 const EXTRA_CHANNEL: &str = "astral_channel";
 const EXTRA_MESSAGE: &str = "astral_message";
@@ -466,14 +465,6 @@ fn open_link(
         "Landroid/app/PendingIntent;",
         JValue::Object(&pending),
     )
-}
-
-fn named_id(name: &str) -> i32 {
-    let hash = name.bytes().fold(FNV_OFFSET, |hash, byte| {
-        (hash ^ u32::from(byte)).wrapping_mul(FNV_PRIME)
-    });
-
-    i32::try_from(hash & i32::MAX.unsigned_abs()).unwrap_or_default()
 }
 
 fn id_of(payload: &str) -> i32 {

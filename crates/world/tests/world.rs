@@ -465,3 +465,32 @@ fn a_client_follows_the_server_through_events() {
     client.receive(&json!({ "t": "ASTRAL_FILTERED", "d": {} }));
     assert_eq!(client.revision(), revision);
 }
+
+#[test]
+fn a_mirrored_mov_is_a_video_and_not_a_file() {
+    let mut source: Snapshot =
+        toml::from_str(include_str!("../src/lounge.toml")).expect("the sample server");
+    let message = source
+        .messages
+        .get_mut(CHAT)
+        .and_then(|messages| messages.last_mut())
+        .expect("a message");
+    let id = message.id.clone();
+    message.videos = vec![astral_mirror::Picture {
+        url: "https://cdn.discordapp.com/attachments/1/2/clip.mov?ex=1".to_owned(),
+        width: 1080,
+        height: 1920,
+        ..astral_mirror::Picture::default()
+    }];
+    let world = World::mirroring(&source, ME, None, NOW);
+    let sent = &world.messages[CHAT][&ids::number(&id)]["attachments"];
+    assert!(sent.as_array().is_some_and(|sent| sent.iter().any(|file| {
+        file["filename"] == "clip.mov" && file["content_type"] == "video/quicktime"
+    })));
+    let shown = world.snapshot().messages[CHAT]
+        .iter()
+        .find(|message| message.id == id)
+        .cloned()
+        .expect("the message");
+    assert_eq!((shown.videos.len(), shown.files.len()), (1, 0));
+}

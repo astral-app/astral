@@ -218,7 +218,7 @@ pub fn current() -> Option<(u64, String)> {
 fn argument(lua: &mut Lua, index: core::ffi::c_int) -> Value {
     let value = lua.loose_json(index);
 
-    if value.to_string().len() > MAX_ARGUMENT_TEXT {
+    if crate::json::encoded_length(&value) > MAX_ARGUMENT_TEXT {
         json!("<large value>")
     } else {
         value
