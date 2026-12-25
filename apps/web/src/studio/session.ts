@@ -671,6 +671,7 @@ export class Session {
 			main ? this.source : this.text,
 			known,
 			main ? this.control.problem : null,
+			{ ...this.files },
 		).catch((error: Error) => ({
 			cost: undefined,
 			warnings: [],

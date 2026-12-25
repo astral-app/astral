@@ -1,4 +1,4 @@
-use astral_lsp::infer::{Inference, certain_problems, infer, possible_problems};
+use astral_lsp::infer::{Inference, alone, certain_problems, infer, possible_problems};
 
 fn at(source: &str, found: &Inference, text: &str, nth: usize) -> Option<String> {
     let (offset, _) = source.match_indices(text).nth(nth).expect("the text");
@@ -6,7 +6,7 @@ fn at(source: &str, found: &Inference, text: &str, nth: usize) -> Option<String>
 }
 
 fn hints(source: &str) -> Vec<(usize, String)> {
-    let mut found: Vec<(usize, String)> = infer(source)
+    let mut found: Vec<(usize, String)> = infer(source, &alone)
         .hints
         .into_iter()
         .map(|hint| {
@@ -38,7 +38,7 @@ else
 end
 print(user)
 ";
-    let found = infer(source);
+    let found = infer(source, &alone);
 
     assert_eq!(
         at(source, &found, "user =", 0),
@@ -82,7 +82,7 @@ for index, language in astral.i18n.languages do
 	print(index, language)
 end
 ";
-    let found = infer(source);
+    let found = infer(source, &alone);
 
     assert_eq!(
         hints(source),
@@ -119,7 +119,7 @@ for _ = 1, 3 do
 	count = count .. 'x'
 end
 ";
-    let found = infer(source);
+    let found = infer(source, &alone);
 
     assert_eq!(
         at(source, &found, "timer)", 0),
@@ -129,7 +129,7 @@ end
         at(source, &found, "count)", 0),
         Some("count: integer|string".to_owned())
     );
-    assert_eq!(certain_problems(source).len(), 0);
+    assert_eq!(certain_problems(source, &alone).len(), 0);
 }
 
 #[test]
@@ -148,7 +148,7 @@ later = astral.discord.user('2')
 ";
 
     assert_eq!(
-        messages(certain_problems(source)),
+        messages(certain_problems(source, &alone)),
         [
             "3: 'user' is always nil here, so reading .id fails",
             "6: 'ready' is always true here, so calling it fails",
@@ -160,14 +160,14 @@ later = astral.discord.user('2')
 fn the_text_of_code_points_has_methods() {
     let source = "local text = utf8.char(65)\nprint(text:sub(1, 1))\n";
 
-    assert_eq!(certain_problems(source).len(), 0);
+    assert_eq!(certain_problems(source, &alone).len(), 0);
 }
 
 #[test]
 fn values_the_sdk_may_leave_out_are_doubted_until_checked() {
     let doubted = "local user = astral.discord.user('1')\nprint(user.id)\nprint(user.username)\n";
     assert_eq!(
-        messages(possible_problems(doubted)),
+        messages(possible_problems(doubted, &alone)),
         ["2: 'user' may be nil, as astral.discord.user can be; check it first, or use ?."]
     );
 
@@ -184,7 +184,7 @@ fn values_the_sdk_may_leave_out_are_doubted_until_checked() {
     ] {
         let source = format!("local user = astral.discord.user('1')\n{checked}\n");
         assert_eq!(
-            messages(possible_problems(&source)),
+            messages(possible_problems(&source, &alone)),
             Vec::<String>::new(),
             "{checked}"
         );
@@ -206,7 +206,7 @@ if user is table then
 	print(user)
 end
 ";
-    let found = infer(source);
+    let found = infer(source, &alone);
 
     assert_eq!(
         at(source, &found, "global_name)", 0),
@@ -233,9 +233,12 @@ print(name, size, tail)
 user?.id:rep(3)
 print(user)
 ";
-    let found = infer(source);
+    let found = infer(source, &alone);
 
-    assert_eq!(messages(possible_problems(source)), Vec::<String>::new());
+    assert_eq!(
+        messages(possible_problems(source, &alone)),
+        Vec::<String>::new()
+    );
     assert_eq!(
         at(source, &found, "tail =", 0),
         Some("tail: string?".into())
@@ -256,7 +259,7 @@ local { username, tag = id } = astral.discord.user('1')
 local card = { username= }
 print(name_of('1'), tag, card)
 ";
-    let found = infer(source);
+    let found = infer(source, &alone);
 
     assert_eq!(
         at(source, &found, "user.username", 0),
@@ -320,12 +323,12 @@ print(after.size)
             (9, ": string?".to_owned()),
         ]
     );
-    assert!(certain_problems(source).is_empty());
-    assert!(possible_problems(source).is_empty());
+    assert!(certain_problems(source, &alone).is_empty());
+    assert!(possible_problems(source, &alone).is_empty());
 }
 
 fn mistakes(source: &str) -> Vec<String> {
-    messages(certain_problems(source))
+    messages(certain_problems(source, &alone))
 }
 
 #[test]

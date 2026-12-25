@@ -26,7 +26,12 @@ fn code_of_any_depth_gets_diagnostics() {
                 &closing.repeat(levels),
             ]
             .concat();
-            astral_lsp::diagnostics(&source, &ApiEntries::new([]), |_| None);
+            astral_lsp::diagnostics(
+                &source,
+                &ApiEntries::new([]),
+                |_| None,
+                &astral_lsp::infer::alone,
+            );
         }
     }
 }

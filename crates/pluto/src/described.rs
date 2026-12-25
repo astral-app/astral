@@ -29,6 +29,37 @@ impl Parser<'_> {
         self.t.str() == Some(self.typen) && self.lookahead() == TK_NAME
     }
 
+    /// Whether `export` stands before a record or a type, and not before a variable with that name.
+    pub fn exports_type(&self) -> bool {
+        (self.is_record() || self.is_type_name())
+            && self
+                .tokens
+                .get(self.tidx + 1)
+                .is_some_and(|name| name.line == self.t.line)
+    }
+
+    /// `users.User`, a type of the file that `users` holds. Only the editor knows what it is.
+    pub fn type_elsewhere(&mut self, module: StrId) -> Result<()> {
+        let Some(variable) = self.actvar[..self.actvar_n]
+            .iter()
+            .rposition(|variable| variable.name == module)
+        else {
+            let text = self.text(module);
+            return Err(self.name_error(
+                module,
+                &format!("a type of '{text}' needs local {text} = require(...) before it"),
+            ));
+        };
+
+        self.actvar[variable].used = true;
+
+        while self.testnext(ch(b'.')) {
+            self.str_checkname(N_RESERVED)?;
+        }
+
+        Ok(())
+    }
+
     /// `type Status = "online" | "idle"`.
     pub fn typestat(&mut self) -> Result<()> {
         self.next();
@@ -154,6 +185,15 @@ impl Parser<'_> {
 
     fn no_type(&mut self, name: StrId) -> Error {
         let text = self.text(name);
+
+        if self.t.token == ch(b'.') {
+            return self.name_error(
+                name,
+                &format!(
+                    "'is' needs a type of this file; read one of another with {text}.Name(value), which gives nil when it doesn't fit"
+                ),
+            );
+        }
 
         self.name_error(
             name,

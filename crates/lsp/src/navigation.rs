@@ -6,11 +6,9 @@ use regex::Regex;
 
 use crate::ApiEntry;
 use crate::analysis::{Analysis, FieldUse, Shorthand, Span, SymbolKind, analyse};
-use crate::infer::infer;
+use crate::infer::{alone, infer};
 
-use crate::workspace::{
-    Files, SETTINGS, locale_files, lua_files, module_file, toml_key, toml_string_value,
-};
+use crate::workspace::{Files, SETTINGS, locale_files, module_file, toml_key, toml_string_value};
 
 const SETTINGS_PREFIX: &str = "astral.settings.";
 const TRANSLATE: &str = "astral.i18n.t";
@@ -60,7 +58,7 @@ impl Context<'_> {
     fn scope_files(&self) -> Vec<PathBuf> {
         match &self.root {
             Some(root) if !self.is_one_file => {
-                let mut files = lua_files(root);
+                let mut files = self.files.lua_files(root);
 
                 if !files.contains(&self.path) {
                     files.push(self.path.clone());
@@ -185,7 +183,7 @@ fn record_field_at(source: &str, offset: usize) -> Option<Target> {
         return None;
     }
 
-    let used = infer(source)
+    let used = infer(source, &alone)
         .record_fields
         .into_iter()
         .find(|used| used.span.contains(offset))
@@ -231,7 +229,7 @@ fn declared_fields(source: &str) -> Vec<(Span, String)> {
 /// Where a record names its field, the declaration first.
 fn record_spans(source: &str, record: &str, field: &str) -> Vec<Span> {
     let is_named = |span: &Span| &source[span.start..span.end] == field;
-    let used = infer(source)
+    let used = infer(source, &alone)
         .record_fields
         .into_iter()
         .filter(|used| used.record == record)
@@ -286,8 +284,10 @@ fn field_definition(context: &Context, module: &Path, field: &str) -> Option<Loc
     Some(Location {
         path: module.to_path_buf(),
         span: assigned(true)
-            .or_else(|| assigned(false))
-            .map_or(span(0, 0), |use_| use_.span),
+            .map(|use_| use_.span)
+            .or_else(|| Some(analysis.symbols[*analysis.exports.get(field)?].definition))
+            .or_else(|| assigned(false).map(|use_| use_.span))
+            .unwrap_or(span(0, 0)),
     })
 }
 

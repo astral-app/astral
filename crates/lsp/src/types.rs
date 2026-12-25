@@ -5,7 +5,7 @@ use astral_lint::lint::{Problem, Severity};
 use astral_lint::signatures::{Signature, hint_kinds};
 
 use crate::analysis::{Analysis, Call, SymbolKind, Value, analyse};
-use crate::infer::certain_problems;
+use crate::infer::{ReadModule, certain_problems};
 
 type Kinds = BTreeSet<&'static str>;
 
@@ -125,6 +125,7 @@ fn expected_parameters(
     }
 
     let symbol = analysis.symbols.get(call.symbol?)?;
+
     let Value::Function(names) = &symbol.value else {
         return None;
     };
@@ -194,12 +195,12 @@ fn call_problems(
     problems
 }
 
-pub fn type_problems(source: &str) -> Vec<Problem> {
+pub fn type_problems(source: &str, modules: ReadModule) -> Vec<Problem> {
     let analysis = analyse(source);
     let signatures = sdk_signatures();
     let mut problems = declaration_problems(source, &analysis, signatures);
     problems.extend(call_problems(source, &analysis, signatures));
-    problems.extend(certain_problems(source));
+    problems.extend(certain_problems(source, modules));
     problems.sort_by_key(|problem| problem.line);
     problems
 }

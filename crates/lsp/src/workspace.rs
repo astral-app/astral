@@ -139,6 +139,31 @@ impl<'a> Files<'a> {
             .cloned()
             .or_else(|| std::fs::read_to_string(path).ok())
     }
+
+    /// The Lua files of an addon, also those that are only open.
+    pub fn lua_files(&self, root: &Path) -> Vec<PathBuf> {
+        let mut files = lua_files(root);
+
+        let open = self
+            .open
+            .keys()
+            .filter_map(|uri| path_of(uri))
+            .filter(|path| {
+                path.extension().is_some_and(|extension| extension == "lua")
+                    && path.strip_prefix(root).is_ok_and(|path| {
+                        !path.components().any(|part| {
+                            SKIPPED_FOLDERS
+                                .iter()
+                                .any(|skipped| part.as_os_str() == *skipped)
+                        })
+                    })
+            });
+
+        files.extend(open);
+        files.sort();
+        files.dedup();
+        files
+    }
 }
 
 pub fn toml_key(text: &str, key: &str) -> Option<(usize, usize)> {

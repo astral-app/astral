@@ -13,9 +13,10 @@ import {
 
 import type { JsonObject, JsonValue } from '~/json';
 import { marksOf } from '~/studio/engine/checker';
-import type { Marks } from '~/studio/engine/checking';
+import { filesBeside, type Marks } from '~/studio/engine/checking';
 import { onEngineReplaced } from '~/studio/engine/engine';
 import { languageServer, type LspMessage } from '~/studio/engine/tools';
+import type { PluginFiles } from '~/studio/workspace/plugin-files';
 
 const FOLDER = 'file:///studio/editor-';
 const FILE = '/main.lua';
@@ -53,7 +54,7 @@ const COMPLETION_TYPES: Record<number, string> = {
 	14: 'keyword',
 };
 
-type Document = { uri: string; version: number };
+type Document = { uri: string; version: number; files: PluginFiles };
 
 let nextId = 1;
 let nextEditor = 1;
@@ -134,10 +135,55 @@ function initialize(): void {
 	});
 }
 
-function openDocument(view: EditorView, { uri, version }: Document): void {
-	send('textDocument/didOpen', {
-		textDocument: { uri, languageId: 'lua', version, text: view.state.doc.toString() },
-	});
+function openText(uri: string, version: number, text: string): void {
+	send('textDocument/didOpen', { textDocument: { uri, languageId: 'lua', version, text } });
+}
+
+function closeText(uri: string): void {
+	send('textDocument/didClose', { textDocument: { uri } });
+}
+
+function textsBeside({ uri, files }: Document): Map<string, string> {
+	return filesBeside(uri.slice(0, uri.lastIndexOf('/') + 1), files);
+}
+
+function openDocument(view: EditorView, document: Document): void {
+	for (const [uri, text] of textsBeside(document)) {
+		openText(uri, 1, text);
+	}
+
+	openText(document.uri, document.version, view.state.doc.toString());
+}
+
+/**
+ * Tells the language server about the other files of the plugin, so that it knows their types.
+ * @param view The editor of one file.
+ * @param files The plugin's files beside its main.lua.
+ */
+export function openBeside(view: EditorView, files: PluginFiles): void {
+	const document = documents.get(view);
+
+	if (!document) {
+		return;
+	}
+
+	const before = textsBeside(document);
+
+	document.files = files;
+
+	const after = textsBeside(document);
+
+	for (const [uri, text] of after) {
+		if (before.get(uri) !== text) {
+			openText(uri, 1, text);
+		}
+	}
+
+	for (const uri of before.keys()) {
+		if (!after.has(uri)) {
+			closeText(uri);
+		}
+	}
 }
 
 function reopenDocuments(): void {
@@ -154,7 +200,7 @@ function opened(view: EditorView): void {
 		onEngineReplaced(reopenDocuments);
 	}
 
-	const document: Document = { uri: `${FOLDER}${nextEditor++}${FILE}`, version: 1 };
+	const document: Document = { uri: `${FOLDER}${nextEditor++}${FILE}`, version: 1, files: {} };
 
 	documents.set(view, document);
 	openDocument(view, document);
@@ -175,10 +221,13 @@ function changed(view: EditorView): void {
 }
 
 function closed(view: EditorView): void {
-	const uri = uriOf(view);
+	const document = documents.get(view);
 
 	documents.delete(view);
-	send('textDocument/didClose', { textDocument: { uri } });
+
+	if (document) {
+		[...textsBeside(document).keys(), document.uri].forEach(closeText);
+	}
 }
 
 function at(view: EditorView, offset = view.state.selection.main.head): JsonObject {
@@ -577,7 +626,10 @@ const sync = ViewPlugin.fromClass(
 			const { doc } = this.view.state;
 
 			try {
-				const marks = await marksOf(doc.toString());
+				const marks = await marksOf(
+					doc.toString(),
+					documents.get(this.view)?.files ?? {},
+				);
 
 				if (documents.has(this.view) && this.view.state.doc.eq(doc)) {
 					this.view.dispatch({ effects: showMarks.of(shownIn(doc, marks)) });

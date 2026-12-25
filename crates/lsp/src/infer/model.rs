@@ -1,9 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 const MOST_PARTS: usize = 9;
 const MOST_SHOWN_FIELDS: usize = 4;
 const DEEPEST_SHOWN: usize = 3;
+
+/// The fields of records, by the names of the records.
+pub(super) type Records = HashMap<String, BTreeMap<String, Type>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Part {
@@ -31,6 +34,8 @@ pub struct Function {
     pub names: Vec<String>,
     pub parameters: Vec<Type>,
     pub returns: Vec<Type>,
+    /// Whether another file of the addon has it, whose types are checked here.
+    pub is_from_file: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

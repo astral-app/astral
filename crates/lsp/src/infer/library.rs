@@ -202,6 +202,7 @@ impl<'t> Reader<'t> {
             names,
             parameters,
             returns,
+            is_from_file: false,
         }))
         .into()
     }
@@ -294,6 +295,7 @@ impl Notes {
             names,
             parameters,
             returns,
+            is_from_file: false,
         }))
         .into()
     }
