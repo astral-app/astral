@@ -2,15 +2,19 @@ use core::ffi::c_int;
 use std::sync::Mutex;
 
 use super::insert::InsertMotion;
+use super::loops::{self, Swing};
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
+use super::springs::{self, Channel};
 
+const EMPTY_BATCH: usize = 1;
 const MAX_TWEENS: usize = 64;
 const TWEEN_MS: f64 = 220.0;
 const PULSE_FLOOR: f64 = 0.3;
 const MIN_PULSE_MS: f64 = 200.0;
 const MAX_PULSE_MS: f64 = 10_000.0;
 const SWEEP_MS: f64 = 3200.0;
+const MIN_SWING_MS: f64 = 100.0;
 const TOAST_MS: f64 = 320.0;
 const OVERSHOOT: f64 = 1.4;
 const SPRING_DAMPING: f64 = 0.55;
@@ -48,6 +52,7 @@ struct Tween {
     toast: Option<(f64, bool)>,
     glide: Option<Glide>,
     motion: Option<InsertMotion>,
+    swing: Swing,
 }
 
 static TWEENS: Mutex<Vec<Tween>> = Mutex::new(Vec::new());
@@ -57,6 +62,114 @@ impl Tween {
         self.pulse.is_some()
             || self.sweep.is_some()
             || self.motion.is_some_and(|motion| motion.looping)
+    }
+
+    fn half_swing_ms(&self) -> f64 {
+        if let Some((period, _)) = self.pulse {
+            return period / 2.0;
+        }
+
+        self.motion.map_or(SWEEP_MS / 2.0, |motion| {
+            motion.duration_ms.max(MIN_SWING_MS)
+        })
+    }
+
+    fn swing_delay_ms(&self) -> f64 {
+        self.pulse
+            .map(|(_, delay)| delay)
+            .or_else(|| self.motion.map(|motion| motion.delay_ms))
+            .unwrap_or_default()
+    }
+
+    /// Where a loop starts and where it swings to.
+    fn swing_ends(&self) -> [Vec<(Channel, f32)>; 2] {
+        if let Some((distance, band)) = self.sweep {
+            return [-band, distance].map(|at| vec![(Channel::TranslateX, at as f32)]);
+        }
+
+        if let Some(motion) = self.motion {
+            return [0.0, 1.0].map(|amount| motion_levels(&motion, amount));
+        }
+
+        [1.0, PULSE_FLOOR].map(|opacity| vec![(Channel::Opacity, opacity as f32)])
+    }
+
+    fn rests_far(&self) -> bool {
+        self.motion.is_some()
+    }
+
+    fn put_loop_frame(&self, out: &mut Out, elapsed: f64) {
+        if let Some((distance, band)) = self.sweep {
+            out.update(self.node, 1);
+            out.prop_number(
+                properties::current().translate_x,
+                sweep_offset(elapsed, distance, band),
+            );
+        } else if let Some(motion) = self.motion {
+            put_motion_frame(out, self.node, &motion, motion_amount(&motion, elapsed).0);
+        } else if let Some((period, delay)) = self.pulse {
+            put_frame(out, self, pulse_opacity(elapsed, period, delay));
+        }
+    }
+
+    fn put_loop_rest(&self, out: &mut Out) {
+        if let Some((_, band)) = self.sweep {
+            out.update(self.node, 1);
+            out.prop_number(properties::current().translate_x, -band);
+        } else if let Some(motion) = self.motion {
+            put_motion_frame(out, self.node, &motion, 1.0);
+        } else {
+            put_frame(out, self, 1.0);
+        }
+    }
+
+    fn step_loop(&mut self, out: &mut Out, now: f64, started: f64) {
+        let [near, far] = self.swing_ends();
+
+        if loops::still() {
+            if self.swing.settle() {
+                if self.swing.by_engine {
+                    let rest = if self.rests_far() { far } else { near };
+                    let _ = springs::animate(self.node, &rest, loops::spring(MIN_SWING_MS));
+                } else {
+                    self.put_loop_rest(out);
+                }
+            }
+
+            return;
+        }
+
+        let half = self.half_swing_ms();
+        let first = started + self.swing_delay_ms();
+
+        if let Some(outward) = self.swing.turn(now, first, half) {
+            let (from, to) = if outward { (near, far) } else { (far, near) };
+            self.swing.by_engine = loops::engine_ready()
+                && springs::animate_from(self.node, &from, &to, loops::spring(half)).is_ok();
+        }
+
+        if !self.swing.by_engine && !self.swing.waits(now) {
+            self.put_loop_frame(out, now - started);
+        }
+    }
+
+    /// The milliseconds until this tween has something to send, or `None` while its loop is paused.
+    fn wait_ms(&self, now: f64) -> Option<f64> {
+        if !self.endless() {
+            return Some(0.0);
+        }
+
+        if loops::hidden() || (loops::still() && self.swing.settled()) {
+            return None;
+        }
+
+        Some(self.swing.wait_ms(now))
+    }
+}
+
+fn let_go(tween: &Tween) {
+    if tween.swing.by_engine {
+        springs::forget(tween.node);
     }
 }
 
@@ -69,7 +182,7 @@ fn start(tween: Tween) -> bool {
         && !tween.endless()
         && let Some(oldest) = tweens.iter().position(Tween::endless)
     {
-        tweens.remove(oldest);
+        let_go(&tweens.remove(oldest));
     }
 
     if tweens.len() >= MAX_TWEENS {
@@ -82,7 +195,9 @@ fn start(tween: Tween) -> bool {
 
 fn forget(node: i32) {
     if let Ok(mut tweens) = TWEENS.lock() {
-        tweens.retain(|tween| tween.node != node);
+        tweens
+            .extract_if(.., |tween| tween.node == node)
+            .for_each(|tween| let_go(&tween));
     }
 }
 
@@ -177,6 +292,21 @@ fn motion_props(motion: &InsertMotion, amount: f64) -> Vec<(u16, f64)> {
     props
 }
 
+fn motion_levels(motion: &InsertMotion, amount: f64) -> Vec<(Channel, f32)> {
+    let toward = |from: f64, rest: f64| (from + (rest - from) * amount) as f32;
+
+    [
+        (Channel::Opacity, motion.opacity, 1.0),
+        (Channel::TranslateX, motion.x, 0.0),
+        (Channel::TranslateY, motion.y, 0.0),
+        (Channel::Scale, motion.scale, 1.0),
+    ]
+    .into_iter()
+    .filter(|(_, from, rest)| from != rest)
+    .map(|(channel, from, rest)| (channel, toward(from, rest)))
+    .collect()
+}
+
 fn put_motion_frame(out: &mut Out, node: i32, motion: &InsertMotion, amount: f64) {
     let props = motion_props(motion, amount);
 
@@ -206,6 +336,7 @@ pub fn wire_tween_motion(out: &mut Out, node: i32, motion: InsertMotion) {
         toast: None,
         glide: None,
         motion: Some(motion),
+        swing: Swing::default(),
     });
 }
 
@@ -306,6 +437,7 @@ pub fn wire_tween_in(node: i32, width: f64, inset: f64) {
         toast: None,
         glide: None,
         motion: None,
+        swing: Swing::default(),
     });
 }
 
@@ -323,6 +455,7 @@ pub fn wire_tween_fade(node: i32) -> bool {
         toast: None,
         glide: None,
         motion: None,
+        swing: Swing::default(),
     })
 }
 
@@ -346,6 +479,7 @@ pub fn wire_tween_slide(thumb: i32, track: i32, from: (f64, u32), to: (f64, u32)
         toast: None,
         glide: None,
         motion: None,
+        swing: Swing::default(),
     });
 }
 
@@ -366,6 +500,7 @@ pub fn wire_tween_pulse(node: i32, period: f64, delay: f64) {
         toast: None,
         glide: None,
         motion: None,
+        swing: Swing::default(),
     });
 }
 
@@ -383,6 +518,7 @@ pub fn wire_tween_sweep(node: i32, distance: f64, band: f64) {
         toast: None,
         glide: None,
         motion: None,
+        swing: Swing::default(),
     });
 }
 
@@ -402,6 +538,7 @@ pub fn wire_tween_toast(node: i32, offset: f64, entering: bool) {
         toast: Some((offset, entering)),
         glide: None,
         motion: None,
+        swing: Swing::default(),
     });
 }
 
@@ -426,6 +563,7 @@ pub fn wire_tween_glide(before: i32, after: i32, from: usize, to: usize, last: u
             last: last as f64,
         }),
         motion: None,
+        swing: Swing::default(),
     });
 }
 
@@ -438,7 +576,9 @@ fn sweep_offset(elapsed: f64, distance: f64, band: f64) -> f64 {
 
 pub fn forget_pulse(node: i32) {
     if let Ok(mut tweens) = TWEENS.lock() {
-        tweens.retain(|tween| tween.node != node || tween.pulse.is_none());
+        tweens
+            .extract_if(.., |tween| tween.node == node && tween.pulse.is_some())
+            .for_each(|tween| let_go(&tween));
     }
 }
 
@@ -448,6 +588,16 @@ pub fn wire_tween_forget(node: i32) {
 
 pub fn astral_wire_tweens_active() -> c_int {
     TWEENS.lock().map_or(0, |tweens| tweens.len() as c_int)
+}
+
+/// The milliseconds until a tween has something to send, 0 for the next frame, or `None` while nothing moves.
+pub fn wait_ms(now: f64) -> Option<f64> {
+    let tweens = TWEENS.lock().ok()?;
+
+    tweens
+        .iter()
+        .filter_map(|tween| tween.wait_ms(now))
+        .reduce(f64::min)
 }
 
 pub unsafe fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -> c_int {
@@ -472,12 +622,11 @@ pub unsafe fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -
     tweens.retain_mut(|tween| {
         let started = *tween.started.get_or_insert(now);
 
-        if let Some((distance, band)) = tween.sweep {
-            out.update(tween.node, 1);
-            out.prop_number(
-                properties::current().translate_x,
-                sweep_offset(now - started, distance, band),
-            );
+        if tween.endless() {
+            if !loops::hidden() {
+                tween.step_loop(&mut out, now, started);
+            }
+
             return true;
         }
 
@@ -485,11 +634,6 @@ pub unsafe fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -
             let (amount, done) = motion_amount(&motion, now - started);
             put_motion_frame(&mut out, tween.node, &motion, amount);
             return !done;
-        }
-
-        if let Some((period, delay)) = tween.pulse {
-            put_frame(&mut out, tween, pulse_opacity(now - started, period, delay));
-            return true;
         }
 
         if let Some((_, entering)) = tween.toast {
@@ -502,6 +646,11 @@ pub unsafe fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -
         put_frame(&mut out, tween, eased(progress));
         progress < 1.0
     });
+
+    if out.length <= EMPTY_BATCH {
+        out.discard();
+        return 0;
+    }
 
     c_int::from(out.finish(buffer))
 }
@@ -569,6 +718,7 @@ mod tests {
             delay_ms: 100.0,
             ..InsertMotion::REST
         };
+
         assert_eq!(motion_amount(&timed, 50.0), (0.0, false));
         assert_eq!(motion_amount(&timed, 400.0), (1.0, true));
         let (halfway, done) = motion_amount(&timed, 250.0);
@@ -589,6 +739,7 @@ mod tests {
             looping: true,
             ..InsertMotion::REST
         };
+
         assert_eq!(motion_amount(&looping, 300.0), (1.0, false));
         assert!(motion_amount(&looping, 600.0).0.abs() < 1e-9);
         assert!(!motion_amount(&looping, 1e6).1);

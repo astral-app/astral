@@ -12,7 +12,6 @@ use crate::runtime::bridging::text;
 use crate::runtime::swizzle::{Kind, replace};
 
 const PROCESS_SCOPE: u32 = 1;
-const DISCORD_FONT_PREFIX: &str = "ggsans-";
 
 type FontWithNameSize =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut NSString, CGFloat) -> *mut AnyObject;
@@ -83,10 +82,6 @@ fn register_once(name: &str, path: &str) {
 }
 
 fn replacement_name(name: &str) -> Option<String> {
-    if !name.starts_with(DISCORD_FONT_PREFIX) {
-        return None;
-    }
-
     let found = astral_core::app::fonts::replacement(name)?;
 
     if found.face.name.is_empty() {
