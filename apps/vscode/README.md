@@ -5,8 +5,8 @@
 - Saving a file in a plugin folder hot reloads the plugin on a device with Developer mode on. Set `astral.device` to the device's address, or `android`.
 - After a push, errors the plugin hits on the device show inline at their source lines.
 - astral: Run selection on the device (Cmd+Alt+Enter) evaluates the selection, or the current line, inside the running plugin.
-- astral: Show the simulator opens the studio's simulated phone beside the editor with the open `main.lua` running on it; every edit reaches it as you type, without saving or a device. `astral.studioUrl` points it at a local studio.
-- Commands: astral: Push plugin to the device, Run plugin tests, Lint plugin, Restart the language server.
+- astral: Show the simulator opens the studio's simulated phone beside the editor with the plugin of the open file running on it, all its files included; an edit to any of them reaches it as you type, without saving or a device. `astral.studioUrl` points it at a local studio.
+- Commands: `astral: Push plugin to the device`, `astral: Run plugin tests`, `astral: Lint plugin` and `astral: Restart the language server`.
 - Debugging on the device: add an `astral` launch configuration with `plugin` set to the plugin folder, set breakpoints and press F5. The plugin is pushed, pauses at breakpoints, and shows its stack, locals, upvalues and tables; the debug console evaluates expressions in the paused frame and steps over, into and out. Discord's interface waits while a plugin is paused, and resumes on its own after five idle minutes.
 
 Device commands and debugging run through `astral-dev editor`; install `astral-dev` for them:
@@ -17,4 +17,4 @@ cargo install --locked --git https://github.com/astral-app/astral astral-tools -
 
 ## Development
 
-`bun install`, then `bun run typecheck`, `bun run test` and `bun run package` for a `.vsix`. The VS Code extension workflow publishes to the Marketplace and Open VSX when dispatched with `publish`.
+`bun install`, then `bun run typecheck`, `bun run test` and `bun run package` for a `.vsix`. To release a version, raise `version` in `package.json` and add it to `CHANGELOG.md`; once that reaches `main`, the VS Code extension workflow publishes it to the VS Code Marketplace and Open VSX.

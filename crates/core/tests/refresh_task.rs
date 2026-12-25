@@ -1,5 +1,8 @@
+use std::path::Path;
+
 use astral_core::support::refresh_task::{
-    CONTINUED_IDENTIFIER, IDENTIFIER, RefreshTask, continued, find, renamed, wake_session,
+    CONTINUED_IDENTIFIER, IDENTIFIER, RefreshTask, app_folder, continued, find, renamed,
+    wake_session,
 };
 
 const DISCORD: &str = "com.hammerandchisel.discord";
@@ -95,17 +98,21 @@ fn continued_work_gets_its_own_name_under_the_app() {
         permitted(&[&renamed(CONTINUED_IDENTIFIER, DISCORD, team).expect("renamed")]);
 
     assert_eq!(
-        continued(&declared, DISCORD, false, 7).as_deref(),
+        continued(&declared, DISCORD, 7).as_deref(),
         Some("com.hammerandchisel.discord.astral-work.7")
     );
     assert_eq!(
-        continued(&renamed_by_signer, team, false, 8).as_deref(),
+        continued(&renamed_by_signer, team, 8).as_deref(),
         Some("com.hammerandchisel.discord.TEAM.astral-work.8")
     );
-    assert_eq!(continued(&declared, team, false, 7), None);
-    assert_eq!(continued(&declared, DISCORD, true, 7), None);
-    assert_eq!(
-        continued(&permitted(&[IDENTIFIER]), DISCORD, false, 7),
-        None
-    );
+    assert_eq!(continued(&declared, team, 7), None);
+    assert_eq!(continued(&permitted(&[IDENTIFIER]), DISCORD, 7), None);
+}
+
+#[test]
+fn an_extension_belongs_to_the_app_around_it() {
+    let app = Path::new("/var/containers/LiveContainer.app");
+    assert_eq!(app_folder(app), app);
+    assert_eq!(app_folder(&app.join("PlugIns/LiveProcess.appex")), app);
+    assert_eq!(app_folder(Path::new("/var/other")), Path::new("/var/other"));
 }

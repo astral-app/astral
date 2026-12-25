@@ -233,6 +233,10 @@ pub fn refresh() -> Result<(), String> {
 }
 
 pub fn sign(arguments: &[String]) -> Result<(), String> {
+    if arguments == ["--check"] {
+        return signing::verify_all();
+    }
+
     refresh()?;
     signing::run(arguments)
 }

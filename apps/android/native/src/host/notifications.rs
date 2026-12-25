@@ -9,13 +9,13 @@ use jni::objects::{JObject, JValue};
 use serde_json::Value;
 
 use crate::runtime::bridge::log;
-use crate::{host::content, host::intents, runtime::java};
+use crate::{host::content, host::intents, host::scheduled_notifications, runtime::java};
 
 const CHANNEL: &str = "astral";
 const IMPORTANCE_DEFAULT: i32 = 3;
 const FLAG_MUTABLE: i32 = 0x0200_0000;
-const FLAG_IMMUTABLE: i32 = 0x0400_0000;
-const FLAG_UPDATE_CURRENT: i32 = 0x0800_0000;
+pub(super) const FLAG_IMMUTABLE: i32 = 0x0400_0000;
+pub(super) const FLAG_UPDATE_CURRENT: i32 = 0x0800_0000;
 const RECEIVER_NOT_EXPORTED: i32 = 4;
 const REPLY_ACTION: &str = "app.astral.android.NOTIFICATION_REPLY";
 const REPLY_TEXT: &str = "astral_reply_text";
@@ -37,7 +37,7 @@ fn first_id() -> i32 {
     i32::try_from(ids_so_far % i32::MAX as u128).unwrap_or(0)
 }
 
-fn next_id() -> i32 {
+pub(super) fn next_id() -> i32 {
     NEXT_ID.fetch_add(1, Ordering::Relaxed)
 }
 
@@ -373,7 +373,11 @@ fn open_link(
     )
 }
 
-fn post(env: &mut Env, title: &str, options: &Value) -> Result<()> {
+pub(super) fn post(env: &mut Env, id: i32, title: &str, payload: &str) -> Result<()> {
+    let Ok(options) = serde_json::from_str::<Value>(payload) else {
+        return Ok(());
+    };
+
     let context = content::application(env)?;
     let manager = manager(env, &context)?;
 
@@ -398,7 +402,6 @@ fn post(env: &mut Env, title: &str, options: &Value) -> Result<()> {
         jni::jni_sig!("(Landroid/app/NotificationChannel;)V"),
         &[JValue::Object(&channel)],
     )?;
-    let id = next_id();
     let body = options["body"].as_str().unwrap_or_default();
     let builder = env.new_object(
         jni::jni_str!("android/app/Notification$Builder"),
@@ -475,10 +478,10 @@ fn post(env: &mut Env, title: &str, options: &Value) -> Result<()> {
     Ok(())
 }
 
-pub fn notify(env: &mut Env, delay_ms: i64, title: String, payload: &str) -> Result<()> {
-    let Ok(options) = serde_json::from_str::<Value>(payload) else {
-        return Ok(());
-    };
+pub fn notify(env: &mut Env, delay_ms: i64, title: String, payload: String) -> Result<()> {
+    if delay_ms > 0 {
+        return scheduled_notifications::schedule(env, delay_ms, title, payload);
+    }
 
-    java::on_main_after(env, delay_ms.max(0), move |env| post(env, &title, &options))
+    java::on_main(env, move |env| post(env, next_id(), &title, &payload))
 }

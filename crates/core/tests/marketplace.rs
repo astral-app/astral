@@ -15,6 +15,8 @@ use astral_core::settings::store::{astral_settings_open, astral_settings_set};
 use astral_core::support::bridge::AstralRustString;
 use astral_core::support::chunking;
 
+use crate::support::signing;
+
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -115,6 +117,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         &repository().join("packages/addons/plugins/fix-gif-download"),
         &catalog.join("plugins/astral.fix-gif-download"),
     );
+    signing::sign_addon(&catalog.join("plugins/astral.fix-gif-download"));
     let dictionary = std::fs::read(repository().join("packages/catalog/addons.zdict")).unwrap();
     let served_manifest = catalog.join("plugins/astral.fix-gif-download/manifest.toml");
     let original_manifest = std::fs::read(&served_manifest).unwrap();
@@ -136,6 +139,10 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         .unwrap();
     }
 
+    signing::sign_partial_pack(&catalog.join("emoji-packs/fluent"));
+    let index = std::fs::read(catalog.join("index.toml")).unwrap();
+    std::fs::write(catalog.join("index.toml.sig"), signing::sign(&index)).unwrap();
+
     let settings_path = state.join("settings.toml").to_string_lossy().into_owned();
 
     let settings =
@@ -156,7 +163,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         )
     };
 
-    let key = std::fs::read(repository().join("keys/plugin-signing.pub")).unwrap();
+    let key = signing::public_key();
     let (sender, receiver) = channel::<(c_int, String)>();
     let sender = Box::leak(Box::new(sender));
     let state_text = state.to_string_lossy().into_owned();
@@ -379,10 +386,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         (0, "astral.fix-gif-download".to_owned())
     );
     assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
-    assert_eq!(
-        signers::signer("astral.fix-gif-download"),
-        Some(String::from_utf8_lossy(&key).trim().to_owned())
-    );
+    assert_eq!(signers::signer("astral.fix-gif-download"), Some(key));
     std::fs::remove_file(&served_index).unwrap();
     std::fs::remove_dir_all(&chunk_folder).unwrap();
     std::fs::write(&served_main, "return 1").unwrap();

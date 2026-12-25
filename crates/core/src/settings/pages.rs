@@ -22,6 +22,19 @@ const PLUGIN_SETTINGS_ROUTE: &str = "plugin-settings:";
 const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
+
+const TARGETED_ROUTES: [&str; 9] = [
+    PLUGIN_ROUTE,
+    PLUGIN_SETTINGS_ROUTE,
+    PLUGIN_COLOR_ROUTE,
+    PLUGIN_CHOICE_ROUTE,
+    bundles::ROUTE,
+    super::entity_picker_page::ROUTE,
+    super::plugin_scope_page::ROUTE,
+    super::reviews_page::ROUTE,
+    super::review_page::ROUTE,
+];
+
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
 pub mod addon_install;
@@ -40,11 +53,13 @@ pub mod repository_removal;
 mod setup_share;
 mod sideload;
 pub mod startup_timings;
+pub mod update_route;
+pub mod update_track;
 mod updates;
 
 pub use catalog_checks::{catalog_refresh_due, catalog_retry_delay, refresh_catalog_if_due};
 pub use setup_share::{link as setup_link, parse as parse_setup, share_theme};
-pub use sideload::{Installed, Variant, release_ipa, sideloader_links};
+pub use sideload::{Installed, Variant, installs_with_side_store, release_ipa, sideloader_links};
 
 pub(super) const ROW_LINK: i64 = 0;
 pub(super) const ROW_SWITCH: i64 = 1;
@@ -86,7 +101,7 @@ static PLUGIN_SORT: Mutex<String> = Mutex::new(String::new());
 static MARKET_SORT: Mutex<String> = Mutex::new(String::new());
 static MARKET_FILTER: Mutex<String> = Mutex::new(String::new());
 static QUERIES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
-pub(super) const GENERAL: &str = "general";
+pub(crate) const GENERAL: &str = "general";
 const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
 static CONSENT_PENDING: Mutex<Option<(String, Changed)>> = Mutex::new(None);
@@ -784,7 +799,7 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 13] = [
+pub const LAYOUT_ROWS: [&str; 14] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
@@ -794,6 +809,7 @@ pub const LAYOUT_ROWS: [&str; 13] = [
     startup_timings::ROUTE,
     console::ROUTE,
     "addon-updates",
+    update_track::SETTING,
     "built-in:astral.app-icons",
     "built-in:astral.cutout",
     "built-in:astral.arrange",
@@ -837,6 +853,7 @@ impl layout::Source for PageSource {
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
+            update_track::SETTING => update_track::rows(),
             DEV_BRIDGES_ROW => dev_bridge_rows(),
             _ => name
                 .strip_prefix(BUILT_IN_ROW)
@@ -2824,7 +2841,9 @@ fn latest_astral_version() -> String {
         return String::new();
     };
 
-    released_version(&string(astral, "version"), &string(astral, "published"))
+    let released = released_version(&string(astral, "version"), &string(astral, "published"));
+
+    update_track::offered(released, &string(astral, "daily"))
 }
 
 #[optimize(size)]
@@ -3669,24 +3688,41 @@ pub fn model(route: &str) -> Page {
         return super::review_page::model(target);
     }
 
-    match route {
-        everywhere::ROUTE => everywhere::model(),
-        "design" => design_page(),
-        "marketplace" => marketplace_page(),
-        "updates" => declared_page("updates", context),
-        super::sync_page::ROUTE => super::sync_page::model(),
-        super::sync_devices_page::ROUTE => super::sync_devices_page::model(),
-        super::stored_data_page::ROUTE => super::stored_data_page::model(),
-        super::reported_reviews_page::ROUTE => super::reported_reviews_page::model(),
-        super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
-        super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours(),
-        "crashes" => crashes_page(),
-        permissions::ROUTE => permissions::model(),
-        following::ROUTE => following::model(),
-        NOTIFICATION_LOG_ROUTE => notification_log_page(),
-        startup_timings::ROUTE => startup_timings::startup_timings_page(),
-        _ => page("astral", Vec::new()),
-    }
+    fixed_page(route).map_or_else(|| page("astral", Vec::new()), |build| build())
+}
+
+fn fixed_page(route: &str) -> Option<fn() -> Page> {
+    Some(match route {
+        everywhere::ROUTE => everywhere::model,
+        "design" => design_page,
+        "marketplace" => marketplace_page,
+        "updates" => updates_page,
+        super::sync_page::ROUTE => super::sync_page::model,
+        super::sync_devices_page::ROUTE => super::sync_devices_page::model,
+        super::stored_data_page::ROUTE => super::stored_data_page::model,
+        super::reported_reviews_page::ROUTE => super::reported_reviews_page::model,
+        super::theme_editor_page::ROUTE => super::theme_editor_page::model,
+        super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours,
+        "crashes" => crashes_page,
+        permissions::ROUTE => permissions::model,
+        following::ROUTE => following::model,
+        NOTIFICATION_LOG_ROUTE => notification_log_page,
+        startup_timings::ROUTE => startup_timings::startup_timings_page,
+        _ => return None,
+    })
+}
+
+fn updates_page() -> Page {
+    declared_page("updates", context())
+}
+
+/// Whether this version of astral has a page at `route`, which a link may have misspelled or taken from a newer one.
+pub fn known_route(route: &str) -> bool {
+    matches!(route, "" | GENERAL | "plugins")
+        || fixed_page(route).is_some()
+        || TARGETED_ROUTES
+            .iter()
+            .any(|prefix| route.len() > prefix.len() && route.starts_with(prefix))
 }
 
 #[optimize(size)]
@@ -3922,6 +3958,13 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         "switch.update-notifications" => {
             if has_settings() {
                 store_setting(UPDATE_NOTIFICATIONS, json!(!update_notifications()));
+            }
+
+            return None;
+        }
+        "switch.daily-updates" => {
+            if has_settings() {
+                update_track::toggle();
             }
 
             return None;

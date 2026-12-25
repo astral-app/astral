@@ -13,6 +13,7 @@ const DISCORD_CERTIFICATE: &str =
 const ASTRAL_LOADER: &str = "astral loader";
 const LOADER_LIBRARY: &str = "lib/arm64-v8a/libastral.so";
 const XPOSED_MODULE: &str = "Xposed module";
+const CLASSIC_APP: &str = "assets/index.android.bundle";
 
 const ABI_SPLITS: [&str; 4] = [
     "config.arm64_v8a",
@@ -254,6 +255,25 @@ fn patch_mode(source: &str) -> String {
     }
 }
 
+fn build_name(source: &str) -> &'static str {
+    let Some(mut archive) = std::fs::File::open(source)
+        .ok()
+        .and_then(|file| zip::ZipArchive::new(file).ok())
+    else {
+        return "";
+    };
+
+    if archive.by_name(LOADER_LIBRARY).is_err() {
+        return "module";
+    }
+
+    let classic = archive
+        .by_name(CLASSIC_APP)
+        .is_ok_and(|bundle| bundle.size() > 0);
+
+    if classic { "full" } else { "slim" }
+}
+
 fn missing_splits(split_names: &[String]) -> Vec<String> {
     let Some(abi) =
         property(ABI_PROPERTY).and_then(|list| list.split(',').next().map(str::to_owned))
@@ -321,6 +341,7 @@ fn merge_install(install: &mut Map<String, Value>) {
         ("discordSigned", json!(signer == DISCORD_CERTIFICATE)),
         ("signer", json!(signer)),
         ("patch", json!(patch_mode(&source))),
+        ("build", json!(build_name(&source))),
         ("splits", json!(split_names.len())),
         ("missingSplits", json!(missing_splits(&split_names))),
         ("profile", json!(profile)),

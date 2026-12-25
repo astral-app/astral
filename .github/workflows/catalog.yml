@@ -81,6 +81,12 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
           gh workflow run catalog.yml --ref main
           gh workflow run deploy.yml --ref main
+          signed="$(git rev-parse HEAD)"
+          if [ "$(git ls-remote "$remote" refs/heads/main | cut -f1)" = "$signed" ]; then
+            tested="$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
+            gh workflow run ci.yml --ref main -f base="$tested"
+            gh workflow run beta.yml --ref main -f commit="$signed"
+          fi
           echo "Signed the changed addons and pushed them to main." >> "$GITHUB_STEP_SUMMARY"
 
   publish:
@@ -109,6 +115,25 @@ jobs:
       - uses: ./.github/actions/site
         with:
           token: ${{ github.token }}
+
+  tidy:
+    name: Drop the older copies of the addon images
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Keep only the newest copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          gh api "$caches?key=lfs-&ref=refs/heads/main&sort=created_at&direction=desc&per_page=100" --jq '.actions_caches[1:][].id' |
+            while read -r id; do
+              gh api -X DELETE "$caches/$id" --silent
+              echo "deleted cache $id"
+            done
 
   pages:
     name: Deploy the site

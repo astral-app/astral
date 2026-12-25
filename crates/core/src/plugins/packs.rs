@@ -1,6 +1,7 @@
 use core::ffi::{c_char, c_int};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
 
 use astral_addon_rules::bundle::EMOJI_PART;
 use serde_json::{Value, json};
@@ -15,6 +16,7 @@ const ICON_PACKS: &str = "icon-packs";
 const EMOJI_PACKS: &str = "emoji-packs";
 const FONT_PACKS: &str = "font-packs";
 const SOUND_PACKS: &str = "sound-packs";
+pub const FOLDERS: [&str; 4] = [ICON_PACKS, EMOJI_PACKS, FONT_PACKS, SOUND_PACKS];
 const SOUND_FOLDER: &[u8] = b"sounds";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
 const FONT_FACES: [&str; 5] = ["normal", "medium", "semibold", "bold", "extrabold"];
@@ -170,6 +172,14 @@ fn read_manifest(pack: &[u8]) -> Option<Value> {
         .and_then(|contents| String::from_utf8(contents).ok())
         .and_then(|contents| toml_json::parse(&contents))
         .filter(Value::is_object)
+}
+
+fn installed_at(directory: &str) -> u64 {
+    std::fs::metadata(directory)
+        .and_then(|folder| folder.modified())
+        .ok()
+        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |elapsed| elapsed.as_nanos() as u64)
 }
 
 fn icon_aliases(pack: &Value) -> HashMap<String, String> {
@@ -516,7 +526,7 @@ impl AstralPacksHandle {
             );
         }
 
-        json!({"id": active, "faces": faces})
+        json!({"id": active, "installed": installed_at(&directory), "faces": faces})
     }
 
     fn emoji_url(&self, codepoints: &str) -> String {

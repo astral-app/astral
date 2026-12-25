@@ -160,7 +160,7 @@ jobs:
     with:
       commit: ${{ inputs.commit || github.sha }}
       release: ${{ needs.label.outputs.release }}
-      android_channel: alpha
+      android_channel: pinned
       build_suffix: ${{ needs.label.outputs.order }}
       version: ${{ needs.label.outputs.version }}
     secrets:

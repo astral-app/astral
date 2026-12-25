@@ -1,9 +1,7 @@
 use std::sync::{PoisonError, RwLock};
 
-use serde_json::Value;
-
 use super::cursor::Cursor;
-use super::host_log::{self, Labels};
+use super::host_log::{self, Heard};
 use super::tag::Tag;
 
 const MOST: usize = 32;
@@ -66,16 +64,6 @@ pub(super) fn listed(value: &[u8]) -> Vec<String> {
     names
 }
 
-pub fn payload(bytes: &[u8], names: &[(String, u16)]) -> Value {
-    if bytes.is_empty() {
-        return Value::Null;
-    }
-
-    host_log::decode(
-        &mut Cursor::new(bytes, 0),
-        names,
-        0,
-        Labels::Plain,
-        host_log::MAX_TEXT,
-    )
+pub fn payload(bytes: &[u8], names: &[(String, u16)]) -> Heard {
+    host_log::heard(bytes, 0, names)
 }

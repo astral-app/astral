@@ -30,6 +30,7 @@ static PSEUDO_TABLE: LazyLock<&'static Table> = LazyLock::new(|| {
 
 static PARSED: Mutex<Vec<(&'static str, &'static Table)>> = Mutex::new(Vec::new());
 static CHOSEN: AtomicPtr<Table> = AtomicPtr::new(core::ptr::null_mut());
+static CHOSEN_LOCALE: Mutex<&'static str> = Mutex::new(ENGLISH);
 
 fn source_of(locale: &str) -> Option<&'static [u8]> {
     LOCALES
@@ -74,8 +75,16 @@ pub fn locales() -> Vec<String> {
     LOCALES.iter().map(|(name, _)| (*name).to_owned()).collect()
 }
 
-fn store(table: &'static Table) {
-    CHOSEN.store(core::ptr::from_ref(table).cast_mut(), Ordering::Release);
+fn store(locale: &'static str, table: Option<&'static Table>) {
+    *CHOSEN_LOCALE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = locale;
+    CHOSEN.store(
+        table.map_or(core::ptr::null_mut(), |table| {
+            core::ptr::from_ref(table).cast_mut()
+        }),
+        Ordering::Release,
+    );
 }
 
 pub fn choose(preferred: &[String]) -> Option<&'static str> {
@@ -83,7 +92,7 @@ pub fn choose(preferred: &[String]) -> Option<&'static str> {
         .first()
         .is_some_and(|locale| locale == PSEUDO_LOCALE)
     {
-        store(*PSEUDO_TABLE);
+        store(ENGLISH, Some(*PSEUDO_TABLE));
         return Some(PSEUDO_LOCALE);
     }
 
@@ -92,19 +101,23 @@ pub fn choose(preferred: &[String]) -> Option<&'static str> {
         .iter()
         .map(|(name, _)| *name)
         .find(|name| *name == locale)?;
-    let chosen = table_for(name).map_or(core::ptr::null_mut(), |table| {
-        core::ptr::from_ref(table).cast_mut()
-    });
-    CHOSEN.store(chosen, Ordering::Release);
+    store(name, table_for(name));
 
     Some(name)
 }
 
-pub fn tr(key: &'static str) -> &'static str {
-    let chosen = unsafe { CHOSEN.load(Ordering::Acquire).as_ref() };
+fn chosen_text(key: &str) -> Option<&'static str> {
+    text_in(unsafe { CHOSEN.load(Ordering::Acquire).as_ref() }?, key)
+}
 
-    chosen
-        .and_then(|table| text_in(table, key))
+fn chosen_locale() -> &'static str {
+    *CHOSEN_LOCALE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub fn tr(key: &'static str) -> &'static str {
+    chosen_text(key)
         .or_else(|| text_in(&ENGLISH_TABLE, key))
         .unwrap_or(key)
 }
@@ -115,5 +128,8 @@ pub fn tr_with(key: &'static str, values: &[(&str, String)]) -> String {
         .map(|(name, value)| ((*name).to_owned(), value.clone()))
         .collect();
 
-    fill_placeholders(tr(key), &values)
+    match chosen_text(key) {
+        Some(text) => fill_placeholders(chosen_locale(), text, &values),
+        None => fill_placeholders(ENGLISH, tr(key), &values),
+    }
 }

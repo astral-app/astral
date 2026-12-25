@@ -192,22 +192,22 @@ macro_rules! hunts {
                 }
 
                 #[test]
-                fn seed_7() {
+                fn nightly_seed_7() {
                     super::finds(stringify!($name), $line, super::SEEDS[1]);
                 }
 
                 #[test]
-                fn seed_42() {
+                fn nightly_seed_42() {
                     super::finds(stringify!($name), $line, super::SEEDS[2]);
                 }
 
                 #[test]
-                fn seed_99() {
+                fn nightly_seed_99() {
                     super::finds(stringify!($name), $line, super::SEEDS[3]);
                 }
 
                 #[test]
-                fn seed_12345() {
+                fn nightly_seed_12345() {
                     super::finds(stringify!($name), $line, super::SEEDS[4]);
                 }
             }

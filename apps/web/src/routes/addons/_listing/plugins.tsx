@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/solid-router';
 
 import { AddonListing } from '~/addons/listing';
-import { readSearch } from '~/addons/catalog';
+import { readSearch } from '~/addons/listing-search';
 
 export const Route = createFileRoute('/addons/_listing/plugins')({
 	validateSearch: readSearch,

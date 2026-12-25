@@ -119,7 +119,7 @@ fn button(label: &str, action: &str) -> Value {
     json!({"type": "buttons", "buttons": [{"label": label, "action": action, "style": "primary"}]})
 }
 
-fn ready_items(ready: &Ready) -> Vec<Value> {
+fn ready_items(ready: &Ready, handover: &str) -> Vec<Value> {
     let key = if ready.patch_data.is_some() {
         "ASTRAL_REBUILD_READY_NEW_DISCORD"
     } else if ready.plan.lacks_discord_files {
@@ -130,7 +130,7 @@ fn ready_items(ready: &Ready) -> Vec<Value> {
 
     vec![
         text(&tr_with(key, &[("size", size_text(ready.plan.download()))])),
-        text(tr("ASTRAL_REBUILD_HANDOVER")),
+        text(handover),
         button(tr("ASTRAL_REBUILD_START"), START),
     ]
 }
@@ -147,12 +147,12 @@ fn failure_text(failure: Failure, needed: u64) -> String {
     }
 }
 
-pub(super) fn items() -> Vec<Value> {
+pub(super) fn items(handover: &str) -> Vec<Value> {
     let step = job().step.clone();
 
     match step {
         Step::Checking => vec![text(tr("ASTRAL_REBUILD_CHECKING"))],
-        Step::Ready(ready) => ready_items(&ready),
+        Step::Ready(ready) => ready_items(&ready, handover),
         Step::NewDiscord(size) => vec![text(&tr_with(
             "ASTRAL_REBUILD_NEW_DISCORD",
             &[("size", size_text(size))],

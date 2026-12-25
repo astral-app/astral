@@ -1,8 +1,13 @@
+use std::cell::RefCell;
+use std::collections::VecDeque;
+
 use astral_core::app::host::Reply;
+use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_core_foundation::CGRect;
+use objc2_foundation::{NSDictionary, NSString};
 use objc2_ui_kit::UIEdgeInsets;
 use serde_json::{Value, json};
 
@@ -46,6 +51,35 @@ pub(super) fn open_link(address: &str) -> Reply {
     };
 
     main_async(move || open_url(&link));
+
+    Reply::Flag(true)
+}
+
+fn try_links(mut links: VecDeque<String>) {
+    let Some(address) = links.pop_front() else {
+        return;
+    };
+
+    let Some(link) = url(&address) else {
+        return try_links(links);
+    };
+
+    let options = NSDictionary::<NSString, AnyObject>::new();
+    let rest = RefCell::new(links);
+    let finished = RcBlock::new(move |opened: Bool| {
+        if !opened.as_bool() {
+            try_links(rest.take());
+        }
+    });
+
+    let _: () = unsafe {
+        msg_send![&*application(), openURL: &*link, options: &*options, completionHandler: &*finished]
+    };
+}
+
+pub(super) fn open_first_link(addresses: &[String]) -> Reply {
+    let links = addresses.iter().cloned().collect();
+    main_async(move || try_links(links));
 
     Reply::Flag(true)
 }
@@ -177,15 +211,18 @@ pub(super) fn capture_screen() -> Reply {
     let png = on_main_within(|| {
         let window = crate::phoenix::image::window()?;
         let bounds: CGRect = unsafe { msg_send![&*window, bounds] };
+
         let renderer: Retained<AnyObject> = unsafe {
             msg_send![msg_send![class!(UIGraphicsImageRenderer), alloc], initWithBounds: bounds]
         };
+
         let target = window.clone();
         let draw = block2::RcBlock::new(move |_: std::ptr::NonNull<AnyObject>| {
             let _: objc2::runtime::Bool = unsafe {
                 msg_send![&*target, drawViewHierarchyInRect: bounds, afterScreenUpdates: objc2::runtime::Bool::NO]
             };
         });
+
         let data: Option<Retained<objc2_foundation::NSData>> =
             unsafe { msg_send![&*renderer, PNGDataWithActions: &*draw] };
 

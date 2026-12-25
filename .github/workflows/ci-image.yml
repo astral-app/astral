@@ -25,6 +25,8 @@ jobs:
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
+    with:
+      read-images: false
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 

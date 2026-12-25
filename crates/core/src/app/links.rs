@@ -8,12 +8,17 @@ use super::host;
 use crate::plugins::marketplace;
 use crate::plugins::repositories::key_label;
 use crate::plugins::signers::takeover_warning;
-use crate::settings::pages::{install_linked, link_package, linked_installed, parse_setup};
+
+use crate::settings::pages::{
+    GENERAL, install_linked, known_route, link_package, linked_installed, parse_setup,
+};
+
 pub use crate::support::bytes::percent_decoded;
 use crate::support::translations::{tr, tr_with};
 
 pub const PROMPT: u64 = super::recovery::PROMPT - 1;
 const SCHEME: &str = "astral://";
+const DISCORD_FORMS: [&str; 2] = ["discord://app/astral/", "discord://-/astral/"];
 const SETTINGS: &str = "settings";
 const SETTINGS_ATTEMPTS: u32 = 20;
 const PRESS_ANSWER: Duration = Duration::from_millis(150);
@@ -103,7 +108,15 @@ pub fn settings_routes(url: &str) -> Option<Vec<String>> {
     })
 }
 
-fn open_settings(routes: Vec<String>) {
+fn open_settings(mut routes: Vec<String>) {
+    if !routes.iter().all(|route| known_route(route)) {
+        host::toast(
+            tr("ASTRAL_LINK_UNKNOWN_PAGE"),
+            tr("ASTRAL_LINK_UNKNOWN_PAGE_DETAIL"),
+        );
+        routes = vec![GENERAL.to_owned()];
+    }
+
     crate::support::executor::spawn(move || open_when_ready(routes, SETTINGS_ATTEMPTS));
 }
 
@@ -308,6 +321,13 @@ fn handles(url: &str) -> bool {
         )
 }
 
+pub fn astral_form(url: &str) -> std::borrow::Cow<'_, str> {
+    DISCORD_FORMS
+        .iter()
+        .find_map(|form| url.strip_prefix(form))
+        .map_or(url.into(), |rest| format!("{SCHEME}{rest}").into())
+}
+
 pub fn open(url: &str) -> bool {
     if let Some(key) = crate::lua::host::intents::key_of(url) {
         if !crate::settings::pages::everywhere::open_shortcut(key) {
@@ -316,6 +336,8 @@ pub fn open(url: &str) -> bool {
 
         return true;
     }
+
+    let url = &*astral_form(url);
 
     if let Some(routes) = settings_routes(url) {
         open_settings(routes);

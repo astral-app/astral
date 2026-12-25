@@ -1,4 +1,7 @@
-use astral_core::app::links::{discord_settings_page, find_after, install_target, settings_routes};
+use astral_core::app::links::{
+    astral_form, discord_settings_page, find_after, install_target, settings_routes,
+};
+use astral_core::settings::pages::known_route;
 
 #[test]
 fn reads_install_links() {
@@ -23,6 +26,22 @@ fn reads_install_links() {
     assert_eq!(install_target("astral://install/plugin/../etc"), None);
     assert_eq!(install_target("astral://-/channels/@me"), None);
     assert_eq!(install_target("https://astral/install/plugin/x"), None);
+}
+
+#[test]
+fn reads_astral_links_that_travel_as_discord_links() {
+    for form in ["discord://app/astral/", "discord://-/astral/"] {
+        assert_eq!(
+            astral_form(&format!("{form}install/plugin/astral.translate?ref=x")),
+            "astral://install/plugin/astral.translate?ref=x"
+        );
+    }
+
+    assert_eq!(astral_form("astral://settings"), "astral://settings");
+    assert_eq!(
+        astral_form("discord://-/channels/1/2"),
+        "discord://-/channels/1/2"
+    );
 }
 
 #[test]
@@ -109,4 +128,23 @@ fn a_link_waits_for_the_catalog_before_it_says_an_addon_is_unknown() {
     assert_eq!((found_after(1), loads.get()), (Some("addon"), 1));
     assert_eq!((found_after(2), loads.get()), (Some("addon"), 2));
     assert_eq!((found_after(3), loads.get()), (None, 2));
+}
+
+#[test]
+fn only_pages_this_version_has_are_known() {
+    for route in [
+        "",
+        "general",
+        "plugins",
+        "updates",
+        "search",
+        "plugin:astral.dashless",
+        "bundle:x",
+    ] {
+        assert!(known_route(route), "{route}");
+    }
+
+    for route in ["anything", "plugin:", "plugin", "updates-page"] {
+        assert!(!known_route(route), "{route}");
+    }
 }
