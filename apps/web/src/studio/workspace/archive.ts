@@ -137,19 +137,22 @@ function endOfCentralDirectory(view: DataView): number {
 	throw new Error('not a zip archive');
 }
 
+/** A file in a zip archive, unpacked only when it's read. */
+export type ZipEntry = { name: string; read: () => Promise<Uint8Array<ArrayBuffer>> };
+
 /**
- * Reads every file in a zip archive.
+ * Lists the files in a zip archive.
  * @param buffer The archive's bytes.
- * @returns Each file's path and bytes; folders are skipped.
+ * @returns Each file's path and how to read it; folders are skipped.
  */
-export async function unzip(buffer: ArrayBuffer): Promise<AddonFile[]> {
+export function zipEntries(buffer: ArrayBuffer): ZipEntry[] {
 	const view = new DataView(buffer);
 	const bytes = new Uint8Array(buffer);
 	const decoder = new TextDecoder();
 	const end = endOfCentralDirectory(view);
 	const count = view.getUint16(end + 10, true);
 	let cursor = view.getUint32(end + 16, true);
-	const files: AddonFile[] = [];
+	const entries: ZipEntry[] = [];
 
 	for (let entry = 0; entry < count; entry += 1) {
 		const method = view.getUint16(cursor + 10, true);
@@ -159,17 +162,38 @@ export async function unzip(buffer: ArrayBuffer): Promise<AddonFile[]> {
 		const commentLength = view.getUint16(cursor + 32, true);
 		const local = view.getUint32(cursor + 42, true);
 		const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
-		const dataStart =
-			local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
 
 		if (!name.endsWith('/')) {
-			files.push({
+			entries.push({
 				name,
-				bytes: await inflate(bytes.slice(dataStart, dataStart + compressed), method),
+				read: () => {
+					const start =
+						local +
+						30 +
+						view.getUint16(local + 26, true) +
+						view.getUint16(local + 28, true);
+
+					return inflate(bytes.slice(start, start + compressed), method);
+				},
 			});
 		}
 
 		cursor += 46 + nameLength + extraLength + commentLength;
+	}
+
+	return entries;
+}
+
+/**
+ * Reads every file in a zip archive.
+ * @param buffer The archive's bytes.
+ * @returns Each file's path and bytes; folders are skipped.
+ */
+export async function unzip(buffer: ArrayBuffer): Promise<AddonFile[]> {
+	const files: AddonFile[] = [];
+
+	for (const { name, read } of zipEntries(buffer)) {
+		files.push({ name, bytes: await read() });
 	}
 
 	return files;

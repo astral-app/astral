@@ -304,6 +304,31 @@
 	color: var(--fg);
 }
 
+.picture-cell {
+	position: relative;
+	display: grid;
+	min-width: 0;
+}
+
+.picture-cell .builder-remove[data-variant='icon'] {
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	width: 24px;
+	height: 24px;
+}
+
+.picture-cell .builder-remove[data-variant='icon'] svg {
+	width: 12px;
+	height: 12px;
+}
+
+.drop-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-2);
+}
+
 .icon-cell-name {
 	width: 100%;
 	overflow: hidden;

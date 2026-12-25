@@ -75,7 +75,30 @@ astral.ui.keep_origin = nil
 local lazy_states = setmetatable({}, { __mode = "k" })
 local lazy_meta = {}
 
+local decode_json = astral.json?.decode
+local response_meta = {}
+
+local fn with_json(response)
+	setmetatable(response, nil)
+	if response.json == nil and type(response.body) == "string" then
+		response.json = decode_json(response.body)
+	end
+	return response
+end
+
+response_meta.__index = fn(response, key)
+	if key == "json" then
+		return with_json(response).json
+	end
+end
+response_meta.__pairs = fn(response)
+	return next, with_json(response), nil
+end
+
 local fn lazy_materialize(proxy)
+	if getmetatable(proxy) == response_meta then
+		return with_json(proxy)
+	end
 	local state = lazy_states[proxy]
 	if not state.full then
 		for key, value in pairs(native.lazy_all(state.raw) or {}) do
@@ -116,7 +139,7 @@ if native.register_lazy then
 		local proxy = setmetatable({}, lazy_meta)
 		lazy_states[proxy] = { raw = raw, shadow = {}, gone = {}, full = false }
 		return proxy
-	end, lazy_materialize, lazy_meta)
+	end, lazy_materialize, lazy_meta, response_meta)
 end
 astral.enums = nil
 astral.ui.register_composer_button = nil

@@ -1,4 +1,4 @@
-signature = "yJ3LF2YQBCy2GDcO/PeY4nui+SYzviaQomQXga/KcYaNhJIm3xAK/c+WKHl6Vyy0SOgUsQTtZfgI0Kos0lNmCw=="
+signature = "sB2n0WvBFafwhTFss1DiuiIJEDzX8ooKrW6VvXD1z/7/orudbT0mdmrlj0Eftx9efQ0jsookXQZcLi8dfSF+Cg=="
 
 [files]
 "i18n/en-US.toml" = "61e193593ad4e678f374ebac9710829bfd828cedba0f25a135343b377241182e"
@@ -8,8 +8,8 @@ signature = "yJ3LF2YQBCy2GDcO/PeY4nui+SYzviaQomQXga/KcYaNhJIm3xAK/c+WKHl6Vyy0SOg
 "lib/money.luac" = "96aae4295e44700a80f97fdb0b5301adb1e1c525863f76720fa09b541fa48b16"
 "lib/prices.lua" = "e0d7c8d46b2626bcbefb4847759cc68943bced4cc9e3ef337586ecc8a3707629"
 "lib/prices.luac" = "47f4fafd53c7cf59cdcadc34c8436071bd1109996a1602747d0ff9f23f9ce25d"
-"lib/units.lua" = "b5aef073ecac83a145fd28947536931cd012450b97eb4ec17be1cd72c5a91726"
-"lib/units.luac" = "3638f10f524a3f5106eafa225d83d777e3ec7bbb54bad1d247e0d79904a946fb"
-"main.lua" = "f6f5ee446bd98bcf677f27501e64295ffd014ce00a835e6ddfb885fafcd01334"
-"main.luac" = "27b68635105d1a289fcfae5f5cd7d21bb5137f28ba080580bacb2666305480aa"
-"manifest.toml" = "0c6131ff22b2f0bd0d1d527edd3da7951843c19f2eb9be51972c7a5723e405da"
+"lib/units.lua" = "10d37e4e997dedd7f33f90873efe0055d9303d506094534f68622e48249f49b4"
+"lib/units.luac" = "a138a6c742964f385335ded3d0b9db44ba318dd029fb456cd439f963ed573ae4"
+"main.lua" = "f276742854c8940613a3da5ea2d56a1edfe3c15cc738114f780d28599af74b98"
+"main.luac" = "b894c8eae9786e1a1e85af4fd61e20a833a780e4de6e7c9d75f014a4a80ff533"
+"manifest.toml" = "ef025a0a7505ca279a03fd051379594d5d73657e9121ecb04e5604b553ecdd69"
