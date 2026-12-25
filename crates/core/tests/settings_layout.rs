@@ -123,6 +123,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
             "notification-log",
             "forward-notifications",
             "messages",
+            "recent-changes",
             "startup-timings"
         ]
     );

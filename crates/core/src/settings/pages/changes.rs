@@ -6,7 +6,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{ROW_ACTION, ROW_INFO, ROW_LINK, array, flag, page, plugin_with_id, row, section, string};
+use super::{
+    ROW_ACTION, ROW_INFO, ROW_LINK, array, flag, page, plugin_with_id, row, section, string,
+};
 use crate::settings::model::{Page, Row};
 use crate::support::translations::tr;
 
@@ -483,14 +485,9 @@ fn change_row(position: usize, change: &Change) -> Row {
         "ASTRAL_UNDO"
     };
 
-    row(
-        &format!("change.{position}"),
-        &change.title,
-        "",
-        ROW_INFO,
-    )
-    .subtitle(subtitle.join(" · "))
-    .button(format!("{UNDO}{position}"), tr(button), false)
+    row(&format!("change.{position}"), &change.title, "", ROW_INFO)
+        .subtitle(subtitle.join(" · "))
+        .button(format!("{UNDO}{position}"), tr(button), false)
 }
 
 pub(super) fn link_row() -> Row {
@@ -600,13 +597,19 @@ mod tests {
             changes: changes.clone(),
         })
         .expect("write");
-        assert_eq!(toml::from_str::<Stored>(&text).expect("read").changes, changes);
+        assert_eq!(
+            toml::from_str::<Stored>(&text).expect("read").changes,
+            changes
+        );
     }
 
     #[test]
     fn a_private_text_is_not_shown() {
         let entry = json!({ "value": "my key", "color": false });
         assert_eq!(text_state(&entry).shown, "");
-        assert_eq!(text_state(&json!({ "value": "#FFFFFF", "color": true })).shown, "#FFFFFF");
+        assert_eq!(
+            text_state(&json!({ "value": "#FFFFFF", "color": true })).shown,
+            "#FFFFFF"
+        );
     }
 }

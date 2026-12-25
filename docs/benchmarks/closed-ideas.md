@@ -56,3 +56,15 @@ Every plugin runs under one host lock. Splitting it, so unrelated plugins could 
 | vphone, with the Mac in Low Power Mode | 98 ms | 5,134 since launch |
 
 The long holds were plugin startup and single gateway callbacks. Startup is now prepared on worker threads outside the lock. What a split would still help, one event holding the lock for every listening plugin in a row, is solved by taking the lock once per plugin (`plugin_turn` in `crates/lua/src/host/events.rs`). Shared stores, events between plugins and `astral.plugins` would each need an order between the locks, for the time of one callback.
+
+## Caching what macros produce
+
+`-Zcache-proc-macros` lets the compiler reuse the output of derive macros such as serde's between incremental builds. Measured on the MacBook with `nightly-2026-12-23` (2026-12-25), four incremental checks of `astral-core` each way.
+
+| Change | Without | With |
+| --- | ---: | ---: |
+| A comment in `astral-core` | 1.19 to 1.31 s | 1.18 to 1.77 s |
+| A function in `astral-core` | 1.25 to 1.44 s | 1.21 to 1.32 s |
+| `astral-wire` | 0.35 to 0.40 s | 0.44 to 0.46 s |
+
+Macros are too small a part of an incremental build to matter, so the flag stays off.
