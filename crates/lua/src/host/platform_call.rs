@@ -77,6 +77,7 @@ pub enum Method {
     AppIcons,
     SetAppIcon,
     AddHomeIcon,
+    AddThemePicture,
     SetCutout,
     PushRegistered,
     FocusComposer,
@@ -163,6 +164,7 @@ impl Method {
             Self::AppIcons => "appIcons",
             Self::SetAppIcon => "setAppIcon",
             Self::AddHomeIcon => "addHomeIcon",
+            Self::AddThemePicture => "addThemePicture",
             Self::SetCutout => "setCutout",
             Self::PushRegistered => "pushRegistered",
             Self::FocusComposer => "focusComposer",
@@ -432,6 +434,9 @@ pub enum Call<'a> {
     SilentMode,
     AppIcons,
     AddHomeIcon,
+    AddThemePicture {
+        url: &'a str,
+    },
     SetAppIcon {
         name: &'a str,
     },
@@ -534,6 +539,7 @@ impl Call<'_> {
             Self::AppIcons => Method::AppIcons,
             Self::SetAppIcon { .. } => Method::SetAppIcon,
             Self::AddHomeIcon => Method::AddHomeIcon,
+            Self::AddThemePicture { .. } => Method::AddThemePicture,
             Self::SetCutout { .. } => Method::SetCutout,
             Self::PushRegistered => Method::PushRegistered,
             Self::FocusComposer { .. } => Method::FocusComposer,
@@ -672,7 +678,7 @@ impl Call<'_> {
                 after,
                 label,
             } => json!([wanted, prefix, after, label]),
-            Self::OpenUrl { url } => json!([url]),
+            Self::AddThemePicture { url } | Self::OpenUrl { url } => json!([url]),
             Self::SetAudioRate { rate } => json!([rate]),
             Self::KeepAwake { on } | Self::KeepAlive { on } | Self::PrivacyScreen { on } => {
                 json!([on])

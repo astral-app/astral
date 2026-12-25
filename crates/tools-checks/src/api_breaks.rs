@@ -19,6 +19,48 @@ static MEMBER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(astral\.[A-Z]\w*|[A-Za-z_]\w*)\.([A-Za-z_]\w*)\b").expect("member pattern")
 });
 
+static PLAIN_ALIAS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^---@alias (astral\.\w+) ([\w.]+)$").expect("plain alias pattern")
+});
+
+static NAMED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bastral\.[A-Z]\w*\b").expect("type name pattern"));
+
+/// The library with every type that is only another name for one type written as that type, such as an ID as
+/// a string. A plugin cannot tell the two apart.
+pub fn without_other_names(library: &str) -> String {
+    let aliases: BTreeMap<&str, &str> = PLAIN_ALIAS
+        .captures_iter(library)
+        .filter_map(|found| Some((found.get(1)?.as_str(), found.get(2)?.as_str())))
+        .collect();
+
+    let meant = |name: &str| {
+        let mut current = name;
+
+        for _ in 0..aliases.len() {
+            match aliases.get(current) {
+                Some(next) => current = next,
+                None => break,
+            }
+        }
+
+        current.to_owned()
+    };
+
+    library
+        .split_inclusive('\n')
+        .map(|line| {
+            if line.starts_with("---@") && !line.starts_with("---@alias") {
+                NAMED
+                    .replace_all(line, |found: &regex::Captures| meant(&found[0]))
+                    .into_owned()
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     Removed,

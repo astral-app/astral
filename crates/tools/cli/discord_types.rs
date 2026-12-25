@@ -226,6 +226,9 @@ fn write_class(out: &mut String, name: &str, schema: &Value, known: &BTreeSet<St
 
     for (field, definition) in properties {
         let (kind, nullable) = lua_type(definition, known);
+        let kind = id_kind(name, field)
+            .filter(|_| SNOWFLAKES.contains(&kind.as_str()))
+            .map_or(kind, |named| format!("astral.{named}Id"));
 
         let optional = if nullable || !required.contains(field.as_str()) {
             "?"
@@ -242,6 +245,38 @@ fn write_class(out: &mut String, name: &str, schema: &Value, known: &BTreeSet<St
     }
 
     out.push('\n');
+}
+
+const SNOWFLAKES: [&str; 2] = ["discord.SnowflakeType", "astral.Snowflake"];
+
+const ID_FIELDS: [(&str, &str); 9] = [
+    ("channel_id", "Channel"),
+    ("emoji_id", "Emoji"),
+    ("guild_id", "Guild"),
+    ("message_id", "Message"),
+    ("role_id", "Role"),
+    ("sticker_id", "Sticker"),
+    ("user_id", "User"),
+    ("owner_id", "User"),
+    ("author_id", "User"),
+];
+
+/// What a field's ID names, such as a channel.
+fn id_kind(class: &str, field: &str) -> Option<&'static str> {
+    if field == "id" {
+        return match class {
+            "discord.Emoji" => Some("Emoji"),
+            "discord.Guild" => Some("Guild"),
+            "discord.Message" => Some("Message"),
+            "discord.User" => Some("User"),
+            _ => None,
+        };
+    }
+
+    ID_FIELDS
+        .iter()
+        .find(|(ending, _)| field.ends_with(ending))
+        .map(|(_, kind)| *kind)
 }
 
 pub fn render(spec: &Value) -> String {

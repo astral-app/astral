@@ -331,7 +331,9 @@ fn answer(request: &Request) -> Reply {
         Request::AppIcons => app_icon_state(),
         Request::SetAppIcon { name } => set_app_icon(name),
         Request::OpenReport { text, url } => open_report(text, url),
-        Request::ExportBackup => save_file(BACKUP_FILE, &astral_core::app::export_backup()),
+        Request::ExportBackup => {
+            save_file(BACKUP_FILE, astral_core::app::export_backup().as_bytes())
+        }
         Request::SaveFile { name, contents } => save_file(name, contents),
         Request::ImportBackup => import_backup(),
         Request::RestartGatewaySession => {

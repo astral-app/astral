@@ -4,6 +4,7 @@ use std::rc::Rc;
 use super::model::{Function, Given, Part, Type};
 
 const DEEPEST_NAME: usize = 8;
+const SNOWFLAKE: &str = "astral.Snowflake";
 
 #[derive(Default)]
 pub struct Library {
@@ -515,6 +516,27 @@ impl Library {
         }
 
         found
+    }
+
+    /// What an ID names, when its type says so, such as `Channel` for `astral.ChannelId`.
+    pub fn id_kind(&self, value: &Type) -> Option<String> {
+        if value.is_open {
+            return None;
+        }
+
+        let known = value.without_nil();
+        let [Part::Named(name)] = known.parts.as_slice() else {
+            return None;
+        };
+
+        let is_id = self.aliases.get(&**name).is_some_and(
+            |alias| matches!(alias.parts.as_slice(), [Part::Named(of)] if **of == *SNOWFLAKE),
+        );
+
+        is_id
+            .then(|| name.strip_prefix("astral.")?.strip_suffix("Id"))
+            .flatten()
+            .map(str::to_owned)
     }
 
     pub fn is_class(&self, name: &str) -> bool {

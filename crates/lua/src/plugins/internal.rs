@@ -60,6 +60,7 @@ const PLUGINS: &[InternalPlugin] = &[
     internal_plugin!("network-inspector"),
     internal_plugin!("badges"),
     internal_plugin!("storage-guard"),
+    internal_plugin!("theme-pictures"),
 ];
 
 impl InternalPlugin {

@@ -39,7 +39,7 @@
 ---@field description string
 ---@field flags integer
 ---@field flags_new string
----@field guild_id? discord.SnowflakeType
+---@field guild_id? astral.GuildId
 ---@field icon? string
 ---@field id discord.SnowflakeType
 ---@field install_params? discord.ApplicationOAuth2InstallParamsResponse
@@ -59,8 +59,8 @@
 ---@class discord.ApplicationCommandInteractionMetadata
 ---@field authorizing_integration_owners table<string, discord.SnowflakeType>
 ---@field id discord.SnowflakeType
----@field original_response_message_id? discord.SnowflakeType
----@field target_message_id? discord.SnowflakeType
+---@field original_response_message_id? astral.MessageId
+---@field target_message_id? astral.MessageId
 ---@field target_user? discord.User
 ---@field type integer
 ---@field user? discord.User
@@ -144,7 +144,7 @@
 ---@field attachments discord.MessageAttachment[]
 ---@field author discord.User
 ---@field call? discord.MessageCall
----@field channel_id discord.SnowflakeType
+---@field channel_id astral.ChannelId
 ---@field components (discord.ActionRowComponent|discord.ContainerComponent|discord.FileComponent|discord.MediaGalleryComponent|discord.SectionComponent|discord.SeparatorComponent|discord.TextDisplayComponent)[]
 ---@field content string
 ---@field edited_timestamp? string
@@ -294,13 +294,13 @@
 ---@field gradient_angle integer
 
 ---@class discord.DefaultReactionEmoji
----@field emoji_id? discord.SnowflakeType
+---@field emoji_id? astral.EmojiId
 ---@field emoji_name? string
 
 ---@class discord.Emoji
 ---@field animated boolean
 ---@field available boolean
----@field id discord.SnowflakeType
+---@field id astral.EmojiId
 ---@field managed boolean
 ---@field name string
 ---@field require_colons boolean
@@ -327,14 +327,14 @@
 ---| 2 # GRID
 
 ---@class discord.ForumTag
----@field emoji_id? discord.SnowflakeType
+---@field emoji_id? astral.EmojiId
 ---@field emoji_name? string
 ---@field id discord.SnowflakeType
 ---@field moderated boolean
 ---@field name string
 
 ---@class discord.Guild
----@field afk_channel_id? discord.SnowflakeType
+---@field afk_channel_id? astral.ChannelId
 ---@field afk_timeout discord.AfkTimeouts
 ---@field application_id? discord.SnowflakeType
 ---@field banner? string
@@ -346,7 +346,7 @@
 ---@field features discord.GuildFeatures[]
 ---@field home_header? string
 ---@field icon? string
----@field id discord.SnowflakeType
+---@field id astral.GuildId
 ---@field incidents_data? discord.GuildIncidentsData
 ---@field max_members integer
 ---@field max_presences? integer
@@ -356,24 +356,24 @@
 ---@field name string
 ---@field nsfw boolean
 ---@field nsfw_level discord.GuildNSFWContentLevel
----@field owner_id discord.SnowflakeType
+---@field owner_id astral.UserId
 ---@field preferred_locale discord.AvailableLocalesEnum
 ---@field premium_progress_bar_enabled boolean
 ---@field premium_progress_bar_enabled_user_updated_at? string
 ---@field premium_subscription_count integer
 ---@field premium_tier discord.PremiumGuildTiers
----@field public_updates_channel_id? discord.SnowflakeType
+---@field public_updates_channel_id? astral.ChannelId
 ---@field region string
 ---@field roles discord.GuildRole[]
----@field rules_channel_id? discord.SnowflakeType
----@field safety_alerts_channel_id? discord.SnowflakeType
+---@field rules_channel_id? astral.ChannelId
+---@field safety_alerts_channel_id? astral.ChannelId
 ---@field splash? string
 ---@field stickers discord.GuildSticker[]
 ---@field system_channel_flags integer
----@field system_channel_id? discord.SnowflakeType
+---@field system_channel_id? astral.ChannelId
 ---@field vanity_url_code? string
 ---@field verification_level discord.VerificationLevels
----@field widget_channel_id? discord.SnowflakeType
+---@field widget_channel_id? astral.ChannelId
 ---@field widget_enabled boolean
 
 ---@class discord.GuildChannel
@@ -386,9 +386,9 @@
 ---@field default_tag_setting? discord.ThreadSearchTagSetting
 ---@field default_thread_rate_limit_per_user? integer
 ---@field flags integer
----@field guild_id discord.SnowflakeType
+---@field guild_id astral.GuildId
 ---@field id discord.SnowflakeType
----@field last_message_id? discord.SnowflakeType
+---@field last_message_id? astral.MessageId
 ---@field last_pin_timestamp? string
 ---@field name string
 ---@field nsfw? boolean
@@ -505,7 +505,7 @@
 ---@field available boolean
 ---@field description? string
 ---@field format_type? discord.StickerFormatTypes
----@field guild_id discord.SnowflakeType
+---@field guild_id astral.GuildId
 ---@field id discord.SnowflakeType
 ---@field name string
 ---@field tags string
@@ -571,13 +571,13 @@
 ---@field attachments discord.MessageAttachment[]
 ---@field author discord.User
 ---@field call? discord.MessageCall
----@field channel_id discord.SnowflakeType
+---@field channel_id astral.ChannelId
 ---@field components (discord.ActionRowComponent|discord.ContainerComponent|discord.FileComponent|discord.MediaGalleryComponent|discord.SectionComponent|discord.SeparatorComponent|discord.TextDisplayComponent)[]
 ---@field content string
 ---@field edited_timestamp? string
 ---@field embeds discord.MessageEmbed[]
 ---@field flags integer
----@field id discord.SnowflakeType
+---@field id astral.MessageId
 ---@field interaction? discord.MessageInteraction
 ---@field interaction_metadata? discord.ApplicationCommandInteractionMetadata|discord.MessageComponentInteractionMetadata|discord.ModalSubmitInteractionMetadata
 ---@field lobby_member? discord.MessageLobbyMember
@@ -652,8 +652,8 @@
 ---@class discord.MessageComponentInteractionMetadata
 ---@field authorizing_integration_owners table<string, discord.SnowflakeType>
 ---@field id discord.SnowflakeType
----@field interacted_message_id discord.SnowflakeType
----@field original_response_message_id? discord.SnowflakeType
+---@field interacted_message_id astral.MessageId
+---@field original_response_message_id? astral.MessageId
 ---@field type integer
 ---@field user? discord.User
 
@@ -769,7 +769,7 @@
 ---@field additional_name string
 
 ---@class discord.MessageMentionChannel
----@field guild_id discord.SnowflakeType
+---@field guild_id astral.GuildId
 ---@field id discord.SnowflakeType
 ---@field name string
 ---@field type discord.ChannelTypes
@@ -792,9 +792,9 @@
 ---@field name? string
 
 ---@class discord.MessageReference
----@field channel_id discord.SnowflakeType
----@field guild_id? discord.SnowflakeType
----@field message_id? discord.SnowflakeType
+---@field channel_id astral.ChannelId
+---@field guild_id? astral.GuildId
+---@field message_id? astral.MessageId
 ---@field type discord.MessageReferenceType
 
 ---@alias discord.MessageReferenceType
@@ -877,7 +877,7 @@
 ---@class discord.ModalSubmitInteractionMetadata
 ---@field authorizing_integration_owners table<string, discord.SnowflakeType>
 ---@field id discord.SnowflakeType
----@field original_response_message_id? discord.SnowflakeType
+---@field original_response_message_id? astral.MessageId
 ---@field triggering_interaction_metadata discord.ApplicationCommandInteractionMetadata|discord.MessageComponentInteractionMetadata
 ---@field type integer
 ---@field user? discord.User
@@ -1000,7 +1000,7 @@
 ---@class discord.PrivateChannel
 ---@field flags integer
 ---@field id discord.SnowflakeType
----@field last_message_id? discord.SnowflakeType
+---@field last_message_id? astral.MessageId
 ---@field last_pin_timestamp? string
 ---@field recipients discord.User[]
 ---@field type integer
@@ -1010,11 +1010,11 @@
 ---@field flags integer
 ---@field icon? string
 ---@field id discord.SnowflakeType
----@field last_message_id? discord.SnowflakeType
+---@field last_message_id? astral.MessageId
 ---@field last_pin_timestamp? string
 ---@field managed? boolean
 ---@field name? string
----@field owner_id discord.SnowflakeType
+---@field owner_id astral.UserId
 ---@field recipients discord.User[]
 ---@field type integer
 
@@ -1241,15 +1241,15 @@
 ---@field applied_tags? discord.SnowflakeType[]
 ---@field bitrate? integer
 ---@field flags integer
----@field guild_id discord.SnowflakeType
+---@field guild_id astral.GuildId
 ---@field id discord.SnowflakeType
----@field last_message_id? discord.SnowflakeType
+---@field last_message_id? astral.MessageId
 ---@field last_pin_timestamp? string
 ---@field member? discord.ThreadMember
 ---@field member_count integer
 ---@field message_count integer
 ---@field name string
----@field owner_id discord.SnowflakeType
+---@field owner_id astral.UserId
 ---@field parent_id? discord.SnowflakeType
 ---@field permissions? string
 ---@field rate_limit_per_user? integer
@@ -1271,7 +1271,7 @@
 ---@field id discord.SnowflakeType
 ---@field join_timestamp string
 ---@field member? discord.GuildMember
----@field user_id discord.SnowflakeType
+---@field user_id astral.UserId
 
 ---@class discord.ThreadMetadata
 ---@field archive_timestamp? string
@@ -1334,7 +1334,7 @@
 ---@field discriminator string the user's Discord-tag
 ---@field flags discord.Int53Type the flags on a user's account
 ---@field global_name? string the user's display name, if it is set
----@field id discord.SnowflakeType the user's id
+---@field id astral.UserId the user's id
 ---@field primary_guild? discord.UserPrimaryGuild the user's primary guild
 ---@field public_flags integer the public flags on a user's account
 ---@field system? boolean whether the user is an Official Discord System user (part of the urgent message system)
@@ -1360,7 +1360,7 @@
 ---@class discord.UserPrimaryGuild
 ---@field badge? string the server tag badge hash
 ---@field identity_enabled? boolean whether the user is displaying the primary guild's server tag
----@field identity_guild_id? discord.SnowflakeType the id of the user's primary guild
+---@field identity_guild_id? astral.GuildId the id of the user's primary guild
 ---@field tag? string the text of the user's server tag, limited to 4 characters
 
 ---@class discord.UserSelectComponent

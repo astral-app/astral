@@ -74,6 +74,7 @@ enum Method {
     AppIcons,
     SetAppIcon,
     AddHomeIcon,
+    AddThemePicture,
     SetCutout,
     PickDate,
     EditMedia,
@@ -171,6 +172,7 @@ impl Method {
             "appIcons" => Method::AppIcons,
             "setAppIcon" => Method::SetAppIcon,
             "addHomeIcon" => Method::AddHomeIcon,
+            "addThemePicture" => Method::AddThemePicture,
             "setCutout" => Method::SetCutout,
             "pickDate" => Method::PickDate,
             "editMedia" => Method::EditMedia,
@@ -792,6 +794,10 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             name: arguments.text(0),
         })),
         Method::AddHomeIcon => json!(super::home_icon::choose()),
+        Method::AddThemePicture => {
+            super::theme_card::add_from(arguments.text(0));
+            done()
+        }
         Method::SetCutout => flag(&host::request(Request::SetCutout {
             visible: arguments.flag(0),
         })),

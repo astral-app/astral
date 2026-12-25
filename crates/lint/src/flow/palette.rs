@@ -91,13 +91,19 @@ pub fn default_value(sdk: &Sdk, param: &Param) -> String {
         "number" | "integer" if name.ends_with("_ms") => "1000".into(),
         "number" | "integer" => "0".into(),
         "boolean" => "true".into(),
-        "astral.Snowflake" => "astral.discord.me()".into(),
+        "astral.Snowflake" | "astral.UserId" => "astral.discord.me()".into(),
+        _ if is_id(first) => "\"\"".into(),
         _ if first.starts_with('{') || first.ends_with("[]") || first.starts_with("table") => {
             "{}".into()
         }
         _ if sdk.class(first).is_some() => "{}".into(),
         _ => "nil".into(),
     }
+}
+
+fn is_id(kind: &str) -> bool {
+    kind.strip_prefix("astral.")
+        .is_some_and(|name| name.ends_with("Id"))
 }
 
 fn template(sdk: &Sdk, path: &str, params: &[Param]) -> String {

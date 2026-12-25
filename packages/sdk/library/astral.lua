@@ -3,33 +3,40 @@
 ---@alias astral.Argb integer
 ---@alias astral.ColorLike astral.Color|astral.Argb|string
 ---@alias astral.Snowflake string
+---@alias astral.ChannelId astral.Snowflake
+---@alias astral.EmojiId astral.Snowflake
+---@alias astral.GuildId astral.Snowflake
+---@alias astral.MessageId astral.Snowflake
+---@alias astral.RoleId astral.Snowflake
+---@alias astral.StickerId astral.Snowflake
+---@alias astral.UserId astral.Snowflake
 ---@alias astral.SettingValue boolean|string|number
 
 ---@class astral.Role
----@field id astral.Snowflake
+---@field id astral.RoleId
 ---@field name string
 ---@field position integer
 ---@field hoist boolean shown apart in the member list
 ---@field colors? { primary_color?: integer, secondary_color?: integer, tertiary_color?: integer }
 
 ---@class astral.Guild
----@field id astral.Snowflake
+---@field id astral.GuildId
 ---@field name string
----@field owner_id astral.Snowflake
+---@field owner_id astral.UserId
 ---@field icon string the icon hash, empty without one; API 0.1.44
----@field roles table<astral.Snowflake, astral.Role>
----@field emojis { id: astral.Snowflake, name: string, animated: boolean, available: boolean }[]
----@field stickers { id: astral.Snowflake, name: string, available: boolean }[] API 0.1.20
+---@field roles table<astral.RoleId, astral.Role>
+---@field emojis { id: astral.EmojiId, name: string, animated: boolean, available: boolean }[]
+---@field stickers { id: astral.StickerId, name: string, available: boolean }[] API 0.1.20
 
 ---@class astral.ReadState
----@field ack_message_id? astral.Snowflake the last message you read
----@field last_message_id? astral.Snowflake the newest message Discord knows of in the channel
+---@field ack_message_id? astral.MessageId the last message you read
+---@field last_message_id? astral.MessageId the newest message Discord knows of in the channel
 ---@field unread boolean a message arrived after the last one you read
 ---@field mention_count integer mentions of you since then
 ---@field badge_count integer
 
 ---@class astral.Member
----@field roles astral.Snowflake[]
+---@field roles astral.RoleId[]
 ---@field nick? string
 ---@field joined_at? string
 ---@field flags? integer
@@ -37,23 +44,23 @@
 ---@field communication_disabled_until? string
 
 ---@class astral.User
----@field id astral.Snowflake
+---@field id astral.UserId
 ---@field username string
 ---@field global_name? string
 ---@field bot? boolean
 ---@field avatar? string
 ---@field avatar_decoration_data? { asset: string }
----@field primary_guild? { identity_guild_id: astral.Snowflake, identity_enabled: boolean, tag: string, badge: string }
+---@field primary_guild? { identity_guild_id: astral.GuildId, identity_enabled: boolean, tag: string, badge: string }
 ---@field premium_type? integer
 
 ---@class astral.MessageReference
----@field channel_id astral.Snowflake
----@field message_id astral.Snowflake
----@field guild_id? astral.Snowflake
+---@field channel_id astral.ChannelId
+---@field message_id astral.MessageId
+---@field guild_id? astral.GuildId
 
 ---@class astral.Message
----@field id astral.Snowflake
----@field channel_id astral.Snowflake
+---@field id astral.MessageId
+---@field channel_id astral.ChannelId
 ---@field type astral.MessageType
 ---@field author astral.User
 ---@field webhook_id? astral.Snowflake
@@ -61,16 +68,16 @@
 ---@field content? string cached text; needs discord.messages.content
 ---@field flags integer Discord's message flags, such as 4 for suppressed embeds
 ---@field embeds integer how many embeds the message has
----@field reactions { emoji_id?: astral.Snowflake, emoji_name?: string, count: integer, burst_count: integer, me: boolean }[]
+---@field reactions { emoji_id?: astral.EmojiId, emoji_name?: string, count: integer, burst_count: integer, me: boolean }[]
 
 ---@class astral.Node
 ---@field kind astral.NodeKind
 ---@field text string
----@field user_id? astral.Snowflake
----@field author_id? astral.Snowflake
----@field channel_id? astral.Snowflake
----@field guild_id? astral.Snowflake
----@field message_id? astral.Snowflake
+---@field user_id? astral.UserId
+---@field author_id? astral.UserId
+---@field channel_id? astral.ChannelId
+---@field guild_id? astral.GuildId
+---@field message_id? astral.MessageId
 ---@field media? string[] in a message menu that was opened by holding a photo, video, GIF or sticker, the addresses of what was held; API 0.29.0
 ---@field emoji? string
 ---@field burst? boolean
@@ -886,9 +893,9 @@ function astral.i18n.discord(key, values) end
 ---@field duration? number milliseconds of continuous vibration; leave out for a tap
 
 ---@class astral.VoiceState
----@field user_id string
----@field channel_id string
----@field guild_id? string
+---@field user_id astral.UserId
+---@field channel_id astral.ChannelId
+---@field guild_id? astral.GuildId
 ---@field self_mute boolean
 ---@field self_deaf boolean
 ---@field self_video boolean
@@ -904,7 +911,7 @@ astral.voice = {}
 ---@return astral.VoiceState?
 function astral.voice.state() end
 ---Everyone in a voice channel, your own by default, with `speaking` and `me`. Needs `discord.voice`; API 0.5.0.
----@param channel_id? string
+---@param channel_id? astral.ChannelId
 ---@return astral.VoiceState[]
 function astral.voice.members(channel_id) end
 ---The user IDs speaking in your call right now. Needs `discord.voice`; API 0.5.0.
@@ -1434,8 +1441,8 @@ function astral.ui.paste() end
 ---@return boolean
 function astral.ui.open(url) end
 ---Opens a channel inside Discord, optionally at a message.
----@param channel_id string
----@param message_id? string
+---@param channel_id astral.ChannelId
+---@param message_id? astral.MessageId
 ---@return boolean opened
 function astral.ui.open_channel(channel_id, message_id) end
 ---Opens Discord's User Settings, or one of its pages such as "account", "privacy", "appearance" or "notifications" (API 0.8.0).
@@ -1446,7 +1453,7 @@ function astral.ui.open_settings(page) end
 ---@field animated? boolean defaults to true
 ---@field align? astral.ScrollAlign defaults to `astral.ScrollAlign.Visible`, the least scrolling that shows it
 ---Scrolls the open chat to a message that is loaded in it.
----@param message_id string
+---@param message_id astral.MessageId
 ---@param options? astral.ScrollOptions
 ---@return boolean scrolled false when the message is not loaded
 function astral.ui.scroll_to(message_id, options) end
@@ -1463,7 +1470,7 @@ function astral.ui.scroll_to(message_id, options) end
 ---@field strike? boolean
 ---@field underline? boolean
 ---Changes how message text is drawn. Return a new list of spans, or nothing to keep Discord's.
----@param transform fun(spans: astral.TextSpan[], context: { message_id: string, author_id?: string }): astral.TextSpan[]?
+---@param transform fun(spans: astral.TextSpan[], context: { message_id: astral.MessageId, author_id?: astral.UserId }): astral.TextSpan[]?
 ---@return astral.Registration
 function astral.ui.text_transform(transform) end
 ---Rewrites the URL of every image Discord draws whose URL starts with `prefix`.
@@ -1499,7 +1506,7 @@ function astral.ui.last_press() end
 ---@return astral.ViewNode?
 function astral.ui.node(id) end
 ---The message the user last touched in a chat, such as the one whose media they opened, or nil. Needs `discord.messages` and API 0.1.18.
----@return { channel_id: astral.Snowflake, message_id: astral.Snowflake }?
+---@return { channel_id: astral.ChannelId, message_id: astral.MessageId }?
 function astral.ui.last_message() end
 ---The https image, video and Lottie URLs Discord shows inside the node with this accessibility id, nearest first. Needs `ui.insert` and API 0.1.18.
 ---@param identifier string
@@ -1517,7 +1524,7 @@ function astral.ui.can_send_staged() end
 function astral.ui.composer_replying() end
 ---Runs every decoration, patch, insert and text transform again on what is on screen.
 ---With a target only the parts of the screen that belong to that message, user or channel are asked again, which keeps an update about one person cheap (API 0.20.0; older versions refresh everything). A part that names nobody is asked too.
----@param target? { message?: astral.Snowflake, user?: astral.Snowflake, channel?: astral.Snowflake }
+---@param target? { message?: astral.MessageId, user?: astral.UserId, channel?: astral.ChannelId }
 function astral.ui.refresh(target) end
 ---Types text into the chat input at the cursor, or replaces all of it. The text may be up to 10,000 characters long, counted as Discord does; before API 0.25.0 it was 4,000 bytes.
 ---@param text string
@@ -1531,7 +1538,7 @@ function astral.ui.focus_composer(focus) end
 ---Posts a system notification. A title over 120 characters or a body over 2,048 is shortened; before API 0.25.0 it was an error.
 ---@param title string
 ---@param body string
----@param options? { delay: number?, channel_id: string?, message_id: string?, id: string?, group: string?, image: string?, reply: { title: string, placeholder: string?, send: string? }? } `reply` adds a text reply action; the answer arrives as a `notification.reply` event with `channel_id`, `message_id` and `text`, after the next launch when Discord was closed. A notification with the same `id` is replaced, those with the same `group` are stacked, and `image` is an https PNG, JPEG or GIF shown beside the text, added a moment later the first time (`id`, `group` and `image` API 0.26.0)
+---@param options? { delay: number?, channel_id: astral.ChannelId?, message_id: astral.MessageId?, id: string?, group: string?, image: string?, reply: { title: string, placeholder: string?, send: string? }? } `reply` adds a text reply action; the answer arrives as a `notification.reply` event with `channel_id`, `message_id` and `text`, after the next launch when Discord was closed. A notification with the same `id` is replaced, those with the same `group` are stacked, and `image` is an https PNG, JPEG or GIF shown beside the text, added a moment later the first time (`id`, `group` and `image` API 0.26.0)
 ---@return boolean
 function astral.ui.notify(title, body, options) end
 ---Takes away the plugin's own notifications, shown or still scheduled: the one with `id`, those in `group`, or all of them. Needs `ui.notifications`; API 0.26.0.
@@ -1586,7 +1593,7 @@ function astral.ui.measure(node) end
 ---@field style "bold"|"italic"|"underline"|"strike"|"code"|"spoiler"|"marker"|"heading1"|"heading2"|"heading3"|"subtext"|"quote"|"image"
 ---@field image? string for `image`: a Discord CDN image drawn over the run, whose text stays as typed
 ---Styles the composer as the user types; `context` names the open channel and its server.
----@param formatter fun(text: string, context: { channel_id?: astral.Snowflake, guild_id?: astral.Snowflake }): astral.ComposerRun[]
+---@param formatter fun(text: string, context: { channel_id?: astral.ChannelId, guild_id?: astral.GuildId }): astral.ComposerRun[]
 ---@return astral.Registration
 function astral.ui.composer(formatter) end
 ---Closes the sheets and pages Discord shows over its main screen.
@@ -1725,9 +1732,9 @@ function astral.ui.style_sheets(styler) end
 ---@field id string
 ---@field key string the part of id after the prefix, such as a message ID
 ---@field type string
----@field message_id? string
----@field author_id? string
----@field channel_id? string the open channel
+---@field message_id? astral.MessageId
+---@field author_id? astral.UserId
+---@field channel_id? astral.ChannelId the open channel
 ---@field parent_id? string the accessibility id of an image selector's parent
 ---@field node? integer the node's id; a new node means Discord drew it again
 ---@field checked? boolean whether a checkbox or switch is on, as Discord drew it
@@ -1772,8 +1779,8 @@ function astral.ui.hide(selector) end
 ---@field key string the part of id after the prefix, such as a message ID
 ---@field type string
 ---@field node integer
----@field message_id? string
----@field channel_id? string the open channel
+---@field message_id? astral.MessageId
+---@field channel_id? astral.ChannelId the open channel
 ---@field shortened? true a text in the payload was longer than 64 KiB and was cut; API 0.24.0
 
 ---Runs `listener` when Phoenix sends `event` for a node the selector matches, such as `press`, `longPress`, `layout`, `dismiss` or `pageSelect`. Returning true claims the event, so neither Discord nor a later plugin sees it. astral asks the phone for events Discord does not listen to and keeps them from Discord. `payload` holds what the event carries, or nil. Typed text is not available here. Counts towards `astral.ui.patch`'s limit of 32. Needs `ui.patch`; API 0.16.0.
@@ -1915,8 +1922,8 @@ function astral.ui.message_action(label, callback, options) end
 ---@class astral.Menu : astral.Node
 ---@field kind "message" | "server" | "channel" | "user" | "menu" which long-press menu this is, API 0.9.0
 ---@field title string the menu's title, such as a server or folder name
----@field guild_id? astral.Snowflake the server the menu is for: the long-pressed server, or the channel's server
----@field channel_id? astral.Snowflake set when the menu is a long-pressed channel's sheet
+---@field guild_id? astral.GuildId the server the menu is for: the long-pressed server, or the channel's server
+---@field channel_id? astral.ChannelId set when the menu is a long-pressed channel's sheet
 ---@class astral.MenuActionOptions
 ---@field icon? string
 ---@field danger? boolean
@@ -2011,10 +2018,10 @@ astral.events = {}
 ---@field op integer the gateway opcode; identify's presence arrives as op 3
 ---@field data any the frame's payload
 ---@class astral.MessageEvent what `astral.Event.MessageCreate` and `astral.Event.MessageFilter` get
----@field message_id string
----@field channel_id string
----@field author_id string
----@field guild_id? string only of a new message in a server
+---@field message_id astral.MessageId
+---@field channel_id astral.ChannelId
+---@field author_id astral.UserId
+---@field guild_id? astral.GuildId only of a new message in a server
 ---@field from_me boolean
 ---@field direct boolean
 ---@field open boolean whether its channel is on screen
@@ -2022,7 +2029,7 @@ astral.events = {}
 ---@field everyone? boolean only of a new message
 ---@field role_mentioned? boolean only of a new message
 ---@field content? string only for `astral.Event.MessageFilter`
----@field referenced_author_id? string only for `astral.Event.MessageFilter`
+---@field referenced_author_id? astral.UserId only for `astral.Event.MessageFilter`
 ---@field edited? boolean only for `astral.Event.MessageFilter`
 ---Subscribes to an event. `astral.Event.Gateway` sees every Discord gateway dispatch, or only the types listed in `types`;
 ---return `false` to drop the event or a table to replace its data.
@@ -2172,6 +2179,10 @@ function astral.client.set_app_icon(name) end
 ---Lets the user pick a photo and puts a Discord icon with it on the home screen: a pinned shortcut on Android, a web clip profile the user installs on iOS. Returns false when no photo picker opens. Internal plugins only (`internal`, API 0.28.0).
 ---@return boolean
 function astral.client.add_home_icon() end
+---Downloads a picture and offers to add the theme inside it. Built-in addons only; API 0.29.0.
+---@param url string
+---@return boolean
+function astral.client.add_theme_picture(url) end
 ---Shows or hides astral's logo in the screen cutout. Internal plugins only (`internal`).
 ---@param visible boolean
 ---@return boolean
@@ -2234,7 +2245,7 @@ astral.commands = {}
 ---@field description? string
 ---@field type? astral.OptionType
 ---@field required? boolean
----@field autocomplete? fun(typed: string|number|nil, context: { channel_id: astral.Snowflake, guild_id?: astral.Snowflake }): (string|number|{ name: string, value: string|number })[] suggestions for a string, integer or number option, shown in Discord's own list as the user types (API 0.4.0)
+---@field autocomplete? fun(typed: string|number|nil, context: { channel_id: astral.ChannelId, guild_id?: astral.GuildId }): (string|number|{ name: string, value: string|number })[] suggestions for a string, integer or number option, shown in Discord's own list as the user types (API 0.4.0)
 ---@field choices? (string|number|{ name: string, value: string|number })[] up to 25 fixed answers for a string, integer or number option; API 0.26.0
 ---@field min_value? number smallest integer or number; API 0.26.0
 ---@field max_value? number largest integer or number; API 0.26.0
@@ -2248,8 +2259,8 @@ astral.commands = {}
 ---@field execute? fun(args: table<string, any>, context: astral.CommandContext): string|table|nil
 ---@field subcommands? astral.Subcommand[] makes this a group; groups hold only subcommands
 ---@class astral.CommandContext
----@field channel_id string
----@field guild_id? string
+---@field channel_id astral.ChannelId
+---@field guild_id? astral.GuildId
 ---@field subcommand? string the subcommand that was picked, such as "add" or "list all"; API 0.26.0
 ---@class astral.Command
 ---@field name string lower-case, up to 32 characters
@@ -2267,7 +2278,7 @@ function astral.commands.unregister(name) end
 ---Runs a slash command another running plugin registered and returns what its `execute` returned, or nil. Name a subcommand after its command, such as "note add" (API 0.26.0). Defaults to the open channel. Needs `commands`; API 0.1.42.
 ---@param name string
 ---@param args? table<string, any> option values by name
----@param context? { channel_id?: string, guild_id?: string }
+---@param context? { channel_id?: astral.ChannelId, guild_id?: astral.GuildId }
 ---@return string|table|nil
 function astral.commands.execute(name, args, context) end
 ---Every slash command running plugins registered: `{ name, description, options, plugin }`. Needs `commands`; API 0.1.42.
@@ -2486,8 +2497,8 @@ astral.media = {}
 ---@class astral.MediaSave
 ---@field url string the media Discord downloaded for the save
 ---@field kind astral.MediaKind
----@field channel_id? astral.Snowflake the cached message that holds the media
----@field message_id? astral.Snowflake
+---@field channel_id? astral.ChannelId the cached message that holds the media
+---@field message_id? astral.MessageId
 ---@class astral.MediaSaveOptions
 ---@field album? string files the saved item into this Photos album on iOS, or Pictures/<album> on Android (API 0.1.38)
 ---Runs when Discord saves media to Photos. Call `reply(url)` with an https URL to save that file instead, or `reply(nil)` to keep Discord's; `reply(url, {album = name})` also files the saved item into an album. Needs `media.save`.
@@ -2521,22 +2532,22 @@ function astral.media.offer_pick(bytes, name) end
 astral.messages = {}
 ---Searches the messages Discord has cached on this device, newest first: every word must appear, and the last may be the start of one. Up to 100 results; 25 by default.
 ---@param query string
----@param options? { channel_id: string?, limit: integer? }
----@return { channel_id: string, message_id: string, author_id: string, content: string }[]
+---@param options? { channel_id: astral.ChannelId?, limit: integer? }
+---@return { channel_id: astral.ChannelId, message_id: astral.MessageId, author_id: astral.UserId, content: string }[]
 function astral.messages.search(query, options) end
 ---@class astral.OutgoingMessage
----@field channel_id astral.Snowflake
+---@field channel_id astral.ChannelId
 ---@field nonce? string the id of the row Discord shows while the message sends
 ---@field content string the text before any change
 ---@field operation "create"|"edit"|"thread" what is sent: a new message, an edit, or the first message of a forum post (API 0.22.0)
----@field message_id? astral.Snowflake the message an edit changes (API 0.22.0)
+---@field message_id? astral.MessageId the message an edit changes (API 0.22.0)
 ---@field preview boolean true while `astral.messages.preview` asks and nothing is sent, so skip anything but the change itself (API 0.22.0)
 ---Sends a held message, optionally changed.
 ---@field release fun(self: astral.OutgoingMessage, message?: table)
 ---Keeps a held message unsent and removes its row.
 ---@field cancel fun(self: astral.OutgoingMessage)
 ---@class astral.ReceivedMessage
----@field channel_id astral.Snowflake
+---@field channel_id astral.ChannelId
 ---@field edited boolean true for an update, which may hold only the changed fields
 ---@field history boolean true when Discord loads messages rather than receives them
 ---@field place "chat"|"pins"|"search" where Discord shows the message; hiding a search result leaves its page and count as they are (API 0.22.0)
@@ -2549,64 +2560,64 @@ function astral.messages.search(query, options) end
 function astral.messages.hook(hooks) end
 ---@class astral.MessageLayer
 ---Draws one message, a list of them, or every message astral knows again, after what your function looks up or a setting has changed. A message that comes out the same is left alone.
----@field redraw fun(self: astral.MessageLayer, messages?: astral.Snowflake|astral.Snowflake[])
+---@field redraw fun(self: astral.MessageLayer, messages?: astral.MessageId|astral.MessageId[])
 ---Takes the layer off every message.
 ---@field remove fun(self: astral.MessageLayer)
 ---Shows messages differently without losing what they were: astral keeps each message as Discord has it and lays your version on top. `draw(message, context)` gets a copy to change, and returns it or nil to leave it alone; `context.channel_id` is its channel. It runs for new, changed and loaded messages and for every `redraw`, always from the original, so an edit in Discord changes what is beneath and your layer is drawn over it again. Layers come after every `astral.messages.hook`, in the order plugins are listed, each over the ones before. Turning the plugin off takes its layer away. From API 0.22.0 on it also runs for pinned messages and search results, and a new layer starts with the messages in the open chat. astral keeps the messages that layers changed, up to about 6 MB of them, before any others. Needs `net.discord`, `events.gateway` and `messages.local`. API 0.20.0.
----@param draw fun(message: table, context: { channel_id: astral.Snowflake }): table?
+---@param draw fun(message: table, context: { channel_id: astral.ChannelId }): table?
 ---@return astral.MessageLayer
 function astral.messages.layer(draw) end
 ---The text other plugins would turn `content` into before it is sent in a channel, the open one by default, or nil when one of them would keep it unsent. Runs every `astral.messages.transform` with the operation `preview`, then every send function of plugins with `min_api_version` 0.22.0 or later with `context.preview`. A function that is asked for a preview cannot ask for one itself. API 0.22.0.
 ---@param content string
----@param channel_id? astral.Snowflake
+---@param channel_id? astral.ChannelId
 ---@return string?
 function astral.messages.preview(content, channel_id) end
 ---@class astral.TransformOptions
 ---@field required? boolean keeps a message unsent when the callback fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. `operation` is `create`, `edit`, `thread` for the first message of a forum post, `send` for the send button on Android, or `preview` when nothing is sent (`thread` and `preview` from API 0.22.0). Needs `discord.messages.send`.
----@param callback fun(content: string, context: { channel_id: astral.Snowflake, operation: string }): string?
+---@param callback fun(content: string, context: { channel_id: astral.ChannelId, operation: string }): string?
 ---@param options? astral.TransformOptions
 ---@return astral.Registration
 function astral.messages.transform(callback, options) end
----@param channel astral.Snowflake
----@param message astral.Snowflake
+---@param channel astral.ChannelId
+---@param message astral.MessageId
 ---@param text string?
 ---@param options? { note?: string }
 function astral.messages.set_text(channel, message, text, options) end
----@param message astral.Snowflake
+---@param message astral.MessageId
 ---@return string?
 function astral.messages.get_text(message) end
 ---Shows a message only you see in a channel, from astral, with Discord's "Only you can see this" footer.
----@param channel_id string
+---@param channel_id astral.ChannelId
 ---@param message string|table text, or message fields such as content and embeds
 ---@return string? message_id
 function astral.messages.send_local(channel_id, message) end
 ---Changes a message on this device only, such as one from `send_local`: Discord shows the new fields until it reloads the message. Needs `messages.local`; API 0.1.42.
----@param channel_id string
----@param message_id string
+---@param channel_id astral.ChannelId
+---@param message_id astral.MessageId
 ---@param message string|table text, or message fields such as content and embeds
 ---@return boolean dispatched
 function astral.messages.edit_local(channel_id, message_id, message) end
 ---Removes a message from this device's view only; Discord shows it again when it reloads the channel. Needs `messages.local`; API 0.1.42.
----@param channel_id string
----@param message_id string
+---@param channel_id astral.ChannelId
+---@param message_id astral.MessageId
 ---@return boolean dispatched
 function astral.messages.delete_local(channel_id, message_id) end
 
 astral.discord = {}
----@param id astral.Snowflake
+---@param id astral.GuildId
 ---@return astral.Guild?
 function astral.discord.guild(id) end
----@param guild astral.Snowflake
----@param user astral.Snowflake
+---@param guild astral.GuildId
+---@param user astral.UserId
 ---@return astral.Member?
 function astral.discord.member(guild, user) end
----@param channel astral.Snowflake
----@return astral.Snowflake?
+---@param channel astral.ChannelId
+---@return astral.GuildId?
 function astral.discord.channel_guild(channel) end
----@param guild astral.Snowflake
----@param user astral.Snowflake
----@param channel? astral.Snowflake
+---@param guild astral.GuildId
+---@param user astral.UserId
+---@param channel? astral.ChannelId
 ---@return integer?
 function astral.discord.permissions(guild, user, channel) end
 ---@class astral.DiscordApiRequest
@@ -2650,36 +2661,36 @@ function astral.discord.override_setting(path, value) end
 ---@return boolean changed
 function astral.discord.clear_setting(path) end
 ---The signed-in account's user ID.
----@return astral.Snowflake?
+---@return astral.UserId?
 function astral.discord.me() end
 ---A user's avatar URL: the server avatar when `guild` (with `member`, or `discord.members` to look it up) has one, else the account avatar, else Discord's default.
----@param user { id: astral.Snowflake, avatar: string?, discriminator: string? }
----@param options { size: integer?, guild: astral.Snowflake?, member: { avatar: string? }?, animated: boolean?, format: string? }?
+---@param user { id: astral.UserId, avatar: string?, discriminator: string? }
+---@param options { size: integer?, guild: astral.GuildId?, member: { avatar: string? }?, animated: boolean?, format: string? }?
 ---@return string?
 function astral.discord.avatar_url(user, options) end
 ---Every server in Discord's cache, as `{ id, name }`.
----@return { id: astral.Snowflake, name: string }[]
+---@return { id: astral.GuildId, name: string }[]
 function astral.discord.guilds() end
 ---A custom emoji's name and whether it is animated, from your servers or cached messages and reactions; `guild_id` and `available` are set for server emojis (API 0.1.20).
----@param id astral.Snowflake
----@return { id: astral.Snowflake, name: string, animated: boolean, guild_id?: astral.Snowflake, available?: boolean }?
+---@param id astral.EmojiId
+---@return { id: astral.EmojiId, name: string, animated: boolean, guild_id?: astral.GuildId, available?: boolean }?
 function astral.discord.emoji(id) end
 ---A server sticker from your servers, with the server it belongs to. Needs `discord.guilds` and API 0.1.20.
----@param id astral.Snowflake
----@return { id: astral.Snowflake, name: string, guild_id: astral.Snowflake, available: boolean }?
+---@param id astral.StickerId
+---@return { id: astral.StickerId, name: string, guild_id: astral.GuildId, available: boolean }?
 function astral.discord.sticker(id) end
 function astral.discord.emoji_named(name, guild_id) end
----@param channel astral.Snowflake
----@param message astral.Snowflake
+---@param channel astral.ChannelId
+---@param message astral.MessageId
 ---@return astral.Message?
 function astral.discord.message(channel, message) end
 ---The full stored record of a message, without the author's private fields. Needs `discord.messages.content`.
----@param channel_id string
----@param message_id string
+---@param channel_id astral.ChannelId
+---@param message_id astral.MessageId
 ---@return discord.Message?
 function astral.discord.raw_message(channel_id, message_id) end
 ---@class astral.Account
----@field id astral.Snowflake
+---@field id astral.UserId
 ---@field username? string
 ---@field global_name? string
 ---@field avatar? string
@@ -2693,7 +2704,7 @@ function astral.discord.accounts(callback) end
 
 ---Gets a message, user or channel wherever it is, as Discord sends it: from the phone when it is there, else from Discord. Returns the record when it is known now, `false` when Discord has none, or nil while astral asks. `callback(record, problem)` runs once, at once for a known answer; `problem` is `missing`, `failed` or `busy` (100 requests are waiting). Without a callback the screen is drawn again once there is an answer. Requests for the same record are sent once, two run at a time, a slow-down from Discord is waited out, and answers are kept for five minutes, after which the old one is returned while a new one is fetched. Needs `discord.api` with `discord.messages` and `discord.messages.content` for messages, `discord.users` for users or `discord.guilds` for channels. API 0.26.0.
 ---@param kind "message"|"user"|"channel"|"events" `events` is the list of a server's events that have not ended, for its id, read again after five minutes; API 0.29.0
----@param target astral.Snowflake|{ channel_id: astral.Snowflake, message_id: astral.Snowflake } an id, or for a message a table with both ids, such as a node
+---@param target astral.Snowflake|{ channel_id: astral.ChannelId, message_id: astral.MessageId } an id, or for a message a table with both ids, such as a node
 ---@param callback? fun(record: table?, problem: string?)
 ---@param options? astral.FetchOptions
 ---@return table|false|nil record
@@ -2710,22 +2721,22 @@ function astral.discord.stored(table, key) end
 ---@param after? string
 ---@return { key: string, value: table }[]
 function astral.discord.stored_scan(table, prefix, limit, after) end
----@param id astral.Snowflake
+---@param id astral.UserId
 ---@return astral.User?
 function astral.discord.user(id) end
----@param id astral.Snowflake
+---@param id astral.UserId
 ---@return string?
 function astral.discord.nickname(id) end
----@param id astral.Snowflake
+---@param id astral.UserId
 ---@return astral.Relationship?
 function astral.discord.relationship(id) end
----@param id astral.Snowflake
+---@param id astral.UserId
 ---@return boolean ignored whether you ignore this user (blocked users count as blocked, not ignored)
 function astral.discord.ignored(id) end
----@param channel astral.Snowflake
+---@param channel astral.ChannelId
 ---@return boolean muted whether the channel, or the server it belongs to, is muted right now
 function astral.discord.muted(channel) end
----@param channel astral.Snowflake
+---@param channel astral.ChannelId
 ---@return astral.ReadState? state how far you have read the channel, as Discord last stored it; nil when it has none
 function astral.discord.read_state(channel) end
 

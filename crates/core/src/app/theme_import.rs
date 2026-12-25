@@ -7,7 +7,7 @@ use crate::plugins::css_theme;
 use crate::support::translations::tr;
 
 pub const IMPORTED_THEME: &str = "Imported";
-const THEME_EXTENSIONS: &str = "json\ncss";
+const THEME_EXTENSIONS: &str = "json\ncss\npng\njpg\nwebp";
 
 static PENDING: AtomicU64 = AtomicU64::new(0);
 
@@ -30,6 +30,7 @@ pub fn finish(request: u64, data: Option<&[u8]>, error: Option<&str>) -> bool {
     }
 
     match (data, error) {
+        (Some(data), _) if super::theme_card::is_picture(data) => super::theme_card::offer(data),
         (Some(data), _) => import(&String::from_utf8_lossy(data)),
         (None, Some(error)) => host::toast(tr("ASTRAL_THEME_IMPORT_FAILED"), error),
         (None, None) => {}

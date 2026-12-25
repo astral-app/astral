@@ -82,6 +82,6 @@ pub fn download() {
 
     host::request(Request::SaveFile {
         name: FILE_NAME,
-        contents: &format!("{data:#}"),
+        contents: format!("{data:#}").as_bytes(),
     });
 }
