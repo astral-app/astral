@@ -4,6 +4,7 @@ pub mod confirm_sheet;
 pub mod emoji_composer;
 pub mod file_picker;
 pub mod fps_overlay;
+pub mod glass;
 pub mod lua_composer;
 pub mod media_editor;
 pub mod motion_recorder;

@@ -1,8 +1,8 @@
 id = "astral.reaction-avatars"
 name = "Reaction Avatars"
 description = "Shows the people who reacted beside each message reaction."
-version = "0.0.8"
-min_api_version = "0.2.0"
+version = "0.0.9"
+min_api_version = "0.13.0"
 icon = "ReactionIcon"
 main = "main.lua"
 permissions = ["discord.api", "discord.messages", "events.gateway", "ui.insert"]

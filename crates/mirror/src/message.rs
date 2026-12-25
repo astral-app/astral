@@ -7,6 +7,7 @@ use crate::node::Prop;
 use crate::node::{Node, node};
 use crate::notices;
 use crate::parts;
+use crate::polls;
 
 use crate::snapshot::{
     Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag, Sticker,
@@ -971,6 +972,12 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
         .into_iter()
         .chain(voice::bubble(message, writing))
         .chain(message.files.iter().map(|shared| file(&shared.name)))
+        .chain(
+            message
+                .poll
+                .as_ref()
+                .map(|poll| polls::card(&message.id, poll, writing)),
+        )
         .chain(embeds(message, writing))
         .chain(message.stickers.iter().map(sticker))
         .chain(parts::drawn(message, writing))

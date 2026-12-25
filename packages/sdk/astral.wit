@@ -18,6 +18,51 @@ interface time {
 		local-time: option<bool>,
 	}
 
+	record zone-options {
+		/// Count in UTC instead of the phone's time zone.
+		utc: option<bool>,
+	}
+
+	record time-parts {
+		year: s64,
+		/// 1 to 12
+		month: s64,
+		day: s64,
+		/// 0 to 23
+		hour: s64,
+		minute: s64,
+		second: s64,
+		millisecond: s64,
+		/// 1 for Monday to 7 for Sunday
+		weekday: s64,
+		day-of-year: s64,
+		/// How far the clock is ahead of UTC at that moment.
+		offset-minutes: s64,
+	}
+
+	record time-fields {
+		year: s64,
+		/// 1 to 12
+		month: option<s64>,
+		day: option<s64>,
+		/// 0 to 23
+		hour: option<s64>,
+		minute: option<s64>,
+		second: option<s64>,
+		millisecond: option<s64>,
+	}
+
+	record time-amount {
+		years: option<s64>,
+		months: option<s64>,
+		weeks: option<s64>,
+		days: option<s64>,
+		hours: option<s64>,
+		minutes: option<s64>,
+		seconds: option<s64>,
+		milliseconds: option<s64>,
+	}
+
 	/// Milliseconds since the Unix epoch.
 	now-ms: func() -> s64;
 	after: func(delay-ms: s64, callback: borrow<callback>) -> s64;
@@ -27,6 +72,18 @@ interface time {
 	/// Formats a time, or now, as "YYYY-MM-DD HH:MM UTC", or in the device's time zone without the suffix with `{ local_time = true }`.
 	iso: func(milliseconds: option<s64>, options: option<iso-options>) -> string;
 	cancel: func(timer: s64);
+	/// Reads a date such as Discord's `2026-12-25T18:00:00.000000+00:00`, or `2026-12-25 18:00` and `2026-12-25`, which count in the phone's time zone. Returns milliseconds since the Unix epoch, or nil when the text is no date. API 0.27.0.
+	parse: func(text: string, options: option<zone-options>) -> option<s64>;
+	/// What the calendar and the clock show at a time, or now, in the phone's time zone. API 0.27.0.
+	parts: func(milliseconds: option<s64>, options: option<zone-options>) -> time-parts;
+	/// The time at which the calendar and the clock show `parts`, or nil when there is no such date. A missing month or day is 1, and a missing part of the time of day is 0. API 0.27.0.
+	from-parts: func(parts: time-fields, options: option<zone-options>) -> option<s64>;
+	/// Moves a time by `amount`, back when a number is negative. Years, months, weeks and days keep the time of day even when the clock changes in between, and end on the last day of a shorter month; the rest is time that passes. Returns nil past the year 9999. API 0.27.0.
+	add: func(milliseconds: s64, amount: time-amount, options: option<zone-options>) -> option<s64>;
+	/// The start of the minute, hour, day, week (from Monday), month or year that a time, or now, is in. API 0.27.0.
+	start-of: func(unit: string, milliseconds: option<s64>, options: option<zone-options>) -> s64;
+	/// How many times midnight passes from one time to another: 0 for the same day, 1 for the next one and -1 for the one before. API 0.27.0.
+	days-between: func(%from: s64, to: s64, options: option<zone-options>) -> s64;
 }
 
 interface storage {

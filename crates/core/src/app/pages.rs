@@ -71,6 +71,8 @@ enum Method {
     SetThemeFollowsSystem,
     ThemeFollowsSun,
     SetThemeFollowsSun,
+    LiquidGlass,
+    SetLiquidGlass,
     InstallStatus,
     InstallPackage,
     RefreshCatalog,
@@ -142,6 +144,8 @@ impl Method {
             "setThemeFollowsSystem" => Method::SetThemeFollowsSystem,
             "themeFollowsSun" => Method::ThemeFollowsSun,
             "setThemeFollowsSun" => Method::SetThemeFollowsSun,
+            "liquidGlass" => Method::LiquidGlass,
+            "setLiquidGlass" => Method::SetLiquidGlass,
             "installStatus" => Method::InstallStatus,
             "installPackage" => Method::InstallPackage,
             "refreshCatalog" => Method::RefreshCatalog,
@@ -372,6 +376,17 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::ThemeFollowsSun => json!(super::theme_schedule::follows_sun(current)),
         Method::SetThemeFollowsSun => {
             super::theme_schedule::set_follows_sun(current, arguments.flag(0));
+            Value::Null
+        }
+        Method::LiquidGlass => {
+            if super::glass::is_available() {
+                json!(super::glass::is_enabled(current))
+            } else {
+                Value::Null
+            }
+        }
+        Method::SetLiquidGlass => {
+            super::glass::set_enabled(current, arguments.flag(0));
             Value::Null
         }
         Method::SetThemeSchedule => {

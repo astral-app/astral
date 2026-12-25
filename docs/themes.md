@@ -20,7 +20,7 @@ A theme (TOML) maps ARGB colours to ARGB colours under `[colors]` (gradient stop
 
 ## Elements
 
-`[[elements]]` restyles one element of Discord's layout by its element ID, the `accessibilityId` Phoenix lays it out with. Each rule names an `id` (matched as a prefix, so `message.content:` covers every message; `exact = true`, from astral 0.63, takes only that ID, so `composer` leaves `composer.gift` alone), optionally a `within` ancestor ID and a node `type`, and the style to apply: `background`, `text_color` and `border_color` (hex, like `[colors]`), `border_width` (0 to 8, default 1), `radius` (0 to 64), `opacity` (0 to 1), `text_scale` (0.5 to 3), `padding` and `margin` (one number or four edges), or `hidden = true`.
+`[[elements]]` restyles one element of Discord's layout by its element ID, the `accessibilityId` Phoenix lays it out with. Each rule names an `id` (matched as a prefix, so `message.content:` covers every message; `exact = true`, from astral 0.63, takes only that ID, so `composer` leaves `composer.gift` alone), optionally a `within` ancestor ID and a node `type`, and the style to apply: `background`, `text_color` and `border_color` (hex, like `[colors]`), `border_width` (0 to 8, default 1), `radius` (0 to 64), `opacity` (0 to 1), `text_scale` (0.5 to 3), `padding` and `margin` (one number or four edges), or `hidden = true`. On iPhones with iOS 26 and later, `glass = true` makes the element a pane of Apple's Liquid Glass while glass is on; its `background` then tints the glass, and stays a plain colour everywhere else.
 
 ```toml
 [[elements]]
@@ -35,6 +35,18 @@ border_color = "#c792ea"
 ```
 
 Rules apply under plugin patches, so a plugin that styles the same element wins. A theme holds up to 64 rules. In the studio's theme builder, **Pick on the phone** and a tap write a rule for you; its Elements tab lists the IDs Discord lays out on each screen, with the IDs around them.
+
+## Liquid Glass
+
+On iOS 26 and later, `[glass]` draws Discord's tab bar, voice controls and sheets with Apple's Liquid Glass. `style` is `regular`, which stays readable over anything, or `clear`, which shows more of what is behind it. `tint` colours the glass (hex, like `[colors]`).
+
+```toml
+[glass]
+style = "clear"
+tint = "#40c792ea"
+```
+
+Themes without it follow the **Liquid Glass** switch on the Design page. Older iOS versions, Android and phones with Reduce Transparency on keep Discord's own look. Glass replaces a blur only on a bar low on the screen: headers, whole pages, masked views and anything in a scrolling list keep their blur, so an addon gets a glass bar by giving it Phoenix's `blur` property there.
 
 ## Discord's palettes
 

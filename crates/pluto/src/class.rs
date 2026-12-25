@@ -178,6 +178,8 @@ impl Parser<'_> {
         let start = self.getpos();
 
         while self.t.token != TK_EOS {
+            self.skip_list();
+
             if self.t.token == TK_END
                 && self.lookbehind() != ch(b'.')
                 && self.lookbehind() != ch(b':')

@@ -10,8 +10,8 @@ passive = []
 [[plugins]]
 id = "astral.fix-gif-download"
 name = "Fix GIF Download"
-version = "0.0.6"
-min_api_version = "0.2.0"
+version = "0.0.7"
+min_api_version = "0.13.0"
 description = "Save Discord GIFs as GIF files instead of videos."
 icon = "GifIcon"
 permissions = ["media.save", "network", "discord.messages", "discord.messages.content"]
@@ -181,7 +181,7 @@ permissions = [
 [[plugins]]
 id = "astral.reviewdb"
 name = "ReviewDB"
-version = "0.0.20"
+version = "0.0.21"
 min_api_version = "0.21.0"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
@@ -374,7 +374,7 @@ permissions = ["events.gateway", "net.discord", "messages.local"]
 [[plugins]]
 id = "astral.music-previews"
 name = "Music Previews"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.20.0"
 description = "Plays 30-second previews of Spotify, Apple Music, Deezer and Tidal links right in their messages, like desktop."
 icon = "MusicIcon"
@@ -499,8 +499,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.dictionary"
 name = "Dictionary"
-version = "0.0.6"
-min_api_version = "0.1.40"
+version = "0.0.7"
+min_api_version = "0.13.0"
 description = "Looks up the words of a message: definitions, pronunciation with audio, and a vocabulary list of words you save."
 icon = "LanguageIcon"
 permissions = [
@@ -583,7 +583,7 @@ permissions = ["events.gateway", "events.lifecycle", "ui.notifications", "backgr
 [[plugins]]
 id = "astral.preview-message"
 name = "Preview Message"
-version = "0.0.14"
+version = "0.0.15"
 min_api_version = "0.22.0"
 description = "Preview a message before sending it."
 icon = "ChatDotsIcon"
@@ -659,7 +659,7 @@ permissions = [
 [[plugins]]
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
-version = "0.0.19"
+version = "0.0.20"
 min_api_version = "0.26.0"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
@@ -739,7 +739,7 @@ permissions = [
 [[plugins]]
 id = "astral.gif-provider-switcher"
 name = "GIF Provider Switcher"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.20.0"
 description = "Search GIFs from Tenor or Giphy instead of Klipy, with their suggestions, categories and /gif, and switch providers right from the GIF picker."
 icon = "ReactionIcon"
@@ -803,7 +803,7 @@ permissions = ["network", "net.discord", "ui.images"]
 [[plugins]]
 id = "astral.pronoundb"
 name = "PronounDB"
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.18.0"
 description = "Adds pronouns to user messages using PronounDB."
 icon = "UserCircleIcon"
@@ -875,7 +875,7 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.2.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
@@ -1092,7 +1092,8 @@ permissions = ["discord.messages", "events.gateway", "ui.toasts"]
 [[plugins]]
 id = "astral.new-member-sprout"
 name = "New Member Sprout"
-version = "0.0.5"
+version = "0.0.6"
+min_api_version = "0.27.0"
 description = "Shows desktop's new member sprout beside people who joined the server in the last week, with its tooltip."
 icon = "UserPlusIcon"
 permissions = ["discord.guilds", "discord.members", "discord.messages", "ui.toasts"]
@@ -1465,8 +1466,8 @@ permissions = ["discord.messages"]
 [[plugins]]
 id = "astral.translate"
 name = "Translate"
-version = "0.0.13"
-min_api_version = "0.2.0"
+version = "0.0.14"
+min_api_version = "0.13.0"
 description = "Translate messages."
 icon = "LanguageIcon"
 permissions = [
@@ -1572,7 +1573,7 @@ permissions = ["discord.guilds", "ui.composer"]
 [[plugins]]
 id = "astral.more-user-tags"
 name = "More User Tags"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.2.0"
 description = "Adds tags for webhooks and moderative roles."
 permissions = [
@@ -1758,8 +1759,8 @@ permissions = ["discord.members", "discord.users"]
 [[plugins]]
 id = "astral.reaction-avatars"
 name = "Reaction Avatars"
-version = "0.0.8"
-min_api_version = "0.2.0"
+version = "0.0.9"
+min_api_version = "0.13.0"
 description = "Shows the people who reacted beside each message reaction."
 icon = "ReactionIcon"
 permissions = ["discord.api", "discord.messages", "events.gateway", "ui.insert"]
@@ -2068,7 +2069,7 @@ permissions = ["media.picker", "ui.insert"]
 [[plugins]]
 id = "astral.shiki-codeblocks"
 name = "Shiki Codeblocks"
-version = "0.0.7"
+version = "0.0.8"
 description = "Highlights code blocks with VS Code-style syntax colors."
 icon = "TextIcon"
 permissions = [
@@ -2123,7 +2124,7 @@ permissions = ["ui.insert", "ui.navigate", "ui.patch", "ui.toasts"]
 [[plugins]]
 id = "astral.character-counter"
 name = "Character Counter"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.2.0"
 description = "Shows the current message length and Discord's character limit in the composer."
 icon = "TextIcon"
@@ -2163,8 +2164,8 @@ permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
 [[plugins]]
 id = "astral.show-timeout-duration"
 name = "Show Timeout Duration"
-version = "0.0.4"
-min_api_version = "0.0.0"
+version = "0.0.5"
+min_api_version = "0.27.0"
 description = "Shows how much longer a user's timeout will last."
 icon = "TimerIcon"
 permissions = ["discord.members", "ui.toasts"]
@@ -2179,7 +2180,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.20.0"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages."
 icon = "LaptopPhoneIcon"
@@ -2296,8 +2297,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.song-link-converter"
 name = "Song Link Converter"
-version = "0.0.5"
-min_api_version = "0.1.17"
+version = "0.0.6"
+min_api_version = "0.13.0"
 description = "Tapping a Spotify, Apple Music, YouTube Music or Deezer link opens the song in the music service you use instead."
 icon = "MusicIcon"
 permissions = ["network", "ui.navigate"]
@@ -2489,7 +2490,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.better-status-indicators"
 name = "Better Status Indicators"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.20.0"
 description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
 icon = "UserPlusIcon"
@@ -2790,7 +2791,7 @@ permissions = ["net.discord", "ui.toasts", "ui.composer", "messages.local", "dis
 [[plugins]]
 id = "astral.no-pending-count"
 name = "No Pending Count"
-version = "0.1.4"
+version = "0.1.5"
 min_api_version = "0.2.0"
 description = "Hides the red counts for incoming friend requests and message requests."
 icon = "BellIcon"
@@ -2822,8 +2823,8 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.7"
-min_api_version = "0.26.0"
+version = "0.1.8"
+min_api_version = "0.27.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
 permissions = [
@@ -3221,8 +3222,8 @@ permissions = ["gateway.send", "discord.api"]
 [[plugins]]
 id = "astral.music-rich-presence"
 name = "Music Rich Presence"
-version = "0.0.6"
-min_api_version = "0.2.0"
+version = "0.0.7"
+min_api_version = "0.13.0"
 description = "Shows what you are scrobbling on Last.fm or ListenBrainz as your Discord activity."
 icon = "MusicIcon"
 permissions = ["gateway.send", "events.gateway", "discord.api", "network"]

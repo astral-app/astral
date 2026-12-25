@@ -1,0 +1,126 @@
+local users = {
+	{ name = "ada", bot = true, tags = { "a", "b" } },
+	{ name = "bo" },
+	{ name = "cy", bot = true },
+}
+
+local function show(list)
+	print(#list, table.concat(list, " "))
+end
+
+show([for user in users -> user.name])
+show([for user in users if user.bot -> user.name])
+show([for users as user if not user.bot -> user.name])
+show([for index, user in users -> index .. user.name])
+show([for i = 1, 5 -> i * i])
+show([for i = 5, 1, -2 if i ~= 3 -> i])
+show([for word in ("one two  three"):gmatch("%a+") -> word:upper()])
+show([for user in ipairs(users) -> user])
+show([for key in pairs({ x = 1 }) -> key])
+show([for user in users -> user.tags and user.name])
+show([for n in {} -> n])
+show([for user in users -> user.tags?[1]])
+
+local base = 10
+local nested = [for n in { 1, 2 } -> [for m in { 1, 2, 3 } if m > n -> m * n + base]]
+show(nested[1])
+show(nested[2])
+
+local calls = [for n in { 1, 2, 3 } -> || -> n]
+print(calls[1](), calls[2](), calls[3]())
+print(#[for i = 1, 3 -> i], select("#", [for i = 1, 3 -> i], 2))
+print([for i = 1, 3 -> i]:concat("-"))
+print(("x"):rep(2) .. table.concat([for i = 1, 3 -> i] , ",") .. "y")
+
+local function collect(list = [for a, b in { 5, 6 } -> a + b], last = 1)
+	return table.concat(list, ","), last
+end
+print(collect())
+print(collect(nil, 2))
+
+local names = {}
+names[] = "a"
+names[] = users[2].name
+names[] = nil
+names[] = #names
+show(names)
+
+local box = { list = {}, get = function(self) return self.list end }
+box.list[] = 1
+box:get()[] = box.list[1] + 1
+box["list"][] = 3
+box?.list[] = 4
+show(box.list)
+
+local missing
+missing?.list[] = print("never")
+print(pcall(function() missing[] = 1 end))
+
+local order = {}
+local function add(value)
+	order[] = value
+	return value * 10
+end
+order[] = add(1)
+show(order)
+
+local proxy = setmetatable({}, {
+	__len = function() return 7 end,
+	__newindex = function(t, k, v) rawset(t, "at" .. k, v) end,
+})
+proxy[] = "far"
+print(proxy.at8, rawlen(proxy))
+
+for i = 1, 200 do names[] = i end
+print(#names, names[#names])
+
+local callable = setmetatable({ 9 }, { __call = function(_, state, last) return last == nil ? 1 : nil end })
+show([for x in callable -> x])
+
+class Holder
+	names = [for i = 1, 3 if i > 1 -> i]
+	private secret = [for i = 1, 2 -> if i == 1 then "s" else "t" end]
+	function reveal() return self.secret end
+end
+show(new Holder().names)
+show(new Holder():reveal())
+
+local shown = match #[for i = 1, 3 if i > 1 -> i] do
+	case 2 -> "two"
+	case _ -> "other"
+end
+print(shown)
+
+local function values(...)
+	return [for value in { ... } -> value + 1]
+end
+show(values(1, 2, 3))
+
+local paused = coroutine.wrap(function()
+	return [for i = 1, 3 -> coroutine.yield(i)]
+end)
+print(paused(), paused("x"), paused("y"))
+show(paused("z"))
+
+local function problem(source)
+	print(select(2, load("local names, other = {}\n" .. source, "=lists")))
+end
+problem("return [for name in names]")
+problem("return [for name in names if name name]")
+problem("return [for name in names -> name, 2]")
+problem("return [for name names -> name]")
+problem("names[] += 1")
+problem("names[] = 1, 2")
+problem("names[], other = 1, 2")
+problem("other, names[] = 1, 2")
+problem("return names[]")
+problem("names[]")
+problem("return [for name in names -> name] + name")
+print(pcall(function()
+	local kept = names
+	kept[] = kept
+	return #kept, kept[#kept] == kept
+end))
+for index, first in [for user in users -> user.name] do print(index, first) end
+local mixed = { [for i = 1, 2 -> i], [3] = "three", size = match [for i = 1, 2 -> i] do case is table -> "table" end }
+print(#mixed[1], mixed[3], mixed.size)

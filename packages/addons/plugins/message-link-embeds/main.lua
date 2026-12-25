@@ -380,7 +380,15 @@ end
 local RETRY_MS = 500
 local RETRIES = 6
 local retries = {}
-local refresh_pending = false
+local waiting = {}
+
+local fn redraw_waiting()
+	local messages = waiting
+	waiting = {}
+	for message_id in messages do
+		astral.ui.refresh({ message = message_id })
+	end
+end
 
 local fn retry_later(message_id)
 	local count = retries[message_id] or 0
@@ -388,14 +396,10 @@ local fn retry_later(message_id)
 		return
 	end
 	retries[message_id] = count + 1
-	if refresh_pending then
-		return
+	if next(waiting) == nil then
+		astral.time.after(RETRY_MS, redraw_waiting)
 	end
-	refresh_pending = true
-	astral.time.after(RETRY_MS, fn()
-		refresh_pending = false
-		astral.ui.refresh()
-	end)
+	waiting[message_id] = true
 end
 
 local recent, recent_count = {}, 0
@@ -413,8 +417,10 @@ local fn remember_recent(data)
 	if recent[data.id] == nil then
 		recent_count += 1
 	end
-	recent[data.id] = data.content
-	astral.ui.refresh()
+	if recent[data.id] != data.content then
+		recent[data.id] = data.content
+		astral.ui.refresh({ message = data.id })
+	end
 end
 
 astral.events.on(astral.Event.Gateway, fn(event)

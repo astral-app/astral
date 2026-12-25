@@ -1,10 +1,16 @@
+use std::sync::{Mutex, PoisonError};
+
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, Sel};
 use objc2::{ClassType, class, msg_send};
 
+use crate::runtime::shared::Shared;
+
 use super::request_fields::{as_pointer, retained};
 use super::url_protocol::NetworkFilter;
 use super::{ORIGINAL_SESSION_WITH_CONFIGURATION, ORIGINAL_SESSION_WITH_CONFIGURATION_DELEGATE};
+
+static CACHE: Mutex<Option<Shared<AnyObject>>> = Mutex::new(None);
 
 fn filter_class() -> *mut AnyObject {
     core::ptr::from_ref(NetworkFilter::class())
@@ -12,8 +18,39 @@ fn filter_class() -> *mut AnyObject {
         .cast()
 }
 
+fn disk_capacity(cache: &AnyObject) -> usize {
+    unsafe { msg_send![cache, diskCapacity] }
+}
+
+fn remember_cache(configuration: &AnyObject) {
+    let cache: Option<Retained<AnyObject>> = unsafe { msg_send![configuration, URLCache] };
+
+    let Some(cache) = cache else {
+        return;
+    };
+
+    let mut known = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let larger = known
+        .as_ref()
+        .is_none_or(|known| disk_capacity(&cache) > disk_capacity(known.get()));
+
+    if larger {
+        *known = Some(Shared(cache));
+    }
+}
+
+/// The largest cache of Discord's own sessions, which is the one for its pictures and videos.
+pub(super) fn discord_cache() -> Option<Retained<AnyObject>> {
+    CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|cache| cache.0.clone())
+}
+
 fn filtered(configuration: *mut AnyObject) -> Option<Retained<AnyObject>> {
     let configuration = retained(configuration)?;
+    remember_cache(&configuration);
 
     let classes: Option<Retained<AnyObject>> =
         unsafe { msg_send![&*configuration, protocolClasses] };

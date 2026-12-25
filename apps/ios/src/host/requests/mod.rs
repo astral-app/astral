@@ -391,6 +391,7 @@ fn answer(request: &Request) -> Reply {
         Request::OpenLinkSettings => Reply::Unsupported,
         Request::SilentMode => Reply::Flag(silent_mode()),
         Request::DismissNotifications { spec } => dismiss_notifications(spec),
+        Request::SetGlass { glass } => Reply::Flag(crate::interface::glass::follow(glass)),
         Request::PrivacyScreen { on } => {
             crate::host::privacy_screen::set(on);
             Reply::Flag(true)

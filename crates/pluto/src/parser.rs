@@ -80,6 +80,8 @@ pub struct Parser<'s> {
     pub met_unclear_guard: bool,
     /// The jumps over an assignment to a field of a value that is missing.
     pub skipped_assignment: i32,
+    /// The register of the list that the statement being read adds to, as in `names[] = 1`.
+    pub appended: Option<i32>,
     /// The globals that exist without a declaration, when any other one is a mistake.
     pub known_globals: Option<HashSet<StrId>>,
     pub nodiscard: bool,
@@ -144,6 +146,7 @@ impl<'s> Parser<'s> {
             prefers_guards: false,
             met_unclear_guard: false,
             skipped_assignment: NO_JUMP,
+            appended: None,
             known_globals: None,
             nodiscard: false,
             depth: 0,
@@ -803,6 +806,26 @@ impl<'s> Parser<'s> {
         }
 
         Ok(())
+    }
+
+    /// Reads an expression that has variables of its own. The ones that the statement around it
+    /// has declared but not given a value yet wait until it is read.
+    pub fn with_own_variables<T>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<T>,
+    ) -> Result<T> {
+        let fs = self.fs_ref();
+        let active = (fs.firstlocal + i32::from(fs.nactvar)) as usize;
+        let waiting = self.actvar[active..self.actvar_n].to_vec();
+        self.actvar_n = active;
+        let value = read(self)?;
+
+        for (offset, variable) in waiting.into_iter().enumerate() {
+            self.actvar[active + offset] = variable;
+            self.actvar_n += 1;
+        }
+
+        Ok(value)
     }
 
     pub fn adjust_local_vars(&mut self, nvars: i32) {

@@ -1,3 +1,4 @@
+pub mod app_icons;
 pub mod audio;
 pub mod content;
 pub mod host_events;

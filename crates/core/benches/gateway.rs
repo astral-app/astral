@@ -1,8 +1,19 @@
 use astral_core::network::gateway_zstd::GatewayTranscoder;
+use zstd::stream::raw::{Encoder, InBuffer, Operation, OutBuffer};
 
 const FRAMES: usize = 200;
 const MEMBERS_PER_CHUNK: usize = 400;
-const LEVELS: [i32; 5] = [-5, -3, -1, 1, 3];
+const SERVER_LEVEL: i32 = 3;
+const REPACK_LEVEL: i32 = -5;
+const WAYS: [Way; 3] = [Way::Pass, Way::Write, Way::Repack];
+
+/// How a message reaches Discord: in the server's bytes, in plain blocks, or packed again as astral used to.
+#[derive(Clone, Copy, Debug)]
+enum Way {
+    Pass,
+    Write,
+    Repack,
+}
 
 fn main() {
     divan::main();
@@ -34,39 +45,61 @@ fn member_chunk(index: usize) -> String {
     )
 }
 
+fn pack(encoder: &mut Encoder<'static>, text: &str) -> Vec<u8> {
+    let mut packed = vec![0; zstd::zstd_safe::compress_bound(text.len()) + 64];
+    let mut input = InBuffer::around(text.as_bytes());
+    let mut output = OutBuffer::around(&mut packed[..]);
+
+    while input.pos() < text.len() {
+        encoder.run(&mut input, &mut output).expect("pack");
+    }
+
+    assert_eq!(encoder.flush(&mut output).expect("flush"), 0);
+    let length = output.pos();
+    packed.truncate(length);
+    packed
+}
+
 fn stream(frames: &[String]) -> Vec<Vec<u8>> {
-    let mut server = GatewayTranscoder::new().expect("server");
+    let mut server = Encoder::new(SERVER_LEVEL).expect("server");
 
     frames
         .iter()
-        .map(|frame| server.encode(frame.as_bytes()).expect("encode"))
+        .map(|frame| pack(&mut server, frame))
         .collect()
 }
 
-fn transcode_all(level: i32, frames: &[Vec<u8>]) -> usize {
-    let mut proxy = GatewayTranscoder::with_level(level).expect("proxy");
+fn hand_on_all(way: Way, frames: &[Vec<u8>]) -> usize {
+    let mut proxy = GatewayTranscoder::new().expect("proxy");
+    let mut packer = Encoder::new(REPACK_LEVEL).expect("packer");
 
     frames
         .iter()
         .map(|frame| {
-            proxy
-                .transcode(frame, |text| text)
-                .expect("transcode")
-                .len()
+            let text = proxy.decode(frame).expect("decode");
+
+            match way {
+                Way::Pass => {
+                    assert!(proxy.passes(frame));
+                    frame.len()
+                }
+                Way::Write => proxy.write(&text).len(),
+                Way::Repack => pack(&mut packer, &text).len(),
+            }
         })
         .sum()
 }
 
-#[divan::bench(args = LEVELS)]
-fn messages(bencher: divan::Bencher, level: i32) {
+#[divan::bench(args = WAYS)]
+fn messages(bencher: divan::Bencher, way: Way) {
     let frames = stream(&(0..FRAMES).map(message).collect::<Vec<_>>());
-    bencher.bench(|| transcode_all(level, divan::black_box(&frames)));
+    bencher.bench(|| hand_on_all(way, divan::black_box(&frames)));
 }
 
-#[divan::bench(args = LEVELS)]
-fn member_chunks(bencher: divan::Bencher, level: i32) {
+#[divan::bench(args = WAYS)]
+fn member_chunks(bencher: divan::Bencher, way: Way) {
     let frames = stream(&(0..4).map(member_chunk).collect::<Vec<_>>());
-    bencher.bench(|| transcode_all(level, divan::black_box(&frames)));
+    bencher.bench(|| hand_on_all(way, divan::black_box(&frames)));
 }
 
 #[divan::bench]

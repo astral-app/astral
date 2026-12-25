@@ -164,7 +164,12 @@ pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
         "surfaces": surfaces,
         "tokens": token_overrides(&object(theme, "tokens")),
         "elements": element_rules(theme),
+        "glass": glass(&object(theme, "glass")),
     })
+}
+
+fn glass(table: &Value) -> Value {
+    json!({ "style": text(table, "style"), "tint": color(&text(table, "tint")) })
 }
 
 const ELEMENT_COLORS: [&str; 3] = ["background", "text_color", "border_color"];

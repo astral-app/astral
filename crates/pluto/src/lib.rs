@@ -10,6 +10,7 @@ pub mod hashes;
 pub mod includes;
 mod lexer;
 mod listing;
+mod lists;
 mod matching;
 mod nesting;
 mod number;

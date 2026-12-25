@@ -184,6 +184,9 @@ pub enum Request<'a> {
     PrivacyScreen {
         on: bool,
     },
+    SetGlass {
+        glass: super::glass::Glass,
+    },
     SilentMode,
     FpsOverlay {
         on: bool,

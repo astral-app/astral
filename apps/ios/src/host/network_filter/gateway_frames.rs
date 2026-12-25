@@ -2,7 +2,7 @@ use astral_core::app::{self, network};
 use astral_core::network::gateway_zstd::GatewayTranscoder;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
-use objc2::{class, msg_send, sel};
+use objc2::{Message, class, msg_send, sel};
 use objc2_foundation::NSData;
 
 use super::request_fields::{ns_string, string_of};
@@ -38,33 +38,23 @@ pub(super) fn transcoding() -> bool {
     gateway(|gateway| gateway.transcoder.is_some()).unwrap_or(false)
 }
 
-fn with_transcoder<T>(
-    work: impl FnOnce(&mut GatewayTranscoder) -> std::io::Result<T>,
-) -> Option<std::io::Result<T>> {
+fn with_transcoder<T>(work: impl FnOnce(&mut GatewayTranscoder) -> T) -> Option<T> {
     gateway(|gateway| gateway.transcoder.as_mut().map(work)).flatten()
 }
 
-fn processed_gateway_text(text: String) -> String {
-    let processed = app::process_gateway_message(&text).unwrap_or(text);
+fn changed_gateway_text(text: &str) -> Option<String> {
+    let processed = app::process_gateway_message(text);
 
     if !app::staff_dev_tools_enabled() {
         return processed;
     }
 
-    network::mark_staff_ready(&processed).unwrap_or(processed)
+    network::mark_staff_ready(processed.as_deref().unwrap_or(text)).or(processed)
 }
 
 pub(super) fn gateway_message(text: &str) -> Retained<AnyObject> {
-    match with_transcoder(|transcoder| transcoder.encode(text.as_bytes())) {
-        Some(Ok(bytes)) => data_message(&bytes),
-        Some(Err(error)) => {
-            app::developer_log(&format!(
-                "network filter: failed to encode a gateway frame: {error}"
-            ));
-            web_socket_message(text)
-        }
-        None => web_socket_message(text),
-    }
+    with_transcoder(|transcoder| transcoder.write(text))
+        .map_or_else(|| web_socket_message(text), |bytes| data_message(&bytes))
 }
 
 fn drop_gateway_stream(task: Option<&AnyObject>, error: &std::io::Error) {
@@ -84,16 +74,24 @@ pub(super) fn transcoded(
     message: &AnyObject,
 ) -> Option<Retained<AnyObject>> {
     let frame = binary_message(message)?;
-    let decoded = with_transcoder(|transcoder| transcoder.decode(&frame))?
-        .and_then(|bytes| String::from_utf8(bytes).map_err(std::io::Error::other));
 
-    match decoded {
-        Ok(text) => Some(gateway_message(&processed_gateway_text(text))),
+    let text = match with_transcoder(|transcoder| transcoder.decode(&frame))? {
+        Ok(text) => text,
         Err(error) => {
             drop_gateway_stream(task, &error);
-            None
+            return None;
         }
+    };
+
+    let changed = changed_gateway_text(&text);
+    let passes = changed.is_none()
+        && with_transcoder(|transcoder| transcoder.passes(&frame)).unwrap_or(false);
+
+    if passes {
+        return Some(message.retain());
     }
+
+    Some(gateway_message(&changed.unwrap_or(text)))
 }
 
 pub(super) fn text_message(message: &AnyObject) -> Option<String> {
