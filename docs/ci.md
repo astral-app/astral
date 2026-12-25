@@ -16,7 +16,7 @@ GitHub-hosted jobs take their label from `LINUX_RUNNER` (default `ubuntu-latest`
 
 ## CI images
 
-Jobs in a container run in the images `ci-image.yml` builds. `.github/ci-image/images.toml` pins them by digest and names the Rust nightly they hold; `changes` and `runners.yml` read it. A change to the Dockerfile, which every toolchain bump makes, builds new images and commits their digests to `main` about twenty minutes later. Until then CI warns that the image and `rust-toolchain.toml` disagree, and each job downloads the compiler.
+Jobs in a container run in the images `ci-image.yml` builds. `.github/ci-image/images.toml` pins them by digest and names the Rust nightly they hold; `changes` and `runners.yml` read it. The picker downloads the file and checks it out when that fails, and a picker that breaks altogether hands out a GitHub runner, so choosing one never fails a run. A change to the Dockerfile, which every toolchain bump makes, builds new images and commits their digests to `main` about twenty minutes later. Until then CI warns that the image and `rust-toolchain.toml` disagree, and each job downloads the compiler.
 
 The CI image is pushed with zstd layers, which the runners' Docker unpacks several times faster than gzip. Lazy pulling (eStargz, SOCI) needs a snapshotter that GitHub's runners do not have, and runners with a persistent disk need a provider that keeps one per runner, which neither GitHub nor Ubicloud offer for public labels.
 
@@ -32,7 +32,7 @@ Every mbx step in `ci.yml`, the release builds, the website and the editor exten
 
 ## Homelab runner
 
-The homelab runs one job at a time, so only `cli` and `rust-build` in CI ask for it. Each reserves it for that one job, never for a whole run. The iOS and Android builds of a beta run on GitHub: they take about ten minutes on either, and on the homelab they made every other run wait for its Rust tests, which it compiles in 2 minutes instead of 20. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
+The homelab runs one job at a time, so only `cli` and `rust-build` in CI ask for it. Each reserves it for that one job, never for a whole run. The iOS and Android builds of a beta run on GitHub: they take about ten minutes on either, and on the homelab they made every other run wait for its Rust tests, which it compiles in 2 minutes instead of 20. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests, the phone comparison and the studio's lessons in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
 
 The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` and 12 for `rust-build`. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
 
