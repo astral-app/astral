@@ -2388,7 +2388,7 @@ impl<'s, 't> Walker<'s, 't> {
 
         let callee = if name.kind() == "method_index_expression" {
             let (callee, base) = self.method(name);
-            receiver = Some(base).filter(|_| matches!(callee.parts.as_slice(), [Part::Library(_)]));
+            receiver = matches!(callee.parts.as_slice(), [Part::Library(_)]).then_some(base);
             callee
         } else {
             let callee = self.expression(name);

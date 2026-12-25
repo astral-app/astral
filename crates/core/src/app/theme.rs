@@ -188,6 +188,7 @@ pub fn apply(current: &App, identifier: &str) {
             collect(&mut bytes, |buffer| unsafe {
                 crate::wire::theme::astral_wire_recolor(buffer)
             });
+            crate::wire::backdrop::note_recolored();
         }
 
         collect_backdrop(&mut bytes);

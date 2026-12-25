@@ -817,6 +817,27 @@ fn put_tracked(
     }
 }
 
+/// The colours the current theme gives one node, as an update.
+pub(super) fn recolored_node(node: i32) -> Vec<u8> {
+    let properties = properties::current();
+    let mut out = Out::batch();
+
+    if let Ok(theme) = THEME.lock() {
+        with_tracked(|tracked| {
+            for (property, value) in tracked.nodes.get(&node).into_iter().flatten() {
+                out.update(node, 1);
+                out.put16(*property);
+                put_tracked(&mut out, &theme, &properties, *property, value);
+            }
+        });
+    }
+
+    let batch = out.to_vec();
+    out.discard();
+
+    batch
+}
+
 pub unsafe fn astral_wire_recolor(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;

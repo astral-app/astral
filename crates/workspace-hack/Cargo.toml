@@ -25,6 +25,7 @@ crc32fast = { version = "1" }
 crossbeam-utils = { version = "0.8" }
 crypto-bigint = { version = "0.7", default-features = false, features = ["alloc", "getrandom", "hybrid-array", "subtle", "zeroize"] }
 crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
+ctutils = { version = "0.4", default-features = false, features = ["subtle"] }
 curve25519-dalek = { version = "5", features = ["rand_core"] }
 der = { version = "0.8", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
 digest = { version = "0.11", features = ["alloc", "mac", "oid", "rand_core", "zeroize"] }

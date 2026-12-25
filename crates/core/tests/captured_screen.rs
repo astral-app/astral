@@ -161,6 +161,35 @@ fn a_profile_gradient_never_becomes_the_app_theme() {
 }
 
 #[test]
+fn a_theme_switch_changes_the_app_theme_at_once() {
+    use astral_core::wire::theme::{astral_wire_set_background_gradient, astral_wire_set_palette};
+
+    let captures = shipped_captures();
+    let (_, screen) = captures
+        .iter()
+        .find(|(name, _)| name == "session.bin")
+        .expect("capture");
+    let switch = |stops: &[u32]| {
+        unsafe { astral_wire_set_background_gradient(stops.as_ptr(), stops.len()) };
+        astral_core::wire::backdrop::note_recolored();
+    };
+
+    unsafe { astral_wire_set_palette(core::ptr::null(), core::ptr::null(), 0) };
+    show(screen);
+    let discords = app_gradient();
+    switch(&[0xFF7A_1505, 0xFF00_6B3F]);
+    let red = app_gradient();
+    switch(&[0xFF1D_4E89, 0xFF10_2A43]);
+    let blue = app_gradient();
+    switch(&[]);
+
+    assert_eq!(discords, [0xFF0D_2B53, 0xFF27_0D53]);
+    assert_ne!(red, discords);
+    assert_ne!(blue, red);
+    assert_eq!(app_gradient(), discords);
+}
+
+#[test]
 fn only_the_gradient_under_the_root_is_the_app_theme() {
     let captures = shipped_captures();
     let named = |wanted: &str| {
