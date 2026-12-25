@@ -295,6 +295,7 @@ fn build(arguments: &[String]) -> Result<(), String> {
 
         if !is_config_split(&name) {
             astral_tools_build::apk_patcher::embed_loader(&target, &loader)?;
+            add_launcher_icons(&target)?;
         }
 
         opened |= open_phoenix_access(&target)?;
@@ -676,6 +677,20 @@ fn open_phoenix_access(apk: &std::path::Path) -> Result<bool, String> {
     )?;
     println!("opened Phoenix's access gate in {}", apk.display());
     Ok(true)
+}
+
+fn add_launcher_icons(apk: &std::path::Path) -> Result<(), String> {
+    let pictures = repo::path(&["apps", "android", "app-icons"]);
+
+    if astral_tools_build::launcher_icons::add(apk, &pictures)? {
+        println!("added astral's home screen icons to {}", apk.display());
+    } else {
+        println!(
+            "Discord has no launcher entry with an icon to copy; astral's icons were left out"
+        );
+    }
+
+    Ok(())
 }
 
 const MANIFEST: &str = "AndroidManifest.xml";

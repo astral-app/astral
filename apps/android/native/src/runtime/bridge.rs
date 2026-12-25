@@ -453,9 +453,18 @@ impl Bridge for JniBridge {
             Request::PictureInPicture { width, height } => self.flag_from(|env| {
                 crate::interface::picture_in_picture::enter(env, signed(width), signed(height))
             }),
-            Request::AppIcons
-            | Request::SetAppIcon { .. }
-            | Request::KeepAlive { .. }
+            Request::AppIcons => Reply::Text(
+                self.with_env(|env| {
+                    let state = crate::host::app_icons::state(env);
+                    java_value(env, "read the home screen icons", state)
+                })
+                .flatten()
+                .flatten(),
+            ),
+            Request::SetAppIcon { name } => {
+                self.flag_from(|env| crate::host::app_icons::set(env, name))
+            }
+            Request::KeepAlive { .. }
             | Request::ContinueWork { .. }
             | Request::ReportWork { .. }
             | Request::EndWork { .. }
