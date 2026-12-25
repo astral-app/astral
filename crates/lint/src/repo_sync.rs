@@ -3,7 +3,10 @@ use sha1::{Digest, Sha1};
 
 #[derive(Debug, Deserialize)]
 pub struct SyncState {
+    /// The remote's blob id after the last sync.
     pub base: Option<String>,
+    /// The blob id of the local text after the last sync, when it is not the remote's.
+    pub synced: Option<String>,
     pub local: String,
     pub remote: Option<String>,
 }
@@ -40,9 +43,16 @@ pub fn plan(state: &SyncState) -> SyncStep {
         return SyncStep::Same;
     }
 
-    match state.base.as_deref() {
-        Some(base) if base == remote => SyncStep::Push,
-        Some(base) if base == local => SyncStep::Pull,
-        _ => SyncStep::Conflict,
+    let Some(base) = state.base.as_deref() else {
+        return SyncStep::Conflict;
+    };
+
+    let edited = local != state.synced.as_deref().unwrap_or(base);
+
+    match (edited, remote != base) {
+        (false, false) => SyncStep::Same,
+        (true, false) => SyncStep::Push,
+        (false, true) => SyncStep::Pull,
+        (true, true) => SyncStep::Conflict,
     }
 }

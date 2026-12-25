@@ -2,7 +2,7 @@ import { createSignal, flush } from 'solid-js';
 
 import type { AddonKind, Author } from '~/addons/types';
 import { eraseDisk } from '~/studio/engine/phone-disk';
-import { manifestProblems, parseToml } from '~/studio/engine/tools';
+import { manifestProblems, neededApi, parseToml } from '~/studio/engine/tools';
 import { download, slug, zip } from '~/studio/export';
 import { examples } from '~/studio/examples';
 import { lessonNamed } from '~/studio/lessons/lessons';
@@ -1262,6 +1262,19 @@ export class Workspace {
 	 */
 	built(options: Omit<BuildOptions, 'permissions'> = {}): BuiltAddon {
 		return this.build(this.content(), options);
+	}
+
+	/**
+	 * What the open plugin's code needs its manifest to say.
+	 * @returns The oldest API version it runs on and its permissions.
+	 */
+	pluginNeeds() {
+		const { code } = this.session;
+
+		return {
+			min_api_version: neededApi(code),
+			permissions: this.session.permissionsOf(code),
+		};
 	}
 
 	private build(content: AddonContent, options: Omit<BuildOptions, 'permissions'> = {}) {

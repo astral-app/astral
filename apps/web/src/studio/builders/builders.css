@@ -423,6 +423,23 @@
 	border-color: #f23f43;
 }
 
+.sound-styles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-2);
+}
+
+.sound-styles svg {
+	width: 14px;
+	height: 14px;
+}
+
+.sound-sliders {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+	gap: var(--s-2) var(--s-5);
+}
+
 .sound-rows {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
