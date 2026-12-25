@@ -1940,10 +1940,12 @@ function astral.gateway.dispatch(type, data) end
 ---@return astral.DispatchIssue? issue the first problem, with its `index` (API 0.20.0)
 function astral.gateway.dispatch_many(events) end
 ---Sends Discord's last presence (op 3) again, so `astral.Event.GatewaySend` subscribers can change it. Needs `gateway.send`, API 0.1.37.
+---After 20 presences from all plugins in a minute, only the newest is sent, once there is room.
 ---@return boolean sent false before Discord has sent a presence
 function astral.gateway.resend_presence() end
 ---Sends a frame to Discord's gateway as Discord would, skipping `astral.Event.GatewaySend` subscribers.
 ---Heartbeat, identify and resume are refused. Needs `gateway.send`, API 0.1.52.
+---All plugins together may send 60 frames a minute; more returns false.
 ---@param op integer the gateway opcode, such as 4 for a voice state update
 ---@param data any the frame's payload
 ---@return boolean sent false while Discord has no gateway connection
