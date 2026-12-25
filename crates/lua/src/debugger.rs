@@ -19,6 +19,7 @@ const MAX_TEXT: usize = 200;
 const MAX_STEPS: usize = 1 << 19;
 const MAX_PREVIEWED: usize = 8;
 const MAX_FRAMES: c_int = 64;
+const OWN_CHUNK: &str = "astral";
 const TEMPORARY: u8 = b'(';
 pub(crate) const HIDDEN: &str = "hidden";
 
@@ -90,6 +91,33 @@ struct Breakpoint {
     count: u64,
 }
 
+/// Which errors pause the addons.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Errors {
+    #[default]
+    None,
+    Uncaught,
+    All,
+}
+
+impl Errors {
+    fn parse(filters: &Value) -> Self {
+        let has = |name: &str| {
+            filters
+                .as_array()
+                .is_some_and(|filters| filters.iter().any(|filter| filter == name))
+        };
+
+        if has("all") {
+            Self::All
+        } else if has("uncaught") {
+            Self::Uncaught
+        } else {
+            Self::None
+        }
+    }
+}
+
 struct Paused {
     number: u64,
     chunk: String,
@@ -102,6 +130,7 @@ struct Paused {
 
 struct Shared {
     breakpoints: HashMap<String, BTreeMap<c_int, Breakpoint>>,
+    errors: Errors,
     step: Step,
     paused: Option<Paused>,
     request: Option<Value>,
@@ -117,6 +146,7 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(|| {
     Mutex::new(Shared {
         breakpoints: HashMap::new(),
+        errors: Errors::None,
         step: Step::Run,
         paused: None,
         request: None,
@@ -326,7 +356,7 @@ pub fn on_line(lua: &mut Lua, info: &FrameInfo) {
 
     let stop = reach(lua, &chunk, line);
     let universe = lua.address();
-    let mut guard = shared();
+    let guard = shared();
 
     let reason = match stop {
         Some(_) if active() => Some("breakpoint"),
@@ -337,21 +367,71 @@ pub fn on_line(lua: &mut Lua, info: &FrameInfo) {
         return;
     };
 
-    let depth = stack_depth(lua);
+    let problem = stop.and_then(|stop| stop.problem);
+    pause(lua, guard, (chunk, line), reason, problem);
+}
+
+fn pause(
+    lua: &mut Lua,
+    mut guard: MutexGuard<'static, Shared>,
+    (chunk, line): (String, c_int),
+    reason: &'static str,
+    problem: Option<String>,
+) {
     guard.pauses += 1;
     guard.paused = Some(Paused {
         number: guard.pauses,
         chunk,
         line,
-        depth,
+        depth: stack_depth(lua),
         reason,
-        problem: stop.and_then(|stop| stop.problem),
-        universe,
+        problem,
+        universe: lua.address(),
     });
     guard.step = Step::Run;
     guard.resume = false;
     WAKE.notify_all();
     wait_while_paused(lua, guard);
+}
+
+/// astral's own code catches the errors of the addons it runs, so those are not handled yet.
+fn is_own(source: &[u8]) -> bool {
+    chunk_of(source).is_some_and(|chunk| chunk == OWN_CHUNK)
+}
+
+/// The innermost function of an addon, and the line that it is at.
+fn failing_place(lua: &mut Lua) -> Option<(String, c_int)> {
+    (0..MAX_FRAMES).find_map(|level| {
+        let frame = lua.frame(level)?;
+        let info = lua.frame_info(frame)?;
+
+        chunk_of(&info.source)
+            .filter(|chunk| chunk != OWN_CHUNK)
+            .map(|chunk| (chunk, info.current_line))
+    })
+}
+
+/// Pauses where an error was raised, while its variables are still there.
+pub fn on_error(lua: &mut Lua) {
+    let errors = shared().errors;
+
+    if !active() || errors == Errors::None || recorder().is_some() {
+        return;
+    }
+
+    let top = lua.top();
+    let caught_in = lua.push_failing().flatten();
+    let message = lua.display(-1);
+    lua.set_top(top);
+    let is_caught = caught_in.is_some_and(|source| !is_own(&source));
+
+    if is_caught && errors != Errors::All {
+        return;
+    }
+
+    if let Some(place) = failing_place(lua) {
+        pause(lua, shared(), place, "exception", Some(message));
+    }
 }
 
 fn recorder() -> MutexGuard<'static, Option<Recorder>> {
@@ -564,6 +644,7 @@ fn wait_while_paused(lua: &mut Lua, mut guard: MutexGuard<'static, Shared>) {
         if waited.timed_out() {
             ACTIVE.store(false, Ordering::Relaxed);
             guard.breakpoints.clear();
+            guard.errors = Errors::None;
             guard.step = Step::Run;
             guard.resume = true;
         }
@@ -616,6 +697,7 @@ fn answer(lua: &mut Lua, shared: &mut Shared, request: &Value) -> Value {
             number(request, "frame"),
             request["expression"].as_str().unwrap_or_default(),
         ),
+        "set" => set_variable(lua, shared, request),
         other => json!({ "error": format!("unknown debugger command {other}") }),
     };
 
@@ -979,6 +1061,157 @@ fn evaluate(lua: &mut Lua, shared: &mut Shared, frame: c_int, expression: &str) 
     json!({ "value": value, "type": kind, "reference": reference })
 }
 
+/// The frame whose variables a holder leads to.
+fn frame_of(holders: &[Holder], index: usize) -> c_int {
+    match holders.get(index) {
+        Some(
+            Holder::Locals(level)
+            | Holder::Upvalues(level)
+            | Holder::Local(level, _)
+            | Holder::Upvalue(level, _),
+        ) => *level,
+        Some(Holder::Field(parent, _)) => frame_of(holders, *parent),
+        _ => 0,
+    }
+}
+
+/// The place that `name` stands for among the variables under a holder.
+fn place_named(lua: &mut Lua, shared: &mut Shared, holder: usize, name: &str) -> Option<Holder> {
+    let known = shared.holders.len();
+
+    let (level, upvalues) = match shared.holders.get(holder)? {
+        Holder::Locals(level) => (*level, false),
+        Holder::Upvalues(level) => (*level, true),
+        _ => {
+            let key = field_key(lua, shared, holder, name);
+            shared.holders.truncate(known);
+            return key.map(|key| Holder::Field(holder, key));
+        }
+    };
+
+    let frame = lua.frame(level)?;
+
+    if upvalues && !push_frame_function(lua, level) {
+        return None;
+    }
+
+    let function = lua.top();
+    let mut found = None;
+
+    for slot in 1..=MAX_CHILDREN as c_int {
+        let held = if upvalues {
+            lua.get_upvalue(function, slot)
+        } else {
+            lua.get_local(frame, slot)
+        };
+
+        let Some(held) = held else {
+            break;
+        };
+
+        lua.pop(1);
+
+        if held == name {
+            found = Some(slot);
+        }
+    }
+
+    found.map(|slot| {
+        if upvalues {
+            Holder::Upvalue(level, slot)
+        } else {
+            Holder::Local(level, slot)
+        }
+    })
+}
+
+fn field_key(lua: &mut Lua, shared: &Shared, holder: usize, name: &str) -> Option<Key> {
+    if !push_holder(lua, &shared.holders, holder) || !lua.is_table(-1) {
+        return None;
+    }
+
+    let number = name
+        .strip_prefix('[')
+        .and_then(|name| name.strip_suffix(']'))
+        .and_then(|name| name.parse().ok());
+    lua.push_bytes(name.as_bytes());
+    let has_text = lua.raw_get(-2) != lua::Type::Nil;
+
+    Some(match number {
+        Some(number) if !has_text => Key::Integer(number),
+        _ => Key::Text(name.as_bytes().to_vec()),
+    })
+}
+
+/// Puts the value on top of the stack where a holder leads.
+fn store(lua: &mut Lua, holders: &[Holder], place: &Holder) -> bool {
+    let value = lua.top();
+
+    match place {
+        Holder::Local(level, slot) => lua
+            .frame(*level)
+            .is_some_and(|frame| lua.set_local(frame, *slot)),
+        Holder::Upvalue(level, slot) => {
+            if !push_frame_function(lua, *level) {
+                return false;
+            }
+
+            lua.push_value(value);
+            lua.set_upvalue(value + 1, *slot)
+        }
+        Holder::Field(parent, key) => {
+            if !push_holder(lua, holders, *parent) {
+                return false;
+            }
+
+            match key {
+                Key::Integer(number) => lua.push_integer(*number),
+                Key::Text(text) => lua.push_bytes(text),
+            }
+
+            lua.push_value(value);
+            lua.raw_set(value + 1);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Gives a variable the value of an expression, which may name the variables beside it.
+fn set_variable(lua: &mut Lua, shared: &mut Shared, request: &Value) -> Value {
+    let name = request["name"].as_str().unwrap_or_default();
+    let refused = || json!({ "error": format!("{name} can't be changed here") });
+
+    let Some(holder) = request["reference"]
+        .as_u64()
+        .and_then(|reference| usize::try_from(reference).ok()?.checked_sub(1))
+    else {
+        return refused();
+    };
+
+    let Some(place) = place_named(lua, shared, holder, name) else {
+        return refused();
+    };
+
+    let expression = request["value"].as_str().unwrap_or_default();
+    let frame = frame_of(&shared.holders, holder);
+
+    if let Err(error) = run_expression(lua, frame, expression, EVALUATE_LIMIT) {
+        return json!({ "error": error });
+    }
+
+    let value = lua.top();
+    lua.push_value(value);
+
+    if !store(lua, &shared.holders, &place) {
+        return refused();
+    }
+
+    lua.set_top(value);
+
+    variable(lua, shared, name, Some(place))
+}
+
 fn forward(request: &Value) -> Value {
     let mut guard = shared();
 
@@ -1117,6 +1350,7 @@ fn detach() -> Value {
     ACTIVE.store(false, Ordering::Relaxed);
     let mut guard = shared();
     guard.breakpoints.clear();
+    guard.errors = Errors::None;
     guard.step = Step::Run;
 
     if guard.paused.take().is_some() {
@@ -1139,6 +1373,10 @@ pub fn handle(request: &Value) -> Value {
         "recording" => recording(),
         "stopRecording" => stop_recording(),
         "breakpoints" => set_breakpoints(request),
+        "exceptions" => {
+            shared().errors = Errors::parse(&request["filters"]);
+            json!({})
+        }
         "state" => state(),
         "pause" => {
             shared().step = Step::Pause;
@@ -1148,7 +1386,7 @@ pub fn handle(request: &Value) -> Value {
         "next" => resume(Step::Over),
         "stepIn" => resume(|_| Step::Into),
         "stepOut" => resume(Step::Out),
-        "stack" | "scopes" | "variables" | "evaluate" => forward(request),
+        "stack" | "scopes" | "variables" | "evaluate" | "set" => forward(request),
         other => json!({ "error": format!("unknown debugger command {other}") }),
     }
 }

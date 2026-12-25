@@ -119,7 +119,11 @@ pub fn stopped(state: &Value) -> Value {
         json!({ "reason": state["reason"], "threadId": THREAD, "allThreadsStopped": true });
 
     if let Some(problem) = state["problem"].as_str() {
-        event["description"] = json!("Paused because the condition failed");
+        event["description"] = json!(if state["reason"] == "exception" {
+            "Paused on an error"
+        } else {
+            "Paused because the condition failed"
+        });
         event["text"] = json!(problem);
     }
 
@@ -205,6 +209,23 @@ fn watch_logs(client: &DevClient, output: &Output, running: &AtomicBool) {
 
         std::thread::sleep(LOGS_EVERY);
     }
+}
+
+fn exception_filters() -> Value {
+    json!([
+        {
+            "filter": "uncaught",
+            "label": "Uncaught errors",
+            "description": "Pauses where an error is raised that the addon doesn't catch",
+            "default": true,
+        },
+        {
+            "filter": "all",
+            "label": "All errors",
+            "description": "Also pauses on errors that pcall, xpcall or try catch",
+            "default": false,
+        },
+    ])
 }
 
 struct Session {
@@ -358,6 +379,41 @@ impl Session {
         )
     }
 
+    fn exceptions(&self, arguments: &Value) -> Result<Value, String> {
+        debug(
+            self.client()?,
+            &json!({ "command": "exceptions", "filters": arguments["filters"] }),
+        )?;
+
+        Ok(json!({}))
+    }
+
+    fn exception_info(&self) -> Result<Value, String> {
+        let state = debug(self.client()?, &json!({ "command": "state" }))?;
+
+        Ok(json!({
+            "exceptionId": "error",
+            "description": state["problem"],
+            "breakMode": "always",
+        }))
+    }
+
+    fn set_variable(&self, arguments: &Value) -> Result<Value, String> {
+        let request = json!({
+            "command": "set",
+            "reference": arguments["variablesReference"],
+            "name": arguments["name"],
+            "value": arguments["value"],
+        });
+        let changed = debug(self.client()?, &request)?;
+
+        Ok(json!({
+            "value": changed["value"],
+            "type": changed["type"],
+            "variablesReference": changed["reference"],
+        }))
+    }
+
     fn control(&self, command: &str) -> Result<Value, String> {
         debug(self.client()?, &json!({ "command": command }))?;
 
@@ -390,11 +446,17 @@ impl Session {
                 "supportsConditionalBreakpoints": true,
                 "supportsHitConditionalBreakpoints": true,
                 "supportsLogPoints": true,
+                "supportsSetVariable": true,
+                "supportsExceptionInfoRequest": true,
+                "exceptionBreakpointFilters": exception_filters(),
             })),
             "launch" => self.start(arguments, true),
             "attach" => self.start(arguments, false),
             "setBreakpoints" => self.breakpoints(arguments),
-            "configurationDone" | "setExceptionBreakpoints" => Ok(json!({})),
+            "configurationDone" => Ok(json!({})),
+            "setExceptionBreakpoints" => self.exceptions(arguments),
+            "exceptionInfo" => self.exception_info(),
+            "setVariable" => self.set_variable(arguments),
             "threads" => Ok(json!({ "threads": [{ "id": THREAD, "name": "plugins" }] })),
             "stackTrace" => self.stack(),
             "scopes" => self.scopes(arguments),
