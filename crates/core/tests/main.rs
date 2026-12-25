@@ -23,6 +23,7 @@ mod support;
 mod addon_archive;
 mod addon_guards;
 mod addon_targets;
+mod addon_text;
 mod arrange;
 mod background_launch;
 mod background_once;

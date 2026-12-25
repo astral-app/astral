@@ -44,6 +44,7 @@ fn directory(lua: &Lua) -> String {
 }
 
 use crate::host::Platform;
+use crate::host::graphemes;
 use crate::host::permission_prompt::{self, Decision};
 
 use crate::host::switches::Switch;
@@ -1098,12 +1099,14 @@ pub fn ui_tooltip(lua: &mut Lua) -> Outcome {
     }
 }
 
+const CLIPBOARD_TEXT_LIMIT: usize = 32 << 10;
+
 pub fn ui_copy(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiClipboard)?;
     let text = lua.check_bytes(1)?;
 
-    if text.len() > 16384 {
-        return Err("astral.ui.copy: text exceeds 16384 bytes".into());
+    if text.len() > CLIPBOARD_TEXT_LIMIT {
+        return Err("astral.ui.copy: text exceeds 32 KiB".into());
     }
 
     match platform(crate::host::platform_call::Call::WriteClipboard {
@@ -1161,8 +1164,7 @@ pub fn ui_paste(lua: &mut Lua) -> Outcome {
     match platform(crate::host::platform_call::Call::ReadClipboard) {
         Platform::Missing => Err("astral.ui.paste: clipboard is unavailable on this build".into()),
         Platform::Value(Value::String(text)) => {
-            let end = text.len().min(16384);
-            lua.push_bytes(&text.as_bytes()[..end]);
+            lua.push_str(&text[..text.floor_char_boundary(CLIPBOARD_TEXT_LIMIT)]);
             Ok(1)
         }
         _ => Ok(0),
@@ -1548,14 +1550,16 @@ fn notification_reply(lua: &mut Lua, channel: &str, message: &str) -> Result<Val
     }))
 }
 
+const NOTIFICATION_TITLE: usize = 120;
+const NOTIFICATION_BODY: usize = 2048;
+const SHORTENED: &str = "…";
+
 pub fn ui_notify(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNotifications)?;
     let (title, body) = (lua.check_text(1)?, lua.check_text(2)?);
 
-    if title.len() > 120 || body.len() > 2048 {
-        return Err("astral.ui.notify: text exceeds its limit".into());
-    }
-
+    let title = graphemes::truncated(&title, NOTIFICATION_TITLE, SHORTENED);
+    let body = graphemes::truncated(&body, NOTIFICATION_BODY, SHORTENED);
     let delay = table_number(lua, 3, "delay").unwrap_or(0.0);
     let channel = field_text(lua, 3, "channel_id").unwrap_or_default();
     let message = field_text(lua, 3, "message_id").unwrap_or_default();
@@ -1744,16 +1748,17 @@ pub fn ui_picture_in_picture(lua: &mut Lua) -> Outcome {
     flag(lua, shown)
 }
 
+const COMPOSER_TEXT: usize = 10_000;
+
 pub fn ui_insert_text(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiComposer)?;
-    let length = lua.check_bytes(1)?.len();
+    let text = lua.check_text(1)?;
     let replace = lua.table_flag(2, "replace");
 
-    if (length == 0 && !replace) || length > 4000 {
-        return Err("astral.ui.insert_text: text is 1 to 4000 bytes".into());
+    if (text.is_empty() && !replace) || text.encode_utf16().count() > COMPOSER_TEXT {
+        return Err("astral.ui.insert_text: text is 1 to 10000 characters".into());
     }
 
-    let text = lua.check_text(1)?;
     let inserted = platform_flag(crate::host::platform_call::Call::InsertComposerText {
         text: &text,
         replace,
@@ -1764,13 +1769,18 @@ pub fn ui_insert_text(lua: &mut Lua) -> Outcome {
 
 pub fn ui_composer_text(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiComposer)?;
-    let mut buffer = vec![0u8; 8192];
+    lua.push_bytes(&crate::wire::composer::text());
 
-    let length = unsafe {
-        crate::wire::composer::astral_wire_composer_text(buffer.as_mut_ptr().cast(), buffer.len())
-    };
+    Ok(1)
+}
 
-    lua.push_bytes(&buffer[..length.min(buffer.len())]);
+pub fn ui_composer_channel(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiComposer)?;
+
+    match crate::wire::composer::channel() {
+        0 => lua.push_nil(),
+        channel => lua.push_str(&channel.to_string()),
+    }
 
     Ok(1)
 }

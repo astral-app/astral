@@ -51,7 +51,7 @@ fn group(lua: &mut Lua, plugin: *mut Plugin, name: &str, entries: &[(&str, HostF
     lua.set_field(-2, name);
 }
 
-const PERMISSIONS: [(&str, i64); 14] = [
+const PERMISSIONS: [(&str, i64); 15] = [
     ("KICK_MEMBERS", 1 << 1),
     ("BAN_MEMBERS", 1 << 2),
     ("ADMINISTRATOR", 1 << 3),
@@ -66,6 +66,7 @@ const PERMISSIONS: [(&str, i64); 14] = [
     ("MANAGE_WEBHOOKS", 1 << 29),
     ("MANAGE_THREADS", 1 << 34),
     ("MODERATE_MEMBERS", 1 << 40),
+    ("BYPASS_SLOWMODE", 1 << 52),
 ];
 
 /// What a plugin's API tables hold about the plugin itself, copied out so that they can be
@@ -301,6 +302,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("insert_text", api::ui_insert_text),
             ("refresh", api::ui_refresh),
             ("composer_text", api::ui_composer_text),
+            ("composer_channel", api::ui_composer_channel),
             ("register_composer_button", ui::ui_composer_button),
             ("composer_in_pill", ui::ui_composer_in_pill),
             ("composer_dock_size", ui::ui_composer_dock_size),
