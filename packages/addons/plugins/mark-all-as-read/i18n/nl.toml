@@ -1,5 +1,5 @@
 TITLE = "Alles als gelezen markeren"
-SECTION = "^"
+SECTION = "Alles als gelezen markeren"
 SHOW_BUTTON = "Knop Alles gelezen tonen"
 SHOW_BUTTON_SUBTITLE = "Een knop Alles gelezen onder de knop Berichten, zoals die van Vencord."
 CONFIRM_SETTING = "Vragen voor het markeren"

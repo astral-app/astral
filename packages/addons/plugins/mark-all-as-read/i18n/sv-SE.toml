@@ -1,5 +1,5 @@
 TITLE = "Markera allt som läst"
-SECTION = "^"
+SECTION = "Markera allt som läst"
 SHOW_BUTTON = "Visa knappen Läs alla"
 SHOW_BUTTON_SUBTITLE = "En Läs alla-knapp under knappen Meddelanden, som Vencords."
 CONFIRM_SETTING = "Fråga innan markering"

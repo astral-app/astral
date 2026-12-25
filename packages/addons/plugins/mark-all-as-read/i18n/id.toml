@@ -1,5 +1,5 @@
 TITLE = "Tandai semua sudah dibaca"
-SECTION = "^"
+SECTION = "Tandai semua sudah dibaca"
 SHOW_BUTTON = "Tampilkan tombol Baca semua"
 SHOW_BUTTON_SUBTITLE = "Tombol Baca semua di bawah tombol Pesan, seperti di Vencord."
 CONFIRM_SETTING = "Tanya sebelum menandai"

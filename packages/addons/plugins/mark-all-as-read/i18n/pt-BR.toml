@@ -1,5 +1,5 @@
 TITLE = "Marcar tudo como lido"
-SECTION = "^"
+SECTION = "Marcar tudo como lido"
 SHOW_BUTTON = "Mostrar o botão Ler tudo"
 SHOW_BUTTON_SUBTITLE = "Um botão Ler tudo embaixo do botão Mensagens, como o do Vencord."
 CONFIRM_SETTING = "Perguntar antes de marcar"

@@ -1,5 +1,5 @@
 TITLE = "Đánh dấu tất cả đã đọc"
-SECTION = "^"
+SECTION = "Đánh dấu tất cả đã đọc"
 SHOW_BUTTON = "Hiện nút Đọc tất cả"
 SHOW_BUTTON_SUBTITLE = "Nút Đọc tất cả bên dưới nút Tin nhắn, giống Vencord."
 CONFIRM_SETTING = "Hỏi trước khi đánh dấu"

@@ -1,5 +1,5 @@
 TITLE = "全部标为已读"
-SECTION = "^"
+SECTION = "全部标为已读"
 SHOW_BUTTON = "显示“全部已读”按钮"
 SHOW_BUTTON_SUBTITLE = "在消息按钮下方显示“全部已读”按钮，与 Vencord 相同。"
 CONFIRM_SETTING = "标记前询问"

@@ -1,5 +1,5 @@
 TITLE = "Alles als gelesen markieren"
-SECTION = "^"
+SECTION = "Alles als gelesen markieren"
 SHOW_BUTTON = "Button „Alles gelesen“ anzeigen"
 SHOW_BUTTON_SUBTITLE = "Ein Button „Alles gelesen“ unter dem Nachrichten-Button, wie bei Vencord."
 CONFIRM_SETTING = "Vor dem Markieren fragen"

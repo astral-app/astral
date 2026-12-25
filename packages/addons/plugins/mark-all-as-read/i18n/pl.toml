@@ -1,5 +1,5 @@
 TITLE = "Oznacz wszystko jako przeczytane"
-SECTION = "^"
+SECTION = "Oznacz wszystko jako przeczytane"
 SHOW_BUTTON = "Pokaż przycisk Przeczytaj wszystko"
 SHOW_BUTTON_SUBTITLE = "Przycisk Przeczytaj wszystko pod przyciskiem Wiadomości, jak w Vencordzie."
 CONFIRM_SETTING = "Pytaj przed oznaczeniem"

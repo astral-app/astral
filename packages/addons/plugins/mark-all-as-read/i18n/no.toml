@@ -1,5 +1,5 @@
 TITLE = "Merk alt som lest"
-SECTION = "^"
+SECTION = "Merk alt som lest"
 SHOW_BUTTON = "Vis knappen Les alle"
 SHOW_BUTTON_SUBTITLE = "En Les alle-knapp under knappen Meldinger, som i Vencord."
 CONFIRM_SETTING = "Spør før merking"

@@ -1,5 +1,5 @@
 TITLE = "Összes megjelölése olvasottként"
-SECTION = "^"
+SECTION = "Összes megjelölése olvasottként"
 SHOW_BUTTON = "„Összes olvasott” gomb megjelenítése"
 SHOW_BUTTON_SUBTITLE = "Egy „Összes olvasott” gomb az Üzenetek gomb alatt, mint a Vencordban."
 CONFIRM_SETTING = "Kérdezzen megjelölés előtt"

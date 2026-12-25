@@ -1,5 +1,5 @@
 TITLE = "Marchează tot ca citit"
-SECTION = "^"
+SECTION = "Marchează tot ca citit"
 SHOW_BUTTON = "Arată butonul Citește tot"
 SHOW_BUTTON_SUBTITLE = "Un buton Citește tot sub butonul Mesaje, ca în Vencord."
 CONFIRM_SETTING = "Întreabă înainte de marcare"

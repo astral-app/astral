@@ -1,5 +1,5 @@
 TITLE = "Označit vše jako přečtené"
-SECTION = "^"
+SECTION = "Označit vše jako přečtené"
 SHOW_BUTTON = "Zobrazit tlačítko Přečíst vše"
 SHOW_BUTTON_SUBTITLE = "Tlačítko Přečíst vše pod tlačítkem Zprávy, jako má Vencord."
 CONFIRM_SETTING = "Zeptat se před označením"

@@ -1,5 +1,5 @@
 TITLE = "すべて既読にする"
-SECTION = "^"
+SECTION = "すべて既読にする"
 SHOW_BUTTON = "「すべて既読」ボタンを表示"
 SHOW_BUTTON_SUBTITLE = "Vencordのように、メッセージボタンの下に「すべて既読」ボタンを置きます。"
 CONFIRM_SETTING = "既読にする前に確認"

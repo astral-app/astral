@@ -1,5 +1,5 @@
 TITLE = "Označi sve kao pročitano"
-SECTION = "^"
+SECTION = "Označi sve kao pročitano"
 SHOW_BUTTON = "Prikaži gumb Pročitaj sve"
 SHOW_BUTTON_SUBTITLE = "Gumb Pročitaj sve ispod gumba Poruke, kao u Vencordu."
 CONFIRM_SETTING = "Pitaj prije označavanja"

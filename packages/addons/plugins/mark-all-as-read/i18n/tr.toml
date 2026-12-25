@@ -1,5 +1,5 @@
 TITLE = "Tümünü okundu olarak işaretle"
-SECTION = "^"
+SECTION = "Tümünü okundu olarak işaretle"
 SHOW_BUTTON = "Tümünü oku düğmesini göster"
 SHOW_BUTTON_SUBTITLE = "Vencord'daki gibi Mesajlar düğmesinin altında bir Tümünü oku düğmesi."
 CONFIRM_SETTING = "İşaretlemeden önce sor"

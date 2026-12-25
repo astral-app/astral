@@ -1,5 +1,5 @@
 TITLE = "Merkitse kaikki luetuiksi"
-SECTION = "^"
+SECTION = "Merkitse kaikki luetuiksi"
 SHOW_BUTTON = "Näytä Lue kaikki -painike"
 SHOW_BUTTON_SUBTITLE = "Lue kaikki -painike Viestit-painikkeen alla, kuten Vencordissa."
 CONFIRM_SETTING = "Kysy ennen merkitsemistä"

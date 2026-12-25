@@ -1,5 +1,5 @@
 TITLE = "모두 읽음으로 표시"
-SECTION = "^"
+SECTION = "모두 읽음으로 표시"
 SHOW_BUTTON = "모두 읽기 버튼 표시"
 SHOW_BUTTON_SUBTITLE = "Vencord처럼 메시지 버튼 아래에 모두 읽기 버튼을 보여줘요."
 CONFIRM_SETTING = "표시하기 전에 묻기"

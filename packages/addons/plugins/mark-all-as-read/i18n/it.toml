@@ -1,5 +1,5 @@
 TITLE = "Segna tutto come letto"
-SECTION = "^"
+SECTION = "Segna tutto come letto"
 SHOW_BUTTON = "Mostra il pulsante Leggi tutto"
 SHOW_BUTTON_SUBTITLE = "Un pulsante Leggi tutto sotto il pulsante Messaggi, come quello di Vencord."
 CONFIRM_SETTING = "Chiedi prima di segnare"
