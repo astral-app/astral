@@ -35,7 +35,7 @@ A file under `languages`, named after a language such as `de` or `pt-BR`, holds 
 ```toml title="languages/de.toml"
 ["me.shorter-links"]
 name = "Kürzere Links"
-description = "Entfernt Tracking aus Links vor dem Senden."
+description = "Links ohne Tracking."
 ```
 
 Signing writes the SHA-256 of each file under `[astral.languages]` in `index.toml`. astral downloads only the file for the language it shows, falls back to a related one such as `es-ES` for `es-419`, and uses it only when its digest matches. The marketplace search finds an addon in both languages.
