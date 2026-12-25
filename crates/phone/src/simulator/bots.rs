@@ -92,7 +92,7 @@ impl Simulator {
                     title: menu.placeholder.clone(),
                     options: menu.options.clone(),
                     picked: menu.picked.clone(),
-                    submits: (menu.most != 1).then(|| menu.picked.len() >= menu.least),
+                    submits: (menu.most != 1).then_some(menu.picked.len() >= menu.least),
                     ..Choice::default()
                 },
             });
