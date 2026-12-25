@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::mpsc::Sender;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use serde_json::{Value, json};
@@ -12,6 +11,19 @@ use crate::support::address::Address;
 
 #[cfg(not(target_family = "wasm"))]
 mod native;
+#[cfg(not(target_family = "wasm"))]
+use native::Outbox;
+
+#[cfg(target_family = "wasm")]
+#[derive(Clone)]
+enum Outbox {}
+
+#[cfg(target_family = "wasm")]
+impl Outbox {
+    fn send(&self, _message: Outgoing) -> bool {
+        match *self {}
+    }
+}
 
 pub const MAX_PER_PLUGIN: usize = 4;
 pub const MAX_MESSAGE: usize = 1 << 20;
@@ -25,7 +37,7 @@ pub enum Outgoing {
 struct Open {
     plugin: String,
     url: String,
-    outgoing: Option<Sender<Outgoing>>,
+    outgoing: Option<Outbox>,
 }
 
 /// Opens sockets where astral can't reach the network itself, such as a page's own `WebSocket`.
@@ -155,12 +167,12 @@ fn forget(request: u64) {
 }
 
 #[cfg(not(target_family = "wasm"))]
-fn launch_own(request: u64, url: String, target: Target) -> Result<Sender<Outgoing>, String> {
+fn launch_own(request: u64, url: String, target: Target) -> Result<Outbox, String> {
     native::launch(request, url, target)
 }
 
 #[cfg(target_family = "wasm")]
-fn launch_own(_request: u64, _url: String, _target: Target) -> Result<Sender<Outgoing>, String> {
+fn launch_own(_request: u64, _url: String, _target: Target) -> Result<Outbox, String> {
     Err("astral.net.socket: this page opens no sockets".into())
 }
 
@@ -182,10 +194,10 @@ fn launch(request: u64, plugin: String, url: String, target: Target) -> Result<(
     }
 
     match launch_own(request, url, target) {
-        Ok(sender) => {
+        Ok(outbox) => {
             with_open(|open| {
                 if let Some(socket) = open.get_mut(&request) {
-                    socket.outgoing = Some(sender);
+                    socket.outgoing = Some(outbox);
                 }
             });
 
@@ -202,7 +214,7 @@ fn queue(request: u64, message: Outgoing) -> bool {
     let known = with_open(|open| open.get(&request).map(|socket| socket.outgoing.clone()));
 
     match (known, HOST.get()) {
-        (Some(Some(sender)), _) => sender.send(message).is_ok(),
+        (Some(Some(outbox)), _) => outbox.send(message),
         (Some(None), Some(host)) => {
             (host.send)(request, message);
             true
