@@ -63,7 +63,8 @@ fn a_mentioned_role_pings_those_who_wear_it() {
     let inbox = world.request("GET", "/users/@me/mentions?limit=1", &Value::Null);
     assert_eq!(inbox.body[0]["id"], message["id"]);
 
-    world.guilds.get_mut(SERVER_ID).expect("the server").members[ME]["roles"] = json!([]);
+    let server = world.guilds.get_mut(SERVER_ID).expect("the server");
+    server.members.get_mut(ME).expect("me")["roles"] = json!([]);
     said(&mut world, SOL, &format!("<@&{ROLE}> again"));
     assert_eq!(pings(&world), 1);
 }
