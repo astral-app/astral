@@ -116,6 +116,7 @@ pub fn introduced(released: &[Snapshot], current: &Snapshot) -> BTreeMap<String,
         .into_iter()
         .map(|name| (name, unreleased))
         .collect();
+
     for snapshot in released {
         let floor = earliest_possible(released, snapshot.api);
 
