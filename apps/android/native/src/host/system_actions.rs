@@ -1,3 +1,4 @@
+use astral_core::app::host::CalendarEntry;
 use astral_core::lua::host::haptics::{HapticEvent, waveform};
 use jni::Env;
 use jni::errors::Result;
@@ -17,6 +18,7 @@ const ANDROID_Q: i32 = 29;
 const ACCESSIBILITY_CLICK: i32 = 16;
 const FILE_SCHEME: &str = "file://";
 const DISCORD_CHANNELS: &str = "https://discord.com/channels/";
+const CALENDAR_EVENTS: &str = "content://com.android.calendar/events";
 const DISCORD_SCHEME: &str = "discord://";
 
 pub fn toast(env: &mut Env, context: &JObject, message: &str, long: bool) -> Result<()> {
@@ -516,6 +518,30 @@ pub fn share_text(env: &mut Env, text: &str) -> Result<bool> {
     })?;
 
     Ok(true)
+}
+
+/// Opens the phone's calendar app with a new event filled in.
+pub fn add_to_calendar(env: &mut Env, entry: &CalendarEntry) -> Result<bool> {
+    let Some(activity) = activities::main(env)? else {
+        return Ok(false);
+    };
+
+    let insert = intents::on_data(env, intents::ACTION_INSERT, CALENDAR_EVENTS)?;
+
+    for (key, value) in [
+        ("title", entry.title),
+        ("eventLocation", entry.location),
+        ("description", entry.notes),
+    ] {
+        if !value.is_empty() {
+            intents::put_text(env, &insert, key, value)?;
+        }
+    }
+
+    intents::put_long(env, &insert, "beginTime", entry.starts_ms)?;
+    intents::put_long(env, &insert, "endTime", entry.ends_ms)?;
+
+    Ok(java::attempt(env, |env| intents::start(env, &activity, &insert)).is_some())
 }
 
 fn children<'local>(env: &mut Env<'local>, view: &JObject) -> Result<Vec<JObject<'local>>> {

@@ -256,10 +256,15 @@ astral.discord.stored = |_, key| -> key == "32" and private_channel or nil
 assert(astral.discord.fetch("channel", "32") == nil and #asked == 6)
 asked[6].answer({ ok = true, status = 200, json = { id = "32", recipients = { { id = "9" } } } })
 idle()
+astral.discord.fetch("events", "41", |list| -> do fetched[#fetched + 1] = list[1].name end)
+assert(asked[7].path == "/guilds/41/scheduled-events?with_user_count=true")
+asked[7].answer({ ok = true, status = 200, json = { { id = "42", name = "Movie night" } } })
+assert(fetched[#fetched] == "Movie night" and astral.discord.fetch("events", "41")[1].id == "42")
+idle()
 for id = 100, 260 do
 	astral.discord.fetch("user", tostring(id), hear)
 end
-assert(#asked == 8 and fetched[#fetched] == "busy")
+assert(#asked == 9 and fetched[#fetched] == "busy")
 assert(not pcall(astral.discord.fetch, "role", "1") and not pcall(astral.discord.fetch, "user", "me"))
 astral.discord.raw_message, astral.discord.stored, astral.discord.request = kept.discord.raw_message, kept.discord.stored, kept.discord.request
 astral.ui.refresh = kept.refresh

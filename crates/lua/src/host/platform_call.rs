@@ -64,6 +64,7 @@ pub enum Method {
     PressNode,
     OpenUrl,
     ShareText,
+    AddToCalendar,
     SetAudioRate,
     KeepAwake,
     KeepAlive,
@@ -149,6 +150,7 @@ impl Method {
             Self::PressNode => "pressNode",
             Self::OpenUrl => "openURL",
             Self::ShareText => "shareText",
+            Self::AddToCalendar => "addToCalendar",
             Self::SetAudioRate => "setAudioRate",
             Self::KeepAwake => "keepAwake",
             Self::KeepAlive => "keepAlive",
@@ -389,6 +391,13 @@ pub enum Call<'a> {
     ShareText {
         text: &'a str,
     },
+    AddToCalendar {
+        title: &'a str,
+        starts_ms: i64,
+        ends_ms: i64,
+        location: &'a str,
+        notes: &'a str,
+    },
     SetAudioRate {
         rate: f64,
     },
@@ -512,6 +521,7 @@ impl Call<'_> {
             Self::PressNode { .. } => Method::PressNode,
             Self::OpenUrl { .. } => Method::OpenUrl,
             Self::ShareText { .. } => Method::ShareText,
+            Self::AddToCalendar { .. } => Method::AddToCalendar,
             Self::SetAudioRate { .. } => Method::SetAudioRate,
             Self::KeepAwake { .. } => Method::KeepAwake,
             Self::KeepAlive { .. } => Method::KeepAlive,
@@ -584,6 +594,13 @@ impl Call<'_> {
             | Self::WriteClipboard { text }
             | Self::ShowTooltip { text }
             | Self::ShareText { text } => json!([text]),
+            Self::AddToCalendar {
+                title,
+                starts_ms,
+                ends_ms,
+                location,
+                notes,
+            } => json!([title, starts_ms, ends_ms, location, notes]),
             Self::WriteSecret { name, value } => json!([name, value]),
             Self::ReadSecret { name } | Self::SetAppIcon { name } => json!([name]),
             Self::TriggerHaptic { strength } => json!([strength]),

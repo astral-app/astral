@@ -434,6 +434,14 @@ impl PhoneBridge {
             Request::EditMedia { request, url } => {
                 self.performed(json!({ "kind": "editMedia", "request": request, "url": url }))
             }
+            Request::AddToCalendar { entry } => self.performed(json!({
+                "kind": "calendar",
+                "title": entry.title,
+                "startsAt": entry.starts_ms,
+                "endsAt": entry.ends_ms,
+                "location": entry.location,
+                "notes": entry.notes,
+            })),
             Request::ShareText { text } => {
                 self.performed(json!({ "kind": "share", "text": text }))
             }

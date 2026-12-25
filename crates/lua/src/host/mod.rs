@@ -1,3 +1,4 @@
+mod accounts;
 pub mod activity;
 pub mod ai;
 pub mod api;
@@ -758,6 +759,7 @@ pub struct Host {
     pub displayed_texts: BTreeMap<u64, (String, String, String)>,
     pub menu_channel: u64,
     pub menu_message: u64,
+    pub menu_media: Vec<String>,
     pub popover_title: String,
     pub popover_channel: String,
     pub popover_guild: String,

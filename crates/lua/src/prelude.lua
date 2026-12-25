@@ -945,7 +945,14 @@ local FETCH_KINDS = {
 		read = fetched_record,
 	},
 }
+FETCH_KINDS.events = {
+	ids = |id| -> { id },
+	stored = || -> nil,
+	path = |id| -> $"/guilds/{id}/scheduled-events?with_user_count=true",
+	read = |response| -> type(response.json) == "table" and response.json or nil,
+}
 FETCH_KINDS.message.count, FETCH_KINDS.user.count, FETCH_KINDS.channel.count = 2, 1, 1
+FETCH_KINDS.events.count = 1
 
 local fn fetch_ids(kind, target)
 	local ids = kind.ids(target)
@@ -1036,7 +1043,7 @@ local fn build_fetch()
 	return fn(kind, target, callback, options)
 		local reads = FETCH_KINDS[kind]
 		if not reads then
-			error("astral.discord.fetch: kind is message, user or channel", 2)
+			error("astral.discord.fetch: kind is message, user, channel or events", 2)
 		end
 		local ids = fetch_ids(reads, target)
 		if not ids then
@@ -1932,18 +1939,22 @@ local fn lists_menu(menus, kind)
 	if menus == nil then
 		return kind != "message"
 	end
-	for _, wanted in ipairs(menus) do
-		if wanted == kind then
-			return true
-		end
-	end
-	return false
+	return menus:contains(kind)
+end
+
+local fn joins_message_menus(menus)
+	return menus != nil and (menus:contains("message") or menus:contains("media"))
+end
+
+local fn joins_other_menus(menus)
+	return menus == nil or menus:findindex(|kind| -> kind != "message" and kind != "media") != nil
 end
 
 fn astral.ui.menu_action(label, callback, options)
 	local menus = options?.menus
 	local fn shown(menu)
-		if not lists_menu(menus, menu.kind) then
+		local listed = lists_menu(menus, menu.kind) or menu.media != nil and lists_menu(menus, "media")
+		if not listed then
 			return false
 		end
 		if options?.when then
@@ -1952,7 +1963,7 @@ fn astral.ui.menu_action(label, callback, options)
 		return true
 	end
 	local handles = {}
-	if menus == nil or #menus > 1 or menus[1] != "message" then
+	if joins_other_menus(menus) then
 		handles[1] = native.menu_action(label, |menu| -> callback(wrap_node(menu)), {
 			icon = options?.icon,
 			danger = options?.danger,
@@ -1960,7 +1971,7 @@ fn astral.ui.menu_action(label, callback, options)
 			when = (menus != nil or options?.when != nil) and |menu| -> shown(wrap_node(menu)) or nil,
 		})
 	end
-	if lists_menu(menus, "message") then
+	if joins_message_menus(menus) then
 		handles[#handles + 1] = native.message_action(label, |node| -> callback(message_menu(node)), {
 			icon = options?.icon,
 			danger = options?.danger,

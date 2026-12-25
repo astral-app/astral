@@ -2,6 +2,16 @@ use std::sync::{Arc, RwLock};
 
 use serde_json::Value;
 
+/// Something to put in the phone's calendar, with times in milliseconds since 1970.
+#[derive(Clone, Copy, Debug)]
+pub struct CalendarEntry<'a> {
+    pub title: &'a str,
+    pub starts_ms: i64,
+    pub ends_ms: i64,
+    pub location: &'a str,
+    pub notes: &'a str,
+}
+
 #[derive(Debug)]
 pub enum Request<'a> {
     ShowAlert {
@@ -209,6 +219,9 @@ pub enum Request<'a> {
     },
     ShareText {
         text: &'a str,
+    },
+    AddToCalendar {
+        entry: CalendarEntry<'a>,
     },
     MeasureText {
         text: &'a str,

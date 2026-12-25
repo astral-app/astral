@@ -21,7 +21,7 @@ const areas: [string, string[]][] = [
 	],
 	['Composer', ['ui.composer', 'commands']],
 	['Media', ['media.save', 'media.picker', 'media.offer', 'ui.images', 'files.read', 'audio']],
-	['People', ['discord.users', 'discord.members', 'discord.relationships']],
+	['People', ['discord.users', 'discord.members', 'discord.relationships', 'discord.accounts']],
 	['Servers', ['discord.guilds', 'discord.permissions']],
 	['Web', ['network', 'web.inject', 'ui.web_auth']],
 	['Alerts', ['ui.notifications', 'background']],

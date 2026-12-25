@@ -74,6 +74,7 @@ impl Capability {
             | Self::DiscordMembers
             | Self::DiscordUsers
             | Self::DiscordRelationships
+            | Self::DiscordAccounts
             | Self::DiscordSettings
             | Self::DiscordVoice => Marks::ACCOUNT,
             _ => Marks::NONE,
@@ -164,6 +165,7 @@ capabilities! {
     UiMessageActions = "ui.message_actions", "ASTRAL_PERMISSION_UI_MESSAGE_ACTIONS", "res://ic_mana_chat";
     UiWebAuth = "ui.web_auth", "ASTRAL_PERMISSION_UI_WEB_AUTH", "res://ic_mana_link";
     DiscordUsers = "discord.users", "ASTRAL_PERMISSION_DISCORD_USERS", "res://ic_mana_user";
+    DiscordAccounts = "discord.accounts", "ASTRAL_PERMISSION_DISCORD_ACCOUNTS", "res://ic_mana_group";
     DiscordSettings = "discord.settings", "ASTRAL_PERMISSION_DISCORD_SETTINGS", "res://ic_mana_paint_palette";
     WebInject = "web.inject", "ASTRAL_PERMISSION_WEB_INJECT", "res://ic_mana_window_launch";
     DiscordRelationships = "discord.relationships", "ASTRAL_PERMISSION_DISCORD_RELATIONSHIPS", "res://ic_mana_friends";
