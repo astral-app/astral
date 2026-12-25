@@ -35,7 +35,12 @@ pub fn ask_to(spec: &Value, accepted: impl FnOnce() + Send + 'static) {
 }
 
 pub fn any_open() -> bool {
-    !open().is_empty()
+    newest().is_some()
+}
+
+/// The number of the question that was asked last and still waits for an answer.
+pub fn newest() -> Option<u64> {
+    open().keys().next().copied()
 }
 
 /// Hands an answer to the question it belongs to, and says whether there was one.

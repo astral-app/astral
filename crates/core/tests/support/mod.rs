@@ -370,11 +370,6 @@ impl Bridge for AskingBridge {
 }
 
 impl AskingBridge {
-    pub fn latest(&self) -> Option<u64> {
-        let shown = self.shown.lock().expect("shown");
-        shown.last().map(|(request, _)| *request)
-    }
-
     pub fn asked(&self, title: &str) -> Option<u64> {
         let shown = self.shown.lock().expect("shown");
         shown

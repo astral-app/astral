@@ -4242,11 +4242,8 @@ fn shortcuts_open_the_search() {
 }
 
 fn run_a_dormant_command_from_search(work: &Path) {
-    use astral_core::app::{complete_confirm, host};
+    use astral_core::app::{complete_confirm, questions};
     use astral_core::settings::pages::commands::start;
-
-    let bridge = Arc::new(support::AskingBridge::default());
-    host::set_bridge(bridge.clone());
 
     let root = work.join("search-command-host");
     plugin(
@@ -4278,14 +4275,13 @@ fn run_a_dormant_command_from_search(work: &Path) {
 
     let run = |accepted: bool| {
         eval("astral.roller", "astral.state.sides = nil");
-        let before = bridge.latest();
         start("roll", 100_000_000_000_000_003);
         wait_for("the command", || {
             eval("astral.roller", "return astral.state.sides") == "7"
         });
-        wait_for("the question", || bridge.latest() != before);
+        wait_for("the question", || questions::newest().is_some());
         assert!(support::recorded(&sent).is_empty());
-        complete_confirm(bridge.latest().expect("the question"), accepted);
+        complete_confirm(questions::newest().expect("the question"), accepted);
     };
 
     shortcuts_open_the_search();
