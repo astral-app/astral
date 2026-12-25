@@ -670,6 +670,40 @@ fn a_mention_notifies_only_while_discord_is_away() {
 }
 
 #[test]
+fn a_message_built_from_parts_is_drawn_and_several_choices_are_sent_together() {
+    let mut run = start(None, "usual");
+    run.write("/layout");
+    run.tap("send");
+    run.wait("the parts", |run| {
+        run.shows("What people shared this week.")
+    });
+    assert!(run.shows("studio-notes.txt"));
+    let built = sent_by_helper(&run);
+    run.tap(&format!("message.media:{built}:1"));
+    assert_eq!(run.frame().route, "viewer");
+    assert!(run.shows("viewer-content-2"));
+    run.tap("viewer-close");
+    run.tap(&format!("message.component:{built}:useful"));
+    run.wait("the thanks", |run| run.shows("Only you can see this"));
+
+    run.write("/pick");
+    run.tap("send");
+    run.wait("the menus", |run| run.shows("Pick a person or a role"));
+    let menus = sent_by_helper(&run);
+    run.tap(&format!("message.component:{menus}:toppings"));
+
+    for option in ["cheese", "pineapple", "bot.form.submit"] {
+        let finger = [run.named("launch-pad-frame"), run.named(option)];
+        assert!(run.simulator.touch(&finger, Touch::Tap), "{option}");
+        run.tick();
+    }
+
+    run.wait("the choice", |run| {
+        run.shows("You picked cheese, pineapple.")
+    });
+}
+
+#[test]
 fn a_slow_bot_is_shown_thinking() {
     let mut run = start(None, "usual");
     run.write("/ping");

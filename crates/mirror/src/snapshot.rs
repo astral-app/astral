@@ -224,6 +224,7 @@ pub struct Button {
     pub label: String,
     pub style: u8,
     pub url: Option<String>,
+    pub icon: String,
     pub disabled: bool,
 }
 
@@ -231,8 +232,13 @@ pub struct Button {
 #[serde(default)]
 pub struct BotMenu {
     pub id: String,
+    pub kind: u64,
     pub placeholder: String,
     pub options: Vec<ChoiceOption>,
+    pub picked: Vec<String>,
+    pub least: usize,
+    pub most: usize,
+    pub disabled: bool,
 }
 
 /// One row of what a bot lets people press.
@@ -241,6 +247,94 @@ pub struct BotMenu {
 pub struct ControlRow {
     pub buttons: Vec<Button>,
     pub menu: Option<BotMenu>,
+}
+
+/// A picture or video in one of a bot's galleries.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct MediaItem {
+    pub picture: Picture,
+    pub is_video: bool,
+}
+
+/// What a section shows next to its words.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Beside {
+    Button(Button),
+    Picture(Picture),
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct BotSection {
+    pub texts: Vec<String>,
+    pub beside: Option<Beside>,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Divider {
+    pub is_drawn: bool,
+    pub is_large: bool,
+}
+
+/// A box a bot put other parts in.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct BotContainer {
+    pub color: Option<String>,
+    pub is_spoiler: bool,
+    pub parts: Vec<BotPart>,
+}
+
+/// One of the parts a bot builds a message from.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum BotPart {
+    Controls(ControlRow),
+    Words(String),
+    Section(BotSection),
+    Pictures(Vec<MediaItem>),
+    File(File),
+    Divider(Divider),
+    Container(BotContainer),
+}
+
+impl BotPart {
+    fn rows(&self) -> Vec<ControlRow> {
+        match self {
+            BotPart::Controls(row) => vec![row.clone()],
+            BotPart::Section(BotSection {
+                beside: Some(Beside::Button(button)),
+                ..
+            }) => vec![ControlRow {
+                buttons: vec![button.clone()],
+                menu: None,
+            }],
+            BotPart::Container(container) => {
+                container.parts.iter().flat_map(BotPart::rows).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn pictures(&self) -> Vec<MediaItem> {
+        match self {
+            BotPart::Section(BotSection {
+                beside: Some(Beside::Picture(picture)),
+                ..
+            }) => vec![MediaItem {
+                picture: picture.clone(),
+                is_video: false,
+            }],
+            BotPart::Pictures(items) => items.clone(),
+            BotPart::Container(container) => {
+                container.parts.iter().flat_map(BotPart::pictures).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// The command a bot answered.
@@ -297,7 +391,7 @@ pub struct Message {
     pub thinking: bool,
     pub whispered: bool,
     pub used: Option<Used>,
-    pub controls: Vec<ControlRow>,
+    pub parts: Vec<BotPart>,
     pub author: String,
     pub edited: bool,
     pub joined: bool,
@@ -363,6 +457,22 @@ impl Embed {
 }
 
 impl Message {
+    /// Every row of buttons and menus of the message, those inside boxes too.
+    pub fn controls(&self) -> Vec<ControlRow> {
+        self.parts.iter().flat_map(BotPart::rows).collect()
+    }
+
+    /// How many pictures come before those in the parts of the message.
+    pub fn first_part_picture(&self) -> usize {
+        let carded = self.embeds.iter().map(|embed| embed.opened().len());
+
+        self.images.len() + self.videos.len() + carded.sum::<usize>()
+    }
+
+    pub fn part_pictures(&self) -> Vec<MediaItem> {
+        self.parts.iter().flat_map(BotPart::pictures).collect()
+    }
+
     pub fn quoted(&self) -> Reply {
         Reply {
             of: self.id.clone(),
@@ -380,6 +490,7 @@ impl Message {
             || !self.files.is_empty()
             || self.voice.is_some()
             || !self.embeds.is_empty()
+            || !self.parts.is_empty()
     }
 
     pub fn is_only_media(&self) -> bool {
@@ -400,7 +511,6 @@ impl Message {
             && self.content.is_empty()
             && !self.has_media()
             && !self.thinking
-            && self.controls.is_empty()
             && self.stickers.is_empty()
     }
 }
@@ -558,6 +668,8 @@ pub struct Choice {
     pub detail: String,
     pub options: Vec<ChoiceOption>,
     pub chosen: String,
+    pub picked: Vec<String>,
+    pub submits: Option<bool>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -566,6 +678,7 @@ pub struct ChoiceOption {
     pub id: String,
     pub name: String,
     pub icon: String,
+    pub detail: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
