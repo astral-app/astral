@@ -101,3 +101,19 @@ fn reads_namespaces_functions_classes_enums_and_aliases() {
     assert_eq!(mode.variants[0].value, "\"fast\"");
     assert_eq!(mode.variants[0].doc, "skips the check");
 }
+
+#[test]
+fn a_function_without_a_table_belongs_to_the_globals() {
+    let library = parse_library(
+        "---Reads a number.\n---@param value any\n---@return number|nil\nfunction tonumber(value) end\n",
+        "pluto.lua",
+    );
+
+    let [globals] = library.namespaces.as_slice() else {
+        panic!("one namespace");
+    };
+
+    assert_eq!(globals.name, "_G");
+    assert_eq!(globals.functions[0].name, "tonumber");
+    assert_eq!(globals.functions[0].doc, "Reads a number.");
+}
