@@ -30,4 +30,8 @@ assert(out[3].text == " and " and out[4].text == "/rp roleplay" and out[5].text 
 assert(transform({ { text = "nothing here" } }) == nil)
 values.explain = false
 assert(transform({ { text = "hi /srs" } })[2].text == "/srs")
+local styled = transform({ { text = "sure /j then", strike = true, underline = true, scale = 1.5, advance = 90 } })
+for _, piece in ipairs(styled) do
+	assert(piece.strike and piece.underline and piece.scale == 1.5 and piece.advance == nil, "every piece keeps its style")
+end
 print("tone-indicators ok")

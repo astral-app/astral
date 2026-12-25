@@ -117,19 +117,25 @@ local fn colors_in(text)
 	return found
 end
 
+local NOT_COPIED = { text = true, advance = true }
+
 local fn piece(span, text)
-	return { text = text, color = span.color, weight = span.weight, link = span.link, font = span.font }
+	local copy = { text = text }
+	for field, value in span do
+		if not NOT_COPIED[field] then
+			copy[field] = value
+		end
+	end
+	return copy
 end
 
 local fn pill(span, text, color)
-	return {
-		text = text,
-		color = OPAQUE | color,
-		bg = PILL_ALPHA | color,
-		bg_radius = PILL_RADIUS,
-		weight = PILL_WEIGHT,
-		link = span.link,
-	}
+	local shaded = piece(span, text)
+	shaded.color = OPAQUE | color
+	shaded.bg = PILL_ALPHA | color
+	shaded.bg_radius = PILL_RADIUS
+	shaded.weight = PILL_WEIGHT
+	return shaded
 end
 
 local fn split_span(span, out)

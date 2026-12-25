@@ -20,4 +20,8 @@ assert(transform({ { text = "issue #123 and #fff" } })[2].text == "#fff")
 assert(transform({ { text = "rgba(0 0 0 / 50%)" } })[1].color == 0xFF000000)
 assert(transform({ { text = "nothing here, #12 or #12345 or a#abcdef" } }) == nil)
 assert(transform({ { text = "#5865F2", font = "monospace" } }) == nil)
+local styled = transform({ { text = "was #5865F2 before", strike = true, underline = true, scale = 1.5, bold = true, advance = 90 } })
+for _, piece in ipairs(styled) do
+	assert(piece.strike and piece.underline and piece.scale == 1.5 and piece.bold and piece.advance == nil, "every piece keeps its style")
+end
 print("message-colors ok")

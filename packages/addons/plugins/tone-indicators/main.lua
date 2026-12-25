@@ -77,9 +77,23 @@ local fn meaning_of(tag, custom)
 	return custom[key] or TONES[key]
 end
 
+local NOT_COPIED = { text = true, advance = true }
+
+local fn piece(span, text)
+	local copy = { text = text }
+	for field, value in span do
+		if not NOT_COPIED[field] then
+			copy[field] = value
+		end
+	end
+	return copy
+end
+
 local fn pill(tag, meaning, base)
-	local text = astral.settings.get("explain", true) and ($"{tag} {meaning:lower()}") or tag
-	return { text = text, bg = PILL, bg_radius = 4, color = base.color, weight = 600, link = base.link }
+	local shaded = piece(base, astral.settings.get("explain", true) and ($"{tag} {meaning:lower()}") or tag)
+	shaded.bg, shaded.bg_radius = PILL, 4
+	shaded.weight = 600
+	return shaded
 end
 
 local fn split_span(span, custom, out)
@@ -98,8 +112,7 @@ local fn split_span(span, custom, out)
 		local meaning = #tag <= 6 and (after == "" or after:match("[%s%.,!%?;:%)%]]")) and meaning_of(tag, custom)
 		if meaning then
 			if start > emitted then
-				out[#out + 1] =
-					{ text = text:sub(emitted, start - 1), color = span.color, weight = span.weight, link = span.link }
+				out[#out + 1] = piece(span, text:sub(emitted, start - 1))
 			end
 			out[#out + 1] = pill($"/{tag}", meaning, span)
 			changed = true
@@ -112,7 +125,7 @@ local fn split_span(span, custom, out)
 		return false
 	end
 	if emitted <= #text then
-		out[#out + 1] = { text = text:sub(emitted), color = span.color, weight = span.weight, link = span.link }
+		out[#out + 1] = piece(span, text:sub(emitted))
 	end
 	return true
 end
