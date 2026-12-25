@@ -37,6 +37,7 @@ mod message_lists;
 mod message_originals;
 mod message_preview;
 pub mod motion;
+pub mod native_rules;
 pub mod nodes;
 pub mod older;
 pub mod outgoing;
@@ -2692,7 +2693,7 @@ pub fn plugins_json() -> Value {
             .map(|(name, id)| json!({"name": name, "id": id}))
             .collect();
         list.push(json!({
-            "permissions": plugin.package.permissions.iter().filter_map(|permission| Capability::parse(permission)).map(|capability| capability.value()).collect::<Vec<_>>(),
+            "permissions": plugin.package.permissions.iter().filter(|permission| crate::plugins::capability::is_known(permission)).collect::<Vec<_>>(),
             "revokedPermissions": revoked_permissions(plugin.identifier()),
             "undecidedPermissions": permission_prompt::undecided_names(plugin),
             "id": plugin.identifier(),

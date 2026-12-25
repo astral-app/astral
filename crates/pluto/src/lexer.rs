@@ -242,12 +242,17 @@ impl Token {
         (FIRST_NON_COMPAT..END_NON_COMPAT).contains(&self.token)
     }
 
+    pub fn is_template_brace(&self) -> bool {
+        self.sem == TEMPLATE_BRACE
+    }
+
     pub fn is_overridable(&self) -> bool {
         self.token == TK_PARENT || self.token == TK_PPARENT
     }
 }
 
 const EOZ: i32 = -1;
+const TEMPLATE_BRACE: Sem = Sem::Int(1);
 
 pub struct Lexed {
     pub tokens: Vec<Token>,
@@ -694,6 +699,7 @@ impl<'a> Lexer<'a> {
 
         let bracket = Token {
             token: b'(' as i32,
+            sem: TEMPLATE_BRACE,
             ..opening
         };
 
@@ -716,8 +722,8 @@ impl<'a> Lexer<'a> {
 
         conversion.extend([bracket, bracket]);
         self.tokens.splice(start..start, conversion);
-        self.push(b')' as i32, Sem::Int(0));
-        self.push(b')' as i32, Sem::Int(0));
+        self.push(b')' as i32, TEMPLATE_BRACE);
+        self.push(b')' as i32, TEMPLATE_BRACE);
         self.buffer.clear();
         Ok(())
     }

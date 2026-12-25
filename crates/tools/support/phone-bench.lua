@@ -52,6 +52,10 @@ function phone.channel()
 	return bench.facts().channel
 end
 
+function phone.channels()
+	return bench.facts().channels
+end
+
 function phone.me()
 	return bench.facts().me
 end

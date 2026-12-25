@@ -2,7 +2,9 @@ use core::ffi::{CStr, c_char};
 use std::time::Duration;
 
 use astral_core::lua::host::{events, hooks, nodes};
-use astral_core::wire::abi::{AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_AUTHOR};
+use astral_core::wire::abi::{
+    AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_AUTHOR,
+};
 use astral_core::wire::insert::{AstralInsertNode, INSERT_CAPACITY};
 use astral_core::wire::message_menu::AstralMenuEntry;
 

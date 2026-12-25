@@ -2389,7 +2389,10 @@ fn internal_plugins_stay_on(work: &Path) {
     plugin(
         &root,
         "clipper",
-        &manifest("astral.clipper", &["phoenix.Clipboard", "phoenix.StoreKit"]),
+        &manifest(
+            "astral.clipper",
+            &["phoenix.Clipboard", "phoenix.StoreKit", "ui.clipboard"],
+        ),
         "return true",
     );
     support::start_host_with(&root, developer_settings(&root), None, true);
@@ -2447,7 +2450,7 @@ fn internal_plugins_stay_on(work: &Path) {
             "astral.clipper",
             "return select(2, pcall(astral.phoenix.call, 'StoreKit', 'products'))"
         )
-        .contains("needs 'phoenix.StoreKit'")
+        .contains("is withheld")
     );
     assert!(
         eval(
@@ -3373,6 +3376,145 @@ fn signing_in_to_an_app_asks_first(work: &Path) {
         );
     }
 
+    stop_host();
+}
+
+static NATIVE_FRAMES: std::sync::Mutex<Vec<Vec<u8>>> = std::sync::Mutex::new(Vec::new());
+
+unsafe fn keep_native_frame(bytes: *const u8, length: usize) -> core::ffi::c_int {
+    NATIVE_FRAMES
+        .lock()
+        .unwrap()
+        .push(unsafe { core::slice::from_raw_parts(bytes, length) }.to_vec());
+
+    1
+}
+
+fn native_calls_follow_the_same_rules(work: &Path) {
+    use astral_core::lua::host::sheet_event;
+    use astral_core::wire::{host_names, host_send};
+
+    let root = work.join("native-rules-host");
+    let id = "astral.native-rules";
+    let limits = "network_hosts = ['listed.example']\n";
+    let declared = manifest(
+        id,
+        &[
+            "phoenix.Networking",
+            "phoenix.Storage",
+            "phoenix.Contacts",
+            "phoenix.Browser",
+            "phoenix.Voice",
+            "phoenix.Clipboard",
+            "network",
+            "microphone",
+        ],
+    );
+    plugin(
+        &root,
+        "native-rules",
+        &format!("{declared}{limits}"),
+        "return true",
+    );
+
+    let (sheets, _) = asking_host(&root);
+    host_names::install(
+        [
+            ("Networking", 1),
+            ("Networking.request", 2),
+            ("Storage", 3),
+            ("Storage.get", 4),
+            ("Contacts", 5),
+            ("Contacts.read", 6),
+            ("Browser", 7),
+            ("Browser.open", 8),
+            ("Voice", 9),
+            ("Voice.recordStart", 10),
+            ("Clipboard", 11),
+            ("Clipboard.getString", 12),
+            ("url", 13),
+        ]
+        .map(|(name, number)| (name.to_owned(), number)),
+    );
+    host_send::astral_host_calls_set_invoker(Some(keep_native_frame));
+    NATIVE_FRAMES.lock().unwrap().clear();
+
+    let refusal = |call: &str| {
+        eval(
+            id,
+            &format!("return tostring(select(2, pcall(astral.phoenix.call, {call})))"),
+        )
+    };
+
+    let frames = || NATIVE_FRAMES.lock().unwrap().len();
+
+    for method in [
+        "'Networking', 'request'",
+        "'Storage', 'get'",
+        "'Contacts', 'read'",
+    ] {
+        assert!(refusal(method).contains("is withheld"), "{method}");
+    }
+
+    for (call, reason) in [
+        (
+            "'Browser', 'open', { url = 'https://other.example/' }",
+            "other.example is not listed in network_hosts",
+        ),
+        (
+            "'Browser', 'open', { url = 'file:///var/mobile/x' }",
+            "cannot name a file",
+        ),
+        ("'Clipboard', 'getString'", "'ui.clipboard' is not declared"),
+    ] {
+        assert!(refusal(call).contains(reason), "{call}");
+    }
+
+    assert_eq!(
+        eval(
+            id,
+            "local names = {} for name in pairs(astral.phoenix.methods('.')) do table.insert(names, name) end table.sort(names) return table.concat(names, ' ')"
+        ),
+        "Browser.open Clipboard.getString Voice.recordStart"
+    );
+    assert!(sheets.lock().unwrap().is_empty());
+    assert_eq!(
+        refusal("'Browser', 'open', { url = 'https://listed.example/' }"),
+        "true"
+    );
+    assert_eq!(refusal("'Voice', 'recordStart'"), "true");
+    eventually("one question covers both calls", || {
+        sheets.lock().unwrap().len() == 1
+    });
+    assert_eq!(frames(), 0);
+    sheet_event(shown(&sheets), "permission.once", "", false);
+    eventually("both calls go out", || frames() == 2);
+
+    astral_core::lua::host::set_permission_revoked(id, "phoenix.Browser", true);
+    assert!(
+        refusal("'Browser', 'open', { url = 'https://listed.example/' }").contains("is turned off")
+    );
+    let listed = lua_host::plugins_json();
+    let shown_permissions = listed
+        .as_array()
+        .and_then(|plugins| plugins.iter().find(|plugin| plugin["id"] == id))
+        .map(|plugin| plugin["permissions"].to_string())
+        .unwrap_or_default();
+    assert!(shown_permissions.contains("phoenix.Browser"));
+    assert_eq!(frames(), 2);
+    stop_host();
+
+    let (sheets, _) = asking_host(&root);
+    assert_eq!(refusal("'Voice', 'recordStart'"), "true");
+    eventually("asks again after a restart", || {
+        sheets.lock().unwrap().len() == 1
+    });
+    sheet_event(shown(&sheets), "permission.deny", "", false);
+    eventually("a refused call never goes out", || {
+        refusal("'Voice', 'recordStart'").contains("'microphone' is turned off")
+    });
+    assert_eq!(frames(), 2);
+    host_send::astral_host_calls_set_invoker(None);
     stop_host();
 }
 
@@ -7932,6 +8074,7 @@ fn lua_host_scenarios() {
     selectors_describe_what_is_near(&work);
     refreshing_one_user_draws_only_their_rows(&work);
     sensitive_permissions_ask_on_first_use(&work);
+    native_calls_follow_the_same_rules(&work);
     signing_in_to_an_app_asks_first(&work);
     a_start_that_needs_a_permission_waits_for_the_answer(&work);
     one_answer_can_allow_every_plugin(&work);

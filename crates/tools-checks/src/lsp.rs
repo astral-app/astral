@@ -1,9 +1,11 @@
 use std::io::BufReader;
 
 use astral_core::lua::api::Mode;
+use astral_core::lua::compiler::editor_warnings;
 use astral_core::lua::sandbox::Sandbox;
 use astral_lint::lint::{ApiEntries, Problem, Severity};
 
+use astral_lsp::Server;
 pub use astral_lsp::{ApiEntry, api_entries, completions, path_before, sdk_source};
 
 const CHUNK: &[u8] = b"main.lua";
@@ -30,16 +32,12 @@ fn serve(version: &'static str, commands: Option<astral_lsp::Commands>) -> Resul
     let mut input = BufReader::new(std::io::stdin().lock());
     let mut output = std::io::stdout().lock();
 
-    match commands {
-        Some(commands) => astral_lsp::serve_with_commands(
-            compile_error,
-            commands,
-            version,
-            &mut input,
-            &mut output,
-        ),
-        None => astral_lsp::serve(compile_error, version, &mut input, &mut output),
-    }
+    let server = Server::new(compile_error, version).with_warnings(editor_warnings);
+    let server = match commands {
+        Some(commands) => server.with_commands(commands),
+        None => server,
+    };
+    astral_lsp::serve(server, &mut input, &mut output);
 
     Ok(())
 }
@@ -52,9 +50,11 @@ fn file_problems(files: &[String]) -> Result<Vec<(String, Problem)>, String> {
         let path = astral_tools_build::repo::path(&[file.as_str()]);
         let text = std::fs::read_to_string(&path)
             .map_err(|error| format!("Failed to read {file}: {error}"))?;
+        let warnings = editor_warnings(&text, file.contains("/tests/"));
         found.extend(
             diagnostics(&text, &entries)
                 .into_iter()
+                .chain(astral_lsp::warnings::problems(&text, &warnings))
                 .map(|problem| (file.clone(), problem)),
         );
     }

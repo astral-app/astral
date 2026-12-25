@@ -156,13 +156,19 @@ fn lint(request: LintRequest) -> Vec<Problem> {
         .map(|(value, member)| EnumLiteral { value, member })
         .collect();
 
-    astral_lint::lint::lint(&LintInput {
+    let mut problems = astral_lint::lint::lint(&LintInput {
         source: &request.source,
         entries: entries.as_ref(),
         literals: &literals,
         warnings: &request.warnings,
         error: request.error.as_deref(),
-    })
+    });
+    problems.extend(astral_lsp::warnings::problems(
+        &request.source,
+        &astral_lua::compiler::editor_warnings(&request.source, false),
+    ));
+    problems.sort_by_key(|problem| (problem.line, problem.severity));
+    problems
 }
 
 #[derive(Deserialize)]
