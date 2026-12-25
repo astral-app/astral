@@ -10,6 +10,10 @@ mod discord_strings;
 mod gateway_watchdog;
 mod glass;
 mod history_pages;
+
+#[cfg(feature = "graphics")]
+mod home_icon;
+
 mod hook_points;
 mod http3;
 mod install_progress;
@@ -21,6 +25,7 @@ mod sideloader_links;
 mod signer_news;
 mod startup_timings;
 mod support;
+mod text_order;
 
 mod addon_archive;
 mod addon_guards;

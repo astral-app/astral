@@ -40,7 +40,10 @@ local fn refresh_rules()
 	end
 	if words != cached_keywords then
 		cached_keywords = words
-		keywords = lines(words, 64, 128)
+		keywords = {}
+		for index, keyword in ipairs(lines(words, 64, 128)) do
+			keywords[index] = astral.i18n.fold(keyword)
+		end
 	end
 end
 
@@ -52,9 +55,9 @@ local fn hidden_user(id)
 end
 
 local fn hides_content(content)
-	local normalized = content:lower()
+	local normalized = astral.i18n.fold(content)
 	for _, keyword in ipairs(keywords) do
-		if normalized:find(keyword:lower(), 1, true) then
+		if normalized:find(keyword, 1, true) then
 			return true
 		end
 	end

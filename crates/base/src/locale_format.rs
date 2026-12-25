@@ -64,7 +64,7 @@ impl From<DayClock> for HourCycle {
     }
 }
 
-fn locale(tag: &str) -> Locale {
+pub(crate) fn locale(tag: &str) -> Locale {
     Locale::try_from_str(&tag.replace('_', "-")).unwrap_or(icu_locale_core::locale!("en"))
 }
 

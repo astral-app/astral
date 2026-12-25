@@ -49,6 +49,7 @@
 "astral.background.push_registered" = "background"
 "astral.background.release" = "background"
 "astral.camera.capture" = "camera"
+"astral.client.add_home_icon" = "internal"
 "astral.client.app_icons" = "internal"
 "astral.client.clear_network" = "internal"
 "astral.client.network_recording" = "internal"

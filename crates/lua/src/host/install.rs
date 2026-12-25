@@ -196,6 +196,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(lua, plugin, "discord", ui::translate_discord);
     function(lua, plugin, "number", ui::format_number);
     function(lua, plugin, "date", ui::format_date);
+    function(lua, plugin, "fold", ui::fold_text);
+    function(lua, plugin, "compare", ui::compare_text);
     lua.push_str(&identity.locale);
     lua.set_field(-2, "locale");
     push_languages(lua, &identity.languages);
@@ -560,6 +562,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "client",
         &[
+            ("add_home_icon", client::add_home_icon),
             ("app_icons", client::app_icons),
             ("set_app_icon", client::set_app_icon),
             ("set_cutout", client::set_cutout),
