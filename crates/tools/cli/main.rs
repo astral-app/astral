@@ -144,7 +144,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "feed app-sources --template <app-repo.toml> --site <directory> --date <ISO date> [--ipa <astral.ipa> --slim <astral-slim.ipa> --url <release download folder> [--description <text>]]",
         feed::run,
     ),
-    ("format", "format", lint::format),
+    (
+        "format",
+        "format [<addon folder or Lua file>...] (space, wrap and indent these; without any, format the repository)",
+        lint::format,
+    ),
     (
         "oxc-config",
         "oxc-config (write .oxlintrc.json and .oxfmtrc.json from oxc.toml)",

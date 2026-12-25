@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::consts::constants;
 use crate::enums::{EnumLiteral, literal_findings};
-use crate::format::format;
+use crate::format::indented;
 use crate::keywords::{is_word_byte, long_keywords};
 use crate::mask::code_mask;
 use crate::signatures::{Param, Signature};
@@ -545,7 +545,7 @@ fn literal_problems(source: &str, literals: &[EnumLiteral]) -> Vec<Problem> {
 }
 
 fn format_problems(source: &str) -> Vec<Problem> {
-    let formatted = format(source);
+    let formatted = indented(source);
     let expected: Vec<&str> = formatted.split('\n').collect();
     let mut problems = Vec::new();
 

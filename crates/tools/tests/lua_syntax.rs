@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use astral_lint::format::format;
+use astral_lint::format::indented;
 use astral_lint::syntax::lexer::{Kind, tokenize};
 use astral_lint::syntax::tree::{Block, Statement};
 use astral_lint::syntax::{parse, print};
@@ -88,7 +88,7 @@ fn strip(value: &mut serde_json::Value) {
 }
 
 #[test]
-fn every_plugin_reprints_from_its_spans_exactly_as_the_formatter_would() {
+fn every_plugin_reprints_from_its_spans_with_only_its_indentation_put_right() {
     let mut failures = Vec::new();
 
     for path in plugin_sources() {
@@ -102,7 +102,7 @@ fn every_plugin_reprints_from_its_spans_exactly_as_the_formatter_would() {
             }
         };
 
-        if print(&block, Some(&source)) != format(&source) {
+        if print(&block, Some(&source)) != indented(&source) {
             failures.push(format!("{}: span reprint differs", path.display()));
         }
     }

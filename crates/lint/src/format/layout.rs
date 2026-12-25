@@ -1,6 +1,8 @@
-use crate::keywords::{fix, is_word_byte};
+use std::collections::HashSet;
+
+use crate::keywords::is_word_byte;
 use crate::mask::{code_mask, masked};
-use crate::syntax::concrete::parse;
+use crate::syntax::concrete::{self, TokenKind, errors, parse};
 
 const OPENERS: [&str; 7] = ["fn", "function", "do", "then", "repeat", "class", "begin"];
 const CLOSERS: [&str; 2] = ["end", "until"];
@@ -8,6 +10,7 @@ const LEADING_OPERATORS: [&str; 6] = ["..", "==", "~=", "!=", "<<", ">>"];
 const LEADING_SYMBOLS: &str = "+-*/%^<>|&";
 const TRAILING_SYMBOLS: &str = "+-*/%^<>";
 const TRAILING_WORDS: [&str; 3] = ["and", "or", "not"];
+const CASES: [&str; 2] = ["case_clause", "default_clause"];
 const LONGEST_PATTERN: usize = 50;
 const STATEMENT_HEADS: [&str; 3] = ["if", "elseif", "while"];
 
@@ -397,37 +400,109 @@ fn kept_continuation(line: &str, computed: usize) -> usize {
     }
 }
 
-fn collapse_blank_lines(text: &str) -> String {
-    let mut output = String::with_capacity(text.len());
-    let mut blank_run = 0;
+/// The lines that a string or a comment goes on into, and the ones it goes on from.
+#[derive(Default)]
+struct Spanning {
+    into: HashSet<usize>,
+    from: HashSet<usize>,
+}
 
-    for line in text.split('\n') {
-        if line.is_empty() {
-            blank_run += 1;
+impl Spanning {
+    fn of(source: &str) -> Self {
+        let mut found = Self::default();
+        let mut line = 0;
+        let mut place = 0;
 
-            if blank_run > 1 {
-                continue;
+        for token in concrete::tokens(source) {
+            line += newlines(&source[place..token.start]);
+            let last = line + newlines(&source[token.start..token.end]);
+            let holds_text = !matches!(token.kind, TokenKind::Symbol | TokenKind::Unknown);
+
+            if holds_text {
+                found.from.extend(line..last);
+                found.into.extend(line + 1..=last);
             }
-        } else {
-            blank_run = 0;
+
+            line = last;
+            place = token.end;
         }
 
-        output.push_str(line);
-        output.push('\n');
+        found
+    }
+}
+
+fn newlines(text: &str) -> usize {
+    text.bytes().filter(|byte| *byte == b'\n').count()
+}
+
+fn collapse_blank_lines(lines: &[String], spanning: &Spanning) -> String {
+    let mut kept: Vec<&str> = Vec::with_capacity(lines.len());
+
+    for (index, line) in lines.iter().enumerate() {
+        let repeats = line.is_empty()
+            && !spanning.into.contains(&index)
+            && kept.last().is_none_or(|last| last.is_empty());
+
+        if !repeats {
+            kept.push(line);
+        }
     }
 
-    output
+    kept.join("\n")
 }
 
-pub fn format(source: &str) -> String {
-    layout(&fix(&source.replace("\r\n", "\n")))
+/// What the cases of each `switch` hold, up to the next one. It stands deeper than they do.
+fn case_bodies(code: &str) -> Vec<std::ops::Range<usize>> {
+    if !code.contains("switch") {
+        return Vec::new();
+    }
+
+    let tree = parse(code);
+    let mut found = Vec::new();
+    let mut waiting = vec![tree.root_node()];
+
+    while let Some(node) = waiting.pop() {
+        waiting.extend(node.children());
+
+        if node.kind() != "switch_statement" {
+            continue;
+        }
+
+        let parts: Vec<_> = node.children().collect();
+
+        for (index, part) in parts.iter().enumerate() {
+            let colon = part.children().find(|child| child.kind() == ":");
+
+            if let Some(colon) = colon.filter(|_| CASES.contains(&part.kind())) {
+                let end = parts[index + 1..]
+                    .iter()
+                    .find(|next| !next.is_missing())
+                    .map_or(code.len() + 1, |next| next.start_byte());
+
+                found.push(colon.end_byte()..end);
+            }
+        }
+    }
+
+    found
 }
 
-pub fn format_plain_lua(source: &str) -> String {
-    layout(&source.replace("\r\n", "\n"))
+/// How many cases a line that starts at a place belongs to.
+fn cases_around(code: &str, bodies: &[std::ops::Range<usize>], start: usize) -> usize {
+    let blanks = code.get(start..).map_or(0, |line| {
+        line.bytes()
+            .take_while(|byte| b" \t".contains(byte))
+            .count()
+    });
+
+    bodies
+        .iter()
+        .filter(|body| body.start < start && body.contains(&(start + blanks)))
+        .count()
 }
 
-fn layout(renamed: &str) -> String {
+/// Indents each line. A line that goes on from the one before it may keep a level more or less.
+pub(super) fn layout(renamed: &str, keeps_continued: bool) -> String {
     let masks = masked(renamed);
     let code_lines: Vec<&str> = masks.code.split('\n').collect();
     let value_lines: Vec<&str> = masks.values.split('\n').collect();
@@ -438,7 +513,9 @@ fn layout(renamed: &str) -> String {
             Some(*end)
         })
         .collect();
+    let spanning = Spanning::of(renamed);
     let guards = guards(&masks.code);
+    let bodies = case_bodies(&masks.code);
     let mut stack = Vec::new();
     let mut previous = String::new();
     let lines: Vec<String> = renamed
@@ -453,10 +530,11 @@ fn layout(renamed: &str) -> String {
             let following = &masks.code[ends[index].min(masks.code.len())..];
             let start = index.checked_sub(1).map_or(0, |before| ends[before]);
             let code_line = Line::new(code_lines[index], start, &guards);
-            let computed =
-                step(&mut stack, &code_line, following, continued) + usize::from(continued);
+            let computed = step(&mut stack, &code_line, following, continued)
+                + usize::from(continued)
+                + cases_around(renamed, &bodies, start);
 
-            let indent = if continued {
+            let indent = if continued && keeps_continued {
                 kept_continuation(line, computed)
             } else {
                 computed
@@ -466,11 +544,17 @@ fn layout(renamed: &str) -> String {
                 previous = code.to_owned();
             }
 
-            if masks.verbatim_lines.contains(&(index + 1)) {
+            let line = if spanning.from.contains(&index) {
+                line
+            } else {
+                line.trim_end()
+            };
+
+            if spanning.into.contains(&index) {
                 return line.to_owned();
             }
 
-            let text = line.trim();
+            let text = line.trim_start();
 
             if text.is_empty() {
                 String::new()
@@ -479,9 +563,23 @@ fn layout(renamed: &str) -> String {
             }
         })
         .collect();
-    let collapsed = collapse_blank_lines(&lines.join("\n"));
+    let collapsed = collapse_blank_lines(&lines, &spanning);
 
-    format!("{}\n", collapsed.trim_start_matches('\n').trim_end())
+    format!("{}\n", collapsed.trim_end())
+}
+
+/// The cases around a line of code that lacks at most as many `end`s as it has open blocks.
+fn unfinished_cases(code: &str, start: usize, open: usize) -> usize {
+    if !code.contains("switch") {
+        return 0;
+    }
+
+    (0..=open)
+        .map(|count| format!("{code}{}", "\nend".repeat(count)))
+        .find(|finished| errors(finished).is_empty())
+        .map_or(0, |finished| {
+            cases_around(&finished, &case_bodies(&finished), start)
+        })
 }
 
 fn levels_after(text_before: &str) -> Vec<Level> {
@@ -499,18 +597,19 @@ fn levels_after(text_before: &str) -> Vec<Level> {
 }
 
 pub fn indent_after(text_before: &str) -> String {
-    "\t".repeat(width(&levels_after(text_before)))
+    let code = code_mask(text_before);
+    let levels = levels_after(text_before);
+    let cases = unfinished_cases(&code, code.len(), levels.len());
+
+    "\t".repeat(width(&levels) + cases)
 }
 
 pub fn indent_of(text_before: &str, line: &str) -> String {
     let mut stack = levels_after(text_before);
 
     let code = code_mask(line);
+    let whole = code_mask(&format!("{text_before}\n{line}"));
+    let cases = unfinished_cases(&whole, text_before.len() + 1, stack.len());
 
-    "\t".repeat(step(
-        &mut stack,
-        &Line::new(&code, 0, &guards(&code)),
-        "",
-        false,
-    ))
+    "\t".repeat(cases + step(&mut stack, &Line::new(&code, 0, &guards(&code)), "", false))
 }
