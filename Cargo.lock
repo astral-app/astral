@@ -644,6 +644,14 @@ name = "astral-search-rank"
 version = "0.1.0"
 
 [[package]]
+name = "astral-sounds"
+version = "0.10.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "astral-studio"
 version = "0.10.0"
 dependencies = [
@@ -656,6 +664,7 @@ dependencies = [
  "astral-lua",
  "astral-markdown",
  "astral-phone",
+ "astral-sounds",
  "astral-text",
  "base64 0.23.1",
  "gif",
