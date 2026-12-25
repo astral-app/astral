@@ -126,6 +126,7 @@ fn shows_discord() -> bool {
 fn open_now(url: &NSURL) {
     let options = NSDictionary::<NSString, AnyObject>::new();
     let nothing: *mut AnyObject = core::ptr::null_mut();
+
     let _: () = unsafe {
         msg_send![&*application(), openURL: url, options: &*options, completionHandler: nothing]
     };

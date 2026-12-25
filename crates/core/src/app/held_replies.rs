@@ -195,6 +195,7 @@ pub fn receive(
         text,
         at_ms: now_ms(),
     };
+
     let finished = once(Box::new(finish));
     let deadline = Instant::now() + longest_wait;
 
