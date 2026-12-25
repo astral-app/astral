@@ -38,6 +38,7 @@ pub const STARTER_TEXT: u32 = 0xff47_52c4;
 pub const REPLY_LINE: u32 = 0xff47_4851;
 pub const SHEET: u32 = 0xff18_042c;
 pub const DANGER: u32 = 0xfff8_7e7a;
+pub const PING: u32 = 0xffd2_2d39;
 pub const HIDDEN: u32 = 0xff3f_4048;
 
 const OPAQUE: u32 = 0xff00_0000;

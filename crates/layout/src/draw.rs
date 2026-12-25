@@ -10,6 +10,10 @@ use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
 const MAX_RADIUS: f32 = 9999.0;
 const LINE_SPACING: f32 = 1.25;
+
+/// Before the address of a picture that is drawn out of focus.
+pub const BLURRED: &str = "blurred:";
+
 const EMOJI: &str = "emoji://";
 const BOLD: f32 = 700.0;
 const DEFAULT_FONT_SIZE: f32 = 16.0;
@@ -423,14 +427,22 @@ fn window(tree: &Tree, space: &Space, scroller: Option<usize>) -> Option<Shape> 
     })
 }
 
+pub(crate) fn blurs(props: &Map<String, Value>) -> bool {
+    number(props, "contentBlur").is_some_and(|radius| radius > 0.0)
+}
+
 fn image(tree: &Tree) -> Option<String> {
     if tree.kind != "image" {
         return None;
     }
 
-    text(&tree.props, "uri")
-        .or_else(|| text(&tree.props, "src"))
-        .map(str::to_owned)
+    let uri = text(&tree.props, "uri").or_else(|| text(&tree.props, "src"))?;
+
+    Some(if blurs(&tree.props) {
+        format!("{BLURRED}{uri}")
+    } else {
+        uri.to_owned()
+    })
 }
 
 fn fit(props: &Map<String, Value>) -> Fit {

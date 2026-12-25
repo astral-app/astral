@@ -1,6 +1,7 @@
 local handlers, gateway, notified, alive = {}, nil, {}, nil
 local pushed, mode, posted, answered = true, "automatic", nil, nil
 local span, timers, cancelled = nil, {}, {}
+local noticed, dismissed
 astral = {
 	i18n = {
 		date = |milliseconds| -> $"date {milliseconds}",
@@ -53,8 +54,12 @@ astral = {
 		end,
 	},
 	ui = {
-		notify = fn(title, body)
+		notify = fn(title, body, options)
 			notified[#notified + 1] = $"{title}: {body}"
+			noticed = options
+		end,
+		dismiss_notifications = fn(options)
+			dismissed = options
 		end,
 	},
 	events = {
@@ -95,6 +100,19 @@ gateway({
 })
 gateway({ type = astral.DispatchType.MessageCreate, data = { id = "5", author = { id = "me" }, content = "mine" } })
 assert(#notified == 2 and notified[1] == "ann: dm" and notified[2] == "Bo in Cave: hey")
+assert(noticed.id == "3" and noticed.image == nil)
+gateway({
+	type = astral.DispatchType.MessageCreate,
+	data = { id = "6", channel_id = "dm", author = { id = "a", username = "ann", avatar = "face" }, content = "look" },
+})
+assert(noticed.id == "6" and noticed.group == "dm")
+assert(noticed.image == "https://cdn.discordapp.com/avatars/a/face.png?size=128")
+gateway({ type = astral.DispatchType.MessageAck, data = { channel_id = "dm", message_id = "5", manual = true } })
+assert(dismissed == nil)
+gateway({ type = astral.DispatchType.MessageAck, data = { channel_id = "dm", message_id = "6" } })
+assert(dismissed.group == "dm")
+gateway({ type = astral.DispatchType.MessageDelete, data = { id = "2", channel_id = "dm" } })
+assert(dismissed.id == "2")
 handlers["app.foreground"]()
 assert(alive == false and cancelled[1])
 handlers["app.background"]()

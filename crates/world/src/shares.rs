@@ -13,6 +13,8 @@ const SAMPLES: &str = include_str!("shares.toml");
 #[serde(rename_all = "camelCase")]
 pub enum Part {
     Picture,
+    Album,
+    Spoiler,
     Video,
     Voice,
     Sticker,
@@ -37,22 +39,26 @@ impl Part {
         Part::Forward,
     ];
 
-    fn sample(self) -> Option<&'static str> {
+    fn samples(self) -> &'static [&'static str] {
         match self {
-            Part::Picture => Some("picture"),
-            Part::Video => Some("video"),
-            Part::Voice => Some("voice"),
-            Part::File => Some("file"),
-            _ => None,
+            Part::Picture | Part::Spoiler => &["picture"],
+            Part::Album => &["picture", "picture", "video", "picture"],
+            Part::Video => &["video"],
+            Part::Voice => &["voice"],
+            Part::File => &["file"],
+            _ => &[],
         }
     }
 
     pub(crate) fn attaches(self) -> bool {
-        self.sample().is_some()
+        !self.samples().is_empty()
     }
 
     pub(crate) fn takes_words(self) -> bool {
-        matches!(self, Part::Picture | Part::Video | Part::File | Part::Link)
+        matches!(
+            self,
+            Part::Picture | Part::Album | Part::Spoiler | Part::Video | Part::File | Part::Link
+        )
     }
 }
 
@@ -97,12 +103,29 @@ impl World {
             _ => {}
         }
 
-        if let Some(sample) = part.sample() {
-            let file = &samples()["files"][sample];
-            message["attachments"] = json!([self.stored_attachment(channel, 0, file)]);
+        if part.attaches() {
+            message["attachments"] = self.sample_attachments(channel, part);
         }
 
         Ok(public(&self.post(message)))
+    }
+
+    fn sample_attachments(&self, channel: &str, part: Part) -> Value {
+        let files = &samples()["files"];
+
+        part.samples()
+            .iter()
+            .enumerate()
+            .map(|(place, sample)| {
+                let mut stored = self.stored_attachment(channel, place, &files[*sample]);
+
+                if part == Part::Spoiler {
+                    stored["is_spoiler"] = json!(true);
+                }
+
+                stored
+            })
+            .collect()
     }
 
     fn share_link(&mut self, user: &str, channel: &str, content: &str, reply: &str) -> Value {
@@ -150,6 +173,7 @@ impl World {
                 && (!text(candidate, "content").is_empty()
                     || candidate["attachments"][0].is_object())
         };
+
         let guild = self.guild_of(channel);
         let elsewhere = self
             .messages
