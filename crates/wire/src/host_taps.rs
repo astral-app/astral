@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::PoisonError;
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 
@@ -65,9 +66,40 @@ const OPEN_EVENTS: [&str; 48] = [
 static TAPPED_EVENTS: RwLock<BTreeSet<u16>> = RwLock::new(BTreeSet::new());
 static TAPPED: RwLock<BTreeSet<u16>> = RwLock::new(BTreeSet::new());
 static HANDLER: RwLock<Option<TapHandler>> = RwLock::new(None);
+static LIBRARY_HANDLER: RwLock<Option<TapHandler>> = RwLock::new(None);
+static LIBRARY_WATCHED: AtomicBool = AtomicBool::new(false);
+const LIBRARY_EVENT: &str = "@library";
 
 pub fn set_handler(handler: TapHandler) {
     *HANDLER.write().unwrap_or_else(PoisonError::into_inner) = Some(handler);
+}
+
+pub fn set_library_handler(handler: TapHandler) {
+    *LIBRARY_HANDLER
+        .write()
+        .unwrap_or_else(PoisonError::into_inner) = Some(handler);
+}
+
+pub fn watch_library() {
+    LIBRARY_WATCHED.store(true, Ordering::Release);
+}
+
+fn observe_library(number: u16, frame: &[u8]) {
+    if !LIBRARY_WATCHED.load(Ordering::Acquire) || host_names::number(LIBRARY_EVENT) != Some(number)
+    {
+        return;
+    }
+
+    let Some(handler) = *LIBRARY_HANDLER
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+    else {
+        return;
+    };
+
+    if let Some(listing) = super::host_log::event_arguments(frame) {
+        handler(listing);
+    }
 }
 
 pub fn set_modules(modules: impl IntoIterator<Item = u16>) {
@@ -81,10 +113,11 @@ pub fn set_events(events: impl IntoIterator<Item = u16>) {
 }
 
 pub fn watches_events() -> bool {
-    !TAPPED_EVENTS
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .is_empty()
+    LIBRARY_WATCHED.load(Ordering::Acquire)
+        || !TAPPED_EVENTS
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
 }
 
 pub fn is_event(name: &str) -> bool {
@@ -101,6 +134,7 @@ pub fn observe_event(frame: &[u8]) {
     }
 
     let number = u16::from_le_bytes([frame[4], frame[5]]);
+    observe_library(number, frame);
 
     if !TAPPED_EVENTS
         .read()
@@ -113,12 +147,14 @@ pub fn observe_event(frame: &[u8]) {
     let Some(handler) = *HANDLER.read().unwrap_or_else(PoisonError::into_inner) else {
         return;
     };
+
     let Some((name, _)) = host_names::matching(&EVENT_MARK.to_string())
         .into_iter()
         .find(|(name, known)| *known == number && is_event(name))
     else {
         return;
     };
+
     let Some(arguments) = super::host_log::event_arguments(frame) else {
         return;
     };
@@ -167,9 +203,11 @@ pub fn observe(frame: &[u8]) {
     let Some(handler) = *HANDLER.read().unwrap_or_else(PoisonError::into_inner) else {
         return;
     };
+
     let Some((module, method, arguments)) = super::host_log::tapped_call(frame) else {
         return;
     };
+
     let module = module_name(module);
     let method = method_name(&module, method);
 

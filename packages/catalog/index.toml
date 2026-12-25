@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.60.0"
 published = "0.60.0"
-sequence = 91
+sequence = 92
 
 [compatibility]
 passive = []
@@ -1800,7 +1800,7 @@ permissions = [
 [[plugins]]
 id = "astral.file-size-on-picker"
 name = "File Size On Picker"
-version = "0.0.4"
+version = "0.0.5"
 description = "Shows file sizes on media picker thumbnails."
 icon = "ImageIcon"
 permissions = ["media.picker", "ui.insert"]

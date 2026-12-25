@@ -1,6 +1,7 @@
 local t = astral.i18n.t
 
 local UNITS = { "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" }
+local PICKED = "picked://"
 local SCRIM = 0x801E1F22
 local INSET = 3
 
@@ -20,11 +21,11 @@ local fn format_bytes(bytes)
 	return $"{format_number(bytes / 1024 ^ index)} {UNITS[index]}"
 end
 
-astral.ui.insert({ id = "media-tile-", type = astral.PatchNodeType.Stack }, fn(node)
-	if not node.key:match("^%d+$") then
+astral.ui.insert($"image:{PICKED}", fn(node)
+	if not (node.parent_id ?? ""):match("^media%-tile%-%d+$") then
 		return nil
 	end
-	local media = astral.media.picked($"picked://p{node.key}")
+	local media = astral.media.picked(PICKED .. node.key)
 	if not media or not media.size then
 		return nil
 	end

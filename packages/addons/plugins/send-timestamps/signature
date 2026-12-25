@@ -1,11 +1,11 @@
-signature = "2YybuzkcXeNZqDNPsSEE9djTOHPS1hTWO3RZIQqHj6sASeqxl+QJomHaiUMdzZ/nHb2PFtlHCZipB7Zu5WLIBQ=="
+signature = "8xmlRGmqhmETH/yvzFYkTn2Qy07NA7Tg9SYxvY0aZ+k/mwFcilcmJOu6C1OOUqabtLvp40YrZcWeb2myvZwOCA=="
 
 [files]
 "i18n/en-US.toml" = "4915f0808ad965cdc0ce88d398444f9410e5a390a55672bffc1b835dd3314c81"
 "lib/timestamps.lua" = "869f12b3e66527bf96f931bc02da0f06b05ccfd2b227bc612d10a755694ce9ad"
-"lib/timestamps.luac" = "adf0a61f88f2221a7e474c732d7732655fbe398c4d156e219e218d5535ba6ffa"
-"main.android.luac" = "ec85e8ec8d3290548f63a8a599b30ec0dd80dae86393a0196aba02e9c2df00d2"
-"main.ios.luac" = "9d2d938c7f5346bf6765811118d69ade06d222eebb7cc63a7b5718faa9979b80"
+"lib/timestamps.luac" = "f78c643a0cc38f1ba9c943512c09a657dd65c5cc5c5df25833e9ada594933877"
+"main.android.luac" = "bfd95ae339e3770dcf784916c16c5f42f25d71ff07ba5f02d814b683f71db267"
+"main.ios.luac" = "a431900a4de9b5d72a3c616184c635b604bf6a0ff4069e7ead3f3206c32542bc"
 "main.lua" = "13d057525f7f964faf888697c2516a3a782fb21af660a836c0c6e0c6dd415eeb"
 "manifest.toml" = "1922ce2f4255a72c3977a7b688f9809fe87438a1982bae402530e629b4a46066"
 "settings.toml" = "31dc214e4057f6d8ba2a13510bc15186e6ed293658e71fadc627aa4425bee58e"
