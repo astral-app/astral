@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.64.0"
 published = "0.64.0"
-sequence = 107
+sequence = 108
 
 [compatibility]
 passive = []
@@ -1268,7 +1268,7 @@ icon = "LinkIcon"
 permissions = ["discord.messages.send"]
 base = "plugins/astral.clear-urls/"
 added = 1795447180
-updated = 1798092226
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
@@ -1284,11 +1284,19 @@ icon = "TextIcon"
 permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 base = "plugins/astral.text-replace/"
 added = 1795448401
-updated = 1796391165
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.1.28"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/text-replace"
+base = "plugins/astral.text-replace@0.0.6/"
+permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 
 [[plugins.previous]]
 version = "0.0.4"
@@ -1439,11 +1447,30 @@ permissions = [
 ]
 base = "plugins/astral.translate/"
 added = 1795504260
-updated = 1798029399
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.12"
+min_api_version = "0.1.31"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/translate"
+base = "plugins/astral.translate@0.0.12/"
+permissions = [
+	"secrets",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.clipboard",
+	"messages.display",
+	"ui.message_actions",
+	"ui.toasts",
+	"ui.web_auth",
+]
 
 [[plugins.previous]]
 version = "0.0.7"
@@ -1845,7 +1872,7 @@ icon = "KeyboardIcon"
 permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 base = "plugins/astral.custom-commands/"
 added = 1795784920
-updated = 1797340890
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
@@ -2156,11 +2183,26 @@ permissions = [
 ]
 base = "plugins/astral.zip-preview/"
 added = 1796180730
-updated = 1798029399
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.1.15"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/zip-preview"
+base = "plugins/astral.zip-preview@0.0.5/"
+permissions = [
+	"discord.api",
+	"network",
+	"ui.dialogs",
+	"ui.message_actions",
+	"discord.messages",
+	"discord.messages.content",
+]
 
 [[plugins]]
 id = "astral.youtube-adblock"
@@ -2321,11 +2363,19 @@ icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 base = "plugins/astral.gif-collections/"
 added = 1796213705
-updated = 1797340890
+updated = 1798185026
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.1.18"
+commit = "3abb9f9eae2db525068d06887b777faa739fd8c5"
+folder = "packages/addons/plugins/gif-collections"
+base = "plugins/astral.gif-collections@0.0.5/"
+permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 
 [[plugins]]
 id = "astral.avatar-radius"
@@ -3169,7 +3219,7 @@ icon = "HammerIcon"
 permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 base = "plugins/astral.better-ban-reasons/"
 added = 1797030606
-updated = 1798055460
+updated = 1798185026
 
 [[plugins.authors]]
 name = "Vanity"
