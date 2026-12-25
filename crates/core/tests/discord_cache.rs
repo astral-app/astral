@@ -226,11 +226,13 @@ fn reads_records_and_resolves_permissions() {
         "Tester"
     );
     assert_eq!(discord::stored("prefs", "anything"), None);
-    let channels = discord::stored_scan("channels", GUILD, 10);
+    let channels = discord::stored_scan("channels", GUILD, 10, "");
     assert_eq!(channels.len(), 1);
     assert_eq!(channels[0].0, format!("{GUILD}:{CHANNEL}"));
-    assert_eq!(discord::stored_scan("channels", "", 1).len(), 1);
-    assert!(discord::stored_scan("meta", "", 10).is_empty());
+    assert_eq!(discord::stored_scan("channels", "", 1, "").len(), 1);
+    assert!(discord::stored_scan("channels", GUILD, 10, &channels[0].0).is_empty());
+    assert_eq!(discord::stored_scan("channels", GUILD, 10, GUILD).len(), 1);
+    assert!(discord::stored_scan("meta", "", 10, "").is_empty());
     assert_eq!(
         discord::member_named(GUILD, "Tester").as_deref(),
         Some(USER)

@@ -436,6 +436,28 @@ accept_all()
 local _, all_250 = acked_states()
 assert(all_250 == 250, all_250)
 
+local every_row = rows_for("30", ids)
+local first_page_only = astral.discord.stored_scan
+astral.discord.stored_scan = fn(name, prefix, limit, after)
+	if name == "guilds" then
+		return first_page_only(name, prefix, limit)
+	end
+	local page = {}
+	for _index, row in ipairs(prefix == "30" and every_row or {}) do
+		if #page < limit and (after == nil or row.key > after) then
+			page[#page + 1] = row
+		end
+	end
+	return page
+end
+fresh_plugin()
+table.sort(every_row, fn(left, right) return left.key < right.key end)
+command.execute({}, {})
+accept_all()
+local _found, read_from_store = acked_states()
+assert(#gets == 0 and read_from_store == 250, read_from_store)
+astral.discord.stored_scan = first_page_only
+
 -- A big account: 150 cached servers x 199 cached channels. Every callback stays inside
 -- astral's instruction budget, and the whole account is read on the phone within the
 -- cache scan, before any request comes back.

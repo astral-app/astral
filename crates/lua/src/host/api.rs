@@ -917,7 +917,8 @@ pub fn discord_stored_scan(lua: &mut Lua) -> Outcome {
         .then(|| lua.to_integer(3))
         .and_then(|limit| usize::try_from(limit).ok())
         .unwrap_or(DEFAULT_STORED_SCAN);
-    let rows: Vec<Value> = discord::stored_scan(&table, &prefix, limit)
+    let after = optional_text(lua, 4).unwrap_or_default();
+    let rows: Vec<Value> = discord::stored_scan(&table, &prefix, limit, &after)
         .into_iter()
         .map(|(key, value)| serde_json::json!({ "key": key, "value": value }))
         .collect();
