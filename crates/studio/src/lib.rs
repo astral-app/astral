@@ -1,4 +1,6 @@
+use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, c_char};
+use std::path::Path;
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -143,6 +145,9 @@ struct LintRequest {
     #[serde(default)]
     warnings: Vec<String>,
     error: Option<String>,
+    /// The other files of the plugin, by their paths.
+    #[serde(default)]
+    files: BTreeMap<String, String>,
 }
 
 fn lint(request: LintRequest) -> Vec<Problem> {
@@ -167,6 +172,16 @@ fn lint(request: LintRequest) -> Vec<Problem> {
         &request.source,
         &astral_lua::compiler::editor_warnings(&request.source, false),
     ));
+
+    if request.error.is_none() {
+        let modules = |module: &str| {
+            let path = astral_lsp::workspace::module_file(Path::new(""), module);
+            request.files.get(path.to_str()?).cloned()
+        };
+
+        problems.extend(astral_lsp::types::type_problems(&request.source, &modules));
+    }
+
     problems.sort_by_key(|problem| (problem.line, problem.severity));
     problems
 }

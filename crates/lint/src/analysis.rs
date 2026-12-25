@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+
+use crate::language::TYPE_NAMES;
 use crate::syntax::concrete::Node;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,6 +120,8 @@ pub struct Analysis {
     /// Where the parameters of a function stand, and the symbol the function has.
     pub parameter_lists: Vec<(Span, usize)>,
     pub exported: Option<usize>,
+    /// What the file gives to others with `export`, by its name.
+    pub exports: BTreeMap<String, usize>,
     pub outline: Vec<OutlineItem>,
 }
 
@@ -249,6 +254,37 @@ fn field_children<'t>(node: Node<'t>, field: &str) -> Vec<Node<'t>> {
 
 fn is_local(node: Node) -> bool {
     node.child(0).is_some_and(|first| first.kind() == "local")
+        || node
+            .parent()
+            .is_some_and(|outer| outer.kind() == "export_statement")
+}
+
+/// The names that a statement behind `export` declares.
+fn exported_names(statement: Node) -> Vec<Node> {
+    let Some(declaration) = named_children(statement).into_iter().next() else {
+        return Vec::new();
+    };
+
+    if let Some(name) = declaration.child_by_field_name("name") {
+        return vec![name];
+    }
+
+    let lists = |node: Node<'_>| node.kind() == "variable_list";
+
+    named_children(declaration)
+        .into_iter()
+        .flat_map(|child| {
+            if lists(child) {
+                vec![child]
+            } else {
+                named_children(child)
+                    .into_iter()
+                    .filter(|child| lists(*child))
+                    .collect()
+            }
+        })
+        .flat_map(|list| field_children(list, "name"))
+        .collect()
 }
 
 impl<'s> Walker<'s> {
@@ -332,6 +368,10 @@ impl<'s> Walker<'s> {
                 {
                     self.declare(name, SymbolKind::Local, Value::Literal("table"));
                 }
+
+                if matches!(node.kind(), "record_declaration" | "type_statement") {
+                    self.types_in(node);
+                }
             }
             "define_statement" => {
                 self.value_field(node);
@@ -351,9 +391,64 @@ impl<'s> Walker<'s> {
                     self.declare(name, SymbolKind::Local, Value::Unknown);
                 }
             }
-            "string" | "type" | "declare_statement" | "class_expression"
-            | "goto_statement" | "label_statement" | "comment" => {}
+            "type" => self.type_names(node),
+            "export_statement" => self.export(node),
+            "string" | "declare_statement" | "class_expression" | "goto_statement"
+            | "label_statement" | "comment" => {}
             _ => self.children(node),
+        }
+    }
+
+    fn export(&mut self, node: Node) {
+        self.children(node);
+
+        for name in exported_names(node) {
+            if let Some(symbol) = self.lookup(self.text(name)) {
+                self.analysis
+                    .exports
+                    .insert(self.text(name).to_owned(), symbol);
+            }
+        }
+    }
+
+    /// Reads the types that stand in a declaration or a list of parameters.
+    fn types_in(&mut self, node: Node) {
+        for child in named_children(node) {
+            match child.kind() {
+                "type" => self.type_names(child),
+                "parameter" | "record_field" | "shape_field" => self.types_in(child),
+                _ => {}
+            }
+        }
+    }
+
+    /// The records and types that a type names: `User`, or `users.User` of another file.
+    fn type_names(&mut self, node: Node) {
+        self.types_in(node);
+        let names: Vec<Node> = node
+            .children()
+            .filter(|child| matches!(child.kind(), "identifier" | "."))
+            .collect();
+
+        for (index, name) in names.iter().enumerate() {
+            let is_first = index == 0 || names[index - 1].kind() != ".";
+
+            if name.kind() != "identifier" || !is_first || TYPE_NAMES.contains(&self.text(*name)) {
+                continue;
+            }
+
+            let table = self.reference(*name);
+
+            if let [_, dot, field, ..] = &names[index..]
+                && dot.kind() == "."
+            {
+                self.analysis.fields.push(FieldUse {
+                    table,
+                    field: self.text(*field).to_owned(),
+                    span: Span::of(*field),
+                    assigns: false,
+                });
+            }
         }
     }
 
@@ -518,6 +613,7 @@ impl<'s> Walker<'s> {
         };
 
         let hints = self.name_hints(list);
+        self.types_in(list);
 
         for (index, name) in field_children(list, "name").into_iter().enumerate() {
             let value = values
@@ -636,7 +732,11 @@ impl<'s> Walker<'s> {
 
     fn function_body(&mut self, node: Node) {
         self.scoped(|walker| {
+            walker.types_in(node);
+
             if let Some(parameters) = node.child_by_field_name("parameters") {
+                walker.types_in(parameters);
+
                 for parameter in named_children(parameters) {
                     match parameter.kind() {
                         "parameter" => {
@@ -689,6 +789,8 @@ impl<'s> Walker<'s> {
                     last = Some(self.declare(child, SymbolKind::Parameter, Value::Unknown));
                 }
                 Some("type") => {
+                    self.type_names(child);
+
                     if let Some(symbol) = last {
                         self.analysis.symbols[symbol].hint = Some(self.text(child).to_owned());
                     }

@@ -1,4 +1,5 @@
 use astral_lsp::complete::{Around, Help, help, suggestions};
+use astral_lsp::infer::alone;
 use astral_lsp::{api_entries, sdk_source};
 
 const CURSOR: char = '|';
@@ -52,7 +53,7 @@ fn lacks(source: &str, unwanted: &[&str]) {
 fn helped(source: &str) -> Option<Help> {
     let (text, offset) = at_cursor(source);
 
-    help(&text, offset, &api_entries(sdk_source()))
+    help(&text, offset, &api_entries(sdk_source()), &alone)
 }
 
 #[test]

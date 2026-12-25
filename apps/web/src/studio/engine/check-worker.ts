@@ -6,13 +6,21 @@ import {
 	type KnownApi,
 	type Marks,
 } from './checking';
+import type { PluginFiles } from '~/studio/workspace/plugin-files';
 import { createPluto } from './pluto';
 import { ReliableEngine } from './reliable';
 
 export type CheckRequest =
 	| { id: number; kind: 'start'; module: WebAssembly.Module }
-	| { id: number; kind: 'check'; source: string; known: KnownApi; failure: string | null }
-	| { id: number; kind: 'marks'; text: string };
+	| {
+			id: number;
+			kind: 'check';
+			source: string;
+			known: KnownApi;
+			failure: string | null;
+			files: PluginFiles;
+	  }
+	| { id: number; kind: 'marks'; text: string; files: PluginFiles };
 
 export type CheckReply =
 	| { id: number; value: Checked | Marks | null }
@@ -63,8 +71,8 @@ async function answer(request: CheckRequest): Promise<Checked | Marks | null> {
 	const engine = await starting;
 
 	return request.kind === 'check'
-		? checkIn(engine, request.source, request.known, request.failure)
-		: marksIn(engine, request.text);
+		? checkIn(engine, request.source, request.known, request.failure, request.files)
+		: marksIn(engine, request.text, request.files);
 }
 
 self.addEventListener('message', (event: MessageEvent<CheckRequest>) => {

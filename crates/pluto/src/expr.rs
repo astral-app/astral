@@ -235,6 +235,8 @@ impl Parser<'_> {
             None => {
                 if let Some(named) = self.named_types.get(&name) {
                     hint = self.types.get(*named).clone();
+                } else if self.t.token == ch(b'.') {
+                    self.type_elsewhere(name)?;
                 }
             }
         }
@@ -3288,14 +3290,26 @@ impl Parser<'_> {
         Ok((pc, cc))
     }
 
-    pub fn new_symbol_table(&mut self, v: &mut ExpDesc, symbols: &[StrId]) -> Result<()> {
+    pub fn new_symbol_table(
+        &mut self,
+        v: &mut ExpDesc,
+        symbols: &[StrId],
+        types: &[StrId],
+    ) -> Result<()> {
         let (pc, mut cc) = self.new_table_cons(v)?;
 
         for &symbol in symbols {
             let reg = self.fs_ref().freereg;
             let mut key = ExpDesc::string(symbol);
             let mut value = ExpDesc::default();
-            self.build_var(symbol, &mut value, false)?;
+
+            if types.contains(&symbol) {
+                self.type_reader(&mut value, symbol)?;
+                self.exp2anyreg(&mut value)?;
+            } else {
+                self.build_var(symbol, &mut value, false)?;
+            }
+
             self.exp2val(&mut key)?;
             cc.nh += 1;
             let mut tab = cc.t;

@@ -671,6 +671,42 @@ impl<'t> Walker<'_, 't> {
         }
     }
 
+    /// Arguments that don't fit the types that a function of another file declares.
+    pub(super) fn check_arguments(
+        &mut self,
+        function: &Function,
+        given: &[Node<'t>],
+        values: &[Type],
+    ) {
+        if self.found.is_none() || values.len() != given.len() {
+            return;
+        }
+
+        for (index, (argument, value)) in given.iter().zip(values).enumerate() {
+            let expected = function.parameters.get(index);
+
+            let (Some(expected), Some(name)) = (expected, function.names.get(index)) else {
+                break;
+            };
+
+            let (Some(wanted), Some(found)) = (kinds(expected), kinds(value)) else {
+                continue;
+            };
+
+            if let (true, Some(wanted), Some(found)) =
+                (wanted.is_disjoint(&found), expected.label(), value.label())
+            {
+                let path = &function.name;
+                let position = index + 1;
+                self.mistake(
+                    *argument,
+                    format!("{path}: argument {position} '{name}' expects {wanted}, got {found}"),
+                    None,
+                );
+            }
+        }
+    }
+
     fn written(&self, values: &[Node], index: usize) -> Option<String> {
         values
             .get(index)

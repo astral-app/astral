@@ -31,6 +31,8 @@ const APPEND: Syntax = ("0.28.0", "'[] ='");
 const NAMED_TYPE: Syntax = ("0.28.0", "type");
 const LIST_TYPE: Syntax = ("0.28.0", "'[]' in a type");
 const CHOICE: Syntax = ("0.28.0", "a text as a type");
+const TYPE_ELSEWHERE: Syntax = ("0.28.0", "'.' in a type");
+const EXPORTED_TYPE: Syntax = ("0.28.0", "'export' before a type");
 const GROUPED_TYPE: Syntax = ("0.28.0", "'()' in a type");
 
 fn is_safe_step(node: Node) -> bool {
@@ -95,6 +97,7 @@ fn new_in_type(node: Node) -> Option<Syntax> {
     {
         match child.kind() {
             "[" => return Some(LIST_TYPE),
+            "." if is_type => return Some(TYPE_ELSEWHERE),
             "string" if is_type => return Some(CHOICE),
             "(" if is_type && matches!(before, "|" | "?") => return Some(GROUPED_TYPE),
             kind => before = kind,
@@ -102,6 +105,12 @@ fn new_in_type(node: Node) -> Option<Syntax> {
     }
 
     None
+}
+
+fn exports_type(node: Node) -> bool {
+    node.named_children()
+        .iter()
+        .any(|child| matches!(child.kind(), "record_declaration" | "type_statement"))
 }
 
 fn is_trailing_block(function: Node) -> bool {
@@ -114,6 +123,7 @@ fn is_in_template(node: Node) -> bool {
 
 fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
     let own = match node.kind() {
+        "export_statement" if exports_type(node) => Some(EXPORTED_TYPE),
         "record_declaration" => Some(RECORD),
         "defer_statement" => Some(DEFER),
         "try_expression" => Some(TRY),
@@ -241,6 +251,9 @@ mod tests {
             ("record A { b: string[] }", "'[]' in a type"),
             ("if a is string[] then end", "'[]' in a type"),
             ("local function f(a: \"x\" | \"y\") end", "a text as a type"),
+            ("local a: users.User = 1", "'.' in a type"),
+            ("export record A { b: string }", "'export' before a type"),
+            ("export type A = string", "'export' before a type"),
             ("local a: (string | int)? = 1", "'()' in a type"),
         ] {
             assert_eq!(newest_syntax(source), Some(("0.28.0", name)), "{source}");

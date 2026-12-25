@@ -18,23 +18,24 @@ const REGULAR_GLASS: isize = 0;
 const CLEAR_GLASS: isize = 1;
 const RETAIN_NONATOMIC: usize = 1;
 const CORNER_DEPTH: usize = 3;
-const SURFACE_DEPTH: usize = 2;
 const SHEET_TINT: CGFloat = 0.6;
 const OPAQUE: CGFloat = 1.0;
 const DISCORD_CLASSES: &str = "LibdiscordHost";
 const PHOENIX_BLUR: &str = "BlurView";
 const REACT_BLUR: &str = "CustomIntensityVisualEffectView";
 
-const SHEET_CONTROLLER: &CStr =
-    c"_TtC14LibdiscordHostP33_B70D7B7ADF6E880B18398AFC16AF0A7B15SheetController";
+const SHEET_CONTROLLER: &CStr = c"_TtC14LibdiscordHost19HostSheetController";
+const SHEET_FILL: &CStr = c"fill";
+const FLEXIBLE_SIZE: usize = 1 << 1 | 1 << 4;
 
 type SetEffect = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject);
 type Layout = unsafe extern "C-unwind" fn(*mut AnyObject, Sel);
 
 static ORIGINAL_SET_EFFECT: OnceLock<SetEffect> = OnceLock::new();
 static ORIGINAL_LAYOUT: OnceLock<Layout> = OnceLock::new();
-static ORIGINAL_SHEET_LOOK: OnceLock<Layout> = OnceLock::new();
+static ORIGINAL_SHEET_LAYOUT: OnceLock<Layout> = OnceLock::new();
 static BLUR_KEY: u8 = 0;
+static PANE_KEY: u8 = 0;
 
 unsafe extern "C" {
     fn UIAccessibilityIsReduceTransparencyEnabled() -> Bool;
@@ -45,6 +46,7 @@ unsafe extern "C" {
         value: *mut AnyObject,
         policy: usize,
     );
+    fn object_getIvar(object: *const AnyObject, ivar: *const c_void) -> *mut AnyObject;
     fn objc_getAssociatedObject(object: *const AnyObject, key: *const c_void) -> *mut AnyObject;
 }
 
@@ -137,27 +139,36 @@ fn is_glass(effect: &AnyObject) -> bool {
     glass_class().is_some_and(|class| unsafe { msg_send![effect, isKindOfClass: class] })
 }
 
-fn blur_key() -> *const c_void {
-    core::ptr::from_ref(&BLUR_KEY).cast()
+fn attached(view: &AnyObject, key: &'static u8) -> Option<Retained<AnyObject>> {
+    unsafe {
+        Retained::retain(objc_getAssociatedObject(
+            view,
+            core::ptr::from_ref(key).cast(),
+        ))
+    }
 }
 
-fn kept_blur(view: &AnyObject) -> Option<Retained<AnyObject>> {
-    unsafe { Retained::retain(objc_getAssociatedObject(view, blur_key())) }
-}
-
-fn keep_blur(view: &AnyObject, blur: Option<&AnyObject>) {
-    let blur = blur.map_or(core::ptr::null_mut(), |blur| {
-        core::ptr::from_ref(blur).cast_mut()
+fn attach(view: &AnyObject, key: &'static u8, value: Option<&AnyObject>) {
+    let value = value.map_or(core::ptr::null_mut(), |value| {
+        core::ptr::from_ref(value).cast_mut()
     });
 
     unsafe {
         objc_setAssociatedObject(
             core::ptr::from_ref(view).cast_mut(),
-            blur_key(),
-            blur,
+            core::ptr::from_ref(key).cast(),
+            value,
             RETAIN_NONATOMIC,
         );
     }
+}
+
+fn kept_blur(view: &AnyObject) -> Option<Retained<AnyObject>> {
+    attached(view, &BLUR_KEY)
+}
+
+fn keep_blur(view: &AnyObject, blur: Option<&AnyObject>) {
+    attach(view, &BLUR_KEY, blur);
 }
 
 fn put_effect(view: &AnyObject, effect: Option<&AnyObject>) {
@@ -320,58 +331,82 @@ fn subviews(view: &AnyObject) -> Retained<NSArray<AnyObject>> {
     unsafe { msg_send![view, subviews] }
 }
 
-fn clear_surface(view: &AnyObject, depth: usize) -> Option<Retained<AnyObject>> {
+fn sheet_fill(controller: &AnyObject) -> Option<Retained<AnyObject>> {
+    let field = controller.class().instance_variable(SHEET_FILL)?;
+
+    unsafe {
+        Retained::retain(object_getIvar(
+            controller,
+            core::ptr::from_ref(field).cast(),
+        ))
+    }
+}
+
+fn solid_color(view: &AnyObject) -> Option<Retained<AnyObject>> {
     let color: Option<Retained<AnyObject>> = unsafe { msg_send![view, backgroundColor] };
 
-    if let Some(color) = color.filter(|color| is_opaque(color)) {
-        let clear: Retained<AnyObject> = unsafe { msg_send![class!(UIColor), clearColor] };
-        let _: () = unsafe { msg_send![view, setBackgroundColor: &*clear] };
-        return Some(color);
-    }
-
-    let deeper = depth.checked_sub(1)?;
-    let children = subviews(view);
-
-    if children.count() != 1 {
-        return None;
-    }
-
-    clear_surface(&children.objectAtIndex(0), deeper)
+    color.filter(|color| is_opaque(color))
 }
 
-fn sheet_detents(controller: &AnyObject) -> Option<Retained<NSArray<AnyObject>>> {
-    let sheet: Option<Retained<AnyObject>> =
-        unsafe { msg_send![controller, sheetPresentationController] };
+fn new_pane(fill: &AnyObject) -> Retained<AnyObject> {
+    let bounds: CGRect = unsafe { msg_send![fill, bounds] };
+    let nothing: *const AnyObject = core::ptr::null();
 
-    let detents: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*sheet?, detents] };
-    let first = detents.firstObject()?;
-
-    let takes_glass: bool =
-        unsafe { msg_send![&*first, respondsToSelector: sel!(setBackgroundEffect:)] };
-
-    takes_glass.then_some(detents)
+    unsafe {
+        let pane: Retained<AnyObject> = msg_send![class!(UIVisualEffectView), new];
+        let _: () = msg_send![&*pane, setEffect: nothing];
+        let _: () = msg_send![&*pane, setFrame: bounds];
+        let _: () = msg_send![&*pane, setAutoresizingMask: FLEXIBLE_SIZE];
+        let _: () = msg_send![&*pane, setUserInteractionEnabled: false];
+        let _: () = msg_send![fill, insertSubview: &*pane, atIndex: 0isize];
+        pane
+    }
 }
 
-fn frost_sheet(controller: &AnyObject) -> Option<()> {
-    let detents = is_drawn().then(|| sheet_detents(controller)).flatten()?;
-    let view: Option<Retained<AnyObject>> = unsafe { msg_send![controller, viewIfLoaded] };
-    let color = clear_surface(&*view?, SURFACE_DEPTH)?;
+fn frost_sheet(fill: &AnyObject) -> Option<()> {
+    let color = solid_color(fill)?;
     let effect = new_glass(Some(faded(&color, SHEET_TINT)))?;
+    let pane = attached(fill, &PANE_KEY).unwrap_or_else(|| new_pane(fill));
 
-    for detent in detents.iter() {
-        let _: () = unsafe { msg_send![&*detent, setBackgroundEffect: &*effect] };
+    unsafe {
+        let clear: Retained<AnyObject> = msg_send![class!(UIColor), clearColor];
+        let _: () = msg_send![fill, setBackgroundColor: &*clear];
+        let _: () = msg_send![&*pane, setEffect: &*effect];
     }
 
+    round_like_its_surroundings(&pane);
+    keep_blur(fill, Some(&color));
+    attach(fill, &PANE_KEY, Some(&pane));
     Some(())
 }
 
-unsafe extern "C-unwind" fn sheet_look(controller: *mut AnyObject, selector: Sel) {
-    if let Some(original) = ORIGINAL_SHEET_LOOK.get() {
+fn thaw_sheet(fill: &AnyObject) -> Option<()> {
+    let pane = attached(fill, &PANE_KEY)?;
+    let color = kept_blur(fill)?;
+
+    unsafe {
+        let _: () = msg_send![&*pane, removeFromSuperview];
+        let _: () = msg_send![fill, setBackgroundColor: &*color];
+    }
+
+    attach(fill, &PANE_KEY, None);
+    keep_blur(fill, None);
+    Some(())
+}
+
+unsafe extern "C-unwind" fn sheet_layout(controller: *mut AnyObject, selector: Sel) {
+    if let Some(original) = ORIGINAL_SHEET_LAYOUT.get() {
         unsafe { original(controller, selector) };
     }
 
-    if let Some(controller) = unsafe { controller.as_ref() } {
-        frost_sheet(controller);
+    let Some(fill) = unsafe { controller.as_ref() }.and_then(sheet_fill) else {
+        return;
+    };
+
+    if is_drawn() {
+        frost_sheet(&fill);
+    } else {
+        thaw_sheet(&fill);
     }
 }
 
@@ -388,7 +423,7 @@ fn replace<F: Copy>(class: &AnyClass, selector: Sel, replacement: Imp, original:
 fn install() {
     let effect: SetEffect = set_effect;
     let views: Layout = layout;
-    let sheets: Layout = sheet_look;
+    let sheets: Layout = sheet_layout;
 
     replace(
         class!(UIVisualEffectView),
@@ -406,9 +441,9 @@ fn install() {
     if let Some(controller) = AnyClass::get(SHEET_CONTROLLER) {
         replace(
             controller,
-            sel!(applyAppearance),
+            sel!(viewDidLayoutSubviews),
             unsafe { core::mem::transmute::<Layout, Imp>(sheets) },
-            &ORIGINAL_SHEET_LOOK,
+            &ORIGINAL_SHEET_LAYOUT,
         );
     }
 }

@@ -24,7 +24,7 @@ export type FlowEdits = { source: string; edits: Array<LintFlowEdit.Edit> };
 
 export type LayersRequest = { offsets: Array<[number, number]> } & DrawRequest;
 
-export type LintRequest = { source: string; entries?: Array<[string, string]> | null; literals?: Array<[string, string]>; warnings?: Array<string>; error?: string | null };
+export type LintRequest = { source: string; entries?: Array<[string, string]> | null; literals?: Array<[string, string]>; warnings?: Array<string>; error?: string | null; files?: Record<string, string> };
 
 export type LoadedLottie = { id: number; width: number; height: number; start: number; end: number; rate: number };
 

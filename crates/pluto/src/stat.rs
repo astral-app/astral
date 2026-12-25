@@ -72,8 +72,9 @@ impl Parser<'_> {
 
     fn return_exports(&mut self) -> Result<()> {
         let symbols = std::mem::take(&mut self.fs().block_mut().export_symbols);
+        let types = std::mem::take(&mut self.fs().block_mut().export_types);
         let mut table = ExpDesc::default();
-        self.new_symbol_table(&mut table, &symbols)?;
+        self.new_symbol_table(&mut table, &symbols, &types)?;
         let mut tablib = ExpDesc::default();
         let name = self.intern(b"table");
         self.build_var(name, &mut tablib, false)?;
@@ -878,6 +879,22 @@ impl Parser<'_> {
             parser.prev();
             Ok(())
         };
+
+        if self.exports_type() {
+            self.next();
+            let name = self.str_checkname(0)?;
+            let block = self.fs().block_mut();
+            block.export_symbols.push(name);
+            block.export_types.push(name);
+            self.prev();
+            self.prev();
+
+            return if self.is_record() {
+                self.recordstat()
+            } else {
+                self.typestat()
+            };
+        }
 
         if self.testnext(TK_FUNCTION) {
             name_position(self)?;

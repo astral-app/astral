@@ -1210,6 +1210,7 @@ impl<'s> Parser<'s> {
             narrowed: Vec::new(),
             branch_line: None,
             export_symbols: Vec::new(),
+            export_types: Vec::new(),
         });
         id
     }

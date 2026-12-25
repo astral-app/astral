@@ -2,18 +2,25 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
+use astral_lint::flow::text::literal;
 use astral_lint::syntax::concrete::{Node, Tree, errors, parse};
 
 use super::certain::{Sources, collect_sources};
 use super::library::{Library, hint};
-use super::model::{Part, Type};
+use super::model::{Function, Part, Records, Type};
+use super::modules::{Module, Modules};
 use super::{Doubt, Inference, InferredHint, RecordField, Seen};
+use crate::analysis::{Analysis, Span, SymbolKind, Value, analyse};
 use astral_lint::language::TYPE_NAMES;
-use crate::analysis::{Analysis, Span, SymbolKind, analyse};
 
 const DEEPEST_NAME: usize = 8;
 const MOST_ROUNDS: usize = 16;
 const PATIENT_ROUNDS: usize = 8;
+
+/// Stands for the file itself among the functions that give values back.
+const WHOLE_FILE: usize = usize::MAX;
+
+const DEEPEST_VALUE: usize = 4;
 const SUBSCRIBE: &str = "astral.events.on";
 
 const EVENTS: [(&str, &str); 7] = [
@@ -41,13 +48,20 @@ const STANDS_ALONE: [&str; 8] = [
 
 type Place = (usize, String);
 type Env = HashMap<Place, Type>;
-type Records = HashMap<String, BTreeMap<String, Type>>;
 type NamedTypes = HashMap<String, Type>;
 
 #[derive(Clone, Default, PartialEq)]
 struct Totals {
     places: HashMap<Place, Type>,
     returns: HashMap<usize, Vec<Type>>,
+}
+
+/// What stands in the head of a function.
+#[derive(Clone, Default)]
+struct Written {
+    names: Vec<String>,
+    parameters: Vec<Type>,
+    returns: Option<Vec<Type>>,
 }
 
 #[derive(Default)]
@@ -74,6 +88,8 @@ pub(super) struct Walker<'s, 't> {
     pub(super) found: Option<Inference>,
     records: Records,
     types: NamedTypes,
+    pub(super) modules: &'s Modules<'s>,
+    signatures: HashMap<usize, Written>,
     probe: Option<usize>,
     probed: Option<(usize, Type)>,
     /// Whether a `?.` earlier in the chain may skip the rest of it.
@@ -219,6 +235,14 @@ fn find_writes(
 }
 
 /// What the callback of `astral.events.on` gets for the event written as `name`.
+/// What `Reply(answer)` gives: the value, or nil and what is wrong with it.
+fn read_as(value: &Type) -> Vec<Type> {
+    vec![
+        value.clone().join(&Type::nil()),
+        Type::from(Part::String).join(&Type::nil()),
+    ]
+}
+
 fn event_type(name: &str) -> Option<Type> {
     EVENTS
         .iter()
@@ -326,8 +350,8 @@ pub fn records(source: &str) -> Records {
     found
 }
 
-pub fn infer(source: &str, library: &Library) -> Inference {
-    let mut found = walked(source, library, &parse(source), None).0;
+pub fn infer(source: &str, library: &Library, modules: &Modules) -> Inference {
+    let mut found = walked(source, library, modules, None).0;
     let unreadable = unreadable_lines(source);
 
     if !unreadable.is_empty() {
@@ -366,16 +390,79 @@ fn unreadable_lines(source: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-pub fn type_at(source: &str, library: &Library, end: usize) -> Option<Type> {
-    walked(source, library, &parse(source), Some(end)).1
+pub fn type_at(source: &str, library: &Library, modules: &Modules, end: usize) -> Option<Type> {
+    walked(source, library, modules, Some(end)).1
+}
+
+/// What the file `name` gives to the files that load it.
+pub(super) fn module(source: &str, name: &str, library: &Library, modules: &Modules) -> Module {
+    settled(source, library, modules, None, |walker| walker.given(name)).unwrap_or_default()
 }
 
 fn walked(
     source: &str,
     library: &Library,
-    tree: &Tree,
+    modules: &Modules,
     probe: Option<usize>,
 ) -> (Inference, Option<Type>) {
+    settled(source, library, modules, probe, |walker| {
+        let probed = walker.probed.take().map(|(_, value)| value);
+        (walker.found.take().unwrap_or_default(), probed)
+    })
+    .unwrap_or_default()
+}
+
+/// The files that a file loads into its variables, each with the name of the variable.
+fn loaded_modules(
+    analysis: &Analysis,
+    library: &Library,
+    modules: &Modules,
+) -> Vec<(String, Rc<Module>)> {
+    analysis
+        .symbols
+        .iter()
+        .filter_map(|symbol| match &symbol.value {
+            Value::Module(module) => Some((symbol.name.clone(), modules.load(module, library)?)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The records of a file and of the files that it loads.
+pub fn all_records(source: &str, library: &Library, modules: &Modules) -> Records {
+    let mut found = records(source);
+
+    for (_, module) in loaded_modules(&analyse(source), library, modules) {
+        found.extend(module.records.clone());
+    }
+
+    found
+}
+
+/// Gives the types of other files the names that this file has for them.
+fn add_modules(walker: &mut Walker) {
+    for (alias, module) in loaded_modules(walker.analysis, walker.library, walker.modules) {
+        for (name, value) in &module.types {
+            let name = format!("{alias}.{name}");
+
+            if *value != Part::Named(name.as_str().into()).into() {
+                walker.types.insert(name, value.clone());
+            }
+        }
+
+        walker.records.extend(module.records.clone());
+    }
+}
+
+/// Walks through a file until nothing new is found, and then once more for `finish`.
+fn settled<R>(
+    source: &str,
+    library: &Library,
+    modules: &Modules,
+    probe: Option<usize>,
+    finish: impl FnOnce(&mut Walker) -> R,
+) -> Option<R> {
+    let tree: Tree = parse(source);
     let root = tree.root_node();
     let analysis = analyse(source);
     let symbols = symbols_by_offset(&analysis);
@@ -396,17 +483,21 @@ fn walked(
         next: Totals::default(),
         env: Env::new(),
         ended: false,
-        owners: vec![0],
+        owners: vec![WHOLE_FILE],
         conditions: HashMap::new(),
         open_places: HashSet::new(),
         open_returns: HashSet::new(),
         found: None,
         records: records(source),
         types: named_types(source),
+        modules,
+        signatures: HashMap::new(),
         probe,
         probed: None,
         skips: false,
     };
+
+    add_modules(&mut walker);
 
     for round in 0..MOST_ROUNDS {
         walker.round(root);
@@ -414,8 +505,7 @@ fn walked(
         if walker.next == walker.last {
             walker.found = Some(Inference::default());
             walker.round(root);
-            let probed = walker.probed.take().map(|(_, value)| value);
-            return (walker.found.unwrap_or_default(), probed);
+            return Some(finish(&mut walker));
         }
 
         if round >= PATIENT_ROUNDS {
@@ -425,10 +515,197 @@ fn walked(
         walker.last = std::mem::take(&mut walker.next);
     }
 
-    (Inference::default(), None)
+    None
+}
+
+/// A record as other files call it: `users.User`.
+fn outside_name(name: &str, module: &str) -> String {
+    format!("{module}.{name}")
 }
 
 impl<'s, 't> Walker<'s, 't> {
+    fn given(&self, module: &str) -> Module {
+        let exports = &self.analysis.exports;
+        let returned = self
+            .last
+            .returns
+            .get(&WHOLE_FILE)
+            .and_then(|values| values.first());
+
+        let value = if exports.is_empty() {
+            let place = self.analysis.exported.map(|symbol| (symbol, String::new()));
+
+            returned.map_or_else(Type::unknown, |value| {
+                self.outside(value, place.as_ref(), module, 0)
+            })
+        } else {
+            let fields = exports
+                .iter()
+                .map(|(name, symbol)| (name.clone(), self.exported(name, *symbol, module)))
+                .collect();
+
+            Part::Shape(Rc::new(fields)).into()
+        };
+
+        let types = exports
+            .keys()
+            .filter(|name| self.is_type_name(name))
+            .map(|name| {
+                (
+                    name.clone(),
+                    self.outside(&self.meant(name), None, module, 0),
+                )
+            })
+            .collect();
+
+        let records = self
+            .records
+            .iter()
+            .map(|(name, fields)| {
+                if name.contains('.') {
+                    return (name.clone(), fields.clone());
+                }
+
+                let fields = fields
+                    .iter()
+                    .map(|(name, value)| (name.clone(), self.outside(value, None, module, 1)))
+                    .collect();
+
+                (outside_name(name, module), fields)
+            })
+            .collect();
+
+        Module {
+            value,
+            types,
+            records,
+        }
+    }
+
+    fn exported(&self, name: &str, symbol: usize, module: &str) -> Type {
+        if self.is_type_name(name) {
+            let read = self.outside(&self.meant(name), None, module, 1);
+
+            return Part::Function(Rc::new(Function {
+                name: outside_name(name, module),
+                names: vec!["value".to_owned()],
+                parameters: vec![Type::unknown()],
+                returns: read_as(&read),
+                is_from_file: true,
+            }))
+            .into();
+        }
+
+        let place = (symbol, String::new());
+        self.outside(&self.total(&place), Some(&place), module, 0)
+    }
+
+    /// The fields that the file puts in the table at `place`.
+    fn fields_at(&self, (symbol, path): &Place) -> Vec<(String, &Type)> {
+        let prefix = format!("{path}.");
+
+        self.last
+            .places
+            .iter()
+            .filter(|((known, _), _)| known == symbol)
+            .filter_map(|((_, place), value)| Some((place.strip_prefix(&prefix)?, value)))
+            .filter(|(name, _)| !name.contains(['.', '[']))
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect()
+    }
+
+    /// A value of this file as another file sees it, without anything that only this file knows.
+    fn outside(&self, value: &Type, place: Option<&Place>, module: &str, depth: usize) -> Type {
+        if depth > DEEPEST_VALUE {
+            return Type::unknown();
+        }
+
+        let inner = |value: &Type| self.outside(value, None, module, depth + 1);
+
+        let mut found = Type {
+            parts: Vec::new(),
+            is_open: value.is_open,
+        };
+
+        for part in &value.parts {
+            found.add(match part {
+                Part::Nil(_) => Part::Nil(None),
+                Part::Named(name) if !name.contains('.') && self.records.contains_key(&**name) => {
+                    Part::Named(outside_name(name, module).into())
+                }
+                Part::List(item) => Part::List(Rc::new(inner(item))),
+                Part::Map(key, value) => Part::Map(Rc::new(inner(key)), Rc::new(inner(value))),
+                Part::Own(id) => self.outside_function(*id, place, module, depth),
+                Part::Shape(_) | Part::Table => self.outside_table(part, place, module, depth),
+                other => other.clone(),
+            });
+        }
+
+        found
+    }
+
+    fn outside_table(
+        &self,
+        table: &Part,
+        place: Option<&Place>,
+        module: &str,
+        depth: usize,
+    ) -> Part {
+        let mut fields = match table {
+            Part::Shape(fields) => (**fields).clone(),
+            _ => BTreeMap::new(),
+        };
+
+        for (name, value) in place.map(|place| self.fields_at(place)).unwrap_or_default() {
+            let known = fields.entry(name).or_default();
+            *known = std::mem::take(known).join(value);
+        }
+
+        if fields.is_empty() {
+            return table.clone();
+        }
+
+        for (name, value) in &mut fields {
+            let place = place.map(|(symbol, path)| (*symbol, format!("{path}.{name}")));
+            *value = self.outside(value, place.as_ref(), module, depth + 1);
+        }
+
+        Part::Shape(Rc::new(fields))
+    }
+
+    fn outside_function(
+        &self,
+        id: usize,
+        place: Option<&Place>,
+        module: &str,
+        depth: usize,
+    ) -> Part {
+        let inner = |values: &[Type]| -> Vec<Type> {
+            values
+                .iter()
+                .map(|value| self.outside(value, None, module, depth + 1))
+                .collect()
+        };
+
+        let written = self.signatures.get(&id).cloned().unwrap_or_default();
+        let returns = written
+            .returns
+            .or_else(|| self.last.returns.get(&id).cloned())
+            .unwrap_or_else(|| vec![Type::unknown()]);
+        let name = place.map_or(module, |(symbol, path)| match path.strip_prefix('.') {
+            Some(path) => path,
+            None => &self.analysis.symbols[*symbol].name,
+        });
+
+        Part::Function(Rc::new(Function {
+            name: outside_name(name, module),
+            names: written.names,
+            parameters: inner(&written.parameters),
+            returns: inner(&returns),
+            is_from_file: true,
+        }))
+    }
+
     fn round(&mut self, root: Node<'t>) {
         self.next = Totals::default();
         self.env = Env::new();
@@ -521,7 +798,7 @@ impl<'s, 't> Walker<'s, 't> {
         let hinted = self.analysis.symbols[symbol]
             .hint
             .as_deref()
-            .map(|written| resolved(&hint(written), &self.types, 0))
+            .map(|written| self.meant(written))
             .filter(Type::is_known);
         let is_hinted = hinted.is_some();
         let value = hinted.unwrap_or(value);
@@ -684,7 +961,9 @@ impl<'s, 't> Walker<'s, 't> {
             let is_last = index + 1 == values.len();
 
             if is_last && value.kind() == "function_call" {
-                found.extend(self.call(*value));
+                let results = self.call(*value);
+                self.answer(*value, results.first().unwrap_or(&Type::nil()));
+                found.extend(results);
             } else if is_last && matches!(value.kind(), "vararg_expression" | "try_expression") {
                 self.expression(*value);
                 found.resize(wanted.max(index + 1), Type::unknown());
@@ -810,7 +1089,9 @@ impl<'s, 't> Walker<'s, 't> {
     }
 
     fn note(&mut self, name: Node, record: String) {
-        if let Some(found) = &mut self.found {
+        let is_of_file = !record.contains('.');
+
+        if let Some(found) = self.found.as_mut().filter(|_| is_of_file) {
             let field = RecordField {
                 span: Span {
                     start: name.start_byte(),
@@ -1466,9 +1747,25 @@ impl<'s, 't> Walker<'s, 't> {
             .map(|(id, symbol)| (id, symbol.definition))
             .collect();
 
+        let mut written = Written {
+            returns: node
+                .child_by_field_name("return_type")
+                .and_then(|written| self.written_returns(written)),
+            ..Written::default()
+        };
+
         for (index, (symbol, span)) in parameters.iter().enumerate() {
-            let hinted = self.analysis.symbols[*symbol].hint.as_deref().map(hint);
+            let hinted = self.analysis.symbols[*symbol]
+                .hint
+                .as_deref()
+                .map(|written| self.meant(written));
             let is_hinted = hinted.is_some();
+            written
+                .names
+                .push(self.analysis.symbols[*symbol].name.clone());
+            written
+                .parameters
+                .push(hinted.clone().unwrap_or_else(Type::unknown));
             let value = hinted
                 .or_else(|| expected.get(index).cloned())
                 .unwrap_or_else(Type::unknown);
@@ -1488,6 +1785,8 @@ impl<'s, 't> Walker<'s, 't> {
                 self.hint(span.end, &value);
             }
         }
+
+        self.signatures.insert(id, written);
 
         if let Some(body) = node.child_by_field_name("body") {
             if node.kind() == "lambda_expression" && body.kind() != "block" {
@@ -1908,6 +2207,10 @@ impl<'s, 't> Walker<'s, 't> {
             callee.without_nil()
         };
 
+        if let Some(module) = self.loaded(&callee, &given) {
+            return vec![module];
+        }
+
         self.answer(name, &callee);
         self.check_call(name, &callee, &given);
 
@@ -1956,6 +2259,10 @@ impl<'s, 't> Walker<'s, 't> {
             arguments.push(value);
         }
 
+        if let Some(signature) = signature.filter(|signature| signature.is_from_file) {
+            self.check_arguments(&signature, &given, &arguments);
+        }
+
         let mut results = self.results(&callee, &arguments);
 
         if let Some(first) = results.first_mut() {
@@ -1967,6 +2274,18 @@ impl<'s, 't> Walker<'s, 't> {
         results
     }
 
+    /// The file that `require` gives.
+    fn loaded(&mut self, callee: &Type, given: &[Node<'t>]) -> Option<Type> {
+        let ([Part::Library(path)], [name]) = (callee.parts.as_slice(), given) else {
+            return None;
+        };
+
+        let name = (&**path == "require").then(|| literal(self.text(*name)))??;
+        let module = self.modules.load(&name, self.library)?;
+
+        Some(module.value.clone())
+    }
+
     /// Whether `name` is a record or a type with a name.
     fn is_type(&self, name: Node) -> bool {
         self.is_record(name)
@@ -1975,12 +2294,23 @@ impl<'s, 't> Walker<'s, 't> {
 
     /// What `Reply(answer)` gives: the value, or nil and what is wrong with it.
     fn reading(&self, name: Node) -> Vec<Type> {
-        let read = resolved(&hint(self.text(name)), &self.types, 0);
+        read_as(&self.meant(self.text(name)))
+    }
 
-        vec![
-            read.join(&Type::nil()),
-            Type::from(Part::String).join(&Type::nil()),
-        ]
+    /// What a type that stands in the file means.
+    fn meant(&self, text: &str) -> Type {
+        resolved(&hint(text), &self.types, 0)
+    }
+
+    /// What a function says it gives back; nothing for one that lists several types.
+    fn written_returns(&self, node: Node) -> Option<Vec<Type>> {
+        let value = (node.kind() == "type").then(|| self.meant(self.text(node)))?;
+
+        Some(vec![value]).filter(|values| values[0].is_known())
+    }
+
+    fn is_type_name(&self, name: &str) -> bool {
+        self.records.contains_key(name) || self.types.contains_key(name)
     }
 
     fn is_record(&self, name: Node) -> bool {
@@ -2172,7 +2502,9 @@ impl<'s, 't> Walker<'s, 't> {
 
     /// The type after `is`, with the `[]` that follow its name.
     fn tested_text(&self, name: Node<'t>) -> &'s str {
-        let end = name.parent().map_or(name.end_byte(), |test| test.end_byte());
+        let end = name
+            .parent()
+            .map_or(name.end_byte(), |test| test.end_byte());
 
         &self.source[name.start_byte()..end]
     }
@@ -2181,7 +2513,7 @@ impl<'s, 't> Walker<'s, 't> {
         let is_known = self.is_type(name) || TYPE_NAMES.contains(&self.text(name));
 
         if is_known {
-            resolved(&hint(self.tested_text(name)), &self.types, 0)
+            self.meant(self.tested_text(name))
         } else {
             Type::unknown()
         }

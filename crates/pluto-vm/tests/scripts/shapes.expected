@@ -27,7 +27,7 @@ true
 false	nil	children[2].value is a string, not an integer
 true
 true	false
-nil	[string "type A = Missing return 1 is A"]:1: type 'A' names a type that isn't declared before it
+nil	[string "type A = Missing return 1 is A"]:1: type 'A' names a type that isn't declared before it in this file
     1 | type A = Missing return 1 is A
       |                              ^ here
 true	nil	one is a table that fits none of its types

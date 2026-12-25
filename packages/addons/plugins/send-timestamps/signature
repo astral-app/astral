@@ -1,4 +1,4 @@
-signature = "WA64UhXo4IzBzXsEYAWl5dL9OJ9blm6RQZ8KvmwOpWdjEk3lo2r3erZCmxCSHCb2ijTOD3MDyO+m1AvLk+RhAw=="
+signature = "+poALXjDM1CKoQpP4Sg5IsMc5TqUb0YPwBol/IyRYfU3///0bgoecQkGeuUbT+CiJEgQJPTHyKlBcOSq+wp4CA=="
 
 [files]
 "i18n/bg.toml" = "ec443d70781920f8db54197fb6637af4dbc74e4246c5a329bdab24b5cff2edd0"
@@ -38,5 +38,5 @@ signature = "WA64UhXo4IzBzXsEYAWl5dL9OJ9blm6RQZ8KvmwOpWdjEk3lo2r3erZCmxCSHCb2ijT
 "main.android.luac" = "82e04b0e9952a4dcea09671eb9f5013632fd2366181b311028124be9d90e6a59"
 "main.ios.luac" = "2de8ad57069d616ccb0299d2ff748e8fafa84a44092bf5e40f51e38abe842a0d"
 "main.lua" = "d8a55c00f14896e60a2cc3be98ecd72a8b6148bfc25645f28e25480905185b51"
-"manifest.toml" = "c03413ec9b2939714fdad6b74f74a82d2ee9f41b5a5af5c4a633b061bc17f26d"
+"manifest.toml" = "6b70919307cf4e3537c5261f7bd7645709f6d412c4718805a51aff2692552155"
 "settings.toml" = "31dc214e4057f6d8ba2a13510bc15186e6ed293658e71fadc627aa4425bee58e"
