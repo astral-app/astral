@@ -1,0 +1,6 @@
+SECONDS = "Secondes d'attente"
+SECONDS_SUBTITLE = "Combien de temps chaque message attend avant d'être envoyé. Vous pouvez annuler jusque-là."
+SENDING = "Envoi dans {seconds} s"
+UNDO = "Annuler"
+COPIED_INSTEAD = "Le texte n'a pas pu revenir dans sa discussion, il a donc été copié."
+FILES_AGAIN = "Joignez de nouveau les fichiers. L'annulation ne récupère que le texte."

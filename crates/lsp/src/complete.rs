@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::analysis::{Analysis, Symbol, SymbolKind, Value, analyse};
-use crate::infer::{Function, Part, Type, record_fields, type_at};
-use crate::library::{GLOBALS, KEYWORDS, members, methods};
+use crate::infer::{Function, Part, Type, builtin, record_fields, type_at};
+use crate::library::{self, GLOBALS, KEYWORDS, members, methods};
 use crate::{ApiEntry, completions};
 use astral_lint::language::TYPE_NAMES;
 use astral_lint::syntax::concrete::{Node, Token, TokenKind, Tree, parse, tokens};
@@ -77,12 +77,7 @@ fn suggestion(label: &str, kind: Kind, detail: impl Into<String>) -> Suggestion 
 
 fn from_entry(entry: &ApiEntry) -> Suggestion {
     Suggestion {
-        label: entry
-            .path
-            .rsplit('.')
-            .next()
-            .unwrap_or(&entry.path)
-            .to_owned(),
+        label: entry.name().to_owned(),
         kind: match entry.kind {
             "function" => Kind::Function,
             "enum" => Kind::Enum,
@@ -278,11 +273,7 @@ fn of_type(value: &Type, calls: bool, source: &str, around: &Around) -> Vec<Sugg
             Part::Shape(fields) => {
                 found.extend(fields.iter().map(|(name, value)| typed(name, value)));
             }
-            Part::Library(name) => found.extend(
-                members(name)
-                    .iter()
-                    .map(|member| suggestion(member, Kind::Function, name.to_string())),
-            ),
+            Part::Library(name) => found.extend(members(name).map(from_entry)),
             Part::String if calls => found.extend(library_methods("string")),
             _ => {}
         }
@@ -305,7 +296,10 @@ fn of_type(value: &Type, calls: bool, source: &str, around: &Around) -> Vec<Sugg
 }
 
 fn library_methods(library: &str) -> impl Iterator<Item = Suggestion> {
-    methods(library).map(|name| suggestion(name, Kind::Method, ""))
+    methods(library).map(|entry| Suggestion {
+        kind: Kind::Method,
+        ..from_entry(entry)
+    })
 }
 
 /// The members of what stands before the `.` or `:` that starts at `separator`.
@@ -491,7 +485,10 @@ fn words(source: &Source, start: usize, offset: usize, around: &Around) -> Vec<S
     found.extend(
         GLOBALS
             .iter()
-            .map(|name| suggestion(name, Kind::Function, "global")),
+            .map(|name| match library::entries().get(*name) {
+                Some(entry) => from_entry(entry),
+                None => suggestion(name, Kind::Module, "global"),
+            }),
     );
     found.extend(
         KEYWORDS
@@ -542,6 +539,12 @@ fn in_string(source: &Source, string: usize, around: &Around) -> Vec<Suggestion>
     Vec::new()
 }
 
+fn word_length(text: &str) -> usize {
+    text.bytes()
+        .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        .count()
+}
+
 /// What can be written at `offset`, also in a line that isn't finished.
 pub fn suggestions(text: &str, offset: usize, around: &Around) -> Vec<Suggestion> {
     let source = Source::new(text);
@@ -579,11 +582,7 @@ pub fn suggestions(text: &str, offset: usize, around: &Around) -> Vec<Suggestion
             .rev()
             .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
             .count();
-    let rest = offset
-        + text[offset..]
-            .bytes()
-            .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-            .count();
+    let rest = offset + word_length(&text[offset..]);
 
     if text[start..].starts_with(|first: char| first.is_ascii_digit()) && start < offset {
         return Vec::new();
@@ -690,6 +689,44 @@ fn own_function(text: &str, start: usize) -> Option<Vec<String>> {
     )
 }
 
+/// The function or library of Pluto itself that the name at `offset` stands for.
+pub fn builtin_at(text: &str, offset: usize) -> Option<&'static ApiEntry> {
+    let end = offset + word_length(&text[offset..]);
+
+    type_at(text, end)?
+        .parts
+        .iter()
+        .find_map(|part| match part {
+            Part::Library(path) => library::entries().get(&**path),
+            _ => None,
+        })
+}
+
+fn builtin_help(path: &str, is_method: bool, active: usize) -> Option<Help> {
+    let function = builtin(path)?;
+    let entry = library::entries().get(path)?;
+
+    Some(Help {
+        name: path.to_owned(),
+        parameters: parameters_of(&function)
+            .into_iter()
+            .skip(usize::from(is_method))
+            .collect(),
+        returns: returns_of(&function),
+        doc: entry.doc.clone(),
+        active,
+    })
+}
+
+fn returns_of(function: &Function) -> String {
+    function
+        .returns
+        .iter()
+        .filter_map(Type::label)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The parameters of the call around `offset`, and which of them is being written.
 pub fn help(text: &str, offset: usize, entries: &BTreeMap<String, ApiEntry>) -> Option<Help> {
     let source = Source::new(text);
@@ -701,6 +738,9 @@ pub fn help(text: &str, offset: usize, entries: &BTreeMap<String, ApiEntry>) -> 
         .map_or("", |at| &text[offset + at..]);
     let finished = format!("{}(){line}", &text[..source.tokens[open].start]);
     let value = type_at(&finished, end)?;
+    let is_method = callee
+        .checked_sub(1)
+        .is_some_and(|before| matches!(source.slice(before), ":" | "?:"));
     let written = source
         .path_start(callee)
         .map(|start| text[source.tokens[start].start..end].to_owned())
@@ -713,16 +753,12 @@ pub fn help(text: &str, offset: usize, entries: &BTreeMap<String, ApiEntry>) -> 
             Some(Help {
                 name: function.name.clone(),
                 parameters: parameters_of(function),
-                returns: function
-                    .returns
-                    .iter()
-                    .filter_map(Type::label)
-                    .collect::<Vec<_>>()
-                    .join(", "),
+                returns: returns_of(function),
                 doc: entry.map(|entry| entry.doc.clone()).unwrap_or_default(),
                 active,
             })
         }
+        Part::Library(path) => builtin_help(path, is_method, active),
         Part::Own(start) => Some(Help {
             name: written.clone(),
             parameters: own_function(&finished, *start)?,

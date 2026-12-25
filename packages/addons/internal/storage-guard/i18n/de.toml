@@ -1,0 +1,3 @@
+TITLE = "Speicher fast voll"
+LOW = "Nur noch {free} frei. astral hat seine Caches angehalten, bis du Speicher freigibst."
+FAILED = "astral konnte {file} nicht speichern, weil der Gerätespeicher voll ist. Gib Speicher frei, um deine Einstellungen zu behalten."

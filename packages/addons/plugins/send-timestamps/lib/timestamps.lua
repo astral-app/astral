@@ -5,30 +5,13 @@ local DAY_MS = 24 * 60 * MINUTE_MS
 
 M.STYLES = { "R", "t", "T", "d", "D", "f", "F", "s", "S" }
 
-local MONTHS = {
-	"January",
-	"February",
-	"March",
-	"April",
-	"May",
-	"June",
-	"July",
-	"August",
-	"September",
-	"October",
-	"November",
-	"December",
-}
-
-local WEEKDAYS = { "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday" }
-
 local RELATIVE_UNITS = {
-	{ "year", 365 * 24 * 60 * 60 },
-	{ "month", 30 * 24 * 60 * 60 },
-	{ "day", 24 * 60 * 60 },
-	{ "hour", 60 * 60 },
-	{ "minute", 60 },
-	{ "second", 1 },
+	{ "YEARS", 365 * 24 * 60 * 60 },
+	{ "MONTHS", 30 * 24 * 60 * 60 },
+	{ "DAYS", 24 * 60 * 60 },
+	{ "HOURS", 60 * 60 },
+	{ "MINUTES", 60 },
+	{ "SECONDS", 1 },
 }
 
 local fn days_from_civil(year, month, day)
@@ -38,19 +21,6 @@ local fn days_from_civil(year, month, day)
 	local day_of_year = (153 * (month + (month > 2 and -3 or 9)) + 2) // 5 + day - 1
 	local day_of_era = year_of_era * 365 + year_of_era // 4 - year_of_era // 100 + day_of_year
 	return era * 146097 + day_of_era - 719468
-end
-
-local fn civil_from_days(days)
-	local shifted = days + 719468
-	local era = (shifted >= 0 and shifted or shifted - 146096) // 146097
-	local day_of_era = shifted - era * 146097
-	local year_of_era = (day_of_era - day_of_era // 1460 + day_of_era // 36524 - day_of_era // 146096) // 365
-	local day_of_year = day_of_era - (365 * year_of_era + year_of_era // 4 - year_of_era // 100)
-	local month_index = (5 * day_of_year + 2) // 153
-	local day = day_of_year - (153 * month_index + 2) // 5 + 1
-	local month = month_index < 10 and month_index + 3 or month_index - 9
-	local year = year_of_era + era * 400 + (month <= 2 and 1 or 0)
-	return year, month, day
 end
 
 local fn iso_minutes(text)
@@ -148,7 +118,7 @@ fn M.replace_times(content, now)
 end
 
 fn M.relative(seconds)
-	local unit, size = "second", 1
+	local unit, size = "SECONDS", 1
 	for _, candidate in ipairs(RELATIVE_UNITS) do
 		if math.abs(seconds) >= candidate[2] then
 			unit, size = candidate[1], candidate[2]
@@ -156,62 +126,39 @@ fn M.relative(seconds)
 		end
 	end
 	local count = math.floor(math.abs(seconds) / size + 0.5)
-	local units = $"{count} {unit}{count == 1 and "" or "s"}"
-	return seconds < 0 and $"{units} ago" or $"in {units}"
+	return astral.i18n.t(seconds < 0 and $"{unit}_AGO" or $"IN_{unit}", { count = count })
 end
 
-local fn parts(moment, offset)
-	local local_ms = moment + offset
-	local days = local_ms // DAY_MS
-	local within = local_ms % DAY_MS // 1000
-	local year, month, day = civil_from_days(days)
-	return {
-		year = year,
-		month = month,
-		day = day,
-		hours = within // 3600,
-		minutes = within % 3600 // 60,
-		seconds = within % 60,
-		weekday = WEEKDAYS[days % 7 + 1],
-	}
-end
-
-local fn clock(at, twelve_hour, with_seconds)
-	local seconds = with_seconds and string.format(":%02d", at.seconds) or ""
+local fn clock(moment, twelve_hour, with_seconds)
+	local within = (moment + M.offset_ms(moment)) % DAY_MS // 1000
+	local hours, minutes = within // 3600, within % 3600 // 60
+	local seconds = with_seconds and string.format(":%02d", within % 60) or ""
 	if not twelve_hour then
-		return string.format("%02d:%02d%s", at.hours, at.minutes, seconds)
+		return string.format("%02d:%02d%s", hours, minutes, seconds)
 	end
-	local hours = at.hours % 12 == 0 and 12 or at.hours % 12
-	return string.format("%d:%02d%s %s", hours, at.minutes, seconds, at.hours < 12 and "AM" or "PM")
+	local half_day_hours = hours % 12 == 0 and 12 or hours % 12
+	return string.format("%d:%02d%s %s", half_day_hours, minutes, seconds, hours < 12 and "AM" or "PM")
 end
 
-local fn short_date(at, american)
-	local first, second = at.day, at.month
-	if american then
-		first, second = at.month, at.day
-	end
-	return string.format("%02d/%02d/%d", first, second, at.year)
+local fn weekday(moment)
+	local days = (moment + M.offset_ms(moment)) // DAY_MS
+	return astral.i18n.t($"WEEKDAY_{(days + 3) % 7 + 1}")
 end
 
 fn M.preview(moment, style, now, locale)
 	if style == "R" then
 		return M.relative((moment - now) / 1000)
 	end
-	local at = parts(moment, M.offset_ms(moment))
 	local american = locale == "en-US"
-	local long_date = american and $"{MONTHS[at.month]} {at.day}, {at.year}" or $"{at.day} {MONTHS[at.month]} {at.year}"
 	if style == "t" or style == "T" then
-		return clock(at, american, style == "T")
-	elseif style == "d" then
-		return short_date(at, american)
-	elseif style == "s" or style == "S" then
-		return $"{short_date(at, american)}, {clock(at, american, style == "S")}"
-	elseif style == "D" then
-		return long_date
-	elseif style == "f" then
-		return $"{long_date} {clock(at, american)}"
+		return clock(moment, american, style == "T")
 	end
-	return $"{at.weekday}, {long_date} {clock(at, american)}"
+	if style == "d" or style == "s" or style == "S" then
+		local date = astral.i18n.date(moment, { length = "short" })
+		return style == "d" and date or $"{date}, {clock(moment, american, style == "S")}"
+	end
+	local date = astral.i18n.date(moment, { length = "long", time = style != "D" })
+	return style == "F" and astral.i18n.t("WEEKDAY_AND_DATE", { weekday = weekday(moment), date = date }) or date
 end
 
 return M

@@ -238,6 +238,9 @@ function readPurposes(markdown: string): Map<string, string> {
 	return purposes;
 }
 
+const globalsDoc =
+	'Functions that every file can call without a table in front. They come with Pluto, the language addons are written in.';
+
 const firstSentence = (text: string) =>
 	(/^[^\n]*?[.](?=\s|$)/.exec(text)?.[0] ?? text.split('\n')[0]).trim();
 
@@ -278,6 +281,7 @@ export function sdkPages(repo: string): GeneratedPage[] {
 	const astral = library('astral.lua');
 	const discord = library('discord.lua');
 	const regex = library('regex.lua');
+	const pluto = library('pluto.lua');
 	const permissionsToml = parseToml(
 		readFileSync(join(repo, 'packages/sdk/permissions.toml'), 'utf8'),
 	) as { permissions: Record<string, string> };
@@ -338,6 +342,7 @@ export function sdkPages(repo: string): GeneratedPage[] {
 
 	const reference = 'API reference';
 	const types = 'Types';
+	const builtIn = 'Built into Pluto';
 	const pages: GeneratedPage[] = [];
 
 	for (const ns of namespaces) {
@@ -378,6 +383,25 @@ export function sdkPages(repo: string): GeneratedPage[] {
 			regexBody,
 		),
 	);
+
+	for (const ns of pluto.namespaces) {
+		const isGlobal = ns.name === '_G';
+		const body = [prose(isGlobal ? globalsDoc : ns.doc), ''];
+		body.push(...ref.fields(ns.fields, 'Value'));
+
+		for (const fn of ns.functions) body.push(ref.function(fn, '##'));
+
+		pages.push(
+			page(
+				isGlobal ? 'pluto-globals' : `pluto-${ns.name}`,
+				isGlobal ? 'Global Functions' : ns.name,
+				firstSentence(isGlobal ? globalsDoc : ns.doc),
+				builtIn,
+				pluto.file,
+				body,
+			),
+		);
+	}
 
 	const coreTypes = astral.classes.filter((entry) => classPage(entry) === 'types');
 	const typesBody = ['Shapes the API takes and returns that no one namespace owns.', ''];

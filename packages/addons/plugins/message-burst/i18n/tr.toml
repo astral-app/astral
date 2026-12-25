@@ -1,0 +1,6 @@
+ATTACHMENTS = "Ek içeren mesajlarla birleştir"
+BURST = "Birleştirme"
+SPACE = "Boşlukla birleştir"
+SPACE_SUBTITLE = "Yeni satır yerine"
+WINDOW = "Birleştirme süresi"
+WINDOW_SUBTITLE = "Son mesajından sonra yenilerin onunla birleşmeye devam ettiği saniyeler"

@@ -1,0 +1,4 @@
+DOMAIN = "Tin tưởng mọi liên kết"
+DOMAIN_SUBTITLE = "Mở liên kết đến trang lạ mà không hỏi trước"
+FILE = "Tin tưởng mọi tệp tải xuống"
+FILE_SUBTITLE = "Tải các tệp bị Discord gắn cờ mà không cảnh báo"

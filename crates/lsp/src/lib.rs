@@ -82,6 +82,13 @@ pub struct ApiEntry {
     pub doc: String,
 }
 
+impl ApiEntry {
+    /// The name without what it belongs to, such as `toast` for `astral.ui.toast`.
+    pub fn name(&self) -> &str {
+        self.path.rsplit('.').next().unwrap_or(&self.path)
+    }
+}
+
 fn doc_before(lines: &[&str], index: usize) -> String {
     let mut notes = Vec::new();
 
@@ -789,7 +796,11 @@ impl Server {
             return Value::Null;
         };
 
-        let Some(entry) = self.entries.get(&path_at(text, offset)) else {
+        let Some(entry) = self
+            .entries
+            .get(&path_at(text, offset))
+            .or_else(|| complete::builtin_at(text, offset))
+        else {
             return self.hover_name(params, text, offset);
         };
 

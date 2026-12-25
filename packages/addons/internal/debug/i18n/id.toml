@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Mengirim kartu debug astral untuk dukungan"
+MESSAGE_DESCRIPTION = "Tambahkan catatan di atas kartu"
+DIAGNOSTICS_DESCRIPTION = "Lampirkan ZIP berisi log, catatan crash, dan status astral"
+FAILED = "Laporan debug tidak dapat dibuat di perangkat ini."

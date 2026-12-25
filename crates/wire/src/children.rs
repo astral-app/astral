@@ -23,6 +23,7 @@ pub struct NodeRecord {
     pub label: String,
     pub text: String,
     pub source: String,
+    pub events: Vec<String>,
 }
 
 fn clipped(bytes: &[u8]) -> String {
@@ -45,6 +46,20 @@ fn created_kind(bytes: &[u8], span: &Span) -> String {
     cursor.take(length).map(clipped).unwrap_or_default()
 }
 
+fn listened(cursor: &mut Cursor, bytes: &[u8], tag: u8) -> Vec<String> {
+    let start = cursor.offset();
+    cursor.skip_value(tag, 0);
+
+    if tag != Tag::Array {
+        return Vec::new();
+    }
+
+    bytes
+        .get(start..cursor.offset())
+        .map(super::view_events::listed)
+        .unwrap_or_default()
+}
+
 fn note_strings(record: &mut NodeRecord, bytes: &[u8], span: &Span) {
     let wanted = properties::current();
     let (mut cursor, count) = property_cursor(bytes, span);
@@ -56,6 +71,11 @@ fn note_strings(record: &mut NodeRecord, bytes: &[u8], span: &Span) {
 
         let property = cursor.read16();
         let tag = cursor.read8();
+
+        if property == wanted.on {
+            record.events = listened(&mut cursor, bytes, tag);
+            continue;
+        }
 
         let field = match property {
             id if id == wanted.accessibility_id => &mut record.identifier,
@@ -410,6 +430,30 @@ pub fn topmost_known() -> Option<i32> {
 
 pub fn node_record(id: i32) -> Option<NodeRecord> {
     with_lists(|lists| lists.records.get(&id).cloned()).flatten()
+}
+
+/// The elements with this accessibility id, oldest first.
+pub fn identified(identifier: &str, is_prefix: bool) -> Vec<(i32, NodeRecord)> {
+    let matches = |record: &NodeRecord| {
+        if is_prefix {
+            record.identifier.starts_with(identifier)
+        } else {
+            record.identifier == identifier
+        }
+    };
+
+    let mut found = with_lists(|lists| {
+        lists
+            .records
+            .iter()
+            .filter(|(_, record)| matches(record))
+            .map(|(id, record)| (*id, record.clone()))
+            .collect::<Vec<_>>()
+    })
+    .unwrap_or_default();
+    found.sort_by_key(|(id, _)| *id);
+
+    found
 }
 
 pub fn discord_parent(id: i32) -> Option<i32> {

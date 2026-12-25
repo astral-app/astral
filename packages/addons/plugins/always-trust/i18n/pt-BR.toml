@@ -1,0 +1,4 @@
+DOMAIN = "Confiar em todos os links"
+DOMAIN_SUBTITLE = "Abre links para sites desconhecidos sem perguntar antes"
+FILE = "Confiar em todos os downloads"
+FILE_SUBTITLE = "Baixa sem aviso os arquivos que o Discord sinaliza"

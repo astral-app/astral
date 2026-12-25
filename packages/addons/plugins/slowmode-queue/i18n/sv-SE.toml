@@ -1,0 +1,2 @@
+CANCEL = "Avbryt"
+WAITING = "Skickas om {seconds} s, när långsamt läge tar slut"

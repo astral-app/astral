@@ -1,0 +1,3 @@
+TITLE = "Úložiště je téměř plné"
+LOW = "Zbývá jen {free}. astral pozastavil mezipaměti, dokud neuvolníš místo."
+FAILED = "astral nemohl uložit {file}, protože zařízení nemá místo. Uvolni místo, aby se zachovalo tvé nastavení."

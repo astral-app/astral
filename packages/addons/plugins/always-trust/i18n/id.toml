@@ -1,0 +1,4 @@
+DOMAIN = "Percayai semua tautan"
+DOMAIN_SUBTITLE = "Membuka tautan ke situs tak dikenal tanpa bertanya dulu"
+FILE = "Percayai semua unduhan"
+FILE_SUBTITLE = "Mengunduh file yang ditandai Discord tanpa peringatan"

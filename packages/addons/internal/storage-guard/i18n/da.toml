@@ -1,0 +1,3 @@
+TITLE = "Lageret er næsten fuldt"
+LOW = "Kun {free} tilbage. astral har sat sine cacher på pause, indtil du frigør plads."
+FAILED = "astral kunne ikke gemme {file}, fordi enhedens lager er fuldt. Frigør plads for at beholde dine indstillinger."

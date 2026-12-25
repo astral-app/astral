@@ -9,7 +9,7 @@ view height="fill" width="fill"
         view accessibilityId="astral.sheet.0.2" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
           view align="center" direction="row" gap=10.0 width="fill"
             view direction="column" flex=1.0 gap=2.0
-              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="in 2 hours"
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="IN_HOURS:2"
               text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_RELATIVE · <t:1798135200:R>"
             view accessibilityId="astral.sheet.0.1" accessibilityLabel="COPY_STYLE_LABEL:NAME_RELATIVE" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
               image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
@@ -51,7 +51,7 @@ view height="fill" width="fill"
         view accessibilityId="astral.sheet.0.14" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
           view align="center" direction="row" gap=10.0 width="fill"
             view direction="column" flex=1.0 gap=2.0
-              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="Thursday, 24 December 2026 19:00"
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="WEEKDAY_4, 24 December 2026 19:00"
               text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_LONG_FULL · <t:1798135200:F>"
             view accessibilityId="astral.sheet.0.13" accessibilityLabel="COPY_STYLE_LABEL:NAME_LONG_FULL" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
               image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0

@@ -1,0 +1,8 @@
+DIRECT_MESSAGES = "Tin nhắn trực tiếp"
+DIRECT_MESSAGES_SUBTITLE = "Cũng rung khi có tin nhắn mới trong tin nhắn trực tiếp hoặc nhóm."
+OPEN_CHANNEL = "Trong kênh đang mở"
+OPEN_CHANNEL_SUBTITLE = "Cũng rung khi có tin nhắn trong kênh bạn đang xem."
+STRENGTH = "Độ mạnh"
+STRENGTH_HEAVY = "Mạnh"
+STRENGTH_LIGHT = "Nhẹ"
+STRENGTH_MEDIUM = "Vừa"

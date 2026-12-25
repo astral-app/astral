@@ -1,0 +1,7 @@
+ADD = "Lisää liite"
+ATTACHMENTS_ADDED = "Liite lisätty!"
+LIMIT_REACHED = "Et voi lisätä tähän viestiin enempää liitteitä."
+NOT_ADDED = "Liitteitä ei voitu lisätä."
+PICKER_FAILED = "Median valitsin ei toiminut."
+UPLOADING = "Ladataan, tämä voi kestää hetken..."
+UPLOAD_FAILED = "Liitettä ei voitu ladata."

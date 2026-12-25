@@ -1,0 +1,6 @@
+SECONDS = "Várakozás másodpercben"
+SECONDS_SUBTITLE = "Mennyit várjon minden üzenet küldés előtt. Addig visszavonhatod."
+SENDING = "Küldés {seconds} mp múlva"
+UNDO = "Visszavonás"
+COPIED_INSTEAD = "A szöveg nem kerülhetett vissza a csevegésébe, ezért a vágólapra másoltuk."
+FILES_AGAIN = "Csatold újra a fájlokat. A visszavonás csak a szöveget hozza vissza."
