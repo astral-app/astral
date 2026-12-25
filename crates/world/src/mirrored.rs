@@ -23,6 +23,8 @@ use crate::state::{
 
 const TAG_PICTURES: &str = "https://cdn.discordapp.com/emojis/";
 const TAG_PICTURE_SIZE: &str = ".webp?size=48";
+const CALLED: u64 = 3;
+const MINUTE_MS: i64 = 60_000;
 const STAGE: u64 = 13;
 const CUSTOM_STATUS: u64 = 4;
 const DEFAULT_AVATARS: u64 = 6;
@@ -1112,11 +1114,30 @@ impl World {
         }
     }
 
-    fn notice(message: &Value) -> Option<Notice> {
+    fn called(&self, message: &Value) -> Notice {
+        let call = &message["call"];
+        let ended = call["ended_timestamp"].as_str().map(ids::moment);
+        let took_part = call["participants"]
+            .as_array()
+            .is_some_and(|people| people.iter().any(|person| person == self.me.as_str()));
+        let minutes = ended.map(|ended| {
+            let lasted = ended - ids::moment(text(message, "timestamp"));
+
+            u64::try_from(lasted / MINUTE_MS).unwrap_or_default().max(1)
+        });
+
+        Notice::Call {
+            missed: ended.is_some() && !took_part,
+            minutes,
+        }
+    }
+
+    fn notice(&self, message: &Value) -> Option<Notice> {
         let reference = &message["message_reference"];
 
         match message["type"].as_u64()? {
             BOOSTED => Some(Notice::Boost),
+            CALLED => Some(self.called(message)),
             polls::POLL_RESULT => Some(closed_poll(message)),
             PIN_NOTICE => Some(Notice::Pin(text(reference, "message_id").to_owned())),
             THREAD_NOTICE => Some(Notice::Thread(
@@ -1197,7 +1218,7 @@ impl World {
             joined: message["type"] == JOINED,
             pinned: message["pinned"] == true,
             forwarded: false,
-            notice: Self::notice(message),
+            notice: self.notice(message),
             content: text(message, "content").to_owned(),
             reply,
             images: images.into_iter().filter_map(picture_of).collect(),

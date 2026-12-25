@@ -226,6 +226,7 @@ pub enum Notice {
     Pin(String),
     Thread(String, String),
     Poll(String, String, String),
+    Call { missed: bool, minutes: Option<u64> },
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

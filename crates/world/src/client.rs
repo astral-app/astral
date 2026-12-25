@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use crate::calls::Call;
 use crate::ids;
 use crate::state::{World, is_thread, same_emoji, text};
 
@@ -277,6 +278,27 @@ impl World {
                 self.guild_settings.insert(guild.clone(), data.clone());
 
                 vec![row("user_guild_settings", &[own_guild(&guild)], data)]
+            }
+            "CALL_CREATE" | "CALL_UPDATE" => {
+                let now_ms = self.now_ms;
+                let call = self.calls.entry(channel).or_insert_with(|| Call {
+                    since_ms: now_ms,
+                    ..Call::default()
+                });
+                text(data, "message_id").clone_into(&mut call.message);
+                call.ringing = data["ringing"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|person| person.as_str().map(str::to_owned))
+                    .collect();
+
+                Vec::new()
+            }
+            "CALL_DELETE" => {
+                self.calls.remove(&channel);
+
+                Vec::new()
             }
             "VOICE_STATE_UPDATE" => {
                 self.receive_voice(data);

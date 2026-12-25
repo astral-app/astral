@@ -354,6 +354,7 @@ impl World {
                 call.limit(),
             )),
             ("POST", ["polls", id, "expire"]) => Some(self.end_poll(channel, id)),
+            (method, ["call", rest @ ..]) => Some(self.call_route(channel, method, rest)),
             ("POST", ["typing"]) => Some(self.type_in(channel, &found)),
             ("POST", ["invites"]) => Some(self.invite(channel)),
             ("GET", ["messages", "search"]) => {

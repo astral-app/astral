@@ -193,6 +193,7 @@ enum Step {
         stream: bool,
     },
     HangUp,
+    Ring,
     Play {
         kind: i64,
         name: String,
@@ -811,6 +812,7 @@ impl Crowd {
             | Step::Tie(_)
             | Step::PickUp { .. }
             | Step::HangUp
+            | Step::Ring
             | Step::Play { .. }
             | Step::StopPlaying => self.go_on(world, &plan),
             Step::Type(speech) => {

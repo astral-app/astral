@@ -1,4 +1,4 @@
-use astral_world::{Act, Part, World};
+use astral_world::{Act, Part, VoiceState, World};
 use serde_json::{Value, json};
 
 use super::Deed;
@@ -209,16 +209,18 @@ pub fn events(world: &World, channel: &str) -> Vec<Value> {
         Act::Timeout {
             minutes: MUTED_MINUTES,
         },
-        Act::Voice {
+        Act::Voice(VoiceState {
             voice: channel.to_owned(),
             stream: false,
             muted: false,
-        },
-        Act::Voice {
+            ..VoiceState::default()
+        }),
+        Act::Voice(VoiceState {
             voice: String::new(),
             stream: false,
             muted: false,
-        },
+            ..VoiceState::default()
+        }),
         Act::Delete { message },
         Act::Leave,
         Act::Join {

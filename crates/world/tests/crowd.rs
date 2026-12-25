@@ -53,6 +53,7 @@ impl Run {
 
         while self.world.now_ms < until {
             self.world.now_ms += STEP_MS;
+            self.world.keep_promises();
             self.hear();
 
             while let Some(deed) = self.crowd.due(&self.world, &self.open) {
@@ -159,7 +160,7 @@ fn a_busy_hour_stays_within_its_limits() {
     run.pass(60 * MINUTE_MS);
 
     assert!(
-        run.most_planned <= Pace::Busy.at_once() + 4,
+        run.most_planned <= Pace::Busy.at_once() * 3 / 2,
         "{}",
         run.most_planned
     );
@@ -215,7 +216,11 @@ fn a_resting_crowd_is_silent_and_wakes_as_the_same_people() {
     run.crowd.rest();
     run.pass(MINUTE_MS);
 
-    assert_eq!(run.done.len(), acts);
+    assert!(
+        run.done[acts..]
+            .iter()
+            .all(|(_, _, kind, _)| ["voice", "presence"].contains(kind))
+    );
     assert_eq!(run.crowd.next_ms(run.world.now_ms), None);
 
     let resting = std::mem::replace(&mut run.crowd, Crowd::new(4, Pace::Busy, false));

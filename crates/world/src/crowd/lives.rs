@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Crowd, Deed, Intent, Member, Pace, Plan, Speech, Step, display_name};
 use crate::ids;
-use crate::people::{Act, Tie};
+use crate::people::{Act, Tie, VoiceState};
 use crate::permissions::{CONNECT, SEND_MESSAGES, VIEW_CHANNEL};
 use crate::state::{BLOCKED, FRIEND, REQUESTED, World, text};
 
@@ -28,7 +28,7 @@ const PLAYING_TYPE: i64 = 0;
 const LISTENING_TYPE: i64 = 2;
 const ASKED: i64 = 4;
 
-const NEWS: [News; 7] = [
+const NEWS: [News; 8] = [
     News::Write,
     News::Write,
     News::Write,
@@ -36,6 +36,7 @@ const NEWS: [News; 7] = [
     News::Call,
     News::Call,
     News::Play,
+    News::Ring,
 ];
 
 #[derive(Clone, Copy)]
@@ -44,6 +45,7 @@ enum News {
     Befriend,
     Call,
     Play,
+    Ring,
 }
 
 impl Pace {
@@ -145,6 +147,7 @@ impl Crowd {
             Some(News::Befriend) => self.plan_request(world),
             Some(News::Call) => self.plan_call(world),
             Some(News::Play) => self.plan_game(world),
+            Some(News::Ring) => self.plan_ring(world),
             None => {}
         }
     }
@@ -228,6 +231,17 @@ impl Crowd {
         }
     }
 
+    fn plan_ring(&mut self, world: &World) {
+        let is_free = world.calls.is_empty() && world.voice_of(&world.me).is_none();
+        let caller = self.anyone(|_, user| {
+            is_free && world.relationship(user) == FRIEND && !world.voices.contains_key(user)
+        });
+
+        if let Some(member) = caller {
+            self.plan(world.now_ms, member, &self.place.clone(), Step::Ring);
+        }
+    }
+
     fn plan_game(&mut self, world: &World) {
         let Some(member) = self.anyone(|member, _| member.activity.is_none()) else {
             return;
@@ -303,22 +317,19 @@ impl Crowd {
                     world,
                     plan,
                     "voice",
-                    Act::Voice {
+                    Act::Voice(VoiceState {
                         voice: voice.clone(),
                         stream: *stream,
                         muted: *muted,
-                    },
+                        deafened: false,
+                    }),
                 ))
             }
-            Step::HangUp => world.voices.contains_key(&user).then(|| {
-                let act = Act::Voice {
-                    voice: String::new(),
-                    stream: false,
-                    muted: false,
-                };
-
-                self.deed(world, plan, "voice", act)
-            }),
+            Step::Ring => Some(self.deed(world, plan, "ring", Act::Ring)),
+            Step::HangUp => world
+                .voices
+                .contains_key(&user)
+                .then(|| self.deed(world, plan, "voice", Act::Voice(VoiceState::default()))),
             Step::Play { kind, name } => {
                 self.members[plan.member].activity = Some(json!({
                     "id": format!("{user}:{kind}"),

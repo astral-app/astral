@@ -1,5 +1,6 @@
 mod bots;
 mod buckets;
+mod calls;
 mod client;
 mod contacts;
 mod contents;
@@ -23,11 +24,12 @@ mod shares;
 mod state;
 mod unsent;
 
+pub use calls::Call;
 pub use client::{Row, reacted};
 pub use crowd::{Crowd, Deed, Intent, Pace};
 pub use dice::Dice;
 pub use mirrored::person_of;
-pub use people::{Act, Tie};
+pub use people::{Act, Tie, VoiceState};
 pub use rest::Response;
 pub use scenes::Scene;
 pub use shares::Part;
