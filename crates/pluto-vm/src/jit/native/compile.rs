@@ -479,7 +479,9 @@ fn plan(proto: &Proto, pool: &mut Pool, pc: usize, region: Region) -> Option<Pla
         OP_LOADF => store(pc, pool.slot(Value::Float(arg_sbx(instruction) as f64)), a),
         OP_LOADFALSE => store(pc, pool.slot(Value::Bool(false)), a),
         OP_LOADTRUE => store(pc, pool.slot(Value::Bool(true)), a),
-        OP_LOADNIL if arg_b(instruction) == 0 && !arg_k(instruction) => store(pc, pool.slot(Value::Nil), a),
+        OP_LOADNIL if arg_b(instruction) == 0 && !arg_k(instruction) => {
+            store(pc, pool.slot(Value::Nil), a)
+        }
         OP_LOADK => {
             let (slot, value) = constant(proto, arg_bx(instruction))?;
 

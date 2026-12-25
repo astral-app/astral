@@ -56,10 +56,7 @@ impl ExpKind {
     }
 
     pub fn has_multret(self) -> bool {
-        matches!(
-            self,
-            ExpKind::Call | ExpKind::Vararg | ExpKind::ChainCall
-        )
+        matches!(self, ExpKind::Call | ExpKind::Vararg | ExpKind::ChainCall)
     }
 
     /// Whether nil may take the place of the call.
