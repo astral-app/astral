@@ -1,3 +1,4 @@
+import { cancelFrame, requestFrame } from './phone-window';
 import { For, Show, createEffect, createSignal } from 'solid-js';
 
 import type { PhoneControl } from '~/studio/phone-control';
@@ -38,7 +39,7 @@ export function PerfOverlay(props: { control: PhoneControl }) {
 		let drawn: Map<number, DrawnNode> | undefined;
 		let last = performance.now();
 		let windowStart = last;
-		let painting = requestAnimationFrame(paint);
+		let painting = requestFrame(paint);
 
 		function paint(now: number) {
 			const interval = now - last;
@@ -54,7 +55,7 @@ export function PerfOverlay(props: { control: PhoneControl }) {
 				windowStart = now;
 			}
 
-			painting = requestAnimationFrame(paint);
+			painting = requestFrame(paint);
 		}
 
 		const stopFrames = props.control.phone.onFrame((frame) => {
@@ -76,7 +77,7 @@ export function PerfOverlay(props: { control: PhoneControl }) {
 		});
 
 		return () => {
-			cancelAnimationFrame(painting);
+			cancelFrame(painting);
 			stopFrames();
 		};
 	});

@@ -37,6 +37,7 @@ import {
 import type { PhonePlatform } from '../session';
 import { displaySize, type ScreenShape } from '../phone-size';
 import { setFadedNode } from './pressed-node';
+import { afterPause, cancelFrame, requestFrame } from './phone-window';
 import { noteTyped } from './typed-echo';
 import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
@@ -56,8 +57,8 @@ type Point = { x: number; y: number };
 type Press = {
 	x: number;
 	y: number;
-	timer: ReturnType<typeof setTimeout>;
-	highlight: ReturnType<typeof setTimeout>;
+	stopHold: () => void;
+	stopHighlight: () => void;
 	scroller: HTMLElement | null;
 	axis: Axis | null;
 	lastX: number;
@@ -253,8 +254,8 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			return;
 		}
 
-		clearTimeout(press.timer);
-		clearTimeout(press.highlight);
+		press.stopHold();
+		press.stopHighlight();
 		highlight(null);
 	}
 
@@ -295,11 +296,11 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			}
 
 			if (progress < 1 && wanted > 0 && wanted < room) {
-				fling = requestAnimationFrame(step);
+				fling = requestFrame(step);
 			}
 		}
 
-		fling = requestAnimationFrame(step);
+		fling = requestFrame(step);
 	}
 
 	function glide(scroller: HTMLElement, axis: Axis, velocity: number) {
@@ -338,17 +339,19 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				return;
 			}
 
-			fling = requestAnimationFrame(step);
+			fling = requestFrame(step);
 		}
 
-		fling = requestAnimationFrame(step);
+		fling = requestFrame(step);
 	}
 
 	function hitsAt({ x, y }: Point): Element[] {
 		const root = device;
 
 		return root
-			? document.elementsFromPoint(x, y).filter((hit) => hit !== root && root.contains(hit))
+			? root.ownerDocument
+					.elementsFromPoint(x, y)
+					.filter((hit) => hit !== root && root.contains(hit))
 			: [];
 	}
 
@@ -643,12 +646,12 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function pointerDown(event: PointerEvent) {
-		cancelAnimationFrame(fling);
+		cancelFrame(fling);
 
 		const point = { x: event.clientX, y: event.clientY };
 		const held = reachableAt(point).find((hit) => takes(hit, 'hold'));
 		const target = pressable(point);
-		const timer = setTimeout(
+		const stopHold = afterPause(
 			() => {
 				if (!held) {
 					return;
@@ -660,16 +663,20 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			},
 			msOf(held, 'longPressDuration', LONG_PRESS_MS),
 		);
-		const highlightTimer = setTimeout(
-			() => press && highlight(target),
+		const stopHighlight = afterPause(
+			() => {
+				if (press) {
+					highlight(target);
+				}
+			},
 			msOf(target, 'pressDelay', 0),
 		);
 
 		press = {
 			x: event.clientX,
 			y: event.clientY,
-			timer,
-			highlight: highlightTimer,
+			stopHold,
+			stopHighlight,
 			scroller: null,
 			axis: null,
 			lastX: event.clientX,
@@ -1000,13 +1007,13 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 	function untilPainted(page: Page): Promise<void> {
 		return new Promise((done) => {
-			const timer = setTimeout(done, PAINT_DEADLINE_MS);
+			const stopWaiting = afterPause(done, PAINT_DEADLINE_MS);
 
 			waiting = {
 				key: page.key,
 				layers: layers(page.frame.tree).length,
 				done: () => {
-					clearTimeout(timer);
+					stopWaiting();
 					waiting = null;
 					done();
 				},
@@ -1190,7 +1197,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				show(frame);
 			}
 
-			requestAnimationFrame(() => phone.drawn());
+			requestFrame(() => phone.drawn());
 		}),
 	);
 
@@ -1204,7 +1211,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			}
 
 			if (effect.kind === 'composer' && effect.focus === true) {
-				requestAnimationFrame(() => composerField()?.focus());
+				requestFrame(() => composerField()?.focus());
 			}
 
 			if (effect.kind === 'reveal' && page) {
@@ -1222,7 +1229,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	queueMicrotask(() => {
 		if (phone.frame) {
 			show(phone.frame);
-			requestAnimationFrame(() => phone.drawn());
+			requestFrame(() => phone.drawn());
 		}
 	});
 
@@ -1247,7 +1254,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				flush();
 			} else if (phone.frame && pages().length === 0) {
 				show(phone.frame);
-				requestAnimationFrame(() => phone.drawn());
+				requestFrame(() => phone.drawn());
 			}
 		},
 	);
