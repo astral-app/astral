@@ -1,0 +1,14 @@
+hi ada true
+1	2	3
+24	2	20
+2,4
+6
+5	rest
+2	3	11
+false	unpacked_parameters.pluto:1: attempt to index a nil value (local '(parameter 1)')
+nil	[string "local function f({}) end"]:1: expected an identifier
+    1 | local function f({}) end
+      |                   ^ here: this needs a name.
+nil	[string "local function f({ a ) end"]:1: '}' expected near ')'
+    1 | local function f({ a ) end
+      |                      ^ here: this is invalid syntax.

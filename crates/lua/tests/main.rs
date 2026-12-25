@@ -15,6 +15,7 @@ mod gateway_recording;
 mod heap;
 mod host_functions;
 mod instrument;
+mod kept_answers;
 mod lua_bridge;
 mod lua_debugger;
 mod lua_regex;

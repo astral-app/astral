@@ -162,3 +162,10 @@ fn rows_of_short_values_are_only_broken_where_they_are_full() {
         &format!("local t = {{\n\t{},\n\t{},\n}}\n", numbers(16), numbers(4)),
     );
 }
+
+#[test]
+fn parameters_can_unpack_a_table() {
+    let source = "local fn show({ name, who = author }: Message, [first, second] = {}, wait = 5m)\n\treturn |{ id }| -> id + wait\nend\n";
+
+    assert_eq!(format(source), source);
+}

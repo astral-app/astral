@@ -434,6 +434,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     crate::plugins::signature_cache::configure(std::path::Path::new(&state));
     crate::plugins::signers::configure(std::path::Path::new(&state));
     crate::lua::plugins::package_cache::configure(std::path::Path::new(&state));
+    crate::lua::host::kept_answers::configure(std::path::Path::new(&state));
     crate::lua::plugins::bytecode_cache::configure(std::path::Path::new(&state));
     let previous = crate::diagnostics::exit_record::take(std::path::Path::new(&state));
     let previous_exit = previous.kind;

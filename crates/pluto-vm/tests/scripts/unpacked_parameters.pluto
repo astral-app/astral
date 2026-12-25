@@ -1,0 +1,37 @@
+local function greet({ name, who = author }, loud)
+	return $"{name} {who} {loud}"
+end
+print(greet({ name = "hi", author = "ada" }, true))
+
+local function pair([first, second], { x = ["left side"] })
+	return first, second, x
+end
+print(pair({ 1, 2 }, { ["left side"] = 3 }))
+
+local function sized({ width, height } = { width = 3, height = 4 }, scale = 2)
+	return width * height * scale
+end
+print(sized(), sized({ width = 1, height = 1 }), sized({ width = 2, height = 2 }, 5))
+
+print(({ { id = 1 }, { id = 2 } }):mapped(|{ id }| -> id * 2):concat(","))
+print((|{ a, b }: table, c| -> a + b + c)({ a = 1, b = 2 }, 3))
+
+class Box
+	function __construct(public size)
+	end
+
+	function grow({ by }, ...)
+		self.size += by
+		return self.size, ...
+	end
+end
+print(new Box(2):grow({ by = 3 }, "rest"))
+
+local function counter({ count })
+	return function() count += 1 return count end
+end
+local first, second = counter({ count = 1 }), counter({ count = 10 })
+print(first(), first(), second())
+print(pcall(greet))
+print(load("local function f({}) end"))
+print(load("local function f({ a ) end"))

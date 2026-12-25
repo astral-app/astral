@@ -1,6 +1,6 @@
 use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
-use crate::expr::{E_TARGET, E_WALRUS, Prop, binopr, ch};
+use crate::expr::{E_TARGET, E_WALRUS, Prop, UnpackedParameter, binopr, ch};
 
 use crate::func::{
     BlockType, COLLECTIVE, GDKCONST, GDKREG, LabelName, Narrowed, RDKCONST, RDKCTC, RDKENUM,
@@ -1313,11 +1313,10 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn rest_destructuring(&mut self, pairs: Vec<(StrId, ExpDesc)>) -> Result<()> {
-        self.checknext(ch(b'='))?;
+    fn declare_unpacked(&mut self, pairs: &[(StrId, ExpDesc)]) -> Result<()> {
         let count = pairs.len() as i32;
 
-        for (name, _) in &pairs {
+        for (name, _) in pairs {
             self.new_localvar(*name, None);
         }
 
@@ -1328,6 +1327,25 @@ impl Parser<'_> {
 
         self.adjust_assign(count, 0, &mut nothing)?;
         self.adjust_local_vars(count);
+        Ok(())
+    }
+
+    fn store_unpacked(&mut self, name: StrId, key: &mut ExpDesc, mut value: ExpDesc) -> Result<()> {
+        self.indexed(&mut value, key)?;
+        let mut local = ExpDesc::default();
+        self.build_var(name, &mut local, false)?;
+        self.store_var(&local, &mut value)?;
+
+        if local.k == ExpKind::Local {
+            self.local_vardesc_mut(local.var_vidx()).used = false;
+        }
+
+        Ok(())
+    }
+
+    fn rest_destructuring(&mut self, pairs: Vec<(StrId, ExpDesc)>) -> Result<()> {
+        self.checknext(ch(b'='))?;
+        self.declare_unpacked(&pairs)?;
         let mut table = ExpDesc::default();
         self.expr(&mut table, None, 0)?;
         let mut temporary = None;
@@ -1351,14 +1369,7 @@ impl Parser<'_> {
                 self.build_var(temporary, &mut value, false)?;
             }
 
-            self.indexed(&mut value, &mut key)?;
-            let mut local = ExpDesc::default();
-            self.build_var(name, &mut local, false)?;
-            self.store_var(&local, &mut value)?;
-
-            if local.k == ExpKind::Local {
-                self.local_vardesc_mut(local.var_vidx()).used = false;
-            }
+            self.store_unpacked(name, &mut key, value)?;
         }
 
         if temporary.is_some() {
@@ -1369,7 +1380,31 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn destructuring(&mut self) -> Result<()> {
+    /// Fills the names that stand in braces where a parameter does.
+    pub fn unpack_parameters(&mut self, unpacked: Vec<UnpackedParameter>) -> Result<()> {
+        for UnpackedParameter { parameter, pairs } in unpacked {
+            self.declare_unpacked(&pairs)?;
+
+            for (name, mut key) in pairs {
+                let mut table = ExpDesc::default();
+                self.singlevaraux_current(parameter, &mut table)?;
+                self.store_unpacked(name, &mut key, table)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// The names in `{ name, who = author }` or `[first, second]`, each with its key.
+    pub fn unpacked_names(&mut self) -> Result<Vec<(StrId, ExpDesc)>> {
+        if self.t.token == ch(b'{') {
+            self.names_by_key()
+        } else {
+            self.names_in_order()
+        }
+    }
+
+    fn names_by_key(&mut self) -> Result<Vec<(StrId, ExpDesc)>> {
         let line = self.line_number();
         self.next();
         let mut pairs = Vec::new();
@@ -1397,10 +1432,10 @@ impl Parser<'_> {
         }
 
         self.check_match(ch(b'}'), ch(b'{'), line)?;
-        self.rest_destructuring(pairs)
+        Ok(pairs)
     }
 
-    fn array_destructuring(&mut self) -> Result<()> {
+    fn names_in_order(&mut self) -> Result<Vec<(StrId, ExpDesc)>> {
         let line = self.line_number();
         self.next();
         let mut pairs = Vec::new();
@@ -1419,16 +1454,13 @@ impl Parser<'_> {
         }
 
         self.check_match(ch(b']'), ch(b'['), line)?;
-        self.rest_destructuring(pairs)
+        Ok(pairs)
     }
 
     pub fn localstat(&mut self, exported: bool, prop: Option<&mut Prop>) -> Result<()> {
-        if self.t.token == ch(b'{') {
-            return self.destructuring();
-        }
-
-        if self.t.token == ch(b'[') {
-            return self.array_destructuring();
+        if self.t.token == ch(b'{') || self.t.token == ch(b'[') {
+            let pairs = self.unpacked_names()?;
+            return self.rest_destructuring(pairs);
         }
 
         let line = self.line_number();

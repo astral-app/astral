@@ -438,6 +438,7 @@ impl Visible {
             .symbols
             .iter()
             .rev()
+            .filter(|symbol| !symbol.name.starts_with(['{', '[']))
             .filter(move |symbol| symbol.definition.end < start)
             .filter(move |symbol| {
                 scope_of(self.tree.root_node(), symbol.definition.start)
