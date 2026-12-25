@@ -8,10 +8,12 @@ use serde_json::{Value, json};
 
 use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
+use crate::host::commands::{Command, chosen, under_subcommands, with_files};
 use crate::host::message_lists::{Place, place_of};
 use crate::host::required_hooks::{self, RequiredHook};
-use crate::host::{self as host, Command, Plugin};
+use crate::host::{self as host, Plugin};
 use crate::support::address::{self, Address};
+use crate::support::translations::tr_with;
 
 pub const HOLD_REQUEST: &str = "hold";
 pub const MAXIMUM_HTTP_BODY: usize = 4 << 20;
@@ -656,10 +658,10 @@ fn interaction_payload(request: &HttpRequest) -> Option<Value> {
         .filter(Value::is_object)
 }
 
-fn push_option_values(lua: &mut Lua, options: &Value) {
+fn push_option_values(lua: &mut Lua, options: &[Value]) {
     lua.create_table(0, 4);
 
-    for option in options.as_array().into_iter().flatten() {
+    for option in options {
         let Some(name) = option.get("name").and_then(Value::as_str) else {
             continue;
         };
@@ -878,6 +880,7 @@ enum Outcome {
 enum Called {
     Unknown,
     Failed,
+    Refused(String),
     Returned(Option<Value>),
 }
 
@@ -897,12 +900,12 @@ fn focused_option(options: &Value) -> Option<(String, Value)> {
 }
 
 fn completer(name: &str, data: &Value, option: &str) -> Option<(*mut Plugin, c_int)> {
+    let path = chosen(&data["options"]).path;
+
     let of_command = |(plugin, command): (*mut Plugin, &Command)| {
         command
-            .completers
-            .iter()
-            .find(|(field, _)| field == option)
-            .map(|(_, reference)| (plugin, *reference))
+            .completer(&path, option)
+            .map(|reference| (plugin, reference))
     };
 
     match picked_command(name, data) {
@@ -990,11 +993,14 @@ fn run_plugin_command(name: &str, data: &Value, context: &CommandContext) -> Out
     match call_plugin_command(name, data, context, core::ptr::null_mut()) {
         Called::Unknown => Outcome::Unknown,
         Called::Failed => Outcome::Failed,
+        Called::Refused(option) => Outcome::Replied(CommandReply::Local(
+            json!({ "content": tr_with("ASTRAL_COMMAND_REFUSED", &[("option", option)]) }),
+        )),
         Called::Returned(reply) => Outcome::Replied(lua_reply(reply)),
     }
 }
 
-fn command_owner(name: &str, data: &Value) -> Option<(*mut Plugin, c_int)> {
+fn command_owner(name: &str, data: &Value) -> Option<(*mut Plugin, &'static Command)> {
     running_command_owner(name, data).or_else(|| {
         (host::activate_for_command(name) > 0)
             .then(|| running_command_owner(name, data))
@@ -1024,10 +1030,8 @@ fn picked_command(name: &str, data: &Value) -> Option<(*mut Plugin, &'static Com
     commands_named(name).find(|(plugin, _)| picked(unsafe { (**plugin).identifier() }, name, data))
 }
 
-fn running_command_owner(name: &str, data: &Value) -> Option<(*mut Plugin, c_int)> {
-    picked_command(name, data)
-        .or_else(|| commands_named(name).next())
-        .map(|(plugin, command)| (plugin, command.reference))
+fn running_command_owner(name: &str, data: &Value) -> Option<(*mut Plugin, &'static Command)> {
+    picked_command(name, data).or_else(|| commands_named(name).next())
 }
 
 fn call_plugin_command(
@@ -1036,12 +1040,22 @@ fn call_plugin_command(
     context: &CommandContext,
     caller: *mut Plugin,
 ) -> Called {
-    let Some((plugin, reference)) = command_owner(name, data) else {
+    let Some((plugin, command)) = command_owner(name, data) else {
         return Called::Unknown;
     };
 
     if plugin == caller {
         return Called::Unknown;
+    }
+
+    let chosen = chosen(&data["options"]);
+
+    let Some(reference) = command.action(&chosen.path) else {
+        return Called::Unknown;
+    };
+
+    if let Some(option) = command.refused(&chosen) {
+        return Called::Refused(option.to_owned());
     }
 
     let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
@@ -1050,8 +1064,13 @@ fn call_plugin_command(
 
     let top = lua.top();
     lua.push_reference(reference);
-    push_option_values(&mut lua, data.get("options").unwrap_or(&json!([])));
-    lua.create_table(0, 2);
+    push_option_values(&mut lua, &with_files(chosen.values, &data["attachments"]));
+    lua.create_table(0, 3);
+
+    if !chosen.path.is_empty() {
+        lua.set_text("subcommand", &chosen.path);
+    }
+
     lua.set_text("channel_id", &context.channel_id);
 
     if let Some(guild) = &context.guild_id {
@@ -1081,9 +1100,14 @@ pub fn execute_for(
     options: &Value,
     context: &CommandContext,
 ) -> Result<Option<Value>, String> {
-    match call_plugin_command(name, &json!({ "options": options }), context, caller) {
+    let (command, options) = under_subcommands(name, options);
+
+    match call_plugin_command(command, &json!({ "options": options }), context, caller) {
         Called::Returned(reply) => Ok(reply),
         Called::Failed => Err(format!("astral.commands.execute: /{name} failed")),
+        Called::Refused(option) => Err(format!(
+            "astral.commands.execute: /{name} doesn't accept that {option}"
+        )),
         Called::Unknown => Err(format!(
             "astral.commands.execute: no other plugin registered /{name}"
         )),

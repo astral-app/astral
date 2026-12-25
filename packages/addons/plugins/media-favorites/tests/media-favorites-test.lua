@@ -1,4 +1,5 @@
-local requests, toasts, inserts, refreshes = {}, {}, {}, 0
+local settings, toasts, inserts, messages = {}, {}, {}, {}
+local saved = true
 local last = { channel_id = "10", message_id = "20" }
 
 astral = {
@@ -10,21 +11,14 @@ astral = {
 		insert = fn(_, build, press)
 			inserts.build, inserts.press = build, press
 		end,
-		refresh = fn()
-			refreshes += 1
-		end,
 	},
 	discord = {
-		request = fn(options, callback)
-			requests[#requests + 1] = { options = options, callback = callback }
+		fetch = |_, target| -> messages[target.message_id],
+		change_synced_settings = fn(group, change, callback)
+			assert(group == "frecency")
+			change(settings)
+			callback(saved and settings or nil, not saved and "changed" or nil)
 		end,
-	},
-	json = {
-		decode = |value| -> value,
-	},
-	base64 = {
-		decode = |value| -> value,
-		encode = |value| -> value,
 	},
 	toasts = {
 		success = fn(text)
@@ -42,52 +36,39 @@ astral = {
 }
 dofile(arg[1])
 
-assert(inserts.build() == nil and #requests == 1)
-assert(requests[1].options.path == "/channels/10/messages?around=20&limit=1")
-requests[1].callback({
-	ok = true,
-	body = {
+assert(inserts.build() == nil)
+messages["20"] = {
+	id = "20",
+	attachments = {
 		{
-			id = "20",
-			attachments = {
-				{
-					content_type = "image/png",
-					url = "https://a/x.png",
-					proxy_url = "https://p/x.png",
-					width = 2,
-					height = 3,
-				},
-			},
+			content_type = "image/png",
+			url = "https://a/x.png",
+			proxy_url = "https://p/x.png",
+			width = 2,
+			height = 3,
 		},
 	},
-})
-assert(refreshes == 1)
+}
 local star = inserts.build()
 assert(star and star.action == "favorite")
 
 inserts.press()
-assert(requests[2].options.path == "/users/@me/settings-proto/2")
-requests[2].callback({ ok = true, body = { settings = "OLD" } })
-local patch = requests[3].options
-assert(patch.method == "PATCH" and patch.body.settings:sub(1, 3) == "OLD")
-local appended = patch.body.settings:sub(4)
-local expected_favorite = "\8\1" .. "\18\15https://p/x.png" .. "\24\2" .. "\32\3" .. "\40\172\2"
-local expected_entry = $"\10\15https://a/x.png\18{string.char(#expected_favorite)}{expected_favorite}"
-local expected = $"\18{string.char(#expected_entry + 2)}\10{string.char(#expected_entry)}{expected_entry}"
-assert(appended == expected)
-requests[3].callback({ ok = true })
+local added = settings.favorite_gifs.gifs["https://a/x.png"]
+assert(added.format == 1 and added.src == "https://p/x.png" and added.width == 2 and added.height == 3 and added.order == 300)
 assert(toasts[1] == "ADDED")
+saved = false
+inserts.press()
+assert(toasts[2] == "FAILED")
 
 last = { channel_id = "10", message_id = "21" }
-inserts.build()
-requests[4].callback({ ok = true, body = { { id = "21", embeds = { { type = "gifv" } } } } })
+messages["21"] = { id = "21", embeds = { { type = "gifv" } } }
 assert(inserts.build() == nil)
 
 last = { channel_id = "10", message_id = "22" }
-inserts.build()
-requests[5].callback({
-	ok = true,
-	body = { { id = "22", embeds = { { type = "rich", image = { url = "https://m/x.gif?ex=1" } } } } },
-})
+messages["22"] = { id = "22", embeds = { { type = "rich", image = { url = "https://m/x.gif?ex=1" } } } }
+assert(inserts.build() == nil)
+
+last = { channel_id = "10", message_id = "23" }
+messages["23"] = false
 assert(inserts.build() == nil)
 print("media-favorites ok")

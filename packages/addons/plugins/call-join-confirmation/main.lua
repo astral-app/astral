@@ -26,10 +26,7 @@ local fn channel_name(channel, fallback)
 end
 
 local fn with_channel_name(id, done)
-	astral.discord.request({ method = "GET", path = $"/channels/{id}" }, fn(response)
-		local channel = response.ok and astral.json.decode(response.body or "")
-		done(channel_name(channel, id))
-	end)
+	astral.discord.fetch("channel", id, |channel| -> done(channel_name(channel, id)))
 end
 
 local fn asks_for(data)

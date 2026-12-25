@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 
 use super::{ROW_ACTION, ROW_INFO, array, capable, flag, host_reply, row, string};
 
+use crate::lua::host::commands::is_branch;
+
 use crate::lua::host::http::{
     CommandContext, CommandReply, post_message, run_command, started_command,
 };
@@ -32,9 +34,10 @@ fn asked(command: &Value) -> Vec<Value> {
 }
 
 fn runs_here(command: &Value) -> bool {
-    asked(command)
-        .iter()
-        .all(|option| [STRING, INTEGER, BOOLEAN, NUMBER].contains(&kind(option)))
+    !array(command, "options").iter().any(is_branch)
+        && asked(command)
+            .iter()
+            .all(|option| [STRING, INTEGER, BOOLEAN, NUMBER].contains(&kind(option)))
 }
 
 pub fn answer(kind: i64, written: &str) -> Option<Value> {

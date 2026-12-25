@@ -32,11 +32,9 @@ local fn attachment_count(node)
 end
 
 local fn attach(channel, id, uploaded, name)
-	astral.discord.request({ method = "GET", path = $"/channels/{channel}/messages?around={id}&limit=1" }, fn(response)
-		local found = response.ok and astral.json.decode(response.body or "")
-		local message = type(found) == "table" and found[1]
-		if type(message) != "table" or message.id != id then
-			return fail("read the message", id, response.status)
+	astral.discord.fetch("message", { channel_id = channel, message_id = id }, fn(message, problem)
+		if not message then
+			return fail("read the message", id, problem)
 		end
 		local attachments = {}
 		for _, existing in ipairs(message.attachments or {}) do
@@ -56,7 +54,7 @@ local fn attach(channel, id, uploaded, name)
 			end
 			astral.ui.toast(t("ATTACHMENTS_ADDED"))
 		end)
-	end)
+	end, { fresh = true })
 end
 
 local fn upload(channel, id, file)

@@ -91,8 +91,12 @@ astral = {
 		user = |id| -> id == "77" and { global_name = "Ada" } or nil,
 		message = |_, id| -> messages[id],
 		raw_message = |_, id| -> raw[id],
-		request = fn(options, func)
-			requests[#requests + 1] = { options = options, fn = func }
+		fetch = fn(_, target)
+			local record = raw[target.message_id]
+			if record == nil then
+				requests[#requests + 1] = target
+			end
+			return record
 		end,
 	},
 	json = {
@@ -171,15 +175,10 @@ local embeds_only = build({ message_id = "10", channel_id = "9" })[1].children[2
 assert(embeds_only[3].uri == "https://cdn.discordapp.com/stickers/749054660769218631.json")
 assert(embeds_only[4].icon == "https://media.discordapp.net/stickers/12.png?size=160" and embeds_only[4].animated)
 assert(embeds_only[6].icon == "https://media.discordapp.net/i.png" and embeds_only[6].width == 100)
-assert(#requests == 1 and requests[1].options.path == "/channels/4/messages?around=5&limit=1")
-assert(#build({ message_id = "10", channel_id = "9" }) == 1 and #requests == 1)
-local waiting = #scheduled
-requests[1].fn({ ok = false, status = 0 })
-assert(#scheduled == waiting + 1)
-assert(#build({ message_id = "10", channel_id = "9" }) == 1 and #requests == 1)
-table.remove(scheduled)()
-assert(#build({ message_id = "10", channel_id = "9" }) == 1 and #requests == 2)
-requests[2].fn({ ok = true, body = "fetched" })
+assert(#requests > 0 and requests[1].channel_id == "4" and requests[1].message_id == "5")
+raw["5"] = false
+assert(#build({ message_id = "10", channel_id = "9" }) == 1)
+raw["5"] = { id = "5", content = "fetched text", author = { id = "8", username = "bo" } }
 local both = build({ message_id = "10", channel_id = "9" })
 assert(#both == 2 and both[2].children[2].children[2].text == "fetched text")
 press({}, cards[1].action)
@@ -201,7 +200,8 @@ ahead({ channel_id = "9", older = true, messages = {
 	{ id = "20", content = "see https://discord.com/channels/1/7/8" },
 	{ id = "21", content = "plain" },
 } })
-assert(#requests == before + 1 and requests[#requests].options.path == "/channels/7/messages?around=8&limit=1")
+assert(#requests == before + 1 and requests[#requests].channel_id == "7" and requests[#requests].message_id == "8")
+raw["8"] = false
 ahead({ channel_id = "9", older = true, messages = { { id = "20", content = "https://discord.com/channels/1/7/8" } } })
 assert(#requests == before + 1)
 print("message-link-embeds ok")
