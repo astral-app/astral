@@ -67,6 +67,8 @@ test('an edit changes its own field and nothing else', () => {
 	expect(radius).toEqual({ avatars: 0.5 });
 	expect(tint).toEqual({ backgrounds: { blend: 'soft' } });
 	expect(elements).toEqual([{ id: 'chat-input', radius: 18 }]);
+	expect(theme.elements).toHaveLength(1);
+	expect(theme.animation).toBe('https://example.com/stars.json');
 });
 
 test('a theme of only tokens, elements or an animation has something to show', () => {

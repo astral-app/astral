@@ -47,6 +47,7 @@ pub mod platform_call;
 pub mod plugin_apis;
 pub(crate) mod prepare;
 pub mod private_text;
+mod recent_rows;
 pub mod regex;
 pub mod regions;
 pub mod required_hooks;
@@ -930,6 +931,11 @@ pub fn platform_has(method: platform_call::Method) -> bool {
 
 pub fn developer_log(line: &str) {
     platform(crate::host::platform_call::Call::DeveloperLog { line });
+}
+
+/// Changes whenever what addons answer may have changed, such as when one is turned on or off.
+pub fn answers_edition() -> u64 {
+    drawing::edition()
 }
 
 pub fn refresh_decorations() {

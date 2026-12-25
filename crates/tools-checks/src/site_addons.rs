@@ -223,6 +223,7 @@ fn remix(kind: &str, entry: &Value, path: &Path) -> Option<Value> {
         remix["authors"] = authors(entry, &manifest);
         remix["source"] = json!(source);
         remix["modules"] = Value::Object(remix_modules(path));
+        remix["manifest"] = manifest;
     } else if let Some(source) = remix_theme(kind, path) {
         remix["authors"] = authors(entry, &read_toml(path));
         remix["source"] = json!(source);
