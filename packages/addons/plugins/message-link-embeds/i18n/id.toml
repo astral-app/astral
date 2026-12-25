@@ -1,0 +1,3 @@
+APP = "APP"
+TODAY_AT = "Hari ini pukul {time}"
+YESTERDAY_AT = "Kemarin pukul {time}"

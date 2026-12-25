@@ -1,0 +1,6 @@
+KEEP_DOT = "保留狀態圓點"
+KEEP_DOT_SUBTITLE = "除了圓環，也顯示 Discord 的圓點。"
+THICKNESS = "圓環粗細"
+THICKNESS_SUBTITLE = "頭像周圍圓環的寬度，以點為單位。"
+OFFLINE = "為離線使用者顯示圓環"
+OFFLINE_SUBTITLE = "也為離線和隱形的使用者加上灰色圓環。"

@@ -1,0 +1,4 @@
+DOWNLOADING = "Downloaden…"
+PLAYBACK = "Afspelen"
+SOUND = "Geluid afspelen"
+SOUND_SUBTITLE = "Voorbeelden spelen af met geluid in plaats van gedempt."

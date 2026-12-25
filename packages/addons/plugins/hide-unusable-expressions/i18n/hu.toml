@@ -1,0 +1,4 @@
+EMOJIS = "Nem használható emojik elrejtése"
+EMOJIS_SUBTITLE = "Kihagyja a választóból azokat az emojikat, amelyeket nem tudsz elküldeni."
+STICKERS = "Nem használható matricák elrejtése"
+STICKERS_SUBTITLE = "Kihagyja a választóból azokat a matricákat, amelyeket nem tudsz elküldeni ezen a csatornán."

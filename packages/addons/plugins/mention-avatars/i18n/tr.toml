@@ -1,0 +1,3 @@
+MENTIONS = "Bahsetmeler"
+SHOW_AT_SYMBOL = "@ simgesini göster"
+SHOW_AT_SYMBOL_SUBTITLE = "Kullanıcı adının önündeki @ işaretini avatarının yanında korur."

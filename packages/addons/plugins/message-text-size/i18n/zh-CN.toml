@@ -1,0 +1,3 @@
+SCALE = "消息文字大小"
+SCALE_SUBTITLE = "以 Discord 大小的百分比表示。已在屏幕上的消息会在重新绘制时改变。"
+TEXT = "文字"

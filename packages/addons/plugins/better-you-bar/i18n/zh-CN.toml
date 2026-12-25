@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "收藏按钮"
+SHOW_FAVORITES_SUBTITLE = "“你”栏中的星星，用于打开你收藏的频道。"
+SHOW_SETTINGS = "设置按钮"
+SHOW_SETTINGS_SUBTITLE = "“你”栏中的齿轮，用于打开用户设置。"
+FAVORITES = "收藏"
+SETTINGS = "设置"

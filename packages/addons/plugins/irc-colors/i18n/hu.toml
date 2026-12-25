@@ -1,0 +1,8 @@
+LIGHTNESS = "Világosság"
+SATURATION = "Telítettség"
+SEED = "Kezdőérték"
+SEED_SUBTITLE = "Bármilyen szöveg itt újrakeveri mindenki színét."
+ONLY_WITHOUT_COLOR = "Csak rangszín nélküli felhasználók"
+ONLY_WITHOUT_COLOR_SUBTITLE = "A színes ranggal rendelkező tagok megtartják annak színét."
+ONLY_IN_DMS = "Csak közvetlen üzenetekben"
+ONLY_IN_DMS_SUBTITLE = "A szervereken nem változtat a felhasználóneveken."

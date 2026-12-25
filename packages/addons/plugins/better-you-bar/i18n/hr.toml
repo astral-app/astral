@@ -1,0 +1,6 @@
+SHOW_FAVORITES = "Gumb za favorite"
+SHOW_FAVORITES_SUBTITLE = "Zvijezda na traci Ti koja otvara tvoje omiljene kanale."
+SHOW_SETTINGS = "Gumb za postavke"
+SHOW_SETTINGS_SUBTITLE = "Zupčanik na traci Ti koji otvara korisničke postavke."
+FAVORITES = "Favoriti"
+SETTINGS = "Postavke"
