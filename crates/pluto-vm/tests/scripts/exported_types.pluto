@@ -1,0 +1,28 @@
+local function users()
+	export record User { name: string, age: integer? }
+	export type Status = "online" | "idle"
+	export type Team = User[]
+
+	export function find(name: string)
+		return User { name = name }
+	end
+
+	export type = 5
+end
+
+local users = users()
+
+local function show(user: users.User, status: users.Status?)
+	return user.name, status
+end
+
+print(show(users.find("mia"), "idle"))
+print(users.User({ name = "a", age = 3 })?.age, users.User({ name = 1 }))
+print(users.Status("idle"), users.Status("away"))
+print(users.Team({ { name = "x" }, {} }))
+print(users.User { name = "built" }.name, users.type)
+print(load("local x: missing.User = 1"))
+print(load("local users = {} print(1 is users.User)"))
+print(load("export type User = string local x: User = 1 return x"))
+local own = load("export type User = string")()
+print(own.User("x"), own.User(1))

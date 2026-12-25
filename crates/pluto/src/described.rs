@@ -142,7 +142,7 @@ impl Parser<'_> {
             let text = self.text(name);
             return Err(self.name_error(
                 name,
-                &format!("type '{text}' names a type that isn't declared before it"),
+                &format!("type '{text}' names a type that isn't declared before it in this file"),
             ));
         }
 
