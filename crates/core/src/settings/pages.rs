@@ -26,7 +26,7 @@ const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 
-const TARGETED_ROUTES: [&str; 9] = [
+const TARGETED_ROUTES: [&str; 10] = [
     PLUGIN_ROUTE,
     PLUGIN_SETTINGS_ROUTE,
     PLUGIN_COLOR_ROUTE,
@@ -36,6 +36,7 @@ const TARGETED_ROUTES: [&str; 9] = [
     super::plugin_scope_page::ROUTE,
     super::reviews_page::ROUTE,
     super::review_page::ROUTE,
+    super::listing_page::ROUTE,
 ];
 
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
@@ -1045,7 +1046,7 @@ fn plugin_icon(plugin: &Value) -> String {
 }
 
 #[optimize(size)]
-fn permission_description(permission: &str) -> (String, &'static str) {
+pub(super) fn permission_description(permission: &str) -> (String, &'static str) {
     if let Some(module) = crate::lua::host::phoenix::module_of_permission(permission) {
         return (
             tr_with(
@@ -2603,6 +2604,30 @@ fn catalog() -> Value {
 }
 
 #[optimize(size)]
+pub(super) fn listing_card(package: &Value, kind: &str) -> Card {
+    package_card(package, kind, false)
+}
+
+/// Every addon on the marketplace this phone can run, by its `kind.identifier`.
+#[optimize(size)]
+pub(super) fn market_listings() -> Vec<(String, Value)> {
+    let packages = catalog();
+    let platform = platform_name();
+    let discord = discord_version();
+
+    MARKET_KINDS
+        .iter()
+        .flat_map(|(kind, _)| {
+            array(&packages, &format!("{kind}s"))
+                .into_iter()
+                .map(move |package| (format!("{kind}.{}", string(&package, "id")), package))
+        })
+        .filter(|(_, package)| crate::plugins::compatible::runs_on(package, platform))
+        .filter(|(_, package)| crate::plugins::compatible::runs_on_discord(package, &discord))
+        .collect()
+}
+
+#[optimize(size)]
 fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
     let shown = compatible(newest.clone());
     let package = shown.as_ref().unwrap_or(newest);
@@ -2651,6 +2676,7 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         } else {
             String::new()
         },
+        opens: true,
         ..Card::default()
     }
 }
@@ -4037,6 +4063,10 @@ pub fn model(route: &str) -> Page {
         return super::review_page::model(target);
     }
 
+    if let Some(target) = route.strip_prefix(super::listing_page::ROUTE) {
+        return super::listing_page::model(target);
+    }
+
     fixed_page(route).map_or_else(|| page("astral", Vec::new()), |build| build())
 }
 
@@ -4124,6 +4154,14 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if let Some(target) = route.strip_prefix(super::review_page::ROUTE) {
         return super::review_page::action(target, key, &changed);
+    }
+
+    if let Some(target) = route.strip_prefix(super::listing_page::ROUTE) {
+        return super::listing_page::action(target, key, changed);
+    }
+
+    if let Some(target) = key.strip_prefix(super::listing_page::OPEN) {
+        return Some(format!("{}{target}", super::listing_page::ROUTE));
     }
 
     if route == super::reported_reviews_page::ROUTE {

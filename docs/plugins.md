@@ -280,6 +280,12 @@ id = "astral.example"
 versions = ["1.3.0"]
 ```
 
+## Marketplace pages
+
+Tapping an addon in the marketplace opens its page. The phone reads `https://astral.llc/catalog/pages/<kind>/<id>.json` when the page opens; `astral site listings <directory>` writes these files whenever the site is published, from the manifests, changelogs and packs. They only describe an addon. What gets installed still comes from the signed catalog.
+
+Two optional additions live in `packages/catalog/pages/<kind>/<id>/`: `about.txt` holds a longer description, and `.webp` files, shown in name order at 180 by 390 points, are its screenshots.
+
 ## Platform constants
 
 A file that mentions `ASTRAL_IOS` or `ASTRAL_ANDROID` gets both as compile-time constants, `true` on the platform it runs on. Wrap platform-only code in Pluto's `$if ASTRAL_IOS then … $else … $end` and the other branch is never compiled: `astral sign` writes `main.ios.luac` and `main.android.luac` for such a file, each device loads its own, and source loads define the constants on the first line, so error line numbers stay the same. Files that don't mention them compile once, as before. `astral.platform` (`"ios"` or `"android"`, API 0.2.0) works the same way: a file that reads it gets both bytecode files, each read becomes the platform's string, and an `if` whose every condition compares `astral.platform` with a string becomes a `$if`, so the other platform's branch is never compiled.

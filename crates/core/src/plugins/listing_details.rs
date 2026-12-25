@@ -1,0 +1,125 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::support::executor;
+
+const HOST: &str = "https://astral.llc/";
+const PAGES: &str = "https://astral.llc/catalog/pages/";
+const MAX_PAGE_BYTES: u64 = 256 * 1024;
+const MAX_SOUND_BYTES: u64 = 4 * 1024 * 1024;
+const SOUND_FOLDER: &str = "sound-previews";
+
+/// What an addon's page shows beyond the signed catalog. None of it decides what gets installed.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Details {
+    pub about: String,
+    pub pictures: Vec<String>,
+    pub options: Vec<String>,
+    pub releases: Vec<Release>,
+    pub samples: Vec<Sample>,
+    pub sounds: Vec<Sample>,
+    pub colors: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Release {
+    pub version: String,
+    pub date: String,
+    pub changes: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Sample {
+    pub name: String,
+    pub source: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum State {
+    Loading,
+    Failed,
+    Ready(Details),
+}
+
+static PAGES_READ: Mutex<BTreeMap<String, State>> = Mutex::new(BTreeMap::new());
+
+fn pages() -> MutexGuard<'static, BTreeMap<String, State>> {
+    PAGES_READ.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether astral.llc has a page for `package`; addons from other repositories have only their listing.
+pub fn has_page(package: &Value) -> bool {
+    package["base"]
+        .as_str()
+        .is_some_and(|base| !base.contains("://"))
+}
+
+pub fn parse(contents: &[u8]) -> Option<Details> {
+    let mut details = serde_json::from_slice::<Details>(contents).ok()?;
+    let is_ours = |source: &str| source.starts_with(HOST);
+    details.pictures.retain(|picture| is_ours(picture));
+    details.samples.retain(|sample| is_ours(&sample.source));
+    details.sounds.retain(|sound| is_ours(&sound.source));
+    Some(details)
+}
+
+/// What is known about `key`, a `kind.identifier`, asking for its page the first time.
+pub fn state(key: &str, loaded: impl FnOnce() + Send + 'static) -> State {
+    if let Some(known) = pages().get(key) {
+        return known.clone();
+    }
+
+    pages().insert(key.to_owned(), State::Loading);
+    let key = key.to_owned();
+
+    executor::spawn(move || {
+        let found = key
+            .split_once('.')
+            .and_then(|(kind, identifier)| {
+                let page = format!("{PAGES}{kind}/{identifier}.json");
+                crate::network::http::fetch_https(&page, MAX_PAGE_BYTES)
+            })
+            .and_then(|contents| parse(&contents))
+            .map_or(State::Failed, State::Ready);
+        pages().insert(key, found);
+        loaded();
+    });
+
+    State::Loading
+}
+
+pub fn forget(key: &str) {
+    pages().remove(key);
+}
+
+fn sound_file(source: &str) -> Option<PathBuf> {
+    let name = source.rsplit('/').next()?;
+    let folder = PathBuf::from(&crate::app::state::app()?.state).join(SOUND_FOLDER);
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).ok()?;
+    let sound = crate::network::http::fetch_https(source, MAX_SOUND_BYTES)?;
+    let file = folder.join(name);
+    crate::support::files::write_atomically(&file, &sound).then_some(file)
+}
+
+/// Plays one of a sound pack's sounds before the pack is installed.
+pub fn play(source: &str) {
+    use crate::lua::host::{platform, platform_call::Call};
+
+    let source = source.to_owned();
+    executor::spawn(move || {
+        if let Some(file) = sound_file(&source) {
+            platform(Call::PlaySound {
+                path: &file.to_string_lossy(),
+                volume: 1.0,
+            });
+        }
+    });
+}
