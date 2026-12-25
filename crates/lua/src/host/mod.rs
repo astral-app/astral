@@ -3162,13 +3162,6 @@ fn deliver_network_response(request: u64, result: &Value) {
         _ => String::new(),
     };
 
-    if body.len() <= 64 << 10
-        && !crate::support::json_bounds::nests_too_deeply(body.as_bytes(), 64)
-        && let Ok(parsed) = serde_json::from_str::<Value>(&body)
-    {
-        response["json"] = parsed;
-    }
-
     if let Some(error) = field("error").and_then(Value::as_str) {
         response["error"] = json!(truncated(error, 512));
     }
@@ -3193,6 +3186,8 @@ fn deliver_network_response(request: u64, result: &Value) {
     if lua.push_json_protected(&response, 0) {
         lua.push_str(&body);
         lua.set_field(-2, "body");
+        lua.get_field(lua::REGISTRYINDEX, crate::json::RESPONSE_METATABLE);
+        lua.set_metatable(-2);
     } else {
         let refused = json!({ "ok": false, "status": 0, "error": "response does not fit in the plugin's memory" });
         lua.push_json(&refused, 0);

@@ -2467,7 +2467,7 @@ function astral.discord.permissions(guild, user, channel) end
 ---@field body? string|table a table is sent as JSON
 ---Calls Discord's API as the signed-in account, with Discord's own headers. Needs `discord.api`.
 ---@param options astral.DiscordApiRequest
----@param callback fun(response: { ok: boolean, status: integer, body: string, error?: string })
+---@param callback fun(response: astral.Response)
 ---@return integer request
 function astral.discord.request(options, callback) end
 ---Authorizes an OAuth2 app as the signed-in account without a browser, as Discord's own authorize screen does, and passes the code the app's server exchanges for a token. astral first asks the user, naming the app and its access; a no gives the error `declined` (API 0.21.0). Needs `discord.api`; API 0.1.42.
@@ -2577,7 +2577,29 @@ function astral.storage.account.remove(key) end
 function astral.storage.account.keys() end
 
 astral.net = {}
+---What a request answers. `json` is made from `body` when it is first read, whatever its size (API 0.24.0; earlier only up to 64 KiB).
+---@class astral.Response
+---@field status integer 0 when no answer arrived
+---@field ok boolean
+---@field url string
+---@field headers table<string, string> lower-case names
+---@field body string
+---@field body_base64? string the bytes of a body that isn't text
+---@field json? any the body as Lua values; nil when it isn't JSON
+---@field protocol? string how it arrived: "h3" or "http/1.1"
+---@field error? string why it failed
+---@class astral.RequestOptions
+---@field url string
+---@field method? "GET"|"HEAD"|"POST"|"PATCH"|"PUT"|"DELETE" defaults to GET
+---@field headers? table<string, string>
+---@field body? string
+---@field body_base64? string
+---@field form? table
+---@field timeout_ms? integer 1000 to 30000, 15000 unless given
 ---Calls an https URL. `options.body` is text up to 256 KiB; `options.body_base64` sends up to 1 MiB of binary data instead (API 0.1.27). `options.form = { fields, file = { field, handle, name, type } }` POSTs or PUTs a multipart form streamed from a file picked with `handle`, with `timeout_ms` up to 10 minutes (API 0.2.0). Needs `network`.
+---@param options astral.RequestOptions
+---@param callback fun(response: astral.Response)
+---@return integer request
 function astral.net.request(options, callback) end
 ---@class astral.StreamEvent
 ---@field event string the event name, `message` when the server names none

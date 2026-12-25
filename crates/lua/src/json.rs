@@ -12,6 +12,7 @@ const BYTES_PER_STEP: usize = 8;
 const ARRAY_MARKER: &str = "astral.json.array";
 pub const LAZY_METATABLE: &str = "astral.json.lazy";
 pub const LAZY_MATERIALIZE: &str = "astral.json.lazy.materialize";
+pub const RESPONSE_METATABLE: &str = "astral.response";
 pub const LAZY_NEW: &str = "astral.json.lazy.new";
 
 pub(crate) fn push_array_metatable(lua: &mut Lua) {

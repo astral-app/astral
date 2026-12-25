@@ -16,8 +16,9 @@ astral = {
 		return lazy_payloads[raw][key]
 	end,
 	lazy_all = |raw| -> lazy_payloads[raw],
-	register_lazy = fn(new, materialize, meta)
+	register_lazy = fn(new, materialize, meta, response_meta)
 		registered.lazy = { new = new, materialize = materialize, meta = meta }
+		registered.response_meta = response_meta
 	end,
 	settings = {
 		switch = |_, _, default| -> default,

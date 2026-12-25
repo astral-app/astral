@@ -111,12 +111,27 @@ lazy_meta.__pairs = fn(proxy)
 end
 lazy_meta.__len = |proxy| -> #lazy_materialize(proxy)
 
+local decode_json = astral.json?.decode
+local decoded_responses = setmetatable({}, { __mode = "k" })
+local response_meta = {}
+
+response_meta.__index = fn(response, key)
+	if key != "json" or decoded_responses[response] then
+		return nil
+	end
+	decoded_responses[response] = true
+	local body = rawget(response, "body")
+	local decoded = type(body) == "string" and decode_json(body) or nil
+	rawset(response, "json", decoded)
+	return decoded
+end
+
 if native.register_lazy then
 	native.register_lazy(fn(raw)
 		local proxy = setmetatable({}, lazy_meta)
 		lazy_states[proxy] = { raw = raw, shadow = {}, gone = {}, full = false }
 		return proxy
-	end, lazy_materialize, lazy_meta)
+	end, lazy_materialize, lazy_meta, response_meta)
 end
 astral.enums = nil
 astral.ui.register_composer_button = nil
