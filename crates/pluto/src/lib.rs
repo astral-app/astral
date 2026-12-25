@@ -2,6 +2,7 @@ mod builtin;
 mod class;
 mod code;
 mod constexpr;
+mod described;
 mod dump;
 mod expdesc;
 mod expr;

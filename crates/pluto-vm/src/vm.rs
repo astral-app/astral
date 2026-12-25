@@ -3582,7 +3582,7 @@ impl Vm {
                     OP_ISRECORD => {
                         let value = self.stack[ra].clone();
                         let fits = attempt!(self.fits(value, &constants[arg_bx(instruction)]));
-                        self.stack[ra].store(Value::Bool(fits));
+                        self.stack[ra].store(fits);
                     }
                     OP_TRYTEST => {
                         if !self.stack[ra].is_nil() || self.stack[ra + 1].is_nil() {

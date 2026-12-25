@@ -1,4 +1,5 @@
 use crate::code::{BinOpr, UnOpr};
+use crate::described::kind_named;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::func::{BlockType, LabelName, RDKVAVAR, Vardesc};
 use crate::lexer::*;
@@ -170,62 +171,13 @@ impl Parser<'_> {
             self.types.emplace_type(th, ValType::Null);
         }
 
+        let mut is_known = true;
+
         loop {
-            if self.t.token == ch(b'{') {
-                self.next();
-                let mut td = TypeDesc::new(ValType::Table);
-                td.set_nfields(0);
-
-                while self.t.token != ch(b'}') {
-                    let name = self.str_checkname(N_RESERVED)?;
-                    self.checknext(ch(b':'))?;
-                    let mut field = TypeHint::default();
-                    self.check_type_hint(&mut field)?;
-
-                    if td.nfields() != TDN_LIMIT {
-                        let id = self.types.alloc(field);
-                        td.names.push(name);
-                        td.hints.push(id);
-                        td.set_nfields(td.nfields() + 1);
-                    }
-
-                    if !self.testnext(ch(b',')) {
-                        self.testnext(ch(b';'));
-                    }
-                }
-
-                self.checknext(ch(b'}'))?;
-                self.types.emplace(th, td);
-            } else {
-                let name = self.str_checkname(N_RESERVED)?;
-
-                let ty = match self.str_bytes(name) {
-                    b"number" => Some(ValType::Number),
-                    b"int" | b"integer" => Some(ValType::Int),
-                    b"float" => Some(ValType::Flt),
-                    b"table" => Some(ValType::Table),
-                    b"string" => Some(ValType::Str),
-                    b"boolean" | b"bool" => Some(ValType::Bool),
-                    b"any" => Some(ValType::Any),
-                    b"nil" => Some(ValType::Nil),
-                    b"userdata" => Some(ValType::Userdata),
-                    _ => None,
-                };
-
-                if let Some(ty) = ty {
-                    self.types.emplace_type(th, ty);
-                } else if self.str_bytes(name) == b"function" {
-                    let mut td = TypeDesc::new(ValType::Func);
-                    self.check_func_spec(&mut td)?;
-                    self.types.emplace(th, td);
-                } else if let Some(named) = self.named_types.get(&name).copied() {
-                    let named = self.types.get(named).clone();
-                    self.types.merge(th, &named);
-                } else {
-                    self.prev();
-                    self.next();
-                }
-            }
+            let one = self.one_type()?;
+            let one = self.lists_of(one)?;
+            is_known &= !one.empty();
+            self.types.declare_named(th, &one);
 
             if self.t.token == ch(b'|')
                 && self.lookahead() != ch(b':')
@@ -238,11 +190,84 @@ impl Parser<'_> {
             break;
         }
 
+        if !is_known {
+            th.clear();
+        }
+
         if !th.contains_type(ValType::Null) && self.testnext(ch(b'?')) {
             self.types.emplace_type(th, ValType::Null);
         }
 
         Ok(())
+    }
+
+    /// One of the types between `|`; an unknown name gives no type.
+    fn one_type(&mut self) -> Result<TypeHint> {
+        let mut hint = TypeHint::default();
+        let line = self.line_number();
+
+        if self.testnext(ch(b'(')) {
+            self.check_type_hint(&mut hint)?;
+            self.check_match(ch(b')'), ch(b'('), line)?;
+            return Ok(hint);
+        }
+
+        if let Some(choice) = self.choice() {
+            self.types.declare(&mut hint, choice);
+            return Ok(hint);
+        }
+
+        if self.t.token == ch(b'{') {
+            let table = self.table_type()?;
+            self.types.declare(&mut hint, table);
+            return Ok(hint);
+        }
+
+        let name = self.str_checkname(N_RESERVED)?;
+
+        match kind_named(self.str_bytes(name)) {
+            Some(ValType::Func) => {
+                let mut td = TypeDesc::new(ValType::Func);
+                self.check_func_spec(&mut td)?;
+                self.types.declare(&mut hint, td);
+            }
+            Some(kind) => self.types.emplace_type(&mut hint, kind),
+            None => {
+                if let Some(named) = self.named_types.get(&name) {
+                    hint = self.types.get(*named).clone();
+                }
+            }
+        }
+
+        Ok(hint)
+    }
+
+    fn table_type(&mut self) -> Result<TypeDesc> {
+        self.next();
+        let mut td = TypeDesc::new(ValType::Table);
+        td.set_nfields(0);
+
+        while self.t.token != ch(b'}') {
+            let name = self.str_checkname(N_RESERVED)?;
+            self.checknext(ch(b':'))?;
+            let mut field = TypeHint::default();
+            self.check_type_hint(&mut field)?;
+
+            if td.nfields() != TDN_LIMIT {
+                let id = self.types.alloc(field);
+                td.names.push(name);
+                td.hints.push(id);
+                td.set_nfields(td.nfields() + 1);
+            }
+
+            if !self.testnext(ch(b',')) {
+                self.testnext(ch(b';'));
+            }
+        }
+
+        self.checknext(ch(b'}'))?;
+
+        Ok(td)
     }
 
     pub fn get_type_hint(&mut self) -> Result<TypeHint> {
@@ -380,9 +405,11 @@ impl Parser<'_> {
                 *prop = self.types.get(declared).clone();
             }
 
-            let desc = &th.descs[0];
-
-            if desc.ty == ValType::Table && desc.nfields() != TDN_NOINFO && key.k == ExpKind::KStr {
+            if let Some(desc) = th.descs.first()
+                && desc.ty == ValType::Table
+                && desc.nfields() != TDN_NOINFO
+                && key.k == ExpKind::KStr
+            {
                 for i in 0..desc.nfields() as usize {
                     if key.strval() == desc.names[i] {
                         *prop = self.types.get(desc.hints[i]).clone();
@@ -1272,6 +1299,7 @@ impl Parser<'_> {
                 args = ExpDesc::string(id);
                 let mut hint = TypeHint::default();
                 self.types.emplace_type(&mut hint, ValType::Str);
+                hint.literal = Some(id);
                 arguments.push(hint);
                 self.next();
             }
@@ -1533,6 +1561,8 @@ impl Parser<'_> {
                 }
 
                 self.used_walrus = true;
+            } else if self.reads_type(varname)? {
+                return self.type_reader(v, varname);
             } else if self.names_record(varname)? {
                 return self.record_constructor(v, varname);
             } else {
@@ -1757,9 +1787,9 @@ impl Parser<'_> {
     }
 
     fn funcdesc_for(&self, v: &ExpDesc) -> Option<TypeDesc> {
-        let from_hint = |hint: &TypeHint| {
-            (hint.descs[0].ty == ValType::Func && hint.descs[1].ty == ValType::None)
-                .then(|| hint.descs[0].clone())
+        let from_hint = |hint: &TypeHint| match hint.descs.as_slice() {
+            [only] if only.ty == ValType::Func => Some(only.clone()),
+            _ => None,
         };
 
         match v.k {
@@ -1778,6 +1808,20 @@ impl Parser<'_> {
                 from_hint(self.types.get(*id))
             }
             _ => None,
+        }
+    }
+
+    /// Notes the type of what a call such as `Reply(answer)` gives.
+    fn give_type(&self, v: &mut ExpDesc, read: Option<HintId>, prop: Option<&mut Prop>) {
+        let Some(read) = read else {
+            return;
+        };
+
+        v.hint = Some(read);
+
+        if let Some(prop) = prop {
+            prop.n = TDN_NOINFO;
+            prop.h[0] = self.types.get(read).clone();
         }
     }
 
@@ -1841,10 +1885,13 @@ impl Parser<'_> {
                     return Ok(missing);
                 }
                 t if t == ch(b'[') => {
+                    let item = self.item_hint(v);
                     self.exp2anyregup(v)?;
                     let mut key = self.yindex()?;
+                    let item = item.filter(|_| key.k != ExpKind::KStr);
                     self.indexed(v, &mut key)?;
                     Self::forget_type(v, prop.as_deref_mut());
+                    v.hint = item;
                 }
                 t if t == ch(b':') => {
                     if flags & (E_NO_METHOD_CALL | E_NO_CONSUME_COLON) != 0 {
@@ -1868,6 +1915,7 @@ impl Parser<'_> {
                     }
 
                     let funcdesc = self.funcdesc_for(v);
+                    let read = self.read_type.take();
                     Self::forget_type(v, prop.as_deref_mut());
 
                     if let Some(funcdesc) = &funcdesc
@@ -1885,6 +1933,7 @@ impl Parser<'_> {
 
                     self.exp2nextreg(v)?;
                     self.funcargs_with(v, funcdesc)?;
+                    self.give_type(v, read, prop.as_deref_mut());
                 }
                 TK_PIPE => {
                     if flags & (E_NO_CALL | E_PIPERHS) != 0 {
@@ -3034,7 +3083,7 @@ impl Parser<'_> {
         let mut text = String::new();
 
         if hint.is_nullable() {
-            if hint.descs[1].ty == ValType::None {
+            if hint.descs.len() == 1 {
                 return value_type_name(ValType::Null).into();
             }
 
@@ -3044,7 +3093,7 @@ impl Parser<'_> {
         let parts: Vec<String> = hint
             .descs
             .iter()
-            .filter(|desc| desc.ty != ValType::None && desc.ty != ValType::Null)
+            .filter(|desc| desc.ty != ValType::Null)
             .map(|desc| self.desc_to_string(desc))
             .collect();
         text.push_str(&parts.join("|"));
@@ -3056,6 +3105,26 @@ impl Parser<'_> {
 
         if let Some(record) = desc.record {
             return self.text(record);
+        }
+
+        if let Some(item) = desc.item {
+            let item = hint_text(item);
+            let is_joined = item.starts_with(['?', '"']) || item.contains(['|', '(', ':']);
+
+            return if is_joined {
+                format!("({item})[]")
+            } else {
+                format!("{item}[]")
+            };
+        }
+
+        if !desc.choices.is_empty() {
+            let texts: Vec<String> = desc
+                .choices
+                .iter()
+                .map(|text| format!("\"{}\"", self.text(*text)))
+                .collect();
+            return texts.join("|");
         }
 
         if desc.ty == ValType::Table && desc.nfields() != TDN_NOINFO {
