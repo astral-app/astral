@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use serde::Deserialize;
 use serde_json::json;
 
-const COUNTS_URL: &str = "https://api.astral.llc/v1/addons/installs";
+const COUNTS_URL: &str = "https://api.astral.llc/v1/addons/installs?for=marketplace";
 const COUNT_URL_PREFIX: &str = "https://api.astral.llc/v1/addons/";
 const MAX_COUNTS_BYTES: u64 = 512 * 1024;
 const THOUSAND: u64 = 1_000;

@@ -6,7 +6,8 @@ use std::time::Duration;
 use astral_core::plugins::marketplace::{
     InstallStatus, astral_marketplace_catalog, astral_marketplace_configure,
     astral_marketplace_install, astral_marketplace_refresh, astral_marketplace_state,
-    astral_marketplace_stop_list_reason, catalog_sequence, install_status, when_installed,
+    astral_marketplace_stop_list_reason, catalog_sequence, counts_due, install_status,
+    when_installed,
 };
 
 use astral_core::plugins::signers;
@@ -455,4 +456,14 @@ fn catalogs_are_ordered_by_their_signed_sequence() {
         7
     );
     assert_eq!(catalog_sequence(&serde_json::json!({"astral": {}})), 0);
+}
+
+#[test]
+fn counts_are_asked_for_at_most_once_per_half_hour() {
+    let asked = 1_000_000;
+
+    assert!(counts_due(asked, 0));
+    assert!(!counts_due(asked + 1_799, asked));
+    assert!(counts_due(asked + 1_800, asked));
+    assert!(counts_due(asked - 1, asked));
 }

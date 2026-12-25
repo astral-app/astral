@@ -2726,6 +2726,8 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
 
 #[optimize(size)]
 fn package_meta(package: &Value, identifier: &str) -> String {
+    crate::plugins::marketplace::keep_counts_fresh();
+
     let version = match crate::plugins::reviews::rating(identifier) {
         Some(rating) => format!(
             "v{} · {}",

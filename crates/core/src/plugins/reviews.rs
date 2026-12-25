@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::app::cloud::api::{self, ApiError};
 use crate::app::cloud::local;
 
-const RATINGS_PATH: &str = "/v1/addons/ratings";
+const RATINGS_PATH: &str = "/v1/addons/ratings?for=marketplace";
 const MAX_RATINGS_BYTES: u64 = 512 * 1024;
 pub const MAX_RATING: u8 = 5;
 
