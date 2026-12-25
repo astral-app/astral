@@ -423,6 +423,33 @@
 	border-color: #f23f43;
 }
 
+.element-rules {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+	gap: var(--s-3);
+}
+
+.element-rules:empty {
+	display: none;
+}
+
+.element-rule {
+	display: grid;
+	gap: var(--s-2);
+	align-content: start;
+	padding: var(--s-3);
+	border-radius: var(--r-sm);
+	background: var(--wash);
+}
+
+.element-rule-head {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	justify-content: space-between;
+	overflow-wrap: anywhere;
+}
+
 .sound-styles {
 	display: flex;
 	flex-wrap: wrap;
