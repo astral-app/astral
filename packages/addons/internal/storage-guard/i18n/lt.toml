@@ -1,0 +1,3 @@
+TITLE = "Saugykla beveik pilna"
+LOW = "Liko tik {free}. astral pristabdė savo podėlius, kol atlaisvinsi vietos."
+FAILED = "astral negalėjo įrašyti {file}, nes įrenginyje nebėra vietos. Atlaisvink vietos, kad išsaugotum nustatymus."

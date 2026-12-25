@@ -1,0 +1,3 @@
+TITLE = "Penyimpanan hampir penuh"
+LOW = "Hanya tersisa {free}. astral menjeda cache-nya sampai kamu mengosongkan ruang."
+FAILED = "astral tidak dapat menyimpan {file} karena penyimpanan perangkat habis. Kosongkan ruang agar pengaturanmu tetap tersimpan."

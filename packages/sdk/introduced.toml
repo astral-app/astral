@@ -7,6 +7,7 @@
 	"astral.time.parse",
 	"astral.time.parts",
 	"astral.time.start_of",
+	"astral.ui.send_event",
 ]
 "0.26.0" = [
 	"astral.discord.change_synced_settings",

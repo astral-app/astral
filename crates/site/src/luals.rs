@@ -121,6 +121,9 @@ impl Block {
     }
 }
 
+/// The namespace of functions that belong to no table.
+const GLOBALS: &str = "_G";
+
 const OPENERS: &str = "{([<";
 const CLOSERS: &str = "})]>";
 const STARTS_BLOCK: [&str; 3] = ["class", "alias", "enum"];
@@ -190,6 +193,7 @@ fn split_top(text: &str) -> Vec<String> {
             parts.push(std::mem::take(&mut current));
             continue;
         }
+
         current.push(character);
     }
 
@@ -247,6 +251,7 @@ fn read_returns(rest: &str) -> Vec<Return> {
             .iter()
             .map(|part| {
                 let (kind, name) = read_type(part);
+
                 Return {
                     kind,
                     name: (!name.is_empty()).then_some(name),
@@ -261,6 +266,7 @@ fn read_returns(rest: &str) -> Vec<Return> {
     let is_name = name
         .starts_with(|character: char| character.is_ascii_alphabetic() || character == '_')
         && is_word_text(name);
+
     let doc = if is_name {
         words.collect::<Vec<_>>().join(" ")
     } else {
@@ -320,7 +326,16 @@ fn function_line(line: &str) -> Option<FunctionLine> {
     let after = rest[name_end..].trim_start();
     let arguments = after.strip_prefix('(')?;
     let close = arguments.find(')')?;
-    let split = name.rfind(['.', ':'])?;
+
+    let Some(split) = name.rfind(['.', ':']) else {
+        return is_word_text(name).then(|| FunctionLine {
+            base: GLOBALS.to_owned(),
+            separator: '.',
+            member: name.to_owned(),
+            arguments: arguments[..close].to_owned(),
+        });
+    };
+
     let base = &name[..split];
     let member = &name[split + 1..];
 
@@ -445,9 +460,11 @@ impl Parser {
     fn ensure_namespace(&mut self, name: &str, line: usize, doc: &str) -> usize {
         if let Some(&index) = self.namespaces.get(name) {
             let entry = &mut self.library.namespaces[index];
+
             if !doc.is_empty() && entry.doc.is_empty() {
                 entry.doc = doc.to_owned();
             }
+
             return index;
         }
 
@@ -469,6 +486,7 @@ impl Parser {
         } else {
             rest
         };
+
         let mut parts = head.split(':').map(str::trim);
         let name = parts.next().unwrap_or_default().to_owned();
         let parent = parts
@@ -510,6 +528,7 @@ impl Parser {
             .tagged("|")
             .map(|variant| {
                 let mut parts = variant.rest.splitn(2, '#');
+
                 Variant {
                     value: parts.next().unwrap_or_default().trim().to_owned(),
                     doc: parts.next().unwrap_or_default().trim().to_owned(),
@@ -608,8 +627,15 @@ impl Parser {
                 class.rsplit('.').next().unwrap_or(class)
             })
             .to_owned();
+
+        let name = if found.base == GLOBALS {
+            found.member
+        } else {
+            format!("{prefix}{}{}", found.separator, found.member)
+        };
+
         let entry = Function {
-            name: format!("{prefix}{}{}", found.separator, found.member),
+            name,
             owner: owner.clone(),
             method: found.separator == ':',
             params,
@@ -704,6 +730,7 @@ pub fn parse_library(source: &str, file: &str) -> Library {
         namespace: String::new(),
         block: Block::default(),
     };
+
     let lines: Vec<&str> = source.split('\n').collect();
     let mut index = 0;
 

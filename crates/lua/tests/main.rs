@@ -1,5 +1,6 @@
 mod api_signatures;
 mod branches;
+mod builtin_docs;
 mod bytecode_cache;
 mod calendar;
 mod codec_readers;

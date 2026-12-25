@@ -1,0 +1,3 @@
+TITLE = "Spazio quasi esaurito"
+LOW = "Restano solo {free}. astral ha sospeso le sue cache finché non liberi spazio."
+FAILED = "astral non ha potuto salvare {file} perché lo spazio del dispositivo è esaurito. Libera spazio per conservare le impostazioni."

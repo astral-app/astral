@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "发布 astral 的调试卡片以便获得支持"
+MESSAGE_DESCRIPTION = "在卡片上方添加备注"
+DIAGNOSTICS_DESCRIPTION = "附上包含 astral 日志、崩溃记录和状态的 ZIP"
+FAILED = "无法在此设备上生成调试报告。"

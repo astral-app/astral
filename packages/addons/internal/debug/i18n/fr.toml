@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Publie la carte de débogage d'astral pour l'assistance"
+MESSAGE_DESCRIPTION = "Ajouter une note au-dessus de la carte"
+DIAGNOSTICS_DESCRIPTION = "Joindre un ZIP des journaux, rapports de plantage et de l'état d'astral"
+FAILED = "Impossible de créer le rapport de débogage sur cet appareil."

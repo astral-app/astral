@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Közzéteszi az astral hibakeresési kártyáját a támogatáshoz"
+MESSAGE_DESCRIPTION = "Megjegyzés hozzáadása a kártya fölé"
+DIAGNOSTICS_DESCRIPTION = "ZIP csatolása az astral naplóival, összeomlási jelentéseivel és állapotával"
+FAILED = "Ezen az eszközön nem sikerült elkészíteni a hibakeresési jelentést."

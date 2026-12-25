@@ -1,0 +1,3 @@
+TITLE = "Bộ nhớ sắp đầy"
+LOW = "Chỉ còn {free}. astral đã tạm dừng bộ nhớ đệm cho đến khi bạn giải phóng dung lượng."
+FAILED = "astral không thể lưu {file} vì thiết bị đã hết dung lượng. Hãy giải phóng dung lượng để giữ các cài đặt của bạn."

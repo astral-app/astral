@@ -1456,6 +1456,13 @@ function astral.ui.image_rewrite(prefix, rewrite) end
 ---@param options? { after?: integer, label?: string, string?: string }
 ---@return boolean pressed
 function astral.ui.press(identifier, options) end
+---Sends one of Discord's elements an event it listens to, as if the person had done it, such as `longPress`, `rowLongPress`, `dismiss` or `pageSelect`. Takes the newest element with this accessibility id, or one starting with it when it ends in "*". `payload` holds what the event carries, by the names `astral.ui.on` gives it, such as `{ index = 2 }`. Addons that listen with `astral.ui.on` don't hear it. Elements for buying things, passwords and ending an account are off limits. Answers false and why when it wasn't sent: "missing", "not_listened", "off_limits", "payload" or "unsupported". Android only for now, so ask `astral.supports("ui.send_event")`. Needs `ui.press`; API 0.27.0.
+---@param identifier string
+---@param event string
+---@param payload? table<string, any>
+---@return boolean sent
+---@return string? problem
+function astral.ui.send_event(identifier, event, payload) end
 ---The identifier of the last Discord node astral names that the user pressed, such as "message.sticker:<id>".
 ---@return string?
 function astral.ui.last_press() end

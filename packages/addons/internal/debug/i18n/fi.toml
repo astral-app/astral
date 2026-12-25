@@ -1,0 +1,4 @@
+COMMAND_DESCRIPTION = "Julkaisee astralin virheenkorjauskortin tukea varten"
+MESSAGE_DESCRIPTION = "Lisää huomautus kortin yläpuolelle"
+DIAGNOSTICS_DESCRIPTION = "Liitä zip, jossa on astralin lokit, kaatumisraportit ja tila"
+FAILED = "Virheenkorjausraporttia ei voitu luoda tällä laitteella."

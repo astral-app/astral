@@ -1,0 +1,4 @@
+DOMAIN = "信任所有链接"
+DOMAIN_SUBTITLE = "打开指向未知网站的链接时不再询问"
+FILE = "信任所有下载"
+FILE_SUBTITLE = "下载 Discord 标记的文件时不显示警告"
