@@ -351,8 +351,8 @@ impl<'s> Walker<'s> {
                     self.declare(name, SymbolKind::Local, Value::Unknown);
                 }
             }
-            "string" | "type" | "declare_statement" | "class_expression"
-            | "goto_statement" | "label_statement" | "comment" => {}
+            "string" | "type" | "declare_statement" | "class_expression" | "goto_statement"
+            | "label_statement" | "comment" => {}
             _ => self.children(node),
         }
     }

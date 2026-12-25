@@ -35,7 +35,7 @@ macro_rules! internal_plugin {
     ($plugin:literal) => {
         InternalPlugin {
             identifier: concat!("astral.", $plugin),
-            files: internal_files!($plugin, "manifest.toml", "main.lua", "main.luac"),
+            files: internal_files!($plugin, "manifest.toml", "main.lua"),
             languages: internal_languages!(
                 $plugin, "bg", "cs", "da", "de", "el", "en-GB", "en-US", "es-419", "es-ES", "fi",
                 "fr", "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "nl", "no", "pl", "pt-BR",
@@ -44,6 +44,8 @@ macro_rules! internal_plugin {
         }
     };
 }
+
+const BYTECODE: &[(&str, &[File])] = include!(concat!(env!("OUT_DIR"), "/internal_bytecode.rs"));
 
 const PLUGINS: &[InternalPlugin] = &[
     internal_plugin!("support-gate"),
@@ -70,11 +72,21 @@ impl InternalPlugin {
         })
     }
 
+    fn bytecode(&self) -> &'static [File] {
+        BYTECODE
+            .iter()
+            .find(|(identifier, _)| *identifier == self.identifier)
+            .map_or(&[], |(_, files)| files)
+    }
+
     fn write(&self, directory: &Path, preferred: &[String]) -> bool {
         let languages = directory.join("i18n");
 
+        remove_outdated_bytecode(directory, self.bytecode());
+
         self.files
             .iter()
+            .chain(self.bytecode())
             .all(|(name, contents)| write_if_changed(&directory.join(name), contents))
             && self.languages_for(preferred).all(|(locale, contents)| {
                 write_if_changed(&languages.join(format!("{locale}.toml")), contents)
@@ -99,6 +111,19 @@ pub fn extract(root: &Path, preferred: &[String]) -> Vec<String> {
                 .then(|| directory.to_string_lossy().into_owned())
         })
         .collect()
+}
+
+fn remove_outdated_bytecode(directory: &Path, current: &[File]) {
+    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let is_current = current
+            .iter()
+            .any(|(name, _)| path.file_name().is_some_and(|file| file == *name));
+
+        if !is_current && path.extension().is_some_and(|kind| kind == "luac") {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn write_if_changed(path: &Path, contents: &[u8]) -> bool {
@@ -147,6 +172,31 @@ mod tests {
         assert!(root.join("astral.support-gate/manifest.toml").is_file());
         assert!(root.join("astral.debug/main.luac").is_file());
         assert_eq!(extract(&root, &[]), directories);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn internal_plugins_bring_their_bytecode_and_drop_outdated_files() {
+        let base = folder("bytecode");
+        let outdated = base.join("astral.debug/main.old.luac");
+        std::fs::create_dir_all(outdated.parent().unwrap()).unwrap();
+        std::fs::write(&outdated, "old").unwrap();
+        extract(&base, &[]);
+        assert!(!outdated.exists());
+
+        for plugin in PLUGINS {
+            let runs_on = |platform: &str| {
+                plugin.bytecode().iter().any(|(name, _)| {
+                    *name == "main.luac" || *name == format!("main.{platform}.luac")
+                })
+            };
+            assert!(
+                runs_on("ios") && runs_on("android"),
+                "{}",
+                plugin.identifier
+            );
+        }
+
         let _ = std::fs::remove_dir_all(base);
     }
 

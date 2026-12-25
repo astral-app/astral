@@ -8,8 +8,8 @@ use super::certain::{Sources, collect_sources};
 use super::library::{Library, hint};
 use super::model::{Part, Type};
 use super::{Doubt, Inference, InferredHint, RecordField, Seen};
-use astral_lint::language::TYPE_NAMES;
 use crate::analysis::{Analysis, Span, SymbolKind, analyse};
+use astral_lint::language::TYPE_NAMES;
 
 const DEEPEST_NAME: usize = 8;
 const MOST_ROUNDS: usize = 16;
@@ -2172,7 +2172,9 @@ impl<'s, 't> Walker<'s, 't> {
 
     /// The type after `is`, with the `[]` that follow its name.
     fn tested_text(&self, name: Node<'t>) -> &'s str {
-        let end = name.parent().map_or(name.end_byte(), |test| test.end_byte());
+        let end = name
+            .parent()
+            .map_or(name.end_byte(), |test| test.end_byte());
 
         &self.source[name.start_byte()..end]
     }
