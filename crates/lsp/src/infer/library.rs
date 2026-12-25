@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use super::model::{Function, Part, Type};
+use super::model::{Function, Given, Part, Type};
 
 const DEEPEST_NAME: usize = 8;
 
@@ -202,6 +202,7 @@ impl<'t> Reader<'t> {
             names,
             parameters,
             returns,
+            gives_more: false,
             is_from_file: false,
         }))
         .into()
@@ -210,7 +211,8 @@ impl<'t> Reader<'t> {
 
 fn named(name: &str) -> Type {
     match name {
-        "any" | "unknown" | "T" | "R" | "K" | "V" => Type::unknown(),
+        "any" | "unknown" => Type::unknown(),
+        "T" | "R" | "K" | "V" => Type::unknown().standing_for(Given::Named(name.into())),
         "nil" | "void" => Type::nil(),
         "boolean" | "bool" => Type::boolean(),
         "true" => Part::True.into(),
@@ -244,6 +246,7 @@ struct Notes {
     parameters: Vec<(String, Type)>,
     returns: Vec<Type>,
     value: Option<Type>,
+    gives_more: bool,
 }
 
 fn field(line: &str) -> Option<(String, Type)> {
@@ -295,6 +298,7 @@ impl Notes {
             names,
             parameters,
             returns,
+            gives_more: self.gives_more,
             is_from_file: false,
         }))
         .into()
@@ -374,6 +378,8 @@ impl Library {
                     reader.eat(",");
                     notes.returns.push(reader.union());
                 }
+
+                notes.gives_more = reader.rest.trim_start().starts_with("...");
             } else if let Some(rest) = line.strip_prefix("---@type ") {
                 notes.value = Some(annotation(rest));
             } else if !line.starts_with("---") {
@@ -523,6 +529,7 @@ impl Library {
         let mut found = Type {
             parts: Vec::new(),
             is_open: value.is_open,
+            given: value.given.clone(),
         };
 
         for part in &value.parts {

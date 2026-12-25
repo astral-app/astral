@@ -5,10 +5,12 @@ use std::rc::Rc;
 use astral_lint::flow::text::literal;
 use astral_lint::syntax::concrete::{Node, Tree, errors, parse};
 
-use super::certain::{Sources, collect_sources};
+use super::bind::Bound;
+use super::certain::{Sources, collect_sources, gives_many};
 use super::library::{Library, hint};
-use super::model::{Function, Part, Records, Type};
+use super::model::{Function, Given, Part, Records, Type};
 use super::modules::{Module, Modules};
+use super::uses::{Uses, collect_uses};
 use super::{Doubt, Inference, InferredHint, RecordField, Seen};
 use crate::analysis::{Analysis, Span, SymbolKind, Value, analyse};
 use astral_lint::language::TYPE_NAMES;
@@ -17,10 +19,13 @@ const DEEPEST_NAME: usize = 8;
 const MOST_ROUNDS: usize = 16;
 const PATIENT_ROUNDS: usize = 8;
 
+const ITEM: &str = "[]";
+const KEY: &str = "[#]";
 /// Stands for the file itself among the functions that give values back.
 const WHOLE_FILE: usize = usize::MAX;
 
 const DEEPEST_VALUE: usize = 4;
+const INSERT: &str = "table.insert";
 const SUBSCRIBE: &str = "astral.events.on";
 
 const EVENTS: [(&str, &str); 7] = [
@@ -54,11 +59,35 @@ type NamedTypes = HashMap<String, Type>;
 struct Totals {
     places: HashMap<Place, Type>,
     returns: HashMap<usize, Vec<Type>>,
+    /// The places that call a function that is only called by its name.
+    calls: HashMap<usize, HashSet<usize>>,
+}
+
+/// What a call gives to a function.
+struct Call {
+    offset: usize,
+    is_method: bool,
+    has_names: bool,
+    /// Whether the last argument can stand for more values.
+    is_open: bool,
+    arguments: Vec<Type>,
+}
+
+impl Call {
+    fn argument(&self, index: usize) -> Type {
+        match self.arguments.get(index) {
+            _ if self.has_names => Type::unknown(),
+            Some(value) => value.clone(),
+            None if self.is_open => Type::unknown(),
+            None => Type::nil(),
+        }
+    }
 }
 
 /// What stands in the head of a function.
 #[derive(Clone, Default)]
 struct Written {
+    is_method: bool,
     names: Vec<String>,
     parameters: Vec<Type>,
     returns: Option<Vec<Type>>,
@@ -66,7 +95,7 @@ struct Written {
 
 #[derive(Default)]
 pub(super) struct Writes {
-    symbols: HashSet<usize>,
+    pub(super) symbols: HashSet<usize>,
     pub(super) elsewhere: HashSet<usize>,
 }
 
@@ -85,11 +114,14 @@ pub(super) struct Walker<'s, 't> {
     conditions: HashMap<usize, Node<'t>>,
     open_places: HashSet<Place>,
     open_returns: HashSet<usize>,
+    uses: Uses,
     pub(super) found: Option<Inference>,
     records: Records,
     types: NamedTypes,
     pub(super) modules: &'s Modules<'s>,
     signatures: HashMap<usize, Written>,
+    /// The parameters of each function.
+    functions: HashMap<usize, Vec<usize>>,
     probe: Option<usize>,
     probed: Option<(usize, Type)>,
     /// Whether a `?.` earlier in the chain may skip the rest of it.
@@ -312,6 +344,7 @@ fn resolved(value: &Type, types: &NamedTypes, depth: usize) -> Type {
     let mut found = Type {
         parts: Vec::new(),
         is_open: value.is_open,
+        given: value.given.clone(),
     };
 
     for part in &value.parts {
@@ -472,7 +505,10 @@ fn settled<R>(
     let mut sources = Sources::new();
     collect_sources(root, &symbols, &mut sources);
 
+    let uses = collect_uses(root, source, &analysis, &symbols, &writes, &sources);
+
     let mut walker = Walker {
+        uses,
         source,
         library,
         analysis: &analysis,
@@ -492,6 +528,7 @@ fn settled<R>(
         types: named_types(source),
         modules,
         signatures: HashMap::new(),
+        functions: HashMap::new(),
         probe,
         probed: None,
         skips: false,
@@ -503,6 +540,10 @@ fn settled<R>(
         walker.round(root);
 
         if walker.next == walker.last {
+            if walker.gives_up_on_calls() {
+                continue;
+            }
+
             walker.found = Some(Inference::default());
             walker.round(root);
             return Some(finish(&mut walker));
@@ -591,6 +632,7 @@ impl<'s, 't> Walker<'s, 't> {
                 names: vec!["value".to_owned()],
                 parameters: vec![Type::unknown()],
                 returns: read_as(&read),
+                gives_more: false,
                 is_from_file: true,
             }))
             .into();
@@ -625,6 +667,10 @@ impl<'s, 't> Walker<'s, 't> {
         let mut found = Type {
             parts: Vec::new(),
             is_open: value.is_open,
+            given: value
+                .given
+                .clone()
+                .filter(|given| matches!(given, Given::Named(_))),
         };
 
         for part in &value.parts {
@@ -692,6 +738,29 @@ impl<'s, 't> Walker<'s, 't> {
             .returns
             .or_else(|| self.last.returns.get(&id).cloned())
             .unwrap_or_else(|| vec![Type::unknown()]);
+        let named =
+            |index: usize| Type::unknown().standing_for(Given::Named(index.to_string().into()));
+        let returns: Vec<Type> = returns
+            .iter()
+            .map(|value| {
+                value.filled(&|given| match given {
+                    Given::Parameter(owner, index) if *owner == id => Some(named(*index)),
+                    _ => None,
+                })
+            })
+            .collect();
+        let parameters: Vec<Type> = written
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                if value.is_known() {
+                    value.clone()
+                } else {
+                    named(index)
+                }
+            })
+            .collect();
         let name = place.map_or(module, |(symbol, path)| match path.strip_prefix('.') {
             Some(path) => path,
             None => &self.analysis.symbols[*symbol].name,
@@ -700,8 +769,9 @@ impl<'s, 't> Walker<'s, 't> {
         Part::Function(Rc::new(Function {
             name: outside_name(name, module),
             names: written.names,
-            parameters: inner(&written.parameters),
+            parameters: inner(&parameters),
             returns: inner(&returns),
+            gives_more: false,
             is_from_file: true,
         }))
     }
@@ -711,6 +781,19 @@ impl<'s, 't> Walker<'s, 't> {
         self.env = Env::new();
         self.ended = false;
         self.block(root);
+    }
+
+    /// Forgets the calls of functions that have more calls than the ones that were read.
+    fn gives_up_on_calls(&mut self) -> bool {
+        let known = self.uses.called.len();
+        let calls = &self.last.calls;
+        self.uses.called.retain(|function, count| {
+            calls
+                .get(function)
+                .is_some_and(|calls| calls.len() == *count)
+        });
+
+        self.uses.called.len() < known
     }
 
     fn give_up_on_changes(&mut self) {
@@ -744,7 +827,7 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         let known = self.next.places.entry(place.clone()).or_default();
-        *known = std::mem::take(known).join(value);
+        *known = std::mem::take(known).join(&value.settled());
     }
 
     fn see(&mut self, node: Node, value: &Type) {
@@ -867,9 +950,56 @@ impl<'s, 't> Walker<'s, 't> {
                 .child_by_field_name("table")
                 .and_then(|table| self.place(table))
         {
+            if place.1.is_empty() && self.uses.filled.contains(&place.0) {
+                let key = target
+                    .child_by_field_name("field")
+                    .map_or_else(|| Part::Integer.into(), |key| self.peek(key));
+                self.fill(place.0, &key, &value);
+                return;
+            }
+
             self.forget_fields(&place);
             self.record(&(place.0, format!("{}[]", place.1)), &Type::unknown());
             self.env.insert(place, Part::Table.into());
+        }
+    }
+
+    /// Notes a value that a table gets under a key.
+    fn fill(&mut self, table: usize, key: &Type, value: &Type) {
+        let value = value.without_nil().without_origin();
+
+        if value != Type::default() {
+            self.record(&(table, ITEM.to_owned()), &value);
+            self.record(&(table, KEY.to_owned()), key);
+        }
+    }
+
+    /// The table that `symbol` always is, with everything that the code puts into it.
+    fn filled_table(&self, symbol: usize) -> Type {
+        let start = self.total(&(symbol, String::new()));
+        let (key, value) = (
+            self.total(&(symbol, KEY.to_owned())),
+            self.total(&(symbol, ITEM.to_owned())),
+        );
+
+        if value == Type::default() || !self.fields_at(&(symbol, String::new())).is_empty() {
+            return start;
+        }
+
+        let is_index = !key.is_open
+            && key
+                .parts
+                .iter()
+                .all(|part| matches!(part, Part::Integer | Part::Number));
+
+        match start.parts.as_slice() {
+            [Part::List(item)] if is_index => {
+                Part::List(Rc::new((**item).clone().join(&value))).into()
+            }
+            [Part::Table] if is_index => Part::List(Rc::new(value)).into(),
+            [Part::Table] => Part::Map(Rc::new(key), Rc::new(value)).into(),
+            [Part::List(_)] => Part::Table.into(),
+            _ => start,
         }
     }
 
@@ -1245,7 +1375,15 @@ impl<'s, 't> Walker<'s, 't> {
             }
         }
 
-        self.results(&callee, &given)
+        let call = Call {
+            offset: node.start_byte(),
+            is_method: false,
+            has_names: false,
+            is_open: false,
+            arguments: given,
+        };
+
+        self.results(&callee, &call, &Bound::default())
             .into_iter()
             .next()
             .unwrap_or_else(Type::nil)
@@ -1599,7 +1737,7 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         if clause.kind() == "for_as_clause" {
-            values.clear();
+            values = values.into_iter().skip(1).collect();
         }
 
         values.resize(names.len(), Type::unknown());
@@ -1619,6 +1757,9 @@ impl<'s, 't> Walker<'s, 't> {
             return Vec::new();
         }
 
+        let is_list = node
+            .child_by_field_name("name")
+            .is_some_and(|name| walked.is_some() && self.text(name) == "ipairs");
         let given = self.expression(walked.unwrap_or(node));
         let given = self.library.opened(&given.without_nil());
 
@@ -1629,6 +1770,7 @@ impl<'s, 't> Walker<'s, 't> {
             [Part::Map(key, value)] if !given.is_open => {
                 vec![(**key).clone(), value.without_nil()]
             }
+            _ if is_list => vec![Part::Integer.into()],
             _ => Vec::new(),
         }
     }
@@ -1748,6 +1890,9 @@ impl<'s, 't> Walker<'s, 't> {
             .collect();
 
         let mut written = Written {
+            is_method: node
+                .child_by_field_name("name")
+                .is_some_and(|name| name.kind() == "method_index_expression"),
             returns: node
                 .child_by_field_name("return_type")
                 .and_then(|written| self.written_returns(written)),
@@ -1760,16 +1905,23 @@ impl<'s, 't> Walker<'s, 't> {
                 .as_deref()
                 .map(|written| self.meant(written));
             let is_hinted = hinted.is_some();
+            let place = (*symbol, String::new());
             written
                 .names
                 .push(self.analysis.symbols[*symbol].name.clone());
             written
                 .parameters
                 .push(hinted.clone().unwrap_or_else(Type::unknown));
-            let value = hinted
-                .or_else(|| expected.get(index).cloned())
-                .unwrap_or_else(Type::unknown);
-            self.set(&(*symbol, String::new()), value.clone());
+            let value = hinted.unwrap_or_else(|| {
+                let known = if self.uses.called.contains_key(&id) {
+                    self.total(&place)
+                } else {
+                    expected.get(index).cloned().unwrap_or_else(Type::unknown)
+                };
+
+                known.standing_for(Given::Parameter(id, index))
+            });
+            self.set(&place, value.clone());
 
             if value.is_known()
                 && let Some(found) = &mut self.found
@@ -1787,6 +1939,8 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         self.signatures.insert(id, written);
+        self.functions
+            .insert(id, parameters.iter().map(|(symbol, _)| *symbol).collect());
 
         if let Some(body) = node.child_by_field_name("body") {
             if node.kind() == "lambda_expression" && body.kind() != "block" {
@@ -1918,6 +2072,7 @@ impl<'s, 't> Walker<'s, 't> {
         let text = self.text(node);
 
         match self.symbols.get(&node.start_byte()) {
+            Some(symbol) if self.uses.filled.contains(symbol) => self.filled_table(*symbol),
             Some(symbol) => {
                 let place = (*symbol, String::new());
                 self.env
@@ -2091,6 +2246,7 @@ impl<'s, 't> Walker<'s, 't> {
         let mut found = Type {
             parts: Vec::new(),
             is_open: base.is_open || self.found.is_some() && base.parts.is_empty(),
+            given: None,
         };
 
         for part in &base.parts {
@@ -2177,8 +2333,12 @@ impl<'s, 't> Walker<'s, 't> {
             })
             .unwrap_or_default();
 
+        let mut receiver = None;
+
         let callee = if name.kind() == "method_index_expression" {
-            self.method(name)
+            let (callee, base) = self.method(name);
+            receiver = Some(base).filter(|_| matches!(callee.parts.as_slice(), [Part::Library(_)]));
+            callee
         } else {
             let callee = self.expression(name);
 
@@ -2216,10 +2376,19 @@ impl<'s, 't> Walker<'s, 't> {
 
         let signature = match callee.parts.as_slice() {
             [Part::Function(signature)] if !callee.is_open => Some(signature.clone()),
+            [Part::Library(path)] if !callee.is_open => self.library.builtin(path).cloned(),
             _ => None,
         };
 
+        let shift = usize::from(receiver.is_some());
+        let mut bound = Bound::default();
         let mut arguments = Vec::new();
+
+        if let (Some(signature), Some(receiver)) = (&signature, &receiver)
+            && let Some(wanted) = signature.parameters.first()
+        {
+            bound.bind(wanted, receiver, self);
+        }
 
         for (index, argument) in given.iter().enumerate() {
             if argument.kind() == "named_argument" {
@@ -2233,11 +2402,17 @@ impl<'s, 't> Walker<'s, 't> {
 
             let expected = signature
                 .as_ref()
-                .and_then(|signature| signature.parameters.get(index))
+                .and_then(|signature| signature.parameters.get(index + shift))
                 .map(|expected| self.library.opened(expected))
                 .and_then(|expected| {
                     expected.parts.iter().find_map(|part| match part {
-                        Part::Function(callback) => Some(callback.parameters.clone()),
+                        Part::Function(callback) => Some(
+                            callback
+                                .parameters
+                                .iter()
+                                .map(|value| bound.apply(value))
+                                .collect::<Vec<_>>(),
+                        ),
                         _ => None,
                     })
                 });
@@ -2256,14 +2431,34 @@ impl<'s, 't> Walker<'s, 't> {
                 _ => walk.expression(*argument),
             });
 
+            if let Some(wanted) = signature
+                .as_ref()
+                .and_then(|signature| signature.parameters.get(index + shift))
+            {
+                bound.bind(wanted, &value, self);
+            }
+
             arguments.push(value);
         }
 
-        if let Some(signature) = signature.filter(|signature| signature.is_from_file) {
-            self.check_arguments(&signature, &given, &arguments);
+        if let Some(signature) = signature
+            .as_ref()
+            .filter(|signature| signature.is_from_file)
+        {
+            self.check_arguments(signature, &given, &arguments);
         }
 
-        let mut results = self.results(&callee, &arguments);
+        self.note_insert(name, &callee, &given, &arguments);
+
+        let call = Call {
+            offset: node.start_byte(),
+            is_method: name.kind() == "method_index_expression",
+            has_names: arguments.len() < given.len(),
+            is_open: given.last().is_some_and(|last| gives_many(*last)),
+            arguments,
+        };
+        self.note_arguments(&callee, &call);
+        let mut results = self.results(&callee, &call, &bound);
 
         if let Some(first) = results.first_mut() {
             *first = self.end_of_chain(node, std::mem::take(first));
@@ -2272,6 +2467,74 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         results
+    }
+
+    /// Notes what `table.insert` adds to a table.
+    fn note_insert(
+        &mut self,
+        name: Node<'t>,
+        callee: &Type,
+        given: &[Node<'t>],
+        arguments: &[Type],
+    ) {
+        let [Part::Library(path)] = callee.parts.as_slice() else {
+            return;
+        };
+
+        let is_method = name.kind() == "method_index_expression";
+        let table = if is_method {
+            name.child_by_field_name("table")
+        } else {
+            given.first().copied()
+        };
+
+        if let (true, Some(table)) = (&**path == INSERT, table)
+            && let Some(symbol) = self.symbols.get(&table.start_byte())
+            && self.uses.filled.contains(symbol)
+            && let Some(value) = arguments.last()
+        {
+            self.fill(*symbol, &Part::Integer.into(), value);
+        }
+    }
+
+    /// Notes what a function that is only called by its name gets.
+    fn note_arguments(&mut self, callee: &Type, call: &Call) {
+        for part in &callee.parts {
+            let Part::Own(function) = part else {
+                continue;
+            };
+
+            if !self.uses.called.contains_key(function) {
+                continue;
+            }
+
+            let parameters = self.functions.get(function).cloned().unwrap_or_default();
+
+            for (index, symbol) in parameters.into_iter().enumerate() {
+                let value = call.argument(index).without_origin().with_both_truths();
+                self.record(&(symbol, String::new()), &value);
+            }
+
+            self.next
+                .calls
+                .entry(*function)
+                .or_default()
+                .insert(call.offset);
+        }
+    }
+
+    /// What a value gives back when it is called.
+    pub(super) fn returns_of(&self, value: &Type) -> Vec<Type> {
+        match value.parts.as_slice() {
+            _ if value.is_open => Vec::new(),
+            [Part::Function(function)] => function.returns.clone(),
+            [Part::Own(function)] => self
+                .last
+                .returns
+                .get(function)
+                .map_or_else(Vec::new, |found| found.iter().map(Type::settled).collect()),
+            _ => Vec::new(),
+        }
     }
 
     /// The file that `require` gives.
@@ -2317,12 +2580,13 @@ impl<'s, 't> Walker<'s, 't> {
         name.kind() == "identifier" && self.records.contains_key(self.text(name))
     }
 
-    fn method(&mut self, name: Node<'t>) -> Type {
+    /// The method that a call names, and the value that it is called on.
+    fn method(&mut self, name: Node<'t>) -> (Type, Type) {
         let (Some(table), Some(method)) = (
             name.child_by_field_name("table"),
             name.child_by_field_name("method"),
         ) else {
-            return Type::unknown();
+            return (Type::unknown(), Type::unknown());
         };
 
         let base = self.expression(table);
@@ -2333,7 +2597,12 @@ impl<'s, 't> Walker<'s, 't> {
         self.check_member(table, method, &base);
         let base = self.library.opened(&base.without_nil());
 
-        match base.parts.as_slice() {
+        let found = match base.parts.as_slice() {
+            [Part::List(_) | Part::Map(..)]
+                if !base.is_open && self.library.builtin(&format!("table.{text}")).is_some() =>
+            {
+                Part::Library(format!("table.{text}").into()).into()
+            }
             [Part::String] if !base.is_open => {
                 Part::Library(format!("string.{text}").into()).into()
             }
@@ -2344,10 +2613,14 @@ impl<'s, 't> Walker<'s, 't> {
                 .unwrap_or_else(Type::unknown),
             [] if !base.is_open => Type::default(),
             _ => Type::unknown(),
-        }
+        };
+
+        (found, base)
     }
 
-    fn results(&self, callee: &Type, arguments: &[Type]) -> Vec<Type> {
+    fn results(&self, callee: &Type, call: &Call, bound: &Bound) -> Vec<Type> {
+        let arguments = &call.arguments;
+
         if callee.is_open {
             return vec![Type::unknown()];
         }
@@ -2362,19 +2635,40 @@ impl<'s, 't> Walker<'s, 't> {
                 vec![if is_given { fallback } else { Type::unknown() }]
             }
             [Part::Function(signature)] if signature.name.is_empty() => vec![Type::unknown()],
-            [Part::Function(signature)] => signature.returns.clone(),
-            [Part::Own(function)] => self
-                .last
-                .returns
-                .get(function)
-                .cloned()
-                .unwrap_or_else(|| vec![Type::default()]),
+            [Part::Function(signature)] => bound.returns(signature),
+            [Part::Own(function)] => {
+                let is_method = self
+                    .signatures
+                    .get(function)
+                    .is_some_and(|written| written.is_method);
+                let given = |given: &Given| match given {
+                    Given::Parameter(owner, index) if owner == function => {
+                        Some(if is_method == call.is_method {
+                            call.argument(*index)
+                        } else {
+                            Type::unknown()
+                        })
+                    }
+                    _ => None,
+                };
+
+                self.last.returns.get(function).map_or_else(
+                    || vec![Type::default()],
+                    |found| found.iter().map(|value| value.filled(&given)).collect(),
+                )
+            }
             [Part::Library(path)] if &**path == "assert" => {
                 arguments.iter().map(Type::without_nil).collect()
             }
             [Part::Library(path)] => self.library.builtin(path).map_or_else(
                 || vec![Type::unknown()],
-                |function| function.returns.iter().map(Type::without_origin).collect(),
+                |function| {
+                    bound
+                        .returns(function)
+                        .iter()
+                        .map(Type::without_origin)
+                        .collect()
+                },
             ),
             _ => vec![Type::unknown()],
         }

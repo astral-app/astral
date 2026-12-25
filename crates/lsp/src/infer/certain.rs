@@ -126,7 +126,7 @@ fn unwrapped(mut node: Node) -> Node {
     node
 }
 
-fn gives_many(node: Node) -> bool {
+pub(super) fn gives_many(node: Node) -> bool {
     matches!(
         node.kind(),
         "function_call" | "vararg_expression" | "try_expression"

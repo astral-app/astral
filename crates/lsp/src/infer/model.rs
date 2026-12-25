@@ -34,14 +34,26 @@ pub struct Function {
     pub names: Vec<String>,
     pub parameters: Vec<Type>,
     pub returns: Vec<Type>,
+    /// Whether the last of `returns` stands for any number of values.
+    pub gives_more: bool,
     /// Whether another file of the addon has it, whose types are checked here.
     pub is_from_file: bool,
+}
+
+/// The value of a call that a type stands for until the call is known.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Given {
+    /// What a function that starts at an offset gets as one of its parameters.
+    Parameter(usize, usize),
+    /// A `T` in the notes of a function.
+    Named(Rc<str>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Type {
     pub parts: Vec<Part>,
     pub is_open: bool,
+    pub(super) given: Option<Given>,
 }
 
 impl From<Part> for Type {
@@ -49,6 +61,7 @@ impl From<Part> for Type {
         Self {
             parts: vec![part],
             is_open: false,
+            given: None,
         }
     }
 }
@@ -58,7 +71,100 @@ impl Type {
         Self {
             parts: Vec::new(),
             is_open: true,
+            given: None,
         }
+    }
+
+    /// The type where one of the two truth values stands for both.
+    pub(super) fn with_both_truths(self) -> Self {
+        let has_truth = self
+            .parts
+            .iter()
+            .any(|part| matches!(part, Part::True | Part::False));
+
+        if has_truth {
+            self.join(&Self::boolean())
+        } else {
+            self
+        }
+    }
+
+    /// An unknown value that a call tells more about.
+    pub(super) fn standing_for(self, given: Given) -> Self {
+        Self {
+            given: Some(given),
+            ..self
+        }
+    }
+
+    /// The type without anything that stands for a value of a call.
+    pub(super) fn settled(&self) -> Self {
+        self.clone().forgetting()
+    }
+
+    /// What is left of `given` when another type may stand in the same place.
+    fn given_with(&self, other: &Self) -> Option<Given> {
+        let is_nil = |value: &Self| {
+            !value.is_open && value.given.is_none() && value.parts.iter().all(Part::is_nil)
+        };
+        let nothing = Self::default();
+
+        match (&self.given, &other.given) {
+            (Some(given), Some(others)) if given == others => Some(given.clone()),
+            (given, None) if *other == nothing => given.clone(),
+            (None, given) if *self == nothing => given.clone(),
+            (Some(Given::Named(name)), None) if is_nil(other) => Some(Given::Named(name.clone())),
+            (None, Some(Given::Named(name))) if is_nil(self) => Some(Given::Named(name.clone())),
+            _ => None,
+        }
+    }
+
+    /// Puts what a call gives in the place of what stands for it.
+    pub(super) fn filled(&self, given: &dyn Fn(&Given) -> Option<Self>) -> Self {
+        if let Some(value) = self.given.as_ref().and_then(given) {
+            let is_missing = matches!(self.given, Some(Given::Named(_))) && self.has_nil();
+
+            return if is_missing {
+                value.join(&self.keep(Part::is_nil).closed())
+            } else {
+                value
+            };
+        }
+
+        Self {
+            parts: self.parts.iter().map(|part| part.filled(given)).collect(),
+            is_open: self.is_open,
+            given: self.given.clone(),
+        }
+    }
+
+    fn forgetting(self) -> Self {
+        Self {
+            parts: self
+                .parts
+                .into_iter()
+                .map(|part| match part {
+                    Part::List(item) => Part::List(Rc::new(item.settled())),
+                    Part::Map(key, value) => {
+                        Part::Map(Rc::new(key.settled()), Rc::new(value.settled()))
+                    }
+                    Part::Shape(fields) => Part::Shape(Rc::new(
+                        fields
+                            .iter()
+                            .map(|(name, value)| (name.clone(), value.settled()))
+                            .collect(),
+                    )),
+                    other => other,
+                })
+                .collect(),
+            is_open: self.is_open,
+            given: None,
+        }
+    }
+
+    fn closed(mut self) -> Self {
+        self.is_open = false;
+        self
     }
 
     pub fn nil() -> Self {
@@ -86,6 +192,8 @@ impl Type {
     }
 
     pub fn join(mut self, other: &Self) -> Self {
+        self.given = self.given_with(other);
+
         for part in &other.parts {
             self.add(part.clone());
         }
@@ -95,14 +203,18 @@ impl Type {
     }
 
     pub fn keep(&self, wanted: impl Fn(&Part) -> bool) -> Self {
+        let parts: Vec<Part> = self
+            .parts
+            .iter()
+            .filter(|part| wanted(part))
+            .cloned()
+            .collect();
+        let is_same = !self.is_open && parts.len() == self.parts.len();
+
         Self {
-            parts: self
-                .parts
-                .iter()
-                .filter(|part| wanted(part))
-                .cloned()
-                .collect(),
+            parts,
             is_open: self.is_open,
+            given: self.given.clone().filter(|_| is_same),
         }
     }
 
@@ -129,6 +241,7 @@ impl Type {
         let kept = Self {
             parts: Vec::new(),
             is_open: self.is_open,
+            given: self.given.clone(),
         };
 
         self.parts.iter().fold(kept, |mut kept, part| {
@@ -151,6 +264,7 @@ impl Type {
                 })
                 .collect(),
             is_open: self.is_open,
+            given: self.given.clone(),
         }
     }
 
@@ -209,6 +323,26 @@ fn wrapped(name: String) -> String {
 }
 
 impl Part {
+    pub(super) fn is_nil(&self) -> bool {
+        matches!(self, Part::Nil(_))
+    }
+
+    fn filled(&self, given: &dyn Fn(&Given) -> Option<Type>) -> Self {
+        match self {
+            Part::List(item) => Part::List(Rc::new(item.filled(given))),
+            Part::Map(key, value) => {
+                Part::Map(Rc::new(key.filled(given)), Rc::new(value.filled(given)))
+            }
+            Part::Shape(fields) => Part::Shape(Rc::new(
+                fields
+                    .iter()
+                    .map(|(name, value)| (name.clone(), value.filled(given)))
+                    .collect(),
+            )),
+            other => other.clone(),
+        }
+    }
+
     fn shown(&self, depth: usize) -> Option<String> {
         Some(match self {
             Part::Nil(_) => "nil".to_owned(),
