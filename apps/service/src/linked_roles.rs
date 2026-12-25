@@ -1,3 +1,4 @@
+use crate::github_account::GitHubAccount;
 use crate::roles::{Contribution, Standing};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -36,7 +37,8 @@ struct PendingLink {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Link {
     discord_id: String,
-    github_login: String,
+    #[serde(flatten)]
+    github: GitHubAccount,
     github_token: String,
     discord: DiscordTokens,
 }
@@ -56,11 +58,6 @@ struct GitHubTokenResponse {
 #[derive(Deserialize)]
 struct DiscordUser {
     id: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct GitHubUser {
-    login: Option<String>,
 }
 
 pub(crate) fn random_state() -> String {
@@ -237,6 +234,18 @@ pub(crate) async fn github_token(env: &Env, code: &str, redirect_uri: &str) -> R
         .ok_or_else(|| "GitHub returned no access token".into())
 }
 
+async fn github_account(github_token: &str) -> Result<GitHubAccount> {
+    let user: Value = send_json(
+        &format!("{GITHUB_API}/user"),
+        Method::Get,
+        bearer(github_token, "Bearer")?,
+        None,
+    )
+    .await?;
+
+    GitHubAccount::from_user(&user).ok_or_else(|| "GitHub did not say who you are".into())
+}
+
 fn pull_request_paths(page: &Value) -> impl Iterator<Item = &str> {
     page.pointer("/data/search/nodes")
         .and_then(Value::as_array)
@@ -318,7 +327,7 @@ async fn solved_issues(github_token: &str, login: &str) -> Result<u64> {
     Ok(found.total_count)
 }
 
-async fn sponsored_before(store: &KvStore, discord_id: &str, login: &str) -> bool {
+async fn sponsored_before(store: &KvStore, discord_id: &str, github: &GitHubAccount) -> bool {
     let link = store
         .get(&format!("link:{discord_id}"))
         .json::<Link>()
@@ -326,7 +335,7 @@ async fn sponsored_before(store: &KvStore, discord_id: &str, login: &str) -> boo
         .ok()
         .flatten();
 
-    link.is_some_and(|link| link.github_login == login)
+    link.is_some_and(|link| link.github.is_same(github))
         && crate::badges::earned(store, discord_id).await.sponsor
 }
 
@@ -586,32 +595,25 @@ async fn link_github(
     redirect_uri: &str,
 ) -> Result<(String, Standing)> {
     let github_token = github_token(env, code, redirect_uri).await?;
-    let user: GitHubUser = send_json(
-        &format!("{GITHUB_API}/user"),
-        Method::Get,
-        bearer(&github_token, "Bearer")?,
-        None,
-    )
-    .await?;
-    let login = user.login.ok_or("GitHub did not say who you are")?;
+    let github = github_account(&github_token).await?;
     let helped = crate::support_scan::helped_threads(store, &pending.discord_id).await;
-    let sponsored = sponsored_before(store, &pending.discord_id, &login).await;
+    let sponsored = sponsored_before(store, &pending.discord_id, &github).await;
     let hours = crate::usage::hours(env, &pending.discord_id).await;
-    let found = standing(&github_token, &login, helped, sponsored, hours).await?;
+    let found = standing(&github_token, &github.login, helped, sponsored, hours).await?;
 
-    push_role_connection(env, &pending.discord, &login, found).await?;
+    push_role_connection(env, &pending.discord, &github.login, found).await?;
     crate::badges::remember(store, &pending.discord_id, found).await?;
 
     let link = Link {
         discord_id: pending.discord_id,
-        github_login: login.clone(),
+        github,
         github_token,
         discord: pending.discord,
     };
 
     save_link(store, &format!("link:{}", link.discord_id), &link).await?;
 
-    Ok((login, found))
+    Ok((link.github.login, found))
 }
 
 async fn register_metadata(env: &Env) -> Result<()> {
@@ -696,19 +698,19 @@ async fn refresh_link(env: &Env, store: &KvStore, key: &str) -> Result<()> {
     };
 
     let link = with_fresh_tokens(env, store, key, link).await?;
+    let github = github_account(&link.github_token).await?;
     let helped = crate::support_scan::helped_threads(store, &link.discord_id).await;
     let sponsored = crate::badges::earned(store, &link.discord_id).await.sponsor;
     let hours = crate::usage::hours(env, &link.discord_id).await;
-    let found = standing(
-        &link.github_token,
-        &link.github_login,
-        helped,
-        sponsored,
-        hours,
-    )
-    .await?;
-    push_role_connection(env, &link.discord, &link.github_login, found).await?;
-    crate::badges::remember(store, &link.discord_id, found).await
+    let found = standing(&link.github_token, &github.login, helped, sponsored, hours).await?;
+    push_role_connection(env, &link.discord, &github.login, found).await?;
+    crate::badges::remember(store, &link.discord_id, found).await?;
+
+    if github == link.github {
+        return Ok(());
+    }
+
+    save_link(store, key, &Link { github, ..link }).await
 }
 
 pub(crate) async fn refresh_account(env: &Env, discord_id: &str) -> Result<()> {

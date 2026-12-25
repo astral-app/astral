@@ -6,6 +6,7 @@ pub mod badges;
 mod edge_cache;
 mod favicon;
 pub mod gateway;
+pub mod github_account;
 pub mod github_identity;
 pub mod installs;
 pub mod invite;
