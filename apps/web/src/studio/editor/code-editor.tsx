@@ -53,7 +53,7 @@ import { matchesKeyboardEvent } from '@tanstack/solid-hotkeys';
 import type { EarlierRun, LiveLine } from '~/studio/debugging/live-values';
 import type { ApiEntry, Problem } from '~/studio/engine/tools';
 import { KEYS, type Hotkey } from '~/studio/keys';
-import type { PluginFiles } from '~/studio/workspace/plugin-files';
+import { MAIN_FILE, type PluginFiles } from '~/studio/workspace/plugin-files';
 
 import { EditorMenu } from './context-menu';
 import { intellisense } from './intellisense';
@@ -77,8 +77,12 @@ export type CodeEditorProps = {
 	/** Whether it holds Lua, true by default. */
 	lua?: boolean;
 	entries: Map<string, ApiEntry>;
-	/** The plugin's files beside its main.lua, whose types the editor follows. */
+	/** The file's path in the plugin's folder, main.lua by default. */
+	path?: string;
+	/** Every file of the plugin, whose types the editor follows. */
 	files?: PluginFiles;
+	/** Takes a change to several files at once. */
+	onChangeFiles?: (files: PluginFiles, label: string) => void;
 	problems: Problem[];
 	onInput?: (value: string) => void;
 	/** Takes a change back in the studio's own history, shared with the other editors. */
@@ -456,7 +460,7 @@ export function CodeEditor(props: CodeEditorProps) {
 			autocompletion({ override: [smarts.completions], activateOnTyping: true }),
 			pluto,
 			...smarts.extensions,
-			...languageServerFeatures(),
+			...languageServerFeatures(props.path ?? MAIN_FILE),
 			...navigationPanel(),
 		];
 	}
@@ -612,6 +616,7 @@ export function CodeEditor(props: CodeEditorProps) {
 		<EditorMenu
 			editor={() => view()}
 			onFormat={() => props.onFormat?.()}
+			onChangeFiles={(files, label) => props.onChangeFiles?.(files, label)}
 			ref={(element) => (host = element)}
 			class='code-editor'
 		/>

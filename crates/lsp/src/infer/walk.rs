@@ -127,6 +127,8 @@ pub(super) struct Walker<'s, 't> {
     functions: HashMap<usize, Vec<usize>>,
     probe: Option<usize>,
     probed: Option<(usize, Type)>,
+    /// Whether the call at the probe gives exactly one value.
+    probed_one: bool,
     /// Whether a `?.` earlier in the chain may skip the rest of it.
     skips: bool,
     /// Whether the last call may give more values like its last one.
@@ -208,7 +210,7 @@ fn symbols_by_offset(analysis: &Analysis) -> HashMap<usize, usize> {
         .collect()
 }
 
-fn targets(node: Node) -> Vec<Node> {
+pub(crate) fn targets(node: Node) -> Vec<Node> {
     match node.kind() {
         "assignment_statement" => children_named(node, "variable_list")
             .map(|list| list.children_by_field_name("name"))
@@ -432,6 +434,14 @@ pub fn type_at(source: &str, library: &Library, modules: &Modules, end: usize) -
     walked(source, library, modules, Some(end)).1
 }
 
+/// Whether the call that ends at `end` gives exactly one value, as far as that is known.
+pub fn gives_one_value(source: &str, library: &Library, modules: &Modules, end: usize) -> bool {
+    settled(source, library, modules, Some(end), |walker| {
+        walker.probed_one
+    })
+    .unwrap_or_default()
+}
+
 /// What the file `name` gives to the files that load it.
 pub(super) fn module(source: &str, name: &str, library: &Library, modules: &Modules) -> Module {
     settled(source, library, modules, None, |walker| walker.given(name)).unwrap_or_default()
@@ -536,6 +546,7 @@ fn settled<R>(
         functions: HashMap::new(),
         probe,
         probed: None,
+        probed_one: false,
         skips: false,
         gives_more: false,
     };
@@ -2506,6 +2517,11 @@ impl<'s, 't> Walker<'s, 't> {
             .as_ref()
             .is_some_and(|signature| signature.gives_more);
         let mut results = self.results(&callee, &call, &bound);
+
+        if self.probe == Some(node.end_byte()) {
+            self.probed_one =
+                !callee.is_open && !self.gives_more && results.len() == 1 && results[0].is_known();
+        }
 
         if let Some(first) = results.first_mut() {
             *first = self.end_of_chain(node, std::mem::take(first));

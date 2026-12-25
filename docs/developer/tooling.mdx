@@ -45,6 +45,7 @@ Inside the repository the same commands are `cargo astral ...`.
 - formats documents the way `astral format` does
 - goes to definitions and finds references across the plugin's modules (`require("lib.x")` fields), the SDK stubs, `settings.toml` keys and `i18n` text keys
 - renames locals, module fields, setting keys and text keys in every file that uses them
+- reshapes code: gives a selected value a name, moves selected lines into a function, puts a variable's value back where it is used, moves a function to another file with all its uses, and turns a chain of ifs into a `match`; where that would change what the code does, it says why not
 - shows parameter names on calls, and the types it works out for unhinted locals, callback parameters and function returns, as inlay hints; hovering a name or field shows its type after the checks around it, such as `if user then`
 - notes where a value the SDK may leave out is read before anything checked it
 - outlines functions, module fields and locals, which the studio editor shows with Show outline
@@ -54,7 +55,7 @@ Inside the repository the same commands are `cargo astral ...`.
 - warns about a table that all objects of a class would share, and about a `do` block that a call on the same line takes as its argument; both offer a fix
 - highlights Pluto syntax (`fn`, classes, `switch`, `$"…{}"` strings, lambdas) as semantic tokens from astral's Pluto parser
 
-The studio editor asks it for the same things: **Go to symbol** (Mod-Shift-O) and **Show calls** (Alt-F12) are in the editor's menu.
+The studio editor asks it for the same things: **Go to symbol** (Mod-Shift-O) and **Show calls** (Alt-F12) are in the editor's menu, and **Refactor** there lists what fits the selected code.
 
 The VS Code extension starts it. Any editor with an LSP client can run `astral-dev lsp` on stdio, and `astral lsp --check <files>` prints the same diagnostics.
 

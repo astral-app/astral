@@ -42,6 +42,12 @@
 	width: 16px;
 }
 
+.pg-actions .pg-editor-menu-reason {
+	display: block;
+	font-size: 11px;
+	color: var(--fg-2);
+}
+
 .code-editor .pg-mark-error {
 	background: oklch(from var(--danger) l c h / 0.1);
 }
