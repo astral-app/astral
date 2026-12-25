@@ -85,8 +85,8 @@ fn monotonic_ms() -> f64 {
 
 /// What a shader is drawn with: Vulkan, or OpenGL ES where the phone has no Vulkan that works.
 enum Canvas {
-    Vulkan(vulkan_canvas::Canvas),
-    Gles(gles::Canvas),
+    Vulkan(Box<vulkan_canvas::Canvas>),
+    Gles(Box<gles::Canvas>),
 }
 
 impl Canvas {
@@ -94,12 +94,13 @@ impl Canvas {
         let program = vulkan::translated(source)?;
 
         match vulkan_canvas::Canvas::new(window.pointer, &program) {
-            Ok(canvas) => Ok(Self::Vulkan(canvas)),
+            Ok(canvas) => Ok(Self::Vulkan(Box::new(canvas))),
             Err(reason) => {
                 log(&format!("Drawing the shader without Vulkan: {reason}"));
                 let (corners, points) = gl::translated(source)?;
 
-                gles::Canvas::new(window.pointer, &corners, &points).map(Self::Gles)
+                gles::Canvas::new(window.pointer, &corners, &points)
+                    .map(|canvas| Self::Gles(Box::new(canvas)))
             }
         }
     }
