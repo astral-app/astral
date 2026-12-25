@@ -51,22 +51,118 @@ pub fn framed(paint: &str) -> Result<String, String> {
     Ok(format!("{paint}{FRAME}"))
 }
 
-/// The shader as this phone draws it: Metal on iPhones, WGSL in the studio.
+/// The shader as this phone draws it: Metal on iPhones, OpenGL ES on Android, WGSL in the studio.
 #[cfg(target_family = "wasm")]
 pub fn compiled(paint: &str) -> Result<String, String> {
     framed(paint)
 }
 
-/// The shader as this phone draws it: Metal on iPhones, WGSL in the studio.
+/// The shader as this phone draws it: Metal on iPhones, OpenGL ES on Android, WGSL in the studio.
 #[cfg(target_os = "android")]
-pub fn compiled(_paint: &str) -> Result<String, String> {
-    Err("Discord has no shader view on Android".to_owned())
+pub fn compiled(paint: &str) -> Result<String, String> {
+    gl::translated(&framed(paint)?)
 }
 
-/// The shader as this phone draws it: Metal on iPhones, WGSL in the studio.
+/// The shader as this phone draws it: Metal on iPhones, OpenGL ES on Android, WGSL in the studio.
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub fn compiled(paint: &str) -> Result<String, String> {
     metal::translated(&framed(paint)?)
+}
+
+/// The two OpenGL ES programs in a compiled shader, for the corners and for the points between them.
+pub fn gl_stages(compiled: &str) -> Option<(&str, &str)> {
+    compiled.split_once(STAGES_APART)
+}
+
+const STAGES_APART: char = '\u{0}';
+
+#[cfg(not(target_family = "wasm"))]
+mod checked {
+    use naga::Module;
+    use naga::front::wgsl::parse_str;
+    use naga::valid::{Capabilities, ModuleInfo, ValidationFlags, Validator};
+
+    pub fn checked(source: &str) -> Result<(Module, ModuleInfo), String> {
+        let module = parse_str(source).map_err(|error| {
+            let line = error
+                .location(source)
+                .map(|place| format!("line {}: ", place.line_number))
+                .unwrap_or_default();
+
+            format!("{line}{}", error.message())
+        })?;
+
+        let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
+            .validate(&module)
+            .map_err(|error| reasons(error.as_inner()))?;
+
+        Ok((module, info))
+    }
+
+    pub fn reasons(error: &dyn std::error::Error) -> String {
+        let mut text = error.to_string();
+        let mut cause = error.source();
+
+        while let Some(inner) = cause {
+            text.push_str(": ");
+            text.push_str(&inner.to_string());
+            cause = inner.source();
+        }
+
+        text
+    }
+}
+
+#[cfg(not(any(target_os = "ios", target_family = "wasm")))]
+pub mod gl {
+    use naga::back::glsl::{Options, PipelineOptions, Version, Writer, WriterFlags};
+    use naga::proc::{BoundsCheckPolicies, BoundsCheckPolicy};
+    use naga::{Module, ShaderStage, valid::ModuleInfo};
+
+    use super::checked::{checked, reasons};
+
+    const GLES: Version = Version::Embedded {
+        version: 300,
+        is_webgl: false,
+    };
+
+    fn stage(
+        module: &Module,
+        info: &ModuleInfo,
+        stage: ShaderStage,
+        entry: &str,
+    ) -> Result<String, String> {
+        let options = Options {
+            version: GLES,
+            writer_flags: WriterFlags::empty(),
+            ..Options::default()
+        };
+        let pipeline = PipelineOptions {
+            shader_stage: stage,
+            entry_point: entry.to_owned(),
+            multiview: None,
+        };
+        let policies = BoundsCheckPolicies {
+            index: BoundsCheckPolicy::Restrict,
+            buffer: BoundsCheckPolicy::Restrict,
+            ..BoundsCheckPolicies::default()
+        };
+        let mut text = String::new();
+        Writer::new(&mut text, module, info, &options, &pipeline, policies)
+            .and_then(|mut writer| writer.write())
+            .map_err(|error| reasons(&error))?;
+
+        Ok(text)
+    }
+
+    /// Both programs of a WGSL shader in OpenGL ES 3.0, one after the other.
+    pub fn translated(source: &str) -> Result<String, String> {
+        let (module, info) = checked(source)?;
+        let corners = stage(&module, &info, ShaderStage::Vertex, "vs_main")?;
+        let points = stage(&module, &info, ShaderStage::Fragment, "fs_main")?;
+
+        Ok(format!("{corners}{}{points}", super::STAGES_APART))
+    }
 }
 
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
@@ -75,9 +171,9 @@ mod metal {
     use naga::back::msl::{
         BindTarget, EntryPointResources, Options, PipelineOptions, write_string,
     };
-    use naga::front::wgsl::parse_str;
     use naga::proc::{BoundsCheckPolicies, BoundsCheckPolicy};
-    use naga::valid::{Capabilities, ValidationFlags, Validator};
+
+    use super::checked::{checked, reasons};
 
     const METAL_VERSION: (u8, u8) = (2, 4);
 
@@ -113,34 +209,10 @@ mod metal {
     }
 
     pub fn translated(source: &str) -> Result<String, String> {
-        let module = parse_str(source).map_err(|error| {
-            let line = error
-                .location(source)
-                .map(|place| format!("line {}: ", place.line_number))
-                .unwrap_or_default();
-
-            format!("{line}{}", error.message())
-        })?;
-
-        let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
-            .validate(&module)
-            .map_err(|error| reasons(error.as_inner()))?;
+        let (module, info) = checked(source)?;
 
         write_string(&module, &info, &options(), &PipelineOptions::default())
             .map(|(metal, _)| metal)
             .map_err(|error| reasons(&error))
-    }
-
-    fn reasons(error: &dyn std::error::Error) -> String {
-        let mut text = error.to_string();
-        let mut cause = error.source();
-
-        while let Some(inner) = cause {
-            text.push_str(": ");
-            text.push_str(&inner.to_string());
-            cause = inner.source();
-        }
-
-        text
     }
 }

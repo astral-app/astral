@@ -68,6 +68,19 @@ fn a_theme_can_bring_its_own_shader() {
 }
 
 #[test]
+fn a_shader_becomes_two_programs_for_android() {
+    let whole = astral_core::render::shader::framed(STRIPES).expect("a shader");
+    let translated = astral_core::render::shader::gl::translated(&whole).expect("OpenGL ES");
+    let (corners, points) =
+        astral_core::render::shader::gl_stages(&translated).expect("two programs");
+
+    assert!(corners.starts_with("#version 300 es") && corners.contains("gl_VertexID"));
+    assert!(points.starts_with("#version 300 es") && points.contains("uniform"));
+    assert!(points.contains("vec4 paint("));
+    assert!(astral_core::render::shader::gl_stages("one program").is_none());
+}
+
+#[test]
 fn a_broken_shader_says_which_line_is_wrong() {
     let reason = |shader: &str| {
         painting(&styled(&json!({ "shader": shader })))

@@ -8,7 +8,7 @@ use astral_core::app;
 use crate::{
     host::host_events, interface::cutout_overlay, interface::fps_overlay,
     interface::navigation_back, interface::phone_clock, interface::power_saving,
-    interface::reduced_motion,
+    interface::reduced_motion, interface::shader_view,
 };
 
 const MAIN_ACTIVITIES: [&str; 2] = [
@@ -84,6 +84,7 @@ fn on_resume(env: &mut Env, activity: &JObject) -> Result<()> {
         java::log_failure(env, "watch host events", events);
         let clock = phone_clock::read(env, activity);
         java::log_failure(env, "read the phone's clock setting", clock);
+        shader_view::install(env);
         let motion = reduced_motion::read(env, activity);
         java::log_failure(env, "read the phone's animation setting", motion);
         let power = power_saving::resumed(env);

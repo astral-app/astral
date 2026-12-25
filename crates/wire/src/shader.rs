@@ -1,12 +1,17 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use super::loops;
 use super::out::Out;
 use super::properties;
 use super::tag::Tag;
 
+/// What the host looks for when it draws the shader itself.
+pub const VIEW: &str = "astral-shader";
+
 const KIND: &[u8] = b"shader";
+const HOST_DRAWS: bool = cfg!(target_os = "android");
 const PROPERTIES: u16 = 5;
+const PLAIN_PROPERTIES: u16 = 4;
 const FRAME_MS: f64 = 1000.0 / 30.0;
 const LONGEST_STEP_MS: f64 = 100.0;
 const SECONDS: usize = 0;
@@ -27,6 +32,8 @@ struct Clock {
     drawn: Option<f64>,
 }
 
+static SHOWN: Mutex<Option<Painting>> = Mutex::new(None);
+static CREATED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 static CLOCKS: Mutex<Vec<Clock>> = Mutex::new(Vec::new());
 
 fn clocks() -> MutexGuard<'static, Vec<Clock>> {
@@ -44,14 +51,48 @@ fn put_inputs(out: &mut Out, property: u16, inputs: &[f32]) {
     }
 }
 
-/// Whether this Discord has a view that draws a shader.
+fn shown_slot() -> MutexGuard<'static, Option<Painting>> {
+    SHOWN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The shader a host that draws it itself puts into its newest view.
+pub fn shown() -> Option<Painting> {
+    shown_slot().clone()
+}
+
+/// Tells a host that draws shaders itself about every view it can draw one into.
+pub fn on_create(created: impl Fn() + Send + Sync + 'static) {
+    let _ = CREATED.set(Box::new(created));
+}
+
+/// Whether this Discord has a view that draws a shader, or its host draws one.
 pub fn supported() -> bool {
-    ["shaderSource", "uniforms"]
-        .iter()
-        .all(|name| properties::property_named(name).is_some())
+    HOST_DRAWS
+        || ["shaderSource", "uniforms"]
+            .iter()
+            .all(|name| properties::property_named(name).is_some())
+}
+
+fn create_plain(out: &mut Out, node: i32, painting: &Painting) {
+    let properties = properties::current();
+    out.create(node, b"view", PLAIN_PROPERTIES);
+    out.prop_bool(properties.absolute, true);
+    out.prop_string(properties.width, b"fill");
+    out.prop_string(properties.height, b"fill");
+    out.prop_string(properties.accessibility_id, VIEW.as_bytes());
+    *shown_slot() = Some(painting.clone());
+
+    if let Some(created) = CREATED.get() {
+        created();
+    }
 }
 
 pub fn create(out: &mut Out, node: i32, painting: &Painting) {
+    if HOST_DRAWS {
+        create_plain(out, node, painting);
+        return;
+    }
+
     let (Some(source), Some(uniforms)) = (
         properties::property_named("shaderSource"),
         properties::property_named("uniforms"),
@@ -81,7 +122,7 @@ pub fn forget(node: i32) {
 }
 
 /// The studio's own view moves the shader, so a frame there does not redraw the whole phone.
-fn rests(now: f64) -> bool {
+pub fn rests(now: f64) -> bool {
     cfg!(target_family = "wasm")
         || loops::hidden()
         || loops::still()

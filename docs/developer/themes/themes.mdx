@@ -30,7 +30,7 @@ scale = 1.05
 | `[background] gradient` | Replaces the stops of Discord's background gradients, which Nitro app themes draw with |
 | `[background] image` | A picture behind the messages of every chat, at `opacity` 0 to 1 |
 | `[living] scene` | A drawing that drifts slowly behind the messages: `aurora`, `waves` or `glow` |
-| `[living] shader` | Your own WGSL shader behind the messages, on iPhones (see below) |
+| `[living] shader` | Your own WGSL shader behind the messages (see below) |
 | `[living] colors` | Up to three colours for it, `["#34D399", "#22D3EE"]` |
 | `[living] speed` | 0.25 to 3, normally 1 |
 | `[living] opacity` | How strong it is, 0 to 1, normally 0.6 |
@@ -58,7 +58,7 @@ fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
 - `at` runs from 0, 0 in the top left corner to 1, 1 in the bottom right one, `size` is the chat's size in pixels and `time` the seconds it has run, times `speed`.
 - `theme_color(0)` and up give the theme's `colors` in turn. Return the colour and how solid it is.
 - You can add more functions and constants, up to 16 KB in all. There are no pictures, and nothing about your chats reaches a shader.
-- `scene` stays the fallback for Android and for a Discord without shaders.
+- `scene` stays the fallback for a Discord without shaders.
 
 The studio's phone shows the shader while you type, with the line that is wrong when it does not compile. On a phone the reason is in astral's log. It is drawn 30 times a second and rests at the same times as the other living backgrounds; keep it simple, since it covers the whole chat.
 
