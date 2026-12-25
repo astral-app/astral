@@ -1,6 +1,6 @@
 use super::fast_map::HashMap;
 use super::tag::Op;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use super::cursor::Cursor;
 use super::format::{Span, child, property_cursor, wire_scan};
@@ -187,12 +187,15 @@ impl Lists {
     }
 }
 
-static REMOVED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+type RemovedNodes = Option<Arc<Vec<i32>>>;
 
-pub fn removed_descendants() -> Vec<i32> {
+static REMOVED: Mutex<RemovedNodes> = Mutex::new(None);
+
+pub fn removed_descendants() -> Arc<Vec<i32>> {
     REMOVED
         .lock()
-        .map(|removed| removed.clone())
+        .ok()
+        .and_then(|removed| removed.clone())
         .unwrap_or_default()
 }
 
@@ -282,7 +285,7 @@ fn note(lists: &mut Lists, bytes: &[u8], span: &Span) -> Option<Vec<i32>> {
             }
 
             if let Ok(mut batch) = REMOVED.lock() {
-                batch.extend(descendants);
+                Arc::make_mut(batch.get_or_insert_default()).extend(descendants);
             }
         }
         Some(Op::EditChildren) => {
@@ -329,7 +332,7 @@ pub unsafe fn wire_expand_child_edits(
     let mut expanded = false;
 
     if let Ok(mut batch) = REMOVED.lock() {
-        batch.clear();
+        *batch = None;
     }
 
     with_lists(|lists| {

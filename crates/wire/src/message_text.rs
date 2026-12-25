@@ -430,7 +430,7 @@ fn release_nodes(texts: &mut HashMap<u64, TrackedText>, nodes: &[i32], keep: u64
 }
 
 fn removed_nodes(bytes: *const u8, spans: &[Span]) -> Vec<i32> {
-    let mut removed = super::children::removed_descendants();
+    let mut removed = super::children::removed_descendants().to_vec();
 
     for span in spans.iter().filter(|span| span.op == Op::Remove) {
         let data = batch_of(bytes, span);

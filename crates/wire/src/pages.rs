@@ -1203,8 +1203,10 @@ fn remove_all_pages(out: &mut Out, state: &mut State) {
 }
 
 fn removed_in(batch: &Batch) -> std::collections::HashSet<i32> {
-    let mut removed: std::collections::HashSet<i32> =
-        super::children::removed_descendants().into_iter().collect();
+    let mut removed: std::collections::HashSet<i32> = super::children::removed_descendants()
+        .iter()
+        .copied()
+        .collect();
 
     for span in batch.spans.iter().filter(|span| span.op == Op::Remove) {
         let data = batch_of(batch.bytes, span);

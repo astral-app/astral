@@ -358,7 +358,7 @@ impl State {
     }
 
     fn note_seen(&mut self, bytes: *const u8, spans: &[Span]) {
-        for removed in super::children::removed_descendants() {
+        for removed in super::children::removed_descendants().iter().copied() {
             self.seen.remove(&removed);
         }
 

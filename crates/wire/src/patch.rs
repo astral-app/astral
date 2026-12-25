@@ -17,6 +17,7 @@ use super::cursor::Cursor;
 use super::format::{Span, batch_of, child, spans_of, type_is, wire_child_list, wire_creation};
 use super::ids::parse_id;
 use super::out::{AstralWireBuffer, Out};
+use super::owned_nodes::OwnedNodes;
 use super::properties::{self, AstralWireProperties};
 
 pub type NodePatcher = unsafe fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
@@ -145,7 +146,6 @@ struct Patched {
 }
 
 struct ScaledText {
-    owner: i32,
     base: Option<f64>,
     scaled: bool,
     scale: f64,
@@ -154,7 +154,6 @@ struct ScaledText {
 
 #[derive(Default)]
 struct Labeled {
-    owner: i32,
     image: bool,
     text: Option<RawProp>,
     color: Option<RawProp>,
@@ -166,8 +165,8 @@ struct State {
     prefixes: Vec<Vec<u8>>,
     patched: HashMap<i32, Patched>,
     seen: HashMap<i32, Patched>,
-    scaled: HashMap<i32, ScaledText>,
-    labeled: HashMap<i32, Labeled>,
+    scaled: OwnedNodes<ScaledText>,
+    labeled: OwnedNodes<Labeled>,
     wrappers: HashMap<i32, Vec<(i32, Patched)>>,
     orphaned: HashMap<i32, Patched>,
     known_wrappers: HashMap<i32, Patched>,
@@ -211,36 +210,29 @@ fn insert_patched(state: &mut State, id: i32, patched: Patched) {
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
-fn forget_nodes(state: &mut State, gone: &super::fast_map::HashSet<i32>) {
-    if gone.is_empty() {
-        return;
-    }
-
-    for removed in gone {
-        orphan_wrappers(state, *removed);
-    }
-
-    state.patched.retain(|id, _| !gone.contains(id));
-    state.seen.retain(|id, _| !gone.contains(id));
-    state
-        .scaled
-        .retain(|id, text| !gone.contains(id) && !gone.contains(&text.owner));
-    state.anchors.retain(|id, _| !gone.contains(id));
-    state.text_sizes.retain(|id, _| !gone.contains(id));
-    state.labeled.retain(|id, _| !gone.contains(id));
-    state.known_wrappers.retain(|id, _| !gone.contains(id));
+fn forget_node(state: &mut State, gone: i32) {
+    orphan_wrappers(state, gone);
+    state.patched.remove(&gone);
+    state.seen.remove(&gone);
+    state.scaled.forget(gone);
+    state.anchors.remove(&gone);
+    state.text_sizes.remove(&gone);
+    state.labeled.forget(gone);
+    state.known_wrappers.remove(&gone);
 }
 
-fn removed_in(bytes: *const u8, spans: &[Span]) -> super::fast_map::HashSet<i32> {
-    let mut gone: super::fast_map::HashSet<i32> =
-        super::children::removed_descendants().into_iter().collect();
+fn forget_removed(state: &mut State, bytes: *const u8, spans: &[Span]) {
+    for gone in super::children::removed_descendants().iter() {
+        forget_node(state, *gone);
+    }
 
     for span in spans.iter().filter(|span| span.op == Op::Remove) {
         let data = batch_of(bytes, span);
-        gone.extend((0..span.child_count).map(|position| child(data, span, position)));
-    }
 
-    gone
+        for position in 0..span.child_count {
+            forget_node(state, child(data, span, position));
+        }
+    }
 }
 
 static PATCHER: Callback = Callback::new();
@@ -841,12 +833,7 @@ fn note_label_originals(labeled: &mut Labeled, bytes: &[u8], span: &Span) {
     }
 }
 
-fn collect_labels(
-    labeled: &mut HashMap<i32, Labeled>,
-    bytes: *const u8,
-    spans: &[Span],
-    owner: i32,
-) {
+fn collect_labels(labeled: &mut OwnedNodes<Labeled>, bytes: *const u8, spans: &[Span], owner: i32) {
     let mut queue = vec![(owner, 0u32)];
     let mut cursor = 0;
 
@@ -864,13 +851,12 @@ fn collect_labels(
                 && labeled.len() < LABELED_CAPACITY
             {
                 let mut entry = Labeled {
-                    owner,
                     image,
                     ..Labeled::default()
                 };
 
                 note_label_originals(&mut entry, data, created);
-                labeled.insert(node, entry);
+                labeled.insert(node, owner, entry);
             }
         }
 
@@ -920,7 +906,7 @@ fn label_text(patch: &AstralNodePatch) -> &[u8] {
 
 fn write_labels(
     out: &mut Out,
-    labeled: &mut HashMap<i32, Labeled>,
+    labeled: &mut OwnedNodes<Labeled>,
     owner: i32,
     patch: &AstralNodePatch,
     force: bool,
@@ -929,17 +915,17 @@ fn write_labels(
     let wanted = patch.fields & LABEL_FIELDS;
     let mut wrote = false;
 
-    for (id, entry) in labeled.iter_mut().filter(|(_, entry)| entry.owner == owner) {
+    labeled.each_of(owner, |id, entry| {
         if wanted == 0 && !entry.applied {
-            continue;
+            return;
         }
 
         if wanted != 0 && entry.applied && !force {
-            continue;
+            return;
         }
 
         if entry.image {
-            out.update(*id, 1);
+            out.update(id, 1);
 
             if patch.fields & PATCH_LABEL_TINT != 0 {
                 put_long(out, properties.tint, patch.label_tint);
@@ -947,7 +933,7 @@ fn write_labels(
                 put_raw(out, properties.tint, entry.color.as_ref());
             }
         } else {
-            out.update(*id, 2);
+            out.update(id, 2);
 
             if patch.fields & PATCH_LABEL_TEXT != 0 {
                 out.prop_string(properties.text, label_text(patch));
@@ -964,7 +950,7 @@ fn write_labels(
 
         entry.applied = wanted != 0;
         wrote = true;
-    }
+    });
 
     wrote
 }
@@ -1397,7 +1383,7 @@ fn collect_see_through(
 
 fn write_scaled(
     out: &mut Out,
-    scaled: &mut HashMap<i32, ScaledText>,
+    scaled: &mut OwnedNodes<ScaledText>,
     owner: i32,
     patch: &AstralNodePatch,
 ) -> bool {
@@ -1412,16 +1398,16 @@ fn write_scaled(
     let selectable = patch.fields & PATCH_SELECTABLE != 0;
     let mut wrote = false;
 
-    for (id, text) in scaled.iter_mut().filter(|(_, text)| text.owner == owner) {
+    scaled.each_of(owner, |id, text| {
         let rescale = text.base.is_some()
             && !((scale == 1.0 && !text.scaled) || (text.scaled && text.scale == scale));
         let reselect = text.selectable != selectable;
 
         if !rescale && !reselect {
-            continue;
+            return;
         }
 
-        out.update(*id, u16::from(rescale) + u16::from(reselect));
+        out.update(id, u16::from(rescale) + u16::from(reselect));
 
         if rescale {
             out.prop_number(properties.font_size, text.base.unwrap_or_default() * scale);
@@ -1435,7 +1421,7 @@ fn write_scaled(
         }
 
         wrote = true;
-    }
+    });
 
     wrote
 }
@@ -1465,15 +1451,15 @@ fn font_size(bytes: &[u8], span: &Span) -> Option<f64> {
     None
 }
 
-fn remember_text(scaled: &mut HashMap<i32, ScaledText>, node: i32, owner: i32, base: Option<f64>) {
-    if scaled.len() >= SCALED_CAPACITY && !scaled.contains_key(&node) {
+fn remember_text(scaled: &mut OwnedNodes<ScaledText>, node: i32, owner: i32, base: Option<f64>) {
+    if scaled.len() >= SCALED_CAPACITY && !scaled.contains(node) {
         return;
     }
 
     scaled.insert(
         node,
+        owner,
         ScaledText {
-            owner,
             base,
             scaled: false,
             scale: 1.0,
@@ -1531,7 +1517,7 @@ fn adopt_late_texts(
     for span in spans.iter().filter(|span| span.op == Op::Create) {
         let data = batch_of(bytes, span);
 
-        if state.scaled.contains_key(&span.id) || !type_is(data, span, b"text") {
+        if state.scaled.contains(span.id) || !type_is(data, span, b"text") {
             continue;
         }
 
@@ -1626,14 +1612,13 @@ fn rescale_after_size_update(
         state.text_sizes.insert(span.id, Some(size));
     }
 
-    let Some(text) = state.scaled.get_mut(&span.id) else {
+    let Some((owner, text)) = state.scaled.get_mut(span.id) else {
         return;
     };
 
     text.base = Some(size);
     text.scaled = false;
     text.scale = 1.0;
-    let owner = text.owner;
 
     let Some(patch) = state
         .patched
@@ -1654,7 +1639,7 @@ fn rescale_after_size_update(
 }
 
 fn collect_owned_texts(
-    scaled: &mut HashMap<i32, ScaledText>,
+    scaled: &mut OwnedNodes<ScaledText>,
     sizes: &HashMap<i32, Option<f64>>,
     bytes: *const u8,
     spans: &[Span],
@@ -1676,7 +1661,7 @@ fn known_children(bytes: *const u8, spans: &[Span], node: i32) -> Vec<i32> {
 }
 
 fn collect_texts_under(
-    scaled: &mut HashMap<i32, ScaledText>,
+    scaled: &mut OwnedNodes<ScaledText>,
     sizes: &HashMap<i32, Option<f64>>,
     bytes: *const u8,
     spans: &[Span],
@@ -1698,9 +1683,10 @@ fn collect_texts_under(
                 remember_text(scaled, node, owner, font_size(data, created));
             }
         } else if let Some(size) = sizes.get(&node) {
-            match scaled.get_mut(&node) {
-                Some(text) => text.owner = owner,
-                None => remember_text(scaled, node, owner, *size),
+            if scaled.contains(node) {
+                scaled.set_owner(node, owner);
+            } else {
+                remember_text(scaled, node, owner, *size);
             }
         }
 
@@ -1965,12 +1951,11 @@ fn relabel_after_child_update(
     out: &mut Out,
     changed: &mut c_int,
 ) {
-    let Some(entry) = state.labeled.get_mut(&span.id) else {
+    let Some((owner, entry)) = state.labeled.get_mut(span.id) else {
         return;
     };
 
     note_label_originals(entry, data, span);
-    let owner = entry.owner;
     let applied = entry.applied;
 
     let Some(patch) = state
@@ -2158,7 +2143,7 @@ fn reapply_after_update(
 
 fn remember_early_nodes(bytes: *const u8, spans: &[Span]) {
     with_state(|state| {
-        forget_nodes(state, &removed_in(bytes, spans));
+        forget_removed(state, bytes, spans);
         note_text_sizes(state, bytes, spans);
 
         for span in spans.iter().filter(|span| span.op == Op::Create) {
@@ -2193,8 +2178,7 @@ pub unsafe fn wire_patch_nodes(
 
     let properties = properties::current();
     with_state(|state| {
-        let gone = removed_in(bytes, spans);
-        forget_nodes(state, &gone);
+        forget_removed(state, bytes, spans);
         note_text_sizes(state, bytes, spans);
 
         for span in spans {

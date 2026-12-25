@@ -3818,7 +3818,7 @@ fn forget_removed_rows(
     out: &mut Out,
     changed: &mut c_int,
 ) {
-    for removed in super::children::removed_descendants() {
+    for removed in super::children::removed_descendants().iter().copied() {
         if backgrounds.rows.remove(&removed).is_some() {
             untrack_inside(&mut backgrounds.inside, removed);
         }

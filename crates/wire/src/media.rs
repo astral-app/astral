@@ -52,7 +52,7 @@ pub unsafe fn wire_track_media(bytes: *const u8, pointer: *const Span, count: us
     let tracked = tracked.get_or_insert_with(Tracked::default);
     let identifier = properties::current().accessibility_id;
 
-    for removed in super::children::removed_descendants() {
+    for removed in super::children::removed_descendants().iter().copied() {
         tracked.media.remove(&removed);
     }
 

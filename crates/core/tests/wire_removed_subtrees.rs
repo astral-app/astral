@@ -58,7 +58,11 @@ fn removing_a_row_forgets_every_node_under_it() {
     remove(&mut removal, &[10]);
     apply(&removal);
 
-    let mut gone = removed_descendants();
+    assert!(std::sync::Arc::ptr_eq(
+        &removed_descendants(),
+        &removed_descendants()
+    ));
+    let mut gone = removed_descendants().to_vec();
     gone.sort_unstable();
     assert_eq!(gone, vec![11, 12, 13]);
     assert_eq!(wire_discord_parent(12), 0);

@@ -169,7 +169,7 @@ pub fn note(bytes: &[u8]) {
     let Ok(mut named) = NAMED.lock() else { return };
     let named = named.get_or_insert_with(HashMap::default);
 
-    for removed in super::children::removed_descendants() {
+    for removed in super::children::removed_descendants().iter().copied() {
         named.remove(&removed);
     }
 

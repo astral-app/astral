@@ -59,7 +59,62 @@ enum TrackedValue {
     Gradient(Vec<u8>),
 }
 
-static TRACKED: Mutex<Option<HashMap<(i32, u16), TrackedValue>>> = Mutex::new(None);
+#[derive(Default)]
+struct Tracked {
+    nodes: HashMap<i32, Vec<(u16, TrackedValue)>>,
+    values: usize,
+}
+
+impl Tracked {
+    fn get(&self, id: i32, property: u16) -> Option<&TrackedValue> {
+        self.nodes
+            .get(&id)?
+            .iter()
+            .find(|(known, _)| *known == property)
+            .map(|(_, value)| value)
+    }
+
+    fn set(&mut self, id: i32, property: u16, value: TrackedValue) -> bool {
+        if let Some((_, known)) = self
+            .nodes
+            .get_mut(&id)
+            .and_then(|values| values.iter_mut().find(|(known, _)| *known == property))
+        {
+            *known = value;
+            return true;
+        }
+
+        if self.values >= TRACKED_LIMIT {
+            return false;
+        }
+
+        self.nodes.entry(id).or_default().push((property, value));
+        self.values += 1;
+        true
+    }
+
+    fn remove(&mut self, id: i32, property: u16) {
+        let Some(values) = self.nodes.get_mut(&id) else {
+            return;
+        };
+
+        let before = values.len();
+        values.retain(|(known, _)| *known != property);
+        self.values -= before - values.len();
+
+        if values.is_empty() {
+            self.nodes.remove(&id);
+        }
+    }
+
+    fn forget(&mut self, id: i32) {
+        if let Some(values) = self.nodes.remove(&id) {
+            self.values -= values.len();
+        }
+    }
+}
+
+static TRACKED: Mutex<Option<Tracked>> = Mutex::new(None);
 static DROPPED: AtomicU32 = AtomicU32::new(0);
 
 fn theme<T>(work: impl FnOnce(&mut Theme) -> T) -> Option<T> {
@@ -603,14 +658,14 @@ pub unsafe fn wire_patch_colors(bytes: *mut u8, pointer: *const Span, count: usi
     ))
 }
 
-fn with_tracked<T>(work: impl FnOnce(&mut HashMap<(i32, u16), TrackedValue>) -> T) -> Option<T> {
+fn with_tracked<T>(work: impl FnOnce(&mut Tracked) -> T) -> Option<T> {
     let mut tracked = TRACKED.lock().ok()?;
 
-    Some(work(tracked.get_or_insert_with(HashMap::default)))
+    Some(work(tracked.get_or_insert_with(Tracked::default)))
 }
 
 pub(crate) fn tracked_color(id: i32, property: u16) -> Option<u32> {
-    with_tracked(|tracked| match tracked.get(&(id, property)) {
+    with_tracked(|tracked| match tracked.get(id, property) {
         Some(TrackedValue::Color { color, .. }) => Some(*color),
         _ => None,
     })
@@ -618,7 +673,7 @@ pub(crate) fn tracked_color(id: i32, property: u16) -> Option<u32> {
 }
 
 pub(crate) fn tracked_number(id: i32, property: u16) -> Option<f64> {
-    with_tracked(|tracked| match tracked.get(&(id, property)) {
+    with_tracked(|tracked| match tracked.get(id, property) {
         Some(TrackedValue::Number(number)) => Some(*number),
         _ => None,
     })
@@ -642,36 +697,12 @@ fn tracked_property(properties: &AstralWireProperties, property: u16, tag: u8) -
     }
 }
 
-fn removed_properties(properties: &AstralWireProperties) -> [u16; 16] {
-    [
-        properties.background,
-        properties.color,
-        properties.border_color,
-        properties.active_background,
-        properties.active_border_color,
-        properties.focus_border_color,
-        properties.placeholder_color,
-        properties.tint,
-        properties.radius,
-        properties.radius_bottom_left,
-        properties.radius_bottom_right,
-        properties.radius_top_left,
-        properties.radius_top_right,
-        properties.font_size,
-        properties.line_height,
-        properties.background_gradient,
-    ]
-}
-
 pub unsafe fn wire_track_colors(bytes: *const u8, pointer: *const Span, count: usize) {
     let spans = spans_of(pointer, count);
     let properties = properties::current();
     with_tracked(|tracked| {
-        let gone: super::fast_map::HashSet<i32> =
-            super::children::removed_descendants().into_iter().collect();
-
-        if !gone.is_empty() {
-            tracked.retain(|(id, _), _| !gone.contains(id));
+        for gone in super::children::removed_descendants().iter() {
+            tracked.forget(*gone);
         }
 
         for span in spans {
@@ -679,11 +710,7 @@ pub unsafe fn wire_track_colors(bytes: *const u8, pointer: *const Span, count: u
 
             if span.op == Op::Remove && span.child_count > 0 {
                 for position in 0..span.child_count {
-                    let id = child(data, span, position);
-
-                    for property in removed_properties(&properties) {
-                        tracked.remove(&(id, property));
-                    }
+                    tracked.forget(child(data, span, position));
                 }
             }
 
@@ -711,7 +738,7 @@ pub unsafe fn wire_track_colors(bytes: *const u8, pointer: *const Span, count: u
                 }
 
                 if !tracked_property(&properties, property, tag) {
-                    tracked.remove(&(span.id, property));
+                    tracked.remove(span.id, property);
                     continue;
                 }
 
@@ -728,12 +755,9 @@ pub unsafe fn wire_track_colors(bytes: *const u8, pointer: *const Span, count: u
                     _ => TrackedValue::Gradient(value.to_vec()),
                 };
 
-                if tracked.len() >= TRACKED_LIMIT && !tracked.contains_key(&(span.id, property)) {
+                if !tracked.set(span.id, property, entry) {
                     DROPPED.fetch_add(1, Ordering::Relaxed);
-                    continue;
                 }
-
-                tracked.insert((span.id, property), entry);
             }
         }
     });
@@ -807,13 +831,15 @@ pub unsafe fn astral_wire_recolor(buffer: *mut AstralWireBuffer) -> c_int {
     let Ok(theme) = THEME.lock() else { return 0 };
     let mut out = Out::batch();
     let updates = with_tracked(|tracked| {
-        for ((id, property), value) in tracked.iter() {
-            out.update(*id, 1);
-            out.put16(*property);
-            put_tracked(&mut out, &theme, &properties, *property, value);
+        for (id, values) in &tracked.nodes {
+            for (property, value) in values {
+                out.update(*id, 1);
+                out.put16(*property);
+                put_tracked(&mut out, &theme, &properties, *property, value);
+            }
         }
 
-        tracked.len()
+        tracked.values
     })
     .unwrap_or(0);
 
@@ -834,7 +860,7 @@ pub fn astral_wire_colors_dropped() -> u32 {
 }
 
 pub fn astral_wire_forget_colors() {
-    with_tracked(HashMap::clear);
+    with_tracked(|tracked| *tracked = Tracked::default());
     DROPPED.store(0, Ordering::Relaxed);
 }
 
@@ -849,4 +875,29 @@ pub fn wire_theme_active() -> c_int {
         )
     })
     .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tracked, TrackedValue};
+
+    #[test]
+    fn a_removed_node_takes_all_its_values_and_no_others() {
+        let mut tracked = Tracked::default();
+
+        for node in 1..=3 {
+            for property in 1..=4 {
+                assert!(tracked.set(node, property, TrackedValue::Number(1.0)));
+            }
+        }
+
+        assert!(tracked.set(2, 1, TrackedValue::Number(2.0)));
+        assert_eq!(tracked.values, 12);
+        tracked.forget(2);
+        tracked.remove(3, 4);
+        assert_eq!(tracked.values, 7);
+        assert!(tracked.get(2, 1).is_none());
+        assert!(tracked.get(3, 4).is_none());
+        assert!(tracked.get(1, 4).is_some());
+    }
 }

@@ -30,7 +30,7 @@ fn content_id(bytes: *const u8, span: &Span) -> Option<Option<u64>> {
 
 pub(crate) fn observe(bytes: *const u8, spans: &[Span]) {
     with_views(|views| {
-        for removed in super::children::removed_descendants() {
+        for removed in super::children::removed_descendants().iter().copied() {
             views.remove(&removed);
         }
 

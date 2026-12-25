@@ -49,3 +49,19 @@ fn chat_rows(bencher: divan::Bencher, rows: i32) {
         .counter(divan::counter::BytesCount::new(batch.0.len()))
         .bench(|| rewrite(divan::black_box(&batch.0)));
 }
+
+#[divan::bench(args = [300, 2000])]
+fn one_row_leaves(bencher: divan::Bencher, rows: i32) {
+    themed();
+
+    for first in (0..rows).step_by(300) {
+        rewrite(&Batch::chat_from(first, 300).0);
+    }
+
+    let leaves = Batch::without_row(1);
+    let returns = Batch::chat_from(1, 1);
+    bencher.bench(|| {
+        rewrite(divan::black_box(&leaves.0));
+        rewrite(divan::black_box(&returns.0));
+    });
+}
