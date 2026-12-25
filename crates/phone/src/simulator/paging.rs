@@ -1,6 +1,7 @@
 use super::{Simulator, locate};
 use crate::routes::{self, Act, Pressed};
 
+const VIEWER_PAGES: &str = "viewer-pages";
 const SEARCH_PAGER: &str = "search-pages";
 
 impl Simulator {
@@ -21,7 +22,9 @@ impl Simulator {
             above: &above,
         };
 
-        if let Some(route) = routes::tab_beside(routes::id_of(pager), page) {
+        if routes::id_of(pager) == VIEWER_PAGES {
+            self.turn_viewer(page);
+        } else if let Some(route) = routes::tab_beside(routes::id_of(pager), page) {
             self.swap(route);
         } else if routes::id_of(pager) == SEARCH_PAGER || routes::within(&pressed, routes::DETAILS)
         {

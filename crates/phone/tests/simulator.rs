@@ -635,6 +635,46 @@ fn a_picture_marked_as_a_spoiler_is_blurred_until_it_is_tapped() {
     assert!(!run.shows("media.spoiler:"));
 }
 
+#[test]
+fn a_picture_opens_full_screen_and_turns_to_the_others() {
+    let mut run = start(None, "usual");
+    share(&mut run, "picture");
+    let depth = run.frame().depth;
+    let picture = run.starting("message.media:");
+    run.tap(&picture);
+    assert_eq!(
+        (run.frame().route, run.frame().depth),
+        ("viewer", depth + 1)
+    );
+    assert_eq!(find_props(&run, "viewer-content-0", "key"), json!(picture));
+
+    run.tap("viewer-content-tap");
+    assert!(!run.shows("viewer-header"));
+    run.tap("viewer-content-tap");
+    run.tap("viewer-close");
+    assert_eq!((run.frame().route, run.frame().depth), ("chat", depth));
+
+    share(&mut run, "video");
+    pressed_by(&mut run, "accessibilityLabel", "Video");
+    assert_eq!(find_props(&run, "viewer-pages", "paging"), json!(true));
+    run.tap("viewer-mute");
+    assert!(run.shows("\"Unmute\""));
+    run.tap("viewer-content-tap");
+    assert!(run.shows("viewer-play"));
+}
+
+#[test]
+fn an_avatar_opens_full_screen_from_its_profile() {
+    let mut run = start(None, "usual");
+    let avatar = run.starting("message.author:");
+    run.tap(&avatar);
+    assert_eq!(run.frame().route, "profile");
+    run.tap("Avatar");
+    assert_eq!(run.frame().route, "viewer");
+    assert_eq!(find_props(&run, "viewer-content-0", "key"), json!("Avatar"));
+    assert!(!run.shows("viewer-more"));
+}
+
 fn voice_effects(run: &Run) -> Vec<&Value> {
     run.effects
         .iter()

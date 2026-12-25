@@ -50,6 +50,7 @@ import { setFadedNode } from './pressed-node';
 import { afterPause, cancelFrame, requestFrame } from './phone-window';
 import { noteTyped } from './typed-echo';
 import { startReplySwipe, type ReplySwipe } from './reply-swipe';
+import { liftMedia } from './media-flight';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import { hasLinks, linkAt } from './text-links';
 import { screenDirection, type Direction } from './direction';
@@ -842,16 +843,31 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function slideOf(page: HTMLElement, motion: Motion): SheetSlide | null {
-		if (motion === 'sheet') {
+		if (motion === 'sheet' || motion === 'grow') {
 			return lift(page, 'y');
 		}
 
 		return isPushedInSheet(page) ? lift(page, 'x') : null;
 	}
 
+	function placeOfPage(page: HTMLElement): number {
+		return pages().findIndex(({ key }) => elements.get(key) === page);
+	}
+
+	function isViewer(page: HTMLElement): boolean {
+		return pages()[placeOfPage(page)]?.entered === 'grow';
+	}
+
+	function liftViewer(page: HTMLElement): SheetSlide | null {
+		const under = pages()[placeOfPage(page) - 1];
+		const below = under && elements.get(under.key);
+
+		return below ? liftMedia(page, below) : null;
+	}
+
 	function lift(page: HTMLElement, axis: Axis): SheetSlide | null {
 		lifted?.remove();
-		lifted = liftSheet(page, axis);
+		lifted = isViewer(page) ? liftViewer(page) : liftSheet(page, axis);
 
 		if (lifted) {
 			setMoving(true);

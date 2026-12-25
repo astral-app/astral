@@ -12,6 +12,7 @@ pub enum Motion {
     Push,
     Sheet,
     Step,
+    Grow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,9 +40,11 @@ const fn screen(
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
+const GROW: Option<Motion> = Some(Motion::Grow);
+pub const VIEWER: &str = "viewer";
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 166] = [
+pub const SCREENS: [Screen; 167] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -52,6 +55,7 @@ pub const SCREENS: [Screen; 166] = [
     screen("friends.add", "social", 195, SHEET),
     screen("servers", "tour", 33, None),
     screen("chat", "flow", 10, PUSH),
+    screen(VIEWER, "flow", 10, GROW),
     screen("search", "social", 11, SHEET),
     screen("search.results", "social", 39, SHEET),
     screen("search.preview", "social", 44, PUSH),
@@ -422,6 +426,13 @@ pub enum Act {
     Latest,
     Uncover(String),
     Listen(String),
+    ViewMedia(String),
+    ViewAvatar,
+    TurnViewer(usize),
+    TouchViewer,
+    MuteViewer,
+    MoreInViewer,
+    FollowMedia(String),
     Speed,
     FirstNew,
     Type,
@@ -857,8 +868,31 @@ fn within_notifications(pressed: &Pressed<'_>) -> bool {
         .is_some_and(|group| prop(group, "role") == "radiogroup")
 }
 
+fn viewer(id: &str) -> Option<Act> {
+    if let Some(place) = after(id, astral_mirror::THUMB) {
+        return place.parse().ok().map(Act::TurnViewer);
+    }
+
+    if let Some(url) = after(id, astral_mirror::LINKED) {
+        return Some(Act::FollowMedia(url.to_owned()));
+    }
+
+    match id {
+        astral_mirror::AVATAR => Some(Act::ViewAvatar),
+        "viewer-close" => Some(Act::Back),
+        "viewer-more" => Some(Act::MoreInViewer),
+        "viewer-mute" => Some(Act::MuteViewer),
+        "viewer-content-tap" | "viewer-play" => Some(Act::TouchViewer),
+        _ => after(id, astral_mirror::OPEN_MEDIA).map(|_| Act::ViewMedia(id.to_owned())),
+    }
+}
+
 fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
+
+    if let Some(act) = viewer(id) {
+        return Some(act);
+    }
 
     if pressed.node["kind"] == "input" {
         return Some(Act::Type);

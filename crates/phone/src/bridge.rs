@@ -83,6 +83,12 @@ impl PhoneBridge {
         state.device.theme = Some(theme.to_owned());
     }
 
+    pub fn screen(&self) -> (f64, f64) {
+        let state = self.state();
+
+        (state.device.width, state.device.height)
+    }
+
     pub fn set_device(&self, device: Device) {
         self.state().device = device;
     }

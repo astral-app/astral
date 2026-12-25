@@ -8,6 +8,7 @@ use crate::message::{
 use crate::node::{Node, node};
 use crate::snapshot::{Message, Picture};
 use crate::text::{Writing, label};
+use crate::viewer::OPEN;
 
 pub const SPOILER: &str = "media.spoiler:";
 const GAP: f64 = 4.0;
@@ -114,6 +115,7 @@ fn framed_picture(shown: &Shown<'_>, tile: Tile, source: Tile, radius: f64, play
             "accessibilityLabel",
             if shown.is_video { "Video" } else { "Image" },
         )
+        .set("accessibilityId", format!("{OPEN}{}", shown.key))
         .with(drawn)
         .maybe(shown.is_video.then(|| play_button(play)))
         .maybe((shown.picture.described && !shown.is_video).then(alt_badge))
