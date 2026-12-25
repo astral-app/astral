@@ -2,7 +2,7 @@ import { type Sending, sendToPhone } from '~/account/phone-installs';
 import { readSession, signInUrl, takeFragmentSession, writeSession } from '~/account/session';
 import { toast } from '~/ui';
 
-import type { Addon } from './catalog';
+import type { Addon } from './types';
 
 const SEND_AFTER_SIGN_IN = 'astral.send-after-sign-in';
 

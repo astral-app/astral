@@ -11,7 +11,7 @@ use astral_tools_build::macho;
 use astral_tools_build::repo;
 
 pub const URL_SCHEME: &str = "astral";
-const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>] [--slim] [--slim-output <astral-slim.ipa>]";
+const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>] [--slim] [--slim-output <astral-slim.ipa>] [--packed-from <earlier astral.ipa>]";
 
 pub fn loads_astral(ipa_path: &Path) -> Result<bool, String> {
     let mut ipa = Ipa::open(ipa_path)?;
@@ -500,6 +500,7 @@ struct Source<'a> {
     deb: &'a Path,
     extension: &'a Path,
     build_suffix: &'a str,
+    packed_from: Option<&'a Path>,
 }
 
 fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), String> {
@@ -508,6 +509,7 @@ fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), Strin
         deb,
         extension,
         build_suffix,
+        packed_from,
     } = *source;
     let work = repo::scratch()?;
     let bundle = work.0.join("astral.bundle");
@@ -553,12 +555,13 @@ fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), Strin
         &archive::entries(&built)?,
         &REQUIRED_EXTENSIONS,
     )?;
-    let sizes = astral_tools_build::ipa_recompress::recompress(&built)
+    let sizes = astral_tools_build::ipa_recompress::recompress(&built, packed_from)
         .map_err(|error| format!("recompressing the IPA failed: {error}"))?;
     println!(
-        "recompressed the IPA from {:.1} MB to {:.1} MB",
+        "recompressed the IPA from {:.1} MB to {:.1} MB, {} files taken over from an earlier one",
         sizes.before as f64 / 1_000_000.0,
-        sizes.after as f64 / 1_000_000.0
+        sizes.after as f64 / 1_000_000.0,
+        sizes.reused
     );
     files::copy(&built, destination)?;
     println!("created {}", destination.display());
@@ -572,6 +575,7 @@ pub fn build(
     deb: &Path,
     destinations: &[(PathBuf, bool)],
     build_suffix: &str,
+    packed_from: Option<&Path>,
 ) -> Result<(), String> {
     if loads_astral(ipa)? {
         return Err("the IPA already loads astral.dylib; use a clean Discord IPA".into());
@@ -585,6 +589,7 @@ pub fn build(
         deb,
         extension: &extension,
         build_suffix,
+        packed_from,
     };
 
     std::thread::scope(|scope| {
@@ -609,6 +614,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("build-suffix", "")
         .boolean("slim")
         .string("slim-output", "")
+        .string("packed-from", "")
         .parse(arguments)?;
     let ipa = flags.get("ipa");
 
@@ -632,10 +638,13 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         destinations.push((absolute(&slim_output)?, true));
     }
 
+    let packed_from = Some(flags.get("packed-from")).filter(|path| !path.is_empty());
+
     build(
         &absolute(&ipa)?,
         &deb,
         &destinations,
         &flags.get("build-suffix"),
+        packed_from.as_deref().map(Path::new),
     )
 }
