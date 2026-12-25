@@ -1,4 +1,6 @@
-use astral_core::settings::pages::{Installed, Variant, release_ipa, sideloader_links};
+use astral_core::settings::pages::{
+    Installed, Variant, installs_with_side_store, release_ipa, sideloader_links,
+};
 
 const IPA: &str =
     "https://github.com/astral-app/astral/releases/download/v0.13.0/astral-0.13.0.ipa";
@@ -33,6 +35,7 @@ fn the_installing_sideloader_comes_first() {
             signing: signing.to_owned(),
             live_container: false,
         };
+
         sideloader_links(IPA, &install, |scheme| scheme == "feather://")
             .into_iter()
             .map(|(name, _)| name)
@@ -56,6 +59,7 @@ fn live_container_comes_first_without_asking_ios() {
         signing: "Development · SideStore".to_owned(),
         live_container: true,
     };
+
     let links = sideloader_links(IPA, &install, |scheme| {
         assert_ne!(scheme, "livecontainer://");
         false
@@ -66,4 +70,29 @@ fn live_container_comes_first_without_asking_ios() {
         links[0].1,
         "livecontainer://install?url=https%3A%2F%2Fgithub.com%2Fastral-app%2Fastral%2Freleases%2Fdownload%2Fv0.13.0%2Fastral-0.13.0.ipa"
     );
+}
+
+#[test]
+fn only_side_store_gets_the_built_update_directly() {
+    let direct = |signing: &str, live_container: bool, present: &[&str]| {
+        let install = Installed {
+            signing: signing.to_owned(),
+            live_container,
+        };
+
+        installs_with_side_store(&install, |scheme| present.contains(&scheme))
+    };
+
+    let both = ["sidestore://", "altstore-classic://"];
+
+    assert!(direct("Development · SideStore", false, &both));
+    assert!(direct(
+        "Development · AltStore/SideStore",
+        false,
+        &["sidestore://"]
+    ));
+    assert!(!direct("Development · AltStore/SideStore", false, &both));
+    assert!(!direct("Development · Feather", false, &both));
+    assert!(!direct("Development · SideStore", false, &[]));
+    assert!(!direct("Development · SideStore", true, &both));
 }

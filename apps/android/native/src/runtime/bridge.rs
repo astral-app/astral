@@ -150,6 +150,9 @@ impl Bridge for JniBridge {
             Request::OpenUrl { url } => {
                 self.run(|env| crate::host::system_actions::open_url(env, url.to_owned()))
             }
+            Request::OpenFirstUrl { urls } => {
+                self.run(|env| crate::host::system_actions::open_first_url(env, urls.to_vec()))
+            }
             Request::Notify {
                 delay_ms,
                 title,

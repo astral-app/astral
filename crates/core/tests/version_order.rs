@@ -46,3 +46,27 @@ fn the_release_is_read_from_the_catalogs_site() {
     assert_eq!(release_url("http://astral.llc/catalog/index.toml"), None);
     assert_eq!(release_url("file:///tmp/catalog/index.toml"), None);
 }
+
+#[test]
+fn the_daily_track_never_offers_more_than_the_release() {
+    use astral_core::settings::pages::update_track::daily_version;
+    assert_eq!(daily_version("0.60.0", "0.50.0"), "0.50.0");
+    assert_eq!(daily_version("0.60.0", "0.60.0"), "0.60.0");
+    assert_eq!(daily_version("0.60.0", "0.61.0"), "0.60.0");
+    assert_eq!(daily_version("0.60.0", ""), "0.60.0");
+}
+
+#[test]
+fn the_published_versions_survive_a_restart() {
+    use astral_core::plugins::marketplace::Published;
+    let release = serde_json::json!({ "version": "0.60.0", "daily": "0.50.0" });
+    let published = Published::from_release(&release).unwrap();
+    assert_eq!(published.daily, "0.50.0");
+    assert_eq!(
+        Published::from_cache(&published.to_cache()),
+        Some(published)
+    );
+    assert_eq!(Published::from_cache("0.60.0").unwrap().daily, "");
+    assert_eq!(Published::from_cache(""), None);
+    assert_eq!(Published::from_release(&serde_json::json!({})), None);
+}

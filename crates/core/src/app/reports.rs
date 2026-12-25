@@ -506,7 +506,7 @@ fn android_facts(device: &Value) -> AndroidFacts {
     }
 }
 
-fn environment_facts() -> Value {
+pub fn environment_facts() -> Value {
     host::request(Request::EnvironmentFacts)
         .into_text()
         .and_then(|text| serde_json::from_str(&text).ok())
