@@ -18,7 +18,12 @@ thread_local! {
 fn sdk() -> Rc<Library> {
     LIBRARY.with(|library| {
         library
-            .get_or_init(|| Rc::new(Library::read(crate::sdk_source())))
+            .get_or_init(|| {
+                Rc::new(Library::read(&[
+                    crate::sdk_source(),
+                    crate::library::source(),
+                ]))
+            })
             .clone()
     })
 }
@@ -69,6 +74,11 @@ pub fn type_at(source: &str, end: usize) -> Option<Type> {
 
 pub fn class_members(class: &str) -> impl Iterator<Item = (String, Type)> {
     sdk().class_members(class).into_iter()
+}
+
+/// One of Pluto's own functions, such as `string.strip`.
+pub fn builtin(path: &str) -> Option<Rc<Function>> {
+    sdk().builtin(path).cloned()
 }
 
 /// The fields of a record that the file declares.

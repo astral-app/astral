@@ -1,3 +1,8 @@
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use crate::ApiEntry;
+
 pub const KEYWORDS: [&str; 35] = [
     "and", "break", "case", "class", "continue", "default", "defer", "do", "else", "elseif", "end",
     "enum", "export", "false", "fn", "for", "goto", "if", "in", "is", "local", "match", "new",
@@ -5,16 +10,19 @@ pub const KEYWORDS: [&str; 35] = [
     "while",
 ];
 
-pub const GLOBALS: [&str; 35] = [
+pub const GLOBALS: [&str; 42] = [
     "assert",
     "base32",
     "base58",
     "base64",
     "bigint",
     "buffer",
+    "callonce",
     "canvas",
+    "compareversions",
     "coroutine",
     "crypto",
+    "dumpvar",
     "error",
     "exportvar",
     "getmetatable",
@@ -24,6 +32,7 @@ pub const GLOBALS: [&str; 35] = [
     "pairs",
     "pcall",
     "print",
+    "range",
     "rawequal",
     "rawget",
     "rawlen",
@@ -37,176 +46,129 @@ pub const GLOBALS: [&str; 35] = [
     "tonumber",
     "tostring",
     "type",
+    "unpack",
     "url",
     "utf8",
+    "warn",
+    "wcall",
     "xml",
     "xpcall",
 ];
 
-/// The functions of a library that every plugin has as a global.
-pub fn members(library: &str) -> &'static [&'static str] {
-    match library {
-        "string" => &[
-            "byte",
-            "casefold",
-            "char",
-            "contains",
-            "endswith",
-            "find",
-            "format",
-            "formatint",
-            "fromhex",
-            "gmatch",
-            "gsub",
-            "isalnum",
-            "isalpha",
-            "isascii",
-            "islower",
-            "isupper",
-            "iswhitespace",
-            "len",
-            "levenshtein",
-            "lower",
-            "lstrip",
-            "match",
-            "pack",
-            "packsize",
-            "partition",
-            "rep",
-            "replace",
-            "reverse",
-            "rfind",
-            "rstrip",
-            "span",
-            "split",
-            "startswith",
-            "strip",
-            "sub",
-            "tohex",
-            "truncate",
-            "uformat",
-            "unpack",
-            "upper",
-        ],
-        "table" => &[
-            "back",
-            "checkall",
-            "chunk",
-            "clear",
-            "clone",
-            "concat",
-            "contains",
-            "countvalues",
-            "create",
-            "dedup",
-            "deduped",
-            "deduplicate",
-            "deduplicated",
-            "filter",
-            "filtered",
-            "find",
-            "findindex",
-            "findkey",
-            "foreach",
-            "getn",
-            "insert",
-            "invert",
-            "isarray",
-            "keys",
-            "map",
-            "mapped",
-            "max",
-            "min",
-            "modget",
-            "modset",
-            "move",
-            "pack",
-            "reduce",
-            "remove",
-            "reorder",
-            "reordered",
-            "reverse",
-            "reversed",
-            "size",
-            "slice",
-            "sort",
-            "sorted",
-            "unpack",
-            "values",
-        ],
-        "math" => &[
-            "abs",
-            "acos",
-            "asin",
-            "atan",
-            "atan2",
-            "cbrt",
-            "ceil",
-            "clz",
-            "cos",
-            "ctz",
-            "deg",
-            "exp",
-            "floor",
-            "fmod",
-            "frexp",
-            "huge",
-            "hypot",
-            "inf",
-            "isnan",
-            "ldexp",
-            "log",
-            "max",
-            "maxinteger",
-            "min",
-            "mininteger",
-            "modf",
-            "pi",
-            "popcnt",
-            "rad",
-            "rand",
-            "random",
-            "randomseed",
-            "round",
-            "sdiv",
-            "sin",
-            "smod",
-            "sqrt",
-            "tan",
-            "tointeger",
-            "trunc",
-            "type",
-            "udiv",
-            "ult",
-            "umod",
-        ],
-        "utf8" => &[
-            "char",
-            "charpattern",
-            "codepoint",
-            "codes",
-            "from16",
-            "len",
-            "offset",
-            "to16",
-        ],
-        "coroutine" => &[
-            "close",
-            "create",
-            "isyieldable",
-            "resume",
-            "running",
-            "status",
-            "wrap",
-            "xresume",
-            "yield",
-        ],
-        _ => &[],
+const SOURCE: &str = include_str!("../../../packages/sdk/library/pluto.lua");
+
+/// The annotated declarations of the functions that Pluto itself has.
+pub fn source() -> &'static str {
+    SOURCE
+}
+
+/// The type at the start of `text`, without the name or note after it.
+fn type_of(text: &str) -> &str {
+    let mut depth = 0;
+    let mut previous = ' ';
+
+    for (index, letter) in text.char_indices() {
+        match letter {
+            '(' | '<' | '{' | '[' => depth += 1,
+            ')' | '>' | '}' | ']' => depth -= 1,
+            ' ' if depth == 0 && previous != ':' => return &text[..index],
+            _ => {}
+        }
+
+        previous = letter;
     }
+
+    text
+}
+
+fn signature(notes: &[&str]) -> String {
+    let parameters: Vec<String> = notes
+        .iter()
+        .filter_map(|note| note.strip_prefix("@param ")?.split_once(' '))
+        .map(|(name, kind)| format!("{name}: {}", type_of(kind)))
+        .collect();
+
+    let returns: Vec<String> = notes
+        .iter()
+        .filter_map(|note| note.strip_prefix("@return "))
+        .map(|kind| {
+            let more = if kind.ends_with("...") { "..." } else { "" };
+            format!("{}{more}", type_of(kind))
+        })
+        .collect();
+
+    let returned = if returns.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", returns.join(", "))
+    };
+
+    format!("({}){returned}", parameters.join(", "))
+}
+
+fn declared(line: &str, notes: &[&str]) -> Option<ApiEntry> {
+    let doc: Vec<&str> = notes
+        .iter()
+        .copied()
+        .filter(|note| !note.starts_with('@'))
+        .collect();
+
+    let (path, kind, detail) = if let Some(rest) = line.strip_prefix("function ") {
+        (rest.split_once('(')?.0, "function", signature(notes))
+    } else {
+        let (path, _) = line.split_once(" = ")?;
+        let detail = notes.iter().find_map(|note| note.strip_prefix("@type "));
+
+        match detail {
+            Some(detail) => (path, "value", format!(": {detail}")),
+            None => (path, "table", String::new()),
+        }
+    };
+
+    Some(ApiEntry {
+        path: path.to_owned(),
+        kind,
+        detail,
+        doc: doc.join(" "),
+    })
+}
+
+/// Pluto's own functions, values and libraries by name, such as `string.strip`.
+pub fn entries() -> &'static BTreeMap<String, ApiEntry> {
+    static ENTRIES: OnceLock<BTreeMap<String, ApiEntry>> = OnceLock::new();
+
+    ENTRIES.get_or_init(|| {
+        let mut found = BTreeMap::new();
+        let mut notes = Vec::new();
+
+        for line in SOURCE.lines() {
+            if let Some(note) = line.strip_prefix("---") {
+                notes.push(note);
+                continue;
+            }
+
+            if let Some(entry) = declared(line, &notes) {
+                found.insert(entry.path.clone(), entry);
+            }
+
+            notes.clear();
+        }
+
+        found
+    })
+}
+
+/// What a library that every plugin has as a global holds.
+pub fn members(library: &str) -> impl Iterator<Item = &'static ApiEntry> {
+    let prefix = format!("{library}.");
+
+    entries()
+        .values()
+        .filter(move |entry| entry.path.starts_with(&prefix))
 }
 
 /// The functions of `library` that a value takes as methods, without those that don't take it first.
-pub fn methods(library: &str) -> impl Iterator<Item = &'static str> {
+pub fn methods(library: &str) -> impl Iterator<Item = &'static ApiEntry> {
     let skipped: &[&str] = match library {
         "string" => &[
             "char",
@@ -221,7 +183,6 @@ pub fn methods(library: &str) -> impl Iterator<Item = &'static str> {
     };
 
     members(library)
-        .iter()
-        .copied()
-        .filter(move |name| !skipped.contains(name))
+        .filter(|entry| entry.kind == "function")
+        .filter(move |entry| !skipped.contains(&entry.name()))
 }
