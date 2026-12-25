@@ -1,3 +1,4 @@
+"0.25.0" = ["astral.ui.dismiss_notifications"]
 "0.22.0" = ["astral.messages.preview"]
 "0.20.0" = ["astral.DispatchProblem", "astral.messages.layer"]
 "0.18.0" = [":wait", "astral.cache.lookup", "astral.messages.hook"]
