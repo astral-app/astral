@@ -1,11 +1,14 @@
 import { paintNow } from './gpu-painter';
+import { phoneWindow } from './phone-window';
 
 /**
  * The canvas the GPU painter draws the simulated phone on, if one is showing.
  * @returns The canvas.
  */
 export function phoneCanvas(): HTMLCanvasElement | undefined {
-	return [...document.querySelectorAll<HTMLCanvasElement>('canvas.phoenix-gpu')].find(
+	const shown = phoneWindow().document;
+
+	return [...shown.querySelectorAll<HTMLCanvasElement>('canvas.phoenix-gpu')].find(
 		(canvas) => getComputedStyle(canvas).visibility !== 'hidden',
 	);
 }

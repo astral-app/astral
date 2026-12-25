@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web';
 import { Portal } from '@solidjs/web';
+import { phoneBody, phoneWindow } from './phone-window';
 import { For, Show, createEffect, createSignal } from 'solid-js';
 
 import type { ScreenNode } from '~/studio/engine/phone';
@@ -94,12 +95,13 @@ function propsText(node: PhoenixNode): string {
 
 /**
  * Finds what is drawn at a point of the window.
+ * @param shown The window's document.
  * @param x The point from the left.
  * @param y The point from the top.
  * @returns The topmost element that draws a node there.
  */
-export function seenAt(x: number, y: number): Element | undefined {
-	return document
+export function seenAt(shown: Document, x: number, y: number): Element | undefined {
+	return shown
 		.elementsFromPoint(x, y)
 		.find((hit) => drawn.has(hit) && !hit.hasAttribute('data-unseen'));
 }
@@ -159,8 +161,8 @@ function ColourPicks(props: ColourPicksProps) {
 		<div
 			class='phoenix-inspector phoenix-colour-pick pinned'
 			style={{
-				left: `${Math.min(props.picked.x + 12, innerWidth - INSPECTOR_WIDTH - 8)}px`,
-				top: `${Math.max(8, Math.min(props.picked.y + 12, innerHeight - INSPECTOR_HEIGHT))}px`,
+				left: `${Math.min(props.picked.x + 12, phoneWindow().innerWidth - INSPECTOR_WIDTH - 8)}px`,
+				top: `${Math.max(8, Math.min(props.picked.y + 12, phoneWindow().innerHeight - INSPECTOR_HEIGHT))}px`,
 			}}
 			role='dialog'
 			aria-label='Colours here'
@@ -264,7 +266,9 @@ export function PhoenixInspector(props: {
 		}
 
 		const element =
-			event.altKey || inspecting() ? seenAt(event.clientX, event.clientY) : undefined;
+			event.altKey || inspecting()
+				? seenAt(phoneWindow().document, event.clientX, event.clientY)
+				: undefined;
 
 		setInspected(element ? describe(element, event.clientX, event.clientY) : null);
 	}
@@ -283,7 +287,7 @@ export function PhoenixInspector(props: {
 
 		swallow(event);
 
-		const element = seenAt(event.clientX, event.clientY);
+		const element = seenAt(phoneWindow().document, event.clientX, event.clientY);
 		const found = element && describe(element, event.clientX, event.clientY);
 		const id = (found?.node as ScreenNode | undefined)?.id;
 
@@ -301,7 +305,7 @@ export function PhoenixInspector(props: {
 
 	function pick(event: MouseEvent) {
 		const colours = props.colours;
-		const element = colours && seenAt(event.clientX, event.clientY);
+		const element = colours && seenAt(phoneWindow().document, event.clientX, event.clientY);
 		const node = element && drawn.get(element);
 
 		if (!colours || !element || !node) {
@@ -334,12 +338,14 @@ export function PhoenixInspector(props: {
 			return;
 		}
 
-		addEventListener('pointerdown', dismissPick, { capture: true });
-		addEventListener('keydown', dismissPick);
+		const target = phoneWindow();
+
+		target.addEventListener('pointerdown', dismissPick, { capture: true });
+		target.addEventListener('keydown', dismissPick);
 
 		return () => {
-			removeEventListener('pointerdown', dismissPick, { capture: true });
-			removeEventListener('keydown', dismissPick);
+			target.removeEventListener('pointerdown', dismissPick, { capture: true });
+			target.removeEventListener('keydown', dismissPick);
 		};
 	});
 
@@ -373,7 +379,7 @@ export function PhoenixInspector(props: {
 			{props.children}
 			<Show when={picked()}>
 				{(shown) => (
-					<Portal>
+					<Portal mount={phoneBody()}>
 						<div class='phoenix-outline picked' style={outline(shown().frame)} />
 						<ColourPicks
 							picked={shown()}
@@ -383,7 +389,7 @@ export function PhoenixInspector(props: {
 					</Portal>
 				)}
 			</Show>
-			<Portal>
+			<Portal mount={phoneBody()}>
 				<For each={failing()}>
 					{(frame) => (
 						<div class='phoenix-outline contrast-failure' style={outline(frame)} />
@@ -395,15 +401,15 @@ export function PhoenixInspector(props: {
 			</Portal>
 			<Show when={inspected()}>
 				{(shown) => (
-					<Portal>
+					<Portal mount={phoneBody()}>
 						<Show when={inspecting()}>
 							<div class='phoenix-outline' style={outline(shown().frame)} />
 						</Show>
 						<div
 							class={['phoenix-inspector', { pinned: pinned() }]}
 							style={{
-								left: `${Math.min(shown().x + 12, innerWidth - INSPECTOR_WIDTH - 8)}px`,
-								top: `${Math.max(8, Math.min(shown().y + 12, innerHeight - INSPECTOR_HEIGHT))}px`,
+								left: `${Math.min(shown().x + 12, phoneWindow().innerWidth - INSPECTOR_WIDTH - 8)}px`,
+								top: `${Math.max(8, Math.min(shown().y + 12, phoneWindow().innerHeight - INSPECTOR_HEIGHT))}px`,
 							}}
 							role='tooltip'
 						>

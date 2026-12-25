@@ -10,6 +10,7 @@ import { canMove, openMovingPicture, readableFrom, type MovingPicture } from './
 import { packFamily } from './label-runs';
 import { regionsOver, watchGlass } from './liquid-glass';
 import { pictureSource } from './phoenix-style';
+import { afterPause, cancelFrame, phoneWindow, requestFrame } from './phone-window';
 import { mayLoad, onMediaBack } from './phone-media';
 
 const ICON_SIZE = 96;
@@ -204,7 +205,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	let scheduled = 0;
 	let resting = false;
 	let stale = false;
-	let nextFrame: ReturnType<typeof setTimeout> | undefined;
+	let stopWaiting: (() => void) | undefined;
 
 	function paint() {
 		scheduled = 0;
@@ -217,10 +218,10 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		const shown = painter!.paint(new Float32Array(regionsOver(canvas)));
 		const due = Math.min(...shown.map((source) => moving.get(source)?.tick(now) ?? Infinity));
 
-		clearTimeout(nextFrame);
+		stopWaiting?.();
 
 		if (!resting && due > now && due < Infinity) {
-			nextFrame = setTimeout(schedule, due - now);
+			stopWaiting = afterPause(schedule, due - now);
 		}
 	}
 
@@ -234,7 +235,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		if (resting) {
 			stale = true;
 		} else {
-			scheduled ||= requestAnimationFrame(paint);
+			scheduled ||= requestFrame(paint);
 		}
 	}
 
@@ -242,7 +243,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		resting = next;
 
 		if (resting) {
-			clearTimeout(nextFrame);
+			stopWaiting?.();
 			stale = true;
 		} else if (stale) {
 			stale = false;
@@ -256,7 +257,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		return painter!.load(
 			JSON.stringify(drawing.shapes),
 			JSON.stringify(drawing.scrollers),
-			new Float64Array([...size, window.devicePixelRatio || 1]),
+			new Float64Array([...size, phoneWindow().devicePixelRatio || 1]),
 			new Float32Array(offsets.flat()),
 			hidden,
 			screenDirection() === 'rtl',
@@ -276,7 +277,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			});
 		}
 
-		cancelAnimationFrame(scheduled);
+		cancelFrame(scheduled);
 		paint();
 	}
 
@@ -314,8 +315,8 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		unwatchGlass();
 		reloads.delete(reload);
 		repaints.delete(schedule);
-		clearTimeout(nextFrame);
-		cancelAnimationFrame(scheduled);
+		stopWaiting?.();
+		cancelFrame(scheduled);
 		painters.delete(canvas);
 		loaded = undefined;
 		painter!.free();

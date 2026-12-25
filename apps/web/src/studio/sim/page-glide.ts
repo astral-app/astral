@@ -1,3 +1,5 @@
+import { cancelFrame, requestFrame } from './phone-window';
+
 const DURATION_MS = 300;
 
 /**
@@ -19,7 +21,7 @@ export function createPageGlide() {
 	const turning = new Map<Element, number>();
 
 	function stop(element: Element) {
-		cancelAnimationFrame(turning.get(element) ?? 0);
+		cancelFrame(turning.get(element) ?? 0);
 		turning.delete(element);
 	}
 
@@ -35,13 +37,13 @@ export function createPageGlide() {
 			element.scrollLeft = from + (left - from) * share;
 
 			if (share < 1 && element.isConnected) {
-				turning.set(element, requestAnimationFrame(step));
+				turning.set(element, requestFrame(step));
 			} else {
 				turning.delete(element);
 			}
 		}
 
-		turning.set(element, requestAnimationFrame(step));
+		turning.set(element, requestFrame(step));
 	}
 
 	return {

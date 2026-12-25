@@ -1,3 +1,4 @@
+import { requestFrame } from './phone-window';
 import { isField } from './field';
 
 type Places = {
@@ -145,13 +146,13 @@ export class PhoneFocus {
 
 	/** Does the same as `keep`, once the screen that is being drawn stands. */
 	keepSoon() {
-		requestAnimationFrame(() => this.keep());
+		requestFrame(() => this.keep());
 	}
 
 	/** Brings focus back to the row it was on after the screen changed under it. */
 	keep() {
-		const active = document.activeElement;
 		const page = this.places.page();
+		const active = page?.ownerDocument.activeElement;
 
 		if (!this.inside || (isField(active) && page?.contains(active))) {
 			return;

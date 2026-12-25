@@ -6,6 +6,7 @@ import { render } from '@solidjs/web';
 import type { PhonePlatform, Session } from './session';
 import type { Studio } from './studio';
 
+import { movePhoneTo } from './sim/phone-window';
 import { frameSize, type PhoneSize } from './phone-size';
 import { ICON_SCREENS, SCREENS } from './device';
 import { Phone } from './phone';
@@ -65,6 +66,11 @@ async function openWindow(platform: PhonePlatform): Promise<Window | null> {
 export function createPopout(platform: () => PhonePlatform) {
 	const [current, setCurrent] = createSignal<Window | null>(null);
 
+	function show(next: Window | null) {
+		movePhoneTo(next ?? undefined);
+		setCurrent(next);
+	}
+
 	async function popOut() {
 		if (current()) {
 			current()?.focus();
@@ -78,14 +84,14 @@ export function createPopout(platform: () => PhonePlatform) {
 			return;
 		}
 
-		opened.addEventListener('pagehide', () => setCurrent(null));
+		opened.addEventListener('pagehide', () => show(null));
 		addEventListener('pagehide', () => opened.close());
-		setCurrent(opened);
+		show(opened);
 	}
 
 	function popIn() {
 		current()?.close();
-		setCurrent(null);
+		show(null);
 	}
 
 	return { window: current, popOut, popIn };

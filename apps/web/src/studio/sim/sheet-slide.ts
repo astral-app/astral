@@ -1,3 +1,4 @@
+import { cancelFrame, requestFrame } from './phone-window';
 import './sheet-slide.css';
 
 import type { DrawSheet } from '~/studio/engine/preview';
@@ -85,7 +86,7 @@ export function liftSheet(page: HTMLElement, axis: 'x' | 'y' = 'y'): SheetSlide 
 	}
 
 	function pictureLoaded() {
-		retake ||= requestAnimationFrame(() => {
+		retake ||= requestFrame(() => {
 			retake = 0;
 			photograph(page, box, photo);
 			hem();
@@ -132,7 +133,7 @@ export function liftSheet(page: HTMLElement, axis: 'x' | 'y' = 'y'): SheetSlide 
 	}
 
 	function remove() {
-		cancelAnimationFrame(retake);
+		cancelFrame(retake);
 		page.removeEventListener(PICTURE_LOADED, pictureLoaded);
 		page.style.opacity = '';
 		stage.remove();

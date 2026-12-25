@@ -1,3 +1,4 @@
+import { cancelFrame, phoneBody, phoneWindow, requestFrame } from './phone-window';
 import type { JSX } from '@solidjs/web';
 import { Portal } from '@solidjs/web';
 import { For, Show, createEffect, createSignal } from 'solid-js';
@@ -89,7 +90,7 @@ export function ArrangeOverlay(props: { session: Session; children: JSX.Element 
 	}
 
 	async function choose(point: Point, wanted?: number): Promise<boolean> {
-		const element = seenAt(point.x, point.y);
+		const element = seenAt(phoneWindow().document, point.x, point.y);
 		const id = element && (nodeOf(element) as ScreenNode | undefined)?.id;
 
 		if (id === undefined) {
@@ -280,12 +281,12 @@ export function ArrangeOverlay(props: { session: Session; children: JSX.Element 
 			return;
 		}
 
-		let request = requestAnimationFrame(function follow() {
+		let request = requestFrame(function follow() {
 			measure();
-			request = requestAnimationFrame(follow);
+			request = requestFrame(follow);
 		});
 
-		return () => cancelAnimationFrame(request);
+		return () => cancelFrame(request);
 	});
 
 	function listen(element: HTMLDivElement) {
@@ -303,7 +304,7 @@ export function ArrangeOverlay(props: { session: Session; children: JSX.Element 
 	return (
 		<div class={['phoenix-inspected', { arranging: arranging() }]} ref={listen}>
 			{props.children}
-			<Portal>
+			<Portal mount={phoneBody()}>
 				<Show when={selected() !== null && frame()}>
 					{(where) => (
 						<>
