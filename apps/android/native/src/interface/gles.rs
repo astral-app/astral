@@ -137,10 +137,11 @@ impl Canvas {
 
     fn compile(&self, kind: c_uint, source: &str) -> Result<c_uint, String> {
         let source = CString::new(source).map_err(|error| error.to_string())?;
+        let text = source.as_ptr();
         let mut compiled = 0;
         let shader = unsafe {
             let shader = (self.gl.create_shader)(kind);
-            (self.gl.shader_source)(shader, 1, &raw const *&source.as_ptr(), null());
+            (self.gl.shader_source)(shader, 1, &raw const text, null());
             (self.gl.compile_shader)(shader);
             (self.gl.shader_fact)(shader, COMPILED, &raw mut compiled);
             shader

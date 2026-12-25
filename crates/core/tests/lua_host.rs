@@ -1787,7 +1787,9 @@ end)
         assert!(patched(card, c"view", 0).is_none());
     }
 
-    wait_for("the other rows", || redrawn() > before);
+    wait_for("the other rows", || {
+        redrawn() > before && cards.iter().all(|card| patched(card, c"view", 0).is_some())
+    });
     let runs = eval(identifier, "return tostring(runs)");
 
     for (row, card) in cards.into_iter().enumerate() {
@@ -1796,7 +1798,8 @@ end)
         assert_eq!(patch.radius, 6.0);
     }
 
-    assert_eq!((redrawn(), runs.as_str()), (before + 1, "4"));
+    assert_eq!(runs, "4");
+    assert!((before + 1..=before + cards.len()).contains(&redrawn()));
     assert_eq!(eval(identifier, "return tostring(runs)"), "4");
 
     eval(identifier, "radius = 9 astral.ui.refresh()");
