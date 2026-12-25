@@ -626,10 +626,7 @@ const sync = ViewPlugin.fromClass(
 			const { doc } = this.view.state;
 
 			try {
-				const marks = await marksOf(
-					doc.toString(),
-					documents.get(this.view)?.files ?? {},
-				);
+				const marks = await marksOf(doc.toString(), documents.get(this.view)?.files ?? {});
 
 				if (documents.has(this.view) && this.view.state.doc.eq(doc)) {
 					this.view.dispatch({ effects: showMarks.of(shownIn(doc, marks)) });
