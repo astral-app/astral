@@ -1800,7 +1800,7 @@ permissions = [
 [[plugins]]
 id = "astral.file-size-on-picker"
 name = "File Size On Picker"
-version = "0.0.4"
+version = "0.0.5"
 description = "Shows file sizes on media picker thumbnails."
 icon = "ImageIcon"
 permissions = ["media.picker", "ui.insert"]

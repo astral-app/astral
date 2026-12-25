@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use astral_core::app::{self, exchange};
 use block2::RcBlock;
 use dispatch2::DispatchQoS;
-use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2::rc::{Retained, Weak, autoreleasepool};
+use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
 use objc2::{Message, class, define_class, msg_send, sel};
 use objc2_foundation::{NSData, NSNumber, NSRange, NSURL, NSURLProtocol};
 use serde_json::Value;
@@ -26,6 +26,8 @@ use super::{
     NOT_FOUND, NSURLErrorDomain, OK, PARTIAL_CONTENT, RETAIN_NONATOMIC, UNKNOWN_ERROR,
     objc_getAssociatedObject, objc_setAssociatedObject,
 };
+
+const PICKED_CHUNK: usize = 1 << 20;
 
 fn is_picked_video(url: Option<&NSURL>) -> bool {
     crate::interface::picked_media::astral_is_picked_video_url(url).as_bool()
@@ -85,9 +87,32 @@ define_class!(
             self.set_forwarded(None);
         }
 
-        #[unsafe(method(deliverPickedFile:))]
-        fn deliver_picked_file(&self, file: Option<&NSURL>) {
-            self.deliver_file(file);
+        #[unsafe(method(answerPickedFile:))]
+        fn answer_picked_file(&self, response: &AnyObject) {
+            if let (Some(client), Some(_)) = (self.client(), self.forwarded()) {
+                let _: () = unsafe { msg_send![&*client, URLProtocol: self, didReceiveResponse: response, cacheStoragePolicy: CACHE_NOT_ALLOWED] };
+            }
+        }
+
+        #[unsafe(method(continuePickedFile:))]
+        fn continue_picked_file(&self, chunk: &NSData) {
+            if let (Some(client), Some(_)) = (self.client(), self.forwarded()) {
+                let _: () = unsafe { msg_send![&*client, URLProtocol: self, didLoadData: chunk] };
+            }
+        }
+
+        #[unsafe(method(finishPickedFile:))]
+        fn finish_picked_file(&self, _nothing: Option<&AnyObject>) {
+            if let (Some(client), Some(_)) = (self.client(), self.forwarded()) {
+                let _: () = unsafe { msg_send![&*client, URLProtocolDidFinishLoading: self] };
+            }
+        }
+
+        #[unsafe(method(failPickedFile:))]
+        fn fail_picked_file(&self, _nothing: Option<&AnyObject>) {
+            if self.forwarded().is_some() {
+                self.fail(&url_error(FILE_DOES_NOT_EXIST));
+            }
         }
     }
 );
@@ -175,19 +200,12 @@ impl NetworkFilter {
 
         if is_picked_video(url.as_deref()) {
             let thread: Retained<AnyObject> = unsafe { msg_send![class!(NSThread), currentThread] };
-            let job = Sendable((self.retain(), thread, url));
+            let delivery: Retained<AnyObject> = unsafe { msg_send![class!(NSOperation), new] };
+            self.set_forwarded(Some(&delivery));
+            let job = Sendable((self.retain(), thread, url, delivery));
             global(DispatchQoS::UserInitiated, move || {
-                let (this, thread, url) = job.into_inner();
-                let file = url.and_then(|url| unsafe {
-                    Retained::retain_autoreleased(
-                        crate::interface::picked_media::astral_picked_video_file(&url),
-                    )
-                });
-                let file = as_pointer(file.as_deref().map(AsRef::<AnyObject>::as_ref));
-
-                let _: () = unsafe {
-                    msg_send![&*this, performSelector: sel!(deliverPickedFile:), onThread: &*thread, withObject: file, waitUntilDone: false]
-                };
+                let (this, thread, url, delivery) = job.into_inner();
+                this.send_picked_file(&thread, url.as_deref(), &delivery);
             });
             return;
         }
@@ -276,18 +294,55 @@ impl NetworkFilter {
         self.set_forwarded(Some(&task));
     }
 
-    fn deliver_file(&self, file: Option<&NSURL>) {
-        let nothing: *mut AnyObject = core::ptr::null_mut();
-        let data: Option<Retained<NSData>> = file.and_then(|file| unsafe {
-            msg_send![class!(NSData), dataWithContentsOfURL: file, options: MAPPED_IF_SAFE, error: nothing]
-        });
+    fn on_client_thread(&self, thread: &AnyObject, action: Sel, value: Option<&AnyObject>) {
+        let value = as_pointer(value);
 
-        let Some(data) = data else {
-            self.fail(&url_error(FILE_DOES_NOT_EXIST));
+        let _: () = unsafe {
+            msg_send![self, performSelector: action, onThread: thread, withObject: value, waitUntilDone: true]
+        };
+    }
+
+    fn picked_file(url: Option<&NSURL>) -> Option<Retained<NSData>> {
+        let nothing: *mut AnyObject = core::ptr::null_mut();
+        let file = unsafe {
+            Retained::retain_autoreleased(crate::interface::picked_media::astral_picked_video_file(
+                url?,
+            ))
+        }?;
+
+        unsafe {
+            msg_send![class!(NSData), dataWithContentsOfURL: &*file, options: MAPPED_IF_SAFE, error: nothing]
+        }
+    }
+
+    fn send_picked_file(&self, thread: &AnyObject, url: Option<&NSURL>, delivery: &AnyObject) {
+        let Some(data) = Self::picked_file(url) else {
+            self.on_client_thread(thread, sel!(failPickedFile:), None);
             return;
         };
 
-        let length = data.length();
+        let (response, range) = self.file_response(data.length());
+        self.on_client_thread(thread, sel!(answerPickedFile:), Some(&response));
+
+        for (start, length) in chunks(range) {
+            let cancelled: Bool = unsafe { msg_send![delivery, isCancelled] };
+
+            if cancelled.as_bool() {
+                return;
+            }
+
+            autoreleasepool(|_| {
+                let chunk: Retained<NSData> =
+                    unsafe { msg_send![&*data, subdataWithRange: NSRange::new(start, length)] };
+
+                self.on_client_thread(thread, sel!(continuePickedFile:), Some(&chunk));
+            });
+        }
+
+        self.on_client_thread(thread, sel!(finishPickedFile:), None);
+    }
+
+    fn file_response(&self, length: usize) -> (Retained<AnyObject>, NSRange) {
         let range_header = header(&self.request(), "Range").map(|range| ns_string(&range));
         let mut range =
             crate::interface::picked_media::astral_byte_range(range_header.as_deref(), length);
@@ -314,9 +369,19 @@ impl NetworkFilter {
             );
         }
 
-        let url = url_of(&self.request());
         let status = if partial { PARTIAL_CONTENT } else { OK };
-        let slice: Retained<NSData> = unsafe { msg_send![&*data, subdataWithRange: range] };
-        self.deliver(&http_response(url.as_deref(), status, &headers), &slice);
+
+        (
+            http_response(url_of(&self.request()).as_deref(), status, &headers),
+            range,
+        )
     }
+}
+
+fn chunks(range: NSRange) -> impl Iterator<Item = (usize, usize)> {
+    let end = range.location + range.length;
+
+    (range.location..end)
+        .step_by(PICKED_CHUNK)
+        .map(move |start| (start, PICKED_CHUNK.min(end - start)))
 }
