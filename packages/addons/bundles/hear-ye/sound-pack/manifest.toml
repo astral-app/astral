@@ -1,0 +1,9 @@
+id = "hear-ye"
+name = "Hear Ye"
+description = "A town bell for thy messages, an iron door for mute, a helm's visor for deafen, hoofbeats down the hall and heralds with trumpets when someone calls."
+version = "0.0.1"
+volume = 0.8
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
