@@ -91,7 +91,7 @@ fn blend(color: u32, other: u32, percent: u32) -> u32 {
         .into_iter()
         .zip(channels(other))
         .fold(0, |blended, (from, to)| {
-            blended << 8 | (from * (100 - percent) + to * percent) / 100
+            (blended << 8) | ((from * (100 - percent) + to * percent) / 100)
         })
 }
 
@@ -120,8 +120,8 @@ pub fn palette_from(surface: u32, text: u32) -> Palette {
 }
 
 pub fn palette(root: i32) -> Palette {
-    Some(root)
-        .filter(|_| follows_theme())
+    follows_theme()
+        .then_some(root)
         .and_then(crate::wire::insert::discord_colors)
         .map_or(Palette::DARK, |(surface, text)| palette_from(surface, text))
 }
