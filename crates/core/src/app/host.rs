@@ -118,6 +118,11 @@ pub enum Request<'a> {
     },
     RefreshEmoji,
     AppIcons,
+    PinShortcut {
+        title: &'a str,
+        url: &'a str,
+        icon: &'a [u8],
+    },
     SetAppIcon {
         name: &'a str,
     },

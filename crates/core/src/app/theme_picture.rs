@@ -109,7 +109,7 @@ pub fn finish_capture(request: u64, outcome: &Result<Captured, &str>) -> bool {
 }
 
 fn keep(current: &App, bytes: &[u8]) -> bool {
-    if bytes.is_empty() || bytes.len() > MAX_BYTES || accents(bytes).is_none() {
+    if bytes.is_empty() || bytes.len() > MAX_BYTES {
         return false;
     }
 

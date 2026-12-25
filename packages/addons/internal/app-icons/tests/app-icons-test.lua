@@ -1,4 +1,4 @@
-local declared, listener, chosen, stored
+local declared, listener, chosen, stored, add, added
 
 astral = {
 	i18n = { t = |key| -> key },
@@ -6,6 +6,10 @@ astral = {
 		app_icons = || -> { supported = true, current = "AstralMidnightIcon", icons = { "AstralIcon", "AstralMidnightIcon" } },
 		set_app_icon = fn(name)
 			chosen = name
+			return true
+		end,
+		add_home_icon = fn()
+			added = true
 			return true
 		end,
 	},
@@ -21,7 +25,11 @@ astral = {
 		on_change = fn(_, func)
 			listener = func
 		end,
-		button = fn() end,
+		button = fn(key, _, func)
+			if key == "home_icon" then
+				add = func
+			end
+		end,
 	},
 }
 
@@ -34,4 +42,6 @@ listener("discord")
 assert(chosen == "", "Discord resets to the primary icon")
 listener("AstralIcon")
 assert(chosen == "AstralIcon", "applies the chosen icon")
+add()
+assert(added, "offers an icon with a picture of your own")
 print("app-icons ok")

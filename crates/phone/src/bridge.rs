@@ -512,6 +512,7 @@ impl PhoneBridge {
                     "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "formats": [],
                 }),
             ),
+            Request::PinShortcut { .. } => Reply::Flag(false),
             Request::SetIntents { .. } | Request::FileSavedMedia { .. } => Reply::Flag(true),
             Request::RefreshEmoji
             | Request::RefreshDecorations

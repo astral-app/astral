@@ -26,6 +26,7 @@ mod gateway_watchdog;
 pub mod guest_event;
 pub mod guest_source;
 pub mod held_replies;
+pub mod home_icon;
 pub mod hook_cache;
 pub mod host;
 pub mod ipa_patches;
@@ -1164,6 +1165,7 @@ pub fn complete_file_pick(
 ) {
     if theme_import::finish(request, data, error)
         || theme_picture::finish(request, data.ok_or(error.unwrap_or_default()))
+        || home_icon::finish(request, data.ok_or(error.unwrap_or_default()))
         || crate::settings::pages::addon_install::finish_pick(request, data, error)
     {
         return;
@@ -1617,7 +1619,9 @@ pub fn complete_platform_callback(request: u64, result: &Value) {
 }
 
 pub fn complete_capture(request: u64, outcome: Result<lua_host::capture::Captured, &str>) {
-    if !theme_picture::finish_capture(request, &outcome) {
+    if !theme_picture::finish_capture(request, &outcome)
+        && !home_icon::finish_capture(request, &outcome)
+    {
         lua_host::capture::complete(request, outcome);
     }
 }

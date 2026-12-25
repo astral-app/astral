@@ -73,6 +73,7 @@ enum Method {
     SilentMode,
     AppIcons,
     SetAppIcon,
+    AddHomeIcon,
     SetCutout,
     PickDate,
     EditMedia,
@@ -168,6 +169,7 @@ impl Method {
             "silentMode" => Method::SilentMode,
             "appIcons" => Method::AppIcons,
             "setAppIcon" => Method::SetAppIcon,
+            "addHomeIcon" => Method::AddHomeIcon,
             "setCutout" => Method::SetCutout,
             "pickDate" => Method::PickDate,
             "editMedia" => Method::EditMedia,
@@ -777,6 +779,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::SetAppIcon => flag(&host::request(Request::SetAppIcon {
             name: arguments.text(0),
         })),
+        Method::AddHomeIcon => json!(super::home_icon::choose()),
         Method::SetCutout => flag(&host::request(Request::SetCutout {
             visible: arguments.flag(0),
         })),

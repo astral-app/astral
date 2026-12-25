@@ -1,6 +1,6 @@
 use astral_core::app::own_themes::{addresses, link, parse_link};
 use astral_core::app::theme_editor::{draft, field, value, with_value};
-use astral_core::app::theme_picture::{accents, finish, local_name};
+use astral_core::app::theme_picture::{finish, local_name};
 use serde_json::json;
 
 fn imported() -> serde_json::Value {
@@ -116,6 +116,7 @@ fn only_a_registered_picture_name_counts_as_a_local_photo() {
     assert_eq!(local_name("https://example.com/a.png"), None);
 }
 
+#[cfg(feature = "graphics")]
 fn picture(colors: [[u8; 3]; 2]) -> Vec<u8> {
     let picture = image::RgbImage::from_fn(60, 40, |column, _| {
         image::Rgb(colors[usize::from(column >= 40)])
@@ -130,8 +131,11 @@ fn picture(colors: [[u8; 3]; 2]) -> Vec<u8> {
     bytes
 }
 
+#[cfg(feature = "graphics")]
 #[test]
 fn a_photo_offers_its_strongest_colours_first() {
+    use astral_core::app::theme_picture::accents;
+
     assert_eq!(
         accents(&picture([[200, 40, 40], [40, 60, 200]])).expect("colours"),
         ["#C82828", "#283CC8"]

@@ -542,6 +542,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "client",
         &[
+            ("add_home_icon", client::add_home_icon),
             ("app_icons", client::app_icons),
             ("set_app_icon", client::set_app_icon),
             ("set_cutout", client::set_cutout),
