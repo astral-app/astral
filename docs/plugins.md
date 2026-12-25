@@ -47,6 +47,13 @@ end
 
 `{ title=, body= }` is `{ title = title, body = body }`: a field that ends with its `=` takes the variable with its name. VS Code offers to write the fields of a table the short way, and the editors mark one that has no variable. It needs API 0.26.0.
 
+`[for user in users if user.bot -> user.name]` makes a list from what a loop goes through. The `if` is optional, and a round whose value is `nil` adds nothing. With one name, the loop goes through the items of a list, or what an iterator such as `text:gmatch("%a+")` gives; `for index, user in users`, `for i = 1, 10` and `for users as user` work as in a loop. `names[] = value` adds `value` to the end of a list, as `names[#names + 1] = value` does, and works out the list once. Both need API 0.27.0.
+
+```lua
+local names = [for user in users if not user.bot -> user.name]
+names[] = "everyone"
+```
+
 `record Name { field: type }` names the shape of a table, and `Name { field = value }` builds one. The compiler refuses a field the record doesn't have, a missing one, one given twice and a value of the wrong type; a field whose type starts with `?` can be left out. The same checks apply wherever astral knows the type: a local that starts as a record, a parameter or local hinted with its name, and a field of another record. Anything it can't know, such as the result of a call, is left alone. What it builds is an ordinary table, so it runs as fast as one and works with every library. `record` can still name a variable. It needs API 0.15.0.
 
 ```lua

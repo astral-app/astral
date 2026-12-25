@@ -170,3 +170,7 @@ match last do case "1" then print("statement") end
 print(select(2, load("return match a do case 1 then 2 end", "=main")))
 print(select(2, load("match a do case 1 -> 2 end", "=main")))
 print(select(2, load("return match a do case 1, 2 end", "=main")))
+
+local paired = match { a = 2, b = 7 } do case { a, b } if a > 1 -> b * a end
+local first, second = match { a = 2, b = 7 } do case { a, b } -> b - a end, 9
+print(paired, first, second)
