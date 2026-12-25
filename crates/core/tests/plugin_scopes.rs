@@ -194,7 +194,7 @@ fn a_plugin_draws_only_where_it_runs_and_a_channel_includes_its_threads() {
     write(
         &folder.join("manifest.toml"),
         &format!(
-            "id = '{PAINTER}'\nname = 'Painter'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['ui.insert', 'ui.message_actions', 'network']\n"
+            "id = '{PAINTER}'\nname = 'Painter'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['ui.insert', 'ui.message_actions', 'ui.message_background', 'ui.images']\n"
         ),
     );
     write(&folder.join("main.lua"), PAINTS);

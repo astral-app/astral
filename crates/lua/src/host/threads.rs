@@ -32,7 +32,8 @@ struct Thread {
 struct Threads {
     id: Option<String>,
     guild_id: Option<String>,
-    threads: Vec<Thread>,
+    #[serde(rename = "threads")]
+    list: Vec<Thread>,
 }
 
 #[derive(Default, Deserialize)]
@@ -69,10 +70,10 @@ fn learn(thread: &Thread, guild: Option<&str>) {
     }
 }
 
-fn learn_all(list: &Threads) {
-    let guild = list.guild_id.as_deref().or(list.id.as_deref());
+fn learn_all(threads: &Threads) {
+    let guild = threads.guild_id.as_deref().or(threads.id.as_deref());
 
-    for thread in &list.threads {
+    for thread in &threads.list {
         learn(thread, guild);
     }
 }
@@ -98,8 +99,8 @@ pub(super) fn observe_gateway(message: &[u8], kind: &EventKind) {
             }
         }
         "THREAD_LIST_SYNC" | "GUILD_CREATE" if has(THREADS_FIELD) => {
-            if let Some(list) = field(message, &["d"]) {
-                learn_all(&list);
+            if let Some(threads) = field(message, &["d"]) {
+                learn_all(&threads);
             }
         }
         "READY" if has(THREADS_FIELD) => {
