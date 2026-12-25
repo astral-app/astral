@@ -29,6 +29,12 @@ const SAFE_CALL_NIL: i32 = 2;
 
 const UNARY_PRIORITY: i32 = 12;
 
+/// A parameter in braces, and the names its table is unpacked into.
+pub struct UnpackedParameter {
+    pub parameter: StrId,
+    pub pairs: Vec<(StrId, ExpDesc)>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Prop {
     pub n: i8,
@@ -774,9 +780,10 @@ impl Parser<'_> {
         mut promotions: Option<&mut Vec<(StrId, StrId)>>,
         fallbacks: &mut Vec<usize>,
         lambda: bool,
-    ) -> Result<()> {
+    ) -> Result<Vec<UnpackedParameter>> {
         let mut nparams = 0;
         let mut varargk = false;
+        let mut unpacked = Vec::new();
 
         if self.t.token != ch(b')') && self.t.token != ch(b'|') {
             loop {
@@ -785,8 +792,18 @@ impl Parser<'_> {
                         && self.try_disable_keyword()
                         && self.is_name_token(N_OVERRIDABLE));
 
-                if is_name {
-                    let mut parname = self.str_checkname(N_OVERRIDABLE)?;
+                let is_unpacked = self.t.token == ch(b'{') || self.t.token == ch(b'[');
+
+                if is_name || is_unpacked {
+                    let mut parname = if is_unpacked {
+                        let pairs = self.unpacked_names()?;
+                        let parameter =
+                            self.intern(format!("(parameter {})", nparams + 1).as_bytes());
+                        unpacked.push(UnpackedParameter { parameter, pairs });
+                        parameter
+                    } else {
+                        self.str_checkname(N_OVERRIDABLE)?
+                    };
 
                     if let Some(promotions) = promotions.as_deref_mut() {
                         match self.str_bytes(parname) {
@@ -859,7 +876,8 @@ impl Parser<'_> {
         }
 
         let nactvar = i32::from(self.fs_ref().nactvar);
-        self.reserve_regs(nactvar)
+        self.reserve_regs(nactvar)?;
+        Ok(unpacked)
     }
 
     fn default_arguments(&mut self, ismethod: i32, fallbacks: &[usize], flags: i32) -> Result<()> {
@@ -970,7 +988,7 @@ impl Parser<'_> {
         let mut fallbacks = Vec::new();
         let mut promotions = Vec::new();
         let promoting = (ismethod == 2).then_some(&mut promotions);
-        self.parlist(promoting, &mut fallbacks, false)?;
+        let unpacked = self.parlist(promoting, &mut fallbacks, false)?;
 
         if self.t.token != ch(b')') && ismethod != 2 && self.lookbehind_is_access_word() {
             return Err(self.error_here(
@@ -981,6 +999,7 @@ impl Parser<'_> {
 
         self.checknext(ch(b')'))?;
         self.default_arguments(ismethod, &fallbacks, 0)?;
+        self.unpack_parameters(unpacked)?;
 
         for (parameter, field) in promotions {
             let mut tab = ExpDesc::default();
@@ -1024,13 +1043,14 @@ impl Parser<'_> {
     ) -> Result<()> {
         let index = self.open_child(line);
         let mut fallbacks = Vec::new();
-        self.parlist(None, &mut fallbacks, true)?;
+        let unpacked = self.parlist(None, &mut fallbacks, true)?;
         self.checknext(ch(b'|'))?;
         let mut rethint: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
         let hinted = self.get_func_ret_hint(&mut rethint)?;
         let nodiscard = self.get_function_attribute()?;
         self.checknext(TK_ARROW)?;
         self.default_arguments(0, &fallbacks, E_NO_BOR)?;
+        self.unpack_parameters(unpacked)?;
 
         let mut retprop = Prop {
             n: 0,

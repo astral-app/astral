@@ -548,3 +548,27 @@ for item in {walked} do print(item) end\n"
         assert_eq!(label_of(&source, "item").as_deref(), wanted, "{walked}");
     }
 }
+
+#[test]
+fn parameters_in_braces_take_the_types_of_their_fields() {
+    let source = "record Point { x: number, label: string }
+local fn show({ x, name = label }: Point, count: integer)
+	print(x, name, count)
+end
+local shown = |{ x }: Point, [first]| -> x
+";
+    let found = infer(source, &alone);
+
+    assert_eq!(
+        at(source, &found, "x, name, count", 0).as_deref(),
+        Some("x: number")
+    );
+    assert_eq!(
+        at(source, &found, "name, count", 0).as_deref(),
+        Some("name: string")
+    );
+    assert_eq!(
+        at(source, &found, "count)\nend", 0).as_deref(),
+        Some("count: integer")
+    );
+}

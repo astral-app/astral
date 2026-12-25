@@ -1522,9 +1522,18 @@ impl Parser<'_> {
     fn destructuring(&mut self) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
+        kids.add(keyword);
+        self.destructured_fields(&mut kids);
+        let equals = self.expect("=");
+        let value = self.expression();
+        kids.add(equals).field("value", value);
+        self.finish("destructuring_declaration", &kids)
+    }
+
+    fn destructured_fields(&mut self, kids: &mut Kids) {
         let by_name = self.is("{");
         let open = self.anonymous();
-        kids.add(keyword).add(open);
+        kids.add(open);
 
         while self.is_name() {
             let field = self.destructured_field(by_name);
@@ -1539,10 +1548,22 @@ impl Parser<'_> {
         }
 
         let close = self.expect(if by_name { "}" } else { "]" });
-        let equals = self.expect("=");
-        let value = self.expression();
-        kids.add(close).add(equals).field("value", value);
-        self.finish("destructuring_declaration", &kids)
+        kids.add(close);
+    }
+
+    fn unpacks(&self) -> bool {
+        self.is("{") || self.is("[")
+    }
+
+    /// The name of a parameter, or `{ name, who = author }` in its place.
+    fn parameter_name(&mut self) -> usize {
+        if !self.unpacks() {
+            return self.identifier();
+        }
+
+        let mut kids = Kids::default();
+        self.destructured_fields(&mut kids);
+        self.finish("destructured_parameter", &kids)
     }
 
     fn destructured_field(&mut self, by_name: bool) -> usize {
@@ -1969,7 +1990,7 @@ impl Parser<'_> {
                     let name = self.identifier();
                     kids.field("name", name);
                 }
-            } else if self.is_name() {
+            } else if self.is_name() || self.unpacks() {
                 let parameter = self.parameter();
                 kids.add(parameter);
             } else {
@@ -1997,7 +2018,7 @@ impl Parser<'_> {
             kids.field("modifier", modifier);
         }
 
-        let name = self.identifier();
+        let name = self.parameter_name();
         kids.field("name", name);
         self.hint_after_colon(&mut kids, "type");
 
@@ -2485,7 +2506,7 @@ impl Parser<'_> {
         let open = self.anonymous();
         kids.add(open);
 
-        if self.is_name() || self.is("...") {
+        if self.is_name() || self.is("...") || self.unpacks() {
             let parameters = self.lambda_parameters();
             kids.field("parameters", parameters);
         }
@@ -2523,7 +2544,7 @@ impl Parser<'_> {
                     names.field("name", name);
                 }
             } else {
-                let name = self.identifier();
+                let name = self.parameter_name();
                 names.field("name", name);
                 self.hint_after_colon(&mut names, "type");
             }

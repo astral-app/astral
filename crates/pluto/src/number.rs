@@ -6,6 +6,42 @@ pub enum Number {
 
 const MAX_SIGNIFICANT_DIGITS: i32 = 30;
 
+const UNITS: [(&[u8], i64); 5] = [
+    (b"ms", 1),
+    (b"s", 1000),
+    (b"m", 60_000),
+    (b"h", 3_600_000),
+    (b"d", 86_400_000),
+];
+
+/// How many milliseconds a written duration such as `5m` or `1.5s` lasts.
+pub fn milliseconds(text: &[u8]) -> Option<Number> {
+    let (amount, unit) = UNITS
+        .iter()
+        .find_map(|(name, unit)| Some((text.strip_suffix(*name)?, *unit)))?;
+
+    if !amount
+        .iter()
+        .all(|byte| byte.is_ascii_digit() || *byte == b'.')
+    {
+        return None;
+    }
+
+    match str_to_number(amount)? {
+        Number::Int(count) => count.checked_mul(unit).map(Number::Int),
+        Number::Float(count) => {
+            let total = count * unit as f64;
+            let whole = total.round();
+
+            Some(if (total - whole).abs() < 1e-6 && whole.abs() < 1e15 {
+                Number::Int(whole as i64)
+            } else {
+                Number::Float(total)
+            })
+        }
+    }
+}
+
 fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r')
 }

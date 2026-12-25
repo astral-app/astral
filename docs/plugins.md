@@ -2,6 +2,16 @@
 
 Plugins are [Pluto](https://pluto-lang.org) 0.14 files, a superset of Lua 5.5. astral's Pluto also reads `fn` as `function`, and astral's own code writes `fn` (`local fn add(a, b)`, `astral.async(fn() ... end)`), so `fn` is a keyword and can't name a variable; plugins built for astral 0.10 and earlier load from bytecode and keep working. Compound assignment (`count += 1`), `!=`, optional chaining (`message?.author?.id`), the pipe operator (`text |> trim`), lambdas (`|x| -> x.id`), string interpolation (`$"{name} joined"`), `for list as item`, `continue`, `??` and `??=`, default arguments and the rest of Pluto's syntax work everywhere, and plain Lua still runs. Pluto's safe libraries are globals from API 0.1.28: `base64`, `base32`, `base58`, `crypto` (hashes, `random`, AES, RSA), `url`, `xml`, `bigint` and `buffer`, and from API 0.5.0 `canvas`, which draws pixels and QR codes and encodes them as PNG for `astral.images.from_png`. `regex` takes JavaScript-style patterns (`regex.new("/(\\d+)kg/gi")`; a bare pattern has no flags) and runs on a linear-time engine, so a user's pattern can't stall Discord; it has no lookaround or backreferences, and a pattern it can't compile raises an error. `pattern:match(text)` returns the groups (`[0]` is the whole match, named groups by name) or nil, `pattern:search(text, offset)` returns the 1-based start and end, `pattern:replace(text, with)` puts in `with` literally and `pattern:substitute(text, with)` expands `$1`, `$&`, `$<name>` and `$$`; both replace every match with the `g` flag and the first one without it. Pluto's libraries that reach outside the sandbox (`http`, `socket`, `ffi`, `io` and the rest), and its `json` and `assert`, are not available; use `astral.json` and Lua's `assert`. Loop variables are constant, as in Lua 5.5. astral runs no native plugin code, so a plugin works the same on jailbroken and sideloaded installs and cannot crash Discord.
 
+A number followed by `ms`, `s`, `m`, `h` or `d` is a length of time in milliseconds: `5m` is `300000` and `1.5s` is `1500`. The unit stands right behind a decimal number. `local { name, who = author } = message` reads several fields at once, and `local [first, second] = list` does the same for a list. Both also work where a parameter stands, with a type or a default after them. Durations and unpacked parameters need API 0.29.0.
+
+```lua
+local fn announce({ content, who = author }, wait = 5s)
+	astral.time.after(wait, fn() astral.ui.toast($"{who.username}: {content}") end)
+end
+
+print(users:mapped(|{ id }| -> id):concat(", "))
+```
+
 A text template such as `$"{count} new in {channel?.name}"` is always text. Each pair of braces holds one value, which `tostring` turns into text wherever it stands, so `$"{5}"` is the text `5` and a missing value reads `nil`. The value can be any expression, also one with tables, quotes or another template in it; `\{` writes the brace itself. After the value, `:` and a format of `string.format` without its `%` choose how a number or text looks. A value the format can't take, such as `nil` for `.2f`, raises an error. Formats and tables in the braces need API 0.23.0.
 
 ```lua
