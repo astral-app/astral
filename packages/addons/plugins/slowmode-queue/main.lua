@@ -19,8 +19,7 @@ local fn exempt(channel, guild)
 		return false
 	end
 	local granted = astral.discord.permissions(guild, me, channel)
-	return granted != nil
-		and astral.permissions.any(granted, Permission.ADMINISTRATOR, Permission.MANAGE_MESSAGES, Permission.MANAGE_CHANNELS)
+	return granted != nil and astral.permissions.any(granted, Permission.ADMINISTRATOR, Permission.BYPASS_SLOWMODE)
 end
 
 local fn ready_at(channel)
