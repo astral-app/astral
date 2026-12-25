@@ -1,6 +1,11 @@
 use std::collections::BTreeMap;
 
-use astral_mirror::{Beside, BotContainer, BotMenu, BotPart, BotSection, Button, Channel, ChoiceOption, ControlRow, Direct, Divider, Embed, EmbedField, File, Friend, Group, ME, MediaItem, Message, Notice, Person, Picture, Reaction, Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag, Thread, Unsent, Used, Voice, avatar_uri, channel_icon, emoji_picture, Poll, PollAnswer};
+use astral_mirror::{
+    Beside, BotContainer, BotMenu, BotPart, BotSection, Button, Channel, ChoiceOption, ControlRow,
+    Direct, Divider, Embed, EmbedField, File, Friend, Group, ME, MediaItem, Message, Notice,
+    Person, Picture, Poll, PollAnswer, Reaction, Reply, Role, SERVER_ID, Server, ServerTag,
+    Snapshot, Sticker, Tag, Thread, Unsent, Used, Voice, avatar_uri, channel_icon, emoji_picture,
+};
 
 use astral_base::base64::decode_base64;
 use serde_json::{Value, json};
@@ -8,8 +13,8 @@ use serde_json::{Value, json};
 use crate::bots::{EPHEMERAL, THINKING};
 use crate::contents::VOICE_MESSAGE;
 use crate::ids;
-use crate::polls;
 use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL};
+use crate::polls;
 
 use crate::state::{
     ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, TEXT, VOICE, World, is_thread,
@@ -494,12 +499,14 @@ fn unsent_of(message: &Value) -> Option<Unsent> {
 fn poll_of(message: &Value) -> Option<Poll> {
     let poll = &message["poll"];
     let counts = poll["results"]["answer_counts"].as_array();
+
     let counted = |id: u64| {
         counts
             .into_iter()
             .flatten()
             .find(|counted| counted["id"] == id)
     };
+
     let total: u64 = counts
         .into_iter()
         .flatten()
@@ -535,6 +542,7 @@ fn poll_of(message: &Value) -> Option<Poll> {
 
 fn closed_poll(message: &Value) -> Notice {
     let result = polls::result_of(message);
+
     let said = |name: &str| {
         result
             .get(name)
@@ -542,6 +550,7 @@ fn closed_poll(message: &Value) -> Notice {
             .unwrap_or_default()
             .to_owned()
     };
+
     let votes = |name: &str| said(name).parse().unwrap_or_default();
     let winner = said("victor_answer_text");
     let share = polls::share(votes("victor_answer_votes"), votes("total_votes"));

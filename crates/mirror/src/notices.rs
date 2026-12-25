@@ -60,12 +60,14 @@ fn target(message: &Message, notice: &Notice) -> String {
 
 pub fn row(message: &Message, notice: &Notice, writing: &Writing) -> Node {
     let person = writing.person(&message.author);
+
     let icon = match notice {
         Notice::Boost => "res://ic_mana_boost_gem",
         Notice::Pin(_) => "res://ic_mana_pin",
         Notice::Thread(..) => "res://ic_mana_thread",
         Notice::Poll(..) => "res://ic_mana_polls",
     };
+
     let time = Prop::Map(vec![
         (
             "text",

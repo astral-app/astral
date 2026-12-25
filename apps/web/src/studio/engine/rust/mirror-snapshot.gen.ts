@@ -32,13 +32,17 @@ export type Group = { name?: string; position?: number };
 
 export type MediaItem = { picture?: Picture; is_video?: boolean };
 
-export type Message = { id?: string; unsent?: Unsent | null; thinking?: boolean; whispered?: boolean; used?: Used | null; parts?: Array<BotPart>; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; voice?: Voice | null; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
+export type Message = { id?: string; unsent?: Unsent | null; thinking?: boolean; whispered?: boolean; used?: Used | null; parts?: Array<BotPart>; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; voice?: Voice | null; poll?: Poll | null; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
 
-export type Notice = 'boost' | { 'pin': string } | { 'thread': [string, string] };
+export type Notice = 'boost' | { 'pin': string } | { 'thread': [string, string] } | { 'poll': [string, string, string] };
 
 export type Person = { name?: string; avatar?: string | null; color?: string | null; bot?: boolean; tag?: ServerTag | null; decoration?: string | null; styled?: boolean; verified?: boolean; nameplate?: string | null; username?: string; banner?: string | null; accent?: string | null; group?: Group | null; shade?: number; roles?: Array<string> };
 
 export type Picture = { url?: string; width?: number; height?: number; described?: boolean; spoiler?: boolean };
+
+export type Poll = { question?: string; answers?: Array<PollAnswer>; takes_several?: boolean; ends_ms?: number; is_closed?: boolean };
+
+export type PollAnswer = { id?: number; text?: string; icon?: string; votes?: number; percent?: number; voted?: boolean };
 
 export type Reaction = { mine?: boolean; emoji?: string; image?: string | null; count?: number };
 

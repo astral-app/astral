@@ -110,9 +110,11 @@ fn a_poll_closes_when_its_time_is_up() {
     assert!(!shown.edited);
     assert_eq!(vote(&mut world, &id, &json!([1])), 400);
     let last = world.messages[CHAT].values().last().expect("the result");
+
     let Some(Notice::Poll(of, question, winner)) = world.shown_message(last).notice else {
         panic!("{last}");
     };
+
     assert_eq!((of, question.as_str()), (id, "Tea?"));
     assert!(winner.ends_with("(100%)"), "{winner}");
 }

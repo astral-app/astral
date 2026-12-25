@@ -247,6 +247,7 @@ impl World {
 
             id
         };
+
         let joined = ids::timestamp(self.now_ms);
 
         if let Some(bans) = self.bans.get_mut(guild) {
@@ -275,6 +276,7 @@ impl World {
         }
 
         let person = self.users.get(user).cloned().unwrap_or(Value::Null);
+
         let Some(found) = self.guilds.get_mut(guild) else {
             return false;
         };

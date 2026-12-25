@@ -143,12 +143,14 @@ impl World {
     pub(crate) fn vote(&mut self, channel: &str, id: &str, user: &str, wanted: &[u64]) -> bool {
         let is_mine = user == self.me;
         let guild = self.guild_of(channel);
+
         let Some(message) = self
             .message_mut(channel, id)
             .filter(|message| is_open(message))
         else {
             return false;
         };
+
         let changed: Vec<(u64, bool)> = answers(message)
             .into_iter()
             .map(|answer| (answer, wanted.contains(&answer)))
@@ -166,6 +168,7 @@ impl World {
             } else {
                 "MESSAGE_POLL_VOTE_REMOVE"
             };
+
             let mut event = json!({
                 "user_id": user, "channel_id": channel, "message_id": id, "answer_id": answer,
             });
@@ -264,16 +267,14 @@ impl World {
 
         self.finish_poll(channel, id);
 
-        Ok(self
-            .message(channel, id)
-            .map(public)
-            .unwrap_or(Value::Null))
+        Ok(self.message(channel, id).map(public).unwrap_or(Value::Null))
     }
 
     fn finish_poll(&mut self, channel: &str, id: &str) {
         let Some(message) = self.message(channel, id) else {
             return;
         };
+
         let author = text(&message["author"], "id").to_owned();
         let fields = result_fields(message);
         let mut poll = message["poll"].clone();

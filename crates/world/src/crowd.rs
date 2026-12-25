@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 use crate::dice::Dice;
 use crate::ids;
 use crate::people::Act;
-use crate::polls;
 use crate::permissions::{ATTACH_FILES, SEND_MESSAGES, VIEW_CHANNEL};
+use crate::polls;
 use crate::shares::Part;
 use crate::state::{World, text};
 
@@ -401,6 +401,7 @@ impl Crowd {
         for index in 0..self.members.len() {
             if self.is_member(world, index, channel) && self.dice.chance(VOTING) {
                 let due = world.now_ms + READING_MS + self.dice.below(VOTING_RANGE_MS) as i64;
+
                 let step = Step::Vote {
                     message: text(message, "id").to_owned(),
                 };

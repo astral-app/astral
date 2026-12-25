@@ -343,7 +343,9 @@ impl World {
                 Some(self.reaction(channel, id, emoji, rest, call.method == "PUT"))
             }
             ("DELETE", ["messages", id, "reactions"]) => Some(self.clear_reactions(channel, id)),
-            ("PUT", ["polls", id, "answers", "@me"]) => Some(self.vote_mine(channel, id, call.body)),
+            ("PUT", ["polls", id, "answers", "@me"]) => {
+                Some(self.vote_mine(channel, id, call.body))
+            }
             ("GET", ["polls", id, "answers", answer]) => Some(self.poll_voters(
                 channel,
                 id,

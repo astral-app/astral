@@ -18,8 +18,8 @@ use astral_guest::Payload;
 
 use astral_mirror::{
     BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME,
-    Managing, Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot,
-    Polling, View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
+    Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile, SERVER_ID, Search,
+    Snapshot, View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
 
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};

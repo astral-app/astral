@@ -103,21 +103,25 @@ fn answer_row(message: &str, poll: &Poll, answer: &PollAnswer, polling: &Polling
     let is_picked = polling.is_picked(message, answer.id);
     let is_winner = poll.is_closed && poll.leads(answer);
     let color = if is_winner { WINNER } else { ink::BLURPLE };
+
     let outline = if is_winner || answer.voted || (is_picked && !shows_results) {
         color
     } else {
         ink::LINE
     };
+
     let fill = if answer.voted || is_winner {
         ink::faint(color) | 0x4d00_0000
     } else {
         ink::SELECTED
     };
+
     let end = if shows_results {
         tally(answer)
     } else {
         mark(is_picked, poll.takes_several)
     };
+
     let inside = node("view")
         .set("direction", "row")
         .set("align", "center")
@@ -147,7 +151,10 @@ fn answer_row(message: &str, poll: &Poll, answer: &PollAnswer, polling: &Polling
         )
         .set("accessibilityLabel", answer.text.clone())
         .set("accessibilityChecked", is_picked || answer.voted)
-        .set("accessibilityId", format!("{ANSWER}{message}:{}", answer.id))
+        .set(
+            "accessibilityId",
+            format!("{ANSWER}{message}:{}", answer.id),
+        )
         .maybe((shows_results && answer.percent > 0).then(|| bar(fill, answer.percent)))
         .with(inside);
 
@@ -210,7 +217,11 @@ fn actions(message: &str, poll: &Poll, polling: &Polling) -> Vec<Node> {
 }
 
 fn footer(message: &str, poll: &Poll, writing: &Writing) -> Node {
-    let said = format!("{}  •  {}", plural(poll.votes()), left(poll, &writing.clock));
+    let said = format!(
+        "{}  •  {}",
+        plural(poll.votes()),
+        left(poll, &writing.clock)
+    );
 
     node("view")
         .set("direction", "row")
@@ -235,6 +246,7 @@ pub fn card(message: &str, poll: &Poll, writing: &Writing) -> Node {
     } else {
         "Select one answer"
     };
+
     let answers = poll
         .answers
         .iter()
