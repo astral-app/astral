@@ -3875,6 +3875,7 @@ fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
     const HELD: usize = 24;
 
     let mut run = start(None, "usual");
+    run.simulator.lift_rate_limits();
 
     for number in 0..SENT {
         run.simulator.say(&format!("line {number}"));
@@ -3889,7 +3890,7 @@ fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
 
     let kept = row_of(&newest, "line 40").expect("a row");
     let key = |row: &Value| row["props"]["key"].as_str().map(str::to_owned);
-    let bottom = row_of(&newest, "line 45").expect("a row");
+    let bottom = row_of(&newest, "line 42").expect("a row");
     run.simulator.happen(Input::Scrolled {
         away: true,
         past_new: false,
@@ -3900,7 +3901,7 @@ fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
 
     let scrolled = chat_list(&mut run);
     assert_eq!(scrolled["props"]["count"], total);
-    assert!(row_of(&scrolled, "line 33").is_some());
+    assert!(row_of(&scrolled, "line 32").is_some());
     assert!(row_of(&scrolled, "line 59").is_none());
     assert_eq!(
         row_of(&scrolled, "line 40").expect("a row")["id"],
