@@ -547,6 +547,8 @@ pub struct Server {
     commands: Option<Commands>,
     documents: BTreeMap<String, String>,
     publishes: bool,
+    /// Files the editor shows problems for.
+    marked: BTreeSet<String>,
     client: Client,
     entries: BTreeMap<String, ApiEntry>,
     lint_entries: ApiEntries,
@@ -643,6 +645,7 @@ impl Server {
             commands: None,
             documents: BTreeMap::new(),
             publishes: true,
+            marked: BTreeSet::new(),
             client: Client::default(),
             entries,
             lint_entries,
@@ -826,20 +829,113 @@ impl Server {
         Ok(json!({ "documentChanges": steps }))
     }
 
-    fn publish(&self, output: &mut impl Write, uri: &str) {
-        let Some(text) = self.documents.get(uri).filter(|_| self.publishes) else {
+    fn publish(&mut self, output: &mut impl Write, uri: &str, text: &str) {
+        if !self.publishes {
             return;
-        };
+        }
 
         let items: Vec<Value> = self
             .problems(uri, text)
             .iter()
             .map(|problem| diagnostic_json(problem, text))
             .collect();
-        send(
-            output,
-            &json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": { "uri": uri, "diagnostics": items } }),
-        );
+
+        self.send_problems(output, uri, items);
+    }
+
+    fn send_problems(&mut self, output: &mut impl Write, uri: &str, items: Vec<Value>) {
+        let marked = if items.is_empty() {
+            self.marked.remove(uri)
+        } else {
+            self.marked.insert(uri.to_owned());
+            true
+        };
+
+        if marked || self.documents.contains_key(uri) {
+            send(
+                output,
+                &json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": { "uri": uri, "diagnostics": items } }),
+            );
+        }
+    }
+
+    fn publish_open(&mut self, output: &mut impl Write, uri: &str) {
+        if let Some(text) = self.documents.get(uri).cloned() {
+            self.publish(output, uri, &text);
+        }
+    }
+
+    /// Marks problems in the addon's other files, or only in those that load the changed one.
+    fn publish_others(&mut self, output: &mut impl Write, uri: &str, only_users: bool) {
+        let Some((path, root)) = self.addon_file(uri).filter(|_| self.publishes) else {
+            return;
+        };
+
+        let module = module_name(&root, &path);
+
+        if only_users && module.is_none() {
+            return;
+        }
+
+        let files = Files::new(&self.documents);
+        let others: Vec<(String, String)> = files
+            .lua_files(&root)
+            .into_iter()
+            .filter(|other| *other != path)
+            .filter_map(|other| Some((uri_of(&other), files.read(&other)?)))
+            .filter(|(_, text)| {
+                !only_users
+                    || module
+                        .as_ref()
+                        .is_some_and(|module| text.contains(module.as_str()))
+            })
+            .collect();
+
+        for (other, text) in others {
+            self.publish(output, &other, &text);
+        }
+    }
+
+    fn addon_file(&self, uri: &str) -> Option<(PathBuf, PathBuf)> {
+        let path = path_of(uri)?;
+        let root = self.root_of(&path)?;
+        Some((path, root))
+    }
+
+    fn has_open_file(&self, root: &Path) -> bool {
+        self.documents
+            .keys()
+            .any(|uri| path_of(uri).is_some_and(|path| path.starts_with(root)))
+    }
+
+    /// Goes back to the saved file, and forgets the addon once none of its files are open.
+    fn publish_closed(&mut self, output: &mut impl Write, uri: &str) {
+        self.send_problems(output, uri, Vec::new());
+
+        let Some((path, root)) = self.addon_file(uri) else {
+            return;
+        };
+
+        if !self.has_open_file(&root) {
+            let stale: Vec<String> = self
+                .marked
+                .iter()
+                .filter(|marked| path_of(marked).is_some_and(|path| path.starts_with(&root)))
+                .cloned()
+                .collect();
+
+            for marked in stale {
+                self.send_problems(output, &marked, Vec::new());
+            }
+
+            return;
+        }
+
+        if let Ok(text) = std::fs::read_to_string(path) {
+            self.publish(output, uri, &text);
+        }
+
+        self.publish_others(output, uri, true);
     }
 
     fn offset(&self, params: &Value) -> Option<(&str, usize)> {
@@ -1423,6 +1519,9 @@ impl Server {
             "shutdown" => Some(Ok(Value::Null)),
             "exit" => return false,
             "textDocument/didOpen" => {
+                let is_first = self
+                    .addon_file(&uri)
+                    .is_some_and(|(_, root)| !self.has_open_file(&root));
                 self.documents.insert(
                     uri.clone(),
                     params["textDocument"]["text"]
@@ -1430,7 +1529,12 @@ impl Server {
                         .unwrap_or_default()
                         .to_owned(),
                 );
-                self.publish(output, &uri);
+                self.publish_open(output, &uri);
+
+                if is_first {
+                    self.publish_others(output, &uri, false);
+                }
+
                 None
             }
             "textDocument/didChange" => {
@@ -1442,15 +1546,13 @@ impl Server {
                     self.documents.insert(uri.clone(), text.to_owned());
                 }
 
-                self.publish(output, &uri);
+                self.publish_open(output, &uri);
+                self.publish_others(output, &uri, true);
                 None
             }
             "textDocument/didClose" => {
                 self.documents.remove(&uri);
-                send(
-                    output,
-                    &json!({ "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": { "uri": uri, "diagnostics": [] } }),
-                );
+                self.publish_closed(output, &uri);
                 None
             }
             "textDocument/completion" => Some(Ok(self.completion(params))),

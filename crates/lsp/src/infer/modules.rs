@@ -76,6 +76,10 @@ impl<'a> Modules<'a> {
         }
     }
 
+    pub(super) fn source(&self, name: &str) -> Option<String> {
+        (self.read)(name)
+    }
+
     fn note(&self, reads: &[Read]) {
         if let Some(last) = self.reads.borrow_mut().last_mut() {
             last.extend_from_slice(reads);

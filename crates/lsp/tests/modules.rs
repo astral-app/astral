@@ -236,3 +236,17 @@ fn completion_knows_the_other_file() {
     assert_eq!(shown.parameters, ["text: string", "length: integer?"]);
     assert_eq!(shown.returns, "string");
 }
+
+#[test]
+fn a_field_that_another_file_lacks_is_a_mistake() {
+    let load = "local util = require('util')\n";
+    let told = |rest: &str| messages(&format!("{load}{rest}"));
+
+    assert_eq!(
+        told("astral.log(util.shown())"),
+        ["util has no 'shown'; did you mean 'show'?"]
+    );
+    assert_eq!(told("astral.log(util.show, util.version)"), [""; 0]);
+    assert_eq!(told("util.extra = 1\nastral.log(util.extra)"), [""; 0]);
+    assert_eq!(told("local other = {}\nastral.log(other.shown)"), [""; 0]);
+}

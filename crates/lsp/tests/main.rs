@@ -1,3 +1,4 @@
+mod addon_problems;
 mod commands;
 mod complete;
 mod coverage;

@@ -9,7 +9,7 @@ use astral_pluto_vm::{pattern, values_in_format};
 use super::model::{Part, Type};
 use super::walk::{Walker, children_named, is_function, kind_of};
 use super::{Function, Mistake};
-use crate::analysis::Span;
+use crate::analysis::{Span, Value};
 use crate::library::members;
 
 const KINDS: [&str; 8] = [
@@ -627,6 +627,55 @@ impl<'t> Walker<'_, 't> {
         );
     }
 
+    /// The addon's own file that a variable holds.
+    fn own_module(&self, node: Node) -> Option<String> {
+        let symbol = self.symbols.get(&node.start_byte())?;
+
+        match &self.analysis.symbols[*symbol].value {
+            Value::Module(module) if !self.writes.elsewhere.contains(symbol) => {
+                Some(module.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// A field that another file of the addon neither has nor mentions.
+    fn check_own_module(&mut self, table: Node<'t>, name: Node<'t>, base: &Type) {
+        let [Part::Shape(fields)] = base.parts.as_slice() else {
+            return;
+        };
+
+        let written = self.text(name);
+
+        if self.found.is_none() || base.is_open || fields.contains_key(written) {
+            return;
+        }
+
+        let known: Vec<String> = fields.keys().cloned().collect();
+        let source = self
+            .own_module(table)
+            .and_then(|module| Some((self.modules.source(&module)?, module)));
+
+        let Some((source, module)) = source else {
+            return;
+        };
+
+        if !lists_its_fields(&source)
+            || has_word(&source, written)
+            || self.is_given(&format!("{}.{written}", self.text(table)))
+        {
+            return;
+        }
+
+        let meant = closest(written, known.iter().map(String::as_str));
+        let hint = meant.map(question).unwrap_or_default();
+        self.mistake(
+            name,
+            format!("{module} has no '{written}'{hint}"),
+            meant.map(str::to_owned),
+        );
+    }
+
     /// A field or method of text, or of a library, that does not exist.
     pub(super) fn check_member(&mut self, table: Node<'t>, name: Node<'t>, base: &Type) {
         match base.parts.as_slice() {
@@ -642,6 +691,7 @@ impl<'t> Walker<'_, 't> {
                     format!("'{text}' is text, which has no '{written}'")
                 });
             }
+            [Part::Shape(_)] => self.check_own_module(table, name, base),
             _ => {}
         }
     }
@@ -813,4 +863,26 @@ impl<'t> Walker<'_, 't> {
             Ok(_) => {}
         }
     }
+}
+
+/// Whether a file names every field it gives, so none are added under a computed name.
+fn lists_its_fields(source: &str) -> bool {
+    let given = source
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix("return "))
+        .map_or("", str::trim);
+
+    !["setmetatable", "rawset"]
+        .iter()
+        .any(|word| source.contains(word))
+        && !source.contains(&format!("{given}["))
+}
+
+fn has_word(source: &str, word: &str) -> bool {
+    let is_part = |character: char| character.is_alphanumeric() || character == '_';
+
+    source.match_indices(word).any(|(at, _)| {
+        !source[..at].ends_with(is_part) && !source[at + word.len()..].starts_with(is_part)
+    })
 }
