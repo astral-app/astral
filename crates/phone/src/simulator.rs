@@ -2019,7 +2019,7 @@ impl Simulator {
             Errand::Answer(picked) => self.answer(&picked),
             Errand::Reorder(choice) => {
                 self.listed_asked = None;
-                self.reordering = Some(choice);
+                self.reordering = Some(*choice);
                 self.open(CHOICE);
             }
             Errand::ClearAfter(place) => self.clear_after = place,
