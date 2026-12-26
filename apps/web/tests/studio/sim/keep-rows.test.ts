@@ -8,8 +8,10 @@ const HEIGHT = 40;
 function list(ids: number[]) {
 	const rows = ids.map((id): ScreenNode => ({ id, kind: 'view', props: {}, children: [] }));
 
+	const tree: ScreenNode = { id: 1, kind: 'list', props: {}, children: rows };
+
 	return {
-		tree: { id: 1, kind: 'list', props: {}, children: rows } as ScreenNode,
+		tree,
 		frames: Object.fromEntries(
 			ids.map((_, index) => [
 				String(index),

@@ -361,6 +361,8 @@ fn run_in(sandbox: &mut Sandbox, function: &[u8], arguments: &Value) -> Result<V
 pub fn run_job(owner: &str, function: &[u8], arguments: &Value) -> Result<Value, String> {
     let mut sandbox = Sandbox::new(MEMORY, BUDGET_SLICES, SLICE_INSTRUCTIONS);
     install_shared_data(&mut sandbox, owner);
+    crate::origins::ignore(sandbox.lua());
+    crate::branches::ignore(sandbox.lua());
 
     run_in(&mut sandbox, function, arguments)
 }
