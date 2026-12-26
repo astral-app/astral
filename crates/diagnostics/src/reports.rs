@@ -8,6 +8,7 @@ use crate::privacy::{mask_ids, sanitize};
 use astral_base::bridge::path;
 use astral_base::files::{read_toml, write_toml};
 
+const MAX_CAUSE: usize = 90;
 const MAX_REPORTS: usize = 20;
 const REPORTS_KEY: &str = "reports";
 const MAX_ISSUE_BODY: usize = 6000;
@@ -319,6 +320,46 @@ fn now() -> f64 {
         .map_or(0.0, |elapsed| elapsed.as_secs_f64())
 }
 
+/// What went wrong, in one short line without where in the code it happened.
+fn cause(error: &str, identifier: &str) -> String {
+    let line = error.lines().next().unwrap_or_default();
+    let line = line
+        .rsplit_once(&format!("{identifier}:"))
+        .map_or(line, |(_, after)| {
+            after.trim_start_matches(|character: char| {
+                character.is_ascii_digit() || character == ':'
+            })
+        });
+
+    mask_ids(line.trim())
+}
+
+/// The function that failed, which stays the same when lines move between versions.
+fn failing_function(trace: &str) -> &str {
+    trace
+        .lines()
+        .find_map(|line| line.split_once(" in "))
+        .map_or("", |(_, function)| {
+            function.split(' ').next().unwrap_or_default()
+        })
+}
+
+fn failure_title(name: &str, cause: &str) -> String {
+    let name = sanitize(name.as_bytes());
+
+    if cause.is_empty() {
+        return format!("{name} stopped after errors");
+    }
+
+    let mut short: String = cause.chars().take(MAX_CAUSE).collect();
+
+    if short.len() < cause.len() {
+        short.push('…');
+    }
+
+    format!("{name} stopped: {short}")
+}
+
 pub fn plugin_failure(
     identifier: &str,
     name: &str,
@@ -328,14 +369,15 @@ pub fn plugin_failure(
 ) -> bool {
     let error = sanitize(error.as_bytes());
     let detail = format!("{error}\n\n{trace}");
+    let cause = cause(&error, identifier);
     add(&json!({
         "kind": "plugin",
         "time": now(),
         "id": identifier,
         "plugin": identifier,
-        "title": format!("{} stopped after errors", sanitize(name.as_bytes())),
+        "title": failure_title(name, &cause),
         "detail": if error.is_empty() { "Plugin failure" } else { detail.trim_end() },
-        "fingerprint": fingerprint(&format!("{identifier}{}", mask_ids(&error))),
+        "fingerprint": fingerprint(&format!("{identifier}\n{cause}\n{}", failing_function(trace))),
         "environment": environment,
     }))
 }
@@ -567,4 +609,33 @@ pub fn issue_url(report: &Value) -> String {
 pub unsafe fn astral_reports_configure(directory: *const c_char, length: usize) {
     *FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
         Some(path(directory, length).join("reports.toml"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cause_leaves_out_the_line_and_ids() {
+        let error = "start: astral.chat-bubbles:41: choice: option text exceeds its limit\nmore";
+        assert_eq!(
+            cause(error, "astral.chat-bubbles"),
+            "choice: option text exceeds its limit"
+        );
+        assert!(!cause("no user 224617799434108928", "a").contains("224617799434108928"));
+    }
+
+    #[test]
+    fn the_title_says_the_cause_in_one_short_line() {
+        assert_eq!(failure_title("Names", "boom"), "Names stopped: boom");
+        assert_eq!(failure_title("Names", ""), "Names stopped after errors");
+        assert!(failure_title("Names", &"é".repeat(200)).chars().count() < 110);
+    }
+
+    #[test]
+    fn a_trace_names_the_function_that_failed() {
+        let trace = "calls, innermost first:\n  astral.a:2 in send (message string)";
+        assert_eq!(failing_function(trace), "send");
+        assert_eq!(failing_function(""), "");
+    }
 }

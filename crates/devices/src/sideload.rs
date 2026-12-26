@@ -82,7 +82,8 @@ impl Profile {
     }
 
     pub fn application_group(&self, bundle_id: &str) -> Option<String> {
-        astral_app_group::choose(&self.application_groups(), bundle_id).map(str::to_owned)
+        astral_app_group::choose(&self.application_groups(), bundle_id, |_| false)
+            .map(str::to_owned)
     }
 
     pub fn covers(&self, bundle_id: &str, device: &str) -> bool {

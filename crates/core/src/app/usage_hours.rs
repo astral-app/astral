@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -14,6 +15,7 @@ const IDLE_AFTER_SECONDS: u64 = 300;
 const CHECK_IN_MINUTES: u64 = 15;
 const SECONDS_PER_MINUTE: u64 = 60;
 const MOST_KEPT_MINUTES: u64 = 24 * 60;
+const MOST_KEPT_ACCOUNTS: usize = 8;
 const FILE: &str = "uncounted-hours.toml";
 const CHECK_IN_PATH: &str = "/v1/usage";
 
@@ -23,28 +25,41 @@ static UNCOUNTED: Mutex<Option<Uncounted>> = Mutex::new(None);
 static COUNTED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 static STANDING: Mutex<Option<Value>> = Mutex::new(None);
 
-/// Time in Discord that astral's service has not heard of yet.
+/// Seconds in Discord that astral's service has not heard of yet, by account.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Uncounted {
-    pub account: String,
-    pub seconds: u64,
-}
+pub struct Uncounted(BTreeMap<String, u64>);
 
 impl Uncounted {
-    /// Adds time for an account; what another account left is dropped.
+    /// Adds time for an account, and forgets the one with the least time once too many wait.
     pub fn add(&mut self, account: &str, seconds: u64) {
-        if self.account != account {
-            account.clone_into(&mut self.account);
-            self.seconds = 0;
-        }
+        let kept = self.0.entry(account.to_owned()).or_default();
+        *kept = (*kept + seconds).min(MOST_KEPT_MINUTES * SECONDS_PER_MINUTE);
 
-        self.seconds = (self.seconds + seconds).min(MOST_KEPT_MINUTES * SECONDS_PER_MINUTE);
+        while self.0.len() > MOST_KEPT_ACCOUNTS {
+            let least = self
+                .0
+                .iter()
+                .filter(|(other, _)| *other != account)
+                .min_by_key(|(_, seconds)| **seconds)
+                .map(|(other, _)| other.clone());
+
+            if let Some(least) = least {
+                self.0.remove(&least);
+            }
+        }
     }
 
-    /// Takes the whole minutes and keeps the seconds that are left.
-    pub fn take_minutes(&mut self) -> u64 {
-        let minutes = self.seconds / SECONDS_PER_MINUTE;
-        self.seconds %= SECONDS_PER_MINUTE;
+    pub fn seconds(&self, account: &str) -> u64 {
+        self.0.get(account).copied().unwrap_or(0)
+    }
+
+    /// Takes an account's whole minutes and keeps the seconds that are left.
+    pub fn take_minutes(&mut self, account: &str) -> u64 {
+        let Some(seconds) = self.0.get_mut(account) else {
+            return 0;
+        };
+        let minutes = *seconds / SECONDS_PER_MINUTE;
+        *seconds %= SECONDS_PER_MINUTE;
 
         minutes
     }
@@ -172,12 +187,13 @@ fn count() -> Option<(String, u64)> {
 
     Some(with_uncounted(|uncounted| {
         uncounted.add(&account, used);
-        (account, uncounted.seconds / SECONDS_PER_MINUTE)
+        let minutes = uncounted.seconds(&account) / SECONDS_PER_MINUTE;
+        (account, minutes)
     }))
 }
 
 fn send_waiting(account: String) {
-    let minutes = with_uncounted(Uncounted::take_minutes);
+    let minutes = with_uncounted(|uncounted| uncounted.take_minutes(&account));
     send(account, minutes);
 }
 

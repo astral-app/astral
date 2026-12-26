@@ -20,6 +20,8 @@ pub fn on_change(listener: fn(&[Value])) {
 }
 
 const SAVE_DELAY: Duration = Duration::from_millis(500);
+const FIRST_RETRY: Duration = Duration::from_secs(2);
+const LONGEST_RETRY: Duration = Duration::from_secs(300);
 const CORRUPT_BACKUPS_KEPT: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -681,12 +683,14 @@ struct Waiting {
     stores: Vec<usize>,
     scheduled: bool,
     away: bool,
+    failures: u32,
 }
 
 static WAITING: Mutex<Waiting> = Mutex::new(Waiting {
     stores: Vec::new(),
     scheduled: false,
     away: true,
+    failures: 0,
 });
 
 static WRITING: Mutex<()> = Mutex::new(());
@@ -740,7 +744,7 @@ fn flush_store(store: usize) -> bool {
 }
 
 /// Writes every store with changes that wait to be saved, and returns once they are on the disk. A store that
-/// could not be written waits for the next time.
+/// could not be written is tried again, less often each time.
 pub fn flush() {
     let _writing = locked(&WRITING);
 
@@ -750,11 +754,44 @@ pub fn flush() {
         std::mem::take(&mut waiting.stores)
     };
 
+    let mut failed = false;
+
     for store in stores {
         if !flush_store(store) {
+            failed = true;
             wait_for_flush(store);
         }
     }
+
+    if failed {
+        try_again_later();
+    } else {
+        locked(&WAITING).failures = 0;
+    }
+}
+
+fn retry_delay(failures: u32) -> Duration {
+    FIRST_RETRY
+        .saturating_mul(1 << failures.min(16))
+        .min(LONGEST_RETRY)
+}
+
+fn try_again_later() {
+    let mut waiting = locked(&WAITING);
+
+    if std::mem::replace(&mut waiting.scheduled, true) {
+        return;
+    }
+
+    let delay = retry_delay(waiting.failures);
+    waiting.failures = waiting.failures.saturating_add(1);
+    drop(waiting);
+    log(
+        WARNING,
+        CATEGORY,
+        &format!("Failed to save settings.toml; trying again in {delay:?}."),
+    );
+    crate::executor::after(delay, flush);
 }
 
 /// Notes whether Discord is on screen, and saves what waits when it is not.

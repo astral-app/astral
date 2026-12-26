@@ -10,6 +10,7 @@ use objc2_foundation::NSString;
 use crate::{DISCORD_APP_GROUP, choose};
 
 const APPLICATION_GROUPS: &str = "com.apple.security.application-groups";
+const MARK: &str = ".astral-shared";
 const EXTENSION: &str = "appex";
 const CARRIED_KEY: &str = "astral.carried-app-group";
 const DOCUMENT_DIRECTORY: usize = 9;
@@ -249,12 +250,35 @@ fn remap(signed: Option<&str>, fallback: Fallback) {
     }
 }
 
+fn mark_path(group: &str) -> Option<String> {
+    let manager: Retained<AnyObject> = unsafe { msg_send![class!(NSFileManager), defaultManager] };
+    let group = NSString::from_str(group);
+    let url: Option<Retained<AnyObject>> =
+        unsafe { msg_send![&*manager, containerURLForSecurityApplicationGroupIdentifier: &*group] };
+    let path: Option<Retained<NSString>> = unsafe { msg_send![&*url?, path] };
+
+    Some(format!("{}/{MARK}", path?))
+}
+
+fn is_marked(group: &str) -> bool {
+    mark_path(group).is_some_and(|path| std::path::Path::new(&path).exists())
+}
+
 pub fn install(fallback: Fallback) {
     let Some(groups) = signed_app_groups() else {
         return;
     };
 
-    match choose(&groups, &app_bundle_id()) {
+    let chosen = choose(&groups, &app_bundle_id(), is_marked);
+
+    if groups.len() > 1
+        && fallback != Fallback::Nothing
+        && let Some(path) = chosen.and_then(mark_path)
+    {
+        let _ = std::fs::write(path, []);
+    }
+
+    match chosen {
         Some(DISCORD_APP_GROUP) => {}
         None if fallback == Fallback::Nothing => {}
         chosen => remap(chosen, fallback),

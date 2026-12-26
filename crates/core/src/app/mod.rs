@@ -662,6 +662,7 @@ const FIRST_FRAME_MARK: &str = "first frame";
 
 pub fn mark_visible() {
     visibility::set(true);
+    crate::lua::host::timers::woke();
     crate::settings::store::set_away(false);
     crate::support::trace::mark(FIRST_FRAME_MARK);
     gateway_watchdog::set_hidden(false);

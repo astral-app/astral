@@ -1,12 +1,18 @@
+use std::sync::{Mutex, PoisonError};
+
 use serde_json::{Value, json};
 
 use super::api::{self, ApiError};
 use super::local;
+use crate::app::host::{self, Reply, Request};
 use crate::support::translations::tr;
 
 pub const BUCKET: &str = "astral::account";
 pub const AUTHORIZE: u64 = i64::MAX as u64;
+const TOKEN_SECRET: &str = "astral::account.token";
 const STATE_BYTES: usize = 16;
+
+static TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Account {
@@ -37,18 +43,57 @@ pub fn current() -> Option<Account> {
     })
 }
 
+/// The session's token, which the system's secret store holds. One that `settings.toml` still has moves there.
 pub fn token() -> Option<String> {
-    Some(local::text(BUCKET, "token")).filter(|token| !token.is_empty())
+    let mut held = TOKEN.lock().unwrap_or_else(PoisonError::into_inner);
+
+    if held.is_none() {
+        let written = local::text(BUCKET, "token");
+
+        *held = if written.is_empty() {
+            match host::request(Request::ReadSecret { name: TOKEN_SECRET }) {
+                Reply::Text(token) => token,
+                _ => None,
+            }
+        } else {
+            keep_secret(&written);
+            Some(written)
+        }
+        .filter(|token| !token.is_empty());
+    }
+
+    held.clone()
+}
+
+/// Leaves the token in `settings.toml` only where the system keeps no secrets.
+fn keep_secret(token: &str) {
+    let kept = host::request(Request::WriteSecret {
+        name: TOKEN_SECRET,
+        value: token,
+    })
+    .flag();
+    local::put(BUCKET, "token", (!kept).then(|| json!(token)));
+}
+
+fn forget_token() {
+    *TOKEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    host::request(Request::WriteSecret {
+        name: TOKEN_SECRET,
+        value: "",
+    });
 }
 
 fn save(token: &str, user: &Value) {
-    local::put(BUCKET, "token", Some(json!(token)));
+    *TOKEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(token.to_owned());
+    keep_secret(token);
     local::put(BUCKET, "id", Some(json!(text(user, "id"))));
     local::put(BUCKET, "name", Some(json!(text(user, "name"))));
     local::put(BUCKET, "image", Some(json!(text(user, "image"))));
 }
 
 fn clear() {
+    forget_token();
+
     for key in ["token", "id", "name", "image", "state"] {
         local::put(BUCKET, key, None);
     }
