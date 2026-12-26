@@ -214,9 +214,13 @@ export async function pairOnPlugin(
 		messages.push({ role: 'assistant', content: response.content });
 
 		if (response.stop_reason === 'refusal') {
+			const details = response.stop_details;
+
 			hooks.step({
 				kind: 'error',
-				text: response.stop_details?.explanation ?? 'Claude declined this request.',
+				text:
+					(details?.type === 'refusal' && details.explanation) ||
+					'Claude declined this request.',
 			});
 
 			return ran.source;
