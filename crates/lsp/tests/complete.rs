@@ -234,3 +234,11 @@ fn built_in_functions_show_what_the_next_argument_is() {
     assert_eq!(method.parameters[0], "original: string");
     assert!(method.doc.starts_with("Replaces `original`"));
 }
+
+#[test]
+fn a_dot_where_a_value_starts_offers_choices() {
+    has("local row = { type = .|", &["Text", "Image", "View"]);
+    has("f(on ? .Ce|)", &["Center"]);
+    lacks("f(.|)", &["Reply", "Bold", "BAN_MEMBERS"]);
+    lacks("local row = {}\nrow.|", &["Text", "Center"]);
+}

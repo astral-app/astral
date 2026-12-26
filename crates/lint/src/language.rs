@@ -185,7 +185,7 @@ mod tests {
         for source in [
             "f({ type = .Text })",
             "local a = on ? .Center : .Start",
-            "match kind\ncase .Reply then f() end",
+            "match kind do case .Reply then f() end",
             "return a == .Text",
         ] {
             assert!(

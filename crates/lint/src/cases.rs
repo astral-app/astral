@@ -59,7 +59,12 @@ pub fn findings(source: &str, members: &dyn Fn(&str) -> Vec<String>) -> Vec<Find
     let analysis = analyse(source);
     let text = |node: Node| &source[node.start_byte()..node.end_byte()];
 
-    let member_of = |pattern: Node| -> Option<(String, String)> {
+    let member_of = |pattern: Node| -> Option<(Option<String>, String)> {
+        if pattern.kind() == "choice_expression" {
+            let member = pattern.child_by_field_name("field")?;
+            return Some((None, text(member).to_owned()));
+        }
+
         let table = Some(pattern)
             .filter(|pattern| pattern.kind() == "dot_index_expression")?
             .child_by_field_name("table")?;
@@ -74,7 +79,7 @@ pub fn findings(source: &str, members: &dyn Fn(&str) -> Vec<String>) -> Vec<Find
 
         owner
             .starts_with(API)
-            .then(|| (owner.to_owned(), text(member).to_owned()))
+            .then(|| (Some(owner.to_owned()), text(member).to_owned()))
     };
 
     let missing_in = |node: Node| -> Option<Finding> {
@@ -84,7 +89,7 @@ pub fn findings(source: &str, members: &dyn Fn(&str) -> Vec<String>) -> Vec<Find
         for arm in node.children_by_field_name("arm") {
             for pattern in arm.children_by_field_name("pattern") {
                 let (owner, member) = member_of(pattern)?;
-                owners.insert(owner);
+                owners.extend(owner);
 
                 if arm.child_by_field_name("condition").is_none() {
                     covered.insert(member);
@@ -136,6 +141,16 @@ mod tests {
             [
                 "This match has no case for astral.Size.Large, astral.Size.Huge, astral.Size.Giant; add one, or end with case _ then"
             ]
+        );
+    }
+
+    #[test]
+    fn a_case_can_leave_out_the_enum_that_another_one_names() {
+        let source = "match size do\ncase astral.Size.Small, .Medium then f()\ncase .Large, .Huge then g()\nend";
+
+        assert_eq!(
+            messages(source),
+            ["This match has no case for astral.Size.Giant; add one, or end with case _ then"]
         );
     }
 

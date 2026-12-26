@@ -120,16 +120,16 @@ fn doc_before(lines: &[&str], index: usize) -> String {
     notes.join(" ")
 }
 
-fn enum_members(sdk: &str) -> BTreeMap<String, Vec<String>> {
+fn enum_members(sdk: &str) -> BTreeMap<String, Vec<(String, String)>> {
     let block = Regex::new(r"(?m)^local (\w+) = \{\n((?s:.*?))\n\}").expect("enum pattern");
-    let member = Regex::new(r"(?m)^\s*(\w+)\s*=").expect("member pattern");
+    let member = Regex::new(r"(?m)^\s*(\w+)\s*=\s*(.*?),?$").expect("member pattern");
 
     block
         .captures_iter(sdk)
         .map(|found| {
             let members = member
                 .captures_iter(&found[2])
-                .map(|item| item[1].to_owned())
+                .map(|item| (item[1].to_owned(), item[2].to_owned()))
                 .collect();
             (found[1].to_owned(), members)
         })
@@ -203,11 +203,11 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
                 doc_before(&lines, index),
             );
 
-            for member in members.into_iter().flatten() {
+            for (member, value) in members.into_iter().flatten() {
                 add(
                     format!("{path}.{member}"),
                     "value",
-                    String::new(),
+                    format!(" = {value}"),
                     String::new(),
                 );
             }

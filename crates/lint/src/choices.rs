@@ -12,26 +12,26 @@ pub struct ShortChoice<'t> {
     pub name: &'t str,
 }
 
-/// Whether the dot at `dot` starts a value, with the token before it and the one after it.
-pub(crate) fn starts_choice(source: &str, before: Option<Token>, dot: Token, name: Token) -> bool {
-    let is_name = name.kind == TokenKind::Name
-        && name.start == dot.end
-        && source[name.start..].starts_with(|first: char| first.is_ascii_uppercase());
+/// Whether the dot at `dot` stands where a value starts, rather than behind one.
+pub fn starts_value(source: &str, before: Token, dot: Token) -> bool {
+    let text = &source[before.start..before.end];
 
-    is_name
-        && dot.kind == TokenKind::Symbol
+    dot.kind == TokenKind::Symbol
         && &source[dot.start..dot.end] == "."
-        && before.is_some_and(|before| {
-            let text = &source[before.start..before.end];
+        && match before.kind {
+            TokenKind::Symbol => !AFTER_VALUE.contains(&text),
+            TokenKind::Keyword => !VALUE_WORDS.contains(&text),
+            TokenKind::Name => text == CASE && before.end < dot.start,
+            TokenKind::InterpolationOpen => true,
+            _ => false,
+        }
+}
 
-            match before.kind {
-                TokenKind::Symbol => !AFTER_VALUE.contains(&text),
-                TokenKind::Keyword => !VALUE_WORDS.contains(&text),
-                TokenKind::Name => text == CASE && before.end < dot.start,
-                TokenKind::InterpolationOpen => true,
-                _ => false,
-            }
-        })
+pub(crate) fn starts_choice(source: &str, before: Token, dot: Token, name: Token) -> bool {
+    name.kind == TokenKind::Name
+        && name.start == dot.end
+        && source[name.start..].starts_with(|first: char| first.is_ascii_uppercase())
+        && starts_value(source, before, dot)
 }
 
 pub fn short_choices(source: &str) -> Vec<ShortChoice<'_>> {
@@ -41,7 +41,7 @@ pub fn short_choices(source: &str) -> Vec<ShortChoice<'_>> {
         .collect();
 
     all.array_windows()
-        .filter(|&&[before, dot, name]| starts_choice(source, Some(before), dot, name))
+        .filter(|&&[before, dot, name]| starts_choice(source, before, dot, name))
         .map(|[_, dot, name]| ShortChoice {
             start: dot.start,
             end: name.end,

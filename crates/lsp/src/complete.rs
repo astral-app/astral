@@ -8,12 +8,14 @@ use crate::infer::{
 
 use crate::library::{self, GLOBALS, KEYWORDS, members, methods};
 use crate::{ApiEntry, completions};
+use astral_lint::choices::starts_value;
 use astral_lint::language::TYPE_NAMES;
 use astral_lint::syntax::concrete::{Node, Token, TokenKind, Tree, parse, tokens};
 
 const SETTINGS_PREFIX: &str = "astral.settings.";
 const TRANSLATE: &str = "astral.i18n.t";
 const REQUIRE: &str = "require";
+const PERMISSIONS: &str = "astral.Permission";
 
 const NAMES_FOLLOW: [&str; 9] = [
     "local", "fn", "function", "for", "goto", "record", "class", "enum", "global",
@@ -319,6 +321,35 @@ fn typed_module(source: &Source, text: &str, end: usize) -> Option<String> {
 }
 
 /// The members of what stands before the `.` or `:` that starts at `separator`.
+/// The choices that `.` offers where a value starts: names that mean the same in every enum.
+fn short_choices(around: &Around) -> Vec<Suggestion> {
+    let mut choices: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+
+    for (path, entry) in around.entries {
+        if let Some((owner, member)) = path.rsplit_once('.')
+            && owner != PERMISSIONS
+            && around
+                .entries
+                .get(owner)
+                .is_some_and(|entry| entry.kind == "enum")
+        {
+            choices
+                .entry(member)
+                .or_default()
+                .push((owner, &entry.detail));
+        }
+    }
+
+    choices
+        .into_iter()
+        .filter(|(_, meanings)| meanings.iter().all(|(_, value)| *value == meanings[0].1))
+        .map(|(member, meanings)| {
+            let owners: Vec<&str> = meanings.into_iter().map(|(owner, _)| owner).collect();
+            suggestion(member, Kind::Value, owners.join(", "))
+        })
+        .collect()
+}
+
 fn after_separator(
     source: &Source,
     separator: Token,
@@ -625,7 +656,16 @@ pub fn suggestions(text: &str, offset: usize, around: &Around) -> Vec<Suggestion
 
     if matches!(previous, "." | "?." | ":" | "?:") && source.tokens[last].kind == TokenKind::Symbol
     {
-        return unique(after_separator(&source, source.tokens[last], rest, around));
+        let dot = source.tokens[last];
+        let is_choice = last
+            .checked_sub(1)
+            .is_some_and(|before| starts_value(text, source.tokens[before], dot));
+
+        return if is_choice {
+            short_choices(around)
+        } else {
+            unique(after_separator(&source, dot, rest, around))
+        };
     }
 
     if NAMES_FOLLOW.contains(&previous) && start < offset || previous == "::" {

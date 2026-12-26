@@ -13,6 +13,8 @@ pub struct Library {
     aliases: HashMap<String, Type>,
     values: HashMap<String, Type>,
     enums: HashMap<String, String>,
+    /// The enums that have a member with a name.
+    choices: HashMap<String, Vec<String>>,
 }
 
 struct Reader<'t> {
@@ -318,6 +320,7 @@ impl Library {
         let mut library = Self::default();
         let mut notes = Notes::default();
         let mut class: Option<String> = None;
+        let mut listing: Option<String> = None;
         let mut alias: Option<String> = None;
         let mut locals: HashMap<String, String> = HashMap::new();
 
@@ -383,7 +386,21 @@ impl Library {
                 notes.gives_more = reader.rest.trim_start().starts_with("...");
             } else if let Some(rest) = line.strip_prefix("---@type ") {
                 notes.value = Some(annotation(rest));
+            } else if let Some((name, _)) = line
+                .strip_prefix('\t')
+                .filter(|_| listing.is_some())
+                .and_then(|rest| rest.split_once(" = "))
+            {
+                let owner = listing.clone().unwrap_or_default();
+                library
+                    .choices
+                    .entry(name.to_owned())
+                    .or_default()
+                    .push(owner);
             } else if !line.starts_with("---") {
+                listing = class
+                    .clone()
+                    .filter(|class| library.aliases.contains_key(class));
                 library.declared(line, &notes, class.as_ref(), &mut locals);
                 notes = Notes::default();
                 class = None;
@@ -461,6 +478,15 @@ impl Library {
                     .then(|| Part::Named(self.enums[table].as_str().into()).into())
             })
             .unwrap_or_else(|| Part::Namespace(path.into()).into())
+    }
+
+    /// What `.Text` gives: a value of its enum, or of any enum when several have the name.
+    pub fn choice(&self, name: &str) -> Type {
+        match self.choices.get(name).map(Vec::as_slice) {
+            Some([owner]) => Part::Named(owner.as_str().into()).into(),
+            Some(_) => Type::from(Part::String).join(&Part::Integer.into()),
+            None => Type::unknown(),
+        }
     }
 
     /// What Pluto itself has under `path`.

@@ -2066,6 +2066,9 @@ impl<'s, 't> Walker<'s, 't> {
                     Part::Number.into()
                 }
             }
+            "choice_expression" => node
+                .child_by_field_name("field")
+                .map_or_else(Type::unknown, |name| self.library.choice(self.text(name))),
             "string" => Part::String.into(),
             "interpolated_string" => {
                 self.parts(node);

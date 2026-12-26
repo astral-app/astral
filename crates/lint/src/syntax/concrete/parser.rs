@@ -2273,9 +2273,14 @@ impl Parser<'_> {
     }
 
     fn is_choice(&self) -> bool {
-        let before = self.at.checked_sub(1).map(|at| self.tokens[at]);
-
-        crate::choices::starts_choice(self.source, before, self.token(), self.token_at(1))
+        self.at.checked_sub(1).is_some_and(|before| {
+            crate::choices::starts_choice(
+                self.source,
+                self.tokens[before],
+                self.token(),
+                self.token_at(1),
+            )
+        })
     }
 
     /// `.Text`, a choice without the name of its enum.

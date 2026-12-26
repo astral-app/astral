@@ -66,3 +66,11 @@ fn unhinted_locals_are_not_judged_by_their_first_value() {
         "local timer = nil\ntimer = astral.time.after(5, fn() end)\nastral.time.cancel(timer)\n";
     assert!(messages(source).is_empty());
 }
+
+#[test]
+fn a_choice_without_its_enum_has_the_type_of_its_enum() {
+    let source =
+        "local delay: number = .Center\nlocal kind = .Center\nastral.time.after(kind, fn() end)\n";
+    let long = source.replace(" .Center", " astral.Align.Center");
+    assert_eq!(messages(source), messages(&long));
+}
