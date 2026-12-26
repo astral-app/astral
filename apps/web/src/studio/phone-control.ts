@@ -18,7 +18,9 @@ import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
 import { CallSound, type CallState } from './sim/call-sound';
 import { cutMedia, mayLoad } from './sim/phone-media';
+import { download } from './export';
 import { listenToMotion } from './sim/tilt';
+import { appsOnPhone, installApp } from './sim/phone-apps';
 import { playVoice, stopVoice } from './sim/voice-player';
 import { type PackageFiles, readDataPackage } from './sim/data-package';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
@@ -62,7 +64,7 @@ export type PhoneQuestion =
 	| { kind: 'file'; request: number; extensions: string[] }
 	| { kind: 'camera'; request: number; front: boolean; maximum: number }
 	| { kind: 'recorder'; request: number; seconds: number }
-	| { kind: 'share'; text: string };
+	| { kind: 'share'; text: string; name: string | null; data: string | null };
 
 type PushReply = { id?: string; running?: boolean; error?: string | null };
 
@@ -637,6 +639,18 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Saves a file the phone shares to the computer.
+	 * @param name The file's name.
+	 * @param data The file, in base64.
+	 */
+	saveShared(name: string, data: string) {
+		this.#question.set(null);
+		const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+
+		download(new Blob([bytes]), name);
+	}
+
+	/**
 	 * Opens a notification: unlocks the phone and goes where the notification links.
 	 * @param notification The notification.
 	 */
@@ -718,6 +732,19 @@ export class PhoneControl {
 
 		if (this.phone.on) {
 			void this.phone.tool('phone_view_as', { roles });
+		}
+	}
+
+	/**
+	 * Puts an app on the phone beside Discord, or takes it off, which decides where links open.
+	 * @param name The app's name.
+	 * @param on Whether the phone has it.
+	 */
+	installApp(name: string, on: boolean) {
+		installApp(name, on);
+
+		if (this.phone.on) {
+			void this.phone.tool('phone_apps', { apps: appsOnPhone() });
 		}
 	}
 
@@ -1176,6 +1203,7 @@ export class PhoneControl {
 				theme: this.#theme,
 				appearance: this.#theme === 'light' ? 'light' : 'dark',
 				...screenOf(displaySize(this.#platform, this.#shape)),
+				apps: appsOnPhone(),
 			},
 		};
 	}

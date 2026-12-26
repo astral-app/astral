@@ -22,6 +22,7 @@ mod packlib;
 pub mod pattern;
 mod shape;
 mod shared;
+mod sizes;
 mod stack;
 mod stringextra;
 mod stringlib;

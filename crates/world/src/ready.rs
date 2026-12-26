@@ -127,9 +127,13 @@ impl World {
         if resumable {
             self.resume();
         } else {
-            self.restart_sequence();
-            self.connect();
+            self.restart();
         }
+    }
+
+    pub fn restart(&mut self) {
+        self.restart_sequence();
+        self.connect();
     }
 
     pub fn reconnect(&mut self) {

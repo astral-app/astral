@@ -36,3 +36,21 @@ fn a_foldable_reports_its_hinge_and_model() {
     assert_eq!(duo.environment()["system"], "iOS 27.1");
     assert!(device(json!({})).screen()["fold"].is_null());
 }
+
+#[test]
+fn links_open_in_the_apps_the_phone_has() {
+    let phone = device(json!({
+        "apps": [{ "name": "Spotify", "opens": ["spotify:", "https://open.spotify.com/"] }],
+    }));
+
+    assert!(phone.can_open("spotify://track/1"));
+    assert!(phone.can_open("https://astral.llc"));
+    assert!(!phone.can_open("tidal://track/1"));
+    assert_eq!(
+        phone
+            .app_for("https://open.spotify.com/track/1")
+            .map(|app| app.name.as_str()),
+        Some("Spotify")
+    );
+    assert!(phone.app_for("https://astral.llc").is_none());
+}

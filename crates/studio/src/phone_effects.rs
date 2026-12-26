@@ -125,15 +125,22 @@ pub fn present(effect: Value) -> Value {
             "request": request,
             "seconds": number(&effect, "seconds"),
         })),
-        "share" => question(json!({ "kind": "share", "text": text(&effect, "text") })),
+        "share" => question(json!({
+            "kind": "share",
+            "text": text(&effect, "text"),
+            "name": effect["name"],
+            "data": effect["data"],
+        })),
         "open" => {
             let url = text(&effect, "url");
-            json!({
-                "kind": "open",
-                "url": url,
-                "web": url.starts_with("https://") || url.starts_with("http://"),
-                "note": format!("Opened {url}"),
-            })
+            let app = effect["app"].as_str();
+            let is_web = url.starts_with("https://") || url.starts_with("http://");
+            let line = match app {
+                Some(app) => format!("Opened {url} in {app}"),
+                None if effect["missing"] == true => format!("No app on this phone opens {url}"),
+                None => format!("Opened {url}"),
+            };
+            json!({ "kind": "open", "url": url, "web": is_web && app.is_none(), "note": line })
         }
         "unsupported" => {
             let name = text(&effect, "name");
@@ -197,6 +204,18 @@ mod tests {
         assert_eq!(
             present(json!({ "kind": "open", "url": "https://astral.llc" }))["web"],
             true
+        );
+    }
+
+    #[test]
+    fn a_link_opens_in_the_app_that_takes_it() {
+        let link = "https://open.spotify.com/track/1";
+        let opened = present(json!({ "kind": "open", "url": link, "app": "Spotify" }));
+        assert_eq!(opened["web"], false);
+        assert_eq!(opened["note"], format!("Opened {link} in Spotify"));
+        assert_eq!(
+            present(json!({ "kind": "open", "url": "tidal://", "missing": true }))["note"],
+            "No app on this phone opens tidal://"
         );
     }
 

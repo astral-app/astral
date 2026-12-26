@@ -1,0 +1,35 @@
+[[apps]]
+name = "Spotify"
+opens = ["spotify:", "https://open.spotify.com/"]
+
+[[apps]]
+name = "Apple Music"
+opens = ["music:", "musics:", "https://music.apple.com/"]
+
+[[apps]]
+name = "YouTube"
+opens = ["youtube:", "vnd.youtube:", "https://www.youtube.com/", "https://youtu.be/"]
+
+[[apps]]
+name = "Deezer"
+opens = ["deezer:", "https://www.deezer.com/"]
+
+[[apps]]
+name = "TIDAL"
+opens = ["tidal:", "https://tidal.com/"]
+
+[[apps]]
+name = "SideStore"
+opens = ["sidestore:"]
+
+[[apps]]
+name = "AltStore"
+opens = ["altstore-classic:", "altstore:"]
+
+[[apps]]
+name = "Feather"
+opens = ["feather:"]
+
+[[apps]]
+name = "LiveContainer"
+opens = ["livecontainer:"]

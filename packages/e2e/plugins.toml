@@ -1,383 +1,674 @@
 ["astral.add-attachments"]
+shows = false
+
+["astral.add-attachments".errors]
 android = 0
 iphone = 0
 
 ["astral.always-animate"]
+shows = true
+
+["astral.always-animate".errors]
 android = 0
 iphone = 0
 
 ["astral.always-trust"]
+shows = false
+
+["astral.always-trust".errors]
 android = 0
 iphone = 0
 
 ["astral.anonymise-filenames"]
+shows = false
+
+["astral.anonymise-filenames".errors]
 android = 0
 iphone = 0
 
 ["astral.avatar-radius"]
+shows = false
+
+["astral.avatar-radius".errors]
 android = 0
 iphone = 0
 
 ["astral.better-ban-reasons"]
+shows = false
+
+["astral.better-ban-reasons".errors]
 android = 0
 iphone = 0
 
 ["astral.better-status-indicators"]
+shows = true
+
+["astral.better-status-indicators".errors]
 android = 0
 iphone = 0
 
 ["astral.better-you-bar"]
+shows = true
+
+["astral.better-you-bar".errors]
 android = 0
 iphone = 0
 
 ["astral.blur-nsfw"]
+shows = false
+
+["astral.blur-nsfw".errors]
 android = 0
 iphone = 0
 
 ["astral.call-join-confirmation"]
+shows = false
+
+["astral.call-join-confirmation".errors]
 android = 0
 iphone = 0
 
 ["astral.channel-typing-indicators"]
+shows = false
+
+["astral.channel-typing-indicators".errors]
 android = 0
 iphone = 0
 
 ["astral.character-counter"]
+shows = false
+
+["astral.character-counter".errors]
 android = 0
 iphone = 0
 
 ["astral.chat-bubbles"]
+shows = true
+
+["astral.chat-bubbles".errors]
 android = 0
 iphone = 0
 
 ["astral.clear-urls"]
+shows = false
+
+["astral.clear-urls".errors]
 android = 0
 iphone = 0
 
 ["astral.cross-mod-badges"]
+shows = false
+
+["astral.cross-mod-badges".errors]
 android = 0
 iphone = 0
 
 ["astral.custom-commands"]
+shows = false
+
+["astral.custom-commands".errors]
 android = 0
 iphone = 0
 
 ["astral.custom-rpc"]
+shows = false
+
+["astral.custom-rpc".errors]
 android = 0
 iphone = 0
 
 ["astral.custom-upload-hosts"]
+shows = true
+
+["astral.custom-upload-hosts".errors]
 android = 0
 iphone = 0
 
 ["astral.dashless"]
+shows = false
+
+["astral.dashless".errors]
 android = 0
 iphone = 0
 
 ["astral.dearrow"]
+shows = false
+
+["astral.dearrow".errors]
 android = 0
 iphone = 0
 
 ["astral.declutter"]
+shows = true
+
+["astral.declutter".errors]
 android = 0
 iphone = 0
 
 ["astral.dictionary"]
+shows = false
+
+["astral.dictionary".errors]
 android = 0
 iphone = 0
 
 ["astral.discord-status"]
+shows = false
+
+["astral.discord-status".errors]
 android = 0
 iphone = 0
 
 ["astral.enhanced-blocking"]
+shows = false
+
+["astral.enhanced-blocking".errors]
 android = 0
 iphone = 0
 
 ["astral.expression-tools"]
+shows = false
+
+["astral.expression-tools".errors]
 android = 0
 iphone = 0
 
 ["astral.file-size-on-picker"]
+shows = false
+unsimulated = ["astral.media.picked"]
+
+["astral.file-size-on-picker".errors]
 android = 0
 iphone = 0
 
 ["astral.fix-gif-download"]
+shows = false
+
+["astral.fix-gif-download".errors]
 android = 0
 iphone = 0
 
 ["astral.fix-youtube-embeds"]
+shows = false
+
+["astral.fix-youtube-embeds".errors]
 android = 0
 iphone = 0
 
 ["astral.force-owner-crown"]
+shows = false
+
+["astral.force-owner-crown".errors]
 android = 0
 iphone = 0
 
 ["astral.gif-collections"]
+shows = false
+
+["astral.gif-collections".errors]
 android = 0
 iphone = 0
 
 ["astral.gif-paste"]
+shows = false
+
+["astral.gif-paste".errors]
 android = 0
 iphone = 0
 
 ["astral.gif-provider-switcher"]
+shows = true
+
+["astral.gif-provider-switcher".errors]
 android = 0
 iphone = 0
 
 ["astral.hide-unusable-expressions"]
+shows = true
+
+["astral.hide-unusable-expressions".errors]
 android = 0
 iphone = 0
 
 ["astral.highlight-replies"]
+shows = false
+
+["astral.highlight-replies".errors]
 android = 0
 iphone = 0
 
 ["astral.i-love-spam"]
+shows = false
+
+["astral.i-love-spam".errors]
 android = 0
 iphone = 0
 
 ["astral.image-embeds"]
+shows = false
+
+["astral.image-embeds".errors]
 android = 0
 iphone = 0
 
 ["astral.irc-colors"]
+shows = true
+
+["astral.irc-colors".errors]
 android = 0
 iphone = 0
 
 ["astral.left-handed-mode"]
+shows = true
+
+["astral.left-handed-mode".errors]
 android = 0
 iphone = 0
 
 ["astral.live-markdown"]
+shows = false
+
+["astral.live-markdown".errors]
 android = 0
 iphone = 0
 
 ["astral.local-notifications"]
+shows = false
+
+["astral.local-notifications".errors]
 android = 0
 iphone = 0
 
 ["astral.mark-all-as-read"]
+shows = true
+
+["astral.mark-all-as-read".errors]
 android = 0
 iphone = 0
 
 ["astral.media-favorites"]
+shows = false
+
+["astral.media-favorites".errors]
 android = 0
 iphone = 0
 
 ["astral.mention-avatars"]
+shows = false
+
+["astral.mention-avatars".errors]
 android = 0
 iphone = 0
 
 ["astral.mention-haptics"]
+shows = false
+
+["astral.mention-haptics".errors]
 android = 0
 iphone = 0
 
 ["astral.message-burst"]
+shows = false
+
+["astral.message-burst".errors]
 android = 0
 iphone = 0
 
 ["astral.message-colors"]
+shows = false
+
+["astral.message-colors".errors]
 android = 0
 iphone = 0
 
 ["astral.message-latency"]
+shows = false
+
+["astral.message-latency".errors]
 android = 0
 iphone = 0
 
 ["astral.message-link-embeds"]
+shows = false
+
+["astral.message-link-embeds".errors]
 android = 0
 iphone = 0
 
 ["astral.message-logger"]
+shows = false
+
+["astral.message-logger".errors]
 android = 0
 iphone = 0
 
 ["astral.message-text-size"]
+shows = true
+
+["astral.message-text-size".errors]
 android = 0
 iphone = 0
 
 ["astral.more-user-tags"]
+shows = false
+
+["astral.more-user-tags".errors]
 android = 0
 iphone = 0
 
 ["astral.music-previews"]
+shows = false
+
+["astral.music-previews".errors]
 android = 0
 iphone = 0
 
 ["astral.music-rich-presence"]
+shows = false
+
+["astral.music-rich-presence".errors]
 android = 0
 iphone = 0
 
 ["astral.new-guild-settings"]
+shows = false
+
+["astral.new-guild-settings".errors]
 android = 0
 iphone = 0
 
 ["astral.new-member-sprout"]
+shows = false
+
+["astral.new-member-sprout".errors]
 android = 0
 iphone = 0
 
 ["astral.no-pending-count"]
+shows = false
+
+["astral.no-pending-count".errors]
 android = 0
 iphone = 0
 
 ["astral.no-reply-mention"]
+shows = false
+
+["astral.no-reply-mention".errors]
 android = 0
 iphone = 0
 
 ["astral.no-typing-animation"]
+shows = false
+
+["astral.no-typing-animation".errors]
 android = 0
 iphone = 0
 
 ["astral.one-ping-per-dm"]
+shows = false
+
+["astral.one-ping-per-dm".errors]
 android = 0
 iphone = 0
 
 ["astral.picker-video-previews"]
+shows = false
+unsimulated = ["astral.media.picked"]
+
+["astral.picker-video-previews".errors]
 android = 0
 iphone = 0
 
 ["astral.picture-in-picture"]
+shows = false
+unsimulated = ["astral.ui.picture_in_picture"]
+
+["astral.picture-in-picture".errors]
 android = 0
 iphone = 0
 
 ["astral.platform-indicators"]
+shows = true
+
+["astral.platform-indicators".errors]
 android = 0
 iphone = 0
 
 ["astral.preview-message"]
+shows = false
+
+["astral.preview-message".errors]
 android = 0
 iphone = 0
 
 ["astral.privacy-screen"]
+shows = false
+
+["astral.privacy-screen".errors]
 android = 0
 iphone = 0
 
 ["astral.pronoundb"]
+shows = false
+
+["astral.pronoundb".errors]
 android = 0
 iphone = 0
 
 ["astral.quote-card"]
+shows = false
+
+["astral.quote-card".errors]
 android = 0
 iphone = 0
 
 ["astral.reaction-avatars"]
+shows = false
+
+["astral.reaction-avatars".errors]
 android = 0
 iphone = 0
 
 ["astral.relationship-notifier"]
+shows = false
+
+["astral.relationship-notifier".errors]
 android = 0
 iphone = 0
 
 ["astral.reviewdb"]
+shows = true
+
+["astral.reviewdb".errors]
 android = 0
 iphone = 0
 
 ["astral.role-color-everywhere"]
+shows = false
+
+["astral.role-color-everywhere".errors]
 android = 0
 iphone = 0
 
 ["astral.save-to-album"]
+shows = false
+
+["astral.save-to-album".errors]
 android = 0
 iphone = 0
 
 ["astral.selectable-bios"]
+shows = true
+
+["astral.selectable-bios".errors]
 android = 0
 iphone = 0
 
 ["astral.send-timestamps"]
+shows = true
+
+["astral.send-timestamps".errors]
 android = 0
 iphone = 0
 
 ["astral.settings-theme"]
+shows = true
+
+["astral.settings-theme".errors]
 android = 0
 iphone = 0
 
 ["astral.shiki-codeblocks"]
+shows = false
+
+["astral.shiki-codeblocks".errors]
 android = 0
 iphone = 0
 
 ["astral.show-me-your-name"]
+shows = true
+
+["astral.show-me-your-name".errors]
 android = 0
 iphone = 0
 
 ["astral.show-timeout-duration"]
+shows = false
+
+["astral.show-timeout-duration".errors]
 android = 0
 iphone = 0
 
 ["astral.silent-typing"]
+shows = true
+
+["astral.silent-typing".errors]
 android = 0
 iphone = 0
 
 ["astral.slowmode-queue"]
+shows = false
+
+["astral.slowmode-queue".errors]
 android = 0
 iphone = 0
 
 ["astral.song-link-converter"]
+shows = false
+
+["astral.song-link-converter".errors]
 android = 0
 iphone = 0
 
 ["astral.split-large-messages"]
+shows = false
+
+["astral.split-large-messages".errors]
 android = 0
 iphone = 0
 
 ["astral.sticker-preview"]
+shows = false
+
+["astral.sticker-preview".errors]
 android = 0
 iphone = 0
 
 ["astral.sticker-sizes"]
+shows = false
+
+["astral.sticker-sizes".errors]
 android = 0
 iphone = 0
 
 ["astral.stream-codec-selector"]
+shows = false
+
+["astral.stream-codec-selector".errors]
 android = 0
 iphone = 0
 
 ["astral.text-replace"]
+shows = false
+
+["astral.text-replace".errors]
 android = 0
 iphone = 0
 
 ["astral.tone-indicators"]
+shows = false
+
+["astral.tone-indicators".errors]
 android = 0
 iphone = 0
 
 ["astral.translate"]
+shows = false
+
+["astral.translate".errors]
 android = 0
 iphone = 0
 
 ["astral.typing-avatars"]
+shows = false
+
+["astral.typing-avatars".errors]
 android = 0
 iphone = 0
 
 ["astral.undo-send"]
+shows = false
+
+["astral.undo-send".errors]
 android = 0
 iphone = 0
 
 ["astral.unit-conversion"]
+shows = false
+
+["astral.unit-conversion".errors]
 android = 0
 iphone = 0
 
 ["astral.unsuppress-embeds"]
+shows = false
+
+["astral.unsuppress-embeds".errors]
 android = 0
 iphone = 0
 
 ["astral.valid-user"]
+shows = false
+
+["astral.valid-user".errors]
 android = 0
 iphone = 0
 
 ["astral.view-raw"]
+shows = false
+
+["astral.view-raw".errors]
 android = 0
 iphone = 0
 
 ["astral.voice-message-tools"]
+shows = false
+
+["astral.voice-message-tools".errors]
 android = 0
 iphone = 0
 
 ["astral.youtube-adblock"]
+shows = false
+
+["astral.youtube-adblock".errors]
 android = 0
 iphone = 0
 
 ["astral.zip-preview"]
+shows = false
+
+["astral.zip-preview".errors]
 android = 0
 iphone = 0

@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use astral_phone::{SCREENS, Simulator};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::parity::{SETTLE_LIMIT, SETTLE_POLL, unstarted_plugins};
@@ -12,6 +13,12 @@ const FAILURE_WORDS: [&str; 2] = ["error", "failed"];
 const TICKS_PER_SCREEN: usize = 3;
 
 pub type Problems = BTreeMap<String, Vec<String>>;
+
+#[derive(Default, Deserialize, Serialize)]
+pub struct Walk {
+    pub problems: Problems,
+    pub shown: BTreeSet<String>,
+}
 
 pub fn blamed<'a>(line: &str, plugins: impl IntoIterator<Item = &'a String>) -> Option<&'a String> {
     let lowered = line.to_lowercase();
@@ -63,7 +70,7 @@ fn collect(phone: &mut Simulator, since: &mut u64, problems: &mut Problems) {
     }
 }
 
-pub fn walk(folders: &[String], look: &Look) -> Result<Problems, String> {
+pub fn walk(folders: &[String], look: &Look) -> Result<Walk, String> {
     let state = repo::scratch()?;
     let mut phone = start_phone(&state.0, look, folders)?;
     let started = settled(&mut phone);
@@ -101,5 +108,8 @@ pub fn walk(folders: &[String], look: &Look) -> Result<Problems, String> {
         }
     }
 
-    Ok(problems)
+    Ok(Walk {
+        problems,
+        shown: astral_core::wire::provenance::shown(),
+    })
 }

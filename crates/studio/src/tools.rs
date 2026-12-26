@@ -195,6 +195,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_view_as": Json<phone::ViewAs> => () = |Json(view)| phone::view_as(view);
     #[cfg(feature = "preview")]
+    "phone_apps": Json<phone::InstalledApps> => () = |Json(installed)| phone::install_apps(installed);
+    #[cfg(feature = "preview")]
     "phone_journal": Json<phone::Recall> => phone::JournalReply = |Json(recall)| phone::journal(recall);
     #[cfg(feature = "preview")]
     "phone_bridge": Json<phone::BridgeRequest> => Vec<Value> = |Json(request)| phone::bridge(&request);

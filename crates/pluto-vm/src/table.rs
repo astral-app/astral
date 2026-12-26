@@ -114,10 +114,10 @@ impl Table {
 
     /// The bytes this table holds itself, without what its keys and values point to.
     pub(crate) fn bytes(&self) -> usize {
-        size_of::<Table>()
+        crate::sizes::TABLE
             + self.array.bytes()
             + self.entry_bytes()
-            + self.slots.capacity() * size_of::<usize>()
+            + self.slots.capacity() * crate::sizes::POINTER
     }
 
     #[cfg(all(

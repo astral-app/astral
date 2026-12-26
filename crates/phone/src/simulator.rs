@@ -31,6 +31,7 @@ use serde_json::{Map, Value, json};
 use crate::bridge::Ask;
 use crate::choices::{self, CHOICE, COMMUNITY, Outcome, Question, SHORT_CHOICE};
 use crate::controls::{self, Controls, first_text};
+use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
@@ -3796,6 +3797,10 @@ impl Simulator {
         self.stale = true;
     }
 
+    pub fn install_apps(&self, apps: Vec<App>) {
+        self.phone.bridge().install_apps(apps);
+    }
+
     pub fn lift_rate_limits(&mut self) {
         self.server.unhurried = true;
     }
@@ -3925,6 +3930,11 @@ impl Simulator {
                     }
                 }
                 "open" => self.follow_link(effect),
+                "refresh" => self.stale = true,
+                "restartGateway" => {
+                    self.server.restart();
+                    self.sync();
+                }
                 _ => self.effects.push(effect),
             }
         }

@@ -8,11 +8,12 @@ use astral_core::support::base64::encode_base64;
 use astral_core::support::executor;
 use serde_json::{Value, json};
 
-use crate::device::Device;
+use crate::device::{App, Device};
 use crate::theme::{DARK, LIGHT};
 
 const PHOTO_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 const ICONS: [&str; 2] = ["AstralIcon", "AstralMidnightIcon"];
+const NO_INTENTS: &str = "[]";
 const ON_DEVICE_AI: &str = "on-device AI";
 const SPEECH_RECOGNITION: &str = "speech recognition";
 const NOT_ON_A_SIMULATED_PHONE: &str = "unavailable";
@@ -192,6 +193,37 @@ impl PhoneBridge {
         Reply::Done
     }
 
+    fn open(&self, url: &str) -> Reply {
+        let (app, can_open) = {
+            let state = self.state();
+            (
+                state.device.app_for(url).map(|app| app.name.clone()),
+                state.device.can_open(url),
+            )
+        };
+
+        self.performed(json!({ "kind": "open", "url": url, "app": app, "missing": !can_open }))
+    }
+
+    fn open_first(&self, urls: &[String]) -> Reply {
+        let chosen = {
+            let state = self.state();
+            urls.iter()
+                .find(|url| state.device.can_open(url))
+                .or(urls.last())
+                .cloned()
+        };
+
+        match chosen {
+            Some(url) => self.open(&url),
+            None => Reply::Flag(false),
+        }
+    }
+
+    pub fn install_apps(&self, apps: Vec<App>) {
+        self.state().device.apps = apps;
+    }
+
     fn write_clipboard(&self, value: &str) -> Reply {
         self.state().clipboard = Some(value.to_owned());
         self.performed(json!({ "kind": "clipboard", "text": value }))
@@ -284,11 +316,12 @@ impl PhoneBridge {
             Request::WriteClipboardImage { data, mime } => self.performed(
                 json!({ "kind": "clipboardImage", "mime": mime, "data": encode_base64(data) }),
             ),
-            Request::OpenUrl { url } => self.performed(json!({ "kind": "open", "url": url })),
-            Request::OpenFirstUrl { urls } => {
-                self.performed(json!({ "kind": "open", "url": urls.first() }))
+            Request::OpenUrl { url } => self.open(url),
+            Request::OpenFirstUrl { urls } => self.open_first(urls),
+            Request::CanOpenUrl { url } => {
+                let state = self.state();
+                Reply::Flag(!state.device.android && state.device.can_open(url))
             }
-            Request::CanOpenUrl { .. } => Reply::Flag(false),
             Request::Notify { delay_ms, notice } => self.performed(json!({
                 "kind": "notification",
                 "delay": delay_ms,
@@ -389,8 +422,9 @@ impl PhoneBridge {
                 "kind": "share", "text": astral_core::app::export_backup(), "name": "astral-backup.toml",
             })),
             Request::SaveFile { name, contents } => {
+                let text = str::from_utf8(contents).unwrap_or(name);
                 self.performed(json!({
-                    "kind": "share", "text": str::from_utf8(contents).unwrap_or(name), "name": name,
+                    "kind": "share", "text": text, "name": name, "data": encode_base64(contents),
                 }))
             }
             Request::ImportBackup => {
@@ -519,13 +553,28 @@ impl PhoneBridge {
                 }),
             ),
             Request::PinShortcut { .. } => Reply::Flag(false),
-            Request::SetIntents { .. } | Request::FileSavedMedia { .. } => Reply::Flag(true),
-            Request::RefreshEmoji
-            | Request::RefreshDecorations
-            | Request::RefreshSettings
-            | Request::RestartGatewaySession
-            | Request::FetchPickedMedia { .. }
-            | Request::FindPickedVideo { .. } => Reply::Done,
+            Request::SetIntents { intents } => {
+                if intents != NO_INTENTS {
+                    self.effect(json!({ "kind": "unsimulated", "name": "Siri shortcuts" }));
+                }
+
+                Reply::Flag(true)
+            }
+            Request::FileSavedMedia { album, .. } => self.performed(json!({
+                "kind": "simulated", "line": format!("Added what was saved to the album {album}"),
+            })),
+            Request::RefreshEmoji | Request::RefreshDecorations | Request::RefreshSettings => {
+                self.effect(json!({ "kind": "refresh" }));
+                Reply::Done
+            }
+            Request::RestartGatewaySession => {
+                self.effect(json!({ "kind": "restartGateway" }));
+                Reply::Done
+            }
+            Request::FetchPickedMedia { .. } | Request::FindPickedVideo { .. } => {
+                self.effect(json!({ "kind": "unsimulated", "name": "the photo library" }));
+                Reply::Done
+            }
             Request::OpenSheet { sheet, spec } => self.open_sheet(sheet, spec),
             Request::UpdateSheet { sheet, spec } => self.update_sheet(sheet, spec),
             Request::CloseSheet { sheet } => self.close_sheet(sheet),

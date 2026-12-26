@@ -1,9 +1,21 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use serde::{Deserialize, Serialize};
+
 use crate::parity::{Accepted, Controls};
 
 pub type Scores = BTreeMap<String, BTreeMap<String, f64>>;
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct Walked {
+    #[serde(default)]
+    pub shows: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsimulated: Vec<String>,
+    #[serde(default)]
+    pub errors: BTreeMap<String, usize>,
+}
+
 pub type Pending = BTreeMap<String, Vec<String>>;
 
 const HEAD: &str = "---
@@ -18,7 +30,7 @@ The studio's phone plays the same scenarios as a real one, and `astral parity` c
 
 const PLUGINS_INTRO: &str = "## Plugins
 
-Every plugin runs on astral's real core while the phone opens each of its screens. A plugin works when it keeps running and logs no error.
+Every plugin runs on astral's real core while the phone opens each of its screens. **Runs** means that it keeps running and logs no error. **Seen on screen** means that it also made or changed something there with its default settings; many plugins only do so after a press, a setting or an event. **Not simulated** names what a plugin calls that the studio's phone can't do, so that part needs a real phone.
 
 ";
 
@@ -51,8 +63,17 @@ fn cell(text: &str) -> String {
     text.replace('|', "\\|")
 }
 
-fn table(page: &mut String, head: [&str; 3], rows: &[[String; 3]]) {
-    let _ = write!(page, "| {} |\n| --- | --- | --- |\n", head.join(" | "));
+fn table<const COLUMNS: usize>(
+    page: &mut String,
+    head: [&str; COLUMNS],
+    rows: &[[String; COLUMNS]],
+) {
+    let _ = write!(
+        page,
+        "| {} |\n|{}\n",
+        head.join(" | "),
+        " --- |".repeat(COLUMNS)
+    );
 
     for row in rows {
         let _ = writeln!(
@@ -117,7 +138,7 @@ fn sentence_start(text: &str) -> String {
 
 fn verdict(errors: Option<&usize>) -> String {
     match errors {
-        Some(0) => "Works".into(),
+        Some(0) => "Runs".into(),
         Some(1) => "1 error".into(),
         Some(count) => format!("{count} errors"),
         None => "Not checked".into(),
@@ -126,7 +147,7 @@ fn verdict(errors: Option<&usize>) -> String {
 
 pub fn page(
     scores: &Scores,
-    plugins: &BTreeMap<String, BTreeMap<String, usize>>,
+    plugins: &BTreeMap<String, Walked>,
     names: &BTreeMap<String, String>,
     accepted: &Accepted,
     controls: &Controls,
@@ -148,19 +169,40 @@ pub fn page(
     page.push_str("## Scores\n\n");
     table(&mut page, ["Scenario", "Compared", "Same"], &areas);
 
-    let mut rows: Vec<[String; 3]> = plugins
+    let mut rows: Vec<[String; 5]> = plugins
         .iter()
-        .map(|(id, errors)| {
+        .map(|(id, walked)| {
             [
                 names.get(id).unwrap_or(id).clone(),
-                verdict(errors.get("iphone")),
-                verdict(errors.get("android")),
+                verdict(walked.errors.get("iphone")),
+                verdict(walked.errors.get("android")),
+                if walked.shows { "Yes" } else { "No" }.into(),
+                if walked.unsimulated.is_empty() {
+                    "None".into()
+                } else {
+                    walked
+                        .unsimulated
+                        .iter()
+                        .map(|call| format!("`{call}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                },
             ]
         })
         .collect();
     rows.sort_by_key(|row| row[0].to_lowercase());
     page.push_str(PLUGINS_INTRO);
-    table(&mut page, ["Plugin", "iPhone", "Android"], &rows);
+    table(
+        &mut page,
+        [
+            "Plugin",
+            "iPhone",
+            "Android",
+            "Seen on screen",
+            "Not simulated",
+        ],
+        &rows,
+    );
 
     let differences: Vec<[String; 3]> = accepted
         .difference
