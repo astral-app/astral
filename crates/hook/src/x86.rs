@@ -1,5 +1,6 @@
 use iced_x86::{
     BlockEncoder, BlockEncoderOptions, Decoder, DecoderOptions, FlowControl, InstructionBlock,
+    Register,
 };
 
 pub const PATCH_BYTES: usize = 14;
@@ -38,6 +39,11 @@ pub fn relocate(code: &[u8], from: u64, to: u64) -> Result<Relocated, String> {
 
         if instruction.is_invalid() {
             return Err(format!("invalid instruction at {:#x}", instruction.ip()));
+        }
+
+        // No compiler addresses memory from the lower half of the instruction pointer, and iced-x86 cannot move it.
+        if instruction.memory_base() == Register::EIP {
+            return Err(format!("unsupported address at {:#x}", instruction.ip()));
         }
 
         overwritten += instruction.len();

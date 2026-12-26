@@ -46,3 +46,12 @@ fn patch_jumps_to_the_replacement_and_pads_with_breakpoints() {
     );
     assert_eq!(&bytes[PATCH_BYTES..], &[0xcc, 0xcc]);
 }
+
+#[test]
+fn an_address_from_the_lower_instruction_pointer_is_refused() {
+    let enqueue = [0x67, 0xf3, 0x0f, 0x38, 0xf8, 0x15, 0x00, 0x02, 0xaa, 0xaa];
+    let mut code = enqueue.to_vec();
+    code.extend([0x90; 16]);
+
+    assert!(relocate(&code, 0x1000, 0x2000).is_err());
+}
