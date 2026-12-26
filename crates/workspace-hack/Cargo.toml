@@ -60,10 +60,10 @@ num-bigint = { version = "0.5" }
 num-traits = { version = "0.2", features = ["i128"] }
 once_cell = { version = "1" }
 oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
-oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", default-features = false, features = ["bitset", "fixed_size", "pool", "serialize"] }
-oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
-oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["serialize"] }
-oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["schemars", "serialize"] }
+oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", default-features = false, features = ["bitset", "fixed_size", "pool", "serialize"] }
+oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
+oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", features = ["serialize"] }
+oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", features = ["schemars", "serialize"] }
 phf = { version = "0.14", features = ["macros"] }
 phf_shared = { version = "0.14", features = ["ptrhash"] }
 pkcs8 = { version = "0.11", default-features = false, features = ["pem", "std"] }
@@ -132,10 +132,10 @@ litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 memchr = { version = "2" }
 once_cell = { version = "1" }
 oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
-oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", default-features = false, features = ["bitset", "fixed_size", "pool", "serialize"] }
-oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
-oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["serialize"] }
-oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["schemars", "serialize"] }
+oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", default-features = false, features = ["bitset", "fixed_size", "pool", "serialize"] }
+oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
+oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", features = ["serialize"] }
+oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", features = ["schemars", "serialize"] }
 phf = { version = "0.14", features = ["macros"] }
 phf_shared = { version = "0.14", features = ["ptrhash"] }
 potential_utf = { version = "0.1", default-features = false, features = ["alloc", "zerovec"] }

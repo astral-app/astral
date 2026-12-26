@@ -5157,7 +5157,7 @@ version = "0.0.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31355068b867702f0f8bc5c376fd54fc40daa8ea0cd4b349eb400ba274837e18"
 dependencies = [
- "oxc_allocator 0.163.0",
+ "oxc_allocator",
 ]
 
 [[package]]
@@ -5167,7 +5167,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9b42f64f3b615c2b73509d77ba8df5a17358356cf9621670761e26da65d41be"
 dependencies = [
  "memchr",
- "oxc_allocator 0.163.0",
+ "oxc_allocator",
  "thiserror",
 ]
 
@@ -5179,7 +5179,7 @@ checksum = "916a71f1410e4dcee493107de83bceb6dc97c137e412860fadd9ecd328a408f4"
 dependencies = [
  "cow-utils",
  "memchr",
- "oxc_allocator 0.163.0",
+ "oxc_allocator",
 ]
 
 [[package]]
@@ -5189,7 +5189,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "84191e2da7e74a74f216bd26aa99d927169021c373462774cf22954198dd47b3"
 dependencies = [
  "memchr",
- "oxc_allocator 0.163.0",
+ "oxc_allocator",
 ]
 
 [[package]]
@@ -5218,23 +5218,7 @@ version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bc01004cb7510c55ca63cacff6222877f1a9e57af40f2bf08a1b125f887504ee"
 dependencies = [
- "oxc_allocator 0.163.0",
-]
-
-[[package]]
-name = "oxc_allocator"
-version = "0.163.0"
-source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.98.0#0c45df6e8cde88bdeaef432ace6b00620420135a"
-dependencies = [
- "allocator-api2",
- "hashbrown 0.17.2",
- "libc",
- "oxc_ast_macros 0.163.0",
- "oxc_data_structures 0.163.0",
- "oxc_estree 0.163.0",
- "rustc-hash 2.1.4",
- "serde",
- "windows-sys 0.101.0",
+ "oxc_allocator",
 ]
 
 [[package]]
@@ -5245,9 +5229,9 @@ dependencies = [
  "allocator-api2",
  "hashbrown 0.17.2",
  "libc",
- "oxc_ast_macros 0.164.0",
- "oxc_data_structures 0.164.0",
- "oxc_estree 0.164.0",
+ "oxc_ast_macros",
+ "oxc_data_structures",
+ "oxc_estree",
  "rustc-hash 2.1.4",
  "serde",
  "windows-sys 0.101.0",
@@ -5259,26 +5243,15 @@ version = "0.164.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 dependencies = [
  "bitflags 2.13.2",
- "oxc_allocator 0.164.0",
- "oxc_ast_macros 0.164.0",
- "oxc_data_structures 0.164.0",
+ "oxc_allocator",
+ "oxc_ast_macros",
+ "oxc_data_structures",
  "oxc_diagnostics",
- "oxc_estree 0.164.0",
+ "oxc_estree",
  "oxc_regular_expression",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
-]
-
-[[package]]
-name = "oxc_ast_macros"
-version = "0.163.0"
-source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.98.0#0c45df6e8cde88bdeaef432ace6b00620420135a"
-dependencies = [
- "phf",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]
@@ -5297,9 +5270,9 @@ name = "oxc_ast_visit"
 version = "0.164.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 dependencies = [
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_syntax",
 ]
 
@@ -5323,13 +5296,13 @@ source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae994
 dependencies = [
  "bitflags 2.13.2",
  "cow-utils",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
- "oxc_data_structures 0.164.0",
+ "oxc_data_structures",
  "oxc_ecmascript",
  "oxc_index",
  "oxc_semantic",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
  "rustc-hash 2.1.4",
@@ -5364,11 +5337,6 @@ dependencies = [
 
 [[package]]
 name = "oxc_data_structures"
-version = "0.163.0"
-source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.98.0#0c45df6e8cde88bdeaef432ace6b00620420135a"
-
-[[package]]
-name = "oxc_data_structures"
 version = "0.164.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 
@@ -5381,7 +5349,7 @@ dependencies = [
  "cow-utils",
  "itoa",
  "memchr",
- "oxc_span 0.164.0",
+ "oxc_span",
  "percent-encoding",
  "smallvec",
  "textwrap",
@@ -5398,25 +5366,15 @@ dependencies = [
  "memchr",
  "num-bigint 0.5.1",
  "num-traits",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
  "oxc_compat",
- "oxc_data_structures 0.164.0",
+ "oxc_data_structures",
  "oxc_regular_expression",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
- "zmij_ecma",
-]
-
-[[package]]
-name = "oxc_estree"
-version = "0.163.0"
-source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.98.0#0c45df6e8cde88bdeaef432ace6b00620420135a"
-dependencies = [
- "itoa",
- "oxc_data_structures 0.163.0",
  "zmij_ecma",
 ]
 
@@ -5426,7 +5384,7 @@ version = "0.164.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 dependencies = [
  "itoa",
- "oxc_data_structures 0.164.0",
+ "oxc_data_structures",
  "zmij_ecma",
 ]
 
@@ -5438,10 +5396,10 @@ dependencies = [
  "itoa",
  "oxc_ast",
  "oxc_ast_visit",
- "oxc_data_structures 0.164.0",
- "oxc_estree 0.164.0",
+ "oxc_data_structures",
+ "oxc_estree",
  "oxc_parser",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_syntax",
 ]
 
@@ -5456,14 +5414,14 @@ dependencies = [
  "markdown",
  "natord",
  "nodejs-built-in-modules",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_diagnostics",
  "oxc_formatter_core",
  "oxc_formatter_tests",
  "oxc_jsdoc",
  "oxc_parser",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
  "phf",
@@ -5479,10 +5437,10 @@ source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae994
 dependencies = [
  "cow-utils",
  "memchr",
- "oxc_allocator 0.164.0",
- "oxc_data_structures 0.164.0",
+ "oxc_allocator",
+ "oxc_data_structures",
  "oxc_diagnostics",
- "oxc_span 0.164.0",
+ "oxc_span",
  "rustc-hash 2.1.4",
  "unicode-width",
 ]
@@ -5494,11 +5452,11 @@ source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae994
 dependencies = [
  "cow-utils",
  "oxc-css-parser",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_diagnostics",
  "oxc_formatter_core",
  "oxc_formatter_tests",
- "oxc_span 0.164.0",
+ "oxc_span",
  "phf",
  "smallvec",
 ]
@@ -5511,11 +5469,11 @@ dependencies = [
  "cow-utils",
  "memchr",
  "oxc-graphql-parser",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_diagnostics",
  "oxc_formatter_core",
  "oxc_formatter_tests",
- "oxc_span 0.164.0",
+ "oxc_span",
 ]
 
 [[package]]
@@ -5526,11 +5484,11 @@ dependencies = [
  "cow-utils",
  "memchr",
  "oxc-htmlish-parser",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_diagnostics",
  "oxc_formatter_core",
  "oxc_formatter_tests",
- "oxc_span 0.164.0",
+ "oxc_span",
  "zmij_ecma",
 ]
 
@@ -5539,13 +5497,13 @@ name = "oxc_formatter_json"
 version = "0.84.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 dependencies = [
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_diagnostics",
  "oxc_formatter_core",
  "oxc_formatter_tests",
  "oxc_parser",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
  "zmij_ecma",
@@ -5559,11 +5517,11 @@ dependencies = [
  "cow-utils",
  "memchr",
  "oxc-markdown-parser",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_diagnostics",
  "oxc_formatter_core",
  "oxc_formatter_tests",
- "oxc_span 0.164.0",
+ "oxc_span",
 ]
 
 [[package]]
@@ -5582,11 +5540,11 @@ version = "0.84.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 dependencies = [
  "oxc-toml",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_diagnostics",
  "oxc_formatter_core",
  "oxc_formatter_tests",
- "oxc_span 0.164.0",
+ "oxc_span",
 ]
 
 [[package]]
@@ -5596,11 +5554,11 @@ source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae994
 dependencies = [
  "cow-utils",
  "oxc-yaml-parser",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_diagnostics",
  "oxc_formatter_core",
  "oxc_formatter_tests",
- "oxc_span 0.164.0",
+ "oxc_span",
 ]
 
 [[package]]
@@ -5619,7 +5577,7 @@ version = "0.164.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 dependencies = [
  "oxc_ast",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_syntax",
  "rustc-hash 2.1.4",
 ]
@@ -5661,13 +5619,13 @@ dependencies = [
  "memchr",
  "nodejs-built-in-modules",
  "oxc-schemars",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
  "oxc_cfg",
  "oxc_codegen",
  "oxc_config",
- "oxc_data_structures 0.164.0",
+ "oxc_data_structures",
  "oxc_diagnostics",
  "oxc_ecmascript",
  "oxc_estree_tokens",
@@ -5678,7 +5636,7 @@ dependencies = [
  "oxc_regular_expression",
  "oxc_resolver",
  "oxc_semantic",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
  "papaya",
@@ -5715,13 +5673,13 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
- "oxc_data_structures 0.164.0",
+ "oxc_data_structures",
  "oxc_diagnostics",
  "oxc_parser",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_syntax",
 ]
 
@@ -5735,14 +5693,14 @@ dependencies = [
  "memchr",
  "num-bigint 0.5.1",
  "num-traits",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
- "oxc_data_structures 0.164.0",
+ "oxc_data_structures",
  "oxc_diagnostics",
  "oxc_ecmascript",
  "oxc_regular_expression",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
  "rustc-hash 2.1.4",
@@ -5759,14 +5717,14 @@ dependencies = [
  "indexmap",
  "lazy-regex",
  "memchr",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
  "oxc_diagnostics",
  "oxc_ecmascript",
  "oxc_index",
  "oxc_semantic",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
  "rustc-hash 2.1.4",
@@ -5779,11 +5737,11 @@ version = "0.164.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 dependencies = [
  "bitflags 2.13.2",
- "oxc_allocator 0.164.0",
- "oxc_ast_macros 0.164.0",
- "oxc_data_structures 0.164.0",
+ "oxc_allocator",
+ "oxc_ast_macros",
+ "oxc_data_structures",
  "oxc_diagnostics",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "phf",
  "rustc-hash 2.1.4",
@@ -5835,17 +5793,17 @@ source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae994
 dependencies = [
  "itertools 0.16.0",
  "memchr",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
- "oxc_ast_macros 0.164.0",
+ "oxc_ast_macros",
  "oxc_ast_visit",
  "oxc_cfg",
- "oxc_data_structures 0.164.0",
+ "oxc_data_structures",
  "oxc_diagnostics",
  "oxc_ecmascript",
  "oxc_index",
  "oxc_jsdoc",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "oxc_syntax",
  "rustc-hash 2.1.4",
@@ -5855,25 +5813,13 @@ dependencies = [
 
 [[package]]
 name = "oxc_span"
-version = "0.163.0"
-source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.98.0#0c45df6e8cde88bdeaef432ace6b00620420135a"
-dependencies = [
- "oxc-schemars",
- "oxc_allocator 0.163.0",
- "oxc_ast_macros 0.163.0",
- "oxc_estree 0.163.0",
- "serde",
-]
-
-[[package]]
-name = "oxc_span"
 version = "0.164.0"
 source = "git+https://github.com/oxc-project/oxc?tag=oxlint_v1.99.0#e1be2edae9940eec6a257c6ba3b77bc958c16376"
 dependencies = [
  "oxc-schemars",
- "oxc_allocator 0.164.0",
- "oxc_ast_macros 0.164.0",
- "oxc_estree 0.164.0",
+ "oxc_allocator",
+ "oxc_ast_macros",
+ "oxc_estree",
  "serde",
 ]
 
@@ -5886,9 +5832,9 @@ dependencies = [
  "hashbrown 0.17.2",
  "memchr",
  "oxc-schemars",
- "oxc_allocator 0.164.0",
- "oxc_estree 0.164.0",
- "oxc_span 0.164.0",
+ "oxc_allocator",
+ "oxc_estree",
+ "oxc_span",
  "serde",
 ]
 
@@ -5900,11 +5846,11 @@ dependencies = [
  "bitflags 2.13.2",
  "cow-utils",
  "nonmax",
- "oxc_allocator 0.164.0",
- "oxc_ast_macros 0.164.0",
- "oxc_estree 0.164.0",
+ "oxc_allocator",
+ "oxc_ast_macros",
+ "oxc_estree",
  "oxc_index",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "phf",
  "serde",
@@ -5925,7 +5871,7 @@ dependencies = [
  "json-strip-comments",
  "napi-build",
  "oxc-schemars",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_config",
  "oxc_diagnostics",
  "oxc_formatter",
@@ -5962,7 +5908,7 @@ dependencies = [
  "ignore",
  "napi-build",
  "oxc-schemars",
- "oxc_allocator 0.164.0",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
  "oxc_config",
@@ -5973,7 +5919,7 @@ dependencies = [
  "oxc_napi",
  "oxc_parser",
  "oxc_semantic",
- "oxc_span 0.164.0",
+ "oxc_span",
  "oxc_str",
  "rayon",
  "rustc-hash 2.1.4",
@@ -9508,10 +9454,10 @@ dependencies = [
  "objc2-core-foundation",
  "once_cell",
  "oxc-schemars",
- "oxc_allocator 0.163.0",
- "oxc_data_structures 0.163.0",
- "oxc_estree 0.163.0",
- "oxc_span 0.163.0",
+ "oxc_allocator",
+ "oxc_data_structures",
+ "oxc_estree",
+ "oxc_span",
  "phf",
  "phf_shared",
  "pkcs8",
