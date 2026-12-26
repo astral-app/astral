@@ -2,12 +2,12 @@ use std::process::ExitCode;
 
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, attestation, avd, bump, check, ci_run, compat,
-    create, dependabot, dev, device, dictionary, discord_assets, discord_build, discord_strings,
-    doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package, ios_sdk, ipa,
-    ipa_patches, ipa_recipe, issues, lint, lsp, mcp, og, palette, parity, phoenix_layout,
-    phone_bench, previous_versions, proto_fixture, readme, release, release_notes, release_upload,
-    render, repo, sbom, sideload, site_wasm, stage, stand_in, studio_phone, test, third_party,
-    toml_get, toolchain, vphone, watch, website, wire_diff, wire_words, worker,
+    crash_test, create, dependabot, dev, device, dictionary, discord_assets, discord_build,
+    discord_strings, doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package,
+    ios_sdk, ipa, ipa_patches, ipa_recipe, issues, lint, lsp, mcp, og, palette, parity,
+    phoenix_layout, phone_bench, previous_versions, proto_fixture, readme, release, release_notes,
+    release_upload, render, repo, sbom, sideload, site_wasm, stage, stand_in, studio_phone, test,
+    third_party, toml_get, toolchain, vphone, watch, website, wire_diff, wire_words, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -138,6 +138,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "e2e",
         "e2e [--device vphone|avd|studio] [--output <dir>] <scenario.toml>... | e2e [--seconds 60] record <scenario.toml>",
         e2e::run,
+    ),
+    (
+        "crash",
+        "crash <issue number|report.md> [--trials 400] [--old] [--write] | crash check (finds steps that fail like an addon's crash report, and keeps them as a test)",
+        crash_test::run,
     ),
     (
         "parity",

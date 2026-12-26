@@ -764,6 +764,8 @@ An error in a timer, a request's callback or a paused task ends with the lines t
 
 When errors stop a plugin, its crash report and the developer log also list the functions that were running, innermost first, with the line and the name and type of each local variable. Values are never included. A plugin that ran out of memory also gets its largest tables, where a key that isn't written in the plugin's code shows as `[*]`, and one that went over its instruction budget gets the line that ran most often.
 
+`cargo astral crash <issue>` reads an addon's crash report and tries up to 400 made-up events, settings and presses on the simulated phone, with the report's language, platform and turned-off permission, until the addon fails the same way. `--old` uses the addon as it was at the report's commit, and `--write` keeps the steps in the addon's `tests/crashes`, which `cargo astral crash check` replays every night. It uses no data from the person who sent the report. A crash that needs a server's real answer, or that astral itself caused, usually isn't found.
+
 ```lua
 astral.async(fn()
 	local response = astral.await(astral.discord.request, { path = "/users/@me" })

@@ -1,4 +1,5 @@
 pub mod author;
+pub mod crash_test;
 pub mod create;
 pub mod dependabot;
 pub mod discord_assets;

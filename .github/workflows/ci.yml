@@ -602,6 +602,10 @@ jobs:
         if: matrix.shard == 'parity' && github.event_name == 'schedule'
         run: astral parity leftovers
 
+      - name: Check that reported crashes stay fixed
+        if: matrix.shard == 'parity' && github.event_name == 'schedule'
+        run: astral crash check
+
       - name: Work through the studio's lessons
         if: matrix.shard == 'parity'
         run: astral studio lessons
