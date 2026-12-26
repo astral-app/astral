@@ -68,7 +68,7 @@ jobs:
 
       - name: Look for the Rust test build that hosted runners start from
         id: warm
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           KEY: mbx-tests-${{ steps.deps.outputs.digest }}-rust-build
@@ -823,6 +823,9 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     timeout-minutes: 60
+    outputs:
+      mutated: ${{ steps.mutate.outputs.mutated }}
+      missed: ${{ steps.mutate.outputs.missed }}
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -857,6 +860,7 @@ jobs:
           tool: cargo-mutants,cargo-nextest
 
       - name: Mutate only the lines this pull request changes
+        id: mutate
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |-
@@ -874,7 +878,45 @@ jobs:
             cat mutants.out/missed.txt 2>/dev/null || echo "none"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          case "$mutation_status" in 0|2) echo "mutated=true" >> "$GITHUB_OUTPUT" ;; esac
+          {
+            echo "missed<<END_OF_MUTANTS"
+            head -n 30 mutants.out/missed.txt 2>/dev/null || true
+            echo "END_OF_MUTANTS"
+          } >> "$GITHUB_OUTPUT"
           case "$mutation_status" in 0|2|3) exit 0 ;; *) exit "$mutation_status" ;; esac
+
+  mutants-comment:
+    name: List the changed lines no test noticed
+    needs: mutants
+    if: ${{ !cancelled() && needs.mutants.outputs.mutated == 'true' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Write or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MARKER: "<!-- astral-mutants -->"
+          MISSED: ${{ needs.mutants.outputs.missed }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          known=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | head -n 1)
+          if [ -z "$MISSED" ]; then
+            if [ -n "$known" ]; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$known"
+            fi
+            exit 0
+          fi
+          body=$(printf '%s\nThe tests still pass with these changes to the lines this pull request touches:\n\n```\n%s\n```\n' "$MARKER" "$MISSED")
+          if [ -n "$known" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$known" -f body="$body" --silent
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" --silent
+          fi
 
   result:
     name: CI result

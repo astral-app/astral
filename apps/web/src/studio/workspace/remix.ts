@@ -34,7 +34,7 @@ async function catalogFiles(base: string, names: string[]): Promise<AddonFile[]>
  */
 export async function loadRemix(id: string): Promise<AddonContent | undefined> {
 	const { remixes } = await import('virtual:astral-addons/remix');
-	const remix = (await remixes[id]?.())?.remix;
+	const remix = Object.hasOwn(remixes, id) ? (await remixes[id]?.())?.remix : undefined;
 
 	if (!remix) {
 		return undefined;

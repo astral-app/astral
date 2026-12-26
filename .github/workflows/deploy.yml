@@ -73,21 +73,6 @@ jobs:
             echo "Using the simulator an earlier update built" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - uses: $/.github/actions/deps
-        id: deps
-        if: steps.inputs.outputs.built != 'true'
-
-      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
-        if: steps.inputs.outputs.built != 'true'
-        with:
-          version: "2.5.1"
-          backend: github
-          cache-key: mbx-website-${{ steps.deps.outputs.digest }}
-          restore-keys: |
-            mbx-website-${{ steps.deps.outputs.toolchain }}-
-          github-cache-mode: objects
-          incremental: "false"
-
       - name: Build
         if: steps.inputs.outputs.built != 'true'
         env:

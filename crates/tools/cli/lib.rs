@@ -30,6 +30,7 @@ pub mod plugin_walk;
 pub mod proto_fixture;
 pub mod render;
 pub mod site_wasm;
+pub mod step_times;
 pub mod studio_frames;
 pub mod studio_hand;
 pub mod studio_ink;

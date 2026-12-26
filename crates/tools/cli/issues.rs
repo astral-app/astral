@@ -282,16 +282,16 @@ fn forms(check: bool) -> Result<(), String> {
         .map_err(|error| format!("Failed to write {}: {error}", path.display()))
 }
 
-struct GitHub {
+pub struct GitHub {
     api: String,
     repository: String,
     token: String,
 }
 
 impl GitHub {
-    fn from_environment() -> Result<GitHub, String> {
+    pub fn from_environment() -> Result<GitHub, String> {
         let variable =
-            |name: &str| std::env::var(name).map_err(|_| format!("{name} is not set; {USAGE}"));
+            |name: &str| std::env::var(name).map_err(|_| format!("{name} is not set"));
 
         Ok(GitHub {
             api: std::env::var("GITHUB_API_URL")
@@ -301,7 +301,7 @@ impl GitHub {
         })
     }
 
-    fn send(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+    pub fn send(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
         let request = ureq::http::Request::builder()
             .method(method)
             .uri(format!("{}/repos/{}/{path}", self.api, self.repository))
@@ -320,7 +320,7 @@ impl GitHub {
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
-    fn get(&self, path: &str) -> Result<Value, String> {
+    pub fn get(&self, path: &str) -> Result<Value, String> {
         self.send("GET", path, None)
     }
 
@@ -363,7 +363,7 @@ impl GitHub {
             .map(drop)
     }
 
-    fn set_state(&self, number: u64, state: &str, reason: &str) -> Result<(), String> {
+    pub fn set_state(&self, number: u64, state: &str, reason: &str) -> Result<(), String> {
         self.send(
             "PATCH",
             &format!("issues/{number}"),
@@ -494,7 +494,7 @@ pub fn stale_after(updated_at: &str, now: i64) -> bool {
     parse_timestamp(updated_at).is_some_and(|updated| now - updated > STALE_DAYS * 86_400)
 }
 
-fn parse_timestamp(text: &str) -> Option<i64> {
+pub fn parse_timestamp(text: &str) -> Option<i64> {
     let digits: Vec<i64> = text
         .split(|character: char| !character.is_ascii_digit())
         .filter(|part| !part.is_empty())

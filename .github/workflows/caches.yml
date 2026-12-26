@@ -21,6 +21,9 @@ jobs:
       pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      rust-build: ${{ steps.check.outputs.rust-build }}
+      image: ${{ steps.images.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -28,6 +31,9 @@ jobs:
 
       - uses: ./.github/actions/deps
         id: deps
+
+      - uses: ./.github/actions/ci-images
+        id: images
 
       - name: Delete the caches of closed pull requests and outdated copies on main
         run: |
@@ -53,18 +59,44 @@ jobs:
           echo "Freed $((freed / 1000000)) MB in $(wc -l < "$RUNNER_TEMP/old.tsv") caches" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Check that main keeps every cache pull requests start from
+        id: check
         env:
+          DIGEST: ${{ steps.deps.outputs.digest }}
           TOOLCHAIN: ${{ steps.deps.outputs.toolchain }}
         run: |
           set -euo pipefail
           keys=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&ref=refs/heads/main" --jq '.actions_caches[].key')
           missing=""
-          for expected in "cli-$TOOLCHAIN-.*" "website-$TOOLCHAIN-.*" "android-$TOOLCHAIN-.*" "ios-$TOOLCHAIN-.*" "tests-$TOOLCHAIN-.*-rust-lint" "tests-$TOOLCHAIN-.*-rust-build"; do
+          for expected in "cli-$TOOLCHAIN-.*" "android-$TOOLCHAIN-.*" "ios-$TOOLCHAIN-.*" "tests-$TOOLCHAIN-.*-rust-lint"; do
             if ! grep -qE "^mbx-$expected$" <<< "$keys"; then
               missing="$missing mbx-$expected"
             fi
           done
           if [ -n "$missing" ]; then
             echo "::error::Main has no cache for$missing"
-            exit 1
+            failed=1
           fi
+          if ! grep -qx "mbx-tests-$DIGEST-rust-build" <<< "$keys"; then
+            echo "rust-build=missing" >> "$GITHUB_OUTPUT"
+          fi
+          exit "${failed:-0}"
+
+      - name: Have a run that may store caches build the Rust tests
+        if: ${{ !cancelled() && github.event_name == 'schedule' && steps.check.outputs.rust-build == 'missing' }}
+        run: gh workflow run caches.yml --ref main
+
+  rust-build:
+    name: Rust tests
+    needs: tidy
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.tidy.outputs.rust-build == 'missing' }}
+    uses: ./.github/workflows/rust-tests-build.yml
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    with:
+      runner: '["ubuntu-latest"]'
+      image: ${{ needs.tidy.outputs.image }}
+    secrets:
+      MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+      MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}

@@ -91,6 +91,7 @@ mod screen_text;
 mod settings_schema;
 mod signing;
 mod sigstore_sign;
+mod step_times;
 mod studio;
 mod studio_frames;
 mod studio_lessons;

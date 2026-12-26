@@ -13,23 +13,40 @@ const TEXTS = 'discord-strings';
 const COMPRESSED = /\.(?:bin|lua|pack|toml|wasm)$/;
 const compress = promisify(brotliCompress);
 
+const running = new Map<string, Promise<void>>();
+
+async function write(path: string, source: Uint8Array) {
+	const compressed = await compress(source, {
+		params: {
+			[constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+			[constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS,
+			[constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+		},
+	});
+
+	mkdirSync(CACHE, { recursive: true });
+	writeFileSync(path, compressed);
+}
+
 async function brotli(source: Uint8Array): Promise<string> {
 	const name = `${createHash('sha256').update(source).digest('hex')}.br`;
 	const path = join(CACHE, name);
 
-	if (!existsSync(path)) {
-		const compressed = await compress(source, {
-			params: {
-				[constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
-				[constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS,
-				[constants.BROTLI_PARAM_SIZE_HINT]: source.length,
-			},
-		});
-
-		writeFileSync(path, compressed);
+	if (!running.has(name) && !existsSync(path)) {
+		running.set(name, write(path, source));
 	}
 
+	await running.get(name);
+
 	return name;
+}
+
+/**
+ * Starts compressing a file on another thread, so the site finds it done once the rest is built.
+ * @param path The file.
+ */
+export function compressAhead(path: string) {
+	brotli(readFileSync(path)).catch(() => undefined);
 }
 
 /**

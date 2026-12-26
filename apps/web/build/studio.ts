@@ -1,5 +1,6 @@
 import type { Plugin } from 'vite';
 
+import { compressAhead } from './precompress.ts';
 import { studioOutput } from './studio-output.ts';
 
 /**
@@ -9,8 +10,13 @@ import { studioOutput } from './studio-output.ts';
 export function astralStudio(): Plugin {
 	return {
 		name: 'astral-studio',
-		config() {
-			studioOutput('preview.wasm', 'studio', 'build', '--preview');
+		config(_config, { command }) {
+			const engine = studioOutput('preview.wasm', 'studio', 'build', '--preview');
+
+			if (command === 'build') {
+				compressAhead(engine);
+			}
+
 			studioOutput('projects.wasm', 'site-wasm', 'projects');
 			studioOutput('app-check.wasm', 'site-wasm', 'app-check');
 			studioOutput('painter_bg.wasm', 'studio', 'build', '--painter');

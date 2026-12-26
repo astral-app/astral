@@ -97,7 +97,7 @@ jobs:
           HOMELAB: '["self-hosted","Linux","X64","astral-ci"]'
           JOB_NAME: ${{ inputs.job-name || github.job }}
           SERVICE: https://api.astral.llc
-          USABLE: ${{ !inputs.force-hosted && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+          USABLE: ${{ !inputs.force-hosted && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) }}
           UNLESS: ${{ inputs.unless-artifact }}
           WAIT_SECONDS: ${{ inputs.wait-seconds || 0 }}
         run: |

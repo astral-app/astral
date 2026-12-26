@@ -49,6 +49,13 @@ jobs:
           else
             commit="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
           fi
+          if [ -n "$commit" ]; then
+            place="$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...main" --jq .status)"
+            if [ "$place" != ahead ] && [ "$place" != identical ]; then
+              echo "::error::$commit is not on main"
+              exit 1
+            fi
+          fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

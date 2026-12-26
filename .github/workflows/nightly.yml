@@ -406,18 +406,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/deps
-        id: deps
-
-      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
-        with:
-          version: "2.5.1"
-          cache-key: mbx-website-${{ steps.deps.outputs.digest }}
-          restore-keys: |
-            mbx-website-${{ steps.deps.outputs.toolchain }}-
-          github-cache-mode: objects
-          incremental: "false"
-
       - uses: ./.github/actions/astral-cli
         with:
           token: ${{ github.token }}
