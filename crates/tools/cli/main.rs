@@ -157,7 +157,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "format",
-        "format [--shorter] [<addon folder or Lua file>...] (space, wrap and indent these; --shorter also writes `rows[] = row`, `x is table` and `on ? a : b`; without any, format the repository)",
+        "format [--shorter] [<addon folder or Lua file>...] (space, wrap and indent these; --shorter only writes `rows[] = row`, `x is table` and `on ? a : b` where they mean the same; without any, format the repository)",
         lint::format,
     ),
     (

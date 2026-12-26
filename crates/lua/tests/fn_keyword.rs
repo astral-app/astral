@@ -130,3 +130,28 @@ fn a_template_reads_a_choice_in_its_braces() {
         Mode::Text
     ));
 }
+
+#[test]
+fn a_mistyped_type_name_is_an_error() {
+    let message = load_error("local fn f(data) if data is tabel then return end end");
+    assert!(message.contains("tabel"), "{message}");
+}
+
+#[test]
+fn asking_for_a_type_gives_what_type_gives() {
+    let mut lua = OwnedLua::new();
+    let source = b"local values = { 1, 1.5, 'a', true, false, {}, print, function() end, coroutine.create(print) }\n\
+        for index = 1, #values + 1 do\n\
+        local v = values[index]\n\
+        assert((v is number) == (type(v) == 'number') and (v is string) == (type(v) == 'string'))\n\
+        assert((v is table) == (type(v) == 'table') and (v is boolean) == (type(v) == 'boolean'))\n\
+        assert((v is nil) == (type(v) == 'nil') and (v is function) == (type(v) == 'function'))\n\
+        assert((v is userdata) == (type(v) == 'userdata'))\n\
+        end";
+    assert!(
+        lua.load(source, "=main.lua", Mode::Text),
+        "{:?}",
+        lua.text(-1)
+    );
+    assert!(lua.pcall(0, 0), "{:?}", lua.text(-1));
+}

@@ -55,6 +55,8 @@ end
 
 `a?.b.c` stops at a missing `a`: the rest of the chain is skipped and gives `nil`, with every call in it and the arguments of those calls. `?.` only looks at the value before it, so a missing `b` is still an error; write `a?.b?.c` when both can be missing. `a?[key]` and `a?:method()` work the same way, and parentheses end the chain. `row?.title = "New"` does nothing when `row` is missing, and doesn't work out the value either. What follows a `?` in a chain and assignments need API 0.26.0.
 
+`rows[] = row`, `data is table` and `on ? "On" : "Off"` are the short forms of `rows[#rows + 1] = row`, `type(data) == "table"` and `on and "On" or "Off"`. The editors offer them, and `astral format --shorter <addon folder>` writes them wherever the meaning stays the same: a condition only changes when the value after `and` can't be `false` or `nil`.
+
 `.Text` where a value starts is `astral.InsertNodeType.Text` without the name of its enum, as in `{ type = .Text, align = on ? .Center : .Start }` or `case .Reply then`. It works for every name that means the same in all of astral's enums; the three that don't (`.Reply`, `.Bold` and `.MessageCreate`) are an error that lists the full names, and an unknown name is an error with a suggestion. The compiler writes the value itself, so nothing is looked up while the addon runs. It needs API 0.34.0.
 
 `{ title=, body= }` is `{ title = title, body = body }`: a field that ends with its `=` takes the variable with its name. VS Code offers to write the fields of a table the short way, and the editors mark one that has no variable. It needs API 0.26.0.

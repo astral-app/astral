@@ -254,6 +254,7 @@ mod tests {
             "if type(x.y) == \"table\" and z then end",
             "if x.y is table and z then end",
         );
+        assert!(crate::keywords::long_keywords("return x is function").is_empty());
         becomes("return type(x) != 'string'", "return not (x is string)");
         becomes("return type(f(1)) ~= \"nil\"", "return not (f(1) is nil)");
         stays("return type(x) == \"thread\"");

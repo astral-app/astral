@@ -242,3 +242,15 @@ fn a_dot_where_a_value_starts_offers_choices() {
     lacks("f(.|)", &["Reply", "Bold", "BAN_MEMBERS"]);
     lacks("local row = {}\nrow.|", &["Text", "Center"]);
 }
+
+#[test]
+fn a_type_asked_for_in_plain_words_is_known_in_the_branch() {
+    has(
+        "local fn f(data)\n\tif data is string then\n\t\tdata:|",
+        &["upper", "gmatch"],
+    );
+    has(
+        "local fn f(data)\n\tif not (data is string) then return end\n\tdata:|",
+        &["upper"],
+    );
+}

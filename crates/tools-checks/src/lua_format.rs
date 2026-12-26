@@ -110,16 +110,12 @@ pub fn lay_out(paths: &[String]) -> Result<(), String> {
     rewrite(paths, format)
 }
 
-/// Writes code the short way wherever that still compiles, and lays out the files that changed.
+/// Writes code the short way wherever that still compiles, and leaves its layout alone.
 pub fn shorten(paths: &[String]) -> Result<(), String> {
     rewrite(paths, |source| {
         let short = shortened(source);
         let is_safe = short != source && syntax_error(&short).is_none();
 
-        if is_safe {
-            format(&short)
-        } else {
-            source.to_owned()
-        }
+        if is_safe { short } else { source.to_owned() }
     })
 }

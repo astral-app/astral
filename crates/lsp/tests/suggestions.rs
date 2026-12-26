@@ -241,3 +241,17 @@ fn fields_named_like_their_variable_can_be_shortened() {
 
     assert_eq!(edits, ["title=", "size="]);
 }
+
+#[test]
+fn the_long_way_to_add_to_a_list_offers_the_short_one() {
+    let mut server = Server::new(compile, "test");
+    opened(&mut server, "local rows = {}\nrows[#rows + 1] = 1\n");
+    let place = json!({ "line": 1, "character": 6 });
+    let actions = send(
+        &mut server,
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "textDocument/codeAction", "params": { "textDocument": { "uri": URI }, "range": { "start": place, "end": place } } }),
+    );
+    let action = &actions["result"][0];
+    assert_eq!(action["title"], "Write rows[]");
+    assert_eq!(action["edit"]["changes"][URI][0]["newText"], "rows[]");
+}

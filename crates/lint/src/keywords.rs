@@ -3,6 +3,8 @@ use crate::syntax::concrete;
 
 pub const KEYWORD: &str = "fn";
 const LONG_KEYWORD: &str = "function";
+/// What asks for a type, as in `value is function`.
+const TYPE_TEST: &str = "is";
 const RENAMED_IDENTIFIER: &str = "func";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -77,7 +79,18 @@ fn words(mask: &str, wanted: &str) -> Vec<Word> {
 }
 
 pub fn long_keywords(source: &str) -> Vec<Word> {
-    words(&code_mask(source), LONG_KEYWORD)
+    let mask = code_mask(source);
+    let names_a_type = |word: &Word| {
+        mask[..word.start]
+            .trim_end()
+            .strip_suffix(TYPE_TEST)
+            .is_some_and(|before| before.ends_with(char::is_whitespace))
+    };
+
+    words(&mask, LONG_KEYWORD)
+        .into_iter()
+        .filter(|word| !names_a_type(word))
+        .collect()
 }
 
 fn innermost_bracket(mask: &[u8], before: usize) -> Option<u8> {
