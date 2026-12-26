@@ -13,6 +13,7 @@ rules:
       - artifacts.yml
       - author-tools.yml
       - beta.yml
+      - caches.yml
       - catalog.yml
       - ci-image.yml
       - ci.yml

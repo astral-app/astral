@@ -37,6 +37,7 @@ jobs:
       core: ${{ steps.diff.outputs.core }}
       extension: ${{ steps.diff.outputs.extension }}
       standalone: ${{ steps.diff.outputs.standalone }}
+      warm-rust-build: ${{ steps.warm.outputs.missing }}
       cli: ${{ steps.cli.outputs.cache-hit }}
       image-base: ${{ steps.images.outputs.base }}
       image-ios: ${{ steps.images.outputs.ios }}
@@ -61,6 +62,21 @@ jobs:
           path: .astral-cli
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
+
+      - uses: ./.github/actions/deps
+        id: deps
+
+      - name: Look for the Rust test build that hosted runners start from
+        id: warm
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: mbx-tests-${{ steps.deps.outputs.digest }}-rust-build
+        run: |
+          stored=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$KEY&ref=refs/heads/main" --jq "[.actions_caches[] | select(.key == \"$KEY\")] | length")
+          if [ "$stored" -eq 0 ]; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Find the last commit that passed
         id: passed
@@ -101,7 +117,7 @@ jobs:
             if ! grep -qE '^(crates/|apps/(ios|android)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
               core=false
             fi
-            if ! grep -qE '^(apps/ios/extensions/|crates/tools/|Cargo\.(toml|lock)$|\.github/)' <<<"$changed"; then
+            if ! grep -qE '^(apps/ios/extensions/|crates/tools/cli/extension_web\.rs$|crates/tools-build/src/extension_logic\.rs$|crates/devices/src/ipa\.rs$|rust-toolchain\.toml$|\.github/(workflows/ci\.yml$|ci-image/|actions/(deps|download)/))' <<<"$changed"; then
               extension=false
             fi
             chosen=""
@@ -336,6 +352,7 @@ jobs:
       id-token: write
     with:
       job-name: Build the Rust tests
+      force-hosted: ${{ needs.changes.outputs.warm-rust-build == 'true' }}
       wait-seconds: 720
       read-images: false
     secrets:
