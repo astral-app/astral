@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use astral_core::lua::compiler::syntax_error;
 use astral_tools_build::repo;
 
 use astral_lint::format::{format, format_plain_lua};
+use astral_lint::shorter::shortened;
 
 pub const SDK_LIBRARY: &str = "packages/sdk/library";
 
@@ -80,8 +82,7 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// Spaces, wraps and indents the code of addons, given as files or folders.
-pub fn lay_out(paths: &[String]) -> Result<(), String> {
+fn rewrite(paths: &[String], change: impl Fn(&str) -> String) -> Result<(), String> {
     let mut files = Vec::new();
 
     for path in paths {
@@ -93,13 +94,32 @@ pub fn lay_out(paths: &[String]) -> Result<(), String> {
     for file in files {
         let failed = |error| format!("{}: {error}", file.display());
         let source = std::fs::read_to_string(&file).map_err(failed)?;
-        let formatted = format(&source);
+        let changed = change(&source);
 
-        if formatted != source {
-            std::fs::write(&file, formatted).map_err(failed)?;
+        if changed != source {
+            std::fs::write(&file, changed).map_err(failed)?;
             println!("{}", file.display());
         }
     }
 
     Ok(())
+}
+
+/// Spaces, wraps and indents the code of addons, given as files or folders.
+pub fn lay_out(paths: &[String]) -> Result<(), String> {
+    rewrite(paths, format)
+}
+
+/// Writes code the short way wherever that still compiles, and lays out the files that changed.
+pub fn shorten(paths: &[String]) -> Result<(), String> {
+    rewrite(paths, |source| {
+        let short = shortened(source);
+        let is_safe = short != source && syntax_error(&short).is_none();
+
+        if is_safe {
+            format(&short)
+        } else {
+            source.to_owned()
+        }
+    })
 }

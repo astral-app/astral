@@ -390,6 +390,32 @@ fn shorter_fields(uri: &str, text: &str, start: usize, end: usize) -> Option<Val
     })
 }
 
+/// Offers the short form of the code around the selection.
+fn shorter_code(uri: &str, text: &str, start: usize, end: usize) -> Vec<Value> {
+    astral_lint::shorter::shorter(text)
+        .into_iter()
+        .filter(|piece| piece.start <= start && end <= piece.end)
+        .map(|piece| {
+            let span = Span {
+                start: piece.start,
+                end: piece.end,
+            };
+            let title = piece
+                .text
+                .lines()
+                .next()
+                .filter(|_| !piece.text.contains('\n'))
+                .map_or_else(|| "Write it the short way".to_owned(), |line| format!("Write {line}"));
+
+            json!({
+                "title": title,
+                "kind": REWRITE,
+                "edit": { "changes": { uri: [{ "range": range_of(text, span), "newText": piece.text }] } },
+            })
+        })
+        .collect()
+}
+
 fn title_of(fix: &Fix) -> String {
     fix.title
         .clone()
@@ -748,6 +774,7 @@ impl Server {
             .chain(
                 shorter_fields(uri, text, start, end)
                     .into_iter()
+                    .chain(shorter_code(uri, text, start, end))
                     .chain(self.reshapes(uri, text, Selection { start, end }))
                     .filter(|action| action["kind"].as_str().is_some_and(is_wanted)),
             )

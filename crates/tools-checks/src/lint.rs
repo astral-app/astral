@@ -13,6 +13,7 @@ pub const PLUTO_PATHS: [&str; 4] = [
 
 pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/lua"];
 
+const SHORTER: &str = "--shorter";
 const PLUGIN_FOLDER: &str = "packages/addons/";
 const TESTS_FOLDER: &str = "/tests/";
 
@@ -540,6 +541,10 @@ fn lint_lua() -> Result<(), String> {
 }
 
 pub fn format(paths: &[String]) -> Result<(), String> {
+    if let Some((_, paths)) = paths.split_first().filter(|(flag, _)| *flag == SHORTER) {
+        return crate::lua_format::shorten(paths);
+    }
+
     if !paths.is_empty() {
         return crate::lua_format::lay_out(paths);
     }
