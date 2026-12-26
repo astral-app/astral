@@ -575,6 +575,8 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 - `push = "packages/e2e/plugins/probe"`: installs a plugin folder and hot reloads it.
 - `open = "settings"`, `open = "settings plugins"` (any path an `astral://settings/…` link takes) or `open = "test-channel"`, reached by pressing Discord's own controls.
 - `press = "chat.input"`: taps the control with that accessibility id; a trailing `*` matches a prefix and `after = n` taps the control `n` places later. A control that is off the screen or covered fails the step.
+- `touch = "Create Event"`: taps what is labelled so, for controls without an accessibility id.
+- On the simulated phone only: `hold = "chat.message"` holds a control, `type = "hello"` writes `into` a named field (the composer without it), `submit = "<field>"` presses Return in it, `slide = "<slider>"` moves it `to` a value, `back = true` goes back, `person = { kind = "typing", user = "<id>" }` lets someone else act, and `receive = "TYPING_START"` with `data` as JSON is an event from Discord. Saved scenarios use these for what you and others did.
 - `wait = "text:My Account"` or `wait = "id:chat.input"`: waits up to `seconds` (10 by default) for a node on the screen; `gone` waits for it to leave. Prefer ids: text follows the device's language.
 - `eval = "return …"` with `plugin` and `expect`: runs Lua in a plugin until it returns `expect`.
 - `screenshot = "name"` and `pause = 1.5`. The simulated phone draws its own pictures, without a browser; `astral studio screenshot [<png>]` takes one by hand.

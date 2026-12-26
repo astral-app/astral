@@ -57,6 +57,22 @@ pub fn hand(action: &str, body: &str) -> Result<Value, String> {
     ask("POST", &format!("/studio/hand/{action}"), body)
 }
 
+pub fn person(command: &str) -> Result<(), String> {
+    ask("POST", "/studio/act", command).map(drop)
+}
+
+pub fn receive(event: &str, data: &str) -> Result<(), String> {
+    let data: Value =
+        serde_json::from_str(data).map_err(|error| format!("data of {event}: {error}"))?;
+
+    ask(
+        "POST",
+        "/studio/receive",
+        &json!({ "op": 0, "t": event, "d": data }).to_string(),
+    )
+    .map(drop)
+}
+
 fn past(moment: u64) -> Result<Value, String> {
     ask("GET", &format!("/studio/history?moment={moment}"), "")
 }

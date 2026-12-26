@@ -2088,6 +2088,54 @@ fn the_journal_becomes_a_scenario() {
 }
 
 #[test]
+fn a_scenario_repeats_gestures_and_what_others_do() {
+    let source = r#"
+astral.settings.section("General"):number("delay", "Delay", { min = 0, max = 10, default = 2 })
+"#;
+    let mut run = start(Some(source), "usual");
+    run.simulator.keep_journal(true);
+    settle(&mut run);
+    let (row, _) = run.row("the new build looks");
+    run.simulator.happen(Input::Hold { nodes: vec![row] });
+    settle(&mut run);
+    run.simulator.back();
+    run.simulator.back();
+    run.tick();
+    run.tap("you_bar_profile_button");
+    run.tap("you_tab_settings_button");
+    run.tap("settings.row.astral.plugins");
+    run.wait("the plugins", |run| {
+        run.shows("astral.row.settings.plugin.")
+    });
+    let gear = run.starting("astral.row.settings.plugin.");
+    run.tap(&gear);
+    run.wait("the slider", |run| run.shows("astral.slider.10."));
+    let slider = run.starting("astral.slider.10.");
+    let node = run.named(&slider);
+    run.simulator.happen(Input::Slide { node, value: 7.0 });
+    settle(&mut run);
+    run.simulator
+        .act_as(&json!({ "user": SOL, "kind": "typing", "channel": null }))
+        .expect("someone types");
+    run.simulator
+        .gateway(json!({ "op": 0, "t": "TYPING_START", "d": { "user_id": SOL } }));
+    settle(&mut run);
+    let written = write_scenario(run.simulator.journal(), "walk", "studio-probe", 0, u64::MAX);
+    let text = &written.text;
+
+    assert_eq!(written.missed, Vec::<String>::new(), "{text}");
+    assert!(
+        text.contains("slide = \"astral.slider.10.number.delay\"\nto = 7.0\n"),
+        "{text}"
+    );
+    assert!(text.contains("hold = "), "{text}");
+    assert!(text.contains("person = { "), "{text}");
+    assert!(text.contains("kind = \"typing\""), "{text}");
+    assert!(text.contains("receive = \"TYPING_START\"\n"), "{text}");
+    toml::from_str::<toml::Table>(text).expect("a TOML scenario");
+}
+
+#[test]
 fn an_older_phone_lacks_the_newer_calls() {
     let source = "print(astral.api, astral.ui.motion == nil, astral.ui.toast ~= nil)";
     let mut run = start_on(Some(source), &[], "usual", Some("0.3.0"));

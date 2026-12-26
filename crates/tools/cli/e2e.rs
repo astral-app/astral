@@ -46,6 +46,16 @@ pub struct Step {
     open: Option<String>,
     press: Option<String>,
     touch: Option<String>,
+    hold: Option<String>,
+    r#type: Option<String>,
+    into: Option<String>,
+    submit: Option<String>,
+    slide: Option<String>,
+    to: Option<f64>,
+    back: Option<bool>,
+    person: Option<Value>,
+    receive: Option<String>,
+    data: Option<String>,
     after: Option<u64>,
     wait: Option<String>,
     gone: Option<String>,
@@ -510,8 +520,98 @@ fn screenshot(device: Device, output: &Path, name: &str) -> Result<(), String> {
     .map(|_| ())
 }
 
+fn by_name(name: &str) -> [String; 2] {
+    if name.starts_with("text:") || name.starts_with("id:") {
+        [name.to_owned(), String::new()]
+    } else {
+        [format!("id:{name}"), format!("text:{name}")]
+    }
+}
+
+fn hand_until(action: &str, name: &str, fields: &Value, seconds: u64) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+
+    loop {
+        let mut refused = String::new();
+
+        for locator in by_name(name).iter().filter(|locator| !locator.is_empty()) {
+            let mut body = fields.clone();
+            body["locator"] = json!(locator);
+
+            match crate::mcp_sim::hand(action, &body.to_string()) {
+                Ok(_) => return Ok(()),
+                Err(error) => refused = error,
+            }
+        }
+
+        if Instant::now() >= deadline {
+            return Err(refused);
+        }
+
+        std::thread::sleep(POLL_INTERVAL);
+    }
+}
+
+/// The steps only the simulated phone can take: gestures by name, and what other people and Discord do.
+fn studio_step(device: Device, step: &Step, seconds: u64) -> Option<Result<String, String>> {
+    let (said, done): (String, Box<dyn Fn() -> Result<(), String> + '_>) =
+        if let Some(name) = &step.hold {
+            let fields = json!({ "hold": true, "after": step.after.unwrap_or(0) });
+            (
+                format!("hold {name}"),
+                Box::new(move || hand_until("tap", name, &fields, seconds)),
+            )
+        } else if let Some(text) = &step.r#type {
+            let into = step.into.as_deref().unwrap_or("composer");
+            let fields = json!({ "text": text });
+            (
+                format!("type into {into}"),
+                Box::new(move || hand_until("type", into, &fields, seconds)),
+            )
+        } else if let Some(name) = &step.submit {
+            (
+                format!("submit {name}"),
+                Box::new(move || hand_until("submit", name, &json!({}), seconds)),
+            )
+        } else if let Some(name) = &step.slide {
+            let fields = json!({ "value": step.to });
+            (
+                format!("slide {name}"),
+                Box::new(move || hand_until("slide", name, &fields, seconds)),
+            )
+        } else if step.back == Some(true) {
+            (
+                "back".to_owned(),
+                Box::new(|| crate::mcp_sim::hand("back", "").map(drop)),
+            )
+        } else if let Some(command) = &step.person {
+            (
+                format!("person {}", command["kind"].as_str().unwrap_or_default()),
+                Box::new(|| crate::mcp_sim::person(&command.to_string())),
+            )
+        } else if let Some(event) = &step.receive {
+            let data = step.data.as_deref().unwrap_or("{}");
+            (
+                format!("receive {event}"),
+                Box::new(move || crate::mcp_sim::receive(event, data)),
+            )
+        } else {
+            return None;
+        };
+
+    if device != Device::Studio {
+        return Some(Err(format!("{said} only works on the simulated phone")));
+    }
+
+    Some(done().map(|()| said))
+}
+
 pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, String> {
     let seconds = step.seconds.unwrap_or(DEFAULT_WAIT_SECONDS);
+
+    if let Some(done) = studio_step(device, step, seconds) {
+        return done;
+    }
 
     if let Some(folder) = &step.push {
         astral(device, &["dev", "push", folder])?;
@@ -560,7 +660,7 @@ pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, St
     }
 
     Err(
-        "a step needs one of push, open, press, touch, wait, gone, eval, screenshot or pause"
+        "a step needs one of push, open, press, touch, hold, type, submit, slide, back, person, receive, wait, gone, eval, screenshot or pause"
             .into(),
     )
 }
