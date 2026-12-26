@@ -18,6 +18,14 @@ on:
       wait-seconds:
         type: number
         default: 0
+      unless-artifact:
+        description: Stop waiting once this run has an artifact with this name
+        type: string
+        default: ""
+      granted-artifact:
+        description: Leave an artifact with this name when the homelab is granted
+        type: string
+        default: ""
       read-images:
         description: Whether the caller needs the image outputs
         type: boolean
@@ -90,6 +98,7 @@ jobs:
           JOB_NAME: ${{ inputs.job-name || github.job }}
           SERVICE: https://api.astral.llc
           USABLE: ${{ !inputs.force-hosted && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+          UNLESS: ${{ inputs.unless-artifact }}
           WAIT_SECONDS: ${{ inputs.wait-seconds || 0 }}
         run: |
           set -uo pipefail
@@ -104,6 +113,10 @@ jobs:
             curl --fail --silent --max-time 10 --header "Authorization: Bearer $identity" --json "$seen" "$SERVICE/v1/runners"
           }
           while [ "$USABLE" = true ] && [ -n "$GH_TOKEN" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; do
+            if [ -n "$UNLESS" ] && [ "$(timeout 10s gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$UNLESS" --jq .total_count 2>/dev/null)" -gt 0 ] 2>/dev/null; then
+              echo "${SECONDS}s: $UNLESS is there already"
+              break
+            fi
             if turn=$(ask); then
               misses=0
               echo "${SECONDS}s: $turn"
@@ -121,7 +134,19 @@ jobs:
             sleep 10
           done
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
+          echo "$runner" > "$RUNNER_TEMP/runner"
+          if [ "$runner" = "$HOMELAB" ]; then
+            echo "granted=true" >> "$GITHUB_OUTPUT"
+          fi
           echo "Build runner: $runner" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say that the homelab takes over
+        if: inputs.granted-artifact != '' && steps.select.outputs.granted == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ inputs.granted-artifact }}
+          path: ${{ runner.temp }}/runner
+          retention-days: 1
 
   probe:
     name: Verify the selected runner
