@@ -6421,6 +6421,58 @@ fn send_hooks_see_edits_and_posts(work: &Path) {
     stop_host();
 }
 
+fn others_run_between_addons_that_read_an_answer(work: &Path) {
+    let root = work.join("answer-readers-host");
+    let permissions = ["net.discord"];
+    let reader = r#"
+read = 0
+astral.net.intercept({ path = "/users/@me/slow$", response = fn(_, response)
+    local text = ("slow"):rep(200)
+    for _ = 1, 4 do text:find("^.-.-!") end
+    read += 1
+    return response
+end })
+"#;
+    plugin(
+        &root,
+        "a",
+        &manifest("astral.reads-first", &permissions),
+        reader,
+    );
+    plugin(
+        &root,
+        "b",
+        &manifest("astral.reads-second", &permissions),
+        reader,
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    let path = "/api/v9/users/@me/slow";
+    let asked = request("GET", &format!("https://discord.com{path}"), path, &[], "");
+    let read = |identifier: &str| number(&eval(identifier, "return tostring(read)"));
+    let seen_between = (1..=40).any(|round| {
+        std::thread::scope(|scope| {
+            let other = scope.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                let _held = lua_host::lock();
+
+                (read("astral.reads-first"), read("astral.reads-second"))
+            });
+            let mut answer = HttpResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: b"{}".to_vec(),
+            };
+            http::intercept_response(&asked, &mut answer);
+
+            other.join().expect("the other thread") == (round, round - 1)
+        })
+    });
+
+    assert!(seen_between, "one addon waits for the other");
+    stop_host();
+}
+
 const PLACE: &str = "100000000000000002";
 const OTHER_PLACE: &str = "100000000000000003";
 
@@ -8236,6 +8288,7 @@ fn lua_host_scenarios() {
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);
     slow_draws_finish_after_the_frame(&work);
+    others_run_between_addons_that_read_an_answer(&work);
     table_patch(&work);
     string_selectors(&work);
     node_insert(&work);

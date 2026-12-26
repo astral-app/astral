@@ -1782,6 +1782,87 @@ pub fn request_failed(request: &HttpRequest, reason: &str) {
     }
 }
 
+fn response_hooks(plugin: *mut Plugin, request: &HttpRequest) -> Vec<u64> {
+    if !host::plugins().contains(&plugin) {
+        return Vec::new();
+    }
+
+    unsafe { &(*plugin).http_hooks }
+        .iter()
+        .filter(|hook| hook.response != NOREF && hook_matches(hook, &request.method, &request.path))
+        .map(|hook| hook.id)
+        .collect()
+}
+
+fn next_response_plugin(asked: &BTreeSet<String>, request: &HttpRequest) -> Option<*mut Plugin> {
+    host::plugins().into_iter().find(|plugin| {
+        let asking = unsafe { &**plugin };
+
+        asking.running()
+            && !asked.contains(asking.identifier())
+            && runs_for(*plugin, &request.path)
+            && !response_hooks(*plugin, request).is_empty()
+    })
+}
+
+/// Whether the hook changed the answer, or nothing when it failed.
+fn ask_response_hook(
+    plugin: *mut Plugin,
+    id: u64,
+    request: &HttpRequest,
+    response: &mut HttpResponse,
+) -> Option<bool> {
+    let reference = unsafe { &(*plugin).http_hooks }
+        .iter()
+        .find(|hook| hook.id == id)?
+        .response;
+    let mut lua = Lua::of_plugin(unsafe { &*plugin })?;
+
+    lua.push_reference(reference);
+    push_request(&mut lua, request);
+    lua.create_table(0, 3);
+    lua.push_integer(response.status);
+    lua.set_field(-2, "status");
+    push_headers(&mut lua, &response.headers);
+    lua.set_field(-2, "headers");
+    lua.push_bytes(&response.body);
+    lua.set_field(-2, "body");
+
+    if !host::call(plugin, 2, 1, "net.intercept response") {
+        host::callback_failed(plugin);
+        return None;
+    }
+
+    let answer = if lua.is_table(-1) {
+        lua.to_json(-1, 0).filter(Value::is_object)
+    } else {
+        None
+    };
+    lua.pop(1);
+
+    let Some(value) = answer else {
+        return Some(false);
+    };
+
+    if let Some(status) = value
+        .get("status")
+        .and_then(Value::as_i64)
+        .filter(|status| (100..=599).contains(status))
+    {
+        response.status = status;
+    }
+
+    if let Some(headers) = value.get("headers").filter(|headers| headers.is_object()) {
+        response.headers = headers_from_json(headers, &response.headers);
+    }
+
+    if let Some(body) = changed_body(&value) {
+        response.body = body;
+    }
+
+    Some(true)
+}
+
 pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) -> bool {
     let page = super::history_pages::take(request.id);
 
@@ -1808,70 +1889,25 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
 
     let received = page.map_or(0, |_| super::history_pages::count(&response.body));
 
-    for plugin in host::plugins() {
-        if !runs_for(plugin, &request.path) {
-            continue;
-        }
+    let mut asked = BTreeSet::new();
 
-        let mut index = 0;
+    while let Some(plugin) = next_response_plugin(&asked, request) {
+        asked.insert(unsafe { (*plugin).identifier() }.to_owned());
+        host::give_way();
 
-        while index < unsafe { (*plugin).http_hooks.len() } {
-            if !unsafe { (*plugin).running() } {
+        for hook in response_hooks(plugin, request) {
+            if !request_hook_lives(plugin, hook) {
                 break;
             }
 
-            let hook = unsafe { &(&(*plugin).http_hooks)[index] };
-            let response_reference = hook.response;
-            index += 1;
-
-            if response_reference == NOREF || !hook_matches(hook, &request.method, &request.path) {
-                continue;
+            match ask_response_hook(plugin, hook, request, response) {
+                Some(is_changed) => changed |= is_changed,
+                None => break,
             }
-
-            let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
-                break;
-            };
-
-            lua.push_reference(response_reference);
-            push_request(&mut lua, request);
-            lua.create_table(0, 3);
-            lua.push_integer(response.status);
-            lua.set_field(-2, "status");
-            push_headers(&mut lua, &response.headers);
-            lua.set_field(-2, "headers");
-            lua.push_bytes(&response.body);
-            lua.set_field(-2, "body");
-
-            if !host::call(plugin, 2, 1, "net.intercept response") {
-                host::callback_failed(plugin);
-                break;
-            }
-
-            if lua.is_table(-1)
-                && let Some(value) = lua.to_json(-1, 0).filter(Value::is_object)
-            {
-                if let Some(status) = value
-                    .get("status")
-                    .and_then(Value::as_i64)
-                    .filter(|status| (100..=599).contains(status))
-                {
-                    response.status = status;
-                }
-
-                if let Some(headers) = value.get("headers").filter(|headers| headers.is_object()) {
-                    response.headers = headers_from_json(headers, &response.headers);
-                }
-
-                if let Some(body) = changed_body(&value) {
-                    response.body = body;
-                }
-
-                changed = true;
-            }
-
-            lua.pop(1);
         }
     }
+
+    host::give_way();
 
     if let Some(page) = page.filter(|_| response.status == crate::network::status::OK) {
         changed |= super::history_pages::trim(page, received, response);

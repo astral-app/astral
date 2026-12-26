@@ -31,6 +31,8 @@ struct Reach {
     hold: bool,
     #[serde(default)]
     submit: bool,
+    #[serde(default)]
+    value: f64,
 }
 
 fn children(node: &Value) -> impl Iterator<Item = &Value> {
@@ -402,6 +404,34 @@ fn write(simulator: &mut Simulator, reach: &Reach) -> Result<String, String> {
     Ok(named(field))
 }
 
+fn submit(simulator: &mut Simulator, reach: &Reach) -> Result<String, String> {
+    let tree = on_top(&screen(simulator)["tree"]);
+    let field = chain_of(&tree, &reach.locator, reach.after)
+        .and_then(|chain| chain.into_iter().find_map(field_in))
+        .ok_or_else(|| format!("no text field on the screen matches {}", reach.locator))?;
+    let node = id_of(field).ok_or("the text field has no number")?;
+    simulator.happen(Input::Submit { node });
+
+    Ok(named(field))
+}
+
+fn slide(simulator: &mut Simulator, reach: &Reach) -> Result<String, String> {
+    let tree = on_top(&screen(simulator)["tree"]);
+    let slider = chain_of(&tree, &reach.locator, reach.after)
+        .map(|chain| chain[0])
+        .ok_or_else(|| format!("nothing on the screen matches {}", reach.locator))?;
+    let node = id_of(slider).ok_or("the slider has no number")?;
+
+    if simulator.happen(Input::Slide {
+        node,
+        value: reach.value,
+    }) {
+        Ok(named(slider))
+    } else {
+        Err(format!("{} is not a slider", named(slider)))
+    }
+}
+
 fn is_link(target: &str) -> bool {
     target.contains("://")
 }
@@ -444,12 +474,13 @@ pub fn answer(simulator: &mut Simulator, action: &str, body: &str) -> Result<Val
                 return Err("there is nothing to go back to".into());
             }
         }
-        "tap" | "type" => {
+        "tap" | "type" | "submit" | "slide" => {
             let reach: Reach = serde_json::from_str(body).map_err(|error| error.to_string())?;
-            touched = Some(if action == "tap" {
-                touch(simulator, &reach)?
-            } else {
-                write(simulator, &reach)?
+            touched = Some(match action {
+                "tap" => touch(simulator, &reach)?,
+                "submit" => submit(simulator, &reach)?,
+                "slide" => slide(simulator, &reach)?,
+                _ => write(simulator, &reach)?,
             });
         }
         _ => return Err(format!("the hand cannot {action}")),
