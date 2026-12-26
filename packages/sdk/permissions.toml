@@ -147,6 +147,7 @@
 "astral.storage.keys" = "storage"
 "astral.storage.remove" = "storage"
 "astral.storage.set" = "storage"
+"astral.storage.usage" = "storage"
 "astral.toasts.error" = "ui.toasts"
 "astral.toasts.info" = "ui.toasts"
 "astral.toasts.success" = "ui.toasts"
