@@ -38,6 +38,8 @@ const GROUPED_TYPE: Syntax = ("0.28.0", "'()' in a type");
 const DURATION: Syntax = ("0.29.0", "a number with a unit of time");
 const UNPACKED_PARAMETER: Syntax = ("0.29.0", "a parameter in braces");
 
+const SHORT_CHOICE: Syntax = ("0.34.0", "a choice without its enum");
+
 fn is_safe_step(node: Node) -> bool {
     match node.kind() {
         "safe_index_expression" => true,
@@ -153,6 +155,7 @@ fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
         "guard" => Some(GUARD),
         "number" if is_duration(node, source) => Some(DURATION),
         "destructured_parameter" => Some(UNPACKED_PARAMETER),
+        "choice_expression" => Some(SHORT_CHOICE),
         "list_expression" => Some(LIST),
         "append_expression" => Some(APPEND),
         "field" if is_short(node) => Some(SHORT_FIELD),
@@ -176,6 +179,34 @@ pub fn newest_syntax(source: &str) -> Option<Syntax> {
 #[cfg(test)]
 mod tests {
     use super::newest_syntax;
+
+    #[test]
+    fn a_choice_without_its_enum_is_syntax_only_where_a_value_starts() {
+        for source in [
+            "f({ type = .Text })",
+            "local a = on ? .Center : .Start",
+            "match kind\ncase .Reply then f() end",
+            "return a == .Text",
+        ] {
+            assert!(
+                crate::syntax::concrete::errors(source).is_empty(),
+                "{source}"
+            );
+            assert_eq!(
+                newest_syntax(source).map(|found| found.0),
+                Some("0.34.0"),
+                "{source}"
+            );
+        }
+
+        for source in [
+            "local a = b.Text",
+            "local a = b\n.Text",
+            "local a = f().Text",
+        ] {
+            assert_eq!(newest_syntax(source), None, "{source}");
+        }
+    }
 
     #[test]
     fn finds_the_words_only_where_they_are_syntax() {

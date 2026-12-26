@@ -2272,7 +2272,26 @@ impl Parser<'_> {
         )
     }
 
+    fn is_choice(&self) -> bool {
+        let before = self.at.checked_sub(1).map(|at| self.tokens[at]);
+
+        crate::choices::starts_choice(self.source, before, self.token(), self.token_at(1))
+    }
+
+    /// `.Text`, a choice without the name of its enum.
+    fn choice(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let dot = self.anonymous();
+        let name = self.leaf("identifier", true);
+        kids.add(dot).field("field", name);
+        self.finish("choice_expression", &kids)
+    }
+
     fn starts_expression(&self) -> bool {
+        if self.is_choice() {
+            return true;
+        }
+
         let token = self.token();
 
         match token.kind {
@@ -2489,6 +2508,7 @@ impl Parser<'_> {
                 .unwrap_or_else(|| self.prefix_expression()),
             (TokenKind::Name, "try") if self.is_name_on_line(1) => self.try_expression(),
             _ if self.starts_prefix() => self.prefix_expression(),
+            _ if self.is_choice() => self.choice(),
             _ => self.missing("expression", true),
         }
     }

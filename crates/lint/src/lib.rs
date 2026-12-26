@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod assert_values;
 pub mod cases;
+pub mod choices;
 pub mod consts;
 pub mod costs;
 pub mod diff;

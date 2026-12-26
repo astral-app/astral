@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use astral_pluto_vm::{Kind, SharedCode, Value as Held};
 
 use super::Lua;
@@ -35,7 +33,6 @@ impl Lua {
 
     fn load_checked(&mut self, source: &[u8], name: &str, mode: Mode) -> bool {
         let desugared = fn_keyword::desugar(source);
-        let rewritten = matches!(desugared, Cow::Owned(_));
         let binary = is_bytecode(&desugared);
 
         if binary != (mode == Mode::Bytecode) {
@@ -61,16 +58,16 @@ impl Lua {
                 true
             }
             Err(error) => {
-                self.push_load_error(error.value(), source, rewritten);
+                self.push_load_error(error.value(), source, !binary);
 
                 false
             }
         }
     }
 
-    fn push_load_error(&mut self, error: Held, source: &[u8], rewritten: bool) {
+    fn push_load_error(&mut self, error: Held, source: &[u8], is_source: bool) {
         match error.as_bytes() {
-            Some(message) if rewritten => {
+            Some(message) if is_source => {
                 let message = String::from_utf8_lossy(&message);
                 self.push_str(&fn_keyword::restore_message(&message, source));
             }

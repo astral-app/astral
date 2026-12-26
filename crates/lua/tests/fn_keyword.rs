@@ -83,3 +83,50 @@ fn warnings_mark_names_where_they_stand_in_the_original_source() {
 
     assert_eq!(found, [(1, "prnt"), (2, "usr")]);
 }
+
+#[test]
+fn a_choice_without_its_enum_becomes_its_value() {
+    assert_eq!(
+        desugared(
+            "local row = { type = .Text, style = .Italic } -- .Text\nf(.View, row.Text, a or .Center)"
+        ),
+        "local row = { type = \"text\", style = 2 } -- .Text\nf(\"view\", row.Text, a or \"center\")"
+    );
+    assert_eq!(
+        desugared(
+            "local x = on ? .Center : .Start\nmatch x\ncase .Center then f() end\nlocal a = b\n.Text"
+        ),
+        "local x = on ? \"center\" : \"start\"\nmatch x\ncase \"center\" then f() end\nlocal a = b\n.Text"
+    );
+    assert_eq!(
+        desugared("return $\"{f(.Text)}\" .. .5"),
+        "return $\"{f(\"text\")}\" .. .5"
+    );
+}
+
+#[test]
+fn a_choice_that_is_no_choice_says_so() {
+    let first_line = |source: &str| load_error(source).lines().next().unwrap().to_owned();
+    assert_eq!(
+        first_line("local a = 1\nlocal b = .Txet"),
+        "main.lua:2: astral has no choice called '.Txet'; did you mean 'Text'?"
+    );
+    assert_eq!(
+        first_line("local b = .Reply"),
+        "main.lua:1: '.Reply' has several meanings; write astral.NodeKind.Reply or astral.MessageType.Reply"
+    );
+    assert_eq!(
+        load_error("local value = f(.Text) + end\n"),
+        "main.lua:1: unexpected symbol near 'end'\n    1 | local value = f(.Text) + end\n      |                          ^^^ here: unexpected symbol."
+    );
+}
+
+#[test]
+fn a_template_reads_a_choice_in_its_braces() {
+    let mut lua = OwnedLua::new();
+    assert!(lua.load(
+        b"local function f(x) return x end return $\"{f(.Text)}\"",
+        "=main.lua",
+        Mode::Text
+    ));
+}

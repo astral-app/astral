@@ -1,52 +1,104 @@
 use std::borrow::Cow;
 
+use astral_base::enums::{Choice, choice, choice_names};
+use astral_lint::choices::short_choices;
+use astral_lint::suggest::{closest, question};
 use astral_lint::syntax::concrete::{TokenKind, tokens};
 
 const BYTECODE_SIGNATURE: u8 = 0x1b;
 const SHORT: &str = "fn";
-const LONG: &[u8] = b"function";
+const LONG: &str = "function";
 
-const GROWTH: usize = LONG.len() - SHORT.len();
 const GUTTER: &str = "| ";
+const NEAR_DOT: &str = "near '.'";
 
-fn short_starts(text: &str) -> Vec<usize> {
-    tokens(text)
-        .iter()
-        .filter(|token| token.kind == TokenKind::Name && &text[token.start..token.end] == SHORT)
-        .map(|token| token.start)
-        .collect()
+/// Text that Pluto gets in place of what the author wrote.
+#[derive(Clone, Copy)]
+struct Replaced {
+    start: usize,
+    written: usize,
+    becomes: usize,
 }
 
-fn columns_by_line(text: &str) -> Vec<Vec<usize>> {
+struct Rewrite {
+    start: usize,
+    end: usize,
+    text: Cow<'static, str>,
+}
+
+impl Rewrite {
+    fn replaced(&self) -> Replaced {
+        Replaced {
+            start: self.start,
+            written: self.end - self.start,
+            becomes: self.text.len(),
+        }
+    }
+}
+
+fn literal(value: Choice) -> String {
+    match value {
+        Choice::Text(text) => format!("\"{text}\""),
+        Choice::Number(number) => number.to_string(),
+    }
+}
+
+fn rewrites(text: &str) -> Vec<Rewrite> {
+    let keywords = tokens(text)
+        .into_iter()
+        .filter(|token| token.kind == TokenKind::Name && &text[token.start..token.end] == SHORT)
+        .map(|token| Rewrite {
+            start: token.start,
+            end: token.end,
+            text: Cow::Borrowed(LONG),
+        });
+    let choices = short_choices(text).into_iter().filter_map(|short| {
+        Some(Rewrite {
+            start: short.start,
+            end: short.end,
+            text: Cow::Owned(literal(choice(short.name).ok()?)),
+        })
+    });
+    let mut found: Vec<Rewrite> = keywords.chain(choices).collect();
+
+    found.sort_by_key(|rewrite| rewrite.start);
+    found
+}
+
+fn columns_by_line(text: &str) -> Vec<Vec<Replaced>> {
     let line_starts: Vec<usize> = std::iter::once(0)
         .chain(text.match_indices('\n').map(|(at, _)| at + 1))
         .collect();
     let mut columns = vec![Vec::new(); line_starts.len()];
 
-    for start in short_starts(text) {
-        let line = line_starts.partition_point(|&begin| begin <= start) - 1;
-        columns[line].push(start - line_starts[line]);
+    for rewrite in rewrites(text) {
+        let line = line_starts.partition_point(|&begin| begin <= rewrite.start) - 1;
+        columns[line].push(Replaced {
+            start: rewrite.start - line_starts[line],
+            ..rewrite.replaced()
+        });
     }
 
     columns
 }
 
-fn original_column(desugared: usize, replaced: &[usize]) -> (usize, bool) {
+fn original_column(desugared: usize, replaced: &[Replaced]) -> (usize, bool) {
     let mut shift = 0;
 
-    for &column in replaced {
-        let start = column + shift;
+    for change in replaced {
+        let start = change.start.saturating_add_signed(shift);
 
-        if desugared >= start + LONG.len() {
-            shift += GROWTH;
+        if desugared >= start + change.becomes {
+            shift += change.becomes.cast_signed() - change.written.cast_signed();
         } else if desugared >= start {
-            return (column + (desugared - start).min(SHORT.len()), true);
+            let inside = (desugared - start).min(change.written);
+            return (change.start + inside, true);
         } else {
             break;
         }
     }
 
-    (desugared - shift, false)
+    (desugared.saturating_add_signed(-shift), false)
 }
 
 fn echoed_line(line: &str) -> Option<(&str, usize)> {
@@ -55,7 +107,7 @@ fn echoed_line(line: &str) -> Option<(&str, usize)> {
     Some((prefix, number.checked_sub(1)?))
 }
 
-fn restored_caret(line: &str, replaced: &[usize]) -> Option<(String, bool)> {
+fn restored_caret(line: &str, replaced: &[Replaced]) -> Option<(String, bool)> {
     let (prefix, rest) = line.split_once(GUTTER)?;
 
     if !prefix.trim().is_empty() {
@@ -83,12 +135,50 @@ fn restored_caret(line: &str, replaced: &[usize]) -> Option<(String, bool)> {
     ))
 }
 
+/// Says what is wrong with a choice that Pluto could not read.
+fn unknown_choice(message: &str, text: &str) -> Option<String> {
+    let first = message
+        .lines()
+        .next()
+        .filter(|first| first.contains(NEAR_DOT))?;
+    let mut parts = first.splitn(3, ':');
+    let (file, line) = (parts.next()?, parts.next()?);
+    let number: usize = line.parse().ok()?;
+    let line_of = |at: usize| text[..at].matches('\n').count() + 1;
+    let (name, owners) = short_choices(text)
+        .into_iter()
+        .filter(|short| line_of(short.start) == number)
+        .find_map(|short| Some((short.name, choice(short.name).err()?)))?;
+
+    let problem = if owners.is_empty() {
+        let hint = closest(name, choice_names())
+            .map(question)
+            .unwrap_or_default();
+        format!("astral has no choice called '.{name}'{hint}")
+    } else {
+        let options: Vec<String> = owners
+            .iter()
+            .map(|owner| format!("astral.{owner}.{name}"))
+            .collect();
+        format!(
+            "'.{name}' has several meanings; write {}",
+            options.join(" or ")
+        )
+    };
+
+    Some(message.replacen(first, &format!("{file}:{line}: {problem}"), 1))
+}
+
 pub fn restore_message(message: &str, original: &[u8]) -> String {
     let Ok(text) = std::str::from_utf8(original) else {
         return message.to_owned();
     };
 
     let columns = columns_by_line(text);
+
+    if let Some(explained) = unknown_choice(message, text) {
+        return explained;
+    }
 
     if columns.iter().all(Vec::is_empty) {
         return message.to_owned();
@@ -131,11 +221,11 @@ pub fn restore_message(message: &str, original: &[u8]) -> String {
 }
 
 /// Where text of a file stood before `desugar`.
-pub struct Offsets(Vec<usize>);
+pub struct Offsets(Vec<Replaced>);
 
 impl Offsets {
     pub fn of(original: &str) -> Self {
-        Self(short_starts(original))
+        Self(rewrites(original).iter().map(Rewrite::replaced).collect())
     }
 
     pub fn before_desugaring(&self, offset: usize) -> usize {
@@ -143,6 +233,7 @@ impl Offsets {
     }
 }
 
+/// Writes out `fn` and choices such as `.Text`, which Pluto doesn't know.
 pub fn desugar(source: &[u8]) -> Cow<'_, [u8]> {
     if source.first() == Some(&BYTECODE_SIGNATURE) {
         return Cow::Borrowed(source);
@@ -152,19 +243,19 @@ pub fn desugar(source: &[u8]) -> Cow<'_, [u8]> {
         return Cow::Borrowed(source);
     };
 
-    let starts = short_starts(text);
+    let rewrites = rewrites(text);
 
-    if starts.is_empty() {
+    if rewrites.is_empty() {
         return Cow::Borrowed(source);
     }
 
-    let mut written = Vec::with_capacity(source.len() + starts.len() * GROWTH);
+    let mut written = Vec::with_capacity(source.len() + rewrites.len() * LONG.len());
     let mut from = 0;
 
-    for start in starts {
-        written.extend_from_slice(&source[from..start]);
-        written.extend_from_slice(LONG);
-        from = start + SHORT.len();
+    for rewrite in rewrites {
+        written.extend_from_slice(&source[from..rewrite.start]);
+        written.extend_from_slice(rewrite.text.as_bytes());
+        from = rewrite.end;
     }
 
     written.extend_from_slice(&source[from..]);
