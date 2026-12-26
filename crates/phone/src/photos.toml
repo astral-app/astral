@@ -1,0 +1,28 @@
+[[file]]
+name = "studio-photo.jpg"
+title = "Photo"
+mime = "image/jpeg"
+bytes = 15098
+width = 960
+height = 640
+
+[[file]]
+name = "studio-clip.mp4"
+title = "Slow motion"
+mime = "video/mp4"
+bytes = 11506
+width = 480
+height = 270
+seconds = 3.0
+load_ms = 1200
+
+[[file]]
+name = "studio-clip.mp4"
+title = "In iCloud"
+mime = "video/mp4"
+bytes = 88120334
+width = 1920
+height = 1080
+seconds = 48.0
+load_ms = 5000
+cloud = true

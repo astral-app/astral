@@ -571,8 +571,13 @@ impl PhoneBridge {
                 self.effect(json!({ "kind": "restartGateway" }));
                 Reply::Done
             }
-            Request::FetchPickedMedia { .. } | Request::FindPickedVideo { .. } => {
-                self.effect(json!({ "kind": "unsimulated", "name": "the photo library" }));
+            Request::FetchPickedMedia { limit } => {
+                let entries = crate::photos::entries(limit);
+                executor::spawn(move || astral_core::app::platform::picked_media_fetched(&entries));
+                Reply::Done
+            }
+            Request::FindPickedVideo { url, source } => {
+                self.effect(json!({ "kind": "findVideo", "url": url, "source": source }));
                 Reply::Done
             }
             Request::OpenSheet { sheet, spec } => self.open_sheet(sheet, spec),

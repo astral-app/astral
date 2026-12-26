@@ -44,7 +44,7 @@ const KINDS: [&str; 9] = [
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Errand {
-    Reorder(Choice),
+    Reorder(Box<Choice>),
     Follow(String),
     FollowCategory(String),
     SaveStatus,
@@ -466,13 +466,13 @@ fn reorder_row(pressed: &Pressed<'_>) -> Option<Errand> {
         (place + 1 < rows.len()).then_some(MOVE_DOWN),
     ];
 
-    Some(Errand::Reorder(Choice {
+    Some(Errand::Reorder(Box::new(Choice {
         title: name.to_owned(),
         detail: String::new(),
         options: moves.into_iter().flatten().map(move_option).collect(),
         chosen: String::new(),
         ..Choice::default()
-    }))
+    })))
 }
 
 fn answered_elsewhere(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {

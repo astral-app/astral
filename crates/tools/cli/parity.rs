@@ -24,10 +24,9 @@ const PENDING: &str = "packages/e2e/pending.toml";
 const DEAD_ON: &str = " does nothing when pressed on ";
 const RECORDED_TEXT: &str = "nice work";
 const WALKED: &str = "packages/e2e/plugins.toml";
-const UNSIMULATED: [&str; 6] = [
+const UNSIMULATED: [&str; 5] = [
     "astral.ai.",
     "astral.intents.",
-    "astral.media.picked",
     "astral.speech.",
     "astral.ui.picture_in_picture",
     "astral.vision.",

@@ -83,7 +83,7 @@ export function pictureSource(node: PhoenixNode): string {
 		return glyphSource(source.slice(EMOJI.length));
 	}
 
-	return /^(https?:|data:|blob:|\/)/.test(source) ? (sampleFile(source) ?? source) : '';
+	return /^(https?:|picked:|data:|blob:|\/)/.test(source) ? (sampleFile(source) ?? source) : '';
 }
 
 /**

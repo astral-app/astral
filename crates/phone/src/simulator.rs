@@ -20,8 +20,9 @@ use astral_guest::Payload;
 
 use astral_mirror::{
     BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, EventDraft, Form, Forwarding, Gathering,
-    Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile, SERVER_ID,
-    Search, Snapshot, View, Viewing, clear_name, opening_channel, shelf_key, suggested_thread_name,
+    Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile,
+    SEND_PICKED, SERVER_ID, Search, Snapshot, View, Viewing, clear_name, opening_channel,
+    shelf_key, suggested_thread_name,
 };
 
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
@@ -37,6 +38,7 @@ use crate::journal::{Cause, Journal};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::Library;
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
+use crate::photos::{self, Photos};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
 use crate::pictures::Pictures;
 use crate::property_names;
@@ -235,6 +237,7 @@ pub struct Simulator {
     server_muted: bool,
     voice_mode: Option<String>,
     asking: Option<&'static Question>,
+    photos: Option<Photos>,
     reordering: Option<astral_mirror::Choice>,
     bot_menu: Option<AskedMenu>,
     bot_form: Option<BotForm>,
@@ -669,6 +672,7 @@ impl Simulator {
             server_muted: false,
             voice_mode: None,
             asking: None,
+            photos: None,
             reordering: None,
             bot_menu: None,
             bot_form: None,
@@ -900,6 +904,7 @@ impl Simulator {
             choice: self
                 .menu_choice()
                 .or_else(|| self.reordering.clone())
+                .or_else(|| self.photos.as_ref().map(Photos::choice))
                 .or_else(|| {
                     self.asking.map(|question| {
                         question.choice(
@@ -1307,6 +1312,7 @@ impl Simulator {
 
         if left.is_some_and(|stop| matches!(stop.screen.route, CHOICE | SHORT_CHOICE)) {
             self.forget_bots();
+            self.photos = None;
         }
 
         if left.is_some_and(|stop| stop.screen.route == VIEWER) {
@@ -1824,6 +1830,11 @@ impl Simulator {
             return;
         }
 
+        if let Some(photos) = self.photos.take() {
+            self.answer_photos(photos, picked);
+            return;
+        }
+
         if self.reordering.take().is_some() {
             self.back();
 
@@ -2008,7 +2019,7 @@ impl Simulator {
             Errand::Answer(picked) => self.answer(&picked),
             Errand::Reorder(choice) => {
                 self.listed_asked = None;
-                self.reordering = Some(choice);
+                self.reordering = Some(*choice);
                 self.open(CHOICE);
             }
             Errand::ClearAfter(place) => self.clear_after = place,
@@ -2537,6 +2548,11 @@ impl Simulator {
 
                 self.replying = None;
                 self.stale = true;
+            }
+            Act::Photos => {
+                photos::list();
+                self.photos = Some(Photos::All);
+                self.open(CHOICE);
             }
             Act::Type => {
                 if node["kind"] != "input" {
@@ -3555,6 +3571,41 @@ impl Simulator {
         self.draft.clear();
     }
 
+    fn answer_photos(&mut self, photos: Photos, pressed: &str) {
+        let next = match photos {
+            Photos::All => Photos::Picked(pressed.to_owned()),
+            Photos::Picked(tile) if pressed == SEND_PICKED => {
+                self.back();
+                self.send_photo(&tile);
+                return;
+            }
+            Photos::Picked(_) => Photos::All,
+        };
+        let under = self.under_sheet.take();
+        self.back();
+        self.photos = Some(next);
+        self.open(CHOICE);
+        self.under_sheet = under;
+    }
+
+    fn send_photo(&mut self, tile: &str) {
+        let Some(attachment) = photos::attachment(tile) else {
+            return;
+        };
+
+        let body = json!({
+            "content": "",
+            "nonce": self.server.fresh_id(),
+            "attachments": [attachment],
+        });
+        self.discord_request(
+            "POST",
+            &format!("/channels/{}/messages", self.channel),
+            &body,
+        );
+        self.stale = true;
+    }
+
     fn send(&mut self) {
         let written = self.draft.trim().to_owned();
 
@@ -3931,6 +3982,11 @@ impl Simulator {
                 }
                 "open" => self.follow_link(effect),
                 "refresh" => self.stale = true,
+                "findVideo" => photos::find(
+                    effect["url"].as_str().unwrap_or_default(),
+                    effect["source"].as_str().unwrap_or_default(),
+                    self.connection.network != Network::Offline,
+                ),
                 "restartGateway" => {
                     self.server.restart();
                     self.sync();

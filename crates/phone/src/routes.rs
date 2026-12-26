@@ -446,6 +446,7 @@ pub enum Act {
     ClearTags,
     ReplyMention,
     Send,
+    Photos,
     StopReplying,
     Link(&'static str),
     Copy(&'static str),
@@ -1059,6 +1060,7 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
         "dm.header" => "members",
         "search.preview.jump" => return Some(Act::Jump),
         "send" => return Some(Act::Send),
+        "composer.attachments" => return Some(Act::Photos),
         "composer.context.cancel" => return Some(Act::StopReplying),
         "composer.expressions" => {
             return Some(if pressed.node["props"]["accessibilityExpanded"] == true {

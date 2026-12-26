@@ -9,7 +9,7 @@
 }
 
 .pg[data-layout='touch'] .splitter,
-.pg[data-layout='touch'] .pg-main > .ws-sidebar {
+.pg[data-layout='touch'] .pg-main > .tree {
 	display: none;
 }
 
