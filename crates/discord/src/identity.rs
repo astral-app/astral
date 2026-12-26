@@ -132,15 +132,10 @@ pub fn decode(text: &str) -> Option<Value> {
 
 fn persist(identity: &Identity) {
     let Some(path) = STORE.get() else { return };
-    let staged = path.with_extension("toml.tmp");
-    let written = std::fs::write(&staged, encode(&identity.id, &identity.tags))
-        .and_then(|()| std::fs::rename(&staged, path));
+    let contents = encode(&identity.id, &identity.tags);
 
-    if let Err(error) = written {
-        astral_base::log::write_host(&format!(
-            "Failed to store the current user identity {}: {error}",
-            identity.id
-        ));
+    if !astral_base::files::write_atomically(path, contents.as_bytes()) {
+        astral_base::log::write_host("Failed to store the current user identity");
     }
 }
 
