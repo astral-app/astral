@@ -54,6 +54,9 @@ export function Footer() {
 									<Link to='/addons/themes'>Themes</Link>
 								</li>
 								<li>
+									<Link to='/addons/shaders'>Shaders</Link>
+								</li>
+								<li>
 									<Link to='/addons/packs'>Packs</Link>
 								</li>
 								<li>

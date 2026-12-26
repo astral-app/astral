@@ -1,6 +1,6 @@
 import type { AddonKind } from './types';
 
-export type ListingTab = 'plugins' | 'themes' | 'packs' | 'bundles';
+export type ListingTab = 'plugins' | 'themes' | 'shaders' | 'packs' | 'bundles';
 
 export type Tab = {
 	key: ListingTab;
@@ -29,6 +29,14 @@ export const tabs: Tab[] = [
 		kinds: ['theme'],
 	},
 	{
+		key: 'shaders',
+		path: '/addons/shaders',
+		label: 'Shaders',
+		title: 'Shaders',
+		lede: 'Moving backgrounds behind your chats, over any theme.',
+		kinds: ['shader'],
+	},
+	{
 		key: 'packs',
 		path: '/addons/packs',
 		label: 'Packs',
@@ -41,7 +49,7 @@ export const tabs: Tab[] = [
 		path: '/addons/bundles',
 		label: 'Bundles',
 		title: 'Bundles',
-		lede: 'A theme and packs that belong together, applied in one tap.',
+		lede: 'A theme, a shader and packs that belong together, applied in one tap.',
 		kinds: ['bundle'],
 	},
 ];
@@ -53,6 +61,7 @@ export const kindLabel: Record<AddonKind, string> = {
 	'emoji-pack': 'Emoji pack',
 	'font-pack': 'Font pack',
 	'sound-pack': 'Sound pack',
+	shader: 'Shader',
 	bundle: 'Bundle',
 };
 

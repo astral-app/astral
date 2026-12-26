@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/solid-router';
 import { For, Show } from 'solid-js';
 
-import { BoxIcon, DownloadIcon, PaletteIcon, SpeakerIcon } from '~/ui/icons';
+import { BoxIcon, DownloadIcon, PaletteIcon, SparkleIcon, SpeakerIcon } from '~/ui/icons';
 
 import { byline, hash, tagsOf, tintOf } from './describe';
 import { installUrl } from './install-link';
@@ -64,6 +64,11 @@ export function AddonGlyph(props: AddonGlyphProps) {
 			<Show when={addon().kind === 'sound-pack'}>
 				<span class='glyph-theme'>
 					<SpeakerIcon />
+				</span>
+			</Show>
+			<Show when={addon().kind === 'shader'}>
+				<span class='glyph-theme'>
+					<SparkleIcon />
 				</span>
 			</Show>
 		</span>

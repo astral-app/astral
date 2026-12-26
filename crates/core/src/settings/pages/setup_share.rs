@@ -23,30 +23,33 @@ const QR_MODULE_PIXELS: u32 = 8;
 const QR_SIZE: f64 = 240.0;
 const CARD_WIDTH: f64 = 200.0;
 
-const KINDS: [&str; 6] = [
+const KINDS: [&str; 7] = [
     "plugin",
     "theme",
     "icon-pack",
     "emoji-pack",
     "font-pack",
     "sound-pack",
+    "shader",
 ];
 
-const COMPACT_KINDS: [(&str, &str); 6] = [
+const COMPACT_KINDS: [(&str, &str); 7] = [
     ("p", "plugin"),
     ("t", "theme"),
     ("i", "icon-pack"),
     ("e", "emoji-pack"),
     ("f", "font-pack"),
     ("s", "sound-pack"),
+    ("h", "shader"),
 ];
 
-pub(super) const LISTED_KINDS: [(&str, &str); 6] = [
+pub(super) const LISTED_KINDS: [(&str, &str); 7] = [
     ("theme", "themes"),
     ("icon-pack", "iconPacks"),
     ("emoji-pack", "emojiPacks"),
     ("font-pack", "fontPacks"),
     ("sound-pack", "soundPacks"),
+    ("shader", "shaders"),
     (BUNDLE, "bundles"),
 ];
 

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use astral_addon_rules::bundle;
+use astral_core::render::shader;
 use astral_tools_build::repo;
 use regex::Regex;
 use serde_json::{Map, Value, json};
@@ -12,18 +13,21 @@ const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/";
 const FETCHED_ON_USE: [&str; 2] = ["emoji", "animated"];
 const RECENT_RELEASES: usize = 12;
 const LISTED_RELEASES: usize = 5;
+/// What a shader that takes the theme's colours is shown in.
+const BORROWED_COLORS: [u32; 2] = [0x5B_D8B0, 0xA7_7BFF];
 const ICON_PREVIEWS: usize = 60;
 const EMOJI_SAMPLES: usize = 45;
 pub const ASSET_PREFIX: &str = "asset:";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
 
-const SECTIONS: [(&str, &str); 7] = [
+const SECTIONS: [(&str, &str); 8] = [
     ("plugins", "plugin"),
     ("themes", "theme"),
     ("icon-packs", "icon-pack"),
     ("emoji-packs", "emoji-pack"),
     ("font-packs", "font-pack"),
     ("sound-packs", "sound-pack"),
+    ("shaders", "shader"),
     ("bundles", "bundle"),
 ];
 
@@ -612,6 +616,31 @@ fn font_details(manifest: &Path) -> Value {
     json!({ "faces": faces })
 }
 
+fn shader_details(folder: &Path) -> Value {
+    let manifest = read_toml(&folder.join("manifest.toml"));
+    let source = std::fs::read_to_string(folder.join(bundle::SHADER_FILE)).unwrap_or_default();
+
+    let colors: Vec<u32> = manifest["colors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(|color| u32::from_str_radix(color.trim_start_matches('#'), 16).ok())
+        .collect();
+    let colors = if colors.is_empty() {
+        BORROWED_COLORS.to_vec()
+    } else {
+        colors
+    };
+    let speed = manifest["speed"].as_f64().unwrap_or(1.0);
+
+    json!({
+        "source": shader::framed(&source).unwrap_or_default(),
+        "inputs": shader::inputs(&colors, speed),
+        "opacity": manifest["opacity"].as_f64().unwrap_or(1.0),
+    })
+}
+
 /// What the theme and each pack show on the site, for one published alone or as a part of a bundle.
 fn details(kind: &str, path: &Path, base: &str) -> Option<(&'static str, Value)> {
     Some(match kind {
@@ -620,6 +649,7 @@ fn details(kind: &str, path: &Path, base: &str) -> Option<(&'static str, Value)>
         "emoji-pack" => ("emojiPack", emoji_details(path, base)),
         "font-pack" => ("fontPack", font_details(&path.join("manifest.toml"))),
         "sound-pack" => ("soundPack", sound_previews(path)),
+        "shader" => ("shader", shader_details(path)),
         _ => return None,
     })
 }

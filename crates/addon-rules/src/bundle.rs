@@ -1,9 +1,10 @@
-//! What a bundle may hold: one theme and one pack of each type, all under the bundle's own id, and never code.
+//! What a bundle may hold: one theme, one shader and one pack of each type, all under the bundle's own id, and never code.
 
 use toml::Table;
 
 pub const FOLDER: &str = "bundles";
 pub const MANIFEST: &str = "manifest.toml";
+pub const SHADER_FILE: &str = "shader.wgsl";
 pub const EMOJI_PART: &str = "emoji-pack/";
 
 const CODE_KEYS: [&str; 4] = ["main", "permissions", "activate_on", "network_hosts"];
@@ -17,7 +18,7 @@ pub struct Part {
     files: &'static [(&'static str, &'static [&'static str])],
 }
 
-pub const PARTS: [Part; 5] = [
+pub const PARTS: [Part; 6] = [
     Part {
         kind: "theme",
         path: THEME_FILE,
@@ -43,6 +44,11 @@ pub const PARTS: [Part; 5] = [
         path: "sound-pack/",
         files: &[("sounds", &["mp3", "m4a", "wav", "caf", "aac"])],
     },
+    Part {
+        kind: "shader",
+        path: "shader/",
+        files: &[],
+    },
 ];
 
 impl Part {
@@ -56,6 +62,7 @@ impl Part {
         };
 
         inside == MANIFEST
+            || (self.kind == "shader" && inside == SHADER_FILE)
             || inside.split_once('/').is_some_and(|(folder, name)| {
                 self.files
                     .iter()
@@ -123,7 +130,7 @@ pub fn problems(id: &str, files: &[&str], read: &dyn Fn(&str) -> Option<String>)
         .iter()
         .filter(|file| **file != MANIFEST && part_of(file).is_none())
         .map(|file| {
-            format!("{file} does not belong in a bundle, which holds a theme and packs, never code")
+            format!("{file} does not belong in a bundle, which holds a theme, a shader and packs, never code")
         })
         .collect();
 
@@ -145,11 +152,15 @@ pub fn problems(id: &str, files: &[&str], read: &dyn Fn(&str) -> Option<String>)
         .collect();
 
     if present.is_empty() {
-        problems.push("a bundle needs at least one theme or pack".to_owned());
+        problems.push("a bundle needs at least one theme, shader or pack".to_owned());
     }
 
     for part in present {
         problems.extend(manifest_problems(id, &part.manifest(), read));
+
+        if part.kind == "shader" && !files.contains(&"shader/shader.wgsl") {
+            problems.push("shader/shader.wgsl is missing".to_owned());
+        }
     }
 
     problems

@@ -50,6 +50,7 @@ fn addons() -> Vec<(AddonKind, String, PathBuf)> {
         ("font-packs", AddonKind::Pack),
         ("emoji-packs", AddonKind::Pack),
         ("sound-packs", AddonKind::Pack),
+        ("shaders", AddonKind::Pack),
         ("bundles", AddonKind::Bundle),
     ] {
         for folder in folders(directory) {
@@ -142,16 +143,24 @@ pub fn bundle_problems(folder: &Path) -> Vec<String> {
     })
 }
 
-/// Why the shader a theme brings would not draw.
-pub fn shader_problems(theme: &toml::Table) -> Vec<String> {
-    theme
-        .get("living")
-        .and_then(|living| living.get("shader"))
-        .and_then(toml::Value::as_str)
-        .and_then(|shader| astral_core::render::shader::compiled(shader).err())
-        .map(|reason| format!("living.shader: {reason}"))
+/// Why a shader addon would not draw.
+pub fn shader_problems(source: &str) -> Vec<String> {
+    astral_core::render::shader::compiled(source)
+        .err()
+        .map(|reason| format!("{}: {reason}", bundle::SHADER_FILE))
         .into_iter()
         .collect()
+}
+
+fn shader_folder(kind: AddonKind, folder: &Path) -> Option<PathBuf> {
+    match kind {
+        AddonKind::Bundle => Some(folder.join("shader")).filter(|part| part.is_dir()),
+        AddonKind::Pack => folder
+            .parent()
+            .is_some_and(|parent| parent.ends_with("shaders"))
+            .then(|| folder.to_owned()),
+        _ => None,
+    }
 }
 
 /// Bundles that share an id with an addon published on its own, which would win over the bundle's part.
@@ -187,13 +196,17 @@ pub fn check() -> Result<(), String> {
             }
         }
 
+        if let Some(folder) = shader_folder(kind, &manifest.with_file_name("")) {
+            let source = repo::read(&folder.join(bundle::SHADER_FILE))?;
+
+            for problem in shader_problems(&source) {
+                problems.push(format!("{}: {problem}", repo::relative(&folder)));
+            }
+        }
+
         let text = repo::read(&manifest)?;
 
         if let Ok(table) = toml::from_str::<toml::Table>(&text) {
-            for problem in shader_problems(&table) {
-                problems.push(format!("{}: {problem}", repo::relative(&manifest)));
-            }
-
             parsed.push((repo::relative(&manifest), table));
         }
 

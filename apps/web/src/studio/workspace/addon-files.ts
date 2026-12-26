@@ -1,6 +1,7 @@
 import type { AddonKind, Author } from '~/addons/types';
 import { manifest, slug, type ZipFile } from '~/studio/export';
 import { PART_KINDS, type BundleParts, type PartKind } from '~/studio/builders/bundle-parts';
+import { SHADER_FILE } from '~/studio/builders/shader';
 import { neededApi, parseToml, stringifyToml, type TomlTable } from '~/studio/engine/tools';
 
 import {
@@ -53,13 +54,14 @@ const FALLBACK_IDS: Record<AddonKind, string> = {
 	'font-pack': 'my-font',
 	'emoji-pack': 'my-emoji',
 	'sound-pack': 'my-sounds',
+	shader: 'my-shader',
 	bundle: 'my-bundle',
 };
 
 const MANIFEST = 'manifest.toml';
 const BUNDLE_THEME = 'theme.toml';
 const MAC_COMPANION = /(^|\/)(__MACOSX\/|\._[^/]*$|\.DS_Store$)/;
-const PACK_FILES = /^(icons|fonts|emoji|animated|sounds)\//;
+const PACK_FILES = /^((icons|fonts|emoji|animated|sounds)\/|shader\.wgsl$)/;
 
 export const CATALOG_FOLDERS: Record<AddonKind, string> = {
 	plugin: 'packages/addons/plugins',
@@ -68,6 +70,7 @@ export const CATALOG_FOLDERS: Record<AddonKind, string> = {
 	'font-pack': 'packages/addons/font-packs',
 	'emoji-pack': 'packages/addons/emoji-packs',
 	'sound-pack': 'packages/addons/sound-packs',
+	shader: 'packages/addons/shaders',
 	bundle: 'packages/addons/bundles',
 };
 
@@ -195,11 +198,15 @@ function packKind(table: TomlTable, names: string[]): AddonKind | undefined {
 		return 'sound-pack';
 	}
 
+	if (names.includes(SHADER_FILE)) {
+		return 'shader';
+	}
+
 	return has('icons/') || table.aliases ? 'icon-pack' : undefined;
 }
 
 function isPack(kind: AddonKind): boolean {
-	return kind.endsWith('-pack');
+	return kind.endsWith('-pack') || kind === 'shader';
 }
 
 function isBundle(names: string[]): boolean {

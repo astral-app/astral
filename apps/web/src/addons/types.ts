@@ -6,6 +6,7 @@ export type AddonKind =
 	| 'emoji-pack'
 	| 'font-pack'
 	| 'sound-pack'
+	| 'shader'
 	| 'bundle';
 
 export type Change = {
@@ -55,5 +56,7 @@ export type Addon = {
 	iconPack?: { count: number; icons: { name: string; src: string }[] };
 	emojiPack?: { count: number; animatedCount: number; samples: string[] };
 	fontPack?: { faces: [string, string][] };
+	/** The whole WGSL shader and the numbers it reads. */
+	shader?: { source: string; inputs: number[]; opacity: number };
 	soundPack?: { sounds: { name: string; src: string }[] };
 };

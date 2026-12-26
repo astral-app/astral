@@ -17,13 +17,14 @@ const PAIRING_CODE_LENGTH: usize = 8;
 const PORT: u16 = 9324;
 const RELISTEN_DELAY: Duration = Duration::from_millis(500);
 const MAX_ASSET_BYTES: usize = 384 << 10;
-const ASSET_EXTENSIONS: [&str; 7] = ["mp3", "m4a", "wav", "caf", "aac", "png", "webp"];
+const ASSET_EXTENSIONS: [&str; 8] = ["wgsl", "mp3", "m4a", "wav", "caf", "aac", "png", "webp"];
 
-const PACK_FOLDERS: [&str; 5] = [
+const PACK_FOLDERS: [&str; 6] = [
     "bundles",
     "emoji-packs",
     "font-packs",
     "icon-packs",
+    "shaders",
     "sound-packs",
 ];
 

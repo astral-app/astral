@@ -12,12 +12,13 @@ pub enum Part {
     Pack(PackKind),
 }
 
-const PARTS: [Part; 5] = [
+const PARTS: [Part; 6] = [
     Part::Theme,
     Part::Pack(PackKind::Icons),
     Part::Pack(PackKind::Emoji),
     Part::Pack(PackKind::Fonts),
     Part::Pack(PackKind::Sounds),
+    Part::Pack(PackKind::Shaders),
 ];
 
 impl Part {

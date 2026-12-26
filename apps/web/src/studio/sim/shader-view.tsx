@@ -114,7 +114,7 @@ async function openScene(
 }
 
 /**
- * Draws a theme's shader with the browser's WebGPU, on its own clock.
+ * Draws a shader with the browser's WebGPU, on its own clock.
  * @param props The shader node, whether it stands still, what lies behind it and its CSS.
  * @returns The shader's picture.
  */
@@ -172,9 +172,7 @@ export function ShaderView(props: ShaderViewProps) {
 					scene = opened;
 					requestFrame(step);
 				})
-				.catch((error: Error) =>
-					console.error("Failed to draw the theme's shader:", error),
-				);
+				.catch((error: Error) => console.error('Failed to draw the shader:', error));
 
 			return () => {
 				closed = true;

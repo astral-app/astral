@@ -28,7 +28,7 @@ const GONE = 404;
 
 /** Whether an addon keeps files of its own: pictures, fonts or sounds. */
 export function holdsFiles(addon: Pick<SavedAddon, 'kind'>): boolean {
-	return kindOf(addon).endsWith('-pack');
+	return kindOf(addon).endsWith('-pack') || kindOf(addon) === 'shader';
 }
 
 function isMissing(value: Partial<Missing> | undefined): value is Missing {

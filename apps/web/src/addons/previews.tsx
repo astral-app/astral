@@ -11,13 +11,20 @@ import {
 	ShieldIcon,
 	SlidersIcon,
 	SmileIcon,
+	SparkleIcon,
 	SpeakerIcon,
 } from '~/ui/icons';
+
+import { ShaderView } from '~/studio/sim/shader-view';
 
 import { areaNames, areaOf } from './describe';
 import type { Addon } from './types';
 import { soundLabel } from './discord-sounds';
 import { permissionWords } from './permissions';
+
+const CLOCK_NUMBERS = 4;
+const COLOR_NUMBERS = 4;
+const COLOR_COUNT = 1;
 
 function rank(key: string) {
 	const index = areaNames.indexOf(areaOf(key) ?? '');
@@ -346,6 +353,43 @@ function SoundList(props: SoundListProps) {
 	);
 }
 
+type ShaderSampleProps = { shader: NonNullable<Addon['shader']> };
+
+/** A shader running in the browser, or its colours where the browser has no WebGPU. */
+function ShaderSample(props: ShaderSampleProps) {
+	const color = (index: number) => {
+		const start = CLOCK_NUMBERS + index * COLOR_NUMBERS;
+		const [red, green, blue] = props.shader.inputs
+			.slice(start, start + COLOR_NUMBERS)
+			.map((part) => Math.round(part * 255));
+
+		return `rgb(${red} ${green} ${blue})`;
+	};
+
+	return (
+		<div
+			class='shader-sample'
+			style={{
+				'--from': color(0),
+				'--to': color(props.shader.inputs[COLOR_COUNT] > 1 ? 1 : 0),
+			}}
+		>
+			<ShaderView
+				node={{
+					kind: 'phoenix-runtime-shader',
+					props: {
+						shaderSource: props.shader.source,
+						uniforms: props.shader.inputs,
+					},
+					children: [],
+				}}
+				backdrop='#111214'
+				opacity={props.shader.opacity}
+			/>
+		</div>
+	);
+}
+
 type PartProps = AddonProps & {
 	id: string;
 	title: string;
@@ -406,6 +450,13 @@ export function AddonBody(props: AddonProps) {
 				{(pack) => (
 					<Part addon={addon()} id='sounds' title='Sounds' icon={() => <SpeakerIcon />}>
 						<SoundList pack={pack()} />
+					</Part>
+				)}
+			</Show>
+			<Show when={addon().shader}>
+				{(shader) => (
+					<Part addon={addon()} id='shader' title='Shader' icon={() => <SparkleIcon />}>
+						<ShaderSample shader={shader()} />
 					</Part>
 				)}
 			</Show>

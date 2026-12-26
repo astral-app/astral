@@ -29,6 +29,8 @@ fn any_mix_of_parts_passes() {
             ("emoji-pack/animated/1f600.webp", ""),
             ("sound-pack/manifest.toml", MANIFEST),
             ("sound-pack/sounds/mute.m4a", ""),
+            ("shader/manifest.toml", MANIFEST),
+            ("shader/shader.wgsl", ""),
         ]),
         Vec::<String>::new()
     );
@@ -39,6 +41,8 @@ fn code_is_refused_wherever_it_sits() {
     for file in [
         "main.lua",
         "sound-pack/main.lua",
+        "shader/main.lua",
+        "sound-pack/shader.wgsl",
         "sound-pack/sounds/mute.lua",
         "icon-pack/icons/nested/ic_mana_bell.png",
         "plugin/manifest.toml",

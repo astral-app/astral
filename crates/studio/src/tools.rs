@@ -9,9 +9,12 @@ use serde_json::{Map, Value};
 
 use crate::{
     BundleRequest, BytecodeRequest, BytecodeSizes, CostRequest, FlowEdits, LintRequest,
-    ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, clip, keyboard,
-    language_server, palette, qr, selector, tap_macro, text, theme,
+    ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, bridge_jobs, clip,
+    keyboard, language_server, palette, qr, selector, tap_macro, text, theme,
 };
+
+#[cfg(feature = "preview")]
+use astral_phone::requests::{Arrived, Failed, Leaving, Next};
 
 #[cfg(feature = "preview")]
 use crate::{
@@ -82,6 +85,7 @@ tools! {
     "bundle_lint": Json<BundleRequest> => Vec<String> = |Json(request)| Ok(crate::bundle_lint(&request));
     "manifest_lint": Json<ManifestRequest> => Vec<String> = |Json(request)| Ok(crate::manifest_lint(&request));
     "markdown": String => Value = |source| crate::json_value(&astral_markdown::parse(&source));
+    "bridge_job": Json<(String, String, String)> => Option<bridge_jobs::Job> = |Json((path, method, body))| bridge_jobs::job(&path, &method, &body);
     "qr": String => String = |text| qr::svg(&text);
     "git_blob_id": String => String = |text| Ok(repo_sync::blob_id(&text));
     "sync_plan": Json<repo_sync::SyncState> => repo_sync::SyncStep = |Json(state)| Ok(repo_sync::plan(&state));
@@ -183,7 +187,11 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_contrast": Nothing => Vec<astral_core::app::ui_audit::ContrastFailure> = |_| phone::contrast();
     #[cfg(feature = "preview")]
-    "net_answer": Json<phone::NetAnswer> => Value = |Json(answer)| phone::net_answer(answer);
+    "net_leave": Json<Leaving> => Next = |Json(leaving)| Ok(phone::net_leave(&leaving));
+    #[cfg(feature = "preview")]
+    "net_fail": Json<Failed> => Next = |Json(failed)| Ok(phone::net_fail(&failed));
+    #[cfg(feature = "preview")]
+    "net_arrive": Json<Arrived> => Next = |Json(arrived)| phone::net_arrive(arrived);
     #[cfg(feature = "preview")]
     "phone_view_as": Json<phone::ViewAs> => () = |Json(view)| phone::view_as(view);
     #[cfg(feature = "preview")]

@@ -42,6 +42,6 @@ const engine = await createPluto(
 
 engine.tool('phone_start', { root: '/phone', now_ms: Date.now() });
 engine.loadScreen('flow', await bytesOf('apps/web/public/screens/flow.bin'));
-engine.tool('phone_style', { theme: 'dark', emoji: 'twemoji' });
+engine.tool('phone_style', { theme: 'dark', shader: '', emoji: 'twemoji' });
 engine.tool('phone_boot', null);
 console.log('The simulated phone boots in the browser engine.');

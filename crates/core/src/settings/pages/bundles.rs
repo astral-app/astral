@@ -19,7 +19,7 @@ const USE: &str = "use";
 const PART: &str = "part.";
 const UNINSTALL: &str = "uninstall";
 
-const PARTS: [(&str, &str, &str); 5] = [
+const PARTS: [(&str, &str, &str); 6] = [
     (
         "theme",
         "ASTRAL_BUNDLE_THEME",
@@ -37,6 +37,7 @@ const PARTS: [(&str, &str, &str); 5] = [
         "ASTRAL_BUNDLE_SOUNDS",
         "res://ic_mana_soundboard",
     ),
+    ("shader", "ASTRAL_BUNDLE_SHADER", "res://ic_mana_sparkles"),
 ];
 
 #[optimize(size)]

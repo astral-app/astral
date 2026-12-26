@@ -59,7 +59,7 @@ fn entries(value: &Value) -> impl Iterator<Item = (&String, &Value)> {
     value.as_object().into_iter().flatten()
 }
 
-fn color(hex: &str) -> u32 {
+pub(crate) fn color(hex: &str) -> u32 {
     let hex = hex.strip_prefix('#').unwrap_or(hex);
 
     let full = if hex.len() == RGB_HEX_LENGTH {
@@ -181,7 +181,6 @@ fn living(table: &Value) -> Value {
 
     json!({
         "scene": text(table, "scene"),
-        "shader": text(table, "shader"),
         "colors": colors,
         "speed": number(table, "speed"),
         "opacity": number(table, "opacity"),

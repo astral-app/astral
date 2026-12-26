@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
-use astral_addon_rules::bundle::EMOJI_PART;
+use astral_addon_rules::bundle::{EMOJI_PART, SHADER_FILE};
 use serde_json::{Value, json};
 
 use super::bundles;
@@ -17,7 +17,8 @@ const ICON_PACKS: &str = "icon-packs";
 const EMOJI_PACKS: &str = "emoji-packs";
 const FONT_PACKS: &str = "font-packs";
 const SOUND_PACKS: &str = "sound-packs";
-pub const FOLDERS: [&str; 4] = [ICON_PACKS, EMOJI_PACKS, FONT_PACKS, SOUND_PACKS];
+const SHADERS: &str = "shaders";
+pub const FOLDERS: [&str; 5] = [ICON_PACKS, EMOJI_PACKS, FONT_PACKS, SOUND_PACKS, SHADERS];
 const SOUND_FOLDER: &[u8] = b"sounds";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
 const ICON_CACHE_LIMIT: usize = 4096;
@@ -238,6 +239,7 @@ impl AstralPacksHandle {
             EMOJI_PACKS => tr("ASTRAL_DISCORD_EMOJI"),
             FONT_PACKS => tr("ASTRAL_DISCORD_FONT"),
             SOUND_PACKS => tr("ASTRAL_DISCORD_SOUNDS"),
+            SHADERS => tr("ASTRAL_NO_SHADER"),
             _ => tr("ASTRAL_DISCORD_ICONS"),
         };
 
@@ -425,6 +427,23 @@ impl AstralPacksHandle {
         })
     }
 
+    /// The shader in use, and its source.
+    fn shader(&self) -> Option<Value> {
+        let active = self.setting_string("shader", "discord");
+
+        if active == "discord" {
+            return None;
+        }
+
+        let mut chosen = self
+            .list(SHADERS)
+            .into_iter()
+            .find(|shader| text(shader, "id") == active)?;
+        chosen["source"] = json!(pack_file(&text(&chosen, "directory"), SHADER_FILE)?);
+
+        Some(chosen)
+    }
+
     fn icon_path(&self, name: &str) -> String {
         if !(name.starts_with("ic_") || name.starts_with("astral_")) || !safe_name(name) {
             return String::new();
@@ -606,12 +625,14 @@ pub unsafe fn astral_packs_open(
 const PACK_KIND_EMOJI: c_int = 1;
 const PACK_KIND_FONT: c_int = 2;
 const PACK_KIND_SOUND: c_int = 3;
+const PACK_KIND_SHADER: c_int = 4;
 
 fn pack_kind(code: c_int) -> (&'static str, &'static str) {
     match code {
         PACK_KIND_EMOJI => (EMOJI_PACKS, "emoji-pack"),
         PACK_KIND_FONT => (FONT_PACKS, "font-pack"),
         PACK_KIND_SOUND => (SOUND_PACKS, "sound-pack"),
+        PACK_KIND_SHADER => (SHADERS, "shader"),
         _ => (ICON_PACKS, "icon-pack"),
     }
 }
@@ -622,6 +643,10 @@ pub unsafe fn astral_packs_font_faces(packs: *const AstralPacksHandle) -> Astral
         .unwrap_or_else(|| json!({}));
 
     AstralRustString::new(faces.to_string().into_bytes())
+}
+
+pub unsafe fn astral_packs_shader(packs: *const AstralPacksHandle) -> Option<Value> {
+    handle(packs).and_then(AstralPacksHandle::shader)
 }
 
 pub unsafe fn astral_packs_list(packs: *const AstralPacksHandle, kind: c_int) -> AstralRustString {

@@ -1612,6 +1612,7 @@ fn show_pack(current: &App, kind: PackKind) {
             host::request(Request::RefreshSettings);
         }
         PackKind::Sounds => {}
+        PackKind::Shaders => living::redraw(),
     }
 }
 

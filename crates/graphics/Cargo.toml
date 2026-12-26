@@ -83,7 +83,7 @@ features = ["msl-out"]
 [target.'cfg(not(any(target_os = "ios", target_family = "wasm")))'.dependencies.naga]
 version = "31"
 default-features = false
-features = ["glsl-out"]
+features = ["glsl-out", "spv-out"]
 
 [features]
 default = ["highlight", "graphics"]

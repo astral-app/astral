@@ -662,18 +662,20 @@ Every pack is a folder holding `manifest.toml` (`id`, `name`, `description`, `ve
 | Emoji pack | `emoji/<codepoints>.png` and, for the ones that move, `animated/<codepoints>.webp`: lowercase hex joined with dashes, such as `1f469-200d-1f4bb.png` or `2764-fe0f.png`. An emoji without a file keeps Discord's                                                                                                                                                  |
 | Font pack  | `fonts/<file>`, named under `[faces]`: `normal`, `medium`, `semibold`, `bold` and `extrabold` for text, each with an `_italic` twin, `code`, `code_semibold` and `code_bold` for code, and `heading` and `heading_italic` for display titles. Code fonts need equally wide letters. Code and headings without a face keep Discord's                                                                                                                                                                                                                                                                                                                  |
 | Sound pack | `sounds/<sound>.<mp3, m4a, wav, caf or aac>` named after the Discord sound it replaces, such as `sounds/message1.m4a`, `mute`, `deafen`, `ptt_start`, `user_join` or `disconnect`, plus an optional `volume` from 0 to 1 in the manifest. A sound without a file keeps Discord's, and a plugin that silences a sound through `sound.play` silences the pack's too |
+| Shader     | `shader.wgsl`, a `paint` function, plus optional `colors`, `speed` and `opacity` in the manifest, as in [themes.md](themes.md#shaders) |
 
-Icon, font and sound packs download whole. Emoji packs are kept at full quality and can run to hundreds of megabytes, so installing one fetches only the manifest and signature; each image is fetched from the pack's catalog folder the first time Discord draws it, and stored in Git LFS in this repository.
+Shaders and icon, font and sound packs download whole. Emoji packs are kept at full quality and can run to hundreds of megabytes, so installing one fetches only the manifest and signature; each image is fetched from the pack's catalog folder the first time Discord draws it, and stored in Git LFS in this repository.
 
 ## Bundles
 
-A bundle is one folder with a look that goes together: a theme and one pack of each type, or any of them. It never holds code; checks and the installer refuse one that does. `packages/addons/bundles/<id>/` holds:
+A bundle is one folder with a look that goes together: a theme, a shader and one pack of each type, or any of them. It never holds code; checks and the installer refuse one that does. `packages/addons/bundles/<id>/` holds:
 
 | File                                                     | What it is                                                                                       |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `manifest.toml`                                          | `id`, `name`, `description`, `version` and `[[authors]]`, as in a pack                           |
 | `theme.toml`                                             | A theme, as in [themes.md](themes.md)                                                            |
 | `icon-pack/`, `emoji-pack/`, `font-pack/`, `sound-pack/` | A pack of that type, laid out as above with its own `manifest.toml` and no `signature` of its own |
+| `shader/`                                                | A shader, with its own `manifest.toml` and `shader.wgsl`                                          |
 
 Every part has the bundle's id, and a bundle needs at least one part. The bundle's `signature` covers them all. Its catalog entry goes under `[[bundles]]` with `base = "bundles/<id>/"`.
 

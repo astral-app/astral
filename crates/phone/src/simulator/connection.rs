@@ -46,7 +46,7 @@ impl Network {
         }
     }
 
-    fn delay_ms(self) -> f64 {
+    pub(crate) fn delay_ms(self) -> f64 {
         match self {
             Network::Online | Network::Offline => 0.0,
             Network::Wifi => 40.0,
@@ -58,7 +58,7 @@ impl Network {
         }
     }
 
-    fn loss_per_mille(self) -> u64 {
+    pub(crate) fn loss_per_mille(self) -> u64 {
         match self {
             Network::Wifi => BUSY_PER_MILLE,
             Network::Lossy => LOSSY_PER_MILLE,

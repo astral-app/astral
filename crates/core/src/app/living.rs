@@ -1,3 +1,5 @@
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use serde_json::{Value, json};
 
 use super::theme::{colors, number};
@@ -15,6 +17,9 @@ const DEFAULT_OPACITY: f64 = 0.6;
 const MIN_SPEED: f64 = 0.25;
 const MAX_SPEED: f64 = 3.0;
 pub const NONE: &str = "none";
+
+static WORN: Mutex<Value> = Mutex::new(Value::Null);
+static TRIED: Mutex<Option<Value>> = Mutex::new(None);
 
 pub const FIELD: Field = Field {
     key: "living-scene",
@@ -168,42 +173,92 @@ pub fn layers(style: &Value) -> Vec<LivingLayer> {
         .unwrap_or_default()
 }
 
-/// The shader a compiled theme brings, or why it cannot be drawn.
-pub fn painting(style: &Value) -> Option<Result<Painting, String>> {
-    let living = &style["living"];
-    let paint = living["shader"]
-        .as_str()
-        .filter(|paint| !paint.is_empty())?;
-    let mut colors = colors(living, "colors");
+/// The colours a shader without its own gets: the theme's living ones, else its gradient, else the first scene's.
+fn borrowed_colors(style: &Value) -> Vec<u32> {
+    [
+        colors(&style["living"], "colors"),
+        colors(style, "gradient"),
+    ]
+    .into_iter()
+    .find(|found| !found.is_empty())
+    .unwrap_or_else(|| SCENES[0].colors.to_vec())
+}
 
-    if colors.is_empty() {
-        colors.extend(SCENES[0].colors);
-    }
+/// A shader addon as this phone draws it over a compiled theme, or why it cannot be drawn.
+pub fn painting(shader: &Value, style: &Value) -> Result<Painting, String> {
+    let own: Vec<u32> = shader["colors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(crate::plugins::themes::color)
+        .filter(|color| *color != 0)
+        .collect();
+    let colors = if own.is_empty() {
+        borrowed_colors(style)
+    } else {
+        own
+    };
+    let speed = within(number(shader, "speed"), 1.0, MIN_SPEED, MAX_SPEED);
+    let source = shader::compiled(shader["source"].as_str().unwrap_or_default())?;
 
-    let speed = within(number(living, "speed"), 1.0, MIN_SPEED, MAX_SPEED);
-
-    Some(shader::compiled(paint).map(|source| Painting {
+    Ok(Painting {
         source,
         inputs: shader::inputs(&colors, speed),
         speed,
-    }))
+    })
 }
 
-pub(super) fn apply(style: &Value) {
-    let opacity = number(&style["living"], "opacity");
-    let painting = painting(style).and_then(|painting| {
-        painting
-            .map_err(|reason| {
-                super::host::log(&format!("Failed to compile the theme's shader: {reason}"));
-            })
-            .ok()
-    });
+fn chosen_painting(shader: &Value, style: &Value) -> Option<Painting> {
+    painting(shader, style)
+        .map_err(|reason| {
+            let name = shader["id"].as_str().unwrap_or_default();
+            super::host::log(&format!("Failed to compile the shader {name}: {reason}"));
+        })
+        .ok()
+}
+
+fn worn() -> MutexGuard<'static, Value> {
+    WORN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Draws a shader that isn't installed, such as the one the studio is building.
+pub fn try_on(shader: Option<Value>) {
+    *TRIED.lock().unwrap_or_else(PoisonError::into_inner) = shader;
+}
+
+fn picked() -> Option<Value> {
+    let tried = TRIED.lock().unwrap_or_else(PoisonError::into_inner).clone();
+
+    tried.or_else(|| super::state::app().and_then(super::state::App::shader))
+}
+
+fn show(style: &Value) {
+    let shader = picked();
+    let painting = shader
+        .as_ref()
+        .and_then(|shader| chosen_painting(shader, style));
+    let opacity = match (&shader, &painting) {
+        (Some(shader), Some(_)) => number(shader, "opacity"),
+        _ => number(&style["living"], "opacity"),
+    };
 
     set_living(
         layers(style),
         painting,
         within(opacity, DEFAULT_OPACITY, 0.0, 1.0),
     );
+}
+
+pub(super) fn apply(style: &Value) {
+    worn().clone_from(style);
+    show(style);
+}
+
+/// Draws the picked shader over the theme that is on.
+pub(super) fn redraw() {
+    let style = worn().clone();
+    super::theme::redraw_background(|| show(&style));
 }
 
 pub fn chosen(theme: &Value) -> &str {

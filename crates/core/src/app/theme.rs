@@ -8,7 +8,7 @@ use super::state::{App, PackKind, app, signing_key, wire};
 use crate::lua::host as lua_host;
 
 use crate::plugins::marketplace::{
-    KIND_BUNDLE, KIND_EMOJI_PACK, KIND_FONT_PACK, KIND_ICON_PACK, KIND_SOUND_PACK,
+    KIND_BUNDLE, KIND_EMOJI_PACK, KIND_FONT_PACK, KIND_ICON_PACK, KIND_SHADER, KIND_SOUND_PACK,
 };
 
 use crate::support::bridge::AstralRustString;
@@ -153,6 +153,20 @@ pub fn apply_style(style: &Value) {
     }
 }
 
+/// Changes what is behind the chats, and nothing else of the theme.
+pub(super) fn redraw_background(change: impl FnOnce()) {
+    let bytes = {
+        let _held = wire();
+        change();
+        let mut bytes = Vec::new();
+        collect_backdrop(&mut bytes);
+        bytes
+    };
+
+    host::deliver(&bytes);
+    host::wake_tweens();
+}
+
 pub fn apply(current: &App, identifier: &str) {
     let (state, state_length) = raw(&current.state);
     let (resources, resources_length) = raw(&current.resources);
@@ -251,6 +265,7 @@ fn pack_kind(kind: c_int) -> Option<PackKind> {
         KIND_EMOJI_PACK => Some(PackKind::Emoji),
         KIND_FONT_PACK => Some(PackKind::Fonts),
         KIND_SOUND_PACK => Some(PackKind::Sounds),
+        KIND_SHADER => Some(PackKind::Shaders),
         _ => None,
     }
 }
@@ -317,6 +332,7 @@ fn installed_addons(current: &App) -> Value {
         "emoji-packs": crate::settings::pages::host_list("emojiPacks"),
         "font-packs": crate::settings::pages::host_list("fontPacks"),
         "sound-packs": crate::settings::pages::host_list("soundPacks"),
+        "shaders": crate::settings::pages::host_list("shaders"),
         "bundles": super::bundles::list(current),
     })
 }
@@ -495,6 +511,7 @@ pub enum PackageKind {
     EmojiPack,
     FontPack,
     SoundPack,
+    Shader,
     Bundle,
 }
 
@@ -506,6 +523,7 @@ impl PackageKind {
             "emoji-pack" => PackageKind::EmojiPack,
             "font-pack" => PackageKind::FontPack,
             "sound-pack" => PackageKind::SoundPack,
+            "shader" => PackageKind::Shader,
             "bundle" => PackageKind::Bundle,
             _ => PackageKind::Plugin,
         }
@@ -519,6 +537,7 @@ impl PackageKind {
             PackageKind::EmojiPack => KIND_EMOJI_PACK,
             PackageKind::FontPack => KIND_FONT_PACK,
             PackageKind::SoundPack => KIND_SOUND_PACK,
+            PackageKind::Shader => KIND_SHADER,
             PackageKind::Bundle => KIND_BUNDLE,
         }
     }

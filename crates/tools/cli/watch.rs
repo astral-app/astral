@@ -10,11 +10,12 @@ const PLUGINS: &str = "packages/addons/plugins/";
 
 const BUILT_IN: &str = "packages/addons/internal/";
 
-const PACKS: [&str; 5] = [
+const PACKS: [&str; 6] = [
     "packages/addons/bundles/",
     "packages/addons/emoji-packs/",
     "packages/addons/font-packs/",
     "packages/addons/icon-packs/",
+    "packages/addons/shaders/",
     "packages/addons/sound-packs/",
 ];
 

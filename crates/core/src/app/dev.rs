@@ -50,6 +50,7 @@ enum Route {
     IconPack,
     FontPack,
     SoundPack,
+    Shader,
     EmojiPack,
     Bundle,
     Reload,
@@ -82,6 +83,7 @@ impl Route {
             ("POST", "/icon-pack") => Route::IconPack,
             ("POST", "/font-pack") => Route::FontPack,
             ("POST", "/sound-pack") => Route::SoundPack,
+            ("POST", "/shader") => Route::Shader,
             ("POST", "/emoji-pack") => Route::EmojiPack,
             ("POST", "/bundle") => Route::Bundle,
             ("POST", "/reload") => Route::Reload,
@@ -219,6 +221,7 @@ fn route(current: &App, request: &Value) -> Value {
         | Route::FontPack
         | Route::EmojiPack
         | Route::SoundPack
+        | Route::Shader
         | Route::Bundle => {
             let Some(identifier) = parsed.get("id").and_then(Value::as_str).map(str::to_owned)
             else {
@@ -237,6 +240,9 @@ fn route(current: &App, request: &Value) -> Value {
                 }
                 Route::SoundPack if !select_pack(current, PackKind::Sounds, &identifier) => {
                     return response(BAD_REQUEST, json!({ "error": "no such sound pack" }));
+                }
+                Route::Shader if !select_pack(current, PackKind::Shaders, &identifier) => {
+                    return response(BAD_REQUEST, json!({ "error": "no such shader" }));
                 }
                 Route::Bundle if !super::bundles::apply(current, &identifier) => {
                     return response(BAD_REQUEST, json!({ "error": "no such bundle" }));

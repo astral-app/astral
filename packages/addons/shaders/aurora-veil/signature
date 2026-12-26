@@ -1,0 +1,5 @@
+signature = "YqxK86xT1YlQpgU4k36kmNThS0DUotO2trpxIQ/Ih/vTAkEA0M0GGbFJyd8adB9nfwlC/fQsMfevMw8L4zOWAA=="
+
+[files]
+"manifest.toml" = "e76d8715f7c1a72ebf1ab13771a309f7b449d8f317ff1a6f0b3d418fae38c207"
+"shader.wgsl" = "374a0d9dce520a2c3b01e1c04db3d4b6ccc068255e6a10296c3f0e54812ec746"

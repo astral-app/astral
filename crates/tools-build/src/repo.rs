@@ -2,11 +2,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
-pub const PACK_KINDS: [&str; 5] = [
+pub const PACK_KINDS: [&str; 6] = [
     "icon-packs",
     "emoji-packs",
     "font-packs",
     "sound-packs",
+    "shaders",
     "bundles",
 ];
 

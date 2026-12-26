@@ -32,7 +32,7 @@ import type { PackFontRequest } from './engine/phone-worker';
 
 export type Buzz = { at: number; intensity: number; duration: number };
 
-export type PhoneLook = { theme: string; emoji: string };
+export type PhoneLook = { theme: string; shader: string; emoji: string };
 export type PhoneAddon = {
 	id: string;
 	files: PhoneFile[];
@@ -152,7 +152,7 @@ export class PhoneControl {
 	#problem = cell<string | null>(null);
 	#profile: CloudProfile | null = null;
 	#session: string | null = null;
-	#look: PhoneLook = { theme: '', emoji: '' };
+	#look: PhoneLook = { theme: '', shader: '', emoji: '' };
 	#font: PackFontRequest = { family: null, faces: [] };
 	#buildPalette: string | null = null;
 	#network: NetworkName = 'online';
@@ -485,10 +485,14 @@ export class PhoneControl {
 
 	/**
 	 * Dresses the phone in the studio's theme and emoji.
-	 * @param look The theme's source and the emoji pictures.
+	 * @param look The theme's source, the shader as JSON and the emoji pictures.
 	 */
 	wear(look: PhoneLook) {
-		if (look.theme === this.#look.theme && look.emoji === this.#look.emoji) {
+		if (
+			look.theme === this.#look.theme &&
+			look.shader === this.#look.shader &&
+			look.emoji === this.#look.emoji
+		) {
 			return;
 		}
 

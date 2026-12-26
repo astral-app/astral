@@ -1,0 +1,11 @@
+id = "deep-tide"
+name = "Deep Tide"
+description = "Light rippling through deep water behind your chats."
+version = "0.0.1"
+colors = ["#0B3C5D", "#3FD0C9"]
+speed = 0.8
+opacity = 0.55
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

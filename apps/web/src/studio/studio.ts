@@ -23,6 +23,7 @@ import {
 	soundPackFrom,
 	type SoundPack,
 } from './builders/sound-pack';
+import { emptyShader, shaderFiles, shaderFrom, shaderLook, type Shader } from './builders/shader';
 import {
 	emptyIconPack,
 	iconOverrides,
@@ -58,6 +59,7 @@ export type View =
 	| 'faces'
 	| 'emoji'
 	| 'sounds'
+	| 'shader'
 	| 'parts';
 export type ModeEntry = { mode: Mode; label: string };
 export type ViewEntry = { view: View; label: string };
@@ -74,6 +76,7 @@ export const MODES: ModeEntry[] = [
 	{ mode: 'font-pack', label: 'Font pack' },
 	{ mode: 'emoji-pack', label: 'Emoji pack' },
 	{ mode: 'sound-pack', label: 'Sound pack' },
+	{ mode: 'shader', label: 'Shader' },
 	{ mode: 'bundle', label: 'Bundle' },
 ];
 
@@ -91,6 +94,7 @@ export const VIEWS: Record<Mode, ViewEntry[]> = {
 	'font-pack': [{ view: 'faces', label: 'Builder' }],
 	'emoji-pack': [{ view: 'emoji', label: 'Builder' }],
 	'sound-pack': [{ view: 'sounds', label: 'Builder' }],
+	shader: [{ view: 'shader', label: 'Builder' }],
 	bundle: [{ view: 'parts', label: 'Builder' }],
 };
 
@@ -104,6 +108,7 @@ const DEFAULT_VIEWS: Record<Mode, View> = {
 	'font-pack': 'faces',
 	'emoji-pack': 'emoji',
 	'sound-pack': 'sounds',
+	shader: 'shader',
 	bundle: 'parts',
 };
 
@@ -113,6 +118,7 @@ export const VISUAL_KINDS: VisualKind[] = [
 	'font-pack',
 	'emoji-pack',
 	'sound-pack',
+	'shader',
 	'bundle',
 ];
 
@@ -133,7 +139,7 @@ function packed(files: ZipFile[]): AddonSource {
 	};
 }
 
-/** The theme, the icon, font, emoji and sound packs and the bundle being built, and which mode and view are showing. */
+/** The theme, the icon, font, emoji and sound packs, the shader and the bundle being built, and which mode and view are showing. */
 export class Studio {
 	#mode = createSignal<Mode>('plugin');
 	#view = createSignal<Record<Mode, View>>(DEFAULT_VIEWS);
@@ -142,6 +148,8 @@ export class Studio {
 	#fontPack = createSignal<FontPack>(editable(emptyFontPack()));
 	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
 	#soundPack = createSignal<SoundPack>(editable(emptySoundPack()));
+	#shader = createSignal<Shader>(editable(emptyShader()));
+	#shaderWorn = createSignal(false);
 	#bundle = createSignal<Bundle>(editable(emptyBundle()));
 	#palette = createSignal<Palette>(emptyPalette());
 	#appTheme = createSignal<AppTheme>('dark');
@@ -209,6 +217,20 @@ export class Studio {
 
 	set soundPack(pack: SoundPack) {
 		this.#soundPack[1](editable(pack));
+	}
+
+	/** The shader, a store like `theme`. */
+	get shader(): Shader {
+		return this.#shader[0]();
+	}
+
+	set shader(shader: Shader) {
+		this.#shader[1](editable(shader));
+	}
+
+	/** The shader the phone draws, or an empty string for none. */
+	get shaderLook(): string {
+		return this.#shaderWorn[0]() || this.mode === 'shader' ? shaderLook(this.shader) : '';
 	}
 
 	/** The bundle, a store like `theme`. */
@@ -405,6 +427,10 @@ export class Studio {
 			return this.soundPack;
 		}
 
+		if (kind === 'shader') {
+			return this.shader;
+		}
+
 		if (kind === 'bundle') {
 			return this.bundle;
 		}
@@ -439,6 +465,10 @@ export class Studio {
 			return packed(soundPackFiles(this.soundPack));
 		}
 
+		if (kind === 'shader') {
+			return packed(shaderFiles(this.shader));
+		}
+
 		if (kind === 'bundle') {
 			return {
 				source: bundleManifest(this.bundle),
@@ -470,6 +500,9 @@ export class Studio {
 			this.soundPack = content
 				? soundPackFrom(content.source, content.files)
 				: emptySoundPack();
+		} else if (kind === 'shader') {
+			this.shader = content ? shaderFrom(content.source, content.files) : emptyShader();
+			this.#shaderWorn[1](Boolean(content));
 		} else if (kind === 'bundle') {
 			this.bundle = content ? bundleFrom(content.source, content.parts) : emptyBundle();
 		} else {
@@ -490,6 +523,10 @@ export class Studio {
 
 		if (kind === 'sound-pack') {
 			return packed(soundPackFiles(emptySoundPack()));
+		}
+
+		if (kind === 'shader') {
+			return packed(shaderFiles(emptyShader()));
 		}
 
 		if (kind === 'bundle') {

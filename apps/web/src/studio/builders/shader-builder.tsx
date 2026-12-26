@@ -1,0 +1,123 @@
+import './builders.css';
+
+import { Repeat, Show } from 'solid-js';
+
+import { CodeEditor } from '~/studio/editor/code-editor';
+import { shaderProblem } from '~/studio/sim/shader-problem';
+import { Button } from '~/ui';
+
+import { edit } from './editable';
+import { ColorInput, Details, Field, Range, RemoveButton, Section } from './parts';
+import { DEFAULT_OPACITY, FASTEST, MOST_COLORS, SLOWEST, shaderLine, type Shader } from './shader';
+
+export type ShaderBuilderProps = { shader: Shader };
+
+const NEW_COLOR = '#A77BFF';
+const NO_ENTRIES = new Map();
+
+/**
+ * The shader form: details, its code, then its colours, speed and strength.
+ * @param props The shader, a store made by `editable`.
+ * @returns The builder.
+ */
+export function ShaderBuilder(props: ShaderBuilderProps) {
+	const problems = () =>
+		shaderProblem() ? [{ ...shaderLine(shaderProblem()), severity: 'error' as const }] : [];
+
+	return (
+		<>
+			<Details addon={props.shader} />
+			<Section
+				title='Code'
+				help='WGSL. paint gives the colour of one point behind the chats: at runs from 0 to 1 across the screen, size is the screen in pixels, time counts seconds and theme_color(0) to theme_color(3) are the colours.'
+				wide
+			>
+				<div class='shader-code'>
+					<CodeEditor
+						value={props.shader.code}
+						lua={false}
+						path='shader.wgsl'
+						entries={NO_ENTRIES}
+						problems={problems()}
+						onInput={(code) => edit(props.shader, (shader) => (shader.code = code))}
+					/>
+				</div>
+				<Show when={shaderProblem()}>
+					{(problem) => (
+						<p class='shader-problem' role='alert'>
+							{problem()}
+						</p>
+					)}
+				</Show>
+			</Section>
+			<Section
+				title='Colours'
+				help="Up to four. Without any, the shader takes the theme's colours."
+				meta={`${props.shader.colors.length} of ${MOST_COLORS}`}
+			>
+				<div class='builder-rows'>
+					<Repeat count={props.shader.colors.length}>
+						{(index) => (
+							<div class='sound-row'>
+								<ColorInput
+									label={`Colour ${index + 1}`}
+									value={`FF${props.shader.colors[index].slice(1)}`}
+									onChange={(argb) =>
+										edit(
+											props.shader,
+											(shader) =>
+												(shader.colors[index] = `#${argb.slice(-6)}`),
+										)
+									}
+								/>
+								<RemoveButton
+									label={`Remove colour ${index + 1}`}
+									onClick={() =>
+										edit(props.shader, (shader) =>
+											shader.colors.splice(index, 1),
+										)
+									}
+								/>
+							</div>
+						)}
+					</Repeat>
+				</div>
+				<Button
+					class='builder-add'
+					variant='secondary'
+					size='sm'
+					disabled={props.shader.colors.length >= MOST_COLORS}
+					onClick={() =>
+						edit(props.shader, (shader) => {
+							shader.colors.push(NEW_COLOR);
+						})
+					}
+				>
+					Add colour
+				</Button>
+			</Section>
+			<Section title='Motion' help='How fast it moves and how strongly it shows.'>
+				<Field label='Speed'>
+					<Range
+						label='Speed'
+						min={SLOWEST}
+						max={FASTEST}
+						reset={1}
+						value={props.shader.speed}
+						onChange={(speed) => edit(props.shader, (shader) => (shader.speed = speed))}
+					/>
+				</Field>
+				<Field label='Strength'>
+					<Range
+						label='Strength'
+						reset={DEFAULT_OPACITY}
+						value={props.shader.opacity}
+						onChange={(opacity) =>
+							edit(props.shader, (shader) => (shader.opacity = opacity))
+						}
+					/>
+				</Field>
+			</Section>
+		</>
+	);
+}

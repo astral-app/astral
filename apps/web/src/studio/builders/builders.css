@@ -509,6 +509,19 @@
 	gap: var(--s-2);
 }
 
+.shader-code {
+	height: 240px;
+	border-radius: var(--r-xs);
+	overflow: hidden;
+	background: var(--pg-code);
+}
+
+.shader-problem {
+	margin: 0;
+	color: var(--danger);
+	font: 12px/1.5 var(--font-mono);
+}
+
 .sound-row {
 	display: flex;
 	align-items: center;

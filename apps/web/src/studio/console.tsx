@@ -167,7 +167,7 @@ export function Console(props: ConsoleProps) {
 				)}
 			</Show>
 			<Show when={shaderProblem()}>
-				{(problem) => <div class='error-banner'>The theme's shader, {problem()}</div>}
+				{(problem) => <div class='error-banner'>The shader, {problem()}</div>}
 			</Show>
 			<Show when={props.session.deviceNotice}>
 				{(notice) => (

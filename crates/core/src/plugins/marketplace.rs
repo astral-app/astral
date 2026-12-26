@@ -44,6 +44,7 @@ pub const KIND_EMOJI_PACK: c_int = 3;
 pub const KIND_FONT_PACK: c_int = 4;
 pub const KIND_SOUND_PACK: c_int = 5;
 pub const KIND_BUNDLE: c_int = 6;
+pub const KIND_SHADER: c_int = 7;
 
 pub type Fetch = unsafe fn(*mut c_void, *const c_char, usize, *mut AstralRustString) -> c_int;
 
@@ -625,6 +626,7 @@ fn catalog_value(contents: &[u8]) -> Option<Value> {
     result.insert("emoji-packs".into(), entries("emoji-packs"));
     result.insert("font-packs".into(), entries("font-packs"));
     result.insert("sound-packs".into(), entries("sound-packs"));
+    result.insert("shaders".into(), entries("shaders"));
     result.insert(bundle::FOLDER.into(), entries(bundle::FOLDER));
     result.insert("revoked".into(), super::revocations::entries(&parsed));
     Some(Value::Object(result))
@@ -1533,13 +1535,14 @@ pub fn refresh_catalog_and_wait(limit: Duration) {
     wait_while_loading(limit);
 }
 
-const ENTRY_LISTS: [&str; 7] = [
+const ENTRY_LISTS: [&str; 8] = [
     "plugins",
     "themes",
     "icon-packs",
     "emoji-packs",
     "font-packs",
     "sound-packs",
+    "shaders",
     bundle::FOLDER,
 ];
 
@@ -1814,6 +1817,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
             KIND_EMOJI_PACK => config.install_pack(&package, "emoji-packs"),
             KIND_FONT_PACK => config.install_pack(&package, "font-packs"),
             KIND_SOUND_PACK => config.install_pack(&package, "sound-packs"),
+            KIND_SHADER => config.install_pack(&package, "shaders"),
             KIND_BUNDLE => config.install_pack(&package, bundle::FOLDER),
             _ => install_with_dependencies(&config, &package, DEPENDENCY_DEPTH),
         };
