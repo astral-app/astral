@@ -1047,7 +1047,7 @@ fn matches_filter(plugin: &Value, current: &str) -> bool {
     match current {
         "enabled" => plugin_enabled(plugin),
         "disabled" => !plugin_enabled(plugin),
-        "attention" => plugin_states::needs_attention(plugin),
+        plugin_states::ATTENTION => plugin_states::needs_attention(plugin),
         _ => true,
     }
 }

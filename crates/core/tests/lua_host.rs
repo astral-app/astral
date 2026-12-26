@@ -7910,7 +7910,7 @@ fn plugin_secrets(work: &Path) {
 
 fn a_restored_backup_asks_for_the_secret_again(
     root: &Path,
-    vault: &Mutex<std::collections::BTreeMap<String, String>>,
+    vault: &Arc<Mutex<std::collections::BTreeMap<String, String>>>,
 ) {
     let keeper = "astral.secrets-keeper";
     let lost = || {
@@ -7919,6 +7919,22 @@ fn a_restored_backup_asks_for_the_secret_again(
             .and_then(|plugins| plugins.iter().find(|plugin| plugin["id"] == keeper))
             .is_some_and(|plugin| plugin["lostSecrets"] == true)
     };
+    let writes = vault.clone();
+    on("writeSecret", move |arguments| {
+        writes
+            .lock()
+            .unwrap()
+            .insert(text_at(arguments, 0), text_at(arguments, 1));
+        json!(true)
+    });
+    let reads = vault.clone();
+    on("readSecret", move |arguments| {
+        reads
+            .lock()
+            .unwrap()
+            .get(&text_at(arguments, 0))
+            .map_or(Value::Null, |value| json!(value))
+    });
     let toasts = Arc::new(Mutex::new(0));
     let shown = toasts.clone();
     on("showToast", move |_| {

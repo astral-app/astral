@@ -192,7 +192,10 @@ fn plugin_options() -> Value {
                 option("all", counted("ASTRAL_FILTER_ALL", plugins.len())),
                 option("enabled", counted("ASTRAL_FILTER_ENABLED", enabled)),
                 option("disabled", counted("ASTRAL_FILTER_DISABLED", disabled)),
-                option("attention", counted("ASTRAL_FILTER_ATTENTION", troubled)),
+                option(
+                    super::plugin_states::ATTENTION,
+                    counted("ASTRAL_FILTER_ATTENTION", troubled),
+                ),
             ],
         },
     ])

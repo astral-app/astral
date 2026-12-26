@@ -9,6 +9,7 @@ use super::{
     string,
 };
 
+pub const ATTENTION: &str = "attention";
 pub const RESUME: &str = "resume-addons";
 
 /// Why an addon does less than it should, or nothing at all.
@@ -67,8 +68,11 @@ fn explained(trouble: Trouble) -> String {
     }
 }
 
+/// What an addon's card says is wrong. Permissions the person turned off themself only show where they look for trouble.
 pub fn explanation(plugin: &Value) -> Option<String> {
-    trouble(plugin).map(explained)
+    trouble(plugin)
+        .filter(|trouble| *trouble != Trouble::Limited || super::filter() == ATTENTION)
+        .map(explained)
 }
 
 pub fn needs_attention(plugin: &Value) -> bool {
