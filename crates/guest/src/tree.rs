@@ -4,6 +4,8 @@ use astral_wire::cursor::Cursor;
 use astral_wire::out::WIRE_VERSION;
 use astral_wire::tag::{Op, Tag};
 
+use crate::motion::Motion;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
     pub kind: Vec<u8>,
@@ -15,6 +17,9 @@ pub struct View {
 pub struct Tree {
     views: HashMap<i32, View>,
     root: Option<i32>,
+    focus: Option<i32>,
+    commands: HashMap<i32, Vec<u8>>,
+    motion: Motion,
 }
 
 fn signed(cursor: &mut Cursor) -> i32 {
@@ -69,6 +74,19 @@ impl Tree {
         self.views.get(&id)
     }
 
+    pub fn focus(&self) -> Option<i32> {
+        self.focus
+    }
+
+    /// What a view was last told to do, such as the row a list had to scroll to.
+    pub fn command(&self, id: i32) -> Option<&[u8]> {
+        self.commands.get(&id).map(Vec::as_slice)
+    }
+
+    pub fn motion(&self) -> &Motion {
+        &self.motion
+    }
+
     pub fn len(&self) -> usize {
         self.views.len()
     }
@@ -107,7 +125,26 @@ impl Tree {
                 })
                 .collect(),
             root: self.root,
+            focus: self.focus,
+            commands: self
+                .commands
+                .iter()
+                .map(|(id, command)| (*id, map(0, command).1))
+                .collect(),
+            motion: self.motion.clone(),
         }
+    }
+
+    pub(crate) fn set_focus(&mut self, focus: Option<i32>) {
+        self.focus = focus;
+    }
+
+    pub(crate) fn set_command(&mut self, id: i32, command: Vec<u8>) {
+        self.commands.insert(id, command);
+    }
+
+    pub(crate) fn set_motion(&mut self, motion: Motion) {
+        self.motion = motion;
     }
 
     pub(crate) fn set_root(&mut self, root: i32) {
@@ -119,6 +156,7 @@ impl Tree {
     }
 
     pub(crate) fn remove(&mut self, id: i32) -> Option<View> {
+        self.commands.remove(&id);
         self.views.remove(&id)
     }
 
@@ -197,17 +235,27 @@ impl Tree {
             Op::EditChildren => self.edit_children(cursor),
             Op::Remove => {
                 for id in ids(cursor) {
-                    self.views.remove(&id);
+                    self.remove(id);
                 }
             }
             Op::SetRoot => self.root = Some(signed(cursor)),
-            Op::SetFocus
-            | Op::Command
-            | Op::ChildSubset
-            | Op::SharedValues
-            | Op::Commit
-            | Op::ViewSignal
-            | Op::BackPlan => cursor.skip_parts(op.layout()),
+            Op::SetFocus => self.focus = (cursor.read8() != 0).then(|| signed(cursor)),
+            Op::Command => {
+                let id = signed(cursor);
+                let start = cursor.offset();
+                cursor.skip_tagged(0);
+
+                if !cursor.failed() {
+                    self.set_command(id, cursor.bytes()[start..cursor.offset()].to_vec());
+                }
+            }
+            Op::SharedValues => {
+                let words: Vec<u32> = ids(cursor).into_iter().map(i32::cast_unsigned).collect();
+                let _ = self.motion.follow(&words);
+            }
+            Op::ChildSubset | Op::Commit | Op::ViewSignal | Op::BackPlan => {
+                cursor.skip_parts(op.layout());
+            }
         }
     }
 

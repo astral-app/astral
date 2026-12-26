@@ -109,6 +109,9 @@ impl Guest {
             }
         }
 
+        self.focus(&mut change);
+        self.animate(&mut change);
+
         if change.out.length == before {
             change.out.discard();
             return None;
@@ -118,6 +121,61 @@ impl Guest {
         change.out.discard();
 
         Some(batch)
+    }
+
+    fn command(&mut self, change: &mut Change, id: i32, source: i32) {
+        let Some(command) = change.wanted.command(source) else {
+            return;
+        };
+
+        if self.shown.command(id) == Some(command) {
+            return;
+        }
+
+        change.out.put_op(Op::Command);
+        change.out.put(&id.to_le_bytes());
+        change.out.put(command);
+        self.shown.set_command(id, command.to_vec());
+    }
+
+    fn focus(&mut self, change: &mut Change) {
+        let wanted = change
+            .wanted
+            .focus()
+            .and_then(|source| self.sources.iter().find(|(_, known)| **known == source))
+            .map(|(id, _)| *id);
+
+        if self.shown.focus() == wanted {
+            return;
+        }
+
+        change.out.put_op(Op::SetFocus);
+        change.out.put8(u8::from(wanted.is_some()));
+
+        if let Some(id) = wanted {
+            change.out.put(&id.to_le_bytes());
+        }
+
+        self.shown.set_focus(wanted);
+    }
+
+    fn animate(&mut self, change: &mut Change) {
+        let words = self.shown.motion().toward(change.wanted.motion());
+
+        if words.is_empty() {
+            return;
+        }
+
+        change.out.put_op(Op::SharedValues);
+        change
+            .out
+            .put32(u32::try_from(words.len()).unwrap_or(u32::MAX));
+
+        for word in words {
+            change.out.put32(word);
+        }
+
+        self.shown.set_motion(change.wanted.motion().clone());
     }
 
     pub fn drawn(&self, id: i32) -> Option<Vec<u8>> {
@@ -225,6 +283,7 @@ impl Guest {
                 ..source_view
             },
         );
+        self.command(change, id, source);
 
         id
     }
@@ -316,5 +375,7 @@ impl Guest {
             view.props = after.props;
             view.children = children;
         }
+
+        self.command(change, id, source);
     }
 }

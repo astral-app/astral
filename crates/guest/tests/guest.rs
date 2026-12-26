@@ -1,5 +1,6 @@
-use astral_guest::{EventNames, Guest, Names, Payload, Tree, child_edits};
+use astral_guest::{EventNames, Guest, Motion, Names, Payload, Tree, child_edits};
 use astral_wire::capture::{CapturedScreen, decode};
+use astral_wire::cursor::Cursor;
 use astral_wire::events::{event_text, event_value};
 use astral_wire::format::{Span, scan};
 use astral_wire::tag::Op;
@@ -63,6 +64,7 @@ fn batches_rebuild_every_captured_screen() {
             }
 
             assert_same(&host, host.root().expect("a root"), &wanted, root);
+            assert_eq!(host.motion(), wanted.motion());
             assert_eq!(host.len(), guest.shown().len());
         }
     }
@@ -212,4 +214,60 @@ fn edits_lead_from_any_list_to_any_other() {
         built.extend(rest);
         assert_eq!(built, after);
     }
+}
+
+#[test]
+fn every_recorded_animation_is_understood() {
+    let (mut followed, mut unknown) = (0, Vec::new());
+
+    for name in EVERY_SCREEN {
+        let mut motion = Motion::default();
+
+        for batch in &captured(name).batches {
+            let mut spans = vec![Span::default(); batch.len()];
+            let used = scan(batch, &mut spans).expect("a readable batch");
+
+            for span in spans[..used]
+                .iter()
+                .filter(|span| span.op == Op::SharedValues as u8)
+            {
+                let mut cursor = Cursor::new(batch, span.start + 1);
+                let words: Vec<u32> = (0..cursor.read32()).map(|_| cursor.read32()).collect();
+
+                match motion.follow(&words) {
+                    Ok(()) => followed += 1,
+                    Err(rest) => unknown.push((name, rest[..rest.len().min(24)].to_vec())),
+                }
+            }
+        }
+    }
+
+    assert!(
+        unknown.is_empty(),
+        "{followed} followed, unlike {unknown:?}"
+    );
+    assert!(followed > 1000, "{followed}");
+}
+
+#[test]
+fn a_list_is_told_where_to_start_once() {
+    let screen = captured("session");
+    let mut guest = Guest::new(identifier(&screen));
+    let mut wanted = Tree::default();
+    let mut told = 0;
+
+    for batch in &screen.batches {
+        wanted.apply(batch);
+
+        for update in guest.show(&wanted).into_iter().chain(guest.show(&wanted)) {
+            let mut spans = vec![Span::default(); update.len()];
+            let used = scan(&update, &mut spans).expect("a readable batch");
+            told += spans[..used]
+                .iter()
+                .filter(|span| span.op == Op::Command as u8)
+                .count();
+        }
+    }
+
+    assert!(told > 0);
 }
