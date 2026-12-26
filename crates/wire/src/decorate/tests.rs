@@ -16,6 +16,22 @@ use super::{
 };
 
 #[test]
+fn messages_of_the_same_moment_in_a_second_keep_their_authors() {
+    const MILLISECOND: u64 = 1 << 22;
+    const FIRST: u64 = 377_229_600_000;
+
+    let messages: Vec<u64> = (0..100)
+        .map(|minute| (FIRST + minute * 60_000) * MILLISECOND)
+        .collect();
+    let slots: std::collections::BTreeSet<usize> = messages
+        .iter()
+        .map(|message| super::authors::author_slot(*message))
+        .collect();
+
+    assert_eq!(slots.len(), messages.len());
+}
+
+#[test]
 fn learning_an_unauthored_rows_author_asks_for_a_refresh() {
     super::authors::take_authors_learned();
     assert!(super::authors::remember_author(9_100_000_000_000_001, 42));

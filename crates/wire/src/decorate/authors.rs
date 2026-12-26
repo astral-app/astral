@@ -4,8 +4,12 @@ static AUTHORS_LEARNED: AtomicBool = AtomicBool::new(false);
 static UNAUTHORED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 static AUTHORS: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
 
+const SPREAD: u64 = 0x9E37_79B9_7F4A_7C15;
+const SLOT_SHIFT: u32 = u64::BITS - TRACK_CAPACITY.ilog2();
+
+/// Ids that differ only in when they were made share their low bits, so the slot comes from all of them.
 pub(super) fn author_slot(message: u64) -> usize {
-    (message % TRACK_CAPACITY as u64) as usize
+    (message.wrapping_mul(SPREAD) >> SLOT_SHIFT) as usize
 }
 
 pub(super) const MAX_UNAUTHORED: usize = 256;
