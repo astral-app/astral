@@ -3,6 +3,7 @@ name = "astral-world"
 version = "0.1.0"
 edition = "2024"
 publish = false
+autotests = false
 
 [dependencies]
 serde_json = "1"
@@ -30,3 +31,7 @@ wildcard_imports = "deny"
 [dependencies.serde]
 version = "1"
 features = ["derive"]
+
+[[test]]
+name = "world"
+path = "tests/main.rs"

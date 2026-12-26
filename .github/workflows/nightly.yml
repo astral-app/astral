@@ -387,7 +387,7 @@ jobs:
       - name: Run them
         env:
           PLUTO_TESTES: ${{ github.workspace }}/target/pluto/testes
-        run: cargo test -p astral-pluto-vm --test upstream
+        run: cargo test -p astral-pluto-vm --test pluto_vm upstream
 
   frames:
     name: Hold the studio's frame budget
