@@ -748,7 +748,7 @@ The link-plus button on the Plugins page installs a plugin `.zip` from an https 
 
 From API 0.31.0 an addon can tell why something failed without reading the English text. A request that brought nothing has `response.failure`, and `astral.error_kind(problem)` sorts an error that `pcall` caught. Both are one of `astral.Failure`: `offline`, `timeout`, `refused`, `missing`, `limit`, `server`, `unavailable`, `invalid` or `other`.
 
-`astral.ui.refresh({ element = "composer" })` asks only what is attached to elements whose identifier starts with that text, or with one of a list of texts (API 0.31.0). In the studio, the History tab names what each full refresh really changed and offers the smallest call that would have covered it.
+`astral.ui.refresh({ element = "composer" })` asks only what is attached to elements whose identifier starts with that text, or with one of a list of texts (API 0.32.0). In the studio, the History tab names what each full refresh really changed and offers the smallest call that would have covered it.
 
 `astral.names.make("open", 3)` names a button for what it stands for, and `astral.names.read(action, "open")` in the press handler gives the 3 back. Texts and whole numbers keep their type, and a text may hold any character.
 

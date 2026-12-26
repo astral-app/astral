@@ -1092,6 +1092,11 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some((command, [language])) if command == "language" => {
             crate::plugin_languages::start_in(language)
         }
+        Some((command, [])) if command == "words" => crate::plugin_traces::check_words(),
+        Some((command, [])) if command == "leftovers" => crate::plugin_traces::check_leftovers(),
+        Some((command, [phone, started, found])) if command == "observe" => {
+            crate::plugin_traces::observe_into(phone, started, found)
+        }
         Some((command, [phoenix])) if command == "controls" => std::fs::read(phoenix)
             .map_err(|error| format!("{phoenix}: {error}"))
             .and_then(|data| write_controls(&data)),

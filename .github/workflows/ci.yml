@@ -594,6 +594,14 @@ jobs:
         if: matrix.shard == 'parity' && github.event_name == 'schedule'
         run: astral parity languages
 
+      - name: Find addons that need Discord to speak English
+        if: matrix.shard == 'parity' && github.event_name == 'schedule'
+        run: astral parity words
+
+      - name: Find what addons leave behind when they are turned off
+        if: matrix.shard == 'parity' && github.event_name == 'schedule'
+        run: astral parity leftovers
+
       - name: Work through the studio's lessons
         if: matrix.shard == 'parity'
         run: astral studio lessons

@@ -73,6 +73,7 @@ mod phoenix_gate_android;
 mod phoenix_palette;
 mod platform_folding;
 mod plugin_tests;
+mod plugin_traces;
 mod pluto_hints;
 mod previous_versions;
 mod proto_fixture;

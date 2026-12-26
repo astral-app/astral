@@ -37,7 +37,7 @@ use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
-use crate::library::Library;
+use crate::library::{Library, Reword};
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
 use crate::photos::{self, Photos};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
@@ -781,6 +781,11 @@ impl Simulator {
 
     pub fn now_ms(&self) -> f64 {
         self.now_ms
+    }
+
+    /// Changes Discord's texts on every screen added after this, as a phone in another language would.
+    pub fn reword(&mut self, reword: Reword) {
+        self.library.reword = Some(reword);
     }
 
     pub fn add_screen(&mut self, name: &str, bytes: &[u8]) -> Result<usize, String> {

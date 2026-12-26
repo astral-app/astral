@@ -356,6 +356,21 @@ pub fn set_source(source: Source) {
     state.loaded.clear();
 }
 
+/// Gives Discord's strings in one language, for a phone that has no Discord to read them from.
+pub fn supply(locale: &str, strings: Messages) {
+    STATE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .loaded
+        .insert(
+            locale.to_owned(),
+            Some(Arc::new(Strings {
+                packed: strings.into_iter().collect(),
+                shared: HashMap::new(),
+            })),
+        );
+}
+
 fn table(locale: &str) -> Option<Table> {
     let source = {
         let state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
