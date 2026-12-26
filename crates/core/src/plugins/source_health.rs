@@ -2,9 +2,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::support::files::write_atomically;
+use crate::support::files::{read_saved, write_atomically};
 
-const FILE: &str = "health.json";
+const FILE: &str = "health.toml";
 const QUIET_FAILURES: u32 = 3;
 
 /// When an addon source last loaded, and what has gone wrong since.
@@ -18,10 +18,7 @@ pub struct Health {
 
 impl Health {
     pub fn read(folder: &Path) -> Health {
-        std::fs::read(folder.join(FILE))
-            .ok()
-            .and_then(|contents| serde_json::from_slice(&contents).ok())
-            .unwrap_or_default()
+        read_saved(&folder.join(FILE))
     }
 
     /// A single failure can be a short network drop, so only several in a row are worth telling.
@@ -32,8 +29,8 @@ impl Health {
     fn write(&self, folder: &Path) {
         let _ = std::fs::create_dir_all(folder);
 
-        if let Ok(contents) = serde_json::to_vec(self) {
-            write_atomically(&folder.join(FILE), &contents);
+        if let Ok(contents) = toml::to_string(self) {
+            write_atomically(&folder.join(FILE), contents.as_bytes());
         }
     }
 }

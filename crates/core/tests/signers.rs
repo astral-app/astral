@@ -106,3 +106,18 @@ fn removing_a_repository_names_the_plugins_that_stop() {
             .contains("Clock")
     );
 }
+
+#[test]
+fn the_older_file_still_says_who_owns_the_secrets() {
+    let root = state("older");
+    let older = root.join("plugin-signers.json");
+    let record = json!({PLUGIN: {"signer": FORK, "first": OFFICIAL}});
+    std::fs::write(&older, record.to_string()).unwrap();
+
+    let separate = format!("{PLUGIN}@{}/token", fingerprint(FORK));
+    let name = format!("{PLUGIN}/token");
+    assert_eq!(Signers::open(&root).secret_name(&name), separate);
+    assert!(!older.exists());
+    assert_eq!(Signers::open(&root).secret_name(&name), separate);
+    std::fs::remove_dir_all(root).unwrap();
+}

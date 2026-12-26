@@ -5,10 +5,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use super::repositories::fingerprint;
-use crate::support::files::write_atomically;
+use crate::support::files::{read_saved, write_atomically};
 
 pub const UNSIGNED: &str = "unsigned";
-const FILE: &str = "plugin-signers.json";
+const FILE: &str = "plugin-signers.toml";
+const OLDER_FILE: &str = "plugin-signers.json";
 const PLUGINS: &str = "plugins";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,15 +29,26 @@ pub struct Signers {
 impl Signers {
     pub fn open(state: &Path) -> Signers {
         let file = state.join(FILE);
-        let known = std::fs::read(&file)
-            .ok()
-            .and_then(|contents| serde_json::from_slice(&contents).ok())
-            .unwrap_or_default();
-
-        Signers {
+        let older = state.join(OLDER_FILE);
+        let moves = !file.exists();
+        let known = if moves {
+            std::fs::read(&older)
+                .ok()
+                .and_then(|contents| serde_json::from_slice(&contents).ok())
+                .unwrap_or_default()
+        } else {
+            read_saved(&file)
+        };
+        let signers = Signers {
             file: Some(file),
             known,
+        };
+
+        if moves && !signers.known.is_empty() && signers.save() {
+            let _ = std::fs::remove_file(older);
         }
+
+        signers
     }
 
     pub fn signer(&self, identifier: &str) -> Option<&str> {
@@ -76,10 +88,11 @@ impl Signers {
         vaulted.unwrap_or_else(|| name.to_owned())
     }
 
-    fn save(&self) {
-        if let (Some(file), Ok(contents)) = (&self.file, serde_json::to_vec(&self.known)) {
-            let _ = write_atomically(file, &contents);
-        }
+    fn save(&self) -> bool {
+        self.file.as_ref().is_some_and(|file| {
+            toml::to_string(&self.known)
+                .is_ok_and(|contents| write_atomically(file, contents.as_bytes()))
+        })
     }
 }
 

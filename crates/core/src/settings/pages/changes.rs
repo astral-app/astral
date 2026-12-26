@@ -136,9 +136,8 @@ fn history() -> MutexGuard<'static, History> {
 
     if history.file != file {
         history.changes = file
-            .as_ref()
-            .and_then(|file| std::fs::read_to_string(file).ok())
-            .and_then(|text| toml::from_str::<Stored>(&text).ok())
+            .as_deref()
+            .map(crate::support::files::read_saved::<Stored>)
             .unwrap_or_default()
             .changes;
         history.file = file;

@@ -446,8 +446,11 @@ pub fn prepare(launch: Launch) -> &'static App {
     let verdict =
         crate::diagnostics::launch_guard::begin(std::path::Path::new(&state), previous_exit);
 
+    let plugins = std::path::Path::new(&state).join("plugins");
+    crate::plugins::rollback::finish_replacements(&plugins);
+
     let rolled_back = if verdict.roll_back != 0 {
-        crate::plugins::rollback::roll_back(&std::path::Path::new(&state).join("plugins"))
+        crate::plugins::rollback::roll_back(&plugins)
     } else {
         Vec::new()
     };

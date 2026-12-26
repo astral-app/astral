@@ -198,26 +198,7 @@ pub fn export(store: &mut Store, storage: &Storage, version: &str, installed: &V
                     .unwrap_or(false),
             ),
         );
-        let mut values = Map::new();
-
-        for setting in plugin
-            .get("switches")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let Some(key) = setting
-                .get("key")
-                .and_then(Value::as_str)
-                .filter(|key| !key.is_empty())
-            else {
-                continue;
-            };
-
-            if let Some(stored) = store.get("plugins", &format!("{id}.setting.{key}")) {
-                values.insert(key.to_owned(), stored);
-            }
-        }
+        let values = saved_settings(store, id);
 
         if !values.is_empty() {
             entry.insert("settings".into(), Value::Object(values));
@@ -242,6 +223,30 @@ pub fn export(store: &mut Store, storage: &Storage, version: &str, installed: &V
     });
 
     fitted(backup, MAX_BACKUP - SIGNATURE_ROOM)
+}
+
+/// Every setting an addon saved, also one it does not list because it is turned off.
+fn saved_settings(store: &mut Store, plugin: &str) -> Map<String, Value> {
+    let mut values = Map::new();
+
+    if let Some(Value::Object(saved)) = store.get("plugins", &format!("{plugin}.setting")) {
+        flatten(saved, "", &mut values);
+    }
+
+    values
+}
+
+fn flatten(saved: Map<String, Value>, prefix: &str, values: &mut Map<String, Value>) {
+    for (key, value) in saved {
+        let key = format!("{prefix}{key}");
+
+        match value {
+            Value::Object(inner) => flatten(inner, &format!("{key}."), values),
+            value => {
+                values.insert(key, value);
+            }
+        }
+    }
 }
 
 fn stored_values(storage: &Storage, plugin: &str) -> Map<String, Value> {

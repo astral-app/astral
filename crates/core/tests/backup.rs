@@ -252,3 +252,36 @@ fn importing_never_weakens_the_device_and_hands_back_new_sources() {
     assert!(again.sources.is_empty());
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn backups_carry_every_kind_of_setting_even_of_a_plugin_that_is_off() {
+    let (root, mut store, storage) = backup_stores("settings");
+    let saved = [
+        ("on", json!(true)),
+        ("size", json!(12)),
+        ("color", json!("#112233")),
+        ("people", json!("1, 2")),
+        ("greeting.text", json!("hello")),
+    ];
+
+    for (key, value) in &saved {
+        store.set(
+            "plugins",
+            &format!("astral.off.setting.{key}"),
+            value.clone(),
+        );
+    }
+
+    let installed = json!({"plugins": [{"id": "astral.off", "enabled": false, "switches": []}]});
+    let text = export(&mut store, &storage, "0.0.1", &installed).text;
+    let (other, mut target, target_storage) = backup_stores("settings-restored");
+    import(&mut target, &target_storage, text.as_bytes(), &installed).unwrap();
+
+    for (key, value) in saved {
+        let restored = target.get("plugins", &format!("astral.off.setting.{key}"));
+        assert_eq!(restored, Some(value), "{key}");
+    }
+
+    std::fs::remove_dir_all(root).unwrap();
+    std::fs::remove_dir_all(other).unwrap();
+}

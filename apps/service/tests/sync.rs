@@ -1,7 +1,7 @@
 use astral_service::sync::{
     Bucket, Document, Install, KINDS, KindDocument, MAX_INSTALLS, MAX_STORAGE_STORE_BYTES, State,
     Stores, Themes, TooLarge, empty_document, iso_time, keep_bundles, keep_settings, keep_storage,
-    keep_themes, normalize_install_url, strip_document, unfit_settings,
+    keep_themes, normalize_install_url, stored_document, strip_document, unfit_settings,
 };
 
 use astral_sync_format::Put;
@@ -353,4 +353,13 @@ fn an_answer_says_nothing_new_to_older_clients_unless_it_has_to() {
     let older: Put =
         serde_json::from_value(json!({"revision": 1, "document": empty_document()})).unwrap();
     assert!(!older.restart);
+}
+
+#[test]
+fn a_stored_document_that_cannot_be_read_is_an_error() {
+    let text =
+        serde_json::to_string(&with_plugins(vec![install("a", "https://a.example/a")])).unwrap();
+
+    assert!(stored_document(&text).is_ok());
+    assert!(stored_document(&text[..text.len() / 2]).is_err());
 }

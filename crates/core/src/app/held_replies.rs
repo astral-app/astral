@@ -70,11 +70,7 @@ impl HeldReplies {
     }
 
     fn read(&self) -> Vec<HeldReply> {
-        std::fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|text| toml::from_str::<Stored>(&text).ok())
-            .unwrap_or_default()
-            .replies
+        crate::support::files::read_saved::<Stored>(&self.path).replies
     }
 
     fn save(&self, replies: Vec<HeldReply>) -> bool {

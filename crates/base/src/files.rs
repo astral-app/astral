@@ -8,7 +8,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::bridge::epoch_ms;
 use crate::disk_full::note_write_failure;
+use crate::log::{ERROR, log};
 use crate::toml_json::without_nulls;
+
+const DAMAGED_SUFFIX: &str = ".damaged";
 
 static STAGING_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -64,6 +67,32 @@ pub fn read_toml(path: &Path) -> Option<serde_json::Value> {
     let bytes = read_text(path)?;
     let table: toml::Table = toml::from_str(std::str::from_utf8(&bytes).ok()?).ok()?;
     serde_json::to_value(table).ok()
+}
+
+/// Reads what astral saved in a TOML file. One that cannot be read is moved aside, so the next save does not replace it.
+pub fn read_saved<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
+    let problem = match fs::read_to_string(path) {
+        Ok(text) => match toml::from_str(&text) {
+            Ok(saved) => return saved,
+            Err(error) => error.to_string(),
+        },
+        Err(error) if error.kind() == ErrorKind::NotFound => return T::default(),
+        Err(error) => error.to_string(),
+    };
+    let damaged = with_suffix(path, DAMAGED_SUFFIX);
+    let kept = fs::rename(path, &damaged).is_ok();
+
+    log(
+        ERROR,
+        "files",
+        &format!(
+            "Failed to read {}{}: {problem}",
+            path.display(),
+            if kept { ", so it was moved aside" } else { "" }
+        ),
+    );
+
+    T::default()
 }
 
 pub fn write_toml(path: &Path, value: &serde_json::Value) -> bool {

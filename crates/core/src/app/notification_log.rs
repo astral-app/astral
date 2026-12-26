@@ -49,11 +49,7 @@ fn state_file() -> Option<PathBuf> {
 }
 
 pub fn read(file: &Path) -> VecDeque<Entry> {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|text| toml::from_str::<Stored>(&text).ok())
-        .unwrap_or_default()
-        .entries
+    crate::support::files::read_saved::<Stored>(file).entries
 }
 
 pub fn write(file: &Path, entries: &VecDeque<Entry>) -> bool {

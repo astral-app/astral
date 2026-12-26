@@ -405,6 +405,11 @@ fn with_storage(mut document: Document) -> Document {
     document
 }
 
+/// Reads the document a row holds. One that cannot be read is an error, because an empty one would tell phones everything was deleted.
+pub fn stored_document(text: &str) -> serde_json::Result<Document> {
+    serde_json::from_str(text).map(with_storage)
+}
+
 async fn read_state(database: &D1Database, account: &str) -> Result<State> {
     let row = database
         .prepare(READ_DOCUMENT)
@@ -412,15 +417,17 @@ async fn read_state(database: &D1Database, account: &str) -> Result<State> {
         .first::<Row>(None)
         .await?;
 
-    Ok(row.map_or_else(empty_state, |row| State {
+    let Some(row) = row else {
+        return Ok(empty_state());
+    };
+
+    Ok(State {
         revision: row.revision as u64,
         updated_at: Some(iso_time(row.updated_at as i64)),
-        document: with_storage(
-            serde_json::from_str(&row.document).unwrap_or_else(|_| empty_document()),
-        ),
+        document: stored_document(&row.document)?,
         skipped: Vec::new(),
         deleted: false,
-    }))
+    })
 }
 
 async fn save_state(

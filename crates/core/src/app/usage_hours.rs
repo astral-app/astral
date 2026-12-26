@@ -65,10 +65,7 @@ impl Uncounted {
     }
 
     pub fn read(file: &Path) -> Self {
-        std::fs::read_to_string(file)
-            .ok()
-            .and_then(|text| toml::from_str(&text).ok())
-            .unwrap_or_default()
+        crate::support::files::read_saved(file)
     }
 
     pub fn write(&self, file: &Path) -> bool {

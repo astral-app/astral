@@ -311,13 +311,13 @@ pub(super) fn having(wants: impl Fn(&Plugin) -> bool) -> Vec<*mut Plugin> {
         .collect()
 }
 
-/// Takes the host lock for one plugin's turn, so a slow plugin no longer holds it for every plugin after it.
-#[track_caller]
 /// Marks what plugins are told about an event, so it is known where that text goes.
 fn event_marks(event: Event) -> marks::Scope {
     marks::Scope::with(super::ui::event_permission(event).marks())
 }
 
+/// Takes the host lock for one plugin's turn, so a slow plugin no longer holds it for every plugin after it.
+#[track_caller]
 pub(super) fn plugin_turn(plugin: *mut Plugin) -> Option<host::Held> {
     let held = host::lock();
     let present = host::plugins().contains(&plugin) && unsafe { (*plugin).running() };

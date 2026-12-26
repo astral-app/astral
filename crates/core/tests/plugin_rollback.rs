@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use astral_core::plugins::rollback::{
-    forget, previous_path, replace_keeping_previous, roll_back, settle, undone_version,
+    finish_replacements, forget, previous_path, replace_keeping_previous, roll_back, settle,
+    undone_version,
 };
 
 fn scratch(name: &str) -> PathBuf {
@@ -178,5 +179,23 @@ fn a_corrupt_object_is_dropped_instead_of_restored() {
         )
         .is_err()
     );
+    clean(&root);
+}
+
+#[test]
+fn an_update_cut_off_halfway_keeps_a_complete_version() {
+    let root = scratch("cut-off");
+    replace_keeping_previous(&root, "app.example", &stage(&root, "app.example", "1")).unwrap();
+    let away = root.join(".app.example.replaced");
+
+    std::fs::rename(root.join("app.example"), &away).unwrap();
+    finish_replacements(&root);
+    assert_eq!(version(&root, "app.example"), "1");
+
+    replace_keeping_previous(&root, "app.example", &stage(&root, "app.example", "2")).unwrap();
+    std::fs::create_dir_all(&away).unwrap();
+    finish_replacements(&root);
+    assert_eq!(version(&root, "app.example"), "2");
+    assert!(!away.exists());
     clean(&root);
 }

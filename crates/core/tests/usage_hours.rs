@@ -39,3 +39,19 @@ fn only_a_few_accounts_wait() {
     assert_eq!(uncounted.seconds("1"), 0);
     assert_eq!(uncounted.seconds("9"), 540);
 }
+
+#[test]
+fn hours_that_cannot_be_read_are_moved_aside() {
+    let root = std::env::temp_dir().join(format!("astral-damaged-hours-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let file = root.join("uncounted-hours.toml");
+    std::fs::write(&file, "person = 90\nother = ").unwrap();
+
+    let hours = Uncounted::read(&file);
+    assert_eq!(hours.seconds("person"), 0);
+    assert!(hours.write(&file));
+
+    let kept = std::fs::read_to_string(root.join("uncounted-hours.toml.damaged")).unwrap();
+    assert!(kept.starts_with("person = 90"));
+    std::fs::remove_dir_all(root).unwrap();
+}

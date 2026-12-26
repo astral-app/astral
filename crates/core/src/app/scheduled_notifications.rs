@@ -117,11 +117,7 @@ impl Schedule {
     }
 
     pub fn all(&self) -> Vec<Scheduled> {
-        std::fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|text| toml::from_str::<Stored>(&text).ok())
-            .unwrap_or_default()
-            .notifications
+        crate::support::files::read_saved::<Stored>(&self.path).notifications
     }
 
     fn save(&self, notifications: Vec<Scheduled>) -> bool {
