@@ -14,6 +14,7 @@ import { links } from '~/site/data';
 import { type Package, type Platform, type Source, installPlatforms } from './packages';
 import { type Release, fetchLatestRelease, formatSize } from './release';
 import { ManagersButton } from './managers';
+import { AppCheckCard } from './app-check-card';
 import { SideloadGuide } from './sideload-guide';
 import { AndroidGuide } from './android-guide';
 
@@ -170,6 +171,7 @@ export function InstallPage() {
 			</section>
 
 			<SideloadGuide />
+			<AppCheckCard />
 			<AndroidGuide />
 
 			{/* Splits the guided path from the full list, so a newcomer stops at the chooser. */}

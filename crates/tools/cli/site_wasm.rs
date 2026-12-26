@@ -1,6 +1,6 @@
 use crate::repo;
 
-const USAGE: &str = "usage: astral site-wasm [site|catalog|projects]";
+const USAGE: &str = "usage: astral site-wasm [site|catalog|projects|app-check]";
 const TARGET: &str = "wasm32-unknown-unknown";
 
 struct SiteWasm {
@@ -11,7 +11,7 @@ struct SiteWasm {
     output: &'static str,
 }
 
-const MODULES: [SiteWasm; 3] = [
+const MODULES: [SiteWasm; 4] = [
     SiteWasm {
         name: "site",
         folder: "site",
@@ -32,6 +32,13 @@ const MODULES: [SiteWasm; 3] = [
         needs_c: false,
         built: "astral_studio_projects.wasm",
         output: "projects.wasm",
+    },
+    SiteWasm {
+        name: "app-check",
+        folder: "signed-app",
+        needs_c: false,
+        built: "astral_signed_app.wasm",
+        output: "app-check.wasm",
     },
 ];
 

@@ -13,7 +13,7 @@ use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::ipa_archive::{self as archive};
 use astral_tools_build::repo::{self, strings};
 
-const USAGE: &str = "usage: astral sideload --ipa <IPA> --bundle-id <id> [--device <udid>] [--profile <mobileprovision>]";
+const USAGE: &str = "usage: astral sideload --ipa <IPA> --bundle-id <id> [--device <udid>] [--profile <mobileprovision>]\n       astral sideload inspect <IPA>";
 
 #[derive(Clone, Default)]
 pub struct Profile {
@@ -389,7 +389,42 @@ fn report_attestation(ipa: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn inspect(path: &str) -> Result<(), String> {
+    let file = std::fs::File::open(path).map_err(|error| format!("{path}: {error}"))?;
+    let report = astral_signed_app::inspect(file, astral_signed_app::inspect::now())?;
+    println!(
+        "{} {} ({}){}",
+        report.name,
+        report.version,
+        report.bundle_id,
+        report
+            .team
+            .map(|team| format!(", signed by {team}"))
+            .unwrap_or_default()
+    );
+
+    for finding in &report.findings {
+        println!("{:?}: {}. {}", finding.level, finding.title, finding.detail);
+    }
+
+    if report
+        .findings
+        .iter()
+        .any(|finding| finding.level == astral_signed_app::Level::Stops)
+    {
+        Err("this app won't install or open like this".into())
+    } else {
+        Ok(())
+    }
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
+    if let [command, path] = arguments
+        && command == "inspect"
+    {
+        return inspect(path);
+    }
+
     let flags = Flags::new("sideload")
         .string("device", &environment("DEVICE"))
         .string("ipa", "")
