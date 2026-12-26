@@ -1,6 +1,7 @@
 use std::sync::OnceLock;
 
 use astral_core::app;
+use astral_core::lua::enums::Failure;
 use block2::RcBlock;
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 use objc2::rc::Retained;
@@ -20,6 +21,13 @@ use super::request_fields::{
 };
 
 use super::{API_PREFIX, DISCORD_HOST, DISCORD_TEMPLATE, DROPPED_TEMPLATE_HEADERS};
+
+const TIMED_OUT: isize = -1001;
+const HOST_NOT_FOUND: isize = -1003;
+const HOST_UNREACHABLE: isize = -1004;
+const CONNECTION_LOST: isize = -1005;
+const DNS_FAILED: isize = -1006;
+const NOT_CONNECTED: isize = -1009;
 
 fn api_base(url: &NSURL) -> Option<String> {
     let host = host_of(url);
@@ -62,7 +70,21 @@ fn complete_discord_request(identifier: u64, result: &Value) {
     app::complete_network_request(identifier, &result.to_string());
 }
 
-fn discord_result(data: Option<&NSData>, response: Option<&AnyObject>, failed: bool) -> Value {
+fn failure_of(code: isize) -> Option<&'static str> {
+    match code {
+        NOT_CONNECTED | CONNECTION_LOST | HOST_NOT_FOUND | HOST_UNREACHABLE | DNS_FAILED => {
+            Some(Failure::Offline.value())
+        }
+        TIMED_OUT => Some(Failure::Timeout.value()),
+        _ => None,
+    }
+}
+
+fn discord_result(
+    data: Option<&NSData>,
+    response: Option<&AnyObject>,
+    error: Option<&AnyObject>,
+) -> Value {
     let http = response.filter(|response| is_http_response(response));
     let status = http.map_or(0, status_code);
     let headers: Map<String, Value> = http
@@ -73,14 +95,19 @@ fn discord_result(data: Option<&NSData>, response: Option<&AnyObject>, failed: b
         .unwrap_or_default();
     let mut result = json!({
         "status": status,
-        "ok": !failed && (200..300).contains(&status),
+        "ok": error.is_none() && (200..300).contains(&status),
         "url": absolute_string(http.and_then(url_of).as_deref()),
         "headers": headers,
         "body": body,
     });
 
-    if failed {
+    if let Some(error) = error {
+        let code: isize = unsafe { msg_send![error, code] };
         result["error"] = json!("request failed");
+
+        if let Some(failure) = failure_of(code) {
+            result["failure"] = json!(failure);
+        }
     }
 
     result
@@ -190,9 +217,10 @@ fn send_discord_request(identifier: u64, method: &str, path: &str, body: &str) {
         move |data: *mut NSData, response: *mut AnyObject, error: *mut AnyObject| {
             let data = unsafe { Retained::retain(data) };
             let response = retained(response);
+            let error = retained(error);
             complete_discord_request(
                 identifier,
-                &discord_result(data.as_deref(), response.as_deref(), !error.is_null()),
+                &discord_result(data.as_deref(), response.as_deref(), error.as_deref()),
             );
         },
     );

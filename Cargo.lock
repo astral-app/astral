@@ -366,6 +366,7 @@ dependencies = [
  "astral-app-group",
  "astral-base",
  "astral-core",
+ "astral-signed-app",
  "astral-tools-build",
  "base64 0.23.1",
  "core-foundation",
@@ -650,6 +651,16 @@ dependencies = [
 [[package]]
 name = "astral-search-rank"
 version = "0.1.0"
+
+[[package]]
+name = "astral-signed-app"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "plist",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "astral-sounds"

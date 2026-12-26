@@ -131,7 +131,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "site-wasm",
-        "site-wasm (rebuild target/studio/site.wasm, catalog.wasm and projects.wasm: the site's TOML parser, highlighter, addon listing and studio projects)",
+        "site-wasm (rebuild target/studio/site.wasm, catalog.wasm, projects.wasm and app-check.wasm: the site's TOML parser, highlighter, addon listing, studio projects and signed app check)",
         site_wasm::run,
     ),
     (
@@ -269,7 +269,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "sideload",
-        "sideload --ipa <IPA> --bundle-id <id> [--device <udid>] [--profile <mobileprovision>]",
+        "sideload --ipa <IPA> --bundle-id <id> [--device <udid>] [--profile <mobileprovision>] | sideload inspect <IPA>",
         sideload::run,
     ),
     (

@@ -2,6 +2,7 @@ local lookup = require("lib.lookup")
 local pronunciation = require("lib.pronunciation")
 local vocabulary = require("lib.vocabulary")
 local words = require("lib.words")
+local names = astral.names
 local t = astral.i18n.t
 local SheetItemType, SheetColor = astral.SheetItemType, astral.SheetColor
 
@@ -125,11 +126,11 @@ end
 local fn open_words(list)
 	local items = {}
 	for index, word in ipairs(list) do
-		items[#items + 1] = word_row(word, $"word:{index}")
+		items[#items + 1] = word_row(word, names.make("word", index))
 	end
 	local sheet
 	sheet = astral.ui.sheet({ title = #list > 0 and t("PICK_WORD") or t("NO_WORDS"), items = items }, fn(action)
-		local index = tonumber(action:match("^word:(%d+)$"))
+		local index = names.read(action, "word")
 		if index and list[index] then
 			sheet:close()
 			open_definition(list[index])
@@ -141,7 +142,7 @@ local fn vocabulary_sheet()
 	local saved = vocabulary.words()
 	local items = { note(#saved > 0 and t("VOCABULARY_HINT") or t("VOCABULARY_EMPTY")) }
 	for index, entry in ipairs(saved) do
-		items[#items + 1] = word_row(entry.word, $"open:{index}", entry.gloss, $"remove:{index}")
+		items[#items + 1] = word_row(entry.word, names.make("open", index), entry.gloss, names.make("remove", index))
 	end
 	return { title = t("VOCABULARY"), items = items }, saved
 end
@@ -150,8 +151,8 @@ local fn open_vocabulary()
 	local spec, saved = vocabulary_sheet()
 	local sheet
 	sheet = astral.ui.sheet(spec, fn(action)
-		local verb, index = action:match("^(%a+):(%d+)$")
-		local entry = index and saved[tonumber(index)]
+		local verb = names.kind(action)
+		local entry = saved[names.read(action, verb)]
 		if not entry then
 			return
 		end

@@ -3,9 +3,10 @@ use astral_tools_build::repo;
 
 const EXPORTS: [&str; 2] = ["#[unsafe(no_mangle)]", "#[unsafe(export_name"];
 
-const ENTRY_POINTS: [&str; 8] = [
+const ENTRY_POINTS: [&str; 9] = [
     "crates/catalog/",
     "crates/pluto-vm/src/wasm.rs",
+    "crates/signed-app/",
     "crates/site/",
     "crates/studio/",
     "crates/studio-projects/",

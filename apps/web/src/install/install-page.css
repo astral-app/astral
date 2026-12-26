@@ -455,3 +455,58 @@
 		justify-content: center;
 	}
 }
+
+/* ---------- checking a signed app ---------- */
+.app-check-drop {
+	display: grid;
+	place-items: center;
+	padding: var(--s-6) var(--s-5);
+	border: 1px dashed oklch(from var(--fg) l c h / 0.25);
+	border-radius: var(--r-lg);
+	color: var(--fg-2);
+	cursor: pointer;
+}
+.app-check-drop:hover,
+.app-check-drop:focus-within,
+.app-check-drop[data-over] {
+	border-color: var(--fg-3);
+	color: var(--fg);
+}
+.app-check-drop input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
+}
+.app-check-report {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+}
+.app-check-report > p {
+	color: var(--fg-2);
+}
+.app-check-report ul {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.app-check-report li {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-1);
+	padding-left: var(--s-4);
+	border-left: 3px solid var(--success);
+}
+.app-check-report li[data-level='loses'] {
+	border-color: var(--warn);
+}
+.app-check-report li[data-level='stops'] {
+	border-color: var(--danger);
+}
+.app-check-report li span {
+	color: var(--fg-2);
+}

@@ -1,0 +1,38 @@
+[package]
+name = "astral-signed-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+
+[dependencies.plist]
+version = "1"
+default-features = false
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1"
+
+[dependencies.flate2]
+version = "1"
+
+[dev-dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

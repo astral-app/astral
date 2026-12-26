@@ -102,9 +102,9 @@ assert(composer == "")
 assert(#delayed == 3)
 delayed[1]()
 assert(dispatched.data.id == "5")
-assert(composer == "" and send.build(channel).action == "send_9")
+assert(composer == "" and send.build(channel).action == "send:9")
 local preview = inserter.build({ channel_id = "9" })
-assert(preview.justify == astral.Justify.End and preview.children[1].action == "remove_1")
+assert(preview.justify == astral.Justify.End and preview.children[1].action == "remove:#1")
 assert(preview.absolute and preview.margin[1] == 0 and preview.margin[2] == -64)
 local frame = preview.children[1]
 assert(frame.width == 80 and frame.radius == 12)
@@ -120,9 +120,9 @@ assert(inserter.build({ channel_id = "9" }) == nil)
 composer = ""
 interceptor.response({ id = 2 }, { status = 500 })
 assert(#inserter.build({ channel_id = "9" }).children == 1)
-assert(composer == "" and send.build(channel).action == "send_9")
+assert(composer == "" and send.build(channel).action == "send:9")
 
-presser({ channel_id = "9" }, "remove_1")
+presser({ channel_id = "9" }, "remove:#1")
 assert(inserter.build({ channel_id = "9" }) == nil and composer == "")
 
 local fallback = interceptor.request({
@@ -137,15 +137,15 @@ assert(dispatched.data.id == "7")
 assert(#inserter.build({ channel_id = "9" }).children == 1)
 can_send = false
 assert(send.build(channel) == nil)
-send.press(channel, "send_9")
+send.press(channel, "send:9")
 assert(send_body == nil)
 can_send = true
-send.press(channel, "send_9")
+send.press(channel, "send:9")
 assert(path == "/channels/9/messages" and send_body.content == "" and send_body.sticker_ids[1] == "78")
 assert(send_body.enforce_nonce and send.build(channel) == nil)
 send_reply({ ok = false })
-assert(send.build(channel).action == "send_9")
-send.press(channel, "send_9")
+assert(send.build(channel).action == "send:9")
+send.press(channel, "send:9")
 send_reply({ ok = true })
 assert(send.build(channel) == nil and composer == "")
 local reply_picker = interceptor.request({

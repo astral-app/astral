@@ -108,6 +108,19 @@ local Target = {
 	ProfileName = "profile.name",
 }
 
+---@enum astral.Failure
+local Failure = {
+	Offline = "offline",
+	Timeout = "timeout",
+	Refused = "refused",
+	Missing = "missing",
+	Limit = "limit",
+	Server = "server",
+	Unavailable = "unavailable",
+	Invalid = "invalid",
+	Other = "other",
+}
+
 ---@enum astral.Seam
 local Seam = {
 	UserPanel = "you-bar-card",
@@ -749,6 +762,7 @@ function Section:choice(key, title, choices, default, options) end
 ---@field api string
 astral = {}
 astral.Target = Target
+astral.Failure = Failure
 astral.Seam = Seam
 astral.NodeKind = NodeKind
 astral.Shape = Shape
@@ -790,6 +804,10 @@ astral.Pill = Pill
 
 ---@param ... any
 function astral.log(...) end
+---What kind of refusal an error raised by astral is, such as the second result of `pcall(astral.ui.share_file, file)`; nil for an error of the addon's own code. The text of the error stays as it was. API 0.31.0.
+---@param problem any
+---@return astral.Failure?
+function astral.error_kind(problem) end
 
 ---@generic T: table
 ---@param name string
@@ -2862,7 +2880,8 @@ astral.net = {}
 ---@field body_base64? string the bytes of a body that isn't text
 ---@field json? any the body as Lua values; nil when it isn't JSON
 ---@field protocol? string how it arrived: "h3" or "http/1.1"
----@field error? string why it failed
+---@field error? string why it failed, in words for a log
+---@field failure? astral.Failure what kind of failure it was, also for an answer such as 403 or 500; nil when the request worked; API 0.31.0
 ---@class astral.RequestOptions
 ---@field url string
 ---@field method? "GET"|"HEAD"|"POST"|"PATCH"|"PUT"|"DELETE" defaults to GET
@@ -3003,6 +3022,23 @@ function astral.permissions.any(granted, ...) end
 ---@param ... astral.Permission
 ---@return boolean
 function astral.permissions.all(granted, ...) end
+
+---Names for buttons, rows and elements that carry what they stand for. `astral.names.make("open", 3)` names a button, and `astral.names.read(action, "open")` in the press handler gives 3 back. API 0.31.0.
+astral.names = {}
+---A name of this kind that holds the parts. A part is a text or a whole number, and any text is safe, colons included. API 0.31.0.
+---@param kind string letters, digits, dots, dashes and underscores
+---@param ... string|integer
+---@return string
+function astral.names.make(kind, ...) end
+---The parts of a name of this kind, each as it was given; true for a name without parts, and nil for another kind. API 0.31.0.
+---@param name string?
+---@param kind string
+---@return any ...
+function astral.names.read(name, kind) end
+---The kind of a name. API 0.31.0.
+---@param name string?
+---@return string?
+function astral.names.kind(name) end
 
 ---Reads and changes numbers that hold several yes or no answers, such as a message's `flags` with `astral.MessageFlag` or a member's with `astral.MemberFlag`. API 0.30.0.
 astral.flags = {}
