@@ -32,8 +32,10 @@ const PATH_UNSATISFIED: i32 = 2;
 const SIDELOAD_BUNDLE: &str = "astral.bundle";
 const PREFERRED_HOUR: &str = "j";
 const DAY_HALF: char = 'a';
+const REBUILT_FOLDERS: [&str; 3] = ["image-cache", "bytecode", "web-answers"];
 
 unsafe extern "C" {
+    static NSURLIsExcludedFromBackupKey: &'static NSString;
     static UIApplicationDidReceiveMemoryWarningNotification: &'static NSString;
     static UIApplicationUserDidTakeScreenshotNotification: &'static NSString;
     static UIApplicationDidBecomeActiveNotification: &'static NSString;
@@ -515,6 +517,29 @@ fn create_state_directory() -> Option<String> {
     Some(directory)
 }
 
+/// Keeps what astral can download or build again out of the phone's backups.
+fn leave_out_of_backups(state_directory: &str) {
+    for folder in REBUILT_FOLDERS {
+        let path = format!("{state_directory}/{folder}");
+
+        if std::fs::create_dir_all(&path).is_err() {
+            continue;
+        }
+
+        let url: Retained<AnyObject> = unsafe {
+            msg_send![class!(NSURL), fileURLWithPath: &*NSString::from_str(&path), isDirectory: true]
+        };
+        let yes: Retained<AnyObject> = unsafe { msg_send![class!(NSNumber), numberWithBool: true] };
+        let excluded: bool = unsafe {
+            msg_send![&*url, setResourceValue: &*yes, forKey: NSURLIsExcludedFromBackupKey, error: core::ptr::null_mut::<*mut AnyObject>()]
+        };
+
+        if !excluded {
+            app::host::log(&format!("Failed to keep {folder} out of backups"));
+        }
+    }
+}
+
 extern "C" fn bootstrap() {
     if !crate::phoenix::image::astral_is_discord_app().as_bool() {
         return;
@@ -555,6 +580,8 @@ extern "C" fn bootstrap() {
     ));
     crate::host::requests::attach();
     prepare(&state_directory);
+    let rebuilt = state_directory.clone();
+    astral_core::support::executor::spawn(move || leave_out_of_backups(&rebuilt));
     let _ = MISSING_EXTENSIONS.set(crate::launch::app_extensions::missing_extensions());
     crate::phoenix::settings::on_route_change(route_changed);
     crate::phoenix::settings::start_route_when_loaded(start_plugins);

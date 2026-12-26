@@ -49,7 +49,7 @@ fn reports_dedupe_cap_and_render() {
         "astral.a",
         "A",
         "boom",
-        "calls, innermost first:\n  astral.a:9 in the main chunk",
+        "calls, innermost first:\n  astral.a:9 in send (message string)",
         &environment.clone()
     ));
     assert!(unexpected_exit(
@@ -102,7 +102,7 @@ fn reports_dedupe_cap_and_render() {
     assert_eq!(reports[0]["hook"], "node patch");
     assert_eq!(reports[1]["environment"]["plugins"], json!(["astral.b"]));
     assert_eq!(reports[1]["hook"], "events.on");
-    assert_eq!(reports[2]["title"], "A stopped after errors");
+    assert_eq!(reports[2]["title"], "A stopped: boom");
     assert_eq!(
         reports[2]["detail"],
         "boom\n\ncalls, innermost first:\n  astral.a:2 in send (message string, token string)"
@@ -123,7 +123,7 @@ fn reports_dedupe_cap_and_render() {
 
     assert_eq!(list().len(), 20);
     let rendered = text(&reports[2]);
-    assert!(rendered.starts_with("A stopped after errors\n\n| | |"));
+    assert!(rendered.starts_with("A stopped: boom\n\n| | |"));
     assert!(rendered.contains("| Device | iPhone |"));
     assert!(rendered.contains("| Commit | 2e2f2c756 |"));
     assert!(rendered.contains("| Package version | 0.0.1~alpha.130 |"));
@@ -132,7 +132,7 @@ fn reports_dedupe_cap_and_render() {
     assert!(rendered.contains("| Plugin versions | astral.a@0.1.0 |"));
     let url = issue_url(&reports[2]);
     assert!(url.starts_with(
-        "https://github.com/astral-app/astral/issues/new?title=A%20stopped%20after%20errors&body="
+        "https://github.com/astral-app/astral/issues/new?title=A%20stopped%3A%20boom&body="
     ));
     assert!(url.ends_with("&labels=plugin"));
     let fingerprint = list()[0]["fingerprint"].as_str().unwrap().to_owned();

@@ -18,17 +18,93 @@ struct Due {
 struct Queue {
     due: BTreeMap<(Instant, u64), Due>,
     sequence: u64,
+    clock: Option<Clock>,
+}
+
+/// Both clocks at one moment: `awake` stands still while the phone sleeps, `real` does not.
+#[derive(Clone, Copy)]
+struct Clock {
+    awake: Instant,
+    real: Duration,
+}
+
+impl Clock {
+    fn now() -> Option<Clock> {
+        Some(Clock {
+            awake: Instant::now(),
+            real: time_since_boot()?,
+        })
+    }
+
+    fn slept_until(self, later: Clock) -> Duration {
+        let awake = later.awake.saturating_duration_since(self.awake);
+
+        later.real.saturating_sub(self.real).saturating_sub(awake)
+    }
+}
+
+#[cfg(target_os = "wasi")]
+fn time_since_boot() -> Option<Duration> {
+    None
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn time_since_boot() -> Option<Duration> {
+    #[cfg(target_vendor = "apple")]
+    const SLEEPING_CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC;
+    #[cfg(not(target_vendor = "apple"))]
+    const SLEEPING_CLOCK: libc::clockid_t = libc::CLOCK_BOOTTIME;
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    let read = unsafe { libc::clock_gettime(SLEEPING_CLOCK, &mut time) };
+
+    (read == 0).then(|| Duration::new(time.tv_sec as u64, time.tv_nsec as u32))
+}
+
+impl Queue {
+    /// Brings every timer forward by the time the phone slept since the last call.
+    fn count_sleep(&mut self, now: Option<Clock>) {
+        let Some(now) = now else { return };
+        let Some(before) = self.clock.replace(now) else {
+            return;
+        };
+        let slept = before.slept_until(now);
+
+        if slept < SHORTEST_SLEEP {
+            return;
+        }
+
+        self.due = std::mem::take(&mut self.due)
+            .into_iter()
+            .map(|((due, sequence), timer)| {
+                (
+                    (due.checked_sub(slept).unwrap_or(now.awake), sequence),
+                    timer,
+                )
+            })
+            .collect();
+    }
+}
+
+/// Runs the timers that fell due while the phone slept.
+pub fn woke() {
+    queue().count_sleep(Clock::now());
+    WAKE.notify_one();
 }
 
 static QUEUE: Mutex<Queue> = Mutex::new(Queue {
     due: BTreeMap::new(),
     sequence: 0,
+    clock: None,
 });
 
 static WAKE: Condvar = Condvar::new();
 static EPOCH: OnceLock<Instant> = OnceLock::new();
 static LAST_ACTIVITY: AtomicU64 = AtomicU64::new(0);
 
+const SHORTEST_SLEEP: Duration = Duration::from_secs(1);
 pub const IDLE_QUIET_MS: i64 = 250;
 const COALESCE_GRIDS: [(i64, u64); 2] = [(10_000, 1_000), (1_000, 100)];
 pub const IDLE_STAGE: &str = "idle";
@@ -100,6 +176,8 @@ fn run() {
     let mut guard = queue();
 
     loop {
+        guard.count_sleep(Clock::now());
+
         let Some((&(next, _), _)) = guard.due.iter().next() else {
             guard = WAKE
                 .wait(guard)
@@ -157,6 +235,7 @@ pub fn schedule(plugin: *mut host::Plugin, timer: u64, delay: i64) {
         });
     });
     let mut guard = queue();
+    guard.count_sleep(Clock::now());
     guard.sequence += 1;
     let sequence = guard.sequence;
     guard.due.insert(
@@ -240,9 +319,10 @@ fn fire_timer(plugin: *mut host::Plugin, identifier: u64) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::time::{Duration, Instant};
 
-    use super::{IDLE_QUIET_MS, coalesced_due, epoch, note_activity, postponed};
+    use super::{Clock, Due, IDLE_QUIET_MS, Queue, coalesced_due, epoch, note_activity, postponed};
     use crate::host::{Callback, Timer};
 
     fn idle_timer(deadline: Instant) -> Timer {
@@ -272,6 +352,32 @@ mod tests {
             postponed(&idle_timer(quiet + Duration::from_secs(5)), quiet),
             None
         );
+    }
+
+    #[test]
+    fn timers_fall_due_by_the_time_the_phone_slept() {
+        let awake = Instant::now() + Duration::from_secs(1_000);
+        let at = |awake, real| {
+            Some(Clock {
+                awake,
+                real: Duration::from_secs(real),
+            })
+        };
+        let mut queue = Queue {
+            due: BTreeMap::from([(
+                (awake + Duration::from_secs(300), 1),
+                Due { timer: 1, owner: 0 },
+            )]),
+            sequence: 1,
+            clock: at(awake, 50),
+        };
+        let first = |queue: &Queue| queue.due.keys().next().expect("a timer").0;
+
+        queue.count_sleep(at(awake + Duration::from_secs(10), 60));
+        assert_eq!(first(&queue), awake + Duration::from_secs(300));
+
+        queue.count_sleep(at(awake + Duration::from_secs(10), 660));
+        assert!(first(&queue) < awake + Duration::from_secs(10));
     }
 
     #[test]
