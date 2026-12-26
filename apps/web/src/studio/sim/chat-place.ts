@@ -1,6 +1,6 @@
 import { nodeOf } from './phoenix-inspector';
 
-const SCROLLER = '.phoenix-gpu-scroller';
+const SCROLLERS = ['.phoenix-gpu-scroller', '.phoenix-list'];
 const ROW = 'message-row';
 const NEW_LINE = 'new-messages';
 const AWAY_SHARE = 1 / 2;
@@ -17,7 +17,7 @@ export type ChatPlace = {
 };
 
 function scrollerOf(row: Element | undefined): Element | null {
-	return row?.closest(SCROLLER) ?? null;
+	return row?.closest(SCROLLERS.join()) ?? null;
 }
 
 /**
@@ -26,7 +26,7 @@ function scrollerOf(row: Element | undefined): Element | null {
  * @returns The place, or undefined when the screen has no chat.
  */
 export function chatPlace(page: Element): ChatPlace | undefined {
-	const elements = [...page.querySelectorAll(`${SCROLLER} *`)];
+	const elements = [...page.querySelectorAll(SCROLLERS.map((scroller) => `${scroller} *`).join())];
 	const row = elements.find((element) => nodeOf(element)?.props.accessibilityId === ROW);
 	const chat = scrollerOf(row);
 

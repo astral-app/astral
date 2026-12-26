@@ -134,8 +134,16 @@ function linkIn(props: PhoenixViewProps, index: number) {
 }
 
 function stickToEnd(element: HTMLElement): () => void {
+	let atEnd = true;
+
 	function pin() {
-		element.scrollTop = element.scrollHeight;
+		if (atEnd) {
+			element.scrollTop = element.scrollHeight;
+		}
+	}
+
+	function moved() {
+		atEnd = element.scrollHeight - element.clientHeight - element.scrollTop < NEAR_END;
 	}
 
 	const observer = new ResizeObserver(pin);
@@ -145,9 +153,13 @@ function stickToEnd(element: HTMLElement): () => void {
 	}
 
 	observer.observe(element);
+	element.addEventListener('scroll', moved, { passive: true });
 	pin();
 
-	return () => observer.disconnect();
+	return () => {
+		element.removeEventListener('scroll', moved);
+		observer.disconnect();
+	};
 }
 
 function PhoenixText(props: PhoenixViewProps) {
