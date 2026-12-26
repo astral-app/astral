@@ -181,6 +181,8 @@ pub struct Hunt {
     entries: Vec<Vec<Deed>>,
     waiting: VecDeque<Vec<Deed>>,
     leads: VecDeque<Vec<Deed>>,
+    /// Things to press on screens that earlier tries opened, deepest first.
+    presses: VecDeque<Vec<Deed>>,
     reached: BTreeSet<(usize, bool)>,
     pairs: BTreeMap<usize, Vec<(Operand, Operand)>>,
     sites: Vec<Site>,
@@ -327,6 +329,7 @@ impl Hunt {
             entries: Vec::new(),
             waiting,
             leads: VecDeque::new(),
+            presses: VecDeque::new(),
             reached: BTreeSet::new(),
             pairs: BTreeMap::new(),
             sites: Vec::new(),
@@ -357,8 +360,9 @@ impl Hunt {
         }
 
         host::api::remove_storage(&self.plugin);
-        restart(&self.plugin);
+        host::set_enabled(&self.plugin, false);
         activity::clear();
+        host::set_enabled(&self.plugin, true);
     }
 
     fn perform(&mut self, simulator: &mut Simulator, deed: &Deed) {
@@ -442,13 +446,10 @@ impl Hunt {
     }
 
     fn next(&mut self) -> Vec<Deed> {
-        let lead_first = self.trials.is_multiple_of(2);
-
-        let planned = if lead_first {
-            self.leads.pop_front().or_else(|| self.waiting.pop_front())
-        } else {
-            self.waiting.pop_front().or_else(|| self.leads.pop_front())
-        };
+        let mut queues = [&mut self.leads, &mut self.waiting, &mut self.presses];
+        let first = self.trials % queues.len();
+        queues.rotate_left(first);
+        let planned = queues.into_iter().find_map(VecDeque::pop_front);
 
         planned.unwrap_or_else(|| {
             mutated(
@@ -498,14 +499,14 @@ impl Hunt {
 
     /// Remembers to press what the screen now shows, after doing `deeds` again.
     fn look_around(&mut self, simulator: &mut Simulator, deeds: &[Deed]) {
-        if deeds.len() >= MOST_PRESSES || self.waiting.len() >= MOST_WAITING {
+        if deeds.len() >= MOST_PRESSES || self.presses.len() >= MOST_WAITING {
             return;
         }
 
         for press in screens::new_presses(simulator, &mut self.pressed) {
             let mut further = deeds.to_vec();
             further.push(press);
-            self.waiting.push_front(further);
+            self.presses.push_front(further);
         }
     }
 

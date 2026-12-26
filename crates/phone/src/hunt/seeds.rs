@@ -180,6 +180,10 @@ pub fn events(world: &World, channel: &str) -> Vec<Value> {
             content: GREETING.to_owned(),
             reply: message.clone(),
         },
+        Act::Message {
+            content: format!("<@{}> {GREETING}", world.me),
+            reply: String::new(),
+        },
         shared(Part::Video),
         shared(Part::Voice),
         shared(Part::Sticker),
