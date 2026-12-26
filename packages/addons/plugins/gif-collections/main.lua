@@ -129,7 +129,8 @@ local fn send(channel_id, src)
 		body = { content = src },
 	}, fn(response)
 		if not (response?.ok) then
-			astral.toasts.error(src)
+			local why = response?.error or (response?.status and $"HTTP {response.status}")
+			astral.toasts.error(t("SEND_FAILED"), { content = why })
 		end
 	end)
 end

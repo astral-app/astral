@@ -9,6 +9,7 @@ pub mod enums;
 pub mod flow;
 pub mod format;
 pub mod hot_path;
+pub mod impossible;
 pub mod keywords;
 pub mod language;
 pub mod lint;

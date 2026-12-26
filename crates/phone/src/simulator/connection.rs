@@ -12,7 +12,7 @@ const LOSSY_PER_MILLE: u64 = 200;
 const BUSY_PER_MILLE: u64 = 10;
 const RESENT_AFTER: f64 = 2.0;
 const LUCK: u64 = 59;
-const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
+pub(crate) const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
 const LOST_ERROR: &str = "request failed: timeout";
 const TYPING: &str = "TYPING_START";
 

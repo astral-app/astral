@@ -9,7 +9,7 @@ use dispatch2::DispatchQoS;
 use objc2::rc::{Retained, Weak, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
 use objc2::{Message, class, define_class, msg_send, sel};
-use objc2_foundation::{NSData, NSNumber, NSRange, NSURL, NSURLProtocol};
+use objc2_foundation::{NSData, NSNumber, NSRange, NSString, NSURL, NSURLProtocol};
 
 use crate::runtime::shared::Sendable;
 
@@ -42,6 +42,12 @@ fn url_error(code: isize) -> Retained<AnyObject> {
     unsafe {
         msg_send![class!(NSError), errorWithDomain: NSURLErrorDomain, code: code, userInfo: nothing]
     }
+}
+
+fn described(error: &AnyObject) -> String {
+    let description: Retained<NSString> = unsafe { msg_send![error, localizedDescription] };
+
+    description.to_string()
 }
 
 fn forwarded_key() -> *const c_void {
@@ -297,11 +303,13 @@ impl NetworkFilter {
                 let (Some(this), Some(response), None) =
                     (this.as_deref(), response.as_deref(), error.as_deref())
                 else {
-                    exchange::abandon(exchange);
+                    let error = error.unwrap_or_else(|| url_error(UNKNOWN_ERROR));
 
                     if let Some(this) = this.as_deref() {
-                        this.fail(&error.unwrap_or_else(|| url_error(UNKNOWN_ERROR)));
+                        this.fail(&error);
                     }
+
+                    exchange::abandon(exchange, &described(&error));
 
                     return;
                 };
@@ -310,8 +318,8 @@ impl NetworkFilter {
                 let body = data.unwrap_or_else(NSData::new);
 
                 if !is_http_response(response) {
-                    exchange::abandon(exchange);
                     this.deliver(response, &body);
+                    exchange::abandon(exchange, "the answer was not HTTP");
                     return;
                 }
 

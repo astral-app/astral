@@ -71,7 +71,6 @@ local evicted = {}
 local deleted_channels = {}
 local dismissed = {}
 local recent, recent_order = {}, {}
-local current_user
 
 local fn setting(key, fallback)
 	local value = astral.settings.get(key, fallback)
@@ -218,7 +217,7 @@ local fn ignored(message, channel)
 	if setting("ignoreBots", true) and message.author.bot then
 		return true
 	end
-	if setting("ignoreSelf", false) and message.author.id == current_user then
+	if setting("ignoreSelf", false) and message.author.id == astral.discord.me() then
 		return true
 	end
 	if id_listed("ignoreUsers", message.author.id) or id_listed("ignoreChannels", channel) then
@@ -312,10 +311,6 @@ end
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == astral.DispatchType.Ready then
-		current_user = type(data.user) == "table" and data.user.id or nil
-		return nil
-	end
 	if event.type == astral.DispatchType.MessageCreate then
 		remember_recent(data)
 		return nil

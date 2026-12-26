@@ -4,6 +4,7 @@ local SLOWMODE_BUFFER_MS = 250
 local WIDE = "[\xF0-\xF4]"
 local FIRST_BYTE = "[^\x80-\xBF]"
 local UNPACKED = 4000
+local MOST_UNSENT = 20
 local t = astral.i18n.t
 local settings = astral.settings.values
 local Permission = astral.Permission
@@ -202,23 +203,40 @@ local fn send_rest(channel, chunks, index, delay)
 	end)
 end
 
+local unsent = astral.cache.lru(MOST_UNSENT)
+
+local fn send_after(request, response)
+	local channel = request.path:match("/channels/(%d+)/messages$")
+	local chunks = unsent:get(request.id)
+	unsent:set(request.id, nil)
+	local status = tonumber(response.status) or 0
+	if channel and chunks and status >= 200 and status < 300 then
+		send_rest(channel, chunks, 2, send_delay(channel))
+	end
+	return nil
+end
+
 local fn intercept(request)
 	local channel = request.path:match("/channels/(%d+)/messages$")
 	local body = astral.json.decode(request.body or "")
 	if not channel or type(body) != "table" or type(body.content) != "string" then
 		return nil
 	end
-	local size, most = length(body.content), tonumber(settings.maxParts) or 5
-	if size <= limit() or size > limit() * most then
+	local most = tonumber(settings.maxParts) or 5
+	if length(body.content) <= limit() then
 		return nil
 	end
 	local chunks = split(body.content, limit(), settings.mode or "newlines")
-	if not chunks or #chunks < 2 or #chunks > most then
+	if not chunks or #chunks < 2 then
+		return nil
+	end
+	if #chunks > most then
+		astral.toasts.warning(t("TOO_LONG"), { content = t("TOO_MANY_PARTS", { needed = #chunks, most = most }) })
 		return nil
 	end
 	body.content = chunks[1]
-	send_rest(channel, chunks, 2, send_delay(channel))
+	unsent:set(request.id, chunks)
 	return { body = astral.json.encode(body) }
 end
 
-astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/messages$", request = intercept })
+astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/messages$", request = intercept, response = send_after })

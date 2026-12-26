@@ -572,7 +572,7 @@ flush()
 toast_room = nil
 assert(#toasts == count + 8, "the toasts astral allows")
 for index = 1, 10 do
-	assert(stored.history[index].kind == "guild" and stored.history[index].offline, "all ten in the history")
+	assert(stored.history_me[index].kind == "guild" and stored.history_me[index].offline, "all ten in the history")
 end
 assert(stored["snapshot:me"].guilds.big239 == nil and stored["snapshot:me"].guilds.big238 == "Big 238", "saved")
 launch()
@@ -600,7 +600,10 @@ settle()
 assert(#toasts == count and #guild_requests == 0)
 values.offline = nil
 
--- History: newest first, then cleared.
+-- Each account has its own history: newest first, then cleared.
+button()
+assert(sheet_spec.items[2].text == "HISTORY_EMPTY", "the other account's removals stay with it")
+stored.history_other = stored.history_me
 button()
 assert(sheet_spec.items[2].text == "GUILD_REMOVED_TITLE")
 local found_away = false
@@ -613,7 +616,7 @@ assert(found_away)
 local buttons = sheet_spec.items[#sheet_spec.items].buttons
 assert(buttons[1].action == "clear" and buttons[2].action == "close")
 sheet_handler("clear")
-assert(sheet_closed and #stored.history == 0)
+assert(sheet_closed and #stored.history_other == 0)
 button()
 assert(sheet_spec.items[2].text == "HISTORY_EMPTY" and #sheet_spec.items[3].buttons == 1)
 
@@ -621,7 +624,7 @@ assert(sheet_spec.items[2].text == "HISTORY_EMPTY" and #sheet_spec.items[3].butt
 for index = 1, 60 do
 	gateway(astral.DispatchType.ChannelDelete, { id = $"bulk{index}", type = 3, name = $"Bulk {index}" })
 end
-assert(#stored.history == 50 and stored.history[1].name == "Bulk 60")
+assert(#stored.history_other == 50 and stored.history_other[1].name == "Bulk 60")
 
 -- A fresh account for the checks below.
 current_me = "fresh"

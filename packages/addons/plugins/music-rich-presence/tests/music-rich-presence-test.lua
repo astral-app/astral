@@ -3,6 +3,7 @@ package.path = arg[1]:gsub("main.lua$", "?.lua;") .. package.path
 local send_handler, gateway_handler, poll_callback, opened
 local resends, timers, changes, requests, net_urls = 0, {}, {}, {}, {}
 local responses = {}
+local now, refused = 1000, true
 local section = { text = fn() end, choice = fn() end, switch = fn() end, button = fn(_, _, _, callback) opened = callback end }
 
 local json_values = {}
@@ -23,7 +24,7 @@ astral = {
 		end,
 	},
 	time = {
-		now_ms = || -> 1000,
+		now_ms = || -> now,
 		every = fn(_, callback)
 			poll_callback = callback
 		end,
@@ -67,7 +68,9 @@ astral = {
 	discord = {
 		request = fn(options, callback)
 			requests[#requests + 1] = options
-			if options.method == "POST" then
+			if options.method == "POST" and refused then
+				callback({ ok = false, status = 0 })
+			elseif options.method == "POST" then
 				callback({ ok = true, status = 200, body = stash({ { external_asset_path = "external/cover" } }) })
 			else
 				callback({ ok = true, status = 200, body = stash({ { name = "lastfm-small", id = "11" }, { name = "lastfm-large", id = "22" }, { name = "placeholder", id = "33" } }) })
@@ -128,6 +131,14 @@ responses["ws.audioscrobbler.com"] = {
 	},
 }
 astral.settings.values = { username = " me ", shareUsername = true }
+poll_callback()
+assert(presence({ custom_status }).activities[2].assets.large_image != "mp:external/cover", "the picture could not be looked up")
+refused = false
+now += 60000
+poll_callback()
+assert(presence({ custom_status }).activities[2].assets.large_image != "mp:external/cover", "not asked again at once")
+now += 180000
+resends = 0
 poll_callback()
 assert(net_urls[1]:find("user=me", 1, true) and net_urls[1]:find("api_key=790c", 1, true))
 assert(resends == 1)

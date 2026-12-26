@@ -18,8 +18,8 @@ use super::shape::global;
 use super::urls::remove_gateway_compression;
 
 use super::{
-    API_PREFIX, CARRIED, Progress, STAGES, TEMPLATE, Template, proceed, progress, set_progress,
-    shape,
+    API_PREFIX, CARRIED, NO_ANSWER, Progress, STAGES, TEMPLATE, Template, UNREADABLE, proceed,
+    progress, set_progress, shape,
 };
 
 fn read_exchange(env: &mut Env, request: &JObject, method: &str) -> Result<(Decision, Vec<u8>)> {
@@ -63,6 +63,18 @@ pub(super) fn logged<T>(env: &mut Env, operation: &str, outcome: Result<T>) -> O
     }
 }
 
+/// Tells addons about a request that failed, which may call into Java, and leaves its exception as it was.
+fn abandoned(env: &mut Env, exchange: u64, error: Error) -> Error {
+    let thrown = env.exception_occurred();
+    env.exception_clear();
+    exchange::abandon(exchange, NO_ANSWER);
+
+    match thrown {
+        Some(thrown) => env.throw(thrown).err().unwrap_or(error),
+        None => error,
+    }
+}
+
 fn forward<'local>(
     env: &mut Env<'local>,
     chain: &JObject,
@@ -84,11 +96,10 @@ fn forward<'local>(
     let response = match proceed(env, chain, outgoing) {
         Ok(response) => response,
         Err(error) => {
-            if let Some(id) = exchange_id {
-                exchange::abandon(id);
-            }
-
-            return Err(error);
+            return Err(match exchange_id {
+                Some(id) => abandoned(env, id, error),
+                None => error,
+            });
         }
     };
 
@@ -97,14 +108,14 @@ fn forward<'local>(
     };
 
     if response.is_null() {
-        exchange::abandon(id);
+        exchange::abandon(id, NO_ANSWER);
         return Ok(response);
     }
 
     let finished = finish_response(env, &response, id);
 
     if logged(env, "change a Discord response for a plugin", finished).is_none() {
-        exchange::abandon(id);
+        exchange::abandon(id, UNREADABLE);
     }
 
     Ok(response)

@@ -89,6 +89,7 @@ astral = {
 		end,
 	},
 	discord = {
+		me = || -> "me",
 		message = fn(channel_id, message_id)
 			cache_lookups[#cache_lookups + 1] = $"{channel_id}:{message_id}"
 			return cached_messages[message_id]

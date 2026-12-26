@@ -25,7 +25,6 @@ settings:switch("ignored", t("INCLUDE_IGNORED_USERS"), false, t("INCLUDE_IGNORED
 settings:switch("blocked", t("INCLUDE_BLOCKED_USERS"), false, t("INCLUDE_BLOCKED_USERS_SUBTITLE"))
 
 local typing = {}
-local current_user
 local expiry_timer
 
 local fn hidden_user(user)
@@ -170,24 +169,44 @@ local fn indicator(users, label)
 	return { type = astral.InsertNodeType.View, row = true, children = children }
 end
 
+local fn redraw(channel, user)
+	local shown = astral.settings.get("muted", false) or not astral.discord.muted(channel)
+	if shown and not hidden_user(user) then
+		astral.ui.refresh({ channel = channel })
+	end
+end
+
+local fn started(channel, user)
+	local users = typing[channel] or {}
+	local now = astral.time.now_ms()
+	local shown_until = users[user] or 0
+	typing[channel] = users
+	users[user] = now + TYPING_MS
+	schedule_expiry()
+	if shown_until <= now then
+		redraw(channel, user)
+	end
+end
+
+local fn stopped(channel, user)
+	local users = typing[channel]
+	if users and users[user] then
+		users[user] = nil
+		redraw(channel, user)
+	end
+end
+
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == astral.DispatchType.Ready then
-		current_user = type(data.user) == "table" and data.user.id or nil
-	elseif event.type == astral.DispatchType.TypingStart then
-		if data.user_id == current_user then
-			return nil
+	if event.type == astral.DispatchType.TypingStart then
+		if data.user_id != astral.discord.me() then
+			started(data.channel_id, data.user_id)
 		end
-		typing[data.channel_id] = typing[data.channel_id] or {}
-		typing[data.channel_id][data.user_id] = astral.time.now_ms() + TYPING_MS
-		schedule_expiry()
-		astral.ui.refresh({ channel = data.channel_id })
-	elseif event.type == astral.DispatchType.MessageCreate and type(data.author) == "table" and typing[data.channel_id] then
-		typing[data.channel_id][data.author.id] = nil
-		astral.ui.refresh({ channel = data.channel_id })
+	elseif type(data.author) == "table" then
+		stopped(data.channel_id, data.author.id)
 	end
 	return nil
-end, { astral.DispatchType.Ready, astral.DispatchType.TypingStart, astral.DispatchType.MessageCreate })
+end, { astral.DispatchType.TypingStart, astral.DispatchType.MessageCreate })
 
 local fn visible(channel, node)
 	if not astral.settings.get("current", true) and channel == node.channel_id then

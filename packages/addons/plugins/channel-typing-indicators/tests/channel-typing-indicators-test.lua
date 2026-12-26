@@ -36,6 +36,7 @@ astral = {
 		end,
 	},
 	discord = {
+		me = || -> "me",
 		avatar_url = fn(user, options)
 			local cdn, format = "https://cdn.discordapp.com", options.format or "webp"
 			local member = options.guild and astral.discord.member(options.guild, user.id)
@@ -86,7 +87,6 @@ local fn joined(node)
 	return table.concat(texts(node))
 end
 
-gateway({ type = astral.DispatchType.Ready, data = { user = { id = "me" } } })
 for _, typing in ipairs({
 	{ "c1", "a" },
 	{ "c1", "b" },
@@ -97,6 +97,12 @@ for _, typing in ipairs({
 }) do
 	gateway({ type = astral.DispatchType.TypingStart, data = { channel_id = typing[1], user_id = typing[2] } })
 end
+
+assert(refreshed.c1 and not (refreshed.c2 or refreshed.c3 or refreshed.c4 or refreshed.muted), "only a change that shows redraws")
+refreshed.c1 = nil
+gateway({ type = astral.DispatchType.TypingStart, data = { channel_id = "c1", user_id = "a" } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { channel_id = "c1", author = { id = "quiet" } } })
+assert(not refreshed.c1, "someone who keeps typing, or writes without typing, changes nothing")
 
 local both = insert({ key = "c1" })
 assert(

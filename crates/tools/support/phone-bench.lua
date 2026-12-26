@@ -120,6 +120,11 @@ function phone.change_channel(fields)
 	bench.tick()
 end
 
+function phone.network(mode)
+	bench.network(mode)
+	bench.tick()
+end
+
 function phone.act(command)
 	local done = bench.act(command)
 	bench.tick()

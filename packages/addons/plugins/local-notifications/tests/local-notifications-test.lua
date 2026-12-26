@@ -26,7 +26,9 @@ astral = {
 			return { switch = fn() end, choice = fn() end }
 		end,
 	},
+	flags = { any = |bits, flag| -> ((bits or 0) & flag) != 0 },
 	discord = {
+		me = || -> "me",
 		image_url = |_, user, options| -> $"https://cdn.discordapp.com/avatars/{user.id}/{user.avatar}.{options.format}?size=128",
 		guild = || -> { name = "Cave", roles = { r1 = { name = "mods" }, ["77"] = { name = "helpers" } } },
 		member = |_, id| -> id == "me" and { roles = { "r1" } } or nil,
@@ -74,7 +76,6 @@ astral = {
 	},
 }
 dofile(arg[1])
-gateway({ type = astral.DispatchType.Ready, data = { user = { id = "me" } } })
 handlers["app.background"]()
 gateway({ type = astral.DispatchType.MessageCreate, data = { id = "0", author = { id = "a", username = "ann" }, content = "pushed" } })
 assert(#notified == 0 and alive == nil)
@@ -172,3 +173,8 @@ assert(
 local long = shown_for({ mentions = me, content = string.rep("猫", 300) })
 assert(utf8.len(long) == #"bo in Cave: " + 180, "long text is cut between characters")
 print("local-notifications ok")
+assert(shown_for({ mentions = me, flags = 4096 }) == nil, "silent messages stay silent")
+gateway({ type = astral.DispatchType.SessionsReplace, data = { { session_id = "a", status = "online" }, { session_id = "all", status = "dnd" } } })
+assert(shown_for({ mentions = me }) == nil, "nothing in Do Not Disturb")
+gateway({ type = astral.DispatchType.SessionsReplace, data = { { session_id = "all", status = "idle" } } })
+assert(shown_for({ mentions = me }), "back out of Do Not Disturb")

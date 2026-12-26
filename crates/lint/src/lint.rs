@@ -528,6 +528,17 @@ fn hot_path_problems(source: &str) -> Vec<Problem> {
         .collect()
 }
 
+fn impossible_problems(source: &str) -> Vec<Problem> {
+    crate::impossible::findings(source)
+        .into_iter()
+        .map(|finding| {
+            let (start, end) = (finding.start, finding.end);
+
+            Problem::marking(source, start, end, Severity::Warning, finding.message)
+        })
+        .collect()
+}
+
 fn literal_problems(source: &str, literals: &[EnumLiteral]) -> Vec<Problem> {
     literal_findings(source, literals)
         .into_iter()
@@ -591,6 +602,7 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
 
     problems.extend(literal_problems(input.source, input.literals));
     problems.extend(hot_path_problems(input.source));
+    problems.extend(impossible_problems(input.source));
     problems.extend(crate::shared_tables::problems(input.source));
     problems.extend(crate::taken_blocks::problems(input.source));
     problems.extend(format_problems(input.source));

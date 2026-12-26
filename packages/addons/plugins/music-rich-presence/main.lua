@@ -5,6 +5,7 @@ local t = astral.i18n.t
 
 local POLL_INTERVAL_MS = 16000
 local SETTINGS_REFRESH_MS = 750
+local RETRY_PICTURE_MS = 180000
 local LASTFM_API_KEY_URL = "https://www.last.fm/api/account/create"
 
 local scrobbler_section = astral.settings.section(t("SCROBBLER"))
@@ -116,6 +117,7 @@ local fn can_query(preferences)
 end
 
 local resolved = astral.cache.lru(512)
+local retry_at = astral.cache.lru(512)
 local resolving = {}
 local session_activities = {}
 local current = nil
@@ -147,7 +149,7 @@ local fn resolve_url(image, callback)
 	}, fn(response)
 		local list = response.ok and decode(response.body)
 		local path = type(list) == "table" and list[1] and list[1].external_asset_path
-		callback(type(path) == "string" and $"mp:{path}" or nil)
+		callback(type(path) == "string" and $"mp:{path}" or nil, response.ok)
 	end)
 end
 
@@ -157,7 +159,7 @@ local fn resolve_key(key, callback)
 		for _, asset in ipairs(type(list) == "table" and list or {}) do
 			resolved:set(asset.name, asset.id)
 		end
-		callback(resolved:get(key))
+		callback(resolved:get(key), response.ok)
 	end)
 end
 
@@ -171,13 +173,17 @@ local fn resolve_all(keys, done)
 	end
 	pending += 1
 	for _, key in pairs(keys) do
-		if key and not resolved:has(key) and not resolving[key] then
+		if key and not resolved:has(key) and not resolving[key] and (retry_at:get(key) or 0) <= astral.time.now_ms() then
 			resolving[key] = true
 			pending += 1
 			local resolver = key:match("^https?://") and resolve_url or resolve_key
-			resolver(key, fn(id)
+			resolver(key, fn(id, answered)
 				resolving[key] = nil
-				resolved:set(key, id or false)
+				if answered then
+					resolved:set(key, id or false)
+				else
+					retry_at:set(key, astral.time.now_ms() + RETRY_PICTURE_MS)
+				end
 				finish()
 			end)
 		end

@@ -152,8 +152,13 @@ local fn save_soon()
 	save_timer = astral.time.after(SAVE_DELAY_MS, save_now)
 end
 
+local fn history_key()
+	local account = loaded_for or astral.discord.me()
+	return account and $"{HISTORY_KEY}_{account}" or HISTORY_KEY
+end
+
 local fn history()
-	local stored = astral.storage.get(HISTORY_KEY)
+	local stored = astral.storage.get(history_key()) or astral.storage.get(HISTORY_KEY)
 	return type(stored) == "table" and stored or {}
 end
 
@@ -163,7 +168,7 @@ local fn remember(entry)
 	while #list > HISTORY_LIMIT do
 		table.remove(list)
 	end
-	astral.storage.set(HISTORY_KEY, list)
+	astral.storage.set(history_key(), list)
 end
 
 -- Self-initiated removals ----------------------------------------------------
@@ -746,7 +751,7 @@ local fn open_history()
 	local sheet
 	sheet = astral.ui.sheet({ title = t("HISTORY"), items = items, expanded = true }, fn(action)
 		if action == "clear" then
-			astral.storage.set(HISTORY_KEY, {})
+			astral.storage.set(history_key(), {})
 			sheet:close()
 		elseif action == "close" then
 			sheet:close()

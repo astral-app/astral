@@ -461,21 +461,28 @@ fn addon_folder(file: &str) -> Option<std::path::PathBuf> {
         .map(std::path::Path::to_owned)
 }
 
+fn impossible_values(source: &[u8], file: &str) -> Vec<String> {
+    astral_lint::impossible::findings(&String::from_utf8_lossy(source))
+        .into_iter()
+        .map(|finding| format!("{file}:{}: {}", finding.line, finding.message))
+        .collect()
+}
+
 fn compile_problems(source: &[u8], file: &str) -> Vec<String> {
     let is_addon_code = file.contains(PLUGIN_FOLDER) && !file.contains(TESTS_FOLDER);
     let globals = is_addon_code.then(compiler::addon_globals);
 
     match compiler::warnings(source, &format!("@{file}"), globals) {
-        Ok(warnings) => warnings
-            .iter()
-            .map(|warning| {
+        Ok(warnings) => impossible_values(source, file)
+            .into_iter()
+            .chain(warnings.iter().map(|warning| {
                 format!(
                     "{file}:{}: {} [{}]",
                     warning.line,
                     warning.message,
                     warning.kind.name()
                 )
-            })
+            }))
             .collect(),
         Err(error) => vec![error.to_string()],
     }

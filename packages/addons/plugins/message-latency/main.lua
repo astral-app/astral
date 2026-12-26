@@ -25,7 +25,6 @@ settings:switch("ignore_self", t("IGNORE_MY_MESSAGES"), false, t("IGNORE_MY_MESS
 settings:switch("legacy_android", t("DETECT_LEGACY_ANDROID"), true, t("DETECT_LEGACY_ANDROID_SUBTITLE"))
 
 local latencies = astral.cache.lru(MAXIMUM_TRACKED)
-local current_user
 
 local fn snowflake_time(value)
 	if type(value) != "string" and type(value) != "number" then
@@ -96,7 +95,7 @@ local fn measure(data)
 end
 
 local fn display_details(record)
-	if astral.settings.get("ignore_self", false) and record.author_id and record.author_id == current_user then
+	if astral.settings.get("ignore_self", false) and record.author_id and record.author_id == astral.discord.me() then
 		return nil
 	end
 	local delta = record.delta
@@ -169,8 +168,7 @@ local fn tooltip(details)
 end
 
 astral.events.on(astral.Event.Gateway, fn(event)
-	if event.type == astral.DispatchType.Ready and type(event.data.user) == "table" then
-		current_user = event.data.user.id
+	if event.type == astral.DispatchType.Ready then
 		astral.ui.refresh()
 		return nil
 	end
@@ -180,7 +178,9 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		return nil
 	end
 	remember(tostring(data.id), record)
-	astral.ui.refresh({ message = data.id })
+	if display_details(record) then
+		astral.ui.refresh({ message = data.id })
+	end
 	return nil
 end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate })
 

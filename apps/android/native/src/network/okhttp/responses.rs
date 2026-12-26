@@ -10,7 +10,7 @@ use crate::runtime::{java, reflection};
 use super::bodies::body_text;
 use super::headers::{header_texts, header_value, new_headers, pairs};
 use super::shape::empty_stream;
-use super::{ReadResponse, shape};
+use super::{ReadResponse, UNREADABLE, shape};
 
 const CONTENT_TYPE: &str = "content-type";
 const DECODED_HEADERS: [&str; 2] = ["content-encoding", "content-length"];
@@ -152,7 +152,7 @@ pub(super) fn finish_response(env: &mut Env, response: &JObject, exchange_id: u6
     let read = read_response(env, response)?;
 
     if read.body.is_null() {
-        exchange::abandon(exchange_id);
+        exchange::abandon(exchange_id, UNREADABLE);
         return Ok(());
     }
 

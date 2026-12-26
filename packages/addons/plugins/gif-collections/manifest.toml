@@ -1,7 +1,7 @@
 id = "astral.gif-collections"
 name = "GIF Collections"
 description = "Sort GIFs into your own collections and open them from the GIF picker."
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.31.0"
 icon = "GifIcon"
 main = "main.lua"

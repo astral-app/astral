@@ -26,6 +26,7 @@ astral = {
 		end,
 	},
 	ui = { toast = fn() end },
+	toasts = { warning = fn() end },
 	json = { decode = |value| -> value, encode = |value| -> value },
 	time = {
 		after = fn(_, func)
@@ -39,10 +40,13 @@ local LIMIT = 2000
 
 local fn split(content)
 	requests = {}
-	local changed = intercept.request({ path = "/api/v9/channels/5/messages", body = { content = content, nonce = "n" } })
+	local sent = { id = "1", path = "/api/v9/channels/5/messages", body = { content = content, nonce = "n" } }
+	local changed = intercept.request(sent)
 	if not changed then
 		return nil
 	end
+	assert(#requests == 0, "nothing follows before the first part arrived")
+	intercept.response(sent, { status = 200 })
 	local parts = { changed.body.content }
 	for _, part in ipairs(requests) do
 		parts[#parts + 1] = part

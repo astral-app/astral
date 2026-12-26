@@ -102,6 +102,7 @@ astral = {
 		end,
 	},
 	discord = {
+		me = || -> "me",
 		message = |_, id| -> cache[id],
 		channel_guild = || -> "g",
 		raw_message = fn(_, id)

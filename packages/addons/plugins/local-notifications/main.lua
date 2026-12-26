@@ -20,9 +20,10 @@ settings:switch("everyone", t("EVERYONE"), false)
 settings:switch("preview", t("PREVIEW"), true, t("PREVIEW_SUBTITLE"))
 
 local MINUTE_MS = 60000
+local DO_NOT_DISTURB = "dnd"
 
 local in_background = false
-local current_user
+local do_not_disturb = false
 local release_timer
 
 local fn setting(key, fallback)
@@ -42,7 +43,7 @@ end
 
 local fn mentions_me(data)
 	for _, mention in ipairs(data.mentions or {}) do
-		if mention.id == current_user then
+		if mention.id == astral.discord.me() then
 			return true
 		end
 	end
@@ -53,7 +54,7 @@ local fn mentions_my_role(data)
 	if not data.mention_roles or #data.mention_roles == 0 then
 		return false
 	end
-	local me = astral.discord.member(data.guild_id, current_user)
+	local me = astral.discord.member(data.guild_id, astral.discord.me())
 	for _, role in ipairs(me?.roles or {}) do
 		if table.contains(data.mention_roles, role) then
 			return true
@@ -62,9 +63,21 @@ local fn mentions_my_role(data)
 	return false
 end
 
+local fn remember_status(sessions)
+	local chosen
+	for _, session in ipairs(type(sessions) == "table" and sessions or {}) do
+		if chosen == nil or session.session_id == "all" then
+			chosen = session
+		end
+	end
+	do_not_disturb = chosen?.status == DO_NOT_DISTURB
+end
+
 local fn silenced(data)
 	local author = data.author.id
-	return astral.discord.muted(data.channel_id)
+	return do_not_disturb
+		or astral.flags.any(data.flags, astral.MessageFlag.SuppressNotifications)
+		or astral.discord.muted(data.channel_id)
 		or astral.discord.ignored(author)
 		or astral.discord.relationship(author) == Relationship.Blocked
 end
@@ -80,7 +93,8 @@ local fn pings_me(data)
 end
 
 local fn wanted(data)
-	if not current_user or type(data.author) != "table" or data.author.id == current_user then
+	local me = astral.discord.me()
+	if not me or type(data.author) != "table" or data.author.id == me then
 		return false
 	end
 	return pings_me(data) and not silenced(data)
@@ -186,7 +200,9 @@ end)
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == astral.DispatchType.Ready then
-		current_user = type(data.user) == "table" and data.user.id or nil
+		remember_status(data.sessions)
+	elseif event.type == astral.DispatchType.SessionsReplace then
+		remember_status(data)
 	elseif event.type == astral.DispatchType.MessageAck then
 		read_on(data)
 	elseif event.type == astral.DispatchType.MessageDelete then
@@ -204,6 +220,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	return nil
 end, {
 	astral.DispatchType.Ready,
+	astral.DispatchType.SessionsReplace,
 	astral.DispatchType.MessageCreate,
 	astral.DispatchType.MessageAck,
 	astral.DispatchType.MessageDelete,

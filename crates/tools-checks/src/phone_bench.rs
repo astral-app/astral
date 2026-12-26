@@ -279,7 +279,7 @@ impl Bench {
     }
 }
 
-const ACTS: [(&str, Act); 13] = [
+const ACTS: [(&str, Act); 14] = [
     ("tick", |bench, _| bench.tick().map(|()| Value::Null)),
     ("request", |bench, arguments| Ok(bench.request(arguments))),
     ("answer", |bench, arguments| Ok(bench.answer(arguments))),
@@ -295,6 +295,12 @@ const ACTS: [(&str, Act); 13] = [
             "t": text(arguments, 0),
             "d": arguments.get(1),
         }));
+        Ok(Value::Null)
+    }),
+    ("network", |bench, arguments| {
+        let mode = serde_json::from_value(json!(text(arguments, 0)))
+            .map_err(|_| "phone.network: unknown network".to_owned())?;
+        bench.simulator.set_network(mode);
         Ok(Value::Null)
     }),
     ("change_channel", |bench, arguments| {

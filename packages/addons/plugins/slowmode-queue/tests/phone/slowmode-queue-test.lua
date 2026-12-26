@@ -23,3 +23,12 @@ assert(phone.sent().content == "second", "a cancelled send never goes out")
 
 phone.change_channel({ rate_limit_per_user = 0 })
 assert(phone.send("free"):wait().status == 200, "channels without slowmode never wait")
+
+phone.change_channel({ rate_limit_per_user = 2 })
+assert(phone.send("before the tunnel"):wait().status == 200)
+local lost = phone.send("in the tunnel")
+assert(lost:held())
+phone.network("offline")
+phone.wait("the send to fail", || -> not lost:held())
+phone.network("online")
+assert(phone.send("after the tunnel"):wait().status == 200, "a send that failed does not hold the channel")

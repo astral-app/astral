@@ -28,6 +28,8 @@ const CARRIED: &str = "astral carried failure";
 const INTERCEPTOR_FIELD: &str = "c";
 const STAGES: u32 = exchange::BLOCK | exchange::MARK_STAFF | exchange::INTERCEPT;
 const MAX_BODY_WRAPPERS: usize = 4;
+const NO_ANSWER: &str = "Discord could not be reached";
+const UNREADABLE: &str = "the answer could not be read";
 const API_PREFIX: &str = "/api/v";
 const NOT_READY: &str = "Discord has not called its API yet";
 

@@ -79,8 +79,9 @@ local fn arguments(response)
 	for inside in tostring(response or ""):gmatch("{{(.-)}}") do
 		local name, default = inside:match("^%s*([%w_-]+)%s*=%s*(.-)%s*$")
 		name = name or inside:match("^%s*([%w_-]+)%s*$")
+		name = name and name:lower()
 		if name and not found[name] then
-			found[name] = { name = name:lower(), default = default }
+			found[name] = { name = name, default = default }
 			order[#order + 1] = found[name]
 		end
 	end

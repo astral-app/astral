@@ -481,7 +481,7 @@ local fn refresh_session(callback)
 				local current_access_token = secret("access_token")
 				complete_refresh(
 					current_access_token != "" and current_access_token or nil,
-					current_access_token != "" and nil or t("ACCOUNT_CHANGED")
+					current_access_token == "" and t("ACCOUNT_CHANGED") or nil
 				)
 				return
 			end

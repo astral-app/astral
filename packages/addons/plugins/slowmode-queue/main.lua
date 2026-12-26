@@ -120,6 +120,23 @@ local fn hold_send(request)
 	return astral.net.HOLD
 end
 
+local fn advance(channel, request)
+	local line = lines[channel]
+	if line?.sending and line[1] and line[1].id == request.id then
+		line.sending = nil
+		table.remove(line, 1)
+		process(channel)
+	end
+end
+
+local fn give_up(request)
+	local channel = channel_of(request)
+	if channel then
+		sent_at[channel] = nil
+		advance(channel, request)
+	end
+end
+
 local fn settle(request, response)
 	local channel = channel_of(request)
 	if not channel then
@@ -137,13 +154,8 @@ local fn settle(request, response)
 	else
 		sent_at[channel] = nil
 	end
-	local line = lines[channel]
-	if line?.sending and line[1] and line[1].id == request.id then
-		line.sending = nil
-		table.remove(line, 1)
-		process(channel)
-	end
+	advance(channel, request)
 	return nil
 end
 
-astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/messages$", request = hold_send, response = settle })
+astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/messages$", request = hold_send, response = settle, failed = give_up })

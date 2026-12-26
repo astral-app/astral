@@ -217,8 +217,11 @@ pub fn finish_response(exchange: u64, mut response: HttpResponse) -> Option<Http
     changed.then_some(response)
 }
 
-pub fn abandon(exchange: u64) {
-    take(exchange);
+/// Ends an exchange Discord never answered.
+pub fn abandon(exchange: u64, reason: &str) {
+    if let Some(pending) = take(exchange).filter(|pending| pending.reads_response) {
+        crate::lua::host::http::request_failed(&pending.request, reason);
+    }
 }
 
 #[cfg(test)]

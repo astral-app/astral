@@ -2939,6 +2939,7 @@ function astral.net.stream(options, callback) end
 ---@field method? string
 ---@field request? fun(request: astral.DiscordRequest): table|string|nil nil sends it on; a table changes method, url, headers or body; a table with status answers locally; astral.net.HOLD waits
 ---@field response? fun(request: astral.DiscordRequest, response: astral.DiscordResponse): table|nil a table changes status, headers or body; body_base64 gives a binary body (API 0.1.39)
+---@field failed? fun(request: astral.DiscordRequest, reason: string) runs instead of `response` when Discord never answered, for example offline (API 0.33.0)
 ---@field required? boolean keeps a request unsent when `request` fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Watches and changes Discord's own requests to its API.
 ---@param intercept astral.Intercept

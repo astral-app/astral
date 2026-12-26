@@ -155,6 +155,7 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
         for hook in hooks {
             lua.release(hook.request);
             lua.release(hook.response);
+            lua.release(hook.failed);
         }
     }
 
@@ -433,12 +434,13 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
 
     let request = reference_of("request");
     let response = reference_of("response");
+    let failed = reference_of("failed");
     lua.get_field(1, "required");
     let required = request != NOREF && lua.is_true(-1);
     lua.pop(1);
 
-    if request == NOREF && response == NOREF {
-        return Err("astral.net.intercept: give a request or response function".into());
+    if request == NOREF && response == NOREF && failed == NOREF {
+        return Err("astral.net.intercept: give a request, response or failed function".into());
     }
 
     if let Some(plugin) = lua.plugin_mut() {
@@ -455,6 +457,7 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
             pattern,
             request,
             response,
+            failed,
             required,
         });
     }
@@ -1712,7 +1715,9 @@ fn has_response_hook(method: &str, path: &str) -> bool {
         .into_iter()
         .filter(|plugin| runs_for(*plugin, path))
         .flat_map(|plugin| unsafe { &(*plugin).http_hooks })
-        .any(|hook| hook.response != NOREF && hook_matches(hook, method, path))
+        .any(|hook| {
+            (hook.response != NOREF || hook.failed != NOREF) && hook_matches(hook, method, path)
+        })
 }
 
 /// Whether `intercept_response` has anything to do with the answer to `request`.
@@ -1732,6 +1737,49 @@ pub fn reads_response(request: &HttpRequest) -> bool {
 
     (is_command_index(method, path) && has_commands())
         || (!shielded(method, path, &request.body) && has_response_hook(method, path))
+}
+
+/// Tells addons that Discord never answered `request`.
+pub fn request_failed(request: &HttpRequest, reason: &str) {
+    super::history_pages::take(request.id);
+    let _held = host::lock();
+
+    if shielded(&request.method, &request.path, &request.body) {
+        return;
+    }
+
+    for plugin in host::plugins() {
+        if !runs_for(plugin, &request.path) {
+            continue;
+        }
+
+        let hooks: Vec<c_int> = unsafe { &(*plugin).http_hooks }
+            .iter()
+            .filter(|hook| {
+                hook.failed != NOREF && hook_matches(hook, &request.method, &request.path)
+            })
+            .map(|hook| hook.failed)
+            .collect();
+
+        for failed in hooks {
+            if !unsafe { (*plugin).running() } {
+                break;
+            }
+
+            let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
+                break;
+            };
+
+            lua.push_reference(failed);
+            push_request(&mut lua, request);
+            lua.push_str(reason);
+
+            if !host::call(plugin, 2, 0, "net.intercept failed") {
+                host::callback_failed(plugin);
+                break;
+            }
+        }
+    }
 }
 
 pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) -> bool {

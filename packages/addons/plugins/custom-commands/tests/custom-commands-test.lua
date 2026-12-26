@@ -148,3 +148,12 @@ sheets[#sheets].fn("response", "Hi")
 sheets[#sheets].fn("save")
 assert(commands.privet.description == cyrillic, "a description counts letters, not bytes")
 print("custom-commands ok")
+
+button()
+sheets[#sheets].fn("create")
+local twice = sheets[#sheets]
+twice.fn("name", "twice")
+twice.fn("response", "{{Name}} and {{name}}")
+twice.fn("save")
+assert(#commands.twice.options == 2 and commands.twice.options[1].name == "name", "one field, whatever its case")
+assert(commands.twice.execute({ name = "Ada" }).send.content == "Ada and Ada")

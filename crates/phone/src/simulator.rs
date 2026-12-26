@@ -61,7 +61,7 @@ use crate::why::Why;
 use bots::AskedMenu;
 use calls::Calls;
 pub use connection::Network;
-use connection::{Connection, failed_answer};
+use connection::{Connection, OFFLINE_ERROR, failed_answer};
 use listening::Listening;
 pub use moment::Moment;
 use reading::Reading;
@@ -3784,12 +3784,6 @@ impl Simulator {
         route: &str,
         body: &Value,
     ) -> Option<HttpResponse> {
-        if self.connection.is_offline() {
-            self.effects
-                .push(json!({ "kind": "offline", "method": method, "path": route }));
-            return None;
-        }
-
         let request = request_of(method, route, body);
         let decision = exchange::begin_request(request.clone(), exchange::EVERY_STAGE);
 
@@ -3815,6 +3809,18 @@ impl Simulator {
             .strip_prefix(API)
             .unwrap_or(&request.url)
             .to_owned();
+
+        if self.connection.is_offline() {
+            self.effects
+                .push(json!({ "kind": "offline", "method": request.method, "path": path }));
+
+            if let Some(exchange) = exchange {
+                exchange::abandon(exchange, OFFLINE_ERROR);
+            }
+
+            return None;
+        }
+
         let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         self.server.reason = request
             .headers
