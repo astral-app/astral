@@ -236,6 +236,7 @@ runs:
           image=$(sed -nE 's/^base = "(.*)"$/\1/p' .github/ci-image/images.toml)
           docker login ghcr.io --username "$REGISTRY_USER" --password-stdin <<< "$REGISTRY_TOKEN" &&
             docker pull --quiet "$image" &&
+            docker logout ghcr.io &&
             docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/astral" --workdir /astral \
               --env HOME=/tmp --env CARGO_HOME=/tmp/cargo --env CARGO_TARGET_DIR=target/image \
               --env CARGO_PROFILE_DEV_DEBUG --env CARGO_PROFILE_DEV_STRIP \
