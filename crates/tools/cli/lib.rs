@@ -29,6 +29,7 @@ pub mod plugin_traces;
 pub mod plugin_walk;
 pub mod proto_fixture;
 pub mod render;
+pub mod side_by_side;
 pub mod site_wasm;
 pub mod step_times;
 pub mod studio_frames;

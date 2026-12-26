@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use crate::dev::Dev;
 use crate::e2e::{self, Device, Step};
-use crate::repo;
 use crate::studio_phone::{Look, RunningPhone};
+use crate::{repo, side_by_side};
 
 const LESSONS: [&str; 2] = ["packages", "lessons"];
 const PERMISSIONS: [&str; 3] = ["packages", "sdk", "permissions.toml"];
@@ -167,12 +167,18 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         return Err("there is no such lesson".into());
     }
 
-    let manifest = manifest()?;
-
-    for lesson in &mut chosen {
+    if let [lesson] = chosen.as_mut_slice() {
         println!("{}", lesson.title);
-        work_through(lesson, &manifest)?;
+        return work_through(lesson, &manifest()?);
     }
 
-    Ok(())
+    let commands: Vec<_> = chosen
+        .iter()
+        .map(|lesson| {
+            ["studio", "lessons", &lesson.id]
+                .map(str::to_owned)
+                .to_vec()
+        })
+        .collect();
+    side_by_side::run(&commands)
 }

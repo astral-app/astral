@@ -9,8 +9,8 @@ use crate::e2e::{self, Device};
 use crate::flags::Flags;
 use crate::parity_page::{self, Pending, Scores};
 use crate::plugin_walk::{self, Problems, Walk};
-use crate::repo;
 use crate::studio_phone::{Look, now_ms, start_phone};
+use crate::{repo, side_by_side};
 
 const SCENARIOS: &str = "packages/e2e";
 const REFERENCES: &str = "packages/e2e/references";
@@ -145,7 +145,7 @@ pub struct Controls {
     pub unanswered: BTreeMap<String, String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Score {
     pub same: usize,
     pub total: usize,
@@ -901,64 +901,48 @@ fn rounded(percent: f64) -> f64 {
     (percent * 100.0).floor() / 100.0
 }
 
-/// Walks the plugins on one phone in a process of its own, since a process runs one core at a time.
-struct Walking {
-    platform: Platform,
-    child: std::process::Child,
-    found: PathBuf,
-    _scratch: repo::Scratch,
+/// One part of the comparison, which a process of its own answers.
+enum Part {
+    Walk(Platform),
+    Answered,
+    Scenario(PathBuf, Platform),
 }
 
-impl Walking {
-    fn start(platform: Platform) -> Result<Walking, String> {
-        let scratch = repo::scratch()?;
-        let found = scratch.0.join("problems.json");
-        let child = std::env::current_exe()
-            .and_then(|astral| {
-                std::process::Command::new(astral)
-                    .args(["parity", "walk", platform.name()])
-                    .arg(&found)
-                    .spawn()
-            })
-            .map_err(|error| format!("starting the {} walk: {error}", platform.name()))?;
-
-        Ok(Walking {
-            platform,
-            child,
-            found,
-            _scratch: scratch,
-        })
+impl Part {
+    fn command(&self) -> Vec<String> {
+        let words = match self {
+            Part::Walk(platform) => vec!["walk", platform.name()],
+            Part::Answered => vec!["answered"],
+            Part::Scenario(file, platform) => {
+                let mut command = Part::words(&["scenario", platform.name()]);
+                command.push(file.to_string_lossy().into_owned());
+                return command;
+            }
+        };
+        Part::words(&words)
     }
 
-    fn finish(mut self) -> Result<(Platform, Walk), String> {
-        let name = self.platform.name();
-        let status = self
-            .child
-            .wait()
-            .map_err(|error| format!("the {name} walk: {error}"))?;
-
-        if !status.success() {
-            return Err(format!("the {name} walk failed: {status}"));
-        }
-
-        let found =
-            std::fs::read(&self.found).map_err(|error| format!("the {name} walk: {error}"))?;
-        let problems =
-            serde_json::from_slice(&found).map_err(|error| format!("the {name} walk: {error}"))?;
-
-        Ok((self.platform, problems))
+    fn words(words: &[&str]) -> Vec<String> {
+        ["parity"]
+            .iter()
+            .chain(words)
+            .map(|word| (*word).to_owned())
+            .collect()
     }
 }
 
-fn walk_into(platform: &str, found: &str) -> Result<(), String> {
-    let platform = [Platform::Iphone, Platform::Android]
+#[derive(Deserialize, Serialize)]
+enum Answer {
+    Walk(Walk),
+    Answered(Score),
+    Scenario([Score; 2]),
+}
+
+fn platform_named(name: &str) -> Result<Platform, String> {
+    [Platform::Iphone, Platform::Android]
         .into_iter()
-        .find(|known| known.name() == platform)
-        .ok_or_else(|| format!("{platform} is not iphone or android"))?;
-    let problems =
-        serde_json::to_vec(&walk_every_plugin(platform)?).map_err(|error| error.to_string())?;
-
-    std::fs::write(found, problems).map_err(|error| format!("{found}: {error}"))
+        .find(|known| known.name() == name)
+        .ok_or_else(|| format!("{name} is not iphone or android"))
 }
 
 fn walked_areas(walks: &[(Platform, Walk)]) -> Vec<(String, String, Score)> {
@@ -975,31 +959,48 @@ fn walked_areas(walks: &[(Platform, Walk)]) -> Vec<(String, String, Score)> {
         .collect()
 }
 
-fn areas(files: &[PathBuf], accepted: &Accepted) -> Result<Vec<(String, String, Score)>, String> {
-    let controls: Controls = read_toml(CONTROLS)?;
-    let mut areas = vec![
-        (
-            "controls".into(),
-            "drawn".into(),
-            controls_score(&controls, &captured()?),
-        ),
-        (
-            "controls".into(),
-            "answered".into(),
-            answered_controls(&controls)?,
-        ),
+type Compared = (Vec<(Platform, Walk)>, Vec<(String, String, Score)>);
+
+/// Compares everything, the longest parts first so the short ones fill the gaps.
+fn compared(files: &[PathBuf]) -> Result<Compared, String> {
+    let mut parts = vec![
+        Part::Walk(Platform::Iphone),
+        Part::Walk(Platform::Android),
+        Part::Answered,
     ];
 
     for file in files {
         for platform in recorded_on(file)? {
-            let [astral, discord] = compare_scenario(platform, file, accepted)?;
-            areas.push((stem(file), platform.area("astral"), astral));
-            areas.push((stem(file), platform.area("discord"), discord));
+            parts.push(Part::Scenario(file.clone(), platform));
+        }
+    }
+
+    let commands: Vec<_> = parts.iter().map(Part::command).collect();
+    let controls: Controls = read_toml(CONTROLS)?;
+    let mut walks = Vec::new();
+    let mut areas = vec![(
+        "controls".into(),
+        "drawn".into(),
+        controls_score(&controls, &captured()?),
+    )];
+
+    for (part, answer) in parts.into_iter().zip(side_by_side::answers(&commands)?) {
+        match (part, answer) {
+            (Part::Walk(platform), Answer::Walk(walk)) => walks.push((platform, walk)),
+            (Part::Answered, Answer::Answered(score)) => {
+                areas.push(("controls".into(), "answered".into(), score));
+            }
+            (Part::Scenario(file, platform), Answer::Scenario([astral, discord])) => {
+                areas.push((stem(&file), platform.area("astral"), astral));
+                areas.push((stem(&file), platform.area("discord"), discord));
+            }
+            _ => return Err("a part of the comparison answered for another".into()),
         }
     }
 
     areas.retain(|(_, _, score)| score.total > 0);
-    Ok(areas)
+    areas.extend(walked_areas(&walks));
+    Ok((walks, areas))
 }
 
 fn print_differences(name: &str, differences: &[String], all: bool) {
@@ -1023,17 +1024,7 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
     }
 
     let mut stored: Scores = read_toml(SCORES)?;
-    let walks = [Platform::Iphone, Platform::Android]
-        .into_iter()
-        .map(Walking::start)
-        .collect::<Result<Vec<_>, String>>()?;
-    let compared = areas(files, &accepted);
-    let walks = walks
-        .into_iter()
-        .map(Walking::finish)
-        .collect::<Result<Vec<_>, String>>()?;
-    let mut areas = compared?;
-    areas.extend(walked_areas(&walks));
+    let (walks, areas) = compared(files)?;
     let mut dropped = Vec::new();
     let pending = pending(&areas);
 
@@ -1089,7 +1080,19 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some((command, files)) if command == "record" => {
             record(Device::parse(&flags.get("device"))?, &scenarios(files)?)
         }
-        Some((command, [platform, found])) if command == "walk" => walk_into(platform, found),
+        Some((command, [platform, found])) if command == "walk" => {
+            let walk = walk_every_plugin(platform_named(platform)?)?;
+            side_by_side::answer(&Answer::Walk(walk), found)
+        }
+        Some((command, [found])) if command == "answered" => {
+            let score = answered_controls(&read_toml(CONTROLS)?)?;
+            side_by_side::answer(&Answer::Answered(score), found)
+        }
+        Some((command, [platform, file, found])) if command == "scenario" => {
+            let platform = platform_named(platform)?;
+            let scores = compare_scenario(platform, Path::new(file), &read_toml(ACCEPTED)?)?;
+            side_by_side::answer(&Answer::Scenario(scores), found)
+        }
         Some((command, [])) if command == "languages" => crate::plugin_languages::check(),
         Some((command, [language])) if command == "language" => {
             crate::plugin_languages::start_in(language)
