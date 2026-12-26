@@ -87,6 +87,7 @@ function screenHeight(root: PhoenixFrame | undefined): string | undefined {
 	return root?.[3] ? `height:${root[1] + root[3]}px` : undefined;
 }
 
+const NEAR_END = 24;
 const SCROLLERS = new Set(['list', 'scroll', 'hscroll']);
 const EDITABLE_PREFIX = 'astral.input.';
 
