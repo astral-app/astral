@@ -21,6 +21,7 @@ mod changes;
 mod check;
 mod ci_run;
 mod compat_signatures;
+mod crash_test;
 mod create_templates;
 mod dap;
 mod deb_writer;
