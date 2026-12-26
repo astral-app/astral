@@ -736,10 +736,10 @@ assert(not pcall(events_gateway, {}) and not pcall(events_gateway, { READY = tru
 local seen_route
 assert(net_intercept({
 	route = astral.Route.EditMessage,
-	request = fn(edit)
-		seen_route = $"{edit.channel_id} {edit.message_id}"
+	request = fn(sent_request)
+		seen_route = $"{sent_request.channel_id} {sent_request.message_id}"
 	end,
-	failed = |edit, reason| -> $"{edit.message_id} {reason}",
+	failed = |sent_request, reason| -> $"{sent_request.message_id} {reason}",
 }) == 7)
 assert(route_hook.method == "PATCH" and route_hook.response == nil and ("/api/v9/channels/1/messages/2"):find(route_hook.path))
 assert(not ("/api/v9/channels/1/messages/2/ack"):find(route_hook.path) and not ("/channels/1/messages/2"):find(route_hook.path))
