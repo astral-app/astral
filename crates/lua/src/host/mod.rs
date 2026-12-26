@@ -34,6 +34,7 @@ pub mod inspector;
 pub mod install;
 pub mod intents;
 pub mod kept_answers;
+pub mod kept_secrets;
 pub mod keys;
 mod large_ready;
 mod login_text;
@@ -1099,8 +1100,12 @@ pub fn stored_number(key: &str, fallback: f64) -> f64 {
 /// Keeps a value and saves it shortly, together with others that change until then.
 pub fn store(key: &str, value: Value) {
     if with_store(false, |store| store.set("plugins", key, value)) {
-        unsafe { crate::support::settings_store::save_soon(host().store as *const _) };
+        save_store_soon();
     }
+}
+
+fn save_store_soon() {
+    unsafe { crate::support::settings_store::save_soon(host().store as *const _) };
 }
 
 /// Keeps values and returns once they are saved, for what has to hold even if Discord ends right after.
@@ -2726,6 +2731,7 @@ pub fn plugins_json() -> Value {
             "running": plugin.state.is_some(),
             "failed": plugin.failed,
             "error": plugin.last_error,
+            "lostSecrets": kept_secrets::is_lost(plugin.identifier()),
             "switches": switches,
             "textSettings": text_settings,
             "settingsButtons": buttons,
@@ -2937,6 +2943,7 @@ pub fn copy_plugin_state(from: &str, to: &str) {
 pub fn forget_plugin_state(identifier: &str) {
     let _held = lock();
 
+    kept_secrets::forget(identifier);
     with_store((), |store| {
         store.remove("plugins", identifier);
         store.remove("plugins", &rooms::joined_key(identifier));

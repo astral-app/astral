@@ -163,6 +163,10 @@ fn plugin_options() -> Value {
         .filter(|plugin| plugin_enabled(plugin))
         .count();
     let disabled = plugins.len() - enabled;
+    let troubled = plugins
+        .iter()
+        .filter(|plugin| super::plugin_states::needs_attention(plugin))
+        .count();
 
     let counted = |key: &'static str, amount: usize| {
         (tr_with(key, &[("count", amount.to_string())]), Some(amount))
@@ -188,6 +192,7 @@ fn plugin_options() -> Value {
                 option("all", counted("ASTRAL_FILTER_ALL", plugins.len())),
                 option("enabled", counted("ASTRAL_FILTER_ENABLED", enabled)),
                 option("disabled", counted("ASTRAL_FILTER_DISABLED", disabled)),
+                option("attention", counted("ASTRAL_FILTER_ATTENTION", troubled)),
             ],
         },
     ])

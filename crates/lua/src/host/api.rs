@@ -1219,6 +1219,7 @@ fn secret_name(lua: &Lua, function: &str) -> Result<String, String> {
 
 pub fn secrets_get(lua: &mut Lua) -> Outcome {
     let name = secret_name(lua, "astral.secrets.get")?;
+    let key = lua.check_text(1)?;
 
     match platform(crate::host::platform_call::Call::ReadSecret { name: &name }) {
         Platform::Missing => {
@@ -1226,10 +1227,15 @@ pub fn secrets_get(lua: &mut Lua) -> Outcome {
         }
         Platform::Value(Value::String(value)) => {
             crate::support::secret_mask::remember(&value);
+            super::kept_secrets::found(&identifier(lua), &key);
             lua.push_str(&value);
             Ok(1)
         }
         _ => {
+            if let Some(plugin) = lua.plugin() {
+                super::kept_secrets::missing(plugin, &key);
+            }
+
             lua.push_nil();
             Ok(1)
         }
@@ -1241,7 +1247,21 @@ fn write_secret(lua: &mut Lua, name: &str, value: &str, function: &str) -> Outco
         Platform::Missing => Err(format!(
             "{function}: secure storage is unavailable on this build"
         )),
-        reply => flag(lua, matches!(reply, Platform::Value(Value::Bool(true)))),
+        reply => {
+            let written = matches!(reply, Platform::Value(Value::Bool(true)));
+
+            if written {
+                let (plugin, key) = (identifier(lua), lua.check_text(1)?);
+
+                if value.is_empty() {
+                    super::kept_secrets::removed(&plugin, &key);
+                } else {
+                    super::kept_secrets::found(&plugin, &key);
+                }
+            }
+
+            flag(lua, written)
+        }
     }
 }
 

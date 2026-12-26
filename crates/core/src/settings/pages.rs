@@ -58,6 +58,7 @@ pub mod following;
 mod messages;
 mod options;
 mod permissions;
+mod plugin_states;
 pub mod rebuild;
 pub mod repository_removal;
 mod setup_share;
@@ -1046,6 +1047,7 @@ fn matches_filter(plugin: &Value, current: &str) -> bool {
     match current {
         "enabled" => plugin_enabled(plugin),
         "disabled" => !plugin_enabled(plugin),
+        "attention" => plugin_states::needs_attention(plugin),
         _ => true,
     }
 }
@@ -1242,14 +1244,7 @@ fn plugin_card(plugin: &Value) -> Card {
         card.badge = tr("ASTRAL_UNSIGNED").to_owned();
     }
 
-    if flag(plugin, "failed") {
-        card.error = tr_with(
-            "ASTRAL_STOPPED_AFTER_ERRORS_DETAIL",
-            &[("error", string(plugin, "error"))],
-        );
-    } else if let Some(conflict) = conflict_detail(plugin) {
-        card.error = conflict;
-    }
+    card.error = plugin_states::explanation(plugin).unwrap_or_default();
 
     card
 }
@@ -1464,6 +1459,8 @@ fn plugin_page(identifier: &str) -> Page {
             ROW_LINK,
         ));
     }
+
+    status.extend(plugin_states::rows(&plugin));
 
     if !flag(&plugin, "internal") {
         status.push(super::plugin_scope_page::link_row(identifier));
@@ -3829,6 +3826,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
 
     if key == "switch.enabled" || key == "retry" {
         toggle_enabled(identifier, &plugin);
+    } else if key == plugin_states::RESUME {
+        crate::app::recovery::resume();
     } else if let Some(room) = key.strip_prefix(LEAVE_ROOM) {
         room.parse().map(rooms::leave_for_good).ok();
     } else if let Some(setting_key) = key.strip_prefix("switch.setting.") {

@@ -70,7 +70,12 @@ fn prompt(message: String) {
     });
 }
 
-fn resume() {
+/// Whether this start left addons off, after crashes or because the person asked for it.
+pub fn paused_at_start() -> bool {
+    safe_starting() || app().is_some_and(super::state::App::recovering)
+}
+
+pub fn resume() {
     let safe_started = safe_start().take().is_some();
 
     if app().is_some_and(|current| current.end_recovery()) || safe_started {

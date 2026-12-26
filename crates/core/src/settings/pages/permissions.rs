@@ -24,6 +24,10 @@ fn revoked(plugin: &Value) -> Vec<String> {
     names(plugin, "revokedPermissions")
 }
 
+pub fn any_revoked(plugin: &Value) -> bool {
+    !revoked(plugin).is_empty()
+}
+
 pub fn undecided(plugin: &Value) -> Vec<String> {
     names(plugin, "undecidedPermissions")
 }
