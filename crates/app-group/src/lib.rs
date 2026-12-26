@@ -1,3 +1,4 @@
+pub mod private_folder;
 #[cfg(target_os = "ios")]
 mod remap;
 

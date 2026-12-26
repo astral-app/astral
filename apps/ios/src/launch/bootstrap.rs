@@ -546,7 +546,7 @@ extern "C" fn bootstrap() {
     }
 
     if !crate::launch::environment_report::in_live_container() {
-        astral_app_group::install(astral_app_group::Fallback::Documents);
+        astral_app_group::install(astral_app_group::Fallback::PrivateFolder);
     }
 
     crate::launch::build_number::astral_restore_discord_build();

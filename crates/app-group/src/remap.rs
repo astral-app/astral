@@ -1,4 +1,5 @@
 use core::ffi::{CStr, c_void};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use objc2::ffi::{class_getInstanceMethod, method_getImplementation, method_setImplementation};
@@ -7,13 +8,16 @@ use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{class, msg_send, sel};
 use objc2_foundation::NSString;
 
-use crate::{DISCORD_APP_GROUP, choose};
+use crate::{DISCORD_APP_GROUP, choose, private_folder};
 
 const APPLICATION_GROUPS: &str = "com.apple.security.application-groups";
 const MARK: &str = ".astral-shared";
 const EXTENSION: &str = "appex";
 const CARRIED_KEY: &str = "astral.carried-app-group";
 const DOCUMENT_DIRECTORY: usize = 9;
+const APPLICATION_SUPPORT_DIRECTORY: usize = 14;
+const PRIVATE_FOLDER: &str = "astral-shared";
+const OWN_FOLDERS: [&str; 2] = ["astral", "Inbox"];
 const USER_DOMAIN: usize = 1;
 
 type CreateFromSelf = unsafe extern "C" fn(*const c_void) -> *mut c_void;
@@ -31,11 +35,12 @@ unsafe extern "C" {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Fallback {
     Nothing,
-    Documents,
+    PrivateFolder,
 }
 
 static SIGNED_GROUP: OnceLock<usize> = OnceLock::new();
 static FALLBACK: OnceLock<Fallback> = OnceLock::new();
+static STAND_IN: OnceLock<Option<PathBuf>> = OnceLock::new();
 static ORIGINAL_SUITE: OnceLock<GroupMethod> = OnceLock::new();
 static ORIGINAL_CONTAINER: OnceLock<GroupMethod> = OnceLock::new();
 
@@ -126,12 +131,37 @@ unsafe extern "C-unwind" fn remapped_suite(
     unsafe { original(this, selector, remapped(suite)) }
 }
 
-fn documents(manager: *mut AnyObject) -> *mut AnyObject {
+fn user_folder(directory: usize) -> Option<PathBuf> {
+    let manager: Retained<AnyObject> = unsafe { msg_send![class!(NSFileManager), defaultManager] };
     let urls: Retained<AnyObject> =
-        unsafe { msg_send![manager, URLsForDirectory: DOCUMENT_DIRECTORY, inDomains: USER_DOMAIN] };
+        unsafe { msg_send![&*manager, URLsForDirectory: directory, inDomains: USER_DOMAIN] };
     let first: Option<Retained<AnyObject>> = unsafe { msg_send![&*urls, firstObject] };
+    let path: Option<Retained<NSString>> = unsafe { msg_send![&*first?, path] };
 
-    first.map_or(core::ptr::null_mut(), Retained::autorelease_ptr)
+    path.map(|path| PathBuf::from(path.to_string()))
+}
+
+/// Stands in for the container of a group the app isn't signed for. People can see and back up the Documents
+/// folder, so that only remains for when the private one can't be made.
+fn stand_in() -> Option<PathBuf> {
+    let visible = user_folder(DOCUMENT_DIRECTORY)?;
+    let private = user_folder(APPLICATION_SUPPORT_DIRECTORY)?.join(PRIVATE_FOLDER);
+
+    match private_folder::prepare(&visible, &private, &OWN_FOLDERS) {
+        Ok(()) => Some(private),
+        Err(_) => Some(visible),
+    }
+}
+
+fn stand_in_url() -> *mut AnyObject {
+    let Some(folder) = STAND_IN.get_or_init(stand_in) else {
+        return core::ptr::null_mut();
+    };
+    let path = NSString::from_str(&folder.to_string_lossy());
+    let url: Retained<AnyObject> =
+        unsafe { msg_send![class!(NSURL), fileURLWithPath: &*path, isDirectory: true] };
+
+    Retained::autorelease_ptr(url)
 }
 
 unsafe extern "C-unwind" fn remapped_container(
@@ -143,10 +173,10 @@ unsafe extern "C-unwind" fn remapped_container(
         .get()
         .expect("containerURLForSecurityApplicationGroupIdentifier: was swizzled");
     let container = unsafe { original(this, selector, remapped(group)) };
-    let falls_back = FALLBACK.get() == Some(&Fallback::Documents);
+    let falls_back = FALLBACK.get() == Some(&Fallback::PrivateFolder);
 
     if container.is_null() && falls_back && is_discord_group(group) {
-        documents(this)
+        stand_in_url()
     } else {
         container
     }
@@ -243,7 +273,7 @@ fn remap(signed: Option<&str>, fallback: Fallback) {
         &ORIGINAL_CONTAINER,
     );
 
-    if fallback == Fallback::Documents
+    if fallback == Fallback::PrivateFolder
         && let Some(signed) = &signed
     {
         carry_defaults(signed);
