@@ -81,6 +81,8 @@ local function lru(capacity)
 	return cache
 end
 
+local additions = { discord = true, settings = true, events = true }
+
 local function current(namespace)
 	return setmetatable({}, {
 		__index = function(_, name)
@@ -146,6 +148,9 @@ return function(text, load_prelude)
 	return function(value)
 		for name, members in pairs(utilities) do
 			local present = rawget(value, name)
+			if present == nil and additions[name] and getmetatable(value) then
+				present = value[name]
+			end
 			if present == nil then
 				rawset(value, name, members)
 			elseif type(present) == "table" then
