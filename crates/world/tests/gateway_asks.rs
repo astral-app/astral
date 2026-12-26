@@ -84,7 +84,7 @@ fn voice_channels_that_are_unknown_or_full_stay_closed() {
     assert!(world.ask_voice(&sit));
     assert_eq!(world.voices[ME]["self_mute"], true);
     assert!(world.ask_voice(&json!({ "guild_id": guild, "channel_id": null })));
-    assert!(world.voices.get(ME).is_none());
+    assert!(!world.voices.contains_key(ME));
 
     world.channels.get_mut(LOUNGE_VOICE).expect("a channel")["user_limit"] = json!(1);
     world.me = JUNIPER.to_owned();
