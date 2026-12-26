@@ -59,7 +59,7 @@ pub use scenario::{Written, write_scenario};
 #[cfg(not(target_os = "wasi"))]
 pub use sending::Sending;
 
-pub use session::{Phone, Pressed, Pumped, Start};
+pub use session::{Phone, Pressed, Pumped, Route, Start};
 pub use simulator::{Frame, Network, Setup, Simulator, Tick};
 pub use why::{By, Change, Step, Why};
 

@@ -125,8 +125,8 @@ fn put_count(out: &mut Out, count: usize) {
     out.put32(u32::try_from(count).unwrap_or(u32::MAX));
 }
 
-pub fn put_child_change(out: &mut Out, parent: i32, before: &[i32], after: &[i32]) {
-    let Some(edits) = child_edits(before, after) else {
+pub fn put_child_change(out: &mut Out, parent: i32, before: &[i32], after: &[i32], whole: bool) {
+    let Some(edits) = child_edits(before, after).filter(|_| !whole) else {
         out.put_children(parent, after);
         return;
     };

@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use super::tag::{Op, Part, Tag};
 
-const MAX_OPS: usize = 6000;
+const MOST_LOGGED_OPS: usize = 6000;
 const MAX_DEPTH: usize = 6;
 const MAX_ITEMS: u32 = 4096;
 const TEXT_PROPERTIES: [u16; 3] = [499, 11, 354];
@@ -459,9 +459,14 @@ fn summarise_in_with(bytes: &[u8], full_text: bool, words: bool) -> (i32, String
         bytes.len()
     );
     let mut count = 0;
+    let most = if full_text {
+        usize::MAX
+    } else {
+        MOST_LOGGED_OPS
+    };
 
     if version == 1 {
-        while !summary.reader.failed && summary.reader.offset < bytes.len() && count < MAX_OPS {
+        while !summary.reader.failed && summary.reader.offset < bytes.len() && count < most {
             let op = summary.reader.u8();
             let _ = write!(summary.line, "{}[{op}", if count > 0 { "," } else { "" });
             summary.op(op);

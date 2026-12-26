@@ -15,6 +15,7 @@ pub struct Guest {
     sources: HashMap<i32, i32>,
     identifier: Option<u16>,
     created: i32,
+    whole_lists: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -71,6 +72,42 @@ impl Guest {
             created: FIRST_VIEW,
             ..Guest::default()
         }
+    }
+
+    /// Sends every changed list whole, where Discord would send only what changed in it.
+    pub fn send_whole_lists(&mut self, whole: bool) {
+        self.whole_lists = whole;
+    }
+
+    /// Takes the whole screen away and draws it again from nothing.
+    pub fn redraw(&mut self) -> [Option<Vec<u8>>; 2] {
+        let screen = self.shown.clone();
+        let sources = self.sources.clone();
+        let cleared = self.clear();
+        let drawn = self.show(&screen);
+
+        for source in self.sources.values_mut() {
+            if let Some(original) = sources.get(source) {
+                *source = *original;
+            }
+        }
+
+        [cleared, drawn]
+    }
+
+    fn clear(&mut self) -> Option<Vec<u8>> {
+        let root = self.shown.root()?;
+        let wanted = Tree::default();
+        let mut change = Change {
+            wanted: &wanted,
+            out: Out::batch(),
+        };
+        self.discard(&mut change, root);
+        let batch = change.out.to_vec();
+        change.out.discard();
+        self.shown = Tree::default();
+
+        Some(batch)
     }
 
     pub fn shown(&self) -> &Tree {
@@ -368,7 +405,13 @@ impl Guest {
         }
 
         if children != before.children {
-            put_child_change(&mut change.out, id, &before.children, &children);
+            put_child_change(
+                &mut change.out,
+                id,
+                &before.children,
+                &children,
+                self.whole_lists,
+            );
         }
 
         if let Some(view) = self.shown.view_mut(id) {
