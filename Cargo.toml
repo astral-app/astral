@@ -48,6 +48,7 @@ exclude = [
 	"crates/core/fuzz",
 	"crates/lint",
 	"crates/site",
+	"crates/studio-projects",
 ]
 
 [profile.dev.package."*"]

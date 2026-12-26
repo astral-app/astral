@@ -4,16 +4,14 @@ import type { AddonKind, Author } from '~/addons/types';
 import type { BundleParts, PartKind } from '~/studio/builders/bundle-parts';
 import type { Positions } from '~/studio/flow/scene';
 
-import { addonsById, mergeStates } from './merge';
 import { changeStored, readStored as readStoredText } from './opfs-store';
 import type { PluginDetails } from './plugin-details';
 import type { PluginFiles } from './plugin-files';
+import { askRules, type Held, type Replaced, type Shelf } from './project-rules';
 import type { TabNews } from './tabs';
 
 const STORAGE_KEY = 'astral.playground.collections';
 const FIRST_PROJECT = 'My addons';
-const PLUGIN_ONLY_NAME = 'My plugins';
-const BUNDLE_SAVED_AS: AddonKind = 'theme';
 
 export type GithubLink = {
 	repository: string;
@@ -60,24 +58,7 @@ export type OpenAddon = { project: string; addon: string };
 export type Worn = Partial<Record<AddonKind, string>>;
 
 type StoredProject = Omit<Project, 'addons'> & { plugins: SavedAddon[] };
-type StoredOpen = { collection: string; plugin: string };
 export type CloudState = { collections: StoredProject[]; deleted: Record<string, number> };
-
-export type Stored = {
-	collections: StoredProject[];
-	open: StoredOpen | null;
-	deleted?: Record<string, number>;
-	worn?: Worn;
-};
-/** An addon's version that a newer one replaced, and whether this studio is the only one that still has it. */
-export type Replaced = { addon: SavedAddon; unseen: boolean };
-
-type State = {
-	projects: Project[];
-	open: OpenAddon | null;
-	deleted: Record<string, number>;
-	worn: Worn;
-};
 
 /**
  * What an addon is.
@@ -96,12 +77,15 @@ function newId(): string {
 	return crypto.randomUUID();
 }
 
-function parseStored(text: string | undefined): Stored | undefined {
-	try {
-		return text ? (JSON.parse(text) as Stored) : undefined;
-	} catch {
-		return undefined;
-	}
+/**
+ * Every addon in a copy of the projects.
+ * @param state The copy.
+ * @returns The addons by id.
+ */
+export function addonsById(state: CloudState): Map<string, SavedAddon> {
+	return new Map(
+		state.collections.flatMap(({ plugins }) => plugins.map((addon) => [addon.id, addon])),
+	);
 }
 
 function uniqueName(name: string, taken: string[]): string {
@@ -118,66 +102,25 @@ function uniqueName(name: string, taken: string[]): string {
 	return `${name} ${index}`;
 }
 
-/**
- * A bundle is saved as a theme with parts: a studio from before bundles opens that and keeps the parts,
- * where it would write an emoji pack over a kind it doesn't know.
- */
-function addonToStored(addon: SavedAddon): SavedAddon {
-	return kindOf(addon) === 'bundle'
-		? { ...addon, kind: BUNDLE_SAVED_AS, parts: addon.parts ?? {} }
-		: addon;
-}
-
-function addonFromStored(addon: SavedAddon): SavedAddon {
-	return addon.parts ? { ...addon, kind: 'bundle' } : addon;
-}
-
-function fromStored({ plugins, ...project }: StoredProject): Project {
-	return {
-		...project,
-		name: project.name === PLUGIN_ONLY_NAME ? FIRST_PROJECT : project.name,
-		addons: plugins.map(addonFromStored),
-		expanded: project.expanded ?? true,
-		updated: project.updated ?? 0,
-	};
-}
-
-function toStored({ addons, ...project }: Project): StoredProject {
-	return { ...project, plugins: addons.map(addonToStored) };
-}
-
 function emptyProject(name: string): Project {
 	return { id: newId(), name, addons: [], expanded: true, updated: Date.now() };
 }
 
-function projectIn(state: State, id: string): Project | undefined {
+function projectIn(state: Held, id: string): Project | undefined {
 	return state.projects.find((project) => project.id === id);
 }
 
-function addonIn(state: State, open: OpenAddon): SavedAddon | undefined {
+function addonIn(state: Held, open: OpenAddon): SavedAddon | undefined {
 	return projectIn(state, open.project)?.addons.find((addon) => addon.id === open.addon);
 }
 
-function initialState(stored?: Stored): State {
-	const projects = stored?.collections.map(fromStored) ?? [emptyProject(FIRST_PROJECT)];
-	const state: State = {
-		projects,
-		open: null,
-		deleted: stored?.deleted ?? {},
-		worn: stored?.worn ?? {},
-	};
-	const open = stored?.open && { project: stored.open.collection, addon: stored.open.plugin };
-
-	if (open && addonIn(state, open)) {
-		state.open = open;
-	}
-
-	return state;
+function initialState(): Held {
+	return { projects: [emptyProject(FIRST_PROJECT)], open: null, deleted: {}, worn: {} };
 }
 
 export class Projects {
-	private state: State;
-	private setState: (write: (draft: State) => void) => void;
+	private state: Held;
+	private setState: (write: (draft: Held) => void) => void;
 	private readonly count = createSignal(0);
 	private readonly seen = new Map<string, Set<number>>();
 	private readonly synced = new Map<string, number>();
@@ -190,13 +133,12 @@ export class Projects {
 	}
 
 	async load() {
-		const stored = parseStored(await readStoredText(STORAGE_KEY));
+		const text = await readStoredText(STORAGE_KEY);
+		const loaded = text ? askRules('read', { text }) : null;
 
-		if (stored) {
-			const loaded = initialState(stored);
-
+		if (loaded) {
 			this.update((draft) => Object.assign(draft, loaded));
-			this.notice(addonsById(this.cloudState()).values());
+			this.notice(loaded.projects.flatMap((project) => project.addons));
 		}
 	}
 
@@ -231,7 +173,7 @@ export class Projects {
 		return this.count[0]();
 	}
 
-	private update(write: (draft: State) => void) {
+	private update(write: (draft: Held) => void) {
 		this.setState((draft) => {
 			write(draft);
 		});
@@ -246,15 +188,9 @@ export class Projects {
 	}
 
 	private store() {
-		const state = snapshot(this.state);
-		const stored: Stored = {
-			collections: state.projects.map(toStored),
-			open: state.open && { collection: state.open.project, plugin: state.open.addon },
-			deleted: state.deleted,
-			worn: state.worn,
-		};
+		const text = askRules('write', { held: snapshot(this.state) });
 
-		changeStored(STORAGE_KEY, { kind: 'projects', text: JSON.stringify(stored) });
+		changeStored(STORAGE_KEY, { kind: 'projects', text });
 	}
 
 	/**
@@ -262,10 +198,9 @@ export class Projects {
 	 * @returns A copy safe to send.
 	 */
 	cloudState(): CloudState {
-		return {
-			collections: structuredClone(snapshot(this.state.projects)).map(toStored),
-			deleted: { ...snapshot(this.state.deleted) },
-		};
+		const { projects, deleted } = snapshot(this.state);
+
+		return askRules('cloud', { projects, deleted });
 	}
 
 	/**
@@ -274,7 +209,7 @@ export class Projects {
 	 * @returns The versions of addons that lost to newer ones.
 	 */
 	adopt(theirs: CloudState): Replaced[] {
-		const replaced = this.merge(theirs, ({ id, updated }) => this.synced.get(id) !== updated);
+		const replaced = this.merge(theirs, Object.fromEntries(this.synced));
 
 		for (const { id, updated } of addonsById(theirs).values()) {
 			this.synced.set(id, updated);
@@ -293,46 +228,38 @@ export class Projects {
 	hear(news: TabNews): Replaced[] {
 		const saved = this.heard(news);
 
-		return saved ? this.merge(saved, () => false) : [];
+		return saved ? this.merge(saved) : [];
 	}
 
-	private merge(theirs: CloudState, onlyHere: (addon: SavedAddon) => boolean): Replaced[] {
-		const ours = this.cloudState();
-		const merged = mergeStates(ours, theirs);
-		const [mine, others, kept] = [ours, theirs, merged].map(addonsById);
-		const replaced = [...kept].flatMap(([id, winner]): Replaced[] => {
-			const own = mine.get(id);
-			const other = others.get(id);
-
-			if (own && own.updated !== winner.updated) {
-				return [{ addon: own, unseen: onlyHere(own) }];
-			}
-
-			return other && !this.seen.get(id)?.has(other.updated)
-				? [{ addon: other, unseen: true }]
-				: [];
+	private merge(theirs: CloudState, synced?: Record<string, number>): Replaced[] {
+		const { projects, deleted, open } = snapshot(this.state);
+		const seen = Object.fromEntries(
+			[...this.seen].map(([id, versions]) => [id, [...versions]]),
+		);
+		const now_ms = Date.now();
+		const { replaced, ...merged } = askRules('adopt', {
+			projects,
+			deleted,
+			open,
+			theirs,
+			seen,
+			synced,
+			now_ms,
 		});
 
-		this.notice(others.values());
-		this.replace(merged);
-
-		return replaced.filter(({ addon }) => kept.get(addon.id)?.updated !== addon.updated);
-	}
-
-	private replace(state: CloudState) {
+		this.notice(addonsById(theirs).values());
 		this.update((draft) => {
-			draft.projects = state.collections.map(fromStored);
-			draft.deleted = state.deleted;
-
-			if (draft.open && !addonIn(draft, draft.open)) {
-				const id = draft.open.addon;
-				const home = draft.projects.find((project) =>
-					project.addons.some((addon) => addon.id === id),
-				);
-
-				draft.open = home ? { project: home.id, addon: id } : null;
-			}
+			Object.assign(draft, merged);
 		});
+
+		return replaced;
+	}
+
+	private shelves(): Shelf[] {
+		return this.projects.map(({ id, addons }) => ({
+			id,
+			addons: addons.map((addon) => addon.id),
+		}));
 	}
 
 	/**
@@ -548,16 +475,18 @@ export class Projects {
 	 * @param before The id of the project it goes in front of.
 	 */
 	moveProject(id: string, before?: string) {
-		if (!this.project(id) || id === before) {
+		const shelves = askRules('move_project', { shelves: this.shelves(), id, before });
+
+		if (!shelves) {
 			return;
 		}
 
-		this.update((draft) => {
-			const from = draft.projects.findIndex((project) => project.id === id);
-			const [moved] = draft.projects.splice(from, 1);
-			const index = draft.projects.findIndex((project) => project.id === before);
+		const places = new Map(shelves.map((shelf, place) => [shelf.id, place]));
 
-			draft.projects.splice(index < 0 ? draft.projects.length : index, 0, moved);
+		this.update((draft) => {
+			draft.projects.sort(
+				(first, second) => (places.get(first.id) ?? 0) - (places.get(second.id) ?? 0),
+			);
 		});
 		this.persist();
 	}
@@ -722,12 +651,12 @@ export class Projects {
 	 * @returns Its projects, or nothing when it changed something else.
 	 */
 	heard({ key, change }: TabNews): CloudState | undefined {
-		const saved =
+		const held =
 			key === STORAGE_KEY && change?.kind === 'projects'
-				? parseStored(change.text)
-				: undefined;
+				? askRules('read', { text: change.text })
+				: null;
 
-		return saved && { collections: saved.collections, deleted: saved.deleted ?? {} };
+		return held ? askRules('cloud', held) : undefined;
 	}
 
 	/**
@@ -760,8 +689,15 @@ export class Projects {
 	 */
 	moveAddon(open: OpenAddon, project: string, before?: string) {
 		const found = this.find(open);
+		const shelves = askRules('move_addon', {
+			shelves: this.shelves(),
+			id: open.addon,
+			project,
+			before,
+		});
+		const order = shelves?.find(({ id }) => id === project)?.addons;
 
-		if (!found || !this.project(project) || before === open.addon) {
+		if (!found || !order) {
 			return;
 		}
 
@@ -778,9 +714,9 @@ export class Projects {
 
 			from.addons = from.addons.filter((entry) => entry.id !== open.addon);
 
-			const index = target.addons.findIndex((entry) => entry.id === before);
+			const addons = new Map([...target.addons, addon].map((entry) => [entry.id, entry]));
 
-			target.addons.splice(index < 0 ? target.addons.length : index, 0, addon);
+			target.addons = order.flatMap((id) => addons.get(id) ?? []);
 			target.expanded = true;
 			target.updated = now;
 

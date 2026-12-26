@@ -70,7 +70,7 @@ A test whose name starts with `nightly_` runs only in the nightly CI run on `mai
 
 ## Crates outside the workspace
 
-The account server (`apps/service`), the crash server (`apps/crash-intake`), `crates/catalog`, `crates/lint` and `crates/site` have their own lockfiles, so `astral test --only rust` never sees them. The `standalone` job tests each one whose files, local crates or lockfile changed and compiles both servers for `wasm32-unknown-unknown`. The nightly run on `main` tests all five.
+The account server (`apps/service`), the crash server (`apps/crash-intake`), `crates/catalog`, `crates/lint`, `crates/site` and `crates/studio-projects` have their own lockfiles, so `astral test --only rust` never sees them. The `standalone` job tests each one whose files, local crates or lockfile changed and compiles both servers for `wasm32-unknown-unknown`. The nightly run on `main` tests all five.
 
 ## Phone apps
 

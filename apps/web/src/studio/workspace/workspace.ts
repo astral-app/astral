@@ -51,16 +51,16 @@ import {
 	type PluginNeeds,
 } from './plugin-details';
 import { MAIN_FILE, pathProblem, pluginCode, pluginFiles } from './plugin-files';
-import { addonsById } from './merge';
 import {
+	addonsById,
 	kindOf,
 	Projects,
 	type CloudState,
 	type NewAddon,
 	type OpenAddon,
-	type Replaced,
 	type SavedAddon,
 } from './projects';
+import type { Replaced } from './project-rules';
 import { loadRemix, takeRemixId } from './remix';
 import { onTabNews, type TabNews } from './tabs';
 

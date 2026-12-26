@@ -88,7 +88,7 @@ jobs:
           native=true
           core=true
           extension=true
-          standalone="apps/bot apps/crash-intake apps/service crates/catalog crates/lint crates/site"
+          standalone="apps/bot apps/crash-intake apps/service crates/catalog crates/lint crates/site crates/studio-projects"
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
             crates=$("$CLOSURE" apps/ios apps/android/native | paste -sd '|' -)
