@@ -326,7 +326,9 @@ pub fn while_unlocked<T>(work: impl FnOnce() -> T) -> T {
 }
 
 /// Lets threads that wait for the lock have it for a moment, between two pieces of a long job.
-fn give_way() {
+/// Another thread may stop or remove addons meanwhile, so look them up again.
+#[track_caller]
+pub(crate) fn give_way() {
     if DEPTH.get() != 1 {
         return;
     }
@@ -338,14 +340,9 @@ fn give_way() {
     });
 
     if let Some(hold) = HOLD.take() {
-        HOLD.set(Some(Hold {
-            started: std::time::Instant::now(),
-            ..hold
-        }));
         note_hold(hold);
+        HOLD.set(Some(Hold::now()));
     }
-
-    HOLD_NUMBER.fetch_add(1, Ordering::Relaxed);
 }
 
 impl Drop for Held {
@@ -2305,12 +2302,16 @@ fn load_internal(added: &mut Vec<*mut Plugin>) {
     };
 
     let languages = host().config.preferred_languages.clone();
-    let directories = crate::plugins::internal::extract(
-        &root,
-        &crate::support::pseudo_locale::with_locale_override(&languages),
-    );
+    let packages = while_unlocked(|| {
+        let directories = crate::plugins::internal::extract(
+            &root,
+            &crate::support::pseudo_locale::with_locale_override(&languages),
+        );
 
-    for read in read_all(&directories, &languages).into_iter().flatten() {
+        read_all(&directories, &languages)
+    });
+
+    for read in packages.into_iter().flatten() {
         let mut plugin = plugin_from(read);
 
         if find(plugin.identifier()).is_some() {
@@ -2406,7 +2407,7 @@ pub fn scan() {
         added.push(plugin);
     }
 
-    crate::plugins::package_cache::save();
+    while_unlocked(crate::plugins::package_cache::save);
 
     let (idle, eager): (Vec<_>, Vec<_>) = added
         .into_iter()
@@ -2531,7 +2532,7 @@ pub fn start(
     start_enabled: bool,
     config: Config,
 ) {
-    let _held = lock();
+    let held = lock();
 
     if host().started {
         return;
@@ -2554,7 +2555,9 @@ pub fn start(
     drawn_messages::load(&host.config.storage_path);
     scopes::forget_cache();
     scopes::install();
+    give_way();
     scan();
+    drop(held);
     let _span = trace::span("refresh decorations");
     refresh_decorations();
 }
