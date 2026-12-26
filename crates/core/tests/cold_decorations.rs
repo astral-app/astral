@@ -20,7 +20,7 @@ unsafe fn owner(
     assert!(capacity > 0);
 
     if BUSY.swap(false, Ordering::Relaxed) {
-        return hooks::busy(0);
+        return hooks::busy("tags", 0);
     }
 
     let tag = unsafe { &mut *tags };

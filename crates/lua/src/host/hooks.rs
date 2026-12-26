@@ -159,25 +159,28 @@ pub fn running_plugins() -> Vec<*mut Plugin> {
 
 pub static BUSY_FALLBACKS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-static BUSY_SITES: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> =
-    std::sync::Mutex::new(None);
+static BUSY_SITES: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-fn note_busy_site(caller: &std::panic::Location) {
-    let mut sites = BUSY_SITES
+fn note_busy_site(hook: &'static str) {
+    *BUSY_SITES
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    *sites
-        .get_or_insert_with(std::collections::HashMap::new)
-        .entry(format!("{}:{}", caller.file(), caller.line()))
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .entry(hook)
         .or_default() += 1;
 }
 
-pub fn busy_sites() -> serde_json::Value {
-    let sites = BUSY_SITES
+/// How often Discord drew without each hook's answer, because an addon was still running.
+pub fn busy_counts() -> std::collections::BTreeMap<&'static str, u64> {
+    BUSY_SITES
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut rows: Vec<_> = sites.iter().flatten().collect();
-    rows.sort_by(|left, right| right.1.cmp(left.1));
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+pub fn busy_sites() -> serde_json::Value {
+    let mut rows: Vec<_> = busy_counts().into_iter().collect();
+    rows.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
 
     rows.into_iter()
         .take(12)
@@ -185,19 +188,17 @@ pub fn busy_sites() -> serde_json::Value {
         .collect()
 }
 
-#[track_caller]
-pub fn busy<T>(fallback: T) -> T {
+pub fn busy<T>(hook: &'static str, fallback: T) -> T {
     BUSY_FALLBACKS.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
-    note_busy_site(std::panic::Location::caller());
+    note_busy_site(hook);
     host::redraw_after_busy();
 
     fallback
 }
 
-#[track_caller]
-pub fn deferred<T>(fallback: T) -> T {
+pub fn deferred<T>(hook: &'static str, fallback: T) -> T {
     BUSY_FALLBACKS.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
-    note_busy_site(std::panic::Location::caller());
+    note_busy_site(hook);
 
     fallback
 }
@@ -237,7 +238,7 @@ pub unsafe fn astral_lua_relabel(
     capacity: usize,
 ) -> c_int {
     let Some(_held) = host::try_lock() else {
-        return busy(RELABEL_BUSY);
+        return busy("relabel", RELABEL_BUSY);
     };
 
     let Some(context) = (unsafe { context.as_ref() }) else {
@@ -324,7 +325,7 @@ pub unsafe fn astral_lua_mention(
     decoration: *mut AstralMentionDecoration,
 ) -> c_int {
     let Some(_held) = host::try_lock() else {
-        return busy(0);
+        return busy("mentions", 0);
     };
 
     let (Some(context), Some(decoration)) =
@@ -413,7 +414,7 @@ pub unsafe fn astral_lua_message_text_color(
     color: *mut u32,
 ) -> c_int {
     let Some(_held) = host::try_lock() else {
-        return busy(-1);
+        return busy("message text colour", -1);
     };
 
     let styling: Vec<*mut Plugin> = running_plugins()

@@ -299,7 +299,7 @@ impl World {
         message
     }
 
-    fn arrive(&mut self, guild: &str, user: &str, name: &str) -> Result<Value, String> {
+    pub(crate) fn arrive(&mut self, guild: &str, user: &str, name: &str) -> Result<Value, String> {
         if !self.guilds.contains_key(guild) {
             return Err("There is no server to join".into());
         }

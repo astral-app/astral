@@ -3758,3 +3758,84 @@ fn the_plus_button_offers_photos_to_send() {
     run.tick();
     assert!(!run.shows("picked://p1"));
 }
+
+#[test]
+fn a_busy_phone_draws_without_addons_and_catches_up() {
+    let mut run = start(
+        Some(
+            "astral.ui.insert('message-row', |context| -> { type = 'text', text = 'seen ' .. context.message_id })",
+        ),
+        "usual",
+    );
+    run.wait("the addon", |run| run.shows("seen "));
+    let rows = |run: &Run| run.frame().tree.to_string().matches("seen ").count();
+    let before = rows(&run);
+    assert!(run.simulator.happen(Input::Busy { on: true }));
+    run.effects.clear();
+    run.write("Hello there");
+    run.tap("send");
+    run.wait("a drawing without the addon", |run| {
+        run.effects.iter().any(|effect| {
+            effect["kind"] == "simulated"
+                && effect["line"]
+                    .as_str()
+                    .is_some_and(|line| line.contains("inserts ×"))
+        })
+    });
+    assert_eq!(rows(&run), before);
+    run.wait("the addon again", |run| rows(run) > before);
+}
+
+const REMEMBERS_ACCOUNTS: &str = r#"
+astral.events.on(astral.Event.AccountSwitch, fn(event)
+	astral.storage.set("from", event.previous_user_id)
+	astral.storage.set("to", event.user_id)
+	astral.storage.set("seen there", astral.storage.account.get("seen") or 0)
+end)
+"#;
+
+#[test]
+fn accounts_on_the_phone_keep_their_own_things() {
+    let mut run = start(Some(REMEMBERS_ACCOUNTS), "usual");
+    let stored = |run: &mut Run, key: &str| {
+        ask(
+            run,
+            "POST",
+            "/eval",
+            &json!({ "plugin": "studio.probe", "code": format!("return astral.storage.get('{key}')") }),
+        )
+        .to_string()
+    };
+    let directs = |run: &Run| run.simulator.server().private_channels().len();
+    ask(
+        &mut run,
+        "POST",
+        "/eval",
+        &json!({ "plugin": "studio.probe", "code": "astral.storage.account.set('seen', 1)" }),
+    );
+    let first = directs(&run);
+    assert!(first > 0);
+
+    assert!(run.simulator.happen(Input::Account { second: true }));
+    run.tick();
+    let second = run.simulator.server().me.clone();
+    assert_ne!(second, ME);
+    assert_eq!(run.simulator.client().me, second);
+    assert_eq!(directs(&run), 0);
+    assert!(
+        run.simulator
+            .server()
+            .guilds
+            .values()
+            .all(|guild| { guild.members.contains_key(ME) && guild.members.contains_key(&second) })
+    );
+    assert!(stored(&mut run, "from").contains(ME));
+    assert!(stored(&mut run, "to").contains(&second));
+    assert!(stored(&mut run, "seen there").contains('0'));
+
+    run.simulator.happen(Input::Account { second: false });
+    run.tick();
+    assert_eq!(run.simulator.server().me, ME);
+    assert_eq!(directs(&run), first);
+    assert!(stored(&mut run, "seen there").contains('1'));
+}

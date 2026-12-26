@@ -64,6 +64,12 @@ pub enum Input {
     Network {
         mode: Network,
     },
+    Busy {
+        on: bool,
+    },
+    Account {
+        second: bool,
+    },
     Theme {
         theme: String,
         #[serde(default)]
@@ -185,6 +191,17 @@ impl Simulator {
             Input::Network { mode } => Cause::Condition {
                 name: format!("network {}", mode.name()),
             },
+            Input::Busy { on } => Cause::Condition {
+                name: if *on { "busy phone" } else { "calm phone" }.to_owned(),
+            },
+            Input::Account { second } => Cause::Condition {
+                name: if *second {
+                    "the second account"
+                } else {
+                    "the first account"
+                }
+                .to_owned(),
+            },
             Input::System { event } => Cause::Condition {
                 name: event.clone(),
             },
@@ -217,6 +234,8 @@ impl Simulator {
             Input::Capture { cut } => self.open_captured(cut),
             Input::Theme { theme, choice } => self.set_theme(&theme, choice),
             Input::Network { mode } => self.set_network(mode),
+            Input::Busy { on } => self.busy.set(on),
+            Input::Account { second } => return self.switch_account(second),
             Input::System { event } => self.announce(&event),
         }
 

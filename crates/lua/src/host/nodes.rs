@@ -156,7 +156,7 @@ pub unsafe fn astral_lua_image_rewrite(
     }
 
     let Some(_held) = host::try_lock() else {
-        return busy(0);
+        return busy("images", 0);
     };
 
     let mut current = unsafe { c_text(uri) };
@@ -285,7 +285,7 @@ pub unsafe fn astral_lua_patch_node(
     }
 
     let Some(_held) = host::try_lock() else {
-        return busy(-1);
+        return busy("patches", -1);
     };
 
     let identifier = unsafe { c_text(target.identifier) };
@@ -953,7 +953,7 @@ pub unsafe fn astral_lua_insert_nodes(
     }
 
     let Some(_held) = host::try_lock() else {
-        return busy(-1);
+        return busy("inserts", -1);
     };
 
     let nodes = unsafe { core::slice::from_raw_parts_mut(nodes, capacity) };
@@ -1149,7 +1149,7 @@ pub unsafe fn astral_lua_code_block(
     };
 
     let Some(_held) = host::try_lock() else {
-        return busy(-1);
+        return busy("code blocks", -1);
     };
 
     let message = snowflake(context.message_id);
@@ -1226,7 +1226,7 @@ pub unsafe fn astral_lua_message_background(
     };
 
     let Some(_held) = host::try_lock() else {
-        return busy(-1);
+        return busy("message backgrounds", -1);
     };
 
     if !running_plugins()
@@ -1418,7 +1418,7 @@ pub unsafe fn astral_lua_typing(
 
     let Some(_held) = host::try_lock() else {
         still_typing_dots_later(channel, text);
-        return busy(0);
+        return busy("typing", 0);
     };
 
     let Some(style) = typing_style(&channel, &text) else {
@@ -1443,7 +1443,7 @@ pub unsafe fn astral_lua_name_color(context: *const AstralNameContext, color: *m
     };
 
     let Some(_held) = host::try_lock() else {
-        return busy(0);
+        return busy("name colours", 0);
     };
 
     if !text_style::wanted() {
@@ -1883,7 +1883,7 @@ pub unsafe fn astral_lua_decorate(
         return remembered;
     }
 
-    deferred(0)
+    deferred("inserts", 0)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -2365,7 +2365,7 @@ pub unsafe fn astral_lua_popover_menu(
     }
 
     let Some(_held) = host::try_lock() else {
-        return busy(0);
+        return busy("popover menus", 0);
     };
 
     let title = unsafe { c_text(title) };
@@ -2582,7 +2582,7 @@ pub unsafe fn astral_lua_message_menu(entries: *mut AstralMenuEntry, capacity: u
     }
 
     let Some(_held) = host::try_lock() else {
-        return busy(0);
+        return busy("message menu", 0);
     };
 
     arrange::sync_stock_menu();
@@ -2662,7 +2662,7 @@ pub unsafe fn astral_lua_message_text(
     note_capacity: usize,
 ) -> c_int {
     let Some(_held) = host::try_lock() else {
-        return busy(0);
+        return busy("message text", 0);
     };
 
     let Some((displayed, displayed_note, _)) =

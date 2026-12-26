@@ -450,7 +450,7 @@ pub unsafe fn astral_lua_span_transform(
     }
 
     let Some(_held) = host::try_lock() else {
-        return busy(-1);
+        return busy("text spans", -1);
     };
 
     let mut current = bytes(spans.cast(), length).to_vec();

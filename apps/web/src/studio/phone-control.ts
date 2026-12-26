@@ -162,6 +162,8 @@ export class PhoneControl {
 	#replay = cell<JsonValue | null>(null);
 	#buzz = cell<Buzz | null>(null);
 	#chaos = cell<number | null>(null);
+	#busy = cell(false);
+	#second = cell(false);
 	#crowd = cell<CrowdChoice | null>(null);
 	#lines?: MemberLines;
 	#viewingAs = cell<string[] | null>(null);
@@ -769,6 +771,46 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Whether Discord often draws while addons are still running, and then without them.
+	 * @returns Whether the phone is busy.
+	 */
+	get busy(): boolean {
+		return this.#busy.get();
+	}
+
+	/**
+	 * Has Discord draw without addons for a moment again and again, as on a phone with much to do.
+	 * @param on Whether the phone is busy.
+	 */
+	occupy(on: boolean) {
+		this.#busy.set(on);
+
+		if (this.phone.on) {
+			void this.phone.happen({ kind: 'busy', on });
+		}
+	}
+
+	/**
+	 * Whether the phone is signed in to its second account.
+	 * @returns Whether the second account is in use.
+	 */
+	get secondAccount(): boolean {
+		return this.#second.get();
+	}
+
+	/**
+	 * Signs in to the phone's other account, which has its own friends, messages, settings and account storage.
+	 * @param second Whether to use the second account.
+	 */
+	useSecondAccount(second: boolean) {
+		this.#second.set(second);
+
+		if (this.phone.on) {
+			void this.phone.happen({ kind: 'account', second });
+		}
+	}
+
+	/**
 	 * The simulated members who chat on their own, or null when nobody does.
 	 * @returns Their seed, pace and who writes their words.
 	 */
@@ -1248,6 +1290,14 @@ export class PhoneControl {
 
 		if (this.reach() !== 'online') {
 			await this.phone.happen({ kind: 'network', mode: this.reach() });
+		}
+
+		if (this.#busy.get()) {
+			await this.phone.happen({ kind: 'busy', on: true });
+		}
+
+		if (this.#second.get()) {
+			await this.phone.happen({ kind: 'account', second: true });
 		}
 
 		if (this.#crowd.get()) {

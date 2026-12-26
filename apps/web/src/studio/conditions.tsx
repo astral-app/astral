@@ -87,6 +87,8 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(textScale() !== 1) +
 			Number(colourVision() !== '') +
 			Number(props.session.control.chaos !== null) +
+			Number(props.session.control.busy) +
+			Number(props.session.control.secondAccount) +
 			Number(props.session.control.viewingAs !== null) +
 			Number(props.session.shape !== 'portrait') +
 			Number(props.session.olderApi !== '') +
@@ -331,6 +333,16 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 							on ? Math.floor(Math.random() * SEED_RANGE) : null,
 						)
 					}
+				/>
+				<Switch
+					label='Second account'
+					checked={props.session.control.secondAccount}
+					onCheckedChange={(on) => props.session.control.useSecondAccount(on)}
+				/>
+				<Switch
+					label='Busy phone'
+					checked={props.session.control.busy}
+					onCheckedChange={(on) => props.session.control.occupy(on)}
 				/>
 				<Switch
 					label='Locked'
