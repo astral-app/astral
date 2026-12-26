@@ -1,0 +1,216 @@
+name: Build the Rust tests
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: The labels of the runner, as JSON
+        type: string
+        required: true
+      image:
+        description: The CI image to build in
+        type: string
+        required: true
+      cli-key:
+        description: The key of the astral CLI this run built; empty when it has none
+        type: string
+        default: ""
+      taken-over-by:
+        description: An artifact that appears when another job of this run takes over, which stops this one
+        type: string
+        default: ""
+    secrets:
+      MBX_R2_ACCESS_KEY_ID:
+        required: false
+      MBX_R2_SECRET_ACCESS_KEY:
+        required: false
+    outputs:
+      archived:
+        description: Whether there is an archive of tests to run
+        value: ${{ jobs.build.outputs.archived }}
+
+permissions:
+  actions: read
+  contents: read
+  packages: read
+
+env:
+  SHARED_CACHE: ${{ secrets.MBX_R2_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+  MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
+  MBX_REMOTE_S3_REGION: auto
+  MBX_REMOTE_TRUST_WRITES: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+  AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
+
+jobs:
+  build:
+    name: Build the Rust tests
+    runs-on: ${{ fromJSON(inputs.runner) }}
+    container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-rust
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(inputs.runner), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(inputs.runner), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_TARGET_KEEP: /astral-cache/target
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
+      image: ${{ inputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_STRIP: debuginfo
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+    outputs:
+      archived: ${{ steps.archive.outputs.archived }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Reuse the last build
+        if: runner.environment == 'self-hosted'
+        run: |
+          kept=/astral-cache/target/rust-tests
+          if [ -d "$kept" ] && [ "$(du -s --block-size=1G "$kept" | cut -f1)" -gt 60 ]; then
+            rm -rf "$kept"
+          fi
+          mkdir -p "$kept"
+          rm -rf target
+          ln -s "$kept" target
+
+      - uses: ./.github/actions/deps
+        id: deps
+
+      - uses: ./.github/actions/wild
+
+      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
+        with:
+          version: "2.5.1"
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
+          remote-url: ${{ env.SHARED_CACHE }}
+          namespace: ${{ env.SHARED_CACHE && 'astral/shared' || 'astral/rust-build' }}
+          cache-key: mbx-tests-${{ steps.deps.outputs.digest }}-rust-build
+          restore-keys: |
+            mbx-tests-${{ steps.deps.outputs.digest }}-
+            mbx-tests-${{ steps.deps.outputs.toolchain }}-
+          incremental: "false"
+
+      - name: Use the homelab's own copy of the CLI
+        id: kept
+        if: runner.environment == 'self-hosted' && inputs.cli-key != ''
+        uses: ./.github/actions/kept-cli
+        with:
+          key: ${{ inputs.cli-key }}
+          path: ${{ runner.temp }}/astral-cli/astral
+
+      - name: Use the pinned toolchain without its phone and web parts
+        run: |
+          channel="$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --component rustc-codegen-cranelift-preview
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+
+      - parallel:
+          - uses: ./.github/actions/apt
+            with:
+              packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers
+
+          - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+            with:
+              tool: cargo-nextest
+
+          - if: inputs.cli-key != '' && steps.kept.outputs.found != 'true'
+            uses: ./.github/actions/download
+            with:
+              name: astral-cli
+              path: ${{ runner.temp }}/astral-cli
+
+      - if: github.event_name == 'pull_request'
+        name: Fetch the base commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE"
+
+      - name: Use CI's astral CLI
+        if: inputs.cli-key != ''
+        run: |
+          chmod +x "$RUNNER_TEMP/astral-cli/astral"
+          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+
+      - name: Build the astral CLI
+        if: inputs.cli-key == ''
+        run: |
+          mbx build --quiet -p astral-tools
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+
+      - parallel:
+          - name: Build and run the affected tests
+            if: runner.environment == 'self-hosted'
+            run: astral test --only rust
+            env:
+              ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
+              ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+              ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
+
+          - name: Compare the studio with the recorded phone, then work through its lessons
+            if: runner.environment == 'self-hosted'
+            run: |
+              astral parity
+              astral studio lessons
+
+      - name: Archive the affected tests
+        id: archive
+        if: runner.environment != 'self-hosted'
+        env:
+          TAKEN_OVER_BY: ${{ inputs.taken-over-by }}
+          TOKEN: ${{ github.token }}
+          ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+        run: |
+          set -m
+          mkdir -p "$RUNNER_TEMP/rust-tests"
+          export ASTRAL_TEST_ARCHIVE="write:$RUNNER_TEMP/rust-tests/tests.tar.zst"
+          astral test --only rust &
+          build=$!
+          asked=0
+          while kill -0 "$build" 2> /dev/null; do
+            taken=0
+            if [ -n "$TAKEN_OVER_BY" ] && [ $((SECONDS - asked)) -ge 15 ]; then
+              asked=$SECONDS
+              taken=$(curl --fail --silent --max-time 10 --header "Authorization: Bearer $TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$TAKEN_OVER_BY" | jq .total_count) || taken=0
+            fi
+            if [ "${taken:-0}" -gt 0 ]; then
+              kill -TERM -- "-$build"
+              wait "$build" || true
+              echo "The homelab is free and builds and runs the tests instead" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 2
+          done
+          wait "$build"
+          if [ -f "$RUNNER_TEMP/rust-tests/tests.tar.zst" ]; then
+            cp "$(command -v astral)" "$RUNNER_TEMP/rust-tests/astral"
+            echo "archived=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.archive.outputs.archived == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rust-tests
+          path: ${{ runner.temp }}/rust-tests
+          retention-days: 1
+          compression-level: 0
