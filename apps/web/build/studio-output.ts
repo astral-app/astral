@@ -2,17 +2,17 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { astralCommand } from './astral-command.ts';
+
 const repoRoot = resolve(import.meta.dirname, '../../..');
 
-const [command = 'cargo', ...first] = process.env.ASTRAL_CLI
-	? [process.env.ASTRAL_CLI]
-	: ['cargo', 'astral'];
-
 /**
- * Runs the astral CLI from the repository root: a built one named by `ASTRAL_CLI`, otherwise through cargo.
+ * Runs the astral CLI from the repository root.
  * @param words The arguments.
  */
 export function runAstral(words: string[]) {
+	const [command, ...first] = astralCommand();
+
 	execFileSync(command, [...first, ...words], { cwd: repoRoot, stdio: 'inherit' });
 }
 

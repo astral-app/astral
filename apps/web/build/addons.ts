@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
+import { astralCommand } from './astral-command.ts';
 import { studioOutput } from './studio-output.ts';
 
 const repo = resolve(import.meta.dirname, '../../..');
@@ -18,10 +19,6 @@ const resolvedRemixId = `\0${remixId}`;
 const resolvedRemixFile = `${resolvedRemixId}/`;
 const ASSET = /"asset:([^"]+)"/g;
 
-const [command = 'cargo', ...first] = process.env.ASTRAL_CLI
-	? [process.env.ASTRAL_CLI]
-	: ['cargo', 'astral'];
-
 /**
  * Reads data the website builds from out of `astral site`.
  * @param what Which data.
@@ -30,6 +27,8 @@ const [command = 'cargo', ...first] = process.env.ASTRAL_CLI
 export function site(
 	what: 'addons' | 'remixes' | 'plugin-count' | 'release' | 'sideload-tools' | 'studio-manifest',
 ): string {
+	const [command, ...first] = astralCommand();
+
 	return execFileSync(command, [...first, 'site', what], {
 		cwd: repo,
 		encoding: 'utf8',
