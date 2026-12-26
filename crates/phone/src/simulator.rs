@@ -124,6 +124,9 @@ const SHEETS_PER_PAGE: u64 = 8;
 const AUDIT_REASON: &str = "X-Audit-Log-Reason";
 const MAXIMUM_ROUNDS: usize = 8;
 const PRESENCE_UPDATE: u64 = 3;
+const VOICE_STATE: u64 = 4;
+const REQUEST_MEMBERS: u64 = 8;
+const CALL_CONNECT: u64 = 13;
 const RECENT_MESSAGES: usize = 12;
 
 #[derive(Deserialize)]
@@ -4055,17 +4058,25 @@ impl Simulator {
             return;
         }
 
-        if message["op"] == PRESENCE_UPDATE {
-            let me = self.server.me.clone();
-            let status = message["d"]["status"].as_str().unwrap_or("online");
-            self.server
-                .set_presence(&me, status, &message["d"]["activities"]);
-            self.sync();
-        } else {
-            self.effects.push(json!({
+        let data = &message["d"];
+
+        match message["op"].as_u64() {
+            Some(PRESENCE_UPDATE) => {
+                let me = self.server.me.clone();
+                let status = data["status"].as_str().unwrap_or("online");
+                self.server.set_presence(&me, status, &data["activities"]);
+            }
+            Some(VOICE_STATE) => self.take_seat(data),
+            Some(REQUEST_MEMBERS) => self.server.ask_members(data),
+            Some(CALL_CONNECT) => self
+                .server
+                .ask_call(data["channel_id"].as_str().unwrap_or_default()),
+            _ => self.effects.push(json!({
                 "kind": "unsupported", "name": format!("gateway operation {}", message["op"]),
-            }));
+            })),
         }
+
+        self.sync();
     }
 
     pub fn tick(&mut self, now_ms: f64) -> Tick {

@@ -8,6 +8,7 @@ mod contents;
 mod crowd;
 mod dice;
 mod expressions;
+mod gateway_asks;
 mod hierarchy;
 pub mod ids;
 mod invites;
