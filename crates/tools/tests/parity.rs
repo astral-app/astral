@@ -155,7 +155,11 @@ fn the_page_lists_scores_plugins_and_reasons() {
     )]);
     let plugins = BTreeMap::from([(
         "astral.names".to_owned(),
-        BTreeMap::from([("iphone".to_owned(), 0), ("android".to_owned(), 2)]),
+        parity_page::Walked {
+            shows: true,
+            unsimulated: vec!["astral.ai".to_owned()],
+            errors: BTreeMap::from([("iphone".to_owned(), 0), ("android".to_owned(), 2)]),
+        },
     )]);
     let names = BTreeMap::from([("astral.names".to_owned(), "Names".to_owned())]);
     let accepted: Accepted =
@@ -169,7 +173,7 @@ fn the_page_lists_scores_plugins_and_reasons() {
 
     for line in [
         "| Open chat | Discord's nodes, iPhone | 99.5 % |",
-        "| Names | Works | 2 errors |",
+        "| Names | Runs | 2 errors | Yes | `astral.ai` |",
         "| `send` | all | It is still growing. |",
         "- Leads to a purchase: `Shop`",
         "- On `dm`: `Options`",

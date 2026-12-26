@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -32,6 +32,7 @@ struct Ledger {
     numbers: HashMap<Maker, u32>,
     claims: BTreeMap<i32, Vec<Claim>>,
     answers: VecDeque<(Claim, Answer)>,
+    shown: BTreeSet<String>,
 }
 
 static ON: AtomicBool = AtomicBool::new(false);
@@ -133,6 +134,7 @@ pub fn answered(owner: &str, way: &str, answer: Answer) {
     );
 
     with_ledger(|ledger| {
+        ledger.show(owner);
         ledger.answers.retain(|known| *known != entry);
 
         if ledger.answers.len() == MAX_ANSWERS {
@@ -141,6 +143,11 @@ pub fn answered(owner: &str, way: &str, answer: Answer) {
 
         ledger.answers.push_back(entry);
     });
+}
+
+/// The addons that made or changed something on screen since `start`.
+pub fn shown() -> BTreeSet<String> {
+    with_ledger(|ledger| ledger.shown.clone())
 }
 
 pub fn claims_on(node: i32) -> Vec<Claim> {
@@ -160,7 +167,15 @@ pub fn who_answered(shown: &Value) -> Option<Claim> {
 }
 
 impl Ledger {
+    fn show(&mut self, owner: &str) {
+        if !self.shown.contains(owner) {
+            self.shown.insert(owner.to_owned());
+        }
+    }
+
     fn claim(&mut self, node: i32, claim: Claim) {
+        self.show(&claim.owner);
+
         if self.claims.len() >= MAX_CLAIMS && !self.claims.contains_key(&node) {
             self.claims.pop_first();
         }

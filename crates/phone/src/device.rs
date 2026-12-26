@@ -4,12 +4,21 @@ use serde_json::{Value, json};
 use crate::theme::AS_RECORDED;
 
 const IPHONE: (&str, &str) = ("iPhone16,1", "iOS 27.0");
+const ALWAYS_OPENS: [&str; 7] = [
+    "https:", "http:", "discord:", "astral:", "mailto:", "tel:", "sms:",
+];
 const ANDROID: (&str, &str) = ("Google Pixel 8", "Android 15");
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Fold {
     pub state: String,
     pub angle: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct App {
+    pub name: String,
+    pub opens: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -31,6 +40,7 @@ pub struct Device {
     pub locale: String,
     pub discord_version: String,
     pub silent: bool,
+    pub apps: Vec<App>,
 }
 
 impl Default for Device {
@@ -52,11 +62,22 @@ impl Default for Device {
             locale: "en-US".to_owned(),
             discord_version: String::new(),
             silent: false,
+            apps: Vec::new(),
         }
     }
 }
 
 impl Device {
+    pub fn app_for(&self, url: &str) -> Option<&App> {
+        self.apps
+            .iter()
+            .find(|app| app.opens.iter().any(|prefix| url.starts_with(prefix)))
+    }
+
+    pub fn can_open(&self, url: &str) -> bool {
+        ALWAYS_OPENS.iter().any(|prefix| url.starts_with(prefix)) || self.app_for(url).is_some()
+    }
+
     pub fn discord_theme(&self) -> &str {
         self.theme.as_deref().unwrap_or(AS_RECORDED)
     }

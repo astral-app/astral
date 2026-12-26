@@ -14,7 +14,7 @@ use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
 
 use astral_phone::{
-    Chaos, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why, Written,
+    App, Chaos, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why, Written,
     write_hunted_test, write_plugin_test, write_scenario,
 };
 
@@ -356,6 +356,15 @@ pub struct ViewAs {
 
 pub fn view_as(view: ViewAs) -> Result<(), String> {
     with_phone(|simulator| simulator.view_as(view.roles))
+}
+
+#[derive(Deserialize)]
+pub struct InstalledApps {
+    apps: Vec<App>,
+}
+
+pub fn install_apps(installed: InstalledApps) -> Result<(), String> {
+    with_phone(|simulator| simulator.install_apps(installed.apps))
 }
 
 #[derive(Deserialize)]

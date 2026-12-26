@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::links::{Links, Tracked};
 use crate::memory::Account;
+use crate::sizes;
 use crate::table::Table;
 use crate::text::Str;
 use crate::value::{CellRef, Closure, Graveyard, Native, TableRef, Upvalue, Userdata, Value};
@@ -144,15 +145,13 @@ impl Object {
 
                 table_bytes(&table)
             }
-            Object::Closure(closure) => {
-                size_of::<Closure>() + closure.upvalues.len() * size_of::<usize>()
-            }
+            Object::Closure(closure) => sizes::CLOSURE + closure.upvalues.len() * sizes::POINTER,
             Object::Cell(cell) => match cell.try_borrow().as_deref() {
-                Ok(Upvalue::Closed(value)) => size_of::<Upvalue>() + value_bytes(value),
-                _ => size_of::<Upvalue>(),
+                Ok(Upvalue::Closed(value)) => sizes::UPVALUE + value_bytes(value),
+                _ => sizes::UPVALUE,
             },
             Object::Thread(thread) => {
-                let mut bytes = size_of::<Coroutine>();
+                let mut bytes = sizes::COROUTINE;
 
                 if let Ok(thread) = thread.try_borrow() {
                     thread.visit_references(
@@ -165,7 +164,7 @@ impl Object {
                 bytes
             }
             Object::Native(native) => {
-                size_of::<Native>() + native.held().iter().map(value_bytes).sum::<usize>()
+                sizes::NATIVE + native.held().iter().map(value_bytes).sum::<usize>()
             }
         }
     }

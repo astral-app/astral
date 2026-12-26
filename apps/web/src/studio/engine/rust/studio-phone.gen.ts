@@ -2,6 +2,7 @@ import type { JsonValue } from '~/json';
 
 import type * as LuaCallbacks from './lua-callbacks.gen';
 import type * as PhoneDataPackage from './phone-data-package.gen';
+import type * as PhoneDevice from './phone-device.gen';
 import type * as PhoneHunt from './phone-hunt.gen';
 import type * as PhoneJournal from './phone-journal.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
@@ -27,6 +28,8 @@ export type HarReply = JsonValue | { answers: number } | null;
 export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; deeds: Array<PhoneHunt.Deed> } | { command: 'test'; deeds: Array<PhoneHunt.Deed>; problem: string };
 
 export type HuntReply = Array<string> | PhoneHunt.Report | PhoneScenario.Written | null;
+
+export type InstalledApps = { apps: Array<PhoneDevice.App> };
 
 export type JournalReply = Array<PhoneJournal.Listed> | PhoneJournal.Look | null | PhoneScenario.Written;
 

@@ -406,6 +406,25 @@
 	gap: 8px;
 }
 
+.conditions-apps {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px 8px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.conditions-apps > legend {
+	margin-bottom: 6px;
+}
+
+.conditions-apps > label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
 .conditions-events > button {
 	height: auto;
 	min-height: 32px;

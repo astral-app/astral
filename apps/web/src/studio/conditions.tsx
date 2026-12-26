@@ -27,6 +27,7 @@ import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
 import { download } from './export';
 import { screenDirection, setRightToLeft } from './sim/direction';
 import { movePhoneClock, phoneClock, phoneNow } from './sim/phone-clock';
+import { PHONE_APPS, installedApps } from './sim/phone-apps';
 import { SEED_RANGE } from './world-seed';
 
 const NETWORKS: { value: NetworkMode; label: string }[] = Object.entries(NETWORK_LABELS).map(
@@ -90,6 +91,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(props.session.shape !== 'portrait') +
 			Number(props.session.olderApi !== '') +
 			Number(chosenBuild() !== '') +
+			installedApps().length +
 			props.session.denied.length,
 	);
 
@@ -354,6 +356,26 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						</For>
 					</select>
 				</label>
+				<fieldset class='conditions-apps'>
+					<legend>Apps on the phone</legend>
+					<For each={PHONE_APPS}>
+						{(app) => (
+							<label title={app.opens.join(', ')}>
+								<input
+									type='checkbox'
+									checked={installedApps().includes(app.name)}
+									onChange={(event) =>
+										props.session.control.installApp(
+											app.name,
+											event.currentTarget.checked,
+										)
+									}
+								/>
+								{app.name}
+							</label>
+						)}
+					</For>
+				</fieldset>
 				<Show when={motionRate() > 0}>
 					<label class='conditions-row'>
 						Tilt back and forth

@@ -381,6 +381,19 @@ function ShareQuestion(props: QuestionProps<'share'>) {
 				>
 					Copy
 				</button>
+				<Show when={props.question.data}>
+					{(data) => (
+						<button
+							class='share-action'
+							type='button'
+							onClick={() =>
+								props.control.saveShared(props.question.name ?? 'file', data())
+							}
+						>
+							Save to Files
+						</button>
+					)}
+				</Show>
 			</div>
 		</div>
 	);

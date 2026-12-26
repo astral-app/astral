@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::e2e::{self, Device};
 use crate::flags::Flags;
 use crate::parity_page::{self, Pending, Scores};
-use crate::plugin_walk::{self, Problems};
+use crate::plugin_walk::{self, Problems, Walk};
 use crate::repo;
 use crate::studio_phone::{Look, now_ms, start_phone};
 
@@ -24,6 +24,14 @@ const PENDING: &str = "packages/e2e/pending.toml";
 const DEAD_ON: &str = " does nothing when pressed on ";
 const RECORDED_TEXT: &str = "nice work";
 const WALKED: &str = "packages/e2e/plugins.toml";
+const UNSIMULATED: [&str; 6] = [
+    "astral.ai.",
+    "astral.intents.",
+    "astral.media.picked",
+    "astral.speech.",
+    "astral.ui.picture_in_picture",
+    "astral.vision.",
+];
 const PAGE: &str = "docs/developer/studio-parity.mdx";
 const FIRST_ASTRAL_NODE: i64 = 1_000_000_000;
 const LONG_NUMBER: usize = 5;
@@ -44,7 +52,7 @@ const DISCORDS_OWN: &str = ".discord";
 const PROBE: &str = "astral.e2e-probe";
 const VOLATILE: [&str; 4] = ["on", "offset", "contentOffset", "scrollTo"];
 
-type Walked = BTreeMap<String, BTreeMap<String, usize>>;
+type Walked = BTreeMap<String, parity_page::Walked>;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Platform {
@@ -629,6 +637,12 @@ pub fn unstarted_plugins(status: &Value) -> Vec<String> {
         .collect()
 }
 
+#[derive(Default, Deserialize)]
+struct Manifest {
+    id: String,
+    name: String,
+}
+
 fn plugin_folders() -> Result<Vec<String>, String> {
     let mut folders: Vec<String> = std::fs::read_dir(PLUGINS)
         .map_err(|error| format!("{PLUGINS}: {error}"))?
@@ -642,12 +656,6 @@ fn plugin_folders() -> Result<Vec<String>, String> {
 }
 
 fn plugin_names() -> Result<BTreeMap<String, String>, String> {
-    #[derive(Default, Deserialize)]
-    struct Manifest {
-        id: String,
-        name: String,
-    }
-
     plugin_folders()?
         .iter()
         .map(|folder| {
@@ -657,9 +665,12 @@ fn plugin_names() -> Result<BTreeMap<String, String>, String> {
         .collect()
 }
 
-fn walk_every_plugin(platform: Platform) -> Result<Problems, String> {
+fn walk_every_plugin(platform: Platform) -> Result<Walk, String> {
     let names = plugin_names()?;
-    let mut problems = plugin_walk::walk(&plugin_folders()?, &platform.look())?;
+    let Walk {
+        mut problems,
+        shown,
+    } = plugin_walk::walk(&plugin_folders()?, &platform.look())?;
     problems.retain(|id, _| names.contains_key(id));
 
     if problems.len() < names.len() {
@@ -670,7 +681,7 @@ fn walk_every_plugin(platform: Platform) -> Result<Problems, String> {
         ));
     }
 
-    Ok(problems)
+    Ok(Walk { problems, shown })
 }
 
 fn walk_score(problems: &Problems) -> Score {
@@ -685,19 +696,40 @@ fn walk_score(problems: &Problems) -> Score {
     }
 }
 
-fn count_walked(walks: &[(Platform, Problems)]) -> Walked {
+fn count_walked(walks: &[(Platform, Walk)]) -> Result<Walked, String> {
     let mut walked = Walked::new();
+    let calls = unsimulated_calls()?;
 
-    for (platform, problems) in walks {
-        for (id, found) in problems {
-            walked
-                .entry(id.clone())
-                .or_default()
+    for (platform, walk) in walks {
+        for (id, found) in &walk.problems {
+            let counted = walked.entry(id.clone()).or_default();
+            counted.shows |= walk.shown.contains(id);
+            counted.unsimulated = calls.get(id).cloned().unwrap_or_default();
+            counted
+                .errors
                 .insert(platform.name().to_owned(), found.len());
         }
     }
 
-    walked
+    Ok(walked)
+}
+
+fn unsimulated_calls() -> Result<BTreeMap<String, Vec<String>>, String> {
+    let mut calls = BTreeMap::new();
+
+    for folder in plugin_folders()? {
+        let folder = Path::new(&folder);
+        let manifest: Manifest = read_toml(&folder.join("manifest.toml").to_string_lossy())?;
+        let source = std::fs::read_to_string(folder.join("main.lua")).unwrap_or_default();
+        let used = UNSIMULATED
+            .iter()
+            .filter(|call| source.contains(**call))
+            .map(|call| call.trim_end_matches('.').to_owned())
+            .collect();
+        calls.insert(manifest.id, used);
+    }
+
+    Ok(calls)
 }
 
 fn current_page() -> Result<String, String> {
@@ -897,7 +929,7 @@ impl Walking {
         })
     }
 
-    fn finish(mut self) -> Result<(Platform, Problems), String> {
+    fn finish(mut self) -> Result<(Platform, Walk), String> {
         let name = self.platform.name();
         let status = self
             .child
@@ -928,14 +960,14 @@ fn walk_into(platform: &str, found: &str) -> Result<(), String> {
     std::fs::write(found, problems).map_err(|error| format!("{found}: {error}"))
 }
 
-fn walked_areas(walks: &[(Platform, Problems)]) -> Vec<(String, String, Score)> {
+fn walked_areas(walks: &[(Platform, Walk)]) -> Vec<(String, String, Score)> {
     walks
         .iter()
-        .map(|(platform, problems)| {
+        .map(|(platform, walk)| {
             (
                 "plugins".into(),
                 platform.area("walked"),
-                walk_score(problems),
+                walk_score(&walk.problems),
             )
         })
         .filter(|(_, _, score): &(_, _, Score)| score.total > 0)
@@ -1028,9 +1060,10 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
 
     if update {
         let scores = toml::to_string(&stored).map_err(|error| error.to_string())?;
-        let walked = toml::to_string(&count_walked(&walks)).map_err(|error| error.to_string())?;
+        let walked = toml::to_string(&count_walked(&walks)?).map_err(|error| error.to_string())?;
         write(SCORES, &scores)?;
         write(WALKED, &walked)?;
+        format_toml(WALKED)?;
         let pending = toml::to_string(&pending).map_err(|error| error.to_string())?;
         write(PENDING, &pending)?;
         format_toml(PENDING)?;
