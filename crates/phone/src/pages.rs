@@ -1,6 +1,7 @@
 use astral_mirror::{
-    Choice, ChoiceOption, EVENT_ABOUT, EVENT_NAME, EVENT_NEXT, EVENT_PLACE, EVENT_START, FOLLOW,
-    LISTED, MAIN_PROFILE, NAME_FIELD, SERVER_PROFILE, STATUS_FIELD, UNCATEGORIZED,
+    Choice, ChoiceOption, EVENT_ABOUT, EVENT_CREATE, EVENT_NAME, EVENT_NEXT, EVENT_PLACE,
+    EVENT_START, FOLLOW, LISTED, MAIN_PROFILE, NAME_FIELD, SERVER_PROFILE, STATUS_FIELD,
+    UNCATEGORIZED,
 };
 
 use serde_json::Value;
@@ -594,10 +595,11 @@ pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
         ("reactions", "Remove") => Some(Errand::RemoveReaction),
         (EVENT, _)
             if matches!(id, "Voice Channel" | "Somewhere Else")
-                || id == EVENT_NEXT
+                || matches!(id, EVENT_NEXT | EVENT_CREATE)
                 || id.starts_with(EVENT_START) =>
         {
-            Some(Errand::Event(id.to_owned()))
+            let step = if id == EVENT_CREATE { EVENT_NEXT } else { id };
+            Some(Errand::Event(step.to_owned()))
         }
         ("server.integrations.webhooks", _) if id == "webhook-create" => Some(Errand::AddWebhook),
         ("server.emoji", _) if id == "Upload Emoji" => Some(Errand::AddExpression("emojis")),

@@ -175,7 +175,6 @@ iphone = 0
 
 ["astral.file-size-on-picker"]
 shows = false
-unsimulated = ["astral.media.picked"]
 
 ["astral.file-size-on-picker".errors]
 android = 0
@@ -414,7 +413,6 @@ iphone = 0
 
 ["astral.picker-video-previews"]
 shows = false
-unsimulated = ["astral.media.picked"]
 
 ["astral.picker-video-previews".errors]
 android = 0

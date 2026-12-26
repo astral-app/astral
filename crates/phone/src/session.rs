@@ -17,7 +17,9 @@ use crate::bridge::{Ask, PhoneBridge, QueuedPress};
 use crate::device::Device;
 use crate::dress::{Captured, Dress};
 use crate::introduced;
+use crate::simulator::locate;
 use crate::theme::LIGHT;
+use crate::uploads;
 use crate::why::{Why, why};
 
 const IDENTIFIER: &str = "accessibilityId";
@@ -97,6 +99,7 @@ impl Phone {
         let bridge = Arc::new(PhoneBridge::new(start.device.clone(), ask));
         bridge.set_secrets(start.secrets);
         app::set_bridge(bridge.clone());
+        astral_core::network::http_answer::stand_in_with(uploads::stored);
 
         if let Some(version) = start.api.as_deref().and_then(ApiVersion::parse) {
             older::pretend(version, introduced::after(version));
@@ -445,6 +448,24 @@ fn pressable(node: &Value) -> bool {
         .is_some_and(|events| events.iter().any(|event| event == PRESS))
 }
 
+/// A row that its list reacts for: pressing it presses neither itself nor what follows it.
+fn is_row(tree: &Value, node: &Value) -> bool {
+    let mut above = Vec::new();
+
+    !within_reach(node)
+        && locate(tree, node["id"].as_i64().unwrap_or_default(), &mut above).is_some()
+        && above.iter().any(|parent| parent["kind"] == "list")
+}
+
+fn within_reach(node: &Value) -> bool {
+    pressable(node)
+        || node["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(within_reach)
+}
+
 pub(crate) fn identified(
     tree: &Value,
     identifier: &str,
@@ -469,11 +490,15 @@ pub(crate) fn identified(
         .rposition(|shown| !shown.hidden && matches(shown.node))?;
 
     let chosen = if after == 0 {
-        nodes[start..]
-            .iter()
-            .map(|shown| shown.node)
-            .find(|node| pressable(node))
-            .unwrap_or(nodes[start].node)
+        if is_row(tree, nodes[start].node) {
+            nodes[start].node
+        } else {
+            nodes[start..]
+                .iter()
+                .map(|shown| shown.node)
+                .find(|node| pressable(node))
+                .unwrap_or(nodes[start].node)
+        }
     } else {
         nodes[start + 1..]
             .iter()

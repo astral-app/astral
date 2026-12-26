@@ -9,11 +9,13 @@ use crate::node::{Node, node};
 use crate::snapshot::{ChoiceOption, EventDraft, Listed};
 use crate::text::label;
 
+const WHERE: &str = "Where is your event?";
 pub const EVENT_NAME: &str = "Event Topic";
 pub const EVENT_PLACE: &str = "Enter a location";
 pub const EVENT_ABOUT: &str = "Event Description";
 pub const EVENT_START: &str = "event-start-";
 pub const EVENT_NEXT: &str = "guild-event-where-next";
+pub const EVENT_CREATE: &str = "guild-event-details-next";
 pub const LISTED: &str = "listed-";
 
 /// When a new event can start, in minutes from now.
@@ -189,15 +191,42 @@ impl Composer<'_> {
             "Tell people a little more about your event.",
             &draft.about,
         ));
-        self.fill(body, Vec::new(), &shown);
+        let titles = children(body)
+            .filter(|child| {
+                of_kind(child, "text")
+                    .iter()
+                    .any(|text| prop(text, "text") == WHERE)
+            })
+            .filter_map(id_of)
+            .collect();
+        self.fill(body, titles, &shown);
 
         let step = of_kind(tree, "text")
             .into_iter()
             .rfind(|text| prop(text, "text").starts_with("Step 1"));
         self.update(step, &[("text", "Step 2 of 2".into())]);
 
+        for (before, now) in [
+            (WHERE, "What's your event about?"),
+            (
+                "So no one gets lost on where to go.",
+                "Fill out the details of your event.",
+            ),
+        ] {
+            let title = of_kind(tree, "text")
+                .into_iter()
+                .rfind(|text| prop(text, "text") == before);
+            self.update(title, &[("text", now.into())]);
+        }
+
         if let Some(next) = named(tree, EVENT_NEXT) {
-            self.update(Some(next), &[("accessibilityLabel", "Create Event".into())]);
+            self.update(
+                Some(next),
+                &[
+                    ("accessibilityId", EVENT_CREATE.into()),
+                    ("accessibilityLabel", "Create Event".into()),
+                ],
+            );
             self.update(
                 of_kind(next, "text").last().copied(),
                 &[("text", "Create Event".into())],

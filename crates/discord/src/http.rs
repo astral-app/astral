@@ -322,6 +322,10 @@ fn learn_alt_svc(request_host: Option<&str>, response: &ureq::http::Response<ure
 }
 
 pub fn perform(options: &Value) -> Value {
+    if let Some(answer) = crate::http_answer::stand_in(options) {
+        return answer;
+    }
+
     let Prepared {
         url,
         timeout,

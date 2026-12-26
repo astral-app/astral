@@ -39,7 +39,7 @@ pub use crowd::{Crowd, Deed, Intent, Pace};
 pub use dice::Dice;
 pub use mirrored::person_of;
 pub use people::{Act, Tie, VoiceState};
-pub use rest::Response;
+pub use rest::{Response, UPLOADS};
 pub use scenes::Scene;
 pub use shares::Part;
 pub use state::{Guild, World, is_private, is_thread};

@@ -22,6 +22,8 @@ use crate::state::{
     text,
 };
 
+/// Where the simulated Discord has files uploaded to.
+pub const UPLOADS: &str = "https://discord-attachments-uploads-prd.storage.googleapis.com/";
 const MAXIMUM_PAGE: usize = 100;
 const DEFAULT_PAGE: usize = 50;
 const GLOBAL: &str = "global";
@@ -950,7 +952,7 @@ impl World {
 
                     json!({
                         "id": file["id"],
-                        "upload_url": format!("https://discord-attachments-uploads-prd.storage.googleapis.com/{stored}"),
+                        "upload_url": format!("{UPLOADS}{stored}"),
                         "upload_filename": stored,
                     })
                 })

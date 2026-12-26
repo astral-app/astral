@@ -3,7 +3,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::dev::STUDIO;
 use crate::flags::Flags;
@@ -12,6 +12,11 @@ use crate::studio_phone::{Look, RunningPhone};
 const DEFAULT_WAIT_SECONDS: u64 = 10;
 const OUTPUT: &str = "e2e-output";
 const TEST_CHANNEL: &str = "test-channel";
+const VOICE_CHANNEL: &str = "voice-channel";
+const VOICE_CHANNEL_ROW: &str = "navigation.channel:765896162234073118";
+const STUDIO_VOICE_ROW: &str = "navigation.channel:1580000000000001004";
+const POSTER: &str = "astral.e2e-poster";
+const POSTER_FOLDER: &str = "packages/e2e/plugins/poster";
 const TEST_CHANNEL_ID: &str = "709062739581992971";
 const TEST_CHANNEL_ROW: &str = "navigation.channel:709062739581992971";
 const WAY_TO_LIST: [&str; 2] = ["nav.back", "navigation.server:709061970078335027"];
@@ -40,6 +45,7 @@ struct Scenario {
 pub struct Step {
     open: Option<String>,
     press: Option<String>,
+    touch: Option<String>,
     after: Option<u64>,
     wait: Option<String>,
     gone: Option<String>,
@@ -291,6 +297,60 @@ fn press(device: Device, target: &str, after: u64) -> Result<(), String> {
     }
 }
 
+/// Taps what is labelled so: for controls Discord gives no accessibility id.
+fn touch(device: Device, label: &str, seconds: u64) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+
+    while !touched(device, label)? {
+        if Instant::now() >= deadline {
+            return Err(format!("nothing to touch is labelled {label}"));
+        }
+
+        std::thread::sleep(POLL_INTERVAL);
+    }
+
+    Ok(())
+}
+
+fn touched(device: Device, label: &str) -> Result<bool, String> {
+    match device {
+        Device::Studio => {
+            let locator = json!({ "locator": format!("text:{label}") }).to_string();
+            Ok(crate::mcp_sim::hand("tap", &locator).is_ok())
+        }
+        Device::Vphone => {
+            let phone = crate::vphone_client::Client::new()?;
+            let shown = phone.call("ui.tree", json!({}))?;
+            let Some((x, y)) = center_of(&shown, label) else {
+                return Ok(false);
+            };
+
+            phone.call("input.tap", json!({ "x": x, "y": y }))?;
+
+            Ok(true)
+        }
+        Device::Avd => Err("touch is not made for the emulator yet; use press".into()),
+    }
+}
+
+/// Where the frontmost element with that label is, in the points a tap takes. Discord writes a row's
+/// label as its title, a comma and its description, so the title alone names the row.
+pub fn center_of(shown: &Value, label: &str) -> Option<(f64, f64)> {
+    let elements = shown["elements"].as_array()?;
+    let labelled = |clickable: bool| {
+        elements.iter().rfind(|element| {
+            element["clickable"] == clickable
+                && element["label"]
+                    .as_str()
+                    .and_then(|own| own.strip_prefix(label))
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(", "))
+        })
+    };
+    let element = labelled(true).or_else(|| labelled(false))?;
+
+    Some((element["x"].as_f64()?, element["y"].as_f64()?))
+}
+
 fn in_test_channel(device: Device) -> bool {
     astral(device, &["dev", "status"])
         .ok()
@@ -320,12 +380,18 @@ fn walk(
 
 fn open_test_channel(device: Device) -> Result<(), String> {
     restart(device)?;
-    walk(
+
+    if walk(
         device,
         &WAY_TO_LIST,
         || press(device, TEST_CHANNEL_ROW, 0).is_ok(),
         "the test channel's row",
-    )?;
+    )
+    .is_err()
+    {
+        open_through_poster(device)?;
+    }
+
     std::thread::sleep(SCREEN_CHANGE);
     walk(
         device,
@@ -333,6 +399,14 @@ fn open_test_channel(device: Device) -> Result<(), String> {
         || in_test_channel(device) && on_screen(device, "id:composer"),
         "the test channel",
     )
+}
+
+/// Goes to the test channel when its server is scrolled out of the server list or in a closed folder.
+fn open_through_poster(device: Device) -> Result<(), String> {
+    astral(device, &["dev", "push", POSTER_FOLDER])?;
+    let code = format!("astral.ui.open_channel('{TEST_CHANNEL_ID}')");
+
+    astral(device, &["dev", "eval", POSTER, &code]).map(|_| ())
 }
 
 fn restart(device: Device) -> Result<(), String> {
@@ -353,10 +427,27 @@ fn restart(device: Device) -> Result<(), String> {
     )
 }
 
+fn open_voice_channel(device: Device) -> Result<(), String> {
+    open(device, TEST_CHANNEL)?;
+    press(device, "nav.back", 0)?;
+    std::thread::sleep(SCREEN_CHANGE);
+    let row = if device == Device::Studio {
+        STUDIO_VOICE_ROW
+    } else {
+        VOICE_CHANNEL_ROW
+    };
+
+    press(device, row, 0)
+}
+
 fn open(device: Device, target: &str) -> Result<(), String> {
     if let Some(page) = target.strip_prefix("settings ") {
         let link = format!("astral://settings/{page}");
         return astral(device, &["dev", "open", &link]).map(|_| ());
+    }
+
+    if target == VOICE_CHANNEL {
+        return open_voice_channel(device);
     }
 
     if device == Device::Studio {
@@ -374,7 +465,7 @@ fn open(device: Device, target: &str) -> Result<(), String> {
             "Discord's settings",
         ),
         _ => Err(format!(
-            "open takes {TEST_CHANNEL}, settings or settings <page>, not {target}"
+            "open takes {TEST_CHANNEL}, {VOICE_CHANNEL}, settings or settings <page>, not {target}"
         )),
     }
 }
@@ -437,6 +528,11 @@ pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, St
         return Ok(format!("press {identifier}"));
     }
 
+    if let Some(label) = &step.touch {
+        touch(device, label, seconds)?;
+        return Ok(format!("touch {label}"));
+    }
+
     if let Some(locator) = &step.wait {
         wait_until(device, locator, true, seconds)?;
         return Ok(format!("wait {locator}"));
@@ -463,7 +559,10 @@ pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, St
         return Ok(format!("pause {pause} s"));
     }
 
-    Err("a step needs one of push, open, press, wait, gone, eval, screenshot or pause".into())
+    Err(
+        "a step needs one of push, open, press, touch, wait, gone, eval, screenshot or pause"
+            .into(),
+    )
 }
 
 fn read_scenario(file: &Path) -> Result<Scenario, String> {

@@ -48,7 +48,7 @@ const PERSONAL: [&str; 5] = [
 ];
 const DISCORD_MEDIA: &str = "https://cdn.discordapp.com/";
 const DISCORDS_OWN: &str = ".discord";
-const PROBE: &str = "astral.e2e-probe";
+const OUR_PLUGINS: [&str; 2] = ["astral.e2e-probe", "astral.e2e-poster"];
 const VOLATILE: [&str; 4] = ["on", "offset", "contentOffset", "scrollTo"];
 
 type Walked = BTreeMap<String, parity_page::Walked>;
@@ -257,7 +257,7 @@ fn shows_other_addon(node: &Value) -> bool {
     addons.len() == 1
         && !addons
             .iter()
-            .any(|addon| *addon == PROBE || addon.ends_with(DISCORDS_OWN))
+            .any(|addon| OUR_PLUGINS.contains(addon) || addon.ends_with(DISCORDS_OWN))
 }
 
 fn astral_nodes(node: &Value, path: &str, found: &mut Vec<Node>) {
@@ -530,7 +530,9 @@ fn other_plugins(device: Device) -> Result<Vec<String>, String> {
         .into_iter()
         .flatten()
         .filter(|plugin| {
-            plugin["enabled"] == true && plugin["internal"] != true && plugin["id"] != PROBE
+            plugin["enabled"] == true
+                && plugin["internal"] != true
+                && !OUR_PLUGINS.iter().any(|ours| plugin["id"] == *ours)
         })
         .filter_map(|plugin| plugin["id"].as_str().map(str::to_owned))
         .collect())

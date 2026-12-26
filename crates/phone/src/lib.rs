@@ -40,6 +40,7 @@ mod store;
 mod suggest;
 mod theme;
 mod theme_choice;
+mod uploads;
 mod voice;
 mod why;
 

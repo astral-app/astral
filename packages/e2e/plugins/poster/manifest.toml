@@ -1,0 +1,12 @@
+schema = 1
+id = "astral.e2e-poster"
+name = "Poster"
+version = "1.0.0"
+description = "Posts what end-to-end scenarios look at, and takes it back."
+main = "main.lua"
+permissions = ["discord.api", "messages.local", "network", "ui.composer", "ui.navigate"]
+network_hosts = ["*.storage.googleapis.com"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

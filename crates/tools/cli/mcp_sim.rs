@@ -53,7 +53,7 @@ fn ask(method: &str, path: &str, body: &str) -> Result<Value, String> {
     }
 }
 
-fn hand(action: &str, body: &str) -> Result<Value, String> {
+pub fn hand(action: &str, body: &str) -> Result<Value, String> {
     ask("POST", &format!("/studio/hand/{action}"), body)
 }
 

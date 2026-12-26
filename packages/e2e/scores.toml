@@ -1,9 +1,15 @@
+[bot-buttons]
+discord = 93.59
+
 [controls]
 answered = 100.0
 drawn = 100.0
 
 [emoji-picker]
 discord = 100.0
+
+[event]
+discord = 92.74
 
 [open-chat]
 discord = 100.0
@@ -26,6 +32,9 @@ discord-android = 100.0
 walked = 100.0
 walked-android = 100.0
 
+[poll]
+discord = 92.72
+
 [send-message]
 discord = 100.0
 
@@ -46,3 +55,6 @@ discord-android = 100.0
 [theme-editor]
 astral = 100.0
 discord = 100.0
+
+[voice-message]
+discord = 92.32

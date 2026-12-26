@@ -1224,6 +1224,10 @@ impl Simulator {
             return false;
         };
 
+        if route == pages::EVENT {
+            self.event = None;
+        }
+
         self.open_screen(screen);
 
         true
@@ -4114,17 +4118,20 @@ impl Simulator {
         };
 
         above.reverse();
-        let act = routes::act(
-            &Pressed {
-                node,
-                above: &above,
-            },
-            Touch::Tap,
-        );
+        let pressed = Pressed {
+            node,
+            above: &above,
+        };
+        let place = self.route().unwrap_or_default();
 
-        match act {
-            Some(act) => self.perform(act, node),
-            None => self.not_simulated(node),
+        if let Some(errand) = errand(place, &pressed) {
+            self.run(errand);
+        } else if let Some(deed) = deed(place, &pressed, &self.settings_shown()) {
+            self.manage(deed);
+        } else if let Some(act) = routes::act(&pressed, Touch::Tap) {
+            self.perform(act, node);
+        } else {
+            self.not_simulated(node);
         }
     }
 
