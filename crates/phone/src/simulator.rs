@@ -21,7 +21,7 @@ use astral_guest::Payload;
 
 use astral_mirror::{
     BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, EventDraft, Form, Forwarding, Gathering,
-    Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile,
+    InView, Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile,
     SEND_PICKED, SERVER_ID, Search, Snapshot, View, Viewing, clear_name, opening_channel,
     shelf_key, suggested_thread_name,
 };
@@ -1623,7 +1623,8 @@ impl Simulator {
             .and_then(|message| message["id"].as_str())
             .map(str::to_owned);
 
-        if self.reading.in_view.take().is_some() {
+        if matches!(self.reading.in_view, InView::Between(..)) {
+            self.reading.in_view = InView::Newest;
             self.draw();
             self.keep_frame();
         }

@@ -7,8 +7,17 @@ const OPENS_WITH: usize = 24;
 /// Rows come and go in groups, so a slow scroll doesn't change the list with every row.
 const GROUP: usize = 8;
 
-/// The first and last row in view, by their keys. Nothing for a chat that rests on its newest message.
-pub type InView = Option<(String, String)>;
+/// Which rows of a chat are in view.
+#[derive(serde::Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub enum InView {
+    /// The newest ones, where a chat rests.
+    #[default]
+    Newest,
+    /// Those from one row to another, by their keys.
+    Between(String, String),
+    /// Nobody can tell, so the list has to hold them all.
+    Unknown,
+}
 
 pub fn key(row: &Node) -> Option<&str> {
     row.props.iter().find_map(|(name, value)| match value {
@@ -20,12 +29,13 @@ pub fn key(row: &Node) -> Option<&str> {
 /// The rows a phone holds: those in view and about a screen more on either side.
 pub fn window(rows: &[Node], in_view: &InView) -> Range<usize> {
     let position = |wanted: &str| rows.iter().position(|row| key(row) == Some(wanted));
-    let latest = rows.len().saturating_sub(OPENS_WITH)..rows.len();
-    let Some((top, bottom)) = in_view
-        .as_ref()
-        .and_then(|(top, bottom)| Some((position(top)?, position(bottom)?)))
-    else {
-        return latest;
+    let found = match in_view {
+        InView::Unknown => return 0..rows.len(),
+        InView::Newest => None,
+        InView::Between(top, bottom) => position(top).zip(position(bottom)),
+    };
+    let Some((top, bottom)) = found else {
+        return rows.len().saturating_sub(OPENS_WITH)..rows.len();
     };
 
     let margin = (bottom.abs_diff(top) + 1).max(GROUP);

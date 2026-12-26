@@ -1,13 +1,14 @@
 import { nodeOf } from './phoenix-inspector';
 
-const SCROLLERS = ['.phoenix-gpu-scroller', '.phoenix-list'];
+const HOLDS_PLACE = '.phoenix-gpu-scroller';
+const SCROLLERS = [HOLDS_PLACE, '.phoenix-list'];
 const ROW = 'message-row';
 const NEW_LINE = 'new-messages';
 const AWAY_SHARE = 1 / 2;
 
 /**
  * Where the chat is scrolled to: away from its newest message, below the first new one, and the first and last
- * message in view.
+ * message in view. A chat drawn without a GPU can't keep its place while rows come and go, so it names none.
  */
 export type ChatPlace = {
 	away: boolean;
@@ -36,7 +37,8 @@ export function chatPlace(page: Element): ChatPlace | undefined {
 
 	const line = elements.find((element) => nodeOf(element)?.props.key === NEW_LINE);
 	const { top, bottom } = chat.getBoundingClientRect();
-	const inView = elements
+	const rows = chat.matches(HOLDS_PLACE) ? elements : [];
+	const inView = rows
 		.filter((element) => {
 			const { accessibilityId, key } = nodeOf(element)?.props ?? {};
 			const place = element.getBoundingClientRect();
