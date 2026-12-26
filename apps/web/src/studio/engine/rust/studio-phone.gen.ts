@@ -42,6 +42,6 @@ export type SilenceCommand = { command: 'callbacks'; source: string } | { comman
 
 export type SilenceReply = Array<LuaCallbacks.Handler> | PhoneSilence.Replay | PhoneSilence.Silence;
 
-export type Style = { theme: string; emoji: string };
+export type Style = { theme: string; shader: string; emoji: string };
 
 export type ViewAs = { roles?: Array<string> | null };
