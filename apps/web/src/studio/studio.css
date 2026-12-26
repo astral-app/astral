@@ -112,7 +112,7 @@
 	transition: none;
 }
 
-.pg-main > .ws-sidebar {
+.pg-main > .tree {
 	grid-area: side;
 	margin-right: var(--pg-gap);
 }

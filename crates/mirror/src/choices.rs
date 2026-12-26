@@ -7,7 +7,7 @@ use crate::ink;
 use crate::message::picture;
 use crate::node::{Node, node};
 use crate::server::channel_icon;
-use crate::snapshot::{Channel, Choice, ChoiceOption};
+use crate::snapshot::{Channel, Choice, ChoiceOption, MediaTile};
 use crate::text::label;
 
 const REPORT_APP: &str = "Report App";
@@ -30,6 +30,13 @@ const ROW_FILL: u32 = 0x1497_979f;
 const RING: u32 = 0xa397_979f;
 const ICON_INSET: f32 = 56.0;
 const TEXT_INSET: f32 = 12.0;
+const TILES_PER_ROW: usize = 3;
+const PREVIEW_HEIGHT: f64 = 260.0;
+pub const REMOVE_PICKED: &str = "draft-sheet-remove-1";
+pub const SEND_PICKED: &str = "draft-sheet-send";
+const TILE_HEIGHT: f64 = 116.0;
+const TILE_GAP: f32 = 4.0;
+const LENGTH_FILL: u32 = 0x9900_0000;
 const MINUTE_MS: i64 = 60_000;
 const DAY_MINUTES: i64 = 1440;
 
@@ -171,6 +178,76 @@ pub fn rows(options: &[ChoiceOption], is_chosen: impl Fn(&str) -> bool) -> Vec<N
     shown
 }
 
+fn media_tile(tile: &MediaTile) -> Node {
+    let length = (tile.seconds > 0).then(|| {
+        node("view")
+            .set("margin", [6.0, 6.0, 0.0, 0.0])
+            .set("padding", [5.0, 2.0, 5.0, 2.0])
+            .set("background", LENGTH_FILL)
+            .set("radius", 6.0)
+            .with(label(
+                format!("{}:{:02}", tile.seconds / 60, tile.seconds % 60),
+                12.0,
+                600,
+                16.0,
+                0xffff_ffff,
+            ))
+    });
+
+    node("stack")
+        .set("flex", 1.0)
+        .set("height", TILE_HEIGHT)
+        .set("pressFeedback", "none")
+        .set("role", "button")
+        .set("accessibilityLabel", tile.name.clone())
+        .set("accessibilityId", tile.id.clone())
+        .on(&["press"])
+        .with(
+            node("image")
+                .set("uri", tile.uri.clone())
+                .set("width", "fill")
+                .set("height", TILE_HEIGHT)
+                .set("radius", 8.0),
+        )
+        .maybe(length)
+}
+
+/// A picked file before it is sent, as Discord's sheet shows it: large, with a button to take it off again.
+fn media_preview(tile: &MediaTile) -> Vec<Node> {
+    let picture = node("stack")
+        .set("width", "fill")
+        .set("height", PREVIEW_HEIGHT)
+        .with(
+            node("image")
+                .set("uri", tile.uri.clone())
+                .set("width", "fill")
+                .set("height", PREVIEW_HEIGHT)
+                .set("radius", 8.0),
+        );
+
+    vec![
+        picture,
+        row(REMOVE_PICKED, "Remove", "", "Remove".to_owned(), "", None),
+        row(SEND_PICKED, "Send", "", "Send".to_owned(), "", None),
+    ]
+}
+
+fn media_rows(tiles: &[MediaTile]) -> Vec<Node> {
+    tiles
+        .chunks(TILES_PER_ROW)
+        .map(|tiles| {
+            tiles.iter().fold(
+                node("view")
+                    .set("direction", "row")
+                    .set("width", "fill")
+                    .set("gap", f64::from(TILE_GAP))
+                    .set("margin", [0.0, 0.0, 0.0, TILE_GAP]),
+                |row, tile| row.with(media_tile(tile)),
+            )
+        })
+        .collect()
+}
+
 pub fn clear_name(clock: &Clock, place: usize) -> String {
     let (name, minutes) = CLEAR_AFTER[place.min(CLEAR_AFTER.len() - 1)];
 
@@ -233,6 +310,8 @@ impl Composer<'_> {
         let mut shown = rows(&choice.options, |id| {
             id == choice.chosen || choice.picked.iter().any(|picked| picked == id)
         });
+        shown.extend(media_rows(&choice.media));
+        shown.extend(choice.preview.iter().flat_map(media_preview));
         shown.extend(choice.submits.map(submit));
         self.fill(group, Vec::new(), &shown);
     }

@@ -16,6 +16,7 @@ mod journal;
 mod laid_over;
 mod library;
 mod pages;
+mod photos;
 mod picking;
 mod pictures;
 mod plugin_test;

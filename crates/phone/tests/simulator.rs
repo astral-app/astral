@@ -3682,3 +3682,24 @@ fn server_pages_list_what_the_server_holds() {
     choose_for(&mut run, "listed-", "delete");
     assert!(!run.shows(":party_blob:"));
 }
+
+#[test]
+fn the_plus_button_offers_photos_to_send() {
+    let mut run = start_with(None, &["picker-video-previews"], "usual");
+    run.tap("composer.attachments");
+    assert!(run.shows("picked://p1"));
+    assert!(run.shows("0:48"));
+    run.tap("media-tile-1");
+    run.tap("draft-sheet-remove-1");
+    run.tap("media-tile-2");
+    assert!(!run.shows("picked://p1") && run.shows("picked://p2"));
+    run.wait("the video's download", |run| run.shows("Downloading"));
+    run.wait("the video", |run| run.shows("/astral-picked/"));
+    run.tap("draft-sheet-send");
+    assert_eq!(run.frame().route, "chat");
+    run.wait("the video", |run| run.shows("studio-clip.mp4"));
+    run.tap("composer.attachments");
+    run.simulator.back();
+    run.tick();
+    assert!(!run.shows("picked://p1"));
+}

@@ -794,6 +794,18 @@ pub struct Choice {
     pub chosen: String,
     pub picked: Vec<String>,
     pub submits: Option<bool>,
+    pub media: Vec<MediaTile>,
+    pub preview: Option<MediaTile>,
+}
+
+/// A photo or video in the media picker.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct MediaTile {
+    pub id: String,
+    pub uri: String,
+    pub name: String,
+    pub seconds: u32,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
