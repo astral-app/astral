@@ -1,6 +1,5 @@
-use super::tag::Tag;
+use super::tag::{Part, Tag};
 
-const BACK_ENTRY_HEADER: usize = 4 + 4 + 1;
 pub const MAX_DEPTH: u32 = 8;
 
 pub struct Cursor<'a> {
@@ -138,18 +137,40 @@ impl<'a> Cursor<'a> {
         self.skip_value(tag, depth);
     }
 
-    pub fn skip_back_plan(&mut self) {
-        self.skip(4);
-        let count = self.read32();
-
-        for _ in 0..count {
-            if self.failed {
-                break;
+    pub fn skip_part(&mut self, part: Part) {
+        match part {
+            Part::View | Part::Other | Part::Count => self.skip(4),
+            Part::Optional => {
+                if self.read8() != 0 {
+                    self.skip(4);
+                }
             }
+            Part::Kind => self.skip(1),
+            Part::Name => {
+                let length = self.read16() as usize;
+                self.skip(length);
+            }
+            Part::Properties => self.skip_properties(),
+            Part::Value => self.skip_tagged(0),
+            Part::Ids => {
+                let count = self.read32() as usize;
+                self.skip(count.saturating_mul(4));
+            }
+            Part::Many(parts) => {
+                for _ in 0..self.read32() {
+                    if self.failed {
+                        break;
+                    }
 
-            self.skip(BACK_ENTRY_HEADER);
-            let length = self.read16() as usize;
-            self.skip(length);
+                    self.skip_parts(parts);
+                }
+            }
+        }
+    }
+
+    pub fn skip_parts(&mut self, parts: &[Part]) {
+        for part in parts {
+            self.skip_part(*part);
         }
     }
 

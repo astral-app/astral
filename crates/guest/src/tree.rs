@@ -201,25 +201,13 @@ impl Tree {
                 }
             }
             Op::SetRoot => self.root = Some(signed(cursor)),
-            Op::SetFocus => {
-                if cursor.read8() != 0 {
-                    cursor.skip(4);
-                }
-            }
-            Op::Command => {
-                cursor.skip(4);
-                cursor.skip_tagged(0);
-            }
-            Op::ChildSubset => {
-                cursor.skip(4);
-                ids(cursor);
-            }
-            Op::SharedValues => {
-                ids(cursor);
-            }
-            Op::Commit => {}
-            Op::ViewSignal => cursor.skip(4),
-            Op::BackPlan => cursor.skip_back_plan(),
+            Op::SetFocus
+            | Op::Command
+            | Op::ChildSubset
+            | Op::SharedValues
+            | Op::Commit
+            | Op::ViewSignal
+            | Op::BackPlan => cursor.skip_parts(op.layout()),
         }
     }
 

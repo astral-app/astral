@@ -80,6 +80,55 @@ impl Op {
     }
 }
 
+/// One piece of an operation, in the order it is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The view the operation changes.
+    View,
+    /// Another view it names.
+    Other,
+    /// A flag, and a view when it is set.
+    Optional,
+    /// A small number in one byte.
+    Kind,
+    /// How many children an edit keeps or drops.
+    Count,
+    /// Text with its length in two bytes.
+    Name,
+    /// Property numbers, each with a tagged value.
+    Properties,
+    /// A tagged value.
+    Value,
+    /// A counted list of view or value numbers.
+    Ids,
+    /// A counted list of entries that each have these parts.
+    Many(&'static [Part]),
+}
+
+impl Op {
+    /// What follows the operation's own byte. Everything that walks a batch reads it from here.
+    pub const fn layout(self) -> &'static [Part] {
+        match self {
+            Op::Create => &[Part::View, Part::Name, Part::Properties],
+            Op::Update => &[Part::View, Part::Properties],
+            Op::SetChildren | Op::ChildSubset => &[Part::View, Part::Ids],
+            Op::Remove | Op::SharedValues => &[Part::Ids],
+            Op::SetRoot | Op::ViewSignal => &[Part::View],
+            Op::SetFocus => &[Part::Optional],
+            Op::Command => &[Part::Other, Part::Value],
+            Op::Commit => &[],
+            Op::EditChildren => &[
+                Part::View,
+                Part::Many(&[Part::Count, Part::Count, Part::Ids]),
+            ],
+            Op::BackPlan => &[
+                Part::Other,
+                Part::Many(&[Part::Other, Part::Other, Part::Kind, Part::Name]),
+            ],
+        }
+    }
+}
+
 impl PartialEq<Tag> for u8 {
     fn eq(&self, other: &Tag) -> bool {
         *self == *other as u8
