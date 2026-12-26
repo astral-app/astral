@@ -170,7 +170,7 @@ fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
         simulator.phone().draw_again();
         compared += 1;
 
-        if let Some(found) = difference(&reached, &seen(&mut simulator), "") {
+        if let Some(found) = difference(&reached, &settled(&mut simulator), "") {
             let found: String = found.chars().take(SHOWN).collect();
             wrong.push(format!("{screen} through {through:?}: {found}"));
         }
