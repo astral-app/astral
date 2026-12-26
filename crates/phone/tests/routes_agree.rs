@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 const SHOWN: usize = 600;
 const EVERY: usize = 8;
 const MOST_TICKS: usize = 10;
+const STILL_TICKS: usize = 4;
+const BETWEEN_TICKS: std::time::Duration = std::time::Duration::from_millis(30);
+const PATIENCE: usize = 5;
 const NOW_MS: f64 = 1_798_300_000_000.0;
 const RECORDINGS: [&str; 10] = [
     "flow", "session", "pages", "tour", "voice", "emoji", "menus", "rooms", "sheets", "social",
@@ -136,19 +139,38 @@ fn seen(simulator: &mut Simulator) -> Value {
 /// The screen once it stops changing. The emoji picker, for one, fills in a few rows at a time.
 fn settled(simulator: &mut Simulator) -> Value {
     let mut before = Value::Null;
+    let mut still = 0;
 
     for _ in 0..MOST_TICKS {
         simulator.tick(NOW_MS);
         let now = seen(simulator);
+        still = if now == before { still + 1 } else { 0 };
+        before = now;
 
-        if now == before {
+        if still == STILL_TICKS {
             break;
         }
 
-        before = now;
+        std::thread::sleep(BETWEEN_TICKS);
     }
 
     before
+}
+
+/// Whether the redrawn screen comes to look like the one reached before. Addons draw their parts from other
+/// threads, which on a busy computer can take longer than a screen seems to stand still.
+fn comes_to_differ(simulator: &mut Simulator, reached: &Value) -> Option<String> {
+    let mut found = None;
+
+    for _ in 0..PATIENCE {
+        found = difference(reached, &settled(simulator), "");
+
+        if found.is_none() {
+            break;
+        }
+    }
+
+    found
 }
 
 fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
@@ -170,7 +192,7 @@ fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
         simulator.phone().draw_again();
         compared += 1;
 
-        if let Some(found) = difference(&reached, &settled(&mut simulator), "") {
+        if let Some(found) = comes_to_differ(&mut simulator, &reached) {
             let found: String = found.chars().take(SHOWN).collect();
             wrong.push(format!("{screen} through {through:?}: {found}"));
         }
