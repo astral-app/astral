@@ -38,6 +38,10 @@ jobs:
   extension:
     name: Check and package
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      packages: read
     defaults:
       run:
         working-directory: apps/vscode

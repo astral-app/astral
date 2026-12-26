@@ -69,6 +69,10 @@ The long holds were plugin startup and single gateway callbacks. Startup is now 
 
 Macros are too small a part of an incremental build to matter, so the flag stays off.
 
+## Rebuilding only what a change reaches ("relink, don't rebuild")
+
+Rust wants to skip the crates above one whose public side stayed the same. [rust#155871](https://github.com/rust-lang/rust/pull/155871), which would add it, was closed without being merged in September 2026, and `nightly-2026-12-23` has no flag for it. Measured on 2026-12-26 with that nightly: a new line inside a private function of `astral-wire`, and a new value for a private constant there, both change the crate's metadata, so `astral-lua` and `astral-core` compile again. Together that takes 9 to 15 seconds on a Mac. `-Zchecksum-freshness` doesn't change it. Look again when a nightly has the feature.
+
 ## Phone snapshots as a base and changed pages
 
 The studio saves the booted phone's memory so it opens faster, 24 to 25 MB for each of the four newest. Storing one base and only the pages that differ looked cheaper. Measured on four snapshots of the same engine with different addons, in Chromium on the MacBook (2026-12-26).
