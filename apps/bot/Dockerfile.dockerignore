@@ -1,0 +1,4 @@
+*
+!vendor/serenity
+!apps/bot
+apps/bot/target

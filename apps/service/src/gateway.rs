@@ -4,10 +4,11 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use worker::wasm_bindgen_futures::spawn_local;
 use worker::{
-    Date, DurableObject, Env, Request, Response, Result, State, Url, WebSocket, WebsocketEvent,
-    console_error, durable_object,
+    Date, DurableObject, Env, Request, Response, Result, RouteContext, Router, State, Url,
+    WebSocket, WebsocketEvent, console_error, durable_object,
 };
 
 use crate::eta;
@@ -16,6 +17,9 @@ const ADDRESS: &str = "wss://gateway.discord.gg/?v=10&encoding=json";
 const BINDING: &str = "GATEWAY";
 const NAME: &str = "presence";
 const CONNECTED_AT: &str = "connected_at";
+const LEASED_UNTIL: &str = "leased_until";
+const LEASE: &str = "/lease";
+const LEASE_MS: u64 = 12 * 60 * 1000;
 const PHONE_CLIENT: &str = "Discord iOS";
 pub const STATUS: &str = "astral.llc/studio";
 
@@ -163,7 +167,15 @@ impl DurableObject for Gateway {
         }
     }
 
-    async fn fetch(&self, _request: Request) -> Result<Response> {
+    async fn fetch(&self, request: Request) -> Result<Response> {
+        if request.path() == LEASE {
+            let until = Date::now().as_millis() + LEASE_MS;
+            self.state.storage().put(LEASED_UNTIL, until as f64).await?;
+            self.tend().await?;
+
+            return Response::empty();
+        }
+
         if self.state.storage().get_alarm().await?.is_none() {
             self.tend().await?;
         }
@@ -195,6 +207,16 @@ impl Gateway {
     async fn advance(&self) -> Result<u64> {
         let connected_at: Option<f64> = self.state.storage().get(CONNECTED_AT).await?;
         let now = Date::now().as_millis();
+        let leased_until: Option<f64> = self.state.storage().get(LEASED_UNTIL).await?;
+
+        if let Some(rest) = lease_left(leased_until, now) {
+            if let Some((socket, _)) = self.current.borrow_mut().take() {
+                let _ = socket.close::<String>(None, None);
+            }
+
+            return Ok(rest);
+        }
+
         let since = connected_at.map(|at| now.saturating_sub(at as u64));
         let current = self.current.borrow().clone();
         let step = current
@@ -281,18 +303,46 @@ async fn listen(socket: WebSocket, link: Connection, token: String, intents: Rc<
     link.borrow_mut().close();
 }
 
+/// The milliseconds the bot of `apps/bot` still has the gateway for itself.
+pub fn lease_left(until: Option<f64>, now: u64) -> Option<u64> {
+    (until? as u64).checked_sub(now).filter(|rest| *rest > 0)
+}
+
+/// Whether a request carries the bot's own token.
+pub fn is_bot(authorization: Option<&str>, token: &str) -> bool {
+    let digest = |text: &str| Sha256::digest(text.as_bytes());
+
+    authorization.is_some_and(|given| digest(given) == digest(&format!("Bot {token}")))
+}
+
+async fn lease(request: Request, context: RouteContext<()>) -> Result<Response> {
+    let token = context.env.secret("DISCORD_BOT_TOKEN")?.to_string();
+
+    if !is_bot(request.headers().get("authorization")?.as_deref(), &token) {
+        return Response::error("Only the astral bot may do this", 401);
+    }
+
+    ask(&context.env, LEASE).await?;
+
+    Ok(Response::empty()?.with_status(204))
+}
+
+pub fn routes(router: Router<'_, ()>) -> Router<'_, ()> {
+    router.post_async("/v1/bot/lease", lease)
+}
+
 /// Starts the bot's connection when it isn't running yet.
 pub async fn keep_online(env: &Env) {
-    if let Err(error) = wake(env).await {
+    if let Err(error) = ask(env, "/").await {
         console_error!("Failed to wake the bot's gateway connection: {error}");
     }
 }
 
-async fn wake(env: &Env) -> Result<()> {
+async fn ask(env: &Env, path: &str) -> Result<()> {
     env.durable_object(BINDING)?
         .id_from_name(NAME)?
         .get_stub()?
-        .fetch_with_str("https://gateway/")
+        .fetch_with_str(&format!("https://gateway{path}"))
         .await?;
 
     Ok(())

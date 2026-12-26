@@ -41,6 +41,7 @@ members = [
 	"crates/workspace-hack",
 ]
 exclude = [
+	"apps/bot",
 	"apps/crash-intake",
 	"apps/service",
 	"crates/catalog",
