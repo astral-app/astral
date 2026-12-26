@@ -281,7 +281,13 @@ fn controls(call: &Calling) -> Node {
         .set("justify", "between")
         .set("padding", [16.0, 0.0, 16.0, 0.0])
         .set("width", "fill")
-        .with(control("call.mute", mute.0, mute.1, CONTROL, call.is_muted))
+        .with(control(
+            "panel-mute",
+            mute.0,
+            mute.1,
+            CONTROL,
+            call.is_muted,
+        ))
         .with(control(
             "call.deafen",
             deafen.0,
@@ -297,7 +303,7 @@ fn controls(call: &Calling) -> Node {
             false,
         ))
         .with(control(
-            "call.leave",
+            "panel-leave",
             "Disconnect",
             "ic_mana_phone_hang_up",
             HANG_UP,

@@ -1,0 +1,33 @@
+name = "A poll arrives and takes a vote"
+
+[[steps]]
+push = "packages/e2e/plugins/poster"
+
+[[steps]]
+open = "test-channel"
+
+[[steps]]
+wait = "id:composer"
+
+[[steps]]
+eval = "post_poll() return 'asked'"
+plugin = "astral.e2e-poster"
+expect = "asked"
+
+[[steps]]
+eval = "return sent"
+plugin = "astral.e2e-poster"
+expect = "sent"
+
+[[steps]]
+wait = "text:tea or coffee?"
+
+[[steps]]
+eval = "take_back() return 'asked'"
+plugin = "astral.e2e-poster"
+expect = "asked"
+
+[[steps]]
+eval = "return sent"
+plugin = "astral.e2e-poster"
+expect = "taken back"

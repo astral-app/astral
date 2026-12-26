@@ -59,7 +59,8 @@ pub use compose::{ME, compose, link, opening_channel};
 pub use expressions::{SHELF_TAB, shelf_key};
 pub use gallery::SPOILER;
 pub use life::{
-    EVENT_ABOUT, EVENT_NAME, EVENT_NEXT, EVENT_PLACE, EVENT_START, EVENT_STARTS, LISTED,
+    EVENT_ABOUT, EVENT_CREATE, EVENT_NAME, EVENT_NEXT, EVENT_PLACE, EVENT_START, EVENT_STARTS,
+    LISTED,
 };
 pub use links::Link;
 pub use message::{LINKED, avatar_uri};
@@ -91,4 +92,4 @@ pub use window::InView;
 
 pub use viewer::{AVATAR, NAMES as VIEWER_NAMES, OPEN as OPEN_MEDIA, THUMB, viewable};
 
-pub use voice::{PLAY, SPEED, bar_count};
+pub use voice::{PLAY, SPEED, VOICE_KEY, bar_count};

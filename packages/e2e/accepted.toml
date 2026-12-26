@@ -180,3 +180,7 @@ reason = "Customize theme got a row that uses your own photo as the background; 
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/4:*"
 reason = "Customize theme got living backgrounds; the phone was recorded before it."
+
+[[difference]]
+control = "remote-status-bar"
+reason = "Discord shows this green bar only while the account is in a call on another device."

@@ -655,15 +655,16 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Control(message.to_owned(), control.to_owned()));
     }
 
-    if let Some(message) = after(id, astral_mirror::PLAY) {
-        return Some(Act::Listen(message.to_owned()));
+    if id == astral_mirror::PLAY {
+        return after(prop(pressed.node, "key"), astral_mirror::VOICE_KEY)
+            .map(|message| Act::Listen(message.to_owned()));
     }
 
     if id == astral_mirror::TO_NEW {
         return Some(Act::FirstNew);
     }
 
-    if id.starts_with(astral_mirror::SPEED) {
+    if id == astral_mirror::SPEED {
         return Some(Act::Speed);
     }
 
@@ -729,9 +730,9 @@ fn call(pressed: &Pressed<'_>) -> Option<Act> {
     let press = match id_of(pressed.node) {
         "dm.call" | "dm.video" => CallPress::Friend,
         "prejoin-join" => CallPress::Join,
-        "prejoin-mic" | "call.mute" => CallPress::Mute,
+        "prejoin-mic" | "panel-mute" => CallPress::Mute,
         "call.deafen" => CallPress::Deafen,
-        "call.leave" => CallPress::Leave,
+        "panel-leave" => CallPress::Leave,
         "panel-close" => CallPress::Minimize,
         "prejoin-chat" | "panel-chat" | "call.chat" => CallPress::Chat,
         "voice.pip.expand" => CallPress::Expand,

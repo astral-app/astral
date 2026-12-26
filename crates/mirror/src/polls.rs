@@ -6,7 +6,7 @@ use crate::snapshot::{Poll, PollAnswer, Polling};
 use crate::text::{Writing, label};
 
 pub const ANSWER: &str = "poll-answer:";
-pub const PRIMARY: &str = "poll-primary:";
+pub const PRIMARY: &str = "poll-vote-";
 pub const RESULTS: &str = "poll-show-results:";
 pub const REMOVE: &str = "poll-remove:";
 const MINUTE_MS: i64 = 60_000;
@@ -194,7 +194,9 @@ fn vote_button(message: &str, is_ready: bool) -> Node {
     if is_ready {
         button.on(&["press"])
     } else {
-        button.set("opacity", 0.5)
+        button
+            .set("opacity", 0.5)
+            .set("accessibilityDisabled", true)
     }
 }
 

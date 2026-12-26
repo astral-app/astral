@@ -101,6 +101,10 @@ pub fn cancel(request: u64) {
 }
 
 pub fn perform(options: &Value) -> Value {
+    if let Some(answer) = crate::http_answer::stand_in(options) {
+        return answer;
+    }
+
     match prepared(options.clone()) {
         Ok(options) => with_host(|host| (host.perform)(&options))
             .unwrap_or_else(|| failure(&options["url"], UNAVAILABLE)),
@@ -116,6 +120,11 @@ fn begin(request: u64, options: Value, streamed: bool, callbacks: Waiting) -> bo
     waiting()
         .get_or_insert_with(HashMap::new)
         .insert(request, callbacks);
+
+    if let Some(answer) = crate::http_answer::stand_in(&options) {
+        astral_base::executor::spawn(move || completed(request, &answer));
+        return true;
+    }
 
     match prepared(options) {
         Ok(options) => {

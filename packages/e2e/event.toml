@@ -1,0 +1,31 @@
+name = "Creating an event opens its form"
+
+[[steps]]
+open = "test-channel"
+
+[[steps]]
+press = "nav.back"
+
+[[steps]]
+wait = "id:guild-events"
+
+[[steps]]
+press = "guild-events"
+
+[[steps]]
+wait = "text:Create Event"
+
+[[steps]]
+touch = "Create Event"
+
+[[steps]]
+wait = "text:Where is your event?"
+
+[[steps]]
+touch = "Voice Channel"
+
+[[steps]]
+press = "guild-event-where-next"
+
+[[steps]]
+wait = "text:What's your event about?"

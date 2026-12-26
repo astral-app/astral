@@ -727,7 +727,7 @@ fn a_poll_is_voted_in_on_the_screen() {
 
     run.tap(&format!("poll-answer:{id}:1"));
     run.tap(&format!("poll-answer:{id}:2"));
-    run.tap(&format!("poll-primary:{id}"));
+    run.tap(&format!("poll-vote-{id}"));
     run.wait("the vote", |run| run.shows("Remove Vote"));
     assert!(run.shows("100%"));
 
@@ -832,15 +832,13 @@ fn a_voice_message_plays_pauses_and_changes_speed() {
     let mut run = start(None, "usual");
     share(&mut run, "voice");
     assert!(run.shows("\"text\":\"0:03\""));
-    let play = run.starting("message.voice.play:");
-    run.tap(&play);
+    run.tap("voice-message-play");
     assert!(run.shows("Pause"));
     run.wait("a second of it", |run| run.shows("\"text\":\"0:01\""));
-    let speed = run.starting("message.voice.speed:");
-    run.tap(&speed);
-    assert!(run.shows("1.5x"));
-    run.tap(&play);
-    assert!(run.shows("\"accessibilityLabel\":\"Play\""));
+    run.tap("voice-speed");
+    assert!(run.shows("1.5X"));
+    run.tap("voice-message-play");
+    assert!(run.shows("\"accessibilityLabel\":\"Voice Message\""));
     let told: Vec<&Value> = voice_effects(&run);
     assert_eq!(told[0]["at"], json!(0.0));
     assert_eq!(told[1]["speed"], json!(1.5));
@@ -851,8 +849,7 @@ fn a_voice_message_plays_pauses_and_changes_speed() {
 fn a_playing_voice_message_is_drawn_only_when_its_wave_moves_on() {
     let mut run = start(None, "usual");
     share(&mut run, "voice");
-    let play = run.starting("message.voice.play:");
-    run.tap(&play);
+    run.tap("voice-message-play");
     let now = now_ms();
     run.settle_at(now);
 
@@ -873,10 +870,9 @@ fn a_playing_voice_message_is_drawn_only_when_its_wave_moves_on() {
 fn a_voice_message_ends_by_itself_and_stops_with_its_channel() {
     let mut run = start(None, "usual");
     share(&mut run, "voice");
-    let play = run.starting("message.voice.play:");
-    run.tap(&play);
-    run.wait("the end", |run| !run.shows("message.voice.speed:"));
-    run.tap(&play);
+    run.tap("voice-message-play");
+    run.wait("the end", |run| !run.shows("Pause"));
+    run.tap("voice-message-play");
     run.simulator.back();
     run.tick();
     run.tap("navigation.channel:1580000000000001003");
@@ -2790,7 +2786,7 @@ fn a_voice_channel_is_joined_muted_and_left() {
     assert!(run.shows("tile-clip-1300000000015000101") && run.shows("Disconnect"));
     assert!(!run.shows("voice-invite-cta-row"));
 
-    run.tap("call.mute");
+    run.tap("panel-mute");
     assert_eq!(seat(&run).expect("a seat")["self_mute"], true);
     assert!(run.shows("Unmute"));
     run.tap("call.deafen");
@@ -2803,7 +2799,7 @@ fn a_voice_channel_is_joined_muted_and_left() {
     assert_eq!(run.frame().route, "voice");
     assert!(!run.shows("voice.pip.expand"));
 
-    run.tap("call.leave");
+    run.tap("panel-leave");
     assert!(seat(&run).is_none());
     assert_eq!(run.frame().route, "home");
     assert!(!run.shows("voice.pip.expand"));
@@ -2924,7 +2920,7 @@ fn a_friend_is_called_from_a_direct_message() {
     assert_eq!(ringing(&run), Some(json!(false)));
     assert!(!run.shows("Juniper, ringing") && run.shows("Juniper"));
 
-    run.tap("call.leave");
+    run.tap("panel-leave");
     pass(&mut run, 500);
     assert_eq!(run.frame().route, "dm");
     assert!(run.simulator.server().voices.is_empty());
@@ -3700,8 +3696,9 @@ fn an_event_is_made_joined_and_canceled_on_the_phone() {
         run.tick();
     }
 
+    assert!(run.shows("What's your event about?") && !run.shows("Where is your event?"));
     run.tap("event-start-1440");
-    run.tap("guild-event-where-next");
+    run.tap("guild-event-details-next");
     assert_eq!(run.frame().route, "events");
     assert!(run.shows("Game night"));
     assert!(run.shows("1 person interested"));
@@ -3709,6 +3706,31 @@ fn an_event_is_made_joined_and_canceled_on_the_phone() {
     assert!(run.shows("0 people interested"));
     choose_for(&mut run, "listed-", "delete");
     assert!(run.shows("There are no upcoming events."));
+}
+
+#[test]
+fn an_addon_presses_what_a_finger_can() {
+    let mut run = start(None, "moderator");
+    let press = |run: &mut Run, identifier: &str| {
+        let answer = run
+            .simulator
+            .phone()
+            .dev(&json!({ "route": "/press", "method": "POST", "body": json!({ "identifier": identifier }).to_string() }));
+        assert_eq!(answer["body"]["pressed"], true, "{identifier}");
+        run.tick();
+    };
+
+    run.simulator.back();
+    run.tick();
+    press(&mut run, &format!("navigation.channel:{LOUNGE_VOICE}"));
+    assert_eq!(run.frame().route, "voice");
+
+    run.simulator.visit("events");
+    run.tick();
+    pressed_by(&mut run, "accessibilityLabel", "Create Event");
+    run.tap("Voice Channel");
+    press(&mut run, "guild-event-where-next");
+    assert!(run.shows("What's your event about?"));
 }
 
 #[test]

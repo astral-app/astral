@@ -645,7 +645,10 @@ fn a_voice_message_shows_its_wave_and_how_far_it_played() {
         "voice": { "url": "https://cdn/voice.ogg", "seconds": 65.0, "levels": [0, 255, 128] } }]));
     let tree = drawn(CHAT_CUT, &held, &view());
     assert_eq!(find(&tree, "text", "1:05").len(), 1);
-    assert_eq!(find(&tree, "accessibilityLabel", "Play").len(), 1);
+    assert_eq!(
+        find(&tree, "accessibilityId", "voice-message-play").len(),
+        1
+    );
 
     let mut listening = view();
     listening.playing = Some(
@@ -656,6 +659,6 @@ fn a_voice_message_shows_its_wave_and_how_far_it_played() {
     );
     let tree = drawn(CHAT_CUT, &held, &listening);
     assert_eq!(find(&tree, "text", "0:13").len(), 1);
-    assert_eq!(find(&tree, "text", "2x").len(), 1);
+    assert_eq!(find(&tree, "text", "2X").len(), 1);
     assert_eq!(find(&tree, "accessibilityLabel", "Pause").len(), 1);
 }

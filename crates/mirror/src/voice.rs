@@ -1,11 +1,14 @@
 use crate::ink;
 use crate::message::{MEDIA_WIDTH, picture};
 use crate::node::{Node, node};
-use crate::snapshot::{Message, Playing, Voice};
+use crate::snapshot::{Message, Voice};
 use crate::text::{Writing, label};
 
-pub const PLAY: &str = "message.voice.play:";
-pub const SPEED: &str = "message.voice.speed:";
+/// Discord names every voice message's buttons alike, so the message they belong to stands in their key.
+pub const PLAY: &str = "voice-message-play";
+pub const SPEED: &str = "voice-speed";
+pub const VOICE_KEY: &str = "voice:";
+const USUAL_SPEED: f64 = 1.0;
 const BUTTON: f64 = 32.0;
 const PLAY_ICON: f64 = 18.0;
 const BAR: f64 = 2.0;
@@ -74,9 +77,7 @@ fn clock(seconds: f64) -> String {
     format!("{}:{:02}", whole / 60, whole % 60)
 }
 
-fn speed(message: &str, playing: &Playing) -> Node {
-    let shown = format!("{}x", playing.speed);
-
+fn speed(times: f64) -> Node {
     node("view")
         .set("direction", "row")
         .set("align", "center")
@@ -86,17 +87,20 @@ fn speed(message: &str, playing: &Playing) -> Node {
         .set("radius", ROUND)
         .set("background", ink::SELECTED)
         .set("role", "button")
-        .set("accessibilityLabel", format!("Playback speed, {shown}"))
-        .set("accessibilityId", format!("{SPEED}{message}"))
+        .set(
+            "accessibilityLabel",
+            format!("Change playback speed. Current speed is {times}x"),
+        )
+        .set("accessibilityId", SPEED)
         .on(&["press"])
-        .with(label(shown, 12.0, 600, 16.0, ink::NORMAL))
+        .with(label(format!("{times}X"), 12.0, 600, 16.0, ink::NORMAL))
 }
 
 fn play_button(message: &str, is_on: bool) -> Node {
     let (icon, name) = if is_on {
         ("res://ic_mana_pause", "Pause")
     } else {
-        ("res://ic_mana_play", "Play")
+        ("res://ic_mana_play", "Voice Message")
     };
 
     node("view")
@@ -109,7 +113,8 @@ fn play_button(message: &str, is_on: bool) -> Node {
         .set("background", ink::BLURPLE)
         .set("role", "button")
         .set("accessibilityLabel", name)
-        .set("accessibilityId", format!("{PLAY}{message}"))
+        .set("accessibilityId", PLAY)
+        .set("key", format!("{VOICE_KEY}{message}"))
         .on(&["press"])
         .with(picture(icon, PLAY_ICON, PLAY_ICON, 0.0).set("tint", ink::WHITE))
 }
@@ -152,6 +157,6 @@ pub fn bubble(message: &Message, writing: &Writing) -> Option<Node> {
             ))
             .with(wave(voice, share).set("margin", [4.0, 0.0, 0.0, 0.0]))
             .with(label(clock(shown), 14.0, 500, 18.0, ink::NORMAL))
-            .maybe(playing.map(|playing| speed(&message.id, playing))),
+            .with(speed(playing.map_or(USUAL_SPEED, |playing| playing.speed))),
     )
 }

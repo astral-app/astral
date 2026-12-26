@@ -1,4 +1,20 @@
+use std::sync::OnceLock;
+
 use serde_json::{Value, json};
+
+/// Answers a request in place of the internet, or leaves it alone.
+pub type StandIn = fn(&Value) -> Option<Value>;
+
+static STAND_IN: OnceLock<StandIn> = OnceLock::new();
+
+/// Lets a simulated phone answer for servers it made up itself.
+pub fn stand_in_with(answer: StandIn) {
+    let _ = STAND_IN.set(answer);
+}
+
+pub(crate) fn stand_in(options: &Value) -> Option<Value> {
+    STAND_IN.get().and_then(|answer| answer(options))
+}
 
 pub const MAX_RESPONSE_BYTES: u64 = 1 << 20;
 pub const DEFAULT_TIMEOUT_MS: u64 = 15_000;

@@ -1,0 +1,18 @@
+name = "A message with buttons shows them"
+
+[[steps]]
+push = "packages/e2e/plugins/poster"
+
+[[steps]]
+open = "test-channel"
+
+[[steps]]
+wait = "id:composer"
+
+[[steps]]
+eval = "return type(show_buttons())"
+plugin = "astral.e2e-poster"
+expect = "string"
+
+[[steps]]
+wait = "text:e2e yes"

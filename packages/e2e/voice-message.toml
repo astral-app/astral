@@ -1,0 +1,33 @@
+name = "A voice message arrives with its player"
+
+[[steps]]
+push = "packages/e2e/plugins/poster"
+
+[[steps]]
+open = "test-channel"
+
+[[steps]]
+wait = "id:composer"
+
+[[steps]]
+eval = "post_voice() return 'asked'"
+plugin = "astral.e2e-poster"
+expect = "asked"
+
+[[steps]]
+eval = "return sent"
+plugin = "astral.e2e-poster"
+expect = "sent"
+
+[[steps]]
+wait = "id:voice-message-play"
+
+[[steps]]
+eval = "take_back() return 'asked'"
+plugin = "astral.e2e-poster"
+expect = "asked"
+
+[[steps]]
+eval = "return sent"
+plugin = "astral.e2e-poster"
+expect = "taken back"
