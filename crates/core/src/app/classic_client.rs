@@ -1,7 +1,6 @@
+use crate::support::question::Question;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-
-use serde_json::json;
 
 use crate::lua::host::platform_call::Call;
 use crate::support::translations::tr;
@@ -17,15 +16,14 @@ pub fn refused() {
     }
 
     crate::support::executor::after(SETTLE, || {
-        let spec = json!({
-            "title": tr("ASTRAL_CLASSIC_CLIENT_TITLE"),
-            "message": tr("ASTRAL_CLASSIC_CLIENT_MESSAGE"),
-            "image": "",
-            "confirm": tr("ASTRAL_CLASSIC_CLIENT_RELEASES"),
-            "cancel": tr("ASTRAL_CLASSIC_CLIENT_CLOSE"),
-            "destructive": false,
-        });
-        super::questions::ask_to(&spec, open_releases);
+        let question = Question {
+            title: tr("ASTRAL_CLASSIC_CLIENT_TITLE").into(),
+            message: tr("ASTRAL_CLASSIC_CLIENT_MESSAGE").into(),
+            confirm: tr("ASTRAL_CLASSIC_CLIENT_RELEASES").into(),
+            cancel: tr("ASTRAL_CLASSIC_CLIENT_CLOSE").into(),
+            ..Question::default()
+        };
+        super::questions::ask_to(&question, open_releases);
     });
 }
 

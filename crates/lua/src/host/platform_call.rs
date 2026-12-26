@@ -1,3 +1,4 @@
+use crate::support::question::{DateQuestion, Question};
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -349,11 +350,11 @@ pub enum Call<'a> {
     },
     Confirm {
         request: u64,
-        spec: &'a Value,
+        question: &'a Question,
     },
     PickDate {
         request: u64,
-        spec: &'a Value,
+        question: &'a DateQuestion,
     },
     EditMedia {
         request: u64,
@@ -656,9 +657,8 @@ impl Call<'_> {
             Self::CloseSheet { sheet } => json!([sheet]),
             Self::ShowToast { toast, spec } => json!([toast, spec]),
             Self::CloseToast { toast } => json!([toast]),
-            Self::Confirm { request, spec } | Self::PickDate { request, spec } => {
-                json!([request, spec])
-            }
+            Self::Confirm { request, question } => json!([request, question.to_value()]),
+            Self::PickDate { request, question } => json!([request, question.to_value()]),
             Self::EditMedia { request, url } => json!([request, url]),
             Self::PickFile {
                 request,

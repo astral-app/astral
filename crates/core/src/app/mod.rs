@@ -82,6 +82,7 @@ pub mod web_auth;
 mod wire_runtime;
 pub mod zone_coordinates;
 
+use crate::support::question::Question;
 use core::ffi::c_char;
 use std::ffi::CString;
 use std::sync::atomic::Ordering;
@@ -1803,16 +1804,15 @@ pub fn open_plugin_sheet(sheet: u64, spec: &serde_json::Value) -> bool {
     phoenix_sheets::open(sheet, spec, events)
 }
 
-pub fn confirm(request: u64, spec: &str) -> bool {
-    let parsed: serde_json::Value = serde_json::from_str(spec).unwrap_or_default();
+pub fn confirm(request: u64, question: &Question) -> bool {
     let answered: std::sync::Arc<dyn Fn(u64, bool) + Send + Sync> =
         std::sync::Arc::new(|request, accepted| {
             crate::support::executor::spawn(move || complete_confirm(request, accepted));
         });
 
-    if phoenix_sheets::confirm(request, &parsed, answered) {
+    if phoenix_sheets::confirm(request, question, answered) {
         return true;
     }
 
-    host::request(host::Request::Confirm { request, spec }).flag()
+    host::request(host::Request::Confirm { request, question }).flag()
 }

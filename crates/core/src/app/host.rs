@@ -1,6 +1,7 @@
+use crate::support::question::{DateQuestion, Question};
 use std::sync::{Arc, RwLock};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::notices::{Dismissal, Notice};
 
@@ -72,15 +73,15 @@ pub enum Request<'a> {
     },
     Confirm {
         request: u64,
-        spec: &'a str,
+        question: &'a Question,
     },
     OpenSheet {
         sheet: u64,
-        spec: &'a str,
+        spec: &'a Map<String, Value>,
     },
     UpdateSheet {
         sheet: u64,
-        spec: &'a str,
+        spec: &'a Map<String, Value>,
     },
     CloseSheet {
         sheet: u64,
@@ -212,7 +213,7 @@ pub enum Request<'a> {
     },
     PickDate {
         request: u64,
-        spec: &'a str,
+        question: &'a DateQuestion,
     },
     EditMedia {
         request: u64,

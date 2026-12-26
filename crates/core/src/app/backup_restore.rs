@@ -1,6 +1,5 @@
+use crate::support::question::{Detail, Question};
 use std::time::Duration;
-
-use serde_json::json;
 
 use super::host;
 use crate::plugins::backup::{Wanted, resolve};
@@ -11,25 +10,27 @@ use crate::support::translations::{tr, tr_with};
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(60);
 const LISTED_ADDONS: usize = 5;
 
-fn source_details(source: &Repository) -> [serde_json::Value; 2] {
+fn source_details(source: &Repository) -> [Detail; 2] {
     [
-        json!({"icon": "res://ic_mana_link", "text": format!("{}: {}", source.name, source.url)}),
-        json!({"icon": "res://ic_mana_key", "text": repositories::key_label(&source.key)}),
+        Detail::new(
+            "res://ic_mana_link",
+            format!("{}: {}", source.name, source.url),
+        ),
+        Detail::new("res://ic_mana_key", repositories::key_label(&source.key)),
     ]
 }
 
 fn ask(sources: Vec<Repository>, unlisted: Vec<Wanted>) {
-    let details: Vec<serde_json::Value> = sources.iter().flat_map(source_details).collect();
-    let spec = json!({
-        "title": tr("ASTRAL_BACKUP_SOURCES_TITLE"),
-        "message": tr("ASTRAL_BACKUP_SOURCES_MESSAGE"),
-        "details": details,
-        "image": "",
-        "confirm": tr("ASTRAL_BACKUP_SOURCES_TRUST"),
-        "cancel": tr("ASTRAL_BACKUP_SOURCES_SKIP"),
-        "destructive": false,
-    });
-    super::questions::ask(&spec, move |accepted| {
+    let details: Vec<Detail> = sources.iter().flat_map(source_details).collect();
+    let question = Question {
+        title: tr("ASTRAL_BACKUP_SOURCES_TITLE").into(),
+        message: tr("ASTRAL_BACKUP_SOURCES_MESSAGE").into(),
+        details,
+        confirm: tr("ASTRAL_BACKUP_SOURCES_TRUST").into(),
+        cancel: tr("ASTRAL_BACKUP_SOURCES_SKIP").into(),
+        ..Question::default()
+    };
+    super::questions::ask(&question, move |accepted| {
         if accepted {
             trust(&sources);
 

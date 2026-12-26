@@ -1,4 +1,5 @@
-use serde_json::{Value, json};
+use crate::support::question::{Detail, Question};
+use serde_json::Value;
 
 use super::state::app;
 use super::{host, own_themes};
@@ -14,40 +15,39 @@ pub fn open_link(url: &str) {
 }
 
 pub fn ask_to_add(theme: Value) {
-    let details: Vec<Value> = own_themes::addresses(&theme)
+    let details: Vec<Detail> = own_themes::addresses(&theme)
         .into_iter()
         .map(|address| {
-            json!({
-                "icon": "res://ic_mana_image",
-                "text": tr_with("ASTRAL_THEME_LINK_LOADS", &[("url", address)]),
-            })
+            Detail::new(
+                "res://ic_mana_image",
+                tr_with("ASTRAL_THEME_LINK_LOADS", &[("url", address)]),
+            )
         })
         .collect();
     let name = own_themes::text(&theme, "name").to_owned();
-    let spec = json!({
-        "title": tr_with("ASTRAL_THEME_LINK_TITLE", &[("name", name)]),
-        "message": tr("ASTRAL_THEME_LINK_MESSAGE"),
-        "icon": "res://ic_mana_paint_palette",
-        "details": details,
-        "image": "",
-        "confirm": tr("ASTRAL_THEME_LINK_ADD"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
-    super::questions::ask_to(&spec, move || add(theme));
+    let question = Question {
+        title: tr_with("ASTRAL_THEME_LINK_TITLE", &[("name", name)]),
+        message: tr("ASTRAL_THEME_LINK_MESSAGE").into(),
+        icon: "res://ic_mana_paint_palette".into(),
+        details,
+        confirm: tr("ASTRAL_THEME_LINK_ADD").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
+    super::questions::ask_to(&question, move || add(theme));
 }
 
 pub fn ask_to_delete(identifier: &str, name: &str) {
-    let spec = json!({
-        "title": tr_with("ASTRAL_THEME_DELETE_TITLE", &[("name", name.to_owned())]),
-        "message": tr("ASTRAL_THEME_DELETE_MESSAGE"),
-        "image": "",
-        "confirm": tr("ASTRAL_THEME_DELETE"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": true,
-    });
+    let question = Question {
+        title: tr_with("ASTRAL_THEME_DELETE_TITLE", &[("name", name.to_owned())]),
+        message: tr("ASTRAL_THEME_DELETE_MESSAGE").into(),
+        confirm: tr("ASTRAL_THEME_DELETE").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        destructive: true,
+        ..Question::default()
+    };
     let identifier = identifier.to_owned();
-    super::questions::ask_to(&spec, move || {
+    super::questions::ask_to(&question, move || {
         if let Some(current) = app() {
             own_themes::delete(current, &identifier);
         }

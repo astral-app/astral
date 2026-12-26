@@ -11,7 +11,7 @@ use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSData, NSDictionary, NSString, NSURL};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::runtime::bridging::json_object;
 use crate::runtime::shared::Shared;
@@ -171,17 +171,6 @@ fn dictionary_of(value: &Value) -> Option<Retained<NSDictionary>> {
     dictionary(&value.to_string())
 }
 
-fn spec_of(json: &str) -> Map<String, Value> {
-    serde_json::from_str::<Value>(json)
-        .ok()
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default()
-}
-
-fn field<'a>(spec: &'a Map<String, Value>, key: &str, fallback: &'a str) -> &'a str {
-    spec.get(key).and_then(Value::as_str).unwrap_or(fallback)
-}
-
 fn application() -> Retained<AnyObject> {
     unsafe { msg_send![class!(UIApplication), sharedApplication] }
 }
@@ -251,7 +240,7 @@ fn answer(request: &Request) -> Reply {
             crate::host::browser_auth::astral_cancel_plugin_web_auth(request);
             Reply::Done
         }
-        Request::Confirm { request, spec } => confirm(request, spec),
+        Request::Confirm { request, question } => confirm(request, question),
         Request::OpenSheet { sheet, spec } => open_sheet(sheet, spec),
         Request::UpdateSheet { sheet, spec } => update_sheet(sheet, spec),
         Request::CloseSheet { sheet } => {
@@ -407,7 +396,7 @@ fn answer(request: &Request) -> Reply {
             crate::phoenix::dynamic_cutout::astral_set_dynamic_cutout_enabled(Bool::new(visible));
             Reply::Flag(true)
         }
-        Request::PickDate { request, spec } => pick_date(request, spec),
+        Request::PickDate { request, question } => pick_date(request, question),
         Request::EditMedia { request, url } => edit_media(request, url),
         Request::AddToCalendar { entry } => calendar::add(&entry),
         Request::ShareText { text } => share_text(text),

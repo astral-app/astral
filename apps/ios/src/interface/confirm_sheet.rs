@@ -1,5 +1,6 @@
 use core::cell::RefCell;
 
+use astral_core::support::question::{Detail, Question};
 use block2::{DynBlock, RcBlock};
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
@@ -10,13 +11,11 @@ use objc2::{
 };
 
 use objc2_core_foundation::{CGFloat, CGSize};
-use objc2_foundation::{NSDictionary, NSString, NSURL};
+use objc2_foundation::{NSString, NSURL};
 use objc2_ui_kit::{UIEdgeInsets, UIResponder, UIViewController};
-use serde_json::Value;
 
 use crate::assets::image_assets::discord_icon;
 use crate::phoenix::image::top_controller;
-use crate::runtime::bridging::json_value;
 use crate::runtime::shared::{Sendable, Shared};
 
 use crate::runtime::ui::{
@@ -45,16 +44,9 @@ type Completion = RcBlock<dyn Fn(Bool)>;
 
 #[derive(Default)]
 struct SheetState {
-    spec: RefCell<Value>,
+    question: Question,
     completion: RefCell<Option<Completion>>,
     stack: RefCell<Option<Retained<AnyObject>>>,
-}
-
-fn spec_text(spec: &Value, key: &str) -> String {
-    spec.get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned()
 }
 
 fn asset_image(uri: &str) -> Option<Retained<AnyObject>> {
@@ -129,7 +121,7 @@ fn icon_tile(uri: &str) -> Retained<AnyObject> {
     tile
 }
 
-fn details_card(details: &[Value]) -> Retained<AnyObject> {
+fn details_card(details: &[Detail]) -> Retained<AnyObject> {
     let rows = stack(&[]);
     let _: () = unsafe { msg_send![&*rows, setAxis: VERTICAL_AXIS] };
     let _: () = unsafe { msg_send![&*rows, setSpacing: ROW_SPACING] };
@@ -150,23 +142,11 @@ fn details_card(details: &[Value]) -> Retained<AnyObject> {
     rounded(&rows, CARD_RADIUS);
 
     for detail in details {
-        let Some(text) = detail.get("text").and_then(Value::as_str) else {
-            continue;
-        };
-
-        let icon = image_view(
-            asset_image(
-                detail
-                    .get("icon")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default(),
-            )
-            .as_deref(),
-        );
+        let icon = image_view(asset_image(&detail.icon).as_deref());
         let _: () = unsafe { msg_send![&*icon, setTintColor: &*color(sel!(secondaryLabelColor))] };
         size_to(&icon, CGSize::new(DETAIL_ICON, DETAIL_ICON));
         let line = label(
-            text,
+            &detail.text,
             &discord_font(15.0, unsafe { UIFontWeightMedium }),
             &color(sel!(labelColor)),
         );
@@ -212,9 +192,13 @@ define_class!(
 );
 
 impl ConfirmSheet {
-    fn create(spec: Value, completion: Completion, marker: MainThreadMarker) -> Retained<Self> {
+    fn create(
+        question: Question,
+        completion: Completion,
+        marker: MainThreadMarker,
+    ) -> Retained<Self> {
         let sheet = Self::alloc(marker).set_ivars(SheetState {
-            spec: RefCell::new(spec),
+            question,
             completion: RefCell::new(Some(completion)),
             stack: RefCell::new(None),
         });
@@ -253,15 +237,7 @@ impl ConfirmSheet {
         let _: () = unsafe { msg_send![&*configuration, setCornerStyle: CAPSULE] };
 
         if filled {
-            let destructive = self
-                .ivars()
-                .spec
-                .borrow()
-                .get("destructive")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-
-            let background = if destructive {
+            let background = if self.ivars().question.destructive {
                 color(sel!(systemRedColor))
             } else {
                 rgb(0x58, 0x65, 0xF2)
@@ -293,7 +269,7 @@ impl ConfirmSheet {
     }
 
     fn build(&self) {
-        let spec = self.ivars().spec.borrow().clone();
+        let question = &self.ivars().question;
         let view: Retained<AnyObject> = unsafe { msg_send![self, view] };
 
         let _: () =
@@ -309,29 +285,23 @@ impl ConfirmSheet {
             let _: () = unsafe { msg_send![&*content, addArrangedSubview: child] };
         };
 
-        let image = spec_text(&spec, "image");
-
-        if !image.is_empty() {
-            add(&image_loading(&image));
+        if !question.image.is_empty() {
+            add(&image_loading(&question.image));
         }
 
-        let icon = spec_text(&spec, "icon");
-
-        if !icon.is_empty() {
-            add(&icon_tile(&icon));
+        if !question.icon.is_empty() {
+            add(&icon_tile(&question.icon));
         }
 
         let title = label(
-            &spec_text(&spec, "title"),
+            &question.title,
             &discord_font(20.0, unsafe { UIFontWeightBold }),
             &color(sel!(labelColor)),
         );
         add(&title);
-        let subtitle = spec_text(&spec, "subtitle");
-
-        if !subtitle.is_empty() {
+        if !question.subtitle.is_empty() {
             add(&label(
-                &subtitle,
+                &question.subtitle,
                 &discord_font(13.0, unsafe { UIFontWeightMedium }),
                 &color(sel!(secondaryLabelColor)),
             ));
@@ -341,30 +311,23 @@ impl ConfirmSheet {
             };
         }
 
-        let message = spec_text(&spec, "message");
-
-        if !message.is_empty() {
+        if !question.message.is_empty() {
             add(&label(
-                &message,
+                &question.message,
                 &discord_font(15.0, unsafe { UIFontWeightRegular }),
                 &color(sel!(secondaryLabelColor)),
             ));
         }
 
-        let details = spec
-            .get("details")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let card = (!details.is_empty()).then(|| details_card(&details));
+        let card = (!question.details.is_empty()).then(|| details_card(&question.details));
 
         if let Some(card) = &card {
             add(card);
         }
 
         let buttons = stack(&[
-            self.button(&spec_text(&spec, "cancel"), false, sel!(cancelPressed)),
-            self.button(&spec_text(&spec, "confirm"), true, sel!(confirmPressed)),
+            self.button(&question.cancel, false, sel!(cancelPressed)),
+            self.button(&question.confirm, true, sel!(confirmPressed)),
         ]);
         let _: () = unsafe { msg_send![&*buttons, setSpacing: ROW_SPACING] };
         let _: () = unsafe { msg_send![&*buttons, setDistribution: FILL_EQUALLY] };
@@ -423,7 +386,7 @@ impl ConfirmSheet {
     }
 }
 
-fn present(spec: Value, completion: Completion) {
+fn present(question: Question, completion: Completion) {
     let Some(marker) = MainThreadMarker::new() else {
         return;
     };
@@ -433,7 +396,7 @@ fn present(spec: Value, completion: Completion) {
         return;
     };
 
-    let sheet = ConfirmSheet::create(spec, completion, marker);
+    let sheet = ConfirmSheet::create(question, completion, marker);
     let _: () = unsafe { msg_send![&*sheet, setModalPresentationStyle: PAGE_SHEET] };
     let top_view: Retained<AnyObject> = unsafe { msg_send![&*top, view] };
     let bounds: objc2_core_foundation::CGRect = unsafe { msg_send![&*top_view, bounds] };
@@ -461,10 +424,7 @@ fn present(spec: Value, completion: Completion) {
     };
 }
 
-pub fn astral_show_confirm(spec: &NSDictionary, completion: &DynBlock<dyn Fn(Bool)>) -> Bool {
-    let spec = json_value(spec);
+pub fn show(question: Question, completion: &DynBlock<dyn Fn(Bool)>) {
     let completion = Sendable(completion.copy());
-    DispatchQueue::main().exec_async(move || present(spec, completion.into_inner()));
-
-    Bool::YES
+    DispatchQueue::main().exec_async(move || present(question, completion.into_inner()));
 }

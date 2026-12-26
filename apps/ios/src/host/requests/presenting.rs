@@ -1,15 +1,16 @@
 use astral_core::app;
 use astral_core::app::host::Reply;
+use astral_core::support::question::Question;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSArray, NSString, NSURL};
-use serde_json::{Value, json};
+use serde_json::{Map, Value};
 
 use super::main_thread::{background, main_async};
 use super::press::scene_windows;
-use super::{FILE_SCHEME, dictionary, dictionary_of, field, ns, optional_text, spec_of, url};
+use super::{FILE_SCHEME, ns, optional_text, url};
 
 pub(super) fn top_controller() -> Option<Retained<AnyObject>> {
     crate::phoenix::image::top_controller()
@@ -69,46 +70,25 @@ pub(super) fn web_auth(request: u64, address: &str, callback: &str) -> Reply {
     ))
 }
 
-pub(super) fn confirm(request: u64, spec: &str) -> Reply {
-    let spec = spec_of(spec);
-    let options = json!({
-        "title": field(&spec, "title", ""),
-        "message": field(&spec, "message", ""),
-        "image": field(&spec, "image", ""),
-        "icon": field(&spec, "icon", ""),
-        "subtitle": field(&spec, "subtitle", ""),
-        "details": spec.get("details").filter(|details| details.is_array()).cloned().unwrap_or_else(|| json!([])),
-        "confirm": field(&spec, "confirm", "OK"),
-        "cancel": field(&spec, "cancel", "Cancel"),
-        "destructive": spec.get("destructive").and_then(Value::as_bool).unwrap_or(false),
-    });
-
-    let Some(options) = dictionary_of(&options) else {
-        return Reply::Flag(false);
-    };
-
+pub(super) fn confirm(request: u64, question: &Question) -> Reply {
     let completion = RcBlock::new(move |accepted: Bool| {
         let accepted = accepted.as_bool();
         background(move || app::complete_confirm(request, accepted));
     });
 
-    Reply::Flag(
-        crate::interface::confirm_sheet::astral_show_confirm(&options, &completion).as_bool(),
-    )
+    crate::interface::confirm_sheet::show(question.clone(), &completion);
+
+    Reply::Flag(true)
 }
 
-pub(super) fn open_sheet(sheet: u64, spec: &str) -> Reply {
-    let Some(spec) = dictionary(spec) else {
-        return Reply::Flag(false);
-    };
+pub(super) fn open_sheet(sheet: u64, spec: &Map<String, Value>) -> Reply {
+    crate::interface::plugin_sheet::show(sheet, Value::Object(spec.clone()));
 
-    Reply::Flag(crate::interface::plugin_sheet::astral_open_sheet(sheet, &spec).as_bool())
+    Reply::Flag(true)
 }
 
-pub(super) fn update_sheet(sheet: u64, spec: &str) -> Reply {
-    if let Some(spec) = dictionary(spec) {
-        crate::interface::plugin_sheet::astral_update_sheet(sheet, &spec);
-    }
+pub(super) fn update_sheet(sheet: u64, spec: &Map<String, Value>) -> Reply {
+    crate::interface::plugin_sheet::update(sheet, Value::Object(spec.clone()));
 
     Reply::Done
 }

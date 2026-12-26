@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use astral_core::app::{complete_confirm, host, questions};
-use serde_json::json;
+use astral_core::support::question::Question;
 
 use crate::support::AskingBridge;
 
@@ -13,7 +13,11 @@ fn every_question_hears_only_its_own_answer() {
 
     for title in ["Install", "Delete", "Unknown"] {
         let heard = heard.clone();
-        questions::ask(&json!({ "title": title }), move |accepted| {
+        let question = Question {
+            title: title.to_owned(),
+            ..Question::default()
+        };
+        questions::ask(&question, move |accepted| {
             heard.lock().expect("heard").push((title, accepted));
         });
     }

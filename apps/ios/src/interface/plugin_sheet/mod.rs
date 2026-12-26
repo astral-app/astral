@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::runtime::core_graphics::CGImage;
 use crate::runtime::shared::Sendable;
 
-pub use presentation::{astral_close_sheet, astral_open_sheet, astral_update_sheet};
+pub use presentation::{astral_close_sheet, show, update};
 
 mod actions;
 mod blocks;

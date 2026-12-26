@@ -13,7 +13,6 @@ use astral_core::app;
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
-use serde_json::Value;
 
 use self::palette::{Palette, TRANSPARENT};
 use self::spec::Item;
@@ -89,13 +88,6 @@ fn closed(sheet: u64) {
 fn finish(sheet: u64) {
     if take(sheet).is_some() {
         closed(sheet);
-    }
-}
-
-fn parse(spec: &str) -> Option<Item> {
-    match serde_json::from_str(spec).ok()? {
-        Value::Object(object) => Some(object),
-        _ => None,
     }
 }
 
@@ -526,15 +518,15 @@ fn render(env: &mut Env, sheet: u64, held: &Sheet, spec: &Item) -> Result<()> {
     }
 }
 
-fn open_on_main(env: &mut Env, sheet: u64, spec: Option<Item>) -> Result<()> {
+fn open_on_main(env: &mut Env, sheet: u64, spec: &Item) -> Result<()> {
     let activity = activities::usable_main(env)?;
 
-    let (Some(spec), Some(activity)) = (spec, activity) else {
+    let Some(activity) = activity else {
         closed(sheet);
         return Ok(());
     };
 
-    if let Err(error) = show(env, sheet, &activity, &spec) {
+    if let Err(error) = show(env, sheet, &activity, spec) {
         let described = java::describe_failure(env, &error);
         log(&format!(
             "Failed to open the plugin sheet {sheet}: {described}"
@@ -556,16 +548,14 @@ fn open_on_main(env: &mut Env, sheet: u64, spec: Option<Item>) -> Result<()> {
     Ok(())
 }
 
-pub fn open(env: &mut Env, sheet: u64, spec: &str) -> Result<()> {
-    let spec = parse(spec);
+pub fn open(env: &mut Env, sheet: u64, spec: &Item) -> Result<()> {
+    let spec = spec.clone();
 
-    java::on_main(env, move |env| open_on_main(env, sheet, spec))
+    java::on_main(env, move |env| open_on_main(env, sheet, &spec))
 }
 
-pub fn update(env: &mut Env, sheet: u64, spec: &str) -> Result<()> {
-    let Some(spec) = parse(spec) else {
-        return Ok(());
-    };
+pub fn update(env: &mut Env, sheet: u64, spec: &Item) -> Result<()> {
+    let spec = spec.clone();
 
     java::on_main(env, move |env| {
         let Some(held) = find(sheet) else {

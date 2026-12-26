@@ -1,3 +1,4 @@
+use crate::support::question::{Detail, Question};
 use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
@@ -165,22 +166,24 @@ pub fn code_from(location: &str, state: &str) -> Option<String> {
 }
 
 pub fn sign_in() {
-    let spec = json!({
-        "title": tr("ASTRAL_CLOUD_SIGN_IN_TITLE"),
-        "message": tr("ASTRAL_CLOUD_SIGN_IN_MESSAGE"),
-        "icon": "CloudIcon",
-        "subtitle": "api.astral.llc",
-        "details": [
-            {"icon": "UserIcon", "text": tr("ASTRAL_CLOUD_SIGN_IN_IDENTITY")},
-            {"icon": "LinkIcon", "text": tr("ASTRAL_CLOUD_SIGN_IN_STORED")},
-            {"icon": "res://ic_mana_mobile_phone", "text": tr("ASTRAL_CLOUD_SIGN_IN_DEVICE")},
+    let question = Question {
+        title: tr("ASTRAL_CLOUD_SIGN_IN_TITLE").into(),
+        message: tr("ASTRAL_CLOUD_SIGN_IN_MESSAGE").into(),
+        icon: "CloudIcon".into(),
+        subtitle: "api.astral.llc".into(),
+        details: vec![
+            Detail::new("UserIcon", tr("ASTRAL_CLOUD_SIGN_IN_IDENTITY")),
+            Detail::new("LinkIcon", tr("ASTRAL_CLOUD_SIGN_IN_STORED")),
+            Detail::new(
+                "res://ic_mana_mobile_phone",
+                tr("ASTRAL_CLOUD_SIGN_IN_DEVICE"),
+            ),
         ],
-        "image": "",
-        "confirm": tr("ASTRAL_CLOUD_SIGN_IN"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
-    crate::app::questions::ask_to(&spec, || {
+        confirm: tr("ASTRAL_CLOUD_SIGN_IN").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
+    crate::app::questions::ask_to(&question, || {
         crate::support::executor::spawn(request_authorization);
     });
 }

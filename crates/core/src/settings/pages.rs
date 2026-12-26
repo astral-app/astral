@@ -1,4 +1,5 @@
 use crate::plugins::capability::Capability;
+use crate::support::question::{Detail, Question};
 use core::ffi::c_char;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -2307,16 +2308,16 @@ fn ask_to_uninstall(pack: &str, identifier: &str) {
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| identifier.to_owned());
 
-    let spec = json!({
-        "title": tr_with("ASTRAL_UNINSTALL_TITLE", &[("name", name)]),
-        "message": tr("ASTRAL_UNINSTALL_LOOK_MESSAGE"),
-        "image": "",
-        "confirm": tr("ASTRAL_UNINSTALL"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": true,
-    });
+    let question = Question {
+        title: tr_with("ASTRAL_UNINSTALL_TITLE", &[("name", name)]),
+        message: tr("ASTRAL_UNINSTALL_LOOK_MESSAGE").into(),
+        confirm: tr("ASTRAL_UNINSTALL").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        destructive: true,
+        ..Question::default()
+    };
     let (folder, identifier) = (format!("{}s", kind.market), identifier.to_owned());
-    crate::app::questions::ask_to(&spec, move || {
+    crate::app::questions::ask_to(&question, move || {
         host("uninstallAddon", &json!([folder, identifier]));
     });
 }
@@ -3311,16 +3312,19 @@ fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
         })
         .collect();
     let count = held.len().to_string();
-    let spec = json!({
-        "title": tr_with("ASTRAL_UPDATES_PERMISSIONS_TITLE", &[("count", count)]),
-        "message": format!("{}\n\n{}", tr("ASTRAL_UPDATES_PERMISSIONS_MESSAGE"), listed.join("\n")),
-        "image": "",
-        "confirm": tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
+    let question = Question {
+        title: tr_with("ASTRAL_UPDATES_PERMISSIONS_TITLE", &[("count", count)]),
+        message: format!(
+            "{}\n\n{}",
+            tr("ASTRAL_UPDATES_PERMISSIONS_MESSAGE"),
+            listed.join("\n")
+        ),
+        confirm: tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
     let changed = changed.clone();
-    crate::app::questions::ask_to(&spec, move || {
+    crate::app::questions::ask_to(&question, move || {
         for update in &held {
             host_with(
                 "installPackage",
@@ -3506,21 +3510,27 @@ fn ask_update_consent(
         .iter()
         .map(|permission| format!("• {}", permission_description(permission).0))
         .collect();
-    let spec = json!({
-        "title": tr_with("ASTRAL_UPDATE_PERMISSIONS_TITLE", &[("name", listing_texts::name(package))]),
-        "message": format!("{}\n\n{}", tr("ASTRAL_UPDATE_PERMISSIONS_MESSAGE"), listed.join("\n")),
-        "image": "",
-        "confirm": tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
-    ask_consent(key, changed, &spec, ended);
+    let question = Question {
+        title: tr_with(
+            "ASTRAL_UPDATE_PERMISSIONS_TITLE",
+            &[("name", listing_texts::name(package))],
+        ),
+        message: format!(
+            "{}\n\n{}",
+            tr("ASTRAL_UPDATE_PERMISSIONS_MESSAGE"),
+            listed.join("\n")
+        ),
+        confirm: tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
+    ask_consent(key, changed, &question, ended);
 }
 
 #[optimize(size)]
-fn ask_consent(key: &str, changed: &Changed, spec: &Value, ended: InstallEnded) {
+fn ask_consent(key: &str, changed: &Changed, question: &Question, ended: InstallEnded) {
     let (key, changed) = (key.to_owned(), changed.clone());
-    crate::app::questions::ask(spec, move |accepted| {
+    crate::app::questions::ask(question, move |accepted| {
         if accepted {
             install_package_key(&key, &changed, true, ended);
         } else {
@@ -3536,30 +3546,39 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: Instal
     let signer = crate::plugins::marketplace::package_signer(package).unwrap_or_default();
     let warning =
         crate::plugins::signers::takeover_warning(&name, &signed_name(package, kind), &signer);
-    let spec = json!({
-        "title": tr_with("ASTRAL_REPLACE_TITLE", &[("name", name)]),
-        "message": warning.unwrap_or_default(),
-        "details": [{"text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", crate::plugins::signers::label(&signer))])}],
-        "image": "",
-        "confirm": tr("ASTRAL_REPLACE"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": true,
-    });
-    ask_consent(key, changed, &spec, ended);
+    let question = Question {
+        title: tr_with("ASTRAL_REPLACE_TITLE", &[("name", name)]),
+        message: warning.unwrap_or_default(),
+        details: vec![Detail::new(
+            "",
+            tr_with(
+                "ASTRAL_LINK_SIGNED_BY",
+                &[("name", crate::plugins::signers::label(&signer))],
+            ),
+        )],
+        confirm: tr("ASTRAL_REPLACE").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        destructive: true,
+        ..Question::default()
+    };
+    ask_consent(key, changed, &question, ended);
 }
 
 #[optimize(size)]
 fn ask_to_clear_data(identifier: &str, plugin: &Value) {
-    let spec = json!({
-        "title": tr("ASTRAL_CLEAR_PLUGIN_DATA_TITLE"),
-        "message": tr_with("ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM", &[("plugin", listing_texts::name(plugin))]),
-        "image": "",
-        "confirm": tr("ASTRAL_CLEAR_PLUGIN_DATA_ACTION"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": true,
-    });
+    let question = Question {
+        title: tr("ASTRAL_CLEAR_PLUGIN_DATA_TITLE").into(),
+        message: tr_with(
+            "ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM",
+            &[("plugin", listing_texts::name(plugin))],
+        ),
+        confirm: tr("ASTRAL_CLEAR_PLUGIN_DATA_ACTION").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        destructive: true,
+        ..Question::default()
+    };
     let identifier = identifier.to_owned();
-    crate::app::questions::ask_to(&spec, move || clear_data(&identifier));
+    crate::app::questions::ask_to(&question, move || clear_data(&identifier));
 }
 
 #[optimize(size)]

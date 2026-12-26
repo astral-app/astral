@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use serde_json::Value;
+use crate::support::question::Question;
 
 const LAST: u64 = i64::MAX as u64;
 
@@ -16,18 +16,18 @@ fn open() -> MutexGuard<'static, BTreeMap<u64, Answer>> {
 }
 
 /// Shows a question under a number of its own, so only its own answer reaches `answer`.
-pub fn ask(spec: &Value, answer: impl FnOnce(bool) + Send + 'static) {
+pub fn ask(question: &Question, answer: impl FnOnce(bool) + Send + 'static) {
     let request = LAST - ASKED.fetch_add(1, Ordering::Relaxed);
     open().insert(request, Box::new(answer));
 
-    if !super::confirm(request, &spec.to_string()) {
+    if !super::confirm(request, question) {
         open().remove(&request);
     }
 }
 
 /// Shows a question that only a yes does something for.
-pub fn ask_to(spec: &Value, accepted: impl FnOnce() + Send + 'static) {
-    ask(spec, move |yes| {
+pub fn ask_to(question: &Question, accepted: impl FnOnce() + Send + 'static) {
+    ask(question, move |yes| {
         if yes {
             accepted();
         }

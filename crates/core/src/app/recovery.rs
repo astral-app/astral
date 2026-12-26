@@ -1,7 +1,6 @@
+use crate::support::question::Question;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-
-use serde_json::json;
 
 use super::state::app;
 use crate::lua::host as lua_host;
@@ -58,15 +57,14 @@ pub fn prompt_safe_start() {
 
 fn prompt(message: String) {
     crate::support::executor::after(SETTLE, move || {
-        let spec = json!({
-            "title": tr("ASTRAL_RECOVERY_TITLE"),
-            "message": message,
-            "image": "",
-            "confirm": tr("ASTRAL_RECOVERY_RESUME"),
-            "cancel": tr("ASTRAL_RECOVERY_KEEP_PAUSED"),
-            "destructive": false,
-        });
-        super::questions::ask_to(&spec, resume);
+        let question = Question {
+            title: tr("ASTRAL_RECOVERY_TITLE").into(),
+            message,
+            confirm: tr("ASTRAL_RECOVERY_RESUME").into(),
+            cancel: tr("ASTRAL_RECOVERY_KEEP_PAUSED").into(),
+            ..Question::default()
+        };
+        super::questions::ask_to(&question, resume);
     });
 }
 

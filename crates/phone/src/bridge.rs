@@ -1,3 +1,4 @@
+use astral_core::support::question::Question;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -6,7 +7,7 @@ use astral_core::app::host::{Bridge, Reply, Request};
 use astral_core::lua::host as lua_host;
 use astral_core::support::base64::encode_base64;
 use astral_core::support::executor;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::device::{App, Device};
 use crate::theme::{DARK, LIGHT};
@@ -31,7 +32,7 @@ pub struct QueuedPress {
 
 enum Early {
     Sheet(u64, Value),
-    Confirm(u64, String),
+    Confirm(u64, Question),
 }
 
 #[derive(Default)]
@@ -138,7 +139,7 @@ impl PhoneBridge {
         for waiting in early {
             let (name, opened) = match waiting {
                 Early::Sheet(sheet, spec) => ("sheet", app::open_plugin_sheet(sheet, &spec)),
-                Early::Confirm(request, spec) => ("confirm", app::confirm(request, &spec)),
+                Early::Confirm(request, question) => ("confirm", app::confirm(request, &question)),
             };
 
             if !opened {
@@ -162,23 +163,20 @@ impl PhoneBridge {
         Reply::Flag(true)
     }
 
-    fn open_sheet(&self, sheet: u64, spec: &str) -> Reply {
+    fn open_sheet(&self, sheet: u64, spec: &Map<String, Value>) -> Reply {
         if app::sheets_ready() {
             return self.unsupported("sheet");
         }
 
-        self.keep_early(Early::Sheet(
-            sheet,
-            serde_json::from_str(spec).unwrap_or_default(),
-        ))
+        self.keep_early(Early::Sheet(sheet, Value::Object(spec.clone())))
     }
 
-    fn update_sheet(&self, sheet: u64, spec: &str) -> Reply {
+    fn update_sheet(&self, sheet: u64, spec: &Map<String, Value>) -> Reply {
         for waiting in &mut self.state().early {
             if let Early::Sheet(id, kept) = waiting
                 && *id == sheet
             {
-                *kept = serde_json::from_str(spec).unwrap_or_default();
+                *kept = Value::Object(spec.clone());
             }
         }
 
@@ -457,10 +455,10 @@ impl PhoneBridge {
                 }));
                 Reply::Done
             }
-            Request::PickDate { request, spec } => self.performed(json!({
+            Request::PickDate { request, question } => self.performed(json!({
                 "kind": "pickDate",
                 "request": request,
-                "spec": serde_json::from_str::<Value>(spec).unwrap_or_default(),
+                "spec": question.to_value(),
             })),
             Request::EditMedia { request, url } => {
                 self.performed(json!({ "kind": "editMedia", "request": request, "url": url }))
@@ -583,8 +581,8 @@ impl PhoneBridge {
             Request::OpenSheet { sheet, spec } => self.open_sheet(sheet, spec),
             Request::UpdateSheet { sheet, spec } => self.update_sheet(sheet, spec),
             Request::CloseSheet { sheet } => self.close_sheet(sheet),
-            Request::Confirm { request, spec } if !app::sheets_ready() => {
-                self.keep_early(Early::Confirm(request, spec.to_owned()))
+            Request::Confirm { request, question } if !app::sheets_ready() => {
+                self.keep_early(Early::Confirm(request, question.clone()))
             }
             Request::Confirm { .. }
             | Request::PictureInPicture { .. }
