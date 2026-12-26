@@ -27,6 +27,7 @@ rules:
       - issue-triage.yml
       - nightly.yml
       - release.yml
+      - rust-tests-build.yml
       - servers.yml
       - toolchain-bump.yml
       - vscode.yml
