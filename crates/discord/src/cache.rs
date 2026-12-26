@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -12,7 +12,7 @@ use crate::guild_index::GuildIndex;
 
 const FRESHNESS: Duration = Duration::from_secs(30);
 const MISS_FRESHNESS: Duration = Duration::from_secs(2);
-const MISS_RETRIES: u8 = 30;
+const MISS_RETRIES: u8 = 8;
 const MISS_TRACKED: usize = 1024;
 
 #[cfg_attr(target_os = "wasi", allow(dead_code))]
@@ -33,6 +33,12 @@ struct State {
 }
 
 static RETRY_PENDING: AtomicBool = AtomicBool::new(false);
+
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
+const MOST_DOUBLINGS: u32 = 4;
+
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
+static RETRIES_IN_A_ROW: AtomicU32 = AtomicU32::new(0);
 
 #[cfg_attr(target_os = "wasi", allow(dead_code))]
 static RETRY_LOOP: OnceLock<std::thread::Thread> = OnceLock::new();
@@ -86,6 +92,21 @@ fn request_miss_retry() {
         .unpark();
 }
 
+fn intervals_to_wait(retries: u32) -> u32 {
+    1 << retries.min(MOST_DOUBLINGS)
+}
+
+/// Waits twice as long each time, as a retry draws the whole screen again. Something newly missing starts over.
+#[cfg(not(target_os = "wasi"))]
+fn wait_for_retry() {
+    let mut waited = 0;
+
+    while waited < intervals_to_wait(RETRIES_IN_A_ROW.load(Ordering::Acquire)) {
+        std::thread::sleep(MISS_RETRY_INTERVAL);
+        waited += 1;
+    }
+}
+
 #[cfg(not(target_os = "wasi"))]
 fn retry_misses_when_pending() {
     loop {
@@ -93,7 +114,8 @@ fn retry_misses_when_pending() {
             std::thread::park();
         }
 
-        std::thread::sleep(MISS_RETRY_INTERVAL);
+        wait_for_retry();
+        RETRIES_IN_A_ROW.fetch_add(1, Ordering::AcqRel);
 
         if RETRY_PENDING.swap(false, Ordering::AcqRel)
             && let Some(retry) = RETRY.get()
@@ -401,6 +423,10 @@ impl State {
 
         if *attempts >= MISS_RETRIES {
             return;
+        }
+
+        if *attempts == 0 {
+            RETRIES_IN_A_ROW.store(0, Ordering::Release);
         }
 
         *attempts += 1;
@@ -1860,4 +1886,18 @@ pub fn stored_scan(table: &str, prefix: &str, limit: usize, after: &str) -> Vec<
 
         rows
     })
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+
+    #[test]
+    fn a_lookup_that_keeps_missing_is_retried_ever_less_often() {
+        let waits: Vec<u32> = (0..u32::from(MISS_RETRIES))
+            .map(intervals_to_wait)
+            .collect();
+
+        assert_eq!(waits, [1, 2, 4, 8, 16, 16, 16, 16]);
+    }
 }

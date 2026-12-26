@@ -1495,18 +1495,26 @@ const FRESH_TAGS: std::time::Duration = std::time::Duration::from_secs(30);
 
 type TagRow = (u64, u64);
 
-type RememberedTags = (Vec<AstralTag>, std::time::Instant);
+/// The labels of a row, and when they were worked out. Without a time they are out of date, and stay on the screen
+/// until the new ones are known.
+type RememberedTags = (Vec<AstralTag>, Option<std::time::Instant>);
 
 static TAG_MEMORY: Mutex<RecentRows<TagRow, RememberedTags>> = Mutex::new(RecentRows::new());
 
-fn remember_tags(context: &AstralDecorationContext, tags: &[AstralTag]) {
+fn tag_memory() -> std::sync::MutexGuard<'static, RecentRows<TagRow, RememberedTags>> {
     TAG_MEMORY
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remember(
-            (context.message_id, context.user_id),
-            (tags.to_vec(), std::time::Instant::now()),
-        );
+}
+
+/// Whether the labels differ from the ones the row had.
+fn remember_tags(context: &AstralDecorationContext, tags: &[AstralTag]) -> bool {
+    let row = (context.message_id, context.user_id);
+    let mut memory = tag_memory();
+    let changed = memory.get(&row).is_none_or(|(known, _)| known != tags);
+    memory.remember(row, (tags.to_vec(), Some(std::time::Instant::now())));
+
+    changed
 }
 
 type BackgroundRow = (u64, u64, u64);
@@ -1545,11 +1553,14 @@ fn remember_background(
         );
 }
 
+/// Drops every label, also from the screen, as when an addon stops.
+pub fn drop_decorations() {
+    forget_decorations();
+    tag_memory().clear();
+}
+
 pub fn forget_decorations() {
-    TAG_MEMORY
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clear();
+    tag_memory().change(|_| true, |(_, stored)| *stored = None);
     BACKGROUND_MEMORY
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1566,10 +1577,10 @@ pub fn forget_decorations_in(scope: &Scope) {
         })
     };
 
-    TAG_MEMORY
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .forget(|(message, user)| covered(*message, *user));
+    tag_memory().change(
+        |(message, user)| covered(*message, *user),
+        |(_, stored)| *stored = None,
+    );
     BACKGROUND_MEMORY
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1581,12 +1592,10 @@ fn remembered_tags(
     tags: &mut [AstralTag],
     fresh: bool,
 ) -> Option<usize> {
-    let memory = TAG_MEMORY
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let memory = tag_memory();
     let (found, stored) = memory.get(&(context.message_id, context.user_id))?;
 
-    if fresh && stored.elapsed() > FRESH_TAGS {
+    if fresh && stored.is_none_or(|stored| stored.elapsed() > FRESH_TAGS) {
         return None;
     }
 
@@ -1959,8 +1968,7 @@ fn run_queued_decorations() {
     loop {
         let queued = take_queued_decorations();
 
-        if !queued.is_empty() {
-            decorate_queued(&queued);
+        if decorate_queued(&queued) {
             crate::wire::decorate::mark_authors_learned();
         }
 
@@ -1976,7 +1984,10 @@ fn run_queued_decorations() {
     }
 }
 
-fn decorate_queued(queued: &[QueuedDecoration]) {
+/// Whether any of the rows has other labels now.
+fn decorate_queued(queued: &[QueuedDecoration]) -> bool {
+    let mut changed = false;
+
     for entry in queued {
         let _held = host::lock();
 
@@ -1989,8 +2000,10 @@ fn decorate_queued(queued: &[QueuedDecoration]) {
 
         let mut tags = [AstralTag::zeroed(); DECORATION_CAPACITY];
         let count = decorate_with_lua(&context, &mut tags);
-        remember_tags(&context, &tags[..count]);
+        changed |= remember_tags(&context, &tags[..count]);
     }
+
+    changed
 }
 
 pub fn set_menu_message(channel: u64, message: u64) {

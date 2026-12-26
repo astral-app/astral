@@ -977,6 +977,8 @@ pub(crate) fn redraw() {
     platform(crate::host::platform_call::Call::RefreshDecorations);
 }
 
+/// Asks again what an addon was too busy to answer. The known answers still hold: working them all out anew would keep
+/// the addons busy, and the next drawing would end up here again.
 pub fn redraw_after_busy() {
     if REDRAW_AFTER_BUSY.swap(true, Ordering::SeqCst) {
         return;
@@ -984,7 +986,9 @@ pub fn redraw_after_busy() {
 
     crate::support::executor::after(std::time::Duration::from_millis(250), || {
         REDRAW_AFTER_BUSY.store(false, Ordering::SeqCst);
-        redraw();
+        crate::wire::patch::refresh_all_node_patches();
+        crate::wire::refresh_scope::widen();
+        platform(crate::host::platform_call::Call::RefreshParts);
     });
 }
 
@@ -1761,7 +1765,7 @@ fn halt(plugin: *mut Plugin) {
     plugin_ref.setting_count = 0;
     plugin_ref.registrations = registrations::Registrations::default();
     plugin_ref.decorators.clear();
-    nodes::forget_decorations();
+    nodes::drop_decorations();
     plugin_ref.relabelers.clear();
     plugin_ref.motion_off.clear();
     sync_motion();

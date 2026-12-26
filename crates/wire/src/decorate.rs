@@ -113,7 +113,7 @@ pub(crate) const TAG_TEXT: c_int = 3;
 pub(crate) const TAG_BARS: c_int = 4;
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct AstralTag {
     pub text: [c_char; 32],
     pub action_id: [c_char; 96],

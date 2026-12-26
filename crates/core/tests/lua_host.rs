@@ -1517,6 +1517,42 @@ fn decorated_by_worker(context: &AstralDecorationContext, tags: &mut [AstralTag]
     }
 }
 
+/// A label that is worked out again stays on the screen until the new one is known.
+fn labels_stay_while_they_are_worked_out_again(work: &Path) {
+    let root = work.join("steady-labels-host");
+    plugin(
+        &root,
+        "labels",
+        &manifest("astral.steady-labels", &[]),
+        "astral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('steady') end)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    let context = AstralDecorationContext {
+        prefix: c"message.author:".as_ptr(),
+        message_id: 200_000_000_000_000_031,
+        user_id: 200_000_000_000_000_003,
+        channel_id: 200_000_000_000_000_007,
+    };
+    let mut tags = [AstralTag::zeroed(); 4];
+    let mut drawn =
+        || unsafe { nodes::astral_lua_decorate(&raw const context, tags.as_mut_ptr(), 4) };
+
+    assert_eq!(
+        decorated_by_worker(&context, &mut [AstralTag::zeroed(); 4]),
+        1
+    );
+
+    for _ in 0..20 {
+        nodes::forget_decorations();
+        assert_eq!(drawn(), 1);
+    }
+
+    lua_host::set_enabled("astral.steady-labels", false);
+    assert_eq!(drawn(), 0);
+    stop_host();
+}
+
 fn message_background(work: &Path) {
     let root = work.join("message-background-host");
     plugin(
@@ -8195,6 +8231,7 @@ fn lua_host_scenarios() {
     long_tasks_run_in_slices(&work);
     late_errors_name_the_line_that_started_them(&work);
     failure_reports_show_the_calls_but_no_values(&work);
+    labels_stay_while_they_are_worked_out_again(&work);
     message_background(&work);
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);

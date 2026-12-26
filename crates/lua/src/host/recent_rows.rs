@@ -34,6 +34,14 @@ impl<K: Copy + Ord, V> RecentRows<K, V> {
         }
     }
 
+    pub(crate) fn change(&mut self, covered: impl Fn(&K) -> bool, change: impl Fn(&mut V)) {
+        for (row, answer) in &mut self.rows {
+            if covered(row) {
+                change(answer);
+            }
+        }
+    }
+
     pub(crate) fn forget(&mut self, covered: impl Fn(&K) -> bool) {
         self.rows.retain(|row, _| !covered(row));
         self.order.retain(|row| !covered(row));
