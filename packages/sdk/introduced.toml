@@ -8,6 +8,7 @@
 	"astral.flags.with",
 	"astral.flags.without",
 	"astral.net.pages",
+	"astral.storage.usage",
 ]
 "0.29.0" = ["astral.client.add_theme_picture", "astral.discord.accounts", "astral.ui.add_to_calendar"]
 "0.28.0" = [
