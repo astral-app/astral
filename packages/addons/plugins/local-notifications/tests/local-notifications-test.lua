@@ -27,6 +27,7 @@ astral = {
 		end,
 	},
 	discord = {
+		image_url = |_, user, options| -> $"https://cdn.discordapp.com/avatars/{user.id}/{user.avatar}.{options.format}?size=128",
 		guild = || -> { name = "Cave", roles = { r1 = { name = "mods" }, ["77"] = { name = "helpers" } } },
 		member = |_, id| -> id == "me" and { roles = { "r1" } } or nil,
 		muted = |channel| -> channel == "quiet",

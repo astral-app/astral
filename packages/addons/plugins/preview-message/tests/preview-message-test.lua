@@ -22,6 +22,14 @@ astral = {
 		end,
 	},
 	discord = {
+		image_url = fn(kind, target)
+			if kind == "sticker" then
+				return $"https://cdn.discordapp.com/stickers/{target.id}.json"
+			elseif kind == "decoration" then
+				return $"https://cdn.discordapp.com/avatar-decoration-presets/{target.asset}.png?size=96&passthrough=true"
+			end
+			return $"https://cdn.discordapp.com/guild-tag-badges/{target.identity_guild_id}/{target.badge}.png?size=32"
+		end,
 		avatar_url = fn(user, options)
 			local cdn, format = "https://cdn.discordapp.com", options.format or "webp"
 			local member = options.guild and astral.discord.member(options.guild, user.id)

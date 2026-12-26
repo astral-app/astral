@@ -1,3 +1,14 @@
+"0.30.0" = [
+	"astral.MemberFlag",
+	"astral.MessageFlag",
+	"astral.discord.image_url",
+	"astral.flags.all",
+	"astral.flags.any",
+	"astral.flags.combine",
+	"astral.flags.with",
+	"astral.flags.without",
+	"astral.net.pages",
+]
 "0.29.0" = ["astral.client.add_theme_picture", "astral.discord.accounts", "astral.ui.add_to_calendar"]
 "0.28.0" = [
 	"astral.client.add_home_icon",

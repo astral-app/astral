@@ -116,6 +116,7 @@ fn start(arguments: &Value) -> Result<Value, String> {
         scene: one_of(arguments, "scene", &SCENES)?,
         android: one_of(arguments, "platform", &PLATFORMS)? == "android",
         theme: word(arguments, "theme"),
+        ..Look::default()
     };
     let mut current = session();
     drop(current.take());

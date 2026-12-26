@@ -7,6 +7,7 @@ use crate::host::api::Outcome;
 use crate::plugins::capability::Capability;
 
 use super::platform_call::Call;
+use super::ui::letters;
 use super::{Callback, Plugin, lock, next_request, platform_flag, running_callback, take_callback};
 
 const MAX_WORKS: usize = 4;
@@ -39,9 +40,9 @@ pub fn continue_work(lua: &mut Lua) -> Outcome {
     let title = lua.check_text(1)?;
     lua.check_type(2, Type::Function)?;
 
-    if title.trim().is_empty() || title.len() > MAX_TITLE {
+    if title.trim().is_empty() || letters(title.as_bytes()) > MAX_TITLE {
         return Err(format!(
-            "astral.background.continue: title is 1 to {MAX_TITLE} bytes"
+            "astral.background.continue: title is 1 to {MAX_TITLE} characters"
         ));
     }
 
@@ -91,9 +92,9 @@ pub fn progress(lua: &mut Lua) -> Outcome {
         return Err("astral.background.progress: fraction is a number from 0 to 1".into());
     }
 
-    if subtitle.len() > MAX_SUBTITLE {
+    if letters(subtitle.as_bytes()) > MAX_SUBTITLE {
         return Err(format!(
-            "astral.background.progress: subtitle is at most {MAX_SUBTITLE} bytes"
+            "astral.background.progress: subtitle is at most {MAX_SUBTITLE} characters"
         ));
     }
 

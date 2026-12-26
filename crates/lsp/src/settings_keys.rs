@@ -14,7 +14,7 @@ const REGISTERS: [&str; 8] = [
 ];
 
 const USES: [&str; 3] = ["get", "set", "on_change"];
-const PREFIX: &str = "astral.settings.";
+pub const PREFIX: &str = "astral.settings.";
 
 static SCHEMA_KEY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?m)^\s*key\s*=\s*"([^"]+)""#).expect("schema key pattern"));
@@ -35,7 +35,7 @@ fn captured(pattern: &Regex, text: &str) -> Vec<String> {
         .collect()
 }
 
-fn registers(path: &str, arguments: &[Argument]) -> bool {
+pub fn registers(path: &str, arguments: &[Argument]) -> bool {
     if let Some(name) = path.strip_prefix(PREFIX) {
         return REGISTERS.contains(&name);
     }

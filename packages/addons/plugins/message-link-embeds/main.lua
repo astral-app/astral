@@ -12,7 +12,6 @@ local MINIMUM_MEDIA_WIDTH = 120
 local CHARACTER_WIDTH = 0.56
 local TAG_CHROME = 30
 local TIMESTAMP_GAP = 6
-local CDN = "https://cdn.discordapp.com/"
 local TAG_SURFACE = 0xFF3F4147
 local APP_TAG = 0xFF5865F2
 local MAXIMUM_MEDIA = 4
@@ -97,7 +96,7 @@ local fn guild_tag(author)
 	if type(tag.badge) == "string" and type(tag.identity_guild_id) == "string" then
 		children[1] = {
 			type = astral.InsertNodeType.Image,
-			icon = string.format("%sguild-tag-badges/%s/%s.png?size=32", CDN, tag.identity_guild_id, tag.badge),
+			icon = astral.discord.image_url("server_tag", tag),
 			width = 12,
 			height = 12,
 			margin = { 0, 0, 3, 0 },
@@ -251,7 +250,7 @@ local fn sticker_node(sticker)
 	if format == LOTTIE_STICKER then
 		return {
 			type = astral.InsertNodeType.Lottie,
-			uri = string.format("%sstickers/%s.json", CDN, sticker.id),
+			uri = astral.discord.image_url("sticker", sticker),
 			width = STICKER_SIZE,
 			height = STICKER_SIZE,
 			margin = { 0, 6, 0, 0 },

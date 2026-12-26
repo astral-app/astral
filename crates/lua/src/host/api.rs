@@ -431,6 +431,16 @@ fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outco
     match storage.set_within(&plugin, stored, &value, limit) {
         outcome @ (plugin_storage::SAVED | plugin_storage::REMOVED) => {
             announce_synced(lua, stored, outcome == plugin_storage::REMOVED);
+
+            if super::growth::grows(&plugin, stored, storage.used_by(&plugin, stored)) {
+                let warning = format!(
+                    "{plugin}: storage: '{key}' gets bigger every time it is saved; remove old entries, or it reaches the limit of {} KB",
+                    limit.min(STORAGE_LIMIT) >> 10
+                );
+                crate::support::log::log(crate::support::log::WARNING, "plugin", &warning);
+                super::developer_log(&warning);
+            }
+
             Ok(0)
         }
         plugin_storage::OVER_LIMIT => Err(format!(
@@ -487,6 +497,18 @@ pub fn storage_keys(lua: &mut Lua) -> Outcome {
         .collect();
 
     push_keys(lua, &keys)
+}
+
+pub fn storage_used(lua: &mut Lua) -> Outcome {
+    let storage = available_storage(lua)?;
+    let used = storage.used(&identifier(lua));
+    let limit = declared_storage_limit(lua)
+        .unwrap_or(STORAGE_LIMIT)
+        .min(STORAGE_LIMIT);
+    lua.push_integer(used as i64);
+    lua.push_integer(limit as i64);
+
+    Ok(2)
 }
 
 pub fn account_storage_get(lua: &mut Lua) -> Outcome {
@@ -1053,8 +1075,8 @@ pub fn ui_tooltip(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiToasts)?;
     let text = lua.check_text(1)?;
 
-    if text.is_empty() || text.len() > 240 {
-        return Err("astral.ui.tooltip: text must be 1 to 240 bytes".into());
+    if text.is_empty() || super::ui::letters(text.as_bytes()) > 240 {
+        return Err("astral.ui.tooltip: text must be 1 to 240 characters".into());
     }
 
     match platform(crate::host::platform_call::Call::ShowTooltip { text: &text }) {
@@ -1242,8 +1264,8 @@ const MAX_ANNOUNCEMENT: usize = 1000;
 pub fn ui_announce(lua: &mut Lua) -> Outcome {
     let text = lua.check_text(1)?;
 
-    if text.trim().is_empty() || text.len() > MAX_ANNOUNCEMENT {
-        return Err("astral.ui.announce: text must be 1 to 1000 bytes".into());
+    if text.trim().is_empty() || super::ui::letters(text.as_bytes()) > MAX_ANNOUNCEMENT {
+        return Err("astral.ui.announce: text must be 1 to 1000 characters".into());
     }
 
     match platform(crate::host::platform_call::Call::Announce { text: &text }) {
@@ -1535,9 +1557,9 @@ fn notification_name(
 ) -> Result<String, String> {
     let name = field_text(lua, index, field).unwrap_or_default();
 
-    if name.len() > MAX_NOTIFICATION_NAME {
+    if super::ui::letters(name.as_bytes()) > MAX_NOTIFICATION_NAME {
         return Err(format!(
-            "{caller}: {field} is at most {MAX_NOTIFICATION_NAME} bytes"
+            "{caller}: {field} is at most {MAX_NOTIFICATION_NAME} characters"
         ));
     }
 

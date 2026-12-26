@@ -48,7 +48,7 @@ pub fn write_text(out: &mut [c_char], text: &str) {
     }
 
     let bytes = text.as_bytes();
-    let length = bytes.len().min(out.len() - 1);
+    let length = text.floor_char_boundary(out.len() - 1);
 
     for (slot, byte) in out.iter_mut().zip(&bytes[..length]) {
         *slot = *byte as c_char;

@@ -2,7 +2,6 @@ local t = astral.i18n.t
 local markdown = require("lib.markdown")
 local emoji = require("lib.emoji")
 
-local CDN = "https://cdn.discordapp.com"
 local EMPTY_CHECK_MS = 500
 local MEDIA_LIMIT = 10
 
@@ -19,7 +18,7 @@ local fn avatar_decoration_url(user)
 	if type(asset) != "string" or not asset:match("^[%w_%-]+$") then
 		return nil
 	end
-	return string.format("%s/avatar-decoration-presets/%s.png?size=96&passthrough=true", CDN, asset)
+	return astral.discord.image_url("decoration", { asset = asset }, { animated = true })
 end
 
 local fn guild_author(channel, id)
@@ -43,7 +42,7 @@ local fn guild_badge_url(primary_guild)
 	then
 		return nil
 	end
-	return string.format("%s/guild-tag-badges/%s/%s.png?size=32", CDN, guild_id, badge)
+	return astral.discord.image_url("server_tag", primary_guild)
 end
 
 local fn highest_role_color(guild, member)

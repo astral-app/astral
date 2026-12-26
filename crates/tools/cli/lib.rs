@@ -23,6 +23,7 @@ pub mod parity;
 pub mod parity_page;
 pub mod phoenix_layout;
 pub mod phoenix_palette;
+pub mod plugin_languages;
 pub mod plugin_walk;
 pub mod proto_fixture;
 pub mod render;

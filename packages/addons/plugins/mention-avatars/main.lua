@@ -1,6 +1,5 @@
 local t = astral.i18n.t
 
-local CDN = "https://cdn.discordapp.com"
 
 local section = astral.settings.section(t("MENTIONS"))
 section:switch("showAtSymbol", t("SHOW_AT_SYMBOL"), true, t("SHOW_AT_SYMBOL_SUBTITLE"))
@@ -44,8 +43,9 @@ local fn mentioned_role(guild, message, name)
 end
 
 local fn role_image(role)
-	if type(role.icon) == "string" and role.icon != "" then
-		return string.format("%s/role-icons/%s/%s.png?size=32&quality=lossless", CDN, role.id, role.icon), false
+	local icon = astral.discord.image_url("role_icon", role, { size = 32, format = "png" })
+	if icon then
+		return icon, false
 	end
 	local color = math.tointeger(role.color) or 0
 	local tint = color > 0 and string.format("%06X", color & 0xFFFFFF) or "chip"

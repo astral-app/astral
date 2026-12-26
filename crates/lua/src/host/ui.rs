@@ -41,18 +41,17 @@ fn me(lua: &Lua) -> &'static mut Plugin {
     unsafe { &mut *host::plugin_of(lua) }
 }
 
+/// The first `limit` letters, so a text in any script may be as long as an English one.
 fn clip(text: &str, limit: usize) -> String {
-    if text.len() <= limit {
-        return text.to_owned();
-    }
+    text.char_indices()
+        .nth(limit)
+        .map_or(text, |(end, _)| &text[..end])
+        .to_owned()
+}
 
-    let mut end = limit;
-
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-
-    text[..end].to_owned()
+/// How many letters a text has, however many bytes its script needs for each.
+pub fn letters(text: &[u8]) -> usize {
+    String::from_utf8_lossy(text).chars().count()
 }
 
 fn field_string(lua: &mut Lua, index: c_int, name: &str) -> String {
@@ -679,13 +678,13 @@ pub fn settings_choice(lua: &mut Lua) -> Outcome {
         if lua.is_table(-1) {
             let option = crate::host::Option_ {
                 value: field_string(lua, -1, "value"),
-                title: field_string(lua, -1, "title"),
-                subtitle: field_string(lua, -1, "subtitle"),
+                title: clip(&field_string(lua, -1, "title"), 96),
+                subtitle: clip(&field_string(lua, -1, "subtitle"), 120),
             };
 
-            if option.value.len() > 128 || option.title.len() > 96 || option.subtitle.len() > 120 {
+            if option.value.len() > 128 {
                 lua.pop(1);
-                return Err("astral.settings.choice: option text exceeds its limit".into());
+                return Err("astral.settings.choice: a value is longer than 128 bytes".into());
             }
 
             if !option.value.is_empty() {
@@ -1030,7 +1029,7 @@ pub fn show_alert(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiDialogs)?;
     let (title, message) = (lua.check_text(1)?, lua.check_text(2)?);
 
-    if title.len() > 120 || message.len() > 2048 {
+    if letters(title.as_bytes()) > 120 || letters(message.as_bytes()) > 2048 {
         return Err("astral.ui.alert: text exceeds its limit".into());
     }
 
@@ -1060,8 +1059,10 @@ fn confirm_text(
 
     lua.pop(1);
 
-    if value.len() > limit {
-        return Err(format!("astral.ui.confirm: {field} exceeds {limit} bytes"));
+    if letters(value.as_bytes()) > limit {
+        return Err(format!(
+            "astral.ui.confirm: {field} exceeds {limit} characters"
+        ));
     }
 
     Ok(value)
@@ -1106,8 +1107,10 @@ fn confirm_details(lua: &mut Lua) -> Result<Value, String> {
     for row in details.as_array().into_iter().flatten().take(6) {
         let text = row.get("text").and_then(Value::as_str).unwrap_or_default();
 
-        if text.is_empty() || text.len() > 160 {
-            return Err("astral.ui.confirm: each detail needs text of at most 160 bytes".into());
+        if text.is_empty() || letters(text.as_bytes()) > 160 {
+            return Err(
+                "astral.ui.confirm: each detail needs text of at most 160 characters".into(),
+            );
         }
 
         let icon = row
@@ -1783,8 +1786,8 @@ fn press_label(lua: &mut Lua) -> Result<String, String> {
         .flatten()
         .unwrap_or_else(|| field_string(lua, 2, "label"));
 
-    if label.len() > MAX_PRESS_LABEL {
-        return Err("astral.ui.press: label is up to 128 bytes".into());
+    if letters(label.as_bytes()) > MAX_PRESS_LABEL {
+        return Err("astral.ui.press: label is up to 128 characters".into());
     }
 
     Ok(label)
@@ -3787,8 +3790,8 @@ fn register_action(
     let label = lua.check_bytes(1)?.to_vec();
     lua.check_type(2, lua::Type::Function)?;
 
-    if label.is_empty() || label.len() > MESSAGE_ACTION_LABEL_LIMIT {
-        return Err(format!("{name}: label must be 1 to 63 bytes"));
+    if label.is_empty() || letters(&label) > MESSAGE_ACTION_LABEL_LIMIT {
+        return Err(format!("{name}: label must be 1 to 63 characters"));
     }
 
     if actions(plugin).len() >= 4 {

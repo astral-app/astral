@@ -70,6 +70,33 @@ lua_number_enums! {
         Italic = 2,
         Underline = 4,
     }
+    MessageFlag {
+        Crossposted = 1,
+        IsCrosspost = 2,
+        SuppressEmbeds = 4,
+        SourceMessageDeleted = 8,
+        Urgent = 16,
+        HasThread = 32,
+        Ephemeral = 64,
+        Loading = 128,
+        FailedToMentionSomeRoles = 256,
+        SuppressNotifications = 4096,
+        IsVoiceMessage = 8192,
+        HasSnapshot = 16384,
+        IsComponentsV2 = 32768,
+    }
+    MemberFlag {
+        DidRejoin = 1,
+        CompletedOnboarding = 2,
+        BypassesVerification = 4,
+        StartedOnboarding = 8,
+        IsGuest = 16,
+        StartedHomeActions = 32,
+        CompletedHomeActions = 64,
+        QuarantinedUsername = 128,
+        DmSettingsUpsellAcknowledged = 512,
+        QuarantinedGuildTag = 1024,
+    }
     MessageType {
         Default = 0,
         RecipientAdd = 1,

@@ -139,7 +139,7 @@ local fn picture_of(author)
 	if not author.avatar then
 		return nil
 	end
-	return $"https://cdn.discordapp.com/avatars/{author.id}/{author.avatar}.png?size=128"
+	return astral.discord.image_url("avatar", author, { format = "png" })
 end
 
 local fn read_on(data)

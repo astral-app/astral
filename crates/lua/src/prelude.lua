@@ -297,18 +297,27 @@ local fn combine(...)
 	return bits
 end
 
+local fn has_any(granted, ...)
+	return granted != nil and granted & combine(...) != 0
+end
+
+local fn has_all(granted, ...)
+	local wanted = combine(...)
+	return granted != nil and granted & wanted == wanted
+end
+
 local fn build_permissions()
-	local permissions = {
+	return { combine = combine, any = has_any, all = has_all }
+end
+
+local fn build_flags()
+	return {
 		combine = combine,
-		any = fn(granted, ...)
-			return granted != nil and granted & combine(...) != 0
-		end,
-		all = fn(granted, ...)
-			local wanted = combine(...)
-			return granted != nil and granted & wanted == wanted
-		end,
+		any = has_any,
+		all = has_all,
+		with = |bits, ...| -> (bits or 0) | combine(...),
+		without = |bits, ...| -> (bits or 0) & ~combine(...),
 	}
-	return permissions
 end
 
 local fn build_colors()
@@ -881,6 +890,66 @@ fn astral.discord.avatar_url(user, options)
 	return $"{CDN}/embed/avatars/{default_avatar_index(user)}.png"
 end
 
+local EMOJI_FORMATS = { [true] = "gif", [false] = "webp" }
+local STICKER_LOTTIE, STICKER_GIF = 3, 4
+
+local fn hashed_picture(folder, target, hash, options)
+	if type(hash) != "string" or hash == "" then
+		return nil
+	end
+	return $"{CDN}/{folder}/{target.id}/{hash}.{avatar_query(hash, options)}"
+end
+
+local fn sticker_picture(target, options)
+	local size = options.size or 160
+	if target.format_type == STICKER_LOTTIE then
+		return $"{CDN}/stickers/{target.id}.json"
+	elseif target.format_type == STICKER_GIF then
+		return $"https://media.discordapp.net/stickers/{target.id}.gif?size={size}"
+	end
+	return $"https://media.discordapp.net/stickers/{target.id}.{options.format or "png"}?size={size}"
+end
+
+local PICTURES = {
+	avatar = |target, options| -> astral.discord.avatar_url(target, options),
+	banner = fn(target, options)
+		local member = options.member?.banner
+		if options.guild and type(member) == "string" and member != "" then
+			return $"{CDN}/guilds/{options.guild}/users/{target.id}/banners/{member}.{avatar_query(member, options)}"
+		end
+		return hashed_picture("banners", target, target.banner, options)
+	end,
+	server_icon = |target, options| -> hashed_picture("icons", target, target.icon, options),
+	role_icon = |target, options| -> hashed_picture("role-icons", target, target.icon, options),
+	emoji = fn(target, options)
+		local format = options.format or EMOJI_FORMATS[target.animated == true]
+		return $"{CDN}/emojis/{target.id}.{format}?size={options.size or 96}"
+	end,
+	sticker = sticker_picture,
+	decoration = |target, options| -> target.asset
+		and $"{CDN}/avatar-decoration-presets/{target.asset}.png?size={options.size or 96}&passthrough={options.animated and "true" or "false"}"
+		or nil,
+	server_tag = |target, options| -> target.identity_guild_id
+		and target.badge
+		and $"{CDN}/guild-tag-badges/{target.identity_guild_id}/{target.badge}.png?size={options.size or 32}"
+		or nil,
+}
+local NAMELESS_PICTURES = { decoration = true, server_tag = true }
+
+fn astral.discord.image_url(kind, target, options)
+	local build = PICTURES[kind]
+	if not build then
+		error("astral.discord.image_url: unknown kind of picture " .. tostring(kind), 2)
+	end
+	if type(target) == "string" then
+		target = { id = target }
+	end
+	if type(target) != "table" or (target.id == nil and not NAMELESS_PICTURES[kind]) then
+		return nil
+	end
+	return build(target, options or {})
+end
+
 local LOOKUP_CAPACITY = 500
 local LOOKUP_GATHER_MS = 50
 local LOOKUP_RETRY_MS = 30000
@@ -895,6 +964,84 @@ local fn asked_pause(response)
 	local body = type(response.json) == "table" and response.json or {}
 	local seconds = tonumber(body.retry_after) or tonumber(headers["retry-after"] or headers["Retry-After"])
 	return seconds and math.max(0, math.min(math.ceil(seconds * 1000), LOOKUP_LONGEST_PAUSE_MS))
+end
+
+local PAGES_MOST = 100
+local PAGES_ATTEMPTS = 4
+
+if astral.net then
+	fn astral.net.pages(options)
+		local send = options.send or (options.discord and astral.discord.request) or astral.net.request
+		local most = options.most or PAGES_MOST
+		local seen, count, attempts = {}, 0, 0
+		local ended, waiting = false, nil
+		local load
+
+		local fn finish(problem)
+			if ended then
+				return
+			end
+			ended = true
+			if options.done then
+				options.done(problem)
+			end
+		end
+
+		local fn follow(cursor, response)
+			attempts = 0
+			count += 1
+			local wants_more = options.page(response, cursor)
+			if ended then
+				return
+			end
+			local following = wants_more != false and options.next(response, cursor) or nil
+			if following == nil then
+				finish()
+			elseif seen[following] then
+				finish("repeated")
+			elseif count >= most then
+				finish("limit")
+			else
+				load(following)
+			end
+		end
+
+		load = fn(cursor)
+			if cursor != nil then
+				seen[cursor] = true
+			end
+			waiting = send(options.request(cursor), fn(response)
+				waiting = nil
+				if ended then
+					return
+				end
+				local status = response.status or 0
+				if response.ok then
+					follow(cursor, response)
+				elseif (status == 429 or status >= 500) and attempts < PAGES_ATTEMPTS then
+					attempts += 1
+					astral.time.after(asked_pause(response) or 1000 * 2 ^ attempts // 1, fn()
+						if not ended then
+							load(cursor)
+						end
+					end)
+				else
+					finish("failed")
+				end
+			end)
+		end
+
+		load(options.first)
+
+		return {
+			cancel = fn()
+				ended = true
+				if waiting and not options.discord and not options.send then
+					astral.net.cancel(waiting)
+				end
+			end,
+		}
+	end
 end
 
 local FETCH_KEPT = 200
@@ -1625,6 +1772,7 @@ lazy_namespaces = {
 	Pill = || -> colors("Pill"),
 	Permission = || -> astral.enum("Permission", permission_members),
 	permissions = build_permissions,
+	flags = build_flags,
 	snowflake = build_snowflake,
 	cache = build_cache,
 	list = build_list,

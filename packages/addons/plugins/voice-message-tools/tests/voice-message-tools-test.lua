@@ -55,7 +55,13 @@ astral = {
 			callback(false)
 		end,
 	},
-	Permission = { ADMINISTRATOR = 8 },
+	Permission = { ADMINISTRATOR = 8, SEND_VOICE_MESSAGES = 1 << 46 },
+	MessageFlag = { IsVoiceMessage = 8192 },
+	flags = {
+		any = |bits, flag| -> (bits or 0) & flag != 0,
+		with = |bits, flag| -> (bits or 0) | flag,
+	},
+	permissions = { any = |granted, first, second| -> granted != nil and granted & (first | second) != 0 },
 	discord = {
 		me = || -> "42",
 		channel_guild = |channel| -> ({ ["20"] = "2", ["30"] = "3" })[channel],

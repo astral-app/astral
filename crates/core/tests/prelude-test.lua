@@ -53,7 +53,9 @@ astral = {
 	},
 }
 rawset(astral, "cache", nil)
+astral.net = {}
 dofile(arg[1])
+local net_pages = astral.net.pages
 
 local Color, Pill, Permission = astral.Color, astral.Pill, astral.Permission
 
@@ -643,4 +645,55 @@ local shown = load({ message("c", false), message("a"), message("d", false), mes
 assert(#shown == 2 and shown[1].id == "a" and shown[2].id == "b")
 assert(not pcall(astral.messages.hook, {}))
 later = {}
+local flags = astral.flags
+assert(flags.any(8193, 8192) and not flags.any(nil, 8192) and not flags.all(8192, 8192, 4))
+assert(flags.without(1 << 40 | 8192, 8192) == 1 << 40 and flags.with(1 << 40, 4) == 1 << 40 | 4)
+local picture = astral.discord.image_url
+assert(picture("emoji", { id = "5", animated = true }) == "https://cdn.discordapp.com/emojis/5.gif?size=96")
+assert(picture("emoji", "5", { format = "png", size = 32 }) == "https://cdn.discordapp.com/emojis/5.png?size=32")
+assert(picture("server_icon", { id = "5" }) == nil and picture("banner", { id = "5", banner = "" }) == nil)
+assert(picture("server_icon", { id = "5", icon = "a_x" }, { animated = true }):find("/icons/5/a_x.gif", 1, true))
+assert(picture("sticker", { id = "5", format_type = 3 }) == "https://cdn.discordapp.com/stickers/5.json")
+assert(
+	picture("banner", { id = "5", banner = "u" }, { guild = "9", member = { banner = "g" } }):find(
+		"/guilds/9/users/5/banners/g.webp",
+		1,
+		true
+	)
+)
+assert(not pcall(picture, "nonsense", "5"))
+local fn walk_pages(answers)
+	local pauses, items, cursors, ended = {}, {}, {}, nil
+	local time_after = astral.time.after
+	astral.time.after = fn(delay, callback)
+		pauses[#pauses + 1] = delay
+		callback()
+	end
+	net_pages({
+		send = fn(wanted, callback)
+			cursors[#cursors + 1] = wanted
+			callback(table.remove(answers, 1))
+		end,
+		request = |cursor| -> cursor or "start",
+		page = fn(response)
+			for _, item in response.items do
+				items[#items + 1] = item
+			end
+		end,
+		next = |response| -> response.cursor,
+		done = fn(problem)
+			ended = problem or "complete"
+		end,
+	})
+	astral.time.after = time_after
+	return { items = table.concat(items), asked = table.concat(cursors, " "), ended = ended, pauses = pauses }
+end
+local walked = walk_pages({ { ok = true, items = { "a", "b" }, cursor = "2" }, { ok = true, items = {} } })
+assert(walked.items == "ab" and walked.asked == "start 2" and walked.ended == "complete", "an empty last page ends it")
+walked = walk_pages({ { ok = true, items = {}, cursor = "2" }, { ok = true, items = { "a" }, cursor = "2" } })
+assert(walked.asked == "start 2" and walked.ended == "repeated", "a repeated cursor ends it")
+walked = walk_pages({ { ok = false, status = 429 }, { ok = true, items = { "a" } } })
+assert(walked.asked == "start start" and walked.items == "a" and #walked.pauses == 1, "a rate limit is waited out")
+walked = walk_pages({ { ok = false, status = 404 } })
+assert(walked.asked == "start" and walked.ended == "failed")
 print("prelude ok")

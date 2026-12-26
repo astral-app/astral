@@ -643,7 +643,7 @@ struct Manifest {
     name: String,
 }
 
-fn plugin_folders() -> Result<Vec<String>, String> {
+pub fn plugin_folders() -> Result<Vec<String>, String> {
     let mut folders: Vec<String> = std::fs::read_dir(PLUGINS)
         .map_err(|error| format!("{PLUGINS}: {error}"))?
         .filter_map(|entry| Some(entry.ok()?.path()))
@@ -1089,6 +1089,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             record(Device::parse(&flags.get("device"))?, &scenarios(files)?)
         }
         Some((command, [platform, found])) if command == "walk" => walk_into(platform, found),
+        Some((command, [])) if command == "languages" => crate::plugin_languages::check(),
+        Some((command, [language])) if command == "language" => {
+            crate::plugin_languages::start_in(language)
+        }
         Some((command, [phoenix])) if command == "controls" => std::fs::read(phoenix)
             .map_err(|error| format!("{phoenix}: {error}"))
             .and_then(|data| write_controls(&data)),

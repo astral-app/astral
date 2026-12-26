@@ -23,6 +23,7 @@ pub mod freeze;
 pub mod gateway_events;
 pub mod gateway_recording;
 pub mod graphemes;
+mod growth;
 pub mod haptics;
 pub mod heap;
 mod history_pages;

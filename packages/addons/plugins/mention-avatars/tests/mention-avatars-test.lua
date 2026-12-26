@@ -60,7 +60,7 @@ local fallback = call("@eternal")
 assert(fallback.image == "https://cdn.discordapp.com/embed/avatars/" .. ((263689920210534400 >> 22) % 6) .. ".png")
 
 local role = call("@Mods")
-assert(role.image == "https://cdn.discordapp.com/role-icons/r1/i1.png?size=32&quality=lossless" and role.round == false)
+assert(role.image == "https://cdn.discordapp.com/role-icons/r1/i1.png?size=32" and role.round == false)
 assert(call("@Helpers").image == "res://astral_tinted_1ABC9C_people" and role.after == true)
 assert(call("@Members").image == "res://astral_tinted_chip_people")
 

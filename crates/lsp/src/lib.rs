@@ -10,6 +10,7 @@ pub mod navigation;
 mod permissions;
 pub mod reach;
 pub mod reshape;
+pub mod settings_checks;
 pub mod settings_keys;
 pub mod types;
 pub mod warnings;
@@ -663,6 +664,7 @@ impl Server {
             );
 
         problems.extend(keys.problems(text));
+        problems.extend(settings_checks::problems(text));
         problems.extend(self.warnings(uri, text));
         problems.extend(possible_problems(text, &modules));
 

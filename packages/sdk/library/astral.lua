@@ -452,6 +452,37 @@ local TextStyle = {
 	Underline = 4,
 }
 
+---@enum astral.MessageFlag
+local MessageFlag = {
+	Crossposted = 1,
+	IsCrosspost = 2,
+	SuppressEmbeds = 4,
+	SourceMessageDeleted = 8,
+	Urgent = 16,
+	HasThread = 32,
+	Ephemeral = 64,
+	Loading = 128,
+	FailedToMentionSomeRoles = 256,
+	SuppressNotifications = 4096,
+	IsVoiceMessage = 8192,
+	HasSnapshot = 16384,
+	IsComponentsV2 = 32768,
+}
+
+---@enum astral.MemberFlag
+local MemberFlag = {
+	DidRejoin = 1,
+	CompletedOnboarding = 2,
+	BypassesVerification = 4,
+	StartedOnboarding = 8,
+	IsGuest = 16,
+	StartedHomeActions = 32,
+	CompletedHomeActions = 64,
+	QuarantinedUsername = 128,
+	DmSettingsUpsellAcknowledged = 512,
+	QuarantinedGuildTag = 1024,
+}
+
 ---@enum astral.MessageType
 local MessageType = {
 	Default = 0,
@@ -474,20 +505,56 @@ local MessageType = {
 
 ---@enum astral.Permission
 local Permission = {
+	CREATE_INSTANT_INVITE = 1,
 	KICK_MEMBERS = 2,
 	BAN_MEMBERS = 4,
 	ADMINISTRATOR = 8,
 	MANAGE_CHANNELS = 16,
 	MANAGE_GUILD = 32,
+	ADD_REACTIONS = 64,
+	VIEW_AUDIT_LOG = 128,
+	PRIORITY_SPEAKER = 256,
+	STREAM = 512,
+	VIEW_CHANNEL = 1024,
+	SEND_MESSAGES = 2048,
+	SEND_TTS_MESSAGES = 4096,
 	MANAGE_MESSAGES = 8192,
 	EMBED_LINKS = 16384,
+	ATTACH_FILES = 32768,
+	READ_MESSAGE_HISTORY = 65536,
+	MENTION_EVERYONE = 131072,
+	USE_EXTERNAL_EMOJIS = 262144,
+	VIEW_GUILD_INSIGHTS = 524288,
+	CONNECT = 1048576,
+	SPEAK = 2097152,
 	MUTE_MEMBERS = 4194304,
 	DEAFEN_MEMBERS = 8388608,
 	MOVE_MEMBERS = 16777216,
+	USE_VAD = 33554432,
+	CHANGE_NICKNAME = 67108864,
+	MANAGE_NICKNAMES = 134217728,
 	MANAGE_ROLES = 268435456,
 	MANAGE_WEBHOOKS = 536870912,
+	MANAGE_GUILD_EXPRESSIONS = 1073741824,
+	USE_APPLICATION_COMMANDS = 2147483648,
+	REQUEST_TO_SPEAK = 4294967296,
+	MANAGE_EVENTS = 8589934592,
 	MANAGE_THREADS = 17179869184,
+	CREATE_PUBLIC_THREADS = 34359738368,
+	CREATE_PRIVATE_THREADS = 68719476736,
+	USE_EXTERNAL_STICKERS = 137438953472,
+	SEND_MESSAGES_IN_THREADS = 274877906944,
+	USE_EMBEDDED_ACTIVITIES = 549755813888,
 	MODERATE_MEMBERS = 1099511627776,
+	VIEW_CREATOR_MONETIZATION_ANALYTICS = 2199023255552,
+	USE_SOUNDBOARD = 4398046511104,
+	CREATE_GUILD_EXPRESSIONS = 8796093022208,
+	CREATE_EVENTS = 17592186044416,
+	USE_EXTERNAL_SOUNDS = 35184372088832,
+	SEND_VOICE_MESSAGES = 70368744177664,
+	SEND_POLLS = 562949953421312,
+	USE_EXTERNAL_APPS = 1125899906842624,
+	PIN_MESSAGES = 2251799813685248,
 	BYPASS_SLOWMODE = 4503599627370496,
 }
 
@@ -714,6 +781,8 @@ astral.DispatchProblem = DispatchProblem
 astral.DispatchType = DispatchType
 astral.Relationship = Relationship
 astral.TextStyle = TextStyle
+astral.MessageFlag = MessageFlag
+astral.MemberFlag = MemberFlag
 astral.MessageType = MessageType
 astral.Permission = Permission
 astral.Color = Color
@@ -2156,7 +2225,7 @@ function astral.background.hold() end
 ---@return boolean
 function astral.background.release(token, success) end
 ---Keeps work the user just started running after they leave Discord, until `astral.background.release(token)`. Call it from a press. `job` gets how long it can run: `"continued"` has a system progress bar and runs as long as `astral.background.progress` moves (iOS 26 or newer, on installs whose signer kept astral's task names), `"short"` has about 30 seconds after leaving Discord, and `"none"` has no guarantee. `stopped` runs when the system or the user ends the job early. Needs `background` (API 0.17.0).
----@param title string 1 to 128 bytes, shown beside the progress bar
+---@param title string 1 to 128 characters, shown beside the progress bar
 ---@param job fun(kind: astral.BackgroundWork, token: integer)
 ---@param stopped? fun(token: integer)
 ---@return integer token
@@ -2164,7 +2233,7 @@ function astral.background.continue(title, job, stopped) end
 ---Moves the progress bar of a job from `astral.background.continue`; iOS ends a continued job that stops reporting. Returns false once the job has ended. Needs `background` (API 0.17.0).
 ---@param token integer
 ---@param fraction number 0 to 1
----@param subtitle? string up to 256 bytes
+---@param subtitle? string up to 256 characters
 ---@return boolean
 function astral.background.progress(token, fraction, subtitle) end
 
@@ -2668,6 +2737,13 @@ function astral.discord.me() end
 ---@param options { size: integer?, guild: astral.GuildId?, member: { avatar: string? }?, animated: boolean?, format: string? }?
 ---@return string?
 function astral.discord.avatar_url(user, options) end
+---@alias astral.PictureKind "avatar"|"banner"|"server_icon"|"role_icon"|"emoji"|"sticker"|"decoration"|"server_tag"
+---The address of one of Discord's pictures, or nil when `target` has none. `target` is what Discord sends: a user for `avatar` and `banner`, a server, a role, an emoji (`{ id, animated }` or its id), a sticker (`{ id, format_type }`), an avatar decoration (`{ asset }`) or a server tag (`{ identity_guild_id, badge }`). With `guild` and `member`, `avatar` and `banner` prefer the ones for that server. Pictures that move give a GIF only with `animated`; a Lottie sticker gives its JSON. API 0.30.0.
+---@param kind astral.PictureKind
+---@param target table|string
+---@param options? { size: integer?, format: string?, animated: boolean?, guild: astral.GuildId?, member: table? }
+---@return string?
+function astral.discord.image_url(kind, target, options) end
 ---Every server in Discord's cache, as `{ id, name }`.
 ---@return { id: astral.GuildId, name: string }[]
 function astral.discord.guilds() end
@@ -2799,6 +2875,19 @@ function astral.net.request(options, callback) end
 ---@param query table<string, string|number|boolean|(string|number|boolean)[]>
 ---@return string
 function astral.net.url(address, query) end
+---@class astral.PagesOptions
+---@field request fun(cursor: any): table the request for a page; `cursor` is `first` for the first one
+---@field next fun(response: astral.Response, cursor: any): any the cursor of the page after this one, or nil on the last
+---@field page fun(response: astral.Response, cursor: any): boolean? gets each page; false stops
+---@field done? fun(problem: "failed"|"repeated"|"limit"|nil) runs once at the end, without a problem when every page came
+---@field first? any
+---@field most? integer pages to read at most, 100 unless given
+---@field discord? boolean sends the requests with `astral.discord.request`
+---@field send? fun(request: table, callback: fun(response: astral.Response)) sends the requests another way
+---Reads a list that comes in pages, one after the other. A server that asks to wait is asked again later, and a cursor that comes back twice ends the list. `cancel` stops it without calling `done`. API 0.30.0.
+---@param options astral.PagesOptions
+---@return { cancel: fun() }
+function astral.net.pages(options) end
 ---@class astral.StreamEvent
 ---@field event string the event name, `message` when the server names none
 ---@field data string the event's data lines joined with newlines
@@ -2908,6 +2997,32 @@ function astral.permissions.any(granted, ...) end
 ---@param ... astral.Permission
 ---@return boolean
 function astral.permissions.all(granted, ...) end
+
+---Reads and changes numbers that hold several yes or no answers, such as a message's `flags` with `astral.MessageFlag` or a member's with `astral.MemberFlag`. API 0.30.0.
+astral.flags = {}
+---@param ... integer
+---@return integer
+function astral.flags.combine(...) end
+---Whether at least one of the flags is set: `astral.flags.any(message.flags, astral.MessageFlag.IsVoiceMessage)`. A missing number has none. API 0.30.0.
+---@param bits integer?
+---@param ... integer
+---@return boolean
+function astral.flags.any(bits, ...) end
+---Whether all of the flags are set. API 0.30.0.
+---@param bits integer?
+---@param ... integer
+---@return boolean
+function astral.flags.all(bits, ...) end
+---The number with the flags set too. Flags astral doesn't know stay as they are. API 0.30.0.
+---@param bits integer?
+---@param ... integer
+---@return integer
+function astral.flags.with(bits, ...) end
+---The number without the flags. Flags astral doesn't know stay as they are. API 0.30.0.
+---@param bits integer?
+---@param ... integer
+---@return integer
+function astral.flags.without(bits, ...) end
 
 ---@class astral.LruCache
 ---@field capacity integer

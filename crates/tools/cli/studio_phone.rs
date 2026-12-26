@@ -60,6 +60,7 @@ pub struct Look {
     pub scene: String,
     pub android: bool,
     pub theme: String,
+    pub language: String,
 }
 
 impl Look {
@@ -84,6 +85,10 @@ impl Look {
             } else {
                 "dark"
             });
+        }
+
+        if !self.language.is_empty() {
+            device["locale"] = json!(self.language);
         }
 
         device
@@ -264,6 +269,7 @@ fn phone(arguments: &[String]) -> Result<(), String> {
         scene: flags.get("scene"),
         android: flags.get("platform") == "android",
         theme: flags.get("theme"),
+        ..Look::default()
     };
 
     if flags.flag(ATTACHED) {

@@ -364,7 +364,7 @@ fn check_name(name: &str) -> Result<(), String> {
 }
 
 fn check_description(description: &str) -> Result<(), String> {
-    (!description.is_empty() && description.len() <= LONGEST_TEXT)
+    (!description.is_empty() && description.chars().count() <= LONGEST_TEXT)
         .then_some(())
         .ok_or_else(|| refusal("descriptions are 1 to 100 characters"))
 }

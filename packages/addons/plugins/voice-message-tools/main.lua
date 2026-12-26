@@ -1,11 +1,10 @@
 local t = astral.i18n.t
 local audio_length = require("lib.audio-length")
 
-local IS_VOICE_MESSAGE = 1 << 13
+local IS_VOICE_MESSAGE = astral.MessageFlag.IsVoiceMessage
 local FLAT_WAVEFORM = "AEtWPyUaGA4OEAcA"
 local FALLBACK_SECONDS = 60
 local BYTES_PER_KILOBIT = 125
-local SEND_VOICE_MESSAGES = 1 << 46
 local SPEEDS = { "1.0", "1.5", "2.0", "0.75" }
 local CHAT_SPEEDS = "chatSpeeds"
 local USUAL_KILOBITS = { mp3 = 160, m4a = 128, ogg = 96, opus = 64, wav = 1411, aac = 128, flac = 900, caf = 128 }
@@ -177,14 +176,14 @@ local fn is_audio(attachment)
 end
 
 local fn as_voice(message)
-	if type(message) != "table" or ((message.flags or 0) & IS_VOICE_MESSAGE) != 0 then
+	if type(message) != "table" or astral.flags.any(message.flags, IS_VOICE_MESSAGE) then
 		return false
 	end
 	local attachments = message.attachments
 	if type(attachments) != "table" or #attachments != 1 or not is_audio(attachments[1]) then
 		return false
 	end
-	message.flags = (message.flags or 0) | IS_VOICE_MESSAGE
+	message.flags = astral.flags.with(message.flags, IS_VOICE_MESSAGE)
 	give_voice_details(attachments[1], tonumber(attachments[1].size))
 	return true
 end
@@ -194,7 +193,7 @@ local fn snowflake(id)
 end
 
 local fn remember_voice(message)
-	if type(message) != "table" or ((message.flags or 0) & IS_VOICE_MESSAGE) == 0 then
+	if type(message) != "table" or not astral.flags.any(message.flags, IS_VOICE_MESSAGE) then
 		return
 	end
 	local attachment = type(message.attachments) == "table" and message.attachments[1]
@@ -248,7 +247,7 @@ local fn voice_allowed(channel)
 	end
 	local me = astral.discord.me()
 	local granted = me and astral.discord.permissions(guild, me, channel)
-	return granted != nil and (granted & (astral.Permission.ADMINISTRATOR | SEND_VOICE_MESSAGES)) != 0
+	return astral.permissions.any(granted, astral.Permission.ADMINISTRATOR, astral.Permission.SEND_VOICE_MESSAGES)
 end
 
 local fn measure_upload(uploaded, size)

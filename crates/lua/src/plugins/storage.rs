@@ -125,6 +125,10 @@ impl Storage {
         }
     }
 
+    pub fn used_by(&self, plugin: &str, key: &str) -> usize {
+        self.with(0, |shelf| shelf.used_by(plugin, key))
+    }
+
     pub fn available(&self) -> bool {
         self.shelf.is_some()
     }

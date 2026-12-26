@@ -18,7 +18,7 @@ use super::properties;
 #[repr(C)]
 pub struct AstralMenuEntry {
     pub action_id: [c_char; 64],
-    pub label: [c_char; 64],
+    pub label: [c_char; 256],
     pub icon: [c_char; 160],
     pub danger: c_int,
     pub before_delete: c_int,
@@ -857,7 +857,7 @@ fn empty_entries() -> Vec<AstralMenuEntry> {
     (0..MAX_ENTRIES)
         .map(|_| AstralMenuEntry {
             action_id: [0; 64],
-            label: [0; 64],
+            label: [0; 256],
             icon: [0; 160],
             danger: 0,
             before_delete: 0,

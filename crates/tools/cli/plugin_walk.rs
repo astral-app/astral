@@ -37,7 +37,7 @@ fn status(phone: &mut Simulator) -> Value {
     phone.dev(&json!({ "method": "GET", "route": "/status" }))["body"].take()
 }
 
-fn settled(phone: &mut Simulator) -> Value {
+pub fn settled(phone: &mut Simulator) -> Value {
     let deadline = Instant::now() + SETTLE_LIMIT;
 
     loop {
