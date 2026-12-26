@@ -10,6 +10,7 @@ const CODE_ROUTE: &str = "/v1/studio/signal/:code";
 const ANSWER_ROUTE: &str = "/v1/studio/signal/:code/answer";
 const LIMITER: &str = "RELAY_LIMIT";
 const CODE_LENGTH: usize = 8;
+const MEETING_CODE_LENGTH: usize = 26;
 const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_DESCRIPTION_BYTES: usize = 16 * 1024;
 const OFFER_PREFIX: &str = "signal-offer:";
@@ -17,9 +18,17 @@ const ANSWER_PREFIX: &str = "signal-answer:";
 const SECRET_PREFIX: &str = "signal-secret:";
 const SECRET_BYTES: usize = 16;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 struct Offered {
     offer: String,
+}
+
+/// A page's description. Two studios that lost each other bring the code they agreed on, too long to be guessed.
+#[derive(Deserialize)]
+struct Offering {
+    offer: String,
+    #[serde(default)]
+    code: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -35,7 +44,13 @@ struct Paired {
 }
 
 pub fn valid_code(code: &str) -> bool {
-    code.len() == CODE_LENGTH && code.bytes().all(|byte| CODE_ALPHABET.contains(&byte))
+    matches!(code.len(), CODE_LENGTH | MEETING_CODE_LENGTH)
+        && code.bytes().all(|byte| CODE_ALPHABET.contains(&byte))
+}
+
+/// Whether a page may choose this code itself.
+pub fn valid_meeting_code(code: &str) -> bool {
+    code.len() == MEETING_CODE_LENGTH && valid_code(code)
 }
 
 pub fn code_from(random: &[u8; CODE_LENGTH]) -> String {
@@ -83,7 +98,7 @@ async fn offer(mut request: Request, context: &RouteContext<()>) -> Result<Respo
         return error("rate_limited", "Too many pairing attempts.", 429);
     }
 
-    let Ok(offered) = request.json::<Offered>().await else {
+    let Ok(offered) = request.json::<Offering>().await else {
         return error(
             "invalid_request",
             "Send the page's session description.",
@@ -99,7 +114,11 @@ async fn offer(mut request: Request, context: &RouteContext<()>) -> Result<Respo
         );
     }
 
-    let code = random_code();
+    let code = match offered.code {
+        Some(code) if valid_meeting_code(&code) => code,
+        Some(_) => return error("invalid_code", "That is not a meeting code.", 400),
+        None => random_code(),
+    };
     let secret = random_hex(SECRET_BYTES);
     oauth_state::put(
         &context.env,

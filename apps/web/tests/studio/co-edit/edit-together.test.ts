@@ -21,8 +21,8 @@ function studioWith(name: string, source: string) {
 	return { ...studio, open: { project, addon: addon?.id ?? '' } };
 }
 
-async function together() {
-	wires = linkedWires();
+async function together(again?: () => Promise<[Wire, Wire]>) {
+	wires = linkedWires(again);
 
 	const host = studioWith('Greeter', 'one\ntwo\n');
 	const guest = studioWith('Mine', 'my own work');
@@ -98,4 +98,36 @@ test('opening a theme ends the session too', async () => {
 
 	expect(host.session.coEditing).toBe(false);
 	expect(host.session.source).toBe('one host\ntwo\n');
+});
+
+test('a file larger than one message arrives whole', async () => {
+	const { host, guest } = await together();
+	const large = Array.from({ length: 20_000 }, (_, line) => `local value_${line}`).join('\n');
+
+	host.session.editedText(large);
+	await settled();
+
+	expect(guest.session.source).toBe(large);
+});
+
+test('both keep typing through a lost connection and meet again', async () => {
+	let found: (wires: [Wire, Wire]) => void = () => undefined;
+	const later = new Promise<[Wire, Wire]>((resolve) => (found = resolve));
+	const { host, guest } = await together(() => later);
+
+	wires[0].lose();
+	host.session.editedText('one host\ntwo\nthree\n');
+	guest.session.editedText('zero\none host\ntwo\n');
+	await settled();
+	expect(host.session.coEditing).toBe(true);
+	expect(guest.session.source).toBe('zero\none host\ntwo\n');
+
+	found(linkedWires());
+	await settled();
+	expect(host.session.source).toBe('zero\none host\ntwo\nthree\n');
+	expect(guest.session.source).toBe(host.session.source);
+
+	host.session.stopCoEdit();
+	await settled();
+	expect(guest.session.coEditing).toBe(false);
 });

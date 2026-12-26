@@ -8,13 +8,17 @@ import type { State } from '~/studio/engine/rust/studio-projects-merge.gen';
 import type { CloudState, Projects } from './projects';
 
 const SYNC_DELAY_MS = 2000;
+const FIRST_RETRY_MS = 5000;
+const LONGEST_RETRY_MS = 300_000;
+const TOO_MANY_REQUESTS = 429;
+const SERVER_ERROR = 500;
 
 export type CloudAccount = Omit<Caller, 'role'>;
 export type CloudStatus =
 	| { kind: 'idle' }
 	| { kind: 'syncing' }
 	| { kind: 'synced'; at: number; note?: string }
-	| { kind: 'failed'; message: string };
+	| { kind: 'failed'; message: string; retryAt?: number };
 
 /** How the signed-in account looks in Discord. */
 export type CloudProfile = Pick<
@@ -37,6 +41,24 @@ function messageOf(failure: unknown): string {
 	return failure instanceof Error ? failure.message : String(failure);
 }
 
+/** An answer that refused the request, with its status. */
+class Refused extends Error {
+	constructor(
+		readonly status: number,
+		message: string,
+	) {
+		super(message);
+	}
+}
+
+/** Whether the same request could work later: no connection, too many requests, or a problem of the service. */
+// UNKNOWN: a catch clause can receive any value.
+function mayPass(failure: unknown): boolean {
+	return failure instanceof Refused
+		? failure.status === TOO_MANY_REQUESTS || failure.status >= SERVER_ERROR
+		: failure instanceof TypeError;
+}
+
 export class Cloud {
 	private readonly accountSignal = createSignal<CloudAccount | null>(null);
 	private readonly profileSignal = createSignal<CloudProfile | null>(null);
@@ -44,6 +66,7 @@ export class Cloud {
 	private token: string | null = null;
 	private pending?: ReturnType<typeof setTimeout>;
 	private syncedChanges = -1;
+	private retryDelay = FIRST_RETRY_MS;
 
 	constructor(
 		private projects: Projects,
@@ -119,7 +142,7 @@ export class Cloud {
 
 		if (response.status === 401) {
 			this.forget();
-			throw new Error('Your session ended. Sign in again.');
+			throw new Refused(response.status, 'Your session ended. Sign in again.');
 		}
 
 		return response;
@@ -134,13 +157,16 @@ export class Cloud {
 		const parsed = (await response.json().catch(() => ({}))) as T & Partial<Failure>;
 
 		if (!response.ok) {
-			throw new Error(parsed.message ?? `astral answered ${response.status}.`);
+			throw new Refused(
+				response.status,
+				parsed.message ?? `astral answered ${response.status}.`,
+			);
 		}
 
 		return parsed;
 	}
 
-	/** Picks up a session from the sign-in redirect or storage, then syncs, and again on every focus. */
+	/** Picks up a session from the sign-in redirect or storage, then syncs, and again on every focus and once back online. */
 	async start() {
 		const fresh = takeFragmentSession();
 
@@ -154,17 +180,44 @@ export class Cloud {
 			return;
 		}
 
-		try {
-			const me = await this.request<Me>('GET', '/v1/account/me');
+		await this.sync();
+		addEventListener('focus', () => void this.sync());
+		addEventListener('online', () => void this.sync());
+	}
 
-			this.account = { id: me.user.id, name: me.user.name, image: me.user.image };
-			void this.loadProfile(this.account);
-			await this.sync();
-		} catch (failure) {
-			this.status = { kind: 'failed', message: messageOf(failure) };
+	/** Asks the service who is signed in, once. */
+	private async identify() {
+		if (this.signedIn) {
+			return;
 		}
 
-		addEventListener('focus', () => void this.sync());
+		const me = await this.request<Me>('GET', '/v1/account/me');
+
+		this.account = { id: me.user.id, name: me.user.name, image: me.user.image };
+		void this.loadProfile(this.account);
+	}
+
+	/**
+	 * Notes a failed sync, and tries again after a pause that grows each time.
+	 * @returns Whether it will try again.
+	 */
+	// UNKNOWN: a catch clause can receive any value.
+	private failed(failure: unknown): boolean {
+		const message = messageOf(failure);
+
+		if (!this.hasSession || !mayPass(failure)) {
+			this.status = { kind: 'failed', message };
+			return false;
+		}
+
+		const delay = this.retryDelay;
+
+		this.retryDelay = Math.min(delay * 2, LONGEST_RETRY_MS);
+		this.status = { kind: 'failed', message, retryAt: Date.now() + delay };
+		clearTimeout(this.pending);
+		this.pending = setTimeout(() => void this.sync(), delay);
+
+		return true;
 	}
 
 	/** Reads how the account looks in Discord, and falls back to its name and picture. */
@@ -195,6 +248,7 @@ export class Cloud {
 
 	/** Drops the session here without telling the service. */
 	private forget() {
+		clearTimeout(this.pending);
 		this.token = null;
 		this.account = null;
 		this.profile = null;
@@ -218,7 +272,7 @@ export class Cloud {
 
 	/** Syncs a moment after the last change, so a burst of edits sends once. */
 	schedule() {
-		if (!this.signedIn || this.projects.changes === this.syncedChanges) {
+		if (!this.hasSession || this.projects.changes === this.syncedChanges) {
 			return;
 		}
 
@@ -227,7 +281,7 @@ export class Cloud {
 	}
 
 	async sync() {
-		if (!this.signedIn || this.status.kind === 'syncing') {
+		if (!this.hasSession || this.status.kind === 'syncing') {
 			return;
 		}
 
@@ -237,6 +291,8 @@ export class Cloud {
 		let changes = this.projects.changes;
 
 		try {
+			await this.identify();
+
 			const note = await this.storeFiles();
 
 			changes = this.projects.changes;
@@ -256,9 +312,12 @@ export class Cloud {
 				deleted: merged.deleted ?? {},
 			});
 			this.syncedChanges = changes;
+			this.retryDelay = FIRST_RETRY_MS;
 			this.status = { kind: 'synced', at: Date.now(), note };
 		} catch (failure) {
-			this.status = { kind: 'failed', message: messageOf(failure) };
+			if (this.failed(failure)) {
+				return;
+			}
 		}
 
 		if (this.projects.changes !== changes) {

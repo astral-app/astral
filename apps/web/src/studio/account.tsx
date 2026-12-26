@@ -17,10 +17,14 @@ type AccountProps = {
 };
 type AvatarProps = { account: CloudAccount; class: string };
 
+function clockTime(at: number): string {
+	return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 /**
  * Where sync got to, in a few words.
  * @param status The cloud's status.
- * @returns Like `Synced 14:32`, `Syncing…` or `Sync failed`.
+ * @returns Like `Synced 14:32`, `Syncing…` or `Sync failed, next try 14:33`.
  */
 export function syncLabel(status: CloudStatus): string {
 	if (status.kind === 'syncing') {
@@ -28,16 +32,13 @@ export function syncLabel(status: CloudStatus): string {
 	}
 
 	if (status.kind === 'failed') {
-		return 'Sync failed';
+		return status.retryAt
+			? `Sync failed, next try ${clockTime(status.retryAt)}`
+			: 'Sync failed';
 	}
 
 	if (status.kind === 'synced') {
-		const time = new Date(status.at).toLocaleTimeString([], {
-			hour: 'numeric',
-			minute: '2-digit',
-		});
-
-		return `Synced ${time}`;
+		return `Synced ${clockTime(status.at)}`;
 	}
 
 	return 'Not synced yet';

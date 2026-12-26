@@ -1,4 +1,4 @@
-use astral_service::signal::{code_from, description_fits, valid_code};
+use astral_service::signal::{code_from, description_fits, valid_code, valid_meeting_code};
 
 #[test]
 fn codes_use_the_unambiguous_alphabet() {
@@ -23,4 +23,13 @@ fn descriptions_must_be_present_and_small() {
     assert!(description_fits("{\"type\":\"offer\",\"sdp\":\"v=0\"}"));
     assert!(!description_fits(""));
     assert!(!description_fits(&"a".repeat(16 * 1024 + 1)));
+}
+
+#[test]
+fn a_page_may_only_choose_a_code_nobody_can_guess() {
+    let meeting = "ABCD2345".repeat(4)[..26].to_owned();
+
+    assert!(valid_code(&meeting) && valid_meeting_code(&meeting));
+    assert!(!valid_meeting_code("ABCD2345"));
+    assert!(!valid_meeting_code(&meeting.to_lowercase()));
 }

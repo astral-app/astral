@@ -9,6 +9,7 @@ import { lessonNamed } from '~/studio/lessons/lessons';
 import { fetchText, type Session } from '~/studio/session';
 import {
 	phoneLink,
+	isSharedLink,
 	readShared,
 	sharedDisk,
 	sharedLink,
@@ -364,6 +365,11 @@ export class Workspace {
 
 	private async showFirst() {
 		const shared = await readShared();
+
+		if (!shared && isSharedLink()) {
+			void this.dialogs.notify("Couldn't open the link", 'It is damaged or far too large.');
+		}
+
 		const remix = await this.readRemix(takeRemixId());
 		const kind = this.takeRequestedKind();
 		const open = this.projects.open;

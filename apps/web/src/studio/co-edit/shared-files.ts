@@ -1,4 +1,4 @@
-import type { LoroDoc, LoroText, UndoManager } from 'loro-crdt/base64';
+import type { LoroDoc, LoroText, UndoManager, VersionVector } from 'loro-crdt/base64';
 
 import { MAIN_FILE, pluginFiles, type PluginFiles } from '~/studio/workspace/plugin-files';
 
@@ -7,6 +7,7 @@ const PATHS = 'files';
 const ABOUT = 'about';
 const NAME = 'name';
 const MOST_COMMITS = 20_000;
+const COMPARED_LETTER_BY_LETTER = 4000;
 
 function textName(path: string): string {
 	return path === MAIN_FILE ? MAIN_TEXT : `file:${encodeURIComponent(path)}`;
@@ -21,6 +22,46 @@ function isSame(first: PluginFiles, second: PluginFiles): boolean {
 	);
 }
 
+function isInsidePair(text: string, index: number): boolean {
+	return index > 0 && index < text.length && (text.codePointAt(index - 1) ?? 0) > 0xffff;
+}
+
+/** Changes a shared text into another. Only a short stretch is compared letter by letter, which takes minutes for a long one. */
+function change(text: LoroText, after: string) {
+	const before = text.toString();
+	const shorter = Math.min(before.length, after.length);
+	let start = 0;
+
+	while (start < shorter && before[start] === after[start]) {
+		start += 1;
+	}
+
+	let same = 0;
+
+	while (
+		same < shorter - start &&
+		before[before.length - 1 - same] === after[after.length - 1 - same]
+	) {
+		same += 1;
+	}
+
+	if (before.length + after.length - 2 * (start + same) <= COMPARED_LETTER_BY_LETTER) {
+		text.update(after);
+		return;
+	}
+
+	if (isInsidePair(before, start) || isInsidePair(after, start)) {
+		start -= 1;
+	}
+
+	if (isInsidePair(before, before.length - same) || isInsidePair(after, after.length - same)) {
+		same -= 1;
+	}
+
+	text.delete(start, before.length - same - start);
+	text.insert(start, after.slice(start, after.length - same));
+}
+
 /**
  * A plugin's files, main.lua among them, in a document that merges two studios' edits and undoes only this one's.
  */
@@ -28,11 +69,13 @@ export class SharedFiles {
 	private readonly undoing: UndoManager;
 	private moved: number | undefined;
 	private steps = 0;
+	private start: VersionVector;
 
 	private constructor(
 		private readonly doc: LoroDoc,
 		Undoing: typeof UndoManager,
 	) {
+		this.start = doc.version();
 		this.undoing = new Undoing(doc, {
 			mergeInterval: 0,
 			maxUndoSteps: MOST_COMMITS,
@@ -94,13 +137,13 @@ export class SharedFiles {
 				paths.set(path, true);
 			}
 
-			SharedFiles.textOf(doc, path).update(text);
+			change(SharedFiles.textOf(doc, path), text);
 		}
 
 		for (const path of paths.keys()) {
 			if (!(path in files)) {
 				paths.delete(path);
-				SharedFiles.textOf(doc, path).update('');
+				change(SharedFiles.textOf(doc, path), '');
 			}
 		}
 
@@ -177,7 +220,14 @@ export class SharedFiles {
 	 * @returns The message a joining studio starts from.
 	 */
 	snapshot(): Uint8Array {
+		this.start = this.doc.version();
+
 		return this.doc.export({ mode: 'shallow-snapshot', frontiers: this.doc.frontiers() });
+	}
+
+	/** @returns Every edit since the two studios met, for one that may have missed some. */
+	sinceStart(): Uint8Array {
+		return this.doc.export({ mode: 'update', from: this.start });
 	}
 
 	/**

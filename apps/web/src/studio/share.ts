@@ -24,6 +24,7 @@ export type SharedParts = Partial<Record<PartKind, SharedPart>>;
 
 const PREFIX = '#p=';
 const PHONE_PATH = '/studio/phone';
+const LARGEST_ADDON = 64 * 1024 * 1024;
 
 /**
  * Whether a URL hash holds a shared addon.
@@ -34,15 +35,33 @@ export function isSharedLink(hash = location.hash): boolean {
 	return hash.startsWith(PREFIX);
 }
 
-async function through(
-	bytes: Uint8Array,
-	stream: CompressionStream | DecompressionStream,
-): Promise<Uint8Array> {
-	return new Uint8Array(
-		await new Response(
-			new Blob([bytes as BlobPart]).stream().pipeThrough(stream),
-		).arrayBuffer(),
-	);
+async function packed(bytes: Uint8Array): Promise<Uint8Array> {
+	const stream = new Blob([bytes as BlobPart])
+		.stream()
+		.pipeThrough(new CompressionStream('deflate-raw'));
+
+	return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** Unpacks what a link carries, and gives up once that is larger than any addon. */
+async function unpacked(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+	const stream = new Blob([bytes as BlobPart])
+		.stream()
+		.pipeThrough(new DecompressionStream('deflate-raw'));
+	const parts: BlobPart[] = [];
+	let size = 0;
+
+	for await (const part of stream) {
+		size += part.byteLength;
+
+		if (size > LARGEST_ADDON) {
+			throw new RangeError('The link holds more than an addon can.');
+		}
+
+		parts.push(part);
+	}
+
+	return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -136,12 +155,9 @@ export async function sharedDisk(shared: Shared): Promise<string> {
  * @returns The link.
  */
 export async function sharedLink(shared: Shared, path = location.pathname): Promise<string> {
-	const packed = await through(
-		new TextEncoder().encode(JSON.stringify(shared)),
-		new CompressionStream('deflate-raw'),
-	);
+	const bytes = await packed(new TextEncoder().encode(JSON.stringify(shared)));
 
-	return `${location.origin}${path}${PREFIX}${toBase64Url(packed)}`;
+	return `${location.origin}${path}${PREFIX}${toBase64Url(bytes)}`;
 }
 
 /**
@@ -164,10 +180,7 @@ export async function readShared(hash = location.hash): Promise<Shared | undefin
 	}
 
 	try {
-		const bytes = await through(
-			fromBase64Url(hash.slice(PREFIX.length)),
-			new DecompressionStream('deflate-raw'),
-		);
+		const bytes = await unpacked(fromBase64Url(hash.slice(PREFIX.length)));
 		const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
 
 		return isShared<Shared>(parsed)

@@ -269,7 +269,7 @@ export class Session {
 		);
 
 		if (this.#departures !== departures) {
-			wire.channel.close();
+			wire.leave();
 			throw new Error('Another addon was opened, so nothing was shared.');
 		}
 
@@ -293,7 +293,7 @@ export class Session {
 		const plugin = await open(shared.read(), shared.name);
 
 		if (plugin === undefined || this.#plugin !== plugin) {
-			wire.channel.close();
+			wire.leave();
 			throw new Error('Another addon was opened, so the shared one was left.');
 		}
 
@@ -310,6 +310,11 @@ export class Session {
 	private beginCoEdit(wire: Wire, shared: SharedFiles) {
 		const session = startCoEdit(wire, shared, {
 			apply: (files) => this.takeFolder(files),
+			lost: (lost) => {
+				this.deviceNotice = lost
+					? 'The connection to the other studio dropped. Reconnecting…'
+					: 'Editing live with another studio again.';
+			},
 			ended: () => {
 				if (this.#coEditing.get() === session) {
 					this.#coEditing.set(undefined);

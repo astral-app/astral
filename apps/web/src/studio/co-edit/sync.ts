@@ -7,6 +7,8 @@ export type CoEditing = { stop(): void };
 
 export type CoEditOptions = {
 	apply: (files: PluginFiles) => void;
+	/** Hears when the other studio got lost, and when it is back. */
+	lost?: (lost: boolean) => void;
 	ended: () => void;
 };
 
@@ -36,8 +38,10 @@ export async function takeFiles(wire: Wire): Promise<SharedFiles> {
  * @returns The session, to stop it.
  */
 export function startCoEdit(wire: Wire, shared: SharedFiles, options: CoEditOptions): CoEditing {
-	const unsubscribe = shared.onEdit((bytes) => wire.send(bytes));
+	let current = wire;
 	let stopped = false;
+	const unsubscribe = shared.onEdit((bytes) => current.send(bytes));
+	const leave = () => current.leave();
 
 	function stop() {
 		if (stopped) {
@@ -46,16 +50,52 @@ export function startCoEdit(wire: Wire, shared: SharedFiles, options: CoEditOpti
 
 		stopped = true;
 		unsubscribe();
-		wire.onBytes(() => undefined);
-		wire.channel.close();
+		globalThis.removeEventListener?.('pagehide', leave);
+		current.onBytes(() => undefined);
+		current.leave();
 		options.ended();
 	}
 
-	wire.channel.addEventListener('close', stop);
-	wire.onBytes((bytes) => {
-		shared.take(bytes);
-		options.apply(shared.read());
-	});
+	async function resume(reconnect: () => Promise<Wire>) {
+		options.lost?.(true);
+
+		try {
+			const next = await reconnect();
+
+			if (stopped) {
+				next.leave();
+				return;
+			}
+
+			follow(next);
+			next.send(shared.sinceStart());
+			options.lost?.(false);
+		} catch {
+			stop();
+		}
+	}
+
+	function follow(next: Wire) {
+		current = next;
+		next.onBytes((bytes) => {
+			shared.take(bytes);
+			options.apply(shared.read());
+		});
+		next.onGone((left) => {
+			if (stopped) {
+				return;
+			}
+
+			if (left || !next.reconnect) {
+				stop();
+			} else {
+				void resume(next.reconnect);
+			}
+		});
+	}
+
+	globalThis.addEventListener?.('pagehide', leave);
+	follow(wire);
 
 	return { stop };
 }
