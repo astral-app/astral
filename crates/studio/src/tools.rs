@@ -14,6 +14,10 @@ use crate::{
 };
 
 #[cfg(feature = "preview")]
+use astral_core::lua::host::worker::Order;
+#[cfg(feature = "preview")]
+use astral_phone::page_loop::{Painter, Shown, Turn};
+#[cfg(feature = "preview")]
 use astral_phone::requests::{Arrived, Failed, Leaving, Next};
 
 #[cfg(feature = "preview")]
@@ -207,7 +211,17 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_event": Json<astral_phone::Input> => bool = |Json(happened)| phone::event(happened);
     #[cfg(feature = "preview")]
-    "phone_tick": Json<f64> => astral_phone::delivery::Delivery = |Json(now_ms)| phone::tick(now_ms);
+    "phone_turn": Json<f64> => Turn = |Json(now_ms)| phone::turn(now_ms);
+    #[cfg(feature = "preview")]
+    "phone_show": Json<Painter> => Option<Shown> = |Json(painter)| Ok(phone::show(painter));
+    #[cfg(feature = "preview")]
+    "phone_drawn": Nothing => () = |_| { phone::drawn(); Ok(()) };
+    #[cfg(feature = "preview")]
+    "phone_did_not_fit": Nothing => Option<Shown> = |_| Ok(phone::did_not_fit());
+    #[cfg(feature = "preview")]
+    "phone_saving": Json<Vec<String>> => Vec<String> = |Json(paths)| Ok(phone::saving(paths));
+    #[cfg(feature = "preview")]
+    "run_job": Json<Order> => Value = |Json(order)| phone::run_job(&order);
     #[cfg(feature = "preview")]
     "phone_complete": Json<Value> => () = |Json(answer)| phone::complete(&answer);
     #[cfg(feature = "preview")]

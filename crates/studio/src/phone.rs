@@ -4,18 +4,20 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use astral_core::app::ui_audit::ContrastFailure;
 use astral_core::lua::callbacks::{self, Handler};
 use astral_core::lua::host::sockets::{self, Outgoing};
+use astral_core::lua::host::worker::{self, Carrier, Order};
 use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::{Deed, Hunt, Report};
+use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
 
 use astral_phone::{
-    App, Chaos, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why, Written,
-    write_hunted_test, write_plugin_test, write_scenario,
+    App, Chaos, Frame, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why,
+    Written, write_hunted_test, write_plugin_test, write_scenario,
 };
 
 use serde::{Deserialize, Serialize};
@@ -33,6 +35,7 @@ static RECORDED: Mutex<Option<Har>> = Mutex::new(None);
 static REPLAYED: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
 static REQUESTS: Mutex<Option<Requests>> = Mutex::new(None);
 static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
+static LOOP: Mutex<PageLoop<Frame>> = Mutex::new(PageLoop::new());
 static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
 
 fn mischief(options: &Value) -> Option<Value> {
@@ -130,6 +133,7 @@ pub fn start(mut setup: Setup) -> Result<Value, String> {
     }
 
     connect_network();
+    worker::carry_with(setup.jobs_elsewhere.then_some(send_job as Carrier));
     astral_core::lua::host::activity::record(true);
     let mut simulator = Simulator::start(setup, answer_page)?;
     simulator.keep_journal(true);
@@ -153,6 +157,30 @@ pub fn event(input: Input) -> Result<bool, String> {
     with_phone(|simulator| simulator.happen(input))
 }
 
+/// Wakes the phone, and decides what the page does with what came of it.
+pub fn turn(now_ms: f64) -> Result<Turn, String> {
+    tick(now_ms).map(|delivery| locked(&LOOP).woke(delivery))
+}
+
+pub fn show(painter: Painter) -> Option<Shown> {
+    locked(&LOOP).show(painter).map(Shown::from)
+}
+
+pub fn drawn() {
+    locked(&LOOP).drawn();
+}
+
+pub fn did_not_fit() -> Option<Shown> {
+    locked(&LOOP).did_not_fit().map(Shown::from)
+}
+
+/// Ends the wait for a save, and picks the files worth keeping.
+pub fn saving(paths: Vec<String>) -> Vec<String> {
+    locked(&LOOP).saved();
+
+    paths.into_iter().filter(|path| is_kept(path)).collect()
+}
+
 pub fn tick(now_ms: f64) -> Result<Delivery, String> {
     answer_replayed();
     stir_system(now_ms)?;
@@ -164,6 +192,31 @@ pub fn tick(now_ms: f64) -> Result<Delivery, String> {
         .collect();
 
     Ok(astral_phone::delivery::delivered(tick))
+}
+
+fn send_job(order: Order) {
+    let mut effect = json!(order);
+    effect["kind"] = "job".into();
+    locked(&HTTP).push(effect);
+}
+
+/// Keeps `astral.worker` jobs in this engine while it lives, for work that can't wait for the page.
+struct JobsAtHome(Option<Carrier>);
+
+impl JobsAtHome {
+    fn new() -> Self {
+        Self(worker::carry_with(None))
+    }
+}
+
+impl Drop for JobsAtHome {
+    fn drop(&mut self) {
+        worker::carry_with(self.0);
+    }
+}
+
+pub fn run_job(order: &Order) -> Result<Value, String> {
+    worker::fulfil(order)
 }
 
 fn finish_http(request: u64, response: &Value) {
@@ -288,6 +341,14 @@ pub fn complete(answer: &Value) -> Result<(), String> {
 
             finish_http(request, &answer["response"]);
         }
+        Some("job") => worker::fulfilled(
+            request,
+            answer["owner"].as_str().unwrap_or_default(),
+            match answer["error"].as_str() {
+                Some(error) => Err(error.to_owned()),
+                None => Ok(answer["value"].clone()),
+            },
+        ),
         Some("chunk") => stream_chunk(request, answer["data"].as_str().unwrap_or_default()),
         Some("socket") => {
             sockets::host_event(request, &answer["happened"], answer["finished"] == true);
@@ -396,6 +457,8 @@ pub enum HuntReply {
 }
 
 pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
+    let _jobs = JobsAtHome::new();
+
     match command {
         HuntCommand::Screens => Ok(HuntReply::Screens(astral_phone::hunt::captures())),
         HuntCommand::Begin { plugin, seed } => {
@@ -439,6 +502,8 @@ pub enum SilenceReply {
 }
 
 pub fn silence(command: SilenceCommand) -> Result<SilenceReply, String> {
+    let _jobs = JobsAtHome::new();
+
     match command {
         SilenceCommand::Callbacks { source } => {
             Ok(SilenceReply::Callbacks(callbacks::handlers(&source)))

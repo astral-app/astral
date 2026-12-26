@@ -8,4 +8,4 @@ import type * as PhoneSpoken from './phone-spoken.gen';
 
 export type Frame = { tree: JsonValue; page: number; depth: number; route: string; motion: PhoneRoutes.Motion | null; taps: Array<number>; holds: Array<number>; spoken: PhoneSpoken.Spoken; activity: number };
 
-export type Setup = { server?: MirrorSnapshot.Snapshot | null; me?: MirrorSnapshot.Person | null; me_id?: string | null; scene?: string | null; offset_minutes?: number; now_ms?: number; watch?: string | null; network?: PhoneSimulatorConnection.Network } & PhoneSession.Start;
+export type Setup = { server?: MirrorSnapshot.Snapshot | null; me?: MirrorSnapshot.Person | null; me_id?: string | null; scene?: string | null; offset_minutes?: number; now_ms?: number; watch?: string | null; network?: PhoneSimulatorConnection.Network; jobs_elsewhere?: boolean } & PhoneSession.Start;

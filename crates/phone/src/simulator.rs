@@ -21,7 +21,7 @@ use astral_guest::Payload;
 
 use astral_mirror::{
     BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, EventDraft, Form, Forwarding, Gathering,
-    InView, Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile,
+    Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile,
     SEND_PICKED, SERVER_ID, Search, Snapshot, View, Viewing, clear_name, opening_channel,
     shelf_key, suggested_thread_name,
 };
@@ -154,6 +154,9 @@ pub struct Setup {
     /// The connection from the first moment on.
     #[serde(default)]
     pub network: Network,
+    /// Whether the page runs `astral.worker` jobs in an engine of their own.
+    #[serde(default)]
+    pub jobs_elsewhere: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1623,8 +1626,7 @@ impl Simulator {
             .and_then(|message| message["id"].as_str())
             .map(str::to_owned);
 
-        if matches!(self.reading.in_view, InView::Between(..)) {
-            self.reading.in_view = InView::Newest;
+        if self.reading.show_newest() {
             self.draw();
             self.keep_frame();
         }
@@ -3741,6 +3743,7 @@ impl Simulator {
         if is_sent {
             self.draft.clear();
             self.replying = None;
+            self.reading.show_newest();
             self.effects
                 .push(json!({ "kind": "composer", "text": "", "sent": true }));
         }

@@ -3,7 +3,8 @@ import { For, Show, createEffect, createMemo } from 'solid-js';
 import type { DrawTarget, Drawing, PhoenixFrame, PhoenixNode } from '~/studio/engine/preview';
 
 import type { Layer } from './gpu-painter';
-import { nodeAt, pictureSource } from './phoenix-style';
+import { nodeAt } from './phoenix-path';
+import { pictureSource } from './phoenix-style';
 import { reachable } from './phone-media';
 import { behind } from './shader-node';
 import { ShaderView } from './shader-view';

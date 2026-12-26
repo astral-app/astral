@@ -10,6 +10,8 @@ import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
+import { askRules } from './workspace/project-rules';
+import { type Act, type Choice, usualConditions } from './phone-conditions';
 import { mirroredServer } from './mirrored-server';
 import { type LineRequest, MemberLines } from './ai/member-lines';
 import type { CrowdChoice } from './world-seed';
@@ -157,24 +159,11 @@ export class PhoneControl {
 	#look: PhoneLook = { theme: '', shader: '', emoji: '' };
 	#font: PackFontRequest = { family: null, faces: [] };
 	#buildPalette: string | null = null;
-	#network: NetworkName = 'online';
-	#held = false;
 	#replay = cell<JsonValue | null>(null);
 	#buzz = cell<Buzz | null>(null);
-	#chaos = cell<number | null>(null);
-	#busy = cell(false);
-	#second = cell(false);
-	#crowd = cell<CrowdChoice | null>(null);
 	#lines?: MemberLines;
-	#viewingAs = cell<string[] | null>(null);
 	readonly notifications = new NotificationCenter();
-	#api: string | null = null;
-	#locale = 'en-US';
-	#platform: PhonePlatform = 'ios';
-	#shape: ScreenShape = 'portrait';
-	#theme = 'dark';
-	#scene = cell('');
-	#zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	#conditions = cell(usualConditions());
 	#id = '';
 	#addon?: () => PhoneAddon;
 	#capture?: Uint8Array;
@@ -564,8 +553,8 @@ export class PhoneControl {
 	 * @param network `online`, `slow` or `offline`.
 	 */
 	connect(network: NetworkName) {
-		this.#network = network;
-		this.tellNetwork();
+		this.choose({ set: 'network', network });
+		this.cutWhenOffline();
 	}
 
 	/**
@@ -573,20 +562,41 @@ export class PhoneControl {
 	 * @param held Whether to keep it offline.
 	 */
 	hold(held: boolean) {
-		this.#held = held;
-		this.tellNetwork();
+		this.choose({ set: 'held', held });
+		this.cutWhenOffline();
 	}
 
-	private reach(): NetworkName {
-		return this.#held ? 'offline' : this.#network;
+	private startsWith() {
+		return askRules('phone_start', { conditions: this.#conditions.get() });
 	}
 
-	private tellNetwork() {
-		cutMedia(this.reach() === 'offline');
+	private isOffline(): boolean {
+		return this.startsWith().network === 'offline';
+	}
+
+	private cutWhenOffline() {
+		cutMedia(this.isOffline());
+	}
+
+	private choose(choice: Choice) {
+		const conditions = this.#conditions.get();
+		const chosen = askRules('phone_choose', { conditions, choice });
+
+		this.#conditions.set(chosen.conditions);
 
 		if (this.phone.on) {
-			void this.phone.happen({ kind: 'network', mode: this.reach() });
+			chosen.acts.forEach((act) => void this.enact(act));
 		}
+
+		if (chosen.restarts) {
+			this.restartIfOn();
+		}
+	}
+
+	private enact(act: Act): Promise<unknown> {
+		return act.act === 'happen'
+			? this.phone.happen(act.input)
+			: this.phone.tool(act.name, act.input);
 	}
 
 	/**
@@ -722,7 +732,7 @@ export class PhoneControl {
 	 * @returns The role ids.
 	 */
 	get viewingAs(): string[] | null {
-		return this.#viewingAs.get();
+		return this.#conditions.get().roles;
 	}
 
 	/**
@@ -730,11 +740,7 @@ export class PhoneControl {
 	 * @param roles The role ids, or null for the account's own roles.
 	 */
 	viewAs(roles: string[] | null) {
-		this.#viewingAs.set(roles);
-
-		if (this.phone.on) {
-			void this.phone.tool('phone_view_as', { roles });
-		}
+		this.choose({ set: 'roles', roles });
 	}
 
 	/**
@@ -755,7 +761,7 @@ export class PhoneControl {
 	 * @returns The seed.
 	 */
 	get chaos(): number | null {
-		return this.#chaos.get();
+		return this.#conditions.get().chaos;
 	}
 
 	/**
@@ -763,11 +769,7 @@ export class PhoneControl {
 	 * @param seed The seed, or null to stop.
 	 */
 	stir(seed: number | null) {
-		this.#chaos.set(seed);
-
-		if (this.phone.on) {
-			void this.phone.tool('phone_chaos', { seed });
-		}
+		this.choose({ set: 'chaos', seed });
 	}
 
 	/**
@@ -775,7 +777,7 @@ export class PhoneControl {
 	 * @returns Whether the phone is busy.
 	 */
 	get busy(): boolean {
-		return this.#busy.get();
+		return this.#conditions.get().busy;
 	}
 
 	/**
@@ -783,11 +785,7 @@ export class PhoneControl {
 	 * @param on Whether the phone is busy.
 	 */
 	occupy(on: boolean) {
-		this.#busy.set(on);
-
-		if (this.phone.on) {
-			void this.phone.happen({ kind: 'busy', on });
-		}
+		this.choose({ set: 'busy', on });
 	}
 
 	/**
@@ -795,7 +793,7 @@ export class PhoneControl {
 	 * @returns Whether the second account is in use.
 	 */
 	get secondAccount(): boolean {
-		return this.#second.get();
+		return this.#conditions.get().second;
 	}
 
 	/**
@@ -803,11 +801,7 @@ export class PhoneControl {
 	 * @param second Whether to use the second account.
 	 */
 	useSecondAccount(second: boolean) {
-		this.#second.set(second);
-
-		if (this.phone.on) {
-			void this.phone.happen({ kind: 'account', second });
-		}
+		this.choose({ set: 'second', second });
 	}
 
 	/**
@@ -815,7 +809,7 @@ export class PhoneControl {
 	 * @returns Their seed, pace and who writes their words.
 	 */
 	get crowd(): CrowdChoice | null {
-		return this.#crowd.get();
+		return this.#conditions.get().crowd;
 	}
 
 	/**
@@ -828,11 +822,7 @@ export class PhoneControl {
 			this.#lines = undefined;
 		}
 
-		this.#crowd.set(crowd);
-
-		if (this.phone.on) {
-			void this.sendCrowd();
-		}
+		this.choose({ set: 'crowd', crowd });
 	}
 
 	/**
@@ -845,12 +835,6 @@ export class PhoneControl {
 			(problem) => this.note(`The on-device model could not write a message: ${problem}`),
 			progress,
 		);
-	}
-
-	private async sendCrowd() {
-		const crowd = this.#crowd.get();
-
-		await this.phone.tool('phone_crowd', crowd ?? { seed: null });
 	}
 
 	/**
@@ -874,7 +858,7 @@ export class PhoneControl {
 	 * @param version The addon API it has, or null for the newest.
 	 */
 	age(version: string | null) {
-		this.#api = version;
+		this.choose({ set: 'api', api: version });
 	}
 
 	/**
@@ -892,10 +876,7 @@ export class PhoneControl {
 	 * @param locale The locale.
 	 */
 	speak(locale: string) {
-		if (locale !== this.#locale) {
-			this.#locale = locale;
-			this.restartIfOn();
-		}
+		this.choose({ set: 'locale', locale });
 	}
 
 	/**
@@ -903,7 +884,7 @@ export class PhoneControl {
 	 * @param platform The platform it runs.
 	 */
 	become(platform: PhonePlatform) {
-		this.#platform = platform;
+		this.choose({ set: 'platform', platform });
 	}
 
 	/**
@@ -911,7 +892,7 @@ export class PhoneControl {
 	 * @param shape The shape.
 	 */
 	reshape(shape: ScreenShape) {
-		this.#shape = shape;
+		this.choose({ set: 'shape', shape });
 	}
 
 	/**
@@ -920,11 +901,7 @@ export class PhoneControl {
 	 * @param choice The gradient's id when a gradient is worn, or the app theme again.
 	 */
 	recolor(theme: string, choice: string) {
-		this.#theme = theme;
-
-		if (this.phone.on) {
-			void this.phone.happen({ kind: 'theme', theme, choice });
-		}
+		this.choose({ set: 'theme', theme, choice });
 	}
 
 	/**
@@ -932,10 +909,7 @@ export class PhoneControl {
 	 * @param zone The IANA zone name.
 	 */
 	travel(zone: string) {
-		if (zone !== this.#zone) {
-			this.#zone = zone;
-			this.restartIfOn();
-		}
+		this.choose({ set: 'zone', zone });
 	}
 
 	/** Forgets everything the addon and astral stored on this phone, then starts it as new. */
@@ -1008,14 +982,11 @@ export class PhoneControl {
 	 * @param scene The scene's name, or an empty string for the usual one.
 	 */
 	setScene(scene: string) {
-		if (scene !== this.#scene.get()) {
-			this.#scene.set(scene);
-			this.restartIfOn();
-		}
+		this.choose({ set: 'scene', scene });
 	}
 
 	get scene() {
-		return this.#scene.get();
+		return this.#conditions.get().scene;
 	}
 
 	/**
@@ -1098,27 +1069,11 @@ export class PhoneControl {
 
 		this.#question.set(null);
 
-		if (!asked || asked.kind === 'alert' || asked.kind === 'share') {
-			return;
+		const told = asked && askRules('phone_answer', { question: asked, answer });
+
+		if (told) {
+			void this.phone.tool('phone_complete', told).catch(() => undefined);
 		}
-
-		const kinds = {
-			text: 'editText',
-			date: 'pickDate',
-			file: 'pickFile',
-			camera: 'capture',
-			recorder: 'capture',
-		} as const;
-		const empty: JsonObject =
-			asked.kind === 'text' || asked.kind === 'date' ? {} : { error: 'cancelled' };
-
-		void this.phone
-			.tool('phone_complete', {
-				kind: kinds[asked.kind],
-				request: asked.request,
-				...(answer ?? empty),
-			})
-			.catch(() => undefined);
 	}
 
 	/**
@@ -1233,20 +1188,16 @@ export class PhoneControl {
 	}
 
 	private setup(server: JsonObject | null): JsonObject {
+		const { zone, platform, shape } = this.#conditions.get();
+		const { scene, api, device } = this.startsWith();
+
 		return {
 			server,
 			me: this.#packageMe ?? (this.#profile as JsonObject | null),
-			scene: this.#scene.get() || null,
-			api: this.#api,
-			offset_minutes: offsetMinutes(this.#zone),
-			device: {
-				locale: this.#locale,
-				android: this.#platform === 'android',
-				theme: this.#theme,
-				appearance: this.#theme === 'light' ? 'light' : 'dark',
-				...screenOf(displaySize(this.#platform, this.#shape)),
-				apps: appsOnPhone(),
-			},
+			scene,
+			api,
+			offset_minutes: offsetMinutes(zone),
+			device: { ...device, ...screenOf(displaySize(platform, shape)), apps: appsOnPhone() },
 		};
 	}
 
@@ -1283,25 +1234,13 @@ export class PhoneControl {
 			opened: this.#capture,
 			disk: addon?.disk,
 			session: this.#session,
-			network: this.reach(),
+			network: this.startsWith().network,
 			har: this.#replay.get() ?? undefined,
-			chaos: this.#chaos.get() ?? undefined,
+			chaos: this.chaos ?? undefined,
 		});
 
-		if (this.reach() !== 'online') {
-			await this.phone.happen({ kind: 'network', mode: this.reach() });
-		}
-
-		if (this.#busy.get()) {
-			await this.phone.happen({ kind: 'busy', on: true });
-		}
-
-		if (this.#second.get()) {
-			await this.phone.happen({ kind: 'account', second: true });
-		}
-
-		if (this.#crowd.get()) {
-			await this.sendCrowd();
+		for (const act of this.startsWith().acts) {
+			await this.enact(act);
 		}
 
 		if (this.#font.family) {
@@ -1310,10 +1249,6 @@ export class PhoneControl {
 
 		if (this.#buildPalette !== null) {
 			await this.applyBuildPalette();
-		}
-
-		if (this.#viewingAs.get()) {
-			await this.phone.tool('phone_view_as', { roles: this.#viewingAs.get() });
 		}
 
 		if (addon) {
@@ -1482,7 +1417,7 @@ export class PhoneControl {
 					.catch(() => this.note('The browser did not allow copying.'));
 				break;
 			case 'open':
-				if (effect.web === true && this.reach() === 'offline') {
+				if (effect.web === true && this.isOffline()) {
 					this.note('The phone is offline, so a web page did not open.');
 
 					break;

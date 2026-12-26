@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use astral_core::lua::api::Mode;
 use astral_core::lua::handle::OwnedLua;
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
-use astral_core::lua::host::{self as lua_host, events, hooks, http, nodes, ui};
+use astral_core::lua::host::{self as lua_host, events, hooks, http, nodes, ui, worker};
 use astral_core::support::enums::BackgroundWork;
 use astral_core::support::sqlite_api::{self as sqlite, Database};
 
@@ -7487,6 +7487,36 @@ fn workers_rest_in_the_background(work: &Path) {
     stop_host();
 }
 
+fn jobs_run_in_another_engine(work: &Path) {
+    let root = work.join("worker-away-host");
+    plugin(
+        &root,
+        "away",
+        &manifest("astral.worker-away", &["storage"]),
+        "",
+    );
+    start_host(&root, developer_settings(&root), None);
+    worker::carry_with(Some(|order| {
+        let sent = serde_json::to_string(&order).unwrap();
+        std::thread::spawn(move || {
+            let order: worker::Order = serde_json::from_str(&sent).unwrap();
+            worker::fulfilled(order.request, &order.owner, worker::fulfil(&order));
+        });
+    }));
+    eval(
+        "astral.worker-away",
+        "astral.data.share('words', { 'one', 'two' })\nastral.worker.run(fn(count) return astral.data.get('words')[count] end, 2, fn(result) astral.storage.set('word', result) end)",
+    );
+    assert_eq!(wait_for_storage("astral.worker-away", "word"), "\"two\"");
+    eval(
+        "astral.worker-away",
+        "astral.worker.run(fn() error('no') end, nil, fn(_, problem) astral.storage.set('problem', problem) end)",
+    );
+    assert!(wait_for_storage("astral.worker-away", "problem").contains("no"));
+    worker::carry_with(None);
+    stop_host();
+}
+
 fn long_tasks_run_in_slices(work: &Path) {
     let root = work.join("sliced-task-host");
     plugin(
@@ -8217,6 +8247,7 @@ fn lua_host_scenarios() {
     a_waiting_task_runs_what_it_deferred_when_its_plugin_stops(&work);
     shared_data(&work);
     lazy_view_nodes(&work);
+    jobs_run_in_another_engine(&work);
     workers_rest_in_the_background(&work);
     file_picker_and_dialogs(&work);
     gateway_message_events_and_haptics(&work);

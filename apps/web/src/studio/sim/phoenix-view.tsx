@@ -33,7 +33,8 @@ import {
 	spans,
 } from './phoenix-style';
 import { reachable } from './phone-media';
-import { childPath, frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
+import { childPath } from './phoenix-path';
+import { frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
 import { withKindDefaults } from './phoenix-kind-defaults';
 import { rememberNode } from './phoenix-inspector';
 import { LottieView } from './lottie-view';

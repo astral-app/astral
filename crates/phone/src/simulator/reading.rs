@@ -19,6 +19,17 @@ impl Reading {
         self.read_to = Some(read_to);
         self.is_kept_unread = true;
     }
+
+    /// Goes back to the newest messages, and returns whether other rows were held.
+    pub fn show_newest(&mut self) -> bool {
+        let is_elsewhere = matches!(self.in_view, InView::Between(..));
+
+        if is_elsewhere {
+            self.in_view = InView::Newest;
+        }
+
+        is_elsewhere
+    }
 }
 
 impl Simulator {

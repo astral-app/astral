@@ -1,8 +1,7 @@
 import type { ScreenNode } from '~/studio/engine/phone';
 import type { PhoenixFrames, PhoenixNode } from '~/studio/engine/preview';
 
-import { childPath } from './phoenix-layout';
-import { nodeAt } from './phoenix-style';
+import { childPath, nodeAt } from './phoenix-path';
 
 type Screen = { tree: PhoenixNode; frames: PhoenixFrames };
 

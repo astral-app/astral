@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
 use crate::api as lua;
 use crate::frozen::{self, Frozen};
 use crate::handle::Lua;
@@ -73,6 +76,39 @@ pub fn share(lua: &mut Lua) -> Outcome {
     frozen::push_root(lua, &root);
 
     Ok(1)
+}
+
+/// A shared table as plain data, for an engine elsewhere.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SharedTable {
+    pub owner: String,
+    pub name: String,
+    pub value: Value,
+}
+
+pub fn tables() -> Vec<SharedTable> {
+    shared()
+        .iter()
+        .map(|((owner, name), root)| SharedTable {
+            owner: owner.clone(),
+            name: name.clone(),
+            value: root.to_json(),
+        })
+        .collect()
+}
+
+pub fn replace(tables: &[SharedTable]) {
+    let frozen = tables
+        .iter()
+        .filter_map(|table| {
+            let mut budget = MAX_SHARED_BYTES;
+            let root = Frozen::from_json(&table.value, &mut budget).ok()?;
+
+            Some(((table.owner.clone(), table.name.clone()), Arc::new(root)))
+        })
+        .collect();
+
+    *shared() = frozen;
 }
 
 pub fn lookup(owner: &str, name: &str) -> Option<Arc<Frozen>> {

@@ -54,15 +54,16 @@ const HIGHLIGHT_MS = 2000;
  * Scrolls a message to the middle of its list and tints it for a moment, as Discord does when jumping to it.
  * @param row The message's row.
  * @param atTop Whether to put the row at the top at once instead, as the expression picker does.
+ * @param behavior How the list gets there: at once when the rows in between were not there before.
  */
-export function revealRow(row: HTMLElement, atTop = false) {
+export function revealRow(row: HTMLElement, atTop = false, behavior: ScrollBehavior = 'smooth') {
 	if (atTop) {
 		row.scrollIntoView({ block: 'start' });
 
 		return;
 	}
 
-	row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	row.scrollIntoView({ behavior, block: 'center' });
 	row.animate([{ backgroundColor: HIGHLIGHT }, { backgroundColor: HIGHLIGHT, offset: 0.6 }, {}], {
 		duration: HIGHLIGHT_MS,
 		easing: 'ease-out',

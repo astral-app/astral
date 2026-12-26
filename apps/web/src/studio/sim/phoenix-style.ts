@@ -135,23 +135,3 @@ export function isHidden(node: PhoenixNode): boolean {
 export function spans(node: PhoenixNode): Span[] {
 	return Array.isArray(node.props.shownSpans) ? (node.props.shownSpans as Span[]) : [];
 }
-
-/**
- * Finds a node by the path Yoga's frames name it by.
- * @param tree The root of the shown tree.
- * @param path The path, empty for the root.
- * @returns The node, if the tree has it.
- */
-export function nodeAt(tree: PhoenixNode, path: string): PhoenixNode | undefined {
-	if (!path) {
-		return tree;
-	}
-
-	let node: PhoenixNode | undefined = tree;
-
-	for (const step of path.split('.')) {
-		node = node?.children[Number(step)];
-	}
-
-	return node;
-}

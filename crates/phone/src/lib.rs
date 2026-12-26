@@ -16,6 +16,7 @@ mod introduced;
 mod journal;
 mod laid_over;
 mod library;
+pub mod page_loop;
 mod pages;
 mod photos;
 mod picking;

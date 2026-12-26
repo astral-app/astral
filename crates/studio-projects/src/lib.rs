@@ -1,7 +1,8 @@
 //! How the addon studio's projects are stored, moved and merged, for the page, for the worker that
-//! writes its files, and for the account's service.
+//! writes its files, and for the account's service, and what the page's simulated phone is set to.
 
 pub mod adopt;
+pub mod conditions;
 pub mod merge;
 pub mod shelf;
 pub mod stored;
@@ -10,9 +11,10 @@ pub mod stored;
 mod exports;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::adopt::{Adopting, adopt};
+use crate::conditions::{Choice, Conditions, Question, answered, choose, start};
 use crate::merge::State;
 use crate::shelf::{Moved, Project, move_addon, move_project};
 use crate::stored::{Change, Held, Versions, changed, keep_version, read, write};
@@ -48,6 +50,17 @@ enum Asked {
         change: Change,
         now_ms: f64,
     },
+    PhoneChoose {
+        conditions: Conditions,
+        choice: Choice,
+    },
+    PhoneStart {
+        conditions: Conditions,
+    },
+    PhoneAnswer {
+        question: Question,
+        answer: Option<Map<String, Value>>,
+    },
 }
 
 fn value(reply: impl Serialize) -> Result<Value, String> {
@@ -75,6 +88,9 @@ fn reply(asked: Asked) -> Result<Value, String> {
             change,
             now_ms,
         } => changed(saved.as_deref(), change, now_ms).and_then(value),
+        Asked::PhoneChoose { conditions, choice } => value(choose(conditions, choice)),
+        Asked::PhoneStart { conditions } => value(start(&conditions)),
+        Asked::PhoneAnswer { question, answer } => value(answered(&question, answer)),
     }
 }
 

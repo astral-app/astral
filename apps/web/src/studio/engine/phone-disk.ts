@@ -1,20 +1,9 @@
 const DATABASE = 'astral.studio.phones';
 const STORE = 'disks';
 const MAX_BYTES = 64 * 1024 * 1024;
-const REBUILT =
-	/^(?:plugins|internal|bytecode|discord|catalog)\/|^(?:launch-guard\.toml|dev-pairing-code|plugin-trace)$|-shm$/;
 
 /** What a phone keeps between restarts: its files by path. */
 export type PhoneDisk = Map<string, Uint8Array>;
-
-/**
- * Says whether a file holds what people or addons saved, rather than what core writes again on each start.
- * @param path The file's path on the phone.
- * @returns True for files worth keeping.
- */
-export function isKept(path: string): boolean {
-	return !REBUILT.test(path);
-}
 
 /**
  * Compares two disks.
