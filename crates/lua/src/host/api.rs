@@ -501,14 +501,19 @@ pub fn storage_keys(lua: &mut Lua) -> Outcome {
 
 pub fn storage_used(lua: &mut Lua) -> Outcome {
     let storage = available_storage(lua)?;
-    let used = storage.used(&identifier(lua));
+    lua.push_integer(storage.used(&identifier(lua)) as i64);
+
+    Ok(1)
+}
+
+pub fn storage_limit(lua: &mut Lua) -> Outcome {
+    available_storage(lua)?;
     let limit = declared_storage_limit(lua)
         .unwrap_or(STORAGE_LIMIT)
         .min(STORAGE_LIMIT);
-    lua.push_integer(used as i64);
     lua.push_integer(limit as i64);
 
-    Ok(2)
+    Ok(1)
 }
 
 pub fn account_storage_get(lua: &mut Lua) -> Outcome {

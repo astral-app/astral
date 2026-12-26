@@ -145,6 +145,7 @@
 "astral.storage.account.set" = "storage"
 "astral.storage.get" = "storage"
 "astral.storage.keys" = "storage"
+"astral.storage.limit" = "storage"
 "astral.storage.remove" = "storage"
 "astral.storage.set" = "storage"
 "astral.storage.usage" = "storage"

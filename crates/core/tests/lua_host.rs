@@ -4076,7 +4076,7 @@ fn press_labels(work: &Path) {
             "astral.presser",
             "return select(2, pcall(astral.ui.press, 'x', { label = string.rep('a', 129) }))"
         )
-        .contains("label is up to 128 bytes")
+        .contains("label is up to 128 characters")
     );
     stop_host();
 }

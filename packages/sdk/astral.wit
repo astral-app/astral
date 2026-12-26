@@ -100,6 +100,10 @@ interface storage {
 	set: func(key: string, value: option<storage-value>);
 	remove: func(key: string);
 	keys: func() -> list<string>;
+	/// How many bytes this plugin's stored keys and values take, account storage included. API 0.30.0.
+	usage: func() -> u32;
+	/// How many bytes they may take. API 0.30.0.
+	limit: func() -> u32;
 }
 
 interface storage-account {

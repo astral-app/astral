@@ -2829,10 +2829,12 @@ function astral.storage.set(key, value) end
 function astral.storage.remove(key) end
 ---@return string[]
 function astral.storage.keys() end
----How many bytes this plugin's stored keys and values take, and how many they may take. API 0.30.0.
----@return integer used
----@return integer limit
+---How many bytes this plugin's stored keys and values take, account storage included. API 0.30.0.
+---@return integer
 function astral.storage.usage() end
+---How many bytes they may take. API 0.30.0.
+---@return integer
+function astral.storage.limit() end
 astral.storage.account = {}
 ---Reads a key stored for the signed-in account only, so each account keeps its own value. Errors before the first account signs in. API 0.5.0.
 ---@param key string

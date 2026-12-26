@@ -690,6 +690,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(lua, plugin, "remove", api::storage_remove);
     function(lua, plugin, "keys", api::storage_keys);
     function(lua, plugin, "usage", api::storage_used);
+    function(lua, plugin, "limit", api::storage_limit);
     group(
         lua,
         plugin,
