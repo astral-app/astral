@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.71.0"
 published = "0.71.0"
-sequence = 129
+sequence = 130
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -3628,8 +3628,8 @@ name = "Aurora Veil"
 version = "0.0.1"
 description = "Soft curtains of light that sway behind your chats in your theme's colours."
 base = "shaders/aurora-veil/"
-added = 1798234205
-updated = 1798234205
+added = 1798273478
+updated = 1798273478
 
 [[shaders.authors]]
 name = "adrian"
@@ -3641,8 +3641,8 @@ name = "Deep Tide"
 version = "0.0.1"
 description = "Light rippling through deep water behind your chats."
 base = "shaders/deep-tide/"
-added = 1798234205
-updated = 1798234205
+added = 1798273478
+updated = 1798273478
 
 [[shaders.authors]]
 name = "adrian"
@@ -3654,8 +3654,8 @@ name = "Ember Drift"
 version = "0.0.1"
 description = "Glowing sparks that rise slowly behind your chats."
 base = "shaders/ember-drift/"
-added = 1798234205
-updated = 1798234205
+added = 1798273478
+updated = 1798273478
 
 [[shaders.authors]]
 name = "adrian"
