@@ -172,6 +172,12 @@ fn answer(simulator: &mut Simulator, request: &Request) -> (String, Value) {
         ("POST", "/studio/act") => serde_json::from_str(&body)
             .map_err(|error| error.to_string())
             .and_then(|command| simulator.act_as(&command)),
+        ("POST", "/studio/receive") => serde_json::from_str(&body)
+            .map_err(|error| error.to_string())
+            .map(|event| {
+                simulator.gateway(event);
+                simulator.facts()
+            }),
         ("GET", "/studio/facts") => Ok(simulator.facts()),
         _ => {
             let reply = simulator.dev(&json!({

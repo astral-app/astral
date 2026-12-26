@@ -1,5 +1,6 @@
 use crate::support::question::{DateQuestion, Question};
 use core::ffi::c_char;
+use std::path::Path;
 
 use serde_json::{Value, json};
 
@@ -419,6 +420,10 @@ fn offer_pick(arguments: &Arguments) -> Value {
 }
 
 fn verify_signature(directory: &str, main: &str) -> bool {
+    if !Path::new(directory).join("signature").is_file() {
+        return false;
+    }
+
     let digest = |contents: &[u8]| {
         crate::support::crypto::hex(&crate::support::crypto::sha256(contents)).into_bytes()
     };
