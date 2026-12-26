@@ -234,7 +234,10 @@ export function GpuScreen(props: GpuScreenProps) {
 			const offset = moved.get(path);
 
 			if (before && offset) {
-				moved.set(path, [offset[0], offset[1] + rowsMovedBy(before, after, path, offset[1])]);
+				moved.set(path, [
+					offset[0],
+					offset[1] + rowsMovedBy(before, after, path, offset[1]),
+				]);
 			}
 		}
 	}

@@ -6,9 +6,14 @@ import type { Tools } from './rust/tools.gen';
 
 export type JobOrder = Tools['run_job']['input'];
 
-export type JobRequest = { kind: 'start'; module: WebAssembly.Module } | { kind: 'run'; order: JobOrder };
+export type JobRequest =
+	| { kind: 'start'; module: WebAssembly.Module }
+	| { kind: 'run'; order: JobOrder };
 
-export type JobReply = { request: number; owner: string } & ({ value: JsonValue } | { error: string });
+export type JobReply = { request: number; owner: string } & (
+	| { value: JsonValue }
+	| { error: string }
+);
 
 type Engine = { pluto: Pluto; panic: PanicNote };
 

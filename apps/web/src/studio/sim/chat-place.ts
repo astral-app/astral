@@ -27,7 +27,9 @@ function scrollerOf(row: Element | undefined): Element | null {
  * @returns The place, or undefined when the screen has no chat.
  */
 export function chatPlace(page: Element): ChatPlace | undefined {
-	const elements = [...page.querySelectorAll(SCROLLERS.map((scroller) => `${scroller} *`).join())];
+	const elements = [
+		...page.querySelectorAll(SCROLLERS.map((scroller) => `${scroller} *`).join()),
+	];
 	const row = elements.find((element) => nodeOf(element)?.props.accessibilityId === ROW);
 	const chat = scrollerOf(row);
 
@@ -55,9 +57,7 @@ export function chatPlace(page: Element): ChatPlace | undefined {
 
 	return {
 		away: below > chat.clientHeight * AWAY_SHARE,
-		pastNew:
-			line !== undefined &&
-			line.getBoundingClientRect().bottom < top,
+		pastNew: line !== undefined && line.getBoundingClientRect().bottom < top,
 		top: inView.at(0),
 		bottom: inView.at(-1),
 	};

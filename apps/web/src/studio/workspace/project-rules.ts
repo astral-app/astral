@@ -2,13 +2,7 @@ import wasm from '../../../../../target/studio/projects.wasm?url&inline';
 
 import type { CloudState, OpenAddon, Project, SavedAddon, Worn } from './projects';
 import type { JsonObject } from '~/json';
-import type {
-	Answering,
-	Choice,
-	Chosen,
-	Conditions,
-	Starting,
-} from '~/studio/phone-conditions';
+import type { Answering, Choice, Chosen, Conditions, Starting } from '~/studio/phone-conditions';
 
 import type { StoredChange, StoredVersions } from './stored-change';
 
