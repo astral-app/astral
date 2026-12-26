@@ -239,7 +239,7 @@ local fn showing_gifs(id)
 		for index, child in ipairs(parent.children) do
 			local sibling = child == node.id and parent.children[index + 1] and astral.ui.node(parent.children[index + 1])
 			local first = sibling and sibling.children[1] and astral.ui.node(sibling.children[1])
-			if first and first.label == "Categories" then
+			if first and first.type == "list" then
 				return true
 			end
 		end

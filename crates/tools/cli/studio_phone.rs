@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::dev::studio_port;
 use crate::dev_bridge::{self, Request};
 use crate::flags::Flags;
-use crate::{files, repo, studio, studio_hand};
+use crate::{files, plugin_traces, repo, studio, studio_hand};
 
 const IDLE: Duration = Duration::from_millis(4);
 const BOOT_LIMIT: Duration = Duration::from_secs(60);
@@ -61,6 +61,10 @@ pub struct Look {
     pub android: bool,
     pub theme: String,
     pub language: String,
+    /// Changes every text of Discord's own, as a phone in another language would.
+    pub reworded: bool,
+    /// When the phone starts, or now. Phones that are compared start together, since made-up IDs hold the time.
+    pub started_ms: Option<f64>,
 }
 
 impl Look {
@@ -107,13 +111,18 @@ pub fn start_phone(state: &Path, look: &Look, plugins: &[String]) -> Result<Simu
     let setup: Setup = serde_json::from_value(json!({
         "root": state.to_string_lossy(),
         "version": repo::version(),
-        "now_ms": now_ms(),
+        "now_ms": look.started_ms.unwrap_or_else(now_ms),
         "scene": (!look.scene.is_empty()).then_some(&look.scene),
         "device": look.device(),
     }))
     .map_err(|error| error.to_string())?;
     astral_core::lua::host::activity::record(true);
     let mut simulator = Simulator::start(setup, |_| Value::Null)?;
+
+    if look.reworded {
+        simulator.reword(plugin_traces::reworded);
+    }
+
     let mut captures: Vec<&str> = SCREENS
         .iter()
         .map(|screen| screen.capture)
