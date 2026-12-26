@@ -290,8 +290,7 @@ pub struct GitHub {
 
 impl GitHub {
     pub fn from_environment() -> Result<GitHub, String> {
-        let variable =
-            |name: &str| std::env::var(name).map_err(|_| format!("{name} is not set"));
+        let variable = |name: &str| std::env::var(name).map_err(|_| format!("{name} is not set"));
 
         Ok(GitHub {
             api: std::env::var("GITHUB_API_URL")
