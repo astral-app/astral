@@ -746,6 +746,10 @@ The link-plus button on the Plugins page installs a plugin `.zip` from an https 
 
 `astral.async(fn, ...)` runs `fn` as a task. Inside it, `astral.await(start, ...)` calls `start(..., done)` and pauses until `done` is called, returning its arguments, so any callback-last API reads top to bottom; `astral.sleep(ms)` pauses for a while (API 0.1.21).
 
+From API 0.31.0 an addon can tell why something failed without reading the English text. A request that brought nothing has `response.failure`, and `astral.error_kind(problem)` sorts an error that `pcall` caught. Both are one of `astral.Failure`: `offline`, `timeout`, `refused`, `missing`, `limit`, `server`, `unavailable`, `invalid` or `other`.
+
+`astral.names.make("open", 3)` names a button for what it stands for, and `astral.names.read(action, "open")` in the press handler gives the 3 back. Texts and whole numbers keep their type, and a text may hold any character.
+
 From API 0.20.0 `coroutine.yield`, and so everything that waits inside `astral.async`, also works inside `pcall`, `xpcall`, metamethods, the iterator of a `for` and `__close` handlers. It does not inside a function that a library calls back, such as the order of `table.sort` or the replacement of `string.gsub`.
 
 From API 0.8.0 tasks are sliced: when a task has run for 8 ms, or used three quarters of the call's instruction budget, it pauses and continues on the next tick, so a long loop inside `astral.async` neither freezes other plugins nor fails on the budget. Code outside a task and coroutines a plugin creates itself keep the budget as before. `astral.task.yield()` pauses a task until the next tick by hand.

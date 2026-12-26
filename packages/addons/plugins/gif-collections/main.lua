@@ -1,3 +1,4 @@
+local names = astral.names
 local t = astral.i18n.t
 
 local STORE = "collections"
@@ -73,7 +74,7 @@ local fn delete(name)
 	end
 end
 
-local fn collection_rows(prefix, hold_prefix)
+local fn collection_rows(kind, held_kind)
 	local items = {}
 	for index, collection in ipairs(collections()) do
 		items[#items + 1] = {
@@ -81,8 +82,8 @@ local fn collection_rows(prefix, hold_prefix)
 			background = BUTTON_BACKGROUND,
 			radius = 12,
 			padding = 14,
-			action = prefix .. index,
-			long_action = hold_prefix and hold_prefix .. index,
+			action = names.make(kind, index),
+			long_action = held_kind and names.make(held_kind, index),
 			items = {
 				{ type = astral.SheetItemType.Text, text = collection.name, bold = true, grow = true },
 				{
@@ -114,8 +115,8 @@ local fn gif_grid(gifs)
 			height = TILE_SIZE,
 			fit = "cover",
 			radius = 8,
-			action = $"gif:{index}",
-			long_action = $"remove:{index}",
+			action = names.make("gif", index),
+			long_action = names.make("remove", index),
 		}
 	end
 	return items
@@ -162,9 +163,9 @@ local fn open_collection(name, channel_id)
 	local editing = false
 	local sheet
 	sheet = astral.ui.sheet(collection_sheet(collection, editing), fn(action)
-		local index = tonumber(action:match("^gif:(%d+)$") or action:match("^remove:(%d+)$"))
+		local index = names.read(action, "gif") or names.read(action, "remove")
 		local src = index and collection.gifs[index]
-		if src and (editing or action:find("^remove:")) then
+		if src and (editing or names.kind(action) == "remove") then
 			toggle(collection.name, src)
 			collection = find(collections(), name) or collection
 			sheet:update(collection_sheet(collection, editing))
@@ -193,7 +194,7 @@ local fn open_collection(name, channel_id)
 end
 
 local fn collections_sheet()
-	local items = collection_rows("open:", "delete:")
+	local items = collection_rows("open", "delete")
 	if #items == 0 then
 		items[1] = note(t("EMPTY"))
 	else
@@ -216,8 +217,8 @@ end
 fn open_collections(channel_id)
 	local sheet
 	sheet = astral.ui.sheet(collections_sheet(), fn(action, value)
-		local open = tonumber(action:match("^open:(%d+)$"))
-		local held = tonumber(action:match("^delete:(%d+)$"))
+		local open = names.read(action, "open")
+		local held = names.read(action, "delete")
 		local collection = collections()[open or held or 0]
 		if open and collection then
 			sheet:close()
@@ -245,7 +246,7 @@ fn open_collections(channel_id)
 end
 
 local fn choose_collection(src)
-	local items = collection_rows("add:")
+	local items = collection_rows("add")
 	if #items == 0 then
 		items[1] = note(t("NO_COLLECTIONS"))
 	end
@@ -262,7 +263,7 @@ local fn choose_collection(src)
 			},
 		},
 	}, fn(action, value)
-		local index = tonumber(action:match("^add:(%d+)$"))
+		local index = names.read(action, "add")
 		local existing = index and collections()[index]
 		local name = existing?.name or (action == "create" and clean_name(value)) or nil
 		if not name then

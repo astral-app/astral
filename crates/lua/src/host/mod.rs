@@ -19,6 +19,7 @@ pub(crate) mod drawing;
 mod drawn_messages;
 pub mod events;
 pub mod exports;
+mod failures;
 pub mod freeze;
 pub mod gateway_events;
 pub mod gateway_recording;
@@ -90,7 +91,7 @@ pub mod worker;
 
 pub use started::Callback;
 
-use crate::enums::Event;
+use crate::enums::{Event, Failure};
 use crate::plugins::capability::Capability;
 use crate::support::trace;
 use astral_pluto_vm::marks::{self, Marks};
@@ -3244,6 +3245,17 @@ fn deliver_network_response(request: u64, result: &Value) {
         response["error"] = json!("response body exceeds 1 MiB");
     }
 
+    let failure = field("failure")
+        .and_then(Value::as_str)
+        .and_then(Failure::parse)
+        .or_else(|| {
+            failures::of_response(status, response["ok"] == true, response["error"].as_str())
+        });
+
+    if let Some(failure) = failure {
+        response["failure"] = json!(failure.value());
+    }
+
     let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
@@ -3261,7 +3273,7 @@ fn deliver_network_response(request: u64, result: &Value) {
         lua.get_field(lua::REGISTRYINDEX, crate::json::RESPONSE_METATABLE);
         lua.set_metatable(-2);
     } else {
-        let refused = json!({ "ok": false, "status": 0, "error": "response does not fit in the plugin's memory" });
+        let refused = json!({ "ok": false, "status": 0, "error": "response does not fit in the plugin's memory", "failure": Failure::Limit.value() });
         lua.push_json(&refused, 0);
     }
 

@@ -18,6 +18,7 @@ local DISCORD_COMMANDS = {
 	tts = true,
 	unflip = true,
 }
+local names = astral.names
 local t = astral.i18n.t
 
 local fn unquoted(text)
@@ -242,13 +243,13 @@ local fn open_editor(original)
 			},
 			{ type = astral.SheetItemType.Text, text = unquoted(t("RESPONSE_HELP")) },
 		}
-		local names = {}
+		local given = {}
 		for _position, argument in ipairs(arguments(draft.response)) do
-			names[#names + 1] = argument.name
+			given[#given + 1] = argument.name
 		end
-		if #names > 0 then
+		if #given > 0 then
 			list_items[#list_items + 1] =
-				{ type = astral.SheetItemType.Text, text = t("ARGUMENTS", { names = table.concat(names, ", ") }) }
+				{ type = astral.SheetItemType.Text, text = t("ARGUMENTS", { names = table.concat(given, ", ") }) }
 		end
 		if #draft.files > 0 then
 			list_items[#list_items + 1] =
@@ -259,7 +260,7 @@ local fn open_editor(original)
 			local size = math.max(1, (file.size or 0) // KILOBYTE)
 			list_items[#list_items + 1] = {
 				type = astral.SheetItemType.Row,
-				action = $"remove-media:{index}",
+				action = names.make("remove-media", index),
 				background = 0x1FFFFFFF,
 				radius = 12,
 				padding = 12,
@@ -297,8 +298,8 @@ local fn open_editor(original)
 		elseif action == "description" or action == "response" then
 			draft[action] = tostring(value)
 			refresh()
-		elseif action:match("^remove%-media:%d+$") then
-			table.remove(draft.files, tonumber(action:match("%d+$")))
+		elseif names.kind(action) == "remove-media" then
+			table.remove(draft.files, names.read(action, "remove-media"))
 			refresh()
 		elseif action == "attach" then
 			if #draft.files >= MAX_ATTACHMENTS then
@@ -378,7 +379,7 @@ open_list = fn()
 	for _, command in ipairs(saved()) do
 		items[#items + 1] = {
 			type = astral.SheetItemType.Row,
-			action = $"edit:{command.name}",
+			action = names.make("edit", command.name),
 			items = {
 				{ type = astral.SheetItemType.Text, text = t("COMMAND_TITLE", { name = command.name }) },
 			},
@@ -390,7 +391,7 @@ open_list = fn()
 	}
 	local sheet
 	sheet = astral.ui.sheet({ title = t("PLUGIN_NAME"), items = items, expanded = true }, fn(action)
-		local name = tostring(action):match("^edit:(.+)$")
+		local name = names.read(action, "edit")
 		if name or action == "create" then
 			sheet:close()
 			open_editor(name)

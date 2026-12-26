@@ -138,6 +138,7 @@ fn push_languages(lua: &mut Lua, languages: &[String]) {
 pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identity) {
     lua.new_table();
     function(lua, plugin, "log", ui::log);
+    function(lua, plugin, "error_kind", super::failures::error_kind);
     function(lua, plugin, "platform_supports", ui::platform_supports);
     function(lua, plugin, "mark_task", ui::mark_task);
     function(lua, plugin, "enter_task", started::enter_task);

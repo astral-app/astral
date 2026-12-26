@@ -126,6 +126,17 @@ lua_enums! {
         ComposerPlaceholder = "composer.placeholder",
         ProfileName = "profile.name",
     }
+    Failure {
+        Offline = "offline",
+        Timeout = "timeout",
+        Refused = "refused",
+        Missing = "missing",
+        Limit = "limit",
+        Server = "server",
+        Unavailable = "unavailable",
+        Invalid = "invalid",
+        Other = "other",
+    }
     Seam {
         UserPanel = "you-bar-card",
         ChannelList = "channel-list-panel",

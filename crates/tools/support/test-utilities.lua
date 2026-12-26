@@ -89,12 +89,12 @@ local function current(namespace)
 	})
 end
 
-local function prelude_lookup(load_prelude)
-	local lookup
+local function prelude_host(load_prelude)
+	local host
 
-	return function(options)
-		if not lookup then
-			local host = {
+	return function()
+		if not host then
+			host = {
 				settings = {},
 				ui = {},
 				discord = {},
@@ -105,15 +105,26 @@ local function prelude_lookup(load_prelude)
 				end,
 			}
 			load_prelude(setmetatable({ astral = host }, { __index = _G }))
-			lookup = host.cache.lookup
 		end
-		return lookup(options)
+		return host
+	end
+end
+
+local function from_prelude(host, namespace, name)
+	return function(...)
+		return host()[namespace][name](...)
 	end
 end
 
 return function(text, load_prelude)
+	local host = load_prelude and prelude_host(load_prelude)
 	local utilities = {
-		cache = { lru = lru, lookup = load_prelude and prelude_lookup(load_prelude) },
+		cache = { lru = lru, lookup = host and from_prelude(host, "cache", "lookup") },
+		names = host and {
+			make = from_prelude(host, "names", "make"),
+			read = from_prelude(host, "names", "read"),
+			kind = from_prelude(host, "names", "kind"),
+		},
 		text = text or code_point_text,
 	}
 

@@ -117,7 +117,7 @@ end
 local fn picker_sheet(title, entries, ids, extra)
 	local items = extra and { note(extra) } or {}
 	for index, entry in ipairs(entries) do
-		entry.action = $"toggle:{index}"
+		entry.action = astral.names.make("toggle", index)
 		items[#items + 1] = check_row(entry, ids[entry.id] == true)
 	end
 	if #entries == 0 then
@@ -130,7 +130,7 @@ local fn open_list(title, key, load, name_of, extra)
 	local entries, ids = merged(key, load(), name_of)
 	local sheet
 	sheet = astral.ui.sheet(picker_sheet(title, entries, ids, extra), fn(action)
-		local index = tonumber(action:match("^toggle:(%d+)$"))
+		local index = astral.names.read(action, "toggle")
 		local entry = index and entries[index]
 		if entry then
 			toggle(key, entry.id)
@@ -153,7 +153,7 @@ local fn open_channels()
 	local guilds = astral.discord.guilds()
 	local items = { note(t("IGNORE_CHANNELS_SUBTITLE")) }
 	for index, id in ipairs(order) do
-		items[#items + 1] = check_row({ name = channel_name(id), action = $"listed:{index}" }, true)
+		items[#items + 1] = check_row({ name = channel_name(id), action = astral.names.make("listed", index) }, true)
 	end
 	for index, guild in ipairs(guilds) do
 		items[#items + 1] = {
@@ -161,7 +161,7 @@ local fn open_channels()
 			background = ROW_BACKGROUND,
 			radius = 12,
 			padding = 14,
-			action = $"guild:{index}",
+			action = astral.names.make("guild", index),
 			items = {
 				{ type = astral.SheetItemType.Text, text = guild.name, bold = true, grow = true, lines = 1 },
 				{ type = astral.SheetItemType.Text, text = "›", color = astral.SheetColor.Muted },
@@ -170,8 +170,8 @@ local fn open_channels()
 	end
 	local sheet
 	sheet = astral.ui.sheet({ title = t("IGNORE_CHANNELS"), expanded = true, items = items }, fn(action)
-		local listed_index = tonumber(action:match("^listed:(%d+)$"))
-		local guild_index = tonumber(action:match("^guild:(%d+)$"))
+		local listed_index = astral.names.read(action, "listed")
+		local guild_index = astral.names.read(action, "guild")
 		if listed_index and order[listed_index] then
 			toggle("ignoreChannels", order[listed_index])
 			sheet:close()

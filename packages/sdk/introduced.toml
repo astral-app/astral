@@ -1,3 +1,4 @@
+"0.31.0" = ["astral.Failure", "astral.error_kind", "astral.names.kind", "astral.names.make", "astral.names.read"]
 "0.30.0" = [
 	"astral.MemberFlag",
 	"astral.MessageFlag",

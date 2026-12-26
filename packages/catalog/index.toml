@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.74.0"
 published = "0.74.0"
-sequence = 140
+sequence = 147
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -47,8 +47,8 @@ permissions = ["media.save", "network", "discord.messages", "discord.messages.co
 [[plugins]]
 id = "astral.sticker-preview"
 name = "Sticker Preview"
-version = "0.0.16"
-min_api_version = "0.20.0"
+version = "0.0.17"
+min_api_version = "0.31.0"
 description = "Displays a preview of a selected sticker instead of sending it immediately."
 icon = "StickerIcon"
 permissions = [
@@ -68,6 +68,23 @@ updated = 1798106197
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.16"
+min_api_version = "0.20.0"
+commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
+folder = "packages/addons/plugins/sticker-preview"
+base = "plugins/astral.sticker-preview@0.0.16/"
+permissions = [
+	"net.discord",
+	"messages.local",
+	"ui.insert",
+	"ui.composer",
+	"ui.navigate",
+	"discord.api",
+	"ui.patch",
+	"ui.toasts",
+]
 
 [[plugins.previous]]
 version = "0.0.15"
@@ -92,23 +109,6 @@ min_api_version = "0.1.8"
 commit = "175dae2abdfa493bb13b29b0c9dd1e21b6391721"
 folder = "packages/addons/plugins/sticker-preview"
 base = "plugins/astral.sticker-preview@0.0.13/"
-permissions = [
-	"net.discord",
-	"messages.local",
-	"ui.insert",
-	"ui.composer",
-	"ui.navigate",
-	"discord.api",
-	"ui.patch",
-	"ui.toasts",
-]
-
-[[plugins.previous]]
-version = "0.0.12"
-min_api_version = "0.1.6"
-commit = "8ad30772e2a3be12ef492c6364ecf8f4721f306f"
-folder = "packages/addons/plugins/sticker-preview"
-base = "plugins/astral.sticker-preview@0.0.12/"
 permissions = [
 	"net.discord",
 	"messages.local",
@@ -512,8 +512,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.dictionary"
 name = "Dictionary"
-version = "0.0.7"
-min_api_version = "0.13.0"
+version = "0.0.8"
+min_api_version = "0.31.0"
 description = "Looks up the words of a message: definitions, pronunciation with audio, and a vocabulary list of words you save."
 icon = "LanguageIcon"
 permissions = [
@@ -534,6 +534,24 @@ updated = 1798208023
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.7"
+min_api_version = "0.13.0"
+commit = "08d0ede8cd5d1bc7075cc1369f89e9cd7d89d421"
+folder = "packages/addons/plugins/dictionary"
+base = "plugins/astral.dictionary@0.0.7/"
+permissions = [
+	"audio",
+	"commands",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.message_actions",
+	"ui.dialogs",
+	"ui.toasts",
+]
 
 [[plugins.previous]]
 version = "0.0.6"
@@ -915,8 +933,8 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.1.1"
-min_api_version = "0.2.0"
+version = "0.1.2"
+min_api_version = "0.31.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
 permissions = [
@@ -943,6 +961,30 @@ updated = 1798208004
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.1"
+min_api_version = "0.2.0"
+commit = "08d0ede8cd5d1bc7075cc1369f89e9cd7d89d421"
+folder = "packages/addons/plugins/message-logger"
+base = "plugins/astral.message-logger@0.1.1/"
+permissions = [
+	"events.gateway",
+	"discord.guilds",
+	"discord.relationships",
+	"discord.users",
+	"discord.messages",
+	"discord.messages.content",
+	"messages.local",
+	"net.discord",
+	"ui.text",
+	"ui.message_actions",
+	"storage",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.patch",
+	"ui.toasts",
+]
 
 [[plugins.previous]]
 version = "0.0.13"
@@ -973,29 +1015,6 @@ min_api_version = "0.1.23"
 commit = "175dae2abdfa493bb13b29b0c9dd1e21b6391721"
 folder = "packages/addons/plugins/message-logger"
 base = "plugins/astral.message-logger@0.0.12/"
-permissions = [
-	"events.gateway",
-	"discord.guilds",
-	"discord.relationships",
-	"discord.users",
-	"discord.messages",
-	"discord.messages.content",
-	"messages.local",
-	"ui.text",
-	"ui.message_actions",
-	"storage",
-	"ui.dialogs",
-	"ui.insert",
-	"ui.patch",
-	"ui.toasts",
-]
-
-[[plugins.previous]]
-version = "0.0.11"
-min_api_version = "0.0.0"
-commit = "42c90f640a4d7dc53db72fcf82982424fb402dea"
-folder = "packages/addons/plugins/message-logger"
-base = "plugins/astral.message-logger@0.0.11/"
 permissions = [
 	"events.gateway",
 	"discord.guilds",
@@ -1362,8 +1381,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.text-replace"
 name = "Text Replace"
-version = "0.0.7"
-min_api_version = "0.1.42"
+version = "0.0.8"
+min_api_version = "0.31.0"
 description = "Replace text in messages before you send them."
 icon = "TextIcon"
 permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
@@ -1374,6 +1393,14 @@ updated = 1798185026
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.7"
+min_api_version = "0.1.42"
+commit = "03b946b8675ef1264ae3091734528c5f071d1768"
+folder = "packages/addons/plugins/text-replace"
+base = "plugins/astral.text-replace@0.0.7/"
+permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 
 [[plugins.previous]]
 version = "0.0.6"
@@ -1967,8 +1994,8 @@ permissions = ["events.gateway", "net.discord", "network", "messages.local", "ui
 [[plugins]]
 id = "astral.custom-commands"
 name = "Custom Commands"
-min_api_version = "0.1.42"
-version = "0.0.10"
+min_api_version = "0.31.0"
+version = "0.0.11"
 description = "Create slash commands that send saved text, images, and videos."
 icon = "KeyboardIcon"
 permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
@@ -1979,6 +2006,14 @@ updated = 1798185026
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.1.42"
+commit = "03b946b8675ef1264ae3091734528c5f071d1768"
+folder = "packages/addons/plugins/custom-commands"
+base = "plugins/astral.custom-commands@0.0.10/"
+permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 
 [[plugins.previous]]
 version = "0.0.5"
@@ -2548,8 +2583,8 @@ permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
 [[plugins]]
 id = "astral.gif-collections"
 name = "GIF Collections"
-version = "0.0.9"
-min_api_version = "0.28.0"
+version = "0.0.10"
+min_api_version = "0.31.0"
 description = "Sort GIFs into your own collections and open them from the GIF picker."
 icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
@@ -2560,6 +2595,14 @@ updated = 1798208875
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.9"
+min_api_version = "0.28.0"
+commit = "57b4c9911b4fd871c28a1c82fc2b6461f3fccb09"
+folder = "packages/addons/plugins/gif-collections"
+base = "plugins/astral.gif-collections@0.0.9/"
+permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 
 [[plugins.previous]]
 version = "0.0.7"

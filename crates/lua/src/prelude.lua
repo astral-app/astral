@@ -320,6 +320,54 @@ local fn build_flags()
 	}
 end
 
+local fn name_part(value)
+	if math.type(value) == "integer" then
+		return $"#{value}"
+	elseif type(value) != "string" then
+		error("astral.names.make: a part is a text or a whole number, not " .. type(value), 3)
+	end
+	return (value:gsub("[%%:]", { ["%"] = "%25", [":"] = "%3A" }):gsub("^#", "%%23"))
+end
+
+local NAME_LETTERS = { ["%25"] = "%", ["%3A"] = ":", ["%23"] = "#" }
+
+local fn read_part(part)
+	if part:sub(1, 1) == "#" then
+		return math.tointeger(tonumber(part:sub(2)))
+	end
+	return (part:gsub("%%%x%x", NAME_LETTERS))
+end
+
+local fn build_names()
+	local names = {}
+	fn names.make(kind, ...)
+		if type(kind) != "string" or not kind:find("^[%w_.-]+$") then
+			error("astral.names.make: a kind has only letters, digits, dots, dashes and underscores", 2)
+		end
+		local parts = { kind, ... }
+		for index = 2, select("#", ...) + 1 do
+			parts[index] = name_part(parts[index])
+		end
+		return table.concat(parts, ":")
+	end
+	fn names.kind(name)
+		return type(name) == "string" and name:match("^[^:]*") or nil
+	end
+	fn names.read(name, kind)
+		if names.kind(name) != kind then
+			return nil
+		elseif name == kind then
+			return true
+		end
+		local parts = {}
+		for part in name:sub(#kind + 2):gmatch("([^:]*)") do
+			parts[#parts + 1] = read_part(part)
+		end
+		return table.unpack(parts)
+	end
+	return names
+end
+
 local fn build_colors()
 	local Color = astral.class("Color")
 
@@ -1773,6 +1821,7 @@ lazy_namespaces = {
 	Permission = || -> astral.enum("Permission", permission_members),
 	permissions = build_permissions,
 	flags = build_flags,
+	names = build_names,
 	snowflake = build_snowflake,
 	cache = build_cache,
 	list = build_list,

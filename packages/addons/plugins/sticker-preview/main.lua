@@ -224,7 +224,7 @@ astral.ui.insert({ id = "composer.expressions", around = { id = "composer.attach
 		justify = astral.Justify.Center,
 		align = astral.Align.Center,
 		background = 0xFF5865F2,
-		action = $"send_{node.channel_id}",
+		action = astral.names.make("send", node.channel_id),
 		children = {
 			{
 				type = astral.InsertNodeType.Image,
@@ -236,7 +236,7 @@ astral.ui.insert({ id = "composer.expressions", around = { id = "composer.attach
 		},
 	}
 end, fn(node, action)
-	if node.channel_id and action == $"send_{node.channel_id}" then
+	if node.channel_id and action == astral.names.make("send", node.channel_id) then
 		send_stickers(node.channel_id)
 	end
 end)
@@ -258,7 +258,7 @@ astral.ui.insert({ id = "composer-floating" }, fn(node)
 			height = PREVIEW_SIZE,
 			fixed = true,
 			margin = { 8, 0, 0, 0 },
-			action = $"remove_{index}",
+			action = astral.names.make("remove", index),
 			children = {
 				{
 					type = astral.InsertNodeType.View,
@@ -285,7 +285,7 @@ astral.ui.insert({ id = "composer-floating" }, fn(node)
 		children = previews,
 	}
 end, fn(node, action)
-	local index = tonumber(action:match("^remove_(%d+)$"))
+	local index = astral.names.read(action, "remove")
 	if index and node.channel_id then
 		unstage(node.channel_id, index)
 	end

@@ -95,7 +95,7 @@ assert(action.options.when({ message = || -> { content = "  " } }) == false)
 action.callback(node)
 local picker = sheets[#sheets]
 assert(picker.spec.title == "PICK_WORD" and #picker.spec.items == 2)
-picker.handler("word:2", "")
+picker.handler("word:#2", "")
 assert(picker.closed)
 
 local definition = sheets[#sheets]
@@ -119,8 +119,8 @@ assert(texts(sheets[#sheets].spec) == "NOT_FOUND")
 
 commands.vocabulary.execute({})
 local saved = sheets[#sheets]
-assert(saved.spec.title == "VOCABULARY" and saved.spec.items[2].action == "open:1")
-saved.handler("remove:1", "")
+assert(saved.spec.title == "VOCABULARY" and saved.spec.items[2].action == "open:#1")
+saved.handler("remove:#1", "")
 assert(#stored.vocabulary == 0 and toasts[#toasts] == "REMOVED")
 assert(texts(saved.spec) == "VOCABULARY_EMPTY")
 

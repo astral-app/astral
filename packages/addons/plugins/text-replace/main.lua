@@ -1,3 +1,4 @@
+local names = astral.names
 local t = astral.i18n.t
 
 local RULES_CHANNEL_ID = "1102784112584040479"
@@ -179,7 +180,7 @@ local fn field(label, key, value, placeholder, description)
 			key = key,
 			value = value,
 			placeholder = placeholder,
-			change_action = $"change:{key}",
+			change_action = names.make("change", key),
 		},
 	}
 	if description then
@@ -230,7 +231,7 @@ local fn open_rule_editor(kind, rule, is_new, on_close)
 			on_close()
 			return
 		end
-		local changed = action:match("^change:(.+)$")
+		local changed = names.read(action, "change")
 		if changed then
 			draft[changed] = text_field(value)
 		elseif action == "save" and trim(draft.find) != "" then
@@ -261,7 +262,7 @@ local fn rule_row(rule, tag)
 	return {
 		type = astral.SheetItemType.Row,
 		spacing = 12,
-		action = $"edit:{rule.id}",
+		action = names.make("edit", rule.id),
 		items = {
 			{
 				type = astral.SheetItemType.Column,
@@ -330,7 +331,7 @@ local fn open_rule_list(kind)
 			list = nil
 			return
 		end
-		local id = action:match("^edit:(.+)$")
+		local id = names.read(action, "edit")
 		local index = id and find_index(kind, id)
 		if index then
 			open_rule_editor(kind, ruleset[kind][index], false, reopen)
@@ -361,7 +362,7 @@ local fn open_tester()
 		}
 	end
 	tester = astral.ui.sheet(render(), fn(action, value)
-		if action == "change:example" then
+		if names.read(action, "change") == "example" then
 			example = text_field(value)
 			tester:update(render())
 		end
