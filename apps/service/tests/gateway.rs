@@ -1,4 +1,6 @@
-use astral_service::gateway::{CONNECT_GAP_MS, INTENTS, Link, STATUS, Step, identify};
+use astral_service::gateway::{
+    CONNECT_GAP_MS, INTENTS, Link, STATUS, Step, identify, is_bot, lease_left,
+};
 use serde_json::json;
 
 #[test]
@@ -42,4 +44,20 @@ fn waits_between_two_connections() {
     link.receive(&json!({ "op": 7, "d": null }), "secret");
     assert_eq!(link.step(Some(20_000)), Step::Wait(CONNECT_GAP_MS - 20_000));
     assert_eq!(Link::default().step(None), Step::Connect);
+}
+
+#[test]
+fn stands_in_only_while_the_bot_holds_no_lease() {
+    assert_eq!(lease_left(Some(5_000.0), 2_000), Some(3_000));
+    assert_eq!(lease_left(Some(5_000.0), 5_000), None);
+    assert_eq!(lease_left(Some(5_000.0), 6_000), None);
+    assert_eq!(lease_left(None, 6_000), None);
+}
+
+#[test]
+fn only_the_bot_itself_gets_the_lease() {
+    assert!(is_bot(Some("Bot secret"), "secret"));
+    assert!(!is_bot(Some("Bot other"), "secret"));
+    assert!(!is_bot(Some("secret"), "secret"));
+    assert!(!is_bot(None, "secret"));
 }

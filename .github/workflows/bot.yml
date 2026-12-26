@@ -1,0 +1,50 @@
+name: Bot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/bot/**"
+      - "vendor/serenity/**"
+      - ".github/workflows/bot.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: bot
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Publish the bot's image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/astral-bot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Build and push
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker buildx create --use --driver docker-container --name bot
+          docker buildx build --push --file apps/bot/Dockerfile \
+            --tag "$IMAGE:latest" --tag "$IMAGE:$SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --cache-from "type=registry,ref=$IMAGE:cache" \
+            --cache-to "type=registry,ref=$IMAGE:cache,mode=max" \
+            .
