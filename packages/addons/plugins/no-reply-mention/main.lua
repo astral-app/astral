@@ -10,17 +10,8 @@ options:switch("shouldPingListed", t("ONLY_PING_LISTED"), false, t("ONLY_PING_LI
 
 local toggle = { node = nil, initial = nil, current = nil }
 
-local fn listed(id)
-	for entry in tostring(astral.settings.get("userList", "") or ""):gmatch("%d+") do
-		if entry == id then
-			return true
-		end
-	end
-	return false
-end
-
 local fn should_mention(author)
-	return astral.settings.get("shouldPingListed", false) == true and author != nil and listed(author)
+	return astral.settings.get("shouldPingListed", false) == true and astral.settings.list("userList"):contains(author)
 end
 
 local fn toggled()

@@ -352,6 +352,24 @@ lua_enums! {
         InvalidField = "invalid_field",
         Undelivered = "undelivered",
     }
+    Route {
+        MessageHistory = "GET /channels/{channel_id}/messages",
+        SendMessage = "POST /channels/{channel_id}/messages",
+        EditMessage = "PATCH /channels/{channel_id}/messages/{message_id}",
+        DeleteMessage = "DELETE /channels/{channel_id}/messages/{message_id}",
+        MarkRead = "POST /channels/{channel_id}/messages/{message_id}/ack",
+        PinnedMessages = "GET /channels/{channel_id}/messages/pins",
+        StartTyping = "POST /channels/{channel_id}/typing",
+        PrepareUploads = "POST /channels/{channel_id}/attachments",
+        CreateThread = "POST /channels/{channel_id}/threads",
+        SearchServer = "GET /guilds/{guild_id}/messages/search",
+        ServerChannels = "GET /guilds/{guild_id}/channels",
+        BanMember = "PUT /guilds/{guild_id}/bans/{user_id}",
+        UserProfile = "GET /users/{user_id}/profile",
+        RunCommand = "POST /interactions",
+        SearchGifs = "GET /gifs/search",
+        TrendingGifs = "GET /gifs/trending",
+    }
     DispatchType {
         Ready = "READY",
         ReadySupplemental = "READY_SUPPLEMENTAL",

@@ -53,9 +53,22 @@ astral = {
 	},
 }
 rawset(astral, "cache", nil)
-astral.net = {}
+local route_hook, subscribed
+astral.net = {
+	intercept = fn(options)
+		route_hook = options
+		return 7
+	end,
+}
+astral.events = {
+	on = fn(event, callback, types)
+		subscribed = { event = event, callback = callback, types = types }
+		return 9
+	end,
+}
+astral.closest = || -> ""
 dofile(arg[1])
-local net_pages = astral.net.pages
+local net_pages, net_intercept, events_gateway, events_on = astral.net.pages, astral.net.intercept, astral.events.gateway, astral.events.on
 
 local Color, Pill, Permission = astral.Color, astral.Pill, astral.Permission
 
@@ -704,4 +717,70 @@ assert(text == "a:b%" and number == 3 and snowflake == "123456789012345678" and 
 assert(astral.names.read(name, "vot") == nil and astral.names.read("vote", "vote") == true and astral.names.read(nil, "vote") == nil)
 assert(astral.names.kind(name) == "vote" and astral.names.read(astral.names.make("note", ""), "note") == "")
 assert(not pcall(astral.names.make, "a:b", 1) and not pcall(astral.names.make, "a", nil) and not pcall(astral.names.make, "a", 1.5))
+
+astral.events = { on = events_on }
+local told
+assert(events_gateway({
+	TYPING_START = fn(data, event)
+		told = { data.user_id, event.seq }
+		return false
+	end,
+	READY = fn() end,
+}) == 9)
+assert(subscribed.event == astral.Event.Gateway and table.concat(subscribed.types, " ") == "READY TYPING_START")
+assert(subscribed.callback({ type = "TYPING_START", seq = 3, data = { user_id = "5" } }) == false and told[1] == "5" and told[2] == 3)
+local _, unknown_event = pcall(events_gateway, { TYPING_BEGIN = fn() end })
+assert(unknown_event:find("no event is called 'TYPING_BEGIN'", 1, true), unknown_event)
+assert(not pcall(events_gateway, {}) and not pcall(events_gateway, { READY = true }))
+
+local seen_route
+assert(net_intercept({
+	route = astral.Route.EditMessage,
+	request = fn(request)
+		seen_route = $"{request.channel_id} {request.message_id}"
+	end,
+	failed = |request, reason| -> $"{request.message_id} {reason}",
+}) == 7)
+assert(route_hook.method == "PATCH" and route_hook.response == nil and ("/api/v9/channels/1/messages/2"):find(route_hook.path))
+assert(not ("/api/v9/channels/1/messages/2/ack"):find(route_hook.path) and not ("/channels/1/messages/2"):find(route_hook.path))
+route_hook.request({ path = "/api/v9/channels/1/messages/2" })
+assert(seen_route == "1 2" and route_hook.failed({ path = "/api/v9/channels/1/messages/2" }, "offline") == "2 offline")
+net_intercept({ route = "GET /soundboard-default.sounds/{name}" })
+assert(("/api/v10/soundboard-default.sounds/a b"):find(route_hook.path) and not ("/api/v10/soundboard-defaultXsounds/a"):find(route_hook.path))
+assert(not pcall(net_intercept, { route = "messages" }) and not pcall(net_intercept, { route = "GET /a", path = "b" }))
+local plain = { path = "x" }
+assert(net_intercept(plain) == 7 and route_hook == plain)
+
+astral.discord.me = || -> "1"
+astral.discord.member = |guild, user| -> guild == "8" and user == "1" and { roles = { "70" } } or nil
+astral.discord.guild = |guild| -> guild == "8" and { roles = { ["70"] = { name = "mods" } } } or nil
+astral.discord.stored = |_, key| -> key == "8:55" and { name = "general" } or nil
+astral.i18n = { date = |milliseconds| -> $"day {milliseconds}" }
+local mentions_me = astral.discord.mentions_me
+assert(mentions_me({ mentions = { { id = "1" } } }) and not mentions_me({ mentions = { { id = "2" } } }))
+assert(mentions_me({ guild_id = "8", mention_roles = { "70" } }) and mentions_me({ mention_roles = { "70" } }, { guild_id = "8" }))
+assert(not mentions_me({ mention_roles = { "70" } }) and not mentions_me({ mention_everyone = true }))
+assert(mentions_me({ mention_everyone = true }, { everyone = true }) and mentions_me({ mentioned = false, role_mentioned = true }))
+assert(not mentions_me({ mentioned = false, role_mentioned = false, everyone = true }))
+local shown = astral.discord.readable({
+	guild_id = "8",
+	content = "<@!2> <@3> <@&70> <@&71> <#55> <#56> <a:wave:9> </roll:4> <t:60:R>",
+	mentions = { { id = "2", username = "sol", member = { nick = "Sunny" } } },
+}, { user = "someone" })
+assert(shown == "@Sunny @someone @mods @unknown-role #general #unknown :wave: /roll day 60000", shown)
+
+local reads, stored_ids = 0, "11, 12\n11"
+astral.settings.get = fn()
+	reads += 1
+	return stored_ids
+end
+local people = astral.settings.list("people")
+assert(#people == 2 and people:contains("12") and people:contains(11) and not people:contains(nil) and not people:contains("1"))
+for _ = 1, 10 do
+	assert(astral.settings.list("people"):contains("11"))
+end
+assert(reads == 1, "the text is read once")
+stored_ids = "13"
+astral.on_setting("people", stored_ids)
+assert(astral.settings.list("people"):contains("13") and not astral.settings.list("people"):contains("11") and reads == 2)
 print("prelude ok")

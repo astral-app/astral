@@ -41,28 +41,6 @@ local fn active()
 	return not astral.background.push_registered()
 end
 
-local fn mentions_me(data)
-	for _, mention in ipairs(data.mentions or {}) do
-		if mention.id == astral.discord.me() then
-			return true
-		end
-	end
-	return false
-end
-
-local fn mentions_my_role(data)
-	if not data.mention_roles or #data.mention_roles == 0 then
-		return false
-	end
-	local me = astral.discord.member(data.guild_id, astral.discord.me())
-	for _, role in ipairs(me?.roles or {}) do
-		if table.contains(data.mention_roles, role) then
-			return true
-		end
-	end
-	return false
-end
-
 local fn remember_status(sessions)
 	local chosen
 	for _, session in ipairs(type(sessions) == "table" and sessions or {}) do
@@ -86,7 +64,7 @@ local fn pings_me(data)
 	if not data.guild_id then
 		return setting("direct", true)
 	end
-	if setting("mentions", true) and (mentions_me(data) or mentions_my_role(data)) then
+	if setting("mentions", true) and astral.discord.mentions_me(data) then
 		return true
 	end
 	return setting("everyone", false) and data.mention_everyone == true
@@ -104,35 +82,8 @@ local fn name_of(user, member)
 	return member?.nick or user.global_name or user.username
 end
 
-local fn mentioned_name(data, id)
-	for _, user in ipairs(data.mentions or {}) do
-		if user.id == id then
-			return name_of(user, user.member)
-		end
-	end
-	return nil
-end
-
-local fn channel_name(data, id)
-	local record = data.guild_id and astral.discord.stored("channels", $"{data.guild_id}:{id}")
-	return record?.name
-end
-
-local fn moment(seconds)
-	return astral.i18n.date(tonumber(seconds) * 1000, { time = true })
-end
-
 local fn readable(data)
-	local roles = data.guild_id and astral.discord.guild(data.guild_id)?.roles or {}
-	return (
-		tostring(data.content or "")
-			:gsub("<@!?(%d+)>", |id| -> "@" .. (mentioned_name(data, id) or t("SOMEONE")))
-			:gsub("<@&(%d+)>", |id| -> "@" .. (roles[id]?.name or t("A_ROLE")))
-			:gsub("<#(%d+)>", |id| -> "#" .. (channel_name(data, id) or t("A_CHANNEL")))
-			:gsub("<a?(:[%w_]+:)%d+>", "%1")
-			:gsub("<(/[^:>]+):%d+>", "%1")
-			:gsub("<t:(%-?%d+):?%a?>", moment)
-	)
+	return astral.discord.readable(data, { user = t("SOMEONE"), role = t("A_ROLE"), channel = t("A_CHANNEL") })
 end
 
 local fn body_of(data)
@@ -197,33 +148,30 @@ astral.events.on(astral.Event.AppForeground, fn()
 	stop_keeping_alive()
 end)
 
-astral.events.on(astral.Event.Gateway, fn(event)
-	local data = event.data
-	if event.type == astral.DispatchType.Ready then
-		remember_status(data.sessions)
-	elseif event.type == astral.DispatchType.SessionsReplace then
-		remember_status(data)
-	elseif event.type == astral.DispatchType.MessageAck then
-		read_on(data)
-	elseif event.type == astral.DispatchType.MessageDelete then
-		astral.ui.dismiss_notifications({ id = data.id })
-	elseif in_background and wanted(data) then
-		astral.ui.notify(title_of(data), body_of(data), {
-			channel_id = data.channel_id,
-			message_id = data.id,
-			id = data.id,
-			group = data.channel_id,
-			image = picture_of(data.author),
-			reply = reply_options(),
-		})
+local fn announce(data)
+	if not in_background or not wanted(data) then
+		return
 	end
-	return nil
-end, {
-	astral.DispatchType.Ready,
-	astral.DispatchType.SessionsReplace,
-	astral.DispatchType.MessageCreate,
-	astral.DispatchType.MessageAck,
-	astral.DispatchType.MessageDelete,
+	astral.ui.notify(title_of(data), body_of(data), {
+		channel_id = data.channel_id,
+		message_id = data.id,
+		id = data.id,
+		group = data.channel_id,
+		image = picture_of(data.author),
+		reply = reply_options(),
+	})
+end
+
+astral.events.gateway({
+	READY = fn(data)
+		remember_status(data.sessions)
+	end,
+	SESSIONS_REPLACE = remember_status,
+	MESSAGE_CREATE = announce,
+	MESSAGE_ACK = read_on,
+	MESSAGE_DELETE = fn(data)
+		astral.ui.dismiss_notifications({ id = data.id })
+	end,
 })
 
 local fn announce_failure(event)

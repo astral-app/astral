@@ -394,6 +394,26 @@ local DispatchProblem = {
 	Undelivered = "undelivered",
 }
 
+---@enum astral.Route
+local Route = {
+	MessageHistory = "GET /channels/{channel_id}/messages",
+	SendMessage = "POST /channels/{channel_id}/messages",
+	EditMessage = "PATCH /channels/{channel_id}/messages/{message_id}",
+	DeleteMessage = "DELETE /channels/{channel_id}/messages/{message_id}",
+	MarkRead = "POST /channels/{channel_id}/messages/{message_id}/ack",
+	PinnedMessages = "GET /channels/{channel_id}/messages/pins",
+	StartTyping = "POST /channels/{channel_id}/typing",
+	PrepareUploads = "POST /channels/{channel_id}/attachments",
+	CreateThread = "POST /channels/{channel_id}/threads",
+	SearchServer = "GET /guilds/{guild_id}/messages/search",
+	ServerChannels = "GET /guilds/{guild_id}/channels",
+	BanMember = "PUT /guilds/{guild_id}/bans/{user_id}",
+	UserProfile = "GET /users/{user_id}/profile",
+	RunCommand = "POST /interactions",
+	SearchGifs = "GET /gifs/search",
+	TrendingGifs = "GET /gifs/trending",
+}
+
 ---@enum astral.DispatchType
 local DispatchType = {
 	Ready = "READY",
@@ -792,6 +812,7 @@ astral.OptionType = OptionType
 astral.MediaKind = MediaKind
 astral.PickedMediaType = PickedMediaType
 astral.DispatchProblem = DispatchProblem
+astral.Route = Route
 astral.DispatchType = DispatchType
 astral.Relationship = Relationship
 astral.TextStyle = TextStyle
@@ -891,6 +912,17 @@ function astral.settings.color(key, title, default, options) end
 ---@param options? astral.SettingOptions
 ---@return string
 function astral.settings.entities(key, title, kind, options) end
+---@class astral.IdList the IDs a setting holds, each once and in order; `#list` counts them
+---@field ids string[]
+local IdList = {}
+---@param id string|integer|nil
+---@return boolean
+function IdList:contains(id) end
+---The IDs stored in a text setting, such as one of `astral.settings.entities`, whatever separates them. The text is read
+---once and again only after it changed, so `astral.settings.list("users"):contains(id)` is cheap for every message. API 0.34.0.
+---@param key string
+---@return astral.IdList
+function astral.settings.list(key) end
 ---Adds a tappable row to the plugin's settings page that calls `callback` when pressed.
 ---@param key string
 ---@param title string
@@ -2142,6 +2174,18 @@ astral.events = {}
 ---@param types? (astral.DispatchType|string)[] gateway event types to receive, such as `astral.DispatchType.MessageCreate`
 ---@return integer subscription
 function astral.events.on(event, callback, types) end
+---Receives Discord's gateway events with one function for each, called with the event's payload and then the whole event;
+---only the listed events are asked for. A function returns `false` to drop its event or a table to replace its payload.
+---A name that is not in `astral.DispatchType` is an error. Needs `events.gateway`, API 0.34.0.
+---```lua
+---astral.events.gateway({
+---	READY = fn(data) start(data) end,
+---	TYPING_START = fn(data) show(data) end,
+---})
+---```
+---@param handlers table<astral.DispatchType, fun(data: any, event: astral.GatewayEvent): any>
+---@return integer subscription for `astral.events.off`
+function astral.events.gateway(handlers) end
 
 astral.gateway = {}
 ---@class astral.DispatchIssue
@@ -2763,6 +2807,19 @@ function astral.discord.avatar_url(user, options) end
 ---@param options? { size: integer?, format: string?, animated: boolean?, guild: astral.GuildId?, member: table? }
 ---@return string?
 function astral.discord.image_url(kind, target, options) end
+---Whether a message mentions you, by name or through one of your roles, and with `everyone` also through @everyone or
+---@here. Takes a message from the gateway or Discord's API, and what `astral.Event.MessageCreate` gets. Messages from the API
+---name no server, so pass its ID as `guild_id`. API 0.34.0.
+---@param message table
+---@param options? { everyone: boolean?, guild_id: astral.GuildId? }
+---@return boolean
+function astral.discord.mentions_me(message, options) end
+---A message's text as a person reads it: names instead of mention codes, `:name:` for custom emoji and dates written out.
+---`user`, `role` and `channel` stand in for names Discord has not loaded. API 0.34.0.
+---@param message table
+---@param options? { guild_id: astral.GuildId?, user: string?, role: string?, channel: string? }
+---@return string
+function astral.discord.readable(message, options) end
 ---Every server in Discord's cache, as `{ id, name }`.
 ---@return { id: astral.GuildId, name: string }[]
 function astral.discord.guilds() end
@@ -2935,7 +2992,8 @@ function astral.net.stream(options, callback) end
 ---@field headers table<string, string>
 ---@field body string
 ---@class astral.Intercept
----@field path string a Lua pattern matched against the request path
+---@field route? astral.Route|string instead of `path` and `method`: one of `astral.Route`, or a text such as `"GET /guilds/{guild_id}/roles"`. The parts in braces are on the request, as in `request.channel_id` (API 0.34.0)
+---@field path? string a Lua pattern matched against the request path
 ---@field method? string
 ---@field request? fun(request: astral.DiscordRequest): table|string|nil nil sends it on; a table changes method, url, headers or body; a table with status answers locally; astral.net.HOLD waits
 ---@field response? fun(request: astral.DiscordRequest, response: astral.DiscordResponse): table|nil a table changes status, headers or body; body_base64 gives a binary body (API 0.1.39)

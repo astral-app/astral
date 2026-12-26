@@ -286,6 +286,87 @@ setmetatable(astral, {
 	end,
 })
 
+local fn known_dispatch(name)
+	for _, value in enum_members.DispatchType do
+		if value == name then
+			return true
+		end
+	end
+	return false
+end
+
+local fn closest_dispatch(name)
+	local names = {}
+	for _, value in enum_members.DispatchType do
+		names[#names + 1] = value
+	end
+	return native.closest(tostring(name), table.concat(names, "\n"))
+end
+
+if astral.events then
+	fn astral.events.gateway(handlers)
+		local types = {}
+		for name, handler in type(handlers) == "table" and handlers or {} do
+			if not known_dispatch(name) then
+				error($"astral.events.gateway: no event is called '{tostring(name)}'{closest_dispatch(name)}; astral.events.on takes any name", 2)
+			elseif type(handler) != "function" then
+				error($"astral.events.gateway: {name} needs a function", 2)
+			end
+			types[#types + 1] = name
+		end
+		if #types == 0 then
+			error("astral.events.gateway: give a table with a function for each event", 2)
+		end
+		table.sort(types)
+		return astral.events.on(astral.Event.Gateway, |event| -> handlers[event.type](event.data, event), types)
+	end
+end
+
+local API_PATH = "^/api/v%d+"
+
+local fn read_route(route)
+	local method, template = tostring(route):match("^(%u+) (/%S*)$")
+	if not method then
+		error("astral.net.intercept: '" .. tostring(route) .. "' is not a route like 'GET /channels/{channel_id}/messages'", 3)
+	end
+	local names = {}
+	local pattern = template:gsub("[%-%.%+%*%?%[%]%(%)%^%$%%]", "%%%0"):gsub("{([%w_]+)}", fn(name)
+		names[#names + 1] = name
+		return name:find("_id$") and "(%d+)" or "([^/]+)"
+	end)
+	return method, $"{API_PATH}{pattern}$", names
+end
+
+if astral.net?.intercept then
+	local intercept = astral.net.intercept
+
+	fn astral.net.intercept(options)
+		if type(options) != "table" or options.route == nil then
+			return intercept(options)
+		elseif options.path != nil or options.method != nil then
+			error("astral.net.intercept: give a route, or a path and method, not both", 2)
+		end
+		local method, pattern, names = read_route(options.route)
+		local fn with_names(callback)
+			return callback and fn(request, ...)
+				local found = { request.path:match(pattern) }
+				for index, name in ipairs(names) do
+					request[name] = found[index]
+				end
+				return callback(request, ...)
+			end
+		end
+		return intercept({
+			method = method,
+			path = pattern,
+			required = options.required,
+			request = with_names(options.request),
+			response = with_names(options.response),
+			failed = with_names(options.failed),
+		})
+	end
+end
+
 local permission_members = native.permission
 astral.discord.permission = nil
 
@@ -996,6 +1077,57 @@ fn astral.discord.image_url(kind, target, options)
 		return nil
 	end
 	return build(target, options or {})
+end
+
+local fn has_my_role(message, guild_id)
+	local roles = message.mention_roles
+	if type(roles) != "table" or #roles == 0 or not guild_id then
+		return false
+	end
+	local me = astral.discord.member(guild_id, astral.discord.me())
+	for _, role in ipairs(me?.roles or {}) do
+		if table.contains(roles, role) then
+			return true
+		end
+	end
+	return false
+end
+
+fn astral.discord.mentions_me(message, options)
+	if message.mentioned != nil then
+		return message.mentioned or message.role_mentioned or (options?.everyone and message.everyone) or false
+	end
+	local me = astral.discord.me()
+	for _, mention in ipairs(message.mentions or {}) do
+		if mention.id == me then
+			return true
+		end
+	end
+	return (options?.everyone and message.mention_everyone == true) or has_my_role(message, message.guild_id or options?.guild_id)
+end
+
+local fn mentioned_name(message, id)
+	for _, user in ipairs(message.mentions or {}) do
+		if user.id == id then
+			return user.member?.nick or user.global_name or user.username
+		end
+	end
+	return nil
+end
+
+fn astral.discord.readable(message, options)
+	local guild_id = message.guild_id or options?.guild_id
+	local roles = guild_id and astral.discord.guild(guild_id)?.roles or {}
+	local channel_name = |id| -> guild_id and astral.discord.stored("channels", $"{guild_id}:{id}")?.name
+	return (
+		tostring(message.content or "")
+			:gsub("<@!?(%d+)>", |id| -> "@" .. (mentioned_name(message, id) or options?.user or "unknown-user"))
+			:gsub("<@&(%d+)>", |id| -> "@" .. (roles[id]?.name or options?.role or "unknown-role"))
+			:gsub("<#(%d+)>", |id| -> "#" .. (channel_name(id) or options?.channel or "unknown"))
+			:gsub("<a?(:[%w_]+:)%d+>", "%1")
+			:gsub("<(/[^:>]+):%d+>", "%1")
+			:gsub("<t:(%-?%d+):?%a?>", |seconds| -> astral.i18n.date(tonumber(seconds) * 1000, { time = true }))
+	)
 end
 
 local LOOKUP_CAPACITY = 500
@@ -1881,12 +2013,41 @@ fn astral.settings.entities(key, title, kind, options)
 	return values[key]
 end
 
+local IdList = astral.class("IdList")
+local id_lists = {}
+
+fn IdList:init(text)
+	self.ids, self.known = {}, {}
+	for id in text:gmatch("%d+") do
+		if not self.known[id] then
+			self.known[id] = true
+			self.ids[#self.ids + 1] = id
+		end
+	end
+end
+
+fn IdList:contains(id)
+	return id != nil and self.known[tostring(id)] == true
+end
+
+IdList.__len = |list| -> #list.ids
+
+fn astral.settings.list(key)
+	local list = id_lists[key]
+	if not list then
+		list = IdList(tostring(astral.settings.get(key, "") or ""))
+		id_lists[key] = list
+	end
+	return list
+end
+
 fn astral.settings.button(key, title, callback, options)
 	native.button(key, title, callback, options)
 end
 
 fn astral.settings.set(key, value)
 	native.set(key, value)
+	id_lists[key] = nil
 	if values[key] != nil and values[key] != value then
 		astral.on_setting(key, value)
 	end
@@ -2006,6 +2167,7 @@ astral.state = {}
 
 fn astral.on_setting(key, value)
 	values[key] = value
+	id_lists[key] = nil
 	for _, listener in ipairs(listeners[key] or {}) do
 		listener(value, key)
 	end

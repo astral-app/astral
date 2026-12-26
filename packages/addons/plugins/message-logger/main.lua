@@ -80,18 +80,6 @@ local fn setting(key, fallback)
 	return value
 end
 
-local fn id_listed(key, id)
-	if not id then
-		return false
-	end
-	for entry in tostring(setting(key, "") or ""):gmatch("%d+") do
-		if entry == id then
-			return true
-		end
-	end
-	return false
-end
-
 local fn uploaded(attachment)
 	local url = type(attachment.url) == "string" and attachment.url or ""
 	return url == "" or url:match("^https://[%w%.]*discord[%w]*%.[%w]+/") != nil
@@ -220,10 +208,10 @@ local fn ignored(message, channel)
 	if setting("ignoreSelf", false) and message.author.id == astral.discord.me() then
 		return true
 	end
-	if id_listed("ignoreUsers", message.author.id) or id_listed("ignoreChannels", channel) then
+	if astral.settings.list("ignoreUsers"):contains(message.author.id) or astral.settings.list("ignoreChannels"):contains(channel) then
 		return true
 	end
-	return id_listed("ignoreGuilds", channel and astral.discord.channel_guild(channel))
+	return astral.settings.list("ignoreGuilds"):contains(channel and astral.discord.channel_guild(channel))
 end
 
 local fn record_of(channel, id)

@@ -7,6 +7,7 @@ mod parts;
 mod people;
 mod polls;
 mod pushes;
+mod routes;
 mod rules;
 mod server_life;
 mod shares;
