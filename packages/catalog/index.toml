@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.79.0"
 published = "0.79.0"
-sequence = 175
+sequence = 179
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -574,8 +574,8 @@ permissions = [
 [[plugins]]
 id = "astral.local-notifications"
 name = "Local Notifications"
-version = "0.0.14"
-min_api_version = "0.30.0"
+version = "0.0.15"
+min_api_version = "0.34.0"
 description = "Notifies you of mentions and DMs on installs where Discord's push notifications do not arrive, by keeping Discord connected in the background for as long as you choose. iOS only."
 icon = "BellIcon"
 permissions = [
@@ -595,6 +595,23 @@ updated = 1798321564
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.14"
+min_api_version = "0.30.0"
+commit = "aff5e3c1da3290910bae36a52a3f806506e7f139"
+folder = "packages/addons/plugins/local-notifications"
+base = "plugins/astral.local-notifications@0.0.14/"
+permissions = [
+	"events.gateway",
+	"events.lifecycle",
+	"ui.notifications",
+	"background",
+	"discord.guilds",
+	"discord.api",
+	"discord.members",
+	"discord.relationships",
+]
 
 [[plugins.previous]]
 version = "0.0.12"
@@ -629,14 +646,6 @@ permissions = [
 	"discord.members",
 	"discord.relationships",
 ]
-
-[[plugins.previous]]
-version = "0.0.8"
-min_api_version = "0.2.0"
-commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
-folder = "packages/addons/plugins/local-notifications"
-base = "plugins/astral.local-notifications@0.0.8/"
-permissions = ["events.gateway", "events.lifecycle", "ui.notifications", "background", "discord.guilds", "discord.api"]
 
 [[plugins]]
 id = "astral.preview-message"
@@ -933,8 +942,8 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.1.3"
-min_api_version = "0.31.0"
+version = "0.1.4"
+min_api_version = "0.34.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
 permissions = [
@@ -961,6 +970,30 @@ updated = 1798321564
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.3"
+min_api_version = "0.31.0"
+commit = "aff5e3c1da3290910bae36a52a3f806506e7f139"
+folder = "packages/addons/plugins/message-logger"
+base = "plugins/astral.message-logger@0.1.3/"
+permissions = [
+	"events.gateway",
+	"discord.guilds",
+	"discord.relationships",
+	"discord.users",
+	"discord.messages",
+	"discord.messages.content",
+	"messages.local",
+	"net.discord",
+	"ui.text",
+	"ui.message_actions",
+	"storage",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.patch",
+	"ui.toasts",
+]
 
 [[plugins.previous]]
 version = "0.1.1"
@@ -992,29 +1025,6 @@ min_api_version = "0.1.55"
 commit = "0f47786c2732330f2c836c6357d2c43e8767a151"
 folder = "packages/addons/plugins/message-logger"
 base = "plugins/astral.message-logger@0.0.13/"
-permissions = [
-	"events.gateway",
-	"discord.guilds",
-	"discord.relationships",
-	"discord.users",
-	"discord.messages",
-	"discord.messages.content",
-	"messages.local",
-	"ui.text",
-	"ui.message_actions",
-	"storage",
-	"ui.dialogs",
-	"ui.insert",
-	"ui.patch",
-	"ui.toasts",
-]
-
-[[plugins.previous]]
-version = "0.0.12"
-min_api_version = "0.1.23"
-commit = "175dae2abdfa493bb13b29b0c9dd1e21b6391721"
-folder = "packages/addons/plugins/message-logger"
-base = "plugins/astral.message-logger@0.0.12/"
 permissions = [
 	"events.gateway",
 	"discord.guilds",
@@ -1263,8 +1273,8 @@ permissions = [
 [[plugins]]
 id = "astral.no-reply-mention"
 name = "No Reply Mention"
-version = "0.0.9"
-min_api_version = "0.18.0"
+version = "0.0.10"
+min_api_version = "0.34.0"
 description = "Disable reply mentions by default."
 icon = "ArrowAngleLeftUpIcon"
 permissions = ["net.discord", "discord.messages", "ui.patch"]
@@ -1275,6 +1285,14 @@ updated = 1798092226
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.9"
+min_api_version = "0.18.0"
+commit = "886d9865288534e983f3abd84719cab268631b6e"
+folder = "packages/addons/plugins/no-reply-mention"
+base = "plugins/astral.no-reply-mention@0.0.9/"
+permissions = ["net.discord", "discord.messages", "ui.patch"]
 
 [[plugins.previous]]
 version = "0.0.8"
