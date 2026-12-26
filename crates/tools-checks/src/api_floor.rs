@@ -40,9 +40,6 @@ static VERSION_LINE: LazyLock<Regex> =
 
 const API_SOURCE: &str = "crates/lua/src/lib.rs";
 
-/// Where older release tags kept the API version, newest layout first.
-const LEGACY_API_SOURCES: [&str; 2] = ["packages/lua/src/lib.rs", "packages/core/lua/mod.rs"];
-
 const SDK_PATH: &str = "packages/sdk/library/astral.lua";
 
 static API_VERSION: LazyLock<Regex> = LazyLock::new(|| {
@@ -169,9 +166,7 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
             .iter()
             .filter_map(|tag| {
                 let blob = |path: &str| blob_at(&repository, tag, path);
-                let api = blob(API_SOURCE)
-                    .or_else(|| blob(LEGACY_API_SOURCES[0]))
-                    .or_else(|| blob(LEGACY_API_SOURCES[1]))?;
+                let api = blob(API_SOURCE)?;
 
                 Some(Snapshot {
                     api: api_of(&api)?,

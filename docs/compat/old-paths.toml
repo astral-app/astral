@@ -1,0 +1,13 @@
+releases = 20
+
+[[paths]]
+file = "crates/core/src/app/scheduled_notifications.rs"
+marker = "impl From<Waiting> for Scheduled"
+since = "0.71.0"
+reads = "Waiting notifications that were stored as a title and a JSON text."
+
+[[paths]]
+file = "crates/core/src/app/cloud/account.rs"
+marker = "keep_secret(&written)"
+since = "0.74.0"
+reads = "A sign-in that settings.toml still holds, and moves it to the secret store."

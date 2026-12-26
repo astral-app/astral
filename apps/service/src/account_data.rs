@@ -7,7 +7,6 @@ use worker::{
 use crate::account::{Account, SessionEntry, StoredSession, caller, session_entry, signed_out};
 use crate::api::{self, bearer_token, error, hex_sha256, now_ms};
 use crate::studio_files;
-use crate::sync::before_migration;
 
 const DATABASE: &str = "INSTALLS";
 const LINKS: &str = "LINKS";
@@ -145,7 +144,7 @@ async fn read_stored(env: &Env, id: &str, own_hash: &str) -> Result<Stored> {
             .map(|device| session_entry(device, own_hash))
             .collect(),
         sync: one(&database, READ_SYNC, id).await?,
-        sync_deletion: before_migration(one(&database, READ_SYNC_DELETION, id).await)?,
+        sync_deletion: one(&database, READ_SYNC_DELETION, id).await?,
         workspace: one(&database, READ_WORKSPACE, id).await?,
         reviews: many(&database, READ_REVIEWS, id).await?,
         reports: many(&database, READ_REPORTS, id).await?,

@@ -467,46 +467,35 @@ async fn save_state(
     }))
 }
 
-/// Reads an answer about deletions as none while their table does not exist yet.
-pub fn before_migration<T: Default>(answer: Result<T>) -> Result<T> {
-    match answer {
-        Err(failure) if failure.to_string().contains("no such table") => Ok(T::default()),
-        answer => answer,
-    }
-}
-
 /// Whether another session deleted the cloud data after this one began. One opened later chose to sync again.
 async fn deleted_elsewhere(database: &D1Database, account: &str, session: &str) -> Result<bool> {
     let found = database
         .prepare(READ_DELETION)
         .bind(&[account.into(), session.into()])?
         .first::<Value>(None)
-        .await
-        .map(|row| row.is_some());
+        .await?;
 
-    before_migration(found)
+    Ok(found.is_some())
 }
 
 async fn remember_deletion(database: &D1Database, account: &str, session: &str) -> Result<()> {
-    let remembered = database
+    database
         .prepare(REMEMBER_DELETION)
         .bind(&[account.into(), session.into(), (now_ms() as f64).into()])?
         .run()
-        .await
-        .map(|_| ());
+        .await?;
 
-    before_migration(remembered)
+    Ok(())
 }
 
 async fn forget_deletion(database: &D1Database, account: &str) -> Result<()> {
-    let forgotten = database
+    database
         .prepare(FORGET_DELETION)
         .bind(&[account.into()])?
         .run()
-        .await
-        .map(|_| ());
+        .await?;
 
-    before_migration(forgotten)
+    Ok(())
 }
 
 async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Response> {

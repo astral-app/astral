@@ -11,9 +11,6 @@ const LIBRARY: &str = "packages/sdk/library/astral.lua";
 const PERMISSIONS: &str = "packages/sdk/permissions.toml";
 const VERSION_SOURCE: &str = "crates/lua/src/lib.rs";
 
-/// Where older revisions kept the API version, newest layout first.
-const LEGACY_VERSION_SOURCES: [&str; 2] = ["packages/lua/src/lib.rs", "packages/core/lua/mod.rs"];
-
 const VERSION_MARKER: &str = "ApiVersion::new(";
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -245,12 +242,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         &surface(&head_library, &head_permissions),
     );
     found.changed = breaks.iter().map(ToString::to_string).collect();
-    let base_version = version_of(
-        &file_at(&base, VERSION_SOURCE)
-            .or_else(|_| file_at(&base, LEGACY_VERSION_SOURCES[0]))
-            .or_else(|_| file_at(&base, LEGACY_VERSION_SOURCES[1]))?,
-        &base,
-    )?;
+    let base_version = version_of(&file_at(&base, VERSION_SOURCE)?, &base)?;
     let head_version = version_of(&repo::read(&repo::path(&[VERSION_SOURCE]))?, "HEAD")?;
     verdict(&found, &base_version, &head_version)?;
     println!(
