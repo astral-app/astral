@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use astral_wire::out::Out;
 use astral_wire::tag::{Op, Tag};
 
+use crate::child_change::put_child_change;
 use crate::tree::{Tree, View};
 
 const FIRST_VIEW: i32 = 1;
@@ -26,7 +27,6 @@ struct Key {
 struct Change<'a> {
     wanted: &'a Tree,
     out: Out,
-    removed: Vec<i32>,
 }
 
 fn identifier_in(tree: &Tree, id: i32, property: u16, depth: usize) -> Option<Vec<u8>> {
@@ -87,7 +87,6 @@ impl Guest {
         let mut change = Change {
             wanted,
             out: Out::batch(),
-            removed: Vec::new(),
         };
         let before = change.out.length;
         let reused = self.shown.root().filter(|shown| {
@@ -110,16 +109,11 @@ impl Guest {
             }
         }
 
-        if !change.removed.is_empty() {
-            change.out.remove(&change.removed);
-        }
-
         if change.out.length == before {
             change.out.discard();
             return None;
         }
 
-        change.out.put_op(Op::Commit);
         let batch = change.out.to_vec();
         change.out.discard();
 
@@ -236,16 +230,25 @@ impl Guest {
     }
 
     fn discard(&mut self, change: &mut Change, id: i32) {
+        let mut removed = Vec::new();
+        self.forget(id, &mut removed);
+
+        if !removed.is_empty() {
+            change.out.remove(&removed);
+        }
+    }
+
+    fn forget(&mut self, id: i32, removed: &mut Vec<i32>) {
         self.sources.remove(&id);
 
         let Some(view) = self.shown.remove(id) else {
             return;
         };
 
-        change.removed.push(id);
+        removed.push(id);
 
         for child in view.children {
-            self.discard(change, child);
+            self.forget(child, removed);
         }
     }
 
@@ -297,16 +300,16 @@ impl Guest {
             })
             .collect();
 
-        if children != before.children {
-            change.out.put_children(id, &children);
-        }
-
         for gone in before
             .children
             .iter()
             .filter(|child| !children.contains(child))
         {
             self.discard(change, *gone);
+        }
+
+        if children != before.children {
+            put_child_change(&mut change.out, id, &before.children, &children);
         }
 
         if let Some(view) = self.shown.view_mut(id) {
