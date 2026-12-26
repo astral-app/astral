@@ -14,6 +14,7 @@ pub struct Guest {
     shown: Tree,
     sources: HashMap<i32, i32>,
     identifier: Option<u16>,
+    key: Option<u16>,
     created: i32,
     whole_lists: bool,
 }
@@ -72,6 +73,11 @@ impl Guest {
             created: FIRST_VIEW,
             ..Guest::default()
         }
+    }
+
+    /// Names the property that tells one row of a list from another, such as a message's number.
+    pub fn tell_apart_by(&mut self, key: Option<u16>) {
+        self.key = key;
     }
 
     /// Sends every changed list whole, where Discord would send only what changed in it.
@@ -270,8 +276,9 @@ impl Guest {
                     .map(|view| view.kind.clone())
                     .unwrap_or_default();
                 let identifier = self
-                    .identifier
-                    .and_then(|property| identifier_in(tree, *child, property, KEY_DEPTH));
+                    .key
+                    .and_then(|property| tree.view(*child)?.props.get(&property).cloned())
+                    .or_else(|| identifier_in(tree, *child, self.identifier?, KEY_DEPTH));
                 let ordinal = seen.entry((kind.clone(), identifier.clone())).or_default();
                 let key = Key {
                     kind,

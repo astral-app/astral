@@ -5,8 +5,16 @@ const ROW = 'message-row';
 const NEW_LINE = 'new-messages';
 const AWAY_SHARE = 1 / 2;
 
-/** Where the chat is scrolled to: away from its newest message, and below the first new one. */
-export type ChatPlace = { away: boolean; pastNew: boolean };
+/**
+ * Where the chat is scrolled to: away from its newest message, below the first new one, and the first and last
+ * message in view.
+ */
+export type ChatPlace = {
+	away: boolean;
+	pastNew: boolean;
+	top: string | undefined;
+	bottom: string | undefined;
+};
 
 function scrollerOf(row: Element | undefined): Element | null {
 	return row?.closest(SCROLLER) ?? null;
@@ -27,13 +35,29 @@ export function chatPlace(page: Element): ChatPlace | undefined {
 	}
 
 	const line = elements.find((element) => nodeOf(element)?.props.key === NEW_LINE);
+	const { top, bottom } = chat.getBoundingClientRect();
+	const inView = elements
+		.filter((element) => {
+			const { accessibilityId, key } = nodeOf(element)?.props ?? {};
+			const place = element.getBoundingClientRect();
+
+			return (
+				accessibilityId === ROW &&
+				typeof key === 'string' &&
+				place.bottom > top &&
+				place.top < bottom
+			);
+		})
+		.map((element) => String(nodeOf(element)?.props.key));
 	const below = chat.scrollHeight - chat.clientHeight - chat.scrollTop;
 
 	return {
 		away: below > chat.clientHeight * AWAY_SHARE,
 		pastNew:
 			line !== undefined &&
-			line.getBoundingClientRect().bottom < chat.getBoundingClientRect().top,
+			line.getBoundingClientRect().bottom < top,
+		top: inView.at(0),
+		bottom: inView.at(-1),
 	};
 }
 
@@ -44,5 +68,10 @@ export function chatPlace(page: Element): ChatPlace | undefined {
  * @returns Whether nothing changed.
  */
 export function isSamePlace(place: ChatPlace, other: ChatPlace | undefined): boolean {
-	return place.away === other?.away && place.pastNew === other.pastNew;
+	return (
+		place.away === other?.away &&
+		place.pastNew === other.pastNew &&
+		place.top === other.top &&
+		place.bottom === other.bottom
+	);
 }

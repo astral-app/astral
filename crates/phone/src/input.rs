@@ -50,6 +50,10 @@ pub enum Input {
     Scrolled {
         away: bool,
         past_new: bool,
+        #[serde(default)]
+        top: Option<String>,
+        #[serde(default)]
+        bottom: Option<String>,
     },
     Page {
         node: i32,
@@ -229,7 +233,12 @@ impl Simulator {
             Input::Submit { node } => self.submit(node),
             Input::Dismiss { node } => self.dismiss(node),
             Input::Reply { message } => self.reply_to(&message),
-            Input::Scrolled { away, past_new } => self.scrolled(away, past_new),
+            Input::Scrolled {
+                away,
+                past_new,
+                top,
+                bottom,
+            } => self.scrolled(away, past_new, top.zip(bottom)),
             Input::Page { node, page } => self.turned_page(node, page),
             Input::Capture { cut } => self.open_captured(cut),
             Input::Theme { theme, choice } => self.set_theme(&theme, choice),

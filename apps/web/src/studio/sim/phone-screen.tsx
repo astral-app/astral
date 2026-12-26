@@ -1201,7 +1201,13 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 		if (place && !isSamePlace(place, toldPlace)) {
 			toldPlace = place;
-			void phone.happen({ kind: 'scrolled', away: place.away, past_new: place.pastNew });
+			void phone.happen({
+				kind: 'scrolled',
+				away: place.away,
+				past_new: place.pastNew,
+				top: place.top ?? null,
+				bottom: place.bottom ?? null,
+			});
 		}
 	}
 

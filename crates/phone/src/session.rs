@@ -21,6 +21,7 @@ use crate::theme::LIGHT;
 use crate::why::{Why, why};
 
 const IDENTIFIER: &str = "accessibilityId";
+const KEY: &str = "key";
 const PRESS: &str = "press";
 const PRESS_ROUTE: &str = "/press";
 const SCREEN_ROUTE: &str = "/screen";
@@ -167,6 +168,8 @@ impl Phone {
             self.shown.learn_names(self.names.table().to_vec());
             astral_core::wire::properties::resolve_names(self.names.table());
         }
+
+        self.guest.tell_apart_by(self.names.id(KEY));
 
         let Some(batch) = self.guest.show(&screen) else {
             return false;

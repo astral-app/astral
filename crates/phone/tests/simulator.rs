@@ -923,6 +923,8 @@ fn a_chat_scrolled_away_offers_the_way_back() {
     run.simulator.happen(Input::Scrolled {
         away: true,
         past_new: false,
+        top: None,
+        bottom: None,
     });
     run.tick();
     let jump = run
@@ -3838,4 +3840,70 @@ fn accounts_on_the_phone_keep_their_own_things() {
     assert_eq!(run.simulator.server().me, ME);
     assert_eq!(directs(&run), first);
     assert!(stored(&mut run, "seen there").contains('1'));
+}
+
+fn chat_list(run: &mut Run) -> Value {
+    let frame = run.frame().tree.clone();
+    let mut found = Vec::new();
+    visit(&frame, &mut found);
+
+    found
+        .into_iter()
+        .find(|node| {
+            node["kind"] == "list"
+                && node["children"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|row| row["props"]["accessibilityId"] == "message-row")
+        })
+        .cloned()
+        .expect("a chat")
+}
+
+fn row_of(list: &Value, text: &str) -> Option<Value> {
+    list["children"]
+        .as_array()?
+        .iter()
+        .find(|row| row.to_string().contains(&format!("\"text\":\"{text}\"")))
+        .cloned()
+}
+
+#[test]
+fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
+    const SENT: usize = 60;
+    const HELD: usize = 24;
+
+    let mut run = start(None, "usual");
+
+    for number in 0..SENT {
+        run.simulator.say(&format!("line {number}"));
+        run.tick();
+    }
+
+    let newest = chat_list(&mut run);
+    let total = newest["props"]["count"].as_u64().expect("a count");
+    assert_eq!(newest["children"].as_array().map(Vec::len), Some(HELD));
+    assert_eq!(newest["props"]["first"], total - HELD as u64);
+    assert!(row_of(&newest, "line 10").is_none());
+
+    let kept = row_of(&newest, "line 40").expect("a row");
+    let key = |row: &Value| row["props"]["key"].as_str().map(str::to_owned);
+    let bottom = row_of(&newest, "line 45").expect("a row");
+    run.simulator.happen(Input::Scrolled {
+        away: true,
+        past_new: false,
+        top: key(&kept),
+        bottom: key(&bottom),
+    });
+    run.tick();
+
+    let scrolled = chat_list(&mut run);
+    assert_eq!(scrolled["props"]["count"], total);
+    assert!(row_of(&scrolled, "line 33").is_some());
+    assert!(row_of(&scrolled, "line 59").is_none());
+    assert_eq!(
+        row_of(&scrolled, "line 40").expect("a row")["id"],
+        kept["id"]
+    );
 }
