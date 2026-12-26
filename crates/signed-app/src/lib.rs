@@ -5,6 +5,7 @@ use std::cell::RefCell;
 
 use serde::Serialize;
 
+mod archive;
 pub mod executable;
 pub mod inspect;
 pub mod source;

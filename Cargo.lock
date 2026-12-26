@@ -656,10 +656,10 @@ version = "0.1.0"
 name = "astral-signed-app"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "plist",
  "serde",
  "serde_json",
- "zip",
 ]
 
 [[package]]

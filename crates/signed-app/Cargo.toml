@@ -8,7 +8,10 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-plist = { version = "1", default-features = false }
+
+[dependencies.plist]
+version = "1"
+default-features = false
 
 [dependencies.serde]
 version = "1"
@@ -17,7 +20,10 @@ features = ["derive"]
 [dependencies.serde_json]
 version = "1"
 
-[dependencies.zip]
+[dependencies.flate2]
+version = "1"
+
+[dev-dependencies.zip]
 version = "9.0.5"
 default-features = false
 features = ["deflate-flate2-zlib-rs"]

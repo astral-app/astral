@@ -76,8 +76,8 @@ export function AppCheckCard() {
 			<div class='section-head'>
 				<h2 id='check-heading'>Check a signed app</h2>
 				<p>
-					Signers can leave things out. See what will work before you install. The file stays
-					on your device.
+					Signers can leave things out. See what will work before you install. The file
+					stays on your device.
 				</p>
 			</div>
 
@@ -104,7 +104,9 @@ export function AppCheckCard() {
 					}}
 				/>
 				<span>
-					{shown().reading ? `Reading ${shown().reading}…` : 'Choose or drop an .ipa file'}
+					{shown().reading
+						? `Reading ${shown().reading}…`
+						: 'Choose or drop an .ipa file'}
 				</span>
 			</label>
 

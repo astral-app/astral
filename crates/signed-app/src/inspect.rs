@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use plist::{Dictionary, Value};
 use serde::Serialize;
 
+use crate::archive::Archive;
 use crate::executable::{self, Executable};
 
 const DISCORD_ID: &str = "com.hammerandchisel.discord";
@@ -149,35 +150,18 @@ impl Bundle {
     }
 }
 
-struct Archive<R>(zip::ZipArchive<R>);
+struct App<R>(Archive<R>);
 
-impl<R: Read + Seek> Archive<R> {
-    fn read(&mut self, name: &str) -> Result<Vec<u8>, String> {
-        let mut entry = self
-            .0
-            .by_name(name)
-            .map_err(|error| format!("{name}: {error}"))?;
-        let mut data = Vec::new();
-        entry
-            .read_to_end(&mut data)
-            .map_err(|error| format!("{name}: {error}"))?;
-
-        Ok(data)
-    }
-
-    fn has(&self, name: &str) -> bool {
-        self.0.index_for_name(name).is_some()
-    }
-
+impl<R: Read + Seek> App<R> {
     fn bundle(&mut self, folder: &str) -> Result<Bundle, String> {
-        let info = dictionary(&self.read(&format!("{folder}Info.plist"))?)
+        let info = dictionary(&self.0.read(&format!("{folder}Info.plist"))?)
             .ok_or_else(|| format!("{folder}Info.plist can't be read"))?;
         let program = format!("{folder}{}", text(&info, "CFBundleExecutable"));
-        let executable = executable::read(&self.read(&program)?)
+        let executable = executable::read(&self.0.read(&program)?)
             .ok_or_else(|| format!("{program} isn't an iPhone program"))?;
         let profile = format!("{folder}embedded.mobileprovision");
-        let profile = if self.has(&profile) {
-            profile_values(&self.read(&profile)?)
+        let profile = if self.0.has(&profile) {
+            profile_values(&self.0.read(&profile)?)
         } else {
             None
         };
@@ -195,17 +179,9 @@ impl<R: Read + Seek> Archive<R> {
         })
     }
 
-    fn names(&self) -> Vec<String> {
-        self.0
-            .file_names()
-            .filter_map(Result::ok)
-            .map(|name| name.into_owned())
-            .collect()
-    }
-
     fn app_folder(&self) -> Result<String, String> {
-        self.names()
-            .iter()
+        self.0
+            .names()
             .find_map(|name| {
                 let app = name.strip_prefix("Payload/")?.strip_suffix("/Info.plist")?;
                 (app.ends_with(".app") && !app.contains('/')).then(|| format!("Payload/{app}/"))
@@ -216,8 +192,8 @@ impl<R: Read + Seek> Archive<R> {
     fn extension_folders(&self, app: &str) -> Vec<String> {
         let plugins = format!("{app}PlugIns/");
         let mut folders: Vec<String> = self
+            .0
             .names()
-            .iter()
             .filter_map(|name| {
                 let folder = name.strip_suffix("Info.plist")?;
                 let extension = folder.strip_prefix(&plugins)?.strip_suffix(".appex/")?;
@@ -381,9 +357,7 @@ fn check_extensions(report: &mut Report, app: &Bundle, extensions: &[Bundle], re
 
 /// Reads an `.ipa` and says what will and won't work once it is installed.
 pub fn inspect(file: impl Read + Seek, now: u64) -> Result<Report, String> {
-    let archive =
-        zip::ZipArchive::new(file).map_err(|error| format!("This isn't an .ipa file: {error}"))?;
-    let mut archive = Archive(archive);
+    let mut archive = App(Archive::open(file)?);
     let folder = archive.app_folder()?;
     let app = archive.bundle(&folder)?;
     let extensions = archive
@@ -392,7 +366,7 @@ pub fn inspect(file: impl Read + Seek, now: u64) -> Result<Report, String> {
         .map(|folder| archive.bundle(folder))
         .collect::<Result<Vec<_>, _>>()?;
     let manifest = format!("{folder}{MANIFEST}");
-    let has_library = archive.has(&format!("{folder}Frameworks/{LIBRARY}"));
+    let has_library = archive.0.has(&format!("{folder}Frameworks/{LIBRARY}"));
     let team = app
         .profile
         .as_ref()
@@ -420,8 +394,9 @@ pub fn inspect(file: impl Read + Seek, now: u64) -> Result<Report, String> {
     }
 
     let released = archive
+        .0
         .has(&manifest)
-        .then(|| archive.read(&manifest))
+        .then(|| archive.0.read(&manifest))
         .transpose()?
         .unwrap_or_default();
     check_extensions(

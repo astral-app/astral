@@ -461,7 +461,7 @@
 	display: grid;
 	place-items: center;
 	padding: var(--s-6) var(--s-5);
-	border: 1px dashed var(--line);
+	border: 1px dashed oklch(from var(--fg) l c h / 0.25);
 	border-radius: var(--r-lg);
 	color: var(--fg-2);
 	cursor: pointer;
