@@ -5,6 +5,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSArray, NSString, NSURL};
 use serde_json::{Map, Value};
 
@@ -12,10 +13,14 @@ use super::main_thread::{background, main_async};
 use super::press::scene_windows;
 use super::{FILE_SCHEME, ns, optional_text, url};
 
+const NO_ARROW: usize = 0;
+
 pub(super) fn top_controller() -> Option<Retained<AnyObject>> {
     crate::phoenix::image::top_controller()
 }
 
+/// Shows a system screen over whatever is on top. Newer iOS versions show an action sheet as a popover on
+/// iPhones too, and one without a place to point at lands off the top of the screen, so it gets the middle.
 pub(super) fn present_from_top(controller: &AnyObject) {
     let Some(top) = top_controller() else {
         return;
@@ -27,7 +32,14 @@ pub(super) fn present_from_top(controller: &AnyObject) {
         unsafe { msg_send![controller, popoverPresentationController] };
 
     if let Some(popover) = popover {
+        let bounds: CGRect = unsafe { msg_send![&*view, bounds] };
+        let middle = CGRect::new(
+            CGPoint::new(bounds.size.width / 2.0, bounds.size.height / 2.0),
+            CGSize::ZERO,
+        );
         let _: () = unsafe { msg_send![&*popover, setSourceView: &*view] };
+        let _: () = unsafe { msg_send![&*popover, setSourceRect: middle] };
+        let _: () = unsafe { msg_send![&*popover, setPermittedArrowDirections: NO_ARROW] };
     }
 
     let nothing: *const AnyObject = core::ptr::null();

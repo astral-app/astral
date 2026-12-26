@@ -17,8 +17,9 @@ const LOST: [&str; 11] = [
     "failed to lookup address",
 ];
 const LATE: [&str; 3] = ["timeout", "timed out", "stalled"];
-const REFUSED: [&str; 5] = [
+const REFUSED: [&str; 6] = [
     "permission denied",
+    "permission '",
     "is not listed in network_hosts",
     "declined",
     " needs '",
@@ -98,6 +99,17 @@ pub fn error_kind(lua: &mut Lua) -> crate::api::Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_permission_counts_as_refused() {
+        for text in [
+            "permission 'ui.navigate' is not declared in manifest.toml",
+            "permission 'network' is turned off",
+            "permission 'network' is waiting for an answer",
+        ] {
+            assert_eq!(of_error(text), Some(Failure::Refused), "{text}");
+        }
+    }
 
     #[test]
     fn a_request_fails_in_a_way_an_addon_can_tell_apart() {
