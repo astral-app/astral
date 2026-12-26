@@ -2027,6 +2027,34 @@ fn the_journal_goes_back_to_what_was_on_the_screen() {
 }
 
 #[test]
+fn a_full_refresh_is_offered_a_smaller_target() {
+    const PROBE: &str = "local wide = 0\nastral.ui.patch({ id = 'send' }, fn(node) return { border_width = 1, border_color = 0xFF000000 + wide } end)\nastral.ui.patch({ id = 'message-row' }, fn(node) return nil end)\nastral.time.every(200, fn() wide += 1 astral.ui.refresh() end)\n";
+    let mut run = start(Some(PROBE), "usual");
+    run.simulator.keep_journal(true);
+    let composer = run.named("composer");
+    run.simulator.happen(Input::Type {
+        node: composer,
+        text: "hello".into(),
+    });
+    settle(&mut run);
+    settle(&mut run);
+
+    let refreshed = journal_of(&mut run)
+        .iter()
+        .filter_map(|moment| moment["id"].as_u64())
+        .filter_map(|id| run.simulator.journal().look(id)?.refreshed)
+        .find(|refreshed| refreshed.changed > 0)
+        .map(|refreshed| json!(refreshed))
+        .expect("a refresh that changed something");
+    assert_eq!(refreshed["named"], json!(["send"]));
+    assert_eq!(
+        refreshed["smaller"],
+        json!({ "kind": "element", "value": "send", "asked": 1 })
+    );
+    assert!(refreshed["asked"].as_u64() > Some(1));
+}
+
+#[test]
 fn the_journal_becomes_a_scenario() {
     let mut run = start(None, "usual");
     run.simulator.back();

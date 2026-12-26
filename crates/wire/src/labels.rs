@@ -141,6 +141,8 @@ pub unsafe fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int
                 Err(_) => entry.original.clone(),
             };
 
+            super::refresh_scope::asked(scope.as_deref(), part, text != entry.text);
+
             if text == entry.text {
                 continue;
             }

@@ -121,7 +121,7 @@ astral.ui.insert({ id = "draft-sheet-spoiler", path = "^" }, fn()
 end, fn()
 	if open_draft then
 		choices[open_draft] = not anonymised(open_draft)
-		astral.ui.refresh()
+		astral.ui.refresh({ element = "draft-sheet-" })
 	end
 end)
 

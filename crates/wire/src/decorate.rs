@@ -3647,7 +3647,18 @@ pub unsafe fn astral_wire_refresh_message_backgrounds(buffer: *mut AstralWireBuf
                 continue;
             }
 
-            apply_background_style(&mut out, state, inside, None, &mut any);
+            let mut changed: c_int = 0;
+            apply_background_style(&mut out, state, inside, None, &mut changed);
+            super::refresh_scope::asked(
+                scope.as_deref(),
+                super::refresh_scope::Part {
+                    message: state.message,
+                    user: state.user,
+                    ..Default::default()
+                },
+                changed != 0,
+            );
+            any |= changed;
         }
 
         let fresh = publish_times(backgrounds);
@@ -5350,7 +5361,10 @@ pub unsafe fn astral_wire_refresh_author_tags(buffer: *mut AstralWireBuffer) -> 
                 return;
             };
 
-            if tag_signature(tags) == slot.signature {
+            let changed = tag_signature(tags) != slot.signature;
+            super::refresh_scope::asked(scope.as_deref(), part, changed);
+
+            if !changed {
                 return;
             }
 

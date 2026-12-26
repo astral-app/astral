@@ -20,6 +20,7 @@ mod photos;
 mod picking;
 mod pictures;
 mod plugin_test;
+mod refreshed;
 pub mod requests;
 mod rest;
 mod routes;

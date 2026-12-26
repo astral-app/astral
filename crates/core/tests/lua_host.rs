@@ -3158,6 +3158,36 @@ fn refreshing_one_user_draws_only_their_rows(work: &Path) {
     );
     assert_eq!(drawn_by("{ other = 1 }").0.len(), everything.len());
     assert_eq!(
+        drawn_by("{ element = 'https://cdn.discordapp.com/avatars/500000000000000003' }").0,
+        "500000000000000003/a.png"
+    );
+    assert_eq!(drawn_by("{ element = 'composer' }"), (String::new(), false));
+    assert_eq!(
+        drawn_by(
+            "{ element = { 'composer', 'https://cdn.discordapp.com/avatars/500000000000000003' } }"
+        )
+        .0,
+        "500000000000000003/a.png"
+    );
+    assert_eq!(
+        eval(
+            "astral.rings",
+            "return tostring(pcall(astral.ui.refresh, { element = { '' } }))"
+        ),
+        "false"
+    );
+
+    astral_core::wire::refresh_scope::record(true);
+    drawn_by("");
+    let asked = astral_core::wire::refresh_scope::take_asked();
+    assert_eq!(
+        asked.iter().filter(|part| part.changed).count(),
+        everything.split(' ').count()
+    );
+    drawn_by("{ user = '500000000000000002' }");
+    assert!(astral_core::wire::refresh_scope::take_asked().is_empty());
+    astral_core::wire::refresh_scope::record(false);
+    assert_eq!(
         eval(
             "astral.rings",
             "return tostring(pcall(astral.ui.refresh, { user = 'nobody' }))"

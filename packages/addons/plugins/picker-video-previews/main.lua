@@ -44,5 +44,5 @@ astral.ui.insert($"picker-image:{PICKED}", fn(node)
 end)
 
 astral.settings.on_change("sound", fn()
-	astral.ui.refresh()
+	astral.ui.refresh({ element = "picker-image:" })
 end)

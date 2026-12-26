@@ -14,6 +14,7 @@ import {
 	joinMoments,
 	momentLines,
 	momentTime,
+	refreshAdvice,
 	shortValue,
 } from './journal';
 
@@ -41,6 +42,10 @@ export function HistoryPanel(props: HistoryPanelProps) {
 			? []
 			: momentLines(moments()[index], moments()[index + 1], control.activity.entries);
 	});
+
+	const calledRefresh = createMemo(() =>
+		lines().some((line) => line.kind === 'call' && line.text.includes('ui.refresh')),
+	);
 
 	async function refresh() {
 		if (!control.phone.on || document.hidden) {
@@ -244,6 +249,19 @@ export function HistoryPanel(props: HistoryPanelProps) {
 											</div>
 										)}
 									</For>
+									<Show when={calledRefresh() && screen().refreshed}>
+										{(refreshed) => (
+											<div class='timeline-entry'>
+												<span class='timeline-kind'>refresh</span>
+												<span>
+													{refreshAdvice(refreshed()).text}{' '}
+													<Show when={refreshAdvice(refreshed()).call}>
+														{(call) => <code>{call()}</code>}
+													</Show>
+												</span>
+											</div>
+										)}
+									</Show>
 									<For each={screen().changes}>
 										{(change) => (
 											<div class='timeline-entry'>

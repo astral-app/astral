@@ -2497,7 +2497,13 @@ pub unsafe fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) ->
                 continue;
             }
 
-            any |= evaluate(&mut out, &prefixes, *id, target, true);
+            let changed = evaluate(&mut out, &prefixes, *id, target, true);
+            let part = super::refresh_scope::Part {
+                user: target.user,
+                ..part_of(*id, &target.identifier)
+            };
+            super::refresh_scope::asked(scope.as_deref(), part, changed);
+            any |= changed;
         }
 
         let mut changed = 0;

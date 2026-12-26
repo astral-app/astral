@@ -280,7 +280,7 @@ end, fn()
 	local provider = next_provider(astral.settings.get("provider", "tenor"))
 	astral.settings.set("provider", provider)
 	astral.ui.tooltip(t(PROVIDER_NAMES[provider]))
-	astral.ui.refresh()
+	astral.ui.refresh({ element = "expression.search" })
 end)
 
 astral.net.intercept({
@@ -305,7 +305,7 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/gifs/trending$",
 	request = fn(request)
-		astral.ui.refresh()
+		astral.ui.refresh({ element = "expression.search" })
 		return answer(request, "categories")
 	end,
 })

@@ -3,6 +3,7 @@ import type { JsonObject, JsonValue } from '~/json';
 import type { ActivityEntry } from './activity';
 import type { PhoneFrame } from './engine/phone';
 import type * as rust from './engine/rust/phone-journal.gen';
+import type { Refreshed } from './engine/rust/phone-refreshed.gen';
 import type { Written } from './engine/rust/phone-scenario.gen';
 import { callText, runLabel } from './activity';
 
@@ -102,6 +103,24 @@ export function momentLines(
 			.filter((told) => told.kind !== 'log' && told.kind !== 'load')
 			.map((told) => ({ kind: 'phone', text: toldText(told) })),
 	];
+}
+
+/**
+ * Says what a full refresh changed and which smaller one would have done.
+ * @param refreshed What the refresh asked and changed.
+ * @returns The sentence and the call to use instead, when there is one.
+ */
+export function refreshAdvice(refreshed: Refreshed): { text: string; call: string | null } {
+	const { asked, changed, named, smaller } = refreshed;
+	const names = changed > 0 ? `: ${named.join(', ')}` : '';
+	const text = `A full refresh asked ${asked} parts of the screen again and ${changed} changed${names}.`;
+
+	return smaller
+		? {
+				text: `${text} This one would ask ${smaller.asked}:`,
+				call: `astral.ui.refresh({ ${smaller.kind} = ${JSON.stringify(smaller.value)} })`,
+			}
+		: { text, call: null };
 }
 
 /**

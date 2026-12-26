@@ -1884,8 +1884,42 @@ fn refresh_id(lua: &mut Lua, target: c_int, field: &str) -> Result<BTreeSet<u64>
         .map(BTreeSet::from_iter)
 }
 
+fn refresh_elements(lua: &mut Lua, target: c_int) -> Result<BTreeSet<Vec<u8>>, String> {
+    const NAMELESS: &str = "astral.ui.refresh: element must name an identifier or a list of them";
+
+    if !lua.is_table(target) {
+        return Ok(BTreeSet::new());
+    }
+
+    lua.get_field(target, "element");
+    let mut elements = Vec::new();
+
+    if lua.is_table(-1) {
+        for index in 1..=lua.raw_len(-1) {
+            lua.raw_get_index(-1, i64::try_from(index).unwrap_or_default());
+            elements.push(optional_text(lua, -1));
+            lua.pop(1);
+        }
+    } else if lua.kind(-1) != lua::Type::Nil {
+        elements.push(optional_text(lua, -1));
+    }
+
+    lua.pop(1);
+
+    elements
+        .into_iter()
+        .map(|element| {
+            element
+                .filter(|element| !element.is_empty())
+                .map(String::into_bytes)
+                .ok_or_else(|| NAMELESS.to_owned())
+        })
+        .collect()
+}
+
 fn refresh_scope(lua: &mut Lua, target: c_int) -> Result<Scope, String> {
     Ok(Scope {
+        elements: refresh_elements(lua, target)?,
         messages: refresh_id(lua, target, "message")?,
         users: refresh_id(lua, target, "user")?,
         channels: refresh_id(lua, target, "channel")?,

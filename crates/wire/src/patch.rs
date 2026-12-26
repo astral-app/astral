@@ -2614,7 +2614,14 @@ pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) ->
             let wrote = write_patch(&mut out, *id, patched, &patch)
                 | write_wrappers(&mut out, wrappers.get_mut(id), &patch);
             let relabeled = write_labels(&mut out, &mut state.labeled, *id, &patch, labels_changed);
-            any |= write_scaled(&mut out, &mut state.scaled, *id, &patch) || wrote || relabeled;
+            let changed =
+                write_scaled(&mut out, &mut state.scaled, *id, &patch) || wrote || relabeled;
+            super::refresh_scope::asked(
+                scope.as_deref(),
+                part_of(*id, &patched.identifier),
+                changed,
+            );
+            any |= changed;
         }
 
         if !busy.is_empty() {

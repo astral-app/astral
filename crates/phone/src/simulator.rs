@@ -16,6 +16,7 @@ use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
+use astral_core::wire::refresh_scope;
 use astral_guest::Payload;
 
 use astral_mirror::{
@@ -729,6 +730,7 @@ impl Simulator {
 
     pub fn keep_journal(&mut self, on: bool) {
         self.journal.record(on);
+        refresh_scope::record(on);
     }
 
     pub fn why(&self, node: i64) -> Why {
@@ -4116,6 +4118,7 @@ impl Simulator {
                 .map(|request| json!({ "kind": "unsupported", "name": request })),
         );
         self.journal.tell(&self.effects);
+        self.journal.refreshed(refresh_scope::take_asked());
 
         if self.journal.shot_due_in(now_ms) == Some(0.0) {
             self.shoot();

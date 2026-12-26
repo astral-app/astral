@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { ActivityEntry } from '~/studio/activity';
-import { type Moment, causeText, joinMoments, momentLines, shortValue } from '~/studio/journal';
+import {
+	type Moment,
+	causeText,
+	joinMoments,
+	momentLines,
+	refreshAdvice,
+	shortValue,
+} from '~/studio/journal';
 
 function moment(id: number, activity = 0): Moment {
 	return { id, at: 0, cause: { kind: 'back' }, told: [], activity, route: 'chat', changed: 0 };
@@ -47,4 +54,16 @@ describe('journal', () => {
 		expect(shortValue(null)).toBe('nothing');
 		expect(shortValue('x'.repeat(100))).toHaveLength(61);
 	});
+});
+
+test('a full refresh says which smaller one would have done', () => {
+	const refreshed = { asked: 85, changed: 1, named: ['send'], smaller: null };
+
+	expect(refreshAdvice(refreshed)).toEqual({
+		text: 'A full refresh asked 85 parts of the screen again and 1 changed: send.',
+		call: null,
+	});
+	expect(
+		refreshAdvice({ ...refreshed, smaller: { kind: 'element', value: 'send', asked: 1 } }).call,
+	).toBe('astral.ui.refresh({ element = "send" })');
 });
