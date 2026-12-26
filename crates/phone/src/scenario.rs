@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::journal::{Cause, Control, Journal};
 
@@ -35,14 +35,32 @@ fn step(lines: &mut String, fields: &[(&str, String)]) {
     }
 }
 
-fn press(steps: &mut String, Control { identifier, after }: &Control) {
-    let mut fields = vec![("press", quoted(identifier))];
+fn touch(steps: &mut String, how: &'static str, Control { identifier, after }: &Control) {
+    let mut fields = vec![(how, quoted(identifier))];
 
     if *after > 0 {
         fields.push(("after", after.to_string()));
     }
 
     step(steps, &fields);
+}
+
+fn without_nulls(value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => fields
+            .iter()
+            .filter(|(_, value)| !value.is_null())
+            .map(|(name, value)| (name.clone(), without_nulls(value)))
+            .collect(),
+        Value::Array(items) => items.iter().map(without_nulls).collect(),
+        other => other.clone(),
+    }
+}
+
+fn inline(value: &Value) -> Option<String> {
+    toml::Value::try_from(without_nulls(value))
+        .ok()
+        .map(|value| value.to_string())
 }
 
 #[derive(Serialize)]
@@ -55,6 +73,7 @@ pub fn write_scenario(journal: &Journal, name: &str, folder: &str, from: u64, to
     let mut steps = String::new();
     let mut missed = Vec::new();
     let mut types = false;
+    let mut field = String::new();
 
     for moment in journal
         .moments()
@@ -67,7 +86,7 @@ pub fn write_scenario(journal: &Journal, name: &str, folder: &str, from: u64, to
             }
             | Cause::Back {
                 control: Some(control),
-            } => press(&mut steps, control),
+            } => touch(&mut steps, "press", control),
             Cause::Type { label, text } if label == COMPOSER => {
                 types = true;
                 step(
@@ -89,18 +108,51 @@ pub fn write_scenario(journal: &Journal, name: &str, folder: &str, from: u64, to
                     missed.push(format!("open {route}"));
                 }
             }
-            Cause::Tap { label, .. } => missed.push(format!("tap {label}")),
-            Cause::Hold { label, .. } => {
-                missed.push(format!("hold {label}"));
+            Cause::Hold {
+                control: Some(control),
+                ..
+            } => touch(&mut steps, "hold", control),
+            Cause::Tap { label, .. } if !label.is_empty() => {
+                step(&mut steps, &[("touch", quoted(label))]);
             }
-            Cause::Type { label, .. } => {
-                missed.push(format!("type into {label}"));
+            Cause::Hold { label, .. } if !label.is_empty() => {
+                step(&mut steps, &[("hold", quoted(&format!("text:{label}")))]);
             }
-            Cause::Slide { label, .. } => {
-                missed.push(format!("slide {label}"));
+            Cause::Type { label, text } if !label.is_empty() => {
+                field.clone_from(label);
+                step(
+                    &mut steps,
+                    &[("type", quoted(text)), ("into", quoted(&field))],
+                );
             }
-            Cause::Back { control: None } => missed.push("go back".to_owned()),
-            Cause::Gateway { event, .. } => missed.push(format!("receive {event}")),
+            Cause::Submit if !field.is_empty() => {
+                step(&mut steps, &[("submit", quoted(&field))]);
+            }
+            Cause::Slide { label, value } if !label.is_empty() => step(
+                &mut steps,
+                &[("slide", quoted(label)), ("to", format!("{value:?}"))],
+            ),
+            Cause::Back { control: None } => step(&mut steps, &[("back", "true".to_owned())]),
+            Cause::Gateway { event, data } => step(
+                &mut steps,
+                &[
+                    ("receive", quoted(event)),
+                    ("data", quoted(&data.to_string())),
+                ],
+            ),
+            Cause::Person { command, .. } if command.is_object() => {
+                if let Some(command) = inline(command) {
+                    step(&mut steps, &[("person", command)]);
+                }
+            }
+            Cause::Tap { .. } => missed.push("tap something without a name".to_owned()),
+            Cause::Hold { .. } => missed.push("hold something without a name".to_owned()),
+            Cause::Type { .. } => missed.push("type into a field without a name".to_owned()),
+            Cause::Slide { .. } => missed.push("move a slider without a name".to_owned()),
+            Cause::Submit => missed.push("press Return".to_owned()),
+            Cause::Reply => missed.push("swipe to reply".to_owned()),
+            Cause::Dismiss => missed.push("close a sheet".to_owned()),
+            Cause::Condition { name } => missed.push(name.clone()),
             Cause::Person { name, deed, .. } => missed.push(format!("{deed} by {name}")),
             _ => continue,
         }
