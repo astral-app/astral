@@ -32,8 +32,6 @@ export type JournalReply = Array<PhoneJournal.Listed> | PhoneJournal.Look | null
 
 export type LineJob = { request: number; text?: string | null };
 
-export type NetAnswer = { url: string; status?: number; headers?: JsonValue; body_base64?: string; protocol?: string; error?: string | null };
-
 export type PaletteTokens = { tokens: number };
 
 export type Recall = { kind: 'list'; after: number } | { kind: 'look'; moment: number } | { kind: 'scenario'; name: string; folder: string; from: number; to: number } | { kind: 'plugin_test'; plugin: string; from: number; to: number };

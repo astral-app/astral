@@ -19,6 +19,7 @@ mod pages;
 mod picking;
 mod pictures;
 mod plugin_test;
+pub mod requests;
 mod rest;
 mod routes;
 mod scenario;

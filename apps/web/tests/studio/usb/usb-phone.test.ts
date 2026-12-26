@@ -1,10 +1,16 @@
-import { expect, test } from 'bun:test';
+import { expect, mock, test } from 'bun:test';
 
 import { apksIn } from '../../../src/studio/usb/apks';
 import { phoneOver } from '../../../src/studio/usb/connect';
 import { installFailure } from '../../../src/studio/usb/install';
 import { joined } from '../../../src/studio/usb/wire';
 import { fakePhone, type Serve } from './fake-phone';
+
+mock.module('~/studio/engine/engine', () => ({
+	engine: {
+		tool: (_name: string, [, , body]: string[]) => ({ method: 'PUT', route: '/plugin', body }),
+	},
+}));
 
 function phoneWith(serve: Serve) {
 	return phoneOver('serial', 'Test phone', fakePhone(serve));

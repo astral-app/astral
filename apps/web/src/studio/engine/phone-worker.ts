@@ -5,12 +5,12 @@ import type { PackFace } from '~/studio/builders/font-pack';
 
 import {
 	connectAs,
+	decideWith,
 	exchange,
 	exchangeNow,
 	isOffline,
 	LOST_CONNECTION,
 	relayAs,
-	shapeAnswersWith,
 	type HttpOptions,
 } from './phone-http';
 import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
@@ -19,7 +19,7 @@ import { PanicNote } from './reliable';
 import { createPluto, type Pluto, type Resume, type ToolName } from './pluto';
 import type * as delivery from './rust/phone-delivery.gen';
 import type { Frame } from './rust/phone-simulator.gen';
-import type { NetAnswer, Style } from './rust/studio-phone.gen';
+import type { Style } from './rust/studio-phone.gen';
 import type { Tools } from './rust/tools.gen';
 import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
@@ -530,7 +530,7 @@ async function boot(asked: PhoneBoot) {
 	const { module, identity } = compiled;
 	const lookup = await bootKey(identity, asked);
 
-	shapeAnswersWith((raw) => phone().tool('net_answer', raw as NetAnswer));
+	decideWith({ tool: (name, input) => phone().tool(name, input) });
 
 	const resumed = await resumeFrom(lookup, module);
 
