@@ -21,10 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
-      pull-requests: write
-      checks: read
       actions: read
+      checks: read
+      contents: write
+      packages: read
+      pull-requests: write
     concurrency:
       group: dependabot-merge
     steps:

@@ -37,7 +37,7 @@ jobs:
           open=$(gh pr list --limit 500 --json number --jq '[.[] | "refs/pull/\(.number)/merge"]')
           jq -r --argjson open "$open" '
             (.[] | select((.ref | startswith("refs/pull/")) and (.ref as $ref | $open | index($ref) | not))),
-            (("astral-cli-portable-", "codeql-overlay-base-database-") as $family
+            (("astral-cli-portable-", "astral-cli-glibc-", "astral-cli-claim-", "codeql-overlay-base-database-") as $family
               | [.[] | select(.ref == "refs/heads/main" and (.key | startswith($family)))]
               | sort_by(.created_at) | reverse | .[3:][])
             | [.id, .size_in_bytes, .key] | @tsv

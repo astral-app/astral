@@ -30,6 +30,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     steps:
       - name: Choose the commit to release
         id: commit
