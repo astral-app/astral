@@ -1,6 +1,7 @@
 mod bots;
 mod calls;
 mod crowd;
+mod gateway_asks;
 mod mentions;
 mod parts;
 mod people;
