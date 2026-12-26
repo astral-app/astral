@@ -514,6 +514,7 @@ fn lint_lua() -> Result<(), String> {
     crate::lua_keywords::check(&keyword_files()?)?;
     typecheck_lua()?;
     crate::lua_enums::check_plugins()?;
+    crate::api_examples::check()?;
     crate::api_floor::check_plugins()?;
     crate::lua_permissions::check_plugins()?;
     crate::setting_keys::check_plugins()?;

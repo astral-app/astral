@@ -1,0 +1,2 @@
+[uses]
+api = ["example-greeter@1.0"]

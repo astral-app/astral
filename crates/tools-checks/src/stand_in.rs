@@ -369,7 +369,11 @@ fn outcome(bridge: &StandInBridge) -> Outcome {
 
 pub fn run_stand_in(work: &Path, only: &str) -> Result<usize, String> {
     let plugins_directory = work.join("plugins");
-    let expected = copy_plugins(&plugins_directory, only)?;
+    let mut expected = copy_plugins(&plugins_directory, only)?;
+
+    if only.is_empty() {
+        expected += crate::api_examples::install(&plugins_directory)?;
+    }
 
     if expected == 0 {
         return Err(format!("no plugin folder named {only}"));
