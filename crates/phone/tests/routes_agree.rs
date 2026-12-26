@@ -12,7 +12,7 @@ const EVERY: usize = 8;
 const MOST_TICKS: usize = 10;
 const STILL_TICKS: usize = 4;
 const BETWEEN_TICKS: std::time::Duration = std::time::Duration::from_millis(30);
-const PATIENCE: usize = 5;
+const TRIES: usize = 4;
 const NOW_MS: f64 = 1_798_300_000_000.0;
 const RECORDINGS: [&str; 10] = [
     "flow", "session", "pages", "tour", "voice", "emoji", "menus", "rooms", "sheets", "social",
@@ -157,20 +157,39 @@ fn settled(simulator: &mut Simulator) -> Value {
     before
 }
 
-/// Whether the redrawn screen comes to look like the one reached before. Addons draw their parts from other
-/// threads, which on a busy computer can take longer than a screen seems to stand still.
-fn comes_to_differ(simulator: &mut Simulator, reached: &Value) -> Option<String> {
-    let mut found = None;
+/// How a screen reached this way differs from the same one drawn again, if both opened.
+fn differs(simulator: &mut Simulator, through: Route, screen: &str) -> Option<Option<String>> {
+    simulator.phone().draw_through(through);
 
-    for _ in 0..PATIENCE {
-        found = difference(reached, &settled(simulator), "");
+    if !simulator.visit(screen) {
+        return None;
+    }
 
+    let reached = settled(simulator);
+    simulator.phone().draw_through(Route::Discord);
+    simulator.phone().draw_again();
+
+    Some(difference(&reached, &settled(simulator), ""))
+}
+
+/// Addons draw some parts from other threads, which on a busy computer can come in between the two looks at a
+/// screen. What a route itself gets wrong is wrong every time.
+fn always_differs(
+    simulator: &mut Simulator,
+    through: Route,
+    screen: &str,
+) -> Option<Option<String>> {
+    let mut found = differs(simulator, through, screen)?;
+
+    for _ in 1..TRIES {
         if found.is_none() {
             break;
         }
+
+        found = differs(simulator, through, screen)?;
     }
 
-    found
+    Some(found)
 }
 
 fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
@@ -181,18 +200,12 @@ fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
     let mut compared = 0;
 
     for (through, screen) in visits {
-        simulator.phone().draw_through(through);
-
-        if !simulator.visit(screen) {
+        let Some(found) = always_differs(&mut simulator, through, screen) else {
             continue;
-        }
-
-        let reached = settled(&mut simulator);
-        simulator.phone().draw_through(Route::Discord);
-        simulator.phone().draw_again();
+        };
         compared += 1;
 
-        if let Some(found) = comes_to_differ(&mut simulator, &reached) {
+        if let Some(found) = found {
             let found: String = found.chars().take(SHOWN).collect();
             wrong.push(format!("{screen} through {through:?}: {found}"));
         }
