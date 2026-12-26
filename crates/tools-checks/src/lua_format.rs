@@ -15,6 +15,12 @@ pub fn sdk_files() -> Result<Vec<String>, String> {
         .filter(|name| name.ends_with(".lua"))
         .map(|name| format!("{SDK_LIBRARY}/{name}"))
         .collect();
+    files.extend(
+        crate::api_examples::files()?
+            .iter()
+            .filter_map(|file| file.strip_prefix(repo::path(&[])).ok())
+            .map(|file| file.to_string_lossy().into_owned()),
+    );
     files.sort();
     Ok(files)
 }
