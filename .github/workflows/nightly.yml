@@ -247,12 +247,20 @@ jobs:
         env:
           HALF: ${{ matrix.half }}
         run: |
-          shard=$(( (10#$(date -u +%j) % 32) * 2 + HALF ))
+          per_night=220
+          total=$(cargo mutants --list -p astral-core -p astral-lua | wc -l)
+          nights=$(( (total + 2 * per_night - 1) / (2 * per_night) ))
+          shards=$(( nights * 2 ))
+          shard=$(( ($(date -u +%s) / 86400 % nights) * 2 + HALF ))
           status=0
-          timeout --signal=INT 150m cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --baseline skip --shard "$shard/64" --timeout 300 --jobs 2 --no-shuffle -- --test core || status=$?
-          tested=$(cat mutants.out/caught.txt mutants.out/missed.txt | wc -l)
+          timeout --signal=INT 150m cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --baseline skip --shard "$shard/$shards" --timeout 300 --jobs 2 --no-shuffle -- --test core || status=$?
+          tested=$(cat mutants.out/caught.txt mutants.out/missed.txt mutants.out/timeout.txt mutants.out/unviable.txt | wc -l)
+          planned=$(( total / shards ))
+          if [ "$tested" -lt "$planned" ]; then
+            echo "::warning::Tested $tested of about $planned mutants, so lower per_night"
+          fi
           {
-            echo "### Missed mutants, shard $shard of 64, $tested tested"
+            echo "### Missed mutants, shard $shard of $shards, $tested of about $planned tested, $total in all"
             echo '```'
             cat mutants.out/missed.txt || true
             echo '```'

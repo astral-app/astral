@@ -13,7 +13,7 @@ const NOW_MS: f64 = 1_790_000_000_000.0;
 const SEEDS: [u64; 5] = [1, 7, 42, 99, 12345];
 const TRIALS_AT_ONCE: usize = 50;
 const MOST_TRIALS: usize = 3000;
-const CLEAN_TRIALS: usize = 1500;
+const CLEAN_TRIALS: usize = 500;
 const MOST_STEPS: usize = 3;
 const SOON: usize = 100;
 const FEW_TRIALS: usize = 10;
@@ -287,10 +287,26 @@ fn kept(simulator: &Simulator, channel: &str) -> Kept {
     }
 }
 
-#[test]
-fn a_careful_plugin_has_no_crashes() {
+mod a_careful_plugin_has_no_crashes {
+    #[test]
+    fn seed_1() {
+        super::finds_nothing(super::SEEDS[0]);
+    }
+
+    #[test]
+    fn seed_7() {
+        super::finds_nothing(super::SEEDS[1]);
+    }
+
+    #[test]
+    fn seed_42() {
+        super::finds_nothing(super::SEEDS[2]);
+    }
+}
+
+fn finds_nothing(seed: u64) {
     let (mut simulator, root) = hunted("clean");
-    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, seed).expect("a hunt");
     let begun = Instant::now();
     hunt.step(&mut simulator, CLEAN_TRIALS);
     let report = json!(hunt.report());

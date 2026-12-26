@@ -1,0 +1,70 @@
+name: Caches
+
+on:
+  schedule:
+    - cron: "17 5,17 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: caches
+
+jobs:
+  tidy:
+    name: Delete old caches and check the ones CI counts on
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/deps
+        id: deps
+
+      - name: Delete the caches of closed pull requests and outdated copies on main
+        run: |
+          set -euo pipefail
+          list="$RUNNER_TEMP/caches.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" --jq '.actions_caches[]' | jq -s . > "$list"
+          open=$(gh pr list --limit 500 --json number --jq '[.[] | "refs/pull/\(.number)/merge"]')
+          jq -r --argjson open "$open" '
+            (.[] | select((.ref | startswith("refs/pull/")) and (.ref as $ref | $open | index($ref) | not))),
+            (("astral-cli-portable-", "codeql-overlay-base-database-") as $family
+              | [.[] | select(.ref == "refs/heads/main" and (.key | startswith($family)))]
+              | sort_by(.created_at) | reverse | .[3:][])
+            | [.id, .size_in_bytes, .key] | @tsv
+          ' "$list" > "$RUNNER_TEMP/old.tsv"
+          freed=0
+          while IFS=$'\t' read -r id size key; do
+            if gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" > /dev/null; then
+              freed=$((freed + size))
+            else
+              echo "::warning::Could not delete $key"
+            fi
+          done < "$RUNNER_TEMP/old.tsv"
+          echo "Freed $((freed / 1000000)) MB in $(wc -l < "$RUNNER_TEMP/old.tsv") caches" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check that main keeps every cache pull requests start from
+        env:
+          TOOLCHAIN: ${{ steps.deps.outputs.toolchain }}
+        run: |
+          set -euo pipefail
+          keys=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&ref=refs/heads/main" --jq '.actions_caches[].key')
+          missing=""
+          for expected in "cli-$TOOLCHAIN-.*" "website-$TOOLCHAIN-.*" "android-$TOOLCHAIN-.*" "ios-$TOOLCHAIN-.*" "tests-$TOOLCHAIN-.*-rust-lint" "tests-$TOOLCHAIN-.*-rust-build"; do
+            if ! grep -qE "^mbx-$expected$" <<< "$keys"; then
+              missing="$missing mbx-$expected"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Main has no cache for$missing"
+            exit 1
+          fi

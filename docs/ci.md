@@ -28,6 +28,10 @@ The CI image is pushed with zstd layers, which the runners' Docker unpacks sever
 
 CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, like a push to main, and is trusted to write mbx's shared object cache, so the first pull requests of the day start from objects built against the current dependencies and toolchain, and main's cache entries never age out of the Actions cache's seven-day eviction. A warm `target` baked into the container image would go stale on every `Cargo.lock` change and add gigabytes to every pull of the image; the object cache keeps the same work without either cost.
 
+The Rust test build normally runs on the homelab, which saves nothing to GitHub's cache. When main has no `mbx-tests-<digest>-rust-build` entry for the current dependencies, the nightly run builds the tests on a GitHub runner once and saves it, so a pull request that misses the homelab starts from that entry.
+
+`caches.yml` runs twice a day. It deletes the caches of closed pull requests and all but the newest three CLI copies on main, because GitHub evicts everything beyond 10 GB, and it fails when main lacks a cache that pull requests start from.
+
 ## Shared build cache
 
 Every mbx step in `ci.yml`, the release builds, the website and the editor extension key their GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores its own newest entry for the same toolchain, then the CLI's, so after a dependency change it compiles only what the change touches, and a toolchain bump never restores objects built by the old compiler. Two runs can save the same new entry at once; the later one fails to save, and `continue-on-error` keeps that from failing the job. The Rust lint and test builds share a `mbx-tests` key of their own.

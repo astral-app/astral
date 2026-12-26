@@ -52,6 +52,7 @@ jobs:
         id: deps
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: github
@@ -114,6 +115,7 @@ jobs:
             mac-tools-registry-
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: github
