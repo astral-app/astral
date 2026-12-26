@@ -1,4 +1,4 @@
-signature = "grk7jy6hq/M7P3Gk3sCBNqYkFSjJ/ApOxwm/aoLAHMBzOKool0lLZmV9aO7UpnNRBCUqDHfXwfRG5BYxfvfjBg=="
+signature = "jmWYva5L7U82VQmko/eApl+CjQvG0mMt/KV9Nq3rBkcL1kA8+NMKn5QMVs8EmjmPn2M1p/A2wA1abzB7xyvbAw=="
 
 [files]
 "i18n/bg.toml" = "ea2b84935e48423c7d878cc820514f277d14c98ebdafd42ba637d5c6bf59c2da"
@@ -39,6 +39,6 @@ signature = "grk7jy6hq/M7P3Gk3sCBNqYkFSjJ/ApOxwm/aoLAHMBzOKool0lLZmV9aO7UpnNRBCU
 "lib/kept-messages.luac" = "cb651fd10dde6a297b0fb269cfa69245c803aee1d6f125d7cd3ab41a2d683158"
 "lib/log-store.lua" = "86d34d45a2c0ac105a7988915ca3f66bcc4fb42840136ba9071b5e78c7e3a1ae"
 "lib/log-store.luac" = "ef8657b89680271f3be6f68a6b96ea2ec8ac0377dfb1760e0a1bcb89392c8634"
-"main.lua" = "8a5677013a74747727cfb5c036c0792d7021c142d9fb1b993bcfb16a47a9ea7a"
-"main.luac" = "c5ffb90fb1f641e37f8dc3706160497c7e5247ac4983cfdc982e4df887e51031"
-"manifest.toml" = "19392b10795b67bc249fe411b7a0eac22f65aab6886b2950597dda70be175478"
+"main.lua" = "94f97d118337bcd42ac35e8daf99d6fa08e74cce57f5091566a2366bcd5f52a1"
+"main.luac" = "421b31f05c2901497fab9e1f9ccf040b7d21850b6ef6ffedf36ea7ca16bfdb9f"
+"manifest.toml" = "c3809721e501a8af6a297b4cc1f46c5ca61d602e0602bf014f0d5247fc8963fa"

@@ -1,3 +1,11 @@
+"0.33.0" = [
+	":contains",
+	"astral.Route",
+	"astral.discord.mentions_me",
+	"astral.discord.readable",
+	"astral.events.gateway",
+	"astral.settings.list",
+]
 "0.31.0" = ["astral.Failure", "astral.error_kind", "astral.names.kind", "astral.names.make", "astral.names.read"]
 "0.30.0" = [
 	"astral.MemberFlag",

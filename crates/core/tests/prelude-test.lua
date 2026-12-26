@@ -736,10 +736,10 @@ assert(not pcall(events_gateway, {}) and not pcall(events_gateway, { READY = tru
 local seen_route
 assert(net_intercept({
 	route = astral.Route.EditMessage,
-	request = fn(request)
-		seen_route = $"{request.channel_id} {request.message_id}"
+	request = fn(edit)
+		seen_route = $"{edit.channel_id} {edit.message_id}"
 	end,
-	failed = |request, reason| -> $"{request.message_id} {reason}",
+	failed = |edit, reason| -> $"{edit.message_id} {reason}",
 }) == 7)
 assert(route_hook.method == "PATCH" and route_hook.response == nil and ("/api/v9/channels/1/messages/2"):find(route_hook.path))
 assert(not ("/api/v9/channels/1/messages/2/ack"):find(route_hook.path) and not ("/channels/1/messages/2"):find(route_hook.path))
@@ -754,7 +754,7 @@ assert(net_intercept(plain) == 7 and route_hook == plain)
 astral.discord.me = || -> "1"
 astral.discord.member = |guild, user| -> guild == "8" and user == "1" and { roles = { "70" } } or nil
 astral.discord.guild = |guild| -> guild == "8" and { roles = { ["70"] = { name = "mods" } } } or nil
-astral.discord.stored = |_, key| -> key == "8:55" and { name = "general" } or nil
+astral.discord.stored = |table_name, key| -> table_name == "channels" and key == "8:55" and { name = "general" } or nil
 astral.i18n = { date = |milliseconds| -> $"day {milliseconds}" }
 local mentions_me = astral.discord.mentions_me
 assert(mentions_me({ mentions = { { id = "1" } } }) and not mentions_me({ mentions = { { id = "2" } } }))
@@ -762,12 +762,12 @@ assert(mentions_me({ guild_id = "8", mention_roles = { "70" } }) and mentions_me
 assert(not mentions_me({ mention_roles = { "70" } }) and not mentions_me({ mention_everyone = true }))
 assert(mentions_me({ mention_everyone = true }, { everyone = true }) and mentions_me({ mentioned = false, role_mentioned = true }))
 assert(not mentions_me({ mentioned = false, role_mentioned = false, everyone = true }))
-local shown = astral.discord.readable({
+local readable_text = astral.discord.readable({
 	guild_id = "8",
 	content = "<@!2> <@3> <@&70> <@&71> <#55> <#56> <a:wave:9> </roll:4> <t:60:R>",
 	mentions = { { id = "2", username = "sol", member = { nick = "Sunny" } } },
 }, { user = "someone" })
-assert(shown == "@Sunny @someone @mods @unknown-role #general #unknown :wave: /roll day 60000", shown)
+assert(readable_text == "@Sunny @someone @mods @unknown-role #general #unknown :wave: /roll day 60000", readable_text)
 
 local reads, stored_ids = 0, "11, 12\n11"
 astral.settings.get = fn()
@@ -776,8 +776,8 @@ astral.settings.get = fn()
 end
 local people = astral.settings.list("people")
 assert(#people == 2 and people:contains("12") and people:contains(11) and not people:contains(nil) and not people:contains("1"))
-for _ = 1, 10 do
-	assert(astral.settings.list("people"):contains("11"))
+for attempt = 1, 10 do
+	assert(astral.settings.list("people"):contains("11"), attempt)
 end
 assert(reads == 1, "the text is read once")
 stored_ids = "13"
