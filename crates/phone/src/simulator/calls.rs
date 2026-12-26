@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 
+use astral_core::lua::host::outgoing::process_outgoing_gateway;
 use astral_mirror::{Calling, tile_place};
-use astral_world::{Act as Doing, Dice, VoiceState};
+use astral_world::Dice;
 use serde_json::{Value, json};
 
 use super::{DIRECT, Simulator};
 use crate::routes::CallPress;
 
 const VOICE: &str = "voice";
+const VOICE_STATE: u64 = 4;
 const TALK_SEED: u64 = 0xCA11;
 const SHORTEST_TURN_MS: u64 = 1_200;
 const TURN_RANGE_MS: u64 = 3_600;
@@ -113,20 +115,56 @@ impl Simulator {
         self.stale = true;
     }
 
-    fn sit(&mut self, channel: &str) {
-        let me = self.server.me.clone();
-        let guild = self.server.guild_of(channel).unwrap_or_default();
-
-        let state = VoiceState {
-            voice: channel.to_owned(),
-            stream: false,
-            muted: self.calls.is_muted,
-            deafened: self.calls.is_deafened,
+    /// Asks the gateway for a seat as Discord does, so addons may change the frame or hold it back.
+    fn sit(&mut self, channel: Option<&str>) {
+        let frame = json!({
+            "op": VOICE_STATE,
+            "d": {
+                "guild_id": channel.or(self.my_call().as_deref()).and_then(|place| self.server.guild_of(place)),
+                "channel_id": channel,
+                "self_mute": self.calls.is_muted,
+                "self_deaf": self.calls.is_deafened,
+                "self_video": false,
+                "flags": 0,
+            },
+        });
+        let sent = match process_outgoing_gateway(frame.to_string().as_bytes()) {
+            None => frame,
+            Some(changed) if changed.is_empty() => return,
+            Some(changed) => serde_json::from_str::<Value>(&changed).unwrap_or(frame),
         };
 
-        let _ = self.server.act(&me, &guild, channel, Doing::Voice(state));
+        self.take_seat(&sent["d"]);
+    }
+
+    /// Does what a voice state frame asks for: joining, moving, leaving, muting or deafening.
+    pub(super) fn take_seat(&mut self, asked: &Value) {
+        let before = self.my_call();
+
+        if !self.server.ask_voice(asked) {
+            return;
+        }
+
+        self.calls.is_muted = asked["self_mute"] == true;
+        self.calls.is_deafened = asked["self_deaf"] == true;
         self.sync();
         self.stale = true;
+        let now = self.my_call();
+
+        if now == before {
+            return;
+        }
+
+        if let Some(channel) = now {
+            self.voice_frames(
+                &json!({ "kind": "voice", "voice": channel }),
+                &self.server.me.clone(),
+            );
+            self.call_sound("user_join");
+        } else {
+            self.calls.speaking.clear();
+            self.call_sound("disconnect");
+        }
     }
 
     fn call_sound(&mut self, name: &str) {
@@ -134,19 +172,8 @@ impl Simulator {
             .push(json!({ "kind": "callSound", "name": name }));
     }
 
-    fn join_call(&mut self, channel: &str) {
-        self.sit(channel);
-        self.voice_frames(
-            &json!({ "kind": "voice", "voice": channel }),
-            &self.server.me.clone(),
-        );
-        self.call_sound("user_join");
-    }
-
     fn leave_call(&mut self) {
-        self.sit("");
-        self.calls.speaking.clear();
-        self.call_sound("disconnect");
+        self.sit(None);
 
         if self.is_on_call_page() {
             self.back();
@@ -165,7 +192,7 @@ impl Simulator {
             &format!("/channels/{channel}/call/ring"),
             &json!({ "recipients": null }),
         );
-        self.join_call(&channel);
+        self.sit(Some(&channel));
         self.open_call_page(&channel);
     }
 
@@ -183,7 +210,7 @@ impl Simulator {
             CallPress::Friend => self.call_friend(),
             CallPress::Join => {
                 let page = self.calls.page.clone();
-                self.join_call(&page);
+                self.sit(Some(&page));
             }
             CallPress::Leave => self.leave_call(),
             CallPress::Mute => {
@@ -215,7 +242,7 @@ impl Simulator {
             }
             CallPress::Accept => {
                 if let Some((channel, _)) = self.incoming_call() {
-                    self.join_call(&channel);
+                    self.sit(Some(&channel));
                     self.open_call_page(&channel);
                 }
             }
@@ -235,7 +262,7 @@ impl Simulator {
 
     fn keep_seat(&mut self, sound: &str) {
         if let Some(channel) = self.my_call() {
-            self.sit(&channel);
+            self.sit(Some(&channel));
         }
 
         self.call_sound(sound);

@@ -203,7 +203,7 @@ impl World {
         })
     }
 
-    fn voice_state(&mut self, guild: &str, user: &str, state: &VoiceState) -> Value {
+    pub(crate) fn voice_state(&mut self, guild: &str, user: &str, state: &VoiceState) -> Value {
         let channel = (!state.voice.is_empty()).then_some(state.voice.as_str());
         let before = self.voice_of(user).map(str::to_owned);
         let guild = channel

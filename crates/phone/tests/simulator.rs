@@ -2811,6 +2811,33 @@ fn a_voice_channel_is_joined_muted_and_left() {
     );
 }
 
+const HOLDS_CALLS_BACK: &str = r#"
+local held = false
+
+astral.events.on(astral.Event.GatewaySend, fn(frame)
+	if not held then
+		held = true
+		local seat = frame.data
+		seat.self_mute = true
+		astral.time.after(200, || -> astral.gateway.send(4, seat))
+		return false
+	end
+end, { "4" })
+"#;
+
+#[test]
+fn an_addon_may_hold_a_call_back_and_join_it_later() {
+    let mut run = start(Some(HOLDS_CALLS_BACK), "usual");
+    let seat = |run: &Run| run.simulator.server().voices.get(ME).cloned();
+    run.tap(&format!("navigation.channel:{LOUNGE_VOICE}"));
+    run.tap("prejoin-join");
+    assert_eq!((seat(&run), sounds(&mut run)), (None, Vec::new()));
+
+    run.wait("a seat", |run| seat(run).is_some());
+    assert_eq!(seat(&run).expect("a seat")["self_mute"], true);
+    assert_eq!(sounds(&mut run), ["user_join"]);
+}
+
 #[test]
 fn people_in_a_call_take_turns_and_sound_from_their_tile() {
     let mut run = start(None, "usual");
