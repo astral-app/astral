@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.75.0"
 published = "0.75.0"
-sequence = 155
+sequence = 156
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -63,7 +63,7 @@ permissions = [
 ]
 base = "plugins/astral.sticker-preview/"
 added = 1795595354
-updated = 1798292407
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -804,7 +804,7 @@ icon = "ReactionIcon"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 base = "plugins/astral.gif-provider-switcher/"
 added = 1795583376
-updated = 1798208023
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -1881,7 +1881,7 @@ icon = "FileIcon"
 permissions = ["net.discord", "ui.patch", "ui.insert"]
 base = "plugins/astral.anonymise-filenames/"
 added = 1795784920
-updated = 1798180359
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -2166,7 +2166,7 @@ icon = "VideoIcon"
 permissions = ["media.picker", "ui.insert"]
 base = "plugins/astral.picker-video-previews/"
 added = 1795620678
-updated = 1798200774
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -2253,7 +2253,7 @@ icon = "TextIcon"
 permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
 base = "plugins/astral.character-counter/"
 added = 1796176113
-updated = 1798208004
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -2488,7 +2488,7 @@ permissions = [
 ]
 base = "plugins/astral.voice-message-tools/"
 added = 1796210861
-updated = 1798287335
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"

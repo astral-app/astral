@@ -1,4 +1,4 @@
-use super::tag::{Op, Tag};
+use super::tag::{Op, Part, Tag};
 use core::ffi::{CStr, c_char, c_int};
 
 use super::cursor::Cursor;
@@ -51,55 +51,20 @@ fn c_bytes<'a>(text: *const c_char) -> &'a [u8] {
 fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
     span.op = cursor.read8();
 
-    match Op::parse(span.op) {
-        Some(Op::Create) => {
-            span.id = cursor.read32() as i32;
-            let type_length = cursor.read16() as usize;
-            cursor.skip(type_length);
-            cursor.skip_properties();
-        }
-        Some(Op::Update) => {
-            span.id = cursor.read32() as i32;
-            cursor.skip_properties();
-        }
-        Some(Op::SetChildren | Op::ChildSubset) => {
-            span.id = cursor.read32() as i32;
-            span.child_count = cursor.read32();
-            span.children = cursor.offset();
-            cursor.skip((span.child_count as usize).saturating_mul(4));
-        }
-        Some(Op::Remove | Op::SharedValues) => {
-            span.child_count = cursor.read32();
-            span.children = cursor.offset();
-            cursor.skip((span.child_count as usize).saturating_mul(4));
-        }
-        Some(Op::SetRoot | Op::ViewSignal) => span.id = cursor.read32() as i32,
-        Some(Op::SetFocus) => {
-            if cursor.read8() != 0 {
-                cursor.skip(4);
-            }
-        }
-        Some(Op::Command) => {
-            cursor.skip(4);
-            cursor.skip_tagged(0);
-        }
-        Some(Op::Commit) => {}
-        Some(Op::BackPlan) => cursor.skip_back_plan(),
-        Some(Op::EditChildren) => {
-            span.id = cursor.read32() as i32;
-            let edits = cursor.read32();
+    let Some(op) = Op::parse(span.op) else {
+        return false;
+    };
 
-            for _ in 0..edits {
-                if cursor.failed() {
-                    break;
-                }
-
-                cursor.skip(EDIT_HEADER);
-                let count = cursor.read32() as usize;
-                cursor.skip(count.saturating_mul(4));
+    for part in op.layout() {
+        match part {
+            Part::View => span.id = cursor.read32() as i32,
+            Part::Ids => {
+                span.child_count = cursor.read32();
+                span.children = cursor.offset();
+                cursor.skip((span.child_count as usize).saturating_mul(4));
             }
+            part => cursor.skip_part(*part),
         }
-        _ => return false,
     }
 
     true

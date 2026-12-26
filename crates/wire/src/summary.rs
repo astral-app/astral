@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use super::tag::{Op, Tag};
+use super::tag::{Op, Part, Tag};
 
 const MAX_OPS: usize = 6000;
 const MAX_DEPTH: usize = 6;
@@ -357,101 +357,68 @@ impl Summary<'_> {
         self.line.push(']');
     }
 
-    fn back_plan(&mut self) {
-        let owner = self.reader.i32();
-        let _ = write!(self.line, ",{owner},[");
+    fn many(&mut self, parts: &[Part]) {
+        self.line.push('[');
 
         for index in 0..self.reader.count().unwrap_or(0) {
             if self.reader.failed {
                 break;
             }
 
-            let id = self.reader.i32();
-            let target = self.reader.i32();
-            let kind = self.reader.u8();
-            let length = self.reader.u16();
-            let _ = write!(
-                self.line,
-                "{}[{id},{target},{kind},",
-                if index > 0 { "," } else { "" }
-            );
-            self.text(u32::from(length), true);
+            self.line.push_str(if index > 0 { ",[" } else { "[" });
+
+            for (place, part) in parts.iter().enumerate() {
+                if place > 0 {
+                    self.line.push(',');
+                }
+
+                self.part(*part);
+            }
+
             self.line.push(']');
         }
 
         self.line.push(']');
     }
 
-    fn op(&mut self, op: u8) {
-        match Op::parse(op) {
-            Some(Op::Create) => {
+    fn part(&mut self, part: Part) {
+        match part {
+            Part::View | Part::Other | Part::Optional => {
                 let view = self.reader.i32();
+                let _ = write!(self.line, "{view}");
+            }
+            Part::Kind => {
+                let kind = self.reader.u8();
+                let _ = write!(self.line, "{kind}");
+            }
+            Part::Count => {
+                let count = self.reader.u32();
+                let _ = write!(self.line, "{count}");
+            }
+            Part::Name => {
                 let length = self.reader.u16();
-                let _ = write!(self.line, ",{view},");
                 self.text(u32::from(length), true);
-                self.line.push(',');
-                self.properties();
             }
-            Some(Op::Update) => {
-                let view = self.reader.i32();
-                let _ = write!(self.line, ",{view},");
-                self.properties();
-            }
-            Some(Op::SetChildren | Op::ChildSubset) => {
-                let parent = self.reader.i32();
-                let _ = write!(self.line, ",{parent},");
-                self.ids();
-            }
-            Some(Op::Remove | Op::SharedValues) => {
-                self.line.push(',');
-                self.ids();
-            }
-            Some(Op::SetRoot | Op::ViewSignal) => {
-                let view = self.reader.i32();
-                let _ = write!(self.line, ",{view}");
-            }
-            Some(Op::SetFocus) => {
-                if self.reader.u8() != 0 {
-                    let view = self.reader.i32();
-                    let _ = write!(self.line, ",{view}");
-                }
-            }
-            Some(Op::Command) => {
-                let view = self.reader.i32();
-                let tag = self.reader.u8();
-                let _ = write!(self.line, ",{view},[{tag},");
-                self.value(tag, 0);
-                self.line.push(']');
-            }
-            Some(Op::Commit) => {}
-            Some(Op::BackPlan) => self.back_plan(),
-            Some(Op::EditChildren) => {
-                let parent = self.reader.i32();
-                let _ = write!(self.line, ",{parent},[");
+            Part::Properties => self.properties(),
+            Part::Value => self.tagged(0),
+            Part::Ids => self.ids(),
+            Part::Many(parts) => self.many(parts),
+        }
+    }
 
-                let Some(edits) = self.reader.count() else {
-                    return;
-                };
+    fn op(&mut self, op: u8) {
+        let Some(op) = Op::parse(op) else {
+            self.reader.failed = true;
+            return;
+        };
 
-                for index in 0..edits {
-                    if self.reader.failed {
-                        break;
-                    }
-
-                    let keep = self.reader.u32();
-                    let drop = self.reader.u32();
-                    let _ = write!(
-                        self.line,
-                        "{}[{keep},{drop},",
-                        if index > 0 { "," } else { "" }
-                    );
-                    self.ids();
-                    self.line.push(']');
-                }
-
-                self.line.push(']');
+        for part in op.layout() {
+            if *part == Part::Optional && self.reader.u8() == 0 {
+                continue;
             }
-            _ => self.reader.failed = true,
+
+            self.line.push(',');
+            self.part(*part);
         }
     }
 }

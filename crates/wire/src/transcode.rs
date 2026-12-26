@@ -1,4 +1,4 @@
-use super::tag::{Op, Tag};
+use super::tag::{Op, Part, Tag};
 
 const MAX_DEPTH: usize = 6;
 const MAX_ITEMS: u32 = 4096;
@@ -154,59 +154,40 @@ impl Transcoder<'_, '_> {
         self.copy(count.checked_mul(4)?)
     }
 
-    fn op(&mut self, op: u8) -> Option<()> {
-        match Op::parse(op)? {
-            Op::Create => {
-                self.copy(4)?;
-                let length = self.copy_u16()?;
-                self.copy(usize::from(length))?;
-                self.properties()
-            }
-            Op::Update => {
-                self.copy(4)?;
-                self.properties()
-            }
-            Op::SetChildren | Op::ChildSubset => {
-                self.copy(4)?;
-                self.ids()
-            }
-            Op::Remove | Op::SharedValues => self.ids(),
-            Op::SetRoot | Op::ViewSignal => self.copy(4),
-            Op::SetFocus => {
+    fn part(&mut self, part: Part) -> Option<()> {
+        match part {
+            Part::View | Part::Other | Part::Count => self.copy(4),
+            Part::Optional => {
                 if self.copy_u8()? != 0 {
                     self.copy(4)?;
                 }
 
                 Some(())
             }
-            Op::Command => {
-                self.copy(4)?;
-                let tag = self.copy_u8()?;
-                self.value(tag, 0)
+            Part::Kind => self.copy(1),
+            Part::Name => {
+                let length = self.copy_u16()?;
+                self.copy(usize::from(length))
             }
-            Op::Commit => Some(()),
-            Op::BackPlan => {
-                self.copy(4)?;
-
+            Part::Properties => self.properties(),
+            Part::Value => self.tagged(0),
+            Part::Ids => self.ids(),
+            Part::Many(parts) => {
                 for _ in 0..self.copy_count()? {
-                    self.copy(9)?;
-                    let length = self.copy_u16()?;
-                    self.copy(usize::from(length))?;
-                }
-
-                Some(())
-            }
-            Op::EditChildren => {
-                self.copy(4)?;
-
-                for _ in 0..self.copy_count()? {
-                    self.copy(8)?;
-                    self.ids()?;
+                    self.parts(parts)?;
                 }
 
                 Some(())
             }
         }
+    }
+
+    fn parts(&mut self, parts: &[Part]) -> Option<()> {
+        parts.iter().try_for_each(|part| self.part(*part))
+    }
+
+    fn op(&mut self, op: u8) -> Option<()> {
+        self.parts(Op::parse(op)?.layout())
     }
 }
 
