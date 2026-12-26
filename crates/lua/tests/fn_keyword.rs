@@ -133,8 +133,8 @@ fn a_template_reads_a_choice_in_its_braces() {
 
 #[test]
 fn a_mistyped_type_name_is_an_error() {
-    let message = load_error("local fn f(data) if data is tabel then return end end");
-    assert!(message.contains("tabel"), "{message}");
+    let message = load_error("local fn f(data) if data is tablet then return end end");
+    assert!(message.contains("tablet"), "{message}");
 }
 
 #[test]
