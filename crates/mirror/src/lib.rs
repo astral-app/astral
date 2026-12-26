@@ -43,6 +43,7 @@ mod threads;
 mod unread;
 mod viewer;
 mod voice;
+mod window;
 
 pub use bots::{CONTROL, DISMISS, FIELD, SUBMIT};
 pub use calls::tile_place;
@@ -86,6 +87,7 @@ pub use snapshot::{
 };
 
 pub use unread::{NEW_LINE, TO_NEW};
+pub use window::InView;
 
 pub use viewer::{AVATAR, NAMES as VIEWER_NAMES, OPEN as OPEN_MEDIA, THUMB, viewable};
 

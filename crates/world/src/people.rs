@@ -203,7 +203,7 @@ impl World {
         })
     }
 
-    fn voice_state(&mut self, guild: &str, user: &str, state: &VoiceState) -> Value {
+    pub(crate) fn voice_state(&mut self, guild: &str, user: &str, state: &VoiceState) -> Value {
         let channel = (!state.voice.is_empty()).then_some(state.voice.as_str());
         let before = self.voice_of(user).map(str::to_owned);
         let guild = channel
@@ -299,7 +299,7 @@ impl World {
         message
     }
 
-    fn arrive(&mut self, guild: &str, user: &str, name: &str) -> Result<Value, String> {
+    pub(crate) fn arrive(&mut self, guild: &str, user: &str, name: &str) -> Result<Value, String> {
         if !self.guilds.contains_key(guild) {
             return Err("There is no server to join".into());
         }

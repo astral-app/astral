@@ -3,6 +3,7 @@ name = "astral-pluto-vm"
 version = "0.0.0"
 edition = "2024"
 publish = false
+autotests = false
 
 [lib]
 crate-type = ["rlib", "cdylib"]
@@ -35,3 +36,11 @@ check-cfg = ["cfg(astral_hwasan)"]
 
 [lints.clippy]
 float_cmp = "allow"
+
+[[test]]
+name = "pluto_vm"
+path = "tests/main.rs"
+
+[[test]]
+name = "returned_memory"
+path = "tests/returned_memory.rs"

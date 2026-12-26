@@ -2,6 +2,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::window::InView;
+
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Server {
@@ -703,6 +705,7 @@ pub struct View {
     pub read_to: Option<String>,
     pub is_away: bool,
     pub is_past_new: bool,
+    pub in_view: InView,
     pub suggested: Suggested,
     pub search: Option<Search>,
     pub order: Order,

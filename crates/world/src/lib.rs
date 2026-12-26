@@ -1,3 +1,4 @@
+mod account;
 mod audit;
 mod bots;
 mod buckets;
@@ -8,6 +9,7 @@ mod contents;
 mod crowd;
 mod dice;
 mod expressions;
+mod gateway_asks;
 mod hierarchy;
 pub mod ids;
 mod invites;
@@ -30,6 +32,7 @@ mod state;
 mod unsent;
 mod webhooks;
 
+pub use account::Account;
 pub use calls::Call;
 pub use client::{Row, reacted};
 pub use crowd::{Crowd, Deed, Intent, Pace};

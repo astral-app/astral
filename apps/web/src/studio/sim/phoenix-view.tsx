@@ -33,7 +33,8 @@ import {
 	spans,
 } from './phoenix-style';
 import { reachable } from './phone-media';
-import { childPath, frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
+import { childPath } from './phoenix-path';
+import { frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
 import { withKindDefaults } from './phoenix-kind-defaults';
 import { rememberNode } from './phoenix-inspector';
 import { LottieView } from './lottie-view';
@@ -87,6 +88,7 @@ function screenHeight(root: PhoenixFrame | undefined): string | undefined {
 	return root?.[3] ? `height:${root[1] + root[3]}px` : undefined;
 }
 
+const NEAR_END = 24;
 const SCROLLERS = new Set(['list', 'scroll', 'hscroll']);
 const EDITABLE_PREFIX = 'astral.input.';
 
@@ -134,8 +136,16 @@ function linkIn(props: PhoenixViewProps, index: number) {
 }
 
 function stickToEnd(element: HTMLElement): () => void {
+	let atEnd = true;
+
 	function pin() {
-		element.scrollTop = element.scrollHeight;
+		if (atEnd) {
+			element.scrollTop = element.scrollHeight;
+		}
+	}
+
+	function moved() {
+		atEnd = element.scrollHeight - element.clientHeight - element.scrollTop < NEAR_END;
 	}
 
 	const observer = new ResizeObserver(pin);
@@ -145,9 +155,13 @@ function stickToEnd(element: HTMLElement): () => void {
 	}
 
 	observer.observe(element);
+	element.addEventListener('scroll', moved, { passive: true });
 	pin();
 
-	return () => observer.disconnect();
+	return () => {
+		element.removeEventListener('scroll', moved);
+		observer.disconnect();
+	};
 }
 
 function PhoenixText(props: PhoenixViewProps) {

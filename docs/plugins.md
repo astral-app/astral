@@ -614,6 +614,8 @@ A studio plugin is one `main.lua`; to use `require`, or to check what the phone 
 
 ## Autocomplete
 
+[`packages/sdk/examples`](https://github.com/astral-app/astral/tree/main/packages/sdk/examples) has a short addon for every part of the API that no shipped addon uses, such as live rooms, the camera, workers and shared data. The tests run them all, and a new function needs a use in an addon or an example.
+
 `packages/sdk/library/astral.lua` describes the whole API, and `astral lsp` (`astral-dev lsp` outside this repository) is a language server built from it: it reports Pluto syntax errors from Pluto's own parser, `astral.*` calls the API lacks, arguments whose kind the annotations rule out (a literal, or another `astral.*` call whose documented return cannot match, such as `astral.settings.get(5)` where `key` is a string), `function` where Pluto wants `fn`, and indentation that differs from `astral format`. Types, hints and hovers cover every piece of syntax that Pluto takes, and a line that is not finished only loses its own. It completes the API with signatures and docs, shows them on hover and formats documents. Hovering a function shows what it can do, by following its calls through locals, tables and modules: network, storage, message text, sending, redraws and other permissions, during the call or later. Calls it can't follow are listed as unknown, so nothing listed there counts as safe. The VS Code extension starts it; any editor with an LSP client can run `astral-dev lsp` on stdio, and `astral lsp --check <files>` prints the same diagnostics. `astral lint` fails on any error it reports. `packages/sdk/library/pluto.lua` describes the functions that Pluto itself has, such as `string.strip`, `table.map` and `tonumber`: the language server completes, explains and types them from it, the docs site lists them, and a test compares it with the functions a plugin really has. `packages/sdk/library/discord.lua` types Discord's own payloads as `discord.*` classes, generated from [discord-api-spec](https://github.com/discord/discord-api-spec) with `astral sdk discord-types <openapi.json>`.
 
 ## Decorations
@@ -748,6 +750,8 @@ The link-plus button on the Plugins page installs a plugin `.zip` from an https 
 
 From API 0.31.0 an addon can tell why something failed without reading the English text. A request that brought nothing has `response.failure`, and `astral.error_kind(problem)` sorts an error that `pcall` caught. Both are one of `astral.Failure`: `offline`, `timeout`, `refused`, `missing`, `limit`, `server`, `unavailable`, `invalid` or `other`.
 
+`astral.ui.refresh({ element = "composer" })` asks only what is attached to elements whose identifier starts with that text, or with one of a list of texts (API 0.32.0). In the studio, the History tab names what each full refresh really changed and offers the smallest call that would have covered it.
+
 `astral.names.make("open", 3)` names a button for what it stands for, and `astral.names.read(action, "open")` in the press handler gives the 3 back. Texts and whole numbers keep their type, and a text may hold any character.
 
 From API 0.20.0 `coroutine.yield`, and so everything that waits inside `astral.async`, also works inside `pcall`, `xpcall`, metamethods, the iterator of a `for` and `__close` handlers. It does not inside a function that a library calls back, such as the order of `table.sort` or the replacement of `string.gsub`.
@@ -759,6 +763,8 @@ A callback that Discord waits for while it draws (`astral.ui.patch`, `astral.ui.
 An error in a timer, a request's callback or a paused task ends with the lines that started the work, newest first and three at most: `timer: astral.example:9: … (started at astral.example:4, from astral.example:2)`. For a task those are the `astral.await` it was waiting in and its `astral.async`.
 
 When errors stop a plugin, its crash report and the developer log also list the functions that were running, innermost first, with the line and the name and type of each local variable. Values are never included. A plugin that ran out of memory also gets its largest tables, where a key that isn't written in the plugin's code shows as `[*]`, and one that went over its instruction budget gets the line that ran most often.
+
+`cargo astral crash <issue>` reads an addon's crash report and tries up to 400 made-up events, settings and presses on the simulated phone, with the report's language, platform and turned-off permission, until the addon fails the same way. `--old` uses the addon as it was at the report's commit, and `--write` keeps the steps in the addon's `tests/crashes`, which `cargo astral crash check` replays every night. It uses no data from the person who sent the report. A crash that needs a server's real answer, or that astral itself caused, usually isn't found.
 
 ```lua
 astral.async(fn()

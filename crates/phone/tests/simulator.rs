@@ -923,6 +923,8 @@ fn a_chat_scrolled_away_offers_the_way_back() {
     run.simulator.happen(Input::Scrolled {
         away: true,
         past_new: false,
+        top: None,
+        bottom: None,
     });
     run.tick();
     let jump = run
@@ -2027,6 +2029,34 @@ fn the_journal_goes_back_to_what_was_on_the_screen() {
 }
 
 #[test]
+fn a_full_refresh_is_offered_a_smaller_target() {
+    const PROBE: &str = "local wide = 0\nastral.ui.patch({ id = 'send' }, fn(node) return { border_width = 1, border_color = 0xFF000000 + wide } end)\nastral.ui.patch({ id = 'message-row' }, fn(node) return nil end)\nastral.time.every(200, fn() wide += 1 astral.ui.refresh() end)\n";
+    let mut run = start(Some(PROBE), "usual");
+    run.simulator.keep_journal(true);
+    let composer = run.named("composer");
+    run.simulator.happen(Input::Type {
+        node: composer,
+        text: "hello".into(),
+    });
+    settle(&mut run);
+    settle(&mut run);
+
+    let refreshed = journal_of(&mut run)
+        .iter()
+        .filter_map(|moment| moment["id"].as_u64())
+        .filter_map(|id| run.simulator.journal().look(id)?.refreshed)
+        .find(|refreshed| refreshed.changed > 0)
+        .map(|refreshed| json!(refreshed))
+        .expect("a refresh that changed something");
+    assert_eq!(refreshed["named"], json!(["send"]));
+    assert_eq!(
+        refreshed["smaller"],
+        json!({ "kind": "element", "value": "send", "asked": 1 })
+    );
+    assert!(refreshed["asked"].as_u64() > Some(1));
+}
+
+#[test]
 fn the_journal_becomes_a_scenario() {
     let mut run = start(None, "usual");
     run.simulator.back();
@@ -2781,6 +2811,33 @@ fn a_voice_channel_is_joined_muted_and_left() {
         sounds(&mut run),
         ["user_join", "mute", "deafen", "disconnect"]
     );
+}
+
+const HOLDS_CALLS_BACK: &str = r#"
+local held = false
+
+astral.events.on(astral.Event.GatewaySend, fn(frame)
+	if not held then
+		held = true
+		local seat = frame.data
+		seat.self_mute = true
+		astral.time.after(200, || -> astral.gateway.send(4, seat))
+		return false
+	end
+end, { "4" })
+"#;
+
+#[test]
+fn an_addon_may_hold_a_call_back_and_join_it_later() {
+    let mut run = start(Some(HOLDS_CALLS_BACK), "usual");
+    let seat = |run: &Run| run.simulator.server().voices.get(ME).cloned();
+    run.tap(&format!("navigation.channel:{LOUNGE_VOICE}"));
+    run.tap("prejoin-join");
+    assert_eq!((seat(&run), sounds(&mut run)), (None, Vec::new()));
+
+    run.wait("a seat", |run| seat(run).is_some());
+    assert_eq!(seat(&run).expect("a seat")["self_mute"], true);
+    assert_eq!(sounds(&mut run), ["user_join"]);
 }
 
 #[test]
@@ -3702,4 +3759,152 @@ fn the_plus_button_offers_photos_to_send() {
     run.simulator.back();
     run.tick();
     assert!(!run.shows("picked://p1"));
+}
+
+#[test]
+fn a_busy_phone_draws_without_addons_and_catches_up() {
+    let mut run = start(
+        Some(
+            "astral.ui.insert('message-row', |context| -> { type = 'text', text = 'seen ' .. context.message_id })",
+        ),
+        "usual",
+    );
+    run.wait("the addon", |run| run.shows("seen "));
+    let rows = |run: &Run| run.frame().tree.to_string().matches("seen ").count();
+    let before = rows(&run);
+    assert!(run.simulator.happen(Input::Busy { on: true }));
+    run.effects.clear();
+    run.write("Hello there");
+    run.tap("send");
+    run.wait("a drawing without the addon", |run| {
+        run.effects.iter().any(|effect| {
+            effect["kind"] == "simulated"
+                && effect["line"]
+                    .as_str()
+                    .is_some_and(|line| line.contains("inserts ×"))
+        })
+    });
+    assert_eq!(rows(&run), before);
+    run.wait("the addon again", |run| rows(run) > before);
+}
+
+const REMEMBERS_ACCOUNTS: &str = r#"
+astral.events.on(astral.Event.AccountSwitch, fn(event)
+	astral.storage.set("from", event.previous_user_id)
+	astral.storage.set("to", event.user_id)
+	astral.storage.set("seen there", astral.storage.account.get("seen") or 0)
+end)
+"#;
+
+#[test]
+fn accounts_on_the_phone_keep_their_own_things() {
+    let mut run = start(Some(REMEMBERS_ACCOUNTS), "usual");
+    let stored = |run: &mut Run, key: &str| {
+        ask(
+            run,
+            "POST",
+            "/eval",
+            &json!({ "plugin": "studio.probe", "code": format!("return astral.storage.get('{key}')") }),
+        )
+        .to_string()
+    };
+    let directs = |run: &Run| run.simulator.server().private_channels().len();
+    ask(
+        &mut run,
+        "POST",
+        "/eval",
+        &json!({ "plugin": "studio.probe", "code": "astral.storage.account.set('seen', 1)" }),
+    );
+    let first = directs(&run);
+    assert!(first > 0);
+
+    assert!(run.simulator.happen(Input::Account { second: true }));
+    run.tick();
+    let second = run.simulator.server().me.clone();
+    assert_ne!(second, ME);
+    assert_eq!(run.simulator.client().me, second);
+    assert_eq!(directs(&run), 0);
+    assert!(
+        run.simulator
+            .server()
+            .guilds
+            .values()
+            .all(|guild| { guild.members.contains_key(ME) && guild.members.contains_key(&second) })
+    );
+    assert!(stored(&mut run, "from").contains(ME));
+    assert!(stored(&mut run, "to").contains(&second));
+    assert!(stored(&mut run, "seen there").contains('0'));
+
+    run.simulator.happen(Input::Account { second: false });
+    run.tick();
+    assert_eq!(run.simulator.server().me, ME);
+    assert_eq!(directs(&run), first);
+    assert!(stored(&mut run, "seen there").contains('1'));
+}
+
+fn chat_list(run: &mut Run) -> Value {
+    let frame = run.frame().tree.clone();
+    let mut found = Vec::new();
+    visit(&frame, &mut found);
+
+    found
+        .into_iter()
+        .find(|node| {
+            node["kind"] == "list"
+                && node["children"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|row| row["props"]["accessibilityId"] == "message-row")
+        })
+        .cloned()
+        .expect("a chat")
+}
+
+fn row_of(list: &Value, text: &str) -> Option<Value> {
+    list["children"]
+        .as_array()?
+        .iter()
+        .find(|row| row.to_string().contains(&format!("\"text\":\"{text}\"")))
+        .cloned()
+}
+
+#[test]
+fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
+    const SENT: usize = 60;
+    const HELD: usize = 24;
+
+    let mut run = start(None, "usual");
+    run.simulator.lift_rate_limits();
+
+    for number in 0..SENT {
+        run.simulator.say(&format!("line {number}"));
+        run.tick();
+    }
+
+    let newest = chat_list(&mut run);
+    let total = newest["props"]["count"].as_u64().expect("a count");
+    assert_eq!(newest["children"].as_array().map(Vec::len), Some(HELD));
+    assert_eq!(newest["props"]["first"], total - HELD as u64);
+    assert!(row_of(&newest, "line 10").is_none());
+
+    let kept = row_of(&newest, "line 40").expect("a row");
+    let key = |row: &Value| row["props"]["key"].as_str().map(str::to_owned);
+    let bottom = row_of(&newest, "line 42").expect("a row");
+    run.simulator.happen(Input::Scrolled {
+        away: true,
+        past_new: false,
+        top: key(&kept),
+        bottom: key(&bottom),
+    });
+    run.tick();
+
+    let scrolled = chat_list(&mut run);
+    assert_eq!(scrolled["props"]["count"], total);
+    assert!(row_of(&scrolled, "line 32").is_some());
+    assert!(row_of(&scrolled, "line 59").is_none());
+    assert_eq!(
+        row_of(&scrolled, "line 40").expect("a row")["id"],
+        kept["id"]
+    );
 }

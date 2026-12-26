@@ -2,24 +2,24 @@ use core::ptr::NonNull;
 
 use astral_core::app;
 use astral_core::app::host::Reply;
+use astral_core::support::question::{DateMode, DateQuestion};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 use objc2_core_foundation::CGSize;
 use objc2_foundation::NSString;
-use serde_json::{Map, Value};
 
 use super::main_thread::{background, main_async};
 use super::presenting::{present_from_top, top_controller};
 
 use super::{
     ACTION_CANCEL, ACTION_DEFAULT, ACTION_SHEET, DATE_PICKER_HEIGHT, MODE_DATE, MODE_DATE_AND_TIME,
-    MODE_TIME, PERMILLE, WHEELS, field, ns, spec_of,
+    MODE_TIME, PERMILLE, WHEELS, ns,
 };
 
-fn date_of(value: Option<&Value>) -> Option<Retained<AnyObject>> {
-    let milliseconds = value?.as_f64()?;
+fn date_of(moment: Option<i64>) -> Option<Retained<AnyObject>> {
+    let milliseconds = moment? as f64;
 
     Some(unsafe {
         msg_send![class!(NSDate), dateWithTimeIntervalSince1970: milliseconds / PERMILLE]
@@ -34,26 +34,26 @@ fn alert_action(title: &str, style: isize, handler: impl Fn() + 'static) -> Reta
     }
 }
 
-fn date_picker(spec: &Map<String, Value>) -> Retained<AnyObject> {
+fn date_picker(question: &DateQuestion) -> Retained<AnyObject> {
     let picker: Retained<AnyObject> = unsafe { msg_send![class!(UIDatePicker), new] };
 
-    let mode = match field(spec, "mode", "date") {
-        "time" => MODE_TIME,
-        "datetime" => MODE_DATE_AND_TIME,
-        _ => MODE_DATE,
+    let mode = match question.mode {
+        DateMode::Time => MODE_TIME,
+        DateMode::DateTime => MODE_DATE_AND_TIME,
+        DateMode::Date => MODE_DATE,
     };
 
     let initial =
-        date_of(spec.get("initial")).unwrap_or_else(|| unsafe { msg_send![class!(NSDate), date] });
+        date_of(question.initial).unwrap_or_else(|| unsafe { msg_send![class!(NSDate), date] });
     let _: () = unsafe { msg_send![&*picker, setPreferredDatePickerStyle: WHEELS] };
     let _: () = unsafe { msg_send![&*picker, setDatePickerMode: mode] };
     let _: () = unsafe { msg_send![&*picker, setDate: &*initial] };
 
     let _: () =
-        unsafe { msg_send![&*picker, setMinimumDate: date_of(spec.get("minimum")).as_deref()] };
+        unsafe { msg_send![&*picker, setMinimumDate: date_of(question.minimum).as_deref()] };
 
     let _: () =
-        unsafe { msg_send![&*picker, setMaximumDate: date_of(spec.get("maximum")).as_deref()] };
+        unsafe { msg_send![&*picker, setMaximumDate: date_of(question.maximum).as_deref()] };
 
     picker
 }
@@ -66,13 +66,13 @@ fn finish_date(request: u64, date: Option<&AnyObject>) {
     background(move || app::complete_date(request, picked));
 }
 
-fn present_date_picker(request: u64, spec: &Map<String, Value>) {
+fn present_date_picker(request: u64, question: &DateQuestion) {
     if top_controller().is_none() {
         finish_date(request, None);
         return;
     }
 
-    let picker = date_picker(spec);
+    let picker = date_picker(question);
     let content: Retained<AnyObject> = unsafe { msg_send![class!(UIViewController), new] };
     let _: () = unsafe { msg_send![&*content, setView: &*picker] };
 
@@ -80,8 +80,7 @@ fn present_date_picker(request: u64, spec: &Map<String, Value>) {
         msg_send![&*content, setPreferredContentSize: CGSize::new(0.0, DATE_PICKER_HEIGHT)]
     };
 
-    let title = field(spec, "title", "");
-    let title = (!title.is_empty()).then(|| ns(title));
+    let title = (!question.title.is_empty()).then(|| ns(&question.title));
     let nothing: *const NSString = core::ptr::null();
 
     let alert: Retained<AnyObject> = unsafe {
@@ -102,9 +101,9 @@ fn present_date_picker(request: u64, spec: &Map<String, Value>) {
     present_from_top(&alert);
 }
 
-pub(super) fn pick_date(request: u64, spec: &str) -> Reply {
-    let spec = spec_of(spec);
-    main_async(move || present_date_picker(request, &spec));
+pub(super) fn pick_date(request: u64, question: &DateQuestion) -> Reply {
+    let question = question.clone();
+    main_async(move || present_date_picker(request, &question));
 
     Reply::Flag(true)
 }

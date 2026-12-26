@@ -19,7 +19,8 @@ use crate::server::{
 use crate::snapshot::{Channel, Message, Person, Snapshot, View};
 use crate::suggest;
 use crate::text::Writing;
-use crate::unread;
+use crate::unread::{self, NEW_LINE};
+use crate::window::{key, window};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -104,6 +105,19 @@ impl<'a> Composer<'a> {
     }
 
     pub fn fill(&mut self, list: &Value, kept: Vec<i32>, rows: &[Node]) {
+        let count = kept.len() + rows.len();
+        self.fill_part(list, kept, rows, 0, count);
+    }
+
+    /// Fills a list with some of its rows, the first of them being the given one of all.
+    fn fill_part(
+        &mut self,
+        list: &Value,
+        kept: Vec<i32>,
+        rows: &[Node],
+        first: usize,
+        count: usize,
+    ) {
         let Some(id) = id_of(list) else {
             return;
         };
@@ -117,9 +131,14 @@ impl<'a> Composer<'a> {
         self.writer.children(id, &shown);
 
         if list["kind"] == "list" {
-            let count = i32::try_from(shown.len()).unwrap_or_default();
-            self.writer
-                .update(id, &[("count", count.into()), ("first", 0.into())]);
+            let number = |number| i32::try_from(number).unwrap_or_default();
+            self.writer.update(
+                id,
+                &[
+                    ("count", number(count).into()),
+                    ("first", number(first).into()),
+                ],
+            );
         }
 
         self.touched = true;
@@ -288,8 +307,20 @@ impl<'a> Composer<'a> {
             None => rows,
         };
 
-        self.fill(list, Vec::new(), &rows);
-        self.ways_through(body, list, &messages);
+        let held = window(&rows, &self.view.in_view);
+        let new_line = rows.iter().position(|row| key(row) == Some(NEW_LINE));
+        let is_past_new = new_line.map_or(self.view.is_past_new, |line| {
+            line < held.start || self.view.is_past_new
+        });
+
+        self.fill_part(
+            list,
+            Vec::new(),
+            &rows[held.clone()],
+            held.start,
+            rows.len(),
+        );
+        self.ways_through(body, list, &messages, is_past_new);
         self.chat_header();
         self.input();
         self.suggestions();
@@ -301,11 +332,15 @@ impl<'a> Composer<'a> {
         }
     }
 
-    fn ways_through(&mut self, body: &Value, list: &Value, messages: &[Message]) {
+    fn ways_through(
+        &mut self,
+        body: &Value,
+        list: &Value,
+        messages: &[Message],
+        is_past_new: bool,
+    ) {
         let unseen = unread::unseen(messages, self.view.read_to.as_deref());
-        let bar = self
-            .view
-            .is_past_new
+        let bar = is_past_new
             .then(|| unread::bar(unseen, self.writing().clock))
             .flatten();
         let has_list = |node: &Value| children(node).any(|child| child["id"] == list["id"]);

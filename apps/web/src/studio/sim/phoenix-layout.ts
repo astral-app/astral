@@ -6,17 +6,8 @@ import {
 	type PhoenixNode,
 } from '~/studio/engine/preview';
 
+import { childPath } from './phoenix-path';
 import { measuredText } from './text-layout';
-
-/**
- * The path of a child, as Yoga's frames name it.
- * @param parent The parent's path.
- * @param index The child's index among the visible children.
- * @returns The child's path.
- */
-export function childPath(parent: string, index: number): string {
-	return parent === '' ? `${index}` : `${parent}.${index}`;
-}
 
 /**
  * Inline CSS that places a node on its Yoga frame.

@@ -12,7 +12,8 @@ import type { ScreenNode } from '~/studio/engine/phone';
 
 import { LottieView } from './lottie-view';
 import { rememberNode } from './phoenix-inspector';
-import { nodeAt, pictureSource } from './phoenix-style';
+import { nodeAt } from './phoenix-path';
+import { pictureSource } from './phoenix-style';
 import { reachable } from './phone-media';
 import { fieldPadding, isField, wraps, type Field } from './field';
 import { echoInto } from './typed-echo';

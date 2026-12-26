@@ -1,3 +1,4 @@
+use crate::support::question::Question;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
@@ -54,16 +55,15 @@ pub fn allow(yes: bool) {
 }
 
 pub fn ask_permission(then: impl FnOnce() + Send + 'static) {
-    let spec = json!({
-        "title": tr("ASTRAL_TWEAK_MODEL_TITLE"),
-        "message": tr("ASTRAL_TWEAK_MODEL_MESSAGE"),
-        "icon": "res://ic_mana_shield",
-        "image": "",
-        "confirm": tr("ASTRAL_TWEAK_MODEL_ALLOW"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
-    super::questions::ask_to(&spec, move || {
+    let question = Question {
+        title: tr("ASTRAL_TWEAK_MODEL_TITLE").into(),
+        message: tr("ASTRAL_TWEAK_MODEL_MESSAGE").into(),
+        icon: "res://ic_mana_shield".into(),
+        confirm: tr("ASTRAL_TWEAK_MODEL_ALLOW").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
+    super::questions::ask_to(&question, move || {
         allow(true);
         then();
     });
@@ -142,16 +142,15 @@ pub fn offer(tweak: Tweak, words: &str, changed: Changed) {
         tr_with("ASTRAL_TWEAK_OFFER", &[("words", words.to_owned())])
     };
 
-    let spec = json!({
-        "title": tweak.title(),
-        "message": message,
-        "icon": "res://ic_mana_magic_wand",
-        "image": "",
-        "confirm": tr("ASTRAL_TWEAK_ADD"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
-    super::questions::ask_to(&spec, move || {
+    let question = Question {
+        title: tweak.title(),
+        message,
+        icon: "res://ic_mana_magic_wand".into(),
+        confirm: tr("ASTRAL_TWEAK_ADD").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
+    super::questions::ask_to(&question, move || {
         tweaks::add(tweak);
         changed();
     });

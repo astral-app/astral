@@ -11,6 +11,10 @@ local FORMAT_APNG, FORMAT_LOTTIE, FORMAT_GIF = 2, 3, 4
 
 local formats = {}
 
+local fn redraw()
+	astral.ui.refresh({ element = { "composer", "Record Voice Message" } })
+end
+
 local staged = {}
 local sending = {}
 local direct_nonces = {}
@@ -27,7 +31,7 @@ local fn learn_format(id)
 		astral.discord.request({ path = $"/stickers/{id}" }, fn(response)
 			local ok, sticker = pcall(astral.json.decode, response?.ok and response.body or "")
 			formats[id] = ok and type(sticker) == "table" and math.tointeger(sticker.format_type) or false
-			astral.ui.refresh()
+			redraw()
 		end)
 	end)
 end
@@ -70,13 +74,13 @@ local fn stage(channel_id, sticker_ids)
 			stickers[#stickers + 1] = id
 		end
 	end
-	astral.ui.refresh()
+	redraw()
 end
 
 local fn unstage(channel_id, index)
 	local stickers = stickers_in(channel_id)
 	table.remove(stickers, index)
-	astral.ui.refresh()
+	redraw()
 end
 
 local fn cancel_picker_send(message, channel_id)
@@ -107,7 +111,7 @@ local fn attach_staged(request, message, channel_id)
 	message.sticker_ids = ids
 	pending[request.id] = { channel_id = channel_id, stickers = stickers }
 	staged[channel_id] = {}
-	astral.ui.refresh()
+	redraw()
 	return { body = astral.json.encode(message) }
 end
 
@@ -178,7 +182,7 @@ local fn send_stickers(channel_id)
 	end
 	direct_nonces[nonce], sending[channel_id] = true, true
 	staged[channel_id] = {}
-	astral.ui.refresh()
+	redraw()
 	local fn finished(response)
 		direct_nonces[nonce], sending[channel_id] = nil, nil
 		if not response or not response.ok then
@@ -187,7 +191,7 @@ local fn send_stickers(channel_id)
 			astral.ui.toast(astral.i18n.t("STICKER_SEND_FAILED"))
 		else
 			retries[channel_id] = nil
-			astral.ui.refresh()
+			redraw()
 		end
 	end
 	local ok = pcall(fn()

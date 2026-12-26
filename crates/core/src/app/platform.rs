@@ -1,3 +1,4 @@
+use crate::support::question::{DateQuestion, Question};
 use core::ffi::c_char;
 
 use serde_json::{Value, json};
@@ -669,10 +670,10 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             done()
         }
         Method::Confirm => {
-            let spec = host::json_text(arguments.at(1));
+            let question = Question::from_value(arguments.at(1));
             flag(&host::Reply::Flag(super::confirm(
                 arguments.identifier(0),
-                &spec,
+                &question,
             )))
         }
         Method::OpenSheet => {
@@ -686,8 +687,11 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
                 return flag(&host::Reply::Flag(false));
             }
 
-            let spec = host::json_text(arguments.at(1));
-            flag(&host::request(Request::OpenSheet { sheet, spec: &spec }))
+            let Some(spec) = arguments.at(1).as_object() else {
+                return flag(&host::Reply::Flag(false));
+            };
+
+            flag(&host::request(Request::OpenSheet { sheet, spec }))
         }
         Method::UpdateSheet => {
             let sheet = arguments.identifier(0);
@@ -697,8 +701,10 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
                 return done();
             }
 
-            let spec = host::json_text(arguments.at(1));
-            host::request(Request::UpdateSheet { sheet, spec: &spec });
+            if let Some(spec) = arguments.at(1).as_object() {
+                host::request(Request::UpdateSheet { sheet, spec });
+            }
+
             done()
         }
         Method::CloseSheet => {
@@ -804,10 +810,10 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             visible: arguments.flag(0),
         })),
         Method::PickDate => {
-            let spec = host::json_text(arguments.at(1));
+            let question = DateQuestion::from_value(arguments.at(1));
             flag(&host::request(Request::PickDate {
                 request: arguments.identifier(0),
-                spec: &spec,
+                question: &question,
             }))
         }
         Method::EditMedia => flag(&host::request(Request::EditMedia {

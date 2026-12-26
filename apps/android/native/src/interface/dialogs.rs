@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::runtime::java::GlobalRef;
 use astral_core::app;
+use astral_core::support::question::{DateMode, DateQuestion, Question};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JObjectArray, JValue};
@@ -12,7 +13,6 @@ use crate::{
     runtime::java,
 };
 
-const NO_DATE: i64 = i64::MIN;
 const IMAGE_SIDE_DP: f32 = 160.0;
 const IMAGE_LIMIT: u64 = 8 * 1024 * 1024;
 const GRAVITY_CENTER: i32 = 17;
@@ -39,65 +39,33 @@ pub struct ConfirmText {
     pub image: String,
 }
 
-fn spec_text(spec: &serde_json::Value, field: &str, fallback: &str) -> String {
-    spec[field]
-        .as_str()
-        .filter(|text| !text.is_empty())
-        .unwrap_or(fallback)
-        .to_owned()
+fn or(text: &str, fallback: &str) -> String {
+    if text.is_empty() { fallback } else { text }.to_owned()
 }
 
 impl ConfirmText {
-    pub fn from_spec(spec: &str) -> ConfirmText {
-        let spec: serde_json::Value = serde_json::from_str(spec).unwrap_or_default();
-        let details = spec["details"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|detail| detail["text"].as_str())
-            .filter(|text| !text.is_empty())
-            .map(|text| format!("\u{2022} {text}"))
+    /// A system dialog has one text, so everything under the title is joined into it.
+    pub fn of(question: &Question) -> ConfirmText {
+        let details = question
+            .details
+            .iter()
+            .filter(|detail| !detail.text.is_empty())
+            .map(|detail| format!("\u{2022} {}", detail.text))
             .collect::<Vec<_>>()
             .join("\n");
-        let message = [
-            spec_text(&spec, "subtitle", ""),
-            spec_text(&spec, "message", ""),
-            details,
-        ]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n");
+        let message = [&question.subtitle, &question.message, &details]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n\n");
 
         ConfirmText {
-            title: spec_text(&spec, "title", ""),
+            title: question.title.clone(),
             message,
-            confirm: spec_text(&spec, "confirm", "OK"),
-            cancel: spec_text(&spec, "cancel", "Cancel"),
-            image: spec_text(&spec, "image", ""),
-        }
-    }
-}
-
-pub struct DateSpec {
-    pub title: String,
-    pub mode: String,
-    pub initial: i64,
-    pub minimum: i64,
-    pub maximum: i64,
-}
-
-impl DateSpec {
-    pub fn from_spec(spec: &str) -> DateSpec {
-        let spec: serde_json::Value = serde_json::from_str(spec).unwrap_or_default();
-        let moment = |field: &str| spec[field].as_i64().unwrap_or(NO_DATE);
-
-        DateSpec {
-            title: spec_text(&spec, "title", ""),
-            mode: spec_text(&spec, "mode", "date"),
-            initial: moment("initial"),
-            minimum: moment("minimum"),
-            maximum: moment("maximum"),
+            confirm: or(&question.confirm, "OK"),
+            cancel: or(&question.cancel, "Cancel"),
+            image: question.image.clone(),
         }
     }
 }
@@ -501,7 +469,7 @@ fn pick_time(
 fn show_date_picker(
     env: &mut Env,
     activity: &JObject,
-    spec: &DateSpec,
+    spec: &DateQuestion,
     request: u64,
 ) -> Result<()> {
     let answer: DateAnswer = once(move |picked: Option<i64>| app::complete_date(request, picked));
@@ -514,25 +482,25 @@ fn show_date_picker(
         )?
         .l()?;
 
-    if spec.initial != NO_DATE {
+    if let Some(initial) = spec.initial {
         env.call_method(
             &calendar,
             jni::jni_str!("setTimeInMillis"),
             jni::jni_sig!("(J)V"),
-            &[JValue::Long(spec.initial)],
+            &[JValue::Long(initial)],
         )?;
     }
 
     let calendar = java::keep(env, &calendar)?;
 
-    if spec.mode == "time" {
+    if spec.mode == DateMode::Time {
         return pick_time(env, activity, &calendar, answer);
     }
 
     let year = calendar_field(env, calendar.as_obj(), CALENDAR_YEAR)?;
     let month = calendar_field(env, calendar.as_obj(), CALENDAR_MONTH)?;
     let day = calendar_field(env, calendar.as_obj(), CALENDAR_DAY)?;
-    let with_time = spec.mode == "datetime";
+    let with_time = spec.mode == DateMode::DateTime;
     let chosen = answer.clone();
     let picked_calendar = calendar.clone();
     let owner = java::keep(env, activity)?;
@@ -580,21 +548,21 @@ fn show_date_picker(
         )?
         .l()?;
 
-    if spec.minimum != NO_DATE {
+    if let Some(minimum) = spec.minimum {
         env.call_method(
             &picker,
             jni::jni_str!("setMinDate"),
             jni::jni_sig!("(J)V"),
-            &[JValue::Long(spec.minimum)],
+            &[JValue::Long(minimum)],
         )?;
     }
 
-    if spec.maximum != NO_DATE {
+    if let Some(maximum) = spec.maximum {
         env.call_method(
             &picker,
             jni::jni_str!("setMaxDate"),
             jni::jni_sig!("(J)V"),
-            &[JValue::Long(spec.maximum)],
+            &[JValue::Long(maximum)],
         )?;
     }
 
@@ -620,7 +588,7 @@ fn show_date_picker(
     Ok(())
 }
 
-pub fn pick_date(env: &mut Env, request: u64, spec: DateSpec) -> Result<()> {
+pub fn pick_date(env: &mut Env, request: u64, spec: DateQuestion) -> Result<()> {
     java::on_main(env, move |env| match activities::usable_main(env)? {
         Some(activity) => show_date_picker(env, &activity, &spec, request),
         None => {

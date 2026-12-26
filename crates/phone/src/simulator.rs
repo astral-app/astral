@@ -16,6 +16,7 @@ use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
+use astral_core::wire::refresh_scope;
 use astral_guest::Payload;
 
 use astral_mirror::{
@@ -25,18 +26,19 @@ use astral_mirror::{
     shelf_key, suggested_thread_name,
 };
 
-use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
+use astral_world::{Account, Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
+use crate::busy::Busy;
 use crate::choices::{self, CHOICE, COMMUNITY, Outcome, Question, SHORT_CHOICE};
 use crate::controls::{self, Controls, first_text};
 use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
-use crate::library::Library;
+use crate::library::{Library, Reword};
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
 use crate::photos::{self, Photos};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
@@ -80,6 +82,8 @@ const SERVER_LINK: &str = "https://discord.com/channels";
 const DEFAULT_NAME: &str = "Nova";
 const DEFAULT_USERNAME: &str = "nova";
 const DEFAULT_ID: &str = "1300000000020000100";
+const SECOND_ID: &str = "1300000000020000900";
+const SECOND_NAME: &str = "Nova at work";
 const OPENED: &str = "opened";
 const ROOT: &str = "home";
 const CHAT: &str = "chat";
@@ -123,6 +127,9 @@ const SHEETS_PER_PAGE: u64 = 8;
 const AUDIT_REASON: &str = "X-Audit-Log-Reason";
 const MAXIMUM_ROUNDS: usize = 8;
 const PRESENCE_UPDATE: u64 = 3;
+const VOICE_STATE: u64 = 4;
+const REQUEST_MEMBERS: u64 = 8;
+const CALL_CONNECT: u64 = 13;
 const RECENT_MESSAGES: usize = 12;
 
 #[derive(Deserialize)]
@@ -147,6 +154,9 @@ pub struct Setup {
     /// The connection from the first moment on.
     #[serde(default)]
     pub network: Network,
+    /// Whether the page runs `astral.worker` jobs in an engine of their own.
+    #[serde(default)]
+    pub jobs_elsewhere: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -273,6 +283,8 @@ pub struct Simulator {
     android: bool,
     offset_minutes: i64,
     connection: Connection,
+    pub(crate) busy: Busy,
+    accounts: Accounts,
     now_ms: f64,
     stale: bool,
     pages: usize,
@@ -284,6 +296,14 @@ pub struct Simulator {
     crowd: Option<Crowd>,
     calls: Calls,
     heard: Option<BTreeSet<String>>,
+}
+
+/// The logins on this phone: where their files are and the one that isn't in use.
+struct Accounts {
+    root: String,
+    discord_directory: String,
+    other: Option<Account>,
+    is_second: bool,
 }
 
 fn accept_support_gate(root: &str, me: &str) {
@@ -623,6 +643,12 @@ impl Simulator {
         let mut store = Store::open(&start.discord_directory, &server.me)?;
         store.write(&client.rows());
         accept_support_gate(&start.root, &server.me);
+        let accounts = Accounts {
+            root: start.root.clone(),
+            discord_directory: start.discord_directory.clone(),
+            other: None,
+            is_second: false,
+        };
         let android = start.device.android;
 
         if let Some(plugin) = &setup.watch {
@@ -708,6 +734,8 @@ impl Simulator {
             android,
             offset_minutes: setup.offset_minutes,
             connection: Connection::new(setup.network),
+            busy: Busy::default(),
+            accounts,
             now_ms: setup.now_ms,
             stale: false,
             pages: 0,
@@ -729,6 +757,7 @@ impl Simulator {
 
     pub fn keep_journal(&mut self, on: bool) {
         self.journal.record(on);
+        refresh_scope::record(on);
     }
 
     pub fn why(&self, node: i64) -> Why {
@@ -781,6 +810,11 @@ impl Simulator {
         self.now_ms
     }
 
+    /// Changes Discord's texts on every screen added after this, as a phone in another language would.
+    pub fn reword(&mut self, reword: Reword) {
+        self.library.reword = Some(reword);
+    }
+
     pub fn add_screen(&mut self, name: &str, bytes: &[u8]) -> Result<usize, String> {
         let batches = self.library.add(name, bytes)?;
 
@@ -806,6 +840,50 @@ impl Simulator {
         if !self.channel.is_empty() {
             self.open(CHAT);
         }
+    }
+
+    /// Signs in as the phone's other account, as Discord's account switcher does. Nothing happens when it is in use.
+    pub(crate) fn switch_account(&mut self, second: bool) -> bool {
+        if self.accounts.is_second == second {
+            return false;
+        }
+
+        let other = self
+            .accounts
+            .other
+            .take()
+            .unwrap_or_else(|| self.server.sign_up(SECOND_ID, SECOND_NAME));
+
+        let store = Store::open(&self.accounts.discord_directory, other.me());
+
+        let Ok(store) = store else {
+            self.accounts.other = Some(other);
+            return false;
+        };
+
+        self.accounts.other = Some(self.server.sign_in(other));
+        self.accounts.is_second = second;
+        self.store = store;
+        accept_support_gate(&self.accounts.root, &self.server.me);
+        self.client = self.server.clone();
+        self.store.write(&self.client.rows());
+        self.calls = Calls::default();
+        self.draft.clear();
+        self.replying = None;
+        self.editing = None;
+        self.held_channel = None;
+        self.person = None;
+        self.search = Search::default();
+        self.stack.clear();
+        opening_channel(&self.client.snapshot())
+            .unwrap_or_default()
+            .clone_into(&mut self.channel);
+        self.server.restart();
+        self.sync();
+        self.open(ROOT);
+        self.stale = true;
+
+        true
     }
 
     pub fn set_theme(&mut self, theme: &str, choice: Option<String>) {
@@ -875,6 +953,7 @@ impl Simulator {
             read_to: self.reading.read_to.clone(),
             is_away: self.reading.is_away,
             is_past_new: self.reading.is_past_new,
+            in_view: self.reading.in_view.clone(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
             picker: self
                 .is_picking()
@@ -1019,7 +1098,15 @@ impl Simulator {
                 dress::IPHONE
             };
 
-            self.phone.show(&tree, names, captured);
+            let phone = &mut self.phone;
+
+            if let Some(line) = self
+                .busy
+                .draw(self.now_ms, || phone.show(&tree, names, captured))
+            {
+                self.effects
+                    .push(json!({ "kind": "simulated", "line": line }));
+            }
         }
     }
 
@@ -1538,6 +1625,12 @@ impl Simulator {
             .and_then(|messages| messages.values().next_back())
             .and_then(|message| message["id"].as_str())
             .map(str::to_owned);
+
+        if self.reading.show_newest() {
+            self.draw();
+            self.keep_frame();
+        }
+
         self.effects
             .extend(latest.map(|message| json!({ "kind": "reveal", "message": message })));
     }
@@ -2392,10 +2485,7 @@ impl Simulator {
             }
             Act::Control(message, control) => self.press_control(&message, &control),
             Act::Dismiss(message) => self.dismiss_whisper(&message),
-            Act::Reveal(message) => {
-                self.effects
-                    .push(json!({ "kind": "reveal", "message": message }));
-            }
+            Act::Reveal(message) => self.reveal(&message),
             Act::OpenThread(thread) => self.open_thread(&thread, node),
             Act::Destination(destination) => {
                 let picked = &mut self.forwarding.picked;
@@ -3653,6 +3743,7 @@ impl Simulator {
         if is_sent {
             self.draft.clear();
             self.replying = None;
+            self.reading.show_newest();
             self.effects
                 .push(json!({ "kind": "composer", "text": "", "sent": true }));
         }
@@ -4004,8 +4095,7 @@ impl Simulator {
                 self.open_channel(&channel, &effect);
 
                 if let Some(message) = message {
-                    self.effects
-                        .push(json!({ "kind": "reveal", "message": message }));
+                    self.reveal(&message);
                 }
             }
             _ => self.effects.push(effect),
@@ -4048,17 +4138,25 @@ impl Simulator {
             return;
         }
 
-        if message["op"] == PRESENCE_UPDATE {
-            let me = self.server.me.clone();
-            let status = message["d"]["status"].as_str().unwrap_or("online");
-            self.server
-                .set_presence(&me, status, &message["d"]["activities"]);
-            self.sync();
-        } else {
-            self.effects.push(json!({
+        let data = &message["d"];
+
+        match message["op"].as_u64() {
+            Some(PRESENCE_UPDATE) => {
+                let me = self.server.me.clone();
+                let status = data["status"].as_str().unwrap_or("online");
+                self.server.set_presence(&me, status, &data["activities"]);
+            }
+            Some(VOICE_STATE) => self.take_seat(data),
+            Some(REQUEST_MEMBERS) => self.server.ask_members(data),
+            Some(CALL_CONNECT) => self
+                .server
+                .ask_call(data["channel_id"].as_str().unwrap_or_default()),
+            _ => self.effects.push(json!({
                 "kind": "unsupported", "name": format!("gateway operation {}", message["op"]),
-            }));
+            })),
         }
+
+        self.sync();
     }
 
     pub fn tick(&mut self, now_ms: f64) -> Tick {
@@ -4116,6 +4214,7 @@ impl Simulator {
                 .map(|request| json!({ "kind": "unsupported", "name": request })),
         );
         self.journal.tell(&self.effects);
+        self.journal.refreshed(refresh_scope::take_asked());
 
         if self.journal.shot_due_in(now_ms) == Some(0.0) {
             self.shoot();

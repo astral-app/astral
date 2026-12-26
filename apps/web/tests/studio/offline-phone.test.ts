@@ -93,14 +93,17 @@ function engine(ask: (question: JsonObject) => JsonObject) {
 					heldAnswer = ask({ kind: 'http', options: { url: `${ADDRESS}held` } });
 
 					return [];
-				case 'phone_tick':
+				case 'phone_turn':
 					return {
-						frames: [],
 						requests: queued.splice(0),
 						effects: [],
 						pictures: [],
-						next: null,
+						shows: false,
+						wake_ms: null,
+						save_ms: null,
 					};
+				case 'phone_saving':
+					return input;
 				case 'phone_complete':
 					answers.push(input);
 

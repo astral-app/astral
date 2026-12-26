@@ -2,6 +2,7 @@ use crate::enums::{Event, SheetItemType, Target};
 use crate::handle::Lua;
 use crate::host::commands::Command;
 use crate::plugins::capability::Capability;
+use crate::support::question::{DateMode, DateQuestion, Detail, Question};
 use core::ffi::c_int;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -1092,7 +1093,7 @@ fn abandon_request(
     }
 }
 
-fn confirm_details(lua: &mut Lua) -> Result<Value, String> {
+fn confirm_details(lua: &mut Lua) -> Result<Vec<Detail>, String> {
     lua.get_field(1, "details");
 
     let details = if lua.is_table(-1) {
@@ -1118,10 +1119,10 @@ fn confirm_details(lua: &mut Lua) -> Result<Value, String> {
             .and_then(Value::as_str)
             .map(mana_asset)
             .unwrap_or_default();
-        rows.push(json!({"text": text, "icon": icon}));
+        rows.push(Detail::new(icon, text));
     }
 
-    Ok(Value::Array(rows))
+    Ok(rows)
 }
 
 pub fn mana_asset(name: &str) -> String {
@@ -1155,33 +1156,31 @@ pub fn confirm(lua: &mut Lua) -> Outcome {
     lua.check_type(1, lua::Type::Table)?;
     lua.check_type(2, lua::Type::Function)?;
 
-    let mut spec = json!({
-        "title": confirm_text(lua, "title", 120, "")?,
-        "message": confirm_text(lua, "message", 2048, "")?,
-        "image": confirm_text(lua, "image", 2048, "")?,
-        "confirm": confirm_text(lua, "confirm", 40, "OK")?,
-        "cancel": confirm_text(lua, "cancel", 40, "Cancel")?,
-        "subtitle": confirm_text(lua, "subtitle", 160, "")?,
-        "icon": confirm_text(lua, "icon", 256, "")?,
-    });
+    let mut question = Question {
+        title: confirm_text(lua, "title", 120, "")?,
+        message: confirm_text(lua, "message", 2048, "")?,
+        image: confirm_text(lua, "image", 2048, "")?,
+        confirm: confirm_text(lua, "confirm", 40, "OK")?,
+        cancel: confirm_text(lua, "cancel", 40, "Cancel")?,
+        subtitle: confirm_text(lua, "subtitle", 160, "")?,
+        icon: confirm_text(lua, "icon", 256, "")?,
+        details: confirm_details(lua)?,
+        destructive: false,
+    };
 
     lua.get_field(1, "destructive");
-    spec["destructive"] = json!(lua.to_bool(-1));
+    question.destructive = lua.to_bool(-1);
     lua.pop(1);
-    let icon = spec["icon"].as_str().unwrap_or_default().to_owned();
 
-    if !icon.is_empty() {
-        spec["icon"] = json!(mana_asset(&icon));
+    if !question.icon.is_empty() {
+        question.icon = mana_asset(&question.icon);
     }
 
-    spec["details"] = confirm_details(lua)?;
-    let image = spec["image"].as_str().unwrap_or_default().to_owned();
-
-    if spec["title"].as_str().unwrap_or_default().is_empty() {
+    if question.title.is_empty() {
         return Err("astral.ui.confirm: give a title".into());
     }
 
-    if !image.is_empty() && !image.starts_with("https://") {
+    if !question.image.is_empty() && !question.image.starts_with("https://") {
         return Err("astral.ui.confirm: image must be an https URL".into());
     }
 
@@ -1199,7 +1198,7 @@ pub fn confirm(lua: &mut Lua) -> Outcome {
 
     if !host::platform_flag(crate::host::platform_call::Call::Confirm {
         request,
-        spec: &spec,
+        question: &question,
     }) {
         abandon_request(|plugin| &mut plugin.confirm_requests, me(lua), lua, request);
         return Err("astral.ui.confirm: could not show the dialog".into());
@@ -1209,8 +1208,6 @@ pub fn confirm(lua: &mut Lua) -> Outcome {
 
     Ok(1)
 }
-
-const DATE_MODES: [&str; 3] = ["date", "time", "datetime"];
 
 const HOUR_MS: i64 = 3_600_000;
 
@@ -1263,17 +1260,17 @@ pub fn pick_date(lua: &mut Lua) -> Outcome {
 
     let mode = confirm_text(lua, "mode", 16, "date")?;
 
-    if !DATE_MODES.contains(&mode.as_str()) {
+    let Some(mode) = DateMode::named(&mode) else {
         return Err("astral.ui.pick_date: mode is date, time or datetime".into());
-    }
+    };
 
-    let spec = json!({
-        "title": confirm_text(lua, "title", 120, "")?,
-        "mode": mode,
-        "initial": number(lua, "initial"),
-        "minimum": number(lua, "minimum"),
-        "maximum": number(lua, "maximum"),
-    });
+    let question = DateQuestion {
+        title: confirm_text(lua, "title", 120, "")?,
+        mode,
+        initial: number(lua, "initial"),
+        minimum: number(lua, "minimum"),
+        maximum: number(lua, "maximum"),
+    };
 
     if plugin.date_requests.len() >= 2 {
         return Err("astral.ui.pick_date: at most 2 open pickers per plugin".into());
@@ -1287,7 +1284,7 @@ pub fn pick_date(lua: &mut Lua) -> Outcome {
 
     if !host::platform_flag(crate::host::platform_call::Call::PickDate {
         request,
-        spec: &spec,
+        question: &question,
     }) {
         abandon_request(|plugin| &mut plugin.date_requests, me(lua), lua, request);
         return Err("astral.ui.pick_date: could not show the picker".into());

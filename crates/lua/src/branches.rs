@@ -595,6 +595,14 @@ fn hand(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+/// Lets marked source run in this state without reporting anything.
+pub fn ignore(lua: &mut Lua) {
+    for name in [ENTERED_GLOBAL, HANDED_GLOBAL, BRANCH_GLOBAL, SEEN_GLOBAL] {
+        lua.push_function(crate::origins::last_argument);
+        lua.set_global(name);
+    }
+}
+
 /// Lets marked source run in this state.
 pub fn install(lua: &mut Lua) {
     lua.push_function(entered);

@@ -21,6 +21,7 @@ use crate::theme::LIGHT;
 use crate::why::{Why, why};
 
 const IDENTIFIER: &str = "accessibilityId";
+const KEY: &str = "key";
 const PRESS: &str = "press";
 const PRESS_ROUTE: &str = "/press";
 const SCREEN_ROUTE: &str = "/screen";
@@ -63,6 +64,18 @@ pub struct Pumped {
     pub next_ms: Option<f64>,
 }
 
+/// How a changed screen reaches astral. Every route has to end in the same screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Route {
+    /// The operations Discord picks.
+    #[default]
+    Discord,
+    /// Every changed list in full.
+    WholeLists,
+    /// Discord's operations, over as many batches as they can take.
+    Split,
+}
+
 pub struct Phone {
     names: Names,
     dress: Dress,
@@ -73,6 +86,7 @@ pub struct Phone {
     unhandled: Vec<Value>,
     missed: bool,
     unused_permissions: Value,
+    route: Route,
 }
 
 impl Phone {
@@ -124,6 +138,7 @@ impl Phone {
             unhandled: Vec::new(),
             missed: false,
             unused_permissions: Value::Null,
+            route: Route::default(),
         }
     }
 
@@ -154,15 +169,42 @@ impl Phone {
             astral_core::wire::properties::resolve_names(self.names.table());
         }
 
+        self.guest.tell_apart_by(self.names.id(KEY));
+
         let Some(batch) = self.guest.show(&screen) else {
             return false;
         };
 
-        let rewritten = app::rewrite(&batch);
-        self.apply(rewritten.as_deref().unwrap_or(&batch));
-        self.settle();
+        self.send(&batch);
 
         true
+    }
+
+    pub fn draw_through(&mut self, route: Route) {
+        self.route = route;
+        self.guest.send_whole_lists(route == Route::WholeLists);
+    }
+
+    /// Takes the screen away and draws it again from nothing.
+    pub fn draw_again(&mut self) {
+        for batch in self.guest.redraw().into_iter().flatten() {
+            self.send(&batch);
+        }
+    }
+
+    fn send(&mut self, batch: &[u8]) {
+        let pieces = if self.route == Route::Split {
+            astral_guest::pieces(batch)
+        } else {
+            vec![batch.to_vec()]
+        };
+
+        for piece in pieces {
+            let rewritten = app::rewrite(&piece);
+            self.apply(rewritten.as_deref().unwrap_or(&piece));
+        }
+
+        self.settle();
     }
 
     pub fn repaint(&mut self) {

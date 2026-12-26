@@ -1,0 +1,5 @@
+local key = astral.crypto.random_bytes(32)
+local request = astral.crypto.uuid()
+local signature = astral.crypto.hmac_sha256(key, request)
+assert(astral.crypto.equal(signature, astral.crypto.hmac_sha256(key, request)))
+assert(#astral.crypto.sha256(request) == 64)

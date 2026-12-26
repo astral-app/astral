@@ -1,3 +1,4 @@
+use crate::support::question::Question;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -166,17 +167,16 @@ fn offer(channel: &str, message: Value) {
         _ => tr("ASTRAL_COMMAND_SEND_HERE").to_owned(),
     };
 
-    let spec = json!({
-        "title": title,
-        "message": string(&message, "content"),
-        "image": "",
-        "confirm": tr("ASTRAL_COMMAND_SEND"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
+    let question = Question {
+        title,
+        message: string(&message, "content"),
+        confirm: tr("ASTRAL_COMMAND_SEND").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
 
     let channel = channel.to_owned();
-    crate::app::questions::ask_to(&spec, move || {
+    crate::app::questions::ask_to(&question, move || {
         if !post_message(&channel, &message) {
             crate::app::host::toast(tr("ASTRAL_COMMAND_FAILED"), "");
         }

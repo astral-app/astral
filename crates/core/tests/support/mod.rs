@@ -355,12 +355,11 @@ impl Bridge for AskingBridge {
     fn deliver(&self, _: &[u8]) {}
 
     fn request(&self, request: Request) -> host::Reply {
-        let Request::Confirm { request, spec } = request else {
+        let Request::Confirm { request, question } = request else {
             return host::Reply::Unsupported;
         };
 
-        let spec: Value = serde_json::from_str(spec).expect("question");
-        let title = spec["title"].as_str().unwrap_or_default().to_owned();
+        let title = question.title.clone();
         let known = title != "Unknown";
         self.shown.lock().expect("shown").push((request, title));
         host::Reply::Flag(known)

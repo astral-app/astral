@@ -1,11 +1,11 @@
 phoenix = true
 channel = "beta"
 version = "361.0"
-build = "128689"
-phoenixUUID = "5220008e-881c-3950-998d-181dd0cd138e"
+build = "128703"
+phoenixUUID = "8ebd4608-5bb4-353e-b7f4-4b693813c931"
 accessGate = 1
 expiring = []
-serdeTables = 2760
+serdeTables = 2792
 exports = [
     "_discord_dave_from_app_install",
     "_discord_krisp_from_app_install",
@@ -151,6 +151,7 @@ structs = [
     "CONJURE_SETTINGS_CARD_SAVED,Saved",
     "CONJURE_SETTINGS_SAVE,Save",
     "CONJURE_SETTINGS_SECRET_CHANGE,Change",
+    "CONJURE_SETTINGS_SECRET_REMOVE,Remove",
     "CONJURE_SETTINGS_SUMMARY_CHOSEN,chosen",
     "CONJURE_SETTINGS_SUMMARY_OFF,Off",
     "CONJURE_SETTINGS_SUMMARY_ON,On",
@@ -336,7 +337,6 @@ structs = [
     "bot_permissions_changed,integration_installed,preview_ready,has_activity,owner_authorization_revoked,test_app_authorization_missing,approvable_bot_permissions,pending_bot_permissions,approved_bot_permissions,removed_bot_permissions",
     "bottom,anchored",
     "broadcast_upload,LiveActivityWidget,widget,LockscreenWidget,widget,NotificationService,notification_service,Share,share,ShareExtension,share",
-    "buckets,filters",
     "burst_burstreaction_blastoff_v04,burst_burstreaction_arcade_v01,burst_burstreaction_blackholes_v01,burst_burstreaction_crystal_v04,burst_burstreaction_fireworks_v03,burst_burstreaction_fusion_v03,burst_burstreaction_pop_v04,burst_burstreaction_powerup_v05,burst_burstreaction_starblast_v03,burst_burstreaction_bubbles_v03,burst_superreactions_mobile_send_slime_v1,burst_burstreaction_portal_v03,burst_burstreaction_anime_v01_lottie,burst_burstreaction_puzzle_v01_lottie,burst_superreactions_mobile_send_spotlight_v1,burst_burstreaction_tube_v01_lottie,burst_burstreaction_ufo_v01_lottie,burst_burstreaction_whirlwind_v01_lottie",
     "bytesReceived,packetsReceived,packetsLost",
     "bytesSent,packetsSent",
@@ -440,8 +440,6 @@ structs = [
     "h264,h265,vp8,vp9,av1,unknown",
     "h264,hevc,av1,vp9,vp8,raw",
     "hCaptchaRqdata,SmiteRqdata",
-    "hash_key,revision,populations,overrides,overrides_formatted,holdout_name,holdout_control_bucket,aa_mode,trigger_debugging_enabled",
-    "hash_key,target",
     "head,link,script",
     "hello,history,capture_preview,control_preview,control_claim,control_abort,capture_claim,preview_operation,request_upstream_ticket,host_approvals,preview_bot_ready,active_users",
     "hello,history,history_page,user_message,message_disposition,message_cancelled,side_reply,provisional_todo,turn_notification,app_removed,bot_removed,preview_bot_removed,app_channel_deleted,remixed,staff_notice,voice_channel_pin,upstream_update_notice,source_checkpoint,turn_released,remix_state,request_upstream_ticket,active_users,setup_request_canceled",
@@ -498,10 +496,9 @@ structs = [
     "message,user,widget,channel,guild,guild_scheduled_event,guild_discovery",
     "message_id,latest_message_id",
     "method,route,status",
-    "min,max",
     "min_corner,max_corner,floor,ceiling,walls",
     "model,params,marginDb",
-    "model_settings,live_reload,host_access,host_approvals,preview_bot_ready,settings,copy_state,copy_sync,downstream_updates,upstream_update",
+    "model_settings,live_reload,host_access,host_approvals,preview_bot_ready,settings,copy_state,copy_sync,downstream_updates",
     "moderate,critical",
     "mp3,m4a,wav,ogg,opus,flac",
     "mp3,ogg,opus,wav,aiff,flac",
@@ -545,6 +542,8 @@ structs = [
     "premium_tenure_1_month_v2,TIERED_TENURE_BADGE_NITRO_BRONZE",
     "premium_tenure_3_month_v2,TIERED_TENURE_BADGE_NITRO_SILVER",
     "premium_tenure_72_month_v2,TIERED_TENURE_BADGE_NITRO_OPAL",
+    "premium_tier_0_month,premium_tier_0_yearly,premium_tier_1_monthly,premium_tier_1_yearly,premium_tier_2_monthly,premium_tier_2_yearly,premium_guild_1_monthly",
+    "premium_tier_0_monthly,premium_tier_0_yearly,premium_tier_1_monthly,premium_tier_1_yearly,premium_tier_2_monthly,premium_tier_2_yearly,premium_guild_1_monthly",
     "premium_tier_2_monthly,premium_tier_2_yearly,premium_tier_0_month,premium_tier_0_yearly",
     "premium_tier_2_monthly,premium_tier_2_yearly,premium_tier_0_monthly,premium_tier_0_yearly",
     "primary_color,secondary_color,tertiary_color,On",
@@ -562,9 +561,9 @@ structs = [
     "rar,zip",
     "ready,uploading",
     "realtime,manual",
+    "received,steered,queued,restarting,answered",
     "reply,thinking,segment_settled,compaction,retry,saving,assistant_delta,thinking_lifecycle,todos,node,build_error,healthcheck_failed,healthcheck_deferred,deploying,preview_ready,project_named,reaction,plan_proposed,clarification,turn_result,error,ideas,intake,restore_proposal,attachment,awaiting_user,usage,app_profile_updated,preview_app_published,cover_capture",
     "request_id,fields,note,copy_values",
-    "revision,bucket,override,population,hash_result,aa_mode,trigger_debugging_enabled,holdout_name,holdout_revision,holdout_bucket",
     "roleStyle,officialMessageStyle,officialMessageStyleExplicitlySet,displayNameStylesEnabled,minToastDurationMs,alwaysShowLinkDecorations,switchIconsEnabled,syncProfileThemeWithUserTheme,prefersReducedMotion,youBarNameplateAnimation,youBarAvatarDecoAnimation,saturation,desaturateUserColors,contrast,font_scale_index,classic_chat_text,voice_push_to_talk,voice_threshold_db,voice_auto_threshold,voice_vad_krisp,voice_noise_suppression,voice_echo_cancellation,voice_automatic_gain_control,voice_output_volume,voice_stream_attenuation,mobile_voice_overlay,in_app_message_sounds,screen_downtime_reminder",
     "rollout_applied,rollout_applied_single_account",
     "rt,rp",
@@ -609,7 +608,6 @@ structs = [
     "starting,live,stopping,building,idle,error",
     "state,active,direction,enabled",
     "state,close_code",
-    "steered,queued,restarting,answered",
     "subtitle_1,subtitle_2,subtitle_3",
     "succeeded,failed,skipped",
     "sync_theme,local_theme,local_gradient,local_custom",
@@ -639,8 +637,7 @@ structs = [
     "txt,rtf,doc,docx,md,pages,ppt,pptx,pptm,key,log",
     "type,notif_type_id,notif_instance_id,join_id,user_id,receiving_user_id,message_id,message_type_,guild_id,channel_id,channel_type,rel_type,mention_type,_local_uuid",
     "type,receiving_user_id,message_type_,rel_type,notif_instance_id,notif_type_id,join_id,user_id,message_id,guild_id,channel_id,channel_type,mention_type",
-    "ui_to_client,_,start_requested",
-    "updated,current,paused,failed,held",
+    "updating,updated,current,paused,failed,held",
     "user,assistant",
     "user,channel,message,image,custom,message",
     "user,shield,gift,achievements,piggy_bank,treehouse,speedometer,compass,sign_post,car,train,teacup,inventory,food,burger,magic_door,paw_print,record_player,settings",
@@ -911,12 +908,12 @@ usedControls = [
 supported = true
 
 [probe]
-opsArrived = 5002708
-hostCall = 863760
-hostVtable = 92312960
+opsArrived = 5007660
+hostCall = 865500
+hostVtable = 94743616
 propertyCount = 1054
 resolved = 112
-reducerTable = 91944904
+reducerTable = 94380128
 screenOps = [
     1,
     2,

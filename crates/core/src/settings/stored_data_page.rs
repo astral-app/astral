@@ -1,4 +1,5 @@
-use serde_json::{Value, json};
+use crate::support::question::Question;
+use serde_json::Value;
 
 use super::model::{Page, Row};
 
@@ -229,15 +230,15 @@ pub fn model() -> Page {
 
 #[optimize(size)]
 fn ask_to_delete() {
-    let spec = json!({
-        "title": tr("ASTRAL_CLOUD_DATA_DELETE"),
-        "message": tr("ASTRAL_CLOUD_DATA_DELETE_CONFIRM"),
-        "image": "",
-        "confirm": tr("ASTRAL_CLOUD_SYNC_DELETE_ACTION"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": true,
-    });
-    cloud::ask(Pending::DeleteAccount, &spec);
+    let question = Question {
+        title: tr("ASTRAL_CLOUD_DATA_DELETE").into(),
+        message: tr("ASTRAL_CLOUD_DATA_DELETE_CONFIRM").into(),
+        confirm: tr("ASTRAL_CLOUD_SYNC_DELETE_ACTION").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        destructive: true,
+        ..Question::default()
+    };
+    cloud::ask(Pending::DeleteAccount, &question);
 }
 
 #[optimize(size)]

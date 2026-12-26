@@ -618,6 +618,7 @@ pub unsafe fn astral_wire_refresh_message_texts(buffer: *mut AstralWireBuffer) -
                     put_spans(&mut out, text.node, &text.original);
                 }
 
+                refresh_scope::asked(scope.as_deref(), part, redecorated || applied);
                 any |= redecorated || applied;
             }
         }

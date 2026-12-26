@@ -62,8 +62,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
-      contents: read
       actions: read
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -173,6 +174,10 @@ jobs:
   bench:
     name: Benchmark the rewriter
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -387,14 +392,15 @@ jobs:
       - name: Run them
         env:
           PLUTO_TESTES: ${{ github.workspace }}/target/pluto/testes
-        run: cargo test -p astral-pluto-vm --test upstream
+        run: cargo test -p astral-pluto-vm --test pluto_vm upstream
 
   frames:
     name: Hold the studio's frame budget
     runs-on: ubuntu-latest
     permissions:
-      contents: read
       actions: read
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -443,6 +449,26 @@ jobs:
         if: failure()
         run: tail -50 "$RUNNER_TEMP/studio.log"
 
+  screens:
+    name: Reach every screen every way
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
+
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+        with:
+          tool: cargo-nextest
+
+      - name: Compare each changed screen with one drawn again
+        run: cargo nextest run -p astral-phone --run-ignored only -E 'test(every_route_to_every_screen)'
+
   supply-chain:
     name: Audit dependencies
     runs-on: ubuntu-latest
@@ -485,7 +511,7 @@ jobs:
 
   report:
     name: Report failures
-    needs: [plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, frames, supply-chain, image]
+    needs: [plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, frames, screens, supply-chain, image]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:

@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use astral_core::lua::host::activity;
+use astral_core::wire::refresh_scope::Asked;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::refreshed::{Refreshed, sum_up};
 use crate::routes::Motion;
 use crate::simulator::Frame;
 use crate::spoken::{Spoken, spoken};
@@ -129,6 +131,7 @@ pub struct Look {
     pub frame: PastFrame,
     pub changes: Vec<NodeChange>,
     pub count: usize,
+    pub refreshed: Option<Refreshed>,
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +156,7 @@ pub struct Moment {
     pub cause: Cause,
     pub told: Vec<Value>,
     pub activity: u64,
+    asked: Vec<Asked>,
     shot: Option<Arc<Shot>>,
 }
 
@@ -369,6 +373,7 @@ impl Journal {
             cause,
             told: Vec::new(),
             activity: activity::latest(),
+            asked: Vec::new(),
             shot: None,
         });
 
@@ -446,6 +451,15 @@ impl Journal {
         }
     }
 
+    /// Notes what full refreshes asked again. Only the latest one of a moment counts.
+    pub fn refreshed(&mut self, asked: Vec<Asked>) {
+        if let Some(last) = self.moments.back_mut()
+            && (asked.iter().any(|part| part.changed) || last.asked.is_empty())
+        {
+            last.asked = asked;
+        }
+    }
+
     pub fn moments(&self) -> impl Iterator<Item = &Moment> {
         self.moments.iter()
     }
@@ -515,6 +529,11 @@ impl Journal {
             },
             changes: changed,
             count,
+            refreshed: self
+                .moments
+                .iter()
+                .find(|moment| moment.id == id)
+                .and_then(|moment| sum_up(&moment.asked)),
         })
     }
 

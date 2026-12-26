@@ -1,3 +1,4 @@
+use crate::support::question::Question;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -1214,22 +1215,9 @@ const CONFIRM_IMAGE: f64 = 64.0;
 static NEXT_CONFIRM: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(CONFIRM_SHEETS);
 
-#[optimize(size)]
-fn confirm_text(spec: &Value, key: &str) -> String {
-    let Some(lines) = spec[key].as_array() else {
-        return text_field(spec, key).to_owned();
-    };
-
-    lines
-        .iter()
-        .filter_map(|line| line["text"].as_str().or_else(|| line.as_str()))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn confirm_spec(spec: &Value) -> Value {
+fn confirm_spec(question: &Question) -> Value {
     let mut items = Vec::new();
-    let image = text_field(spec, "image");
+    let image = &question.image;
 
     if image.starts_with("https://") {
         items.push(serde_json::json!({ "type": "row", "justify": "center", "items": [
@@ -1237,24 +1225,32 @@ fn confirm_spec(spec: &Value) -> Value {
         ] }));
     }
 
-    for (key, color) in [("message", "primary"), ("details", "muted")] {
-        let text = confirm_text(spec, key);
+    let details = question
+        .details
+        .iter()
+        .map(|detail| detail.text.as_str())
+        .collect::<Vec<_>>()
+        .join(
+            "
+",
+        );
 
+    for (text, color) in [(&question.message, "primary"), (&details, "muted")] {
         if !text.is_empty() {
             items.push(serde_json::json!({ "type": "text", "text": text, "color": color, "align": "center" }));
         }
     }
 
-    let style = if spec["destructive"].as_bool() == Some(true) {
+    let style = if question.destructive {
         "danger"
     } else {
         "primary"
     };
 
     let mut buttons = vec![
-        serde_json::json!({ "label": text_field(spec, "confirm"), "action": CONFIRM_ACTION, "style": style }),
+        serde_json::json!({ "label": question.confirm, "action": CONFIRM_ACTION, "style": style }),
     ];
-    let cancel = text_field(spec, "cancel");
+    let cancel = &question.cancel;
 
     if !cancel.is_empty() {
         buttons.push(serde_json::json!({ "label": cancel, "action": CANCEL_ACTION }));
@@ -1262,15 +1258,19 @@ fn confirm_spec(spec: &Value) -> Value {
 
     serde_json::json!({
         "compact": true,
-        "title": text_field(spec, "title"),
-        "subtitle": text_field(spec, "subtitle"),
+        "title": question.title,
+        "subtitle": question.subtitle,
         "items": items,
         "footer": [{ "type": "buttons", "direction": "column", "buttons": buttons }],
     })
 }
 
 #[optimize(size)]
-pub fn confirm(request: u64, spec: &Value, answered: Arc<dyn Fn(u64, bool) + Send + Sync>) -> bool {
+pub fn confirm(
+    request: u64,
+    question: &Question,
+    answered: Arc<dyn Fn(u64, bool) + Send + Sync>,
+) -> bool {
     let sheet = NEXT_CONFIRM.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let answer = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let events: EventHandler = Arc::new(move |action: &str, _: &str, closed: bool| {
@@ -1292,5 +1292,5 @@ pub fn confirm(request: u64, spec: &Value, answered: Arc<dyn Fn(u64, bool) + Sen
 
         close(sheet);
     });
-    open(sheet, &confirm_spec(spec), events)
+    open(sheet, &confirm_spec(question), events)
 }

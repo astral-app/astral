@@ -55,6 +55,7 @@ export type PhoneScreenProps = {
 };
 
 type Point = { x: number; y: number };
+type Wanted = { message: string; atTop: boolean };
 type Press = {
 	x: number;
 	y: number;
@@ -189,6 +190,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	let turning: HTMLElement | null = null;
 	let bouncing: { scroller: HTMLElement; axis: Axis } | null = null;
 	let left: number | null = null;
+	let awaited: Wanted | undefined;
 	let toldPlace: ChatPlace | undefined;
 	let waiting: Waiting | null = null;
 	let lifted: SheetSlide | null = null;
@@ -1057,7 +1059,27 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		press = null;
 	}
 
+	function reveal({ message, atTop }: Wanted, behavior: ScrollBehavior): boolean {
+		const row = [...(frontElement()?.querySelectorAll<HTMLElement>('*') ?? [])].find(
+			(element) => nodeOf(element)?.props.key === message,
+		);
+
+		if (row) {
+			revealRow(row, atTop, behavior);
+		}
+
+		return row !== undefined;
+	}
+
 	function painted(key: number) {
+		requestFrame(() => {
+			if (awaited && reveal(awaited, 'instant')) {
+				awaited = undefined;
+			}
+
+			tellPlace();
+		});
+
 		if (key === front() && !moving()) {
 			focus.keepSoon();
 		}
@@ -1201,7 +1223,13 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 		if (place && !isSamePlace(place, toldPlace)) {
 			toldPlace = place;
-			void phone.happen({ kind: 'scrolled', away: place.away, past_new: place.pastNew });
+			void phone.happen({
+				kind: 'scrolled',
+				away: place.away,
+				past_new: place.pastNew,
+				top: place.top ?? null,
+				bottom: place.bottom ?? null,
+			});
 		}
 	}
 
@@ -1293,14 +1321,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				requestFrame(() => composerField()?.focus());
 			}
 
-			if (effect.kind === 'reveal' && page) {
-				const row = [...page.querySelectorAll<HTMLElement>('*')].find(
-					(element) => nodeOf(element)?.props.key === effect.message,
-				);
+			if (effect.kind === 'reveal') {
+				const wanted = { message: String(effect.message), atTop: effect.edge === 'start' };
 
-				if (row) {
-					revealRow(row, effect.edge === 'start');
-				}
+				awaited = reveal(wanted, 'smooth') ? undefined : wanted;
 			}
 		}),
 	);

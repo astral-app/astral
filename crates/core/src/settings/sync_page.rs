@@ -1,4 +1,4 @@
-use serde_json::json;
+use crate::support::question::Question;
 
 use super::model::{Page, Row};
 
@@ -537,15 +537,15 @@ pub fn general_row() -> Row {
 
 #[optimize(size)]
 fn confirm(pending: Pending, title: &str, message: &str, action: &str, destructive: bool) {
-    let spec = json!({
-        "title": title,
-        "message": message,
-        "image": "",
-        "confirm": action,
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": destructive,
-    });
-    cloud::ask(pending, &spec);
+    let question = Question {
+        title: title.into(),
+        message: message.into(),
+        confirm: action.into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        destructive,
+        ..Question::default()
+    };
+    cloud::ask(pending, &question);
 }
 
 #[optimize(size)]

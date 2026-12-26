@@ -187,11 +187,11 @@ impl Bridge for JniBridge {
             Request::CancelWebAuth { request } => {
                 self.done(|env| crate::host::web_auth::cancel(env, request))
             }
-            Request::Confirm { request, spec } => self.run(|env| {
+            Request::Confirm { request, question } => self.run(|env| {
                 crate::interface::dialogs::confirm(
                     env,
                     request,
-                    crate::interface::dialogs::ConfirmText::from_spec(spec),
+                    crate::interface::dialogs::ConfirmText::of(question),
                 )
             }),
             Request::OpenSheet { sheet, spec } => {
@@ -390,13 +390,9 @@ impl Bridge for JniBridge {
                 }
                 None => Reply::Flag(false),
             },
-            Request::PickDate { request, spec } => self.run(|env| {
-                crate::interface::dialogs::pick_date(
-                    env,
-                    request,
-                    crate::interface::dialogs::DateSpec::from_spec(spec),
-                )
-            }),
+            Request::PickDate { request, question } => {
+                self.run(|env| crate::interface::dialogs::pick_date(env, request, question.clone()))
+            }
             Request::SetMotion { rate } => Reply::Flag(crate::interface::motion::set_motion(rate)),
             Request::KeepAwake { on } => {
                 self.flag_from(|env| crate::interface::window_controls::keep_awake(env, on))

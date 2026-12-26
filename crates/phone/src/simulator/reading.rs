@@ -1,4 +1,4 @@
-use astral_mirror::NEW_LINE;
+use astral_mirror::{InView, NEW_LINE};
 use serde_json::json;
 
 use super::{FORUM, Simulator};
@@ -9,6 +9,7 @@ pub struct Reading {
     pub read_to: Option<String>,
     pub is_away: bool,
     pub is_past_new: bool,
+    pub in_view: InView,
     is_kept_unread: bool,
     asked: Option<String>,
 }
@@ -17,6 +18,17 @@ impl Reading {
     pub fn leave_unread(&mut self, read_to: String) {
         self.read_to = Some(read_to);
         self.is_kept_unread = true;
+    }
+
+    /// Goes back to the newest messages, and returns whether other rows were held.
+    pub fn show_newest(&mut self) -> bool {
+        let is_elsewhere = matches!(self.in_view, InView::Between(..));
+
+        if is_elsewhere {
+            self.in_view = InView::Newest;
+        }
+
+        is_elsewhere
     }
 }
 
@@ -27,6 +39,7 @@ impl Simulator {
         self.reading.read_to = self.last_read().filter(|_| is_unread);
         self.reading.is_kept_unread = false;
         self.reading.asked = None;
+        self.reading.in_view = InView::Newest;
         self.stale = true;
         self.acknowledge();
     }
@@ -47,15 +60,37 @@ impl Simulator {
         }
     }
 
-    pub fn scrolled(&mut self, is_away: bool, is_past_new: bool) {
-        self.stale |= self.reading.is_away != is_away || self.reading.is_past_new != is_past_new;
+    pub fn scrolled(&mut self, is_away: bool, is_past_new: bool, rows: Option<(String, String)>) {
+        let in_view = match rows {
+            Some((top, bottom)) if is_away => InView::Between(top, bottom),
+            Some(_) => InView::Newest,
+            None => InView::Unknown,
+        };
+        self.stale |= self.reading.is_away != is_away
+            || self.reading.is_past_new != is_past_new
+            || self.reading.in_view != in_view;
+        self.reading.in_view = in_view;
         self.reading.is_away = is_away;
         self.reading.is_past_new = is_past_new;
     }
 
     pub(super) fn reveal_first_new(&mut self) {
+        self.reveal(NEW_LINE);
+    }
+
+    /// Scrolls the chat to a message, after bringing its row back if the list had let go of it.
+    pub(super) fn reveal(&mut self, message: &str) {
+        let around = InView::Between(message.to_owned(), message.to_owned());
+        let is_drawn = matches!(self.reading.in_view, InView::Unknown);
+
+        if !is_drawn && self.reading.in_view != around {
+            self.reading.in_view = around;
+            self.draw();
+            self.keep_frame();
+        }
+
         self.effects
-            .push(json!({ "kind": "reveal", "message": NEW_LINE }));
+            .push(json!({ "kind": "reveal", "message": message }));
     }
 
     fn last_read(&self) -> Option<String> {

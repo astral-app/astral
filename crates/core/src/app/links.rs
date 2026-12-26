@@ -1,3 +1,4 @@
+use crate::support::question::{Detail, Question};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -366,22 +367,21 @@ fn confirm(
     message: &str,
     icon: &str,
     subtitle: &str,
-    details: &[serde_json::Value],
+    details: Vec<Detail>,
     action: &str,
     answer: impl FnOnce(bool) + Send + 'static,
 ) {
-    let spec = json!({
-        "title": title,
-        "message": message,
-        "icon": icon,
-        "subtitle": subtitle,
-        "details": details,
-        "image": "",
-        "confirm": action,
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
-    questions::ask(&spec, answer);
+    let question = Question {
+        title: title.into(),
+        message: message.into(),
+        icon: icon.into(),
+        subtitle: subtitle.into(),
+        details,
+        confirm: action.into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
+    questions::ask(&question, answer);
 }
 
 fn on_yes(accepted: impl FnOnce() + Send + 'static) -> impl FnOnce(bool) + Send + 'static {
@@ -413,16 +413,22 @@ fn prompt_repository(url: &str) {
         name.clone()
     };
 
-    let details = [
-        json!({"icon": "res://ic_mana_link", "text": tr_with("ASTRAL_LINK_REPOSITORY_SOURCE", &[("url", source.clone())])}),
-        json!({"icon": "res://ic_mana_key", "text": crate::plugins::repositories::key_label(&key)}),
+    let details = vec![
+        Detail::new(
+            "res://ic_mana_link",
+            tr_with("ASTRAL_LINK_REPOSITORY_SOURCE", &[("url", source.clone())]),
+        ),
+        Detail::new(
+            "res://ic_mana_key",
+            crate::plugins::repositories::key_label(&key),
+        ),
     ];
     confirm(
         &tr_with("ASTRAL_LINK_REPOSITORY_TITLE", &[("name", shown)]),
         tr("ASTRAL_LINK_REPOSITORY_MESSAGE"),
         "res://ic_mana_shop",
         "",
-        &details,
+        details,
         tr("ASTRAL_LINK_REPOSITORY_ADD"),
         on_yes(move || add_repository(&source, &key, &name)),
     );
@@ -457,7 +463,7 @@ fn prompt_dev_pair(url: &str) {
         ),
         "res://ic_mana_link",
         "",
-        &[],
+        Vec::new(),
         tr("ASTRAL_LINK_DEV_PAIR"),
         on_yes(move || {
             super::dev_relay::pair(pairing);
@@ -480,7 +486,7 @@ fn prompt_studio_pair(code: String) {
         &tr_with("ASTRAL_LINK_STUDIO_PAIR_MESSAGE", &[("code", code.clone())]),
         "res://ic_mana_link",
         "",
-        &[],
+        Vec::new(),
         tr("ASTRAL_LINK_DEV_PAIR"),
         on_yes(move || {
             super::dev_rtc::pair(code);
@@ -510,13 +516,16 @@ fn prompt_url(url: &str) {
                 .unwrap_or_default()
                 .to_owned();
             let mut details = vec![
-                json!({"icon": "res://ic_mana_shield", "text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", found.signer.clone())])}),
-                json!({"icon": "res://ic_mana_key", "text": key_label(&found.key)}),
+                Detail::new(
+                    "res://ic_mana_shield",
+                    tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", found.signer.clone())]),
+                ),
+                Detail::new("res://ic_mana_key", key_label(&found.key)),
             ];
             let identifier = found.package["id"].as_str().unwrap_or_default();
 
             if let Some(warning) = takeover_warning(&name, identifier, &found.key) {
-                details.push(json!({"icon": "res://ic_mana_warning", "text": warning}));
+                details.push(Detail::new("res://ic_mana_warning", warning));
                 found.package["takes_over"] = json!(true);
             }
 
@@ -526,7 +535,7 @@ fn prompt_url(url: &str) {
                 &description,
                 "res://ic_mana_puzzle_piece",
                 "",
-                &details,
+                details,
                 tr("ASTRAL_LINK_INSTALL"),
                 on_yes(move || install_url_package(&package)),
             );
@@ -580,22 +589,31 @@ fn listed_addons(addons: &[(String, String)]) -> Vec<NamedAddon> {
         .collect()
 }
 
-fn name_details(addons: &[NamedAddon]) -> Vec<serde_json::Value> {
-    let mut details: Vec<serde_json::Value> = addons
+fn name_details(addons: &[NamedAddon]) -> Vec<Detail> {
+    let mut details: Vec<Detail> = addons
         .iter()
         .take(SETUP_LISTED)
-        .map(|(_, _, name)| json!({"icon": "res://ic_mana_puzzle_piece", "text": name}))
+        .map(|(_, _, name)| Detail::new("res://ic_mana_puzzle_piece", name))
         .collect();
 
     if addons.len() > SETUP_LISTED {
-        details.push(json!({"icon": "res://ic_mana_more_horizontal", "text": tr_with("ASTRAL_SETUP_MORE", &[("count", (addons.len() - SETUP_LISTED).to_string())])}));
+        details.push(Detail::new(
+            "res://ic_mana_more_horizontal",
+            tr_with(
+                "ASTRAL_SETUP_MORE",
+                &[("count", (addons.len() - SETUP_LISTED).to_string())],
+            ),
+        ));
     }
 
     details
 }
 
-fn sent_detail() -> serde_json::Value {
-    json!({"icon": "res://ic_mana_laptop_phone", "text": tr("ASTRAL_LINK_SENT_FROM_WEBSITE")})
+fn sent_detail() -> Detail {
+    Detail::new(
+        "res://ic_mana_laptop_phone",
+        tr("ASTRAL_LINK_SENT_FROM_WEBSITE"),
+    )
 }
 
 /// Asks about the addons their owner sent here from the website. Nothing installs without a yes.
@@ -635,7 +653,7 @@ pub fn prompt_sent(sent: &[SentInstall]) {
         "",
         "res://ic_mana_shop",
         "",
-        &details,
+        details,
         tr("ASTRAL_LINK_INSTALL"),
         move |install| answer_sent(addons, install),
     );
@@ -699,7 +717,7 @@ fn prompt_setup(url: &str) {
             tr("ASTRAL_SETUP_MESSAGE"),
             "res://ic_mana_shop",
             "",
-            &details,
+            details,
             tr("ASTRAL_LINK_INSTALL"),
             on_yes(move || {
                 crate::support::executor::spawn(move || install_setup(addons, 0));
@@ -772,25 +790,27 @@ fn prompt_package(kind: String, identifier: String) {
 
 fn confirm_package(
     package: crate::settings::pages::LinkedPackage,
-    mut details: Vec<serde_json::Value>,
+    mut details: Vec<Detail>,
     answer: impl FnOnce(bool) + Send + 'static,
 ) {
     details.extend([
-        json!({"icon": "res://ic_mana_shop", "text": tr("ASTRAL_LINK_FROM_MARKETPLACE")}),
-        json!({"icon": "res://ic_mana_shield", "text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", package.signer)])}),
+        Detail::new("res://ic_mana_shop", tr("ASTRAL_LINK_FROM_MARKETPLACE")),
+        Detail::new(
+            "res://ic_mana_shield",
+            tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", package.signer)]),
+        ),
     ]);
-    let spec = json!({
-        "title": tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", package.name)]),
-        "message": package.description,
-        "icon": package.icon,
-        "subtitle": package.byline,
-        "details": details,
-        "image": "",
-        "confirm": tr("ASTRAL_LINK_INSTALL"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": false,
-    });
-    questions::ask(&spec, answer);
+    let question = Question {
+        title: tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", package.name)]),
+        message: package.description,
+        icon: package.icon,
+        subtitle: package.byline,
+        details,
+        confirm: tr("ASTRAL_LINK_INSTALL").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        ..Question::default()
+    };
+    questions::ask(&question, answer);
 }
 
 fn add_repository(url: &str, key: &str, name: &str) {

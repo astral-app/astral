@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.74.0"
-published = "0.74.0"
-sequence = 147
+version = "0.77.0"
+published = "0.77.0"
+sequence = 158
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -47,7 +47,7 @@ permissions = ["media.save", "network", "discord.messages", "discord.messages.co
 [[plugins]]
 id = "astral.sticker-preview"
 name = "Sticker Preview"
-version = "0.0.17"
+version = "0.0.18"
 min_api_version = "0.31.0"
 description = "Displays a preview of a selected sticker instead of sending it immediately."
 icon = "StickerIcon"
@@ -63,7 +63,7 @@ permissions = [
 ]
 base = "plugins/astral.sticker-preview/"
 added = 1795595354
-updated = 1798106197
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -529,7 +529,7 @@ permissions = [
 ]
 base = "plugins/astral.dictionary/"
 added = 1796473088
-updated = 1798208023
+updated = 1798292407
 
 [[plugins.authors]]
 name = "adrian"
@@ -797,14 +797,14 @@ permissions = [
 [[plugins]]
 id = "astral.gif-provider-switcher"
 name = "GIF Provider Switcher"
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.20.0"
 description = "Search GIFs from Tenor or Giphy instead of Klipy, with their suggestions, categories and /gif, and switch providers right from the GIF picker."
 icon = "ReactionIcon"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 base = "plugins/astral.gif-provider-switcher/"
 added = 1795583376
-updated = 1798208023
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -956,7 +956,7 @@ permissions = [
 ]
 base = "plugins/astral.message-logger/"
 added = 1795582586
-updated = 1798208004
+updated = 1798292407
 
 [[plugins.authors]]
 name = "adrian"
@@ -1388,7 +1388,7 @@ icon = "TextIcon"
 permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 base = "plugins/astral.text-replace/"
 added = 1795448401
-updated = 1798185026
+updated = 1798292407
 
 [[plugins.authors]]
 name = "adrian"
@@ -1875,13 +1875,13 @@ permissions = ["discord.api", "discord.messages", "events.gateway", "ui.insert"]
 [[plugins]]
 id = "astral.anonymise-filenames"
 name = "Anonymise Filenames"
-version = "0.0.7"
+version = "0.0.8"
 description = "Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension."
 icon = "FileIcon"
 permissions = ["net.discord", "ui.patch", "ui.insert"]
 base = "plugins/astral.anonymise-filenames/"
 added = 1795784920
-updated = 1798180359
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -2001,7 +2001,7 @@ icon = "KeyboardIcon"
 permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 base = "plugins/astral.custom-commands/"
 added = 1795784920
-updated = 1798185026
+updated = 1798292407
 
 [[plugins.authors]]
 name = "adrian"
@@ -2159,14 +2159,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.picker-video-previews"
 name = "Picker Video Previews"
-version = "0.0.6"
+version = "0.0.7"
 min_api_version = "0.1.7"
 description = "Plays videos when you long-press them in the media picker, instead of showing a still frame."
 icon = "VideoIcon"
 permissions = ["media.picker", "ui.insert"]
 base = "plugins/astral.picker-video-previews/"
 added = 1795620678
-updated = 1798200774
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -2246,14 +2246,14 @@ permissions = ["ui.insert", "ui.navigate", "ui.patch", "ui.toasts"]
 [[plugins]]
 id = "astral.character-counter"
 name = "Character Counter"
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.2.0"
 description = "Shows the current message length and Discord's character limit in the composer."
 icon = "TextIcon"
 permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
 base = "plugins/astral.character-counter/"
 added = 1796176113
-updated = 1798208004
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -2467,7 +2467,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.voice-message-tools"
 name = "Voice Message Tools"
-version = "0.0.13"
+version = "0.0.14"
 min_api_version = "0.30.0"
 description = "Plays voice messages faster or slower from a button in the player, and sends and shows audio files as voice messages."
 icon = "MicrophoneIcon"
@@ -2488,7 +2488,7 @@ permissions = [
 ]
 base = "plugins/astral.voice-message-tools/"
 added = 1796210861
-updated = 1798287335
+updated = 1798297653
 
 [[plugins.authors]]
 name = "adrian"
@@ -2590,7 +2590,7 @@ icon = "GifIcon"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 base = "plugins/astral.gif-collections/"
 added = 1796213705
-updated = 1798208875
+updated = 1798292407
 
 [[plugins.authors]]
 name = "adrian"

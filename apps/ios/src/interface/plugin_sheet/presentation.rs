@@ -3,14 +3,13 @@ use core::ptr::NonNull;
 use astral_core::app;
 use block2::RcBlock;
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyObject, Bool};
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, Message, class, msg_send, sel};
 use objc2_core_foundation::CGFloat;
-use objc2_foundation::{NSArray, NSDictionary};
+use objc2_foundation::NSArray;
 use serde_json::Value;
 
 use crate::phoenix::image::top_controller;
-use crate::runtime::bridging::json_value;
 
 use super::spec::{spec_flag, truthy};
 use super::{COMPACT_PLACEHOLDER_HEIGHT, PAGE_SHEET, PluginSheet, SHEETS, ns, on_main};
@@ -96,15 +95,11 @@ fn controller(sheet: u64) -> Option<Retained<PluginSheet>> {
     SHEETS.with_borrow(|sheets| sheets.get(&sheet).cloned())
 }
 
-pub fn astral_open_sheet(sheet: u64, spec: &NSDictionary) -> Bool {
-    let spec = json_value(spec);
+pub fn show(sheet: u64, spec: Value) {
     on_main(move || open(sheet, &spec));
-
-    Bool::YES
 }
 
-pub fn astral_update_sheet(sheet: u64, spec: &NSDictionary) {
-    let spec = json_value(spec);
+pub fn update(sheet: u64, spec: Value) {
     on_main(move || {
         let Some(controller) = controller(sheet) else {
             return;

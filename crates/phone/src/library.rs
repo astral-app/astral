@@ -2,23 +2,42 @@ use std::collections::BTreeMap;
 
 use astral_core::wire::capture::{CapturedScreen, decode};
 use astral_core::wire::replay::{Replay, read};
+use astral_core::wire::transcode::map_strings;
 use astral_guest::Tree;
 use astral_mirror::{Snapshot, VIEWER_NAMES, View, compose};
+
+/// Another wording of a text, by the name of the property that holds it.
+pub type Reword = fn(&str, &str) -> Option<String>;
 
 struct Source {
     screen: CapturedScreen,
     applied: usize,
     tree: Tree,
     replay: Replay,
+    reword: Option<Reword>,
 }
 
 #[derive(Default)]
 pub struct Library {
     sources: BTreeMap<String, Source>,
+    pub reword: Option<Reword>,
+}
+
+fn in_other_words(
+    bytes: &[u8],
+    names: &[Option<String>],
+    reword: Option<Reword>,
+) -> Option<Vec<u8>> {
+    let reword = reword?;
+    let mut replace = |name: &str, original: &[u8]| {
+        reword(name, std::str::from_utf8(original).ok()?).map(String::into_bytes)
+    };
+
+    map_strings(bytes, names, &mut replace)
 }
 
 impl Source {
-    fn new(mut screen: CapturedScreen) -> Source {
+    fn new(mut screen: CapturedScreen, reword: Option<Reword>) -> Source {
         for name in VIEWER_NAMES {
             if !screen
                 .properties
@@ -35,6 +54,7 @@ impl Source {
             tree: Tree::default(),
             replay: Replay::with_names(screen.properties.clone()),
             screen,
+            reword,
         }
     }
 
@@ -46,7 +66,8 @@ impl Source {
         }
 
         for bytes in &self.screen.batches[self.applied..through] {
-            self.tree.apply(bytes);
+            let reworded = in_other_words(bytes, &self.screen.properties, self.reword);
+            self.tree.apply(reworded.as_deref().unwrap_or(bytes));
 
             if let Some(batch) = read(bytes) {
                 self.replay.apply_batch(&batch);
@@ -61,7 +82,8 @@ impl Library {
     pub fn add(&mut self, name: &str, bytes: &[u8]) -> Result<usize, String> {
         let screen = decode(bytes)?;
         let batches = screen.batches.len();
-        self.sources.insert(name.to_owned(), Source::new(screen));
+        self.sources
+            .insert(name.to_owned(), Source::new(screen, self.reword));
 
         Ok(batches)
     }
@@ -90,7 +112,8 @@ impl Library {
             && let Some(replayed) = source.replay.tree()
             && let Some(batch) = compose(&replayed, &source.screen.properties, snapshot, view)
         {
-            tree.apply(&batch);
+            let reworded = in_other_words(&batch, &source.screen.properties, source.reword);
+            tree.apply(reworded.as_deref().unwrap_or(&batch));
         }
 
         Some((tree, &source.screen.properties))

@@ -152,11 +152,11 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	local user = type(event.data) == "table" and event.data.user
 	if type(user) == "table" then
 		premium_type = tonumber(user.premium_type) or 0
-		astral.ui.refresh()
+		astral.ui.refresh({ element = "composer-controls-frame" })
 	end
 	return nil
 end, { astral.DispatchType.Ready })
 
 astral.settings.on_change("colorEffects", fn()
-	astral.ui.refresh()
+	astral.ui.refresh({ element = "composer-controls-frame" })
 end)

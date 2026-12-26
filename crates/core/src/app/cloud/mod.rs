@@ -9,6 +9,7 @@ pub mod storage_merge;
 pub mod stored_data;
 pub mod theme_merge;
 
+use crate::support::question::Question;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -744,8 +745,8 @@ pub enum Pending {
     DeleteAccount,
 }
 
-pub fn ask(pending: Pending, spec: &Value) {
-    crate::app::questions::ask_to(spec, move || carry_out(pending));
+pub fn ask(pending: Pending, question: &Question) {
+    crate::app::questions::ask_to(question, move || carry_out(pending));
 }
 
 fn carry_out(pending: Pending) {

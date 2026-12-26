@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use astral_wire::out::Out;
 use astral_wire::tag::{Op, Tag};
 
+use crate::child_change::put_child_change;
 use crate::tree::{Tree, View};
 
 const FIRST_VIEW: i32 = 1;
@@ -13,7 +14,9 @@ pub struct Guest {
     shown: Tree,
     sources: HashMap<i32, i32>,
     identifier: Option<u16>,
+    key: Option<u16>,
     created: i32,
+    whole_lists: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -26,7 +29,6 @@ struct Key {
 struct Change<'a> {
     wanted: &'a Tree,
     out: Out,
-    removed: Vec<i32>,
 }
 
 fn identifier_in(tree: &Tree, id: i32, property: u16, depth: usize) -> Option<Vec<u8>> {
@@ -73,6 +75,47 @@ impl Guest {
         }
     }
 
+    /// Names the property that tells one row of a list from another, such as a message's number.
+    pub fn tell_apart_by(&mut self, key: Option<u16>) {
+        self.key = key;
+    }
+
+    /// Sends every changed list whole, where Discord would send only what changed in it.
+    pub fn send_whole_lists(&mut self, whole: bool) {
+        self.whole_lists = whole;
+    }
+
+    /// Takes the whole screen away and draws it again from nothing.
+    pub fn redraw(&mut self) -> [Option<Vec<u8>>; 2] {
+        let screen = self.shown.clone();
+        let sources = self.sources.clone();
+        let cleared = self.clear();
+        let drawn = self.show(&screen);
+
+        for source in self.sources.values_mut() {
+            if let Some(original) = sources.get(source) {
+                *source = *original;
+            }
+        }
+
+        [cleared, drawn]
+    }
+
+    fn clear(&mut self) -> Option<Vec<u8>> {
+        let root = self.shown.root()?;
+        let wanted = Tree::default();
+        let mut change = Change {
+            wanted: &wanted,
+            out: Out::batch(),
+        };
+        self.discard(&mut change, root);
+        let batch = change.out.to_vec();
+        change.out.discard();
+        self.shown = Tree::default();
+
+        Some(batch)
+    }
+
     pub fn shown(&self) -> &Tree {
         &self.shown
     }
@@ -87,7 +130,6 @@ impl Guest {
         let mut change = Change {
             wanted,
             out: Out::batch(),
-            removed: Vec::new(),
         };
         let before = change.out.length;
         let reused = self.shown.root().filter(|shown| {
@@ -110,20 +152,73 @@ impl Guest {
             }
         }
 
-        if !change.removed.is_empty() {
-            change.out.remove(&change.removed);
-        }
+        self.focus(&mut change);
+        self.animate(&mut change);
 
         if change.out.length == before {
             change.out.discard();
             return None;
         }
 
-        change.out.put_op(Op::Commit);
         let batch = change.out.to_vec();
         change.out.discard();
 
         Some(batch)
+    }
+
+    fn command(&mut self, change: &mut Change, id: i32, source: i32) {
+        let Some(command) = change.wanted.command(source) else {
+            return;
+        };
+
+        if self.shown.command(id) == Some(command) {
+            return;
+        }
+
+        change.out.put_op(Op::Command);
+        change.out.put(&id.to_le_bytes());
+        change.out.put(command);
+        self.shown.set_command(id, command.to_vec());
+    }
+
+    fn focus(&mut self, change: &mut Change) {
+        let wanted = change
+            .wanted
+            .focus()
+            .and_then(|source| self.sources.iter().find(|(_, known)| **known == source))
+            .map(|(id, _)| *id);
+
+        if self.shown.focus() == wanted {
+            return;
+        }
+
+        change.out.put_op(Op::SetFocus);
+        change.out.put8(u8::from(wanted.is_some()));
+
+        if let Some(id) = wanted {
+            change.out.put(&id.to_le_bytes());
+        }
+
+        self.shown.set_focus(wanted);
+    }
+
+    fn animate(&mut self, change: &mut Change) {
+        let words = self.shown.motion().toward(change.wanted.motion());
+
+        if words.is_empty() {
+            return;
+        }
+
+        change.out.put_op(Op::SharedValues);
+        change
+            .out
+            .put32(u32::try_from(words.len()).unwrap_or(u32::MAX));
+
+        for word in words {
+            change.out.put32(word);
+        }
+
+        self.shown.set_motion(change.wanted.motion().clone());
     }
 
     pub fn drawn(&self, id: i32) -> Option<Vec<u8>> {
@@ -181,8 +276,9 @@ impl Guest {
                     .map(|view| view.kind.clone())
                     .unwrap_or_default();
                 let identifier = self
-                    .identifier
-                    .and_then(|property| identifier_in(tree, *child, property, KEY_DEPTH));
+                    .key
+                    .and_then(|property| tree.view(*child)?.props.get(&property).cloned())
+                    .or_else(|| identifier_in(tree, *child, self.identifier?, KEY_DEPTH));
                 let ordinal = seen.entry((kind.clone(), identifier.clone())).or_default();
                 let key = Key {
                     kind,
@@ -231,21 +327,31 @@ impl Guest {
                 ..source_view
             },
         );
+        self.command(change, id, source);
 
         id
     }
 
     fn discard(&mut self, change: &mut Change, id: i32) {
+        let mut removed = Vec::new();
+        self.forget(id, &mut removed);
+
+        if !removed.is_empty() {
+            change.out.remove(&removed);
+        }
+    }
+
+    fn forget(&mut self, id: i32, removed: &mut Vec<i32>) {
         self.sources.remove(&id);
 
         let Some(view) = self.shown.remove(id) else {
             return;
         };
 
-        change.removed.push(id);
+        removed.push(id);
 
         for child in view.children {
-            self.discard(change, child);
+            self.forget(child, removed);
         }
     }
 
@@ -297,10 +403,6 @@ impl Guest {
             })
             .collect();
 
-        if children != before.children {
-            change.out.put_children(id, &children);
-        }
-
         for gone in before
             .children
             .iter()
@@ -309,9 +411,21 @@ impl Guest {
             self.discard(change, *gone);
         }
 
+        if children != before.children {
+            put_child_change(
+                &mut change.out,
+                id,
+                &before.children,
+                &children,
+                self.whole_lists,
+            );
+        }
+
         if let Some(view) = self.shown.view_mut(id) {
             view.props = after.props;
             view.children = children;
         }
+
+        self.command(change, id, source);
     }
 }

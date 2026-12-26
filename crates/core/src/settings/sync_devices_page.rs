@@ -1,4 +1,4 @@
-use serde_json::json;
+use crate::support::question::Question;
 
 use super::model::{Page, Row};
 use super::pages::{ROW_DANGER, ROW_INFO, ROW_LINK, local_time, mana_asset, page, row, section};
@@ -101,15 +101,15 @@ pub fn model() -> Page {
 
 #[optimize(size)]
 fn ask_to_sign_out_others() {
-    let spec = json!({
-        "title": tr("ASTRAL_CLOUD_DEVICES_SIGN_OUT_OTHERS"),
-        "message": tr("ASTRAL_CLOUD_DEVICES_SIGN_OUT_OTHERS_CONFIRM"),
-        "image": "",
-        "confirm": tr("ASTRAL_CLOUD_SIGN_OUT"),
-        "cancel": tr("ASTRAL_LINK_CANCEL"),
-        "destructive": true,
-    });
-    cloud::ask(Pending::SignOutOthers, &spec);
+    let question = Question {
+        title: tr("ASTRAL_CLOUD_DEVICES_SIGN_OUT_OTHERS").into(),
+        message: tr("ASTRAL_CLOUD_DEVICES_SIGN_OUT_OTHERS_CONFIRM").into(),
+        confirm: tr("ASTRAL_CLOUD_SIGN_OUT").into(),
+        cancel: tr("ASTRAL_LINK_CANCEL").into(),
+        destructive: true,
+        ..Question::default()
+    };
+    cloud::ask(Pending::SignOutOthers, &question);
 }
 
 #[optimize(size)]

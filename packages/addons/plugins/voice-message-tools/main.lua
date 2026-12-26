@@ -73,7 +73,7 @@ local fn step(channel_id)
 		astral.settings.set("speed", next)
 	end
 	apply(channel_id)
-	astral.ui.refresh()
+	astral.ui.refresh({ element = { "Play", "Pause" } })
 end
 
 local fn label(speed)
@@ -369,5 +369,5 @@ end)
 
 astral.settings.on_change("speed", fn()
 	applied = nil
-	astral.ui.refresh()
+	astral.ui.refresh({ element = { "Play", "Pause" } })
 end)

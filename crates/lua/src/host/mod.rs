@@ -276,9 +276,21 @@ fn lock_within(patience: std::time::Duration) -> Option<LuaGuard> {
     guard
 }
 
+static PRETENDS_BUSY: AtomicBool = AtomicBool::new(false);
+
+/// Has draw hooks find the lock taken, as they do on a phone whose addons are busy. The studio's phone has one thread,
+/// so it never happens there by itself.
+pub fn pretend_busy(is_busy: bool) {
+    PRETENDS_BUSY.store(is_busy, Ordering::Relaxed);
+}
+
 #[track_caller]
 pub fn try_lock() -> Option<Held> {
     if DEPTH.get() == 0 {
+        if PRETENDS_BUSY.load(Ordering::Relaxed) {
+            return None;
+        }
+
         let guard = lock_within(LOCK_PATIENCE)?;
         HELD.with(|held| *held.borrow_mut() = Some(guard));
         HOLD.set(Some(Hold::now()));

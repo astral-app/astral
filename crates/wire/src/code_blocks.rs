@@ -463,7 +463,13 @@ pub unsafe fn astral_wire_refresh_code_blocks(buffer: *mut AstralWireBuffer) -> 
             .map(|(node, _)| *node)
             .collect();
         nodes.into_iter().fold(false, |sent, node| {
-            render(&mut out, state, node, false) | sent
+            let changed = render(&mut out, state, node, false);
+            let part = super::refresh_scope::Part {
+                message: state.blocks.get(&node).map_or(0, |block| block.message),
+                ..Default::default()
+            };
+            super::refresh_scope::asked(scope.as_deref(), part, changed);
+            changed | sent
         })
     });
 

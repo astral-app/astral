@@ -25,6 +25,7 @@ jobs:
     permissions:
       actions: write
       contents: write
+      packages: read
     outputs:
       signed: ${{ steps.sign.outputs.signed }}
     steps:
@@ -100,6 +101,7 @@ jobs:
       actions: read
       contents: read
       id-token: write
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

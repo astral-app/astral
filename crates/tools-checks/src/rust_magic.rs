@@ -84,7 +84,9 @@ pub fn findings(source: &str) -> Vec<Finding> {
 }
 
 pub fn check(files: &[String]) -> Result<(), String> {
-    let files = files.iter().filter(|file| !file.contains("/tests/"));
+    let files = files
+        .iter()
+        .filter(|file| !file.contains("/tests/") && !file.ends_with("tests.rs"));
 
     problems::check_files("rust magic numbers", files, |source| {
         findings(source)

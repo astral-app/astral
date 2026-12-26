@@ -23,6 +23,7 @@ import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
 import { arranging, inspecting, pickingColours } from './inspecting';
 import { packFamily } from './label-runs';
+import { rowsMovedBy } from './keep-rows';
 import { createPageGlide } from './page-glide';
 import { pagesOf, restingPage } from './page-snap';
 import { afterPause } from './phone-window';
@@ -43,6 +44,7 @@ type GpuScreenProps = {
 type Drawn = {
 	scene: string | undefined;
 	tree: PhoenixNode;
+	frames: PhoenixFrames;
 	drawing: Drawing;
 	width: number;
 	height: number;
@@ -149,9 +151,10 @@ export function GpuScreen(props: GpuScreenProps) {
 						setEditing(new Set<string>());
 					} else {
 						turnPages(drawn()?.drawing.scrollers ?? [], drawing.scrollers);
+						keepRows({ tree, frames }, drawing.scrollers);
 					}
 
-					setDrawn({ scene, tree, drawing, ...extentOf(screen) });
+					setDrawn({ scene, tree, frames, drawing, ...extentOf(screen) });
 					flush();
 				})
 				.catch(() => setFailed(true));
@@ -220,6 +223,21 @@ export function GpuScreen(props: GpuScreenProps) {
 			} else {
 				moved.set(path, [element.scrollLeft, element.scrollTop]);
 				pager.turn(element, offset[0]);
+			}
+		}
+	}
+
+	function keepRows(after: Pick<Drawn, 'tree' | 'frames'>, scrollers: DrawScroller[]) {
+		const before = drawn();
+
+		for (const { path } of scrollers) {
+			const offset = moved.get(path);
+
+			if (before && offset) {
+				moved.set(path, [
+					offset[0],
+					offset[1] + rowsMovedBy(before, after, path, offset[1]),
+				]);
 			}
 		}
 	}

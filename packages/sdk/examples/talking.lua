@@ -1,0 +1,10 @@
+local listening = astral.bus.on("weather", fn(payload, sender)
+	astral.log($"{sender} says it is {payload.sky}")
+end)
+astral.bus.emit("weather", { sky = "clear" })
+astral.time.after(200, || -> astral.bus.off(listening))
+
+astral.data.share("cities", { "Berlin", "Lima", "Oslo" })
+local cities = astral.data.copy(astral.data.get("cities"))
+table.sort(cities, |left, right| -> left > right)
+assert(cities[1] == "Oslo")

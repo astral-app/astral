@@ -6,10 +6,14 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 #[cfg(not(target_os = "wasi"))]
 use std::sync::Once;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+use astral_base::base64::{decode_base64, encode_base64};
 
 use super::api::Outcome;
 use super::lock;
+use super::shared_data::SharedTable;
 use crate::api::{self as lua, Mode};
 use crate::handle::Lua;
 use crate::sandbox::Sandbox;
@@ -27,12 +31,72 @@ const BUDGET_SLICES: c_int = 1_000;
 const SLICE_INSTRUCTIONS: c_int = 1_000_000;
 const TOP_LEVEL: i32 = 0;
 const ENVIRONMENT: &str = "_ENV";
+const SHARED_GLOBAL: &str = "astral";
 
 struct Job {
     request: u64,
     owner: String,
     function: Vec<u8>,
     arguments: Value,
+}
+
+/// A job another engine runs, with the shared tables it can read.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Order {
+    pub request: u64,
+    pub owner: String,
+    pub function: String,
+    pub arguments: Value,
+    pub shared: Vec<SharedTable>,
+}
+
+/// Hands jobs to an engine elsewhere instead of running them here.
+pub type Carrier = fn(Order);
+
+static CARRIER: Mutex<Option<Carrier>> = Mutex::new(None);
+
+/// Sends later jobs to `carrier`, or runs them here again, and returns who had them before.
+pub fn carry_with(carrier: Option<Carrier>) -> Option<Carrier> {
+    std::mem::replace(
+        &mut *CARRIER.lock().unwrap_or_else(PoisonError::into_inner),
+        carrier,
+    )
+}
+
+fn order(job: Job) -> Order {
+    let shared = if reads_shared_tables(&job.function) {
+        super::shared_data::tables()
+    } else {
+        Vec::new()
+    };
+
+    Order {
+        request: job.request,
+        owner: job.owner,
+        function: encode_base64(&job.function),
+        arguments: job.arguments,
+        shared,
+    }
+}
+
+/// Whether a function names the one global through which a job reaches shared tables.
+fn reads_shared_tables(function: &[u8]) -> bool {
+    function
+        .windows(SHARED_GLOBAL.len())
+        .any(|bytes| bytes == SHARED_GLOBAL.as_bytes())
+}
+
+/// Runs a job another engine ordered.
+pub fn fulfil(order: &Order) -> Result<Value, String> {
+    let function = decode_base64(&order.function).ok_or("the job's function is damaged")?;
+    super::shared_data::replace(&order.shared);
+
+    run_job(&order.owner, &function, &order.arguments)
+}
+
+/// Hands a finished order's result to the addon that waits for it.
+pub fn fulfilled(request: u64, owner: &str, result: Result<Value, String>) {
+    finish(request, owner, result);
 }
 
 /// Jobs by the addon that asked for them, which take turns.
@@ -178,7 +242,7 @@ fn complete(job: &Job) {
 }
 
 #[cfg(not(target_os = "wasi"))]
-fn submit(job: Job) {
+fn run_here(job: Job) {
     POOL.call_once(start_pool);
     let owner = job.owner.clone();
     turns().push(&owner, job);
@@ -186,8 +250,17 @@ fn submit(job: Job) {
 }
 
 #[cfg(target_os = "wasi")]
-fn submit(job: Job) {
+fn run_here(job: Job) {
     crate::support::executor::spawn(move || complete(&job));
+}
+
+fn submit(job: Job) {
+    let carrier = *CARRIER.lock().unwrap_or_else(PoisonError::into_inner);
+
+    match carrier {
+        Some(carry) => carry(order(job)),
+        None => run_here(job),
+    }
 }
 
 fn pending() -> MutexGuard<'static, BTreeMap<String, usize>> {
@@ -288,6 +361,8 @@ fn run_in(sandbox: &mut Sandbox, function: &[u8], arguments: &Value) -> Result<V
 pub fn run_job(owner: &str, function: &[u8], arguments: &Value) -> Result<Value, String> {
     let mut sandbox = Sandbox::new(MEMORY, BUDGET_SLICES, SLICE_INSTRUCTIONS);
     install_shared_data(&mut sandbox, owner);
+    crate::origins::ignore(sandbox.lua());
+    crate::branches::ignore(sandbox.lua());
 
     run_in(&mut sandbox, function, arguments)
 }
@@ -302,7 +377,7 @@ fn install_shared_data(sandbox: &mut Sandbox, owner: &str) {
     lua.push_closure(super::shared_data::copy, 0);
     lua.set_field(-2, "copy");
     lua.set_field(-2, "data");
-    lua.set_global("astral");
+    lua.set_global(SHARED_GLOBAL);
 }
 
 fn finish(request: u64, owner: &str, result: Result<Value, String>) {

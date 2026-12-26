@@ -1,0 +1,12 @@
+astral.files.write("notes.txt", "hello")
+local info = astral.files.info("notes.txt")
+assert(info and info.size == 5)
+local usage = astral.files.usage()
+astral.log($"{usage.used} of {usage.quota} bytes used")
+
+astral.settings.button("pick", "Pick a file within ten seconds", fn()
+	local request = astral.files.pick({ "txt" }, fn(file)
+		astral.log(file and "picked a file" or "picked nothing")
+	end)
+	astral.time.after(10_000, || -> astral.files.cancel(request))
+end)

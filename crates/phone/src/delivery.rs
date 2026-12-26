@@ -6,13 +6,14 @@ use serde_json::Value;
 use crate::{Frame, Tick};
 
 const PICTURE_SCHEME: &str = "phone:";
-const PERFORMED: [&str; 6] = [
+const PERFORMED: [&str; 7] = [
     "http",
     "cancelHttp",
     "load",
     "socket",
     "socketSend",
     "socketClose",
+    "job",
 ];
 
 #[derive(Clone, Debug, Default, Serialize)]

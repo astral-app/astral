@@ -117,6 +117,11 @@ fn remember(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+/// What every mark answers with: the value it was put around.
+pub(crate) fn last_argument(_lua: &mut Lua) -> Outcome {
+    Ok(1)
+}
+
 fn follow(lua: &mut Lua) -> Outcome {
     lua.set_top(2);
 
@@ -129,6 +134,12 @@ fn follow(lua: &mut Lua) -> Outcome {
     }
 
     Ok(0)
+}
+
+/// Lets marked source run in this state without remembering anything.
+pub fn ignore(lua: &mut Lua) {
+    lua.push_function(last_argument);
+    lua.set_global(MARK_GLOBAL);
 }
 
 /// Lets marked source run in this state, and the prelude carry a table's origin over to its copy.

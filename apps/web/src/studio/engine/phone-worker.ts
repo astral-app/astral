@@ -13,11 +13,13 @@ import {
 	relayAs,
 	type HttpOptions,
 } from './phone-http';
-import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
+import { readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
+import type { JobOrder } from './job-worker';
+import { performJob } from './phone-jobs';
 import { cutSockets, performSocket } from './phone-sockets';
 import { PanicNote } from './reliable';
 import { createPluto, type Pluto, type Resume, type ToolName } from './pluto';
-import type * as delivery from './rust/phone-delivery.gen';
+import type { Shown, Turn } from './rust/phone-page-loop.gen';
 import type { Frame } from './rust/phone-simulator.gen';
 import type { Style } from './rust/studio-phone.gen';
 import type { Tools } from './rust/tools.gen';
@@ -83,7 +85,7 @@ export type PhoneMessage =
 	| { event: 'line'; line: string }
 	| { event: 'stopped'; reason: string };
 
-type Delivery = Omit<delivery.Delivery, 'requests' | 'effects'> & {
+type Delivered = Omit<Turn, 'requests' | 'effects'> & {
 	requests: PhoneEffect[];
 	effects: PhoneEffect[];
 };
@@ -91,9 +93,6 @@ type Delivery = Omit<delivery.Delivery, 'requests' | 'effects'> & {
 const SETTINGS = '[astral]\ndeveloper-mode = true\n';
 const ROOT = 'phone';
 const FIRST_SCREEN = 'flow';
-const MOVING_MS = 8;
-const LONGEST_SLEEP_MS = 60_000;
-const SAVE_AFTER_MS = 750;
 
 const files = new Directory(new Map());
 const encoder = new TextEncoder();
@@ -103,10 +102,7 @@ const running = new Map<number, AbortController>();
 const fetched = new Map<string, Promise<void>>();
 let engine: Pluto | undefined;
 let alarm: ReturnType<typeof setTimeout> | undefined;
-let kept: PhoneFrame[] = [];
-let unread: PhoneFrame[] = [];
 let mailbox: FrameMailbox | undefined;
-let drawing = false;
 let panic = new PanicNote();
 let diskKey: string | undefined;
 let disk: PhoneDisk = new Map();
@@ -180,28 +176,28 @@ function read(path: string): Uint8Array | undefined {
 	return held instanceof File ? held.data : undefined;
 }
 
-function keptFiles(from: Directory, prefix = ''): [string, Uint8Array][] {
+function filesIn(from: Directory, prefix = ''): [string, Uint8Array][] {
 	return [...from.contents].flatMap(([name, entry]): [string, Uint8Array][] => {
 		const path = `${prefix}${name}`;
 
 		if (entry instanceof Directory) {
-			return keptFiles(entry, `${path}/`);
+			return filesIn(entry, `${path}/`);
 		}
 
-		return entry instanceof File && isKept(path) ? [[path, entry.data]] : [];
+		return entry instanceof File ? [[path, entry.data]] : [];
 	});
 }
 
 async function save() {
 	clearTimeout(saving);
-	saving = undefined;
 
 	if (!diskKey || !engine) {
 		return;
 	}
 
+	const held = new Map(filesIn(folder(files, ROOT)));
 	const next: PhoneDisk = new Map(
-		keptFiles(folder(files, ROOT)).map(([path, data]) => [path, data.slice()]),
+		run('phone_saving', [...held.keys()]).map((path) => [path, held.get(path)!.slice()]),
 	);
 
 	if (sameDisk(disk, next)) {
@@ -243,62 +239,18 @@ function sendPictures(): boolean {
 	return fresh.length > 0;
 }
 
-function collapse(into: PhoneFrame[], frames: PhoneFrame[]) {
-	for (const frame of frames) {
-		if (into.at(-1)?.page === frame.page) {
-			into.pop();
-		}
-
-		into.push(frame);
+function present(showing: Shown | null) {
+	if (showing?.way === 'message') {
+		post({ event: 'frames', frames: showing.frames });
+	} else if (showing && mailbox && !postFrames(mailbox, showing.frames)) {
+		present(run('phone_did_not_fit', null));
 	}
-}
-
-function keep(frames: PhoneFrame[]) {
-	collapse(kept, frames);
-}
-
-function showShared(shared: FrameMailbox): boolean {
-	if (sendPictures()) {
-		return false;
-	}
-
-	if (wasTaken(shared)) {
-		unread = [];
-	}
-
-	const pending = [...unread];
-
-	collapse(pending, kept);
-
-	if (!postFrames(shared, pending)) {
-		return false;
-	}
-
-	unread = pending;
-	kept = [];
-
-	return true;
 }
 
 function show() {
-	if (kept.length === 0) {
-		return;
-	}
+	const fresh_pictures = sendPictures();
 
-	if (mailbox && showShared(mailbox)) {
-		return;
-	}
-
-	if (drawing) {
-		return;
-	}
-
-	const frames = kept;
-
-	kept = [];
-	drawing = true;
-	sendPictures();
-	post({ event: 'frames', frames });
+	present(run('phone_show', { fresh_pictures, taken: mailbox ? wasTaken(mailbox) : null }));
 }
 
 function request(effect: PhoneEffect) {
@@ -351,6 +303,18 @@ function fetchScreen(name: string): Promise<void> {
 }
 
 let isolated = false;
+let compiled: WebAssembly.Module | undefined;
+
+function runJob(effect: PhoneEffect) {
+	if (!compiled) {
+		return;
+	}
+
+	performJob(compiled, effect as unknown as JobOrder, (reply) => {
+		run('phone_complete', { kind: 'job', ...reply });
+		tick();
+	});
+}
 
 function connect(network: NetworkName) {
 	const reach = isolated ? 'offline' : network;
@@ -385,6 +349,9 @@ function performRequest(effect: PhoneEffect) {
 		case 'socketClose':
 			performSocket(effect, isOffline(), socketHappened);
 			break;
+		case 'job':
+			runJob(effect);
+			break;
 		case 'load':
 			fetchScreen(String(effect.name))
 				.then(tick)
@@ -395,22 +362,30 @@ function performRequest(effect: PhoneEffect) {
 
 function tick() {
 	clearTimeout(alarm);
-	saving ??= setTimeout(() => void save(), SAVE_AFTER_MS);
 
 	try {
-		const { frames, requests, effects, pictures, next } = run('phone_tick', now()) as Delivery;
+		const { requests, effects, pictures, shows, wake_ms, save_ms } = run(
+			'phone_turn',
+			now(),
+		) as Delivered;
 
 		requests.forEach(performRequest);
 		pictures.forEach((path) => wanted.add(path));
-		keep(frames);
-		show();
+
+		if (shows) {
+			show();
+		}
 
 		if (effects.length > 0) {
 			post({ event: 'effects', effects });
 		}
 
-		if (next !== null) {
-			alarm = setTimeout(tick, Math.min(LONGEST_SLEEP_MS, Math.max(MOVING_MS, next)));
+		if (save_ms !== null) {
+			saving = setTimeout(() => void save(), save_ms);
+		}
+
+		if (wake_ms !== null) {
+			alarm = setTimeout(tick, wake_ms);
 		}
 	} catch (error) {
 		post({ event: 'stopped', reason: panic.reason(error as Error) });
@@ -507,11 +482,12 @@ function takeSnapshot(booted: JsonValue) {
 }
 
 async function boot(asked: PhoneBoot) {
-	const { engine: compiled, files: given, setup, style, opened, disk: key } = asked;
+	const { files: given, setup, style, opened, disk: key } = asked;
 	const { session, har, chaos, mailbox: shared } = asked;
 	const started = performance.now();
 
 	mailbox = shared;
+	compiled = asked.engine.module;
 	signIn(session);
 	const network = asked.network ?? 'online';
 
@@ -527,7 +503,7 @@ async function boot(asked: PhoneBoot) {
 		diskKey = undefined;
 	}
 
-	const { module, identity } = compiled;
+	const { module, identity } = asked.engine;
 	const lookup = await bootKey(identity, asked);
 
 	decideWith({ tool: (name, input) => phone().tool(name, input) });
@@ -570,6 +546,7 @@ async function boot(asked: PhoneBoot) {
 		now_ms: now(),
 		...setup,
 		network,
+		jobs_elsewhere: true,
 	});
 
 	engine.loadScreen<JsonValue>(FIRST_SCREEN, await flow);
@@ -637,7 +614,7 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 
 self.addEventListener('message', ({ data }: MessageEvent<PhoneRequest>) => {
 	if (data.kind === 'drawn') {
-		drawing = false;
+		run('phone_drawn', null);
 		show();
 
 		return;

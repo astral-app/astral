@@ -1,6 +1,9 @@
 import wasm from '../../../../../target/studio/projects.wasm?url&inline';
 
 import type { CloudState, OpenAddon, Project, SavedAddon, Worn } from './projects';
+import type { JsonObject } from '~/json';
+import type { Answering, Choice, Chosen, Conditions, Starting } from '~/studio/phone-conditions';
+
 import type { StoredChange, StoredVersions } from './stored-change';
 
 type Exports = {
@@ -47,6 +50,9 @@ type Rules = {
 		asked: { saved?: string; change: StoredChange; now_ms: number };
 		answer: string | null;
 	};
+	phone_choose: { asked: { conditions: Conditions; choice: Choice }; answer: Chosen };
+	phone_start: { asked: { conditions: Conditions }; answer: Starting };
+	phone_answer: { asked: Answering; answer: JsonObject | null };
 };
 
 const encoder = new TextEncoder();
@@ -62,7 +68,7 @@ function rules(): Exports {
 }
 
 /**
- * Asks the rules of the studio's projects, which the account's service shares: `crates/studio-projects`.
+ * Asks the rules of the studio's projects, which the account's service shares, and of its simulated phone: `crates/studio-projects`.
  * @param ask The question's name.
  * @param question What it is about.
  * @returns The answer.
@@ -83,7 +89,7 @@ export function askRules<Ask extends keyof Rules>(
 	) as { value: Rules[Ask]['answer']; error?: string };
 
 	if (error !== undefined) {
-		throw new Error(`Failed to ${ask} the projects: ${error}`);
+		throw new Error(`Failed to ask the studio's rules to ${ask}: ${error}`);
 	}
 
 	return value;

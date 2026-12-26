@@ -239,7 +239,7 @@ local fn showing_gifs(id)
 		for index, child in ipairs(parent.children) do
 			local sibling = child == node.id and parent.children[index + 1] and astral.ui.node(parent.children[index + 1])
 			local first = sibling and sibling.children[1] and astral.ui.node(sibling.children[1])
-			if first and first.label == "Categories" then
+			if first and first.type == "list" then
 				return true
 			end
 		end
@@ -280,7 +280,7 @@ end, fn()
 	local provider = next_provider(astral.settings.get("provider", "tenor"))
 	astral.settings.set("provider", provider)
 	astral.ui.tooltip(t(PROVIDER_NAMES[provider]))
-	astral.ui.refresh()
+	astral.ui.refresh({ element = "expression.search" })
 end)
 
 astral.net.intercept({
@@ -305,7 +305,7 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/gifs/trending$",
 	request = fn(request)
-		astral.ui.refresh()
+		astral.ui.refresh({ element = "expression.search" })
 		return answer(request, "categories")
 	end,
 })

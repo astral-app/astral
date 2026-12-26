@@ -1,6 +1,7 @@
 pub mod addon_manifests;
 pub mod api_breaks;
 pub mod api_diff;
+pub mod api_examples;
 pub mod api_floor;
 pub mod build_budget;
 pub mod changes;

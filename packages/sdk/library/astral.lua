@@ -1611,7 +1611,8 @@ function astral.ui.can_send_staged() end
 function astral.ui.composer_replying() end
 ---Runs every decoration, patch, insert and text transform again on what is on screen.
 ---With a target only the parts of the screen that belong to that message, user or channel are asked again, which keeps an update about one person cheap (API 0.20.0; older versions refresh everything). A part that names nobody is asked too.
----@param target? { message?: astral.MessageId, user?: astral.UserId, channel?: astral.ChannelId }
+---`element` asks only what is attached to elements whose identifier starts with that text, such as `{ element = "composer" }`, or with one of several texts (API 0.32.0; older versions refresh everything).
+---@param target? { message?: astral.MessageId, user?: astral.UserId, channel?: astral.ChannelId, element?: string|string[] }
 function astral.ui.refresh(target) end
 ---Types text into the chat input at the cursor, or replaces all of it. The text may be up to 10,000 characters long, counted as Discord does; before API 0.25.0 it was 4,000 bytes.
 ---@param text string

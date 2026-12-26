@@ -135,7 +135,16 @@ fn add_screens(simulator: &mut Simulator) {
 
 #[test]
 fn many_screens_do_not_hold_up_a_good_guess() {
-    let (mut simulator, root) = hunted("magic_word");
+    finds_soon("magic_word");
+}
+
+#[test]
+fn many_screens_do_not_hold_up_a_plain_event() {
+    finds_soon("being_mentioned");
+}
+
+fn finds_soon(name: &str) {
+    let (mut simulator, root) = hunted(name);
     add_screens(&mut simulator);
     let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
     let begun = Instant::now();
@@ -230,6 +239,8 @@ hunts! {
     unicode_emoji 3,
     unseen_message 6,
     endless_loop 5,
+    failing_start 1,
+    being_mentioned 3,
 }
 
 fn event(kind: &str, data: &Value) -> Deed {

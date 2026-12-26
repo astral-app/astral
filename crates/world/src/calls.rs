@@ -116,6 +116,16 @@ impl World {
         }
     }
 
+    /// Tells about a direct message's call again, which Discord does when the gateway is asked for it.
+    pub fn ask_call(&mut self, channel: &str) {
+        if self.is_direct_place(channel)
+            && let Some(call) = self.calls.get(channel)
+        {
+            let event = self.told(channel, call);
+            self.emit("CALL_CREATE", event);
+        }
+    }
+
     pub(crate) fn picked_up(&mut self, channel: &str, user: &str) {
         let Some(message) = self.calls.get(channel).map(|call| call.message.clone()) else {
             return;

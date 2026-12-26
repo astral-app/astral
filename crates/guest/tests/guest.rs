@@ -1,6 +1,9 @@
-use astral_guest::{EventNames, Guest, Names, Payload, Tree};
+use astral_guest::{EventNames, Guest, Motion, Names, Payload, Tree, child_edits};
 use astral_wire::capture::{CapturedScreen, decode};
+use astral_wire::cursor::Cursor;
 use astral_wire::events::{event_text, event_value};
+use astral_wire::format::{Span, scan};
+use astral_wire::tag::Op;
 use serde_json::Value;
 
 const SCREENS: [&str; 6] = ["flow", "session", "pages", "tour", "voice", "emoji"];
@@ -61,6 +64,7 @@ fn batches_rebuild_every_captured_screen() {
             }
 
             assert_same(&host, host.root().expect("a root"), &wanted, root);
+            assert_eq!(host.motion(), wanted.motion());
             assert_eq!(host.len(), guest.shown().len());
         }
     }
@@ -135,4 +139,135 @@ fn events_carry_readable_payloads() {
     assert_eq!(event_text(&typed[8..]).as_deref(), Some("hé"));
     assert_eq!(event_value(&slid[8..]), Some(0.25));
     assert!(events.encode("no such event", 7, &Payload::Empty).is_none());
+}
+
+const EVERY_SCREEN: [&str; 18] = [
+    "android", "emoji", "extras", "extras2", "extras3", "extras4", "extras6", "flow", "menus",
+    "more", "pages", "picks", "rooms", "session", "sheets", "social", "tour", "voice",
+];
+
+#[test]
+fn child_lists_change_with_the_operation_discord_chose() {
+    let (mut alike, mut other) = (0, 0);
+
+    for name in EVERY_SCREEN {
+        let mut tree = Tree::default();
+
+        for batch in &captured(name).batches {
+            let before = tree.clone();
+            let mut spans = vec![Span::default(); batch.len()];
+            let used = scan(batch, &mut spans).expect("a readable batch");
+            tree.apply(batch);
+
+            for span in &spans[..used] {
+                let is_edit = span.op == Op::EditChildren as u8;
+
+                if !is_edit && span.op != Op::SetChildren as u8 {
+                    continue;
+                }
+
+                let (Some(old), Some(new)) = (before.view(span.id), tree.view(span.id)) else {
+                    continue;
+                };
+
+                if child_edits(&old.children, &new.children).is_some() == is_edit {
+                    alike += 1;
+                } else {
+                    other += 1;
+                }
+            }
+        }
+    }
+
+    assert!(alike > 1800, "{alike}");
+    assert!(other <= 2, "{other} of {alike}");
+}
+
+#[test]
+fn edits_lead_from_any_list_to_any_other() {
+    let mut seed = 7_u64;
+    let mut below = |limit: usize| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (seed >> 33) as usize % limit
+    };
+
+    for _ in 0..500 {
+        let before: Vec<i32> = (0..40).filter(|_| below(4) > 0).collect();
+        let mut after: Vec<i32> = before.iter().copied().filter(|_| below(5) > 0).collect();
+
+        for added in 100..100 + below(4) as i32 {
+            after.insert(below(after.len() + 1), added);
+        }
+
+        let Some(edits) = child_edits(&before, &after) else {
+            continue;
+        };
+        let mut rest = before.iter().copied();
+        let mut built = Vec::new();
+
+        for edit in edits {
+            built.extend(rest.by_ref().take(edit.keep));
+            rest.by_ref().take(edit.drop).for_each(drop);
+            built.extend(edit.added);
+        }
+
+        built.extend(rest);
+        assert_eq!(built, after);
+    }
+}
+
+#[test]
+fn every_recorded_animation_is_understood() {
+    let (mut followed, mut unknown) = (0, Vec::new());
+
+    for name in EVERY_SCREEN {
+        let mut motion = Motion::default();
+
+        for batch in &captured(name).batches {
+            let mut spans = vec![Span::default(); batch.len()];
+            let used = scan(batch, &mut spans).expect("a readable batch");
+
+            for span in spans[..used]
+                .iter()
+                .filter(|span| span.op == Op::SharedValues as u8)
+            {
+                let mut cursor = Cursor::new(batch, span.start + 1);
+                let words: Vec<u32> = (0..cursor.read32()).map(|_| cursor.read32()).collect();
+
+                match motion.follow(&words) {
+                    Ok(()) => followed += 1,
+                    Err(rest) => unknown.push((name, rest[..rest.len().min(24)].to_vec())),
+                }
+            }
+        }
+    }
+
+    assert!(
+        unknown.is_empty(),
+        "{followed} followed, unlike {unknown:?}"
+    );
+    assert!(followed > 1000, "{followed}");
+}
+
+#[test]
+fn a_list_is_told_where_to_start_once() {
+    let screen = captured("session");
+    let mut guest = Guest::new(identifier(&screen));
+    let mut wanted = Tree::default();
+    let mut told = 0;
+
+    for batch in &screen.batches {
+        wanted.apply(batch);
+
+        for update in guest.show(&wanted).into_iter().chain(guest.show(&wanted)) {
+            let mut spans = vec![Span::default(); update.len()];
+            let used = scan(&update, &mut spans).expect("a readable batch");
+            told += spans[..used]
+                .iter()
+                .filter(|span| span.op == Op::Command as u8)
+                .count();
+        }
+    }
+
+    assert!(told > 0);
 }

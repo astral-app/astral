@@ -1,5 +1,5 @@
 name: Get the astral CLI
-description: Puts the astral CLI in $RUNNER_TEMP/astral-cli and on the PATH, taking a build of the same sources from the cache, or the one CI built for this commit, waiting for CI's build job when it is still running, and builds it only when CI has none. A pull request takes the one its own CI run built, which no job that signs or publishes can see.
+description: Puts the astral CLI in $RUNNER_TEMP/astral-cli and on the PATH, taking a build of the same sources from the cache, or the one CI built for this commit, waiting for CI's build job when it is still running, and builds it only when CI has none, in the CI image so every runner can use it and in one job at a time. A pull request takes the one its own CI run built, which no job that signs or publishes can see.
 
 inputs:
   token:
@@ -137,28 +137,127 @@ runs:
         chmod +x "$RUNNER_TEMP/astral-cli/astral"
         echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
-    - name: Build the astral CLI
-      id: build
+    - name: Claim the build, so only one job compiles this CLI
+      id: missing
       if: steps.local.outputs.found != 'true' && steps.cached.outputs.cache-matched-key == '' && steps.stored.outputs.cache-hit != 'true' && steps.download.outputs.found != 'true'
       shell: bash
       env:
-        IMAGE_GLIBC: GLIBC_2.39
+        CLAIM: ${{ github.run_id }} ${{ github.job }} ${{ runner.name }}
+      run: |
+        mkdir -p .astral-cli-claim
+        echo "$CLAIM" > .astral-cli-claim/holder
+        echo "claim=$CLAIM" >> "$GITHUB_OUTPUT"
+
+    - name: Store the claim unless another job has one
+      if: steps.missing.outputs.claim != ''
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli-claim
+        key: astral-cli-claim-${{ steps.key.outputs.key }}
+
+    - name: Read whose claim counts
+      if: steps.missing.outputs.claim != ''
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli-claim
+        key: astral-cli-claim-${{ steps.key.outputs.key }}
+
+    - name: Wait while another job builds it
+      id: shared
+      if: steps.missing.outputs.claim != ''
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        KEY: ${{ steps.key.outputs.key }}
+        CLAIM: ${{ steps.missing.outputs.claim }}
+      run: |
+        holder=$(cat .astral-cli-claim/holder 2>/dev/null) || holder=$CLAIM
+        rm -rf .astral-cli-claim
+        if [ "$holder" = "$CLAIM" ]; then
+          echo "This job builds the astral CLI"
+          exit 0
+        fi
+        api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+        fetch() { curl --fail --silent --show-error --location --max-time 30 --header "Authorization: Bearer $TOKEN" "$@"; }
+        run=${holder%% *}
+        echo "Run $run builds the astral CLI"
+        deadline=$(( $(date +%s) + 25 * 60 ))
+        while [ "$(date +%s)" -lt "$deadline" ]; do
+          status=$(fetch "$api/actions/runs/$run" | jq -r .status) || status=unknown
+          for ref in refs/heads/main "$GITHUB_REF"; do
+            stored=$(fetch "$api/actions/caches?key=$KEY&ref=$ref" | jq --arg key "$KEY" '[.actions_caches[] | select(.key == $key)] | length') || stored=0
+            if [ "$stored" -gt 0 ]; then
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          if [ "$status" = completed ]; then
+            break
+          fi
+          sleep 20
+        done
+        echo "Run $run left no astral CLI; building it"
+
+    - name: Restore the astral CLI another job built
+      id: waited
+      if: steps.shared.outputs.ready == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Use the astral CLI another job built
+      if: steps.waited.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/astral-cli"
+        install -m 0755 .astral-cli/astral "$RUNNER_TEMP/astral-cli/astral"
+        echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+
+    - name: Build the astral CLI
+      id: build
+      if: steps.missing.outputs.claim != '' && steps.waited.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        IMAGE_GLIBC: "2.39"
         KEY: ${{ steps.key.outputs.key }}
         HOST_KEY: ${{ steps.host.outputs.key }}
+        REGISTRY_USER: ${{ github.actor }}
+        REGISTRY_TOKEN: ${{ inputs.token }}
+        CARGO_PROFILE_DEV_DEBUG: "0"
+        CARGO_PROFILE_DEV_STRIP: debuginfo
       run: |
-        "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools
-        mkdir -p "$RUNNER_TEMP/astral-cli"
-        cp target/debug/astral "$RUNNER_TEMP/astral-cli/astral"
-        echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
-        mkdir -p .astral-cli
-        cp target/debug/astral .astral-cli/astral
-        newest=$(grep -aoE 'GLIBC_2\.[0-9]+' target/debug/astral | sort -uV | tail -1)
-        if [ "$(printf '%s\n' "$newest" "$IMAGE_GLIBC" | sort -V | tail -1)" = "$IMAGE_GLIBC" ]; then
-          echo "portable=true" >> "$GITHUB_OUTPUT"
-          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+        newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+        built=target/debug/astral
+        in_image() {
+          local image
+          image=$(sed -nE 's/^base = "(.*)"$/\1/p' .github/ci-image/images.toml)
+          docker login ghcr.io --username "$REGISTRY_USER" --password-stdin <<< "$REGISTRY_TOKEN" &&
+            docker pull --quiet "$image" &&
+            docker logout ghcr.io &&
+            docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/astral" --workdir /astral \
+              --env HOME=/tmp --env CARGO_HOME=/tmp/cargo --env CARGO_TARGET_DIR=target/image \
+              --env CARGO_PROFILE_DEV_DEBUG --env CARGO_PROFILE_DEV_STRIP \
+              "$image" cargo build --quiet -p astral-tools
+        }
+        if newer "$(getconf GNU_LIBC_VERSION | cut -d ' ' -f2)" "$IMAGE_GLIBC" && command -v docker > /dev/null && in_image; then
+          built=target/image/debug/astral
         else
+          "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools
+        fi
+        mkdir -p "$RUNNER_TEMP/astral-cli" .astral-cli
+        cp "$built" "$RUNNER_TEMP/astral-cli/astral"
+        cp "$built" .astral-cli/astral
+        echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+        newest=$(grep -aoE 'GLIBC_2\.[0-9]+' "$built" | sort -uV | tail -1)
+        if newer "${newest#GLIBC_}" "$IMAGE_GLIBC"; then
           echo "This build needs $newest, so only runners with this glibc share it"
           echo "key=$HOST_KEY" >> "$GITHUB_OUTPUT"
+        else
+          echo "portable=true" >> "$GITHUB_OUTPUT"
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
         fi
 
     - name: Save the built astral CLI

@@ -250,3 +250,21 @@ fn callbacks_given_to_the_api_are_listed() {
         ]
     );
 }
+
+#[test]
+fn a_job_from_marked_code_runs_where_nothing_listens() {
+    let _one = ONE_HUNT.lock().unwrap_or_else(PoisonError::into_inner);
+    let source = "return fn(n) if n > 1 and n < 9 then return { twice = n * 2 } end end";
+    branches::set_hunting(true);
+    let marked = branches::mark("probe", &astral_lua::origins::mark(source));
+    branches::set_hunting(false);
+    let mut sandbox = Sandbox::new(8 << 20, 40, 5000);
+    assert_eq!(sandbox.load_source(marked.as_bytes(), b"probe"), None);
+    assert_eq!(sandbox.call(0, 1), None);
+    let job = sandbox.lua().dump(false).unwrap();
+
+    assert_eq!(
+        astral_lua::host::worker::run_job("probe", &job, &serde_json::json!(4)),
+        Ok(serde_json::json!({ "twice": 8 }))
+    );
+}
