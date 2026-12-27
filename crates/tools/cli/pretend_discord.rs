@@ -30,6 +30,11 @@ const HOST: &str = "x-pretend-host";
 const API_HOST: &str = "discord.com";
 const ME: &str = "80351110224678912";
 
+const OK: u16 = 200;
+const NO_CONTENT: u16 = 204;
+const BAD_REQUEST: u16 = 400;
+const NOT_FOUND: u16 = 404;
+
 const DISPATCH: u64 = 0;
 const HEARTBEAT: u64 = 1;
 const IDENTIFY: u64 = 2;
@@ -133,26 +138,26 @@ impl Pretend {
         match (method, route) {
             ("POST", ACT) => {
                 return match self.act(body) {
-                    Ok(done) => json_answer(200, done),
-                    Err(error) => json_answer(400, json!({ "error": error })),
+                    Ok(done) => json_answer(OK, done),
+                    Err(error) => json_answer(BAD_REQUEST, json!({ "error": error })),
                 };
             }
             ("POST", EVENT) => {
                 locked(&self.written)
                     .push(json!({ "op": DISPATCH, "t": body["t"], "d": body["d"], "s": null }));
-                return json_answer(200, Value::Null);
+                return json_answer(OK, Value::Null);
             }
-            ("GET", MISSING) => return json_answer(200, json!(self.missing())),
+            ("GET", MISSING) => return json_answer(OK, json!(self.missing())),
             _ => {}
         }
 
         if host != API_HOST || !path.starts_with(API) {
             self.miss(&format!("{method} {host}{route}"));
-            return json_answer(404, json!({}));
+            return json_answer(NOT_FOUND, json!({}));
         }
 
         if let Some(answer) = sign_in(method, route) {
-            return json_answer(200, answer);
+            return json_answer(OK, answer);
         }
 
         let mut world = self.world();
@@ -276,8 +281,8 @@ fn write_answer(mut stream: &TcpStream, answer: &Answer) -> std::io::Result<()> 
     } else {
         answer.body.to_string()
     };
-    let status = if body.is_empty() && answer.status == 200 {
-        204
+    let status = if body.is_empty() && answer.status == OK {
+        NO_CONTENT
     } else {
         answer.status
     };
