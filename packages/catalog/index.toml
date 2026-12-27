@@ -2,12 +2,13 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.81.0"
 published = "0.81.0"
-sequence = 182
+sequence = 183
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
 es-ES = "4f881d54a10cd1917d3cfe1faee62ca02a7ce96bd18e5a862d3de89a5d6bc981"
 fr = "b0cdc578ea9d56292ad9450053d29a6347e8fb4a7398f63e6344f8e671efbab4"
+ko = "0d3447a59754bd5d09832c104c346c8c86319852efb4a7a76ebb2aa11bdba0ed"
 
 [compatibility]
 passive = []
@@ -63,7 +64,7 @@ permissions = [
 ]
 base = "plugins/astral.sticker-preview/"
 added = 1795595354
-updated = 1798297653
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -213,7 +214,7 @@ permissions = [
 ]
 base = "plugins/astral.reviewdb/"
 added = 1795585773
-updated = 1798208023
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -289,7 +290,7 @@ icon = "ReactionIcon"
 permissions = ["discord.messages", "discord.guilds", "discord.settings", "events.gateway", "ui.images"]
 base = "plugins/astral.always-animate/"
 added = 1795584554
-updated = 1798139918
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -666,7 +667,7 @@ permissions = [
 ]
 base = "plugins/astral.preview-message/"
 added = 1795583376
-updated = 1798287335
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -965,7 +966,7 @@ permissions = [
 ]
 base = "plugins/astral.message-logger/"
 added = 1795582586
-updated = 1798327178
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1168,7 +1169,7 @@ icon = "UserPlusIcon"
 permissions = ["discord.guilds", "discord.members", "discord.messages", "ui.toasts"]
 base = "plugins/astral.new-member-sprout/"
 added = 1795548873
-updated = 1798208875
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1230,7 +1231,7 @@ permissions = [
 ]
 base = "plugins/astral.view-raw/"
 added = 1795581678
-updated = 1797803890
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1280,7 +1281,7 @@ icon = "ArrowAngleLeftUpIcon"
 permissions = ["net.discord", "discord.messages", "ui.patch"]
 base = "plugins/astral.no-reply-mention/"
 added = 1795581678
-updated = 1798327178
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1359,7 +1360,7 @@ icon = "ChatDotsIcon"
 permissions = ["discord.messages", "ui.message_background", "ui.dialogs"]
 base = "plugins/astral.chat-bubbles/"
 added = 1795521509
-updated = 1796851360
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1406,7 +1407,7 @@ icon = "TextIcon"
 permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 base = "plugins/astral.text-replace/"
 added = 1795448401
-updated = 1798292407
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1577,7 +1578,7 @@ permissions = [
 ]
 base = "plugins/astral.translate/"
 added = 1795504260
-updated = 1798321564
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1680,7 +1681,7 @@ permissions = [
 ]
 base = "plugins/astral.more-user-tags/"
 added = 1795314027
-updated = 1798208004
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -2073,7 +2074,7 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798208875
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -2335,7 +2336,7 @@ icon = "LaptopPhoneIcon"
 permissions = ["events.gateway", "ui.insert"]
 base = "plugins/astral.platform-indicators/"
 added = 1796179025
-updated = 1798208004
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -3420,7 +3421,7 @@ icon = "MusicIcon"
 permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 base = "plugins/astral.music-rich-presence/"
 added = 1796462387
-updated = 1798321564
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
