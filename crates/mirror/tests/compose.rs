@@ -77,7 +77,9 @@ fn drawn(cut: usize, held: &Snapshot, view: &View) -> Value {
     let screen = captured();
     let names = screen.properties;
     let before = render_batches(names.clone(), &screen.batches[..cut]);
-    let batch = compose(&before["tree"], &names, held, view).expect("a batch");
+    let batch = compose(&before["tree"], &names, held, view)
+        .expect("a batch")
+        .batch;
     let mut replay = Replay::with_names(names);
 
     for bytes in screen.batches[..cut].iter().chain([&batch]) {
@@ -301,7 +303,9 @@ fn the_member_sheet_lists_the_servers_people_by_role() {
 
     let names = screen.properties;
     let before = render_batches(names.clone(), &screen.batches[..MEMBERS_CUT]);
-    let batch = compose(&before["tree"], &names, &held, &view()).expect("a batch");
+    let batch = compose(&before["tree"], &names, &held, &view())
+        .expect("a batch")
+        .batch;
     let mut batches = screen.batches[..MEMBERS_CUT].to_vec();
     batches.push(batch);
     let drawn = render_batches(names, &batches)["tree"].to_string();
@@ -383,7 +387,9 @@ fn a_pressed_author_opens_their_own_profile() {
 
     let names = screen.properties;
     let before = render_batches(names.clone(), &screen.batches[..PROFILE_CUT]);
-    let batch = compose(&before["tree"], &names, &held, &view).expect("a batch");
+    let batch = compose(&before["tree"], &names, &held, &view)
+        .expect("a batch")
+        .batch;
     let mut batches = screen.batches[..PROFILE_CUT].to_vec();
     batches.push(batch);
     let drawn = render_batches(names, &batches);
@@ -425,7 +431,11 @@ fn the_search_field_names_the_channel_it_looks_in() {
     let names = screen.properties;
     let mut batches = screen.batches[..SEARCH_CUT].to_vec();
     let before = render_batches(names.clone(), &batches);
-    batches.push(compose(&before["tree"], &names, &snapshot(), &view()).expect("a batch"));
+    batches.push(
+        compose(&before["tree"], &names, &snapshot(), &view())
+            .expect("a batch")
+            .batch,
+    );
     let drawn = render_batches(names, &batches)["tree"].to_string();
 
     assert!(drawn.contains("\"in: chat\""));

@@ -1,4 +1,4 @@
-use astral_mirror::{InView, NEW_LINE};
+use astral_mirror::{HeldRows, InView, NEW_LINE};
 use serde_json::json;
 
 use super::{FORUM, Simulator};
@@ -10,6 +10,8 @@ pub struct Reading {
     pub is_away: bool,
     pub is_past_new: bool,
     pub in_view: InView,
+    /// The rows of the chat as it was last drawn.
+    pub rows: Option<HeldRows>,
     is_kept_unread: bool,
     asked: Option<String>,
 }
@@ -68,10 +70,18 @@ impl Simulator {
         };
         self.stale |= self.reading.is_away != is_away
             || self.reading.is_past_new != is_past_new
-            || self.reading.in_view != in_view;
+            || self.reading.in_view != in_view && !self.holds(&in_view);
         self.reading.in_view = in_view;
         self.reading.is_away = is_away;
         self.reading.is_past_new = is_past_new;
+    }
+
+    /// Whether the drawn chat already has every row it should have with these in view.
+    fn holds(&self, in_view: &InView) -> bool {
+        self.reading
+            .rows
+            .as_ref()
+            .is_some_and(|rows| rows.suit(in_view))
     }
 
     pub(super) fn reveal_first_new(&mut self) {

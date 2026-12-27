@@ -20,7 +20,7 @@ use crate::snapshot::{Channel, Message, Person, Snapshot, View};
 use crate::suggest;
 use crate::text::Writing;
 use crate::unread::{self, NEW_LINE};
-use crate::window::{key, window};
+use crate::window::{HeldRows, key};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -71,12 +71,19 @@ pub fn of_kind<'a>(tree: &'a Value, kind: &str) -> Vec<&'a Value> {
     all(tree, &|node| node["kind"] == kind)
 }
 
+/// The operations that put a server on a screen, and the rows its chat holds.
+pub struct Composed {
+    pub batch: Vec<u8>,
+    pub rows: Option<HeldRows>,
+}
+
 pub struct Composer<'a> {
     pub writer: Writer<'a>,
     pub tree: &'a Value,
     pub snapshot: &'a Snapshot,
     pub view: &'a View,
     touched: bool,
+    rows: Option<HeldRows>,
 }
 
 impl<'a> Composer<'a> {
@@ -307,7 +314,9 @@ impl<'a> Composer<'a> {
             None => rows,
         };
 
-        let held = window(&rows, &self.view.in_view);
+        let chat = HeldRows::new(&rows, &self.view.in_view);
+        let held = chat.held.clone();
+        self.rows = Some(chat);
         let new_line = rows.iter().position(|row| key(row) == Some(NEW_LINE));
         let is_past_new = new_line.map_or(self.view.is_past_new, |line| {
             line < held.start || self.view.is_past_new
@@ -910,6 +919,7 @@ pub fn link(snapshot: &Snapshot, view: &View, message: &Message, shown: &str) ->
         snapshot,
         view,
         touched: false,
+        rows: None,
     }
     .writing()
     .link(message, shown)
@@ -920,19 +930,23 @@ pub fn compose(
     names: &[Option<String>],
     snapshot: &Snapshot,
     view: &View,
-) -> Option<Vec<u8>> {
+) -> Option<Composed> {
     let mut composer = Composer {
         writer: Writer::new(names, FIRST_NODE),
         tree,
         snapshot,
         view,
         touched: false,
+        rows: None,
     };
 
     if let Some(viewing) = &view.viewing {
         composer.viewer(viewing);
 
-        return Some(composer.writer.finish());
+        return Some(Composed {
+            batch: composer.writer.finish(),
+            rows: None,
+        });
     }
 
     composer.status();
@@ -974,7 +988,8 @@ pub fn compose(
     composer.call_overlay();
 
     let touched = composer.touched;
-    let bytes = composer.writer.finish();
+    let rows = composer.rows;
+    let batch = composer.writer.finish();
 
-    touched.then_some(bytes)
+    touched.then_some(Composed { batch, rows })
 }

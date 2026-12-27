@@ -88,7 +88,7 @@ pub use snapshot::{
 };
 
 pub use unread::{NEW_LINE, TO_NEW};
-pub use window::InView;
+pub use window::{HeldRows, InView};
 
 pub use viewer::{AVATAR, NAMES as VIEWER_NAMES, OPEN as OPEN_MEDIA, THUMB, viewable};
 
