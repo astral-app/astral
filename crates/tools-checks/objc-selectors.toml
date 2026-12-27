@@ -1,33 +1,33 @@
 private = [
-	"_exclusionArea",
-	"_initWithItemProvider:itemIdentifier:",
-	"_simulateLaunchForTaskWithIdentifier:",
-	"alloc",
-	"attachmentWithIdentifier:URL:options:error:",
-	"conformsToProtocol:",
-	"eventWithEventStore:",
-	"getControlPointAtIndex:values:",
-	"getStateOfExtensionWithIdentifier:completionHandler:",
-	"hinge",
-	"initAndReturnError:",
-	"initWithUpdateHandler:",
-	"instancesRespondToSelector:",
-	"isKindOfClass:",
-	"lcMainBundle",
-	"occlusionRegionKind",
-	"performSelector:",
-	"performSelector:withObject:",
-	"registerForTraitChanges:withHandler:",
-	"reservedRegionsOfKind:options:",
-	"respondsToSelector:",
-	"self",
-	"setBundleIdentifier:",
-	"setEditViewDelegate:",
-	"setEventStore:",
-	"setIsAutoShutdownEnabled:",
-	"setReduceMotion:",
-	"shared",
-	"startAndReturnError:",
+    "_exclusionArea",
+    "_initWithItemProvider:itemIdentifier:",
+    "_simulateLaunchForTaskWithIdentifier:",
+    "alloc",
+    "attachmentWithIdentifier:URL:options:error:",
+    "conformsToProtocol:",
+    "eventWithEventStore:",
+    "getControlPointAtIndex:values:",
+    "getStateOfExtensionWithIdentifier:completionHandler:",
+    "hinge",
+    "initAndReturnError:",
+    "initWithUpdateHandler:",
+    "instancesRespondToSelector:",
+    "isKindOfClass:",
+    "lcMainBundle",
+    "occlusionRegionKind",
+    "performSelector:",
+    "performSelector:withObject:",
+    "registerForTraitChanges:withHandler:",
+    "reservedRegionsOfKind:options:",
+    "respondsToSelector:",
+    "self",
+    "setBundleIdentifier:",
+    "setEditViewDelegate:",
+    "setEventStore:",
+    "setIsAutoShutdownEnabled:",
+    "setReduceMotion:",
+    "shared",
+    "startAndReturnError:",
 ]
 
 [public]
@@ -54,7 +54,10 @@ accessibilityIdentifier = ["@"]
 accessibilityLabel = ["@"]
 accessibilityPerformEscape = ["B"]
 accessibilityTraits = ["Q"]
-actionHandler = ["?", "@"]
+actionHandler = [
+    "?",
+    "@",
+]
 actionIdentifier = ["@"]
 "actionWithIdentifier:title:options:textInputButtonTitle:textInputPlaceholder:" = ["@ @ @ Q @ @"]
 "actionWithTitle:style:handler:" = ["@ @ q @"]
@@ -81,9 +84,15 @@ affineTransform = ["CGAffineTransform"]
 "alertControllerWithTitle:message:preferredStyle:" = ["@ @ @ q"]
 allObjects = ["@"]
 allTouches = ["@"]
-alpha = ["@", "d"]
+alpha = [
+    "@",
+    "d",
+]
 alternateIconName = ["@"]
-angle = ["d", "f"]
+angle = [
+    "d",
+    "f",
+]
 "animateChanges:" = ["v @"]
 "animateWithDuration:animations:" = ["v d @"]
 "animateWithDuration:animations:completion:" = ["v d @ @"]
@@ -104,7 +113,10 @@ array = ["@"]
 "attributesAtIndex:effectiveRange:" = ["@ Q @"]
 "attributesOfItemAtPath:error:" = ["@ @ ^"]
 authorizationRequests = ["@"]
-authorizationStatus = ["i", "q"]
+authorizationStatus = [
+    "i",
+    "q",
+]
 "authorizationStatusForAccessLevel:" = ["q q"]
 "authorizationStatusForMediaType:" = ["q @"]
 background = ["@"]
@@ -124,6 +136,7 @@ boundingBox = ["CGRect"]
 bounds = ["CGRect"]
 "bringSubviewToFront:" = ["v @"]
 builtInPlugInsPath = ["@"]
+bundleIdentifier = ["@"]
 bundlePath = ["@"]
 "buttonWithConfiguration:primaryAction:" = ["@ @ @"]
 cachePolicy = ["Q"]
@@ -132,7 +145,10 @@ calendarIdentifier = ["@"]
 "cancelTaskRequestWithIdentifier:" = ["v @"]
 "cancelWithCloseCode:reason:" = ["v q @"]
 capabilitiesForHardware = ["@"]
-category = ["@", "q"]
+category = [
+    "@",
+    "q",
+]
 categoryOptions = ["Q"]
 "categoryWithIdentifier:actions:intentIdentifiers:options:" = ["@ @ @ @ Q"]
 "changeRequestForAssetCollection:" = ["@ @"]
@@ -144,14 +160,20 @@ clipsToBounds = ["B"]
 close = ["v"]
 closeFile = ["v"]
 closePath = ["v"]
-code = ["@", "q"]
+code = [
+    "@",
+    "q",
+]
 "collectionView:didSelectItemAtIndexPath:" = ["v @ @"]
 "colorWithAlphaComponent:" = ["@ d"]
 "colorWithDynamicProvider:" = ["@ @"]
 "colorWithRed:green:blue:alpha:" = ["@ d d d d"]
 "colorWithWhite:alpha:" = ["@ d d"]
 "completeRequestReturningItems:completionHandler:" = ["v @ @"]
-confidence = ["f", "q"]
+confidence = [
+    "f",
+    "q",
+]
 configuration = ["@"]
 "configurationWithPointSize:weight:" = ["@ d q"]
 "configurationWithUniformRadius:" = ["@ @"]
@@ -171,7 +193,10 @@ contentSize = ["CGSize"]
 coordinateSpace = ["@"]
 copy = ["@"]
 cornerRadius = ["d"]
-count = ["Q", "q"]
+count = [
+    "Q",
+    "q",
+]
 "createPlayerWithPattern:error:" = ["@ @ ^"]
 creationDate = ["@"]
 "creationRequestForAssetCollectionWithTitle:" = ["@ @"]
@@ -181,7 +206,10 @@ currentItem = ["@"]
 currentLocale = ["@"]
 currentNotificationCenter = ["@"]
 currentThread = ["@"]
-currentTime = ["?", "d"]
+currentTime = [
+    "?",
+    "d",
+]
 "customDetentWithIdentifier:resolver:" = ["? @ @"]
 damping = ["d"]
 data = ["@"]
@@ -209,7 +237,10 @@ deleteBackward = ["v"]
 description = ["@"]
 dictionary = ["@"]
 "dictionaryForKey:" = ["@ @"]
-dimension = ["Q", "d"]
+dimension = [
+    "Q",
+    "d",
+]
 diskCapacity = ["Q"]
 "dismissViewControllerAnimated:completion:" = ["v B @"]
 "displayLinkWithTarget:selector:" = ["@ @ :"]
@@ -219,7 +250,11 @@ doubleValue = ["d"]
 "downloadTaskWithURL:completionHandler:" = ["@ @ @"]
 "drawInRect:" = ["v CGRect"]
 "drawViewHierarchyInRect:afterScreenUpdates:" = ["B CGRect B"]
-duration = ["?", "@", "d"]
+duration = [
+    "?",
+    "@",
+    "d",
+]
 editedMask = ["Q"]
 effect = ["@"]
 "effectWithStyle:" = ["@ q"]
@@ -258,12 +293,18 @@ gestureRecognizers = ["@"]
 "getNotificationSettingsWithCompletionHandler:" = ["v @"]
 "getPendingNotificationRequestsWithCompletionHandler:" = ["v @"]
 "glyphRangeForCharacterRange:actualCharacterRange:" = ["NSRange NSRange @"]
-gravity = ["?", "@"]
+gravity = [
+    "?",
+    "@",
+]
 grayButtonConfiguration = ["@"]
 "hitTest:withEvent:" = ["@ CGPoint @"]
 httpCookieStore = ["@"]
 "iconWithSystemImageName:" = ["@ @"]
-identifier = ["@", "Q"]
+identifier = [
+    "@",
+    "Q",
+]
 "imageNamed:" = ["@ @"]
 "imagePickerController:didFinishPickingMediaWithInfo:" = ["v @ @"]
 "imageWithActions:" = ["@ ?"]
@@ -284,7 +325,10 @@ init = ["@"]
 "initWithBarButtonSystemItem:target:action:" = ["@ q @ @"]
 "initWithBounds:" = ["@ CGRect"]
 "initWithContentsOfURL:" = ["@ @"]
-"initWithContentsOfURL:error:" = ["@ @ @", "@ @ ^"]
+"initWithContentsOfURL:error:" = [
+    "@ @ @",
+    "@ @ ^",
+]
 "initWithData:" = ["@ @"]
 "initWithData:error:" = ["@ @ ^"]
 "initWithData:options:" = ["@ @ @"]
@@ -340,17 +384,38 @@ isRegisteredForRemoteNotifications = ["B"]
 isUserInteractionEnabled = ["B"]
 "isValidJSONObject:" = ["B @"]
 isViewLoaded = ["B"]
-item = ["@", "q"]
+item = [
+    "@",
+    "q",
+]
 "keyCommandWithInput:modifierFlags:action:" = ["@ @ q :"]
 keyboardLayoutGuide = ["@"]
-layer = ["@", "q"]
+layer = [
+    "@",
+    "q",
+]
 layoutManager = ["@"]
-length = ["I", "Q", "d", "i", "q"]
+length = [
+    "I",
+    "Q",
+    "d",
+    "i",
+    "q",
+]
 "lineFragmentRectForGlyphAtIndex:effectiveRange:" = ["CGRect Q @"]
 "lineFragmentUsedRectForGlyphAtIndex:effectiveRange:" = ["CGRect Q @"]
-lineHeight = ["@", "d"]
-"loadHTMLString:baseURL:" = ["@ @ @", "v @ @"]
-"loadRequest:" = ["@ @", "v @"]
+lineHeight = [
+    "@",
+    "d",
+]
+"loadHTMLString:baseURL:" = [
+    "@ @ @",
+    "v @ @",
+]
+"loadRequest:" = [
+    "@ @",
+    "v @",
+]
 loadViewIfNeeded = ["v"]
 localIdentifier = ["@"]
 localizedDescription = ["@"]
@@ -369,11 +434,26 @@ maskView = ["@"]
 mass = ["d"]
 maximumDetentValue = ["d"]
 maximumFramesPerSecond = ["q"]
-maximumValue = ["d", "f"]
-mediaType = ["@", "q"]
-minimumValue = ["d", "f"]
-mode = ["@", "q"]
-modifierFlags = ["?", "q"]
+maximumValue = [
+    "d",
+    "f",
+]
+mediaType = [
+    "@",
+    "q",
+]
+minimumValue = [
+    "d",
+    "f",
+]
+mode = [
+    "@",
+    "q",
+]
+modifierFlags = [
+    "?",
+    "q",
+]
 "monospacedDigitSystemFontOfSize:weight:" = ["@ d d"]
 "monospacedSystemFontOfSize:weight:" = ["@ d d"]
 "moveToPoint:" = ["v CGPoint"]
@@ -393,28 +473,53 @@ object = ["@"]
 "objectAtIndex:" = ["@ Q"]
 "objectForInfoDictionaryKey:" = ["@ @"]
 "objectForKey:" = ["@ @"]
-opacity = ["d", "f"]
+opacity = [
+    "d",
+    "f",
+]
 open = ["v"]
 "openURL:options:completionHandler:" = ["v @ @ @"]
 path = ["@"]
 "pathForResource:ofType:" = ["@ @ @"]
-pause = ["@", "v"]
+pause = [
+    "@",
+    "v",
+]
 "performChanges:completionHandler:" = ["v ? @"]
 "performChangesAndWait:error:" = ["B ? ^"]
 "performRequests:error:" = ["B @ ^"]
 "performSelector:onThread:withObject:waitUntilDone:" = ["v : @ @ B"]
 "performWithoutAnimation:" = ["v @"]
-phase = ["Q", "q"]
+phase = [
+    "Q",
+    "q",
+]
 "picker:didFinishPicking:" = ["v @ @"]
-pixelHeight = ["Q", "q"]
-pixelWidth = ["Q", "q"]
-play = ["B", "v"]
+pixelHeight = [
+    "Q",
+    "q",
+]
+pixelWidth = [
+    "Q",
+    "q",
+]
+play = [
+    "B",
+    "v",
+]
 player = ["@"]
 playerLayer = ["@"]
 "playerWithURL:" = ["@ @"]
 pointSize = ["d"]
 popoverPresentationController = ["@"]
-position = ["?", "@", "CGPoint", "Q", "f", "q"]
+position = [
+    "?",
+    "@",
+    "CGPoint",
+    "Q",
+    "f",
+    "q",
+]
 "postNotificationName:object:" = ["v @ @"]
 "predicateWithFormat:argumentArray:" = ["@ @ @"]
 "preferredFontForTextStyle:" = ["@ @"]
@@ -428,11 +533,17 @@ presentationLayer = ["@"]
 presentedViewController = ["@"]
 presentingViewController = ["@"]
 processInfo = ["@"]
-progress = ["@", "f"]
+progress = [
+    "@",
+    "f",
+]
 "propertyForKey:inRequest:" = ["@ @ @"]
 protocolClasses = ["@"]
 rangeValue = ["NSRange"]
-rate = ["d", "f"]
+rate = [
+    "d",
+    "f",
+]
 "read:maxLength:" = ["q @ Q"]
 "readDataOfLength:" = ["@ Q"]
 "recognitionTaskWithRequest:resultHandler:" = ["@ @ @"]
@@ -462,19 +573,29 @@ request = ["@"]
 "requireGestureRecognizerToFail:" = ["v @"]
 resignFirstResponder = ["B"]
 results = ["@"]
-resume = ["B", "v"]
+resume = [
+    "B",
+    "v",
+]
 rootViewController = ["@"]
 rotationRate = ["?"]
 safeAreaInsets = ["UIEdgeInsets"]
 safeAreaLayoutGuide = ["@"]
-scale = ["d", "f", "s"]
+scale = [
+    "d",
+    "f",
+    "s",
+]
 "scaledValueForValue:compatibleWithTraitCollection:" = ["d d @"]
 "scene:openURLContexts:" = ["v @ @"]
 scheme = ["@"]
 screen = ["@"]
 "seekToTime:completionHandler:" = ["v ? @"]
 selectedRange = ["NSRange"]
-selector = [":", "@"]
+selector = [
+    ":",
+    "@",
+]
 "sendAction:to:from:forEvent:" = ["B : @ @ @"]
 "sendActionsForControlEvents:" = ["v Q"]
 "sendMessage:completionHandler:" = ["v @ @"]
@@ -494,15 +615,24 @@ selector = [":", "@"]
 "setAttributedText:" = ["v @"]
 "setAutocapitalizationType:" = ["v q"]
 "setAutocorrectionType:" = ["v q"]
-"setAutoresizingMask:" = ["v I", "v Q"]
-"setAxis:" = ["v @", "v q"]
+"setAutoresizingMask:" = [
+    "v I",
+    "v Q",
+]
+"setAxis:" = [
+    "v @",
+    "v q",
+]
 "setBackground:" = ["v @"]
 "setBackgroundColor:" = ["v @"]
 "setBaseBackgroundColor:" = ["v @"]
 "setBaseForegroundColor:" = ["v @"]
 "setBody:" = ["v @"]
 "setBorderColor:" = ["v @"]
-"setBorderWidth:" = ["v @", "v d"]
+"setBorderWidth:" = [
+    "v @",
+    "v d",
+]
 "setBounds:" = ["v CGRect"]
 "setByAddingObject:" = ["@ @"]
 "setCameraDevice:" = ["v q"]
@@ -597,15 +727,24 @@ setNeedsDisplay = ["v"]
 "setRequiresOnDeviceRecognition:" = ["v B"]
 "setResourceValue:forKey:error:" = ["B @ @ ^"]
 "setRightBarButtonItem:" = ["v @"]
-"setScale:" = ["v d", "v f"]
+"setScale:" = [
+    "v d",
+    "v f",
+]
 "setScrollEnabled:" = ["v B"]
 "setSelectable:" = ["v B"]
 "setSelectedRange:" = ["v NSRange"]
 "setSessionSendsLaunchEvents:" = ["v B"]
 "setShadowColor:" = ["v @"]
-"setShadowOffset:" = ["v CGPoint", "v CGSize"]
+"setShadowOffset:" = [
+    "v CGPoint",
+    "v CGSize",
+]
 "setShadowOpacity:" = ["v f"]
-"setShadowRadius:" = ["v d", "v f"]
+"setShadowRadius:" = [
+    "v d",
+    "v f",
+]
 "setShortcutItems:" = ["v @"]
 "setShouldReportPartialResults:" = ["v B"]
 "setSmartDashesType:" = ["v q"]
@@ -613,13 +752,16 @@ setNeedsDisplay = ["v"]
 "setSmartQuotesType:" = ["v q"]
 "setSortDescriptors:" = ["v @"]
 "setSound:" = ["v @"]
-"setSourceType:" = ["v q"]
 "setSourceRect:" = ["v CGRect"]
+"setSourceType:" = ["v q"]
 "setSourceView:" = ["v @"]
 "setSpacing:" = ["v d"]
 "setSpellCheckingType:" = ["v q"]
 "setStartDate:" = ["v @"]
-"setState:" = ["v @", "v q"]
+"setState:" = [
+    "v @",
+    "v q",
+]
 "setStrategy:" = ["v q"]
 "setString:" = ["v @"]
 "setSuggestedName:" = ["v @"]
@@ -643,11 +785,17 @@ setNeedsDisplay = ["v"]
 "setUsesLanguageCorrection:" = ["v B"]
 "setValue:forHTTPHeaderField:" = ["v @ @"]
 "setValue:forKey:" = ["v @ @"]
-"setVersion:" = ["v @", "v q"]
+"setVersion:" = [
+    "v @",
+    "v q",
+]
 "setVideoGravity:" = ["v @"]
 "setView:" = ["v @"]
 "setVoice:" = ["v @"]
-"setVolume:" = ["v @", "v f"]
+"setVolume:" = [
+    "v @",
+    "v f",
+]
 "setWantsPriorityOverSystemBehavior:" = ["v B"]
 "setWebsiteDataStore:" = ["v @"]
 "setWithArray:" = ["@ @"]
@@ -661,7 +809,15 @@ sharedSession = ["@"]
 sheetPresentationController = ["@"]
 shortcutItem = ["@"]
 shortcutItems = ["@"]
-size = ["?", "@", "CGPoint", "CGSize", "Q", "f", "i"]
+size = [
+    "?",
+    "@",
+    "CGPoint",
+    "CGSize",
+    "Q",
+    "f",
+    "i",
+]
 "sizeThatFits:" = ["CGSize CGSize"]
 "sizeWithAttributes:" = ["CGSize @"]
 "sortDescriptorWithKey:ascending:" = ["@ @ B"]
@@ -670,10 +826,21 @@ size = ["?", "@", "CGPoint", "CGSize", "Q", "f", "i"]
 standardUserDefaults = ["@"]
 startAccessingSecurityScopedResource = ["B"]
 "startAtTime:error:" = ["B d ^"]
-"startDeviceMotionUpdatesToQueue:withHandler:" = ["v @ ?", "v @ @"]
+"startDeviceMotionUpdatesToQueue:withHandler:" = [
+    "v @ ?",
+    "v @ @",
+]
 startPictureInPicture = ["v"]
-state = ["@", "Q", "q"]
-status = ["@", "Q", "q"]
+state = [
+    "@",
+    "Q",
+    "q",
+]
+status = [
+    "@",
+    "Q",
+    "q",
+]
 statusCode = ["q"]
 stiffness = ["d"]
 stop = ["v"]
@@ -701,7 +868,10 @@ systemBackgroundColor = ["@"]
 "systemImageNamed:withConfiguration:" = ["@ @ @"]
 "systemLayoutSizeFittingSize:withHorizontalFittingPriority:verticalFittingPriority:" = ["CGSize CGSize f f"]
 systemName = ["@"]
-systemVersion = ["@", "I"]
+systemVersion = [
+    "@",
+    "I",
+]
 tag = ["q"]
 target = ["@"]
 taskIdentifier = ["Q"]
@@ -714,13 +884,23 @@ thermalState = ["q"]
 threadIdentifier = ["@"]
 timeIntervalSince1970 = ["d"]
 timeoutInterval = ["d"]
-timestamp = ["?", "@", "d"]
+timestamp = [
+    "?",
+    "@",
+    "d",
+]
 timingFunction = ["@"]
 "topCandidates:" = ["@ Q"]
 traitCollection = ["@"]
 "translationInView:" = ["CGPoint @"]
 "triggerWithTimeInterval:repeats:" = ["@ d B"]
-type = ["@", "B", "CGRect", "d", "q"]
+type = [
+    "@",
+    "B",
+    "CGRect",
+    "d",
+    "q",
+]
 "typeWithFilenameExtension:" = ["@ @"]
 "typeWithIdentifier:" = ["@ @"]
 "updateTitle:subtitle:" = ["v @ @"]
@@ -731,7 +911,13 @@ userInfo = ["@"]
 userInterfaceIdiom = ["q"]
 userInterfaceStyle = ["q"]
 userText = ["@"]
-value = ["@", "I", "d", "f", "i"]
+value = [
+    "@",
+    "I",
+    "d",
+    "f",
+    "i",
+]
 "valueForHTTPHeaderField:" = ["@ @"]
 "valueForKey:" = ["@ @"]
 "valueWithRange:" = ["@ NSRange"]
