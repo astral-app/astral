@@ -17,8 +17,8 @@ export type ChatPlace = {
 	bottom: string | undefined;
 };
 
-function scrollerOf(row: Element | undefined): Element | null {
-	return row?.closest(SCROLLERS.join()) ?? null;
+function scrollerOf(row: Element): Element | null {
+	return row.closest(SCROLLERS.join());
 }
 
 /**
@@ -27,32 +27,25 @@ function scrollerOf(row: Element | undefined): Element | null {
  * @returns The place, or undefined when the screen has no chat.
  */
 export function chatPlace(page: Element): ChatPlace | undefined {
-	const elements = [
-		...page.querySelectorAll(SCROLLERS.map((scroller) => `${scroller} *`).join()),
-	];
-	const row = elements.find((element) => nodeOf(element)?.props.accessibilityId === ROW);
-	const chat = scrollerOf(row);
+	const found = [...page.querySelectorAll(`[data-phoenix-id="${ROW}"]`)];
+	const chat = found.map(scrollerOf).find((scroller) => scroller !== null);
 
 	if (!chat) {
 		return undefined;
 	}
 
-	const line = elements.find((element) => nodeOf(element)?.props.key === NEW_LINE);
+	const line = [...chat.querySelectorAll('*')].find(
+		(element) => nodeOf(element)?.props.key === NEW_LINE,
+	);
 	const { top, bottom } = chat.getBoundingClientRect();
-	const rows = chat.matches(HOLDS_PLACE) ? elements : [];
-	const inView = rows
-		.filter((element) => {
-			const { accessibilityId, key } = nodeOf(element)?.props ?? {};
-			const place = element.getBoundingClientRect();
+	const rows = chat.matches(HOLDS_PLACE) ? found : [];
+	const inView = rows.flatMap((element) => {
+		const key = nodeOf(element)?.props.key;
+		const place = element.getBoundingClientRect();
+		const isInView = place.bottom > top && place.top < bottom;
 
-			return (
-				accessibilityId === ROW &&
-				typeof key === 'string' &&
-				place.bottom > top &&
-				place.top < bottom
-			);
-		})
-		.map((element) => String(nodeOf(element)?.props.key));
+		return typeof key === 'string' && isInView ? [key] : [];
+	});
 	const below = chat.scrollHeight - chat.clientHeight - chat.scrollTop;
 
 	return {

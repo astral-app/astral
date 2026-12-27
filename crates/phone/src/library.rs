@@ -4,7 +4,7 @@ use astral_core::wire::capture::{CapturedScreen, decode};
 use astral_core::wire::replay::{Replay, read};
 use astral_core::wire::transcode::map_strings;
 use astral_guest::Tree;
-use astral_mirror::{Snapshot, VIEWER_NAMES, View, compose};
+use astral_mirror::{HeldRows, Snapshot, VIEWER_NAMES, View, compose};
 
 /// Another wording of a text, by the name of the property that holds it.
 pub type Reword = fn(&str, &str) -> Option<String>;
@@ -78,6 +78,13 @@ impl Source {
     }
 }
 
+/// A screen as it is drawn, with the rows its chat holds.
+pub struct Drawn<'a> {
+    pub tree: Tree,
+    pub names: &'a [Option<String>],
+    pub rows: Option<HeldRows>,
+}
+
 impl Library {
     pub fn add(&mut self, name: &str, bytes: &[u8]) -> Result<usize, String> {
         let screen = decode(bytes)?;
@@ -103,19 +110,26 @@ impl Library {
         name: &str,
         through: usize,
         shown: Option<(&Snapshot, &View)>,
-    ) -> Option<(Tree, &[Option<String>])> {
+    ) -> Option<Drawn<'_>> {
         let source = self.sources.get_mut(name)?;
         source.advance(through.min(source.screen.batches.len()));
         let mut tree = source.tree.clone();
+        let mut rows = None;
 
         if let Some((snapshot, view)) = shown
             && let Some(replayed) = source.replay.tree()
-            && let Some(batch) = compose(&replayed, &source.screen.properties, snapshot, view)
+            && let Some(composed) = compose(&replayed, &source.screen.properties, snapshot, view)
         {
-            let reworded = in_other_words(&batch, &source.screen.properties, source.reword);
-            tree.apply(reworded.as_deref().unwrap_or(&batch));
+            let reworded =
+                in_other_words(&composed.batch, &source.screen.properties, source.reword);
+            tree.apply(reworded.as_deref().unwrap_or(&composed.batch));
+            rows = composed.rows;
         }
 
-        Some((tree, &source.screen.properties))
+        Some(Drawn {
+            tree,
+            names: &source.screen.properties,
+            rows,
+        })
     }
 }

@@ -38,7 +38,7 @@ use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
-use crate::library::{Library, Reword};
+use crate::library::{Drawn, Library, Reword};
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
 use crate::photos::{self, Photos};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
@@ -1087,11 +1087,12 @@ impl Simulator {
         let snapshot = (stop.screen.capture != OPENED).then_some(snapshot);
         wire_set_current_channel(self.channel.parse().unwrap_or_default());
 
-        if let Some((tree, names)) = self.library.screen(
+        if let Some(Drawn { tree, names, rows }) = self.library.screen(
             stop.screen.capture,
             stop.screen.cut,
             snapshot.as_ref().map(|snapshot| (snapshot, &view)),
         ) {
+            self.reading.rows = rows;
             let captured = if stop.screen.capture == ANDROID_CAPTURE {
                 dress::ANDROID
             } else {
