@@ -27,6 +27,7 @@ pub mod phoenix_palette;
 pub mod plugin_languages;
 pub mod plugin_traces;
 pub mod plugin_walk;
+pub mod pretend_discord;
 pub mod proto_fixture;
 pub mod render;
 pub mod side_by_side;

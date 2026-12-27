@@ -140,6 +140,18 @@ An addon from a share link gets its own storage, named after everything in the l
 	To use what the phone can't simulate, push the plugin to a device.
 </Note>
 
+## The real Discord app on the studio's server
+
+`cargo astral studio serve` answers as the studio's Discord over real HTTP and live events, on this computer only. `cargo astral vphone pretend` makes a second app called Pretend Discord on the vphone, with data and a keychain of its own, and builds astral for it. Everything that app asks for goes to the studio's server. Log in with any email and password.
+
+- `--scene moderator` starts in one of the simulator's scenes.
+- `POST /pretend/act` lets somebody do something: `{"user": "<id>", "guild": "<id>", "channel": "<id>", "act": {"kind": "message", "content": "hi", "reply": ""}}`.
+- `POST /pretend/event` sends a live event you wrote yourself: `{"t": "TYPING_START", "d": {…}}`.
+- `DEVICE=pretend cargo astral dev push <addon>` loads an addon into that app once Developer mode is on in its astral settings.
+- `GET /pretend/missing` lists what Discord asked for that the studio doesn't know yet. Pictures and other files are never fetched.
+
+The app never falls back to Discord: without a server it reaches nobody. Only a build made with `vphone pretend` can do this, so no release contains it.
+
 ## Which screens are covered
 
 `packages/e2e/controls.toml` lists every control Discord names in its engine, read from a build with `astral parity controls <PhoenixFatClient>`. `astral parity` scores how many of them the studio's screens draw, and a control the studio will not draw needs a reason under `[left_out]`. The Discord compatibility scan reports names that a new build adds or removes. When Discord ships a new build, `cargo astral studio refresh` re-captures every studio screen from the vphone in the order `crates/phone/src/routes.rs` lists them: for each capture it turns on wire capture, plays `packages/e2e/captures/<capture>.toml` (record one with `cargo astral e2e record`), sanitizes the batches and lists the accessibility ids and properties that appeared or went, and whether the batch count moved the cut points. `--write` replaces the committed captures; `--only <capture>` refreshes one. [Studio parity](/docs/developer/studio-parity) lists the current scores, every plugin and every accepted difference.

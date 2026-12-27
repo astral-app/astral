@@ -62,6 +62,11 @@ opt-level = 2
 [profile.dev.package.astral-pluto]
 opt-level = 2
 
+[profile.dev.package.objc2]
+opt-level = 2
+debug = false
+debug-assertions = false
+
 [profile.dev.package.objc2-ui-kit]
 hint-mostly-unused = true
 

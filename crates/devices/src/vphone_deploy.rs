@@ -70,7 +70,7 @@ fn strip_private(path: &str) -> String {
     path.strip_prefix("/private").unwrap_or(path).to_owned()
 }
 
-fn discord_bundle(client: &Client) -> Result<String, String> {
+pub fn discord_bundle(client: &Client) -> Result<String, String> {
     let info = client
         .app_info(DISCORD_BUNDLE_ID)
         .map_err(|error| format!("Discord is not installed on the vphone; run astral vphone discord --ipa <decrypted Discord.ipa>: {error}"))?;
@@ -147,7 +147,7 @@ pub fn deploy(client: &Client) -> Result<(), String> {
 pub fn swap(client: &Client) -> Result<(), String> {
     let started = Instant::now();
     let root = jailbreak_root(client)?;
-    let dylib = crate::ios_package::swap_dylib()?;
+    let dylib = crate::ios_package::swap_dylib(&[])?;
     let built = started.elapsed().as_secs_f64();
     let target = format!(
         "{root}/{}/{}",

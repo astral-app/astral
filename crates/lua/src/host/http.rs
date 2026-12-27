@@ -132,6 +132,11 @@ fn finish_own_hold(
     }
 }
 
+/// How many requests addons are looking at or holding right now.
+pub fn requests_in_hand() -> usize {
+    HOLDS.lock().map_or(0, |holds| holds.len())
+}
+
 pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) {
     let Some(hold) = holds().remove(&exchange) else {
         return;

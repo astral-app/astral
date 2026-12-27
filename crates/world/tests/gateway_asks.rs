@@ -92,3 +92,23 @@ fn voice_channels_that_are_unknown_or_full_stay_closed() {
     world.me = "1300000000020000103".to_owned();
     assert!(!world.ask_voice(&sit));
 }
+
+#[test]
+fn leaving_voice_without_being_in_it_says_nothing() {
+    let mut world = lounge();
+    world.ask_voice(&json!({ "guild_id": null, "channel_id": null, "self_mute": true }));
+    assert!(world.take_events().is_empty());
+}
+
+#[test]
+fn a_new_message_has_no_reactions_field() {
+    let mut world = lounge();
+    let message = world.compose("1580000000000001002", JUNIPER, "hello");
+    world.post(message);
+    let events = world.take_events();
+    let created = events
+        .iter()
+        .find(|event| event["t"] == "MESSAGE_CREATE")
+        .expect("the message");
+    assert!(created["d"].get("reactions").is_none());
+}
