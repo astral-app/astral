@@ -75,3 +75,33 @@ impl HeldRows {
         self.held == self.wanted(in_view)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{HeldRows, InView};
+
+    const ROWS: usize = 60;
+
+    fn between(top: usize, bottom: usize) -> InView {
+        InView::Between(top.to_string(), bottom.to_string())
+    }
+
+    fn held(in_view: &InView) -> HeldRows {
+        let mut rows = HeldRows {
+            keys: (0..ROWS).map(|row| Some(row.to_string())).collect(),
+            held: 0..0,
+        };
+        rows.held = rows.wanted(in_view);
+        rows
+    }
+
+    #[test]
+    fn a_short_scroll_keeps_the_same_rows_and_a_long_one_does_not() {
+        let rows = held(&between(26, 30));
+
+        assert_eq!(rows.held, 16..40);
+        assert!(rows.suit(&between(27, 31)));
+        assert!(!rows.suit(&between(20, 24)));
+        assert!(!rows.suit(&InView::Newest));
+    }
+}
