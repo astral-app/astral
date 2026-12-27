@@ -13,7 +13,7 @@ use crate::vphone_deploy::{discord_bundle, jailbreak_root};
 use crate::vphone_ssh;
 
 const VPHONE: &str = "vphone";
-const BUNDLE_ID: &str = "com.hammerandchisel.discord.pretend";
+pub const BUNDLE_ID: &str = "com.hammerandchisel.discord.pretend";
 const NAME: &str = "Pretend Discord";
 const TEAM: &str = "ASTRAL";
 const ADDRESS_KEY: &str = "AstralPretendDiscord";

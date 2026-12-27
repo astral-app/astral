@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 
 use crate::adb;
 use crate::usbmux;
-use crate::vphone_client::Client;
+use crate::vphone_client::{Client, DISCORD_BUNDLE_ID};
+use crate::vphone_pretend;
 use crate::vphone_ssh;
 use astral_tools_build::files;
 use astral_tools_build::flags::environment;
@@ -18,6 +19,7 @@ use astral_tools_build::signing;
 const PAIRING_CODE_LENGTH: usize = 8;
 const DEVICE_PORT: u16 = 9324;
 pub const STUDIO: &str = "studio";
+const PRETEND: &str = "pretend";
 const STUDIO_PORT: u16 = 9326;
 
 const USAGE: &str = "usage: astral dev <command>
@@ -69,7 +71,7 @@ const USAGE: &str = "usage: astral dev <command>
   screenshot [file]      save what the device's screen shows as a PNG (astral-screenshot.png)
   background-refresh     run the system background refresh task now (sideloaded iOS IPA only)
   debug <dir> [--diagnostics]  save the debug card (and the diagnostics zip) the device would post with /debug
-Needs Developer mode on. DEVICE=studio reaches a phone started with astral studio phone; DEVICE=android (or android:<serial>) forwards the port with adb; another DEVICE value forwards it over USB; without it, over SSH to the vphone.";
+Needs Developer mode on. DEVICE=studio reaches a phone started with astral studio phone; DEVICE=pretend reaches the Pretend Discord app on the vphone; DEVICE=android (or android:<serial>) forwards the port with adb; another DEVICE value forwards it over USB; without it, over SSH to the vphone.";
 
 #[derive(Clone)]
 pub struct DevClient {
@@ -146,9 +148,12 @@ fn save_pairing(code: &str) -> Result<(), String> {
     std::fs::write(pairing_path(), format!("{code}\n")).map_err(|error| error.to_string())
 }
 
-fn vphone_pairing() -> Result<String, String> {
+fn vphone_pairing(bundle: &str) -> Result<String, String> {
     let client = Client::new()?;
-    let data = client.discord_data_path()?;
+    let info = client.app_info(bundle)?;
+    let data = info["data_path"]
+        .as_str()
+        .ok_or_else(|| format!("{bundle} has no data yet"))?;
     let output = vphone_ssh::run(
         "vphone",
         &format!(
@@ -280,9 +285,17 @@ impl Dev {
             };
         }
 
-        if device.is_empty()
+        let is_pretend = device == PRETEND;
+        let on_vphone = device.is_empty() || is_pretend;
+        let bundle = if is_pretend {
+            vphone_pretend::BUNDLE_ID
+        } else {
+            DISCORD_BUNDLE_ID
+        };
+
+        if on_vphone
             && self.pairing.is_empty()
-            && let Ok(code) = vphone_pairing()
+            && let Ok(code) = vphone_pairing(bundle)
         {
             self.pairing = code;
         }
@@ -291,7 +304,7 @@ impl Dev {
             return Ok(());
         }
 
-        if device.is_empty() {
+        if on_vphone {
             let forward = vphone_ssh::forward("vphone", &self.port).map_err(|error| {
                 format!("set DEVICE for a USB device, or boot the vphone: {error}")
             })?;

@@ -147,6 +147,7 @@ An addon from a share link gets its own storage, named after everything in the l
 - `--scene moderator` starts in one of the simulator's scenes.
 - `POST /pretend/act` lets somebody do something: `{"user": "<id>", "guild": "<id>", "channel": "<id>", "act": {"kind": "message", "content": "hi", "reply": ""}}`.
 - `POST /pretend/event` sends a live event you wrote yourself: `{"t": "TYPING_START", "d": {…}}`.
+- `DEVICE=pretend cargo astral dev push <addon>` loads an addon into that app once Developer mode is on in its astral settings.
 - `GET /pretend/missing` lists what Discord asked for that the studio doesn't know yet. Pictures and other files are never fetched.
 
 The app never falls back to Discord: without a server it reaches nobody. Only a build made with `vphone pretend` can do this, so no release contains it.
