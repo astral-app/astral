@@ -1,11 +1,11 @@
 phoenix = true
 channel = "beta"
 version = "361.0"
-build = "128703"
-phoenixUUID = "8ebd4608-5bb4-353e-b7f4-4b693813c931"
+build = "128717"
+phoenixUUID = "3215b398-4859-3817-8717-a05d1f6c3a91"
 accessGate = 1
 expiring = []
-serdeTables = 2792
+serdeTables = 2794
 exports = [
     "_discord_dave_from_app_install",
     "_discord_krisp_from_app_install",
@@ -24,7 +24,7 @@ structs = [
     "AUDIO_SETTINGS_UPDATE,jpeg,jfif,mov,qt",
     "AV1,AV1,AV1",
     "AV1,H265,H264,VP8",
-    "Afghanistan,AF",
+    "Afghanistan,AF,r",
     "Arguments,Result,Usage,Details",
     "Art,Music",
     "BOOSTING_MARKETING_REDESIGN_EXPERIMENT_FAQ_QUESTION_1,BOOSTING_MARKETING_REDESIGN_EXPERIMENT_FAQ_ANSWER_1",
@@ -233,7 +233,7 @@ structs = [
     "NO_AUDIO,FEEDBACK_OPTION_AUDIO_SELF_NO_AUDIO",
     "NO_VIDEO,FEEDBACK_OPTION_VIDEO_SELF_NO_VIDEO",
     "OAUTH2_FAKE_SCOPE_1,OAUTH2_FAKE_SCOPE_2,OAUTH2_FAKE_SCOPE_3,OAUTH2_FAKE_SCOPE_4,OAUTH2_FAKE_SCOPE_5,OAUTH2_FAKE_SCOPE_6,OAUTH2_FAKE_SCOPE_7,OAUTH2_FAKE_SCOPE_8",
-    "OAUTH2_TOKEN_REVOKE,MESSAGE_CREATE,MESSAGE_UPDATE,MESSAGE_DELETE,GUILD_CREATE,GUILD_UPDATE,CHANNEL_CREATE,THREAD_CREATE,RELATIONSHIP_ADD,RELATIONSHIP_UPDATE,RELATIONSHIP_REMOVE,PRESENCE_UPDATE,PRESENCES_REPLACE,ENTITLEMENT_CREATE,ENTITLEMENT_DELETE,VOICE_STATE_UPDATE,VOICE_STATE_UPDATE_BATCH,CALL_CREATE,CALL_UPDATE,CALL_DELETE,CHANNEL_DELETE,PASSIVE_UPDATE_V2,READY,READY_SUPPLEMENTAL",
+    "OAUTH2_TOKEN_REVOKE,MESSAGE_CREATE,MESSAGE_UPDATE,MESSAGE_DELETE,GUILD_CREATE,GUILD_UPDATE,GUILD_DELETE,CHANNEL_CREATE,THREAD_CREATE,RELATIONSHIP_ADD,RELATIONSHIP_UPDATE,RELATIONSHIP_REMOVE,PRESENCE_UPDATE,PRESENCES_REPLACE,ENTITLEMENT_CREATE,ENTITLEMENT_DELETE,VOICE_STATE_UPDATE,VOICE_STATE_UPDATE_BATCH,CALL_CREATE,CALL_UPDATE,CALL_DELETE,CHANNEL_DELETE,PASSIVE_UPDATE_V2,READY,READY_SUPPLEMENTAL",
     "OKAY,Okay",
     "OTHER,ADS,NOT_FUN",
     "PAYMENT_UPDATE,ORDER_UPDATE,USER_SUBSCRIPTIONS_UPDATE,USER_PAYMENT_SOURCES_UPDATE,BILLING_POPUP_BRIDGE_CALLBACK,USER_PAYMENT_BROWSER_CHECKOUT_DONE,USER_PAYMENT_CLIENT_ADD,GIFT_CODE_CREATE",
@@ -326,6 +326,7 @@ structs = [
     "av_error_reported,media_session_joined,screenshare_finished,voice_connection_success,voice_disconnect",
     "b,bps,byte,bytes,dp,fps,frames,gb,gib,hz,kb,kbps,khz,kib,mb,mbps,mhz,mib,min,ms,ns,pt,px,s,sec,secs,us,blocks,packets,pkts,samples,sent,recv,received,dropped,total,items,entries",
     "b,k",
+    "badges,B,connections",
     "base,shoes,outfit,face,hat,wearable,aura",
     "begin,end",
     "bg,bg,cs,cs,da,da,de,de,el,el",
@@ -359,7 +360,7 @@ structs = [
     "codec,bitrate",
     "codec,resolution,decode_fps,bitrate",
     "collect_settings,collect_secrets",
-    "communication,social,updates_and_announcements,tips,recommendations_and_events",
+    "communication,USER_SETTINGS_EMAIL_CATEGORY_COMMUNICATION",
     "complete,incomplete,timed_out,failed",
     "connected,encryption_modes,speaking,remote_video,local_video,connection_failed,dave_key_package,dave_commit_welcome,dave_transition_ready,dave_transition_executed,dave_commit_ignored,dave_commit_processed,dave_welcome_processed,dave_failure,dave_state,dave_roster,dave_group_processed,dave_pairwise_fingerprint,stats,video_source_ended,video_source_available,camera_switched,broadcast_thumbnail,video_source_paused,video_surface,media_failed,voice_processing_error,noise_suppression_status,voice_level,first_frame,first_frame_encrypted,ping,ping_timeout,speaking_while_muted,input_detected,camera_zoom,video_codec_error",
     "connected,suspended",
@@ -538,6 +539,7 @@ structs = [
     "png,gif,jpg,jpeg,jfif,webp,avif",
     "png,jpg,jpeg,jfif,webp,gif,heic,heif,dng,avif",
     "png,jpg,jpeg,webp,avif,bmp,svg",
+    "position,forward",
     "pre,style,script,textarea",
     "premium_tenure_1_month_v2,TIERED_TENURE_BADGE_NITRO_BRONZE",
     "premium_tenure_3_month_v2,TIERED_TENURE_BADGE_NITRO_SILVER",
@@ -641,6 +643,7 @@ structs = [
     "user,assistant",
     "user,channel,message,image,custom,message",
     "user,shield,gift,achievements,piggy_bank,treehouse,speedometer,compass,sign_post,car,train,teacup,inventory,food,burger,magic_door,paw_print,record_player,settings",
+    "user_id,position,gain",
     "user_id,volume",
     "user_selected,device_connected,device_disconnected,system_endpoint_change,fallback,preferred_unavailable,unknown",
     "user_username,user_global_name,user_avatar,user_discriminator,since",
@@ -908,12 +911,12 @@ usedControls = [
 supported = true
 
 [probe]
-opsArrived = 5007660
-hostCall = 865500
-hostVtable = 94743616
+opsArrived = 5006508
+hostCall = 851784
+hostVtable = 94980640
 propertyCount = 1054
 resolved = 112
-reducerTable = 94380128
+reducerTable = 94617360
 screenOps = [
     1,
     2,

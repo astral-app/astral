@@ -1,0 +1,443 @@
+["astral.fix-gif-download"]
+name = "GIF 파일로 저장"
+description = "Discord GIF를 동영상이 아닌 GIF 파일로 저장해요."
+
+["astral.sticker-preview"]
+name = "스티커 미리보기"
+description = "선택한 스티커를 바로 보내지 않고 미리 보여줘요."
+
+["astral.gif-paste"]
+name = "GIF 링크 붙여넣기"
+description = "GIF 선택기에서 GIF를 고르면 바로 보내는 대신 채팅 입력창에 링크를 붙여 넣어요."
+
+["astral.reviewdb"]
+name = "ReviewDB"
+description = "다른 사용자의 프로필에 리뷰를 남기고, 다른 사람들이 나를 어떻게 생각하는지 확인해요."
+
+["astral.always-animate"]
+name = "애니메이션 항상 재생"
+description = "아바타, 장식, 이름표, 프로필 효과, 서버 아이콘, 이모지, 스티커, GIF 등 움직일 수 있는 모든 요소를 애니메이션으로 표시해요."
+
+["astral.always-trust"]
+name = "신뢰 확인 건너뛰기"
+description = "Discord에서 신뢰 여부를 묻지 않고 링크를 열고 파일을 다운로드해요."
+
+["astral.save-to-album"]
+name = "앨범에 저장"
+description = "Discord에서 저장한 이미지와 동영상을 사진 보관함에 흩어 놓는 대신 별도의 사진 앨범에 모아 둬요."
+
+["astral.image-embeds"]
+name = "이미지 첨부 파일 표시"
+description = "SVG, HEIC, JPEG XL, TIFF, BMP, ICO 첨부 파일을 다른 이미지처럼 채팅에서 이미지로 보여줘요."
+
+["astral.music-previews"]
+name = "음악 미리 듣기"
+description = "Spotify, Apple Music, Deezer, Tidal 링크를 데스크톱 앱처럼 메시지에서 바로 30초간 미리 들을 수 있어요."
+
+["astral.left-handed-mode"]
+name = "왼손잡이 모드"
+description = "채팅 입력창을 좌우 반전해 전송 버튼과 이모지 버튼을 왼쪽에 배치하고 엄지손가락으로 쉽게 누를 수 있어요."
+
+["astral.one-ping-per-dm"]
+name = "DM마다 알림음 한 번만"
+description = "DM을 읽을 때까지 읽지 않은 메시지 중 첫 메시지에만 앱 내 메시지 알림음을 재생해요."
+
+["astral.unit-conversion"]
+name = "단위 변환"
+description = "가격, 무게, 길이, 부피, 요리 계량, 온도, 속도를 해당 문맥에서 사용하는 단위로 표시해요. 원래 값은 메시지를 길게 눌러 확인할 수 있어요."
+
+["astral.custom-upload-hosts"]
+name = "파일 업로드 호스트 설정"
+description = "채팅 입력창 옆 버튼으로 Catbox, Litterbox 또는 직접 설정한 호스트에 파일을 업로드하고, 링크를 메시지에 넣어요."
+
+["astral.dictionary"]
+name = "사전"
+description = "메시지에 나온 단어의 뜻과 오디오 발음, 저장한 단어 목록을 확인해요."
+
+["astral.local-notifications"]
+name = "로컬 알림"
+description = "Discord 푸시 알림이 오지 않는 설치 환경에서 원하는 시간 동안 Discord를 백그라운드에 연결해 멘션과 DM을 알려줘요. iOS 전용이에요."
+
+["astral.preview-message"]
+name = "메시지 미리보기"
+description = "메시지를 보내기 전에 미리 확인해요."
+
+["astral.message-link-embeds"]
+name = "메시지 링크 미리보기"
+description = "다른 Discord 메시지로 연결되는 링크에 미리보기를 추가해요."
+
+["astral.gif-provider-switcher"]
+name = "GIF 제공처 전환"
+description = "Klipy 대신 Tenor 또는 Giphy에서 GIF를 검색하고 추천, 카테고리, /gif 기능을 이용해요. GIF 선택기에서 제공 서비스도 바로 바꿀 수 있어요."
+
+["astral.cross-mod-badges"]
+name = "다른 클라이언트 배지"
+description = "프로필에 Vencord, Aliucord, BetterDiscord 등 다른 클라이언트 모드의 배지를 표시해요."
+
+["astral.pronoundb"]
+name = "PronounDB"
+description = "PronounDB를 사용해 사용자 메시지에 대명사를 표시해요."
+
+["astral.declutter"]
+name = "화면 정리"
+description = "자주 쓰지 않는 버튼, 유료 기능 안내, 프로필 장식을 숨겨요. 선물·통화 버튼, 퀘스트, Nitro, 아바타 장식, 서버 태그 등을 숨길 수 있어요."
+
+["astral.message-logger"]
+name = "메시지 기록"
+description = "삭제되거나 수정된 메시지를 채팅에 보관하고, 삭제된 서버 채널 목록을 보여줘요."
+
+["astral.channel-typing-indicators"]
+name = "채널별 입력 중 표시"
+description = "누군가 입력 중인 채널 옆에 움직이는 입력 표시와 아바타를 보여줘요."
+
+["astral.message-latency"]
+name = "메시지 전송 지연 표시"
+description = "메시지 전송에 선택한 기준 시간 이상 걸리면 표시해요."
+
+["astral.new-member-sprout"]
+name = "신규 멤버 새싹"
+description = "지난 일주일 사이 서버에 가입한 멤버 옆에 데스크톱 버전의 새싹 아이콘과 툴팁을 표시해요."
+
+["astral.force-owner-crown"]
+name = "서버 소유자 왕관 표시"
+description = "서버 소유자의 메시지에 항상 왕관을 표시해요."
+
+["astral.unsuppress-embeds"]
+name = "링크 미리보기 복원"
+description = "메시지를 길게 눌렀을 때 표시되는 메뉴에 링크 미리보기를 복원하는 항목을 추가해요."
+
+["astral.view-raw"]
+name = "원본 데이터 보기"
+description = "메시지, 채널, 서버, 사용자 프로필의 원본 데이터를 확인하고 복사할 수 있어요."
+
+["astral.no-reply-mention"]
+name = "답장 멘션 끄기"
+description = "답장할 때 기본적으로 멘션을 사용하지 않도록 설정해요."
+
+["astral.tone-indicators"]
+name = "어조 태그 표시"
+description = "/j, /srs 같은 어조 태그를 뜻을 풀어 쓴 알약 모양 표시로 바꿔요."
+
+["astral.message-text-size"]
+name = "메시지 글자 크기"
+description = "Discord의 나머지 부분은 그대로 두고 채팅 메시지 글자만 크게 또는 작게 표시해요."
+
+["astral.chat-bubbles"]
+name = "채팅 말풍선"
+description = "각 메시지 뒤에 둥근 말풍선을 표시해요."
+
+["astral.clear-urls"]
+name = "URL 정리"
+description = "메시지를 보내기 전에 URL에서 추적용 불필요한 요소를 제거해요. 공개 ClearURLs 규칙(LGPL-3.0)과 자체 규칙 일부를 사용해요."
+
+["astral.text-replace"]
+name = "텍스트 바꾸기"
+description = "메시지를 보내기 전에 텍스트를 바꿔요."
+
+["astral.mention-haptics"]
+name = "멘션 햅틱 알림"
+description = "Discord가 열려 있을 때 새 메시지에서 나를 멘션하거나 DM이 오면 휴대폰을 진동시켜요."
+
+["astral.enhanced-blocking"]
+name = "차단 기능 강화"
+description = "차단한 사람의 메시지를 포함해 사용자, 키워드 또는 답글 작성자별로 메시지를 숨겨요. 수정된 메시지와 이미 불러온 메시지에도 적용돼요."
+
+["astral.highlight-replies"]
+name = "답글 강조"
+description = "내 메시지에 달린 답글을 멘션처럼 강조해요. 답글에서 나를 멘션하지 않아도 표시돼요."
+
+["astral.translate"]
+name = "번역"
+description = "메시지를 번역해요."
+
+["astral.live-markdown"]
+name = "마크다운 미리보기"
+description = "메시지 입력창에서 입력하는 마크다운을 바로 보여줘요. 굵게, 기울임꼴, 밑줄, 취소선, 코드, 스포일러, 제목, 인용문, 사용자 지정 이모지를 지원해요."
+
+["astral.more-user-tags"]
+name = "사용자 태그 추가"
+description = "웹훅과 운영진 역할을 나타내는 태그를 추가해요."
+
+["astral.show-me-your-name"]
+name = "사용자명 표시"
+description = "표시 이름 옆에 사용자명을 표시하거나 사용자명만 표시해요."
+
+["astral.settings-theme"]
+name = "설정 테마"
+description = "Discord에서 기본 배경으로 표시되는 사용자 설정 및 모든 하위 페이지에 Nitro 또는 사용자 지정 앱 테마를 적용해요."
+
+["astral.mention-avatars"]
+name = "멘션 아바타"
+description = "멘션 안에 사용자 아바타와 역할 아이콘을 표시해요."
+
+["astral.role-color-everywhere"]
+name = "역할 색상 적용"
+description = "멘션, 입력 중인 사용자 이름, 음성 채널 사용자, 반응한 사용자, 투표 참여자와 역할 제목에 역할 색상을 적용해요."
+
+["astral.typing-avatars"]
+name = "입력 중인 사용자 아바타"
+description = "채널에서 입력 중인 사람들의 아바타를 표시해요."
+
+["astral.reaction-avatars"]
+name = "반응한 사용자 아바타"
+description = "각 메시지 반응 옆에 반응한 사람들을 표시해요."
+
+["astral.anonymise-filenames"]
+name = "파일 이름 익명화"
+description = "업로드하는 파일의 확장자는 유지하고 이름은 임의의 문자, 고정 이름 또는 타임스탬프로 바꿔요."
+
+["astral.blur-nsfw"]
+name = "민감한 콘텐츠 흐리게 표시"
+description = "연령 제한 채널의 첨부 파일과 삽입 미디어를 탭하기 전까지 흐리게 표시해요."
+
+["astral.selectable-bios"]
+name = "프로필 소개 선택"
+description = "다른 사람의 프로필 소개에서 원하는 부분을 선택해 복사할 수 있어요."
+
+["astral.dearrow"]
+name = "Dearrow"
+description = "DeArrow를 사용해 YouTube 삽입 콘텐츠의 제목과 썸네일을 덜 자극적으로 바꿔요."
+
+["astral.custom-commands"]
+name = "사용자 지정 명령어"
+description = "저장한 텍스트, 이미지, 동영상을 보내는 슬래시 명령어를 만들 수 있어요."
+
+["astral.expression-tools"]
+name = "표현 도구"
+description = "사용자 지정 이모지와 스티커를 편리하게 다루는 도구예요."
+
+["astral.file-size-on-picker"]
+name = "미디어 선택기에서 크기 표시"
+description = "미디어 선택기의 썸네일에 파일 크기를 표시해요."
+
+["astral.irc-colors"]
+name = "IRC 색상"
+description = "IRC 클라이언트처럼 사용자 ID를 바탕으로 채팅에 참여한 사람마다 고유한 사용자명 색상을 지정해요."
+
+["astral.picker-video-previews"]
+name = "선택기에서 동영상 미리보기"
+description = "미디어 선택기에서 동영상을 길게 누르면 정지 화면 대신 재생해요."
+
+["astral.shiki-codeblocks"]
+name = "Shiki 코드 블록"
+description = "VS Code 스타일의 구문 색상으로 코드 블록을 강조 표시해요."
+
+["astral.picture-in-picture"]
+name = "화면 속 화면"
+description = "미디어 뷰어의 동영상과 YouTube 같은 동영상 삽입 콘텐츠에 화면 속 화면 버튼을 추가해, 떠 있는 창에서 계속 재생할 수 있어요."
+
+["astral.character-counter"]
+name = "글자 수 표시"
+description = "메시지 입력창에 현재 글자 수와 Discord 글자 수 제한을 표시해요."
+
+["astral.show-timeout-duration"]
+name = "타임아웃 남은 시간"
+description = "사용자의 타임아웃이 얼마나 더 지속되는지 표시해요."
+
+["astral.platform-indicators"]
+name = "접속 플랫폼 표시"
+description = "멤버 목록, 프로필, 메시지에 사용자가 데스크톱, 모바일, 웹, 콘솔 또는 VR 중 어떤 플랫폼으로 접속 중인지 표시해요."
+
+["astral.discord-status"]
+name = "Discord 상태"
+description = "discordstatus.com에서 Discord 서비스 장애 여부를 알려줘요. 인터넷 연결이나 astral 앱의 문제인지 구분하는 데 도움이 돼요."
+
+["astral.zip-preview"]
+name = "ZIP 파일 미리보기"
+description = "메시지를 길게 눌러 표시되는 메뉴에서 .zip, .jar, .apk, .ipa 같은 압축 파일 안의 항목을 다운로드 없이 확인할 수 있어요."
+
+["astral.youtube-adblock"]
+name = "YouTube 광고 차단"
+description = "AdGuard의 YouTube 광고 차단기를 사용해 Discord 내에서 재생하는 YouTube 동영상과 Watch Together 활동의 광고를 차단해요."
+
+["astral.song-link-converter"]
+name = "음악 링크 변환"
+description = "Spotify, Apple Music, YouTube Music 또는 Deezer 링크를 누르면 내가 사용하는 음악 서비스에서 해당 곡이 열려요."
+
+["astral.stream-codec-selector"]
+name = "방송 코덱 선택"
+description = "Go Live 방송과 카메라에서 선호할 동영상 코덱을 선택할 수 있어요: AV1, H.265, H.264, VP9 또는 VP8."
+
+["astral.voice-message-tools"]
+name = "음성 메시지 도구"
+description = "플레이어 버튼으로 음성 메시지를 빠르거나 느리게 재생하고, 오디오 파일을 음성 메시지로 보내거나 표시할 수 있어요."
+
+["astral.media-favorites"]
+name = "미디어 즐겨찾기"
+description = "미디어 뷰어에서 이미지나 동영상을 즐겨찾기에 추가하면 즐겨찾는 GIF와 함께 볼 수 있어요."
+
+["astral.gif-collections"]
+name = "GIF 모음"
+description = "GIF를 나만의 모음으로 정리하고 GIF 선택기에서 열 수 있어요."
+
+["astral.avatar-radius"]
+name = "아바타 모서리 둥글기"
+description = "아바타를 원형 대신 원하는 모서리 둥글기로 표시해요."
+
+["astral.better-status-indicators"]
+name = "상태 표시 개선"
+description = "아바타 둘레에 상태 색상 링을 표시해 온라인, 자리 비움, 방해 금지, 방송 중 상태를 한눈에 확인할 수 있어요."
+
+["astral.better-you-bar"]
+name = "You 바 개선"
+description = "You 바에 즐겨찾기와 설정 바로가기를 추가해요."
+
+["astral.message-colors"]
+name = "메시지 색상"
+description = "메시지에 적힌 hex, rgb(), hsl() 색상 코드를 실제 색으로 채운 알약 모양으로 보여줘요."
+
+["astral.sticker-sizes"]
+name = "스티커 크기"
+description = "채팅에서 스티커를 원하는 크기로 표시해요."
+
+["astral.hide-unusable-expressions"]
+name = "사용할 수 없는 이모티콘 숨기기"
+description = "보낼 수 없는 이모지와 스티커를 잠금 표시하는 대신 선택기에서 숨겨요."
+
+["astral.call-join-confirmation"]
+name = "통화 참여 확인"
+description = "음성 채널에 참여하거나 통화를 시작하기 전에 확인해 실수로 눌러 참여하는 일을 막아요."
+
+["astral.privacy-screen"]
+name = "개인정보 보호 화면"
+description = "앱 전환 화면에서 채팅을 숨겨요. iOS에서는 흐리게 표시하고 Android에서는 빈 미리보기를 보여주며, Android에서는 스크린샷도 차단해요."
+
+["astral.i-love-spam"]
+name = "스팸 메시지 숨기지 않기"
+description = "Discord가 스팸 가능성이 높다고 판단한 사람이 보낸 메시지를 숨기지 않도록 해요."
+
+["astral.no-typing-animation"]
+name = "입력 표시 애니메이션 끄기"
+description = "누군가 입력 중일 때 입력 표시 점이 움직이지 않도록 해요."
+
+["astral.slowmode-queue"]
+name = "슬로우 모드 대기열"
+description = "슬로우 모드 대기 중에도 메시지를 대기열에 등록할 수 있어요. 메시지는 취소 가능한 카운트다운과 함께 대기했다가 전송돼요."
+
+["astral.undo-send"]
+name = "메시지 전송 취소"
+description = "보낸 메시지를 몇 초간 대기시키고, 전송되기 전에 채팅 입력창으로 되돌리는 실행 취소 버튼을 표시해요."
+
+["astral.no-pending-count"]
+name = "대기 요청 수 숨기기"
+description = "받은 친구 요청과 메시지 요청의 빨간 숫자 표시를 숨겨요."
+
+["astral.send-timestamps"]
+name = "타임스탬프 보내기"
+description = "메시지에 `17:30` 같은 시간을 넣으면 누구나 각자의 시간대에 맞춰 볼 수 있는 타임스탬프로 바꿔요. 날짜와 시간을 직접 선택할 수도 있어요."
+
+["astral.fix-youtube-embeds"]
+name = "YouTube 임베드 재생"
+description = "UMG 뮤직비디오처럼 Discord에서 재생이 차단된 YouTube 동영상을 오류 대신 재생해요."
+
+["astral.new-guild-settings"]
+name = "새 서버 설정"
+description = "새로 참여한 서버를 음소거하고 알림 기본 설정을 적용해요. 길게 눌러 메뉴를 열면 원하는 서버에도 적용할 수 있어요."
+
+["astral.message-burst"]
+name = "연속 메시지 합치기"
+description = "다른 사람이 중간에 메시지를 보내지 않았다면, 빠르게 이어서 보낸 메시지를 이전 메시지 수정으로 합쳐요."
+
+["astral.split-large-messages"]
+name = "긴 메시지 나누기"
+description = "Discord 글자 수 제한을 넘는 메시지를 전송 오류 없이 여러 메시지로 나눠 보내요."
+
+["astral.add-attachments"]
+name = "첨부 파일 추가"
+description = "이미 보낸 메시지를 길게 눌러 파일을 추가할 수 있어요."
+
+["astral.relationship-notifier"]
+name = "관계 변경 알림"
+description = "친구가 나를 친구 목록에서 삭제하거나 친구 요청이 취소된 경우, 또는 서버나 그룹 DM에서 내보내진 경우 알려줘요. 자리를 비운 동안 친구 관계와 서버에 변경 사항이 있었는지도 확인해요."
+
+["astral.quote-card"]
+name = "인용 카드"
+description = "메시지를 길게 눌러 공유 가능한 인용 이미지로 만들어요. 보내기 전에 미리 보고 스타일을 선택할 수 있어요."
+
+["astral.custom-rpc"]
+name = "사용자 지정 리치 프레즌스"
+description = "프로필에 원하는 이름, 텍스트, 이미지, 타이머, 버튼으로 리치 프레즌스를 표시해요."
+
+["astral.music-rich-presence"]
+name = "음악 리치 프레즌스"
+description = "Last.fm 또는 ListenBrainz에 스크로블하는 음악을 Discord 활동으로 표시해요."
+
+["astral.valid-user"]
+name = "알 수 없는 사용자 멘션 확인"
+description = "메시지에서 알 수 없는 사용자 멘션을 확인하고 `/resolveuser` 명령어를 추가해요."
+
+["astral.dashless"]
+name = "채널명 대시 숨기기"
+description = "서버 채널 목록에서 채널 이름의 대시를 공백으로 표시해요."
+
+["astral.better-ban-reasons"]
+name = "차단 사유 설정"
+description = "Discord 차단 화면에서 선택할 수 있는 사용자 지정 차단 사유를 추가해요. 사유마다 메시지 자동 삭제 시간을 따로 설정할 수 있어요."
+
+["astral.mark-all-as-read"]
+name = "모두 읽음으로 표시"
+description = "메시지 버튼 아래에 ‘모두 읽음’ 버튼을 추가해 모든 서버의 모든 채널을 읽음으로 표시해요."
+
+["astral.silent-typing"]
+name = "입력 중 표시 숨기기"
+description = "내가 입력 중이라는 표시를 숨겨요. 채팅 입력창에서 켜고 끌 수 있어요."
+
+["astral"]
+name = "astral"
+description = "아스트랄 세계의 마나를 닮은 보라색과 청록색 테마예요."
+
+["mana"]
+name = "마나"
+description = "청록색 포인트와 차가운 느낌의 텍스트를 적용해요."
+
+["ember"]
+name = "잿불"
+description = "따뜻한 호박색 포인트를 적용해요."
+
+["soft"]
+name = "부드러운"
+description = "모서리를 더 둥글게 하고 글자를 조금 크게 표시해요."
+
+["liquid-glass"]
+name = "리퀴드 글래스"
+description = "dor4a의 Liquid Glass 팩에서 영감을 받아 Discord 아이콘을 반투명 유리 질감으로 다시 그렸어요."
+
+["fluent"]
+name = "Fluent"
+description = "Microsoft의 Fluent 이모지를 적용했어요. Microsoft에서 애니메이션으로 만든 이모지는 움직여요."
+
+["avenir-next"]
+name = "Avenir Next"
+description = "iOS에 기본 탑재된 기하학적 산세리프 글꼴 Avenir Next로 Discord 글자를 표시해요."
+
+["chimes"]
+name = "차임벨"
+description = "메시지, 음소거, 소리 끄기, 눌러서 말하기, 음성 채널 입장, 방송에 부드러운 종소리를 적용해요."
+
+["campfire"]
+name = "캠프파이어"
+description = "따뜻한 호박색 색상, Avenir Next 글꼴, 부드러운 종소리를 한 번에 적용해요."
+
+["fair-dinkum"]
+name = "호주식 풀세트"
+description = "호주식 요소를 한데 모았어요. 초록색과 금색, 쿠카부라 벨소리, 화살표 대신 소시지, 이모지 속 드롭베어, 장난기 넘치는 글꼴까지. 식은 죽 먹기죠."
+
+["hear-ye"]
+name = "귀를 기울이시오"
+description = "Discord를 중세 필사본처럼 꾸며요. 양피지와 잉크, 금박 제목, 메시지를 전하는 비둘기, 잠긴 채널을 지키는 격자문, 음소거 사용자를 위한 지하 감옥, 통화 상대를 알리는 전령이 함께해요."
+
+["save-point"]
+name = "세이브 포인트"
+description = "8비트 휴대용 게임기 속 Discord처럼 꾸며요. 네 가지 녹색 음영, 픽셀 아이콘과 이모지, 투박한 픽셀 글꼴, 메시지 알림용 레벨 업 징글, 전화가 울릴 때 펼쳐지는 보스전이 포함돼요."
+
+["aurora-veil"]
+name = "오로라 베일"
+description = "현재 테마 색상을 따라 채팅 뒤에서 부드럽게 흔들리는 오로라 빛 커튼 셰이더예요."
+
+["deep-tide"]
+name = "깊은 물결"
+description = "채팅 뒤에서 깊은 물결 사이로 일렁이는 빛을 표현한 셰이더예요."
+
+["ember-drift"]
+name = "잔불 흐름"
+description = "채팅 뒤에서 천천히 떠오르는 은은한 불꽃 입자 셰이더예요."

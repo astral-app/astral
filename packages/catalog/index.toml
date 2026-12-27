@@ -1,13 +1,14 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.79.0"
-published = "0.79.0"
-sequence = 179
+version = "0.81.0"
+published = "0.81.0"
+sequence = 183
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
 es-ES = "4f881d54a10cd1917d3cfe1faee62ca02a7ce96bd18e5a862d3de89a5d6bc981"
 fr = "b0cdc578ea9d56292ad9450053d29a6347e8fb4a7398f63e6344f8e671efbab4"
+ko = "0d3447a59754bd5d09832c104c346c8c86319852efb4a7a76ebb2aa11bdba0ed"
 
 [compatibility]
 passive = []
@@ -47,7 +48,7 @@ permissions = ["media.save", "network", "discord.messages", "discord.messages.co
 [[plugins]]
 id = "astral.sticker-preview"
 name = "Sticker Preview"
-version = "0.0.18"
+version = "0.0.19"
 min_api_version = "0.31.0"
 description = "Displays a preview of a selected sticker instead of sending it immediately."
 icon = "StickerIcon"
@@ -63,7 +64,7 @@ permissions = [
 ]
 base = "plugins/astral.sticker-preview/"
 added = 1795595354
-updated = 1798297653
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -194,7 +195,7 @@ permissions = [
 [[plugins]]
 id = "astral.reviewdb"
 name = "ReviewDB"
-version = "0.0.21"
+version = "0.0.22"
 min_api_version = "0.21.0"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
@@ -213,7 +214,7 @@ permissions = [
 ]
 base = "plugins/astral.reviewdb/"
 added = 1795585773
-updated = 1798208023
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -282,14 +283,14 @@ permissions = [
 [[plugins]]
 id = "astral.always-animate"
 name = "Always Animate"
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.16.0"
 description = "Animates anything that can be animated: avatars, decorations, nameplates, profile effects, server icons, emojis, stickers and GIFs."
 icon = "ReactionIcon"
 permissions = ["discord.messages", "discord.guilds", "discord.settings", "events.gateway", "ui.images"]
 base = "plugins/astral.always-animate/"
 added = 1795584554
-updated = 1798139918
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -590,7 +591,7 @@ permissions = [
 ]
 base = "plugins/astral.local-notifications/"
 added = 1795584554
-updated = 1798321564
+updated = 1798327178
 
 [[plugins.authors]]
 name = "adrian"
@@ -650,7 +651,7 @@ permissions = [
 [[plugins]]
 id = "astral.preview-message"
 name = "Preview Message"
-version = "0.0.16"
+version = "0.0.17"
 min_api_version = "0.30.0"
 description = "Preview a message before sending it."
 icon = "ChatDotsIcon"
@@ -666,7 +667,7 @@ permissions = [
 ]
 base = "plugins/astral.preview-message/"
 added = 1795583376
-updated = 1798287335
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -942,7 +943,7 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.1.4"
+version = "0.1.5"
 min_api_version = "0.34.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
@@ -965,7 +966,7 @@ permissions = [
 ]
 base = "plugins/astral.message-logger/"
 added = 1795582586
-updated = 1798321564
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1161,14 +1162,14 @@ permissions = ["discord.messages", "events.gateway", "ui.toasts"]
 [[plugins]]
 id = "astral.new-member-sprout"
 name = "New Member Sprout"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.28.0"
 description = "Shows desktop's new member sprout beside people who joined the server in the last week, with its tooltip."
 icon = "UserPlusIcon"
 permissions = ["discord.guilds", "discord.members", "discord.messages", "ui.toasts"]
 base = "plugins/astral.new-member-sprout/"
 added = 1795548873
-updated = 1798208875
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1215,7 +1216,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.view-raw"
 name = "View Raw"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.1.45"
 description = "View and copy raw data for messages, channels, guilds, and user profiles."
 icon = "TextIcon"
@@ -1230,7 +1231,7 @@ permissions = [
 ]
 base = "plugins/astral.view-raw/"
 added = 1795581678
-updated = 1797803890
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1273,14 +1274,14 @@ permissions = [
 [[plugins]]
 id = "astral.no-reply-mention"
 name = "No Reply Mention"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.34.0"
 description = "Disable reply mentions by default."
 icon = "ArrowAngleLeftUpIcon"
 permissions = ["net.discord", "discord.messages", "ui.patch"]
 base = "plugins/astral.no-reply-mention/"
 added = 1795581678
-updated = 1798092226
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1352,14 +1353,14 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.chat-bubbles"
 name = "Chat Bubbles"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.1.35"
 description = "Draws a rounded bubble behind each message."
 icon = "ChatDotsIcon"
 permissions = ["discord.messages", "ui.message_background", "ui.dialogs"]
 base = "plugins/astral.chat-bubbles/"
 added = 1795521509
-updated = 1796851360
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1399,14 +1400,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.text-replace"
 name = "Text Replace"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.31.0"
 description = "Replace text in messages before you send them."
 icon = "TextIcon"
 permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 base = "plugins/astral.text-replace/"
 added = 1795448401
-updated = 1798292407
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1559,7 +1560,7 @@ permissions = ["discord.messages"]
 [[plugins]]
 id = "astral.translate"
 name = "Translate"
-version = "0.0.15"
+version = "0.0.16"
 min_api_version = "0.13.0"
 description = "Translate messages."
 icon = "LanguageIcon"
@@ -1577,7 +1578,7 @@ permissions = [
 ]
 base = "plugins/astral.translate/"
 added = 1795504260
-updated = 1798321564
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -1667,7 +1668,7 @@ permissions = ["discord.guilds", "ui.composer"]
 [[plugins]]
 id = "astral.more-user-tags"
 name = "More User Tags"
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.2.0"
 description = "Adds tags for webhooks and moderative roles."
 permissions = [
@@ -1680,7 +1681,7 @@ permissions = [
 ]
 base = "plugins/astral.more-user-tags/"
 added = 1795314027
-updated = 1798208004
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -2052,7 +2053,7 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.13"
+version = "0.0.14"
 min_api_version = "0.28.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
@@ -2073,7 +2074,7 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798208875
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -2328,14 +2329,14 @@ permissions = ["discord.members", "ui.toasts"]
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.20.0"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages."
 icon = "LaptopPhoneIcon"
 permissions = ["events.gateway", "ui.insert"]
 base = "plugins/astral.platform-indicators/"
 added = 1796179025
-updated = 1798208004
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"
@@ -3413,14 +3414,14 @@ permissions = ["gateway.send", "discord.api"]
 [[plugins]]
 id = "astral.music-rich-presence"
 name = "Music Rich Presence"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.13.0"
 description = "Shows what you are scrobbling on Last.fm or ListenBrainz as your Discord activity."
 icon = "MusicIcon"
 permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 base = "plugins/astral.music-rich-presence/"
 added = 1796462387
-updated = 1798321564
+updated = 1798377438
 
 [[plugins.authors]]
 name = "adrian"

@@ -1,7 +1,7 @@
 id = "astral.text-replace"
 name = "Text Replace"
 description = "Replace text in messages before you send them."
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.31.0"
 icon = "TextIcon"
 main = "main.lua"
