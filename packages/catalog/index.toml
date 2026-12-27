@@ -47,7 +47,7 @@ permissions = ["media.save", "network", "discord.messages", "discord.messages.co
 [[plugins]]
 id = "astral.sticker-preview"
 name = "Sticker Preview"
-version = "0.0.18"
+version = "0.0.19"
 min_api_version = "0.31.0"
 description = "Displays a preview of a selected sticker instead of sending it immediately."
 icon = "StickerIcon"
@@ -194,7 +194,7 @@ permissions = [
 [[plugins]]
 id = "astral.reviewdb"
 name = "ReviewDB"
-version = "0.0.21"
+version = "0.0.22"
 min_api_version = "0.21.0"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
@@ -282,7 +282,7 @@ permissions = [
 [[plugins]]
 id = "astral.always-animate"
 name = "Always Animate"
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.16.0"
 description = "Animates anything that can be animated: avatars, decorations, nameplates, profile effects, server icons, emojis, stickers and GIFs."
 icon = "ReactionIcon"
@@ -650,7 +650,7 @@ permissions = [
 [[plugins]]
 id = "astral.preview-message"
 name = "Preview Message"
-version = "0.0.16"
+version = "0.0.17"
 min_api_version = "0.30.0"
 description = "Preview a message before sending it."
 icon = "ChatDotsIcon"
@@ -942,7 +942,7 @@ permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "mess
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.1.4"
+version = "0.1.5"
 min_api_version = "0.34.0"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
@@ -1161,7 +1161,7 @@ permissions = ["discord.messages", "events.gateway", "ui.toasts"]
 [[plugins]]
 id = "astral.new-member-sprout"
 name = "New Member Sprout"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.28.0"
 description = "Shows desktop's new member sprout beside people who joined the server in the last week, with its tooltip."
 icon = "UserPlusIcon"
@@ -1215,7 +1215,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.view-raw"
 name = "View Raw"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.1.45"
 description = "View and copy raw data for messages, channels, guilds, and user profiles."
 icon = "TextIcon"
@@ -1273,7 +1273,7 @@ permissions = [
 [[plugins]]
 id = "astral.no-reply-mention"
 name = "No Reply Mention"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.34.0"
 description = "Disable reply mentions by default."
 icon = "ArrowAngleLeftUpIcon"
@@ -1352,7 +1352,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.chat-bubbles"
 name = "Chat Bubbles"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.1.35"
 description = "Draws a rounded bubble behind each message."
 icon = "ChatDotsIcon"
@@ -1399,7 +1399,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.text-replace"
 name = "Text Replace"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.31.0"
 description = "Replace text in messages before you send them."
 icon = "TextIcon"
@@ -1559,7 +1559,7 @@ permissions = ["discord.messages"]
 [[plugins]]
 id = "astral.translate"
 name = "Translate"
-version = "0.0.15"
+version = "0.0.16"
 min_api_version = "0.13.0"
 description = "Translate messages."
 icon = "LanguageIcon"
@@ -1667,7 +1667,7 @@ permissions = ["discord.guilds", "ui.composer"]
 [[plugins]]
 id = "astral.more-user-tags"
 name = "More User Tags"
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.2.0"
 description = "Adds tags for webhooks and moderative roles."
 permissions = [
@@ -2052,7 +2052,7 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.13"
+version = "0.0.14"
 min_api_version = "0.28.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
@@ -2328,7 +2328,7 @@ permissions = ["discord.members", "ui.toasts"]
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.20.0"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages."
 icon = "LaptopPhoneIcon"
@@ -3413,7 +3413,7 @@ permissions = ["gateway.send", "discord.api"]
 [[plugins]]
 id = "astral.music-rich-presence"
 name = "Music Rich Presence"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.13.0"
 description = "Shows what you are scrobbling on Last.fm or ListenBrainz as your Discord activity."
 icon = "MusicIcon"

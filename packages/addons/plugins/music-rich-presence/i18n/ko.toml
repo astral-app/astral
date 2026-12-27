@@ -47,3 +47,5 @@ STATUS_NAME_SUBTITLE = "재생 중인 곡에는 '{artist}', '{album}', '{title}'
 USERNAME = "사용자명"
 USERNAME_SUBTITLE = "선택한 스크로블러의 사용자명이에요. 설정하기 전에는 아무것도 표시되지 않아요."
 WITHOUT_ALBUM_ART = "앨범 아트가 없을 때"
+ACTIVITY = "활동"
+HIDING = "숨기기"
