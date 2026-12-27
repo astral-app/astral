@@ -172,7 +172,13 @@ fn parse_emoji(segment: &str) -> Value {
 pub fn public(message: &Value) -> Value {
     let mut message = message.clone();
 
-    for reaction in message["reactions"].as_array_mut().into_iter().flatten() {
+    let reactions = message
+        .get_mut("reactions")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten();
+
+    for reaction in reactions {
         if let Some(fields) = reaction.as_object_mut() {
             fields.remove("by");
         }

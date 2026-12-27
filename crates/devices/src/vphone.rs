@@ -37,6 +37,7 @@ const USAGE: &str = "usage: astral vphone <command>
   discord --ipa <Discord.ipa>      install stock Discord, keeping the saved login
   deploy                           build astral, install it as an ElleKit tweak and relaunch Discord
   swap                             fast unoptimised build: replace only astral.dylib and relaunch Discord
+  pretend [--fresh]                build astral for the Pretend Discord app, which talks to astral studio serve
 The guest API listens on VPHONE_API (default 127.0.0.1:8765) with the token in VPHONE_API_TOKEN or ~/.config/astral/vphone-token.";
 
 const OPEN_USAGE: &str = "open <target>, where target is one of:
@@ -1036,6 +1037,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("pull", [remote, local]) => client.pull(remote, Path::new(local))?,
         ("deploy", []) => vphone_deploy::deploy(&client)?,
         ("swap", []) => vphone_deploy::swap(&client)?,
+        ("pretend", _) => crate::vphone_pretend::pretend(&client, rest)?,
         ("deploy", _) => return Err("usage: astral vphone deploy (install Discord first with astral vphone discord --ipa <IPA>)".into()),
         ("session", _) => vphone_session::command(&client, rest)?,
         ("crashes", _) => crashes(&client, rest)?,

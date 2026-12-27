@@ -76,6 +76,7 @@ mod platform_folding;
 mod plugin_tests;
 mod plugin_traces;
 mod pluto_hints;
+mod pretend_discord;
 mod previous_versions;
 mod proto_fixture;
 mod ranged;

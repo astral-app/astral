@@ -11,6 +11,7 @@ use objc2_foundation::NSURL;
 use crate::runtime::shared::Sendable;
 
 use super::discord_requests::global;
+use super::pretend;
 
 use super::gateway_frames::{
     gateway_message, invalidate_resumed_session, is_gateway_task, next_injected, text_message,
@@ -153,6 +154,12 @@ fn without_gateway_compression(url: &NSURL) -> Option<Retained<NSURL>> {
     NSURL::URLWithString(&ns_string(&changed))
 }
 
+fn redirected(url: &NSURL) -> Option<Retained<NSURL>> {
+    let changed = without_gateway_compression(url);
+
+    pretend::live(changed.as_deref().unwrap_or(url)).or(changed)
+}
+
 fn remember_gateway(task: *mut AnyObject, requested: &NSURL, opened: &NSURL) -> *mut AnyObject {
     let Some(retained_task) = retained(task) else {
         return task;
@@ -196,7 +203,7 @@ pub(super) unsafe extern "C-unwind" fn web_socket_with_url(
         return unsafe { original(this, selector, url) };
     };
 
-    let opened = without_gateway_compression(&requested).unwrap_or_else(|| requested.clone());
+    let opened = redirected(&requested).unwrap_or_else(|| requested.clone());
     let task = unsafe { original(this, selector, Retained::as_ptr(&opened).cast_mut().cast()) };
 
     remember_gateway(task, &requested, &opened)
@@ -216,7 +223,7 @@ pub(super) unsafe extern "C-unwind" fn web_socket_with_url_protocols(
         return unsafe { original(this, selector, url, protocols) };
     };
 
-    let opened = without_gateway_compression(&requested).unwrap_or_else(|| requested.clone());
+    let opened = redirected(&requested).unwrap_or_else(|| requested.clone());
 
     let task = unsafe {
         original(
@@ -243,7 +250,7 @@ pub(super) unsafe extern "C-unwind" fn web_socket_with_request(
         return unsafe { original(this, selector, request) };
     };
 
-    let Some(opened) = without_gateway_compression(&requested) else {
+    let Some(opened) = redirected(&requested) else {
         let task = unsafe { original(this, selector, request) };
         return remember_gateway(task, &requested, &requested);
     };

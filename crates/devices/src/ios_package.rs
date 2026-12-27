@@ -88,13 +88,14 @@ fn build_library(package_version: &str) -> Result<PathBuf, String> {
     )
 }
 
-pub fn swap_dylib() -> Result<PathBuf, String> {
+pub fn swap_dylib(features: &[&str]) -> Result<PathBuf, String> {
     let built = cross_build_with_profile(
         "astral-ios",
         MINIMUM_IOS,
         BUILT_LIBRARY,
         SWAP_PROFILE,
         version_variables(&package_version()?),
+        features,
     )?;
     let dylib = built.with_file_name(DYLIB);
     files::copy(&built, &dylib)?;
@@ -114,6 +115,7 @@ pub fn cross_build(
         artifact,
         &repo::rust_profile(),
         variables,
+        &[],
     )
 }
 
@@ -123,6 +125,7 @@ fn cross_build_with_profile(
     artifact: &str,
     profile: &str,
     mut variables: Vec<(String, String)>,
+    features: &[&str],
 ) -> Result<PathBuf, String> {
     let (name, value) = repo::PHONE_FEATURES;
     variables.push((name.into(), value.into()));
@@ -143,6 +146,10 @@ fn cross_build_with_profile(
         "-p",
         package,
     ]);
+
+    for feature in features {
+        arguments.extend(strings(&["--features", feature]));
+    }
 
     if let Some((std, panic)) = repo::release_std(profile) {
         arguments.push(std.to_owned());

@@ -379,6 +379,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             println!("{}", request("/studio/act", &arguments[1])?);
             Ok(())
         }
+        Some("serve") => crate::pretend_discord::run(&arguments[1..]),
         Some("frames") => crate::studio_frames::run(&arguments[1..]),
         Some("screenshot") => crate::studio_screenshot::run(&arguments[1..]),
         Some("lessons") => crate::studio_lessons::run(&arguments[1..]),

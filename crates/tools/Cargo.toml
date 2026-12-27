@@ -56,6 +56,14 @@ default-features = false
 [dependencies.astral-phone]
 path = "../phone"
 
+[dependencies.astral-world]
+path = "../world"
+
+[dependencies.tungstenite]
+version = "0.30"
+default-features = false
+features = ["handshake"]
+
 [dependencies.astral-layout]
 path = "../layout"
 

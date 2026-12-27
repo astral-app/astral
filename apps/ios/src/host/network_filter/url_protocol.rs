@@ -20,6 +20,7 @@ use super::plain_messages::{
     plain_response, response_of, wants,
 };
 
+use super::pretend;
 use super::streaming::{self, StreamPart};
 
 use super::request_fields::{as_pointer, header, host_of, ns_string, path_of, retained, url_of};
@@ -141,7 +142,7 @@ fn can_handle(request: &AnyObject) -> bool {
         return false;
     };
 
-    is_picked_video(Some(&url)) || wants(request, &url)
+    is_picked_video(Some(&url)) || wants(request, &url) || pretend::takes(&url)
 }
 
 impl NetworkFilter {
@@ -274,6 +275,7 @@ impl NetworkFilter {
             apply_plain_request(&request, &changed);
         }
 
+        pretend::redirect(&request);
         let handled = NSNumber::new_bool(true);
 
         let _: () = unsafe {
@@ -282,6 +284,7 @@ impl NetworkFilter {
 
         match exchange {
             Some(exchange) => self.exchange(&request, exchange),
+            None if pretend::is_on() => self.pretended(&request),
             None => self.stream(&request),
         }
     }
@@ -290,6 +293,29 @@ impl NetworkFilter {
         let task = streaming::task(request, self);
         self.set_forwarded(Some(&task));
         let _: () = unsafe { msg_send![&*task, resume] };
+    }
+
+    /// Hands over an answer of the pretend Discord as if the host Discord meant had sent it.
+    fn pretended(&self, request: &AnyObject) {
+        let weak = Weak::from_retained(&self.retain());
+        let completion: TaskCompletion = RcBlock::new(
+            move |data: *mut NSData, response: *mut AnyObject, error: *mut AnyObject| {
+                let Some(this) = weak.load() else {
+                    return;
+                };
+
+                let Some(response) = retained(response) else {
+                    this.fail(&retained(error).unwrap_or_else(|| url_error(UNKNOWN_ERROR)));
+                    return;
+                };
+
+                let body = unsafe { Retained::retain(data) }.unwrap_or_else(NSData::new);
+                let answer = plain_response(&response, &body);
+                this.deliver_plain(url_of(&this.request()).as_deref(), &answer);
+            },
+        );
+        let task = start_task(request, &completion);
+        self.set_forwarded(Some(&task));
     }
 
     fn exchange(&self, request: &AnyObject, exchange: u64) {
@@ -325,6 +351,10 @@ impl NetworkFilter {
 
                 match exchange::finish_response(exchange, plain_response(response, &body)) {
                     Some(changed) => this.deliver_plain(url_of(response).as_deref(), &changed),
+                    None if pretend::is_on() => this.deliver_plain(
+                        url_of(&this.request()).as_deref(),
+                        &plain_response(response, &body),
+                    ),
                     None => this.deliver(response, &body),
                 }
             },

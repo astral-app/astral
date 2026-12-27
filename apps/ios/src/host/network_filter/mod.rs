@@ -31,6 +31,7 @@ mod gateway_control;
 mod gateway_frames;
 mod gateway_sockets;
 mod plain_messages;
+mod pretend;
 mod request_fields;
 mod sessions;
 mod streaming;

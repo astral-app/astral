@@ -31,6 +31,10 @@ impl World {
         let channel = text(asked, "channel_id").to_owned();
         let guild = text(asked, "guild_id").to_owned();
 
+        if channel.is_empty() && self.voice_of(&me).is_none() {
+            return false;
+        }
+
         if !channel.is_empty()
             && self.voice_of(&me) != Some(&channel)
             && !self.may_sit(&me, &guild, &channel)

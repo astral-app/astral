@@ -43,5 +43,6 @@ pub mod usbmux;
 pub mod vphone;
 pub mod vphone_client;
 pub mod vphone_deploy;
+pub mod vphone_pretend;
 pub mod vphone_session;
 pub mod vphone_ssh;
