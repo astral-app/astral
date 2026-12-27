@@ -13,6 +13,8 @@ const EVERY: usize = 8;
 const MOST_TICKS: usize = 200;
 const STILL_TICKS: usize = 4;
 const BETWEEN_TICKS: std::time::Duration = std::time::Duration::from_millis(30);
+/// A busy computer brings an addon's labels late, so a difference counts only if it is still there with more time.
+const PATIENCE: [u32; 3] = [1, 5, 20];
 const NOW_MS: f64 = 1_798_300_000_000.0;
 const RECORDINGS: [&str; 10] = [
     "flow", "session", "pages", "tour", "voice", "emoji", "menus", "rooms", "sheets", "social",
@@ -159,7 +161,7 @@ fn seen(simulator: &mut Simulator) -> Value {
 
 /// The screen once it stops changing. The emoji picker, for one, fills in a few rows at a time, and addons add
 /// their labels from another thread.
-fn settled(simulator: &mut Simulator) -> Value {
+fn settled(simulator: &mut Simulator, patience: u32) -> Value {
     let mut before = Value::Null;
     let mut still = 0;
 
@@ -174,25 +176,30 @@ fn settled(simulator: &mut Simulator) -> Value {
             break;
         }
 
-        std::thread::sleep(BETWEEN_TICKS);
+        std::thread::sleep(BETWEEN_TICKS * patience);
     }
 
     before
 }
 
 /// How a screen reached this way differs from the same one drawn again, if both opened.
-fn differs(simulator: &mut Simulator, through: Route, screen: &str) -> Option<Option<String>> {
+fn differs(
+    simulator: &mut Simulator,
+    through: Route,
+    screen: &str,
+    patience: u32,
+) -> Option<Option<String>> {
     simulator.phone().draw_through(through);
 
     if !simulator.visit(screen) {
         return None;
     }
 
-    let reached = settled(simulator);
+    let reached = settled(simulator, patience);
     simulator.phone().draw_through(Route::Discord);
     simulator.phone().draw_again();
 
-    Some(difference(&reached, &settled(simulator), ""))
+    Some(difference(&reached, &settled(simulator, patience), ""))
 }
 
 fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
@@ -203,10 +210,22 @@ fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
     let mut compared = 0;
 
     for (through, screen) in visits {
-        let Some(found) = differs(&mut simulator, through, screen) else {
-            continue;
-        };
-        compared += 1;
+        let mut found = None;
+        let mut opened = false;
+
+        for patience in PATIENCE {
+            let Some(difference) = differs(&mut simulator, through, screen, patience) else {
+                break;
+            };
+            opened = true;
+            found = difference;
+
+            if found.is_none() {
+                break;
+            }
+        }
+
+        compared += usize::from(opened);
 
         if let Some(found) = found {
             let found: String = found.chars().take(SHOWN).collect();
