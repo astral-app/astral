@@ -34,7 +34,7 @@
 		"@yume-chan/adb": "2.6.4",
 		"@yume-chan/adb-credential-web": "2.1.0",
 		"@yume-chan/adb-daemon-webusb": "2.3.2",
-		"loro-crdt": "^1.21.2",
+		"loro-crdt": "^1.21.3",
 		"solid-js": "^2"
 	},
 	"devDependencies": {
