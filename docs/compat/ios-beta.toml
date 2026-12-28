@@ -1,11 +1,11 @@
 phoenix = true
 channel = "beta"
 version = "361.0"
-build = "128717"
-phoenixUUID = "3215b398-4859-3817-8717-a05d1f6c3a91"
+build = "128723"
+phoenixUUID = "20d7af23-659e-3f60-8a27-3efd48370f9f"
 accessGate = 1
 expiring = []
-serdeTables = 2794
+serdeTables = 2770
 exports = [
     "_discord_dave_from_app_install",
     "_discord_krisp_from_app_install",
@@ -22,9 +22,10 @@ structs = [
     "AE,aed,AF,usd,AG,usd,AI,usd,AL,usd,AM,usd,AO,usd,AR,usd,AT,eur,AU,aud,AZ,usd,BA,eur,BB,usd,BE,eur,BF,usd,BG,eur,BH,usd,BJ,usd,BM,usd,BN,usd,BO,usd,BR,brl,BS,usd,BT,usd,BW,usd,BY,usd,BZ,usd,CA,cad,CD,usd,CG,usd,CH,chf,CI,usd,CL,clp,CM,usd,CN,cny,CO,cop,CR,usd,CV,usd,CY,eur,CZ,czk,DE,eur,DK,dkk,DM,usd,DO,usd,DZ,usd,EC,usd,EE,eur,EG,egp,ES,eur,FI,eur,FJ,usd,FM,usd,FR,eur,GA,usd,GB,gbp,GD,usd,GE,usd,GH,usd,GM,usd,GR,eur,GT,usd,GW,usd,GY,usd,HK,hkd,HN,usd,HR,eur,HU,huf,ID,idr,IE,eur,IL,ils,IN,inr,IQ,usd,IS,usd,IT,eur,JM,usd,JO,usd,JP,jpy,KE,usd,KG,usd,KH,usd,KN,usd,KR,krw,KW,usd,KY,usd,KZ,kzt,LA,usd,LB,usd,LC,usd,LK,usd,LR,usd,LT,eur,LU,eur,LV,eur,LY,usd,MA,usd,MD,usd,ME,eur,MG,usd,MK,usd,ML,usd,MM,usd,MN,usd,MO,usd,MR,usd,MS,usd,MT,eur,MU,usd,MV,usd,MW,usd,MX,mxn,MY,myr,MZ,usd,NA,usd,NE,usd,NG,ngn,NI,usd,NL,eur,NO,nok,NP,usd,NR,usd,NZ,nzd,OM,usd,PA,usd,PE,pen,PG,usd,PH,php,PK,pkr,PL,pln,PT,eur,PW,usd,PY,usd,QA,qar,RO,ron,RS,eur,RU,rub,RW,usd,SA,sar,SB,usd,SC,usd,SE,sek,SG,sgd,SI,eur,SK,eur,SL,usd,SN,usd,SR,usd,ST,usd,SV,usd,SZ,usd,TC,usd,TD,usd,TH,thb,TJ,usd,TM,usd,TN,usd,TO,usd,TR,try,TT,usd,TW,twd,TZ,tzs,UA,usd,UG,usd,US,usd,UY,usd,UZ,usd,VC,usd,VE,usd,VG,usd,VN,vnd,VU,usd,XK,eur,YE,usd,ZA,zar,ZM,usd,ZW,usd",
     "APPLICATION_STORE_GENRE_MISCELLANEOUS,Other",
     "AUDIO_SETTINGS_UPDATE,jpeg,jfif,mov,qt",
+    "AUTHENTICATE,c",
     "AV1,AV1,AV1",
     "AV1,H265,H264,VP8",
-    "Afghanistan,AF,r",
+    "Afghanistan,AF",
     "Arguments,Result,Usage,Details",
     "Art,Music",
     "BOOSTING_MARKETING_REDESIGN_EXPERIMENT_FAQ_QUESTION_1,BOOSTING_MARKETING_REDESIGN_EXPERIMENT_FAQ_ANSWER_1",
@@ -183,6 +184,7 @@ structs = [
     "COULD_NOT_LOAD,FEEDBACK_OPTION_STREAM_SELF_COULD_NOT_LOAD",
     "COULD_NOT_LOAD,FEEDBACK_OPTION_STREAM_SOMEONE_COULD_NOT_LOAD",
     "COUNTRY_NAME_AF,Afghanistan,COUNTRY_NAME_AX",
+    "CURRENT_GUILD_MEMBER_UPDATE,K",
     "Clyde,Phibi,Cap",
     "DELETE,Delete",
     "DESKTOP_DEVTOOLS_PREMIUM_ANNIVERSARIES_NONE,None",
@@ -250,6 +252,7 @@ structs = [
     "READY,USER_UPDATE,VIRTUAL_CURRENCY_BALANCE_UPDATE,ENTITLEMENT_CREATE,ENTITLEMENT_UPDATE,ENTITLEMENT_DELETE,WALLET_BALANCE_UPDATE",
     "RPC_EMBEDDED_APP_SCOPE,RPC_AUTHENTICATED_SCOPE,RPC_EMBEDDED_APP_SCOPE",
     "SAVE,Save",
+    "SET_VOICE_SPATIAL_ACOUSTICS,access_token",
     "SIGSEGV,SIGBUS,SIGILL,SIGFPE,EXC_BAD_ACCESS,EXC_BAD_INSTRUCTION",
     "SOCIAL_LAYER_SKU_PURCHASE_ELIGIBILITY_RESPONSE,INTERACTION_SUCCESS,INTERACTION_FAILURE,ENTITLEMENT_CREATE",
     "START,Start",
@@ -278,20 +281,17 @@ structs = [
     "ZHHant,ZHHantCasualDateParser,ZHHantDateParser,ZHHantRelationWeekdayParser,ZHHantWeekdayParser,ZHHantTimeExpressionParser,ZHHantDeadlineFormatParser,ZHHantMergeDateRangeRefiner,ZHHantMergeDateTimeRefiner",
     "__DISCORD_AGE_VERIFICATION_INCODE_PARAMS__,AGE_GATE_NSFW_DESCRIPTION",
     "absolute,accessibilityActions,accessibilityBusy,accessibilityChecked,accessibilityDisabled,accessibilityExpanded,accessibilityFocus,accessibilityHidden,accessibilityHint,accessibilityId,accessibilityKeepsChildren,accessibilityLabel,accessibilityModal,accessibilitySelected,accessibilityTapLabel,accessibilityText,accessibilityValue,accessible,activation,activeAbsolute,activeAlign,activeBackground,activeBackgroundGradient,activeBackgroundGradientAxis,activeBlur,activeBorderColor,activeBorderLeft,activeBorderSides,activeBorderWidth,activeClip,activeDirection,activeFlex,activeFlexBasis,activeGap,activeGapX,activeGapY,activeGravity,activeHairline,activeHeight,activeHidden,activeInsetPct,activeJustify,activeMargin,activeMarginAuto,activeMaxHeight,activeMaxWidth,activeMinHeight,activeMinWidth,activeMotion,activeOpacity,activePadding,activePaddingBox,activeRadius,activeRadiusBottomLeft,activeRadiusBottomRight,activeRadiusTopLeft,activeRadiusTopRight,activeRotation,activeShadow,activeShrink,activeWidth,advance,after,align,alignment,allowFontScaling,along,alpha,always,amount,angle,animate,animateLayout,animated,announce,announcePolite,any,artboard,at,autoCapitalize,autoCorrect,autoDismissMs,autoScroll,autoSplit,autofill,autoplay,axis,back,backPreview,backdropBlur,background,backgroundGradient,backgroundGradientAxis,bezier,bg,bgBorder,bgBorderWidth,bgFitText,bgRadius,bindings,block,blocksOuterPager,blur,bold,borderColor,borderLeft,borderSides,borderWidth,bottom,bottomOffset,bounces,bounds,buffer,cacheKey,cancels,cardOverlay,cardPress,carry,centre,chrome,circle,clamp,clickableImage,clip,clipOutline,close,closeMs,closed,code,color,colorFilters,colorSpace,combine,combineTarget,combines,commit,count,cropZoom,cross,crossMax,crossMin,curve,damping,date,decide,delay,dim,direction,disallowInterruption,dismiss,dismissDrag,dismissLabel,dismissible,displace,distance,doubleTapZoom,dragDismiss,dragLocked,dragOffset,dragScale,dragToSelect,draggable,drags,drop,duration,dx,dxCenter,dxOwn,dy,dyOwn,easing,edge,edgeInset,elevation,ellipsize,enabled,end,endLoading,enter,enterContent,enterFrom,entry,epoch,exit,expanded,extend,factor,fade,fadeMotion,fadeMs,fadeQuick,fallback,fastestTop,fill,first,firstLineIndent,fit,fixed,flex,flexBasis,fling,focusBorderColor,focusable,follow,follower,font,fontFamily,fontSize,fontWeight,forceValue,frameId,frameName,free,from,fromDown,fromStart,fullBasis,fullResolution,fullScreenBack,fullscreen,gap,gapX,gapY,gestureExclusion,gone,grab,gradient,gravity,hairline,handleColor,handleHidden,handleOverlay,haptic,haptics,hardwareEnterSubmits,height,hidden,hint,hitSlop,holdCancel,holdMs,holdZones,holds,holes,hoverAt,icon,id,idle,idleMs,image,imagePool,includeFontPadding,index,input,insetPct,insetSafeArea,intensity,italic,items,iterations,justify,k,keepKeyboard,keyboard,keyboardAvoid,keyboardAvoidKeepInset,keyboardAvoidMin,keyboardAvoidMotion,keyboardAvoidMove,keyboardAware,keyboardDismiss,keyboardDismissFollows,keyboardShouldPersistTaps,kick,kind,label,length,letterSpacing,lineHeight,lineHeightExact,lineSpacingMult,liveRegion,longPressDuration,longPressHaptic,loop,looping,mana,margin,marginAuto,maskGradient,mass,maxDate,maxHeight,maxLines,maxStart,maxTrackTint,maxWidth,maxZoom,minDate,minHeight,minTrackTint,minWidth,mirror,mirrored,mode,motion,motionOut,motions,move,moveMotion,ms,multiline,muted,name,noExtractUi,noPressHold,offscreenAlpha,offset,offsetX,offsetY,on,once,opacity,open,ops,out,output,outside,over,overscroll,overshootFriction,ownCurve,padding,paddingBox,page,pageRelease,pageStep,paging,panSnap,panYieldsToScroll,panel,panelBack,parityExplicitLabel,parityLabel,parityNode,passthrough,pauseAfterMs,pauseOnDrag,paused,peak,period,pinch,pinned,pixelate,placeholder,placeholderColor,placeholderPool,placement,platformText,play,playFinished,playing,plus,pointerEvents,points,pointsJump,pool,pop,popover,popoverArrow,portal,position,poster,presentation,pressCell,pressDelay,pressFeedback,pressInputs,pressReplay,pressRipple,pressScale,pressStyle,pressable,pressed,progress,projection,property,props,radius,radiusBottomLeft,radiusBottomRight,radiusTopLeft,radiusTopRight,rangeInsets,rearm,rects,referencedAssets,refreshing,releaseMs,reorder,repeat,replace,request,reset,resistance,resizeMode,rest,restProgress,restoreMs,retarget,retractAfter,returnKey,reveal,reverse,role,rotate,rotateJitter,rotation,round,roundBitmap,roundEachCell,rowAccessibilityActions,rowActions,rowAnimation,rowChanges,rowReveal,rowSwipe,rubber,scale,scaleFactor,scaleX,scaleY,scrim,scrimColor,scrimOpacity,scrollIndicator,scrollIndicatorInsets,scrollLink,scrollLocked,scrollName,scrollOffset,scrollSettle,scrollToEnd,scrollTuck,scrollable,secure,seekTo,selectable,selection,selectionFormats,seq,sequence,settle,shadow,sharpness,sheetClear,sheetClip,sheetLayer,sheetMaxHeight,shift,shrink,sidewaysTo,singleLine,size,slop,snap,snapMs,span,spans,speed,spring,src,stage,stages,start,startHaptic,startHeight,starts,stateMachine,statusBarHidden,stepHaptic,steps,stickToEnd,stickyHover,stiffness,still,streamId,strike,stroke,style,sweep,sweepFill,swipeName,swipeStages,swipeable,systemOverlay,tap,target,tension,text,textAlign,textAlignVertical,textBreakStrategy,textGradient,textGradientShape,textInputState,textShadow,textStroke,textTransform,theme,thickness,threshold,thumbSize,thumbTint,tickFormat,tickFrom,tie,time,timeline,timerLink,times,timing,tint,title,to,token,top,topAvoid,toss,touchable,toward,track,trackFrame,transition,transitionName,translateX,translateY,translateYSteps,truncationLabel,type,underline,unit,uri,value,valueSpans,values,velocity,via,view,viewModelInstance,visible,weight,wide,width,widthMotion,windowAlign,windowDrag,windowSize,x,y,yieldFrom,yieldScroll,zIndex,zone,zones,zoomMotion,zoomTo,above,accessibilityAction,active,appeared,atEnd,baseline,bottomAvoid,catchUp,change,changeText,colors,content,drag,dragging,dropHaptic,endOffset,ended,focus,focusX,focusY,foldOffset,foldScale,ghost,hold,inset,interacting,key,keyPress,layout,left,lift,link,load,loadProgress,loaded,menu,min,navigate,off,opacityKeyframes,own,pageDrag,pageSelect,pageSettle,pan,popped,positions,press,pressDown,px,radial,range,reducedMotion,rowPress,scaleKeyframes,screenEnd,screenStart,scrollView,scrolling,selectionChange,state,submit,textTruncated,total,touchX,touchY,translateXOwn,truncated,viewport,vx,vy,zoomed,doubleTap,pressOut,pressIn,longPress,error,now,max,row,copy,loopPass,keypath,ready,linkPress,accessibilityTap,url,accessibilityEscape,rotateKeyframes,scrimTap,translateXKeyframes,translateYKeyframes,buffering,listTap,pageScroll,paste,pasteText,placed,refresh,rowAccessibilityAction,rowCombine,rowDragHover,rowMove,rowPressRelease,rowPressDown,rowLongPress,rowDoubleTap,rowDragStart,setSelectionFormat,startReached,videoSize,visibility,linkLongPress,cropRect,file,files,fold,held,interactionData,onto,all,keepAwake,longPressOnly,accessibilityAboveSheets,sheetPreventDismiss,handle,mime,touchOnly,accessibilityRoleDescription,holdLanding,exitEnd,revealEnd,zoomControl,passTaps,spec,box,groups,layers,origin,anims,prop,keys,ease,phase,path,group,x0,x1,stops,motionOnly,rowLongPressTouchOnly,pageSheet,linkName,linkAttachment,nativeID,accessibilityLabelledBy,borderStyle,shadowOutset,mux,rowActionsTarget,backdrop,ramp,flareHeight,flareWidth,insetDevicePx,collapse,worklet,panWorklet,panWorkletAxis,portalKey,portalSlot,pinchWorklet,panWorkletConfig,viewMotion,reach,gestureTag,gestureRelations,scrollFade,paragraphs,largest,panByMedia,leadingIcon,firstFrame,bgShadow,bgInsetY,startAfterScroll,opened,scrubKey,scrubs,cameraZoomSlot,statusBarLight,blurSpread,returnSubmits,elevationColor,linkAction,pressMaxMovement,doubleTapDelay,keepRipple,keyboardDismissChatInput,contentBlur,noCollection,startsMediaSession,accessibilityValueSeconds,stackHeader,underSheets,valueRange,overlayBackdrop,gradientMask,alphas,maxFontSizeMultiplier,accessibilityNamedByChildren,roleDot,expandSeq,draw,drawEdits,wholePointHeight,contentCenter,accessibilityFocusScreen,faded,textSteps,scaledInputs,stepInput,videoTracks,accessibilityPosition,throttled,accessibilityGroup,rowPlaceholder,rowPlaceholderRows,pinnedHeader,tapToSeek,edgeInsetLeft,maintainVisibleContentPosition,alwaysBounce,tabularNumbers,uikitPush,windowOverlay,modal,longPressTouchOnly,exactHitArea,tickSuffix,buffered,fraction,hitSlopEdges,referencedFonts,eventCount,linkRole,navScrimColor,accessibilityLinksHidden,restStart,restEnd,inPlace,visibleFraction,offsets,caretHidden,readerLock,gradientShape,accessibilityGrid,accessibilityGridCell,accessibilityPositionsFromEnd,sheetNoBottomInset,pinchWorkletConfig,spellCheck,keepBasis,belowBaseline,topOnly,revealIfUnlaid,paneTitle,wholeSource,notoFallback,lineBreakStrategyIOS,centerEachLine,swipeShadow,holdPresses,generation,outset,maxLength,blocksBack,selectionColor,rowsSettled,roundLineHeights,wrapToEdge,appended,yyTextBounds,endsPassOnHandOff,loadingBackground,wholePointCode,basisShrinks,lineSpacingExtra,measureFontPadding,topBarShown,expandedRest,scrollOffsetLayout,roundEachLine,sheetKeyboardCovers,firstTop,user,closeAtOnce,borderCurve,openSpring,below,linkLongPressEnd,sheetOpenAtLayout,drawLineHeight,uiFontMetrics,focusWithoutKeyboard,textRounding,fitFontSize,disableTextTracks,spaceWidth,accessibilityTapUnmarked,inkCentred,linkPressLook,linkHoldless,inTree,passBack,popoverLayer,inLayer,caretBottom,stickyHeader,thumbImage,thumbPressedSize,bgHeight,bgLabelScale,borderOffGrid,gridOrigin,statusBarSystem,stopInBackground,onTint,flips,linkBackdrop,linkInBackdrop,accessibilityLeads,keepScreenFocus,drawDistance,resourceDensity,accessibilityNoStop,runsUnderKeyboard,minHeightHold,opensAtMinHeight,corners,sharedPresenter,unraisedLines,drawOffsetY,bgBand,rise,chatInput,focusHidesKeyboard,endAt,accessibilityItem,rowActionsOmit,oblique,emoji,textGradientWidth,gradientWidth,swipeShape,disableFullscreenUi,spaceRoundUp,viewRoundUp,strut,accessibilityTraversalAfter,accessibilityTraversalBefore,hintedCode,textEmoji,hintedSize,unitSpace,bgLineStart,fetched,voiceOverLeads,voiceOverFocusLead,fontless,advanceLine,boxRounding,firstItemOffset,footerRows,anchorInset,nativeFrame,decelerate,keyboardFocusable,voiceOverRanks,voiceOverRank,nativeStroke,revealEndInset,marker,nestedLongPress,voiceOverTrails,accessibilityDisabledNoClick,splitContent,runsUnderNavBar,keyboardFocusTarget,androidResourceName,notKeyboardFocusable,horizontalScrollIndicator,backgroundInsetY,bgYyTextFill,drawer,dismissShare,offsetKey,sheetMarginInScroll,edgeShare,edgesOver,errorOnFailedEnd,inkLineBreaks,edgeEndInset,releaseHold,estimated,accessibilityClipsBounds,noCache,estimatedHeight,engaged,grayscale,surfaceView,progressInterval,accessibilityMessageReading,accessibilityTextElement,rowUnder,sheetFooterRidesKeyboard,controlTap,drawnMark,markdownPreviewEnabled,exitRevive,replyKeyboard,replyKeyboardTop,overScrollIfContentScrolls,decelerationRate,refreshTint,linkStaticText,scrollOffsetJump,actionSheet,cancelLabel,screenAnimation,fitRoom,edgeCover,pinnedEditor,pageInterval,quietTextChanges,wrapAround,wrapText,lines,nativeFade,listUnderlay,nativeRecyclerRows,keyboardStill,reducedFade,keepsDrag,leftToRight,message,stackOrder,pastEnd,shaderSource,textures,uniforms,paragraphDirections,linkCustomAction,largeContent,linkRotor,accessibilityRotors,flashHeaderRows,automatic,accessibilityScrollRows,accessibilityFocused,accessibilityBlurred,zoomTiles,formatMenu,showing,pressMovementAxis,scrollState,scrollDirection,measuresTextAlone,assetsSwapped,assets,snapTranslate,playsUnseen,dismissing,wheelStep,step,masksParent,pressBeforeDoubleTap,liveHeight,emojiPreviewEnabled,markdownPreview,markdownPreviewBg,unflippedBars,followWindowHeight,persistentScrollbar,accessibilityRowPlaces,sheetScrollsAtStart,dragsSheet",
-    "absorption,scattering",
     "accessibility_sidebar_item,time_format_setting,appearance_sidebar_item",
     "account,production_import,production_import_attempts",
     "activity,automod,widget,bot",
     "activity,voice_channel,app_channel",
     "ada,agda,ansi,asciidoc,asm,awk,bash,batch,c",
-    "add,remove,check,close,copy,link,edit,delete,share,download,upload,send,refresh,retry,exit,search,filter,settings,wrench,home,compass,globe,more,info,question,warning,bug,shield,lock,eye,eye_slash,bell,bell_slash,clock,calendar,image,video,file,folder,book,clipboard,list,inbox,tag,bookmark,flag,star,heart,microphone,play,pause,user,chat,crown,trophy,medal,game_controller,dice,puzzle,sparkles,gift,fire,lightbulb,robot,paint_palette",
     "add_to_server,remove_from_server,change_server",
     "address,article,aside,base,basefont,blockquote,body,caption,center,col,colgroup,dd,details,dialog,dir,div,dl,dt,fieldset,figcaption,figure,footer,form,frame,frameset,h1,h2,h3,h4,h5,h6,head,header,hr,html,iframe,legend,li,link,main,menu,menuitem,nav,noframes,ol,optgroup,option,p,param,search,section,summary,table,tbody,td,tfoot,th,thead,title,tr,track,ul",
     "admin,app,channels,chat,checkpoint,common,core,core_audit_log,core_channels,core_commands,core_new_messages,core_permissions,core_push,core_system,events,home,login,people,search,session,settings,settings_search,shop,threads,voice",
     "aead_aes256_gcm_rtpsize,aead_xchacha20_poly1305_rtpsize",
     "aif,aiff",
     "airplay,continuitycapturewireless",
-    "alert,confirm",
     "all,QUESTS_APP_STORE_OVERLAY_CATEGORY_ANDROID_ALL,Overall,application,QUESTS_APP_STORE_OVERLAY_CATEGORY_ANDROID_APPLICATION,Application,art_and_design,QUESTS_APP_STORE_OVERLAY_CATEGORY_ANDROID_ART_AND_DESIGN",
     "all,auto,manual",
     "alloc,avg,bitrate,bounds,buffer,dim,dims,dts,fps,frame,frames,heap,pts,rate,rect,res,resolution,samples,shape,size,sizes,ssrc,stats,stride,strides,texture,tile,tiles,viewport,window",
@@ -305,7 +305,6 @@ structs = [
     "app,overlay",
     "app_build_request,app_profile_updated,assistant_delta,attachment,awaiting_user,build_error,clarification,collect_secrets,collect_settings,compaction,cover_capture,debug_compaction_declined,debug_compaction_report,deploying,discord_access_request,error,force_compaction_result,healthcheck_deferred,healthcheck_failed,ideas,intake,node,patch_notes_draft,plan_proposed,preview_app_published,preview_ready,project_named,publish_approval_required,publish_cta,publish_options,publish_progress,publish_result,publish_schedule_proposal,publish_status,reaction,reply,restart_sandbox_result,restore_proposal,retry,safety_recheck,saving,segment_settled,server_change,spend_limit,terminal_error,thinking,thinking_lifecycle,todos,turn_result,usage",
     "app_state,state_ms,stall_ms,max_stall_ms,ending,updating,memory_warnings",
-    "application_id,game_name,created_after_ms,created_before_ms,favorites_only,guild_id,cursor,limit",
     "approx_seconds_since_last_guild_notification,approx_seconds_since_last_guild_mention,approx_seconds_since_last_guild_role_mention,approx_seconds_since_last_guild_everyone_mention",
     "approx_seconds_since_last_notification,approx_seconds_since_last_mention,approx_seconds_since_last_role_mention,approx_seconds_since_last_everyone_mention",
     "arm,armasm,arm32,arm64,aarch64,aarch32,thumb,thumb2",
@@ -317,7 +316,6 @@ structs = [
     "audioinput,audiooutput,videoinput,devices,screens,set_input_device,set_output_device,set_output_volume,set_input_volume,set_video_input_device,prepare_camera_switch,cancel_camera_switch_prepare,camera_zoom_stops,set_camera_zoom,set_video_sink,end_video_stream,set_video_presence,set_bluetooth_mic,set_other_audio_ducking,set_engine_events,show_audio_route_picker,set_voice_monitor,persisted_public_key,set_sidechain_compression,apply_media_filter_settings,audio_layer,media_log,clear_media_log",
     "author,name",
     "authorization,token,ticket,password,client_secret,captcha_key,captcha_cdata",
-    "auto,playback,transient",
     "auto,sck,broadcast_extension",
     "auto_play,true",
     "automatic,always_locked,always_unlocked",
@@ -326,7 +324,6 @@ structs = [
     "av_error_reported,media_session_joined,screenshare_finished,voice_connection_success,voice_disconnect",
     "b,bps,byte,bytes,dp,fps,frames,gb,gib,hz,kb,kbps,khz,kib,mb,mbps,mhz,mib,min,ms,ns,pt,px,s,sec,secs,us,blocks,packets,pkts,samples,sent,recv,received,dropped,total,items,entries",
     "b,k",
-    "badges,B,connections",
     "base,shoes,outfit,face,hat,wearable,aura",
     "begin,end",
     "bg,bg,cs,cs,da,da,de,de,el,el",
@@ -355,8 +352,6 @@ structs = [
     "clean,crash,oom,unclean",
     "clean,crash,unclean",
     "client_started,client_started_single_account",
-    "clip_id,edit",
-    "clip_id,offset,length",
     "codec,bitrate",
     "codec,resolution,decode_fps,bitrate",
     "collect_settings,collect_secrets",
@@ -375,7 +370,6 @@ structs = [
     "cpu_brand,cpu_memory,gpu_count,gpu_device_vendor_id,gpu_device_device_id,gpu_driver_version,display_monitors,display_primary_width,display_primary_height",
     "cpu_brand,cpu_vendor,cpu_memory,gpu_brand,gpu_count,gpu_memory,gpu_device_vendor_id,gpu_device_device_id,gpu_device_sub_sys_id,gpu_device_revision,gpu_driver_version",
     "cpu_brand,cpu_vendor,cpu_memory,gpu_brand,gpu_memory",
-    "created_at_ms,id",
     "ctl_work,fec,retransmitted,transmitted",
     "ctrl,alt,shift,meta",
     "currentSampleRate,jitter,jitterBuffer,jitterBufferPreferred,decodingCNG,decodingMutedOutput,decodingNormal,decodingPLC,decodingPLCCNG,nackCount",
@@ -387,7 +381,6 @@ structs = [
     "daveDecryptFailures,videoDaveDecryptFailures",
     "dd,dt",
     "decode,encode,process",
-    "default,brand,danger,premium,success",
     "default,nitro",
     "default,staging,local",
     "delivered_fps,encode_fps",
@@ -398,9 +391,6 @@ structs = [
     "email,verified,mfa_enabled,phone,premium_type,flags,locale,nsfw_allowed,premium_state,perks,authenticator_types,personal_connection_id,age_verification_status,restricted_schedule,store_country,typing_indicator_style,has_bounced_email,purchased_flags,desktop,mobile,labs",
     "emoji,emoji_reaction,sticker,application_command,soundboard_sound,guild_channel,application",
     "emoji_angry_face_with_horns,emoji_cold_face,emoji_cowboy_hat_face,emoji_crying_face,emoji_disguised_face,emoji_face_vomiting,emoji_face_with_monocle,emoji_face_with_spiral_eyes,emoji_melting_face,emoji_money_mouth_face,emoji_nerd_face,emoji_partying_face,emoji_saluting_face,emoji_skull,emoji_smiling_face_with_horns,emoji_smiling_face_with_sunglasses,emoji_squinting_face_with_tongue,emoji_upside_down_face,emoji_woozy_face,emoji_zany_face,emoji_rolling_on_the_floor_laughing,emoji_smiling_face_with_hearts",
-    "enabled,coefficients",
-    "enabled,duration_seconds,num_rays,num_bounces,irradiance_min_distance,binaural_decode,mix_level,room",
-    "enabled,min_distance",
     "enroll,enroll,publish,publish,link",
     "error_name,error_code,error_severity,error_category,underlying_error,error_message,guild_id,channel_id,channel_type,rtc_connection_id,media_session_id,parent_media_session_id,context,voice_backend_version,rtc_worker_backend_version,guild_region,hostname,duration,participant_type,num_frames,num_packets,num_bytes,num_packets_lost,video_codec,video_encoder,video_decoder,audio_capture_sample_rate_mismatch_percent,audio_capture_processing_sample_rate,voice_processing_process_time_us,voice_processing_frame_count,voice_processing_sample_rate,voice_processing_setup_count,incoming_video_stopped_for_occlusion,bitrate,target_bitrate,fps,target_fps,sender_user_id,stream_region,stream_source_type,num_stream_viewers,video_input_resolution_height,video_input_frame_rate,screenshare_capture_method,share_application_name,share_application_id,share_application_executable,share_application_distributor,cpu_brand,cpu_vendor,cpu_memory,gpu_brand,gpu_count,gpu_memory,gpu_device_vendor_id,gpu_device_device_id,gpu_device_sub_sys_id,gpu_device_revision,gpu_driver_version,cpu_usage,memory_usage,outbound_bitrate_estimate,inbound_bitrate_estimate,hardware_enabled,audio_input_device_name,audio_input_device_hardware_id,audio_output_device_name,audio_output_device_hardware_id,video_device_name,audio_subsystem,automatic_audio_subsystem,audio_layer,audio_input_mode,automatic_audio_input_sensitivity_enabled,audio_input_sensitivity,echo_cancellation_enabled,noise_suppression_enabled,noise_cancellation_enabled,automatic_gain_control_enabled,sidechain_compression_enabled,input_volume,output_volume,audio_input_device_count,audio_output_device_count,app_hardware_acceleration_enabled,input_device_os_muted,input_device_os_volume,voice_input_volume",
     "evaluation_id,assignments",
@@ -457,7 +447,6 @@ structs = [
     "idle,introduction,face,outfit,headwear,shoes,wearable,aura,assembled,finalize,exit,summary",
     "idle,running",
     "image,SEARCH_ANSWER_HAS_VIDEO,video,SEARCH_ANSWER_HAS_LINK,link,SEARCH_ANSWER_HAS_ATTACHMENT,file,SEARCH_ANSWER_HAS_EMBED,embed,SEARCH_ANSWER_HAS_SOUND,sound,SEARCH_ANSWER_HAS_POLL,poll,SEARCH_ANSWER_HAS_STICKER,sticker,SEARCH_ANSWER_HAS_SNAPSHOT,forward,SEARCH_ANSWER_AUTHOR_TYPE_USER,user,SEARCH_ANSWER_AUTHOR_TYPE_BOT,bot,SEARCH_ANSWER_AUTHOR_TYPE_WEBHOOK,webhook",
-    "image,video",
     "image,video,spinner,ring,slider,datePicker,switch,markup",
     "in_app_message_sounds,screen_downtime_reminder",
     "input,option,optgroup,select,button,datalist,textarea",
@@ -466,8 +455,6 @@ structs = [
     "internal,beta,prod",
     "interval,cron",
     "interval,interval_count",
-    "is_spatial,limiter_enabled,binaural,distance_attenuation,air_absorption,reflections,positioning",
-    "item,checkbox,radio",
     "javascript,vbscript,data",
     "joining,connecting,connected,reconnecting,disconnected,failed",
     "keys,note",
@@ -485,7 +472,6 @@ structs = [
     "log,debug_history_state,debug_backlog,debug_status,debug_git_info,restart_agent_result,timing_trace_events",
     "logs,db,db_preview,runtime,runtime_preview,bot,bot_preview",
     "low,medium,high,xhigh,max",
-    "low,mid,high",
     "main,main10",
     "main,wip",
     "match,join,spectate",
@@ -493,11 +479,9 @@ structs = [
     "media,images",
     "member,presence",
     "memory_error,Discord,LibdiscordHost,Phoenix,ExtensionFoundation,ExtensionKit,Foundation,PlugInKit",
-    "message,success,failure",
     "message,user,widget,channel,guild,guild_scheduled_event,guild_discovery",
     "message_id,latest_message_id",
     "method,route,status",
-    "min_corner,max_corner,floor,ceiling,walls",
     "model,params,marginDb",
     "model_settings,live_reload,host_access,host_approvals,preview_bot_ready,settings,copy_state,copy_sync,downstream_updates",
     "moderate,critical",
@@ -539,7 +523,6 @@ structs = [
     "png,gif,jpg,jpeg,jfif,webp,avif",
     "png,jpg,jpeg,jfif,webp,gif,heic,heif,dng,avif",
     "png,jpg,jpeg,webp,avif,bmp,svg",
-    "position,forward",
     "pre,style,script,textarea",
     "premium_tenure_1_month_v2,TIERED_TENURE_BADGE_NITRO_BRONZE",
     "premium_tenure_3_month_v2,TIERED_TENURE_BADGE_NITRO_SILVER",
@@ -596,7 +579,6 @@ structs = [
     "smart_context,context_switch,preview_add_bot_prompt",
     "snail,goat,frog,bunny,cat,caterpillar,butterfly,dog,spider,bee,bot,CONJURE_DISCORD_ACCESS_OWNER_ONLY",
     "soundpack,SOUNDPACK_WINTER_LABEL",
-    "spatial_blend,bilinear_interpolation,hrtf_volume,hrtf_normalization,hrtf_file",
     "spend_limit,project_named,publish_status,publish_result,patch_notes_draft,force_compaction_result,restart_sandbox_result",
     "stable,preview",
     "stable,ptb,canary,dev",
@@ -605,8 +587,6 @@ structs = [
     "start,end",
     "start,progress,end",
     "start_ms,end_ms",
-    "start_ms,end_ms,application_audio,voice_audio,soundboard_audio,application_volume,soundboard_volume,speaker_volumes,muted_speaker_ids,crop,overlays",
-    "start_ms,end_ms,x,y,width,height,opacity,png",
     "starting,live,stopping,building,idle,error",
     "state,active,direction,enabled",
     "state,close_code",
@@ -627,8 +607,6 @@ structs = [
     "thumbnail,id",
     "tida,uk_stopncii,brazil_online_safety_of_women",
     "timeout,dns,refused,reset,tls,other",
-    "top,bottom,left,right",
-    "top,center,bottom,left,right",
     "totp,sms,backup,password,webauthn",
     "tr,th,td",
     "trace,canary,logGatewayEvents,logOverlayEvents,logAnalyticsEvents,logInteractionTTIAnalytics,sourceMapsEnabled,axeEnabled,cssDebuggingEnabled,layoutDebuggingEnabled,bugReporterEnabled,idleStatusIndicatorEnabled,onlyShowPreviewAppCollections,disableAppCollectionsCache,isStreamInfoOverlayEnabled,preventPopoutClose,logKeyboardMismatches,alertStartupMetrics,logQuestEvents",
@@ -639,12 +617,10 @@ structs = [
     "txt,rtf,doc,docx,md,pages,ppt,pptx,pptm,key,log",
     "type,notif_type_id,notif_instance_id,join_id,user_id,receiving_user_id,message_id,message_type_,guild_id,channel_id,channel_type,rel_type,mention_type,_local_uuid",
     "type,receiving_user_id,message_type_,rel_type,notif_instance_id,notif_type_id,join_id,user_id,message_id,guild_id,channel_id,channel_type,mention_type",
+    "ui_to_client,P,start_requested",
     "updating,updated,current,paused,failed,held",
     "user,assistant",
-    "user,channel,message,image,custom,message",
     "user,shield,gift,achievements,piggy_bank,treehouse,speedometer,compass,sign_post,car,train,teacup,inventory,food,burger,magic_door,paw_print,record_player,settings",
-    "user_id,position,gain",
-    "user_id,volume",
     "user_selected,device_connected,device_disconnected,system_endpoint_change,fallback,preferred_unavailable,unknown",
     "user_username,user_global_name,user_avatar,user_discriminator,since",
     "usernameHook1,usernameHook2",
@@ -668,8 +644,6 @@ structs = [
     "what,reason,from,to,layer,reason_detail,trigger_kind,trigger_value",
     "wifi,cellular,ethernet,other",
     "windows,macos,linux,android,ios",
-    "x,y,width,height,aspect_ratio",
-    "x,y,z",
     "x86_64,aarch64,x86,armv7",
     "xbox,playstation",
     "xbox,ps5",
@@ -911,12 +885,12 @@ usedControls = [
 supported = true
 
 [probe]
-opsArrived = 5006508
-hostCall = 851784
-hostVtable = 94980640
+opsArrived = 5012056
+hostCall = 852964
+hostVtable = 95046032
 propertyCount = 1054
 resolved = 112
-reducerTable = 94617360
+reducerTable = 94682600
 screenOps = [
     1,
     2,
