@@ -84,7 +84,7 @@ jobs:
         with:
           packages: clang libsqlite3-dev libssl-dev
 
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-fuzz
 
@@ -244,7 +244,7 @@ jobs:
         with:
           packages: clang libsqlite3-dev libssl-dev
 
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-mutants,cargo-nextest
 
@@ -295,7 +295,7 @@ jobs:
         with:
           packages: clang lld libsqlite3-dev libssl-dev
 
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-nextest
 
@@ -450,7 +450,7 @@ jobs:
         with:
           packages: clang libsqlite3-dev libssl-dev
 
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-nextest
 
@@ -467,7 +467,7 @@ jobs:
           persist-credentials: false
           filter: blob:none
 
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-deny,cargo-vet
 

@@ -308,7 +308,7 @@ jobs:
               rustup component add clippy rustfmt
               rustup toolchain install "$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustc-codegen-cranelift-preview
 
-          - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+          - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
             with:
               tool: cargo-nextest,cargo-machete,cargo-deny,cargo-vet,cargo-hakari
 
@@ -456,7 +456,7 @@ jobs:
         with:
           packages: clang libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers
 
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         if: matrix.shard != 'parity'
         with:
           tool: cargo-nextest
@@ -855,7 +855,7 @@ jobs:
         with:
           packages: clang libsqlite3-dev libssl-dev
 
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
           tool: cargo-mutants,cargo-nextest
 
