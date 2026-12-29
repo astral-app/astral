@@ -111,3 +111,14 @@ fn every_vm_starts_with_its_own_random_numbers() {
 
     assert_ne!(draw(), draw());
 }
+
+#[test]
+fn mixes_whole_and_decimal_numbers() {
+    let output = run(
+        "local whole, decimal, wide = 6, 0.5, 1 << 60\nprint(whole + decimal, decimal - whole, whole * decimal, whole / decimal)\nprint(whole * 1.0, 2.0 + whole, whole / 0.0, 0 * -1.0, wide + decimal, decimal * wide)\nprint(whole % 4.0, -whole % 4.0, whole // 4.0, whole ~= 6.5, math.type(whole + 1.0))",
+    );
+    assert_eq!(
+        output,
+        "6.5\t-5.5\t3.0\t12.0\n6.0\t8.0\tinf\t-0.0\t1.152921504606847e+18\t5.7646075230342349e+17\n2.0\t2.0\t1.0\ttrue\tfloat\n"
+    );
+}
