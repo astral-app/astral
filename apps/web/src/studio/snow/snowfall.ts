@@ -14,16 +14,16 @@ type Flake = {
 	alpha: number;
 };
 
-/** The part of the page on screen and the whole page around it, in CSS pixels, and the device pixels in each. */
-export type View = {
-	left: number;
-	top: number;
-	width: number;
-	height: number;
-	density: number;
-	pageWidth: number;
-	pageHeight: number;
-};
+	/** The part of the page on screen and the whole page around it, in CSS pixels, and the device pixels in each. */
+	export type View = {
+		left: number;
+		top: number;
+		width: number;
+		height: number;
+		density: number;
+		pageWidth: number;
+		pageHeight: number;
+	};
 
 const FLAKES_PER_PIXEL = 420 / (1920 * 1080);
 const MOST_FLAKES = 600;
@@ -39,183 +39,183 @@ const SMALLEST_CRYSTAL = 5;
 const SMALLEST_PICTURE = 16;
 const LARGEST_PICTURE = 512;
 
-function between([low, high]: readonly [number, number]): number {
+fn between([low, high]: readonly [number, number]): number {
 	return low + Math.random() * (high - low);
 }
 
-/**
- * How many flakes fall over an area, so a small window isn't crowded.
- * @param width The area's width in CSS pixels.
- * @param height Its height.
- * @returns The number of flakes.
- */
-export function flakeCount(width: number, height: number): number {
-	return Math.min(MOST_FLAKES, Math.round(width * height * FLAKES_PER_PIXEL));
-}
-
-/**
- * The side of the picture a crystal is drawn from: the next power of two, so zooming needs few pictures.
- * @param pixels The crystal's size on screen in device pixels.
- * @returns The side, or 0 when it is too small to be more than a dot.
- */
-export function pictureSize(pixels: number): number {
-	if (pixels < SMALLEST_CRYSTAL) {
-		return 0;
-	}
-
-	const side = 2 ** Math.ceil(Math.log2(pixels));
-
-	return Math.min(LARGEST_PICTURE, Math.max(SMALLEST_PICTURE, side));
-}
-
-/** Snow over the window. It is painted at the screen's resolution however far the page is zoomed in. */
-export class Snowfall {
-	private flakes: Flake[] = [];
-	private readonly pictures = new Map<string, OffscreenCanvas>();
-	private frame = 0;
-	private last = 0;
-
-	constructor(
-		private readonly context: OffscreenCanvasRenderingContext2D,
-		private view: View,
-	) {}
-
-	show(view: View) {
-		this.view = view;
-	}
-
-	start() {
-		this.stop();
-		this.frame = requestAnimationFrame(this.tick);
-	}
-
-	stop() {
-		cancelAnimationFrame(this.frame);
-		this.last = 0;
-		this.pictures.clear();
-		this.context.reset();
-	}
-
-	private readonly tick = (now: number) => {
-		const step = Math.min(LONGEST_STEP, (now - (this.last || now)) / 1000);
-
-		this.last = now;
-		this.fall(step);
-		this.paint(this.view);
-		this.frame = requestAnimationFrame(this.tick);
-	};
-
-	private newFlake(y: number): Flake {
-		return {
-			x: Math.random() * this.view.pageWidth,
-			y,
-			size: between(SIZE),
-			fall: between(FALL),
-			sway: between(SWAY),
-			swaySpeed: between(SWAY_SPEED),
-			phase: Math.random() * 2 * Math.PI,
-			turn: Math.random() * 2 * Math.PI,
-			spin: (Math.random() - 0.5) * 2 * SPIN,
-			arm: Math.floor(Math.random() * FLAKE_ARMS.length),
-			alpha: between(ALPHA),
-		};
-	}
-
-	private fall(step: number) {
-		const { pageWidth, pageHeight } = this.view;
-		const count = flakeCount(pageWidth, pageHeight);
-
-		while (this.flakes.length < count) {
-			this.flakes.push(this.newFlake(Math.random() * pageHeight));
+		/**
+		* How many flakes fall over an area, so a small window isn't crowded.
+		* @param width The area's width in CSS pixels.
+		* @param height Its height.
+		* @returns The number of flakes.
+		*/
+		export fn flakeCount(width: number, height: number): number {
+			return Math.min(MOST_FLAKES, Math.round(width * height * FLAKES_PER_PIXEL));
 		}
 
-		this.flakes.length = count;
+				/**
+				* The side of the picture a crystal is drawn from: the next power of two, so zooming needs few pictures.
+				* @param pixels The crystal's size on screen in device pixels.
+				* @returns The side, or 0 when it is too small to be more than a dot.
+				*/
+				export fn pictureSize(pixels: number): number {
+					if (pixels < SMALLEST_CRYSTAL) {
+						return 0;
+					}
 
-		for (const [index, flake] of this.flakes.entries()) {
-			flake.y += flake.fall * step;
-			flake.phase += flake.swaySpeed * step;
-			flake.turn += flake.spin * step;
+					const side = 2 ** Math.ceil(Math.log2(pixels));
 
-			if (flake.y - flake.size > pageHeight || flake.x > pageWidth + flake.sway) {
-				this.flakes[index] = this.newFlake(-SIZE[1]);
-			}
-		}
-	}
+					return Math.min(LARGEST_PICTURE, Math.max(SMALLEST_PICTURE, side));
+				}
 
-	private picture(arm: number, side: number): OffscreenCanvas {
-		const key = `${arm}:${side}`;
-		const known = this.pictures.get(key);
+						/** Snow over the window. It is painted at the screen's resolution however far the page is zoomed in. */
+					export class Snowfall {
+						private flakes: Flake[] = [];
+						private readonly pictures = new Map<string, OffscreenCanvas>();
+						private frame = 0;
+						private last = 0;
 
-		if (known) {
-			return known;
-		}
+						constructor(
+							private readonly context: OffscreenCanvasRenderingContext2D,
+							private view: View,
+						) {}
 
-		const drawn = drawFlake(FLAKE_ARMS[arm] ?? [], side, COLOR);
+						show(view: View) {
+							this.view = view;
+						}
 
-		this.pictures.set(key, drawn);
+						start() {
+							this.stop();
+							this.frame = requestAnimationFrame(this.tick);
+						}
 
-		return drawn;
-	}
+						stop() {
+							cancelAnimationFrame(this.frame);
+							this.last = 0;
+							this.pictures.clear();
+							this.context.reset();
+						}
 
-	private fit({ width, height, density }: View) {
-		const { canvas } = this.context;
-		const across = Math.round(width * density);
-		const down = Math.round(height * density);
+						private readonly tick = (now: number) => {
+							const step = Math.min(LONGEST_STEP, (now - (this.last || now)) / 1000);
 
-		if (canvas.width !== across || canvas.height !== down) {
-			canvas.width = across;
-			canvas.height = down;
-		}
-	}
+							this.last = now;
+							this.fall(step);
+							this.paint(this.view);
+							this.frame = requestAnimationFrame(this.tick);
+						};
 
-	private paint(view: View) {
-		const { density } = view;
-		const context = this.context;
-		const { canvas } = context;
+						private newFlake(y: number): Flake {
+							return {
+								x: Math.random() * this.view.pageWidth,
+								y,
+								size: between(SIZE),
+								fall: between(FALL),
+								sway: between(SWAY),
+								swaySpeed: between(SWAY_SPEED),
+								phase: Math.random() * 2 * Math.PI,
+								turn: Math.random() * 2 * Math.PI,
+								spin: (Math.random() - 0.5) * 2 * SPIN,
+								arm: Math.floor(Math.random() * FLAKE_ARMS.length),
+								alpha: between(ALPHA),
+							};
+						}
 
-		this.fit(view);
-		context.setTransform(1, 0, 0, 1, 0, 0);
-		context.clearRect(0, 0, canvas.width, canvas.height);
-		context.fillStyle = COLOR;
+						private fall(step: number) {
+							const { pageWidth, pageHeight } = this.view;
+							const count = flakeCount(pageWidth, pageHeight);
 
-		for (const flake of this.flakes) {
-			const x = (flake.x + Math.sin(flake.phase) * flake.sway - view.left) * density;
-			const y = (flake.y - view.top) * density;
-			const pixels = flake.size * density;
+							while (this.flakes.length < count) {
+								this.flakes.push(this.newFlake(Math.random() * pageHeight));
+							}
 
-			if (
-				x < -pixels ||
-				y < -pixels ||
-				x > canvas.width + pixels ||
-				y > canvas.height + pixels
-			) {
-				continue;
-			}
+							this.flakes.length = count;
 
-			context.globalAlpha = flake.alpha;
+							for (const [index, flake] of this.flakes.entries()) {
+								flake.y += flake.fall * step;
+								flake.phase += flake.swaySpeed * step;
+								flake.turn += flake.spin * step;
 
-			const side = pictureSize(pixels);
+								if (flake.y - flake.size > pageHeight || flake.x > pageWidth + flake.sway) {
+									this.flakes[index] = this.newFlake(-SIZE[1]);
+								}
+							}
+						}
 
-			if (side === 0) {
-				context.setTransform(1, 0, 0, 1, 0, 0);
-				context.beginPath();
-				context.arc(x, y, pixels / 2, 0, 2 * Math.PI);
-				context.fill();
-				continue;
-			}
+						private picture(arm: number, side: number): OffscreenCanvas {
+							const key = `${arm}:${side}`;
+							const known = this.pictures.get(key);
 
-			const [cos, sin] = [Math.cos(flake.turn), Math.sin(flake.turn)];
+							if (known) {
+								return known;
+							}
 
-			context.setTransform(cos, sin, -sin, cos, x, y);
-			context.drawImage(
-				this.picture(flake.arm, side),
-				-pixels / 2,
-				-pixels / 2,
-				pixels,
-				pixels,
-			);
-		}
+							const drawn = drawFlake(FLAKE_ARMS[arm] ?? [], side, COLOR);
 
-		context.globalAlpha = 1;
-	}
-}
+							this.pictures.set(key, drawn);
+
+							return drawn;
+						}
+
+						private fit({ width, height, density }: View) {
+							const { canvas } = this.context;
+							const across = Math.round(width * density);
+							const down = Math.round(height * density);
+
+							if (canvas.width !== across || canvas.height !== down) {
+								canvas.width = across;
+								canvas.height = down;
+							}
+						}
+
+						private paint(view: View) {
+							const { density } = view;
+							const context = this.context;
+							const { canvas } = context;
+
+							this.fit(view);
+							context.setTransform(1, 0, 0, 1, 0, 0);
+							context.clearRect(0, 0, canvas.width, canvas.height);
+							context.fillStyle = COLOR;
+
+							for (const flake of this.flakes) {
+								const x = (flake.x + Math.sin(flake.phase) * flake.sway - view.left) * density;
+								const y = (flake.y - view.top) * density;
+								const pixels = flake.size * density;
+
+								if (
+									x < -pixels ||
+									y < -pixels ||
+									x > canvas.width + pixels ||
+									y > canvas.height + pixels
+								) {
+									continue;
+								}
+
+								context.globalAlpha = flake.alpha;
+
+								const side = pictureSize(pixels);
+
+								if (side === 0) {
+									context.setTransform(1, 0, 0, 1, 0, 0);
+									context.beginPath();
+									context.arc(x, y, pixels / 2, 0, 2 * Math.PI);
+									context.fill();
+									continue;
+								}
+
+								const [cos, sin] = [Math.cos(flake.turn), Math.sin(flake.turn)];
+
+								context.setTransform(cos, sin, -sin, cos, x, y);
+								context.drawImage(
+									this.picture(flake.arm, side),
+										-pixels / 2,
+										-pixels / 2,
+									pixels,
+									pixels,
+								);
+							}
+
+							context.globalAlpha = 1;
+						}
+					}

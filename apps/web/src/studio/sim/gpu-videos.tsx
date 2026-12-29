@@ -20,7 +20,7 @@ const SEEN_THROUGH = new Set(['player', 'shader']);
 
 type GpuVideoProps = { node: PhoenixNode; frame: PhoenixFrame; seen: boolean };
 
-function meet(left: PhoenixFrame, right: PhoenixFrame): boolean {
+fn meet(left: PhoenixFrame, right: PhoenixFrame): boolean {
 	return (
 		left[0] < right[0] + right[2] &&
 		right[0] < left[0] + left[2] &&
@@ -29,22 +29,22 @@ function meet(left: PhoenixFrame, right: PhoenixFrame): boolean {
 	);
 }
 
-function GpuVideo(props: GpuVideoProps) {
-	let element: HTMLVideoElement | undefined;
+	fn GpuVideo(props: GpuVideoProps) {
+		let element: HTMLVideoElement | undefined;
 
-	createEffect(
-		() => props.seen && props.node.props.playing !== false,
-		(plays) => {
-			if (plays) {
-				element?.play().catch(() => undefined);
+		createEffect(
+			() => props.seen && props.node.props.playing !== false,
+			(plays) => {
+				if (plays) {
+					element?.play().catch(() => undefined);
 			} else {
-				element?.pause();
-			}
-		},
-	);
+					element?.pause();
+				}
+			},
+		);
 
-	return (
-		<video
+		return (
+				<video
 			class='phoenix-gpu-video'
 			ref={(mounted) => {
 				element = mounted;
@@ -55,63 +55,63 @@ function GpuVideo(props: GpuVideoProps) {
 			loop={props.node.props.loop !== false}
 			playsinline
 			muted={props.node.props.muted !== false}
-		/>
-	);
-}
-
-/**
- * The videos and theme shaders of a WebGPU-drawn screen, laid behind its canvas and seen through the windows the painter cuts for them.
- * What is drawn over a video covers it there too, and only the videos on screen play.
- * @param props The drawn tree, core's drawing and where the painter placed each scroller.
- * @returns The videos.
- */
-export function GpuVideos(props: GpuVideosProps) {
-	const videos = createMemo(() =>
-		props.drawing.targets.filter(
-			({ media, path }) => media && SEEN_THROUGH.has(nodeAt(props.tree, path)?.kind ?? ''),
-		),
-	);
-
-	function layerOf({ scroller }: DrawTarget): Layer | undefined {
-		return props.layers[scroller === null ? 0 : scroller + 1];
+				/>
+			);
 	}
 
-	function frameOf(target: DrawTarget): PhoenixFrame {
-		const [x, y, width, height] = target.frame;
-		const [left, top] = layerOf(target)?.shift ?? [0, 0];
+			/**
+			* The videos and theme shaders of a WebGPU-drawn screen, laid behind its canvas and seen through the windows the painter cuts for them.
+			* What is drawn over a video covers it there too, and only the videos on screen play.
+			* @param props The drawn tree, core's drawing and where the painter placed each scroller.
+			* @returns The videos.
+			*/
+			export fn GpuVideos(props: GpuVideosProps) {
+				const videos = createMemo(() =>
+						props.drawing.targets.filter(
+							({ media, path }) => media && SEEN_THROUGH.has(nodeAt(props.tree, path)?.kind ?? ''),
+						),
+				);
 
-		return [x + left, y + top, width, height];
-	}
+				fn layerOf({ scroller }: DrawTarget): Layer | undefined {
+					return props.layers[scroller === null ? 0 : scroller + 1];
+				}
 
-	function isSeen(target: DrawTarget): boolean {
-		const clip = layerOf(target)?.clip;
+					fn frameOf(target: DrawTarget): PhoenixFrame {
+						const [x, y, width, height] = target.frame;
+						const [left, top] = layerOf(target)?.shift ?? [0, 0];
 
-		return clip !== undefined && meet(clip, frameOf(target));
-	}
+						return [x + left, y + top, width, height];
+					}
 
-	return (
-		<div class='phoenix-gpu-videos' aria-hidden='true'>
-			<For each={videos()} keyed={(target) => target.path}>
-				{(target) => (
-					<Show
-						when={nodeAt(props.tree, target().path)?.kind === 'shader'}
-						fallback={
-							<GpuVideo
-								node={nodeAt(props.tree, target().path)!}
-								frame={frameOf(target())}
-								seen={!props.resting && isSeen(target())}
-							/>
+						fn isSeen(target: DrawTarget): boolean {
+							const clip = layerOf(target)?.clip;
+
+							return clip !== undefined && meet(clip, frameOf(target));
 						}
-					>
-						<ShaderView
-							node={nodeAt(props.tree, target().path)!}
-							{...behind(props.tree, target().path)}
-							resting={props.resting || !isSeen(target())}
-							style={placed(frameOf(target()), isSeen(target()))}
-						/>
-					</Show>
-				)}
-			</For>
-		</div>
-	);
-}
+
+							return (
+									<div class='phoenix-gpu-videos' aria-hidden='true'>
+									<For each={videos()} keyed={(target) => target.path}>
+									{(target) => (
+											<Show
+										when={nodeAt(props.tree, target().path)?.kind === 'shader'}
+										fallback={
+												<GpuVideo
+											node={nodeAt(props.tree, target().path)!}
+											frame={frameOf(target())}
+											seen={!props.resting && isSeen(target())}
+												/>
+											}
+											>
+											<ShaderView
+										node={nodeAt(props.tree, target().path)!}
+										{...behind(props.tree, target().path)}
+										resting={props.resting || !isSeen(target())}
+										style={placed(frameOf(target()), isSeen(target()))}
+											/>
+											</Show>
+										)}
+									</For>
+									</div>
+								);
+						}
