@@ -3,6 +3,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::checked_screens;
 use crate::flags::Flags;
 use crate::ipa_archive::{self as archive, Ipa};
 use crate::macho;
@@ -363,6 +364,10 @@ pub struct CompatResult {
     pub used_controls: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lost_controls: Vec<String>,
+    #[serde(default)]
+    pub screens: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rebuilt_screens: Vec<String>,
     pub supported: bool,
 }
 
@@ -637,6 +642,7 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
     }
 
     report.push_str(&used_controls::report(&result.lost_controls));
+    report.push_str(&checked_screens::report(&result.rebuilt_screens));
 
     let Some(baseline) = baseline else {
         return report;
@@ -749,6 +755,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         &result.used_controls,
     );
     result.exports = macho::exported_symbols(&phoenix);
+    let screens = checked_screens::checked()?;
+    result.screens = checked_screens::sizes(&phoenix, &screens);
+    result.rebuilt_screens = checked_screens::rebuilt(&screens, &result.screens);
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0
         && result.probe.host_vtable != 0
@@ -756,7 +765,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         && !result.probe.screen_ops.is_empty()
         && crate::screen_ops::unknown_ops(&result.probe.screen_ops).is_empty()
         && result.access_gate != 0
-        && result.lost_controls.is_empty();
+        && result.lost_controls.is_empty()
+        && result.rebuilt_screens.is_empty();
     let report = report(&result, read_baseline(&flags.get("baseline")).as_ref());
     write_results(
         &result,

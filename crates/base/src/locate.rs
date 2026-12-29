@@ -152,6 +152,14 @@ impl<'a> Image<'a> {
         if after == 0 { 0 } else { starts[after - 1] }
     }
 
+    fn function_size(&self, address: u64) -> Option<u64> {
+        let start = self.function_start(address);
+        let starts = self.decoded_starts.get()?;
+        let next = starts.get(starts.partition_point(|other| *other <= address))?;
+
+        (start != 0).then(|| next - start)
+    }
+
     fn text_words(&self) -> Option<&'a [[u8; 4]]> {
         Some(
             self.bytes(self.text.addr, self.text.size)?
@@ -1562,6 +1570,43 @@ pub fn panic_location_functions(view: &AstralImageView, file: &str, line: u32) -
     functions.dedup();
 
     functions
+}
+
+/// How many bytes of code the largest function has that calls whichever one names `text`.
+///
+/// Discord names a screen's parts in small functions, so the largest caller is the one that builds the screen.
+pub fn largest_caller(view: &AstralImageView, text: &str) -> Option<u64> {
+    let image = parse(view)?;
+    let words = image.text_words()?;
+    let start = image.text.addr;
+    let names = names_of(&image, text.as_bytes());
+    let naming: Vec<u64> = matching_pcs(&image, words, |words, index, word| {
+        decode_address_reference(words, index, word, start)
+            .is_some_and(|target| names.contains(&target))
+    })
+    .into_iter()
+    .map(|pc| image.function_start(pc))
+    .collect();
+    let calls = matching_pcs(&image, words, |_, index, word| {
+        decode_branch_target(start + index as u64 * 4, word)
+            .is_some_and(|target| naming.contains(&target))
+    });
+
+    calls
+        .into_iter()
+        .filter_map(|pc| image.function_size(pc))
+        .max()
+}
+
+fn names_of(image: &Image, text: &[u8]) -> Vec<u64> {
+    image
+        .strings
+        .iter()
+        .filter_map(|section| Some((section.addr, image.bytes(section.addr, section.size)?)))
+        .flat_map(|(address, bytes)| {
+            memchr::memmem::find_iter(bytes, text).map(move |at| address + at as u64)
+        })
+        .collect()
 }
 
 const DEBUG_SCAN_LIMIT: usize = 4096;
