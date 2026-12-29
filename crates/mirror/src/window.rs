@@ -6,9 +6,7 @@ use crate::node::{Node, Prop};
 const OPENS_WITH: usize = 24;
 /// Rows come and go in groups, so a slow scroll doesn't change the list with every row.
 const GROUP: usize = 8;
-/// How many screens of rows wait on either side of those in view.
 const SCREENS_AROUND: usize = 2;
-/// The rows change once this few are left before the edge, so a scroll seldom draws the chat again.
 const NEAR_EDGE: usize = 3;
 
 /// Which rows of a chat are in view.
@@ -30,7 +28,6 @@ pub fn key(row: &Node) -> Option<&str> {
     })
 }
 
-/// The rows in view, when the place names two of them.
 fn seen(keys: &[Option<&str>], in_view: &InView) -> Option<Range<usize>> {
     let InView::Between(top, bottom) = in_view else {
         return None;
@@ -126,5 +123,46 @@ mod tests {
         assert!(rows.suit(&between(40, 44)));
         assert!(!rows.suit(&between(41, 45)));
         assert!(!rows.suit(&InView::Newest));
+    }
+
+    #[test]
+    fn two_screens_of_rows_wait_on_either_side() {
+        assert_eq!(held(&between(24, 31)).held, 8..48);
+        assert_eq!(held(&between(31, 24)).held, 8..48);
+        assert_eq!(held(&between(30, 30)).held, 16..40);
+    }
+
+    #[test]
+    fn rows_drawn_around_a_place_suit_it_wherever_it_is() {
+        for top in 0..ROWS {
+            for bottom in top..ROWS {
+                let place = between(top, bottom);
+
+                assert!(held(&place).suit(&place), "{place:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_ends_of_the_chat_need_no_rows_beyond_them() {
+        assert!(held(&between(5, 9)).suit(&between(0, 4)));
+        assert!(held(&between(50, 54)).suit(&between(55, 59)));
+    }
+
+    #[test]
+    fn rows_that_are_not_in_the_chat_leave_the_newest() {
+        let newest = held(&InView::Newest);
+
+        assert_eq!(newest.held, 36..60);
+        assert!(newest.suit(&InView::Newest));
+        assert_eq!(held(&between(70, 74)).held, newest.held);
+        assert!(newest.suit(&between(70, 74)));
+        assert!(!held(&between(26, 30)).suit(&between(70, 74)));
+    }
+
+    #[test]
+    fn a_chat_that_cannot_tell_its_place_holds_every_row() {
+        assert_eq!(held(&InView::Unknown).held, 0..ROWS);
+        assert!(!held(&InView::Newest).suit(&InView::Unknown));
     }
 }
