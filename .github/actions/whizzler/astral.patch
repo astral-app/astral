@@ -300,6 +300,34 @@ index 6d16735..3fb9cda 100644
      env
  }
  
+diff --git a/v2/crates/wz-asm/src/cfi.rs b/v2/crates/wz-asm/src/cfi.rs
+index 05a06c9..a3eaaf9 100644
+--- a/v2/crates/wz-asm/src/cfi.rs
++++ b/v2/crates/wz-asm/src/cfi.rs
+@@ -28,6 +28,7 @@ pub enum CfiDirective {
+     Register { reg: u16, target_reg: u16 },
+     Escape(Vec<u8>),
+     NegateRaState,
++    SignalFrame,
+     Personality { encoding: u8, sym: String },
+     Lsda { encoding: u8, sym: String },
+     Sections(String),
+@@ -135,6 +136,7 @@ pub fn parse_cfi_directive(
+             Ok(CfiDirective::Escape(bytes))
+         }
+         ".cfi_negate_ra_state" => Ok(CfiDirective::NegateRaState),
++        ".cfi_signal_frame" => Ok(CfiDirective::SignalFrame),
+         ".cfi_personality" => {
+             if parts.len() != 2 {
+                 return Err(AsmError::new("`.cfi_personality` expects `encoding, sym`"));
+@@ -291,6 +293,7 @@ impl CfiBuilder {
+                     }
+                     CfiDirective::Escape(bytes) => self.ops.push(CfiOp::Escape(bytes.clone())),
+                     CfiDirective::NegateRaState => self.ops.push(CfiOp::NegateRaState),
++                    CfiDirective::SignalFrame => self.ops.push(CfiOp::SignalFrame),
+                     CfiDirective::Personality { sym, .. } => {
+                         self.personality = Some(sym.clone());
+                     }
 diff --git a/v2/crates/wz-asm/src/driver.rs b/v2/crates/wz-asm/src/driver.rs
 index 682ef72..b468c90 100644
 --- a/v2/crates/wz-asm/src/driver.rs
@@ -564,6 +592,26 @@ index 9f02029..5cfbff7 100644
      }
  }
  
+diff --git a/v2/crates/wz-core/src/emit/mono_hook.rs b/v2/crates/wz-core/src/emit/mono_hook.rs
+index 88c315b..5790f4f 100644
+--- a/v2/crates/wz-core/src/emit/mono_hook.rs
++++ b/v2/crates/wz-core/src/emit/mono_hook.rs
+@@ -744,6 +744,7 @@ impl<'a> WzMonoBodyHook<'a> {
+                     target_reg: *target_reg,
+                 },
+                 wz_obj::CfiOp::NegateRaState => CachedCfiOp::NegateRaState,
++                wz_obj::CfiOp::SignalFrame => CachedCfiOp::SignalFrame,
+                 wz_obj::CfiOp::DefCfaExpression(e) => CachedCfiOp::DefCfaExpression(e.clone()),
+                 wz_obj::CfiOp::Expression { reg, expr } => CachedCfiOp::Expression {
+                     reg: *reg,
+@@ -782,6 +783,7 @@ impl<'a> WzMonoBodyHook<'a> {
+                     target_reg: *target_reg,
+                 },
+                 CachedCfiOp::NegateRaState => wz_obj::CfiOp::NegateRaState,
++                CachedCfiOp::SignalFrame => wz_obj::CfiOp::SignalFrame,
+                 CachedCfiOp::DefCfaExpression(e) => wz_obj::CfiOp::DefCfaExpression(e.clone()),
+                 CachedCfiOp::Expression { reg, expr } => wz_obj::CfiOp::Expression {
+                     reg: *reg,
 diff --git a/v2/crates/wz-ir/src/inst.rs b/v2/crates/wz-ir/src/inst.rs
 index 4994a7a..2a53475 100644
 --- a/v2/crates/wz-ir/src/inst.rs
@@ -949,6 +997,129 @@ index e1f73df..8acf9d9 100644
  #[cfg(test)]
  mod tests {
      use super::*;
+diff --git a/v2/crates/wz-obj/src/eh_frame.rs b/v2/crates/wz-obj/src/eh_frame.rs
+index 402fae6..b93375f 100644
+--- a/v2/crates/wz-obj/src/eh_frame.rs
++++ b/v2/crates/wz-obj/src/eh_frame.rs
+@@ -200,17 +200,25 @@ pub(crate) fn build_eh_frame(
+     let mut relocs = Vec::new();
+     let mut fde_offsets = Vec::with_capacity(fdes.len());
+ 
+-    // Group CIEs deterministically by (personality, has_lsda_slot).
+-    // Key: Option<ObjSymbolId> where None => "zR" CIE, Some(p) => "zPLR" CIE for `p`.
+-    let mut cie_offsets: BTreeMap<Option<ObjSymbolId>, u32> = BTreeMap::new();
++    // Group CIEs deterministically by (personality, is_signal_frame).
++    // None => "zR" CIE, Some(p) => "zPLR" CIE for `p`; a signal frame adds "S".
++    let mut cie_offsets: BTreeMap<(Option<ObjSymbolId>, bool), u32> = BTreeMap::new();
+ 
+     for fde in fdes {
+-        let cie_key = fde.personality;
++        let is_signal_frame = fde.cfi_ops.contains(&CfiOp::SignalFrame);
++        let cie_key = (fde.personality, is_signal_frame);
+         let cie_start = if let Some(&existing) = cie_offsets.get(&cie_key) {
+             existing
+         } else {
+             let start = bytes.len() as u32;
+-            emit_cie(arch, format, cie_key, &mut bytes, &mut relocs);
++            emit_cie(
++                arch,
++                format,
++                fde.personality,
++                is_signal_frame,
++                &mut bytes,
++                &mut relocs,
++            );
+             cie_offsets.insert(cie_key, start);
+             start
+         };
+@@ -220,7 +228,7 @@ pub(crate) fn build_eh_frame(
+         emit_fde(
+             format,
+             cie_start,
+-            cie_key.is_some(),
++            fde.personality.is_some(),
+             fde,
+             &mut bytes,
+             &mut relocs,
+@@ -244,6 +252,7 @@ fn emit_cie(
+     arch: Arch,
+     format: ObjectFormat,
+     personality: Option<ObjSymbolId>,
++    is_signal_frame: bool,
+     bytes: &mut Vec<u8>,
+     relocs: &mut Vec<EhReloc>,
+ ) {
+@@ -258,10 +267,14 @@ fn emit_cie(
+ 
+     // Augmentation string.
+     if personality.is_some() {
+-        bytes.extend_from_slice(b"zPLR\0");
++        bytes.extend_from_slice(b"zPLR");
+     } else {
+-        bytes.extend_from_slice(b"zR\0");
++        bytes.extend_from_slice(b"zR");
+     }
++    if is_signal_frame {
++        bytes.push(b'S');
++    }
++    bytes.push(0);
+ 
+     // Code alignment factor = 1 (allows exact byte offsets across both x86-64 and AArch64).
+     write_uleb128(bytes, 1);
+@@ -497,6 +510,7 @@ fn encode_cfi_op(out: &mut Vec<u8>, op: &CfiOp) {
+             write_uleb128(out, u64::from(*target_reg));
+         }
+         CfiOp::NegateRaState => out.push(DW_CFA_AARCH64_NEGATE_RA_STATE),
++        CfiOp::SignalFrame => {}
+         CfiOp::DefCfaExpression(expr) => {
+             out.push(DW_CFA_DEF_CFA_EXPRESSION);
+             write_uleb128(out, expr.len() as u64);
+@@ -688,3 +702,33 @@ mod tests {
+         assert_eq!(out, vec![0xaa, 0xbb]);
+     }
+ }
++
++#[cfg(test)]
++mod signal_frame_tests {
++    use super::*;
++
++    #[test]
++    fn signal_frames_get_their_own_cie() {
++        let plain = [CfiOp::DefCfaOffset(16)];
++        let signal = [CfiOp::SignalFrame, CfiOp::DefCfaOffset(16)];
++        let fde = |symbol, cfi_ops| FdeInput {
++            func_symbol: ObjSymbolId(symbol),
++            func_len: 16,
++            cfi_ops,
++            personality: None,
++            lsda_index: None,
++        };
++        let built = build_eh_frame(
++            Arch::X86_64,
++            ObjectFormat::Elf,
++            &[fde(1, &plain), fde(2, &signal), fde(3, &signal)],
++        );
++        let count = |augmentation: &[u8]| {
++            built.bytes.windows(augmentation.len()).filter(|found| *found == augmentation).count()
++        };
++
++        assert_eq!(count(b"zR\0"), 1);
++        assert_eq!(count(b"zRS\0"), 1);
++        assert_eq!(built.fde_offsets.len(), 3);
++    }
++}
+diff --git a/v2/crates/wz-obj/src/fold.rs b/v2/crates/wz-obj/src/fold.rs
+index 2d71b8d..04a00da 100644
+--- a/v2/crates/wz-obj/src/fold.rs
++++ b/v2/crates/wz-obj/src/fold.rs
+@@ -966,6 +966,7 @@ fn hash_cfi_ops(h: &mut blake3::Hasher, ops: &[CfiOp]) {
+             CfiOp::Undefined(reg) => { h.update(&[10]); h.update(&reg.to_le_bytes()); }
+             CfiOp::Register { reg, target_reg } => { h.update(&[11]); h.update(&reg.to_le_bytes()); h.update(&target_reg.to_le_bytes()); }
+             CfiOp::NegateRaState => { h.update(&[12]); }
++            CfiOp::SignalFrame => { h.update(&[17]); }
+             CfiOp::DefCfaExpression(expr) => { h.update(&[13]); h.update(&(expr.len() as u64).to_le_bytes()); h.update(expr); }
+             CfiOp::Expression { reg, expr } => { h.update(&[14]); h.update(&reg.to_le_bytes()); h.update(&(expr.len() as u64).to_le_bytes()); h.update(expr); }
+             CfiOp::ValExpression { reg, expr } => { h.update(&[15]); h.update(&reg.to_le_bytes()); h.update(&(expr.len() as u64).to_le_bytes()); h.update(expr); }
 diff --git a/v2/crates/wz-obj/src/macho.rs b/v2/crates/wz-obj/src/macho.rs
 index b6b16bc..f6278cb 100644
 --- a/v2/crates/wz-obj/src/macho.rs
@@ -998,7 +1169,7 @@ index 461b70e..5aa0c4c 100644
          out.push_u32(self.sdk)?;
          out.push_u32(0)?; // ntools
 diff --git a/v2/crates/wz-obj/src/model.rs b/v2/crates/wz-obj/src/model.rs
-index 8dcb521..e11286e 100644
+index 8dcb521..fecd474 100644
 --- a/v2/crates/wz-obj/src/model.rs
 +++ b/v2/crates/wz-obj/src/model.rs
 @@ -396,6 +396,7 @@ pub struct ObjectOptions {
@@ -1017,6 +1188,16 @@ index 8dcb521..e11286e 100644
          }
      }
  }
+@@ -1033,6 +1035,9 @@ pub enum CfiOp {
+     Register { reg: u16, target_reg: u16 },
+     /// Toggle AArch64 pointer authentication state (`DW_CFA_AARCH64_negate_ra_state`).
+     NegateRaState,
++    /// The unwinder looks this function up at the exact return address, not the call before it
++    /// (`.cfi_signal_frame`). It writes no instruction; it adds `S` to the CIE augmentation.
++    SignalFrame,
+     /// Define CFA via arbitrary DWARF location expression (`DW_CFA_def_cfa_expression`, e.g. SVE `VG`).
+     DefCfaExpression(Vec<u8>),
+     /// Register saved at address computed by DWARF expression (`DW_CFA_expression`, e.g. SVE `z`/`p`).
 diff --git a/v2/crates/wz-obj/tests/ios.rs b/v2/crates/wz-obj/tests/ios.rs
 new file mode 100644
 index 0000000..1f58cb7
@@ -1062,6 +1243,34 @@ index 5c4ad2c..aac4dc6 100644
                          result: new_res,
                          ops_start,
                          ops_len,
+diff --git a/v2/crates/wz-opt/src/passes/mono_cache.rs b/v2/crates/wz-opt/src/passes/mono_cache.rs
+index a9d90d6..4eee80e 100644
+--- a/v2/crates/wz-opt/src/passes/mono_cache.rs
++++ b/v2/crates/wz-opt/src/passes/mono_cache.rs
+@@ -342,6 +342,7 @@ pub enum CachedCfiOp {
+     Undefined(u16),
+     Register { reg: u16, target_reg: u16 },
+     NegateRaState,
++    SignalFrame,
+     DefCfaExpression(Vec<u8>),
+     Expression { reg: u16, expr: Vec<u8> },
+     ValExpression { reg: u16, expr: Vec<u8> },
+@@ -1532,6 +1533,7 @@ fn encode_cfi_ops(enc: &mut ByteEncoder, ops: &[CachedCfiOp]) -> Result<(), Stri
+             CachedCfiOp::Undefined(reg) => { enc.u8(9); enc.u16(*reg); }
+             CachedCfiOp::Register { reg, target_reg } => { enc.u8(10); enc.u16(*reg); enc.u16(*target_reg); }
+             CachedCfiOp::NegateRaState => enc.u8(11),
++            CachedCfiOp::SignalFrame => enc.u8(16),
+             CachedCfiOp::DefCfaExpression(expr) => { enc.u8(12); enc.bytes(expr); }
+             CachedCfiOp::Expression { reg, expr } => { enc.u8(13); enc.u16(*reg); enc.bytes(expr); }
+             CachedCfiOp::ValExpression { reg, expr } => { enc.u8(14); enc.u16(*reg); enc.bytes(expr); }
+@@ -1561,6 +1563,7 @@ fn decode_cfi_ops(rd: &mut ByteReader<'_>) -> Option<Vec<CachedCfiOp>> {
+             9 => CachedCfiOp::Undefined(rd.read_u16()?),
+             10 => CachedCfiOp::Register { reg: rd.read_u16()?, target_reg: rd.read_u16()? },
+             11 => CachedCfiOp::NegateRaState,
++            16 => CachedCfiOp::SignalFrame,
+             12 => { let n = rd.read_u32()? as usize; CachedCfiOp::DefCfaExpression(rd.read_slice(n)?.to_vec()) }
+             13 => { let reg = rd.read_u16()?; let n = rd.read_u32()? as usize; CachedCfiOp::Expression { reg, expr: rd.read_slice(n)?.to_vec() } }
+             14 => { let reg = rd.read_u16()?; let n = rd.read_u32()? as usize; CachedCfiOp::ValExpression { reg, expr: rd.read_slice(n)?.to_vec() } }
 diff --git a/v2/crates/wz-wasm/src/emit/fp_mem.rs b/v2/crates/wz-wasm/src/emit/fp_mem.rs
 index f15aba3..f1b44d7 100644
 --- a/v2/crates/wz-wasm/src/emit/fp_mem.rs
@@ -1510,10 +1719,10 @@ index 6433951..12f6a20 100644
                              }
                              AbiPart::Fp(_) => {
 diff --git a/v2/crates/wz-x86_64/src/isel/asm_late.rs b/v2/crates/wz-x86_64/src/isel/asm_late.rs
-index 5fbcc85..a85488a 100644
+index 5fbcc85..83627cc 100644
 --- a/v2/crates/wz-x86_64/src/isel/asm_late.rs
 +++ b/v2/crates/wz-x86_64/src/isel/asm_late.rs
-@@ -33,6 +33,29 @@ pub(super) struct ParsedX86Clobbers {
+@@ -33,6 +33,38 @@ pub(super) struct ParsedX86Clobbers {
      pub(super) explicit_clobber_kregs: u8,
  }
  
@@ -1530,6 +1739,15 @@ index 5fbcc85..a85488a 100644
 +    !avx512 && vec_reg_number(name).is_some_and(|(_, number)| (16..32).contains(&number))
 +}
 +
++/// The x87, MMX and tile registers, which this backend never keeps a value in.
++fn never_holds_a_value(name: &str) -> bool {
++    let name = name.replace(['(', ')'], "");
++    let Some(number) = ["st", "mm", "tmm"].iter().find_map(|family| name.strip_prefix(family)) else {
++        return false;
++    };
++    number.is_empty() && name == "st" || number.len() == 1 && ("0"..="7").contains(&number)
++}
++
 +/// A clobber may name a register wider than the enabled features use. Only the part the compiler
 +/// keeps values in has to be saved.
 +fn widest_present_vec_reg(name: &str, avx: bool, avx512: bool) -> String {
@@ -1543,12 +1761,14 @@ index 5fbcc85..a85488a 100644
  pub(super) fn parse_x86_clobbers(
      clobbers: &[String],
      ctx: &LowerCtx<'_>,
-@@ -77,7 +100,15 @@ pub(super) fn parse_x86_clobbers(
+@@ -77,7 +109,17 @@ pub(super) fn parse_x86_clobbers(
                      if is_early {
                          early_clobber_gprs.insert(p);
                      }
 -                } else if let Some((p, _)) = parse_vec_name(other, ctx)? {
-+                } else if is_missing_vec_reg(other, ctx.features.supports_avx512()) {
++                } else if is_missing_vec_reg(other, ctx.features.supports_avx512())
++                    || never_holds_a_value(other)
++                {
 +                } else if let Some((p, _)) = parse_vec_name(
 +                    &widest_present_vec_reg(
 +                        other,
@@ -1560,14 +1780,14 @@ index 5fbcc85..a85488a 100644
                      clobber_set.insert(p);
                      if is_early
                          && let Some((vr, _)) = vec_reg_of(p)
-@@ -997,3 +1028,20 @@ mod tests {
+@@ -997,3 +1039,22 @@ mod tests {
          assert!(!bytes.is_empty());
      }
  }
 +
 +#[cfg(test)]
 +mod clobber_tests {
-+    use super::{is_missing_vec_reg, widest_present_vec_reg};
++    use super::{is_missing_vec_reg, never_holds_a_value, widest_present_vec_reg};
 +
 +    #[test]
 +    fn wide_clobbers_shrink_to_the_registers_in_use() {
@@ -1579,6 +1799,8 @@ index 5fbcc85..a85488a 100644
 +        assert!(is_missing_vec_reg("zmm16", false));
 +        assert!(!is_missing_vec_reg("zmm16", true));
 +        assert!(!is_missing_vec_reg("xmm15", false));
++        assert!(["st", "st(0)", "st(7)", "mm0", "tmm7"].iter().all(|name| never_holds_a_value(name)));
++        assert!(!["xmm0", "stx", "mm", "mm8", "rax"].iter().any(|name| never_holds_a_value(name)));
 +    }
 +}
 diff --git a/v2/crates/wz-x86_64/src/isel/asm_x86_cf.rs b/v2/crates/wz-x86_64/src/isel/asm_x86_cf.rs
