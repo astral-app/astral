@@ -1,4 +1,6 @@
-use super::{Batch, Ordering, ROLE_COUNT, Role, Span, State, TEMPLATE_SOURCE, Tag, batch_of};
+use super::{
+    Batch, Ordering, ROLE_COUNT, Role, Span, State, TEMPLATE_SOURCE, Tag, batch_of, type_is,
+};
 
 const SETTINGS_ANCESTOR_LIMIT: usize = 8;
 
@@ -20,6 +22,29 @@ pub(super) fn store_template(state: &mut State, batch: &Batch, role: Role, id: i
     true
 }
 
+/// The scroll view that holds the settings list and its content, the view with the page's padding.
+///
+/// Discord may put more views between the two, and then the list itself has no padding.
+fn scroll_and_content(batch: &Batch, list: i32) -> (i32, i32) {
+    let mut content = list;
+    let mut ancestor = batch.parent(list);
+
+    for _ in 0..SETTINGS_ANCESTOR_LIMIT {
+        let is_scroll = batch
+            .creation(ancestor)
+            .is_some_and(|span| type_is(batch_of(batch.bytes, span), span, b"scroll"));
+
+        if ancestor == 0 || is_scroll {
+            return (ancestor, content);
+        }
+
+        content = ancestor;
+        ancestor = batch.parent(ancestor);
+    }
+
+    (0, list)
+}
+
 pub(super) fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
     let mut ids = [0i32; ROLE_COUNT];
     let set = |ids: &mut [i32; ROLE_COUNT], role: Role, id: i32| ids[role as usize] = id;
@@ -30,7 +55,17 @@ pub(super) fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
         (Role::Card, Role::Row),
         (Role::Group, Role::Card),
         (Role::List, Role::Group),
-        (Role::Scroll, Role::List),
+    ] {
+        let parent = batch.parent(get(&ids, from));
+        set(&mut ids, role, parent);
+    }
+
+    let list = get(&ids, Role::List);
+    let (scroll, content) = scroll_and_content(batch, list);
+    set(&mut ids, Role::Scroll, scroll);
+    set(&mut ids, Role::List, content);
+
+    for (role, from) in [
         (Role::Container, Role::Scroll),
         (Role::Column, Role::Container),
         (Role::Phone, Role::Column),

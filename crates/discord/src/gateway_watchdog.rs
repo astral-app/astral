@@ -37,6 +37,8 @@ pub struct Watchdog {
     pub stage: Stage,
     handshake: Option<Handshake>,
     wants_new_session: bool,
+    /// Whether a frame of this connection could be read. A compressed gateway answers in frames astral never sees.
+    is_heard: bool,
     heartbeat_ms: u64,
     stage_since: u64,
     last_inbound: u64,
@@ -87,6 +89,7 @@ impl Watchdog {
             stage: Stage::Closed,
             handshake: None,
             wants_new_session: false,
+            is_heard: false,
             heartbeat_ms: 0,
             stage_since: 0,
             last_inbound: 0,
@@ -101,6 +104,7 @@ impl Watchdog {
 
     pub fn inbound(&mut self, frame: &[u8], now_ms: u64) {
         self.last_inbound = now_ms;
+        self.is_heard = true;
 
         match opcode(frame) {
             Some(HELLO) => {
@@ -133,6 +137,7 @@ impl Watchdog {
             _ => return,
         };
 
+        self.is_heard = self.stage == Stage::Hello;
         self.handshake = Some(handshake);
         self.enter(Stage::Identifying, now_ms);
     }
@@ -183,6 +188,7 @@ impl Watchdog {
 
         match self.stage {
             Stage::Closed => None,
+            Stage::Identifying if !self.is_heard => None,
             Stage::Hello => (in_stage > IDENTIFY_GRACE_MS).then_some(Stall::NeverIdentified),
             Stage::Identifying => (in_stage > READY_GRACE_MS).then_some(Stall::NoReady),
             Stage::Live => (now_ms.saturating_sub(self.last_inbound) > self.silence_allowed())

@@ -46,6 +46,18 @@ fn an_identify_without_ready_is_stalled_and_ready_goes_live() {
 }
 
 #[test]
+fn a_gateway_whose_answers_cannot_be_read_is_left_alone() {
+    let mut watchdog = Watchdog::new();
+    watchdog.outbound(IDENTIFY, 1_000);
+    assert_eq!(watchdog.check(500_000), None);
+
+    watchdog.inbound(HELLO, 600_000);
+    watchdog.inbound(READY, 601_000);
+    watchdog.outbound(RESUME, 602_000);
+    assert_eq!(watchdog.check(900_000), None);
+}
+
+#[test]
 fn a_live_gateway_that_stops_answering_heartbeats_is_silent() {
     let mut watchdog = Watchdog::new();
     watchdog.inbound(HELLO, 0);

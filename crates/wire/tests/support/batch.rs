@@ -83,11 +83,12 @@ impl Batch {
         self.create(6, "view", 0);
 
         for id in [
-            100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 115, 116,
+            100, 101, 102, 103, 104, 105, 107, 108, 109, 110, 112, 113, 115, 116,
         ] {
             self.create(id, "view", 0);
         }
 
+        self.create(106, "scroll", 0);
         self.create(111, "view", 2);
         self.string(IDENTIFIER, "Back");
         self.short(BACK_WIDTH);
@@ -103,13 +104,13 @@ impl Batch {
         self.create(31, "view", 0);
     }
 
-    fn links(&mut self) {
+    fn links(&mut self, scrolled: i32) {
         self.children(30, &[31]);
         self.children(100, &[101]);
         self.children(101, &[102]);
         self.children(102, &[103]);
         self.children(103, &[104, 105, 106, 107]);
-        self.children(106, &[10]);
+        self.children(106, &[scrolled]);
         self.children(107, &[108, 115]);
         self.children(108, &[109]);
         self.children(109, &[110]);
@@ -129,7 +130,18 @@ impl Batch {
         self.int(1);
     }
 
+    /// Settings as Discord drew it until 361.0 (128703): the search is the list's first row.
     pub fn overview() -> Batch {
+        Batch::settings(false)
+    }
+
+    /// Settings with the search above the list, as Discord has drawn it since 361.0 (128717).
+    #[allow(dead_code, reason = "only the page tests open the newer layout")]
+    pub fn overview_below_search() -> Batch {
+        Batch::settings(true)
+    }
+
+    fn settings(is_search_outside: bool) -> Batch {
         let mut batch = Batch::default();
         batch.byte(1);
         batch.skeleton();
@@ -165,8 +177,19 @@ impl Batch {
         batch.children(23, &[24]);
         batch.children(22, &[23, 30]);
         batch.children(20, &[21, 22]);
-        batch.children(10, &[11, 20]);
-        batch.links();
+
+        if is_search_outside {
+            batch.create(12, "stack", 0);
+            batch.create(13, "view", 1);
+            batch.string(IDENTIFIER, "settings-content");
+            batch.children(10, &[20]);
+            batch.children(12, &[10]);
+            batch.children(13, &[11, 12]);
+            batch.links(13);
+        } else {
+            batch.children(10, &[11, 20]);
+            batch.links(10);
+        }
 
         batch
     }

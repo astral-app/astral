@@ -131,6 +131,8 @@ struct State {
     category_list: i32,
     category_ids: Vec<i32>,
     category_active: bool,
+    /// Whether the list starts with Discord's own settings, so astral goes above them, rather than with the search.
+    leads_list: bool,
     category_title: Vec<u8>,
     category_rows: Vec<CategoryRow>,
     templates: Vec<Option<Vec<u8>>>,
@@ -151,6 +153,7 @@ impl State {
             category_list: 0,
             category_ids: Vec::new(),
             category_active: false,
+            leads_list: false,
             category_title: b"astral".to_vec(),
             category_rows: Vec::new(),
             templates: vec![None; ROLE_COUNT],
@@ -288,6 +291,10 @@ fn put_list_with_astral(out: &mut Out, state: &State, batch: &Batch, list: i32) 
     let first = state.category_ids.first().copied().unwrap_or(0);
     let mut children = Vec::new();
 
+    if state.leads_list {
+        children.push(first);
+    }
+
     for id in batch.children(list) {
         if children.len() >= MAX_CHILDREN - 1 {
             break;
@@ -299,7 +306,7 @@ fn put_list_with_astral(out: &mut Out, state: &State, batch: &Batch, list: i32) 
 
         children.push(id);
 
-        if children.len() == 1 {
+        if children.len() == 1 && !state.leads_list {
             children.push(first);
         }
     }
@@ -330,7 +337,13 @@ pub fn navigations() -> u64 {
 pub fn push_blocker() -> Option<String> {
     with_state(|state| {
         let Some(navigator) = state.open_settings() else {
-            return Some("Discord's settings are not open".to_string());
+            let is_unknown = state.category_active && !state.template_failure.is_empty();
+
+            return Some(if is_unknown {
+                state.template_failure.clone()
+            } else {
+                "Discord's settings are not open".to_string()
+            });
         };
 
         if !state.templates_ready {

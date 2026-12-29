@@ -146,6 +146,9 @@ fn declare_arm64_stubs(directory: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Beside the SDKs, so the fetched one moves into place on the same disk.
+const CLONE: &str = ".fetched";
+
 fn install_ios_sdk(directory: &Path) -> Result<(), String> {
     let sdks = directory.join("sdks");
     let revision = sdks.join(".revision");
@@ -155,8 +158,8 @@ fn install_ios_sdk(directory: &Path) -> Result<(), String> {
         return Ok(());
     }
 
-    let work = repo::scratch()?;
-    let clone = work.0.join("ios-sdks");
+    let clone = sdks.join(CLONE);
+    let _ = std::fs::remove_dir_all(&clone);
     std::fs::create_dir_all(&clone).map_err(|error| error.to_string())?;
 
     for step in [
@@ -182,13 +185,12 @@ fn install_ios_sdk(directory: &Path) -> Result<(), String> {
         repo::run(&clone, "git", &strings(&step))?;
     }
 
-    std::fs::create_dir_all(&sdks).map_err(|error| error.to_string())?;
-
     for sdk in files::glob(&sdks.join("*.sdk")) {
         std::fs::remove_dir_all(&sdk).map_err(|error| error.to_string())?;
     }
 
     std::fs::rename(clone.join(IOS_SDK), sdks.join(IOS_SDK)).map_err(|error| error.to_string())?;
+    std::fs::remove_dir_all(&clone).map_err(|error| error.to_string())?;
     declare_arm64_stubs(&sdks.join(IOS_SDK))?;
 
     std::fs::write(revision, format!("{pinned}\n")).map_err(|error| error.to_string())
