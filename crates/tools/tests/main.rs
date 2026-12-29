@@ -19,6 +19,7 @@ mod axml;
 mod build_cache;
 mod changes;
 mod check;
+mod checked_screens;
 mod ci_run;
 mod compat_signatures;
 mod crash_test;

@@ -22,8 +22,11 @@ pub(super) fn store_template(state: &mut State, batch: &Batch, role: Role, id: i
     true
 }
 
-/// The scroll view that holds the settings list, past the views Discord puts in between.
-fn scroll_around(batch: &Batch, list: i32) -> i32 {
+/// The scroll view that holds the settings list and its content, the view with the page's padding.
+///
+/// Discord may put more views between the two, and then the list itself has no padding.
+fn scroll_and_content(batch: &Batch, list: i32) -> (i32, i32) {
+    let mut content = list;
     let mut ancestor = batch.parent(list);
 
     for _ in 0..SETTINGS_ANCESTOR_LIMIT {
@@ -32,13 +35,14 @@ fn scroll_around(batch: &Batch, list: i32) -> i32 {
             .is_some_and(|span| type_is(batch_of(batch.bytes, span), span, b"scroll"));
 
         if ancestor == 0 || is_scroll {
-            return ancestor;
+            return (ancestor, content);
         }
 
+        content = ancestor;
         ancestor = batch.parent(ancestor);
     }
 
-    0
+    (0, list)
 }
 
 pub(super) fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
@@ -57,7 +61,9 @@ pub(super) fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
     }
 
     let list = get(&ids, Role::List);
-    set(&mut ids, Role::Scroll, scroll_around(batch, list));
+    let (scroll, content) = scroll_and_content(batch, list);
+    set(&mut ids, Role::Scroll, scroll);
+    set(&mut ids, Role::List, content);
 
     for (role, from) in [
         (Role::Container, Role::Scroll),

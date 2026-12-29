@@ -73,8 +73,6 @@ jobs:
             echo "Using the simulator an earlier update built" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-        if: steps.inputs.outputs.built != 'true'
-
       - name: Build
         if: steps.inputs.outputs.built != 'true'
         env:

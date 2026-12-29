@@ -36,7 +36,7 @@ The Rust test build normally runs on the homelab, which saves nothing to GitHub'
 
 CI compiles Rust with Whizzler, which replaces LLVM with its own code generator. `.github/actions/whizzler` puts it on the `PATH`: `revision` names the source commit, `astral.patch` adds what astral needs, and `install.sh` builds both for the nightly in `rust-toolchain.toml`. A change to any of them makes a new compiler. The homelab keeps compilers and compiled crates in `/astral-cache/whizzler`. A GitHub runner takes both from the Actions cache, where `keep-whizzler-depot` saves the crates a job on `main` used.
 
-What reaches users still comes from LLVM: jobs that build the phone apps for a release, the website, the servers or the editor extension use `release-compiler`, which hands the CLI's `whizzler` calls to mbx. Miri and the fuzz targets keep Cargo too.
+What reaches users still comes from LLVM: release builds of the phone apps, the website, the servers and the editor extension go through Cargo, because Whizzler's code runs the Lua VM at about two thirds of the speed (December 2026). `repo::compiler` picks by profile. The nightly run, Miri and the fuzz targets keep Cargo too, so the code users get is tested every night.
 
 `crates/tools-build/whizzler.toml` lists the toolchains Whizzler supports, and `astral toolchain bump` moves the pin only to a nightly on that list. Update the list together with `revision`.
 
@@ -99,6 +99,8 @@ Linker flags for the library belong in `apps/android/native/build.rs`. In `RUSTF
 ## Discord builds for releases
 
 Releases patch the last Discord build that passed astral's compatibility scan, not the newest upload. `packages/release/discord-ios.toml` names the iPhone build and `discord-pin.yml` moves it. `packages/release/discord-android.toml` names the Android build; the compatibility scan moves it with `astral android pin` when a newer alpha is supported, and `astral android download --channel pinned` downloads it. To ship a build the scan refused, edit `version` by hand. The scan never moves it back. Android refuses to install an older Discord over a newer one, so a lower number only helps new installs until the next build passes.
+
+The scan also measures the code that builds each Discord screen named in `packages/release/checked-screens.toml`. When Discord rebuilds one, by more than 10% of its code, the build isn't pinned until someone has opened that screen on a phone and added the build and size the report names.
 
 ## Release natives
 

@@ -240,8 +240,6 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - uses: ./.github/actions/whizzler
-
       - uses: ./.github/actions/apt
         with:
           packages: clang libsqlite3-dev libssl-dev
@@ -255,12 +253,12 @@ jobs:
           HALF: ${{ matrix.half }}
         run: |
           per_night=220
-          total=$(whizzler mutants --list -p astral-core -p astral-lua | wc -l)
+          total=$(cargo mutants --list -p astral-core -p astral-lua | wc -l)
           nights=$(( (total + 2 * per_night - 1) / (2 * per_night) ))
           shards=$(( nights * 2 ))
           shard=$(( ($(date -u +%s) / 86400 % nights) * 2 + HALF ))
           status=0
-          timeout --signal=INT 150m whizzler mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --baseline skip --shard "$shard/$shards" --timeout 300 --jobs 2 --no-shuffle -- --test core || status=$?
+          timeout --signal=INT 150m cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --baseline skip --shard "$shard/$shards" --timeout 300 --jobs 2 --no-shuffle -- --test core || status=$?
           tested=$(cat mutants.out/caught.txt mutants.out/missed.txt mutants.out/timeout.txt mutants.out/unviable.txt | wc -l)
           planned=$(( total / shards ))
           if [ "$tested" -lt "$planned" ]; then
@@ -354,17 +352,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/whizzler
-        with:
-          targets: wasm32-unknown-unknown wasm32-wasip1
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
 
       - name: Build the VM for wasm32-unknown-unknown
         env:
           CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: -C target-feature=+tail-call
         run: |
-          whizzler build -p astral-pluto-vm --release --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"'
+          rustup target add wasm32-unknown-unknown
+          cargo build -p astral-pluto-vm --release --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"'
 
       - name: Compare it with C Pluto's recorded output
         run: bun crates/pluto-vm/tests/wasm.ts
@@ -374,7 +369,8 @@ jobs:
           CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS: -C target-feature=+tail-call -C link-arg=-zstack-size=8388608
           CARGO_TARGET_WASM32_WASIP1_RUNNER: bun tests/wasi.ts
         run: |
-          whizzler test -p astral-pluto-vm --release --target wasm32-wasip1 --tests --no-fail-fast --config 'resolver.feature-unification="selected"' -- --nocapture
+          rustup target add wasm32-wasip1
+          cargo test -p astral-pluto-vm --release --target wasm32-wasip1 --tests --no-fail-fast --config 'resolver.feature-unification="selected"' -- --nocapture
 
   pluto-tests:
     name: Run Pluto's newest tests on the Rust VM
@@ -393,12 +389,10 @@ jobs:
           sparse-checkout: testes
           persist-credentials: false
 
-      - uses: ./.github/actions/whizzler
-
       - name: Run them
         env:
           PLUTO_TESTES: ${{ github.workspace }}/target/pluto/testes
-        run: whizzler test -p astral-pluto-vm --test pluto_vm upstream
+        run: cargo test -p astral-pluto-vm --test pluto_vm upstream
 
   frames:
     name: Hold the studio's frame budget
@@ -452,8 +446,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/whizzler
-
       - uses: ./.github/actions/apt
         with:
           packages: clang libsqlite3-dev libssl-dev
@@ -463,7 +455,7 @@ jobs:
           tool: cargo-nextest
 
       - name: Compare each changed screen with one drawn again
-        run: whizzler nextest run -p astral-phone --run-ignored only -E 'test(every_route_to_every_screen)'
+        run: cargo nextest run -p astral-phone --run-ignored only -E 'test(every_route_to_every_screen)'
 
   supply-chain:
     name: Audit dependencies

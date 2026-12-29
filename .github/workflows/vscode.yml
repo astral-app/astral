@@ -76,8 +76,6 @@ jobs:
           path: apps/vscode/server/astral-lsp.wasm
           key: astral-lsp-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/studio/**', 'crates/lsp/**', 'crates/lint/**', 'crates/markdown/**', 'packages/sdk/**') }}
 
-        if: steps.language-server.outputs.cache-hit != 'true'
-
       - name: Build the language server
         if: steps.language-server.outputs.cache-hit != 'true'
         working-directory: ${{ github.workspace }}
