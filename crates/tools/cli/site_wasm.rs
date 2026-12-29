@@ -69,12 +69,9 @@ fn build(module: &SiteWasm) -> Result<(), String> {
             .env("AR_wasm32_unknown_unknown", sdk.join("bin/llvm-ar"));
     }
 
-    let status = command.status().map_err(|error| {
-        format!(
-            "Failed to run cargo for crates/{}: {error}",
-            module.folder
-        )
-    })?;
+    let status = command
+        .status()
+        .map_err(|error| format!("Failed to run cargo for crates/{}: {error}", module.folder))?;
 
     if !status.success() {
         return Err(format!("Failed to build crates/{}", module.folder));
