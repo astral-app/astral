@@ -11,6 +11,7 @@ use objc2_foundation::NSURL;
 use crate::runtime::shared::Sendable;
 
 use super::discord_requests::global;
+use super::gateway_control::reopen_unread_gateway;
 use super::pretend;
 
 use super::gateway_frames::{
@@ -98,6 +99,11 @@ pub(super) unsafe extern "C-unwind" fn send(
     };
 
     let voice = is_voice_task(this);
+
+    if !voice && is_gateway_task(this) {
+        reopen_unread_gateway();
+    }
+
     let text = retained(message)
         .filter(|_| voice || is_gateway_task(this))
         .and_then(|message| text_message(&message));
@@ -177,13 +183,15 @@ fn remember_gateway(task: *mut AnyObject, requested: &NSURL, opened: &NSURL) -> 
     }
 
     let query = query_of(opened);
-    let transcoder = (network::wants_uncompressed_gateway() && query.contains(ZSTD_STREAM_QUERY))
+    let wanted = network::wants_uncompressed_gateway();
+    let transcoder = (wanted && query.contains(ZSTD_STREAM_QUERY))
         .then(GatewayTranscoder::new)
         .and_then(Result::ok);
     let readable = !query.contains("compress=") || transcoder.is_some();
     gateway(|gateway| {
         gateway.task = Some(Weak::from_retained(&retained_task));
         gateway.readable = readable;
+        gateway.unwanted = !readable && !wanted;
         gateway.transcoder = transcoder;
     });
 
