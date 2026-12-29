@@ -96,7 +96,7 @@
 }
 
 .real-screen-device [data-stop]:focus-visible,
-.real-screen-device .phoenix-gpu-target:has(.spoken-text :focus-visible) {
+.real-screen-device .spoken-text:focus-within {
 	outline: 2px solid #a78bfa;
 	outline-offset: -2px;
 	border-radius: 8px;
