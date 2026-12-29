@@ -4961,6 +4961,22 @@ pub(crate) fn quick_arith(offset: u32, left: &Value, right: &Value) -> Option<Va
 
     let (a, b) = Value::floats(left, right)?;
 
+    float_arith(offset, a, b)
+}
+
+#[inline(always)]
+pub(crate) fn mixed_arith(offset: u32, left: &Value, right: &Value) -> Option<Value> {
+    if Value::small_ints(left, right).is_some() {
+        return quick_arith(offset, left, right);
+    }
+
+    let (a, b) = Value::widened_floats(left, right)?;
+
+    float_arith(offset, a, b)
+}
+
+#[inline(always)]
+fn float_arith(offset: u32, a: f64, b: f64) -> Option<Value> {
     match offset {
         ADD => Some(Value::Float(a + b)),
         SUB => Some(Value::Float(a - b)),

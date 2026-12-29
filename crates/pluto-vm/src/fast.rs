@@ -8,7 +8,7 @@ use crate::shared::Hint;
 use crate::table::Table;
 use crate::text::Str;
 use crate::value::{Closure, Upvalue, Value};
-use crate::vm::{self as arith, Vm, number_order, quick_arith};
+use crate::vm::{self as arith, Vm, mixed_arith, number_order};
 
 pub(crate) struct Ctx {
     proto: Cell<*const Proto>,
@@ -1136,7 +1136,7 @@ extern "rust-preserve-none" fn op_arith_k<const OPERATOR: u32>(
 
     let left = register(regs, arg_b(instruction));
 
-    let Some(result) = quick_arith(OPERATOR, left, right) else {
+    let Some(result) = mixed_arith(OPERATOR, left, right) else {
         return pc;
     };
 
@@ -1196,7 +1196,7 @@ extern "rust-preserve-none" fn op_arith_loop<const OPERATOR: u32>(
     let left = register(regs, arg_b(instruction));
     let right = register(regs, arg_c(instruction));
 
-    let Some(result) = quick_arith(OPERATOR, left, right) else {
+    let Some(result) = mixed_arith(OPERATOR, left, right) else {
         return pc;
     };
 
@@ -1218,7 +1218,7 @@ extern "rust-preserve-none" fn op_arith_k_loop<const OPERATOR: u32>(
 
     let left = register(regs, arg_b(instruction));
 
-    let Some(result) = quick_arith(OPERATOR, left, right) else {
+    let Some(result) = mixed_arith(OPERATOR, left, right) else {
         return pc;
     };
 
@@ -1281,7 +1281,7 @@ extern "rust-preserve-none" fn op_arith<const OPERATOR: u32>(
     let left = register(regs, arg_b(instruction));
     let right = register(regs, arg_c(instruction));
 
-    let Some(result) = quick_arith(OPERATOR, left, right) else {
+    let Some(result) = mixed_arith(OPERATOR, left, right) else {
         return pc;
     };
 
