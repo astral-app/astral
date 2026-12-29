@@ -6,6 +6,7 @@ import { lottieFrame, lottieLoad, type LoadedLottie } from '../engine/preview';
 export type LottieViewProps = { src: string; loop?: boolean; still?: boolean; style?: string };
 
 const MAX_SIDE = 1024;
+const HOLDS_LOTTIE = 'data-holds-lottie';
 
 function coverSize(animation: LoadedLottie, box: DOMRect): [number, number] {
 	const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -88,6 +89,18 @@ function playWhenSeen(image: HTMLImageElement, start: () => () => void): () => v
 	};
 }
 
+function isolateParent(element: HTMLImageElement): (() => void) | undefined {
+	const parent = element.parentElement;
+
+	if (!parent) {
+		return undefined;
+	}
+
+	parent.toggleAttribute(HOLDS_LOTTIE, true);
+
+	return () => parent.toggleAttribute(HOLDS_LOTTIE, false);
+}
+
 /**
  * Plays a Lottie animation a plugin inserted, behind the node's siblings, drawn by the engine's Rust renderer.
  * @param props The animation's URL, whether it loops or stays on its first frame, and the node's CSS.
@@ -103,6 +116,8 @@ export function LottieView(props: LottieViewProps) {
 				? playWhenSeen(element, () => play(element, src, loop, still))
 				: undefined,
 	);
+
+	createEffect(image, (element) => (element ? isolateParent(element) : undefined));
 
 	return (
 		<img
