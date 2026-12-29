@@ -539,7 +539,7 @@ impl Value {
             return Some(f64::from_bits(self.0));
         }
 
-        (self.tag() == INT_TAG).then(|| (((self.0 << 16) as i64) >> 16) as f64)
+        (self.tag() == INT_TAG).then_some((((self.0 << 16) as i64) >> 16) as f64)
     }
 
     #[inline(always)]
