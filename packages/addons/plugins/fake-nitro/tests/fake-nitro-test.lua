@@ -187,6 +187,19 @@ same(themes.picked(appearance("")), themes.NONE, "a plain theme turns it off")
 same(themes.picked(appearance(proto(3, proto(2, "")))), 0, "the first preset is an empty wrapper")
 same(themes.picked(proto(11, "x")), nil, "other settings say nothing about the theme")
 same(themes.picked("\x6A\xFF"), nil, "broken settings are ignored")
+local developer_mode = string.char(2 << 3, 1)
+local other_settings = proto(11, "x")
+local long_setting = proto(9, string.rep("y", 100)) .. proto(10, string.rep("z", 100))
+local preset_theme = proto(3, proto(2, string.char(1 << 3, 16)))
+same(
+	themes.without_preset(other_settings .. appearance(developer_mode .. preset_theme)),
+	other_settings .. appearance(developer_mode),
+	"another appearance setting is sent without the theme"
+)
+local long = themes.without_preset(
+	"\x6A\xD4\x01" .. string.char(1 << 3, 1) .. long_setting .. preset_theme
+)
+same(long, "\x6A\xCE\x01" .. string.char(1 << 3, 1) .. long_setting, "long settings keep their length")
 for _, id in ipairs({ 0, 15 }) do
 	local preset = themes.find(id)
 	same(

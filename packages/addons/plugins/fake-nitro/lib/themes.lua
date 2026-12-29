@@ -54,13 +54,14 @@ local fn varint(bytes, position)
 	end
 end
 
-local fn field(bytes, wanted)
-	local position, found = 1, nil
+local fn each_field(bytes, visit)
+	local position = 1
 	while position <= #bytes do
 		local tag, length, start
+		local first = position
 		tag, position = varint(bytes, position)
 		if not tag then
-			return nil
+			return false
 		end
 		local value
 		switch tag & 7 do
@@ -73,7 +74,7 @@ local fn field(bytes, wanted)
 			case LENGTH_DELIMITED:
 				length, start = varint(bytes, position)
 				if not length or start + length - 1 > #bytes then
-					return nil
+					return false
 				end
 				value, position = bytes:sub(start, start + length - 1), start + length
 				break
@@ -81,16 +82,24 @@ local fn field(bytes, wanted)
 				position += 4
 				break
 			default:
-				return nil
+				return false
 		end
 		if not position then
-			return nil
+			return false
 		end
-		if tag >> 3 == wanted then
+		visit(tag >> 3, value, bytes:sub(first, position - 1))
+	end
+	return true
+end
+
+local fn field(bytes, wanted)
+	local found
+	local whole = each_field(bytes, fn(number, value)
+		if number == wanted then
 			found = value
 		end
-	end
-	return found
+	end)
+	return whole and found or nil
 end
 
 fn themes.picked(settings)
@@ -107,8 +116,34 @@ fn themes.picked(settings)
 	return math.tointeger(field(value, WRAPPED) ?? 0) or themes.NONE
 end
 
+local fn length_of(bytes)
+	local left, written = #bytes, ""
+	while left > 0x7F do
+		written ..= string.char(left & 0x7F | 0x80)
+		left >>= 7
+	end
+	return written .. string.char(left)
+end
+
 local fn message(number, bytes)
-	return string.char(number << 3 | LENGTH_DELIMITED, #bytes) .. bytes
+	return string.char(number << 3 | LENGTH_DELIMITED) .. length_of(bytes) .. bytes
+end
+
+fn themes.without_preset(settings)
+	local kept = {}
+	each_field(settings, fn(number, value, whole)
+		if number == APPEARANCE and type(value) == "string" then
+			local appearance = {}
+			each_field(value, fn(inner, _, part)
+				if inner != CLIENT_THEME then
+					appearance[#appearance + 1] = part
+				end
+			end)
+			whole = message(APPEARANCE, table.concat(appearance))
+		end
+		kept[#kept + 1] = whole
+	end)
+	return table.concat(kept)
 end
 
 -- Protobuf merges what follows, so settings with this behind them read as the preset.

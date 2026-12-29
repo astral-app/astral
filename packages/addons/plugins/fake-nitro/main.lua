@@ -245,7 +245,11 @@ astral.net.intercept({
 			return nil
 		end
 		kept_here[request.id] = theme
-		return { body = astral.json.encode({ settings = "" }) }
+		local other_change = theme == values.theme
+		body.settings = other_change
+				and astral.base64.encode(themes.without_preset(settings))
+			or ""
+		return { body = astral.json.encode(body) }
 	end,
 	-- Discord shows the settings its server answers with, which know nothing of the theme kept here.
 	response = fn(request, response)

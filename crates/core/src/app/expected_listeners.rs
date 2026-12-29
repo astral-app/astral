@@ -125,8 +125,10 @@ pub fn addons_started() {
 }
 
 pub fn remember() {
+    let reads_gateway = super::needs_gateway_events();
+
     LISTENERS.remember(|event| match event {
-        Event::Gateway => super::needs_gateway_events(),
+        Event::Gateway => reads_gateway,
         _ => listening(event),
     });
 }
