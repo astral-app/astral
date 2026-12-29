@@ -169,6 +169,7 @@ pub(super) fn create_category(out: &mut Out, state: &mut State, batch: &Batch, r
     put_children(out, new_group, &[new_header, new_card]);
     put_children(out, new_card, &children);
     state.category_list = list;
+    state.leads_list = batch.children(list).first() == Some(&group);
     state.category_active = true;
     put_list_with_astral(out, state, batch, list);
     true

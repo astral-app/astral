@@ -2264,6 +2264,21 @@ fn settings_overview_test() {
     rewritten(&Batch::overview());
 }
 
+fn settings_below_search_test() {
+    rewritten(&removal(&[10]));
+    let line = rewritten_line(&Batch::overview_below_search());
+    assert!(line.contains("[3,10,[2046820352,20]]"), "{line}");
+    assert_eq!(push_blocker(), None);
+
+    let mut grown = batch();
+    grown.children(10, &[20, 30]);
+    let line = line_of(&rewritten(&grown));
+    assert!(line.contains("[3,10,[2046820352,20,30]]"), "{line}");
+
+    rewritten(&removal(&[10]));
+    rewritten(&Batch::overview());
+}
+
 fn segmented_rows_test() {
     let rows = [
         AstralRowSpec {
@@ -2483,6 +2498,7 @@ fn wire_harness_scenarios() {
     fade_overlay_test();
     tint_test();
     settings_overview_test();
+    settings_below_search_test();
     settings_pages_test();
     segmented_rows_test();
     empty_page_test();
