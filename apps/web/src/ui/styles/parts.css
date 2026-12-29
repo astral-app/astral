@@ -250,7 +250,7 @@
 		0 1px 3px var(--drop-out);
 }
 /* Until the indicator is measured (server HTML, before hydration) it has no size, so the selected tab draws its own pill. */
-[data-slot='tabs-list']:has([data-slot='tabs-indicator']:not([style*='--active-tab-width']))
+[data-slot='tabs-list']:not(:has([data-slot='tabs-indicator'][data-settled]))
 	[data-slot='tabs-tab'][data-selected] {
 	background: linear-gradient(var(--act-top), var(--act-mid) 58%, var(--act-bot));
 	box-shadow:
