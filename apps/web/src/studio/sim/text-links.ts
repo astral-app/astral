@@ -1,8 +1,8 @@
 import { phoenixLabels, type PhoenixNode } from '~/studio/engine/preview';
 
 import { runAt, type TextPoint } from './label-runs';
-import { nodeOf } from './phoenix-inspector';
 import { wrapRuns } from './text-layout';
+import { nodeOf } from './drawn-nodes';
 
 const REACH = 4;
 

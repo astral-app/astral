@@ -19,7 +19,8 @@ import {
 	type Handle,
 } from './arrange';
 import { arranging } from './inspecting';
-import { elementOf, nodeOf, outline, outlinedFrames, seenAt } from './phoenix-inspector';
+import { elementOf, outline, outlinedFrames, seenAt } from './phoenix-inspector';
+import { nodeOf } from './drawn-nodes';
 
 type Selected = { placed: PlacedNode; node: ScreenNode; parent: ScreenNode | undefined };
 type Point = { x: number; y: number };

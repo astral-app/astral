@@ -105,7 +105,7 @@
 	z-index: -1;
 }
 
-*:has(> .phoenix-lottie) {
+[data-holds-lottie] {
 	isolation: isolate;
 }
 
@@ -381,6 +381,8 @@ textarea.phoenix-input {
 	overflow: auto;
 	scrollbar-width: none;
 	overscroll-behavior: contain;
+	will-change: transform;
+	contain: strict;
 }
 
 .phoenix-gpu-scroller::-webkit-scrollbar {

@@ -9,7 +9,7 @@ import type { DrawSheet } from '~/studio/engine/preview';
 import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/studio/engine/phone';
 
 import { asArranged } from './arrange';
-import { nodeOf } from './phoenix-inspector';
+import { nodeOf } from './drawn-nodes';
 import { isField, type Field } from './field';
 import {
 	reach,

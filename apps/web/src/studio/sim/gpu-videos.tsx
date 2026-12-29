@@ -6,6 +6,7 @@ import type { Layer } from './gpu-painter';
 import { nodeAt } from './phoenix-path';
 import { pictureSource } from './phoenix-style';
 import { reachable } from './phone-media';
+import { placed } from './video-place';
 import { behind } from './shader-node';
 import { ShaderView } from './shader-view';
 
@@ -26,10 +27,6 @@ function meet(left: PhoenixFrame, right: PhoenixFrame): boolean {
 		left[1] < right[1] + right[3] &&
 		right[1] < left[1] + left[3]
 	);
-}
-
-function placed([x, y, width, height]: PhoenixFrame, seen: boolean): string {
-	return `width:${width}px;height:${height}px;transform:translate(${x}px,${y}px);visibility:${seen ? 'inherit' : 'hidden'}`;
 }
 
 function GpuVideo(props: GpuVideoProps) {

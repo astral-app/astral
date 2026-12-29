@@ -160,6 +160,7 @@ export function Phone(props: PhoneProps) {
 	return (
 		<div
 			class='pg-handset'
+			data-platform={props.session.platform}
 			data-shape={shaped() ? props.session.shape : undefined}
 			style={frame()}
 		>

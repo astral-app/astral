@@ -3939,6 +3939,26 @@ fn row_of(list: &Value, text: &str) -> Option<Value> {
         .cloned()
 }
 
+fn key_of(row: &Value) -> Option<String> {
+    row["props"]["key"].as_str().map(str::to_owned)
+}
+
+fn row_key(list: &Value, text: &str) -> Option<String> {
+    key_of(&row_of(list, text)?)
+}
+
+fn scroll_between(run: &mut Run, top: Option<String>, bottom: Option<String>) -> Value {
+    run.simulator.happen(Input::Scrolled {
+        away: true,
+        past_new: false,
+        top,
+        bottom,
+    });
+    run.tick();
+
+    chat_list(run)
+}
+
 #[test]
 fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
     const SENT: usize = 60;
@@ -3959,22 +3979,37 @@ fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
     assert!(row_of(&newest, "line 10").is_none());
 
     let kept = row_of(&newest, "line 40").expect("a row");
-    let key = |row: &Value| row["props"]["key"].as_str().map(str::to_owned);
-    let bottom = row_of(&newest, "line 42").expect("a row");
-    run.simulator.happen(Input::Scrolled {
-        away: true,
-        past_new: false,
-        top: key(&kept),
-        bottom: key(&bottom),
-    });
-    run.tick();
-
-    let scrolled = chat_list(&mut run);
+    let scrolled = scroll_between(
+        &mut run,
+        row_key(&newest, "line 38"),
+        row_key(&newest, "line 42"),
+    );
     assert_eq!(scrolled["props"]["count"], total);
-    assert!(row_of(&scrolled, "line 32").is_some());
-    assert!(row_of(&scrolled, "line 59").is_none());
+    assert!(row_of(&scrolled, "line 28").is_some());
+    assert!(row_of(&scrolled, "line 52").is_some());
+    assert!(row_of(&scrolled, "line 10").is_none());
     assert_eq!(
         row_of(&scrolled, "line 40").expect("a row")["id"],
         kept["id"]
     );
+
+    run.settle_at(now_ms());
+    let scrolled = chat_list(&mut run);
+    let drawn = run.frames.len();
+    let nearby = scroll_between(
+        &mut run,
+        row_key(&scrolled, "line 32"),
+        row_key(&scrolled, "line 36"),
+    );
+    assert_eq!(run.frames.len(), drawn);
+    assert_eq!(nearby, scrolled);
+
+    let further = scroll_between(
+        &mut run,
+        key_of(&scrolled["children"][0]),
+        key_of(&scrolled["children"][4]),
+    );
+    assert_ne!(further["props"]["first"], scrolled["props"]["first"]);
+    assert!(row_of(&further, "line 18").is_some());
+    assert!(row_of(&further, "line 59").is_none());
 }

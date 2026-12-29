@@ -49,12 +49,8 @@ export const FLAKE_ARMS: readonly (readonly Stroke[])[] = BRANCHES.map((branches
  * @param color The crystal's colour.
  * @returns The picture.
  */
-export function drawFlake(arm: readonly Stroke[], size: number, color: string): HTMLCanvasElement {
-	const picture = document.createElement('canvas');
-
-	picture.width = size;
-	picture.height = size;
-
+export function drawFlake(arm: readonly Stroke[], size: number, color: string): OffscreenCanvas {
+	const picture = new OffscreenCanvas(size, size);
 	const context = picture.getContext('2d');
 
 	if (!context) {

@@ -1,4 +1,5 @@
-import { nodeOf } from './phoenix-inspector';
+import { nodeChanges, nodeOf } from './drawn-nodes';
+import { rowsInView } from './rows-in-view';
 
 const HOLDS_PLACE = '.phoenix-gpu-scroller';
 const SCROLLERS = [HOLDS_PLACE, '.phoenix-list'];
@@ -17,8 +18,63 @@ export type ChatPlace = {
 	bottom: string | undefined;
 };
 
+type Row = { element: Element; key: string };
+
+type Chat = {
+	changes: number;
+	scroller: Element | undefined;
+	line: Element | undefined;
+	rows: Row[];
+};
+
+const chats = new WeakMap<Element, Chat>();
+
 function scrollerOf(row: Element): Element | null {
 	return row.closest(SCROLLERS.join());
+}
+
+function rowOf(element: Element): Row[] {
+	const key = nodeOf(element)?.props.key;
+
+	return typeof key === 'string' ? [{ element, key }] : [];
+}
+
+function findChat(page: Element): Chat {
+	const found = [...page.querySelectorAll(`[data-phoenix-id="${ROW}"]`)];
+	const scroller = found.map(scrollerOf).find((holder) => holder !== null) ?? undefined;
+	const line =
+		scroller &&
+		[...scroller.querySelectorAll('*')].find(
+			(element) => nodeOf(element)?.props.key === NEW_LINE,
+		);
+	const rows = scroller?.matches(HOLDS_PLACE)
+		? found.filter((element) => scroller.contains(element)).flatMap(rowOf)
+		: [];
+
+	return { changes: nodeChanges(), scroller, line, rows };
+}
+
+function isCurrent({ changes, scroller, line, rows }: Chat): boolean {
+	return (
+		changes === nodeChanges() &&
+		scroller?.isConnected !== false &&
+		line?.isConnected !== false &&
+		rows.every(({ element }) => element.isConnected)
+	);
+}
+
+function chatOn(page: Element): Chat {
+	const known = chats.get(page);
+
+	if (known && isCurrent(known)) {
+		return known;
+	}
+
+	const chat = findChat(page);
+
+	chats.set(page, chat);
+
+	return chat;
 }
 
 /**
@@ -27,32 +83,25 @@ function scrollerOf(row: Element): Element | null {
  * @returns The place, or undefined when the screen has no chat.
  */
 export function chatPlace(page: Element): ChatPlace | undefined {
-	const found = [...page.querySelectorAll(`[data-phoenix-id="${ROW}"]`)];
-	const chat = found.map(scrollerOf).find((scroller) => scroller !== null);
+	const { scroller, line, rows } = chatOn(page);
 
-	if (!chat) {
+	if (!scroller) {
 		return undefined;
 	}
 
-	const line = [...chat.querySelectorAll('*')].find(
-		(element) => nodeOf(element)?.props.key === NEW_LINE,
+	const view = scroller.getBoundingClientRect();
+	const inView = rowsInView(
+		rows.length,
+		(index) => rows[index].element.getBoundingClientRect(),
+		view,
 	);
-	const { top, bottom } = chat.getBoundingClientRect();
-	const rows = chat.matches(HOLDS_PLACE) ? found : [];
-	const inView = rows.flatMap((element) => {
-		const key = nodeOf(element)?.props.key;
-		const place = element.getBoundingClientRect();
-		const isInView = place.bottom > top && place.top < bottom;
-
-		return typeof key === 'string' && isInView ? [key] : [];
-	});
-	const below = chat.scrollHeight - chat.clientHeight - chat.scrollTop;
+	const below = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
 
 	return {
-		away: below > chat.clientHeight * AWAY_SHARE,
-		pastNew: line !== undefined && line.getBoundingClientRect().bottom < top,
-		top: inView.at(0),
-		bottom: inView.at(-1),
+		away: below > scroller.clientHeight * AWAY_SHARE,
+		pastNew: line !== undefined && line.getBoundingClientRect().bottom < view.top,
+		top: inView && rows[inView[0]]?.key,
+		bottom: inView && rows[inView[1]]?.key,
 	};
 }
 

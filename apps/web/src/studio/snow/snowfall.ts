@@ -14,8 +14,16 @@ type Flake = {
 	alpha: number;
 };
 
-/** The part of the page on screen, in CSS pixels, and how far it is zoomed in. */
-export type View = { left: number; top: number; width: number; height: number; scale: number };
+/** The part of the page on screen and the whole page around it, in CSS pixels, and the device pixels in each. */
+export type View = {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+	density: number;
+	pageWidth: number;
+	pageHeight: number;
+};
 
 const FLAKES_PER_PIXEL = 420 / (1920 * 1080);
 const MOST_FLAKES = 600;
@@ -63,16 +71,21 @@ export function pictureSize(pixels: number): number {
 /** Snow over the window. It is painted at the screen's resolution however far the page is zoomed in. */
 export class Snowfall {
 	private flakes: Flake[] = [];
-	private readonly pictures = new Map<string, HTMLCanvasElement>();
+	private readonly pictures = new Map<string, OffscreenCanvas>();
 	private frame = 0;
 	private last = 0;
 
 	constructor(
-		private readonly canvas: HTMLCanvasElement,
-		private readonly context: CanvasRenderingContext2D,
+		private readonly context: OffscreenCanvasRenderingContext2D,
+		private view: View,
 	) {}
 
+	show(view: View) {
+		this.view = view;
+	}
+
 	start() {
+		this.stop();
 		this.frame = requestAnimationFrame(this.tick);
 	}
 
@@ -80,6 +93,7 @@ export class Snowfall {
 		cancelAnimationFrame(this.frame);
 		this.last = 0;
 		this.pictures.clear();
+		this.context.reset();
 	}
 
 	private readonly tick = (now: number) => {
@@ -87,27 +101,13 @@ export class Snowfall {
 
 		this.last = now;
 		this.fall(step);
-		this.paint(this.view());
+		this.paint(this.view);
 		this.frame = requestAnimationFrame(this.tick);
 	};
 
-	private view(): View {
-		const seen = window.visualViewport;
-
-		return seen
-			? {
-					left: seen.offsetLeft,
-					top: seen.offsetTop,
-					width: seen.width,
-					height: seen.height,
-					scale: seen.scale,
-				}
-			: { left: 0, top: 0, width: innerWidth, height: innerHeight, scale: 1 };
-	}
-
 	private newFlake(y: number): Flake {
 		return {
-			x: Math.random() * innerWidth,
+			x: Math.random() * this.view.pageWidth,
 			y,
 			size: between(SIZE),
 			fall: between(FALL),
@@ -122,10 +122,11 @@ export class Snowfall {
 	}
 
 	private fall(step: number) {
-		const count = flakeCount(innerWidth, innerHeight);
+		const { pageWidth, pageHeight } = this.view;
+		const count = flakeCount(pageWidth, pageHeight);
 
 		while (this.flakes.length < count) {
-			this.flakes.push(this.newFlake(Math.random() * innerHeight));
+			this.flakes.push(this.newFlake(Math.random() * pageHeight));
 		}
 
 		this.flakes.length = count;
@@ -135,13 +136,13 @@ export class Snowfall {
 			flake.phase += flake.swaySpeed * step;
 			flake.turn += flake.spin * step;
 
-			if (flake.y - flake.size > innerHeight || flake.x > innerWidth + flake.sway) {
+			if (flake.y - flake.size > pageHeight || flake.x > pageWidth + flake.sway) {
 				this.flakes[index] = this.newFlake(-SIZE[1]);
 			}
 		}
 	}
 
-	private picture(arm: number, side: number): HTMLCanvasElement {
+	private picture(arm: number, side: number): OffscreenCanvas {
 		const key = `${arm}:${side}`;
 		const known = this.pictures.get(key);
 
@@ -156,27 +157,25 @@ export class Snowfall {
 		return drawn;
 	}
 
-	private fit(view: View, density: number) {
-		const width = Math.round(view.width * density);
-		const height = Math.round(view.height * density);
+	private fit({ width, height, density }: View) {
+		const { canvas } = this.context;
+		const across = Math.round(width * density);
+		const down = Math.round(height * density);
 
-		if (this.canvas.width !== width || this.canvas.height !== height) {
-			this.canvas.width = width;
-			this.canvas.height = height;
+		if (canvas.width !== across || canvas.height !== down) {
+			canvas.width = across;
+			canvas.height = down;
 		}
-
-		this.canvas.style.width = `${view.width}px`;
-		this.canvas.style.height = `${view.height}px`;
-		this.canvas.style.translate = `${view.left}px ${view.top}px`;
 	}
 
 	private paint(view: View) {
-		const density = devicePixelRatio * view.scale;
+		const { density } = view;
 		const context = this.context;
+		const { canvas } = context;
 
-		this.fit(view, density);
+		this.fit(view);
 		context.setTransform(1, 0, 0, 1, 0, 0);
-		context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+		context.clearRect(0, 0, canvas.width, canvas.height);
 		context.fillStyle = COLOR;
 
 		for (const flake of this.flakes) {
@@ -187,8 +186,8 @@ export class Snowfall {
 			if (
 				x < -pixels ||
 				y < -pixels ||
-				x > this.canvas.width + pixels ||
-				y > this.canvas.height + pixels
+				x > canvas.width + pixels ||
+				y > canvas.height + pixels
 			) {
 				continue;
 			}
