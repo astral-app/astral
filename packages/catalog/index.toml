@@ -3616,6 +3616,33 @@ updated = 1798202590
 name = "neoarz"
 id = "218675193592283137"
 
+[[plugins]]
+id = "astral.fake-nitro"
+name = "Fake Nitro"
+version = "0.0.1"
+min_api_version = "0.27.0"
+description = "Sends emojis and stickers you can't use as links, shows other people's as real ones, and unlocks Nitro themes and app icons on this device."
+icon = "NitroWheelIcon"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.messages",
+	"discord.permissions",
+	"discord.settings",
+	"events.gateway",
+	"messages.local",
+	"net.discord",
+	"ui.composer",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.navigate",
+]
+base = "plugins/astral.fake-nitro/"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
+
 [[themes]]
 id = "astral"
 name = "astral"
