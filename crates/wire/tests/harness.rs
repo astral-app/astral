@@ -2275,6 +2275,14 @@ fn settings_below_search_test() {
     let line = line_of(&rewritten(&grown));
     assert!(line.contains("[3,10,[2046820352,20,30]]"), "{line}");
 
+    let page = AstralPageSpec {
+        title: c"astral".as_ptr(),
+        ..zeroed()
+    };
+    let line = pushed(&page);
+    assert!(line.contains("[9,6,\"settings-content\"]"), "{line}");
+    popped();
+
     rewritten(&removal(&[10]));
     rewritten(&Batch::overview());
 }

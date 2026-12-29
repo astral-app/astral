@@ -180,7 +180,8 @@ impl Batch {
 
         if is_search_outside {
             batch.create(12, "stack", 0);
-            batch.create(13, "view", 0);
+            batch.create(13, "view", 1);
+            batch.string(IDENTIFIER, "settings-content");
             batch.children(10, &[20]);
             batch.children(12, &[10]);
             batch.children(13, &[11, 12]);
