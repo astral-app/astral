@@ -28,8 +28,8 @@ RUN apt-get update -qq \
     && git config --system --add safe.directory '*'
 
 RUN curl --fail --silent --show-error --location https://sh.rustup.rs -o /tmp/rustup.sh \
-    && sh /tmp/rustup.sh -y --no-modify-path --profile minimal --default-toolchain nightly-2026-12-23 \
-    && rustup component add clippy rustfmt rustc-codegen-cranelift-preview \
+    && sh /tmp/rustup.sh -y --no-modify-path --profile minimal --default-toolchain nightly-2026-11-13 \
+    && rustup component add clippy rustfmt \
     && chmod -R a+rwX /opt/rustup /opt/cargo \
     && rm /tmp/rustup.sh
 

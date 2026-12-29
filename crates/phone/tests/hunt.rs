@@ -83,7 +83,7 @@ fn copy_all(from: &Path, to: &Path) {
     }
 }
 
-/// `HUNT=folder TRIALS=2000 cargo test -p astral-phone --test hunt released -- --ignored --nocapture`
+/// `HUNT=folder TRIALS=2000 whizzler test -p astral-phone --test hunt released -- --ignored --nocapture`
 #[test]
 #[ignore = "hunts a released addon for as long as it is told to"]
 fn released() {

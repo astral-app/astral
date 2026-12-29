@@ -110,6 +110,11 @@ jobs:
           path: .astral-cli
           key: ${{ steps.key.outputs.key }}
 
+      - uses: ./.github/actions/whizzler
+        if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
+        with:
+          depot: cli
+
       - if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
@@ -130,7 +135,7 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_DEV_STRIP: debuginfo
         run: |
-          mbx build --quiet -p astral-tools
+          whizzler build --quiet -p astral-tools
           mkdir -p .astral-cli
           cp target/debug/astral .astral-cli/astral
 
@@ -153,3 +158,6 @@ jobs:
         with:
           key: ${{ steps.key.outputs.key }}
           path: .astral-cli/astral
+
+      - if: steps.compile.outcome == 'success'
+        uses: ./.github/actions/keep-whizzler-depot

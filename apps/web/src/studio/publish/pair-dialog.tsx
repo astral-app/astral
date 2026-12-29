@@ -46,7 +46,7 @@ async function readPairing(): Promise<Pairing | string> {
 }
 
 /**
- * Pairs a phone with the studio: straight over WebRTC through a code, or over Wi-Fi from `cargo astral dev bridge --wireless`.
+ * Pairs a phone with the studio: straight over WebRTC through a code, or over Wi-Fi from `whizzler astral dev bridge --wireless`.
  * @param props Whether it's open, and how to close it.
  * @returns The dialog.
  */
@@ -141,7 +141,7 @@ export function PairDialog(props: PairDialogProps) {
 					fallback={
 						<DialogDescription class='ws-dialog-message'>
 							{pairing() ||
-								'Run cargo astral dev bridge --wireless on this computer, with the phone on the same Wi-Fi.'}
+								'Run whizzler astral dev bridge --wireless on this computer, with the phone on the same Wi-Fi.'}
 						</DialogDescription>
 					}
 				>

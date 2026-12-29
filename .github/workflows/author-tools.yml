@@ -51,6 +51,11 @@ jobs:
       - uses: ./.github/actions/deps
         id: deps
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: author-tools-linux
+          targets: x86_64-unknown-linux-gnu
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -74,8 +79,7 @@ jobs:
 
       - name: Build astral and astral-dev
         run: |
-          rustup target add "$TARGET"
-          mbx build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
+          whizzler build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
@@ -85,6 +89,8 @@ jobs:
           path: dist/*.tgz
           retention-days: 7
           compression-level: 0
+
+      - uses: ./.github/actions/keep-whizzler-depot
 
   macos:
     name: Build astral-dev for macOS on Linux
@@ -113,6 +119,11 @@ jobs:
           key: mac-tools-registry-${{ steps.deps.outputs.digest }}
           restore-keys: |
             mac-tools-registry-
+
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: author-tools-macos
+          targets: aarch64-apple-darwin
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
@@ -147,7 +158,6 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors "$MACOS_SDK_URL" -o "$RUNNER_TEMP/sdk.tar.xz"
           echo "$MACOS_SDK_SHA256  $RUNNER_TEMP/sdk.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/sdk.tar.xz" -C "$RUNNER_TEMP"
-          rustup target add "$TARGET"
 
       - name: Point the compilers and linker at the SDK
         run: |
@@ -177,7 +187,7 @@ jobs:
 
       - name: Build astral and astral-dev
         run: |
-          mbx build --profile author-tools --locked --offline -p astral-tools --bins --target "$TARGET"
+          whizzler build --profile author-tools --locked --offline -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
@@ -187,3 +197,5 @@ jobs:
           path: dist/*.tgz
           retention-days: 7
           compression-level: 0
+
+      - uses: ./.github/actions/keep-whizzler-depot

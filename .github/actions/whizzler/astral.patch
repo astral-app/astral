@@ -109,11 +109,74 @@ index 43231a8..25509b1 100644
          assert!(matches!(
              decide(&h, &line("--crate-name a a.rs --target x86_64-pc-windows-msvc")),
              Err(LlvmWhy::UnwindNeedsLandingPads(_))
+diff --git a/v2/crates/wz-arm64/src/frame.rs b/v2/crates/wz-arm64/src/frame.rs
+index 82d5c1d..33b7330 100644
+--- a/v2/crates/wz-arm64/src/frame.rs
++++ b/v2/crates/wz-arm64/src/frame.rs
+@@ -320,12 +320,12 @@ impl FrameLayout {
+             cc,
+             CallingConv::PreserveMost | CallingConv::Cold | CallingConv::PreserveAll
+         );
+-        if is_extended_cc {
+-            for op in &l.vcode.ops {
+-                if let Operand::CallClobberSet(mask) = *op {
+-                    cs = cs.union(mask.intersection(abi_cs));
+-                }
++        for op in &l.vcode.ops {
++            if let Operand::CallClobberSet(mask) = *op {
++                cs = cs.union(mask.intersection(abi_cs));
+             }
++        }
++        if is_extended_cc {
+             if abi_cs.contains(pv(31))
+                 && (l.has_calls
+                     || l.has_inline_asm
+@@ -852,4 +852,25 @@ mod tests {
+         assert!(!layout_two.can_pop_csr_via_sp_post_index());
+         assert!(layout_two.can_restore_fp_via_sp_offset());
+     }
++
++    #[test]
++    fn registers_an_asm_block_clobbers_are_saved() {
++        let mut vcode = VCode::default();
++        vcode.ops.push(Operand::CallClobberSet(PRegSet::from_slice(&[px(0), px(21), px(28), pv(9), pv(20)])));
++        let lowered = Lowered {
++            vcode,
++            frame_objs: Vec::new(),
++            out_args: 0,
++            landing_pads: Vec::new(),
++            itanium_personality: None,
++            itanium_landing_pads: Vec::new(),
++            has_calls: false,
++            has_inline_asm: true,
++            force_fp: false,
++            is_naked: false,
++        };
++        let layout = FrameLayout::compute(&lowered, &AllocOutput::default(), Os::MacOs);
++        assert_eq!(layout.gpr_pairs, [(21, 22), (27, 28)]);
++        assert_eq!(layout.fpr_pairs, [(8, 9)]);
++    }
+ }
 diff --git a/v2/crates/wz-arm64/src/isel/asm.rs b/v2/crates/wz-arm64/src/isel/asm.rs
-index d3fd633..7506f2f 100644
+index d3fd633..dcadab7 100644
 --- a/v2/crates/wz-arm64/src/isel/asm.rs
 +++ b/v2/crates/wz-arm64/src/isel/asm.rs
-@@ -668,7 +668,7 @@ fn parse_template_with_syms(
+@@ -514,12 +514,8 @@ fn default_vec_mod(ty: TypeId) -> VecMod {
+     }
+ }
+ 
+-fn is_allocatable_gpr(n: u8, os: Os) -> bool {
+-    match n {
+-        0..=15 | 19..=28 => true,
+-        18 => os == Os::Linux,
+-        _ => false,
+-    }
++fn is_allocatable_gpr(n: u8, _os: Os) -> bool {
++    matches!(n, 0..=15 | 19..=28)
+ }
+ 
+ fn parse_gpr_reg_name(s: &str) -> Option<(u8, Size)> {
+@@ -668,7 +664,7 @@ fn parse_template_with_syms(
      slots: &[ArgSlot],
      sym_lookup: &dyn Fn(&str) -> Option<crate::enc::SymRef>,
  ) -> Result<(Vec<AsmStep>, u32), CodegenError> {
@@ -165,6 +228,157 @@ index 6ba9c24..2437734 100644
 +        }
 +    });
 +    statements.collect::<Vec<_>>().join("\n")
++}
+diff --git a/v2/crates/wz-arm64/src/isel/call.rs b/v2/crates/wz-arm64/src/isel/call.rs
+index 330b047..c009ebd 100644
+--- a/v2/crates/wz-arm64/src/isel/call.rs
++++ b/v2/crates/wz-arm64/src/isel/call.rs
+@@ -282,6 +282,10 @@ impl Lower<'_> {
+             return Ok(());
+         }
+ 
++        if inst.op == Opcode::TailCall && inst.flags.contains(wz_ir::InstFlags::MUST_TAIL) {
++            return Err(CodegenError::unsupported("`become` that can't be a jump"));
++        }
++
+         // The call itself.
+         let reg_uses = self.dedup_fixed(reg_uses);
+         let (call_tgt, callee_vreg) = match tgt {
+diff --git a/v2/crates/wz-arm64/src/regs.rs b/v2/crates/wz-arm64/src/regs.rs
+index 6d16735..39dc57b 100644
+--- a/v2/crates/wz-arm64/src/regs.rs
++++ b/v2/crates/wz-arm64/src/regs.rs
+@@ -179,9 +179,6 @@ pub fn env_for_os_and_cc(os: Os, cc: CallingConv) -> MachineEnv {
+     let mut env = MachineEnv::empty();
+     env.stack_align = 16;
+     let mut gpr_caller = Vec::new();
+-    if os == Os::Linux {
+-        gpr_caller.push(px(18));
+-    }
+     gpr_caller.push(px(8));
+     gpr_caller.extend((0..=7).rev().map(px));
+     let mut gpr_callee: Vec<PReg> = (19..=28).map(px).collect();
+@@ -210,10 +207,7 @@ pub fn env_for_os_and_cc(os: Os, cc: CallingConv) -> MachineEnv {
+             scratch: vec![pv(31)],
+         };
+     }
+-    env.reserved = match os {
+-        Os::Linux | Os::Wasi | Os::Unknown => PRegSet::from_slice(&[px(17), px(29), px(30)]),
+-        Os::MacOs | Os::Windows => PRegSet::from_slice(&[px(17), px(18), px(29), px(30)]),
+-    };
++    env.reserved = PRegSet::from_slice(&[px(17), px(18), px(29), px(30)]);
+     env
+ }
+ 
+@@ -284,15 +278,12 @@ pub fn apple_env() -> MachineEnv {
+ /// Builds the AArch64 allocation environment for `os`.
+ ///
+ /// - On macOS (`AppleAapcs64`) and Windows ARM64, `x18` is platform-reserved and never allocated.
+-/// - On Linux (`Aapcs64`), `x18` is an allocatable caller-saved register (spec 05 §5).
++/// - On Linux (`Aapcs64`) it is left alone too: Android keeps its shadow call stack there.
+ pub fn env_for_os(os: Os) -> MachineEnv {
+     let mut env = MachineEnv::empty();
+     env.stack_align = 16;
+     // Temporaries first, argument registers last (they are mostly pinned by calls).
+     let mut gpr_caller: Vec<PReg> = (9..=15).map(px).collect();
+-    if os == Os::Linux {
+-        gpr_caller.push(px(18));
+-    }
+     gpr_caller.push(px(8));
+     gpr_caller.extend((0..=7).rev().map(px));
+     env.classes[RegClass::Gpr64.index()] = ClassRegs {
+@@ -311,10 +302,7 @@ pub fn env_for_os(os: Os) -> MachineEnv {
+         non_preferred_callee_saved: (8..=15).map(pv).collect(),
+         scratch: vec![pv(31)],
+     };
+-    env.reserved = match os {
+-        Os::Linux | Os::Wasi | Os::Unknown => PRegSet::from_slice(&[px(17), px(29), px(30)]),
+-        Os::MacOs | Os::Windows => PRegSet::from_slice(&[px(17), px(18), px(29), px(30)]),
+-    };
++    env.reserved = PRegSet::from_slice(&[px(17), px(18), px(29), px(30)]);
+     env
+ }
+ 
+diff --git a/v2/crates/wz-asm/src/driver.rs b/v2/crates/wz-asm/src/driver.rs
+index 682ef72..84bf9a7 100644
+--- a/v2/crates/wz-asm/src/driver.rs
++++ b/v2/crates/wz-asm/src/driver.rs
+@@ -228,6 +228,33 @@ impl SymbolResolver for DriverResolver<'_> {
+     }
+ }
+ 
++/// Ends a function where another entry point follows, and returns what the next one starts with.
++/// Both become symbols of their own, so the first must not run on into the second.
++fn split_at_alt_entry(events: &mut Vec<FnEvent>) -> Result<Vec<FnEvent>, AsmError> {
++    let leaves = events.iter().rev().find_map(|event| match event {
++        FnEvent::NumericLabel(..) | FnEvent::LocalLabel(..) => Some(false),
++        FnEvent::Instruction { mnemonic, .. } => Some(matches!(
++            mnemonic.to_ascii_lowercase().as_str(),
++            "b" | "br" | "ret" | "brk" | "jmp" | "ud2"
++        )),
++        FnEvent::RawBytes(_) => Some(false),
++        _ => None,
++    });
++    if leaves == Some(false) {
++        return Err(AsmError::unsupported("`.alt_entry` that the code before it runs into"));
++    }
++    let open = events.iter().rev().find_map(|event| match event {
++        FnEvent::Cfi(CfiDirective::StartProc { .. }) => Some(true),
++        FnEvent::Cfi(CfiDirective::EndProc) => Some(false),
++        _ => None,
++    });
++    if open != Some(true) {
++        return Ok(Vec::new());
++    }
++    events.push(FnEvent::Cfi(CfiDirective::EndProc));
++    Ok(vec![FnEvent::Cfi(CfiDirective::StartProc { simple: false })])
++}
++
+ fn is_local_label_name(name: &str, obj_fmt: ObjectFormat) -> bool {
+     name.starts_with(".L")
+         || (obj_fmt == ObjectFormat::MachO && (name.starts_with("LBB") || name.starts_with("Ltmp")))
+@@ -691,6 +718,11 @@ pub fn assemble_global_asm(
+                         retained_syms.insert(sym);
+                     }
+                 }
++                ".alt_entry" => {
++                    if let Some(cur) = current_func.as_mut() {
++                        pending_fn_events = split_at_alt_entry(&mut cur.events)?;
++                    }
++                }
+                 ".comm" | ".lcomm" => {
+                     let (sym, size, align) = parse_comm_directive(&dir, arg, &equ_env)?;
+                     let linkage = if dir == ".lcomm" {
+diff --git a/v2/crates/wz-asm/tests/gas_frontend.rs b/v2/crates/wz-asm/tests/gas_frontend.rs
+index 8ea148a..eedca0e 100644
+--- a/v2/crates/wz-asm/tests/gas_frontend.rs
++++ b/v2/crates/wz-asm/tests/gas_frontend.rs
+@@ -621,3 +621,26 @@ fn driver_end_to_end_cfi_data_diff_symver_comm_and_syntax() {
+     assert_eq!(lcomm.zero_fill_len, 32);
+     assert_eq!(lcomm.align, 8);
+ }
++
++#[test]
++fn an_alternate_entry_is_a_function_of_its_own_unless_code_runs_into_it() {
++    let assemble = |last: &str| {
++        let source = format!(
++            ".globl _first\n_first:\n.cfi_startproc\nnop\n{last}\n.alt_entry _second\n.globl _second\n_second:\nbrk #0\n.cfi_endproc\n"
++        );
++        let mut next_sym = 1;
++        assemble_global_asm(
++            &[source],
++            TargetSpec::parse("aarch64-apple-darwin").unwrap(),
++            &ExistingSymbols::default(),
++            &mut next_sym,
++            &mut MockEmitter { arch: Arch::AArch64 },
++        )
++    };
++    let split = assemble("br x3").unwrap();
++    let names: Vec<&str> = split.functions.iter().map(|f| f.name.as_str()).collect();
++    assert_eq!(names.len(), 2);
++    assert!(names[0].ends_with("first") && names[1].ends_with("second"));
++    assert!(split.functions.iter().all(|f| f.unwind.is_some()));
++    assert!(assemble("nop").is_err());
 +}
 diff --git a/v2/crates/wz-core/src/abi.rs b/v2/crates/wz-core/src/abi.rs
 index 1723e27..62371bd 100644
@@ -313,6 +527,20 @@ index 9f02029..5cfbff7 100644
      }
  }
  
+diff --git a/v2/crates/wz-ir/src/inst.rs b/v2/crates/wz-ir/src/inst.rs
+index 4994a7a..2a53475 100644
+--- a/v2/crates/wz-ir/src/inst.rs
++++ b/v2/crates/wz-ir/src/inst.rs
+@@ -747,6 +747,9 @@ impl InstFlags {
+     /// `CleanupRet` carries a target `unwind_dest` block operand.
+     pub const HAS_UNWIND_DEST: Self = Self(1 << 0);
+ 
++    /// `TailCall` written as `become`: a backend that can't jump must refuse it, not call and return.
++    pub const MUST_TAIL: Self = Self(1 << 0);
++
+     // SIMD flags
+     /// `VecSelect` selects per lane by mask MSB instead of bitwise select.
+     pub const MSB_SELECT: Self = Self(1 << 0);
 diff --git a/v2/crates/wz-mir/src/abi.rs b/v2/crates/wz-mir/src/abi.rs
 index 60f32ca..5e10c5a 100644
 --- a/v2/crates/wz-mir/src/abi.rs
@@ -381,7 +609,7 @@ index 60f32ca..5e10c5a 100644
      let ptr_bytes = cx.target.pointer_bytes() as u32;
      let mark = |blocked: &mut [bool], idx: usize, flag: bool| {
 diff --git a/v2/crates/wz-mir/src/builder.rs b/v2/crates/wz-mir/src/builder.rs
-index 4c9bdd5..901faf1 100644
+index 4c9bdd5..c43bc3b 100644
 --- a/v2/crates/wz-mir/src/builder.rs
 +++ b/v2/crates/wz-mir/src/builder.rs
 @@ -1269,31 +1269,22 @@ impl<'a, 'tcx> WzBuilder<'a, 'tcx> {
@@ -425,6 +653,46 @@ index 4c9bdd5..901faf1 100644
          let (_, res) =
              self.emit_val_in(&mut st, op, flags, ty, ValueFlags::NONE, &[a.raw(), b.raw()], 0);
          self.ssa(res, ty)
+@@ -1502,8 +1493,18 @@ impl<'a, 'tcx> WzBuilder<'a, 'tcx> {
+             return splat;
+         }
+ 
++        // `become` hands the caller's own return slot on, since nothing runs after it.
++        let mut tail_sret = None;
+         // 1. Prepare synthetic sret scratch buffer if callee returns >2 CastTarget units.
+-        let synthetic_sret_buf = synthetic_sret_info.map(|(size, align)| {
++        let caller_sret = if is_tail {
++            self.cx.state.borrow().func_build[&self.func].synthetic_sret_param
++        } else {
++            None
++        };
++        if let Some(caller_sret) = caller_sret.filter(|_| synthetic_sret_info.is_some()) {
++            tail_sret = Some(caller_sret);
++        }
++        let synthetic_sret_buf = synthetic_sret_info.filter(|_| tail_sret.is_none()).map(|(size, align)| {
+             let sz = Size::from_bytes(size);
+             let al = Align::from_bytes(u64::from(align)).unwrap_or(Align::EIGHT);
+             let buf = self.alloca(sz, al);
+@@ -1513,7 +1514,9 @@ impl<'a, 'tcx> WzBuilder<'a, 'tcx> {
+         // 2. Flatten arguments into stack-backed `SmallBuf<ValueId, 16>` (0 heap allocations
+         //    for <= 16 args), materializing non-aggregate arguments under a single borrow.
+         let mut ir_args: SmallBuf<ValueId, 16> = SmallBuf::new(ValueId::INVALID);
+-        if let Some((buf, _)) = synthetic_sret_buf {
++        if let Some(slot) = tail_sret {
++            ir_args.push(slot);
++        } else if let Some((buf, _)) = synthetic_sret_buf {
+             ir_args.push(self.materialize_ir(buf));
+         }
+         if let Some(sret_ptr) = return_slot {
+@@ -1765,7 +1768,7 @@ impl<'a, 'tcx> WzBuilder<'a, 'tcx> {
+                 bb,
+                 Inst {
+                     op,
+-                    flags: InstFlags::NONE,
++                    flags: if is_tail { InstFlags::MUST_TAIL } else { InstFlags::NONE },
+                     result: ValueId::INVALID,
+                     ops_start,
+                     ops_len,
 diff --git a/v2/crates/wz-mir/src/cx.rs b/v2/crates/wz-mir/src/cx.rs
 index b0273de..bc6d3be 100644
 --- a/v2/crates/wz-mir/src/cx.rs
@@ -615,9 +883,18 @@ index a671f4b..35c3c02 100644
              codegen_units: 4,
              remaining_cgus: remaining,
 diff --git a/v2/crates/wz-mir/src/rustc_compat.rs b/v2/crates/wz-mir/src/rustc_compat.rs
-index e1f73df..31d6f57 100644
+index e1f73df..8acf9d9 100644
 --- a/v2/crates/wz-mir/src/rustc_compat.rs
 +++ b/v2/crates/wz-mir/src/rustc_compat.rs
+@@ -360,7 +360,7 @@ pub fn calling_conv_from_canon_abi(conv: CanonAbi, target: &TargetSpec) -> Calli
+         CanonAbi::Rust => CallingConv::Rust,
+         CanonAbi::RustCold => CallingConv::Cold,
+         CanonAbi::RustTail => CallingConv::Tail,
+-        CanonAbi::RustPreserveNone => CallingConv::PreserveMost,
++        CanonAbi::RustPreserveNone => CallingConv::Tail,
+         CanonAbi::Custom => CallingConv::Naked,
+         CanonAbi::X86(X86Call::SysV64) => CallingConv::SysV64,
+         CanonAbi::X86(X86Call::Win64) => CallingConv::Win64,
 @@ -1011,6 +1011,16 @@ pub fn run_rustc_driver_with_callbacks(
      rustc_driver::run_compiler(args, callbacks);
  }
@@ -726,6 +1003,28 @@ index 0000000..1f58cb7
 +    let expected = command.map(u32::to_le_bytes).concat();
 +    assert!(bytes.windows(expected.len()).any(|window| window == expected));
 +}
+diff --git a/v2/crates/wz-opt/src/passes/inline.rs b/v2/crates/wz-opt/src/passes/inline.rs
+index 5c4ad2c..aac4dc6 100644
+--- a/v2/crates/wz-opt/src/passes/inline.rs
++++ b/v2/crates/wz-opt/src/passes/inline.rs
+@@ -2494,7 +2494,7 @@ fn inline_call_site(
+                     let (ops_start, ops_len) = caller.push_operands(&words);
+                     let invoke_inst = Inst {
+                         op: Opcode::Invoke,
+-                        flags: cinst.flags,
++                        flags: InstFlags::NONE,
+                         result: new_res,
+                         ops_start,
+                         ops_len,
+@@ -2557,7 +2557,7 @@ fn inline_call_site(
+                         } else {
+                             Opcode::IndirectCall
+                         },
+-                        flags: cinst.flags,
++                        flags: InstFlags::NONE,
+                         result: new_res,
+                         ops_start,
+                         ops_len,
 diff --git a/v2/crates/wz-wasm/src/emit/fp_mem.rs b/v2/crates/wz-wasm/src/emit/fp_mem.rs
 index f15aba3..f1b44d7 100644
 --- a/v2/crates/wz-wasm/src/emit/fp_mem.rs
@@ -1098,3 +1397,110 @@ index b20414f..e8db824 100644
  #[test]
  fn e2e_zst_addr_of_slot_frameless() {
      let mut mb = ModuleBuilder::new(wasm_unknown_target());
+diff --git a/v2/crates/wz-x86_64/src/abi.rs b/v2/crates/wz-x86_64/src/abi.rs
+index 6433951..12f6a20 100644
+--- a/v2/crates/wz-x86_64/src/abi.rs
++++ b/v2/crates/wz-x86_64/src/abi.rs
+@@ -25,7 +25,7 @@ use wz_target::{Arch, CallingConv, TargetSpec, X86_64Features};
+ 
+ use crate::enc::regs::{Gpr, VecWidth};
+ use crate::regs::{
+-    SYSV64_ARG_GPRS, SYSV64_ARG_XMM_IDXS, VECTORCALL_ARG_XMM_IDXS, WIN64_ARG_GPRS,
++    SYSV64_ARG_GPRS, SYSV64_ARG_XMM_IDXS, SYSV64_TAIL_ARG_GPRS, VECTORCALL_ARG_XMM_IDXS, WIN64_ARG_GPRS,
+     WIN64_ARG_XMM_IDXS, call_clobbers_for_target, preg_gpr, preg_vec, preg_xmm, vec_reg_of,
+ };
+ 
+@@ -868,6 +868,10 @@ fn plan_sysv64_args(
+     sig: &Signature,
+     arg_tys: &[TypeId],
+ ) -> Result<SysV64ArgsPlan, AbiError> {
++    let arg_gprs: &[Gpr] = match sig.calling_conv {
++        CallingConv::Tail => &SYSV64_TAIL_ARG_GPRS,
++        _ => &SYSV64_ARG_GPRS,
++    };
+     let mut ngpr: usize = 0;
+     let mut nxmm: usize = 0;
+     let mut stack_off: i32 = 0;
+@@ -882,8 +886,8 @@ fn plan_sysv64_args(
+         };
+ 
+         if attr.kind == ParamKind::SRet {
+-            let loc = if ngpr < SYSV64_ARG_GPRS.len() {
+-                let r = preg_gpr(SYSV64_ARG_GPRS[ngpr]);
++            let loc = if ngpr < arg_gprs.len() {
++                let r = preg_gpr(arg_gprs[ngpr]);
+                 ngpr += 1;
+                 sret_info = Some((i, r));
+                 ArgLoc::Indirect(r)
+@@ -930,8 +934,8 @@ fn plan_sysv64_args(
+                 });
+             }
+             [AbiPart::Gpr] => {
+-                let loc = if ngpr < SYSV64_ARG_GPRS.len() {
+-                    let r = preg_gpr(SYSV64_ARG_GPRS[ngpr]);
++                let loc = if ngpr < arg_gprs.len() {
++                    let r = preg_gpr(arg_gprs[ngpr]);
+                     ngpr += 1;
+                     ArgLoc::Reg(r)
+                 } else {
+@@ -989,9 +993,9 @@ fn plan_sysv64_args(
+             [AbiPart::Gpr, AbiPart::Gpr] => {
+                 // SysV64 passes i128 in two consecutive integer registers if >= 2 remain;
+                 // otherwise the entire 16-byte value goes on the stack 16-byte aligned.
+-                let locs = if ngpr + 2 <= SYSV64_ARG_GPRS.len() {
+-                    let r0 = preg_gpr(SYSV64_ARG_GPRS[ngpr]);
+-                    let r1 = preg_gpr(SYSV64_ARG_GPRS[ngpr + 1]);
++                let locs = if ngpr + 2 <= arg_gprs.len() {
++                    let r0 = preg_gpr(arg_gprs[ngpr]);
++                    let r1 = preg_gpr(arg_gprs[ngpr + 1]);
+                     ngpr += 2;
+                     vec![ArgLoc::Reg(r0), ArgLoc::Reg(r1)]
+                 } else {
+@@ -1013,13 +1017,13 @@ fn plan_sysv64_args(
+                 let need_gpr = multi.iter().filter(|p| matches!(p, AbiPart::Gpr)).count();
+                 let need_xmm = multi.len() - need_gpr;
+                 let mut locs = Vec::with_capacity(multi.len());
+-                if ngpr + need_gpr <= SYSV64_ARG_GPRS.len()
++                if ngpr + need_gpr <= arg_gprs.len()
+                     && nxmm + need_xmm <= SYSV64_ARG_XMM_IDXS.len()
+                 {
+                     for part in multi {
+                         match *part {
+                             AbiPart::Gpr => {
+-                                locs.push(ArgLoc::Reg(preg_gpr(SYSV64_ARG_GPRS[ngpr])));
++                                locs.push(ArgLoc::Reg(preg_gpr(arg_gprs[ngpr])));
+                                 ngpr += 1;
+                             }
+                             AbiPart::Fp(_) => {
+diff --git a/v2/crates/wz-x86_64/src/isel/tail_call.rs b/v2/crates/wz-x86_64/src/isel/tail_call.rs
+index db148ab..1a5be3c 100644
+--- a/v2/crates/wz-x86_64/src/isel/tail_call.rs
++++ b/v2/crates/wz-x86_64/src/isel/tail_call.rs
+@@ -457,6 +457,12 @@ impl LowerCtx<'_> {
+             return Ok(());
+         }
+ 
++        if inst.flags.contains(wz_ir::InstFlags::MUST_TAIL) {
++            return Err(CodegenError::new(
++                "wz-x86_64: unsupported `become` that can't be a jump".to_owned(),
++            ));
++        }
++
+         // Safe fallback: emit normal `Call` (handling stack args, `ByVal`, cross-ABI, `sret`,
+         // incompatible CCs, etc.) followed by `Ret`.
+         self.has_calls = true;
+diff --git a/v2/crates/wz-x86_64/src/regs.rs b/v2/crates/wz-x86_64/src/regs.rs
+index e12a8d6..e97d320 100644
+--- a/v2/crates/wz-x86_64/src/regs.rs
++++ b/v2/crates/wz-x86_64/src/regs.rs
+@@ -49,6 +49,10 @@ pub const VECTORCALL_ARG_XMM_IDXS: [u8; 6] = [0, 1, 2, 3, 4, 5];
+ 
+ /// System V AMD64 integer argument registers (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`).
+ pub const SYSV64_ARG_GPRS: [Gpr; 6] = [Gpr::Rdi, Gpr::Rsi, Gpr::Rdx, Gpr::Rcx, Gpr::R8, Gpr::R9];
++/// `CallingConv::Tail` on System V: one register more, so a seventh argument doesn't need the
++/// stack and the call can stay a jump. Frames never touch `r10`.
++pub const SYSV64_TAIL_ARG_GPRS: [Gpr; 7] =
++    [Gpr::Rdi, Gpr::Rsi, Gpr::Rdx, Gpr::Rcx, Gpr::R8, Gpr::R9, Gpr::R10];
+ /// System V AMD64 FP/vector argument register indices (`xmm0..xmm7`).
+ pub const SYSV64_ARG_XMM_IDXS: [u8; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+ 

@@ -164,7 +164,12 @@ fn cross_build_with_profile(
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
-    repo::run_with_env(&repo::path(&[]), &borrowed, "whizzler", &arguments)?;
+    repo::run_with_env(
+        &repo::path(&[]),
+        &borrowed,
+        repo::compiler(profile),
+        &arguments,
+    )?;
     Ok(repo::path(&["target", TRIPLE, profile, artifact]))
 }
 

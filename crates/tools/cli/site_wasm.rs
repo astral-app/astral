@@ -56,7 +56,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
 fn build(module: &SiteWasm) -> Result<(), String> {
     let directory = repo::path(&["crates", module.folder]);
-    let mut command = repo::whizzler();
+    let mut command = repo::cached_command("cargo");
     command
         .args(["build", "--quiet", "--release", "--target", TARGET])
         .current_dir(&directory);
@@ -69,9 +69,12 @@ fn build(module: &SiteWasm) -> Result<(), String> {
             .env("AR_wasm32_unknown_unknown", sdk.join("bin/llvm-ar"));
     }
 
-    let status = command
-        .status()
-        .map_err(|error| format!("Failed to run whizzler for crates/{}: {error}", module.folder))?;
+    let status = command.status().map_err(|error| {
+        format!(
+            "Failed to run cargo for crates/{}: {error}",
+            module.folder
+        )
+    })?;
 
     if !status.success() {
         return Err(format!("Failed to build crates/{}", module.folder));

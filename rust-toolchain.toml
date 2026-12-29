@@ -1,5 +1,5 @@
 [toolchain]
-channel = "nightly-2026-12-23"
+channel = "nightly-2026-11-13"
 profile = "minimal"
-components = ["clippy", "rustfmt", "rust-src", "llvm-tools", "rustc-codegen-cranelift-preview"]
+components = ["clippy", "rustfmt", "rust-src", "llvm-tools"]
 targets = ["aarch64-apple-ios", "aarch64-linux-android", "x86_64-linux-android", "wasm32-unknown-unknown"]

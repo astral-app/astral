@@ -53,11 +53,11 @@ pub fn build() -> Result<PathBuf, String> {
     crate::toml_json::write_all()?;
 
     let logic = extension_path(&["logic"]);
-    let status = crate::repo::whizzler()
+    let status = crate::repo::cached_command("cargo")
         .args(["build", "--quiet", "--release", "--target", WASM_TARGET])
         .current_dir(&logic)
         .status()
-        .map_err(|error| format!("Failed to run whizzler in {}: {error}", logic.display()))?;
+        .map_err(|error| format!("Failed to run cargo in {}: {error}", logic.display()))?;
 
     if !status.success() {
         return Err(format!(

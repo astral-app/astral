@@ -38,7 +38,7 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads and reads 3
 3. Secrets, with `CLOUDFLARE_API_TOKEN` set to a token with Workers Scripts, KV, D1 and Routes edit rights:
 
    ```bash
-   for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do read -rsp "$name: " value && printf %s "$value" | cargo astral worker secret apps/service "$name"; done
+   for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do read -rsp "$name: " value && printf %s "$value" | whizzler astral worker secret apps/service "$name"; done
    ```
 
 4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3. Each usage rank is a hoisted role in its colour that requires Hours in astral of at least its hours.
@@ -48,7 +48,7 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads and reads 3
 
 GitHub starts scheduled workflows hours late or not at all. The same cron run therefore starts them itself (`src/workflows.rs`): `crash-issues.yml` and `dependabot-merge.yml` every 15 minutes, `discord-pin.yml` and `beta.yml` every hour, and `discord-compat.yml` every six hours. The workflows keep their own schedules as a fallback, and their concurrency groups stop two runs from overlapping.
 
-It needs the secret `GITHUB_WORKFLOWS_TOKEN`, a fine-grained GitHub token for `astral-app/astral` with only the repository permission Actions: Read and write. Without the secret nothing is started. To set it: `cargo astral worker secret apps/service GITHUB_WORKFLOWS_TOKEN` with the token on standard input.
+It needs the secret `GITHUB_WORKFLOWS_TOKEN`, a fine-grained GitHub token for `astral-app/astral` with only the repository permission Actions: Read and write. Without the secret nothing is started. To set it: `whizzler astral worker secret apps/service GITHUB_WORKFLOWS_TOKEN` with the token on standard input.
 
 ## The bot
 
@@ -154,4 +154,4 @@ Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in 
 gh secret set CLOUDFLARE_API_TOKEN --env servers --repo astral-app/astral
 ```
 
-To deploy by hand, run `cargo astral worker deploy apps/service`. It first runs the files in `migrations` that the live database does not list in `d1_migrations`, so a migration must also work for the old code; `cargo astral worker migrate --dry-run apps/service` names them. Then it builds the wasm, its wasm-bindgen glue and a module shim in-process with `cargo astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.
+To deploy by hand, run `whizzler astral worker deploy apps/service`. It first runs the files in `migrations` that the live database does not list in `d1_migrations`, so a migration must also work for the old code; `whizzler astral worker migrate --dry-run apps/service` names them. Then it builds the wasm, its wasm-bindgen glue and a module shim in-process with `whizzler astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.

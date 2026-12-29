@@ -67,9 +67,6 @@ jobs:
         shell: bash
     env:
       RUSTC_BOOTSTRAP: "1"
-      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
-      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_DEV_STRIP: debuginfo
@@ -81,21 +78,28 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Reuse the last build
-        if: runner.environment == 'self-hosted'
-        run: |
-          kept=/astral-cache/target/rust-tests
-          if [ -d "$kept" ] && [ "$(du -s --block-size=1G "$kept" | cut -f1)" -gt 60 ]; then
-            rm -rf "$kept"
-          fi
-          mkdir -p "$kept"
-          rm -rf target
-          ln -s "$kept" target
-
       - uses: ./.github/actions/deps
         id: deps
 
+      - name: Reuse the last build by the same compiler
+        if: runner.environment == 'self-hosted'
+        env:
+          COMPILER: ${{ steps.deps.outputs.compiler }}
+        run: |
+          kept=/astral-cache/target/rust-tests
+          if [ -d "$kept" ] && { [ "$(cat "$kept/.compiler" 2> /dev/null)" != "$COMPILER" ] || [ "$(du -s --block-size=1G "$kept" | cut -f1)" -gt 60 ]; }; then
+            rm -rf "$kept"
+          fi
+          mkdir -p "$kept"
+          echo "$COMPILER" > "$kept/.compiler"
+          rm -rf target
+          ln -s "$kept" target
+
       - uses: ./.github/actions/wild
+
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: tests
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
@@ -108,6 +112,7 @@ jobs:
           restore-keys: |
             mbx-tests-${{ steps.deps.outputs.digest }}-
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
           save-on-workflow-dispatch: ${{ github.ref == 'refs/heads/main' }}
 
@@ -118,12 +123,6 @@ jobs:
         with:
           key: ${{ inputs.cli-key }}
           path: ${{ runner.temp }}/astral-cli/astral
-
-      - name: Use the pinned toolchain without its phone and web parts
-        run: |
-          channel="$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)"
-          rustup toolchain install "$channel" --profile minimal --component rustc-codegen-cranelift-preview
-          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
 
       - parallel:
           - uses: ./.github/actions/apt
@@ -155,7 +154,7 @@ jobs:
       - name: Build the astral CLI
         if: inputs.cli-key == ''
         run: |
-          mbx build --quiet -p astral-tools
+          whizzler build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - parallel:
@@ -215,3 +214,6 @@ jobs:
           path: ${{ runner.temp }}/rust-tests
           retention-days: 1
           compression-level: 0
+
+      - if: steps.archive.outputs.archived == 'true'
+        uses: ./.github/actions/keep-whizzler-depot

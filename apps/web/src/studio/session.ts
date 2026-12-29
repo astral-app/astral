@@ -424,7 +424,7 @@ export class Session {
 		const dispatches = parseGatewayFixture(text);
 
 		if (!dispatches) {
-			this.deviceNotice = `${name} is not a gateway recording from cargo astral dev gateway record.`;
+			this.deviceNotice = `${name} is not a gateway recording from whizzler astral dev gateway record.`;
 
 			return false;
 		}
@@ -1040,12 +1040,12 @@ export class Session {
 	}
 
 	/**
-	 * Sends the plugin to a phone through `cargo astral dev bridge`.
+	 * Sends the plugin to a phone through `whizzler astral dev bridge`.
 	 * @param name The plugin's name.
 	 * @returns True when the device took it.
 	 */
 	/**
-	 * Runs Lua in the plugin on the paired phone through `cargo astral dev bridge`, answering the shapes of its values.
+	 * Runs Lua in the plugin on the paired phone through `whizzler astral dev bridge`, answering the shapes of its values.
 	 * @param name The plugin's name, as it was pushed.
 	 * @param code The Lua.
 	 * @returns Core's `/eval` answer text.
@@ -1116,7 +1116,7 @@ export class Session {
 			return sent.ok;
 		} catch {
 			this.deviceNotice =
-				'No device bridge is running. Start one with cargo astral dev bridge, then push again.';
+				'No device bridge is running. Start one with whizzler astral dev bridge, then push again.';
 
 			return false;
 		}
@@ -1428,7 +1428,7 @@ export class Session {
 	}
 
 	/**
-	 * The paired phone's screen through `cargo astral dev bridge`.
+	 * The paired phone's screen through `whizzler astral dev bridge`.
 	 * @returns A PNG data URL, or null when the phone could not capture it.
 	 */
 	async deviceScreen(): Promise<string | null> {
@@ -1464,7 +1464,7 @@ export class Session {
 			return true;
 		} catch {
 			this.deviceNotice =
-				'No device bridge is running. Start one with cargo astral dev bridge, then capture again.';
+				'No device bridge is running. Start one with whizzler astral dev bridge, then capture again.';
 
 			return false;
 		}
@@ -1516,7 +1516,7 @@ export class Session {
 	}
 
 	/**
-	 * Downloads what happened on the phone as a scenario for `cargo astral e2e`.
+	 * Downloads what happened on the phone as a scenario for `whizzler astral e2e`.
 	 * @param name The scenario's name.
 	 * @param from The moment to start after.
 	 * @returns What to tell about it.
@@ -1529,7 +1529,7 @@ export class Session {
 
 		return missed.length > 0
 			? `Saved ${file} without ${[...new Set(missed)].join(', ')}: those have no name to repeat them by.`
-			: `Saved ${file}. Run it beside the exported addon with cargo astral e2e ${file}.`;
+			: `Saved ${file}. Run it beside the exported addon with whizzler astral e2e ${file}.`;
 	}
 
 	/**
@@ -1546,6 +1546,6 @@ export class Session {
 
 		return missed.length > 0
 			? `Saved ${file} without ${[...new Set(missed)].join(', ')}: a plugin test replays gateway events only.`
-			: `Saved ${file}. Put it in the addon's tests folder and run cargo astral test --only lua.`;
+			: `Saved ${file}. Put it in the addon's tests folder and run whizzler astral test --only lua.`;
 	}
 }

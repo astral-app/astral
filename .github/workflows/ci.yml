@@ -71,7 +71,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          KEY: mbx-tests-${{ steps.deps.outputs.digest }}-rust-build
+          KEY: whizzler-depot-tests-${{ steps.deps.outputs.crates }}
         run: |
           stored=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$KEY&ref=refs/heads/main" --jq "[.actions_caches[] | select(.key == \"$KEY\")] | length")
           if [ "$stored" -eq 0 ]; then
@@ -108,7 +108,7 @@ jobs:
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
             crates=$("$CLOSURE" apps/ios apps/android/native | paste -sd '|' -)
-            phone="^(($crates|apps/ios|apps/android|crates/tools-build|vendor|keys|docs/themes/palettes|packages/assets|packages/addons/internal|packages/sdk/library|\.cargo|\.github/ci-image|\.github/actions/(deps|download))/|crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$|packages/sdk/[^/]+\.toml$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
+            phone="^(($crates|apps/ios|apps/android|crates/tools-build|vendor|keys|docs/themes/palettes|packages/assets|packages/addons/internal|packages/sdk/library|\.cargo|\.github/ci-image|\.github/actions/(deps|download|whizzler))/|crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$|packages/sdk/[^/]+\.toml$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
             built=$(grep -vE '^crates/[^/]+/(tests|benches|fuzz|proofs)/' <<<"$changed" || true)
             if ! grep -qE "$phone" <<<"$built" && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
               native=false
@@ -117,7 +117,7 @@ jobs:
             if ! grep -qE '^(crates/|apps/(ios|android)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
               core=false
             fi
-            if ! grep -qE '^(apps/ios/extensions/|crates/tools/cli/extension_web\.rs$|crates/tools-build/src/extension_logic\.rs$|crates/devices/src/ipa\.rs$|rust-toolchain\.toml$|\.github/(workflows/ci\.yml$|ci-image/|actions/(deps|download)/))' <<<"$changed"; then
+            if ! grep -qE '^(apps/ios/extensions/|crates/tools/cli/extension_web\.rs$|crates/tools-build/src/extension_logic\.rs$|crates/devices/src/ipa\.rs$|rust-toolchain\.toml$|\.github/(workflows/ci\.yml$|ci-image/|actions/(deps|download|whizzler)/))' <<<"$changed"; then
               extension=false
             fi
             chosen=""
@@ -128,7 +128,7 @@ jobs:
                 apps/service) crates="$crates|\.github/FUNDING\.yml" ;;
                 crates/lint|crates/site) crates="$crates|vendor|packages/addons|packages/sdk" ;;
               esac
-              if grep -qE "^($crates|\.cargo|rust-toolchain\.toml|\.github/workflows/ci\.yml)(/|$)" <<<"$changed"; then
+              if grep -qE "^($crates|\.cargo|rust-toolchain\.toml|\.github/workflows/ci\.yml|\.github/actions/whizzler)(/|$)" <<<"$changed"; then
                 chosen="$chosen $crate"
               fi
             done
@@ -149,9 +149,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RUSTC_BOOTSTRAP: "1"
-      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
-      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
@@ -167,6 +164,9 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/whizzler
+        if: needs.cli.result != 'success'
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         if: needs.cli.result != 'success'
         continue-on-error: true
@@ -179,6 +179,7 @@ jobs:
           restore-keys: |
             mbx-cli-${{ steps.deps.outputs.digest }}
             mbx-cli-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
 
       - parallel:
@@ -204,7 +205,7 @@ jobs:
       - name: Build the astral CLI
         if: needs.cli.result != 'success'
         run: |
-          mbx build --quiet -p astral-tools
+          whizzler build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -264,9 +265,6 @@ jobs:
       outcome: ${{ steps.lint.outcome }}
     env:
       RUSTC_BOOTSTRAP: "1"
-      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
-      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
@@ -279,6 +277,10 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: rust-lint
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -290,6 +292,7 @@ jobs:
           restore-keys: |
             mbx-tests-${{ steps.deps.outputs.digest }}-
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
 
       - parallel:
@@ -304,9 +307,7 @@ jobs:
               packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
 
           - name: Install Rust tools
-            run: |
-              rustup component add clippy rustfmt
-              rustup toolchain install "$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustc-codegen-cranelift-preview
+            run: rustup component add clippy rustfmt
 
           - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
             with:
@@ -327,7 +328,7 @@ jobs:
       - name: Build the astral CLI
         if: needs.cli.result != 'success'
         run: |
-          mbx build --quiet -p astral-tools
+          whizzler build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - id: lint
@@ -336,6 +337,8 @@ jobs:
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      - uses: ./.github/actions/keep-whizzler-depot
 
   rust-lint-verdict:
     name: Lint (rust)
@@ -563,6 +566,11 @@ jobs:
       - uses: ./.github/actions/deps
         id: deps
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: android
+          targets: aarch64-linux-android
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -596,6 +604,8 @@ jobs:
           name: astral-module-android
           path: apps/android/build/astral/astral-module.apk
           compression-level: 0
+
+      - uses: ./.github/actions/keep-whizzler-depot
 
   package:
     name: Build the iOS tweak
@@ -632,6 +642,11 @@ jobs:
       - uses: ./.github/actions/deps
         id: deps
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: ios
+          targets: aarch64-apple-ios
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -666,6 +681,8 @@ jobs:
           path: apps/ios/packages/*.deb
           compression-level: 0
 
+      - uses: ./.github/actions/keep-whizzler-depot
+
   standalone:
     name: Test the servers and the crates outside the workspace
     needs: changes
@@ -690,7 +707,6 @@ jobs:
         shell: bash
     env:
       CARGO_TARGET_DIR: target/standalone
-      RUSTFLAGS: -Zthreads=4
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
@@ -700,6 +716,11 @@ jobs:
 
       - uses: ./.github/actions/deps
         id: deps
+
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: standalone
+          targets: wasm32-unknown-unknown
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
@@ -711,6 +732,7 @@ jobs:
           cache-key: mbx-standalone-${{ steps.deps.outputs.digest }}
           restore-keys: |
             mbx-standalone-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
 
       - name: Test each crate with its own lockfile
@@ -719,7 +741,7 @@ jobs:
         run: |
           for crate in $CRATES; do
             echo "::group::$crate"
-            cargo test --locked --manifest-path "$crate/Cargo.toml"
+            whizzler test --locked --manifest-path "$crate/Cargo.toml"
             echo "::endgroup::"
           done
 
@@ -729,9 +751,11 @@ jobs:
         run: |
           for crate in $CRATES; do
             if [[ "$crate" == apps/* && "$crate" != apps/bot ]]; then
-              cargo build --locked --target wasm32-unknown-unknown --manifest-path "$crate/Cargo.toml"
+              whizzler build --locked --target wasm32-unknown-unknown --manifest-path "$crate/Cargo.toml"
             fi
           done
+
+      - uses: ./.github/actions/keep-whizzler-depot
 
   safari-extension:
     name: Build the Safari extension
@@ -766,6 +790,11 @@ jobs:
       - uses: ./.github/actions/deps
         id: deps
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: safari-extension
+          targets: aarch64-apple-ios wasm32-unknown-unknown
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -776,12 +805,13 @@ jobs:
           cache-key: mbx-safari-extension-${{ steps.deps.outputs.digest }}
           restore-keys: |
             mbx-safari-extension-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
 
       - name: Test the extension logic
-        run: cargo test --manifest-path apps/ios/extensions/OpenInAstral/logic/Cargo.toml
+        run: whizzler test --manifest-path apps/ios/extensions/OpenInAstral/logic/Cargo.toml
 
       - name: Check the extension TypeScript and its committed bundle
         working-directory: apps/ios/extensions/OpenInAstral/web
@@ -810,18 +840,27 @@ jobs:
           astral extension --output "$RUNNER_TEMP/OpenInAstralBuild"
           test -x "$RUNNER_TEMP/OpenInAstralBuild/OpenInAstral-build/OpenInAstral.appex/OpenInAstral"
 
+      - uses: ./.github/actions/keep-whizzler-depot
+
   mutants:
     name: Mutate the changed core lines
     needs: [changes, rust-build, cli]
     if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.changes.outputs.image-base }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     env:
       RUSTC_BOOTSTRAP: "1"
-      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
-      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_STRIP: debuginfo
+      CARGO_PROFILE_TEST_STRIP: debuginfo
     timeout-minutes: 60
     outputs:
       mutated: ${{ steps.mutate.outputs.mutated }}
@@ -838,6 +877,10 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: tests
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -849,6 +892,7 @@ jobs:
           restore-keys: |
             mbx-tests-${{ steps.deps.outputs.digest }}-
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
 
       - uses: ./.github/actions/apt
@@ -870,7 +914,7 @@ jobs:
             exit 0
           fi
           mutation_status=0
-          cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --baseline skip -- --test core || mutation_status=$?
+          whizzler mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --baseline skip -- --test core || mutation_status=$?
           {
             echo "Mutation command exit status: $mutation_status"
             echo "### Mutants that survived on changed lines"

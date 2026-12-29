@@ -130,6 +130,8 @@ jobs:
           commit: ${{ needs.changes.outputs.commit }}
           token: ${{ github.token }}
 
+        if: steps.token.outputs.present == 'true'
+
       - name: Build
         if: steps.token.outputs.present == 'true'
         env:
