@@ -15,6 +15,7 @@ pub mod axml_writer;
 pub mod bump;
 pub mod bundle_sign;
 pub mod catalog;
+pub mod checked_screens;
 pub mod compat;
 pub mod controls;
 pub mod curl;
