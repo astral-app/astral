@@ -245,7 +245,7 @@ index 330b047..c009ebd 100644
          let reg_uses = self.dedup_fixed(reg_uses);
          let (call_tgt, callee_vreg) = match tgt {
 diff --git a/v2/crates/wz-arm64/src/regs.rs b/v2/crates/wz-arm64/src/regs.rs
-index 6d16735..39dc57b 100644
+index 6d16735..3fb9cda 100644
 --- a/v2/crates/wz-arm64/src/regs.rs
 +++ b/v2/crates/wz-arm64/src/regs.rs
 @@ -179,9 +179,6 @@ pub fn env_for_os_and_cc(os: Os, cc: CallingConv) -> MachineEnv {
@@ -275,8 +275,9 @@ index 6d16735..39dc57b 100644
  ///
  /// - On macOS (`AppleAapcs64`) and Windows ARM64, `x18` is platform-reserved and never allocated.
 -/// - On Linux (`Aapcs64`), `x18` is an allocatable caller-saved register (spec 05 §5).
+-pub fn env_for_os(os: Os) -> MachineEnv {
 +/// - On Linux (`Aapcs64`) it is left alone too: Android keeps its shadow call stack there.
- pub fn env_for_os(os: Os) -> MachineEnv {
++pub fn env_for_os(_os: Os) -> MachineEnv {
      let mut env = MachineEnv::empty();
      env.stack_align = 16;
      // Temporaries first, argument registers last (they are mostly pinned by calls).
@@ -300,18 +301,49 @@ index 6d16735..39dc57b 100644
  }
  
 diff --git a/v2/crates/wz-asm/src/driver.rs b/v2/crates/wz-asm/src/driver.rs
-index 682ef72..84bf9a7 100644
+index 682ef72..b468c90 100644
 --- a/v2/crates/wz-asm/src/driver.rs
 +++ b/v2/crates/wz-asm/src/driver.rs
-@@ -228,6 +228,33 @@ impl SymbolResolver for DriverResolver<'_> {
+@@ -228,6 +228,67 @@ impl SymbolResolver for DriverResolver<'_> {
      }
  }
  
++/// Whether an instruction names a label with no code after it. Taking its address is allowed.
++fn jumps_to_the_end(events: &[FnEvent]) -> bool {
++    let code_end = events
++        .iter()
++        .rposition(|event| matches!(event, FnEvent::Instruction { .. } | FnEvent::RawBytes(_)))
++        .map_or(0, |last| last + 1);
++    let trailing: Vec<(String, usize)> = events[code_end..]
++        .iter()
++        .filter_map(|event| match event {
++            FnEvent::NumericLabel(number) => {
++                let since = events[..code_end]
++                    .iter()
++                    .rposition(|event| matches!(event, FnEvent::NumericLabel(other) if other == number));
++                Some((format!("{number}f"), since.map_or(0, |index| index + 1)))
++            }
++            FnEvent::LocalLabel(name) => Some((name.clone(), 0)),
++            _ => None,
++        })
++        .collect();
++    trailing.iter().any(|(label, since)| {
++        events[*since..code_end].iter().any(|event| match event {
++            FnEvent::Instruction { mnemonic, operands, .. } => {
++                !matches!(mnemonic.to_ascii_lowercase().as_str(), "adr" | "lea" | "leaq")
++                    && operands
++                        .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$')))
++                        .any(|word| word == label)
++            }
++            _ => false,
++        })
++    })
++}
++
 +/// Ends a function where another entry point follows, and returns what the next one starts with.
 +/// Both become symbols of their own, so the first must not run on into the second.
 +fn split_at_alt_entry(events: &mut Vec<FnEvent>) -> Result<Vec<FnEvent>, AsmError> {
 +    let leaves = events.iter().rev().find_map(|event| match event {
-+        FnEvent::NumericLabel(..) | FnEvent::LocalLabel(..) => Some(false),
 +        FnEvent::Instruction { mnemonic, .. } => Some(matches!(
 +            mnemonic.to_ascii_lowercase().as_str(),
 +            "b" | "br" | "ret" | "brk" | "jmp" | "ud2"
@@ -321,6 +353,9 @@ index 682ef72..84bf9a7 100644
 +    });
 +    if leaves == Some(false) {
 +        return Err(AsmError::unsupported("`.alt_entry` that the code before it runs into"));
++    }
++    if jumps_to_the_end(events) {
++        return Err(AsmError::unsupported("`.alt_entry` that the code before it jumps to"));
 +    }
 +    let open = events.iter().rev().find_map(|event| match event {
 +        FnEvent::Cfi(CfiDirective::StartProc { .. }) => Some(true),
@@ -337,7 +372,7 @@ index 682ef72..84bf9a7 100644
  fn is_local_label_name(name: &str, obj_fmt: ObjectFormat) -> bool {
      name.starts_with(".L")
          || (obj_fmt == ObjectFormat::MachO && (name.starts_with("LBB") || name.starts_with("Ltmp")))
-@@ -691,6 +718,11 @@ pub fn assemble_global_asm(
+@@ -691,6 +752,11 @@ pub fn assemble_global_asm(
                          retained_syms.insert(sym);
                      }
                  }
@@ -350,10 +385,10 @@ index 682ef72..84bf9a7 100644
                      let (sym, size, align) = parse_comm_directive(&dir, arg, &equ_env)?;
                      let linkage = if dir == ".lcomm" {
 diff --git a/v2/crates/wz-asm/tests/gas_frontend.rs b/v2/crates/wz-asm/tests/gas_frontend.rs
-index 8ea148a..eedca0e 100644
+index 8ea148a..939e79e 100644
 --- a/v2/crates/wz-asm/tests/gas_frontend.rs
 +++ b/v2/crates/wz-asm/tests/gas_frontend.rs
-@@ -621,3 +621,26 @@ fn driver_end_to_end_cfi_data_diff_symver_comm_and_syntax() {
+@@ -621,3 +621,28 @@ fn driver_end_to_end_cfi_data_diff_symver_comm_and_syntax() {
      assert_eq!(lcomm.zero_fill_len, 32);
      assert_eq!(lcomm.align, 8);
  }
@@ -379,6 +414,8 @@ index 8ea148a..eedca0e 100644
 +    assert!(names[0].ends_with("first") && names[1].ends_with("second"));
 +    assert!(split.functions.iter().all(|f| f.unwind.is_some()));
 +    assert!(assemble("nop").is_err());
++    assert!(assemble("adr lr, 0f\nbr x3\n0:").is_ok());
++    assert!(assemble("cbz x0, 0f\nret\n0:").is_err());
 +}
 diff --git a/v2/crates/wz-core/src/abi.rs b/v2/crates/wz-core/src/abi.rs
 index 1723e27..62371bd 100644
@@ -1472,6 +1509,66 @@ index 6433951..12f6a20 100644
                                  ngpr += 1;
                              }
                              AbiPart::Fp(_) => {
+diff --git a/v2/crates/wz-x86_64/src/isel/asm_x86_cf.rs b/v2/crates/wz-x86_64/src/isel/asm_x86_cf.rs
+index 4a9e2a5..4c668b8 100644
+--- a/v2/crates/wz-x86_64/src/isel/asm_x86_cf.rs
++++ b/v2/crates/wz-x86_64/src/isel/asm_x86_cf.rs
+@@ -152,6 +152,27 @@ fn strip_leading_prefixes_ex<'a>(
+     }
+ }
+ 
++/// `lea r32, [r32 + disp]` keeps only the low half of the sum, so 64-bit address registers give
++/// the same result without an address-size prefix.
++fn widen_lea_addresses(template: &str) -> String {
++    template
++        .split_inclusive(['\n', ';'])
++        .map(|statement| {
++            let written = statement.trim_start();
++            let is_lea = written
++                .split(char::is_whitespace)
++                .next()
++                .is_some_and(|mnemonic| mnemonic.eq_ignore_ascii_case("lea"));
++            match written.split_once(',') {
++                Some((into, address)) if is_lea && into.trim_end().ends_with(":e}") => {
++                    format!("{into},{}", address.replace(":e}", ":r}"))
++                }
++                _ => statement.to_owned(),
++            }
++        })
++        .collect()
++}
++
+ /// Two-pass inline-asm template parser supporting local labels, control flow, `Sym` operands,
+ /// full memory addressing modes, and Milestone 3B extended mnemonics.
+ pub(super) fn parse_template_with_labels<'a>(
+@@ -163,7 +184,7 @@ pub(super) fn parse_template_with_labels<'a>(
+     allow_evex_vl: bool,
+     mi: Option<&'a crate::isel::ModuleInfo<'a>>,
+ ) -> Result<Vec<AsmInst>, CodegenError> {
+-    let cleaned = strip_asm_comments(template)?;
++    let cleaned = widen_lea_addresses(&strip_asm_comments(template)?);
+     let mut items: Vec<Pass1Item<'_>> = Vec::new();
+     let mut numeric_defs: Vec<(usize, u32, u32)> = Vec::new();
+     let mut named_defs: FxHashMap<String, u32> = FxHashMap::default();
+@@ -1673,3 +1694,18 @@ pub(super) fn collect_memop_literal_fixed_regs(
+         }
+     }
+ }
++
++#[cfg(test)]
++mod lea_tests {
++    use super::widen_lea_addresses;
++
++    #[test]
++    fn only_a_32_bit_lea_reads_its_address_as_64_bit() {
++        assert_eq!(
++            widen_lea_addresses("shl ${4:e}, 1\nlea ${5:e}, [${4:e} + 1]\n"),
++            "shl ${4:e}, 1\nlea ${5:e}, [${4:r} + 1]\n"
++        );
++        let wide = "lea ${5:r}, [${4:e} + 1]; mov ${1:e}, [${2:e}]";
++        assert_eq!(widen_lea_addresses(wide), wide);
++    }
++}
 diff --git a/v2/crates/wz-x86_64/src/isel/tail_call.rs b/v2/crates/wz-x86_64/src/isel/tail_call.rs
 index db148ab..1a5be3c 100644
 --- a/v2/crates/wz-x86_64/src/isel/tail_call.rs
