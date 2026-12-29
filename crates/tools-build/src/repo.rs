@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -157,11 +159,43 @@ pub fn cache_prefix(name: &str, build_cache: bool) -> Option<&'static [&'static 
 /// Whizzler, the compiler this repository builds with. It refuses to fall back to LLVM.
 pub fn whizzler() -> Command {
     let mut command = Command::new(WHIZZLER);
+    leave_whizzler(&mut command, std::env::vars_os());
+    command.envs(WHIZZLER_SETTINGS);
     command
-        .env_remove("CARGO")
-        .env_remove("RUSTC_WRAPPER")
-        .envs(WHIZZLER_SETTINGS);
-    command
+}
+
+/// Programs started through `whizzler run` inherit its compiler wrapper, which would compile what
+/// they build next with Whizzler too, even a release that belongs to LLVM.
+pub fn leave_whizzler(
+    command: &mut Command,
+    inherited: impl IntoIterator<Item = (OsString, OsString)>,
+) {
+    let inherited: HashMap<OsString, OsString> = inherited.into_iter().collect();
+    command.env_remove("CARGO");
+
+    if !inherited.contains_key(OsStr::new("__WHIZZLER_WRAPPER")) {
+        return;
+    }
+
+    for name in inherited.keys() {
+        if name.to_string_lossy().starts_with("__WHIZZLER_") {
+            command.env_remove(name);
+        }
+    }
+
+    for name in ["RUSTC", "RUSTC_WRAPPER", "RUSTDOC", "WHIZZLER_CACHE_DIR"] {
+        command.env_remove(name);
+    }
+
+    let wrappers = inherited.get(OsStr::new("__WHIZZLER_NATIVE_WRAPPERS"));
+
+    if let (Some(wrappers), Some(path)) = (wrappers, inherited.get(OsStr::new("PATH"))) {
+        let kept = std::env::split_paths(path).filter(|folder| folder != Path::new(wrappers));
+
+        if let Ok(path) = std::env::join_paths(kept) {
+            command.env("PATH", path);
+        }
+    }
 }
 
 /// The compiler for a phone build. Whizzler builds sooner, but its code runs the Lua VM at about
@@ -188,19 +222,32 @@ pub fn cached_command(name: &str) -> Command {
     }
 
     let Some(prefix) = cache_prefix(name, has_build_cache()) else {
-        return Command::new(name);
+        let mut command = Command::new(name);
+        leave_whizzler(&mut command, std::env::vars_os());
+        return command;
     };
 
     let mut command = Command::new("mbx");
+    leave_whizzler(&mut command, std::env::vars_os());
     command.args(prefix);
 
-    if name == "cargo" {
-        command.env_remove("CARGO");
-    } else {
+    if name != "cargo" {
         command.arg(name);
     }
 
     command
+}
+
+fn failed_to_start(name: &str, arguments: &[String], error: &std::io::Error) -> String {
+    let failed = format!("{}: {error}", describe(name, arguments));
+
+    if name == WHIZZLER && error.kind() == std::io::ErrorKind::NotFound {
+        format!(
+            "{failed}. Install it with `sh .github/actions/whizzler/install.sh`, then put ~/.whizzler/bin on your PATH"
+        )
+    } else {
+        failed
+    }
 }
 
 pub fn run(directory: &Path, name: &str, arguments: &[String]) -> Result<(), String> {
@@ -218,7 +265,7 @@ pub fn run_with_env(
         .current_dir(directory)
         .envs(environment.iter().copied())
         .status()
-        .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
+        .map_err(|error| failed_to_start(name, arguments, &error))?;
 
     if status.success() {
         Ok(())
@@ -233,7 +280,7 @@ pub fn output(directory: &Path, name: &str, arguments: &[String]) -> Result<Stri
         .current_dir(directory)
         .stdin(Stdio::null())
         .output()
-        .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
+        .map_err(|error| failed_to_start(name, arguments, &error))?;
     let stdout = String::from_utf8_lossy(&result.stdout).into_owned();
 
     if result.status.success() {
@@ -361,7 +408,7 @@ pub fn output_bytes(directory: &Path, name: &str, arguments: &[String]) -> Resul
         .current_dir(directory)
         .stdin(Stdio::null())
         .output()
-        .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
+        .map_err(|error| failed_to_start(name, arguments, &error))?;
 
     if result.status.success() {
         Ok(result.stdout)

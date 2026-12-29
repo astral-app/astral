@@ -220,6 +220,8 @@ runs:
       id: compiler
       if: steps.missing.outputs.claim != '' && steps.waited.outputs.cache-hit != 'true'
       uses: ./.github/actions/whizzler
+      with:
+        pin: "false"
 
     - name: Build the astral CLI
       id: build
@@ -230,6 +232,7 @@ runs:
         KEY: ${{ steps.key.outputs.key }}
         HOST_KEY: ${{ steps.host.outputs.key }}
         PORTABLE: ${{ steps.compiler.outputs.portable }}
+        RUSTUP_TOOLCHAIN: ${{ steps.compiler.outputs.toolchain }}
         REGISTRY_USER: ${{ github.actor }}
         REGISTRY_TOKEN: ${{ inputs.token }}
         CARGO_PROFILE_DEV_DEBUG: "0"

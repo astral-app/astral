@@ -9,7 +9,7 @@ runs:
       if: env.WHIZZLER_DEPOT_KEY != ''
       shell: bash
       env:
-        LIMIT_MEGABYTES: "4096"
+        LIMIT_MEGABYTES: "3072"
       run: |
         set -euo pipefail
         if [ ! -d "$WHIZZLER_STORE" ]; then

@@ -46,8 +46,8 @@ jobs:
             (("astral-cli-portable-", "astral-cli-glibc-", "astral-cli-claim-", "codeql-overlay-base-database-") as $family
               | [.[] | select(.ref == "refs/heads/main" and (.key | startswith($family)))]
               | sort_by(.created_at) | reverse | .[3:][]),
-            ([.[] | select(.ref == "refs/heads/main" and (.key | startswith("whizzler-")))]
-              | group_by(.key | sub("-[0-9a-f]{16}(-.*)?$"; "") + (if test("-glibc-") then "-glibc" else "" end))[]
+            ([.[] | select(.ref == "refs/heads/main" and (.key | test("^(whizzler|mbx)-")))]
+              | group_by(.key | if startswith("mbx-") then sub("-[0-9a-f]{12}-[0-9a-f]{20}"; "") else sub("-[0-9a-f]{16}(-.*)?$"; "") + (if test("-glibc-") then "-glibc" else "" end) end)[]
               | sort_by(.created_at) | reverse | .[1:][])
             | [.id, .size_in_bytes, .key] | @tsv
           ' "$list" > "$RUNNER_TEMP/old.tsv"
@@ -70,7 +70,7 @@ jobs:
           set -euo pipefail
           keys=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&ref=refs/heads/main" --jq '.actions_caches[].key')
           missing=""
-          for expected in cli android ios rust-lint; do
+          for expected in android ios rust-lint; do
             if ! grep -q "^whizzler-depot-$expected-$COMPILER-" <<< "$keys"; then
               missing="$missing whizzler-depot-$expected"
             fi

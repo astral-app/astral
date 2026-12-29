@@ -30,13 +30,13 @@ CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, li
 
 The Rust test build normally runs on the homelab, which saves nothing to GitHub's cache. When main has no `whizzler-depot-tests-<digest>` entry for the current dependencies, the nightly run builds the tests on a GitHub runner once and saves it, so a pull request that misses the homelab starts from that entry.
 
-`caches.yml` runs twice a day. It deletes the caches of closed pull requests and all but the newest three CLI copies and the newest of each Whizzler entry on main, because GitHub evicts everything beyond 10 GB, and it fails when main lacks a cache that pull requests start from.
+`caches.yml` runs twice a day. It deletes the caches of closed pull requests and all but the newest three CLI copies and the newest of each Whizzler and mbx entry on main, because GitHub evicts everything beyond 10 GB, and it fails when main lacks a cache that pull requests start from.
 
 ## Whizzler
 
 CI compiles Rust with Whizzler, which replaces LLVM with its own code generator. `.github/actions/whizzler` puts it on the `PATH`: `revision` names the source commit, `astral.patch` adds what astral needs, and `install.sh` builds both for the nightly in `rust-toolchain.toml`. A change to any of them makes a new compiler. The homelab keeps compilers and compiled crates in `/astral-cache/whizzler`. A GitHub runner takes both from the Actions cache, where `keep-whizzler-depot` saves the crates a job on `main` used.
 
-What reaches users still comes from LLVM: release builds of the phone apps, the website, the servers and the editor extension go through Cargo, because Whizzler's code runs the Lua VM at about two thirds of the speed (December 2026). `repo::compiler` picks by profile. The nightly run, Miri and the fuzz targets keep Cargo too, so the code users get is tested every night.
+What reaches users still comes from LLVM: release builds of the phone apps, the website, the servers and the editor extension go through Cargo, because Whizzler's code runs the Lua VM at about two thirds of the speed (December 2026). `repo::compiler` picks by profile. The author tools attached to each release, Miri and the fuzz targets keep Cargo too. Every night `llvm-tests` runs the whole Rust test suite through Cargo, so the code users get is tested as well.
 
 `crates/tools-build/whizzler.toml` lists the toolchains Whizzler supports, and `astral toolchain bump` moves the pin only to a nightly on that list. Update the list together with `revision`.
 

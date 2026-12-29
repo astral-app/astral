@@ -9,7 +9,14 @@ inputs:
     description: The name of the compiled crates a hosted runner starts from; empty for none
     default: ""
 
+  pin:
+    description: Whether later steps use this toolchain without rustup adding the targets rust-toolchain.toml lists
+    default: "true"
+
 outputs:
+  toolchain:
+    description: The pinned toolchain
+    value: ${{ steps.toolchain.outputs.toolchain }}
   portable:
     description: Whether this copy runs in the CI image
     value: ${{ steps.install.outputs.portable }}
@@ -112,22 +119,29 @@ runs:
         restore-keys: ${{ steps.name.outputs.own }}
 
     - name: Install the pinned toolchain
+      id: toolchain
       shell: bash
       env:
+        PIN: ${{ inputs.pin }}
         TARGETS: ${{ inputs.targets }}
       run: |
         set -euo pipefail
         toolchain=$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)
-        rustup toolchain install "$toolchain" --profile minimal --no-self-update
+        components=$(sed -nE 's/^components = \[(.*)\]$/\1/p' rust-toolchain.toml | tr -d '" ')
+        rustup toolchain install "$toolchain" --profile minimal --component "$components" --no-self-update
         for target in $TARGETS; do
           rustup target add --toolchain "$toolchain" "$target"
         done
-        echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+        echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+        if [ "$PIN" = true ]; then
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+        fi
 
     - name: Install Whizzler, building it when no copy was found
       id: install
       shell: bash
       env:
+        RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.toolchain }}
         KIT: ${{ steps.kept.outputs.name || steps.cached.outputs.cache-matched-key }}
         OWN: ${{ steps.name.outputs.own }}
       run: |

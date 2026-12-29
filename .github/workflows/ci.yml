@@ -117,7 +117,7 @@ jobs:
             if ! grep -qE '^(crates/|apps/(ios|android)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
               core=false
             fi
-            if ! grep -qE '^(apps/ios/extensions/|crates/tools/cli/extension_web\.rs$|crates/tools-build/src/extension_logic\.rs$|crates/devices/src/ipa\.rs$|rust-toolchain\.toml$|\.github/(workflows/ci\.yml$|ci-image/|actions/(deps|download|whizzler)/))' <<<"$changed"; then
+            if ! grep -qE '^(apps/ios/extensions/|crates/tools/cli/extension_web\.rs$|crates/tools-build/src/extension_logic\.rs$|crates/devices/src/ipa\.rs$|rust-toolchain\.toml$|\.github/(workflows/ci\.yml$|ci-image/|actions/(deps|download)/))' <<<"$changed"; then
               extension=false
             fi
             chosen=""
@@ -128,7 +128,7 @@ jobs:
                 apps/service) crates="$crates|\.github/FUNDING\.yml" ;;
                 crates/lint|crates/site) crates="$crates|vendor|packages/addons|packages/sdk" ;;
               esac
-              if grep -qE "^($crates|\.cargo|rust-toolchain\.toml|\.github/workflows/ci\.yml|\.github/actions/whizzler)(/|$)" <<<"$changed"; then
+              if grep -qE "^($crates|\.cargo|rust-toolchain\.toml|\.github/workflows/ci\.yml)(/|$)" <<<"$changed"; then
                 chosen="$chosen $crate"
               fi
             done
