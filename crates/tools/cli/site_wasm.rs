@@ -56,7 +56,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
 fn build(module: &SiteWasm) -> Result<(), String> {
     let directory = repo::path(&["crates", module.folder]);
-    let mut command = repo::cached_command("cargo");
+    let mut command = repo::whizzler();
     command
         .args(["build", "--quiet", "--release", "--target", TARGET])
         .current_dir(&directory);
@@ -71,7 +71,7 @@ fn build(module: &SiteWasm) -> Result<(), String> {
 
     let status = command
         .status()
-        .map_err(|error| format!("Failed to run cargo for crates/{}: {error}", module.folder))?;
+        .map_err(|error| format!("Failed to run whizzler for crates/{}: {error}", module.folder))?;
 
     if !status.success() {
         return Err(format!("Failed to build crates/{}", module.folder));

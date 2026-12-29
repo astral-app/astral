@@ -164,7 +164,7 @@ pub fn build_natives(
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
-    repo::run_with_env(&repo::path(&[]), &borrowed, "cargo", &arguments)?;
+    repo::run_with_env(&repo::path(&[]), &borrowed, "whizzler", &arguments)?;
     targets
         .iter()
         .map(|(abi, triple)| {

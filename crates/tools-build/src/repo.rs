@@ -196,7 +196,28 @@ pub fn cache_prefix(name: &str, build_cache: bool) -> Option<&'static [&'static 
     }
 }
 
+/// Whizzler, the compiler this repository builds with. It refuses to fall back to LLVM.
+pub fn whizzler() -> Command {
+    let mut command = Command::new(WHIZZLER);
+    command
+        .env_remove("CARGO")
+        .env_remove("RUSTC_WRAPPER")
+        .envs(WHIZZLER_SETTINGS);
+    command
+}
+
+const WHIZZLER: &str = "whizzler";
+const WHIZZLER_SETTINGS: [(&str, &str); 3] = [
+    ("WHIZZLER_STRICT", "1"),
+    ("WHIZZLER_LTO", "off"),
+    ("WHIZZLER_LAZY_LIBS", "0"),
+];
+
 pub fn cached_command(name: &str) -> Command {
+    if name == WHIZZLER {
+        return whizzler();
+    }
+
     let Some(prefix) = cache_prefix(name, has_build_cache()) else {
         return Command::new(name);
     };

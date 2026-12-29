@@ -366,14 +366,14 @@ pub fn shim(handlers: &[&str], classes: &[&str]) -> String {
 
 fn build_worker(directory: &Path) -> Result<(), String> {
     let config = load(directory)?;
-    let status = Command::new("cargo")
+    let status = astral_tools_build::repo::whizzler()
         .args(["build", "--release", "--target", WASM_TARGET])
         .current_dir(directory)
         .status()
-        .map_err(|error| format!("Failed to run cargo in {}: {error}", directory.display()))?;
+        .map_err(|error| format!("Failed to run whizzler in {}: {error}", directory.display()))?;
 
     if !status.success() {
-        return Err(format!("cargo build failed in {}", directory.display()));
+        return Err(format!("whizzler build failed in {}", directory.display()));
     }
 
     let build = directory.join(BUILD_DIRECTORY);

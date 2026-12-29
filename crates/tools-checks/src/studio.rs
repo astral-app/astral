@@ -209,7 +209,7 @@ fn build(output: Output) -> Result<(), String> {
         Output::LanguageServer => ["--bin", LANGUAGE_SERVER].as_slice(),
     });
 
-    let mut command = repo::cached_command("cargo");
+    let mut command = repo::whizzler();
     command
         .args(&arguments)
         .current_dir(&root)
@@ -218,7 +218,7 @@ fn build(output: Output) -> Result<(), String> {
 
     let status = command
         .status()
-        .map_err(|error| format!("Failed to run cargo for {PACKAGE}: {error}"))?;
+        .map_err(|error| format!("Failed to run whizzler for {PACKAGE}: {error}"))?;
 
     if !status.success() {
         return Err(format!("Failed to build {PACKAGE}"));
@@ -237,7 +237,7 @@ fn build(output: Output) -> Result<(), String> {
 
 fn build_painter() -> Result<(), String> {
     let root = repo::root()?;
-    let status = repo::cached_command("cargo")
+    let status = repo::whizzler()
         .args([
             "build",
             "--config",
@@ -251,7 +251,7 @@ fn build_painter() -> Result<(), String> {
         ])
         .current_dir(&root)
         .status()
-        .map_err(|error| format!("Failed to run cargo for {PAINTER_PACKAGE}: {error}"))?;
+        .map_err(|error| format!("Failed to run whizzler for {PAINTER_PACKAGE}: {error}"))?;
 
     if !status.success() {
         return Err(format!("Failed to build {PAINTER_PACKAGE}"));
