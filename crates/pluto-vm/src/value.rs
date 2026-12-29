@@ -529,6 +529,20 @@ impl Value {
     }
 
     #[inline(always)]
+    pub(crate) fn widened_floats(left: &Value, right: &Value) -> Option<(f64, f64)> {
+        Some((left.widened()?, right.widened()?))
+    }
+
+    #[inline(always)]
+    fn widened(&self) -> Option<f64> {
+        if self.is_float() {
+            return Some(f64::from_bits(self.0));
+        }
+
+        (self.tag() == INT_TAG).then_some((((self.0 << 16) as i64) >> 16) as f64)
+    }
+
+    #[inline(always)]
     pub fn kind(&self) -> Kind<'_> {
         let tag = self.tag();
 
