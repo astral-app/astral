@@ -1,0 +1,1100 @@
+diff --git a/crates/whizzler-cargo-driver/src/frontdesk/aliases.rs b/crates/whizzler-cargo-driver/src/frontdesk/aliases.rs
+index 511d4aa..f915e31 100644
+--- a/crates/whizzler-cargo-driver/src/frontdesk/aliases.rs
++++ b/crates/whizzler-cargo-driver/src/frontdesk/aliases.rs
+@@ -33,7 +33,7 @@ pub fn classify_subcommand(sub: &str) -> ErrandKind {
+ /// The §2.6 table: every subcommand not listed is `Other`.
+ const ERRAND_CLASSES: [(ErrandKind, &[&str]); 3] = [
+     (ErrandKind::Codegen, &["build", "run", "rustc", "install"]),
+-    (ErrandKind::Tests, &["test", "bench"]),
++    (ErrandKind::Tests, &["test", "bench", "nextest", "mutants"]),
+     (ErrandKind::Check, &["check", "clippy", "doc", "rustdoc", "fix", "package", "publish"]),
+ ];
+ 
+@@ -212,6 +212,8 @@ mod tests {
+             ("install", ErrandKind::Codegen),
+             ("test", ErrandKind::Tests),
+             ("bench", ErrandKind::Tests),
++            ("nextest", ErrandKind::Tests),
++            ("mutants", ErrandKind::Tests),
+             ("clippy", ErrandKind::Check),
+             ("publish", ErrandKind::Check),
+             ("fmt", ErrandKind::Other),
+diff --git a/crates/whizzler-cargo-driver/src/nativecc/headers.rs b/crates/whizzler-cargo-driver/src/nativecc/headers.rs
+index 64f92c5..cfc81de 100644
+--- a/crates/whizzler-cargo-driver/src/nativecc/headers.rs
++++ b/crates/whizzler-cargo-driver/src/nativecc/headers.rs
+@@ -677,6 +677,20 @@ pub fn on_disk(cwd: &Path, path: &str) -> PathBuf {
+     cwd.join(path)
+ }
+ 
++pub(crate) fn first_unplaced_header<'a>(
++    headers: &'a [HeaderSeen],
++    ladder: &SearchLadder,
++    source: &str,
++    sdk_roots: &[PathBuf],
++) -> Option<&'a HeaderSeen> {
++    headers.iter().find(|header| {
++        let path = Path::new(&header.path);
++        let sdk_metadata = matches!(path.file_name().and_then(|name| name.to_str()), Some("SDKSettings.json" | "SDKSettings.plist"))
++            && path.parent().is_some_and(|parent| sdk_roots.iter().any(|root| root == parent));
++        !sdk_metadata && !header_placed(&header.path, ladder, source)
++    })
++}
++
+ #[cfg(all(test, unix))]
+ mod tests {
+     use super::*;
+diff --git a/crates/whizzler-cargo-driver/src/nativecc/workbench.rs b/crates/whizzler-cargo-driver/src/nativecc/workbench.rs
+index e67e070..ef3f345 100644
+--- a/crates/whizzler-cargo-driver/src/nativecc/workbench.rs
++++ b/crates/whizzler-cargo-driver/src/nativecc/workbench.rs
+@@ -22,7 +22,7 @@ use crate::nativecc::answerbook::{answer_shelf_of, file_answer_sheet, fold_heard
+ use crate::nativecc::async_shelve::{
+     records_hold_with_memo, try_enqueue_cc_shelve, CachedHeader, CachedStaticDir, CcShelfCache,
+ };
+-use crate::nativecc::headers::{collapsed_shadow_marks, depfile_inputs, header_placed, read_ladder, HeaderSeen, SearchLadder, ShadowFacts};
++use crate::nativecc::headers::{collapsed_shadow_marks, depfile_inputs, first_unplaced_header, read_ladder, HeaderSeen, SearchLadder, ShadowFacts};
+ use crate::nativecc::keying::{
+     embeds_debug_comp_dir, forge_keys, plan_masks_and_remaps, CcKeys, DebugRemapPlan, KeyFacts,
+     PathMasks, ShelfKind, MASK_MARK,
+@@ -986,7 +986,7 @@ pub(crate) fn shelve_staged_with_cache(
+     probes.dedup();
+     if line.lang != CcLang::Asm {
+         let ladder = fetch_ladder(call, &ready.tool, line, cache)?;
+-        if let Some(lost) = headers.iter().find(|h| !header_placed(&h.path, &ladder, &line.source)) {
++        if let Some(lost) = first_unplaced_header(&headers, &ladder, &line.source, &ready.tool.sdk_roots) {
+             return Err(format!("cannot tell how {} was found", lost.path));
+         }
+         let mut sealed_dirs: Vec<String> = ladder
+diff --git a/crates/whizzler-cargo-driver/src/rustcwrap/backend_choice.rs b/crates/whizzler-cargo-driver/src/rustcwrap/backend_choice.rs
+index 43231a8..25509b1 100644
+--- a/crates/whizzler-cargo-driver/src/rustcwrap/backend_choice.rs
++++ b/crates/whizzler-cargo-driver/src/rustcwrap/backend_choice.rs
+@@ -20,6 +20,9 @@ const PLUGIN_TARGETS: &[&str] = &[
+     "aarch64-unknown-linux-musl",
+     "x86_64-unknown-linux-musl",
+     "aarch64-linux-android",
++    "x86_64-linux-android",
++    "wasm32-unknown-unknown",
++    "wasm32-wasip1",
+     "aarch64-pc-windows-msvc",
+     "x86_64-pc-windows-msvc",
+     "x86_64-pc-windows-gnu",
+@@ -108,7 +111,7 @@ pub fn pick_backend(handoff: &Handoff, line: &RustcLine, place: &UnitPlace<'_>)
+         return Err(LlvmWhy::UnsupportedTarget(target.to_string()));
+     }
+     let unwinding = line.panic_flavour() != "abort";
+-    if target.starts_with("wasm32-") && unwinding {
++    if target.starts_with("wasm32-") && line.knob("panic") == Some("unwind") {
+         return Err(LlvmWhy::UnwindNeedsLandingPads(target.to_string()));
+     }
+     if target.ends_with("-windows-msvc") && unwinding && !(is_v2 || handoff.landing_pads || handoff.landing_pads_msvc) {
+@@ -302,7 +305,17 @@ mod tests {
+         assert_eq!(decide(&h, &line("--crate-name a a.rs --crate-type lib --emit=dep-info,metadata")), Err(LlvmWhy::NoLink));
+         assert_eq!(decide(&h, &line("--crate-name compiler_builtins a.rs --crate-type lib")), Err(LlvmWhy::CompilerBuiltins));
+         assert_eq!(decide(&h, &line("--crate-name a a.rs --crate-type lib -l static=z")), Err(LlvmWhy::StaticNativeLib));
+-        assert!(matches!(decide(&h, &line("--crate-name a a.rs --target wasm32-unknown-unknown")), Err(LlvmWhy::UnsupportedTarget(_))));
++        for target in ["wasm32-unknown-unknown", "wasm32-wasip1"] {
++            assert_eq!(decide(&h, &line(&format!("--crate-name a a.rs --target {target}"))), Ok(()));
++            assert_eq!(decide(&h, &line(&format!("--crate-name a a.rs --target {target} -C panic=abort"))), Ok(()));
++            assert!(matches!(
++                decide(&h, &line(&format!("--crate-name a a.rs --target {target} -C panic=unwind"))),
++                Err(LlvmWhy::UnwindNeedsLandingPads(_))
++            ));
++        }
++        for target in ["aarch64-apple-ios", "aarch64-linux-android", "x86_64-linux-android"] {
++            assert_eq!(decide(&h, &line(&format!("--crate-name a a.rs --target {target}"))), Ok(()));
++        }
+         assert!(matches!(
+             decide(&h, &line("--crate-name a a.rs --target x86_64-pc-windows-msvc")),
+             Err(LlvmWhy::UnwindNeedsLandingPads(_))
+diff --git a/v2/crates/wz-arm64/src/isel/asm.rs b/v2/crates/wz-arm64/src/isel/asm.rs
+index d3fd633..7506f2f 100644
+--- a/v2/crates/wz-arm64/src/isel/asm.rs
++++ b/v2/crates/wz-arm64/src/isel/asm.rs
+@@ -668,7 +668,7 @@ fn parse_template_with_syms(
+     slots: &[ArgSlot],
+     sym_lookup: &dyn Fn(&str) -> Option<crate::enc::SymRef>,
+ ) -> Result<(Vec<AsmStep>, u32), CodegenError> {
+-    let cleaned = strip_asm_comments(template)?;
++    let cleaned = asm_dataproc::label_location_counters(&strip_asm_comments(template)?);
+     let mut steps = Vec::new();
+     let mut label_count = 0u32;
+     let mut defined_labels: Vec<(u32, usize, u32)> = Vec::new();
+diff --git a/v2/crates/wz-arm64/src/isel/asm_branch_tests.rs b/v2/crates/wz-arm64/src/isel/asm_branch_tests.rs
+index 20dd7a7..225615b 100644
+--- a/v2/crates/wz-arm64/src/isel/asm_branch_tests.rs
++++ b/v2/crates/wz-arm64/src/isel/asm_branch_tests.rs
+@@ -78,3 +78,12 @@ fn symbolic_branch_requires_an_unmodified_function_operand() {
+         assert!(parse_template(template, &slots).is_err(), "{template}");
+     }
+ }
++
++#[test]
++fn a_dot_branches_to_its_own_instruction() {
++    for line in ["b.ne ", "cbz w0, ", "b "] {
++        let own = parse_template(&format!("nop; {line}.; nop"), &[]).unwrap();
++        let labelled = parse_template(&format!("nop; 1: {line}1b; nop"), &[]).unwrap();
++        assert_eq!(format!("{own:?}"), format!("{labelled:?}"), "{line}");
++    }
++}
+diff --git a/v2/crates/wz-arm64/src/isel/asm_dataproc.rs b/v2/crates/wz-arm64/src/isel/asm_dataproc.rs
+index 6ba9c24..2437734 100644
+--- a/v2/crates/wz-arm64/src/isel/asm_dataproc.rs
++++ b/v2/crates/wz-arm64/src/isel/asm_dataproc.rs
+@@ -350,3 +350,22 @@ mod tests {
+         );
+     }
+ }
++
++/// Numbers past any label a template writes itself.
++const LOCATION_LABELS: u32 = 1 << 31;
++
++/// Gives every branch to its own address, such as `cbz w0, .`, a label to branch to.
++pub(super) fn label_location_counters(template: &str) -> String {
++    let mut labels = LOCATION_LABELS..;
++    let statements = template.split(['\n', ';']).map(|statement| {
++        let operands = statement.trim_end().strip_suffix('.');
++        match operands.filter(|operands| operands.ends_with([' ', '\t', ','])) {
++            Some(operands) => {
++                let label = labels.next().unwrap_or(LOCATION_LABELS);
++                format!("{label}: {operands}{label}b")
++            }
++            None => statement.to_owned(),
++        }
++    });
++    statements.collect::<Vec<_>>().join("\n")
++}
+diff --git a/v2/crates/wz-core/src/abi.rs b/v2/crates/wz-core/src/abi.rs
+index 1723e27..62371bd 100644
+--- a/v2/crates/wz-core/src/abi.rs
++++ b/v2/crates/wz-core/src/abi.rs
+@@ -279,6 +279,7 @@ fn parse_emit_options(v: &serde_json::Value) -> EmitOptions {
+             debug_format: parse_debug_format(&oo["debug_format"]),
+             macho_min_os: parse_os_ver(&oo["macho_min_os"]),
+             macho_sdk: parse_os_ver(&oo["macho_sdk"]),
++            macho_platform: oo["macho_platform"].as_u64().and_then(|v| u32::try_from(v).ok()),
+         },
+     }
+ }
+@@ -313,6 +314,8 @@ fn parse_target_machine(v: &serde_json::Value) -> Result<CoreTargetMachine, Stri
+         pic: v["pic"].as_bool().unwrap_or(true),
+         emit_debug: v["emit_debug"].as_bool().unwrap_or(false),
+         strip_local_symbols: v["strip_local_symbols"].as_bool().unwrap_or(false),
++        macho_platform: v["macho_platform"].as_u64().and_then(|v| u32::try_from(v).ok()),
++        macho_min_os: parse_os_ver(&v["macho_min_os"]),
+         is_lto: v["is_lto"].as_bool().unwrap_or(false),
+         codegen_units: v["codegen_units"].as_u64().unwrap_or(16) as usize,
+         embed_wzir: v["embed_wzir"].as_bool().unwrap_or(false),
+diff --git a/v2/crates/wz-core/src/emit/artifacts.rs b/v2/crates/wz-core/src/emit/artifacts.rs
+index bd208c4..26af34b 100644
+--- a/v2/crates/wz-core/src/emit/artifacts.rs
++++ b/v2/crates/wz-core/src/emit/artifacts.rs
+@@ -54,6 +54,8 @@ pub struct CoreTargetMachine {
+     pub pic: bool,
+     pub emit_debug: bool,
+     pub strip_local_symbols: bool,
++    pub macho_platform: Option<u32>,
++    pub macho_min_os: Option<(u16, u8, u8)>,
+     pub is_lto: bool,
+     pub codegen_units: usize,
+     pub embed_wzir: bool,
+@@ -80,6 +82,8 @@ impl CoreTargetMachine {
+                 cold_section_split: fold_at_level,
+                 emit_per_symbol_comdats: true,
+                 strip_local_symbols: self.strip_local_symbols,
++                macho_platform: self.macho_platform,
++                macho_min_os: self.macho_min_os,
+                 debug_format: if self.emit_debug {
+                     DebugFormat::Auto
+                 } else {
+diff --git a/v2/crates/wz-core/src/emit/cache_state.rs b/v2/crates/wz-core/src/emit/cache_state.rs
+index 3e58ce5..a14630f 100644
+--- a/v2/crates/wz-core/src/emit/cache_state.rs
++++ b/v2/crates/wz-core/src/emit/cache_state.rs
+@@ -895,6 +895,7 @@ pub(crate) fn hash_emit_options(h: &mut blake3::Hasher, opts: &EmitOptions) {
+         u8::from(opts.object_options.strip_local_symbols),
+         dbg_fmt_byte,
+     ]);
++    h.update(&opts.object_options.macho_platform.unwrap_or_default().to_le_bytes());
+     hash_opt_os_version(h, opts.object_options.macho_min_os);
+     hash_opt_os_version(h, opts.object_options.macho_sdk);
+ }
+diff --git a/v2/crates/wz-core/src/emit/mod.rs b/v2/crates/wz-core/src/emit/mod.rs
+index 9f02029..5cfbff7 100644
+--- a/v2/crates/wz-core/src/emit/mod.rs
++++ b/v2/crates/wz-core/src/emit/mod.rs
+@@ -959,6 +959,7 @@ impl WasmEmitter {
+         target: &TargetSpec,
+         opts: &EmitOptions,
+         already_demoted: bool,
++        sections: wz_wasm::emit::LinkSections,
+     ) -> Result<Vec<u8>, String> {
+         if !Self::supports(target) {
+             return Err(format!(
+@@ -980,7 +981,7 @@ impl WasmEmitter {
+             ));
+         }
+         if already_demoted {
+-            wz_wasm::compile_module_with_extern_data(module, extern_data, opts.pic, opts.opt_level)
++            wz_wasm::emit::compile_module_impl(module, extern_data, opts.pic, opts.opt_level, sections)
+                 .map_err(|e| format!("wz-wasm emission failed: {e}"))
+         } else {
+             let mut all_extern = extern_data.clone();
+@@ -990,11 +991,12 @@ impl WasmEmitter {
+                 }
+             }
+             let lowered = demote_available_externally(module);
+-            wz_wasm::compile_module_with_extern_data(
++            wz_wasm::emit::compile_module_impl(
+                 &lowered,
+                 &all_extern,
+                 opts.pic,
+                 opts.opt_level,
++                sections,
+             )
+             .map_err(|e| format!("wz-wasm emission failed: {e}"))
+         }
+@@ -1021,7 +1023,7 @@ impl CodegenEmitter for WasmEmitter {
+         opts: &EmitOptions,
+     ) -> Result<Vec<u8>, String> {
+         let empty = rustc_hash::FxHashSet::default();
+-        self.emit_ir(module, &empty, target, opts, false)
++        self.emit_ir(module, &empty, target, opts, false, Default::default())
+     }
+ 
+     fn emit_wz_object(
+@@ -1030,7 +1032,10 @@ impl CodegenEmitter for WasmEmitter {
+         target: &TargetSpec,
+         opts: &EmitOptions,
+     ) -> Result<Vec<u8>, String> {
+-        self.emit_ir(&module.ir, &module.extern_data, target, opts, false)
++        self.emit_ir(&module.ir, &module.extern_data, target, opts, false, wz_wasm::emit::LinkSections {
++            functions: Some(&module.fn_link_sections),
++            data: Some(&module.data_link_sections),
++        })
+     }
+ 
+     fn emit_wz_object_with_wzir_and_threads(
+@@ -1041,7 +1046,10 @@ impl CodegenEmitter for WasmEmitter {
+         _wzir: Option<&[u8]>,
+         _threads: usize,
+     ) -> Result<Vec<u8>, String> {
+-        self.emit_ir(&module.ir, &module.extern_data, target, opts, false)
++        self.emit_ir(&module.ir, &module.extern_data, target, opts, false, wz_wasm::emit::LinkSections {
++            functions: Some(&module.fn_link_sections),
++            data: Some(&module.data_link_sections),
++        })
+     }
+ 
+     fn emit_wz_object_with_mono_and_threads(
+@@ -1053,7 +1061,10 @@ impl CodegenEmitter for WasmEmitter {
+         _mono: Option<&MonoEmitInfo>,
+         _threads: usize,
+     ) -> Result<Vec<u8>, String> {
+-        self.emit_ir(&module.ir, &module.extern_data, target, opts, false)
++        self.emit_ir(&module.ir, &module.extern_data, target, opts, false, wz_wasm::emit::LinkSections {
++            functions: Some(&module.fn_link_sections),
++            data: Some(&module.data_link_sections),
++        })
+     }
+ 
+     fn emit_wz_object_with_mono_and_threads_demoted(
+@@ -1065,7 +1076,10 @@ impl CodegenEmitter for WasmEmitter {
+         _mono: Option<&MonoEmitInfo>,
+         _threads: usize,
+     ) -> Result<Vec<u8>, String> {
+-        self.emit_ir(&module.ir, &module.extern_data, target, opts, true)
++        self.emit_ir(&module.ir, &module.extern_data, target, opts, true, wz_wasm::emit::LinkSections {
++            functions: Some(&module.fn_link_sections),
++            data: Some(&module.data_link_sections),
++        })
+     }
+ }
+ 
+diff --git a/v2/crates/wz-mir/src/abi.rs b/v2/crates/wz-mir/src/abi.rs
+index 60f32ca..5e10c5a 100644
+--- a/v2/crates/wz-mir/src/abi.rs
++++ b/v2/crates/wz-mir/src/abi.rs
+@@ -216,11 +216,30 @@ pub fn lower_fn_abi<'tcx>(cx: &WzCodegenCx<'tcx>, fn_abi: &FnAbi<'tcx, Ty<'tcx>>
+             };
+             let ta = scalar_to_ir(a, true);
+             let tb = scalar_to_ir(b, true);
+-            ir_returns.push(ta);
+-            ir_returns.push(tb);
+-            ir_ret_attrs.extend([RetAttrs::PLAIN, RetAttrs::PLAIN]);
+             let pair_ty = WzType::Ir(TypeId::pair(ta, tb).expect("valid scalar pair return"));
+-            (RetAbi::Pair(ta, tb), pair_ty)
++            if cx.target.arch == wz_target::Arch::Wasm32 {
++                let layout = fn_abi.ret.layout;
++                let align = layout.align.bytes() as u32;
++                synthetic_sret = true;
++                ir_params.push(TypeId::PTR);
++                ir_param_attrs.push(ParamAttrs::SRET);
++                param_abis.push(ParamAbi::SRet { align });
++                (
++                    RetAbi::MultiCastSret {
++                        cast_ty: pair_ty,
++                        units: vec![ta, tb],
++                        offsets: vec![0, a.size(&cx.tcx).align_to(b.primitive().default_align(&cx.tcx)).bytes()],
++                        size: layout.size.bytes(),
++                        align,
++                    },
++                    pair_ty,
++                )
++            } else {
++                ir_returns.push(ta);
++                ir_returns.push(tb);
++                ir_ret_attrs.extend([RetAttrs::PLAIN, RetAttrs::PLAIN]);
++                (RetAbi::Pair(ta, tb), pair_ty)
++            }
+         }
+         PassMode::Cast { cast, .. } => {
+             let cast_ty = cx.cast_backend_type(cast);
+@@ -747,11 +766,11 @@ pub fn compute_param_deref<'tcx>(
+     sig_def: &WzFnSigDef,
+ ) -> Vec<(u32, u32, u32)> {
+     let mut ir_idx: usize = match &fn_abi.ret.mode {
+-        PassMode::Ignore | PassMode::Pair(_, _) => 0,
++        PassMode::Ignore => 0,
+         #[cfg(wz_rustc_1_101_plus)]
+         PassMode::IndirectUnsized { .. } => 0,
+         PassMode::Indirect { .. } => 1,
+-        PassMode::Direct(_) | PassMode::Cast { .. } => usize::from(sig_def.synthetic_sret),
++        PassMode::Direct(_) | PassMode::Cast { .. } | PassMode::Pair(..) => usize::from(sig_def.synthetic_sret),
+     };
+     let mut out = Vec::new();
+     let ptr_bytes = cx.target.pointer_bytes() as u32;
+@@ -856,11 +875,11 @@ pub fn compute_noalias_blocked_params<'tcx>(
+ ) -> Vec<bool> {
+     let mut blocked = vec![false; sig_def.ir_sig.params.len()];
+     let mut ir_idx: usize = match &fn_abi.ret.mode {
+-        PassMode::Ignore | PassMode::Pair(_, _) => 0,
++        PassMode::Ignore => 0,
+         #[cfg(wz_rustc_1_101_plus)]
+         PassMode::IndirectUnsized { .. } => 0,
+         PassMode::Indirect { .. } => 1,
+-        PassMode::Direct(_) | PassMode::Cast { .. } => usize::from(sig_def.synthetic_sret),
++        PassMode::Direct(_) | PassMode::Cast { .. } | PassMode::Pair(..) => usize::from(sig_def.synthetic_sret),
+     };
+     let ptr_bytes = cx.target.pointer_bytes() as u32;
+     let mark = |blocked: &mut [bool], idx: usize, flag: bool| {
+diff --git a/v2/crates/wz-mir/src/builder.rs b/v2/crates/wz-mir/src/builder.rs
+index 4c9bdd5..901faf1 100644
+--- a/v2/crates/wz-mir/src/builder.rs
++++ b/v2/crates/wz-mir/src/builder.rs
+@@ -1269,31 +1269,22 @@ impl<'a, 'tcx> WzBuilder<'a, 'tcx> {
+                 .collect();
+             return self.cx.state.borrow_mut().intern_agg_val(ty, elems);
+         }
++        let a = self.materialize_ir(lhs);
++        let b_raw = self.materialize_ir(rhs);
+         let mut st = self.cx.state.borrow_mut();
+-        let a = match Self::try_materialize_simple_in(&mut st, self.func, lhs) {
+-            Some(v) => v,
+-            None => {
+-                drop(st);
+-                let v = self.materialize_ir(lhs);
+-                st = self.cx.state.borrow_mut();
+-                v
+-            }
+-        };
+-        let b_raw = match Self::try_materialize_simple_in(&mut st, self.func, rhs) {
+-            Some(v) => v,
+-            None => {
+-                drop(st);
+-                let v = self.materialize_ir(rhs);
+-                st = self.cx.state.borrow_mut();
+-                v
+-            }
+-        };
+         let ty = st
+             .module
+             .defined_func(self.func)
+             .and_then(|f| f.value_type(a))
+             .unwrap_or(TypeId::INVALID);
+         let b = self.coerce_ir_value_in(&mut st, b_raw, ty);
++        if op == Opcode::FRem && self.cx.target.arch == wz_target::Arch::Wasm32
++            && matches!(ty, TypeId::F32 | TypeId::F64)
++        {
++            drop(st);
++            let symbol = if ty == TypeId::F32 { "fmodf" } else { "fmod" };
++            return crate::intrinsics::emit_libm_call(self, symbol, &[ty, ty], ty, &[a, b]);
++        }
+         let (_, res) =
+             self.emit_val_in(&mut st, op, flags, ty, ValueFlags::NONE, &[a.raw(), b.raw()], 0);
+         self.ssa(res, ty)
+diff --git a/v2/crates/wz-mir/src/cx.rs b/v2/crates/wz-mir/src/cx.rs
+index b0273de..bc6d3be 100644
+--- a/v2/crates/wz-mir/src/cx.rs
++++ b/v2/crates/wz-mir/src/cx.rs
+@@ -1949,6 +1949,9 @@ impl<'tcx> MiscCodegenMethods<'tcx> for WzCodegenCx<'tcx> {
+                 && ext.id == fid
+             {
+                 crate::abi::apply_wasm_import_module(self.tcx, instance.def_id(), ext);
++                if let Some(binding) = crate::rustc_compat::wasm_import_binding(self.tcx, instance) {
++                    ext.import_module = Some(binding);
++                }
+             }
+         }
+         crate::win_dll::record_extern_fn_dllimport(self, instance.def_id(), fid);
+diff --git a/v2/crates/wz-mir/src/driver.rs b/v2/crates/wz-mir/src/driver.rs
+index f33b5d3..00de51d 100644
+--- a/v2/crates/wz-mir/src/driver.rs
++++ b/v2/crates/wz-mir/src/driver.rs
+@@ -127,6 +127,7 @@ pub struct ObjectOptions {
+     pub debug_format: DebugFormat,
+     pub macho_min_os: Option<(u16, u8, u8)>,
+     pub macho_sdk: Option<(u16, u8, u8)>,
++    pub macho_platform: Option<u32>,
+ }
+ 
+ impl Default for ObjectOptions {
+@@ -143,6 +144,7 @@ impl Default for ObjectOptions {
+             debug_format: DebugFormat::Auto,
+             macho_min_os: None,
+             macho_sdk: None,
++            macho_platform: None,
+         }
+     }
+ }
+@@ -185,6 +187,7 @@ impl EmitOptions {
+                 "strip_local_symbols": oo.strip_local_symbols,
+                 "debug_format": oo.debug_format.as_str(),
+                 "macho_min_os": oo.macho_min_os.map(|(a, b, c)| vec![a as u64, b as u64, c as u64]),
++                "macho_platform": oo.macho_platform,
+                 "macho_sdk": oo.macho_sdk.map(|(a, b, c)| vec![a as u64, b as u64, c as u64]),
+             }
+         })
+@@ -1210,6 +1213,8 @@ pub struct WzTargetMachine {
+     pub pic: bool,
+     pub emit_debug: bool,
+     pub strip_local_symbols: bool,
++    pub macho_platform: Option<u32>,
++    pub macho_min_os: Option<(u16, u8, u8)>,
+     pub is_lto: bool,
+     pub codegen_units: usize,
+     pub remaining_cgus: Arc<AtomicUsize>,
+@@ -1268,6 +1273,8 @@ impl fmt::Debug for WzTargetMachine {
+     }
+ }
+ 
++mod emit_options;
++
+ impl WzTargetMachine {
+     pub fn from_session(
+         sess: &Session,
+@@ -1275,10 +1282,22 @@ impl WzTargetMachine {
+         emitter: Arc<dyn CodegenEmitter>,
+     ) -> Self {
+         let target = target_spec_from_sess(sess);
++        let macho_platform = match (&sess.target.os, &sess.target.env) {
++            (rustc_target::spec::Os::IOs, rustc_target::spec::Env::Sim) => Some(7),
++            (rustc_target::spec::Os::IOs, rustc_target::spec::Env::MacAbi) => Some(6),
++            (rustc_target::spec::Os::IOs, _) => Some(2),
++            _ => None,
++        };
++        let macho_min_os = macho_platform.map(|_| {
++            let version = sess.apple_deployment_target();
++            (version.major, version.minor, version.patch)
++        });
+         let emitter = default_emitter_for(&target, emitter);
+         let codegen_units = sess.opts.cg.codegen_units.unwrap_or(16).max(1);
+         Self {
+             target,
++            macho_platform,
++            macho_min_os,
+             opt_level: opt_level_from_sess(sess),
+             pic: sess.relocation_model() != RelocModel::Static,
+             emit_debug: sess.opts.debuginfo != DebugInfo::None,
+@@ -1349,30 +1368,6 @@ impl WzTargetMachine {
+         self
+     }
+ 
+-    pub fn emit_options(&self, opt_level: OptLevel) -> EmitOptions {
+-        let fold_at_level = opt_level.is_optimized();
+-        let object_options = ObjectOptions {
+-            fold_identical: fold_at_level,
+-            fold_rodata: fold_at_level,
+-            fold_relro: fold_at_level,
+-            cold_section_split: fold_at_level,
+-            emit_per_symbol_comdats: true,
+-            strip_local_symbols: self.strip_local_symbols,
+-            debug_format: if self.emit_debug {
+-                DebugFormat::Auto
+-            } else {
+-                DebugFormat::None
+-            },
+-            ..ObjectOptions::default()
+-        };
+-        EmitOptions {
+-            opt_level,
+-            pic: self.pic,
+-            emit_debug: self.emit_debug,
+-            object_options,
+-        }
+-    }
+-
+     fn to_core_json(&self) -> serde_json::Value {
+         let (pgo_mode, pgo_path) = self.optimizer.pgo_info();
+         serde_json::json!({
+@@ -1381,6 +1376,8 @@ impl WzTargetMachine {
+             "pic": self.pic,
+             "emit_debug": self.emit_debug,
+             "strip_local_symbols": self.strip_local_symbols,
++            "macho_platform": self.macho_platform,
++            "macho_min_os": self.macho_min_os,
+             "is_lto": self.is_lto,
+             "codegen_units": self.codegen_units,
+             "embed_wzir": self.embed_wzir,
+diff --git a/v2/crates/wz-mir/src/driver/emit_options.rs b/v2/crates/wz-mir/src/driver/emit_options.rs
+new file mode 100644
+index 0000000..377ed4a
+--- /dev/null
++++ b/v2/crates/wz-mir/src/driver/emit_options.rs
+@@ -0,0 +1,29 @@
++use super::{DebugFormat, EmitOptions, ObjectOptions, OptLevel, WzTargetMachine};
++
++impl WzTargetMachine {
++    pub fn emit_options(&self, opt_level: OptLevel) -> EmitOptions {
++        let fold_at_level = opt_level.is_optimized();
++        let object_options = ObjectOptions {
++            fold_identical: fold_at_level,
++            fold_rodata: fold_at_level,
++            fold_relro: fold_at_level,
++            cold_section_split: fold_at_level,
++            emit_per_symbol_comdats: true,
++            macho_platform: self.macho_platform,
++            macho_min_os: self.macho_min_os,
++            strip_local_symbols: self.strip_local_symbols,
++            debug_format: if self.emit_debug {
++                DebugFormat::Auto
++            } else {
++                DebugFormat::None
++            },
++            ..ObjectOptions::default()
++        };
++        EmitOptions {
++            opt_level,
++            pic: self.pic,
++            emit_debug: self.emit_debug,
++            object_options,
++        }
++    }
++}
+diff --git a/v2/crates/wz-mir/src/intrinsics.rs b/v2/crates/wz-mir/src/intrinsics.rs
+index d83b9b6..f59d7c9 100644
+--- a/v2/crates/wz-mir/src/intrinsics.rs
++++ b/v2/crates/wz-mir/src/intrinsics.rs
+@@ -1021,6 +1021,13 @@ impl<'a, 'tcx> IntrinsicCallBuilderMethods<'tcx> for WzBuilder<'a, 'tcx> {
+             }
+ 
+             // ---- Catch unwind (`core::intrinsics::catch_unwind`) ----
++            "catch_unwind" if self.tcx().sess.panic_strategy() == rustc_target::spec::PanicStrategy::Abort => {
++                let callback = self.ensure_scalar(args[0].immediate(), TypeId::PTR);
++                let data = self.ensure_scalar(args[1].immediate(), TypeId::PTR);
++                let signature = Signature::new(vec![TypeId::PTR], Vec::new(), CallingConv::Rust);
++                self.emit_indirect_ir_call(callback, signature, &[data]);
++                OperandValue::Immediate(self.const_i32(0))
++            }
+             "catch_unwind" => {
+                 let try_fn = self.ensure_scalar(args[0].immediate(), TypeId::PTR);
+                 let data = self.ensure_scalar(args[1].immediate(), TypeId::PTR);
+diff --git a/v2/crates/wz-mir/src/parallel_cgu.rs b/v2/crates/wz-mir/src/parallel_cgu.rs
+index a671f4b..35c3c02 100644
+--- a/v2/crates/wz-mir/src/parallel_cgu.rs
++++ b/v2/crates/wz-mir/src/parallel_cgu.rs
+@@ -1034,6 +1034,8 @@ mod tests {
+             pic: true,
+             emit_debug: false,
+             strip_local_symbols: false,
++            macho_platform: None,
++            macho_min_os: None,
+             is_lto: false,
+             codegen_units: 4,
+             remaining_cgus: remaining,
+diff --git a/v2/crates/wz-mir/src/rustc_compat.rs b/v2/crates/wz-mir/src/rustc_compat.rs
+index e1f73df..31d6f57 100644
+--- a/v2/crates/wz-mir/src/rustc_compat.rs
++++ b/v2/crates/wz-mir/src/rustc_compat.rs
+@@ -1011,6 +1011,16 @@ pub fn run_rustc_driver_with_callbacks(
+     rustc_driver::run_compiler(args, callbacks);
+ }
+ 
++pub fn wasm_import_binding<'tcx>(tcx: TyCtxt<'tcx>, instance: ty::Instance<'tcx>) -> Option<String> {
++    let id = instance.def_id();
++    if !tcx.sess.target.is_like_wasm || !tcx.is_foreign_item(id) {
++        return None;
++    }
++    let namespace = tcx.wasm_import_module_map(id.krate).get(&id)?;
++    let field = tcx.codegen_fn_attrs(id).symbol_name.unwrap_or_else(|| tcx.item_name(id));
++    Some(format!("{namespace}\0{field}"))
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/v2/crates/wz-obj/src/macho.rs b/v2/crates/wz-obj/src/macho.rs
+index b6b16bc..f6278cb 100644
+--- a/v2/crates/wz-obj/src/macho.rs
++++ b/v2/crates/wz-obj/src/macho.rs
+@@ -56,7 +56,7 @@ fn build_macho_writer<'a>(
+         + module.data.len()
+         + module.data_aliases.len()
+         + module.extern_symbols.len();
+-    let mut writer = MachoWriter::new(arch, minos, sdk, sym_hint);
++    let mut writer = MachoWriter::new(arch, options.macho_platform, minos, sdk, sym_hint);
+ 
+     let mut sym_map: FxHashMap<ObjSymbolId, MachoSymbolId> =
+         FxHashMap::with_capacity_and_hasher(sym_hint, Default::default());
+diff --git a/v2/crates/wz-obj/src/macho_writer.rs b/v2/crates/wz-obj/src/macho_writer.rs
+index 461b70e..5aa0c4c 100644
+--- a/v2/crates/wz-obj/src/macho_writer.rs
++++ b/v2/crates/wz-obj/src/macho_writer.rs
+@@ -272,6 +272,7 @@ struct MachoSymbol {
+ /// Direct Mach-O 64-bit relocatable object file builder.
+ pub(crate) struct MachoWriter {
+     arch: Arch,
++    platform: u32,
+     minos: u32,
+     sdk: u32,
+     sections: Vec<MachoSection>,
+@@ -283,11 +284,12 @@ pub(crate) struct MachoWriter {
+ }
+ 
+ impl MachoWriter {
+-    pub(crate) fn new(arch: Arch, minos: u32, sdk: u32, sym_hint: usize) -> Self {
++    pub(crate) fn new(arch: Arch, platform: Option<u32>, minos: u32, sdk: u32, sym_hint: usize) -> Self {
+         let mut strtab = Vec::with_capacity(1 + sym_hint.saturating_mul(48));
+         strtab.push(0);
+         Self {
+             arch,
++            platform: platform.unwrap_or(macho::PLATFORM_MACOS),
+             minos,
+             sdk,
+             sections: Vec::with_capacity(16),
+@@ -833,7 +835,7 @@ impl MachoWriter {
+         // 4c. `LC_BUILD_VERSION` (24 bytes).
+         out.push_u32(macho::LC_BUILD_VERSION)?;
+         out.push_u32(BUILD_VERSION_COMMAND_SIZE as u32)?;
+-        out.push_u32(macho::PLATFORM_MACOS)?;
++        out.push_u32(self.platform)?;
+         out.push_u32(self.minos)?;
+         out.push_u32(self.sdk)?;
+         out.push_u32(0)?; // ntools
+diff --git a/v2/crates/wz-obj/src/model.rs b/v2/crates/wz-obj/src/model.rs
+index 8dcb521..e11286e 100644
+--- a/v2/crates/wz-obj/src/model.rs
++++ b/v2/crates/wz-obj/src/model.rs
+@@ -396,6 +396,7 @@ pub struct ObjectOptions {
+     /// Optional Mach-O `LC_BUILD_VERSION` SDK version `(major, minor, patch)`.
+     /// Defaults to `None` -> macOS `12.0.0` (`0x000c_0000`).
+     pub macho_sdk: Option<(u16, u8, u8)>,
++    pub macho_platform: Option<u32>,
+ }
+ 
+ impl Default for ObjectOptions {
+@@ -412,6 +413,7 @@ impl Default for ObjectOptions {
+             debug_format: DebugFormat::Auto,
+             macho_min_os: None,
+             macho_sdk: None,
++            macho_platform: None,
+         }
+     }
+ }
+diff --git a/v2/crates/wz-obj/tests/ios.rs b/v2/crates/wz-obj/tests/ios.rs
+new file mode 100644
+index 0000000..1f58cb7
+--- /dev/null
++++ b/v2/crates/wz-obj/tests/ios.rs
+@@ -0,0 +1,17 @@
++use wz_obj::{ObjectModule, ObjectOptions, write_object};
++use wz_target::TargetSpec;
++
++#[test]
++fn macho_ios_build_version_identifies_the_device_platform() {
++    let target = TargetSpec::parse("aarch64-apple-darwin").unwrap();
++    let module = ObjectModule::new(target);
++    let options = ObjectOptions {
++        macho_platform: Some(2),
++        macho_min_os: Some((16, 0, 0)),
++        ..ObjectOptions::default()
++    };
++    let bytes = write_object(&target, &module, &options).unwrap();
++    let command = [0x32_u32, 24, 2, 16 << 16, 0, 0];
++    let expected = command.map(u32::to_le_bytes).concat();
++    assert!(bytes.windows(expected.len()).any(|window| window == expected));
++}
+diff --git a/v2/crates/wz-wasm/src/emit/fp_mem.rs b/v2/crates/wz-wasm/src/emit/fp_mem.rs
+index f15aba3..f1b44d7 100644
+--- a/v2/crates/wz-wasm/src/emit/fp_mem.rs
++++ b/v2/crates/wz-wasm/src/emit/fp_mem.rs
+@@ -406,6 +406,42 @@ impl<'a> FuncEmitter<'a> {
+         Ok(())
+     }
+ 
++    fn emit_i128_to_fp(&mut self, src: ValueId, dst: TypeId, signed: bool) -> Result<(), WasmError> {
++        use WasmOp::*;
++
++        let (low, high) = self.emit_val_lo_hi(src)?;
++        let lo = self.alloc_local(ValType::I64);
++        let hi = self.alloc_local(ValType::I64);
++        let scale = self.alloc_local(ValType::F64);
++        self.ops.extend([
++            LocalGet(low), LocalSet(lo),
++            LocalGet(high), LocalSet(hi),
++            F64Const(1.0f64.to_bits()), LocalSet(scale),
++        ]);
++        if signed {
++            self.ops.extend([LocalGet(hi), I64Const(0), I64LtS, IfEmpty]);
++            self.emit_neg_i128_in_place(lo, hi);
++            self.ops.extend([F64Const((-1.0f64).to_bits()), LocalSet(scale), End]);
++        }
++        self.ops.extend([
++            BlockEmpty, LoopEmpty,
++            LocalGet(hi), I64Eqz, BrIf(1),
++            LocalGet(lo), I64Const(1), I64ShrU,
++            LocalGet(lo), I64Const(1), I64And, I64Or,
++            LocalGet(hi), I64Const(63), I64Shl, I64Or, LocalSet(lo),
++            LocalGet(hi), I64Const(1), I64ShrU, LocalSet(hi),
++            LocalGet(scale), F64Const(2.0f64.to_bits()), F64Mul, LocalSet(scale),
++            Br(0), End, End,
++            LocalGet(lo),
++        ]);
++        if dst == TypeId::F32 {
++            self.ops.extend([F32ConvertI64U, F64PromoteF32, LocalGet(scale), F64Mul, F32DemoteF64]);
++        } else {
++            self.ops.extend([F64ConvertI64U, LocalGet(scale), F64Mul]);
++        }
++        Ok(())
++    }
++
+     pub(super) fn emit_int_to_fp(
+         &mut self,
+         src: ValueId,
+@@ -439,6 +475,7 @@ impl<'a> FuncEmitter<'a> {
+                     self.ops.push(WasmOp::F64ConvertI32U);
+                 }
+             }
++            (TypeId::I128, TypeId::F32 | TypeId::F64) => self.emit_i128_to_fp(src, dst_ty, signed)?,
+             (TypeId::I64, TypeId::F32) => {
+                 self.emit_val(src, depth)?;
+                 self.ops.push(if signed {
+diff --git a/v2/crates/wz-wasm/src/emit/int_ops.rs b/v2/crates/wz-wasm/src/emit/int_ops.rs
+index 419b975..78b0afb 100644
+--- a/v2/crates/wz-wasm/src/emit/int_ops.rs
++++ b/v2/crates/wz-wasm/src/emit/int_ops.rs
+@@ -626,12 +626,85 @@ impl<'a> FuncEmitter<'a> {
+                 }
+                 Ok(())
+             }
++            TypeId::I128 => {
++                let (alo, ahi) = self.emit_val_lo_hi(a)?;
++                let (blo, bhi) = self.emit_val_lo_hi(b)?;
++                let mut arithmetic = *inst;
++                arithmetic.op = match kind {
++                    OverflowKind::Add => Opcode::Add,
++                    OverflowKind::Sub => Opcode::Sub,
++                    OverflowKind::Mul => Opcode::Mul,
++                };
++                self.emit_int_binop(&arithmetic, val_ty, 0)?;
++                let lo = self.alloc_local(ValType::I64);
++                let hi = self.alloc_local(ValType::I64);
++                self.ops.extend([
++                    WasmOp::LocalSet(hi),
++                    WasmOp::LocalTee(lo),
++                    WasmOp::LocalGet(hi),
++                ]);
++                if kind == OverflowKind::Mul {
++                    self.emit_i128_mul_overflow(alo, ahi, blo, bhi, lo, hi, signed);
++                } else if signed {
++                    let other = if kind == OverflowKind::Add { hi } else { ahi };
++                    self.ops.extend([
++                        WasmOp::LocalGet(ahi), WasmOp::LocalGet(hi), WasmOp::I64Xor,
++                        WasmOp::LocalGet(bhi), WasmOp::LocalGet(other), WasmOp::I64Xor,
++                        WasmOp::I64And, WasmOp::I64Const(0), WasmOp::I64LtS,
++                    ]);
++                } else {
++                    let ((lhs_lo, lhs_hi), (rhs_lo, rhs_hi)) = if kind == OverflowKind::Add {
++                        ((lo, hi), (alo, ahi))
++                    } else {
++                        ((alo, ahi), (blo, bhi))
++                    };
++                    self.ops.extend([
++                        WasmOp::LocalGet(lhs_hi), WasmOp::LocalGet(rhs_hi), WasmOp::I64LtU,
++                        WasmOp::LocalGet(lhs_hi), WasmOp::LocalGet(rhs_hi), WasmOp::I64Eq,
++                        WasmOp::LocalGet(lhs_lo), WasmOp::LocalGet(rhs_lo), WasmOp::I64LtU,
++                        WasmOp::I32And, WasmOp::I32Or,
++                    ]);
++                }
++                Ok(())
++            }
+             _ => Err(WasmError::Unsupported(format!(
+                 "overflow op on `{val_ty}`"
+             ))),
+         }
+     }
+ 
++    fn emit_i128_mul_overflow(
++        &mut self,
++        alo: u32,
++        ahi: u32,
++        blo: u32,
++        bhi: u32,
++        lo: u32,
++        hi: u32,
++        signed: bool,
++    ) {
++        let overflow = self.alloc_local(ValType::I32);
++        self.ops.extend([
++            WasmOp::I32Const(0), WasmOp::LocalSet(overflow),
++            WasmOp::LocalGet(blo), WasmOp::LocalGet(bhi), WasmOp::I64Or,
++            WasmOp::I64Eqz, WasmOp::I32Eqz, WasmOp::IfEmpty,
++        ]);
++        self.emit_i128_div_rem(lo, hi, blo, bhi, signed, false);
++        self.ops.extend([
++            WasmOp::LocalGet(ahi), WasmOp::I64Ne, WasmOp::LocalSet(overflow),
++            WasmOp::LocalGet(alo), WasmOp::I64Ne, WasmOp::LocalGet(overflow), WasmOp::I32Or,
++        ]);
++        if signed {
++            self.ops.extend([
++                WasmOp::LocalGet(ahi), WasmOp::I64Const(i64::MIN), WasmOp::I64Eq,
++                WasmOp::LocalGet(alo), WasmOp::I64Eqz, WasmOp::I32And,
++                WasmOp::LocalGet(blo), WasmOp::LocalGet(bhi), WasmOp::I64And,
++                WasmOp::I64Const(-1), WasmOp::I64Eq, WasmOp::I32And, WasmOp::I32Or,
++            ]);
++        }
++        self.ops.extend([WasmOp::LocalSet(overflow), WasmOp::End, WasmOp::LocalGet(overflow)]);
++    }
++
+     pub(super) fn emit_carry_borrow(
+         &mut self,
+         inst: &Inst,
+diff --git a/v2/crates/wz-wasm/src/emit/mod.rs b/v2/crates/wz-wasm/src/emit/mod.rs
+index 0d82371..04122bc 100644
+--- a/v2/crates/wz-wasm/src/emit/mod.rs
++++ b/v2/crates/wz-wasm/src/emit/mod.rs
+@@ -115,12 +115,19 @@ pub(super) struct ModuleEnv {
+     pub(super) eh_cpp_tag: Option<(u32, u32)>,
+ }
+ 
++#[derive(Default, Clone, Copy)]
++pub struct LinkSections<'a> {
++    pub functions: Option<&'a rustc_hash::FxHashMap<wz_ir::FuncId, String>>,
++    pub data: Option<&'a rustc_hash::FxHashMap<DataId, String>>,
++}
++
+ /// Compiles an entire `wz_ir::Module` into a relocatable WebAssembly `.o` byte vector.
+ pub fn compile_module_impl(
+     module: &Module,
+     extern_data: &FxHashSet<DataId>,
+     _pic: bool,
+     opt_level: OptLevel,
++    sections: LinkSections,
+ ) -> Result<Vec<u8>, WasmError> {
+     if module.target.arch != Arch::Wasm32 {
+         return Err(WasmError::Unsupported(format!(
+@@ -188,6 +195,18 @@ pub fn compile_module_impl(
+     builder.import_table = needs_indirect_table;
+     builder.import_stack_pointer = needs_stack_pointer;
+ 
++    if let Some(link_sections) = sections.data {
++        for obj in &module.data_objects {
++            if let Some(section) = link_sections.get(&obj.id)
++                && !extern_data.contains(&obj.id)
++                && obj.relocs.is_empty()
++                && !section.starts_with('.')
++            {
++                builder.custom_sections.push((section.clone(), obj.bytes.clone()));
++            }
++        }
++    }
++
+     let total_funcs = module.func_index.len();
+     let mut func_wasm_idx = vec![0u32; total_funcs];
+     let mut func_sym_idx = vec![0u32; total_funcs];
+@@ -209,17 +228,29 @@ pub fn compile_module_impl(
+         let wasm_idx = next_func_idx;
+         next_func_idx += 1;
+ 
++        let binding = sections
++            .functions
++            .and_then(|table| table.get(&ext.id))
++            .or(ext.import_module.as_ref());
++        let (namespace, field) = match binding {
++            Some(binding) => binding.split_once('\0').unwrap_or((binding, &ext.name)),
++            None => ("env", ext.name.as_str()),
++        };
+         builder.func_imports.push(WasmFuncImport {
+-            module: ext.import_module.as_deref().unwrap_or("env").to_owned(),
+-            name: ext.name.clone(),
++            module: namespace.to_owned(),
++            name: field.to_owned(),
+             type_idx,
+         });
+ 
+         let sym_idx = builder.symbols.len() as u32;
++        let mut flags = symbol_flags(ext.linkage, ext.visibility, false);
++        if binding.is_some() {
++            flags |= WASM_SYM_EXPLICIT_NAME;
++        }
+         builder.symbols.push(WasmSymbol::Function {
+-            flags: symbol_flags(ext.linkage, ext.visibility, false),
++            flags,
+             func_idx: wasm_idx,
+-            name: None,
++            name: binding.map(|_| ext.name.clone()),
+         });
+ 
+         func_wasm_idx[fid_idx] = wasm_idx;
+diff --git a/v2/crates/wz-wasm/src/lib.rs b/v2/crates/wz-wasm/src/lib.rs
+index f4f226d..1b8b05a 100644
+--- a/v2/crates/wz-wasm/src/lib.rs
++++ b/v2/crates/wz-wasm/src/lib.rs
+@@ -48,7 +48,7 @@ pub fn compile_module(
+     pic: bool,
+     opt_level: OptLevel,
+ ) -> Result<Vec<u8>, WasmError> {
+-    emit::compile_module_impl(module, &FxHashSet::default(), pic, opt_level)
++    emit::compile_module_impl(module, &FxHashSet::default(), pic, opt_level, Default::default())
+ }
+ 
+ /// Compiles a verified `wz-ir` [`IrModule`] targeting `Arch::Wasm32`, treating every
+@@ -60,7 +60,7 @@ pub fn compile_module_with_extern_data(
+     pic: bool,
+     opt_level: OptLevel,
+ ) -> Result<Vec<u8>, WasmError> {
+-    emit::compile_module_impl(module, extern_data, pic, opt_level)
++    emit::compile_module_impl(module, extern_data, pic, opt_level, Default::default())
+ }
+ 
+ /// Emits a minimal valid relocatable WebAssembly `.o` stub containing a sentinel
+diff --git a/v2/crates/wz-wasm/tests/wasm_backend_e2e.rs b/v2/crates/wz-wasm/tests/wasm_backend_e2e.rs
+index b20414f..e8db824 100644
+--- a/v2/crates/wz-wasm/tests/wasm_backend_e2e.rs
++++ b/v2/crates/wz-wasm/tests/wasm_backend_e2e.rs
+@@ -1502,6 +1502,123 @@ const bytes = fs.readFileSync(process.argv[1]);
+     }
+ }
+ 
++#[test]
++fn wasm_imports_and_custom_sections_survive_linking() {
++    let mut mb = ModuleBuilder::new(wasm_unknown_target());
++    let import = mb.declare_extern(
++        "rust_symbol",
++        Signature::new(vec![TypeId::I32], vec![TypeId::I32], CallingConv::Wasm),
++    );
++    let metadata = mb.add_data("meta", 1, DataSection::Rodata, vec![3, 5, 7]);
++    let fid = mb.declare_function("observe", vec![TypeId::I32], vec![TypeId::I32], CallingConv::Wasm);
++    let mut fb = mb.build_function(fid);
++    let entry = fb.create_block();
++    fb.switch_to_block(entry);
++    let input = fb.param(0);
++    let output = fb.call(import, &[input], TypeId::I32, None, None).unwrap();
++    fb.ret(&[output]);
++    fb.finish();
++    let module = mb.finish();
++    verify_module(&module).unwrap();
++    let functions = [(import, "worker\0notify".to_owned())].into_iter().collect();
++    let data = [(metadata, "worker_meta".to_owned())].into_iter().collect();
++    let sections = wz_wasm::emit::LinkSections { functions: Some(&functions), data: Some(&data) };
++    let obj = wz_wasm::emit::compile_module_impl(&module, &FxHashSet::default(), false, OptLevel::None, sections).unwrap();
++    if let (Some(linker), Some(node)) = (discover_rust_lld(), discover_node()) {
++        let js = r#"
++const bytes = require('fs').readFileSync(process.argv[1]);
++const module = new WebAssembly.Module(bytes);
++const meta = WebAssembly.Module.customSections(module, "worker_meta");
++const { observe } = new WebAssembly.Instance(module, {worker: {notify: x => x + 1}}).exports;
++console.log(observe(41), Array.from(new Uint8Array(meta[0])).join(","));
++"#;
++        assert_eq!(link_and_run_node(&linker, &node, &obj, "wasm_import", js), "42 3,5,7");
++    }
++}
++
++#[test]
++fn i128_to_float_preserves_sign_and_rounds_once() {
++    let mut mb = ModuleBuilder::new(wasm_unknown_target());
++    for (name, cast, ty) in [
++        ("signed", Opcode::SIToFP, TypeId::F64),
++        ("unsigned", Opcode::UIToFP, TypeId::F64),
++        ("small", Opcode::UIToFP, TypeId::F32),
++    ] {
++        let fid = mb.declare_function(name, vec![TypeId::I64, TypeId::I64], vec![ty], CallingConv::Wasm);
++        let mut fb = mb.build_function(fid);
++        let entry = fb.create_block();
++        fb.switch_to_block(entry);
++        let low = fb.param(0);
++        let high = fb.param(1);
++        let low = fb.cast(Opcode::ZExt, low, TypeId::I128);
++        let high = fb.cast(Opcode::ZExt, high, TypeId::I128);
++        let shift = fb.const_int(TypeId::I128, 64);
++        let upper = fb.binop(Opcode::Shl, InstFlags::NONE, high, shift);
++        let value = fb.add(upper, low);
++        let result = fb.cast(cast, value, ty);
++        fb.ret(&[result]);
++        fb.finish();
++    }
++    let module = mb.finish();
++    verify_module(&module).unwrap();
++    let obj = compile_module(&module, false, OptLevel::None).unwrap();
++    if let (Some(linker), Some(node)) = (discover_rust_lld(), discover_node()) {
++        let js = r#"
++const bytes = require('fs').readFileSync(process.argv[1]);
++const { signed, unsigned, small } = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
++for (const n of [0n, -1n, -(1n << 127n), (1n << 128n) - 1n, (1n << 100n) + (1n << 47n) + 1n, (1n << 64n) + 2048n]) {
++  const high = n >> 64n;
++  const u = BigInt.asUintN(128, n);
++  if (signed(n, high) !== Number(BigInt.asIntN(128, n)) || unsigned(n, high) !== Number(u) || small(n, high) !== Math.fround(Number(u))) throw Error(String(n));
++}
++console.log("ok");
++"#;
++        assert_eq!(link_and_run_node(&linker, &node, &obj, "signed", js), "ok");
++    }
++}
++
++#[test]
++fn checked_i128_arithmetic_preserves_carries_and_signs() {
++    let mut mb = ModuleBuilder::new(wasm_unknown_target());
++    let fid = mb.declare_function("checked", vec![TypeId::I64], vec![TypeId::I32], CallingConv::Wasm);
++    {
++        let mut fb = mb.build_function(fid);
++        let entry = fb.create_block();
++        fb.switch_to_block(entry);
++        let arg = fb.param(0);
++        let rhs = fb.cast(Opcode::SExt, arg, TypeId::I128);
++        let mut flags = fb.const_int(TypeId::I32, 0);
++        for (opcode, signed, value) in [
++            (Opcode::AddOverflow, false, u128::MAX),
++            (Opcode::SubOverflow, false, 0),
++            (Opcode::AddOverflow, true, i128::MAX as u128),
++            (Opcode::SubOverflow, true, i128::MIN as u128),
++            (Opcode::MulOverflow, false, u128::MAX),
++            (Opcode::MulOverflow, true, i128::MIN as u128),
++        ] {
++            let lhs = fb.const_int(TypeId::I128, value);
++            let result = fb.int_overflow(opcode, signed, lhs, rhs);
++            let overflow = fb.extract_result(result, 1);
++            let bit = fb.cast(Opcode::ZExt, overflow, TypeId::I32);
++            let doubled = fb.add(flags, flags);
++            flags = fb.add(doubled, bit);
++        }
++        fb.ret(&[flags]);
++        fb.finish();
++    }
++    let module = mb.finish();
++    verify_module(&module).unwrap();
++    let obj = compile_module(&module, false, OptLevel::None).unwrap();
++    if let (Some(linker), Some(node)) = (discover_rust_lld(), discover_node()) {
++        let js = r#"
++const bytes = require('fs').readFileSync(process.argv[1]);
++const { checked } = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
++console.log(checked(0n), checked(1n), checked(2n), checked(-1n));
++"#;
++        assert_eq!(link_and_run_node(&linker, &node, &obj, "checked", js), "0 60 63 51");
++    }
++}
++
+ #[test]
+ fn e2e_zst_addr_of_slot_frameless() {
+     let mut mb = ModuleBuilder::new(wasm_unknown_target());

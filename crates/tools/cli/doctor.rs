@@ -392,19 +392,16 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             "install mr-boxington 2.5.1 and run mbx setup --yes",
         ),
         diagnosis(
-            "forge",
+            "whizzler",
             true,
-            check_tool("forge", &["--forge-version"]),
-            &format!(
-                "builds and tests use it; install: {}, then run: forge doctor",
-                crate::lint::FORGE_INSTALL
-            ),
+            check_tool("whizzler", &["--version"]),
+            "every Rust build uses it: sh .github/actions/whizzler/install.sh, then run: whizzler checkup",
         ),
         diagnosis(
             "cargo-nextest",
-            false,
+            true,
             check_tool("cargo-nextest", &["--version"]),
-            "only for CI test archives: brew install cargo-nextest",
+            "runs the Rust tests: brew install cargo-nextest",
         ),
     ];
 

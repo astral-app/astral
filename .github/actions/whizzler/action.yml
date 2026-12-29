@@ -1,0 +1,65 @@
+name: Install Whizzler
+description: Puts Whizzler, the compiler every Rust build uses, on the PATH for the pinned toolchain, from the homelab's own copy or the cache, and builds it from the pinned source and astral's patch when neither has it.
+
+inputs:
+  targets:
+    description: Extra Rust targets to install, separated by spaces
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Name this compiler
+      id: name
+      shell: bash
+      env:
+        RECIPE: ${{ hashFiles('rust-toolchain.toml', '.github/actions/whizzler/**') }}
+      run: echo "key=whizzler-$RUNNER_OS-$RUNNER_ARCH-$RECIPE" >> "$GITHUB_OUTPUT"
+
+    - name: Keep the homelab's compiled crates between runs
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        KEY: ${{ steps.name.outputs.key }}
+      run: echo "WHIZZLER_HOME=/astral-cache/whizzler/$KEY" >> "$GITHUB_ENV"
+
+    - name: Restore Whizzler
+      id: kit
+      if: runner.environment != 'self-hosted'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ~/.whizzler/bin
+          ~/.whizzler/backend
+        key: ${{ steps.name.outputs.key }}
+
+    - name: Install the pinned toolchain
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        toolchain=$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)
+        rustup toolchain install "$toolchain" --profile minimal --no-self-update
+        for target in $TARGETS; do rustup target add --toolchain "$toolchain" "$target"; done
+        echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+    - name: Build Whizzler
+      id: build
+      shell: bash
+      run: |
+        home=${WHIZZLER_HOME:-$HOME/.whizzler}
+        if [ ! -x "$home/bin/whizzler" ]; then
+          sh .github/actions/whizzler/install.sh
+          echo "built=true" >> "$GITHUB_OUTPUT"
+        fi
+        echo "$home/bin" >> "$GITHUB_PATH"
+        "$home/bin/whizzler" checkup
+
+    - name: Save Whizzler
+      if: runner.environment != 'self-hosted' && steps.build.outputs.built == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ~/.whizzler/bin
+          ~/.whizzler/backend
+        key: ${{ steps.name.outputs.key }}

@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::process::Command;
 
 use crate::repo;
 use crate::wasm_glue::{Target, generate};
