@@ -555,9 +555,9 @@ extern "rust-preserve-none" fn op_getfield(
     let following = fetch(code, pc + 1);
     let c = arg_c(instruction);
 
-    let (Some(key), Kind::Table(table)) = (
+    let (Some(key), Some(table)) = (
         constant(consts, c),
-        (register(regs, arg_b(instruction))).kind(),
+        register(regs, arg_b(instruction)).table(),
     ) else {
         become op_getfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
@@ -655,7 +655,7 @@ extern "rust-preserve-none" fn op_self(
     let c = arg_c(instruction);
     let object = register(regs, arg_b(instruction));
 
-    let (Some(key), Kind::Table(table)) = (constant(consts, c), object.kind()) else {
+    let (Some(key), Some(table)) = (constant(consts, c), object.table()) else {
         become op_self_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
 
@@ -867,9 +867,9 @@ extern "rust-preserve-none" fn op_setfield(
     let following = fetch(code, pc + 1);
     let b = arg_b(instruction);
 
-    let (Some(key), Kind::Table(table)) = (
+    let (Some(key), Some(table)) = (
         constant(consts, b),
-        (register(regs, arg_a(instruction))).kind(),
+        register(regs, arg_a(instruction)).table(),
     ) else {
         become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
@@ -924,8 +924,8 @@ extern "rust-preserve-none" fn op_setfield_slow(
 
     let table = &*register(regs, arg_a(instruction));
 
-    let value = match table.kind() {
-        Kind::Table(cell) => match cell.try_borrow_mut() {
+    let value = match table.table() {
+        Some(cell) => match cell.try_borrow_mut() {
             Ok(mut fields) if vm.raw_settable(&fields) => {
                 match fields.insert_absent_small(key, hash(ctx, b), value) {
                     Ok(slot) => {
