@@ -17,7 +17,7 @@ pub struct Verdict {
     pub refuted: Option<Fix>,
 }
 
-fn release(version: &str) -> Option<[u64; 3]> {
+pub fn release(version: &str) -> Option<[u64; 3]> {
     let mut parts = version.split('.').map(|part| part.parse::<u64>().ok());
     let numbers = [parts.next()??, parts.next()??, parts.next()??];
 
