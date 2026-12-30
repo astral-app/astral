@@ -727,7 +727,7 @@ end
 local fn add_shared_words(node)
 	local joined = $"{fixed_words()},{table.concat(shared_words(node), ",")}"
 	local words = table.concat(keep.words(joined), ", ")
-	if utf8.len(words) > MOST_FIXED_CHARACTERS then
+	if astral.text.length(words) > MOST_FIXED_CHARACTERS then
 		show_toast(t("TRANSLATE"), t("FIXED_WORDS_FULL"))
 		return
 	end
