@@ -1,2 +1,3 @@
 CANCEL = "Avbryt"
 WAITING = "Skickas om {seconds} s, när långsamt läge tar slut"
+TOO_LONG = "Långsamt läge tar slut {time}. Skicka ditt meddelande igen efter det."

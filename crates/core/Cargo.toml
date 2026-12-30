@@ -5,6 +5,36 @@ edition = "2024"
 publish = false
 autotests = false
 
+[package.metadata.repository]
+compiles = [
+	"docs/themes/palettes/phoenix-tokens-android.toml",
+	"docs/themes/palettes/phoenix-tokens.toml",
+	"keys/plugin-signing.pub",
+	"keys/sigstore/fulcio-intermediate.der",
+	"keys/sigstore/rekor.der",
+]
+
+[package.metadata.repository.tests]
+addon_targets = ["apps/web/public/screens", "packages/addons/plugins"]
+captured_screen = ["apps/web/public/screens"]
+cloud_storage = ["packages/addons/plugins/message-logger"]
+hook_points = ["docs/developer/plugins/hook-points.mdx", "docs/plugins.md"]
+lua_host = [
+	"packages/addons/plugins/declutter",
+	"packages/addons/plugins/live-markdown",
+	"packages/sdk/library/astral.lua",
+	"packages/sdk/permissions.toml",
+]
+marketplace = ["packages"]
+name_fonts = ["apps/web/public/discord-fonts/ggsans-Normal.woff2"]
+permissions = ["packages/addons/plugins"]
+phoenix_sheets = ["packages/sdk/res-images.txt"]
+plugin_start_costs = ["packages/addons/plugins"]
+plugins = ["packages/addons/plugins/show-me-your-name", "packages/catalog/index.toml"]
+repositories = ["keys/plugin-signing.pub"]
+signer_news = ["packages/release/signer-news.toml"]
+svg_png = ["packages/addons/plugins/zip-preview/manifest.toml"]
+
 [lib]
 crate-type = ["staticlib", "rlib"]
 

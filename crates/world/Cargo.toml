@@ -5,6 +5,9 @@ edition = "2024"
 publish = false
 autotests = false
 
+[package.metadata.repository.tests]
+shares = ["apps/web/public/samples"]
+
 [lib]
 test = false
 
