@@ -150,7 +150,7 @@ end
 -- of people. This many fit with every decoration switched off.
 local MAX_PEOPLE = 2500
 
-local fn cleaner(fields)
+local fn cleaner_of(fields)
 	local cleaner = { changed = false }
 	local left = MAX_PEOPLE
 
@@ -295,7 +295,7 @@ local fn strip_event(event)
 	if #fields == 0 or not clean_event or type(event.data) != "table" then
 		return nil
 	end
-	local clean = cleaner(fields)
+	local clean = cleaner_of(fields)
 	clean_event(clean, event.data)
 	return clean.changed and event.data or nil
 end
@@ -352,7 +352,7 @@ local fn clean_messages(clean, value)
 end
 
 local fn strip_messages(body)
-	local clean = cleaner(stripped_fields(false))
+	local clean = cleaner_of(stripped_fields(false))
 	clean_messages(clean, body)
 	return clean.changed
 end
@@ -373,7 +373,7 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/users/%d+/profile$",
 	response = strip_response(fn(profile)
-		local clean = cleaner(stripped_fields(false))
+		local clean = cleaner_of(stripped_fields(false))
 		clean.person(profile.user)
 		clean.member(profile.guild_member)
 		clean.each(profile.mutual_friends, clean.person)
