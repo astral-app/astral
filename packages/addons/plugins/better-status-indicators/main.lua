@@ -124,12 +124,9 @@ end
 
 local fn ring(node)
 	local color = ring_color(statuses:get(user_of(node.key)))
-	if not color then
-		return nil
-	end
 	return {
 		border_color = color,
-		border_width = tonumber(astral.settings.values.thickness) or 2,
+		border_width = color and (tonumber(astral.settings.values.thickness) or 2),
 		no_holes = astral.settings.values.keepDot != true,
 	}
 end
@@ -138,9 +135,10 @@ for _, source in ipairs(AVATAR_SOURCES) do
 	astral.ui.patch({ source = source }, ring)
 end
 
+-- An opacity of 0 leaves the dots Discord draws while it starts visible.
 local fn hide_dot()
 	if astral.settings.values.keepDot != true then
-		return { opacity = 0 }
+		return { hidden = true }
 	end
 end
 
