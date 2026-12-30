@@ -1,0 +1,4 @@
+MESSAGES = "メッセージ"
+MESSAGES_SUBTITLE = "確認なしでメッセージを削除します。"
+EMBEDS = "埋め込み"
+EMBEDS_SUBTITLE = "確認なしで埋め込みを削除します。"

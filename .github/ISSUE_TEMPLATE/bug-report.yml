@@ -60,6 +60,7 @@ body:
         - Channel Typing Indicators
         - Character Counter
         - Chat Bubbles
+        - Chatbox Avatar
         - Clear URLs
         - Cross Mod Badges
         - Custom Commands
@@ -113,6 +114,7 @@ body:
         - Preview Message
         - Privacy Screen
         - PronounDB
+        - Quick Delete
         - Quote Card
         - Reaction Avatars
         - Relationship Notifier
@@ -123,6 +125,7 @@ body:
         - Send Timestamps
         - Settings Theme
         - Shiki Codeblocks
+        - Show Image Links
         - Show Me Your Name
         - Show Timeout Duration
         - Silent Typing

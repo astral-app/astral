@@ -1,0 +1,4 @@
+MESSAGES = "消息"
+MESSAGES_SUBTITLE = "无需确认即可删除消息。"
+EMBEDS = "嵌入内容"
+EMBEDS_SUBTITLE = "无需确认即可删除嵌入内容。"

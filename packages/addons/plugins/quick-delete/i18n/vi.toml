@@ -1,0 +1,4 @@
+MESSAGES = "Tin nhắn"
+MESSAGES_SUBTITLE = "Xóa tin nhắn mà không cần xác nhận."
+EMBEDS = "Nội dung nhúng"
+EMBEDS_SUBTITLE = "Xóa nội dung nhúng mà không cần xác nhận."

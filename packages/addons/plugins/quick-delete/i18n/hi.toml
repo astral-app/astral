@@ -1,0 +1,4 @@
+MESSAGES = "मैसेज"
+MESSAGES_SUBTITLE = "बिना पुष्टि के मैसेज हटाता है।"
+EMBEDS = "एम्बेड"
+EMBEDS_SUBTITLE = "बिना पुष्टि के एम्बेड हटाता है।"
