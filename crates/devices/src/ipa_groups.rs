@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+pub use astral_signed_app::{OPEN_IN_ASTRAL, is_own_extension};
 use astral_tools_build::files;
 use astral_tools_build::ipa_archive::{self as archive, Action, Addition, Ipa};
 use astral_tools_build::macho;
@@ -8,14 +9,9 @@ use astral_tools_build::repo;
 
 pub const GROUP_REMAP_FRAMEWORK: &str = "Frameworks/AstralGroups.dylib";
 pub const GROUP_REMAP_INSTALL: &str = "@rpath/AstralGroups.dylib";
-pub const OPEN_IN_ASTRAL: &str = "OpenInAstral.appex";
 pub const REQUIRED_EXTENSIONS: [&str; 2] = [OPEN_IN_ASTRAL, "Share.appex"];
 const PUSH_EXTENSION: &str = "NotificationService.appex";
 const MANIFEST: &str = "AstralExtensions.toml";
-
-pub fn is_own_extension(name: &str) -> bool {
-    name == OPEN_IN_ASTRAL
-}
 
 #[derive(Clone)]
 pub struct Extension {
