@@ -1,11 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import {
-	arrivedIn,
-	ButtonHistory,
-	type Button,
-	type Layout,
-} from '~/studio/judge/moved-buttons';
+import { arrivedIn, ButtonHistory, type Button, type Layout } from '~/studio/judge/moved-buttons';
 
 const PAGE = 1;
 const POINT = { x: 50, y: 70 };
@@ -53,7 +48,12 @@ test('what the person scrolled or opened with a tap is not the fault of the addo
 });
 
 test('new rows and rows of another height are what arrived', () => {
-	const node = (id: number, children: object[] = []) => ({ id, kind: 'view', props: {}, children });
+	const node = (id: number, children: object[] = []) => ({
+		id,
+		kind: 'view',
+		props: {},
+		children,
+	});
 	const layout = (tree: object, heights: number[]) =>
 		({
 			tree,

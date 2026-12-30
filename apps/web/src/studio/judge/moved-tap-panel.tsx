@@ -91,7 +91,10 @@ export function MovedTapPanel(props: { session: Session; reveal: (line: number) 
 	return (
 		<Show when={shown()}>
 			{(found) => (
-				<div class={['tests-result', { failed: found().tap.late <= USUAL_MS }]} role='status'>
+				<div
+					class={['tests-result', { failed: found().tap.late <= USUAL_MS }]}
+					role='status'
+				>
 					<strong>
 						Aimed at {found().tap.aimed.name}, hit {found().tap.hit.name}, because this
 						arrived {Math.round(found().tap.late)} ms before
@@ -129,7 +132,11 @@ export function MovedTapPanel(props: { session: Session; reveal: (line: number) 
 								</Button>
 							)}
 						</Show>
-						<Button variant='secondary' size='sm' onClick={() => setMovedTap(undefined)}>
+						<Button
+							variant='secondary'
+							size='sm'
+							onClick={() => setMovedTap(undefined)}
+						>
 							Close
 						</Button>
 					</div>

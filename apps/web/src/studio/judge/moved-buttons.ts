@@ -57,7 +57,9 @@ function heightsIn({ tree, frames }: Layout): Map<number, number> {
 export function arrivedIn(before: Layout, after: Layout): number[] {
 	const known = heightsIn(before);
 
-	return [...heightsIn(after)].filter(([id, height]) => known.get(id) !== height).map(([id]) => id);
+	return [...heightsIn(after)]
+		.filter(([id, height]) => known.get(id) !== height)
+		.map(([id]) => id);
 }
 
 function holds({ box }: Button, { x, y }: Point): boolean {

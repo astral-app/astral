@@ -1021,7 +1021,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			const point = { x: ended.x, y: ended.y };
 
 			if (linkedTexts(point).length > 0) {
-				void followLink(point).then((followed) => followed || follow('tap', point, ended.at));
+				void followLink(point).then(
+					(followed) => followed || follow('tap', point, ended.at),
+				);
 			} else {
 				follow('tap', point, ended.at);
 			}
@@ -1471,7 +1473,11 @@ export function PhoneScreen(props: PhoneScreenProps) {
 														const layout = { tree, frames };
 
 														rememberLayer(index, layout);
-														buttonWatch.laidOut(page().key, index, layout);
+														buttonWatch.laidOut(
+															page().key,
+															index,
+															layout,
+														);
 													}}
 												/>
 											)}
