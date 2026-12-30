@@ -21,6 +21,17 @@ local discord_shown, discord_hidden
 -- The badges of addons whose hooks run before this one's.
 local earlier = {}
 local can_reorder = true
+local offered = {}
+local account
+
+local fn follow_account()
+	local current = astral.discord.me()
+	if account != current then
+		account = current
+		discord_shown, discord_hidden, earlier, offered = nil, nil, {}, {}
+		can_reorder = true
+	end
+end
 
 -- Discord keeps a profile between launches and shows it before this addon has asked for its badges, so the icon's name carries the picture's address.
 local fn icon_name(url)
@@ -100,8 +111,13 @@ end
 
 --- How this account arranged the badges added here: `shown` in order, each with the count of badges before it, and `hidden` as a set.
 local fn layout_of(user)
-	local saved = user == astral.discord.me() and astral.storage.account.get(LAYOUT_KEY)
-	return type(saved) == "table" and saved or { shown = {}, hidden = {} }
+	if user == astral.discord.me() then
+		local ok, saved = pcall(astral.storage.account.get, LAYOUT_KEY)
+		if ok and type(saved) == "table" then
+			return saved
+		end
+	end
+	return { shown = {}, hidden = {} }
 end
 
 --- The visible badges grouped by how many badges come before them, then the hidden ones. A badge the layout doesn't know comes last.
@@ -167,15 +183,21 @@ astral.net.intercept({
 	response = fn(request, response)
 		local user = request.path:match("/users/(%d+)/profile")
 		local extra = user and badges_by_user:peek(user)
-		if response.status != 200 or not extra or #extra == 0 then
+		local has_extra = extra and #extra > 0
+		local is_own = user == astral.discord.me()
+		if response.status != 200 or not (has_extra or is_own) then
 			return nil
 		end
 		local profile = astral.json.decode(response.body)
 		if type(profile) != "table" then
 			return nil
 		end
-		if user == astral.discord.me() then
-			can_reorder = profile.premium_type != 0
+		if is_own then
+			follow_account()
+			can_reorder = (profile.premium_type or 0) != 0
+		end
+		if not has_extra then
+			return nil
 		end
 		local groups = arranged(user, extra)
 		profile.badges = merge(type(profile.badges) == "table" and profile.badges or {}, groups, || -> true, |badge| -> {
@@ -214,12 +236,28 @@ local fn catalog_entry(badge, is_hidden)
 end
 
 local fn with_collection(user, extra, body)
+	local has_extra = extra and #extra > 0
+	local is_own = user == astral.discord.me()
+	if is_own then
+		follow_account()
+		offered = {}
+	elseif not has_extra then
+		return nil
+	end
 	local collection = astral.json.decode(body)
 	if type(collection) != "table" or type(collection.badges) != "table" then
 		return nil
 	end
-	if user == astral.discord.me() then
+	if is_own then
 		remember(collection.badges)
+	end
+	if not has_extra then
+		return nil
+	end
+	if is_own then
+		for _, badge in ipairs(extra) do
+			offered[badge.id] = true
+		end
 	end
 	local groups, hidden = arranged(user, extra)
 	collection.badges = merge(collection.badges, groups, |badge| -> badge.owned and not badge.hidden, |badge| -> catalog_entry(badge, false))
@@ -236,10 +274,7 @@ astral.net.intercept({
 	response = fn(_, response)
 		local user = astral.discord.me() or ""
 		local extra = badges_by_user:peek(user)
-		if response.status != 200 or not extra or #extra == 0 then
-			return nil
-		end
-		return with_collection(user, extra, response.body)
+		return response.status == 200 and with_collection(user, extra, response.body) or nil
 	end,
 })
 
@@ -250,6 +285,7 @@ local fn split(numbers)
 	for _, number in ipairs(numbers) do
 		local id = id_by_number[number]
 		if id then
+			offered[id] = true
 			ours[#ours + 1] = { id = id, before = before }
 		elseif number < ADDON_NUMBERS then
 			theirs[#theirs + 1] = number
@@ -292,28 +328,42 @@ end
 local fn new_layout(shown, hidden)
 	local saved = layout_of(astral.discord.me())
 	local layout = { shown = {}, hidden = {} }
-	if hidden then
-		for _, place in ipairs(hidden) do
-			layout.hidden[place.id] = true
-		end
-	else
-		for id in saved.hidden do
-			layout.hidden[id] = true
-		end
-		for _, place in ipairs(shown) do
-			layout.hidden[place.id] = nil
-		end
+	for id in saved.hidden do
+		layout.hidden[id] = not (hidden and offered[id]) or nil
 	end
-	for _, place in ipairs(shown or saved.shown) do
+	for _, place in ipairs(shown or {}) do
+		layout.hidden[place.id] = nil
+	end
+	for _, place in ipairs(hidden or {}) do
+		layout.hidden[place.id] = true
+	end
+	local fn keep(place)
 		if not layout.hidden[place.id] then
 			layout.shown[#layout.shown + 1] = place
 		end
+	end
+	for _, place in ipairs(saved.shown) do
+		if not (shown and offered[place.id]) then
+			keep(place)
+		end
+	end
+	for _, place in ipairs(shown or {}) do
+		keep(place)
 	end
 	return layout
 end
 
 local fn list(value)
 	return type(value) == "table" and value or nil
+end
+
+local fn restored(asked, answered)
+	for _, number in ipairs(asked and list(answered) or {}) do
+		if number >= ADDON_NUMBERS and not table.contains(asked, number) then
+			return answered
+		end
+	end
+	return asked or answered
 end
 
 -- Discord refuses a whole arrangement that names an addon's badge, so the last addon with badges in it takes all of them out.
@@ -323,6 +373,7 @@ astral.net.intercept({
 	path = "^/api/v%d+/users/@me/badges/settings$",
 	request = fn(request)
 		unsaved = nil
+		follow_account()
 		local extra = badges_by_user:peek(astral.discord.me() or "")
 		local settings = astral.json.decode(request.body or "")
 		if not extra or #extra == 0 or type(settings) != "table" then
@@ -353,15 +404,15 @@ astral.net.intercept({
 			return nil
 		end
 		unsaved = nil
-		astral.storage.account.set(LAYOUT_KEY, change.layout)
+		pcall(astral.storage.account.set, LAYOUT_KEY, change.layout)
 		discord_shown = change.order or discord_shown
 		discord_hidden = change.hidden or discord_hidden
 		local settings = astral.json.decode(response.body or "")
 		if type(settings) != "table" then
 			return nil
 		end
-		settings.display_order = change.asked.display_order or settings.display_order
-		settings.hidden_badges = change.asked.hidden_badges or settings.hidden_badges
+		settings.display_order = restored(change.asked.display_order, settings.display_order)
+		settings.hidden_badges = restored(change.asked.hidden_badges, settings.hidden_badges)
 		return { body = astral.json.encode(settings) }
 	end,
 })

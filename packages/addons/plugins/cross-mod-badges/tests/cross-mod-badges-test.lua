@@ -119,6 +119,71 @@ local agreed = saving.response({ id = "20" }, { status = 200, body = { display_o
 assert(agreed.body.display_order[1] == first and agreed.body.hidden_badges[2] == second)
 assert(numbers(load_collection()) == $"{first} 10000 18 14h {second}h", "the arrangement is kept")
 
+local fn sign_in_late()
+	local account = astral.storage.account
+	astral.storage.account = {
+		get = || -> error("no account has signed in yet"),
+		set = || -> error("no account has signed in yet"),
+	}
+	assert(numbers(load_collection()) == $"10000 18 14h {first} {second}", "badges show before the account has signed in")
+	saving.request({ id = "21", body = { display_order = { first, 10000, 18, second } } })
+	local late = saving.response({ id = "21" }, { status = 200, body = {} })
+	assert(#late.body.display_order == 4, "an arrangement that can't be kept doesn't stop the addon")
+	astral.storage.account = account
+end
+
+sign_in_late()
+
+local LOOKED_UP = { ok = true, status = 200, json = { Vencord = { "Contributor", "Donor" } } }
+
+local fn restart(layout)
+	stored.layout = layout
+	timers = {}
+	intercepts = {}
+	dofile(arg[1])
+	return table.unpack(intercepts)
+end
+
+local CONTRIBUTOR, DONOR = "astral-cross-mod-Vencord-Contributor", "astral-cross-mod-Vencord-Donor"
+local own_profile, collection
+own_profile, collection, saving = restart({ shown = { { id = CONTRIBUTOR, before = 1 } }, hidden = { [DONOR] = true } })
+own_profile.request(request)
+local own_badges = { { badge_id = 18, owned = true, hidden = false }, { badge_id = 9, owned = true, hidden = false } }
+assert(collection.response(COLLECTION, { status = 200, body = { badges = own_badges } }) == nil)
+network(LOOKED_UP)
+saving.request({ id = "22", body = { display_order = { 9, 18 }, hidden_badges = {} } })
+saving.response({ id = "22" }, { status = 200, body = {} })
+assert(#stored.layout.shown == 1 and stored.layout.hidden[DONOR], "badges Discord never listed keep their places")
+
+own_profile, collection, saving = restart()
+own_profile.request(request)
+assert(own_profile.response(request, { status = 200, body = { badges = {} } }) == nil)
+network(LOOKED_UP)
+load_collection()
+answer = saving.request({ id = "23", body = { display_order = { 18, 14 }, hidden_badges = {} } })
+assert(answer.body.display_order == nil, "an account without Nitro is known before its addon badges are")
+
+local fn load_both()
+	own_profile, collection, saving = restart()
+	own_profile.request(request)
+	network(LOOKED_UP)
+	intercepts = {}
+	dofile((arg[1]:gsub("plugins/cross%-mod%-badges/main%.lua$", "internal/badges/main.lua")))
+	local earlier_profile, earlier_collection, earlier_saving = table.unpack(intercepts)
+	earlier_profile.request(request)
+	network({ ok = true, status = 200, json = { badges = { { id = "sponsor", icon = "https://api.astral.llc/v1/badges/sponsor.png" } } } })
+	return earlier_collection, earlier_saving
+end
+
+local earlier_collection, earlier_saving = load_both()
+local listed = earlier_collection.response(COLLECTION, { status = 200, body = { badges = own_badges } })
+collection.response(COLLECTION, { status = 200, body = listed.body })
+local sent = earlier_saving.request({ id = "24", body = { display_order = { 9, 10000, 18 } } })
+saving.request({ id = "24", body = sent.body })
+local reply = earlier_saving.response({ id = "24" }, { status = 200, body = { display_order = { 9, 18 } } })
+reply = saving.response({ id = "24" }, { status = 200, body = reply.body })
+assert(table.concat(reply.body.display_order, " ") == "9 10000 18", "the badges astral's addon put back stay in the answer")
+
 -- A profile Discord kept from the last launch asks for its icons before anything was fetched.
 local kept = {}
 for _, badge in ipairs(result.body.badges) do

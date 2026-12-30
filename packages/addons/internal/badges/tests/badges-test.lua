@@ -220,3 +220,77 @@ answer = save("11", { display_order = { 12000, contributor, 18, 9 }, hidden_badg
 assert(answer.body == "{}", "the last addon takes everyone's badges out")
 agree("11")
 assert(names(load_collection({ 12000, 18, 9 }, { 14 })) == "22 12000 contributor 18 9", "an earlier addon's badges count")
+
+local fn restart()
+	stored.layout = nil
+	timers = {}
+	intercepts = {}
+	dofile(arg[1])
+	own_profile, collection, saving = table.unpack(intercepts)
+end
+
+local fn answer_lookup()
+	network({ ok = true, status = 200, json = { badges = { badge("sponsor"), badge("contributor") } } })
+end
+
+local fn plain_collection(shown, hidden)
+	local badges = {}
+	for _, number in ipairs(shown) do
+		badges[#badges + 1] = { badge_id = number, owned = true, hidden = false }
+	end
+	for _, number in ipairs(hidden) do
+		badges[#badges + 1] = { badge_id = number, owned = true, hidden = true }
+	end
+	return collection.response(COLLECTION, { status = 200, body = { badges = badges } })
+end
+
+restart()
+own_profile.request(request)
+answer_lookup()
+local account = astral.storage.account
+astral.storage.account = {
+	get = || -> error("no account has signed in yet"),
+	set = || -> error("no account has signed in yet"),
+}
+assert(load_profile(2) == "astral-sponsor astral-contributor 18 9", "badges show before the account has signed in")
+assert(names(load_collection({ 18, 9 }, { 14 })) == "sponsor contributor 22 18 9")
+save("12", { display_order = { 18, ids.contributor, 9, ids.sponsor } })
+assert(#agree("12").body.display_order == 4, "an arrangement that can't be kept doesn't stop the addon")
+astral.storage.account = account
+
+restart()
+own_profile.request(request)
+stored.layout = { shown = { { id = "astral-contributor", before = 1 } }, hidden = { ["astral-sponsor"] = true } }
+assert(plain_collection({ 18, 9 }, { 14 }) == nil)
+answer_lookup()
+answer = save("13", { display_order = { 9, 18 }, hidden_badges = {} })
+assert(#answer.body.display_order == 2 and #answer.body.hidden_badges == 0)
+agree("13")
+assert(#stored.layout.shown == 1 and stored.layout.shown[1].before == 1, "a badge Discord never listed keeps its place")
+assert(stored.layout.hidden["astral-sponsor"], "a badge Discord never listed stays hidden")
+load_collection({ 9, 18 }, {})
+save("14", { hidden_badges = {}, display_order = { ids.sponsor, 9, 18, ids.contributor } })
+agree("14")
+assert(#stored.layout.shown == 2 and next(stored.layout.hidden) == nil, "a listed badge follows the request")
+
+save("15", { display_order = { 18, 9 } })
+agree("15", { display_order = { 9, 18 } })
+assert(#stored.layout.shown == 0)
+save("16", { display_order = { 9, 18 } })
+assert(#agree("16", { display_order = { 12000, 9, 18 } }).body.display_order == 3, "badges another addon put back stay in the answer")
+
+restart()
+own_profile.request(request)
+assert(own_profile.response(request, { status = 200, body = { badges = {} } }) == nil)
+answer_lookup()
+load_collection({ 18, 9 }, { 14 })
+answer = save("17", { display_order = { 18, 9, 14 }, hidden_badges = { ids.sponsor } })
+assert(answer.body.display_order == nil, "an account without Nitro is known before its addon badges are")
+
+local me = astral.discord.me
+astral.discord.me = || -> "43"
+own_profile.request({ id = "18", path = "/api/v9/users/43/profile" })
+answer_lookup()
+answer = save("18", { display_order = { 18, 9 } })
+assert(#answer.body.display_order == 2, "another account's order is not compared with the last one's")
+astral.discord.me = me
