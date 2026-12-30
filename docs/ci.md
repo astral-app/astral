@@ -36,7 +36,7 @@ The Rust test build normally runs on the homelab, which saves nothing to GitHub'
 
 CI compiles Rust with Whizzler, which replaces LLVM with its own code generator. `.github/actions/whizzler` puts it on the `PATH`: `revision` names a commit of [castdrian/whizzler](https://github.com/castdrian/whizzler), the fork whose `astral` branch adds what astral needs, and `install.sh` builds it for the nightly in `rust-toolchain.toml`. A change to any of them makes a new compiler. Never force-push that branch past a commit `revision` has named: GitHub can drop commits no branch holds, and older releases could not be built again. The homelab keeps compilers and compiled crates in `/astral-cache/whizzler`. A GitHub runner takes both from the Actions cache, where `keep-whizzler-depot` saves the crates a job on `main` used.
 
-What reaches users still comes from LLVM: release builds of the phone apps, the website, the servers and the editor extension go through Cargo, because Whizzler's code runs the Lua VM at about two thirds of the speed (December 2026). `repo::compiler` picks by profile, and the one line `repo::OPTIMISED_COMPILER` moves the release and device phone builds between the two. The release jobs install Whizzler as well, so they work on either side of that line. The author tools attached to each release, Miri and the fuzz targets keep Cargo too. Every night `llvm-tests` runs the whole Rust test suite through Cargo, so the code users get is tested as well.
+The phone apps compile with Whizzler in every profile. `repo::compiler` picks by profile: quick builds compile crate by crate, `release` and `device` add link-time optimisation over the whole library (`WHIZZLER_LTO=1`). The one line `repo::OPTIMISED_COMPILER` moves those two back to LLVM, and the release jobs work on either side of it. The website, the servers and the editor extension go through Cargo. The author tools attached to each release, Miri and the fuzz targets keep Cargo too. Every night `llvm-tests` builds and runs the whole Rust test suite through Cargo, so what still ships from LLVM is tested and going back to it stays possible.
 
 `crates/tools-build/whizzler.toml` lists the toolchains Whizzler supports, and `astral toolchain bump` moves the pin only to a nightly on that list. Update the list together with `revision`.
 
@@ -104,7 +104,7 @@ The scan also measures the code that builds each Discord screen named in `packag
 
 ## Release natives
 
-With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.
+With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. With LLVM that took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.
 
 The packages carry the Android library stripped. The unstripped one stays in the `astral-android-symbols` artifact of the release run for 90 days, next to `astral-ios-symbols`. `astral android symbolicate --library libastral.so report.txt` adds function names and lines to a crash report, and refuses a library whose build id differs from the one in the report. Without `--library` it reads the library in `target`. Whizzler writes no line tables for optimised code, so frames in a library it built get the function's name from the symbol table and no line; the iOS dSYM holds the same names.
 
@@ -112,7 +112,7 @@ Release compiles (`artifacts.yml`'s `deb` and `android` jobs) keep mbx's object 
 
 A beta packs only the files of the IPA that changed: it downloads the newest release and takes over the packed form of every file with the same contents (`astral build-ipa --packed-from`). Without that download, or for a new Discord build, it packs everything itself and the result is the same.
 
-Published libraries carry their dependency list in the `.dep-v0` section, in cargo-auditable's format, so `cargo audit bin` can read it. `astral` writes that list itself and the library's build script embeds it. `cargo auditable` would wrap the compiler, and mbx caches nothing behind a wrapper.
+Published libraries carry their dependency list in the `.dep-v0` section, in cargo-auditable's format, so `cargo audit bin` can read it. `astral` writes that list itself and the library's build script embeds it. `cargo auditable` would wrap the compiler, which Whizzler already does, and mbx caches nothing behind a wrapper.
 
 ## Nightly
 

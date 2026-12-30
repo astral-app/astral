@@ -1,6 +1,6 @@
 # Whizzler against LLVM
 
-Builds and tests compile with Whizzler. What reaches users compiles with LLVM, because Whizzler's code is slower to run.
+Builds, tests and the phone apps compile with Whizzler. The website, the servers and the editor extension compile with LLVM.
 
 ## The Lua VM
 
@@ -14,4 +14,4 @@ Builds and tests compile with Whizzler. What reaches users compiles with LLVM, b
 | Finding and replacing in strings | 97 ms | 154 ms | 168 ms |
 | Filling and reading tables | 220 ms | 369 ms | 368 ms |
 
-At its best Whizzler takes 1.3 to 1.7 times as long. Measure again before moving a release build over.
+At its best that Whizzler took 1.3 to 1.7 times as long. No phone library may run slower than LLVM's: measure each new revision, and set `repo::OPTIMISED_COMPILER` to `LLVM` when one does.
