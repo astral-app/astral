@@ -58,7 +58,7 @@ local fn code_end(text, position)
 		return nil
 	end
 	for _, pattern in ipairs(CODES) do
-		local _, finish = text:find(pattern, position)
+		local finish = select(2, text:find(pattern, position))
 		if finish then
 			return finish
 		end
