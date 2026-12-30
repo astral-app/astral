@@ -136,66 +136,163 @@ local fn strip(value, fields)
 	return changed
 end
 
--- Users have a username and members a join date; both turn up at any depth.
-local fn strip_people(value, fields)
-	if type(value) != "table" then
-		return false
+-- astral stops an addon whose callback runs too long, and Discord's first events can hold thousands
+-- of people. This many fit with every decoration switched off.
+local MAX_PEOPLE = 2500
+
+local fn cleaner(fields)
+	local cleaner = { changed = false }
+	local left = MAX_PEOPLE
+
+	fn cleaner.person(value)
+		if type(value) == "table" and left > 0 then
+			left -= 1
+			cleaner.changed = strip(value, fields) or cleaner.changed
+		end
 	end
-	local changed = (value.username or value.joined_at) and strip(value, fields) or false
-	for _, child in pairs(value) do
-		changed = strip_people(child, fields) or changed
+
+	fn cleaner.member(value)
+		if type(value) == "table" then
+			cleaner.person(value)
+			cleaner.person(value.user)
+		end
 	end
-	return changed
+
+	fn cleaner.each(list, clean)
+		for _, entry in ipairs(type(list) == "table" and list or {}) do
+			if left <= 0 then
+				return
+			end
+			clean(entry)
+		end
+	end
+
+	fn cleaner.recipients(channel)
+		cleaner.each(type(channel) == "table" and channel.recipients, cleaner.person)
+	end
+
+	fn cleaner.members(list)
+		cleaner.each(list, cleaner.member)
+	end
+
+	fn cleaner.message(value)
+		if type(value) != "table" then
+			return
+		end
+		cleaner.person(value.author)
+		cleaner.member(value.member)
+		cleaner.each(value.mentions, fn(mention)
+			cleaner.person(mention)
+			if type(mention) == "table" then
+				cleaner.person(mention.member)
+			end
+		end)
+		for _, key in ipairs({ "interaction", "interaction_metadata" }) do
+			if type(value[key]) == "table" then
+				cleaner.person(value[key].user)
+			end
+		end
+		cleaner.message(value.referenced_message)
+	end
+
+	fn cleaner.row(item)
+		if type(item) == "table" then
+			cleaner.member(item.member)
+		end
+	end
+
+	return cleaner
 end
 
--- Discord keeps the users of these events, so a decoration left in one of them shows everywhere.
--- The lists name the parts that hold people, because the first events are large.
-local PEOPLE = {
-	[astral.DispatchType.Ready] = { "user", "users", "merged_members" },
-	[astral.DispatchType.ReadySupplemental] = { "lazy_private_channels", "merged_members" },
-	INITIAL_GUILD = { "last_messages", "members" },
-	[astral.DispatchType.GuildCreate] = { "members" },
-	[astral.DispatchType.GuildMembersChunk] = { "members" },
-	GUILD_MEMBER_LIST_UPDATE = { "ops" },
-	PASSIVE_UPDATE_V2 = { "updated_members" },
-	[astral.DispatchType.ThreadListSync] = { "most_recent_messages" },
-	[astral.DispatchType.ThreadMembersUpdate] = { "added_members" },
-	[astral.DispatchType.ChannelCreate] = { "recipients" },
-	[astral.DispatchType.ChannelRecipientAdd] = { "user" },
-	[astral.DispatchType.RelationshipAdd] = { "user" },
-	[astral.DispatchType.VoiceStateUpdate] = { "member" },
-	[astral.DispatchType.TypingStart] = { "member" },
-	[astral.DispatchType.MessageReactionAdd] = { "member" },
-}
-local PERSON = {
-	[astral.DispatchType.UserUpdate] = true,
-	[astral.DispatchType.GuildMemberAdd] = true,
-	[astral.DispatchType.GuildMemberUpdate] = true,
-	[astral.DispatchType.MessageCreate] = true,
-	[astral.DispatchType.MessageUpdate] = true,
+-- Discord keeps the people of these events, so a decoration left in one of them shows everywhere.
+-- Only the places that hold people are visited, because the first events are large.
+local EVENTS = {
+	[astral.DispatchType.Ready] = fn(clean, data)
+		clean.person(data.user)
+		clean.each(data.users, clean.person)
+		clean.each(data.merged_members, clean.members)
+		clean.each(data.private_channels, clean.recipients)
+	end,
+	[astral.DispatchType.ReadySupplemental] = fn(clean, data)
+		clean.each(data.lazy_private_channels, clean.recipients)
+		clean.each(data.merged_members, clean.members)
+	end,
+	INITIAL_GUILD = fn(clean, data)
+		clean.members(data.members)
+		clean.each(data.last_messages, clean.message)
+	end,
+	[astral.DispatchType.GuildCreate] = fn(clean, data)
+		clean.members(data.members)
+	end,
+	[astral.DispatchType.GuildMembersChunk] = fn(clean, data)
+		clean.members(data.members)
+	end,
+	GUILD_MEMBER_LIST_UPDATE = fn(clean, data)
+		clean.each(data.ops, fn(op)
+			if type(op) == "table" then
+				clean.row(op.item)
+				clean.each(op.items, clean.row)
+			end
+		end)
+	end,
+	PASSIVE_UPDATE_V2 = fn(clean, data)
+		clean.members(data.updated_members)
+	end,
+	[astral.DispatchType.ThreadListSync] = fn(clean, data)
+		clean.each(data.most_recent_messages, clean.message)
+	end,
+	[astral.DispatchType.ThreadMembersUpdate] = fn(clean, data)
+		clean.each(data.added_members, clean.row)
+	end,
+	[astral.DispatchType.ChannelCreate] = fn(clean, data)
+		clean.recipients(data)
+	end,
+	[astral.DispatchType.ChannelRecipientAdd] = fn(clean, data)
+		clean.person(data.user)
+	end,
+	[astral.DispatchType.RelationshipAdd] = fn(clean, data)
+		clean.person(data.user)
+	end,
+	[astral.DispatchType.VoiceStateUpdate] = fn(clean, data)
+		clean.member(data.member)
+	end,
+	[astral.DispatchType.TypingStart] = fn(clean, data)
+		clean.member(data.member)
+	end,
+	[astral.DispatchType.MessageReactionAdd] = fn(clean, data)
+		clean.member(data.member)
+	end,
+	[astral.DispatchType.UserUpdate] = fn(clean, data)
+		clean.person(data)
+	end,
+	[astral.DispatchType.GuildMemberAdd] = fn(clean, data)
+		clean.member(data)
+	end,
+	[astral.DispatchType.GuildMemberUpdate] = fn(clean, data)
+		clean.member(data)
+	end,
+	[astral.DispatchType.MessageCreate] = fn(clean, data)
+		clean.message(data)
+	end,
+	[astral.DispatchType.MessageUpdate] = fn(clean, data)
+		clean.message(data)
+	end,
 }
 
 local fn strip_event(event)
 	local fields = stripped_fields(false)
-	local data = event.data
-	if #fields == 0 or type(data) != "table" then
+	local clean_event = EVENTS[event.type]
+	if #fields == 0 or not clean_event or type(event.data) != "table" then
 		return nil
 	end
-	if PERSON[event.type] then
-		return strip_people(data, fields) and data or nil
-	end
-	local changed = false
-	for _, part in ipairs(PEOPLE[event.type] or {}) do
-		changed = strip_people(data[part], fields) or changed
-	end
-	return changed and data or nil
+	local clean = cleaner(fields)
+	clean_event(clean, event.data)
+	return clean.changed and event.data or nil
 end
 
 local event_types = {}
-for _, types in ipairs({ PEOPLE, PERSON }) do
-	for name in pairs(types) do
-		event_types[#event_types + 1] = name
-	end
+for name in pairs(EVENTS) do
+	event_types[#event_types + 1] = name
 end
 
 local subscription
@@ -230,8 +327,24 @@ local fn strip_response(strip_body)
 	end
 end
 
+-- Searches answer with lists of messages inside a list, and pins wrap each message.
+local fn clean_messages(clean, value)
+	if type(value) != "table" then
+		return
+	end
+	if value.author then
+		clean.message(value)
+	elseif value.message then
+		clean.message(value.message)
+	else
+		clean.each(value.messages or value.items or value, |entry| -> clean_messages(clean, entry))
+	end
+end
+
 local fn strip_messages(body)
-	return strip_people(body, stripped_fields(false))
+	local clean = cleaner(stripped_fields(false))
+	clean_messages(clean, body)
+	return clean.changed
 end
 
 local MESSAGE_ROUTES = {
@@ -250,11 +363,16 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/users/%d+/profile$",
 	response = strip_response(fn(profile)
-		local profile_fields = stripped_fields(true)
-		local changed = strip_people(profile, stripped_fields(false))
-		if enabled("badges", false) then
-			changed = strip(profile, { "badges" }) or changed
+		local clean = cleaner(stripped_fields(false))
+		clean.person(profile.user)
+		clean.member(profile.guild_member)
+		clean.each(profile.mutual_friends, clean.person)
+		local changed = clean.changed
+		if enabled("badges", false) and profile.badges != nil then
+			profile.badges = astral.json.array()
+			changed = true
 		end
+		local profile_fields = stripped_fields(true)
 		for _, part in ipairs({ "user_profile", "guild_member_profile" }) do
 			if type(profile[part]) == "table" then
 				changed = strip(profile[part], profile_fields) or changed
