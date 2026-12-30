@@ -154,16 +154,7 @@ pub fn build_natives(
         environment.push(sbom::embedded(PACKAGE, triple)?);
     }
 
-    let borrowed: Vec<(&str, &str)> = environment
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
-        .collect();
-    repo::run_with_env(
-        &repo::path(&[]),
-        &borrowed,
-        repo::compiler(profile),
-        &arguments,
-    )?;
+    repo::build_phone_library(profile, &environment, &arguments)?;
     targets
         .iter()
         .map(|(abi, triple)| {

@@ -160,16 +160,7 @@ fn cross_build_with_profile(
         variables.push(sbom::embedded(package, TRIPLE)?);
     }
 
-    let borrowed: Vec<(&str, &str)> = variables
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
-        .collect();
-    repo::run_with_env(
-        &repo::path(&[]),
-        &borrowed,
-        repo::compiler(profile),
-        &arguments,
-    )?;
+    repo::build_phone_library(profile, &variables, &arguments)?;
     Ok(repo::path(&["target", TRIPLE, profile, artifact]))
 }
 

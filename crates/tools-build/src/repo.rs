@@ -198,21 +198,67 @@ pub fn leave_whizzler(
     }
 }
 
-/// The compiler for a phone build. Whizzler builds sooner, but its code runs the Lua VM at about
-/// two thirds of LLVM's speed, so anything optimised for users stays on Cargo.
-pub fn compiler(profile: &str) -> &'static str {
+/// How a phone library is compiled: the program and what it is told through its environment.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PhoneCompiler {
+    pub program: &'static str,
+    pub environment: &'static [(&'static str, &'static str)],
+}
+
+pub const LLVM: PhoneCompiler = PhoneCompiler {
+    program: "cargo",
+    environment: &[],
+};
+
+/// Whizzler crate by crate, for the shortest build.
+pub const WHIZZLER_QUICK: PhoneCompiler = PhoneCompiler {
+    program: WHIZZLER,
+    environment: &[(WHIZZLER_LTO, "off")],
+};
+
+/// Whizzler with link-time optimisation over the whole library, for the fastest code.
+pub const WHIZZLER_OPTIMISED: PhoneCompiler = PhoneCompiler {
+    program: WHIZZLER,
+    environment: &[(WHIZZLER_LTO, "1")],
+};
+
+/// What compiles the phone libraries people run, in the release and device profiles. This line
+/// alone moves them between LLVM and Whizzler. Whizzler's code runs the Lua VM at about two
+/// thirds of LLVM's speed, so they stay on LLVM.
+pub const OPTIMISED_COMPILER: PhoneCompiler = LLVM;
+
+/// The compiler for a phone build in this profile.
+pub fn compiler(profile: &str) -> PhoneCompiler {
     if QUICK_PROFILES.contains(&profile) {
-        WHIZZLER
+        WHIZZLER_QUICK
     } else {
-        "cargo"
+        OPTIMISED_COMPILER
     }
+}
+
+/// Runs a phone build with the profile's compiler, from the root of the repository.
+pub fn build_phone_library(
+    profile: &str,
+    variables: &[(String, String)],
+    arguments: &[String],
+) -> Result<(), String> {
+    let compiler = compiler(profile);
+    let environment: Vec<(&str, &str)> = variables
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .chain(compiler.environment.iter().copied())
+        .collect();
+
+    run_with_env(&path(&[]), &environment, compiler.program, arguments)
 }
 
 const QUICK_PROFILES: [&str; 3] = ["dev", "ci", "swap"];
 const WHIZZLER: &str = "whizzler";
+const WHIZZLER_LTO: &str = "WHIZZLER_LTO";
+
 const WHIZZLER_SETTINGS: [(&str, &str); 3] = [
     ("WHIZZLER_STRICT", "1"),
-    ("WHIZZLER_LTO", "off"),
+    (WHIZZLER_LTO, "off"),
     ("WHIZZLER_LAZY_LIBS", "0"),
 ];
 
