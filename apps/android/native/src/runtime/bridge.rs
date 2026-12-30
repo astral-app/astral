@@ -173,6 +173,9 @@ impl Bridge for JniBridge {
                 path,
             } => self
                 .run(|env| crate::host::audio::play_sound(env, volume_permille, path.to_owned())),
+            Request::StopSound { path } => {
+                self.done(|env| crate::host::audio::stop_sound(env, path.to_owned()))
+            }
             Request::StopAudio => {
                 self.run(crate::host::audio::stop);
                 Reply::Done

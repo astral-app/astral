@@ -52,10 +52,10 @@ function placed([x, y, width, height]: PhoenixFrame): string {
 	return `left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
 }
 
-function slopStyle(node: PhoenixNode | undefined): string {
-	const slop = node?.props.hitSlop;
+function slopStyle({ slop }: DrawTarget): string {
+	const [left, top, right, bottom] = slop.map((edge) => `${-edge}px`);
 
-	return typeof slop === 'number' ? `;--slop:${slop}px` : '';
+	return slop.some((edge) => edge > 0) ? `;--slop:${top} ${right} ${bottom} ${left}` : '';
 }
 
 function inputStyle(target: DrawTarget, node: PhoenixNode | undefined): string {
@@ -188,10 +188,10 @@ function GpuTarget(props: GpuTargetProps) {
 				<div
 					{...(props.target.scrim ? SCRIM : spokenAttributes(said()))}
 					class='phoenix-gpu-target'
-					style={`${placed(props.target.frame)}${slopStyle(node())}`}
+					style={`${placed(props.target.frame)}${slopStyle(props.target)}`}
 					data-reading={props.target.reading ? '' : undefined}
 					data-unseen={props.target.unseen ? '' : undefined}
-					data-slop={slopStyle(node()) ? '' : undefined}
+					data-slop={slopStyle(props.target) ? '' : undefined}
 					data-phoenix-id={id()}
 					data-scrim={props.target.scrim ? '' : undefined}
 					data-sheet={props.target.sheet ? JSON.stringify(props.target.sheet) : undefined}

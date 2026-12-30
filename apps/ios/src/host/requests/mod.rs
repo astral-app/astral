@@ -22,7 +22,7 @@ use app_actions::{
 };
 
 use app_icons::{app_icon_state, set_app_icon};
-use audio::{play_sound, set_keep_alive, speak, stop_audio};
+use audio::{play_sound, set_keep_alive, speak, stop_audio, stop_sound};
 use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
 use date_picker::pick_date;
 
@@ -233,6 +233,7 @@ fn answer(request: &Request) -> Reply {
             path,
         } => play_sound(volume_permille, path),
         Request::StopAudio => stop_audio(),
+        Request::StopSound { path } => stop_sound(path),
         Request::WebAuth {
             request,
             url,
