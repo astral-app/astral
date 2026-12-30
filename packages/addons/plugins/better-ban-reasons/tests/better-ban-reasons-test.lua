@@ -2,6 +2,8 @@ local storage = {}
 local settings = {}
 local hooks = {}
 local released = {}
+local answered = {}
+local timers = {}
 local sheets = {}
 local declared = {}
 local patches = {}
@@ -69,7 +71,13 @@ local fn new_astral()
 		},
 		time = {
 			now_ms = fn() return now end,
-			after = fn(_ms, callback) callback() end,
+			after = fn(ms, callback)
+				if ms < 1000 then
+					callback()
+				else
+					timers[#timers + 1] = { ms = ms, callback = callback }
+				end
+			end,
 		},
 		ui = {
 			build = {
@@ -124,6 +132,7 @@ local fn new_astral()
 			HOLD = "hold",
 			intercept = fn(spec) hooks[spec.method] = spec end,
 			release = fn(id, changes) released[#released + 1] = { id = id, changes = changes } end,
+			respond = fn(id, response) answered[#answered + 1] = { id = id, response = response } end,
 		},
 		json = {
 			decode = fn(body)
@@ -256,12 +265,25 @@ assert(ban.request(request("3", "delete", nil)) == "hold")
 sheets[#sheets].handler("pick:2", "")
 assert(released[2].changes.headers["x-audit-log-reason"] == "Raiding" and released[2].changes.body == nil)
 
--- 5. A reason typed in Discord's own box is sent as it is; closing the sheet changes nothing.
+-- 5. A reason typed in Discord's own box is sent as it is; closing the sheet stops the ban.
 local before = #sheets
 assert(ban.request(request("4", "", "Typed%20in%20Discord")) == nil and #sheets == before)
 assert(ban.request(request("4b", "", nil)) == "hold")
 sheets[#sheets].handler("closed", "")
-assert(released[3].id == "4b" and released[3].changes == nil)
+assert(#released == 2, "a swiped-away sheet never lets the ban out")
+assert(#answered == 1 and answered[1].id == "4b" and answered[1].response.status == 400)
+assert(ban.request(request("4c", "", nil)) == "hold")
+assert(find_action(sheets[#sheets].spec.items, "cancel").label == "DO_NOT_BAN")
+sheets[#sheets].handler("cancel", "")
+assert(#released == 2 and #answered == 2 and answered[2].id == "4c" and sheets[#sheets].closed)
+assert(ban.request(request("4d", "", nil)) == "hold")
+assert(timers[#timers].ms < 600 * 1000, "the plugin answers before astral lets the request go")
+timers[#timers].callback()
+assert(#released == 2 and #answered == 3 and answered[3].id == "4d" and sheets[#sheets].closed)
+assert(ban.request(request("4e", "", nil)) == "hold")
+sheets[#sheets].handler("keep", "")
+timers[#timers].callback()
+assert(released[3].id == "4e" and released[3].changes == nil and #answered == 3)
 
 -- 6. Typed reason in the sheet: empty submits are ignored, punctuation is encoded.
 assert(ban.request(request("5", "", nil)) == "hold")
@@ -301,8 +323,8 @@ inserts[1].on_press({}, "chip_1") -- tap again clears
 assert(inserts[1].build({}).children[2].background ~= 0xFF5865F2)
 inserts[1].on_press({}, "chip_2")
 before = #sheets
-local direct = ban.request(request("6", "delete", "Typed"))
-assert(type(direct) == "table" and #sheets == before, "a picked chip wins and skips the sheet")
+local direct = ban.request(request("6", "delete", nil))
+assert(type(direct) == "table" and #sheets == before, "a picked chip skips the sheet")
 assert(direct.headers["x-audit-log-reason"] == "Raiding" and direct.body == nil)
 assert(ban.request(request("7", "", "Typed")) == nil, "the pick is used once")
 
@@ -311,9 +333,30 @@ inserts[1].on_press({}, "chip_1")
 now = now + 11 * 60 * 1000
 assert(ban.request(request("8", "", "Typed")) == nil)
 
--- Chips disappear with the ban screen.
+-- A typed reason wins over a picked one, and uses the pick up.
+inserts[1].on_press({}, "chip_1")
+assert(ban.request(request("8b", "", "Typed")) == nil)
+assert(inserts[1].build({}).children[2].background ~= 0xFF5865F2)
+
+-- A pick ends with its ban screen: the next person's screen starts without one.
+inserts[1].on_press({}, "chip_1")
+nodes[6] = { id = 6, type = astral.PatchNodeType.Text, parent = 3, text = "Reason for Ban", children = {} }
+nodes[4] = nil
+nodes[3].children = { 6, 5 }
+patches[1].callback({ node = 6, text = "Reason for Ban" })
+assert(inserts[1].build({}).children[2].background ~= 0xFF5865F2)
+
+-- A redraw that keeps the old label keeps the pick.
+inserts[1].on_press({}, "chip_1")
+nodes[4] = { id = 4, type = astral.PatchNodeType.Text, parent = 3, text = "Reason for Ban", children = {} }
+patches[1].callback({ node = 4, text = "Reason for Ban" })
+assert(inserts[1].build({}).children[2].background == 0xFF5865F2)
+
+-- Chips disappear with the ban screen, and so does the pick.
 nodes[4] = nil
 assert(inserts[1].build({}) == nil)
+assert(ban.request(request("8c", "", nil)) == "hold", "a pick from a closed screen is not used")
+sheets[#sheets].handler("closed", "")
 
 -- Diagnostics: shows the saved position, copies it, and can reset it.
 declared.diagnostics()

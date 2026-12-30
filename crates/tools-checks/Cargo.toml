@@ -5,6 +5,10 @@ edition = "2024"
 publish = false
 
 # proc-macro2 is only here to turn on span-locations, which syn's line numbers need.
+[package.metadata.repository.tests]
+phoenix_defaults = ["apps/web/src/studio/sim/phoenix-defaults.toml"]
+plugin_replay = ["packages/addons/plugins"]
+
 [package.metadata.cargo-machete]
 ignored = ["proc-macro2", "workspace-hack"]
 

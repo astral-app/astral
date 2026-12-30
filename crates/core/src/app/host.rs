@@ -63,6 +63,9 @@ pub enum Request<'a> {
         path: &'a str,
     },
     StopAudio,
+    StopSound {
+        path: &'a str,
+    },
     WebAuth {
         request: u64,
         url: &'a str,

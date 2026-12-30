@@ -14,9 +14,12 @@ const DAYS_KEPT = 2;
 const DAY_LENGTH = 'YYYY-MM-DD'.length;
 const LEVEL = '-19';
 const DCZ_MAGIC = [0x5e, 0x2a, 0x4d, 0x18, 0x20, 0, 0, 0];
+const DCZ_HEADER_LENGTH = 40;
 
 /** An engine the site still has, and when it was first published. */
 export type KeptEngine = { name: string; published: string };
+
+type WrittenDifference = { old: KeptEngine; size: number };
 
 function isKeptEngine(value: unknown): value is KeptEngine {
 	const { name, published } = Object(value) as Partial<Record<keyof KeptEngine, unknown>>;
@@ -71,14 +74,49 @@ export function dictionaryCompressed(dictionary: Uint8Array, frame: Uint8Array):
 	return Buffer.concat([Buffer.from(DCZ_MAGIC), hash, frame]);
 }
 
-async function difference(from: Uint8Array, to: string, folder: string): Promise<Uint8Array> {
-	const old = join(folder, 'old.wasm');
-	const made = join(folder, 'difference.zst');
+type Engines = { from: string; to: string; source: Uint8Array };
 
-	await Bun.write(old, from);
-	await Bun.$`zstd -q -f ${LEVEL} --patch-from=${old} ${to} -o ${made}`;
+async function computedDifference({ from, to, source }: Engines): Promise<Uint8Array> {
+	const made = `${from}.zst`;
 
-	return dictionaryCompressed(from, await Bun.file(made).bytes());
+	await Bun.$`zstd -q -f ${LEVEL} --patch-from=${from} ${to} -o ${made}`;
+
+	return dictionaryCompressed(source, await Bun.file(made).bytes());
+}
+
+async function leadsTo({ from, to, source }: Engines, difference: Uint8Array): Promise<boolean> {
+	const frame = `${from}.published.zst`;
+	const result = `${from}.result`;
+	const header = dictionaryCompressed(source, new Uint8Array());
+
+	if (!header.every((byte, at) => difference[at] === byte)) {
+		return false;
+	}
+
+	await Bun.write(frame, difference.subarray(DCZ_HEADER_LENGTH));
+	const unpacked =
+		await Bun.$`zstd -q -f -d --patch-from=${from} ${frame} -o ${result}`.nothrow();
+
+	return (
+		unpacked.exitCode === 0 &&
+		Buffer.from(await Bun.file(result).bytes()).equals(await Bun.file(to).bytes())
+	);
+}
+
+async function publishedDifference(address: string, engines: Engines): Promise<Uint8Array | null> {
+	try {
+		const response = await fetch(address);
+
+		if (!response.ok) {
+			return null;
+		}
+
+		const difference = await response.bytes();
+
+		return (await leadsTo(engines, difference)) ? difference : null;
+	} catch {
+		return null;
+	}
 }
 
 async function publishedEngines(site: string): Promise<KeptEngine[]> {
@@ -107,6 +145,33 @@ async function compressedEngine(site: string, name: string): Promise<Uint8Array>
 	return response.bytes();
 }
 
+type NewBuild = { site: string; assets: string; engine: string; folder: string };
+
+async function bringForward(
+	old: KeptEngine,
+	{ site, assets, engine, folder }: NewBuild,
+): Promise<WrittenDifference | undefined> {
+	try {
+		const compressed = await compressedEngine(site, old.name);
+		const source = brotliDecompressSync(compressed);
+		const engines = { from: join(folder, old.name), source, to: join(assets, engine) };
+		const name = differenceName(engine, createHash('sha256').update(source).digest('hex'));
+
+		await Bun.write(engines.from, source);
+
+		const difference =
+			(await publishedDifference(`${site}/assets/${name}`, engines)) ??
+			(await computedDifference(engines));
+
+		await Bun.write(join(assets, `${old.name}.br`), compressed);
+		await Bun.write(join(assets, name), difference);
+
+		return { old, size: difference.length };
+	} catch (error) {
+		console.warn(`Failed to write the difference from ${old.name}:`, error);
+	}
+}
+
 /**
  * Writes what turns the last published engines into a new build's, so a returning browser downloads only the change.
  * @param client The folder of the new client build.
@@ -127,31 +192,23 @@ export async function writeEngineDifferences(
 	const published = await publishedEngines(site);
 	const known = published.find(({ name }) => name === engine);
 	const older = enginesToKeep(published.filter(({ name }) => name !== engine));
-	const kept: KeptEngine[] = [known ?? { name: engine, published: new Date().toISOString() }];
-	const sizes: Record<string, number> = {};
 	const folder = await mkdtemp(join(tmpdir(), 'engine-differences-'));
 
 	try {
-		for (const old of older) {
-			try {
-				const compressed = await compressedEngine(site, old.name);
-				const source = brotliDecompressSync(compressed);
-				const made = await difference(source, join(assets, engine), folder);
-				const hash = createHash('sha256').update(source).digest('hex');
+		const written = (
+			await Promise.all(
+				older.map((old) => bringForward(old, { site, assets, engine, folder })),
+			)
+		).filter((made) => made !== undefined);
+		const newest = known ?? { name: engine, published: new Date().toISOString() };
 
-				await Bun.write(join(assets, `${old.name}.br`), compressed);
-				await Bun.write(join(assets, differenceName(engine, hash)), made);
-				kept.push(old);
-				sizes[old.name] = made.length;
-			} catch (error) {
-				console.warn(`Failed to write the difference from ${old.name}:`, error);
-			}
-		}
+		await Bun.write(
+			join(client, ENGINE_LIST),
+			JSON.stringify([newest, ...written.map(({ old }) => old)]),
+		);
+
+		return Object.fromEntries(written.map(({ old, size }) => [old.name, size]));
 	} finally {
 		await rm(folder, { recursive: true, force: true });
 	}
-
-	await Bun.write(join(client, ENGINE_LIST), JSON.stringify(kept));
-
-	return sizes;
 }

@@ -1,2 +1,3 @@
 CANCEL = "Avbryt"
 WAITING = "Sendes om {seconds} s, når saktemodus er over"
+TOO_LONG = "Saktemodus er over {time}. Send meldingen din på nytt etter det."

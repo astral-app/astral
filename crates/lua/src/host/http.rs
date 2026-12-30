@@ -1,6 +1,7 @@
 use crate::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -17,7 +18,8 @@ use crate::support::translations::tr_with;
 
 pub const HOLD_REQUEST: &str = "hold";
 pub const MAXIMUM_HTTP_BODY: usize = 4 << 20;
-const MAXIMUM_HOLD: Duration = Duration::from_secs(600);
+static HOLD_LIMIT_MS: AtomicU64 = AtomicU64::new(600_000);
+const HOLD_TIMED_OUT: &str = "timeout";
 pub const COMMAND_APPLICATION: &str = "1000000000000000001";
 pub const COMMAND_APPLICATION_ICON: &str = "astral";
 
@@ -57,6 +59,16 @@ struct Hold {
     ready: Condvar,
 }
 
+/// Changes how long a held request may wait before it ends on its own.
+pub fn set_hold_limit(limit: Duration) {
+    let limit = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
+    HOLD_LIMIT_MS.store(limit, Ordering::Relaxed);
+}
+
+fn hold_limit() -> Duration {
+    Duration::from_millis(HOLD_LIMIT_MS.load(Ordering::Relaxed))
+}
+
 impl Hold {
     #[cfg(not(target_os = "wasi"))]
     fn wait(&self) -> bool {
@@ -66,7 +78,7 @@ impl Hold {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let (guard, _) = self
             .ready
-            .wait_timeout_while(guard, MAXIMUM_HOLD, |state| !state.done)
+            .wait_timeout_while(guard, hold_limit(), |state| !state.done)
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         guard.done
@@ -74,7 +86,7 @@ impl Hold {
 
     #[cfg(target_os = "wasi")]
     fn wait(&self) -> bool {
-        let deadline = std::time::Instant::now() + MAXIMUM_HOLD;
+        let deadline = std::time::Instant::now() + hold_limit();
 
         while std::time::Instant::now() < deadline {
             crate::support::executor::run_due();
@@ -137,9 +149,10 @@ pub fn requests_in_hand() -> usize {
     HOLDS.lock().map_or(0, |holds| holds.len())
 }
 
-pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) {
+/// Ends a hold and tells whether it was still waiting.
+pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) -> bool {
     let Some(hold) = holds().remove(&exchange) else {
-        return;
+        return false;
     };
 
     let mut state = hold
@@ -150,6 +163,8 @@ pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Optio
     state.changes = changes;
     state.done = true;
     hold.ready.notify_all();
+
+    true
 }
 
 pub(crate) fn release_hooks(plugin: *mut Plugin) {
@@ -161,6 +176,7 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
             lua.release(hook.request);
             lua.release(hook.response);
             lua.release(hook.failed);
+            lua.release(hook.expired);
         }
     }
 
@@ -440,6 +456,7 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
     let request = reference_of("request");
     let response = reference_of("response");
     let failed = reference_of("failed");
+    let expired = reference_of("expired");
     lua.get_field(1, "required");
     let required = request != NOREF && lua.is_true(-1);
     lua.pop(1);
@@ -463,6 +480,7 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
             request,
             response,
             failed,
+            expired,
             required,
         });
     }
@@ -1514,40 +1532,60 @@ fn request_hook_lives(plugin: *mut Plugin, hook: u64) -> bool {
             .any(|registered| registered.id == hook)
 }
 
+#[derive(Clone, Copy)]
+struct RequestHook {
+    request: c_int,
+    expired: c_int,
+    required: bool,
+}
+
 fn matching_request_hook(
     plugin: *mut Plugin,
     id: u64,
     request: &HttpRequest,
-) -> Option<(c_int, bool)> {
+) -> Option<RequestHook> {
     unsafe { &(*plugin).http_hooks }
         .iter()
         .find(|hook| hook.id == id)
         .filter(|hook| hook_matches(hook, &request.method, &request.path))
-        .map(|hook| (hook.request, hook.required))
+        .map(|hook| RequestHook {
+            request: hook.request,
+            expired: hook.expired,
+            required: hook.required,
+        })
 }
 
-fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -> Asked {
-    let Some((reference, required)) = matching_request_hook(plugin, hook, request) else {
-        return Asked::Nothing;
-    };
+struct Returned {
+    changes: Option<Value>,
+    held: bool,
+}
 
-    let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
-        return Asked::Failed;
-    };
-
-    let identifier = unsafe { (*plugin).identifier() }.to_owned();
-    let exchange = request.id;
+/// What the addon wants done with `request`, or nothing when its function failed.
+fn call_request_hook(
+    plugin: *mut Plugin,
+    reference: c_int,
+    request: &HttpRequest,
+    ended: Option<&str>,
+) -> Option<Returned> {
+    let mut lua = Lua::of_plugin(unsafe { &*plugin })?;
     lua.push_reference(reference);
     push_request(&mut lua, request);
 
-    if !host::call(plugin, 1, 1, "net.intercept request") {
-        host::hook_failed(plugin, required);
-        return Asked::Failed;
+    let (arguments, stage) = match ended {
+        Some(reason) => {
+            lua.push_str(reason);
+            (2, "net.intercept expired")
+        }
+        None => (1, "net.intercept request"),
+    };
+
+    if !host::call(plugin, arguments, 1, stage) {
+        return None;
     }
 
     let held = lua.kind(-1) == lua::Type::String && lua.bytes(-1) == Some(HOLD_REQUEST.as_bytes());
 
-    let returned = if lua.is_table(-1) {
+    let changes = if lua.is_table(-1) {
         lua.to_json(-1, 0).filter(Value::is_object)
     } else {
         None
@@ -1555,11 +1593,40 @@ fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -
 
     lua.pop(1);
 
-    let (changes, response) = if held {
-        let pending = start_hold(exchange, plugin as usize);
-        wait_for_answer(exchange, &pending, None)
-    } else {
-        (returned, None)
+    Some(Returned { changes, held })
+}
+
+fn ask_request_hook(plugin: *mut Plugin, id: u64, request: &mut HttpRequest) -> Asked {
+    let Some(hook) = matching_request_hook(plugin, id, request) else {
+        return Asked::Nothing;
+    };
+
+    if Lua::of_plugin(unsafe { &*plugin }).is_none() {
+        return Asked::Failed;
+    }
+
+    let identifier = unsafe { (*plugin).identifier() }.to_owned();
+    let mut returned = call_request_hook(plugin, hook.request, request, None);
+    let mut response = None;
+
+    while returned.as_ref().is_some_and(|returned| returned.held) {
+        let pending = start_hold(request.id, plugin as usize);
+        let answer = wait_for_answer(request.id, &pending, None);
+        response = answer.response;
+
+        returned = if answer.expired && hook.expired != NOREF && request_hook_lives(plugin, id) {
+            call_request_hook(plugin, hook.expired, request, Some(HOLD_TIMED_OUT))
+        } else {
+            Some(Returned {
+                changes: answer.changes,
+                held: false,
+            })
+        };
+    }
+
+    let Some(Returned { changes, .. }) = returned else {
+        host::hook_failed(plugin, hook.required);
+        return Asked::Failed;
     };
 
     let answered = changes
@@ -1592,22 +1659,26 @@ fn start_hold(exchange: u64, owner: usize) -> Arc<Hold> {
     pending
 }
 
-fn wait_for_answer(
-    exchange: u64,
-    pending: &Hold,
-    unanswered: Option<HttpResponse>,
-) -> (Option<Value>, Option<HttpResponse>) {
+struct HoldAnswer {
+    changes: Option<Value>,
+    response: Option<HttpResponse>,
+    expired: bool,
+}
+
+fn wait_for_answer(exchange: u64, pending: &Hold, unanswered: Option<HttpResponse>) -> HoldAnswer {
     host::while_unlocked(|| {
-        if !pending.wait() {
-            finish_hold(exchange, unanswered, None);
-        }
+        let expired = !pending.wait() && finish_hold(exchange, unanswered, None);
 
         let mut state = pending
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
-        (state.changes.take(), state.response.take())
+        HoldAnswer {
+            changes: state.changes.take(),
+            response: state.response.take(),
+            expired,
+        }
     })
 }
 
@@ -1622,7 +1693,7 @@ fn keep_unprotected(request: &HttpRequest, waived: &mut BTreeSet<String>) -> Opt
         let exchange = host::next_request();
         let pending = start_hold(exchange, 0);
         required_hooks::ask(plugin, exchange);
-        let (_, response) = wait_for_answer(exchange, &pending, Some(required_hooks::unsent()));
+        let response = wait_for_answer(exchange, &pending, Some(required_hooks::unsent())).response;
 
         if response.is_some() {
             return response;
@@ -1843,6 +1914,7 @@ fn ask_response_hook(
     } else {
         None
     };
+
     lua.pop(1);
 
     let Some(value) = answer else {

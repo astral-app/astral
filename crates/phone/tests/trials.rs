@@ -1,7 +1,10 @@
+use std::path::Path;
+
 use astral_phone::judge::day::Way;
 use astral_phone::judge::drafts::{Draft, Interruption, is_safe};
 use astral_phone::judge::modes::Action;
 use astral_phone::judge::trial::{Trial, Tried, Trying};
+use astral_phone::{Simulator, hunt};
 use serde_json::json;
 
 use crate::fast_clock;
@@ -9,8 +12,21 @@ use crate::judge::{PLUGIN, phone_with};
 
 const MOST_STEPS: usize = 2000;
 
+fn add_screens(simulator: &mut Simulator) {
+    for name in hunt::captures() {
+        let bytes = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../apps/web/public/screens")
+                .join(format!("{name}.bin")),
+        )
+        .expect("a captured screen");
+        simulator.add_screen(name, &bytes).expect("a screen");
+    }
+}
+
 fn tried(name: &str, source: &str, trial: &Trial) -> Tried {
     let (mut simulator, root) = phone_with(name, source, &json!({}), fast_clock::answer);
+    add_screens(&mut simulator);
     let mut trying = Trying::begin(&mut simulator, PLUGIN, trial).expect("a trial");
 
     for _ in 0..MOST_STEPS {

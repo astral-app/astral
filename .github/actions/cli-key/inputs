@@ -1,0 +1,11 @@
+Cargo.toml
+.cargo/config.toml
+rust-toolchain.toml
+keys
+vendor
+packages/sdk
+packages/addons/internal
+docs/themes
+docs/plugins.md
+apps/web/src/studio/sim/phoenix-defaults.toml
+apps/web/public/discord-fonts

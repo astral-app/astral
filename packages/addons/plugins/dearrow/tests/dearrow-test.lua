@@ -5,11 +5,15 @@ local actions = {}
 local requests = {}
 local values = {}
 local retry
+local HASHES = { dQw4w9WgXcQ = "5ca1ab1e", otherVideo1 = "5ca1ff00", nothingHere = "deadbeef" }
 local section = {}
 section.choice = fn() end
 section.switch = fn() end
 astral = {
 	log = fn() end,
+	crypto = {
+		sha256 = |id| -> HASHES[id],
+	},
 	settings = {
 		get = fn(key, fallback)
 			if values[key] == nil then
@@ -60,14 +64,14 @@ dofile(arg[1])
 local fn show(message)
 	return draw(message, { channel_id = "1" })
 end
-local fn message()
+local fn message(video)
 	return {
 		id = "9",
 		channel_id = "1",
 		embeds = {
 			{
 				title = "YOU WON'T BELIEVE THIS",
-				url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1",
+				url = "https://www.youtube.com/watch?v=" .. (video or "dQw4w9WgXcQ") .. "&t=1",
 				provider = { name = "YouTube" },
 				thumbnail = { url = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hq.jpg" },
 			},
@@ -75,14 +79,22 @@ local fn message()
 	}
 end
 assert(show(message()) == nil)
-assert(#requests == 1 and requests[1].options.url:find("videoID=dQw4w9WgXcQ", 1, true))
+assert(#requests == 1 and requests[1].options.url:match("/api/branding/5ca1$"), "only the start of the hash is sent")
+assert(not requests[1].options.url:find("dQw4w9WgXcQ", 1, true))
 requests[1].done({ status = 503 })
 assert(#redrawn == 0 and #requests == 1)
 retry()
 assert(#requests == 2)
 requests[2].done({
 	status = 200,
-	json = { titles = { { title = "A >calm title", votes = 2 } }, thumbnails = { { timestamp = 42.5, votes = 1 } } },
+	json = {
+		unknownClip = { titles = { { title = "Someone else's title", votes = 9 } }, thumbnails = {} },
+		dQw4w9WgXcQ = {
+			titles = { { title = "A >calm title", votes = 2 } },
+			thumbnails = { { timestamp = 42.5, votes = 1 } },
+		},
+		otherVideo1 = { titles = { { title = "Another title", votes = 1 } }, thumbnails = {} },
+	},
 })
 assert(#redrawn == 1 and redrawn[1][1] == "9")
 local live = message()
@@ -99,4 +111,8 @@ changes.replace()
 assert(redrawn[4] == "all")
 local titled = show(message())
 assert(titled.embeds[1].title == "A calm title" and titled.embeds[1].thumbnail.url:find("ytimg", 1, true))
+assert(show(message("otherVideo1")).embeds[1].title == "Another title" and #requests == 2, "one answer covers its other videos")
+assert(show(message("nothingHere")) == nil and requests[3].options.url:match("/dead$"))
+requests[3].done({ status = 404 })
+assert(show(message("nothingHere")) == nil and #requests == 3, "an empty answer is remembered")
 print("dearrow ok")
