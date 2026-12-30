@@ -36,6 +36,7 @@ import { reachable } from './phone-media';
 import { childPath } from './phoenix-path';
 import { frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
 import { withKindDefaults } from './phoenix-kind-defaults';
+import { keepSame } from './keep-same';
 import { rememberNode } from './drawn-nodes';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
@@ -539,10 +540,23 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	const placed = createMemo((before: Placed | undefined) => {
 		const [shown, laid, computed] = [tree(), frames(), styles()];
 
-		return shown && laid && computed
-			? { scene: laidOut()?.scene, tree: shown, frames: laid, styles: computed }
-			: before;
+		if (!shown || !laid || !computed) {
+			return before;
+		}
+
+		const scene = laidOut()?.scene;
+		const last = before?.scene === scene ? before : undefined;
+
+		return {
+			scene,
+			tree: keepSame(last?.tree, shown),
+			frames: keepSame(last?.frames, laid),
+			styles: keepSame(last?.styles, computed),
+		};
 	});
+	const spoken = createMemo((before: Spoken | undefined) =>
+		props.spoken ? keepSame(before, props.spoken) : undefined,
+	);
 	const drawings = (): Unplaced[] => {
 		const unplaced = failed() ? built() : tree();
 		const latest = failed() ? undefined : placed();
@@ -558,7 +572,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 					path=''
 					frames={() => drawing().frames}
 					styles={() => drawing().styles}
-					spoken={() => props.spoken}
+					spoken={spoken}
 				/>
 			)}
 		</For>
