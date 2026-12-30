@@ -154,7 +154,7 @@ for _, insert in ipairs(members) do
 	assert(insert.build({ key = "nobody" }) == nil)
 end
 local dm_row, dm_header = insert_at("dm.row:"), insert_at("chat.timeline:")
-assert(dm_row.selector.nearest.type == "text" and dm_row.selector.path == "^")
+assert(dm_row.selector.nearest.type == astral.PatchNodeType.Text and dm_row.selector.path == "^")
 assert(dm_row.build({ key = "101" }).children[1].icon == "assets/mobile.png")
 local before = #redraws
 for _ = 1, 3 do
