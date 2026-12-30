@@ -638,6 +638,10 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("array", api::mark_json_array),
         ],
     );
+    lua.get_field(-1, "json");
+    lua.push_json_null();
+    lua.set_field(-2, "null");
+    lua.pop(1);
     group(
         lua,
         plugin,

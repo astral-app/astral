@@ -131,15 +131,11 @@ local fn stripped_fields(for_profile)
 	return fields
 end
 
--- Discord saves the people it has seen and keeps what an update leaves out, so a field has to be
--- null to go away. A number JSON cannot hold is encoded as null.
-local NULL = 0 / 0
-
 local fn strip(value, fields)
 	local changed = false
 	for _, field in ipairs(fields) do
 		if value[field] != nil then
-			value[field] = NULL
+			value[field] = astral.json.null
 			changed = true
 		end
 	end

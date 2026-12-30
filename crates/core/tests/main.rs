@@ -106,6 +106,7 @@ mod image_render;
 
 mod inspector;
 mod json_bounds;
+mod json_null;
 mod links;
 mod listing_page;
 mod listing_texts;

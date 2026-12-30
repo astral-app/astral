@@ -56,6 +56,7 @@ astral = {
 		decode = |text| -> load($"return {text}")(),
 		encode = |value| -> value,
 		array = |value| -> value or {},
+		null = 0 / 0,
 	},
 }
 dofile(arg[1])

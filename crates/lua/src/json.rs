@@ -191,6 +191,7 @@ fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
 
             Some(Value::Object(object))
         }
+        lua::Type::LightUserdata if lua.is_json_null(index) => Some(Value::Null),
         lua::Type::Function if loose => Some(Value::String("<function>".to_owned())),
         _ if loose => Some(Value::String("<userdata>".to_owned())),
         _ => None,
