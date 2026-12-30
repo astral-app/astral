@@ -21,6 +21,7 @@ mod multipart;
 mod native_listeners;
 mod plugin_source_edit;
 mod plugin_start_costs;
+mod removed_features;
 mod sideloader_links;
 mod signer_news;
 mod startup_timings;

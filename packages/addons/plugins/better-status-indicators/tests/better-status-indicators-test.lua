@@ -65,7 +65,9 @@ assert(#redraws == 1 and redraws[1] == "everything")
 assert(ring({ key = "1/hash.webp" }).border_color == 0xFFF23F43)
 assert(ring({ key = "2/hash.webp" }).border_width == 2)
 assert(ring({ key = "2/hash.webp" }).no_holes == true)
-assert(ring({ key = "3/hash.webp" }) == nil)
+local offline = ring({ key = "3/hash.webp" })
+assert(offline.border_color == nil and offline.border_width == nil)
+assert(offline.no_holes == true, "no gap stays where the hidden dot was")
 values.offline = true
 assert(ring({ key = "3/hash.webp" }).border_color == 0xFF80848E)
 
@@ -83,9 +85,9 @@ assert(#redraws == 2, "a song change redraws nobody")
 gateway({ type = astral.DispatchType.SessionsReplace, data = { { session_id = "all", status = "idle" } } })
 assert(#redraws == 3 and redraws[3] == "1")
 assert(members({ key = "9/users/2/avatars/hash.webp" }).border_color == 0xFF593695)
-assert(ring({ key = "4/hash.webp" }) == nil)
+assert(ring({ key = "4/hash.webp" }).border_color == nil)
 
-assert(dot({}).opacity == 0)
+assert(dot({}).hidden == true)
 values.keepDot = true
 assert(dot({}) == nil)
 assert(ring({ key = "2/hash.webp" }).no_holes == false)

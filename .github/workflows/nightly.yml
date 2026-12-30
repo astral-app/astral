@@ -359,7 +359,7 @@ jobs:
           CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: -C target-feature=+tail-call
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo build -p astral-pluto-vm --release --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"'
+          cargo rustc -p astral-pluto-vm --lib --crate-type cdylib --release --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"'
 
       - name: Compare it with C Pluto's recorded output
         run: bun crates/pluto-vm/tests/wasm.ts
