@@ -296,6 +296,7 @@ fn build(arguments: &[String]) -> Result<(), String> {
         if !is_config_split(&name) {
             astral_tools_build::apk_patcher::embed_loader(&target, &loader)?;
             add_launcher_icons(&target)?;
+            open_addon_pages(&target)?;
         }
 
         opened |= open_phoenix_access(&target)?;
@@ -729,6 +730,19 @@ fn register_link_scheme(apk: &std::path::Path) -> Result<(), String> {
         Vec::new(),
     )?;
     println!("registered {LINK_SCHEME}:// links in {}", apk.display());
+    Ok(())
+}
+
+fn open_addon_pages(apk: &Path) -> Result<(), String> {
+    let catalog = repo::read(&repo::path(&["packages", "catalog", "index.toml"]))?;
+    let patterns = astral_tools_build::web_links::addon_patterns(&catalog)?;
+
+    if astral_tools_build::web_links::add(apk, &patterns)? {
+        println!("astral.llc addon pages open in {}", apk.display());
+    } else {
+        println!("Discord verifies no web links, so astral.llc addon pages stay in the browser");
+    }
+
     Ok(())
 }
 

@@ -64,5 +64,6 @@ pub mod transparency;
 pub mod used_controls;
 pub mod version_bump;
 pub mod wasm_glue;
+pub mod web_links;
 pub mod wire_probe;
 pub mod zip_align;
