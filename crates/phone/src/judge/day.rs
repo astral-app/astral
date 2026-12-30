@@ -134,7 +134,8 @@ impl Life {
             return;
         }
 
-        simulator.gather(pace_at(self.hours).map(|pace| (self.seed, pace, false)));
+        let seed = self.seed.wrapping_add(self.hours as u64);
+        simulator.gather(pace_at(self.hours).map(|pace| (seed, pace, false)));
         self.hours += 1;
         let end = self.hours as f64 * HOUR_MS;
         let mut now = end - HOUR_MS;

@@ -2,6 +2,7 @@
 
 use astral_core::app;
 use serde::Serialize;
+use serde_json::Value;
 
 use super::reach::{Reach, Reached};
 use super::stage::Stage;
@@ -75,6 +76,16 @@ fn shows_sentence(simulator: &mut Simulator) -> bool {
         .is_some_and(|tree| tree.to_string().contains(SENTENCE))
 }
 
+/// The field while it stays on the screen, with the text the phone put into it.
+fn field_of(simulator: &mut Simulator, reached: &Reached) -> Option<(i64, Value)> {
+    let Deed::Type { label, after, .. } = &reached.deed else {
+        return None;
+    };
+    let field = hunt::field(simulator, label, *after)?;
+
+    Some((field["id"].as_i64()?, field["props"]["value"].clone()))
+}
+
 fn listener(simulator: &mut Simulator, event: &str) -> Option<i32> {
     let tree = simulator.phone().tree()?;
     let found = find(&tree, &|node| crate::routes::listens(node, event))?;
@@ -143,13 +154,7 @@ impl Search {
 
     /// Sends the field with the keyboard, as its own button does the same.
     fn send(&mut self, simulator: &mut Simulator, reached: &Reached) {
-        let Deed::Type { label, after, .. } = &reached.deed else {
-            return;
-        };
-
-        let node = hunt::field(simulator, label, *after)
-            .and_then(|field| field["id"].as_i64())
-            .and_then(|id| i32::try_from(id).ok());
+        let node = field_of(simulator, reached).and_then(|(id, _)| i32::try_from(id).ok());
 
         if let Some(node) = node {
             simulator.submit(node);
@@ -167,9 +172,7 @@ impl Search {
         self.stage.act(simulator, &reached.deed);
         self.wait(simulator);
 
-        if !shows_sentence(simulator) {
-            return None;
-        }
+        let typed = field_of(simulator, reached)?;
 
         if !self.interrupt(simulator, reached, interruption) {
             return None;
@@ -177,7 +180,7 @@ impl Search {
 
         self.wait(simulator);
 
-        if shows_sentence(simulator) {
+        if shows_sentence(simulator) || field_of(simulator, reached) == Some(typed) {
             return Some(true);
         }
 

@@ -167,13 +167,22 @@ impl Search {
         })
     }
 
+    /// Whether the same button was found under another message already.
+    fn is_known(&self, tap: &DeadTap) -> bool {
+        self.found
+            .iter()
+            .any(|known| known.label == tap.label && known.line == tap.line)
+    }
+
     /// Looks for more buttons, or tries the next one.
     pub fn step(&mut self, simulator: &mut Simulator) {
         if !self.reach.is_done() {
             self.reach.step(simulator, &mut self.stage);
         } else if let Some(reached) = self.reach.buttons.get(self.tried).cloned() {
             self.tried += 1;
-            let found = self.press(simulator, &reached);
+            let found = self
+                .press(simulator, &reached)
+                .filter(|tap| !self.is_known(tap));
             self.found.extend(found);
         }
     }

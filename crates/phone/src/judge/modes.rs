@@ -12,7 +12,7 @@ use crate::simulator::Simulator;
 const COMPOSER: &str = "composer";
 const SAID: &str = "On my way";
 const EDITED: &str = "On my way, five minutes";
-const ACTIONS: [Action; 4] = [Action::Type, Action::Send, Action::Reply, Action::Edit];
+const ACTIONS: [Action; 4] = [Action::Type, Action::Edit, Action::Reply, Action::Send];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
