@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use astral_base::sqlite_api::{self as sqlite, Database};
 
 use crate::guild_index::GuildIndex;
+use crate::record_cache::RecordCache;
 
 const MISS_RETRIES: u8 = 8;
 const MISS_TRACKED: usize = 1024;
