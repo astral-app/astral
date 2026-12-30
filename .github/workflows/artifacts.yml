@@ -113,6 +113,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/whizzler
+        with:
+          targets: aarch64-apple-ios
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "2.5.1"
@@ -257,6 +261,10 @@ jobs:
           ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - uses: ./.github/actions/whizzler
+        with:
+          targets: aarch64-linux-android
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:

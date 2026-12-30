@@ -241,3 +241,49 @@ fn ci_on_main_compares_with_a_commit_that_passed() {
     assert!(workflow.contains("|| steps.passed.outputs.commit }}"));
     assert!(!workflow.contains("github.event.before"));
 }
+
+fn jobs(workflow: &str) -> Vec<String> {
+    let mut jobs: Vec<String> = Vec::new();
+
+    for line in workflow.lines().skip_while(|line| *line != "jobs:").skip(1) {
+        if line.starts_with("  ") && !line.starts_with("   ") {
+            jobs.push(String::new());
+        }
+
+        if let Some(job) = jobs.last_mut() {
+            job.push_str(line);
+            job.push('\n');
+        }
+    }
+
+    jobs
+}
+
+#[test]
+fn every_job_that_builds_a_phone_library_installs_whizzler_first() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let builds = [
+        "astral build-deb",
+        "astral android-core",
+        "astral android build",
+    ];
+    let mut found = 0;
+
+    for path in astral_tools::files::glob(&root.join(".github/workflows/*.yml")) {
+        let workflow = std::fs::read_to_string(&path).expect("workflow");
+
+        for job in jobs(&workflow) {
+            let Some(build) = builds.iter().filter_map(|build| job.find(build)).min() else {
+                continue;
+            };
+            found += 1;
+            assert!(
+                job[..build].contains("uses: ./.github/actions/whizzler\n"),
+                "{}: this job builds a phone library without Whizzler:\n{job}",
+                path.display()
+            );
+        }
+    }
+
+    assert_eq!(found, 4);
+}
