@@ -1,0 +1,254 @@
+use astral_phone::judge::day::Way;
+use astral_phone::judge::drafts::{Draft, Interruption, is_safe};
+use astral_phone::judge::modes::Action;
+use astral_phone::judge::trial::{Trial, Tried, Trying};
+use serde_json::json;
+
+use crate::fast_clock;
+use crate::judge::{PLUGIN, phone_with};
+
+const MOST_STEPS: usize = 2000;
+
+fn tried(name: &str, source: &str, trial: &Trial) -> Tried {
+    let (mut simulator, root) = phone_with(name, source, &json!({}), fast_clock::answer);
+    let mut trying = Trying::begin(&mut simulator, PLUGIN, trial).expect("a trial");
+
+    for _ in 0..MOST_STEPS {
+        if trying.report().is_done() {
+            break;
+        }
+
+        trying.step(&mut simulator);
+    }
+
+    let _ = std::fs::remove_dir_all(root);
+    let report = trying.report();
+    assert!(report.is_done(), "the trial never ends");
+
+    report
+}
+
+const FOUR_BUTTONS: &str = r#"
+local working = false
+local waiting = false
+
+local fn send(path)
+	astral.net.request({ method = "POST", url = $"https://example.com/{path}", body = "{}" }, fn()
+		working = false
+		waiting = false
+		astral.ui.refresh()
+	end)
+end
+
+local fn button(label)
+	return { type = "text", text = label, action = label }
+end
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	return {
+		button(working and "Working" or "Spinner"),
+		button("Buzzer"),
+		button("Quiet once"),
+		button("Quiet twice"),
+	}
+end, fn(_, action)
+	if action == "Spinner" then
+		working = true
+		astral.ui.refresh()
+		send("spinner")
+	elseif action == "Buzzer" then
+		astral.ui.haptic("light")
+		send("buzzer")
+	elseif action == "Quiet once" then
+		if waiting then return end
+		waiting = true
+		send("once")
+	elseif action == "Quiet twice" then
+		send("twice")
+	end
+end)
+"#;
+
+#[test]
+fn only_a_tap_without_any_sign_is_dead_and_only_a_repeated_request_is_double() {
+    let trial = Trial::DeadTaps {
+        patience_ms: 1000.0,
+    };
+    let Tried::DeadTaps(taps) = tried("dead-taps", FOUR_BUTTONS, &trial) else {
+        panic!("another trial");
+    };
+    let mut found: Vec<_> = taps
+        .found
+        .iter()
+        .map(|tap| (tap.sent[0].address.clone(), tap.repeated.len()))
+        .collect();
+    found.sort();
+    found.dedup();
+
+    assert_eq!(
+        found,
+        [
+            ("https://example.com/once".to_owned(), 0),
+            ("https://example.com/twice".to_owned(), 1),
+        ]
+    );
+    assert!(taps.found.iter().all(|tap| tap.line.is_some()));
+}
+
+const QUIET_TYPING: &str = r#"
+astral.settings.switch("hidden", "Hidden", false)
+astral.settings.switch("shown", "Shown", true)
+
+astral.net.intercept({
+	method = "POST",
+	path = "^/api/v%d+/channels/%d+/typing$",
+	request = || -> astral.settings.get("hidden", false) and { status = 204 } or nil,
+})
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	if astral.settings.get("shown", true) then
+		return { type = "text", text = astral.settings.get("hidden", false) and "Hidden" or "Seen" }
+	end
+end)
+"#;
+
+const COLOURS: &str = r#"
+astral.settings.switch("red", "Red", false)
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	return { type = "view", width = 8, height = 8, color = astral.settings.get("red", false) and 0xFFFF0000 or 0xFF00FF00 }
+end)
+"#;
+
+#[test]
+fn a_mode_nobody_can_see_is_found_only_where_its_sign_is_switched_off() {
+    let Tried::Modes(modes) = tried("modes", QUIET_TYPING, &Trial::Modes) else {
+        panic!("another trial");
+    };
+
+    assert_eq!(modes.found.len(), 1);
+    let found = &modes.found[0];
+    assert_eq!(found.key, "hidden");
+    assert_eq!(found.with, Some(("shown".to_owned(), json!(false))));
+    assert_eq!(found.action, Action::Type);
+    assert_eq!((found.sent_usually.len(), found.sent.len()), (1, 0));
+}
+
+#[test]
+fn a_setting_that_only_changes_the_screen_is_no_mode() {
+    let Tried::Modes(modes) = tried("colours", COLOURS, &Trial::Modes) else {
+        panic!("another trial");
+    };
+
+    assert_eq!((modes.tried, modes.found.len()), (1, 0));
+}
+
+const BUZZES: &str = r#"
+astral.events.on(astral.Event.MessageCreate, fn(message)
+	if message and not message.from_me then
+		astral.ui.haptic("medium")
+	end
+end)
+"#;
+
+#[test]
+fn a_day_counts_every_buzz_and_is_the_same_for_the_same_seed() {
+    let live = |name: &str| {
+        let Tried::Day(day) = tried(name, BUZZES, &Trial::Day { seed: 7 }) else {
+            panic!("another trial");
+        };
+
+        day
+    };
+    let (first, second) = (live("day-one"), live("day-two"));
+
+    assert!(first.messages > 100);
+    assert_eq!(first.interruptions.len(), first.messages);
+    assert!(first.interruptions.iter().all(|one| one.way == Way::Buzz
+        && one.person.is_some()
+        && one.line.as_deref() == Some("studio.judged:4")));
+    assert_eq!(first.interruptions, second.interruptions);
+}
+
+const FORGETS: &str = r#"
+local fn open()
+	local sheet
+	sheet = astral.ui.sheet({ title = "Note", items = {
+		astral.ui.build.input("send", { placeholder = "Your note" }),
+	} }, fn(action, value)
+		if action == "send" then
+			sheet:close()
+			astral.net.request({ method = "POST", url = "https://example.com/note", body = value }, fn() end)
+		end
+	end)
+end
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	return { type = "text", text = "Write a note", action = "open" }
+end, open)
+"#;
+
+const KEEPS: &str = r#"
+local fn items()
+	local draft = astral.storage.get("draft", "")
+	return {
+		draft ~= "" and astral.ui.build.text($"Not sent yet: {draft}") or nil,
+		astral.ui.build.input("send", { placeholder = "Your note", change_action = "typed" }),
+	}
+end
+
+local fn open()
+	local shown = {}
+	for _, item in pairs(items()) do
+		shown[#shown + 1] = item
+	end
+	local sheet
+	sheet = astral.ui.sheet({ title = "Note", items = shown }, fn(action, value)
+		if action == "typed" then
+			astral.storage.set("draft", value)
+		elseif action == "send" then
+			sheet:close()
+			astral.net.request({ method = "POST", url = "https://example.com/note", body = value }, fn(response)
+				if response.ok then
+					astral.storage.remove("draft")
+				end
+			end)
+		end
+	end)
+end
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	return { type = "text", text = "Write a note", action = "open" }
+end, open)
+"#;
+
+fn drafts_of(name: &str, source: &str) -> Draft {
+    let Tried::Drafts(drafts) = tried(name, source, &Trial::Drafts) else {
+        panic!("another trial");
+    };
+
+    assert_eq!(drafts.fields, 1);
+    drafts.found[0].clone()
+}
+
+#[test]
+fn a_stored_draft_survives_what_loses_a_forgotten_one() {
+    let (forgotten, kept) = (drafts_of("forgets", FORGETS), drafts_of("keeps", KEEPS));
+    let lost: Vec<_> = forgotten
+        .outcomes
+        .iter()
+        .filter(|outcome| outcome.kept == Some(false))
+        .map(|outcome| outcome.interruption)
+        .collect();
+
+    assert!(is_safe(&kept), "{:?}", kept.outcomes);
+    assert!(kept.outcomes.iter().all(|outcome| outcome.kept.is_some()));
+    assert_eq!(
+        lost,
+        [
+            Interruption::Swiped,
+            Interruption::Offline,
+            Interruption::Restarted,
+        ]
+    );
+}

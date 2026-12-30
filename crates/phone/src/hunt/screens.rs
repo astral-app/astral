@@ -3,11 +3,34 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use super::Deed;
+use crate::controls::first_text;
 use crate::routes::{self, Act, Pressed, SCREENS, Touch};
-use crate::simulator::{Simulator, is_from_discord, name_of};
+use crate::simulator::{Simulator, is_from_discord, locate, name_of};
 
 const MOST_ON_A_SCREEN: usize = 60;
 const MOST_ALIKE: usize = 4;
+const NUMBERED: [&str; 2] = ["astral.sheet.", "astral.input."];
+const UNNAMED: &str = "unnamed in a sheet";
+pub const SENTENCE: &str = "I was about to say something important";
+
+/// What a person calls a control. The numbers of an addon's sheets change every time one opens.
+fn steady_name(pressed: &Pressed<'_>) -> String {
+    let id = routes::id_of(pressed.node);
+
+    if !NUMBERED.iter().any(|prefix| id.starts_with(prefix)) {
+        return name_of(pressed);
+    }
+
+    let props = &pressed.node["props"];
+
+    [&props["accessibilityLabel"], &props["placeholder"]]
+        .into_iter()
+        .filter_map(Value::as_str)
+        .chain(first_text(pressed.node))
+        .find(|name| !name.is_empty())
+        .unwrap_or(UNNAMED)
+        .to_owned()
+}
 
 struct Control {
     label: String,
@@ -42,7 +65,7 @@ fn collect<'a>(node: &'a Value, above: &mut Vec<&'a Value>, found: &mut Vec<Cont
             && let Some(id) = node["id"].as_i64().and_then(|id| i32::try_from(id).ok())
         {
             found.push(Control {
-                label: name_of(&pressed),
+                label: steady_name(&pressed),
                 hold: touch == Touch::Hold,
                 node: id,
             });
@@ -89,8 +112,15 @@ fn kind_of(label: &str) -> String {
         .collect()
 }
 
-/// Presses not in `known` that the shown screen allows, which are then known.
-pub fn new_presses(simulator: &mut Simulator, known: &mut BTreeSet<String>) -> Vec<Deed> {
+/// A control on the screen with the deed that uses it.
+pub struct OwnControl {
+    pub deed: Deed,
+    pub node: Value,
+    pub label: String,
+}
+
+/// Controls whose presses are not in `known`, which are then known.
+pub fn unpressed(simulator: &mut Simulator, known: &mut BTreeSet<String>) -> Vec<OwnControl> {
     let route = simulator.facts()["route"]
         .as_str()
         .unwrap_or_default()
@@ -100,27 +130,112 @@ pub fn new_presses(simulator: &mut Simulator, known: &mut BTreeSet<String>) -> V
         return Vec::new();
     }
 
+    let tree = simulator.phone().tree().unwrap_or_default();
     let shown = controls(simulator);
 
     shown
         .iter()
         .enumerate()
         .take(MOST_ON_A_SCREEN)
-        .map(|(at, control)| Deed::Press {
-            label: control.label.clone(),
-            after: shown[..at]
+        .filter_map(|(at, control)| {
+            let after = shown[..at]
                 .iter()
                 .filter(|other| other.label == control.label && other.hold == control.hold)
-                .count(),
-            hold: control.hold,
-        })
-        .filter(|press| match press {
-            Deed::Press { label, after, hold } if *after < MOST_ALIKE => {
-                known.insert(format!("{route} {} {after} {hold}", kind_of(label)))
-            }
-            _ => false,
+                .count();
+            let is_new = after < MOST_ALIKE
+                && known.insert(format!(
+                    "{route} {} {after} {}",
+                    kind_of(&control.label),
+                    control.hold
+                ));
+
+            is_new.then(|| OwnControl {
+                deed: Deed::Press {
+                    label: control.label.clone(),
+                    after,
+                    hold: control.hold,
+                },
+                node: locate(&tree, i64::from(control.node), &mut Vec::new())
+                    .cloned()
+                    .unwrap_or_default(),
+                label: control.label.clone(),
+            })
         })
         .collect()
+}
+
+/// Presses not in `known` that the shown screen allows, which are then known.
+pub fn new_presses(simulator: &mut Simulator, known: &mut BTreeSet<String>) -> Vec<Deed> {
+    unpressed(simulator, known)
+        .into_iter()
+        .map(|control| control.deed)
+        .collect()
+}
+
+fn collect_fields<'a>(node: &'a Value, found: &mut Vec<&'a Value>) {
+    if node["kind"] == "input" {
+        found.push(node);
+    }
+
+    for child in node["children"].as_array().into_iter().flatten() {
+        collect_fields(child, found);
+    }
+}
+
+/// The text fields on the screen, each with a sentence to type into it.
+pub fn fields(simulator: &mut Simulator) -> Vec<OwnControl> {
+    let tree = simulator.phone().tree().unwrap_or_default();
+    let mut shown = Vec::new();
+    collect_fields(&tree, &mut shown);
+
+    shown
+        .iter()
+        .enumerate()
+        .map(|(at, field)| {
+            let label = steady_name(&Pressed {
+                node: field,
+                above: &[],
+            });
+
+            OwnControl {
+                deed: Deed::Type {
+                    label: label.clone(),
+                    after: shown[..at]
+                        .iter()
+                        .filter(|other| {
+                            steady_name(&Pressed {
+                                node: other,
+                                above: &[],
+                            }) == label
+                        })
+                        .count(),
+                    text: SENTENCE.to_owned(),
+                },
+                node: (*field).clone(),
+                label,
+            }
+        })
+        .collect()
+}
+
+/// The field a deed names, when the screen shows it.
+pub fn field(simulator: &mut Simulator, label: &str, after: usize) -> Option<Value> {
+    fields(simulator)
+        .into_iter()
+        .filter(|field| field.label == label)
+        .nth(after)
+        .map(|field| field.node)
+}
+
+/// Types into a text field as a person would, unless it is not there.
+pub fn fill(simulator: &mut Simulator, label: &str, after: usize, text: &str) {
+    let node = field(simulator, label, after)
+        .and_then(|field| field["id"].as_i64())
+        .and_then(|id| i32::try_from(id).ok());
+
+    if let Some(node) = node {
+        simulator.type_into(node, text);
+    }
 }
 
 /// The names of the captured screens a hunt opens.

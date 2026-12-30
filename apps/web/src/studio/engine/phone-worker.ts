@@ -23,7 +23,7 @@ import type { Shown, Turn } from './rust/phone-page-loop.gen';
 import type { Frame } from './rust/phone-simulator.gen';
 import type { Style } from './rust/studio-phone.gen';
 import type { Tools } from './rust/tools.gen';
-import { setPhoneClock, wallMs } from './phone-clock';
+import { setPhoneClock, skipPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
 import { hasFonts, usePackFaces } from './pack-fonts';
 import type { CompiledEngine } from './compiled-engine';
@@ -157,6 +157,10 @@ function answer(question: JsonValue): JsonValue {
 	switch (asked.kind) {
 		case 'measure_text':
 			return measureInFont(String(asked.text), String(asked.font));
+		case 'skip':
+			skipPhoneClock(Number(asked.ms));
+
+			return true;
 		case 'http':
 			return exchangeNow(asked.options as HttpOptions);
 		default:

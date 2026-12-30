@@ -10,6 +10,7 @@ import type * as PhoneJudgeCatchUp from './phone-judge-catch-up.gen';
 import type * as PhoneJudgeGuard from './phone-judge-guard.gen';
 import type * as PhoneJudgeLookAlike from './phone-judge-look-alike.gen';
 import type * as PhoneJudgeMovement from './phone-judge-movement.gen';
+import type * as PhoneJudgeTrial from './phone-judge-trial.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
 import type * as WorldCrowd from './world-crowd.gen';
@@ -38,9 +39,9 @@ export type InstalledApps = { apps: Array<PhoneDevice.App> };
 
 export type JournalReply = Array<PhoneJournal.Listed> | PhoneJournal.Look | null | PhoneScenario.Written;
 
-export type JudgeCommand = { command: 'expect_rest' } | { command: 'end_rest' } | { command: 'resting_timers'; source: string } | { command: 'fall_behind' } | { command: 'catch_up' } | { command: 'look_alike' } | { command: 'made_at'; addon: string; offset: number } | { command: 'makers'; nodes: Array<number> };
+export type JudgeCommand = { command: 'expect_rest' } | { command: 'end_rest' } | { command: 'resting_timers'; source: string } | { command: 'fall_behind' } | { command: 'catch_up' } | { command: 'look_alike' } | { command: 'made_at'; addon: string; offset: number } | { command: 'makers'; nodes: Array<number> } | { command: 'try'; addon: string; trial: PhoneJudgeTrial.Trial } | { command: 'go_on'; steps: number } | { command: 'tap_once'; source: string; line: number } | { command: 'space_out'; source: string; line: number; minutes: number };
 
-export type JudgeReply = PhoneJudgeMovement.Movements | null | Array<PhoneJudgeGuard.Guarded> | PhoneJudgeCatchUp.CatchUp | null | Array<PhoneJudgeLookAlike.LookAlike> | Array<number> | Array<PhoneJudge.Maker> | null;
+export type JudgeReply = PhoneJudgeMovement.Movements | null | Array<PhoneJudgeGuard.Guarded> | PhoneJudgeCatchUp.CatchUp | null | Array<PhoneJudgeLookAlike.LookAlike> | Array<number> | Array<PhoneJudge.Maker> | PhoneJudgeTrial.Tried | PhoneJudgeGuard.Guarded | null | null;
 
 export type LineJob = { request: number; text?: string | null };
 

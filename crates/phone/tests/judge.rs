@@ -8,11 +8,18 @@ use astral_phone::judge::movement::{Movements, Way};
 use astral_phone::{Setup, Simulator};
 use serde_json::{Value, json};
 
-const PLUGIN: &str = "studio.judged";
+pub const PLUGIN: &str = "studio.judged";
 const NOW_MS: f64 = 1_790_000_000_000.0;
 const STEP_MS: u64 = 50;
+const PERMISSIONS: &str = r#"["discord.api", "events.gateway", "events.messages", "net.discord", "network", "storage", "ui.dialogs", "ui.haptics", "ui.insert", "ui.message_actions", "ui.patch", "ui.toasts", "events.lifecycle"]
+network_hosts = ["example.com"]"#;
 
-fn phone_with(name: &str, source: &str, device: &Value) -> (Simulator, PathBuf) {
+pub fn phone_with(
+    name: &str,
+    source: &str,
+    device: &Value,
+    answer: fn(&Value) -> Value,
+) -> (Simulator, PathBuf) {
     let root = std::env::temp_dir().join(format!("astral-judge-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let folder = root.join("plugins").join(PLUGIN);
@@ -25,7 +32,7 @@ fn phone_with(name: &str, source: &str, device: &Value) -> (Simulator, PathBuf) 
     std::fs::write(
         folder.join("manifest.toml"),
         format!(
-            "schema = 1\nid = \"{PLUGIN}\"\nname = \"Judged\"\nversion = \"1.0.0\"\ndescription = \"Is judged.\"\nmain = \"main.lua\"\npermissions = [\"ui.patch\", \"ui.insert\", \"events.lifecycle\"]\n\n[[authors]]\nname = \"adrian\"\nid = \"224617799434108928\"\n"
+            "schema = 1\nid = \"{PLUGIN}\"\nname = \"Judged\"\nversion = \"1.0.0\"\ndescription = \"Is judged.\"\nmain = \"main.lua\"\npermissions = {PERMISSIONS}\n\n[[authors]]\nname = \"adrian\"\nid = \"224617799434108928\"\n"
         ),
     )
     .expect("a manifest");
@@ -36,7 +43,7 @@ fn phone_with(name: &str, source: &str, device: &Value) -> (Simulator, PathBuf) 
     }))
     .expect("a setup");
     astral_core::lua::host::activity::record(true);
-    let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
+    let mut simulator = Simulator::start(setup, answer).expect("a phone");
     simulator.boot();
     simulator.tick(NOW_MS);
 
@@ -55,7 +62,10 @@ fn rests_for(simulator: &mut Simulator, length_ms: u64) -> Movements {
 }
 
 fn moved_by(name: &str, source: &str, still: bool, length_ms: u64) -> Movements {
-    let (mut simulator, root) = phone_with(name, source, &json!({ "reduced_motion": still }));
+    let (mut simulator, root) =
+        phone_with(name, source, &json!({ "reduced_motion": still }), |_| {
+            Value::Null
+        });
     let movements = rests_for(&mut simulator, length_ms);
     app::set_reduced_motion(false);
     let _ = std::fs::remove_dir_all(root);
@@ -124,7 +134,7 @@ fn a_named_timer_is_guarded_where_it_is_defined() {
 }
 
 fn caught_up(name: &str, source: &str) -> CatchUp {
-    let (mut simulator, root) = phone_with(name, source, &json!({}));
+    let (mut simulator, root) = phone_with(name, source, &json!({}), |_| Value::Null);
     simulator.fall_behind().expect("people who write");
 
     for step in 1..=10 {

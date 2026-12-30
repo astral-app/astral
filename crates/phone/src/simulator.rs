@@ -38,8 +38,10 @@ use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::judge::catch_up::{self, CatchUp};
+use crate::judge::day::author_of;
 use crate::judge::look_alike::{self, LookAlike};
 use crate::judge::movement::{Movements, Watch};
+use crate::judge::stage::{Outbox, Sent};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::{Drawn, Library, Reword};
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
@@ -134,6 +136,8 @@ const VOICE_STATE: u64 = 4;
 const REQUEST_MEMBERS: u64 = 8;
 const CALL_CONNECT: u64 = 13;
 const RECENT_MESSAGES: usize = 12;
+const MINUTE_MS: f64 = 60_000.0;
+const DAY_MS: f64 = 24.0 * 60.0 * MINUTE_MS;
 
 #[derive(Deserialize)]
 pub struct Setup {
@@ -294,6 +298,9 @@ pub struct Simulator {
     frames: Vec<Frame>,
     unseen: bool,
     resting: Option<Watch>,
+    outbox: Option<Outbox>,
+    dark: bool,
+    authors: Vec<String>,
     pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
     journal: Journal,
@@ -375,7 +382,7 @@ pub(crate) fn locate<'a>(
     None
 }
 
-fn find<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
+pub(crate) fn find<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
     if wanted(tree) {
         return Some(tree);
     }
@@ -746,6 +753,9 @@ impl Simulator {
             frames: Vec::new(),
             unseen: false,
             resting: None,
+            outbox: None,
+            dark: false,
+            authors: Vec::new(),
             effects: Vec::new(),
             waiting: Vec::new(),
             journal: Journal::default(),
@@ -1223,6 +1233,40 @@ impl Simulator {
 
         self.frames.push(frame);
         self.journal.drawn();
+    }
+
+    /// Keeps what leaves the phone for Discord from now on, or stops doing so.
+    pub fn count_requests(&mut self, outbox: Option<Outbox>) {
+        self.outbox = outbox;
+    }
+
+    pub fn take_sent(&mut self) -> Vec<Sent> {
+        self.outbox
+            .as_mut()
+            .map(|outbox| std::mem::take(&mut outbox.sent))
+            .unwrap_or_default()
+    }
+
+    fn note_sent(&mut self, method: &str, path: &str, body: &Value) {
+        if let Some(outbox) = &mut self.outbox {
+            outbox.sent.push(Sent::new(method, path, body.clone()));
+        }
+    }
+
+    /// Stops drawing until it is lifted, as on a phone in a pocket.
+    pub fn set_dark(&mut self, dark: bool) {
+        self.dark = dark;
+        self.stale = true;
+    }
+
+    /// How long after midnight it is on the phone's clock.
+    pub fn since_midnight_ms(&self) -> f64 {
+        (self.now_ms + self.offset_minutes as f64 * MINUTE_MS).rem_euclid(DAY_MS)
+    }
+
+    /// The names of those who wrote something since the last call.
+    pub fn take_authors(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.authors)
     }
 
     /// Starts to follow what moves on the screen by itself.
@@ -2446,6 +2490,42 @@ impl Simulator {
         if !handled && let Some(send) = send {
             self.touch(&[send], Touch::Tap);
         }
+    }
+
+    /// The newest message in the open channel, by the person who holds the phone or by someone else.
+    pub fn newest_message(&self, own: bool) -> Option<String> {
+        self.client
+            .messages
+            .get(&self.channel)?
+            .iter()
+            .rev()
+            .find(|(_, message)| (message["author"]["id"] == self.client.me) == own)
+            .map(|(id, _)| id.to_string())
+    }
+
+    /// Lets someone from the open channel call, unless nobody else wrote there.
+    pub fn let_someone_call(&mut self) -> bool {
+        let caller = self.newest_message(false).and_then(|message| {
+            let id: u64 = message.parse().ok()?;
+            let author = &self.client.messages.get(&self.channel)?.get(&id)?["author"]["id"];
+
+            author.as_str().map(str::to_owned)
+        });
+
+        caller.is_some_and(|user| {
+            self.act_as(&json!({ "kind": "ring", "user": user }))
+                .is_ok()
+        })
+    }
+
+    pub fn decline_call(&mut self) {
+        self.press_call(CallPress::Decline);
+    }
+
+    pub fn edit(&mut self, message: &str) {
+        self.replying = None;
+        self.editing = Some(message.to_owned());
+        self.stale = true;
     }
 
     pub fn reply_to(&mut self, message: &str) {
@@ -3897,6 +3977,7 @@ impl Simulator {
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(AUDIT_REASON))
             .map(|(_, reason)| reason.clone());
+        self.note_sent(&request.method, &path, &body);
         let answer = self.server.request(&request.method, &path, &body);
         self.sync();
 
@@ -3916,6 +3997,7 @@ impl Simulator {
         let path = effect["path"].as_str().unwrap_or_default();
         let method = effect["method"].as_str().unwrap_or("GET");
         let (delay, error) = self.connection.answer();
+        let late_ms = self.outbox.as_ref().map_or(0.0, |outbox| outbox.late_ms);
 
         let answer = if let Some(error) = error {
             failed_answer(&request, error)
@@ -3925,6 +4007,7 @@ impl Simulator {
                 other => other.clone(),
             };
 
+            self.note_sent(method, path, &body);
             let answer = self.server.request(method, path, &body);
             self.sync();
 
@@ -3946,7 +4029,7 @@ impl Simulator {
         };
 
         self.waiting.push(Waiting {
-            due_ms: self.now_ms + delay,
+            due_ms: self.now_ms + delay + late_ms,
             answer,
         });
     }
@@ -3981,6 +4064,10 @@ impl Simulator {
                     self.receive(&event);
                 }
             }
+        }
+
+        if self.outbox.is_some() && event["t"] == "MESSAGE_CREATE" {
+            self.authors.extend(author_of(&event));
         }
 
         self.hear_push(&event);
@@ -4280,7 +4367,7 @@ impl Simulator {
         self.keep_listening();
         self.keep_talking();
         self.read_along();
-        let drawn = self.stale;
+        let drawn = self.stale && !self.dark;
 
         if drawn {
             self.draw();
@@ -4318,7 +4405,7 @@ impl Simulator {
             .chain(self.crowd_due_in())
             .chain(self.listening_due_in())
             .chain(self.talking_due_in())
-            .chain(self.stale.then_some(0.0))
+            .chain((self.stale && !self.dark).then_some(0.0))
             .reduce(f64::min);
 
         Tick {
