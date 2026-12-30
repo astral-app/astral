@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering:
 mod batch;
 
 use astral_wire::abi::{
-    AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_PROFILE,
-    LABEL_REPLY, LABEL_TIMESTAMP, PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_RADIUS, PATCH_SELECTABLE,
-    PATCH_SIZE_SCALE, RELABEL_UNCHANGED,
+    AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_COMPOSER,
+    LABEL_PROFILE, LABEL_REPLY, LABEL_TIMESTAMP, PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_RADIUS,
+    PATCH_SELECTABLE, PATCH_SIZE_SCALE, RELABEL_UNCHANGED,
 };
 
 use astral_wire::children::wire_discord_children;
@@ -1042,6 +1042,7 @@ unsafe fn label_with_user(
     let user = match kind {
         LABEL_REPLY => "@replied",
         LABEL_CHANNEL => "#chan",
+        LABEL_COMPOSER => "custom placeholder",
         _ => "@author",
     };
 
@@ -1104,6 +1105,30 @@ fn relabel_test() {
     let line = line_of(&rewritten(&channels));
     assert!(line.contains("\"complete\":true"), "{line}");
     assert!(line.contains("[499,6,{\"n\":11"), "{line}");
+    let placeholder = astral_wire::properties::current().placeholder;
+    let mut inputs = batch();
+    inputs.create(993, "input", 2);
+    inputs.string(9, "composer");
+    inputs.string(placeholder, "Message #general");
+    inputs.create(994, "input", 2);
+    inputs.string(9, "search");
+    inputs.string(placeholder, "Search");
+    let created = rewritten(&inputs);
+    assert!(contains(&created, b"Message #general (custom placeholder)"));
+    assert!(!contains(&created, b"Search (custom placeholder)"));
+
+    let mut channel_changed = update(993, 1);
+    channel_changed.string(placeholder, "Message #help");
+    assert!(contains(
+        &rewritten(&channel_changed),
+        b"Message #help (custom placeholder)"
+    ));
+
+    let mut search = update(994, 1);
+    search.string(placeholder, "Search #help");
+    assert!(rewrite(&search).is_none());
+    rewrite(&removal(&[993, 994]));
+
     astral_wire_set_relabeler(None);
 }
 

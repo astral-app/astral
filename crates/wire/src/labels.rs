@@ -10,6 +10,7 @@ use super::abi::{
     current_channel, prefixed, tracked_author,
 };
 
+use super::children::node_record;
 use super::decorate::{TRACK_TIMESTAMP, tracked_value};
 use super::format::{Span, child, property_cursor, type_is};
 use super::out::{AstralWireBuffer, Out};
@@ -439,17 +440,6 @@ fn label_rows(relabel: &mut Relabel, spans: &[Span], links: &HashMap<i32, i32>) 
 
         let text = identifier.text(data);
 
-        if text == b"composer" {
-            if let Some(placeholder) = string_at(data, span, properties.placeholder) {
-                relabel.add(
-                    &placeholder,
-                    &label_context(LABEL_COMPOSER, 0, current_channel(), 0),
-                );
-            }
-
-            continue;
-        }
-
         if let Some((target, kind)) = LABEL_ROWS
             .iter()
             .find_map(|(prefix, kind)| prefixed(text, prefix).map(|target| (target, *kind)))
@@ -656,6 +646,39 @@ fn collect(relabel: &mut Relabel, spans: &[Span]) {
     }
 
     label_rows(relabel, spans, &links);
+    label_composer(relabel, spans);
+}
+
+/// Discord keeps the chat input when the channel changes and only sends its new placeholder.
+fn label_composer(relabel: &mut Relabel, spans: &[Span]) {
+    let properties = properties::current();
+    let bytes = relabel.bytes;
+
+    for span in spans
+        .iter()
+        .filter(|span| span.op == Op::Create || span.op == Op::Update)
+    {
+        let data = &bytes[..span.end];
+
+        let Some(placeholder) = string_at(data, span, properties.placeholder) else {
+            continue;
+        };
+
+        let is_composer = match string_at(data, span, properties.accessibility_id) {
+            Some(identifier) => identifier.text(data) == b"composer",
+            None => {
+                span.op == Op::Update
+                    && node_record(span.id).is_some_and(|node| node.identifier == "composer")
+            }
+        };
+
+        if is_composer {
+            relabel.add(
+                &placeholder,
+                &label_context(LABEL_COMPOSER, 0, current_channel(), 0),
+            );
+        }
+    }
 }
 
 pub fn relabel(bytes: &[u8], spans: &mut [Span]) -> Option<Vec<u8>> {
