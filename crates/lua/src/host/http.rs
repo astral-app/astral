@@ -11,6 +11,7 @@ use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::commands::{Command, chosen, under_subcommands, with_files};
 use crate::host::message_lists::{Place, place_of};
+use crate::host::registrations::{self, Registration};
 use crate::host::required_hooks::{self, RequiredHook};
 use crate::host::{self as host, Plugin};
 use crate::support::address::{self, Address};
@@ -465,27 +466,28 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
         return Err("astral.net.intercept: give a request, response or failed function".into());
     }
 
-    if let Some(plugin) = lua.plugin_mut() {
-        if required {
-            plugin.required_hooks.push(RequiredHook::Request {
-                method: method.clone(),
-                pattern: pattern.clone(),
-            });
-        }
+    let plugin = unsafe { &mut *host::plugin_of(lua) };
 
-        plugin.http_hooks.push(crate::host::HttpHook {
-            id: host::next_request(),
-            method,
-            pattern,
-            request,
-            response,
-            failed,
-            expired,
-            required,
+    if required {
+        plugin.required_hooks.push(RequiredHook::Request {
+            method: method.clone(),
+            pattern: pattern.clone(),
         });
     }
 
-    Ok(0)
+    let id = host::next_request();
+    plugin.http_hooks.push(crate::host::HttpHook {
+        id,
+        method,
+        pattern,
+        request,
+        response,
+        failed,
+        expired,
+        required,
+    });
+
+    registrations::keep(lua, plugin, Registration::RequestHook(id))
 }
 
 pub fn release_held(lua: &mut Lua) -> crate::host::api::Outcome {

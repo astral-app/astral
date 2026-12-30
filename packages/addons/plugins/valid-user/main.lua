@@ -309,9 +309,6 @@ local fn enqueue_resolve(id, on_done)
 end
 
 local fn process_message(message)
-	if not astral.settings.get("autoResolve", true) then
-		return false
-	end
 	if type(message) ~= "table" then
 		return false
 	end
@@ -350,43 +347,22 @@ end
 
 local HISTORY_BATCH = 20
 
-local fn process_history(messages, from)
+local fn process_history(group, messages, from)
 	local last = math.min(from + HISTORY_BATCH - 1, #messages)
 	for index = from, last do
 		process_message(messages[index])
 	end
 	if last < #messages then
-		astral.time.after(0, || -> process_history(messages, last + 1))
+		group:after(0, || -> process_history(group, messages, last + 1))
 	end
 end
 
-local fn process_history_body(body)
+local fn process_history_body(group, body)
 	local messages = astral.json.decode(body)
 	if type(messages) == "table" then
-		process_history(messages, 1)
+		process_history(group, messages, 1)
 	end
 end
-
-astral.net.intercept({
-	method = "GET",
-	path = HISTORY,
-	response = fn(_request, response)
-		if type(response) ~= "table" or response.status ~= 200 or type(response.body) ~= "string" then
-			return nil
-		end
-		if response.body:find("<@", 1, true) then
-			local body = response.body
-			astral.time.after(0, || -> process_history_body(body))
-		end
-		return nil
-	end,
-})
-
-astral.events.on(astral.Event.Gateway, fn(event)
-	if event.sender != astral.id then
-		process_message(event.data)
-	end
-end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
 local visible_checked = {}
 
@@ -401,16 +377,9 @@ local fn inspect_visible_message(channel_id, message_id)
 	end
 end
 
-astral.ui.patch({ id = "message.author:" }, fn(target)
-	if type(target) == "table" then
-		inspect_visible_message(target.channel_id, target.message_id)
-	end
-	return nil
-end)
-
 local styled_checked = {}
 
-astral.ui.style_text(fn(node)
+local fn inspect_mention(node)
 	if type(node) ~= "table" or node.kind ~= astral.TextKind.Mention then
 		return nil
 	end
@@ -430,6 +399,30 @@ astral.ui.style_text(fn(node)
 		process_message(raw)
 	end
 	return nil
+end
+
+astral.settings.while_on("autoResolve", fn(group)
+	group:own(astral.net.intercept({
+		method = "GET",
+		path = HISTORY,
+		response = fn(_request, response)
+			local body = response.body
+			if response.status == 200 and type(body) == "string" and body:find("<@", 1, true) then
+				group:after(0, || -> process_history_body(group, body))
+			end
+			return nil
+		end,
+	}))
+	group:on(astral.Event.Gateway, fn(event)
+		if event.sender != astral.id then
+			process_message(event.data)
+		end
+	end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
+	group:own(astral.ui.patch({ id = "message.author:" }, fn(target)
+		inspect_visible_message(target.channel_id, target.message_id)
+		return nil
+	end))
+	group:own(astral.ui.style_text(inspect_mention))
 end)
 
 astral.commands.register({

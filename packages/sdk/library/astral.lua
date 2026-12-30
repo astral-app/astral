@@ -954,6 +954,10 @@ function astral.settings.option(value, title, subtitle) end
 ---@param key string
 ---@param listener fun(value: astral.SettingValue, key: string)
 function astral.settings.on_change(key, listener) end
+---Runs `func(group)` as a task while at least one of these switches is on, now or later, and cancels the group when all of them are off. What the function starts through the group stops with it, so a feature that is switched off costs nothing. API 0.35.0.
+---@param keys string|string[]
+---@param func fun(group: astral.TaskGroup)
+function astral.settings.while_on(keys, func) end
 ---@class astral.SettingSchemaEntry
 ---@field key string
 ---@field type "switch"|"choice"|"number"|"text"|"color"|"notice"
@@ -1075,6 +1079,7 @@ function astral.audio.stream(url, options) end
 ---@class astral.TaskGroup
 ---@field cancelled boolean
 ---@field add fun(self: astral.TaskGroup, cancel: fun()): fun() runs `cancel` when the group is cancelled, or now if it already was
+---@field own fun(self: astral.TaskGroup, registration: astral.Registration): astral.Registration removes what `astral.ui.patch`, `astral.net.intercept` or any other function that returns a registration added when the group is cancelled (API 0.35.0)
 ---@field after fun(self: astral.TaskGroup, delay_ms: integer, callback: fun()): integer
 ---@field every fun(self: astral.TaskGroup, interval_ms: integer, callback: fun()): integer
 ---@field request fun(self: astral.TaskGroup, options: table, callback: fun(response: table)): integer `astral.net.request`, cancelled with the group
@@ -1083,14 +1088,14 @@ function astral.audio.stream(url, options) end
 ---@field listen fun(self: astral.TaskGroup, topic: string, callback: fun(payload: any, sender: string)): integer `astral.bus.on`, switched off with the group (API 0.5.0)
 ---@field tap fun(self: astral.TaskGroup, module: string, callback: fun(call: astral.TappedCall)): integer `astral.events.tap`, removed with the group (API 0.5.0)
 ---@field worker fun(self: astral.TaskGroup, work: fun(arguments: any): any, arguments: any, callback: fun(result: any, error: string?)): integer `astral.worker.run`, whose callback is skipped once the group is cancelled (API 0.5.0)
----@field async fun(self: astral.TaskGroup, func: fun(...), ...): thread `astral.async`, never resumed once the group is cancelled (API 0.5.0)
+---@field async fun(self: astral.TaskGroup, func: fun(...), ...): thread `astral.async`, stopped at its wait with the group, which runs what it deferred (API 0.5.0)
 ---@field scope fun(self: astral.TaskGroup, func: fun(group: astral.TaskGroup, ...), ...): astral.TaskGroup a child scope, cancelled with this one (API 0.5.0)
 ---@field cancel fun(self: astral.TaskGroup)
 astral.task = {}
 ---One handle for a batch of timers and requests: `group:cancel()` stops every timer, cancels every request and skips every callback still to come, such as when a feature is switched off. API 0.1.54.
 ---@return astral.TaskGroup
 function astral.task.group() end
----Structured cancellation: runs `func(group, ...)` as an `astral.async` task and returns the group. Everything started through the group, including child scopes and awaits, stops with `group:cancel()`; an error thrown before the first await cancels the group and is raised again. API 0.5.0.
+---Structured cancellation: runs `func(group, ...)` as an `astral.async` task and returns the group. Everything started through the group, including child scopes and awaits, stops with `group:cancel()`: a task that waits or pauses goes no further and runs what it deferred, and one that cancels its own group stops at its next wait. An error in one of its tasks cancels the rest of the scope and is raised again. API 0.5.0; before API 0.35.0 only callbacks stopped, and only an error before the first await cancelled the scope.
 ---@param func fun(group: astral.TaskGroup, ...)
 ---@return astral.TaskGroup
 function astral.task.scope(func, ...) end
@@ -3009,6 +3014,7 @@ function astral.net.stream(options, callback) end
 ---@field required? boolean keeps a request unsent when `request` fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Watches and changes Discord's own requests to its API.
 ---@param intercept astral.Intercept
+---@return astral.Registration registration takes the hooks away again (API 0.35.0)
 function astral.net.intercept(intercept) end
 ---Sends a held request on, optionally changed.
 ---@param id string

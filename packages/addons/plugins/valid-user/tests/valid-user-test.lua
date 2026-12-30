@@ -4,7 +4,6 @@ local dispatches = {}
 local users = {}
 local raw_messages = {}
 local sent = nil
-local auto_resolve = true
 
 local id1 = "957164619061932045"
 local id2 = "123456789012345678"
@@ -21,9 +20,14 @@ astral = {
 	i18n = { t = fn(key, data) return data and data.name .. " @" .. data.username or key end },
 	settings = {
 		switch = fn() end,
-		get = fn(key, fallback)
-			if key == "autoResolve" then return auto_resolve end
-			return fallback
+		get = |_, fallback| -> fallback,
+		while_on = fn(key, func)
+			assert(key == "autoResolve")
+			func({
+				own = |_, registration| -> registration,
+				on = |_, event, callback| -> astral.events.on(event, callback),
+				after = |_, delay, callback| -> astral.time.after(delay, callback),
+			})
 		end,
 	},
 	commands = {
