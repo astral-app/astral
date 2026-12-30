@@ -16,11 +16,21 @@ const PERMILLE: f32 = 1000.0;
 const SLOWEST_RATE: f32 = 0.5;
 const RATE_SPAN: f32 = 1.5;
 const RETRY_AFTER: Duration = Duration::from_secs(30);
+const FADE_STEPS: u8 = 5;
+const FADE_STEP_MS: i64 = 40;
 
 struct Utterance {
     rate_permille: i64,
     text: String,
     language: String,
+}
+
+#[derive(Clone)]
+struct Playing {
+    number: i64,
+    player: GlobalRef,
+    path: String,
+    volume: f32,
 }
 
 #[derive(Default)]
@@ -38,7 +48,8 @@ impl Speech {
 }
 
 static SPEECH: Mutex<Option<Speech>> = Mutex::new(None);
-static PLAYER: Mutex<Option<GlobalRef>> = Mutex::new(None);
+static PLAYER: Mutex<Option<Playing>> = Mutex::new(None);
+static PLAYERS: AtomicI64 = AtomicI64::new(0);
 static UTTERANCES: AtomicI64 = AtomicI64::new(0);
 
 fn with_speech<T>(work: impl FnOnce(&mut Speech) -> T) -> T {
@@ -216,7 +227,7 @@ fn release_player(env: &mut Env) {
     if let Some(previous) = previous {
         let _ = java::attempt(env, |env| {
             env.call_method(
-                previous.as_obj(),
+                previous.player.as_obj(),
                 jni::jni_str!("release"),
                 jni::jni_sig!("()V"),
                 &[],
@@ -261,7 +272,7 @@ fn start_player(env: &mut Env, volume: f32, path: &str) -> Result<GlobalRef> {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let same = current
                 .as_ref()
-                .map(|held| env.is_same_object(held.as_obj(), &finished))
+                .map(|held| env.is_same_object(held.player.as_obj(), &finished))
                 .transpose()?
                 .unwrap_or(false);
 
@@ -293,12 +304,63 @@ pub fn play_sound(env: &mut Env, volume_permille: i64, path: String) -> Result<(
             Ok(player) => {
                 *PLAYER
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(player);
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Playing {
+                    number: PLAYERS.fetch_add(1, Ordering::Relaxed),
+                    player,
+                    path,
+                    volume,
+                });
             }
             Err(error) => {
                 let described = java::describe_failure(env, &error);
                 log(&format!("Failed to play {path}: {described}"));
             }
+        }
+
+        Ok(())
+    })
+}
+
+fn playing(is_wanted: impl Fn(&Playing) -> bool) -> Option<Playing> {
+    PLAYER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .filter(is_wanted)
+}
+
+fn fade_step(env: &mut Env, number: i64, step: u8) -> Result<()> {
+    let Some(fading) = playing(|playing| playing.number == number) else {
+        return Ok(());
+    };
+
+    if step == FADE_STEPS {
+        release_player(env);
+        return Ok(());
+    }
+
+    let volume = fading.volume * (1.0 - f32::from(step) / f32::from(FADE_STEPS));
+    env.call_method(
+        fading.player.as_obj(),
+        jni::jni_str!("setVolume"),
+        jni::jni_sig!("(FF)V"),
+        &[JValue::Float(volume), JValue::Float(volume)],
+    )?;
+
+    Ok(())
+}
+
+/// Fades out the file at `path` if it is the one playing.
+pub fn stop_sound(env: &mut Env, path: String) -> Result<()> {
+    java::on_main(env, move |env| {
+        let Some(fading) = playing(|playing| playing.path == path) else {
+            return Ok(());
+        };
+
+        for step in 1..=FADE_STEPS {
+            java::on_main_after(env, i64::from(step) * FADE_STEP_MS, move |env| {
+                fade_step(env, fading.number, step)
+            })?;
         }
 
         Ok(())

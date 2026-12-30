@@ -43,6 +43,7 @@ pub mod notices;
 pub mod notification_log;
 pub mod overlays;
 pub mod own_themes;
+pub mod pack_sounds;
 mod pages;
 mod passed_requests;
 pub mod phoenix_names;
@@ -353,6 +354,7 @@ pub fn install_decorators() {
     wire::sheets::on_sheet_change(sheet_changed);
     wire::client_switch::on_refused(classic_client::refused);
     wire::discord_sounds::astral_discord_sounds_set_filter(Some(silence_discord_sound));
+    wire::discord_sounds::on_stop(Some(pack_sounds::stop));
     wire::message_text::astral_wire_set_span_transformer(Some(spans::astral_lua_span_transform));
     wire::insert::astral_wire_set_node_inserter(Some(nodes::astral_lua_insert_nodes));
     wire::message_menu::astral_wire_set_message_menu_provider(Some(nodes::astral_lua_message_menu));
@@ -654,21 +656,7 @@ fn guard_file(update: unsafe fn(*const c_char, usize) -> core::ffi::c_int) {
 }
 
 pub fn discord_sound_silenced(sound: &str) -> bool {
-    crate::lua::host::events::silence_sound(sound) || play_pack_sound(sound)
-}
-
-fn play_pack_sound(sound: &str) -> bool {
-    let Some((path, volume)) = app().and_then(|current| current.pack_sound(sound)) else {
-        return false;
-    };
-
-    !matches!(
-        crate::lua::host::platform(crate::lua::host::platform_call::Call::PlaySound {
-            path: &path,
-            volume,
-        }),
-        crate::lua::host::Platform::Missing
-    )
+    crate::lua::host::events::silence_sound(sound) || pack_sounds::play(sound)
 }
 
 const FIRST_FRAME_MARK: &str = "first frame";
