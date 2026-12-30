@@ -635,7 +635,7 @@ export class Session {
 
 	/** The screen the phone shows, or the icon preview. */
 	get route(): string {
-		return this.#icons.get() ? ICONS : (this.control.phone.frame?.route ?? FIRST_ROUTE);
+		return this.#icons.get() ? ICONS : (this.control.phone.route ?? FIRST_ROUTE);
 	}
 
 	/**

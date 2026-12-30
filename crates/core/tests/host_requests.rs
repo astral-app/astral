@@ -6,7 +6,7 @@ fn string(out: &mut Vec<u8>, value: &str) {
     out.extend_from_slice(value.as_bytes());
 }
 
-fn frame(method: &str, url: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
+pub fn frame(method: &str, url: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
     let mut arguments = vec![8];
     arguments.extend_from_slice(&4u32.to_le_bytes());
     arguments.extend_from_slice(&0u16.to_le_bytes());

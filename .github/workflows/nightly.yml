@@ -450,7 +450,8 @@ jobs:
           ASTRAL_CLI: astral
         run: |
           bun install --frozen-lockfile
-          bun run vite dev --port 5179 --strictPort > "$RUNNER_TEMP/studio.log" 2>&1 &
+          bun run build
+          PORT=5179 bun run start > "$RUNNER_TEMP/studio.log" 2>&1 &
           timeout 120 bash -c 'until curl -fsS http://localhost:5179/studio -o /dev/null; do sleep 2; done'
 
       - name: Measure Chromium

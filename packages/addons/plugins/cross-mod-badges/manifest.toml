@@ -1,11 +1,11 @@
 id = "astral.cross-mod-badges"
 name = "Cross Mod Badges"
 description = "Shows the badges people have from other client mods, such as Vencord, Aliucord and BetterDiscord, on their profile."
-version = "0.0.8"
+version = "0.1.0"
 min_api_version = "0.18.0"
 icon = "UserCircleIcon"
 main = "main.lua"
-permissions = ["network", "net.discord", "ui.images"]
+permissions = ["network", "net.discord", "storage", "ui.images"]
 network_hosts = ["api.domi-btnr.dev"]
 
 [[authors]]
