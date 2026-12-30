@@ -209,7 +209,9 @@ impl World {
             body,
         };
 
-        if let Some(wait) = self.too_many_requests() {
+        if !self.unhurried
+            && let Some(wait) = self.too_many_requests()
+        {
             return limited(wait, GLOBAL);
         }
 
