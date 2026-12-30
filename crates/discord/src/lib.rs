@@ -34,6 +34,7 @@ pub mod identity;
 pub mod multipart;
 pub mod policy;
 pub mod protobuf;
+mod record_cache;
 pub mod search;
 pub mod session_credentials;
 pub mod settings_override;
