@@ -21,7 +21,7 @@ runs:
         toolchain=$(cd / && rustup toolchain list | awk '/^stable/ { print $1; found = 1; exit } { last = $1 } END { if (!found) print last }')
         (cd / && rustc "+$toolchain" --edition 2024 -o "$RUNNER_TEMP/closure" -) < "$ACTION_PATH/closure.rs"
         mapfile -t crates < <("$RUNNER_TEMP/closure" crates/tools)
-        inputs=(Cargo.toml .cargo/config.toml rust-toolchain.toml keys vendor packages/sdk packages/addons/internal docs/themes docs/plugins.md apps/web/src/studio/sim/phoenix-defaults.toml apps/web/public/discord-fonts)
+        mapfile -t inputs < "$ACTION_PATH/inputs"
         untested=(":(exclude,glob)crates/*/"{tests,benches,fuzz,proofs}"/**")
         stamped=()
         for crate in "${crates[@]}"; do

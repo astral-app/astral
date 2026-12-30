@@ -144,16 +144,30 @@ pub fn deploy(client: &Client) -> Result<(), String> {
     Ok(())
 }
 
+fn swap_target(root: &str, bundle: &str, is_built_in: bool) -> String {
+    let dylib = crate::ios_package::DYLIB;
+
+    if is_built_in {
+        format!("/rootfs{bundle}/Frameworks/{dylib}")
+    } else {
+        format!("{root}/{}/{dylib}", crate::ios_package::TWEAK_DIRECTORY)
+    }
+}
+
+fn remove_injected_copy(root: &str) -> Result<(), String> {
+    let injected = vphone_ssh::shell_quote(&swap_target(root, "", false));
+
+    vphone_ssh::run(VPHONE, &format!("rm -f {injected}"), true).map(|_| ())
+}
+
 pub fn swap(client: &Client) -> Result<(), String> {
     let started = Instant::now();
     let root = jailbreak_root(client)?;
     let dylib = crate::ios_package::swap_dylib(&[])?;
     let built = started.elapsed().as_secs_f64();
-    let target = format!(
-        "{root}/{}/{}",
-        crate::ios_package::TWEAK_DIRECTORY,
-        crate::ios_package::DYLIB
-    );
+    let bundle = discord_bundle(client)?;
+    let is_built_in = client.exists(&format!("{bundle}/Frameworks"), crate::ios_package::DYLIB);
+    let target = swap_target(&root, &bundle, is_built_in);
     let installed = std::thread::scope(|scope| {
         let install =
             scope.spawn(|| vphone_ssh::install_as_root(VPHONE, &dylib, STAGED_DYLIB, &target));
@@ -166,6 +180,11 @@ pub fn swap(client: &Client) -> Result<(), String> {
             .unwrap_or_else(|_| Err("the install thread panicked".into()))
     });
     installed?;
+
+    if is_built_in {
+        remove_injected_copy(&root)?;
+    }
+
     remember_installed("swapped");
     client.launch_when_stopped()?;
     println!(
@@ -173,4 +192,20 @@ pub fn swap(client: &Client) -> Result<(), String> {
         started.elapsed().as_secs_f64() - built
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::swap_target;
+
+    #[test]
+    fn a_swap_replaces_the_copy_discord_already_loads() {
+        let bundle = "/var/containers/Bundle/Application/ID/Discord.app";
+
+        assert_eq!(
+            swap_target("/jb", bundle, true),
+            "/rootfs/var/containers/Bundle/Application/ID/Discord.app/Frameworks/astral.dylib"
+        );
+        assert!(swap_target("/jb", bundle, false).starts_with("/jb/"));
+    }
 }
