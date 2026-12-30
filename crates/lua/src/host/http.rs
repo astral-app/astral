@@ -1406,9 +1406,10 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
         let mut user = json!({"id": current});
 
         if !current.is_empty()
-            && let Some(cached) = crate::discord::cache::user(&current).filter(Value::is_object)
+            && let Some(cached) =
+                crate::discord::cache::user(&current).filter(|user| user.is_object())
         {
-            user = cached;
+            user = Value::clone(&cached);
         }
 
         local["interaction_metadata"] =

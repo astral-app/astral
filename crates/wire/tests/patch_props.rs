@@ -1,7 +1,9 @@
 use core::ffi::{CStr, c_char, c_int};
 use std::sync::{Arc, Mutex};
 
-use astral_wire::abi::{AstralNodePatch, AstralPatchTarget, PATCH_OPACITY, PATCH_PROPS};
+use astral_wire::abi::{
+    AstralNodePatch, AstralPatchTarget, PATCH_NO_HOLES, PATCH_OPACITY, PATCH_PROPS,
+};
 use astral_wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_wire::out::{AstralWireBuffer, Out};
 
@@ -12,6 +14,7 @@ use astral_wire::patch::{
 
 use astral_wire::properties::{NAMES, current, property_named, resolve_names};
 use astral_wire::summary::summarise;
+use astral_wire::tag::Tag;
 use serde_json::{Value, json};
 
 const NODE: i32 = 900;
@@ -117,9 +120,94 @@ fn text(out: &mut Out, id: i32, identifier: &[u8]) {
     out.prop_number(SPACING as u16, 1.5);
 }
 
+static KEYS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+unsafe fn noting_patcher(target: *const AstralPatchTarget, _: *mut AstralNodePatch) -> c_int {
+    let identifier = unsafe { CStr::from_ptr((*target).identifier) };
+    KEYS.lock()
+        .unwrap()
+        .push(identifier.to_string_lossy().into_owned());
+
+    0
+}
+
+fn a_patch_follows_the_picture_of_a_node() {
+    set_prefix(c"source:https://cdn.example/");
+    astral_wire_set_node_patcher(Some(noting_patcher));
+    let uri = current().uri;
+
+    frame(|out| {
+        out.create(NODE + 3, b"image", 1);
+        out.prop_string(uri, b"https://cdn.example/1/a.webp");
+    });
+    frame(|out| {
+        out.update(NODE + 3, 1);
+        out.prop_string(uri, b"https://cdn.example/2/b.webp");
+    });
+    refreshed();
+
+    let last = KEYS.lock().unwrap().last().cloned();
+    assert_eq!(last.as_deref(), Some("source:https://cdn.example/2/b.webp"));
+}
+
 fn set_prefix(prefix: &CStr) {
     let pointers: [*const c_char; 1] = [prefix.as_ptr()];
     unsafe { astral_wire_set_patch_prefixes(pointers.as_ptr(), 1) };
+}
+
+fn outline(out: &mut Out, holes: &[f64]) {
+    let properties = current();
+    out.put16(properties.clip_outline);
+    out.put_tag(Tag::Map);
+    out.put32(1 + u32::from(!holes.is_empty()));
+
+    if !holes.is_empty() {
+        out.put16(properties.holes);
+        out.put_tag(Tag::Array);
+        out.put32(1);
+        out.put_tag(Tag::Array);
+        out.put32(holes.len() as u32);
+
+        for number in holes {
+            out.put_tag(Tag::Double);
+            out.put(&number.to_le_bytes());
+        }
+    }
+
+    out.prop_number(properties.radius, 12.0);
+}
+
+fn outlined(holes: &[f64]) -> String {
+    let mut out = Out::batch();
+    out.update(NODE + 2, 1);
+    outline(&mut out, holes);
+
+    let line = summarise(&finished(out)).1;
+    let start = line.find("[2,").unwrap();
+
+    line[start..].trim_end_matches(']').to_owned()
+}
+
+fn a_patch_fills_the_gaps_of_an_outline() {
+    let (cut, whole) = (outlined(&[27.0, 27.0, 8.0]), outlined(&[]));
+    assert!(cut != whole);
+
+    set_patch(Some((PATCH_NO_HOLES, json!({}))));
+    let line = frame(|out| {
+        out.create(NODE + 2, b"image", 2);
+        out.prop_string(current().accessibility_id, b"demo.avatar");
+        outline(out, &[27.0, 27.0, 8.0]);
+    });
+    assert!(line.contains(&whole), "{line}");
+
+    let line = frame(|out| {
+        out.update(NODE + 2, 1);
+        outline(out, &[30.0, 30.0, 9.0]);
+    });
+    assert!(line.contains(&whole), "{line}");
+
+    let line = with_new_patch(None).expect("a change");
+    assert!(line.contains(&outlined(&[30.0, 30.0, 9.0])), "{line}");
 }
 
 #[test]
@@ -177,6 +265,9 @@ fn a_patch_sets_properties_by_name_and_puts_them_back() {
     let line = with_new_patch(None).expect("a change");
     assert!(line.contains("[1000,3,1]"), "{line}");
     assert!(with_new_patch(None).is_none());
+
+    a_patch_fills_the_gaps_of_an_outline();
+    a_patch_follows_the_picture_of_a_node();
 
     astral_wire_set_node_patcher(None);
 }

@@ -35,9 +35,6 @@ repositories = ["keys/plugin-signing.pub"]
 signer_news = ["packages/release/signer-news.toml"]
 svg_png = ["packages/addons/plugins/zip-preview/manifest.toml"]
 
-[lib]
-crate-type = ["staticlib", "rlib"]
-
 [dependencies]
 arc-swap = "1.9"
 libc = "0.2"
