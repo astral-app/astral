@@ -38,3 +38,21 @@ fn android_needs_bigger_targets_than_ios() {
     assert_eq!(small_targets(&tree, &frames, 50.0).len(), 2);
     assert_eq!(small_targets(&tree, &frames, 50.0)[1].label, "Save changes");
 }
+
+#[test]
+fn the_touch_border_around_a_button_counts_as_part_of_it() {
+    let button = |slop: serde_json::Value| {
+        let mut props = json!({ "role": "button", "width": 32, "height": 32 });
+        props
+            .as_object_mut()
+            .expect("props")
+            .extend(slop.as_object().expect("slop").clone());
+        let (tree, frames) = laid(json!({ "kind": "view", "props": props }));
+        small_targets(&tree, &frames, 44.0).len()
+    };
+
+    assert_eq!(button(json!({})), 1);
+    assert_eq!(button(json!({ "hitSlop": 16 })), 0);
+    assert_eq!(button(json!({ "hitSlopEdges": [12, 12, 0, 0] })), 0);
+    assert_eq!(button(json!({ "hitSlopEdges": [12, 0, 0, 0] })), 1);
+}

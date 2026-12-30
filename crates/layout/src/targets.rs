@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::{Frame, Tree, child_path, is_hidden, text, visible_children};
+use crate::{Frame, Tree, child_path, edges, is_hidden, text, visible_children};
 
 const LABEL_LENGTH: usize = 40;
 
@@ -59,6 +59,14 @@ fn label_of(tree: &Tree) -> String {
     }
 }
 
+pub(crate) fn touch_slop(props: &Map<String, Value>) -> [f32; 4] {
+    let around = edges(props.get("hitSlop")).unwrap_or_default();
+
+    edges(props.get("hitSlopEdges"))
+        .unwrap_or(around)
+        .map(|edge| edge.max(0.0))
+}
+
 fn tappable(tree: &Tree) -> bool {
     text(&tree.props, "role") == Some("button")
         || text(&tree.props, "accessibilityRole") == Some("button")
@@ -79,7 +87,8 @@ fn visit(
         && let Some([_, _, width, height]) = frames.get(path).copied()
         && width > 0.0
         && height > 0.0
-        && (width < minimum || height < minimum)
+        && let [left, top, right, bottom] = touch_slop(&tree.props)
+        && (left + width + right < minimum || top + height + bottom < minimum)
     {
         found.push(SmallTarget {
             path: path.to_owned(),

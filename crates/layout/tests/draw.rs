@@ -677,3 +677,25 @@ fn a_popover_in_a_scrolling_area_opens_beside_its_button() {
     assert_eq!(row.id.as_deref(), Some("row"));
     assert_eq!(row.frame, [12.0, 150.0, 220.0, 90.0]);
 }
+
+#[test]
+fn a_target_carries_its_touch_border_at_the_scale_it_is_drawn() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 200.0,
+        "height": 200.0,
+        "tree": { "kind": "view", "props": {}, "children": [
+            { "kind": "view", "props": { "height": 30, "role": "button", "hitSlop": 16 } },
+            { "kind": "view", "props": { "height": 30, "role": "button", "hitSlopEdges": [1, 2, 3, 4] } },
+            { "kind": "view", "props": { "height": 30, "role": "button", "hitSlop": 8, "scaleFactor": 0.5 } },
+            { "kind": "view", "props": { "height": 30, "role": "button" } },
+        ] },
+    }))
+    .expect("request");
+    let slops: Vec<[f32; 4]> = draw(&request.tree, &layout(&request))
+        .targets
+        .iter()
+        .map(|target| target.slop)
+        .collect();
+
+    assert_eq!(slops, [[16.0; 4], [1.0, 2.0, 3.0, 4.0], [4.0; 4], [0.0; 4]]);
+}
