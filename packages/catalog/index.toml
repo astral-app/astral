@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.83.1"
 published = "0.83.1"
-sequence = 196
+sequence = 197
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -3667,6 +3667,8 @@ permissions = [
 	"ui.press",
 ]
 base = "plugins/astral.chatbox-avatar/"
+added = 1798623408
+updated = 1798623408
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3681,6 +3683,8 @@ description = "Deletes messages and removes embeds without asking whether you ar
 icon = "ChatDotsIcon"
 permissions = ["ui.patch", "ui.press"]
 base = "plugins/astral.quick-delete/"
+added = 1798623408
+updated = 1798623408
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3695,6 +3699,8 @@ description = "Shows the link of a message that is only a linked image or GIF, w
 icon = "LinkIcon"
 permissions = ["events.gateway", "net.discord", "messages.local"]
 base = "plugins/astral.show-image-links/"
+added = 1798623408
+updated = 1798623408
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
