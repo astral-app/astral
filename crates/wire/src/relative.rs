@@ -86,6 +86,12 @@ pub fn is_step(step: u8) -> bool {
     matches!(step, b'>' | b'^' | b'+')
 }
 
+/// Whether a text may be an element's id followed by steps from it.
+pub(crate) fn may_end_in_steps(text: &[u8]) -> bool {
+    text.last()
+        .is_some_and(|last| *last == END || is_step(*last))
+}
+
 pub fn is_relative(steps: &[u8]) -> bool {
     parse(steps).is_some()
 }

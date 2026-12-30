@@ -1,0 +1,138 @@
+use core::ffi::{CStr, c_char, c_int};
+use core::ptr::null_mut;
+use std::collections::BTreeSet;
+use std::ffi::CString;
+use std::sync::Mutex;
+
+use astral_wire::abi::{AstralNodePatch, AstralPatchTarget, PATCH_OPACITY};
+
+use astral_wire::insert::{
+    AstralInsertNode, INSERT_TEXT, astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
+};
+
+use astral_wire::out::AstralWireBuffer;
+use astral_wire::patch::{astral_wire_set_node_patcher, astral_wire_set_patch_prefixes};
+use astral_wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
+
+#[allow(dead_code)]
+#[path = "support/batch.rs"]
+mod batch;
+
+use batch::Batch;
+
+const INSERTS: i32 = 40;
+const PATCHES: i32 = 200;
+const FIRST_NODE: i32 = 70_000;
+const IDENTIFIER: u16 = 9;
+
+static PATCHED: Mutex<BTreeSet<(String, usize)>> = Mutex::new(BTreeSet::new());
+
+fn prefix_of(place: i32) -> String {
+    format!("place.{place}:")
+}
+
+unsafe fn identifier_of(target: *const AstralPatchTarget) -> (String, usize) {
+    let target = unsafe { &*target };
+    let identifier = unsafe { CStr::from_ptr(target.identifier) };
+
+    (identifier.to_string_lossy().into_owned(), target.key)
+}
+
+unsafe fn insert_label(
+    target: *const AstralPatchTarget,
+    nodes: *mut AstralInsertNode,
+    _capacity: usize,
+    at_start: *mut c_int,
+) -> c_int {
+    let (identifier, key) = unsafe { identifier_of(target) };
+    let node = unsafe { &mut *nodes };
+    *node = AstralInsertNode::empty();
+    node.kind = INSERT_TEXT;
+    node.parent = -1;
+
+    for (slot, byte) in node
+        .text
+        .iter_mut()
+        .zip(format!("by {}", &identifier[..key]).bytes())
+    {
+        *slot = byte as c_char;
+    }
+
+    unsafe { *at_start = 0 };
+
+    1
+}
+
+unsafe fn note_patched(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+    let seen = unsafe { identifier_of(target) };
+    PATCHED.lock().expect("patched").insert(seen);
+    let patch = unsafe { &mut *patch };
+    patch.fields = PATCH_OPACITY;
+    patch.opacity = 0.5;
+
+    1
+}
+
+fn with_prefixes(places: i32, set: unsafe fn(*const *const c_char, usize)) {
+    let prefixes: Vec<CString> = (0..places)
+        .map(|place| CString::new(prefix_of(place)).expect("prefix"))
+        .collect();
+    let pointers: Vec<*const c_char> = prefixes.iter().map(|prefix| prefix.as_ptr()).collect();
+    unsafe { set(pointers.as_ptr(), pointers.len()) };
+}
+
+fn screen_with(places: i32) -> Batch {
+    let mut batch = Batch::default();
+    batch.byte(1);
+
+    for place in 0..places {
+        batch.create(FIRST_NODE + place, "view", 1);
+        batch.string(IDENTIFIER, &format!("{}row", prefix_of(place)));
+    }
+
+    batch
+}
+
+fn rewritten(batch: &Batch) -> String {
+    let mut buffer = AstralWireBuffer {
+        bytes: null_mut(),
+        length: 0,
+    };
+
+    if unsafe { astral_settings_rewrite(batch.0.as_ptr(), batch.0.len(), &mut buffer) } == 0 {
+        return String::new();
+    }
+
+    let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) };
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    unsafe { astral_wire_buffer_free(&mut buffer) };
+
+    text
+}
+
+#[test]
+fn forty_addons_that_insert_in_different_places_all_show() {
+    astral_wire_set_node_inserter(Some(insert_label));
+    with_prefixes(INSERTS, astral_wire_set_insert_prefixes);
+    let screen = rewritten(&screen_with(INSERTS));
+
+    let missing: Vec<i32> = (0..INSERTS)
+        .filter(|place| !screen.contains(&format!("by {}", prefix_of(*place))))
+        .collect();
+
+    assert_eq!(missing, Vec::<i32>::new());
+}
+
+#[test]
+fn two_hundred_patches_all_reach_their_element() {
+    astral_wire_set_node_patcher(Some(note_patched));
+    with_prefixes(PATCHES, astral_wire_set_patch_prefixes);
+    rewritten(&screen_with(PATCHES));
+
+    let expected: BTreeSet<(String, usize)> = (0..PATCHES)
+        .map(prefix_of)
+        .map(|prefix| (format!("{prefix}row"), prefix.len()))
+        .collect();
+
+    assert_eq!(*PATCHED.lock().expect("patched"), expected);
+}

@@ -44,7 +44,7 @@ fn silent_audio() -> Vec<u8> {
     wave
 }
 
-fn audio_session() -> Retained<AnyObject> {
+pub(super) fn audio_session() -> Retained<AnyObject> {
     unsafe { msg_send![class!(AVAudioSession), sharedInstance] }
 }
 

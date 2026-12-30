@@ -27,7 +27,6 @@ fn reads_distinct_update_types() {
 #[test]
 fn merges_a_passing_minor_update() {
     let runs = [
-        run("CI result", "completed", Some("success")),
         run("Lint (rust)", "completed", Some("success")),
         run("Check with blaze", "completed", Some("skipped")),
         run(
@@ -37,12 +36,14 @@ fn merges_a_passing_minor_update() {
         ),
     ];
 
-    assert_eq!(verdict(MINOR, &runs), Verdict::Merge);
+    let ci = run("CI", "completed", Some("success"));
+
+    assert_eq!(verdict(MINOR, &runs, Some(&ci)), Verdict::Merge);
 }
 
 #[test]
 fn leaves_major_updates_for_review() {
-    assert!(matches!(verdict(MAJOR, &[]), Verdict::MajorUpdate(_)));
+    assert!(matches!(verdict(MAJOR, &[], None), Verdict::MajorUpdate(_)));
 }
 
 #[test]
@@ -53,28 +54,36 @@ fn waits_for_running_checks_and_names_failing_ones() {
         run("Test (rust)", "completed", Some("success")),
     ];
 
-    assert_eq!(verdict(MINOR, &running), Verdict::Running);
+    assert_eq!(verdict(MINOR, &running, None), Verdict::Running);
     assert_eq!(
-        verdict(MINOR, &failed),
+        verdict(MINOR, &failed, None),
         Verdict::Failing(vec!["failure Lint (rust)".to_owned()])
     );
 }
 
 #[test]
 fn waits_until_checks_have_been_created() {
-    assert_eq!(verdict(MINOR, &[]), Verdict::Running);
+    assert_eq!(verdict(MINOR, &[], None), Verdict::Running);
 }
 
 #[test]
-fn waits_for_the_aggregate_ci_result() {
-    let runs = [run("CodeQL", "completed", Some("success"))];
+fn waits_until_the_whole_ci_run_passed() {
+    let runs = [run("Lint and test", "completed", Some("success"))];
 
-    assert_eq!(verdict(MINOR, &runs), Verdict::Running);
-}
+    for (status, conclusion) in [
+        ("in_progress", None),
+        ("completed", Some("skipped")),
+        ("completed", Some("cancelled")),
+        ("completed", Some("failure")),
+    ] {
+        let ci = run("CI", status, conclusion);
 
-#[test]
-fn skipped_aggregate_ci_does_not_authorize_a_merge() {
-    let runs = [run("CI result", "completed", Some("skipped"))];
+        assert_eq!(
+            verdict(MINOR, &runs, Some(&ci)),
+            Verdict::Running,
+            "{status} {conclusion:?}"
+        );
+    }
 
-    assert_eq!(verdict(MINOR, &runs), Verdict::Running);
+    assert_eq!(verdict(MINOR, &runs, None), Verdict::Running);
 }

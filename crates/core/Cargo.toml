@@ -1,6 +1,6 @@
 [package]
 name = "astral-core"
-version = "0.84.2"
+version = "0.85.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -34,9 +34,6 @@ plugins = ["packages/addons/plugins/show-me-your-name", "packages/catalog/index.
 repositories = ["keys/plugin-signing.pub"]
 signer_news = ["packages/release/signer-news.toml"]
 svg_png = ["packages/addons/plugins/zip-preview/manifest.toml"]
-
-[lib]
-crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 arc-swap = "1.9"

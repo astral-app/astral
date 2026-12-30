@@ -43,36 +43,44 @@ use super::properties;
 
 pub use authors::*;
 pub use backgrounds::*;
-use badges::{absorb_badge, observe_badge};
+use badges::{absorb_badge, observe_badge, with_badges};
+
 use blocks::{
     add_block, background_style, bubble_late_blocks, find_block, forget_untagged_blocks,
     has_ancestor, has_block_content, mark_sticker_block, prune_detached_blocks,
     refilled_text_blocks, release_reused_blocks, remember_block, remember_block_children,
     replace_text_block, text_block,
 };
+
 use corners::{
     grouped_corners, media_block_radius, shown_corners, wanted_inner_padding, write_corners,
     write_media_corners,
 };
+
 use forwarded::{
     drop_forwarded_parts, is_content_block, lift_forwarded_blocks, remembered_forwarded,
 };
+
 use headers::{
     content_message, header_is_current, listed_header, release_moved_header, remember_avatar,
     remember_header, remember_known_header, write_avatar_shift, write_header_layout,
 };
+
 use media::{
     create_media_host, detach_media_host, embedded_media_blocks, full_width_media, has_property,
     is_media_block, remove_media_host, wants_media_host, write_media_sizes,
 };
+
 pub use quotes::*;
 use replies::{remember_recycled_reply, remember_reply, write_reply_style};
 pub use rows::*;
 use stickers::{is_sticker_node, sticker_bubble_block};
+
 use surface::{
     bubble_padding, mergeable, valid_style, write_background_update, write_bubble_update,
     write_inner_padding, write_preview_style, write_surface,
 };
+
 pub use tags::*;
 pub use times::*;
 
@@ -178,6 +186,8 @@ pub struct AstralWireStats {
     pub with_user: u64,
     pub with_channel: u64,
     pub tagged: u64,
+    pub tracked_nodes: usize,
+    pub decorated_rows: usize,
 }
 
 #[repr(C)]
@@ -445,6 +455,8 @@ pub fn astral_wire_stats() -> AstralWireStats {
         with_user: STAT_WITH_USER.load(Ordering::Relaxed),
         with_channel: STAT_WITH_CHANNEL.load(Ordering::Relaxed),
         tagged: STAT_TAGGED.load(Ordering::Relaxed),
+        tracked_nodes: with_tracked(|tracked| tracked.len()),
+        decorated_rows: with_decorated(|decorated| decorated.len()),
     }
 }
 
@@ -714,15 +726,19 @@ fn propagate_avatars(batch: &Batch) {
     prefetch_authors(&mut learned);
 }
 
+fn stop_tag_motion(slot: &Tags) {
+    slot.nodes
+        .iter()
+        .for_each(|node| super::tween::wire_tween_forget(*node));
+}
+
 fn remove_tags(out: &mut Out, slot: &mut Tags) {
     if slot.nodes.is_empty() {
         return;
     }
 
     out.remove(&slot.nodes);
-    slot.nodes
-        .iter()
-        .for_each(|node| super::tween::wire_tween_forget(*node));
+    stop_tag_motion(slot);
     slot.nodes.clear();
     slot.roots.clear();
     slot.trailing.clear();
@@ -896,6 +912,42 @@ pub unsafe fn astral_wire_refresh_author_tags(buffer: *mut AstralWireBuffer) -> 
     c_int::from(out.finish(buffer))
 }
 
+fn forget_removed_descendants(batch: &Batch) {
+    let removed = super::children::removed_descendants();
+    let is_gone = |id: i32| batch.creation(id).is_none();
+
+    with_tracked(|tracked| {
+        for id in removed.iter() {
+            if tracked.contains_key(id) && is_gone(*id) {
+                tracked.remove(id);
+            }
+        }
+    });
+    with_badges(|badges| {
+        for id in removed.iter() {
+            if badges.contains_key(id) && is_gone(*id) {
+                badges.remove(id);
+            }
+        }
+    });
+    with_decorated(|decorated| {
+        for id in removed.iter() {
+            if decorated.contains_key(id)
+                && is_gone(*id)
+                && let Some(slot) = decorated.remove(id)
+            {
+                stop_tag_motion(&slot);
+            }
+        }
+    });
+}
+
+fn has_new_author(batch: &Batch, id: i32) -> bool {
+    batch
+        .list(id)
+        .is_some_and(|list| author_in(&batch.children(list, MAX_TAGGED_CHILDREN)).is_some())
+}
+
 pub unsafe fn wire_observe_removals(
     bytes: *const u8,
     pointer: *const Span,
@@ -909,29 +961,35 @@ pub unsafe fn wire_observe_removals(
     };
 
     let batch = batch_of_length(bytes, pointer, count, length);
+    forget_removed_descendants(&batch);
 
     for span in batch.spans.iter().filter(|span| span.op == Op::Remove) {
         for position in 0..span.child_count {
             let id = batch.child(span, position);
-            with_tracked(|tracked| tracked.remove(&id));
+            let is_created_again = batch.creation(id).is_some();
+
+            if !is_created_again {
+                with_tracked(|tracked| tracked.remove(&id));
+                with_badges(|badges| badges.remove(&id));
+            }
+
             with_backgrounds(|backgrounds| {
                 if let Some(state) = backgrounds.rows.get_mut(&id) {
                     state.active = false;
                     state.has_original = false;
                 }
             });
-            with_decorated(|decorated| {
-                let Some(slot) = decorated.get_mut(&id) else {
-                    return;
-                };
 
-                if !slot.nodes.is_empty() {
-                    put_original_once(out, batch.bytes, changed);
-                    remove_tags(out, slot);
-                }
+            if is_created_again && has_new_author(&batch, id) {
+                continue;
+            }
 
-                slot.message = 0;
-            });
+            let forgotten = with_decorated(|decorated| decorated.remove(&id));
+
+            if let Some(mut slot) = forgotten.filter(|slot| !slot.nodes.is_empty()) {
+                put_original_once(out, batch.bytes, changed);
+                remove_tags(out, &mut slot);
+            }
         }
     }
 }

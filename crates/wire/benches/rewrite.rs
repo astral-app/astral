@@ -1,6 +1,10 @@
+use core::ffi::c_int;
+use std::ffi::CString;
 use std::sync::Once;
 
+use astral_wire::abi::{AstralNodePatch, AstralPatchTarget};
 use astral_wire::out::AstralWireBuffer;
+use astral_wire::patch::{astral_wire_set_node_patcher, astral_wire_set_patch_prefixes};
 use astral_wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
 
 #[allow(dead_code)]
@@ -48,6 +52,28 @@ fn chat_rows(bencher: divan::Bencher, rows: i32) {
     bencher
         .counter(divan::counter::BytesCount::new(batch.0.len()))
         .bench(|| rewrite(divan::black_box(&batch.0)));
+}
+
+unsafe fn leave_unchanged(_: *const AstralPatchTarget, _: *mut AstralNodePatch) -> c_int {
+    0
+}
+
+fn with_patched_places(places: usize) {
+    let prefixes: Vec<CString> = (0..places)
+        .map(|place| CString::new(format!("message.{place}:")).expect("prefix"))
+        .collect();
+    let pointers: Vec<_> = prefixes.iter().map(|prefix| prefix.as_ptr()).collect();
+    astral_wire_set_node_patcher((places > 0).then_some(leave_unchanged));
+    unsafe { astral_wire_set_patch_prefixes(pointers.as_ptr(), pointers.len()) };
+}
+
+#[divan::bench(args = [1, 128, 300])]
+fn chat_with_patched_places(bencher: divan::Bencher, places: usize) {
+    themed();
+    with_patched_places(places);
+    let batch = Batch::chat(300);
+    bencher.bench_local(|| rewrite(divan::black_box(&batch.0)));
+    with_patched_places(0);
 }
 
 #[divan::bench(args = [300, 2000])]
