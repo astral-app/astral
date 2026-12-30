@@ -455,7 +455,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      KEEP: ${{ vars.KEPT_BETAS || '10' }}
+      KEEP: ${{ vars.KEPT_BETAS || '30' }}
       LISTED: ${{ needs.publish.outputs.listed_tags }}
     steps:
       - name: Delete betas past the newest ones
