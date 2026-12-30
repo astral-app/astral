@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.85.0"
 published = "0.85.0"
-sequence = 207
+sequence = 208
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -2340,7 +2340,7 @@ icon = "LaptopPhoneIcon"
 permissions = ["discord.guilds", "events.gateway", "ui.insert", "ui.patch"]
 base = "plugins/astral.platform-indicators/"
 added = 1796179025
-updated = 1798625282
+updated = 1798670661
 
 [[plugins.authors]]
 name = "adrian"
@@ -2681,7 +2681,7 @@ icon = "UserPlusIcon"
 permissions = ["events.gateway", "ui.patch"]
 base = "plugins/astral.better-status-indicators/"
 added = 1797030606
-updated = 1798208004
+updated = 1798670656
 
 [[plugins.authors]]
 name = "adrian"
