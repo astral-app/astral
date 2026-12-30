@@ -67,6 +67,7 @@ pub mod scopes;
 mod send_budget;
 pub mod sent_frames;
 pub mod shapes;
+pub mod shared_answer;
 pub mod shared_data;
 pub mod shared_gets;
 pub mod sheet_style;

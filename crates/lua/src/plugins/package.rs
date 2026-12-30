@@ -310,6 +310,9 @@ pub const PRIVATE_MEDIA_API: ApiVersion = ApiVersion::new(0, 21, 0);
 /// From this version on, private text stays private after a plugin saves it and reads it back.
 pub const STORED_MARKS_API: ApiVersion = ApiVersion::new(0, 35, 0);
 
+/// From this version on, an answer hook finds the answer's JSON, and its body only when it asks.
+pub const ANSWER_JSON_API: ApiVersion = ApiVersion::new(0, 35, 0);
+
 /// From this version on, the send function of a message hook sees more than new messages.
 pub const EVERY_SEND_API: ApiVersion = ApiVersion::new(0, 22, 0);
 
