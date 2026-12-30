@@ -1,6 +1,6 @@
 use crate::enums::{Relationship, ScrollAlign};
 use crate::plugins::capability::Capability;
-use astral_pluto_vm::marks;
+use astral_pluto_vm::marks::{self, Marks};
 use core::ffi::c_int;
 use std::collections::BTreeSet;
 use std::sync::{OnceLock, RwLock};
@@ -13,7 +13,7 @@ use crate::handle::Lua;
 use crate::plugins::database::{self as plugin_database, Cell};
 use crate::plugins::files::{self as plugin_files, Written};
 use crate::plugins::package::EVERY_SEND_API;
-use crate::plugins::storage::{self as plugin_storage, Storage};
+use crate::plugins::storage::{self as plugin_storage, Place, Storage};
 use crate::support::bridge::epoch_ms;
 use crate::support::playing::{Sound, Stop};
 use crate::wire::refresh_scope::Scope;
@@ -32,7 +32,7 @@ pub fn on_synced_change(listener: fn(&str, &str, bool)) {
 
 pub use crate::api::Outcome;
 
-fn identifier(lua: &Lua) -> String {
+pub(super) fn identifier(lua: &Lua) -> String {
     lua.plugin()
         .map(|plugin| plugin.identifier().to_owned())
         .unwrap_or_default()
@@ -50,7 +50,7 @@ use crate::host::graphemes;
 use crate::host::permission_prompt::{self, Decision};
 
 use crate::host::switches::Switch;
-use crate::host::{platform, platform_flag};
+use crate::host::{platform, platform_flag, stored_marks};
 
 pub fn has_permission(lua: &Lua, capability: Capability) -> bool {
     let Some(plugin) = (unsafe { crate::host::plugin_of(lua).as_mut() }) else {
@@ -352,6 +352,10 @@ pub fn time_iso(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+pub fn opened_storage() -> Option<&'static Storage> {
+    STORAGE.get()
+}
+
 pub fn storage() -> &'static Storage {
     STORAGE.get_or_init(|| {
         Storage::open(
@@ -390,7 +394,10 @@ fn read_stored(lua: &mut Lua, stored: &str) -> Outcome {
     let storage = available_storage(lua)?;
 
     match storage.get(&identifier(lua), stored) {
-        Some(value) => lua.push_json(&value, 0),
+        Some(value) => {
+            stored_marks::give_back(lua, Place::Storage, stored);
+            lua.push_json(&value, 0);
+        }
         None => lua.push_value(2),
     }
 
@@ -432,6 +439,7 @@ fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outco
     match storage.set_within(&plugin, stored, &value, limit) {
         outcome @ (plugin_storage::SAVED | plugin_storage::REMOVED) => {
             announce_synced(lua, stored, outcome == plugin_storage::REMOVED);
+            keep_stored_marks(lua, stored, outcome == plugin_storage::REMOVED);
 
             if super::growth::grows(&plugin, stored, storage.used_by(&plugin, stored)) {
                 let warning = format!(
@@ -452,18 +460,32 @@ fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outco
     }
 }
 
+fn keep_stored_marks(lua: &Lua, stored: &str, removed: bool) {
+    let (value, key) = if removed {
+        (Marks::NONE, Marks::NONE)
+    } else {
+        (marks::current(), lua.marks_at(1))
+    };
+
+    stored_marks::keep(lua, Place::Storage, stored, value);
+    stored_marks::keep(lua, Place::StorageKey, stored, key);
+}
+
 fn remove_stored(lua: &mut Lua, stored: &str) -> Outcome {
     let storage = available_storage(lua)?;
     storage.remove(&identifier(lua), stored);
     announce_synced(lua, stored, true);
+    keep_stored_marks(lua, stored, true);
 
     Ok(0)
 }
 
-fn push_keys(lua: &mut Lua, keys: &[String]) -> Outcome {
+fn push_keys(lua: &mut Lua, prefix: &str, keys: &[String]) -> Outcome {
     lua.create_table(keys.len() as c_int, 0);
 
     for (position, key) in keys.iter().enumerate() {
+        let marks = stored_marks::of_key(lua, &format!("{prefix}{key}"));
+        let _marked = marks::Scope::with(marks::current() | marks);
         lua.push_str(key);
         lua.raw_set_index(-2, position as i64 + 1);
     }
@@ -497,7 +519,7 @@ pub fn storage_keys(lua: &mut Lua) -> Outcome {
         .filter(|key| !key.starts_with(ACCOUNT_KEY_PREFIX))
         .collect();
 
-    push_keys(lua, &keys)
+    push_keys(lua, "", &keys)
 }
 
 pub fn storage_used(lua: &mut Lua) -> Outcome {
@@ -547,7 +569,7 @@ pub fn account_storage_keys(lua: &mut Lua) -> Outcome {
         .filter_map(|key| key.strip_prefix(&prefix).map(str::to_owned))
         .collect();
 
-    push_keys(lua, &keys)
+    push_keys(lua, &prefix, &keys)
 }
 
 fn plugin_files_place(lua: &Lua, function: &str) -> Result<(std::path::PathBuf, String), String> {
@@ -578,7 +600,10 @@ pub fn files_write(lua: &mut Lua) -> Outcome {
     let data = lua.check_bytes(2)?;
 
     match plugin_files::write(&root, &plugin, &name, data) {
-        Written::Saved => flag(lua, true),
+        Written::Saved => {
+            stored_marks::keep(lua, Place::File, &name, marks::current());
+            flag(lua, true)
+        }
         Written::OverQuota => Err(format!(
             "astral.files.write: {plugin} would exceed {} MB of files",
             plugin_files::QUOTA >> 20
@@ -593,7 +618,10 @@ pub fn files_read(lua: &mut Lua) -> Outcome {
     let name = file_name(lua, "astral.files.read")?;
 
     match plugin_files::read(&root, &plugin, &name) {
-        Some(data) => lua.push_bytes(&data),
+        Some(data) => {
+            stored_marks::give_back(lua, Place::File, &name);
+            lua.push_bytes(&data);
+        }
         None => lua.push_nil(),
     }
 
@@ -615,6 +643,10 @@ pub fn files_remove(lua: &mut Lua) -> Outcome {
     let (root, plugin) = plugin_files_place(lua, "astral.files.remove")?;
     let name = file_name(lua, "astral.files.remove")?;
     let removed = plugin_files::remove(&root, &plugin, &name);
+
+    if removed {
+        stored_marks::keep(lua, Place::File, &name, Marks::NONE);
+    }
 
     flag(lua, removed)
 }
@@ -689,8 +721,9 @@ pub fn db_query(lua: &mut Lua) -> Outcome {
     let file = database_file(lua, "astral.db.query")?;
     let sql = lua.check_text(1)?;
     let values = parameters(lua, "astral.db.query")?;
-    let rows = plugin_database::query(&file, &sql, &bound(&values))
-        .map_err(|error| format!("astral.db.query: {error}"))?;
+    let rows = plugin_database::query(&file, &sql, &bound(&values));
+    stored_marks::follow_tables(lua, marks::current(), &plugin_database::take_touched());
+    let rows = rows.map_err(|error| format!("astral.db.query: {error}"))?;
     lua.create_table(rows.len() as c_int, 0);
 
     for (position, row) in rows.iter().enumerate() {
@@ -717,8 +750,9 @@ pub fn db_exec(lua: &mut Lua) -> Outcome {
     let file = database_file(lua, "astral.db.exec")?;
     let sql = lua.check_text(1)?;
     let values = parameters(lua, "astral.db.exec")?;
-    let changed = plugin_database::execute(&file, &sql, &bound(&values))
-        .map_err(|error| format!("astral.db.exec: {error}"))?;
+    let changed = plugin_database::execute(&file, &sql, &bound(&values));
+    stored_marks::follow_tables(lua, marks::current(), &plugin_database::take_touched());
+    let changed = changed.map_err(|error| format!("astral.db.exec: {error}"))?;
     lua.push_integer(changed);
 
     Ok(1)
