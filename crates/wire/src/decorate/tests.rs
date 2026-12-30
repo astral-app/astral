@@ -682,6 +682,46 @@ fn a_recycled_text_block_filled_in_a_later_batch_is_bubbled_again() {
 }
 
 #[test]
+fn a_recycled_text_block_that_keeps_its_children_still_hugs_its_text() {
+    let mut first = Out::batch();
+    first.put_children(92_002, &[92_003]);
+    let bytes = unsafe { core::slice::from_raw_parts(first.bytes, first.length) }.to_vec();
+    first.discard();
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut count = 0;
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
+    let mut expanded_length = 0;
+
+    unsafe {
+        crate::children::wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut expanded_length,
+        );
+    }
+
+    let recycled = Batch {
+        bytes: &[],
+        spans: &[],
+    };
+
+    let mut block = Block {
+        id: 92_002,
+        ..Block::default()
+    };
+
+    remember_block_children(&recycled, &mut block);
+    assert_eq!(block.children, vec![92_003]);
+    assert!(block.has_content);
+    assert!(!block.wide);
+}
+
+#[test]
 fn recycled_content_views_drop_their_bubble_but_keep_discords_layout() {
     let properties = properties::current();
     let mut update = Out::batch();

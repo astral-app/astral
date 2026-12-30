@@ -76,20 +76,21 @@ pub(super) fn remember_default_accent(batch: &Batch, block: &mut Block) {
 pub(super) fn remember_block_children(batch: &Batch, block: &mut Block) {
     let properties = properties::current();
 
-    let Some(list) = batch.list(block.id) else {
-        return;
+    let children = match batch.list(block.id) {
+        Some(list) => batch.children(list, list.child_count as usize),
+        None if block.children.is_empty() => crate::children::discord_children(block.id),
+        None => return,
     };
 
     block.children.clear();
     block.wide = false;
-    block.has_content = list.child_count > 0;
+    block.has_content = !children.is_empty();
 
-    for position in 0..list.child_count {
+    for (position, node) in children.into_iter().enumerate() {
         if block.children.len() >= BUBBLE_CHILDREN {
             break;
         }
 
-        let node = batch.child(list, position);
         let creation = batch.creation(node);
         let card_color = creation
             .and_then(|creation| color_property(batch.bytes, creation, properties.background));
@@ -158,10 +159,9 @@ pub(super) fn holds_voice_player(batch: &Batch, node: i32) -> bool {
 }
 
 pub(super) fn holds_code(batch: &Batch, node: i32) -> bool {
-    let is_code = |id: i32| {
-        batch
-            .creation(id)
-            .is_some_and(|creation| crate::code_blocks::is_code_block(batch.bytes, creation))
+    let is_code = |id: i32| match batch.creation(id) {
+        Some(creation) => crate::code_blocks::is_code_block(batch.bytes, creation),
+        None => crate::code_blocks::is_known_code_block(id),
     };
 
     is_code(node)
