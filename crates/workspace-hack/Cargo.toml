@@ -56,8 +56,9 @@ litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 lzma-rust2 = { version = "0.27" }
 memchr = { version = "2" }
+naga-types = { version = "31", default-features = false, features = ["std"] }
 num-bigint = { version = "0.5" }
-num-traits = { version = "0.2", features = ["i128"] }
+num-traits = { version = "0.2", features = ["i128", "libm"] }
 once_cell = { version = "1" }
 oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
 oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.99.0", default-features = false, features = ["bitset", "fixed_size", "pool", "serialize"] }
@@ -107,6 +108,7 @@ ureq = { version = "3", default-features = false, features = ["json", "rustls-no
 winnow = { version = "1" }
 writeable = { version = "0.6", default-features = false, features = ["alloc", "either"] }
 yoke = { version = "0.8", features = ["derive"] }
+zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 zeroize = { version = "1", features = ["derive"] }
 zerotrie = { version = "0.2", default-features = false, features = ["alloc", "yoke", "zerofrom"] }
 zerovec = { version = "0.11", default-features = false, features = ["alloc", "derive", "yoke"] }
@@ -171,8 +173,6 @@ half = { version = "2", features = ["num-traits"] }
 libc = { version = "0.2", features = ["extra_traits"] }
 mio = { version = "1", features = ["net", "os-ext"] }
 naga = { version = "31", features = ["glsl-out", "msl-out", "spv-out", "wgsl-in"] }
-naga-types = { version = "31", default-features = false, features = ["std"] }
-num-traits = { version = "0.2", default-features = false, features = ["libm"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
 simdutf8 = { version = "0.1", default-features = false, features = ["public_imp"] }
 
@@ -190,8 +190,6 @@ half = { version = "2", features = ["num-traits"] }
 libc = { version = "0.2", features = ["extra_traits"] }
 mio = { version = "1", features = ["net", "os-ext"] }
 naga = { version = "31", features = ["glsl-out", "msl-out", "spv-out", "wgsl-in"] }
-naga-types = { version = "31", default-features = false, features = ["std"] }
-num-traits = { version = "0.2", default-features = false, features = ["libm"] }
 objc2 = { version = "0.6" }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["CFArray", "CFAttributedString", "CFBase", "CFCGTypes", "CFCalendar", "CFCharacterSet", "CFData", "CFDate", "CFDictionary", "CFError", "CFFileSecurity", "CFLocale", "CFMachPort", "CFMessagePort", "CFPlugInCOM", "CFRunLoop", "CFSet", "CFStream", "CFString", "CFURL", "CFUUID", "objc2", "std"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }

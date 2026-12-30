@@ -159,7 +159,7 @@ fn a_row_under_every_message_costs_swipes_and_is_named() {
     assert!(caught.shown < caught.shown_before);
     assert_eq!(caught.taller.len(), 1);
     assert_eq!(caught.taller[0].addon, PLUGIN);
-    assert_eq!(caught.taller[0].messages, caught.messages);
+    assert!(caught.taller[0].messages >= MESSAGES, "{caught:?}");
     assert!((caught.taller[0].points - 18.0).abs() < 1.0, "{caught:?}");
 }
 

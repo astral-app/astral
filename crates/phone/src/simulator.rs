@@ -473,9 +473,12 @@ pub(crate) fn name_of(pressed: &Pressed<'_>) -> String {
 }
 
 pub(crate) fn is_from_discord(node: &Value) -> bool {
-    node["id"]
-        .as_i64()
-        .is_some_and(|id| !ASTRAL_NODES.contains(&id))
+    node["id"].as_i64().is_some_and(is_discords)
+}
+
+/// Whether Discord drew the node with this number, not astral or an addon.
+pub(crate) fn is_discords(id: i64) -> bool {
+    !ASTRAL_NODES.contains(&id)
 }
 
 fn covers_field(pressed: &Pressed<'_>) -> bool {
@@ -1234,7 +1237,6 @@ impl Simulator {
         self.watch_movement();
     }
 
-    /// What kept moving since `expect_rest`.
     /// Lets people write the unread messages that `catch_up` measures, and has the chat hold all of them.
     pub fn fall_behind(&mut self) -> Result<(), String> {
         let facts = self.facts();
@@ -1273,6 +1275,7 @@ impl Simulator {
         catch_up::compare(&screen, &plain, width, height)
     }
 
+    /// What kept moving since `expect_rest`.
     pub fn end_rest(&mut self) -> Option<Movements> {
         self.resting.take().map(Watch::finish)
     }

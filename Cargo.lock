@@ -9519,6 +9519,7 @@ dependencies = [
  "winnow",
  "writeable",
  "yoke",
+ "zerocopy",
  "zeroize",
  "zerotrie",
  "zerovec",

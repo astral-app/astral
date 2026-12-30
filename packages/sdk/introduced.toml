@@ -1,3 +1,4 @@
+"0.35.0" = ["astral.colors.distinct"]
 "0.34.0" = [
 	":contains",
 	"astral.Route",

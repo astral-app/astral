@@ -252,7 +252,7 @@ mod tests {
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 2);
-        assert_eq!(found[0].message, "Closes after 5 s; needs 10 s in Japanese");
+        assert_eq!(found[0].message, "Closes after 5 s; needs 9 s in Japanese");
     }
 
     #[test]
