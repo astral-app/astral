@@ -117,6 +117,7 @@ mod media_save;
 mod message_identifiers;
 mod message_search;
 mod metrickit;
+mod name_fonts;
 mod name_owners;
 mod network_policy;
 mod notices;
