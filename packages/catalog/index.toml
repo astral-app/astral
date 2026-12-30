@@ -1977,9 +1977,9 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.dearrow"
 name = "Dearrow"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.20.0"
-description = "Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow."
+description = "Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow. Its server learns which videos you see only for replaced thumbnails."
 icon = "ImageIcon"
 permissions = ["events.gateway", "net.discord", "network", "messages.local", "ui.message_actions"]
 base = "plugins/astral.dearrow/"
