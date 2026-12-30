@@ -2,6 +2,7 @@ use super::tag::{Op, Tag};
 use core::ffi::c_int;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::cursor::Cursor;
 use super::format::{Span, batch_of, property_cursor, spans_of};
@@ -76,6 +77,18 @@ static BACKDROP: Mutex<Backdrop> = Mutex::new(Backdrop {
     living_opacity: 1.0,
     bodies: BTreeMap::new(),
 });
+
+static GRADIENT_READ: AtomicBool = AtomicBool::new(false);
+static GRADIENT_CHANGED: AtomicBool = AtomicBool::new(false);
+
+/// Whether Discord's gradient changed since an addon drew something from it.
+pub fn gradient_changed() -> bool {
+    GRADIENT_CHANGED.load(Ordering::Acquire)
+}
+
+pub fn take_gradient_changed() -> bool {
+    GRADIENT_CHANGED.swap(false, Ordering::AcqRel)
+}
 
 const CHAT_BODY: &[u8] = b"chat-body";
 const IMAGE_PROPERTIES: u16 = 6;
@@ -479,6 +492,7 @@ pub unsafe fn astral_wire_app_gradient(
         return 0;
     };
 
+    GRADIENT_READ.store(true, Ordering::Release);
     let mut stops = backdrop.stops.clone();
     let mut chosen = backdrop.angle;
     drop(backdrop);
@@ -517,7 +531,15 @@ pub unsafe fn wire_observe_app_gradient(
         return;
     };
 
+    let before = (backdrop.angle, backdrop.stops.clone());
     observe_app_gradient(&mut backdrop, bytes, spans);
+
+    let changed_theme = before.0 != backdrop.angle || before.1 != backdrop.stops;
+
+    if changed_theme && GRADIENT_READ.load(Ordering::Acquire) {
+        GRADIENT_CHANGED.store(true, Ordering::Release);
+    }
+
     let touched = observe_bodies(&mut backdrop, bytes, spans);
 
     if touched.is_empty() || (backdrop.image.is_empty() && !backdrop.lives()) {
