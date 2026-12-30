@@ -139,7 +139,7 @@ local fn load_collection(shown, hidden)
 	for _, number in ipairs(shown) do
 		badges[#badges + 1] = { badge_id = number, owned = true, hidden = false }
 	end
-	for _, number in ipairs(hidden) do
+	for _, number in ipairs(stowed) do
 		badges[#badges + 1] = { badge_id = number, owned = true, hidden = true }
 	end
 	local list = collection.response(COLLECTION, { status = 200, body = { badges = badges } }).body.badges
@@ -236,12 +236,12 @@ local fn answer_lookup()
 	network({ ok = true, status = 200, json = { badges = { badge("sponsor"), badge("contributor") } } })
 end
 
-local fn plain_collection(shown, hidden)
+local fn plain_collection(shown, stowed)
 	local badges = {}
 	for _, number in ipairs(shown) do
 		badges[#badges + 1] = { badge_id = number, owned = true, hidden = false }
 	end
-	for _, number in ipairs(hidden) do
+	for _, number in ipairs(stowed) do
 		badges[#badges + 1] = { badge_id = number, owned = true, hidden = true }
 	end
 	return collection.response(COLLECTION, { status = 200, body = { badges = badges } })
