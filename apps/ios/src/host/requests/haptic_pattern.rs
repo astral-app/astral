@@ -1,24 +1,38 @@
 use std::cell::RefCell;
-use std::time::Duration;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use astral_core::app::host::Reply;
-use astral_core::lua::host::haptics::{HapticEvent, core_haptics_pattern};
+
+use astral_core::lua::host::haptics::{
+    BorrowedSetting, HapticEvent, core_haptics_pattern, length_ms,
+};
+
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{class, msg_send};
-use objc2_foundation::NSData;
+use objc2_foundation::{NSData, NSString};
 
+use super::audio::audio_session;
 use super::main_thread::{main_after, main_async};
+use super::{AVAudioSessionCategoryPlayAndRecord, AVAudioSessionCategoryRecord, log_line};
 
 const IMMEDIATELY: f64 = 0.0;
+const CALL_MARGIN: Duration = Duration::from_millis(100);
 const SOFT_STYLE: isize = 3;
 const MEDIUM_STYLE: isize = 1;
 const RIGID_STYLE: isize = 4;
 const SOFT_BELOW: f64 = 0.33;
 const RIGID_ABOVE: f64 = 0.66;
 
+static HAS_MOTOR: OnceLock<bool> = OnceLock::new();
+static REFUSED: AtomicBool = AtomicBool::new(false);
+static CLOCK: OnceLock<Instant> = OnceLock::new();
+
 thread_local! {
     static ENGINE: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
+    static CALL_HAPTICS: RefCell<BorrowedSetting> = const { RefCell::new(BorrowedSetting::new()) };
 }
 
 fn core_haptics_class(name: &core::ffi::CStr) -> Option<&'static AnyClass> {
@@ -46,10 +60,73 @@ fn hardware_plays_haptics(engine_class: &AnyClass) -> bool {
     })
 }
 
+fn has_motor() -> bool {
+    *HAS_MOTOR
+        .get_or_init(|| core_haptics_class(c"CHHapticEngine").is_some_and(hardware_plays_haptics))
+}
+
+fn now_ms() -> f64 {
+    CLOCK.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+}
+
+fn records_microphone(session: &AnyObject) -> bool {
+    let category: Option<Retained<NSString>> = unsafe { msg_send![session, category] };
+
+    category.is_some_and(|category| {
+        let recording = unsafe {
+            [
+                AVAudioSessionCategoryPlayAndRecord,
+                AVAudioSessionCategoryRecord,
+            ]
+        };
+
+        recording.iter().any(|name| category.isEqualToString(name))
+    })
+}
+
+fn set_call_haptics(session: &AnyObject, on: bool) {
+    let failure: *mut *mut AnyObject = core::ptr::null_mut();
+
+    let changed: bool = unsafe {
+        msg_send![session, setAllowHapticsAndSystemSoundsDuringRecording: on, error: failure]
+    };
+
+    let outcome = if changed { "Turned" } else { "Failed to turn" };
+    let state = if on { "on" } else { "off" };
+    log_line(&format!("{outcome} haptics during recording {state}"));
+}
+
+/// iOS keeps haptics silent while the app records, as in a call, unless its audio session allows them.
+fn allow_during_call(events: &[HapticEvent]) {
+    let session = audio_session();
+
+    if !records_microphone(&session) {
+        return;
+    }
+
+    let is_on: bool = unsafe { msg_send![&*session, allowHapticsAndSystemSoundsDuringRecording] };
+    let length = length_ms(events);
+
+    if CALL_HAPTICS.with_borrow_mut(|setting| setting.borrow(now_ms(), length, is_on)) {
+        set_call_haptics(&session, true);
+    }
+
+    main_after(
+        Duration::from_secs_f64(length / 1000.0) + CALL_MARGIN,
+        || {
+            if CALL_HAPTICS.with_borrow_mut(|setting| setting.give_back(now_ms())) {
+                set_call_haptics(&audio_session(), false);
+            }
+        },
+    );
+}
+
 fn new_engine(engine_class: &AnyClass) -> Option<Retained<AnyObject>> {
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
+
     let engine: Option<Retained<AnyObject>> =
         unsafe { msg_send![msg_send![engine_class, alloc], initAndReturnError: failure] };
+
     let engine = engine?;
     let _: () = unsafe { msg_send![&*engine, setIsAutoShutdownEnabled: Bool::YES] };
 
@@ -75,9 +152,11 @@ fn pattern_object(events: &[HapticEvent]) -> Option<Retained<AnyObject>> {
     let json = core_haptics_pattern(events).to_string();
     let data = NSData::with_bytes(json.as_bytes());
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
+
     let dictionary: Option<Retained<AnyObject>> = unsafe {
         msg_send![class!(NSJSONSerialization), JSONObjectWithData: &*data, options: 0usize, error: failure]
     };
+
     let dictionary = dictionary?;
 
     unsafe {
@@ -90,21 +169,20 @@ fn play_core_haptics(events: &[HapticEvent]) -> bool {
         return false;
     };
 
-    if !hardware_plays_haptics(engine_class) {
-        return false;
-    }
-
     let (Some(engine), Some(pattern)) = (started_engine(engine_class), pattern_object(events))
     else {
         return false;
     };
+
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
+
     let player: Option<Retained<AnyObject>> =
         unsafe { msg_send![&*engine, createPlayerWithPattern: &*pattern, error: failure] };
 
     player.is_some_and(|player| {
         let started: Bool =
             unsafe { msg_send![&*player, startAtTime: IMMEDIATELY, error: failure] };
+
         started.as_bool()
     })
 }
@@ -123,6 +201,7 @@ fn impact(event: HapticEvent) {
     let generator: Retained<AnyObject> = unsafe {
         msg_send![msg_send![class!(UIImpactFeedbackGenerator), alloc], initWithStyle: impact_style(event.sharpness)]
     };
+
     let _: () = unsafe { msg_send![&*generator, prepare] };
     let _: () = unsafe { msg_send![&*generator, impactOccurredWithIntensity: event.intensity] };
 }
@@ -137,12 +216,17 @@ fn play_impacts(events: &[HapticEvent]) {
 
 pub(super) fn haptic_pattern(events: &[HapticEvent]) -> Reply {
     let events = events.to_vec();
+    let has_motor = has_motor();
 
     main_async(move || {
-        if !play_core_haptics(&events) {
+        allow_during_call(&events);
+        let played = has_motor && play_core_haptics(&events);
+        REFUSED.store(!played, Ordering::Relaxed);
+
+        if !played {
             play_impacts(&events);
         }
     });
 
-    Reply::Flag(true)
+    Reply::Flag(has_motor && !REFUSED.load(Ordering::Relaxed))
 }

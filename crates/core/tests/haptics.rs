@@ -1,4 +1,6 @@
-use astral_core::lua::host::haptics::{HapticEvent, core_haptics_pattern, normalized, waveform};
+use astral_core::lua::host::haptics::{
+    BorrowedSetting, HapticEvent, core_haptics_pattern, length_ms, normalized, waveform,
+};
 
 fn event(time: f64, intensity: f64, duration: f64) -> HapticEvent {
     HapticEvent {
@@ -63,4 +65,30 @@ fn normalizing_sorts_clamps_and_refuses_long_patterns() {
     assert!(normalized(&[]).is_err());
     assert!(normalized(&[event(f64::NAN, 1.0, 0.0)]).is_err());
     assert!(normalized(&[event(0.0, 1.0, 6000.0)]).is_err());
+}
+
+#[test]
+fn a_pattern_lasts_until_its_last_event_ends() {
+    assert_eq!(
+        length_ms(&[event(0.0, 1.0, 500.0), event(100.0, 1.0, 0.0)]),
+        500.0
+    );
+    assert_eq!(length_ms(&[event(300.0, 1.0, 0.0)]), 320.0);
+}
+
+#[test]
+fn a_borrowed_setting_goes_back_after_the_last_pattern() {
+    let mut setting = BorrowedSetting::new();
+    assert!(setting.borrow(0.0, 100.0, false));
+    assert!(!setting.borrow(50.0, 200.0, true));
+    assert!(!setting.give_back(100.0));
+    assert!(setting.give_back(250.0));
+    assert!(!setting.give_back(300.0));
+}
+
+#[test]
+fn a_setting_discord_switched_on_is_left_alone() {
+    let mut setting = BorrowedSetting::new();
+    assert!(!setting.borrow(0.0, 100.0, true));
+    assert!(!setting.give_back(100.0));
 }
