@@ -4,10 +4,9 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use astral_core::plugins::marketplace::{
-    InstallStatus, astral_marketplace_catalog, astral_marketplace_configure,
+    DiscordBuild, InstallStatus, astral_marketplace_catalog, astral_marketplace_configure,
     astral_marketplace_install, astral_marketplace_refresh, astral_marketplace_state,
-    astral_marketplace_stop_list_reason, catalog_sequence, counts_due, install_status,
-    when_installed,
+    catalog_sequence, counts_due, install_status, stop_list_reason, stop_reason, when_installed,
 };
 
 use astral_core::plugins::signers;
@@ -429,11 +428,51 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             .join("plugins/astral.fix-gif-download/main.lua")
             .is_file()
     );
-    assert!(
-        take(unsafe { astral_marketplace_stop_list_reason("not-listed".as_ptr().cast(), 10) })
-            .is_none()
-    );
+    assert!(stop_list_reason(DiscordBuild::PhoenixImage("not-listed")).is_none());
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn the_newest_stop_list_decides() {
+    use serde_json::{Value, json};
+
+    let catalog = |sequence: u64, passive: Value| json!({ "astral": { "sequence": sequence }, "compatibility": { "passive": passive } });
+    let image = DiscordBuild::PhoenixImage("AAAA-1111");
+    let listed = json!([
+        { "phoenix": "aaaa-1111", "reason": "blank chats" },
+        { "android": 361_042, "reason": "crash loop" },
+        "bbbb-2222",
+    ]);
+
+    let reason = |saved: &Value, bundled: &Value, build| {
+        stop_reason([bundled.clone(), saved.clone()], build)
+    };
+
+    let older = catalog(5, json!([]));
+    let newer = catalog(6, listed.clone());
+    assert_eq!(
+        reason(&older, &newer, image).as_deref(),
+        Some("blank chats")
+    );
+    assert_eq!(
+        reason(&newer, &older, image).as_deref(),
+        Some("blank chats")
+    );
+
+    let lifted = catalog(7, json!([]));
+    assert_eq!(reason(&newer, &lifted, image), None);
+    assert_eq!(reason(&lifted, &newer, image), None);
+
+    let named = |build| stop_reason([newer.clone()], build);
+    assert_eq!(
+        named(DiscordBuild::AndroidVersionCode(361_042)).as_deref(),
+        Some("crash loop")
+    );
+    assert_eq!(named(DiscordBuild::AndroidVersionCode(361_043)), None);
+    assert!(named(DiscordBuild::PhoenixImage("BBBB-2222")).is_some());
+    assert_eq!(named(DiscordBuild::PhoenixImage("361042")), None);
+    assert_eq!(named(DiscordBuild::PhoenixImage("")), None);
+    assert_eq!(stop_reason([], image), None);
 }
 
 #[test]

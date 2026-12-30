@@ -2,7 +2,7 @@
 
 ## Merge queue
 
-`ci.yml` also runs on `merge_group`. With the repository variable `MERGE_QUEUE` set to `true`, pull requests run the fast checks (lint, the Rust tests the change affects, the CLI) and skip the native builds; the queue builds the Android library and module and the iOS tweak once per batch before it merges. Turn the queue on in the `main` ruleset with the same required checks, then set the variable. Without it, pull requests keep building everything.
+`ci.yml` also runs on `merge_group`. With the repository variable `MERGE_QUEUE` set to `true`, pull requests run the fast checks (lint, the Rust tests the change affects, the CLI) and skip the native builds; the queue builds the Android library and module and the iOS tweak once per batch before it merges. `ci.yml` has no job that sums up the others, because every reader looks at the whole run and such a job only waited for a computer. A required check needs one again, so add it before you turn the queue on in the `main` ruleset, then set the variable. Without it, pull requests keep building everything.
 
 On `main`, a run compares with the newest commit whose CI passed, not with the push before it. A newer push cancels a waiting run, so the commit before may never have been tested.
 
@@ -95,6 +95,22 @@ Linker flags for the library belong in `apps/android/native/build.rs`. In `RUSTF
 Releases patch the last Discord build that passed astral's compatibility scan, not the newest upload. `packages/release/discord-ios.toml` names the iPhone build and `discord-pin.yml` moves it. `packages/release/discord-android.toml` names the Android build; the compatibility scan moves it with `astral android pin` when a newer alpha is supported, and `astral android download --channel pinned` downloads it. To ship a build the scan refused, edit `version` by hand. The scan never moves it back. Android refuses to install an older Discord over a newer one, so a lower number only helps new installs until the next build passes.
 
 The scan also measures the code that builds each Discord screen named in `packages/release/checked-screens.toml`. When Discord rebuilds one, by more than 10% of its code, the build isn't pinned until someone has opened that screen on a phone and added the build and size the report names.
+
+## Stopping astral on a broken Discord build
+
+`packages/catalog/index.toml` can tell astral to leave a Discord build alone until a fixed release is out. Replace `passive = []` under `[compatibility]` with one entry per build, and let the Catalog workflow sign it:
+
+```toml
+[[compatibility.passive]]
+phoenix = "A1B2C3D4-0000-0000-0000-000000000000"
+reason = "Chats stay blank on 361.0"
+
+[[compatibility.passive]]
+android = 361042
+reason = "Discord crashes on launch"
+```
+
+`phoenix` is the image UUID of the iPhone build's Phoenix framework, `android` the version code of the Android build. On such a build astral installs none of its Phoenix hooks and logs the reason. The newer of the saved and the bundled catalog decides, and a launch that follows a failed one fetches the catalog first, so the next launch has it.
 
 ## Release natives
 

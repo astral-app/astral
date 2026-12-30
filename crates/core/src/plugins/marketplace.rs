@@ -17,7 +17,7 @@ use crate::plugins::signatures::{signed_files, verify, verify_directory};
 use crate::plugins::source_health::{self, Health};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::address::is_https;
-use crate::support::bridge::{AstralRustString, bytes, optional, path};
+use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::chunking;
 use crate::support::crypto::{hex, sha256};
 use crate::support::files::{read_text, resolve_inside, write_atomically};
@@ -587,6 +587,49 @@ pub fn catalog_sequence(catalog: &Value) -> u64 {
         .unwrap_or(0)
 }
 
+/// The Discord build a stop list entry can name.
+#[derive(Clone, Copy)]
+pub enum DiscordBuild<'a> {
+    PhoenixImage(&'a str),
+    AndroidVersionCode(i64),
+}
+
+impl DiscordBuild<'_> {
+    fn is_named_by(self, entry: &Value) -> bool {
+        match self {
+            Self::PhoenixImage(image) => entry
+                .as_str()
+                .or_else(|| entry.get("phoenix").and_then(Value::as_str))
+                .is_some_and(|named| !image.is_empty() && named.eq_ignore_ascii_case(image)),
+            Self::AndroidVersionCode(code) => {
+                entry.get("android").and_then(Value::as_i64) == Some(code)
+            }
+        }
+    }
+}
+
+/// Why the newest of these catalogs tells astral to leave this Discord build alone.
+#[optimize(size)]
+pub fn stop_reason(
+    catalogs: impl IntoIterator<Item = Value>,
+    build: DiscordBuild,
+) -> Option<String> {
+    let newest = catalogs.into_iter().max_by_key(catalog_sequence)?;
+    let entry = newest
+        .pointer("/compatibility/passive")?
+        .as_array()?
+        .iter()
+        .find(|entry| build.is_named_by(entry))?;
+
+    let reason = entry
+        .get("reason")
+        .and_then(Value::as_str)
+        .filter(|reason| !reason.is_empty())
+        .unwrap_or("listed as passive in the catalog");
+
+    Some(reason.to_owned())
+}
+
 fn catalog_value(contents: &[u8]) -> Option<Value> {
     let parsed = toml_json::parse(std::str::from_utf8(contents).ok()?)?;
 
@@ -781,32 +824,10 @@ impl Config {
     }
 
     #[optimize(size)]
-    fn stop_list_reason(&self, phoenix: &str) -> Option<String> {
-        if phoenix.is_empty() {
-            return None;
-        }
+    fn stop_list_reason(&self, build: DiscordBuild) -> Option<String> {
+        let catalogs = [self.bundled_catalog(), self.cached_catalog()];
 
-        let catalog = self.cached_catalog().or_else(|| self.bundled_catalog())?;
-        let passive = catalog.get("compatibility")?.get("passive")?.as_array()?;
-        passive.iter().find_map(|entry| {
-            let uuid = entry
-                .as_str()
-                .or_else(|| entry.get("phoenix").and_then(Value::as_str))?;
-
-            if !uuid.eq_ignore_ascii_case(phoenix) {
-                return None;
-            }
-
-            let reason = entry
-                .get("reason")
-                .and_then(Value::as_str)
-                .filter(|reason| !reason.is_empty());
-            Some(
-                reason
-                    .unwrap_or("listed as passive in the catalog")
-                    .to_owned(),
-            )
-        })
+        stop_reason(catalogs.into_iter().flatten(), build)
     }
 
     #[optimize(size)]
@@ -1865,11 +1886,6 @@ fn install(package: Value, kind: c_int, notify: Notify) {
 }
 
 #[optimize(size)]
-fn text<'a>(data: *const c_char, length: usize) -> &'a str {
-    std::str::from_utf8(bytes(data, length)).unwrap_or("")
-}
-
-#[optimize(size)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe fn astral_marketplace_configure(
     settings: *const AstralSettingsHandle,
@@ -1962,13 +1978,22 @@ pub unsafe fn astral_marketplace_install(
 }
 
 #[optimize(size)]
-pub unsafe fn astral_marketplace_stop_list_reason(
-    phoenix: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    optional(
-        config()
-            .and_then(|config| config.stop_list_reason(text(phoenix, length)))
-            .map(String::into_bytes),
-    )
+pub fn stop_list_reason(build: DiscordBuild) -> Option<String> {
+    config()?.stop_list_reason(build)
+}
+
+/// Saves the newest catalog for the next launch without waiting for the rest of the marketplace.
+#[optimize(size)]
+pub fn save_newest_catalog() {
+    let Some(config) = config() else { return };
+
+    crate::support::executor::spawn(move || {
+        if let Err(failure) = config.download_catalog(&config.catalog_url()) {
+            log(
+                ERROR,
+                "marketplace",
+                &format!("Failed to fetch the newest stop list: {failure}"),
+            );
+        }
+    });
 }

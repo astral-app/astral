@@ -1,11 +1,10 @@
 use super::{
     AstralInsertNode, AstralPatchTarget, CString, FOLLOWED, INSERT_CAPACITY, INSERT_FOLLOW_SURFACE,
     INSERT_FOLLOW_SURFACE_RADIUS, INSERT_FOLLOW_TEXT, INSERT_MOTION, INSERT_PLAYER, INSERTER,
-    InsertMotion, LEADING_OFFSET, NodeInserter, Out, Surface, Target, c_char, c_int,
-    current_channel, discord_surface, followed, insert_capacity, message_of_identifier,
-    prefix_length, properties, put_children, put_node, put_target_children, remove_inserted,
-    target_text_color, text_of, wire_allocate_node, wire_mark_refresh_busy, wire_message_author,
-    wire_row_message,
+    InsertMotion, InsertPrefixes, LEADING_OFFSET, NodeInserter, Out, Surface, Target, c_char,
+    c_int, current_channel, discord_surface, followed, insert_capacity, message_of_identifier,
+    properties, put_children, put_node, put_target_children, remove_inserted, target_text_color,
+    text_of, wire_allocate_node, wire_mark_refresh_busy, wire_message_author, wire_row_message,
 };
 
 const ENTER_FADE_MS: f64 = 180.0;
@@ -174,7 +173,7 @@ pub(super) fn built_signature(nodes: &[AstralInsertNode], at_start: c_int) -> u6
 
 pub(super) fn evaluate(
     out: &mut Out,
-    prefixes: &[Vec<u8>],
+    prefixes: &InsertPrefixes,
     id: i32,
     target: &mut Target,
     keep_unchanged: bool,
@@ -206,7 +205,7 @@ pub(super) fn evaluate(
     let context = AstralPatchTarget {
         identifier: identifier.as_ptr(),
         kind: kind.as_ptr(),
-        key: prefix_length(prefixes, &target.identifier),
+        key: prefixes.length_in(&target.identifier),
         message_id: message,
         author_id: if message != 0 {
             wire_message_author(message)

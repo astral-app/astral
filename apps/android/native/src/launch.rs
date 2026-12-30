@@ -11,7 +11,7 @@ pub mod tombstone;
 use std::sync::{Arc, OnceLock};
 
 use astral_core::app::state::Platform;
-use astral_core::app::{self, Launch};
+use astral_core::app::{self, DiscordBuild, Launch};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JObjectArray};
@@ -205,7 +205,18 @@ fn environment(env: &mut Env) -> Value {
     })
 }
 
-fn discord_version(env: &mut Env) -> String {
+struct DiscordVersion {
+    name: String,
+    code: i64,
+}
+
+impl DiscordVersion {
+    fn described(&self) -> String {
+        format!("{} · {}", self.name, self.code)
+    }
+}
+
+fn discord_version(env: &mut Env) -> Option<DiscordVersion> {
     java::attempt(env, |env| {
         let thread = env
             .call_static_method(
@@ -249,9 +260,8 @@ fn discord_version(env: &mut Env) -> String {
                 &[],
             )?
             .j()?;
-        Ok(format!("{name} · {code}"))
+        Ok(DiscordVersion { name, code })
     })
-    .unwrap_or_default()
 }
 
 fn attach_bridge(env: &Env) {
@@ -337,6 +347,7 @@ fn initialize(
     application: &Application,
     names: &[String],
     resources: String,
+    discord: Option<&DiscordVersion>,
 ) -> usize {
     let launch = Launch {
         platform: Platform::Android,
@@ -347,7 +358,7 @@ fn initialize(
         discord_directory: format!("{}/files", application.data_directory),
         resource_directory: resources,
         languages: languages(env),
-        discord_version: discord_version(env),
+        discord_version: discord.map(DiscordVersion::described).unwrap_or_default(),
         environment: environment(env),
     };
 
@@ -357,16 +368,9 @@ fn initialize(
     app::initialize_in_background(launch)
 }
 
-fn install_startup_hooks(env: &mut Env, data_directory: &str, names: &[String]) {
+fn install_upkeep_hooks(env: &mut Env, data_directory: &str) {
     let crashes = startup::record_java_crashes(env, data_directory);
     java::log_failure(env, "record Java crashes", crashes);
-    guest_host::set_capturing(startup::configure_capture(data_directory, names));
-    let guest = startup::watch_guest_source(env);
-    java::log_failure(env, "watch where Phoenix loads its app code", guest);
-    let safe_start = startup::watch_safe_start(env);
-    java::log_failure(env, "watch for safe start", safe_start);
-    let links = startup::route_incoming_links(env);
-    java::log_failure(env, "route incoming astral links", links);
     let refresh = background_refresh::install(env);
     java::log_failure(
         env,
@@ -375,6 +379,16 @@ fn install_startup_hooks(env: &mut Env, data_directory: &str, names: &[String]) 
     );
     let followed = activities::install(env);
     java::log_failure(env, "follow Discord's activities", followed);
+}
+
+fn install_startup_hooks(env: &mut Env, data_directory: &str, names: &[String]) {
+    guest_host::set_capturing(startup::configure_capture(data_directory, names));
+    let guest = startup::watch_guest_source(env);
+    java::log_failure(env, "watch where Phoenix loads its app code", guest);
+    let safe_start = startup::watch_safe_start(env);
+    java::log_failure(env, "watch for safe start", safe_start);
+    let links = startup::route_incoming_links(env);
+    java::log_failure(env, "route incoming astral links", links);
     let back = navigation_back::install(env);
     java::log_failure(env, "route system back", back);
     let pip = picture_in_picture::install(env);
@@ -524,7 +538,17 @@ fn run(
         .map_err(|error| format!("Failed to extract astral's resources: {error}"))?;
     cutout_overlay::set_logo(&resources);
     attach_bridge(env);
-    initialize(env, application, &names, resources);
+    let discord = discord_version(env);
+    initialize(env, application, &names, resources, discord.as_ref());
+    install_upkeep_hooks(env, &application.data_directory);
+
+    if let Some(reason) = discord
+        .and_then(|discord| app::stop_list_reason(DiscordBuild::AndroidVersionCode(discord.code)))
+    {
+        bridge::log(&format!("Stopped by the catalog: {reason}"));
+        return Ok(());
+    }
+
     let images = resource_images::install(
         env,
         &application.source_directory,
