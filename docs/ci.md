@@ -2,7 +2,7 @@
 
 ## Merge queue
 
-`ci.yml` also runs on `merge_group`. With the repository variable `MERGE_QUEUE` set to `true`, pull requests run the fast checks (lint, the Rust tests the change affects, the CLI) and skip the native builds; the queue builds the Android library and module and the iOS tweak once per batch before it merges. Turn the queue on in the `main` ruleset with the same required checks, then set the variable. Without it, pull requests keep building everything.
+`ci.yml` also runs on `merge_group`. With the repository variable `MERGE_QUEUE` set to `true`, pull requests run the fast checks (lint, the Rust tests the change affects, the CLI) and skip the native builds; the queue builds the Android library and module and the iOS tweak once per batch before it merges. `ci.yml` has no job that sums up the others, because every reader looks at the whole run and such a job only waited for a computer. A required check needs one again, so add it before you turn the queue on in the `main` ruleset, then set the variable. Without it, pull requests keep building everything.
 
 On `main`, a run compares with the newest commit whose CI passed, not with the push before it. A newer push cancels a waiting run, so the commit before may never have been tested.
 

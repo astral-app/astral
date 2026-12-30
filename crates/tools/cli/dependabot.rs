@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 const USAGE: &str = "usage: astral dependabot merge [--all] (reads GITHUB_REPOSITORY, GH_TOKEN, HEAD_SHA and HEAD_BRANCH)";
 
-const CI_RESULT: &str = "CI result";
+const CI_WORKFLOW: &str = "ci.yml";
 
 const MERGE_JOB: &str = "Merge dependency updates once checks pass";
 
@@ -61,7 +61,9 @@ fn failing(runs: &[CheckRun]) -> Vec<String> {
         .collect()
 }
 
-pub fn verdict(message: &str, runs: &[CheckRun]) -> Verdict {
+/// `ci` is the newest run of the whole CI workflow. Its jobs appear one after another, so only the run itself
+/// tells that none is still to come.
+pub fn verdict(message: &str, runs: &[CheckRun], ci: Option<&CheckRun>) -> Verdict {
     let types = update_types(message);
 
     if types.is_empty() {
@@ -89,10 +91,9 @@ pub fn verdict(message: &str, runs: &[CheckRun]) -> Verdict {
 
     if !failed.is_empty() {
         Verdict::Failing(failed)
-    } else if runs
-        .iter()
-        .any(|run| run.name == CI_RESULT && run.conclusion.as_deref() == Some("success"))
-    {
+    } else if ci.is_some_and(|run| {
+        run.status == "completed" && run.conclusion.as_deref() == Some("success")
+    }) {
         Verdict::Merge
     } else {
         Verdict::Running
@@ -206,17 +207,26 @@ fn pull_request(github: &GitHub, branch: &str, sha: &str) -> Result<Option<u64>,
 fn check_runs(github: &GitHub, sha: &str) -> Result<Vec<CheckRun>, String> {
     let runs = github.pages(&format!("commits/{sha}/check-runs"), Some("check_runs"))?;
 
-    Ok(runs
-        .iter()
-        .map(|run| CheckRun {
-            name: text(run, "/name"),
-            status: text(run, "/status"),
-            conclusion: run
-                .get("conclusion")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        })
-        .collect())
+    Ok(runs.iter().map(check_run).collect())
+}
+
+fn check_run(run: &Value) -> CheckRun {
+    CheckRun {
+        name: text(run, "/name"),
+        status: text(run, "/status"),
+        conclusion: run
+            .get("conclusion")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+    }
+}
+
+fn newest_ci_run(github: &GitHub, sha: &str) -> Result<Option<CheckRun>, String> {
+    let runs = github.get(&format!(
+        "actions/workflows/{CI_WORKFLOW}/runs?head_sha={sha}&event=pull_request&per_page=1"
+    ))?;
+
+    Ok(runs.pointer("/workflow_runs/0").map(check_run))
 }
 
 fn merge_update(github: &GitHub, branch: &str, sha: &str) -> Result<(), String> {
@@ -229,7 +239,9 @@ fn merge_update(github: &GitHub, branch: &str, sha: &str) -> Result<(), String> 
     let message = text(&github.get(&format!("commits/{sha}"))?, "/commit/message");
     let runs = check_runs(github, sha)?;
 
-    match verdict(&message, &runs) {
+    let ci = newest_ci_run(github, sha)?;
+
+    match verdict(&message, &runs, ci.as_ref()) {
         Verdict::Merge => {
             github
                 .request(
