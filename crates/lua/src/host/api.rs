@@ -15,6 +15,7 @@ use crate::plugins::files::{self as plugin_files, Written};
 use crate::plugins::package::EVERY_SEND_API;
 use crate::plugins::storage::{self as plugin_storage, Storage};
 use crate::support::bridge::epoch_ms;
+use crate::support::playing::{Sound, Stop};
 use crate::wire::refresh_scope::Scope;
 
 const STORAGE_LIMIT: usize = 512 << 10;
@@ -1431,6 +1432,35 @@ pub fn background_push_registered(lua: &mut Lua) -> Outcome {
     flag(lua, registered)
 }
 
+fn own_sound(lua: &Lua) -> Sound {
+    let plugin = unsafe { &mut *crate::host::plugin_of(lua) };
+    plugin.has_played = true;
+
+    Sound {
+        owner: plugin.identifier().to_owned(),
+        id: crate::host::next_request(),
+    }
+}
+
+fn started_sound(lua: &mut Lua, reply: &Platform, sound: &Sound) -> Outcome {
+    let has_started = matches!(reply, Platform::Value(Value::Bool(true)));
+    lua.push_bool(has_started);
+    lua.push_integer(sound.id as i64);
+
+    Ok(2)
+}
+
+/// Ends one of the plugin's sounds and spoken texts, or all of them.
+pub fn stop_sounds(plugin: &crate::host::Plugin, id: Option<u64>) {
+    platform(crate::host::platform_call::Call::StopAudio {
+        stop: &Stop {
+            owner: plugin.identifier().to_owned(),
+            id,
+            fades: false,
+        },
+    });
+}
+
 pub fn audio_speak(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     let text = lua.check_text(1)?;
@@ -1450,13 +1480,16 @@ pub fn audio_speak(lua: &mut Lua) -> Outcome {
         return Err("astral.audio.speak: language is a BCP 47 tag".into());
     }
 
+    let sound = own_sound(lua);
+
     match platform(crate::host::platform_call::Call::Speak {
         text: &text,
         language: &language,
         rate,
+        sound: &sound,
     }) {
         Platform::Missing => Err("astral.audio.speak: speech is unavailable on this build".into()),
-        reply => flag(lua, matches!(reply, Platform::Value(Value::Bool(true)))),
+        reply => started_sound(lua, &reply, &sound),
     }
 }
 
@@ -1513,18 +1546,22 @@ pub fn audio_play(lua: &mut Lua) -> Outcome {
         ));
     };
 
+    let sound = own_sound(lua);
+
     match platform(crate::host::platform_call::Call::PlaySound {
         path: &path,
         volume,
+        sound: &sound,
     }) {
         Platform::Missing => Err("astral.audio.play: sound is unavailable on this build".into()),
-        reply => flag(lua, matches!(reply, Platform::Value(Value::Bool(true)))),
+        reply => started_sound(lua, &reply, &sound),
     }
 }
 
 pub fn audio_stop(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
-    platform(crate::host::platform_call::Call::StopAudio);
+    let id = lua.is_integer(1).then(|| lua.to_integer(1) as u64);
+    stop_sounds(unsafe { &*crate::host::plugin_of(lua) }, id);
 
     Ok(0)
 }

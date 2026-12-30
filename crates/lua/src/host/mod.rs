@@ -566,6 +566,7 @@ pub struct Plugin {
     pub errors: i32,
     pub slow_calls: u32,
     pub refused: bool,
+    pub has_played: bool,
     pub refusals: BTreeSet<String>,
     pub failed: bool,
     pub last_error: String,
@@ -1586,6 +1587,11 @@ fn halt(plugin: *mut Plugin) {
     switches::forget(unsafe { (*plugin).identifier() });
 
     let plugin_ref = unsafe { &mut *plugin };
+
+    if core::mem::take(&mut plugin_ref.has_played) {
+        api::stop_sounds(plugin_ref, None);
+    }
+
     let timers = core::mem::take(&mut plugin_ref.timers);
     release_all(
         lua.as_mut(),

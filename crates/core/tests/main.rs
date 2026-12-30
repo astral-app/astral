@@ -170,6 +170,7 @@ mod signature_cache;
 mod signers;
 mod sigstore;
 mod slash_commands;
+mod sound_owners;
 mod source_health;
 mod star_prompt;
 mod sticker_identifiers;

@@ -2201,6 +2201,33 @@ fn astral.settings.while_on(keys, func)
 	follow()
 end
 
+if astral.audio?.play then
+	local Sound = astral.class("Sound")
+	local stop = astral.audio.stop
+
+	fn Sound:init(id)
+		self.id = id
+	end
+
+	fn Sound:stop()
+		stop(self.id)
+	end
+
+	local fn with_handle(start)
+		return fn(source, options)
+			local has_started, id = start(source, options)
+			if type(options) == "table" and options.handle then
+				return has_started and Sound(id) or nil
+			end
+			return has_started
+		end
+	end
+
+	astral.audio.play = with_handle(astral.audio.play)
+	astral.audio.speak = with_handle(astral.audio.speak)
+	astral.audio.stop = || -> stop()
+end
+
 local Section = astral.class("Section")
 
 fn Section:init(title)
