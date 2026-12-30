@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.85.0"
 published = "0.85.0"
-sequence = 207
+sequence = 209
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -903,14 +903,14 @@ permissions = ["network", "discord.api"]
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.1.0"
-min_api_version = "0.20.0"
+version = "0.1.2"
+min_api_version = "0.35.0"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 base = "plugins/astral.declutter/"
 added = 1795582586
-updated = 1798621341
+updated = 1798671672
 
 [[plugins.authors]]
 name = "adrian"
@@ -919,6 +919,14 @@ id = "224617799434108928"
 [[plugins.authors]]
 name = "Mime | N0_.q3"
 id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.1.0"
+min_api_version = "0.20.0"
+commit = "bae038f04f0d7a85820810ac03ac35de91a257cd"
+folder = "packages/addons/plugins/declutter"
+base = "plugins/astral.declutter@0.1.0/"
+permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 
 [[plugins.previous]]
 version = "0.0.22"
@@ -934,14 +942,6 @@ min_api_version = "0.12.0"
 commit = "84fdf0768bcaf679c8cea153f4fa05c7ce57c9ae"
 folder = "packages/addons/plugins/declutter"
 base = "plugins/astral.declutter@0.0.20/"
-permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
-
-[[plugins.previous]]
-version = "0.0.19"
-min_api_version = "0.2.0"
-commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
-folder = "packages/addons/plugins/declutter"
-base = "plugins/astral.declutter@0.0.19/"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 
 [[plugins]]
@@ -2340,7 +2340,7 @@ icon = "LaptopPhoneIcon"
 permissions = ["discord.guilds", "events.gateway", "ui.insert", "ui.patch"]
 base = "plugins/astral.platform-indicators/"
 added = 1796179025
-updated = 1798625282
+updated = 1798670661
 
 [[plugins.authors]]
 name = "adrian"
@@ -2681,7 +2681,7 @@ icon = "UserPlusIcon"
 permissions = ["events.gateway", "ui.patch"]
 base = "plugins/astral.better-status-indicators/"
 added = 1797030606
-updated = 1798208004
+updated = 1798670656
 
 [[plugins.authors]]
 name = "adrian"
@@ -3470,8 +3470,8 @@ permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 [[plugins]]
 id = "astral.valid-user"
 name = "Valid User"
-version = "0.0.9"
-min_api_version = "0.2.0"
+version = "0.0.11"
+min_api_version = "0.35.0"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
 icon = "UserCircleIcon"
 permissions = [
@@ -3487,11 +3487,29 @@ permissions = [
 ]
 base = "plugins/astral.valid-user/"
 added = 1796730063
-updated = 1798203817
+updated = 1798671672
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
 id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.0.9"
+min_api_version = "0.2.0"
+commit = "0d4c275805187b2c3ced5543d657335bbaf9c8e9"
+folder = "packages/addons/plugins/valid-user"
+base = "plugins/astral.valid-user@0.0.9/"
+permissions = [
+	"commands",
+	"discord.api",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.users",
+	"events.gateway",
+	"messages.local",
+	"net.discord",
+	"ui.patch",
+]
 
 [[plugins.previous]]
 version = "0.0.5"
@@ -3635,8 +3653,8 @@ id = "218675193592283137"
 [[plugins]]
 id = "astral.fake-nitro"
 name = "Fake Nitro"
-version = "0.0.1"
-min_api_version = "0.27.0"
+version = "0.0.2"
+min_api_version = "0.35.0"
 description = "Sends emojis and stickers you can't use as links, shows other people's as real ones, and unlocks Nitro themes and app icons on this device."
 icon = "NitroWheelIcon"
 permissions = [
@@ -3655,11 +3673,32 @@ permissions = [
 ]
 base = "plugins/astral.fake-nitro/"
 added = 1798589883
-updated = 1798589883
+updated = 1798671645
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
 id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.0.1"
+min_api_version = "0.27.0"
+commit = "5c7b13f71ec99a3fc9d9dc8e350687a3bfd44241"
+folder = "packages/addons/plugins/fake-nitro"
+base = "plugins/astral.fake-nitro@0.0.1/"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.messages",
+	"discord.permissions",
+	"discord.settings",
+	"events.gateway",
+	"messages.local",
+	"net.discord",
+	"ui.composer",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.navigate",
+]
 
 [[plugins]]
 id = "astral.chatbox-avatar"

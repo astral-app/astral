@@ -329,20 +329,21 @@ impl PhoneBridge {
                 rate_permille,
                 text,
                 language,
+                sound,
             } => self.performed(json!({
                 "kind": "speak", "rate": rate_permille as f64 / 1000.0, "text": text, "language": language,
+                "owner": sound.owner, "sound": sound.id,
             })),
             Request::PlaySound {
                 volume_permille,
                 path,
+                sound,
             } => self.performed(json!({
                 "kind": "sound", "volume": volume_permille as f64 / 1000.0, "path": path,
+                "owner": sound.owner, "sound": sound.id,
             })),
-            Request::StopSound { path } => {
-                self.performed(json!({ "kind": "stopSound", "path": path }))
-            }
-            Request::StopAudio => {
-                self.effect(json!({ "kind": "stopAudio" }));
+            Request::StopAudio { stop } => {
+                self.effect(json!({ "kind": "stopAudio", "owner": stop.owner, "sound": stop.id, "fades": stop.fades }));
                 Reply::Done
             }
             Request::SetAudioRate { rate_permille } => self.performed(

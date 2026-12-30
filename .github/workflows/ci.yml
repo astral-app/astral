@@ -209,7 +209,7 @@ jobs:
       - name: Build the astral CLI
         if: needs.cli.result != 'success'
         run: |
-          mbx build --quiet -p astral-tools
+          mbx build --quiet -p astral-tools --bin astral
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -332,7 +332,7 @@ jobs:
       - name: Build the astral CLI
         if: needs.cli.result != 'success'
         run: |
-          mbx build --quiet -p astral-tools
+          mbx build --quiet -p astral-tools --bin astral
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - id: lint

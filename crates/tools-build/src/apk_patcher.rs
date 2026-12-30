@@ -13,8 +13,10 @@ const RESOURCES: &str = "assets/astral/";
 const LIBRARY: &str = "libastral.so";
 const SIGNING_KEY: &str = "ASTRAL_ANDROID_SIGNING_KEY";
 const SIGNING_CERTIFICATE: &str = "ASTRAL_ANDROID_SIGNING_CERTIFICATE";
+const REPLACEMENT_PROOF: &str = "ASTRAL_ANDROID_REPLACEMENT_PROOF";
 pub const SIDELOAD_ABI: &str = "arm64-v8a";
 const FILE_MODE: u32 = 0o644;
+const PROOF_FILE: &str = "android-replacement-proof.bin";
 
 pub struct Loader {
     library: Vec<u8>,
@@ -66,12 +68,47 @@ pub fn signing_key() -> Result<DebugKey, String> {
     let (key, certificate) = (key?, certificate?);
     let directory = std::env::temp_dir().join(format!("astral-android-key-{}", std::process::id()));
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let loaded = std::fs::write(directory.join("android-debug-key.pk8"), key)
-        .and_then(|()| std::fs::write(directory.join("android-debug-certificate.der"), certificate))
+    let loaded = std::fs::write(directory.join(apk_signing::KEY_FILE), key)
+        .and_then(|()| std::fs::write(directory.join(apk_signing::CERTIFICATE_FILE), certificate))
         .map_err(|error| error.to_string())
         .and_then(|()| apk_signing::debug_key_in(&directory));
     let _ = std::fs::remove_dir_all(&directory);
     loaded
+}
+
+/// Signs an aligned APK for release. Once the release key is a replacement, the proof of that goes along.
+pub fn sign(aligned: &[u8], key: &DebugKey) -> Result<Vec<u8>, String> {
+    match decoded(REPLACEMENT_PROOF) {
+        Some(proof) => apk_signing::sign_v3(aligned, key, &proof?),
+        None => apk_signing::sign_v2(aligned, key),
+    }
+}
+
+/// Makes a spare key in an empty `directory`, with the current release key's proof that it may take over.
+pub fn prepare_spare_key(directory: &Path) -> Result<Vec<PathBuf>, String> {
+    if decoded(SIGNING_KEY).is_none() || decoded(SIGNING_CERTIFICATE).is_none() {
+        return Err(format!(
+            "set {SIGNING_KEY} and {SIGNING_CERTIFICATE} to the current release key"
+        ));
+    }
+
+    let taken = std::fs::read_dir(directory).is_ok_and(|mut found| found.next().is_some());
+
+    if taken {
+        return Err(format!("{} is not empty", directory.display()));
+    }
+
+    let current = signing_key()?;
+    let spare = apk_signing::debug_key_in(directory)?;
+    let proof = apk_signing::prove_replacement(&current, spare.certificate())?;
+    let path = directory.join(PROOF_FILE);
+    std::fs::write(&path, proof).map_err(|error| format!("{}: {error}", path.display()))?;
+
+    Ok(vec![
+        directory.join(apk_signing::KEY_FILE),
+        directory.join(apk_signing::CERTIFICATE_FILE),
+        path,
+    ])
 }
 
 pub fn loader(library: &Path, resources: &Path, key: DebugKey) -> Result<Loader, String> {
@@ -189,7 +226,7 @@ fn strip_jar_signature(apk: &Path) -> Result<(), String> {
 pub fn seal(apk: &Path, loader: &Loader) -> Result<(), String> {
     strip_jar_signature(apk)?;
     let aligned = zip_align::align(&read(apk)?)?;
-    let signed = apk_signing::sign_v2(&aligned, &loader.key)?;
+    let signed = sign(&aligned, &loader.key)?;
     std::fs::write(apk, signed)
         .map_err(|error| format!("Failed to write {}: {error}", apk.display()))
 }

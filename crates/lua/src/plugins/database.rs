@@ -1,5 +1,6 @@
 use core::ffi::{c_char, c_int, c_void};
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -46,6 +47,48 @@ pub enum Cell {
 
 pub type Row = Vec<(String, Cell)>;
 
+/// The tables a statement reads, writes to, and changes the shape of, in lower case.
+#[derive(Default, Debug)]
+pub struct Touched {
+    pub read: BTreeSet<String>,
+    pub written: BTreeSet<String>,
+    pub altered: BTreeSet<String>,
+}
+
+thread_local! {
+    static TOUCHED: RefCell<Touched> = RefCell::default();
+}
+
+/// The tables of the statements this thread ran since it last asked.
+pub fn take_touched() -> Touched {
+    TOUCHED.take()
+}
+
+fn touch(action: c_int, first: *const c_char, second: *const c_char) {
+    let name = if action == sqlite::ACTION_ALTER_TABLE {
+        second
+    } else {
+        first
+    };
+
+    let Some(table) = text_argument(name).map(str::to_lowercase) else {
+        return;
+    };
+
+    TOUCHED.with_borrow_mut(|touched| {
+        match action {
+            sqlite::ACTION_READ => touched.read.insert(table),
+            sqlite::ACTION_ALTER_TABLE => touched.altered.insert(table),
+            sqlite::ACTION_INSERT
+            | sqlite::ACTION_UPDATE
+            | sqlite::ACTION_CREATE_TABLE
+            | sqlite::ACTION_CREATE_TEMP_TABLE
+            | sqlite::ACTION_CREATE_VIRTUAL_TABLE => touched.written.insert(table),
+            _ => false,
+        };
+    });
+}
+
 fn text_argument<'a>(argument: *const c_char) -> Option<&'a str> {
     (!argument.is_null())
         .then(|| unsafe { std::ffi::CStr::from_ptr(argument) }.to_str().ok())
@@ -60,6 +103,8 @@ unsafe extern "C" fn authorize(
     _: *const c_char,
     _: *const c_char,
 ) -> c_int {
+    touch(action, first, second);
+
     match action {
         sqlite::ACTION_ATTACH | sqlite::ACTION_DETACH => sqlite::DENY,
         sqlite::ACTION_FUNCTION if text_argument(second) == Some("load_extension") => sqlite::DENY,

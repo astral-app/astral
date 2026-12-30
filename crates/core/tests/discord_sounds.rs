@@ -111,13 +111,13 @@ fn stops_reach_astral_and_still_reach_discord() {
 }
 
 #[test]
-fn a_stop_ends_only_the_file_that_replaced_the_sound() {
+fn a_stop_ends_only_the_sound_that_replaced_the_sound() {
     let mut replaced = Replaced::new();
-    replaced.started("call_ringing", "/packs/ring.mp3");
-    replaced.started("message1", "/packs/ping.mp3");
+    replaced.started("call_ringing", 1);
+    replaced.started("message1", 2);
     assert!(replaced.stopped(Some("mute")).is_empty());
-    assert_eq!(replaced.stopped(Some("call_ringing")), ["/packs/ring.mp3"]);
+    assert_eq!(replaced.stopped(Some("call_ringing")), [1]);
     assert!(replaced.stopped(Some("call_ringing")).is_empty());
-    assert_eq!(replaced.stopped(None), ["/packs/ping.mp3"]);
+    assert_eq!(replaced.stopped(None), [2]);
     assert!(replaced.stopped(None).is_empty());
 }

@@ -4506,6 +4506,7 @@ pub fn display(value: &Value) -> String {
         Kind::Lua(_) => format!("function: 0x{:x}", value.identity()),
         Kind::Native(_) => format!("function: 0x{:x}", value.identity()),
         Kind::Thread(_) => format!("thread: 0x{:x}", value.identity()),
+        Kind::LightUserdata(0) => "null".to_owned(),
         Kind::Userdata(_) | Kind::LightUserdata(_) => {
             format!("userdata: 0x{:x}", value.identity())
         }
