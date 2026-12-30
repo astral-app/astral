@@ -59,7 +59,11 @@ impl Call<'_> {
                 self.path.as_slice(),
                 ["channels", _, "threads"]
                     | ["channels", _, "messages", _, "threads"]
-                    | ["guilds", _, "channels" | "emojis" | "soundboard-sounds" | "stickers"]
+                    | [
+                        "guilds",
+                        _,
+                        "channels" | "emojis" | "soundboard-sounds" | "stickers"
+                    ]
             )
     }
 
@@ -1012,8 +1016,7 @@ impl World {
         {
             let mut starter = self.compose(thread, &me, "");
             starter["type"] = json!(THREAD_STARTER);
-            starter["message_reference"] =
-                json!({ "type": 0, "channel_id": channel, "message_id": original["id"], "guild_id": guild });
+            starter["message_reference"] = json!({ "type": 0, "channel_id": channel, "message_id": original["id"], "guild_id": guild });
             starter["referenced_message"] = original;
             self.post(starter);
         }

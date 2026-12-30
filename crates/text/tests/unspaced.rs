@@ -80,7 +80,11 @@ fn a_line_never_ends_inside_a_word() {
         for width in LINE_WIDTHS {
             let mut read = String::new();
 
-            for line in wrap(&label_of(&words.concat()), width, &mut Reader { words: &words }) {
+            for line in wrap(
+                &label_of(&words.concat()),
+                width,
+                &mut Reader { words: &words },
+            ) {
                 for piece in line.pieces {
                     read.push_str(&piece.text);
                 }

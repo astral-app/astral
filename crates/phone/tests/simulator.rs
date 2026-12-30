@@ -740,8 +740,7 @@ fn an_android_phone_keeps_the_speed_of_voice_messages() {
 
 #[test]
 fn an_addon_keeps_working_in_the_background_of_an_iphone() {
-    let source =
-        "astral.background.continue('Upload', fn(kind) print('kept ' .. kind) end)";
+    let source = "astral.background.continue('Upload', fn(kind) print('kept ' .. kind) end)";
     let mut run = start(Some(source), "usual");
     run.wait("the work", |run| {
         run.effects
@@ -795,10 +794,12 @@ for number = 1, {POSTS} do post(number) end
         .calls_after(0)
         .iter()
         .filter(|call| {
-            call["detail"].as_str().is_some_and(|detail| detail.starts_with("POST"))
-                && call["reply"]
+            call["detail"]
                 .as_str()
-                .is_some_and(|reply| reply.contains("answered 200, but"))
+                .is_some_and(|detail| detail.starts_with("POST"))
+                && call["reply"]
+                    .as_str()
+                    .is_some_and(|reply| reply.contains("answered 200, but"))
         })
         .count();
 
