@@ -1,2 +1,3 @@
 CANCEL = "İptal"
 WAITING = "{seconds} sn içinde, yavaş mod bitince gönderiliyor"
+TOO_LONG = "Yavaş mod {time} tarihinde bitiyor. Mesajını ondan sonra tekrar gönder."

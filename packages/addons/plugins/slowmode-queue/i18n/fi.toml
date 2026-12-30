@@ -1,2 +1,3 @@
 CANCEL = "Peruuta"
 WAITING = "Lähetetään {seconds} s kuluttua, kun hidas tila päättyy"
+TOO_LONG = "Hidas tila päättyy {time}. Lähetä viestisi sen jälkeen uudelleen."

@@ -1,5 +1,6 @@
 local TICK = 1000
 local SETTLE = 400
+local LONGEST_WAIT = 600
 local SLOWMODE_CODE = 20016
 local t = astral.i18n.t
 local Permission = astral.Permission
@@ -39,6 +40,20 @@ local fn waiting_text(channel)
 	return t("WAITING", { seconds = math.max(1, seconds_left(channel)) })
 end
 
+local fn refusal(channel)
+	return {
+		status = 429,
+		headers = { ["content-type"] = "application/json" },
+		body = astral.json.encode({ message = "Slowmode", code = SLOWMODE_CODE, retry_after = math.max(0, seconds_left(channel)) }),
+	}
+end
+
+local fn refuse_long_wait(channel)
+	local ends = astral.i18n.date(ready_at(channel), { length = "short", time = true })
+	astral.toasts.show({ content = t("TOO_LONG", { time = ends }), icon = "HourglassIcon" })
+	return refusal(channel)
+end
+
 local process
 
 local fn finish(channel, hold, send)
@@ -56,11 +71,7 @@ local fn finish(channel, hold, send)
 		return
 	end
 	table.remove(line, 1)
-	astral.net.respond(hold.id, {
-		status = 429,
-		headers = { ["content-type"] = "application/json" },
-		body = astral.json.encode({ message = "Slowmode", code = SLOWMODE_CODE, retry_after = math.max(0, seconds_left(channel)) }),
-	})
+	astral.net.respond(hold.id, refusal(channel))
 	process(channel)
 end
 
@@ -111,6 +122,9 @@ local fn hold_send(request)
 		sent_at[channel] = astral.time.now_ms()
 		return nil
 	end
+	if seconds_left(channel) > LONGEST_WAIT then
+		return refuse_long_wait(channel)
+	end
 	local line = lines[channel] or {}
 	lines[channel] = line
 	line[#line + 1] = { id = request.id }
@@ -118,6 +132,35 @@ local fn hold_send(request)
 		process(channel)
 	end
 	return astral.net.HOLD
+end
+
+local fn position_of(line, id)
+	for position, hold in ipairs(line or {}) do
+		if hold.id == id then
+			return position
+		end
+	end
+	return nil
+end
+
+local fn keep_waiting(request)
+	local channel = channel_of(request)
+	local line = lines[channel]
+	local position = position_of(line, request.id)
+	if not position then
+		return nil
+	end
+	if seconds_left(channel) <= LONGEST_WAIT then
+		return astral.net.HOLD
+	end
+	local hold = table.remove(line, position)
+	if hold.toast then
+		hold.toast:close()
+	end
+	if position == 1 then
+		process(channel)
+	end
+	return refuse_long_wait(channel)
 end
 
 local fn advance(channel, request)
@@ -158,4 +201,4 @@ local fn settle(request, response)
 	return nil
 end
 
-astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/messages$", request = hold_send, response = settle, failed = give_up })
+astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/messages$", request = hold_send, response = settle, failed = give_up, expired = keep_waiting })
