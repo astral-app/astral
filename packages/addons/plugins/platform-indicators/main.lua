@@ -22,8 +22,18 @@ local MEMBER_NAMES = {
 	{ id = "channel.details.member:", path = ">>>>+>" },
 	{ id = "channel.details.member:", path = ">>>>>+>" },
 }
-local DM_ROW_NAME = { id = "dm.row:", nearest = { type = astral.PatchNodeType.Text }, path = "^" }
-local DM_HEADER_NAME = { id = "chat.timeline:", path = "^^^^^^>>>+>+>+>" }
+local DM_ROW = "dm.row:"
+-- The second finds the name of a row without a message preview, which has one box less.
+local DM_ROW_NAMES = {
+	{ id = DM_ROW, path = ">+>>" },
+	{ id = DM_ROW, nearest = { type = astral.PatchNodeType.Text }, path = "^" },
+}
+local DM_ROW_BOXES = 3
+-- Discord puts the messages of the chat it starts with two boxes closer to the header.
+local DM_HEADER_NAMES = {
+	{ id = "chat.timeline:", path = "^^^^^^>>>+>+>+>" },
+	{ id = "chat.timeline:", path = "^^^^>>>+>+>+>" },
+}
 local PROFILE_NAME = { id = "Avatar", nearest = { type = "flow" }, path = "^" }
 local PROFILE_GAP = 6
 local MAX_TRACKED = 4096
@@ -297,9 +307,28 @@ local fn dm_icons(channel_id)
 	return icon_row(dm_user(channel_id), { ICON_GAP, 0, 0, 0 })
 end
 
-astral.ui.insert(DM_ROW_NAME, |node| -> dm_icons(node.key))
+-- The name gets a box of its own while its direct message is open, and icons in that box would go under the name.
+local fn beside_name(id)
+	local node = astral.ui.node(id)
+	if node?.type == astral.PatchNodeType.Text then
+		return false
+	end
+	for _ = 1, DM_ROW_BOXES do
+		node = node?.parent and astral.ui.node(node.parent)
+		if node?.identifier?:find(DM_ROW, 1, true) == 1 then
+			return true
+		end
+	end
+	return false
+end
 
-astral.ui.insert(DM_HEADER_NAME, |node| -> dm_icons(node.key:match("%d+$")))
+for _, name in ipairs(DM_ROW_NAMES) do
+	astral.ui.insert(name, |node| -> beside_name(node.node) and dm_icons(node.key) or nil)
+end
+
+for _, name in ipairs(DM_HEADER_NAMES) do
+	astral.ui.insert(name, |node| -> dm_icons(node.key:match("%d+$")))
+end
 
 for _, key in ipairs({ "memberList", "directMessages", "profiles", "messages" }) do
 	astral.settings.on_change(key, fn()

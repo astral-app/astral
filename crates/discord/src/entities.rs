@@ -137,8 +137,8 @@ fn roles() -> Vec<Value> {
 
 pub fn resolve(kind: &str, id: &str) -> Option<Value> {
     match kind {
-        "users" => cache::user(id).as_ref().and_then(user_entity),
-        "guilds" => cache::guild(id).as_ref().and_then(guild_entity),
+        "users" => cache::user(id).as_deref().and_then(user_entity),
+        "guilds" => cache::guild(id).as_deref().and_then(guild_entity),
         "channels" => channel_entity(id),
         "roles" => roles().into_iter().find(|role| text(role, "id") == id),
         _ => None,
@@ -165,7 +165,7 @@ pub fn search(kind: &str, query: &str, limit: usize) -> Vec<Value> {
     let candidates: Vec<Value> = match kind {
         "users" => cache::stored_matching("users", &needle, SCAN_LIMIT)
             .into_iter()
-            .filter_map(|(id, _)| cache::user(&id).as_ref().and_then(user_entity))
+            .filter_map(|(id, _)| cache::user(&id).as_deref().and_then(user_entity))
             .collect(),
         "guilds" => cache::guilds()
             .as_array()
@@ -173,7 +173,7 @@ pub fn search(kind: &str, query: &str, limit: usize) -> Vec<Value> {
             .flatten()
             .filter_map(|guild| {
                 cache::guild(&text(guild, "id"))
-                    .as_ref()
+                    .as_deref()
                     .and_then(guild_entity)
             })
             .collect(),
