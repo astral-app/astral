@@ -156,7 +156,7 @@ pub fn shader_problems(source: &str, speed: f64) -> Vec<String> {
 /// How fast the shader in `folder` runs, by its manifest or that of the bundle it is a part of.
 fn shader_speed(folder: &Path) -> f64 {
     let own = |folder: &Path| -> Option<f64> {
-        let text = repo::read(&folder.join(MANIFEST)).ok()?;
+        let text = repo::read(&folder.join(bundle::MANIFEST)).ok()?;
         let speed = text.parse::<toml::Table>().ok()?.get("speed")?.clone();
 
         speed

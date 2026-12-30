@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 const PLUGIN: &str = "studio.judged";
 const NOW_MS: f64 = 1_790_000_000_000.0;
 const STEP_MS: u64 = 50;
+const CHAT: &[u8] = include_bytes!("../../../apps/web/public/screens/flow.bin");
 
 fn phone_with(name: &str, source: &str, device: &Value) -> (Simulator, PathBuf) {
     let root = std::env::temp_dir().join(format!("astral-judge-{}-{name}", std::process::id()));
@@ -37,6 +38,7 @@ fn phone_with(name: &str, source: &str, device: &Value) -> (Simulator, PathBuf) 
     .expect("a setup");
     astral_core::lua::host::activity::record(true);
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
+    simulator.add_screen("flow", CHAT).expect("a chat");
     simulator.boot();
     simulator.tick(NOW_MS);
 
