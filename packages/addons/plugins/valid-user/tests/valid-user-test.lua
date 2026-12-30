@@ -13,7 +13,7 @@ local id4 = "1530563547090653194"
 local context = { channel_id = "10" }
 
 astral = {
-	plugin = { id = "astral.valid-user" },
+	id = "astral.valid-user",
 	OptionType = { String = 3 },
 	Event = { Gateway = "gateway" },
 	time = { now_ms = fn() return 1700000000000 end, after = fn(_delay, callback) callback() end },

@@ -14,7 +14,7 @@ heard = {}
 answers = false
 astral.events.on("gateway", fn(event)
 	heard[#heard + 1] = event.sender or "discord"
-	if answers and event.sender != astral.plugin.id then
+	if answers and event.sender != astral.id then
 		astral.gateway.dispatch("TYPING_START", { channel_id = "1", user_id = "2" })
 	end
 	event.data.seen = (event.data.seen or 0) + 1

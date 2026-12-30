@@ -164,7 +164,7 @@ local fn load_account()
 end
 
 astral.events.on(astral.Event.Gateway, fn(event)
-	if event.sender == astral.plugin.id then
+	if event.sender == astral.id then
 		return nil
 	end
 	if event.type == astral.DispatchType.Resumed then
