@@ -1,6 +1,7 @@
 local strings = {}
 local patches, gateway, intercepts, listeners = {}, nil, {}, {}
 local subscriptions, followed = 0, nil
+local placeholder
 package.loaded["lib.server-themes"] = true
 local values = {}
 astral = {
@@ -16,13 +17,18 @@ astral = {
 			return values[key]
 		end,
 		section = fn()
-			return { switch = fn() end }
+			return { switch = fn() end, text = fn() end }
 		end,
 		on_change = fn(key, func)
 			listeners[key] = func
 		end,
 	},
+	Target = { ComposerPlaceholder = "composer.placeholder" },
 	ui = {
+		relabel = fn(target, func)
+			assert(target == "composer.placeholder")
+			placeholder = func
+		end,
 		patch = fn(selector, func)
 			if selector.string then
 				strings[selector.string] = selector.label or selector.text_suffix
@@ -163,6 +169,11 @@ for _, key in ipairs({ "avatarDecorations", "serverTags", "badges" }) do
 	change(key, false)
 end
 assert(gateway == nil, "stops following events once every decoration is shown again")
+assert(placeholder() == nil, "keeps Discord's placeholder by default")
+values.placeholder = "  Say something  "
+assert(placeholder() == "Say something", "shows your own placeholder")
+values.placeholder = "   "
+assert(placeholder() == nil, "keeps Discord's placeholder when yours is blank")
 
 -- Discord's first event on a busy account, with every decoration hidden. astral allows 200,000
 -- instructions for one callback.

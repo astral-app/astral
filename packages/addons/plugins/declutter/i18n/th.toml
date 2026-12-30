@@ -52,3 +52,6 @@ PROFILE_TABS = "แท็บรายการที่อยากได้แ�
 PROFILE_TABS_SUBTITLE = "ซ่อนแท็บรายการที่อยากได้ บอร์ด และกิจกรรมบนโปรไฟล์"
 SERVER_THEMES = "ธีมเซิร์ฟเวอร์"
 SERVER_THEMES_SUBTITLE = "ใช้ธีมส่วนตัวของคุณในทุกเซิร์ฟเวอร์"
+SECTION_COMPOSER = "ช่องแชท"
+PLACEHOLDER = "ข้อความตัวอย่าง"
+PLACEHOLDER_SUBTITLE = "ข้อความในช่องแชทที่ว่างอยู่ เว้นว่างไว้เพื่อใช้ข้อความของ Discord"
