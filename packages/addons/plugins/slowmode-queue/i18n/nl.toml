@@ -1,2 +1,3 @@
 CANCEL = "Annuleren"
 WAITING = "Wordt over {seconds} s verstuurd, als de slowmode eindigt"
+TOO_LONG = "De slowmode eindigt op {time}. Verstuur je bericht daarna opnieuw."

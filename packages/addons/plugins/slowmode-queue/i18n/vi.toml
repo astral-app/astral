@@ -1,2 +1,3 @@
 CANCEL = "Hủy"
 WAITING = "Gửi sau {seconds} giây, khi chế độ chậm kết thúc"
+TOO_LONG = "Chế độ chậm kết thúc lúc {time}. Hãy gửi lại tin nhắn sau đó."

@@ -531,6 +531,7 @@ pub struct HttpHook {
     pub request: c_int,
     pub response: c_int,
     pub failed: c_int,
+    pub expired: c_int,
     pub required: bool,
 }
 
