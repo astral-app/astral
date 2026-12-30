@@ -1052,7 +1052,7 @@ function astral.voice.media() end
 astral.haptics = {}
 ---Plays up to 64 haptic events within 10 seconds: Core Haptics on iOS, a vibration waveform on Android, where sharpness is ignored. Needs `ui.haptics`; API 0.3.0.
 ---@param events astral.HapticEvent[]
----@return boolean played
+---@return boolean played false when the phone has no haptic motor or its last pattern was refused
 function astral.haptics.pattern(events) end
 
 astral.audio = {}
