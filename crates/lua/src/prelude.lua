@@ -42,6 +42,9 @@ local native = {
 	lazy_field = astral.lazy_field,
 	lazy_all = astral.lazy_all,
 	register_lazy = astral.register_lazy,
+	answer_json = astral.answer_json,
+	answer_body = astral.answer_body,
+	register_answer = astral.register_answer,
 	closest = astral.closest,
 	shown_string = astral.shown_string,
 	shown_ending = astral.shown_ending,
@@ -67,6 +70,9 @@ astral.leave_task = nil
 astral.lazy_field = nil
 astral.lazy_all = nil
 astral.register_lazy = nil
+astral.answer_json = nil
+astral.answer_body = nil
+astral.register_answer = nil
 astral.closest = nil
 astral.encode_like = nil
 astral.add_layer = nil
@@ -148,6 +154,31 @@ if native.register_lazy then
 		lazy_states[proxy] = { raw = raw, shadow = {}, gone = {}, full = false }
 		return proxy
 	end, lazy_materialize, lazy_meta, response_meta)
+end
+if native.register_answer then
+	local answer_meta = {}
+	local fn read_part(response, key)
+		local value
+		if key == "json" then
+			value = native.answer_json()
+		elseif key == "body" then
+			value = native.answer_body()
+		end
+		rawset(response, key, value)
+		return value
+	end
+	answer_meta.__index = fn(response, key)
+		if key == "json" or key == "body" then
+			return read_part(response, key)
+		end
+	end
+	answer_meta.__pairs = fn(response)
+		if rawget(response, "body") == nil then
+			read_part(response, "body")
+		end
+		return next, response, nil
+	end
+	native.register_answer(answer_meta)
 end
 astral.enums = nil
 astral.ui.register_composer_button = nil
@@ -3484,7 +3515,8 @@ end
 
 local fn history_hook(ask, place)
 	return fn(request, response)
-		local answer = response.status == 200 and astral.json.decode(response.body)
+		local shared = response.status == 200 and native.answer_json and native.answer_json()
+		local answer = shared or (response.status == 200 and astral.json.decode(response.body))
 		if type(answer) != "table" then
 			return nil
 		end
@@ -3495,6 +3527,10 @@ local fn history_hook(ask, place)
 			history = true,
 			place = place,
 		}), DEEPEST_LIST)
+		if shared then
+			rawset(response, "json", changed and shared or nil)
+			return nil
+		end
 		return changed and { body = encode_message(answer, response.body) } or nil
 	end
 end

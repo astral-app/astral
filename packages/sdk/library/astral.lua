@@ -3012,7 +3012,8 @@ function astral.net.stream(options, callback) end
 ---@class astral.DiscordResponse
 ---@field status integer
 ---@field headers table<string, string>
----@field body string
+---@field body string from `min_api_version` 0.35.0 on made when it is first read, only while the hook runs
+---@field json? any the body as Lua values, made when it is first read, only while the hook runs; what the hook changes in it goes on to the next plugin and to Discord (API 0.35.0)
 ---@class astral.Intercept
 ---@field route? astral.Route|string instead of `path` and `method`: one of `astral.Route`, or a text such as `"GET /guilds/{guild_id}/roles"`. The parts in braces are on the request, as in `request.channel_id` (API 0.34.0)
 ---@field path? string a Lua pattern matched against the request path
