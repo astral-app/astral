@@ -92,9 +92,16 @@ jobs:
             fi
           done
 
+      - uses: ./.github/actions/app-changes
+        id: apps
+        with:
+          base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.passed.outputs.commit }}
+          closure: ${{ steps.key.outputs.closure }}
+
       - name: Compare with the base
         id: diff
         env:
+          APPS_CHANGED: ${{ steps.apps.outputs.changed }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.passed.outputs.commit }}
           CLOSURE: ${{ steps.key.outputs.closure }}
         run: |
@@ -107,10 +114,7 @@ jobs:
           standalone="apps/bot apps/crash-intake apps/service crates/catalog crates/lint crates/site crates/signed-app crates/studio-projects"
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
-            crates=$("$CLOSURE" apps/ios apps/android/native | paste -sd '|' -)
-            phone="^(($crates|apps/ios|apps/android|crates/tools-build|vendor|keys|docs/themes/palettes|packages/assets|packages/addons/internal|packages/sdk/library|\.cargo|\.github/ci-image|\.github/actions/(deps|download))/|crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$|packages/sdk/[^/]+\.toml$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
-            built=$(grep -vE '^crates/[^/]+/(tests|benches|fuzz|proofs)/' <<<"$changed" || true)
-            if ! grep -qE "$phone" <<<"$built" && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
+            if [ "$APPS_CHANGED" = false ] && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
               native=false
             fi
             echo "Building the phone apps: $native" >> "$GITHUB_STEP_SUMMARY"

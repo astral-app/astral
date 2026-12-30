@@ -151,16 +151,14 @@ fn phone_pattern(
     root: &std::path::Path,
     crates: &std::collections::BTreeSet<std::path::PathBuf>,
 ) -> regex::Regex {
-    let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci.yml");
-    let listed: Vec<String> = crates
+    let inputs = std::fs::read_to_string(root.join(".github/actions/app-changes/inputs"))
+        .expect("the phone apps' inputs");
+    let crates: Vec<String> = crates
         .iter()
         .filter_map(|folder| Some(folder.strip_prefix(root).ok()?.display().to_string()))
         .collect();
-    let pattern = workflow
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("phone=\"")?.strip_suffix('"'))
-        .expect("the phone apps' inputs")
-        .replace("$crates", &listed.join("|"));
+    let inputs: Vec<&str> = inputs.lines().collect();
+    let pattern = format!("^(({})/|{})", crates.join("|"), inputs.join("|"));
 
     regex::Regex::new(&pattern).expect("a valid pattern")
 }
@@ -192,7 +190,7 @@ fn ci_builds_the_phone_apps_for_every_file_compiled_into_them() {
                 files += 1;
                 assert!(
                     pattern.is_match(&file.to_string_lossy()),
-                    "{} is compiled into a phone app, and ci.yml does not list it",
+                    "{} is compiled into a phone app, and app-changes does not list it",
                     file.display()
                 );
             }
