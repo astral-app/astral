@@ -5,16 +5,20 @@ use astral_shader_painter::Painter;
 
 /// Half as many cells across and down as the studio looks at, which is what one processor can paint.
 const CELLS: [usize; 2] = [8, 17];
+
 const SCREEN: [f32; 2] = [390.0, 844.0];
 const FIRST_S: usize = 60;
 const LATER_S: usize = 3;
+
 /// Moments up to an hour in, so a shader cannot wait until the check is over.
 const LATER: [f64; 8] = [97.0, 211.0, 463.0, 887.0, 1361.0, 2003.0, 2789.0, 3541.0];
+
 /// The strongest contrasts a theme can give: light with dark, and red with dark and with light.
 const COLORS: [[u32; 4]; 2] = [
     [0xFFFF_FFFF, 0xFF00_0000, 0xFFFF_FFFF, 0xFF00_0000],
     [0xFFFF_0000, 0xFF00_0000, 0xFFFF_0000, 0xFFFF_FFFF],
 ];
+
 const HELPERS: usize = 4;
 
 struct Part {

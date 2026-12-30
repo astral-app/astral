@@ -81,6 +81,7 @@ pub fn distinct(lua: &mut Lua) -> Outcome {
     let ids: Vec<String> = serde_json::from_value(lua.to_json(1, 0).unwrap_or_default())
         .map_err(|_| "astral.colors.distinct: ids is a list of texts".to_owned())?;
     let options = lua.to_json(2, 0).unwrap_or_default();
+
     let wishes: Wishes = if options.as_object().is_none_or(serde_json::Map::is_empty) {
         Wishes::default()
     } else {
@@ -120,6 +121,7 @@ mod tests {
     #[test]
     fn a_color_once_given_stays_and_newcomers_step_aside() {
         let mut kept = Given::new();
+
         let wishes = Wishes {
             preferred: HashMap::from([
                 ("mara".to_owned(), 0xFFFF_6666),
@@ -127,6 +129,7 @@ mod tests {
             ]),
             ..Wishes::default()
         };
+
         let first = spread(&ids(&["mara"]), &wishes, &mut kept);
         let both = spread(&ids(&["theo", "mara"]), &wishes, &mut kept);
 

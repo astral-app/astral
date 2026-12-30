@@ -8,8 +8,10 @@ use super::movement::{Maker, maker_of};
 
 /// How many unread messages the comparison is about.
 pub const MESSAGES: usize = 100;
+
 /// The part of the chat that one swipe moves, so that a line or two stay in view to read on from.
 const SWIPE: f64 = 0.8;
+
 const SAME_HEIGHT: f64 = 0.5;
 
 const LINES: [&str; 14] = [
@@ -28,6 +30,7 @@ const LINES: [&str; 14] = [
     "I wrote down what we need to bring:\n- potions\n- the blue keys\n- food for two hours",
     "see you there",
 ];
+
 const SPEAKERS: [usize; 9] = [0, 1, 1, 2, 0, 0, 3, 1, 4];
 
 /// What catching up on the unread messages costs with the addons and without them.

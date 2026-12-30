@@ -254,14 +254,17 @@ impl Watch {
             let (Some(addon), Some(at)) = (entry["plugin"].as_str(), entry["at"].as_f64()) else {
                 continue;
             };
+
             let line = entry["line"].as_str().unwrap_or_default().to_owned();
             let node = entry["arguments"][0].as_i64().unwrap_or_default();
             let ways = sprung_ways(&entry["arguments"][1]);
+
             let maker = Maker {
                 addon: addon.to_owned(),
                 call: format!("astral.{ANIMATE} {line}").trim_end().to_owned(),
                 offset: None,
             };
+
             tracks
                 .entry((addon.to_owned(), node, line.clone()))
                 .or_insert_with(|| Track::new(maker, at))

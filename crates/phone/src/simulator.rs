@@ -654,12 +654,14 @@ impl Simulator {
         let mut store = Store::open(&start.discord_directory, &server.me)?;
         store.write(&client.rows());
         accept_support_gate(&start.root, &server.me);
+
         let accounts = Accounts {
             root: start.root.clone(),
             discord_directory: start.discord_directory.clone(),
             other: None,
             is_second: false,
         };
+
         let android = start.device.android;
 
         if let Some(plugin) = &setup.watch {
@@ -1108,6 +1110,7 @@ impl Simulator {
             snapshot.as_ref().map(|snapshot| (snapshot, &view)),
         ) {
             self.reading.rows = rows;
+
             let captured = if stop.screen.capture == ANDROID_CAPTURE {
                 dress::ANDROID
             } else {
@@ -3825,6 +3828,7 @@ impl Simulator {
             }
             Photos::Picked(_) => Photos::All,
         };
+
         let under = self.under_sheet.take();
         self.back();
         self.photos = Some(next);
@@ -3996,10 +4000,12 @@ impl Simulator {
         let request = effect["request"].clone();
         let path = effect["path"].as_str().unwrap_or_default();
         let method = effect["method"].as_str().unwrap_or("GET");
+
         let body = match &effect["body"] {
             Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
             other => other.clone(),
         };
+
         self.note_sent(method, path, &body);
         let (delay, error) = self.connection.answer();
         let late_ms = self.outbox.as_ref().map_or(0.0, |outbox| outbox.late_ms);
@@ -4280,10 +4286,12 @@ impl Simulator {
         };
 
         above.reverse();
+
         let pressed = Pressed {
             node,
             above: &above,
         };
+
         let place = self.route().unwrap_or_default();
 
         if let Some(errand) = errand(place, &pressed) {

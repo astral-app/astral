@@ -31,6 +31,7 @@ unsafe extern "C" fn clock_gettime(_clock: u32, moment: *mut Moment) -> i32 {
         seconds: 0,
         micros: 0,
     };
+
     unsafe { gettimeofday(&raw mut day, core::ptr::null_mut()) };
     let micros = day.seconds as u64 * MICROS_PER_SECOND
         + day.micros as u64

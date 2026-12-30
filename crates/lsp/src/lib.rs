@@ -401,6 +401,7 @@ fn shorter_code(uri: &str, text: &str, start: usize, end: usize) -> Vec<Value> {
                 start: piece.start,
                 end: piece.end,
             };
+
             let title = piece
                 .text
                 .lines()

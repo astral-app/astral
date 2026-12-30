@@ -55,6 +55,7 @@ fn is_reachable(pressed: &Pressed<'_>, touch: Touch) -> bool {
 fn collect<'a>(node: &'a Value, above: &mut Vec<&'a Value>, found: &mut Vec<Control>) {
     let mut nearest_first = above.clone();
     nearest_first.reverse();
+
     let pressed = Pressed {
         node,
         above: &nearest_first,

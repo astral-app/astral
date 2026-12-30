@@ -11,8 +11,10 @@ use serde_json::{Value, json};
 pub const PLUGIN: &str = "studio.judged";
 const NOW_MS: f64 = 1_790_000_000_000.0;
 const STEP_MS: u64 = 50;
+
 const PERMISSIONS: &str = r#"["discord.api", "events.gateway", "events.messages", "net.discord", "network", "storage", "ui.dialogs", "ui.haptics", "ui.insert", "ui.message_actions", "ui.patch", "ui.toasts", "events.lifecycle"]
 network_hosts = ["example.com"]"#;
+
 const CHAT: &[u8] = include_bytes!("../../../apps/web/public/screens/flow.bin");
 
 pub fn phone_with(

@@ -224,11 +224,13 @@ impl Search {
         }
 
         let around: Vec<_> = comparison.with.iter().cloned().collect();
+
         let kept = if around.is_empty() {
             self.usual.take()
         } else {
             None
         };
+
         let usual = kept.unwrap_or_else(|| self.live(simulator, &around));
         let changed = (
             self.settings[comparison.setting].key.clone(),

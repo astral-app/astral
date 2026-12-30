@@ -244,6 +244,7 @@ pub fn answered(question: &Question, answer: Option<Map<String, Value>>) -> Opti
         Question::File { request } => ("pickFile", request, true),
         Question::Camera { request } | Question::Recorder { request } => ("capture", request, true),
     };
+
     let mut told = answer.unwrap_or_else(|| {
         has_error
             .then(|| ("error".to_owned(), json!("cancelled")))

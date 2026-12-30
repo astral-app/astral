@@ -66,6 +66,7 @@ impl<'m> Runner<'m> {
     pub fn new(module: &'m Module, inputs: &[f32]) -> Result<Runner<'m>, String> {
         let four = |at: usize| Value::floats(&inputs[at * 4..at * 4 + 4]);
         let colors = (1..=COLORS).map(four).collect();
+
         let mut runner = Runner {
             module,
             constants: vec![None; module.global_expressions.len()],
@@ -165,6 +166,7 @@ impl<'m> Runner<'m> {
     ) -> Result<Value, String> {
         let module = self.module;
         let function = &module.functions[function];
+
         let mut held = Held {
             arguments,
             locals: Vec::with_capacity(function.local_variables.len()),
@@ -176,6 +178,7 @@ impl<'m> Runner<'m> {
                 Some(init) => self.evaluated(function, &mut held, init)?,
                 None => self.zero_of(local.ty)?,
             };
+
             held.locals.push(value);
         }
 
@@ -270,11 +273,13 @@ impl<'m> Runner<'m> {
             }
             Statement::Switch { selector, cases } => {
                 let chosen = self.evaluated(function, held, *selector)?.one()?;
+
                 let is_chosen = |value: &SwitchValue| match (value, chosen) {
                     (SwitchValue::I32(value), Number::Int(chosen)) => *value == chosen,
                     (SwitchValue::U32(value), Number::Whole(chosen)) => *value == chosen,
                     _ => false,
                 };
+
                 let start = cases
                     .iter()
                     .position(|case| is_chosen(&case.value))
@@ -381,6 +386,7 @@ impl<'m> Runner<'m> {
     ) -> Result<Value, String> {
         let mut path = Vec::new();
         let root = self.place(function, held, pointer, &mut path)?;
+
         let whole = match root {
             Root::Local(local) => &held.locals[local.index()],
             Root::Global(global) if self.module.global_variables[global].binding.is_some() => {
@@ -388,7 +394,9 @@ impl<'m> Runner<'m> {
             }
             Root::Global(_) => return Err(unsupported("a variable outside a function")),
         };
+
         let mut path = path.into_iter();
+
         let Some(first) = path.next() else {
             return Ok(whole.clone());
         };

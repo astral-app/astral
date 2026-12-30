@@ -90,9 +90,11 @@ fn only_a_tap_without_any_sign_is_dead_and_only_a_repeated_request_is_double() {
     let trial = Trial::DeadTaps {
         patience_ms: 1000.0,
     };
+
     let Tried::DeadTaps(taps) = tried("dead-taps", FOUR_BUTTONS, &trial) else {
         panic!("another trial");
     };
+
     let mut found: Vec<_> = taps
         .found
         .iter()
@@ -176,6 +178,7 @@ fn a_day_counts_every_buzz_and_is_the_same_for_the_same_seed() {
 
         day
     };
+
     let (first, second) = (live("day-one"), live("day-two"));
 
     assert!(first.messages > 100);

@@ -13,6 +13,7 @@ const AWAY: &str = "app.background";
 const BACK: &str = "app.foreground";
 const HOME: &str = "home";
 const WAITING_MS: f64 = 500.0;
+
 const INTERRUPTIONS: [Interruption; 5] = [
     Interruption::Swiped,
     Interruption::Away,

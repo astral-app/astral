@@ -11,6 +11,7 @@ use crate::simulator::Simulator;
 
 /// How long a person waits for a sign before their thoughts wander, by a much used rule of thumb.
 pub const PATIENCE_MS: f64 = 1000.0;
+
 const ANSWER_AFTER_PATIENCE_MS: f64 = 1300.0;
 const MOST_BUTTONS: usize = 80;
 

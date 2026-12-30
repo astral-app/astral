@@ -548,6 +548,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
                 image: arguments.text(7).to_owned(),
                 ..Notice::default()
             };
+
             let delay = u64::try_from(scaled(arguments.number(3))).unwrap_or_default();
             flag(&super::notices::post(
                 std::time::Duration::from_millis(delay),

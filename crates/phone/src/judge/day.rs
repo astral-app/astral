@@ -28,6 +28,7 @@ const CALLS: [(&str, Way); 12] = [
     ("audio.speak", Way::Spoken),
     ("ui.announce", Way::Spoken),
 ];
+
 const NOTICES: [&str; 2] = ["ui.notify", "ui.alert"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

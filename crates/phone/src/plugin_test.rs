@@ -130,6 +130,7 @@ fn lua_value(value: &Value) -> String {
                     } else {
                         format!("[{}]", lua_string(key))
                     };
+
                     format!("{key} = {}", lua_value(value))
                 })
                 .collect();
