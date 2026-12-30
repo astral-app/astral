@@ -19,8 +19,8 @@ use astral_core::plugins::bundles::{installed, recover};
 use astral_core::plugins::signers;
 
 use astral_core::plugins::marketplace::{
-    KIND_BUNDLE, KIND_SOUND_PACK, astral_marketplace_configure, astral_marketplace_install,
-    valid_package_identifier, when_installed,
+    KIND_BUNDLE, KIND_SHADER, KIND_SOUND_PACK, astral_marketplace_configure,
+    astral_marketplace_install, valid_package_identifier, when_installed,
 };
 
 use astral_core::settings::pages::{action, model};
@@ -691,5 +691,26 @@ fn a_pack_from_another_signer_replaces_an_installed_one_only_after_a_yes() {
     assert_eq!(phone.failure(folder, KIND_SOUND_PACK, true), None);
     assert_eq!(std::fs::read_to_string(&sound).expect("sound"), "a gong");
     assert_ne!(signers::signer(&addon).as_deref(), Some("another key"));
+    let _ = std::fs::remove_dir_all(&phone.root);
+}
+
+#[test]
+fn a_shader_installs_on_its_own() {
+    let phone = Phone::new("lone-shader");
+    let folder = "shaders/campfire";
+    publish(
+        &phone.served(folder),
+        &[("manifest.toml", MANIFEST), ("shader.wgsl", SHADER)],
+    );
+
+    assert!(phone.install(folder, KIND_SHADER));
+
+    assert!(phone.state().join(folder).join("shader.wgsl").is_file());
+    let shaders = phone.app.packs(PackKind::Shaders);
+    assert!(
+        shaders
+            .as_array()
+            .is_some_and(|shaders| shaders.iter().any(|shader| shader["id"] == "campfire"))
+    );
     let _ = std::fs::remove_dir_all(&phone.root);
 }

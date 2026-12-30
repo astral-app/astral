@@ -1786,7 +1786,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
         .to_owned();
     let fresh = package.get("fresh").and_then(Value::as_bool) == Some(true);
 
-    if !valid_package_identifier(&identifier) || !(KIND_PLUGIN..=KIND_BUNDLE).contains(&kind) {
+    if !valid_package_identifier(&identifier) || !(KIND_PLUGIN..=KIND_SHADER).contains(&kind) {
         return;
     }
 
