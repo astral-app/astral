@@ -1,10 +1,10 @@
 id = "astral.badges"
 name = "astral Badges"
 description = "Shows the astral Sponsor, Contributor and Addon Developer badges on the profiles of people who earned them."
-version = "1.0.5"
+version = "1.1.0"
 icon = "res://ic_mana_badge"
 main = "main.lua"
-permissions = ["network", "net.discord", "ui.images"]
+permissions = ["network", "net.discord", "storage", "ui.images"]
 network_hosts = ["api.astral.llc"]
 
 [[authors]]
