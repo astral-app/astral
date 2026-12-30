@@ -2333,11 +2333,11 @@ permissions = ["discord.members", "ui.toasts"]
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.0.10"
+version = "0.1.0"
 min_api_version = "0.20.0"
-description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages."
+description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, direct messages, profiles and messages."
 icon = "LaptopPhoneIcon"
-permissions = ["events.gateway", "ui.insert"]
+permissions = ["discord.guilds", "events.gateway", "ui.insert"]
 base = "plugins/astral.platform-indicators/"
 added = 1796179025
 updated = 1798377438
@@ -2345,6 +2345,10 @@ updated = 1798377438
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
 
 [[plugins.previous]]
 version = "0.0.7"

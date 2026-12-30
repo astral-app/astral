@@ -291,6 +291,7 @@ struct Target {
     user: u64,
     built: u64,
     seen: u64,
+    left_behind: bool,
 }
 
 #[derive(Clone)]
