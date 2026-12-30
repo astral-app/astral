@@ -82,7 +82,7 @@ fn collected_since(before: &[usize]) -> Vec<usize> {
         .into_iter()
         .zip(before)
         .enumerate()
-        .filter(|(_, (now, before))| now != before)
+        .filter(|(_, (now, before))| *now != **before)
         .map(|(index, _)| index)
         .collect()
 }
