@@ -1,7 +1,7 @@
 //! Lives through a day of the simulated Discord and keeps every time the addon asks for attention.
 
 use astral_core::lua::host::activity;
-use astral_world::Pace;
+use astral_world::{Dice, Pace};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -10,6 +10,11 @@ use crate::simulator::Simulator;
 
 const HOUR_MS: f64 = 3_600_000.0;
 const HOURS: usize = 24;
+const PARTS_OF_AN_HOUR: usize = 6;
+const PARTS: usize = HOURS * PARTS_OF_AN_HOUR;
+const PART_MS: f64 = HOUR_MS / PARTS_OF_AN_HOUR as f64;
+const CALLS_PER_MILLE: u64 = 80;
+const ANSWER: &str = "sounds good, talk later";
 const SHORTEST_STEP_MS: f64 = 1_000.0;
 const LONGEST_STEP_MS: f64 = 30_000.0;
 
@@ -56,7 +61,6 @@ pub struct Interruption {
 #[derive(Clone, Debug, Serialize)]
 pub struct Day {
     pub done: bool,
-    pub hours: usize,
     /// How many messages others wrote.
     pub messages: usize,
     pub interruptions: Vec<Interruption>,
@@ -65,17 +69,27 @@ pub struct Day {
 pub struct Life {
     stage: Stage,
     seed: u64,
-    hours: usize,
+    dice: Dice,
+    parts: usize,
     messages: usize,
     interruptions: Vec<Interruption>,
+}
+
+/// Someone who wrote a message, and where.
+#[derive(Clone, Debug)]
+pub struct Writer {
+    pub user: String,
+    pub name: String,
+    pub channel: String,
+    pub is_direct: bool,
 }
 
 /// How lively others are at an hour of the day, or nobody at night.
 fn pace_at(hour: usize) -> Option<Pace> {
     match hour {
         0..=6 => None,
-        12..=13 | 17 => Some(Pace::Normal),
-        18..=21 => Some(Pace::Busy),
+        12 | 17..=19 | 21 => Some(Pace::Normal),
+        20 => Some(Pace::Busy),
         _ => Some(Pace::Calm),
     }
 }
@@ -117,28 +131,55 @@ impl Life {
         stage.pass(simulator, until_midnight);
         activity::clear();
         simulator.set_dark(true);
-        simulator.take_authors();
+        simulator.take_writers();
 
         Ok(Self {
             stage,
             seed,
-            hours: 0,
+            dice: Dice::new(seed),
+            parts: 0,
             messages: 0,
             interruptions: Vec::new(),
         })
     }
 
-    /// Lives through the next hour.
+    /// Some of those who write also call for the owner of the phone, who answers private messages.
+    fn go_on(&mut self, simulator: &mut Simulator, writers: &[Writer]) {
+        for writer in writers {
+            if writer.is_direct {
+                simulator.discord_request(
+                    "POST",
+                    &format!("/channels/{}/messages", writer.channel),
+                    &json!({ "content": ANSWER }),
+                );
+            } else if self.dice.chance(CALLS_PER_MILLE) {
+                let call = json!({
+                    "kind": "message",
+                    "user": writer.user,
+                    "channel": writer.channel,
+                    "content": format!("<@{}> what do you think?", simulator.owner()),
+                });
+
+                let _ = simulator.act_as(&call);
+            }
+        }
+    }
+
+    /// Lives through the next ten minutes.
     pub fn step(&mut self, simulator: &mut Simulator) {
-        if self.hours >= HOURS {
+        if self.parts >= PARTS {
             return;
         }
 
-        let seed = self.seed.wrapping_add(self.hours as u64);
-        simulator.gather(pace_at(self.hours).map(|pace| (seed, pace, false)));
-        self.hours += 1;
-        let end = self.hours as f64 * HOUR_MS;
-        let mut now = end - HOUR_MS;
+        if self.parts.is_multiple_of(PARTS_OF_AN_HOUR) {
+            let hour = self.parts / PARTS_OF_AN_HOUR;
+            let seed = self.seed.wrapping_add(hour as u64);
+            simulator.gather(pace_at(hour).map(|pace| (seed, pace, false)));
+        }
+
+        let mut now = self.parts as f64 * PART_MS;
+        self.parts += 1;
+        let end = self.parts as f64 * PART_MS;
         let mut wait = SHORTEST_STEP_MS;
 
         while now < end {
@@ -148,9 +189,9 @@ impl Life {
             wait = next
                 .unwrap_or(LONGEST_STEP_MS)
                 .clamp(SHORTEST_STEP_MS, LONGEST_STEP_MS);
-            let authors = simulator.take_authors();
-            self.messages += authors.len();
-            let person = authors.last().cloned();
+            let writers = simulator.take_writers();
+            self.messages += writers.len();
+            let person = writers.last().map(|writer| writer.name.clone());
 
             self.interruptions
                 .extend(
@@ -163,9 +204,10 @@ impl Life {
                             person: person.clone(),
                         }),
                 );
+            self.go_on(simulator, &writers);
         }
 
-        if self.hours == HOURS {
+        if self.parts == PARTS {
             simulator.gather(None);
             simulator.set_dark(false);
         }
@@ -173,20 +215,25 @@ impl Life {
 
     pub fn report(&self) -> Day {
         Day {
-            done: self.hours >= HOURS,
-            hours: self.hours,
+            done: self.parts >= PARTS,
             messages: self.messages,
             interruptions: self.interruptions.clone(),
         }
     }
 }
 
-/// The name of whoever wrote or did what a gateway event tells of.
-pub fn author_of(event: &Value) -> Option<String> {
-    let author = &event["d"]["author"];
+/// Whoever wrote the message a gateway event tells of.
+pub fn writer_of(event: &Value) -> Option<Writer> {
+    let message = &event["d"];
+    let author = &message["author"];
 
-    author["global_name"]
-        .as_str()
-        .or_else(|| author["username"].as_str())
-        .map(str::to_owned)
+    Some(Writer {
+        user: author["id"].as_str()?.to_owned(),
+        name: author["global_name"]
+            .as_str()
+            .or_else(|| author["username"].as_str())?
+            .to_owned(),
+        channel: message["channel_id"].as_str()?.to_owned(),
+        is_direct: message["guild_id"].is_null(),
+    })
 }

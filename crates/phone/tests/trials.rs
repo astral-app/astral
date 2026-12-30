@@ -95,6 +95,7 @@ fn only_a_tap_without_any_sign_is_dead_and_only_a_repeated_request_is_double() {
         panic!("another trial");
     };
 
+    assert!(taps.buttons >= 4, "{taps:?}");
     let mut found: Vec<_> = taps
         .found
         .iter()
@@ -246,7 +247,7 @@ fn drafts_of(name: &str, source: &str) -> Draft {
         panic!("another trial");
     };
 
-    assert_eq!(drafts.fields, 1);
+    assert_eq!(drafts.fields, 1, "{drafts:?}");
     drafts.found[0].clone()
 }
 

@@ -5,7 +5,7 @@ use astral_core::wire::{loops, provenance};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::simulator::is_from_discord;
+use crate::simulator::is_discords;
 
 const ANIMATE: &str = "ui.animate";
 const FEWEST_STEPS: usize = 3;
@@ -66,7 +66,12 @@ pub struct Movements {
     pub found: Vec<Movement>,
 }
 
+/// Where an element is: the element of Discord's above it, and the way down from there. An addon's own elements are
+/// made anew with every refresh, so their numbers do not last.
+type Place = (i64, Vec<usize>);
+
 struct Track {
+    node: i64,
     maker: Maker,
     ways: Vec<Way>,
     steps: usize,
@@ -76,8 +81,9 @@ struct Track {
 }
 
 impl Track {
-    fn new(maker: Maker, now_ms: f64) -> Self {
+    fn new(node: i64, maker: Maker, now_ms: f64) -> Self {
         Self {
+            node,
             maker,
             ways: Vec::new(),
             steps: 0,
@@ -122,8 +128,8 @@ impl Track {
 }
 
 impl Movement {
-    fn join(&mut self, node: i64, track: &Track) {
-        self.nodes.push(node);
+    fn join(&mut self, track: &Track) {
+        self.nodes.push(track.node);
         self.steps = self.steps.max(track.steps);
         self.lasted_ms = self.lasted_ms.max(track.longest_ms as u64);
     }
@@ -177,8 +183,8 @@ fn moved_ways(before: &Placing, after: &Placing) -> Vec<Way> {
 
 /// Follows where everything on the screen is, for as long as nobody touches the phone.
 pub struct Watch {
-    seen: HashMap<i64, Placing>,
-    tracks: BTreeMap<i64, Track>,
+    seen: HashMap<Place, (Maker, Placing)>,
+    tracks: BTreeMap<Place, Track>,
     calls_after: u64,
 }
 
@@ -191,56 +197,77 @@ impl Watch {
         }
     }
 
-    fn note(&mut self, node: i64, maker: Maker, now_ms: f64, ways: &[Way]) {
-        self.tracks
-            .entry(node)
-            .or_insert_with(|| Track::new(maker, now_ms))
-            .step(now_ms, ways);
+    fn note(&mut self, place: Place, node: i64, maker: Maker, now_ms: f64, ways: &[Way]) {
+        let track = self
+            .tracks
+            .entry(place)
+            .or_insert_with(|| Track::new(node, maker, now_ms));
+
+        track.node = node;
+        track.step(now_ms, ways);
     }
 
     fn compare(
         &mut self,
         node: &Value,
+        around: &Place,
         now_ms: f64,
         drawn_by_discord: &impl Fn(i64) -> Placing,
-        shown: &mut HashMap<i64, Placing>,
+        shown: &mut HashMap<Place, (Maker, Placing)>,
     ) {
+        let discords = node["id"].as_i64().filter(|id| is_discords(*id));
+        let place = discords.map_or_else(|| around.clone(), |id| (id, Vec::new()));
+
         if let Some(id) = node["id"].as_i64()
             && let Some(maker) = maker_of(id)
         {
             let mut placing = placing_of(node);
 
-            if is_from_discord(node) {
+            if discords.is_some() {
                 let own = drawn_by_discord(id);
                 placing.retain(|property, value| own.get(property) != Some(value));
             }
 
             let ways = self
                 .seen
-                .get(&id)
-                .map(|before| moved_ways(before, &placing))
+                .get(&place)
+                .filter(|(made_before, _)| *made_before == maker)
+                .map(|(_, before)| moved_ways(before, &placing))
                 .unwrap_or_default();
 
             if !ways.is_empty() {
-                self.note(id, maker, now_ms, &ways);
+                self.note(place.clone(), id, maker.clone(), now_ms, &ways);
             }
 
-            shown.insert(id, placing);
+            shown.insert(place.clone(), (maker, placing));
         }
 
-        for child in node["children"].as_array().into_iter().flatten() {
-            self.compare(child, now_ms, drawn_by_discord, shown);
+        for (at, child) in node["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let mut below = place.clone();
+            below.1.push(at);
+            self.compare(child, &below, now_ms, drawn_by_discord, shown);
         }
     }
 
     pub fn look(&mut self, tree: &Value, now_ms: f64, drawn_by_discord: impl Fn(i64) -> Placing) {
         let mut shown = HashMap::new();
-        self.compare(tree, now_ms, &drawn_by_discord, &mut shown);
+        self.compare(
+            tree,
+            &Place::default(),
+            now_ms,
+            &drawn_by_discord,
+            &mut shown,
+        );
         self.seen = shown;
     }
 
     /// Phoenix moves these on a thread of its own, so the simulated screen does not show them.
-    fn sprung(&self) -> Vec<(i64, Track)> {
+    fn sprung(&self) -> Vec<Track> {
         let mut tracks: BTreeMap<(String, i64, String), Track> = BTreeMap::new();
         let report = activity::handle(&json!({}));
 
@@ -267,14 +294,11 @@ impl Watch {
 
             tracks
                 .entry((addon.to_owned(), node, line.clone()))
-                .or_insert_with(|| Track::new(maker, at))
+                .or_insert_with(|| Track::new(node, maker, at))
                 .step(at, &ways);
         }
 
-        tracks
-            .into_iter()
-            .map(|((_, node, _), track)| (node, track))
-            .collect()
+        tracks.into_values().collect()
     }
 
     pub fn finish(self) -> Movements {
@@ -282,14 +306,14 @@ impl Watch {
         let sprung = self.sprung();
         let mut found: Vec<Movement> = Vec::new();
 
-        for (node, track) in self.tracks.into_iter().chain(sprung) {
+        for track in self.tracks.into_values().chain(sprung) {
             if !track.keeps_moving(reduced) {
                 continue;
             }
 
             match found.iter_mut().find(|known| track.is_told_by(known)) {
-                Some(known) => known.join(node, &track),
-                None => found.push(told(node, track)),
+                Some(known) => known.join(&track),
+                None => found.push(told(track)),
             }
         }
 
@@ -320,9 +344,9 @@ fn sprung_ways(targets: &Value) -> Vec<Way> {
         .collect()
 }
 
-fn told(node: i64, track: Track) -> Movement {
+fn told(track: Track) -> Movement {
     Movement {
-        nodes: vec![node],
+        nodes: vec![track.node],
         addon: track.maker.addon,
         call: track.maker.call,
         offset: track.maker.offset,

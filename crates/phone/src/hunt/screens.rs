@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::Deed;
 use crate::controls::first_text;
 use crate::routes::{self, Act, Pressed, SCREENS, Touch};
-use crate::simulator::{Simulator, is_from_discord, locate, name_of};
+use crate::simulator::{Simulator, is_discords, is_from_discord, locate, name_of};
 
 const MOST_ON_A_SCREEN: usize = 60;
 const MOST_ALIKE: usize = 4;
@@ -137,7 +137,7 @@ pub fn unpressed(simulator: &mut Simulator, known: &mut BTreeSet<String>) -> Vec
     shown
         .iter()
         .enumerate()
-        .take(MOST_ON_A_SCREEN)
+        .filter(|(at, control)| *at < MOST_ON_A_SCREEN || !is_discords(i64::from(control.node)))
         .filter_map(|(at, control)| {
             let after = shown[..at]
                 .iter()
