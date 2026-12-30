@@ -1,5 +1,5 @@
 name: Digest the dependencies
-description: Hashes the toolchain and the external packages in Cargo.lock, so a version bump of astral's own crates keeps every build cache.
+description: Hashes the toolchain, the external packages in Cargo.lock and the mbx version, so a version bump of astral's own crates keeps every build cache.
 
 outputs:
   digest:
@@ -17,7 +17,12 @@ runs:
       run: |-
         set -euo pipefail
         toolchain=$(sha256sum rust-toolchain.toml | cut -c1-12)
-        packages=$(awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /' Cargo.lock | sha256sum | cut -c1-20)
+        packages=$(
+          {
+            grep '^ARG MBX_VERSION=' .github/ci-image/Dockerfile
+            awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /' Cargo.lock
+          } | sha256sum | cut -c1-20
+        )
         {
           echo "toolchain=$toolchain"
           echo "digest=$toolchain-$packages"
