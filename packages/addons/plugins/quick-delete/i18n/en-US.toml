@@ -1,0 +1,4 @@
+MESSAGES = "Messages"
+MESSAGES_SUBTITLE = "Deletes messages without confirmation."
+EMBEDS = "Embeds"
+EMBEDS_SUBTITLE = "Deletes embeds without confirmation."

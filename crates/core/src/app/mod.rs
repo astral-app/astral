@@ -36,6 +36,7 @@ pub mod ipa_recipe;
 pub mod launch;
 pub mod links;
 pub mod living;
+pub mod name_fonts;
 pub mod network;
 pub mod node_pick;
 pub mod notices;

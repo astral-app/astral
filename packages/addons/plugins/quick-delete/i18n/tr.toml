@@ -1,0 +1,4 @@
+MESSAGES = "Mesajlar"
+MESSAGES_SUBTITLE = "Mesajları onay istemeden siler."
+EMBEDS = "Yerleştirmeler"
+EMBEDS_SUBTITLE = "Yerleştirmeleri onay istemeden siler."

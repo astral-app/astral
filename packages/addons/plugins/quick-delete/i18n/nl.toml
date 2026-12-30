@@ -1,0 +1,4 @@
+MESSAGES = "Berichten"
+MESSAGES_SUBTITLE = "Verwijdert berichten zonder bevestiging."
+EMBEDS = "Insluitingen"
+EMBEDS_SUBTITLE = "Verwijdert insluitingen zonder bevestiging."

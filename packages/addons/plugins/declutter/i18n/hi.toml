@@ -52,3 +52,6 @@ PROFILE_TABS = "विशलिस्ट और एक्टिविटी ट�
 PROFILE_TABS_SUBTITLE = "प्रोफ़ाइल पर विशलिस्ट, बोर्ड और एक्टिविटी टैब छिपाता है।"
 SERVER_THEMES = "सर्वर थीम"
 SERVER_THEMES_SUBTITLE = "हर सर्वर में आपकी अपनी थीम का इस्तेमाल करता है।"
+SECTION_COMPOSER = "चैट इनपुट"
+PLACEHOLDER = "प्लेसहोल्डर"
+PLACEHOLDER_SUBTITLE = "खाली चैट इनपुट में दिखने वाला टेक्स्ट। Discord का अपना टेक्स्ट रखने के लिए खाली छोड़ें।"

@@ -1,5 +1,7 @@
 local strings = {}
-local patches, gateway, intercepts = {}, nil, {}
+local patches, gateway, intercepts, listeners = {}, nil, {}, {}
+local subscriptions, followed = 0, nil
+local placeholder
 package.loaded["lib.server-themes"] = true
 local values = {}
 astral = {
@@ -15,20 +17,34 @@ astral = {
 			return values[key]
 		end,
 		section = fn()
-			return { switch = fn() end }
+			return { switch = fn() end, text = fn() end }
+		end,
+		on_change = fn(key, func)
+			listeners[key] = func
 		end,
 	},
+	Target = { ComposerPlaceholder = "composer.placeholder" },
 	ui = {
+		relabel = fn(target, func)
+			assert(target == "composer.placeholder")
+			placeholder = func
+		end,
 		patch = fn(selector, func)
 			if selector.string then
 				strings[selector.string] = selector.label or selector.text_suffix
 			end
-			patches[selector.id or ($"label:{selector.label}")] = func
+			local name = selector.id or selector.source or $"label:{selector.label}"
+			patches[name .. (selector.path or "")] = func
 		end,
 	},
 	events = {
-		on = fn(_, func)
-			gateway = func
+		on = fn(_, func, types)
+			gateway, followed = func, types
+			subscriptions += 1
+			return subscriptions
+		end,
+		off = fn()
+			gateway = nil
 		end,
 	},
 	net = {
@@ -39,6 +55,7 @@ astral = {
 	json = {
 		decode = |text| -> load($"return {text}")(),
 		encode = |value| -> value,
+		array = |value| -> value or {},
 	},
 }
 dofile(arg[1])
@@ -55,20 +72,128 @@ assert(patches["happening-now"] == nil)
 assert(follows("label:Quests", "quests", false))
 assert(strings.QUESTS == "Quests" and strings.PREMIUM == "Nitro", "names the Discord string behind each label")
 assert(strings.USER_PROFILE_ACCOUNT_POPOUT_ORBS_MENU_ITEM_LABEL == " Orbs")
-assert(gateway({ type = astral.DispatchType.MessageCreate, data = { author = { id = "1", avatar_decoration_data = {} } } }) == nil)
-values.avatarDecorations = true
-values.serverTags = true
+assert(follows("profile-scroll^^", "voiceCall", false), "hides the Call button on profiles too")
+assert(follows("https://cdn.discordapp.com/clan-badges/^", "serverTags", false), "hides server tags at once")
+
+local fn change(key, value)
+	values[key] = value
+	listeners[key]()
+end
+-- astral encodes a number JSON cannot hold as null.
+local fn is_null(value)
+	return value != value
+end
+
+assert(gateway == nil, "follows no events while every decoration is shown")
+change("avatarDecorations", true)
+change("serverTags", true)
+assert(subscriptions == 1, "follows events once")
+
+local fn person()
+	return { username = "a", avatar_decoration_data = {}, primary_guild = {}, collectibles = {} }
+end
+local fn check(user, message)
+	assert(is_null(user.avatar_decoration_data) and is_null(user.primary_guild), message)
+	assert(type(user.collectibles) == "table", "keeps what is not switched off")
+end
+
 local stripped = gateway({
 	type = astral.DispatchType.MessageCreate,
-	data = { author = { id = "1", avatar_decoration_data = {}, primary_guild = {} } },
+	data = { author = person(), mentions = { person() }, referenced_message = { author = person() } },
 })
-assert(stripped and stripped.author.avatar_decoration_data == nil and stripped.author.primary_guild == nil)
-local response = intercepts[1].response({}, { status = 200, body = "{{author = {avatar_decoration_data = {}}}}" })
-assert(response and response.body[1].author.avatar_decoration_data == nil)
-values.profileFrames = true
-local profile = intercepts[2].response({}, {
+check(stripped.author, "clears the author")
+check(stripped.mentions[1], "clears mentions")
+check(stripped.referenced_message.author, "clears the author of the message replied to")
+
+local ready = gateway({
+	type = astral.DispatchType.Ready,
+	data = { user = person(), users = { person() }, merged_members = { { { joined_at = "x", avatar_decoration_data = {} } } } },
+})
+check(ready.user, "clears your own decorations")
+check(ready.users[1], "clears the people Discord starts with")
+assert(is_null(ready.merged_members[1][1].avatar_decoration_data), "clears server decorations")
+
+local supplemental = gateway({
+	type = astral.DispatchType.ReadySupplemental,
+	data = { lazy_private_channels = { { recipients = { person() } } } },
+})
+check(supplemental.lazy_private_channels[1].recipients[1], "clears the people in direct messages")
+
+local list = gateway({
+	type = "GUILD_MEMBER_LIST_UPDATE",
+	data = { ops = { { items = { { group = {} }, { member = { user = person() } } } } } },
+})
+check(list.ops[1].items[2].member.user, "clears the member list")
+check(gateway({ type = astral.DispatchType.UserUpdate, data = person() }), "clears a changed user")
+
+local guild = { joined_at = "x", clan = {}, members = {} }
+assert(gateway({ type = astral.DispatchType.GuildCreate, data = guild }) == nil and guild.clan, "leaves the server itself alone")
+assert(gateway({ type = astral.DispatchType.MessageCreate, data = { author = { username = "a" } } }) == nil, "changes nothing without decorations")
+assert(table.contains(followed, "INITIAL_GUILD") and table.contains(followed, astral.DispatchType.Ready), "follows the first events")
+
+local fn intercept(route)
+	for intercepts as definition do
+		if route:match(definition.path) then
+			return definition.response
+		end
+	end
+	error($"nothing answers {route}")
+end
+local MESSAGES <const> = "{{author = {username = 'a', avatar_decoration_data = {}}}}"
+for _, route in ipairs({ "channels/1/messages", "users/@me/mentions" }) do
+	local response = intercept($"/api/v9/{route}")({}, { status = 200, body = MESSAGES })
+	assert(is_null(response.body[1].author.avatar_decoration_data), route)
+end
+local pins = intercept("/api/v9/channels/1/messages/pins")({}, {
 	status = 200,
-	body = "{user = {collectibles = {}}, user_profile = {collectibles = {{type = 1}}}}",
+	body = "{items = {{message = {author = {avatar_decoration_data = {}}}}}, has_more = false}",
 })
-assert(profile and profile.body.user_profile.collectibles == nil and profile.body.user.collectibles != nil)
+assert(is_null(pins.body.items[1].message.author.avatar_decoration_data), "clears pinned messages")
+local search = intercept("/api/v9/guilds/1/messages/search")({}, {
+	status = 200,
+	body = "{total_results = 1, messages = {{{author = {avatar_decoration_data = {}}}}}}",
+})
+assert(is_null(search.body.messages[1][1].author.avatar_decoration_data), "clears search results")
+assert(intercept("/api/v9/channels/1/messages")({}, { status = 403, body = MESSAGES }) == nil, "leaves an error alone")
+
+change("profileFrames", true)
+change("badges", true)
+local profile = intercept("/api/v9/users/1/profile")({}, {
+	status = 200,
+	body = "{badges = {{id = 'x'}}, user = {username = 'a', collectibles = {}}, user_profile = {collectibles = {{type = 1}}}}",
+})
+assert(is_null(profile.body.user_profile.collectibles) and type(profile.body.user.collectibles) == "table", "tells frames from nameplates")
+assert(type(profile.body.badges) == "table" and #profile.body.badges == 0, "clears badges, which sit beside the user")
+
+for _, key in ipairs({ "avatarDecorations", "serverTags", "badges" }) do
+	change(key, false)
+end
+assert(gateway == nil, "stops following events once every decoration is shown again")
+assert(placeholder() == nil, "keeps Discord's placeholder by default")
+values.placeholder = "  Say something  "
+assert(placeholder() == "Say something", "shows your own placeholder")
+values.placeholder = "   "
+assert(placeholder() == nil, "keeps Discord's placeholder when yours is blank")
+
+-- Discord's first event on a busy account, with every decoration hidden. astral allows 200,000
+-- instructions for one callback.
+for _, key in ipairs({ "avatarDecorations", "nameplates", "profileEffects", "badges", "serverTags", "displayNameStyles" }) do
+	change(key, true)
+end
+local crowd = {}
+for index = 1, 10000 do
+	crowd[index] = person()
+end
+local COUNTED <const> = 1000
+local instructions = 0
+local counts <const> = debug.sethook ~= nil
+if counts then
+	debug.sethook(fn() instructions += COUNTED end, "", COUNTED)
+end
+gateway({ type = astral.DispatchType.Ready, data = { users = crowd } })
+if counts then
+	debug.sethook()
+	assert(instructions > 0 and instructions < 160000, $"a busy account takes {instructions} instructions")
+end
+assert(is_null(crowd[1].primary_guild) and type(crowd[10000].primary_guild) == "table", "leaves the rest as it is")
 print("declutter ok")

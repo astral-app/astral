@@ -1,0 +1,4 @@
+MESSAGES = "Žinutės"
+MESSAGES_SUBTITLE = "Ištrina žinutes be patvirtinimo."
+EMBEDS = "Įterpiniai"
+EMBEDS_SUBTITLE = "Ištrina įterpinius be patvirtinimo."

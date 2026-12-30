@@ -44,7 +44,16 @@ pub(super) fn insert_at_paths(
 
         base.resolved = resolved;
 
-        if state.targets.contains_key(&resolved) || !state.has_room_for(resolved) {
+        if let Some(target) = state.targets.get_mut(&resolved) {
+            if !target.left_behind || target.identifier == base.identifier {
+                target.left_behind = false;
+                continue;
+            }
+
+            state.abandon(resolved);
+        }
+
+        if !state.has_room_for(resolved) {
             continue;
         }
 
@@ -110,12 +119,10 @@ pub(super) fn resolve_paths(
         .collect();
 
     for base in &mut bases {
-        if base.resolved != 0 && state.targets.contains_key(&base.resolved) {
-            continue;
-        }
-
-        if !base.may_resolve(&relisted) {
-            continue;
+        match state.targets.get(&base.resolved) {
+            Some(target) if !target.left_behind => continue,
+            None if !base.may_resolve(&relisted) => continue,
+            _ => {}
         }
 
         base.searched.clear();

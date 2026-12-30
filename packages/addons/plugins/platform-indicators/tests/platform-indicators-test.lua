@@ -1,6 +1,12 @@
 local decorator, gateway, relabel
 local inserts = {}
 local values, redraws = {}, {}
+local redrawn_channel
+local channels = {
+	["00000000000000000000:101"] = { id = "101", type = 1, recipient_ids = { "1" } },
+	["00000000000000000000:103"] = { id = "103", type = 3, recipient_ids = { "1", "2" } },
+	["00000000000000000000:104"] = { id = "104", type = 1, recipients = { { id = "2" } } },
+}
 astral = {
 	cache = {
 		lru = fn()
@@ -15,6 +21,12 @@ astral = {
 					entries[key] = nil
 				end,
 			}
+		end,
+	},
+	discord = {
+		stored = fn(store, key)
+			assert(store == "channels")
+			return channels[key]
 		end,
 	},
 	i18n = {
@@ -57,12 +69,13 @@ astral = {
 			inserts[#inserts + 1] = { selector = selector, build = func }
 		end,
 		refresh = fn(target)
-			redraws[#redraws + 1] = target?.user or "everything"
+			redrawn_channel = target?.channel
+			redraws[#redraws + 1] = target?.user or target?.channel or "everything"
 		end,
 	},
 	Event = { Gateway = "gateway" },
-	Shape = { Text = "text" },
 	Target = { MessageAuthor = "message.author", ProfileName = "profile.name" },
+	PatchNodeType = { Text = "text" },
 	InsertNodeType = { Image = "image", View = "view" },
 	Align = { Center = "center" },
 }
@@ -71,15 +84,30 @@ astral.Pill = fn(text, options)
 		text = text,
 		icon = options?.icon,
 		tint = options?.tint,
-		shaped = fn(self, shape)
-			self.shape = shape
-			return self
-		end,
 	}
 end
 dofile(arg[1])
 
-assert(#inserts == 2)
+local ONLINE, IDLE, DND = 0xFF23A55A, 0xFFF0B232, 0xFFF23F43
+
+local fn insert_at(id, path)
+	for _, insert in ipairs(inserts) do
+		if insert.selector.id == id and (path == nil or insert.selector.path == path) then
+			return insert
+		end
+	end
+	error($"nothing is inserted at {id} {path}")
+end
+
+local fn drawn(pills)
+	local names = {}
+	for index, pill in ipairs(pills) do
+		names[index] = $"{pill.text} {pill.icon} {pill.tint}"
+	end
+	return table.concat(names, ", ")
+end
+
+assert(#inserts == 6)
 assert(decorator({ user_id = "1" }) == nil)
 gateway({
 	type = astral.DispatchType.Ready,
@@ -97,12 +125,11 @@ gateway({
 		},
 	},
 })
-local pill = decorator({ user_id = "1" })
-assert(pill.text == "• PLATFORM_DESKTOPLIST_SEPARATORPLATFORM_WEB" and pill.shape == "text")
-assert(decorator({ user_id = "2" }).text == "• PLATFORM_VR")
-assert(decorator({ user_id = "9" }).text == "• PLATFORM_MOBILE")
+assert(drawn(decorator({ user_id = "1" })) == $"PLATFORM_DESKTOP assets/desktop.png {ONLINE}, PLATFORM_WEB assets/web.png {DND}")
+assert(drawn(decorator({ user_id = "2" })) == $"PLATFORM_VR assets/vr.png {IDLE}")
+assert(drawn(decorator({ user_id = "9" })) == $"PLATFORM_MOBILE assets/mobile.png {IDLE}")
 gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "1" }, client_status = { mobile = "online" } } })
-assert(decorator({ user_id = "1" }).text == "• PLATFORM_MOBILE")
+assert(drawn(decorator({ user_id = "1" })) == $"PLATFORM_MOBILE assets/mobile.png {ONLINE}")
 assert(table.concat(redraws, " ") == "everything everything 1")
 for index = 1, 20 do
 	gateway({
@@ -115,17 +142,89 @@ gateway({ type = astral.DispatchType.SessionsReplace, data = { { client_info = {
 assert(#redraws == 3, "the same own sessions redraw nobody")
 gateway({ type = astral.DispatchType.SessionsReplace, data = { { client_info = { client = "mobile" }, status = "dnd" } } })
 assert(#redraws == 4 and redraws[4] == "9")
-local member = inserts[2].build({ key = "1" })
-assert(#member == 1 and member[1].icon == "assets/mobile.png" and member[1].color == 0xFF23A55A)
-assert(inserts[2].build({ key = "nobody" }) == nil)
-local profile = inserts[1]
-assert(profile.selector.id == "Avatar" and profile.build({}) == nil)
+local members = {
+	insert_at("channel.details.member:", ">+>"),
+	insert_at("channel.details.member:", ">>>>+>"),
+	insert_at("channel.details.member:", ">>>>>+>"),
+}
+for _, insert in ipairs(members) do
+	local member = insert.build({ key = "1" })
+	assert(member.row and #member.children == 1, "the icons sit side by side in one row")
+	assert(member.children[1].icon == "assets/mobile.png" and member.children[1].color == ONLINE)
+	assert(insert.build({ key = "nobody" }) == nil)
+end
+local dm_row, dm_header = insert_at("dm.row:"), insert_at("chat.timeline:")
+assert(dm_row.selector.nearest.type == astral.PatchNodeType.Text and dm_row.selector.path == "^")
+assert(dm_row.build({ key = "101" }).children[1].icon == "assets/mobile.png")
+local before = #redraws
+for _ = 1, 3 do
+	assert(dm_header.build({ key = "0:101" }).children[1].icon == "assets/mobile.png")
+	assert(dm_header.build({ key = "0:104" }).children[1].icon == "assets/vr.png", "each open chat shows its own user")
+	assert(dm_header.build({ key = "9:103" }) == nil)
+end
+assert(#redraws == before, "drawing a header draws nothing again")
+assert(dm_row.build({ key = "103" }) == nil, "a group shows nobody's platforms")
+assert(dm_row.build({ key = "102" }) == nil)
+channels["00000000000000000000:102"] = { id = "102", type = 1, recipient_ids = { "2" } }
+assert(dm_row.build({ key = "102" }).children[1].icon == "assets/vr.png", "a new direct message is found once Discord stored it")
+gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "2" }, client_status = { web = "online" } } })
+assert(redraws[#redraws] == "2" and redrawn_channel == "102", "the direct message row is drawn again by its channel")
+assert(dm_row.build({ key = "102" }).children[1].icon == "assets/web.png")
+
+before = #redraws
+local member_list = {
+	type = "GUILD_MEMBER_LIST_UPDATE",
+	data = {
+		ops = {
+			{
+				op = "SYNC",
+				items = {
+					{ group = { id = "online", count = 2 } },
+					{ member = { user = { id = "20" }, presence = { client_status = { desktop = "idle", web = "idle" } } } },
+					{ member = { user = { id = "21" } } },
+				},
+			},
+			{ op = "UPDATE", item = { member = { user = { id = "22" }, presence = { client_status = { mobile = "dnd" } } } } },
+			{ op = "DELETE", index = 4 },
+		},
+	},
+}
+gateway(member_list)
+assert(#members[1].build({ key = "20" }).children == 2, "a member list brings the platforms of its members")
+assert(members[2].build({ key = "22" }).children[1].color == DND)
+assert(members[1].build({ key = "21" }) == nil)
+assert(table.concat(redraws, " ", before + 1) == "20 22")
+gateway(member_list)
+assert(#redraws == before + 2, "the same member list redraws nobody")
+local many = {}
+for index = 1, 17 do
+	many[index] = {
+		member = { user = { id = $"3{index}" }, presence = { client_status = { web = "online" } } },
+	}
+end
+gateway({ type = "GUILD_MEMBER_LIST_UPDATE", data = { ops = { { op = "SYNC", items = many } } } })
+assert(#redraws == before + 3 and redraws[#redraws] == "everything", "many changed members redraw everything once")
+gateway({
+	type = astral.DispatchType.SessionsReplace,
+	data = {
+		{ client_info = { client = "mobile" }, status = "online" },
+		{ client_info = { client = "mobile" }, status = "dnd" },
+	},
+})
+assert(members[1].build({ key = "9" }).children[1].color == ONLINE, "an online session wins over another on the same platform")
+local profile = insert_at("Avatar")
+assert(profile.build({}) == nil)
 relabel({ user_id = "1" })
 assert(profile.build({}).children[1].icon == "assets/mobile.png")
 values.messages = false
 assert(decorator({ user_id = "1" }) == nil)
 values.memberList = false
-assert(inserts[2].build({ key = "1" }) == nil)
+for _, insert in ipairs(members) do
+	assert(insert.build({ key = "1" }) == nil)
+end
+assert(dm_row.build({ key = "101" }) != nil, "direct messages have their own switch")
+values.directMessages = false
+assert(dm_row.build({ key = "101" }) == nil and dm_header.build({ key = "0:101" }) == nil)
 assert(values.colorMobileIndicator == false)
 assert(gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "5" }, client_status = { mobile = "idle" } } }) == nil)
 values.colorMobileIndicator = true
