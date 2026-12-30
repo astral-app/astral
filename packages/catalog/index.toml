@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.83.1"
 published = "0.83.1"
-sequence = 194
+sequence = 195
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -910,7 +910,7 @@ icon = "EyeSlashIcon"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 base = "plugins/astral.declutter/"
 added = 1795582586
-updated = 1798200774
+updated = 1798621131
 
 [[plugins.authors]]
 name = "adrian"
@@ -919,6 +919,14 @@ id = "224617799434108928"
 [[plugins.authors]]
 name = "Mime | N0_.q3"
 id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.0.22"
+min_api_version = "0.16.0"
+commit = "98e885931d18e94c31d90f0c1e845c1f7c479d07"
+folder = "packages/addons/plugins/declutter"
+base = "plugins/astral.declutter@0.0.22/"
+permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 
 [[plugins.previous]]
 version = "0.0.20"
@@ -934,14 +942,6 @@ min_api_version = "0.2.0"
 commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
 folder = "packages/addons/plugins/declutter"
 base = "plugins/astral.declutter@0.0.19/"
-permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
-
-[[plugins.previous]]
-version = "0.0.17"
-min_api_version = "0.1.55"
-commit = "0f47786c2732330f2c836c6357d2c43e8767a151"
-folder = "packages/addons/plugins/declutter"
-base = "plugins/astral.declutter@0.0.17/"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 
 [[plugins]]
