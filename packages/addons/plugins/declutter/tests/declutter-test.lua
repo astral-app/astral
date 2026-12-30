@@ -55,6 +55,7 @@ astral = {
 	json = {
 		decode = |text| -> load($"return {text}")(),
 		encode = |value| -> value,
+		array = |value| -> value or {},
 	},
 }
 dofile(arg[1])
@@ -139,10 +140,20 @@ local fn intercept(route)
 	error($"nothing answers {route}")
 end
 local MESSAGES <const> = "{{author = {username = 'a', avatar_decoration_data = {}}}}"
-for _, route in ipairs({ "channels/1/messages", "channels/1/messages/pins", "guilds/1/messages/search", "users/@me/mentions" }) do
+for _, route in ipairs({ "channels/1/messages", "users/@me/mentions" }) do
 	local response = intercept($"/api/v9/{route}")({}, { status = 200, body = MESSAGES })
 	assert(is_null(response.body[1].author.avatar_decoration_data), route)
 end
+local pins = intercept("/api/v9/channels/1/messages/pins")({}, {
+	status = 200,
+	body = "{items = {{message = {author = {avatar_decoration_data = {}}}}}, has_more = false}",
+})
+assert(is_null(pins.body.items[1].message.author.avatar_decoration_data), "clears pinned messages")
+local search = intercept("/api/v9/guilds/1/messages/search")({}, {
+	status = 200,
+	body = "{total_results = 1, messages = {{{author = {avatar_decoration_data = {}}}}}}",
+})
+assert(is_null(search.body.messages[1][1].author.avatar_decoration_data), "clears search results")
 assert(intercept("/api/v9/channels/1/messages")({}, { status = 403, body = MESSAGES }) == nil, "leaves an error alone")
 
 change("profileFrames", true)
@@ -152,7 +163,7 @@ local profile = intercept("/api/v9/users/1/profile")({}, {
 	body = "{badges = {{id = 'x'}}, user = {username = 'a', collectibles = {}}, user_profile = {collectibles = {{type = 1}}}}",
 })
 assert(is_null(profile.body.user_profile.collectibles) and type(profile.body.user.collectibles) == "table", "tells frames from nameplates")
-assert(is_null(profile.body.badges), "clears badges, which sit beside the user")
+assert(type(profile.body.badges) == "table" and #profile.body.badges == 0, "clears badges, which sit beside the user")
 
 for _, key in ipairs({ "avatarDecorations", "serverTags", "badges" }) do
 	change(key, false)
@@ -163,4 +174,21 @@ values.placeholder = "  Say something  "
 assert(placeholder() == "Say something", "shows your own placeholder")
 values.placeholder = "   "
 assert(placeholder() == nil, "keeps Discord's placeholder when yours is blank")
+
+-- Discord's first event on a busy account, with every decoration hidden. astral allows 200,000
+-- instructions for one callback.
+for _, key in ipairs({ "avatarDecorations", "nameplates", "profileEffects", "badges", "serverTags", "displayNameStyles" }) do
+	change(key, true)
+end
+local crowd = {}
+for index = 1, 10000 do
+	crowd[index] = person()
+end
+local COUNTED <const> = 1000
+local instructions = 0
+debug.sethook(fn() instructions += COUNTED end, "", COUNTED)
+gateway({ type = astral.DispatchType.Ready, data = { users = crowd } })
+debug.sethook()
+assert(instructions > 0 and instructions < 160000, $"a busy account takes {instructions} instructions")
+assert(is_null(crowd[1].primary_guild) and type(crowd[10000].primary_guild) == "table", "leaves the rest as it is")
 print("declutter ok")
