@@ -5,9 +5,6 @@ edition = "2024"
 publish = false
 autotests = false
 
-[lib]
-crate-type = ["staticlib", "rlib"]
-
 [dependencies]
 arc-swap = "1.9"
 libc = "0.2"
