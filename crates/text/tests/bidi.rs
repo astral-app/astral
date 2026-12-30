@@ -83,7 +83,12 @@ fn unicodes_own_examples_come_out_in_its_order() {
         }
     }
 
-    assert!(wrong.is_empty(), "{} wrong: {:?}", wrong.len(), wrong.first());
+    assert!(
+        wrong.is_empty(),
+        "{} wrong: {:?}",
+        wrong.len(),
+        wrong.first()
+    );
 }
 
 #[test]
@@ -136,6 +141,7 @@ fn an_emoji_keeps_its_size_between_arabic_words() {
         }),
         ..Run::plain("🔥")
     };
+
     let lines = lines_of(vec![Run::plain("مرحبا "), emoji, Run::plain(" بك")], WIDE);
     let pieces = &lines[0].pieces;
 
@@ -159,6 +165,7 @@ fn a_cut_line_ends_where_it_is_read_to() {
         max_lines: Some(1.0),
         ..label_of(vec![Run::plain("אחת שתיים שלוש")])
     };
+
     let lines = wrap(&label, 80.0, &mut ten_per_character);
 
     assert_eq!(lines[0].pieces[0].text, "…");

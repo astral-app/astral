@@ -47,11 +47,9 @@ impl Source {
 
         for run in &label.runs {
             source.cursors.push(source.text.len());
-            source.text.push_str(if run.is_atomic() {
-                OBJECT
-            } else {
-                &run.text
-            });
+            source
+                .text
+                .push_str(if run.is_atomic() { OBJECT } else { &run.text });
             source.ends.push(source.text.len());
         }
 
@@ -193,6 +191,7 @@ pub(crate) fn reorder(label: &Label, lines: &mut [Line], measure: &mut dyn Measu
     let mut source = Source::of(label);
     let text = source.text.clone();
     let info = BidiInfo::new(&text, None);
+
     let mut order = Order {
         label,
         info: &info,

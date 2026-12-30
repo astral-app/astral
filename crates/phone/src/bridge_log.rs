@@ -20,6 +20,7 @@ impl Write for Bounded {
                 self.full = true;
                 return Err(fmt::Error);
             }
+
             self.text.push(character);
         }
 
@@ -32,6 +33,7 @@ pub fn bounded_debug(value: &impl fmt::Debug) -> String {
         text: String::new(),
         full: false,
     };
+
     let _ = write!(written, "{value:?}");
 
     if written.full {

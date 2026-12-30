@@ -9,6 +9,7 @@ const CATEGORY: u64 = 4;
 const HIDDEN_NAME: &str = "___hidden___";
 const HIDDEN_FLAG: u64 = 1 << 17;
 const CHANNEL_CHANGES: &[&str] = &["CHANNEL_CREATE", "CHANNEL_UPDATE"];
+
 const RIGHTS_CHANGES: &[&str] = &[
     "CHANNEL_CREATE",
     "CHANNEL_DELETE",
@@ -20,6 +21,7 @@ const RIGHTS_CHANGES: &[&str] = &[
     "GUILD_UPDATE",
     "VOICE_STATE_UPDATE",
 ];
+
 const KEPT_INSIDE: &[&str] = &[
     "CHANNEL_PINS_UPDATE",
     "MESSAGE_CREATE",

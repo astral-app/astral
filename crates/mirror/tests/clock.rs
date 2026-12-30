@@ -14,6 +14,7 @@ fn a_message_shows_the_time_that_was_on_the_clock_when_it_was_sent() {
             (1_792_890_000_000, 3600),
         ],
     };
+
     let clock = Clock {
         now_ms: JULY_NOON,
         zone: &berlin,

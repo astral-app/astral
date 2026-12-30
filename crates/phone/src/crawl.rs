@@ -29,6 +29,7 @@ fn visited(
             .map(str::to_owned)
             .collect()
     };
+
     let errors: Vec<String> = lines("log", "line")
         .into_iter()
         .filter(|line| is_error(line))
@@ -75,7 +76,13 @@ impl Simulator {
             let tick = self.tick(now_ms);
             let tree = self.phone().tree();
 
-            screens.push(visited(screen.route, opened, &tick.effects, tree.as_ref(), &names));
+            screens.push(visited(
+                screen.route,
+                opened,
+                &tick.effects,
+                tree.as_ref(),
+                &names,
+            ));
         }
 
         self.visit(HOME);

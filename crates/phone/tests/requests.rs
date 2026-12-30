@@ -89,6 +89,7 @@ fn a_blocked_read_goes_through_the_relay_once_signed_in() {
     else {
         panic!("no answer");
     };
+
     assert_eq!(answer["body"], "hello");
     assert_eq!(answer["url"], "https://final.example/");
     assert_eq!(answer["headers"]["x-kind"], "relayed");

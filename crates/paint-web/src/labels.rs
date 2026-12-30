@@ -148,6 +148,7 @@ impl Pen<'_> {
         let Ok(metrics) = self.context.measure_text(text) else {
             return;
         };
+
         let rise =
             (metrics.actual_bounding_box_ascent() - metrics.actual_bounding_box_descent()) as f32;
 
@@ -353,12 +354,14 @@ impl LabelAtlas {
         let page = &mut self.pages[index];
         let (x, y) = (page.x, page.y);
         let zoom = f64::from(scale);
+
         let pen = Pen {
             context: &page.context,
             label,
             fonts: serde_json::from_str(&words).ok()?,
             pack: setting.pack,
         };
+
         let lines = setting.page.lines(label, width, setting.right_to_left);
 
         page.context.save();
@@ -371,6 +374,7 @@ impl LabelAtlas {
 
         let [across, down] = [page.canvas.width(), page.canvas.height()].map(|side| side as f32);
         let [drawn_width, drawn_height] = [pixel_width, pixel_height].map(|side| side as f32);
+
         let entry = PlacedLabel {
             page: index,
             uv: [

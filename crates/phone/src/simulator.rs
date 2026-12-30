@@ -651,12 +651,14 @@ impl Simulator {
         let mut store = Store::open(&start.discord_directory, &server.me)?;
         store.write(&client.rows());
         accept_support_gate(&start.root, &server.me);
+
         let accounts = Accounts {
             root: start.root.clone(),
             discord_directory: start.discord_directory.clone(),
             other: None,
             is_second: false,
         };
+
         let android = start.device.android;
         let push = start.device.push;
 
@@ -1103,6 +1105,7 @@ impl Simulator {
             snapshot.as_ref().map(|snapshot| (snapshot, &view)),
         ) {
             self.reading.rows = rows;
+
             let captured = if stop.screen.capture == ANDROID_CAPTURE {
                 dress::ANDROID
             } else {
@@ -3686,6 +3689,7 @@ impl Simulator {
             }
             Photos::Picked(_) => Photos::All,
         };
+
         let under = self.under_sheet.take();
         self.back();
         self.photos = Some(next);
@@ -4096,10 +4100,12 @@ impl Simulator {
         };
 
         above.reverse();
+
         let pressed = Pressed {
             node,
             above: &above,
         };
+
         let place = self.route().unwrap_or_default();
 
         if let Some(errand) = errand(place, &pressed) {

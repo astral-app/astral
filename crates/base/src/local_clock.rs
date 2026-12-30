@@ -16,7 +16,9 @@ static CHOSEN: RwLock<Option<LocalZone>> = RwLock::new(None);
 pub fn offset_among(changes: &[(i64, i64)], milliseconds: i64) -> Option<i64> {
     let passed = changes.partition_point(|(from, _)| *from <= milliseconds);
 
-    changes.get(passed.saturating_sub(1)).map(|(_, offset)| *offset)
+    changes
+        .get(passed.saturating_sub(1))
+        .map(|(_, offset)| *offset)
 }
 
 impl LocalZone {

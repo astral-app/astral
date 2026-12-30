@@ -153,9 +153,9 @@ export function CrawlPanel(props: { session: Session }) {
 							{(found) => (
 								<div class='console-pre tests-error'>
 									<p>
-										{placeOf(props.session.source, found)}: “{found.text}” changes
-										its order when the name runs from right to left. Wrap the
-										name with <code>astral.text.isolate(name)</code>
+										{placeOf(props.session.source, found)}: “{found.text}”
+										changes its order when the name runs from right to left.
+										Wrap the name with <code>astral.text.isolate(name)</code>
 									</p>
 									<p>
 										Shown as <bdi>{found.shown}</bdi>

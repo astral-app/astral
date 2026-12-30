@@ -432,6 +432,7 @@ pub(super) fn local_time(seconds: i64) -> String {
     let Some((parts, _)) = crate::support::local_clock::local_time(seconds) else {
         return String::new();
     };
+
     let mut buffer = [0u8; 64];
 
     let written = unsafe {
@@ -2316,6 +2317,7 @@ fn ask_to_uninstall(pack: &str, identifier: &str) {
         destructive: true,
         ..Question::default()
     };
+
     let (folder, identifier) = (format!("{}s", kind.market), identifier.to_owned());
     crate::app::questions::ask_to(&question, move || {
         host("uninstallAddon", &json!([folder, identifier]));
@@ -3312,6 +3314,7 @@ fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
         })
         .collect();
     let count = held.len().to_string();
+
     let question = Question {
         title: tr_with("ASTRAL_UPDATES_PERMISSIONS_TITLE", &[("count", count)]),
         message: format!(
@@ -3323,6 +3326,7 @@ fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
         cancel: tr("ASTRAL_LINK_CANCEL").into(),
         ..Question::default()
     };
+
     let changed = changed.clone();
     crate::app::questions::ask_to(&question, move || {
         for update in &held {
@@ -3510,6 +3514,7 @@ fn ask_update_consent(
         .iter()
         .map(|permission| format!("• {}", permission_description(permission).0))
         .collect();
+
     let question = Question {
         title: tr_with(
             "ASTRAL_UPDATE_PERMISSIONS_TITLE",
@@ -3524,6 +3529,7 @@ fn ask_update_consent(
         cancel: tr("ASTRAL_LINK_CANCEL").into(),
         ..Question::default()
     };
+
     ask_consent(key, changed, &question, ended);
 }
 
@@ -3546,6 +3552,7 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: Instal
     let signer = crate::plugins::marketplace::package_signer(package).unwrap_or_default();
     let warning =
         crate::plugins::signers::takeover_warning(&name, &signed_name(package, kind), &signer);
+
     let question = Question {
         title: tr_with("ASTRAL_REPLACE_TITLE", &[("name", name)]),
         message: warning.unwrap_or_default(),
@@ -3561,6 +3568,7 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: Instal
         destructive: true,
         ..Question::default()
     };
+
     ask_consent(key, changed, &question, ended);
 }
 
@@ -3577,6 +3585,7 @@ fn ask_to_clear_data(identifier: &str, plugin: &Value) {
         destructive: true,
         ..Question::default()
     };
+
     let identifier = identifier.to_owned();
     crate::app::questions::ask_to(&question, move || clear_data(&identifier));
 }

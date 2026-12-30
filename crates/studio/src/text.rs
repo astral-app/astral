@@ -72,7 +72,11 @@ pub struct PackFont {
 }
 
 pub fn pack_font(font: PackFont) {
-    shaped(|shaper| shaper.0.set_pack(font.family.filter(|family| !family.is_empty())));
+    shaped(|shaper| {
+        shaper
+            .0
+            .set_pack(font.family.filter(|family| !family.is_empty()))
+    });
 }
 
 pub fn wrap(request: &WrapRequest) -> Vec<Line> {

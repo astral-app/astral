@@ -109,7 +109,11 @@ fn signing_in_tells_only_the_place_of_a_hidden_channel() {
 fn the_channel_list_leaves_hidden_channels_out() {
     let mut world = with_hidden_channels();
     let listed = world
-        .request("GET", &format!("/guilds/{SERVER_ID}/channels"), &Value::Null)
+        .request(
+            "GET",
+            &format!("/guilds/{SERVER_ID}/channels"),
+            &Value::Null,
+        )
         .body;
 
     assert!(channel(&listed, CHAT).is_some());

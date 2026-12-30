@@ -4,9 +4,11 @@ use serde_json::{Value, json};
 use crate::theme::AS_RECORDED;
 
 const IPHONE: (&str, &str) = ("iPhone16,1", "iOS 27.0");
+
 const ALWAYS_OPENS: [&str; 7] = [
     "https:", "http:", "discord:", "astral:", "mailto:", "tel:", "sms:",
 ];
+
 const ANDROID: (&str, &str) = ("Google Pixel 8", "Android 15");
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]

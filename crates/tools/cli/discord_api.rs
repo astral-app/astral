@@ -6,8 +6,9 @@ use crate::repo;
 
 pub const COMMIT: &str = "860a27080be053cf05dc1a7f810eec5e0631ef43";
 const REFERENCE: &str = "#/components/schemas/";
-const BODIES: [&str; 4] = ["crates", "world", "src", "discord-bodies.json"];
-const ANSWERS: [&str; 5] = ["crates", "world", "tests", "fixtures", "discord-answers.json"];
+const BODIES: [&str; 4] = ["crates", "world", "discord", "bodies.json"];
+const ANSWERS: [&str; 4] = ["crates", "world", "discord", "answers.json"];
+
 const PLACES: [&str; 6] = [
     "/channels/",
     "/guilds/",
@@ -16,6 +17,7 @@ const PLACES: [&str; 6] = [
     "/users/@me",
     "/webhooks/",
 ];
+
 const UNSAID: [&str; 6] = [
     "contentEncoding",
     "description",
@@ -24,6 +26,7 @@ const UNSAID: [&str; 6] = [
     "uniqueItems",
     "x-discord-union",
 ];
+
 const METHODS: [&str; 5] = ["delete", "get", "patch", "post", "put"];
 const JSON: &str = "application/json";
 
@@ -137,7 +140,9 @@ pub fn answers(spec: &Value) -> Value {
                 .into_iter()
                 .flatten()
                 .filter(|(status, _)| status.starts_with('2'))
-                .map(|(status, answer)| (status.clone(), trimmed(&answer["content"][JSON]["schema"])))
+                .map(|(status, answer)| {
+                    (status.clone(), trimmed(&answer["content"][JSON]["schema"]))
+                })
                 .collect();
 
             (route, answers.into())
@@ -151,7 +156,8 @@ fn write(place: &[&str], description: &Value) -> Result<(), String> {
     let output = repo::path(place);
 
     if let Some(folder) = output.parent() {
-        std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+        std::fs::create_dir_all(folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
     }
 
     std::fs::write(&output, format!("{description}\n"))

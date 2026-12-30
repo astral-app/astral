@@ -10,7 +10,7 @@ const SOL: &str = "1300000000020000103";
 const FRIEND: &str = "1300000000020000101";
 const CHAT: &str = "1580000000000001002";
 const NOW: i64 = 1_797_310_000_000;
-const ANSWERS: &str = include_str!("fixtures/discord-answers.json");
+const ANSWERS: &str = include_str!("../discord/answers.json");
 const MESSAGES: &str = "POST /channels/{}/messages";
 
 #[derive(Deserialize)]
@@ -45,6 +45,7 @@ fn owned() -> World {
 
 fn misfits(route: &str, status: u16, body: &Value) -> Vec<Misfit> {
     let description = answers();
+
     let Some(schema) = description
         .schema(route)
         .and_then(|answers| answers.get(status.to_string()))
@@ -69,6 +70,7 @@ fn without_places(place: &str) -> String {
         .chars()
         .filter(|character| {
             let shown = !inside || *character == ']';
+
             inside = match character {
                 '[' => true,
                 ']' => false,
@@ -99,6 +101,7 @@ fn every_answer_has_the_shape_discord_describes() {
         &json!({ "content": "mine" }),
     );
     let own = own.body["id"].as_str().expect("an id").to_owned();
+
     let filled = |text: &str| {
         [
             ("{chat}", CHAT),
@@ -115,12 +118,9 @@ fn every_answer_has_the_shape_discord_describes() {
     for request in &script.request {
         let path = filled(&request.path);
         let (method, path) = path.split_once(' ').expect("a method");
-        let body = request
-            .body
-            .as_deref()
-            .map_or(Value::Null, |body| {
-                serde_json::from_str(&filled(body)).expect("a body")
-            });
+        let body = request.body.as_deref().map_or(Value::Null, |body| {
+            serde_json::from_str(&filled(body)).expect("a body")
+        });
         let route = description
             .route(method, path)
             .unwrap_or_else(|| panic!("{path} is not described"));
@@ -131,10 +131,11 @@ fn every_answer_has_the_shape_discord_describes() {
         covered.insert(route);
 
         for misfit in misfits(route, answer.status, &answer.body) {
-            found
-                .entry(route.to_owned())
-                .or_default()
-                .insert(format!("{} {}", without_places(&misfit.place), misfit.reason));
+            found.entry(route.to_owned()).or_default().insert(format!(
+                "{} {}",
+                without_places(&misfit.place),
+                misfit.reason
+            ));
         }
     }
 
@@ -200,7 +201,9 @@ fn a_wrong_body_is_named_by_its_place() {
         ["embeds[0].title must be string or null"]
     );
     assert_eq!(
-        named(json!({ "components": [{ "type": 1, "components": [{ "type": 2, "label": "Go" }] }] })),
+        named(
+            json!({ "components": [{ "type": 1, "components": [{ "type": 2, "label": "Go" }] }] })
+        ),
         ["components[0].components[0].style is missing"]
     );
 }

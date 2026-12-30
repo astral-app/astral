@@ -8,6 +8,7 @@ use wasm_bindgen::{JsCast, JsValue};
 pub struct SendFunction(Function);
 
 unsafe impl Send for SendFunction {}
+
 unsafe impl Sync for SendFunction {}
 
 impl SendFunction {

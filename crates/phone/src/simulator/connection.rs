@@ -270,6 +270,7 @@ impl Simulator {
         } else {
             self.connection.network.delay_ms()
         };
+
         self.connection.unsent.push(Unsent {
             due_ms: self.now_ms + delay,
             channel,
@@ -288,7 +289,8 @@ impl Simulator {
     }
 
     fn send_unanswered(&mut self, method: &str, route: &str, body: &Value) -> bool {
-        let decision = exchange::begin_request(request_of(method, route, body), exchange::EVERY_STAGE);
+        let decision =
+            exchange::begin_request(request_of(method, route, body), exchange::EVERY_STAGE);
 
         let exchange::Decision::Forward { request, exchange } = decision else {
             return false;
@@ -310,7 +312,9 @@ impl Simulator {
 
     fn tell_fate(&self, method: &str, route: &str, fate: Fate) {
         if let Some(told) = fate.told() {
-            self.phone.bridge().note_call("Request", &format!("{method} {route}"), told);
+            self.phone
+                .bridge()
+                .note_call("Request", &format!("{method} {route}"), told);
         }
     }
 
@@ -400,6 +404,7 @@ impl Simulator {
             let Some((body, _)) = self.client.unsent(&channel, &nonce) else {
                 continue;
             };
+
             let body = body.clone();
             let route = format!("/channels/{channel}/messages");
             let fate = self.connection.fate();

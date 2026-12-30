@@ -54,6 +54,7 @@ pub fn daylight(
     }
 
     let hour_angle = cosine.acos().to_degrees();
+
     let local = |angle: f64| {
         let utc = 720.0 - 4.0 * (longitude + angle) - equation_of_time;
         u32::try_from((utc.round() as i64 + utc_offset_minutes).rem_euclid(MINUTES_PER_DAY)).ok()
@@ -84,6 +85,7 @@ pub fn local_zone() -> Option<String> {
 #[cfg(target_os = "android")]
 fn platform_zone() -> Option<String> {
     let mut value = [0 as libc::c_char; 92];
+
     let length = unsafe {
         libc::__system_property_get(c"persist.sys.timezone".as_ptr(), value.as_mut_ptr())
     };

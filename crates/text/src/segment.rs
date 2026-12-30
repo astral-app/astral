@@ -158,6 +158,7 @@ fn atomic_part(label: &Label, run: &Run, index: usize) -> (Part, PieceKind) {
             } else {
                 run.text.clone()
             };
+
             (shown, emoji.width, true)
         }
         (None, Some(image), _) => (
@@ -226,12 +227,14 @@ fn stretch_parts(stretch: &Stretch, measure: &mut dyn Measure, parts: &mut Vec<(
 
         if newline == 1 {
             let run = stretch.run_at(space_end);
+
             let part = Part {
                 text: "\n".to_owned(),
                 width: 0.0,
                 run,
                 opens: false,
             };
+
             parts.push((part, PieceKind::Break));
         }
     }
@@ -278,6 +281,7 @@ pub(crate) fn tokens_of(label: &Label, measure: &mut dyn Measure) -> Vec<Token> 
             .map(|emoji| emoji.size)
             .or(run.image.map(|_| part.width))
             .unwrap_or(0.0);
+
         let joins = |last: &Token| {
             kind == PieceKind::Word
                 && last.kind == PieceKind::Word

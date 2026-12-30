@@ -74,15 +74,18 @@ fn only_android_puts_an_icon_on_the_home_screen() {
     let android = bridge(true);
 
     assert!(pin(&android).flag());
-    assert!(android.take_effects()[0]["line"]
-        .as_str()
-        .is_some_and(|line| line.contains("Discord")));
+    assert!(
+        android.take_effects()[0]["line"]
+            .as_str()
+            .is_some_and(|line| line.contains("Discord"))
+    );
     assert!(matches!(pin(&bridge(false)), Reply::Unsupported));
 }
 
 #[test]
 fn an_iphone_keeps_work_going_until_it_ends() {
     let iphone = bridge(false);
+
     let report = || {
         iphone
             .request(Request::ReportWork {

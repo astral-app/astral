@@ -24,6 +24,7 @@ use crate::state::{
 
 /// Where the simulated Discord has files uploaded to.
 pub const UPLOADS: &str = "https://discord-attachments-uploads-prd.storage.googleapis.com/";
+
 const MAXIMUM_PAGE: usize = 100;
 const DEFAULT_PAGE: usize = 50;
 const GLOBAL: &str = "global";
@@ -451,14 +452,18 @@ impl World {
     }
 
     fn sent_before(&self, body: &Value) -> Option<&Value> {
-        let nonce = body.get("nonce").filter(|_| body["enforce_nonce"] == true)?;
+        let nonce = body
+            .get("nonce")
+            .filter(|_| body["enforce_nonce"] == true)?;
         let since = ids::number(&ids::snowflake(self.now_ms - NONCE_KEPT_MS, 0));
 
         self.messages
             .values()
             .flat_map(|messages| messages.range(since..))
             .map(|(_, message)| message)
-            .find(|message| message["nonce"] == *nonce && message["author"]["id"] == self.me.as_str())
+            .find(|message| {
+                message["nonce"] == *nonce && message["author"]["id"] == self.me.as_str()
+            })
     }
 
     fn send(&mut self, channel: &str, found: &Value, body: &Value) -> Answer {

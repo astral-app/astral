@@ -15,6 +15,7 @@ const SILENT_FOR_MS: f64 = 60_000.0;
 const BITS: f64 = 8.0;
 const OK: u16 = 200;
 const RELAY: &str = "https://api.astral.llc/v1/studio/relay";
+
 const NEVER_SENT: [&str; 7] = [
     "host",
     "user-agent",
@@ -24,6 +25,7 @@ const NEVER_SENT: [&str; 7] = [
     "origin",
     "referer",
 ];
+
 const ONLY_A_SERVER_SENDS: [&str; 4] = ["user-agent", "cookie", "origin", "referer"];
 
 const OFFLINE: &str = "The Internet connection appears to be offline.";
@@ -162,6 +164,7 @@ fn origin(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return String::new();
     };
+
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host = authority
         .rsplit_once('@')
@@ -224,6 +227,7 @@ fn direct(leaving: &Leaving) -> Outgoing {
 
 fn through_relay(leaving: &Leaving) -> Outgoing {
     let options = &leaving.options;
+
     let asked = Asked {
         url: &options.url,
         method: options.method(),
@@ -348,6 +352,7 @@ impl Requests {
         }
 
         self.open.insert(origin(url));
+
         let after_ms = if arrived.leaving.held {
             0.0
         } else {

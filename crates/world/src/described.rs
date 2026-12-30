@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-const BODIES: &str = include_str!("discord-bodies.json");
+const BODIES: &str = include_str!("../discord/bodies.json");
 const REFERENCE: &str = "#/components/schemas/";
 const ANY: &str = "{}";
 
@@ -30,9 +30,11 @@ fn is_like(template: &str, method: &str, parts: &[&str]) -> bool {
     let mut wanted = path.split('/').filter(|part| !part.is_empty());
 
     described == method
-        && parts
-            .iter()
-            .all(|part| wanted.next().is_some_and(|known| known == ANY || known == *part))
+        && parts.iter().all(|part| {
+            wanted
+                .next()
+                .is_some_and(|known| known == ANY || known == *part)
+        })
         && wanted.next().is_none()
 }
 
@@ -102,6 +104,7 @@ impl<'a> Reader<'a> {
             schemas: self.schemas,
             misfits: Vec::new(),
         };
+
         reader.read(schema, value, place);
 
         reader.misfits
@@ -218,7 +221,14 @@ impl<'a> Reader<'a> {
 
     fn read_text(&mut self, schema: &Value, text: &str, place: &str) {
         let length = text.chars().count() as f64;
-        self.read_size(schema, "minLength", "maxLength", Some(length), place, " characters");
+        self.read_size(
+            schema,
+            "minLength",
+            "maxLength",
+            Some(length),
+            place,
+            " characters",
+        );
 
         match schema["format"].as_str() {
             Some("snowflake") if !is_snowflake(text) => {
@@ -254,9 +264,11 @@ impl<'a> Reader<'a> {
         let known = schema["properties"].as_object();
 
         for (name, value) in fields {
-            let wanted = known
-                .and_then(|known| known.get(name))
-                .or_else(|| schema.get("additionalProperties").filter(|rest| rest.is_object()));
+            let wanted = known.and_then(|known| known.get(name)).or_else(|| {
+                schema
+                    .get("additionalProperties")
+                    .filter(|rest| rest.is_object())
+            });
 
             if let Some(wanted) = wanted {
                 self.read(wanted, value, &join(place, name));
@@ -293,6 +305,7 @@ impl Description {
             schemas: &self.schemas,
             misfits: Vec::new(),
         };
+
         reader.read(schema, value, "");
 
         reader.misfits
@@ -302,7 +315,8 @@ impl Description {
 fn bodies() -> Option<&'static Description> {
     static READ: OnceLock<Option<Description>> = OnceLock::new();
 
-    READ.get_or_init(|| Description::parse(BODIES).ok()).as_ref()
+    READ.get_or_init(|| Description::parse(BODIES).ok())
+        .as_ref()
 }
 
 pub fn body_misfits(method: &str, path: &str, body: &Value) -> Vec<Misfit> {

@@ -9,10 +9,7 @@ function offsetAt(zone: string, moment: string): number | undefined {
 }
 
 test('a zone with summer time lists each change to the second', () => {
-	expect(localZone('Europe/Berlin').changes).toContainEqual([
-		Date.UTC(2026, 2, 29, 1),
-		2 * HOUR,
-	]);
+	expect(localZone('Europe/Berlin').changes).toContainEqual([Date.UTC(2026, 2, 29, 1), 2 * HOUR]);
 	expect(localZone('Europe/Berlin').changes).toContainEqual([Date.UTC(2026, 9, 25, 1), HOUR]);
 	expect(offsetAt('America/New_York', '2026-01-15T12:00:00Z')).toBe(-5 * HOUR);
 	expect(offsetAt('America/New_York', '2026-07-15T12:00:00Z')).toBe(-4 * HOUR);

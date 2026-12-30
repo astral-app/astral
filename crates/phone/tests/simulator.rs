@@ -742,7 +742,8 @@ fn an_android_voice_message_offers_no_speed() {
 
 #[test]
 fn an_addon_keeps_working_in_the_background_of_an_iphone() {
-    let source = "astral.background.continue('Upload', fn(kind) astral.ui.toast('kept ' .. kind) end)";
+    let source =
+        "astral.background.continue('Upload', fn(kind) astral.ui.toast('kept ' .. kind) end)";
     let mut run = start(Some(source), "usual");
     run.wait("the work", |run| {
         run.effects
@@ -3997,6 +3998,7 @@ fn an_event_is_made_joined_and_canceled_on_the_phone() {
 #[test]
 fn an_addon_presses_what_a_finger_can() {
     let mut run = start(None, "moderator");
+
     let press = |run: &mut Run, identifier: &str| {
         let answer = run
             .simulator
@@ -4107,6 +4109,7 @@ end)
 #[test]
 fn accounts_on_the_phone_keep_their_own_things() {
     let mut run = start(Some(REMEMBERS_ACCOUNTS), "usual");
+
     let stored = |run: &mut Run, key: &str| {
         ask(
             run,
@@ -4116,6 +4119,7 @@ fn accounts_on_the_phone_keep_their_own_things() {
         )
         .to_string()
     };
+
     let directs = |run: &Run| run.simulator.server().private_channels().len();
     ask(
         &mut run,
@@ -4209,6 +4213,7 @@ fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
         run.simulator.say(&format!("line {number}"));
         run.tick();
     }
+
     run.wait("the last line", |run| run.shows("line 59"));
 
     let newest = chat_list(&mut run);

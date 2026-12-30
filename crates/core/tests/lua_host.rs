@@ -1541,7 +1541,9 @@ fn labels_stay_while_they_are_worked_out_again(work: &Path) {
         user_id: 200_000_000_000_000_003,
         channel_id: 200_000_000_000_000_007,
     };
+
     let mut tags = [AstralTag::zeroed(); 4];
+
     let mut drawn =
         || unsafe { nodes::astral_lua_decorate(&raw const context, tags.as_mut_ptr(), 4) };
 
@@ -6460,11 +6462,13 @@ end })
 
                 (read("astral.reads-first"), read("astral.reads-second"))
             });
+
             let mut answer = HttpResponse {
                 status: 200,
                 headers: Vec::new(),
                 body: b"{}".to_vec(),
             };
+
             http::intercept_response(&asked, &mut answer);
 
             other.join().expect("the other thread") == (round, round - 1)
@@ -8063,12 +8067,14 @@ fn a_restored_backup_asks_for_the_secret_again(
     vault: &Arc<Mutex<std::collections::BTreeMap<String, String>>>,
 ) {
     let keeper = "astral.secrets-keeper";
+
     let lost = || {
         lua_host::plugins_json()
             .as_array()
             .and_then(|plugins| plugins.iter().find(|plugin| plugin["id"] == keeper))
             .is_some_and(|plugin| plugin["lostSecrets"] == true)
     };
+
     let writes = vault.clone();
     on("writeSecret", move |arguments| {
         writes
