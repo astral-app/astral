@@ -1,0 +1,4 @@
+MESSAGES = "Pesan"
+MESSAGES_SUBTITLE = "Menghapus pesan tanpa konfirmasi."
+EMBEDS = "Sematan"
+EMBEDS_SUBTITLE = "Menghapus sematan tanpa konfirmasi."

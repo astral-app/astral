@@ -10,6 +10,7 @@ use super::abi::{
     current_channel, prefixed, tracked_author,
 };
 
+use super::children::node_record;
 use super::decorate::{TRACK_TIMESTAMP, tracked_value};
 use super::format::{Span, child, property_cursor, type_is};
 use super::out::{AstralWireBuffer, Out};
@@ -147,8 +148,14 @@ pub unsafe fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int
                 continue;
             }
 
+            let shown_in = if entry.context.kind == LABEL_COMPOSER {
+                properties.placeholder
+            } else {
+                properties.text
+            };
+
             out.update(*node, 1);
-            out.prop_string(properties.text, &text);
+            out.prop_string(shown_in, &text);
 
             if entry.context.kind == LABEL_TIMESTAMP {
                 retimed.push((*node, text.clone()));
@@ -171,6 +178,24 @@ pub unsafe fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int
     }
 
     c_int::from(out.finish(buffer))
+}
+
+/// A batch can bring the chat input's new placeholder along with, or before, the selected channel,
+/// so the placeholder was relabelled for the channel before it.
+pub(super) fn channel_moved(channel: u64) {
+    let outdated = with_shown(|shown| {
+        shown
+            .values_mut()
+            .filter(|entry| {
+                entry.context.kind == LABEL_COMPOSER && entry.context.channel_id != channel
+            })
+            .map(|entry| entry.context.channel_id = channel)
+            .count()
+    });
+
+    if outdated > 0 {
+        super::patch::wire_mark_refresh_busy();
+    }
 }
 
 pub fn astral_wire_set_relabeler(relabeler: Option<Relabeler>) {
@@ -439,17 +464,6 @@ fn label_rows(relabel: &mut Relabel, spans: &[Span], links: &HashMap<i32, i32>) 
 
         let text = identifier.text(data);
 
-        if text == b"composer" {
-            if let Some(placeholder) = string_at(data, span, properties.placeholder) {
-                relabel.add(
-                    &placeholder,
-                    &label_context(LABEL_COMPOSER, 0, current_channel(), 0),
-                );
-            }
-
-            continue;
-        }
-
         if let Some((target, kind)) = LABEL_ROWS
             .iter()
             .find_map(|(prefix, kind)| prefixed(text, prefix).map(|target| (target, *kind)))
@@ -656,6 +670,40 @@ fn collect(relabel: &mut Relabel, spans: &[Span]) {
     }
 
     label_rows(relabel, spans, &links);
+    label_composer(relabel, spans);
+}
+
+/// Discord keeps the chat input when the channel changes and only sends its new placeholder.
+fn label_composer(relabel: &mut Relabel, spans: &[Span]) {
+    let properties = properties::current();
+    let bytes = relabel.bytes;
+
+    for span in spans
+        .iter()
+        .filter(|span| span.op == Op::Create || span.op == Op::Update)
+    {
+        let data = &bytes[..span.end];
+
+        let Some(placeholder) = string_at(data, span, properties.placeholder) else {
+            continue;
+        };
+
+        let is_composer = match string_at(data, span, properties.accessibility_id) {
+            Some(identifier) => identifier.text(data) == b"composer",
+            None => {
+                span.op == Op::Update
+                    && node_record(span.id).is_some_and(|node| node.identifier == "composer")
+            }
+        };
+
+        if is_composer {
+            relabel.add_shown(
+                span.id,
+                &placeholder,
+                &label_context(LABEL_COMPOSER, 0, current_channel(), 0),
+            );
+        }
+    }
 }
 
 pub fn relabel(bytes: &[u8], spans: &mut [Span]) -> Option<Vec<u8>> {

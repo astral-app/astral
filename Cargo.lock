@@ -352,6 +352,7 @@ dependencies = [
  "str0m",
  "toml",
  "tungstenite",
+ "wuff",
  "x509-cert",
  "zip",
  "zstd",

@@ -1,0 +1,4 @@
+MESSAGES = "Viestit"
+MESSAGES_SUBTITLE = "Poistaa viestit ilman vahvistusta."
+EMBEDS = "Upotukset"
+EMBEDS_SUBTITLE = "Poistaa upotukset ilman vahvistusta."

@@ -1,0 +1,4 @@
+MESSAGES = "Üzenetek"
+MESSAGES_SUBTITLE = "Megerősítés nélkül törli az üzeneteket."
+EMBEDS = "Beágyazások"
+EMBEDS_SUBTITLE = "Megerősítés nélkül törli a beágyazásokat."

@@ -66,7 +66,26 @@ pub(super) fn remove_orphans(state: &mut State, writer: &mut Writer) {
     staged.discard();
 }
 
+fn forget_bases(state: &mut State, removed: &[i32]) {
+    let targets = &mut state.targets;
+
+    state.bases.retain(|base| {
+        let gone = removed.contains(&base.node);
+
+        if gone
+            && let Some(target) = targets.get_mut(&base.resolved)
+            && target.identifier == base.identifier
+        {
+            target.left_behind = true;
+        }
+
+        !gone
+    });
+}
+
 pub(super) fn note_bases(state: &mut State, bytes: *const u8, spans: &[Span]) {
+    forget_bases(state, &crate::children::removed_descendants());
+
     for span in spans {
         let data = batch_of(bytes, span);
 
@@ -74,7 +93,7 @@ pub(super) fn note_bases(state: &mut State, bytes: *const u8, spans: &[Span]) {
             let removed: Vec<i32> = (0..span.child_count)
                 .map(|position| child(data, span, position))
                 .collect();
-            state.bases.retain(|base| !removed.contains(&base.node));
+            forget_bases(state, &removed);
             continue;
         }
 
