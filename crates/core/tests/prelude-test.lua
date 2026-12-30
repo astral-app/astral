@@ -473,11 +473,12 @@ local group = astral.task.group()
 local first = group:after(10, fn() fired += 1 end)
 local second = group:every(10, fn() fired += 1 end)
 local request = group:request({ url = "https://example.com" }, fn() fired += 1 end)
+local third = group:after(20, fn() fired += 1 end)
 group_timers[first]()
 assert(fired == 1, "callbacks run before the group is cancelled")
 group:cancel()
 assert(group.cancelled)
-assert(#cancelled_timers == 2 and cancelled_timers[1] == second and cancelled_timers[2] == first, "every timer is cancelled, newest first")
+assert(#cancelled_timers == 2 and cancelled_timers[1] == third and cancelled_timers[2] == second, "every timer left is cancelled, newest first")
 assert(net_cancelled[1] == request, "requests are cancelled")
 group_timers[second]()
 assert(fired == 1, "callbacks after cancel are skipped")
@@ -595,6 +596,22 @@ end)
 assert(not pcall(run_timers) and not lasting.cancelled and cleaned == 0, "a group outlives one failing task")
 lasting:cancel()
 assert(cleaned == 1)
+
+local removals = 0
+local owning = astral.task.group()
+local registration = owning:own({ remove = fn() removals += 1 end })
+assert(removals == 0 and registration.remove, "owning gives the registration back")
+owning:cancel()
+owning:own(registration)
+assert(removals == 2, "a cancelled group removes what it is given at once")
+
+group_timers, cancelled_timers = {}, {}
+local long_lived = astral.task.group()
+long_lived:after(5, fn() end)
+long_lived:after(5, fn() end)
+group_timers[1]()
+long_lived:cancel()
+assert(#cancelled_timers == 1 and cancelled_timers[1] == 2, "a group forgets timers that ran")
 
 local shrunk_ok, shrunk_problem = pcall(property.check, "small numbers", { property.integer(0, 1000) }, |number| -> number < 10)
 assert(not shrunk_ok and shrunk_problem:find("for %(10%)"), shrunk_problem)
@@ -806,16 +823,18 @@ assert(net_intercept({
 		seen_route = $"{sent_request.channel_id} {sent_request.message_id}"
 	end,
 	failed = |sent_request, reason| -> $"{sent_request.message_id} {reason}",
-}) == 7)
+	expired = |sent_request| -> sent_request.message_id,
+}).handles[1] == 7)
 assert(route_hook.method == "PATCH" and route_hook.response == nil and ("/api/v9/channels/1/messages/2"):find(route_hook.path))
 assert(not ("/api/v9/channels/1/messages/2/ack"):find(route_hook.path) and not ("/channels/1/messages/2"):find(route_hook.path))
 route_hook.request({ path = "/api/v9/channels/1/messages/2" })
 assert(seen_route == "1 2" and route_hook.failed({ path = "/api/v9/channels/1/messages/2" }, "offline") == "2 offline")
+assert(route_hook.expired({ path = "/api/v9/channels/1/messages/2" }) == "2")
 net_intercept({ route = "GET /soundboard-default.sounds/{name}" })
 assert(("/api/v10/soundboard-default.sounds/a b"):find(route_hook.path) and not ("/api/v10/soundboard-defaultXsounds/a"):find(route_hook.path))
 assert(not pcall(net_intercept, { route = "messages" }) and not pcall(net_intercept, { route = "GET /a", path = "b" }))
 local plain = { path = "x" }
-assert(net_intercept(plain) == 7 and route_hook == plain)
+assert(net_intercept(plain).handles[1] == 7 and route_hook == plain)
 
 astral.discord.me = || -> "1"
 astral.discord.member = |guild, user| -> guild == "8" and user == "1" and { roles = { "70" } } or nil

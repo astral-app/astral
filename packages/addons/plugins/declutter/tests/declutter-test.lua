@@ -22,6 +22,42 @@ astral = {
 		on_change = fn(key, func)
 			listeners[key] = func
 		end,
+		while_on = fn(keys, func)
+			local stop
+			local fn follow()
+				local is_on = false
+				for _, key in ipairs(keys) do
+					is_on = is_on or values[key] == true
+				end
+				if is_on and not stop then
+					stop = {}
+					func({
+						own = fn(_, registration)
+							stop[#stop + 1] = || -> registration:remove()
+						end,
+						on = fn(_, event, callback, types)
+							local subscription = astral.events.on(event, callback, types)
+							stop[#stop + 1] = || -> astral.events.off(subscription)
+						end,
+					})
+				elseif stop and not is_on then
+					for _, undo in ipairs(stop) do
+						undo()
+					end
+					stop = nil
+				end
+			end
+			for _, key in ipairs(keys) do
+				local before = listeners[key]
+				listeners[key] = fn()
+					follow()
+					if before then
+						before()
+					end
+				end
+			end
+			follow()
+		end,
 	},
 	Target = { ComposerPlaceholder = "composer.placeholder" },
 	ui = {
@@ -50,6 +86,16 @@ astral = {
 	net = {
 		intercept = fn(definition)
 			intercepts[#intercepts + 1] = definition
+			return {
+				remove = fn()
+					for index, known in ipairs(intercepts) do
+						if known == definition then
+							table.remove(intercepts, index)
+							return
+						end
+					end
+				end,
+			}
 		end,
 	},
 	json = {
@@ -85,7 +131,7 @@ local fn is_null(value)
 	return value != value
 end
 
-assert(gateway == nil, "follows no events while every decoration is shown")
+assert(gateway == nil and #intercepts == 0, "follows no events or requests while every decoration is shown")
 change("avatarDecorations", true)
 change("serverTags", true)
 assert(subscriptions == 1, "follows events once")
@@ -169,7 +215,9 @@ assert(type(profile.body.badges) == "table" and #profile.body.badges == 0, "clea
 for _, key in ipairs({ "avatarDecorations", "serverTags", "badges" }) do
 	change(key, false)
 end
-assert(gateway == nil, "stops following events once every decoration is shown again")
+assert(gateway == nil and #intercepts == 1, "only reads profiles while frames alone are hidden")
+change("profileFrames", false)
+assert(#intercepts == 0, "stops reading requests once every decoration is shown again")
 assert(placeholder() == nil, "keeps Discord's placeholder by default")
 values.placeholder = "  Say something  "
 assert(placeholder() == "Say something", "shows your own placeholder")

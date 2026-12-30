@@ -342,7 +342,7 @@ if astral.net?.intercept then
 
 	fn astral.net.intercept(options)
 		if type(options) != "table" or options.route == nil then
-			return intercept(options)
+			return Registration({ intercept(options) })
 		elseif options.path != nil or options.method != nil then
 			error("astral.net.intercept: give a route, or a path and method, not both", 2)
 		end
@@ -356,14 +356,16 @@ if astral.net?.intercept then
 				return callback(request, ...)
 			end
 		end
-		return intercept({
+		local handle = intercept({
 			method = method,
 			path = pattern,
 			required = options.required,
 			request = with_names(options.request),
 			response = with_names(options.response),
 			failed = with_names(options.failed),
+			expired = with_names(options.expired),
 		})
+		return Registration({ handle })
 	end
 end
 
@@ -858,6 +860,13 @@ local fn owning_group(is_scope)
 	local group = { cancelled = false }
 	local owner = { cancelled = false, is_scope = is_scope, tasks = {}, started = 0 }
 	local cancels = {}
+	local added = 0
+
+	local fn keep(cancel)
+		added += 1
+		cancels[added] = cancel
+		return added
+	end
 
 	local fn guarded(callback)
 		return fn(...)
@@ -867,19 +876,38 @@ local fn owning_group(is_scope)
 		end
 	end
 
+	local fn once(start, callback, cancel)
+		local place
+		local handle = start(guarded(fn(...)
+			if place then
+				cancels[place] = nil
+			end
+			return callback(...)
+		end))
+		if group.cancelled then
+			cancel(handle)
+		else
+			place = keep(|| -> cancel(handle))
+		end
+		return handle
+	end
+
 	fn group:add(cancel)
 		if self.cancelled then
 			cancel()
 		else
-			cancels[#cancels + 1] = cancel
+			keep(cancel)
 		end
 		return cancel
 	end
 
+	fn group:own(registration)
+		self:add(|| -> registration:remove())
+		return registration
+	end
+
 	fn group:after(delay_ms, callback)
-		local timer = astral.time.after(delay_ms, guarded(callback))
-		self:add(|| -> astral.time.cancel(timer))
-		return timer
+		return once(|run| -> astral.time.after(delay_ms, run), callback, astral.time.cancel)
 	end
 
 	fn group:every(interval_ms, callback)
@@ -889,9 +917,7 @@ local fn owning_group(is_scope)
 	end
 
 	fn group:request(options, callback)
-		local request = astral.net.request(options, guarded(callback))
-		self:add(|| -> astral.net.cancel(request))
-		return request
+		return once(|run| -> astral.net.request(options, run), callback, astral.net.cancel)
 	end
 
 	fn group:discord(options, callback)
@@ -936,8 +962,13 @@ local fn owning_group(is_scope)
 		end
 		owner.cancelled = true
 		group.cancelled = true
-		for index = #cancels, 1, -1 do
-			pcall(cancels[index])
+		local places = {}
+		for place in pairs(cancels) do
+			places[#places + 1] = place
+		end
+		table.sort(places, |left, right| -> left > right)
+		for _, place in ipairs(places) do
+			pcall(cancels[place])
 		end
 		cancels = {}
 		close_owned(owner)
@@ -2125,6 +2156,49 @@ end
 fn astral.settings.on_change(key, listener)
 	listeners[key] = listeners[key] or {}
 	table.insert(listeners[key], listener)
+end
+
+fn astral.settings.while_on(keys, func)
+	keys = type(keys) == "string" and { keys } or keys
+	if type(keys) != "table" or #keys == 0 or type(func) != "function" then
+		error("astral.settings.while_on: give a setting's key, or a list of keys, and a function", 2)
+	end
+	local group
+	local is_starting = false
+
+	local fn is_any_on()
+		for _, key in ipairs(keys) do
+			if astral.settings.get(key) == true then
+				return true
+			end
+		end
+		return false
+	end
+
+	local fn follow()
+		local is_on = is_any_on()
+		if is_starting or is_on == (group != nil) then
+			return
+		elseif not is_on then
+			local ended = group
+			group = nil
+			ended:cancel()
+			return
+		end
+		is_starting = true
+		local ok, started = pcall(astral.task.scope, func)
+		is_starting = false
+		if not ok then
+			error(started, 0)
+		end
+		group = started
+		follow()
+	end
+
+	for _, key in ipairs(keys) do
+		astral.settings.on_change(key, follow)
+	end
+	follow()
 end
 
 local Section = astral.class("Section")

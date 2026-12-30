@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::api::Outcome;
+use super::required_hooks::RequiredHook;
 use super::rules::{PatchRule, TextRule};
 use super::{Plugin, boundary};
 use crate::api::NOREF;
@@ -23,6 +24,7 @@ pub enum Registration {
     OutgoingTransform(c_int),
     ProfileTab(u64),
     Relabeler(c_int),
+    RequestHook(u64),
     SheetStyler(c_int),
     TextRule(Arc<TextRule>),
     TextStyler(c_int),
@@ -96,6 +98,21 @@ fn take_action(list: &mut Vec<super::MessageAction>, identifier: u64) -> Vec<c_i
         .collect()
 }
 
+fn take_request_hook(plugin: &mut Plugin, identifier: u64) -> Vec<c_int> {
+    let Some(hook) = take(&mut plugin.http_hooks, |hook| hook.id == identifier) else {
+        return Vec::new();
+    };
+
+    if hook.required {
+        take(&mut plugin.required_hooks, |required| {
+            matches!(required, RequiredHook::Request { method, pattern }
+                if *method == hook.method && *pattern == hook.pattern)
+        });
+    }
+
+    vec![hook.request, hook.response, hook.failed, hook.expired]
+}
+
 /// Takes the registration off its list and returns the functions it held.
 fn detach(plugin: &mut Plugin, registration: &Registration) -> Vec<c_int> {
     match registration {
@@ -143,7 +160,7 @@ fn detach(plugin: &mut Plugin, registration: &Registration) -> Vec<c_int> {
 
             if removed.is_some_and(|transform| transform.required) {
                 take(&mut plugin.required_hooks, |hook| {
-                    matches!(hook, super::required_hooks::RequiredHook::MessageText)
+                    matches!(hook, RequiredHook::MessageText)
                 });
             }
 
@@ -159,6 +176,7 @@ fn detach(plugin: &mut Plugin, registration: &Registration) -> Vec<c_int> {
                 .into_iter()
                 .collect()
         }
+        Registration::RequestHook(identifier) => take_request_hook(plugin, *identifier),
         Registration::SheetStyler(reference) => {
             take_function(&mut plugin.sheet_stylers, *reference)
         }
