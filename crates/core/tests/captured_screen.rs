@@ -87,6 +87,7 @@ fn every_device_captured_batch_summarises_to_its_end() {
 fn app_gradient() -> Vec<u32> {
     let mut colors = [0_u32; 8];
     let mut angle = 0.0;
+
     let count = unsafe {
         astral_core::wire::backdrop::astral_wire_app_gradient(
             colors.as_mut_ptr(),
@@ -123,6 +124,7 @@ fn show(screen: &CapturedScreen) {
 
 #[test]
 fn a_profile_gradient_never_becomes_the_app_theme() {
+    use astral_core::wire::backdrop::take_gradient_changed;
     use astral_core::wire::out::Out;
     use astral_core::wire::tag::Op;
 
@@ -145,13 +147,20 @@ fn a_profile_gradient_never_becomes_the_app_theme() {
     onyx.put(&ROOT.to_le_bytes());
     show_batch(&onyx.to_vec());
     assert_eq!(app_gradient(), Vec::<u32>::new());
+    take_gradient_changed();
 
     let mut themed = Out::batch();
     themed.create(THEME, b"stack", 1);
     themed.prop_gradient(gradient, 0.0, &theme_colors);
     themed.put_children(ROOT, &[THEME, SCREEN]);
     show_batch(&themed.to_vec());
+    assert!(
+        take_gradient_changed(),
+        "addons draw again under a new theme"
+    );
     assert_eq!(app_gradient(), theme_colors);
+    show_batch(&themed.to_vec());
+    assert!(!take_gradient_changed(), "the same theme changes nothing");
 
     let mut back_to_onyx = Out::batch();
     back_to_onyx.put_children(ROOT, &[SCREEN]);
@@ -169,6 +178,7 @@ fn a_theme_switch_changes_the_app_theme_at_once() {
         .iter()
         .find(|(name, _)| name == "session.bin")
         .expect("capture");
+
     let switch = |stops: &[u32]| {
         unsafe { astral_wire_set_background_gradient(stops.as_ptr(), stops.len()) };
         astral_core::wire::backdrop::note_recolored();
@@ -192,6 +202,7 @@ fn a_theme_switch_changes_the_app_theme_at_once() {
 #[test]
 fn only_the_gradient_under_the_root_is_the_app_theme() {
     let captures = shipped_captures();
+
     let named = |wanted: &str| {
         &captures
             .iter()
