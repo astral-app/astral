@@ -11,6 +11,9 @@ const BLOCK_FOOTER: usize = 24;
 const SIGNATURE_V3_1: u32 = 0x1b93_ad61;
 const SIGNATURE_V3: u32 = 0xf053_68c0;
 const SIGNATURE_V2: u32 = 0x7109_871a;
+const PROOF_OF_ROTATION: u32 = 0x3ba0_6f8c;
+const PROOF_HEADER: usize = 8;
+const SUPPORTED_VERSIONS: usize = 8;
 const SEQUENCE: u8 = 0x30;
 const SET: u8 = 0x31;
 const OBJECT_IDENTIFIER: u8 = 0x06;
@@ -102,29 +105,88 @@ fn prefixed(bytes: &[u8], offset: usize) -> Option<(&[u8], usize)> {
     ))
 }
 
-fn first_certificate(block: &[u8]) -> Option<&[u8]> {
+fn first_signed_data(block: &[u8]) -> Option<&[u8]> {
     let (signers, _) = prefixed(block, 0)?;
     let (signer, _) = prefixed(signers, 0)?;
-    let (signed_data, _) = prefixed(signer, 0)?;
+
+    prefixed(signer, 0).map(|(signed_data, _)| signed_data)
+}
+
+fn first_certificate(block: &[u8]) -> Option<&[u8]> {
+    let signed_data = first_signed_data(block)?;
     let (_, after_digests) = prefixed(signed_data, 0)?;
     let (certificates, _) = prefixed(signed_data, after_digests)?;
 
     prefixed(certificates, 0).map(|(certificate, _)| certificate)
 }
 
-pub fn certificate(file: &mut (impl Read + Seek)) -> Option<Vec<u8>> {
+fn items(bytes: &[u8]) -> Vec<&[u8]> {
+    let mut found = Vec::new();
+    let mut offset = 0;
+
+    while let Some((item, next)) = prefixed(bytes, offset) {
+        found.push(item);
+        offset = next;
+    }
+
+    found
+}
+
+fn proof(block: &[u8]) -> Option<&[u8]> {
+    let signed_data = first_signed_data(block)?;
+    let (_, after_digests) = prefixed(signed_data, 0)?;
+    let (_, after_certificates) = prefixed(signed_data, after_digests)?;
+    let (attributes, _) = prefixed(signed_data, after_certificates + SUPPORTED_VERSIONS)?;
+
+    items(attributes)
+        .into_iter()
+        .find(|attribute| u32_at(attribute, 0) == Some(PROOF_OF_ROTATION))?
+        .get(PROOF_HEADER..)
+}
+
+fn proven_certificates(block: &[u8]) -> Vec<Vec<u8>> {
+    items(proof(block).unwrap_or_default())
+        .into_iter()
+        .filter_map(|node| prefixed(prefixed(node, 0)?.0, 0))
+        .map(|(certificate, _)| certificate.to_vec())
+        .collect()
+}
+
+fn newest_scheme<T>(
+    file: &mut (impl Read + Seek),
+    read: impl Fn(u32, &[u8]) -> Option<T>,
+) -> Option<T> {
     let pairs = signing_block(file)?;
     let found = blocks(&pairs);
 
     [SIGNATURE_V3_1, SIGNATURE_V3, SIGNATURE_V2]
-        .iter()
+        .into_iter()
         .find_map(|wanted| {
             found
                 .iter()
-                .find(|(id, _)| id == wanted)
-                .and_then(|(_, block)| first_certificate(block))
-                .map(<[u8]>::to_vec)
+                .find(|(id, _)| *id == wanted)
+                .and_then(|(id, block)| read(*id, block))
         })
+}
+
+pub fn certificate(file: &mut (impl Read + Seek)) -> Option<Vec<u8>> {
+    newest_scheme(file, |_, block| {
+        first_certificate(block).map(<[u8]>::to_vec)
+    })
+}
+
+/// The certificate that signed the APK and the earlier ones it replaced. Android still reports the oldest of them.
+pub fn certificates(file: &mut (impl Read + Seek)) -> Vec<Vec<u8>> {
+    newest_scheme(file, |scheme, block| {
+        let mut all = vec![first_certificate(block)?.to_vec()];
+
+        if scheme != SIGNATURE_V2 {
+            all.extend(proven_certificates(block));
+        }
+
+        Some(all)
+    })
+    .unwrap_or_default()
 }
 
 pub fn digest(certificate: &[u8]) -> String {
@@ -248,13 +310,29 @@ mod tests {
     }
 
     fn apk_with(certificate: &[u8]) -> Vec<u8> {
+        signed_apk(SIGNATURE_V2, certificate, &[])
+    }
+
+    fn proof_attribute(certificates: [&[u8]; 2]) -> Vec<u8> {
+        let mut attribute = PROOF_OF_ROTATION.to_le_bytes().to_vec();
+        attribute.extend(1u32.to_le_bytes());
+
+        for certificate in certificates {
+            attribute.extend(lengthed(&lengthed(&lengthed(certificate))));
+        }
+
+        lengthed(&lengthed(&attribute))
+    }
+
+    fn signed_apk(scheme: u32, certificate: &[u8], attributes: &[u8]) -> Vec<u8> {
         let mut signed_data = lengthed(&[]);
         signed_data.extend(lengthed(&lengthed(certificate)));
+        signed_data.extend(attributes);
         let block = lengthed(&lengthed(&lengthed(&signed_data)));
         let mut pair = (u64::try_from(block.len() + 4).unwrap())
             .to_le_bytes()
             .to_vec();
-        pair.extend(SIGNATURE_V2.to_le_bytes());
+        pair.extend(scheme.to_le_bytes());
         pair.extend(&block);
         let size = u64::try_from(pair.len() + BLOCK_FOOTER).unwrap();
         let mut apk = vec![0u8; 4];
@@ -281,6 +359,22 @@ mod tests {
             Some(certificate.as_slice())
         );
         assert_eq!(digest(b"").len(), 64);
+    }
+
+    #[test]
+    fn a_replaced_signer_is_named_after_the_new_one() {
+        let (old, new) = (b"old".as_slice(), b"new".as_slice());
+        let mut attributes = vec![0; SUPPORTED_VERSIONS];
+        attributes.extend(proof_attribute([old, new]));
+        let apk = signed_apk(SIGNATURE_V3, new, &attributes);
+        assert_eq!(
+            certificates(&mut std::io::Cursor::new(&apk)),
+            [new, old, new]
+        );
+        assert_eq!(
+            certificates(&mut std::io::Cursor::new(apk_with(old))),
+            [old]
+        );
     }
 
     #[test]
