@@ -14,12 +14,19 @@ const LIBRARY: &str = "astral.dylib";
 const DAY: u64 = 24 * 60 * 60;
 const SOON: u64 = 2 * DAY;
 const MANIFEST: &str = "AstralExtensions.toml";
+pub const OPEN_IN_ASTRAL: &str = "OpenInAstral.appex";
+
 const PURPOSES: [(&str, &str); 4] = [
     ("Share.appex", "sharing to Discord from other apps"),
-    ("OpenInAstral.appex", "opening Discord links from Safari"),
+    (OPEN_IN_ASTRAL, "opening Discord links from Safari"),
     ("BroadcastUpload.appex", "sharing your screen"),
     ("LockscreenWidget.appex", "lock screen widgets"),
 ];
+
+/// Whether astral adds this extension itself, which needs nothing from Discord's shared storage.
+pub fn is_own_extension(name: &str) -> bool {
+    name == OPEN_IN_ASTRAL
+}
 
 /// How bad a finding is for the person who installs the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -139,9 +146,11 @@ impl Bundle {
     fn is_covered(&self) -> bool {
         let entitlements = self.profile_entitlements();
         let allowed = text(&entitlements, APPLICATION_ID);
+
         let Some((_, pattern)) = allowed.split_once('.') else {
             return true;
         };
+
         let id = self.id();
 
         pattern
@@ -160,6 +169,7 @@ impl<R: Read + Seek> App<R> {
         let executable = executable::read(&self.0.read(&program)?)
             .ok_or_else(|| format!("{program} isn't an iPhone program"))?;
         let profile = format!("{folder}embedded.mobileprovision");
+
         let profile = if self.0.has(&profile) {
             profile_values(&self.0.read(&profile)?)
         } else {
@@ -285,6 +295,7 @@ fn check_groups(report: &mut Report, app: &Bundle, extensions: &[Bundle]) {
 
     let apart: Vec<&str> = extensions
         .iter()
+        .filter(|extension| !is_own_extension(&extension.name))
         .filter(|extension| {
             !extension
                 .groups()
@@ -386,6 +397,7 @@ pub fn inspect(file: impl Read + Seek, now: u64) -> Result<Report, String> {
         expires: app.expires(),
         findings: Vec::new(),
     };
+
     check_astral(&mut report, &app, has_library);
     check_signature(&mut report, &app, now);
 

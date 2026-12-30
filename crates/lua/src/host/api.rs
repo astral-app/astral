@@ -743,9 +743,9 @@ pub fn files_usage(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-pub fn push_optional_json(lua: &mut Lua, value: Option<Value>) {
+pub fn push_optional_json(lua: &mut Lua, value: Option<impl core::borrow::Borrow<Value>>) {
     match value {
-        Some(value) => lua.push_json(&value, 0),
+        Some(value) => lua.push_json(value.borrow(), 0),
         None => lua.push_nil(),
     }
 }
@@ -886,7 +886,9 @@ pub fn discord_message(lua: &mut Lua) -> Outcome {
     let mut found = discord::message(&channel, &message);
 
     if !lua.has_permission(Capability::DiscordMessagesContent)
-        && let Some(object) = found.as_mut().and_then(Value::as_object_mut)
+        && let Some(object) = found
+            .as_mut()
+            .and_then(|found| std::sync::Arc::make_mut(found).as_object_mut())
     {
         object.remove("content");
     }
