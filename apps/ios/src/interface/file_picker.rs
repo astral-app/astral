@@ -215,8 +215,13 @@ fn content_types(extensions: &[String], always_fallback: bool) -> Retained<NSArr
 }
 
 fn present_picker(top: &AnyObject, delegate: &FilePicker, types: &NSArray<AnyObject>) {
+    // A sideloaded app is signed with another identifier, and iOS then refuses to open files in place.
     let picker: Retained<AnyObject> = unsafe {
-        msg_send![msg_send![class!(UIDocumentPickerViewController), alloc], initForOpeningContentTypes: types]
+        msg_send![
+            msg_send![class!(UIDocumentPickerViewController), alloc],
+            initForOpeningContentTypes: types,
+            asCopy: true
+        ]
     };
 
     let _: () = unsafe { msg_send![&*picker, setDelegate: delegate] };

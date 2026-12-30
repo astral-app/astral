@@ -1,8 +1,8 @@
 use std::process::ExitCode;
 
 use astral_tools::{
-    android, android_compat, api_diff, apt_repo, attestation, avd, bump, check, ci_run, compat,
-    crash_test, create, dependabot, dev, device, dictionary, discord_assets, discord_build,
+    android, android_compat, api_diff, app_icons, apt_repo, attestation, avd, bump, check, ci_run,
+    compat, crash_test, create, dependabot, dev, device, dictionary, discord_assets, discord_build,
     discord_strings, doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package,
     ios_sdk, ipa, ipa_patches, ipa_recipe, issues, lint, lsp, mcp, og, palette, parity,
     phoenix_layout, phone_bench, previous_versions, proto_fixture, readme, release, release_notes,
@@ -34,6 +34,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "avd",
         "avd <boot|stop|status|discord|deploy|launch|screenshot|open|tap|settings|logs> ...",
         avd::run,
+    ),
+    (
+        "app-icons",
+        "app-icons (compiles apps/ios/app-icons/*.icon with Xcode, for build-ipa to add to Discord's icons)",
+        app_icons::run,
     ),
     (
         "apt-repo",

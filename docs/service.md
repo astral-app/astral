@@ -6,8 +6,8 @@ The `astral-api` worker (`apps/service`) at `https://api.astral.llc` backs the a
 
 Linked roles get their GitHub data from it. A member links Discord and GitHub once; the worker reads their merged pull requests in `astral-app/astral` and their GitHub Sponsors sponsorship of the `astral-app` organization, and reports five values:
 
-- `addon_developer`: every merged change is under `packages/addons/` or `packages/catalog/`.
-- `contributor`: at least one merged change is outside those folders.
+- `addon_developer`: at least one merged change is under `packages/addons/` or `packages/catalog/`.
+- `contributor`: at least one merged change is outside those folders. Someone can hold both.
 - `sponsor`: they sponsor or once sponsored the `astral-app` organization or a maintainer in `.github/FUNDING.yml` on GitHub Sponsors (the organization's Open Collective listing), publicly or privately, monthly or once. It stays once it was seen, so an answer GitHub fails to give never takes the role away.
 - `answers`: how many support questions they helped solve, for the Support role. It adds two counts:
   - threads in the `#support` forum opened by someone else where the opener reacted ✅ to one of their replies, or where the thread carries the `Solved` tag and they replied;
@@ -27,7 +27,7 @@ A member signed in to the astral cloud earns hours while Discord is on screen an
 | Diamond Rank | 3000 | `#6FE3FF` |
 | Transcendent Rank | 6000 | `#E8D7FF` |
 
-A cron run every 15 minutes scans up to 6 changed `#support` threads and reads 3 open ones from the last 14 days again, since a ✅ changes nothing a thread list shows, registers the metadata and refreshes 8 linked members, so roles follow new merges and answers by themselves. Credits are kept per thread, so a ✅ taken back or a reply deleted drops the credit once the thread is read again. Only the newest 500 messages of a thread are read, and nobody loses credit in a longer one.
+A cron run every 15 minutes scans up to 6 changed `#support` threads and reads 3 open ones from the last 14 days again, since a ✅ changes nothing a thread list shows, registers the metadata and refreshes 3 linked members, so roles follow new merges and answers by themselves. Credits are kept per thread, so a ✅ taken back or a reply deleted drops the credit once the thread is read again. Only the newest 500 messages of a thread are read, and nobody loses credit in a longer one.
 
 ### Setup
 

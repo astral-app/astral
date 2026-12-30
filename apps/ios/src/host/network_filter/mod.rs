@@ -129,6 +129,7 @@ static DISCORD_TEMPLATE: Mutex<Option<Shared<AnyObject>>> = Mutex::new(None);
 static GATEWAY: Mutex<Gateway> = Mutex::new(Gateway {
     task: None,
     readable: false,
+    unwanted: false,
     transcoder: None,
     injected: VecDeque::new(),
 });
@@ -136,6 +137,8 @@ static GATEWAY: Mutex<Gateway> = Mutex::new(Gateway {
 struct Gateway {
     task: Option<Weak<AnyObject>>,
     readable: bool,
+    /// Opened compressed because nothing read it at the time.
+    unwanted: bool,
     transcoder: Option<GatewayTranscoder>,
     injected: VecDeque<String>,
 }

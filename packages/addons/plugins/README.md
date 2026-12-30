@@ -1,6 +1,6 @@
 # Plugins
 
-96 first-party plugins for astral, each in its own folder here.
+97 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -29,6 +29,7 @@
 - <img src="../../assets/readme-icons/discord-status.svg" width="20" height="20" align="absmiddle" alt=""> [Discord Status](discord-status/): Tells you when Discord itself is having an outage, from discordstatus.com, so you know it isn't your connection or astral.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Enhanced Blocking](enhanced-blocking/): Hides messages by user, keyword or reply author, including people you blocked, edits and messages already loaded.
 - <img src="../../assets/readme-icons/reaction-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Expression Tools](expression-tools/): Useful tools for custom emojis and stickers.
+- <img src="../../assets/readme-icons/nitro-wheel-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Fake Nitro](fake-nitro/): Sends emojis and stickers you can't use as links, shows other people's as real ones, and unlocks Nitro themes and app icons on this device.
 - <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [File Size On Picker](file-size-on-picker/): Shows file sizes on media picker thumbnails.
 - <img src="../../assets/readme-icons/gif-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Fix GIF Download](fix-gif-download/): Save Discord GIFs as GIF files instead of videos.
 - <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Fix YouTube Embeds](fix-youtube-embeds/): Plays YouTube videos that are blocked from playing in Discord, such as music videos from UMG, instead of showing an error.

@@ -1,4 +1,4 @@
-use astral_core::app::{self};
+use astral_core::app::{self, network};
 use block2::RcBlock;
 use dispatch2::DispatchQoS;
 use objc2::rc::Weak;
@@ -19,6 +19,7 @@ pub fn astral_dispatch_local_gateway_event(message: &NSString) -> Bool {
         gateway(|gateway| gateway.task.as_ref().and_then(Weak::load).is_some() && gateway.readable);
 
     if readable != Some(true) || message.is_empty() {
+        reopen_unread_gateway();
         return Bool::NO;
     }
 
@@ -78,4 +79,21 @@ pub fn astral_restart_gateway_session() {
     let nothing: *mut AnyObject = core::ptr::null_mut();
     let _: () = unsafe { msg_send![&*task, cancelWithCloseCode: GOING_AWAY, reason: nothing] };
     app::developer_log("network filter: closed the gateway so it reconnects with the new settings");
+}
+
+/// Discord can open its gateway before addons start or before one is installed. Once an addon reads
+/// the gateway, a connection opened without one is closed, so that Discord opens a readable one.
+pub(super) fn reopen_unread_gateway() {
+    if gateway(|gateway| gateway.unwanted) != Some(true) {
+        return;
+    }
+
+    global(DispatchQoS::Utility, || {
+        let reopens = network::wants_uncompressed_gateway()
+            && gateway(|gateway| core::mem::take(&mut gateway.unwanted)) == Some(true);
+
+        if reopens {
+            astral_restart_gateway_session();
+        }
+    });
 }
