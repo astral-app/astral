@@ -177,7 +177,7 @@ fn a_row_under_every_message_costs_swipes_and_is_named() {
 
 fn coloured(shades: &str) -> String {
     format!(
-        "local shades = {shades}\nlocal known, count = {{}}, 0\nastral.ui.patch({{ id = \"message.author:\", type = \"text\" }}, fn(node)\n\tif not known[node.author_id] then\n\t\tcount += 1\n\t\tknown[node.author_id] = count\n\tend\n\treturn {{ text_color = shades(known[node.author_id]) }}\nend)\n"
+        "local shades = {shades}\nlocal known, count = {{}}, 0\nastral.ui.patch({{ id = \"message.author:\", type = \"text\" }}, fn(node)\n\tif not node.author_id then\n\t\treturn nil\n\tend\n\tif not known[node.author_id] then\n\t\tcount += 1\n\t\tknown[node.author_id] = count\n\tend\n\treturn {{ text_color = shades(known[node.author_id]) }}\nend)\n"
     )
 }
 
