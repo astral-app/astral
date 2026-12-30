@@ -891,6 +891,12 @@ pub fn pending_updates() -> Vec<u8> {
     });
     let authors_learned = wire::decorate::take_authors_learned();
 
+    if wire::backdrop::take_gradient_changed() {
+        wire::patch::refresh_all_node_patches();
+        wire::refresh_scope::widen();
+        refresh_parts();
+    }
+
     let refresh = REFRESH_DECORATIONS.swap(false, Ordering::AcqRel);
     let busy = wire::patch::astral_wire_take_refresh_busy() != 0;
 
@@ -1724,6 +1730,7 @@ pub fn developer_log(line: &str) {
 pub fn decorations_pending() -> bool {
     REFRESH_DECORATIONS.load(Ordering::Acquire)
         || crate::wire::decorate::authors_learned()
+        || crate::wire::backdrop::gradient_changed()
         || crate::lua::host::nodes::decorations_queued()
         || crate::wire::profile_tabs::dirty()
         || crate::wire::regions::dirty()
