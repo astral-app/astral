@@ -74,6 +74,12 @@ local buttons = astral.settings.section(t("SECTION_BUTTONS"))
 for _, button in ipairs(BUTTONS) do
 	buttons:switch(button.key, t(button.label), button.default, t($"{button.label}_SUBTITLE"))
 end
+-- Discord's placeholder may take 255 bytes, and a character up to four.
+local MAX_PLACEHOLDER = 60
+astral.settings.section(t("SECTION_COMPOSER")):text("placeholder", t("PLACEHOLDER"), "", {
+	subtitle = t("PLACEHOLDER_SUBTITLE"),
+	max_length = MAX_PLACEHOLDER,
+})
 local decorations = astral.settings.section(t("SECTION_DECORATIONS"))
 for _, decoration in ipairs(DECORATIONS) do
 	decorations:switch(decoration.key, t(decoration.label), false, t($"{decoration.label}_SUBTITLE"))
@@ -108,6 +114,11 @@ for _, button in ipairs(BUTTONS) do
 		astral.ui.patch(selector, hide_when_enabled(button))
 	end
 end
+
+astral.ui.relabel(astral.Target.ComposerPlaceholder, fn()
+	local text = tostring(enabled("placeholder", "")):match("^%s*(.-)%s*$")
+	return text != "" and text or nil
+end)
 
 local fn stripped_fields(for_profile)
 	local fields = {}

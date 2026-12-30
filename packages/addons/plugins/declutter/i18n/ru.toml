@@ -52,3 +52,6 @@ PROFILE_TABS = "Вкладки списка желаний и активност
 PROFILE_TABS_SUBTITLE = "Скрывает в профилях вкладки «Список желаний», «Доска» и «Активность»."
 SERVER_THEMES = "Темы серверов"
 SERVER_THEMES_SUBTITLE = "Использует вашу личную тему на всех серверах."
+SECTION_COMPOSER = "Поле чата"
+PLACEHOLDER = "Подсказка"
+PLACEHOLDER_SUBTITLE = "Текст в пустом поле чата. Оставьте пустым, чтобы показывать текст Discord."
