@@ -111,6 +111,10 @@ fn span_texts(bytes: &[u8], span: &Span) -> Option<Vec<u8>> {
     None
 }
 
+pub fn is_known_code_block(id: i32) -> bool {
+    with_state(|state| state.blocks.contains_key(&id))
+}
+
 pub fn is_code_block(bytes: &[u8], span: &Span) -> bool {
     let properties = properties::current();
 
