@@ -1,10 +1,14 @@
+use std::sync::OnceLock;
+
 use astral_core::app::host::CalendarEntry;
 use astral_core::lua::host::haptics::{HapticEvent, waveform};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
-use crate::{host::intents, interface::screen_geometry, launch::activities, runtime::java};
+use crate::{
+    host::content, host::intents, interface::screen_geometry, launch::activities, runtime::java,
+};
 
 const TOAST_SHORT: i32 = 0;
 const TOAST_LONG: i32 = 1;
@@ -103,11 +107,35 @@ pub fn dismiss_keyboard(env: &mut Env) -> Result<()> {
     })
 }
 
-pub fn haptic_pattern(env: &mut Env, events: &[HapticEvent]) -> Result<()> {
+fn has_vibrator(env: &mut Env) -> Result<bool> {
+    static HAS_VIBRATOR: OnceLock<bool> = OnceLock::new();
+
+    if let Some(known) = HAS_VIBRATOR.get() {
+        return Ok(*known);
+    }
+
+    let context = content::application(env)?;
+    let vibrator = intents::system_service(env, &context, "vibrator")?;
+
+    let found = !vibrator.is_null()
+        && env
+            .call_method(
+                &vibrator,
+                jni::jni_str!("hasVibrator"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
+            .z()?;
+
+    Ok(*HAS_VIBRATOR.get_or_init(|| found))
+}
+
+/// Plays a pattern, and tells whether this phone can.
+pub fn haptic_pattern(env: &mut Env, events: &[HapticEvent]) -> Result<bool> {
     let (timings, amplitudes) = waveform(events);
 
-    if timings.is_empty() || java::sdk_level(env)? < ANDROID_O {
-        return Ok(());
+    if timings.is_empty() || java::sdk_level(env)? < ANDROID_O || !has_vibrator(env)? {
+        return Ok(false);
     }
 
     on_usable_main(env, move |env, activity| {
@@ -149,7 +177,9 @@ pub fn haptic_pattern(env: &mut Env, events: &[HapticEvent]) -> Result<()> {
         )?;
 
         Ok(())
-    })
+    })?;
+
+    Ok(true)
 }
 
 pub fn announce(env: &mut Env, text: String) -> Result<()> {

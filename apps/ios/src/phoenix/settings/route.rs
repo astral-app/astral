@@ -1,6 +1,6 @@
 use core::ffi::{CStr, c_void};
 
-use astral_core::app;
+use astral_core::app::{self, DiscordBuild};
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 
 use super::capture::start_capture;
@@ -47,7 +47,7 @@ fn start_route() -> Option<String> {
         return Some("unsupported-image".into());
     }
 
-    if let Some(stopped) = app::stop_list_reason(&phoenix_uuid()) {
+    if let Some(stopped) = app::stop_list_reason(DiscordBuild::PhoenixImage(&phoenix_uuid())) {
         set_route("stopped-by-catalog");
         return Some(format!("stopped-by-catalog: {stopped}"));
     }

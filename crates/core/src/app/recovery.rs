@@ -36,13 +36,10 @@ pub fn request_safe_start(reason: Reason) {
     });
 }
 
-pub fn prompt_recovery() {
+pub fn prompt_recovery(failures: core::ffi::c_int) {
     prompt(tr_with(
         "ASTRAL_LAUNCH_RECOVERY",
-        &[(
-            "count",
-            crate::diagnostics::launch_guard::RECOVERY_AFTER.to_string(),
-        )],
+        &[("count", failures.to_string())],
     ));
 }
 
@@ -64,6 +61,7 @@ fn prompt(message: String) {
             cancel: tr("ASTRAL_RECOVERY_KEEP_PAUSED").into(),
             ..Question::default()
         };
+
         super::questions::ask_to(&question, resume);
     });
 }

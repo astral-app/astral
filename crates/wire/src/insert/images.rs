@@ -1,16 +1,9 @@
 use super::{
-    IMAGE_SELECTOR, Out, PICKER_ANCESTORS, PICKER_IMAGE_SELECTOR, Span, State, TARGET_CHILDREN,
-    Target, Writer, batch_of, evaluate, find_string, in_picker_preview, known_children,
-    list_children, prefix_length, properties, read_identifier, remember_children, type_is,
+    Arc, IMAGE_SELECTOR, InsertPrefixes, Out, PICKER_ANCESTORS, PICKER_IMAGE_SELECTOR, Span, State,
+    TARGET_CHILDREN, Target, Writer, batch_of, evaluate, find_string, in_picker_preview,
+    known_children, list_children, properties, read_identifier, remember_children, type_is,
     wire_creation, wire_discord_parent, wire_parent_of,
 };
-
-pub(super) fn image_selector(prefixes: &[Vec<u8>], namespace: &[u8], uri: &[u8]) -> bool {
-    prefixes
-        .iter()
-        .filter_map(|prefix| prefix.strip_prefix(namespace))
-        .any(|selector| !selector.is_empty() && uri.starts_with(selector))
-}
 
 pub(super) fn image_parent(bytes: *const u8, spans: &[Span], node: i32) -> i32 {
     let parent = unsafe { wire_parent_of(bytes, spans.as_ptr(), spans.len(), node) };
@@ -54,15 +47,14 @@ pub(super) fn insert_at_image(
         return;
     };
 
-    let namespace = if image_selector(&state.prefixes, PICKER_IMAGE_SELECTOR, uri)
-        && in_picker_preview(bytes, spans, span.id)
-    {
-        PICKER_IMAGE_SELECTOR
-    } else if image_selector(&state.prefixes, IMAGE_SELECTOR, uri) {
-        IMAGE_SELECTOR
-    } else {
-        return;
-    };
+    let namespace =
+        if state.prefixes.picker_images.matches(uri) && in_picker_preview(bytes, spans, span.id) {
+            PICKER_IMAGE_SELECTOR
+        } else if state.prefixes.images.matches(uri) {
+            IMAGE_SELECTOR
+        } else {
+            return;
+        };
 
     let parent = image_parent(bytes, spans, span.id);
 
@@ -90,7 +82,7 @@ pub(super) fn insert_at_image(
         remember_children(&mut target, children.into_iter());
     }
 
-    let prefixes = state.prefixes.clone();
+    let prefixes = Arc::clone(&state.prefixes);
     let mut staged = Out::default();
 
     if evaluate(&mut staged, &prefixes, parent, &mut target, false) {
@@ -103,7 +95,7 @@ pub(super) fn insert_at_image(
 
 pub(super) fn follow_image(
     state: &mut State,
-    prefixes: &[Vec<u8>],
+    prefixes: &InsertPrefixes,
     data: &[u8],
     span: &Span,
     writer: &mut Writer,
@@ -144,7 +136,7 @@ pub(super) fn follow_image(
 
 pub(super) fn retarget(
     state: &mut State,
-    prefixes: &[Vec<u8>],
+    prefixes: &InsertPrefixes,
     data: &[u8],
     span: &Span,
     writer: &mut Writer,
@@ -162,7 +154,7 @@ pub(super) fn retarget(
         return;
     }
 
-    if prefix_length(prefixes, identifier) == 0 {
+    if prefixes.length_in(identifier) == 0 {
         if tracked.is_some() {
             state.abandon(span.id);
         }
