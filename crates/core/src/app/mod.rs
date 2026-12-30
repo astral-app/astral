@@ -1055,8 +1055,27 @@ fn resources_directory() -> Option<&'static str> {
 
 pub(crate) fn install_hooks() {
     crate::support::log::set_host_writer(host::log);
-    crate::discord::cache::on_retry(request_decoration_refresh);
+    crate::discord::cache::on_retry(redraw_missing);
     crate::render::image_assets::set_resources_directory(resources_directory);
+}
+
+fn redraw_missing(missing: &crate::discord::missing::Missing) {
+    let scope = crate::wire::refresh_scope::Scope {
+        messages: missing.messages.clone(),
+        users: missing.users.clone(),
+        channels: missing.channels.clone(),
+        elements: missing
+            .elements
+            .iter()
+            .map(|element| element.clone().into_bytes())
+            .collect(),
+    };
+
+    if missing.is_everything || scope == Default::default() {
+        request_decoration_refresh();
+    } else {
+        lua_host::redraw_parts(scope);
+    }
 }
 
 pub fn refresh_decorations() {
