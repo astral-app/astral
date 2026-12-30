@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 
 use super::state::BLOCKED_REQUESTS;
 
+use crate::lua::enums::Event;
+
 use crate::lua::host::http::{
     COMMAND_APPLICATION, COMMAND_APPLICATION_ICON, HttpRequest, HttpResponse,
 };
@@ -309,8 +311,11 @@ pub fn note_compressed_frame() {
     COMPRESSED_FRAMES.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Discord can open its gateway before addons have started, so what they needed last time counts.
 pub fn wants_uncompressed_gateway() -> bool {
-    super::staff_dev_tools_enabled() || super::needs_gateway_events()
+    super::staff_dev_tools_enabled()
+        || super::needs_gateway_events()
+        || super::expected_listeners::expects(Event::Gateway)
 }
 
 pub fn stats() -> Value {

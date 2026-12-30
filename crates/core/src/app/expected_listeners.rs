@@ -8,7 +8,7 @@ use crate::lua::host::listening;
 
 const FILE: &str = "expected-listeners";
 const LONGEST_WAIT: Duration = Duration::from_secs(3);
-const REMEMBERED: [Event; 2] = [Event::ShareReceive, Event::NotificationPush];
+const REMEMBERED: [Event; 3] = [Event::ShareReceive, Event::NotificationPush, Event::Gateway];
 
 #[derive(Default)]
 struct Launch {
@@ -62,6 +62,13 @@ impl ExpectedListeners {
     pub fn addons_started(&self) {
         self.launch().deadline = None;
         self.started.notify_all();
+    }
+
+    /// Whether addons that are still starting listened to the event last time.
+    pub fn expects(&self, event: Event) -> bool {
+        let launch = self.launch();
+
+        launch.deadline.is_some() && launch.expected.contains(event.value())
     }
 
     pub fn wait_for(&self, event: Event) {
@@ -118,7 +125,16 @@ pub fn addons_started() {
 }
 
 pub fn remember() {
-    LISTENERS.remember(listening);
+    let reads_gateway = super::needs_gateway_events();
+
+    LISTENERS.remember(|event| match event {
+        Event::Gateway => reads_gateway,
+        _ => listening(event),
+    });
+}
+
+pub fn expects(event: Event) -> bool {
+    LISTENERS.expects(event)
 }
 
 pub fn listens(event: Event) -> bool {

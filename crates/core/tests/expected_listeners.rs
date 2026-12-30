@@ -51,6 +51,17 @@ fn a_launch_waits_only_for_what_an_addon_listened_to_last_time() {
 }
 
 #[test]
+fn a_launch_expects_what_an_addon_listened_to_last_time_until_addons_start() {
+    let listeners = relaunched_after("expects", Event::Gateway, LONG);
+
+    assert!(listeners.expects(Event::Gateway));
+    assert!(!listeners.expects(Event::ShareReceive));
+
+    listeners.addons_started();
+    assert!(!listeners.expects(Event::Gateway));
+}
+
+#[test]
 fn a_launch_gives_up_on_addons_that_never_start() {
     let listeners = relaunched_after("never-start", Event::NotificationPush, SHORT);
 
