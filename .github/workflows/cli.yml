@@ -130,7 +130,7 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_DEV_STRIP: debuginfo
         run: |
-          mbx build --quiet -p astral-tools
+          mbx build --quiet -p astral-tools --bin astral
           mkdir -p .astral-cli
           cp target/debug/astral .astral-cli/astral
 

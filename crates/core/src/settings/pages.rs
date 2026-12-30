@@ -53,6 +53,7 @@ mod changes;
 pub mod commands;
 pub mod console;
 pub mod crash_fixes;
+pub mod earlier_versions;
 mod empty;
 pub mod everywhere;
 pub mod following;
@@ -3175,7 +3176,7 @@ pub fn released_version(listed: &str, published: &str) -> String {
 fn astral_update_available(latest: &str) -> bool {
     let installed = version();
 
-    !installed.is_empty() && version_is_newer(latest, &installed)
+    !installed.is_empty() && version_is_newer(latest, &installed) && !earlier_versions::stays()
 }
 
 static APP_UPDATES_ANNOUNCED: AtomicBool = AtomicBool::new(true);
@@ -4185,6 +4186,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         NOTIFICATION_LOG_ROUTE => notification_log_page,
         messages::ROUTE => messages::model,
         changes::ROUTE => changes::changes_page,
+        earlier_versions::ROUTE => earlier_versions::model,
         startup_timings::ROUTE => startup_timings::startup_timings_page,
         _ => return None,
     })
@@ -4354,6 +4356,16 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == changes::ROUTE {
         return Some(changes::ROUTE.into());
+    }
+
+    if route == earlier_versions::ROUTE {
+        earlier_versions::action(key);
+        return None;
+    }
+
+    if key == earlier_versions::ROUTE {
+        earlier_versions::refresh(changed);
+        return Some(earlier_versions::ROUTE.into());
     }
 
     if key == startup_timings::ROUTE {

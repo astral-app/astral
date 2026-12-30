@@ -56,6 +56,7 @@ pub mod press_outcome;
 pub mod pressable;
 pub mod questions;
 pub mod recovery;
+pub mod removed_features;
 pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
@@ -108,6 +109,7 @@ use crate::wire::pages::AstralRowSpec;
 pub use self::host::{Bridge, set_bridge};
 pub use self::platform::{picked_media_fetched, picked_video_found};
 pub use crate::lua::host::{debug_alt, inspector, sheet_text};
+pub use crate::plugins::marketplace::DiscordBuild;
 
 const IDENTIFIER_CAPACITY: usize = 128;
 const COMPOSER_EVENT_LIMIT: usize = 65_536;
@@ -489,6 +491,7 @@ pub fn prepare(launch: Launch) -> &'static App {
         discord_version: launch.discord_version,
         languages: launch.languages,
         recovering: verdict.enter_recovery != 0,
+        failed_launches: verdict.failures,
         environment,
     });
 
@@ -520,6 +523,11 @@ pub fn prepare(launch: Launch) -> &'static App {
     }
 
     theme::configure_marketplace(current);
+
+    if verdict.failures > 0 {
+        crate::plugins::marketplace::save_newest_catalog();
+    }
+
     let startup_theme =
         theme_schedule::scheduled(current).unwrap_or_else(|| theme::active(current));
     theme::apply(current, &startup_theme);
@@ -582,7 +590,7 @@ pub fn start() -> usize {
         theme_schedule::await_change(current);
 
         if current.recovering() && !safe_mode {
-            recovery::prompt_recovery();
+            recovery::prompt_recovery(current.failed_launches());
         } else if safe_start && !safe_mode {
             recovery::prompt_safe_start();
         }
@@ -1048,8 +1056,27 @@ fn resources_directory() -> Option<&'static str> {
 
 pub(crate) fn install_hooks() {
     crate::support::log::set_host_writer(host::log);
-    crate::discord::cache::on_retry(request_decoration_refresh);
+    crate::discord::cache::on_retry(redraw_missing);
     crate::render::image_assets::set_resources_directory(resources_directory);
+}
+
+fn redraw_missing(missing: &crate::discord::missing::Missing) {
+    let scope = crate::wire::refresh_scope::Scope {
+        messages: missing.messages.clone(),
+        users: missing.users.clone(),
+        channels: missing.channels.clone(),
+        elements: missing
+            .elements
+            .iter()
+            .map(|element| element.clone().into_bytes())
+            .collect(),
+    };
+
+    if missing.is_everything || scope == Default::default() {
+        request_decoration_refresh();
+    } else {
+        lua_host::redraw_parts(scope);
+    }
 }
 
 pub fn refresh_decorations() {
@@ -1644,12 +1671,8 @@ pub fn refresh_catalog(force: bool) {
     pages::refresh_catalog_if_due(force);
 }
 
-pub fn stop_list_reason(phoenix: &str) -> Option<String> {
-    let (pointer, length) = raw(phoenix);
-
-    ffi::take_optional(unsafe {
-        crate::plugins::marketplace::astral_marketplace_stop_list_reason(pointer, length)
-    })
+pub fn stop_list_reason(build: DiscordBuild) -> Option<String> {
+    crate::plugins::marketplace::stop_list_reason(build)
 }
 
 pub fn ai_tool_call(request: u64, name: &str, arguments: &str) -> String {

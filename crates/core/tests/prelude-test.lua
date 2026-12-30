@@ -473,11 +473,12 @@ local group = astral.task.group()
 local first = group:after(10, fn() fired += 1 end)
 local second = group:every(10, fn() fired += 1 end)
 local request = group:request({ url = "https://example.com" }, fn() fired += 1 end)
+local third = group:after(20, fn() fired += 1 end)
 group_timers[first]()
 assert(fired == 1, "callbacks run before the group is cancelled")
 group:cancel()
 assert(group.cancelled)
-assert(#cancelled_timers == 2 and cancelled_timers[1] == second and cancelled_timers[2] == first, "every timer is cancelled, newest first")
+assert(#cancelled_timers == 2 and cancelled_timers[1] == third and cancelled_timers[2] == second, "every timer left is cancelled, newest first")
 assert(net_cancelled[1] == request, "requests are cancelled")
 group_timers[second]()
 assert(fired == 1, "callbacks after cancel are skipped")
@@ -529,6 +530,88 @@ local failed_ok, failure = pcall(astral.task.scope, fn(failing)
 end)
 assert(not failed_ok and failure:find("broken"), "errors propagate")
 assert(switched_off[3] == "event 3", "a failing scope cancels what it started")
+
+local cleaned, steps = 0, {}
+local fn cleaning(outer, wait)
+	defer cleaned += 1 end
+	steps[#steps + 1] = "started"
+	wait(outer)
+	steps[#steps + 1] = "went on"
+end
+local fn run_timers()
+	local due = group_timers
+	group_timers = {}
+	for _, callback in ipairs(due) do
+		callback()
+	end
+end
+for name, wait in pairs({
+	sleep = || -> astral.sleep(5),
+	yield = fn()
+		while true do
+			astral.task.yield()
+		end
+	end,
+	pause = || -> coroutine.yield(),
+	timer = |outer| -> astral.await(|done| -> outer:after(5, done)),
+}) do
+	cleaned, steps, group_timers = 0, {}, {}
+	local waiting = astral.task.scope(cleaning, wait)
+	assert(cleaned == 0, name)
+	waiting:cancel()
+	assert(cleaned == 1, $"{name}: cancelling cleans up at once")
+	run_timers()
+	run_timers()
+	assert(cleaned == 1 and #steps == 1, $"{name}: nothing runs after the cancel")
+end
+
+cleaned, steps, group_timers = 0, {}, {}
+local started_late = false
+astral.task.scope(cleaning, fn(outer)
+	outer:cancel()
+	steps[#steps + 1] = "still here"
+	astral.await(fn() started_late = true end)
+end)
+assert(steps[2] == "still here" and #steps == 2 and cleaned == 1, "a task that cancels itself stops at its next wait")
+assert(not started_late, "a cancelled task starts nothing new")
+
+cleaned, steps, group_timers = 0, {}, {}
+local failing_scope = astral.task.scope(fn(outer)
+	outer:async(cleaning, outer, || -> astral.await(fn() end))
+	astral.sleep(5)
+	error("too late")
+end)
+assert(cleaned == 0)
+local late_ok, late_problem = pcall(run_timers)
+assert(not late_ok and late_problem:find("too late"), late_problem)
+assert(failing_scope.cancelled and cleaned == 1, "an error after a wait cancels the rest of the scope")
+
+cleaned, steps, group_timers = 0, {}, {}
+local lasting = astral.task.group()
+lasting:async(cleaning, lasting, || -> astral.await(fn() end))
+lasting:async(fn()
+	astral.sleep(5)
+	error("on its own")
+end)
+assert(not pcall(run_timers) and not lasting.cancelled and cleaned == 0, "a group outlives one failing task")
+lasting:cancel()
+assert(cleaned == 1)
+
+local removals = 0
+local owning = astral.task.group()
+local registration = owning:own({ remove = fn() removals += 1 end })
+assert(removals == 0 and registration.remove, "owning gives the registration back")
+owning:cancel()
+owning:own(registration)
+assert(removals == 2, "a cancelled group removes what it is given at once")
+
+group_timers, cancelled_timers = {}, {}
+local long_lived = astral.task.group()
+long_lived:after(5, fn() end)
+long_lived:after(5, fn() end)
+group_timers[1]()
+long_lived:cancel()
+assert(#cancelled_timers == 1 and cancelled_timers[1] == 2, "a group forgets timers that ran")
 
 local shrunk_ok, shrunk_problem = pcall(property.check, "small numbers", { property.integer(0, 1000) }, |number| -> number < 10)
 assert(not shrunk_ok and shrunk_problem:find("for %(10%)"), shrunk_problem)
@@ -740,16 +823,18 @@ assert(net_intercept({
 		seen_route = $"{sent_request.channel_id} {sent_request.message_id}"
 	end,
 	failed = |sent_request, reason| -> $"{sent_request.message_id} {reason}",
-}) == 7)
+	expired = |sent_request| -> sent_request.message_id,
+}).handles[1] == 7)
 assert(route_hook.method == "PATCH" and route_hook.response == nil and ("/api/v9/channels/1/messages/2"):find(route_hook.path))
 assert(not ("/api/v9/channels/1/messages/2/ack"):find(route_hook.path) and not ("/channels/1/messages/2"):find(route_hook.path))
 route_hook.request({ path = "/api/v9/channels/1/messages/2" })
 assert(seen_route == "1 2" and route_hook.failed({ path = "/api/v9/channels/1/messages/2" }, "offline") == "2 offline")
+assert(route_hook.expired({ path = "/api/v9/channels/1/messages/2" }) == "2")
 net_intercept({ route = "GET /soundboard-default.sounds/{name}" })
 assert(("/api/v10/soundboard-default.sounds/a b"):find(route_hook.path) and not ("/api/v10/soundboard-defaultXsounds/a"):find(route_hook.path))
 assert(not pcall(net_intercept, { route = "messages" }) and not pcall(net_intercept, { route = "GET /a", path = "b" }))
 local plain = { path = "x" }
-assert(net_intercept(plain) == 7 and route_hook == plain)
+assert(net_intercept(plain).handles[1] == 7 and route_hook == plain)
 
 astral.discord.me = || -> "1"
 astral.discord.member = |guild, user| -> guild == "8" and user == "1" and { roles = { "70" } } or nil

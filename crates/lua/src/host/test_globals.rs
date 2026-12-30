@@ -65,6 +65,8 @@ pub fn install(lua: &mut Lua) {
     calendar::forget_test_zone();
     install_regex(lua);
     push_functions(lua, &JSON);
+    lua.push_json_null();
+    lua.set_field(-2, "null");
     lua.set_global("json");
     push_functions(lua, &CALENDAR);
     lua.set_global("calendar");

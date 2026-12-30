@@ -24,6 +24,7 @@ import { cutMedia, mayLoad } from './sim/phone-media';
 import { download } from './export';
 import { listenToMotion } from './sim/tilt';
 import { appsOnPhone, installApp } from './sim/phone-apps';
+import { PhoneSounds } from './sim/phone-sounds';
 import { playVoice, stopVoice } from './sim/voice-player';
 import { type PackageFiles, readDataPackage } from './sim/data-package';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
@@ -177,7 +178,7 @@ export class PhoneControl {
 	#starting?: Promise<void>;
 	#again = false;
 	#calls = new CallSound();
-	#audio?: HTMLAudioElement;
+	#sounds = new PhoneSounds();
 	/** The last values beside the addon's lines. */
 	readonly values = new LiveValues((command, about) =>
 		this.askInstruments({ command, ...about }),
@@ -1397,9 +1398,7 @@ export class PhoneControl {
 		});
 	}
 
-	private play(path: string, volume: number) {
-		this.#audio?.pause();
-
+	private play(path: string, volume: number, owner: string, id: number) {
 		if (!mayLoad(path)) {
 			this.note('The phone is offline, so a sound did not load.');
 
@@ -1409,8 +1408,9 @@ export class PhoneControl {
 		const audio = new Audio(path);
 
 		audio.volume = Math.min(1, Math.max(0, volume));
-		this.#audio = audio;
-		void audio.play().catch(() => this.note('The browser did not play a sound.'));
+		void this.#sounds
+			.play(owner, id, audio)
+			.catch(() => this.note('The browser did not play a sound.'));
 	}
 
 	private perform(effect: PhoneEffect) {
@@ -1449,10 +1449,13 @@ export class PhoneControl {
 				this.note(text('note'));
 				break;
 			case 'sound':
-				this.play(text('path'), Number(effect.volume));
+				this.play(text('path'), Number(effect.volume), text('owner'), Number(effect.sound));
 				break;
 			case 'stopAudio':
-				this.#audio?.pause();
+				this.#sounds.stop(
+					text('owner'),
+					typeof effect.sound === 'number' ? effect.sound : undefined,
+				);
 				break;
 			case 'call':
 				this.#calls.hear(effect as unknown as CallState);
@@ -1477,7 +1480,7 @@ export class PhoneControl {
 				this.dropCapture(Number(effect.request));
 				break;
 			case 'speak':
-				speechSynthesis.speak(new SpeechSynthesisUtterance(text('text')));
+				this.#sounds.speak(text('owner'), Number(effect.sound), text('text'));
 				break;
 			case 'line':
 				this.#lines?.ask(effect as unknown as LineRequest);

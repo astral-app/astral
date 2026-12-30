@@ -12,14 +12,14 @@ const PLUGINS: &str = "packages/addons/plugins/";
 
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(?:function (astral(?:\.[a-z][a-z0-9_]*)+)\(|(astral\.[A-Z][A-Za-z]*) = |function [A-Za-z_.]+(:[a-z_]+)\()",
+        r"^(?:function (astral(?:\.[a-z][a-z0-9_]*)+)\(|(astral\.[A-Z][A-Za-z]*) = |(astral(?:\.[a-z][a-z0-9_]*)+) = nil$|function [A-Za-z_.]+(:[a-z_]+)\()",
     )
     .expect("declaration pattern")
 });
 
 pub(crate) static CALL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"\b(astral(?:\.[a-z][a-z0-9_]*)+)\s*\(|\b(astral\.[A-Z][A-Za-z]*)\b|(:[a-z_]+)\s*\(",
+        r"\b(astral(?:\.[a-z][a-z0-9_]*)+)\s*\(|\b(astral\.[A-Z][A-Za-z]*)\b|\b(astral\.json\.null)\b|(:[a-z_]+)\s*\(",
     )
     .expect("call pattern")
 });

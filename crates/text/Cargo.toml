@@ -7,6 +7,9 @@ publish = false
 [package.metadata.repository]
 compiles = ["apps/web/public/discord-fonts"]
 
+[lib]
+test = false
+
 [dependencies]
 harfrust = "0.16"
 skrifa = "0.50"

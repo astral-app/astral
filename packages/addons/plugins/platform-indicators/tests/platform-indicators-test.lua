@@ -1,4 +1,5 @@
 local decorator, gateway, relabel
+local nodes = {}
 local inserts = {}
 local values, redraws = {}, {}
 local redrawn_channel
@@ -68,6 +69,7 @@ astral = {
 		insert = fn(selector, func)
 			inserts[#inserts + 1] = { selector = selector, build = func }
 		end,
+		node = |id| -> nodes[id],
 		refresh = fn(target)
 			redrawn_channel = target?.channel
 			redraws[#redraws + 1] = target?.user or target?.channel or "everything"
@@ -75,7 +77,7 @@ astral = {
 	},
 	Event = { Gateway = "gateway" },
 	Target = { MessageAuthor = "message.author", ProfileName = "profile.name" },
-	PatchNodeType = { Text = "text" },
+	PatchNodeType = { Text = "text", View = "view" },
 	InsertNodeType = { Image = "image", View = "view" },
 	Align = { Center = "center" },
 }
@@ -86,6 +88,18 @@ astral.Pill = fn(text, options)
 		tint = options?.tint,
 	}
 end
+
+-- A row, its text column, the line with the name and the time, the name's own row, and what holds the name.
+nodes = {
+	{ type = astral.PatchNodeType.View, identifier = "dm.row:101" },
+	{ type = astral.PatchNodeType.View, parent = 1 },
+	{ type = astral.PatchNodeType.View, parent = 2 },
+	{ type = astral.PatchNodeType.View, parent = 3 },
+	{ type = astral.PatchNodeType.View, parent = 4 },
+	{ type = astral.PatchNodeType.Text, parent = 3 },
+}
+local SHORT_NAME_ROW, NAME_ROW, NAME_BOX, NAME = 3, 4, 5, 6
+
 dofile(arg[1])
 
 local ONLINE, IDLE, DND = 0xFF23A55A, 0xFFF0B232, 0xFFF23F43
@@ -107,7 +121,7 @@ local fn drawn(pills)
 	return table.concat(names, ", ")
 end
 
-assert(#inserts == 6)
+assert(#inserts == 8)
 assert(decorator({ user_id = "1" }) == nil)
 gateway({
 	type = astral.DispatchType.Ready,
@@ -153,8 +167,23 @@ for _, insert in ipairs(members) do
 	assert(member.children[1].icon == "assets/mobile.png" and member.children[1].color == ONLINE)
 	assert(insert.build({ key = "nobody" }) == nil)
 end
-local dm_row, dm_header = insert_at("dm.row:"), insert_at("chat.timeline:")
-assert(dm_row.selector.nearest.type == astral.PatchNodeType.Text and dm_row.selector.path == "^")
+local rows = { insert_at("dm.row:", ">+>>"), insert_at("dm.row:", "^") }
+assert(rows[2].selector.nearest.type == astral.PatchNodeType.Text)
+local fn row_at(node)
+	return {
+		build = fn(target)
+			local icons = rows[1].build({ key = target.key, node = node })
+			local other = rows[2].build({ key = target.key, node = node })
+			assert((icons == nil) == (other == nil), "a place is right whichever way it was found")
+			return icons
+		end,
+	}
+end
+local dm_row, dm_header = row_at(NAME_ROW), insert_at("chat.timeline:")
+assert(row_at(SHORT_NAME_ROW).build({ key = "101" }) != nil, "a row without a preview shows them too")
+assert(row_at(NAME_BOX).build({ key = "101" }) == nil, "the icons stay out of the box around the name of the open direct message")
+assert(row_at(NAME).build({ key = "101" }) == nil)
+assert(insert_at("chat.timeline:", "^^^^>>>+>+>+>").build({ key = "0:101" }) != nil, "the chat Discord starts with shows them too")
 assert(dm_row.build({ key = "101" }).children[1].icon == "assets/mobile.png")
 local before = #redraws
 for _ = 1, 3 do

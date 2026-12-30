@@ -42,6 +42,9 @@ local native = {
 	lazy_field = astral.lazy_field,
 	lazy_all = astral.lazy_all,
 	register_lazy = astral.register_lazy,
+	answer_json = astral.answer_json,
+	answer_body = astral.answer_body,
+	register_answer = astral.register_answer,
 	closest = astral.closest,
 	shown_string = astral.shown_string,
 	shown_ending = astral.shown_ending,
@@ -67,6 +70,9 @@ astral.leave_task = nil
 astral.lazy_field = nil
 astral.lazy_all = nil
 astral.register_lazy = nil
+astral.answer_json = nil
+astral.answer_body = nil
+astral.register_answer = nil
 astral.closest = nil
 astral.encode_like = nil
 astral.add_layer = nil
@@ -148,6 +154,31 @@ if native.register_lazy then
 		lazy_states[proxy] = { raw = raw, shadow = {}, gone = {}, full = false }
 		return proxy
 	end, lazy_materialize, lazy_meta, response_meta)
+end
+if native.register_answer then
+	local answer_meta = {}
+	local fn read_part(response, key)
+		local value
+		if key == "json" then
+			value = native.answer_json()
+		elseif key == "body" then
+			value = native.answer_body()
+		end
+		rawset(response, key, value)
+		return value
+	end
+	answer_meta.__index = fn(response, key)
+		if key == "json" or key == "body" then
+			return read_part(response, key)
+		end
+	end
+	answer_meta.__pairs = fn(response)
+		if rawget(response, "body") == nil then
+			read_part(response, "body")
+		end
+		return next, response, nil
+	end
+	native.register_answer(answer_meta)
 end
 astral.enums = nil
 astral.ui.register_composer_button = nil
@@ -342,7 +373,7 @@ if astral.net?.intercept then
 
 	fn astral.net.intercept(options)
 		if type(options) != "table" or options.route == nil then
-			return intercept(options)
+			return Registration({ intercept(options) })
 		elseif options.path != nil or options.method != nil then
 			error("astral.net.intercept: give a route, or a path and method, not both", 2)
 		end
@@ -356,14 +387,16 @@ if astral.net?.intercept then
 				return callback(request, ...)
 			end
 		end
-		return intercept({
+		local handle = intercept({
 			method = method,
 			path = pattern,
 			required = options.required,
 			request = with_names(options.request),
 			response = with_names(options.response),
 			failed = with_names(options.failed),
+			expired = with_names(options.expired),
 		})
+		return Registration({ handle })
 	end
 end
 
@@ -745,30 +778,88 @@ end
 
 local awaiting = setmetatable({}, { __mode = "k" })
 local tasks = setmetatable({}, { __mode = "k" })
+local owners = setmetatable({}, { __mode = "k" })
 
-local fn resume_task(task, ...)
-	local ok, failure = coroutine.resume(task, ...)
-	if not ok then
-		error(failure, 0)
+local fn close_task(task)
+	awaiting[task] = nil
+	local owner = owners[task]
+	if owner then
+		owner.tasks[task] = nil
 	end
-	if coroutine.status(task) == "suspended" and not awaiting[task] then
-		astral.time.after(0, fn()
-			resume_task(task)
-		end)
+	local closed, failure = coroutine.close(task)
+	if not closed then
+		astral.time.after(0, || -> error(failure, 0))
 	end
 end
 
-fn astral.async(func, ...)
+local resume_task
+
+local fn step_task(task, ...)
+	local ok, failure = coroutine.resume(task, ...)
+	local owner = owners[task]
+	if coroutine.status(task) != "suspended" then
+		if owner then
+			owner.tasks[task] = nil
+		end
+	elseif owner?.cancelled then
+		close_task(task)
+	elseif not awaiting[task] then
+		astral.time.after(0, || -> resume_task(task))
+	end
+	if not ok then
+		error(failure, 0)
+	end
+end
+
+fn resume_task(task, ...)
+	if coroutine.status(task) == "dead" then
+		return
+	end
+	local ok, failure = pcall(step_task, task, ...)
+	if not ok then
+		local owner = owners[task]
+		if owner?.is_scope then
+			owner.cancel()
+		end
+		error(failure, 0)
+	end
+end
+
+local fn start_task(owner, func, ...)
 	local task = coroutine.create(func)
 	native.mark_task(task)
 	tasks[task] = true
+	if owner then
+		owner.started += 1
+		owner.tasks[task] = owner.started
+		owners[task] = owner
+	end
 	local outer = native.enter_task()
-	local ok, failure = pcall(resume_task, task, ...)
+	local ok, failure = pcall(step_task, task, ...)
 	native.leave_task(outer)
 	if not ok then
 		error(failure, 0)
 	end
 	return task
+end
+
+fn astral.async(func, ...)
+	return start_task(nil, func, ...)
+end
+
+local fn close_owned(owner)
+	local open = {}
+	for task in pairs(owner.tasks) do
+		if coroutine.status(task) == "suspended" then
+			open[#open + 1] = task
+		end
+	end
+	table.sort(open, |left, right| -> owner.tasks[left] > owner.tasks[right])
+	for _, task in ipairs(open) do
+		if coroutine.status(task) == "suspended" then
+			close_task(task)
+		end
+	end
 end
 
 fn astral._close_tasks()
@@ -796,9 +887,17 @@ fn astral.task.yield()
 	coroutine.yield()
 end
 
-fn astral.task.group()
+local fn owning_group(is_scope)
 	local group = { cancelled = false }
+	local owner = { cancelled = false, is_scope = is_scope, tasks = {}, started = 0 }
 	local cancels = {}
+	local added = 0
+
+	local fn keep(cancel)
+		added += 1
+		cancels[added] = cancel
+		return added
+	end
 
 	local fn guarded(callback)
 		return fn(...)
@@ -808,19 +907,38 @@ fn astral.task.group()
 		end
 	end
 
+	local fn once(start, callback, cancel)
+		local place
+		local handle = start(guarded(fn(...)
+			if place then
+				cancels[place] = nil
+			end
+			return callback(...)
+		end))
+		if group.cancelled then
+			cancel(handle)
+		else
+			place = keep(|| -> cancel(handle))
+		end
+		return handle
+	end
+
 	fn group:add(cancel)
 		if self.cancelled then
 			cancel()
 		else
-			cancels[#cancels + 1] = cancel
+			keep(cancel)
 		end
 		return cancel
 	end
 
+	fn group:own(registration)
+		self:add(|| -> registration:remove())
+		return registration
+	end
+
 	fn group:after(delay_ms, callback)
-		local timer = astral.time.after(delay_ms, guarded(callback))
-		self:add(|| -> astral.time.cancel(timer))
-		return timer
+		return once(|run| -> astral.time.after(delay_ms, run), callback, astral.time.cancel)
 	end
 
 	fn group:every(interval_ms, callback)
@@ -830,9 +948,7 @@ fn astral.task.group()
 	end
 
 	fn group:request(options, callback)
-		local request = astral.net.request(options, guarded(callback))
-		self:add(|| -> astral.net.cancel(request))
-		return request
+		return once(|run| -> astral.net.request(options, run), callback, astral.net.cancel)
 	end
 
 	fn group:discord(options, callback)
@@ -862,7 +978,7 @@ fn astral.task.group()
 	end
 
 	fn group:async(func, ...)
-		return astral.async(guarded(func), ...)
+		return start_task(owner, guarded(func), ...)
 	end
 
 	fn group:scope(func, ...)
@@ -871,26 +987,38 @@ fn astral.task.group()
 		return child
 	end
 
-	fn group:cancel()
-		if self.cancelled then
+	fn owner.cancel()
+		if owner.cancelled then
 			return
 		end
-		self.cancelled = true
-		for index = #cancels, 1, -1 do
-			pcall(cancels[index])
+		owner.cancelled = true
+		group.cancelled = true
+		local places = {}
+		for place in pairs(cancels) do
+			places[#places + 1] = place
+		end
+		table.sort(places, |left, right| -> left > right)
+		for _, place in ipairs(places) do
+			pcall(cancels[place])
 		end
 		cancels = {}
+		close_owned(owner)
+	end
+
+	fn group:cancel()
+		owner.cancel()
 	end
 
 	return group
 end
 
+fn astral.task.group()
+	return owning_group(false)
+end
+
 fn astral.task.scope(func, ...)
-	local group = astral.task.group()
-	local arguments = table.pack(...)
-	local ok, failure = pcall(astral.async, fn()
-		func(group, table.unpack(arguments, 1, arguments.n))
-	end)
+	local group = owning_group(true)
+	local ok, failure = pcall(group.async, group, func, group, ...)
 	if not ok then
 		group:cancel()
 		error(failure, 2)
@@ -902,6 +1030,9 @@ fn astral.await(start, ...)
 	local task, main = coroutine.running()
 	if main then
 		error("astral.await: call it inside astral.async", 2)
+	end
+	if owners[task]?.cancelled then
+		coroutine.yield()
 	end
 	local finished, waiting, results = false, false, nil
 	local arguments = table.pack(...)
@@ -2056,6 +2187,76 @@ end
 fn astral.settings.on_change(key, listener)
 	listeners[key] = listeners[key] or {}
 	table.insert(listeners[key], listener)
+end
+
+fn astral.settings.while_on(keys, func)
+	keys = type(keys) == "string" and { keys } or keys
+	if type(keys) != "table" or #keys == 0 or type(func) != "function" then
+		error("astral.settings.while_on: give a setting's key, or a list of keys, and a function", 2)
+	end
+	local group
+	local is_starting = false
+
+	local fn is_any_on()
+		for _, key in ipairs(keys) do
+			if astral.settings.get(key) == true then
+				return true
+			end
+		end
+		return false
+	end
+
+	local fn follow()
+		local is_on = is_any_on()
+		if is_starting or is_on == (group != nil) then
+			return
+		elseif not is_on then
+			local ended = group
+			group = nil
+			ended:cancel()
+			return
+		end
+		is_starting = true
+		local ok, started = pcall(astral.task.scope, func)
+		is_starting = false
+		if not ok then
+			error(started, 0)
+		end
+		group = started
+		follow()
+	end
+
+	for _, key in ipairs(keys) do
+		astral.settings.on_change(key, follow)
+	end
+	follow()
+end
+
+if astral.audio?.play then
+	local Sound = astral.class("Sound")
+	local stop = astral.audio.stop
+
+	fn Sound:init(id)
+		self.id = id
+	end
+
+	fn Sound:stop()
+		stop(self.id)
+	end
+
+	local fn with_handle(start)
+		return fn(source, options)
+			local has_started, id = start(source, options)
+			if type(options) == "table" and options.handle then
+				return has_started and Sound(id) or nil
+			end
+			return has_started
+		end
+	end
+
+	astral.audio.play = with_handle(astral.audio.play)
+	astral.audio.speak = with_handle(astral.audio.speak)
+	astral.audio.stop = || -> stop()
 end
 
 local Section = astral.class("Section")
@@ -3314,7 +3515,8 @@ end
 
 local fn history_hook(ask, place)
 	return fn(request, response)
-		local answer = response.status == 200 and astral.json.decode(response.body)
+		local shared = response.status == 200 and native.answer_json and native.answer_json()
+		local answer = shared or (response.status == 200 and astral.json.decode(response.body))
 		if type(answer) != "table" then
 			return nil
 		end
@@ -3325,6 +3527,10 @@ local fn history_hook(ask, place)
 			history = true,
 			place = place,
 		}), DEEPEST_LIST)
+		if shared then
+			rawset(response, "json", changed and shared or nil)
+			return nil
+		end
 		return changed and { body = encode_message(answer, response.body) } or nil
 	end
 end

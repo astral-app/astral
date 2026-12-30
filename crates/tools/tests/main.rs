@@ -104,6 +104,7 @@ mod toml_update;
 mod toolchain;
 mod tools;
 mod typeface;
+mod unit_tests;
 mod usbmux;
 mod version_bump;
 mod watch;

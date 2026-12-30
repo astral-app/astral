@@ -71,6 +71,6 @@ pub use astral_tools_checks::{
     jni_bindings, json_files, lint, lsp, lua_casing, lua_enums, lua_format, lua_icons,
     lua_keywords, lua_permissions, lua_strings, objc_boxing, objc_calls, phoenix_data, phone_bench,
     plugin_tests, previous_versions, release_dates, rust_exports, rust_magic, rust_padding,
-    screen_text, setting_keys, settings_schema, stand_in, studio, studio_screens, test, web_lint,
-    workflow_lint, workflows, yaml_format,
+    screen_text, setting_keys, settings_schema, stand_in, studio, studio_screens, test, unit_tests,
+    web_lint, workflow_lint, workflows, yaml_format,
 };

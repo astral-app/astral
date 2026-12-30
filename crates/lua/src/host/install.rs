@@ -191,6 +191,14 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(lua, plugin, "shown_ending", ui::shown_ending);
     function(lua, plugin, "lazy_all", ui::lazy_all);
     function(lua, plugin, "register_lazy", ui::register_lazy);
+    function(lua, plugin, "answer_json", super::shared_answer::json);
+    function(lua, plugin, "answer_body", super::shared_answer::body);
+    function(
+        lua,
+        plugin,
+        "register_answer",
+        super::shared_answer::register,
+    );
     lua.push_str(&identity.identifier);
     lua.set_field(-2, "id");
     lua.push_str(&crate::host::older::api_version().to_string());
@@ -639,6 +647,10 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("array", api::mark_json_array),
         ],
     );
+    lua.get_field(-1, "json");
+    lua.push_json_null();
+    lua.set_field(-2, "null");
+    lua.pop(1);
     group(
         lua,
         plugin,

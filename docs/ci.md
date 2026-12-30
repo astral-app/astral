@@ -96,6 +96,22 @@ Releases patch the last Discord build that passed astral's compatibility scan, n
 
 The scan also measures the code that builds each Discord screen named in `packages/release/checked-screens.toml`. When Discord rebuilds one, by more than 10% of its code, the build isn't pinned until someone has opened that screen on a phone and added the build and size the report names.
 
+## Stopping astral on a broken Discord build
+
+`packages/catalog/index.toml` can tell astral to leave a Discord build alone until a fixed release is out. Replace `passive = []` under `[compatibility]` with one entry per build, and let the Catalog workflow sign it:
+
+```toml
+[[compatibility.passive]]
+phoenix = "A1B2C3D4-0000-0000-0000-000000000000"
+reason = "Chats stay blank on 361.0"
+
+[[compatibility.passive]]
+android = 361042
+reason = "Discord crashes on launch"
+```
+
+`phoenix` is the image UUID of the iPhone build's Phoenix framework, `android` the version code of the Android build. On such a build astral installs none of its Phoenix hooks and logs the reason. The newer of the saved and the bundled catalog decides, and a launch that follows a failed one fetches the catalog first, so the next launch has it.
+
 ## Release natives
 
 With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.
@@ -117,3 +133,14 @@ Published libraries carry their dependency list in the `.dep-v0` section, in car
 `deploy.yml` builds the website on GitHub (`astral website bundle`) and stores it in the `astral-ci-cache` bucket under a hash of everything the site is built from (`bun apps/web/deploy/bundle.ts digest`, which also runs on the server, where there is no Rust yet). The API worker serves only that folder, at `https://api.astral.llc/v1/website/<hash>.tar.zst`. The production server still runs `apps/web/Dockerfile`, which unpacks the bundle for its commit and compiles the site itself when there is none after fifteen minutes. One bundle builds at a time, and only the newest waiting push builds next. A run skips its deploy when main has moved on to a commit without a bundle; that commit's own run deploys it. Commits a workflow pushes start no other workflow, so the release and the catalog signer start `deploy.yml` themselves.
 
 The studio's simulator takes most of a website build, so it is stored on its own too, under a hash of everything it is compiled from (`astral website simulator digest`). An update that leaves those files alone unpacks it instead of compiling it. The list of sources is checked after every real build: `astral website simulator check` reads the files the compiler used, and a simulator made of a file the list lacks is not stored.
+
+## Replacing the Android signing key
+
+Android installs an update only when the same key signed it. If that key is lost or leaks, everyone would have to uninstall astral and sign in again, unless the old key has signed a proof that another key takes over. That proof needs the old key, so make it before anything happens.
+
+1. On a computer you trust, set `ASTRAL_ANDROID_SIGNING_KEY` and `ASTRAL_ANDROID_SIGNING_CERTIFICATE` to the release key and run `cargo astral android spare-key <empty directory>`. It writes a spare key, its certificate and `android-replacement-proof.bin`.
+2. Store the three files offline, away from the current key. They do nothing until a release uses them.
+
+Releases keep their v2 signature. Switch only in an emergency: Google advises against replacing a key on Android 12 and older, and people who have not updated yet can still be given a file signed with the old key.
+
+To switch, put the spare key and certificate into the two secrets, as base64, and the proof into `ASTRAL_ANDROID_REPLACEMENT_PROOF`. Pass that secret on in `beta.yml`, `release.yml` and `artifacts.yml` next to the other two. Then replace `RELEASE_CERTIFICATE` in `crates/devices/src/android.rs` with the new certificate's SHA-256, and add it to `apps/web/public/.well-known/assetlinks.json`. Releases then carry a v3 signature with the proof. The proof leaves the old key only the right to hand its data over, so a phone that has the new key refuses a file signed with the old one.

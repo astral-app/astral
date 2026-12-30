@@ -8,15 +8,14 @@ use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSBundle, NSString};
 
+use astral_core::app::removed_features::{self, MANIFEST};
 use astral_core::support::translations::tr;
 
 use crate::launch::environment_report::in_live_container;
 use crate::runtime::shared::Sendable;
 
-const MANIFEST: &str = "AstralExtensions.toml";
 const SCHEME: &str = "astral";
 const DEFAULT_EXTENSIONS: [&str; 2] = ["OpenInAstral.appex", "Share.appex"];
-const TITLE: &str = "Your installer removed some features";
 const LIVE_CONTAINER_KEY: &str = "app.astral.live-container-notice";
 
 unsafe extern "C" {
@@ -182,25 +181,10 @@ fn install_identity(bundle: &NSBundle) -> Retained<AnyObject> {
     identity
 }
 
-fn missing_message(missing: &[String]) -> String {
-    if missing.iter().any(|name| name == MANIFEST) {
-        return "This installation has an unreadable app extension list. Reinstall the IPA with extensions enabled.".to_owned();
-    }
-
-    let names: Vec<&str> = missing
-        .iter()
-        .map(|name| name.trim_end_matches(".appex"))
-        .collect();
-
-    format!(
-        "This installation is missing the following app extensions.\n\n{}\n\nTo restore them, reinstall the IPA with extensions enabled.",
-        names.join("\n")
-    )
-}
-
 fn shown_once() -> Retained<AnyObject> {
     let shown: Retained<AnyObject> = unsafe { msg_send![class!(NSMutableDictionary), dictionary] };
     let value: Retained<AnyObject> = unsafe { msg_send![class!(NSNumber), numberWithBool: true] };
+
     let _: () =
         unsafe { msg_send![&*shown, setObject: &*value, forKey: &*NSString::from_str("shown")] };
 
@@ -263,6 +247,11 @@ pub fn astral_report_missing_app_extensions() {
     let pending = Sendable((key, install_identity(&bundle), missing));
     DispatchQueue::main().exec_async(move || {
         let (key, install, missing) = pending.into_inner();
-        present(key, install, TITLE, &missing_message(&missing));
+        present(
+            key,
+            install,
+            removed_features::title(),
+            &removed_features::message(&missing),
+        );
     });
 }
