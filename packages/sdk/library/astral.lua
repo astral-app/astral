@@ -1511,7 +1511,7 @@ function astral.ui.toast(title, content) end
 ---@field content? string
 ---@field icon? string a `res://` asset such as `res://ic_mana_circle_check`
 ---@field tinted_icon? boolean tints the icon with the theme's icon colour; defaults to true
----@field duration? integer milliseconds before it closes; 0 keeps it until dismissed; defaults to 5000
+---@field duration? integer milliseconds before it closes; 0 keeps it until dismissed; leave it out and it stays 5 seconds, or up to 15 when its text takes longer to read in the user's language
 ---@field progress? number|false fills a bar to this fraction and holds the toast open; `false` clears it so the duration runs
 ---@field buttons? astral.ToastButton[]
 ---@field on_close? fun(toast: astral.Toast) runs once when the toast closes

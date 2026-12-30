@@ -279,7 +279,7 @@ impl Bench {
     }
 }
 
-const ACTS: [(&str, Act); 14] = [
+const ACTS: [(&str, Act); 16] = [
     ("tick", |bench, _| bench.tick().map(|()| Value::Null)),
     ("request", |bench, arguments| Ok(bench.request(arguments))),
     ("answer", |bench, arguments| Ok(bench.answer(arguments))),
@@ -309,6 +309,10 @@ const ACTS: [(&str, Act); 14] = [
             .change_channel(text(arguments, 0), arguments.get(1).unwrap_or(&Value::Null));
         Ok(Value::Null)
     }),
+    ("fall_behind", |bench, _| {
+        bench.simulator.fall_behind().map(|()| Value::Null)
+    }),
+    ("catch_up", |bench, _| Ok(json!(bench.simulator.catch_up()))),
     ("facts", |bench, _| Ok(bench.simulator.facts())),
     ("messages", |bench, arguments| {
         Ok(bench.messages(text(arguments, 0), text(arguments, 1)))

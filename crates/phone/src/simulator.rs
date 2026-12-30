@@ -37,6 +37,7 @@ use crate::controls::{self, Controls, first_text};
 use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
+use crate::judge::catch_up::{self, CatchUp};
 use crate::judge::movement::{Movements, Watch};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::{Drawn, Library, Reword};
@@ -1230,6 +1231,36 @@ impl Simulator {
     }
 
     /// What kept moving since `expect_rest`.
+    /// Lets people write the unread messages that `catch_up` measures, and has the chat hold all of them.
+    pub fn fall_behind(&mut self) -> Result<(), String> {
+        let facts = self.facts();
+        let people: Vec<&Value> = facts["people"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|person| person["bot"] == false && person["id"] != facts["me"])
+            .map(|person| &person["id"])
+            .collect();
+
+        for (author, content) in catch_up::unread(people.len()) {
+            self.act_as(&json!({ "kind": "message", "user": people[author], "content": content }))?;
+        }
+
+        self.reading.in_view = InView::Unknown;
+        self.stale = true;
+
+        Ok(())
+    }
+
+    /// How many swipes the open chat takes with the addons and without them.
+    pub fn catch_up(&mut self) -> Option<CatchUp> {
+        let screen = self.phone.tree()?;
+        let plain = self.phone.screen_by_discord()?;
+        let (width, height) = self.phone.bridge().screen();
+
+        catch_up::compare(&screen, &plain, width, height)
+    }
+
     pub fn end_rest(&mut self) -> Option<Movements> {
         self.resting.take().map(Watch::finish)
     }

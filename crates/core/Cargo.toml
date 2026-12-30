@@ -51,6 +51,9 @@ path = "../addon-rules"
 path = "../graphics"
 default-features = false
 
+[dependencies.astral-lint]
+path = "../lint"
+
 [dependencies.astral-lua]
 path = "../lua"
 

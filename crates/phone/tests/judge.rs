@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use astral_core::app;
+use astral_phone::judge::catch_up::{CatchUp, MESSAGES};
 use astral_phone::judge::guard::resting_timers;
 use astral_phone::judge::movement::{Movements, Way};
 use astral_phone::{Setup, Simulator};
@@ -120,4 +121,42 @@ fn a_named_timer_is_guarded_where_it_is_defined() {
         resting_timers(source)[0].source,
         "local fn poll(value)\n\tlocal screen = astral.ui.screen()\n\tif screen and screen.reduced_motion then return end\n\tprint(value)\nend\nastral.time.every(100, poll)\n"
     );
+}
+
+fn caught_up(name: &str, source: &str) -> CatchUp {
+    let (mut simulator, root) = phone_with(name, source, &json!({}));
+    simulator.fall_behind().expect("people who write");
+
+    for step in 1..=10 {
+        std::thread::sleep(Duration::from_millis(STEP_MS));
+        simulator.tick(NOW_MS + (step * STEP_MS) as f64);
+    }
+
+    let caught = simulator.catch_up().expect("a chat");
+    let _ = std::fs::remove_dir_all(root);
+
+    caught
+}
+
+#[test]
+fn an_addon_that_draws_nothing_costs_no_swipe() {
+    let caught = caught_up("nothing", "astral.log(\"here\")\n");
+
+    assert!(caught.messages >= MESSAGES, "{caught:?}");
+    assert!(caught.swipes_before > 5, "{caught:?}");
+    assert_eq!(caught.swipes, caught.swipes_before);
+    assert_eq!(caught.taller, []);
+}
+
+#[test]
+fn a_row_under_every_message_costs_swipes_and_is_named() {
+    let row = "astral.ui.insert({ id = \"message.content:\" }, fn()\n\treturn { type = \"view\", width = 20, height = 18, color = 0xFFFF0000 }\nend)\n";
+    let caught = caught_up("row", row);
+
+    assert!(caught.swipes > caught.swipes_before, "{caught:?}");
+    assert!(caught.shown < caught.shown_before);
+    assert_eq!(caught.taller.len(), 1);
+    assert_eq!(caught.taller[0].addon, PLUGIN);
+    assert_eq!(caught.taller[0].messages, caught.messages);
+    assert!((caught.taller[0].points - 18.0).abs() < 1.0, "{caught:?}");
 }

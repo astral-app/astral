@@ -129,13 +129,13 @@ impl Movement {
     }
 }
 
-struct Maker {
-    addon: String,
-    call: String,
-    offset: Option<usize>,
+pub(super) struct Maker {
+    pub(super) addon: String,
+    pub(super) call: String,
+    pub(super) offset: Option<usize>,
 }
 
-fn maker_of(node: i64) -> Option<Maker> {
+pub(super) fn maker_of(node: i64) -> Option<Maker> {
     provenance::claims_on(i32::try_from(node).ok()?)
         .pop()
         .map(|claim| Maker {

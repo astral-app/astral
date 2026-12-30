@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import type { Session } from '~/studio/session';
 import { setOutlinedNodes } from '~/studio/sim/outlined-nodes';
@@ -9,6 +9,8 @@ import { CHECKS } from './checks';
 import type { Check, Judged, Verdict } from './verdict';
 
 type JudgePanelProps = { session: Session; reveal: (line: number) => void };
+
+const FOLLOWS_AFTER_MS = 1200;
 
 const accepted = new AcceptedFindings();
 
@@ -95,6 +97,23 @@ function CheckRow(props: JudgePanelProps & { check: Check }) {
 			setRunning(false);
 		}
 	}
+
+	let waiting: ReturnType<typeof setTimeout> | undefined;
+
+	function follow() {
+		clearTimeout(waiting);
+		waiting = setTimeout(() => (running() ? follow() : void run()), FOLLOWS_AFTER_MS);
+	}
+
+	createEffect(
+		() => props.session.source,
+		() => {
+			if (props.check.follows && judged()) {
+				follow();
+			}
+		},
+	);
+	onCleanup(() => clearTimeout(waiting));
 
 	return (
 		<div class='tests-crawl'>

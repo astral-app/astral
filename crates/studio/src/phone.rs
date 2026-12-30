@@ -11,6 +11,8 @@ use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::{Deed, Hunt, Report};
+use astral_phone::judge;
+use astral_phone::judge::catch_up::CatchUp;
 use astral_phone::judge::guard::{self, Guarded};
 use astral_phone::judge::movement::Movements;
 use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
@@ -537,6 +539,9 @@ pub enum JudgeCommand {
     ExpectRest,
     EndRest,
     RestingTimers { source: String },
+    FallBehind,
+    CatchUp,
+    MadeAt { addon: String, offset: usize },
 }
 
 #[derive(Serialize)]
@@ -544,6 +549,8 @@ pub enum JudgeCommand {
 pub enum JudgeReply {
     Movements(Option<Movements>),
     Guarded(Vec<Guarded>),
+    CatchUp(Option<CatchUp>),
+    Nodes(Vec<i64>),
     Done(()),
 }
 
@@ -554,6 +561,13 @@ pub fn judge(command: JudgeCommand) -> Result<JudgeReply, String> {
         JudgeCommand::RestingTimers { source } => {
             Ok(JudgeReply::Guarded(guard::resting_timers(&source)))
         }
+        JudgeCommand::FallBehind => with_phone(Simulator::fall_behind)?.map(JudgeReply::Done),
+        JudgeCommand::CatchUp => with_phone(Simulator::catch_up).map(JudgeReply::CatchUp),
+        JudgeCommand::MadeAt { addon, offset } => with_phone(|simulator| {
+            let screen = simulator.phone().tree().unwrap_or_default();
+
+            JudgeReply::Nodes(judge::made_at(&screen, &addon, offset))
+        }),
     }
 }
 

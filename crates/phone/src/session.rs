@@ -363,6 +363,15 @@ impl Phone {
         self.shown.tree()
     }
 
+    /// The whole screen as Discord drew it, before any addon changed it.
+    pub fn screen_by_discord(&self) -> Option<Value> {
+        let batch = Guest::new(None).show(self.guest.shown())?;
+        let mut drawn = Replay::with_names(self.names.table().to_vec());
+        drawn.apply_batch(&replay::read(&batch)?);
+
+        drawn.tree()
+    }
+
     /// A node's properties as Discord drew it, before any addon changed them.
     pub fn drawn_by_discord(&self, node: i64) -> Option<Value> {
         original(&self.guest, &self.names, node)

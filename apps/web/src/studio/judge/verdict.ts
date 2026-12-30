@@ -26,5 +26,7 @@ export type Check = {
 	about: string;
 	/** What the button says while it runs. */
 	busy: string;
+	/** Whether it runs again after every change to the source, once it ran. */
+	follows?: boolean;
 	run: (session: Session) => Promise<Judged>;
 };

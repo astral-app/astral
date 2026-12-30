@@ -137,7 +137,8 @@ fn is_absolute(tree: &Tree) -> bool {
     tree.props.get("absolute") == Some(&Value::Bool(true))
 }
 
-pub(crate) fn visible_children(tree: &Tree) -> &[Tree] {
+/// The children a node draws: all of them, but for a navigator only those on its front page.
+pub fn visible_children(tree: &Tree) -> &[Tree] {
     &tree.children[visible_range(tree)]
 }
 
@@ -665,7 +666,8 @@ impl Builder<'_> {
     }
 }
 
-fn child_path(path: &str, index: usize) -> String {
+/// The path of a node's child, by the places of the children above it.
+pub fn child_path(path: &str, index: usize) -> String {
     if path.is_empty() {
         index.to_string()
     } else {

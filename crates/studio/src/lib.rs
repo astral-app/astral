@@ -150,6 +150,19 @@ struct LintRequest {
     files: BTreeMap<String, String>,
 }
 
+fn translations_in(files: &BTreeMap<String, String>) -> astral_lsp::toast_checks::Translations {
+    files
+        .iter()
+        .filter(|(path, _)| Path::new(path).parent() == Some(Path::new("i18n")))
+        .filter_map(|(path, text)| {
+            Some((
+                astral_lsp::workspace::locale_of(Path::new(path))?,
+                text.clone(),
+            ))
+        })
+        .collect()
+}
+
 fn lint(request: LintRequest) -> Vec<Problem> {
     let entries = request.entries.map(|entries| {
         ApiEntries::new(entries)
@@ -180,6 +193,10 @@ fn lint(request: LintRequest) -> Vec<Problem> {
         };
 
         problems.extend(astral_lsp::types::type_problems(&request.source, &modules));
+        problems.extend(astral_lsp::toast_checks::problems(
+            &request.source,
+            &translations_in(&request.files),
+        ));
     }
 
     problems.sort_by_key(|problem| (problem.line, problem.severity));
