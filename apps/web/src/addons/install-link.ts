@@ -1,42 +1,14 @@
-import { createSignal } from 'solid-js';
-
 import type { Addon } from './types';
 
-const DISCORD_LINKS = 'astral.discord-links';
-const ASTRAL_FORM = 'astral://';
-const DISCORD_FORM = 'discord://app/astral/';
-
-const [throughDiscord, setThroughDiscord] = createSignal(false);
-
-export { throughDiscord };
-
-/** Reads the choice a visit made before. Call it in the browser, never while prerendering. */
-export function restoreLinkForm() {
-	setThroughDiscord(localStorage.getItem(DISCORD_LINKS) !== null);
-}
-
-/**
- * Chooses which app the Install buttons open.
- * @param discord True for Discord's own link type, which a jailbroken iPhone needs.
- */
-export function openThroughDiscord(discord: boolean) {
-	if (discord) {
-		localStorage.setItem(DISCORD_LINKS, '');
-	} else {
-		localStorage.removeItem(DISCORD_LINKS);
-	}
-
-	setThroughDiscord(discord);
-}
+import { inForm, linkForm } from './astral-link';
 
 /**
  * The link that installs an addon in the app.
  * @param addon The addon.
- * @param discord True to use Discord's own link type.
- * @returns The link.
+ * @returns The astral:// link.
  */
-export function installLink(addon: Pick<Addon, 'id' | 'kind'>, discord: boolean) {
-	return `${discord ? DISCORD_FORM : ASTRAL_FORM}install/${addon.kind}/${addon.id}`;
+export function installLink(addon: Pick<Addon, 'id' | 'kind'>) {
+	return `astral://install/${addon.kind}/${addon.id}`;
 }
 
 /**
@@ -44,7 +16,7 @@ export function installLink(addon: Pick<Addon, 'id' | 'kind'>, discord: boolean)
  * @param addon The addon.
  * @returns The link.
  */
-export const installUrl = (addon: Addon) => installLink(addon, throughDiscord());
+export const installUrl = (addon: Addon) => inForm(installLink(addon), linkForm());
 
 /**
  * Tells an iPhone or iPad from every other device; an iPad calls itself a Mac.

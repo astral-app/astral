@@ -99,6 +99,14 @@ impl Problem {
         }
     }
 
+    pub fn answer_loop() -> Self {
+        Self {
+            reason: DispatchProblem::AnswerLoop,
+            field: None,
+            index: None,
+        }
+    }
+
     pub fn at(self, index: usize) -> Self {
         Self {
             index: Some(index),
@@ -134,6 +142,9 @@ impl Problem {
                 format!(
                     "'{field}' of {kind} has the wrong kind of value; IDs are strings of digits"
                 )
+            }
+            DispatchProblem::AnswerLoop => {
+                format!("{kind} would go on answering another addon's event without an end")
             }
             DispatchProblem::Undelivered => format!("{kind} did not reach Discord"),
         }

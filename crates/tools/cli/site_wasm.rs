@@ -58,7 +58,8 @@ fn build(module: &SiteWasm) -> Result<(), String> {
     let directory = repo::path(&["crates", module.folder]);
     let mut command = repo::cached_command("cargo");
     command
-        .args(["build", "--quiet", "--release", "--target", TARGET])
+        .args(["rustc", "--quiet", "--lib", "--release", "--target", TARGET])
+        .args(["--crate-type", "cdylib"])
         .current_dir(&directory);
 
     if module.needs_c {

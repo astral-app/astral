@@ -351,6 +351,7 @@ lua_enums! {
         MissingField = "missing_field",
         InvalidField = "invalid_field",
         Undelivered = "undelivered",
+        AnswerLoop = "answer_loop",
     }
     Route {
         MessageHistory = "GET /channels/{channel_id}/messages",
