@@ -6,13 +6,14 @@ use serde_json::json;
 
 use super::cloud::sent_installs::{self, SentInstall};
 use super::{host, questions};
+use crate::plugins::lookalikes::plugin_warning;
 use crate::plugins::marketplace;
 use crate::plugins::repositories::key_label;
 use crate::plugins::signers::takeover_warning;
 
 use crate::settings::pages::{
-    GENERAL, InstallOutcome, failure_text, install_linked, known_route, link_package,
-    linked_installed, parse_setup,
+    GENERAL, InstallOutcome, LinkedPackage, failure_text, install_linked, known_route,
+    link_package, linked_installed, parse_setup,
 };
 
 pub use crate::support::bytes::percent_decoded;
@@ -40,6 +41,7 @@ const DEV_PAIR_ROUTE: &str = "dev/pair";
 const SETUP_ROUTE: &str = "setup";
 const THEME_ROUTE: &str = "theme";
 const SETUP_LISTED: usize = 6;
+const WARNING_ICON: &str = "res://ic_mana_warning";
 const CATALOG_WAIT: Duration = Duration::from_secs(8);
 
 const KINDS: [&str; 8] = [
@@ -381,6 +383,7 @@ fn confirm(
         cancel: tr("ASTRAL_LINK_CANCEL").into(),
         ..Question::default()
     };
+
     questions::ask(&question, answer);
 }
 
@@ -525,8 +528,12 @@ fn prompt_url(url: &str) {
             let identifier = found.package["id"].as_str().unwrap_or_default();
 
             if let Some(warning) = takeover_warning(&name, identifier, &found.key) {
-                details.push(Detail::new("res://ic_mana_warning", warning));
+                details.push(Detail::new(WARNING_ICON, warning));
                 found.package["takes_over"] = json!(true);
+            }
+
+            if let Some(warning) = plugin_warning(&name, Some(&found.key)) {
+                details.push(Detail::new(WARNING_ICON, warning));
             }
 
             let package = found.package;
@@ -577,23 +584,38 @@ fn say_not_found(identifier: &str) {
     }
 }
 
-type NamedAddon = (String, String, String);
+type NamedAddon = (String, String, Detail);
 
+fn addon_detail(package: LinkedPackage) -> Detail {
+    match package.warning {
+        Some(warning) => Detail::new(WARNING_ICON, format!("{}: {warning}", package.name)),
+        None => Detail::new("res://ic_mana_puzzle_piece", package.name),
+    }
+}
+
+/// The addons the catalog lists, with those that copy a trusted name first.
 fn listed_addons(addons: &[(String, String)]) -> Vec<NamedAddon> {
-    addons
+    let mut listed: Vec<(bool, NamedAddon)> = addons
         .iter()
         .filter_map(|(kind, identifier)| {
             let package = link_package(kind, identifier)?;
-            Some((kind.clone(), identifier.clone(), package.name))
+            let warned = package.warning.is_some();
+            Some((
+                warned,
+                (kind.clone(), identifier.clone(), addon_detail(package)),
+            ))
         })
-        .collect()
+        .collect();
+    listed.sort_by_key(|(warned, _)| !warned);
+
+    listed.into_iter().map(|(_, addon)| addon).collect()
 }
 
 fn name_details(addons: &[NamedAddon]) -> Vec<Detail> {
     let mut details: Vec<Detail> = addons
         .iter()
         .take(SETUP_LISTED)
-        .map(|(_, _, name)| Detail::new("res://ic_mana_puzzle_piece", name))
+        .map(|(_, _, detail)| detail.clone())
         .collect();
 
     if addons.len() > SETUP_LISTED {
@@ -789,10 +811,15 @@ fn prompt_package(kind: String, identifier: String) {
 }
 
 fn confirm_package(
-    package: crate::settings::pages::LinkedPackage,
+    package: LinkedPackage,
     mut details: Vec<Detail>,
     answer: impl FnOnce(bool) + Send + 'static,
 ) {
+    details.extend(
+        package
+            .warning
+            .map(|warning| Detail::new(WARNING_ICON, warning)),
+    );
     details.extend([
         Detail::new("res://ic_mana_shop", tr("ASTRAL_LINK_FROM_MARKETPLACE")),
         Detail::new(
@@ -800,6 +827,7 @@ fn confirm_package(
             tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", package.signer)]),
         ),
     ]);
+
     let question = Question {
         title: tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", package.name)]),
         message: package.description,
@@ -810,6 +838,7 @@ fn confirm_package(
         cancel: tr("ASTRAL_LINK_CANCEL").into(),
         ..Question::default()
     };
+
     questions::ask(&question, answer);
 }
 
