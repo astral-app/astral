@@ -151,7 +151,7 @@ fn existing(path: &str) -> Option<String> {
     repo::exists(known).then(|| known.to_owned())
 }
 
-fn without_nested(paths: BTreeSet<String>) -> BTreeSet<String> {
+fn without_nested(paths: &BTreeSet<String>) -> BTreeSet<String> {
     paths
         .iter()
         .filter(|path| {
@@ -220,10 +220,10 @@ fn named_folders(folder: &str) -> Listed {
     }
 
     (
-        without_nested(compiled),
+        without_nested(&compiled),
         tests
             .into_iter()
-            .map(|(name, read)| (name, without_nested(read)))
+            .map(|(name, read)| (name, without_nested(&read)))
             .collect(),
     )
 }
