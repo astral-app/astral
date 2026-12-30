@@ -17,7 +17,7 @@ use crate::plugins::signatures::{signed_files, verify, verify_directory};
 use crate::plugins::source_health::{self, Health};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::address::is_https;
-use crate::support::bridge::{AstralRustString, bytes, optional, path};
+use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::chunking;
 use crate::support::crypto::{hex, sha256};
 use crate::support::files::{read_text, resolve_inside, write_atomically};
@@ -1883,11 +1883,6 @@ fn install(package: Value, kind: c_int, notify: Notify) {
             end(failure.clone());
         }
     });
-}
-
-#[optimize(size)]
-fn text<'a>(data: *const c_char, length: usize) -> &'a str {
-    std::str::from_utf8(bytes(data, length)).unwrap_or("")
 }
 
 #[optimize(size)]
