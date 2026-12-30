@@ -17,9 +17,11 @@ use crate::host::api::Outcome;
 use crate::host::authorize::{self, Access};
 use crate::host::gateway_events;
 use crate::host::permission_prompt::Decision;
+use crate::host::platform_call::Call;
 use crate::host::registrations::{self, Registration};
 use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
+use crate::host::sent_frames;
 use crate::support::address::{Address, host_of, is_https, same_origin};
 use crate::wire::uploads;
 
@@ -2631,6 +2633,58 @@ fn gateway_frame(function: &str, kind: &str, data: &Value) -> Result<String, Str
     Ok(message)
 }
 
+/// Delivers events that the running addon sends, unless addons keep answering each other's.
+fn dispatch_from(
+    lua: &Lua,
+    kind: &str,
+    frames: &[String],
+) -> Result<bool, gateway_events::Problem> {
+    let plugin = me(lua);
+    let answered = plugin
+        .started
+        .as_ref()
+        .and_then(|started| started.answers.as_ref());
+    let senders = sent_frames::after(answered, plugin.identifier());
+
+    if senders.is_loop() {
+        report_answer_loop(&senders.names(), kind);
+        return Err(gateway_events::Problem::answer_loop());
+    }
+
+    for frame in frames {
+        sent_frames::remember(frame, &senders);
+    }
+
+    let joined = frames.join("\n");
+    let delivered = host::platform_flag(match frames {
+        [message] => Call::DispatchGateway { message },
+        _ => Call::DispatchGatewayMany { messages: &joined },
+    });
+
+    if !delivered {
+        for frame in frames {
+            sent_frames::take(frame.as_bytes());
+        }
+    }
+
+    Ok(delivered)
+}
+
+fn report_answer_loop(names: &[&str], kind: &str) {
+    if let [first, .., last] = names {
+        host::conflicts::record(first, last, &format!("gateway.dispatch {kind}"));
+    }
+
+    crate::support::log::log(
+        crate::support::log::WARNING,
+        "plugin",
+        &format!(
+            "Stopped {kind}: {} keep answering each other's events",
+            names.join(" and ")
+        ),
+    );
+}
+
 pub fn dispatch_gateway_event(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::MessagesLocal)?;
     let kind = lua.check_text(1)?;
@@ -2641,15 +2695,15 @@ pub fn dispatch_gateway_event(lua: &mut Lua) -> Outcome {
 
     let message = gateway_frame("astral.gateway.dispatch", &kind, &data)?;
     let problem = gateway_events::check(&kind, &data);
-    let delivered = host::platform_flag(crate::host::platform_call::Call::DispatchGateway {
-        message: &message,
-    });
 
-    answer_dispatch(
-        lua,
-        delivered,
-        problem.map(|problem| (kind.as_str(), problem)),
-    )
+    match dispatch_from(lua, &kind, &[message]) {
+        Ok(delivered) => answer_dispatch(
+            lua,
+            delivered,
+            problem.map(|problem| (kind.as_str(), problem)),
+        ),
+        Err(problem) => answer_dispatch(lua, false, Some((&kind, problem))),
+    }
 }
 
 fn answer_dispatch(
@@ -2707,9 +2761,12 @@ pub fn dispatch_gateway_events(lua: &mut Lua) -> Outcome {
 
         Some((kind, problem.at(index + 1)))
     });
-    let delivered = host::platform_flag(crate::host::platform_call::Call::DispatchGatewayMany {
-        messages: &frames.join("\n"),
-    });
+    let first = kind_of(&events[0]);
+
+    let delivered = match dispatch_from(lua, &first, &frames) {
+        Ok(delivered) => delivered,
+        Err(problem) => return answer_dispatch(lua, false, Some((&first, problem))),
+    };
 
     answer_dispatch(
         lua,
@@ -2723,7 +2780,11 @@ pub fn dispatch_gateway_events(lua: &mut Lua) -> Outcome {
 static LOCAL_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static DECORATOR_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-pub fn send_local_message_json(channel: &str, message: &Value) -> Option<String> {
+pub fn send_local_message_json(
+    channel: &str,
+    message: &Value,
+    deliver: impl FnOnce(&str) -> bool,
+) -> Option<String> {
     let now = crate::support::bridge::epoch_ms();
     let snowflake = (((now - 1_420_070_400_000) as u64) << 22)
         | (LOCAL_SEQUENCE.fetch_add(1, Ordering::Relaxed) & 0xFFF);
@@ -2748,11 +2809,7 @@ pub fn send_local_message_json(channel: &str, message: &Value) -> Option<String>
 
     let text = json!({"op": 0, "t": "MESSAGE_CREATE", "s": null, "d": data}).to_string();
 
-    if text.len() > 1 << 20
-        || !host::platform_flag(crate::host::platform_call::Call::DispatchGateway {
-            message: &text,
-        })
-    {
+    if text.len() > 1 << 20 || !deliver(&text) {
         return None;
     }
 
@@ -2784,7 +2841,9 @@ pub fn send_local_message(lua: &mut Lua) -> Outcome {
         }
     };
 
-    let Some(id) = send_local_message_json(&channel, &message) else {
+    let deliver = |text: &str| dispatch_local_frame(lua, "MESSAGE_CREATE", text);
+
+    let Some(id) = send_local_message_json(&channel, &message, deliver) else {
         return Ok(0);
     };
 
@@ -2807,7 +2866,11 @@ fn local_target(lua: &mut Lua, function: &str) -> Result<(String, String), Strin
     Ok((channel, message))
 }
 
-fn dispatch_local(kind: &str, channel: &str, mut data: Value) -> bool {
+fn dispatch_local_frame(lua: &Lua, kind: &str, text: &str) -> bool {
+    dispatch_from(lua, kind, &[text.to_owned()]).unwrap_or(false)
+}
+
+fn dispatch_local(lua: &Lua, kind: &str, channel: &str, mut data: Value) -> bool {
     data["channel_id"] = json!(channel);
 
     if let Some(guild) =
@@ -2818,8 +2881,7 @@ fn dispatch_local(kind: &str, channel: &str, mut data: Value) -> bool {
 
     let text = json!({"op": 0, "t": kind, "s": null, "d": data}).to_string();
 
-    text.len() <= 1 << 20
-        && host::platform_flag(crate::host::platform_call::Call::DispatchGateway { message: &text })
+    text.len() <= 1 << 20 && dispatch_local_frame(lua, kind, &text)
 }
 
 pub fn edit_local_message(lua: &mut Lua) -> Outcome {
@@ -2839,16 +2901,17 @@ pub fn edit_local_message(lua: &mut Lua) -> Outcome {
 
     fields["id"] = json!(message);
 
-    push_flag(lua, dispatch_local("MESSAGE_UPDATE", &channel, fields))
+    let sent = dispatch_local(lua, "MESSAGE_UPDATE", &channel, fields);
+
+    push_flag(lua, sent)
 }
 
 pub fn delete_local_message(lua: &mut Lua) -> Outcome {
     let (channel, message) = local_target(lua, "delete_local")?;
 
-    push_flag(
-        lua,
-        dispatch_local("MESSAGE_DELETE", &channel, json!({"id": message})),
-    )
+    let sent = dispatch_local(lua, "MESSAGE_DELETE", &channel, json!({"id": message}));
+
+    push_flag(lua, sent)
 }
 
 const MAX_OUTGOING_TRANSFORMS: usize = 16;

@@ -392,6 +392,7 @@ local DispatchProblem = {
 	MissingField = "missing_field",
 	InvalidField = "invalid_field",
 	Undelivered = "undelivered",
+	AnswerLoop = "answer_loop",
 }
 
 ---@enum astral.Route
@@ -2133,6 +2134,7 @@ astral.events = {}
 ---@class astral.GatewayEvent
 ---@field type astral.DispatchType|string the dispatch type, such as `astral.DispatchType.MessageCreate`
 ---@field seq? integer
+---@field sender? string the id of the addon that sent the event with `astral.gateway.dispatch` or a local message, nil when it came from Discord. Compare it with `astral.id` to leave your own events alone (API 0.35.0)
 ---@field data any the event's payload. On accounts in many servers, `Ready` is shortened and `data.shortened` is true: each entry of `data.guilds` has no lists besides its channels (id, name, type, nsfw, parent_id), which are missing too on the largest accounts, and changes to `data.guilds` are ignored
 ---@class astral.GatewayFrame
 ---@field op integer the gateway opcode; identify's presence arrives as op 3
@@ -2145,6 +2147,7 @@ astral.events = {}
 ---@field from_me boolean
 ---@field direct boolean
 ---@field open boolean whether its channel is on screen
+---@field sender? string the id of the addon that sent it to this device, nil when it came from Discord (API 0.35.0)
 ---@field mentioned? boolean only of a new message
 ---@field everyone? boolean only of a new message
 ---@field role_mentioned? boolean only of a new message
@@ -2194,6 +2197,7 @@ astral.gateway = {}
 ---@field index? integer the event's place in the list given to `dispatch_many`
 ---Delivers an event to Discord as if the gateway sent it. Only this device sees it.
 ---The second result (API 0.20.0) says why Discord ignores it, as far as astral can tell: this Discord build has no such event, a field it needs is missing or wrong, or the event did not reach Discord. It is nil when astral sees nothing wrong, which is no promise that Discord used the event. The first problem of each kind also goes to the developer log.
+---Addons that keep answering each other's events are stopped after a few rounds: the event is not sent, the reason is `astral.DispatchProblem.AnswerLoop`, and the log names them (API 0.35.0).
 ---@param type astral.DispatchType|string such as `astral.DispatchType.MessageCreate`
 ---@param data table
 ---@return boolean delivered
