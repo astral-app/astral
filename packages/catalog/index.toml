@@ -903,8 +903,8 @@ permissions = ["network", "discord.api"]
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.0.22"
-min_api_version = "0.16.0"
+version = "0.0.23"
+min_api_version = "0.20.0"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
@@ -915,6 +915,10 @@ updated = 1798200774
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
 
 [[plugins.previous]]
 version = "0.0.20"

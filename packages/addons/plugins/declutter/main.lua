@@ -4,7 +4,14 @@ require("lib.server-themes")
 local BUTTONS = {
 	{ key = "gift", label = "GIFT", default = true, ids = { "composer.gift" } },
 	{ key = "voiceMessage", label = "VOICE_MESSAGE", default = false, ids = { "Record Voice Message" } },
-	{ key = "voiceCall", label = "VOICE_CALL", default = false, ids = { "dm.call", "dm-call-button" } },
+	{
+		key = "voiceCall",
+		label = "VOICE_CALL",
+		default = false,
+		ids = { "dm.call", "dm-call-button" },
+		-- A profile's Call button has no id, only its icon.
+		near = { { id = "profile-scroll", nearest = { source = "res://ic_mana_phone_call" }, path = "^^" } },
+	},
 	{ key = "videoCall", label = "VIDEO_CALL", default = false, ids = { "dm.video" } },
 	{ key = "serverBoosts", label = "SERVER_BOOSTS", default = false, ids = { "guild.action:server_boosts" } },
 	{
@@ -97,6 +104,9 @@ for _, button in ipairs(BUTTONS) do
 	for _position, text in ipairs(button.texts or {}) do
 		astral.ui.patch({ text_suffix = text.suffix, string = text.string, path = text.path }, hide_when_enabled(button))
 	end
+	for _position, selector in ipairs(button.near or {}) do
+		astral.ui.patch(selector, hide_when_enabled(button))
+	end
 end
 
 local fn stripped_fields(for_profile)
@@ -111,81 +121,145 @@ local fn stripped_fields(for_profile)
 	return fields
 end
 
-local fn strip_user(user, fields)
-	if type(user) != "table" then
-		return false
-	end
+-- Discord saves the people it has seen and keeps what an update leaves out, so a field has to be
+-- null to go away. A number JSON cannot hold is encoded as null.
+local NULL = 0 / 0
+
+local fn strip(value, fields)
 	local changed = false
 	for _, field in ipairs(fields) do
-		if user[field] != nil then
-			user[field] = nil
+		if value[field] != nil then
+			value[field] = NULL
 			changed = true
 		end
 	end
 	return changed
 end
 
-local fn strip_message(message, fields)
-	if type(message) != "table" then
+-- Users have a username and members a join date; both turn up at any depth.
+local fn strip_people(value, fields)
+	if type(value) != "table" then
 		return false
 	end
-	local changed = strip_user(message.author, fields)
-	if type(message.member) == "table" then
-		changed = strip_user(message.member, fields) or changed
-		changed = strip_user(message.member.user, fields) or changed
+	local changed = (value.username or value.joined_at) and strip(value, fields) or false
+	for _, child in pairs(value) do
+		changed = strip_people(child, fields) or changed
 	end
-	for _, mention in ipairs(message.mentions or {}) do
-		changed = strip_user(mention, fields) or changed
-	end
-	changed = strip_message(message.referenced_message, fields) or changed
 	return changed
 end
 
-astral.events.on(astral.Event.Gateway, fn(event)
+-- Discord keeps the users of these events, so a decoration left in one of them shows everywhere.
+-- The lists name the parts that hold people, because the first events are large.
+local PEOPLE = {
+	[astral.DispatchType.Ready] = { "user", "users", "merged_members" },
+	[astral.DispatchType.ReadySupplemental] = { "lazy_private_channels", "merged_members" },
+	INITIAL_GUILD = { "last_messages", "members" },
+	[astral.DispatchType.GuildCreate] = { "members" },
+	[astral.DispatchType.GuildMembersChunk] = { "members" },
+	GUILD_MEMBER_LIST_UPDATE = { "ops" },
+	PASSIVE_UPDATE_V2 = { "updated_members" },
+	[astral.DispatchType.ThreadListSync] = { "most_recent_messages" },
+	[astral.DispatchType.ThreadMembersUpdate] = { "added_members" },
+	[astral.DispatchType.ChannelCreate] = { "recipients" },
+	[astral.DispatchType.ChannelRecipientAdd] = { "user" },
+	[astral.DispatchType.RelationshipAdd] = { "user" },
+	[astral.DispatchType.VoiceStateUpdate] = { "member" },
+	[astral.DispatchType.TypingStart] = { "member" },
+	[astral.DispatchType.MessageReactionAdd] = { "member" },
+}
+local PERSON = {
+	[astral.DispatchType.UserUpdate] = true,
+	[astral.DispatchType.GuildMemberAdd] = true,
+	[astral.DispatchType.GuildMemberUpdate] = true,
+	[astral.DispatchType.MessageCreate] = true,
+	[astral.DispatchType.MessageUpdate] = true,
+}
+
+local fn strip_event(event)
 	local fields = stripped_fields(false)
-	if #fields == 0 then
+	local data = event.data
+	if #fields == 0 or type(data) != "table" then
 		return nil
 	end
-	return strip_message(event.data, fields) and event.data or nil
-end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
+	if PERSON[event.type] then
+		return strip_people(data, fields) and data or nil
+	end
+	local changed = false
+	for _, part in ipairs(PEOPLE[event.type] or {}) do
+		changed = strip_people(data[part], fields) or changed
+	end
+	return changed and data or nil
+end
 
-astral.net.intercept({
-	method = "GET",
-	path = "^/api/v%d+/channels/%d+/messages$",
-	response = fn(_, response)
-		local fields = stripped_fields(false)
-		if #fields == 0 or response.status != 200 then
-			return nil
-		end
-		local messages = astral.json.decode(response.body)
-		if type(messages) != "table" then
-			return nil
-		end
-		local changed = false
-		for _position, message in ipairs(messages) do
-			changed = strip_message(message, fields) or changed
-		end
-		return changed and { body = astral.json.encode(messages) } or nil
-	end,
+local event_types = {}
+for _, types in ipairs({ PEOPLE, PERSON }) do
+	for name in pairs(types) do
+		event_types[#event_types + 1] = name
+	end
+end
+
+local subscription
+local fn follow_events()
+	local wanted = #stripped_fields(false) > 0
+	if wanted and not subscription then
+		subscription = astral.events.on(astral.Event.Gateway, strip_event, event_types)
+	elseif subscription and not wanted then
+		astral.events.off(subscription)
+		subscription = nil
+	end
+end
+
+follow_events()
+for _, decoration in ipairs(DECORATIONS) do
+	astral.settings.on_change(decoration.key, follow_events)
+end
+
+-- The picture of a server tag sits beside its text, so this hides the tag at once, before a restart.
+astral.ui.patch({ source = "https://cdn.discordapp.com/clan-badges/", path = "^" }, {
+	when = { { setting = "serverTags", is = true, default = false } },
+	hidden = true,
 })
+
+local fn strip_response(strip_body)
+	return fn(_, response)
+		if response.status != 200 then
+			return nil
+		end
+		local body = astral.json.decode(response.body)
+		return type(body) == "table" and strip_body(body) and { body = astral.json.encode(body) } or nil
+	end
+end
+
+local fn strip_messages(body)
+	return strip_people(body, stripped_fields(false))
+end
+
+local MESSAGE_ROUTES = {
+	"^/api/v%d+/channels/%d+/messages$",
+	"^/api/v%d+/channels/%d+/messages/pins$",
+	"^/api/v%d+/channels/%d+/messages/search$",
+	"^/api/v%d+/guilds/%d+/messages/search$",
+	"^/api/v%d+/users/@me/mentions$",
+}
+
+for _, path in ipairs(MESSAGE_ROUTES) do
+	astral.net.intercept({ method = "GET", path = path, response = strip_response(strip_messages) })
+end
 
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/users/%d+/profile$",
-	response = fn(_, response)
-		local fields = stripped_fields(false)
+	response = strip_response(fn(profile)
 		local profile_fields = stripped_fields(true)
-		if (#fields == 0 and #profile_fields == 0) or response.status != 200 then
-			return nil
+		local changed = strip_people(profile, stripped_fields(false))
+		if enabled("badges", false) then
+			changed = strip(profile, { "badges" }) or changed
 		end
-		local profile = astral.json.decode(response.body)
-		if type(profile) != "table" then
-			return nil
+		for _, part in ipairs({ "user_profile", "guild_member_profile" }) do
+			if type(profile[part]) == "table" then
+				changed = strip(profile[part], profile_fields) or changed
+			end
 		end
-		local changed = strip_user(profile.user, fields)
-		changed = strip_user(profile.user_profile, profile_fields) or changed
-		changed = strip_user(profile.guild_member, fields) or changed
-		changed = strip_user(profile.guild_member_profile, profile_fields) or changed
-		return changed and { body = astral.json.encode(profile) } or nil
-	end,
+		return changed
+	end),
 })
