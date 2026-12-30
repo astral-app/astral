@@ -1,2 +1,3 @@
 CANCEL = "Cancelar"
 WAITING = "Se envía en {seconds} s, al terminar el modo pausado"
+TOO_LONG = "El modo pausado termina el {time}. Vuelve a enviar tu mensaje después."

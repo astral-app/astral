@@ -1,0 +1,13 @@
+Cargo.toml
+.cargo/config.toml
+rust-toolchain.toml
+.github/actions/whizzler/revision
+.github/actions/whizzler/install.sh
+keys
+vendor
+packages/sdk
+packages/addons/internal
+docs/themes
+docs/plugins.md
+apps/web/src/studio/sim/phoenix-defaults.toml
+apps/web/public/discord-fonts

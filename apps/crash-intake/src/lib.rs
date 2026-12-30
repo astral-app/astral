@@ -1,4 +1,5 @@
 mod fixes;
+mod versions;
 
 use fixes::{Fix, Verdict, recorded};
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,6 @@ const MAX_BODY: usize = 64 * 1024;
 const MAX_TITLE: usize = 200;
 const MAX_DETAIL: usize = 16 * 1024;
 const MAX_FIELD: usize = 256;
-const MAX_VERSIONS: usize = 20;
 const RATE_LIMITER: &str = "REPORT_LIMIT";
 const PENDING_BATCH: u64 = 50;
 const KINDS: [&str; 3] = ["plugin", "crash", "hang"];
@@ -216,12 +216,7 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
         returned: false,
     });
     stored.count += 1;
-    let new_version = !version.is_empty() && !stored.versions.contains(&version);
-
-    if new_version && stored.versions.len() < MAX_VERSIONS {
-        stored.versions.push(version);
-    }
-
+    let new_version = versions::note(&mut stored.versions, &version);
     let returned = stored.note_return(&report["environment"]);
 
     if stored.issue.is_some() && !new_version && !returned {

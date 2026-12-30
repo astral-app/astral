@@ -159,18 +159,25 @@ fn require_nextest() -> Result<(), String> {
 const EVERY_NIGHTLY_TEST: &str = "ASTRAL_NIGHTLY_TESTS";
 const WITHOUT_NIGHTLY_TESTS: &str = "not test(/(^|::)nightly_/)";
 
-fn run_filter(nightly: bool) -> Vec<String> {
-    if nightly {
+fn run_filter(nightly: bool, selected: Option<&str>) -> Vec<String> {
+    let filters: Vec<String> = selected
+        .map(|filter| format!("({filter})"))
+        .into_iter()
+        .chain((!nightly).then(|| WITHOUT_NIGHTLY_TESTS.to_owned()))
+        .collect();
+
+    if filters.is_empty() {
         Vec::new()
     } else {
-        strings(&["--filterset", WITHOUT_NIGHTLY_TESTS])
+        vec!["--filterset".to_owned(), filters.join(" & ")]
     }
 }
 
-fn run_options(arguments: &mut Vec<String>) {
+fn run_options(arguments: &mut Vec<String>, selected: Option<&str>) {
     arguments.extend(strings(&["--no-fail-fast", "--status-level", "slow"]));
     arguments.extend(run_filter(
         std::env::var(EVERY_NIGHTLY_TEST).as_deref() == Ok("1"),
+        selected,
     ));
 
     if let Some(partition) = test_partition() {
@@ -192,8 +199,26 @@ fn test_from_archive(root: &std::path::Path, archive: &str) -> Result<(), String
         "--workspace-remap",
         &repo::text(root),
     ]);
-    run_options(&mut arguments);
+    let selected = std::fs::read_to_string(filter_beside(archive)).ok();
+    run_options(&mut arguments, selected.as_deref());
     repo::run(root, "cargo-nextest", &arguments)
+}
+
+const FILTER_FILE: &str = "selected-tests";
+
+fn filter_beside(archive: &str) -> std::path::PathBuf {
+    std::path::Path::new(archive).with_file_name(FILTER_FILE)
+}
+
+fn store_filter(archive: &str, filter: &str) -> Result<(), String> {
+    let path = filter_beside(archive);
+
+    std::fs::write(&path, filter)
+        .map_err(|error| format!("Failed to write {}: {error}", path.display()))
+}
+
+fn selected_tests() -> Result<Option<changes::SelectedTests>, String> {
+    changes::changed_files().map_or(Ok(None), |files| changes::affected_tests(&files))
 }
 
 pub fn test_rust() -> Result<(), String> {
@@ -210,10 +235,11 @@ pub fn test_rust() -> Result<(), String> {
 
     let mut arguments = Vec::new();
 
-    let scope = match changes::changed_files() {
-        Some(files) => changes::affected_test_packages(&files)?,
-        None => None,
-    };
+    let selected = selected_tests()?;
+    let scope = selected.as_ref().map(changes::SelectedTests::packages);
+    let filterset = selected
+        .as_ref()
+        .and_then(|selected| selected.filterset.as_deref());
 
     let timed = archive.is_some() || std::env::var_os("CI").is_some();
 
@@ -234,7 +260,13 @@ pub fn test_rust() -> Result<(), String> {
             return Ok(());
         }
         Some(names) => {
-            println!("nextest: {}", names.join(", "));
+            println!(
+                "nextest: {}",
+                selected
+                    .as_ref()
+                    .map(changes::SelectedTests::describe)
+                    .unwrap_or_default()
+            );
 
             for name in names {
                 arguments.extend(strings(&["--package", name]));
@@ -243,8 +275,10 @@ pub fn test_rust() -> Result<(), String> {
         None => arguments.push("--workspace".to_owned()),
     }
 
-    if archive.is_none() {
-        run_options(&mut arguments);
+    match (&archive, filterset) {
+        (Some(TestArchive::Write(path)), Some(filter)) => store_filter(path, filter)?,
+        (Some(_), _) => {}
+        (None, _) => run_options(&mut arguments, filterset),
     }
 
     repo::run(&root, "whizzler", &arguments)?;

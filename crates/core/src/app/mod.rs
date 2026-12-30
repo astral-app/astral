@@ -43,6 +43,7 @@ pub mod notices;
 pub mod notification_log;
 pub mod overlays;
 pub mod own_themes;
+pub mod pack_sounds;
 mod pages;
 mod passed_requests;
 pub mod phoenix_names;
@@ -107,6 +108,7 @@ use crate::wire::pages::AstralRowSpec;
 pub use self::host::{Bridge, set_bridge};
 pub use self::platform::{picked_media_fetched, picked_video_found};
 pub use crate::lua::host::{debug_alt, inspector, sheet_text};
+pub use crate::plugins::marketplace::DiscordBuild;
 
 const IDENTIFIER_CAPACITY: usize = 128;
 const COMPOSER_EVENT_LIMIT: usize = 65_536;
@@ -352,6 +354,7 @@ pub fn install_decorators() {
     wire::sheets::on_sheet_change(sheet_changed);
     wire::client_switch::on_refused(classic_client::refused);
     wire::discord_sounds::astral_discord_sounds_set_filter(Some(silence_discord_sound));
+    wire::discord_sounds::on_stop(Some(pack_sounds::stop));
     wire::message_text::astral_wire_set_span_transformer(Some(spans::astral_lua_span_transform));
     wire::insert::astral_wire_set_node_inserter(Some(nodes::astral_lua_insert_nodes));
     wire::message_menu::astral_wire_set_message_menu_provider(Some(nodes::astral_lua_message_menu));
@@ -487,6 +490,7 @@ pub fn prepare(launch: Launch) -> &'static App {
         discord_version: launch.discord_version,
         languages: launch.languages,
         recovering: verdict.enter_recovery != 0,
+        failed_launches: verdict.failures,
         environment,
     });
 
@@ -518,6 +522,11 @@ pub fn prepare(launch: Launch) -> &'static App {
     }
 
     theme::configure_marketplace(current);
+
+    if verdict.failures > 0 {
+        crate::plugins::marketplace::save_newest_catalog();
+    }
+
     let startup_theme =
         theme_schedule::scheduled(current).unwrap_or_else(|| theme::active(current));
     theme::apply(current, &startup_theme);
@@ -580,7 +589,7 @@ pub fn start() -> usize {
         theme_schedule::await_change(current);
 
         if current.recovering() && !safe_mode {
-            recovery::prompt_recovery();
+            recovery::prompt_recovery(current.failed_launches());
         } else if safe_start && !safe_mode {
             recovery::prompt_safe_start();
         }
@@ -647,21 +656,7 @@ fn guard_file(update: unsafe fn(*const c_char, usize) -> core::ffi::c_int) {
 }
 
 pub fn discord_sound_silenced(sound: &str) -> bool {
-    crate::lua::host::events::silence_sound(sound) || play_pack_sound(sound)
-}
-
-fn play_pack_sound(sound: &str) -> bool {
-    let Some((path, volume)) = app().and_then(|current| current.pack_sound(sound)) else {
-        return false;
-    };
-
-    !matches!(
-        crate::lua::host::platform(crate::lua::host::platform_call::Call::PlaySound {
-            path: &path,
-            volume,
-        }),
-        crate::lua::host::Platform::Missing
-    )
+    crate::lua::host::events::silence_sound(sound) || pack_sounds::play(sound)
 }
 
 const FIRST_FRAME_MARK: &str = "first frame";
@@ -902,6 +897,12 @@ pub fn pending_updates() -> Vec<u8> {
         wire::springs::astral_wire_take_springs(buffer)
     });
     let authors_learned = wire::decorate::take_authors_learned();
+
+    if wire::backdrop::take_gradient_changed() {
+        wire::patch::refresh_all_node_patches();
+        wire::refresh_scope::widen();
+        refresh_parts();
+    }
 
     let refresh = REFRESH_DECORATIONS.swap(false, Ordering::AcqRel);
     let busy = wire::patch::astral_wire_take_refresh_busy() != 0;
@@ -1650,12 +1651,8 @@ pub fn refresh_catalog(force: bool) {
     pages::refresh_catalog_if_due(force);
 }
 
-pub fn stop_list_reason(phoenix: &str) -> Option<String> {
-    let (pointer, length) = raw(phoenix);
-
-    ffi::take_optional(unsafe {
-        crate::plugins::marketplace::astral_marketplace_stop_list_reason(pointer, length)
-    })
+pub fn stop_list_reason(build: DiscordBuild) -> Option<String> {
+    crate::plugins::marketplace::stop_list_reason(build)
 }
 
 pub fn ai_tool_call(request: u64, name: &str, arguments: &str) -> String {
@@ -1715,13 +1712,10 @@ pub fn complete_network_value(request: u64, response: &Value) {
 
 pub fn set_menu_message(channel: u64, message: u64) {
     if message != 0 {
-        let channel = if channel == 0 {
-            channel_of_message(message).unwrap_or(0)
-        } else {
-            channel
-        };
-
-        crate::lua::host::nodes::set_menu_message(channel, message);
+        crate::lua::host::nodes::set_menu_message(
+            channel_of_message(message).unwrap_or(channel),
+            message,
+        );
     }
 }
 
@@ -1736,6 +1730,7 @@ pub fn developer_log(line: &str) {
 pub fn decorations_pending() -> bool {
     REFRESH_DECORATIONS.load(Ordering::Acquire)
         || crate::wire::decorate::authors_learned()
+        || crate::wire::backdrop::gradient_changed()
         || crate::lua::host::nodes::decorations_queued()
         || crate::wire::profile_tabs::dirty()
         || crate::wire::regions::dirty()

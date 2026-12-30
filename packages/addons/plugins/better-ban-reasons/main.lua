@@ -386,6 +386,8 @@ local ANCHOR_KEY = "ban_screen_anchor"
 local MAX_ANCHOR_DEPTH = 12
 local MAX_CHIPS = 8
 local PICK_TTL_MS = 10 * 60 * 1000
+local ANSWER_TTL_MS = 9 * 60 * 1000
+local CANCELLED_STATUS = 400
 local CHIP_BACKGROUND = 0x1FFFFFFF
 local CHIP_SELECTED = 0xFF5865F2
 local CHIP_SUBTITLE = 0xB3FFFFFF
@@ -594,9 +596,13 @@ for _, selector in ipairs(LABEL_SELECTORS) do
 	astral.ui.patch(selector, fn(target)
 		local id = type(target) == "table" and target.node or nil
 		if id and id ~= label_node then
+			local previous = label_node
 			label_node = id
 			-- Registering inserts or refreshing from inside a patch callback is unsafe; defer.
 			astral.time.after(50, fn()
+				if previous and not astral.ui.node(previous) then
+					picked = nil
+				end
 				if label_node == id then
 					discover(id)
 					astral.ui.refresh()
@@ -644,13 +650,16 @@ section:switch("askWhenEmpty", t("ASK_WHEN_EMPTY"), true, { subtitle = t("ASK_WH
 section:button("diagnostics", t("DIAG_TITLE"), open_diagnostics, { subtitle = t("DIAG_SUBTITLE") })
 
 local fn hold_ban(request)
-	local chosen = picked_reason()
-	if chosen then
+	local typed = discord_reason(request)
+	local chosen = label_alive() and picked_reason() or nil
+	if picked then
 		picked = nil
 		astral.time.after(50, astral.ui.refresh)
+	end
+	if chosen and not typed then
 		return ban_changes(request, chosen.text, chosen.delete_seconds)
 	end
-	if discord_reason(request) or astral.settings.get("askWhenEmpty", true) ~= true then
+	if typed or astral.settings.get("askWhenEmpty", true) ~= true then
 		return nil
 	end
 	local reasons = filled_reasons()
@@ -661,19 +670,30 @@ local fn hold_ban(request)
 
 	local done = false
 	local draft = ""
-	local original = discord_reason(request)
 	local label = target_label(request)
 	local sheet
 
-	local fn finish(changes)
+	local fn settle(answer)
 		if done then
 			return
 		end
 		done = true
-		astral.net.release(request.id, changes)
+		answer()
 		if sheet then
 			sheet:close()
 		end
+	end
+
+	local fn finish(changes)
+		settle(|| -> astral.net.release(request.id, changes))
+	end
+
+	local fn cancel()
+		settle(|| -> astral.net.respond(request.id, {
+			status = CANCELLED_STATUS,
+			headers = { ["content-type"] = "application/json" },
+			body = astral.json.encode({ message = "Ban cancelled", code = 0 }),
+		}))
 	end
 
 	local fn render()
@@ -702,15 +722,18 @@ local fn hold_ban(request)
 		items[#items + 1] = build.row({ action = "keep", padding = 12 }, {
 			build.column({ spacing = 2, grow = true }, {
 				build.text(t("KEEP"), { bold = true }),
-				build.text(original or t("NO_REASON"), { size = 13, color = astral.SheetColor.Muted, lines = 2 }),
+				build.text(t("NO_REASON"), { size = 13, color = astral.SheetColor.Muted, lines = 2 }),
 			}),
 		})
+		items[#items + 1] = build.button(t("DO_NOT_BAN"), "cancel", { style = astral.ButtonStyle.Secondary })
 		return { title = t("BAN_TITLE"), expanded = true, items = items }
 	end
 
 	sheet = astral.ui.sheet(render(), fn(action, value)
 		local kind, index = split_action(action)
-		if action == "closed" or action == "keep" then
+		if action == "closed" or action == "cancel" then
+			cancel()
+		elseif action == "keep" then
 			finish(nil)
 		elseif kind == "pick" and reasons[index] then
 			finish(ban_changes(request, reasons[index].text, reasons[index].delete_seconds))
@@ -729,6 +752,7 @@ local fn hold_ban(request)
 			end
 		end
 	end)
+	astral.time.after(ANSWER_TTL_MS, cancel)
 	return astral.net.HOLD
 end
 

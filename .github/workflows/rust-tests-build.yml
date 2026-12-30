@@ -104,7 +104,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || 'astral/rust-build' }}
@@ -196,6 +196,7 @@ jobs:
             if [ "${taken:-0}" -gt 0 ]; then
               kill -TERM -- "-$build"
               wait "$build" || true
+              rm -rf target
               echo "The homelab is free and builds and runs the tests instead" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

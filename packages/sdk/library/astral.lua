@@ -1052,7 +1052,7 @@ function astral.voice.media() end
 astral.haptics = {}
 ---Plays up to 64 haptic events within 10 seconds: Core Haptics on iOS, a vibration waveform on Android, where sharpness is ignored. Needs `ui.haptics`; API 0.3.0.
 ---@param events astral.HapticEvent[]
----@return boolean played
+---@return boolean played false when the phone has no haptic motor or its last pattern was refused
 function astral.haptics.pattern(events) end
 
 astral.audio = {}
@@ -2998,6 +2998,7 @@ function astral.net.stream(options, callback) end
 ---@field request? fun(request: astral.DiscordRequest): table|string|nil nil sends it on; a table changes method, url, headers or body; a table with status answers locally; astral.net.HOLD waits
 ---@field response? fun(request: astral.DiscordRequest, response: astral.DiscordResponse): table|nil a table changes status, headers or body; body_base64 gives a binary body (API 0.1.39)
 ---@field failed? fun(request: astral.DiscordRequest, reason: string) runs instead of `response` when Discord never answered, for example offline (API 0.33.0)
+---@field expired? fun(request: astral.DiscordRequest, reason: string): table|string|nil runs when nobody answered a held request for 10 minutes and it is about to be sent; return as from `request`, and astral.net.HOLD waits 10 more minutes (API 0.35.0)
 ---@field required? boolean keeps a request unsent when `request` fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Watches and changes Discord's own requests to its API.
 ---@param intercept astral.Intercept

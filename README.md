@@ -81,7 +81,7 @@ Outside this repository, `astral-dev lsp` gives any LSP editor diagnostics, comp
 Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`), [Whizzler](https://github.com/castdrian/whizzler) for Rust builds, [cargo-nextest](https://nexte.st) for the tests, and [mr-boxington](https://mr-boxington.jdx.dev/) to cache C code. Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
 
 ```bash
-cargo install mbx --locked --version 2.5.1
+cargo install mbx --locked --version 2.7.1
 mbx setup --yes
 cargo install cargo-nextest --locked
 sh .github/actions/whizzler/install.sh

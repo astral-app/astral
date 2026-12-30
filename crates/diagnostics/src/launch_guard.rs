@@ -10,11 +10,11 @@ use astral_base::log::{ERROR, INFO, WARNING, log};
 
 const FILE: &str = "launch-guard.toml";
 const ROLL_BACK_AFTER: c_int = 2;
-pub const RECOVERY_AFTER: c_int = 3;
+const RECOVERY_AFTER: c_int = 3;
 const CATEGORY: &str = "default";
 
 #[repr(C)]
-#[derive(Default)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct AstralLaunchVerdict {
     pub failures: c_int,
     pub roll_back: c_int,
@@ -91,6 +91,10 @@ fn plain(failures: i64) -> Marker {
     }
 }
 
+fn needs_recovery(failures: c_int) -> c_int {
+    c_int::from(failures >= RECOVERY_AFTER)
+}
+
 pub fn begin(directory: &Path, previous: c_int) -> AstralLaunchVerdict {
     let marker = read_marker(read_text(&guard_path(directory)));
     let mut recorded = marker.failures;
@@ -104,7 +108,8 @@ pub fn begin(directory: &Path, previous: c_int) -> AstralLaunchVerdict {
         arm(directory, &plain(recorded));
         return AstralLaunchVerdict {
             failures: recorded as c_int,
-            ..AstralLaunchVerdict::default()
+            roll_back: 0,
+            enter_recovery: needs_recovery(recorded as c_int),
         };
     }
 
@@ -138,7 +143,7 @@ pub fn begin(directory: &Path, previous: c_int) -> AstralLaunchVerdict {
     AstralLaunchVerdict {
         failures,
         roll_back: c_int::from(failures == ROLL_BACK_AFTER),
-        enter_recovery: c_int::from(failures == RECOVERY_AFTER),
+        enter_recovery: needs_recovery(failures),
     }
 }
 
@@ -174,4 +179,58 @@ pub unsafe fn astral_launch_guard_mark_shown(directory: *const c_char, length: u
         marker.shown = true;
         hidden
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::exit_record::EXIT_CRASHED;
+
+    fn verdict(failures: c_int, roll_back: c_int, enter_recovery: c_int) -> AstralLaunchVerdict {
+        AstralLaunchVerdict {
+            failures,
+            roll_back,
+            enter_recovery,
+        }
+    }
+
+    fn with_directory(name: &str, check: impl FnOnce(&Path, (*const c_char, usize))) {
+        let directory =
+            std::env::temp_dir().join(format!("astral-launch-guard-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let text = directory.to_string_lossy().into_owned();
+        check(&directory, (text.as_ptr().cast(), text.len()));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn recovery_lasts_until_a_launch_is_healthy() {
+        with_directory("lasting", |directory, (text, length)| {
+            for failures in 0..=10 {
+                assert_eq!(
+                    begin(directory, EXIT_CRASHED),
+                    verdict(
+                        failures,
+                        c_int::from(failures == 2),
+                        c_int::from(failures >= 3)
+                    )
+                );
+            }
+
+            assert_eq!(unsafe { astral_launch_guard_succeed(text, length) }, 1);
+            assert_eq!(begin(directory, EXIT_CRASHED), verdict(0, 0, 0));
+        });
+    }
+
+    #[test]
+    fn a_launch_in_the_background_does_not_end_recovery() {
+        with_directory("hidden", |directory, (text, length)| {
+            for _ in 0..=3 {
+                begin(directory, EXIT_CRASHED);
+            }
+
+            unsafe { astral_launch_guard_mark_hidden(text, length) };
+            assert_eq!(begin(directory, EXIT_CRASHED), verdict(3, 0, 1));
+        });
+    }
 }

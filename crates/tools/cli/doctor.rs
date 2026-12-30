@@ -377,7 +377,7 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             "mbx",
             true,
             check_tool("mbx", &["--version"]),
-            "install mr-boxington 2.5.1 and run mbx setup --yes",
+            "install mr-boxington 2.7.1 and run mbx setup --yes",
         ),
         diagnosis(
             "whizzler",

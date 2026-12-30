@@ -37,7 +37,8 @@ jobs:
       core: ${{ steps.diff.outputs.core }}
       extension: ${{ steps.diff.outputs.extension }}
       standalone: ${{ steps.diff.outputs.standalone }}
-      warm-rust-build: ${{ steps.warm.outputs.missing }}
+      stored-rust-build: ${{ steps.warm.outputs.missing == 'true' && 'missing' || '' }}
+      warm-rust-build: ${{ github.event_name == 'workflow_dispatch' && steps.warm.outputs.missing || '' }}
       cli: ${{ steps.cli.outputs.cache-hit }}
       image-base: ${{ steps.images.outputs.base }}
       image-ios: ${{ steps.images.outputs.ios }}
@@ -68,7 +69,7 @@ jobs:
 
       - name: Look for the Rust test build that hosted runners start from
         id: warm
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ github.token }}
           KEY: whizzler-depot-tests-${{ steps.deps.outputs.crates }}
@@ -92,9 +93,16 @@ jobs:
             fi
           done
 
+      - uses: ./.github/actions/app-changes
+        id: apps
+        with:
+          base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.passed.outputs.commit }}
+          closure: ${{ steps.key.outputs.closure }}
+
       - name: Compare with the base
         id: diff
         env:
+          APPS_CHANGED: ${{ steps.apps.outputs.changed }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.passed.outputs.commit }}
           CLOSURE: ${{ steps.key.outputs.closure }}
         run: |
@@ -107,10 +115,7 @@ jobs:
           standalone="apps/bot apps/crash-intake apps/service crates/catalog crates/lint crates/site crates/signed-app crates/studio-projects"
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
-            crates=$("$CLOSURE" apps/ios apps/android/native | paste -sd '|' -)
-            phone="^(($crates|apps/ios|apps/android|crates/tools-build|vendor|keys|docs/themes/palettes|packages/assets|packages/addons/internal|packages/sdk/library|\.cargo|\.github/ci-image|\.github/actions/(deps|download|whizzler))/|crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$|packages/sdk/[^/]+\.toml$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
-            built=$(grep -vE '^crates/[^/]+/(tests|benches|fuzz|proofs)/' <<<"$changed" || true)
-            if ! grep -qE "$phone" <<<"$built" && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
+            if [ "$APPS_CHANGED" = false ] && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
               native=false
             fi
             echo "Building the phone apps: $native" >> "$GITHUB_STEP_SUMMARY"
@@ -171,7 +176,7 @@ jobs:
         if: needs.cli.result != 'success'
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
@@ -284,7 +289,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
@@ -422,6 +427,21 @@ jobs:
     secrets:
       MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
       MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
+
+  rust-store:
+    name: Have GitHub store the Rust test build the homelab does not
+    needs: [changes, runner-rust-build, rust-turn]
+    if: ${{ !cancelled() && needs.changes.outputs.stored-rust-build == 'missing' && github.event_name == 'push' && (contains(needs.runner-rust-build.outputs.small, 'self-hosted') || contains(needs.rust-turn.outputs.small, 'self-hosted')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Start the build that may store it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run caches.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   rust:
     name: Test (rust)
@@ -574,7 +594,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
@@ -650,7 +670,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
@@ -721,7 +741,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
@@ -786,7 +806,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
@@ -869,7 +889,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || 'astral/rust-build' }}
@@ -946,20 +966,3 @@ jobs:
           else
             gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" --silent
           fi
-
-  result:
-    name: CI result
-    needs: [check, rust-lint-verdict, rust-build, rust-homelab, rust, cli, android-core, package, safari-extension, standalone, runner-rust-build]
-    if: ${{ always() && github.event.action != 'closed' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Fail when a job failed
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do
-            case "$result" in
-              failure|cancelled) exit 1 ;;
-            esac
-          done

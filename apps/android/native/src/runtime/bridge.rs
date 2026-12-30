@@ -136,7 +136,7 @@ impl Bridge for JniBridge {
                 self.run(|env| crate::host::system_actions::trigger_haptic(env, strength))
             }
             Request::PlayHaptics { events } => {
-                self.run(|env| crate::host::system_actions::haptic_pattern(env, events))
+                self.flag_from(|env| crate::host::system_actions::haptic_pattern(env, events))
             }
             Request::WriteClipboard { value } => {
                 self.run(|env| crate::host::system_actions::copy_text(env, value.to_owned()))
@@ -173,6 +173,9 @@ impl Bridge for JniBridge {
                 path,
             } => self
                 .run(|env| crate::host::audio::play_sound(env, volume_permille, path.to_owned())),
+            Request::StopSound { path } => {
+                self.done(|env| crate::host::audio::stop_sound(env, path.to_owned()))
+            }
             Request::StopAudio => {
                 self.run(crate::host::audio::stop);
                 Reply::Done

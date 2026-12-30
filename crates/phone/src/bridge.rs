@@ -338,6 +338,9 @@ impl PhoneBridge {
             } => self.performed(json!({
                 "kind": "sound", "volume": volume_permille as f64 / 1000.0, "path": path,
             })),
+            Request::StopSound { path } => {
+                self.performed(json!({ "kind": "stopSound", "path": path }))
+            }
             Request::StopAudio => {
                 self.effect(json!({ "kind": "stopAudio" }));
                 Reply::Done

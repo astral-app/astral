@@ -89,6 +89,7 @@ impl Phone {
             discord_version: String::new(),
             languages: Vec::new(),
             recovering: false,
+            failed_launches: 0,
             environment: Value::Null,
         });
         let public = public_key();

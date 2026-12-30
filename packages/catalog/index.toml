@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.84.2"
-published = "0.84.2"
-sequence = 202
+version = "0.85.0"
+published = "0.85.0"
+sequence = 207
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -1977,14 +1977,14 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.dearrow"
 name = "Dearrow"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.20.0"
-description = "Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow."
+description = "Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow. Its server learns which videos you see only for replaced thumbnails."
 icon = "ImageIcon"
 permissions = ["events.gateway", "net.discord", "network", "messages.local", "ui.message_actions"]
 base = "plugins/astral.dearrow/"
 added = 1795784920
-updated = 1798130093
+updated = 1798661064
 
 [[plugins.authors]]
 name = "adrian"
@@ -2698,18 +2698,30 @@ permissions = ["events.gateway", "ui.patch"]
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.0.6"
-min_api_version = "0.16.0"
-description = "Adds Favorites and Settings shortcuts to the You bar."
+version = "0.1.0"
+min_api_version = "0.26.0"
+description = "Adds Favorites, Direct Messages and Settings buttons to the You bar, hides the bell and changes the bar's background."
 icon = "StarIcon"
-permissions = ["ui.insert", "ui.press"]
+permissions = ["discord.guilds", "ui.insert", "ui.navigate", "ui.patch", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 added = 1797784583
-updated = 1798200774
+updated = 1798653475
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.16.0"
+commit = "98e885931d18e94c31d90f0c1e845c1f7c479d07"
+folder = "packages/addons/plugins/better-you-bar"
+base = "plugins/astral.better-you-bar@0.0.6/"
+permissions = ["ui.insert", "ui.press"]
 
 [[plugins.previous]]
 version = "0.0.4"
@@ -2726,14 +2738,6 @@ commit = "33834f3a12863efd0697d8a84773d2225f2287f7"
 folder = "packages/addons/plugins/better-you-bar"
 base = "plugins/astral.better-you-bar@0.0.3/"
 permissions = ["ui.insert", "ui.press", "ui.navigate"]
-
-[[plugins.previous]]
-version = "0.0.1"
-min_api_version = "0.2.0"
-commit = "07baea03f66787a54ba29ab4e883b7372ba28d46"
-folder = "packages/addons/plugins/better-you-bar"
-base = "plugins/astral.better-you-bar@0.0.1/"
-permissions = ["ui.insert", "ui.press"]
 
 [[plugins]]
 id = "astral.message-colors"
@@ -2911,18 +2915,26 @@ permissions = []
 [[plugins]]
 id = "astral.slowmode-queue"
 name = "Slowmode Queue"
-version = "0.1.6"
-min_api_version = "0.33.0"
+version = "0.1.7"
+min_api_version = "0.35.0"
 description = "Lets you send while slowmode is cooling down: the message waits with a countdown you can cancel, then sends."
 icon = "HourglassIcon"
 permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toasts"]
 base = "plugins/astral.slowmode-queue/"
 added = 1796420503
-updated = 1798321564
+updated = 1798665764
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.6"
+min_api_version = "0.33.0"
+commit = "aff5e3c1da3290910bae36a52a3f806506e7f139"
+folder = "packages/addons/plugins/slowmode-queue"
+base = "plugins/astral.slowmode-queue@0.1.6/"
+permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toasts"]
 
 [[plugins.previous]]
 version = "0.1.5"
@@ -2938,14 +2950,6 @@ min_api_version = "0.1.23"
 commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
 folder = "packages/addons/plugins/slowmode-queue"
 base = "plugins/astral.slowmode-queue@0.1.3/"
-permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toasts"]
-
-[[plugins.previous]]
-version = "0.1.0"
-min_api_version = "0.1.0"
-commit = "30dd092d6f996a1a481f0334809ff4c25c7faf6e"
-folder = "packages/addons/plugins/slowmode-queue"
-base = "plugins/astral.slowmode-queue@0.1.0/"
 permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toasts"]
 
 [[plugins]]
@@ -3539,14 +3543,14 @@ id = "957164619061932045"
 [[plugins]]
 id = "astral.better-ban-reasons"
 name = "Better Ban Reasons"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.16.0"
 description = "Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen."
 icon = "HammerIcon"
 permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 base = "plugins/astral.better-ban-reasons/"
 added = 1797030606
-updated = 1798203817
+updated = 1798660134
 
 [[plugins.authors]]
 name = "Vanity"

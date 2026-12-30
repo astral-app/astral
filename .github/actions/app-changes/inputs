@@ -1,0 +1,16 @@
+apps/ios/
+apps/android/
+crates/tools-build/
+vendor/
+keys/
+docs/themes/palettes/
+packages/assets/
+packages/addons/internal/
+packages/sdk/library/
+\.cargo/
+\.github/ci-image/
+\.github/actions/(deps|download|whizzler)/
+crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$
+packages/sdk/[^/]+\.toml$
+Cargo\.(toml|lock)$
+rust-toolchain\.toml$

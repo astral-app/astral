@@ -15,6 +15,7 @@ const PRESS: u16 = 320;
 const EVENTS: u16 = 733;
 const BACK_WIDTH: u16 = 740;
 const ROOT_KEY: u16 = 252;
+const FIRST_MESSAGE: i64 = 600_000_000_000_000_000;
 pub const FIRST_AVATAR: i64 = 500_000_000_000_000_000;
 
 #[derive(Default)]
@@ -217,7 +218,10 @@ impl Batch {
             batch.create(base, "view", 1);
             batch.string(IDENTIFIER, "message-row");
             batch.create(base + 1, "text", 3);
-            batch.string(IDENTIFIER, &format!("message.author:{}", 100_000 + row));
+            batch.string(
+                IDENTIFIER,
+                &format!("message.author:{}", FIRST_MESSAGE + i64::from(row)),
+            );
             batch.string(TEXT, "someone");
             batch.short(129);
             batch.byte(4);
