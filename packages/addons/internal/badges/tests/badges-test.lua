@@ -2,6 +2,7 @@ local rewrite, released, requested
 local intercepts = {}
 local network
 local timers = {}
+local stored = {}
 astral = {
 	log = fn() end,
 	i18n = {
@@ -15,10 +16,21 @@ astral = {
 			if text == "catalog" then
 				return { badges = { { badge_id = 22 } } }
 			end
-			return { badges = { { id = "discord-badge" } } }
+			if type(text) == "table" then
+				return text
+			end
+			return { badges = { { id = "discord-badge" } }, premium_type = 2 }
 		end,
 		encode = |value| -> value,
 		array = || -> {},
+	},
+	storage = {
+		account = {
+			get = |key| -> stored[key],
+			set = fn(key, value)
+				stored[key] = value
+			end,
+		},
 	},
 	net = {
 		HOLD = "hold",
@@ -80,8 +92,9 @@ assert(url == "https://api.astral.llc/v1/badges/sponsor.png")
 assert(profile.request(request) == nil)
 assert(profile.response(request, { status = 404, body = "{}" }) == nil)
 local catalog = intercepts[2].response({ path = "/api/v9/users/@me/badges" }, { status = 200, body = "catalog" })
-assert(#catalog.body.badges == 2 and catalog.body.badges[2].owned and catalog.body.badges[2].badge_id > 22)
-assert(catalog.body.badges[2].description == "CATALOG_DESCRIPTION")
+assert(#catalog.body.badges == 2 and catalog.body.badges[1].owned and catalog.body.badges[1].badge_id > 22, "the collection starts with astral's badges, as the profile does")
+assert(catalog.body.badges[1].badge_id < 32768, "Discord drops a dragged badge with a larger number in the wrong place")
+assert(catalog.body.badges[1].description == "CATALOG_DESCRIPTION")
 
 local other = { id = "9", path = "/api/v9/users/77/badges" }
 assert(intercepts[2].request(other) == "hold", "another user's collection waits for their astral badges")
@@ -89,9 +102,121 @@ assert(requested == "https://api.astral.llc/v1/users/77/badges")
 network({ ok = true, status = 200, json = { badges = { { id = "contributor", description = "astral Contributor", icon = "https://api.astral.llc/v1/badges/contributor.png" } } } })
 assert(released == "9")
 local others = intercepts[2].response(other, { status = 200, body = "catalog" })
-assert(#others.body.badges == 2 and others.body.badges[2].name == "astral Contributor", "another user's collection lists their astral badges")
+assert(#others.body.badges == 2 and others.body.badges[1].name == "astral Contributor", "another user's collection lists their astral badges")
 
 local missing = { id = "11", path = "/api/v9/users/88/profile" }
 assert(profile.request(missing) == "hold")
 network({ ok = false, status = 404 })
 assert(released == "11" and profile.request(missing) == nil, "someone without badges is remembered")
+
+-- Arranging the badges: two of astral's, and Discord's 18 and 9 shown and 14 hidden.
+timers = {}
+intercepts = {}
+dofile(arg[1])
+local own_profile, collection, saving = table.unpack(intercepts)
+local COLLECTION = { path = "/api/v9/users/@me/badges" }
+local ids = {}
+
+local fn badge(id)
+	return { id = id, description = id, icon = $"https://api.astral.llc/v1/badges/{id}.png" }
+end
+
+local fn names(list)
+	local shown = {}
+	for _, entry in ipairs(list) do
+		if not entry.hidden then
+			shown[#shown + 1] = entry.name or tostring(entry.badge_id or entry.id)
+		end
+	end
+	return table.concat(shown, " ")
+end
+
+local fn load_collection(shown, hidden)
+	local badges = { { badge_id = 22, owned = false, hidden = false } }
+	for _, number in ipairs(shown) do
+		badges[#badges + 1] = { badge_id = number, owned = true, hidden = false }
+	end
+	for _, number in ipairs(hidden) do
+		badges[#badges + 1] = { badge_id = number, owned = true, hidden = true }
+	end
+	local list = collection.response(COLLECTION, { status = 200, body = { badges = badges } }).body.badges
+	for _, entry in ipairs(list) do
+		if entry.name then
+			ids[entry.name] = entry.badge_id
+		end
+	end
+	return list
+end
+
+local fn load_profile(premium_type)
+	local body = { premium_type = premium_type, badges = { { id = "18" }, { id = "9" } } }
+	return names(own_profile.response(request, { status = 200, body = body }).body.badges)
+end
+
+local fn save(id, settings)
+	return saving.request({ id = id, body = settings })
+end
+
+local plain = { id = "1", body = { display_order = { 18 } } }
+assert(saving.request(plain) == nil, "without astral badges the request is left alone")
+
+own_profile.request(request)
+network({ ok = true, status = 200, json = { badges = { badge("sponsor"), badge("contributor") } } })
+assert(names(load_collection({ 18, 9 }, { 14 })) == "sponsor contributor 22 18 9")
+assert(load_profile(2) == "astral-sponsor astral-contributor 18 9")
+local sponsor, contributor = ids.sponsor, ids.contributor
+assert(sponsor != contributor)
+
+local fn agree(id, settings)
+	return saving.response({ id = id }, { status = 200, body = settings ?? {} })
+end
+
+local answer = save("2", { display_order = { 18, contributor, 9, sponsor } })
+assert(answer.body == "{}", "moving only astral's badges changes nothing at Discord")
+assert(names(load_collection({ 18, 9 }, { 14 })) == "sponsor contributor 22 18 9", "nothing is kept before Discord agreed")
+assert(agree("2").body.display_order[2] == contributor, "Discord's app gets back what it asked for")
+assert(names(load_collection({ 18, 9 }, { 14 })) == "22 18 contributor 9 sponsor", "the order is kept")
+assert(load_profile(2) == "18 astral-contributor 9 astral-sponsor", "the profile has the same order")
+
+answer = save("3", { display_order = { 18, contributor, 9 }, hidden_badges = { 14, sponsor } })
+agree("3")
+assert(answer.body == "{}", "hiding an astral badge changes nothing at Discord")
+local hidden = load_collection({ 18, 9 }, { 14 })
+assert(names(hidden) == "22 18 contributor 9")
+assert(hidden[#hidden].name == "sponsor" and hidden[#hidden].hidden, "a hidden badge can be shown again")
+assert(load_profile(2) == "18 astral-contributor 9", "a hidden badge leaves the profile")
+
+answer = save("4", { display_order = { 9, contributor, 18 } })
+assert(table.concat(answer.body.display_order, " ") == "9 18", "Discord gets the new order of its own badges only")
+assert(saving.response({ id = "4" }, { status = 400, body = {} }) == nil)
+assert(names(load_collection({ 18, 9 }, { 14 })) == "22 18 contributor 9")
+assert(#stored.layout.shown == 1 and stored.layout.shown[1].before == 1 and stored.layout.hidden["astral-sponsor"], "a refused change is not kept")
+
+save("5", { display_order = { 9, 18, contributor } })
+local saved = agree("5", { display_order = { 9, 18 }, hidden_badges = { 14 } })
+assert(table.concat(saved.body.display_order, " ") == $"9 18 {contributor}")
+assert(stored.layout.shown[1].before == 2 and stored.layout.hidden["astral-sponsor"], "a hidden badge stays hidden when only the order changes")
+
+load_profile(0)
+load_collection({ 18, 9 }, { 14 })
+answer = save("7", { display_order = { 18, 9, 14 }, hidden_badges = { contributor, sponsor } })
+assert(answer.body.display_order == nil and #answer.body.hidden_badges == 0, "without Nitro Discord refuses an order, so showing its badge again sends none")
+answer = save("8", { display_order = { 9, 18 } })
+assert(answer.body.display_order, "a real change of order is still Discord's to refuse")
+
+load_profile(2)
+answer = save("9", { display_order = { 18, 9, 14 }, hidden_badges = {} })
+assert(#answer.body.display_order == 3, "with Nitro the place of a badge shown again is sent")
+
+-- Another addon's badge, 12000: first from one whose hooks run later, then from one whose hooks run earlier.
+stored.layout = nil
+load_collection({ 18, 9 }, { 14 })
+assert(save("10", { display_order = { 12000, 18, contributor, 9, sponsor } }) == nil, "the later addon takes everyone's badges out")
+agree("10")
+assert(names(load_collection({ 18, 9 }, { 14 })) == "22 18 contributor 9 sponsor", "a later addon's badges don't count: they are not there yet")
+
+load_collection({ 12000, 18, 9 }, { 14 })
+answer = save("11", { display_order = { 12000, contributor, 18, 9 }, hidden_badges = { 14, sponsor } })
+assert(answer.body == "{}", "the last addon takes everyone's badges out")
+agree("11")
+assert(names(load_collection({ 12000, 18, 9 }, { 14 })) == "22 12000 contributor 18 9", "an earlier addon's badges count")
