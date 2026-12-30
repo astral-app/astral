@@ -9,10 +9,11 @@ use super::composer::wire_track_composer;
 use super::decorate::{wire_decorate, wire_observe, wire_observe_removals};
 use super::emoji::{wire_emoji_batch, wire_reaction_emoji};
 use super::format::{MAX_SPANS, Span, readable, unknown_op, wire_scan};
+use super::ids::current_channel;
 use super::image_rewrite::wire_rewrite_images;
 use super::images::wire_track_images;
 use super::insert::wire_insert_nodes;
-use super::labels::wire_relabel;
+use super::labels::{channel_moved, wire_relabel};
 use super::media::wire_track_media;
 use super::mentions::wire_decorate_mentions;
 use super::motion::wire_motion;
@@ -254,7 +255,14 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     let mut out = Out::default();
 
     unsafe {
+        let left = current_channel();
         wire_observe(bytes, pointer, count);
+        let entered = current_channel();
+
+        if entered != left && entered != 0 {
+            channel_moved(entered);
+        }
+
         wire_track_message_nodes(bytes, pointer, count);
         wire_track_composer(bytes, pointer, count);
         wire_set_template_source(raw);

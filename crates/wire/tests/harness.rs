@@ -9,7 +9,7 @@ mod batch;
 use astral_wire::abi::{
     AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_COMPOSER,
     LABEL_PROFILE, LABEL_REPLY, LABEL_TIMESTAMP, PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_RADIUS,
-    PATCH_SELECTABLE, PATCH_SIZE_SCALE, RELABEL_UNCHANGED,
+    PATCH_SELECTABLE, PATCH_SIZE_SCALE, RELABEL_BUSY, RELABEL_UNCHANGED,
 };
 
 use astral_wire::children::wire_discord_children;
@@ -41,7 +41,7 @@ use astral_wire::pages::{
 
 use astral_wire::patch::{
     astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh,
-    astral_wire_set_node_patcher, astral_wire_set_patch_prefixes,
+    astral_wire_set_node_patcher, astral_wire_set_patch_prefixes, astral_wire_take_refresh_busy,
 };
 
 use astral_wire::rewrite::{
@@ -1127,9 +1127,61 @@ fn relabel_test() {
     let mut search = update(994, 1);
     search.string(placeholder, "Search #help");
     assert!(rewrite(&search).is_none());
-    rewrite(&removal(&[993, 994]));
+    astral_wire_set_relabeler(Some(busy_relabeler));
+    let mut while_busy = update(993, 1);
+    while_busy.string(placeholder, "Message #busy");
+    assert!(rewrite(&while_busy).is_none());
+
+    let refreshed = || taken(|buffer| unsafe { astral_wire_refresh_labels(buffer) }).1;
+    astral_wire_set_relabeler(Some(channel_relabeler));
+    let retried = refreshed();
+    assert!(contains(&retried, &placeholder.to_le_bytes()));
+    assert!(contains(&retried, b"Message #busy in "));
+
+    let mut moved = batch();
+    moved.create(995, "view", 1);
+    moved.string(9, "navigation.channel:100000000000000095");
+    rewrite(&moved);
+    let mut selected = update(995, 1);
+    selected.short(astral_wire::properties::current().accessibility_selected);
+    selected.byte(2);
+    selected.byte(2);
+    selected.int(993);
+    selected.short(1);
+    selected.string(placeholder, "Message #new");
+    astral_wire_take_refresh_busy();
+    rewrite(&selected);
+    assert_ne!(astral_wire_take_refresh_busy(), 0);
+    assert!(contains(
+        &refreshed(),
+        b"Message #new in 100000000000000095"
+    ));
+    rewrite(&removal(&[993, 994, 995]));
 
     astral_wire_set_relabeler(None);
+}
+
+unsafe fn busy_relabeler(
+    _context: *const AstralLabelContext,
+    _text: *const c_char,
+    _length: usize,
+    _out: *mut c_char,
+    _capacity: usize,
+) -> c_int {
+    RELABEL_BUSY
+}
+
+unsafe fn channel_relabeler(
+    context: *const AstralLabelContext,
+    text: *const c_char,
+    _length: usize,
+    out: *mut c_char,
+    capacity: usize,
+) -> c_int {
+    let channel = unsafe { (*context).channel_id };
+    let text = String::from_utf8_lossy(text_of(text));
+
+    write_reply(out, capacity, &format!("{text} in {channel}"))
 }
 
 unsafe fn label_with_message(

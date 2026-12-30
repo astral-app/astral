@@ -148,8 +148,14 @@ pub unsafe fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int
                 continue;
             }
 
+            let shown_in = if entry.context.kind == LABEL_COMPOSER {
+                properties.placeholder
+            } else {
+                properties.text
+            };
+
             out.update(*node, 1);
-            out.prop_string(properties.text, &text);
+            out.prop_string(shown_in, &text);
 
             if entry.context.kind == LABEL_TIMESTAMP {
                 retimed.push((*node, text.clone()));
@@ -172,6 +178,24 @@ pub unsafe fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int
     }
 
     c_int::from(out.finish(buffer))
+}
+
+/// A batch can bring the chat input's new placeholder along with, or before, the selected channel,
+/// so the placeholder was relabelled for the channel before it.
+pub(super) fn channel_moved(channel: u64) {
+    let outdated = with_shown(|shown| {
+        shown
+            .values_mut()
+            .filter(|entry| {
+                entry.context.kind == LABEL_COMPOSER && entry.context.channel_id != channel
+            })
+            .map(|entry| entry.context.channel_id = channel)
+            .count()
+    });
+
+    if outdated > 0 {
+        super::patch::wire_mark_refresh_busy();
+    }
 }
 
 pub fn astral_wire_set_relabeler(relabeler: Option<Relabeler>) {
@@ -673,7 +697,8 @@ fn label_composer(relabel: &mut Relabel, spans: &[Span]) {
         };
 
         if is_composer {
-            relabel.add(
+            relabel.add_shown(
+                span.id,
                 &placeholder,
                 &label_context(LABEL_COMPOSER, 0, current_channel(), 0),
             );
