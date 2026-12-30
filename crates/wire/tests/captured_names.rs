@@ -5,11 +5,12 @@ use astral_wire::children::{
 };
 use astral_wire::insert::{
     AstralInsertNode, INSERT_VIEW, astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
-    resolved_from,
+    resolved_from, wire_inserted_children,
 };
 use astral_wire::out::{AstralWireBuffer, Out};
 use astral_wire::properties::{current, resolve_names};
 use astral_wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
+use astral_wire::tag::Op;
 use core::ffi::{CStr, c_int};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -21,6 +22,7 @@ const TIMELINE_HEADER: &[u8] = b"^^^^^^>>>+>+";
 const TIMELINE_DM_NAME: &[u8] = b"^^^^^^>>>+>+>+>";
 const TIMELINE_INSERT: &CStr = c"chat.timeline:\x1f^^^^^^>>>+>+>+>";
 const NAME_ROW: i32 = 14;
+const TIMELINE_HOLDER: i32 = 24;
 const TIMELINE: i32 = 25;
 
 static ASKED: Mutex<Vec<(i32, String)>> = Mutex::new(Vec::new());
@@ -110,6 +112,10 @@ fn rows_lead_to_their_name() {
                     first_text(named).is_some(),
                     "{name} batch {index} row {row}"
                 );
+                assert!(
+                    above(named).contains(&row),
+                    "{name} batch {index} row {row}"
+                );
                 rows += 1;
             }
 
@@ -123,6 +129,10 @@ fn rows_lead_to_their_name() {
                 assert_eq!(
                     kind_of(named[0]),
                     "view",
+                    "{name} batch {index} member {member}"
+                );
+                assert!(
+                    above(named[0]).contains(&member),
                     "{name} batch {index} member {member}"
                 );
                 members += 1;
@@ -211,7 +221,7 @@ fn dm_chat(timeline: &[u8]) -> Out {
         (21, &[22]),
         (22, &[23]),
         (23, &[24]),
-        (24, &[TIMELINE]),
+        (TIMELINE_HOLDER, &[TIMELINE]),
     ];
 
     for (parent, _) in parents {
@@ -229,11 +239,54 @@ fn dm_chat(timeline: &[u8]) -> Out {
     out
 }
 
-fn a_chat_switched_in_place_asks_for_its_new_channel() {
+fn asked() -> Vec<(i32, String)> {
+    core::mem::take(&mut *ASKED.lock().expect("asked"))
+}
+
+fn icons_in_name_row() -> Vec<i32> {
+    let mut icons = [0; 4];
+    let count =
+        unsafe { wire_inserted_children(NAME_ROW, icons.as_mut_ptr(), 4, core::ptr::null_mut()) };
+
+    icons[..count as usize].to_vec()
+}
+
+fn show_dm_chat() {
     wire_reset_child_lists();
     astral_wire_set_node_inserter(Some(insert_row));
     unsafe { astral_wire_set_insert_prefixes([TIMELINE_INSERT.as_ptr()].as_ptr(), 1) };
     show_out(dm_chat(b"chat.timeline:0:101"));
+}
+
+fn replace_timeline(old: i32, new: i32, identifier: &[u8]) {
+    let mut out = Out::batch();
+    out.create(new, b"list", 1);
+    out.prop_string(current().accessibility_id, identifier);
+    out.put_children(TIMELINE_HOLDER, &[new]);
+    out.put_op(Op::Remove);
+    out.put32(1);
+    out.put(&old.to_le_bytes());
+    show_out(out);
+}
+
+fn a_replaced_timeline_asks_again_only_for_another_channel() {
+    show_dm_chat();
+    asked();
+    let first = icons_in_name_row();
+    replace_timeline(TIMELINE, TIMELINE + 1, b"chat.timeline:0:102");
+    assert_eq!(asked(), [(NAME_ROW, "chat.timeline:0:102".to_owned())]);
+    let second = icons_in_name_row();
+    assert!(first.len() == 1 && second.len() == 1 && first != second);
+    replace_timeline(TIMELINE + 1, TIMELINE + 2, b"chat.timeline:0:102");
+    assert_eq!(asked(), []);
+    assert_eq!(icons_in_name_row(), second);
+    replace_timeline(TIMELINE + 2, TIMELINE + 3, b"chat.timeline:0:101");
+    assert_eq!(asked(), [(NAME_ROW, "chat.timeline:0:101".to_owned())]);
+    astral_wire_set_node_inserter(None);
+}
+
+fn a_chat_switched_in_place_asks_for_its_new_channel() {
+    show_dm_chat();
 
     let mut switched = Out::batch();
     switched.update(TIMELINE, 1);
@@ -242,7 +295,7 @@ fn a_chat_switched_in_place_asks_for_its_new_channel() {
 
     astral_wire_set_node_inserter(None);
     assert_eq!(
-        *ASKED.lock().expect("asked"),
+        asked(),
         [
             (NAME_ROW, "chat.timeline:0:101".to_owned()),
             (NAME_ROW, "chat.timeline:0:102".to_owned()),
@@ -255,4 +308,5 @@ fn platform_icons_find_the_names_in_every_capture() {
     rows_lead_to_their_name();
     each_timeline_leads_to_the_header_of_its_own_chat();
     a_chat_switched_in_place_asks_for_its_new_channel();
+    a_replaced_timeline_asks_again_only_for_another_channel();
 }
