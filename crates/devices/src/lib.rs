@@ -3,6 +3,7 @@ pub mod android;
 pub mod android_compat;
 pub mod android_module;
 pub mod android_symbols;
+pub mod app_icons;
 pub mod attestation;
 pub mod avd;
 pub mod bonjour;

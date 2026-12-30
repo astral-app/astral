@@ -49,9 +49,10 @@ pub mod wire_words;
 pub mod worker;
 
 pub use astral_devices::{
-    adb, android, android_compat, android_module, android_symbols, attestation, avd, bonjour, dev,
-    dev_bridge, dev_tui, device, ios_package, ios_sdk, ios_toolchain, ipa, ipa_groups, sideload,
-    stage, symbols, usbmux, vphone, vphone_client, vphone_deploy, vphone_session, vphone_ssh,
+    adb, android, android_compat, android_module, android_symbols, app_icons, attestation, avd,
+    bonjour, dev, dev_bridge, dev_tui, device, ios_package, ios_sdk, ios_toolchain, ipa,
+    ipa_groups, sideload, stage, symbols, usbmux, vphone, vphone_client, vphone_deploy,
+    vphone_session, vphone_ssh,
 };
 
 pub use astral_tools_build::{

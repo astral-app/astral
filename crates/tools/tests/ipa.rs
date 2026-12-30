@@ -539,7 +539,13 @@ fn adds_astral_icons_beside_discords_own() {
     assert!(alternates("CFBundleIcons").contains_key("Nitro"));
 
     for name in ALTERNATE_ICONS {
-        assert!(alternates("CFBundleIcons").contains_key(name));
+        assert_eq!(
+            alternates("CFBundleIcons")[name]
+                .as_dictionary()
+                .and_then(|icon| icon.get("CFBundleIconName"))
+                .and_then(plist::Value::as_string),
+            Some(name)
+        );
         assert!(alternates("CFBundleIcons~ipad").contains_key(name));
     }
 }
@@ -565,4 +571,27 @@ fn names_astral_in_the_short_version_and_keeps_discords() {
             .and_then(plist::Value::as_string),
         Some("359.0_0.10.0")
     );
+}
+
+#[test]
+fn adds_the_layered_icons_to_discords_own_catalog() {
+    use astral_tools_build::asset_catalog::AssetCatalog;
+    let directory = temporary("icons");
+    let ipa = directory.0.join("Discord.ipa");
+    let icons =
+        std::fs::read(astral_tools::repo::path(&["apps", "ios", "app-icons"]).join("AppIcons.car"))
+            .expect("icons");
+    write_zip(
+        &ipa,
+        &[
+            (&entry("Info.plist"), plist(&[])),
+            (&entry("Assets.car"), icons.clone()),
+        ],
+    );
+    ipa::add_alternate_icons(&ipa).expect("icons");
+    let entries = read_zip(&ipa);
+    let names = |bytes: &[u8]| AssetCatalog::read(bytes.to_vec()).expect("catalog").names();
+
+    assert_eq!(names(&entries[&entry("Assets.car")]), names(&icons));
+    assert!(entries.contains_key(&entry("AstralIcon60x60@3x.png")));
 }

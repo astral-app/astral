@@ -10,6 +10,7 @@ pub mod apt_repo;
 pub mod apt_site;
 pub mod archives;
 pub mod arsc;
+pub mod asset_catalog;
 pub mod axml;
 pub mod axml_writer;
 pub mod bump;
