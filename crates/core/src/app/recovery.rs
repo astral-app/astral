@@ -98,3 +98,31 @@ pub fn announce_roll_back(failures: core::ffi::c_int, plugins: &[String]) {
         super::host::toast(&message, &names);
     });
 }
+
+fn addon_name(identifier: &str) -> String {
+    lua_host::find(identifier).map_or_else(
+        || identifier.to_owned(),
+        |plugin| unsafe { (*plugin).package.name.clone() },
+    )
+}
+
+/// Tells about addons whose saved data went back with their version, and offers the newer data.
+pub fn offer_newer_data(plugins: Vec<String>) {
+    crate::support::executor::after(SETTLE, move || {
+        let names: Vec<String> = plugins.iter().map(|plugin| addon_name(plugin)).collect();
+
+        let question = Question {
+            title: tr("ASTRAL_OLDER_DATA_TITLE").into(),
+            message: tr_with("ASTRAL_OLDER_DATA_MESSAGE", &[("names", names.join(", "))]),
+            confirm: tr("ASTRAL_USE_NEWER_DATA").into(),
+            cancel: tr("ASTRAL_KEEP_OLDER_DATA").into(),
+            ..Question::default()
+        };
+
+        super::questions::ask_to(&question, move || {
+            for plugin in &plugins {
+                crate::settings::pages::use_newer_data(plugin);
+            }
+        });
+    });
+}

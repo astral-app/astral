@@ -496,6 +496,8 @@ pub fn prepare(launch: Launch) -> &'static App {
     });
 
     lua_host::use_settings(current.settings_handle());
+    crate::lua::host::api::set_storage_path(&storage_path(current));
+    let on_older_data = crate::plugins::data_rollback::before_start_here(&plugins);
     reports::save_environment();
 
     if current.platform == Platform::Ios
@@ -522,6 +524,10 @@ pub fn prepare(launch: Launch) -> &'static App {
         recovery::announce_roll_back(verdict.failures, &rolled_back);
     }
 
+    if !on_older_data.is_empty() {
+        recovery::offer_newer_data(on_older_data);
+    }
+
     theme::configure_marketplace(current);
 
     if verdict.failures > 0 {
@@ -535,6 +541,10 @@ pub fn prepare(launch: Launch) -> &'static App {
     crate::wire::emoji::astral_wire_set_emoji_resolver(Some(resolve_emoji));
 
     current
+}
+
+fn storage_path(current: &App) -> String {
+    format!("{}/plugin-storage.sqlite", current.state)
 }
 
 pub fn started() -> bool {
@@ -567,7 +577,7 @@ pub fn start() -> usize {
             !safe_mode && !current.recovering() && !safe_start,
             Config {
                 preferred_languages: crate::support::discord_locale::ahead_of(&current.languages),
-                storage_path: format!("{}/plugin-storage.sqlite", current.state),
+                storage_path: storage_path(current),
                 discord_directory: current.discord_directory.clone(),
                 resource_directory: current.resources.clone(),
                 internal_plugins: true,

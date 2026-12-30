@@ -56,6 +56,7 @@ mod crash_holds;
 mod css_color;
 mod css_theme;
 mod cutout;
+mod data_rollback;
 mod decoration_retry;
 mod dependencies;
 mod dex;
