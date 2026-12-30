@@ -22,13 +22,14 @@ runs:
         (cd / && rustc "+$toolchain" --edition 2024 -o "$RUNNER_TEMP/closure" -) < "$ACTION_PATH/closure.rs"
         mapfile -t crates < <("$RUNNER_TEMP/closure" crates/tools)
         mapfile -t inputs < "$ACTION_PATH/inputs"
+        untested=(":(exclude,glob)crates/*/"{tests,benches,fuzz,proofs}"/**")
         stamped=()
         for crate in "${crates[@]}"; do
           stamped+=(":(exclude)$crate/Cargo.toml")
         done
         digest=$(
           {
-            git -c safe.directory='*' ls-files -s -- "${inputs[@]}" "${crates[@]}" "${stamped[@]}"
+            git -c safe.directory='*' ls-files -s -- "${inputs[@]}" "${crates[@]}" "${stamped[@]}" "${untested[@]}"
             for crate in "${crates[@]}"; do
               echo "$crate"
               awk '/^\[/ { package = $0 == "[package]" } !(package && /^version = /)' "$crate/Cargo.toml"

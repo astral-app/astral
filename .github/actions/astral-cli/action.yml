@@ -257,13 +257,13 @@ runs:
               "$image" sh -euc '
                 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
                 [ -x /whizzler/bin/whizzler ] || sh .github/actions/whizzler/install.sh
-                /whizzler/bin/whizzler build --quiet -p astral-tools
+                /whizzler/bin/whizzler build --quiet -p astral-tools --bin astral
               '
         }
         if newer "$(getconf GNU_LIBC_VERSION | cut -d ' ' -f2)" "$IMAGE_GLIBC" && command -v docker > /dev/null && in_image; then
           built=target/image/debug/astral
         else
-          whizzler build --quiet -p astral-tools
+          whizzler build --quiet -p astral-tools --bin astral
         fi
         mkdir -p "$RUNNER_TEMP/astral-cli" .astral-cli
         cp "$built" "$RUNNER_TEMP/astral-cli/astral"

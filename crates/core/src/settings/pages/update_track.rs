@@ -80,5 +80,6 @@ pub(super) fn rows() -> Vec<Row> {
         )
         .subtitle(tr("ASTRAL_DAILY_UPDATES_SUBTITLE"))
         .on(follows_daily()),
+        super::earlier_versions::link_row(),
     ]
 }

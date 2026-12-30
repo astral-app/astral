@@ -154,7 +154,7 @@ jobs:
       - name: Build the astral CLI
         if: inputs.cli-key == ''
         run: |
-          whizzler build --quiet -p astral-tools
+          whizzler build --quiet -p astral-tools --bin astral
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - parallel:

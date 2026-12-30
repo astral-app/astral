@@ -4,9 +4,9 @@
 use serde_json::{Value, json};
 
 use super::{
-    ROW_LINK, added_permissions, host_text, install_status, installed_version,
-    last_catalog_refresh, latest_astral_version, local_time, pending_updates, permission_names,
-    row, string, version, version_is_newer, was_undone,
+    ROW_LINK, added_permissions, astral_update_available, host_text, install_status,
+    installed_version, last_catalog_refresh, latest_astral_version, local_time, pending_updates,
+    permission_names, row, string, was_undone,
 };
 
 use crate::plugins::listing_texts;
@@ -44,7 +44,7 @@ fn status() -> Status {
 
     let latest = latest_astral_version();
 
-    if version_is_newer(&latest, &version()) {
+    if astral_update_available(&latest) {
         return Status::Astral(latest);
     }
 
