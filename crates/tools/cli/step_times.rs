@@ -12,10 +12,12 @@ const TITLE: &str = "CI steps suddenly take far longer";
 const DAY: i64 = 86_400;
 const WEEK: i64 = 7 * DAY;
 const RUNS_PER_DAY: usize = 12;
-const FEWEST_NOW: usize = 3;
+const FEWEST_NOW: usize = 5;
 const FEWEST_BEFORE: usize = 5;
 const TIMES_SLOWER: i64 = 3;
 const SECONDS_SLOWER: i64 = 60;
+/// Steps that wait on purpose, so their time says nothing about the work.
+const WAITING_STEPS: [&str; 2] = ["Prefer an idle homelab runner", "Wait "];
 
 /// One finished step of a run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +45,14 @@ fn runner_kind(job: &Value) -> &'static str {
     }
 }
 
+fn waits_on_purpose(step: &Value) -> bool {
+    let name = step["name"].as_str().unwrap_or_default();
+
+    WAITING_STEPS
+        .iter()
+        .any(|waiting| name.starts_with(waiting))
+}
+
 /// The steps of a run's jobs that passed, named by workflow, job, step and the kind of runner.
 pub fn timed_steps(workflow: &str, jobs: &Value) -> Vec<Timed> {
     jobs["jobs"]
@@ -52,21 +62,23 @@ pub fn timed_steps(workflow: &str, jobs: &Value) -> Vec<Timed> {
         .flat_map(|job| {
             let steps = job["steps"].as_array().into_iter().flatten();
 
-            steps.filter_map(move |step| {
-                let started = parse_timestamp(step["started_at"].as_str()?)?;
-                let finished = parse_timestamp(step["completed_at"].as_str()?)?;
+            steps
+                .filter(|step| !waits_on_purpose(step))
+                .filter_map(move |step| {
+                    let started = parse_timestamp(step["started_at"].as_str()?)?;
+                    let finished = parse_timestamp(step["completed_at"].as_str()?)?;
 
-                (step["conclusion"] == "success").then(|| Timed {
-                    step: format!(
-                        "{workflow}: {} / {} ({})",
-                        job["name"].as_str().unwrap_or_default(),
-                        step["name"].as_str().unwrap_or_default(),
-                        runner_kind(job)
-                    ),
-                    started,
-                    seconds: finished - started,
+                    (step["conclusion"] == "success").then(|| Timed {
+                        step: format!(
+                            "{workflow}: {} / {} ({})",
+                            job["name"].as_str().unwrap_or_default(),
+                            step["name"].as_str().unwrap_or_default(),
+                            runner_kind(job)
+                        ),
+                        started,
+                        seconds: finished - started,
+                    })
                 })
-            })
         })
         .collect()
 }
