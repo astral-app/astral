@@ -37,6 +37,7 @@ use super::patch::{
     c_strings, message_of_identifier, part_of, read_identifier, wire_mark_refresh_busy,
 };
 
+use super::prefixes::Prefixes;
 use super::properties;
 use super::relative::{self, Elements};
 
@@ -103,7 +104,6 @@ const IMAGE_SELECTOR: &[u8] = b"image:";
 const PICKER_IMAGE_SELECTOR: &[u8] = b"picker-image:";
 const PICKER_ANCESTORS: usize = 16;
 
-const MAX_PREFIXES: usize = 32;
 const MAX_PREFIX_LENGTH: usize = 256;
 const TARGET_CAPACITY: usize = 256;
 const SEEN_CAPACITY: usize = 8192;
@@ -312,7 +312,7 @@ impl PathBase {
 
 #[derive(Default)]
 struct State {
-    prefixes: Vec<Vec<u8>>,
+    prefixes: Arc<InsertPrefixes>,
     targets: HashMap<i32, Target>,
     bases: Vec<PathBase>,
     clock: u64,
@@ -402,11 +402,7 @@ impl State {
         let based: Vec<(i32, Vec<u8>)> = self
             .seen
             .iter()
-            .filter(|(_, identifier)| {
-                self.prefixes
-                    .iter()
-                    .any(|prefix| path_steps(prefix, identifier).is_some())
-            })
+            .filter(|(_, identifier)| self.prefixes.lead_from(identifier))
             .map(|(id, identifier)| (*id, identifier.clone()))
             .collect();
 
@@ -418,7 +414,7 @@ impl State {
             .seen
             .iter()
             .filter(|(id, identifier)| {
-                prefix_length(&self.prefixes, identifier) > 0 && !self.targets.contains_key(id)
+                self.prefixes.length_in(identifier) > 0 && !self.targets.contains_key(id)
             })
             .map(|(id, identifier)| (*id, identifier.clone()))
             .collect();
@@ -486,18 +482,61 @@ pub fn astral_wire_set_node_inserter(inserter: Option<NodeInserter>) {
 }
 
 pub unsafe fn astral_wire_set_insert_prefixes(prefixes: *const *const c_char, count: usize) {
-    let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIXES, MAX_PREFIX_LENGTH) };
+    let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIX_LENGTH) };
     with_state(|state| {
-        state.prefixes = prefixes;
+        state.prefixes = Arc::new(InsertPrefixes::new(&prefixes));
         state.adopt_seen();
     });
 }
 
-fn prefix_length(prefixes: &[Vec<u8>], identifier: &[u8]) -> usize {
-    prefixes
-        .iter()
-        .find(|prefix| identifier.starts_with(prefix))
-        .map_or(0, Vec::len)
+/// Where the addons insert, sorted by how an element is found.
+#[derive(Default)]
+struct InsertPrefixes {
+    all: Prefixes,
+    paths: Vec<Vec<u8>>,
+    images: Prefixes,
+    picker_images: Prefixes,
+}
+
+impl InsertPrefixes {
+    fn new(prefixes: &[Vec<u8>]) -> Self {
+        let named_in = |namespace: &[u8]| {
+            prefixes
+                .iter()
+                .filter_map(|prefix| prefix.strip_prefix(namespace))
+                .filter(|selector| !selector.is_empty())
+                .collect()
+        };
+
+        Self {
+            all: prefixes.iter().map(Vec::as_slice).collect(),
+            paths: prefixes
+                .iter()
+                .filter(|prefix| split_path(prefix).is_some() || relative::may_end_in_steps(prefix))
+                .cloned()
+                .collect(),
+            images: named_in(IMAGE_SELECTOR),
+            picker_images: named_in(PICKER_IMAGE_SELECTOR),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.all.is_empty()
+    }
+
+    fn length_in(&self, identifier: &[u8]) -> usize {
+        self.all.first_length(identifier).unwrap_or(0)
+    }
+
+    fn lead_from(&self, identifier: &[u8]) -> bool {
+        self.paths
+            .iter()
+            .any(|prefix| path_steps(prefix, identifier).is_some())
+    }
+
+    fn follow_images(&self) -> bool {
+        !self.images.is_empty() || !self.picker_images.is_empty()
+    }
 }
 
 static PROFILE_USER: AtomicU64 = AtomicU64::new(0);
@@ -548,7 +587,7 @@ pub(crate) fn adopt_page(
             return false;
         }
 
-        let prefixes = state.prefixes.clone();
+        let prefixes = Arc::clone(&state.prefixes);
 
         let mut target = Target {
             style_source,
@@ -769,10 +808,8 @@ pub unsafe fn wire_insert_nodes(
             return;
         }
 
-        let prefixes = state.prefixes.clone();
-        let follows_images = prefixes.iter().any(|prefix| {
-            prefix.starts_with(IMAGE_SELECTOR) || prefix.starts_with(PICKER_IMAGE_SELECTOR)
-        });
+        let prefixes = Arc::clone(&state.prefixes);
+        let follows_images = prefixes.follow_images();
 
         for span in spans {
             let data = batch_of(bytes, span);
@@ -814,7 +851,7 @@ pub unsafe fn wire_insert_nodes(
                         continue;
                     };
 
-                    if prefix_length(&prefixes, identifier) == 0 {
+                    if prefixes.length_in(identifier) == 0 {
                         continue;
                     }
 
@@ -891,7 +928,7 @@ pub unsafe fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) ->
     let mut out = Out::batch();
     let scope = super::refresh_scope::current();
     let any = with_state(|state| {
-        let prefixes = state.prefixes.clone();
+        let prefixes = Arc::clone(&state.prefixes);
         let mut any = false;
 
         for (id, target) in state.targets.iter_mut() {
@@ -905,10 +942,12 @@ pub unsafe fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) ->
             }
 
             let changed = evaluate(&mut out, &prefixes, *id, target, true);
+
             let part = super::refresh_scope::Part {
                 user: target.user,
                 ..part_of(*id, &target.identifier)
             };
+
             super::refresh_scope::asked(scope.as_deref(), part, changed);
             any |= changed;
         }

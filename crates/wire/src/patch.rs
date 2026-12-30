@@ -1,9 +1,10 @@
 use super::fast_map::HashMap;
 use super::tag::{Op, Tag};
 use core::ffi::{c_char, c_int};
+use std::collections::BTreeSet;
 use std::ffi::CString;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use super::abi::{
     AstralNodePatch, AstralPatchTarget, Callback, PATCH_BACKGROUND, PATCH_BORDER, PATCH_EVENTS,
@@ -18,13 +19,13 @@ use super::format::{Span, batch_of, child, spans_of, type_is, wire_child_list, w
 use super::ids::parse_id;
 use super::out::{AstralWireBuffer, Out};
 use super::owned_nodes::OwnedNodes;
+use super::prefixes::Prefixes;
 use super::properties::{self, AstralWireProperties};
 use super::property_kinds;
 use super::saved_props::{Saved, SavedProps};
 
 pub type NodePatcher = unsafe fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
 
-const MAX_PREFIXES: usize = 128;
 const MAX_PREFIX_LENGTH: usize = 256;
 const PATCHED_CAPACITY: usize = 4096;
 const ORDER_SLACK: usize = 4;
@@ -167,7 +168,7 @@ struct Labeled {
 
 #[derive(Default)]
 struct State {
-    prefixes: Vec<Vec<u8>>,
+    prefixes: Arc<PatchPrefixes>,
     patched: HashMap<i32, Patched>,
     seen: HashMap<i32, Patched>,
     scaled: OwnedNodes<ScaledText>,
@@ -268,7 +269,6 @@ pub fn astral_wire_set_node_patcher(patcher: Option<NodePatcher>) {
 pub unsafe fn c_strings(
     list: *const *const c_char,
     count: usize,
-    limit: usize,
     max_length: usize,
 ) -> Vec<Vec<u8>> {
     if list.is_null() {
@@ -284,23 +284,22 @@ pub unsafe fn c_strings(
                 .to_vec()
         })
         .filter(|text| !text.is_empty() && text.len() < max_length)
-        .take(limit)
         .collect()
 }
 
 pub unsafe fn astral_wire_set_patch_prefixes(prefixes: *const *const c_char, count: usize) {
-    let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIXES, MAX_PREFIX_LENGTH) };
+    let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIX_LENGTH) };
     TEXT_SUFFIXES.store(
         prefixes
             .iter()
             .any(|prefix| within_inner(prefix).starts_with(TEXT_SUFFIX_PREFIX)),
         core::sync::atomic::Ordering::Relaxed,
     );
-    let sources: Vec<Vec<u8>> = prefixes
+    let sources = prefixes
         .iter()
         .filter_map(|prefix| within_inner(prefix).strip_prefix(SOURCE_PREFIX))
-        .map(<[u8]>::to_vec)
         .collect();
+    let prefixes = Arc::new(PatchPrefixes::new(&prefixes));
 
     if let Ok(mut stored) = SOURCE_PREFIXES.write() {
         *stored = sources;
@@ -448,12 +447,12 @@ const WITHIN_DEPTH: usize = 8;
 const MAX_ANCHORS: usize = 64;
 
 static TEXT_SUFFIXES: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-static SOURCE_PREFIXES: std::sync::RwLock<Vec<Vec<u8>>> = std::sync::RwLock::new(Vec::new());
+static SOURCE_PREFIXES: std::sync::RwLock<Prefixes> = std::sync::RwLock::new(Prefixes::NONE);
 
 fn source_is_patched(source: &[u8]) -> bool {
     SOURCE_PREFIXES
         .read()
-        .is_ok_and(|prefixes| prefixes.iter().any(|prefix| source.starts_with(prefix)))
+        .is_ok_and(|prefixes| prefixes.matches(source))
 }
 
 fn within_inner(prefix: &[u8]) -> &[u8] {
@@ -467,16 +466,8 @@ fn within_parts(prefix: &[u8]) -> Option<(&[u8], &[u8])> {
     Some((&rest[..split], &rest[split + 1..]))
 }
 
-fn within_anchors(prefixes: &[Vec<u8>]) -> Vec<&[u8]> {
-    prefixes
-        .iter()
-        .filter_map(|prefix| within_parts(prefix))
-        .map(|(anchor, _)| anchor)
-        .collect()
-}
-
 fn note_anchor(state: &mut State, node: i32, identifier: &[u8]) {
-    if within_anchors(&state.prefixes).contains(&identifier) {
+    if state.prefixes.is_anchor(identifier) {
         if state.anchors.len() >= MAX_ANCHORS {
             state.anchors.clear();
         }
@@ -630,26 +621,71 @@ fn patch_identifier<'a>(bytes: &'a [u8], span: &Span) -> Option<(Vec<u8>, &'a [u
 const PATH_SEPARATOR: u8 = 0x1e;
 const MAX_PATH_STEPS: usize = 8;
 
-fn key_offset(prefixes: &[Vec<u8>], identifier: &[u8]) -> Option<usize> {
-    prefixes
-        .iter()
-        .filter(|prefix| !prefix.contains(&PATH_SEPARATOR))
-        .find(|prefix| identifier.starts_with(prefix))
-        .map(Vec::len)
+struct PathPrefix {
+    base: Vec<u8>,
+    path: Vec<u8>,
 }
 
-fn path_matches(prefixes: &[Vec<u8>], identifier: &[u8]) -> Vec<(usize, Vec<u8>)> {
+/// What the addons patch, sorted by how an element is found.
+#[derive(Default)]
+struct PatchPrefixes {
+    plain: Prefixes,
+    paths: Vec<PathPrefix>,
+    anchors: BTreeSet<Vec<u8>>,
+}
+
+impl PatchPrefixes {
+    fn new(prefixes: &[Vec<u8>]) -> Self {
+        Self {
+            plain: prefixes
+                .iter()
+                .filter(|prefix| !prefix.contains(&PATH_SEPARATOR))
+                .map(Vec::as_slice)
+                .collect(),
+            paths: prefixes
+                .iter()
+                .filter_map(|prefix| path_prefix(prefix))
+                .collect(),
+            anchors: prefixes
+                .iter()
+                .filter_map(|prefix| within_parts(prefix))
+                .map(|(anchor, _)| anchor.to_vec())
+                .collect(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.plain.is_empty() && self.paths.is_empty()
+    }
+
+    fn is_anchor(&self, identifier: &[u8]) -> bool {
+        self.anchors.contains(identifier)
+    }
+}
+
+fn path_prefix(prefix: &[u8]) -> Option<PathPrefix> {
+    let split = prefix.iter().position(|byte| *byte == PATH_SEPARATOR)?;
+    let (base, path) = (&prefix[..split], &prefix[split + 1..]);
+    let counted = !path.is_empty()
+        && path.len() <= MAX_PATH_STEPS
+        && path.iter().all(|step| super::relative::is_step(*step));
+
+    (counted || super::relative::is_relative(path)).then(|| PathPrefix {
+        base: base.to_vec(),
+        path: path.to_vec(),
+    })
+}
+
+fn key_offset(prefixes: &PatchPrefixes, identifier: &[u8]) -> Option<usize> {
+    prefixes.plain.first_length(identifier)
+}
+
+fn path_matches(prefixes: &PatchPrefixes, identifier: &[u8]) -> Vec<(usize, Vec<u8>)> {
     prefixes
+        .paths
         .iter()
-        .filter_map(|prefix| {
-            let split = prefix.iter().position(|byte| *byte == PATH_SEPARATOR)?;
-            let (base, path) = (&prefix[..split], &prefix[split + 1..]);
-            let counted = !path.is_empty()
-                && path.len() <= MAX_PATH_STEPS
-                && path.iter().all(|step| super::relative::is_step(*step));
-            let valid = counted || super::relative::is_relative(path);
-            (valid && identifier.starts_with(base)).then(|| (base.len(), path.to_vec()))
-        })
+        .filter(|prefix| identifier.starts_with(&prefix.base))
+        .map(|prefix| (prefix.base.len(), prefix.path.clone()))
         .collect()
 }
 
@@ -2094,7 +2130,7 @@ fn repatch_checked(
     out: &mut Out,
     changed: &mut c_int,
 ) {
-    let prefixes = state.prefixes.clone();
+    let prefixes = Arc::clone(&state.prefixes);
 
     let Some(patched) = state.patched.get_mut(&id) else {
         return;
@@ -2577,7 +2613,7 @@ pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) ->
     let scope = super::refresh_scope::current();
     let any = with_state(|state| {
         let mut any = false;
-        let prefixes = state.prefixes.clone();
+        let prefixes = Arc::clone(&state.prefixes);
         let full = core::mem::take(&mut state.refresh_all);
         let retrying = core::mem::take(&mut state.busy_nodes);
 
