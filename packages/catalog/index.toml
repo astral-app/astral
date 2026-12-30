@@ -2698,11 +2698,11 @@ permissions = ["events.gateway", "ui.patch"]
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.0.6"
-min_api_version = "0.16.0"
-description = "Adds Favorites and Settings shortcuts to the You bar."
+version = "0.1.0"
+min_api_version = "0.26.0"
+description = "Adds Favorites, Direct Messages and Settings buttons to the You bar, hides the bell and changes the bar's background."
 icon = "StarIcon"
-permissions = ["ui.insert", "ui.press"]
+permissions = ["discord.guilds", "ui.insert", "ui.navigate", "ui.patch", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 added = 1797784583
 updated = 1798200774
@@ -2710,6 +2710,10 @@ updated = 1798200774
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
 
 [[plugins.previous]]
 version = "0.0.4"
