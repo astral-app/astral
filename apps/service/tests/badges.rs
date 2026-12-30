@@ -9,7 +9,10 @@ fn nothing_earned_gives_no_badges() {
 #[test]
 fn badges_follow_the_linked_role_standing() {
     let standing = Standing {
-        contribution: Contribution::Outside,
+        contribution: Contribution {
+            contributor: true,
+            ..Contribution::default()
+        },
         sponsor: true,
         answers: 0,
         hours: 0,
