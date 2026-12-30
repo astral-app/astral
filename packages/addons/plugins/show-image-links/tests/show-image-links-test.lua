@@ -1,8 +1,11 @@
-local draw
+local draw, send
 astral = {
 	messages = {
 		layer = fn(func)
 			draw = func
+		end,
+		hook = fn(hooks)
+			send = hooks.send
 		end,
 	},
 }
@@ -34,3 +37,12 @@ assert(content(LINK, nil) == nil, "leaves a message without embeds")
 assert(content($"look {LINK}", IMAGE) == nil, "leaves a link with text, which Discord shows")
 assert(content($"<{LINK}>", IMAGE) == nil, "leaves a link in angle brackets")
 assert(content(nil, IMAGE) == nil, "leaves a message without text")
+
+local fn sent(text, operation)
+	return send({ content = text }, { operation = operation })?.content
+end
+assert(sent(SHOWN, "edit") == LINK, "an edit goes out without the hidden character")
+assert(sent(SHOWN .. " and more", "edit") == LINK .. " and more", "an edit keeps what you added")
+assert(sent(LINK, "edit") == nil, "leaves other edits alone")
+assert(sent("\u{200b}hi", "edit") == nil, "leaves a character you typed yourself")
+assert(sent(SHOWN, "create") == nil, "leaves new messages alone")

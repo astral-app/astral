@@ -20,3 +20,18 @@ astral.messages.layer(fn(message)
 	message.content = ZERO_WIDTH_SPACE .. link
 	return message
 end)
+
+-- Discord starts an edit from the text it shows, so the character has to go again.
+astral.messages.hook({
+	send = fn(message, context)
+		local content = message.content
+		if context.operation != "edit" or type(content) != "string" then
+			return nil
+		end
+		if not content:match($"^{ZERO_WIDTH_SPACE}https?://") then
+			return nil
+		end
+		message.content = content:sub(#ZERO_WIDTH_SPACE + 1)
+		return message
+	end,
+})

@@ -3,7 +3,7 @@ local patches = {}
 local presses = {}
 local timers = {}
 local nodes = {
-	[1] = { identifier = "alert-scroll:delete-message-10", children = { 2, 3 } },
+	[1] = { identifier = "alert-scroll:delete-message-10", children = { 3, 2 } },
 	[2] = { children = { 4 } },
 	[3] = { identifier = "alert-action:{}:{}-no", children = {} },
 	[4] = { identifier = "alert-action:{}:{}-yes", children = {} },
@@ -52,7 +52,7 @@ local EMBEDS <const> = "alert-scroll:suppress-embeds-"
 assert(values.messages == true and values.embeds == true, "confirms both dialogs by default")
 
 show(DELETE, "10", 1)
-assert(#presses == 1 and presses[1] == "alert-action:{}:{}-yes", "presses the first button, which confirms")
+assert(#presses == 1 and presses[1] == "alert-action:{}:{}-yes", "presses the button that confirms, wherever it is")
 show(DELETE, "10", 1)
 assert(#presses == 1, "a dialog drawn twice is confirmed once")
 clock += 5000

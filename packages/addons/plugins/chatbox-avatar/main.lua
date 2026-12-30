@@ -121,7 +121,11 @@ end
 local fn open_picker(opening)
 	opening.pressed = true
 	astral.ui.press(STATUS_BUBBLE, { after = NAME_AFTER_BUBBLE })
-	astral.time.after(PICKER_WAIT_MS, || -> return_to_chat(opening))
+	astral.time.after(PICKER_WAIT_MS, fn()
+		if not opening.shown then
+			return_to_chat(opening)
+		end
+	end)
 end
 
 local fn leave_chat(opening, presses)
@@ -164,6 +168,7 @@ astral.events.on(astral.Event.SheetChange, fn(sheet)
 	end
 	if sheet.state == "open" then
 		opening.node = sheet.node
+		opening.shown = true
 	elseif sheet.node == opening.node then
 		opening.node = nil
 		-- "Set a custom status" closes the picker and opens its own sheet.
