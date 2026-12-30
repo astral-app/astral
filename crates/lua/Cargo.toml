@@ -5,6 +5,15 @@ edition = "2024"
 publish = false
 autotests = false
 
+[package.metadata.repository]
+compiles = ["packages/addons/internal", "packages/sdk/library/astral.lua"]
+
+[package.metadata.repository.tests]
+branches = ["packages/addons/plugins"]
+builtin_docs = ["packages/sdk/library/pluto.lua"]
+origins = ["packages/addons/plugins"]
+theme = ["docs/themes/palettes"]
+
 [dependencies]
 libc = "0.2"
 parking_lot = "0.13"
