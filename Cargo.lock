@@ -446,6 +446,7 @@ dependencies = [
  "jxl-oxide",
  "naga",
  "resvg",
+ "serde",
  "serde_json",
  "skrifa",
  "syntect",
@@ -657,6 +658,14 @@ name = "astral-search-rank"
 version = "0.1.0"
 
 [[package]]
+name = "astral-shader-painter"
+version = "0.1.0"
+dependencies = [
+ "astral-graphics",
+ "naga",
+]
+
+[[package]]
 name = "astral-signed-app"
 version = "0.1.0"
 dependencies = [
@@ -798,6 +807,7 @@ dependencies = [
  "astral-lsp",
  "astral-phone",
  "astral-pluto-vm",
+ "astral-shader-painter",
  "astral-tools-build",
  "base64 0.23.1",
  "flate2",

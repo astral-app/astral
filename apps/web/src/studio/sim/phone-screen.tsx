@@ -1,5 +1,6 @@
 import './discord-fonts.css';
 import './real-screen.css';
+import { ButtonWatch } from '~/studio/judge/button-watch';
 import { rememberLayer } from './phone-layout';
 import { androidFling, flingTravel } from './android-fling';
 
@@ -60,6 +61,8 @@ type Wanted = { message: string; atTop: boolean };
 type Press = {
 	x: number;
 	y: number;
+	/** When the finger touched the glass. */
+	at: number;
 	stopHold: () => void;
 	stopHighlight: () => void;
 	scroller: HTMLElement | null;
@@ -644,7 +647,12 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		return twice;
 	}
 
-	function follow(kind: PressKind, point: Point) {
+	const buttonWatch = new ButtonWatch({
+		root: (page) => elements.get(page),
+		taps: (key) => pages().find((page) => page.key === key)?.frame.taps ?? [],
+	});
+
+	function follow(kind: PressKind, point: Point, at = performance.now()) {
 		const reachable = reachableAt(point);
 		const target = reachable.find((hit) => takes(hit, kind));
 		const page = frontElement();
@@ -657,6 +665,11 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 		if (target) {
 			const nodes = reachable.map(idOf).filter((id) => id !== undefined);
+			const button = idOf(target);
+
+			if (kind === 'tap' && button !== undefined) {
+				buttonWatch.tapped(front(), button, point, at);
+			}
 
 			void phone.happen({ kind, nodes });
 
@@ -719,6 +732,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		press = {
 			x: event.clientX,
 			y: event.clientY,
+			at: event.timeStamp,
 			stopHold,
 			stopHighlight,
 			scroller: null,
@@ -1007,9 +1021,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			const point = { x: ended.x, y: ended.y };
 
 			if (linkedTexts(point).length > 0) {
-				void followLink(point).then((followed) => followed || follow('tap', point));
+				void followLink(point).then((followed) => followed || follow('tap', point, ended.at));
 			} else {
-				follow('tap', point);
+				follow('tap', point, ended.at);
 			}
 
 			return;
@@ -1073,6 +1087,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function painted(key: number) {
+		buttonWatch.painted(key);
 		requestFrame(() => {
 			if (awaited && reveal(awaited, 'instant')) {
 				awaited = undefined;
@@ -1452,9 +1467,12 @@ export function PhoneScreen(props: PhoneScreenProps) {
 													painted={() => painted(page().key)}
 													resting={rests(page().key)}
 													spoken={page().frame.spoken}
-													laidOut={(tree, frames) =>
-														rememberLayer(index, { tree, frames })
-													}
+													laidOut={(tree, frames) => {
+														const layout = { tree, frames };
+
+														rememberLayer(index, layout);
+														buttonWatch.laidOut(page().key, index, layout);
+													}}
 												/>
 											)}
 										</For>

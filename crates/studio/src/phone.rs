@@ -544,6 +544,7 @@ pub enum JudgeCommand {
     CatchUp,
     LookAlike,
     MadeAt { addon: String, offset: usize },
+    Makers { nodes: Vec<i32> },
 }
 
 #[derive(Serialize)]
@@ -554,6 +555,7 @@ pub enum JudgeReply {
     CatchUp(Option<CatchUp>),
     LookAlike(Vec<LookAlike>),
     Nodes(Vec<i64>),
+    Makers(Vec<judge::Maker>),
     Done(()),
 }
 
@@ -574,6 +576,7 @@ pub fn judge(command: JudgeCommand) -> Result<JudgeReply, String> {
 
             JudgeReply::Nodes(judge::made_at(&screen, &addon, offset))
         }),
+        JudgeCommand::Makers { nodes } => Ok(JudgeReply::Makers(judge::makers(&nodes))),
     }
 }
 

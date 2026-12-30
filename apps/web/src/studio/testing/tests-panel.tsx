@@ -2,6 +2,7 @@ import { For, Show, createSignal } from 'solid-js';
 
 import type { Session } from '~/studio/session';
 import { JudgePanel } from '~/studio/judge/judge-panel';
+import { MovedTapPanel } from '~/studio/judge/moved-tap-panel';
 import { MAIN_FILE } from '~/studio/workspace/plugin-files';
 import { Button } from '~/ui';
 
@@ -116,6 +117,7 @@ export function TestsPanel(props: TestsPanelProps) {
 			</div>
 			<HuntPanel session={props.session} plugin={props.plugin} />
 			<CrawlPanel session={props.session} />
+			<MovedTapPanel session={props.session} reveal={props.reveal} />
 			<JudgePanel session={props.session} reveal={props.reveal} />
 			<ScenarioPanel session={props.session} />
 		</div>
