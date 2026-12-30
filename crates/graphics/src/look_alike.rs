@@ -2,8 +2,10 @@
 //! After Szafir, "Modeling Color Difference for Visualization Design", for half of all viewers.
 
 const DEGREES_A_POINT: f64 = 0.03;
+
 /// The smallest marks the model was tested with, in degrees of the view.
 const SMALLEST_DEGREES: f64 = 1.0 / 3.0;
+
 const LIGHTNESS: (f64, f64) = (5.08, 0.75);
 const RED_GREEN: (f64, f64) = (5.34, 1.54);
 const BLUE_YELLOW: (f64, f64) = (5.35, 2.87);
@@ -15,6 +17,7 @@ pub const USUAL_POINTS: f64 = 16.0;
 
 /// The hues tried for somebody whose colour is taken, in degrees.
 const HUE_STEP: usize = 6;
+
 const LIGHTER: [f64; 5] = [0.0, 12.0, -12.0, 20.0, -20.0];
 const DARKEST: f64 = 20.0;
 const LIGHTEST: f64 = 92.0;
@@ -65,6 +68,7 @@ pub fn difference(left: u32, right: u32, points: f64) -> f64 {
 pub fn from_hsl(hue: f64, saturation: f64, lightness: f64) -> u32 {
     let (saturation, lightness) = (saturation / 100.0, lightness / 100.0);
     let chroma = saturation * lightness.min(1.0 - lightness);
+
     let channel = |offset: f64| {
         let step = (offset + hue / 30.0) % 12.0;
 

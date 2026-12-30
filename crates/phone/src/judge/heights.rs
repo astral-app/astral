@@ -70,6 +70,7 @@ fn list_in<'t>(tree: &'t Tree, path: String, is_inside: bool) -> Option<(&'t Tre
 pub fn chat_of(screen: &Value, width: f64, height: f64) -> Option<Chat> {
     let tree: Tree = serde_json::from_value(screen.clone()).ok()?;
     let texts = measured(&tree);
+
     let request = Request {
         tree,
         width: width as f32,
@@ -78,6 +79,7 @@ pub fn chat_of(screen: &Value, width: f64, height: f64) -> Option<Chat> {
         scale: None,
         right_to_left: false,
     };
+
     let frames = layout(&request);
     let (list, path) = list_in(&request.tree, String::new(), false)?;
     let shown: Vec<(&Tree, Frame)> = visible_children(list)

@@ -335,6 +335,7 @@ fn mixed(from: &Value, to: &Value, share: &Value) -> Result<Value, String> {
 
 fn cross(left: &Value, right: &Value) -> Result<Value, String> {
     let at = |value: &Value, index: usize| value.part(index).one().and_then(Number::float);
+
     let turned = |first: usize, second: usize| -> Result<f32, String> {
         Ok(at(left, first)? * at(right, second)? - at(left, second)? * at(right, first)?)
     };

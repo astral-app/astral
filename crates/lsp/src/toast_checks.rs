@@ -167,6 +167,7 @@ pub fn problems(source: &str, translations: &Translations) -> Vec<Problem> {
             let options = options_of(method, &call.arguments)?;
             let field = DURATION.captures(&options.text)?;
             let written = field.get(1).map(|number| number.as_str());
+
             let closes_ms = match written {
                 Some(number) => number.parse().ok()?,
                 None => constant(source, field.get(2)?.as_str())?,

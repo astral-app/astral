@@ -78,6 +78,7 @@ fn guarded(source: &str, handler: &Handler) -> Option<Guarded> {
     let indent = format!("{}{INDENT}", indent_of(source, function));
     let lines = LESS_MOTION.map(|line| format!("\n{indent}{line}")).concat();
     let rest = &source[body..];
+
     let gap = if rest.starts_with('\n') {
         String::new()
     } else {

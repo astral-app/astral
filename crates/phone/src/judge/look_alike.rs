@@ -10,9 +10,11 @@ use super::movement::{Maker, maker_of};
 
 const LONGEST_NAME: usize = 32;
 const FAINTEST: f32 = 0.5;
+
 /// An addon that gives most things a colour of their own means it as a name for them. One with a few colours for
 /// many things sorts them into groups, where the same colour twice is on purpose.
 const OWN_COLORS: f64 = 0.6;
+
 const FEWEST_THINGS: usize = 3;
 
 /// Two things on the screen whose colours most people take for one.

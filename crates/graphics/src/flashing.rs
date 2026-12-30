@@ -5,6 +5,7 @@ use serde::Serialize;
 
 /// The pictures are looked at in this many cells across and down, each the mean of the points in it.
 pub const WIDE: usize = 16;
+
 pub const HIGH: usize = 35;
 pub const FRAMES_A_SECOND: usize = 30;
 
@@ -18,8 +19,10 @@ const BLACK: f64 = 0.001;
 const WHITE_POINT: [f64; 2] = [0.1978, 0.4683];
 
 const SCREEN_MM: [f64; 2] = [70.0, 150.0];
+
 /// Ten degrees of the view from 30 centimetres away.
 const VIEW_RADIUS_MM: f64 = 26.25;
+
 /// A quarter of those ten degrees, 0.006 steradians.
 const FLASHING_MM2: f64 = 540.0;
 
@@ -301,6 +304,7 @@ pub fn find(
             })
             .collect()
     };
+
     let mut found = stretches(&worst(|cell| &cell.brightness), begins_s, false);
     found.extend(stretches(&worst(|cell| &cell.reds), begins_s, true));
     found.sort_by(|left, right| left.from_s.total_cmp(&right.from_s));
