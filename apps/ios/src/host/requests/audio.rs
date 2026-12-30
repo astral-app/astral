@@ -1,6 +1,7 @@
 use core::ptr::NonNull;
 use std::sync::Once;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use astral_core::app::host::Reply;
 use block2::RcBlock;
@@ -20,6 +21,8 @@ use super::{
     KEEP_ALIVE_WANTED, MIX_WITH_OTHERS, PERMILLE, SILENCE_SAMPLE_RATE, SPEECH,
     UIApplicationDidEnterBackgroundNotification, log_line, ns,
 };
+
+const SOUND_FADE: Duration = Duration::from_millis(200);
 
 fn silent_audio() -> Vec<u8> {
     let samples = SILENCE_SAMPLE_RATE;
@@ -223,6 +226,41 @@ pub(super) fn play_sound(volume_permille: i64, path: &str) -> Reply {
     });
 
     Reply::Flag(true)
+}
+
+fn current_player() -> Option<Retained<AnyObject>> {
+    let current = CURRENT_PLAYER.lock().ok()?;
+
+    current.as_ref().map(|player| player.0.clone())
+}
+
+fn plays_file(player: &AnyObject, path: &str) -> bool {
+    let file: Option<Retained<NSURL>> = unsafe { msg_send![player, url] };
+
+    file.and_then(|file| file.path())
+        .is_some_and(|playing| playing.to_string() == path)
+}
+
+/// Fades out the file at `path` if it is the one playing.
+pub(super) fn stop_sound(path: &str) -> Reply {
+    let path = path.to_owned();
+
+    main_async(move || {
+        let Some(player) = current_player().filter(|player| plays_file(player, &path)) else {
+            return;
+        };
+
+        let _: () =
+            unsafe { msg_send![&*player, setVolume: 0f32, fadeDuration: SOUND_FADE.as_secs_f64()] };
+
+        main_after(SOUND_FADE, move || {
+            if current_player().is_some_and(|current| core::ptr::eq(&*current, &*player)) {
+                keep_player(None);
+            }
+        });
+    });
+
+    Reply::Done
 }
 
 pub(super) fn stop_audio() -> Reply {
