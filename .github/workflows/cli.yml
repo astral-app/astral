@@ -114,7 +114,7 @@ jobs:
         continue-on-error: true
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || 'astral/cli' }}

@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 
 use super::presentation;
 use super::space::{Clip, Space};
+use super::targets::touch_slop;
 use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 
 const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
@@ -677,6 +678,7 @@ pub struct Target {
     pub scroller: Option<usize>,
     pub order: usize,
     pub frame: Frame,
+    pub slop: [f32; 4],
     pub input: bool,
     pub media: bool,
     pub reading: bool,
@@ -827,6 +829,7 @@ impl<'a> Walk<'a> {
                 scroller: held.scroller,
                 order,
                 frame: if input || media { space.frame() } else { frame },
+                slop: touch_slop(&tree.props).map(|edge| edge * space.scale),
                 input,
                 media,
                 reading: !wanted,
@@ -1074,6 +1077,7 @@ impl<'a> Walk<'a> {
             scroller: None,
             order,
             frame: screen,
+            slop: [0.0; 4],
             input: false,
             media: false,
             reading: false,
