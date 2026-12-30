@@ -78,6 +78,10 @@ path = "../addon-rules"
 path = "../graphics"
 default-features = false
 
+[dependencies.astral-ipa-recipe]
+path = "../ipa-recipe"
+features = ["zstd"]
+
 [dependencies.astral-lua]
 path = "../lua"
 

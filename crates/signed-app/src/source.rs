@@ -39,6 +39,14 @@ impl PartialFile {
         self.0.borrow_mut().blocks.insert(offset / BLOCK, bytes);
     }
 
+    /// Drops the parts that end before `offset`, so a long read never holds the whole file.
+    pub fn forget_before(&self, offset: u64) {
+        self.0
+            .borrow_mut()
+            .blocks
+            .retain(|index, _| (index + 1) * BLOCK > offset);
+    }
+
     pub fn take_wanted(&self) -> Option<Wanted> {
         self.0.borrow_mut().wanted.take()
     }
@@ -82,11 +90,13 @@ impl Read for Cursor {
 impl Seek for Cursor {
     fn seek(&mut self, to: SeekFrom) -> Result<u64> {
         let length = self.file.0.borrow().length;
+
         let target = match to {
             SeekFrom::Start(offset) => Some(offset),
             SeekFrom::End(offset) => length.checked_add_signed(offset),
             SeekFrom::Current(offset) => self.position.checked_add_signed(offset),
         };
+
         self.position = target.ok_or_else(|| Error::other("before the start of the file"))?;
 
         Ok(self.position)

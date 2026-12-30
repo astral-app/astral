@@ -7,12 +7,16 @@ use crate::attestation::{self, Attestation};
 use crate::ipa;
 use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
 use astral_base::refresh_task;
+use astral_ipa_recipe::{EXTENSION, Recipe, SIGNATURE_EXTENSION};
+use astral_signed_app::{Comparing, Comparison, release_key, signed_recipe};
 use astral_tools_build::bundle_sign;
+use astral_tools_build::curl::curl;
 use astral_tools_build::files;
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::ipa_archive::{self as archive};
 use astral_tools_build::repo::{self, strings};
 
+const RECIPES: &str = "https://api.astral.llc/v1/recipes";
 const USAGE: &str = "usage: astral sideload --ipa <IPA> --bundle-id <id> [--device <udid>] [--profile <mobileprovision>]\n       astral sideload inspect <IPA>";
 
 #[derive(Clone, Default)]
@@ -389,6 +393,64 @@ fn report_attestation(ipa: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn stored(name: &str) -> Option<Vec<u8>> {
+    curl(&[], &["--fail", &format!("{RECIPES}/{name}")]).ok()
+}
+
+fn recipe(ipa: &str) -> Option<Recipe> {
+    let recipe = stored(&format!("{ipa}{EXTENSION}"))?;
+    let signature = stored(&format!("{ipa}{EXTENSION}{SIGNATURE_EXTENSION}"))?;
+
+    signed_recipe(
+        release_key(),
+        ipa,
+        &recipe,
+        &String::from_utf8_lossy(&signature),
+    )
+}
+
+fn compared(path: &str, version: &str) -> Result<Option<Comparison>, String> {
+    let recipes: Vec<Recipe> = [
+        format!("astral-{version}.ipa"),
+        format!("astral-{version}-slim.ipa"),
+    ]
+    .iter()
+    .filter_map(|ipa| recipe(ipa))
+    .collect();
+
+    if recipes.is_empty() {
+        return Ok(None);
+    }
+
+    let file = std::fs::File::open(path).map_err(|error| format!("{path}: {error}"))?;
+
+    Comparing::with(recipes).go_on(file).map(Some)
+}
+
+fn print_comparison(version: &str, comparison: Option<&Comparison>) {
+    let Some(comparison) = comparison else {
+        println!("astral {version} can't be compared, because its recipe isn't stored.");
+        return;
+    };
+
+    if comparison.is_only_signed_again() {
+        println!("This is astral {version}, only signed again.");
+    }
+
+    for change in &comparison.changed {
+        println!("Changed: {}: {}", change.file, change.how.join(", "));
+    }
+
+    for (what, files) in [
+        ("Added", &comparison.added),
+        ("Missing", &comparison.missing),
+    ] {
+        for file in files {
+            println!("{what}: {file}");
+        }
+    }
+}
+
 fn inspect(path: &str) -> Result<(), String> {
     let file = std::fs::File::open(path).map_err(|error| format!("{path}: {error}"))?;
     let report = astral_signed_app::inspect(file, astral_signed_app::inspect::now())?;
@@ -405,6 +467,10 @@ fn inspect(path: &str) -> Result<(), String> {
 
     for finding in &report.findings {
         println!("{:?}: {}. {}", finding.level, finding.title, finding.detail);
+    }
+
+    if let Some(version) = &report.astral {
+        print_comparison(version, compared(path, version)?.as_ref());
     }
 
     if report
