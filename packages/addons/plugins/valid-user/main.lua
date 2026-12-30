@@ -414,7 +414,7 @@ astral.settings.while_on("autoResolve", fn(group)
 		end,
 	}))
 	group:on(astral.Event.Gateway, fn(event)
-		if event.sender != astral.plugin.id then
+		if event.sender != astral.id then
 			process_message(event.data)
 		end
 	end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })

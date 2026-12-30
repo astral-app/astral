@@ -2139,7 +2139,7 @@ astral.events = {}
 ---@class astral.GatewayEvent
 ---@field type astral.DispatchType|string the dispatch type, such as `astral.DispatchType.MessageCreate`
 ---@field seq? integer
----@field sender? string the id of the addon that sent the event with `astral.gateway.dispatch` or a local message, nil when it came from Discord. Compare it with `astral.plugin.id` to leave your own events alone (API 0.35.0)
+---@field sender? string the id of the addon that sent the event with `astral.gateway.dispatch` or a local message, nil when it came from Discord. Compare it with `astral.id` to leave your own events alone (API 0.35.0)
 ---@field data any the event's payload. On accounts in many servers, `Ready` is shortened and `data.shortened` is true: each entry of `data.guilds` has no lists besides its channels (id, name, type, nsfw, parent_id), which are missing too on the largest accounts, and changes to `data.guilds` are ignored
 ---@class astral.GatewayFrame
 ---@field op integer the gateway opcode; identify's presence arrives as op 3
