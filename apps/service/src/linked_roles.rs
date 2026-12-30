@@ -15,7 +15,7 @@ pub(crate) const USER_AGENT: &str = "astral-api";
 const STATE_COOKIE: &str = "astral_oauth_state";
 const STATE_TTL_SECONDS: u64 = 600;
 const TOKEN_REFRESH_MARGIN_MS: f64 = 3_600_000.0;
-const REFRESH_BATCH: u64 = 8;
+const REFRESH_BATCH: u64 = 3;
 const MAX_PULL_REQUEST_PAGES: usize = 4;
 const PUSH_ATTEMPTS: usize = 2;
 const BOOLEAN_EQUAL: u8 = 7;
@@ -733,6 +733,14 @@ async fn refresh_batch(env: &Env) -> Result<()> {
 
     let listed = listing.execute().await?;
 
+    let next = listed.cursor.clone().filter(|_| !listed.list_complete);
+
+    match (next, cursor) {
+        (Some(next), _) => store.put("refresh-cursor", next)?.execute().await?,
+        (None, Some(_)) => store.delete("refresh-cursor").await?,
+        (None, None) => {}
+    }
+
     for key in &listed.keys {
         if let Err(error) = refresh_link(env, &store, &key.name).await {
             console_error(&format!(
@@ -740,12 +748,6 @@ async fn refresh_batch(env: &Env) -> Result<()> {
                 key.name
             ));
         }
-    }
-
-    match (listed.cursor.filter(|_| !listed.list_complete), cursor) {
-        (Some(next), _) => store.put("refresh-cursor", next)?.execute().await?,
-        (None, Some(_)) => store.delete("refresh-cursor").await?,
-        (None, None) => {}
     }
 
     Ok(())
