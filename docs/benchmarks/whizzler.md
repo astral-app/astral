@@ -4,7 +4,7 @@ Builds and tests compile with Whizzler. What reaches users compiles with LLVM, b
 
 ## The Lua VM
 
-`crates/pluto-vm/examples/run.rs` in the release profile on the MacBook, 2026-12-29: LLVM from `nightly-2026-12-28`, Whizzler at the revision in `.github/actions/whizzler`, without and with its link-time optimisation. Processor time, best of five runs, while tests ran on other cores.
+`crates/pluto-vm/examples/run.rs` in the release profile on the MacBook, 2026-12-29: LLVM from `nightly-2026-12-28`, Whizzler at `a8fc469` with the patch astral carried then, without and with its link-time optimisation. Processor time, best of five runs, while tests ran on other cores.
 
 | Script | LLVM | Whizzler | Whizzler with LTO |
 | --- | ---: | ---: | ---: |
