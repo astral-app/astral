@@ -43,6 +43,7 @@ pub mod notification_log;
 pub mod overlays;
 pub mod own_themes;
 mod pages;
+mod passed_requests;
 pub mod phoenix_names;
 pub mod phoenix_nodes;
 pub mod phoenix_preview;
@@ -1412,6 +1413,8 @@ pub fn intercept_host_request(frame: &[u8]) -> Option<Vec<u8>> {
 
         return Some(rebuilt_host_request(frame, &answered));
     }
+
+    passed_requests::remember(&request);
 
     decision
         .changed

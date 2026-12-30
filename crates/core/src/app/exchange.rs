@@ -152,7 +152,13 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
 
     let intercepted = flags & INTERCEPT != 0;
 
-    if intercepted {
+    let passed = intercepted
+        .then(|| super::passed_requests::take(&request))
+        .flatten();
+
+    if let Some(id) = passed {
+        request.id = id;
+    } else if intercepted {
         let decision = super::intercept_http_request(&mut request);
 
         if let Some(response) = decision.response {
