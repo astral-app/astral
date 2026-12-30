@@ -94,6 +94,22 @@ Releases patch the last Discord build that passed astral's compatibility scan, n
 
 The scan also measures the code that builds each Discord screen named in `packages/release/checked-screens.toml`. When Discord rebuilds one, by more than 10% of its code, the build isn't pinned until someone has opened that screen on a phone and added the build and size the report names.
 
+## Stopping astral on a broken Discord build
+
+`packages/catalog/index.toml` can tell astral to leave a Discord build alone until a fixed release is out. Replace `passive = []` under `[compatibility]` with one entry per build, and let the Catalog workflow sign it:
+
+```toml
+[[compatibility.passive]]
+phoenix = "A1B2C3D4-0000-0000-0000-000000000000"
+reason = "Chats stay blank on 361.0"
+
+[[compatibility.passive]]
+android = 361042
+reason = "Discord crashes on launch"
+```
+
+`phoenix` is the image UUID of the iPhone build's Phoenix framework, `android` the version code of the Android build. On such a build astral installs none of its Phoenix hooks and logs the reason. The newer of the saved and the bundled catalog decides, and a launch that follows a failed one fetches the catalog first, so the next launch has it.
+
 ## Release natives
 
 With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.

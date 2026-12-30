@@ -52,6 +52,7 @@ pub struct App {
     pub discord_version: String,
     pub languages: Vec<String>,
     recovering: AtomicBool,
+    failed_launches: core::ffi::c_int,
     pub environment: Mutex<Value>,
     settings: usize,
     packs: usize,
@@ -114,6 +115,7 @@ pub struct Setup {
     pub discord_version: String,
     pub languages: Vec<String>,
     pub recovering: bool,
+    pub failed_launches: core::ffi::c_int,
     pub environment: Value,
 }
 
@@ -143,6 +145,7 @@ pub fn install(setup: Setup) -> &'static App {
             discord_version: setup.discord_version,
             languages: setup.languages,
             recovering: AtomicBool::new(setup.recovering),
+            failed_launches: setup.failed_launches,
             environment: Mutex::new(setup.environment),
             settings: settings as usize,
             packs: packs as usize,
@@ -153,6 +156,10 @@ pub fn install(setup: Setup) -> &'static App {
 impl App {
     pub fn recovering(&self) -> bool {
         self.recovering.load(Ordering::Acquire)
+    }
+
+    pub fn failed_launches(&self) -> core::ffi::c_int {
+        self.failed_launches
     }
 
     pub fn end_recovery(&self) -> bool {
