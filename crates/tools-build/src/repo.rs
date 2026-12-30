@@ -223,9 +223,8 @@ pub const WHIZZLER_OPTIMISED: PhoneCompiler = PhoneCompiler {
 };
 
 /// What compiles the phone libraries people run, in the release and device profiles. This line
-/// alone moves them between LLVM and Whizzler. They stay on LLVM while Whizzler still compiles
-/// some code wrongly.
-pub const OPTIMISED_COMPILER: PhoneCompiler = LLVM;
+/// alone moves them between LLVM and Whizzler.
+pub const OPTIMISED_COMPILER: PhoneCompiler = WHIZZLER_OPTIMISED;
 
 /// The compiler for a phone build in this profile.
 pub fn compiler(profile: &str) -> PhoneCompiler {
