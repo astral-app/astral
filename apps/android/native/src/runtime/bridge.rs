@@ -136,7 +136,7 @@ impl Bridge for JniBridge {
                 self.run(|env| crate::host::system_actions::trigger_haptic(env, strength))
             }
             Request::PlayHaptics { events } => {
-                self.run(|env| crate::host::system_actions::haptic_pattern(env, events))
+                self.flag_from(|env| crate::host::system_actions::haptic_pattern(env, events))
             }
             Request::WriteClipboard { value } => {
                 self.run(|env| crate::host::system_actions::copy_text(env, value.to_owned()))

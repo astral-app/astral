@@ -104,7 +104,9 @@ unsafe extern "C" {
     fn notify_register_check(name: *const core::ffi::c_char, token: *mut i32) -> u32;
     fn notify_get_state(token: i32, state: *mut u64) -> u32;
     fn notify_cancel(token: i32) -> u32;
+    static AVAudioSessionCategoryPlayAndRecord: &'static NSString;
     static AVAudioSessionCategoryPlayback: &'static NSString;
+    static AVAudioSessionCategoryRecord: &'static NSString;
     static AVAudioSessionInterruptionNotification: &'static NSString;
     static AVAudioSessionMediaServicesWereResetNotification: &'static NSString;
     static UIApplicationDidEnterBackgroundNotification: &'static NSString;
