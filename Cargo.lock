@@ -578,6 +578,7 @@ dependencies = [
 name = "astral-mirror"
 version = "0.1.0"
 dependencies = [
+ "astral-base",
  "astral-markdown",
  "astral-wire",
  "serde",
@@ -620,6 +621,7 @@ dependencies = [
  "astral-guest",
  "astral-lint",
  "astral-mirror",
+ "astral-text",
  "astral-world",
  "serde",
  "serde_json",
@@ -711,6 +713,8 @@ dependencies = [
  "serde",
  "serde_json",
  "skrifa",
+ "toml",
+ "unicode-bidi",
  "wuff",
 ]
 

@@ -204,7 +204,7 @@ fn holds_text(node: &Value, shown: &str) -> bool {
         .any(|child| text(child, "text") == shown)
 }
 
-pub fn of<'a>(sheet: &'a Value, id: &str, person: &Person, clock: Clock) -> Rewrite<'a> {
+pub fn of<'a>(sheet: &'a Value, id: &str, person: &Person, clock: Clock<'_>) -> Rewrite<'a> {
     let shown = Profile {
         person: Person {
             color: None,

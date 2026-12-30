@@ -1,3 +1,5 @@
+use astral_base::local_clock::LocalZone;
+
 const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
 const DAY_MS: i64 = 86_400_000;
 const MINUTE_MS: i64 = 60_000;
@@ -24,9 +26,9 @@ const MONTHS: [&str; 12] = [
 ];
 
 #[derive(Clone, Copy, Debug)]
-pub struct Clock {
+pub struct Clock<'a> {
     pub now_ms: i64,
-    pub offset_minutes: i64,
+    pub zone: &'a LocalZone,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,9 +63,9 @@ fn date_of(day: i64) -> Date {
     }
 }
 
-impl Clock {
+impl Clock<'_> {
     fn local(self, at: i64) -> i64 {
-        at + self.offset_minutes * MINUTE_MS
+        at + self.zone.offset_ms(at)
     }
 
     pub fn day(self, at: i64) -> i64 {

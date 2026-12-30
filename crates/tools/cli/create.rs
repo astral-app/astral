@@ -90,8 +90,14 @@ pub fn sdk(arguments: &[String]) -> Result<(), String> {
                 .map(|text| (*text).to_owned())
                 .collect::<Vec<_>>(),
         ),
+        ["discord-api", rest @ ..] => crate::discord_api::generate(
+            &rest
+                .iter()
+                .map(|text| (*text).to_owned())
+                .collect::<Vec<_>>(),
+        ),
         _ => Err(
-            "usage: astral sdk <enums [--check]|introduced [--check]|wit [--check]|phoenix [--check]|discord-types <openapi.json>>"
+            "usage: astral sdk <enums [--check]|introduced [--check]|wit [--check]|phoenix [--check]|discord-types <openapi.json>|discord-api <openapi.json>>"
                 .into(),
         ),
     }

@@ -1,19 +1,23 @@
 use std::collections::VecDeque;
 
-use astral_world::Dice;
+use astral_core::app::exchange;
+use astral_world::{Dice, body_misfits};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::Simulator;
+use super::{API, Simulator, Waiting, request_of};
 
 const ONLINE_MS: f64 = 60.0;
 const UNSENT_MS: f64 = 1500.0;
 const LOSSY_PER_MILLE: u64 = 200;
 const BUSY_PER_MILLE: u64 = 10;
+const HALF_PER_MILLE: u64 = 500;
 const RESENT_AFTER: f64 = 2.0;
 const LUCK: u64 = 59;
 pub(crate) const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
 const LOST_ERROR: &str = "request failed: timeout";
+const LOST_ON_THE_WAY: &str = "lost before Discord got it";
+const LOST_ON_THE_WAY_BACK: &str = "Discord did it, but its answer got lost";
 const TYPING: &str = "TYPING_START";
 
 /// How the phone reaches Discord. The page's network profiles have the same names.
@@ -29,6 +33,7 @@ pub enum Network {
     Slow,
     Edge,
     Lossy,
+    Unsteady,
     Offline,
 }
 
@@ -42,6 +47,7 @@ impl Network {
             Network::Slow => "slow",
             Network::Edge => "edge",
             Network::Lossy => "lossy",
+            Network::Unsteady => "unsteady",
             Network::Offline => "offline",
         }
     }
@@ -51,7 +57,7 @@ impl Network {
             Network::Online | Network::Offline => 0.0,
             Network::Wifi => 40.0,
             Network::Lte => 70.0,
-            Network::Lossy => 150.0,
+            Network::Lossy | Network::Unsteady => 150.0,
             Network::ThreeG => 300.0,
             Network::Edge => 850.0,
             Network::Slow => 1500.0,
@@ -61,8 +67,25 @@ impl Network {
     pub(crate) fn loss_per_mille(self) -> u64 {
         match self {
             Network::Wifi => BUSY_PER_MILLE,
-            Network::Lossy => LOSSY_PER_MILLE,
+            Network::Lossy | Network::Unsteady => LOSSY_PER_MILLE,
             _ => 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fate {
+    Answered,
+    NeverArrives,
+    AnswerLost,
+}
+
+impl Fate {
+    pub fn told(self) -> Option<&'static str> {
+        match self {
+            Fate::Answered => None,
+            Fate::NeverArrives => Some(LOST_ON_THE_WAY),
+            Fate::AnswerLost => Some(LOST_ON_THE_WAY_BACK),
         }
     }
 }
@@ -109,15 +132,18 @@ impl Connection {
         loss > 0 && self.luck.chance(loss)
     }
 
-    /// How long an answer to an addon takes, or the error it ends with.
-    pub fn answer(&mut self) -> (f64, Option<&'static str>) {
-        if self.is_offline() {
-            return (0.0, Some(OFFLINE_ERROR));
+    pub fn fate(&mut self) -> Fate {
+        if !self.loses() {
+            Fate::Answered
+        } else if self.network == Network::Unsteady && self.luck.chance(HALF_PER_MILLE) {
+            Fate::AnswerLost
+        } else {
+            Fate::NeverArrives
         }
+    }
 
-        let delay = ONLINE_MS + self.network.delay_ms();
-
-        (delay, self.loses().then_some(LOST_ERROR))
+    pub fn answer_ms(&self) -> f64 {
+        ONLINE_MS + self.network.delay_ms()
     }
 
     /// Takes an event that cannot reach the phone at once, or gives it back.
@@ -261,6 +287,108 @@ impl Simulator {
         }
     }
 
+    fn send_unanswered(&mut self, method: &str, route: &str, body: &Value) -> bool {
+        let decision = exchange::begin_request(request_of(method, route, body), exchange::EVERY_STAGE);
+
+        let exchange::Decision::Forward { request, exchange } = decision else {
+            return false;
+        };
+
+        if let Some(exchange) = exchange {
+            exchange::abandon(exchange, LOST_ERROR);
+        }
+
+        let body = request.map_or_else(
+            || body.clone(),
+            |request| serde_json::from_slice(&request.body).unwrap_or(Value::Null),
+        );
+        let answer = self.server.request(method, route, &body);
+        self.sync();
+
+        answer.status < 300
+    }
+
+    fn tell_fate(&self, method: &str, route: &str, fate: Fate) {
+        if let Some(told) = fate.told() {
+            self.phone.bridge().note_call("Request", &format!("{method} {route}"), told);
+        }
+    }
+
+    pub(super) fn answer_addon(&mut self, effect: &Value) {
+        let request = &effect["request"];
+        let path = effect["path"].as_str().unwrap_or_default();
+        let method = effect["method"].as_str().unwrap_or("GET");
+
+        if self.connection.is_offline() {
+            self.answer_after(0.0, failed_answer(request, OFFLINE_ERROR));
+            return;
+        }
+
+        let delay = self.connection.answer_ms();
+        let fate = self.connection.fate();
+        self.tell_fate(method, path, fate);
+
+        if fate == Fate::NeverArrives {
+            self.answer_after(delay, failed_answer(request, LOST_ERROR));
+            return;
+        }
+
+        let body = match &effect["body"] {
+            Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
+            other => other.clone(),
+        };
+
+        self.name_misfits(method, path, &body);
+        let answer = self.server.request(method, path, &body);
+        self.sync();
+
+        if fate == Fate::AnswerLost {
+            self.answer_after(delay, failed_answer(request, LOST_ERROR));
+            return;
+        }
+
+        let text = if answer.body.is_null() {
+            String::new()
+        } else {
+            answer.body.to_string()
+        };
+
+        self.answer_after(
+            delay,
+            json!({
+                "kind": "discord",
+                "request": request,
+                "status": answer.status,
+                "ok": (200..300).contains(&answer.status),
+                "url": format!("{API}{path}"),
+                "headers": answer.headers,
+                "body": text,
+            }),
+        );
+    }
+
+    fn name_misfits(&mut self, method: &str, path: &str, body: &Value) {
+        for misfit in body_misfits(method, path, body) {
+            let place = if misfit.place.is_empty() {
+                "the body"
+            } else {
+                &misfit.place
+            };
+
+            self.effects.push(json!({
+                "kind": "log",
+                "line": format!("warning: {method} {path}: {place} {}, says Discord's API description", misfit.reason),
+            }));
+        }
+    }
+
+    fn answer_after(&mut self, delay: f64, answer: Value) {
+        self.waiting.push(Waiting {
+            due_ms: self.now_ms + delay,
+            answer,
+        });
+    }
+
     pub(super) fn send_waiting(&mut self) {
         let now_ms = self.now_ms;
         let (due, later) = std::mem::take(&mut self.connection.unsent)
@@ -273,10 +401,17 @@ impl Simulator {
                 continue;
             };
             let body = body.clone();
-            let is_sent = !self.connection.loses()
-                && self
-                    .discord_request("POST", &format!("/channels/{channel}/messages"), &body)
-                    .is_some_and(|response| response.status < 300);
+            let route = format!("/channels/{channel}/messages");
+            let fate = self.connection.fate();
+            self.tell_fate("POST", &route, fate);
+
+            let is_sent = match fate {
+                Fate::Answered => self
+                    .discord_request("POST", &route, &body)
+                    .is_some_and(|response| response.status < 300),
+                Fate::NeverArrives => false,
+                Fate::AnswerLost => self.send_unanswered("POST", &route, &body),
+            };
 
             if !is_sent {
                 self.client.mark_unsent(&channel, &nonce, true);

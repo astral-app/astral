@@ -11,7 +11,7 @@ use crate::permissions::{
     ADD_REACTIONS, ATTACH_FILES, BAN_MEMBERS, BYPASS_SLOWMODE, CHANGE_NICKNAME,
     CREATE_PUBLIC_THREADS, KICK_MEMBERS, MANAGE_CHANNELS, MANAGE_MESSAGES, MANAGE_NICKNAMES,
     MANAGE_ROLES, MANAGE_THREADS, MODERATE_MEMBERS, PIN_MESSAGES, READ_HISTORY, SEND_IN_THREADS,
-    SEND_MESSAGES, VIEW_CHANNEL,
+    SEND_MESSAGES,
 };
 
 use crate::polls;
@@ -29,6 +29,7 @@ const DEFAULT_PAGE: usize = 50;
 const GLOBAL: &str = "global";
 const FORWARD: u64 = 1;
 const MAXIMUM_PINS: usize = 250;
+const NONCE_KEPT_MS: i64 = 180_000;
 const BOT_PARTS: [&str; 2] = ["embeds", "components"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -313,7 +314,7 @@ impl World {
             return Err(unknown(10003, "Channel"));
         };
 
-        if self.permissions(&self.me, channel) & VIEW_CHANNEL == 0 {
+        if !self.sees(found) {
             return Err(missing_access());
         }
 
@@ -449,8 +450,24 @@ impl World {
         }
     }
 
+    fn sent_before(&self, body: &Value) -> Option<&Value> {
+        let nonce = body.get("nonce").filter(|_| body["enforce_nonce"] == true)?;
+        let since = ids::number(&ids::snowflake(self.now_ms - NONCE_KEPT_MS, 0));
+
+        self.messages
+            .values()
+            .flat_map(|messages| messages.range(since..))
+            .map(|(_, message)| message)
+            .find(|message| message["nonce"] == *nonce && message["author"]["id"] == self.me.as_str())
+    }
+
     fn send(&mut self, channel: &str, found: &Value, body: &Value) -> Answer {
         self.require(channel, self.sending(found))?;
+
+        if let Some(sent) = self.sent_before(body) {
+            return Ok(public(sent));
+        }
+
         self.reopen(channel, found)?;
 
         if found["type"] == DM
@@ -1553,7 +1570,9 @@ impl World {
             ("GET", ["channels"]) => Some(Ok(self
                 .channels
                 .values()
-                .filter(|channel| channel["guild_id"] == guild && !is_thread(channel))
+                .filter(|channel| {
+                    channel["guild_id"] == guild && !is_thread(channel) && self.sees(channel)
+                })
                 .cloned()
                 .collect())),
             ("GET", ["roles"]) => Some(Ok(found.roles.values().cloned().collect())),

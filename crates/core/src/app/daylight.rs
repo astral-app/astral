@@ -66,6 +66,10 @@ pub fn daylight(
 }
 
 pub fn local_zone() -> Option<String> {
+    if let Some(zone) = crate::support::local_clock::chosen_name() {
+        return Some(zone);
+    }
+
     if let Ok(zone) = std::env::var("TZ") {
         let zone = zone.trim_start_matches(':');
 

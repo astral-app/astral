@@ -32,6 +32,7 @@ mod scenario;
 mod sending;
 
 mod server_settings;
+mod scrambled;
 mod session;
 pub mod silence;
 mod simulator;

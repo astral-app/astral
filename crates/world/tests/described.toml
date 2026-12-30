@@ -1,0 +1,169 @@
+[[request]]
+path = "GET /channels/{chat}"
+
+[[request]]
+path = "PATCH /channels/{chat}"
+body = '{"topic":"a new topic","rate_limit_per_user":5}'
+
+[[request]]
+path = "GET /channels/{chat}/messages?limit=100"
+
+[[request]]
+path = "POST /channels/{chat}/messages"
+body = '{"content":"hello <@{sol}>","nonce":"1"}'
+
+[[request]]
+path = "POST /channels/{chat}/messages"
+body = '{"content":"an answer","message_reference":{"message_id":"{message}","channel_id":"{chat}","guild_id":"{server}"}}'
+
+[[request]]
+path = "POST /channels/{chat}/messages"
+body = '{"poll":{"question":{"text":"Tea?"},"answers":[{"poll_media":{"text":"Yes"}},{"poll_media":{"text":"No"}}],"duration":24,"allow_multiselect":false,"layout_type":1}}'
+
+[[request]]
+path = "GET /channels/{chat}/messages/{message}"
+
+[[request]]
+path = "PATCH /channels/{chat}/messages/{own}"
+body = '{"content":"changed"}'
+
+[[request]]
+path = "PUT /channels/{chat}/messages/{message}/reactions/%F0%9F%94%A5/@me"
+
+[[request]]
+path = "GET /channels/{chat}/messages/{message}/reactions/%F0%9F%94%A5"
+
+[[request]]
+path = "DELETE /channels/{chat}/messages/{message}/reactions/%F0%9F%94%A5/@me"
+
+[[request]]
+path = "PUT /channels/{chat}/messages/pins/{message}"
+
+[[request]]
+path = "GET /channels/{chat}/messages/pins"
+
+[[request]]
+path = "GET /channels/{chat}/pins"
+
+[[request]]
+path = "DELETE /channels/{chat}/messages/pins/{message}"
+
+[[request]]
+path = "POST /channels/{chat}/messages/{message}/threads"
+body = '{"name":"a thread","auto_archive_duration":1440}'
+
+[[request]]
+path = "POST /channels/{chat}/threads"
+body = '{"name":"another thread","type":11}'
+
+[[request]]
+path = "GET /guilds/{server}/threads/active"
+
+[[request]]
+path = "GET /channels/{chat}/threads/archived/public"
+
+[[request]]
+path = "POST /channels/{chat}/typing"
+
+[[request]]
+path = "POST /channels/{chat}/invites"
+body = '{"max_age":3600}'
+
+[[request]]
+path = "GET /channels/{chat}/invites"
+
+[[request]]
+path = "GET /guilds/{server}/invites"
+
+[[request]]
+path = "POST /channels/{chat}/webhooks"
+body = '{"name":"hook"}'
+
+[[request]]
+path = "GET /channels/{chat}/webhooks"
+
+[[request]]
+path = "GET /guilds/{server}/webhooks"
+
+[[request]]
+path = "DELETE /channels/{chat}/messages/{message}/reactions"
+
+[[request]]
+path = "DELETE /channels/{chat}/messages/{own}"
+
+[[request]]
+path = "GET /guilds/{server}"
+
+[[request]]
+path = "PATCH /guilds/{server}"
+body = '{"description":"a place to talk"}'
+
+[[request]]
+path = "GET /guilds/{server}/channels"
+
+[[request]]
+path = "POST /guilds/{server}/channels"
+body = '{"name":"new-channel","type":0}'
+
+[[request]]
+path = "GET /guilds/{server}/roles"
+
+[[request]]
+path = "POST /guilds/{server}/roles"
+body = '{"name":"Helpers","color":255}'
+
+[[request]]
+path = "GET /guilds/{server}/members/search?query=s&limit=5"
+
+[[request]]
+path = "GET /guilds/{server}/members/{sol}"
+
+[[request]]
+path = "PATCH /guilds/{server}/members/@me"
+body = '{"nick":"Someone"}'
+
+[[request]]
+path = "PATCH /guilds/{server}/members/{sol}"
+body = '{"nick":"Sunny"}'
+
+[[request]]
+path = "GET /guilds/{server}/messages/search?content=the"
+
+[[request]]
+path = "GET /guilds/{server}/audit-logs?limit=50"
+
+[[request]]
+path = "GET /guilds/{server}/emojis"
+
+[[request]]
+path = "GET /guilds/{server}/stickers"
+
+[[request]]
+path = "GET /guilds/{server}/soundboard-sounds"
+
+[[request]]
+path = "GET /guilds/{server}/scheduled-events"
+
+[[request]]
+path = "POST /guilds/{server}/scheduled-events"
+body = '{"name":"Game night","privacy_level":2,"scheduled_start_time":"2027-06-01T18:00:00+00:00","scheduled_end_time":"2027-06-01T20:00:00+00:00","entity_type":3,"entity_metadata":{"location":"the park"}}'
+
+[[request]]
+path = "PUT /guilds/{server}/bans/{sol}"
+body = '{"delete_message_seconds":0}'
+
+[[request]]
+path = "GET /guilds/{server}/bans"
+
+[[request]]
+path = "DELETE /guilds/{server}/bans/{sol}"
+
+[[request]]
+path = "GET /users/@me"
+
+[[request]]
+path = "GET /users/@me/guilds"
+
+[[request]]
+path = "POST /users/@me/channels"
+body = '{"recipient_id":"{friend}"}'

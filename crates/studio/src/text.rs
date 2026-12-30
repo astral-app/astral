@@ -1,9 +1,6 @@
 use std::cell::RefCell;
 
-use astral_text::{Label, Line, MeasuredText, Shaper};
-
-#[cfg(feature = "preview")]
-use astral_text::{Measure, Run};
+use astral_text::{Label, Line, Measure, MeasuredText, Run, Shaper};
 
 use serde::Deserialize;
 
@@ -16,10 +13,30 @@ use crate::ask::ask_page;
 
 const GUESSED_WIDTH: f64 = 0.55;
 
-type PageShaper = Shaper<fn(&str, &str) -> f64>;
+struct PageShaper(Shaper<fn(&str, &str) -> f64>);
+
+impl Measure for PageShaper {
+    fn width(&mut self, text: &str, label: &Label, run: &Run) -> f64 {
+        self.0.width(text, label, run)
+    }
+
+    #[cfg(target_family = "wasm")]
+    fn word_ends(&mut self, text: &str) -> Vec<usize> {
+        ask_page(&json!({ "kind": "words", "text": text }))
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .scan(0, |end, word| {
+                *end += word.len();
+                Some(*end)
+            })
+            .collect()
+    }
+}
 
 thread_local! {
-    static SHAPER: RefCell<PageShaper> = RefCell::new(Shaper::new(canvas_width));
+    static SHAPER: RefCell<PageShaper> = RefCell::new(PageShaper(Shaper::new(canvas_width)));
 }
 
 #[derive(Deserialize)]
@@ -55,7 +72,7 @@ pub struct PackFont {
 }
 
 pub fn pack_font(font: PackFont) {
-    shaped(|shaper| shaper.set_pack(font.family.filter(|family| !family.is_empty())));
+    shaped(|shaper| shaper.0.set_pack(font.family.filter(|family| !family.is_empty())));
 }
 
 pub fn wrap(request: &WrapRequest) -> Vec<Line> {

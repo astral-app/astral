@@ -40,6 +40,7 @@ pub struct Device {
     pub locale: String,
     pub discord_version: String,
     pub silent: bool,
+    pub push: bool,
     pub apps: Vec<App>,
 }
 
@@ -62,6 +63,7 @@ impl Default for Device {
             locale: "en-US".to_owned(),
             discord_version: String::new(),
             silent: false,
+            push: true,
             apps: Vec::new(),
         }
     }
@@ -110,7 +112,7 @@ impl Device {
 
     pub fn facts(&self) -> Value {
         json!({
-            "push": { "registered": true },
+            "push": { "registered": self.push },
             "compatibility": "supported",
             "phoenix": self.discord_version,
         })

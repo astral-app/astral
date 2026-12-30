@@ -303,6 +303,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         "text",
         &[
             ("graphemes", graphemes::graphemes),
+            ("isolate", graphemes::isolate),
             ("length", graphemes::length),
             ("truncate", graphemes::truncate),
         ],

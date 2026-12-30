@@ -72,6 +72,20 @@ impl Pen<'_> {
             .map_or(0.0, |metrics| metrics.width() as f32)
     }
 
+    fn turn(&self, right_to_left: bool) {
+        let direction = if right_to_left { "rtl" } else { "ltr" };
+
+        self.set("direction", direction);
+    }
+
+    fn set(&self, name: &str, value: &str) {
+        let _ = js_sys::Reflect::set(
+            self.context,
+            &JsValue::from_str(name),
+            &JsValue::from_str(value),
+        );
+    }
+
     fn rise(&self) -> f32 {
         self.context.measure_text("").map_or(0.0, |metrics| {
             ((metrics.font_bounding_box_ascent() - metrics.font_bounding_box_descent()) / 2.0)
@@ -168,7 +182,9 @@ impl Pen<'_> {
             };
         let size = self.label.size * run.scale;
 
+        self.turn(piece.right_to_left);
         self.write(&piece.text, left, baseline);
+        self.turn(false);
 
         if run.underline {
             self.stroke(left, baseline + size * UNDERLINE_DROP, piece.width, size);
@@ -188,11 +204,8 @@ impl Pen<'_> {
             .rect(0.0, 0.0, f64::from(width), f64::from(height));
         self.context.clip();
         self.context.set_text_baseline("alphabetic");
-        let _ = js_sys::Reflect::set(
-            self.context,
-            &JsValue::from_str("fontKerning"),
-            &JsValue::from_str("normal"),
-        );
+        self.context.set_text_align("left");
+        self.set("fontKerning", "normal");
         self.context.set_font(&astral_text::css_font_in(
             &self.fonts,
             &astral_text::Run::plain(""),

@@ -286,7 +286,7 @@ impl Requests {
             leaving.network.delay_ms()
         };
 
-        if leaving.network.drops(leaving.roll) {
+        if leaving.network.drops(leaving.roll) && !leaving.network.drops_answer(leaving.roll) {
             return fail_after(latency, options, TIMED_OUT);
         }
 
@@ -333,7 +333,13 @@ impl Requests {
 
     /// Turns what arrived into the answer the addon gets.
     pub fn arrive(&mut self, arrived: Arrived) -> Result<Next, String> {
-        let url = &arrived.leaving.options.url;
+        let leaving = &arrived.leaving;
+
+        if leaving.network.drops_answer(leaving.roll) {
+            return Ok(fail(&leaving.options, TIMED_OUT));
+        }
+
+        let url = &leaving.options.url;
         let body = decode_base64(&arrived.body_base64)
             .ok_or_else(|| format!("Failed to decode the answer body of {url}"))?;
 
@@ -397,7 +403,7 @@ impl Network {
             Network::Online | Network::Slow | Network::Offline => 0.0,
             Network::Wifi => 20_000.0,
             Network::Lte => 12_000.0,
-            Network::Lossy => 2_000.0,
+            Network::Lossy | Network::Unsteady => 2_000.0,
             Network::ThreeG => 750.0,
             Network::Edge => 60.0,
         }
@@ -419,5 +425,9 @@ impl Network {
         const PER_MILLE: f64 = 1_000.0;
 
         roll * PER_MILLE < self.loss_per_mille() as f64
+    }
+
+    pub fn drops_answer(self, roll: f64) -> bool {
+        self == Network::Unsteady && self.drops(roll) && !self.drops(roll * 2.0)
     }
 }

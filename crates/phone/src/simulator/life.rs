@@ -88,10 +88,10 @@ fn counted(count: u64, one: &str, many: &str) -> String {
 }
 
 impl Simulator {
-    fn clock(&self) -> Clock {
+    fn clock(&self) -> Clock<'_> {
         Clock {
             now_ms: self.now_ms as i64,
-            offset_minutes: self.offset_minutes,
+            zone: &self.zone,
         }
     }
 

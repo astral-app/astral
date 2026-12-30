@@ -96,6 +96,8 @@ pub struct World {
     /// Why the next request is made, for the audit log.
     pub reason: Option<String>,
     pub viewing_as: Option<Vec<String>>,
+    pub(crate) hidden: BTreeSet<String>,
+    pub(crate) rights_changed: bool,
     pub(crate) promises: Vec<Promise>,
     pub unhurried: bool,
     events: Vec<Value>,
@@ -176,8 +178,16 @@ impl World {
     }
 
     pub(crate) fn emit(&mut self, kind: &str, data: Value) {
-        self.sequence += 1;
+        self.tell_visibility();
         self.revision += 1;
+
+        if self.keeps_quiet(kind, &data) {
+            return;
+        }
+
+        let data = self.told_of_channel(kind, data);
+        self.note_rights(kind);
+        self.sequence += 1;
         let mut event = serde_json::Map::new();
         event.insert("op".into(), json!(0));
         event.insert("s".into(), json!(self.sequence));
@@ -195,6 +205,7 @@ impl World {
     }
 
     pub fn take_events(&mut self) -> Vec<Value> {
+        self.tell_visibility();
         std::mem::take(&mut self.events)
     }
 
@@ -243,10 +254,12 @@ impl World {
     }
 
     pub fn permissions(&self, user: &str, channel: &str) -> u64 {
-        let Some(found) = self.channels.get(channel) else {
-            return 0;
-        };
+        self.channels
+            .get(channel)
+            .map_or(0, |found| self.granted_in(user, found))
+    }
 
+    pub(crate) fn granted_in(&self, user: &str, found: &Value) -> u64 {
         let Some(guild) = found["guild_id"].as_str() else {
             let takes_part = found["recipient_ids"]
                 .as_array()

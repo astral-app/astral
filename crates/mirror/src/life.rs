@@ -153,7 +153,7 @@ impl Composer<'_> {
         };
         let clock = Clock {
             now_ms: self.view.now_ms,
-            offset_minutes: self.view.offset_minutes,
+            zone: &self.view.zone,
         };
         let starts: Vec<ChoiceOption> = EVENT_STARTS
             .iter()

@@ -1,3 +1,4 @@
+mod bidi;
 mod faces;
 mod glyphs;
 mod label;
@@ -6,6 +7,7 @@ mod shaper;
 mod spare;
 mod wrap;
 
+pub use bidi::{as_shown, has_right_to_left, isolated};
 pub use glyphs::{
     FIELD_EM, FIELD_SPREAD, FieldRequest, GlyphField, GlyphRequest, ShapedGlyph, ShapedPiece,
     field_of, glyph_field, glyph_lines, shape_piece,

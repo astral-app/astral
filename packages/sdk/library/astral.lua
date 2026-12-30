@@ -1290,6 +1290,10 @@ function astral.text.graphemes(text) end
 ---@param text string up to 1 MiB
 ---@return integer
 function astral.text.length(text) end
+---Keeps text of unknown direction apart from what is around it, so an Arabic or Hebrew name does not move the numbers and words next to it. It adds two invisible marks (U+2068 and U+2069). API 0.35.0.
+---@param text string up to 1 MiB
+---@return string
+function astral.text.isolate(text) end
 ---Shortens text to at most `limit` user-perceived characters, ending in `suffix` (default "…") when cut. API 0.1.42.
 ---@param text string up to 1 MiB
 ---@param limit integer

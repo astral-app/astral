@@ -32,6 +32,7 @@ pub struct Piece {
     pub width: f32,
     pub run: usize,
     pub ending: bool,
+    pub right_to_left: bool,
 }
 
 #[derive(Deserialize)]

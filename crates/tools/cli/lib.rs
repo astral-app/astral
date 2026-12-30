@@ -5,6 +5,7 @@ pub mod dependabot;
 pub mod discord_assets;
 pub mod discord_build;
 pub mod discord_strings;
+pub mod discord_api;
 pub mod discord_types;
 pub mod doctor;
 pub mod e2e;

@@ -190,7 +190,9 @@ impl World {
             .channels
             .values()
             .filter(|channel| {
-                channel["guild_id"] == guild && channel["thread_metadata"]["archived"] == false
+                channel["guild_id"] == guild
+                    && channel["thread_metadata"]["archived"] == false
+                    && self.sees(channel)
             })
             .collect();
 

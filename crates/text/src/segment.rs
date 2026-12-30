@@ -45,11 +45,68 @@ fn breaks_inside_word(text: &str) -> impl Iterator<Item = usize> + '_ {
     })
 }
 
-fn break_offsets(text: &str) -> Vec<usize> {
+fn writes_without_spaces(character: char) -> bool {
+    matches!(
+        character,
+        '\u{e01}'..='\u{e3a}'
+            | '\u{e40}'..='\u{e4e}'
+            | '\u{e81}'..='\u{ece}'
+            | '\u{edc}'..='\u{edf}'
+            | '\u{1000}'..='\u{103f}'
+            | '\u{1050}'..='\u{108f}'
+            | '\u{109a}'..='\u{109f}'
+            | '\u{1780}'..='\u{17d3}'
+            | '\u{17d7}'
+            | '\u{17dc}'
+            | '\u{17dd}'
+            | '\u{a9e0}'..='\u{a9ef}'
+            | '\u{a9fa}'..='\u{a9fe}'
+            | '\u{aa60}'..='\u{aa7f}'
+    )
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn listed_word_ends(text: &str) -> Vec<usize> {
+    LineSegmenter::new_dictionary(LineBreakOptions::default())
+        .segment_str(text)
+        .collect()
+}
+
+#[cfg(target_family = "wasm")]
+pub(crate) fn listed_word_ends(_text: &str) -> Vec<usize> {
+    Vec::new()
+}
+
+fn unspaced_word_ends(text: &str, measure: &mut dyn Measure) -> Vec<usize> {
+    let mut ends = Vec::new();
+    let mut start = 0;
+
+    while let Some(offset) = text[start..].find(writes_without_spaces) {
+        let from = start + offset;
+        let length = text[from..]
+            .find(|character| !writes_without_spaces(character))
+            .unwrap_or(text.len() - from);
+        let words = &text[from..from + length];
+
+        ends.extend(
+            measure
+                .word_ends(words)
+                .into_iter()
+                .filter(|end| (1..length).contains(end) && words.is_char_boundary(*end))
+                .map(|end| from + end),
+        );
+        start = from + length;
+    }
+
+    ends
+}
+
+fn break_offsets(text: &str, measure: &mut dyn Measure) -> Vec<usize> {
     let segmenter = LineSegmenter::new_for_non_complex_scripts(LineBreakOptions::default());
     let mut offsets: BTreeSet<usize> = segmenter.segment_str(text).collect();
 
     offsets.extend(breaks_inside_word(text));
+    offsets.extend(unspaced_word_ends(text, measure));
     offsets.insert(0);
     offsets.insert(text.len());
     offsets.into_iter().collect()
@@ -123,7 +180,7 @@ fn atomic_part(label: &Label, run: &Run, index: usize) -> (Part, PieceKind) {
 }
 
 fn stretch_parts(stretch: &Stretch, measure: &mut dyn Measure, parts: &mut Vec<(Part, PieceKind)>) {
-    let offsets = break_offsets(&stretch.text);
+    let offsets = break_offsets(&stretch.text, measure);
     let label = stretch.label;
 
     for pair in offsets.windows(2) {

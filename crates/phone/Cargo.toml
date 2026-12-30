@@ -26,6 +26,9 @@ path = "../lint"
 [dependencies.astral-mirror]
 path = "../mirror"
 
+[dependencies.astral-text]
+path = "../text"
+
 [dependencies.astral-world]
 path = "../world"
 

@@ -2,14 +2,19 @@ use std::collections::HashSet;
 
 use serde::{Serialize, Serializer};
 
+use crate::bidi::reorder;
 use crate::label::{Label, Run, line_height, line_left};
-use crate::segment::{Part, tokens_of};
+use crate::segment::{Part, listed_word_ends, tokens_of};
 
-const ELLIPSIS: &str = "…";
+pub(crate) const ELLIPSIS: &str = "…";
 const FIT_SLACK: f64 = 0.5;
 
 pub trait Measure {
     fn width(&mut self, text: &str, label: &Label, run: &Run) -> f64;
+
+    fn word_ends(&mut self, text: &str) -> Vec<usize> {
+        listed_word_ends(text)
+    }
 }
 
 impl<F: FnMut(&str, &Run) -> f64> Measure for F {
@@ -52,6 +57,7 @@ pub struct Piece {
     pub width: f64,
     pub run: usize,
     pub ending: bool,
+    pub right_to_left: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -102,6 +108,7 @@ fn push_piece(line: &mut Line, text: String, width: f64, run: usize, ending: boo
             width,
             run,
             ending,
+            right_to_left: false,
         }),
     }
 }
@@ -318,6 +325,7 @@ impl Wrapper<'_> {
                 width,
                 run,
                 ending: false,
+                right_to_left: false,
             });
         }
 
@@ -333,7 +341,7 @@ pub fn wrap(label: &Label, width: f64, measure: &mut dyn Measure) -> Vec<Line> {
     let wrapper = Wrapper {
         label,
         width,
-        measure,
+        measure: &mut *measure,
         lines: vec![Line {
             pieces: Vec::new(),
             start: label.indent,
@@ -344,7 +352,10 @@ pub fn wrap(label: &Label, width: f64, measure: &mut dyn Measure) -> Vec<Line> {
         mid_word: HashSet::new(),
     };
 
-    wrapper.run()
+    let mut lines = wrapper.run();
+    reorder(label, &mut lines, measure);
+
+    lines
 }
 
 pub fn wrap_aligned(

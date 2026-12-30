@@ -20,6 +20,7 @@ pub mod host_callback;
 pub mod ids;
 pub mod image_cache;
 pub mod json_bounds;
+pub mod local_clock;
 pub mod locale;
 pub mod locale_format;
 pub mod locate;

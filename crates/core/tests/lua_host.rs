@@ -1444,6 +1444,13 @@ fn plugin_api_compatibility(work: &Path) {
     assert_eq!(
         eval(
             "astral.api-supported",
+            "return astral.text.isolate('דנה') .. ' - 5'"
+        ),
+        "\u{2068}דנה\u{2069} - 5"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
             "local before = rawget(_G, 'bigint') == nil local used = bigint ~= nil return tostring(before) .. tostring(used) .. tostring(rawget(_G, 'bigint') ~= nil) .. tostring(_G.nothing_here == nil)"
         ),
         "truetruetruetrue"

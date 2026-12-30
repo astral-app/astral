@@ -150,6 +150,7 @@ fn push_native(lua: &mut Lua) {
         ("clock", clock),
         ("date", date),
         ("graphemes", graphemes::graphemes),
+        ("isolate", graphemes::isolate),
         ("length", graphemes::length),
         ("truncate", graphemes::truncate),
     ];
