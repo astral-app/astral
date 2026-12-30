@@ -32,6 +32,7 @@ bgRadius = 98
 borderColor = 104
 borderWidth = 107
 clip = 123
+clipOutline = 124
 changeText = 576
 color = 129
 count = 136
