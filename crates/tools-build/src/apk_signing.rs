@@ -689,10 +689,6 @@ pub fn verify(apk: &[u8]) -> Result<Vec<String>, String> {
 }
 
 impl DebugKey {
-    pub fn certificate(&self) -> &[u8] {
-        &self.certificate
-    }
-
     pub fn from_rsa(pkcs8: &[u8], certificate: Vec<u8>) -> Result<DebugKey, String> {
         let pair = RsaKeyPair::from_pkcs8(pkcs8)
             .map_err(|error| format!("Failed to read the RSA signing key: {error}"))?;
