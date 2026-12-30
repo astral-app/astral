@@ -22,7 +22,7 @@ use app_actions::{
 };
 
 use app_icons::{app_icon_state, set_app_icon};
-use audio::{play_sound, set_keep_alive, speak, stop_audio, stop_sound};
+use audio::{play_sound, set_keep_alive, speak, stop_audio};
 use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
 use date_picker::pick_date;
 
@@ -145,8 +145,6 @@ unsafe extern "C" {
 
 static KEEP_ALIVE_WANTED: AtomicBool = AtomicBool::new(false);
 static PUSH_REGISTERED: AtomicBool = AtomicBool::new(false);
-static CURRENT_PLAYER: Mutex<Option<Shared<AnyObject>>> = Mutex::new(None);
-static SPEECH: OnceLock<Shared<AnyObject>> = OnceLock::new();
 
 thread_local! {
     static KEEP_ALIVE_PLAYER: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
@@ -227,13 +225,14 @@ fn answer(request: &Request) -> Reply {
             rate_permille,
             text,
             language,
-        } => speak(rate_permille, text, language),
+            sound,
+        } => speak(sound.clone(), rate_permille, text, language),
         Request::PlaySound {
             volume_permille,
             path,
-        } => play_sound(volume_permille, path),
-        Request::StopAudio => stop_audio(),
-        Request::StopSound { path } => stop_sound(path),
+            sound,
+        } => play_sound(sound.clone(), volume_permille, path),
+        Request::StopAudio { stop } => stop_audio(stop.clone()),
         Request::WebAuth {
             request,
             url,

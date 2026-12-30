@@ -1060,15 +1060,25 @@ astral.haptics = {}
 ---@return boolean played false when the phone has no haptic motor or its last pattern was refused
 function astral.haptics.pattern(events) end
 
+---A sound or a spoken text that `handle = true` asked for.
+---@class astral.Sound
+---@field id integer
+---@field stop fun(self: astral.Sound) ends this one and leaves the plugin's others alone
+
 astral.audio = {}
+---Reads a text aloud after those that wait already. With `handle = true` it returns an `astral.Sound` that can stop it, or nil when it did not start (API 0.35.0).
 ---@param text string
 ---@param options? { language: string?, rate: number? }
 ---@return boolean
+---@overload fun(text: string, options: { language: string?, rate: number?, handle: true }): astral.Sound?
 function astral.audio.speak(text, options) end
+---Plays a sound beside those of other plugins; the oldest of more than eight ends. With `handle = true` it returns an `astral.Sound` that can stop it, or nil when it did not start (API 0.35.0).
 ---@param file string
 ---@param options? { volume: number? }
 ---@return boolean
+---@overload fun(file: string, options: { volume: number?, handle: true }): astral.Sound?
 function astral.audio.play(file, options) end
+---Ends all sounds and spoken texts of this plugin; those of others go on.
 function astral.audio.stop() end
 ---Plays an https audio URL in Discord's own voice message player, which also fills the lock-screen now-playing card. Needs `audio`; API 0.1.33.
 ---@param url string

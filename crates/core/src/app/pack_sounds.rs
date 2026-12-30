@@ -3,32 +3,36 @@ use std::sync::{Mutex, PoisonError};
 
 use super::host::{self, Request};
 use super::state::app;
+use crate::lua::host::next_request;
 use crate::lua::host::{Platform, platform, platform_call::Call};
+use crate::support::playing::{Sound, Stop};
+
+const OWNER: &str = "sound-pack";
 
 static REPLACED: Mutex<Replaced> = Mutex::new(Replaced::new());
 
-/// The files astral plays in place of Discord's sounds, by the name of the sound.
+/// The sounds astral plays in place of Discord's, by the name of Discord's sound.
 #[derive(Default)]
 pub struct Replaced {
-    files: BTreeMap<String, String>,
+    playing: BTreeMap<String, u64>,
 }
 
 impl Replaced {
     pub const fn new() -> Self {
         Self {
-            files: BTreeMap::new(),
+            playing: BTreeMap::new(),
         }
     }
 
-    pub fn started(&mut self, sound: &str, file: &str) {
-        self.files.insert(sound.to_owned(), file.to_owned());
+    pub fn started(&mut self, sound: &str, id: u64) {
+        self.playing.insert(sound.to_owned(), id);
     }
 
-    /// The files to end when Discord stops `sound`, or every sound.
-    pub fn stopped(&mut self, sound: Option<&str>) -> Vec<String> {
+    /// The sounds to end when Discord stops `sound`, or every sound.
+    pub fn stopped(&mut self, sound: Option<&str>) -> Vec<u64> {
         match sound {
-            Some(sound) => self.files.remove(sound).into_iter().collect(),
-            None => core::mem::take(&mut self.files).into_values().collect(),
+            Some(sound) => self.playing.remove(sound).into_iter().collect(),
+            None => core::mem::take(&mut self.playing).into_values().collect(),
         }
     }
 }
@@ -43,22 +47,33 @@ pub fn play(sound: &str) -> bool {
         return false;
     };
 
+    let id = next_request();
     let played = platform(Call::PlaySound {
         path: &path,
         volume,
+        sound: &Sound {
+            owner: OWNER.to_owned(),
+            id,
+        },
     });
 
     if matches!(played, Platform::Missing) {
         return false;
     }
 
-    replaced(|replaced| replaced.started(sound, &path));
+    replaced(|replaced| replaced.started(sound, id));
 
     true
 }
 
 pub fn stop(sound: Option<&str>) {
-    for path in replaced(|replaced| replaced.stopped(sound)) {
-        host::request(Request::StopSound { path: &path });
+    for id in replaced(|replaced| replaced.stopped(sound)) {
+        host::request(Request::StopAudio {
+            stop: &Stop {
+                owner: OWNER.to_owned(),
+                id: Some(id),
+                fades: true,
+            },
+        });
     }
 }
