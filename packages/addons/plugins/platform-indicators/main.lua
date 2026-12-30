@@ -16,13 +16,24 @@ local STATUS_COLORS = {
 	offline = 0xFF80848E,
 }
 local ICON_SIZE = 16
-local MEMBER_NAME = { id = "channel.details.member:", nearest = { type = astral.PatchNodeType.Text }, path = "^" }
+local ICON_GAP = 4
+local MEMBER_NAMES = {
+	{ id = "channel.details.member:", path = ">+>" },
+	{ id = "channel.details.member:", path = ">>>>+>" },
+}
+local DM_ROW_NAME = { id = "dm.row:", path = ">+>>" }
+local TIMELINE = { id = "chat.timeline:" }
+local DM_HEADER_NAME = { id = "dm.header", path = ">+>" }
 local PROFILE_NAME = { id = "Avatar", nearest = { type = "flow" }, path = "^" }
 local PROFILE_GAP = 6
 local MAX_TRACKED = 4096
+local DIRECT_MESSAGE = 1
+local MEMBER_LIST_UPDATE = "GUILD_MEMBER_LIST_UPDATE"
+local NO_GUILD = "00000000000000000000"
 
 local section = astral.settings.section(t("SHOW_INDICATORS"))
 section:switch("memberList", t("MEMBER_LIST"), true, t("MEMBER_LIST_SUBTITLE"))
+section:switch("directMessages", t("DIRECT_MESSAGES"), true, t("DIRECT_MESSAGES_SUBTITLE"))
 section:switch("profiles", t("PROFILES"), true, t("PROFILES_SUBTITLE"))
 section:switch("messages", t("MESSAGES"), true, t("MESSAGES_SUBTITLE"))
 astral.settings
@@ -30,6 +41,7 @@ astral.settings
 	:switch("colorMobileIndicator", t("COLOR_MOBILE_INDICATOR"), false, t("COLOR_MOBILE_INDICATOR_SUBTITLE"))
 
 local presences = astral.cache.lru(MAX_TRACKED)
+local dm_users, user_dms = {}, {}
 
 local fn same_statuses(left, right)
 	if left == nil or #left != #right then
@@ -83,16 +95,46 @@ local fn remember_merged(merged)
 	end
 end
 
+-- Discord sends the platforms of a server's members with its member list, not as presences.
+local fn remember_member_list(list)
+	local changed = {}
+	for _, op in ipairs(list.ops or {}) do
+		for _position, item in ipairs(op.items or { op.item }) do
+			local member = item.member
+			local user_id = member?.user?.id
+			if user_id and remember(user_id, member.presence?.client_status) then
+				changed[#changed + 1] = user_id
+			end
+		end
+	end
+	return changed
+end
+
 local fn remember_sessions(user_id, sessions)
 	local client_status = {}
 	for _, session in ipairs(type(sessions) == "table" and sessions or {}) do
 		local info = type(session) == "table" and session.client_info
 		local client = type(info) == "table" and info.client or nil
-		if type(client) == "string" and LABELS[client] and type(session.status) == "string" then
+		if type(client) == "string" and LABELS[client] and type(session.status) == "string" and client_status[client] != "online" then
 			client_status[client] = session.status
 		end
 	end
 	return remember(user_id, client_status)
+end
+
+-- Discord keeps its direct messages on the phone and leaves them out of READY.
+local fn dm_user(channel_id)
+	if dm_users[channel_id] == nil then
+		local channel = astral.discord.stored("channels", $"{NO_GUILD}:{channel_id}")
+		if channel then
+			local user_id = channel.type == DIRECT_MESSAGE and channel.recipient_ids?[1] or false
+			dm_users[channel_id] = user_id
+			if user_id then
+				user_dms[user_id] = channel_id
+			end
+		end
+	end
+	return dm_users[channel_id]
 end
 
 local fn show_mobile(entry)
@@ -138,9 +180,10 @@ end
 
 local me
 
+-- A direct message row answers to its channel, not to the user it is with.
 local fn redraw_user(user_id)
 	if user_id then
-		astral.ui.refresh({ user = user_id })
+		astral.ui.refresh({ user = user_id, channel = user_dms[user_id] })
 	end
 end
 
@@ -156,51 +199,61 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		astral.ui.refresh()
 	elseif event.type == astral.DispatchType.SessionsReplace then
 		redraw_user(remember_sessions(me, data) and me)
+	elseif event.type == MEMBER_LIST_UPDATE then
+		for _, user_id in ipairs(remember_member_list(data)) do
+			redraw_user(user_id)
+		end
 	else
 		redraw_user(remember_entry(data))
 	end
 	return color_mobile(event, data) and data or nil
-end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental, astral.DispatchType.PresenceUpdate, astral.DispatchType.SessionsReplace })
+end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental, astral.DispatchType.PresenceUpdate, astral.DispatchType.SessionsReplace, MEMBER_LIST_UPDATE })
 
 local fn icon_path(platform)
 	return $"assets/{platform}.png"
 end
 
-local fn platform_names(entries)
-	local names = {}
-	for _, entry in ipairs(entries) do
-		names[#names + 1] = t(LABELS[entry.platform])
-	end
-	return table.concat(names, t("LIST_SEPARATOR"))
+local fn status_color(entry)
+	return STATUS_COLORS[entry.status] or STATUS_COLORS.offline
 end
 
 astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	if astral.settings.values.messages == false or not node.user_id then
 		return nil
 	end
-	local entries = presences:get(node.user_id) or {}
-	if #entries == 0 then
-		return nil
+	local pills = {}
+	for _, entry in ipairs(presences:get(node.user_id) or {}) do
+		pills[#pills + 1] = Pill(t(LABELS[entry.platform]), { icon = icon_path(entry.platform), tint = status_color(entry) })
 	end
-	return Pill("• " .. platform_names(entries)):shaped(astral.Shape.Text)
+	return #pills > 0 and pills or nil
 end)
 
-local fn member_icons(node)
-	if astral.settings.values.memberList == false then
-		return nil
-	end
-	local nodes = {}
-	for _, entry in ipairs(presences:get(node.key) or {}) do
-		nodes[#nodes + 1] = {
+local fn platform_icons(user_id)
+	local icons = {}
+	for _, entry in ipairs(presences:get(user_id) or {}) do
+		icons[#icons + 1] = {
 			type = astral.InsertNodeType.Image,
 			icon = icon_path(entry.platform),
-			color = STATUS_COLORS[entry.status] or STATUS_COLORS.offline,
+			label = t(LABELS[entry.platform]),
+			color = status_color(entry),
 			width = ICON_SIZE,
 			height = ICON_SIZE,
-			margin = { 4, 0, 0, 0 },
+			margin = { #icons > 0 and ICON_GAP or 0, 0, 0, 0 },
 		}
 	end
-	return #nodes > 0 and nodes or nil
+	return #icons > 0 and icons or nil
+end
+
+local fn icon_row(user_id, margin)
+	local icons = user_id and platform_icons(user_id)
+	return icons and {
+		type = astral.InsertNodeType.View,
+		row = true,
+		fixed = true,
+		align = astral.Align.Center,
+		margin = margin,
+		children = icons,
+	} or nil
 end
 
 local profile_user
@@ -214,26 +267,45 @@ astral.ui.relabel(astral.Target.ProfileName, fn(node)
 end)
 
 astral.ui.insert(PROFILE_NAME, fn()
-	if astral.settings.values.profiles == false or not profile_user then
+	if astral.settings.values.profiles == false then
 		return nil
 	end
-	local icons = member_icons({ key = profile_user })
-	if not icons then
-		return nil
-	end
-	icons[1].margin = { 0, 0, 0, 0 }
-	return {
-		type = astral.InsertNodeType.View,
-		row = true,
-		align = astral.Align.Center,
-		margin = { 0, PROFILE_GAP, 0, 0 },
-		children = icons,
-	}
+	return icon_row(profile_user, { 0, PROFILE_GAP, 0, 0 })
 end)
 
-astral.ui.insert(MEMBER_NAME, member_icons)
+for _, name in ipairs(MEMBER_NAMES) do
+	astral.ui.insert(name, fn(node)
+		if astral.settings.values.memberList == false then
+			return nil
+		end
+		return icon_row(node.key, { ICON_GAP, 0, 0, 0 })
+	end)
+end
 
-for _, key in ipairs({ "memberList", "profiles", "messages" }) do
+local fn dm_icons(channel_id)
+	if astral.settings.values.directMessages == false or not channel_id then
+		return nil
+	end
+	return icon_row(dm_user(channel_id), { ICON_GAP, 0, 0, 0 })
+end
+
+astral.ui.insert(DM_ROW_NAME, |node| -> dm_icons(node.key))
+
+-- The header names no channel, but the messages below it do.
+local open_channel
+
+astral.ui.insert(TIMELINE, fn(node)
+	local channel_id = node.key:match("%d+$")
+	if channel_id and channel_id != open_channel then
+		open_channel = channel_id
+		astral.time.after(0, || -> astral.ui.refresh({ channel = channel_id }))
+	end
+	return nil
+end)
+
+astral.ui.insert(DM_HEADER_NAME, || -> dm_icons(open_channel))
+
+for _, key in ipairs({ "memberList", "directMessages", "profiles", "messages" }) do
 	astral.settings.on_change(key, fn()
 		astral.ui.refresh()
 	end)
