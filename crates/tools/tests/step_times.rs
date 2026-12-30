@@ -12,7 +12,7 @@ fn ran(step: &str, hours_ago: i64, seconds: i64) -> Timed {
     }
 }
 
-fn history(step: &str, before: [i64; 5], today: [i64; 3]) -> Vec<Timed> {
+fn history(step: &str, before: [i64; 5], today: [i64; 5]) -> Vec<Timed> {
     let old = before
         .into_iter()
         .enumerate()
@@ -28,9 +28,13 @@ fn history(step: &str, before: [i64; 5], today: [i64; 3]) -> Vec<Timed> {
 #[test]
 fn a_step_that_jumped_is_found_and_slow_days_are_not() {
     let steps = [
-        history("Test", [4, 5, 4, 90, 5], [560, 580, 6]),
-        history("Build", [200, 210, 190, 220, 200], [300, 310, 290]),
-        history("Restore", [2, 2, 2, 2, 2], [20, 25, 22]),
+        history("Test", [4, 5, 4, 90, 5], [560, 580, 6, 570, 7]),
+        history(
+            "Build",
+            [200, 210, 190, 220, 200],
+            [300, 310, 290, 305, 295],
+        ),
+        history("Restore", [2, 2, 2, 2, 2], [20, 25, 22, 21, 23]),
     ]
     .concat();
 
@@ -62,7 +66,7 @@ fn only_passed_steps_count_and_runners_stay_apart() {
         })
     };
     let jobs = json!({ "jobs": [
-        { "name": "Rust", "labels": ["self-hosted"], "steps": [step("Test", "success"), step("Lint", "failure")] },
+        { "name": "Rust", "labels": ["self-hosted"], "steps": [step("Test", "success"), step("Lint", "failure"), step("Wait for the homelab", "success")] },
         { "name": "Rust", "labels": ["ubuntu-latest"], "steps": [step("Test", "success")] },
     ] });
     let steps = timed_steps("ci.yml", &jobs);
