@@ -74,6 +74,7 @@ mod following;
 mod fonts;
 mod format;
 mod frame_blame;
+mod freeze_trace;
 mod gate_locate;
 mod gateway_url;
 mod gateway_zstd;

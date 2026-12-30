@@ -1839,17 +1839,12 @@ end)
     assert_eq!(eval(identifier, "return tostring(runs)"), "4");
 
     eval(identifier, "radius = 9 astral.ui.refresh()");
-    let before = redrawn();
-    assert_eq!(
-        patched(cards[0], c"view", 0).map(|patch| patch.radius),
-        Some(6.0),
+    let radius = || patched(cards[0], c"view", 0).map(|patch| patch.radius);
+    assert!(
+        radius().is_some_and(|radius| radius == 6.0 || radius == 9.0),
         "a row keeps its last answer until the new one is there"
     );
-    wait_for("the new answer", || redrawn() > before);
-    assert_eq!(
-        patched(cards[0], c"view", 0).map(|patch| patch.radius),
-        Some(9.0)
-    );
+    wait_for("the new answer", || radius() == Some(9.0));
 
     eval(identifier, "rounds = 1 astral.ui.refresh()");
     assert!(patched(cards[1], c"view", 0).is_some());

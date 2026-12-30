@@ -3971,6 +3971,7 @@ fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
         run.simulator.say(&format!("line {number}"));
         run.tick();
     }
+    run.wait("the last line", |run| run.shows("line 59"));
 
     let newest = chat_list(&mut run);
     let total = newest["props"]["count"].as_u64().expect("a count");
