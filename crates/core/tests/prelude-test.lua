@@ -530,6 +530,72 @@ end)
 assert(not failed_ok and failure:find("broken"), "errors propagate")
 assert(switched_off[3] == "event 3", "a failing scope cancels what it started")
 
+local cleaned, steps = 0, {}
+local fn cleaning(outer, wait)
+	defer cleaned += 1 end
+	steps[#steps + 1] = "started"
+	wait(outer)
+	steps[#steps + 1] = "went on"
+end
+local fn run_timers()
+	local due = group_timers
+	group_timers = {}
+	for _, callback in ipairs(due) do
+		callback()
+	end
+end
+for name, wait in pairs({
+	sleep = || -> astral.sleep(5),
+	yield = fn()
+		while true do
+			astral.task.yield()
+		end
+	end,
+	pause = || -> coroutine.yield(),
+	timer = |outer| -> astral.await(|done| -> outer:after(5, done)),
+}) do
+	cleaned, steps, group_timers = 0, {}, {}
+	local waiting = astral.task.scope(cleaning, wait)
+	assert(cleaned == 0, name)
+	waiting:cancel()
+	assert(cleaned == 1, $"{name}: cancelling cleans up at once")
+	run_timers()
+	run_timers()
+	assert(cleaned == 1 and #steps == 1, $"{name}: nothing runs after the cancel")
+end
+
+cleaned, steps, group_timers = 0, {}, {}
+local started_late = false
+astral.task.scope(cleaning, fn(outer)
+	outer:cancel()
+	steps[#steps + 1] = "still here"
+	astral.await(fn() started_late = true end)
+end)
+assert(steps[2] == "still here" and #steps == 2 and cleaned == 1, "a task that cancels itself stops at its next wait")
+assert(not started_late, "a cancelled task starts nothing new")
+
+cleaned, steps, group_timers = 0, {}, {}
+local failing_scope = astral.task.scope(fn(outer)
+	outer:async(cleaning, outer, || -> astral.await(fn() end))
+	astral.sleep(5)
+	error("too late")
+end)
+assert(cleaned == 0)
+local late_ok, late_problem = pcall(run_timers)
+assert(not late_ok and late_problem:find("too late"), late_problem)
+assert(failing_scope.cancelled and cleaned == 1, "an error after a wait cancels the rest of the scope")
+
+cleaned, steps, group_timers = 0, {}, {}
+local lasting = astral.task.group()
+lasting:async(cleaning, lasting, || -> astral.await(fn() end))
+lasting:async(fn()
+	astral.sleep(5)
+	error("on its own")
+end)
+assert(not pcall(run_timers) and not lasting.cancelled and cleaned == 0, "a group outlives one failing task")
+lasting:cancel()
+assert(cleaned == 1)
+
 local shrunk_ok, shrunk_problem = pcall(property.check, "small numbers", { property.integer(0, 1000) }, |number| -> number < 10)
 assert(not shrunk_ok and shrunk_problem:find("for %(10%)"), shrunk_problem)
 local text_ok, text_problem = pcall(property.check, "no x", { property.text({ alphabet = "abx", min = 1, max = 30 }) }, |text| -> not text:find("x"))
