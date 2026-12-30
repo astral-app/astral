@@ -359,6 +359,8 @@ fn status() -> Value {
             "withChannel": stats.with_channel,
             "tagged": stats.tagged,
             "pages": pages,
+            "trackedNodes": stats.tracked_nodes,
+            "decoratedRows": stats.decorated_rows,
             "navigators": crate::wire::pages::astral_page_navigator_count(),
             "depth": crate::wire::pages::astral_page_depth(),
         }
