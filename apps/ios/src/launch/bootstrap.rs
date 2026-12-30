@@ -569,6 +569,7 @@ extern "C" fn bootstrap() {
     crate::launch::access_gate::arm();
     crate::assets::image_assets::astral_install_image_assets();
     crate::assets::font_packs::astral_install_font_packs();
+    crate::assets::name_fonts::install();
     crate::assets::web_scripts::astral_install_web_scripts();
 
     let Some(state_directory) = state_directory else {

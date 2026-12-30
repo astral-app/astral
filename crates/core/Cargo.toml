@@ -14,6 +14,7 @@ libc = "0.2"
 ring = "0.17"
 semver = "1"
 toml = "1.2"
+wuff = "0.2"
 
 [dependencies.str0m]
 version = "0.26"
