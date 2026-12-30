@@ -745,30 +745,88 @@ end
 
 local awaiting = setmetatable({}, { __mode = "k" })
 local tasks = setmetatable({}, { __mode = "k" })
+local owners = setmetatable({}, { __mode = "k" })
 
-local fn resume_task(task, ...)
-	local ok, failure = coroutine.resume(task, ...)
-	if not ok then
-		error(failure, 0)
+local fn close_task(task)
+	awaiting[task] = nil
+	local owner = owners[task]
+	if owner then
+		owner.tasks[task] = nil
 	end
-	if coroutine.status(task) == "suspended" and not awaiting[task] then
-		astral.time.after(0, fn()
-			resume_task(task)
-		end)
+	local closed, failure = coroutine.close(task)
+	if not closed then
+		astral.time.after(0, || -> error(failure, 0))
 	end
 end
 
-fn astral.async(func, ...)
+local resume_task
+
+local fn step_task(task, ...)
+	local ok, failure = coroutine.resume(task, ...)
+	local owner = owners[task]
+	if coroutine.status(task) != "suspended" then
+		if owner then
+			owner.tasks[task] = nil
+		end
+	elseif owner?.cancelled then
+		close_task(task)
+	elseif not awaiting[task] then
+		astral.time.after(0, || -> resume_task(task))
+	end
+	if not ok then
+		error(failure, 0)
+	end
+end
+
+fn resume_task(task, ...)
+	if coroutine.status(task) == "dead" then
+		return
+	end
+	local ok, failure = pcall(step_task, task, ...)
+	if not ok then
+		local owner = owners[task]
+		if owner?.is_scope then
+			owner.cancel()
+		end
+		error(failure, 0)
+	end
+end
+
+local fn start_task(owner, func, ...)
 	local task = coroutine.create(func)
 	native.mark_task(task)
 	tasks[task] = true
+	if owner then
+		owner.started += 1
+		owner.tasks[task] = owner.started
+		owners[task] = owner
+	end
 	local outer = native.enter_task()
-	local ok, failure = pcall(resume_task, task, ...)
+	local ok, failure = pcall(step_task, task, ...)
 	native.leave_task(outer)
 	if not ok then
 		error(failure, 0)
 	end
 	return task
+end
+
+fn astral.async(func, ...)
+	return start_task(nil, func, ...)
+end
+
+local fn close_owned(owner)
+	local open = {}
+	for task in pairs(owner.tasks) do
+		if coroutine.status(task) == "suspended" then
+			open[#open + 1] = task
+		end
+	end
+	table.sort(open, |left, right| -> owner.tasks[left] > owner.tasks[right])
+	for _, task in ipairs(open) do
+		if coroutine.status(task) == "suspended" then
+			close_task(task)
+		end
+	end
 end
 
 fn astral._close_tasks()
@@ -796,8 +854,9 @@ fn astral.task.yield()
 	coroutine.yield()
 end
 
-fn astral.task.group()
+local fn owning_group(is_scope)
 	local group = { cancelled = false }
+	local owner = { cancelled = false, is_scope = is_scope, tasks = {}, started = 0 }
 	local cancels = {}
 
 	local fn guarded(callback)
@@ -862,7 +921,7 @@ fn astral.task.group()
 	end
 
 	fn group:async(func, ...)
-		return astral.async(guarded(func), ...)
+		return start_task(owner, guarded(func), ...)
 	end
 
 	fn group:scope(func, ...)
@@ -871,26 +930,33 @@ fn astral.task.group()
 		return child
 	end
 
-	fn group:cancel()
-		if self.cancelled then
+	fn owner.cancel()
+		if owner.cancelled then
 			return
 		end
-		self.cancelled = true
+		owner.cancelled = true
+		group.cancelled = true
 		for index = #cancels, 1, -1 do
 			pcall(cancels[index])
 		end
 		cancels = {}
+		close_owned(owner)
+	end
+
+	fn group:cancel()
+		owner.cancel()
 	end
 
 	return group
 end
 
+fn astral.task.group()
+	return owning_group(false)
+end
+
 fn astral.task.scope(func, ...)
-	local group = astral.task.group()
-	local arguments = table.pack(...)
-	local ok, failure = pcall(astral.async, fn()
-		func(group, table.unpack(arguments, 1, arguments.n))
-	end)
+	local group = owning_group(true)
+	local ok, failure = pcall(group.async, group, func, group, ...)
 	if not ok then
 		group:cancel()
 		error(failure, 2)
@@ -902,6 +968,9 @@ fn astral.await(start, ...)
 	local task, main = coroutine.running()
 	if main then
 		error("astral.await: call it inside astral.async", 2)
+	end
+	if owners[task]?.cancelled then
+		coroutine.yield()
 	end
 	local finished, waiting, results = false, false, nil
 	local arguments = table.pack(...)
