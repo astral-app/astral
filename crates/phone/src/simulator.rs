@@ -37,6 +37,7 @@ use crate::controls::{self, Controls, first_text};
 use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
+use crate::judge::movement::{Movements, Watch};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::{Drawn, Library, Reword};
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
@@ -290,6 +291,7 @@ pub struct Simulator {
     pages: usize,
     frames: Vec<Frame>,
     unseen: bool,
+    resting: Option<Watch>,
     pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
     journal: Journal,
@@ -741,6 +743,7 @@ impl Simulator {
             pages: 0,
             frames: Vec::new(),
             unseen: false,
+            resting: None,
             effects: Vec::new(),
             waiting: Vec::new(),
             journal: Journal::default(),
@@ -1218,6 +1221,32 @@ impl Simulator {
 
         self.frames.push(frame);
         self.journal.drawn();
+    }
+
+    /// Starts to follow what moves on the screen by itself.
+    pub fn expect_rest(&mut self) {
+        self.resting = Some(Watch::new());
+        self.watch_movement();
+    }
+
+    /// What kept moving since `expect_rest`.
+    pub fn end_rest(&mut self) -> Option<Movements> {
+        self.resting.take().map(Watch::finish)
+    }
+
+    fn watch_movement(&mut self) {
+        let Some(watch) = &mut self.resting else {
+            return;
+        };
+
+        if let Some(tree) = self.phone.tree() {
+            watch.look(&tree, self.now_ms, |node| {
+                self.phone
+                    .drawn_by_discord(node)
+                    .and_then(|props| props.as_object().cloned())
+                    .unwrap_or_default()
+            });
+        }
     }
 
     pub fn open(&mut self, route: &str) -> bool {
@@ -4219,6 +4248,7 @@ impl Simulator {
 
         if drawn || pumped.changed || self.phone.take_changed() {
             self.keep_frame();
+            self.watch_movement();
         }
 
         let unsimulated = std::mem::take(&mut self.server.unsimulated);

@@ -11,7 +11,7 @@ fn ask(question: Value) -> Value {
 fn conditions(changed: Value) -> Value {
     let mut all = json!({
         "network": "online", "held": false, "chaos": null, "busy": false, "second": false,
-        "crowd": null, "roles": null, "theme": "dark", "locale": "en-US", "zone": "UTC",
+        "still": false,        "crowd": null, "roles": null, "theme": "dark", "locale": "en-US", "zone": "UTC",
         "platform": "ios", "shape": "portrait", "scene": "", "api": null,
     });
 

@@ -44,6 +44,7 @@ import { liftMedia } from './media-flight';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import { hasLinks, linkAt } from './text-links';
 import { screenDirection, type Direction } from './direction';
+import { lessMotion } from './less-motion';
 import { PhoneKeyboard } from './keyboard/phone-keyboard';
 import { keyboardOf } from '~/studio/engine/tools';
 
@@ -1265,7 +1266,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		finishMove();
 
 		const known = pages().find((page) => page.frame.page === frame.page);
-		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const still = lessMotion();
 
 		if (frame.depth === 0 && !known) {
 			setPages([{ ...current, frame, entered: null }]);
@@ -1388,7 +1389,11 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	return (
-		<div class='real-screen' ref={measure} dir={props.direction ?? screenDirection()}>
+		<div
+			class={['real-screen', { 'less-motion': lessMotion() }]}
+			ref={measure}
+			dir={props.direction ?? screenDirection()}
+		>
 			<Show
 				when={!phone.failure}
 				fallback={<p class='real-screen-failure'>{phone.failure}</p>}

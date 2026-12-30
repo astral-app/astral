@@ -11,6 +11,8 @@ use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::{Deed, Hunt, Report};
+use astral_phone::judge::guard::{self, Guarded};
+use astral_phone::judge::movement::Movements;
 use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
@@ -527,6 +529,32 @@ pub fn contrast() -> Result<Vec<ContrastFailure>, String> {
             .map(|tree| astral_core::app::ui_audit::screen_contrast(&tree))
             .unwrap_or_default()
     })
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum JudgeCommand {
+    ExpectRest,
+    EndRest,
+    RestingTimers { source: String },
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum JudgeReply {
+    Movements(Option<Movements>),
+    Guarded(Vec<Guarded>),
+    Done(()),
+}
+
+pub fn judge(command: JudgeCommand) -> Result<JudgeReply, String> {
+    match command {
+        JudgeCommand::ExpectRest => with_phone(Simulator::expect_rest).map(JudgeReply::Done),
+        JudgeCommand::EndRest => with_phone(Simulator::end_rest).map(JudgeReply::Movements),
+        JudgeCommand::RestingTimers { source } => {
+            Ok(JudgeReply::Guarded(guard::resting_timers(&source)))
+        }
+    }
 }
 
 fn with_requests<T>(work: impl FnOnce(&mut Requests) -> T) -> T {

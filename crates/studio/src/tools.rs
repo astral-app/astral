@@ -191,6 +191,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_contrast": Nothing => Vec<astral_core::app::ui_audit::ContrastFailure> = |_| phone::contrast();
     #[cfg(feature = "preview")]
+    "phone_judge": Json<phone::JudgeCommand> => phone::JudgeReply = |Json(command)| phone::judge(command);
+    #[cfg(feature = "preview")]
     "net_leave": Json<Leaving> => Next = |Json(leaving)| Ok(phone::net_leave(&leaving));
     #[cfg(feature = "preview")]
     "net_fail": Json<Failed> => Next = |Json(failed)| Ok(phone::net_fail(&failed));

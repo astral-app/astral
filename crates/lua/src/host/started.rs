@@ -48,7 +48,7 @@ impl Callback {
     }
 }
 
-fn running_line(lua: &mut Lua) -> Option<String> {
+pub(super) fn running_line(lua: &mut Lua) -> Option<String> {
     for level in 0..MAX_FRAMES {
         let frame = lua.frame(level)?;
 

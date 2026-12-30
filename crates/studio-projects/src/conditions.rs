@@ -18,6 +18,8 @@ pub struct Conditions {
     pub chaos: Option<f64>,
     pub busy: bool,
     pub second: bool,
+    /// Whether the phone asks for less motion.
+    pub still: bool,
     pub crowd: Option<Value>,
     pub roles: Option<Vec<String>>,
     pub theme: String,
@@ -38,6 +40,7 @@ pub enum Choice {
     Chaos { seed: Option<f64> },
     Busy { on: bool },
     Second { second: bool },
+    Still { still: bool },
     Crowd { crowd: Option<Value> },
     Roles { roles: Option<Vec<String>> },
     Theme { theme: String, choice: String },
@@ -99,6 +102,12 @@ impl Conditions {
         }
     }
 
+    fn tell_motion(&self) -> Act {
+        Act::Happen {
+            input: json!({ "kind": "motion", "reduced": self.still }),
+        }
+    }
+
     fn tell_crowd(&self) -> Act {
         Act::Tool {
             name: "phone_crowd",
@@ -145,6 +154,10 @@ pub fn choose(mut conditions: Conditions, choice: Choice) -> Chosen {
         Choice::Second { second } => {
             conditions.second = second;
             acts.push(conditions.tell_account());
+        }
+        Choice::Still { still } => {
+            conditions.still = still;
+            acts.push(conditions.tell_motion());
         }
         Choice::Crowd { crowd } => {
             conditions.crowd = crowd;
@@ -202,6 +215,7 @@ pub fn start(conditions: &Conditions) -> Starting {
             "locale": conditions.locale,
             "android": conditions.platform == ANDROID,
             "theme": conditions.theme,
+            "reduced_motion": conditions.still,
             "appearance": if conditions.theme == LIGHT { LIGHT } else { DARK },
         }),
         acts: told.into_iter().flatten().collect(),

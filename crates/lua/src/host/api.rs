@@ -5,7 +5,7 @@ use core::ffi::c_int;
 use std::collections::BTreeSet;
 use std::sync::{OnceLock, RwLock};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::api as lua;
 use crate::discord::cache as discord;
@@ -15,10 +15,12 @@ use crate::plugins::files::{self as plugin_files, Written};
 use crate::plugins::package::EVERY_SEND_API;
 use crate::plugins::storage::{self as plugin_storage, Storage};
 use crate::support::bridge::epoch_ms;
+use crate::wire::loops;
 use crate::wire::refresh_scope::Scope;
 
 const STORAGE_LIMIT: usize = 512 << 10;
 const MAXIMUM_JSON_TEXT: usize = 4 << 20;
+const REDUCED_MOTION: &str = "reduced_motion";
 
 static STORAGE_PATH: RwLock<String> = RwLock::new(String::new());
 static STORAGE: OnceLock<Storage> = OnceLock::new();
@@ -1384,7 +1386,10 @@ pub fn ui_text_width(lua: &mut Lua) -> Outcome {
 
 pub fn ui_screen(lua: &mut Lua) -> Outcome {
     match platform(crate::host::platform_call::Call::Screen) {
-        Platform::Value(screen @ Value::Object(_)) => lua.push_json(&screen, 0),
+        Platform::Value(Value::Object(mut screen)) => {
+            screen.insert(REDUCED_MOTION.to_owned(), json!(loops::reduced()));
+            lua.push_json(&Value::Object(screen), 0);
+        }
         _ => lua.push_nil(),
     }
 

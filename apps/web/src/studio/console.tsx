@@ -225,7 +225,11 @@ export function Console(props: ConsoleProps) {
 						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'tests'}>
-						<TestsPanel session={props.session} plugin={props.plugin} />
+						<TestsPanel
+							session={props.session}
+							plugin={props.plugin}
+							reveal={props.reveal}
+						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'wire'}>
 						<WireScreen />

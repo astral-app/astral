@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::Plugin;
+use super::{Plugin, started};
 use crate::handle::Lua;
 
 const MAX_ENTRIES: usize = 1000;
@@ -244,7 +244,7 @@ pub(crate) fn called(lua: &mut Lua) {
     note(
         &plugin,
         "call",
-        json!({ "path": path, "arguments": arguments }),
+        json!({ "path": path, "arguments": arguments, "line": started::running_line(lua) }),
     );
 }
 

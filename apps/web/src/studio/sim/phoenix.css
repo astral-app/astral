@@ -43,11 +43,9 @@
 	}
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.phoenix-sheet,
-	.phoenix-page-sheet {
-		animation: none;
-	}
+.less-motion .phoenix-sheet,
+.less-motion .phoenix-page-sheet {
+	animation: none;
 }
 
 .phoenix-list,
@@ -220,7 +218,7 @@
 	}
 }
 
-.phoenix-outline.contrast-failure {
+.phoenix-outline.found-outline {
 	background: oklch(0.65 0.2 25 / 0.14);
 	box-shadow: 0 0 0 1.5px oklch(0.68 0.2 25);
 }

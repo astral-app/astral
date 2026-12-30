@@ -5,6 +5,8 @@ import type * as PhoneDataPackage from './phone-data-package.gen';
 import type * as PhoneDevice from './phone-device.gen';
 import type * as PhoneHunt from './phone-hunt.gen';
 import type * as PhoneJournal from './phone-journal.gen';
+import type * as PhoneJudgeGuard from './phone-judge-guard.gen';
+import type * as PhoneJudgeMovement from './phone-judge-movement.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
 import type * as WorldCrowd from './world-crowd.gen';
@@ -32,6 +34,10 @@ export type HuntReply = Array<string> | PhoneHunt.Report | PhoneScenario.Written
 export type InstalledApps = { apps: Array<PhoneDevice.App> };
 
 export type JournalReply = Array<PhoneJournal.Listed> | PhoneJournal.Look | null | PhoneScenario.Written;
+
+export type JudgeCommand = { command: 'expect_rest' } | { command: 'end_rest' } | { command: 'resting_timers'; source: string };
+
+export type JudgeReply = PhoneJudgeMovement.Movements | null | Array<PhoneJudgeGuard.Guarded> | null;
 
 export type LineJob = { request: number; text?: string | null };
 

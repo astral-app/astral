@@ -2073,6 +2073,7 @@ function astral.ui.app_background() end
 ---@field fold? astral.Fold the hinge of a foldable, nil on other devices; iOS 27.1+, API 0.1.46
 ---@field appearance? "dark" | "light" the system appearance, API 0.1.53
 ---@field font_scale? number the system text size as a multiple of the default, API 0.1.53
+---@field reduced_motion? boolean true while the phone asks for less motion, so let nothing slide, spin or pulse; `screen.change` fires when it changes, API 0.35.0
 ---The window's size, its safe-area insets and the regions the system draws over it, such as a camera cutout or a foldable's status area, in points. API 0.1.43.
 ---@return astral.Screen?
 function astral.ui.screen() end

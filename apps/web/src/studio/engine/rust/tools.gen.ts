@@ -120,6 +120,7 @@ export type Tools = {
 	phone_hunt: { input: StudioPhone.HuntCommand; reply: StudioPhone.HuntReply };
 	phone_silence: { input: StudioPhone.SilenceCommand; reply: StudioPhone.SilenceReply };
 	phone_contrast: { input: null; reply: Array<CoreAppUiAudit.ContrastFailure> };
+	phone_judge: { input: StudioPhone.JudgeCommand; reply: StudioPhone.JudgeReply };
 	net_leave: { input: PhoneRequests.Leaving; reply: PhoneRequests.Next };
 	net_fail: { input: PhoneRequests.Failed; reply: PhoneRequests.Next };
 	net_arrive: { input: PhoneRequests.Arrived; reply: PhoneRequests.Next };
