@@ -139,7 +139,7 @@ local fn load_collection(shown, hidden)
 	for _, number in ipairs(shown) do
 		badges[#badges + 1] = { badge_id = number, owned = true, hidden = false }
 	end
-	for _, number in ipairs(stowed) do
+	for _, number in ipairs(hidden) do
 		badges[#badges + 1] = { badge_id = number, owned = true, hidden = true }
 	end
 	local list = collection.response(COLLECTION, { status = 200, body = { badges = badges } }).body.badges
