@@ -64,6 +64,7 @@ mod discord_identity;
 mod discord_settings_override;
 mod disk_full;
 mod dns_fallback;
+mod earlier_versions;
 mod env_report;
 mod environment;
 mod event_sender;
