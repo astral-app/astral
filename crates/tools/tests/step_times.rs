@@ -34,6 +34,11 @@ fn a_step_that_jumped_is_found_and_slow_days_are_not() {
             [200, 210, 190, 220, 200],
             [300, 310, 290, 305, 295],
         ),
+        history(
+            "Affected tests",
+            [5, 6, 5, 7, 400],
+            [300, 310, 290, 305, 295],
+        ),
         history("Restore", [2, 2, 2, 2, 2], [20, 25, 22, 21, 23]),
     ]
     .concat();

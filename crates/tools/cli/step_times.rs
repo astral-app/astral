@@ -89,6 +89,7 @@ fn median(times: &mut [i64]) -> i64 {
 }
 
 /// The steps whose median over the day before `now` is far above the week before that, slowest first.
+/// A step whose time depends on the change, such as the tests it affects, had slow runs before too.
 pub fn slower(steps: &[Timed], now: i64) -> Vec<Slower> {
     let mut times: BTreeMap<&str, (Vec<i64>, Vec<i64>)> = BTreeMap::new();
 
@@ -105,13 +106,17 @@ pub fn slower(steps: &[Timed], now: i64) -> Vec<Slower> {
     let mut found: Vec<Slower> = times
         .into_iter()
         .filter(|(_, (before, today))| before.len() >= FEWEST_BEFORE && today.len() >= FEWEST_NOW)
-        .map(|(step, (mut before, mut today))| Slower {
-            step: step.to_owned(),
-            before: median(&mut before),
-            now: median(&mut today),
-        })
-        .filter(|step| {
-            step.now >= step.before * TIMES_SLOWER && step.now >= step.before + SECONDS_SLOWER
+        .filter_map(|(step, (mut before, mut today))| {
+            let step = Slower {
+                step: step.to_owned(),
+                before: median(&mut before),
+                now: median(&mut today),
+            };
+            let was_often_this_slow = step.now <= before[before.len() * 9 / 10];
+            let jumped =
+                step.now >= step.before * TIMES_SLOWER && step.now >= step.before + SECONDS_SLOWER;
+
+            (jumped && !was_often_this_slow).then_some(step)
         })
         .collect();
     found.sort_by_key(|step| step.before - step.now);
