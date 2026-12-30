@@ -329,6 +329,7 @@ dependencies = [
  "astral-diagnostics",
  "astral-discord",
  "astral-graphics",
+ "astral-lint",
  "astral-lua",
  "astral-markdown",
  "astral-pluto",
@@ -618,8 +619,10 @@ version = "0.1.0"
 dependencies = [
  "astral-core",
  "astral-guest",
+ "astral-layout",
  "astral-lint",
  "astral-mirror",
+ "astral-text",
  "astral-world",
  "serde",
  "serde_json",

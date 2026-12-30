@@ -763,6 +763,8 @@ From API 0.31.0 an addon can tell why something failed without reading the Engli
 
 `astral.ui.refresh({ element = "composer" })` asks only what is attached to elements whose identifier starts with that text, or with one of a list of texts (API 0.32.0). In the studio, the History tab names what each full refresh really changed and offers the smallest call that would have covered it.
 
+`astral.colors.distinct(ids, { preferred?, saturation?, lightness?, size?, group? })` gives everybody seen together a colour that people can tell from the others', by a published model of how different two colours look on small marks. An id keeps the colour it once got, and one with a preferred colour gets the closest free one (API 0.35.0).
+
 `astral.names.make("open", 3)` names a button for what it stands for, and `astral.names.read(action, "open")` in the press handler gives the 3 back. Texts and whole numbers keep their type, and a text may hold any character.
 
 From API 0.20.0 `coroutine.yield`, and so everything that waits inside `astral.async`, also works inside `pcall`, `xpcall`, metamethods, the iterator of a `for` and `__close` handlers. It does not inside a function that a library calls back, such as the order of `table.sort` or the replacement of `string.gsub`.

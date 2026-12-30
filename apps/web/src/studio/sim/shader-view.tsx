@@ -4,7 +4,7 @@ import type { PhoenixNode } from '~/studio/engine/preview';
 
 import { requestFrame } from './phone-window';
 import { shaderInputs } from './shader-node';
-import { setShaderProblem } from './shader-problem';
+import { setShaderProblem, shaderMoment } from './shader-problem';
 
 export type ShaderViewProps = {
 	node: PhoenixNode;
@@ -123,6 +123,12 @@ export function ShaderView(props: ShaderViewProps) {
 	const source = () => String(props.node.props.shaderSource ?? '');
 	const inputs = () => shaderInputs(props.node).join(',');
 	let seconds = 0;
+
+	createEffect(shaderMoment, (moment) => {
+		if (moment) {
+			seconds = moment.seconds * (shaderInputs(props.node)[SPEED] || 1);
+		}
+	});
 
 	createEffect(
 		() => [canvas(), source(), inputs(), props.resting === true] as const,

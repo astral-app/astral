@@ -7,6 +7,7 @@ import type * as PhoneHunt from './phone-hunt.gen';
 import type * as PhoneJournal from './phone-journal.gen';
 import type * as PhoneJudgeCatchUp from './phone-judge-catch-up.gen';
 import type * as PhoneJudgeGuard from './phone-judge-guard.gen';
+import type * as PhoneJudgeLookAlikes from './phone-judge-look-alikes.gen';
 import type * as PhoneJudgeMovement from './phone-judge-movement.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
@@ -36,9 +37,9 @@ export type InstalledApps = { apps: Array<PhoneDevice.App> };
 
 export type JournalReply = Array<PhoneJournal.Listed> | PhoneJournal.Look | null | PhoneScenario.Written;
 
-export type JudgeCommand = { command: 'expect_rest' } | { command: 'end_rest' } | { command: 'resting_timers'; source: string } | { command: 'fall_behind' } | { command: 'catch_up' } | { command: 'made_at'; addon: string; offset: number };
+export type JudgeCommand = { command: 'expect_rest' } | { command: 'end_rest' } | { command: 'resting_timers'; source: string } | { command: 'fall_behind' } | { command: 'catch_up' } | { command: 'look_alikes' } | { command: 'made_at'; addon: string; offset: number };
 
-export type JudgeReply = PhoneJudgeMovement.Movements | null | Array<PhoneJudgeGuard.Guarded> | PhoneJudgeCatchUp.CatchUp | null | Array<number> | null;
+export type JudgeReply = PhoneJudgeMovement.Movements | null | Array<PhoneJudgeGuard.Guarded> | PhoneJudgeCatchUp.CatchUp | null | Array<PhoneJudgeLookAlikes.LookAlike> | Array<number> | null;
 
 export type LineJob = { request: number; text?: string | null };
 

@@ -8,8 +8,8 @@ use astral_core::lua::sandbox::Sandbox;
 use astral_lint::lint::{ApiEntries, Problem, Severity};
 
 use astral_lsp::workspace::{Files, module_file, plugin_root};
-use astral_lsp::{Server, toast_checks};
 pub use astral_lsp::{ApiEntry, api_entries, completions, path_before, sdk_source};
+use astral_lsp::{Server, toast_checks};
 
 const CHUNK: &[u8] = b"main.lua";
 const SANDBOX_MEMORY: usize = 64 << 20;

@@ -532,6 +532,33 @@ struct LayersRequest {
     offsets: Vec<[f32; 2]>,
 }
 
+/// Frames of a shader drawn small, each `width` by `height` points of red, green and blue.
+#[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct ClipRequest {
+    frames: String,
+    width: usize,
+    height: usize,
+    begins_s: f64,
+}
+
+#[cfg(feature = "preview")]
+fn shader_flashes(
+    request: &ClipRequest,
+) -> Result<Vec<astral_core::render::flashing::Flashing>, String> {
+    use astral_core::render::flashing::{HIGH, WIDE, find};
+
+    let frames = astral_core::support::base64::decode_base64(&request.frames)
+        .ok_or("the frames are not base64")?;
+
+    Ok(find(
+        &frames,
+        [request.width, request.height],
+        [WIDE, HIGH],
+        request.begins_s,
+    ))
+}
+
 #[cfg(feature = "preview")]
 fn phoenix_draw(request: &DrawRequest) -> astral_layout::draw::Drawing {
     let draw = if request.inspected {

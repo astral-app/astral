@@ -2,13 +2,12 @@ import type { Guarded } from '~/studio/engine/rust/phone-judge-guard.gen';
 import type { Movement, Movements, Way } from '~/studio/engine/rust/phone-judge-movement.gen';
 import type { Session } from '~/studio/session';
 
-import { lineOfByte } from './source-place';
+import { lineOfByte, lineOfCall } from './source-place';
 import type { Check, Judged, Remedy, Verdict } from './verdict';
 
 const WATCHED_MS = 6500;
 const MOST_REMEDIES = 3;
 const SECOND_MS = 1000;
-const LINE = /:(\d+)$/;
 
 const MOVES: Record<Way, string> = {
 	slides: 'slides',
@@ -30,9 +29,7 @@ function lineOf(movement: Movement, source: string): number | undefined {
 		return lineOfByte(source, movement.offset);
 	}
 
-	const [, line] = LINE.exec(movement.call) ?? [];
-
-	return line === undefined ? undefined : Number(line);
+	return lineOfCall(movement.call);
 }
 
 /**

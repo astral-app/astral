@@ -775,3 +775,33 @@
 		order: 1;
 	}
 }
+
+.flash-panel p {
+	margin: 0;
+	color: var(--fg-muted);
+}
+
+.flash-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.flash-timeline {
+	position: relative;
+	height: 12px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--fg) 12%, transparent);
+	overflow: hidden;
+}
+
+.flash-timeline button {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	min-width: 4px;
+	padding: 0;
+	border: 0;
+	background: #f23f43;
+	cursor: pointer;
+}

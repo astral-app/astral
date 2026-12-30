@@ -36,6 +36,7 @@ pub mod plugin_tests;
 pub mod previous_versions;
 pub mod release_dates;
 pub mod sdk_wit;
+pub mod shader_flashes;
 pub mod site_addons;
 pub mod site_release;
 pub mod site_studio;

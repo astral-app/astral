@@ -129,6 +129,7 @@ impl Movement {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Maker {
     pub(super) addon: String,
     pub(super) call: String,

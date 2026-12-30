@@ -1610,3 +1610,19 @@ button.console-row {
 	padding-left: 18px;
 	font-size: 12px;
 }
+
+.judge-samples {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	padding: 8px 12px;
+	border-radius: 8px;
+	background: #1a1a1e;
+	font-size: 28px;
+	font-weight: 600;
+}
+
+.judge-samples span {
+	padding: 0 6px;
+	border-radius: 6px;
+}

@@ -1,12 +1,11 @@
 import type { CatchUp, Taller } from '~/studio/engine/rust/phone-judge-catch-up.gen';
 import type { Session } from '~/studio/session';
 
-import { lineOfByte } from './source-place';
+import { lineOfByte, lineOfCall } from './source-place';
 import { onSparePhone, pause } from './spare-phone';
 import type { Check, Judged, Verdict } from './verdict';
 
 const DELIVERED_MS = 1500;
-const LINE = /:(\d+)$/;
 
 function swipes(count: number): string {
 	return `${count} ${count === 1 ? 'swipe' : 'swipes'}`;
@@ -33,7 +32,6 @@ export function catchUpVerdicts(caught: CatchUp, source: string, plugin: string)
 	return caught.taller
 		.filter((taller) => taller.addon === plugin)
 		.map((taller) => {
-			const [, line] = LINE.exec(taller.call) ?? [];
 			const which =
 				taller.messages === caught.messages
 					? 'each message'
@@ -46,9 +44,7 @@ export function catchUpVerdicts(caught: CatchUp, source: string, plugin: string)
 				soft: caught.swipes - caught.swipes_before <= 1,
 				line:
 					taller.offset === null
-						? line === undefined
-							? undefined
-							: Number(line)
+						? lineOfCall(taller.call)
 						: lineOfByte(source, taller.offset),
 			};
 		});

@@ -38,6 +38,7 @@ use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::judge::catch_up::{self, CatchUp};
+use crate::judge::look_alikes::{self, LookAlike};
 use crate::judge::movement::{Movements, Watch};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::{Drawn, Library, Reword};
@@ -1250,6 +1251,14 @@ impl Simulator {
         self.stale = true;
 
         Ok(())
+    }
+
+    /// The things on the open screen that an addon gives colours nobody can tell apart.
+    pub fn look_alikes(&self) -> Vec<LookAlike> {
+        self.phone
+            .tree()
+            .map(|screen| look_alikes::find(&screen, &|node| self.phone.drawn_by_discord(node)))
+            .unwrap_or_default()
     }
 
     /// How many swipes the open chat takes with the addons and without them.

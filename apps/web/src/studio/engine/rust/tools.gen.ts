@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '~/json';
 
 import type * as CoreAppUiAudit from './core-app-ui-audit.gen';
+import type * as GraphicsFlashing from './graphics-flashing.gen';
 import type * as Layout from './layout.gen';
 import type * as LayoutDraw from './layout-draw.gen';
 import type * as LayoutLayers from './layout-layers.gen';
@@ -98,6 +99,8 @@ export type Tools = {
 	phoenix_preview: { input: Studio.PreviewRequest; reply: JsonValue };
 	ui_audit: { input: Studio.UiAuditRequest; reply: Array<LintLint.Problem> };
 	touch_targets: { input: Studio.TouchTargetsRequest; reply: Array<LayoutTargets.SmallTarget> };
+	shader_whole: { input: string; reply: string };
+	shader_flashes: { input: Studio.ClipRequest; reply: Array<GraphicsFlashing.Flashing> };
 	phoenix_sheet: { input: JsonValue; reply: JsonValue };
 	phoenix_layout: { input: Layout.Request; reply: Record<string, Layout.Frame> };
 	phoenix_shown: { input: JsonValue; reply: JsonValue };

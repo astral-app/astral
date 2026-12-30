@@ -22,8 +22,8 @@ use astral_phone::requests::{Arrived, Failed, Leaving, Next};
 
 #[cfg(feature = "preview")]
 use crate::{
-    DiffRequest, DrawRequest, LayersRequest, LoadedLottie, LottieFrame, LottieLoad, PreviewRequest,
-    ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest, phone,
+    ClipRequest, DiffRequest, DrawRequest, LayersRequest, LoadedLottie, LottieFrame, LottieLoad,
+    PreviewRequest, ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest, phone,
 };
 
 pub struct Json<T>(pub T);
@@ -146,6 +146,10 @@ tools! {
     "ui_audit": Json<UiAuditRequest> => Vec<Problem> = |Json(request)| crate::ui_audit(&request);
     #[cfg(feature = "preview")]
     "touch_targets": Json<TouchTargetsRequest> => Vec<astral_layout::targets::SmallTarget> = |Json(request)| Ok(crate::touch_targets(&request));
+    #[cfg(feature = "preview")]
+    "shader_whole": String => String = |paint| astral_core::render::shader::framed(&paint);
+    #[cfg(feature = "preview")]
+    "shader_flashes": Json<ClipRequest> => Vec<astral_core::render::flashing::Flashing> = |Json(request)| crate::shader_flashes(&request);
     #[cfg(feature = "preview")]
     "phoenix_sheet": Json<Value> => Value = |Json(spec)| Ok(astral_core::app::phoenix_preview::sheet_json(&spec));
     #[cfg(feature = "preview")]

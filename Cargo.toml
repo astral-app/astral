@@ -24,6 +24,7 @@ members = [
 	"crates/pluto",
 	"crates/pluto-vm",
 	"crates/search-rank",
+	"crates/shader-painter",
 	"crates/sounds",
 	"crates/sync-format",
 	"crates/text",
@@ -57,6 +58,9 @@ opt-level = 2
 debug = false
 
 [profile.dev.package.astral-pluto-vm]
+opt-level = 2
+
+[profile.dev.package.astral-shader-painter]
 opt-level = 2
 
 [profile.dev.package.astral-pluto]

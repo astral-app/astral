@@ -27,6 +27,19 @@ function Finding(props: JudgePanelProps & { check: Check; verdict: Verdict }) {
 					{(detail) => <p class='console-muted'>{detail()}</p>}
 				</Show>
 			</Show>
+			<Show when={props.verdict.samples}>
+				{(samples) => (
+					<div class='judge-samples'>
+						<For each={samples()}>
+							{({ text, color, background }) => (
+								<span style={{ color, 'background-color': background }}>
+									{text}
+								</span>
+							)}
+						</For>
+					</div>
+				)}
+			</Show>
 			<div class='console-row'>
 				<Show when={props.verdict.line}>
 					{(line) => (

@@ -1,0 +1,15 @@
+[package]
+name = "astral-shader-painter"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+
+[dependencies.astral-graphics]
+path = "../graphics"
+
+[dependencies.naga]
+version = "31"
+default-features = false
+features = ["wgsl-in"]

@@ -3084,6 +3084,21 @@ function astral.permissions.any(granted, ...) end
 ---@return boolean
 function astral.permissions.all(granted, ...) end
 
+---@class astral.DistinctColorOptions
+---@field preferred? table<string, integer> the colour each id would like, as 0xAARRGGBB; the closest free one is given
+---@field saturation? number 0 to 100 for ids without a preferred colour, 100 by default
+---@field lightness? number 0 to 100 for ids without a preferred colour, 70 by default
+---@field size? number how large the marks or letters are in points, 16 by default; small ones need colours further apart
+---@field group? string colours are kept per group, so another group starts afresh
+
+---Colours for things seen together. API 0.35.0.
+astral.colors = {}
+---Gives everybody in `ids` a colour that people can tell from the others'. An id keeps the colour it once got, until the addon stops. About a dozen colours are clearly different, so more ids than that get the most different ones left. API 0.35.0.
+---@param ids string[] who is seen together, at most 200
+---@param options? astral.DistinctColorOptions
+---@return table<string, integer> colors by id, as 0xAARRGGBB
+function astral.colors.distinct(ids, options) end
+
 ---Names for buttons, rows and elements that carry what they stand for. `astral.names.make("open", 3)` names a button, and `astral.names.read(action, "open")` in the press handler gives 3 back. API 0.31.0.
 astral.names = {}
 ---A name of this kind that holds the parts. A part is a text or a whole number, and any text is safe, colons included. API 0.31.0.

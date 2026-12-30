@@ -15,7 +15,7 @@ const PLURAL: &str = "other";
 const SECOND_MS: u64 = 1000;
 const LET_ASTRAL: &str = "Let astral pick the time from the text";
 
-const LANGUAGES: [(&str, &str); 31] = [
+const LANGUAGES: [(&str, &str); 32] = [
     ("bg", "Bulgarian"),
     ("cs", "Czech"),
     ("da", "Danish"),
@@ -47,6 +47,7 @@ const LANGUAGES: [(&str, &str); 31] = [
     ("uk", "Ukrainian"),
     ("vi", "Vietnamese"),
     ("zh-CN", "Simplified Chinese"),
+    ("zh-TW", "Traditional Chinese"),
 ];
 
 static DURATION: LazyLock<Regex> = LazyLock::new(|| {
@@ -250,10 +251,7 @@ mod tests {
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].line, 2);
-        assert_eq!(
-            found[0].message,
-            "Closes after 5 s; needs 10 s in Japanese"
-        );
+        assert_eq!(found[0].message, "Closes after 5 s; needs 10 s in Japanese");
     }
 
     #[test]

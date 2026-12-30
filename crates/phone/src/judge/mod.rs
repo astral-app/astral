@@ -3,6 +3,7 @@
 pub mod catch_up;
 pub mod guard;
 mod heights;
+pub mod look_alikes;
 pub mod movement;
 
 use astral_core::wire::provenance;

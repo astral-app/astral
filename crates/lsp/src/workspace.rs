@@ -101,9 +101,14 @@ pub fn module_name(root: &Path, file: &Path) -> Option<String> {
 
 /// The language a translation is in, by the name of its file.
 pub fn locale_of(file: &Path) -> Option<String> {
-    let is_toml = file.extension().is_some_and(|extension| extension == "toml");
+    let is_toml = file
+        .extension()
+        .is_some_and(|extension| extension == "toml");
 
-    is_toml.then(|| file.file_stem().map(|stem| stem.to_string_lossy().into_owned()))?
+    is_toml.then(|| {
+        file.file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+    })?
 }
 
 pub fn locale_files(root: &Path) -> Vec<PathBuf> {
