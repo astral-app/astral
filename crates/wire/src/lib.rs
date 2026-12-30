@@ -46,6 +46,7 @@ mod owned_nodes;
 pub mod pages;
 pub mod patch;
 pub mod playback;
+mod prefixes;
 pub mod preview;
 pub mod profile_tabs;
 pub mod properties;

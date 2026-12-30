@@ -5,6 +5,17 @@ edition = "2024"
 publish = false
 autotests = false
 
+[package.metadata.repository]
+compiles = [
+	"packages/sdk/introduced.toml",
+	"packages/sdk/library/astral.lua",
+	"packages/sdk/library/pluto.lua",
+	"packages/sdk/permissions.toml",
+]
+
+[package.metadata.repository.tests]
+coverage = ["packages/addons"]
+
 [dependencies]
 regex = "1"
 serde_json = "1"

@@ -1,0 +1,61 @@
+name: Look for changes to the apps
+description: Tells whether something the phone apps are built from changed since a commit. CI decides with it whether to build them, and the beta whether there is anything to release. The file `inputs` lists what the apps are made of besides their crates, one pattern per line; `release-inputs` lists what a release adds.
+
+inputs:
+  base:
+    description: The commit or tag to compare with; everything counts as changed when it is empty or missing
+    required: true
+  closure:
+    description: The program from cli-key that lists the crates the given crates are made of
+    required: true
+  release:
+    description: Whether to answer for a whole release, which also ships the command line tools and a pinned Discord, and where a line with only astral's version number is no change
+    default: "false"
+
+outputs:
+  changed:
+    description: Whether something changed
+    value: ${{ steps.compare.outputs.changed }}
+
+runs:
+  using: composite
+  steps:
+    - id: compare
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        BASE: ${{ inputs.base }}
+        CLOSURE: ${{ inputs.closure }}
+        RELEASE: ${{ inputs.release }}
+      run: |-
+        set -euo pipefail
+        if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        starts=(apps/ios apps/android/native)
+        patterns=$(paste -sd '|' "$ACTION_PATH/inputs")
+        if [ "$RELEASE" = true ]; then
+          starts+=(crates/tools)
+          patterns="$patterns|$(paste -sd '|' "$ACTION_PATH/release-inputs")|($(sed 's/\./\\./g' "$ACTION_PATH/../cli-key/inputs" | paste -sd '|' -))(/|$)"
+        fi
+        crates=$("$CLOSURE" "${starts[@]}" | paste -sd '|' -)
+        changed=$(git diff --name-only "$BASE" HEAD | grep -vE '^crates/[^/]+/(tests|benches|fuzz|proofs)/' | grep -E "^(($crates)/|$patterns)" || true)
+        found=""
+        while IFS= read -r file; do
+          if [ "$RELEASE" = true ] && [[ "$file" == Cargo.lock || "$file" == */Cargo.toml || "$file" == apps/ios/control ]]; then
+            lines=$(git diff --unified=0 "$BASE" HEAD -- "$file" | sed '1,/^+++ /d' | grep -E '^[+-]' | grep -vE '^[+-](version = "[0-9.]+"|Version: [0-9.]+)$' || true)
+            if [ -z "$lines" ]; then
+              continue
+            fi
+          fi
+          found="$file"
+          break
+        done <<< "$changed"
+        if [ -n "$found" ]; then
+          echo "The apps change with $found" >> "$GITHUB_STEP_SUMMARY"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "Nothing the apps are made of changed since $BASE" >> "$GITHUB_STEP_SUMMARY"
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+        fi

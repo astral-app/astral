@@ -2,13 +2,15 @@
 
 ## Merge queue
 
-`ci.yml` also runs on `merge_group`. With the repository variable `MERGE_QUEUE` set to `true`, pull requests run the fast checks (lint, the Rust tests the change affects, the CLI) and skip the native builds; the queue builds the Android library and module and the iOS tweak once per batch before it merges. Turn the queue on in the `main` ruleset with the same required checks, then set the variable. Without it, pull requests keep building everything.
+`ci.yml` also runs on `merge_group`. With the repository variable `MERGE_QUEUE` set to `true`, pull requests run the fast checks (lint, the Rust tests the change affects, the CLI) and skip the native builds; the queue builds the Android library and module and the iOS tweak once per batch before it merges. `ci.yml` has no job that sums up the others, because every reader looks at the whole run and such a job only waited for a computer. A required check needs one again, so add it before you turn the queue on in the `main` ruleset, then set the variable. Without it, pull requests keep building everything.
 
 On `main`, a run compares with the newest commit whose CI passed, not with the push before it. A newer push cancels a waiting run, so the commit before may never have been tested.
 
 ## Betas
 
 A push to `main` starts its beta right away, next to CI, unless the last beta is under an hour old. `release.yml` tags that exact commit and opens a draft release, the iOS, Android and tools jobs add their own files to the draft, and `tested` waits for the commit's CI. Only then does `publish` attest the files and make the draft public. When CI or a build fails, `discard` deletes the draft and its tag. The hourly schedule releases the newest commit on `main` whose CI passed.
+
+A beta needs a user-facing change and a changed file that the phone apps or the command line tools are made of, or a newly pinned Discord (`.github/actions/app-changes`). Addons, the website and the servers go live through their own workflows, so a change to them alone cuts none; its notes wait for the next beta.
 
 A merge that changes an addon leaves it unsigned for a few minutes. The Rust tests sign their own copies with a test key, so such a commit still passes, but `beta.yml` runs `astral sign --check` first and never ships it. The Catalog workflow signs the addons, checks every signature, pushes the commit, and starts CI and the beta for it.
 
@@ -28,13 +30,13 @@ The CI image is pushed with zstd layers, which the runners' Docker unpacks sever
 
 CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, like a push to main, and is trusted to write mbx's shared object cache, so the first pull requests of the day start from objects built against the current dependencies and toolchain, and main's cache entries never age out of the Actions cache's seven-day eviction. A warm `target` baked into the container image would go stale on every `Cargo.lock` change and add gigabytes to every pull of the image; the object cache keeps the same work without either cost.
 
-The Rust test build normally runs on the homelab, which saves nothing to GitHub's cache. When main has no `mbx-tests-<digest>-rust-build` entry for the current dependencies, the nightly run builds the tests on a GitHub runner once and saves it, so a pull request that misses the homelab starts from that entry.
+The Rust test build normally runs on the homelab, which saves nothing to GitHub's cache. A hosted build that stops because the homelab took over deletes its `target` folder first, so mbx never stores a half-finished build: an entry can't be replaced, and pull requests would start from it until the next dependency change. When main has no `mbx-tests-<digest>-rust-build` entry for the current dependencies and the homelab builds the tests of a push, that run starts `caches.yml`, which builds the tests on a GitHub runner once and saves them, so a pull request that misses the homelab starts from that entry.
 
 `caches.yml` runs twice a day. It deletes the caches of closed pull requests and all but the newest three CLI copies on main, because GitHub evicts everything beyond 10 GB, and it fails when main lacks a cache that pull requests start from.
 
 ## Shared build cache
 
-Every mbx step in `ci.yml`, the release builds and the editor extension key their GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores its own newest entry for the same toolchain, then the CLI's, so after a dependency change it compiles only what the change touches, and a toolchain bump never restores objects built by the old compiler. Two runs can save the same new entry at once; the later one fails to save, and `continue-on-error` keeps that from failing the job. The Rust lint and test builds share a `mbx-tests` key of their own.
+Every mbx step in `ci.yml`, the release builds and the editor extension key their GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml`, the external packages in `Cargo.lock` and the mbx version in `.github/ci-image/Dockerfile`, then the job. Every workflow asks for that mbx version; a test compares them. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores its own newest entry for the same toolchain, then the CLI's, so after a dependency change it compiles only what the change touches, and a toolchain bump never restores objects built by the old compiler. Two runs can save the same new entry at once; the later one fails to save, and `continue-on-error` keeps that from failing the job. The Rust lint and test builds share a `mbx-tests` key of their own.
 
 `MBX_REMOTE_URL` turns on the remote `astral/shared` namespace. It stays unset: reading objects one by one from R2 took 2272 s where the same build took 164 s without it.
 
@@ -78,7 +80,7 @@ The account server (`apps/service`), the crash server (`apps/crash-intake`), `cr
 
 ## Phone apps
 
-CI builds the iOS tweak and the Android module only when a file they are made of changed: their crates (read from the manifests with `cli-key/closure.rs`), the assets and SDK files those crates embed, the packaging code, the build settings, the CI images, or the jobs themselves. The nightly run on `main` always builds both. `ci_builds_the_phone_apps_for_every_file_compiled_into_them` fails when an embedded file is missing from the list in `ci.yml`.
+CI builds the iOS tweak and the Android module only when a file they are made of changed: their crates (read from the manifests with `cli-key/closure.rs`), the assets and SDK files those crates embed, the packaging code, the build settings, the CI images, or the jobs themselves. The nightly run on `main` always builds both. The list is `.github/actions/app-changes/inputs`, and betas read the same one. `ci_builds_the_phone_apps_for_every_file_compiled_into_them` fails when an embedded file is missing from it.
 
 A beta's phone builds keep no build cache. Three warm builds took as long as cold ones, since the whole-program optimisation at the end runs every time, and storing 1.9 GB pushed out the caches other jobs use.
 

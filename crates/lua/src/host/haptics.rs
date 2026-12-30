@@ -91,6 +91,45 @@ pub fn core_haptics_pattern(events: &[HapticEvent]) -> Value {
     json!({ "Pattern": entries })
 }
 
+/// How long these events are felt, from the start of the pattern.
+pub fn length_ms(events: &[HapticEvent]) -> f64 {
+    events
+        .iter()
+        .map(|event| event.time + event.duration.max(TRANSIENT_PULSE_MS))
+        .fold(0.0, f64::max)
+}
+
+/// A phone setting astral switches on for as long as patterns play, and then puts back.
+#[derive(Default)]
+pub struct BorrowedSetting {
+    until_ms: Option<f64>,
+}
+
+impl BorrowedSetting {
+    pub const fn new() -> Self {
+        Self { until_ms: None }
+    }
+
+    /// Whether to switch the setting on for a pattern. One that was on already is left alone.
+    pub fn borrow(&mut self, now_ms: f64, length_ms: f64, is_on: bool) -> bool {
+        if self.until_ms.is_none() && is_on {
+            return false;
+        }
+
+        let until = now_ms + length_ms;
+        self.until_ms = Some(self.until_ms.map_or(until, |earlier| earlier.max(until)));
+
+        !is_on
+    }
+
+    /// Whether the last pattern is over and the setting goes back.
+    pub fn give_back(&mut self, now_ms: f64) -> bool {
+        self.until_ms
+            .take_if(|until_ms| now_ms >= *until_ms)
+            .is_some()
+    }
+}
+
 struct Pulse {
     start: i64,
     end: i64,

@@ -151,16 +151,14 @@ fn phone_pattern(
     root: &std::path::Path,
     crates: &std::collections::BTreeSet<std::path::PathBuf>,
 ) -> regex::Regex {
-    let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci.yml");
-    let listed: Vec<String> = crates
+    let inputs = std::fs::read_to_string(root.join(".github/actions/app-changes/inputs"))
+        .expect("the phone apps' inputs");
+    let crates: Vec<String> = crates
         .iter()
         .filter_map(|folder| Some(folder.strip_prefix(root).ok()?.display().to_string()))
         .collect();
-    let pattern = workflow
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("phone=\"")?.strip_suffix('"'))
-        .expect("the phone apps' inputs")
-        .replace("$crates", &listed.join("|"));
+    let inputs: Vec<&str> = inputs.lines().collect();
+    let pattern = format!("^(({})/|{})", crates.join("|"), inputs.join("|"));
 
     regex::Regex::new(&pattern).expect("a valid pattern")
 }
@@ -192,7 +190,7 @@ fn ci_builds_the_phone_apps_for_every_file_compiled_into_them() {
                 files += 1;
                 assert!(
                     pattern.is_match(&file.to_string_lossy()),
-                    "{} is compiled into a phone app, and ci.yml does not list it",
+                    "{} is compiled into a phone app, and app-changes does not list it",
                     file.display()
                 );
             }
@@ -240,4 +238,65 @@ fn ci_on_main_compares_with_a_commit_that_passed() {
 
     assert!(workflow.contains("|| steps.passed.outputs.commit }}"));
     assert!(!workflow.contains("github.event.before"));
+}
+
+#[test]
+fn everything_installs_the_same_build_cache() {
+    let read = |path: &str| std::fs::read_to_string(repository().join(path)).expect(path);
+
+    let find = |text: &str, pattern: &str| -> Vec<String> {
+        regex::Regex::new(pattern)
+            .expect("pattern")
+            .captures_iter(text)
+            .map(|found| found[1].to_owned())
+            .collect()
+    };
+
+    let image = find(
+        &read(".github/ci-image/Dockerfile"),
+        r"(?m)^ARG MBX_VERSION=(\S+)$",
+    );
+
+    let [wanted] = image.as_slice() else {
+        panic!("the CI image names one mbx version, not {image:?}");
+    };
+
+    let mut pins = 0;
+
+    for workflow in astral_tools::files::glob(&repository().join(".github/workflows/*.yml")) {
+        let text = std::fs::read_to_string(&workflow).expect("workflow");
+        let versions = find(
+            &text,
+            r#"uses: jdx/mr-boxington-action@(?:.*\n)*?\s+version: "([^"]+)""#,
+        );
+        assert_eq!(
+            versions.len(),
+            text.matches("uses: jdx/mr-boxington-action@").count(),
+            "{} leaves a version out",
+            workflow.display()
+        );
+        pins += versions.len();
+        assert!(
+            versions.iter().all(|version| version == wanted),
+            "{} installs mbx {versions:?} and the CI image {wanted}",
+            workflow.display()
+        );
+    }
+
+    assert!(pins > 0);
+    assert_eq!(
+        find(&read("README.md"), r"install mbx --locked --version (\S+)"),
+        [wanted.as_str()]
+    );
+    assert_eq!(
+        find(
+            &read("crates/tools/cli/doctor.rs"),
+            r"install mr-boxington (\S+)"
+        ),
+        [wanted.as_str()]
+    );
+}
+
+fn repository() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

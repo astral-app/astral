@@ -4,6 +4,9 @@ version = "0.11.0"
 edition = "2024"
 publish = false
 
+[package.metadata.repository.tests]
+captured_names = ["apps/web/public/screens"]
+
 [dependencies]
 
 [dependencies.postcard]
