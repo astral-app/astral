@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use astral_core::app;
+use astral_core::diagnostics::freeze_trace;
 use jni::Env;
 use jni::errors::{Error, Result};
 use jni::objects::{JByteArray, JObject, JValue};
@@ -11,6 +12,7 @@ use crate::runtime::java;
 const DISCORD_PACKAGE: &str = "com.discord";
 const MAXIMUM_EXITS: i32 = 20;
 const MAXIMUM_TRACE_BYTES: usize = 8192;
+const MAXIMUM_FREEZE_BYTES: usize = 2 << 20;
 const MAXIMUM_TOMBSTONE_BYTES: usize = 4 << 20;
 const MINIMUM_TOMBSTONE_TEXT: usize = 6;
 const MAXIMUM_TOMBSTONE_LINES: usize = 40;
@@ -93,11 +95,16 @@ fn native_trace(bytes: &[u8]) -> String {
         .collect()
 }
 
+fn freeze_trace(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+
+    freeze_trace::describe(&text, MAXIMUM_TRACE_BYTES)
+        .unwrap_or_else(|| text.chars().take(MAXIMUM_TRACE_BYTES).collect())
+}
+
 fn trace(env: &mut Env, exit: &JObject, reason: i32, timestamp_ms: i64) -> Result<String> {
     Ok(match reason {
-        REASON_ANR => {
-            String::from_utf8_lossy(&trace_bytes(env, exit, MAXIMUM_TRACE_BYTES)?).into_owned()
-        }
+        REASON_ANR => freeze_trace(&trace_bytes(env, exit, MAXIMUM_FREEZE_BYTES)?),
         REASON_CRASH_NATIVE => native_trace(&trace_bytes(env, exit, MAXIMUM_TOMBSTONE_BYTES)?),
         _ => startup::take_java_crash(timestamp_ms),
     })

@@ -10,6 +10,7 @@ pub mod env_report;
 pub mod environment;
 pub mod exit_record;
 pub mod frame_blame;
+pub mod freeze_trace;
 pub mod launch_guard;
 pub mod leftover_mods;
 pub mod macho;
