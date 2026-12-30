@@ -46,25 +46,30 @@ fn header(data: &[u8]) -> Option<Header<'_>> {
     })
 }
 
+fn is_signature(load: &[u8]) -> bool {
+    little(load, 0) == Some(CODE_SIGNATURE) && load.len() == SIGNATURE_LOAD
+}
+
 /// A load command without the sizes that every new signature changes.
 fn lasting(load: &[u8]) -> Vec<u8> {
     let mut lasting = load.to_vec();
 
-    match little(load, 0) {
-        Some(CODE_SIGNATURE) if load.len() == SIGNATURE_LOAD => {
-            lasting[SIGNATURE_SIZE..].fill(0);
-        }
-        Some(SEGMENT_64)
-            if load.len() >= LINKEDIT_SMALLEST
-                && load[LOAD_HEADER..SEGMENT_NAME_END] == LINKEDIT[..] =>
-        {
-            lasting[MEMORY_SIZE..MEMORY_SIZE + SIZE_FIELD].fill(0);
-            lasting[FILE_SIZE..FILE_SIZE + SIZE_FIELD].fill(0);
-        }
-        _ => {}
+    if is_signature(load) {
+        lasting[SIGNATURE_SIZE..].fill(0);
+    } else if little(load, 0) == Some(SEGMENT_64)
+        && load.len() >= LINKEDIT_SMALLEST
+        && load[LOAD_HEADER..SEGMENT_NAME_END] == LINKEDIT[..]
+    {
+        lasting[MEMORY_SIZE..MEMORY_SIZE + SIZE_FIELD].fill(0);
+        lasting[FILE_SIZE..FILE_SIZE + SIZE_FIELD].fill(0);
     }
 
     lasting
+}
+
+/// The order without the signature, because signers put theirs last.
+fn order(loads: &[Vec<u8>]) -> Vec<&Vec<u8>> {
+    loads.iter().filter(|load| !is_signature(load)).collect()
 }
 
 fn segment_name(load: &[u8]) -> Option<String> {
@@ -120,7 +125,7 @@ pub fn changes(released: &[u8], signed: &[u8]) -> Vec<String> {
             .map(|load| format!("it lacks {}", describe(load))),
     );
 
-    if changes.is_empty() && before != after {
+    if changes.is_empty() && (before.len() != after.len() || order(&before) != order(&after)) {
         changes.push("its load commands come in another order".into());
     }
 

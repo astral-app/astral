@@ -367,7 +367,7 @@ fn wire(
         groups::add_open_in_astral(&wired, &extension)?;
     }
 
-    groups::add_group_remap(&wired, &remap)?;
+    groups::add_group_remap(&wired, &remap, astral_tools_build::ipa_inject::sign_ad_hoc)?;
     groups::validate_ipa_group_wiring(&wired)?;
 
     Ok(wired)
