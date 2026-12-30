@@ -1709,13 +1709,10 @@ pub fn complete_network_value(request: u64, response: &Value) {
 
 pub fn set_menu_message(channel: u64, message: u64) {
     if message != 0 {
-        let channel = if channel == 0 {
-            channel_of_message(message).unwrap_or(0)
-        } else {
-            channel
-        };
-
-        crate::lua::host::nodes::set_menu_message(channel, message);
+        crate::lua::host::nodes::set_menu_message(
+            channel_of_message(message).unwrap_or(channel),
+            message,
+        );
     }
 }
 
