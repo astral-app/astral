@@ -2015,18 +2015,11 @@ fn refresh_scope(lua: &mut Lua, target: c_int) -> Result<Scope, String> {
     })
 }
 
-fn refresh_parts(scope: Scope) {
-    crate::host::drawing::outdate_answers();
-    crate::host::nodes::forget_decorations_in(&scope);
-    crate::wire::refresh_scope::narrow(scope);
-    platform(crate::host::platform_call::Call::RefreshParts);
-}
-
 pub fn ui_refresh(lua: &mut Lua) -> Outcome {
     let scope = refresh_scope(lua, 1)?;
 
     if scope != Scope::default() {
-        refresh_parts(scope);
+        crate::host::redraw_parts(scope);
 
         return Ok(0);
     }

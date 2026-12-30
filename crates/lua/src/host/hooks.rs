@@ -2,6 +2,7 @@ use crate::enums::TextKind;
 use crate::host::text_style::{self, Field};
 use core::ffi::{CStr, c_char, c_int};
 
+use crate::discord::missing::{Asker, Asking};
 use crate::enums::{NodeKind, Target};
 use crate::plugins::capability::Capability;
 use serde_json::Value;
@@ -245,6 +246,8 @@ pub unsafe fn astral_lua_relabel(
         return RELABEL_UNCHANGED;
     };
 
+    let _asking =
+        (context.message_id != 0).then(|| Asking::begin(Asker::Message(context.message_id)));
     let message = snowflake(context.message_id);
     let channel = resolve_channel(context.channel_id, &message);
     let target = snowflake(context.target_id);
@@ -338,6 +341,7 @@ pub unsafe fn astral_lua_mention(
         return 0;
     }
 
+    let _asking = Asking::begin(Asker::row(context.message_id, 0));
     let message = snowflake(context.message_id);
     let channel = resolve_channel(context.channel_id, &message);
     let guild = guild_of(&channel).unwrap_or_default();
@@ -436,6 +440,7 @@ pub unsafe fn astral_lua_message_text_color(
                     .iter()
                     .any(|rule| rule.asks_about_replies()))
     });
+    let _asking = Asking::begin(Asker::row(message_id, 0));
     let message = snowflake(message_id);
     let channel = resolve_channel(channel_id, &message);
 
