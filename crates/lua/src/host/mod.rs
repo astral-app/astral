@@ -65,6 +65,7 @@ pub mod rooms;
 pub mod rules;
 pub mod scopes;
 mod send_budget;
+pub mod sent_frames;
 pub mod shapes;
 pub mod shared_data;
 pub mod shared_gets;
@@ -1205,7 +1206,7 @@ fn report_started(
 
     let mut message = suggestions::with_api_hint(message).to_string();
 
-    if let Some(started) = started {
+    if let Some(started) = started.and_then(|started| started.place.as_deref()) {
         message.push_str(&format!(" (started at {started})"));
     }
 

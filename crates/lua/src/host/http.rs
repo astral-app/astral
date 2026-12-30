@@ -1411,7 +1411,9 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
 
         local["interaction_metadata"] =
             json!({"id": interaction, "type": 2, "name": name, "user": user});
-        crate::host::ui::send_local_message_json(&channel, &local);
+        crate::host::ui::send_local_message_json(&channel, &local, |message| {
+            host::platform_flag(crate::host::platform_call::Call::DispatchGateway { message })
+        });
     }
 
     Some(decision)

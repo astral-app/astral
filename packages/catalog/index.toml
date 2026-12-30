@@ -3466,8 +3466,8 @@ permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 [[plugins]]
 id = "astral.valid-user"
 name = "Valid User"
-version = "0.0.9"
-min_api_version = "0.2.0"
+version = "0.0.10"
+min_api_version = "0.35.0"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
 icon = "UserCircleIcon"
 permissions = [
@@ -3631,8 +3631,8 @@ id = "218675193592283137"
 [[plugins]]
 id = "astral.fake-nitro"
 name = "Fake Nitro"
-version = "0.0.1"
-min_api_version = "0.27.0"
+version = "0.0.2"
+min_api_version = "0.35.0"
 description = "Sends emojis and stickers you can't use as links, shows other people's as real ones, and unlocks Nitro themes and app icons on this device."
 icon = "NitroWheelIcon"
 permissions = [

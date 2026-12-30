@@ -1,6 +1,5 @@
 local t = astral.i18n.t
 local HISTORY = "^/api/v%d+/channels/%d+/messages$"
-local REDRAWN = "astral_validuser"
 local MAX_TRACKED = 200
 local FAIL_COOLDOWN = 60
 
@@ -167,7 +166,6 @@ local fn build_message_update(message_id, channel_id, content, mentions)
 	local payload = {
 		id = message_id,
 		channel_id = channel_id,
-		[REDRAWN] = true,
 	}
 	if #safe_mentions > 0 then
 		payload.mentions = safe_mentions
@@ -314,7 +312,7 @@ local fn process_message(message)
 	if not astral.settings.get("autoResolve", true) then
 		return false
 	end
-	if type(message) ~= "table" or message[REDRAWN] then
+	if type(message) ~= "table" then
 		return false
 	end
 	local ids = mention_ids_in_message(message)
@@ -385,10 +383,9 @@ astral.net.intercept({
 })
 
 astral.events.on(astral.Event.Gateway, fn(event)
-	if type(event) ~= "table" or type(event.data) ~= "table" then
-		return
+	if event.sender != astral.plugin.id then
+		process_message(event.data)
 	end
-	process_message(event.data)
 end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
 local visible_checked = {}

@@ -13,6 +13,7 @@ local id4 = "1530563547090653194"
 local context = { channel_id = "10" }
 
 astral = {
+	plugin = { id = "astral.valid-user" },
 	OptionType = { String = 3 },
 	Event = { Gateway = "gateway" },
 	time = { now_ms = fn() return 1700000000000 end, after = fn(_delay, callback) callback() end },
@@ -84,10 +85,9 @@ gateway_handler({
 assert(#dispatches == 1 and dispatches[1].kind == astral.DispatchType.MessageUpdate)
 assert(dispatches[1].data.content == "hello <@" .. id1 .. "> and <@!" .. id2 .. ">!")
 assert(#dispatches[1].data.mentions == 1 and dispatches[1].data.mentions[1].username == "sample")
-assert(dispatches[1].data.astral_validuser == true)
 assert(#callbacks == 1 and callbacks[1].path == "/users/" .. id2)
 
-gateway_handler({ type = astral.DispatchType.MessageUpdate, data = dispatches[1].data })
+gateway_handler({ type = astral.DispatchType.MessageUpdate, sender = "astral.valid-user", data = dispatches[1].data })
 assert(#dispatches == 1 and #callbacks == 1)
 
 callbacks[1].done({ ok = true, body = { id = id2, username = "second", global_name = "Second" } })

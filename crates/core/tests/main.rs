@@ -65,6 +65,7 @@ mod disk_full;
 mod dns_fallback;
 mod env_report;
 mod environment;
+mod event_sender;
 mod event_stream;
 mod executor;
 mod expected_listeners;

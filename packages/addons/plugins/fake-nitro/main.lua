@@ -4,7 +4,6 @@ local themes = require("lib.themes")
 local EMBED_LINKS = 1 << 14
 local USE_EXTERNAL_EMOJIS = 1 << 18
 local NITRO = 2
-local MARK = "astral_fake_nitro"
 local SIGN_IN_CHECK_MS = 5000
 local ALL_PERKS = 0xFFFFFFFF
 local OFF = "off"
@@ -117,7 +116,7 @@ local fn give_perks(user, premium)
 end
 
 local fn show_account(user, premium)
-	local shown = { [MARK] = true }
+	local shown = {}
 	for key, value in user do
 		shown[key] = value
 	end
@@ -165,6 +164,9 @@ local fn load_account()
 end
 
 astral.events.on(astral.Event.Gateway, fn(event)
+	if event.sender == astral.plugin.id then
+		return nil
+	end
 	if event.type == astral.DispatchType.Resumed then
 		astral.time.after(0, fn()
 			if account then
@@ -181,10 +183,6 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	local user = ready and event.data.user or event.data
 	if type(user) != "table" then
 		return nil
-	end
-	if user[MARK] then
-		user[MARK] = nil
-		return event.data
 	end
 	if not ready and user.id != astral.discord.me() then
 		return nil
