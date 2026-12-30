@@ -31,6 +31,7 @@ const ORDER_SLACK: usize = 4;
 const SEEN_CAPACITY: usize = 4096;
 const RAW_CAPACITY: usize = 40;
 const EVENTS_CAPACITY: usize = 512;
+const OUTLINE_CAPACITY: usize = 512;
 const SLOTS: usize = Slot::ALL.len();
 const VOICE_MESSAGE: &[u8] = b"Record Voice Message";
 const COMPOSER_SEND: &[u8] = b"send";
@@ -52,7 +53,7 @@ enum Slot {
     Flex,
     MinWidth,
     Hidden,
-    Holes,
+    Outline,
     Events,
 }
 
@@ -73,7 +74,7 @@ impl Slot {
         Slot::Flex,
         Slot::MinWidth,
         Slot::Hidden,
-        Slot::Holes,
+        Slot::Outline,
         Slot::Events,
     ];
 
@@ -84,6 +85,7 @@ impl Slot {
     const fn capacity(self) -> usize {
         match self {
             Slot::Events => EVENTS_CAPACITY,
+            Slot::Outline => OUTLINE_CAPACITY,
             _ => RAW_CAPACITY,
         }
     }
@@ -108,7 +110,7 @@ impl Slot {
             Slot::Flex => properties.flex,
             Slot::MinWidth => properties.min_width,
             Slot::Hidden => properties.hidden,
-            Slot::Holes => properties.holes,
+            Slot::Outline => properties.clip_outline,
             Slot::Events => properties.on,
             Slot::Gradient => properties.background_gradient,
         }
@@ -532,6 +534,16 @@ fn within_identifier(
     None
 }
 
+fn source_property(kind: &[u8]) -> Option<u16> {
+    let properties = properties::current();
+
+    match kind {
+        b"image" | b"player" => Some(properties.uri),
+        b"lottie" => Some(properties.src),
+        _ => None,
+    }
+}
+
 fn source_identifier(source: &[u8]) -> Vec<u8> {
     let room = IDENTIFIER_LENGTH - SOURCE_PREFIX.len() - 1;
 
@@ -566,11 +578,7 @@ fn patch_identifier<'a>(bytes: &'a [u8], span: &Span) -> Option<(Vec<u8>, &'a [u
     let mut source = None;
     let wants_text = kind == b"text" && TEXT_SUFFIXES.load(core::sync::atomic::Ordering::Relaxed);
 
-    let source_property = match kind {
-        b"image" | b"player" => Some(properties.uri),
-        b"lottie" => Some(properties.src),
-        _ => None,
-    };
+    let source_property = source_property(kind);
 
     for _ in 0..count {
         if cursor.failed() {
@@ -1106,7 +1114,7 @@ fn slot_mask(fields: u32) -> u32 {
         ),
         (PATCH_GRADIENT, Slot::Gradient.bit()),
         (PATCH_SIZE_SCALE, Slot::Width.bit() | Slot::Height.bit()),
-        (PATCH_NO_HOLES, Slot::Holes.bit()),
+        (PATCH_NO_HOLES, Slot::Outline.bit()),
         (PATCH_EVENTS, Slot::Events.bit()),
     ]
     .iter()
@@ -1201,6 +1209,35 @@ pub fn listened(node: i32, event: &str) -> Option<Listened> {
     .flatten()
 }
 
+/// Discord's outline of a node, such as a circle, without the gaps it cuts for a status dot.
+fn without_holes(outline: &RawProp, properties: &AstralWireProperties) -> Option<Vec<u8>> {
+    if Tag::parse(outline.tag) != Some(Tag::Map) {
+        return None;
+    }
+
+    let mut cursor = Cursor::new(&outline.value, 0);
+    let count = cursor.read32();
+    let mut kept = 0u32;
+    let mut entries = Vec::new();
+
+    for _ in 0..count {
+        let start = cursor.offset();
+        let key = cursor.read16();
+        cursor.skip_tagged(1);
+
+        if cursor.failed() {
+            return None;
+        }
+
+        if key != properties.holes {
+            kept += 1;
+            entries.extend_from_slice(&outline.value[start..cursor.offset()]);
+        }
+    }
+
+    Some([&kept.to_le_bytes()[..], &entries].concat())
+}
+
 fn put_patched(
     out: &mut Out,
     slot: Slot,
@@ -1228,10 +1265,14 @@ fn put_patched(
             out.put16(property);
             out.put_tag(Tag::True);
         }
-        Slot::Holes => {
-            out.put16(property);
-            out.put_tag(Tag::Null);
-        }
+        Slot::Outline => match original.and_then(|raw| without_holes(raw, properties)) {
+            Some(outline) => {
+                out.put16(property);
+                out.put_tag(Tag::Map);
+                out.put(&outline);
+            }
+            None => put_original(out, slot, original, properties),
+        },
         Slot::Events => put_events(out, property, patch.events, original),
         Slot::Gradient => unsafe {
             super::out::wire_prop_gradient(
@@ -2170,6 +2211,14 @@ fn updated_identifier(state: &State, span: &Span, data: &[u8]) -> Option<Vec<u8>
 
     if super::identifiers::accessibility_id_cleared(data, span) {
         return Some(Vec::new());
+    }
+
+    // Discord keeps the node when it shows someone else's picture in the same place.
+    if within_inner(&known.identifier).starts_with(SOURCE_PREFIX)
+        && let Some(source) = source_property(&known.kind)
+            .and_then(|property| super::format::find_string(data, span, property))
+    {
+        return Some(source_identifier(source));
     }
 
     let identifier = super::format::find_string(data, span, properties.accessibility_id)?;
