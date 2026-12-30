@@ -3543,7 +3543,7 @@ id = "957164619061932045"
 [[plugins]]
 id = "astral.better-ban-reasons"
 name = "Better Ban Reasons"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.16.0"
 description = "Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen."
 icon = "HammerIcon"
