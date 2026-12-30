@@ -1,6 +1,6 @@
 use super::{
     Op, Out, PathBase, Span, State, Writer, batch_avatar_user, batch_of, child, list_children,
-    path_steps, put_target_children, remember_children, remove_inserted, stop_players, unpublish,
+    put_target_children, remember_children, remove_inserted, stop_players, unpublish,
 };
 
 const PATH_BASES: usize = 256;
@@ -105,11 +105,7 @@ pub(super) fn note_bases(state: &mut State, bytes: *const u8, spans: &[Span]) {
             continue;
         };
 
-        if !state
-            .prefixes
-            .iter()
-            .any(|prefix| path_steps(prefix, identifier).is_some())
-        {
+        if !state.prefixes.lead_from(identifier) {
             continue;
         }
 
