@@ -38,6 +38,7 @@ pub mod kept_answers;
 pub mod kept_secrets;
 pub mod keys;
 mod large_ready;
+mod lock_boost;
 mod login_text;
 pub mod message_layers;
 mod message_lists;
@@ -147,6 +148,8 @@ pub fn lock_wait_stats() -> Value {
         "busyFallbacks": hooks::busy_fallbacks(),
         "busySites": hooks::busy_sites(),
         "longHolds": long_holds(),
+        "boosts": lock_boost::boosts(),
+        "loweredSkips": lock_boost::lowered_skips(),
     })
 }
 
@@ -161,11 +164,22 @@ fn contended_lock() -> LuaGuard {
     })
 }
 
+fn keep(guard: LuaGuard) {
+    HELD.set(Some(guard));
+    lock_boost::taken();
+}
+
+fn give_back() {
+    let _boosted = lock_boost::giving_back();
+    drop(HELD.take());
+}
+
 thread_local! {
     static HELD: RefCell<Option<LuaGuard>> = const { RefCell::new(None) };
     static DEPTH: Cell<usize> = const { Cell::new(0) };
     static HOLD: Cell<Option<Hold>> = const { Cell::new(None) };
     static GAVE_UP_ON: Cell<u64> = const { Cell::new(0) };
+    static DRAW_PATIENCE: Cell<Option<std::time::Duration>> = const { Cell::new(None) };
 }
 
 const LONG_HOLD: std::time::Duration = std::time::Duration::from_millis(8);
@@ -245,7 +259,7 @@ pub fn holds_lock() -> bool {
 pub fn lock() -> Held {
     if DEPTH.get() == 0 {
         let guard = contended_lock();
-        HELD.with(|held| *held.borrow_mut() = Some(guard));
+        keep(guard);
         HOLD.set(Some(Hold::now()));
     }
 
@@ -261,18 +275,27 @@ fn lock_within(patience: std::time::Duration) -> Option<LuaGuard> {
         return Some(guard);
     }
 
-    if GAVE_UP_ON.get() == HOLD_NUMBER.load(Ordering::Relaxed) {
+    if patience.is_zero() || GAVE_UP_ON.get() == HOLD_NUMBER.load(Ordering::Relaxed) {
+        lock_boost::note_skip();
         return None;
     }
 
     let started = std::time::Instant::now();
+    let boost = lock_boost::WaitingBoost::begin();
     let guard = LOCK.try_lock_for(patience);
+    drop(boost);
 
     if guard.is_none() {
+        lock_boost::note_skip();
         GAVE_UP_ON.set(HOLD_NUMBER.load(Ordering::Relaxed));
     }
 
     note_lock_wait(started);
+    DRAW_PATIENCE.set(
+        DRAW_PATIENCE
+            .get()
+            .map(|left| left.saturating_sub(started.elapsed())),
+    );
     guard
 }
 
@@ -291,8 +314,8 @@ pub fn try_lock() -> Option<Held> {
             return None;
         }
 
-        let guard = lock_within(LOCK_PATIENCE)?;
-        HELD.with(|held| *held.borrow_mut() = Some(guard));
+        let guard = lock_within(DRAW_PATIENCE.get().unwrap_or(LOCK_PATIENCE))?;
+        keep(guard);
         HOLD.set(Some(Hold::now()));
     }
 
@@ -306,7 +329,7 @@ pub fn while_unlocked<T>(work: impl FnOnce() -> T) -> T {
         return work();
     }
 
-    HELD.with(|held| drop(held.borrow_mut().take()));
+    give_back();
     let hold = HOLD.take();
 
     if let Some(hold) = hold {
@@ -316,7 +339,7 @@ pub fn while_unlocked<T>(work: impl FnOnce() -> T) -> T {
     let result = work();
     let guard = contended_lock();
     HOLD_NUMBER.fetch_add(1, Ordering::Relaxed);
-    HELD.with(|held| *held.borrow_mut() = Some(guard));
+    keep(guard);
     HOLD.set(hold.map(|hold| Hold {
         started: std::time::Instant::now(),
         ..hold
@@ -335,7 +358,10 @@ pub(crate) fn give_way() {
 
     HELD.with(|held| {
         if let Some(guard) = held.borrow_mut().as_mut() {
+            let boosted = lock_boost::giving_back();
             LuaGuard::bump(guard);
+            drop(boosted);
+            lock_boost::taken();
         }
     });
 
@@ -350,7 +376,7 @@ impl Drop for Held {
         DEPTH.set(DEPTH.get() - 1);
 
         if DEPTH.get() == 0 {
-            HELD.with(|held| drop(held.borrow_mut().take()));
+            give_back();
 
             if let Some(hold) = HOLD.take() {
                 note_hold(hold);
@@ -1435,17 +1461,28 @@ thread_local! {
 }
 
 /// Marks this thread as drawing Discord's screen while `work` runs, so that a plugin that fails
-/// is only stopped once the draw has let go of its locks.
+/// is only stopped once the draw has let go of its locks, and all its draw hooks share one wait for the lock.
 pub fn while_drawing<T>(work: impl FnOnce() -> T) -> T {
-    struct Restore(bool);
+    struct Restore {
+        drawing: bool,
+        patience: Option<std::time::Duration>,
+    }
 
     impl Drop for Restore {
         fn drop(&mut self) {
-            DRAWING.set(self.0);
+            DRAWING.set(self.drawing);
+            DRAW_PATIENCE.set(self.patience);
         }
     }
 
-    let _restore = Restore(DRAWING.replace(true));
+    let patience = DRAW_PATIENCE.get();
+
+    let _restore = Restore {
+        drawing: DRAWING.replace(true),
+        patience,
+    };
+
+    DRAW_PATIENCE.set(patience.or(Some(LOCK_PATIENCE)));
     work()
 }
 
@@ -3613,13 +3650,29 @@ pub fn complete_file_pick(
     );
 }
 
+fn heaviest_first() -> Vec<String> {
+    let mut weighed: Vec<(usize, String)> = plugins()
+        .into_iter()
+        .map(|plugin| unsafe { &*plugin })
+        .filter_map(|plugin| Some((plugin.lua()?.memory(), plugin.identifier().to_owned())))
+        .collect();
+    weighed.sort_by_key(|(bytes, _)| core::cmp::Reverse(*bytes));
+
+    weighed
+        .into_iter()
+        .map(|(_, identifier)| identifier)
+        .collect()
+}
+
 fn collect_all_garbage() {
     let _held = lock();
 
-    for plugin in plugins() {
-        if let Some(mut lua) = unsafe { (*plugin).lua() } {
+    for identifier in heaviest_first() {
+        if let Some(mut lua) = find(&identifier).and_then(|plugin| unsafe { (*plugin).lua() }) {
             lua.collect_garbage();
         }
+
+        give_way();
     }
 }
 
@@ -3659,14 +3712,19 @@ pub fn emit_event(name: &str) {
             worker::set_paused(false);
             motion::set_away(false);
         }
-        Event::AppMemoryWarning => collect_all_garbage(),
         _ => {}
     }
 
-    if !listening(event) {
-        return;
+    if listening(event) {
+        tell_listeners(event);
     }
 
+    if event == Event::AppMemoryWarning {
+        crate::support::executor::spawn(collect_all_garbage);
+    }
+}
+
+fn tell_listeners(event: Event) {
     let _held = lock();
 
     for plugin in listening_plugins(event) {
