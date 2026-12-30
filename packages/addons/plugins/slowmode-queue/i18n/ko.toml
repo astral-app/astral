@@ -1,2 +1,3 @@
 CANCEL = "취소"
 WAITING = "슬로우 모드가 끝나면 {seconds}초 후 전송"
+TOO_LONG = "슬로우 모드는 {time}에 끝나요. 그 후에 메시지를 다시 보내 주세요."

@@ -1,2 +1,3 @@
 CANCEL = "Batal"
 WAITING = "Mengirim dalam {seconds} dtk, saat mode lambat berakhir"
+TOO_LONG = "Mode lambat berakhir pada {time}. Kirim lagi pesanmu setelah itu."

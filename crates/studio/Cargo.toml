@@ -4,6 +4,9 @@ version = "0.10.0"
 edition = "2024"
 publish = false
 
+[package.metadata.repository]
+compiles = ["docs/themes/palettes/discord-raw.toml", "docs/themes/palettes/discord-semantic.toml"]
+
 [lib]
 crate-type = ["cdylib"]
 path = "src/lib.rs"

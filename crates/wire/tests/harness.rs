@@ -1466,6 +1466,22 @@ fn list_row_test() {
     assert_eq!(astral_wire_message_for_row(1500, 5), message);
     assert_eq!(astral_wire_message_for_row(1500, 9), 0);
 
+    let mut reused = update(1502, 1);
+    reused.string(9, "message.content:100000000000000010");
+    rewrite(&reused);
+    let reused_message = message + 1;
+    assert_eq!(astral_wire_message_for_row(1500, 5), reused_message);
+    assert_eq!(astral_wire_message_for_node(1502), reused_message);
+
+    let mut divider = update(1502, 1);
+    divider.string(9, "day-divider");
+    rewrite(&divider);
+    assert_eq!(astral_wire_message_for_node(1502), 0);
+
+    let mut again = update(1502, 1);
+    again.string(9, "message.content:100000000000000009");
+    rewrite(&again);
+
     assert_ne!(
         unsafe { astral_wire_scroll_to_message(message, 1, c"visible".as_ptr()) },
         0
