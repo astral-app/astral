@@ -1,6 +1,6 @@
 local PRESS_DELAY_MS = 50
 local REPEAT_GUARD_MS = 1000
-local CONFIRM_BUTTON = "^alert%-action:.*%-yes$"
+local DIALOG_BUTTON = "^alert%-action:"
 local t = astral.i18n.t
 
 local DIALOGS = {
@@ -11,16 +11,16 @@ local DIALOGS = {
 astral.settings.switch("messages", t("MESSAGES"), true, { subtitle = t("MESSAGES_SUBTITLE") })
 astral.settings.switch("embeds", t("EMBEDS"), true, { subtitle = t("EMBEDS_SUBTITLE") })
 
-local fn confirm_button(id)
+local fn first_button(id)
 	local node = astral.ui.node(id)
 	if not node then
 		return nil
 	end
-	if node.identifier and node.identifier:match(CONFIRM_BUTTON) then
+	if node.identifier and node.identifier:match(DIALOG_BUTTON) then
 		return node.identifier
 	end
 	for _, child in ipairs(node.children or {}) do
-		local found = confirm_button(child)
+		local found = first_button(child)
 		if found then
 			return found
 		end
@@ -40,7 +40,7 @@ local fn confirm(dialog)
 		end
 		last_message, last_press = target.key, now
 		astral.time.after(PRESS_DELAY_MS, fn()
-			local button = confirm_button(target.node)
+			local button = first_button(target.node)
 			if not button or not astral.ui.press(button) then
 				astral.log($"Failed to confirm {dialog.key}")
 			end
