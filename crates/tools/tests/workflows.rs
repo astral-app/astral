@@ -241,3 +241,64 @@ fn ci_on_main_compares_with_a_commit_that_passed() {
     assert!(workflow.contains("|| steps.passed.outputs.commit }}"));
     assert!(!workflow.contains("github.event.before"));
 }
+
+#[test]
+fn everything_installs_the_same_build_cache() {
+    let read = |path: &str| std::fs::read_to_string(repository().join(path)).expect(path);
+
+    let find = |text: &str, pattern: &str| -> Vec<String> {
+        regex::Regex::new(pattern)
+            .expect("pattern")
+            .captures_iter(text)
+            .map(|found| found[1].to_owned())
+            .collect()
+    };
+
+    let image = find(
+        &read(".github/ci-image/Dockerfile"),
+        r"(?m)^ARG MBX_VERSION=(\S+)$",
+    );
+
+    let [wanted] = image.as_slice() else {
+        panic!("the CI image names one mbx version, not {image:?}");
+    };
+
+    let mut pins = 0;
+
+    for workflow in astral_tools::files::glob(&repository().join(".github/workflows/*.yml")) {
+        let text = std::fs::read_to_string(&workflow).expect("workflow");
+        let versions = find(
+            &text,
+            r#"uses: jdx/mr-boxington-action@(?:.*\n)*?\s+version: "([^"]+)""#,
+        );
+        assert_eq!(
+            versions.len(),
+            text.matches("uses: jdx/mr-boxington-action@").count(),
+            "{} leaves a version out",
+            workflow.display()
+        );
+        pins += versions.len();
+        assert!(
+            versions.iter().all(|version| version == wanted),
+            "{} installs mbx {versions:?} and the CI image {wanted}",
+            workflow.display()
+        );
+    }
+
+    assert!(pins > 0);
+    assert_eq!(
+        find(&read("README.md"), r"install mbx --locked --version (\S+)"),
+        [wanted.as_str()]
+    );
+    assert_eq!(
+        find(
+            &read("crates/tools/cli/doctor.rs"),
+            r"install mr-boxington (\S+)"
+        ),
+        [wanted.as_str()]
+    );
+}
+
+fn repository() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
