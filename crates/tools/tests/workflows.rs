@@ -241,3 +241,63 @@ fn ci_on_main_compares_with_a_commit_that_passed() {
     assert!(workflow.contains("|| steps.passed.outputs.commit }}"));
     assert!(!workflow.contains("github.event.before"));
 }
+
+const LEFT_OUT_OF_THE_CLI_KEY: &str = "{tests,benches,fuzz,proofs}";
+
+#[test]
+fn the_cli_key_leaves_out_only_files_the_cli_is_not_made_of() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("repository");
+    let action = std::fs::read_to_string(root.join(".github/actions/cli-key/action.yml"))
+        .expect("the cli-key action");
+    let left_out =
+        regex::Regex::new(r"^crates/[^/]+/(tests|benches|fuzz|proofs)/").expect("folders");
+    let named = regex::Regex::new(
+        r#"(?:(include(?:_str|_bytes)?!\(\s*|#\[path = )|CARGO_MANIFEST_DIR"\),\s*)"([^"]+)""#,
+    )
+    .expect("pattern");
+    let mut files = 0;
+
+    assert!(action.contains(LEFT_OUT_OF_THE_CLI_KEY));
+
+    for folder in closure::closure(&root, &["crates/tools".to_owned()]) {
+        for source in astral_tools::files::glob(&folder.join("**/*.rs")) {
+            let relative = source.strip_prefix(&root).expect("inside the repository");
+
+            if left_out.is_match(&relative.to_string_lossy()) {
+                continue;
+            }
+
+            let text = std::fs::read_to_string(&source).expect("source");
+
+            for found in named.captures_iter(&text) {
+                let path = found[2].trim_start_matches('/');
+
+                let start = match found.get(1) {
+                    Some(_) => source.parent().expect("a folder"),
+                    None => folder.as_path(),
+                };
+
+                let Ok(file) = start.join(path).canonicalize() else {
+                    continue;
+                };
+
+                let Ok(file) = file.strip_prefix(&root) else {
+                    continue;
+                };
+
+                files += 1;
+                assert!(
+                    !left_out.is_match(&file.to_string_lossy()),
+                    "{} is compiled into the CLI from {}, and cli-key leaves it out",
+                    file.display(),
+                    relative.display()
+                );
+            }
+        }
+    }
+
+    assert!(files > 0);
+}

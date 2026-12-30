@@ -4,5 +4,8 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[lib]
+test = false
+
 [dependencies]
 sha1 = "0.11"
