@@ -1,4 +1,4 @@
-use core::ffi::{c_int, c_uint, c_void};
+use core::ffi::{c_int, c_void};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI32, Ordering};
 
