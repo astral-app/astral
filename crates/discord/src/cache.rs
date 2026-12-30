@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use astral_base::sqlite_api::{self as sqlite, Database};
 
 use crate::guild_index::GuildIndex;
+use crate::missing::Missing;
 use crate::record_cache::RecordCache;
 
 const MISS_RETRIES: u8 = 8;
@@ -29,6 +30,7 @@ struct State {
     database: Option<Database>,
     cache: RecordCache,
     misses: HashMap<String, u8>,
+    missing: Missing,
 }
 
 static RETRY_PENDING: AtomicBool = AtomicBool::new(false);
@@ -42,9 +44,9 @@ static RETRIES_IN_A_ROW: AtomicU32 = AtomicU32::new(0);
 #[cfg_attr(target_os = "wasi", allow(dead_code))]
 static RETRY_LOOP: OnceLock<std::thread::Thread> = OnceLock::new();
 
-static RETRY: OnceLock<fn()> = OnceLock::new();
+static RETRY: OnceLock<fn(&Missing)> = OnceLock::new();
 
-pub fn on_retry(retry: fn()) {
+pub fn on_retry(retry: fn(&Missing)) {
     let _ = RETRY.set(retry);
 }
 
@@ -95,7 +97,7 @@ fn intervals_to_wait(retries: u32) -> u32 {
     1 << retries.min(MOST_DOUBLINGS)
 }
 
-/// Waits twice as long each time, as a retry draws the whole screen again. Something newly missing starts over.
+/// Waits twice as long each time, as a retry draws parts of the screen again. Something newly missing starts over.
 #[cfg(not(target_os = "wasi"))]
 fn wait_for_retry() {
     let mut waited = 0;
@@ -119,7 +121,7 @@ fn retry_misses_when_pending() {
         if RETRY_PENDING.swap(false, Ordering::AcqRel)
             && let Some(retry) = RETRY.get()
         {
-            retry();
+            retry(&take_missing());
         }
     }
 }
@@ -414,6 +416,8 @@ impl State {
         }
 
         *attempts += 1;
+        let is_last_attempt = *attempts >= MISS_RETRIES;
+        self.missing.note(key, is_last_attempt);
         request_miss_retry();
     }
 
@@ -426,6 +430,7 @@ impl State {
                 .get(key)
                 .is_some_and(|attempts| *attempts < MISS_RETRIES)
             {
+                self.missing.note(key, false);
                 request_miss_retry();
             }
 
@@ -1407,6 +1412,10 @@ pub fn warm_guild_index() {
     if let Some(store) = store_path() {
         crate::guild_index::warm(store);
     }
+}
+
+fn take_missing() -> Missing {
+    with(|state| core::mem::take(&mut state.missing))
 }
 
 /// Reads everything from Discord's store again, for a store that was put back to an earlier moment.

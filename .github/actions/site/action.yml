@@ -69,6 +69,7 @@ runs:
         IPA_FOLDER: ${{ inputs.ipa-folder }}
         DESCRIPTION: ${{ inputs.description }}
         SITE_URL: https://astral.llc
+        KEPT_BETAS: "30"
       run: |
         set -euo pipefail
         rm -rf site && mkdir -p site/repo/debs
@@ -122,6 +123,13 @@ runs:
         echo "listed-tags=$listed_tags" >> "$GITHUB_OUTPUT"
         daily="$(jq -r '.apps[0].versions[0].downloadURL // "" | split("/")[-2] // "" | ltrimstr("v")' site/repo/app-repo-daily.json)"
         jq -n --arg version "${latest#v}" --arg daily "$daily" '{version: $version, daily: $daily}' | tee site/release.json > site/repo/release.json
+        gh release list --repo "$GITHUB_REPOSITORY" --limit "$KEPT_BETAS" --exclude-drafts --json tagName,publishedAt \
+          --jq '.[] | "\(.tagName) \(.publishedAt)"' > "$RUNNER_TEMP/betas"
+        while read -r tag published; do
+          build="$(gh api "repos/$GITHUB_REPOSITORY/contents/packages/release/discord-ios.toml?ref=$tag" \
+            -H "Accept: application/vnd.github.raw" < /dev/null | sed -n 's/^build = "\(.*\)"$/\1/p')" || continue
+          printf '[[betas]]\nversion = "%s"\ndate = "%s"\ndiscord_build = "%s"\n\n' "${tag#v}" "$published" "$build"
+        done < "$RUNNER_TEMP/betas" > site/repo/betas.toml
         if [ -n "$latest" ]; then
           gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --dir site/repo/debs --clobber || true
         fi

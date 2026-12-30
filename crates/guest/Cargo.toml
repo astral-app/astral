@@ -7,6 +7,9 @@ publish = false
 [package.metadata.repository.tests]
 guest = ["apps/web/public/screens"]
 
+[lib]
+test = false
+
 [dependencies.astral-wire]
 path = "../wire"
 

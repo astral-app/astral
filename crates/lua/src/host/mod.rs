@@ -1011,6 +1011,14 @@ pub(crate) fn redraw() {
     platform(crate::host::platform_call::Call::RefreshDecorations);
 }
 
+/// Draws the parts a scope names again, with answers worked out anew.
+pub fn redraw_parts(scope: crate::wire::refresh_scope::Scope) {
+    drawing::outdate_answers();
+    nodes::forget_decorations_in(&scope);
+    crate::wire::refresh_scope::narrow(scope);
+    platform(crate::host::platform_call::Call::RefreshParts);
+}
+
 /// Asks again what an addon was too busy to answer. The known answers still hold: working them all out anew would keep
 /// the addons busy, and the next drawing would end up here again.
 pub fn redraw_after_busy() {

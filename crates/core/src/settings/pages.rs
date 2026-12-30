@@ -53,6 +53,7 @@ mod changes;
 pub mod commands;
 pub mod console;
 pub mod crash_fixes;
+pub mod earlier_versions;
 mod empty;
 pub mod everywhere;
 pub mod following;
@@ -2316,6 +2317,7 @@ fn ask_to_uninstall(pack: &str, identifier: &str) {
         destructive: true,
         ..Question::default()
     };
+
     let (folder, identifier) = (format!("{}s", kind.market), identifier.to_owned());
     crate::app::questions::ask_to(&question, move || {
         host("uninstallAddon", &json!([folder, identifier]));
@@ -3173,7 +3175,7 @@ pub fn released_version(listed: &str, published: &str) -> String {
 fn astral_update_available(latest: &str) -> bool {
     let installed = version();
 
-    !installed.is_empty() && version_is_newer(latest, &installed)
+    !installed.is_empty() && version_is_newer(latest, &installed) && !earlier_versions::stays()
 }
 
 static APP_UPDATES_ANNOUNCED: AtomicBool = AtomicBool::new(true);
@@ -3312,6 +3314,7 @@ fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
         })
         .collect();
     let count = held.len().to_string();
+
     let question = Question {
         title: tr_with("ASTRAL_UPDATES_PERMISSIONS_TITLE", &[("count", count)]),
         message: format!(
@@ -3323,6 +3326,7 @@ fn ask_for_held_updates(held: Vec<HeldUpdate>, changed: &Changed) {
         cancel: tr("ASTRAL_LINK_CANCEL").into(),
         ..Question::default()
     };
+
     let changed = changed.clone();
     crate::app::questions::ask_to(&question, move || {
         for update in &held {
@@ -3510,6 +3514,7 @@ fn ask_update_consent(
         .iter()
         .map(|permission| format!("• {}", permission_description(permission).0))
         .collect();
+
     let question = Question {
         title: tr_with(
             "ASTRAL_UPDATE_PERMISSIONS_TITLE",
@@ -3524,6 +3529,7 @@ fn ask_update_consent(
         cancel: tr("ASTRAL_LINK_CANCEL").into(),
         ..Question::default()
     };
+
     ask_consent(key, changed, &question, ended);
 }
 
@@ -3546,6 +3552,7 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: Instal
     let signer = crate::plugins::marketplace::package_signer(package).unwrap_or_default();
     let warning =
         crate::plugins::signers::takeover_warning(&name, &signed_name(package, kind), &signer);
+
     let question = Question {
         title: tr_with("ASTRAL_REPLACE_TITLE", &[("name", name)]),
         message: warning.unwrap_or_default(),
@@ -3561,6 +3568,7 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed, ended: Instal
         destructive: true,
         ..Question::default()
     };
+
     ask_consent(key, changed, &question, ended);
 }
 
@@ -3577,6 +3585,7 @@ fn ask_to_clear_data(identifier: &str, plugin: &Value) {
         destructive: true,
         ..Question::default()
     };
+
     let identifier = identifier.to_owned();
     crate::app::questions::ask_to(&question, move || clear_data(&identifier));
 }
@@ -4176,6 +4185,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         NOTIFICATION_LOG_ROUTE => notification_log_page,
         messages::ROUTE => messages::model,
         changes::ROUTE => changes::changes_page,
+        earlier_versions::ROUTE => earlier_versions::model,
         startup_timings::ROUTE => startup_timings::startup_timings_page,
         _ => return None,
     })
@@ -4345,6 +4355,16 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == changes::ROUTE {
         return Some(changes::ROUTE.into());
+    }
+
+    if route == earlier_versions::ROUTE {
+        earlier_versions::action(key);
+        return None;
+    }
+
+    if key == earlier_versions::ROUTE {
+        earlier_versions::refresh(changed);
+        return Some(earlier_versions::ROUTE.into());
     }
 
     if key == startup_timings::ROUTE {
