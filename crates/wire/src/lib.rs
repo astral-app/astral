@@ -66,6 +66,7 @@ pub mod send_event;
 pub mod shader;
 pub mod sheets;
 pub mod springs;
+pub mod steps;
 pub mod summary;
 pub mod tag;
 pub mod theme;

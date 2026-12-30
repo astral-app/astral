@@ -48,7 +48,6 @@ const NO_ANSWER: isize = -1;
 const HOST_CALL_SLOT: usize = 3;
 const HOST_VTABLE_WORDS: usize = 16;
 const MAX_CAPTURED: usize = 400;
-const MAX_REWRITE_FAILURES: u32 = 3;
 const PROPERTY_CAPACITY: usize = 2048;
 const PROPERTY_STORAGE: usize = 65_536;
 const VTABLE_ATTEMPTS: usize = 20;
@@ -78,7 +77,6 @@ const EXPRESSION_PREFIXES: [&str; 3] =
     ["expression.sticker:", "expression.gif:", "message.sticker:"];
 
 const SHOULD_RECEIVE_ENCODING: &CStr = c"B32@0:8@16@24";
-const COMMIT: &str = env!("ASTRAL_COMMIT");
 
 type HostCall = unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut c_void) -> bool;
 type HostVtableCall = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> HostAnswer;
@@ -165,7 +163,6 @@ static ROUTE_CHANGED: OnceLock<fn()> = OnceLock::new();
 static ROUTE_STARTED: OnceLock<fn()> = OnceLock::new();
 static ROUTE_REFUSAL: OnceLock<Option<String>> = OnceLock::new();
 static FIRST_FRAME_RECORDED: AtomicBool = AtomicBool::new(false);
-static REWRITE_DISABLED: AtomicBool = AtomicBool::new(false);
 static PLUGIN_WAIT_OVER: AtomicBool = AtomicBool::new(false);
 static PLUGINS_READY: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 static ROUTED_KEY: u8 = 1;

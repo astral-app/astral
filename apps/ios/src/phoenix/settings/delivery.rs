@@ -6,7 +6,7 @@ use astral_core::wire::rewrite;
 use super::rewrite::{queue, schedule_retry, schedule_tween};
 use super::route::notify_route_changed;
 use super::wire_hooks::{frame_of, host_original, host_vtable_original};
-use super::{HOST_CALLBACKS, HOST_CONTEXT, LOCK, REWRITE_DISABLED};
+use super::{HOST_CALLBACKS, HOST_CONTEXT, LOCK};
 
 fn host_reachable() -> bool {
     (host_vtable_original().is_some() && !HOST_CALLBACKS.load(Ordering::Acquire).is_null())
@@ -14,9 +14,7 @@ fn host_reachable() -> bool {
 }
 
 pub(super) fn live() -> bool {
-    host_reachable()
-        && rewrite::astral_wire_unsupported_version() == 0
-        && !REWRITE_DISABLED.load(Ordering::SeqCst)
+    host_reachable() && rewrite::astral_wire_unsupported_version() == 0
 }
 
 pub(super) fn send_bytes(bytes: &[u8]) {

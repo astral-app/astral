@@ -45,8 +45,7 @@ use astral_wire::patch::{
 };
 
 use astral_wire::rewrite::{
-    astral_settings_rewrite, astral_wire_buffer_free, astral_wire_rewrite_failures,
-    astral_wire_unsupported_version,
+    astral_settings_rewrite, astral_wire_buffer_free, astral_wire_unsupported_version, bad_pieces,
 };
 
 use astral_wire::theme::{
@@ -2372,6 +2371,7 @@ fn settings_below_search_test() {
         title: c"astral".as_ptr(),
         ..zeroed()
     };
+
     let line = pushed(&page);
     assert!(line.contains("[9,6,\"settings-content\"]"), "{line}");
     popped();
@@ -2610,7 +2610,7 @@ fn wire_harness_scenarios() {
     profile_relabel_test();
     gradient_theme_test();
     text_span_theme_test();
-    assert_eq!(astral_wire_rewrite_failures(), 0);
+    assert_eq!(bad_pieces(), 0);
     node_insert_test();
     leftover_insert_test();
     picker_preview_insert_test();

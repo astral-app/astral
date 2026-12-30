@@ -1,6 +1,6 @@
 use core::ffi::{c_int, c_uint, c_void};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use super::backdrop::wire_observe_app_gradient;
 use super::children::wire_expand_child_edits;
@@ -8,7 +8,7 @@ use super::code_blocks::wire_code_blocks;
 use super::composer::wire_track_composer;
 use super::decorate::{wire_decorate, wire_observe, wire_observe_removals};
 use super::emoji::{wire_emoji_batch, wire_reaction_emoji};
-use super::format::{MAX_SPANS, Span, readable, unknown_op, wire_scan};
+use super::format::{MAX_SPANS, Span, unknown_op, wire_scan};
 use super::ids::current_channel;
 use super::image_rewrite::wire_rewrite_images;
 use super::images::wire_track_images;
@@ -30,44 +30,93 @@ use super::patch::wire_patch_nodes;
 use super::profile_tabs::wire_profile_tabs;
 use super::regions::wire_regions;
 use super::springs::wire_observe_springs;
+use super::steps::{Health, Pass, Scanned, Stage};
 use super::theme::{color_changes, wire_patch_colors, wire_theme_active, wire_track_colors};
 
 unsafe extern "C" {
     fn free(pointer: *mut c_void);
 }
 
-type Stage = unsafe fn(*const u8, *const Span, usize, *mut Out, *mut c_int, usize);
-
-type Expansion = unsafe fn(*const u8, usize, *mut Span, *mut usize, *mut usize) -> *mut u8;
-
-const STAGES: [Stage; 16] = [
-    wire_decorate,
-    wire_patch_nodes,
-    wire_insert_nodes,
-    wire_profile_tabs,
-    wire_decorate_mentions,
-    wire_message_menu,
-    wire_popover_menu,
-    wire_channel_sheet,
-    wire_color_names,
-    wire_reaction_emoji,
-    wire_message_texts,
-    wire_code_blocks,
-    wire_regions,
-    wire_observe_app_gradient,
-    wire_observe_removals,
-    wire_motion,
+static STAGES: [Stage; 17] = [
+    Stage::new("pages", wire_rewrite_pages),
+    Stage::new("decorations", wire_decorate),
+    Stage::new("view patches", wire_patch_nodes),
+    Stage::new("added views", wire_insert_nodes),
+    Stage::new("profile tabs", wire_profile_tabs),
+    Stage::new("mentions", wire_decorate_mentions),
+    Stage::new("message menu", wire_message_menu),
+    Stage::new("popover menu", wire_popover_menu),
+    Stage::new("channel sheet", wire_channel_sheet),
+    Stage::new("name colors", wire_color_names),
+    Stage::new("reaction emoji", wire_reaction_emoji),
+    Stage::new("message texts", wire_message_texts),
+    Stage::new("code blocks", wire_code_blocks),
+    Stage::new("regions", wire_regions),
+    Stage::new("app gradient", wire_observe_app_gradient),
+    Stage::new("removed views", wire_observe_removals),
+    Stage::new("motion", wire_motion),
 ];
+
+const VIEW_PATCHES: usize = 2;
+const APP_GRADIENT: usize = 14;
+
+static PASSES: [Pass; 4] = [
+    Pass::new("child lists", wire_expand_child_edits),
+    Pass::new("pictures", wire_rewrite_images),
+    Pass::new("labels", relabelled),
+    Pass::new("emoji", emoji_replaced),
+];
+
+fn healths() -> impl Iterator<Item = &'static Health> {
+    PASSES
+        .iter()
+        .map(|pass| &pass.health)
+        .chain(STAGES.iter().map(|stage| &stage.health))
+}
+
+/// How many changes were dropped because they couldn't be read.
+pub fn bad_pieces() -> u32 {
+    healths().map(Health::bad_pieces).sum()
+}
+
+/// The steps that don't run because too much of what they wrote couldn't be read.
+pub fn steps_off() -> Vec<&'static str> {
+    healths()
+        .filter(|health| health.is_off())
+        .map(|health| health.name)
+        .collect()
+}
+
+pub fn turn_steps_off(names: &[String]) {
+    for health in healths().filter(|health| names.iter().any(|name| name == health.name)) {
+        health.turn_off();
+    }
+}
+
+unsafe fn relabelled(
+    bytes: *const u8,
+    length: usize,
+    spans: *mut Span,
+    count: *mut usize,
+    new_length: *mut usize,
+) -> *mut u8 {
+    unsafe { wire_relabel(bytes, length, spans, *count, new_length) }
+}
+
+unsafe fn emoji_replaced(
+    bytes: *const u8,
+    length: usize,
+    spans: *mut Span,
+    count: *mut usize,
+    new_length: *mut usize,
+) -> *mut u8 {
+    unsafe { wire_emoji_batch(bytes, length, spans, count, new_length) }
+}
 
 static UNSUPPORTED_VERSION: AtomicI32 = AtomicI32::new(0);
 static UNSUPPORTED_OP: AtomicI32 = AtomicI32::new(0);
-static REWRITE_FAILURES: AtomicU32 = AtomicU32::new(0);
 static REWRITE_SPANS: Mutex<Vec<Span>> = Mutex::new(Vec::new());
 static THEME_SPANS: Mutex<Vec<Span>> = Mutex::new(Vec::new());
-
-pub fn astral_wire_rewrite_failures() -> c_uint {
-    REWRITE_FAILURES.load(Ordering::Relaxed)
-}
 
 pub fn astral_wire_unsupported_version() -> c_int {
     UNSUPPORTED_VERSION.load(Ordering::Relaxed)
@@ -183,6 +232,16 @@ fn recolored(bytes: &[u8], spans: &[Span]) -> Option<Out> {
 }
 
 fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -> bool {
+    rewrite_with(&PASSES, &STAGES, original, spans, buffer)
+}
+
+fn rewrite_with(
+    passes: &[Pass],
+    stages: &[Stage],
+    original: &[u8],
+    spans: &mut [Span],
+    buffer: &mut AstralWireBuffer,
+) -> bool {
     if note_version(original) {
         return false;
     }
@@ -191,7 +250,9 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
         return false;
     };
 
-    if let Some(op) = unknown_op(&spans[..count]) {
+    let unknown = unknown_op(&spans[..count]);
+
+    if let Some(op) = unknown {
         UNSUPPORTED_OP.store(i32::from(op), Ordering::Relaxed);
     }
 
@@ -200,38 +261,15 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     let mut bytes = original.as_ptr();
     let mut length = original.len();
     let mut changed: c_int = 0;
-    let expansions: [Expansion; 2] = [wire_expand_child_edits, wire_rewrite_images];
 
-    for expand in expansions {
-        let mut expanded_length = 0;
-        let expanded = unsafe { expand(bytes, length, pointer, &mut count, &mut expanded_length) };
+    for pass in passes {
+        let batch = unsafe { core::slice::from_raw_parts(bytes, length) };
 
-        if !expanded.is_null() {
-            owned.replace(expanded, expanded_length);
-            bytes = expanded;
-            length = expanded_length;
+        if let Some(written) = unsafe { pass.rewritten(batch, pointer, &mut count, unknown) } {
+            (bytes, length) = (written.0, written.1);
+            owned.replace(written.0, written.1);
             changed = 1;
         }
-    }
-
-    let mut relabelled_length = 0;
-    let relabelled = unsafe { wire_relabel(bytes, length, pointer, count, &mut relabelled_length) };
-
-    if !relabelled.is_null() {
-        owned.replace(relabelled, relabelled_length);
-        bytes = relabelled;
-        length = relabelled_length;
-        changed = 1;
-    }
-
-    let mut emoji_length = 0;
-    let emoji = unsafe { wire_emoji_batch(bytes, length, pointer, &mut count, &mut emoji_length) };
-
-    if !emoji.is_null() {
-        owned.replace(emoji, emoji_length);
-        bytes = emoji;
-        length = emoji_length;
-        changed = 1;
     }
 
     unsafe {
@@ -266,12 +304,19 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
         wire_track_message_nodes(bytes, pointer, count);
         wire_track_composer(bytes, pointer, count);
         wire_set_template_source(raw);
-        wire_rewrite_pages(bytes, pointer, count, &mut out, &mut changed, length);
-        wire_set_template_source(core::ptr::null());
 
-        for stage in STAGES {
-            stage(bytes, pointer, count, &mut out, &mut changed, length);
+        let scanned = Scanned {
+            bytes,
+            length,
+            spans: pointer,
+            count,
+        };
+
+        for stage in stages {
+            stage.add(&scanned, &mut out, &mut changed);
         }
+
+        wire_set_template_source(core::ptr::null());
     }
 
     let base = match recolored {
@@ -282,12 +327,6 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     let out = joined(base, out);
 
     if changed == 0 || out.failed != 0 {
-        out.discard();
-        return false;
-    }
-
-    if !readable(out.written()) {
-        REWRITE_FAILURES.fetch_add(1, Ordering::Relaxed);
         out.discard();
         return false;
     }
@@ -393,29 +432,18 @@ fn theme_page(buffer: &mut AstralWireBuffer, spans: &mut [Span]) -> c_int {
     let mut out = Out::default();
     let mut appended: c_int = 0;
 
-    unsafe {
-        wire_observe_app_gradient(
-            buffer.bytes,
-            pointer,
-            count,
-            &mut out,
-            &mut appended,
-            buffer.length,
-        )
+    let scanned = Scanned {
+        bytes: buffer.bytes,
+        length: buffer.length,
+        spans: pointer,
+        count,
     };
 
-    unsafe {
-        wire_patch_nodes(
-            buffer.bytes,
-            pointer,
-            count,
-            &mut out,
-            &mut appended,
-            buffer.length,
-        )
-    };
+    for stage in [&STAGES[APP_GRADIENT], &STAGES[VIEW_PATCHES]] {
+        unsafe { stage.add(&scanned, &mut out, &mut appended) };
+    }
 
-    if appended == 0 || out.failed != 0 || !readable(out.written()) {
+    if appended == 0 || out.failed != 0 {
         out.discard();
         return changed;
     }
@@ -441,7 +469,13 @@ pub unsafe fn astral_wire_theme_page(buffer: *mut AstralWireBuffer) -> c_int {
 
 #[cfg(test)]
 mod tests {
-    use super::{AstralWireBuffer, Out, Span, WIRE_VERSION, recolored, rewrite, scans};
+    use super::{
+        AstralWireBuffer, Out, Span, Stage, WIRE_VERSION, recolored, rewrite, rewrite_with, scans,
+    };
+
+    use core::ffi::c_int;
+    use std::sync::Mutex;
+
     use crate::format::MAX_SPANS;
     use crate::index::{INDEXED_SPANS, with_index};
     use crate::tag::Op;
@@ -484,6 +518,165 @@ mod tests {
                 copy.discard();
             }
         }
+    }
+
+    const BATCH_NODE: i32 = 41;
+    const ADDED_NODE: i32 = 42;
+    const NO_OPERATION: u8 = 0xEE;
+
+    static NOTED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+
+    unsafe fn put_batch(out: *mut Out, changed: *mut c_int, bytes: *const u8, length: usize) {
+        unsafe {
+            if *changed == 0 {
+                (*out).put(core::slice::from_raw_parts(bytes, length));
+            }
+
+            *changed = 1;
+        }
+    }
+
+    unsafe fn adds_a_view(
+        bytes: *const u8,
+        _: *const Span,
+        _: usize,
+        out: *mut Out,
+        changed: *mut c_int,
+        length: usize,
+    ) {
+        unsafe {
+            put_batch(out, changed, bytes, length);
+            (*out).create(ADDED_NODE, b"view", 0);
+        }
+    }
+
+    unsafe fn writes_too_little(
+        bytes: *const u8,
+        spans: *const Span,
+        count: usize,
+        out: *mut Out,
+        changed: *mut c_int,
+        length: usize,
+    ) {
+        let mut noted = NOTED.lock().expect("noted views");
+
+        for span in unsafe { core::slice::from_raw_parts(spans, count) } {
+            if span.op == Op::Create {
+                noted.push(span.id);
+            } else if span.op == Op::Remove {
+                let batch = crate::format::batch_of(bytes, span);
+                noted.retain(|node| {
+                    (0..span.child_count)
+                        .all(|position| crate::format::child(batch, span, position) != *node)
+                });
+            }
+        }
+
+        unsafe {
+            put_batch(out, changed, bytes, length);
+            (*out).remove(&[ADDED_NODE]);
+            (*out).length -= 1;
+        }
+    }
+
+    unsafe fn writes_no_operation(
+        bytes: *const u8,
+        _: *const Span,
+        _: usize,
+        out: *mut Out,
+        changed: *mut c_int,
+        length: usize,
+    ) {
+        unsafe {
+            put_batch(out, changed, bytes, length);
+            (*out).put8(NO_OPERATION);
+        }
+    }
+
+    #[test]
+    fn unreadable_changes_are_dropped_and_their_step_is_turned_off() {
+        let stages = [
+            Stage::new("too little", writes_too_little),
+            Stage::new("good", adds_a_view),
+            Stage::new("no operation", writes_no_operation),
+            Stage::new("also good", adds_a_view),
+        ];
+        let mut batch = Out::batch();
+        batch.create(BATCH_NODE, b"view", 0);
+        let mut expected = Out::default();
+        expected.put(batch.written());
+        expected.create(ADDED_NODE, b"view", 0);
+        expected.create(ADDED_NODE, b"view", 0);
+        let mut spans = vec![Span::default(); MAX_SPANS];
+
+        for round in 1..=4 {
+            let mut buffer = AstralWireBuffer {
+                bytes: core::ptr::null_mut(),
+                length: 0,
+            };
+
+            assert!(rewrite_with(
+                &[],
+                &stages,
+                batch.written(),
+                &mut spans,
+                &mut buffer
+            ));
+            assert_eq!(
+                unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) },
+                expected.written()
+            );
+            unsafe { super::astral_wire_buffer_free(&mut buffer) };
+            assert!(NOTED.lock().expect("noted views").is_empty());
+            assert_eq!(
+                stages.each_ref().map(|stage| stage.health.is_off()),
+                [round >= 3, false, round >= 3, false]
+            );
+        }
+
+        batch.discard();
+        expected.discard();
+    }
+
+    unsafe fn cuts_the_batch(
+        bytes: *const u8,
+        length: usize,
+        _: *mut Span,
+        _: *mut usize,
+        new_length: *mut usize,
+    ) -> *mut u8 {
+        let copy = super::copy_of(unsafe { core::slice::from_raw_parts(bytes, length - 1) });
+        unsafe { *new_length = copy.length };
+
+        copy.bytes
+    }
+
+    #[test]
+    fn a_batch_a_step_broke_is_passed_on_as_it_came() {
+        let passes = [super::Pass::new("cuts", cuts_the_batch)];
+        let stages = [Stage::new("good", adds_a_view)];
+        let mut batch = Out::batch();
+        batch.create(BATCH_NODE, b"view", 0);
+        let mut spans = vec![Span::default(); MAX_SPANS];
+
+        let mut buffer = AstralWireBuffer {
+            bytes: core::ptr::null_mut(),
+            length: 0,
+        };
+
+        assert!(rewrite_with(
+            &passes,
+            &stages,
+            batch.written(),
+            &mut spans,
+            &mut buffer
+        ));
+        let written = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) };
+        assert!(written.starts_with(batch.written()));
+        assert_eq!(passes[0].health.bad_pieces(), 1);
+        assert_eq!(super::bad_pieces(), 0);
+        unsafe { super::astral_wire_buffer_free(&mut buffer) };
+        batch.discard();
     }
 
     #[test]
