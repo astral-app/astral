@@ -352,6 +352,7 @@ fn status() -> Value {
     json!({
         "network": super::network::stats(),
         "lua": crate::lua::host::lock_wait_stats(),
+        "discordRecords": crate::discord::cache::kept_stats(),
         "wire": {
             "channel": crate::wire::ids::astral_wire_current_channel().to_string(),
             "authors": stats.authors,
