@@ -9,7 +9,7 @@ outputs:
     description: The digest of the toolchain alone, the prefix of the other one
     value: ${{ steps.digest.outputs.toolchain }}
   compiler:
-    description: The digest of the toolchain and Whizzler's revision, patch and build script
+    description: The digest of the toolchain and Whizzler's revision and build script
     value: ${{ steps.digest.outputs.compiler }}
   crates:
     description: The digest of the external packages behind the one of the compiler that builds them
@@ -25,7 +25,7 @@ runs:
         recipe=.github/actions/whizzler
         toolchain=$(sha256sum rust-toolchain.toml | cut -c1-12)
         packages=$(awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /' Cargo.lock | sha256sum | cut -c1-20)
-        compiler=$(cat rust-toolchain.toml "$recipe/revision" "$recipe/astral.patch" "$recipe/install.sh" | sha256sum | cut -c1-16)
+        compiler=$(cat rust-toolchain.toml "$recipe/revision" "$recipe/install.sh" | sha256sum | cut -c1-16)
         {
           echo "toolchain=$toolchain"
           echo "digest=$toolchain-$packages"

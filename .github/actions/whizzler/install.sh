@@ -11,9 +11,8 @@ export RUSTUP_TOOLCHAIN="$toolchain" CARGO_BUILD_RUSTC_WRAPPER="" RUSTC_WRAPPER=
 rustup toolchain install "$toolchain" --profile minimal --no-self-update --component rustc-dev,rust-src,llvm-tools
 
 git -C "$source" init --quiet
-git -C "$source" fetch --quiet --depth=1 https://github.com/WhizzleWhizzle/whizzler.git "$(cat "$recipe/revision")"
+git -C "$source" fetch --quiet --depth=1 https://github.com/castdrian/whizzler.git "$(cat "$recipe/revision")"
 git -C "$source" checkout --quiet --force --detach FETCH_HEAD
-git -C "$source" apply --index "$recipe/astral.patch"
 
 cd "$source"
 cargo build --quiet --locked --release --target-dir target -p whizzler-conductor -p whizzler-cc -p wz-core

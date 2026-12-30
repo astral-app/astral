@@ -78,7 +78,7 @@ Outside this repository, `astral-dev lsp` gives any LSP editor diagnostics, comp
 
 ### Developing astral
 
-Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`), [Whizzler](https://github.com/WhizzleWhizzle/whizzler) for Rust builds, [cargo-nextest](https://nexte.st) for the tests, and [mr-boxington](https://mr-boxington.jdx.dev/) to cache C code. Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
+Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`), [Whizzler](https://github.com/castdrian/whizzler) for Rust builds, [cargo-nextest](https://nexte.st) for the tests, and [mr-boxington](https://mr-boxington.jdx.dev/) to cache C code. Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
 
 ```bash
 cargo install mbx --locked --version 2.5.1
@@ -92,7 +92,7 @@ whizzler astral test
 whizzler astral build-deb
 ```
 
-Use `whizzler` wherever you would type `cargo` (`whizzler build`, `whizzler clippy`, `whizzler nextest run`). It replaces LLVM with its own code generator and keeps compiled crates in `~/.whizzler`. The install script builds it from the revision and patch in `.github/actions/whizzler` for the nightly in `rust-toolchain.toml`; run it again when either changes. Quick phone builds never fall back to LLVM: a crate Whizzler cannot compile fails them. Release phone builds, WebAssembly and the servers go through Cargo, because LLVM's code runs faster.
+Use `whizzler` wherever you would type `cargo` (`whizzler build`, `whizzler clippy`, `whizzler nextest run`). It replaces LLVM with its own code generator and keeps compiled crates in `~/.whizzler`. The install script builds it from the revision of astral's fork in `.github/actions/whizzler` for the nightly in `rust-toolchain.toml`; run it again when either changes. Quick phone builds never fall back to LLVM: a crate Whizzler cannot compile fails them. Release phone builds, WebAssembly and the servers go through Cargo, because LLVM's code runs faster.
 
 `whizzler astral` builds the `astral` CLI; run it with no arguments to list every command. `whizzler astral watch` keeps a booted device in step while you work: edited plugins are pushed, core or native edits swap in an unoptimised library within seconds, and theme edits redeploy to the vphone (`DEVICE=android` for the emulator).
 
