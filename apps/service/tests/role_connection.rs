@@ -5,13 +5,26 @@ use serde_json::json;
 #[test]
 fn discord_answers_with_text_for_the_same_values() {
     let sent = metadata(Standing {
-        contribution: Contribution::None,
+        contribution: Contribution::default(),
         sponsor: true,
         answers: 2,
         hours: 312,
     });
     let stored = json!({"addon_developer": "0", "contributor": "0", "sponsor": "1", "answers": "2", "hours": "312"});
     assert!(matches(&json!({ "metadata": stored }), &sent));
+}
+
+#[test]
+fn someone_can_hold_both_contribution_roles() {
+    let sent = metadata(Standing {
+        contribution: Contribution {
+            addon_developer: true,
+            contributor: true,
+        },
+        ..Standing::default()
+    });
+    assert_eq!(sent["addon_developer"], 1);
+    assert_eq!(sent["contributor"], 1);
 }
 
 #[test]

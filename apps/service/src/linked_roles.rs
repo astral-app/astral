@@ -258,7 +258,7 @@ fn pull_request_paths(page: &Value) -> impl Iterator<Item = &str> {
 
 async fn contribution(github_token: &str, login: &str) -> Result<Contribution> {
     let search = format!("repo:{REPOSITORY} is:pr is:merged author:{login}");
-    let mut found = Contribution::None;
+    let mut found = Contribution::default();
     let mut after = Value::Null;
 
     for _ in 0..MAX_PULL_REQUEST_PAGES {
@@ -280,7 +280,7 @@ async fn contribution(github_token: &str, login: &str) -> Result<Contribution> {
             .and_then(Value::as_bool)
             .unwrap_or(false);
 
-        if found.contributor() || !more {
+        if found.is_complete() || !more {
             break;
         }
 
@@ -533,10 +533,15 @@ async fn discord_callback(request: Request, context: RouteContext<()>) -> Result
 }
 
 fn granted(found: Standing) -> String {
-    let contribution = match found.contribution {
-        Contribution::Outside => "You qualify for the Contributor role.",
-        Contribution::AddonsOnly => "You qualify for the Addon Developer role.",
-        Contribution::None => {
+    let Contribution {
+        addon_developer,
+        contributor,
+    } = found.contribution;
+    let contribution = match (contributor, addon_developer) {
+        (true, true) => "You qualify for the Contributor and Addon Developer roles.",
+        (true, false) => "You qualify for the Contributor role.",
+        (false, true) => "You qualify for the Addon Developer role.",
+        (false, false) => {
             "No merged pull request of yours was found yet. Your roles update by themselves once one merges."
         }
     };

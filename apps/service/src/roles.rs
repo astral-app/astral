@@ -1,27 +1,24 @@
 const ADDON_PATHS: [&str; 2] = ["packages/addons/", "packages/catalog/"];
 
+/// What someone's merged pull requests changed. Both can be true, and each earns its own role.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Contribution {
-    #[default]
-    None,
-    AddonsOnly,
-    Outside,
+pub struct Contribution {
+    pub addon_developer: bool,
+    pub contributor: bool,
 }
 
 impl Contribution {
     pub fn with_path(self, path: &str) -> Self {
-        match (self, is_addon_path(path)) {
-            (Self::Outside, _) | (_, false) => Self::Outside,
-            (_, true) => Self::AddonsOnly,
+        let addon = is_addon_path(path);
+
+        Self {
+            addon_developer: self.addon_developer || addon,
+            contributor: self.contributor || !addon,
         }
     }
 
-    pub fn addon_developer(self) -> bool {
-        self == Self::AddonsOnly
-    }
-
-    pub fn contributor(self) -> bool {
-        self == Self::Outside
+    pub fn is_complete(self) -> bool {
+        self.addon_developer && self.contributor
     }
 }
 
@@ -40,16 +37,25 @@ pub fn is_addon_path(path: &str) -> bool {
 pub fn classify<'a>(paths: impl IntoIterator<Item = &'a str>) -> Contribution {
     paths
         .into_iter()
-        .fold(Contribution::None, Contribution::with_path)
+        .fold(Contribution::default(), Contribution::with_path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const ADDONS: Contribution = Contribution {
+        addon_developer: true,
+        contributor: false,
+    };
+    const ASTRAL: Contribution = Contribution {
+        addon_developer: false,
+        contributor: true,
+    };
+
     #[test]
     fn nothing_merged_gives_no_role() {
-        assert_eq!(classify([]), Contribution::None);
+        assert_eq!(classify([]), Contribution::default());
     }
 
     #[test]
@@ -58,24 +64,22 @@ mod tests {
             "packages/addons/plugins/quote-card/main.lua",
             "packages/catalog/index.toml",
         ]);
-        assert!(found.addon_developer());
-        assert!(!found.contributor());
+        assert_eq!(found, ADDONS);
     }
 
     #[test]
-    fn any_change_outside_addons_gives_contributor() {
-        let found = classify([
+    fn a_change_to_astral_itself_adds_contributor_and_keeps_addon_developer() {
+        let paths = [
             "packages/addons/plugins/a/main.lua",
             "crates/core/src/lib.rs",
-        ]);
-        assert!(found.contributor());
-        assert!(!found.addon_developer());
-        assert_eq!(found.with_path("packages/addons/b"), Contribution::Outside);
+        ];
+        assert!(classify(paths).is_complete());
+        assert!(classify(paths.into_iter().rev()).is_complete());
     }
 
     #[test]
     fn lookalike_prefixes_are_outside() {
-        assert_eq!(classify(["packages/addons-tools/x"]), Contribution::Outside);
-        assert_eq!(classify(["README.md"]), Contribution::Outside);
+        assert_eq!(classify(["packages/addons-tools/x"]), ASTRAL);
+        assert_eq!(classify(["README.md"]), ASTRAL);
     }
 }

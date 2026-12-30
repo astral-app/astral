@@ -23,8 +23,8 @@ impl From<Standing> for Earned {
     fn from(standing: Standing) -> Self {
         Self {
             sponsor: standing.sponsor,
-            contributor: standing.contribution.contributor(),
-            addon_developer: standing.contribution.addon_developer(),
+            contributor: standing.contribution.contributor,
+            addon_developer: standing.contribution.addon_developer,
         }
     }
 }
