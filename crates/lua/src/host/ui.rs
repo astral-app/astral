@@ -2,6 +2,7 @@ use crate::enums::{Event, SheetItemType, Target};
 use crate::handle::Lua;
 use crate::host::commands::Command;
 use crate::plugins::capability::Capability;
+use crate::plugins::storage::Place;
 use crate::support::question::{DateMode, DateQuestion, Detail, Question};
 use core::ffi::c_int;
 use std::collections::BTreeSet;
@@ -9,6 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use astral_pluto_vm::marks;
 use serde_json::{Value, json};
 
 use crate::api::{self as lua, Mode, NOREF};
@@ -851,6 +853,7 @@ pub fn settings_text(lua: &mut Lua) -> Outcome {
     }
 
     let mut value = host::stored_string(&host::setting_key(plugin, &key), &fallback);
+    host::stored_marks::give_back(lua, Place::Setting, &key);
 
     if value.len() > maximum || (color && !is_color_text(&value)) {
         value = fallback;
@@ -863,8 +866,13 @@ pub fn settings_text(lua: &mut Lua) -> Outcome {
 
 pub fn settings_get(lua: &mut Lua) -> Outcome {
     let key = lua.check_text(1)?;
+    let value = host::stored(&host::setting_key(me(lua), &key));
 
-    match host::stored(&host::setting_key(me(lua), &key)) {
+    if matches!(value, Some(Value::String(_))) {
+        host::stored_marks::give_back(lua, Place::Setting, &key);
+    }
+
+    match value {
         Some(Value::Bool(flag)) => lua.push_bool(flag),
         Some(Value::Number(number)) if number.is_i64() => {
             lua.push_integer(number.as_i64().unwrap_or(0))
@@ -881,7 +889,8 @@ pub fn settings_get(lua: &mut Lua) -> Outcome {
 }
 
 pub fn settings_set(lua: &mut Lua) -> Outcome {
-    let key = host::setting_key(me(lua), &lua.check_text(1)?);
+    let name = lua.check_text(1)?;
+    let key = host::setting_key(me(lua), &name);
 
     let value = match lua.kind(2) {
         lua::Type::Boolean => json!(lua.to_bool(2)),
@@ -893,7 +902,13 @@ pub fn settings_set(lua: &mut Lua) -> Outcome {
         _ => return Err("astral.settings.set: unsupported value".into()),
     };
 
+    let is_text = value.is_string();
     host::store(&key, value);
+
+    if is_text {
+        host::stored_marks::keep(lua, Place::Setting, &name, marks::current());
+    }
+
     host::refresh_decorations();
 
     Ok(0)
