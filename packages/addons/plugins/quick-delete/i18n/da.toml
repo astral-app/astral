@@ -1,0 +1,4 @@
+MESSAGES = "Beskeder"
+MESSAGES_SUBTITLE = "Sletter beskeder uden bekræftelse."
+EMBEDS = "Indlejringer"
+EMBEDS_SUBTITLE = "Sletter indlejringer uden bekræftelse."

@@ -3649,6 +3649,57 @@ updated = 1798589883
 name = "Mime | N0_.q3"
 id = "957164619061932045"
 
+[[plugins]]
+id = "astral.chatbox-avatar"
+name = "Chatbox Avatar"
+version = "0.0.1"
+min_api_version = "0.25.0"
+description = "Shows your avatar in the chat input. Tap it to open your profile, or hold it to change your status."
+icon = "UserCircleIcon"
+permissions = [
+	"discord.guilds",
+	"discord.members",
+	"discord.users",
+	"events.gateway",
+	"ui.composer",
+	"ui.insert",
+	"ui.navigate",
+	"ui.press",
+]
+base = "plugins/astral.chatbox-avatar/"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
+
+[[plugins]]
+id = "astral.quick-delete"
+name = "Quick Delete"
+version = "0.0.1"
+min_api_version = "0.1.42"
+description = "Deletes messages and removes embeds without asking whether you are sure."
+icon = "ChatDotsIcon"
+permissions = ["ui.patch", "ui.press"]
+base = "plugins/astral.quick-delete/"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
+
+[[plugins]]
+id = "astral.show-image-links"
+name = "Show Image Links"
+version = "0.0.1"
+min_api_version = "0.22.0"
+description = "Shows the link of a message that is only a linked image or GIF, which Discord hides."
+icon = "LinkIcon"
+permissions = ["events.gateway", "net.discord", "messages.local"]
+base = "plugins/astral.show-image-links/"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
+
 [[themes]]
 id = "astral"
 name = "astral"

@@ -1,6 +1,6 @@
 # Plugins
 
-97 first-party plugins for astral, each in its own folder here.
+100 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -17,6 +17,7 @@
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Channel Typing Indicators](channel-typing-indicators/): Shows animated typing dots and avatars beside channels where people are typing.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Character Counter](character-counter/): Shows the current message length and Discord's character limit in the composer.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Chat Bubbles](chat-bubbles/): Draws a rounded bubble behind each message.
+- <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Chatbox Avatar](chatbox-avatar/): Shows your avatar in the chat input. Tap it to open your profile, or hold it to change your status.
 - <img src="../../assets/readme-icons/link-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Clear URLs](clear-urls/): Removes tracking garbage from URLs before you send them, with the public ClearURLs rules (LGPL-3.0) and a few of its own.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Cross Mod Badges](cross-mod-badges/): Shows the badges people have from other client mods, such as Vencord, Aliucord and BetterDiscord, on their profile.
 - <img src="../../assets/readme-icons/keyboard-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom Commands](custom-commands/): Create slash commands that send saved text, images, and videos.
@@ -70,6 +71,7 @@
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Preview Message](preview-message/): Preview a message before sending it.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Privacy Screen](privacy-screen/): Hides your chats in the app switcher: a blur on iOS, a blank preview on Android, which also blocks screenshots there.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [PronounDB](pronoundb/): Adds pronouns to user messages using PronounDB.
+- <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Quick Delete](quick-delete/): Deletes messages and removes embeds without asking whether you are sure.
 - <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Quote Card](quote-card/): Turns a message into a shareable quote image from its long-press menu, with a preview and a choice of styles before you send it.
 - <img src="../../assets/readme-icons/reaction-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Reaction Avatars](reaction-avatars/): Shows the people who reacted beside each message reaction.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Relationship Notifier](relationship-notifier/): Tells you when a friend removes you, a friend request is cancelled, or you're removed from a server or group DM. Friends and servers are also checked for changes while you were away.
@@ -80,6 +82,7 @@
 - <img src="../../assets/readme-icons/hourglass-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Send Timestamps](send-timestamps/): Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time.
 - <img src="../../assets/readme-icons/paint-palette-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Settings Theme](settings-theme/): Shows your Nitro or custom app theme behind User Settings and every page in it, which Discord leaves plain.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Shiki Codeblocks](shiki-codeblocks/): Highlights code blocks with VS Code-style syntax colors.
+- <img src="../../assets/readme-icons/link-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Show Image Links](show-image-links/): Shows the link of a message that is only a linked image or GIF, which Discord hides.
 - <img src="../../assets/readme-icons/show-me-your-name.svg" width="20" height="20" align="absmiddle" alt=""> [Show Me Your Name](show-me-your-name/): Display usernames next to display names, or show usernames only.
 - <img src="../../assets/readme-icons/show-timeout-duration.svg" width="20" height="20" align="absmiddle" alt=""> [Show Timeout Duration](show-timeout-duration/): Shows how much longer a user's timeout will last.
 - <img src="../../assets/readme-icons/keyboard-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Silent Typing](silent-typing/): Hides that you are typing, with a toggle in the chat input to turn it on and off.
