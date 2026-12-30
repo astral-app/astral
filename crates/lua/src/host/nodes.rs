@@ -21,6 +21,7 @@ use crate::host::hooks::{
     running_plugins, snowflake, write_raw, write_text,
 };
 
+use crate::discord::missing::{Asker, Asking};
 use crate::host::arrange;
 use crate::host::drawing::Part;
 use crate::host::recent_rows::RecentRows;
@@ -159,6 +160,7 @@ pub unsafe fn astral_lua_image_rewrite(
         return busy("images", 0);
     };
 
+    let _asking = Asking::begin(Asker::Unknown);
     let mut current = unsafe { c_text(uri) };
     let mut changed = false;
 
@@ -289,6 +291,7 @@ pub unsafe fn astral_lua_patch_node(
     };
 
     let identifier = unsafe { c_text(target.identifier) };
+    let _asking = Asking::begin(Asker::element(target.message_id, &identifier));
     let kind = unsafe { c_text(target.kind) };
     let mut owners = crate::host::conflicts::PatchOwners::default();
     provenance::forget(target.node);
@@ -958,6 +961,7 @@ pub unsafe fn astral_lua_insert_nodes(
 
     let nodes = unsafe { core::slice::from_raw_parts_mut(nodes, capacity) };
     let identifier = unsafe { c_text(target.identifier) };
+    let _asking = Asking::begin(Asker::element(target.message_id, &identifier));
     let kind = unsafe { c_text(target.kind) };
     let mut count = 0;
     let groups = core::cell::RefCell::new(Vec::new());
@@ -1152,6 +1156,7 @@ pub unsafe fn astral_lua_code_block(
         return busy("code blocks", -1);
     };
 
+    let _asking = Asking::begin(Asker::row(context.message_id, 0));
     let message = snowflake(context.message_id);
     let channel = snowflake(context.channel_id);
     let code = String::from_utf8_lossy(crate::support::bridge::bytes(
@@ -1228,6 +1233,8 @@ pub unsafe fn astral_lua_message_background(
     let Some(_held) = host::try_lock() else {
         return busy("message backgrounds", -1);
     };
+
+    let _asking = Asking::begin(Asker::row(context.message_id, context.user_id));
 
     if !running_plugins()
         .into_iter()
@@ -1445,6 +1452,8 @@ pub unsafe fn astral_lua_name_color(context: *const AstralNameContext, color: *m
     let Some(_held) = host::try_lock() else {
         return busy("name colours", 0);
     };
+
+    let _asking = Asking::begin(Asker::row(0, context.user_id));
 
     if !text_style::wanted() {
         return 0;
@@ -1795,6 +1804,7 @@ fn note_full_name() {
 }
 
 fn decorate_with_lua(context: &AstralDecorationContext, tags: &mut [AstralTag]) -> usize {
+    let _asking = Asking::begin(Asker::row(context.message_id, context.user_id));
     let message = snowflake(context.message_id);
     let channel = resolve_channel(context.channel_id, &message);
     let mut user = snowflake(context.user_id);
