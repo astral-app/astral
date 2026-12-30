@@ -186,9 +186,14 @@ for index = 1, 10000 do
 end
 local COUNTED <const> = 1000
 local instructions = 0
-debug.sethook(fn() instructions += COUNTED end, "", COUNTED)
+local counts <const> = debug.sethook ~= nil
+if counts then
+	debug.sethook(fn() instructions += COUNTED end, "", COUNTED)
+end
 gateway({ type = astral.DispatchType.Ready, data = { users = crowd } })
-debug.sethook()
-assert(instructions > 0 and instructions < 160000, $"a busy account takes {instructions} instructions")
+if counts then
+	debug.sethook()
+	assert(instructions > 0 and instructions < 160000, $"a busy account takes {instructions} instructions")
+end
 assert(is_null(crowd[1].primary_guild) and type(crowd[10000].primary_guild) == "table", "leaves the rest as it is")
 print("declutter ok")

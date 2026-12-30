@@ -98,6 +98,29 @@ fn holds_text(node: i32) -> bool {
         .any(|child| node_record(child).is_some_and(|record| record.kind == "text"))
 }
 
+/// The picture an element is looked up by, which a recording may not show.
+fn described_picture(path: &str) -> Option<&str> {
+    let conditions = path.split_once('\u{1d}')?.0.get(1..)?;
+
+    conditions
+        .split(['\u{1c}', '\u{1f}'])
+        .find_map(|field| field.strip_prefix('s'))
+}
+
+fn screens_showing(picture: &str) -> Vec<String> {
+    screens()
+        .into_iter()
+        .filter(|(_, screen)| {
+            screen.batches.iter().any(|batch| {
+                batch
+                    .windows(picture.len())
+                    .any(|bytes| bytes == picture.as_bytes())
+            })
+        })
+        .map(|(name, _)| name)
+        .collect()
+}
+
 #[test]
 fn relative_descriptions_find_the_same_row_in_every_recorded_layout() {
     let (mut members, mut channels, mut dividers) = (0, 0, 0);
@@ -138,10 +161,18 @@ fn addons_find_their_elements_in_the_recorded_screens() {
     support::stop_host();
     assert!(!selectors.is_empty());
     let mut found: BTreeMap<&(String, String, String), usize> = BTreeMap::new();
+    let pictured: BTreeMap<&str, Vec<String>> = selectors
+        .iter()
+        .filter_map(|(_, _, path)| described_picture(path))
+        .map(|picture| (picture, screens_showing(picture)))
+        .collect();
 
-    each_named_element(|_, node, identifier, _| {
+    each_named_element(|screen, node, identifier, _| {
         for selector in &selectors {
-            if identifier.starts_with(&selector.1) {
+            let is_shown = described_picture(&selector.2)
+                .is_none_or(|picture| pictured[picture].iter().any(|name| name == screen));
+
+            if is_shown && identifier.starts_with(&selector.1) {
                 *found.entry(selector).or_default() +=
                     usize::from(resolved_from(node, selector.2.as_bytes()) > 0);
             }
