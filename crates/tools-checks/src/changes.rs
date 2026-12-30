@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::repository_tests::{self, RepositoryReads, TestScope};
 use astral_tools_build::repo::{self, strings};
 
 const LOCKFILE: &str = "Cargo.lock";
@@ -63,6 +64,7 @@ pub fn dependencies_changed(files: Option<&[String]>) -> bool {
 }
 
 const PLUGIN_ROOTS: [&str; 2] = ["packages/addons/plugins/", "packages/addons/internal/"];
+
 const SHARED_BY_PLUGIN_TESTS: [&str; 5] = [
     "crates/",
     "packages/sdk/",
@@ -136,6 +138,7 @@ fn touches_whole_workspace(files: &[String]) -> bool {
 struct Member {
     folder: String,
     dependencies: Vec<String>,
+    reads: RepositoryReads,
 }
 
 fn members() -> Result<BTreeMap<String, Member>, String> {
@@ -175,6 +178,7 @@ fn members() -> Result<BTreeMap<String, Member>, String> {
             Member {
                 folder,
                 dependencies,
+                reads: RepositoryReads::of(package),
             },
         );
     }
@@ -214,24 +218,25 @@ pub fn affected_packages(files: &[String]) -> Result<Option<Vec<String>>, String
     }
 
     let members = members()?;
-    let mut changed: BTreeSet<String> = members
+    let changed = members
         .iter()
-        .filter(|(_, member)| {
-            !member.folder.is_empty() && files.iter().any(|file| file.starts_with(&member.folder))
-        })
+        .filter(|(_, member)| changed_itself(Some(member), files))
         .map(|(name, _)| name.clone())
         .collect();
 
+    Ok(reaching_changes(changed, files, &members))
+}
+
+fn reaching_changes(
+    mut changed: BTreeSet<String>,
+    files: &[String],
+    members: &BTreeMap<String, Member>,
+) -> Option<Vec<String>> {
     if files.iter().any(|file| file == LOCKFILE) {
-        let Some(reaching) = members_reaching_lockfile_changes() else {
-            return Ok(None);
-        };
-        changed.extend(reaching);
+        changed.extend(members_reaching_lockfile_changes()?);
     }
 
-    Ok(Some(
-        with_dependents(changed, &members).into_iter().collect(),
-    ))
+    Some(with_dependents(changed, members).into_iter().collect())
 }
 
 type LockedVersions = BTreeMap<String, BTreeSet<String>>;
@@ -343,14 +348,31 @@ fn reaches_repository_tests(file: &str) -> bool {
     !file.starts_with("docs/") && !file.ends_with(".md")
 }
 
-pub fn affected_test_packages(files: &[String]) -> Result<Option<Vec<String>>, String> {
-    let Some(mut packages) = affected_packages(files)? else {
+/// The packages whose tests a change can break and, per package, the test files that read a
+/// changed file. A package whose code changed runs all its tests.
+pub fn affected_tests(files: &[String]) -> Result<Option<SelectedTests>, String> {
+    if touches_whole_workspace(files) {
+        return Ok(None);
+    }
+
+    let members = members()?;
+    let changed = members
+        .iter()
+        .filter(|(_, member)| {
+            changed_itself(Some(member), files) || member.reads.compiles_any(files)
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+
+    let Some(mut packages) = reaching_changes(changed, files, &members) else {
         return Ok(None);
     };
 
-    let members = members()?;
     packages.retain(|name| {
-        !OWN_CHANGES_ONLY.contains(&name.as_str()) || changed_itself(members.get(name), files)
+        !OWN_CHANGES_ONLY.contains(&name.as_str())
+            || members.get(name).is_some_and(|member| {
+                changed_itself(Some(member), files) || member.reads.compiles_any(files)
+            })
     });
     let outside_crates = files.iter().any(|file| {
         reaches_repository_tests(file)
@@ -359,12 +381,46 @@ pub fn affected_test_packages(files: &[String]) -> Result<Option<Vec<String>>, S
                 .any(|member| !member.folder.is_empty() && file.starts_with(&member.folder))
     });
 
-    if outside_crates && !packages.iter().any(|name| name == REPOSITORY_READER) {
-        packages.push(REPOSITORY_READER.to_owned());
-        packages.sort();
+    let mut scope: TestScope = members
+        .iter()
+        .map(|(name, member)| (name.clone(), Some(member.reads.tests_reading(files))))
+        .filter(|(_, tests)| tests.as_ref().is_some_and(|names| !names.is_empty()))
+        .collect();
+    scope.extend(packages.into_iter().map(|name| (name, None)));
+
+    if outside_crates {
+        scope.insert(REPOSITORY_READER.to_owned(), None);
     }
 
-    Ok(Some(packages))
+    let filterset = repository_tests::filterset(&scope, |name| {
+        members
+            .get(name)
+            .is_some_and(|member| member.reads.in_one_program)
+    });
+
+    Ok(Some(SelectedTests { scope, filterset }))
+}
+
+pub struct SelectedTests {
+    pub scope: TestScope,
+    pub filterset: Option<String>,
+}
+
+impl SelectedTests {
+    pub fn packages(&self) -> Vec<String> {
+        self.scope.keys().cloned().collect()
+    }
+
+    pub fn describe(&self) -> String {
+        self.scope
+            .iter()
+            .map(|(package, tests)| match tests {
+                None => package.clone(),
+                Some(names) => format!("{package} ({})", names.join(", ")),
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 }
 
 const WORKSPACE_HACK_FOLDER: &str = "crates/workspace-hack/";
