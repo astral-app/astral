@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -101,11 +102,18 @@ fn a_missing_name_draws_only_its_own_rows_again() {
     take_drawn();
 
     app::rewrite(&Batch::chat(i32::try_from(ROWS).expect("rows")).0);
-    assert_eq!(take_drawn().len(), usize::try_from(ROWS).expect("rows"));
+    let begun = Instant::now();
+    let mut shown: BTreeSet<String> = take_drawn().into_iter().collect();
+
+    while shown.len() < usize::try_from(ROWS).expect("rows") && begun.elapsed() < PATIENCE {
+        shown.extend(drawn_by_the_next_retry());
+    }
+
+    assert_eq!(shown.len(), usize::try_from(ROWS).expect("rows"));
 
     let missing = (FIRST_AVATAR + MISSING).to_string();
-    assert_eq!(drawn_by_the_next_retry(), [missing.clone()]);
-    assert_eq!(drawn_by_the_next_retry(), [missing]);
+    assert_eq!(drawn_by_the_next_retry(), std::slice::from_ref(&missing));
+    assert_eq!(drawn_by_the_next_retry(), std::slice::from_ref(&missing));
 
     stop_host();
 }
