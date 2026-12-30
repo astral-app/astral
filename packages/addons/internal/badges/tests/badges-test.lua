@@ -3,8 +3,11 @@ local intercepts = {}
 local network
 local timers = {}
 local stored = {}
+local logged
 astral = {
-	log = fn() end,
+	log = fn(message)
+		logged = message
+	end,
 	i18n = {
 		t = |key| -> key,
 	},
@@ -256,6 +259,7 @@ assert(load_profile(2) == "astral-sponsor astral-contributor 18 9", "badges show
 assert(names(load_collection({ 18, 9 }, { 14 })) == "sponsor contributor 22 18 9")
 save("12", { display_order = { 18, ids.contributor, 9, ids.sponsor } })
 assert(#agree("12").body.display_order == 4, "an arrangement that can't be kept doesn't stop the addon")
+assert(logged == "Failed to keep the badge arrangement:")
 astral.storage.account = account
 
 restart()

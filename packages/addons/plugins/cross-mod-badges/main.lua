@@ -404,7 +404,10 @@ astral.net.intercept({
 			return nil
 		end
 		unsaved = nil
-		pcall(astral.storage.account.set, LAYOUT_KEY, change.layout)
+		local kept, problem = pcall(astral.storage.account.set, LAYOUT_KEY, change.layout)
+		if not kept then
+			astral.log("Failed to keep the badge arrangement:", problem)
+		end
 		discord_shown = change.order or discord_shown
 		discord_hidden = change.hidden or discord_hidden
 		local settings = astral.json.decode(response.body or "")

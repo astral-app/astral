@@ -3,8 +3,11 @@ local intercepts = {}
 local network
 local timers = {}
 local stored = {}
+local logged
 astral = {
-	log = fn() end,
+	log = fn(message)
+		logged = message
+	end,
 	i18n = {
 		t = || -> "{mod}: {name}",
 	},
@@ -129,6 +132,7 @@ local fn sign_in_late()
 	saving.request({ id = "21", body = { display_order = { first, 10000, 18, second } } })
 	local late = saving.response({ id = "21" }, { status = 200, body = {} })
 	assert(#late.body.display_order == 4, "an arrangement that can't be kept doesn't stop the addon")
+	assert(logged == "Failed to keep the badge arrangement:")
 	astral.storage.account = account
 end
 
