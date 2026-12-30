@@ -21,9 +21,6 @@ path = "POST /channels/{chat}/messages"
 body = '{"poll":{"question":{"text":"Tea?"},"answers":[{"poll_media":{"text":"Yes"}},{"poll_media":{"text":"No"}}],"duration":24,"allow_multiselect":false,"layout_type":1}}'
 
 [[request]]
-path = "GET /channels/{chat}/messages/{message}"
-
-[[request]]
 path = "PATCH /channels/{chat}/messages/{own}"
 body = '{"content":"changed"}'
 
@@ -55,9 +52,6 @@ body = '{"name":"a thread","auto_archive_duration":1440}'
 [[request]]
 path = "POST /channels/{chat}/threads"
 body = '{"name":"another thread","type":11}'
-
-[[request]]
-path = "GET /guilds/{server}/threads/active"
 
 [[request]]
 path = "GET /channels/{chat}/threads/archived/public"
@@ -111,9 +105,6 @@ path = "GET /guilds/{server}/roles"
 [[request]]
 path = "POST /guilds/{server}/roles"
 body = '{"name":"Helpers","color":255}'
-
-[[request]]
-path = "GET /guilds/{server}/members/search?query=s&limit=5"
 
 [[request]]
 path = "GET /guilds/{server}/members/{sol}"

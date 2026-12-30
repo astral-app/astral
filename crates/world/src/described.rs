@@ -327,6 +327,12 @@ pub fn body_misfits(method: &str, path: &str, body: &Value) -> Vec<Misfit> {
     described
         .route(method, path)
         .and_then(|route| described.schema(route))
-        .map(|schema| described.misfits(schema, body))
+        .map(|schema| {
+            if body.is_null() {
+                described.misfits(schema, &Value::Object(Map::new()))
+            } else {
+                described.misfits(schema, body)
+            }
+        })
         .unwrap_or_default()
 }

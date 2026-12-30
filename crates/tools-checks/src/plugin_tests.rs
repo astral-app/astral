@@ -142,7 +142,7 @@ pub fn open_libraries(lua: &mut Lua) {
 }
 
 fn push_native(lua: &mut Lua) {
-    let functions: [(&str, HostFunction); 9] = [
+    let functions: [(&str, HostFunction); 10] = [
         ("read", read_file),
         ("desugar", test_globals::desugar),
         ("with_values", test_globals::with_values),

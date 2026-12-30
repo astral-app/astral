@@ -7,7 +7,6 @@ use serde_json::{Value, json};
 
 const ME: &str = "1300000000020000100";
 const SOL: &str = "1300000000020000103";
-const FRIEND: &str = "1300000000020000101";
 const CHAT: &str = "1580000000000001002";
 const NOW: i64 = 1_797_310_000_000;
 const ANSWERS: &str = include_str!("../discord/answers.json");
@@ -95,6 +94,12 @@ fn every_answer_has_the_shape_discord_describes() {
         .and_then(|message| message["id"].as_str())
         .expect("a message")
         .to_owned();
+    let friend = world
+        .relationships
+        .iter()
+        .find(|(_, tie)| tie["type"] == 1)
+        .map(|(user, _)| user.clone())
+        .expect("a friend");
     let own = world.request(
         "POST",
         &format!("/channels/{CHAT}/messages"),
@@ -105,7 +110,7 @@ fn every_answer_has_the_shape_discord_describes() {
     let filled = |text: &str| {
         [
             ("{chat}", CHAT),
-            ("{friend}", FRIEND),
+            ("{friend}", &friend),
             ("{message}", &message),
             ("{own}", &own),
             ("{server}", SERVER_ID),

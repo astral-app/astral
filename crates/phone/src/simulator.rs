@@ -2329,7 +2329,7 @@ impl Simulator {
             &Value::Null,
         );
 
-        if let Some(answer) = answer.filter(|answer| answer.status == 200) {
+        if let Some(answer) = answer.filter(|answer| (200..300).contains(&answer.status)) {
             self.commands = serde_json::from_slice(&answer.body).unwrap_or_default();
         }
     }

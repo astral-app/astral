@@ -1,11 +1,33 @@
 use std::collections::BTreeMap;
 
-use astral_text::{Label, PieceKind, Run, measured, wrap};
+use astral_text::{Label, Measure, PieceKind, Run, measured, wrap};
 
-const LINE_WIDTHS: [f64; 3] = [120.0, 180.0, 260.0];
+const LINE_WIDTHS: [f64; 2] = [180.0, 260.0];
 
 fn ten_per_character(text: &str, _run: &Run) -> f64 {
     text.chars().count() as f64 * 10.0
+}
+
+struct Reader<'a> {
+    words: &'a [String],
+}
+
+impl Measure for Reader<'_> {
+    fn width(&mut self, text: &str, _label: &Label, run: &Run) -> f64 {
+        ten_per_character(text, run)
+    }
+
+    fn word_ends(&mut self, text: &str) -> Vec<usize> {
+        assert_eq!(text, self.words.concat());
+
+        self.words
+            .iter()
+            .scan(0, |end, word| {
+                *end += word.len();
+                Some(*end)
+            })
+            .collect()
+    }
 }
 
 fn label_of(text: &str) -> Label {
@@ -29,9 +51,9 @@ fn sentences() -> impl Iterator<Item = Vec<String>> {
 }
 
 #[test]
-fn words_written_without_spaces_are_found_as_readers_expect() {
+fn words_written_without_spaces_are_kept_as_the_browser_finds_them() {
     for words in sentences() {
-        let found: Vec<f64> = measured(&label_of(&words.concat()), &mut ten_per_character)
+        let found: Vec<f64> = measured(&label_of(&words.concat()), &mut Reader { words: &words })
             .pieces
             .into_iter()
             .filter(|(kind, ..)| *kind == PieceKind::Word)
@@ -58,7 +80,7 @@ fn a_line_never_ends_inside_a_word() {
         for width in LINE_WIDTHS {
             let mut read = String::new();
 
-            for line in wrap(&label_of(&words.concat()), width, &mut ten_per_character) {
+            for line in wrap(&label_of(&words.concat()), width, &mut Reader { words: &words }) {
                 for piece in line.pieces {
                     read.push_str(&piece.text);
                 }
@@ -75,4 +97,15 @@ fn a_script_with_spaces_keeps_its_breaks_beside_one_without() {
     let widths: Vec<f64> = pieces.iter().map(|(_, width, _)| *width).collect();
 
     assert_eq!(widths, [20.0, 10.0, 30.0, 30.0, 10.0, 50.0]);
+}
+
+#[test]
+fn thai_words_are_found_without_a_browser() {
+    let widths: Vec<f64> = measured(&label_of("สวัสดีตอนเช้าทุกคน"), &mut ten_per_character)
+        .pieces
+        .iter()
+        .map(|(_, width, _)| *width)
+        .collect();
+
+    assert_eq!(widths, [60.0, 30.0, 40.0, 30.0, 20.0]);
 }

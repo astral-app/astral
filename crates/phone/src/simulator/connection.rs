@@ -17,7 +17,6 @@ const LUCK: u64 = 59;
 pub(crate) const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
 const LOST_ERROR: &str = "request failed: timeout";
 const LOST_ON_THE_WAY: &str = "lost before Discord got it";
-const LOST_ON_THE_WAY_BACK: &str = "Discord did it, but its answer got lost";
 const TYPING: &str = "TYPING_START";
 
 /// How the phone reaches Discord. The page's network profiles have the same names.
@@ -78,16 +77,6 @@ pub(crate) enum Fate {
     Answered,
     NeverArrives,
     AnswerLost,
-}
-
-impl Fate {
-    pub fn told(self) -> Option<&'static str> {
-        match self {
-            Fate::Answered => None,
-            Fate::NeverArrives => Some(LOST_ON_THE_WAY),
-            Fate::AnswerLost => Some(LOST_ON_THE_WAY_BACK),
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -306,16 +295,20 @@ impl Simulator {
         );
         let answer = self.server.request(method, route, &body);
         self.sync();
+        self.tell_lost_answer(method, route, answer.status);
 
         answer.status < 300
     }
 
-    fn tell_fate(&self, method: &str, route: &str, fate: Fate) {
-        if let Some(told) = fate.told() {
-            self.phone
-                .bridge()
-                .note_call("Request", &format!("{method} {route}"), told);
-        }
+    fn tell_loss(&self, method: &str, route: &str, reason: &str) {
+        self.phone
+            .bridge()
+            .note_call("Request", &format!("{method} {route}"), reason);
+    }
+
+    fn tell_lost_answer(&self, method: &str, route: &str, status: u16) {
+        let reason = format!("Discord answered {status}, but the answer got lost");
+        self.tell_loss(method, route, &reason);
     }
 
     pub(super) fn answer_addon(&mut self, effect: &Value) {
@@ -330,9 +323,9 @@ impl Simulator {
 
         let delay = self.connection.answer_ms();
         let fate = self.connection.fate();
-        self.tell_fate(method, path, fate);
 
         if fate == Fate::NeverArrives {
+            self.tell_loss(method, path, LOST_ON_THE_WAY);
             self.answer_after(delay, failed_answer(request, LOST_ERROR));
             return;
         }
@@ -347,6 +340,7 @@ impl Simulator {
         self.sync();
 
         if fate == Fate::AnswerLost {
+            self.tell_lost_answer(method, path, answer.status);
             self.answer_after(delay, failed_answer(request, LOST_ERROR));
             return;
         }
@@ -408,13 +402,15 @@ impl Simulator {
             let body = body.clone();
             let route = format!("/channels/{channel}/messages");
             let fate = self.connection.fate();
-            self.tell_fate("POST", &route, fate);
 
             let is_sent = match fate {
                 Fate::Answered => self
                     .discord_request("POST", &route, &body)
                     .is_some_and(|response| response.status < 300),
-                Fate::NeverArrives => false,
+                Fate::NeverArrives => {
+                    self.tell_loss("POST", &route, LOST_ON_THE_WAY);
+                    false
+                }
                 Fate::AnswerLost => self.send_unanswered("POST", &route, &body),
             };
 

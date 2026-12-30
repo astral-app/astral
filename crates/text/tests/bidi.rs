@@ -44,7 +44,7 @@ fn drawn(line: &Line) -> String {
 }
 
 fn is_drawn(character: char) -> bool {
-    !matches!(character, '\u{202A}'..='\u{202E}')
+    !matches!(character, '\u{AD}' | '\u{200B}'..='\u{200D}' | '\u{202A}'..='\u{202E}')
 }
 
 fn cases() -> impl Iterator<Item = (Vec<char>, String)> {

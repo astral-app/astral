@@ -305,7 +305,7 @@ const CLOCK_PROBE: &str = r#"
 local january, july = 1768478400000, 1784116800000
 
 astral.events.on("gateway", fn()
-    astral.ui.toast(astral.time.parts(january).hour .. " " .. astral.time.parts(july).hour,
+    print("clock", astral.time.parts(january).hour, astral.time.parts(july).hour,
         astral.time.iso(astral.time.now_ms(), { local_time = true }):sub(12, 16))
 end, { "MESSAGE_CREATE" })
 "#;
@@ -325,13 +325,13 @@ fn an_addon_reads_the_clock_of_the_chosen_time_zone() {
     run.wait("the clock", |run| {
         run.effects
             .iter()
-            .any(|effect| effect.to_string().contains("13 14"))
+            .any(|effect| effect.to_string().contains("clock 13 14"))
     });
     let told = run
         .effects
         .iter()
-        .find(|effect| effect.to_string().contains("13 14"))
-        .expect("a toast")
+        .find(|effect| effect.to_string().contains("clock 13 14"))
+        .expect("a line")
         .to_string();
     let (row, _) = run.row("what time is it");
     let mut found = Vec::new();
@@ -342,8 +342,8 @@ fn an_addon_reads_the_clock_of_the_chosen_time_zone() {
         .expect("the message")
         .to_string();
     let clock = told
-        .split('"')
-        .find(|text| text.len() == 5 && text.contains(':'))
+        .split(['"', ' '])
+        .rfind(|text| text.len() == 5 && text.contains(':'))
         .expect("a time");
     assert!(shown.contains(clock), "{clock} is not beside {shown}");
 }
@@ -716,34 +716,32 @@ fn a_mention_notifies_only_while_discord_is_away() {
     assert!(kinds.iter().any(|kind| **kind == "dismissNotifications"));
 }
 
-fn with_voice_message_tools(android: bool) -> Run {
-    let mut run = start_set(
+fn sets_audio_speed(android: bool) -> bool {
+    let run = start_set(
         None,
         &["voice-message-tools"],
         &json!({ "scene": "usual", "device": { "android": android } }),
     );
-    share(&mut run, "voice");
-    run.settle_at(now_ms());
 
-    run
+    run.effects
+        .iter()
+        .any(|effect| effect["kind"] == "audioRate")
 }
 
 #[test]
-fn a_voice_message_offers_its_speed_only_where_the_phone_can_change_it() {
-    let iphone = with_voice_message_tools(false);
-    assert!(iphone.shows("\"1×\"") && iphone.shows("↓"));
+fn only_an_iphone_lets_an_addon_change_the_speed_of_voice_messages() {
+    assert!(sets_audio_speed(false));
 }
 
 #[test]
-fn an_android_voice_message_offers_no_speed() {
-    let android = with_voice_message_tools(true);
-    assert!(!android.shows("\"1×\"") && android.shows("↓"));
+fn an_android_phone_keeps_the_speed_of_voice_messages() {
+    assert!(!sets_audio_speed(true));
 }
 
 #[test]
 fn an_addon_keeps_working_in_the_background_of_an_iphone() {
     let source =
-        "astral.background.continue('Upload', fn(kind) astral.ui.toast('kept ' .. kind) end)";
+        "astral.background.continue('Upload', fn(kind) print('kept ' .. kind) end)";
     let mut run = start(Some(source), "usual");
     run.wait("the work", |run| {
         run.effects
@@ -797,9 +795,10 @@ for number = 1, {POSTS} do post(number) end
         .calls_after(0)
         .iter()
         .filter(|call| {
-            call["reply"]
+            call["detail"].as_str().is_some_and(|detail| detail.starts_with("POST"))
+                && call["reply"]
                 .as_str()
-                .is_some_and(|reply| reply.contains("its answer got lost"))
+                .is_some_and(|reply| reply.contains("answered 200, but"))
         })
         .count();
 
@@ -3785,7 +3784,7 @@ fn a_crawl_names_the_line_a_right_to_left_name_scrambles() {
     let found = scrambled_in_the_chat(r#""See " .. "Sol" .. " - 5 reviews""#);
     let first = found.first().expect("a scrambled line");
 
-    assert_eq!(first["addon"], "studio-probe");
+    assert_eq!(first["addon"], "studio.probe");
     assert_eq!(first["text"], "See Sol - 5 reviews");
     assert_eq!(first["shown"], "See דנה כהן - 5 reviews");
     assert_eq!(first["meant"], "See \u{2068}דנה כהן\u{2069} - 5 reviews");

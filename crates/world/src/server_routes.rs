@@ -58,9 +58,9 @@ impl World {
         }
 
         let properties = found.properties.clone();
-        self.emit("GUILD_UPDATE", properties.clone());
+        self.emit("GUILD_UPDATE", properties);
 
-        Ok(properties)
+        Ok(self.guilds[guild].described())
     }
 
     fn create_channel(&mut self, guild: &str, body: &Value) -> Answer {
@@ -96,10 +96,16 @@ impl World {
         self.may_grant(guild, &Value::Null, &body["permissions"])?;
         let id = self.fresh_id();
         let mut role = json!({
-            "id": id, "name": "new role", "color": 0, "hoist": false, "position": LOWEST_POSITION, "permissions": "0",
+            "id": id, "name": "new role", "color": 0,
+            "colors": { "primary_color": 0, "secondary_color": null, "tertiary_color": null }, "hoist": false, "position": LOWEST_POSITION, "permissions": "0",
             "managed": false, "mentionable": false, "icon": null, "unicode_emoji": null, "flags": 0,
         });
         overlay(&mut role, body);
+
+        if body["colors"].is_null() {
+            role["colors"]["primary_color"] = role["color"].clone();
+        }
+
         self.keep_role(guild, "GUILD_ROLE_CREATE", role)
     }
 

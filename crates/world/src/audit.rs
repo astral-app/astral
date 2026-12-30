@@ -323,8 +323,9 @@ impl World {
             return;
         }
 
+        let is_id = target.bytes().all(|byte| byte.is_ascii_digit()) && !target.is_empty();
         let mut entry = json!({
-            "id": self.fresh_id(), "action_type": deed.action, "user_id": self.me, "target_id": target, "changes": changed,
+            "id": self.fresh_id(), "action_type": deed.action, "user_id": self.me, "target_id": is_id.then_some(target), "changes": changed,
         });
 
         if let Some(reason) = reason {

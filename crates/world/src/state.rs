@@ -42,9 +42,39 @@ pub struct Guild {
     pub online: u64,
 }
 
+const MAXIMUM_MEMBERS: u64 = 250_000;
 const TYPING_MS: i64 = 10_000;
 
 impl Guild {
+    pub(crate) fn described(&self) -> Value {
+        let mut described = json!({
+            "afk_channel_id": null,
+            "afk_timeout": 300,
+            "application_id": null,
+            "discovery_splash": null,
+            "home_header": null,
+            "incidents_data": null,
+            "max_members": MAXIMUM_MEMBERS,
+            "max_presences": null,
+            "max_video_channel_users": 25,
+            "mfa_level": 0,
+            "public_updates_channel_id": null,
+            "region": "us-west",
+            "safety_alerts_channel_id": null,
+            "widget_channel_id": null,
+            "widget_enabled": false,
+            "roles": self.roles.values().collect::<Vec<_>>(),
+            "emojis": self.emojis,
+            "stickers": self.stickers,
+        });
+
+        for (name, value) in self.properties.as_object().into_iter().flatten() {
+            described[name] = value.clone();
+        }
+
+        described
+    }
+
     pub(crate) fn forget_role(&mut self, role: &str) -> Option<Vec<String>> {
         self.roles.remove(role)?;
         let mut holders = Vec::new();
@@ -309,6 +339,8 @@ impl World {
             .unwrap_or(Value::Null);
 
         if member.is_object() {
+            let banner = member["banner"].take();
+            member["banner"] = banner;
             member["user"] = self.users.get(user).cloned().unwrap_or(Value::Null);
         }
 
@@ -373,8 +405,9 @@ impl World {
                 .get_mut(&channel)
                 .filter(|found| is_thread(found))
         {
-            thread["message_count"] =
-                json!(thread["message_count"].as_u64().unwrap_or_default() + 1);
+            for count in ["message_count", "total_message_sent"] {
+                thread[count] = json!(thread[count].as_u64().unwrap_or_default() + 1);
+            }
         }
     }
 
