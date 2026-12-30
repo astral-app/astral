@@ -593,6 +593,7 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 
 			if (
 				(asked.name === 'phone_hunt' && happened?.command === 'begin') ||
+				(asked.name === 'phone_judge' && happened?.command === 'try') ||
 				(asked.name === 'phone_silence' && happened?.command === 'explain')
 			) {
 				const names = run('phone_hunt', { command: 'screens' }) as string[];

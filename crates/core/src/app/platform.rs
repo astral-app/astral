@@ -621,6 +621,11 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             arguments.text(0),
             arguments.text(1)
         ))),
+        Method::NetworkRequest | Method::NetworkStream
+            if super::kept_requests::takes(arguments.identifier(0), arguments.at(1)) =>
+        {
+            done()
+        }
         Method::NetworkRequest => {
             let complete: fn(u64, &Value) = crate::lua::host::complete_network_request;
 

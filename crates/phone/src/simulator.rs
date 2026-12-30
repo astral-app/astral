@@ -2519,7 +2519,7 @@ impl Simulator {
     }
 
     pub fn decline_call(&mut self) {
-        self.press_call(CallPress::Decline);
+        self.press_call(routes::CallPress::Decline);
     }
 
     pub fn edit(&mut self, message: &str) {
@@ -3959,6 +3959,8 @@ impl Simulator {
             .strip_prefix(API)
             .unwrap_or(&request.url)
             .to_owned();
+        let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
+        self.note_sent(&request.method, &path, &body);
 
         if self.connection.is_offline() {
             self.effects
@@ -3971,13 +3973,11 @@ impl Simulator {
             return None;
         }
 
-        let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         self.server.reason = request
             .headers
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(AUDIT_REASON))
             .map(|(_, reason)| reason.clone());
-        self.note_sent(&request.method, &path, &body);
         let answer = self.server.request(&request.method, &path, &body);
         self.sync();
 
@@ -3996,18 +3996,17 @@ impl Simulator {
         let request = effect["request"].clone();
         let path = effect["path"].as_str().unwrap_or_default();
         let method = effect["method"].as_str().unwrap_or("GET");
+        let body = match &effect["body"] {
+            Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
+            other => other.clone(),
+        };
+        self.note_sent(method, path, &body);
         let (delay, error) = self.connection.answer();
         let late_ms = self.outbox.as_ref().map_or(0.0, |outbox| outbox.late_ms);
 
         let answer = if let Some(error) = error {
             failed_answer(&request, error)
         } else {
-            let body = match &effect["body"] {
-                Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
-                other => other.clone(),
-            };
-
-            self.note_sent(method, path, &body);
             let answer = self.server.request(method, path, &body);
             self.sync();
 

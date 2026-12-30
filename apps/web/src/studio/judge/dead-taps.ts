@@ -67,7 +67,7 @@ async function run(session: Session, patience = 1): Promise<Judged> {
 
 	return {
 		verdicts,
-		summary: `${buttons} ${buttons === 1 ? 'button was' : 'buttons were'} pressed while every server was slow. Nothing left this page.`,
+		summary: `${buttons} ${buttons === 1 ? 'button was' : 'buttons were'} pressed while every server was slow. None of its requests was really sent.`,
 	};
 }
 

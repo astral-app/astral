@@ -1,7 +1,5 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
-
+use astral_core::app::kept_requests::{self, Asked};
 use astral_core::lua::host::{self, activity};
-use astral_core::network::http;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -49,39 +47,10 @@ pub struct Outbox {
     pub late_ms: f64,
 }
 
-struct Asked {
-    request: u64,
-    options: Value,
-    is_new: bool,
-}
-
-static ASKED: Mutex<Vec<Asked>> = Mutex::new(Vec::new());
-
-fn asked() -> MutexGuard<'static, Vec<Asked>> {
-    ASKED.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 fn failure(options: &Value) -> Value {
     json!({
         "ok": false, "status": 0, "url": options["url"], "headers": {}, "body": "", "error": UNREACHABLE,
     })
-}
-
-/// Keeps every request an addon sends on the phone, so trying an addon never reaches a real server.
-fn keep_requests() {
-    asked().clear();
-    http::set_host(http::Host {
-        start: |request, options, _| {
-            asked().push(Asked {
-                request,
-                options: options.clone(),
-                is_new: true,
-            });
-        },
-        cancel: |request| asked().retain(|asked| asked.request != request),
-        finish: |_, options| Some(failure(options)),
-        perform: failure,
-    });
 }
 
 fn body_of(options: &Value) -> Value {
@@ -105,6 +74,7 @@ pub struct Stage {
     fallbacks: Vec<(String, Value)>,
     effects: Vec<Value>,
     sent: Vec<Sent>,
+    unanswered: Vec<Asked>,
     answers: bool,
 }
 
@@ -115,7 +85,7 @@ impl Stage {
             host::find(plugin).ok_or_else(|| format!("{plugin} is not installed"))?;
         }
 
-        keep_requests();
+        kept_requests::keep(true);
         activity::record(true);
         simulator.count_requests(Some(Outbox::default()));
 
@@ -127,6 +97,7 @@ impl Stage {
             fallbacks: hunt::fallbacks(plugin),
             effects: Vec::new(),
             sent: Vec::new(),
+            unanswered: Vec::new(),
             answers: true,
         })
     }
@@ -137,7 +108,8 @@ impl Stage {
 
     /// Puts Discord and the addon back to how they were at first, with some settings changed.
     pub fn begin_again(&mut self, simulator: &mut Simulator, settings: &[(String, Value)]) {
-        asked().clear();
+        self.collect_asked();
+        self.unanswered.clear();
         simulator.visit(HOME);
         simulator.put_back(&self.start, true);
 
@@ -172,28 +144,21 @@ impl Stage {
     }
 
     fn collect_asked(&mut self) {
-        let mut answered = Vec::new();
-
-        for one in asked().iter_mut() {
-            if std::mem::take(&mut one.is_new) {
-                self.sent.push(Sent::new(
-                    one.options["method"].as_str().unwrap_or("GET"),
-                    one.options["url"].as_str().unwrap_or_default(),
-                    body_of(&one.options),
-                ));
-            }
-
-            if self.answers {
-                answered.push((one.request, failure(&one.options)));
-            }
+        for asked in kept_requests::take() {
+            self.sent.push(Sent::new(
+                asked.options["method"].as_str().unwrap_or("GET"),
+                asked.options["url"].as_str().unwrap_or_default(),
+                body_of(&asked.options),
+            ));
+            self.unanswered.push(asked);
         }
 
-        if self.answers {
-            asked().clear();
+        if !self.answers {
+            return;
         }
 
-        for (request, answer) in answered {
-            http::completed(request, &answer);
+        for asked in std::mem::take(&mut self.unanswered) {
+            kept_requests::answer(asked.request, &failure(&asked.options));
         }
     }
 

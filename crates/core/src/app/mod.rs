@@ -33,6 +33,7 @@ pub mod host;
 pub mod ipa_patches;
 pub mod ipa_pieces;
 pub mod ipa_recipe;
+pub mod kept_requests;
 pub mod launch;
 pub mod links;
 pub mod living;
