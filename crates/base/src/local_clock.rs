@@ -57,6 +57,10 @@ fn offset_field(parts: &mut libc::tm) -> &mut libc::c_long {
     &mut parts.tm_gmtoff
 }
 
+fn as_field<Field: TryFrom<i64>>(offset: i64) -> Option<Field> {
+    Field::try_from(offset).ok()
+}
+
 fn converted(
     seconds: i64,
     convert: unsafe extern "C" fn(*const libc::time_t, *mut libc::tm) -> *mut libc::tm,
@@ -71,7 +75,7 @@ fn converted(
 pub fn local_time(seconds: i64) -> Option<(libc::tm, i64)> {
     if let Some(offset) = chosen_offset(seconds) {
         let mut parts = converted(seconds.saturating_add(offset), libc::gmtime_r)?;
-        *offset_field(&mut parts) = offset.try_into().ok()?;
+        *offset_field(&mut parts) = as_field(offset)?;
 
         return Some((parts, offset));
     }
