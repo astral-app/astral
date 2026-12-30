@@ -4,9 +4,9 @@ use std::sync::OnceLock;
 use astral_core::app::name_fonts;
 use block2::{Block, RcBlock};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{msg_send, sel};
-use objc2_foundation::{NSString, NSURL};
+use objc2_foundation::{NSError, NSString, NSURL};
 
 use crate::launch::bootstrap::state_directory;
 use crate::runtime::bridging::text;
@@ -15,7 +15,7 @@ use crate::runtime::swizzle::{Kind, replace};
 
 const FONTS_TAG: &str = "fonts";
 
-type Answer = Block<dyn Fn(Bool)>;
+type Answer = Block<dyn Fn(*mut NSError)>;
 type AskForResources = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut Answer);
 type FindResource =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut NSString, *mut NSString) -> *mut NSURL;
@@ -33,7 +33,8 @@ fn wants_fonts(request: *mut AnyObject) -> bool {
     unsafe { msg_send![&*tags, containsObject: &*NSString::from_str(FONTS_TAG)] }
 }
 
-/// Only the App Store can deliver Discord's font pack, so other installs get the fonts from astral.
+/// Discord asks the App Store for its font pack when it is not on the phone yet. That fails on
+/// installs from elsewhere, so those get the fonts from astral.
 unsafe extern "C-unwind" fn ask_for_resources(
     request: *mut AnyObject,
     selector: Sel,
@@ -53,16 +54,22 @@ unsafe extern "C-unwind" fn ask_for_resources(
     };
 
     let discord = Sendable(discord);
-    let answer = RcBlock::new(move |available: Bool| {
-        if available.as_bool() {
-            discord.0.call((available,));
+    let answer = RcBlock::new(move |error: *mut NSError| {
+        let Some(error) = (unsafe { Retained::retain(error) }) else {
+            discord.0.call((core::ptr::null_mut(),));
             return;
-        }
+        };
 
-        let discord = Sendable(discord.0.clone());
+        let waiting = Sendable((discord.0.clone(), error));
         astral_core::support::executor::spawn(move || {
             let ready = name_fonts::download(Path::new(state_directory()));
-            discord.into_inner().call((Bool::new(ready),));
+            let (discord, error) = waiting.into_inner();
+
+            discord.call((if ready {
+                core::ptr::null_mut()
+            } else {
+                Retained::as_ptr(&error).cast_mut()
+            },));
         });
     });
 
@@ -125,7 +132,7 @@ pub fn install() {
         replace(
             request,
             &Kind::Instance,
-            sel!(conditionallyBeginAccessingResourcesWithCompletionHandler:),
+            sel!(beginAccessingResourcesWithCompletionHandler:),
             ask,
         )
     } {

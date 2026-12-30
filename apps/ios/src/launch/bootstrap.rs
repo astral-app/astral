@@ -32,7 +32,12 @@ const PATH_UNSATISFIED: i32 = 2;
 const SIDELOAD_BUNDLE: &str = "astral.bundle";
 const PREFERRED_HOUR: &str = "j";
 const DAY_HALF: char = 'a';
-const REBUILT_FOLDERS: [&str; 3] = ["image-cache", "bytecode", "web-answers"];
+const REBUILT_FOLDERS: [&str; 4] = [
+    "image-cache",
+    "bytecode",
+    "web-answers",
+    app::name_fonts::FOLDER,
+];
 
 unsafe extern "C" {
     static NSURLIsExcludedFromBackupKey: &'static NSString;
