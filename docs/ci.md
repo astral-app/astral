@@ -10,6 +10,8 @@ On `main`, a run compares with the newest commit whose CI passed, not with the p
 
 A push to `main` starts its beta right away, next to CI, unless the last beta is under an hour old. `release.yml` tags that exact commit and opens a draft release, the iOS, Android and tools jobs add their own files to the draft, and `tested` waits for the commit's CI. Only then does `publish` attest the files and make the draft public. When CI or a build fails, `discard` deletes the draft and its tag. The hourly schedule releases the newest commit on `main` whose CI passed.
 
+A beta needs a user-facing change and a changed file that the phone apps or the command line tools are made of, or a newly pinned Discord (`.github/actions/app-changes`). Addons, the website and the servers go live through their own workflows, so a change to them alone cuts none; its notes wait for the next beta.
+
 A merge that changes an addon leaves it unsigned for a few minutes. The Rust tests sign their own copies with a test key, so such a commit still passes, but `beta.yml` runs `astral sign --check` first and never ships it. The Catalog workflow signs the addons, checks every signature, pushes the commit, and starts CI and the beta for it.
 
 `publish` runs on GitHub: it only moves files, and the homelab's upload took 383 to 565 s where GitHub took 194 s. The homelab does the compiling.
@@ -78,7 +80,7 @@ The account server (`apps/service`), the crash server (`apps/crash-intake`), `cr
 
 ## Phone apps
 
-CI builds the iOS tweak and the Android module only when a file they are made of changed: their crates (read from the manifests with `cli-key/closure.rs`), the assets and SDK files those crates embed, the packaging code, the build settings, the CI images, or the jobs themselves. The nightly run on `main` always builds both. `ci_builds_the_phone_apps_for_every_file_compiled_into_them` fails when an embedded file is missing from the list in `ci.yml`.
+CI builds the iOS tweak and the Android module only when a file they are made of changed: their crates (read from the manifests with `cli-key/closure.rs`), the assets and SDK files those crates embed, the packaging code, the build settings, the CI images, or the jobs themselves. The nightly run on `main` always builds both. The list is `.github/actions/app-changes/inputs`, and betas read the same one. `ci_builds_the_phone_apps_for_every_file_compiled_into_them` fails when an embedded file is missing from it.
 
 A beta's phone builds keep no build cache. Three warm builds took as long as cold ones, since the whole-program optimisation at the end runs every time, and storing 1.9 GB pushed out the caches other jobs use.
 

@@ -1,2 +1,3 @@
 CANCEL = "Renunță"
 WAITING = "Se trimite în {seconds} s, când se termină modul lent"
+TOO_LONG = "Modul lent se termină la {time}. Trimite mesajul din nou după aceea."

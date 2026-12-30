@@ -1,4 +1,4 @@
 nightly = "2026-12-28"
-base = "ghcr.io/astral-app/astral-ci@sha256:4b9086322b2c3357d789d4b5b5cc88e5c85380527acc2f12ff3f27fef3aec3a2"
-ios = "ghcr.io/astral-app/astral-ci@sha256:3f209b31618d00ef0fb14628a07ad35ddeac4d64bd0c16401161a532a2e4152b"
-android = "ghcr.io/astral-app/astral-ci@sha256:34f29d1a6c5acc518295f77fb7f557d38b002feebf3303bfaea2880e77edb08a"
+base = "ghcr.io/astral-app/astral-ci@sha256:249297c1665fe702a30965c4042c8e6055c2892e6bf69c9a03c5dc97b355fadc"
+ios = "ghcr.io/astral-app/astral-ci@sha256:dac738197b116e2a1fd1ed4c6f7152024a1ce175f51470cbed29de822dd08a10"
+android = "ghcr.io/astral-app/astral-ci@sha256:d89123f3fb7b986e76476d86bd92e8a6a974d91be171bdbd78a094b6b1c7a6fd"

@@ -46,10 +46,7 @@ pub(super) fn write_header_layout(
 
     if can_move_time(state) {
         write_time_parent_layout(out, state);
-
-        if time == TimePlacement::Header {
-            write_header_fit(out, state);
-        }
+        write_header_fit(out, state);
     }
 
     track_inside(inside, state, shows_inside(state));

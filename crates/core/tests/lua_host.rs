@@ -1534,7 +1534,9 @@ fn labels_stay_while_they_are_worked_out_again(work: &Path) {
         user_id: 200_000_000_000_000_003,
         channel_id: 200_000_000_000_000_007,
     };
+
     let mut tags = [AstralTag::zeroed(); 4];
+
     let mut drawn =
         || unsafe { nodes::astral_lua_decorate(&raw const context, tags.as_mut_ptr(), 4) };
 
@@ -6052,6 +6054,63 @@ fn held_answer_after_another_plugin_stops(work: &Path, stop: &str) {
     assert_eq!(released, (None, expected.to_owned()));
 }
 
+fn an_unanswered_hold_asks_its_addon_first(work: &Path) {
+    let root = work.join("expired-hold");
+    plugin(
+        &root,
+        "a-queue",
+        &manifest("astral.expired-hold", &["net.discord"]),
+        "waited = 0
+astral.net.intercept({
+  path = '/messages$',
+  request = fn(request) return astral.net.HOLD end,
+  expired = fn(request, reason)
+    assert(reason == 'timeout')
+    waited += 1
+    if request.body == 'drop' then return { status = 429 } end
+    if request.body == 'change' then return { body = 'changed' } end
+    if request.body == 'twice' and waited == 1 then return astral.net.HOLD end
+  end,
+})
+",
+    );
+    start_host(&root, developer_settings(&root), None);
+    http::set_hold_limit(HOLD_POLL);
+
+    let hold = |body: &str| {
+        eval("astral.expired-hold", "waited = 0");
+        let mut message = request(
+            "POST",
+            "https://discord.com/api/v9/channels/1/messages",
+            "/api/v9/channels/1/messages",
+            &[],
+            body,
+        );
+        let status = http::intercept_request(&mut message)
+            .response
+            .map(|response| response.status);
+
+        (
+            status,
+            String::from_utf8(message.body).expect("a text body"),
+            eval("astral.expired-hold", "return tostring(waited)"),
+        )
+    };
+
+    let outcomes = ["send", "drop", "change", "twice"].map(hold);
+    http::set_hold_limit(std::time::Duration::from_secs(600));
+    stop_host();
+
+    let expected = [
+        (None, "send", "1"),
+        (Some(429), "drop", "1"),
+        (None, "changed", "1"),
+        (None, "twice", "2"),
+    ]
+    .map(|(status, body, waited)| (status, body.to_owned(), waited.to_owned()));
+    assert_eq!(outcomes, expected);
+}
+
 fn take<T>(record: &Arc<Mutex<Vec<T>>>) -> Vec<T> {
     core::mem::take(
         &mut *record
@@ -6453,11 +6512,13 @@ end })
 
                 (read("astral.reads-first"), read("astral.reads-second"))
             });
+
             let mut answer = HttpResponse {
                 status: 200,
                 headers: Vec::new(),
                 body: b"{}".to_vec(),
             };
+
             http::intercept_response(&asked, &mut answer);
 
             other.join().expect("the other thread") == (round, round - 1)
@@ -8056,12 +8117,14 @@ fn a_restored_backup_asks_for_the_secret_again(
     vault: &Arc<Mutex<std::collections::BTreeMap<String, String>>>,
 ) {
     let keeper = "astral.secrets-keeper";
+
     let lost = || {
         lua_host::plugins_json()
             .as_array()
             .and_then(|plugins| plugins.iter().find(|plugin| plugin["id"] == keeper))
             .is_some_and(|plugin| plugin["lostSecrets"] == true)
     };
+
     let writes = vault.clone();
     on("writeSecret", move |arguments| {
         writes
@@ -8351,6 +8414,7 @@ fn lua_host_scenarios() {
     large_accounts_are_shown_to_addons(&work);
     held_answer_after_another_plugin_stops(&work, "astral.held-other");
     held_answer_after_another_plugin_stops(&work, "astral.held-later");
+    an_unanswered_hold_asks_its_addon_first(&work);
     required_hooks_keep_messages_when_they_fail(
         &work,
         "astral.net.intercept({ method = 'POST', path = '/messages$', required = true, request = fn(request) if request.body:find('secret') then error('no secret') end end })\n",
