@@ -170,3 +170,37 @@ fn a_row_under_every_message_costs_swipes_and_is_named() {
     assert_eq!(caught.taller[0].messages, caught.messages);
     assert!((caught.taller[0].points - 18.0).abs() < 1.0, "{caught:?}");
 }
+
+fn coloured(shades: &str) -> String {
+    format!(
+        "local shades = {shades}\nlocal known, count = {{}}, 0\nastral.ui.patch({{ id = \"message.author:\", type = \"text\" }}, fn(node)\n\tif not known[node.author_id] then\n\t\tcount += 1\n\t\tknown[node.author_id] = count\n\tend\n\treturn {{ text_color = shades(known[node.author_id]) }}\nend)\n"
+    )
+}
+
+fn pairs_alike(name: &str, shades: &str) -> usize {
+    let (mut simulator, root) = phone_with(name, &coloured(shades), &json!({}));
+
+    for step in 1..=10 {
+        std::thread::sleep(Duration::from_millis(STEP_MS));
+        simulator.tick(NOW_MS + (step * STEP_MS) as f64);
+    }
+
+    let found = simulator.look_alike();
+    let _ = std::fs::remove_dir_all(root);
+    assert!(found.iter().all(|pair| pair.addon == PLUGIN), "{found:?}");
+
+    found.len()
+}
+
+#[test]
+fn people_in_colours_a_shade_apart_are_told_and_clear_or_shared_ones_are_not() {
+    assert!(pairs_alike("shades", "|nth| -> 0xFF4080C0 + nth") > 0);
+    assert_eq!(
+        pairs_alike(
+            "clear",
+            "|nth| -> ({ 0xFFFF0000, 0xFF00FF00, 0xFF4040FF, 0xFFFFFF00, 0xFFFF00FF, 0xFF00FFFF, 0xFFFFFFFF, 0xFF808080 })[nth]"
+        ),
+        0
+    );
+    assert_eq!(pairs_alike("shared", "|nth| -> 0xFF4080C0"), 0);
+}
