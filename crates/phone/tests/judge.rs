@@ -178,7 +178,7 @@ fn coloured(shades: &str) -> String {
 }
 
 fn pairs_alike(name: &str, shades: &str) -> usize {
-    let (mut simulator, root) = phone_with(name, &coloured(shades), &json!({}));
+    let (mut simulator, root) = phone_with(name, &coloured(shades), &json!({}), |_| Value::Null);
 
     for step in 1..=10 {
         std::thread::sleep(Duration::from_millis(STEP_MS));
