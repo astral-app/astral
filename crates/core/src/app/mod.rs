@@ -56,6 +56,7 @@ pub mod press_outcome;
 pub mod pressable;
 pub mod questions;
 pub mod recovery;
+pub mod removed_features;
 pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;

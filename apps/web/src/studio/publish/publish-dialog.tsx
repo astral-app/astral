@@ -14,6 +14,7 @@ import type { Workspace } from '~/studio/workspace/workspace';
 import type { PartKind } from '~/studio/builders/bundle-parts';
 import { kindEntry } from '~/studio/projects/kinds';
 import { TEST_FILE, testStore } from '~/studio/testing/test-store';
+import { inForm, linkForm } from '~/addons/astral-link';
 import { AddonCard } from '~/addons/card';
 import type { Addon } from '~/addons/types';
 import { download, slug, zip } from '~/studio/export';
@@ -26,6 +27,7 @@ import { PLUGIN_ICONS } from '~/studio/projects/plugin-icons';
 import '~/addons/addons.css';
 import { Button, TextField } from '~/ui';
 
+import { LiveContainerChoice } from './live-container-choice';
 import { GithubError, openPullRequest, uploadPage, type PublishFile } from './pull-request';
 import { forgetGithubToken, githubToken, signInToGithub } from './github-sign-in';
 import {
@@ -302,9 +304,13 @@ export function PublishDialog(props: PublishDialogProps) {
 									<input
 										class='ws-link-field'
 										readonly
-										value={repositoryLink(repository(), stored().publicKey)}
+										value={inForm(
+											repositoryLink(repository(), stored().publicKey),
+											linkForm(),
+										)}
 										onFocus={(event) => event.currentTarget.select()}
 									/>
+									<LiveContainerChoice />
 								</div>
 							)}
 						</Show>

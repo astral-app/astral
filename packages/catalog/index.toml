@@ -2333,11 +2333,11 @@ permissions = ["discord.members", "ui.toasts"]
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.20.0"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, direct messages, profiles and messages."
 icon = "LaptopPhoneIcon"
-permissions = ["discord.guilds", "events.gateway", "ui.insert"]
+permissions = ["discord.guilds", "events.gateway", "ui.insert", "ui.patch"]
 base = "plugins/astral.platform-indicators/"
 added = 1796179025
 updated = 1798625282
@@ -2674,7 +2674,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.better-status-indicators"
 name = "Better Status Indicators"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.20.0"
 description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
 icon = "UserPlusIcon"
@@ -2686,6 +2686,10 @@ updated = 1798208004
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
 
 [[plugins.previous]]
 version = "0.0.2"
