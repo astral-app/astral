@@ -4,6 +4,22 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[package.metadata.repository]
+compiles = [
+	"packages/release/checked-screens.toml",
+	"packages/sdk/library/astral.lua",
+	"packages/sdk/library/discord.lua",
+	"packages/sdk/library/pluto.lua",
+	"packages/sdk/library/regex.lua",
+	"packages/sdk/node-permissions.toml",
+	"packages/sdk/permissions.toml",
+	"packages/sdk/res-images.txt",
+]
+
+[package.metadata.repository.tests]
+asset_catalog = ["apps/ios/app-icons/AppIcons.car"]
+pluto_optimizer = ["packages/addons"]
+
 [package.metadata.cargo-machete]
 ignored = ["workspace-hack"]
 

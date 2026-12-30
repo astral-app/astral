@@ -1,6 +1,8 @@
-local BRANDING_URL = "https://sponsor.ajay.app/api/branding?videoID="
+local BRANDING_URL = "https://sponsor.ajay.app/api/branding/"
 local THUMBNAIL_URL = "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=%s&time=%s"
 local REMEMBERED = 500
+local REMEMBERED_ANSWERS = 200
+local HASH_PREFIX = 4
 local REQUEST_TIMEOUT_MS = 10000
 local REQUESTS_AT_ONCE = 6
 local HTTP_OK, HTTP_NOT_FOUND = 200, 404
@@ -74,7 +76,19 @@ local fn parse(id, response)
 	then
 		found.thumbnail = THUMBNAIL_URL:format(id, tostring(thumbnail.timestamp))
 	end
-	return (found.title or found.thumbnail) and found or false
+	return (found.title or found.thumbnail) and found or nil
+end
+
+local fn parse_all(answer)
+	local found = {}
+	for id, response in pairs(answer) do
+		found[id] = type(response) == "table" and parse(id, response) or nil
+	end
+	return found
+end
+
+local fn hash_prefix(id)
+	return astral.crypto.sha256(id):sub(1, HASH_PREFIX)
 end
 
 local fn wanted(message_id)
@@ -125,7 +139,8 @@ local fn rebrand(message)
 	local changed = false
 	for _, embed in ipairs(message.embeds) do
 		local id = embed_video(embed)
-		local found = id and branding:get(id, message.id)
+		local answer = id and branding:get(hash_prefix(id), message.id)
+		local found = answer and answer[id]
 		if found then
 			changed = apply(embed, found) or changed
 		end
@@ -133,11 +148,11 @@ local fn rebrand(message)
 	return changed and message or nil
 end
 
-local fn load_branding(ids, done)
-	local id = ids[1]
-	astral.net.request({ url = BRANDING_URL .. id, timeout_ms = REQUEST_TIMEOUT_MS }, fn(response)
+local fn load_branding(prefixes, done)
+	local prefix = prefixes[1]
+	astral.net.request({ url = BRANDING_URL .. prefix, timeout_ms = REQUEST_TIMEOUT_MS }, fn(response)
 		if response?.status == HTTP_OK and type(response.json) == "table" then
-			done({ [id] = parse(id, response.json) })
+			done({ [prefix] = parse_all(response.json) })
 		elseif response?.status == HTTP_NOT_FOUND then
 			done({})
 		else
@@ -149,7 +164,7 @@ end
 branding = astral.cache.lookup({
 	load = load_branding,
 	at_once = REQUESTS_AT_ONCE,
-	capacity = REMEMBERED,
+	capacity = REMEMBERED_ANSWERS,
 	ready = |_, waiting| -> layer:redraw(waiting),
 })
 

@@ -258,7 +258,7 @@ fn reads_records_and_resolves_permissions() {
         Some(UNCACHED_CHANNEL)
     );
     assert_eq!(
-        discord::user(USER).unwrap(),
+        *discord::user(USER).unwrap(),
         json!({
             "id": USER,
             "username": "tester",
@@ -294,25 +294,25 @@ fn reads_records_and_resolves_permissions() {
         false
     );
     assert_eq!(
-        discord::emoji(EMOJI).unwrap(),
+        *discord::emoji(EMOJI).unwrap(),
         json!({"id": EMOJI, "name": "party_blob", "animated": true, "available": true, "guild_id": GUILD})
     );
     assert_eq!(
-        discord::emoji_named("party_blob", Some(GUILD)).unwrap(),
+        *discord::emoji_named("party_blob", Some(GUILD)).unwrap(),
         json!({"id": EMOJI, "name": "party_blob", "animated": true, "available": true, "guild_id": GUILD})
     );
     assert_eq!(
-        discord::emoji_named("party_blob", None).unwrap(),
+        *discord::emoji_named("party_blob", None).unwrap(),
         json!({"id": EMOJI, "name": "party_blob", "animated": true, "available": true, "guild_id": GUILD})
     );
     assert_eq!(discord::emoji_named("invalid-name", None), None);
     let split = json!({"id": SPLIT_EMOJI, "name": "blob_wave", "animated": false, "available": true, "guild_id": SPLIT_GUILD});
     assert_eq!(
-        discord::emoji_named("blob_wave", Some(SPLIT_GUILD)).unwrap(),
+        *discord::emoji_named("blob_wave", Some(SPLIT_GUILD)).unwrap(),
         split
     );
-    assert_eq!(discord::emoji_named("blob_wave", None).unwrap(), split);
-    assert_eq!(discord::emoji(SPLIT_EMOJI).unwrap(), split);
+    assert_eq!(*discord::emoji_named("blob_wave", None).unwrap(), split);
+    assert_eq!(*discord::emoji(SPLIT_EMOJI).unwrap(), split);
 
     assert_eq!(
         discord::permissions(GUILD, OWNER, None),

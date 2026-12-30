@@ -131,15 +131,11 @@ local fn stripped_fields(for_profile)
 	return fields
 end
 
--- Discord saves the people it has seen and keeps what an update leaves out, so a field has to be
--- null to go away. A number JSON cannot hold is encoded as null.
-local NULL = 0 / 0
-
 local fn strip(value, fields)
 	local changed = false
 	for _, field in ipairs(fields) do
 		if value[field] != nil then
-			value[field] = NULL
+			value[field] = astral.json.null
 			changed = true
 		end
 	end
@@ -305,20 +301,12 @@ for name in pairs(EVENTS) do
 	event_types[#event_types + 1] = name
 end
 
-local subscription
-local fn follow_events()
-	local wanted = #stripped_fields(false) > 0
-	if wanted and not subscription then
-		subscription = astral.events.on(astral.Event.Gateway, strip_event, event_types)
-	elseif subscription and not wanted then
-		astral.events.off(subscription)
-		subscription = nil
-	end
-end
-
-follow_events()
+local all_decorations, message_decorations = {}, {}
 for _, decoration in ipairs(DECORATIONS) do
-	astral.settings.on_change(decoration.key, follow_events)
+	all_decorations[#all_decorations + 1] = decoration.key
+	if #decoration.fields > 0 then
+		message_decorations[#message_decorations + 1] = decoration.key
+	end
 end
 
 -- The picture of a server tag sits beside its text, so this hides the tag at once, before a restart.
@@ -365,11 +353,14 @@ local MESSAGE_ROUTES = {
 	"^/api/v%d+/users/@me/mentions$",
 }
 
-for _, path in ipairs(MESSAGE_ROUTES) do
-	astral.net.intercept({ method = "GET", path = path, response = strip_response(strip_messages) })
-end
+astral.settings.while_on(message_decorations, fn(group)
+	group:on(astral.Event.Gateway, strip_event, event_types)
+	for _, path in ipairs(MESSAGE_ROUTES) do
+		group:own(astral.net.intercept({ method = "GET", path = path, response = strip_response(strip_messages) }))
+	end
+end)
 
-astral.net.intercept({
+local strip_profile = {
 	method = "GET",
 	path = "^/api/v%d+/users/%d+/profile$",
 	response = strip_response(fn(profile)
@@ -390,4 +381,6 @@ astral.net.intercept({
 		end
 		return changed
 	end),
-})
+}
+
+astral.settings.while_on(all_decorations, |group| -> group:own(astral.net.intercept(strip_profile)))

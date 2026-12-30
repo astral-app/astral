@@ -1,12 +1,14 @@
 use core::ptr::NonNull;
-use std::sync::Once;
 use std::sync::atomic::Ordering;
+use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
+use std::time::Duration;
 
 use astral_core::app::host::Reply;
+use astral_core::support::playing::{Players, Sound, Speech, Stop, Stopped};
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
+use objc2::runtime::{AnyObject, NSObject};
+use objc2::{AnyThread, class, define_class, msg_send};
 use objc2_foundation::{NSData, NSString, NSURL};
 
 use crate::runtime::shared::Shared;
@@ -16,10 +18,12 @@ use super::main_thread::{main_after, main_async};
 use super::{
     AUDIO_RETRY, AVAudioSessionCategoryPlayback, AVAudioSessionInterruptionNotification,
     AVAudioSessionMediaServicesWereResetNotification, AVSpeechUtteranceMaximumSpeechRate,
-    AVSpeechUtteranceMinimumSpeechRate, BOUNDARY_IMMEDIATE, CURRENT_PLAYER, KEEP_ALIVE_PLAYER,
-    KEEP_ALIVE_WANTED, MIX_WITH_OTHERS, PERMILLE, SILENCE_SAMPLE_RATE, SPEECH,
-    UIApplicationDidEnterBackgroundNotification, log_line, ns,
+    AVSpeechUtteranceMinimumSpeechRate, BOUNDARY_IMMEDIATE, KEEP_ALIVE_PLAYER, KEEP_ALIVE_WANTED,
+    MIX_WITH_OTHERS, PERMILLE, SILENCE_SAMPLE_RATE, UIApplicationDidEnterBackgroundNotification,
+    log_line, ns,
 };
+
+const SOUND_FADE: Duration = Duration::from_millis(200);
 
 fn silent_audio() -> Vec<u8> {
     let samples = SILENCE_SAMPLE_RATE;
@@ -41,7 +45,7 @@ fn silent_audio() -> Vec<u8> {
     wave
 }
 
-fn audio_session() -> Retained<AnyObject> {
+pub(super) fn audio_session() -> Retained<AnyObject> {
     unsafe { msg_send![class!(AVAudioSession), sharedInstance] }
 }
 
@@ -142,13 +146,86 @@ pub(super) fn set_keep_alive(on: bool) -> bool {
     play_silence()
 }
 
-fn speech() -> &'static AnyObject {
-    SPEECH
-        .get_or_init(|| Shared(unsafe { msg_send![class!(AVSpeechSynthesizer), new] }))
+struct Spoken {
+    speech: Speech<Shared<AnyObject>>,
+    current: Option<(u64, Shared<AnyObject>)>,
+}
+
+static PLAYERS: Mutex<Players<Shared<AnyObject>>> = Mutex::new(Players::new());
+
+static SPOKEN: Mutex<Spoken> = Mutex::new(Spoken {
+    speech: Speech::new(),
+    current: None,
+});
+
+fn players() -> MutexGuard<'static, Players<Shared<AnyObject>>> {
+    PLAYERS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn spoken() -> MutexGuard<'static, Spoken> {
+    SPOKEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[name = "AstralSpeechTurns"]
+    struct SpeechTurns;
+
+    impl SpeechTurns {
+        #[unsafe(method(speechSynthesizer:didFinishSpeechUtterance:))]
+        fn did_finish(&self, _synthesizer: &AnyObject, utterance: &AnyObject) {
+            speak_next(utterance);
+        }
+
+        #[unsafe(method(speechSynthesizer:didCancelSpeechUtterance:))]
+        fn did_cancel(&self, _synthesizer: &AnyObject, utterance: &AnyObject) {
+            speak_next(utterance);
+        }
+    }
+);
+
+fn synthesizer() -> &'static AnyObject {
+    static SYNTHESIZER: OnceLock<(Shared<AnyObject>, Shared<SpeechTurns>)> = OnceLock::new();
+
+    SYNTHESIZER
+        .get_or_init(|| {
+            let turns: Retained<SpeechTurns> = unsafe { msg_send![SpeechTurns::alloc(), init] };
+
+            let synthesizer: Retained<AnyObject> =
+                unsafe { msg_send![class!(AVSpeechSynthesizer), new] };
+
+            let _: () = unsafe { msg_send![&*synthesizer, setDelegate: &*turns] };
+
+            (Shared(synthesizer), Shared(turns))
+        })
+        .0
         .get()
 }
 
-pub(super) fn speak(rate_permille: i64, text: &str, language: &str) -> Reply {
+fn say(next: Option<(u64, Shared<AnyObject>)>) {
+    let Some((id, utterance)) = next else {
+        return;
+    };
+
+    let said = utterance.0.clone();
+    spoken().current = Some((id, utterance));
+    let _: () = unsafe { msg_send![synthesizer(), speakUtterance: &*said] };
+}
+
+fn speak_next(ended: &AnyObject) {
+    let next = {
+        let mut spoken = spoken();
+        let ended = spoken
+            .current
+            .take_if(|(_, utterance)| core::ptr::eq(utterance.get(), ended));
+
+        ended.and_then(|(id, _)| spoken.speech.finished(id))
+    };
+
+    say(next);
+}
+
+pub(super) fn speak(sound: Sound, rate_permille: i64, text: &str, language: &str) -> Reply {
     let utterance: Retained<AnyObject> =
         unsafe { msg_send![class!(AVSpeechUtterance), speechUtteranceWithString: &*ns(text)] };
 
@@ -171,26 +248,27 @@ pub(super) fn speak(rate_permille: i64, text: &str, language: &str) -> Reply {
         let _: () = unsafe { msg_send![&*utterance, setVoice: voice.as_deref()] };
     }
 
+    let utterance = Shared(utterance);
+
     main_async(move || {
-        let _: () = unsafe { msg_send![speech(), speakUtterance: &*utterance] };
+        let next = spoken().speech.add(sound, utterance);
+        say(next);
     });
 
     Reply::Flag(true)
 }
 
-fn keep_player(player: Option<Retained<AnyObject>>) {
-    let Ok(mut current) = CURRENT_PLAYER.lock() else {
-        return;
-    };
-
-    if let Some(previous) = current.take() {
-        let _: () = unsafe { msg_send![previous.get(), stop] };
-    }
-
-    *current = player.map(Shared);
+fn is_playing(player: &Shared<AnyObject>) -> bool {
+    unsafe { msg_send![player.get(), isPlaying] }
 }
 
-pub(super) fn play_sound(volume_permille: i64, path: &str) -> Reply {
+fn end(ended: impl IntoIterator<Item = Shared<AnyObject>>) {
+    for player in ended {
+        let _: () = unsafe { msg_send![player.get(), stop] };
+    }
+}
+
+pub(super) fn play_sound(sound: Sound, volume_permille: i64, path: &str) -> Reply {
     let file = NSURL::fileURLWithPath(&ns(path));
     let volume = (volume_permille as f64 / PERMILLE) as f32;
     main_async(move || {
@@ -218,17 +296,52 @@ pub(super) fn play_sound(volume_permille: i64, path: &str) -> Reply {
         };
 
         let _: () = unsafe { msg_send![&*player, setVolume: volume] };
-        keep_player(Some(player.clone()));
         let _: bool = unsafe { msg_send![&*player, play] };
+        let mut players = players();
+        players.take_silent(is_playing);
+        end(players.add(sound, Shared(player)));
     });
 
     Reply::Flag(true)
 }
 
-pub(super) fn stop_audio() -> Reply {
-    main_async(|| {
-        let _: bool = unsafe { msg_send![speech(), stopSpeakingAtBoundary: BOUNDARY_IMMEDIATE] };
-        keep_player(None);
+fn fade_out(ended: Vec<Shared<AnyObject>>) {
+    for player in &ended {
+        let _: () = unsafe {
+            msg_send![player.get(), setVolume: 0f32, fadeDuration: SOUND_FADE.as_secs_f64()]
+        };
+    }
+
+    main_after(SOUND_FADE, move || end(ended));
+}
+
+pub(super) fn stop_audio(stop: Stop) -> Reply {
+    main_async(move || {
+        let ended = players().stop(&stop);
+
+        if stop.fades {
+            fade_out(ended);
+        } else {
+            end(ended);
+        }
+
+        let next = {
+            let mut spoken = spoken();
+            let Stopped { is_cut_off, next } = spoken.speech.stop(&stop);
+
+            if is_cut_off {
+                spoken.current = None;
+            }
+
+            is_cut_off.then_some(next)
+        };
+
+        if let Some(next) = next {
+            let _: bool =
+                unsafe { msg_send![synthesizer(), stopSpeakingAtBoundary: BOUNDARY_IMMEDIATE] };
+
+            say(next);
+        }
     });
 
     Reply::Done

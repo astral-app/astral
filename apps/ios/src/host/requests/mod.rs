@@ -104,7 +104,9 @@ unsafe extern "C" {
     fn notify_register_check(name: *const core::ffi::c_char, token: *mut i32) -> u32;
     fn notify_get_state(token: i32, state: *mut u64) -> u32;
     fn notify_cancel(token: i32) -> u32;
+    static AVAudioSessionCategoryPlayAndRecord: &'static NSString;
     static AVAudioSessionCategoryPlayback: &'static NSString;
+    static AVAudioSessionCategoryRecord: &'static NSString;
     static AVAudioSessionInterruptionNotification: &'static NSString;
     static AVAudioSessionMediaServicesWereResetNotification: &'static NSString;
     static UIApplicationDidEnterBackgroundNotification: &'static NSString;
@@ -143,8 +145,6 @@ unsafe extern "C" {
 
 static KEEP_ALIVE_WANTED: AtomicBool = AtomicBool::new(false);
 static PUSH_REGISTERED: AtomicBool = AtomicBool::new(false);
-static CURRENT_PLAYER: Mutex<Option<Shared<AnyObject>>> = Mutex::new(None);
-static SPEECH: OnceLock<Shared<AnyObject>> = OnceLock::new();
 
 thread_local! {
     static KEEP_ALIVE_PLAYER: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
@@ -225,12 +225,14 @@ fn answer(request: &Request) -> Reply {
             rate_permille,
             text,
             language,
-        } => speak(rate_permille, text, language),
+            sound,
+        } => speak(sound.clone(), rate_permille, text, language),
         Request::PlaySound {
             volume_permille,
             path,
-        } => play_sound(volume_permille, path),
-        Request::StopAudio => stop_audio(),
+            sound,
+        } => play_sound(sound.clone(), volume_permille, path),
+        Request::StopAudio { stop } => stop_audio(stop.clone()),
         Request::WebAuth {
             request,
             url,

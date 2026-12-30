@@ -352,6 +352,7 @@ fn status() -> Value {
     json!({
         "network": super::network::stats(),
         "lua": crate::lua::host::lock_wait_stats(),
+        "discordRecords": crate::discord::cache::kept_stats(),
         "wire": {
             "channel": crate::wire::ids::astral_wire_current_channel().to_string(),
             "authors": stats.authors,
@@ -359,6 +360,8 @@ fn status() -> Value {
             "withChannel": stats.with_channel,
             "tagged": stats.tagged,
             "pages": pages,
+            "trackedNodes": stats.tracked_nodes,
+            "decoratedRows": stats.decorated_rows,
             "navigators": crate::wire::pages::astral_page_navigator_count(),
             "depth": crate::wire::pages::astral_page_depth(),
         }

@@ -111,6 +111,10 @@ fn span_texts(bytes: &[u8], span: &Span) -> Option<Vec<u8>> {
     None
 }
 
+pub fn is_known_code_block(id: i32) -> bool {
+    with_state(|state| state.blocks.contains_key(&id))
+}
+
 pub fn is_code_block(bytes: &[u8], span: &Span) -> bool {
     let properties = properties::current();
 
@@ -464,10 +468,12 @@ pub unsafe fn astral_wire_refresh_code_blocks(buffer: *mut AstralWireBuffer) -> 
             .collect();
         nodes.into_iter().fold(false, |sent, node| {
             let changed = render(&mut out, state, node, false);
+
             let part = super::refresh_scope::Part {
                 message: state.blocks.get(&node).map_or(0, |block| block.message),
                 ..Default::default()
             };
+
             super::refresh_scope::asked(scope.as_deref(), part, changed);
             changed | sent
         })

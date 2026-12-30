@@ -5,6 +5,9 @@ edition = "2024"
 publish = false
 autotests = false
 
+[package.metadata.repository.tests]
+shares = ["apps/web/public/samples"]
+
 [dependencies]
 serde_json = "1"
 toml = "1.2"

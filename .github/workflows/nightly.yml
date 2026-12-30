@@ -77,7 +77,7 @@ jobs:
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
       - uses: ./.github/actions/apt
@@ -359,7 +359,7 @@ jobs:
           CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: -C target-feature=+tail-call
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo build -p astral-pluto-vm --release --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"'
+          cargo rustc -p astral-pluto-vm --lib --crate-type cdylib --release --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"'
 
       - name: Compare it with C Pluto's recorded output
         run: bun crates/pluto-vm/tests/wasm.ts

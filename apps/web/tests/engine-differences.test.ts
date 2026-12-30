@@ -1,10 +1,15 @@
 import { afterEach, expect, test } from 'bun:test';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
 
-import { differenceName, enginesToKeep, writeEngineDifferences } from '../build/engine-differences';
+import {
+	dictionaryCompressed,
+	differenceName,
+	enginesToKeep,
+	writeEngineDifferences,
+} from '../build/engine-differences';
 
 const SITE = 'https://astral.test';
 const HEADER_LENGTH = 40;
@@ -73,6 +78,33 @@ test('a difference turns the published engine into the new one', async () => {
 		'preview-Old.wasm',
 	]);
 	expect(await readdir(assets)).toContain('preview-Old.wasm.br');
+});
+
+test('a difference the site already has is taken over when it leads to the new engine', async () => {
+	const address = `/assets/${differenceName('preview-New.wasm', hash)}`;
+	const site = {
+		'/studio-engines.json': JSON.stringify([
+			{ name: 'preview-Old.wasm', published: '2026-12-24T12:00:00.000Z' },
+		]),
+		'/assets/preview-Old.wasm.br': brotliCompressSync(old),
+	};
+	const assets = await build('preview-New.wasm');
+	const made = () => Bun.file(join(assets, basename(address))).bytes();
+
+	await Bun.write(join(folder, 'old'), old);
+	await Bun.$`zstd -q -1 --patch-from=${join(folder, 'old')} ${join(assets, 'preview-New.wasm')} -o ${join(folder, 'quick.zst')}`;
+	const published = dictionaryCompressed(old, await Bun.file(join(folder, 'quick.zst')).bytes());
+
+	serve({ ...site, [address]: published });
+	await writeEngineDifferences(folder, SITE);
+	expect(await made()).toEqual(new Uint8Array(published));
+
+	const broken = Buffer.concat([published.subarray(0, HEADER_LENGTH), Buffer.from('broken')]);
+
+	serve({ ...site, [address]: broken });
+	await writeEngineDifferences(folder, SITE);
+	expect(await made()).not.toEqual(new Uint8Array(broken));
+	expect((await made()).length).toBeGreaterThan(HEADER_LENGTH);
 });
 
 test('an engine the site lost is left out, and the build still lists itself', async () => {

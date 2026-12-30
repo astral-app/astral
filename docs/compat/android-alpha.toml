@@ -242,7 +242,9 @@ usedControls = [
     "navigation.category:",
     "navigation.channel:",
     "navigation.messages",
+    "navigation.server:",
     "settings.row.account",
+    "you.status_large_circle",
 ]
 
 [classes]

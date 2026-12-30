@@ -1,8 +1,8 @@
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::runtime::java::GlobalRef;
+use astral_core::support::playing::{Players, Sound, Speech, Stop, Stopped};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
@@ -16,40 +16,51 @@ const PERMILLE: f32 = 1000.0;
 const SLOWEST_RATE: f32 = 0.5;
 const RATE_SPAN: f32 = 1.5;
 const RETRY_AFTER: Duration = Duration::from_secs(30);
+const FADE_STEPS: u8 = 5;
+const FADE_STEP_MS: i64 = 40;
 
-struct Utterance {
-    rate_permille: i64,
-    text: String,
-    language: String,
+pub struct Utterance {
+    pub rate_permille: i64,
+    pub text: String,
+    pub language: String,
+}
+
+#[derive(Clone)]
+struct Player {
+    media: GlobalRef,
+    volume: f32,
 }
 
 #[derive(Default)]
-struct Speech {
+struct Voice {
     engine: Option<GlobalRef>,
     ready: bool,
-    queue: Vec<Utterance>,
+    turns: Speech<Utterance>,
+    pending: Option<(u64, Utterance)>,
     failed: Option<Instant>,
 }
 
-impl Speech {
+impl Voice {
     fn resting(&self) -> bool {
         self.failed.is_some_and(|at| at.elapsed() < RETRY_AFTER)
     }
 }
 
-static SPEECH: Mutex<Option<Speech>> = Mutex::new(None);
-static PLAYER: Mutex<Option<GlobalRef>> = Mutex::new(None);
-static UTTERANCES: AtomicI64 = AtomicI64::new(0);
+static VOICE: Mutex<Option<Voice>> = Mutex::new(None);
+static PLAYERS: Mutex<Players<Player>> = Mutex::new(Players::new());
 
-fn with_speech<T>(work: impl FnOnce(&mut Speech) -> T) -> T {
-    let mut guard = SPEECH
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-
-    work(guard.get_or_insert_with(Speech::default))
+fn players() -> MutexGuard<'static, Players<Player>> {
+    PLAYERS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn say(env: &mut Env, engine: &JObject, utterance: &Utterance) -> Result<()> {
+fn with_voice<T>(work: impl FnOnce(&mut Voice) -> T) -> T {
+    let mut guard = VOICE.lock().unwrap_or_else(PoisonError::into_inner);
+
+    work(guard.get_or_insert_with(Voice::default))
+}
+
+/// Reads a text aloud and answers whether the engine took it.
+fn say(env: &mut Env, engine: &JObject, id: u64, utterance: &Utterance) -> Result<bool> {
     if !utterance.language.is_empty() {
         let tag = env.new_string(&utterance.language)?;
         let locale = env
@@ -76,32 +87,83 @@ fn say(env: &mut Env, engine: &JObject, utterance: &Utterance) -> Result<()> {
         &[JValue::Float(rate)],
     )?;
     let text = env.new_string(&utterance.text)?;
-    let identifier = env.new_string(format!(
-        "astral.{}",
-        UTTERANCES.fetch_add(1, Ordering::Relaxed) + 1
-    ))?;
+    let identifier = env.new_string(id.to_string())?;
+    let status = env
+        .call_method(
+            engine,
+            jni::jni_str!("speak"),
+            jni::jni_sig!("(Ljava/lang/CharSequence;ILandroid/os/Bundle;Ljava/lang/String;)I"),
+            &[
+                JValue::Object(&text),
+                JValue::Int(QUEUE_ADD),
+                JValue::Object(&JObject::null()),
+                JValue::Object(&identifier),
+            ],
+        )?
+        .i()?;
+
+    Ok(status == SPEECH_SUCCESS)
+}
+
+/// Reads the text whose turn it is once the engine is ready, and skips one the engine refuses.
+fn say_next(env: &mut Env, next: Option<(u64, Utterance)>) -> Result<()> {
+    let mut next = next;
+
+    while let Some((id, utterance)) = next {
+        let Some(engine) = with_voice(|voice| voice.engine.clone().filter(|_| voice.ready)) else {
+            with_voice(|voice| voice.pending = Some((id, utterance)));
+            return Ok(());
+        };
+
+        if say(env, engine.as_obj(), id, &utterance)? {
+            return Ok(());
+        }
+
+        next = with_voice(|voice| voice.turns.finished(id));
+    }
+
+    Ok(())
+}
+
+fn watch_turns(env: &mut Env, engine: &JObject) -> Result<()> {
+    let interface = java::framework_class(
+        env,
+        "android/speech/tts/TextToSpeech$OnUtteranceCompletedListener",
+    )?;
+    let listener = java::proxy(
+        env,
+        &interface,
+        Arc::new(|env, invocation| {
+            let ended = java::element(env, &invocation.arguments, 0)?;
+            let ended = java::text(env, &ended)?;
+
+            java::on_main(env, move |env| {
+                let next = ended
+                    .parse()
+                    .ok()
+                    .and_then(|id| with_voice(|voice| voice.turns.finished(id)));
+                say_next(env, next)
+            })?;
+            Ok(JObject::null())
+        }),
+    )?;
     env.call_method(
         engine,
-        jni::jni_str!("speak"),
-        jni::jni_sig!("(Ljava/lang/CharSequence;ILandroid/os/Bundle;Ljava/lang/String;)I"),
-        &[
-            JValue::Object(&text),
-            JValue::Int(QUEUE_ADD),
-            JValue::Object(&JObject::null()),
-            JValue::Object(&identifier),
-        ],
+        jni::jni_str!("setOnUtteranceCompletedListener"),
+        jni::jni_sig!("(Landroid/speech/tts/TextToSpeech$OnUtteranceCompletedListener;)I"),
+        &[JValue::Object(&listener)],
     )?;
 
     Ok(())
 }
 
 fn give_up_engine(env: &mut Env) -> Result<()> {
-    let engine = with_speech(|speech| {
-        let engine = speech.engine.take();
+    let engine = with_voice(|voice| {
+        let engine = voice.engine.take();
 
-        *speech = Speech {
+        *voice = Voice {
             failed: Some(Instant::now()),
-            ..Speech::default()
+            ..Voice::default()
         };
 
         engine
@@ -125,20 +187,16 @@ fn speech_started(env: &mut Env, status: i32) -> Result<()> {
         return give_up_engine(env);
     }
 
-    let (engine, pending) = with_speech(|speech| {
-        speech.ready = true;
-        (speech.engine.clone(), std::mem::take(&mut speech.queue))
+    let (engine, pending) = with_voice(|voice| {
+        voice.ready = true;
+        (voice.engine.clone(), voice.pending.take())
     });
 
-    let Some(engine) = engine else {
-        return Ok(());
-    };
-
-    for utterance in &pending {
-        say(env, engine.as_obj(), utterance)?;
+    if let Some(engine) = engine {
+        watch_turns(env, engine.as_obj())?;
     }
 
-    Ok(())
+    say_next(env, pending)
 }
 
 fn start_engine(env: &mut Env) -> Result<()> {
@@ -164,34 +222,20 @@ fn start_engine(env: &mut Env) -> Result<()> {
         &[JValue::Object(&context), JValue::Object(&listener)],
     )?;
     let engine = java::keep(env, &engine)?;
-    with_speech(|speech| speech.engine = Some(engine));
+    with_voice(|voice| voice.engine = Some(engine));
 
     Ok(())
 }
 
-pub fn speak(env: &mut Env, rate_permille: i64, text: String, language: String) -> Result<()> {
+pub fn speak(env: &mut Env, sound: Sound, utterance: Utterance) -> Result<()> {
     java::on_main(env, move |env| {
-        let utterance = Utterance {
-            rate_permille,
-            text,
-            language,
-        };
-
-        let (ready, needs_engine) = with_speech(|speech| {
-            let ready = speech.engine.clone().filter(|_| speech.ready);
-            let needs_engine = speech.engine.is_none();
-            (ready, needs_engine)
-        });
-
-        if let Some(engine) = ready {
-            return say(env, engine.as_obj(), &utterance);
-        }
-
-        if with_speech(|speech| speech.resting()) {
+        if with_voice(|voice| voice.resting()) {
             return Ok(());
         }
 
-        with_speech(|speech| speech.queue.push(utterance));
+        let (next, needs_engine) =
+            with_voice(|voice| (voice.turns.add(sound, utterance), voice.engine.is_none()));
+        say_next(env, next)?;
 
         if !needs_engine {
             return Ok(());
@@ -207,16 +251,11 @@ pub fn speak(env: &mut Env, rate_permille: i64, text: String, language: String) 
     })
 }
 
-fn release_player(env: &mut Env) {
-    let previous = PLAYER
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take();
-
-    if let Some(previous) = previous {
+fn release(env: &mut Env, ended: impl IntoIterator<Item = Player>) {
+    for player in ended {
         let _ = java::attempt(env, |env| {
             env.call_method(
-                previous.as_obj(),
+                player.media.as_obj(),
                 jni::jni_str!("release"),
                 jni::jni_sig!("()V"),
                 &[],
@@ -225,7 +264,36 @@ fn release_player(env: &mut Env) {
     }
 }
 
-fn start_player(env: &mut Env, volume: f32, path: &str) -> Result<GlobalRef> {
+fn set_volume(env: &mut Env, player: &JObject, volume: f32) -> Result<()> {
+    env.call_method(
+        player,
+        jni::jni_str!("setVolume"),
+        jni::jni_sig!("(FF)V"),
+        &[JValue::Float(volume), JValue::Float(volume)],
+    )?;
+
+    Ok(())
+}
+
+fn fade_out(env: &mut Env, player: &Player) -> Result<()> {
+    for step in 1..=FADE_STEPS {
+        let fading = player.clone();
+
+        java::on_main_after(env, i64::from(step) * FADE_STEP_MS, move |env| {
+            if step == FADE_STEPS {
+                release(env, [fading]);
+                return Ok(());
+            }
+
+            let left = 1.0 - f32::from(step) / f32::from(FADE_STEPS);
+            set_volume(env, fading.media.as_obj(), fading.volume * left)
+        })?;
+    }
+
+    Ok(())
+}
+
+fn prepare_player(env: &mut Env, id: u64, volume: f32, path: &str) -> Result<GlobalRef> {
     let player = env.new_object(
         jni::jni_str!("android/media/MediaPlayer"),
         jni::jni_sig!("()V"),
@@ -238,37 +306,14 @@ fn start_player(env: &mut Env, volume: f32, path: &str) -> Result<GlobalRef> {
         jni::jni_sig!("(Ljava/lang/String;)V"),
         &[JValue::Object(&path)],
     )?;
-    env.call_method(
-        &player,
-        jni::jni_str!("setVolume"),
-        jni::jni_sig!("(FF)V"),
-        &[JValue::Float(volume), JValue::Float(volume)],
-    )?;
+    set_volume(env, &player, volume)?;
     let interface = java::framework_class(env, "android/media/MediaPlayer$OnCompletionListener")?;
     let listener = java::proxy(
         env,
         &interface,
-        Arc::new(|env, invocation| {
-            let finished = java::element(env, &invocation.arguments, 0)?;
-            env.call_method(
-                &finished,
-                jni::jni_str!("release"),
-                jni::jni_sig!("()V"),
-                &[],
-            )?;
-            let mut current = PLAYER
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let same = current
-                .as_ref()
-                .map(|held| env.is_same_object(held.as_obj(), &finished))
-                .transpose()?
-                .unwrap_or(false);
-
-            if same {
-                *current = None;
-            }
-
+        Arc::new(move |env, _| {
+            let finished = players().finished(id);
+            release(env, finished);
             Ok(JObject::null())
         }),
     )?;
@@ -279,40 +324,72 @@ fn start_player(env: &mut Env, volume: f32, path: &str) -> Result<GlobalRef> {
         &[JValue::Object(&listener)],
     )?;
     env.call_method(&player, jni::jni_str!("prepare"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(&player, jni::jni_str!("start"), jni::jni_sig!("()V"), &[])?;
 
     java::keep(env, &player)
 }
 
-pub fn play_sound(env: &mut Env, volume_permille: i64, path: String) -> Result<()> {
+fn start_sound(env: &mut Env, sound: Sound, volume: f32, path: &str) -> Result<()> {
+    let id = sound.id;
+    let media = prepare_player(env, id, volume, path)?;
+    let oldest = players().add(
+        sound,
+        Player {
+            media: media.clone(),
+            volume,
+        },
+    );
+    release(env, oldest);
+    let started = env.call_method(
+        media.as_obj(),
+        jni::jni_str!("start"),
+        jni::jni_sig!("()V"),
+        &[],
+    );
+
+    if started.is_err() {
+        let unplayed = players().finished(id);
+        release(env, unplayed);
+    }
+
+    started.map(|_| ())
+}
+
+pub fn play_sound(env: &mut Env, sound: Sound, volume_permille: i64, path: String) -> Result<()> {
     java::on_main(env, move |env| {
-        release_player(env);
         let volume = volume_permille as f32 / PERMILLE;
 
-        match start_player(env, volume, &path) {
-            Ok(player) => {
-                *PLAYER
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(player);
-            }
-            Err(error) => {
-                let described = java::describe_failure(env, &error);
-                log(&format!("Failed to play {path}: {described}"));
-            }
+        if let Err(error) = start_sound(env, sound, volume, &path) {
+            let described = java::describe_failure(env, &error);
+            log(&format!("Failed to play {path}: {described}"));
         }
 
         Ok(())
     })
 }
 
-pub fn stop(env: &mut Env) -> Result<()> {
-    java::on_main(env, |env| {
-        let engine = with_speech(|speech| {
-            speech.queue.clear();
-            speech.engine.clone().filter(|_| speech.ready)
+pub fn stop(env: &mut Env, stop: Stop) -> Result<()> {
+    java::on_main(env, move |env| {
+        let ended = players().stop(&stop);
+
+        if stop.fades {
+            for player in &ended {
+                fade_out(env, player)?;
+            }
+        } else {
+            release(env, ended);
+        }
+
+        let (Stopped { is_cut_off, next }, engine) = with_voice(|voice| {
+            let stopped = voice.turns.stop(&stop);
+
+            if stopped.is_cut_off {
+                voice.pending = None;
+            }
+
+            (stopped, voice.engine.clone().filter(|_| voice.ready))
         });
 
-        if let Some(engine) = engine {
+        if let Some(engine) = engine.filter(|_| is_cut_off) {
             env.call_method(
                 engine.as_obj(),
                 jni::jni_str!("stop"),
@@ -321,7 +398,6 @@ pub fn stop(env: &mut Env) -> Result<()> {
             )?;
         }
 
-        release_player(env);
-        Ok(())
+        say_next(env, next)
     })
 }

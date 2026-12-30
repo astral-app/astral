@@ -1,18 +1,21 @@
 use super::blocks::block_column;
 use super::blocks::span_sets;
 use super::forwarded::forwarded_ancestor;
+use super::headers::write_header_layout;
 use super::media::has_media_wrapper_ancestor;
 use super::media::inset_size;
 use super::media::is_embedded_media_block;
 use super::replies::reply_body;
 use super::surface::merged_media_margin;
 use super::surface::write_column_bubble;
+
 use super::{
-    Batch, Block, FORWARDED_MESSAGE, MEDIA_BLOCK_PADDING, MEDIA_INSET, Row, create_media_host,
-    detach_media_host, drop_forwarded_parts, embedded_media_blocks, full_width_media,
-    has_block_content, is_content_block, is_media_block, is_sticker_node, lift_forwarded_blocks,
-    mergeable, refilled_text_blocks, remember_block, remember_block_children, remember_reply,
-    sticker_bubble_block, string_is, wants_media_host, write_preview_style,
+    Batch, Block, FORWARDED_MESSAGE, MEDIA_BLOCK_PADDING, MEDIA_INSET, Row, TRACK_AUTHOR,
+    TimePlacement, create_media_host, detach_media_host, drop_forwarded_parts,
+    embedded_media_blocks, full_width_media, has_block_content, is_content_block, is_media_block,
+    is_sticker_node, lift_forwarded_blocks, mergeable, refilled_text_blocks, remember_block,
+    remember_block_children, remember_reply, sticker_bubble_block, string_is, track,
+    wants_media_host, with_tracked, write_preview_style,
 };
 
 #[test]
@@ -679,6 +682,104 @@ fn a_recycled_text_block_filled_in_a_later_batch_is_bubbled_again() {
     let mut block = rows[&1].blocks[0].clone();
     remember_block_children(&batch, &mut block);
     assert!(block.has_content);
+}
+
+#[test]
+fn a_recycled_text_block_that_keeps_its_children_still_hugs_its_text() {
+    let mut first = Out::batch();
+    first.put_children(92_002, &[92_003]);
+    let bytes = unsafe { core::slice::from_raw_parts(first.bytes, first.length) }.to_vec();
+    first.discard();
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut count = 0;
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
+    let mut expanded_length = 0;
+
+    unsafe {
+        crate::children::wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut expanded_length,
+        );
+    }
+
+    let recycled = Batch {
+        bytes: &[],
+        spans: &[],
+    };
+
+    let mut block = Block {
+        id: 92_002,
+        ..Block::default()
+    };
+
+    remember_block_children(&recycled, &mut block);
+    assert_eq!(block.children, vec![92_003]);
+    assert!(block.has_content);
+    assert!(!block.wide);
+}
+
+#[test]
+fn a_name_row_ends_at_the_bubbles_edge_wherever_the_time_is() {
+    let mut tree = Out::batch();
+    tree.put_children(93_002, &[93_003]);
+    let bytes = unsafe { core::slice::from_raw_parts(tree.bytes, tree.length) }.to_vec();
+    tree.discard();
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut count = 0;
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
+    let mut expanded_length = 0;
+
+    unsafe {
+        crate::children::wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut expanded_length,
+        );
+    }
+
+    with_tracked(|tracked| track(tracked, 93_003, TRACK_AUTHOR, 7));
+
+    for time in [TimePlacement::Header, TimePlacement::Inline] {
+        let mut state = Row {
+            id: 93_001,
+            timestamp: 93_004,
+            time_parent: 93_005,
+            time_parent_children: vec![93_002, 93_004],
+            ..Row::default()
+        };
+
+        let mut out = Out::batch();
+        write_header_layout(&mut out, &mut state, &mut Vec::new(), None, true, time);
+        let written = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
+        out.discard();
+        let mut spans = vec![Span::default(); MAX_SPANS];
+        let mut count = 0;
+        assert_eq!(
+            unsafe {
+                wire_scan(
+                    written.as_ptr(),
+                    written.len(),
+                    spans.as_mut_ptr(),
+                    &mut count,
+                )
+            },
+            0
+        );
+        assert!(spans[..count].iter().any(|span| span.id == 93_002));
+    }
+
+    with_tracked(|tracked| tracked.remove(&93_003));
 }
 
 #[test]

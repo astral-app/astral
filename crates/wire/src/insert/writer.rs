@@ -1,6 +1,6 @@
 use super::{
-    HashSet, Op, Out, PathBase, Span, State, TARGET_CHILDREN, Target, batch_avatar_user, batch_of,
-    c_int, evaluate, find_flag, find_string, follow_path, known_children, list_children,
+    Arc, HashSet, Op, Out, PathBase, Span, State, TARGET_CHILDREN, Target, batch_avatar_user,
+    batch_of, c_int, evaluate, find_flag, find_string, follow_path, known_children, list_children,
     path_steps, properties, remember_children, split_path, wire_creation,
 };
 
@@ -29,9 +29,9 @@ pub(super) fn insert_at_paths(
     base: &mut PathBase,
     writer: &mut Writer,
 ) {
-    let prefixes = state.prefixes.clone();
+    let prefixes = Arc::clone(&state.prefixes);
 
-    for prefix in &prefixes {
+    for prefix in &prefixes.paths {
         let Some(steps) = path_steps(prefix, &base.identifier) else {
             continue;
         };

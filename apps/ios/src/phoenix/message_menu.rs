@@ -212,6 +212,7 @@ fn note_pressed_identifier(view: &AnyObject) {
     let channel = ancestors(view).find_map(|current| {
         identifier_of(&current).filter(|identifier| identifier.starts_with(CHANNEL_PREFIX))
     });
+
     let Some(identifier) =
         channel.or_else(|| ancestors(view).find_map(|current| identifier_of(&current)))
     else {
@@ -254,24 +255,10 @@ fn is_kind(object: &AnyObject, class: &AnyClass) -> bool {
     unsafe { msg_send![object, isKindOfClass: class] }
 }
 
-fn message_at_row(view: &AnyObject) -> u64 {
-    let Some(cell) = ancestors(view).find(|current| is_kind(current, class!(UICollectionViewCell)))
-    else {
-        return 0;
-    };
-
-    let Some(list) = superview(&cell).and_then(|parent| {
-        ancestors(&parent).find(|current| is_kind(current, class!(UICollectionView)))
-    }) else {
-        return 0;
-    };
-
-    let path: Option<Retained<AnyObject>> = unsafe { msg_send![&*list, indexPathForCell: &*cell] };
-
-    path.map_or(0, |path| {
-        let item: isize = unsafe { msg_send![&*path, item] };
-        astral_core::wire::message_menu::astral_wire_message_at_row(item as i64)
-    })
+fn message_in_cell(view: &AnyObject) -> u64 {
+    ancestors(view)
+        .find(|current| is_kind(current, class!(UICollectionViewCell)))
+        .map_or(0, |cell| message_in(&cell, 0))
 }
 
 fn note_touches(event: &AnyObject) {
@@ -296,7 +283,7 @@ fn note_touches(event: &AnyObject) {
     note_pressed_profile_tab(&view);
 
     let message = match message_at(&view) {
-        0 => message_at_row(&view),
+        0 => message_in_cell(&view),
         found => found,
     };
 

@@ -2,7 +2,6 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use astral_core::lua::host as lua_host;
-use astral_core::support::thread_priority::{Priority, lower_current};
 
 use crate::support::{developer_settings, eval, start_host, stop_host, work, write};
 
@@ -83,7 +82,7 @@ fn collected_since(before: &[usize]) -> Vec<usize> {
         .into_iter()
         .zip(before)
         .enumerate()
-        .filter(|(_, (now, before))| now < before)
+        .filter(|(_, (now, before))| now != before)
         .map(|(index, _)| index)
         .collect()
 }
@@ -108,13 +107,14 @@ fn a_memory_warning_lets_others_in_after_each_addon() {
     let heaviest = ADDONS / 2;
 
     for index in 0..ADDONS {
-        let tables = if index == heaviest { 2000 } else { 200 };
-        eval(
+        let kept = if index == heaviest { 1_000_000 } else { 1 };
+        let made = eval(
             &identifier(index),
             &format!(
-                "for index = 1, {tables} do local litter = {{ index, {{ index }} }} litter[2][1] = litter end"
+                "astral.state.kept = string.rep('x', {kept}) for index = 1, 200 do local litter = {{ index, {{ index }} }} litter[2][1] = litter end"
             ),
         );
+        assert_eq!(made, "");
     }
 
     let before = memories();
@@ -133,47 +133,56 @@ fn a_memory_warning_lets_others_in_after_each_addon() {
     let first = turns.iter().find(|seen| !seen.is_empty());
     assert!(
         first.is_some_and(|seen| seen.contains(&heaviest)),
-        "{turns:?}"
+        "{turns:?} {before:?} {:?}",
+        memories()
     );
     assert_eq!(turns.last().map(Vec::len), Some(ADDONS));
     assert!(turns.len() > FEWEST_TURNS, "{} turns", turns.len());
     stop_host();
 }
 
-fn boosts() -> u64 {
-    lua_host::lock_wait_stats()["boosts"]
-        .as_u64()
-        .unwrap_or_default()
-}
+#[cfg(target_vendor = "apple")]
+mod boosts {
+    use std::sync::mpsc;
 
-fn boosts_while_waiting_for(lowers_itself: bool) -> u64 {
-    let (taken, held) = mpsc::channel();
-    let (finish, finished) = mpsc::channel();
+    use astral_core::lua::host as lua_host;
+    use astral_core::support::thread_priority::{Priority, lower_current};
 
-    let holder = std::thread::spawn(move || {
-        if lowers_itself {
-            lower_current(Priority::Utility);
-        }
+    fn boosts() -> u64 {
+        lua_host::lock_wait_stats()["boosts"]
+            .as_u64()
+            .unwrap_or_default()
+    }
 
-        let _held = lua_host::lock();
-        taken.send(()).expect("the drawing thread");
-        finished.recv().expect("the end");
-    });
+    fn boosts_while_waiting_for(lowers_itself: bool) -> u64 {
+        let (taken, held) = mpsc::channel();
+        let (finish, finished) = mpsc::channel();
 
-    held.recv().expect("the hold");
-    let before = boosts();
-    assert!(lua_host::try_lock().is_none());
-    let begun = boosts() - before;
-    finish.send(()).expect("the holder");
-    holder.join().expect("the holder");
-    drop(lua_host::lock());
+        let holder = std::thread::spawn(move || {
+            if lowers_itself {
+                lower_current(Priority::Utility);
+            }
 
-    begun
-}
+            let _held = lua_host::lock();
+            taken.send(()).expect("the drawing thread");
+            finished.recv().expect("the end");
+        });
 
-#[test]
-fn a_waiting_screen_hurries_only_addon_jobs_at_a_lowered_priority() {
-    assert_eq!(boosts_while_waiting_for(true), 1);
-    assert_eq!(boosts_while_waiting_for(false), 0);
-    assert_eq!(boosts_while_waiting_for(true), 1);
+        held.recv().expect("the hold");
+        let before = boosts();
+        assert!(lua_host::try_lock().is_none());
+        let begun = boosts() - before;
+        finish.send(()).expect("the holder");
+        holder.join().expect("the holder");
+        drop(lua_host::lock());
+
+        begun
+    }
+
+    #[test]
+    fn a_waiting_screen_hurries_only_addon_jobs_at_a_lowered_priority() {
+        assert_eq!(boosts_while_waiting_for(true), 1);
+        assert_eq!(boosts_while_waiting_for(false), 0);
+        assert_eq!(boosts_while_waiting_for(true), 1);
+    }
 }

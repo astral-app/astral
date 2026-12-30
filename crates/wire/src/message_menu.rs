@@ -29,7 +29,8 @@ pub type MenuProvider = unsafe fn(*mut AstralMenuEntry, usize) -> usize;
 pub type PopoverProvider = unsafe fn(*const c_char, *mut AstralMenuEntry, usize) -> usize;
 
 const LABEL_DEPTH: c_int = 4;
-const MESSAGE_NODE_CAPACITY: usize = 32768;
+const MESSAGE_ROW_CAPACITY: usize = 4096;
+const MAX_ROW_DEPTH: usize = 64;
 const MAX_ENTRIES: usize = 12;
 const MAX_SUBTREE: usize = 256;
 const MAX_GROUP_CHILDREN: u32 = 64;
@@ -77,7 +78,8 @@ impl ListWindow {
 
 #[derive(Default)]
 struct Tracking {
-    messages: HashMap<i32, u64>,
+    rows: HashMap<i32, u64>,
+    carriers: HashMap<i32, u64>,
     lists: Vec<ListWindow>,
     next_list: usize,
 }
@@ -148,15 +150,18 @@ pub fn astral_wire_set_popover_menu_provider(provider: Option<PopoverProvider>) 
 }
 
 pub fn astral_wire_message_for_node(node: i32) -> u64 {
-    with_tracking(|tracking| tracking.messages.get(&node).copied().unwrap_or(0)).unwrap_or(0)
+    with_tracking(|tracking| {
+        row_above(tracking, node, crate::children::wire_discord_parent)
+            .map_or(0, |row| tracking.rows[&row])
+    })
+    .unwrap_or(0)
 }
 
-fn message_of(bytes: &[u8], span: &Span) -> u64 {
-    let Some(identifier) = find_string(bytes, span, properties::current().accessibility_id) else {
-        return 0;
-    };
-
-    message_of_identifier(identifier)
+fn row_above(tracking: &Tracking, node: i32, parent: impl Fn(i32) -> i32) -> Option<i32> {
+    core::iter::successors(Some(node), |node| Some(parent(*node)))
+        .take(MAX_ROW_DEPTH)
+        .take_while(|node| *node != 0)
+        .find(|node| tracking.rows.contains_key(node))
 }
 
 fn number_at(bytes: &[u8], span: &Span, wanted: u16) -> Option<i64> {
@@ -259,7 +264,7 @@ pub unsafe fn wire_row_of_message(message: u64, list: *mut i32, index: *mut i64)
                 let position = window
                     .rows
                     .iter()
-                    .position(|row| tracking.messages.get(row) == Some(&message))?;
+                    .position(|row| tracking.rows.get(row) == Some(&message))?;
                 Some((window.list, window.start() + position as i64))
             })
     })
@@ -295,26 +300,13 @@ fn message_for_row(tracking: &Tracking, list: i32, index: i64) -> u64 {
     window
         .rows
         .get((index - start) as usize)
-        .and_then(|row| tracking.messages.get(row))
+        .and_then(|row| tracking.rows.get(row))
         .copied()
         .unwrap_or(0)
 }
 
 pub fn astral_wire_message_for_row(list: i32, index: i64) -> u64 {
     with_tracking(|tracking| message_for_row(tracking, list, index)).unwrap_or(0)
-}
-
-pub fn astral_wire_message_at_row(index: i64) -> u64 {
-    with_tracking(|tracking| {
-        tracking
-            .lists
-            .iter()
-            .filter(|window| window.list != 0)
-            .map(|window| message_for_row(tracking, window.list, index))
-            .find(|message| *message != 0)
-    })
-    .flatten()
-    .unwrap_or(0)
 }
 
 struct Batch<'a> {
@@ -390,36 +382,94 @@ pub unsafe fn wire_track_message_nodes(bytes: *const u8, pointer: *const Span, c
         spans: spans_of(pointer, count),
     };
 
-    let accessibility = properties::current().accessibility_id;
     with_tracking(|tracking| {
         for span in batch.spans {
-            let data = batch_of(bytes, span);
-            track_list_window(tracking, data, span);
+            track_list_window(tracking, batch_of(bytes, span), span);
 
-            if span.op != Op::Create
-                || find_string(data, span, accessibility) != Some(b"message-row")
-            {
-                continue;
-            }
-
-            let nodes = subtree(&batch, span.id);
-            let message = nodes.iter().find_map(|node| {
-                batch
-                    .creation(*node)
-                    .map(|(creation, data)| message_of(data, creation))
-                    .filter(|message| *message != 0)
-            });
-            let Some(message) = message else { continue };
-
-            if tracking.messages.len() > MESSAGE_NODE_CAPACITY {
-                tracking.messages.clear();
-            }
-
-            for node in nodes {
-                tracking.messages.insert(node, message);
+            if span.op == Op::Remove {
+                forget(tracking, span.id);
             }
         }
+
+        for span in batch.spans {
+            track_row(tracking, batch_of(bytes, span), span);
+        }
+
+        for span in batch.spans {
+            track_carrier(tracking, &batch, span);
+        }
     });
+}
+
+fn forget(tracking: &mut Tracking, node: i32) {
+    tracking.rows.remove(&node);
+    tracking.carriers.remove(&node);
+
+    for window in &mut tracking.lists {
+        if window.list == node {
+            *window = ListWindow::default();
+        }
+    }
+}
+
+fn forget_oldest_half(tracking: &mut Tracking) {
+    let mut rows: Vec<i32> = tracking.rows.keys().copied().collect();
+    let (_, middle, _) = rows.select_nth_unstable(MESSAGE_ROW_CAPACITY / 2);
+    let oldest_kept = *middle;
+    tracking.rows.retain(|row, _| *row >= oldest_kept);
+    tracking.carriers.retain(|node, _| *node >= oldest_kept);
+}
+
+fn track_row(tracking: &mut Tracking, bytes: &[u8], span: &Span) {
+    if span.op != Op::Create
+        || find_string(bytes, span, properties::current().accessibility_id) != Some(b"message-row")
+    {
+        return;
+    }
+
+    if tracking.rows.len() >= MESSAGE_ROW_CAPACITY {
+        forget_oldest_half(tracking);
+    }
+
+    tracking.rows.insert(span.id, 0);
+}
+
+/// Discord reuses a row for another message by changing the identifiers inside it.
+fn track_carrier(tracking: &mut Tracking, batch: &Batch, span: &Span) {
+    if span.op != Op::Create && span.op != Op::Update {
+        return;
+    }
+
+    let bytes = batch_of(batch.bytes, span);
+
+    let Some(identifier) = find_string(bytes, span, properties::current().accessibility_id) else {
+        return;
+    };
+
+    let message = message_of_identifier(identifier);
+
+    let previous = if message == 0 {
+        tracking.carriers.remove(&span.id)
+    } else {
+        tracking.carriers.insert(span.id, message)
+    };
+
+    if message == 0 && previous.is_none() {
+        return;
+    }
+
+    let parent = |node| match batch.parent(node) {
+        0 => crate::children::wire_discord_parent(node),
+        parent => parent,
+    };
+
+    let Some(row) = row_above(tracking, span.id, parent) else {
+        return;
+    };
+
+    if message != 0 || tracking.rows.get(&row).copied() == previous {
+        tracking.rows.insert(row, message);
+    }
 }
 
 fn menu_id() -> i32 {

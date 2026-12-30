@@ -1,6 +1,7 @@
 use crate::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -10,14 +11,17 @@ use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::commands::{Command, chosen, under_subcommands, with_files};
 use crate::host::message_lists::{Place, place_of};
+use crate::host::registrations::{self, Registration};
 use crate::host::required_hooks::{self, RequiredHook};
+use crate::host::shared_answer::{self, SharedAnswer};
 use crate::host::{self as host, Plugin};
 use crate::support::address::{self, Address};
 use crate::support::translations::tr_with;
 
 pub const HOLD_REQUEST: &str = "hold";
 pub const MAXIMUM_HTTP_BODY: usize = 4 << 20;
-const MAXIMUM_HOLD: Duration = Duration::from_secs(600);
+static HOLD_LIMIT_MS: AtomicU64 = AtomicU64::new(600_000);
+const HOLD_TIMED_OUT: &str = "timeout";
 pub const COMMAND_APPLICATION: &str = "1000000000000000001";
 pub const COMMAND_APPLICATION_ICON: &str = "astral";
 
@@ -57,6 +61,16 @@ struct Hold {
     ready: Condvar,
 }
 
+/// Changes how long a held request may wait before it ends on its own.
+pub fn set_hold_limit(limit: Duration) {
+    let limit = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
+    HOLD_LIMIT_MS.store(limit, Ordering::Relaxed);
+}
+
+fn hold_limit() -> Duration {
+    Duration::from_millis(HOLD_LIMIT_MS.load(Ordering::Relaxed))
+}
+
 impl Hold {
     #[cfg(not(target_os = "wasi"))]
     fn wait(&self) -> bool {
@@ -66,7 +80,7 @@ impl Hold {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let (guard, _) = self
             .ready
-            .wait_timeout_while(guard, MAXIMUM_HOLD, |state| !state.done)
+            .wait_timeout_while(guard, hold_limit(), |state| !state.done)
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         guard.done
@@ -74,7 +88,7 @@ impl Hold {
 
     #[cfg(target_os = "wasi")]
     fn wait(&self) -> bool {
-        let deadline = std::time::Instant::now() + MAXIMUM_HOLD;
+        let deadline = std::time::Instant::now() + hold_limit();
 
         while std::time::Instant::now() < deadline {
             crate::support::executor::run_due();
@@ -137,9 +151,10 @@ pub fn requests_in_hand() -> usize {
     HOLDS.lock().map_or(0, |holds| holds.len())
 }
 
-pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) {
+/// Ends a hold and tells whether it was still waiting.
+pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) -> bool {
     let Some(hold) = holds().remove(&exchange) else {
-        return;
+        return false;
     };
 
     let mut state = hold
@@ -150,6 +165,8 @@ pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Optio
     state.changes = changes;
     state.done = true;
     hold.ready.notify_all();
+
+    true
 }
 
 pub(crate) fn release_hooks(plugin: *mut Plugin) {
@@ -161,6 +178,7 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
             lua.release(hook.request);
             lua.release(hook.response);
             lua.release(hook.failed);
+            lua.release(hook.expired);
         }
     }
 
@@ -440,6 +458,7 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
     let request = reference_of("request");
     let response = reference_of("response");
     let failed = reference_of("failed");
+    let expired = reference_of("expired");
     lua.get_field(1, "required");
     let required = request != NOREF && lua.is_true(-1);
     lua.pop(1);
@@ -448,26 +467,28 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
         return Err("astral.net.intercept: give a request, response or failed function".into());
     }
 
-    if let Some(plugin) = lua.plugin_mut() {
-        if required {
-            plugin.required_hooks.push(RequiredHook::Request {
-                method: method.clone(),
-                pattern: pattern.clone(),
-            });
-        }
+    let plugin = unsafe { &mut *host::plugin_of(lua) };
 
-        plugin.http_hooks.push(crate::host::HttpHook {
-            id: host::next_request(),
-            method,
-            pattern,
-            request,
-            response,
-            failed,
-            required,
+    if required {
+        plugin.required_hooks.push(RequiredHook::Request {
+            method: method.clone(),
+            pattern: pattern.clone(),
         });
     }
 
-    Ok(0)
+    let id = host::next_request();
+    plugin.http_hooks.push(crate::host::HttpHook {
+        id,
+        method,
+        pattern,
+        request,
+        response,
+        failed,
+        expired,
+        required,
+    });
+
+    registrations::keep(lua, plugin, Registration::RequestHook(id))
 }
 
 pub fn release_held(lua: &mut Lua) -> crate::host::api::Outcome {
@@ -1386,14 +1407,17 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
         let mut user = json!({"id": current});
 
         if !current.is_empty()
-            && let Some(cached) = crate::discord::cache::user(&current).filter(Value::is_object)
+            && let Some(cached) =
+                crate::discord::cache::user(&current).filter(|user| user.is_object())
         {
-            user = cached;
+            user = Value::clone(&cached);
         }
 
         local["interaction_metadata"] =
             json!({"id": interaction, "type": 2, "name": name, "user": user});
-        crate::host::ui::send_local_message_json(&channel, &local);
+        crate::host::ui::send_local_message_json(&channel, &local, |message| {
+            host::platform_flag(crate::host::platform_call::Call::DispatchGateway { message })
+        });
     }
 
     Some(decision)
@@ -1514,40 +1538,60 @@ fn request_hook_lives(plugin: *mut Plugin, hook: u64) -> bool {
             .any(|registered| registered.id == hook)
 }
 
+#[derive(Clone, Copy)]
+struct RequestHook {
+    request: c_int,
+    expired: c_int,
+    required: bool,
+}
+
 fn matching_request_hook(
     plugin: *mut Plugin,
     id: u64,
     request: &HttpRequest,
-) -> Option<(c_int, bool)> {
+) -> Option<RequestHook> {
     unsafe { &(*plugin).http_hooks }
         .iter()
         .find(|hook| hook.id == id)
         .filter(|hook| hook_matches(hook, &request.method, &request.path))
-        .map(|hook| (hook.request, hook.required))
+        .map(|hook| RequestHook {
+            request: hook.request,
+            expired: hook.expired,
+            required: hook.required,
+        })
 }
 
-fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -> Asked {
-    let Some((reference, required)) = matching_request_hook(plugin, hook, request) else {
-        return Asked::Nothing;
-    };
+struct Returned {
+    changes: Option<Value>,
+    held: bool,
+}
 
-    let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
-        return Asked::Failed;
-    };
-
-    let identifier = unsafe { (*plugin).identifier() }.to_owned();
-    let exchange = request.id;
+/// What the addon wants done with `request`, or nothing when its function failed.
+fn call_request_hook(
+    plugin: *mut Plugin,
+    reference: c_int,
+    request: &HttpRequest,
+    ended: Option<&str>,
+) -> Option<Returned> {
+    let mut lua = Lua::of_plugin(unsafe { &*plugin })?;
     lua.push_reference(reference);
     push_request(&mut lua, request);
 
-    if !host::call(plugin, 1, 1, "net.intercept request") {
-        host::hook_failed(plugin, required);
-        return Asked::Failed;
+    let (arguments, stage) = match ended {
+        Some(reason) => {
+            lua.push_str(reason);
+            (2, "net.intercept expired")
+        }
+        None => (1, "net.intercept request"),
+    };
+
+    if !host::call(plugin, arguments, 1, stage) {
+        return None;
     }
 
     let held = lua.kind(-1) == lua::Type::String && lua.bytes(-1) == Some(HOLD_REQUEST.as_bytes());
 
-    let returned = if lua.is_table(-1) {
+    let changes = if lua.is_table(-1) {
         lua.to_json(-1, 0).filter(Value::is_object)
     } else {
         None
@@ -1555,11 +1599,40 @@ fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -
 
     lua.pop(1);
 
-    let (changes, response) = if held {
-        let pending = start_hold(exchange, plugin as usize);
-        wait_for_answer(exchange, &pending, None)
-    } else {
-        (returned, None)
+    Some(Returned { changes, held })
+}
+
+fn ask_request_hook(plugin: *mut Plugin, id: u64, request: &mut HttpRequest) -> Asked {
+    let Some(hook) = matching_request_hook(plugin, id, request) else {
+        return Asked::Nothing;
+    };
+
+    if Lua::of_plugin(unsafe { &*plugin }).is_none() {
+        return Asked::Failed;
+    }
+
+    let identifier = unsafe { (*plugin).identifier() }.to_owned();
+    let mut returned = call_request_hook(plugin, hook.request, request, None);
+    let mut response = None;
+
+    while returned.as_ref().is_some_and(|returned| returned.held) {
+        let pending = start_hold(request.id, plugin as usize);
+        let answer = wait_for_answer(request.id, &pending, None);
+        response = answer.response;
+
+        returned = if answer.expired && hook.expired != NOREF && request_hook_lives(plugin, id) {
+            call_request_hook(plugin, hook.expired, request, Some(HOLD_TIMED_OUT))
+        } else {
+            Some(Returned {
+                changes: answer.changes,
+                held: false,
+            })
+        };
+    }
+
+    let Some(Returned { changes, .. }) = returned else {
+        host::hook_failed(plugin, hook.required);
+        return Asked::Failed;
     };
 
     let answered = changes
@@ -1592,22 +1665,26 @@ fn start_hold(exchange: u64, owner: usize) -> Arc<Hold> {
     pending
 }
 
-fn wait_for_answer(
-    exchange: u64,
-    pending: &Hold,
-    unanswered: Option<HttpResponse>,
-) -> (Option<Value>, Option<HttpResponse>) {
+struct HoldAnswer {
+    changes: Option<Value>,
+    response: Option<HttpResponse>,
+    expired: bool,
+}
+
+fn wait_for_answer(exchange: u64, pending: &Hold, unanswered: Option<HttpResponse>) -> HoldAnswer {
     host::while_unlocked(|| {
-        if !pending.wait() {
-            finish_hold(exchange, unanswered, None);
-        }
+        let expired = !pending.wait() && finish_hold(exchange, unanswered, None);
 
         let mut state = pending
             .state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
-        (state.changes.take(), state.response.take())
+        HoldAnswer {
+            changes: state.changes.take(),
+            response: state.response.take(),
+            expired,
+        }
     })
 }
 
@@ -1622,7 +1699,7 @@ fn keep_unprotected(request: &HttpRequest, waived: &mut BTreeSet<String>) -> Opt
         let exchange = host::next_request();
         let pending = start_hold(exchange, 0);
         required_hooks::ask(plugin, exchange);
-        let (_, response) = wait_for_answer(exchange, &pending, Some(required_hooks::unsent()));
+        let response = wait_for_answer(exchange, &pending, Some(required_hooks::unsent())).response;
 
         if response.is_some() {
             return response;
@@ -1816,6 +1893,7 @@ fn ask_response_hook(
     id: u64,
     request: &HttpRequest,
     response: &mut HttpResponse,
+    shared: &mut SharedAnswer,
 ) -> Option<bool> {
     let reference = unsafe { &(*plugin).http_hooks }
         .iter()
@@ -1823,30 +1901,37 @@ fn ask_response_hook(
         .response;
     let mut lua = Lua::of_plugin(unsafe { &*plugin })?;
 
-    lua.push_reference(reference);
-    push_request(&mut lua, request);
     lua.create_table(0, 3);
     lua.push_integer(response.status);
     lua.set_field(-2, "status");
     push_headers(&mut lua, &response.headers);
     lua.set_field(-2, "headers");
-    lua.push_bytes(&response.body);
-    lua.set_field(-2, "body");
+    shared_answer::push_parts(&mut lua, unsafe { &*plugin }, shared);
+    let shown = lua.top();
+    lua.push_reference(reference);
+    push_request(&mut lua, request);
+    lua.push_value(shown);
 
-    if !host::call(plugin, 2, 1, "net.intercept response") {
+    if !shared_answer::while_asked(shared, || {
+        host::call(plugin, 2, 1, "net.intercept response")
+    }) {
+        lua.pop(1);
         host::callback_failed(plugin);
         return None;
     }
+
+    let has_new_json = shared_answer::take_changes(&mut lua, shown, shared);
 
     let answer = if lua.is_table(-1) {
         lua.to_json(-1, 0).filter(Value::is_object)
     } else {
         None
     };
-    lua.pop(1);
+
+    lua.pop(2);
 
     let Some(value) = answer else {
-        return Some(false);
+        return Some(has_new_json);
     };
 
     if let Some(status) = value
@@ -1861,8 +1946,8 @@ fn ask_response_hook(
         response.headers = headers_from_json(headers, &response.headers);
     }
 
-    if let Some(body) = changed_body(&value) {
-        response.body = body;
+    if let Some(body) = changed_body(&value).filter(|body| !shared.has_text(body)) {
+        shared.set_body(body);
     }
 
     Some(true)
@@ -1895,6 +1980,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
     let received = page.map_or(0, |_| super::history_pages::count(&response.body));
 
     let mut asked = BTreeSet::new();
+    let mut shared = SharedAnswer::new(core::mem::take(&mut response.body));
 
     while let Some(plugin) = next_response_plugin(&asked, request) {
         asked.insert(unsafe { (*plugin).identifier() }.to_owned());
@@ -1905,7 +1991,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
                 break;
             }
 
-            match ask_response_hook(plugin, hook, request, response) {
+            match ask_response_hook(plugin, hook, request, response, &mut shared) {
                 Some(is_changed) => changed |= is_changed,
                 None => break,
             }
@@ -1913,6 +1999,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
     }
 
     host::give_way();
+    response.body = shared.into_body();
 
     if let Some(page) = page.filter(|_| response.status == crate::network::status::OK) {
         changed |= super::history_pages::trim(page, received, response);

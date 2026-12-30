@@ -54,7 +54,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: github
           cache-key: mbx-linux-tools-objects-${{ steps.deps.outputs.digest }}
           restore-keys: |
@@ -117,7 +117,7 @@ jobs:
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
-          version: "2.5.1"
+          version: "2.7.1"
           backend: github
           cache-key: mbx-mac-tools-objects-${{ steps.deps.outputs.digest }}
           restore-keys: |

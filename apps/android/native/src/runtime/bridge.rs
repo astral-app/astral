@@ -1,4 +1,5 @@
 use astral_core::app::host::{Bridge, Reply, Request};
+use astral_core::support::playing::{Sound, Stop};
 use jni::JavaVM;
 
 #[cfg(target_os = "android")]
@@ -136,7 +137,7 @@ impl Bridge for JniBridge {
                 self.run(|env| crate::host::system_actions::trigger_haptic(env, strength))
             }
             Request::PlayHaptics { events } => {
-                self.run(|env| crate::host::system_actions::haptic_pattern(env, events))
+                self.flag_from(|env| crate::host::system_actions::haptic_pattern(env, events))
             }
             Request::WriteClipboard { value } => {
                 self.run(|env| crate::host::system_actions::copy_text(env, value.to_owned()))
@@ -165,16 +166,30 @@ impl Bridge for JniBridge {
                 rate_permille,
                 text,
                 language,
+                sound,
             } => self.run(|env| {
-                crate::host::audio::speak(env, rate_permille, text.to_owned(), language.to_owned())
+                let utterance = crate::host::audio::Utterance {
+                    rate_permille,
+                    text: text.to_owned(),
+                    language: language.to_owned(),
+                };
+
+                crate::host::audio::speak(env, Sound::clone(sound), utterance)
             }),
             Request::PlaySound {
                 volume_permille,
                 path,
-            } => self
-                .run(|env| crate::host::audio::play_sound(env, volume_permille, path.to_owned())),
-            Request::StopAudio => {
-                self.run(crate::host::audio::stop);
+                sound,
+            } => self.run(|env| {
+                crate::host::audio::play_sound(
+                    env,
+                    Sound::clone(sound),
+                    volume_permille,
+                    path.to_owned(),
+                )
+            }),
+            Request::StopAudio { stop } => {
+                self.run(|env| crate::host::audio::stop(env, Stop::clone(stop)));
                 Reply::Done
             }
             Request::WebAuth {

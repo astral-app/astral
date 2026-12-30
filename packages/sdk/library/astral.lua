@@ -392,6 +392,7 @@ local DispatchProblem = {
 	MissingField = "missing_field",
 	InvalidField = "invalid_field",
 	Undelivered = "undelivered",
+	AnswerLoop = "answer_loop",
 }
 
 ---@enum astral.Route
@@ -953,6 +954,10 @@ function astral.settings.option(value, title, subtitle) end
 ---@param key string
 ---@param listener fun(value: astral.SettingValue, key: string)
 function astral.settings.on_change(key, listener) end
+---Runs `func(group)` as a task while at least one of these switches is on, now or later, and cancels the group when all of them are off. What the function starts through the group stops with it, so a feature that is switched off costs nothing. API 0.35.0.
+---@param keys string|string[]
+---@param func fun(group: astral.TaskGroup)
+function astral.settings.while_on(keys, func) end
 ---@class astral.SettingSchemaEntry
 ---@field key string
 ---@field type "switch"|"choice"|"number"|"text"|"color"|"notice"
@@ -1052,18 +1057,28 @@ function astral.voice.media() end
 astral.haptics = {}
 ---Plays up to 64 haptic events within 10 seconds: Core Haptics on iOS, a vibration waveform on Android, where sharpness is ignored. Needs `ui.haptics`; API 0.3.0.
 ---@param events astral.HapticEvent[]
----@return boolean played
+---@return boolean played false when the phone has no haptic motor or its last pattern was refused
 function astral.haptics.pattern(events) end
 
+---A sound or a spoken text that `handle = true` asked for.
+---@class astral.Sound
+---@field id integer
+---@field stop fun(self: astral.Sound) ends this one and leaves the plugin's others alone
+
 astral.audio = {}
+---Reads a text aloud after those that wait already. With `handle = true` it returns an `astral.Sound` that can stop it, or nil when it did not start (API 0.35.0).
 ---@param text string
 ---@param options? { language: string?, rate: number? }
 ---@return boolean
+---@overload fun(text: string, options: { language: string?, rate: number?, handle: true }): astral.Sound?
 function astral.audio.speak(text, options) end
+---Plays a sound beside those of other plugins; the oldest of more than eight ends. With `handle = true` it returns an `astral.Sound` that can stop it, or nil when it did not start (API 0.35.0).
 ---@param file string
 ---@param options? { volume: number? }
 ---@return boolean
+---@overload fun(file: string, options: { volume: number?, handle: true }): astral.Sound?
 function astral.audio.play(file, options) end
+---Ends all sounds and spoken texts of this plugin; those of others go on.
 function astral.audio.stop() end
 ---Plays an https audio URL in Discord's own voice message player, which also fills the lock-screen now-playing card. Needs `audio`; API 0.1.33.
 ---@param url string
@@ -1074,6 +1089,7 @@ function astral.audio.stream(url, options) end
 ---@class astral.TaskGroup
 ---@field cancelled boolean
 ---@field add fun(self: astral.TaskGroup, cancel: fun()): fun() runs `cancel` when the group is cancelled, or now if it already was
+---@field own fun(self: astral.TaskGroup, registration: astral.Registration): astral.Registration removes what `astral.ui.patch`, `astral.net.intercept` or any other function that returns a registration added when the group is cancelled (API 0.35.0)
 ---@field after fun(self: astral.TaskGroup, delay_ms: integer, callback: fun()): integer
 ---@field every fun(self: astral.TaskGroup, interval_ms: integer, callback: fun()): integer
 ---@field request fun(self: astral.TaskGroup, options: table, callback: fun(response: table)): integer `astral.net.request`, cancelled with the group
@@ -1082,14 +1098,14 @@ function astral.audio.stream(url, options) end
 ---@field listen fun(self: astral.TaskGroup, topic: string, callback: fun(payload: any, sender: string)): integer `astral.bus.on`, switched off with the group (API 0.5.0)
 ---@field tap fun(self: astral.TaskGroup, module: string, callback: fun(call: astral.TappedCall)): integer `astral.events.tap`, removed with the group (API 0.5.0)
 ---@field worker fun(self: astral.TaskGroup, work: fun(arguments: any): any, arguments: any, callback: fun(result: any, error: string?)): integer `astral.worker.run`, whose callback is skipped once the group is cancelled (API 0.5.0)
----@field async fun(self: astral.TaskGroup, func: fun(...), ...): thread `astral.async`, never resumed once the group is cancelled (API 0.5.0)
+---@field async fun(self: astral.TaskGroup, func: fun(...), ...): thread `astral.async`, stopped at its wait with the group, which runs what it deferred (API 0.5.0)
 ---@field scope fun(self: astral.TaskGroup, func: fun(group: astral.TaskGroup, ...), ...): astral.TaskGroup a child scope, cancelled with this one (API 0.5.0)
 ---@field cancel fun(self: astral.TaskGroup)
 astral.task = {}
 ---One handle for a batch of timers and requests: `group:cancel()` stops every timer, cancels every request and skips every callback still to come, such as when a feature is switched off. API 0.1.54.
 ---@return astral.TaskGroup
 function astral.task.group() end
----Structured cancellation: runs `func(group, ...)` as an `astral.async` task and returns the group. Everything started through the group, including child scopes and awaits, stops with `group:cancel()`; an error thrown before the first await cancels the group and is raised again. API 0.5.0.
+---Structured cancellation: runs `func(group, ...)` as an `astral.async` task and returns the group. Everything started through the group, including child scopes and awaits, stops with `group:cancel()`: a task that waits or pauses goes no further and runs what it deferred, and one that cancels its own group stops at its next wait. An error in one of its tasks cancels the rest of the scope and is raised again. API 0.5.0; before API 0.35.0 only callbacks stopped, and only an error before the first await cancelled the scope.
 ---@param func fun(group: astral.TaskGroup, ...)
 ---@return astral.TaskGroup
 function astral.task.scope(func, ...) end
@@ -2133,6 +2149,7 @@ astral.events = {}
 ---@class astral.GatewayEvent
 ---@field type astral.DispatchType|string the dispatch type, such as `astral.DispatchType.MessageCreate`
 ---@field seq? integer
+---@field sender? string the id of the addon that sent the event with `astral.gateway.dispatch` or a local message, nil when it came from Discord. Compare it with `astral.id` to leave your own events alone (API 0.35.0)
 ---@field data any the event's payload. On accounts in many servers, `Ready` is shortened and `data.shortened` is true: each entry of `data.guilds` has no lists besides its channels (id, name, type, nsfw, parent_id), which are missing too on the largest accounts, and changes to `data.guilds` are ignored
 ---@class astral.GatewayFrame
 ---@field op integer the gateway opcode; identify's presence arrives as op 3
@@ -2145,6 +2162,7 @@ astral.events = {}
 ---@field from_me boolean
 ---@field direct boolean
 ---@field open boolean whether its channel is on screen
+---@field sender? string the id of the addon that sent it to this device, nil when it came from Discord (API 0.35.0)
 ---@field mentioned? boolean only of a new message
 ---@field everyone? boolean only of a new message
 ---@field role_mentioned? boolean only of a new message
@@ -2194,6 +2212,7 @@ astral.gateway = {}
 ---@field index? integer the event's place in the list given to `dispatch_many`
 ---Delivers an event to Discord as if the gateway sent it. Only this device sees it.
 ---The second result (API 0.20.0) says why Discord ignores it, as far as astral can tell: this Discord build has no such event, a field it needs is missing or wrong, or the event did not reach Discord. It is nil when astral sees nothing wrong, which is no promise that Discord used the event. The first problem of each kind also goes to the developer log.
+---Addons that keep answering each other's events are stopped after a few rounds: the event is not sent, the reason is `astral.DispatchProblem.AnswerLoop`, and the log names them (API 0.35.0).
 ---@param type astral.DispatchType|string such as `astral.DispatchType.MessageCreate`
 ---@param data table
 ---@return boolean delivered
@@ -2587,6 +2606,9 @@ function astral.images.cached(url) end
 ---@return string uri
 function astral.images.from_png(png) end
 astral.json = {}
+---Stands for `null`, which Discord needs to clear some fields, since a field set to `nil` is left out. It equals only itself, prints as `null` and counts as true in a condition; `decode` still gives `nil` for `null`; API 0.35.0.
+---@type userdata
+astral.json.null = nil
 ---@param text string
 ---@return any value nil when the text is not JSON
 function astral.json.decode(text) end
@@ -2990,7 +3012,8 @@ function astral.net.stream(options, callback) end
 ---@class astral.DiscordResponse
 ---@field status integer
 ---@field headers table<string, string>
----@field body string
+---@field body string from `min_api_version` 0.35.0 on made when it is first read, only while the hook runs
+---@field json? any the body as Lua values, made when it is first read, only while the hook runs; what the hook changes in it goes on to the next plugin and to Discord (API 0.35.0)
 ---@class astral.Intercept
 ---@field route? astral.Route|string instead of `path` and `method`: one of `astral.Route`, or a text such as `"GET /guilds/{guild_id}/roles"`. The parts in braces are on the request, as in `request.channel_id` (API 0.34.0)
 ---@field path? string a Lua pattern matched against the request path
@@ -2998,9 +3021,11 @@ function astral.net.stream(options, callback) end
 ---@field request? fun(request: astral.DiscordRequest): table|string|nil nil sends it on; a table changes method, url, headers or body; a table with status answers locally; astral.net.HOLD waits
 ---@field response? fun(request: astral.DiscordRequest, response: astral.DiscordResponse): table|nil a table changes status, headers or body; body_base64 gives a binary body (API 0.1.39)
 ---@field failed? fun(request: astral.DiscordRequest, reason: string) runs instead of `response` when Discord never answered, for example offline (API 0.33.0)
+---@field expired? fun(request: astral.DiscordRequest, reason: string): table|string|nil runs when nobody answered a held request for 10 minutes and it is about to be sent; return as from `request`, and astral.net.HOLD waits 10 more minutes (API 0.35.0)
 ---@field required? boolean keeps a request unsent when `request` fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Watches and changes Discord's own requests to its API.
 ---@param intercept astral.Intercept
+---@return astral.Registration registration takes the hooks away again (API 0.35.0)
 function astral.net.intercept(intercept) end
 ---Sends a held request on, optionally changed.
 ---@param id string

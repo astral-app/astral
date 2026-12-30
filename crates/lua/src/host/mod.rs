@@ -66,7 +66,9 @@ pub mod rooms;
 pub mod rules;
 pub mod scopes;
 mod send_budget;
+pub mod sent_frames;
 pub mod shapes;
+pub mod shared_answer;
 pub mod shared_data;
 pub mod shared_gets;
 pub mod sheet_style;
@@ -74,6 +76,7 @@ pub mod sheet_text;
 pub mod sockets;
 pub mod spans;
 pub mod started;
+pub mod stored_marks;
 pub mod suggestions;
 mod switches;
 mod synced_settings;
@@ -178,6 +181,8 @@ thread_local! {
     static HELD: RefCell<Option<LuaGuard>> = const { RefCell::new(None) };
     static DEPTH: Cell<usize> = const { Cell::new(0) };
     static HOLD: Cell<Option<Hold>> = const { Cell::new(None) };
+    /// Forgets what the host read of private text while it held the lock.
+    static HOST_MARKS: Cell<Option<marks::Scope>> = const { Cell::new(None) };
     static GAVE_UP_ON: Cell<u64> = const { Cell::new(0) };
     static DRAW_PATIENCE: Cell<Option<std::time::Duration>> = const { Cell::new(None) };
 }
@@ -261,6 +266,7 @@ pub fn lock() -> Held {
         let guard = contended_lock();
         keep(guard);
         HOLD.set(Some(Hold::now()));
+        HOST_MARKS.set(Some(marks::Scope::with(marks::current())));
     }
 
     DEPTH.set(DEPTH.get() + 1);
@@ -317,6 +323,7 @@ pub fn try_lock() -> Option<Held> {
         let guard = lock_within(DRAW_PATIENCE.get().unwrap_or(LOCK_PATIENCE))?;
         keep(guard);
         HOLD.set(Some(Hold::now()));
+        HOST_MARKS.set(Some(marks::Scope::with(marks::current())));
     }
 
     DEPTH.set(DEPTH.get() + 1);
@@ -376,6 +383,7 @@ impl Drop for Held {
         DEPTH.set(DEPTH.get() - 1);
 
         if DEPTH.get() == 0 {
+            drop(HOST_MARKS.take());
             give_back();
 
             if let Some(hold) = HOLD.take() {
@@ -557,6 +565,7 @@ pub struct HttpHook {
     pub request: c_int,
     pub response: c_int,
     pub failed: c_int,
+    pub expired: c_int,
     pub required: bool,
 }
 
@@ -590,6 +599,7 @@ pub struct Plugin {
     pub errors: i32,
     pub slow_calls: u32,
     pub refused: bool,
+    pub has_played: bool,
     pub refusals: BTreeSet<String>,
     pub failed: bool,
     pub last_error: String,
@@ -1140,6 +1150,8 @@ pub fn stored_number(key: &str, fallback: f64) -> f64 {
 
 /// Keeps a value and saves it shortly, together with others that change until then.
 pub fn store(key: &str, value: Value) {
+    stored_marks::forget_setting(key);
+
     if with_store(false, |store| store.set("plugins", key, value)) {
         save_store_soon();
     }
@@ -1230,7 +1242,7 @@ fn report_started(
 
     let mut message = suggestions::with_api_hint(message).to_string();
 
-    if let Some(started) = started {
+    if let Some(started) = started.and_then(|started| started.place.as_deref()) {
         message.push_str(&format!(" (started at {started})"));
     }
 
@@ -1621,6 +1633,11 @@ fn halt(plugin: *mut Plugin) {
     switches::forget(unsafe { (*plugin).identifier() });
 
     let plugin_ref = unsafe { &mut *plugin };
+
+    if core::mem::take(&mut plugin_ref.has_played) {
+        api::stop_sounds(plugin_ref, None);
+    }
+
     let timers = core::mem::take(&mut plugin_ref.timers);
     release_all(
         lua.as_mut(),
