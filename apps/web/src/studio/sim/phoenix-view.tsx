@@ -36,7 +36,7 @@ import { reachable } from './phone-media';
 import { childPath } from './phoenix-path';
 import { frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
 import { withKindDefaults } from './phoenix-kind-defaults';
-import { rememberNode } from './phoenix-inspector';
+import { rememberNode } from './drawn-nodes';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
 import { ShaderView } from './shader-view';

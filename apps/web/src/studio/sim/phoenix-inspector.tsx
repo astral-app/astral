@@ -16,6 +16,7 @@ import type { PickedColour } from './colour-pick';
 import { contrastNodes } from './contrast-outlines';
 import { flashedNodes } from './perf-hud';
 import { hookHints } from './hook-hints';
+import { nodeOf } from './drawn-nodes';
 import { inspecting, restyling, setRestyling } from './inspecting';
 import { WhyPanel } from './why-panel';
 
@@ -49,7 +50,6 @@ type Inspected = {
 	steps: WhyStep[] | null;
 };
 
-const drawn = new WeakMap<Element, PhoenixNode>();
 const MAX_PROPS_TEXT = 900;
 const INSPECTOR_WIDTH = 320;
 const INSPECTOR_HEIGHT = 460;
@@ -57,31 +57,13 @@ const ELEMENTS_HEIGHT = 170;
 const PICKS_GAP = 12;
 const OUTLINE_REFRESH_MS = 400;
 
-/**
- * Remembers which Phoenix node an element draws, for the inspector.
- * @param element The drawn element.
- * @param node The node.
- */
-export function rememberNode(element: Element, node: PhoenixNode) {
-	drawn.set(element, node);
-}
-
-/**
- * Finds the Phoenix node an element draws.
- * @param element The element.
- * @returns The node, or undefined when the element draws none.
- */
-export function nodeOf(element: Element): PhoenixNode | undefined {
-	return drawn.get(element);
-}
-
 function accessibilityId(node: PhoenixNode): string | undefined {
 	return typeof node.props.accessibilityId === 'string' ? node.props.accessibilityId : undefined;
 }
 
 function nearestTarget(element: Element): string | undefined {
 	for (let current: Element | null = element; current; current = current.parentElement) {
-		const node = drawn.get(current);
+		const node = nodeOf(current);
 		const id = node && accessibilityId(node);
 
 		if (id) {
@@ -125,11 +107,11 @@ function propsText(node: PhoenixNode): string {
 export function seenAt(shown: Document, x: number, y: number): Element | undefined {
 	return shown
 		.elementsFromPoint(x, y)
-		.find((hit) => drawn.has(hit) && !hit.hasAttribute('data-unseen'));
+		.find((hit) => nodeOf(hit) && !hit.hasAttribute('data-unseen'));
 }
 
 function describe(element: Element, x: number, y: number): Inspected | null {
-	const node = drawn.get(element);
+	const node = nodeOf(element);
 
 	return node
 		? {
@@ -151,7 +133,7 @@ function describe(element: Element, x: number, y: number): Inspected | null {
  */
 export function elementOf(root: Element, id: number): HTMLElement | undefined {
 	return [...root.querySelectorAll<HTMLElement>('*')].find(
-		(element) => (drawn.get(element) as ScreenNode | undefined)?.id === id,
+		(element) => (nodeOf(element) as ScreenNode | undefined)?.id === id,
 	);
 }
 
@@ -168,7 +150,7 @@ export function outlinedFrames(root: Element | undefined, nodes: ReadonlySet<num
 
 	return [...root.querySelectorAll('*')]
 		.filter((element) => {
-			const id = (drawn.get(element) as ScreenNode | undefined)?.id;
+			const id = (nodeOf(element) as ScreenNode | undefined)?.id;
 			return id !== undefined && nodes.has(id);
 		})
 		.map((element) => element.getBoundingClientRect());
@@ -382,7 +364,7 @@ export function PhoenixInspector(props: {
 	function pick(event: MouseEvent) {
 		const colours = props.colours;
 		const element = colours && seenAt(phoneWindow().document, event.clientX, event.clientY);
-		const node = element && drawn.get(element);
+		const node = element && nodeOf(element);
 
 		if (!colours || !element || !node) {
 			return;

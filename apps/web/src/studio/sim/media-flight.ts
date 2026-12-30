@@ -2,7 +2,7 @@ import './media-flight.css';
 
 import { between, covering, dragged } from './flight-path';
 import { springTiming, type Spring } from './motion-curves';
-import { nodeOf } from './phoenix-inspector';
+import { nodeOf } from './drawn-nodes';
 import { boxIn, div, photograph, place, type Box } from './photograph';
 import type { SheetSlide } from './sheet-slide';
 

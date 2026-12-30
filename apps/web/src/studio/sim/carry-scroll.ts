@@ -1,6 +1,6 @@
 import type { ScreenNode } from '~/studio/engine/phone';
 
-import { nodeOf } from './phoenix-inspector';
+import { nodeOf } from './drawn-nodes';
 
 const SCROLLER = '.phoenix-gpu-scroller';
 
