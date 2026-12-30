@@ -10,7 +10,7 @@ pub mod executable;
 pub mod inspect;
 pub mod source;
 
-pub use inspect::{Finding, Level, Report, inspect};
+pub use inspect::{Finding, Level, OPEN_IN_ASTRAL, Report, inspect, is_own_extension};
 pub use source::{PartialFile, Wanted};
 
 thread_local! {
