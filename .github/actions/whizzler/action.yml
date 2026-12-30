@@ -1,5 +1,5 @@
 name: Install Whizzler
-description: Puts Whizzler, the compiler every Rust build uses, on the PATH for the pinned toolchain, from the homelab's own copy or the cache, and builds it from the pinned source when neither has it. Compiled crates stay in one depot on the homelab; a hosted runner restores the depot main saved.
+description: Puts Whizzler, the compiler for CI's Rust checks, tests and quick phone builds, on the PATH for the pinned toolchain, from the homelab's own copy or the cache, and builds it from the pinned source when neither has it. Compiled crates stay in one depot on the homelab; a hosted runner restores the depot main saved.
 
 inputs:
   targets:

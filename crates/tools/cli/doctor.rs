@@ -383,7 +383,7 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             "whizzler",
             true,
             check_tool("whizzler", &["--version"]),
-            "every Rust build uses it: sh .github/actions/whizzler/install.sh, then run: whizzler checkup",
+            "builds, checks and tests use it: sh .github/actions/whizzler/install.sh, then run: whizzler checkup",
         ),
         diagnosis(
             "cargo-nextest",

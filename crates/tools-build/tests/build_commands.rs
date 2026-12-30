@@ -1,4 +1,4 @@
-use astral_tools_build::repo::{self, OPTIMISED_COMPILER, WHIZZLER_OPTIMISED, WHIZZLER_QUICK};
+use astral_tools_build::repo::{self, LLVM, WHIZZLER_OPTIMISED, WHIZZLER_QUICK};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::process::Command;
@@ -56,9 +56,9 @@ fn quick_phone_builds_never_wait_for_link_time_optimisation() {
 }
 
 #[test]
-fn the_libraries_people_run_all_come_from_one_compiler() {
+fn the_libraries_people_run_come_from_llvm() {
     for profile in ["release", "device"] {
-        assert_eq!(repo::compiler(profile), OPTIMISED_COMPILER);
+        assert_eq!(repo::compiler(profile), LLVM);
     }
 
     assert_eq!(WHIZZLER_OPTIMISED.environment, [("WHIZZLER_LTO", "1")]);
