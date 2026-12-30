@@ -14,7 +14,7 @@ use astral_phone::hunt::{Deed, Hunt, Report};
 use astral_phone::judge;
 use astral_phone::judge::catch_up::CatchUp;
 use astral_phone::judge::guard::{self, Guarded};
-use astral_phone::judge::look_alikes::LookAlike;
+use astral_phone::judge::look_alike::LookAlike;
 use astral_phone::judge::movement::Movements;
 use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
@@ -542,7 +542,7 @@ pub enum JudgeCommand {
     RestingTimers { source: String },
     FallBehind,
     CatchUp,
-    LookAlikes,
+    LookAlike,
     MadeAt { addon: String, offset: usize },
 }
 
@@ -552,7 +552,7 @@ pub enum JudgeReply {
     Movements(Option<Movements>),
     Guarded(Vec<Guarded>),
     CatchUp(Option<CatchUp>),
-    LookAlikes(Vec<LookAlike>),
+    LookAlike(Vec<LookAlike>),
     Nodes(Vec<i64>),
     Done(()),
 }
@@ -566,8 +566,8 @@ pub fn judge(command: JudgeCommand) -> Result<JudgeReply, String> {
         }
         JudgeCommand::FallBehind => with_phone(Simulator::fall_behind)?.map(JudgeReply::Done),
         JudgeCommand::CatchUp => with_phone(Simulator::catch_up).map(JudgeReply::CatchUp),
-        JudgeCommand::LookAlikes => {
-            with_phone(|simulator| simulator.look_alikes()).map(JudgeReply::LookAlikes)
+        JudgeCommand::LookAlike => {
+            with_phone(|simulator| simulator.look_alike()).map(JudgeReply::LookAlike)
         }
         JudgeCommand::MadeAt { addon, offset } => with_phone(|simulator| {
             let screen = simulator.phone().tree().unwrap_or_default();

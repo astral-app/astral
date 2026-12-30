@@ -1,5 +1,5 @@
 import { catchUpCheck } from './catch-up';
-import { lookAlikeCheck } from './look-alikes';
+import { lookAlikeCheck } from './look-alike';
 import { movementCheck } from './movement';
 import type { Check } from './verdict';
 

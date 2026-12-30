@@ -1,4 +1,4 @@
-import type { LookAlike } from '~/studio/engine/rust/phone-judge-look-alikes.gen';
+import type { LookAlike } from '~/studio/engine/rust/phone-judge-look-alike.gen';
 import type { Session } from '~/studio/session';
 
 import { lineOfCall, lineOfByte } from './source-place';
@@ -39,7 +39,7 @@ export function lookAlikeVerdicts(found: LookAlike[], source: string, plugin: st
 async function run(session: Session): Promise<Judged> {
 	const { control, source } = session;
 	const found = (await control.phone.tool('phone_judge', {
-		command: 'look_alikes',
+		command: 'look_alike',
 	})) as LookAlike[];
 	const verdicts = lookAlikeVerdicts(found, source, control.addonId);
 
@@ -54,7 +54,7 @@ async function run(session: Session): Promise<Judged> {
 
 /** Finds names and tags whose colours differ in the code but not to the eye. */
 export const lookAlikeCheck: Check = {
-	id: 'look-alikes',
+	id: 'look-alike',
 	name: 'Colours that look the same',
 	about: 'Compares the colours the addon gives to names and tags on this screen, by how well people see colours on small marks.',
 	busy: 'Comparing…',

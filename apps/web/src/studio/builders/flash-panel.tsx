@@ -63,7 +63,7 @@ export function FlashPanel(props: { shader: Shader }) {
 	const safeSpeed = () => looked().report?.safeSpeed;
 
 	return (
-		<div class='flash-panel' role='status' aria-busy={busy()}>
+		<div class='flash-panel' role='status' aria-busy={busy() ? 'true' : 'false'}>
 			<div class='flash-timeline'>
 				<For each={flashes().filter(({ from_s }) => from_s < CHECKED_S)}>
 					{(flashing) => (
