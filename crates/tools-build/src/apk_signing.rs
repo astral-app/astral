@@ -15,6 +15,8 @@ const END_OF_DIRECTORY_SIZE: usize = 22;
 const DIRECTORY_SIZE_FIELD: usize = 12;
 const DIRECTORY_OFFSET_FIELD: usize = 16;
 const COMMENT_LIMIT: usize = 0xffff;
+pub const KEY_FILE: &str = "android-debug-key.pk8";
+pub const CERTIFICATE_FILE: &str = "android-debug-certificate.der";
 const CERTIFICATE_NAME: &str = "astral debug";
 const NOT_BEFORE: &[u8] = b"250101000000Z";
 const NOT_AFTER: &[u8] = b"20750101000000Z";
@@ -156,14 +158,14 @@ pub fn debug_key() -> Result<DebugKey, String> {
 
 pub fn debug_key_in(directory: &Path) -> Result<DebugKey, String> {
     let random = SystemRandom::new();
-    let pkcs8 = read_or_create(&directory.join("android-debug-key.pk8"), || {
+    let pkcs8 = read_or_create(&directory.join(KEY_FILE), || {
         EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &random)
             .map(|document| document.as_ref().to_vec())
             .map_err(|_| "Failed to generate the Android debug key".to_owned())
     })?;
     let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &pkcs8, &random)
         .map_err(|_| "Failed to read the Android debug key".to_owned())?;
-    let certificate = read_or_create(&directory.join("android-debug-certificate.der"), || {
+    let certificate = read_or_create(&directory.join(CERTIFICATE_FILE), || {
         self_signed_certificate(&pair, &random)
     })?;
     let public_key_info = public_key_info(pair.public_key().as_ref());
@@ -199,34 +201,32 @@ fn end_of_directory(apk: &[u8]) -> Option<usize> {
     })
 }
 
-fn signer(key: &DebugKey, digest: &[u8]) -> Result<Vec<u8>, String> {
-    let algorithm = key.algorithm();
-    let digest_entry = [&algorithm.to_le_bytes()[..], &prefixed(digest)].concat();
-    let signed_data = [
+fn digest_and_certificate(key: &DebugKey, digest: &[u8]) -> Vec<u8> {
+    let digest_entry = [&key.algorithm().to_le_bytes()[..], &prefixed(digest)].concat();
+
+    [
         prefixed(&prefixed(&digest_entry)),
         prefixed(&prefixed(&key.certificate)),
-        prefixed(&[]),
     ]
-    .concat();
-    let signature = key.sign(&signed_data)?;
-    let signature_entry = [&algorithm.to_le_bytes()[..], &prefixed(&signature)].concat();
+    .concat()
+}
+
+fn signer(key: &DebugKey, signed_data: &[u8], supported: &[u8]) -> Result<Vec<u8>, String> {
+    let signature = key.sign(signed_data)?;
+    let signature_entry = [&key.algorithm().to_le_bytes()[..], &prefixed(&signature)].concat();
 
     Ok([
-        prefixed(&signed_data),
-        prefixed(&prefixed(&signature_entry)),
-        prefixed(&key.public_key_info),
+        &prefixed(signed_data)[..],
+        supported,
+        &prefixed(&prefixed(&signature_entry)),
+        &prefixed(&key.public_key_info),
     ]
     .concat())
 }
 
-fn signing_block(value: &[u8]) -> Vec<u8> {
+fn signing_block(scheme: u32, value: &[u8]) -> Vec<u8> {
     let pair_length = (4 + value.len()) as u64;
-    let pairs = [
-        &pair_length.to_le_bytes()[..],
-        &SIGNATURE_V2.to_le_bytes(),
-        value,
-    ]
-    .concat();
+    let pairs = [&pair_length.to_le_bytes()[..], &scheme.to_le_bytes(), value].concat();
     let size = (pairs.len() + 8 + BLOCK_MAGIC.len()) as u64;
 
     [
@@ -238,7 +238,11 @@ fn signing_block(value: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-pub fn sign_v2(apk: &[u8], key: &DebugKey) -> Result<Vec<u8>, String> {
+fn with_signature(
+    apk: &[u8],
+    scheme: u32,
+    sign: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
     let end = end_of_directory(apk).ok_or("the APK has no end of central directory record")?;
     let directory_offset = little_u32(apk, end + DIRECTORY_OFFSET_FIELD);
 
@@ -249,7 +253,7 @@ pub fn sign_v2(apk: &[u8], key: &DebugKey) -> Result<Vec<u8>, String> {
     let (entries, rest) = apk.split_at(directory_offset);
     let (directory, end_record) = rest.split_at(end - directory_offset);
     let digest = chunked_digest::<Sha256>(&[entries, directory, end_record]);
-    let block = signing_block(&prefixed(&prefixed(&signer(key, &digest)?)));
+    let block = signing_block(scheme, &prefixed(&prefixed(&sign(&digest)?)));
     let mut moved_end = end_record.to_vec();
     moved_end[DIRECTORY_OFFSET_FIELD..DIRECTORY_OFFSET_FIELD + 4]
         .copy_from_slice(&((directory_offset + block.len()) as u32).to_le_bytes());
@@ -257,6 +261,156 @@ pub fn sign_v2(apk: &[u8], key: &DebugKey) -> Result<Vec<u8>, String> {
     Ok([entries, &block, directory, &moved_end].concat())
 }
 
+pub fn sign_v2(apk: &[u8], key: &DebugKey) -> Result<Vec<u8>, String> {
+    with_signature(apk, SIGNATURE_V2, |digest| {
+        let signed_data = [digest_and_certificate(key, digest), prefixed(&[])].concat();
+
+        signer(key, &signed_data, &[])
+    })
+}
+
+/// Signs with the key that `proof` names as the replacement of an earlier one, so Android 9 and newer install
+/// the APK over one that the earlier key signed.
+pub fn sign_v3(apk: &[u8], key: &DebugKey, proof: &[u8]) -> Result<Vec<u8>, String> {
+    let certificates = verify_replacement(proof)?;
+
+    if certificates.last() != Some(&crate::hex::lower(&Sha256::digest(&key.certificate))) {
+        return Err("the proof names another key as the replacement".into());
+    }
+
+    with_signature(apk, SIGNATURE_V3, |digest| {
+        let supported = [FIRST_WITH_V3.to_le_bytes(), LAST_SDK.to_le_bytes()].concat();
+        let attribute = [&PROOF_OF_ROTATION.to_le_bytes()[..], proof].concat();
+        let signed_data = [
+            &digest_and_certificate(key, digest)[..],
+            &supported,
+            &prefixed(&prefixed(&attribute)),
+        ]
+        .concat();
+
+        signer(key, &signed_data, &supported)
+    })
+}
+
+struct Replaced<'a> {
+    certificate: &'a [u8],
+    signed_with: u32,
+    rights: u32,
+    signs_with: u32,
+    signature: &'a [u8],
+}
+
+impl Replaced<'_> {
+    fn signed_data(&self) -> Vec<u8> {
+        [
+            &prefixed(self.certificate)[..],
+            &self.signed_with.to_le_bytes(),
+        ]
+        .concat()
+    }
+
+    fn encoded(&self) -> Vec<u8> {
+        prefixed(
+            &[
+                &prefixed(&self.signed_data())[..],
+                &self.rights.to_le_bytes(),
+                &self.signs_with.to_le_bytes(),
+                &prefixed(self.signature),
+            ]
+            .concat(),
+        )
+    }
+}
+
+/// The old key's statement that another key replaces it. The old key keeps only the right to hand its data over,
+/// so a file signed with it no longer installs over one signed with the new key.
+pub fn prove_replacement(old: &DebugKey, new_certificate: &[u8]) -> Result<Vec<u8>, String> {
+    if old.certificate == new_certificate {
+        return Err("a key can't replace itself".into());
+    }
+
+    let first = Replaced {
+        certificate: &old.certificate,
+        signed_with: 0,
+        rights: RIGHT_TO_HAND_OVER_DATA,
+        signs_with: old.algorithm(),
+        signature: &[],
+    };
+
+    let mut second = Replaced {
+        certificate: new_certificate,
+        signed_with: old.algorithm(),
+        rights: RIGHTS_OF_THE_NEW_KEY,
+        signs_with: 0,
+        signature: &[],
+    };
+
+    let signature = old.sign(&second.signed_data())?;
+    second.signature = &signature;
+    let proof = [
+        &PROOF_VERSION.to_le_bytes()[..],
+        &first.encoded(),
+        &second.encoded(),
+    ]
+    .concat();
+    verify_replacement(&proof)?;
+
+    Ok(proof)
+}
+
+fn replaced<'a>(node: &'a [u8]) -> Result<Replaced<'a>, String> {
+    let mut node = Reader::new(node);
+    let mut signed_data = Reader::new(node.prefixed()?);
+
+    Ok(Replaced {
+        certificate: signed_data.prefixed()?,
+        signed_with: signed_data.u32()?,
+        rights: node.u32()?,
+        signs_with: node.u32()?,
+        signature: node.prefixed()?,
+    })
+}
+
+/// The SHA-256 of every certificate in a proof, oldest first, once each one is signed by the key before it.
+pub fn verify_replacement(proof: &[u8]) -> Result<Vec<String>, String> {
+    let mut reader = Reader::new(proof);
+
+    if reader.u32()? != PROOF_VERSION {
+        return Err("the proof has an unknown version".into());
+    }
+
+    let mut chain: Vec<Replaced> = Vec::new();
+
+    while !reader.bytes.is_empty() {
+        let next = replaced(reader.prefixed()?)?;
+
+        if let Some(before) = chain.last() {
+            let key = certificate_public_key_info(before.certificate)
+                .and_then(subject_public_key)
+                .ok_or("a certificate in the proof has no public key")?;
+            let verifier = verification(before.signs_with)
+                .filter(|_| before.signs_with == next.signed_with)
+                .ok_or("the proof uses an unsupported algorithm")?;
+            ring::signature::UnparsedPublicKey::new(verifier, key)
+                .verify(&next.signed_data(), next.signature)
+                .map_err(|_| "the old key did not sign this proof".to_owned())?;
+        }
+
+        chain.push(next);
+    }
+
+    Ok(chain
+        .iter()
+        .map(|node| crate::hex::lower(&Sha256::digest(node.certificate)))
+        .collect())
+}
+
+const PROOF_OF_ROTATION: u32 = 0x3ba0_6f8c;
+const PROOF_VERSION: u32 = 1;
+const RIGHT_TO_HAND_OVER_DATA: u32 = 0x01;
+const RIGHTS_OF_THE_NEW_KEY: u32 = 0x17;
+const FIRST_WITH_V3: u32 = 28;
+const LAST_SDK: u32 = i32::MAX as u32;
 const SIGNATURE_V3: u32 = 0xf053_68c0;
 const RSA_PSS_SHA256: u32 = 0x0101;
 const RSA_PSS_SHA512: u32 = 0x0102;

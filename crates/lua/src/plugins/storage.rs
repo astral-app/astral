@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use astral_pluto_vm::marks::Marks;
 use serde_json::Value;
 
 use crate::support::sqlite_api::{self as sqlite, Bound, Database};
@@ -44,10 +45,40 @@ pub fn changes() -> u64 {
     CHANGES.load(Ordering::Relaxed)
 }
 
+/// Where a plugin keeps something whose marks are remembered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Place {
+    Storage = 0,
+    StorageKey = 1,
+    Setting = 2,
+    File = 3,
+    Table = 4,
+}
+
+type PluginMarks = HashMap<(i64, String), Marks>;
+
+fn saved_marks(database: &Database) -> HashMap<String, PluginMarks> {
+    let mut statement =
+        database.prepare("SELECT plugin, place, name, marks FROM private_marks", &[]);
+    let mut found: HashMap<String, PluginMarks> = HashMap::new();
+    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+
+    while statement.step() == sqlite::ROW {
+        let marks = Marks::from_bits(u8::try_from(statement.integer(3)).unwrap_or(0));
+        found
+            .entry(text(statement.text(0)))
+            .or_default()
+            .insert((statement.integer(1), text(statement.text(2))), marks);
+    }
+
+    found
+}
+
 /// The database with how many bytes each plugin holds in it, added up once and then kept current.
 struct Shelf {
     database: Database,
     used: HashMap<String, usize>,
+    marks: HashMap<String, PluginMarks>,
 }
 
 impl Shelf {
@@ -108,7 +139,11 @@ impl Storage {
             database.execute(
                 "CREATE TABLE IF NOT EXISTS storage (plugin TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, key))",
             );
-            Mutex::new(Shelf { database, used: HashMap::new() })
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS private_marks (plugin TEXT NOT NULL, place INTEGER NOT NULL, name TEXT NOT NULL, marks INTEGER NOT NULL, PRIMARY KEY (plugin, place, name))",
+            );
+            let marks = saved_marks(&database);
+            Mutex::new(Shelf { database, used: HashMap::new(), marks })
         });
 
         Storage { shelf, limit }
@@ -123,6 +158,60 @@ impl Storage {
             ),
             None => fallback,
         }
+    }
+
+    /// What a saved value was made from.
+    pub fn marks(&self, plugin: &str, place: Place, name: &str) -> Marks {
+        self.with(Marks::NONE, |shelf| {
+            shelf
+                .marks
+                .get(plugin)
+                .and_then(|marks| marks.get(&(place as i64, name.to_owned())))
+                .copied()
+                .unwrap_or(Marks::NONE)
+        })
+    }
+
+    /// What all values a plugin keeps in one place were made from.
+    pub fn all_marks(&self, plugin: &str, place: Place) -> Marks {
+        self.with(Marks::NONE, |shelf| {
+            shelf
+                .marks
+                .get(plugin)
+                .into_iter()
+                .flatten()
+                .filter(|((held_in, _), _)| *held_in == place as i64)
+                .fold(Marks::NONE, |all, (_, marks)| all | *marks)
+        })
+    }
+
+    pub fn set_marks(&self, plugin: &str, place: Place, name: &str, marks: Marks) {
+        if self.marks(plugin, place, name) == marks {
+            return;
+        }
+
+        self.with((), |shelf| {
+            let known = shelf.marks.entry(plugin.to_owned()).or_default();
+            let entry = (place as i64, name.to_owned());
+            let named = [
+                Bound::Text(plugin.as_bytes()),
+                Bound::Integer(place as i64),
+                Bound::Text(name.as_bytes()),
+                Bound::Integer(i64::from(marks.bits())),
+            ];
+
+            let (query, bound) = if marks.is_empty() {
+                known.remove(&entry);
+                ("DELETE FROM private_marks WHERE plugin = ? AND place = ? AND name = ?", &named[..3])
+            } else {
+                known.insert(entry, marks);
+                ("INSERT OR REPLACE INTO private_marks (plugin, place, name, marks) VALUES (?, ?, ?, ?)", &named[..])
+            };
+
+            if let Ok(mut statement) = shelf.database.prepare_bound(query, bound) {
+                statement.step();
+            }
+        });
     }
 
     pub fn used_by(&self, plugin: &str, key: &str) -> usize {
@@ -237,6 +326,14 @@ impl Storage {
             shelf
                 .database
                 .prepare(
+                    "INSERT OR IGNORE INTO private_marks (plugin, place, name, marks) SELECT ?, place, name, marks FROM private_marks WHERE plugin = ?",
+                    &[to.as_bytes(), from.as_bytes()],
+                )
+                .step();
+            shelf.marks = saved_marks(&shelf.database);
+            shelf
+                .database
+                .prepare(
                     "INSERT OR IGNORE INTO storage (plugin, key, value) SELECT ?, key, value FROM storage WHERE plugin = ?",
                     &[to.as_bytes(), from.as_bytes()],
                 )
@@ -258,8 +355,55 @@ impl Storage {
                 .step()
                 == sqlite::DONE;
             shelf.settle(plugin, 0, removed);
+            let setting = (Place::Setting as i64).to_string();
+            shelf
+                .database
+                .prepare(
+                    "DELETE FROM private_marks WHERE plugin = ? AND place <> CAST(? AS INTEGER)",
+                    &[plugin.as_bytes(), setting.as_bytes()],
+                )
+                .step();
+            shelf.marks = saved_marks(&shelf.database);
 
             removed
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use astral_pluto_vm::marks::Marks;
+
+    use super::{Place, Storage};
+
+    #[test]
+    fn marks_outlive_a_restart_and_go_with_the_data() {
+        let file = std::env::temp_dir().join(format!("astral-marks-{}.db", std::process::id()));
+        let path = file.to_string_lossy().into_owned();
+        let _ = std::fs::remove_file(&file);
+        let storage = Storage::open(&path, 1024);
+        storage.set_marks("a", Place::Storage, "one", Marks::MESSAGE);
+        storage.set_marks("a", Place::Setting, "one", Marks::ACCOUNT);
+        storage.set_marks("a", Place::Table, "said", Marks::MESSAGE);
+        storage.set_marks("a", Place::Table, "said", Marks::NONE);
+        drop(storage);
+
+        let storage = Storage::open(&path, 1024);
+        assert_eq!(storage.marks("a", Place::Storage, "one"), Marks::MESSAGE);
+        assert_eq!(storage.marks("a", Place::Table, "said"), Marks::NONE);
+        assert_eq!(storage.marks("b", Place::Storage, "one"), Marks::NONE);
+        assert_eq!(storage.all_marks("a", Place::Storage), Marks::MESSAGE);
+
+        storage.copy("a", "b");
+        assert_eq!(storage.marks("b", Place::Storage, "one"), Marks::MESSAGE);
+
+        storage.remove_all("a");
+        assert_eq!(storage.marks("a", Place::Storage, "one"), Marks::NONE);
+        assert_eq!(
+            storage.marks("a", Place::Setting, "one"),
+            Marks::ACCOUNT,
+            "settings are not part of the removed data"
+        );
+        let _ = std::fs::remove_file(&file);
     }
 }

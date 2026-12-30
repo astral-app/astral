@@ -155,7 +155,7 @@ jobs:
       - name: Build the astral CLI
         if: inputs.cli-key == ''
         run: |
-          mbx build --quiet -p astral-tools
+          mbx build --quiet -p astral-tools --bin astral
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - parallel:

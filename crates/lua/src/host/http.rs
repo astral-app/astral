@@ -11,7 +11,9 @@ use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::commands::{Command, chosen, under_subcommands, with_files};
 use crate::host::message_lists::{Place, place_of};
+use crate::host::registrations::{self, Registration};
 use crate::host::required_hooks::{self, RequiredHook};
+use crate::host::shared_answer::{self, SharedAnswer};
 use crate::host::{self as host, Plugin};
 use crate::support::address::{self, Address};
 use crate::support::translations::tr_with;
@@ -465,27 +467,28 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
         return Err("astral.net.intercept: give a request, response or failed function".into());
     }
 
-    if let Some(plugin) = lua.plugin_mut() {
-        if required {
-            plugin.required_hooks.push(RequiredHook::Request {
-                method: method.clone(),
-                pattern: pattern.clone(),
-            });
-        }
+    let plugin = unsafe { &mut *host::plugin_of(lua) };
 
-        plugin.http_hooks.push(crate::host::HttpHook {
-            id: host::next_request(),
-            method,
-            pattern,
-            request,
-            response,
-            failed,
-            expired,
-            required,
+    if required {
+        plugin.required_hooks.push(RequiredHook::Request {
+            method: method.clone(),
+            pattern: pattern.clone(),
         });
     }
 
-    Ok(0)
+    let id = host::next_request();
+    plugin.http_hooks.push(crate::host::HttpHook {
+        id,
+        method,
+        pattern,
+        request,
+        response,
+        failed,
+        expired,
+        required,
+    });
+
+    registrations::keep(lua, plugin, Registration::RequestHook(id))
 }
 
 pub fn release_held(lua: &mut Lua) -> crate::host::api::Outcome {
@@ -1412,7 +1415,9 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
 
         local["interaction_metadata"] =
             json!({"id": interaction, "type": 2, "name": name, "user": user});
-        crate::host::ui::send_local_message_json(&channel, &local);
+        crate::host::ui::send_local_message_json(&channel, &local, |message| {
+            host::platform_flag(crate::host::platform_call::Call::DispatchGateway { message })
+        });
     }
 
     Some(decision)
@@ -1888,6 +1893,7 @@ fn ask_response_hook(
     id: u64,
     request: &HttpRequest,
     response: &mut HttpResponse,
+    shared: &mut SharedAnswer,
 ) -> Option<bool> {
     let reference = unsafe { &(*plugin).http_hooks }
         .iter()
@@ -1895,20 +1901,26 @@ fn ask_response_hook(
         .response;
     let mut lua = Lua::of_plugin(unsafe { &*plugin })?;
 
-    lua.push_reference(reference);
-    push_request(&mut lua, request);
     lua.create_table(0, 3);
     lua.push_integer(response.status);
     lua.set_field(-2, "status");
     push_headers(&mut lua, &response.headers);
     lua.set_field(-2, "headers");
-    lua.push_bytes(&response.body);
-    lua.set_field(-2, "body");
+    shared_answer::push_parts(&mut lua, unsafe { &*plugin }, shared);
+    let shown = lua.top();
+    lua.push_reference(reference);
+    push_request(&mut lua, request);
+    lua.push_value(shown);
 
-    if !host::call(plugin, 2, 1, "net.intercept response") {
+    if !shared_answer::while_asked(shared, || {
+        host::call(plugin, 2, 1, "net.intercept response")
+    }) {
+        lua.pop(1);
         host::callback_failed(plugin);
         return None;
     }
+
+    let has_new_json = shared_answer::take_changes(&mut lua, shown, shared);
 
     let answer = if lua.is_table(-1) {
         lua.to_json(-1, 0).filter(Value::is_object)
@@ -1916,10 +1928,10 @@ fn ask_response_hook(
         None
     };
 
-    lua.pop(1);
+    lua.pop(2);
 
     let Some(value) = answer else {
-        return Some(false);
+        return Some(has_new_json);
     };
 
     if let Some(status) = value
@@ -1934,8 +1946,8 @@ fn ask_response_hook(
         response.headers = headers_from_json(headers, &response.headers);
     }
 
-    if let Some(body) = changed_body(&value) {
-        response.body = body;
+    if let Some(body) = changed_body(&value).filter(|body| !shared.has_text(body)) {
+        shared.set_body(body);
     }
 
     Some(true)
@@ -1968,6 +1980,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
     let received = page.map_or(0, |_| super::history_pages::count(&response.body));
 
     let mut asked = BTreeSet::new();
+    let mut shared = SharedAnswer::new(core::mem::take(&mut response.body));
 
     while let Some(plugin) = next_response_plugin(&asked, request) {
         asked.insert(unsafe { (*plugin).identifier() }.to_owned());
@@ -1978,7 +1991,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
                 break;
             }
 
-            match ask_response_hook(plugin, hook, request, response) {
+            match ask_response_hook(plugin, hook, request, response, &mut shared) {
                 Some(is_changed) => changed |= is_changed,
                 None => break,
             }
@@ -1986,6 +1999,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
     }
 
     host::give_way();
+    response.body = shared.into_body();
 
     if let Some(page) = page.filter(|_| response.status == crate::network::status::OK) {
         changed |= super::history_pages::trim(page, received, response);

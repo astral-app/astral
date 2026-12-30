@@ -27,6 +27,7 @@ const USAGE: &str = "usage: astral android <command>
   deploy --device <adb serial> --mode <module|sideload> <APK>...
   download [--channel alpha|pinned] [--output <directory>]
   pin <android-compat.toml>
+  spare-key <empty directory>
   symbolicate [--library <unstripped libastral.so>] <report>
   verify <APK>...
   version [--channel alpha|pinned]";
@@ -565,6 +566,20 @@ pub fn verify_release(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn spare_key(arguments: &[String]) -> Result<(), String> {
+    let [directory] = arguments else {
+        return Err(USAGE.into());
+    };
+
+    println!("Keep these files offline, and never in the repository:");
+
+    for path in astral_tools_build::apk_patcher::prepare_spare_key(Path::new(directory))? {
+        println!("  {}", path.display());
+    }
+
+    Ok(())
+}
+
 pub fn apk_cache(code: i64) -> PathBuf {
     let explicit = environment("ASTRAL_APK_CACHE");
 
@@ -644,6 +659,7 @@ fn version(arguments: &[String]) -> Result<(), String> {
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("symbolicate") => crate::android_symbols::run(&arguments[1..]),
+        Some("spare-key") => spare_key(&arguments[1..]),
         Some("pin") => pin(&arguments[1..]),
         Some("verify") => verify_release(&arguments[1..]),
         Some("version") => version(&arguments[1..]),

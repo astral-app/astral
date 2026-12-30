@@ -7,7 +7,11 @@ use serde_json::{Value, json};
 use super::options::option_row;
 use super::rebuild;
 use super::update_route;
-use super::{ROW_LINK, flag, latest_astral_version, row, string, version, version_is_newer};
+
+use super::{
+    ROW_LINK, astral_update_available, earlier_versions, flag, latest_astral_version, row, string,
+};
+
 use crate::app::file_offer::Offer;
 use crate::app::notices::{Notice, announce};
 use crate::app::signer_news;
@@ -179,7 +183,7 @@ fn choose(variant: Variant) {
 pub(super) fn astral_update_rows() -> Vec<Row> {
     let latest = latest_astral_version();
 
-    if !version_is_newer(&latest, &version()) {
+    if !astral_update_available(&latest) {
         return Vec::new();
     }
 
@@ -292,7 +296,13 @@ fn handover_text(install: &Installed) -> &'static str {
 
 #[optimize(size)]
 pub(super) fn update_astral() {
-    let latest = latest_astral_version();
+    open_version(&latest_astral_version());
+}
+
+/// Offers one version of astral: the newest, or an earlier one the person picked.
+#[optimize(size)]
+pub(super) fn open_version(wanted: &str) {
+    let latest = wanted.to_owned();
 
     if latest.is_empty() {
         return;
@@ -482,6 +492,7 @@ fn sideloader_action(latest: &str, install: &Installed, action: &str) {
         }
         rebuild::START => {
             if let Some(source) = rebuild_source(latest) {
+                earlier_versions::installing(latest);
                 let side_store = installs_with_side_store(install, can_open);
                 let latest = latest.to_owned();
                 rebuild::start(source, redraw(&latest, install), move |ipa| {
@@ -520,6 +531,8 @@ fn open_choice(latest: &str, install: &Installed, choice: &str) {
     };
 
     if let Some((name, url)) = link {
+        earlier_versions::installing(latest);
+
         if name == LIVE_CONTAINER_NAME {
             crate::app::host::request(crate::app::host::Request::WriteClipboard { value: &ipa });
         }
