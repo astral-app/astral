@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use crate::app_icons;
 use crate::device;
 use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
 use crate::stage;
+use astral_tools_build::asset_catalog::AssetCatalog;
 use astral_tools_build::files;
 use astral_tools_build::flags::Flags;
 use astral_tools_build::ipa_archive::{self as archive, Action, Addition, Ipa};
@@ -272,12 +274,13 @@ pub const ALTERNATE_ICONS: [&str; 2] = ["AstralIcon", "AstralMidnightIcon"];
 const PHONE_SIZES: [&str; 2] = ["60x60@2x", "60x60@3x"];
 const PAD_SIZES: [&str; 2] = ["76x76@2x~ipad", "83.5x83.5@2x~ipad"];
 
-fn icon_entry(files: &[String]) -> plist::Value {
+fn icon_entry(name: &str, files: &[String]) -> plist::Value {
     let mut entry = plist::Dictionary::new();
     entry.insert(
         "CFBundleIconFiles".into(),
         plist::Value::Array(files.iter().cloned().map(plist::Value::String).collect()),
     );
+    entry.insert("CFBundleIconName".into(), plist::Value::String(name.into()));
     entry.insert("UIPrerenderedIcon".into(), plist::Value::Boolean(false));
 
     plist::Value::Dictionary(entry)
@@ -315,12 +318,20 @@ pub fn add_icon_entries(info: &mut plist::Dictionary) {
 
         for name in ALTERNATE_ICONS {
             let files: Vec<String> = stems.iter().map(|stem| format!("{name}{stem}")).collect();
-            alternates.insert(name.into(), icon_entry(&files));
+            alternates.insert(name.into(), icon_entry(name, &files));
         }
     }
 }
 
-fn add_alternate_icons(ipa_path: &Path) -> Result<(), String> {
+fn with_app_icons(discord: Vec<u8>, icons: &Path) -> Result<Vec<u8>, String> {
+    let icons = std::fs::read(icons).map_err(|error| format!("{}: {error}", icons.display()))?;
+    let mut catalog = AssetCatalog::read(discord)?;
+    catalog.add(&AssetCatalog::read(icons)?)?;
+
+    catalog.write()
+}
+
+pub fn add_alternate_icons(ipa_path: &Path) -> Result<(), String> {
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let info_path = format!("{app}Info.plist");
@@ -328,8 +339,10 @@ fn add_alternate_icons(ipa_path: &Path) -> Result<(), String> {
     let mut info = archive::read_plist(&data)?;
     add_icon_entries(&mut info);
     let encoded = archive::write_plist(info, archive::is_binary_plist(&data))?;
-    drop(ipa);
     let source = repo::root()?.join("apps/ios/app-icons");
+    let catalog_path = format!("{app}Assets.car");
+    let catalog = with_app_icons(ipa.read(&catalog_path)?, &source.join(app_icons::CATALOG))?;
+    drop(ipa);
     let mut additions = Vec::new();
 
     for name in ALTERNATE_ICONS {
@@ -349,12 +362,15 @@ fn add_alternate_icons(ipa_path: &Path) -> Result<(), String> {
         ipa_path,
         "alternate-icons",
         |name| {
-            if name != info_path {
+            let new = if name == info_path {
+                encoded.clone()
+            } else if name == catalog_path {
+                catalog.clone()
+            } else {
                 return Action::Keep;
-            }
+            };
 
-            let encoded = encoded.clone();
-            Action::Patch(Box::new(move |_| Ok(encoded)))
+            Action::Patch(Box::new(move |_| Ok(new)))
         },
         additions,
     )
