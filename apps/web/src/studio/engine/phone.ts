@@ -54,6 +54,7 @@ const TOUCHES = new Set<Happened['kind']>([
 /** A simulated phone: Discord's screens with astral's real core running in a worker of its own. */
 export class SimulatedPhone {
 	#frame = cell<PhoneFrame | null>(null);
+	#route = cell<string | null>(null);
 	#failure = cell<string | null>(null);
 	#on = cell(false);
 	#past = cell<PhoneFrame | null>(null);
@@ -68,6 +69,11 @@ export class SimulatedPhone {
 
 	get frame() {
 		return this.#frame.get();
+	}
+
+	/** Where the phone's screen is, which changes less often than the frame it comes with. */
+	get route() {
+		return this.#route.get();
 	}
 
 	/** The screen of the past being looked at, when one is. */
@@ -347,6 +353,7 @@ export class SimulatedPhone {
 						frame: frame as unknown as PhoneFrame,
 					});
 					this.#frame.set(frame as unknown as PhoneFrame);
+					this.#route.set(frame.route ?? null);
 					this.frames.forEach((show) => show(frame as unknown as PhoneFrame));
 				}
 

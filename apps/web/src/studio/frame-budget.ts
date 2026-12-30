@@ -4,6 +4,9 @@ const SWITCH_FRAMES = 60;
 const ROUNDS = 3;
 const READY_MS = 60_000;
 const PERCENTILE = 0.95;
+const QUIET_FRAMES = 60;
+const QUIET_MS = 4;
+const QUIET_WITHIN_MS = 20_000;
 
 const BACK = '[data-phoenix-id="nav.back"], [data-phoenix-id="Back"]';
 
@@ -65,6 +68,16 @@ async function until<T>(find: () => T | undefined | null): Promise<T> {
 	}
 
 	throw new Error('The phone never got there');
+}
+
+/** Lets the studio finish loading, which is not what scrolling costs. */
+async function untilQuiet(): Promise<void> {
+	const deadline = performance.now() + QUIET_WITHIN_MS;
+	let quiet = 0;
+
+	while (quiet < QUIET_FRAMES && performance.now() < deadline) {
+		quiet = (await frame()) < QUIET_MS ? quiet + 1 : 0;
+	}
 }
 
 function tallest(): Element | undefined {
@@ -141,6 +154,9 @@ export async function measureFrames(receiver: string): Promise<void> {
 	let problem: string | undefined;
 
 	try {
+		await until(tallest);
+		await untilQuiet();
+
 		for (let round = 0; round < ROUNDS; round += 1) {
 			scrolls.push(...(await scrolling()));
 		}
