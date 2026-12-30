@@ -2587,6 +2587,9 @@ function astral.images.cached(url) end
 ---@return string uri
 function astral.images.from_png(png) end
 astral.json = {}
+---Stands for `null`, which Discord needs to clear some fields, since a field set to `nil` is left out. It equals only itself, prints as `null` and counts as true in a condition; `decode` still gives `nil` for `null`; API 0.35.0.
+---@type userdata
+astral.json.null = nil
 ---@param text string
 ---@return any value nil when the text is not JSON
 function astral.json.decode(text) end

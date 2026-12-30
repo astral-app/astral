@@ -156,3 +156,18 @@ fn enum_tables_and_class_methods_raise_the_floor() {
         Some(ApiVersion::default())
     );
 }
+
+#[test]
+fn a_constant_raises_the_floor_without_a_call() {
+    let current = Snapshot {
+        api: ApiVersion::new(0, 35, 0),
+        sdk: "astral.json = {}\n---@type userdata\nastral.json.null = nil\n".to_owned(),
+    };
+
+    let found = introduced(&[snapshot(ApiVersion::new(0, 34, 0), &[])], &current);
+
+    assert_eq!(
+        floor(&["value.name = astral.json.null\n".to_owned()], &found),
+        Some((ApiVersion::new(0, 35, 0), "astral.json.null".to_owned()))
+    );
+}
