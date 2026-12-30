@@ -5,6 +5,7 @@ local redrawn_channel
 local channels = {
 	["00000000000000000000:101"] = { id = "101", type = 1, recipient_ids = { "1" } },
 	["00000000000000000000:103"] = { id = "103", type = 3, recipient_ids = { "1", "2" } },
+	["00000000000000000000:104"] = { id = "104", type = 1, recipients = { { id = "2" } } },
 }
 astral = {
 	cache = {
@@ -74,6 +75,7 @@ astral = {
 	},
 	Event = { Gateway = "gateway" },
 	Target = { MessageAuthor = "message.author", ProfileName = "profile.name" },
+	PatchNodeType = { Text = "text" },
 	InsertNodeType = { Image = "image", View = "view" },
 	Align = { Center = "center" },
 }
@@ -140,26 +142,27 @@ gateway({ type = astral.DispatchType.SessionsReplace, data = { { client_info = {
 assert(#redraws == 3, "the same own sessions redraw nobody")
 gateway({ type = astral.DispatchType.SessionsReplace, data = { { client_info = { client = "mobile" }, status = "dnd" } } })
 assert(#redraws == 4 and redraws[4] == "9")
-local members = { insert_at("channel.details.member:", ">+>"), insert_at("channel.details.member:", ">>>>+>") }
+local members = {
+	insert_at("channel.details.member:", ">+>"),
+	insert_at("channel.details.member:", ">>>>+>"),
+	insert_at("channel.details.member:", ">>>>>+>"),
+}
 for _, insert in ipairs(members) do
 	local member = insert.build({ key = "1" })
 	assert(member.row and #member.children == 1, "the icons sit side by side in one row")
 	assert(member.children[1].icon == "assets/mobile.png" and member.children[1].color == ONLINE)
 	assert(insert.build({ key = "nobody" }) == nil)
 end
-local dm_row, dm_header = insert_at("dm.row:"), insert_at("dm.header")
+local dm_row, dm_header = insert_at("dm.row:"), insert_at("chat.timeline:")
+assert(dm_row.selector.nearest.type == "text" and dm_row.selector.path == "^")
 assert(dm_row.build({ key = "101" }).children[1].icon == "assets/mobile.png")
-assert(dm_header.build({ key = "" }) == nil, "no chat is open yet")
-local timeline = insert_at("chat.timeline:")
 local before = #redraws
-assert(timeline.build({ key = "9:101" }) == nil)
-assert(#redraws == before + 1 and redraws[#redraws] == "101", "opening a chat draws its header again")
-timeline.build({ key = "9:101" })
-assert(#redraws == before + 1, "the same chat draws nothing again")
-assert(dm_header.build({ key = "" }).children[1].icon == "assets/mobile.png")
-timeline.build({ key = "9:103" })
-assert(dm_header.build({ key = "" }) == nil)
-timeline.build({ key = "9:101" })
+for _ = 1, 3 do
+	assert(dm_header.build({ key = "0:101" }).children[1].icon == "assets/mobile.png")
+	assert(dm_header.build({ key = "0:104" }).children[1].icon == "assets/vr.png", "each open chat shows its own user")
+	assert(dm_header.build({ key = "9:103" }) == nil)
+end
+assert(#redraws == before, "drawing a header draws nothing again")
 assert(dm_row.build({ key = "103" }) == nil, "a group shows nobody's platforms")
 assert(dm_row.build({ key = "102" }) == nil)
 channels["00000000000000000000:102"] = { id = "102", type = 1, recipient_ids = { "2" } }
@@ -193,6 +196,14 @@ assert(members[1].build({ key = "21" }) == nil)
 assert(table.concat(redraws, " ", before + 1) == "20 22")
 gateway(member_list)
 assert(#redraws == before + 2, "the same member list redraws nobody")
+local many = {}
+for index = 1, 17 do
+	many[index] = {
+		member = { user = { id = $"3{index}" }, presence = { client_status = { web = "online" } } },
+	}
+end
+gateway({ type = "GUILD_MEMBER_LIST_UPDATE", data = { ops = { { op = "SYNC", items = many } } } })
+assert(#redraws == before + 3 and redraws[#redraws] == "everything", "many changed members redraw everything once")
 gateway({
 	type = astral.DispatchType.SessionsReplace,
 	data = {
@@ -213,7 +224,7 @@ for _, insert in ipairs(members) do
 end
 assert(dm_row.build({ key = "101" }) != nil, "direct messages have their own switch")
 values.directMessages = false
-assert(dm_row.build({ key = "101" }) == nil and dm_header.build({ key = "" }) == nil)
+assert(dm_row.build({ key = "101" }) == nil and dm_header.build({ key = "0:101" }) == nil)
 assert(values.colorMobileIndicator == false)
 assert(gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "5" }, client_status = { mobile = "idle" } } }) == nil)
 values.colorMobileIndicator = true

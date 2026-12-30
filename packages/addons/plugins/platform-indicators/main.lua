@@ -20,13 +20,14 @@ local ICON_GAP = 4
 local MEMBER_NAMES = {
 	{ id = "channel.details.member:", path = ">+>" },
 	{ id = "channel.details.member:", path = ">>>>+>" },
+	{ id = "channel.details.member:", path = ">>>>>+>" },
 }
-local DM_ROW_NAME = { id = "dm.row:", path = ">+>>" }
-local TIMELINE = { id = "chat.timeline:" }
-local DM_HEADER_NAME = { id = "dm.header", path = ">+>" }
+local DM_ROW_NAME = { id = "dm.row:", nearest = { type = astral.PatchNodeType.Text }, path = "^" }
+local DM_HEADER_NAME = { id = "chat.timeline:", path = "^^^^^^>>>+>+>+>" }
 local PROFILE_NAME = { id = "Avatar", nearest = { type = "flow" }, path = "^" }
 local PROFILE_GAP = 6
 local MAX_TRACKED = 4096
+local MOST_REDRAWN = 16
 local DIRECT_MESSAGE = 1
 local MEMBER_LIST_UPDATE = "GUILD_MEMBER_LIST_UPDATE"
 local NO_GUILD = "00000000000000000000"
@@ -127,7 +128,9 @@ local fn dm_user(channel_id)
 	if dm_users[channel_id] == nil then
 		local channel = astral.discord.stored("channels", $"{NO_GUILD}:{channel_id}")
 		if channel then
-			local user_id = channel.type == DIRECT_MESSAGE and channel.recipient_ids?[1] or false
+			local user_id = channel.type == DIRECT_MESSAGE
+				and (channel.recipient_ids?[1] or channel.recipients?[1]?.id)
+				or false
 			dm_users[channel_id] = user_id
 			if user_id then
 				user_dms[user_id] = channel_id
@@ -200,8 +203,13 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	elseif event.type == astral.DispatchType.SessionsReplace then
 		redraw_user(remember_sessions(me, data) and me)
 	elseif event.type == MEMBER_LIST_UPDATE then
-		for _, user_id in ipairs(remember_member_list(data)) do
-			redraw_user(user_id)
+		local changed = remember_member_list(data)
+		if #changed > MOST_REDRAWN then
+			astral.ui.refresh()
+		else
+			for _, user_id in ipairs(changed) do
+				redraw_user(user_id)
+			end
 		end
 	else
 		redraw_user(remember_entry(data))
@@ -291,19 +299,7 @@ end
 
 astral.ui.insert(DM_ROW_NAME, |node| -> dm_icons(node.key))
 
--- The header names no channel, but the messages below it do.
-local open_channel
-
-astral.ui.insert(TIMELINE, fn(node)
-	local channel_id = node.key:match("%d+$")
-	if channel_id and channel_id != open_channel then
-		open_channel = channel_id
-		astral.time.after(0, || -> astral.ui.refresh({ channel = channel_id }))
-	end
-	return nil
-end)
-
-astral.ui.insert(DM_HEADER_NAME, || -> dm_icons(open_channel))
+astral.ui.insert(DM_HEADER_NAME, |node| -> dm_icons(node.key:match("%d+$")))
 
 for _, key in ipairs({ "memberList", "directMessages", "profiles", "messages" }) do
 	astral.settings.on_change(key, fn()
