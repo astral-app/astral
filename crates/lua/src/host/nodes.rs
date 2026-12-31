@@ -895,6 +895,9 @@ fn read_insert_node(
         );
 
         if c_string_length(&node.tap) >= node.tap.len() - 1 {
+            host::developer_log(&format!(
+                "astral.ui.insert: the actions of a node are too long together, so it ignores taps: {action}"
+            ));
             node.tap[0] = 0;
         }
     }

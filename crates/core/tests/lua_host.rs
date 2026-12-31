@@ -2316,7 +2316,7 @@ fn node_insert_drag() {
         &root,
         "dragged",
         &manifest(ADDON, &["ui.insert"]),
-        "astral.state.heard = ''\nastral.ui.insert('message.content:', fn()\n  return { { type = 'text', text = 'moves', action = 'open', long_action = 'menu', drag_action = 'move' }, { type = 'text', text = 'only', drag_action = 'move' } }\nend, fn(node, action, drag)\n  astral.state.heard ..= ' ' .. action .. (drag and ':' .. math.floor(drag.offset) .. (drag.done and '!' or '') or '')\nend)\n",
+        "astral.state.heard = ''\nastral.ui.insert('message.content:', fn()\n  return { { type = 'text', text = 'moves', action = 'open', long_action = 'menu', drag_action = 'move' }, { type = 'text', text = 'only', drag_action = 'move' }, { type = 'text', text = 'long', action = ('a'):rep(31), long_action = ('b'):rep(31), drag_action = ('c'):rep(31) } }\nend, fn(node, action, drag)\n  astral.state.heard ..= ' ' .. action .. (drag and ':' .. math.floor(drag.offset) .. (drag.done and '!' or '') or '')\nend)\n",
     );
     start_host(&root, developer_settings(&root), None);
     let target = patch_target(
@@ -2338,7 +2338,12 @@ fn node_insert_drag() {
         )
     };
 
-    assert_eq!(count, 2);
+    assert_eq!(count, 3);
+    let long = c_text(&inserted[2].tap);
+    assert!(
+        long.contains(&["a", "b", "c"].map(|name| name.repeat(31)).join("|")),
+        "{long}"
+    );
     let moves = c_text(&inserted[0].tap);
     let only = c_text(&inserted[1].tap);
     assert!(moves.contains(":open|menu|move:"), "{moves}");

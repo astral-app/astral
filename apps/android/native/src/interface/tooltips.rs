@@ -27,6 +27,7 @@ const MAXIMUM_VISITED: usize = 4096;
 const ACTION_UP: i32 = 1;
 const ACTION_MOVE: i32 = 2;
 const ACTION_CANCEL: i32 = 3;
+const ACTION_POINTER_UP: i32 = 6;
 
 struct Touch {
     x: f32,
@@ -248,6 +249,16 @@ fn takes_touch(env: &mut Env, chain: &JObject) -> Result<bool> {
     touch_areas::takes(env, &activity, &event, area)
 }
 
+fn lifted_finger(env: &mut Env, event: &JObject) -> Result<i32> {
+    env.call_method(
+        event,
+        jni::jni_str!("getActionIndex"),
+        jni::jni_sig!("()I"),
+        &[],
+    )?
+    .i()
+}
+
 /// Hands the touch to a held node that is being dragged, and answers whether Discord should not see it.
 fn follow_drag(env: &mut Env, chain: &JObject) -> Result<bool> {
     let event = java::argument(env, chain, 0)?;
@@ -277,6 +288,8 @@ fn follow_drag(env: &mut Env, chain: &JObject) -> Result<bool> {
             drags::Touch::Moved(y / density)
         }
         ACTION_UP => drags::Touch::Up,
+        // The finger that came down first is the first of the event until it lifts, and `getRawY` reads that one.
+        ACTION_POINTER_UP if lifted_finger(env, &event)? == 0 => drags::Touch::Up,
         ACTION_CANCEL => drags::Touch::Cancelled,
         _ => return Ok(false),
     };

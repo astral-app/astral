@@ -46,6 +46,8 @@ static ORIGINAL_HIT_TEST: OnceLock<HitTest> = OnceLock::new();
 
 thread_local! {
     static OVERFLOW_ACTIONS: RefCell<Option<Retained<NSHashTable<AnyObject>>>> = const { RefCell::new(None) };
+    /// The finger a drag follows, whatever others do meanwhile.
+    static FIRST_FINGER: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
 }
 
 pub fn identifier_of(view: &AnyObject) -> Option<String> {
@@ -265,14 +267,31 @@ fn message_in_cell(view: &AnyObject) -> u64 {
         .map_or(0, |cell| message_in(&cell, 0))
 }
 
-fn follow_drag(touch: &AnyObject) {
-    let phase: isize = unsafe { msg_send![touch, phase] };
+fn follow_drag(touches: &NSArray<AnyObject>) {
+    let phase_of = |touch: &AnyObject| -> isize { unsafe { msg_send![touch, phase] } };
+
+    let Some(touch) = FIRST_FINGER.with_borrow_mut(|first| {
+        let kept = first
+            .take()
+            .filter(|kept| touches.iter().any(|touch| core::ptr::eq(&*touch, &**kept)));
+        *first = kept.or_else(|| touches.iter().find(|touch| phase_of(touch) == BEGAN));
+
+        first.clone()
+    }) else {
+        return;
+    };
+
+    let phase = phase_of(&touch);
+
+    if phase == ENDED || phase == CANCELLED {
+        FIRST_FINGER.set(None);
+    }
 
     let step = match phase {
         BEGAN => Touch::Down,
         MOVED => {
             let nothing: *const AnyObject = core::ptr::null();
-            let point: CGPoint = unsafe { msg_send![touch, locationInView: nothing] };
+            let point: CGPoint = unsafe { msg_send![&*touch, locationInView: nothing] };
             Touch::Moved(point.y as f32)
         }
         ENDED => Touch::Up,
@@ -291,9 +310,7 @@ fn note_touches(event: &AnyObject) {
         crate::phoenix::tooltips::astral_note_touch(&touch);
     }
 
-    if let Some(touch) = touches.firstObject() {
-        follow_drag(&touch);
-    }
+    follow_drag(&touches);
 
     let began = touches.iter().find_map(|touch| {
         let phase: isize = unsafe { msg_send![&*touch, phase] };
