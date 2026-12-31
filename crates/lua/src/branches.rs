@@ -320,11 +320,14 @@ impl Marker<'_> {
     fn step(&mut self, parent: Node, node: Node) {
         let is_statement = matches!(parent.kind(), "block" | "chunk")
             && node.is_named()
-            && !matches!(node.kind(), "comment" | "return_statement");
+            && !matches!(
+                node.kind(),
+                "comment" | "return_statement" | "empty_statement"
+            );
 
         if self.follows && is_statement {
             let id = self.site(node, BranchKind::Statement);
-            self.insert(node.start_byte(), format!("{ENTERED}({id});"));
+            self.insert(node.start_byte(), format!(" {ENTERED}({id});"));
         }
     }
 
