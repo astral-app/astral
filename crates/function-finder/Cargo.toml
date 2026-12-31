@@ -5,9 +5,6 @@ edition = "2024"
 publish = false
 autotests = false
 
-[package.metadata.repository.tests]
-finder = ["packages/addons"]
-
 [lib]
 test = false
 
