@@ -235,12 +235,14 @@ impl World {
             })
             .take(SEARCH_PAGE)
             .collect();
+
         let of_each = |pick: &dyn Fn(&BTreeMap<u64, Value>) -> Option<Value>| -> Vec<Value> {
             threads
                 .iter()
                 .filter_map(|thread| pick(self.messages.get(text(thread, "id"))?))
                 .collect()
         };
+
         let first = of_each(&|messages| messages.values().next().map(public));
         let newest = of_each(&|messages| messages.values().next_back().map(public));
 
@@ -358,6 +360,7 @@ fn has_thing(message: &Value, thing: &str) -> bool {
             .as_array()
             .is_some_and(|known| !known.is_empty())
     };
+
     let attached = |kind: &str| {
         message["attachments"]
             .as_array()
@@ -365,6 +368,7 @@ fn has_thing(message: &Value, thing: &str) -> bool {
             .flatten()
             .any(|file| text(file, "content_type").starts_with(kind))
     };
+
     let embedded = |kinds: &[&str]| {
         message["embeds"]
             .as_array()
