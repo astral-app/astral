@@ -906,7 +906,7 @@ pub fn check() -> Result<(), String> {
     }
 
     Err(format!(
-        "{} is stale; run cargo astral studio types",
+        "{} is stale; run whizzler astral studio types",
         repo::relative(&folder)
     ))
 }

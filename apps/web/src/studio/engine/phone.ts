@@ -216,7 +216,7 @@ export class SimulatedPhone {
 	}
 
 	/**
-	 * Sends a request to astral's development server on the phone, as `cargo astral dev` does on a device.
+	 * Sends a request to astral's development server on the phone, as `whizzler astral dev` does on a device.
 	 * @param method The HTTP method.
 	 * @param route The route, such as `/plugin`.
 	 * @param body The body.

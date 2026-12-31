@@ -44,7 +44,7 @@ runs:
         mkdir -p "$folder"
         if [ "$COMPILE" = true ]; then
           echo "There is no stored astral CLI, so this job compiles it"
-          "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools --bin astral
+          "$(command -v whizzler || command -v mbx || command -v cargo)" build --quiet -p astral-tools --bin astral
           cp target/debug/astral "$folder/astral"
         elif [ -f .astral-cli/astral ]; then
           mv .astral-cli/astral "$folder/astral"
