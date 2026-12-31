@@ -4,6 +4,7 @@ private = [
 	"_simulateLaunchForTaskWithIdentifier:",
 	"alloc",
 	"attachmentWithIdentifier:URL:options:error:",
+	"cancelAndReturnError:",
 	"conformsToProtocol:",
 	"eventWithEventStore:",
 	"getControlPointAtIndex:values:",
@@ -209,6 +210,7 @@ delegate = ["@"]
 deleteBackward = ["v"]
 "deleteSavedUserActivitiesWithPersistentIdentifiers:completionHandler:" = ["v @ @"]
 description = ["@"]
+deviceCurrentTime = ["d"]
 dictionary = ["@"]
 "dictionaryForKey:" = ["@ @"]
 dimension = ["Q", "d"]
@@ -398,6 +400,7 @@ object = ["@"]
 opacity = ["d", "f"]
 open = ["v"]
 "openURL:options:completionHandler:" = ["v @ @ @"]
+outputLatency = ["d"]
 path = ["@"]
 "pathForResource:ofType:" = ["@ @ @"]
 pause = ["@", "v"]
@@ -411,6 +414,7 @@ phase = ["Q", "q"]
 pixelHeight = ["Q", "q"]
 pixelWidth = ["Q", "q"]
 play = ["B", "v"]
+"playAtTime:" = ["B d", "v @"]
 player = ["@"]
 playerLayer = ["@"]
 "playerWithURL:" = ["@ @"]
@@ -423,6 +427,7 @@ position = ["?", "@", "CGPoint", "Q", "f", "q"]
 preferredLanguages = ["@"]
 preferredMIMEType = ["@"]
 prepare = ["v"]
+prepareToPlay = ["B", "v"]
 "presentViewController:animated:completion:" = ["v @ B @"]
 presentationController = ["@"]
 "presentationControllerDidDismiss:" = ["v @"]

@@ -311,6 +311,39 @@ impl State {
         }
     }
 
+    /// Whether `node` can move at all; `unset` are the channels no caller gives a start.
+    fn check(&self, node: i32, unset: &[Channel]) -> Result<(), Refusal> {
+        if self.trailer.is_none() {
+            return Err(Refusal::NoTrailer);
+        }
+
+        if self.native.contains(&node) {
+            return Err(Refusal::NativeWorklet);
+        }
+
+        let bound = self.bound.get(&node);
+
+        if bound.is_none() && self.bound.len() >= MAX_ANIMATED {
+            return Err(Refusal::TooMany);
+        }
+
+        let has_start = |channel: &Channel| {
+            channel.rest().is_some()
+                || bound.is_some_and(|bound| {
+                    bound
+                        .channels
+                        .iter()
+                        .any(|binding| binding.channel == *channel)
+                })
+        };
+
+        if unset.iter().all(has_start) {
+            Ok(())
+        } else {
+            Err(Refusal::NoStart)
+        }
+    }
+
     fn animate(
         &mut self,
         node: i32,
@@ -318,15 +351,8 @@ impl State {
         targets: &[(Channel, Level)],
         spring: Spring,
     ) -> Result<(), Refusal> {
+        self.check(node, &[])?;
         let trailer = self.trailer.clone().ok_or(Refusal::NoTrailer)?;
-
-        if self.native.contains(&node) {
-            return Err(Refusal::NativeWorklet);
-        }
-
-        if !self.bound.contains_key(&node) && self.bound.len() >= MAX_ANIMATED {
-            return Err(Refusal::TooMany);
-        }
 
         let mut channels = self
             .bound
@@ -455,6 +481,11 @@ pub fn animate_from(
     spring: Spring,
 ) -> Result<(), Refusal> {
     with_state(|state| state.animate(node, &levels(from), &levels(targets), spring))
+}
+
+/// Whether an animation of `node` would start now, given the channels that get no `from` value.
+pub fn check(node: i32, unset: &[Channel]) -> Result<(), Refusal> {
+    with_state(|state| state.check(node, unset))
 }
 
 pub fn drag(node: i32, drag: &Drag) -> Result<(), Refusal> {

@@ -70,6 +70,9 @@ pub enum Request<'a> {
         path: &'a str,
         sound: &'a Sound,
     },
+    PlayScore {
+        score: &'a crate::lua::host::score::Score,
+    },
     StopAudio {
         stop: &'a Stop,
     },

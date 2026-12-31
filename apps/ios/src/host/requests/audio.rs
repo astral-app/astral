@@ -49,7 +49,7 @@ pub(super) fn audio_session() -> Retained<AnyObject> {
     unsafe { msg_send![class!(AVAudioSession), sharedInstance] }
 }
 
-fn silent_player() -> Option<Retained<AnyObject>> {
+pub(super) fn silent_player() -> Option<Retained<AnyObject>> {
     let data = NSData::with_bytes(&silent_audio());
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
 
@@ -262,40 +262,50 @@ fn is_playing(player: &Shared<AnyObject>) -> bool {
     unsafe { msg_send![player.get(), isPlaying] }
 }
 
-fn end(ended: impl IntoIterator<Item = Shared<AnyObject>>) {
+pub(super) fn end(ended: impl IntoIterator<Item = Shared<AnyObject>>) {
     for player in ended {
         let _: () = unsafe { msg_send![player.get(), stop] };
     }
 }
 
-pub(super) fn play_sound(sound: Sound, volume_permille: i64, path: &str) -> Reply {
+/// Loads a sound file, or logs why iOS cannot play it.
+pub(super) fn open_player(path: &str, volume: f32) -> Option<Retained<AnyObject>> {
     let file = NSURL::fileURLWithPath(&ns(path));
+    let mut failure: *mut AnyObject = core::ptr::null_mut();
+
+    let player: Option<Retained<AnyObject>> = unsafe {
+        msg_send![msg_send![class!(AVAudioPlayer), alloc], initWithContentsOfURL: &*file, error: &mut failure]
+    };
+
+    let Some(player) = player else {
+        let name = file
+            .lastPathComponent()
+            .map(|name| name.to_string())
+            .unwrap_or_default();
+        let reason = unsafe { failure.as_ref() }
+            .map(|error| {
+                let reason: Retained<NSString> = unsafe { msg_send![error, localizedDescription] };
+
+                reason.to_string()
+            })
+            .unwrap_or_default();
+        log_line(&format!("Failed to play {name}: {reason}"));
+        return None;
+    };
+
+    let _: () = unsafe { msg_send![&*player, setVolume: volume] };
+
+    Some(player)
+}
+
+pub(super) fn play_sound(sound: Sound, volume_permille: i64, path: &str) -> Reply {
+    let path = path.to_owned();
     let volume = (volume_permille as f64 / PERMILLE) as f32;
     main_async(move || {
-        let mut failure: *mut AnyObject = core::ptr::null_mut();
-
-        let player: Option<Retained<AnyObject>> = unsafe {
-            msg_send![msg_send![class!(AVAudioPlayer), alloc], initWithContentsOfURL: &*file, error: &mut failure]
-        };
-
-        let Some(player) = player else {
-            let name = file
-                .lastPathComponent()
-                .map(|name| name.to_string())
-                .unwrap_or_default();
-            let reason = unsafe { failure.as_ref() }
-                .map(|error| {
-                    let reason: Retained<NSString> =
-                        unsafe { msg_send![error, localizedDescription] };
-
-                    reason.to_string()
-                })
-                .unwrap_or_default();
-            log_line(&format!("Failed to play {name}: {reason}"));
+        let Some(player) = open_player(&path, volume) else {
             return;
         };
 
-        let _: () = unsafe { msg_send![&*player, setVolume: volume] };
         let _: bool = unsafe { msg_send![&*player, play] };
         let mut players = players();
         players.take_silent(is_playing);
@@ -317,7 +327,8 @@ fn fade_out(ended: Vec<Shared<AnyObject>>) {
 
 pub(super) fn stop_audio(stop: Stop) -> Reply {
     main_async(move || {
-        let ended = players().stop(&stop);
+        let mut ended = players().stop(&stop);
+        ended.extend(super::score::stop(&stop));
 
         if stop.fades {
             fade_out(ended);
