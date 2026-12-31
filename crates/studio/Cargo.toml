@@ -6,9 +6,9 @@ publish = false
 
 [package.metadata.repository]
 compiles = [
-    "docs/themes/palettes/discord-raw.toml",
-    "docs/themes/palettes/discord-semantic.toml",
-    "packages/addons/shaders/ember-drift/shader.wgsl",
+	"docs/themes/palettes/discord-raw.toml",
+	"docs/themes/palettes/discord-semantic.toml",
+	"packages/addons/shaders/ember-drift/shader.wgsl",
 ]
 
 [lib]
