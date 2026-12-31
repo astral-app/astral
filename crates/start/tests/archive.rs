@@ -1,4 +1,4 @@
-use astral_tools::lint::{TestArchive, test_archive};
+use astral_start::rust::{TestArchive, test_archive};
 
 #[test]
 fn test_archive_reads_its_mode_and_path() {

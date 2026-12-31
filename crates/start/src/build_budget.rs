@@ -66,6 +66,7 @@ pub fn check(root: &Path, target: &Path) -> Result<(), String> {
     let Some(report) = latest_report(target) else {
         return Ok(());
     };
+
     let text = std::fs::read_to_string(&report)
         .map_err(|error| format!("Failed to read {}: {error}", report.display()))?;
     let budget_text = std::fs::read_to_string(root.join(BUDGET_FILE))
@@ -76,11 +77,13 @@ pub fn check(root: &Path, target: &Path) -> Result<(), String> {
     units.sort_by(|left, right| right.duration.total_cmp(&left.duration));
 
     println!("build: slowest units");
+
     for unit in units.iter().take(SLOWEST_SHOWN) {
         println!("  {:>7.1}s  {} {}", unit.duration, unit.name, unit.target);
     }
 
     let over = over_budget(&units, &budget);
+
     if over.is_empty() {
         return Ok(());
     }
@@ -121,10 +124,12 @@ const CONCURRENCY_DATA = [];
     #[test]
     fn only_units_past_their_limit_fail() {
         let parsed = units(REPORT).expect("parses");
+
         let budget = Budget {
             seconds: 600.0,
             crates: [("serde".to_owned(), 2.0)].into(),
         };
+
         let over: Vec<&Unit> = over_budget(&parsed, &budget)
             .into_iter()
             .map(|(unit, _)| unit)
@@ -135,6 +140,7 @@ const CONCURRENCY_DATA = [];
             seconds: 600.0,
             crates: [("astral-core".to_owned(), 900.0)].into(),
         };
+
         assert!(over_budget(&parsed, &generous).is_empty());
     }
 }

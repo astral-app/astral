@@ -41,6 +41,9 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 [dependencies.astral-dex]
 path = "../dex"
 
+[dependencies.astral-start]
+path = "../start"
+
 [dependencies.astral-core]
 path = "../core"
 default-features = false
