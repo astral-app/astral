@@ -223,7 +223,3 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		remember_status(event.data)
 	end
 end, { astral.DispatchType.Ready, astral.DispatchType.SessionsReplace })
-
-for _, key in ipairs({ "status", "collapse" }) do
-	astral.settings.on_change(key, astral.ui.refresh)
-end

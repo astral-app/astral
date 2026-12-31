@@ -1077,6 +1077,7 @@ fn live_markdown_instruction_budget(work: &Path) {
 
 fn a_busy_lock_costs_each_thread_one_wait() {
     lua_host::always_wait_for_addons(false);
+
     let waited = {
         let _held = lua_host::lock();
 
@@ -3150,7 +3151,7 @@ fn refreshing_one_user_draws_only_their_rows(work: &Path) {
         &root,
         "rings",
         &manifest("astral.rings", &["ui.patch"]),
-        "astral.state.drawn, astral.state.width = {}, 0\nastral.ui.patch({ source = 'https://cdn.discordapp.com/avatars/' }, fn(node) table.insert(astral.state.drawn, tostring(node.key)) astral.state.width += 1 return { border_width = 1, border_color = 0xFF000000 + astral.state.width } end)\n",
+        "astral.settings.switch('big', 'Big', false)\nastral.state.drawn, astral.state.width = {}, 0\nastral.ui.patch({ source = 'https://cdn.discordapp.com/avatars/' }, fn(node) table.insert(astral.state.drawn, tostring(node.key)) astral.state.width += 1 return { border_width = 1, border_color = 0xFF000000 + astral.state.width } end)\n",
     );
     on("refreshDecorations", |_| {
         astral_core::app::refresh_decorations();
@@ -3190,6 +3191,18 @@ fn refreshing_one_user_draws_only_their_rows(work: &Path) {
     assert_eq!(
         drawn_by("{ user = '500000000000000099' }"),
         (String::new(), false)
+    );
+    eval("astral.rings", "astral.state.drawn = {}");
+    ui::set_switch("astral.rings", "big", true);
+    astral_core::app::pending_updates();
+    assert_eq!(
+        eval(
+            "astral.rings",
+            "return table.concat(astral.state.drawn, ' ')"
+        )
+        .len(),
+        everything.len(),
+        "a setting that changed draws everything without the addon asking"
     );
     eval("astral.rings", "astral.ui.refresh()");
     assert_eq!(

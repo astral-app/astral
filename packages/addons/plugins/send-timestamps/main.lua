@@ -163,10 +163,6 @@ astral.commands.register({
 	end,
 })
 
-settings.on_change("pickerButton", fn()
-	astral.ui.refresh()
-end)
-
 astral.ui.composer_button("pick", {
 	label = t("PICKER_BUTTON"),
 	icon = "res://ic_mana_clock",

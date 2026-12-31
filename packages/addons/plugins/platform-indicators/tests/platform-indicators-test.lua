@@ -47,7 +47,6 @@ astral = {
 				end,
 			}
 		end,
-		on_change = fn() end,
 	},
 	time = {
 		after = fn(_, func)
