@@ -4,6 +4,7 @@ use std::io::Read;
 use astral_start::objc_calls::{
     Aliases, INDEX, Index, SOURCES, calls, learn_aliases, learn_methods,
 };
+
 use astral_tools_build::repo;
 
 const BINDINGS_VERSION: &str = "0.3.2";

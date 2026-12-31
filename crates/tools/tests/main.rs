@@ -50,7 +50,6 @@ mod ipa_slim;
 mod issues;
 mod jni_bindings;
 mod json_files;
-mod lint;
 mod lint_constants;
 mod lottie;
 mod lsp;
