@@ -73,7 +73,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ github.token }}
-          KEY: whizzler-depot-tests-${{ steps.deps.outputs.crates }}
+          KEY: whizzler-target-tests-${{ steps.deps.outputs.crates }}
         run: |
           stored=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$KEY&ref=refs/heads/main" --jq "[.actions_caches[] | select(.key == \"$KEY\")] | length")
           if [ "$stored" -eq 0 ]; then
@@ -205,8 +205,9 @@ jobs:
         id: tools
         with:
           path: |
+            ~/.cache/astral/tools
             ~/.local/tools
-          key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0
+          key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0-${{ hashFiles('crates/tools-checks/src/oxc_programs.rs') }}
 
       - name: Install tools
         env:
@@ -258,6 +259,9 @@ jobs:
       outcome: ${{ steps.lint.outcome }}
     env:
       RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
@@ -270,10 +274,6 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - uses: ./.github/actions/whizzler
-        with:
-          depot: rust-lint
-
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -285,7 +285,6 @@ jobs:
           restore-keys: |
             mbx-tests-${{ steps.deps.outputs.digest }}-
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
-          github-cache-mode: objects
           incremental: "false"
 
       - parallel:
@@ -317,8 +316,6 @@ jobs:
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-
-      - uses: ./.github/actions/keep-whizzler-depot
 
   rust-lint-verdict:
     name: Lint (rust)
@@ -564,7 +561,7 @@ jobs:
 
       - uses: ./.github/actions/whizzler
         with:
-          depot: android
+          keeps: android
           targets: aarch64-linux-android
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
@@ -596,7 +593,7 @@ jobs:
           path: apps/android/build/astral/astral-module.apk
           compression-level: 0
 
-      - uses: ./.github/actions/keep-whizzler-depot
+      - uses: ./.github/actions/keep-target
 
   ios-swift:
     name: Swift part of the iOS tweak
@@ -643,7 +640,7 @@ jobs:
 
       - uses: ./.github/actions/whizzler
         with:
-          depot: ios
+          keeps: ios
           targets: aarch64-apple-ios
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
@@ -683,7 +680,7 @@ jobs:
           path: apps/ios/packages/*.deb
           compression-level: 0
 
-      - uses: ./.github/actions/keep-whizzler-depot
+      - uses: ./.github/actions/keep-target
 
   standalone:
     name: Test the servers and the crates outside the workspace
@@ -865,7 +862,7 @@ jobs:
 
       - uses: ./.github/actions/whizzler
         with:
-          depot: tests
+          keeps: tests
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true

@@ -11,7 +11,6 @@ local BAR_RADIUS = 16
 local HIDDEN_OPACITY = 0.011
 -- Discord's own bar shows through the picture, so the name and buttons stay readable in every theme.
 local PICTURE_OPACITY = 0.35
-local SHEET_SETTLE_MS = 500
 local MOST_CHANNELS = 200
 local MOST_SERVERS = 255
 local TEXT_CHANNEL = 0
@@ -106,7 +105,9 @@ local SHORTCUTS = {
 		label = || -> t("SETTINGS"),
 		press = fn()
 			astral.ui.press("you_bar_profile_button")
-			astral.time.after(SHEET_SETTLE_MS, || -> astral.ui.press("you_tab_settings_button"))
+			astral.async(fn()
+				astral.ui.wait_for(|| -> astral.ui.press("you_tab_settings_button"))
+			end)
 		end,
 	},
 }

@@ -26,6 +26,7 @@ members = [
 	"crates/pluto",
 	"crates/pluto-vm",
 	"crates/search-rank",
+	"crates/shader-painter",
 	"crates/sounds",
 	"crates/sync-format",
 	"crates/text",
@@ -60,6 +61,9 @@ opt-level = 2
 debug = false
 
 [profile.dev.package.astral-pluto-vm]
+opt-level = 2
+
+[profile.dev.package.astral-shader-painter]
 opt-level = 2
 
 [profile.dev.package.astral-pluto]
@@ -140,7 +144,3 @@ incremental = true
 
 [patch.crates-io.str0m-rust-crypto]
 path = "vendor/str0m-rust-crypto"
-
-[patch.crates-io.oxc_allocator]
-git = "https://github.com/oxc-project/oxc"
-tag = "oxlint_v1.99.0"

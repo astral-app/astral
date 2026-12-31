@@ -36,6 +36,18 @@ An addon leaves the cloud only when you uninstall it. If the cloud suddenly lack
 
 **Signed-in Devices** lists every device and browser on your astral account with its last use. Sign out one you sold or lost, or all but the one you are holding; what is saved on that device stays there, but it can no longer read or change your synced copy. A device that signed in before astral stored names shows as "Unknown device".
 
+### Lock Your Synced Data
+
+**Lock Synced Data** at the end of the sync page encrypts your synced copy with a key that only your devices have. The astral servers then store something they can't read. They still know when you sync and how large the copy is. It is off until you turn it on.
+
+<Warning>
+	If you lose the recovery code and every device that has the key, nobody can open your synced copy again. astral can't reset the key or bring the data back. What is installed on your devices stays, and you can delete the cloud data and start over.
+</Warning>
+
+astral shows the recovery code before it locks anything. Save it, for example in a password manager. Every other device needs it once: scan the picture under **Recovery Code** on a device that already syncs, or enter the code by hand. Until then that device stops syncing. An older astral can't sync with a locked copy, so update it first.
+
+The copy the servers had before you turned the lock on is replaced right away, but it can stay in the database's own backups for up to 30 days. Your account name, devices, hours and reviews are not part of the lock.
+
 ### What Syncs
 
 Install links, which addons are on, the selected theme and packs, the themes you made or imported, and settings. Some plugins also sync what you made in them, such as GIF collections, text rules and custom commands. The sync page lists those plugins, each with a switch, and everything else plugins save stays on the device. Addon files never sync, and neither do device-only settings such as safe mode, Developer mode or the catalog cache.

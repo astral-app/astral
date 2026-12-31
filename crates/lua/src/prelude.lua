@@ -37,8 +37,8 @@ local native = {
 	picked_url = astral.media?.picked_url,
 	platform_supports = astral.platform_supports,
 	mark_task = astral.mark_task,
-	enter_task = astral.enter_task,
-	leave_task = astral.leave_task,
+	enter_task = astral.enter_task or fn() end,
+	leave_task = astral.leave_task or fn() end,
 	lazy_field = astral.lazy_field,
 	lazy_all = astral.lazy_all,
 	register_lazy = astral.register_lazy,
@@ -56,6 +56,8 @@ local native = {
 	needs_discord_api = astral.needs_discord_api,
 	preview_send = astral.preview_send,
 	hooks_every_send = astral.hooks_every_send,
+	fail_held = astral.fail_held,
+	drawn_node = astral.drawn_node,
 	refusal_text = astral.refusal_text,
 	read_synced_settings = astral.read_synced_settings,
 	change_synced_settings = astral.change_synced_settings,
@@ -81,6 +83,8 @@ astral.remove_layer = nil
 astral.remove_registration = nil
 astral.preview_send = nil
 astral.hooks_every_send = nil
+astral.fail_held = nil
+astral.drawn_node = nil
 astral.refusal_text = nil
 astral.shown_string = nil
 astral.shown_ending = nil
@@ -368,11 +372,25 @@ local fn read_route(route)
 	return method, $"{API_PATH}{pattern}$", names
 end
 
+local may_wait
+
 if astral.net?.intercept then
-	local intercept = astral.net.intercept
+	local native_intercept = astral.net.intercept
+
+	local fn intercept(options)
+		local waiting = {}
+		for key, value in options do
+			waiting[key] = value
+		end
+		waiting.request = may_wait(options.request)
+		waiting.expired = may_wait(options.expired, true)
+		return native_intercept(waiting)
+	end
 
 	fn astral.net.intercept(options)
-		if type(options) != "table" or options.route == nil then
+		if type(options) != "table" then
+			return Registration({ native_intercept(options) })
+		elseif options.route == nil then
 			return Registration({ intercept(options) })
 		elseif options.path != nil or options.method != nil then
 			error("astral.net.intercept: give a route, or a path and method, not both", 2)
@@ -825,9 +843,7 @@ fn resume_task(task, ...)
 	end
 end
 
-local fn start_task(owner, func, ...)
-	local task = coroutine.create(func)
-	native.mark_task(task)
+local fn begin_task(task, owner, ...)
 	tasks[task] = true
 	if owner then
 		owner.started += 1
@@ -841,6 +857,65 @@ local fn start_task(owner, func, ...)
 		error(failure, 0)
 	end
 	return task
+end
+
+local fn start_task(owner, func, ...)
+	local task = coroutine.create(func)
+	native.mark_task(task)
+	return begin_task(task, owner, ...)
+end
+
+local waiting_hooks = setmetatable({}, { __mode = "v" })
+
+local fn end_waiting(hook)
+	if waiting_hooks[hook.id] != hook then
+		return
+	end
+	waiting_hooks[hook.id] = nil
+	if not hook.returned then
+		native.fail_held(hook.id)
+	elseif hook.answer != astral.net.HOLD then
+		astral.net.release(hook.id, type(hook.answer) == "table" and hook.answer or nil)
+	end
+end
+
+fn may_wait(ask, is_expiry)
+	if type(ask) != "function" then
+		return ask
+	end
+	return fn(request, ...)
+		local hook = { id = request.id, returned = false }
+		local earlier = waiting_hooks[hook.id]
+		if earlier then
+			waiting_hooks[hook.id] = nil
+		end
+		local task = coroutine.create(fn(...)
+			defer
+				end_waiting(hook)
+			end
+			hook.answer = ask(request, ...)
+			hook.returned = true
+		end)
+		begin_task(task, nil, ...)
+		if not hook.returned then
+			waiting_hooks[hook.id] = hook
+			return astral.net.HOLD
+		elseif is_expiry and hook.answer == astral.net.HOLD then
+			waiting_hooks[hook.id] = earlier
+		end
+		return hook.answer
+	end
+end
+
+local NEVER_WAITS = { cancelled = true, tasks = {}, started = 0 }
+
+local fn answer_now(ask, ...)
+	local answer
+	local task = coroutine.create(fn(...)
+		answer = ask(...)
+	end)
+	begin_task(task, NEVER_WAITS, ...)
+	return answer
 end
 
 fn astral.async(func, ...)
@@ -1052,6 +1127,9 @@ fn astral.await(start, ...)
 	if not finished then
 		waiting = true
 		awaiting[task] = true
+		if tasks[task] then
+			native.mark_task(task)
+		end
 		coroutine.yield()
 	end
 	return table.unpack(results, 1, results.n)
@@ -2255,6 +2333,7 @@ if astral.audio?.play then
 	end
 
 	astral.audio.play = with_handle(astral.audio.play)
+	astral.audio.notes = with_handle(astral.audio.notes)
 	astral.audio.speak = with_handle(astral.audio.speak)
 	astral.audio.stop = || -> stop()
 end
@@ -2984,6 +3063,78 @@ fn astral.ui.patch(selector, patcher)
 	end) })
 end
 
+local MOST_WAITS = 8
+local LOOK_AGAIN_MS = 50
+local WAIT_MS = 5000
+local LONGEST_WAIT_MS = 60000
+local waits = 0
+
+local fn find_drawn(selector)
+	local node = native.drawn_node(node_selector(selector))
+	return node and astral.ui.node(node)
+end
+
+local fn watch(group, wanted, look)
+	if type(wanted) == "function" then
+		group:every(LOOK_AGAIN_MS, look)
+		return
+	end
+	local is_asked = false
+	local id, kind = node_selector(wanted)
+	group:own(Registration({ native.patch(id, kind, fn()
+		if not is_asked then
+			is_asked = true
+			group:after(0, fn()
+				is_asked = false
+				look()
+			end)
+		end
+	end) }))
+end
+
+fn astral.ui.wait_for(wanted, options)
+	local _, main = coroutine.running()
+	if main then
+		error("astral.ui.wait_for: call it inside astral.async", 2)
+	elseif waits == MOST_WAITS then
+		error($"astral.ui.wait_for: at most {MOST_WAITS} waits at once", 2)
+	end
+	local within = options?.within or WAIT_MS
+	if type(within) != "number" or within < 0 or within > LONGEST_WAIT_MS then
+		error($"astral.ui.wait_for: within is 0 to {LONGEST_WAIT_MS} milliseconds", 2)
+	end
+	local find = type(wanted) == "function" and wanted or || -> find_drawn(wanted)
+	local group = astral.task.group()
+	waits += 1
+	defer
+		waits -= 1
+		group:cancel()
+	end
+	return astral.await(fn(done)
+		local is_done = false
+		local fn finish(found)
+			is_done = true
+			done(found)
+		end
+		local fn look()
+			local found = not is_done and find()
+			if found then
+				finish(found)
+			end
+		end
+		if type(wanted) != "function" then
+			watch(group, wanted, look)
+		end
+		look()
+		if is_done then
+			return
+		elseif type(wanted) == "function" then
+			watch(group, wanted, look)
+		end
+		group:after(within, || -> not is_done and finish(find() or nil))
+	end)
+end
+
 fn astral.ui.entrance(selector, options)
 	options = options or {}
 	local from = options.from or { opacity = 0, scale = 0.92 }
@@ -3006,6 +3157,9 @@ end
 local fn insert_spec(spec)
 	if type(spec) != "table" then
 		return spec
+	end
+	if spec.touch and not (spec.action and spec.label) then
+		error("a node with touch needs an action, and a label for people who use a screen reader", 0)
 	end
 	local converted = {}
 	for field, value in spec do
@@ -3415,6 +3569,9 @@ local fn send_hook(ask, route)
 		if answer == astral.net.HOLD then
 			return outgoing:hold()
 		end
+		if outgoing.answer then
+			return outgoing.answer
+		end
 		if answer == false then
 			return outgoing:unsent()
 		end
@@ -3433,7 +3590,7 @@ local fn preview_hook(ask)
 			release = ignore,
 			cancel = ignore,
 		}
-		local answer = ask({ content = content }, context)
+		local answer = answer_now(ask, { content = content }, context)
 		if answer == false then
 			return false
 		end

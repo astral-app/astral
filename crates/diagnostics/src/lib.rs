@@ -20,4 +20,4 @@ pub mod privacy;
 pub mod reports;
 pub mod stack;
 
-pub use astral_base::{build_expiry, locate, phoenix_gate};
+pub use astral_base::{build_expiry, locate, open_tables, phoenix_gate};

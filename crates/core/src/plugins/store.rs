@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::support::crypto::{hex, sha256};
-use crate::support::files::write_atomically;
+use crate::support::disk;
+use crate::support::files::{is_staging_name, write_atomically};
 use crate::support::toml_json;
 
 const STORE_FOLDER: &str = "store";
@@ -52,7 +53,7 @@ pub fn has(store: &Path, digest: &str) -> bool {
     let intact = std::fs::read(&path).is_ok_and(|contents| hex(&sha256(&contents)) == digest);
 
     if !intact {
-        let _ = std::fs::remove_file(&path);
+        let _ = disk::remove_file(&path);
     }
 
     intact
@@ -71,27 +72,27 @@ pub fn put(store: &Path, contents: &[u8]) -> Option<String> {
 
 pub fn link_into(store: &Path, digest: &str, destination: &Path) -> bool {
     let source = object_path(store, digest);
+
     let Some(parent) = destination.parent() else {
         return false;
     };
 
-    if std::fs::create_dir_all(parent).is_err() {
+    if disk::create_dir_all(parent).is_err() {
         return false;
     }
 
     let mut linking = destination.as_os_str().to_owned();
     linking.push(LINKING_SUFFIX);
     let linking = PathBuf::from(linking);
-    let _ = std::fs::remove_file(&linking);
-    let made =
-        std::fs::hard_link(&source, &linking).is_ok() || std::fs::copy(&source, &linking).is_ok();
+    let _ = disk::remove_file(&linking);
+    let made = disk::hard_link(&source, &linking).is_ok() || disk::copy(&source, &linking).is_ok();
 
-    if made && std::fs::rename(&linking, destination).is_ok() {
-        let _ = std::fs::remove_file(&linking);
+    if made && disk::rename(&linking, destination).is_ok() {
+        let _ = disk::remove_file(&linking);
         return true;
     }
 
-    let _ = std::fs::remove_file(&linking);
+    let _ = disk::remove_file(&linking);
     false
 }
 
@@ -110,11 +111,13 @@ fn files_of(folder: &Path, prefix: &str, into: &mut Vec<(String, PathBuf)>) {
 
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
+
         let relative = if prefix.is_empty() {
             name
         } else {
             format!("{prefix}/{name}")
         };
+
         let path = entry.path();
 
         if path.is_dir() {
@@ -192,14 +195,14 @@ pub fn materialize(
 ) -> Result<(), String> {
     let files = manifest(store, identifier, version)
         .ok_or_else(|| format!("{identifier} {version} isn't in the store"))?;
-    let _ = std::fs::remove_dir_all(destination);
+    let _ = disk::remove_dir_all(destination);
 
     for (relative, digest) in &files {
         if !safe_relative(relative)
             || !has(store, digest)
             || !link_into(store, digest, &destination.join(relative))
         {
-            let _ = std::fs::remove_dir_all(destination);
+            let _ = disk::remove_dir_all(destination);
             return Err(format!("{identifier} {version} is missing {relative}"));
         }
     }
@@ -217,6 +220,7 @@ pub fn versions(store: &Path, identifier: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(versions_folder(store, identifier)) else {
         return Vec::new();
     };
+
     let mut found: Vec<(std::time::SystemTime, String)> = entries
         .flatten()
         .filter_map(|entry| {
@@ -241,13 +245,13 @@ pub fn prune(store: &Path, identifier: &str, keep: &[&str]) {
 
     for version in versions(store, identifier).iter().skip(KEPT_VERSIONS) {
         if !kept.contains(version.as_str()) {
-            let _ = std::fs::remove_file(manifest_path(store, identifier, version));
+            let _ = disk::remove_file(&manifest_path(store, identifier, version));
         }
     }
 }
 
 pub fn forget(store: &Path, identifier: &str) {
-    let _ = std::fs::remove_dir_all(versions_folder(store, identifier));
+    let _ = disk::remove_dir_all(&versions_folder(store, identifier));
 }
 
 fn referenced(store: &Path) -> BTreeSet<String> {
@@ -272,7 +276,19 @@ fn fresh(path: &Path) -> bool {
     modified(path).elapsed().is_ok_and(|age| age < FRESH_OBJECT)
 }
 
+fn drop_half_written_manifests(store: &Path) {
+    let mut manifests = Vec::new();
+    files_of(&store.join(VERSIONS), "", &mut manifests);
+
+    for (relative, path) in manifests {
+        if is_staging_name(&relative) && !fresh(&path) {
+            let _ = disk::remove_file(&path);
+        }
+    }
+}
+
 pub fn sweep(store: &Path) -> usize {
+    drop_half_written_manifests(store);
     let keep = referenced(store);
     let mut objects = Vec::new();
     files_of(&store.join(OBJECTS), "", &mut objects);
@@ -286,6 +302,6 @@ pub fn sweep(store: &Path) -> usize {
                 .unwrap_or("");
             !keep.contains(digest) && !fresh(path)
         })
-        .filter(|(_, path)| std::fs::remove_file(path).is_ok())
+        .filter(|(_, path)| disk::remove_file(path).is_ok())
         .count()
 }
