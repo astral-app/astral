@@ -819,6 +819,10 @@ jobs:
       - uses: ./.github/actions/deps
         id: deps
 
+      - uses: ./.github/actions/whizzler
+        with:
+          targets: aarch64-apple-ios
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
