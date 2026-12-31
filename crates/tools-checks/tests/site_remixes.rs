@@ -10,6 +10,10 @@ fn a_remixed_plugin_brings_its_whole_manifest() {
         .filter(|remix| remix["kind"] == "plugin")
         .collect();
 
+    assert_eq!(
+        remixes["astral.platform-indicators"]["files"][0],
+        "assets/desktop.png"
+    );
     assert!(!plugins.is_empty());
     assert!(
         plugins

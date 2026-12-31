@@ -1,5 +1,6 @@
 import { cell } from './cell';
 import type { Positions } from './flow/scene';
+import type { AddonFile } from './workspace/addon-files';
 import type { PluginFiles } from './workspace/plugin-files';
 
 const MOST_STEPS = 200;
@@ -9,6 +10,8 @@ const LONGEST_BURST_MS = 6000;
 export type EditState = {
 	source: string;
 	files: PluginFiles;
+	/** Its pictures and sounds. */
+	media: AddonFile[];
 	positions: Positions;
 	path: string;
 	/** Where the state is among the edits shared with another studio. */
@@ -43,6 +46,7 @@ export function samePlugin(first: EditState, second: EditState): boolean {
 	return (
 		first.source === second.source &&
 		first.files === second.files &&
+		first.media === second.media &&
 		first.positions === second.positions
 	);
 }

@@ -309,7 +309,20 @@ fn push_body(body: &[u8]) -> Result<Value, String> {
             .ok_or_else(|| format!("the push has no {key}"))
     };
 
-    Ok(json!({"manifest": text("manifest")?, "main": text("main")?, "modules": {}, "assets": {}}))
+    let files = |key: &str| {
+        parsed
+            .get(key)
+            .filter(|files| files.is_object())
+            .cloned()
+            .unwrap_or_else(|| json!({}))
+    };
+
+    Ok(json!({
+        "manifest": text("manifest")?,
+        "main": text("main")?,
+        "modules": files("modules"),
+        "assets": files("assets"),
+    }))
 }
 
 fn eval_body(body: &[u8]) -> Result<Value, String> {

@@ -85,6 +85,7 @@ fn folder_of(kind: &str, entry: &Value) -> PathBuf {
 
 const REMIX_FOLDERS: [&str; 3] = ["lib", "i18n", "tests"];
 const REMIX_SETTINGS: &str = "settings.toml";
+const REMIX_MEDIA: [&str; 7] = ["png", "webp", "mp3", "m4a", "aac", "wav", "caf"];
 const REMIX_LARGEST_PACK: u64 = 20 * 1024 * 1024;
 const SIGNATURE: &str = "signature";
 const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/";
@@ -109,6 +110,25 @@ fn text_files(path: &Path, prefix: &str, found: &mut Map<String, Value>) {
     }
 }
 
+fn is_media(name: &str) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(_, extension)| REMIX_MEDIA.contains(&extension))
+}
+
+fn remix_media(path: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    files_under(path, "", &mut files);
+    files.retain(|name| is_media(name));
+    files.sort();
+    files
+}
+
+fn holds_only_media(path: &Path) -> bool {
+    let mut files = Vec::new();
+    files_under(path, "", &mut files);
+    files.iter().all(|name| is_media(name))
+}
+
 fn is_whole(path: &Path) -> bool {
     std::fs::read_dir(path)
         .into_iter()
@@ -118,10 +138,11 @@ fn is_whole(path: &Path) -> bool {
             let name = entry.file_name().to_string_lossy().into_owned();
 
             if entry.path().is_dir() {
-                return REMIX_FOLDERS.contains(&name.as_str());
+                return REMIX_FOLDERS.contains(&name.as_str()) || holds_only_media(&entry.path());
             }
 
             name.ends_with(".luac")
+                || is_media(&name)
                 || matches!(
                     name.as_str(),
                     "main.lua" | "manifest.toml" | "signature" | REMIX_SETTINGS
@@ -231,6 +252,13 @@ fn remix(kind: &str, entry: &Value, path: &Path) -> Option<Value> {
         remix["source"] = json!(source);
         remix["modules"] = Value::Object(remix_modules(path));
         remix["manifest"] = manifest;
+
+        let media = remix_media(path);
+
+        if !media.is_empty() {
+            remix["files"] = json!(media);
+            remix["base"] = entry["base"].clone();
+        }
     } else if let Some(source) = remix_theme(kind, path) {
         remix["authors"] = authors(entry, &read_toml(path));
         remix["source"] = json!(source);
@@ -1015,7 +1043,14 @@ mod tests {
             })
         );
 
+        assert!(remix_media(&folder).is_empty());
+
         write("sprout.png", "");
+        write("assets/ding.mp3", "");
+        assert_eq!(remix_source("plugin", &folder).as_deref(), Some("return 1"));
+        assert_eq!(remix_media(&folder), ["assets/ding.mp3", "sprout.png"]);
+
+        write("assets/notes.txt", "");
         assert_eq!(remix_source("plugin", &folder), None);
 
         std::fs::remove_dir_all(folder).unwrap();

@@ -39,7 +39,7 @@ import {
 	type BuiltAddon,
 	type PartContents,
 } from './addon-files';
-import { hostedAddon, hostedLink, isHostedLink, readHosted } from './hosted-share';
+import { hostedAddon, hostedDisk, hostedLink, isHostedLink, readHosted } from './hosted-share';
 import { projectArchive, readImport, type ImportedAddon, type PackedAddon } from './archive';
 import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
@@ -53,6 +53,7 @@ import {
 	type PluginDetails,
 	type PluginNeeds,
 } from './plugin-details';
+import { mediaKey, mediaProblem, mediaType, pluginMedia } from './plugin-media';
 import { MAIN_FILE, pathProblem, pluginCode, pluginFiles } from './plugin-files';
 import {
 	addonsById,
@@ -207,7 +208,7 @@ export class Workspace {
 
 		return isVisual(kind)
 			? `${kind}:${this.studio.signature(kind)}`
-			: `${kind}:${this.session.source}${JSON.stringify([this.session.files, this.session.flowPositions, this.session.details])}`;
+			: `${kind}:${this.session.source}${JSON.stringify([this.session.files, this.session.flowPositions, this.session.details, mediaKey(this.session.media)])}`;
 	}
 
 	/** @returns True when the editor has edits not saved yet. */
@@ -348,7 +349,13 @@ export class Workspace {
 		if (isVisual(kind)) {
 			this.studio.takeNewer(kind, { ...addon, files });
 		} else {
-			this.session.takeNewer(addon.source, addon.modules, addon.positions, addon.details);
+			this.session.takeNewer(
+				addon.source,
+				addon.modules,
+				addon.positions,
+				addon.details,
+				files,
+			);
 		}
 
 		this.markSaved();
@@ -462,7 +469,11 @@ export class Workspace {
 			const shared = await readHosted();
 
 			if (shared) {
-				await this.showDraft({ ...shared, name: shared.title || 'Shared addon' });
+				await this.showDraft(
+					{ ...shared, name: shared.title || 'Shared addon' },
+					shared.kind === 'plugin' ? hostedDisk() : undefined,
+					true,
+				);
 
 				return true;
 			}
@@ -556,6 +567,7 @@ export class Workspace {
 				disk,
 				content.modules,
 				content.details,
+				content.files,
 			);
 		}
 
@@ -627,7 +639,11 @@ export class Workspace {
 	private fileSignature(): string {
 		const kind = this.studio.mode;
 
-		return kind === 'plugin' || kind === 'theme'
+		if (kind === 'plugin') {
+			return mediaKey(this.session.media);
+		}
+
+		return kind === 'theme'
 			? ''
 			: (this.studio.signature(kind).match(/blob:[^"]+/g) ?? []).join();
 	}
@@ -647,7 +663,7 @@ export class Workspace {
 					kind,
 					name: this.title,
 					source: this.session.source,
-					files: [],
+					files: this.session.media,
 					modules: this.session.files,
 					details: this.session.details,
 					positions: this.session.flowPositions,
@@ -1024,22 +1040,25 @@ export class Workspace {
 	 * @param code The code that studio shows.
 	 */
 	async joinCoEdit(code: string) {
-		await this.session.joinCoEdit(code, async ({ [MAIN_FILE]: source, ...modules }, name) => {
-			const addon = this.store(this.projects.home().id, {
-				kind: 'plugin',
-				name: name ?? 'Shared addon',
-				source,
-				files: [],
-				modules,
-			});
-			const place = addon && this.projects.placeOf(addon.id);
+		await this.session.joinCoEdit(
+			code,
+			async ({ [MAIN_FILE]: source, ...modules }, name, files) => {
+				const addon = this.store(this.projects.home().id, {
+					kind: 'plugin',
+					name: name ?? 'Shared addon',
+					source,
+					files,
+					modules,
+				});
+				const place = addon && this.projects.placeOf(addon.id);
 
-			if (place) {
-				await this.openAddon(place);
-			}
+				if (place) {
+					await this.openAddon(place);
+				}
 
-			return addon?.id;
-		});
+				return addon?.id;
+			},
+		);
 	}
 
 	private async add(project: string, content: ImportedAddon & Pick<NewAddon, 'lesson'>) {
@@ -1267,12 +1286,18 @@ export class Workspace {
 		}
 	}
 
-	private async askPath(title: string, confirm: string, value: string) {
+	private async askPath(
+		title: string,
+		confirm: string,
+		value: string,
+		problemOf: (path: string) => string | undefined = pathProblem,
+	) {
 		const answer = (await this.dialogs.askName({ title, confirm, value }))?.trim();
-		const problem =
-			answer && answer in this.session.files
-				? `${answer} already exists.`
-				: answer && pathProblem(answer);
+		const taken =
+			answer &&
+			(answer in this.session.files ||
+				this.session.media.some(({ name }) => name === answer));
+		const problem = taken ? `${answer} already exists.` : answer && problemOf(answer);
 
 		if (problem) {
 			await this.dialogs.notify("Couldn't use that name", problem);
@@ -1294,6 +1319,24 @@ export class Workspace {
 	}
 
 	/**
+	 * Adds pictures and sounds to the open plugin and shows the last one, or says why it can't have them.
+	 * @param files The files, named by their path in the plugin's folder.
+	 */
+	async addMedia(files: AddonFile[]) {
+		const names = new Set(files.map(({ name }) => name));
+		const kept = this.session.media.filter(({ name }) => !names.has(name));
+		const problem = mediaProblem([...kept, ...files]);
+		const last = files.at(-1);
+
+		if (problem) {
+			await this.dialogs.notify("Couldn't add the files", problem);
+		} else if (last) {
+			this.session.keepMedia(files);
+			this.session.openPath = last.name;
+		}
+	}
+
+	/**
 	 * Asks for a file's new path.
 	 * @param path Its path now.
 	 */
@@ -1302,7 +1345,17 @@ export class Workspace {
 			return;
 		}
 
-		const next = await this.askPath('Rename file', 'Rename', path);
+		const file = this.session.media.find(({ name }) => name === path);
+		const next = await this.askPath(
+			'Rename file',
+			'Rename',
+			path,
+			file &&
+				((name) =>
+					mediaType(name) === mediaType(path)
+						? mediaProblem([{ ...file, name }])
+						: `Keep .${path.split('.').at(-1)} at the end.`),
+		);
 
 		if (next) {
 			this.session.moveFile(path, next);

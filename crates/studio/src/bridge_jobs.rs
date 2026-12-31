@@ -62,11 +62,12 @@ pub fn job(path: &str, method: &str, body: &str) -> Result<Option<Job>, String> 
 
     Ok(match (method, route) {
         ("POST", "/push") => {
-            let mut plugin = picked(&body, &["manifest", "main", "modules"]);
-            plugin["assets"] = json!({});
+            let mut plugin = picked(&body, &["manifest", "main", "modules", "assets"]);
 
-            if plugin["modules"].is_null() {
-                plugin["modules"] = json!({});
+            for files in ["modules", "assets"] {
+                if plugin[files].is_null() {
+                    plugin[files] = json!({});
+                }
             }
 
             Some(sending("PUT", "/plugin", &plugin))
@@ -127,6 +128,12 @@ mod tests {
         assert_eq!(
             body(&found("/push", "POST", modules))["modules"]["a.lua"],
             "return 1"
+        );
+
+        let assets = r#"{"manifest":"m","main":"x","assets":{"a.png":"AQI="}}"#;
+        assert_eq!(
+            body(&found("/push", "POST", assets))["assets"],
+            json!({ "a.png": "AQI=" })
         );
         assert_eq!(
             body(&found(

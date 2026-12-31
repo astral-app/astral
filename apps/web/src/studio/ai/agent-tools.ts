@@ -36,6 +36,7 @@ export type AgentSession = Pick<
 	| 'entries'
 	| 'files'
 	| 'hotReloading'
+	| 'paths'
 	| 'problems'
 	| 'runSource'
 	| 'source'
@@ -171,7 +172,7 @@ export function agentTools(session: AgentSession, test: RunTests = runTests): Ag
 					throw new Error(`The plugin has no ${path}.`);
 				}
 
-				return `Files: ${pathsOf(session.files).join(', ')}\n${path}:\n${source}`;
+				return `Files: ${pathsOf(session.paths).join(', ')}\n${path}:\n${source}`;
 			},
 		},
 		{

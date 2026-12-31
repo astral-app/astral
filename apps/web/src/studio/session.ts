@@ -1,3 +1,5 @@
+import type { AddonFile } from './workspace/addon-files';
+import { mediaKey, pushedMedia } from './workspace/plugin-media';
 import { MAIN_FILE, pluginCode, shippedFiles, type PluginFiles } from './workspace/plugin-files';
 import type { JsonValue } from '~/json';
 import type { Positions } from './flow/scene';
@@ -54,7 +56,11 @@ const DEVICE_BRIDGE = 'http://127.0.0.1:9325';
 const HOT_RELOAD_PAUSE_MS = 400;
 
 /** Opens a plugin another studio shares and tells the name of its storage, or nothing when it could not. */
-export type OpenShared = (files: PluginFiles, name?: string) => Promise<string | undefined>;
+export type OpenShared = (
+	files: PluginFiles,
+	name: string | undefined,
+	media: AddonFile[],
+) => Promise<string | undefined>;
 
 type PushOutcome = { ok: boolean; text: string };
 const PHONE_LOG_POLL_MS = 1500;
@@ -137,6 +143,7 @@ export class Session {
 	#sdkText = cell('');
 	#flowPositions = cell<Positions>({});
 	#files = cell<PluginFiles>({});
+	#media = cell<AddonFile[]>([]);
 	#openPath = cell(MAIN_FILE);
 	/** Answers whoever is signed in, as an addon's author. */
 	signedIn: () => Author | undefined = () => undefined;
@@ -206,12 +213,45 @@ export class Session {
 	}
 	set files(value: PluginFiles) {
 		this.#files.set(value);
+		this.leaveLostFile();
+		this.changedHere();
+	}
 
-		if (this.openPath !== MAIN_FILE && !(this.openPath in value)) {
+	/** The plugin's pictures and sounds. */
+	get media(): AddonFile[] {
+		return this.#media.get();
+	}
+	private set media(value: AddonFile[]) {
+		this.#media.set(value);
+		this.leaveLostFile();
+		this.changedHere();
+	}
+
+	private has(path: string): boolean {
+		return (
+			path === MAIN_FILE ||
+			path in this.#files.get() ||
+			this.#media.get().some(({ name }) => name === path)
+		);
+	}
+
+	private leaveLostFile() {
+		if (!this.has(this.openPath)) {
 			this.#openPath.set(MAIN_FILE);
 		}
+	}
 
-		this.changedHere();
+	/** @returns The paths of every file but main.lua, as they are right now. */
+	get paths(): string[] {
+		return [...Object.keys(this.#files.get()), ...this.#media.get().map(({ name }) => name)];
+	}
+
+	private showOnPhone(known: string[]) {
+		if (known.some((path) => !this.has(path))) {
+			this.restartPhone();
+		} else {
+			this.syncPhone();
+		}
 	}
 
 	/** The path of the file in the editor. */
@@ -229,7 +269,7 @@ export class Session {
 	}
 
 	private changedHere() {
-		this.#shared?.write(this.folder);
+		this.#shared?.write(this.folder, this.#media.get());
 		this.scheduleHotReload();
 	}
 
@@ -238,24 +278,16 @@ export class Session {
 		return { ...this.#files.get(), [MAIN_FILE]: this.#source.get() };
 	}
 
-	private takeFolder({ [MAIN_FILE]: source = '', ...files }: PluginFiles) {
-		const known = Object.keys(this.#files.get());
+	private takeFolder({ [MAIN_FILE]: source = '', ...files }: PluginFiles, media: AddonFile[]) {
+		const known = this.paths;
 
 		this.#source.set(source);
 		this.#files.set(files);
-
-		if (this.openPath !== MAIN_FILE && !(this.openPath in files)) {
-			this.#openPath.set(MAIN_FILE);
-		}
-
+		this.#media.set(media);
+		this.leaveLostFile();
 		this.scheduleHotReload();
 		this.lintSoon();
-
-		if (known.some((path) => !(path in files))) {
-			this.restartPhone();
-		} else {
-			this.syncPhone();
-		}
+		this.showOnPhone(known);
 	}
 
 	/** True while another studio edits this addon's source live with this one. */
@@ -271,8 +303,10 @@ export class Session {
 	async hostCoEdit(name: string, shown: (code: string) => void) {
 		const departures = this.#departures;
 		const wire = await hostCoEdit(shown);
-		const { shared, depths } = await SharedFiles.of(name, () =>
-			this.edits.states.map(({ source, files }) => ({ ...files, [MAIN_FILE]: source })),
+		const { shared, depths } = await SharedFiles.of(
+			name,
+			() => this.edits.states.map(({ source, files }) => ({ ...files, [MAIN_FILE]: source })),
+			() => this.edits.states.map(({ media }) => media),
 		);
 
 		if (this.#departures !== departures) {
@@ -297,7 +331,7 @@ export class Session {
 	async joinCoEdit(code: string, open: OpenShared) {
 		const wire = await joinCoEdit(code);
 		const shared = await takeFiles(wire);
-		const plugin = await open(shared.read(), shared.name);
+		const plugin = await open(shared.read(), shared.name, shared.readMedia());
 
 		if (plugin === undefined || this.#plugin !== plugin) {
 			wire.leave();
@@ -316,7 +350,7 @@ export class Session {
 
 	private beginCoEdit(wire: Wire, shared: SharedFiles) {
 		const session = startCoEdit(wire, shared, {
-			apply: (files) => this.takeFolder(files),
+			apply: (files, media) => this.takeFolder(files, media),
 			lost: (lost) => {
 				this.deviceNotice = lost
 					? 'The connection to the other studio dropped. Reconnecting…'
@@ -794,13 +828,36 @@ export class Session {
 	 */
 	moveFile(path: string, next?: string) {
 		const { [path]: text = '', ...others } = this.files;
-
+		const file = this.media.find(({ name }) => name === path);
 		const label = next === undefined ? `Deleted ${path}` : `Renamed ${path}`;
 
 		this.edits.change({ label }, () => {
-			this.files = next === undefined ? others : { ...others, [next]: text };
+			if (file) {
+				this.media = this.media.flatMap((held) =>
+					held !== file ? held : next === undefined ? [] : { ...held, name: next },
+				);
+			} else {
+				this.files = next === undefined ? others : { ...others, [next]: text };
+			}
 		});
 		this.restartPhone();
+	}
+
+	/**
+	 * Adds pictures and sounds to the plugin, in the place of those with the same path.
+	 * @param added The files.
+	 */
+	keepMedia(added: AddonFile[]) {
+		const names = new Set(added.map(({ name }) => name));
+		const replaced = this.media.some(({ name }) => names.has(name));
+		const what = added.length === 1 ? added[0].name : `${added.length} files`;
+
+		this.edits.change({ label: `${replaced ? 'Replaced' : 'Added'} ${what}` }, () => {
+			this.media = [...this.media.filter(({ name }) => !names.has(name)), ...added].toSorted(
+				(first, second) => (first.name < second.name ? -1 : 1),
+			);
+		});
+		this.syncPhone();
 	}
 
 	private lintSoon() {
@@ -833,28 +890,30 @@ export class Session {
 	 * @param files Its other files.
 	 * @param positions Where the flow's steps go.
 	 * @param details Its manifest details.
+	 * @param media Its pictures and sounds.
 	 */
 	takeNewer(
 		source: string,
 		files: PluginFiles = {},
 		positions: Positions = {},
 		details: PluginDetails = {},
+		media: AddonFile[] = [],
 	) {
-		const known = Object.keys(this.files);
+		const known = this.paths;
 
 		this.edits.change({ label: 'Changed in another tab or browser' }, () => {
 			this.#source.set(source);
 			this.files = files;
+
+			if (mediaKey(media) !== mediaKey(this.media)) {
+				this.media = media;
+			}
+
 			this.flowPositions = positions;
 		});
 		this.#details.set(details);
 		this.relint();
-
-		if (known.some((path) => !(path in files))) {
-			this.restartPhone();
-		} else {
-			this.syncPhone();
-		}
+		this.showOnPhone(known);
 	}
 
 	/**
@@ -870,6 +929,7 @@ export class Session {
 		return {
 			source: this.#source.get(),
 			files: this.#files.get(),
+			media: this.#media.get(),
 			positions: this.#flowPositions.get(),
 			path: this.openPath,
 			depth: this.#shared?.depth,
@@ -884,33 +944,26 @@ export class Session {
 
 			this.#source.set(source);
 			this.#files.set(files);
+			this.#media.set(this.#shared.readMedia());
 		} else {
 			this.#source.set(state.source);
 			this.#files.set(state.files);
+			this.#media.set(state.media);
 		}
 
 		this.#flowPositions.set(state.positions);
 	}
 
-	private restore(state: EditState | undefined, known = Object.keys(this.#files.get())) {
+	private restore(state: EditState | undefined, known = this.paths) {
 		if (!state) {
 			return;
 		}
 
 		this.take(state);
-
-		const files = this.#files.get();
-		const lost = known.some((path) => !(path in files));
-
-		this.#openPath.set(state.path in files ? state.path : MAIN_FILE);
+		this.#openPath.set(this.has(state.path) ? state.path : MAIN_FILE);
 		this.changedHere();
 		this.relint();
-
-		if (lost) {
-			this.restartPhone();
-		} else {
-			this.syncPhone();
-		}
+		this.showOnPhone(known);
 	}
 
 	/** Takes back the last change to the plugin's code, files or flow. */
@@ -928,7 +981,7 @@ export class Session {
 	 * @param steps How many changes to go back, or forward when negative.
 	 */
 	travel(steps: number) {
-		const known = Object.keys(this.#files.get());
+		const known = this.paths;
 		let state: EditState | undefined;
 
 		for (let left = Math.abs(steps); left > 0; left -= 1) {
@@ -972,6 +1025,7 @@ export class Session {
 		plugin = 'draft',
 		files: PluginFiles = {},
 		details: PluginDetails = {},
+		media: AddonFile[] = [],
 	) {
 		if (plugin !== this.#plugin) {
 			this.leaveCoEdit();
@@ -981,6 +1035,7 @@ export class Session {
 		this.edits.clear();
 		this.#openPath.set(MAIN_FILE);
 		this.#files.set({ ...files });
+		this.#media.set(media);
 		this.source = source;
 		this.flowPositions = positions;
 		this.#authors.set(authors);
@@ -1109,6 +1164,7 @@ export class Session {
 					manifest: built.text,
 					main: this.source,
 					modules: shippedFiles(this.files),
+					assets: pushedMedia(this.media),
 				}),
 			);
 
@@ -1496,6 +1552,7 @@ export class Session {
 			manifest: built.text,
 			main: this.source,
 			modules,
+			media: this.media,
 			disk: this.#plugin,
 			files: [
 				{ name: `${built.id}/manifest.toml`, text: built.text },
@@ -1504,6 +1561,7 @@ export class Session {
 					name: `${built.id}/${path}`,
 					text,
 				})),
+				...this.media.map(({ name, bytes }) => ({ name: `${built.id}/${name}`, bytes })),
 			],
 		};
 	}

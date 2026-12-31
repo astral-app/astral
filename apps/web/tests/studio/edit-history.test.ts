@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { EditHistory, samePlugin, type EditState } from '~/studio/edit-history';
 
 function editor(source = 'a') {
-	let state: EditState = { source, files: {}, positions: {}, path: 'main.lua' };
+	let state: EditState = { source, files: {}, media: [], positions: {}, path: 'main.lua' };
 	let time = 0;
 	const history = new EditHistory(
 		() => state,

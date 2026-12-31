@@ -1,17 +1,23 @@
 import { PART_KINDS, type PartKind } from '~/studio/builders/bundle-parts';
 import type { JsonObject } from '~/json';
+import type { Positions } from '~/studio/flow/scene';
 
 import type { AddonContent, AddonFile, PartContents } from './addon-files';
 import { fetchSharedAddon, fetchSharedFiles } from './pack-cloud';
 import { packedFiles, type StoredFile } from './packed-files';
+import { detailsFrom, type PluginDetails } from './plugin-details';
+import { pluginFiles, type PluginFiles } from './plugin-files';
+import { pluginMedia } from './plugin-media';
 
+type PluginParts = { modules?: PluginFiles; details?: PluginDetails; positions?: Positions };
 type HostedPart = { title: string; source: string; stored: string[] };
-type Hosted = HostedPart & {
-	kind: AddonContent['kind'];
-	contents: Partial<Record<PartKind, HostedPart>>;
-};
+type Hosted = HostedPart &
+	PluginParts & {
+		kind: AddonContent['kind'];
+		contents: Partial<Record<PartKind, HostedPart>>;
+	};
 
-export type HostedAddon = {
+export type HostedAddon = PluginParts & {
 	title: string;
 	kind: AddonContent['kind'];
 	source: string;
@@ -20,7 +26,7 @@ export type HostedAddon = {
 };
 
 const PREFIX = '#s=';
-const KINDS = new Set<string>([...PART_KINDS, 'bundle']);
+const KINDS = new Set<string>([...PART_KINDS, 'bundle', 'plugin']);
 
 /**
  * Whether a URL hash names an addon the service shares.
@@ -29,6 +35,15 @@ const KINDS = new Set<string>([...PART_KINDS, 'bundle']);
  */
 export function isHostedLink(hash = location.hash): boolean {
 	return hash.startsWith(PREFIX);
+}
+
+/**
+ * Names the storage of a hosted plugin's phone after its share, so no other link can read it.
+ * @param hash The page's hash.
+ * @returns The key.
+ */
+export function hostedDisk(hash = location.hash): string {
+	return `shared:${hash.slice(PREFIX.length)}`;
 }
 
 /**
@@ -46,7 +61,7 @@ export function hostedLink(id: string): string {
  * @returns The addon without its files, and every stored file it needs.
  */
 export async function hostedAddon(
-	content: Pick<AddonContent, 'kind' | 'name' | 'source' | 'files' | 'contents'>,
+	content: Pick<AddonContent, 'kind' | 'name' | 'source' | 'files' | 'contents'> & PluginParts,
 ): Promise<{ document: JsonObject; packed: StoredFile[] }> {
 	const packed = await packedFiles(content.files);
 	const contents: Partial<Record<PartKind, HostedPart>> = {};
@@ -67,12 +82,19 @@ export async function hostedAddon(
 		}
 	}
 
-	const document: Hosted = {
+	const document: JsonObject = {
 		title: content.name,
 		kind: content.kind,
 		source: content.source,
 		stored: packed.map(({ hash }) => hash),
 		contents,
+		...(content.kind === 'plugin'
+			? {
+					modules: content.modules ?? {},
+					details: (content.details ?? {}) as JsonObject,
+					positions: (content.positions ?? {}) as JsonObject,
+				}
+			: {}),
 	};
 
 	return { document, packed: all };
@@ -121,5 +143,17 @@ export async function readHosted(hash = location.hash): Promise<HostedAddon | un
 		}
 	}
 
-	return files && { ...shared, files, contents };
+	if (!files) {
+		return undefined;
+	}
+
+	return shared.kind === 'plugin'
+		? {
+				...shared,
+				files: pluginMedia(files),
+				modules: pluginFiles(shared.modules),
+				details: detailsFrom(shared.details),
+				contents,
+			}
+		: { ...shared, files, contents };
 }
