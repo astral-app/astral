@@ -271,8 +271,6 @@ fn step_of(tree: &Value, input: &Input) -> Option<Step> {
             event: event.clone(),
         }),
         Input::Theme { .. }
-        | Input::Motion { .. }
-        | Input::Touch { .. }
         | Input::Network { .. }
         | Input::Busy { .. }
         | Input::Account { .. }
