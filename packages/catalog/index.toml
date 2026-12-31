@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.87.0"
 published = "0.87.0"
-sequence = 212
+sequence = 213
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -807,18 +807,26 @@ permissions = [
 [[plugins]]
 id = "astral.gif-provider-switcher"
 name = "GIF Provider Switcher"
-version = "0.0.13"
-min_api_version = "0.36.0"
+version = "0.0.14"
+min_api_version = "0.37.0"
 description = "Search GIFs from Tenor or Giphy instead of Klipy, with their suggestions, categories and /gif, and switch providers right from the GIF picker."
 icon = "ReactionIcon"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 base = "plugins/astral.gif-provider-switcher/"
 added = 1795583376
-updated = 1798297653
+updated = 1798691324
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.12"
+min_api_version = "0.20.0"
+commit = "24958fc38a66022844323b61b37f91f0d166e8e5"
+folder = "packages/addons/plugins/gif-provider-switcher"
+base = "plugins/astral.gif-provider-switcher@0.0.12/"
+permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 
 [[plugins.previous]]
 version = "0.0.9"
@@ -835,14 +843,6 @@ commit = "5206b37ed2c51bf93d7a9a6a2880128ac185e32c"
 folder = "packages/addons/plugins/gif-provider-switcher"
 base = "plugins/astral.gif-provider-switcher@0.0.6/"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
-
-[[plugins.previous]]
-version = "0.0.4"
-min_api_version = "0.0.0"
-commit = "8ad30772e2a3be12ef492c6364ecf8f4721f306f"
-folder = "packages/addons/plugins/gif-provider-switcher"
-base = "plugins/astral.gif-provider-switcher@0.0.4/"
-permissions = ["network", "net.discord"]
 
 [[plugins]]
 id = "astral.cross-mod-badges"
@@ -2057,8 +2057,8 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.15"
-min_api_version = "0.36.0"
+version = "0.0.16"
+min_api_version = "0.37.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
 permissions = [
@@ -2078,11 +2078,33 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798377438
+updated = 1798691375
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.14"
+min_api_version = "0.28.0"
+commit = "a8ebe32f7359194802d825da2b807c1ce4818cab"
+folder = "packages/addons/plugins/expression-tools"
+base = "plugins/astral.expression-tools@0.0.14/"
+permissions = [
+	"discord.api",
+	"ui.insert",
+	"ui.patch",
+	"ui.clipboard",
+	"ui.toasts",
+	"ui.dialogs",
+	"discord.messages",
+	"discord.guilds",
+	"discord.permissions",
+	"network",
+	"media.offer",
+	"ui.press",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.11"
@@ -2128,27 +2150,6 @@ permissions = [
 	"ui.navigate",
 ]
 
-[[plugins.previous]]
-version = "0.0.3"
-min_api_version = "0.0.0"
-commit = "6e67b552ff60edd73a31c8f2296712670ab41fc6"
-folder = "packages/addons/plugins/expression-tools"
-base = "plugins/astral.expression-tools@0.0.3/"
-permissions = [
-	"ui.insert",
-	"ui.patch",
-	"ui.clipboard",
-	"ui.toasts",
-	"ui.dialogs",
-	"discord.messages",
-	"discord.guilds",
-	"discord.permissions",
-	"network",
-	"media.offer",
-	"ui.press",
-	"ui.navigate",
-]
-
 [[plugins]]
 id = "astral.file-size-on-picker"
 name = "File Size On Picker"
@@ -2167,18 +2168,26 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.irc-colors"
 name = "IRC Colors"
-version = "0.0.7"
-min_api_version = "0.36.0"
+version = "0.0.8"
+min_api_version = "0.37.0"
 description = "Gives everyone in chat their own username color, picked from their user id like in IRC clients."
 icon = "PaintPaletteIcon"
 permissions = ["discord.guilds", "discord.members", "ui.patch"]
 base = "plugins/astral.irc-colors/"
 added = 1795547853
-updated = 1798200774
+updated = 1798691267
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.0.0"
+commit = "98e885931d18e94c31d90f0c1e845c1f7c479d07"
+folder = "packages/addons/plugins/irc-colors"
+base = "plugins/astral.irc-colors@0.0.6/"
+permissions = ["discord.guilds", "discord.members", "ui.patch"]
 
 [[plugins]]
 id = "astral.picker-video-previews"
@@ -2703,14 +2712,14 @@ permissions = ["events.gateway", "ui.patch"]
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.1.1"
-min_api_version = "0.36.0"
+version = "0.1.2"
+min_api_version = "0.37.0"
 description = "Adds Favorites, Direct Messages and Settings buttons to the You bar, hides the bell and changes the bar's background."
 icon = "StarIcon"
 permissions = ["discord.guilds", "ui.insert", "ui.navigate", "ui.patch", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 added = 1797784583
-updated = 1798653475
+updated = 1798691375
 
 [[plugins.authors]]
 name = "adrian"
@@ -2719,6 +2728,14 @@ id = "224617799434108928"
 [[plugins.authors]]
 name = "Mime | N0_.q3"
 id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.1.0"
+min_api_version = "0.26.0"
+commit = "a404f1cc53c62bd668c0031f44b69469000da4fc"
+folder = "packages/addons/plugins/better-you-bar"
+base = "plugins/astral.better-you-bar@0.1.0/"
+permissions = ["discord.guilds", "ui.insert", "ui.navigate", "ui.patch", "ui.press"]
 
 [[plugins.previous]]
 version = "0.0.6"
@@ -2735,14 +2752,6 @@ commit = "e6f4271ac1bea6d049d6e07876ce08a8009fd6e3"
 folder = "packages/addons/plugins/better-you-bar"
 base = "plugins/astral.better-you-bar@0.0.4/"
 permissions = ["ui.insert", "ui.press"]
-
-[[plugins.previous]]
-version = "0.0.3"
-min_api_version = "0.8.0"
-commit = "33834f3a12863efd0697d8a84773d2225f2287f7"
-folder = "packages/addons/plugins/better-you-bar"
-base = "plugins/astral.better-you-bar@0.0.3/"
-permissions = ["ui.insert", "ui.press", "ui.navigate"]
 
 [[plugins]]
 id = "astral.message-colors"
@@ -2960,8 +2969,8 @@ permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toast
 [[plugins]]
 id = "astral.undo-send"
 name = "Undo Send"
-version = "0.1.4"
-min_api_version = "0.36.0"
+version = "0.1.5"
+min_api_version = "0.37.0"
 description = "Holds each message you send for a few seconds, with an Undo button that puts it back in the chat input before it goes out."
 icon = "ArrowAngleLeftUpIcon"
 permissions = [
@@ -2975,11 +2984,27 @@ permissions = [
 ]
 base = "plugins/astral.undo-send/"
 added = 1796568379
-updated = 1798202590
+updated = 1798691375
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.3"
+min_api_version = "0.25.0"
+commit = "9d31fb3b863ce8c62cdd08e30f17bce040acd05c"
+folder = "packages/addons/plugins/undo-send"
+base = "plugins/astral.undo-send@0.1.3/"
+permissions = [
+	"net.discord",
+	"ui.toasts",
+	"ui.composer",
+	"messages.local",
+	"discord.users",
+	"ui.navigate",
+	"ui.clipboard",
+]
 
 [[plugins.previous]]
 version = "0.1.1"
@@ -3654,8 +3679,8 @@ id = "218675193592283137"
 [[plugins]]
 id = "astral.fake-nitro"
 name = "Fake Nitro"
-version = "0.0.3"
-min_api_version = "0.36.0"
+version = "0.0.4"
+min_api_version = "0.37.0"
 description = "Sends emojis and stickers you can't use as links, shows other people's as real ones, and unlocks Nitro themes and app icons on this device."
 icon = "NitroWheelIcon"
 permissions = [
@@ -3674,11 +3699,32 @@ permissions = [
 ]
 base = "plugins/astral.fake-nitro/"
 added = 1798589883
-updated = 1798671645
+updated = 1798691324
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
 id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.0.2"
+min_api_version = "0.35.0"
+commit = "bfd8134d01a377e527c78dca3ebfb6d320d23b2e"
+folder = "packages/addons/plugins/fake-nitro"
+base = "plugins/astral.fake-nitro@0.0.2/"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.messages",
+	"discord.permissions",
+	"discord.settings",
+	"events.gateway",
+	"messages.local",
+	"net.discord",
+	"ui.composer",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.1"
@@ -3704,8 +3750,8 @@ permissions = [
 [[plugins]]
 id = "astral.chatbox-avatar"
 name = "Chatbox Avatar"
-version = "0.0.2"
-min_api_version = "0.36.0"
+version = "0.0.3"
+min_api_version = "0.37.0"
 description = "Shows your avatar in the chat input. Tap it to open your profile, or hold it to change your status."
 icon = "UserCircleIcon"
 permissions = [
@@ -3720,11 +3766,28 @@ permissions = [
 ]
 base = "plugins/astral.chatbox-avatar/"
 added = 1798623408
-updated = 1798623408
+updated = 1798691375
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
 id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.0.1"
+min_api_version = "0.25.0"
+commit = "97944051cf57c06d33664d1bf97664455fcee08c"
+folder = "packages/addons/plugins/chatbox-avatar"
+base = "plugins/astral.chatbox-avatar@0.0.1/"
+permissions = [
+	"discord.guilds",
+	"discord.members",
+	"discord.users",
+	"events.gateway",
+	"ui.composer",
+	"ui.insert",
+	"ui.navigate",
+	"ui.press",
+]
 
 [[plugins]]
 id = "astral.quick-delete"
