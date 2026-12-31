@@ -11,7 +11,7 @@ use crate::routes::{self, Pressed};
 use crate::session::identified;
 use crate::simulator::{Network, Simulator, label_of, locate, name_of};
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TouchPhase {
     Down,
@@ -19,7 +19,7 @@ pub enum TouchPhase {
     Up,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TouchedFinger {
     pub id: u32,
     pub phase: TouchPhase,
@@ -27,7 +27,7 @@ pub struct TouchedFinger {
     pub y: f64,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TouchedArea {
     pub identifier: String,
     pub width: f64,
