@@ -92,7 +92,7 @@ whizzler astral test
 whizzler astral build-deb
 ```
 
-Use `whizzler` wherever you would type `cargo` (`whizzler build`, `whizzler clippy`, `whizzler nextest run`). It replaces LLVM with its own code generator and keeps compiled crates in `~/.whizzler`. The install script builds it from the revision of astral's fork in `.github/actions/whizzler` for the nightly in `rust-toolchain.toml`; run it again when either changes. Quick phone builds never fall back to LLVM: a crate Whizzler cannot compile fails them. Release phone builds, WebAssembly and the servers go through Cargo and LLVM, because Whizzler still compiles some code wrongly.
+Use `whizzler` wherever you would type `cargo` (`whizzler build`, `whizzler clippy`, `whizzler nextest run`). It replaces LLVM with its own code generator and keeps compiled crates in `~/.whizzler`. The install script builds it from the revision of astral's fork in `.github/actions/whizzler` for the nightly in `rust-toolchain.toml`; run it again when either changes. Quick phone builds never fall back to LLVM: a crate Whizzler cannot compile fails them. WebAssembly and the servers go through Cargo and LLVM.
 
 `whizzler astral` builds the `astral` CLI; run it with no arguments to list every command. `whizzler astral watch` keeps a booted device in step while you work: edited plugins are pushed, core or native edits swap in an unoptimised library within seconds, and theme edits redeploy to the vphone (`DEVICE=android` for the emulator).
 
