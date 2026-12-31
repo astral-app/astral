@@ -505,6 +505,66 @@ impl AstralPacksHandle {
         Some(chosen)
     }
 
+    /// Reads the pack in use, unless it has been read.
+    fn icon_directory(&self, active: &str) -> String {
+        let loaded = {
+            let cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            (cache.loaded_icons.as_deref() == Some(active)).then(|| cache.icon_directory.clone())
+        };
+
+        loaded.unwrap_or_else(|| {
+            let pack = self.pack(ICON_PACKS, "icon-pack", active);
+            let found = pack
+                .as_ref()
+                .map(|pack| text(pack, "directory"))
+                .unwrap_or_default();
+            let aliases = pack.as_ref().map(icon_aliases).unwrap_or_default();
+            let recipe = pack.as_ref().and_then(icon_recipe);
+            let mut cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            cache.loaded_icons = Some(active.to_owned());
+            cache.icon_directory = found.clone();
+            cache.icon_aliases = aliases;
+            cache.icon_recipe = recipe;
+            cache.icon_paths.clear();
+            found
+        })
+    }
+
+    /// The icons that a recipe has redrawn, so that they bring their own colours.
+    fn restyled_icons(&self) -> Vec<String> {
+        let active = self.active("icon-pack");
+
+        if active == "discord" {
+            return Vec::new();
+        }
+
+        self.icon_directory(&active);
+
+        let recipe = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .icon_recipe
+            .clone();
+
+        let build = discord_release();
+
+        recipe
+            .filter(|_| !build.is_empty())
+            .map(|recipe| {
+                let state = String::from_utf8_lossy(&self.state);
+
+                restyled_icons::drawn(Path::new(&*state), &build, &recipe)
+            })
+            .unwrap_or_default()
+    }
+
     fn icon_path(&self, name: &str) -> String {
         if !(name.starts_with("ic_") || name.starts_with("astral_")) || !safe_name(name) {
             return String::new();
@@ -516,34 +576,7 @@ impl AstralPacksHandle {
             return String::new();
         }
 
-        let directory = {
-            let cache = self
-                .cache
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            (cache.loaded_icons.as_deref() == Some(active.as_str()))
-                .then(|| cache.icon_directory.clone())
-        };
-
-        let directory = directory.unwrap_or_else(|| {
-            let pack = self.pack(ICON_PACKS, "icon-pack", &active);
-            let found = pack
-                .as_ref()
-                .map(|pack| text(pack, "directory"))
-                .unwrap_or_default();
-            let aliases = pack.as_ref().map(icon_aliases).unwrap_or_default();
-            let recipe = pack.as_ref().and_then(icon_recipe);
-            let mut cache = self
-                .cache
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            cache.loaded_icons = Some(active.clone());
-            cache.icon_directory = found.clone();
-            cache.icon_aliases = aliases;
-            cache.icon_recipe = recipe;
-            cache.icon_paths.clear();
-            found
-        });
+        let directory = self.icon_directory(&active);
         let mut cache = self
             .cache
             .lock()
@@ -746,6 +779,12 @@ pub unsafe fn astral_packs_select(
     c_int::from(
         handle(packs).is_some_and(|packs| packs.select(kind, key, string_of(identifier, length))),
     )
+}
+
+pub fn restyled_icons(packs: *const AstralPacksHandle) -> Vec<String> {
+    handle(packs)
+        .map(AstralPacksHandle::restyled_icons)
+        .unwrap_or_default()
 }
 
 pub fn sound_file(packs: *const AstralPacksHandle, name: &str) -> Option<(String, f64)> {

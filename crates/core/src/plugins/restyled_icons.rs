@@ -200,17 +200,36 @@ fn draw_all(folder: &Path, reader: Reader) {
     }
 }
 
+fn open<'held>(held: &'held mut Option<Batch>, folder: &Path, recipe: &Recipe) -> &'held mut Batch {
+    if held
+        .as_ref()
+        .is_some_and(|current| current.folder != folder)
+    {
+        *held = None;
+    }
+
+    held.get_or_insert_with(|| Batch::open(folder.to_owned(), recipe))
+}
+
+/// The icons that have been redrawn by a recipe so far.
+pub fn drawn(state: &Path, build: &str, recipe: &Recipe) -> Vec<String> {
+    let folder = state.join(FOLDER).join(folder_name(recipe, build));
+
+    open(&mut batch(), &folder, recipe)
+        .finished
+        .iter()
+        .filter(|(_, is_drawn)| **is_drawn)
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
 /// The restyled icon, or nothing while Discord's own has to do. Asking for one gets it drawn.
 pub fn path(state: &Path, build: &str, recipe: &Recipe, name: &str) -> Option<String> {
     let reader = *READER.get()?;
     let folder = state.join(FOLDER).join(folder_name(recipe, build));
     let mut held = batch();
 
-    if held.as_ref().is_none_or(|current| current.folder != folder) {
-        *held = Some(Batch::open(folder.clone(), recipe));
-    }
-
-    let current = held.as_mut()?;
+    let current = open(&mut held, &folder, recipe);
 
     if let Some(is_drawn) = current.finished.get(name) {
         return is_drawn.then(|| current.file(name, DRAWN).to_string_lossy().into_owned());

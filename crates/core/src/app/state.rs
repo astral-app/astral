@@ -250,6 +250,10 @@ impl App {
         take(unsafe { packs::astral_packs_icon_path(self.packs_handle(), pointer, length) })
     }
 
+    pub fn restyled_icons(&self) -> Vec<String> {
+        packs::restyled_icons(self.packs_handle())
+    }
+
     pub fn emoji_url(&self, codepoints: &str) -> String {
         let (pointer, length) = raw(codepoints);
 
