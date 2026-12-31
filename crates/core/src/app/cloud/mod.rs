@@ -2,7 +2,9 @@ pub mod account;
 pub mod api;
 pub mod device;
 pub mod local;
+pub mod lock;
 pub mod merge;
+pub mod sealing;
 pub mod sent_installs;
 pub mod sessions;
 pub mod storage_merge;
@@ -11,14 +13,13 @@ pub mod theme_merge;
 
 use crate::support::question::Question;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use api::ApiError;
-use astral_sync_format::{Put, State};
 use device::KindSummary;
 
 use merge::{
@@ -305,26 +306,6 @@ fn read_base(remote_revision: u64) -> Document {
     }
 }
 
-fn fetch() -> Result<State, ApiError> {
-    let body = api::authenticated("GET", "/v1/sync", None)?;
-    serde_json::from_value(body)
-        .map_err(|_| ApiError::local("the astral cloud sent an unreadable document"))
-}
-
-fn save(remote: &State, document: &Document, restart: bool) -> Result<State, ApiError> {
-    let body = api::authenticated(
-        "PUT",
-        "/v1/sync",
-        Some(&json!(Put {
-            revision: remote.revision,
-            document: document.clone(),
-            restart,
-        })),
-    )?;
-    serde_json::from_value(body)
-        .map_err(|_| ApiError::local("the astral cloud sent an unreadable document"))
-}
-
 fn plan_storage(
     strategy: Strategy,
     base: &Stores,
@@ -372,7 +353,7 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     }
 
     let strategy = request.strategy();
-    let remote = fetch()?;
+    let remote = lock::fetch()?;
 
     let nothing_to_pull = strategy == Strategy::Pull && remote.revision == 0;
 
@@ -444,7 +425,7 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     let saved = if strategy == Strategy::Pull || planned.document == remote.document {
         remote
     } else {
-        save(&remote, &planned.document, request != Request::Automatic)?
+        lock::save(&remote, &planned.document, request != Request::Automatic)?
     };
 
     skipped_settings.extend(saved.skipped.iter().cloned());
@@ -565,6 +546,11 @@ fn run(request: Request) -> bool {
     }
 }
 
+/// Keeps syncing away while something else changes the cloud's data.
+fn hold() -> MutexGuard<'static, ()> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub fn now(strategy: Option<Strategy>) -> bool {
     let Ok(_held) = RUNNING.try_lock() else {
         RERUN.store(true, Ordering::Release);
@@ -596,7 +582,7 @@ pub fn now_in_background(strategy: Option<Strategy>) {
 }
 
 fn begin() -> bool {
-    match fetch() {
+    match lock::fetch() {
         Ok(remote) => {
             let revision = local::number(BUCKET, "revision");
             let agreed = revision > 0 && remote.revision >= revision;
@@ -648,6 +634,7 @@ pub fn disconnect() {
         local::put(BUCKET, key, None);
     }
 
+    lock::forget_refusal();
     reset_base();
 }
 
@@ -685,7 +672,10 @@ pub fn resolve_first_sync(strategy: Strategy) {
 pub fn delete_data() {
     crate::support::executor::spawn(|| {
         match api::authenticated("DELETE", "/v1/sync", None) {
-            Ok(_) => turn_off(),
+            Ok(_) => {
+                turn_off();
+                lock::forget_refusal();
+            }
             Err(error) => {
                 crate::app::host::log(&format!(
                     "Failed to delete the astral cloud data: {}",
@@ -746,6 +736,7 @@ pub enum Pending {
     FirstPush,
     Delete,
     SignOutOthers,
+    Unlock,
     DeleteAccount,
 }
 
@@ -759,6 +750,7 @@ fn carry_out(pending: Pending) {
         Pending::Download => now_in_background(Some(Strategy::Pull)),
         Pending::FirstPush => resolve_first_sync(Strategy::Push),
         Pending::Delete => delete_data(),
+        Pending::Unlock => lock::turn_off(),
         Pending::SignOutOthers => sessions::sign_out_others(),
         Pending::DeleteAccount => stored_data::delete(),
     }

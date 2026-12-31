@@ -58,7 +58,7 @@ fn incoming_frame<'local>(
     Ok(result)
 }
 
-fn changed_text(frame: &str) -> Option<String> {
+pub(super) fn changed_text(frame: &str) -> Option<String> {
     let processed = app::process_gateway_message(frame);
 
     if !app::staff_dev_tools_enabled() {

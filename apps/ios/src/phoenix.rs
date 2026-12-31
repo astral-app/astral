@@ -6,3 +6,4 @@ pub mod message_menu;
 pub mod pages;
 pub mod settings;
 pub mod tooltips;
+pub mod touch_areas;

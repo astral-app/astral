@@ -6,7 +6,7 @@ use super::state::app;
 use crate::lua::host as lua_host;
 use crate::support::translations::{tr, tr_with};
 
-const SETTLE: Duration = Duration::from_millis(1500);
+pub(super) const SETTLE: Duration = Duration::from_millis(1500);
 
 static SAFE_START: Mutex<Option<Reason>> = Mutex::new(None);
 
@@ -30,6 +30,7 @@ pub fn request_safe_start(reason: Reason) {
     }
 
     crate::support::executor::spawn(|| {
+        super::cause_search::give_up();
         lua_host::pause();
         super::refresh_settings();
         prompt_safe_start();
@@ -37,10 +38,13 @@ pub fn request_safe_start(reason: Reason) {
 }
 
 pub fn prompt_recovery(failures: core::ffi::c_int) {
-    prompt(tr_with(
-        "ASTRAL_LAUNCH_RECOVERY",
-        &[("count", failures.to_string())],
-    ));
+    crate::support::executor::after(SETTLE, move || match super::cause_search::offer(failures) {
+        Some(question) => super::questions::ask_to(&question, super::cause_search::begin),
+        None => ask_to_resume(tr_with(
+            "ASTRAL_LAUNCH_RECOVERY",
+            &[("count", failures.to_string())],
+        )),
+    });
 }
 
 pub fn prompt_safe_start() {
@@ -53,17 +57,28 @@ pub fn prompt_safe_start() {
 }
 
 fn prompt(message: String) {
-    crate::support::executor::after(SETTLE, move || {
-        let question = Question {
-            title: tr("ASTRAL_RECOVERY_TITLE").into(),
-            message,
-            confirm: tr("ASTRAL_RECOVERY_RESUME").into(),
-            cancel: tr("ASTRAL_RECOVERY_KEEP_PAUSED").into(),
-            ..Question::default()
-        };
+    crate::support::executor::after(SETTLE, move || ask_to_resume(message));
+}
 
-        super::questions::ask_to(&question, resume);
-    });
+fn ask_to_resume(message: String) {
+    let question = Question {
+        title: tr("ASTRAL_RECOVERY_TITLE").into(),
+        message,
+        confirm: tr("ASTRAL_RECOVERY_RESUME").into(),
+        cancel: tr("ASTRAL_RECOVERY_KEEP_PAUSED").into(),
+        ..Question::default()
+    };
+
+    super::questions::ask_to(&question, resume);
+}
+
+/// Turns every addon off for the rest of this launch.
+pub(super) fn pause_here() {
+    if let Some(current) = app() {
+        current.enter_recovery();
+        lua_host::pause();
+        super::refresh_settings();
+    }
 }
 
 /// Whether this start left addons off, after crashes or because the person asked for it.
@@ -73,8 +88,10 @@ pub fn paused_at_start() -> bool {
 
 pub fn resume() {
     let safe_started = safe_start().take().is_some();
+    let searched = super::cause_search::searching();
+    super::cause_search::give_up();
 
-    if app().is_some_and(|current| current.end_recovery()) || safe_started {
+    if app().is_some_and(|current| current.end_recovery()) || safe_started || searched {
         lua_host::resume();
         super::refresh_settings();
     }
@@ -99,7 +116,7 @@ pub fn announce_roll_back(failures: core::ffi::c_int, plugins: &[String]) {
     });
 }
 
-fn addon_name(identifier: &str) -> String {
+pub(super) fn addon_name(identifier: &str) -> String {
     lua_host::find(identifier).map_or_else(
         || identifier.to_owned(),
         |plugin| unsafe { (*plugin).package.name.clone() },

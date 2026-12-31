@@ -100,6 +100,7 @@ fn supply_chain(root: &std::path::Path) -> Result<(), String> {
     })
 }
 
+/// Checks need no code generator, and Cargo with the build cache reuses far more of them than Whizzler does.
 fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), String> {
     let mut arguments = strings(&["clippy", "--quiet", "--all-targets"]);
 
@@ -120,58 +121,7 @@ fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), Str
 
     arguments.extend(strings(&["--", "-D", "warnings"]));
 
-    repo::run(root, dev_cargo(), &arguments)
-}
-
-pub const FORGE_INSTALL: &str = "curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | sh";
-
-/// Local builds and tests go through Forge, a faster codegen backend, when it is installed.
-/// `ASTRAL_FORGE=0` falls back to plain Cargo.
-pub fn forge_ready() -> bool {
-    std::env::var("ASTRAL_FORGE").as_deref() != Ok("0") && repo::has_command("forge")
-}
-
-fn dev_cargo() -> &'static str {
-    if forge_ready() { "forge" } else { "cargo" }
-}
-
-/// Runs each test in its own process with Forge's runner, the local counterpart of nextest.
-fn forge_test(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), String> {
-    let mut arguments = strings(&["test", "--fast", "--no-fail-fast"]);
-
-    match packages {
-        Some(names) => {
-            for name in names {
-                arguments.extend(strings(&["--package", name]));
-            }
-        }
-        None => arguments.push("--workspace".to_owned()),
-    }
-
-    repo::run(root, "forge", &arguments)
-}
-
-const NIGHTLY_RUSTFLAGS: &str = "-Zthreads=8 -Zshare-generics=y";
-const DEPENDENCIES_ON_LLVM: &str = "profile.dev.package.\"*\".codegen-backend=\"llvm\"";
-const TAIL_CALLS_ON_LLVM: &str = "profile.dev.package.astral-pluto-vm.codegen-backend=\"llvm\"";
-
-pub fn cranelift_ready() -> bool {
-    std::env::var("ASTRAL_CRANELIFT").as_deref() != Ok("0")
-        && repo::toolchain()
-            .and_then(|toolchain| {
-                repo::output(
-                    &repo::path(&[]),
-                    "rustup",
-                    &strings(&[
-                        "component",
-                        "list",
-                        "--installed",
-                        "--toolchain",
-                        &toolchain,
-                    ]),
-                )
-            })
-            .is_ok_and(|installed| installed.contains("rustc-codegen-cranelift"))
+    repo::run(root, "cargo", &arguments)
 }
 
 pub enum TestArchive {
@@ -269,47 +219,13 @@ pub fn test_rust() -> Result<(), String> {
         "ASTRAL_TEST_ARCHIVE",
     ));
 
-    if archive.is_none() && test_partition().is_none() && forge_ready() {
-        let selected = selected_tests()?;
-        let scope = selected.as_ref().map(changes::SelectedTests::packages);
-
-        if scope.as_deref() == Some(&[]) {
-            println!("forge test: no Rust crate changed");
-            return Ok(());
-        }
-
-        if let Some(names) = scope.as_deref() {
-            println!("forge test: {}", names.join(", "));
-        }
-
-        return forge_test(&root, scope.as_deref());
-    }
-
     require_nextest()?;
 
     if let Some(TestArchive::Read(path)) = &archive {
         return test_from_archive(&root, path);
     }
 
-    let cranelift = cranelift_ready();
-    let target = repo::text(&root.join("target").join("cranelift"));
-
-    let environment: Vec<(&str, &str)> = if cranelift {
-        vec![
-            ("CARGO_UNSTABLE_CODEGEN_BACKEND", "true"),
-            ("CARGO_PROFILE_DEV_CODEGEN_BACKEND", "cranelift"),
-            ("CARGO_TARGET_DIR", &target),
-            ("RUSTFLAGS", NIGHTLY_RUSTFLAGS),
-        ]
-    } else {
-        Vec::new()
-    };
-
     let mut arguments = Vec::new();
-
-    if cranelift {
-        arguments.push(format!("+{}", repo::toolchain()?));
-    }
 
     let selected = selected_tests()?;
     let scope = selected.as_ref().map(changes::SelectedTests::packages);
@@ -351,28 +267,16 @@ pub fn test_rust() -> Result<(), String> {
         None => arguments.push("--workspace".to_owned()),
     }
 
-    if cranelift {
-        for config in [DEPENDENCIES_ON_LLVM, TAIL_CALLS_ON_LLVM] {
-            arguments.extend(["--config".to_owned(), config.to_owned()]);
-        }
-    }
-
     match (&archive, filterset) {
         (Some(TestArchive::Write(path)), Some(filter)) => store_filter(path, filter)?,
         (Some(_), _) => {}
         (None, _) => run_options(&mut arguments, filterset),
     }
 
-    repo::run_with_env(&root, &environment, "cargo", &arguments)?;
+    repo::run(&root, "whizzler", &arguments)?;
 
     if timed {
-        let target = if cranelift {
-            root.join("target").join("cranelift")
-        } else {
-            root.join("target")
-        };
-
-        crate::build_budget::check(&root, &target)?;
+        crate::build_budget::check(&root, &root.join("target"))?;
     }
 
     Ok(())

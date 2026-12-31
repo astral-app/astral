@@ -40,6 +40,7 @@ jobs:
       stored-rust-build: ${{ steps.warm.outputs.missing == 'true' && 'missing' || '' }}
       warm-rust-build: ${{ github.event_name == 'workflow_dispatch' && steps.warm.outputs.missing || '' }}
       cli: ${{ steps.cli.outputs.cache-hit }}
+      cli-key: ${{ steps.key.outputs.key }}
       image-base: ${{ steps.images.outputs.base }}
       image-ios: ${{ steps.images.outputs.ios }}
       image-android: ${{ steps.images.outputs.android }}
@@ -72,7 +73,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ github.token }}
-          KEY: mbx-tests-${{ steps.deps.outputs.digest }}-rust-build
+          KEY: whizzler-depot-tests-${{ steps.deps.outputs.crates }}
         run: |
           stored=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$KEY&ref=refs/heads/main" --jq "[.actions_caches[] | select(.key == \"$KEY\")] | length")
           if [ "$stored" -eq 0 ]; then
@@ -154,9 +155,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RUSTC_BOOTSTRAP: "1"
-      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
-      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
@@ -172,8 +170,11 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/whizzler
+        if: needs.cli.result == 'failure'
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
-        if: needs.cli.result != 'success'
+        if: needs.cli.result == 'failure'
         continue-on-error: true
         with:
           version: "2.7.1"
@@ -184,15 +185,10 @@ jobs:
           restore-keys: |
             mbx-cli-${{ steps.deps.outputs.digest }}
             mbx-cli-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
 
       - parallel:
-          - if: needs.cli.result == 'success'
-            uses: ./.github/actions/download
-            with:
-              name: astral-cli
-              path: ${{ runner.temp }}/astral-cli
-
           - uses: ./.github/actions/apt
             with:
               packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
@@ -200,24 +196,18 @@ jobs:
           - name: Install Rust lint tools
             run: rustup component add clippy rustfmt
 
-      - name: Use CI's astral CLI
-        if: needs.cli.result == 'success'
-        run: |
-          chmod +x "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
-
-      - name: Build the astral CLI
-        if: needs.cli.result != 'success'
-        run: |
-          mbx build --quiet -p astral-tools --bin astral
-          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/shared-cli
+        with:
+          key: ${{ needs.changes.outputs.cli-key }}
+          build: ${{ needs.cli.result }}
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: tools
         with:
           path: |
+            ~/.cache/astral/tools
             ~/.local/tools
-          key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0
+          key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0-${{ hashFiles('crates/tools-checks/src/oxc_programs.rs') }}
 
       - name: Install tools
         env:
@@ -298,20 +288,12 @@ jobs:
           incremental: "false"
 
       - parallel:
-          - if: needs.cli.result == 'success'
-            uses: ./.github/actions/download
-            with:
-              name: astral-cli
-              path: ${{ runner.temp }}/astral-cli
-
           - uses: ./.github/actions/apt
             with:
               packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
 
           - name: Install Rust tools
-            run: |
-              rustup component add clippy rustfmt
-              rustup toolchain install "$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)" --profile minimal --component rustc-codegen-cranelift-preview
+            run: rustup component add clippy rustfmt
 
           - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
             with:
@@ -323,17 +305,10 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
 
-      - name: Use CI's astral CLI
-        if: needs.cli.result == 'success'
-        run: |
-          chmod +x "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
-
-      - name: Build the astral CLI
-        if: needs.cli.result != 'success'
-        run: |
-          mbx build --quiet -p astral-tools --bin astral
-          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/shared-cli
+        with:
+          key: ${{ needs.changes.outputs.cli-key }}
+          build: ${{ needs.cli.result }}
 
       - id: lint
         continue-on-error: true
@@ -385,7 +360,8 @@ jobs:
     with:
       runner: ${{ needs.runner-rust-build.outputs.small || '["ubuntu-latest"]' }}
       image: ${{ needs.changes.outputs.image-base }}
-      cli-key: ${{ needs.cli.result == 'success' && needs.cli.outputs.key || '' }}
+      cli-key: ${{ needs.changes.outputs.cli-key }}
+      cli-build: ${{ needs.cli.result }}
       taken-over-by: homelab-builds-rust
     secrets:
       MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
@@ -420,7 +396,8 @@ jobs:
     with:
       runner: ${{ needs.rust-turn.outputs.small }}
       image: ${{ needs.changes.outputs.image-base }}
-      cli-key: ${{ needs.cli.result == 'success' && needs.cli.outputs.key || '' }}
+      cli-key: ${{ needs.changes.outputs.cli-key }}
+      cli-build: ${{ needs.cli.result }}
     secrets:
       MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
       MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
@@ -443,7 +420,7 @@ jobs:
   rust:
     name: Test (rust)
     needs: [changes, rust-build]
-    if: needs.rust-build.outputs.archived == 'true'
+    if: ${{ !cancelled() && needs.rust-build.outputs.archived == 'true' }}
     runs-on: ubuntu-latest
     container:
       env:
@@ -533,7 +510,7 @@ jobs:
   cli:
     name: Shared astral CLI
     needs: changes
-    if: github.event.action != 'closed'
+    if: github.event.action != 'closed' && needs.changes.outputs.cli != 'true'
     uses: ./.github/workflows/cli.yml
     permissions:
       actions: read
@@ -541,7 +518,6 @@ jobs:
       id-token: write
       packages: read
     with:
-      cached: ${{ needs.changes.outputs.cli == 'true' }}
       image: ${{ needs.changes.outputs.image-base }}
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
@@ -551,7 +527,7 @@ jobs:
   android-core:
     name: Build the native library for Android
     needs: [changes, cli]
-    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    if: ${{ !cancelled() && needs.cli.result != 'failure' && needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true') }}
     runs-on: ubuntu-latest
     container:
       env:
@@ -583,6 +559,11 @@ jobs:
       - uses: ./.github/actions/deps
         id: deps
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: android
+          targets: aarch64-linux-android
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -597,15 +578,10 @@ jobs:
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
-      - uses: ./.github/actions/download
+      - uses: ./.github/actions/shared-cli
         with:
-          name: astral-cli
-          path: ${{ runner.temp }}/astral-cli
-
-      - name: Use the shared astral CLI
-        run: |
-          chmod +x "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+          key: ${{ needs.changes.outputs.cli-key }}
+          build: ${{ needs.cli.result }}
 
       - run: astral android-core --ndk "$ANDROID_NDK_LATEST_HOME" --abi arm64-v8a
 
@@ -616,6 +592,8 @@ jobs:
           name: astral-module-android
           path: apps/android/build/astral/astral-module.apk
           compression-level: 0
+
+      - uses: ./.github/actions/keep-whizzler-depot
 
   ios-swift:
     name: Swift part of the iOS tweak
@@ -628,7 +606,7 @@ jobs:
   package:
     name: Build the iOS tweak
     needs: [changes, cli, ios-swift]
-    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    if: ${{ !cancelled() && needs.cli.result != 'failure' && needs.ios-swift.result == 'success' && needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true') }}
     runs-on: ubuntu-latest
     container:
       env:
@@ -660,6 +638,11 @@ jobs:
       - uses: ./.github/actions/deps
         id: deps
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: ios
+          targets: aarch64-apple-ios
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -674,15 +657,10 @@ jobs:
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
-      - uses: ./.github/actions/download
+      - uses: ./.github/actions/shared-cli
         with:
-          name: astral-cli
-          path: ${{ runner.temp }}/astral-cli
-
-      - name: Use the shared astral CLI
-        run: |
-          chmod +x "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+          key: ${{ needs.changes.outputs.cli-key }}
+          build: ${{ needs.cli.result }}
 
       - uses: ./.github/actions/download
         with:
@@ -701,6 +679,8 @@ jobs:
           name: astral-deb
           path: apps/ios/packages/*.deb
           compression-level: 0
+
+      - uses: ./.github/actions/keep-whizzler-depot
 
   standalone:
     name: Test the servers and the crates outside the workspace
@@ -772,7 +752,7 @@ jobs:
   safari-extension:
     name: Build the Safari extension
     needs: [changes, cli]
-    if: needs.changes.outputs.extension == 'true'
+    if: ${{ !cancelled() && needs.cli.result != 'failure' && needs.changes.outputs.extension == 'true' }}
     runs-on: ubuntu-latest
     container:
       env:
@@ -801,6 +781,10 @@ jobs:
 
       - uses: ./.github/actions/deps
         id: deps
+
+      - uses: ./.github/actions/whizzler
+        with:
+          targets: aarch64-apple-ios wasm32-unknown-unknown
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
@@ -831,15 +815,10 @@ jobs:
         working-directory: apps/ios/extensions/OpenInAstral/Extension/Resources
         run: bun -e 'for (const file of process.argv.slice(1)) JSON.parse(await Bun.file(file).text())' manifest.json _locales/en/messages.json
 
-      - uses: ./.github/actions/download
+      - uses: ./.github/actions/shared-cli
         with:
-          name: astral-cli
-          path: ${{ runner.temp }}/astral-cli
-
-      - name: Use the shared astral CLI
-        run: |
-          chmod +x "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+          key: ${{ needs.changes.outputs.cli-key }}
+          build: ${{ needs.cli.result }}
 
       - name: Build extension
         run: |
@@ -848,16 +827,23 @@ jobs:
 
   mutants:
     name: Mutate the changed core lines
-    needs: [changes, rust-build, cli]
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
+    needs: [changes, rust-build]
+    if: ${{ !cancelled() && needs.rust-build.result == 'success' && github.event_name == 'pull_request' && needs.changes.outputs.core == 'true' }}
     runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.changes.outputs.image-base }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     env:
       RUSTC_BOOTSTRAP: "1"
-      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
-      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_STRIP: debuginfo
+      CARGO_PROFILE_TEST_STRIP: debuginfo
     timeout-minutes: 60
     outputs:
       mutated: ${{ steps.mutate.outputs.mutated }}
@@ -874,6 +860,10 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: tests
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -885,6 +875,7 @@ jobs:
           restore-keys: |
             mbx-tests-${{ steps.deps.outputs.digest }}-
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
 
       - uses: ./.github/actions/apt
@@ -906,7 +897,7 @@ jobs:
             exit 0
           fi
           mutation_status=0
-          cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --baseline skip -- --test core || mutation_status=$?
+          CARGO=$(command -v whizzler) cargo-mutants mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --baseline skip -- --test core || mutation_status=$?
           {
             echo "Mutation command exit status: $mutation_status"
             echo "### Mutants that survived on changed lines"

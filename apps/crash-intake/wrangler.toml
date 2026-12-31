@@ -12,7 +12,7 @@ pattern = "astral-crash.dylib.dev"
 custom_domain = true
 
 [build]
-command = "cargo astral worker build ."
+command = "whizzler astral worker build ."
 
 [[kv_namespaces]]
 binding = "REPORTS"

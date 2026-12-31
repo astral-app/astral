@@ -7,12 +7,13 @@ use astral_tools_build::repo::{self, strings};
 
 const LOCKFILE: &str = "Cargo.lock";
 
-const WHOLE_WORKSPACE: [&str; 5] = [
+const WHOLE_WORKSPACE: [&str; 6] = [
     "Cargo.toml",
     "rust-toolchain.toml",
     "rust-toolchain",
     "clippy.toml",
     ".cargo/",
+    ".github/actions/whizzler/",
 ];
 
 fn git_lines(arguments: &[&str]) -> Option<Vec<String>> {

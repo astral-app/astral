@@ -14,6 +14,7 @@ pub struct SdkSignature {
 pub enum HintKind {
     Type,
     Parameter,
+    Waits,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,13 +87,24 @@ fn parameters_of(
         .unwrap_or_default()
 }
 
+const WAITS: &str = "waits";
+
 pub fn inlay_hints(
     analysis: &Analysis,
     inferred: &Inference,
     sdk: &BTreeMap<String, SdkSignature>,
+    waiting: &[Span],
     range: Span,
 ) -> Vec<Hint> {
-    let mut hints = Vec::new();
+    let mut hints: Vec<Hint> = waiting
+        .iter()
+        .filter(|hook| range.contains(hook.start))
+        .map(|hook| Hint {
+            offset: hook.start,
+            label: WAITS.to_owned(),
+            kind: HintKind::Waits,
+        })
+        .collect();
 
     for symbol in &analysis.symbols {
         if symbol.kind != SymbolKind::Local || !range.contains(symbol.definition.end) {

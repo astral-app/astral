@@ -184,6 +184,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         "change_synced_settings",
         super::synced_settings::change_synced_settings,
     );
+    function(lua, plugin, "drawn_node", ui::drawn_node);
+    function(lua, plugin, "fail_held", super::http::fail_held);
     function(lua, plugin, "hooks_every_send", api::hooks_every_send);
     function(lua, plugin, "refusal_text", api::refusal_text);
     function(lua, plugin, "closest", super::suggestions::closest);
@@ -255,6 +257,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         &[
             ("speak", api::audio_speak),
             ("play", api::audio_play),
+            ("notes", super::notes::play),
+            ("prepare", super::notes::prepare),
             ("stop", api::audio_stop),
             ("stream", api::audio_stream),
         ],

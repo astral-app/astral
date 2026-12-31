@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::app::recovery;
+use crate::app::{cause_search, recovery};
 use crate::settings::model::Row;
 use crate::support::translations::{tr, tr_with};
 
@@ -19,6 +19,7 @@ enum Trouble {
     Withdrawn(String),
     HeldAfterCrash,
     PausedAtStart,
+    PausedForSearch,
     LostSecrets,
     Conflict(String),
     Limited,
@@ -38,6 +39,10 @@ fn trouble(plugin: &Value) -> Option<Trouble> {
     if !on {
         return crate::plugins::crash_holds::is_held(&string(plugin, "id"))
             .then_some(Trouble::HeldAfterCrash);
+    }
+
+    if !flag(plugin, "running") && cause_search::searching() {
+        return Some(Trouble::PausedForSearch);
     }
 
     if !flag(plugin, "running") && recovery::paused_at_start() {
@@ -62,6 +67,7 @@ fn explained(trouble: Trouble) -> String {
         Trouble::Withdrawn(_) => tr("ASTRAL_PLUGIN_REVOKED_REASON").to_owned(),
         Trouble::HeldAfterCrash => tr("ASTRAL_ADDON_HELD_AFTER_CRASH").to_owned(),
         Trouble::PausedAtStart => tr("ASTRAL_ADDON_PAUSED_AT_START").to_owned(),
+        Trouble::PausedForSearch => tr("ASTRAL_ADDON_OFF_FOR_SEARCH").to_owned(),
         Trouble::LostSecrets => tr("ASTRAL_ADDON_LOST_SECRETS").to_owned(),
         Trouble::Conflict(detail) => detail,
         Trouble::Limited => tr("ASTRAL_ADDON_LIMITED").to_owned(),
@@ -89,7 +95,7 @@ pub fn rows(plugin: &Value) -> Vec<Row> {
         return Vec::new();
     }
 
-    let resumes = trouble == Trouble::PausedAtStart;
+    let resumes = matches!(trouble, Trouble::PausedAtStart | Trouble::PausedForSearch);
     let mut rows = vec![row(
         "trouble",
         &explained(trouble),

@@ -561,7 +561,10 @@ impl PhoneBridge {
             Request::SetCutout { visible } => {
                 self.performed(json!({ "kind": "cutout", "on": visible }))
             }
-            Request::LinksOpenElsewhere => Reply::Flag(false),
+            Request::LinksOpenElsewhere
+            | Request::InstallPart { .. }
+            | Request::CanCloseUnnoticed
+            | Request::OnMeteredNetwork => Reply::Flag(false),
             Request::OpenLinkSettings => Reply::Unsupported,
             Request::SilentMode => Reply::Flag(self.state().device.silent),
             Request::Announce { text } => {

@@ -333,6 +333,8 @@ fn host_call<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result<J
         return java::proceed(env, chain);
     }
 
+    app::bridge_compare::bridge_call(&frame);
+
     if app::host_request_wanted(&frame) {
         let host = java::this_object(env, chain)?;
         let host = java::keep(env, host)?;
@@ -636,7 +638,7 @@ fn watched_dispatch<'local>(
     env: &mut Env<'local>,
     chain: &JObject<'local>,
 ) -> Result<JObject<'local>> {
-    if host_taps::watches_events()
+    if (host_taps::watches_events() || app::bridge_compare::is_on())
         && let Some(dispatch) = byte_argument(env, chain, 1)?
     {
         let remaining = guest_event::observe(&dispatch);

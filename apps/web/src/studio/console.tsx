@@ -327,7 +327,7 @@ export function Console(props: ConsoleProps) {
 								class='console-fire'
 								data-variant='secondary'
 								data-size='sm'
-								title='A recording from cargo astral dev gateway record'
+								title='A recording from whizzler astral dev gateway record'
 							>
 								Load recording
 								<input

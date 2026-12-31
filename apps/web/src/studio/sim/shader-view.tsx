@@ -3,6 +3,7 @@ import { createEffect, createSignal } from 'solid-js';
 import type { PhoenixNode } from '~/studio/engine/preview';
 
 import { requestFrame } from './phone-window';
+import { chatLiveliness, chatNumbers, messageGap, WAVE_MS, wavePace } from './shader-chat';
 import { shaderInputs } from './shader-node';
 import { setShaderProblem, shaderMoment } from './shader-problem';
 
@@ -14,11 +15,13 @@ export type ShaderViewProps = {
 	style?: string;
 };
 
-type Scene = { draw: (seconds: number) => void; close: () => void };
+type Scene = { draw: (seconds: number, chat: number[]) => void; close: () => void };
 
 const FRAME_MS = 1000 / 30;
 const LONGEST_STEP_MS = 100;
 const SPEED = 2;
+const CHAT = 20;
+const WAKES = 23;
 
 let shared: Promise<GPUDevice | undefined> | undefined;
 
@@ -79,7 +82,7 @@ async function openScene(
 		entries: [{ binding: 0, resource: { buffer } }],
 	});
 
-	function draw(seconds: number) {
+	function draw(seconds: number, chat: number[]) {
 		const ratio = Math.min(window.devicePixelRatio || 1, 2);
 		const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
 		const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
@@ -90,6 +93,11 @@ async function openScene(
 		}
 
 		numbers[0] = seconds;
+
+		if (numbers.length > WAKES) {
+			numbers.set(chat, CHAT);
+		}
+
 		device!.queue.writeBuffer(buffer, 0, numbers);
 
 		const encoder = device!.createCommandEncoder();
@@ -123,6 +131,13 @@ export function ShaderView(props: ShaderViewProps) {
 	const source = () => String(props.node.props.shaderSource ?? '');
 	const inputs = () => shaderInputs(props.node).join(',');
 	let seconds = 0;
+	let heard = performance.now();
+
+	createEffect(shaderMoment, (moment) => {
+		if (moment) {
+			seconds = moment.seconds * (shaderInputs(props.node)[SPEED] || 1);
+		}
+	});
 
 	createEffect(shaderMoment, (moment) => {
 		if (moment) {
@@ -138,6 +153,7 @@ export function ShaderView(props: ShaderViewProps) {
 			}
 
 			const read = numbers.split(',').map(Number);
+			const wakes = read[WAKES] === 1;
 			let scene: Scene | undefined;
 			let closed = false;
 			let last = 0;
@@ -147,10 +163,22 @@ export function ShaderView(props: ShaderViewProps) {
 					return;
 				}
 
-				if (now - last >= FRAME_MS - 1) {
-					seconds += (Math.min(now - last, LONGEST_STEP_MS) / 1000) * (read[SPEED] || 1);
+				const liveliness = chatLiveliness();
+
+				if (now - heard >= messageGap(liveliness)) {
+					heard = now;
+				}
+
+				const quiet = Math.max(0, now - heard);
+				const stands = wakes && last - heard >= WAVE_MS;
+
+				if (!stands && now - last >= FRAME_MS - 1) {
+					const pace = wakes ? wavePace(quiet) : 1;
+					const passed = Math.min(now - last, LONGEST_STEP_MS) / 1000;
+
+					seconds += passed * (read[SPEED] || 1) * pace;
 					last = now;
-					scene.draw(seconds);
+					scene.draw(seconds, chatNumbers(liveliness, quiet));
 				}
 
 				if (!resting) {

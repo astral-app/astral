@@ -48,6 +48,7 @@ mod message_preview;
 pub mod motion;
 pub mod native_rules;
 pub mod nodes;
+pub mod notes;
 pub mod older;
 pub mod outgoing;
 mod patch_props;
@@ -75,6 +76,7 @@ pub mod shared_gets;
 pub mod sheet_style;
 pub mod sheet_text;
 pub mod sockets;
+pub mod sound_volume;
 pub mod spans;
 pub mod started;
 pub mod stored_marks;
@@ -275,7 +277,23 @@ pub fn lock() -> Held {
     Held
 }
 
-const LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_millis(4);
+const LOCK_PATIENCE_MS: u64 = 4;
+const ENDLESS_PATIENCE_MS: u64 = 60_000;
+static ALWAYS_WAITS: AtomicBool = AtomicBool::new(false);
+
+fn lock_patience() -> std::time::Duration {
+    std::time::Duration::from_millis(if ALWAYS_WAITS.load(Ordering::Relaxed) {
+        ENDLESS_PATIENCE_MS
+    } else {
+        LOCK_PATIENCE_MS
+    })
+}
+
+/// Has draw hooks wait for a busy addon instead of drawing without it, so that a test or a simulated phone draws the same
+/// on a slow computer.
+pub fn always_wait_for_addons(always: bool) {
+    ALWAYS_WAITS.store(always, Ordering::Relaxed);
+}
 
 fn lock_within(patience: std::time::Duration) -> Option<LuaGuard> {
     if let Some(guard) = LOCK.try_lock() {
@@ -321,7 +339,7 @@ pub fn try_lock() -> Option<Held> {
             return None;
         }
 
-        let guard = lock_within(DRAW_PATIENCE.get().unwrap_or(LOCK_PATIENCE))?;
+        let guard = lock_within(DRAW_PATIENCE.get().unwrap_or_else(lock_patience))?;
         keep(guard);
         HOLD.set(Some(Hold::now()));
         HOST_MARKS.set(Some(marks::Scope::with(marks::current())));
@@ -535,6 +553,7 @@ pub struct EventCallback {
 pub const OVERLAY_ACTION_PREFIX: &str = "astral.action.overlay.";
 pub const INSERTED_SLIDER_PREFIX: &str = "astral.slide.";
 pub const INSERTED_INPUT_PREFIX: &str = "astral.type.";
+pub const INSERTED_TOUCH_PREFIX: &str = "astral.touch.";
 
 pub struct MessageAction {
     pub identifier: u64,
@@ -806,6 +825,7 @@ pub struct Host {
     pub started: bool,
     pub directories: Vec<String>,
     pub start_enabled: bool,
+    pub only: Option<BTreeSet<String>>,
     pub config: Config,
     pub displayed_texts: BTreeMap<u64, (String, String, String)>,
     pub menu_channel: u64,
@@ -1503,7 +1523,7 @@ pub fn while_drawing<T>(work: impl FnOnce() -> T) -> T {
         patience,
     };
 
-    DRAW_PATIENCE.set(patience.or(Some(LOCK_PATIENCE)));
+    DRAW_PATIENCE.set(patience.or_else(|| Some(lock_patience())));
     work()
 }
 
@@ -1995,7 +2015,75 @@ fn satisfied(dependency: &crate::plugins::dependency::Dependency) -> bool {
     })
 }
 
+/// Limits which addons may run, whatever their switches say, or lifts the limit.
+pub fn run_only(identifiers: Option<BTreeSet<String>>) {
+    let _held = lock();
+    host().only = identifiers;
+}
+
+fn may_run(plugin: &Plugin) -> bool {
+    plugin.internal
+        || host()
+            .only
+            .as_ref()
+            .is_none_or(|only| only.contains(plugin.identifier()))
+}
+
+fn needs_of(plugin: &Plugin) -> impl Iterator<Item = String> {
+    let provided = plugin
+        .package
+        .uses
+        .iter()
+        .filter_map(|spec| plugin_apis::provider_of(spec))
+        .map(|provider| unsafe { (*provider).identifier().to_owned() });
+
+    plugin
+        .package
+        .depends
+        .iter()
+        .map(|dependency| dependency.id.clone())
+        .chain(provided)
+}
+
+fn all_needs_of(plugin: &Plugin) -> Vec<String> {
+    let mut needs: Vec<String> = Vec::new();
+    let mut waiting: Vec<String> = needs_of(plugin).collect();
+
+    while let Some(need) = waiting.pop() {
+        if need == plugin.identifier() || needs.contains(&need) {
+            continue;
+        }
+
+        if let Some(needed) = find(&need) {
+            waiting.extend(needs_of(unsafe { &*needed }));
+        }
+
+        needs.push(need);
+    }
+
+    needs.sort();
+    needs
+}
+
+/// The addons that are switched on, each with everything it can't run without.
+pub fn enabled_with_needs() -> Vec<(String, Vec<String>)> {
+    let _held = lock();
+
+    plugins()
+        .into_iter()
+        .map(|plugin| unsafe { &*plugin })
+        .filter(|plugin| {
+            plugin.enabled && !plugin.internal && !plugin.package.library && runnable(plugin)
+        })
+        .map(|plugin| (plugin.identifier().to_owned(), all_needs_of(plugin)))
+        .collect()
+}
+
 pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
+    if !may_run(unsafe { &*plugin }) {
+        return false;
+    }
+
     if !runnable(unsafe { &*plugin }) {
         stop_plugin(plugin);
         let plugin = unsafe { &mut *plugin };
@@ -2476,7 +2564,7 @@ pub fn scan() {
     let (idle, eager): (Vec<_>, Vec<_>) = added
         .into_iter()
         .filter(|plugin| unsafe { (**plugin).enabled && !(**plugin).activates_on_event() })
-        .filter(|_| host().start_enabled)
+        .filter(|plugin| host().start_enabled && may_run(unsafe { &**plugin }))
         .partition(|plugin| unsafe { (**plugin).package.idle_start });
 
     let jobs = prepare::jobs(&eager);

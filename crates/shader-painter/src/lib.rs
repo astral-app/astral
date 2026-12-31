@@ -34,7 +34,7 @@ impl Painter {
         Ok(Painter {
             module,
             paint,
-            inputs: inputs(colors, 1.0),
+            inputs: inputs(colors, 1.0, false),
         })
     }
 
