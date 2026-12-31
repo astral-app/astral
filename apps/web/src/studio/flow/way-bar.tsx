@@ -71,10 +71,7 @@ export function WayBar(props: WayBarProps) {
 					</option>
 					<For each={moments().slice(0, LISTED)} keyed={(moment) => moment.id}>
 						{(moment) => (
-							<option
-								value={String(moment().id)}
-								selected={moment().id === chosen()}
-							>
+							<option value={String(moment().id)} selected={moment().id === chosen()}>
 								{momentTime(moment())} {causeText(moment().cause)}
 							</option>
 						)}
