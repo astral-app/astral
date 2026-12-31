@@ -3,7 +3,7 @@ import type { Flashing } from '~/studio/engine/rust/graphics-flashing.gen';
 import type { ZipFile } from '~/studio/export';
 import { parseToml } from '~/studio/engine/tools';
 import { shaderFlashes, wholeShader } from '~/studio/engine/preview';
-import { toBase64 } from '~/studio/workspace/pack-store';
+import { toBase64 } from '~/studio/workspace/base64';
 
 import { FASTEST, SHADER_FILE, SLOWEST, shaderCode, shaderFileIn } from './shader';
 

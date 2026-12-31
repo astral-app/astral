@@ -1,8 +1,11 @@
 import { For, Show } from 'solid-js';
 
+import { ImageIcon } from '~/ui/icons';
 import type { Session } from '~/studio/session';
 import { MAIN_FILE, pathsOf } from '~/studio/workspace/plugin-files';
 import type { Workspace } from '~/studio/workspace/workspace';
+
+import { pickedMedia } from './dropped-media';
 
 type FileTabsProps = { session: Session; workspace: Workspace };
 
@@ -14,7 +17,7 @@ type FileTabsProps = { session: Session; workspace: Workspace };
 export function FileTabs(props: FileTabsProps) {
 	return (
 		<nav class='file-tabs' aria-label='Files'>
-			<For each={pathsOf(props.session.files)}>
+			<For each={pathsOf(props.session.paths)}>
 				{(path) => (
 					<span class={['file-tab', { active: props.session.openPath === path }]}>
 						<button
@@ -45,6 +48,17 @@ export function FileTabs(props: FileTabsProps) {
 				onClick={() => void props.workspace.addFile()}
 			>
 				+
+			</button>
+			<button
+				type='button'
+				class='file-tab'
+				aria-label='Add pictures or sounds'
+				title='Add pictures or sounds'
+				onClick={async () =>
+					props.workspace.addMedia(await pickedMedia(props.session.media))
+				}
+			>
+				<ImageIcon />
 			</button>
 		</nav>
 	);

@@ -16,6 +16,7 @@ import {
 
 import type { ApiEntry } from '~/studio/engine/tools';
 
+import { mediaCompletions } from './media-paths';
 import { completionsAt, signatureAt, type Signature, type Suggestion } from './language-server';
 import { FUNCTION_DECLARATION } from './language';
 
@@ -81,11 +82,18 @@ function completionSource(context: CompletionContext): CompletionResult | null {
 	const word = context.matchBefore(/\w*/);
 	const before = context.state.sliceDoc(Math.max(0, context.pos - 1), context.pos);
 
-	if (!context.view || (!context.explicit && !/[\w.:"']/.test(before))) {
+	if (!context.view || (!context.explicit && !/[\w.:"'/-]/.test(before))) {
 		return null;
 	}
 
 	const options = completionsAt(context.view, context.pos).map(completion);
+	const media = mediaCompletions(context);
+
+	if (media && (options.length === 0 || media.from !== word?.from)) {
+		return media;
+	}
+
+	options.push(...(media?.options ?? []));
 
 	return options.length > 0
 		? { from: word?.from ?? context.pos, options, validFor: /^\w*$/ }

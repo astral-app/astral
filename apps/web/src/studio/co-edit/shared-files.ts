@@ -1,9 +1,12 @@
 import type { LoroDoc, LoroText, UndoManager, VersionVector } from 'loro-crdt/base64';
 
+import type { AddonFile } from '~/studio/workspace/addon-files';
 import { MAIN_FILE, pluginFiles, type PluginFiles } from '~/studio/workspace/plugin-files';
+import { pluginMedia } from '~/studio/workspace/plugin-media';
 
 const MAIN_TEXT = 'source';
 const PATHS = 'files';
+const MEDIA = 'media';
 const ABOUT = 'about';
 const NAME = 'name';
 const MOST_COMMITS = 20_000;
@@ -19,6 +22,13 @@ function isSame(first: PluginFiles, second: PluginFiles): boolean {
 	return (
 		paths.length === Object.keys(second).length &&
 		paths.every((path) => first[path] === second[path])
+	);
+}
+
+function isSameFile(first: Uint8Array, second: Uint8Array): boolean {
+	return (
+		first === second ||
+		(first.length === second.length && first.every((byte, index) => byte === second[index]))
 	);
 }
 
@@ -70,6 +80,7 @@ export class SharedFiles {
 	private moved: number | undefined;
 	private steps = 0;
 	private start: VersionVector;
+	private media: AddonFile[] = [];
 
 	private constructor(
 		private readonly doc: LoroDoc,
@@ -88,21 +99,29 @@ export class SharedFiles {
 	 * Shares a plugin along with the changes that led to it, so they can still be undone.
 	 * @param name The plugin's name.
 	 * @param states Reads its files after every change, oldest first.
+	 * @param media Its pictures and sounds after every change.
 	 * @returns The shared files, holding the last state, and the depth of each state for `travel`.
 	 */
-	static async of(name: string, states: () => PluginFiles[]) {
+	static async of(
+		name: string,
+		states: () => PluginFiles[],
+		media: () => AddonFile[][] = () => [],
+	) {
 		const { LoroDoc: Doc, UndoManager: Undoing } = await import('loro-crdt/base64');
 		const doc = new Doc();
 		const [first = {}, ...later] = states();
+		const [shown = [], ...shownLater] = media();
 
 		doc.getMap(ABOUT).set(NAME, name);
 		SharedFiles.put(doc, first);
+		SharedFiles.putMedia(doc, shown);
+		doc.commit();
 
 		const shared = new SharedFiles(doc, Undoing);
 		const depths = [
 			shared.depth,
-			...later.map((files) => {
-				shared.write(files);
+			...later.map((files, index) => {
+				shared.write(files, shownLater[index]);
 
 				return shared.depth;
 			}),
@@ -146,8 +165,25 @@ export class SharedFiles {
 				change(SharedFiles.textOf(doc, path), '');
 			}
 		}
+	}
 
-		doc.commit();
+	private static putMedia(doc: LoroDoc, media: AddonFile[]) {
+		const held = doc.getMap(MEDIA);
+		const names = new Set(media.map(({ name }) => name));
+
+		for (const { name, bytes } of media) {
+			const known = held.get(name);
+
+			if (!(known instanceof Uint8Array) || !isSameFile(known, bytes)) {
+				held.set(name, bytes);
+			}
+		}
+
+		for (const name of held.keys()) {
+			if (!names.has(name)) {
+				held.delete(name);
+			}
+		}
 	}
 
 	/** @returns The plugin's name in the studio that shared it, when that studio sent one. */
@@ -175,17 +211,53 @@ export class SharedFiles {
 		};
 	}
 
+	/** @returns The pictures and sounds as both studios made them, the same objects while nothing changed them. */
+	readMedia(): AddonFile[] {
+		const held = this.doc.getMap(MEDIA);
+		const media = pluginMedia(
+			held.keys().flatMap((name) => {
+				const bytes = held.get(name);
+
+				return bytes instanceof Uint8Array ? [{ name, bytes: new Uint8Array(bytes) }] : [];
+			}),
+		).map(
+			(file) =>
+				this.media.find(
+					({ name, bytes }) => name === file.name && isSameFile(bytes, file.bytes),
+				) ?? file,
+		);
+
+		if (
+			media.length !== this.media.length ||
+			media.some((file, index) => file !== this.media[index])
+		) {
+			this.media = media;
+		}
+
+		return this.media;
+	}
+
 	/**
 	 * Records what this studio changed.
 	 * @param files The files after the change.
+	 * @param media The pictures and sounds after it, unchanged by default.
 	 */
-	write(files: PluginFiles) {
-		if (isSame(files, this.read())) {
+	write(files: PluginFiles, media?: AddonFile[]) {
+		const newMedia = media && media !== this.readMedia() ? media : undefined;
+
+		if (isSame(files, this.read()) && !newMedia) {
 			return;
 		}
 
 		this.moved = undefined;
 		SharedFiles.put(this.doc, files);
+
+		if (newMedia) {
+			this.media = newMedia;
+			SharedFiles.putMedia(this.doc, newMedia);
+		}
+
+		this.doc.commit();
 		this.settle();
 	}
 

@@ -28,6 +28,8 @@ import { Segmented } from '~/ui';
 
 import { CodeEditor, type EditorApi } from './editor/code-editor';
 import { FileTabs } from './editor/file-tabs';
+import { droppedMedia, pickedMedia } from './editor/dropped-media';
+import { MediaPreview } from './editor/media-preview';
 import { recordingClip, startClip, stopClip } from './clip-recorder';
 import { BundleBar, BundleBuilder } from './builders/bundle-builder';
 import { EmojiPackBuilder } from './builders/emoji-pack-builder';
@@ -38,7 +40,7 @@ import { PREVIEW_FAMILY, packFaces } from './builders/font-pack';
 import { engine, onEngineReplaced } from './engine/engine';
 import { ShaderBuilder } from './builders/shader-builder';
 import { SoundPackBuilder } from './builders/sound-pack-builder';
-import { iconOverrides } from './builders/icon-pack';
+import { iconOverrides, pickFiles } from './builders/icon-pack';
 import { IconPackBuilder } from './builders/icon-pack-builder';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
@@ -82,6 +84,10 @@ import { KEYS } from './keys';
 import { crowdFromSearch, seedFromSearch, withCrowd, withSeed } from './world-seed';
 import { keepStudioOffline } from './offline/keep-offline';
 import { offlineAction } from './offline/offline-action';
+
+function hasFiles(event: DragEvent): boolean {
+	return event.dataTransfer?.types.includes('Files') ?? false;
+}
 
 function dialogOpen(): boolean {
 	return document.querySelector('[role=dialog][aria-modal=true]') !== null;
@@ -277,6 +283,26 @@ export function StudioApp() {
 
 		session.openPath = path;
 		setTimeout(() => editor?.reveal(line));
+	}
+
+	async function dropMedia(event: DragEvent) {
+		if (!isPlugin() || !hasFiles(event)) {
+			return;
+		}
+
+		event.preventDefault();
+		await workspace.addMedia(await droppedMedia(event, session.media));
+	}
+
+	async function replaceMedia(path: string) {
+		const type = path.slice(path.lastIndexOf('.'));
+		const [file] = await pickFiles(type, false);
+
+		if (file) {
+			await workspace.addMedia([
+				{ name: path, bytes: new Uint8Array(await file.arrayBuffer()) },
+			]);
+		}
 	}
 
 	function format() {
@@ -514,6 +540,16 @@ export function StudioApp() {
 				},
 			},
 			plugin && {
+				id: 'new-media',
+				label: 'Add a picture or sound…',
+				group: 'Code',
+				icon: ImageIcon,
+				run: async () => {
+					studio.setView('code');
+					await workspace.addMedia(await pickedMedia(session.media));
+				},
+			},
+			plugin && {
 				id: 'format',
 				label: 'Format',
 				group: 'Code',
@@ -734,62 +770,87 @@ export function StudioApp() {
 								<PluginFacts session={session} />
 							</Show>
 						</div>
-						<Show
-							when={
-								studio.currentView === 'code' &&
-								Object.keys(session.files).length > 0
-							}
-						>
+						<Show when={studio.currentView === 'code' && session.paths.length > 0}>
 							<FileTabs session={session} workspace={workspace} />
 						</Show>
 						<BundleBar workspace={workspace} />
 						<Switch>
 							<Match when={studio.currentView === 'code'}>
-								<div class={['pane', { 'with-outline': layout.outline }]}>
+								<div
+									class={['pane', { 'with-outline': layout.outline }]}
+									onDragOver={(event) =>
+										hasFiles(event) && event.preventDefault()
+									}
+									onDrop={(event) => void dropMedia(event)}
+								>
 									<Show when={session.openPath} keyed>
 										{(path) => (
-											<CodeEditor
-												value={session.text}
-												lua={path.endsWith('.lua')}
-												entries={session.entries}
-												path={path}
-												files={session.folder}
-												onChangeFiles={(files, label) =>
-													session.changeFiles(files, label)
-												}
-												problems={session.problems}
-												controls={(api) => (editor = api)}
-												breakpoints={
-													path === MAIN_FILE ? debug.breakpoints : []
-												}
-												pausedLine={
-													path === MAIN_FILE &&
-													session.consoleTab === 'debug'
-														? debug.current?.line
-														: undefined
-												}
-												onToggleBreakpoint={
-													path === MAIN_FILE
-														? (line) => debug.toggle(line)
-														: undefined
-												}
-												heat={instruments.coverageOf(
-													chunkOf(session.control.addonId, path),
+											<Show
+												when={session.media.find(
+													({ name }) => name === path,
 												)}
-												values={session.control.values.linesOf(
-													chunkOf(session.control.addonId, path),
-												)}
-												onEarlierValues={(line) =>
-													session.control.values.earlier(
-														chunkOf(session.control.addonId, path),
-														line,
-													)
+												fallback={
+													<CodeEditor
+														value={session.text}
+														lua={path.endsWith('.lua')}
+														entries={session.entries}
+														path={path}
+														files={session.folder}
+														media={session.media.map(
+															({ name }) => name,
+														)}
+														onChangeFiles={(files, label) =>
+															session.changeFiles(files, label)
+														}
+														problems={session.problems}
+														controls={(api) => (editor = api)}
+														breakpoints={
+															path === MAIN_FILE
+																? debug.breakpoints
+																: []
+														}
+														pausedLine={
+															path === MAIN_FILE &&
+															session.consoleTab === 'debug'
+																? debug.current?.line
+																: undefined
+														}
+														onToggleBreakpoint={
+															path === MAIN_FILE
+																? (line) => debug.toggle(line)
+																: undefined
+														}
+														heat={instruments.coverageOf(
+															chunkOf(session.control.addonId, path),
+														)}
+														values={session.control.values.linesOf(
+															chunkOf(session.control.addonId, path),
+														)}
+														onEarlierValues={(line) =>
+															session.control.values.earlier(
+																chunkOf(
+																	session.control.addonId,
+																	path,
+																),
+																line,
+															)
+														}
+														onInput={(value) =>
+															session.editedText(value)
+														}
+														onUndo={() => session.undo()}
+														onRedo={() => session.redo()}
+														vim={layout.vim}
+													/>
 												}
-												onInput={(value) => session.editedText(value)}
-												onUndo={() => session.undo()}
-												onRedo={() => session.redo()}
-												vim={layout.vim}
-											/>
+											>
+												{(file) => (
+													<MediaPreview
+														file={file()}
+														onReplace={() => void replaceMedia(path)}
+													/>
+												)}
+											</Show>
 										)}
 									</Show>
 									<Show when={layout.outline}>

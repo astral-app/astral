@@ -106,3 +106,29 @@ test('edits that arrive while the joined plugin opens are kept for later', async
 	});
 	expect(shown).toEqual(['ab']);
 });
+
+const SPROUT = { name: 'assets/sprout.png', bytes: new Uint8Array([1, 2, 3]) };
+const DING = { name: 'ding.mp3', bytes: new Uint8Array([4, 5]) };
+
+test('pictures reach the other studio while two edit together', async () => {
+	const { shared: host } = await SharedFiles.of(
+		'Sprout',
+		() => [{ 'main.lua': 'a' }, { 'main.lua': 'a' }],
+		() => [[], [SPROUT]],
+	);
+	const guest = await SharedFiles.from(host.snapshot());
+
+	host.onEdit((bytes) => guest.take(bytes));
+	guest.onEdit((bytes) => host.take(bytes));
+	expect(guest.readMedia()).toEqual([SPROUT]);
+	expect(guest.readMedia()).toBe(guest.readMedia());
+
+	guest.write(guest.read(), [SPROUT, DING]);
+	expect(guest.depth).toBe(1);
+	await Promise.resolve();
+	expect(host.readMedia()).toEqual([SPROUT, DING]);
+
+	guest.travel(0);
+	await Promise.resolve();
+	expect(host.readMedia()).toEqual([SPROUT]);
+});
