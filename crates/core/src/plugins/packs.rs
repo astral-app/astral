@@ -232,11 +232,10 @@ fn icon_recipe(pack: &Value) -> Option<Recipe> {
     recipe.check().ok().map(|()| recipe)
 }
 
-/// What tells one Discord release from the next: its build, or its version on phones that report no build.
+/// Discord's version and build number, as read at launch.
 fn discord_release() -> String {
-    Some(crate::app::reports::discord_build())
-        .filter(|build| !build.is_empty())
-        .or_else(|| crate::app::state::app().map(|current| current.discord_version.clone()))
+    crate::app::state::app()
+        .map(|current| current.discord_version.clone())
         .unwrap_or_default()
 }
 

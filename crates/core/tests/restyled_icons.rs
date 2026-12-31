@@ -138,12 +138,12 @@ fn restyles_on(name: &str, discord_version: &str) -> bool {
 }
 
 #[test]
-fn a_phone_without_a_build_number_goes_by_discords_version() {
+fn icons_are_redrawn_for_the_discord_version_that_launched() {
     assert!(restyles_on("restyled-version", "361.0"));
 }
 
 #[test]
-fn a_phone_that_knows_neither_keeps_discords_icons() {
+fn an_unknown_discord_version_keeps_discords_icons() {
     assert!(!restyles_on("restyled-unknown", ""));
     assert_eq!(times_read("ic_white"), 0);
 }
