@@ -18,6 +18,20 @@ end)
 
 `astral.sleep(ms)` pauses the task. Both need API 0.1.21.
 
+## Hooks That Wait
+
+The `send` function of `astral.messages.hook` and the `request` function of `astral.net.intercept` may wait as well (API 0.36.0). astral keeps the message or request until the function returns, and then does what it returned:
+
+```lua main.lua
+astral.messages.hook({
+	send = fn(message)
+		return astral.await(astral.ui.confirm, { title = "Send this?" }) and message
+	end,
+})
+```
+
+An error or turning the addon off ends the wait. After 10 minutes the message leaves without the change.
+
 ## Timers
 
 ```lua main.lua
