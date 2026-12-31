@@ -1,6 +1,8 @@
 Cargo.toml
 .cargo/config.toml
 rust-toolchain.toml
+.github/actions/whizzler/revision
+.github/actions/whizzler/install.sh
 keys
 vendor
 packages/sdk

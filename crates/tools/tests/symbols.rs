@@ -113,3 +113,44 @@ fn android_reports_get_names_from_the_unstripped_library() {
     let other = report.replace(build, "1234");
     assert!(android_symbols::symbolicate(&library, &other).is_err());
 }
+
+fn without_debug_data(mut library: Vec<u8>) -> Vec<u8> {
+    let marker = b"debug_";
+
+    for start in 0..library.len() - marker.len() {
+        if library[start..].starts_with(marker) {
+            library[start] = b'x';
+        }
+    }
+
+    library
+}
+
+#[test]
+fn a_library_without_debug_data_still_names_its_functions() {
+    let data = without_debug_data(dwarf());
+
+    for (offset, want) in [
+        (0x2d8, Some("sum_squares (in sample.dylib)")),
+        (0x324, Some("answer (in sample.dylib)")),
+        (0x10_0000, None),
+    ] {
+        assert_eq!(
+            symbolicate(&data, "sample.dylib", "arm64", UUID, offset).as_deref(),
+            want,
+            "0x{offset:x}"
+        );
+    }
+
+    let library = without_debug_data(
+        std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/symbols/sample.so"
+        ))
+        .expect("fixture"),
+    );
+    assert_eq!(
+        android_symbols::symbolicate(&library, "#00 libastral.so+0x171c\n").as_deref(),
+        Ok("#00 libastral.so+0x171c  answer (in libastral.so)\n")
+    );
+}

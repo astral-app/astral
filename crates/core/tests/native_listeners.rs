@@ -266,6 +266,54 @@ fn the_first_message_is_changed_in_place_when_no_addon_reads_it() {
 }
 
 #[test]
+fn messages_of_the_open_chat_reach_a_shader_that_listens() {
+    use astral_core::wire::backdrop::set_living;
+    use astral_core::wire::ids::wire_set_current_channel;
+    use astral_core::wire::shader::{Clock, Painting};
+
+    const LIVELINESS: usize = 20;
+    const TYPING: usize = 22;
+
+    let _serial = serial();
+    start_listener("chat-pulse", "'events.gateway'", "");
+
+    let painting = Painting {
+        source: String::new(),
+        inputs: vec![0.0; 24],
+        speed: 1.0,
+        listens: true,
+        wakes: true,
+    };
+
+    set_living(Vec::new(), Some(painting.clone()), 1.0);
+    wire_set_current_channel(709_062_739_581_992_968);
+    let mut clock = Clock::new(&painting);
+    assert_eq!(clock.step(1000.0)[LIVELINESS..=TYPING], [0.0, 3600.0, 0.0]);
+
+    for (kind, data) in [
+        ("TYPING_START", json!({ "user_id": "123456789012345678" })),
+        (
+            "MESSAGE_CREATE",
+            json!({ "author": { "id": "123456789012345679" } }),
+        ),
+    ] {
+        let mut data = data;
+        data["channel_id"] = json!("709062739581992968");
+        let message = json!({ "op": 0, "s": 1, "t": kind, "d": data }).to_string();
+        astral_core::lua::host::events::process_gateway_message(message.as_bytes());
+    }
+
+    assert!(clock.wait_ms(1010.0).is_some());
+    let numbers = clock.step(1040.0);
+    assert!(numbers[LIVELINESS] > 0.0);
+    assert_eq!(numbers[TYPING], 1.0);
+
+    set_living(Vec::new(), None, 1.0);
+    wire_set_current_channel(0);
+    stop_host();
+}
+
+#[test]
 fn typed_keys_are_not_events_for_addons() {
     let _serial = serial();
     start_listener("typed-keys", "'ui.patch'", "");

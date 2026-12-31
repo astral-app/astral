@@ -129,7 +129,7 @@ fn format(fix: bool) -> Result<(), String> {
 
     match WalkRunner::new(command).run() {
         FormatResult::None | FormatResult::FormatSucceeded => Ok(()),
-        other => Err(format!("oxfmt: {other:?}, run cargo astral format")),
+        other => Err(format!("oxfmt: {other:?}, run whizzler astral format")),
     }
 }
 
