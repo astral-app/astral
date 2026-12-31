@@ -252,7 +252,7 @@ pub fn bridge_call(frame: &[u8]) {
     }
 
     if let Some(name) = socket_call(number) {
-        let what = if name.ends_with(".send") {
+        let what = if name.starts_with("WebSocket.send") {
             "gateway".to_owned()
         } else {
             name

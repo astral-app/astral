@@ -366,12 +366,24 @@ fn batched_frames(batch: &[u8]) -> Option<(usize, Vec<&[u8]>)> {
     Some((first, frames))
 }
 
-pub fn filter(dispatch: &[u8], mut handle: impl FnMut(&[u8]) -> i32) -> Remaining {
+pub fn filter(dispatch: &[u8], handle: impl FnMut(&[u8]) -> i32) -> Remaining {
+    filter_of(None, dispatch, handle)
+}
+
+fn filter_of(
+    guest: Option<u64>,
+    dispatch: &[u8],
+    mut handle: impl FnMut(&[u8]) -> i32,
+) -> Remaining {
     let mut taken = |frame: &[u8]| {
         super::bridge_compare::bridge_event(frame);
         crate::wire::host_taps::observe_event(frame);
 
         if crate::wire::uploads::answers(frame) {
+            return true;
+        }
+
+        if guest.is_some_and(|guest| super::bridge_traffic::takes_event(guest, frame)) {
             return true;
         }
 
@@ -416,6 +428,11 @@ pub fn filter(dispatch: &[u8], mut handle: impl FnMut(&[u8]) -> i32) -> Remainin
 
 pub fn observe(dispatch: &[u8]) -> Remaining {
     filter(dispatch, |_| PASS)
+}
+
+/// Like `observe`, for a platform whose traffic `bridge_traffic` handles.
+pub fn observe_of(guest: u64, dispatch: &[u8]) -> Remaining {
+    filter_of(Some(guest), dispatch, |_| PASS)
 }
 
 fn row_pressed(event: crate::lua::enums::Event, list: i32, row: i64) -> i32 {

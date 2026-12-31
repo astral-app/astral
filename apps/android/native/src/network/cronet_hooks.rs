@@ -1,4 +1,4 @@
-use astral_core::app::{self, exchange};
+use astral_core::app::{self, bridge_traffic, exchange};
 use astral_core::support::address::path_of;
 use jni::Env;
 use jni::errors::Result;
@@ -23,6 +23,10 @@ fn blocked_replacement(url: &str) -> Option<String> {
 
 fn answered_replacement(url: &str) -> Option<String> {
     if exchange::plan_flags("GET", url, false) & exchange::INTERCEPT == 0 {
+        return None;
+    }
+
+    if bridge_traffic::already_handled("GET", url) {
         return None;
     }
 

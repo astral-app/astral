@@ -829,6 +829,15 @@ const GATEWAY_FED_EVENTS: u64 = host::event_bit(Event::Gateway)
 pub fn needs_gateway_events() -> bool {
     let _held = host::lock();
 
+    reads_gateway()
+}
+
+/// Like `needs_gateway_events`, but answers yes instead of waiting while other addon code runs.
+pub fn may_need_gateway_events() -> bool {
+    host::try_lock().is_none_or(|_held| reads_gateway())
+}
+
+fn reads_gateway() -> bool {
     super::http::has_commands()
         || crate::discord::settings_override::active()
         || super::live::is_followed()

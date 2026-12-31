@@ -41,6 +41,7 @@ mod backup;
 mod backup_signature;
 mod bridge_compare;
 mod bridge_discovery;
+mod bridge_traffic;
 mod bundles;
 mod byte_search;
 mod captured_screen;
