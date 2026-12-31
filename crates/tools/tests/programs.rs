@@ -80,7 +80,7 @@ fn every_program_hands_over_what_astral_says() {
             continue;
         }
 
-        for start in starts(&root.join(member)) {
+        for start in starts(&root.join(&member)) {
             assert!(
                 hands_over(&start),
                 "{} never hands over astral's texts and API; call astral_data first",
@@ -111,7 +111,7 @@ fn only_programs_contain_what_astral_says() {
     let mut users: Vec<String> = members(&root)
         .into_iter()
         .filter(|member| {
-            closure::local_dependencies(&root.join(member))
+            closure::local_dependencies(&root.join(&member))
                 .iter()
                 .any(|dependency| dependency.canonicalize().is_ok_and(|path| path == data))
         })
