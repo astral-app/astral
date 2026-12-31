@@ -29,7 +29,7 @@ const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 
-const TARGETED_ROUTES: [&str; 11] = [
+const TARGETED_ROUTES: [&str; 13] = [
     PLUGIN_ROUTE,
     PLUGIN_SETTINGS_ROUTE,
     PLUGIN_COLOR_ROUTE,
@@ -37,6 +37,8 @@ const TARGETED_ROUTES: [&str; 11] = [
     bundles::ROUTE,
     super::entity_picker_page::ROUTE,
     super::plugin_scope_page::ROUTE,
+    super::exceptions_page::ROUTE,
+    super::exceptions_page::EDIT_ROUTE,
     super::reviews_page::ROUTE,
     super::review_page::ROUTE,
     super::tweaks_page::PART_ROUTE,
@@ -1708,8 +1710,15 @@ fn color_row(entry: &Value) -> Row {
 
 #[optimize(size)]
 pub(super) fn text_setting_for(plugin: &Value, key: &str) -> Option<Value> {
-    array(plugin, "textSettings")
+    listed_setting(plugin, "textSettings", key)
+}
+
+/// A setting of a plugin, or one of the exceptions to its settings, by the name its rows go under.
+#[optimize(size)]
+fn listed_setting(plugin: &Value, kind: &str, key: &str) -> Option<Value> {
+    array(plugin, kind)
         .into_iter()
+        .chain(array(plugin, "exceptions"))
         .find(|entry| string(entry, "key") == key)
 }
 
@@ -2054,9 +2063,7 @@ fn option_matches(option: &Value, query: &str) -> bool {
 
 #[optimize(size)]
 fn choice_setting_for(identifier: &str, key: &str) -> Option<Value> {
-    array(&plugin_with_id(identifier)?, "switches")
-        .into_iter()
-        .find(|entry| string(entry, "key") == key)
+    listed_setting(&plugin_with_id(identifier)?, "switches", key)
 }
 
 #[optimize(size)]
@@ -2468,7 +2475,7 @@ fn plugin_settings_page(identifier: &str) -> Page {
             grouped
                 .entry(name)
                 .or_default()
-                .push(searchable_choice_row(entry));
+                .extend(with_exception(entry, vec![searchable_choice_row(entry)]));
             continue;
         }
 
@@ -2480,7 +2487,10 @@ fn plugin_settings_page(identifier: &str) -> Page {
             && !segmented(entry)
         {
             let choice = format!("choice:{}", string(entry, "key"));
-            grouped.insert(choice.clone(), choice_setting_rows(entry));
+            grouped.insert(
+                choice.clone(),
+                with_exception(entry, choice_setting_rows(entry)),
+            );
             titles.insert(choice.clone(), string(entry, "title"));
             order.push(choice);
             continue;
@@ -2503,7 +2513,10 @@ fn plugin_settings_page(identifier: &str) -> Page {
             vec![setting_row(entry, *text_setting)]
         };
 
-        grouped.entry(name).or_default().extend(rows);
+        grouped
+            .entry(name)
+            .or_default()
+            .extend(with_exception(entry, rows));
     }
 
     let mut sections: Vec<Section> = order
@@ -2515,8 +2528,50 @@ fn plugin_settings_page(identifier: &str) -> Page {
             )
         })
         .collect();
-    sections.push(section(tr("ASTRAL_MANAGE"), vec![reset_row()]));
+    let manage = super::exceptions_page::link_row(&plugin)
+        .into_iter()
+        .chain([reset_row()])
+        .collect();
+    sections.push(section(tr("ASTRAL_MANAGE"), manage));
     page(&listing_texts::name(&plugin), sections)
+}
+
+/// The rows of a setting, and a row for the exception that applies to it right now.
+#[optimize(size)]
+fn with_exception(entry: &Value, mut rows: Vec<Row>) -> Vec<Row> {
+    rows.extend(super::exceptions_page::applying_row(entry));
+    rows
+}
+
+/// The rows to choose a setting's value with.
+#[optimize(size)]
+pub(super) fn value_rows(entry: &Value) -> Vec<Row> {
+    if !array(entry, "options").is_empty() {
+        choice_setting_rows(entry)
+    } else {
+        vec![setting_row(entry, !entry["maxLength"].is_null())]
+    }
+}
+
+/// A setting's value in words.
+#[optimize(size)]
+pub(super) fn value_text(entry: &Value) -> String {
+    if !array(entry, "options").is_empty() {
+        selected_option_title(entry)
+    } else if flag(entry, "number") {
+        format_number(number(entry, "value"))
+    } else if entry["maxLength"].is_null() {
+        tr(if flag(entry, "on") {
+            "ASTRAL_CLOUD_SYNC_ON"
+        } else {
+            "ASTRAL_CLOUD_SYNC_OFF"
+        })
+        .to_owned()
+    } else if string(entry, "value").is_empty() && flag(entry, "color") {
+        tr("ASTRAL_AUTOMATIC").to_owned()
+    } else {
+        string(entry, "value")
+    }
 }
 
 #[optimize(size)]
@@ -3932,13 +3987,10 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
     } else if let Some(room) = key.strip_prefix(LEAVE_ROOM) {
         room.parse().map(rooms::leave_for_good).ok();
     } else if let Some(setting_key) = key.strip_prefix("switch.setting.") {
-        for entry in array(&plugin, "switches")
-            .iter()
-            .filter(|entry| string(entry, "key") == setting_key)
-        {
+        if let Some(entry) = listed_setting(&plugin, "switches", setting_key) {
             host(
                 "setSwitch",
-                &json!([identifier, setting_key, !flag(entry, "on")]),
+                &json!([identifier, setting_key, !flag(&entry, "on")]),
             );
         }
     } else if let Some(button) = key.strip_prefix("button.") {
@@ -3948,25 +4000,22 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         if let Some((setting_key, position)) = rest.rsplit_once('=') {
             let position = leading_integer(position);
 
-            for entry in array(&plugin, "switches")
-                .iter()
-                .filter(|entry| flag(entry, "number") && string(entry, "key") == setting_key)
+            if let Some(entry) = listed_setting(&plugin, "switches", setting_key)
+                .filter(|entry| flag(entry, "number"))
             {
                 host(
                     "setNumber",
                     &json!([
                         identifier,
                         setting_key,
-                        number(entry, "min") + position as f64 * number(entry, "step")
+                        number(&entry, "min") + position as f64 * number(&entry, "step")
                     ]),
                 );
             }
         }
     } else if let Some(setting_key) = key.strip_prefix("text.") {
         if capable("editText")
-            && let Some(entry) = array(&plugin, "textSettings")
-                .into_iter()
-                .find(|entry| string(entry, "key") == setting_key)
+            && let Some(entry) = text_setting_for(&plugin, setting_key)
         {
             let maximum = number(&entry, "maxLength").max(0.0) as usize;
             let (identifier, setting_key, changed) = (
@@ -4005,6 +4054,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         changed();
     } else if key == super::plugin_scope_page::ROW {
         return Some(format!("{}{identifier}", super::plugin_scope_page::ROUTE));
+    } else if let Some(destination) = super::exceptions_page::link(identifier, key) {
+        return Some(destination);
     } else if key == "reset" {
         host("resetSettings", &json!([identifier]));
     } else if key == NEWER_DATA {
@@ -4210,6 +4261,14 @@ pub fn model(route: &str) -> Page {
         return super::plugin_scope_page::model(identifier).unwrap_or_else(missing_plugin_page);
     }
 
+    if let Some(identifier) = route.strip_prefix(super::exceptions_page::ROUTE) {
+        return super::exceptions_page::model(identifier).unwrap_or_else(missing_plugin_page);
+    }
+
+    if let Some(target) = route.strip_prefix(super::exceptions_page::EDIT_ROUTE) {
+        return super::exceptions_page::edit_model(target).unwrap_or_else(missing_plugin_page);
+    }
+
     if let Some(identifier) = route.strip_prefix(PLUGIN_SETTINGS_ROUTE) {
         return plugin_settings_page(identifier);
     }
@@ -4314,6 +4373,15 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
         let destination = super::plugin_scope_page::action(identifier, key);
         changed();
         return destination;
+    }
+
+    if let Some(identifier) = route.strip_prefix(super::exceptions_page::ROUTE) {
+        return super::exceptions_page::action(identifier, key);
+    }
+
+    if let Some(target) = route.strip_prefix(super::exceptions_page::EDIT_ROUTE) {
+        return super::exceptions_page::edit_action(target, key)
+            .unwrap_or_else(|identifier| plugin_action(identifier, key, &changed));
     }
 
     if let Some(identifier) = route.strip_prefix(PLUGIN_SETTINGS_ROUTE) {

@@ -174,6 +174,7 @@ mod search_rank;
 mod secret_mask;
 mod serde_layout;
 mod session_environment;
+mod setting_exceptions;
 mod settings_layout;
 mod settings_search;
 mod settings_store;
