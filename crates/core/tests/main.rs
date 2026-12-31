@@ -48,6 +48,7 @@ mod changed_requests;
 mod changelog;
 mod client_requests;
 mod cloud;
+mod cloud_lock;
 mod cloud_storage;
 mod cloud_themes;
 mod cold_decorations;

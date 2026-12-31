@@ -1,8 +1,8 @@
 use core::cell::RefCell;
 use core::ffi::c_void;
 use core::time::Duration;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use astral_core::app;
 use astral_core::app::host::{Bridge, Reply, Request};
