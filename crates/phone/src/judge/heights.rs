@@ -55,7 +55,7 @@ fn is_chat(tree: &Tree) -> bool {
     tree.props.get("accessibilityId").and_then(Value::as_str) == Some(CHAT)
 }
 
-fn list_in<'t>(tree: &'t Tree, path: String, is_inside: bool) -> Option<(&'t Tree, String)> {
+fn list_in(tree: &Tree, path: String, is_inside: bool) -> Option<(&Tree, String)> {
     let is_inside = is_inside || is_chat(tree);
 
     if is_inside && tree.kind == "list" {
