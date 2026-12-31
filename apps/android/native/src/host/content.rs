@@ -6,11 +6,54 @@ const READ_CHUNK: usize = 64 * 1024;
 const MODE_PRIVATE: i32 = 0;
 
 pub fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
-    env.call_static_method(
-        jni::jni_str!("android/app/ActivityThread"),
-        jni::jni_str!("currentApplication"),
-        jni::jni_sig!("()Landroid/app/Application;"),
-        &[],
+    let started = env
+        .call_static_method(
+            jni::jni_str!("android/app/ActivityThread"),
+            jni::jni_str!("currentApplication"),
+            jni::jni_sig!("()Landroid/app/Application;"),
+            &[],
+        )?
+        .l()?;
+
+    if started.is_null() {
+        package_context(env)
+    } else {
+        Ok(started)
+    }
+}
+
+/// Discord's context while Android still creates its application, which is when addons start.
+fn package_context<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
+    let package = env
+        .call_static_method(
+            jni::jni_str!("android/app/ActivityThread"),
+            jni::jni_str!("currentPackageName"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
+        .l()?;
+    let thread = env
+        .call_static_method(
+            jni::jni_str!("android/app/ActivityThread"),
+            jni::jni_str!("currentActivityThread"),
+            jni::jni_sig!("()Landroid/app/ActivityThread;"),
+            &[],
+        )?
+        .l()?;
+    let system = env
+        .call_method(
+            &thread,
+            jni::jni_str!("getSystemContext"),
+            jni::jni_sig!("()Landroid/app/ContextImpl;"),
+            &[],
+        )?
+        .l()?;
+
+    env.call_method(
+        &system,
+        jni::jni_str!("createPackageContext"),
+        jni::jni_sig!("(Ljava/lang/String;I)Landroid/content/Context;"),
+        &[JValue::Object(&package), JValue::Int(0)],
     )?
     .l()
 }

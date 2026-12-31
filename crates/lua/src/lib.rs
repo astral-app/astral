@@ -24,6 +24,7 @@ pub mod instrument;
 pub mod json;
 pub mod libraries;
 pub mod live_values;
+pub mod missing_fields;
 pub mod origins;
 pub mod pins;
 pub mod platform_constants;

@@ -43,7 +43,9 @@ export type HarReply = JsonValue | { answers: number } | null;
 
 export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
 
-export type HuntReply = Array<string> | PhoneHunt.Report | PhoneScenario.Written | null;
+export type HuntReply = Array<string> | PhoneHunt.Report | HuntedTest | null;
+
+export type HuntedTest = { on_phone: boolean; text: string; missed: Array<string> };
 
 export type InstalledApps = { apps: Array<PhoneDevice.App> };
 

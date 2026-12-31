@@ -45,6 +45,7 @@ pub mod together;
 mod uploads;
 mod voice;
 pub mod walk;
+mod web;
 mod why;
 
 pub use astral_world::Pace;
@@ -56,10 +57,15 @@ pub use har::Har;
 pub use input::Input;
 pub use journal::{Difference, Journal, Listed, Look, NodeChange, PastFrame};
 pub use library::Library;
-pub use plugin_test::{ObservedCall, write_hunted_test, write_plugin_test};
+
+pub use plugin_test::{
+    ObservedCall, write_hunted_phone_test, write_hunted_test, write_plugin_test,
+};
+
 pub use rest::uncover;
 pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
 pub use scenario::{Written, write_scenario};
+pub use web::WebAnswer;
 
 pub use session::{Phone, Pressed, Pumped, Route, Start};
 pub use simulator::{Frame, Network, Setup, Simulator, Tick};
