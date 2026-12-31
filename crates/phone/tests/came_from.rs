@@ -12,8 +12,10 @@ const ADDRESS: &str = "https://api.example.com/people";
 const DRAW: &str = "local shown = nil\nlocal fn draw(text) shown = text astral.ui.refresh() end\nastral.ui.insert({ id = 'message.content:' }, fn() return shown and { type = 'text', text = shown } end)\n";
 
 fn never_answers(options: &Value) -> Option<Value> {
-    while options["url"] == ADDRESS {
-        std::thread::park();
+    if options["url"] == ADDRESS {
+        loop {
+            std::thread::park();
+        }
     }
 
     None
