@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
@@ -12,17 +13,14 @@ fn note() -> Option<PathBuf> {
     )
 }
 
-const WHIZZLER: &str = "__WHIZZLER_";
-
-/// The tool must come from the compiler that built this program, or everything is compiled a second time.
-fn builder() -> &'static str {
-    let is_whizzler =
-        std::env::vars_os().any(|(name, _)| name.to_string_lossy().starts_with(WHIZZLER));
-
-    if is_whizzler { "whizzler" } else { "cargo" }
+/// The program that started this one. mbx stands in front of the real cargo that `CARGO` names, and without it nothing comes from its cache.
+fn first_cargo() -> OsString {
+    std::env::var_os("CARGO")
+        .filter(|_| std::env::var_os("MBX_CARGO_SHIM_DEPTH").is_none())
+        .unwrap_or_else(|| "cargo".into())
 }
 
-/// The inner build must see what the first one saw: another environment, or one without the build cache, compiles everything again.
+/// The inner cargo must see what the first one saw: another environment, or one without the build cache, compiles everything again.
 fn set_by_the_outer_cargo(name: &str) -> bool {
     name == "CARGO"
         || [
@@ -30,7 +28,6 @@ fn set_by_the_outer_cargo(name: &str) -> bool {
             "CARGO_MANIFEST_",
             "CARGO_PKG_",
             "MBX_CARGO_SHIM_",
-            WHIZZLER,
         ]
         .iter()
         .any(|start| name.starts_with(start))
@@ -51,8 +48,7 @@ fn main() -> ExitCode {
         eprintln!("{}: {error}; building it again", tool.display());
     }
 
-    let builder = builder();
-    let mut command = Command::new(builder);
+    let mut command = Command::new(first_cargo());
 
     for (name, _) in std::env::vars_os() {
         if set_by_the_outer_cargo(&name.to_string_lossy()) {
@@ -69,7 +65,7 @@ fn main() -> ExitCode {
     }
 
     let error = command.exec();
-    eprintln!("{builder}: {error}");
+    eprintln!("cargo: {error}");
 
     ExitCode::FAILURE
 }
