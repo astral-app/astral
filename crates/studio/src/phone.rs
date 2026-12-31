@@ -15,6 +15,7 @@ use astral_phone::addon_test::{AddonTest, Progress, TestStep};
 use astral_phone::came_from::{Question, Trail};
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::effect::{Contrast, outlined};
+use astral_phone::hunt::place::{Place, moved};
 use astral_phone::hunt::{Attempt, Deed, Hunt, Report};
 use astral_phone::judge;
 use astral_phone::judge::catch_up::CatchUp;
@@ -663,6 +664,8 @@ pub enum HuntCommand {
     Prepare {
         plugin: String,
         attempt: Attempt,
+        /// Where the attempt was found.
+        place: Place,
     },
     Act {
         plugin: String,
@@ -715,6 +718,8 @@ pub enum HuntReply {
     Learned(Vec<Attempt>),
     Test(HuntedTest),
     Nodes(Vec<i64>),
+    /// The attempt as this phone can do it.
+    Ready(Attempt),
     Done(()),
 }
 
@@ -764,10 +769,15 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
             astral_phone::hunt::replay(simulator, &plugin, &attempt);
             HuntReply::Done(())
         }),
-        HuntCommand::Prepare { plugin, attempt } => with_phone(|simulator| {
+        HuntCommand::Prepare {
+            plugin,
+            attempt,
+            place,
+        } => with_phone(|simulator| {
             simulator.visit(FIRST_SCREEN);
+            let attempt = moved(&attempt, &place, &Place::of(simulator));
             astral_phone::hunt::prepare(simulator, &plugin, &attempt);
-            HuntReply::Done(())
+            HuntReply::Ready(attempt)
         }),
         HuntCommand::Act { plugin, deed } => with_phone(|simulator| {
             astral_phone::hunt::act(simulator, &plugin, &deed);
