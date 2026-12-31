@@ -118,9 +118,14 @@ fn original(root: &Path, pointer: &Path) -> Option<Original> {
     let text = std::fs::read_to_string(pointer).ok()?;
     let relative = pointer.strip_prefix(root).ok()?.to_str()?;
     let parts: Vec<&str> = relative.split('/').collect();
-    let tone = (parts.len() == 5).then(|| parts[2]);
-    let metadata =
-        std::fs::read_to_string(root.join(parts[0]).join(parts[1]).join("metadata.json"));
+    let (&[assets, name], inside) = parts.split_first_chunk()?;
+
+    let tone = match inside {
+        [tone, _, _] => Some(*tone),
+        _ => None,
+    };
+
+    let metadata = std::fs::read_to_string(root.join(assets).join(name).join("metadata.json"));
     let metadata: Value = serde_json::from_str(&metadata.ok()?).ok()?;
 
     Some(Original {
