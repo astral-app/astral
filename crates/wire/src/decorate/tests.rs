@@ -279,6 +279,73 @@ fn full_width_media_shrinks_by_both_insets() {
 }
 
 #[test]
+fn a_link_preview_widens_its_bubble_and_fits_inside_it() {
+    let sized = |id, width, height| super::SizedNode {
+        id,
+        width,
+        height,
+        radius: None,
+    };
+
+    let block = Block {
+        id: 1,
+        media: true,
+        card: 2,
+        sized: vec![
+            sized(2, 309.0, None),
+            sized(3, 277.0, Some(207.0)),
+            sized(4, 80.0, Some(80.0)),
+        ],
+        ..Block::default()
+    };
+
+    let surface = super::BubbleSurface::default();
+
+    for (shown, card) in [(true, 309.0 - f64::from(MEDIA_INSET) * 2.0), (false, 309.0)] {
+        let mut out = Out::batch();
+
+        super::surface::write_block_update(
+            &mut out,
+            &block,
+            super::surface::BlockLook {
+                shown,
+                merged: shown,
+                color: 0xFF00_0000,
+                radius: 16.0,
+                bubble_padding: super::NO_PADDING,
+                surface: &surface,
+            },
+        );
+
+        let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
+        out.discard();
+        let mut spans = vec![Span::default(); MAX_SPANS];
+        let mut count = 0;
+        assert_eq!(
+            unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+            0
+        );
+        let width = properties::current().width;
+
+        let widths: Vec<_> = spans[..count]
+            .iter()
+            .filter_map(|span| Some((span.id, super::number_property(&bytes, span, width)?)))
+            .collect();
+
+        let fills = spans[..count]
+            .iter()
+            .any(|span| span.id == 1 && super::string_is(&bytes, span, width, b"fill"));
+
+        assert_eq!(widths.iter().find(|(id, _)| *id == 2), Some(&(2, card)));
+        assert_eq!(widths.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(
+            fills, !shown,
+            "the row of the preview must not hide its width"
+        );
+    }
+}
+
+#[test]
 fn an_embed_card_with_only_a_width_narrows_by_both_insets() {
     let properties = properties::current();
     let mut out = Out::batch();
