@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.88.0"
 published = "0.88.0"
-sequence = 215
+sequence = 216
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -667,11 +667,28 @@ permissions = [
 ]
 base = "plugins/astral.preview-message/"
 added = 1795583376
-updated = 1798377438
+updated = 1798700340
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.17"
+min_api_version = "0.30.0"
+commit = "a8ebe32f7359194802d825da2b807c1ce4818cab"
+folder = "packages/addons/plugins/preview-message"
+base = "plugins/astral.preview-message@0.0.17/"
+permissions = [
+	"ui.composer",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.toasts",
+	"discord.users",
+	"discord.guilds",
+	"discord.members",
+	"events.gateway",
+]
 
 [[plugins.previous]]
 version = "0.0.15"
@@ -696,23 +713,6 @@ min_api_version = "0.2.0"
 commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
 folder = "packages/addons/plugins/preview-message"
 base = "plugins/astral.preview-message@0.0.13/"
-permissions = [
-	"ui.composer",
-	"ui.insert",
-	"ui.dialogs",
-	"ui.toasts",
-	"discord.users",
-	"discord.guilds",
-	"discord.members",
-	"events.gateway",
-]
-
-[[plugins.previous]]
-version = "0.0.10"
-min_api_version = "0.1.51"
-commit = "175dae2abdfa493bb13b29b0c9dd1e21b6391721"
-folder = "packages/addons/plugins/preview-message"
-base = "plugins/astral.preview-message@0.0.10/"
 permissions = [
 	"ui.composer",
 	"ui.insert",
@@ -1655,11 +1655,19 @@ icon = "TextIcon"
 permissions = ["discord.guilds", "ui.composer"]
 base = "plugins/astral.live-markdown/"
 added = 1795507114
-updated = 1796269219
+updated = 1798700340
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.1.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/live-markdown"
+base = "plugins/astral.live-markdown@0.0.6/"
+permissions = ["discord.guilds", "ui.composer"]
 
 [[plugins.previous]]
 version = "0.0.2"
