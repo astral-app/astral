@@ -2093,7 +2093,7 @@ function astral.ui.show(selector) end
 ---@field weight? integer font weight from 100 to 900; bold is 600
 ---@field action? string passed to on_press when the node is tapped
 ---@field long_action? string passed to on_press when the node is long-pressed (API 0.2.0)
----@field drag_action? string passed to on_press with an `astral.NodeDrag` when the node is held, each time the finger then moves up or down, and once it lets go; the list around it stays still. `long_action` is then sent when the finger lets go without having moved; API 0.40.0
+---@field drag_action? string passed to on_press with an `astral.NodeDrag` when the node is held, each time the finger then moves up or down, and once it lets go; the list around it stays still. `long_action` is then sent when the finger lets go without having moved; API 0.41.0
 ---@field label? string what VoiceOver and TalkBack read for the node; API 0.1.25
 ---@field value? number a slider's starting position, 0 to 1; API 0.1.22
 ---@field steps? integer a slider's number of stops, 100 by default; API 0.1.22
