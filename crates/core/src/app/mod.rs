@@ -1714,6 +1714,12 @@ fn select_pack(current: &App, kind: PackKind, identifier: &str) -> bool {
     true
 }
 
+pub(crate) fn show_restyled_icons() {
+    if let Some(current) = app() {
+        show_pack(current, PackKind::Icons);
+    }
+}
+
 fn show_pack(current: &App, kind: PackKind) {
     match kind {
         PackKind::Icons => {

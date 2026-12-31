@@ -1,0 +1,23 @@
+[package]
+name = "astral-icon-recipe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+autotests = false
+
+[lib]
+test = false
+
+[[test]]
+name = "recipe"
+path = "tests/main.rs"
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[dependencies]
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]

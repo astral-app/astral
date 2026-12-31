@@ -26,6 +26,22 @@ pub fn to_png(bytes: &[u8]) -> Option<Converted> {
     }
 }
 
+/// A PNG of pixels that are red, green, blue and alpha, not multiplied by alpha.
+pub fn png_of(pixels: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
+    let mut png = Vec::new();
+    image::write_buffer_with_format(
+        &mut Cursor::new(&mut png),
+        pixels,
+        u32::try_from(width).ok()?,
+        u32::try_from(height).ok()?,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .ok()?;
+
+    Some(png)
+}
+
 fn is_svg(bytes: &[u8]) -> bool {
     let head = &bytes[..bytes.len().min(SVG_SNIFF_BYTES)];
 

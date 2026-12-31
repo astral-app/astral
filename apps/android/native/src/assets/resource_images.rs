@@ -76,6 +76,17 @@ fn image_for(identifier: i32) -> Option<Image> {
         .and_then(|images| images.by_identifier.get(&identifier).cloned())
 }
 
+/// The number of the drawable Discord ships under a name, once Discord has looked it up.
+pub fn original_of(name: &str) -> Option<i32> {
+    let images = IMAGES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let images = images.as_ref()?;
+    let identifier = images.identifiers.get(name)?;
+
+    Some(images.by_identifier.get(identifier)?.original).filter(|original| *original != 0)
+}
+
 fn identifier_for(name: &str, original: i32) -> i32 {
     let mut images = IMAGES
         .lock()
@@ -381,6 +392,7 @@ fn load<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local
     };
 
     let resources = java::this_object(env, chain)?;
+    super::original_icons::remember(env, &resources);
 
     if let Some(drawable) = drawable(env, &resources, &image.name) {
         return Ok(drawable);

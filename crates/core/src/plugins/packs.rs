@@ -5,9 +5,11 @@ use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use astral_addon_rules::bundle::{EMOJI_PART, SHADER_FILE};
+use astral_icon_recipe::Recipe;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{bundles, worn_draft};
+use super::{bundles, restyled_icons, worn_draft};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::disk;
@@ -23,6 +25,7 @@ const SHADERS: &str = "shaders";
 pub const FOLDERS: [&str; 5] = [ICON_PACKS, EMOJI_PACKS, FONT_PACKS, SOUND_PACKS, SHADERS];
 const SOUND_FOLDER: &[u8] = b"sounds";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
+const DISCORD_ICONS: &str = "ic_";
 const ICON_CACHE_LIMIT: usize = 4096;
 
 #[derive(Default)]
@@ -33,6 +36,7 @@ struct Cache {
     icon_directory: String,
     icon_aliases: HashMap<String, String>,
     icon_paths: HashMap<String, String>,
+    icon_recipe: Option<Recipe>,
     loaded_sounds: Option<String>,
     sound_directory: String,
     sound_volume: f64,
@@ -220,6 +224,12 @@ fn icon_aliases(pack: &Value) -> HashMap<String, String> {
         .filter_map(|(name, target)| Some((name.clone(), target.as_str()?.to_owned())))
         .filter(|(name, target)| safe_name(name) && safe_name(target))
         .collect()
+}
+
+fn icon_recipe(pack: &Value) -> Option<Recipe> {
+    let recipe = Recipe::deserialize(pack.get("recipe")?).ok()?;
+
+    recipe.check().ok().map(|()| recipe)
 }
 
 fn icon_file(directory: &str, name: &str) -> Option<String> {
@@ -514,6 +524,7 @@ impl AstralPacksHandle {
                 .map(|pack| text(pack, "directory"))
                 .unwrap_or_default();
             let aliases = pack.as_ref().map(icon_aliases).unwrap_or_default();
+            let recipe = pack.as_ref().and_then(icon_recipe);
             let mut cache = self
                 .cache
                 .lock()
@@ -521,6 +532,7 @@ impl AstralPacksHandle {
             cache.loaded_icons = Some(active.clone());
             cache.icon_directory = found.clone();
             cache.icon_aliases = aliases;
+            cache.icon_recipe = recipe;
             cache.icon_paths.clear();
             found
         });
@@ -529,8 +541,13 @@ impl AstralPacksHandle {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
-        if let Some(cached) = cache.icon_paths.get(name) {
-            return cached.clone();
+        if let Some(cached) = cache.icon_paths.get(name).cloned() {
+            let recipe = cache.icon_recipe.clone().filter(|_| cached.is_empty());
+            drop(cache);
+
+            return recipe
+                .and_then(|recipe| self.restyled(&recipe, name))
+                .unwrap_or(cached);
         }
 
         if cache.icon_paths.len() >= ICON_CACHE_LIMIT {
@@ -542,8 +559,24 @@ impl AstralPacksHandle {
             .or_else(|| alias.and_then(|alias| icon_file(&directory, alias)))
             .unwrap_or_default();
         cache.icon_paths.insert(name.to_owned(), found.clone());
+        let recipe = cache.icon_recipe.clone().filter(|_| found.is_empty());
+        drop(cache);
 
-        found
+        recipe
+            .and_then(|recipe| self.restyled(&recipe, name))
+            .unwrap_or(found)
+    }
+
+    fn restyled(&self, recipe: &Recipe, name: &str) -> Option<String> {
+        let build = crate::app::reports::discord_build();
+
+        if build.is_empty() || !name.starts_with(DISCORD_ICONS) {
+            return None;
+        }
+
+        let state = String::from_utf8_lossy(&self.state);
+
+        restyled_icons::path(Path::new(&*state), &build, recipe, name)
     }
 
     fn font_faces(&self) -> Value {

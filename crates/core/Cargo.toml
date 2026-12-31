@@ -79,6 +79,9 @@ path = "../addon-rules"
 path = "../graphics"
 default-features = false
 
+[dependencies.astral-icon-recipe]
+path = "../icon-recipe"
+
 [dependencies.astral-ipa-recipe]
 path = "../ipa-recipe"
 features = ["zstd"]

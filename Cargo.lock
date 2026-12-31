@@ -330,6 +330,7 @@ dependencies = [
  "astral-diagnostics",
  "astral-discord",
  "astral-graphics",
+ "astral-icon-recipe",
  "astral-ipa-recipe",
  "astral-lint",
  "astral-lua",
@@ -498,6 +499,13 @@ version = "0.1.0"
 dependencies = [
  "iced-x86",
  "libc",
+]
+
+[[package]]
+name = "astral-icon-recipe"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
