@@ -33,6 +33,8 @@ pub struct EventIds {
     pub dismiss: Option<u16>,
     pub change_text: Option<u16>,
     pub submit: Option<u16>,
+    pub range: Option<u16>,
+    pub scroll_settle: Option<u16>,
 }
 
 static IDS: OnceLock<EventIds> = OnceLock::new();
@@ -57,6 +59,8 @@ pub fn ids_from(names: &[String]) -> EventIds {
         dismiss: position(names, "dismiss"),
         change_text: position(names, "changeText"),
         submit: position(names, "submit"),
+        range: position(names, "range"),
+        scroll_settle: position(names, "scrollSettle"),
     }
 }
 
@@ -207,7 +211,29 @@ fn plugins_event(event: &[u8]) -> Option<i32> {
     (is_claimed || !listened.is_discords).then_some(HANDLED)
 }
 
+/// Follows which messages are on screen, from what a list reports about its visible rows.
+fn note_scrolling(event: &[u8]) {
+    let Some(ids) = IDS.get() else { return };
+
+    if event.first_chunk() != Some(&[EVENT_FRAME, EVENT_FRAME]) {
+        return;
+    }
+
+    let (Some(kind), Some(list)) = (u16_at(event, EVENT_OFFSET), i32_at(event, NODE_OFFSET)) else {
+        return;
+    };
+
+    if Some(kind) == ids.scroll_settle {
+        super::visible_messages::settled(list);
+    } else if Some(kind) == ids.range
+        && let (Some(payload), Some(names)) = (event.get(PAYLOAD_OFFSET..), NAMES.get())
+    {
+        super::visible_messages::moved(list, payload, names);
+    }
+}
+
 pub fn handle(event: &[u8]) -> i32 {
+    note_scrolling(event);
     plugins_event(event).unwrap_or_else(|| handle_builtin(event))
 }
 
@@ -267,6 +293,8 @@ fn handle_builtin(event: &[u8]) -> i32 {
 }
 
 pub fn handle_beside_native(event: &[u8]) -> i32 {
+    note_scrolling(event);
+
     if let Some(outcome) = plugins_event(event) {
         return outcome;
     }

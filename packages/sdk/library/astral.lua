@@ -166,6 +166,7 @@ local Event = {
 	MessageCreate = "message.create",
 	MessageFilter = "message.filter",
 	MessagesAhead = "messages.ahead",
+	MessagesVisible = "messages.visible",
 	Gateway = "gateway",
 	GatewaySend = "gateway.send",
 	VoiceGatewaySend = "voice_gateway.send",
@@ -912,7 +913,7 @@ function astral.signal(initial) end
 ---@field get fun(self: astral.LiveRows, id: string): table?
 ---@field count fun(self: astral.LiveRows): integer
 ---@field remove fun(self: astral.LiveRows) stops following
----Follows what Discord knows about your relationships, servers or private channels: astral fills the rows, keeps them current and tells `on_change` only what was added, changed or removed, shortly after Discord has it. The rows start empty and are filled within moments. Only Discord's complete list at the start of a session decides that a row went away unseen, and a server with an outage stays. Relationships need `discord.relationships`, the others `discord.guilds`. API 0.38.0.
+---Follows what Discord knows about your relationships, servers or private channels: astral fills the rows, keeps them current and tells `on_change` only what was added, changed or removed, shortly after Discord has it. The rows start empty and are filled within moments. Only Discord's complete list at the start of a session decides that a row went away unseen, and a server with an outage stays. With `remember`, a row that only Discord's own store had and the list leaves out goes away with an empty change, as that is no news. Relationships need `discord.relationships`, the others `discord.guilds`. API 0.39.0.
 ---@param options astral.LiveOptions
 ---@return astral.LiveRows
 function astral.live(options) end

@@ -21,6 +21,7 @@
 "astral.Event.MessageFilter" = "events.messages.filter"
 "astral.Event.MessagePress" = "ui.navigate"
 "astral.Event.MessagesAhead" = "discord.messages.content"
+"astral.Event.MessagesVisible" = "events.messages"
 "astral.Event.NetworkOffline" = "events.lifecycle"
 "astral.Event.NetworkOnline" = "events.lifecycle"
 "astral.Event.NotificationPush" = "ui.notifications"

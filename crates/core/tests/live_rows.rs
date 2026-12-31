@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use astral_core::lua::enums::LiveSource;
 use astral_core::lua::host::events;
-use astral_core::lua::host::live_steps::{Change, Rows, read_event};
+use astral_core::lua::host::live_steps::{Change, Rows, read_event, read_stored};
 use astral_core::support::sqlite_api::{self as sqlite, Database};
 use serde_json::{Value, json};
 
@@ -211,6 +211,108 @@ fn a_private_channel_is_only_gone_once_the_list_is_complete() {
     );
 }
 
+fn from_store(rows: &mut Rows, source: LiveSource, records: &[Value]) -> Change {
+    let stored = records
+        .iter()
+        .filter_map(|record| read_stored(source, record, &|_| None))
+        .collect();
+
+    rows.fill(stored, &mut |_| true)
+}
+
+#[test]
+fn a_list_that_only_writes_what_is_unset_differently_changes_nothing() {
+    let id = FRIEND.to_string();
+    let mut people = Rows::new(ME, None);
+    from_store(
+        &mut people,
+        LiveSource::Relationships,
+        &[json!({ "id": id, "type": 1, "user": { "id": id, "username": "ada" } })],
+    );
+    let list = ready(
+        ME,
+        &[
+            json!({ "id": id, "type": 1, "nickname": "", "user_ignored": false, "user": { "id": id, "username": "ada", "bot": false, "avatar": null } }),
+        ],
+    );
+    let listed = apply(&mut people, LiveSource::Relationships, &list).remove(0);
+    assert_eq!(listed.changed, Vec::<Value>::new());
+    assert_eq!(people.all()[0]["user_ignored"], false);
+
+    let mut chats = Rows::new(ME, None);
+    let chat = json!({ "id": "7", "type": 1, "recipient_ids": [id] });
+    apply(
+        &mut chats,
+        LiveSource::PrivateChannels,
+        &event("CHANNEL_CREATE", &chat),
+    );
+    let stored = from_store(
+        &mut chats,
+        LiveSource::PrivateChannels,
+        &[json!({ "id": "7", "type": 1, "recipient_ids": [] })],
+    );
+    assert_eq!(stored.changed, Vec::<Value>::new());
+    assert_eq!(chats.all()[0]["recipient_ids"], json!([id]));
+}
+
+#[test]
+fn a_known_bot_stays_one_and_an_avatar_can_go() {
+    let id = FRIEND.to_string();
+    let row = |user: Value| json!({ "id": id, "type": 1, "user": user });
+    let mut rows = Rows::new(ME, None);
+    let first = row(json!({ "id": id, "username": "helper", "bot": true, "avatar": "a" }));
+    apply(&mut rows, LiveSource::Relationships, &ready(ME, &[first]));
+    from_store(
+        &mut rows,
+        LiveSource::Relationships,
+        &[row(
+            json!({ "id": id, "username": "helper", "avatar": null }),
+        )],
+    );
+
+    assert_eq!(rows.all()[0]["user"]["bot"], true);
+    assert_eq!(rows.all()[0]["user"].get("avatar"), None);
+}
+
+#[test]
+fn a_server_only_the_store_still_has_is_never_reported_as_left() {
+    let servers = |ids: &[&str]| {
+        let guilds: Vec<Value> = ids
+            .iter()
+            .map(|id| json!({ "id": id, "properties": { "name": format!("s{id}") } }))
+            .collect();
+        event(
+            "READY",
+            &json!({ "user": { "id": ME }, "users": [], "relationships": [], "guilds": guilds, "private_channels": [] }),
+        )
+    };
+    let stored = [
+        json!({ "id": "1", "name": "s1" }),
+        json!({ "id": "2", "name": "s2" }),
+    ];
+
+    let mut first = Rows::new(ME, None).as_news(true);
+    let told = from_store(&mut first, LiveSource::Servers, &stored);
+    assert!(told.fresh);
+    assert_eq!(ids(&told.added), ["1", "2"]);
+
+    let mut next = Rows::new(ME, Some(&first.to_remember())).as_news(true);
+    let listed = apply(&mut next, LiveSource::Servers, &servers(&["1"])).remove(0);
+    assert_eq!(ids(&next.all()), ["1"]);
+    assert!(listed.is_corrected && listed.removed.is_empty() && listed.changed.is_empty());
+
+    let again = from_store(&mut next, LiveSource::Servers, &stored);
+    assert!(again.is_corrected && again.added.is_empty());
+    assert_eq!(next.count(), 2);
+
+    let mut last = Rows::new(ME, Some(&next.to_remember())).as_news(true);
+    assert_eq!(ids(&last.all()), ["1"]);
+    let joined = apply(&mut last, LiveSource::Servers, &servers(&["1", "2"])).remove(0);
+    assert_eq!(ids(&joined.added), ["2"]);
+    let left = apply(&mut last, LiveSource::Servers, &servers(&["2"])).remove(0);
+    assert_eq!(ids(&left.removed), ["1"]);
+}
+
 #[test]
 fn an_outage_keeps_the_server_and_its_name() {
     let mut rows = Rows::new(ME, None);
@@ -267,7 +369,7 @@ fn start(root: &Path, main: &str, discord: Option<&Path>) -> MutexGuard<'static,
     write(
         &folder.join("manifest.toml"),
         &format!(
-            "id = '{PLUGIN}'\nname = 'Follower'\nversion = '1.0'\nmin_api_version = '0.38.0'\nmain = 'main.lua'\npermissions = ['discord.relationships', 'storage']\n"
+            "id = '{PLUGIN}'\nname = 'Follower'\nversion = '1.0'\nmin_api_version = '0.39.0'\nmain = 'main.lua'\npermissions = ['discord.relationships', 'storage']\n"
         ),
     );
     write(&folder.join("main.lua"), main);
