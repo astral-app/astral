@@ -313,8 +313,8 @@ impl Writer {
             Piece::Again(index) => {
                 let (start, end) = *self.captures.get(*index)?;
 
-                for byte in self.text[start..end?].to_vec() {
-                    self.put(byte)?;
+                for at in start..end? {
+                    self.put(self.text[at])?;
                 }
             }
             Piece::End => {
