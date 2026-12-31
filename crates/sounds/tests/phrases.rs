@@ -1,7 +1,7 @@
 use astral_sounds::{Phrase, PhraseNote, Voice};
 
 const HEADER: usize = 44;
-const ENDING: usize = 24;
+const ENDING: usize = 28;
 const SECOND: usize = 32_000;
 const PITCHES: [f64; 4] = [60.0, 64.0, 67.0, 72.0];
 
