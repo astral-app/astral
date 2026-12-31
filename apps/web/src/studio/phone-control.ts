@@ -19,6 +19,7 @@ import { type Cover, NotificationCenter, type PostedNotification } from './notif
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
 import { CallSound, type CallState } from './sim/call-sound';
+import { phoneFile } from './sim/phone-files';
 import { cutMedia, mayLoad } from './sim/phone-media';
 import { download } from './export';
 import { listenToMotion } from './sim/tilt';
@@ -1386,7 +1387,7 @@ export class PhoneControl {
 			return;
 		}
 
-		const audio = new Audio(path);
+		const audio = new Audio(phoneFile(path) ?? path);
 
 		audio.volume = Math.min(1, Math.max(0, volume));
 		void this.#sounds

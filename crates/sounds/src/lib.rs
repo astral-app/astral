@@ -1,4 +1,5 @@
 mod event;
+mod phrase;
 mod styles;
 mod synth;
 mod voice;
@@ -6,6 +7,7 @@ mod wav;
 
 use serde::{Deserialize, Serialize};
 
+pub use phrase::{MAX_NOTES, Phrase, PhraseNote};
 pub use styles::{Style, styles, surprise};
 pub use voice::Voice;
 

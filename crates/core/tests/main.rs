@@ -197,6 +197,7 @@ mod token_tables;
 mod tooltip_placement;
 mod trace;
 mod translations;
+mod tunes;
 mod update_pieces;
 mod update_route;
 mod value_cache;

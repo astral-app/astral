@@ -190,6 +190,15 @@ local Event = {
 	NotificationPush = "notification.push",
 }
 
+---@enum astral.NoteVoice
+local NoteVoice = {
+	Soft = "soft",
+	Bell = "bell",
+	Wood = "wood",
+	Glass = "glass",
+	Retro = "retro",
+}
+
 ---@enum astral.BackgroundWork
 local BackgroundWork = {
 	Continued = "continued",
@@ -788,6 +797,7 @@ astral.Seam = Seam
 astral.NodeKind = NodeKind
 astral.Shape = Shape
 astral.Event = Event
+astral.NoteVoice = NoteVoice
 astral.BackgroundWork = BackgroundWork
 astral.SheetItemType = SheetItemType
 astral.SheetAlign = SheetAlign
@@ -1078,6 +1088,28 @@ function astral.audio.speak(text, options) end
 ---@return boolean
 ---@overload fun(file: string, options: { volume: number?, handle: true }): astral.Sound?
 function astral.audio.play(file, options) end
+---@class astral.Note
+---@field pitch number the MIDI note, 0 to 127: 60 is middle C, and 12 more is an octave up
+---@field time? number milliseconds from the start, up to 10000, default 0
+---@field strength? number 0 to 1, default 1
+---@field voice? astral.NoteVoice the voice of this note alone
+
+---@class astral.NoteOptions
+---@field voice? astral.NoteVoice default `astral.NoteVoice.Bell`
+---@field length? number how many milliseconds a note rings, 40 to 2000, default 900
+---@field brightness? number 0 (dull) to 1 (sharp), default 0.4
+---@field echo? number 0 to 1, default 0
+
+---Plays up to 32 notes, a chord or a little tune, without a sound file. A tune is made once and kept, so playing it again starts at once. With `handle = true` it returns an `astral.Sound` that can stop it, or nil when it did not start. Needs `audio`; API 0.36.0.
+---@param notes astral.Note[]
+---@param options? astral.NoteOptions | { volume: number? }
+---@return boolean
+---@overload fun(notes: astral.Note[], options: astral.NoteOptions | { volume: number?, handle: true }): astral.Sound?
+function astral.audio.notes(notes, options) end
+---Makes a tune ready in the background, so that `astral.audio.notes` with the same notes and options starts at once. Worth it for long tunes that must land on a moment. Needs `audio`; API 0.36.0.
+---@param notes astral.Note[]
+---@param options? astral.NoteOptions
+function astral.audio.prepare(notes, options) end
 ---Ends all sounds and spoken texts of this plugin; those of others go on.
 function astral.audio.stop() end
 ---Plays an https audio URL in Discord's own voice message player, which also fills the lock-screen now-playing card. Needs `audio`; API 0.1.33.

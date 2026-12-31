@@ -360,6 +360,15 @@ function performRequest(effect: PhoneEffect) {
 	}
 }
 
+function sendSounds(effects: PhoneEffect[]) {
+	const sounds = effects.filter((effect) => effect.kind === 'sound');
+
+	if (sounds.length > 0) {
+		sounds.forEach((sound) => wanted.add(String(sound.path)));
+		sendPictures();
+	}
+}
+
 function tick() {
 	clearTimeout(alarm);
 
@@ -375,6 +384,8 @@ function tick() {
 		if (shows) {
 			show();
 		}
+
+		sendSounds(effects);
 
 		if (effects.length > 0) {
 			post({ event: 'effects', effects });
