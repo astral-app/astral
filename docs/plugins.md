@@ -794,7 +794,7 @@ The link-plus button on the Plugins page installs a plugin `.zip` from an https 
 
 From API 0.31.0 an addon can tell why something failed without reading the English text. A request that brought nothing has `response.failure`, and `astral.error_kind(problem)` sorts an error that `pcall` caught. Both are one of `astral.Failure`: `offline`, `timeout`, `refused`, `missing`, `limit`, `server`, `unavailable`, `invalid` or `other`.
 
-`astral.ui.refresh({ element = "composer" })` asks only what is attached to elements whose identifier starts with that text, or with one of a list of texts (API 0.32.0). In the studio, the History tab names what each full refresh really changed and offers the smallest call that would have covered it.
+`astral.ui.refresh({ element = "composer" })` asks only what is attached to elements whose identifier starts with that text, or with one of a list of texts (API 0.32.0). In the studio, the History tab names what each full refresh really changed and offers the smallest call that would have covered it. The other way round, the check "Old information on the screen" draws the screen again after everything that can happen and names the parts that were out of date, with the refresh that was missing.
 
 `astral.colors.distinct(ids, { preferred?, saturation?, lightness?, size?, group? })` gives everybody seen together a colour that people can tell from the others', by a published model of how different two colours look on small marks. An id keeps the colour it once got, and one with a preferred colour gets the closest free one (API 0.37.0).
 

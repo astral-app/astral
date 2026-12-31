@@ -780,6 +780,17 @@ pub use screens::captures;
 
 pub(crate) use screens::{OwnControl, field, fields, is_drawn_by_addon, press, unpressed, visits};
 
+/// What Discord and the phone can report while a screen is open.
+pub(crate) fn happenings(simulator: &Simulator) -> Vec<Deed> {
+    let events = seeds::events(simulator.server(), simulator.channel());
+
+    seeds::first_deeds(&events)
+        .into_iter()
+        .flatten()
+        .chain(seeds::sent(simulator.server(), simulator.channel()))
+        .collect()
+}
+
 /// Does again what a hunt found, on a phone someone is looking at.
 pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
     randomness::choose(Some(attempt.seed));
