@@ -8,7 +8,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(120);
 const HEX: u32 = 16;
 
 struct Passed {
-    contents: u64,
+    method: String,
+    address: u64,
     at: Instant,
 }
 
@@ -38,9 +39,9 @@ fn plain_address(url: &str) -> Vec<u8> {
     plain
 }
 
-fn contents_of(method: &str, url: &str) -> u64 {
+fn address_of(url: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (method, plain_address(url)).hash(&mut hasher);
+    plain_address(url).hash(&mut hasher);
 
     hasher.finish()
 }
@@ -60,23 +61,26 @@ fn remember_at(method: &str, url: &str, now: Instant) {
     }
 
     passed.push_back(Passed {
-        contents: contents_of(method, url),
+        method: method.to_owned(),
+        address: address_of(url),
         at: now,
     });
 }
 
-fn take_at(method: &str, url: &str, now: Instant) -> bool {
+fn take_at(method: Option<&str>, url: &str, now: Instant) -> bool {
     let mut passed = waiting(now);
 
     if passed.is_empty() {
         return false;
     }
 
-    let contents = contents_of(method, url);
+    let address = address_of(url);
 
     passed
         .iter()
-        .position(|sent| sent.contents == contents)
+        .position(|sent| {
+            sent.address == address && method.is_none_or(|method| sent.method == method)
+        })
         .and_then(|index| passed.remove(index))
         .is_some()
 }
@@ -85,7 +89,8 @@ pub(super) fn remember(method: &str, url: &str) {
     remember_at(method, url, Instant::now());
 }
 
-pub(super) fn take(method: &str, url: &str) -> bool {
+/// Without a method, a request to this address counts whatever its method is.
+pub(super) fn take(method: Option<&str>, url: &str) -> bool {
     take_at(method, url, Instant::now())
 }
 
@@ -100,21 +105,26 @@ mod tests {
         let start = Instant::now();
         let late = "https://discord.com/late";
         remember_at(PATCH, late, start);
-        assert!(!take_at(PATCH, late, start + LONGEST_WAIT));
+        assert!(!take_at(Some(PATCH), late, start + LONGEST_WAIT));
 
         for id in 0..=MOST_WAITING {
             remember_at(PATCH, &format!("https://discord.com/{id}"), start);
         }
 
-        assert!(!take_at(PATCH, "https://discord.com/0", start));
-        assert!(take_at(PATCH, "https://discord.com/1", start));
-        assert!(!take_at(PATCH, "https://discord.com/1", start));
+        assert!(!take_at(Some(PATCH), "https://discord.com/0", start));
+        assert!(take_at(Some(PATCH), "https://discord.com/1", start));
+        assert!(!take_at(Some(PATCH), "https://discord.com/1", start));
 
         remember_at(PATCH, "https://discord.com/a:%40me?q=ü#part", start);
         assert!(take_at(
-            PATCH,
+            Some(PATCH),
             "https://discord.com/a%3A@me?q=%C3%BC",
             start
         ));
+
+        remember_at(PATCH, late, start);
+        assert!(!take_at(Some("GET"), late, start));
+        assert!(take_at(None, late, start));
+        assert!(!take_at(None, late, start));
     }
 }

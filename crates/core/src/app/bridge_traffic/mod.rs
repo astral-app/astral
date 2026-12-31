@@ -218,5 +218,10 @@ pub fn guest_gone(guest: u64) {
 
 /// Whether a request below the bridge is one that was already handled here.
 pub fn already_handled(method: &str, url: &str) -> bool {
-    super::passed_requests::take(method, url)
+    super::passed_requests::take(Some(method), url)
+}
+
+/// Like `already_handled`, for a layer that does not know the method yet.
+pub fn already_handled_at(url: &str) -> bool {
+    super::passed_requests::take(None, url)
 }
