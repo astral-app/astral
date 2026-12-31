@@ -2372,6 +2372,7 @@ fn settings_below_search_test() {
         title: c"astral".as_ptr(),
         ..zeroed()
     };
+
     let line = pushed(&page);
     assert!(line.contains("[9,6,\"settings-content\"]"), "{line}");
     popped();
