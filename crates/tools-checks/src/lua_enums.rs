@@ -37,6 +37,7 @@ const FIELD_ENUMS: &[(&str, &[&str])] = &[
     ("direction", &["Direction"]),
     ("kind", &["MediaKind", "NodeKind", "NameColorKind"]),
     ("color", &["SheetColor"]),
+    ("voice", &["NoteVoice"]),
 ];
 
 const CALL_ENUMS: &[(&str, &str)] = &[

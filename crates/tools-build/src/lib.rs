@@ -2,6 +2,7 @@ pub use astral_dex as dex;
 pub use astral_dex::code as dex_code;
 
 pub mod adhoc_sign;
+pub mod android_part;
 pub mod android_stub;
 pub mod apk_patcher;
 pub mod apk_signing;

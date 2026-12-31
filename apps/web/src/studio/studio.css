@@ -1647,3 +1647,71 @@ button.console-row {
 	padding-left: 18px;
 	font-size: 12px;
 }
+
+.judge-samples {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px;
+	padding: 8px 12px;
+	border-radius: 8px;
+	background: #1a1a1e;
+	font-size: 28px;
+	font-weight: 600;
+}
+
+.judge-samples span {
+	padding: 0 6px;
+	border-radius: 6px;
+}
+
+.moved-pictures {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.moved-pictures figure {
+	margin: 0;
+}
+
+.moved-pictures figcaption {
+	color: var(--fg-muted);
+	font-size: 12px;
+}
+
+.moved-picture {
+	position: relative;
+	width: 200px;
+	height: 120px;
+	overflow: hidden;
+	border-radius: 8px;
+	background: #1a1a1e;
+}
+
+.moved-picture span {
+	position: absolute;
+	overflow: hidden;
+	padding: 2px 6px;
+	border: 1px solid #55565c;
+	border-radius: 6px;
+	color: #c7c8ce;
+	font-size: 11px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.moved-picture span.meant {
+	border-color: #f0b232;
+	color: #fff;
+}
+
+.moved-picture i {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 20px;
+	height: 20px;
+	margin: -10px;
+	border-radius: 50%;
+	background: rgb(255 255 255 / 45%);
+}

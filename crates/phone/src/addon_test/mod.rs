@@ -220,7 +220,7 @@ fn messages(simulator: &Simulator, side: &str, channel: &str) -> Value {
         .collect()
 }
 
-const ACTS: [(&str, Act); 15] = [
+const ACTS: [(&str, Act); 17] = [
     ("clock", |_, simulator, _| {
         Ok(json!(simulator.now_ms() / SECOND_MS))
     }),
@@ -252,6 +252,12 @@ const ACTS: [(&str, Act); 15] = [
     ("change_channel", |_, simulator, arguments| {
         simulator.change_channel(text(arguments, 0), arguments.get(1).unwrap_or(&Value::Null));
         Ok(Value::Null)
+    }),
+    ("fall_behind", |_, simulator, _| {
+        simulator.fall_behind().map(|()| Value::Null)
+    }),
+    ("catch_up", |_, simulator, _| {
+        Ok(json!(simulator.catch_up()))
     }),
     ("facts", |_, simulator, _| Ok(simulator.facts())),
     ("messages", |_, simulator, arguments| {

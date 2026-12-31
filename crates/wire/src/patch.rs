@@ -375,6 +375,24 @@ fn promote_seen(state: &mut State) -> bool {
     promoted
 }
 
+/// The newest drawn node a registered selector covers, by its identifier and type.
+pub fn newest_drawn(covers: impl Fn(&str, &str) -> bool) -> Option<i32> {
+    with_state(|state| {
+        state
+            .patched
+            .iter()
+            .filter(|(_, node)| {
+                covers(
+                    &String::from_utf8_lossy(&node.identifier),
+                    &String::from_utf8_lossy(&node.kind),
+                )
+            })
+            .map(|(id, _)| *id)
+            .max()
+    })
+    .flatten()
+}
+
 pub fn wire_patching_active() -> c_int {
     let prefixes = with_state(|state| !state.prefixes.is_empty()).unwrap_or(false);
 

@@ -8,6 +8,7 @@ mod device;
 mod dress;
 mod har;
 mod hunt;
+mod judge;
 mod link_previews;
 mod live_values;
 mod page_loop;

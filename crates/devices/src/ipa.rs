@@ -13,7 +13,7 @@ use astral_tools_build::macho;
 use astral_tools_build::repo;
 
 pub const URL_SCHEME: &str = "astral";
-const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>] [--slim] [--slim-output <astral-slim.ipa>] [--packed-from <earlier astral.ipa>]";
+const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>] [--slim] [--open-tables] [--slim-output <astral-slim.ipa>] [--packed-from <earlier astral.ipa>]";
 
 pub fn loads_astral(ipa_path: &Path) -> Result<bool, String> {
     let mut ipa = Ipa::open(ipa_path)?;
@@ -515,7 +515,17 @@ fn absolute(path: &str) -> Result<PathBuf, String> {
     std::path::absolute(path).map_err(|error| error.to_string())
 }
 
-fn open_phoenix_access(ipa_path: &Path) -> Result<(), String> {
+fn patch_phoenix(data: Vec<u8>, open_tables: bool) -> Result<Vec<u8>, String> {
+    let mut data = astral_tools_build::phoenix::patch_access_gate(data)?;
+
+    if open_tables {
+        astral_core::diagnostics::open_tables::open(&mut data)?;
+    }
+
+    Ok(data)
+}
+
+fn open_phoenix_access(ipa_path: &Path, open_tables: bool) -> Result<(), String> {
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let framework = format!("{app}Frameworks/PhoenixFatClient.framework/PhoenixFatClient");
@@ -532,7 +542,7 @@ fn open_phoenix_access(ipa_path: &Path) -> Result<(), String> {
         "phoenix-access",
         |name| {
             if name == framework {
-                Action::Patch(Box::new(astral_tools_build::phoenix::patch_access_gate))
+                Action::Patch(Box::new(move |data| patch_phoenix(data, open_tables)))
             } else {
                 Action::Keep
             }
@@ -547,6 +557,7 @@ struct Source<'a> {
     extension: &'a Path,
     build_suffix: &'a str,
     packed_from: Option<&'a Path>,
+    open_tables: bool,
 }
 
 fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), String> {
@@ -556,6 +567,7 @@ fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), Strin
         extension,
         build_suffix,
         packed_from,
+        open_tables,
     } = *source;
     let work = repo::scratch()?;
     let bundle = work.0.join("astral.bundle");
@@ -564,7 +576,7 @@ fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), Strin
     files::copy(ipa, &built)?;
     let source_entries = groups::drop_push_extension(&built)
         .map_err(|error| format!("removing the push extension failed: {error}"))?;
-    open_phoenix_access(&built)?;
+    open_phoenix_access(&built, open_tables)?;
 
     if slim {
         let slimmed = astral_tools_build::ipa_slim::slim(&built)
@@ -624,6 +636,7 @@ pub fn build(
     destinations: &[(PathBuf, bool)],
     build_suffix: &str,
     packed_from: Option<&Path>,
+    open_tables: bool,
 ) -> Result<(), String> {
     if loads_astral(ipa)? {
         return Err("the IPA already loads astral.dylib; use a clean Discord IPA".into());
@@ -638,6 +651,7 @@ pub fn build(
         extension: &extension,
         build_suffix,
         packed_from,
+        open_tables,
     };
 
     std::thread::scope(|scope| {
@@ -661,6 +675,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("output", &repo::text(&repo::path(&["astral.ipa"])))
         .string("build-suffix", "")
         .boolean("slim")
+        .boolean("open-tables")
         .string("slim-output", "")
         .string("packed-from", "")
         .parse(arguments)?;
@@ -694,5 +709,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         &destinations,
         &flags.get("build-suffix"),
         packed_from.as_deref().map(Path::new),
+        flags.flag("open-tables"),
     )
 }

@@ -190,6 +190,15 @@ local Event = {
 	NotificationPush = "notification.push",
 }
 
+---@enum astral.NoteVoice
+local NoteVoice = {
+	Soft = "soft",
+	Bell = "bell",
+	Wood = "wood",
+	Glass = "glass",
+	Retro = "retro",
+}
+
 ---@enum astral.BackgroundWork
 local BackgroundWork = {
 	Continued = "continued",
@@ -788,6 +797,7 @@ astral.Seam = Seam
 astral.NodeKind = NodeKind
 astral.Shape = Shape
 astral.Event = Event
+astral.NoteVoice = NoteVoice
 astral.BackgroundWork = BackgroundWork
 astral.SheetItemType = SheetItemType
 astral.SheetAlign = SheetAlign
@@ -1078,6 +1088,28 @@ function astral.audio.speak(text, options) end
 ---@return boolean
 ---@overload fun(file: string, options: { volume: number?, handle: true }): astral.Sound?
 function astral.audio.play(file, options) end
+---@class astral.Note
+---@field pitch number the MIDI note, 0 to 127: 60 is middle C, and 12 more is an octave up
+---@field time? number milliseconds from the start, up to 10000, default 0
+---@field strength? number 0 to 1, default 1
+---@field voice? astral.NoteVoice the voice of this note alone
+
+---@class astral.NoteOptions
+---@field voice? astral.NoteVoice default `astral.NoteVoice.Bell`
+---@field length? number how many milliseconds a note rings, 40 to 2000, default 900
+---@field brightness? number 0 (dull) to 1 (sharp), default 0.4
+---@field echo? number 0 to 1, default 0
+
+---Plays up to 32 notes, a chord or a little tune, without a sound file. A tune is made once and kept, so playing it again starts at once. With `handle = true` it returns an `astral.Sound` that can stop it, or nil when it did not start. Needs `audio`; API 0.36.0.
+---@param notes astral.Note[]
+---@param options? astral.NoteOptions | { volume: number? }
+---@return boolean
+---@overload fun(notes: astral.Note[], options: astral.NoteOptions | { volume: number?, handle: true }): astral.Sound?
+function astral.audio.notes(notes, options) end
+---Makes a tune ready in the background, so that `astral.audio.notes` with the same notes and options starts at once. Worth it for long tunes that must land on a moment. Needs `audio`; API 0.36.0.
+---@param notes astral.Note[]
+---@param options? astral.NoteOptions
+function astral.audio.prepare(notes, options) end
 ---Ends all sounds and spoken texts of this plugin; those of others go on.
 function astral.audio.stop() end
 ---Plays an https audio URL in Discord's own voice message player, which also fills the lock-screen now-playing card. Needs `audio`; API 0.1.33.
@@ -1429,6 +1461,7 @@ function astral.ui.add_to_calendar(entry) end
 ---@field lines? integer at most this many lines of text
 ---@field action? string sent to the handler when the item is tapped or the input is submitted; an `input` without it has no send button
 ---@field long_action? string sent to the handler when the item is held
+---@field touch? boolean a view gets every finger on it: `on_press(node, action, touches)` runs at most once a frame with the new `astral.Touch`es, and what Discord draws around it neither scrolls nor reacts meanwhile. It needs `action` and `label`; a screen reader's activation calls `on_press` without `touches` (API 0.36.0)
 ---@field label? string what VoiceOver and TalkBack read for a tappable item, API 0.2.0
 ---@field change_action? string sent with the input's text on every edit
 ---@field key? string an `input` keeps its typed text and focus across `update` while its key stays the same
@@ -1531,7 +1564,7 @@ function astral.ui.toast(title, content) end
 ---@field content? string
 ---@field icon? string a `res://` asset such as `res://ic_mana_circle_check`
 ---@field tinted_icon? boolean tints the icon with the theme's icon colour; defaults to true
----@field duration? integer milliseconds before it closes; 0 keeps it until dismissed; defaults to 5000
+---@field duration? integer milliseconds before it closes; 0 keeps it until dismissed; leave it out and it stays 5 seconds, or up to 15 when its text takes longer to read in the user's language
 ---@field progress? number|false fills a bar to this fraction and holds the toast open; `false` clears it so the duration runs
 ---@field buttons? astral.ToastButton[]
 ---@field on_close? fun(toast: astral.Toast) runs once when the toast closes
@@ -1923,6 +1956,12 @@ function astral.ui.hide(selector) end
 ---@field channel_id? astral.ChannelId the open channel
 ---@field shortened? true a text in the payload was longer than 64 KiB and was cut; API 0.24.0
 
+---Pauses a task until Discord shows an element, or until a function returns something, and returns it: the node of the element, or what the function returned. Returns nil when that takes longer than `within`, 5000 ms by default and 60000 at most. A selector is noticed as Discord draws it; one with `nearest`, `around`, `after` or `path` only finds elements drawn after the wait began. A function is asked 20 times a second. To press something as soon as it is there, wait for the press: `astral.ui.wait_for(|| -> astral.ui.press("nav.back"))`. An element can be on screen shortly before it reacts, and also when another screen covers it. At most 8 waits at once; a selector counts towards `astral.ui.patch`'s limit of 32 while it waits and needs `ui.patch`. Call it inside `astral.async`. API 0.36.0.
+---@generic T
+---@param wanted string|astral.PatchSelector|fun(): T?
+---@param options? { within?: number }
+---@return (astral.ViewNode|T)?
+function astral.ui.wait_for(wanted, options) end
 ---Runs `listener` when Phoenix sends `event` for a node the selector matches, such as `press`, `longPress`, `layout`, `dismiss` or `pageSelect`. Returning true claims the event, so neither Discord nor a later plugin sees it. astral asks the phone for events Discord does not listen to and keeps them from Discord. `payload` holds what the event carries, or nil. Typed text is not available here. Counts towards `astral.ui.patch`'s limit of 32. Needs `ui.patch`; API 0.16.0.
 ---@param selector string|astral.PatchSelector
 ---@param event string
@@ -1947,6 +1986,13 @@ function astral.ui.show(selector) end
 ---@field delay? number milliseconds before it starts, up to 10000
 ---@field curve? "ease"|"spring" `spring` overshoots and settles; `ease` by default
 ---@field loop? boolean swings between the starting values and rest forever, one way per `duration`
+
+---@class astral.Touch
+---@field finger integer 1 for the first finger that is down, 2 for the next, and so on
+---@field phase "down"|"move"|"up"
+---@field x number points from the node's left edge; a finger can leave the node
+---@field y number points from the node's top edge
+---@field time number milliseconds since the first finger came down
 
 ---@class astral.InsertNode
 ---@field type? astral.InsertNodeType
@@ -2093,6 +2139,7 @@ function astral.ui.app_background() end
 ---@field fold? astral.Fold the hinge of a foldable, nil on other devices; iOS 27.1+, API 0.1.46
 ---@field appearance? "dark" | "light" the system appearance, API 0.1.53
 ---@field font_scale? number the system text size as a multiple of the default, API 0.1.53
+---@field reduced_motion? boolean true while the phone asks for less motion, so let nothing slide, spin or pulse; `screen.change` fires when it changes, API 0.36.0
 ---The window's size, its safe-area insets and the regions the system draws over it, such as a camera cutout or a foldable's status area, in points. API 0.1.43.
 ---@return astral.Screen?
 function astral.ui.screen() end
@@ -3112,6 +3159,21 @@ function astral.permissions.any(granted, ...) end
 ---@param ... astral.Permission
 ---@return boolean
 function astral.permissions.all(granted, ...) end
+
+---@class astral.DistinctColorOptions
+---@field preferred? table<string, integer> the colour each id would like, as 0xAARRGGBB; the closest free one is given
+---@field saturation? number 0 to 100 for ids without a preferred colour, 100 by default
+---@field lightness? number 0 to 100 for ids without a preferred colour, 70 by default
+---@field size? number how large the marks or letters are in points, 16 by default; small ones need colours further apart
+---@field group? string colours are kept per group, so another group starts afresh
+
+---Colours for things seen together. API 0.36.0.
+astral.colors = {}
+---Gives everybody in `ids` a colour that people can tell from the others'. An id keeps the colour it once got, until the addon stops. About a dozen colours are clearly different, so more ids than that get the most different ones left. API 0.36.0.
+---@param ids string[] who is seen together, at most 200
+---@param options? astral.DistinctColorOptions
+---@return table<string, integer> colors by id, as 0xAARRGGBB
+function astral.colors.distinct(ids, options) end
 
 ---Names for buttons, rows and elements that carry what they stand for. `astral.names.make("open", 3)` names a button, and `astral.names.read(action, "open")` in the press handler gives 3 back. API 0.31.0.
 astral.names = {}

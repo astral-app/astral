@@ -5,7 +5,7 @@ use core::ffi::c_int;
 use std::collections::BTreeSet;
 use std::sync::{OnceLock, RwLock};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::api as lua;
 use crate::discord::cache as discord;
@@ -16,10 +16,12 @@ use crate::plugins::package::EVERY_SEND_API;
 use crate::plugins::storage::{self as plugin_storage, Place, Storage};
 use crate::support::bridge::epoch_ms;
 use crate::support::playing::{Sound, Stop};
+use crate::wire::loops;
 use crate::wire::refresh_scope::Scope;
 
 const STORAGE_LIMIT: usize = 512 << 10;
 const MAXIMUM_JSON_TEXT: usize = 4 << 20;
+const REDUCED_MOTION: &str = "reduced_motion";
 
 static STORAGE_PATH: RwLock<String> = RwLock::new(String::new());
 static STORAGE: OnceLock<Storage> = OnceLock::new();
@@ -169,6 +171,10 @@ fn databases_root() -> Option<std::path::PathBuf> {
 
 pub fn picked_files_root() -> Option<std::path::PathBuf> {
     files_root().and_then(|files| files.parent().map(|parent| parent.join("picked-files")))
+}
+
+pub(super) fn notes_root() -> Option<std::path::PathBuf> {
+    files_root().and_then(|files| files.parent().map(|parent| parent.join("notes")))
 }
 
 fn files_root() -> Option<std::path::PathBuf> {
@@ -1437,7 +1443,10 @@ pub fn ui_text_width(lua: &mut Lua) -> Outcome {
 
 pub fn ui_screen(lua: &mut Lua) -> Outcome {
     match platform(crate::host::platform_call::Call::Screen) {
-        Platform::Value(screen @ Value::Object(_)) => lua.push_json(&screen, 0),
+        Platform::Value(Value::Object(mut screen)) => {
+            screen.insert(REDUCED_MOTION.to_owned(), json!(loops::reduced()));
+            lua.push_json(&Value::Object(screen), 0);
+        }
         _ => lua.push_nil(),
     }
 
@@ -1534,6 +1543,10 @@ pub fn audio_speak(lua: &mut Lua) -> Outcome {
 
     let sound = own_sound(lua);
 
+    if crate::host::sound_volume::get(&sound.owner) == 0.0 {
+        return started_sound(lua, &Platform::Value(Value::Bool(false)), &sound);
+    }
+
     match platform(crate::host::platform_call::Call::Speak {
         text: &text,
         language: &language,
@@ -1586,11 +1599,6 @@ fn plugin_sound_path(directory: &str, relative: &str) -> Option<String> {
 pub fn audio_play(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     let file = lua.check_text(1)?;
-    let volume = table_number(lua, 2, "volume").unwrap_or(1.0);
-
-    if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
-        return Err("astral.audio.play: volume is 0 to 1".into());
-    }
 
     let Some(path) = plugin_sound_path(&directory(lua), &file) else {
         return Err(format!(
@@ -1598,14 +1606,30 @@ pub fn audio_play(lua: &mut Lua) -> Outcome {
         ));
     };
 
+    play_sound(lua, "astral.audio.play", &path)
+}
+
+/// Plays a file at the volume the plugin asks for, turned down as far as the user wants it.
+pub(super) fn play_sound(lua: &mut Lua, name: &str, path: &str) -> Outcome {
+    let volume = table_number(lua, 2, "volume").unwrap_or(1.0);
+
+    if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
+        return Err(format!("{name}: volume is 0 to 1"));
+    }
+
     let sound = own_sound(lua);
+    let allowed = crate::host::sound_volume::get(&sound.owner);
+
+    if allowed == 0.0 {
+        return started_sound(lua, &Platform::Value(Value::Bool(false)), &sound);
+    }
 
     match platform(crate::host::platform_call::Call::PlaySound {
-        path: &path,
-        volume,
+        path,
+        volume: volume * allowed,
         sound: &sound,
     }) {
-        Platform::Missing => Err("astral.audio.play: sound is unavailable on this build".into()),
+        Platform::Missing => Err(format!("{name}: sound is unavailable on this build")),
         reply => started_sound(lua, &reply, &sound),
     }
 }
