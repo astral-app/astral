@@ -182,13 +182,30 @@ fn settle(outcome: Result<(), ApiError>, done: &'static str) {
     crate::app::refresh_settings();
 }
 
-/// Locks the cloud's data. The key stays only when the cloud took the locked copy, so a failure changes nothing here.
+/// Settles a failed lock by what the cloud holds, since an upload can arrive while its answer gets lost. The key goes
+/// only when the cloud's data is known not to need it.
+fn settle_key(account: &str, key: &Key, error: ApiError) -> Result<(), ApiError> {
+    let Ok(stored) = fetch_stored() else {
+        return Err(error);
+    };
+
+    if sealing::is_locked_with(stored, account, key) {
+        return Ok(());
+    }
+
+    sealing::forget(account);
+
+    Err(error)
+}
+
+/// Locks the cloud's data.
 pub fn turn_on(key: Key) {
     crate::support::executor::spawn(move || {
         let _held = super::hold();
         let outcome = account_id().and_then(|account| {
             sealing::keep(&account, &key)?;
-            once_more(|| seal_cloud(&account, &key)).inspect_err(|_| sealing::forget(&account))
+            once_more(|| seal_cloud(&account, &key))
+                .or_else(|error| settle_key(&account, &key, error))
         });
         settle(outcome, "ASTRAL_SYNC_LOCK_TURNED_ON");
     });
