@@ -110,7 +110,7 @@ jobs:
       - uses: ./.github/actions/whizzler
         if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
         with:
-          depot: cli
+          keeps: cli
 
       - if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
         continue-on-error: true
@@ -171,4 +171,4 @@ jobs:
           path: .astral-cli/astral
 
       - if: steps.compile.outcome == 'success'
-        uses: ./.github/actions/keep-whizzler-depot
+        uses: ./.github/actions/keep-target
