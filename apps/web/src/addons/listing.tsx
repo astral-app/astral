@@ -11,7 +11,7 @@ import {
 	MenuTrigger,
 } from '@ui-sdk/solid/menu';
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
-import { Link } from '@tanstack/solid-router';
+import { Link, useHydrated } from '@tanstack/solid-router';
 import type { JSX } from '@solidjs/web';
 
 import {
@@ -65,6 +65,8 @@ const creators = {
 	bundles: { icon: () => <BoxIcon />, href: '/studio?mode=bundle' },
 } satisfies Record<ListingTab, Creator>;
 
+const NO_SEARCH: ListingSearch = {};
+
 export type ListingProps = {
 	tab: ListingTab;
 	search: () => ListingSearch;
@@ -79,13 +81,16 @@ export type ListingProps = {
 export function AddonListing(props: ListingProps) {
 	const tab = () => tabs.find((entry) => entry.key === props.tab)!;
 	const creator = (): Creator => creators[props.tab];
-	const results = createMemo(() => listing(props.tab, props.search()));
+	const hydrated = useHydrated();
+	// The page is written once for every search, so the browser starts from the whole tab and then searches it.
+	const search = () => (hydrated() ? props.search() : NO_SEARCH);
+	const results = createMemo(() => listing(props.tab, search()));
 	const set = (patch: Partial<ListingSearch>) => props.onSearch({ ...props.search(), ...patch });
-	const searching = () => Boolean(props.search().q?.trim());
-	const sort = (): SortChoice => props.search().sort ?? (searching() ? 'best' : 'updated');
+	const searching = () => Boolean(search().q?.trim());
+	const sort = (): SortChoice => search().sort ?? (searching() ? 'best' : 'updated');
 	const choices = () => sorts.filter((entry) => entry.value !== 'best' || searching());
 	const pool = createMemo(() => tabPool(props.tab));
-	const filters = createMemo(() => filtersFromSearch(props.search()));
+	const filters = createMemo(() => filtersFromSearch(search()));
 	const setFilters = (next: AddonFilter[]) => set(searchFromFilters(next));
 	const [menuOpen, setMenuOpen] = createSignal(false);
 	let rail: HTMLDivElement | undefined;
@@ -139,18 +144,18 @@ export function AddonListing(props: ListingProps) {
 						type='search'
 						placeholder={`Search ${tab().label.toLowerCase()}…`}
 						aria-label={`Search ${tab().label.toLowerCase()}`}
-						value={props.search().q ?? ''}
+						value={search().q ?? ''}
 						onInput={(event) => set({ q: event.currentTarget.value || undefined })}
 					/>
 					{/* The count sits at the end of the search it answers, instead of on a row of its own. */}
 					<span class='listing-count' aria-live='polite'>
 						{results().length} {results().length === 1 ? 'result' : 'results'}
 					</span>
-					<Show when={props.search().q || filters().length > 0}>
+					<Show when={search().q || filters().length > 0}>
 						<button
 							type='button'
 							class='clear-btn'
-							onClick={() => props.onSearch({ sort: props.search().sort })}
+							onClick={() => props.onSearch({ sort: search().sort })}
 						>
 							<XIcon />
 							Clear

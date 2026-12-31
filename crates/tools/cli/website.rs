@@ -208,6 +208,7 @@ fn bundle(output: &str) -> Result<(), String> {
         &["bun", "run", "build"],
         &["bun", "scripts/boot-phone.ts"],
         &["bun", "scripts/engine-differences.ts"],
+        &["bun", "scripts/cloudflare-files.ts"],
     ] {
         step(&website, command)?;
     }
@@ -216,7 +217,25 @@ fn bundle(output: &str) -> Result<(), String> {
     let destination = output.to_string_lossy();
     step(
         &website,
-        &["cp", "-a", "dist", "package.json", "bun.lock", &destination],
+        &[
+            "cp",
+            "-a",
+            "dist",
+            "package.json",
+            "bun.lock",
+            "wrangler.toml",
+            &destination,
+        ],
+    )?;
+    step(
+        &website,
+        &[
+            "bun",
+            "build",
+            "worker/index.ts",
+            "--outdir",
+            &output.join("worker").to_string_lossy(),
+        ],
     )?;
     step(
         &website,
