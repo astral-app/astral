@@ -1154,6 +1154,35 @@ fn a_chat_scrolled_away_offers_the_way_back() {
 }
 
 #[test]
+fn an_addon_hears_which_messages_are_in_view() {
+    let source = "astral.events.on('messages.visible', function(seen) print('sees ' .. #seen.messages .. ' ' .. seen.messages[1] .. ' ' .. tostring(seen.at_end)) end)";
+    let mut run = start_on(Some(source), &[], "usual", Some("0.39.0"));
+    run.tick();
+    let channel = run.simulator.channel().to_owned();
+    let ids: Vec<String> = run.simulator.client().messages[&channel]
+        .values()
+        .filter_map(|message| Some(message["id"].as_str()?.to_owned()))
+        .collect();
+    run.simulator.happen(Input::Scrolled {
+        away: true,
+        past_new: false,
+        top: Some(ids[1].clone()),
+        bottom: Some(ids[3].clone()),
+    });
+    let told = format!("sees 3 {} false", ids[1]);
+    run.tick();
+    let deadline = Instant::now() + WAIT;
+
+    while !ask(&mut run, "GET", "/logs", &Value::Null)
+        .to_string()
+        .contains(&told)
+    {
+        assert!(Instant::now() < deadline, "the addon never heard: {told}");
+        run.tick();
+    }
+}
+
+#[test]
 fn a_moderator_may_delete_what_others_wrote() {
     let mut run = start(None, "moderator");
     let (row, _) = run.row("the new build looks");

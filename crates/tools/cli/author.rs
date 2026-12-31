@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use astral_supply::PERMISSIONS;
+
 use crate::{
     create, dev, lua_icons, lua_permissions, plugin_tests, sdk_files, signing, third_party,
 };
@@ -102,7 +104,7 @@ fn lint_folder(
 }
 
 fn lint(arguments: &[String]) -> Result<(), String> {
-    let map = lua_permissions::parse_map(sdk_files::PERMISSIONS)?;
+    let map = lua_permissions::parse_map(PERMISSIONS.get())?;
     let methods = lua_permissions::parse_node_methods(sdk_files::NODE_PERMISSIONS)?;
     let images: BTreeSet<String> = sdk_files::RES_IMAGES.lines().map(str::to_owned).collect();
     let mut problems = Vec::new();

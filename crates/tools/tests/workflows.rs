@@ -145,7 +145,7 @@ fn a_beta_restarts_only_a_cancelled_test_run() {
 
 #[path = "../../../.github/actions/cli-key/closure.rs"]
 #[allow(dead_code)]
-mod closure;
+pub mod closure;
 
 fn phone_pattern(
     root: &std::path::Path,

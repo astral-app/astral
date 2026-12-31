@@ -175,6 +175,7 @@ lua_enums! {
         MessageCreate = "message.create",
         MessageFilter = "message.filter",
         MessagesAhead = "messages.ahead",
+        MessagesVisible = "messages.visible",
         Gateway = "gateway",
         GatewaySend = "gateway.send",
         VoiceGatewaySend = "voice_gateway.send",
@@ -431,6 +432,11 @@ lua_enums! {
         InteractionCreate = "INTERACTION_CREATE",
         InteractionSuccess = "INTERACTION_SUCCESS",
         InteractionFailure = "INTERACTION_FAILURE",
+    }
+    LiveSource {
+        Relationships = "relationships",
+        Servers = "servers",
+        PrivateChannels = "private_channels",
     }
     Relationship {
         Friend = "friend",

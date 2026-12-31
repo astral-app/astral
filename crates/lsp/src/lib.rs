@@ -84,8 +84,6 @@ pub const DEVICE_COMMANDS: [&str; 4] = [
     "astral-dev.deviceErrors",
 ];
 
-const SDK: &str = include_str!("../../../packages/sdk/library/astral.lua");
-
 #[derive(Clone, serde::Serialize)]
 pub struct ApiEntry {
     pub path: String,
@@ -268,7 +266,7 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
 }
 
 pub fn sdk_source() -> &'static str {
-    SDK
+    astral_supply::kept_api()
 }
 
 const TESTS_FOLDER: &str = "/tests/";
@@ -596,11 +594,11 @@ fn sdk_file(version: &str) -> Option<PathBuf> {
     FILE.get_or_init(|| {
         let folder = std::env::temp_dir().join("astral-lsp").join(version);
         let path = folder.join("astral.lua");
-        let current = std::fs::read_to_string(&path).is_ok_and(|text| text == SDK);
+        let current = std::fs::read_to_string(&path).is_ok_and(|text| text == sdk_source());
 
         if !current {
             std::fs::create_dir_all(&folder).ok()?;
-            std::fs::write(&path, SDK).ok()?;
+            std::fs::write(&path, sdk_source()).ok()?;
         }
 
         Some(path)
@@ -1124,7 +1122,7 @@ impl Server {
             root,
             files: Files::new(&self.documents),
             entries: &self.entries,
-            sdk: sdk_file(self.version).map(|file| (file, SDK)),
+            sdk: sdk_file(self.version).map(|file| (file, sdk_source())),
             is_one_file: false,
         })
     }

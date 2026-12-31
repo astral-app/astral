@@ -32,6 +32,9 @@ toml = "1.2"
 version = "1"
 features = ["derive"]
 
+[dependencies.astral-supply]
+path = "../supply"
+
 [dependencies.astral-core]
 path = "../core"
 default-features = false

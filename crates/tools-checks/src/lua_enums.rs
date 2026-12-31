@@ -38,6 +38,7 @@ const FIELD_ENUMS: &[(&str, &[&str])] = &[
     ("kind", &["MediaKind", "NodeKind", "NameColorKind"]),
     ("color", &["SheetColor"]),
     ("voice", &["NoteVoice"]),
+    ("from", &["LiveSource"]),
 ];
 
 const CALL_ENUMS: &[(&str, &str)] = &[

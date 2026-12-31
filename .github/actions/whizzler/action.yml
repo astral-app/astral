@@ -118,8 +118,10 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .whizzler-kit
-        key: ${{ steps.name.outputs.shared }}
-        restore-keys: ${{ steps.name.outputs.own }}
+        key: ${{ steps.name.outputs.shared }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.name.outputs.shared }}-
+          ${{ steps.name.outputs.own }}-
 
     - name: Look for main's stored copy
       id: stored
@@ -127,7 +129,8 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .whizzler-kit
-        key: ${{ steps.kept.outputs.name }}
+        key: ${{ steps.kept.outputs.name }}-${{ github.run_id }}
+        restore-keys: ${{ steps.kept.outputs.name }}-
         lookup-only: true
 
     - name: Install the pinned toolchain
@@ -154,10 +157,12 @@ runs:
       shell: bash
       env:
         RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.toolchain }}
-        KIT: ${{ steps.kept.outputs.name || steps.cached.outputs.cache-matched-key }}
+        KEPT: ${{ steps.kept.outputs.name }}
+        MATCHED: ${{ steps.cached.outputs.cache-matched-key }}
         OWN: ${{ steps.name.outputs.own }}
       run: |
         set -euo pipefail
+        KIT="${KEPT:-${MATCHED%-*}}"
         if [ -n "$KIT" ]; then
           mkdir -p "${WHIZZLER_HOME:?}/bin" "${WHIZZLER_HOME:?}/backend"
           cp -Rf .whizzler-kit/bin/. "$WHIZZLER_HOME/bin/"
@@ -173,18 +178,20 @@ runs:
         fi
         chmod -R u+rwX,go-w "$WHIZZLER_HOME/bin" "$WHIZZLER_HOME/backend"
         echo "kit=$KIT" >> "$GITHUB_OUTPUT"
+        copy=$(cd "$WHIZZLER_HOME" && find bin backend -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-8)
+        echo "copy=$copy" >> "$GITHUB_OUTPUT"
         if [ "${KIT%-portable}" != "$KIT" ]; then
           echo "portable=true" >> "$GITHUB_OUTPUT"
         fi
         PATH="$WHIZZLER_HOME/bin:$PATH" whizzler checkup
 
     - name: Save the homelab's copy for hosted runners
-      if: steps.stored.outcome == 'success' && steps.stored.outputs.cache-hit != 'true'
+      if: steps.stored.outcome == 'success' && steps.stored.outputs.cache-matched-key == ''
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .whizzler-kit
-        key: ${{ steps.kept.outputs.name }}
+        key: ${{ steps.kept.outputs.name }}-${{ github.run_id }}
 
     - name: Save Whizzler
       if: steps.install.outputs.built == 'true'
@@ -192,7 +199,7 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .whizzler-kit
-        key: ${{ steps.name.outputs.own }}
+        key: ${{ steps.name.outputs.own }}-${{ github.run_id }}
 
     - name: Keep a copy on the homelab
       if: runner.environment == 'self-hosted' && steps.kept.outputs.found != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -240,13 +247,13 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: target
-        key: whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.crates }}
+        key: whizzler-target-${{ inputs.keeps }}-${{ steps.install.outputs.copy }}-${{ steps.deps.outputs.crates }}
         restore-keys: |
-          whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.compiler }}-
+          whizzler-target-${{ inputs.keeps }}-${{ steps.install.outputs.copy }}-${{ steps.deps.outputs.compiler }}-
 
     - name: Name the build main saves after this job
       if: runner.environment != 'self-hosted' && inputs.keeps != '' && steps.target.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)
       shell: bash
       env:
-        KEY: whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.crates }}
+        KEY: whizzler-target-${{ inputs.keeps }}-${{ steps.install.outputs.copy }}-${{ steps.deps.outputs.crates }}
       run: echo "WHIZZLER_TARGET_KEY=$KEY" >> "$GITHUB_ENV"
