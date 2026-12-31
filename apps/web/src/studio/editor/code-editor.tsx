@@ -47,7 +47,7 @@ import {
 	rectangularSelection,
 	type DecorationSet,
 } from '@codemirror/view';
-import { createEffect, createSignal, onSettled } from 'solid-js';
+import { createEffect, createSignal, onSettled, untrack } from 'solid-js';
 import { matchesKeyboardEvent } from '@tanstack/solid-hotkeys';
 
 import type { EarlierRun, LiveLine } from '~/studio/debugging/live-values';
@@ -57,6 +57,7 @@ import { MAIN_FILE, type PluginFiles } from '~/studio/workspace/plugin-files';
 
 import { EditorMenu } from './context-menu';
 import { intellisense } from './intellisense';
+import { mediaPaths } from './media-paths';
 import { applyFix, isLua, languageServerFeatures, openBeside } from './language-server';
 import { navigationPanel } from './navigation-panel';
 import { liveValues, setLiveValues } from './live-values';
@@ -81,6 +82,8 @@ export type CodeEditorProps = {
 	path?: string;
 	/** Every file of the plugin, whose types the editor follows. */
 	files?: PluginFiles;
+	/** The paths of the plugin's pictures and sounds, offered inside strings. */
+	media?: string[];
 	/** Takes a change to several files at once. */
 	onChangeFiles?: (files: PluginFiles, label: string) => void;
 	problems: Problem[];
@@ -457,6 +460,7 @@ export function CodeEditor(props: CodeEditorProps) {
 
 		return [
 			plutoIndent,
+			mediaPaths.of(() => untrack(() => props.media ?? [])),
 			autocompletion({ override: [smarts.completions], activateOnTyping: true }),
 			pluto,
 			...smarts.extensions,

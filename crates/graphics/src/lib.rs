@@ -43,6 +43,6 @@ pub mod svg;
 
 pub mod flashing;
 pub mod look_alike;
-pub mod shader;
+pub use astral_shader as shader;
 pub mod swatch;
 pub mod tooltip;

@@ -1,24 +1,10 @@
 import type { AddonFile } from './addon-files';
+import { fromBase64, toBase64 } from './base64';
 import { changeStored, readStored } from './opfs-store';
 import type { TabNews } from './tabs';
 
 const PREFIX = 'astral.playground.files.';
-const CHUNK = 0x8000;
 const written = new Map<string, AddonFile[]>();
-
-export function toBase64(bytes: Uint8Array): string {
-	let binary = '';
-
-	for (let start = 0; start < bytes.length; start += CHUNK) {
-		binary += String.fromCharCode(...bytes.subarray(start, start + CHUNK));
-	}
-
-	return btoa(binary);
-}
-
-export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
-	return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
-}
 
 /**
  * Reads the images or fonts this browser keeps for a pack.

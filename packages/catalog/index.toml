@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.89.0"
-published = "0.89.0"
-sequence = 219
+version = "0.90.0"
+published = "0.90.0"
+sequence = 222
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -2533,7 +2533,7 @@ permissions = [
 ]
 base = "plugins/astral.voice-message-tools/"
 added = 1796210861
-updated = 1798297653
+updated = 1798704819
 
 [[plugins.authors]]
 name = "adrian"
@@ -3040,11 +3040,19 @@ icon = "BellIcon"
 permissions = ["ui.patch", "discord.relationships", "discord.guilds"]
 base = "plugins/astral.no-pending-count/"
 added = 1796568778
-updated = 1798208004
+updated = 1798711227
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.5"
+min_api_version = "0.2.0"
+commit = "08d0ede8cd5d1bc7075cc1369f89e9cd7d89d421"
+folder = "packages/addons/plugins/no-pending-count"
+base = "plugins/astral.no-pending-count@0.1.5/"
+permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.gateway"]
 
 [[plugins.previous]]
 version = "0.1.1"
@@ -3332,11 +3340,32 @@ permissions = [
 ]
 base = "plugins/astral.relationship-notifier/"
 added = 1796455706
-updated = 1798321564
+updated = 1798711227
 
 [[plugins.authors]]
 name = "spin"
 id = "308440976723148800"
+
+[[plugins.previous]]
+version = "0.2.10"
+min_api_version = "0.2.0"
+commit = "aff5e3c1da3290910bae36a52a3f806506e7f139"
+folder = "packages/addons/plugins/relationship-notifier"
+base = "plugins/astral.relationship-notifier@0.2.10/"
+permissions = [
+	"events.gateway",
+	"events.lifecycle",
+	"net.discord",
+	"discord.api",
+	"discord.users",
+	"discord.guilds",
+	"discord.relationships",
+	"storage",
+	"ui.toasts",
+	"ui.notifications",
+	"ui.dialogs",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.2.5"

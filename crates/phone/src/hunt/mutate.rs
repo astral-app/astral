@@ -1,14 +1,18 @@
 use astral_core::lua::branches::{BranchKind, Operand};
+use astral_core::lua::missing_fields::step;
 use astral_world::Dice;
 use serde_json::{Value, json};
 
+use super::answers::without_fields;
 use super::seeds::optional;
-use super::{Deed, Setting};
+use super::{Attempt, Deed, Setting};
+use crate::web::WebAnswer;
 
 const LONGEST_TEXT: usize = 4001;
 const SHORTEST_PART: usize = 3;
 const FILLER: &str = "x";
 const MOST_DEEDS: usize = 8;
+
 const NASTY: [&str; 10] = [
     "",
     " ",
@@ -21,14 +25,16 @@ const NASTY: [&str; 10] = [
     "e\u{301}👩‍👩‍👧",
     "/",
 ];
+
 const WAYS: usize = 8;
+const KEPT_SEEDS: u64 = 500;
+const STATUSES: core::ops::RangeInclusive<u16> = 100..=599;
 
 fn leaves(value: &Value, path: &str, found: &mut Vec<String>) {
     match value {
         Value::Object(fields) => {
             for (key, value) in fields {
-                let key = key.replace('~', "~0").replace('/', "~1");
-                leaves(value, &format!("{path}/{key}"), found);
+                leaves(value, &format!("{path}/{}", step(key)), found);
             }
         }
         Value::Array(items) => {
@@ -214,6 +220,11 @@ pub fn substitutions(
                         }
                     }
                 }
+                Deed::Answer(answer) => {
+                    for answer in answer_swaps(answer, from, to, kind) {
+                        with(Deed::Answer(answer));
+                    }
+                }
                 Deed::Shown { id, element } => {
                     for swapped in text_swaps(id, from, to, kind) {
                         with(Deed::Shown {
@@ -253,10 +264,48 @@ pub fn substitutions(
     found
 }
 
+/// The same answer with one side of a comparison replaced by the other, in its status or its body.
+fn answer_swaps(
+    answer: &WebAnswer,
+    from: &Operand,
+    to: &Operand,
+    kind: BranchKind,
+) -> Vec<WebAnswer> {
+    let statuses = swaps(&json!(answer.status), from, to, kind)
+        .into_iter()
+        .filter_map(|status| u16::try_from(status.as_u64()?).ok())
+        .filter(|status| STATUSES.contains(status))
+        .map(|status| WebAnswer {
+            status,
+            ..answer.clone()
+        });
+    let mut found: Vec<WebAnswer> = statuses.collect();
+    let mut paths = Vec::new();
+    leaves(&answer.body, "", &mut paths);
+
+    for path in paths {
+        let Some(leaf) = answer.body.pointer(&path) else {
+            continue;
+        };
+
+        for swapped in swaps(leaf, from, to, kind) {
+            let mut answer = answer.clone();
+
+            if let Some(leaf) = answer.body.pointer_mut(&path) {
+                *leaf = swapped;
+            }
+
+            found.push(answer);
+        }
+    }
+
+    found
+}
+
 pub struct Material<'a> {
     pub events: &'a [Value],
     pub settings: &'a [Setting],
-    pub entries: &'a [Vec<Deed>],
+    pub entries: &'a [Attempt],
 }
 
 fn random_deed(dice: &mut Dice, material: &Material) -> Option<Deed> {
@@ -273,15 +322,19 @@ fn random_deed(dice: &mut Dice, material: &Material) -> Option<Deed> {
 fn thinned(dice: &mut Dice, event: &mut Value) {
     let optional = optional(event["t"].as_str().unwrap_or_default());
     let drop_it = dice.chance(500);
+
     let paths = if drop_it {
         optional.absent
     } else {
         optional.null
     };
+
     let Some(path) = dice.pick(paths) else {
         return;
     };
+
     let (parent, field) = path.rsplit_once('/').unwrap_or_default();
+
     let Some(object) = event["d"]
         .pointer_mut(parent)
         .and_then(Value::as_object_mut)
@@ -309,8 +362,19 @@ fn reworded(dice: &mut Dice, deed: &mut Deed) {
 }
 
 /// A random variation of something that reached new code before.
-pub fn mutated(dice: &mut Dice, material: &Material) -> Vec<Deed> {
-    let mut deeds = dice.pick(material.entries).cloned().unwrap_or_default();
+pub fn mutated(dice: &mut Dice, material: &Material) -> Attempt {
+    let fresh = dice.roll() as u32;
+    let (known, mut deeds) = dice
+        .pick(material.entries)
+        .map_or((fresh, Vec::new()), |entry| {
+            (entry.seed, entry.deeds.clone())
+        });
+
+    let seed = if dice.chance(KEPT_SEEDS) {
+        known
+    } else {
+        fresh
+    };
 
     for _ in 0..=dice.index(3) {
         let place = dice.index(deeds.len() + 1);
@@ -328,20 +392,25 @@ pub fn mutated(dice: &mut Dice, material: &Material) -> Vec<Deed> {
             }
             5 => {
                 if let Some(other) = dice.pick(material.entries) {
-                    deeds.extend(other.iter().cloned());
+                    deeds.extend(other.deeds.iter().cloned());
                 }
             }
             6 if !deeds.is_empty() => reworded(dice, &mut deeds[at]),
-            _ => {
-                if let Some(Deed::Gateway { event }) = deeds.get_mut(at) {
-                    thinned(dice, event);
+            _ => match deeds.get_mut(at) {
+                Some(Deed::Gateway { event }) => thinned(dice, event),
+                Some(Deed::Answer(answer)) => {
+                    if let Some(fewer) = dice.pick(&without_fields(answer)) {
+                        deeds[at] = fewer.clone();
+                    }
                 }
-            }
+                _ => {}
+            },
         }
     }
 
     deeds.truncate(MOST_DEEDS);
-    deeds
+
+    Attempt { seed, deeds }
 }
 
 /// Smaller variations of one deed, the smallest first.
@@ -377,6 +446,7 @@ pub fn simpler(deed: &Deed) -> Vec<Deed> {
                 Deed::Gateway { event }
             })
             .collect(),
+        Deed::Answer(answer) => without_fields(answer),
         _ => Vec::new(),
     }
 }

@@ -53,6 +53,7 @@ enum Route {
     Shader,
     EmojiPack,
     Bundle,
+    Draft,
     Reload,
     ExportBackup,
     ImportBackup,
@@ -86,6 +87,7 @@ impl Route {
             ("POST", "/shader") => Route::Shader,
             ("POST", "/emoji-pack") => Route::EmojiPack,
             ("POST", "/bundle") => Route::Bundle,
+            ("POST", "/draft") => Route::Draft,
             ("POST", "/reload") => Route::Reload,
             ("GET", "/backup") => Route::ExportBackup,
             ("POST", "/backup") => Route::ImportBackup,
@@ -269,6 +271,10 @@ fn route(current: &App, request: &Value) -> Value {
 
             response(OK, json!({ "active": active }))
         }
+        Route::Draft => match super::worn_draft::answer(current, &parsed) {
+            Ok(body) => response(OK, body),
+            Err(error) => response(BAD_REQUEST, json!({ "error": error })),
+        },
         Route::Reload => {
             let reloaded = reload_enabled_plugins();
             current.invalidate_packs();

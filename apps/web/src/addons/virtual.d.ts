@@ -19,6 +19,9 @@ declare module 'virtual:astral-addons/remix' {
 		modules?: Record<string, string>;
 		/** A plugin's manifest.toml. */
 		manifest?: Record<string, unknown>;
+		/** A plugin's pictures and sounds, which the catalog serves under `base`. */
+		files?: string[];
+		base?: string;
 	};
 	type RemixPack = { kind: AddonKind; name: string; base: string; files: string[] };
 	type Remix = RemixText | RemixPack;

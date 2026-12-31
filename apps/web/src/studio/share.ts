@@ -3,7 +3,7 @@ import { PART_KINDS, type PartKind } from '~/studio/builders/bundle-parts';
 
 import type { Positions } from './flow/scene';
 import type { PartContents } from './workspace/addon-files';
-import { fromBase64, toBase64 } from './workspace/pack-store';
+import { fromBase64, toBase64 } from './workspace/base64';
 import { detailsFrom, type PluginDetails } from './workspace/plugin-details';
 import { pluginFiles, type PluginFiles } from './workspace/plugin-files';
 

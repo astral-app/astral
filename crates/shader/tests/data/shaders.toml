@@ -1,0 +1,82 @@
+[[shaders]]
+name = "waves"
+source = '''
+fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
+    let wave = 0.5 + 0.5 * sin(at.y * 8.0 + sin(at.x * 5.0 + time) + time);
+    return vec4f(mix(theme_color(0), theme_color(1), wave), 0.8);
+}
+'''
+
+[[shaders]]
+name = "a loop, a helper and the chat"
+source = '''
+fn glow(at: vec2f, index: i32) -> f32 {
+    return exp(-8.0 * distance(at, vec2f(f32(index) * 0.2, chat_liveliness())));
+}
+
+fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
+    var light = 0.0;
+    for (var index = 0; index < 5; index++) { light += glow(at, index); }
+    return vec4f(theme_color(2) * light, light);
+}
+'''
+
+[[shaders]]
+name = "one part of a vector written"
+source = '''
+fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
+    var color = vec4f(0.0, 0.0, 0.0, 1.0);
+    color.x = at.x;
+    return color;
+}
+'''
+
+[[shaders]]
+name = "several parts of a vector written at once"
+line = 3
+source = '''
+fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
+    var color = vec4f(0.0, 0.0, 0.0, 1.0);
+    color.xy = at;
+    return color;
+}
+'''
+
+[[shaders]]
+name = "several parts written at once after asking for it"
+line = 1
+source = '''
+requires swizzle_assignment;
+
+fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
+    var color = vec4f(0.0, 0.0, 0.0, 1.0);
+    color.xy = at;
+    return color;
+}
+'''
+
+[[shaders]]
+name = "a value of the wrong type"
+line = 1
+source = '''
+fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
+    return at;
+}
+'''
+
+[[shaders]]
+name = "a missing semicolon"
+line = 3
+source = '''
+fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
+    let half = at * 0.5
+    return vec4f(half, 0.0, 1.0);
+}
+'''
+
+[[shaders]]
+name = "no paint function"
+line = 0
+source = '''
+fn draw(at: vec2f) -> vec4f { return vec4f(at, 0.0, 1.0); }
+'''

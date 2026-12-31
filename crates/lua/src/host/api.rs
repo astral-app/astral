@@ -211,7 +211,12 @@ pub fn decode_json(lua: &mut Lua) -> Outcome {
         return Ok(0);
     };
 
+    let watched = crate::missing_fields::number_of(text);
     lua.push_json(&value, 0);
+
+    if let Some(number) = watched {
+        crate::missing_fields::mark(lua, &value, number);
+    }
 
     Ok(1)
 }

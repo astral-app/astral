@@ -1,12 +1,18 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 
 import type { SimulatedPhone } from '~/studio/engine/phone';
-import type { WrittenScenario } from '~/studio/journal';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
-import { type Crash, type HuntReport, describeDeed, hunt } from './hunt';
-import { TEST_FILE } from './test-store';
+import {
+	type Crash,
+	type HuntReport,
+	type HuntedTest,
+	describeAttempt,
+	hasMadeUpAnswer,
+	hunt,
+} from './hunt';
+import { PHONE_TEST_FILE, TEST_FILE } from './test-store';
 
 type HuntPanelProps = { session: Session; plugin: string };
 
@@ -62,19 +68,57 @@ export function HuntPanel(props: HuntPanelProps) {
 		await props.session.control.phone.tool('phone_hunt', {
 			command: 'replay',
 			plugin: props.plugin,
-			deeds: crash.deeds,
+			attempt: crash.attempt,
 		});
 	}
 
 	async function keepTest(crash: Crash) {
-		const { text } = (await props.session.control.phone.tool('phone_hunt', {
+		const { text, on_phone } = (await props.session.control.phone.tool('phone_hunt', {
 			command: 'test',
-			deeds: crash.deeds,
+			attempt: crash.attempt,
 			problem: crash.failure.message,
-		})) as WrittenScenario;
+		})) as HuntedTest;
 
-		props.session.keepFile(TEST_FILE, text);
+		props.session.keepFile(on_phone ? PHONE_TEST_FILE : TEST_FILE, text);
 	}
+
+	const found = (crash: Crash, doubtful = false) => (
+		<div class={['tests-result', { failed: !doubtful }]}>
+			<div class='console-row'>
+				<strong>
+					{crash.failure.line === null
+						? crash.failure.stage
+						: `Line ${crash.failure.line}`}
+				</strong>
+				<Button variant='secondary' size='sm' onClick={() => void play(crash)}>
+					Play on the phone
+				</Button>
+				<Show when={!doubtful}>
+					<Button
+						variant='secondary'
+						size='sm'
+						title={
+							hasMadeUpAnswer(crash.attempt)
+								? `Replaces ${PHONE_TEST_FILE}`
+								: 'Replaces the test file above'
+						}
+						onClick={() => void keepTest(crash)}
+					>
+						Save as test
+					</Button>
+				</Show>
+			</div>
+			<pre class='console-pre tests-error'>{crash.failure.message}</pre>
+			<Show when={hasMadeUpAnswer(crash.attempt)}>
+				<p class='console-muted'>
+					The answer from the web is made up. The real server may never send it.
+				</p>
+			</Show>
+			<ol class='console-muted'>
+				<For each={describeAttempt(crash.attempt)}>{(step) => <li>{step}</li>}</For>
+			</ol>
+		</div>
+	);
 
 	return (
 		<div class='tests-crawl'>
@@ -101,34 +145,14 @@ export function HuntPanel(props: HuntPanelProps) {
 					</p>
 				)}
 			</Show>
-			<For each={report()?.crashes ?? []}>
-				{(crash) => (
-					<div class='tests-result failed'>
-						<div class='console-row'>
-							<strong>
-								{crash.failure.line === null
-									? crash.failure.stage
-									: `Line ${crash.failure.line}`}
-							</strong>
-							<Button variant='secondary' size='sm' onClick={() => void play(crash)}>
-								Play on the phone
-							</Button>
-							<Button
-								variant='secondary'
-								size='sm'
-								title='Replaces the test file above'
-								onClick={() => void keepTest(crash)}
-							>
-								Save as test
-							</Button>
-						</div>
-						<pre class='console-pre tests-error'>{crash.failure.message}</pre>
-						<ol class='console-muted'>
-							<For each={crash.deeds}>{(deed) => <li>{describeDeed(deed)}</li>}</For>
-						</ol>
-					</div>
-				)}
-			</For>
+			<For each={report()?.crashes ?? []}>{(crash) => found(crash)}</For>
+			<Show when={report()?.unrepeated.length}>
+				<p class='console-muted'>
+					These failed once, but not when the same steps were done again. The cause may be
+					the time or something from outside the addon.
+				</p>
+			</Show>
+			<For each={report()?.unrepeated ?? []}>{(crash) => found(crash, true)}</For>
 			<Show when={!hunting() && (report()?.missed.length ?? 0) > 0 && report()}>
 				{(found) => (
 					<details>

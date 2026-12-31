@@ -1,21 +1,36 @@
 use crate::repo;
 
-const USAGE: &str = "usage: astral site-wasm [site|catalog|projects|app-check]";
+const USAGE: &str = "usage: astral site-wasm [site|catalog|projects|app-check|shader-check]";
 const TARGET: &str = "wasm32-unknown-unknown";
 
 struct SiteWasm {
     name: &'static str,
     folder: &'static str,
     needs_c: bool,
+    arguments: &'static [&'static str],
     built: &'static str,
     output: &'static str,
 }
 
-const MODULES: [SiteWasm; 4] = [
+const SHADER_CHECK: [&str; 10] = [
+    "--features",
+    "checker",
+    "--target-dir",
+    "target",
+    "--config",
+    "resolver.feature-unification=\"selected\"",
+    "--config",
+    "profile.release.opt-level=\"z\"",
+    "--config",
+    "profile.release.strip=true",
+];
+
+const MODULES: [SiteWasm; 5] = [
     SiteWasm {
         name: "site",
         folder: "site",
         needs_c: true,
+        arguments: &[],
         built: "astral_site.wasm",
         output: "site.wasm",
     },
@@ -23,6 +38,7 @@ const MODULES: [SiteWasm; 4] = [
         name: "catalog",
         folder: "catalog",
         needs_c: false,
+        arguments: &[],
         built: "astral_catalog.wasm",
         output: "catalog.wasm",
     },
@@ -30,6 +46,7 @@ const MODULES: [SiteWasm; 4] = [
         name: "projects",
         folder: "studio-projects",
         needs_c: false,
+        arguments: &[],
         built: "astral_studio_projects.wasm",
         output: "projects.wasm",
     },
@@ -37,8 +54,17 @@ const MODULES: [SiteWasm; 4] = [
         name: "app-check",
         folder: "signed-app",
         needs_c: false,
+        arguments: &[],
         built: "astral_signed_app.wasm",
         output: "app-check.wasm",
+    },
+    SiteWasm {
+        name: "shader-check",
+        folder: "shader",
+        needs_c: false,
+        arguments: &SHADER_CHECK,
+        built: "astral_shader.wasm",
+        output: "shader-check.wasm",
     },
 ];
 
@@ -60,6 +86,7 @@ fn build(module: &SiteWasm) -> Result<(), String> {
     command
         .args(["rustc", "--quiet", "--lib", "--release", "--target", TARGET])
         .args(["--crate-type", "cdylib"])
+        .args(module.arguments)
         .current_dir(&directory);
 
     if module.needs_c {

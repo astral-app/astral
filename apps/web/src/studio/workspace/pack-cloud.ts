@@ -27,8 +27,13 @@ const ASKED_AT_ONCE = 1000;
 const GONE = 404;
 
 /** Whether an addon keeps files of its own: pictures, fonts or sounds. */
-export function holdsFiles(addon: Pick<SavedAddon, 'kind'>): boolean {
-	return kindOf(addon).endsWith('-pack') || kindOf(addon) === 'shader';
+export function holdsFiles(
+	addon: Pick<SavedAddon, 'kind'> & { files?: number | AddonFile[] },
+): boolean {
+	const kind = kindOf(addon);
+	const count = typeof addon.files === 'number' ? addon.files : (addon.files?.length ?? 0);
+
+	return kind.endsWith('-pack') || kind === 'shader' || (kind === 'plugin' && count > 0);
 }
 
 function isMissing(value: Partial<Missing> | undefined): value is Missing {

@@ -73,6 +73,7 @@ use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::together::Together;
+use crate::web::Web;
 use crate::why::Why;
 use bots::AskedMenu;
 use calls::Calls;
@@ -309,6 +310,7 @@ pub struct Simulator {
     push: bool,
     zone: LocalZone,
     connection: Connection,
+    pub(crate) web: Web,
     pub(crate) busy: Busy,
     accounts: Accounts,
     now_ms: f64,
@@ -791,6 +793,7 @@ impl Simulator {
             push,
             zone,
             connection: Connection::new(setup.network),
+            web: Web::default(),
             busy: Busy::default(),
             accounts,
             now_ms: setup.now_ms,
@@ -4416,6 +4419,7 @@ impl Simulator {
             self.phone.complete(&waiting.answer);
         }
 
+        self.web.deliver(now_ms);
         self.send_waiting();
         self.bring_loaded();
         self.keep_loaded();

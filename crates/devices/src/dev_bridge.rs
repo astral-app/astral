@@ -187,6 +187,7 @@ impl Relay {
                 .push_back(json!({"id": id, "method": method, "route": route, "body": body}));
             id
         };
+
         self.changed.notify_all();
         let deadline = Instant::now() + wait;
         let mut state = self.lock();
@@ -239,6 +240,7 @@ impl Target {
                 } else {
                     body.to_string()
                 };
+
                 relay.call(method, route, &text, REPLY_WAIT)
             }
         }
@@ -309,11 +311,25 @@ fn push_body(body: &[u8]) -> Result<Value, String> {
             .ok_or_else(|| format!("the push has no {key}"))
     };
 
-    Ok(json!({"manifest": text("manifest")?, "main": text("main")?, "modules": {}, "assets": {}}))
+    let files = |key: &str| {
+        parsed
+            .get(key)
+            .filter(|files| files.is_object())
+            .cloned()
+            .unwrap_or_else(|| json!({}))
+    };
+
+    Ok(json!({
+        "manifest": text("manifest")?,
+        "main": text("main")?,
+        "modules": files("modules"),
+        "assets": files("assets"),
+    }))
 }
 
 fn eval_body(body: &[u8]) -> Result<Value, String> {
     let parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+
     let text = |key: &str| {
         parsed
             .get(key)
@@ -337,6 +353,7 @@ fn recording_body(body: &[u8]) -> Result<Value, String> {
 
 fn point_body(body: &[u8]) -> Result<Value, String> {
     let parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+
     let fraction = |key: &str| {
         parsed
             .get(key)
@@ -357,6 +374,16 @@ fn typed_body(body: &[u8]) -> Result<Value, String> {
         .filter(|text| !text.is_empty())
         .map(|text| json!({"text": text}))
         .ok_or_else(|| "the typing has no text".to_owned())
+}
+
+fn draft_body(body: &[u8]) -> Result<Value, String> {
+    let mut parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+    let sent = parsed
+        .as_object_mut()
+        .ok_or_else(|| "the draft is not an object".to_owned())?;
+    sent.retain(|key, _| ["files", "wear", "stop"].contains(&key.as_str()));
+
+    Ok(parsed)
 }
 
 fn relayed(relay: &Relay, request: &Request) -> (&'static str, String) {
@@ -419,6 +446,7 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
         ("POST", "/at") => point_body(&request.body).and_then(|body| target.call("POST", "/at", &body)),
         ("POST", "/tap") => point_body(&request.body).and_then(|body| target.call("POST", "/tap", &body)),
         ("POST", "/type") => typed_body(&request.body).and_then(|body| target.call("POST", "/type", &body)),
+        ("POST", "/draft") => draft_body(&request.body).and_then(|body| target.call("POST", "/draft", &body)),
         ("POST", "/tree") => target.call("POST", "/tree", &json!({})),
         ("POST", "/gateway/record") => recording_body(&request.body)
             .and_then(|body| target.call("POST", "/gateway/record", &body)),
@@ -440,6 +468,7 @@ pub fn terminal_qr(text: &str) -> Option<String> {
     let code = QrCode::new(text.as_bytes()).ok()?;
     let width = code.width();
     let colors = code.to_colors();
+
     let dark = |x: isize, y: isize| {
         x >= 0
             && y >= 0
@@ -447,6 +476,7 @@ pub fn terminal_qr(text: &str) -> Option<String> {
             && (y as usize) < width
             && colors[y as usize * width + x as usize] == Color::Dark
     };
+
     let margin = 2;
     let mut lines = Vec::new();
 
@@ -583,6 +613,7 @@ pub fn serve_wireless() -> Result<(), String> {
             pairing_code(&relay.token)
         );
     }
+
     println!("the studio pushes through http://127.0.0.1:{BRIDGE_PORT}; stop with Ctrl-C");
 
     listen(Target::Phone(relay), &format!("0.0.0.0:{BRIDGE_PORT}"))

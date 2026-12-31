@@ -12,6 +12,7 @@ import {
 	type PluginDetails,
 } from './plugin-details';
 import { pathProblem, pluginCode, pluginFiles, type PluginFiles } from './plugin-files';
+import { pluginMedia } from './plugin-media';
 
 export type AddonFile = { name: string; bytes: Uint8Array<ArrayBuffer> };
 
@@ -152,6 +153,7 @@ export function buildAddon(content: AddonContent, options: BuildOptions): BuiltA
 				{ name: 'manifest.toml', text: built.text },
 				{ name: 'main.lua', text: source },
 				...Object.entries(modules).map(([path, text]) => ({ name: path, text })),
+				...content.files,
 			],
 		};
 	}
@@ -365,7 +367,7 @@ export function addonsIn(
 					kind: 'plugin',
 					name: nameIn(table, folderName(folder)),
 					source: decoder.decode(file.bytes),
-					files: [],
+					files: pluginMedia(inside(files, folder)),
 					modules: modulesIn(folder),
 					details: detailsIn(table),
 					authors: authorsIn(table),

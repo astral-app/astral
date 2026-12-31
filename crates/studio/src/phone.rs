@@ -12,7 +12,7 @@ use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::addon_test::{AddonTest, Progress, TestStep};
 use astral_phone::delivery::Delivery;
-use astral_phone::hunt::{Deed, Hunt, Report};
+use astral_phone::hunt::{Attempt, Deed, Hunt, Report};
 use astral_phone::judge;
 use astral_phone::judge::catch_up::CatchUp;
 use astral_phone::judge::guard::{self, Guarded};
@@ -26,7 +26,8 @@ use astral_phone::together::{self, Added, Difference, Step};
 
 use astral_phone::{
     App, Chaos, Frame, Har, Input, Listed, Look, Object, ObjectChange, ObjectPlace, ObservedCall,
-    Pace, Setup, Simulator, Why, Written, write_hunted_test, write_plugin_test, write_scenario,
+    Pace, Setup, Simulator, Why, Written, write_hunted_phone_test, write_hunted_test,
+    write_plugin_test, write_scenario,
 };
 
 use serde::{Deserialize, Serialize};
@@ -636,8 +637,35 @@ pub enum HuntCommand {
     Screens,
     Begin { plugin: String, seed: u64 },
     Step { trials: usize },
-    Replay { plugin: String, deeds: Vec<Deed> },
-    Test { deeds: Vec<Deed>, problem: String },
+    Replay { plugin: String, attempt: Attempt },
+    Test { attempt: Attempt, problem: String },
+}
+
+#[derive(Serialize)]
+pub struct HuntedTest {
+    /// Whether it belongs in `tests/phone`, because its steps need a whole phone.
+    on_phone: bool,
+    text: String,
+    missed: Vec<String>,
+}
+
+fn hunted_test(attempt: &Attempt, problem: &str) -> HuntedTest {
+    let on_phone = attempt
+        .deeds
+        .iter()
+        .any(|deed| matches!(deed, Deed::Answer(_)));
+
+    let Written { text, missed } = if on_phone {
+        write_hunted_phone_test(attempt, problem)
+    } else {
+        write_hunted_test(attempt, problem)
+    };
+
+    HuntedTest {
+        on_phone,
+        text,
+        missed,
+    }
 }
 
 #[derive(Serialize)]
@@ -645,7 +673,7 @@ pub enum HuntCommand {
 pub enum HuntReply {
     Screens(BTreeSet<&'static str>),
     Report(Report),
-    Test(Written),
+    Test(HuntedTest),
     Done(()),
 }
 
@@ -668,12 +696,12 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
 
             Ok(HuntReply::Report(hunt.report()))
         })?,
-        HuntCommand::Replay { plugin, deeds } => with_phone(|simulator| {
-            astral_phone::hunt::replay(simulator, &plugin, &deeds);
+        HuntCommand::Replay { plugin, attempt } => with_phone(|simulator| {
+            astral_phone::hunt::replay(simulator, &plugin, &attempt);
             HuntReply::Done(())
         }),
-        HuntCommand::Test { deeds, problem } => {
-            Ok(HuntReply::Test(write_hunted_test(&deeds, &problem)))
+        HuntCommand::Test { attempt, problem } => {
+            Ok(HuntReply::Test(hunted_test(&attempt, &problem)))
         }
     }
 }
