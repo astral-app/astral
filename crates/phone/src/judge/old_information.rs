@@ -57,6 +57,7 @@ pub struct Old {
     pub deeds: Vec<Deed>,
     /// Whether it is another one every time it is drawn, though nothing happened.
     pub changes_each_time: bool,
+    /// Nothing when it changes each time. What no refresh mends is not old, and is left out.
     pub remedy: Option<Remedy>,
 }
 
@@ -106,6 +107,12 @@ impl Difference {
 
     fn kind(&self) -> (String, Option<String>) {
         (kind_of(&self.element), self.property.clone())
+    }
+
+    /// Whether it can be blamed on the addon: it has a name, and Discord's own elements only count for what they say.
+    /// A sheet has none, and drawing the screen again takes it away.
+    fn is_the_addons(&self) -> bool {
+        !self.element.is_empty() && (self.maker.is_some() || self.is_in_words())
     }
 
     fn is_at(&self, other: &Self) -> bool {
@@ -368,6 +375,26 @@ fn steps(simulator: &Simulator, plugin: &str) -> Vec<Deed> {
     settings.chain(hunt::happenings(simulator)).collect()
 }
 
+/// Something typed into every field on the screen that is not astral's own, and taken out again.
+fn typing(simulator: &mut Simulator) -> Vec<Deed> {
+    hunt::fields(simulator)
+        .into_iter()
+        .filter(|field| !is_astrals(&field.node))
+        .flat_map(|field| {
+            let emptied = match &field.deed {
+                Deed::Type { label, after, .. } => Some(Deed::Type {
+                    label: label.clone(),
+                    after: *after,
+                    text: String::new(),
+                }),
+                _ => None,
+            };
+
+            core::iter::once(field.deed).chain(emptied)
+        })
+        .collect()
+}
+
 impl Search {
     pub fn new(simulator: &mut Simulator, plugin: &str) -> Result<Self, String> {
         let stage = Stage::new(simulator, plugin)?;
@@ -439,6 +466,7 @@ impl Search {
 
         changed_from(&shown, &drawn)
             .into_iter()
+            .filter(Difference::is_the_addons)
             .filter(|found| !self.ignored.contains(&found.kind()))
             .collect()
     }
@@ -500,13 +528,14 @@ impl Search {
         })
     }
 
+    /// Whether neither this part nor another one of its kind is old any more.
     fn is_brought_up_to_date(&mut self, simulator: &mut Simulator, wanted: &Difference) -> bool {
         self.at_rest(simulator);
 
         !self
             .check(simulator)
             .iter()
-            .any(|found| found.is_at(wanted))
+            .any(|found| found.kind() == wanted.kind())
     }
 
     /// The smallest refresh that brings the part up to date, each one tried.
@@ -638,6 +667,11 @@ impl Search {
             self.remedy(simulator, &deeds, &found)
         };
 
+        if remedy.is_none() && !changes_each_time {
+            self.ignored.insert(found.kind());
+            return;
+        }
+
         self.found.push(Old {
             element: found.element,
             property: found.property,
@@ -689,12 +723,36 @@ impl Search {
         self.watched.append(&mut sources);
 
         if self.screen == 0 || self.watched.len() > known {
-            let typed = hunt::fields(simulator)
-                .into_iter()
-                .filter(|field| !is_astrals(&field.node))
-                .map(|field| field.deed);
-            self.left = self.steps.iter().rev().cloned().chain(typed).collect();
+            self.left = self.with_typing(&typing(simulator));
         }
+    }
+
+    /// Everything that can happen, with something typed first and again under every other setting. The next deed is last.
+    fn with_typing(&self, typed: &[Deed]) -> Vec<Deed> {
+        let usual = hunt::fallbacks(self.stage.plugin());
+
+        let mut left: Vec<Deed> = self
+            .steps
+            .iter()
+            .flat_map(|step| {
+                let is_changed = matches!(
+                    step,
+                    Deed::Setting { key, value, .. }
+                        if !usual.iter().any(|(known, usual)| known == key && usual == value)
+                );
+                let typed = if is_changed { typed } else { &[] };
+
+                core::iter::once(step)
+                    .chain(typed)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+
+        left.splice(0..0, typed.iter().cloned());
+        left.reverse();
+
+        left
     }
 
     /// Does something and answers whether the addon can have changed what it knows.

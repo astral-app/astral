@@ -7,12 +7,8 @@ import { tryOut } from './trials';
 import type { Check, Judged, Verdict } from './verdict';
 
 function remedyText({ changes_each_time, remedy }: Old): string {
-	if (changes_each_time) {
+	if (changes_each_time || remedy === null) {
 		return 'It is different every time it is drawn, though nothing happened. Discord draws again whenever it likes, so a function that draws should not count, choose at random or change anything.';
-	}
-
-	if (remedy === null) {
-		return 'No refresh brings it up to date. It changes only when Discord makes the element again.';
 	}
 
 	const call =
