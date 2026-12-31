@@ -657,7 +657,9 @@ fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
         Deed::Open { route } => {
             simulator.visit(route);
         }
-        Deed::Press { label, after, hold } => screens::press(simulator, label, *after, *hold),
+        Deed::Press { label, after, hold } => {
+            screens::press(simulator, label, *after, *hold);
+        }
         Deed::Setting { key, value, .. } => set(plugin, key, value),
         Deed::Timer { nth } => fire_timer(plugin, *nth),
     }

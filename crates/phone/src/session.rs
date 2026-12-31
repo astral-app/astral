@@ -472,18 +472,25 @@ pub(crate) fn identified(
     prefix: bool,
     after: usize,
 ) -> Option<i32> {
+    identified_by(tree, after, |own| {
+        if prefix {
+            own.starts_with(identifier)
+        } else {
+            own == identifier
+        }
+    })
+}
+
+/// The node to press for the last one whose identifier `is_wanted`, or the `after`th pressable one that follows it.
+pub(crate) fn identified_by(
+    tree: &Value,
+    after: usize,
+    is_wanted: impl Fn(&str) -> bool,
+) -> Option<i32> {
     let mut nodes = Vec::new();
     in_screen_order(tree, false, &mut nodes);
 
-    let matches = |node: &Value| {
-        node["props"][IDENTIFIER].as_str().is_some_and(|own| {
-            if prefix {
-                own.starts_with(identifier)
-            } else {
-                own == identifier
-            }
-        })
-    };
+    let matches = |node: &Value| node["props"][IDENTIFIER].as_str().is_some_and(&is_wanted);
 
     let start = nodes
         .iter()

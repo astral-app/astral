@@ -11,6 +11,7 @@ import { Phone } from './phone';
 import { frameSize } from './phone-size';
 import { Session, type PhonePlatform } from './session';
 import type { Studio } from './studio';
+import { Together, type TogetherNews, describeParting } from './together';
 
 type MatrixDialogProps = {
 	open: boolean;
@@ -31,6 +32,7 @@ const LOCALES = [
 	{ locale: 'ar', label: 'Arabic, right to left' },
 ];
 const CELL_HEIGHT = 520;
+const NO_NEWS: TogetherNews = { partings: {}, missed: {} };
 
 function cellsFor(main: Session, locales: string[]): MatrixCell[] {
 	return PLATFORMS.flatMap(({ platform, label }) =>
@@ -52,11 +54,11 @@ function cellsFor(main: Session, locales: string[]): MatrixCell[] {
 	);
 }
 
-function MatrixPhone(props: { cell: MatrixCell; studio: Studio }) {
+function MatrixPhone(props: { cell: MatrixCell; studio: Studio; notes: string[] }) {
 	const scale = () => CELL_HEIGHT / frameSize(props.cell.platform).height;
 
 	return (
-		<figure class='matrix-cell'>
+		<figure class={['matrix-cell', { parted: props.notes.length > 0 }]}>
 			<figcaption>{props.cell.label}</figcaption>
 			<div
 				class='matrix-stage'
@@ -69,6 +71,7 @@ function MatrixPhone(props: { cell: MatrixCell; studio: Studio }) {
 					<Phone session={props.cell.session} studio={props.studio} />
 				</div>
 			</div>
+			<For each={props.notes}>{(note) => <p class='matrix-note'>{note}</p>}</For>
 		</figure>
 	);
 }
@@ -82,8 +85,43 @@ function MatrixPhone(props: { cell: MatrixCell; studio: Studio }) {
 export function MatrixDialog(props: MatrixDialogProps) {
 	const [locales, setLocales] = createSignal(['en-US', 'ar']);
 	const [cells, setCells] = createSignal<MatrixCell[]>([]);
+	const [isTogether, setTogether] = createSignal(false);
+	const [news, setNews] = createSignal<TogetherNews>(NO_NEWS);
+	let together: Together | undefined;
+
+	function part() {
+		together?.stop();
+		together = undefined;
+		setNews(NO_NEWS);
+	}
+
+	function moveTogether(on: boolean, members: MatrixCell[]) {
+		part();
+
+		if (on && members.length > 1) {
+			together = new Together(
+				members.map(({ platform, locale, session }) => ({
+					platform,
+					locale,
+					phone: session.control.phone,
+					plugin: () => session.control.addonId,
+				})),
+				setNews,
+			);
+			void together.lead();
+		}
+	}
+
+	function notesFor(cell: MatrixCell, index: number): string[] {
+		const parting = news().partings[cell.locale];
+		const missed = news().missed[index];
+
+		return [...(missed ? [missed] : []), ...(parting ? describeParting(parting) : [])];
+	}
 
 	function stop() {
+		part();
+
 		for (const cell of untrack(cells)) {
 			cell.session.control.phone.stop();
 		}
@@ -99,6 +137,14 @@ export function MatrixDialog(props: MatrixDialogProps) {
 	createEffect(
 		() => props.open,
 		(open) => (open ? start() : stop()),
+	);
+	createEffect(
+		() => ({
+			on: isTogether(),
+			members: cells(),
+			running: cells().filter(({ session }) => session.control.phone.on).length,
+		}),
+		({ on, members }) => moveTogether(on, members),
 	);
 	onCleanup(() => queueMicrotask(stop));
 
@@ -133,11 +179,25 @@ export function MatrixDialog(props: MatrixDialogProps) {
 							</label>
 						)}
 					</For>
+					<label title='What you do on one phone happens on all of them'>
+						<input
+							type='checkbox'
+							checked={isTogether()}
+							onChange={(event) => setTogether(event.currentTarget.checked)}
+						/>
+						Together
+					</label>
 				</div>
 				<Show when={cells().length > 0}>
 					<div class='matrix-grid'>
 						<For each={cells()}>
-							{(cell) => <MatrixPhone cell={cell} studio={props.studio} />}
+							{(cell, index) => (
+								<MatrixPhone
+									cell={cell}
+									studio={props.studio}
+									notes={notesFor(cell, index())}
+								/>
+							)}
 						</For>
 					</div>
 				</Show>

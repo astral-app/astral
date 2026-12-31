@@ -39,6 +39,7 @@ mod store;
 mod suggest;
 mod theme;
 mod theme_choice;
+pub mod together;
 mod uploads;
 mod voice;
 mod why;
