@@ -56,7 +56,7 @@ export type Server = { name?: string; icon?: string | null; members?: number; on
 
 export type ServerTag = { name?: string; badge?: string | null };
 
-export type Snapshot = { server?: Server; channels?: Array<Channel>; people?: Record<string, Person>; roles?: Record<string, Role>; messages?: Record<string, Array<Message>>; complete?: Array<string>; threads?: Array<Thread>; me?: string; directs?: Array<Direct>; contacts?: Record<string, Person>; friends?: Array<Friend>; requests?: Array<Friend>; voices?: Record<string, Array<InVoice>>; statuses?: Record<string, string> };
+export type Snapshot = { server?: Server; channels?: Array<Channel>; people?: Record<string, Person>; roles?: Record<string, Role>; messages?: Record<string, Array<Message>>; complete?: Array<string>; loaded?: Record<string, number> | null; threads?: Array<Thread>; me?: string; directs?: Array<Direct>; contacts?: Record<string, Person>; friends?: Array<Friend>; requests?: Array<Friend>; voices?: Record<string, Array<InVoice>>; statuses?: Record<string, string> };
 
 export type Sticker = { id?: string; name?: string; format_type?: number };
 
