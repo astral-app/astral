@@ -276,6 +276,14 @@ fn replace_timeline(old: i32, new: i32, identifier: &[u8]) {
     show_out(out);
 }
 
+fn remove(node: i32) {
+    let mut out = Out::batch();
+    out.put_op(Op::Remove);
+    out.put32(1);
+    out.put(&node.to_le_bytes());
+    show_out(out);
+}
+
 fn a_dm_on_screen_is_the_current_channel() {
     const FIRST: u64 = 100_000_000_000_000_101;
     const SECOND: u64 = 100_000_000_000_000_102;
@@ -292,6 +300,13 @@ fn a_dm_on_screen_is_the_current_channel() {
         format!("chat.timeline:0:{SECOND}").as_bytes(),
     );
     assert_eq!(current_channel(), SECOND);
+
+    remove(TIMELINE + 2);
+    assert_eq!(
+        current_channel(),
+        0,
+        "no chat is open once its timeline is gone"
+    );
     astral_wire_set_node_inserter(None);
 }
 

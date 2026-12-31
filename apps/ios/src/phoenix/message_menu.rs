@@ -216,6 +216,7 @@ fn note_pressed_identifier(view: &AnyObject) {
     let Some(identifier) =
         channel.or_else(|| ancestors(view).find_map(|current| identifier_of(&current)))
     else {
+        astral_core::wire::ids::note_unnamed_press();
         return;
     };
 

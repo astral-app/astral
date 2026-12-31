@@ -2,7 +2,7 @@ use core::ffi::{CStr, c_char, c_int};
 use std::sync::Mutex;
 
 use astral_wire::format::{MAX_SPANS, Span, wire_scan};
-use astral_wire::ids::astral_wire_note_pressed_identifier;
+use astral_wire::ids::{astral_wire_note_pressed_identifier, note_unnamed_press};
 use astral_wire::message_menu::{
     AstralMenuEntry, astral_wire_set_popover_menu_provider, wire_channel_sheet,
 };
@@ -178,5 +178,13 @@ fn the_menu_of_a_held_channel_or_dm_takes_rows() {
         card(&plain, CARDS[0]),
         None,
         "a sheet something else opened is not a channel's menu"
+    );
+
+    press("dm.row:200000000000000001");
+    note_unnamed_press();
+    assert_eq!(
+        card(&plain, CARDS[0]),
+        None,
+        "nor one that opened from something without an id"
     );
 }

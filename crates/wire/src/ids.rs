@@ -42,6 +42,11 @@ pub fn channel_row_pressed_last() -> bool {
     CHANNEL_ROW_PRESSED_LAST.load(Ordering::Relaxed)
 }
 
+/// A press on something without an identifier, which is no channel's row either.
+pub fn note_unnamed_press() {
+    CHANNEL_ROW_PRESSED_LAST.store(false, Ordering::Relaxed);
+}
+
 pub unsafe fn astral_wire_note_pressed_identifier(text: *const u8, length: usize) {
     if text.is_null() {
         return;

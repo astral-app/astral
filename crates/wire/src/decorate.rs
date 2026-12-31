@@ -20,7 +20,7 @@ use astral_base::enums::{BubbleGrouping, ReplyPlacement, TimePlacement};
 use astral_base::os::OsStrExt;
 use core::ffi::{c_char, c_int};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use super::abi::{Callback, Tracked};
 use super::children::discord_children;
@@ -634,8 +634,10 @@ fn observe_properties(bytes: &[u8], span: &Span) {
                 return;
             };
 
-            if let Some(channel) = timeline_channel(text) {
-                wire_set_current_channel(channel);
+            if property == properties.accessibility_id
+                && let Some((guild, channel)) = timeline_place(text)
+            {
+                note_chat(span.id, guild, channel);
             }
 
             if let Some((kind, value)) =
@@ -673,12 +675,55 @@ fn observe_properties(bytes: &[u8], span: &Span) {
     }
 }
 
-/// The channel of a chat on screen, which in a direct message is the only place that names it.
-fn timeline_channel(identifier: &[u8]) -> Option<u64> {
-    let ids = identifier.strip_prefix(TIMELINE_PREFIX)?;
-    let channel = ids.rsplit(|byte| *byte == b':').next().map(parse_id)?;
+/// The server and channel of a chat on screen, which in a direct message is the only place that names it.
+fn timeline_place(identifier: &[u8]) -> Option<(u64, u64)> {
+    let mut ids = identifier
+        .strip_prefix(TIMELINE_PREFIX)?
+        .split(|byte| *byte == b':')
+        .map(parse_id);
+    let guild = ids.next()?;
+    let channel = ids.next_back()?;
 
-    (channel != 0).then_some(channel)
+    (channel != 0).then_some((guild, channel))
+}
+
+/// The direct messages on screen by the node of their timeline, the newest last. No row tells when one is left.
+static DIRECT_CHATS: Mutex<Vec<(i32, u64)>> = Mutex::new(Vec::new());
+
+fn direct_chats() -> MutexGuard<'static, Vec<(i32, u64)>> {
+    DIRECT_CHATS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn note_chat(timeline: i32, guild: u64, channel: u64) {
+    let mut chats = direct_chats();
+    chats.retain(|(node, _)| *node != timeline);
+
+    if guild == 0 {
+        chats.push((timeline, channel));
+    }
+
+    drop(chats);
+    wire_set_current_channel(channel);
+}
+
+/// Closes the direct messages whose timeline went away for good, back to the one below if there is any.
+fn close_left_chats() {
+    let mut chats = direct_chats();
+
+    if chats.is_empty() {
+        return;
+    }
+
+    let current = current_channel();
+    let was_open = chats.iter().any(|(_, channel)| *channel == current);
+    chats.retain(|(timeline, _)| super::children::node_record(*timeline).is_some());
+    let is_open = chats.iter().any(|(_, channel)| *channel == current);
+    let below = chats.last().map_or(0, |(_, channel)| *channel);
+    drop(chats);
+
+    if was_open && !is_open {
+        wire_set_current_channel(below);
+    }
 }
 
 fn observed_kind(accessibility: bool, text: &[u8]) -> Option<(u8, u64)> {
@@ -1017,6 +1062,13 @@ pub unsafe fn wire_observe(bytes: *const u8, pointer: *const Span, count: usize)
         if span.op == Op::Create {
             observe_badge(super::format::batch_of(bytes, span), span);
         }
+    }
+
+    if spans_of(pointer, count)
+        .iter()
+        .any(|span| span.op == Op::Remove)
+    {
+        close_left_chats();
     }
 }
 

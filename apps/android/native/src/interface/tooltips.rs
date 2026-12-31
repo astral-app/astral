@@ -191,6 +191,8 @@ fn note_pressed(env: &mut Env, activity: &JObject, x: f32, y: f32) -> Result<Opt
                 identifier.len(),
             )
         };
+    } else {
+        astral_core::wire::ids::note_unnamed_press();
     }
 
     Ok(found.area)
