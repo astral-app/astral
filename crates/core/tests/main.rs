@@ -84,6 +84,7 @@ mod gate_locate;
 mod gateway_url;
 mod gateway_zstd;
 mod generated_images;
+mod kill_points;
 
 #[cfg(feature = "highlight")]
 mod highlight;
@@ -197,13 +198,17 @@ mod toast_style;
 mod toasts;
 mod token_tables;
 mod tooltip_placement;
+mod touch_areas;
 mod trace;
 mod translations;
+mod tunes;
 mod update_pieces;
 mod update_route;
 mod value_cache;
 mod vec_stride;
 mod version_order;
+mod wait_for;
+mod waiting_hooks;
 mod wire_child_subset;
 mod wire_edit_children;
 mod wire_mentions;

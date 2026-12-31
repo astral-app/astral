@@ -95,7 +95,7 @@ const TRACK_CAPACITY: usize = 32768;
 pub const MAX_TAGS: usize = 8;
 const MAX_DECORATED: usize = 4096;
 const MAX_TAGGED_CHILDREN: usize = 64;
-const FIRST_TAG_ID: i32 = 0x7b00_0000;
+pub const FIRST_TAG_ID: i32 = 0x7b00_0000;
 const TAG_ID_RANGE: i32 = 0x00f0_0000;
 
 const MEDIA_CAPACITY: usize = 512;

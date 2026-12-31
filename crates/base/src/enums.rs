@@ -198,6 +198,13 @@ lua_enums! {
         SheetChange = "sheet.change",
         NotificationPush = "notification.push",
     }
+    NoteVoice {
+        Soft = "soft",
+        Bell = "bell",
+        Wood = "wood",
+        Glass = "glass",
+        Retro = "retro",
+    }
     BackgroundWork {
         Continued = "continued",
         Short = "short",

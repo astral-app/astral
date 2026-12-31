@@ -153,8 +153,14 @@ pub fn hidden() -> bool {
     HIDDEN.load(Ordering::Acquire)
 }
 
-pub fn set_reduced(reduced: bool) {
-    REDUCED.store(reduced, Ordering::Release);
+/// Whether this changes what the phone asked for before.
+pub fn set_reduced(reduced: bool) -> bool {
+    REDUCED.swap(reduced, Ordering::AcqRel) != reduced
+}
+
+/// Whether the phone asks for less motion.
+pub fn reduced() -> bool {
+    REDUCED.load(Ordering::Acquire)
 }
 
 /// Tells calm loops that the phone is in Low Power Mode or warm.
@@ -185,7 +191,7 @@ pub fn note_touch() -> bool {
 }
 
 pub fn still() -> bool {
-    REDUCED.load(Ordering::Acquire) || !enabled(Motion::Transitions)
+    reduced() || !enabled(Motion::Transitions)
 }
 
 /// Draws every loop frame by frame, for a screen without Discord's animation engine.
