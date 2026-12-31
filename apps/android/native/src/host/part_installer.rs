@@ -37,6 +37,7 @@ pub fn install(env: &mut Env, path: &str) -> Result<bool> {
             return Ok(false);
         }
     };
+
     let context = content::application(env)?;
     let installer = package_installer(env, &context)?;
     let session = open_session(env, &context, &installer)?;

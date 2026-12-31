@@ -180,6 +180,7 @@ pub fn embed_loader(apk: &Path, loader: &Loader, placement: Placement) -> Result
             signature: &signature,
         })?,
     );
+
     let (manifest, files) = match placement {
         Placement::InsideDiscord => (manifest, embedded_files(loader)),
         Placement::SeparatePart => (
@@ -187,6 +188,7 @@ pub fn embed_loader(apk: &Path, loader: &Loader, placement: Placement) -> Result
             Vec::new(),
         ),
     };
+
     let additions = std::iter::once(code).chain(files).collect();
     drop(opened);
     archive::rewrite(

@@ -15,10 +15,12 @@ pub const BUNDLED_FILE: &str = "astral.apk";
 pub const RELEASED_FILE: &str = "astral-android-part.apk";
 pub const DESCRIPTION_FILE: &str = "astral-android-part.json";
 pub const DESCRIPTION_ENTRY: &str = "assets/astral-part.json";
+
 pub const PERMISSIONS: [&str; 2] = [
     "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
 ];
+
 const FILE_MODE: u32 = 0o644;
 
 /// Everything in the patched app that astral's own part relies on. A part only fits an app with the same one.
@@ -138,9 +140,11 @@ impl Part<'_> {
             "size": apk.len(),
             "sha256": hex::lower(&Sha256::digest(&apk)),
         });
+
         let write = |path: &Path, bytes: &[u8]| {
             std::fs::write(path, bytes).map_err(|error| format!("{}: {error}", path.display()))
         };
+
         write(&bundle.join(BUNDLED_FILE), &apk)?;
         write(&release.join(RELEASED_FILE), &apk)?;
         write(

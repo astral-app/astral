@@ -286,11 +286,13 @@ fn build(arguments: &[String]) -> Result<(), String> {
     }
 
     let loader = sideload_loader(&natives, &output)?;
+
     let placement = if flags.flag("separate-part") {
         Placement::SeparatePart
     } else {
         Placement::InsideDiscord
     };
+
     let mut opened = false;
     let mut foundation = Foundation::default();
     let mut version_code = None;

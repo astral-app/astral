@@ -3,6 +3,7 @@ use std::path::Path;
 use astral_tools::android_part::{
     BUNDLED_FILE, DESCRIPTION_ENTRY, DESCRIPTION_FILE, Foundation, PERMISSIONS, Part, RELEASED_FILE,
 };
+
 use astral_tools::apk_patcher::{Loader, Placement, embed_loader, loader};
 use astral_tools::apk_signing::{sign_v2, verify};
 use astral_tools::axml;
@@ -149,6 +150,7 @@ fn the_part_is_a_signed_split_of_discord() {
 #[test]
 fn the_foundation_changes_with_discord_but_not_with_packing() {
     let directory = temporary("part-foundation");
+
     let foundation = |name: &str, code: &[u8], method: CompressionMethod| {
         let apk = directory.0.join(name);
         std::fs::write(
@@ -163,6 +165,7 @@ fn the_foundation_changes_with_discord_but_not_with_packing() {
         foundation.add("base.apk", &apk).expect("add");
         foundation.identifier()
     };
+
     let first = foundation("a.apk", b"first", CompressionMethod::Deflated);
 
     assert_eq!(

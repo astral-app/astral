@@ -1,6 +1,7 @@
 use astral_core::settings::pages::self_update::{
     Offer, described_offer, installed_part, matches_offer, pieces,
 };
+
 use serde_json::json;
 
 const EMPTY_HASH: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
