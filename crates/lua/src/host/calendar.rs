@@ -5,6 +5,7 @@ use core::ffi::c_int;
 use crate::api::Outcome;
 use crate::handle::Lua;
 use crate::support::bridge::epoch_ms;
+use crate::support::local_clock::{local_time, offset_among};
 
 const SECOND_MS: i64 = 1000;
 const MINUTE_MS: i64 = 60 * SECOND_MS;
@@ -115,25 +116,9 @@ impl Civil {
 }
 
 fn phone_offset(milliseconds: i64) -> Option<i64> {
-    let whole = milliseconds.div_euclid(SECOND_MS);
-    let seconds = libc::time_t::try_from(whole).ok()?;
-    let mut parts: libc::tm = unsafe { core::mem::zeroed() };
+    let (_, offset) = local_time(milliseconds.div_euclid(SECOND_MS))?;
 
-    if unsafe { libc::localtime_r(&seconds, &mut parts) }.is_null() {
-        return None;
-    }
-
-    let shown = Civil {
-        year: i64::from(parts.tm_year) + 1900,
-        month: i64::from(parts.tm_mon) + 1,
-        day: i64::from(parts.tm_mday),
-        hour: i64::from(parts.tm_hour),
-        minute: i64::from(parts.tm_min),
-        second: i64::from(parts.tm_sec),
-        millisecond: 0,
-    };
-
-    Some(shown.milliseconds() - whole * SECOND_MS)
+    Some(offset * SECOND_MS)
 }
 
 impl Zone {
@@ -143,14 +128,7 @@ impl Zone {
             return 0;
         }
 
-        let given = TEST_ZONE.with_borrow(|changes| {
-            changes
-                .iter()
-                .rev()
-                .find(|(from, _)| *from <= milliseconds)
-                .or(changes.first())
-                .map(|(_, offset)| *offset)
-        });
+        let given = TEST_ZONE.with_borrow(|changes| offset_among(changes, milliseconds));
 
         given.or_else(|| phone_offset(milliseconds)).unwrap_or(0)
     }

@@ -1444,6 +1444,13 @@ fn plugin_api_compatibility(work: &Path) {
     assert_eq!(
         eval(
             "astral.api-supported",
+            "return astral.text.isolate('דנה') .. ' - 5'"
+        ),
+        "\u{2068}דנה\u{2069} - 5"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
             "local before = rawget(_G, 'bigint') == nil local used = bigint ~= nil return tostring(before) .. tostring(used) .. tostring(rawget(_G, 'bigint') ~= nil) .. tostring(_G.nothing_here == nil)"
         ),
         "truetruetruetrue"
@@ -1812,10 +1819,9 @@ end)
     let began = std::time::Instant::now();
     assert!(patched(c"slow.card:1", c"view", 0).is_none());
     assert!(began.elapsed() < std::time::Duration::from_millis(200));
-    assert_eq!(
-        patched(c"quick.card:1", c"view", 0).map(|patch| patch.radius),
-        Some(3.0)
-    );
+    wait_for("a quick hook while a slow one goes on", || {
+        patched(c"quick.card:1", c"view", 0).is_some_and(|patch| patch.radius == 3.0)
+    });
     wait_for("the first call to finish", || redrawn() > before);
 
     let before = redrawn();

@@ -40,6 +40,7 @@ mod feed;
 mod flow;
 mod i18n_coverage;
 mod icon_match;
+mod ios_swift_part;
 mod ipa;
 mod ipa_inject;
 mod ipa_recipe;

@@ -487,6 +487,7 @@ version = "0.86.0"
 dependencies = [
  "astral-app-group",
  "astral-core",
+ "astral-ios-swift",
  "block2",
  "dispatch2",
  "libc",
@@ -499,8 +500,14 @@ dependencies = [
  "objc2-web-kit",
  "serde_json",
  "swift-bridge",
- "swift-bridge-build",
  "toml",
+]
+
+[[package]]
+name = "astral-ios-swift"
+version = "0.1.0"
+dependencies = [
+ "swift-bridge-build",
 ]
 
 [[package]]
@@ -593,6 +600,7 @@ dependencies = [
 name = "astral-mirror"
 version = "0.1.0"
 dependencies = [
+ "astral-base",
  "astral-markdown",
  "astral-wire",
  "serde",
@@ -740,6 +748,8 @@ dependencies = [
  "serde",
  "serde_json",
  "skrifa",
+ "toml",
+ "unicode-bidi",
  "wuff",
 ]
 

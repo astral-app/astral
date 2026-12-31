@@ -1,3 +1,4 @@
+mod bridge;
 mod bridge_log;
 mod chaos;
 mod data_package;

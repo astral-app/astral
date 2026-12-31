@@ -25,6 +25,7 @@ import type { Style } from './rust/studio-phone.gen';
 import type { Tools } from './rust/tools.gen';
 import { setPhoneClock, skipPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
+import { wordsIn } from './phone-words';
 import { hasFonts, usePackFaces } from './pack-fonts';
 import type { CompiledEngine } from './compiled-engine';
 import type { NetworkName } from './network-profiles';
@@ -161,6 +162,8 @@ function answer(question: JsonValue): JsonValue {
 			skipPhoneClock(Number(asked.ms));
 
 			return true;
+		case 'words':
+			return wordsIn(String(asked.text));
 		case 'http':
 			return exchangeNow(asked.options as HttpOptions);
 		default:

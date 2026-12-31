@@ -117,6 +117,7 @@ mod living;
 mod locale_format;
 mod locator_chains;
 mod lock_turns;
+mod lookalikes;
 mod lua_console;
 mod lua_host;
 mod marketplace;

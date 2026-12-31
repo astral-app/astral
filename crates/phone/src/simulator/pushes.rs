@@ -28,8 +28,12 @@ impl Simulator {
     }
 
     /// Shows Discord's own notification for a message that arrives while the app is away, and takes
-    /// those of a channel back once it was read elsewhere.
+    /// those of a channel back once it was read elsewhere. A phone that Discord cannot push to gets neither.
     pub(super) fn hear_push(&mut self, event: &Value) {
+        if !self.push {
+            return;
+        }
+
         let data = &event["d"];
 
         match event["t"].as_str() {

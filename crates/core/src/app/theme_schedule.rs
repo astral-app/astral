@@ -7,6 +7,7 @@ use super::daylight::{self, Daylight};
 use super::own_themes;
 use super::state::App;
 use super::theme;
+use crate::support::local_clock;
 
 const STORE: &str = "astral";
 const ENABLED: &str = "theme-schedule";
@@ -92,13 +93,13 @@ struct Clock {
 }
 
 fn clock(current: &App) -> Clock {
-    let now = local_time();
+    let (now, offset) = local_time();
 
     Clock {
         minute_of_day: u32::try_from(now.tm_hour * 60 + now.tm_min).unwrap_or(0),
         second: u64::try_from(now.tm_sec).unwrap_or(0),
         daylight: follows_sun(current)
-            .then(|| todays_daylight(&now))
+            .then(|| todays_daylight(&now, offset))
             .flatten(),
     }
 }
@@ -150,25 +151,15 @@ pub fn stop_awaiting() {
     AWAITED_CHANGE.fetch_add(1, Ordering::AcqRel);
 }
 
-fn todays_daylight(now: &libc::tm) -> Option<Daylight> {
+fn todays_daylight(now: &libc::tm, utc_offset_seconds: i64) -> Option<Daylight> {
     let (latitude, longitude) = daylight::zone_coordinates(&daylight::local_zone()?)?;
 
     daylight::daylight(
         u32::try_from(now.tm_yday).unwrap_or(0),
         latitude,
         longitude,
-        utc_offset_seconds(now) / 60,
+        utc_offset_seconds / 60,
     )
-}
-
-#[cfg(target_os = "wasi")]
-fn utc_offset_seconds(now: &libc::tm) -> i64 {
-    i64::from(now.__tm_gmtoff as i32)
-}
-
-#[cfg(not(target_os = "wasi"))]
-fn utc_offset_seconds(now: &libc::tm) -> i64 {
-    i64::from(now.tm_gmtoff as i32)
 }
 
 pub fn follows_sun(current: &App) -> bool {
@@ -210,12 +201,10 @@ fn period_key(period: Period) -> &'static str {
     }
 }
 
-fn local_time() -> libc::tm {
+fn local_time() -> (libc::tm, i64) {
     let now = unsafe { libc::time(core::ptr::null_mut()) };
-    let mut parts: libc::tm = unsafe { core::mem::zeroed() };
-    unsafe { libc::localtime_r(&now, &mut parts) };
 
-    parts
+    local_clock::local_time(now).unwrap_or_else(|| (unsafe { core::mem::zeroed() }, 0))
 }
 
 pub fn enabled(current: &App) -> bool {

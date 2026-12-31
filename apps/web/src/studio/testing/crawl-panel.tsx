@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from 'solid-js';
 
-import type { CrawledScreen } from '~/studio/phone-control';
+import type { CrawledScreen, ScrambledText } from '~/studio/phone-control';
 import { type SmallTarget, touchTargets } from '~/studio/engine/preview';
 import { setOutlinedNodes } from '~/studio/sim/outlined-nodes';
 import { shownLayout } from '~/studio/sim/phone-layout';
@@ -18,6 +18,14 @@ function groupedTargets(found: SmallTarget[]): string[] {
 	return [...counts].map(([line, count]) => (count > 1 ? `${line} ×${count}` : line));
 }
 
+function placeOf(source: string, { addon, offset }: ScrambledText): string {
+	if (offset === null) return addon;
+
+	const before = new TextDecoder().decode(new TextEncoder().encode(source).subarray(0, offset));
+
+	return `${addon}, line ${before.split('\n').length}`;
+}
+
 /**
  * Opens every screen with the addon running and lists the ones that failed to open, logged errors or reached
  * something the simulator does not cover.
@@ -33,9 +41,12 @@ export function CrawlPanel(props: { session: Session }) {
 				!screen.opened ||
 				screen.errors.length > 0 ||
 				screen.unsimulated.length > 0 ||
-				screen.contrast.length > 0,
+				screen.contrast.length > 0 ||
+				screen.scrambled.length > 0,
 		);
 	const faint = () => (screens() ?? []).filter((screen) => screen.contrast.length > 0).length;
+
+	const mixed = () => (screens() ?? []).filter((screen) => screen.scrambled.length > 0).length;
 
 	async function show(route: string) {
 		await props.session.control.phone.happen({ kind: 'open', route });
@@ -105,7 +116,8 @@ export function CrawlPanel(props: { session: Session }) {
 				{(all) => (
 					<p class='console-muted'>
 						{all().filter((screen) => screen.opened).length} of {all().length} screens
-						opened, {errored()} with errors, {faint()} with text below WCAG contrast
+						opened, {errored()} with errors, {faint()} with text below WCAG contrast,{' '}
+						{mixed()} with text a right-to-left name scrambles
 					</p>
 				)}
 			</Show>
@@ -137,6 +149,23 @@ export function CrawlPanel(props: { session: Session }) {
 									.join('\n')}
 							</pre>
 						</Show>
+						<For each={screen.scrambled}>
+							{(found) => (
+								<div class='console-pre tests-error'>
+									<p>
+										{placeOf(props.session.source, found)}: “{found.text}”
+										changes its order when the name runs from right to left.
+										Wrap the name with <code>astral.text.isolate(name)</code>
+									</p>
+									<p>
+										Shown as <bdi>{found.shown}</bdi>
+									</p>
+									<p>
+										Meant as <bdi>{found.meant}</bdi>
+									</p>
+								</div>
+							)}
+						</For>
 						<Show when={screen.unsimulated.length > 0}>
 							<pre class='console-pre'>
 								Not simulated: {screen.unsimulated.join(', ')}

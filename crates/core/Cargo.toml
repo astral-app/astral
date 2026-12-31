@@ -19,6 +19,7 @@ addon_targets = ["apps/web/public/screens", "packages/addons/plugins"]
 captured_screen = ["apps/web/public/screens"]
 cloud_storage = ["packages/addons/plugins/message-logger"]
 hook_points = ["docs/developer/plugins/hook-points.mdx", "docs/plugins.md"]
+lookalikes = ["packages/catalog/index.toml"]
 lua_host = [
 	"packages/addons/plugins/declutter",
 	"packages/addons/plugins/live-markdown",

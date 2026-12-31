@@ -1,11 +1,12 @@
 use astral_core::support::question::Question;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use astral_core::app;
 use astral_core::app::host::{Bridge, Reply, Request};
 use astral_core::lua::host as lua_host;
 use astral_core::support::base64::encode_base64;
+use astral_core::support::enums::BackgroundWork;
 use astral_core::support::executor;
 use serde_json::{Map, Value, json};
 
@@ -47,6 +48,7 @@ struct State {
     inbound: Vec<String>,
     injected: Vec<String>,
     early: Vec<Early>,
+    works: BTreeSet<u64>,
     calls: crate::bridge_log::BridgeLog,
 }
 
@@ -110,6 +112,10 @@ impl PhoneBridge {
 
     pub fn calls_after(&self, after: u64) -> Vec<Value> {
         self.state().calls.after(after)
+    }
+
+    pub fn note_call(&self, method: &str, detail: &str, reply: &str) {
+        self.state().calls.note(method, detail, reply);
     }
 
     pub fn take_effects(&self) -> Vec<Value> {
@@ -290,7 +296,30 @@ impl PhoneBridge {
         Reply::Flag(true)
     }
 
+    fn start_work(&self, request: u64) -> Reply {
+        self.state().works.insert(request);
+        executor::spawn(move || app::background_work_started(request, BackgroundWork::Continued));
+
+        Reply::Flag(true)
+    }
+
+    fn pin_shortcut(&self, title: &str, url: &str) -> Reply {
+        if !self.state().device.android {
+            return Reply::Unsupported;
+        }
+
+        self.performed(json!({
+            "kind": "simulated", "line": format!("Added an icon for {title} to the home screen, which opens {url}"),
+        }))
+    }
+
     fn answer(&self, request: &Request) -> Reply {
+        if self.state().device.android
+            && let Some(refusal) = refused_by_android(request)
+        {
+            return refusal;
+        }
+
         match *request {
             Request::ShowAlert { title, message } => {
                 self.effect(json!({ "kind": "alert", "title": title, "message": message }));
@@ -325,7 +354,7 @@ impl PhoneBridge {
             Request::OpenFirstUrl { urls } => self.open_first(urls),
             Request::CanOpenUrl { url } => {
                 let state = self.state();
-                Reply::Flag(!state.device.android && state.device.can_open(url))
+                Reply::Flag(state.device.can_open(url))
             }
             Request::Notify { delay_ms, notice } => self.performed(json!({
                 "kind": "notification",
@@ -494,9 +523,11 @@ impl PhoneBridge {
                 size_permille,
                 weight,
             } => self.measure(text, size_permille, weight),
-            Request::ContinueWork { .. }
-            | Request::ReportWork { .. }
-            | Request::EndWork { .. } => Reply::Unsupported,
+            Request::ContinueWork { request, .. } => self.start_work(request),
+            Request::ReportWork { request, .. } => {
+                Reply::Flag(self.state().works.contains(&request))
+            }
+            Request::EndWork { request, .. } => Reply::Flag(self.state().works.remove(&request)),
             Request::KeepAlive { on } => self.performed(json!({ "kind": "keepAlive", "on": on })),
             Request::CapturePhoto {
                 request,
@@ -544,11 +575,6 @@ impl PhoneBridge {
             | Request::IdentifyAt { .. }
             | Request::TapAt { .. } => Reply::Flag(false),
             Request::MirrorStop => Reply::Done,
-            Request::AiAvailability | Request::SpeechAvailability { .. }
-                if self.state().device.android =>
-            {
-                Reply::Unsupported
-            }
             Request::AiAvailability => self.unavailable(
                 ON_DEVICE_AI,
                 &json!({
@@ -561,7 +587,7 @@ impl PhoneBridge {
                     "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "formats": [],
                 }),
             ),
-            Request::PinShortcut { .. } => Reply::Flag(false),
+            Request::PinShortcut { title, url, .. } => self.pin_shortcut(title, url),
             Request::SetIntents { intents } => {
                 if intents != NO_INTENTS {
                     self.effect(json!({ "kind": "unsimulated", "name": "Siri shortcuts" }));
@@ -608,6 +634,29 @@ impl PhoneBridge {
     }
 }
 
+fn refused_by_android(request: &Request) -> Option<Reply> {
+    match request {
+        Request::SetAudioRate { .. } | Request::SetGlass { .. } | Request::CanOpenUrl { .. } => {
+            Some(Reply::Flag(false))
+        }
+        Request::KeepAlive { .. }
+        | Request::ContinueWork { .. }
+        | Request::ReportWork { .. }
+        | Request::EndWork { .. }
+        | Request::OfferPick { .. }
+        | Request::DismissSheets
+        | Request::RefreshSettings
+        | Request::AiAvailability
+        | Request::AiGenerate { .. }
+        | Request::VisionText { .. }
+        | Request::SpeechAvailability { .. }
+        | Request::SpeechTranscribe { .. }
+        | Request::TextEmbeddings { .. }
+        | Request::BrowseBridges { .. } => Some(Reply::Unsupported),
+        _ => None,
+    }
+}
+
 fn unsupported_name(request: &Request) -> &'static str {
     match request {
         Request::Confirm { .. } => "confirm",
@@ -632,7 +681,7 @@ impl Bridge for PhoneBridge {
     fn request(&self, request: Request) -> Reply {
         let detail = crate::bridge_log::bounded_debug(&request);
         let reply = self.answer(&request);
-        self.state().calls.record(detail, &reply);
+        self.state().calls.record(&detail, &reply);
         reply
     }
 
