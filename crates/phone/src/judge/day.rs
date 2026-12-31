@@ -84,13 +84,13 @@ pub struct Writer {
     pub is_direct: bool,
 }
 
-/// How lively others are at an hour of the day, or nobody at night.
-fn pace_at(hour: usize) -> Option<Pace> {
+/// In how many of the six parts of an hour others talk. At night nobody does.
+fn talkative_parts(hour: usize) -> u64 {
     match hour {
-        0..=6 => None,
-        12 | 17..=19 | 21 => Some(Pace::Normal),
-        20 => Some(Pace::Busy),
-        _ => Some(Pace::Calm),
+        0..=6 => 0,
+        12 | 17..=19 | 21 => 2,
+        20 => 5,
+        _ => 1,
     }
 }
 
@@ -171,11 +171,10 @@ impl Life {
             return;
         }
 
-        if self.parts.is_multiple_of(PARTS_OF_AN_HOUR) {
-            let hour = self.parts / PARTS_OF_AN_HOUR;
-            let seed = self.seed.wrapping_add(hour as u64);
-            simulator.gather(pace_at(hour).map(|pace| (seed, pace, false)));
-        }
+        let hour = self.parts / PARTS_OF_AN_HOUR;
+        let seed = self.seed.wrapping_add(self.parts as u64);
+        let is_lively = self.dice.below(PARTS_OF_AN_HOUR as u64) < talkative_parts(hour);
+        simulator.gather(is_lively.then_some((seed, Pace::Normal, false)));
 
         let mut now = self.parts as f64 * PART_MS;
         self.parts += 1;

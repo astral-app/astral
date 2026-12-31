@@ -128,7 +128,6 @@ impl Stage {
         host::api::remove_storage(&self.plugin);
         host::set_enabled(&self.plugin, false);
         host::set_enabled(&self.plugin, true);
-        simulator.phone().repaint();
         self.settle(simulator);
         activity::clear();
         self.effects.clear();

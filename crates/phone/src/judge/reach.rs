@@ -9,7 +9,7 @@ use crate::simulator::{Simulator, is_from_discord};
 
 const MOST_TRIED: usize = 240;
 const DEEPEST: usize = 4;
-const DEEPEST_OF_DISCORDS: usize = 2;
+const DEEPEST_OF_DISCORDS: usize = 1;
 const ASTRAL: &str = "astral";
 
 /// Something an addon put on the screen that a person can press or type into, and the way there.

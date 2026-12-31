@@ -85,6 +85,17 @@ fn looks_of(node: &Value) -> Value {
     }
 }
 
+/// What was sent that others can notice, in no order. Asking for something tells nobody anything.
+fn changed_by(sent: &[Sent]) -> Vec<String> {
+    let mut changes: Vec<String> = sent
+        .iter()
+        .filter(|sent| !sent.only_reads())
+        .map(|sent| format!("{sent:?}"))
+        .collect();
+    changes.sort();
+    changes
+}
+
 fn act(simulator: &mut Simulator, stage: &mut Stage, action: Action) {
     match action {
         Action::Type => stage.act(
@@ -120,11 +131,16 @@ impl Search {
             .iter()
             .enumerate()
             .flat_map(|(at, setting)| {
-                setting.values.iter().skip(1).map(move |value| Comparison {
-                    setting: at,
-                    value: value.clone(),
-                    with: None,
-                })
+                setting
+                    .values
+                    .iter()
+                    .skip(1)
+                    .filter(|value| **value != setting.values[0])
+                    .map(move |value| Comparison {
+                        setting: at,
+                        value: value.clone(),
+                        with: None,
+                    })
             })
             .collect();
 
@@ -163,7 +179,7 @@ impl Search {
         let at = usual
             .iter()
             .zip(other)
-            .position(|(usual, other)| usual.sent != other.sent)?;
+            .position(|(usual, other)| changed_by(&usual.sent) != changed_by(&other.sent))?;
         let is_told = usual[..=at]
             .iter()
             .zip(other)
