@@ -166,6 +166,7 @@ local Event = {
 	MessageCreate = "message.create",
 	MessageFilter = "message.filter",
 	MessagesAhead = "messages.ahead",
+	MessagesVisible = "messages.visible",
 	Gateway = "gateway",
 	GatewaySend = "gateway.send",
 	VoiceGatewaySend = "voice_gateway.send",

@@ -88,6 +88,7 @@ pub mod tweaks;
 pub mod ui_audit;
 pub mod usage_hours;
 pub mod visibility;
+pub mod visible_messages;
 pub mod web_auth;
 mod wire_runtime;
 pub mod zone_coordinates;
@@ -355,6 +356,7 @@ pub fn install_decorators() {
     wire::decorate::astral_wire_set_decorator(Some(nodes::astral_lua_decorate));
     wire::decorate::astral_wire_set_author_prefetch(Some(prefetch_authors));
     wire::message_flow::astral_wire_set_messages_ahead(Some(messages_ahead));
+    wire::ids::on_channel_open(visible_messages::channel_opened);
     wire::composer::astral_wire_set_composer_changed(Some(composer_changed));
     wire::decorate::astral_wire_set_message_background_decorator(Some(
         nodes::astral_lua_message_background,
