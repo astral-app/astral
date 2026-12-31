@@ -4433,7 +4433,7 @@ fn the_app_knows_no_messages_until_it_opens_their_chat() {
         .map(|(channel, _)| channel.clone())
         .collect();
     let channel = unopened.first().expect("another chat with messages");
-    assert!(run.simulator.client().messages.get(channel).is_none());
+    assert!(!run.simulator.client().messages.contains_key(channel));
 
     reopen(&mut run, channel);
     assert_eq!(
