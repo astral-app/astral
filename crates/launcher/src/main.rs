@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
@@ -10,6 +11,13 @@ fn note() -> Option<PathBuf> {
             .ok()?
             .with_file_name("astral-build-note"),
     )
+}
+
+/// The program that started this one. mbx stands in front of the real cargo that `CARGO` names, and without it nothing comes from its cache.
+fn first_cargo() -> OsString {
+    std::env::var_os("CARGO")
+        .filter(|_| std::env::var_os("MBX_CARGO_SHIM_DEPTH").is_none())
+        .unwrap_or_else(|| "cargo".into())
 }
 
 /// The inner cargo must see what the first one saw: another environment, or one without the build cache, compiles everything again.
@@ -40,7 +48,7 @@ fn main() -> ExitCode {
         eprintln!("{}: {error}; building it again", tool.display());
     }
 
-    let mut command = Command::new("cargo");
+    let mut command = Command::new(first_cargo());
 
     for (name, _) in std::env::vars_os() {
         if set_by_the_outer_cargo(&name.to_string_lossy()) {
