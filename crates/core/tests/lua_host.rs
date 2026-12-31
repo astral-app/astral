@@ -2363,6 +2363,35 @@ fn node_insert_long_press() {
 }
 
 #[test]
+fn menu_rows_name_the_row_they_follow() {
+    let (_turn, work) = &scenario("menu_rows_name_the_row_they_follow");
+    let root = work.join("menu-rows-host");
+    plugin(
+        &root,
+        "menus",
+        &manifest("astral.menu-rows-test", &["ui.message_actions"]),
+        "astral.ui.menu_action('Below Pin', fn() end, { after = 'res://ic_mana_pin' })\nastral.ui.menu_action('Last', fn() end)\nastral.state.refused = tostring(select(2, pcall(astral.ui.menu_action, 'Lost', fn() end, { after = 'Pin' })))\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let mut entries: [AstralMenuEntry; 4] = unsafe { core::mem::zeroed() };
+
+    assert_eq!(
+        unsafe {
+            nodes::astral_lua_popover_menu(
+                c"channel:200000000000000001".as_ptr(),
+                entries.as_mut_ptr(),
+                entries.len(),
+            )
+        },
+        2
+    );
+    assert_eq!(c_text(&entries[0].after), "res://ic_mana_pin");
+    assert_eq!(c_text(&entries[1].after), "");
+    assert!(eval("astral.menu-rows-test", "return astral.state.refused").contains("after must be"));
+    stop_host();
+}
+
+#[test]
 fn node_insert_input() {
     let (_turn, work) = &scenario("node_insert_input");
     let root = work.join("node-insert-input-host");

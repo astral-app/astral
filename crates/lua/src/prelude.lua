@@ -2638,6 +2638,7 @@ fn astral.ui.menu_action(label, callback, options)
 	if joins_other_menus(menus) then
 		handles[1] = native.menu_action(label, |menu| -> callback(wrap_node(menu)), {
 			icon = options?.icon,
+			after = options?.after,
 			danger = options?.danger,
 			keep_menu = options?.keep_menu,
 			when = (menus != nil or options?.when != nil) and |menu| -> shown(wrap_node(menu)) or nil,

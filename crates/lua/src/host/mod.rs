@@ -570,6 +570,7 @@ pub struct MessageAction {
     pub danger: bool,
     pub keep_menu: bool,
     pub before_delete: bool,
+    pub after: String,
     pub reference: c_int,
     pub when: c_int,
 }

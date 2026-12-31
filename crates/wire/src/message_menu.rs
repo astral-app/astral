@@ -20,6 +20,7 @@ pub struct AstralMenuEntry {
     pub action_id: [c_char; 64],
     pub label: [c_char; 256],
     pub icon: [c_char; 160],
+    pub after: [c_char; 160],
     pub danger: c_int,
     pub before_delete: c_int,
 }
@@ -914,6 +915,7 @@ fn empty_entries() -> Vec<AstralMenuEntry> {
             action_id: [0; 64],
             label: [0; 256],
             icon: [0; 160],
+            after: [0; 160],
             danger: 0,
             before_delete: 0,
         })
@@ -1229,17 +1231,44 @@ fn channel_sheet_anchor(batch: &Batch) -> Option<i32> {
         return None;
     }
 
+    CHANNEL_SHEET_ANCHOR_ICONS
+        .iter()
+        .find_map(|icon| row_with_icon(batch, |shown| shown == *icon))
+}
+
+/// The row that shows an icon Discord drew, found by its accessibility id.
+fn row_with_icon(batch: &Batch, is_wanted: impl Fn(&[u8]) -> bool) -> Option<i32> {
     let uri = properties::current().uri;
 
-    CHANNEL_SHEET_ANCHOR_ICONS.iter().find_map(|icon| {
-        let image = created()
-            .find(|span| find_string(batch_of(batch.bytes, span), span, uri) == Some(*icon))?;
+    let image = batch
+        .spans
+        .iter()
+        .filter(|span| span.op == Op::Create)
+        .find(|span| find_string(batch_of(batch.bytes, span), span, uri).is_some_and(&is_wanted))?;
 
-        std::iter::successors(Some(image.id), |node| Some(batch.parent(*node)))
-            .take(ROW_CLONE_DEPTH as usize)
-            .take_while(|node| *node != 0)
-            .find(|node| batch.identifier(*node).is_some())
-    })
+    std::iter::successors(Some(image.id), |node| Some(batch.parent(*node)))
+        .take(ROW_CLONE_DEPTH as usize)
+        .take_while(|node| *node != 0)
+        .find(|node| batch.identifier(*node).is_some())
+}
+
+/// Whether an icon is the wanted one or the variant Discord shows once the row is switched on, such as
+/// `ic_mana_pin_upright_slash` for `ic_mana_pin`.
+fn is_icon_or_variant(shown: &[u8], wanted: &[u8]) -> bool {
+    shown
+        .strip_prefix(wanted)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(b"_"))
+}
+
+/// The row an entry asks to follow, when the sheet has one.
+fn row_before(batch: &Batch, entry: &AstralMenuEntry) -> Option<i32> {
+    let wanted = entry_text(&entry.after);
+
+    if wanted.is_empty() {
+        return None;
+    }
+
+    row_with_icon(batch, |shown| is_icon_or_variant(shown, &wanted))
 }
 
 /// The line above the row, or one from another card when the row has a card of its own.
@@ -1285,8 +1314,6 @@ pub unsafe fn wire_channel_sheet(
         spans: spans_of(pointer, count),
     };
 
-    let properties = properties::current();
-
     let Some(anchor) = channel_sheet_anchor(&batch) else {
         return;
     };
@@ -1297,23 +1324,67 @@ pub unsafe fn wire_channel_sheet(
         return;
     }
 
-    let group = batch.parent(anchor);
-    let children = batch.children(group);
-
-    let Some(position) = children.iter().position(|id| *id == anchor) else {
-        return;
-    };
-
     let entries = popover_entries(&channel_sheet_title(channel, &sheet_guild(&batch)));
 
     if entries.is_empty() {
         return;
     }
 
-    let separator = row_separator(&batch, group, position);
-    let alone = uniform_radius(&batch, anchor);
+    let mut placed: Vec<(i32, Vec<&AstralMenuEntry>)> = Vec::new();
+
+    for entry in &entries {
+        let above = row_before(&batch, entry).unwrap_or(anchor);
+
+        match placed.iter_mut().find(|(row, _)| *row == above) {
+            Some((_, following)) => following.push(entry),
+            None => placed.push((above, vec![entry])),
+        }
+    }
+
+    let mut update = Out::default();
+    let mut groups: Vec<(i32, Vec<i32>)> = Vec::new();
+
+    for (above, following) in placed {
+        follow_row(&mut update, &batch, above, &following, &mut groups);
+    }
+
+    for (group, children) in &groups {
+        put_children(&mut update, *group, children);
+    }
+
+    if update.failed != 0 || groups.is_empty() {
+        update.discard();
+        return;
+    }
+
+    if *changed == 0 {
+        out.put(unsafe { core::slice::from_raw_parts(bytes, length) });
+    }
+
+    *changed = 1;
+    out.put(unsafe { core::slice::from_raw_parts(update.bytes, update.length) });
+    update.discard();
+}
+
+/// Writes the entries as rows under `anchor`, and notes the children its card ends up with.
+fn follow_row(
+    update: &mut Out,
+    batch: &Batch,
+    anchor: i32,
+    entries: &[&AstralMenuEntry],
+    groups: &mut Vec<(i32, Vec<i32>)>,
+) {
+    let properties = properties::current();
+    let group = batch.parent(anchor);
+
+    let Some(position) = batch.children(group).iter().position(|id| *id == anchor) else {
+        return;
+    };
+
+    let separator = row_separator(batch, group, position);
+    let alone = uniform_radius(batch, anchor);
     let corners = alone.map_or_else(
-        || bottom_corners(&batch, anchor),
+        || bottom_corners(batch, anchor),
         |radius| {
             vec![
                 (properties.radius_bottom_left, radius as f64),
@@ -1331,21 +1402,20 @@ pub unsafe fn wire_channel_sheet(
         .map(|(property, value)| Change::number(*property, *value))
         .chain([Change::drop(properties.radius)])
         .collect();
-    let mut update = Out::default();
     let mut rows = Vec::new();
 
     for (index, entry) in entries.iter().enumerate() {
         if let Some(separator) = separator {
-            let line = clone_node(&mut update, &batch, separator, &[]);
+            let line = clone_node(update, batch, separator, &[]);
             let inner: Vec<i32> = batch
                 .children(separator)
                 .iter()
-                .map(|child| clone_node(&mut update, &batch, *child, &[]))
+                .map(|child| clone_node(update, batch, *child, &[]))
                 .collect();
 
             if line != 0 && !inner.contains(&0) {
                 if !inner.is_empty() {
-                    put_children(&mut update, line, &inner);
+                    put_children(update, line, &inner);
                 }
 
                 rows.push(line);
@@ -1354,8 +1424,8 @@ pub unsafe fn wire_channel_sheet(
 
         let last = index + 1 == entries.len();
         let row = clone_row_tree(
-            &mut update,
-            &batch,
+            update,
+            batch,
             anchor,
             entry,
             if last { &rounded } else { &squared },
@@ -1369,14 +1439,13 @@ pub unsafe fn wire_channel_sheet(
         rows.push(row);
     }
 
-    if update.failed != 0 || rows.is_empty() {
-        update.discard();
+    if rows.is_empty() {
         return;
     }
 
     if let Some(radius) = alone {
         square_corners(
-            &mut update,
+            update,
             anchor,
             radius,
             [
@@ -1392,18 +1461,16 @@ pub unsafe fn wire_channel_sheet(
         }
     }
 
-    let mut ordered = children[..=position].to_vec();
-    ordered.extend(rows);
-    ordered.extend_from_slice(&children[position + 1..]);
-    put_children(&mut update, group, &ordered);
+    let known = groups.iter().position(|(id, _)| *id == group);
+    let at = known.unwrap_or_else(|| {
+        groups.push((group, batch.children(group)));
+        groups.len() - 1
+    });
+    let children = &mut groups[at].1;
 
-    if *changed == 0 {
-        out.put(unsafe { core::slice::from_raw_parts(bytes, length) });
+    if let Some(row) = children.iter().position(|id| *id == anchor) {
+        children.splice(row + 1..row + 1, rows);
     }
-
-    *changed = 1;
-    out.put(unsafe { core::slice::from_raw_parts(update.bytes, update.length) });
-    update.discard();
 }
 
 fn uniform_radius(batch: &Batch, node: i32) -> Option<i64> {

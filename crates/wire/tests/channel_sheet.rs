@@ -19,6 +19,7 @@ const COPY: i32 = 21;
 const RADIUS: i64 = 12;
 
 static ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 unsafe fn one_entry(title: *const c_char, entries: *mut AstralMenuEntry, _: usize) -> usize {
     let title = unsafe { CStr::from_ptr(title) };
@@ -34,6 +35,27 @@ unsafe fn one_entry(title: *const c_char, entries: *mut AstralMenuEntry, _: usiz
     }
 
     1
+}
+
+/// One entry that follows the mute row, one that follows a row this sheet lacks and one that asks for nothing.
+unsafe fn placed_entries(
+    _: *const c_char,
+    entries: *mut AstralMenuEntry,
+    capacity: usize,
+) -> usize {
+    let entries = unsafe { core::slice::from_raw_parts_mut(entries, capacity) };
+    let after = ["res://ic_mana_bell", "res://ic_mana_pin", ""];
+
+    for (entry, after) in entries.iter_mut().zip(after) {
+        entry.label[0] = b'A' as c_char;
+        entry.action_id[0] = b'A' as c_char;
+
+        for (slot, byte) in entry.after.iter_mut().zip(after.bytes()) {
+            *slot = byte as c_char;
+        }
+    }
+
+    after.len()
 }
 
 fn press(identifier: &str) {
@@ -145,6 +167,7 @@ fn card(bytes: &[u8], card: i32) -> Option<Vec<i32>> {
 
 #[test]
 fn the_menu_of_a_held_channel_or_dm_takes_rows() {
+    let _alone = ONE_AT_A_TIME.lock();
     astral_wire_set_popover_menu_provider(Some(one_entry));
     let translated = sheet(Some("Copier l’identifiant"));
     let plain = sheet(None);
@@ -187,4 +210,20 @@ fn the_menu_of_a_held_channel_or_dm_takes_rows() {
         None,
         "nor one that opened from something without an id"
     );
+}
+
+#[test]
+fn a_row_follows_the_discord_row_it_names() {
+    let _alone = ONE_AT_A_TIME.lock();
+    astral_wire_set_popover_menu_provider(Some(placed_entries));
+    press("dm.row:200000000000000001");
+
+    let both = sheet(Some("Copier l’identifiant"));
+    let muted = card(&both, CARDS[0]).expect("the mute row's card takes the first entry");
+    assert_eq!((muted.len(), &muted[..3]), (5, &[READ, LINE, MUTE][..]));
+    let last = card(&both, CARDS[1]).expect("the others go to the usual place");
+    assert_eq!((last.len(), last[0]), (5, COPY));
+
+    let shared = card(&sheet(None), CARDS[0]).expect("which can be the same row");
+    assert_eq!((shared.len(), &shared[..3]), (9, &[READ, LINE, MUTE][..]));
 }
