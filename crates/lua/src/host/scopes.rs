@@ -223,6 +223,8 @@ fn channel_changed(_: u64) {
         crate::wire::patch::refresh_all_node_patches();
         crate::support::executor::spawn(super::redraw);
     }
+
+    super::exceptions::situation_changed();
 }
 
 pub fn install() {

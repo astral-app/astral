@@ -7,6 +7,7 @@ use super::daylight::{self, Daylight};
 use super::own_themes;
 use super::state::App;
 use super::theme;
+use crate::lua::host::exceptions;
 use crate::support::local_clock;
 
 const STORE: &str = "astral";
@@ -186,6 +187,8 @@ pub fn system_appearance_changed(dark: bool) {
     } else {
         APPEARANCE_LIGHT
     };
+
+    exceptions::appearance_changed(dark);
 
     if SYSTEM_APPEARANCE.swap(stored, Ordering::AcqRel) != stored
         && let Some(current) = super::state::app()

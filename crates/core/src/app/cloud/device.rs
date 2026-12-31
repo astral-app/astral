@@ -8,6 +8,7 @@ use super::merge::{Action, Bucket, Document, Install, KINDS, KindDocument};
 use super::storage_merge::LocalStores;
 use super::theme_merge::LocalThemes;
 use crate::app::own_themes;
+use crate::lua::host::exceptions;
 use crate::settings::pages::{self as settings, InstallOutcome};
 
 use crate::plugins::bundles::is_part;
@@ -456,6 +457,10 @@ fn set_setting(store: &str, key: &str, value: Option<&Value>) -> bool {
     }
 
     super::local::put(&bucket, &path, value.cloned());
+
+    if key == exceptions::SETTING {
+        exceptions::situation_changed();
+    }
 
     if store == CORE_BUCKET && key == crate::app::tweaks::SETTING {
         crate::app::state::app().map(crate::app::tweaks::apply);

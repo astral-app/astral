@@ -1,6 +1,6 @@
 [package]
 name = "astral-ios"
-version = "0.89.0"
+version = "0.90.0"
 edition = "2024"
 publish = false
 
@@ -23,6 +23,9 @@ path = "../../crates/ios-swift"
 
 [target.'cfg(target_os = "ios")'.dependencies.astral-app-group]
 path = "../../crates/app-group"
+
+[target.'cfg(target_os = "ios")'.dependencies.astral-data]
+path = "../../crates/data"
 
 [target.'cfg(target_os = "ios")'.dependencies.astral-core]
 path = "../../crates/core"

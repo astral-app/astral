@@ -20,6 +20,7 @@ pub mod debug_alt;
 pub(crate) mod drawing;
 mod drawn_messages;
 pub mod events;
+pub mod exceptions;
 pub mod exports;
 mod failures;
 pub mod freeze;
@@ -41,6 +42,8 @@ pub mod kept_answers;
 pub mod kept_secrets;
 pub mod keys;
 mod large_ready;
+pub mod live;
+pub mod live_steps;
 mod lock_boost;
 mod login_text;
 pub mod markdown;
@@ -686,6 +689,7 @@ pub struct Plugin {
     pub drawing: drawing::Drawing,
     pub commands: Vec<commands::Command>,
     pub control_handlers: Vec<controls::Handler>,
+    pub live_views: Vec<live::View>,
     pub web_scripts: Vec<web_scripts::WebScript>,
 }
 
@@ -1161,6 +1165,16 @@ pub fn setting_key(plugin: &Plugin, key: &str) -> String {
 
 pub fn stored(key: &str) -> Option<Value> {
     with_store(None, |store| store.get("plugins", key))
+}
+
+fn forget_stored(key: &str) {
+    with_store((), |store| store.remove("plugins", key));
+    save_store_soon();
+}
+
+/// What a setting reads as right now: the exception that applies, or else what the user chose.
+pub fn setting_value(key: &str) -> Option<Value> {
+    exceptions::value(key).or_else(|| stored(key))
 }
 
 pub fn stored_string(key: &str, fallback: &str) -> String {
@@ -1836,6 +1850,12 @@ fn halt(plugin: *mut Plugin) {
         core::mem::take(&mut plugin_ref.media_save_handlers),
     );
     release_all(lua.as_mut(), core::mem::take(&mut plugin_ref.send_previews));
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.live_views)
+            .iter()
+            .flat_map(live::View::references),
+    );
 
     if let Some(sandbox) = plugin_ref.sandbox.take() {
         drop(unsafe { Box::from_raw(sandbox.as_ptr()) });
@@ -2720,6 +2740,7 @@ pub fn start(
     scopes::install();
     give_way();
     scan();
+    exceptions::look_again();
     drop(held);
     let _span = trace::span("refresh decorations");
     refresh_decorations();
@@ -2824,7 +2845,7 @@ pub fn plugins_json() -> Value {
 
     for plugin in all.iter().copied() {
         let plugin = unsafe { &*plugin };
-        let switches: Vec<Value> = plugin
+        let mut switches: Vec<Value> = plugin
             .switches
             .iter()
             .map(|entry| {
@@ -2849,7 +2870,7 @@ pub fn plugins_json() -> Value {
                 })
             })
             .collect();
-        let text_settings: Vec<Value> = plugin
+        let mut text_settings: Vec<Value> = plugin
             .text_settings
             .iter()
             .map(|entry| {
@@ -2865,6 +2886,11 @@ pub fn plugins_json() -> Value {
                     "order": entry.order,
                 })
             })
+            .collect();
+        let exceptions: Vec<Value> = switches
+            .iter_mut()
+            .chain(&mut text_settings)
+            .flat_map(|entry| exceptions::listed(plugin.identifier(), entry))
             .collect();
         let buttons: Vec<Value> = plugin
             .settings_buttons
@@ -2918,6 +2944,7 @@ pub fn plugins_json() -> Value {
             "lostSecrets": kept_secrets::is_lost(plugin.identifier()),
             "switches": switches,
             "textSettings": text_settings,
+            "exceptions": exceptions,
             "settingsButtons": buttons,
             "settingsNotices": notices,
             "composerButtons": composer_buttons,
@@ -3164,6 +3191,7 @@ pub fn reset_settings(identifier: &str) {
 
         store.save();
     });
+    exceptions::forget(identifier);
 
     if unsafe { (*plugin).state.is_some() } {
         start_plugin(plugin);

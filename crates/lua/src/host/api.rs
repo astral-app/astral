@@ -393,7 +393,20 @@ fn account_prefix(function: &str) -> Result<String, String> {
         return Err(format!("{function}: no account has signed in yet"));
     }
 
-    Ok(format!("{ACCOUNT_KEY_PREFIX}{user}/"))
+    Ok(account_key(&user, ""))
+}
+
+/// Where a plugin's value for one account is stored.
+pub fn account_key(account: &str, key: &str) -> String {
+    format!("{ACCOUNT_KEY_PREFIX}{account}/{key}")
+}
+
+/// Stores a value astral keeps for a plugin, within the plugin's own limit.
+pub fn keep_for(plugin: &super::Plugin, stored: &str, value: &Value) -> bool {
+    let limit = plugin.package.storage_limit.unwrap_or(STORAGE_LIMIT);
+    let outcome = storage().set_within(plugin.identifier(), stored, value, limit);
+
+    matches!(outcome, plugin_storage::SAVED | plugin_storage::REMOVED)
 }
 
 fn read_stored(lua: &mut Lua, stored: &str) -> Outcome {

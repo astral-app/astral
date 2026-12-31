@@ -13,7 +13,7 @@ use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::addon_test::{AddonTest, Progress, TestStep};
 use astral_phone::delivery::Delivery;
-use astral_phone::hunt::{Deed, Hunt, Report};
+use astral_phone::hunt::{Attempt, Hunt, Report};
 use astral_phone::judge;
 use astral_phone::judge::catch_up::CatchUp;
 use astral_phone::judge::guard::{self, Guarded};
@@ -597,8 +597,8 @@ pub enum HuntCommand {
     Screens,
     Begin { plugin: String, seed: u64 },
     Step { trials: usize },
-    Replay { plugin: String, deeds: Vec<Deed> },
-    Test { deeds: Vec<Deed>, problem: String },
+    Replay { plugin: String, attempt: Attempt },
+    Test { attempt: Attempt, problem: String },
 }
 
 #[derive(Serialize)]
@@ -629,12 +629,12 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
 
             Ok(HuntReply::Report(hunt.report()))
         })?,
-        HuntCommand::Replay { plugin, deeds } => with_phone(|simulator| {
-            astral_phone::hunt::replay(simulator, &plugin, &deeds);
+        HuntCommand::Replay { plugin, attempt } => with_phone(|simulator| {
+            astral_phone::hunt::replay(simulator, &plugin, &attempt);
             HuntReply::Done(())
         }),
-        HuntCommand::Test { deeds, problem } => {
-            Ok(HuntReply::Test(write_hunted_test(&deeds, &problem)))
+        HuntCommand::Test { attempt, problem } => {
+            Ok(HuntReply::Test(write_hunted_test(&attempt, &problem)))
         }
     }
 }

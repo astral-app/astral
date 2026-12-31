@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { type HuntReport, describeDeed, hunt } from '~/studio/testing/hunt';
+import { type HuntReport, describeAttempt, describeDeed, hunt } from '~/studio/testing/hunt';
 
 const REPORT: HuntReport = {
 	trials: 0,
@@ -8,7 +8,7 @@ const REPORT: HuntReport = {
 	taken: 0,
 	missed: [],
 	crashes: [],
-	unrepeated: 0,
+	unrepeated: [],
 };
 
 describe('hunt', () => {
@@ -64,5 +64,15 @@ describe('hunt', () => {
 			'Set strict to true',
 		);
 		expect(describeDeed({ kind: 'timer', nth: 0 })).toBe('Timer 1 fires');
+	});
+
+	test('says where random numbers start when that matters', () => {
+		const deeds = [{ kind: 'restart' } as const];
+
+		expect(describeAttempt({ seed: 0, deeds })).toEqual(['The addon restarts']);
+		expect(describeAttempt({ seed: 7, deeds })).toEqual([
+			'Random numbers start from 7',
+			'The addon restarts',
+		]);
 	});
 });
