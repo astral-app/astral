@@ -24,6 +24,7 @@ property = load(property_source, "=property")()
 snapshot = function() end
 local with_utilities = load(utilities_source, "=utilities")()({
 	graphemes = native.graphemes,
+	isolate = native.isolate,
 	length = native.length,
 	truncate = native.truncate,
 }, function(environment)

@@ -2,6 +2,7 @@ pub mod author;
 pub mod crash_test;
 pub mod create;
 pub mod dependabot;
+pub mod discord_api;
 pub mod discord_assets;
 pub mod discord_build;
 pub mod discord_strings;
@@ -48,6 +49,7 @@ pub mod website;
 pub mod wire_diff;
 pub mod wire_words;
 pub mod worker;
+pub mod yoga_cases;
 
 pub use astral_devices::{
     adb, android, android_compat, android_module, android_symbols, app_icons, attestation, avd,

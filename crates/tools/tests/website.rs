@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use astral_tools::pack_pictures::{Picture, from_store, pointed_to, read_list};
-use astral_tools::website::{compiled_from, unlisted};
+use astral_tools::website::{compiled_from, unlisted, without_release};
 
 fn names(files: &[&str]) -> BTreeSet<String> {
     files.iter().map(|file| (*file).to_owned()).collect()
@@ -26,6 +26,28 @@ fn a_file_no_source_covers_is_reported() {
         unlisted(&files, &names(&["crates/a", "Cargo.toml"])),
         ["crates/ab/src/lib.rs"]
     );
+}
+
+#[test]
+fn a_release_leaves_the_simulators_sources_alone() {
+    let lockfile = |astral: &str, serde: &str| {
+        format!(
+            "version = 4\n\n[[package]]\nname = \"astral-core\"\nversion = \"{astral}\"\n\n[[package]]\nname = \"serde\"\nversion = \"{serde}\"\nsource = \"registry\"\n"
+        )
+    };
+
+    let manifest = |astral: &str, dependency: &str| {
+        format!(
+            "[package]\nname = \"astral-core\"\nversion = \"{astral}\"\n\n[dependencies.serde]\nversion = \"{dependency}\"\n"
+        )
+    };
+
+    for text in [lockfile, manifest] {
+        let before = without_release(&text("0.84.0", "0.84.1"), "0.84.0");
+
+        assert_eq!(before, without_release(&text("0.84.1", "0.84.1"), "0.84.1"));
+        assert_ne!(before, without_release(&text("0.84.1", "2.0.0"), "0.84.1"));
+    }
 }
 
 #[test]

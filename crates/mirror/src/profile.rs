@@ -13,6 +13,7 @@ const PAGES: &str = "profile-tab-pages";
 const PAGE_HEIGHT: f64 = 300.0;
 const MEMBER_SINCE: &str = "Member Since";
 const JOINED_DISCORD: &str = "Joined Discord";
+
 const BUTTONS: [(&str, &str, &str); 2] = [
     ("Edit Main Profile", "Message", "res://ic_mana_chat"),
     (
@@ -93,6 +94,7 @@ impl<'a> Rewrite<'a> {
         let avatar = find(sheet, &|node| {
             text(node, "accessibilityId") == "Avatar" && children(node).len() == 1
         });
+
         let shows_presence =
             |node: &Value| find(node, &|held| text(held, "uri").starts_with(PRESENCE)).is_some();
 
@@ -124,6 +126,7 @@ impl<'a> Rewrite<'a> {
                         && children(node).iter().any(|child| holds(child, BADGES))
                 })
             });
+
         let Some(line) = line else {
             return;
         };
@@ -204,13 +207,14 @@ fn holds_text(node: &Value, shown: &str) -> bool {
         .any(|child| text(child, "text") == shown)
 }
 
-pub fn of<'a>(sheet: &'a Value, id: &str, person: &Person, clock: Clock) -> Rewrite<'a> {
+pub fn of<'a>(sheet: &'a Value, id: &str, person: &Person, clock: Clock<'_>) -> Rewrite<'a> {
     let shown = Profile {
         person: Person {
             color: None,
             ..person.clone()
         },
     };
+
     let mut rewrite = Rewrite {
         props: myself::changes(sheet, &shown),
         ..Rewrite::default()

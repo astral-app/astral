@@ -11,6 +11,8 @@ use icu_locale_core::Locale;
 use icu_locale_core::preferences::extensions::unicode::keywords::HourCycle;
 use icu_plurals::{PluralCategory, PluralRules, PluralRulesPreferences};
 
+use crate::local_clock::local_time;
+
 const MAX_FRACTION_DIGITS: usize = 20;
 const DEFAULT_FRACTION_DIGITS: usize = 3;
 const MILLISECONDS_PER_SECOND: i64 = 1000;
@@ -116,16 +118,8 @@ pub fn format_number(tag: &str, value: f64, fraction_digits: Option<usize>) -> O
     Some(formatter.format(&number).to_string())
 }
 
-fn local_time(milliseconds: i64) -> Option<libc::tm> {
-    let seconds = libc::time_t::try_from(milliseconds.div_euclid(MILLISECONDS_PER_SECOND)).ok()?;
-    let mut parts: libc::tm = unsafe { std::mem::zeroed() };
-    let converted = unsafe { libc::localtime_r(&seconds, &mut parts) };
-
-    (!converted.is_null()).then_some(parts)
-}
-
 fn local_date_time(milliseconds: i64) -> Option<DateTime<Iso>> {
-    let parts = local_time(milliseconds)?;
+    let (parts, _) = local_time(milliseconds.div_euclid(MILLISECONDS_PER_SECOND))?;
     let year = FIRST_CALENDAR_YEAR + parts.tm_year;
     let month = u8::try_from(parts.tm_mon).ok()? + FIRST_CALENDAR_MONTH;
     let day = u8::try_from(parts.tm_mday).ok()?;

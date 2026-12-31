@@ -16,7 +16,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice", "ui.navigate", "net.discord", "messages.local", "ui.notifications"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice", "ui.navigate", "net.discord", "messages.local", "ui.notifications", "background"]
 
 [[authors]]
 name = "adrian"
@@ -299,6 +299,53 @@ fn the_phone_opens_on_the_chat_above_the_channel_list() {
         .collect();
     assert_eq!(routes, [("home", 0), ("chat", 1)]);
     assert!(run.shows("has anyone") || run.shows("Has anyone tried"));
+}
+
+const CLOCK_PROBE: &str = r#"
+local january, july = 1768478400000, 1784116800000
+
+astral.events.on("gateway", fn()
+    print("clock", astral.time.parts(january).hour, astral.time.parts(july).hour,
+        astral.time.iso(astral.time.now_ms(), { local_time = true }):sub(12, 16))
+end, { "MESSAGE_CREATE" })
+"#;
+
+#[test]
+fn an_addon_reads_the_clock_of_the_chosen_time_zone() {
+    let mut run = start_set(
+        Some(CLOCK_PROBE),
+        &[],
+        &json!({ "scene": "usual", "zone": {
+            "name": "Europe/Berlin",
+            "changes": [[0, 3600], [1_774_746_000_000_i64, 7200], [1_792_890_000_000_i64, 3600], [1_806_195_600_000_i64, 7200]],
+        } }),
+    );
+    run.write("what time is it");
+    run.tap("send");
+    run.wait("the clock", |run| {
+        run.effects
+            .iter()
+            .any(|effect| effect.to_string().contains("clock 13 14"))
+    });
+    let told = run
+        .effects
+        .iter()
+        .find(|effect| effect.to_string().contains("clock 13 14"))
+        .expect("a line")
+        .to_string();
+    let (row, _) = run.row("what time is it");
+    let mut found = Vec::new();
+    visit(&run.frame().tree, &mut found);
+    let shown = found
+        .into_iter()
+        .find(|node| node["id"] == row)
+        .expect("the message")
+        .to_string();
+    let clock = told
+        .split(['"', ' '])
+        .rfind(|text| text.len() == 5 && text.contains(':'))
+        .expect("a time");
+    assert!(shown.contains(clock), "{clock} is not beside {shown}");
 }
 
 #[test]
@@ -667,6 +714,153 @@ fn a_mention_notifies_only_while_discord_is_away() {
     let kinds: Vec<&Value> = run.effects.iter().map(|effect| &effect["kind"]).collect();
     assert!(kinds.iter().any(|kind| **kind == "reveal"));
     assert!(kinds.iter().any(|kind| **kind == "dismissNotifications"));
+}
+
+fn sets_audio_speed(android: bool) -> bool {
+    let run = start_set(
+        None,
+        &["voice-message-tools"],
+        &json!({ "scene": "usual", "device": { "android": android } }),
+    );
+
+    run.effects
+        .iter()
+        .any(|effect| effect["kind"] == "audioRate")
+}
+
+#[test]
+fn only_an_iphone_lets_an_addon_change_the_speed_of_voice_messages() {
+    assert!(sets_audio_speed(false));
+}
+
+#[test]
+fn an_android_phone_keeps_the_speed_of_voice_messages() {
+    assert!(!sets_audio_speed(true));
+}
+
+#[test]
+fn an_addon_keeps_working_in_the_background_of_an_iphone() {
+    let source = "astral.background.continue('Upload', fn(kind) print('kept ' .. kind) end)";
+    let mut run = start(Some(source), "usual");
+    run.wait("the work", |run| {
+        run.effects
+            .iter()
+            .any(|effect| effect.to_string().contains("kept continued"))
+    });
+}
+
+const CHAT: &str = "1580000000000001002";
+const POSTS: usize = 40;
+
+fn sent_until_confirmed(network: &str, body: &str) -> (usize, usize) {
+    let source = format!(
+        r#"
+local function post(number)
+    astral.discord.request({{
+        method = "POST",
+        path = "/channels/{CHAT}/messages",
+        body = {{ content = "attempt " .. number, {body} }},
+    }}, function(response)
+        if not response.ok then post(number) end
+    end)
+end
+
+for number = 1, {POSTS} do post(number) end
+"#
+    );
+    let mut run = start_set(
+        Some(&source),
+        &[],
+        &json!({ "scene": "usual", "network": network }),
+    );
+    run.simulator.lift_rate_limits();
+    let begun = now_ms();
+
+    for step in 0..100 {
+        run.tick_at(begun + f64::from(step) * 1000.0);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let messages = run.simulator.server().snapshot().messages;
+    let arrived = messages
+        .values()
+        .flatten()
+        .filter(|message| message.content.starts_with("attempt "))
+        .count();
+    let unanswered = run
+        .simulator
+        .phone()
+        .bridge()
+        .calls_after(0)
+        .iter()
+        .filter(|call| {
+            call["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.starts_with("POST"))
+                && call["reply"]
+                    .as_str()
+                    .is_some_and(|reply| reply.contains("answered 200, but"))
+        })
+        .count();
+
+    (arrived, unanswered)
+}
+
+#[test]
+fn repeating_a_request_whose_answer_was_lost_sends_it_twice() {
+    let (arrived, unanswered) = sent_until_confirmed("unsteady", "");
+
+    assert!(unanswered > 0);
+    assert_eq!(arrived, POSTS + unanswered);
+}
+
+#[test]
+fn repeating_a_request_that_never_arrived_sends_it_once() {
+    assert_eq!(sent_until_confirmed("lossy", ""), (POSTS, 0));
+}
+
+#[test]
+fn discord_sends_a_repeated_nonce_once() {
+    let (arrived, unanswered) =
+        sent_until_confirmed("unsteady", "nonce = tostring(number), enforce_nonce = true");
+
+    assert!(unanswered > 0);
+    assert_eq!(arrived, POSTS);
+}
+
+fn notifications_of_a_mention(push: bool) -> Vec<String> {
+    let mut run = start_set(
+        None,
+        &["local-notifications"],
+        &json!({ "scene": "usual", "device": { "push": push } }),
+    );
+    let me = run.simulator.server().me.clone();
+    run.simulator.announce("app.background");
+    run.tick();
+    write_as_someone(&mut run, &format!("<@{me}> are you there"));
+    run.settle_at(now_ms());
+
+    notifications(&mut run)
+        .into_iter()
+        .filter(|effect| effect["kind"] == "notification")
+        .map(|effect| effect["title"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_phone_with_push_is_notified_by_discord_alone() {
+    assert_eq!(
+        notifications_of_a_mention(true),
+        ["Sol (#chat, Studio Lounge)"]
+    );
+}
+
+#[test]
+fn a_phone_without_push_is_notified_by_an_addon_alone() {
+    let shown = notifications_of_a_mention(false);
+
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(!shown[0].contains('#'), "{shown:?}");
 }
 
 #[test]
@@ -3563,6 +3757,51 @@ fn a_crawl_opens_every_screen_and_returns_to_where_it_began() {
     assert_eq!(run.simulator.facts()["route"], "chat");
 }
 
+fn scrambled_in_the_chat(text: &str) -> Vec<Value> {
+    let source = format!(
+        r#"
+astral.ui.insert("message-row", function()
+    return {{ type = "text", text = {text} }}
+end)
+"#
+    );
+    let mut run = start(Some(&source), "usual");
+    let report = run.simulator.crawl(now_ms());
+    let chat = report["screens"]
+        .as_array()
+        .expect("screens")
+        .iter()
+        .find(|screen| screen["route"] == "chat")
+        .expect("the chat")
+        .clone();
+
+    chat["scrambled"].as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn a_crawl_names_the_line_a_right_to_left_name_scrambles() {
+    let found = scrambled_in_the_chat(r#""See " .. "Sol" .. " - 5 reviews""#);
+    let first = found.first().expect("a scrambled line");
+
+    assert_eq!(first["addon"], "studio.probe");
+    assert_eq!(first["text"], "See Sol - 5 reviews");
+    assert_eq!(first["shown"], "See דנה כהן - 5 reviews");
+    assert_eq!(first["meant"], "See \u{2068}דנה כהן\u{2069} - 5 reviews");
+    assert!(first["offset"].is_number());
+}
+
+#[test]
+fn a_crawl_leaves_an_isolated_name_and_texts_without_names_alone() {
+    assert_eq!(
+        scrambled_in_the_chat(r#""See " .. astral.text.isolate("Sol") .. " - 5 reviews""#),
+        [Value::Null; 0]
+    );
+    assert_eq!(
+        scrambled_in_the_chat(r#""5 reviews and no name""#),
+        [Value::Null; 0]
+    );
+}
+
 #[test]
 fn voice_calls_send_synthetic_frames_and_people_speak() {
     let source = r#"
@@ -3757,6 +3996,7 @@ fn an_event_is_made_joined_and_canceled_on_the_phone() {
 #[test]
 fn an_addon_presses_what_a_finger_can() {
     let mut run = start(None, "moderator");
+
     let press = |run: &mut Run, identifier: &str| {
         let answer = run
             .simulator
@@ -3866,6 +4106,7 @@ end)
 #[test]
 fn accounts_on_the_phone_keep_their_own_things() {
     let mut run = start(Some(REMEMBERS_ACCOUNTS), "usual");
+
     let stored = |run: &mut Run, key: &str| {
         ask(
             run,
@@ -3875,6 +4116,7 @@ fn accounts_on_the_phone_keep_their_own_things() {
         )
         .to_string()
     };
+
     let directs = |run: &Run| run.simulator.server().private_channels().len();
     ask(
         &mut run,
@@ -3968,6 +4210,7 @@ fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
         run.simulator.say(&format!("line {number}"));
         run.tick();
     }
+
     run.wait("the last line", |run| run.shows("line 59"));
 
     let newest = chat_list(&mut run);

@@ -5,3 +5,7 @@ astral.log($"{crop}: {price}")
 local today = astral.time.start_of("day")
 local yesterday = astral.time.add(today, { days = -1 })
 assert(astral.time.days_between(yesterday, today) == 1)
+
+local name = astral.text.isolate("דנה")
+astral.log($"{name}: 5 messages")
+assert(astral.text.length(name) == 5)

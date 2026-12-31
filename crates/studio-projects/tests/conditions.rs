@@ -10,7 +10,7 @@ fn ask(question: Value) -> Value {
 
 fn conditions(changed: Value) -> Value {
     let mut all = json!({
-        "network": "online", "held": false, "chaos": null, "busy": false, "second": false,
+        "network": "online", "held": false, "chaos": null, "busy": false, "push": true, "second": false,
         "crowd": null, "roles": null, "theme": "dark", "locale": "en-US", "zone": "UTC",
         "platform": "ios", "shape": "portrait", "scene": "", "api": null,
     });
@@ -48,7 +48,7 @@ fn a_held_phone_stays_offline_whatever_its_connection_is() {
 }
 
 #[test]
-fn only_a_new_language_zone_or_scene_restarts_the_phone() {
+fn only_what_a_phone_starts_with_restarts_the_phone() {
     for (choice, restarts) in [
         (json!({ "set": "locale", "locale": "ko" }), true),
         (json!({ "set": "locale", "locale": "en-US" }), false),
@@ -56,6 +56,7 @@ fn only_a_new_language_zone_or_scene_restarts_the_phone() {
         (json!({ "set": "scene", "scene": "quiet" }), true),
         (json!({ "set": "shape", "shape": "landscape" }), false),
         (json!({ "set": "busy", "on": true }), false),
+        (json!({ "set": "push", "on": false }), true),
     ] {
         assert_eq!(
             choose(conditions(json!({})), choice.clone())["restarts"],
@@ -72,6 +73,7 @@ fn a_started_phone_hears_only_what_differs_from_the_usual() {
     let usual = start(json!({}));
     assert_eq!(usual["acts"], json!([]));
     assert_eq!(usual["scene"], Value::Null);
+    assert_eq!(usual["device"]["push"], json!(true));
 
     let changed = start(json!({
         "network": "slow", "busy": true, "second": true, "roles": [], "theme": "light",

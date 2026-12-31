@@ -143,6 +143,7 @@ local native = {
 	clock = clock,
 	date = date,
 	graphemes = code_points,
+	isolate = |text| -> utf8.char(0x2068) .. text .. utf8.char(0x2069),
 	length = |text| -> #code_points(text),
 	truncate = truncate,
 	desugar = native_desugar,
