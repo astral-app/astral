@@ -4,6 +4,41 @@ use astral_tools::addon_manifests::{
 };
 
 #[test]
+fn a_shader_that_flashes_is_refused() {
+    let strobe = |times: f64| {
+        format!(
+            "fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {{ return vec4f(vec3f(step(0.5, fract(time * {times:?}))), 1.0); }}"
+        )
+    };
+
+    assert_eq!(shader_problems(&strobe(2.0), 1.0), Vec::<String>::new());
+
+    assert_eq!(shader_problems(&strobe(2.0), 2.5).len(), 1);
+
+    for times in [4.0, 10.0] {
+        let problems = shader_problems(&strobe(times), 1.0);
+        assert_eq!(problems.len(), 1, "{times}");
+        assert!(problems[0].contains("times a second"), "{problems:?}");
+    }
+
+    for shader in ["aurora-veil", "deep-tide", "ember-drift"] {
+        let source = std::fs::read_to_string(astral_tools_build::repo::path(&[
+            "packages",
+            "addons",
+            "shaders",
+            shader,
+            "shader.wgsl",
+        ]))
+        .unwrap();
+        assert_eq!(
+            shader_problems(&source, 1.0),
+            Vec::<String>::new(),
+            "{shader}"
+        );
+    }
+}
+
+#[test]
 fn plugin_names_match_their_folder_in_title_case() {
     assert!(name_problems(AddonKind::Plugin, "valid-user", "Valid User").is_empty());
     assert!(name_problems(AddonKind::Plugin, "fix-gif-download", "Fix GIF Download").is_empty());
@@ -227,9 +262,9 @@ fn a_bundle_never_shares_its_id_with_another_addon() {
 fn a_broken_shader_is_not_published() {
     let head = "fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f";
 
-    assert!(shader_problems(&format!("{head} {{ return vec4f(at, 0.0, 1.0); }}")).is_empty());
+    assert!(shader_problems(&format!("{head} {{ return vec4f(at, 0.0, 1.0); }}"), 1.0).is_empty());
     assert_eq!(
-        shader_problems(&format!("{head} {{ return at; }}")).len(),
+        shader_problems(&format!("{head} {{ return at; }}"), 1.0).len(),
         1
     );
 }

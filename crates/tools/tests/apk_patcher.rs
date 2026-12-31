@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use astral_tools::apk_patcher::{
-    embed_loader, is_jar_signature, loader, loader_code_name, loader_manifest,
+    Placement, embed_loader, is_jar_signature, loader, loader_code_name, loader_manifest,
 };
 
 use crate::support::{read_zip, temporary};
@@ -12,11 +12,11 @@ use astral_tools::zip_align::{align, align_linked};
 use zip::CompressionMethod;
 use zip::write::SimpleFileOptions;
 
-const MANIFEST: &[u8] = include_bytes!("fixtures/loader-manifest.axml");
+pub const MANIFEST: &[u8] = include_bytes!("fixtures/loader-manifest.axml");
 const KEYSTORE: &[u8] = include_bytes!("fixtures/test.keystore");
 const LOCAL_FIXED: usize = 30;
 
-fn archive(entries: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
+pub fn archive(entries: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
 
     for (name, data, method) in entries {
@@ -47,7 +47,7 @@ fn data_offsets(bytes: &[u8]) -> Vec<(String, usize, CompressionMethod)> {
         .collect()
 }
 
-fn fixture_key() -> DebugKey {
+pub fn fixture_key() -> DebugKey {
     let entry = java_keystore::private_key(KEYSTORE, "key0", "123456").expect("key");
 
     DebugKey::from_rsa(&entry.pkcs8, entry.certificates[0].clone()).expect("rsa")
@@ -218,7 +218,7 @@ fn embedding_the_loader_keeps_the_code_files_the_startup_profile_names() {
     )
     .expect("apk");
     let loader = loader(&library, &resources, fixture_key()).expect("loader");
-    embed_loader(&apk, &loader).expect("embed");
+    embed_loader(&apk, &loader, Placement::InsideDiscord).expect("embed");
     let entries = read_zip(&apk);
 
     assert_eq!(entries["classes.dex"], b"first");

@@ -21,6 +21,7 @@ pub struct AstralLaunchVerdict {
     pub failures: c_int,
     pub roll_back: c_int,
     pub enter_recovery: c_int,
+    pub failed: bool,
 }
 
 /// The versions a launch ran with. A part that could not be read is empty.
@@ -197,11 +198,16 @@ pub fn open(directory: &Path, build: &Build) -> Start {
     Start::WithoutAstral
 }
 
-/// Lets astral start again at the next launch, with addons off until that launch is healthy.
-pub fn try_again(directory: &Path) -> bool {
+/// Counts failed launches from here on as if there had been this many.
+pub fn count_from(directory: &Path, failures: i64) -> bool {
     let marker = read_marker(read_text(&guard_path(directory)));
 
-    arm(directory, &plain(LAST_BEFORE_RECOVERY, &marker.build))
+    arm(directory, &plain(failures, &marker.build))
+}
+
+/// Lets astral start again at the next launch, with addons off until that launch is healthy.
+pub fn try_again(directory: &Path) -> bool {
+    count_from(directory, LAST_BEFORE_RECOVERY)
 }
 
 pub fn begin(directory: &Path, previous: c_int, build: &Build) -> AstralLaunchVerdict {
@@ -225,6 +231,7 @@ pub fn begin(directory: &Path, previous: c_int, build: &Build) -> AstralLaunchVe
             failures: recorded as c_int,
             roll_back: 0,
             enter_recovery: needs_recovery(recorded as c_int),
+            failed: false,
         };
     }
 
@@ -259,6 +266,7 @@ pub fn begin(directory: &Path, previous: c_int, build: &Build) -> AstralLaunchVe
         failures,
         roll_back: c_int::from(failures == ROLL_BACK_AFTER),
         enter_recovery: needs_recovery(failures),
+        failed: failures > 0,
     }
 }
 
@@ -277,8 +285,12 @@ fn update(directory: &Path, change: impl FnOnce(&mut Marker) -> bool) -> bool {
     write_atomically(&file, &marker_json(&marker))
 }
 
+pub fn succeeded(directory: &Path) -> bool {
+    remove(&guard_path(directory))
+}
+
 pub unsafe fn astral_launch_guard_succeed(directory: *const c_char, length: usize) -> c_int {
-    c_int::from(remove(&guard_path(path(directory, length))))
+    c_int::from(succeeded(path(directory, length)))
 }
 
 pub unsafe fn astral_launch_guard_mark_hidden(directory: *const c_char, length: usize) -> c_int {
@@ -307,6 +319,7 @@ mod tests {
             failures,
             roll_back,
             enter_recovery,
+            failed: failures > 0,
         }
     }
 
@@ -373,7 +386,10 @@ mod tests {
             unsafe { astral_launch_guard_mark_hidden(text, length) };
             assert_eq!(
                 begin(directory, EXIT_CRASHED, &build("1", "300")),
-                verdict(3, 0, 1)
+                AstralLaunchVerdict {
+                    failed: false,
+                    ..verdict(3, 0, 1)
+                }
             );
         });
     }

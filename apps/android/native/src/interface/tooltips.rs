@@ -2,11 +2,13 @@ use std::sync::Mutex;
 
 use crate::runtime::java::GlobalRef;
 use astral_core::app;
+use astral_core::app::touch_area::Area;
 use astral_core::render::tooltip;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 use jni::{Env, JavaVM};
 
+use crate::interface::touch_areas;
 use crate::runtime::bridge::log;
 use crate::runtime::java;
 
@@ -31,7 +33,14 @@ struct Touch {
 static LAST_TOUCH: Mutex<Option<Touch>> = Mutex::new(None);
 static SHOWN: Mutex<Option<GlobalRef>> = Mutex::new(None);
 
-fn identifier_at(env: &mut Env, root: &JObject, x: i32, y: i32) -> Result<Option<String>> {
+/// What is under a finger: the innermost identifier, and the node that asked for touches.
+#[derive(Default)]
+struct Under {
+    identifier: Option<String>,
+    area: Option<Area>,
+}
+
+fn under(env: &mut Env, root: &JObject, x: i32, y: i32, density: f64) -> Result<Under> {
     let view_group = java::framework_class(env, "android/view/ViewGroup")?;
     let bounds = env.new_object(
         jni::jni_str!("android/graphics/Rect"),
@@ -40,7 +49,7 @@ fn identifier_at(env: &mut Env, root: &JObject, x: i32, y: i32) -> Result<Option
     )?;
     let mut pending = vec![env.new_local_ref(root)?];
     let mut visited = 0;
-    let mut deepest = None;
+    let mut under = Under::default();
 
     while let Some(view) = pending.pop() {
         if visited >= MAXIMUM_VISITED {
@@ -98,11 +107,16 @@ fn identifier_at(env: &mut Env, root: &JObject, x: i32, y: i32) -> Result<Option
                 .iter()
                 .any(|prefix| identifier.starts_with(prefix))
             {
-                return Ok(Some(identifier));
+                under.identifier = Some(identifier);
+                return Ok(under);
+            }
+
+            if let Some(area) = touch_areas::area(env, &view, &identifier, density)? {
+                under.area = Some(area);
             }
 
             if !identifier.is_empty() {
-                deepest = Some(identifier);
+                under.identifier = Some(identifier);
             }
 
             env.delete_local_ref(name);
@@ -138,10 +152,10 @@ fn identifier_at(env: &mut Env, root: &JObject, x: i32, y: i32) -> Result<Option
         env.delete_local_ref(view);
     }
 
-    Ok(deepest)
+    Ok(under)
 }
 
-fn note_pressed(env: &mut Env, activity: &JObject, x: f32, y: f32) -> Result<()> {
+fn note_pressed(env: &mut Env, activity: &JObject, x: f32, y: f32) -> Result<Option<Area>> {
     let window = env
         .call_method(
             activity,
@@ -152,7 +166,7 @@ fn note_pressed(env: &mut Env, activity: &JObject, x: f32, y: f32) -> Result<()>
         .l()?;
 
     if window.is_null() {
-        return Ok(());
+        return Ok(None);
     }
 
     let decor = env
@@ -165,12 +179,13 @@ fn note_pressed(env: &mut Env, activity: &JObject, x: f32, y: f32) -> Result<()>
         .l()?;
 
     if decor.is_null() {
-        return Ok(());
+        return Ok(None);
     }
 
-    let found = env.with_local_frame(64, |env| identifier_at(env, &decor, x as i32, y as i32))?;
+    let density = touch_areas::density(env, activity)?;
+    let found = env.with_local_frame(64, |env| under(env, &decor, x as i32, y as i32, density))?;
 
-    if let Some(identifier) = found {
+    if let Some(identifier) = found.identifier {
         unsafe {
             astral_core::wire::ids::astral_wire_note_pressed_identifier(
                 identifier.as_ptr(),
@@ -179,10 +194,10 @@ fn note_pressed(env: &mut Env, activity: &JObject, x: f32, y: f32) -> Result<()>
         };
     }
 
-    Ok(())
+    Ok(found.area)
 }
 
-fn record_touch(env: &mut Env, chain: &JObject) -> Result<()> {
+fn record_touch(env: &mut Env, chain: &JObject) -> Result<Option<Area>> {
     let event = java::argument(env, chain, 0)?;
 
     if event.is_null()
@@ -196,7 +211,7 @@ fn record_touch(env: &mut Env, chain: &JObject) -> Result<()> {
             .i()?
             != ACTION_DOWN
     {
-        return Ok(());
+        return Ok(None);
     }
 
     app::note_touch();
@@ -220,13 +235,26 @@ fn record_touch(env: &mut Env, chain: &JObject) -> Result<()> {
     note_pressed(env, &activity, x, y)
 }
 
+/// Notes the touch and tells whether it belongs to an addon's touch area.
+fn takes_touch(env: &mut Env, chain: &JObject) -> Result<bool> {
+    let area = record_touch(env, chain)?;
+    let event = java::argument(env, chain, 0)?;
+    let activity = java::this_object(env, chain)?;
+
+    touch_areas::takes(env, &activity, &event, area)
+}
+
 pub fn watch_touches(env: &mut Env) -> Result<()> {
     let activity = env.find_class(jni::jni_str!("android/app/Activity"))?;
     let motion_event = env.find_class(jni::jni_str!("android/view/MotionEvent"))?;
     let dispatch = java::declared_method(env, &activity, "dispatchTouchEvent", &[&motion_event])?;
     java::hook(env, &dispatch, |env, chain| {
-        let recorded = record_touch(env, chain);
-        java::log_failure(env, "note the pressed node", recorded);
+        match takes_touch(env, chain) {
+            Ok(true) => return java::boxed_bool(env, true),
+            Ok(false) => {}
+            Err(error) => java::log_failure(env, "note the pressed node", Err(error)),
+        }
+
         java::proceed(env, chain)
     })
 }

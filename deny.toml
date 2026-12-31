@@ -51,46 +51,6 @@ crate = "synstructure@0.13.2"
 reason = "older copy pulled by asn1-rs-derive through wtransport's x509-parser"
 
 [[bans.skip]]
-crate = "compact_str@0.9.1"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "convert_case@0.10.0"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "float-cmp@0.9.0"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "foldhash@0.1.5"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "itertools@0.14.0"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "num-bigint@0.4.8"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "windows-link@0.2.1"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "windows-sys@0.61.2"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "hashbrown@0.15.5"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
-crate = "hashbrown@0.14.5"
-reason = "older copy pulled by oxc (astral lint --only web)"
-
-[[bans.skip]]
 crate = "getrandom@0.3.4"
 reason = "older copy pulled by str0m's sctp-proto through rand 0.9 (studio WebRTC)"
 
@@ -113,10 +73,6 @@ reason = "older copy pulled by syntect's fancy-regex"
 [[bans.skip]]
 crate = "bit-vec@0.8.0"
 reason = "older copy pulled by syntect's fancy-regex through bit-set 0.8"
-
-[[bans.skip]]
-crate = "libloading@0.8.9"
-reason = "older copy pulled by wgpu-hal and ash (astral render --gpu)"
 
 [[bans.skip]]
 crate = "rustc-hash@1.1.0"
@@ -195,6 +151,14 @@ crate = "windows-link@0.100.0"
 reason = "older copy pulled by jni"
 
 [[bans.skip]]
+crate = "num-bigint@0.4.8"
+reason = "older copy pulled by wtransport's x509-parser"
+
+[[bans.skip]]
+crate = "windows-sys@0.61.2"
+reason = "older copy pulled by mio and tempfile"
+
+[[bans.skip]]
 crate = "windows-sys@0.52.0"
 reason = "older copy pulled by ring"
 
@@ -202,4 +166,3 @@ reason = "older copy pulled by ring"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = ["https://github.com/oxc-project/oxc"]

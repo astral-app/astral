@@ -2,7 +2,7 @@ import { For, Show, createSignal } from 'solid-js';
 
 import type { CrawledScreen, ScrambledText } from '~/studio/phone-control';
 import { type SmallTarget, touchTargets } from '~/studio/engine/preview';
-import { setContrastNodes } from '~/studio/sim/contrast-outlines';
+import { setOutlinedNodes } from '~/studio/sim/outlined-nodes';
 import { shownLayout } from '~/studio/sim/phone-layout';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
@@ -51,7 +51,7 @@ export function CrawlPanel(props: { session: Session }) {
 	async function show(route: string) {
 		await props.session.control.phone.happen({ kind: 'open', route });
 		const failures = await props.session.control.contrast();
-		setContrastNodes(new Set(failures.map((failure) => failure.node)));
+		setOutlinedNodes(new Set(failures.map((failure) => failure.node)));
 	}
 	const errored = () => (screens() ?? []).filter((screen) => screen.errors.length > 0).length;
 	const [small, setSmall] = createSignal<SmallTarget[]>();
@@ -66,7 +66,7 @@ export function CrawlPanel(props: { session: Session }) {
 
 	async function crawl() {
 		setCrawling(true);
-		setContrastNodes(new Set<number>());
+		setOutlinedNodes(new Set<number>());
 
 		try {
 			setScreens((await props.session.control.crawl()).screens);

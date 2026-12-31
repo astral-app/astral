@@ -73,6 +73,9 @@ features = ["std"]
 version = "0.15"
 default-features = false
 
+[dependencies.astral-sounds]
+path = "../sounds"
+
 [dependencies.astral-pluto]
 path = "../pluto"
 
