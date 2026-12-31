@@ -13,7 +13,7 @@ import { selectorCalls } from '~/studio/engine/tools';
 import { elementName, type PickedElement } from '~/studio/elements/element-picks';
 
 import type { PickedColour } from './colour-pick';
-import { contrastNodes } from './contrast-outlines';
+import { outlinedNodes } from './outlined-nodes';
 import { flashedNodes } from './perf-hud';
 import { hookHints } from './hook-hints';
 import { nodeOf } from './drawn-nodes';
@@ -295,7 +295,7 @@ export function PhoenixInspector(props: {
 	const [flashed, setFlashed] = createSignal<DOMRect[]>([]);
 	let root: HTMLDivElement | undefined;
 
-	createEffect(contrastNodes, (nodes) => {
+	createEffect(outlinedNodes, (nodes) => {
 		const refresh = () => setFailing(outlinedFrames(root, nodes));
 		refresh();
 
@@ -465,7 +465,7 @@ export function PhoenixInspector(props: {
 			<Portal mount={phoneBody()}>
 				<For each={failing()}>
 					{(frame) => (
-						<div class='phoenix-outline contrast-failure' style={outline(frame)} />
+						<div class='phoenix-outline found-outline' style={outline(frame)} />
 					)}
 				</For>
 				<For each={flashed()}>

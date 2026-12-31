@@ -5,13 +5,14 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from '@ui-sdk/solid/dialog';
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import { bundleProblems, manifestProblems } from '~/studio/engine/tools';
 
 import type { Studio } from '~/studio/studio';
 import { addonId, CATALOG_FOLDERS } from '~/studio/workspace/addon-files';
 import type { Workspace } from '~/studio/workspace/workspace';
 import type { PartKind } from '~/studio/builders/bundle-parts';
+import { flashProblem } from '~/studio/builders/flash-check';
 import { kindEntry } from '~/studio/projects/kinds';
 import { TEST_FILE, testStore } from '~/studio/testing/test-store';
 import { inForm, linkForm } from '~/addons/astral-link';
@@ -140,6 +141,28 @@ export function PublishDialog(props: PublishDialogProps) {
 			.filter((problem) => problem.startsWith(field))
 			.join(' · ');
 	const otherProblems = () => problems().filter((problem) => !/^(description|id) /.test(problem));
+	const [flashing, setFlashing] = createSignal<string>();
+	const [checking, setChecking] = createSignal(false);
+
+	async function lookForFlashes(own: ReturnType<typeof built>['files']) {
+		setFlashing(undefined);
+		setChecking(true);
+
+		try {
+			setFlashing(await flashProblem(own));
+		} finally {
+			setChecking(false);
+		}
+	}
+
+	createEffect(
+		() => props.open && (kind() === 'shader' || kind() === 'bundle'),
+		(holdsShader) => {
+			if (holdsShader) {
+				void lookForFlashes(untrack(built).files);
+			}
+		},
+	);
 	const [busy, setBusy] = createSignal(false);
 	const [outcome, setOutcome] = createSignal<Outcome>({});
 	const [passkey, setPasskey] = createSignal<SigningPasskey | undefined>(signingPasskey());
@@ -321,6 +344,16 @@ export function PublishDialog(props: PublishDialogProps) {
 							author.
 						</p>
 					</Show>
+					<Show when={checking()}>
+						<p class='ws-note'>Checking the shader for flashes…</p>
+					</Show>
+					<Show when={flashing()}>
+						{(problem) => (
+							<p class='ws-note' role='alert'>
+								{problem()}
+							</p>
+						)}
+					</Show>
 					<For each={otherProblems()}>
 						{(problem) => <p class='ws-note'>{problem}</p>}
 					</For>
@@ -339,7 +372,12 @@ export function PublishDialog(props: PublishDialogProps) {
 						)}
 					</Show>
 					<div class='ws-dialog-actions'>
-						<Button variant='secondary' size='sm' onClick={uploadInstead}>
+						<Button
+							variant='secondary'
+							size='sm'
+							disabled={checking() || flashing() !== undefined}
+							onClick={uploadInstead}
+						>
 							Upload on GitHub
 						</Button>
 						<Show
@@ -354,7 +392,14 @@ export function PublishDialog(props: PublishDialogProps) {
 								<Button
 									variant='primary'
 									size='sm'
-									disabled={busy() || !repository() || !folder() || !id()}
+									disabled={
+										busy() ||
+										checking() ||
+										flashing() !== undefined ||
+										!repository() ||
+										!folder() ||
+										!id()
+									}
 									onClick={() => void publish(token())}
 								>
 									{busy() ? 'Publishing…' : 'Open pull request'}

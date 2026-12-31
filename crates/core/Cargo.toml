@@ -1,6 +1,6 @@
 [package]
 name = "astral-core"
-version = "0.86.0"
+version = "0.87.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -82,6 +82,9 @@ default-features = false
 [dependencies.astral-ipa-recipe]
 path = "../ipa-recipe"
 features = ["zstd"]
+
+[dependencies.astral-lint]
+path = "../lint"
 
 [dependencies.astral-lua]
 path = "../lua"
