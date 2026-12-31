@@ -49,7 +49,11 @@ fn turn() -> MutexGuard<'static, ()> {
 }
 
 fn scenario(name: &str) -> (MutexGuard<'static, ()>, PathBuf) {
-    (turn(), support::work(&format!("lua-host-{name}")))
+    let turn = turn();
+    support::clear_platform();
+    support::reset_pages();
+
+    (turn, support::work(&format!("lua-host-{name}")))
 }
 
 fn plugin(root: &Path, folder: &str, manifest: &str, main: &str) {
@@ -1116,6 +1120,7 @@ fn live_markdown_instruction_budget() {
 fn a_busy_lock_costs_each_thread_one_wait() {
     let _turn = turn();
     lua_host::always_wait_for_addons(false);
+
     let waited = {
         let _held = lua_host::lock();
 
@@ -2790,7 +2795,7 @@ fn signed_plugins_prepare_in_parallel() {
 
 #[test]
 fn unsigned_plugins_type_check_api_calls() {
-    let (_turn, work) = &scenario("unsigned_plugins_type_check_api_calls");
+    let (_turn, work) = &scenario("type_checks");
     let root = work.join("type-check-host");
 
     for name in ["signed", "unsigned"] {
@@ -4254,6 +4259,7 @@ fn settings_links_wait_for_a_busy_phone() {
         "you_tab_settings_button",
         "settings.row.account",
     ];
+
     const ANSWERS_AFTER: Duration = Duration::from_millis(200);
     const LIMIT: Duration = Duration::from_secs(20);
 
@@ -4788,6 +4794,7 @@ fn run_a_dormant_command_from_search(work: &Path) {
 
         Value::Null
     });
+    on("confirm", |_| json!(true));
     support::configure_pages(core::ptr::null(), "0.0.1");
     assert!(!running("astral.roller"));
 
