@@ -76,6 +76,9 @@ default-features = false
 [dependencies.astral-supply]
 path = "../supply"
 
+[dependencies.astral-markdown]
+path = "../markdown"
+
 [dependencies.astral-sounds]
 path = "../sounds"
 

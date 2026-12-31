@@ -259,6 +259,7 @@ dependencies = [
  "astral-discord",
  "astral-graphics",
  "astral-lint",
+ "astral-markdown",
  "astral-pluto",
  "astral-pluto-vm",
  "astral-wire",

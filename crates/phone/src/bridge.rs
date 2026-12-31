@@ -224,6 +224,13 @@ impl PhoneBridge {
         }
     }
 
+    /// Lets the phone's clocks go on by `length_ms`: at once where the page moves them, otherwise by waiting.
+    pub fn skip(&self, length_ms: f64) {
+        if (self.ask)(&json!({ "kind": "skip", "ms": length_ms })) != true {
+            std::thread::sleep(std::time::Duration::from_secs_f64(length_ms / 1000.0));
+        }
+    }
+
     pub fn install_apps(&self, apps: Vec<App>) {
         self.state().device.apps = apps;
     }
