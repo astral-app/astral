@@ -13,7 +13,7 @@ use crate::hunt::{press, restart};
 use crate::input::Input;
 use crate::journal::{Cause, Journal};
 use crate::routes::Touch;
-use crate::session::identified_by;
+use crate::session::{hearing, identified_by};
 use crate::simulator::Simulator;
 use crate::together::{general, link_in, message_like};
 
@@ -241,6 +241,14 @@ fn node_of(simulator: &mut Simulator, identifier: &str, after: usize) -> Option<
     })
 }
 
+fn field_of(simulator: &mut Simulator, identifier: &str, event: &str) -> Option<i32> {
+    let wanted = general(identifier);
+
+    hearing(&simulator.phone().tree()?, event, |own| {
+        general(own) == wanted
+    })
+}
+
 /// Does `deed`, or answers false when the phone does not show what it needs.
 pub(crate) fn act(simulator: &mut Simulator, deed: &Again) -> bool {
     match deed {
@@ -259,21 +267,21 @@ pub(crate) fn act(simulator: &mut Simulator, deed: &Again) -> bool {
         }
         Again::PressNamed { label, hold } => return press(simulator, label, 0, *hold),
         Again::Type { label, text } => {
-            let Some(node) = node_of(simulator, label, 0) else {
+            let Some(node) = field_of(simulator, label, "changeText") else {
                 return false;
             };
 
             simulator.type_into(node, text);
         }
         Again::Submit { label } => {
-            let Some(node) = node_of(simulator, label, 0) else {
+            let Some(node) = field_of(simulator, label, "changeText") else {
                 return false;
             };
 
             simulator.submit(node);
         }
         Again::Slide { identifier, value } => {
-            let Some(node) = node_of(simulator, identifier, 0) else {
+            let Some(node) = field_of(simulator, identifier, "change") else {
                 return false;
             };
 

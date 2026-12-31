@@ -459,9 +459,13 @@ fn in_screen_order<'a>(node: &'a Value, covered: bool, found: &mut Vec<OnScreen<
 }
 
 fn pressable(node: &Value) -> bool {
+    hears(node, PRESS)
+}
+
+fn hears(node: &Value, event: &str) -> bool {
     node["props"]["on"]
         .as_array()
-        .is_some_and(|events| events.iter().any(|event| event == PRESS))
+        .is_some_and(|events| events.iter().any(|heard| heard == event))
 }
 
 /// A row that its list reacts for: pressing it presses neither itself nor what follows it.
@@ -529,6 +533,26 @@ pub(crate) fn identified_by(
             .filter(|node| pressable(node))
             .nth(after - 1)?
     };
+
+    i32::try_from(chosen["id"].as_i64()?).ok()
+}
+
+/// The last element whose identifier `is_wanted`, or the first one from there on that hears `event`.
+pub(crate) fn hearing(tree: &Value, event: &str, is_wanted: impl Fn(&str) -> bool) -> Option<i32> {
+    let mut nodes = Vec::new();
+    in_screen_order(tree, false, &mut nodes);
+
+    let start = nodes.iter().rposition(|shown| {
+        !shown.hidden
+            && shown.node["props"][IDENTIFIER]
+                .as_str()
+                .is_some_and(&is_wanted)
+    })?;
+    let chosen = nodes[start..]
+        .iter()
+        .map(|shown| shown.node)
+        .find(|node| hears(node, event))
+        .unwrap_or(nodes[start].node);
 
     i32::try_from(chosen["id"].as_i64()?).ok()
 }

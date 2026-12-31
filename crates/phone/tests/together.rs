@@ -1,10 +1,12 @@
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_core::lua::host as lua_host;
 use astral_core::lua::host::activity;
 use astral_phone::together::{Added, Step, compare, general};
 use astral_phone::{Input, Setup, Simulator};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -12,6 +14,8 @@ const SOL: &str = "1300000000020000103";
 const TEXTS: &str = "studio.texts";
 const VOICE: &str = "astral.voice-message-tools";
 const MIXED_ROUNDS: usize = 10;
+const LED: &str = "ASTRAL_TOGETHER_LED";
+const FOLLOWED: &str = "ASTRAL_TOGETHER_FOLLOWED";
 
 const MANIFEST: &str = r#"schema = 1
 id = "studio.texts"
@@ -231,9 +235,78 @@ impl Side {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 struct Led {
     steps: Vec<Step>,
     added: Added,
+}
+
+/// What the other phone made of the steps it was led through.
+#[derive(Serialize, Deserialize)]
+struct Followed {
+    missing: Vec<String>,
+    leads: usize,
+    added: Added,
+}
+
+/// Leads a phone of the other kind through the steps. It has a process of its own, as one process runs only one Discord.
+fn followed(led: &[Led], plugin: &str) -> Vec<Followed> {
+    let name = format!("astral-together-{}", std::process::id());
+    let asked = std::env::temp_dir().join(format!("{name}-led.json"));
+    let answered = std::env::temp_dir().join(format!("{name}-followed.json"));
+    std::fs::write(&asked, json!([plugin, led]).to_string()).expect("the steps");
+    let output = Command::new(std::env::current_exe().expect("this test"))
+        .args([
+            "together::the_other_phone",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env(LED, &asked)
+        .env(FOLLOWED, &answered)
+        .output()
+        .expect("the other phone");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let answer = std::fs::read(&answered).expect("an answer");
+    let _ = std::fs::remove_file(asked);
+    let _ = std::fs::remove_file(answered);
+
+    serde_json::from_slice(&answer).expect("what the other phone did")
+}
+
+#[test]
+#[ignore = "the other tests start it as the second phone"]
+fn the_other_phone() {
+    let asked = std::fs::read(std::env::var(LED).expect("the steps")).expect("the steps");
+    let (plugin, led): (String, Vec<Led>) = serde_json::from_slice(&asked).expect("the steps");
+    let mut android = Side::start(true, &plugin);
+    let done: Vec<Followed> = led
+        .iter()
+        .map(|led| {
+            let missing = led
+                .steps
+                .iter()
+                .filter_map(|step| android.simulator.repeat(step, true).err())
+                .collect();
+            android.settle();
+
+            Followed {
+                missing,
+                leads: android.steps().len(),
+                added: android.simulator.added_by(&plugin),
+            }
+        })
+        .collect();
+
+    std::fs::write(
+        std::env::var(FOLLOWED).expect("a place for the answer"),
+        json!(done).to_string(),
+    )
+    .expect("the answer");
 }
 
 fn led(side: &mut Side, plugin: &str) -> Led {
@@ -281,31 +354,21 @@ fn an_addon_that_only_adds_words_stays_in_step_through_fifty_actions() {
     assert!(led.iter().all(|led| !led.steps.is_empty()));
     assert!(led.iter().all(|led| led.added.parts.len() > 1));
 
-    let mut android = Side::start(true, TEXTS);
-
-    for (number, led) in led.iter().enumerate() {
-        for step in &led.steps {
-            assert_eq!(android.simulator.repeat(step, true), Ok(()), "{step:?}");
-        }
-
-        android.settle();
+    for (number, (led, followed)) in led.iter().zip(followed(&led, TEXTS)).enumerate() {
+        assert_eq!(followed.missing, Vec::<String>::new(), "{:?}", led.steps);
+        assert_eq!(followed.leads, 0, "a phone that follows leads none");
         assert_eq!(
-            compare(&led.added, &android.simulator.added_by(TEXTS), true),
+            compare(&led.added, &followed.added, true),
             None,
             "after step {number}: {:?}",
             led.steps
         );
     }
-
-    assert!(
-        android.steps().is_empty(),
-        "a phone that follows leads none"
-    );
 }
 
 #[test]
 fn the_missing_speed_button_is_named_with_the_call_android_refused() {
-    let (shared, pressed) = {
+    let led = {
         let mut iphone = Side::start(false, VOICE);
         iphone.simulator.lead(true);
         iphone.person(&json!({ "kind": "share", "user": SOL, "part": "voice" }));
@@ -321,23 +384,19 @@ fn the_missing_speed_button_is_named_with_the_call_android_refused() {
         .to_owned();
         iphone.tap(&speed);
 
-        (shared, led(&mut iphone, VOICE))
+        [shared, led(&mut iphone, VOICE)]
     };
 
-    let mut android = Side::start(true, VOICE);
-
-    for step in &shared.steps {
-        assert_eq!(android.simulator.repeat(step, true), Ok(()));
-    }
-
-    android.settle();
-    let difference = compare(&shared.added, &android.simulator.added_by(VOICE), true)
-        .expect("only the iPhone has the button");
+    let followed = followed(&led, VOICE);
+    assert_eq!(followed[0].missing, Vec::<String>::new());
+    let difference =
+        compare(&led[0].added, &followed[0].added, true).expect("only the iPhone has the button");
     assert!(
         difference
             .left
+            .as_ref()
             .is_some_and(|part| part.label.starts_with("Playback speed")),
-        "the button comes first"
+        "{difference:?}"
     );
     let call = difference.call.expect("a call");
     assert_eq!(
@@ -345,11 +404,13 @@ fn the_missing_speed_button_is_named_with_the_call_android_refused() {
         ("set_audio_rate", "true", "false")
     );
 
-    let missing = android
-        .simulator
-        .repeat(&pressed.steps[0], true)
-        .expect_err("there is no such button");
-    assert!(missing.contains("Playback speed"), "{missing}");
+    let missing = &followed[1].missing;
+    assert!(
+        missing
+            .first()
+            .is_some_and(|missing| missing.contains("Playback speed")),
+        "{missing:?}"
+    );
 }
 
 #[test]
@@ -364,6 +425,10 @@ fn a_new_message_has_the_same_name_on_every_phone() {
     assert_eq!(
         general("channel:1580000000000001003"),
         "channel:1580000000000001003"
+    );
+    assert_eq!(
+        general("astral.tap.2:speed:"),
+        general("astral.tap.7:speed:")
     );
 }
 

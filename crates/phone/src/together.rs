@@ -9,11 +9,12 @@ use serde_json::{Value, json};
 use crate::bridge_log::LastAnswer;
 use crate::input::Input;
 use crate::routes::{self, Pressed, Touch};
-use crate::session::identified_by;
+use crate::session::{hearing, identified_by};
 use crate::silence::{Again, act};
-use crate::simulator::{Simulator, is_from_discord, label_of, locate, name_of};
+use crate::simulator::{Simulator, is_discords, label_of, locate, name_of};
 
 const FARTHEST: usize = 24;
+const ADDON_CONTROL: &str = "astral.tap.";
 const SNOWFLAKE_DIGITS: usize = 17;
 const MOMENT_SHIFT: u32 = 22;
 const MOST_SEQUENCE: u64 = 4096;
@@ -73,11 +74,19 @@ pub struct Difference {
 pub fn general(identifier: &str) -> String {
     identifier
         .split(':')
-        .map(|part| {
-            made_here(part).map_or_else(|| part.to_owned(), |sequence| format!("~{sequence}"))
+        .map(|part| match made_here(part) {
+            Some(sequence) => format!("~{sequence}"),
+            None if is_addon_control(part) => format!("{ADDON_CONTROL}~"),
+            None => part.to_owned(),
         })
         .collect::<Vec<_>>()
         .join(":")
+}
+
+/// An addon's buttons are numbered in the order it asked for them, which can differ between platforms.
+fn is_addon_control(part: &str) -> bool {
+    part.strip_prefix(ADDON_CONTROL)
+        .is_some_and(|number| number.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 fn made_here(part: &str) -> Option<u64> {
@@ -102,7 +111,7 @@ fn number(node: &Value) -> Option<i32> {
 pub(crate) fn link_in(simulator: &mut Simulator, identifier: &str, words: &str) -> Option<i32> {
     let tree = simulator.phone().tree()?;
     let wanted = general(identifier);
-    let around = identified_by(&tree, 0, |own| general(own) == wanted)?;
+    let around = hearing(&tree, "", |own| general(own) == wanted)?;
     let mut waiting = vec![locate(&tree, i64::from(around), &mut Vec::new())?];
 
     while let Some(node) = waiting.pop() {
@@ -157,7 +166,7 @@ fn holder(pressed: &Pressed<'_>) -> Option<String> {
 }
 
 fn press_on(tree: &Value, node: i32, hold: bool) -> Option<Step> {
-    let (label, holder) = with_pressed(tree, node, |pressed| (name_of(pressed), holder(pressed)))?;
+    let (label, holder) = with_pressed(tree, node, |pressed| (called(pressed), holder(pressed)))?;
     let place = holder.and_then(|identifier| {
         (0..=FARTHEST)
             .find(|after| {
@@ -179,6 +188,16 @@ fn press_on(tree: &Value, node: i32, hold: bool) -> Option<Step> {
     };
 
     Some(Step { deed, label })
+}
+
+/// What a person calls the control. An addon's button has an identifier of astral's, so its words are used.
+fn called(pressed: &Pressed<'_>) -> String {
+    let words = &pressed.node["props"]["accessibilityLabel"];
+
+    match words.as_str() {
+        Some(words) if routes::id_of(pressed.node).starts_with(ADDON_CONTROL) => words.to_owned(),
+        _ => name_of(pressed),
+    }
 }
 
 fn pressed_node(tree: &Value, nodes: &[i32], touch: Touch) -> Option<i32> {
@@ -362,7 +381,7 @@ impl Simulator {
             return Some(step.deed.clone());
         };
 
-        if *after == 0 {
+        if *after == 0 && !identifier.starts_with(ADDON_CONTROL) {
             return Some(step.deed.clone());
         }
 
@@ -370,7 +389,7 @@ impl Simulator {
 
         let is_there = |after: &usize| {
             identified_by(&tree, *after, |own| general(own) == *identifier)
-                .and_then(|node| with_pressed(&tree, node, name_of))
+                .and_then(|node| with_pressed(&tree, node, called))
                 .is_some_and(|name| is_alike(&name, &step.label))
         };
 
@@ -409,13 +428,26 @@ impl Together {
     }
 }
 
+fn is_drawn_by_discord(node: &Value) -> bool {
+    node["id"].as_i64().is_some_and(is_discords)
+}
+
 fn is_made_by(node: &Value, plugin: &str) -> bool {
-    !is_from_discord(node)
+    !is_drawn_by_discord(node)
         && number(node).is_some_and(|node| {
             provenance::claims_on(node)
                 .iter()
                 .any(|claim| claim.owner == plugin)
         })
+}
+
+fn holds_from(node: &Value, plugin: &str) -> bool {
+    children(node).any(|child| is_made_by(child, plugin) || holds_from(child, plugin))
+}
+
+/// Whether the node is a button of the plugin, which has no name of its owner but holds what the plugin drew.
+fn is_control_of(node: &Value, plugin: &str) -> bool {
+    routes::id_of(node).starts_with(ADDON_CONTROL) && holds_from(node, plugin)
 }
 
 fn is_reworded_by(node: &Value, plugin: &str) -> bool {
@@ -440,8 +472,8 @@ fn words(value: &Value) -> String {
 
 impl Added {
     fn collect(&mut self, node: &Value, anchor: &str, plugin: &str) {
-        let is_discords = is_from_discord(node);
         let identifier = routes::id_of(node);
+        let is_discords = is_drawn_by_discord(node);
 
         let anchor = if is_discords && !identifier.is_empty() {
             let name = general(identifier);
@@ -452,7 +484,10 @@ impl Added {
             anchor.to_owned()
         };
 
-        if is_made_by(node, plugin) || (is_discords && is_reworded_by(node, plugin)) {
+        if is_made_by(node, plugin)
+            || is_control_of(node, plugin)
+            || (is_discords && is_reworded_by(node, plugin))
+        {
             let [text, label] = SHOWN.map(|name| words(&node["props"][name]));
 
             let part = Part {

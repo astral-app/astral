@@ -2,6 +2,7 @@ use astral_core::app::{
     self,
     touch_area::{self, Area, Finger, Phase},
 };
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
