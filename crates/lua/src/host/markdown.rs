@@ -13,16 +13,20 @@ fn counted_from_one(span: Span) -> Span {
     }
 }
 
-pub fn markdown(lua: &mut Lua) -> Outcome {
-    let text = lua.check_text(1)?;
-
+/// The runs of a message's text as addons get them, counted from one.
+pub fn runs(text: &str) -> serde_json::Value {
     let runs: Vec<Span> = if text.len() > LONGEST_TEXT {
         Vec::new()
     } else {
-        spans(&text).into_iter().map(counted_from_one).collect()
+        spans(text).into_iter().map(counted_from_one).collect()
     };
 
-    lua.push_json(&json!(runs), 0);
+    json!(runs)
+}
+
+pub fn markdown(lua: &mut Lua) -> Outcome {
+    let text = lua.check_text(1)?;
+    lua.push_json(&runs(&text), 0);
 
     Ok(1)
 }
