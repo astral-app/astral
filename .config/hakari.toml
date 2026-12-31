@@ -26,6 +26,7 @@ workspace-members = [
 	"astral-launcher",
 	"astral-layout",
 	"astral-ios",
+	"astral-icon-recipe",
 	"astral-ipa-recipe",
 	"astral-lsp",
 	"astral-lua",

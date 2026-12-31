@@ -139,8 +139,15 @@ fn run_filter(nightly: bool, selected: Option<&str>) -> Vec<String> {
     }
 }
 
+/// A change can touch only crates without tests, such as the iOS tweak, or leave one part of a split run empty.
 fn run_options(arguments: &mut Vec<String>, selected: Option<&str>) {
-    arguments.extend(strings(&["--no-fail-fast", "--status-level", "slow"]));
+    arguments.extend(strings(&[
+        "--no-fail-fast",
+        "--no-tests",
+        "pass",
+        "--status-level",
+        "slow",
+    ]));
     arguments.extend(run_filter(
         std::env::var(EVERY_NIGHTLY_TEST).as_deref() == Ok("1"),
         selected,

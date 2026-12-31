@@ -10,7 +10,7 @@ use astral_core::wire::host_calls::{
 
 use astral_core::wire::identifiers::{astral_wire_identifier, astral_wire_note_identifiers};
 use astral_core::wire::image_rewrite::{astral_wire_set_image_rewriter, wire_rewrite_images};
-use astral_core::wire::images::{astral_wire_refresh_images, wire_track_images};
+use astral_core::wire::images::{astral_wire_refresh_images, set_own_colors, wire_track_images};
 use astral_core::wire::insert::profile_user_of;
 use astral_core::wire::out::{AstralWireBuffer, Out};
 use astral_core::wire::properties::current;
@@ -400,4 +400,80 @@ fn profile_requests_name_the_opened_user() {
         profile_user_of("GET", "/api/v9/users/42/profile/extra"),
         None
     );
+}
+
+const DISCORD_GREY: i64 = 0xff96_979e;
+
+fn tint_edit(node: i32, edit: impl FnOnce(&mut Out, u16)) -> Vec<u8> {
+    let mut out = Out::default();
+    out.update(node, 1);
+    edit(&mut out, current().tint);
+    bytes_of(out)
+}
+
+fn refreshed(generation: u32) -> Vec<u8> {
+    let mut buffer = AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+    assert!(unsafe { astral_wire_refresh_images(&mut buffer, generation) } >= 1);
+    take(&buffer)
+}
+
+fn rewritten(batch: &[u8]) -> Vec<u8> {
+    let mut buffer = AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+
+    if unsafe { astral_settings_rewrite(batch.as_ptr(), batch.len(), &mut buffer) } == 0 {
+        return batch.to_vec();
+    }
+
+    take(&buffer)
+}
+
+#[test]
+fn a_restyled_icon_loses_discords_colour_and_gets_it_back() {
+    let uri = current().uri;
+    let tint = current().tint;
+    let untinted = tint_edit(81, Out::prop_unset);
+    let grey = tint_edit(81, |out, tint| out.prop_long(tint, DISCORD_GREY));
+
+    let mut out = Out::batch();
+    out.create(81, b"image", 2);
+    out.prop_string(uri, b"res://ic_restyled");
+    out.prop_long(tint, DISCORD_GREY);
+    out.create(82, b"image", 2);
+    out.prop_string(uri, b"res://ic_plain");
+    out.prop_long(tint, DISCORD_GREY);
+    let batch = bytes_of(out);
+
+    assert!(!contains(&rewritten(&batch), &untinted));
+
+    set_own_colors(vec!["ic_restyled".to_owned()]);
+    let shown = rewritten(&batch);
+    assert!(contains(&shown, &untinted));
+    assert!(!contains(&shown, &tint_edit(82, Out::prop_unset)));
+    assert!(contains(&refreshed(4), &untinted));
+
+    let mut out = Out::batch();
+    out.update(81, 1);
+    out.prop_long(tint, DISCORD_GREY);
+    assert!(contains(&rewritten(&bytes_of(out)), &untinted));
+
+    let mut out = Out::batch();
+    out.update(81, 1);
+    out.prop_string(uri, b"res://ic_plain");
+    assert!(contains(&rewritten(&bytes_of(out)), &grey));
+
+    let mut out = Out::batch();
+    out.update(81, 1);
+    out.prop_string(uri, b"res://ic_restyled");
+    assert!(contains(&rewritten(&bytes_of(out)), &untinted));
+
+    set_own_colors(Vec::new());
+    let back = refreshed(0);
+    assert!(contains(&back, &grey));
+    assert!(!contains(&back, &untinted));
 }

@@ -1,8 +1,9 @@
-import type { CheckAnswer, CheckReply, CheckRequest } from './check-worker';
+import type { CheckAnswer, CheckReply, CheckRequest, IconFiles } from './check-worker';
 import type { Checked, KnownApi, Marks } from './checking';
 import { compiledEngine } from './compiled-engine';
 import type { PluginFiles } from '~/studio/workspace/plugin-files';
 import type { Found as FoundFunction } from './rust/function-finder-search.gen';
+import type { RestyleRequest } from './rust/studio-icon-recipe.gen';
 
 type Waiting = { resolve: (value: CheckAnswer) => void; reject: (error: Error) => void };
 
@@ -88,4 +89,13 @@ export function marksOf(text: string, files: PluginFiles): Promise<Marks> {
  */
 export function functionsFor(question: string): Promise<FoundFunction[]> {
 	return send({ kind: 'functions', question });
+}
+
+/**
+ * Redraws icons by a pack's recipe, away from the page.
+ * @param request The recipe and the icons.
+ * @returns The icons it changes. Icons in colour are left out.
+ */
+export function restyledIcons(request: RestyleRequest): Promise<IconFiles> {
+	return send({ kind: 'restyle', request });
 }
