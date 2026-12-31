@@ -59,11 +59,11 @@ pub use astral_devices::{
 };
 
 pub use astral_tools_build::{
-    adhoc_sign, android_stub, apk_patcher, apk_signing, apk_slim, apt_repo, apt_site, archives,
-    arsc, axml, axml_writer, bump, bundle_sign, catalog, checked_screens, compat, deb_reader,
-    deb_writer, dex, dex_code, dictionary, feed, files, flags, hex, ipa_archive, ipa_inject,
-    ipa_patches, ipa_recipe, ipa_recompress, ipa_slim, java_keystore, launcher_icons, macho,
-    macho_strip, phoenix, platform_folding, problems, readme, release, release_notes,
+    adhoc_sign, android_part, android_stub, apk_patcher, apk_signing, apk_slim, apt_repo, apt_site,
+    archives, arsc, axml, axml_writer, bump, bundle_sign, catalog, checked_screens, compat,
+    deb_reader, deb_writer, dex, dex_code, dictionary, feed, files, flags, hex, ipa_archive,
+    ipa_inject, ipa_patches, ipa_recipe, ipa_recompress, ipa_slim, java_keystore, launcher_icons,
+    macho, macho_strip, phoenix, platform_folding, problems, readme, release, release_notes,
     release_upload, repo, sbom, screen_ops, sdk_files, selector_strings, signing, sigstore_sign,
     third_party, version_bump, web_links, wire_probe, zip_align,
 };

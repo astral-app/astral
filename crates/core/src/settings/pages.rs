@@ -63,6 +63,7 @@ mod permissions;
 mod plugin_states;
 pub mod rebuild;
 pub mod repository_removal;
+pub mod self_update;
 mod setup_share;
 mod sideload;
 pub mod startup_timings;
@@ -901,7 +902,7 @@ impl layout::Source for PageSource {
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
-            update_track::SETTING => update_track::rows(),
+            update_track::SETTING => [update_track::rows(), self_update::rows()].concat(),
             DEV_BRIDGES_ROW => dev_bridge_rows(),
             _ => name
                 .strip_prefix(BUILT_IN_ROW)
@@ -3688,6 +3689,7 @@ fn catalog_refreshed(changed: &Changed) {
     }
 
     notice_astral_update();
+    self_update::run_by_itself();
     following::announce_releases(crate::support::bridge::epoch_ms() / 1000);
     changed();
 }
@@ -4559,6 +4561,10 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
                 update_track::toggle();
             }
 
+            return None;
+        }
+        "switch.self-update" => {
+            self_update::toggle();
             return None;
         }
         "switch.staff-devtools" => {

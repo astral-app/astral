@@ -381,7 +381,10 @@ fn answer(request: &Request) -> Reply {
         Request::StopRecording { request } => capture::stop_recording(request),
         Request::CancelCapture { request } => capture::cancel(request),
         Request::KeepAwake { on } => keep_awake(on),
-        Request::LinksOpenElsewhere => Reply::Flag(false),
+        Request::LinksOpenElsewhere
+        | Request::InstallPart { .. }
+        | Request::CanCloseUnnoticed
+        | Request::OnMeteredNetwork => Reply::Flag(false),
         Request::OpenLinkSettings => Reply::Unsupported,
         Request::SilentMode => Reply::Flag(silent_mode()),
         Request::DismissNotifications { dismissal } => dismiss_notifications(dismissal),
