@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.87.0"
 published = "0.87.0"
-sequence = 213
+sequence = 214
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -814,7 +814,7 @@ icon = "ReactionIcon"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 base = "plugins/astral.gif-provider-switcher/"
 added = 1795583376
-updated = 1798691324
+updated = 1798693347
 
 [[plugins.authors]]
 name = "adrian"
@@ -2078,7 +2078,7 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798691375
+updated = 1798693347
 
 [[plugins.authors]]
 name = "adrian"
@@ -2175,7 +2175,7 @@ icon = "PaintPaletteIcon"
 permissions = ["discord.guilds", "discord.members", "ui.patch"]
 base = "plugins/astral.irc-colors/"
 added = 1795547853
-updated = 1798691267
+updated = 1798693347
 
 [[plugins.authors]]
 name = "adrian"
@@ -2719,7 +2719,7 @@ icon = "StarIcon"
 permissions = ["discord.guilds", "ui.insert", "ui.navigate", "ui.patch", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 added = 1797784583
-updated = 1798691375
+updated = 1798693347
 
 [[plugins.authors]]
 name = "adrian"
@@ -2984,7 +2984,7 @@ permissions = [
 ]
 base = "plugins/astral.undo-send/"
 added = 1796568379
-updated = 1798691375
+updated = 1798693347
 
 [[plugins.authors]]
 name = "adrian"
@@ -3699,7 +3699,7 @@ permissions = [
 ]
 base = "plugins/astral.fake-nitro/"
 added = 1798589883
-updated = 1798691324
+updated = 1798693347
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3766,7 +3766,7 @@ permissions = [
 ]
 base = "plugins/astral.chatbox-avatar/"
 added = 1798623408
-updated = 1798691375
+updated = 1798693347
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
