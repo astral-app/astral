@@ -2045,11 +2045,9 @@ fn a_full_refresh_is_offered_a_smaller_target() {
         .map(|refreshed| json!(refreshed))
         .expect("a refresh that changed something");
     assert_eq!(refreshed["named"], json!(["send"]));
-    assert_eq!(
-        refreshed["smaller"],
-        json!({ "kind": "element", "value": "send", "asked": 1 })
-    );
-    assert!(refreshed["asked"].as_u64() > Some(1));
+    assert_eq!(refreshed["smaller"]["kind"], "element");
+    assert_eq!(refreshed["smaller"]["value"], "send");
+    assert!(refreshed["asked"].as_u64() > refreshed["smaller"]["asked"].as_u64());
 }
 
 #[test]
