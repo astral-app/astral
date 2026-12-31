@@ -10,7 +10,6 @@ apps/crash-intake
 apps/ios
 apps/service
 apps/vscode
-supply-chain
 AGENTS.md
 README.md
 SECURITY.md
