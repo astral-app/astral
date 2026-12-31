@@ -651,8 +651,8 @@ permissions = [
 [[plugins]]
 id = "astral.preview-message"
 name = "Preview Message"
-version = "0.0.17"
-min_api_version = "0.30.0"
+version = "0.0.18"
+min_api_version = "0.38.0"
 description = "Preview a message before sending it."
 icon = "ChatDotsIcon"
 permissions = [
@@ -1648,8 +1648,8 @@ permissions = [
 [[plugins]]
 id = "astral.live-markdown"
 name = "Live Markdown"
-version = "0.0.6"
-min_api_version = "0.1.0"
+version = "0.0.7"
+min_api_version = "0.38.0"
 description = "Shows markdown as you type it in the message box: bold, italics, underline, strikethrough, code, spoilers, headings, quotes and custom emoji."
 icon = "TextIcon"
 permissions = ["discord.guilds", "ui.composer"]
