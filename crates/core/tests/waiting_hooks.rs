@@ -6,7 +6,9 @@ use astral_core::lua::host::http::{self, HttpRequest};
 use astral_core::lua::host::{self as lua_host};
 use serde_json::{Value, json};
 
-use super::support::{self, developer_settings, eval, on, recorded, recorder, start_host, stop_host, write};
+use super::support::{
+    self, developer_settings, eval, on, recorded, recorder, start_host, stop_host, write,
+};
 
 const PLUGIN: &str = "astral.waiting";
 const POLL: Duration = Duration::from_millis(10);
@@ -92,6 +94,7 @@ fn request(path: &str, body: &str) -> (Option<i64>, String) {
         body: body.as_bytes().to_vec(),
         ..HttpRequest::default()
     };
+
     let response = http::intercept_request(&mut request).response;
 
     (
@@ -151,6 +154,7 @@ fn a_message_waits_for_what_its_hook_returns() {
 #[test]
 fn a_preview_never_waits() {
     let _turn = start("waiting-preview", false);
+
     let preview = |text: &str| {
         eval(
             PLUGIN,

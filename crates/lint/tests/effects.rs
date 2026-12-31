@@ -132,11 +132,13 @@ local fn press()
 	other.run()
 end
 ";
+
     let modules = |name: &str| {
         (name == "lib.hosts").then(|| {
             "local M = {}\nfn M.upload(url)\n\treturn astral.net.request({ url = url }, fn() end)\nend\nreturn M\n".to_owned()
         })
     };
+
     let offset = source.find("press").expect("press");
     let found = reach_at(source, offset, &modules).expect("a function");
 

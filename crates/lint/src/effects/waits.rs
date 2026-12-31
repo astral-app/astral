@@ -6,6 +6,7 @@ use crate::analysis::Span;
 
 const WAITS: [&str; 3] = ["astral.await", "astral.sleep", "astral.task.yield"];
 const STARTS_TASKS: [&str; 2] = ["astral.async", "astral.task.scope"];
+
 const HOLDING_HOOKS: [(&str, &[&str]); 2] = [
     ("astral.net.intercept", &["request", "expired"]),
     ("astral.messages.hook", &["send"]),

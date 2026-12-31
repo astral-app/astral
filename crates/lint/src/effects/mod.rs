@@ -124,6 +124,7 @@ impl Program {
             facts: HashMap::new(),
             memory: RefCell::default(),
         };
+
         let mut next = 0;
 
         while next < program.units.len() {
@@ -480,6 +481,7 @@ impl Program {
                     let Target::Api(registrar) = target else {
                         continue;
                     };
+
                     let given = DRAWS
                         .iter()
                         .find(|(known, _)| *known == registrar)

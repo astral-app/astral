@@ -173,10 +173,12 @@ fn end_hold(exchange: u64, ending: HoldState) -> bool {
         .state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+
     *state = HoldState {
         done: true,
         ..ending
     };
+
     hold.ready.notify_all();
 
     true
