@@ -277,7 +277,17 @@ pub fn lock() -> Held {
     Held
 }
 
-const LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_millis(4);
+static LOCK_PATIENCE_MS: AtomicU64 = AtomicU64::new(4);
+
+fn lock_patience() -> std::time::Duration {
+    std::time::Duration::from_millis(LOCK_PATIENCE_MS.load(Ordering::Relaxed))
+}
+
+/// Has draw hooks wait for a busy addon instead of drawing without it, so that a test or a simulated phone draws the same
+/// on a slow computer.
+pub fn always_wait_for_addons() {
+    LOCK_PATIENCE_MS.store(60_000, Ordering::Relaxed);
+}
 
 fn lock_within(patience: std::time::Duration) -> Option<LuaGuard> {
     if let Some(guard) = LOCK.try_lock() {
@@ -323,7 +333,7 @@ pub fn try_lock() -> Option<Held> {
             return None;
         }
 
-        let guard = lock_within(DRAW_PATIENCE.get().unwrap_or(LOCK_PATIENCE))?;
+        let guard = lock_within(DRAW_PATIENCE.get().unwrap_or_else(lock_patience))?;
         keep(guard);
         HOLD.set(Some(Hold::now()));
         HOST_MARKS.set(Some(marks::Scope::with(marks::current())));
@@ -1507,7 +1517,7 @@ pub fn while_drawing<T>(work: impl FnOnce() -> T) -> T {
         patience,
     };
 
-    DRAW_PATIENCE.set(patience.or(Some(LOCK_PATIENCE)));
+    DRAW_PATIENCE.set(patience.or_else(|| Some(lock_patience())));
     work()
 }
 
