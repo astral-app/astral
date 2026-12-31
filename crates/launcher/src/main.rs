@@ -1,8 +1,8 @@
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
-use astral_launcher::{DIGEST, NOTE, built_tool, digest, only_swaps};
+use astral_launcher::{DIGEST, NOTE, built_tool, digest, only_swaps, repository};
 
 fn note() -> Option<PathBuf> {
     Some(
@@ -12,10 +12,20 @@ fn note() -> Option<PathBuf> {
     )
 }
 
+/// The inner cargo must see what the first one saw: another environment, or one without the build cache, compiles everything again.
+fn set_by_the_outer_cargo(name: &str) -> bool {
+    name == "CARGO"
+        || ["CARGO_BIN_", "CARGO_MANIFEST_", "CARGO_PKG_", "MBX_CARGO_SHIM_"]
+            .iter()
+            .any(|start| name.starts_with(start))
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let sources = digest(&root).ok().zip(note());
+    let sources = std::env::current_dir()
+        .ok()
+        .and_then(|directory| digest(repository(&directory)?).ok())
+        .zip(note());
 
     if only_swaps(&arguments)
         && let Some((digest, note)) = &sources
@@ -25,8 +35,14 @@ fn main() -> ExitCode {
         eprintln!("{}: {error}; building it again", tool.display());
     }
 
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = Command::new(cargo);
+    let mut command = Command::new("cargo");
+
+    for (name, _) in std::env::vars_os() {
+        if set_by_the_outer_cargo(&name.to_string_lossy()) {
+            command.env_remove(name);
+        }
+    }
+
     command
         .args(["run", "--quiet", "-p", "astral-tools", "--"])
         .args(&arguments);

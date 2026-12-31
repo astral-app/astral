@@ -5,6 +5,7 @@ use std::time::UNIX_EPOCH;
 
 /// Names the file in which the astral tool notes what it was built from.
 pub const NOTE: &str = "ASTRAL_BUILD_NOTE";
+
 /// The digest of the sources the tool was just built from.
 pub const DIGEST: &str = "ASTRAL_BUILD_DIGEST";
 
@@ -40,6 +41,12 @@ fn hash_path(path: &Path, hasher: &mut DefaultHasher) -> io::Result<()> {
     entries
         .iter()
         .try_for_each(|entry| hash_path(entry, hasher))
+}
+
+pub fn repository(directory: &Path) -> Option<&Path> {
+    directory
+        .ancestors()
+        .find(|folder| folder.join("crates/launcher/Cargo.toml").is_file())
 }
 
 /// The digest of everything `swap` itself is made of. It leaves out astral's other crates: the phone's library is compiled from them afresh.
