@@ -3,7 +3,16 @@ import { join } from 'node:path';
 
 export const DEVICE_COMMANDS = new Set(['push', 'save', 'eval', 'errors']);
 
-const REPOSITORY_RUNNER = ['cargo', 'run', '-q', '-p', 'astral-tools', '--bin', 'astral-dev', '--'];
+const REPOSITORY_RUNNER = [
+	'whizzler',
+	'run',
+	'-q',
+	'-p',
+	'astral-tools',
+	'--bin',
+	'astral-dev',
+	'--',
+];
 
 /**
  * Whether a folder is a checkout of the astral repository.
@@ -18,7 +27,7 @@ export function insideAstralRepository(root: string): boolean {
 }
 
 /**
- * The command that runs `astral-dev`: the configured one, the repository's cargo runner, or the installed binary.
+ * The command that runs `astral-dev`: the configured one, the repository's Whizzler runner, or the installed binary.
  * @param configured The `astral.cli` setting.
  * @param root The workspace folder, if any.
  * @returns The program and its leading arguments.

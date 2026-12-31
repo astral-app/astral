@@ -1,6 +1,7 @@
 mod api;
 mod read;
 mod resolve;
+mod waits;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -9,6 +10,7 @@ use api::DRAWS;
 pub use api::{MESSAGE_TEXT, NETWORK, REDRAW, SENDING, STORAGE};
 use read::{Call, Given, Unit, read};
 use resolve::Memory;
+pub use waits::waiting_hooks;
 
 const MOST_ROUNDS: usize = 12;
 const MOST_MODULES: usize = 200;
@@ -122,6 +124,7 @@ impl Program {
             facts: HashMap::new(),
             memory: RefCell::default(),
         };
+
         let mut next = 0;
 
         while next < program.units.len() {
@@ -478,6 +481,7 @@ impl Program {
                     let Target::Api(registrar) = target else {
                         continue;
                     };
+
                     let given = DRAWS
                         .iter()
                         .find(|(known, _)| *known == registrar)

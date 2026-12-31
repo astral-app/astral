@@ -50,12 +50,17 @@ jobs:
           echo "old=$old" >> "$GITHUB_OUTPUT"
           echo "new=$new" >> "$GITHUB_OUTPUT"
 
+      - name: Build Whizzler for the new nightly
+        if: steps.bump.outputs.old != steps.bump.outputs.new
+        continue-on-error: true
+        uses: ./.github/actions/whizzler
+
       - name: Check every crate on the new nightly
         id: check
         if: steps.bump.outputs.old != steps.bump.outputs.new
         run: |
           set +e
-          cargo check --workspace --all-targets --quiet 2>&1 | tail -40 > check.log
+          whizzler check --workspace --all-targets --quiet 2>&1 | tail -40 > check.log
           echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
 
       - name: Open or update the pull request
@@ -77,12 +82,12 @@ jobs:
           git cherry-pick "$update"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:$BRANCH"
           {
-            echo "Moves every pin from \`$OLD\` to \`$NEW\`, the newest nightly with every component and target in \`rust-toolchain.toml\`."
+            echo "Moves every pin from \`$OLD\` to \`$NEW\`, the newest nightly Whizzler supports with every component and target in \`rust-toolchain.toml\`."
             echo
             if [ "$CHECK" = "0" ]; then
-              echo "\`cargo check --workspace --all-targets\` passed on the new nightly."
+              echo "\`whizzler check --workspace --all-targets\` passed on the new nightly."
             else
-              echo "\`cargo check --workspace --all-targets\` failed on the new nightly:"
+              echo "\`whizzler check --workspace --all-targets\` failed on the new nightly:"
               echo
               echo '```'
               cat check.log

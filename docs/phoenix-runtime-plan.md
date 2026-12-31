@@ -22,7 +22,7 @@ The debug card adds a "Discord on React Native" marker. Tests: `crates/core/test
 
 ## 50: `WasmRuntime.Bridge` as a JNI seam
 
-On Android, Phoenix's guest talks to the host through `GuestHost.applyOps([B, int)` for view operations and a handful of host calls. astral already hooks `applyOps` (`apps/android/native/src/phoenix/guest_host.rs`) and the guest creators on `WasmRuntime` (`launch/startup.rs`). `cargo astral compat` checks that both signatures still exist.
+On Android, Phoenix's guest talks to the host through `GuestHost.applyOps([B, int)` for view operations and a handful of host calls. astral already hooks `applyOps` (`apps/android/native/src/phoenix/guest_host.rs`) and the guest creators on `WasmRuntime` (`launch/startup.rs`). `whizzler astral compat` checks that both signatures still exist.
 
 The seam this item proposes is one Rust entry point that both platforms feed the same bytes through, so the rewrite path stays shared:
 
@@ -38,9 +38,18 @@ Steps 1 and 2 were already in place: `hook_host_calls` hooks the single `GuestHo
 
 What would reopen it:
 
-- a Discord release that ships `.wasm` guests, for example for over-the-air updates. `cargo astral compat` already searches the IPA and APKs for a `\0asm` module, so the scan would show it first;
+- a Discord release that ships `.wasm` guests, for example for over-the-air updates. `whizzler astral compat` already searches the IPA and APKs for a `\0asm` module, so the scan would show it first;
 - if that happens, the studio loads the module from the person's own install and never from astral's servers, and feeds it the same host calls as item 50's seam.
 
 ## Order
 
 51 is done. 50 comes next, behind a measurement. 40 waits for the compat scan to find a wasm guest.
+
+## Requests at the bridge
+
+Every signed-in request, its reply and every gateway message should pass Phoenix's own message bridge (`Networking.request` with `@http`, `WebSocket.*` with `@ws`), so one hook there could replace the hooks in OkHttp, Cronet and the WebSocket classes. Nothing is replaced yet. First the two have to be compared on a phone with Developer mode on:
+
+1. `astral dev network compare on` starts the comparison and `astral dev network compare off` ends it. It is off otherwise, changes nothing about any request and survives a relaunch, so it also covers a launch.
+2. After a launch and an hour of use, `astral dev network compare report` lists what only one side saw, by endpoint. Ids, tokens, names, headers and contents are never kept. Under `shapes` it shows which fields `@http` and `@ws` carry, which the replacement has to read.
+
+Requests that astral blocks or answers itself, its own signed-in requests, telemetry through Cronet, embedded web pages and image loads are expected on one side only. The old hooks can go when nothing else is.

@@ -50,6 +50,11 @@ pub enum Request<'a> {
     },
     LinksOpenElsewhere,
     OpenLinkSettings,
+    InstallPart {
+        path: &'a str,
+    },
+    CanCloseUnnoticed,
+    OnMeteredNetwork,
     Notify {
         delay_ms: i64,
         notice: &'a Notice,

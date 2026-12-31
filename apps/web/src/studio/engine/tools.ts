@@ -374,7 +374,7 @@ export function neededApi(source: string): string {
 }
 
 /**
- * The CLI's manifest rules (`cargo astral lint`) applied to a manifest in the studio.
+ * The CLI's manifest rules (`whizzler astral lint`) applied to a manifest in the studio.
  * @param kind The addon kind: plugin, theme or a pack.
  * @param folder The folder it is published in.
  * @param text The manifest's TOML.

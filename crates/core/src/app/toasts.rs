@@ -395,11 +395,16 @@ fn schedule_close(toast: u64, generation: u64, spec: &Value) {
         return;
     }
 
-    let duration = spec["duration"]
-        .as_f64()
-        .map_or_else(toast_style::duration, |milliseconds| {
-            milliseconds.max(0.0) as u64
-        });
+    let duration = spec["duration"].as_f64().map_or_else(
+        || {
+            toast_style::duration_for(&format!(
+                "{} {}",
+                field(spec, "title"),
+                field(spec, "content")
+            ))
+        },
+        |milliseconds| milliseconds.max(0.0) as u64,
+    );
 
     if duration == 0 {
         return;

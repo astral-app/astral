@@ -16,10 +16,10 @@ use crate::{host::content, host::intents, host::scheduled_notifications, runtime
 
 const CHANNEL: &str = "astral";
 const IMPORTANCE_DEFAULT: i32 = 3;
-const FLAG_MUTABLE: i32 = 0x0200_0000;
+pub(super) const FLAG_MUTABLE: i32 = 0x0200_0000;
 pub(super) const FLAG_IMMUTABLE: i32 = 0x0400_0000;
 pub(super) const FLAG_UPDATE_CURRENT: i32 = 0x0800_0000;
-const RECEIVER_NOT_EXPORTED: i32 = 4;
+pub(super) const RECEIVER_NOT_EXPORTED: i32 = 4;
 const REPLY_ACTION: &str = "app.astral.android.NOTIFICATION_REPLY";
 const REPLY_TEXT: &str = "astral_reply_text";
 const EXTRA_ID: &str = "astral_notification";

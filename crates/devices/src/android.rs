@@ -5,6 +5,8 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::adb;
+use astral_tools_build::android_part::{Foundation, Part};
+use astral_tools_build::apk_patcher::Placement;
 use astral_tools_build::files;
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo::{self, strings};
@@ -23,7 +25,7 @@ const ABIS: [(&str, &str); 2] = [
 ];
 
 const USAGE: &str = "usage: astral android <command>
-  build [--abi <abi>] [--native <directory>] [--output <directory>] [--slim] [<Discord APK>...]
+  build [--abi <abi>] [--native <directory>] [--output <directory>] [--slim] [--separate-part] [<Discord APK>...]
   deploy --device <adb serial> --mode <module|sideload> <APK>...
   download [--channel alpha|pinned] [--output <directory>]
   pin <android-compat.toml>
@@ -151,21 +153,11 @@ pub fn build_natives(
         repo::add_rustflags(&mut environment, panic);
     }
 
-    let triples: Vec<&str> = targets.iter().map(|(_, triple)| *triple).collect();
-
-    if let Some(tpde) = repo::tpde_flags(profile, &triples, repo::tpde_plugin().as_deref()) {
-        repo::add_rustflags(&mut environment, tpde);
-    }
-
-    if let Some(triple) = triples.first().filter(|_| repo::auditable()) {
+    if let Some((_, triple)) = targets.first().filter(|_| repo::auditable()) {
         environment.push(sbom::embedded(PACKAGE, triple)?);
     }
 
-    let borrowed: Vec<(&str, &str)> = environment
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
-        .collect();
-    repo::run_with_env(&repo::path(&[]), &borrowed, "cargo", &arguments)?;
+    repo::build_phone_library(profile, &environment, &arguments)?;
     targets
         .iter()
         .map(|(abi, triple)| {
@@ -269,6 +261,7 @@ fn build(arguments: &[String]) -> Result<(), String> {
         .string("native", "")
         .string("output", &default)
         .boolean("slim")
+        .boolean("separate-part")
         .parse(arguments)?;
     let inputs = apk_inputs(&flags.rest)?;
     let slim = flags.flag("slim");
@@ -283,7 +276,16 @@ fn build(arguments: &[String]) -> Result<(), String> {
     }
 
     let loader = sideload_loader(&natives, &output)?;
+
+    let placement = if flags.flag("separate-part") {
+        Placement::SeparatePart
+    } else {
+        Placement::InsideDiscord
+    };
+
     let mut opened = false;
+    let mut foundation = Foundation::default();
+    let mut version_code = None;
 
     for input in &inputs {
         let name = input
@@ -295,12 +297,18 @@ fn build(arguments: &[String]) -> Result<(), String> {
         files::copy(input, &target)?;
 
         if !is_config_split(&name) {
-            astral_tools_build::apk_patcher::embed_loader(&target, &loader)?;
+            astral_tools_build::apk_patcher::embed_loader(&target, &loader, placement)?;
             add_launcher_icons(&target)?;
-            open_addon_pages(&target)?;
+            version_code = discord_version_code(&target)?;
         }
 
         opened |= open_phoenix_access(&target)?;
+        foundation.add(&name, &target)?;
+
+        if !is_config_split(&name) {
+            open_addon_pages(&target)?;
+        }
+
         register_link_scheme(&target)?;
 
         if slim {
@@ -318,11 +326,26 @@ fn build(arguments: &[String]) -> Result<(), String> {
 
     let _ = std::fs::remove_dir_all(output.join("sideload-resources"));
 
+    if placement == Placement::SeparatePart {
+        Part {
+            version: repo::read(&repo::path(&["version.txt"]))?.trim(),
+            discord_version_code: version_code.ok_or("Discord's main APK is missing")?,
+            foundation: &foundation.identifier(),
+        }
+        .write(&loader, &output.join("sideload"), &output)?;
+    }
+
     if !opened {
         return Err("no split carried the Phoenix host; the access gate was not opened".into());
     }
 
     Ok(())
+}
+
+fn discord_version_code(apk: &Path) -> Result<Option<u32>, String> {
+    let manifest = astral_tools_build::ipa_archive::Ipa::open(apk)?.read(MANIFEST)?;
+
+    astral_tools_build::axml::integer_attribute(&manifest, "manifest", "versionCode")
 }
 
 fn sideload_loader(
