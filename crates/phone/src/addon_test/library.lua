@@ -164,6 +164,16 @@ function phone.gateway(kind, data)
 	bench.tick()
 end
 
+function phone.web(url, answer)
+	bench.web(url, answer or {})
+	bench.tick()
+end
+
+function phone.restart(start)
+	bench.restart(start)
+	phone.settle()
+end
+
 function phone.set(key, value)
 	bench.set(key, value)
 	bench.tick()

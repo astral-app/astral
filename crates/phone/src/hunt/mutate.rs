@@ -1,9 +1,12 @@
 use astral_core::lua::branches::{BranchKind, Operand};
+use astral_core::lua::missing_fields::step;
 use astral_world::Dice;
 use serde_json::{Value, json};
 
+use super::answers::without_fields;
 use super::seeds::optional;
 use super::{Attempt, Deed, Setting};
+use crate::web::WebAnswer;
 
 const LONGEST_TEXT: usize = 4001;
 const SHORTEST_PART: usize = 3;
@@ -25,13 +28,13 @@ const NASTY: [&str; 10] = [
 
 const WAYS: usize = 8;
 const KEPT_SEEDS: u64 = 500;
+const STATUSES: core::ops::RangeInclusive<u16> = 100..=599;
 
 fn leaves(value: &Value, path: &str, found: &mut Vec<String>) {
     match value {
         Value::Object(fields) => {
             for (key, value) in fields {
-                let key = key.replace('~', "~0").replace('/', "~1");
-                leaves(value, &format!("{path}/{key}"), found);
+                leaves(value, &format!("{path}/{}", step(key)), found);
             }
         }
         Value::Array(items) => {
@@ -217,6 +220,11 @@ pub fn substitutions(
                         }
                     }
                 }
+                Deed::Answer(answer) => {
+                    for answer in answer_swaps(answer, from, to, kind) {
+                        with(Deed::Answer(answer));
+                    }
+                }
                 Deed::Shown { id, element } => {
                     for swapped in text_swaps(id, from, to, kind) {
                         with(Deed::Shown {
@@ -250,6 +258,44 @@ pub fn substitutions(
                 }
                 _ => {}
             }
+        }
+    }
+
+    found
+}
+
+/// The same answer with one side of a comparison replaced by the other, in its status or its body.
+fn answer_swaps(
+    answer: &WebAnswer,
+    from: &Operand,
+    to: &Operand,
+    kind: BranchKind,
+) -> Vec<WebAnswer> {
+    let statuses = swaps(&json!(answer.status), from, to, kind)
+        .into_iter()
+        .filter_map(|status| u16::try_from(status.as_u64()?).ok())
+        .filter(|status| STATUSES.contains(status))
+        .map(|status| WebAnswer {
+            status,
+            ..answer.clone()
+        });
+    let mut found: Vec<WebAnswer> = statuses.collect();
+    let mut paths = Vec::new();
+    leaves(&answer.body, "", &mut paths);
+
+    for path in paths {
+        let Some(leaf) = answer.body.pointer(&path) else {
+            continue;
+        };
+
+        for swapped in swaps(leaf, from, to, kind) {
+            let mut answer = answer.clone();
+
+            if let Some(leaf) = answer.body.pointer_mut(&path) {
+                *leaf = swapped;
+            }
+
+            found.push(answer);
         }
     }
 
@@ -350,11 +396,15 @@ pub fn mutated(dice: &mut Dice, material: &Material) -> Attempt {
                 }
             }
             6 if !deeds.is_empty() => reworded(dice, &mut deeds[at]),
-            _ => {
-                if let Some(Deed::Gateway { event }) = deeds.get_mut(at) {
-                    thinned(dice, event);
+            _ => match deeds.get_mut(at) {
+                Some(Deed::Gateway { event }) => thinned(dice, event),
+                Some(Deed::Answer(answer)) => {
+                    if let Some(fewer) = dice.pick(&without_fields(answer)) {
+                        deeds[at] = fewer.clone();
+                    }
                 }
-            }
+                _ => {}
+            },
         }
     }
 
@@ -396,6 +446,7 @@ pub fn simpler(deed: &Deed) -> Vec<Deed> {
                 Deed::Gateway { event }
             })
             .collect(),
+        Deed::Answer(answer) => without_fields(answer),
         _ => Vec::new(),
     }
 }
