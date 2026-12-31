@@ -360,6 +360,17 @@ fn install_ring_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
+fn note_build() {
+    if let (Ok(note), Ok(digest), Ok(tool)) = (
+        std::env::var(astral_launcher::NOTE),
+        std::env::var(astral_launcher::DIGEST),
+        std::env::current_exe(),
+    ) && let Err(error) = astral_launcher::write_note(note.as_ref(), &tool, &digest)
+    {
+        eprintln!("Failed to note what astral was built from in {note}: {error}");
+    }
+}
+
 fn main() -> ExitCode {
     install_ring_provider();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -371,6 +382,8 @@ fn main() -> ExitCode {
     let Some((_, _, run)) = COMMANDS.iter().find(|(command, _, _)| command == name) else {
         return usage();
     };
+
+    note_build();
 
     match run(&arguments[1..]) {
         Ok(()) => ExitCode::SUCCESS,
