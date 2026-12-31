@@ -16,6 +16,8 @@ use astral_tools_build::flags::environment;
 use astral_tools_build::repo;
 use astral_tools_build::signing;
 
+/// A busy computer answers late, and one without a simulated phone refuses at once.
+const SIMULATED_PATIENCE: Duration = Duration::from_secs(20);
 const PAIRING_CODE_LENGTH: usize = 8;
 const DEVICE_PORT: u16 = 9324;
 pub const STUDIO: &str = "studio";
@@ -243,7 +245,11 @@ impl Dev {
     }
 
     pub fn reachable(&self) -> bool {
-        crate::http::agent(Duration::from_secs(1))
+        self.answers_within(Duration::from_secs(1))
+    }
+
+    fn answers_within(&self, patience: Duration) -> bool {
+        crate::http::agent(patience)
             .get(&format!("{}/status", self.base))
             .call()
             .is_ok_and(|response| crate::http::status(&response) < 500)
@@ -265,7 +271,7 @@ impl Dev {
         let device = environment("DEVICE");
 
         if device == STUDIO {
-            return if self.reachable() {
+            return if self.answers_within(SIMULATED_PATIENCE) {
                 Ok(())
             } else {
                 Err("no simulated phone is running; start one with astral studio phone".into())
