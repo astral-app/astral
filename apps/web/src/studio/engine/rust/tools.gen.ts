@@ -29,6 +29,7 @@ import type * as Studio from './studio.gen';
 import type * as StudioAddonSigning from './studio-addon-signing.gen';
 import type * as StudioBridgeJobs from './studio-bridge-jobs.gen';
 import type * as StudioClip from './studio-clip.gen';
+import type * as StudioIconRecipe from './studio-icon-recipe.gen';
 import type * as StudioKeyboard from './studio-keyboard.gen';
 import type * as StudioPalette from './studio-palette.gen';
 import type * as StudioPhone from './studio-phone.gen';
@@ -63,6 +64,7 @@ export type Tools = {
 	sound_styles: { input: null; reply: Array<SoundsStyles.Style> };
 	sound_surprise: { input: number; reply: Sounds.Sound };
 	sound_wav: { input: Sounds.SoundRequest; reply: string };
+	icons_restyled: { input: StudioIconRecipe.RestyleRequest; reply: Record<string, string> };
 	handwriting_fonts: { input: HandwritingFont.FontRequest; reply: Array<HandwritingFont.DrawnFont> };
 	handwriting_read: { input: string; reply: HandwritingDrawing.Drawing | null };
 	indent_after: { input: string; reply: string };

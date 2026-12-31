@@ -43,9 +43,9 @@ export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; ha
 
 export type HarReply = JsonValue | { answers: number } | null;
 
-export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
+export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number; known?: Array<PhoneHunt.Attempt> } | { command: 'learned' } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
 
-export type HuntReply = Array<string> | PhoneHunt.Report | HuntedTest | null;
+export type HuntReply = Array<string> | PhoneHunt.Report | Array<PhoneHunt.Attempt> | HuntedTest | null;
 
 export type HuntedTest = { on_phone: boolean; text: string; missed: Array<string> };
 
