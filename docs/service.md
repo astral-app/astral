@@ -118,6 +118,12 @@ The pictures of emoji packs and bundles live in the R2 bucket `astral-addon-pict
 
 `PUT /v1/addon-pictures/<path>` stores one picture. The caller proves itself with GitHub's OIDC token for the audience `https://api.astral.llc`; only `catalog.yml`, `beta.yml` and `release.yml` on main are accepted. The header `x-sha256` names the picture's digest, which R2 checks.
 
+## Release recipes
+
+`GET /v1/recipes/<file>` answers with the signed recipe of a release, such as `astral-0.86.0.ipa-recipe`, or its signature (`.ipa-recipe.sig`). The website and `astral sideload inspect` compare a signed app with it. GitHub does not let web pages read release files, and a recipe stays here after its release is deleted. Any website may read them.
+
+`PUT /v1/recipes/<file>` stores one, with the same proof and `x-sha256` header as a pack picture. `astral store-recipes` sends them when a beta is published. They are kept in the bucket `astral-addon-pictures` under `recipes/`.
+
 ## Studio relay
 
 `POST /v1/studio/relay` sends an addon's request for the studio when the browser blocks it (CORS) or cannot send its headers. The caller must be signed in, and gets 120 requests a minute. The request's address, method and headers travel as URI-encoded JSON in `x-relay-request`, the body as it is; the answer's status, address and headers come back in `x-relay-answer`.

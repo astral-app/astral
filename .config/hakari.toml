@@ -22,6 +22,7 @@ workspace-members = [
 	"astral-hook",
 	"astral-layout",
 	"astral-ios",
+	"astral-ipa-recipe",
 	"astral-lsp",
 	"astral-lua",
 	"astral-markdown",

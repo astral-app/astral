@@ -29,6 +29,7 @@ pub mod plugin_traces;
 pub mod plugin_walk;
 pub mod pretend_discord;
 pub mod proto_fixture;
+pub mod release_recipes;
 pub mod render;
 pub mod side_by_side;
 pub mod site_wasm;

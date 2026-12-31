@@ -4,7 +4,19 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[package.metadata.repository]
+compiles = ["keys/plugin-signing.pub"]
+
 [dependencies]
+base64 = "0.23"
+
+[dependencies.astral-ipa-recipe]
+path = "../ipa-recipe"
+features = ["ruzstd"]
+
+[dependencies.ed25519-dalek]
+version = "3"
+default-features = false
 
 [dependencies.plist]
 version = "1"
