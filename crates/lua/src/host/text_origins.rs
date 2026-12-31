@@ -92,6 +92,7 @@ impl Labels<'_> {
                     kind: self.kind,
                     label: self.label,
                     field: Some(field).filter(|field| !field.is_empty()),
+                    happened: matches!(self.kind, EVENT | WEB | HANDED),
                     saved: self.saved,
                 },
             )

@@ -1,8 +1,7 @@
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use astral_core::lua::host;
-use astral_core::network::http;
+use astral_core::network::http_answer;
 use astral_phone::came_from::{Done, Question, Source, Trail};
 use astral_phone::{Setup, Simulator};
 use serde_json::{Value, json};
@@ -12,7 +11,23 @@ const NOW_MS: f64 = 1_790_000_000_000.0;
 const ADDRESS: &str = "https://api.example.com/people";
 const DRAW: &str = "local shown = nil\nlocal fn draw(text) shown = text astral.ui.refresh() end\nastral.ui.insert({ id = 'message.content:' }, fn() return shown and { type = 'text', text = shown } end)\n";
 
-static ASKED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+fn never_answers(options: &Value) -> Option<Value> {
+    while options["url"] == ADDRESS {
+        std::thread::park();
+    }
+
+    None
+}
+
+fn add_screen(simulator: &mut Simulator, name: &str) {
+    let path = format!(
+        "{}/../../apps/web/public/screens/{name}.bin",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    simulator
+        .add_screen(name, &std::fs::read(path).expect("a capture"))
+        .expect("a screen");
+}
 
 struct Probe {
     simulator: Simulator,
@@ -39,18 +54,14 @@ impl Probe {
         )
         .expect("a manifest");
         std::fs::write(folder.join("main.lua"), format!("{DRAW}{source}")).expect("a plugin");
-        http::set_host(http::Host {
-            start: |request, _, _| ASKED.lock().expect("requests").push(request),
-            cancel: |_| {},
-            finish: |_, _| None,
-            perform: |_| Value::Null,
-        });
         let setup: Setup = serde_json::from_value(json!({
             "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": NOW_MS, "scene": "lounge", "follow_text": true,
         }))
         .expect("a setup");
         let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
+        http_answer::stand_in_with(never_answers);
         simulator.keep_journal(true);
+        add_screen(&mut simulator, "flow");
         simulator.boot();
         let mut probe = Self {
             simulator,
@@ -65,7 +76,18 @@ impl Probe {
     fn settle(&mut self) {
         for _ in 0..6 {
             self.now_ms += 50.0;
-            self.simulator.tick(self.now_ms);
+            let tick = self.simulator.tick(self.now_ms);
+
+            for load in tick
+                .effects
+                .iter()
+                .filter(|effect| effect["kind"] == "load")
+            {
+                add_screen(
+                    &mut self.simulator,
+                    load["name"].as_str().expect("a capture's name"),
+                );
+            }
         }
     }
 
@@ -81,8 +103,13 @@ impl Probe {
     }
 
     fn answer(&mut self, body: &str) {
-        let request = ASKED.lock().expect("requests").pop().expect("a request");
-        http::completed(request, &json!({ "ok": true, "status": 200, "body": body }));
+        let request = host::eval(PLUGIN, "return astral.state.asked")
+            .parse()
+            .expect("a request");
+        host::complete_network_request(
+            request,
+            &json!({ "ok": true, "status": 200, "headers": {}, "body": body }),
+        );
         self.settle();
     }
 
@@ -90,7 +117,7 @@ impl Probe {
         fn find(node: &Value, word: &str) -> Option<(i64, String)> {
             let own = node["props"]["text"]
                 .as_str()
-                .filter(|text| text.contains(word))
+                .filter(|text| !text.is_empty() && text.contains(word))
                 .and_then(|text| Some((node["id"].as_i64()?, text.to_owned())));
 
             own.or_else(|| {
@@ -121,7 +148,7 @@ impl Probe {
             .expect("a trail")
     }
 
-    fn last_moment(&self) -> Option<u64> {
+    fn last_moment(&mut self) -> Option<u64> {
         self.simulator
             .journal()
             .moments()
@@ -267,7 +294,7 @@ fn planted_6_a_saved_text_rebuilt_letter_by_letter() {
     assert!(trail.links.len() < 6);
 }
 
-const ASK: &str = "astral.state.go = fn()\n\tastral.net.request({ url = 'https://api.example.com/people' }, fn(response)\n\t\t";
+const ASK: &str = "astral.state.go = fn()\n\tastral.state.asked = astral.net.request({ url = 'https://api.example.com/people' }, fn(response)\n\t\t";
 
 fn asking(work: &str) -> String {
     format!("{ASK}{work}\n\tend)\nend\n")
@@ -358,14 +385,9 @@ fn text_from_bytes_numbers_and_code_is_not_guessed() {
 #[test]
 fn text_no_addon_touched_is_discords() {
     let mut probe = Probe::start("discord", "");
-    let tree = probe
-        .simulator
-        .phone()
-        .tree()
-        .expect("a screen")
-        .to_string();
-    assert!(tree.contains("general"));
-    let trail = probe.follow("general");
+    let (_, text) = probe.shown("");
+    let word = text.split_whitespace().next().expect("a word").to_owned();
+    let trail = probe.follow(&word);
     assert_eq!(trail.source, Source::Discord);
     assert!(trail.links.is_empty());
 }

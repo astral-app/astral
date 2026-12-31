@@ -467,7 +467,7 @@ fn go_back(id: u32, word: Word) -> Trail {
                 trail.source = Source::Bytes;
                 break;
             }
-            Operation::Outside { kind, label } => {
+            Operation::Outside { kind, label, .. } => {
                 let place = outside(kind, label, &note);
 
                 let Some(saved) = holding(&note, &word, position) else {

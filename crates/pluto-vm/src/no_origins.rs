@@ -92,6 +92,7 @@ pub struct Arrival<'a> {
     pub kind: &'static str,
     pub label: &'a str,
     pub field: Option<&'a str>,
+    pub happened: bool,
     pub saved: Origin,
 }
 

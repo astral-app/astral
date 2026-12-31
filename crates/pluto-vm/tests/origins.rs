@@ -12,6 +12,7 @@ fn vm_with_content() -> Vm {
                 kind: "event",
                 label: "MESSAGE_CREATE",
                 field: Some(name),
+                happened: true,
                 saved: Origin::NONE,
             },
         );

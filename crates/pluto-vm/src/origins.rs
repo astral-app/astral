@@ -93,6 +93,8 @@ pub enum Operation {
     Outside {
         kind: &'static str,
         label: Rc<str>,
+        /// Whether it arrived when something happened, unlike text that is only read.
+        happened: bool,
     },
 }
 
@@ -120,6 +122,7 @@ impl Note {
         self.field.hash(&mut hasher);
         self.text.hash(&mut hasher);
         self.inputs.hash(&mut hasher);
+        self.moment.hash(&mut hasher);
 
         hasher.finish()
     }
@@ -449,12 +452,12 @@ fn write(
         let place = place_of(notes, running);
 
         Origin::numbered(notes.add(Note {
+            moment: happening(&operation),
             operation,
             place,
             field,
             text: Text::of(text),
             inputs,
-            moment: MOMENT.get(),
         }))
     })
 }
@@ -528,7 +531,7 @@ fn together(inputs: &[Input]) -> Origin {
                 field: None,
                 text: Text::of(&[]),
                 inputs: found.into(),
-                moment: MOMENT.get(),
+                moment: 0,
             }))
         }),
     }
@@ -633,8 +636,17 @@ pub struct Arrival<'a> {
     pub kind: &'static str,
     pub label: &'a str,
     pub field: Option<&'a str>,
+    /// Whether it arrives because something happens, unlike text that is only read.
+    pub happened: bool,
     /// What an addon had saved there itself.
     pub saved: Origin,
+}
+
+fn happening(operation: &Operation) -> u64 {
+    match operation {
+        Operation::Outside { happened: true, .. } => MOMENT.get(),
+        _ => 0,
+    }
 }
 
 /// A copy of `text` that remembers where it came from.
@@ -647,6 +659,7 @@ pub fn arrived(text: &Str, arrival: &Arrival) -> Str {
         Operation::Outside {
             kind: arrival.kind,
             label: arrival.label.into(),
+            happened: arrival.happened,
         },
         &running,
         text,

@@ -13,6 +13,7 @@ compiles = [
 ]
 
 [package.metadata.repository.tests]
+came_from = ["apps/web/public/screens"]
 dress = ["apps/web/public/screens"]
 hunt = ["apps/web/public/screens", "packages/addons/plugins"]
 judge = ["apps/web/public/screens/flow.bin"]
