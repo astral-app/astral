@@ -83,6 +83,7 @@ mod gate_locate;
 mod gateway_url;
 mod gateway_zstd;
 mod generated_images;
+mod kill_points;
 
 #[cfg(feature = "highlight")]
 mod highlight;

@@ -160,6 +160,10 @@ harness = false
 divan = "0.1"
 shuttle = "0.9"
 
+[dev-dependencies.astral-base]
+path = "../base"
+features = ["kill-points"]
+
 [dev-dependencies.astral-pluto]
 path = "../pluto"
 
