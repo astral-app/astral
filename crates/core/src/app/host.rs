@@ -405,7 +405,7 @@ pub fn toast(title: &str, content: &str) {
 }
 
 pub fn deliver(bytes: &[u8]) {
-    if bytes.is_empty() {
+    if bytes.is_empty() || crate::wire::properties::refused() {
         return;
     }
 

@@ -151,24 +151,31 @@ fn resolve_properties(names: &[String]) -> usize {
         .filter_map(|name| CString::new(name.as_str()).ok())
         .collect();
     let pointers: Vec<*const c_char> = owned.iter().map(|name| name.as_ptr()).collect();
-    let mut missing: *const c_char = core::ptr::null();
 
-    let resolved = unsafe {
-        crate::wire::properties::astral_wire_resolve_properties(
-            pointers.as_ptr(),
-            pointers.len(),
-            &raw mut missing,
-        )
+    let resolution = unsafe {
+        crate::wire::properties::astral_wire_resolve_properties(pointers.as_ptr(), pointers.len())
     };
 
-    if !missing.is_null() {
-        let name = unsafe { core::ffi::CStr::from_ptr(missing) }.to_string_lossy();
-        host::log(&format!(
-            "Phoenix has no property {name}; astral keeps its defaults"
-        ));
+    log_absent_properties(&resolution);
+
+    resolution.found
+}
+
+pub fn log_absent_properties(resolution: &crate::wire::properties::Resolution) {
+    if resolution.absent.is_empty() {
+        return;
     }
 
-    resolved
+    host::log(&format!(
+        "Phoenix has no property {}; astral leaves it out",
+        resolution.absent.join(", ")
+    ));
+
+    if let Some(name) = resolution.refusal() {
+        host::log(&format!(
+            "astral leaves Discord's screens alone, because it cannot work without the property {name}"
+        ));
+    }
 }
 
 static CATEGORY_STRINGS: std::sync::Mutex<Vec<CString>> = std::sync::Mutex::new(Vec::new());
@@ -719,6 +726,10 @@ pub fn mark_ready() {
 }
 
 pub fn rewrite(ops: &[u8]) -> Option<Vec<u8>> {
+    if crate::wire::properties::refused() {
+        return None;
+    }
+
     let _held = wire();
     let mut buffer = ffi::WireBuffer::new();
     let started = std::time::Instant::now();

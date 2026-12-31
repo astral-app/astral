@@ -1,4 +1,4 @@
-use core::ffi::{CStr, c_char, c_int, c_void};
+use core::ffi::{c_char, c_int, c_void};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -133,16 +133,15 @@ pub(super) fn resolve_properties(image: *const c_void) -> Option<String> {
         return Some("property-table-not-found".into());
     }
 
-    let mut missing: *const c_char = core::ptr::null();
-    unsafe { properties::astral_wire_resolve_properties(names.as_ptr(), count, &mut missing) };
+    let resolution = unsafe { properties::astral_wire_resolve_properties(names.as_ptr(), count) };
+    app::log_absent_properties(&resolution);
     let known: Vec<String> = properties::all_names()
         .into_iter()
         .map(Option::unwrap_or_default)
         .collect();
     guest_event::remember(&known);
 
-    if !missing.is_null() {
-        let name = unsafe { CStr::from_ptr(missing) }.to_string_lossy();
+    if let Some(name) = resolution.refusal() {
         return Some(format!("property-missing:{name}"));
     }
 
