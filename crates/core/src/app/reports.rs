@@ -209,6 +209,7 @@ pub fn report_environment() -> Value {
     let runtime = super::launch::runtime_mode();
     environment["engine"] = runtime["engine"].clone();
     environment["launch_client_kept"] = runtime["launchClientKept"].clone();
+    environment["screen_steps_off"] = runtime["screenStepsOff"].clone();
 
     environment
 }

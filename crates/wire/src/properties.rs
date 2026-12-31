@@ -1,5 +1,6 @@
 use core::ffi::{CStr, c_char};
 use core::ptr::{addr_of, addr_of_mut};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 include!(concat!(env!("OUT_DIR"), "/properties.rs"));
 
@@ -9,15 +10,67 @@ pub fn current() -> AstralWireProperties {
     unsafe { addr_of!(WIRE_PROPERTIES).read() }
 }
 
-fn replace(properties: AstralWireProperties) {
+/// The number of a property this Discord build doesn't have. No batch uses it, so nothing matches it, and
+/// `Out` leaves such properties out of what astral sends.
+pub const ABSENT: u16 = u16::MAX;
+
+/// Without these astral can neither find its places in Discord nor draw anything that works.
+const ESSENTIAL: [&str; 13] = [
+    "accessibilityId",
+    "background",
+    "color",
+    "direction",
+    "fontSize",
+    "height",
+    "on",
+    "padding",
+    "press",
+    "spans",
+    "text",
+    "uri",
+    "width",
+];
+
+static ANY_ABSENT: AtomicBool = AtomicBool::new(false);
+static REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// What a Discord build's own list of names gave.
+#[derive(Debug, Default)]
+pub struct Resolution {
+    pub found: usize,
+    pub absent: Vec<&'static str>,
+}
+
+impl Resolution {
+    /// The first absent property that astral can't work without.
+    pub fn refusal(&self) -> Option<&'static str> {
+        self.absent
+            .iter()
+            .copied()
+            .find(|name| ESSENTIAL.contains(name))
+    }
+}
+
+pub fn any_absent() -> bool {
+    ANY_ABSENT.load(Ordering::Relaxed)
+}
+
+/// Whether this Discord build lacks a property astral can't work without, so its screens stay as they are.
+pub fn refused() -> bool {
+    REFUSED.load(Ordering::Relaxed)
+}
+
+fn replace(properties: AstralWireProperties, resolution: &Resolution) {
     unsafe { addr_of_mut!(WIRE_PROPERTIES).write(properties) };
+    ANY_ABSENT.store(!resolution.absent.is_empty(), Ordering::Relaxed);
+    REFUSED.store(resolution.refusal().is_some(), Ordering::Relaxed);
     super::composer::set_event_kinds(properties.press, properties.change_text);
 }
 
 fn position(names: &[*const c_char], wanted: &str) -> Option<u16> {
     names
         .iter()
-        .take(usize::from(u16::MAX) + 1)
+        .take(usize::from(ABSENT))
         .position(|name| {
             !name.is_null() && unsafe { CStr::from_ptr(*name) }.to_bytes() == wanted.as_bytes()
         })
@@ -25,14 +78,13 @@ fn position(names: &[*const c_char], wanted: &str) -> Option<u16> {
 }
 
 pub fn astral_wire_reset_properties() {
-    replace(FALLBACK);
+    replace(FALLBACK, &Resolution::default());
 }
 
 pub unsafe fn astral_wire_resolve_properties(
     names: *const *const c_char,
     count: usize,
-    missing: *mut *const c_char,
-) -> usize {
+) -> Resolution {
     let names = if names.is_null() || count == 0 {
         &[][..]
     } else {
@@ -40,38 +92,22 @@ pub unsafe fn astral_wire_resolve_properties(
     };
 
     remember_all_names(names);
-    let mut resolved = FALLBACK;
-    let mut found = 0;
-    let mut first_missing: Option<&'static str> = None;
+    let mut properties = FALLBACK;
+    let mut resolution = Resolution::default();
 
     for (index, name) in NAMES.iter().enumerate() {
-        match position(names, name) {
-            Some(value) => {
-                resolved.set(index, value);
-                found += 1;
-            }
-            None => first_missing = first_missing.or(Some(name)),
+        let found = position(names, name);
+        properties.set(index, found.unwrap_or(ABSENT));
+
+        match found {
+            Some(_) => resolution.found += 1,
+            None => resolution.absent.push(name),
         }
     }
 
-    if missing.is_null() {
-        replace(resolved);
-        return found;
-    }
+    replace(properties, &resolution);
 
-    if let Some(name) = first_missing
-        && unsafe { (*missing).is_null() }
-    {
-        unsafe { *missing = missing_name(name) };
-    }
-
-    if unsafe { !(*missing).is_null() } {
-        return found;
-    }
-
-    replace(resolved);
-
-    found
+    resolution
 }
 
 static ALL_NAMES: std::sync::RwLock<Option<std::collections::HashMap<String, u16>>> =
@@ -103,7 +139,7 @@ fn remember_all_names(names: &[*const c_char]) {
     *known = Some(table);
 }
 
-pub fn resolve_names(names: &[Option<String>]) -> usize {
+pub fn resolve_names(names: &[Option<String>]) -> Resolution {
     let owned: Vec<Option<std::ffi::CString>> = names
         .iter()
         .map(|name| {
@@ -119,12 +155,14 @@ pub fn resolve_names(names: &[Option<String>]) -> usize {
         })
         .collect();
 
-    unsafe {
-        astral_wire_resolve_properties(pointers.as_ptr(), pointers.len(), core::ptr::null_mut())
-    }
+    unsafe { astral_wire_resolve_properties(pointers.as_ptr(), pointers.len()) }
 }
 
 pub fn name_of(id: u16) -> Option<&'static str> {
+    if id == ABSENT {
+        return None;
+    }
+
     let properties = current();
 
     NAMES
@@ -173,19 +211,4 @@ pub fn property_named(name: &str) -> Option<u16> {
         .as_ref()?
         .get(name)
         .copied()
-}
-
-fn missing_name(name: &'static str) -> *const c_char {
-    static NAMES_C: std::sync::OnceLock<Vec<std::ffi::CString>> = std::sync::OnceLock::new();
-    let names = NAMES_C.get_or_init(|| {
-        NAMES
-            .iter()
-            .map(|name| std::ffi::CString::new(*name).expect("property name"))
-            .collect()
-    });
-
-    NAMES
-        .iter()
-        .position(|candidate| *candidate == name)
-        .map_or(core::ptr::null(), |index| names[index].as_ptr())
 }

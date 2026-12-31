@@ -157,3 +157,47 @@ pub fn add_package(table: &[u8], name: &str, kinds: &[Kind]) -> Result<Vec<u8>, 
 
     Ok(grown)
 }
+
+pub fn texts(table: &[u8]) -> Result<Vec<String>, String> {
+    table
+        .get(TABLE_HEADER..)
+        .ok_or_else(|| "the resource table is cut off".to_owned())
+        .and_then(read_pool)
+        .map(|pool| pool.strings)
+}
+
+/// Gives the first text that `wanted` accepts new words, everywhere the table uses it.
+pub fn rewrite_text(
+    table: &[u8],
+    wanted: impl Fn(&str) -> bool,
+    rewritten: impl Fn(&str) -> Result<String, String>,
+) -> Result<Option<Vec<u8>>, String> {
+    if u16_at(table, 0)? != TABLE {
+        return Err("not a compiled resource table".into());
+    }
+
+    let pool_size = u32_at(table, TABLE_HEADER + 4)? as usize;
+    let pool = table
+        .get(TABLE_HEADER..TABLE_HEADER + pool_size)
+        .ok_or("the string pool runs past the resource table")?;
+    let texts = read_pool(pool)?.strings;
+
+    let Some(index) = texts.iter().position(|text| wanted(text)) else {
+        return Ok(None);
+    };
+
+    let mut pool = append_string(pool, &rewritten(&texts[index])?)?;
+    let offsets = usize::from(u16_at(&pool, 2)?);
+    let added = u32_at(&pool, offsets + texts.len() * 4)?;
+    put_u32(&mut pool, offsets + index * 4, added);
+    let flags = u32_at(&pool, 16)? & !SORTED_FLAG;
+    put_u32(&mut pool, 16, flags);
+
+    let mut changed = table[..TABLE_HEADER].to_vec();
+    changed.extend(pool);
+    changed.extend_from_slice(&table[TABLE_HEADER + pool_size..]);
+    let size = changed.len() as u32;
+    put_u32(&mut changed, 4, size);
+
+    Ok(Some(changed))
+}

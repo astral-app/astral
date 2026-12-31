@@ -596,7 +596,7 @@ fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), Strin
     groups::add_extension_manifest(&built, &source_entries, &REQUIRED_EXTENSIONS)
         .map_err(|error| format!("recording required app extensions failed: {error}"))?;
     let remap = groups::build_group_remap(&work.0)?;
-    groups::add_group_remap(&built, &remap)?;
+    groups::add_group_remap(&built, &remap, ipa_inject::sign_ad_hoc)?;
     groups::validate_ipa_group_wiring(&built)?;
     groups::validate_ipa_extensions(
         &source_entries,

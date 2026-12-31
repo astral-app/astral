@@ -1,3 +1,4 @@
+use crate::support::playing::{Sound, Stop};
 use crate::support::question::{DateQuestion, Question};
 use serde_json::{Value, json};
 
@@ -208,15 +209,19 @@ pub enum Call<'a> {
         group: &'a str,
         image: &'a str,
     },
-    StopAudio,
+    StopAudio {
+        stop: &'a Stop,
+    },
     PlaySound {
         path: &'a str,
         volume: f64,
+        sound: &'a Sound,
     },
     Speak {
         text: &'a str,
         language: &'a str,
         rate: f64,
+        sound: &'a Sound,
     },
     Screen,
     MeasureText {
@@ -471,7 +476,7 @@ impl Call<'_> {
             Self::VisionText { .. } => Method::VisionText,
             Self::Environment => Method::Environment,
             Self::Notify { .. } => Method::Notify,
-            Self::StopAudio => Method::StopAudio,
+            Self::StopAudio { .. } => Method::StopAudio,
             Self::PlaySound { .. } => Method::PlaySound,
             Self::Speak { .. } => Method::Speak,
             Self::Screen => Method::Screen,
@@ -567,7 +572,6 @@ impl Call<'_> {
                 level,
             } => json!([request, data, level]),
             Self::Environment
-            | Self::StopAudio
             | Self::Screen
             | Self::ReadClipboard
             | Self::RefreshDecorations
@@ -590,12 +594,18 @@ impl Call<'_> {
                 image,
             } => json!([identifier, title, body, delay, link, reply, group, image]),
             Self::DismissNotifications { prefix, id, group } => json!([prefix, id, group]),
-            Self::PlaySound { path, volume } => json!([path, volume]),
+            Self::StopAudio { stop } => json!([stop.owner, stop.id]),
+            Self::PlaySound {
+                path,
+                volume,
+                sound,
+            } => json!([path, volume, sound.owner, sound.id]),
             Self::Speak {
                 text,
                 language,
                 rate,
-            } => json!([text, language, rate]),
+                sound,
+            } => json!([text, language, rate, sound.owner, sound.id]),
             Self::MeasureText { text, size, weight } => json!([text, size, weight]),
             Self::Announce { text }
             | Self::WriteClipboard { text }

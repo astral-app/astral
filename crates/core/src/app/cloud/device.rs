@@ -266,12 +266,14 @@ pub fn name_own_theme(document: &mut Document, themes: &LocalThemes) {
     }
 }
 
-pub fn collect_storage(installs: &[Install]) -> LocalStores {
+/// Collects what plugins saved, except for those that keep it here and those in `held`.
+pub fn collect_storage(installs: &[Install], held: &[String]) -> LocalStores {
     let turned_off = super::storage_turned_off();
     let storage = crate::lua::host::api::storage();
     let stores = crate::lua::host::synced_storage()
         .into_iter()
         .filter(|plugin| !turned_off.contains(&plugin.identifier))
+        .filter(|plugin| !held.contains(&plugin.identifier))
         .filter(|plugin| {
             installs
                 .iter()

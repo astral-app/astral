@@ -6,6 +6,7 @@ pub mod compatible;
 pub mod crash_holds;
 pub mod css_color;
 pub mod css_theme;
+pub mod data_rollback;
 pub mod dictionary;
 pub mod install_counts;
 pub mod install_progress;

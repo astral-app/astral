@@ -1,11 +1,11 @@
 const MAGIC_64: u32 = 0xfeed_facf;
 const FAT_MAGIC: u32 = 0xcafe_babe;
 const CPU_ARM64: u32 = 0x0100_000c;
-const HEADER_64: usize = 32;
+pub const HEADER_64: usize = 32;
 const FAT_ENTRY: usize = 20;
 const CODE_SIGNATURE: u32 = 0x1d;
 const ENCRYPTION_INFO_64: u32 = 0x2c;
-const DYLIB_LOADS: [u32; 4] = [0xc, 0x8000_0018, 0x8000_001f, 0x8000_0023];
+pub const DYLIB_LOADS: [u32; 4] = [0xc, 0x8000_0018, 0x8000_001f, 0x8000_0023];
 const SUPER_BLOB: u32 = 0xfade_0cc0;
 const ENTITLEMENTS_SLOT: u32 = 5;
 const SIGNATURE_SLOT: u32 = 0x1_0000;
@@ -24,7 +24,7 @@ fn word(data: &[u8], offset: usize) -> Option<[u8; 4]> {
     data.get(offset..offset.checked_add(4)?)?.try_into().ok()
 }
 
-fn little(data: &[u8], offset: usize) -> Option<u32> {
+pub fn little(data: &[u8], offset: usize) -> Option<u32> {
     word(data, offset).map(u32::from_le_bytes)
 }
 
@@ -49,7 +49,7 @@ fn thin(data: &[u8]) -> Option<&[u8]> {
     })
 }
 
-fn library_name(load: &[u8]) -> Option<String> {
+pub fn library_name(load: &[u8]) -> Option<String> {
     let name = load.get(little(load, 8)? as usize..)?;
     let end = name.iter().position(|byte| *byte == 0)?;
 

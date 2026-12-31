@@ -1,15 +1,18 @@
 use astral_wire::abi::AstralPatchTarget;
 use astral_wire::capture::decode;
+
 use astral_wire::children::{
     discord_children, discord_parent, identified, node_record, wire_reset_child_lists,
 };
+
 use astral_wire::insert::{
     AstralInsertNode, INSERT_VIEW, astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
     resolved_from, wire_inserted_children,
 };
+
 use astral_wire::out::{AstralWireBuffer, Out};
 use astral_wire::properties::{current, resolve_names};
-use astral_wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
+use astral_wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free, bad_pieces};
 use astral_wire::tag::Op;
 use core::ffi::{CStr, c_int};
 use std::collections::BTreeSet;
@@ -96,6 +99,8 @@ fn replay(path: &PathBuf, mut check: impl FnMut(usize)) {
         show(batch);
         check(index);
     }
+
+    assert_eq!(bad_pieces(), 0);
 }
 
 fn rows_lead_to_their_name() {
@@ -245,6 +250,7 @@ fn asked() -> Vec<(i32, String)> {
 
 fn icons_in_name_row() -> Vec<i32> {
     let mut icons = [0; 4];
+
     let count =
         unsafe { wire_inserted_children(NAME_ROW, icons.as_mut_ptr(), 4, core::ptr::null_mut()) };
 

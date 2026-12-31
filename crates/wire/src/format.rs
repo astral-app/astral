@@ -70,29 +70,58 @@ fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
     true
 }
 
-/// Whether a batch can be read, without listing or remembering its operations.
-pub fn readable(bytes: &[u8]) -> bool {
-    let mut cursor = Cursor::new(bytes, 0);
-
-    if cursor.read8() != BATCH_VERSION {
-        return false;
-    }
-
+fn last_operation(cursor: &mut Cursor, mut note: impl FnMut(&Span)) -> Option<Option<u8>> {
     let mut count = 0;
 
     while !cursor.at_end() {
         if count == MAX_SPANS {
-            return false;
+            return None;
         }
 
         count += 1;
+        let mut span = Span::default();
+        let is_known = scan_span(cursor, &mut span);
 
-        if !scan_span(&mut cursor, &mut Span::default()) {
-            break;
+        if cursor.failed() {
+            return None;
         }
+
+        if !is_known {
+            return Some(Some(span.op));
+        }
+
+        note(&span);
     }
 
-    !cursor.failed()
+    Some(None)
+}
+
+/// The unknown operation from which on a batch can't be read, if there is one, or nothing for a broken batch.
+pub fn ending(bytes: &[u8]) -> Option<Option<u8>> {
+    let mut cursor = Cursor::new(bytes, 0);
+
+    if cursor.read8() != BATCH_VERSION {
+        return None;
+    }
+
+    last_operation(&mut cursor, |_| {})
+}
+
+/// Whether operations that belong after a batch are whole and all known.
+pub fn known_operations(operations: &[u8]) -> bool {
+    last_operation(&mut Cursor::new(operations, 0), |_| {}) == Some(None)
+}
+
+/// The nodes of the operations that can be read before the first bad one.
+pub fn known_until(operations: &[u8]) -> Vec<i32> {
+    let mut nodes = Vec::new();
+    last_operation(&mut Cursor::new(operations, 0), |span| {
+        if span.id != 0 {
+            nodes.push(span.id);
+        }
+    });
+
+    nodes
 }
 
 /// Lists the operations of a batch. From an operation this version doesn't know, the rest is one

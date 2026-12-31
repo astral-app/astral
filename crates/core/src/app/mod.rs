@@ -56,10 +56,12 @@ pub mod press_outcome;
 pub mod pressable;
 pub mod questions;
 pub mod recovery;
+pub mod removed_features;
 pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
 pub mod scheduled_notifications;
+pub mod screen_steps;
 pub mod session_environment;
 pub mod shares;
 pub mod shown_screen;
@@ -149,24 +151,31 @@ fn resolve_properties(names: &[String]) -> usize {
         .filter_map(|name| CString::new(name.as_str()).ok())
         .collect();
     let pointers: Vec<*const c_char> = owned.iter().map(|name| name.as_ptr()).collect();
-    let mut missing: *const c_char = core::ptr::null();
 
-    let resolved = unsafe {
-        crate::wire::properties::astral_wire_resolve_properties(
-            pointers.as_ptr(),
-            pointers.len(),
-            &raw mut missing,
-        )
+    let resolution = unsafe {
+        crate::wire::properties::astral_wire_resolve_properties(pointers.as_ptr(), pointers.len())
     };
 
-    if !missing.is_null() {
-        let name = unsafe { core::ffi::CStr::from_ptr(missing) }.to_string_lossy();
-        host::log(&format!(
-            "Phoenix has no property {name}; astral keeps its defaults"
-        ));
+    log_absent_properties(&resolution);
+
+    resolution.found
+}
+
+pub fn log_absent_properties(resolution: &crate::wire::properties::Resolution) {
+    if resolution.absent.is_empty() {
+        return;
     }
 
-    resolved
+    host::log(&format!(
+        "Phoenix has no property {}; astral leaves it out",
+        resolution.absent.join(", ")
+    ));
+
+    if let Some(name) = resolution.refusal() {
+        host::log(&format!(
+            "astral leaves Discord's screens alone, because it cannot work without the property {name}"
+        ));
+    }
 }
 
 static CATEGORY_STRINGS: std::sync::Mutex<Vec<CString>> = std::sync::Mutex::new(Vec::new());
@@ -466,6 +475,11 @@ pub fn prepare(launch: Launch) -> &'static App {
     }
 
     crate::support::discord_locale::restore(std::path::Path::new(&state));
+    screen_steps::restore(
+        std::path::Path::new(&state),
+        &launch.discord_version,
+        &launch.commit,
+    );
 
     if let Some(locale) = crate::discord::cache::account_locale() {
         crate::support::discord_locale::remember(&locale);
@@ -495,6 +509,8 @@ pub fn prepare(launch: Launch) -> &'static App {
     });
 
     lua_host::use_settings(current.settings_handle());
+    crate::lua::host::api::set_storage_path(&storage_path(current));
+    let on_older_data = crate::plugins::data_rollback::before_start_here(&plugins);
     reports::save_environment();
 
     if current.platform == Platform::Ios
@@ -521,6 +537,10 @@ pub fn prepare(launch: Launch) -> &'static App {
         recovery::announce_roll_back(verdict.failures, &rolled_back);
     }
 
+    if !on_older_data.is_empty() {
+        recovery::offer_newer_data(on_older_data);
+    }
+
     theme::configure_marketplace(current);
 
     if verdict.failures > 0 {
@@ -534,6 +554,10 @@ pub fn prepare(launch: Launch) -> &'static App {
     crate::wire::emoji::astral_wire_set_emoji_resolver(Some(resolve_emoji));
 
     current
+}
+
+fn storage_path(current: &App) -> String {
+    format!("{}/plugin-storage.sqlite", current.state)
 }
 
 pub fn started() -> bool {
@@ -566,7 +590,7 @@ pub fn start() -> usize {
             !safe_mode && !current.recovering() && !safe_start,
             Config {
                 preferred_languages: crate::support::discord_locale::ahead_of(&current.languages),
-                storage_path: format!("{}/plugin-storage.sqlite", current.state),
+                storage_path: storage_path(current),
                 discord_directory: current.discord_directory.clone(),
                 resource_directory: current.resources.clone(),
                 internal_plugins: true,
@@ -712,6 +736,10 @@ pub fn mark_ready() {
 }
 
 pub fn rewrite(ops: &[u8]) -> Option<Vec<u8>> {
+    if crate::wire::properties::refused() {
+        return None;
+    }
+
     let _held = wire();
     let mut buffer = ffi::WireBuffer::new();
     let started = std::time::Instant::now();
@@ -1057,8 +1085,27 @@ fn resources_directory() -> Option<&'static str> {
 
 pub(crate) fn install_hooks() {
     crate::support::log::set_host_writer(host::log);
-    crate::discord::cache::on_retry(request_decoration_refresh);
+    crate::discord::cache::on_retry(redraw_missing);
     crate::render::image_assets::set_resources_directory(resources_directory);
+}
+
+fn redraw_missing(missing: &crate::discord::missing::Missing) {
+    let scope = crate::wire::refresh_scope::Scope {
+        messages: missing.messages.clone(),
+        users: missing.users.clone(),
+        channels: missing.channels.clone(),
+        elements: missing
+            .elements
+            .iter()
+            .map(|element| element.clone().into_bytes())
+            .collect(),
+    };
+
+    if missing.is_everything || scope == Default::default() {
+        request_decoration_refresh();
+    } else {
+        lua_host::redraw_parts(scope);
+    }
 }
 
 pub fn refresh_decorations() {

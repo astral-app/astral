@@ -1,3 +1,4 @@
+use crate::support::playing::{Sound, Stop};
 use crate::support::question::{DateQuestion, Question};
 use std::sync::{Arc, RwLock};
 
@@ -57,14 +58,15 @@ pub enum Request<'a> {
         rate_permille: i64,
         text: &'a str,
         language: &'a str,
+        sound: &'a Sound,
     },
     PlaySound {
         volume_permille: i64,
         path: &'a str,
+        sound: &'a Sound,
     },
-    StopAudio,
-    StopSound {
-        path: &'a str,
+    StopAudio {
+        stop: &'a Stop,
     },
     WebAuth {
         request: u64,
@@ -403,7 +405,7 @@ pub fn toast(title: &str, content: &str) {
 }
 
 pub fn deliver(bytes: &[u8]) {
-    if bytes.is_empty() {
+    if bytes.is_empty() || crate::wire::properties::refused() {
         return;
     }
 

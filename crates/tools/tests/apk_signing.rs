@@ -1,6 +1,9 @@
 use std::io::{Read, Write};
 
-use astral_tools::apk_signing::{debug_key_in, sign_v2, verify};
+use astral_tools::apk_signing::{
+    debug_key_in, prove_replacement, sign_v2, sign_v3, verify, verify_replacement,
+};
+
 use zip::write::SimpleFileOptions;
 
 const BLOCK_MAGIC: &[u8; 16] = b"APK Sig Block 42";
@@ -97,4 +100,70 @@ fn verify_rejects_changed_contents_and_unsigned_apks() {
             .contains("no v2 or v3 signature")
     );
     let _ = std::fs::remove_dir_all(directory);
+}
+
+fn fingerprint(certificate: &[u8]) -> String {
+    astral_tools_build::hex::lower(&<sha2::Sha256 as sha2::Digest>::digest(certificate))
+}
+
+#[test]
+fn a_replacement_key_signs_with_the_old_keys_proof() {
+    let (old_directory, new_directory) = (key_directory("old"), key_directory("new"));
+    let old = debug_key_in(&old_directory).unwrap();
+    let new = debug_key_in(&new_directory).unwrap();
+    let proof = prove_replacement(&old, new.certificate()).unwrap();
+    assert_eq!(
+        verify_replacement(&proof).unwrap(),
+        [
+            fingerprint(old.certificate()),
+            fingerprint(new.certificate())
+        ]
+    );
+    let signed = sign_v3(&unsigned_apk(), &new, &proof).unwrap();
+    assert_eq!(verify(&signed).unwrap(), [fingerprint(new.certificate())]);
+    assert!(signed.windows(proof.len()).any(|window| window == proof));
+
+    for directory in [old_directory, new_directory] {
+        let _ = std::fs::remove_dir_all(directory);
+    }
+}
+
+#[test]
+fn a_proof_the_old_key_did_not_sign_is_refused() {
+    let directories = ["proof-old", "proof-new", "proof-other"].map(key_directory);
+    let [old, new, other] = directories
+        .each_ref()
+        .map(|directory| debug_key_in(directory).unwrap());
+    let mut proof = prove_replacement(&old, new.certificate()).unwrap();
+    assert!(
+        sign_v3(&unsigned_apk(), &other, &proof)
+            .unwrap_err()
+            .contains("another key")
+    );
+    let last = proof.len() - 1;
+    proof[last] ^= 1;
+    assert!(
+        sign_v3(&unsigned_apk(), &new, &proof)
+            .unwrap_err()
+            .contains("did not sign this proof")
+    );
+    assert!(prove_replacement(&old, old.certificate()).is_err());
+
+    for directory in directories {
+        let _ = std::fs::remove_dir_all(directory);
+    }
+}
+
+#[test]
+fn a_replaced_key_only_hands_its_data_over() {
+    let (old_directory, new_directory) = (key_directory("rights-old"), key_directory("rights-new"));
+    let old = debug_key_in(&old_directory).unwrap();
+    let new = debug_key_in(&new_directory).unwrap();
+    let proof = prove_replacement(&old, new.certificate()).unwrap();
+    let rights = 4 + 4 + 4 + 4 + old.certificate().len() + 4;
+    assert_eq!(proof[rights..rights + 4], 1u32.to_le_bytes());
+
+    for directory in [old_directory, new_directory] {
+        let _ = std::fs::remove_dir_all(directory);
+    }
 }

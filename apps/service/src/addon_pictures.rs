@@ -4,9 +4,9 @@ use crate::api::error;
 use crate::github_identity;
 
 const ROUTE: &str = "/v1/addon-pictures/*path";
-const BUCKET: &str = "PICTURES";
+pub const BUCKET: &str = "PICTURES";
 const LIST: &str = "catalog/pictures.txt";
-const DIGEST_HEADER: &str = "x-sha256";
+pub const DIGEST_HEADER: &str = "x-sha256";
 const DIGEST_LENGTH: usize = 64;
 const SIZE_LIMIT: usize = 4 << 20;
 const PICTURE_KEPT: &str = "public, max-age=14400";

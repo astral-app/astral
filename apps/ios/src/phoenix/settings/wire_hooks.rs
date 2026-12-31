@@ -1,4 +1,4 @@
-use core::ffi::{CStr, c_char, c_int, c_void};
+use core::ffi::{c_char, c_int, c_void};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -25,8 +25,8 @@ use super::{
     FAST_ATTEMPTS, FAST_RETRY, GUEST_DISPATCH_ORIGINAL, GuestDispatch, HOST_CALL_ATTEMPTS,
     HOST_CALL_SLOT, HOST_CALLBACKS, HOST_CONTEXT, HOST_ORIGINAL, HOST_VTABLE_ORIGINAL,
     HOST_VTABLE_WORDS, HostAnswer, HostCall, HostVtableCall, LOAD_COMMAND_SEGMENT_64, LOCK,
-    MACH_HEADER_64_SIZE, NO_ANSWER, PROPERTY_CAPACITY, PROPERTY_STORAGE, REWRITE_DISABLED, ROUTE,
-    SLOW_RETRY, VTABLE_ATTEMPTS, VTABLE_RETRY, hooks_path, log, phoenix_uuid,
+    MACH_HEADER_64_SIZE, NO_ANSWER, PROPERTY_CAPACITY, PROPERTY_STORAGE, ROUTE, SLOW_RETRY,
+    VTABLE_ATTEMPTS, VTABLE_RETRY, hooks_path, log, phoenix_uuid,
 };
 
 const HOST_VTABLE_CACHE: &str = "host_vtable";
@@ -101,10 +101,7 @@ unsafe extern "C" fn intercept_host_call(
 
     let bytes = frame_of(frame, length);
 
-    if host_vtable_original().is_some()
-        || !is_batch(bytes)
-        || REWRITE_DISABLED.load(Ordering::SeqCst)
-    {
+    if host_vtable_original().is_some() || !is_batch(bytes) {
         return unsafe { original(context, frame, length, result) };
     }
 
@@ -136,16 +133,15 @@ pub(super) fn resolve_properties(image: *const c_void) -> Option<String> {
         return Some("property-table-not-found".into());
     }
 
-    let mut missing: *const c_char = core::ptr::null();
-    unsafe { properties::astral_wire_resolve_properties(names.as_ptr(), count, &mut missing) };
+    let resolution = unsafe { properties::astral_wire_resolve_properties(names.as_ptr(), count) };
+    app::log_absent_properties(&resolution);
     let known: Vec<String> = properties::all_names()
         .into_iter()
         .map(Option::unwrap_or_default)
         .collect();
     guest_event::remember(&known);
 
-    if !missing.is_null() {
-        let name = unsafe { CStr::from_ptr(missing) }.to_string_lossy();
+    if let Some(name) = resolution.refusal() {
         return Some(format!("property-missing:{name}"));
     }
 
@@ -176,7 +172,7 @@ unsafe extern "C" fn intercept_host_vtable_call(
     let forward = |bytes: &[u8]| unsafe { original(callbacks, bytes.as_ptr(), bytes.len()) };
     let bytes = frame_of(frame, length);
 
-    if is_batch(bytes) && !REWRITE_DISABLED.load(Ordering::SeqCst) {
+    if is_batch(bytes) {
         wait_for_plugins();
         return rewrite_batch(bytes, forward);
     }
@@ -192,9 +188,7 @@ unsafe extern "C" fn intercept_host_vtable_call(
 
         let mut call = empty_buffer();
 
-        if !REWRITE_DISABLED.load(Ordering::SeqCst)
-            && unsafe { host_calls::astral_host_call_rewrite(frame, length, &mut call) } != 0
-        {
+        if unsafe { host_calls::astral_host_call_rewrite(frame, length, &mut call) } != 0 {
             let rewritten = take_buffer(&mut call);
             return forward(&rewritten);
         }
@@ -232,7 +226,7 @@ unsafe extern "C" fn intercept_guest_dispatch(
         return core::ptr::null_mut();
     };
 
-    let remaining = if bytes.is_null() || REWRITE_DISABLED.load(Ordering::Relaxed) {
+    let remaining = if bytes.is_null() {
         Remaining::Everything
     } else {
         guest_event::filter(frame_of(bytes, length), guest_event::handle_beside_native)

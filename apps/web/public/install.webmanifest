@@ -1,0 +1,7 @@
+{
+	"name": "astral",
+	"start_url": "/install",
+	"scope": "/install",
+	"display": "browser",
+	"related_applications": [{ "platform": "play", "id": "com.discord" }]
+}

@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
+use astral_core::wire::decorate::FIRST_TAG_ID;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_core::wire::refresh_scope;
 use astral_guest::Payload;
@@ -473,12 +474,14 @@ pub(crate) fn name_of(pressed: &Pressed<'_>) -> String {
 }
 
 pub(crate) fn is_from_discord(node: &Value) -> bool {
-    node["id"].as_i64().is_some_and(is_discords)
+    node["id"]
+        .as_i64()
+        .is_some_and(|id| !ASTRAL_NODES.contains(&id))
 }
 
 /// Whether Discord drew the node with this number, not astral or an addon.
 pub(crate) fn is_discords(id: i64) -> bool {
-    !ASTRAL_NODES.contains(&id)
+    !ASTRAL_NODES.contains(&id) && id < i64::from(FIRST_TAG_ID)
 }
 
 fn covers_field(pressed: &Pressed<'_>) -> bool {

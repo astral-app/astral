@@ -4,7 +4,6 @@ local dispatches = {}
 local users = {}
 local raw_messages = {}
 local sent = nil
-local auto_resolve = true
 
 local id1 = "957164619061932045"
 local id2 = "123456789012345678"
@@ -13,6 +12,7 @@ local id4 = "1530563547090653194"
 local context = { channel_id = "10" }
 
 astral = {
+	id = "astral.valid-user",
 	OptionType = { String = 3 },
 	Event = { Gateway = "gateway" },
 	time = { now_ms = fn() return 1700000000000 end, after = fn(_delay, callback) callback() end },
@@ -20,9 +20,14 @@ astral = {
 	i18n = { t = fn(key, data) return data and data.name .. " @" .. data.username or key end },
 	settings = {
 		switch = fn() end,
-		get = fn(key, fallback)
-			if key == "autoResolve" then return auto_resolve end
-			return fallback
+		get = |_, fallback| -> fallback,
+		while_on = fn(key, func)
+			assert(key == "autoResolve")
+			func({
+				own = |_, registration| -> registration,
+				on = |_, event, callback| -> astral.events.on(event, callback),
+				after = |_, delay, callback| -> astral.time.after(delay, callback),
+			})
 		end,
 	},
 	commands = {
@@ -84,10 +89,9 @@ gateway_handler({
 assert(#dispatches == 1 and dispatches[1].kind == astral.DispatchType.MessageUpdate)
 assert(dispatches[1].data.content == "hello <@" .. id1 .. "> and <@!" .. id2 .. ">!")
 assert(#dispatches[1].data.mentions == 1 and dispatches[1].data.mentions[1].username == "sample")
-assert(dispatches[1].data.astral_validuser == true)
 assert(#callbacks == 1 and callbacks[1].path == "/users/" .. id2)
 
-gateway_handler({ type = astral.DispatchType.MessageUpdate, data = dispatches[1].data })
+gateway_handler({ type = astral.DispatchType.MessageUpdate, sender = "astral.valid-user", data = dispatches[1].data })
 assert(#dispatches == 1 and #callbacks == 1)
 
 callbacks[1].done({ ok = true, body = { id = id2, username = "second", global_name = "Second" } })
