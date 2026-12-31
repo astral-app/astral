@@ -1,7 +1,7 @@
 target-applies-to-host = false
 
 [alias]
-astral = "run --quiet -p astral-tools --"
+astral = "run --quiet -p astral-launcher --"
 
 # Every build resolves dependency features as if the whole workspace were built, so switching
 # between `-p` builds does not recompile shared dependencies.

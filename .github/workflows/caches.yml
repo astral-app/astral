@@ -71,15 +71,15 @@ jobs:
           keys=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&ref=refs/heads/main" --jq '.actions_caches[].key')
           missing=""
           for expected in android ios; do
-            if ! grep -q "^whizzler-depot-$expected-$COMPILER-" <<< "$keys"; then
-              missing="$missing whizzler-depot-$expected"
+            if ! grep -q "^whizzler-target-$expected-$COMPILER-" <<< "$keys"; then
+              missing="$missing whizzler-target-$expected"
             fi
           done
           if [ -n "$missing" ]; then
             echo "::error::Main has no cache for$missing"
             failed=1
           fi
-          if ! grep -qx "whizzler-depot-tests-$CRATES" <<< "$keys"; then
+          if ! grep -qx "whizzler-target-tests-$CRATES" <<< "$keys"; then
             echo "rust-build=missing" >> "$GITHUB_OUTPUT"
           fi
           exit "${failed:-0}"

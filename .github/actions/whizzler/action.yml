@@ -1,12 +1,12 @@
 name: Install Whizzler
-description: Puts Whizzler, the compiler for CI's Rust checks, tests and quick phone builds, on the PATH for the pinned toolchain, from the homelab's own copy or the cache, and builds it from the pinned source when neither has it. Compiled crates stay in one depot on the homelab; a hosted runner restores the depot main saved.
+description: Puts Whizzler, the compiler for CI's Rust checks, tests and quick phone builds, on the PATH for the pinned toolchain, from the homelab's own copy or the cache, and builds it from the pinned source when neither has it. Compiled crates stay in one depot on the homelab; a hosted runner restores the target folder main saved.
 
 inputs:
   targets:
     description: Extra Rust targets to install, separated by spaces
     default: ""
-  depot:
-    description: The name of the compiled crates a hosted runner starts from; empty for none
+  keeps:
+    description: The name of the target folder a hosted runner starts from; empty for none
     default: ""
 
   pin:
@@ -82,7 +82,8 @@ runs:
           echo "WHIZZLER_REPLAY=0"
           echo "WHIZZLER_HOTEDIT_OFF=1"
           echo "WHIZZLER_TARGET_SWEEP=0"
-          echo "WHIZZLER_DEPOT_KEY="
+          echo "WHIZZLER_TARGET_KEY="
+          echo "CARGO_UNSTABLE_CHECKSUM_FRESHNESS=true"
         } >> "$GITHUB_ENV"
         echo "$home/bin" >> "$GITHUB_PATH"
 
@@ -195,20 +196,19 @@ runs:
       shell: bash
       run: rm -rf .whizzler-kit
 
-    - name: Restore the compiled crates
-      id: depot
-      if: runner.environment != 'self-hosted' && inputs.depot != ''
+    - name: Restore the build main saved
+      id: target
+      if: runner.environment != 'self-hosted' && inputs.keeps != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
-        path: ${{ steps.name.outputs.depot }}
-        key: whizzler-depot-${{ inputs.depot }}-${{ steps.deps.outputs.crates }}
+        path: target
+        key: whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.crates }}
         restore-keys: |
-          whizzler-depot-${{ inputs.depot }}-${{ steps.deps.outputs.compiler }}-
-          whizzler-depot-cli-${{ steps.deps.outputs.compiler }}-
+          whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.compiler }}-
 
-    - name: Name the compiled crates main saves after this job
-      if: runner.environment != 'self-hosted' && inputs.depot != '' && steps.depot.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)
+    - name: Name the build main saves after this job
+      if: runner.environment != 'self-hosted' && inputs.keeps != '' && steps.target.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)
       shell: bash
       env:
-        KEY: whizzler-depot-${{ inputs.depot }}-${{ steps.deps.outputs.crates }}
-      run: echo "WHIZZLER_DEPOT_KEY=$KEY" >> "$GITHUB_ENV"
+        KEY: whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.crates }}
+      run: echo "WHIZZLER_TARGET_KEY=$KEY" >> "$GITHUB_ENV"

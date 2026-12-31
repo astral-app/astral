@@ -37,7 +37,7 @@ fn start(name: &str) -> MutexGuard<'static, ()> {
     write(
         &folder.join("manifest.toml"),
         &format!(
-            "id = '{PLUGIN}'\nname = 'Patient'\nversion = '1.0'\nmin_api_version = '0.36.0'\nmain = 'main.lua'\npermissions = ['ui.patch']\n"
+            "id = '{PLUGIN}'\nname = 'Patient'\nversion = '1.0'\nmin_api_version = '0.37.0'\nmain = 'main.lua'\npermissions = ['ui.patch']\n"
         ),
     );
     write(&folder.join("main.lua"), MAIN);
