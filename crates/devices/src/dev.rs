@@ -287,6 +287,7 @@ impl Dev {
 
         let is_pretend = device == PRETEND;
         let on_vphone = device.is_empty() || is_pretend;
+
         let bundle = if is_pretend {
             vphone_pretend::BUNDLE_ID
         } else {
@@ -929,6 +930,7 @@ fn network(dev: &Dev, action: &str, argument: Option<&str>) -> Result<(), String
                 Some("off") => json!({ "compare": false, "compared": true }),
                 _ => json!({ "compared": true }),
             };
+
             print_indented(&network_page(dev, &request)?.to_string());
         }
         "follow" => {

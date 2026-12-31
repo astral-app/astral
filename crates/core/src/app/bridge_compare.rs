@@ -257,6 +257,7 @@ pub fn bridge_call(frame: &[u8]) {
         } else {
             name
         };
+
         with(|seen| seen.note(Side::Bridge, Kind::GatewayOut, what));
     }
 }
@@ -268,6 +269,7 @@ pub fn bridge_event(frame: &[u8]) {
     }
 
     let number = number_at(frame, 4);
+
     let (name, kind, what) = if number.is_some() && number == host_names::number(REPLY) {
         (REPLY, Kind::Reply, REPLY)
     } else if number.is_some() && number == host_names::number(SOCKET_EVENT) {
@@ -275,6 +277,7 @@ pub fn bridge_event(frame: &[u8]) {
     } else {
         return;
     };
+
     let heard = host_log::event_arguments(frame);
     with(|seen| {
         seen.note(Side::Bridge, kind, what.to_owned());
