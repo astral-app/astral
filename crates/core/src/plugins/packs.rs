@@ -232,6 +232,14 @@ fn icon_recipe(pack: &Value) -> Option<Recipe> {
     recipe.check().ok().map(|()| recipe)
 }
 
+/// What tells one Discord release from the next: its build, or its version on phones that report no build.
+fn discord_release() -> String {
+    Some(crate::app::reports::discord_build())
+        .filter(|build| !build.is_empty())
+        .or_else(|| crate::app::state::app().map(|current| current.discord_version.clone()))
+        .unwrap_or_default()
+}
+
 fn icon_file(directory: &str, name: &str) -> Option<String> {
     [3, 2, 1]
         .into_iter()
@@ -568,7 +576,7 @@ impl AstralPacksHandle {
     }
 
     fn restyled(&self, recipe: &Recipe, name: &str) -> Option<String> {
-        let build = crate::app::reports::discord_build();
+        let build = discord_release();
 
         if build.is_empty() || !name.starts_with(DISCORD_ICONS) {
             return None;

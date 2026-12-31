@@ -219,7 +219,7 @@ pub fn discord_original(name: &str) -> Option<Retained<AnyObject>> {
         )
     };
 
-    unsafe { Retained::retain(image) }
+    unsafe { Retained::retain(image) }.or_else(|| shared_image(name))
 }
 
 fn without_generation(name: *mut NSString) -> Option<Retained<NSString>> {

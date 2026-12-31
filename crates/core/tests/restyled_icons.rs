@@ -3,8 +3,12 @@ use std::sync::Mutex;
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
+use astral_core::app::state::{self, PackKind, Platform, Setup};
 use astral_core::plugins::restyled_icons::{path, set_reader};
 use astral_icon_recipe::{Picture, Recipe};
+use serde_json::Value;
+
+use crate::support::{work, write};
 
 const SIDE: usize = 72;
 const RECIPE: &str = "[fill]\nfrom = \"#ff0000\"\n";
@@ -95,4 +99,51 @@ fn icons_are_restyled_away_from_whoever_asks_and_kept() {
     });
     assert!(!std::path::Path::new(&file).exists());
     std::fs::remove_dir_all(&state).expect("the folder is removed");
+}
+
+fn restyles_on(name: &str, discord_version: &str) -> bool {
+    let root = work(name);
+    let state = root.join("state");
+    write(
+        &state.join("icon-packs/red/manifest.toml"),
+        "id = \"red\"\nname = \"Red\"\n\n[recipe.fill]\nfrom = \"#ff0000\"\n",
+    );
+    set_reader(read);
+    let app = state::install(Setup {
+        platform: Platform::Android,
+        version: "0.0.1".to_owned(),
+        commit: String::new(),
+        state: state.to_string_lossy().into_owned(),
+        resources: root.join("resources").to_string_lossy().into_owned(),
+        discord_directory: String::new(),
+        discord_version: discord_version.to_owned(),
+        languages: Vec::new(),
+        recovering: false,
+        failed_launches: 0,
+        environment: Value::Null,
+    });
+    assert!(app.select_pack(PackKind::Icons, "red"));
+    assert_eq!(app.icon_path("ic_white"), "");
+    let started = Instant::now();
+
+    while started.elapsed() < Duration::from_secs(2) {
+        if !app.icon_path("ic_white").is_empty() {
+            return true;
+        }
+
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    false
+}
+
+#[test]
+fn a_phone_without_a_build_number_goes_by_discords_version() {
+    assert!(restyles_on("restyled-version", "361.0"));
+}
+
+#[test]
+fn a_phone_that_knows_neither_keeps_discords_icons() {
+    assert!(!restyles_on("restyled-unknown", ""));
+    assert_eq!(times_read("ic_white"), 0);
 }
