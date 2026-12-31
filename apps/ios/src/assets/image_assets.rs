@@ -205,6 +205,10 @@ pub fn discord_icon(uri: &str) -> Option<Retained<AnyObject>> {
         .or_else(|| shared_image(name))
 }
 
+fn has_generation(name: &NSString) -> bool {
+    name.to_string().contains('#')
+}
+
 fn without_generation(name: *mut NSString) -> Option<Retained<NSString>> {
     let name = unsafe { name.as_ref() }?;
     let text = name.to_string();
@@ -215,6 +219,7 @@ fn without_generation(name: *mut NSString) -> Option<Retained<NSString>> {
     })
 }
 
+/// A pack leaves some icons to Discord. Discord looks up its own under the plain name, which it cannot do for one that `without_generation` shortened.
 fn named(
     original: Option<&NamedImage>,
     this: *mut AnyObject,
@@ -223,6 +228,7 @@ fn named(
     bundle: *mut AnyObject,
     extra: *mut AnyObject,
 ) -> *mut AnyObject {
+    let is_generational = unsafe { name.as_ref() }.is_some_and(has_generation);
     let name = without_generation(name);
 
     if let Some(image) = name.as_deref().and_then(astral_image) {
@@ -233,9 +239,16 @@ fn named(
         Retained::as_ptr(name).cast_mut()
     });
 
-    original.map_or(core::ptr::null_mut(), |original| unsafe {
+    let image = original.map_or(core::ptr::null_mut(), |original| unsafe {
         original(this, selector, pointer, bundle, extra)
-    })
+    });
+
+    if !image.is_null() || !is_generational {
+        return image;
+    }
+
+    name.and_then(|name| shared_image(&name.to_string()))
+        .map_or(core::ptr::null_mut(), Retained::autorelease_return)
 }
 
 unsafe extern "C-unwind" fn named_with_traits(
