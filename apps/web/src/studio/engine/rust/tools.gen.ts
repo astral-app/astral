@@ -33,6 +33,7 @@ import type * as StudioKeyboard from './studio-keyboard.gen';
 import type * as StudioPalette from './studio-palette.gen';
 import type * as StudioPhone from './studio-phone.gen';
 import type * as StudioSelector from './studio-selector.gen';
+import type * as StudioShaderLayers from './studio-shader-layers.gen';
 import type * as StudioTapMacro from './studio-tap-macro.gen';
 import type * as StudioText from './studio-text.gen';
 import type * as StudioTheme from './studio-theme.gen';
@@ -100,6 +101,9 @@ export type Tools = {
 	keyboard: { input: StudioKeyboard.KeyboardRequest; reply: StudioKeyboard.Keyboard };
 	keyboard_press: { input: StudioKeyboard.Press; reply: StudioKeyboard.Edited };
 	keyboard_hints: { input: string; reply: StudioKeyboard.Hints };
+	shader_layers: { input: null; reply: StudioShaderLayers.Choices };
+	shader_layers_read: { input: string; reply: Array<StudioShaderLayers.Layer> };
+	shader_layers_write: { input: Array<StudioShaderLayers.Layer>; reply: string };
 	flow_read: { input: string; reply: LintFlowModel.Flow };
 	flow_apply: { input: Studio.FlowEdits; reply: string };
 	flow_palette: { input: null; reply: Array<LintFlowPalette.Group> };
@@ -128,6 +132,7 @@ export type Tools = {
 	phone_facts: { input: null; reply: JsonValue };
 	phone_crawl: { input: StudioPhone.Crawl; reply: JsonValue };
 	phone_hunt: { input: StudioPhone.HuntCommand; reply: StudioPhone.HuntReply };
+	phone_pin: { input: StudioPhone.PinCommand; reply: StudioPhone.PinReply };
 	phone_silence: { input: StudioPhone.SilenceCommand; reply: StudioPhone.SilenceReply };
 	phone_addon_test: { input: StudioPhone.AddonTestCommand; reply: null };
 	phone_together: { input: StudioPhone.TogetherCommand; reply: PhoneTogether.Added | null };

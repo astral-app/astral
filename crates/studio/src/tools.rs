@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::{
     BundleRequest, BytecodeRequest, BytecodeSizes, CostRequest, FlowEdits, LintRequest,
     ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, bridge_jobs, clip,
-    keyboard, language_server, palette, qr, selector, tap_macro, text, theme,
+    keyboard, language_server, palette, qr, selector, shader_layers, tap_macro, text, theme,
 };
 
 #[cfg(feature = "preview")]
@@ -144,6 +144,9 @@ tools! {
     "keyboard": Json<keyboard::KeyboardRequest> => keyboard::Keyboard = |Json(request)| Ok(keyboard::keyboard(request.platform));
     "keyboard_press": Json<keyboard::Press> => keyboard::Edited = |Json(press)| Ok(keyboard::press(&press));
     "keyboard_hints": String => keyboard::Hints = |before| Ok(keyboard::hints(&before));
+    "shader_layers": Nothing => shader_layers::Choices = |_| Ok(shader_layers::choices());
+    "shader_layers_read": String => Vec<shader_layers::Layer> = |code| Ok(shader_layers::read(&code));
+    "shader_layers_write": Json<Vec<shader_layers::Layer>> => String = |Json(layers)| shader_layers::write(&layers);
     "flow_read": String => flow::Flow = |source| flow::read(&source);
     "flow_apply": Json<FlowEdits> => String = |Json(request)| flow::apply(&request.source, &request.edits);
     "flow_palette": Nothing => Vec<flow::Group> = |_| Ok(flow::palette());
@@ -198,6 +201,8 @@ tools! {
     "phone_crawl": Json<phone::Crawl> => Value = |Json(crawl)| phone::crawl(&crawl);
     #[cfg(feature = "preview")]
     "phone_hunt": Json<phone::HuntCommand> => phone::HuntReply = |Json(command)| phone::hunt(command);
+    #[cfg(feature = "preview")]
+    "phone_pin": Json<phone::PinCommand> => phone::PinReply = |Json(command)| phone::pin(command);
     #[cfg(feature = "preview")]
     "phone_silence": Json<phone::SilenceCommand> => phone::SilenceReply = |Json(command)| phone::silence(command);
     #[cfg(feature = "preview")]

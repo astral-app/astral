@@ -12,6 +12,7 @@ import { edit } from './editable';
 import { FlashPanel } from './flash-panel';
 import { ColorInput, Details, Field, Range, RemoveButton, Section } from './parts';
 import { phoneShaderProblem } from './phone-shader';
+import { ShaderLayers } from './shader-layers';
 import { DEFAULT_OPACITY, FASTEST, MOST_COLORS, SLOWEST, shaderLine, type Shader } from './shader';
 
 export type ShaderBuilderProps = { shader: Shader; steps: Pick<Undoable, 'undo' | 'redo'> };
@@ -46,6 +47,7 @@ export function ShaderBuilder(props: ShaderBuilderProps) {
 	return (
 		<>
 			<Details addon={props.shader} />
+			<ShaderLayers shader={props.shader} />
 			<Section
 				title='Code'
 				help='WGSL. paint gives the colour of one point behind the chats: at runs from 0 to 1 across the screen, size is the screen in pixels, time counts seconds and theme_color(0) to theme_color(3) are the colours. chat_liveliness(), chat_quiet_seconds() and chat_typing() say how busy the open chat is.'

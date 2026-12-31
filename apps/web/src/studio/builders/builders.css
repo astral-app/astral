@@ -509,6 +509,44 @@
 	gap: var(--s-2);
 }
 
+.shader-layers {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+	gap: var(--s-3);
+}
+
+.shader-layers:empty {
+	display: none;
+}
+
+.shader-layer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	min-width: 0;
+	margin: 0;
+	padding: var(--s-3);
+	border: 0;
+	border-radius: var(--r-xs);
+	background: var(--wash);
+}
+
+.shader-layer legend {
+	float: left;
+	padding: 0;
+	font-weight: 600;
+}
+
+.shader-layer-tools {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+}
+
+.shader-layer-add {
+	align-self: flex-start;
+}
+
 .shader-code {
 	height: 240px;
 	border-radius: var(--r-xs);

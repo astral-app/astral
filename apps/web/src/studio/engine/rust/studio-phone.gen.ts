@@ -1,6 +1,7 @@
 import type { JsonValue } from '~/json';
 
 import type * as LuaCallbacks from './lua-callbacks.gen';
+import type * as LuaPins from './lua-pins.gen';
 import type * as PhoneDataPackage from './phone-data-package.gen';
 import type * as PhoneDevice from './phone-device.gen';
 import type * as PhoneHunt from './phone-hunt.gen';
@@ -11,6 +12,7 @@ import type * as PhoneJudgeGuard from './phone-judge-guard.gen';
 import type * as PhoneJudgeLookAlike from './phone-judge-look-alike.gen';
 import type * as PhoneJudgeMovement from './phone-judge-movement.gen';
 import type * as PhoneJudgeTrial from './phone-judge-trial.gen';
+import type * as PhonePinned from './phone-pinned.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
 import type * as PhoneSimulatorObjects from './phone-simulator-objects.gen';
@@ -26,6 +28,8 @@ export type BothPhones = { left: PhoneTogether.Added; right: PhoneTogether.Added
 export type BridgeRequest = { after?: number };
 
 export type BuildPalette = { palette?: string | null };
+
+export type CaughtCall = { call: LuaPins.Call | null; problem: string | null; is_waiting: boolean };
 
 export type ChaosJob = { seed?: number | null };
 
@@ -60,6 +64,10 @@ export type ObjectCommand = { command: 'at'; nodes: Array<number> } | { command:
 export type ObjectReply = ReadObjects | Array<number> | boolean | null;
 
 export type PaletteTokens = { tokens: number };
+
+export type PinCommand = { command: 'functions'; source: string } | { command: 'wait'; chunk: string; line: number; parameters: Array<string> } | { command: 'caught' } | { command: 'forget' } | { command: 'make'; pinned: PhonePinned.Pinned } | { command: 'test'; pinned: PhonePinned.Pinned };
+
+export type PinReply = Array<LuaPins.Function> | CaughtCall | PhonePinned.Made | string | null;
 
 export type ReadObjects = { objects: Array<WorldObjects.Object>; can_undo: boolean };
 

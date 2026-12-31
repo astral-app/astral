@@ -789,6 +789,7 @@ dependencies = [
  "astral-lua",
  "astral-markdown",
  "astral-phone",
+ "astral-shader",
  "astral-sounds",
  "astral-text",
  "base64 0.23.1",
