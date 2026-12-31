@@ -99,6 +99,18 @@ pub fn module_name(root: &Path, file: &Path) -> Option<String> {
     Some(parts.join(".")).filter(|name| name != MAIN_MODULE)
 }
 
+/// The language a translation is in, by the name of its file.
+pub fn locale_of(file: &Path) -> Option<String> {
+    let is_toml = file
+        .extension()
+        .is_some_and(|extension| extension == "toml");
+
+    is_toml.then(|| {
+        file.file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+    })?
+}
+
 pub fn locale_files(root: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(I18N))
         .map(|entries| {
@@ -151,6 +163,18 @@ impl<'a> Files<'a> {
             .get(&uri_of(path))
             .cloned()
             .or_else(|| std::fs::read_to_string(path).ok())
+    }
+
+    /// An addon's translations by their language, as the text of their files.
+    pub fn translations(&self, root: &Path) -> BTreeMap<String, String> {
+        let folder = root.join(I18N);
+        let open = self.open.keys().filter_map(|uri| path_of(uri));
+
+        locale_files(root)
+            .into_iter()
+            .chain(open.filter(|path| path.parent() == Some(&folder)))
+            .filter_map(|path| Some((locale_of(&path)?, self.read(&path)?)))
+            .collect()
     }
 
     /// The files with an addon's tests.

@@ -581,6 +581,12 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("pixels", ui::image_pixels),
         ],
     );
+    group(
+        lua,
+        plugin,
+        "colors",
+        &[("distinct", super::colors::distinct)],
+    );
     group(lua, plugin, "web", &[("inject", ui::web_inject)]);
     group(
         lua,
