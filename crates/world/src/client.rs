@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use crate::calls::Call;
 use crate::ids;
 use crate::state::{World, is_thread, same_emoji, text};
+use crate::visibility::is_hidden;
 
 const KEY_WIDTH: usize = 20;
 
@@ -509,6 +510,10 @@ impl World {
 
         if let Some(fields) = channel.as_object_mut() {
             fields.remove("newly_created");
+        }
+
+        if self.channels.get(&id).is_some_and(is_hidden) && !is_hidden(&channel) {
+            self.complete.remove(&id);
         }
 
         if !self.channels.contains_key(&id) && !is_thread(&channel) {

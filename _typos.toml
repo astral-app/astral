@@ -1,7 +1,6 @@
 [files]
 extend-exclude = [
 	"vendor/",
-	"supply-chain/",
 	"docs/compat/",
 	"apps/web/public/",
 	"apps/web/src/studio/discord-data/",

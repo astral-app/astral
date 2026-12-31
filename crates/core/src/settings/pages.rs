@@ -430,12 +430,13 @@ pub(super) fn plugin_with_id(identifier: &str) -> Option<Value> {
 
 #[optimize(size)]
 pub(super) fn local_time(seconds: i64) -> String {
-    let time = seconds as libc::time_t;
-    let mut parts: libc::tm = unsafe { core::mem::zeroed() };
+    let Some((parts, _)) = crate::support::local_clock::local_time(seconds) else {
+        return String::new();
+    };
+
     let mut buffer = [0u8; 64];
 
     let written = unsafe {
-        libc::localtime_r(&time, &mut parts);
         libc::strftime(
             buffer.as_mut_ptr().cast(),
             buffer.len(),
@@ -2733,7 +2734,7 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         title: listing_texts::name(package),
         authors: author_names(package),
         avatars: author_avatars(package),
-        description: listing_texts::description(package),
+        description: warned_description(package, kind),
         version: match &status {
             Some(InstallStatus::Failed { reason }) => failure_text(reason),
             _ => package_meta(package, &identifier),
@@ -2748,6 +2749,21 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         },
         opens: true,
         ..Card::default()
+    }
+}
+
+#[optimize(size)]
+fn name_warning(package: &Value, kind: &str) -> Option<String> {
+    crate::plugins::lookalikes::listing_warning(&format!("{kind}s"), package)
+}
+
+#[optimize(size)]
+fn warned_description(package: &Value, kind: &str) -> String {
+    let description = listing_texts::description(package);
+
+    match name_warning(package, kind) {
+        Some(warning) => format!("{warning}\n{description}"),
+        None => description,
     }
 }
 
@@ -3767,6 +3783,7 @@ pub struct LinkedPackage {
     pub icon: String,
     pub byline: String,
     pub signer: String,
+    pub warning: Option<String>,
 }
 
 #[optimize(size)]
@@ -3803,6 +3820,7 @@ pub fn link_package(kind: &str, identifier: &str) -> Option<LinkedPackage> {
             name if name.is_empty() => "astral".to_owned(),
             name => name,
         },
+        warning: name_warning(&package, kind),
     })
 }
 

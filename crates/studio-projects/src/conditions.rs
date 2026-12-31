@@ -17,6 +17,7 @@ pub struct Conditions {
     pub held: bool,
     pub chaos: Option<f64>,
     pub busy: bool,
+    pub push: bool,
     pub second: bool,
     /// Whether the phone asks for less motion.
     pub still: bool,
@@ -39,6 +40,7 @@ pub enum Choice {
     Held { held: bool },
     Chaos { seed: Option<f64> },
     Busy { on: bool },
+    Push { on: bool },
     Second { second: bool },
     Still { still: bool },
     Crowd { crowd: Option<Value> },
@@ -151,6 +153,10 @@ pub fn choose(mut conditions: Conditions, choice: Choice) -> Chosen {
             conditions.busy = on;
             acts.push(conditions.tell_busy());
         }
+        Choice::Push { on } => {
+            conditions.push = on;
+            restarts = conditions != before;
+        }
         Choice::Second { second } => {
             conditions.second = second;
             acts.push(conditions.tell_account());
@@ -214,6 +220,7 @@ pub fn start(conditions: &Conditions) -> Starting {
         device: json!({
             "locale": conditions.locale,
             "android": conditions.platform == ANDROID,
+            "push": conditions.push,
             "theme": conditions.theme,
             "reduced_motion": conditions.still,
             "appearance": if conditions.theme == LIGHT { LIGHT } else { DARK },

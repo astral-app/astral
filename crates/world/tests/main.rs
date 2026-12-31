@@ -1,6 +1,7 @@
 mod bots;
 mod calls;
 mod crowd;
+mod described;
 mod gateway_asks;
 mod mentions;
 mod parts;
@@ -11,4 +12,5 @@ mod routes;
 mod rules;
 mod server_life;
 mod shares;
+mod visibility;
 mod world;

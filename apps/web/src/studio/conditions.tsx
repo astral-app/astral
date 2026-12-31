@@ -88,6 +88,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(colourVision() !== '') +
 			Number(props.session.control.chaos !== null) +
 			Number(props.session.control.busy) +
+			Number(!props.session.control.push) +
 			Number(props.session.control.secondAccount) +
 			Number(props.session.control.still) +
 			Number(props.session.control.viewingAs !== null) +
@@ -351,6 +352,11 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 					}
 					checked={props.session.control.still}
 					onCheckedChange={(still) => props.session.control.reduceMotion(still)}
+				/>
+				<Switch
+					label="Discord's push notifications"
+					checked={props.session.control.push}
+					onCheckedChange={(on) => props.session.control.allowPush(on)}
 				/>
 				<Switch
 					label='Locked'

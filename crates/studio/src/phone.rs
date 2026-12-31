@@ -31,8 +31,6 @@ use serde_json::{Value, json};
 use crate::ask::ask_page;
 use crate::held_request::{Held, claim};
 
-const VERSION: &str = include_str!("../../../version.txt");
-
 static PHONE: Mutex<Option<Simulator>> = Mutex::new(None);
 static HTTP: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 static STREAMS: Mutex<Option<HashMap<u64, Parser>>> = Mutex::new(None);
@@ -42,6 +40,7 @@ static REQUESTS: Mutex<Option<Requests>> = Mutex::new(None);
 static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
 static LOOP: Mutex<PageLoop<Frame>> = Mutex::new(PageLoop::new());
 static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
+static VERSION: Mutex<String> = Mutex::new(String::new());
 
 fn mischief(options: &Value) -> Option<Value> {
     locked(&CHAOS).as_mut()?.request(options)
@@ -128,15 +127,12 @@ fn finish_held(request: u64, options: &Value) -> Option<Value> {
     Some(response)
 }
 
-pub fn start(mut setup: Setup) -> Result<Value, String> {
-    if setup.start.version.is_empty() {
-        VERSION.trim().clone_into(&mut setup.start.version);
-    }
-
+pub fn start(setup: Setup) -> Result<Value, String> {
     if locked(&PHONE).is_some() {
         return Err("The phone is already on; open a new engine to restart it".to_owned());
     }
 
+    setup.start.version.clone_into(&mut locked(&VERSION));
     connect_network();
     worker::carry_with(setup.jobs_elsewhere.then_some(send_job as Carrier));
     astral_core::lua::host::activity::record(true);
@@ -309,7 +305,7 @@ pub enum HarReply {
 
 pub fn har(job: HarJob) -> HarReply {
     with_har(|har| match job {
-        HarJob::Export => HarReply::Exported(har.export(VERSION.trim())),
+        HarJob::Export => HarReply::Exported(har.export(&locked(&VERSION))),
         HarJob::Clear => HarReply::Done(har.clear()),
         HarJob::Load { har: file } => HarReply::Loaded {
             answers: har.load(&file),

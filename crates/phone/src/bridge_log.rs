@@ -20,6 +20,7 @@ impl Write for Bounded {
                 self.full = true;
                 return Err(fmt::Error);
             }
+
             self.text.push(character);
         }
 
@@ -32,6 +33,7 @@ pub fn bounded_debug(value: &impl fmt::Debug) -> String {
         text: String::new(),
         full: false,
     };
+
     let _ = write!(written, "{value:?}");
 
     if written.full {
@@ -66,13 +68,17 @@ pub struct BridgeLog {
 }
 
 impl BridgeLog {
-    pub fn record(&mut self, detail: String, reply: &Reply) {
+    pub fn record(&mut self, detail: &str, reply: &Reply) {
+        self.note(method_of(detail), detail, &reply_text(reply));
+    }
+
+    pub fn note(&mut self, method: &str, detail: &str, reply: &str) {
         self.next += 1;
         self.calls.push_back(json!({
             "id": self.next,
-            "method": method_of(&detail),
+            "method": method,
             "detail": detail,
-            "reply": reply_text(reply),
+            "reply": reply,
         }));
 
         if self.calls.len() > KEPT_CALLS {

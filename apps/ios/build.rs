@@ -3,7 +3,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use astral_ios_swift::Compiler;
+
 const MINIMUM_IOS: &str = "16.0";
+const SWIFT_LIBRARY_VARIABLE: &str = "ASTRAL_SWIFT_LIBRARY";
 
 const FRAMEWORKS: [&str; 22] = [
     "Foundation",
@@ -158,110 +161,77 @@ fn link(runtime: Option<PathBuf>) {
     }
 }
 
-fn swift_compiler() -> Option<(String, Vec<String>, String)> {
+fn swift_compiler() -> Option<Compiler> {
     println!("cargo:rerun-if-env-changed=IOS_SWIFTC");
 
     if let Ok(program) = env::var("IOS_SWIFTC")
         && !program.is_empty()
     {
-        let sdk = env::var("SDKROOT").ok()?;
-
-        return Some((program, vec!["-sdk".into(), sdk.clone()], sdk));
+        return Some(Compiler {
+            program: program.into(),
+            sdk: env::var_os("SDKROOT")?.into(),
+        });
     }
 
     let developer = developer_directory();
-    let sdk = iphone_sdk(&developer);
-    let swiftc = toolchain_tool(&developer, "swiftc");
 
-    (sdk.exists() && swiftc.exists()).then(|| {
-        let sdk = text(&sdk);
-
-        (text(&swiftc), vec!["-sdk".into(), sdk.clone()], sdk)
-    })
-}
-
-const BRIDGE: &str = "src/host/requests/ai/linked.rs";
-const BRIDGE_CRATE: &str = "astral_ios";
-
-fn swift_bridge_sources(output: &Path) -> std::io::Result<(PathBuf, [PathBuf; 2])> {
-    println!("cargo:rerun-if-changed={BRIDGE}");
-    let generated = output.join("swift-bridge");
-    swift_bridge_build::parse_bridges([BRIDGE]).write_all_concatenated(&generated, BRIDGE_CRATE);
-    let header = output.join("swift-bridge.h");
-    fs::write(
-        &header,
-        format!("#include \"SwiftBridgeCore.h\"\n#include \"{BRIDGE_CRATE}/{BRIDGE_CRATE}.h\"\n"),
-    )?;
-    let crate_swift = generated
-        .join(BRIDGE_CRATE)
-        .join(format!("{BRIDGE_CRATE}.swift"));
-
-    Ok((
-        header,
-        [generated.join("SwiftBridgeCore.swift"), crate_swift],
-    ))
-}
-
-fn compile_swift(output: &Path) -> bool {
-    let source = PathBuf::from("swift/ai.swift");
-    println!("cargo:rerun-if-changed={}", source.display());
-
-    let Some((program, arguments, sdk)) = swift_compiler() else {
-        return false;
+    let compiler = Compiler {
+        program: toolchain_tool(&developer, "swiftc"),
+        sdk: iphone_sdk(&developer),
     };
 
-    let Ok((header, bridge_sources)) = swift_bridge_sources(output) else {
-        println!(
-            "cargo:warning=swift-bridge bindings could not be written; astral.ai reports unsupported"
-        );
-        return false;
-    };
+    (compiler.sdk.exists() && compiler.program.exists()).then_some(compiler)
+}
 
-    let archive = output.join("libastral_swift.a");
-    let built = Command::new(program)
-        .args(arguments)
-        .args([
-            "-parse-as-library",
-            "-emit-library",
-            "-static",
-            "-module-name",
-            "AstralSwift",
-            "-O",
-            "-runtime-compatibility-version",
-            "none",
-            "-target",
-        ])
-        .arg(format!("arm64-apple-ios{MINIMUM_IOS}"))
-        .args([
-            "-Xfrontend",
-            "-disable-autolink-framework",
-            "-Xfrontend",
-            "FoundationModels",
-        ])
-        .arg("-import-objc-header")
-        .arg(&header)
-        .arg("-I")
-        .arg(output.join("swift-bridge"))
-        .arg("-o")
-        .arg(&archive)
-        .args(&bridge_sources)
-        .arg(&source)
-        .status()
-        .is_ok_and(|status| status.success());
-
-    if !built {
-        println!("cargo:warning=no Swift compiler for iOS; astral.ai reports unsupported");
-        return false;
+fn compile_swift(output: &Path) -> Option<PathBuf> {
+    for input in [astral_ios_swift::SOURCE, astral_ios_swift::BRIDGE] {
+        println!("cargo:rerun-if-changed={}", text(&root().join(input)));
     }
 
-    println!("cargo:rustc-link-search=native={}", text(output));
-    println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
+    let built = swift_compiler()
+        .ok_or_else(|| "no Swift compiler for iOS".to_owned())
+        .and_then(|compiler| astral_ios_swift::build(&root(), output, &compiler));
+
+    match built {
+        Ok(archive) => Some(archive),
+        Err(error) => {
+            println!("cargo:warning={error}; astral.ai reports unsupported");
+            None
+        }
+    }
+}
+
+fn prebuilt_swift() -> Option<PathBuf> {
+    println!("cargo:rerun-if-env-changed={SWIFT_LIBRARY_VARIABLE}");
+    let archive =
+        PathBuf::from(env::var_os(SWIFT_LIBRARY_VARIABLE).filter(|path| !path.is_empty())?);
+    println!("cargo:rerun-if-changed={}", text(&archive));
+    assert!(
+        archive.is_file(),
+        "{SWIFT_LIBRARY_VARIABLE} names {}, which is missing",
+        archive.display()
+    );
+
+    Some(archive)
+}
+
+fn swift_sdk() -> PathBuf {
+    env::var_os("SDKROOT")
+        .filter(|sdk| !sdk.is_empty())
+        .map_or_else(|| iphone_sdk(&developer_directory()), PathBuf::from)
+}
+
+fn link_swift(archive: &Path) {
+    let folder = archive.parent().expect("the library is in a folder");
+    println!("cargo:rustc-link-search=native={}", text(folder));
+    println!(
+        "cargo:rustc-link-search=native={}/usr/lib/swift",
+        text(&swift_sdk())
+    );
     println!("cargo:rustc-cdylib-link-arg=-Wl,-rpath,/usr/lib/swift");
-    println!("cargo:rustc-link-lib=static=astral_swift");
+    println!("cargo:rustc-link-lib=static={}", astral_ios_swift::LIBRARY);
     println!("cargo:rustc-cdylib-link-arg=-Wl,-weak_framework,FoundationModels");
     println!("cargo:rustc-cfg=astral_swift");
-
-    true
 }
 
 fn embed_dependencies() {
@@ -292,5 +262,8 @@ fn main() {
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     export_versions();
     link(compiler_runtime(&clang()));
-    compile_swift(&output);
+
+    if let Some(archive) = prebuilt_swift().or_else(|| compile_swift(&output)) {
+        link_swift(&archive);
+    }
 }

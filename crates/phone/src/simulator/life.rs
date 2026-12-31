@@ -2,6 +2,7 @@ use astral_mirror::{
     Choice, ChoiceOption, Clock, EVENT_NEXT, EVENT_START, EVENT_STARTS, EventDraft, Listed,
     SERVER_ID,
 };
+
 use astral_world::ids;
 use serde_json::{Value, json};
 
@@ -9,6 +10,7 @@ use super::{CHOICE, Simulator};
 
 /// Picked files with this request or a later one are for the phone itself, not for an addon.
 const OWN_PICKS: u64 = 1 << 40;
+
 const PICTURES: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
 const SHELVES: [&str; 2] = ["emojis", "stickers"];
 const MINUTE_MS: i64 = 60_000;
@@ -88,16 +90,17 @@ fn counted(count: u64, one: &str, many: &str) -> String {
 }
 
 impl Simulator {
-    fn clock(&self) -> Clock {
+    fn clock(&self) -> Clock<'_> {
         Clock {
             now_ms: self.now_ms as i64,
-            offset_minutes: self.offset_minutes,
+            zone: &self.zone,
         }
     }
 
     /// What the server holds of the kind the shown page lists.
     pub(super) fn listed(&self) -> Vec<Listed> {
         let route = self.route().unwrap_or_default();
+
         let Some(guild) = self.server.guilds.get(SERVER_ID) else {
             return Vec::new();
         };
@@ -156,6 +159,7 @@ impl Simulator {
             || text(&event["entity_metadata"], "location").to_owned(),
             |channel| self.channel_name(channel),
         );
+
         let when = if event["status"] == SCHEDULED {
             format!("{} at {}", clock.brief(at), clock.time(at))
         } else {
@@ -345,6 +349,7 @@ impl Simulator {
     /// Offers what can be done with something a server page lists.
     pub(super) fn press_listed(&mut self, entry: &str) {
         let route = self.route().unwrap_or_default();
+
         let options = match route {
             EVENTS => {
                 let goes = self
@@ -385,6 +390,7 @@ impl Simulator {
             STICKERS => vec![option("delete", "Delete Sticker")],
             _ => return,
         };
+
         let title = self
             .listed()
             .into_iter()
@@ -517,6 +523,7 @@ impl Simulator {
             "jpg" | "jpeg" => "image/jpeg",
             _ => "image/png",
         };
+
         let field = if *shelf == "emojis" { "image" } else { "file" };
         let mut body = json!({ "name": word, "description": "", "tags": "smile" });
         body[field] = json!(format!("data:{kind};base64,{data}"));
