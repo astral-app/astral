@@ -18,7 +18,9 @@ unsafe extern "C" {
 fn pixels_wide(points: CGSize) -> Option<u32> {
     let side = points.width.max(points.height) * f64::from(restyled_icons::SCALE);
 
-    (side >= 1.0 && side <= LARGEST_SIDE).then(|| side.round() as u32)
+    (1.0..=LARGEST_SIDE)
+        .contains(&side)
+        .then(|| side.round() as u32)
 }
 
 fn read(name: &str) -> Option<Picture> {
