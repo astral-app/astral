@@ -178,3 +178,18 @@ fn a_call_with_a_function_among_its_values_cannot_be_pinned() {
         "options holds a function, which can't be pinned"
     );
 }
+
+#[test]
+fn an_edit_that_does_not_compile_says_where_it_went_wrong() {
+    let mut probe = Probe::start("broken", HELPER);
+    let target = helper_target();
+    let call = probe
+        .pin(&target.chunk, &pins::functions(HELPER)[0])
+        .expect("a pin");
+    let file = probe.root.join("plugins").join(PLUGIN).join("lib/text.lua");
+    std::fs::write(&file, format!("lower{HELPER}")).expect("an edit");
+    host::reload(PLUGIN);
+    let problem = make(&pinned(target, call)).expect_err("a problem");
+
+    assert!(problem.contains("lib.text:1: syntax error"), "{problem}");
+}

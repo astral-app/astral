@@ -70,6 +70,10 @@ fn call(pinned: &Pinned) -> Result<Made, String> {
     let plugin = pinned.plugin.as_str();
     restart(plugin);
 
+    if let Some(problem) = why_not_running(plugin) {
+        return Err(problem);
+    }
+
     if let Some(module) = module_of(&pinned.target)
         && let Some(problem) = problem_of(&host::eval(plugin, &required(module)))
     {
@@ -77,12 +81,10 @@ fn call(pinned: &Pinned) -> Result<Made, String> {
     }
 
     let Some(state) = state(plugin) else {
-        return Err(why_not_running(plugin).unwrap_or_else(|| {
-            format!(
-                "The plugin did not make the function {} when it started",
-                pinned.target.name
-            )
-        }));
+        return Err(format!(
+            "The plugin did not make the function {} when it started",
+            pinned.target.name
+        ));
     };
 
     let arguments = pinned

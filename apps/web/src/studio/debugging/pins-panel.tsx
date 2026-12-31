@@ -160,7 +160,14 @@ export function PinsPanel(props: PinsPanelProps) {
 								Further values it was given are not part of the pin.
 							</p>
 						</Show>
-						<Show when={pins.made} fallback={<p>Calling it…</p>}>
+						<Show
+							when={pins.made}
+							fallback={
+								<Show when={pins.running}>
+									<p>Calling it…</p>
+								</Show>
+							}
+						>
 							{(made) => (
 								<div aria-busy={pins.running ? 'true' : 'false'}>
 									<p>
