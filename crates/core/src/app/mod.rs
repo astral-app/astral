@@ -3,6 +3,7 @@ pub mod background;
 mod backup_restore;
 pub mod bridge_discovery;
 pub mod bundles;
+pub mod cause_search;
 pub mod changelog;
 pub mod classic_client;
 pub mod cloud;
@@ -474,7 +475,9 @@ pub fn prepare(launch: Launch) -> &'static App {
     let plugins = std::path::Path::new(&state).join("plugins");
     crate::plugins::rollback::finish_replacements(&plugins);
 
-    let rolled_back = if verdict.roll_back != 0 {
+    let searched = cause_search::open(std::path::Path::new(&state), verdict.failed);
+
+    let rolled_back = if verdict.roll_back != 0 && searched == cause_search::Launch::Ordinary {
         crate::plugins::rollback::roll_back(&plugins)
     } else {
         crate::plugins::rollback::finish_roll_backs(&plugins)
@@ -514,7 +517,11 @@ pub fn prepare(launch: Launch) -> &'static App {
         discord_directory: launch.discord_directory,
         discord_version: launch.discord_version,
         languages: launch.languages,
-        recovering: verdict.enter_recovery != 0,
+        recovering: match searched {
+            cause_search::Launch::Ordinary => verdict.enter_recovery != 0,
+            cause_search::Launch::WithoutAddons => true,
+            cause_search::Launch::Trial => false,
+        },
         failed_launches: verdict.failures,
         environment,
     });
@@ -594,6 +601,11 @@ pub fn start() -> usize {
         let _span = trace::span("start");
         let safe_mode = current.flag("astral", "safe-mode", false);
         let safe_start = recovery::safe_starting();
+
+        if safe_mode || safe_start {
+            cause_search::give_up();
+        }
+
         lua_host::set_platform(Some(platform::platform_call));
         lua_host::start(
             vec![format!("{}/plugins", current.state)],
@@ -623,7 +635,9 @@ pub fn start() -> usize {
         cloud::foreground();
         theme_schedule::await_change(current);
 
-        if current.recovering() && !safe_mode {
+        let explained = !safe_mode && !safe_start && cause_search::explain_launch();
+
+        if current.recovering() && !safe_mode && !explained {
             recovery::prompt_recovery(current.failed_launches());
         } else if safe_start && !safe_mode {
             recovery::prompt_safe_start();
@@ -637,7 +651,7 @@ pub fn start() -> usize {
 
         reports::save_environment();
 
-        if !safe_mode && !safe_start && !current.recovering() {
+        if !safe_mode && !safe_start && !current.recovering() && !cause_search::searching() {
             expected_listeners::remember();
         }
     }
@@ -749,7 +763,9 @@ pub fn mark_ready() {
 
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_succeed);
 
-    if let Some(current) = app() {
+    let undecided = cause_search::note_healthy();
+
+    if let Some(current) = app().filter(|_| !undecided) {
         crate::plugins::rollback::settle(&std::path::Path::new(&current.state).join("plugins"));
     }
 
