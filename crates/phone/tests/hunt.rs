@@ -291,6 +291,7 @@ hunts! {
     unnamed_item 6,
     page_for_data 7,
     secret_answer 6,
+    shaped_text 5,
 }
 
 fn event(kind: &str, data: &Value) -> Deed {
