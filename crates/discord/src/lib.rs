@@ -31,6 +31,7 @@ pub mod http;
 
 pub mod http_answer;
 pub mod identity;
+mod message_emoji;
 pub mod missing;
 pub mod multipart;
 pub mod policy;
