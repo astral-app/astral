@@ -125,6 +125,7 @@ tools! {
     "print": Json<PrintInput> => String = |Json(request)| Ok(syntax::print(&request.tree, request.source.as_deref()));
     "print_expression": Json<Value> => String = |Json(expression)| crate::print_expression(expression);
     "api_entries": String => Vec<astral_lsp::ApiEntry> = |sdk| Ok(astral_lsp::api_entries(&sdk).into_values().collect());
+    "function_by_example": String => Vec<astral_function_finder::Found> = |question| astral_function_finder::find(&question);
     "outline": String => Vec<Value> = |source| Ok(astral_lsp::document_symbols(&source));
     "language_server": Json<Value> => Vec<Value> = |Json(message)| language_server::answer(&message);
     "enum_literals": String => Vec<(String, String)> = |sdk| Ok(crate::enum_literals(&sdk));
@@ -221,6 +222,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_view_as": Json<phone::ViewAs> => () = |Json(view)| phone::view_as(view);
     #[cfg(feature = "preview")]
+    "phone_object": Json<phone::ObjectCommand> => phone::ObjectReply = |Json(command)| phone::object(command);
+    #[cfg(feature = "preview")]
     "phone_apps": Json<phone::InstalledApps> => () = |Json(installed)| phone::install_apps(installed);
     #[cfg(feature = "preview")]
     "phone_journal": Json<phone::Recall> => phone::JournalReply = |Json(recall)| phone::journal(recall);
@@ -279,5 +282,25 @@ mod tests {
             let answer = run(name, input);
             assert!(answer.is_ok(), "{name}: {answer:?}");
         }
+    }
+
+    #[test]
+    fn a_function_is_found_from_an_example() {
+        let answer =
+            run("function_by_example", r#""  a " -> "a""#).expect("the example is readable");
+
+        assert!(answer.contains("string.strip"), "{answer}");
+    }
+
+    #[test]
+    fn helpers_with_a_built_in_twin_get_a_hint() {
+        let request = r#"{"source":"local fn trim(text)\n\treturn text:match(\"^%s*(.-)%s*$\")\nend\nprint(trim(\" a \"))\n"}"#;
+        let answer = run("lint", request).expect("the request is readable");
+
+        assert!(
+            answer.contains("string.strip(text) gave the same answers as trim()"),
+            "{answer}"
+        );
+        assert!(answer.contains("info"), "{answer}");
     }
 }

@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '~/json';
 
 import type * as CoreAppUiAudit from './core-app-ui-audit.gen';
+import type * as FunctionFinderSearch from './function-finder-search.gen';
 import type * as GraphicsFlashing from './graphics-flashing.gen';
 import type * as Layout from './layout.gen';
 import type * as LayoutDraw from './layout-draw.gen';
@@ -79,6 +80,7 @@ export type Tools = {
 	print: { input: Studio.PrintInput; reply: string };
 	print_expression: { input: JsonValue; reply: string };
 	api_entries: { input: string; reply: Array<Lsp.ApiEntry> };
+	function_by_example: { input: string; reply: Array<FunctionFinderSearch.Found> };
 	outline: { input: string; reply: Array<JsonValue> };
 	language_server: { input: JsonValue; reply: Array<JsonValue> };
 	enum_literals: { input: string; reply: Array<[string, string]> };
@@ -137,6 +139,7 @@ export type Tools = {
 	net_fail: { input: PhoneRequests.Failed; reply: PhoneRequests.Next };
 	net_arrive: { input: PhoneRequests.Arrived; reply: PhoneRequests.Next };
 	phone_view_as: { input: StudioPhone.ViewAs; reply: null };
+	phone_object: { input: StudioPhone.ObjectCommand; reply: StudioPhone.ObjectReply };
 	phone_apps: { input: StudioPhone.InstalledApps; reply: null };
 	phone_journal: { input: StudioPhone.Recall; reply: StudioPhone.JournalReply };
 	phone_bridge: { input: StudioPhone.BridgeRequest; reply: Array<JsonValue> };

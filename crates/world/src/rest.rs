@@ -909,6 +909,17 @@ impl World {
             .ok_or_else(|| unknown(10008, "Message"))
     }
 
+    pub(crate) fn pins_changed(&mut self, channel: &str) {
+        let mut event =
+            json!({ "channel_id": channel, "last_pin_timestamp": ids::timestamp(self.now_ms) });
+
+        if let Some(guild) = self.guild_of(channel) {
+            event["guild_id"] = json!(guild);
+        }
+
+        self.emit("CHANNEL_PINS_UPDATE", event);
+    }
+
     pub(crate) fn pin_as(
         &mut self,
         user: &str,
@@ -918,14 +929,7 @@ impl World {
     ) -> Option<Value> {
         self.edit_message(channel, id, &json!({ "pinned": on }))?;
 
-        let mut event =
-            json!({ "channel_id": channel, "last_pin_timestamp": ids::timestamp(self.now_ms) });
-
-        if let Some(guild) = self.guild_of(channel) {
-            event["guild_id"] = json!(guild);
-        }
-
-        self.emit("CHANNEL_PINS_UPDATE", event);
+        self.pins_changed(channel);
 
         if !on {
             return Some(Value::Null);
@@ -1200,9 +1204,13 @@ impl World {
             }
         }
 
+        self.keep_channel(channel, changed)
+    }
+
+    pub(crate) fn keep_channel(&mut self, channel: &str, changed: Value) -> Value {
         self.channels.insert(channel.to_owned(), changed.clone());
 
-        let event = if is_thread(found) {
+        let event = if is_thread(&changed) {
             "THREAD_UPDATE"
         } else {
             "CHANNEL_UPDATE"

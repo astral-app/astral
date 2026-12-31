@@ -76,11 +76,11 @@ fn is_kind(value: &Value, kind: &str) -> bool {
     }
 }
 
-fn is_snowflake(text: &str) -> bool {
+pub(crate) fn is_snowflake(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-fn is_moment(text: &str) -> bool {
+pub(crate) fn is_moment(text: &str) -> bool {
     let bytes = text.as_bytes();
 
     bytes.len() >= 20 && bytes[4] == b'-' && bytes[7] == b'-' && bytes[10] == b'T'

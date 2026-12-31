@@ -15,9 +15,11 @@ import type * as PhoneJudgeTrial from './phone-judge-trial.gen';
 import type * as PhonePinned from './phone-pinned.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
+import type * as PhoneSimulatorObjects from './phone-simulator-objects.gen';
 import type * as PhoneTogether from './phone-together.gen';
 import type * as PhoneWalk from './phone-walk.gen';
 import type * as WorldCrowd from './world-crowd.gen';
+import type * as WorldObjects from './world-objects.gen';
 
 export type AddonTestCommand = { command: 'begin'; addon: string; file: string; source: string } | { command: 'stop' };
 
@@ -57,11 +59,17 @@ export type JudgeReply = PhoneJudgeMovement.Movements | null | Array<PhoneJudgeG
 
 export type LineJob = { request: number; text?: string | null };
 
+export type ObjectCommand = { command: 'at'; nodes: Array<number> } | { command: 'read'; places: Array<WorldObjects.ObjectPlace> } | { command: 'edit'; change: PhoneSimulatorObjects.ObjectChange } | { command: 'undo' } | { command: 'showing'; place: WorldObjects.ObjectPlace };
+
+export type ObjectReply = ReadObjects | Array<number> | boolean | null;
+
 export type PaletteTokens = { tokens: number };
 
 export type PinCommand = { command: 'functions'; source: string } | { command: 'wait'; chunk: string; line: number; parameters: Array<string> } | { command: 'caught' } | { command: 'forget' } | { command: 'make'; pinned: PhonePinned.Pinned } | { command: 'test'; pinned: PhonePinned.Pinned };
 
 export type PinReply = Array<LuaPins.Function> | CaughtCall | PhonePinned.Made | string | null;
+
+export type ReadObjects = { objects: Array<WorldObjects.Object>; can_undo: boolean };
 
 export type Recall = { kind: 'list'; after: number } | { kind: 'look'; moment: number } | { kind: 'scenario'; name: string; folder: string; from: number; to: number } | { kind: 'plugin_test'; plugin: string; from: number; to: number };
 

@@ -14,7 +14,7 @@ use crate::input::Input;
 use crate::journal::{Cause, Journal};
 use crate::routes::Touch;
 use crate::session::{hearing, identified_by};
-use crate::simulator::Simulator;
+use crate::simulator::{ObjectChange, Simulator};
 use crate::together::{general, link_in, message_like};
 
 const PATCH: &str = "astral.ui.patch";
@@ -58,6 +58,10 @@ pub enum Again {
     Person {
         command: Value,
     },
+    Edit {
+        change: ObjectChange,
+    },
+    UndoEdit,
     System {
         event: String,
     },
@@ -319,6 +323,8 @@ pub(crate) fn act(simulator: &mut Simulator, deed: &Again) -> bool {
         Again::Person { command } => {
             return simulator.act_as(command).is_ok();
         }
+        Again::Edit { change } => return simulator.edit_object(change).is_ok(),
+        Again::UndoEdit => return simulator.undo_object(),
         Again::System { event } => simulator.announce(event),
     }
 

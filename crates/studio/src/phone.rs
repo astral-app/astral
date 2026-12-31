@@ -28,8 +28,9 @@ use astral_phone::together::{self, Added, Difference, Step};
 use astral_phone::walk;
 
 use astral_phone::{
-    App, Chaos, Frame, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why,
-    Written, write_hunted_phone_test, write_hunted_test, write_plugin_test, write_scenario,
+    App, Chaos, Frame, Har, Input, Listed, Look, Object, ObjectChange, ObjectPlace, ObservedCall,
+    Pace, Setup, Simulator, Why, Written, write_hunted_phone_test, write_hunted_test,
+    write_plugin_test, write_scenario,
 };
 
 use serde::{Deserialize, Serialize};
@@ -567,6 +568,48 @@ pub fn act(command: &Value) -> Result<Value, String> {
 #[derive(Deserialize)]
 pub struct ViewAs {
     roles: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum ObjectCommand {
+    At { nodes: Vec<i32> },
+    Read { places: Vec<ObjectPlace> },
+    Edit { change: ObjectChange },
+    Undo,
+    Showing { place: ObjectPlace },
+}
+
+#[derive(Serialize)]
+pub struct ReadObjects {
+    objects: Vec<Object>,
+    can_undo: bool,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum ObjectReply {
+    Objects(ReadObjects),
+    Nodes(BTreeSet<i32>),
+    Undone(bool),
+    Done(()),
+}
+
+/// Reads and changes what the simulated Discord holds.
+pub fn object(command: ObjectCommand) -> Result<ObjectReply, String> {
+    with_phone(|simulator| match command {
+        ObjectCommand::At { nodes } => Ok(ObjectReply::Objects(ReadObjects {
+            objects: simulator.objects_at(&nodes),
+            can_undo: simulator.can_undo_object(),
+        })),
+        ObjectCommand::Read { places } => Ok(ObjectReply::Objects(ReadObjects {
+            objects: simulator.objects(&places),
+            can_undo: simulator.can_undo_object(),
+        })),
+        ObjectCommand::Edit { change } => simulator.edit_object(&change).map(ObjectReply::Done),
+        ObjectCommand::Undo => Ok(ObjectReply::Undone(simulator.undo_object())),
+        ObjectCommand::Showing { place } => Ok(ObjectReply::Nodes(simulator.nodes_showing(&place))),
+    })?
 }
 
 pub fn view_as(view: ViewAs) -> Result<(), String> {
