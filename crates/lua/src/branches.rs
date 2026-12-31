@@ -534,11 +534,16 @@ fn branch(lua: &mut Lua) -> Outcome {
         pass(hunt, Passed::Went(id, side));
 
         if let Some(shown) = shown {
-            let shown = if hunt.sites.get(id).is_some_and(|site| is_private(&site.text)) {
+            let shown = if hunt
+                .sites
+                .get(id)
+                .is_some_and(|site| is_private(&site.text))
+            {
                 HIDDEN.to_owned()
             } else {
                 shown
             };
+
             pass(hunt, Passed::Was(id, shown));
         }
     }
