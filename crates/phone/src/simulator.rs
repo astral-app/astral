@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
+use astral_core::settings::{navigator, pages::settings_route_of};
 use astral_core::support::local_clock::{self, LocalZone};
-use astral_core::wire::decorate::FIRST_TAG_ID;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_core::wire::refresh_scope;
 use astral_guest::Payload;
@@ -132,6 +132,7 @@ const MAX_GROUP_PICKS: usize = 24;
 const FORWARDED: u64 = 1;
 const PUBLIC_THREAD: u64 = 11;
 const TEST_CHANNEL: &str = "test-channel";
+const SETTINGS: &str = "settings";
 const SETTINGS_PAGE: &str = "settings.row.astral.";
 const GATE: &str = "astral.support-gate";
 const GATE_ACCEPTED: &str = "accepted";
@@ -500,7 +501,7 @@ pub(crate) fn is_from_discord(node: &Value) -> bool {
 
 /// Whether Discord drew the node with this number, not astral or an addon.
 pub(crate) fn is_discords(id: i64) -> bool {
-    !ASTRAL_NODES.contains(&id) && id < i64::from(FIRST_TAG_ID)
+    !ASTRAL_NODES.contains(&id) && id < i64::from(dress::FIRST_ASTRAL_NODE)
 }
 
 fn covers_field(pressed: &Pressed<'_>) -> bool {
@@ -1433,6 +1434,13 @@ impl Simulator {
         true
     }
 
+    /// Opens the settings page of an addon from Discord's settings.
+    pub(crate) fn open_settings_of(&mut self, plugin: &str) {
+        self.visit(SETTINGS);
+        navigator::open_routes(&[settings_route_of(plugin)]);
+        self.phone.settle();
+    }
+
     pub fn go_to(&mut self, target: &str) -> Result<(), String> {
         self.note(Some(Cause::Open {
             route: target.to_owned(),
@@ -1443,7 +1451,7 @@ impl Simulator {
             [TEST_CHANNEL] => self.visit_channel(None),
             ["channel", _, channel] => self.visit_channel(Some(channel)),
             ["settings", page] => {
-                self.visit("settings");
+                self.visit(SETTINGS);
                 let wanted = format!("{SETTINGS_PAGE}{page}");
                 let row = self
                     .phone

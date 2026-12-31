@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::lint;
+use astral_start::rust;
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo;
 use astral_tools_build::signing;
@@ -222,7 +223,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let work = repo::scratch()?;
 
     if parts.contains(&"rust") {
-        lint::test_rust()?;
+        rust::test()?;
     }
 
     if parts.contains(&"native") {

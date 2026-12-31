@@ -15,6 +15,7 @@ type Tools = Pick<SimulatedPhone, 'tool'>;
 
 const BATCH_MS = 250;
 const MOST_AT_ONCE = 200;
+const SETTINGS_BUTTON = 'astral.row.button.';
 const VOICE_STATE = 4;
 
 /**
@@ -56,6 +57,14 @@ function eventDetail(event: JsonObject): string {
 	return typeof content === 'string' ? ` with ${JSON.stringify(content)}` : '';
 }
 
+function controlName(label: string): string {
+	if (label.startsWith(SETTINGS_BUTTON)) {
+		return `the button ${label.slice(SETTINGS_BUTTON.length)} in its settings`;
+	}
+
+	return label || 'an unnamed control';
+}
+
 /**
  * Says what a step does.
  * @param deed The step.
@@ -82,9 +91,11 @@ export function describeDeed(deed: Deed): string {
 		case 'shown':
 			return `Discord shows ${deed.id}`;
 		case 'open':
-			return `Open ${deed.route}`;
+			return deed.route === 'addon.settings'
+				? "Open the addon's settings"
+				: `Open ${deed.route}`;
 		case 'press':
-			return `${deed.hold ? 'Hold' : 'Tap'} ${deed.label || 'an unnamed control'}`;
+			return `${deed.hold ? 'Hold' : 'Tap'} ${controlName(deed.label)}`;
 		case 'type':
 			return `Type ${JSON.stringify(deed.text)} into ${deed.label || 'an unnamed field'}`;
 		case 'restart':

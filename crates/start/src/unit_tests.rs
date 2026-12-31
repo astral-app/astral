@@ -1,5 +1,5 @@
-use astral_tools_build::problems;
-use astral_tools_build::repo;
+use crate::problems;
+use crate::repo;
 
 const DEFAULT_LIBRARY: &str = "src/lib.rs";
 const TEST: &str = "#[test]";

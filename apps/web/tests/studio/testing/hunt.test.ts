@@ -37,6 +37,20 @@ describe('hunt', () => {
 		expect(asked[2]).toEqual({ command: 'step', trials: 2 });
 	});
 
+	test('names a button in the settings of an addon', () => {
+		expect(describeDeed({ kind: 'open', route: 'addon.settings' })).toBe(
+			"Open the addon's settings",
+		);
+		expect(
+			describeDeed({
+				kind: 'press',
+				label: 'astral.row.button.manage',
+				after: 0,
+				hold: false,
+			}),
+		).toBe('Tap the button manage in its settings');
+	});
+
 	test('says what each step does', () => {
 		const event = { t: 'MESSAGE_CREATE', d: { content: 'a "b"' } };
 

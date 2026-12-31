@@ -2427,6 +2427,11 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
     }
 }
 
+/// The route of an addon's own settings page.
+pub fn settings_route_of(identifier: &str) -> String {
+    format!("{PLUGIN_SETTINGS_ROUTE}{identifier}")
+}
+
 #[optimize(size)]
 fn plugin_settings_page(identifier: &str) -> Page {
     let Some(plugin) = plugin_with_id(identifier).filter(|plugin| !flag(plugin, "internal")) else {
@@ -3995,7 +4000,7 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
     } else if key == "edit-source" {
         edit_source(identifier, &plugin, changed);
     } else if key == "open-settings" {
-        return Some(format!("{PLUGIN_SETTINGS_ROUTE}{identifier}"));
+        return Some(settings_route_of(identifier));
     } else if super::sound_volume_row::slid(identifier, key) {
         changed();
     } else if key == super::plugin_scope_page::ROW {
@@ -4486,7 +4491,7 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
 
     if let Some(identifier) = key.strip_prefix("settings.plugin.") {
-        return Some(format!("{PLUGIN_SETTINGS_ROUTE}{identifier}"));
+        return Some(settings_route_of(identifier));
     }
 
     if let Some(identifier) = key.strip_prefix("more.plugin.") {
