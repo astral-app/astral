@@ -96,7 +96,7 @@ jobs:
           (cd target && tar --zstd -cf "$RUNNER_TEMP/simulator.tar.zst" studio/preview.wasm studio/painter* studio/discord-icons.pack studio-brotli)
           aws s3 cp --only-show-errors --endpoint-url "$ENDPOINT" "$RUNNER_TEMP/simulator.tar.zst" "s3://astral-ci-cache/website/$DIGEST.tar.zst"
 
-      - name: Store the bundle for the server
+      - name: Store the bundle for the deploy
         if: steps.inputs.outputs.built != 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
@@ -131,33 +131,7 @@ jobs:
   deploy:
     name: Deploy astral.llc
     needs: bundle
-    if: ${{ !cancelled() && needs.bundle.outputs.deploy == 'true' && vars.DEPLOY_ENABLED == 'true' && vars.WEBSITE_ON_CLOUDFLARE != 'true' }}
-    # Deploys queue rather than cancel, so a half-finished restart is never interrupted; pushes
-    # made during a deploy coalesce into one more, and each deploys origin/main's head.
-    concurrency:
-      group: deploy-web
-      cancel-in-progress: false
-    # The self-hosted runner on the production box, as the ci-astral user; it carries only this label.
-    runs-on: astral-deploy
-    timeout-minutes: 60
-    steps:
-      - name: Deploy production
-        env:
-          SHA: ${{ github.sha }}
-        run: |
-          for attempt in 1 2; do
-            if sudo -n /usr/local/bin/astral-deploy "$SHA"; then
-              exit 0
-            fi
-            echo "::warning::Deploy attempt $attempt failed"
-            sleep 30
-          done
-          exit 1
-
-  cloudflare:
-    name: Deploy astral.llc to Cloudflare
-    needs: bundle
-    if: ${{ !cancelled() && needs.bundle.outputs.deploy == 'true' && vars.DEPLOY_ENABLED == 'true' && vars.WEBSITE_ON_CLOUDFLARE == 'true' }}
+    if: ${{ !cancelled() && needs.bundle.outputs.deploy == 'true' && vars.DEPLOY_ENABLED == 'true' }}
     concurrency:
       group: deploy-web
       cancel-in-progress: false
