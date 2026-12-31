@@ -2793,7 +2793,7 @@ function astral.messages.set_text(channel, message, text, options) end
 ---@param message astral.MessageId
 ---@return string?
 function astral.messages.get_text(message) end
----Shows a message only you see in a channel, from astral, with Discord's "Only you can see this" footer.
+---Shows a message only you see in a channel, from astral, with Discord's "Only you can see this" footer. Its `components` may hold buttons, menus and the other parts of Discord's own bot messages; `astral.messages.on_control` hears when someone uses one (API 0.38.0).
 ---@param channel_id astral.ChannelId
 ---@param message string|table text, or message fields such as content and embeds
 ---@return string? message_id
@@ -2809,6 +2809,28 @@ function astral.messages.edit_local(channel_id, message_id, message) end
 ---@param message_id astral.MessageId
 ---@return boolean dispatched
 function astral.messages.delete_local(channel_id, message_id) end
+---@class astral.ControlUse
+---@field id string the `custom_id` you gave the control or the form
+---@field name string the part of `id` before its first colon
+---@field argument? string the part of `id` after its first colon
+---@field kind "button"|"menu"|"form"
+---@field channel_id astral.ChannelId
+---@field guild_id? astral.GuildId
+---@field message_id? astral.MessageId the message that holds the control
+---@field values? string[] what was picked in a menu: the values of its options, or the ids of users, roles or channels
+---@field fields? table<string, any> what was entered in a form, by the `custom_id` of each field
+---@class astral.ControlForm
+---@field id string names the form as a `custom_id` names a control: sending it calls the `on_control` function of that name
+---@field title string
+---@field components table[] Discord's form parts, such as `{ type = 18, label = "Name", component = { type = 4, style = 1, custom_id = "name" } }`
+---@class astral.ControlAnswer
+---@field edit? string|table changes the message that holds the control, on this device only
+---@field form? astral.ControlForm opens a form
+---Runs `callback` when someone uses a control this plugin put into a message with `astral.messages.send_local` or a command's reply, or sends a form it opened. A control belongs to `name` when its `custom_id` is that name, alone or followed by a colon and more, such as `vote:yes`. Return text or a message to answer with one only you see, `{ edit = message }` to change the message, `{ form = form }` to open a form, or nothing. Discord draws all of it and says that the interaction failed when no function answers. The messages go away when Discord loads the channel again. Needs `messages.local`; API 0.38.0.
+---@param name string
+---@param callback fun(used: astral.ControlUse): string|table|astral.ControlAnswer|nil
+---@return astral.Registration
+function astral.messages.on_control(name, callback) end
 
 astral.discord = {}
 ---@param id astral.GuildId

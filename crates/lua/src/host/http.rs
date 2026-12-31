@@ -10,12 +10,14 @@ use serde_json::{Value, json};
 use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::commands::{Command, chosen, under_subcommands, with_files};
+use crate::host::controls::{self, Answer};
 use crate::host::message_lists::{Place, place_of};
 use crate::host::registrations::{self, Registration};
 use crate::host::required_hooks::{self, RequiredHook};
 use crate::host::shared_answer::{self, SharedAnswer};
 use crate::host::{self as host, Plugin};
 use crate::support::address::{self, Address};
+use crate::support::interactions::{CONTROL, EPHEMERAL, FORM, NO_ANSWER};
 use crate::support::translations::tr_with;
 
 pub const HOLD_REQUEST: &str = "hold";
@@ -1056,6 +1058,18 @@ fn answer_autocomplete(name: &str, data: &Value, context: &CommandContext, paylo
     }
 }
 
+fn owned_reply(name: &str, data: &Value, reply: Option<Value>) -> CommandReply {
+    let mut reply = lua_reply(reply);
+
+    if let CommandReply::Local(message) = &mut reply
+        && let Some((plugin, _)) = running_command_owner(name, data)
+    {
+        controls::claim_message(unsafe { (*plugin).identifier() }, message, EPHEMERAL);
+    }
+
+    reply
+}
+
 fn run_plugin_command(name: &str, data: &Value, context: &CommandContext) -> Outcome {
     match call_plugin_command(name, data, context, core::ptr::null_mut()) {
         Called::Unknown => Outcome::Unknown,
@@ -1063,7 +1077,7 @@ fn run_plugin_command(name: &str, data: &Value, context: &CommandContext) -> Out
         Called::Refused(option) => Outcome::Replied(CommandReply::Local(
             json!({ "content": tr_with("ASTRAL_COMMAND_REFUSED", &[("option", option)]) }),
         )),
-        Called::Returned(reply) => Outcome::Replied(lua_reply(reply)),
+        Called::Returned(reply) => Outcome::Replied(owned_reply(name, data, reply)),
     }
 }
 
@@ -1321,11 +1335,100 @@ fn send_from_interaction(
     request.headers = headers;
 }
 
+fn interaction_id() -> String {
+    command_id("interaction", &host::next_request().to_string())
+}
+
+fn accepted() -> HttpDecision {
+    HttpDecision {
+        changed: false,
+        response: Some(HttpResponse {
+            status: 204,
+            headers: Vec::new(),
+            body: Vec::new(),
+        }),
+    }
+}
+
+fn announce(kind: &str, data: &Value) {
+    dispatch_gateway(&json!({ "op": 0, "t": kind, "s": null, "d": data }));
+}
+
+fn open_form(channel: &str, ids: &Value, form: &Value) {
+    let application = json!({
+        "id": COMMAND_APPLICATION, "name": "astral", "icon": COMMAND_APPLICATION_ICON,
+        "bot": { "id": COMMAND_APPLICATION, "username": "astral", "discriminator": "0", "avatar": null, "bot": true },
+    });
+
+    announce(
+        "INTERACTION_MODAL_CREATE",
+        &json!({
+            "id": ids["id"], "nonce": ids["nonce"], "channel_id": channel, "application": application,
+            "custom_id": form["custom_id"], "title": form["title"], "components": form["components"],
+        }),
+    );
+}
+
+fn edit_used(owner: &str, payload: &Value, mut fields: Value) {
+    let text = |name: &str| payload[name].as_str().unwrap_or_default();
+    let (channel, message) = (text("channel_id"), text("message_id"));
+    controls::claim_edit(owner, channel, message, &mut fields);
+
+    for name in ["channel_id", "guild_id"] {
+        if !payload[name].is_null() {
+            fields[name] = payload[name].clone();
+        }
+    }
+
+    announce("MESSAGE_UPDATE", &fields);
+}
+
+fn answer_control(payload: &Value) {
+    let ids = json!({ "id": interaction_id(), "nonce": payload["nonce"] });
+    let used = controls::used(payload);
+    let answer = used
+        .as_ref()
+        .and_then(|used| Some((used.owner(), used.answer()?)));
+    announce("INTERACTION_CREATE", &ids);
+
+    let Some((owner, answer)) = answer else {
+        let mut failure = ids;
+        failure["reason_code"] = json!(NO_ANSWER);
+        announce("INTERACTION_FAILURE", &failure);
+        return;
+    };
+
+    let channel = payload["channel_id"].as_str().unwrap_or_default();
+
+    if let Answer::Form(form) = &answer {
+        open_form(channel, &ids, form);
+        return;
+    }
+
+    announce("INTERACTION_SUCCESS", &ids);
+
+    match answer {
+        Answer::Edit(fields) => edit_used(owner, payload, fields),
+        Answer::Message(message) => {
+            crate::host::ui::send_local_message_json(channel, &message, |message| {
+                host::platform_flag(crate::host::platform_call::Call::DispatchGateway { message })
+            });
+        }
+        Answer::Form(_) | Answer::Nothing => {}
+    }
+}
+
 fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
     let payload = interaction_payload(request)?;
 
     if payload.get("application_id").and_then(Value::as_str) != Some(COMMAND_APPLICATION) {
         return None;
+    }
+
+    if matches!(payload["type"].as_u64(), Some(CONTROL | FORM)) {
+        answer_control(&payload);
+
+        return Some(accepted());
     }
 
     let data = payload.get("data").cloned().unwrap_or_else(|| json!({}));
@@ -1350,26 +1453,12 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
     if payload.get("type").and_then(Value::as_i64) == Some(AUTOCOMPLETE_INTERACTION) {
         answer_autocomplete(&name, &data, &context, &payload);
 
-        return Some(HttpDecision {
-            changed: false,
-            response: Some(HttpResponse {
-                status: 204,
-                headers: Vec::new(),
-                body: Vec::new(),
-            }),
-        });
+        return Some(accepted());
     }
 
     let channel = context.channel_id.clone();
 
-    let mut decision = HttpDecision {
-        changed: false,
-        response: Some(HttpResponse {
-            status: 204,
-            headers: Vec::new(),
-            body: Vec::new(),
-        }),
-    };
+    let mut decision = accepted();
 
     let native = native_commands()
         .into_iter()
@@ -1393,12 +1482,7 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let interaction = command_id(
-        "interaction",
-        &host::NEXT_REQUEST
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-            .to_string(),
-    );
+    let interaction = interaction_id();
     let snowflake = crate::host::ui::snowflake_text(&channel);
     let sends = matches!(reply, CommandReply::Send { .. }) && snowflake;
 
@@ -1499,7 +1583,7 @@ pub fn wants_http(method: &str, host_name: &str, path: &str) -> bool {
 
     let _held = host::lock();
 
-    if (is_command_index(method, path) || is_interaction(method, path)) && has_commands() {
+    if (is_command_index(method, path) && has_commands()) || is_interaction(method, path) {
         return true;
     }
 
@@ -1771,7 +1855,6 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
     }
 
     if is_interaction(&request.method, &request.path)
-        && has_commands()
         && let Some(handled) = handle_interaction(request)
     {
         return handled;

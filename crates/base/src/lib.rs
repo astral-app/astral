@@ -20,6 +20,7 @@ pub mod generated_images;
 pub mod host_callback;
 pub mod ids;
 pub mod image_cache;
+pub mod interactions;
 pub mod json_bounds;
 
 #[cfg(feature = "kill-points")]
