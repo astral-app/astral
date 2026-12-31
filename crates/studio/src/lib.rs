@@ -805,6 +805,7 @@ mod phone_effects;
 
 mod qr;
 mod selector;
+mod shader_layers;
 mod tap_macro;
 mod text;
 mod theme;
