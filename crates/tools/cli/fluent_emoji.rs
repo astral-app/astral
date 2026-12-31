@@ -13,7 +13,7 @@ use crate::repo;
 const USAGE: &str = "usage: astral fluent-emoji <pack folder> [code points ...]";
 const ORIGINALS: &str = "microsoft/fluentui-emoji-animated";
 const REVISION: &str = "daa0365c09795789ed2bc6e8b228c97736cb6669";
-const PROGRAMS: [&str; 5] = ["curl", "tar", "ffmpeg", "cwebp", "webpmux"];
+
 const TONES: [(&str, &str); 5] = [
     ("Light", "1f3fb"),
     ("Medium-Light", "1f3fc"),
@@ -21,6 +21,7 @@ const TONES: [(&str, &str); 5] = [
     ("Medium-Dark", "1f3fe"),
     ("Dark", "1f3ff"),
 ];
+
 const SMALLER: &str = "premultiply=inplace=1,scale=128:128:flags=lanczos,unpremultiply=inplace=1";
 const COLOUR_QUALITY: &str = "60";
 const EDGE_QUALITY: &str = "50";
@@ -251,10 +252,6 @@ fn total(files: &[PathBuf]) -> u64 {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let (pack, wanted) = arguments.split_first().ok_or(USAGE)?;
-
-    if let Some(missing) = PROGRAMS.iter().find(|name| !repo::has_command(name)) {
-        return Err(format!("{missing} is not installed"));
-    }
 
     let wanted: BTreeSet<&str> = wanted.iter().map(String::as_str).collect();
     let scratch = repo::scratch()?;
