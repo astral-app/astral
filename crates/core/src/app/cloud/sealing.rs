@@ -261,6 +261,7 @@ pub fn write(
         sealed: Some(sealed),
         unseal: false,
     };
+
     let expected = State {
         revision,
         updated_at: None,

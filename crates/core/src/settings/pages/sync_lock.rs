@@ -139,6 +139,7 @@ fn confirm_turning_off() {
         destructive: true,
         ..Question::default()
     };
+
     ask(Pending::Unlock, &question);
 }
 
@@ -163,11 +164,13 @@ pub fn locked_rows() -> Vec<Row> {
 
 pub fn rows() -> Vec<Row> {
     let on = lock::key().is_some();
+
     let explanation = if lock::was_unlocked_elsewhere() {
         "ASTRAL_SYNC_LOCK_UNLOCKED_ELSEWHERE"
     } else {
         "ASTRAL_SYNC_LOCK_DESC"
     };
+
     let mut rows = vec![
         row(
             "cloud-lock",

@@ -18,6 +18,7 @@ pub use astral_sync_format::{
 };
 
 use astral_sync_format::strip::{self, strip_storage};
+
 use astral_sync_format::{
     BUNDLES, MAX_SEALED_BYTES, Put, SEALED_QUERY, applied_parts, is_own_theme, used_parts,
 };
@@ -34,6 +35,7 @@ const INSERT_DOCUMENT: &str = "INSERT INTO sync_documents (account_id, revision,
 
 const UPDATE_DOCUMENT: &str = "UPDATE sync_documents SET revision = ?2, document = ?3, updated_at = ?4 WHERE account_id = ?1 AND revision = ?5 \
      AND (?6 OR document NOT LIKE '{\"sealed\":%')";
+
 const DELETE_DOCUMENT: &str = "DELETE FROM sync_documents WHERE account_id = ?1";
 
 const REMEMBER_DELETION: &str = "INSERT INTO sync_deletions (account_id, token_hash, deleted_at) VALUES (?1, ?2, ?3) \
@@ -222,6 +224,7 @@ async fn read_state(database: &D1Database, account: &str) -> Result<State> {
     let sealed = serde_json::from_str::<SealedRow>(&row.document)
         .ok()
         .map(|row| row.sealed);
+
     let document = match sealed {
         Some(_) => Document::default(),
         None => stored_document(&row.document)?,

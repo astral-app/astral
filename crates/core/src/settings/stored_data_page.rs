@@ -246,6 +246,7 @@ fn ask_to_delete() {
         destructive: true,
         ..Question::default()
     };
+
     cloud::ask(Pending::DeleteAccount, &question);
 }
 

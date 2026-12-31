@@ -124,11 +124,13 @@ fn small_changes_do_not_show_in_the_size() {
 #[test]
 fn a_locked_cloud_is_never_read_as_an_empty_one() {
     let own = key();
+
     let locked = State {
         revision: 2,
         sealed: seal(&own, ACCOUNT, 2, &with_plugins(&["astral.a"])),
         ..nothing_stored()
     };
+
     let readable = State {
         revision: 2,
         document: with_plugins(&["astral.a"]),
@@ -163,11 +165,13 @@ fn a_mistyped_recovery_code_is_refused() {
 #[test]
 fn settings_too_large_to_sync_keep_the_copy_the_cloud_had() {
     let own = key();
+
     let remote = State {
         revision: 1,
         document: with_plugins(&["astral.a"]),
         ..nothing_stored()
     };
+
     let mut document = with_plugins(&["astral.a"]);
     document
         .settings

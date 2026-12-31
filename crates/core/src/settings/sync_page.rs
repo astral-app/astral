@@ -3,6 +3,7 @@ use crate::support::question::Question;
 use super::model::{Page, Row};
 
 use super::pages::sync_lock;
+
 use super::pages::{
     ROW_ACTION, ROW_CHOICE, ROW_DANGER, ROW_INFO, ROW_LINK, ROW_SELECTED, ROW_SWITCH, local_time,
     mana_asset, page, row, section,
@@ -565,6 +566,7 @@ fn confirm(pending: Pending, title: &str, message: &str, action: &str, destructi
         destructive,
         ..Question::default()
     };
+
     cloud::ask(pending, &question);
 }
 
