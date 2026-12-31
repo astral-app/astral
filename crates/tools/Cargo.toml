@@ -55,6 +55,12 @@ path = "../tools-build"
 [dependencies.astral-tools-checks]
 path = "../tools-checks"
 
+[dependencies.astral-data]
+path = "../data"
+
+[dependencies.astral-supply]
+path = "../supply"
+
 [dependencies.astral-core]
 path = "../core"
 default-features = false

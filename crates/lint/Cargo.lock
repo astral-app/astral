@@ -7,6 +7,7 @@ name = "astral-lint"
 version = "0.10.0"
 dependencies = [
  "astral-pluto",
+ "astral-supply",
  "serde",
  "serde_json",
  "sha1",
@@ -22,6 +23,13 @@ dependencies = [
  "md-5",
  "sha1",
  "sha2",
+]
+
+[[package]]
+name = "astral-supply"
+version = "0.1.0"
+dependencies = [
+ "toml",
 ]
 
 [[package]]

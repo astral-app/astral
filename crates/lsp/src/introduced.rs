@@ -1,8 +1,7 @@
 use std::sync::LazyLock;
 
+use astral_supply::INTRODUCED;
 use regex::Regex;
-
-const INTRODUCED: &str = include_str!("../../../packages/sdk/introduced.toml");
 
 static NAME: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"\bastral(?:\.[A-Za-z_]+)+").ok());
@@ -17,6 +16,7 @@ fn parsed(version: &str) -> Version {
 
 pub fn versions() -> Vec<&'static str> {
     INTRODUCED
+        .get()
         .lines()
         .filter_map(|line| line.strip_prefix('"')?.split_once("\" = "))
         .map(|(version, _)| version)
@@ -25,19 +25,22 @@ pub fn versions() -> Vec<&'static str> {
 
 fn introduced(path: &str) -> Option<&'static str> {
     let quoted = format!("\"{path}\"");
-    let at = INTRODUCED.find(&quoted)?;
+    let listed = INTRODUCED.get();
+    let at = listed.find(&quoted)?;
 
-    INTRODUCED[..at]
+    listed[..at]
         .rmatch_indices("\" = [")
         .next()
-        .and_then(|(end, _)| INTRODUCED[..end].rsplit('"').next())
+        .and_then(|(end, _)| listed[..end].rsplit('"').next())
 }
 
 pub fn needed(source: &str) -> &'static str {
     let oldest = "0.0.0";
+
     let Some(name) = NAME.as_ref() else {
         return oldest;
     };
+
     let code = astral_lint::mask::code_mask(source);
 
     name.find_iter(&code)

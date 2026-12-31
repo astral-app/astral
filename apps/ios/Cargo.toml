@@ -24,6 +24,9 @@ path = "../../crates/ios-swift"
 [target.'cfg(target_os = "ios")'.dependencies.astral-app-group]
 path = "../../crates/app-group"
 
+[target.'cfg(target_os = "ios")'.dependencies.astral-data]
+path = "../../crates/data"
+
 [target.'cfg(target_os = "ios")'.dependencies.astral-core]
 path = "../../crates/core"
 
