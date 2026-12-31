@@ -61,6 +61,7 @@ pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
 pub mod scheduled_notifications;
+pub mod screen_steps;
 pub mod session_environment;
 pub mod shares;
 pub mod shown_screen;
@@ -467,6 +468,11 @@ pub fn prepare(launch: Launch) -> &'static App {
     }
 
     crate::support::discord_locale::restore(std::path::Path::new(&state));
+    screen_steps::restore(
+        std::path::Path::new(&state),
+        &launch.discord_version,
+        &launch.commit,
+    );
 
     if let Some(locale) = crate::discord::cache::account_locale() {
         crate::support::discord_locale::remember(&locale);

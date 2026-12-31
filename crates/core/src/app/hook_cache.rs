@@ -3,7 +3,6 @@ use std::path::Path;
 use toml::{Table, Value};
 
 const POINTS: &str = "points";
-const FLAGS: &str = "flags";
 const OFFSETS: &str = "offsets";
 const OPS_ARRIVED: &str = "ops_arrived";
 const HOST_CALL: &str = "host_call";
@@ -83,23 +82,6 @@ pub fn remember_offsets(path: &Path, build: &str, name: &str, found: &[u64]) -> 
         change_section(offsets, build, |entry| {
             entry.insert(name.into(), Value::Array(list));
         });
-    });
-
-    write(path, &table)
-}
-
-pub fn flag(path: &Path, key: &str) -> bool {
-    read(path)
-        .get(FLAGS)
-        .and_then(|flags| flags.get(key))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-}
-
-pub fn set_flag(path: &Path, key: &str) -> bool {
-    let mut table = read(path);
-    change_section(&mut table, FLAGS, |flags| {
-        flags.insert(key.into(), Value::Boolean(true));
     });
 
     write(path, &table)

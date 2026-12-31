@@ -1,9 +1,7 @@
-use astral_core::app::hook_cache::{
-    flag, hook_points, offsets, remember_hook_points, remember_offsets, set_flag,
-};
+use astral_core::app::hook_cache::{hook_points, offsets, remember_hook_points, remember_offsets};
 
 #[test]
-fn hook_points_and_flags_round_trip_per_build() {
+fn hook_points_round_trip_per_build() {
     let directory = std::env::temp_dir().join(format!("astral-hook-cache-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
@@ -13,9 +11,6 @@ fn hook_points_and_flags_round_trip_per_build() {
     assert!(remember_hook_points(&path, "build-b", 0x9, 0));
     assert_eq!(hook_points(&path, "build-a"), Some((0x1234, 0x5678)));
     assert_eq!(hook_points(&path, "build-b"), None);
-    assert!(!flag(&path, "rewriteDisabled.build-a.abc"));
-    assert!(set_flag(&path, "rewriteDisabled.build-a.abc"));
-    assert!(flag(&path, "rewriteDisabled.build-a.abc"));
     assert_eq!(hook_points(&path, "build-a"), Some((0x1234, 0x5678)));
     assert_eq!(offsets(&path, "build-a", "access_gate"), None);
     assert!(remember_offsets(
