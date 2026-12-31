@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.91.0"
 published = "0.91.0"
-sequence = 224
+sequence = 225
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -2086,7 +2086,7 @@ permissions = [
 ]
 base = "plugins/astral.expression-tools/"
 added = 1795625062
-updated = 1798693347
+updated = 1798721381
 
 [[plugins.authors]]
 name = "adrian"
@@ -2727,7 +2727,7 @@ icon = "StarIcon"
 permissions = ["discord.guilds", "ui.insert", "ui.navigate", "ui.patch", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 added = 1797784583
-updated = 1798701901
+updated = 1798721381
 
 [[plugins.authors]]
 name = "adrian"
@@ -3801,7 +3801,7 @@ permissions = [
 ]
 base = "plugins/astral.chatbox-avatar/"
 added = 1798623408
-updated = 1798701901
+updated = 1798721381
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
