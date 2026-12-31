@@ -26,9 +26,7 @@ export type CheckRequest =
 
 export type CheckAnswer = Checked | Marks | FoundFunction[] | null;
 
-export type CheckReply =
-	| { id: number; value: CheckAnswer }
-	| { id: number; error: string };
+export type CheckReply = { id: number; value: CheckAnswer } | { id: number; error: string };
 
 let printed: string[] = [];
 let starting: Promise<CheckingEngine> | undefined;

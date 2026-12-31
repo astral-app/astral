@@ -128,9 +128,7 @@ export function FunctionFinder(props: FunctionFinderProps) {
 						<Match when={functions().length > 0}>
 							<ul class='pg-found-list'>
 								<For each={functions()}>
-									{(found) => (
-										<FoundRow found={found} pick={() => pick(found)} />
-									)}
+									{(found) => <FoundRow found={found} pick={() => pick(found)} />}
 								</For>
 							</ul>
 						</Match>

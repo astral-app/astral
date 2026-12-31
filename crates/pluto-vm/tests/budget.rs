@@ -9,10 +9,12 @@ fn run_counting(source: &str, slices: u32) -> (Result<(), String>, u32) {
     let mut vm = Vm::new();
     let spent = Rc::new(Cell::new(0));
     let counted = spent.clone();
+
     let mask = HookMask {
         count: SLICE,
         lines: false,
     };
+
     vm.set_hook(
         Some(Rc::new(move |_, _| {
             counted.set(counted.get() + 1);
@@ -123,10 +125,12 @@ fn a_loop_that_starts_the_script_is_stopped_on_its_own_line() {
     let mut vm = Vm::new();
     let line = Rc::new(Cell::new(0));
     let seen = line.clone();
+
     let mask = HookMask {
         count: SLICE,
         lines: false,
     };
+
     vm.set_hook(
         Some(Rc::new(move |vm, _| {
             seen.set(vm.frame_info(0).map_or(-1, |frame| frame.current_line));

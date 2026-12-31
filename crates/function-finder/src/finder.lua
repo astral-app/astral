@@ -106,18 +106,33 @@ local fn answered(rows, call)
 	return examples
 end
 
-local fn differing(examples)
-	local seen = {}
-	for _, example in ipairs(examples) do
-		local is_new = example.wanted[1] != nil and not same(example.wanted[1], example.arguments[1])
-		for _, other in ipairs(seen) do
-			is_new = is_new and not same(example.wanted[1], other)
-		end
-		if is_new then
-			table.insert(seen, example.wanted[1])
+local fn is_given_back(example)
+	for index = 1, example.arguments.n do
+		if same(example.wanted[1], example.arguments[index]) then
+			return true
 		end
 	end
-	return #seen
+	return false
 end
 
-return { fit = fit, surroundings = surroundings, answered = answered, differing = differing }
+local fn answers(examples)
+	local seen, given_back = {}, 0
+	for _, example in ipairs(examples) do
+		local value = example.wanted[1]
+		if value != nil and is_given_back(example) then
+			given_back += 1
+		end
+		if value != nil and #seen < 2 and not (seen[1] != nil and same(seen[1], value)) then
+			table.insert(seen, value)
+		end
+	end
+	if #examples < 10 then
+		return "none"
+	end
+	if #seen < 2 then
+		return "same"
+	end
+	return given_back == #examples and "given back" or "several"
+end
+
+return { fit = fit, surroundings = surroundings, answered = answered, answers = answers }

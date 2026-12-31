@@ -13,7 +13,7 @@ pub struct Example {
     pub wanted: Vec<String>,
 }
 
-fn quoted_length(text: &str) -> Option<usize> {
+pub fn quoted_length(text: &str) -> Option<usize> {
     if text.starts_with(LONG_OPEN) {
         return Some(
             text.find(LONG_CLOSE)

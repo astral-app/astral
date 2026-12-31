@@ -115,6 +115,8 @@ fn changed_characters(examples: &[Example]) -> Vec<String> {
 /// Values worth trying for inputs that the examples leave out.
 pub struct Constants {
     texts: Vec<String>,
+    numbers: Vec<String>,
+    tries_documented_words: bool,
 }
 
 impl Constants {
@@ -129,6 +131,17 @@ impl Constants {
 
         Self {
             texts: texts.iter().map(|text| quoted(text)).collect(),
+            numbers: COMMON_NUMBERS.map(str::to_owned).to_vec(),
+            tries_documented_words: true,
+        }
+    }
+
+    /// Only values that somebody wrote in the function whose twin is looked for.
+    pub fn written(texts: Vec<String>, numbers: Vec<String>) -> Self {
+        Self {
+            texts,
+            numbers,
+            tries_documented_words: false,
         }
     }
 
@@ -142,11 +155,14 @@ impl Constants {
 
         if kinds.contains(&"string") {
             values.extend(self.texts.iter().cloned());
-            values.extend(named_in(&function.doc));
+
+            if self.tries_documented_words {
+                values.extend(named_in(&function.doc));
+            }
         }
 
         if kinds.contains(&"integer") || kinds.contains(&"number") {
-            values.extend(COMMON_NUMBERS.iter().map(ToString::to_string));
+            values.extend(self.numbers.iter().cloned());
         }
 
         if kinds.contains(&"boolean") {
@@ -164,11 +180,7 @@ fn named_in(doc: &str) -> Vec<String> {
         .filter(|word| word.len() > 2 && word.chars().all(|letter| letter.is_ascii_lowercase()))
         .collect();
 
-    words
-        .into_iter()
-        .take(MOST_DOC_WORDS)
-        .map(quoted)
-        .collect()
+    words.into_iter().take(MOST_DOC_WORDS).map(quoted).collect()
 }
 
 struct Search<'a> {

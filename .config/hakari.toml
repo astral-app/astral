@@ -18,6 +18,7 @@ workspace-members = [
 	"astral-dex",
 	"astral-diagnostics",
 	"astral-discord",
+	"astral-function-finder",
 	"astral-graphics",
 	"astral-groups",
 	"astral-hook",

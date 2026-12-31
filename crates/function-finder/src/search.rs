@@ -1,18 +1,12 @@
 use core::ffi::c_int;
 
-use astral_lua::api::Mode;
-use astral_lua::host::standalone;
-use astral_lua::sandbox::Sandbox;
 use serde::Serialize;
 
 use crate::arrangement::{Argument, Arrangement, Constants, arrangements};
 use crate::catalog::{Function, functions};
 use crate::question::{Example, examples};
+use crate::sandboxed::Finder;
 
-const HARNESS: &str = include_str!("finder.lua");
-const MEMORY: usize = 16 << 20;
-const BUDGET_SLICES: c_int = 4;
-const SLICE_INSTRUCTIONS: c_int = 5_000;
 const MOST_FOUND: usize = 20;
 const CALLS_PER_CHUNK: usize = 200;
 
@@ -35,12 +29,6 @@ pub struct Found {
     pub fit: Fit,
 }
 
-struct Finder {
-    sandbox: Sandbox,
-    matches: c_int,
-    examples: c_int,
-}
-
 fn chunk(examples: &[Example]) -> String {
     let rows: Vec<String> = examples
         .iter()
@@ -56,26 +44,15 @@ fn chunk(examples: &[Example]) -> String {
     format!("return {{ {} }}", rows.join(", "))
 }
 
-fn text(error: Vec<u8>) -> String {
-    String::from_utf8_lossy(&error).into_owned()
-}
-
-fn evaluated(sandbox: &mut Sandbox, source: &str) -> Result<c_int, String> {
-    if let Some(error) = sandbox
-        .load(source.as_bytes(), b"example", Mode::Text)
-        .or_else(|| sandbox.call(0, 1))
-    {
-        return Err(text(error));
-    }
-
-    Ok(sandbox.lua().reference())
-}
-
-fn parameter_name(index: usize) -> String {
+pub(crate) fn parameter_name(index: usize) -> String {
     format!("input{index}")
 }
 
-fn call_with(function: &Function, arrangement: &Arrangement, inputs: &[String]) -> String {
+pub(crate) fn call_with(
+    function: &Function,
+    arrangement: &Arrangement,
+    inputs: &[String],
+) -> String {
     let arguments: Vec<&str> = arrangement
         .arguments
         .iter()
@@ -89,44 +66,10 @@ fn call_with(function: &Function, arrangement: &Arrangement, inputs: &[String]) 
 }
 
 impl Finder {
-    fn new(examples: &[Example]) -> Result<Self, String> {
-        let mut sandbox = standalone::sandbox(MEMORY, BUDGET_SLICES, SLICE_INSTRUCTIONS)?;
-        let matches = evaluated(&mut sandbox, HARNESS)?;
-        let examples = evaluated(&mut sandbox, &chunk(examples))?;
-
-        Ok(Self {
-            sandbox,
-            matches,
-            examples,
-        })
-    }
-
-    fn fit(&mut self, calls: c_int, position: usize) -> Option<Fit> {
-        let lua = self.sandbox.lua();
-        lua.push_reference(self.matches);
-        lua.push_reference(self.examples);
-        lua.push_reference(calls);
-        lua.raw_get_index(-1, position as i64);
-        lua.remove(-2);
-
-        if self.sandbox.call(2, 1).is_some() {
-            return None;
-        }
-
-        let lua = self.sandbox.lua();
-        let answer = lua.text(-1);
-        lua.pop(1);
-
-        match answer.as_deref() {
-            Some("exact") => Some(Fit::Exact),
-            Some("partial") => Some(Fit::Partial),
-            _ => None,
-        }
-    }
-
     /// The first ways to call the function that fit, the simplest at the start.
-    fn best(
+    pub(crate) fn best(
         &mut self,
+        examples: c_int,
         function: &Function,
         ways: &[Arrangement],
         names: &[String],
@@ -147,12 +90,12 @@ impl Finder {
 
             let source = format!("return {{ {} }}", calls.join(", "));
 
-            let Ok(calls) = evaluated(&mut self.sandbox, &source) else {
+            let Ok(calls) = self.evaluated(&source) else {
                 continue;
             };
 
             for position in 0..some.len() {
-                let Some(fit) = self.fit(calls, position + 1) else {
+                let Some(fit) = self.fit(examples, calls, position + 1) else {
                     continue;
                 };
 
@@ -167,7 +110,7 @@ impl Finder {
                 }
             }
 
-            self.sandbox.lua().release(calls);
+            self.release(calls);
 
             if matches!(best, Some((Fit::Exact, _))) {
                 break;
@@ -178,7 +121,7 @@ impl Finder {
     }
 }
 
-fn cost(way: &Arrangement) -> (usize, bool, usize) {
+pub(crate) fn cost(way: &Arrangement) -> (usize, bool, usize) {
     (way.constants(), way.is_reordered(), way.arguments.len())
 }
 
@@ -189,14 +132,15 @@ pub fn find(question: &str) -> Result<Vec<Found>, String> {
     let first = &examples[0];
     let constants = Constants::suggested_by(&examples);
     let names: Vec<String> = (0..first.arguments.len()).map(parameter_name).collect();
-    let mut finder = Finder::new(&examples)?;
+    let mut finder = Finder::new()?;
+    let rows = finder.evaluated(&chunk(&examples))?;
     let mut found = Vec::new();
 
     for function in functions() {
         let mut ways = arrangements(function, first, &constants);
         ways.sort_by_key(cost);
 
-        if let Some((fit, index)) = finder.best(function, &ways, &names) {
+        if let Some((fit, index)) = finder.best(rows, function, &ways, &names) {
             let way = &ways[index];
 
             found.push((

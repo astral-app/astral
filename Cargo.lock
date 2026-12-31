@@ -452,6 +452,7 @@ dependencies = [
 name = "astral-function-finder"
 version = "0.1.0"
 dependencies = [
+ "astral-lint",
  "astral-lsp",
  "astral-lua",
  "serde",
