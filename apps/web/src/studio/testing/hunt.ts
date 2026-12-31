@@ -85,6 +85,8 @@ export function describeDeed(deed: Deed): string {
 			return `Open ${deed.route}`;
 		case 'press':
 			return `${deed.hold ? 'Hold' : 'Tap'} ${deed.label || 'an unnamed control'}`;
+		case 'type':
+			return `Type ${JSON.stringify(deed.text)} into ${deed.label || 'an unnamed field'}`;
 		case 'restart':
 			return 'The addon restarts';
 	}

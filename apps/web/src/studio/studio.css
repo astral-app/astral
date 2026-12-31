@@ -1658,6 +1658,45 @@ button.console-row {
 	font-size: 12px;
 }
 
+.judge-table {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	font-size: 12px;
+}
+
+.judge-table div {
+	display: flex;
+	justify-content: space-between;
+}
+
+.judge-table dd {
+	margin: 0;
+}
+
+.day-strip {
+	display: grid;
+	gap: 6px;
+}
+
+.day-strip-parts {
+	display: grid;
+	grid-template-columns: repeat(144, 1fr);
+	align-items: end;
+	height: 40px;
+}
+
+.day-strip-parts i {
+	min-height: 1px;
+	background: currentcolor;
+	opacity: 0.45;
+}
+
+.day-strip-parts .flood {
+	background: var(--danger, #f23f43);
+	opacity: 1;
+}
+
 .judge-samples {
 	display: flex;
 	flex-wrap: wrap;

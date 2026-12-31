@@ -1,10 +1,17 @@
 //! Checks that judge an addon the way a person would: by what the phone does, not by what the code says.
 
 pub mod catch_up;
+pub mod day;
+pub mod dead_taps;
+pub mod drafts;
 pub mod guard;
 mod heights;
 pub mod look_alike;
+pub mod modes;
 pub mod movement;
+mod reach;
+pub mod stage;
+pub mod trial;
 
 use astral_core::wire::provenance;
 use serde::Serialize;

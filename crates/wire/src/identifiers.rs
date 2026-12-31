@@ -243,8 +243,18 @@ fn evictable(named: &HashMap<i32, Vec<u8>>) -> Option<i32> {
     named
         .iter()
         .find(|(_, name)| name.starts_with(EVICTABLE))
-        .or_else(|| named.iter().next())
         .map(|(id, _)| *id)
+        .or_else(|| oldest_inserted(named))
+        .or_else(|| named.keys().next().copied())
+}
+
+/// The numbers of inserted nodes only go up, so the lowest one is the least likely to be on the screen still.
+fn oldest_inserted(named: &HashMap<i32, Vec<u8>>) -> Option<i32> {
+    named
+        .keys()
+        .copied()
+        .filter(|id| *id >= super::decorate::FIRST_TAG_ID)
+        .min()
 }
 
 pub fn identifier(id: i32) -> Option<Vec<u8>> {
@@ -274,4 +284,38 @@ pub unsafe fn astral_wire_identifier(id: i32, out: *mut c_char, capacity: usize)
     }
 
     1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decorate::FIRST_TAG_ID;
+
+    fn named(entries: &[(i32, &str)]) -> HashMap<i32, Vec<u8>> {
+        entries
+            .iter()
+            .map(|(id, name)| (*id, name.as_bytes().to_vec()))
+            .collect()
+    }
+
+    #[test]
+    fn the_newest_buttons_keep_their_names_when_there_are_too_many() {
+        let buttons = named(&[
+            (7, "settings.row.astral"),
+            (FIRST_TAG_ID + 9, "astral.tap.2:Send:1"),
+            (FIRST_TAG_ID + 1, "astral.tap.1:Send:1"),
+        ]);
+
+        assert_eq!(evictable(&buttons), Some(FIRST_TAG_ID + 1));
+    }
+
+    #[test]
+    fn pictures_in_a_picker_lose_their_names_first() {
+        let shown = named(&[
+            (FIRST_TAG_ID + 1, "astral.tap.1:Send:1"),
+            (9, "expression.gif:1"),
+        ]);
+
+        assert_eq!(evictable(&shown), Some(9));
+    }
 }
