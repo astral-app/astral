@@ -131,7 +131,7 @@ impl Twin {
             self.start,
             self.end,
             Severity::Info,
-            format!("{call} gave the same answers as {name} for everything that was tried"),
+            format!("{call} gave the same answers as {name}() for everything that was tried"),
         )
     }
 }

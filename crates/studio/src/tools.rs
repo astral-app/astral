@@ -291,7 +291,7 @@ mod tests {
         let answer = run("lint", request).expect("the request is readable");
 
         assert!(
-            answer.contains("string.strip(text) gave the same answers as trim"),
+            answer.contains("string.strip(text) gave the same answers as trim()"),
             "{answer}"
         );
         assert!(answer.contains("info"), "{answer}");
