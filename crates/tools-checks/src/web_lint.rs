@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use oxfmt::cli::{CliRunResult as FormatResult, WalkRunner, format_command};
-use oxlint::cli::{CliRunResult as LintResult, CliRunner, lint_command};
+use astral_tools_build::repo;
+
+use crate::oxc_programs::{OXFMT, OXLINT, Program};
 
 pub const WEB_PATHS: [&str; 2] = ["apps/web", "apps/vscode"];
 pub const SHARED_CONFIG: &str = "./node_modules/@marioparaschiv/oxc-config/";
@@ -37,6 +38,7 @@ fn merge_rule_options(value: &mut serde_json::Value) {
     else {
         return;
     };
+
     let Some(rules) = value
         .get_mut("rules")
         .and_then(serde_json::Value::as_object_mut)
@@ -82,7 +84,7 @@ pub fn write_configs(root: &Path) -> Result<(), String> {
 }
 
 pub fn write_configs_command(_arguments: &[String]) -> Result<(), String> {
-    write_configs(&astral_tools_build::repo::root()?)
+    write_configs(&repo::root()?)
 }
 
 pub fn effective_config(config: &str, root: &Path) -> String {
@@ -93,56 +95,39 @@ pub fn effective_config(config: &str, root: &Path) -> String {
     config.replace(SHARED_CONFIG, &format!("./{VENDORED_CONFIG}"))
 }
 
-fn arguments(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|part| (*part).to_owned()).collect()
+fn run(program: &Program, root: &Path, options: &[&str]) -> Result<(), String> {
+    let command = program.path()?;
+    let mut arguments = repo::strings(options);
+    arguments.extend(repo::strings(&WEB_PATHS));
+
+    repo::run(root, &command.to_string_lossy(), &arguments)
 }
 
 fn lint(root: &Path, config: &Path) -> Result<(), String> {
-    let mut wanted = arguments(&["--config", &config.to_string_lossy(), "--deny-warnings"]);
-    wanted.extend(arguments(&WEB_PATHS));
-    let command = lint_command()
-        .run_inner(wanted.as_slice())
-        .map_err(|error| format!("oxlint arguments: {error:?}"))?;
-    let mut stdout = std::io::stdout();
-    let mut stderr = std::io::stderr();
-
-    match CliRunner::new(command, None)
-        .with_cwd(root.to_path_buf())
-        .run(&mut stdout, &mut stderr)
-    {
-        LintResult::LintSucceeded => Ok(()),
-        other => Err(format!("oxlint: {other:?}")),
-    }
+    run(
+        &OXLINT,
+        root,
+        &["--config", &config.to_string_lossy(), "--deny-warnings"],
+    )
 }
 
-fn format(fix: bool) -> Result<(), String> {
-    let mut wanted = arguments(&["--config", FORMAT_CONFIG]);
-
-    if !fix {
-        wanted.push("--check".into());
+fn format(root: &Path, fix: bool) -> Result<(), String> {
+    if fix {
+        return run(&OXFMT, root, &["--config", FORMAT_CONFIG]);
     }
 
-    wanted.extend(arguments(&WEB_PATHS));
-    let command = format_command()
-        .run_inner(wanted.as_slice())
-        .map_err(|error| format!("oxfmt arguments: {error:?}"))?;
-
-    match WalkRunner::new(command).run() {
-        FormatResult::None | FormatResult::FormatSucceeded => Ok(()),
-        other => Err(format!("oxfmt: {other:?}, run cargo astral format")),
-    }
+    run(&OXFMT, root, &["--config", FORMAT_CONFIG, "--check"])
+        .map_err(|error| format!("{error}, run cargo astral format"))
 }
 
 pub fn format_web() -> Result<(), String> {
-    let root: PathBuf = astral_tools_build::repo::root()?;
-    std::env::set_current_dir(&root).map_err(|error| error.to_string())?;
+    let root: PathBuf = repo::root()?;
     write_configs(&root)?;
-    format(true)
+    format(&root, true)
 }
 
 pub fn lint_web() -> Result<(), String> {
-    let root: PathBuf = astral_tools_build::repo::root()?;
-    std::env::set_current_dir(&root).map_err(|error| error.to_string())?;
+    let root: PathBuf = repo::root()?;
     write_configs(&root)?;
     let config = std::fs::read_to_string(root.join(LINT_CONFIG))
         .map_err(|error| format!("{LINT_CONFIG}: {error}"))?;
@@ -153,5 +138,5 @@ pub fn lint_web() -> Result<(), String> {
     let _ = std::fs::remove_file(&effective);
 
     linted?;
-    format(false)
+    format(&root, false)
 }
