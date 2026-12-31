@@ -108,7 +108,7 @@ impl Phone {
 
         astral_core::wire::provenance::start();
         app::dev_server::answer_in_place();
-        astral_core::lua::host::always_wait_for_addons();
+        astral_core::lua::host::always_wait_for_addons(true);
         astral_core::settings::pages::announce_app_updates(false);
         app::initialize(Launch {
             platform: if start.device.android {
