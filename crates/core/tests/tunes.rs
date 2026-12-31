@@ -17,7 +17,7 @@ fn a_tune_is_made_once_and_follows_the_addon_s_volume() {
     write(
         &folder.join("manifest.toml"),
         &format!(
-            "id = '{PLUGIN}'\nname = 'Tunes'\nversion = '1.0'\nmin_api_version = '0.36.0'\nmain = 'main.lua'\npermissions = ['audio']\n"
+            "id = '{PLUGIN}'\nname = 'Tunes'\nversion = '1.0'\nmin_api_version = '0.37.0'\nmain = 'main.lua'\npermissions = ['audio']\n"
         ),
     );
     write(&folder.join("main.lua"), "");
