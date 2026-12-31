@@ -1,3 +1,5 @@
+link = "https://astral.llc/"
+
 [files.picture]
 filename = "studio-photo.jpg"
 content_type = "image/jpeg"
@@ -24,22 +26,6 @@ waveform = "ECBQeKCwoHhQKBAgUHigsKB4UCgQIFB4oLCgeFAoECBQeKCwoHhQKA=="
 filename = "studio-notes.zip"
 content_type = "application/zip"
 size = 435
-
-[link]
-url = "https://astral.llc/"
-type = "article"
-title = "astral"
-description = "Plugins, themes and more for Discord on your phone."
-color = 8150271
-
-[link.provider]
-name = "astral.llc"
-
-[link.thumbnail]
-url = "https://astral.llc/samples/studio-photo.jpg"
-proxy_url = "https://astral.llc/samples/studio-photo.jpg"
-width = 960
-height = 640
 
 [poll]
 duration = 24

@@ -878,6 +878,7 @@ name = "astral-world"
 version = "0.1.0"
 dependencies = [
  "astral-base",
+ "astral-markdown",
  "astral-mirror",
  "serde",
  "serde_json",

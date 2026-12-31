@@ -346,7 +346,7 @@ impl World {
         });
     }
 
-    /// Lets bots finish what they were slow with, and closes polls whose time is up.
+    /// Lets bots finish what they were slow with, shows link previews, and closes polls whose time is up.
     pub fn keep_promises(&mut self) {
         self.close_polls();
         self.keep_calls();
@@ -356,6 +356,7 @@ impl World {
             .into_iter()
             .partition::<Vec<_>, _>(|promise| promise.due_ms <= now_ms);
         self.promises = later;
+        self.keep_previews();
 
         for promise in due {
             match promise.deed {
@@ -378,6 +379,7 @@ impl World {
             .chain(self.next_poll_ms())
             .chain(self.next_call_ms())
             .chain(self.next_event_ms())
+            .chain(self.next_preview_ms())
             .min()
     }
 }

@@ -16,6 +16,7 @@ compiles = [
 dress = ["apps/web/public/screens"]
 hunt = ["apps/web/public/screens", "packages/addons/plugins"]
 judge = ["apps/web/public/screens/flow.bin"]
+link_previews = ["packages/addons/plugins"]
 phone = ["apps/web/public/screens"]
 routes_agree = ["apps/web/public/screens", "packages/addons/plugins"]
 silence = ["apps/web/public/screens/flow.bin"]

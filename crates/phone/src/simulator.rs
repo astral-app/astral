@@ -2,6 +2,7 @@ mod bots;
 mod calls;
 mod connection;
 mod life;
+mod links;
 mod listening;
 mod moment;
 mod paging;
@@ -4281,6 +4282,7 @@ impl Simulator {
                 .map(|request| json!({ "kind": "unsupported", "name": request })),
         );
         self.journal.tell(&self.effects);
+        self.look_up_links();
         self.journal.refreshed(refresh_scope::take_asked());
 
         if self.journal.shot_due_in(now_ms) == Some(0.0) {
@@ -4321,7 +4323,7 @@ impl Simulator {
     }
 
     pub fn complete(&mut self, answer: &Value) {
-        if self.takes_file(answer) {
+        if self.takes_file(answer) || self.takes_lookup(answer) {
             return;
         }
 

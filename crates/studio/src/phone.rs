@@ -332,6 +332,10 @@ fn stream_chunk(request: u64, data: &str) {
 }
 
 pub fn complete(answer: &Value) -> Result<(), String> {
+    if with_phone(|simulator| simulator.takes_lookup(answer))? {
+        return Ok(());
+    }
+
     let request = answer["request"].as_u64().unwrap_or_default();
 
     match answer["kind"].as_str() {
