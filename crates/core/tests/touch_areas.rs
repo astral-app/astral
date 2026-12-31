@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use astral_core::app::touch_area::{self, Area, Finger, Phase};
 use astral_core::lua::host::nodes;
-use astral_core::wire::insert::{AstralInsertNode, INSERT_CAPACITY};
 use astral_core::wire::abi::AstralPatchTarget;
+use astral_core::wire::insert::{AstralInsertNode, INSERT_CAPACITY};
 
 use super::support::{self, developer_settings, eval, start_host, stop_host, write};
 
