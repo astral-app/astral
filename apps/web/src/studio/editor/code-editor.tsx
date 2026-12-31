@@ -57,6 +57,7 @@ import { MAIN_FILE, type PluginFiles } from '~/studio/workspace/plugin-files';
 
 import { EditorMenu } from './context-menu';
 import { intellisense } from './intellisense';
+import { patternHover } from './pattern-examples';
 import { mediaPaths } from './media-paths';
 import { applyFix, isLua, languageServerFeatures, openBeside } from './language-server';
 import { navigationPanel } from './navigation-panel';
@@ -100,6 +101,8 @@ export type CodeEditorProps = {
 	values?: ReadonlyMap<number, LiveLine>;
 	onEarlierValues?: (line: number) => Promise<EarlierRun[]>;
 	onToggleBreakpoint?: (line: number) => void;
+	/** Posts a text on the simulated phone. */
+	onPost?: (text: string) => void;
 	vim?: boolean;
 };
 
@@ -464,6 +467,7 @@ export function CodeEditor(props: CodeEditorProps) {
 			autocompletion({ override: [smarts.completions], activateOnTyping: true }),
 			pluto,
 			...smarts.extensions,
+			patternHover(() => props.onPost),
 			...languageServerFeatures(props.path ?? MAIN_FILE),
 			...navigationPanel(),
 		];

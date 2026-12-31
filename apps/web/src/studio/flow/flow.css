@@ -785,3 +785,82 @@
 	color: var(--fg-3);
 	font-size: 10px;
 }
+
+.flow-way {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+	padding: 6px 12px;
+	border-bottom: 1px solid var(--wash);
+	background: var(--surface);
+	color: var(--fg-3);
+	font-size: 12px;
+}
+
+.flow-way select {
+	max-width: 280px;
+}
+
+.flow-node.way-ran.step,
+.flow-pool.way-ran {
+	box-shadow: 0 0 0 2px #3ba55c;
+}
+
+.flow-node.way-ran.router::before,
+.flow-node.way-ran.join::before {
+	border-color: #3ba55c;
+	background: #1d3324;
+}
+
+.flow-node.way-idle,
+.flow-pool.way-idle > .flow-pool-head,
+.flow-edge.way-idle {
+	opacity: 0.45;
+}
+
+.flow-edge.way-ran .flow-edge-line {
+	stroke: #3ba55c;
+	stroke-width: 3;
+}
+
+.flow-edge.way-skipped .flow-edge-line {
+	stroke: #ed4245;
+	stroke-dasharray: 5 5;
+}
+
+.flow-way-note {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 50%;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	width: max-content;
+	max-width: 200px;
+	padding: 2px 6px;
+	transform: translateX(-50%);
+	border-radius: 6px;
+	background: #1d3324;
+	color: #b5f0c6;
+	font-size: 11px;
+	pointer-events: none;
+}
+
+.flow-way-note > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.flow-way-story {
+	padding: 12px 16px 0;
+	color: var(--fg-3);
+	font-size: 12px;
+}
+
+.flow-way-story p {
+	margin: 4px 0 0;
+	overflow-wrap: anywhere;
+}

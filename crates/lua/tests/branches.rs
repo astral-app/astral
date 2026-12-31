@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use astral_lua::branches::{self, BranchKind, Operand, Passed, Reached, Site};
@@ -184,10 +185,12 @@ fn following_tells_what_happened_in_order() {
     assert_eq!(answered, Ok(Some("none".to_owned())));
     let told: Vec<_> = trail
         .iter()
+        .filter(|passed| !matches!(passed, Passed::Was(..)))
         .map(|passed| match passed {
             Passed::Entered(id) => (sites[*id].line, "entered".to_owned()),
             Passed::Returned(id) => (sites[*id].line, "returned".to_owned()),
             Passed::Went(id, side) => (sites[*id].line, side.to_string()),
+            Passed::Was(id, value) => (sites[*id].line, value.clone()),
             Passed::Compared(id, left, right) => (sites[*id].line, format!("{left} {right}")),
         })
         .collect();
@@ -213,6 +216,27 @@ fn following_tells_what_happened_in_order() {
         .expect("the return in the condition");
     let (condition, side) = direct.guard.expect("a condition around it");
     assert_eq!((sites[condition].line, side), (2, true));
+}
+
+#[test]
+fn following_counts_the_statements_that_started() {
+    let source = "local n = 0\nfor i = 1, 3 do n += i end\nlocal fn quiet(x) if x then n = 9 return end n = 7 end\nquiet(false) local m=n==1 m=2\nreturn n";
+    let _one = ONE_HUNT.lock().unwrap_or_else(PoisonError::into_inner);
+    branches::set_following(true);
+    let marked = branches::mark("probe", source);
+    assert_eq!(answer(&marked), Ok(Some("7".to_owned())));
+    let sites = branches::sites();
+    let ran: BTreeMap<&str, usize> = branches::stepped()
+        .into_iter()
+        .map(|(site, runs)| (&source[sites[site].at..sites[site].end], runs))
+        .collect();
+    branches::set_following(false);
+
+    assert_eq!(ran["n += i"], 3);
+    assert_eq!(ran["n = 7"], 1);
+    assert_eq!(ran["m=2"], 1);
+    assert_eq!(ran["return n"], 1);
+    assert!(!ran.contains_key("n = 9"));
 }
 
 #[test]

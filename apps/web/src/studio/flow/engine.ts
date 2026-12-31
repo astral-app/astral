@@ -57,6 +57,9 @@ export type Branch = {
 export type Step = {
 	pointer: string;
 	index: number;
+	at: number;
+	lines: [number, number];
+	checks: number[];
 	kind: string;
 	title: string;
 	category: string;

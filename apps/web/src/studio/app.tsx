@@ -879,6 +879,9 @@ export function StudioApp() {
 														}
 														onUndo={() => session.undo()}
 														onRedo={() => session.redo()}
+														onPost={(text) =>
+															void session.control.post(text)
+														}
 														vim={layout.vim}
 													/>
 												}
@@ -986,6 +989,7 @@ export function StudioApp() {
 						hidden={layout.panelHidden}
 						toggle={toggleConsole}
 						reveal={reveal}
+						showFlow={() => studio.setView('flow')}
 					/>
 				</div>
 				<Show

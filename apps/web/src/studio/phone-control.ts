@@ -9,7 +9,7 @@ import { SimulatedPhone, type PhoneEffect, type PhoneFile, type PhoneStart } fro
 import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import type { ObjectChange } from './engine/rust/phone-simulator-objects.gen';
-import type { ObjectCommand, ReadObjects } from './engine/rust/studio-phone.gen';
+import type { ObjectCommand, ReadObjects, SilenceCommand } from './engine/rust/studio-phone.gen';
 import type { ObjectPlace } from './engine/rust/world-objects.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
@@ -39,6 +39,7 @@ import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
 import { LiveValues } from './debugging/live-values';
+import type { Walk } from './flow/way';
 import type { Callback, Explained, Replay, Silence } from './debugging/silence';
 import type { DriveStep, RealSession } from './real-session';
 import type { PackFontRequest } from './engine/phone-worker';
@@ -399,6 +400,19 @@ export class PhoneControl {
 	 */
 	act(command: JsonObject): Promise<JsonValue> {
 		return this.phone.tool('phone_act', command);
+	}
+
+	/**
+	 * Lets someone else write a text in the open channel, so that addons search it.
+	 * @param content The text.
+	 */
+	async post(content: string) {
+		const { me, people } = await this.world();
+		const author = people.find((person) => person.id !== me && !person.bot);
+
+		if (author) {
+			await this.act({ user: author.id, kind: 'message', content, reply: '' });
+		}
 	}
 
 	/**
@@ -1277,6 +1291,32 @@ export class PhoneControl {
 	 * @returns The explanation, and what the second phone could not do again.
 	 */
 	async whySilent(callback: Callback, moment: number): Promise<Explained> {
+		const { reply, missed } = await this.repeat(moment, (plugin, replay) => ({
+			command: 'explain',
+			question: { plugin, at: callback.at, call: callback.call, ...replay },
+		}));
+
+		return { silence: reply as Silence, missed };
+	}
+
+	/**
+	 * Does everything up to a moment again on a second, unseen phone and follows it through the addon's main.lua.
+	 * @param moment The moment.
+	 * @returns What ran, and what the second phone could not do again.
+	 */
+	async wayOf(moment: number): Promise<{ walk: Walk; missed: string[] }> {
+		const { reply, missed } = await this.repeat(moment, (plugin, replay) => ({
+			command: 'walk',
+			way: { plugin, ...replay },
+		}));
+
+		return { walk: reply as Walk, missed };
+	}
+
+	private async repeat(
+		moment: number,
+		question: (plugin: string, replay: Replay) => SilenceCommand,
+	): Promise<{ reply: unknown; missed: string[] }> {
 		const addon = this.#addon?.();
 
 		if (!addon) {
@@ -1303,12 +1343,10 @@ export class PhoneControl {
 				session: null,
 			});
 
-			const silence = (await phone.tool('phone_silence', {
-				command: 'explain',
-				question: { plugin: addon.id, at: callback.at, call: callback.call, ...replay },
-			})) as Silence;
-
-			return { silence, missed: replay.missed };
+			return {
+				reply: await phone.tool('phone_silence', question(addon.id, replay)),
+				missed: replay.missed,
+			};
 		} finally {
 			phone.stop();
 		}

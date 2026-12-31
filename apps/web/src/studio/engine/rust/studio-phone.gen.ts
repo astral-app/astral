@@ -15,6 +15,7 @@ import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
 import type * as PhoneSimulatorObjects from './phone-simulator-objects.gen';
 import type * as PhoneTogether from './phone-together.gen';
+import type * as PhoneWalk from './phone-walk.gen';
 import type * as WorldCrowd from './world-crowd.gen';
 import type * as WorldObjects from './world-objects.gen';
 
@@ -64,9 +65,9 @@ export type ReadObjects = { objects: Array<WorldObjects.Object>; can_undo: boole
 
 export type Recall = { kind: 'list'; after: number } | { kind: 'look'; moment: number } | { kind: 'scenario'; name: string; folder: string; from: number; to: number } | { kind: 'plugin_test'; plugin: string; from: number; to: number };
 
-export type SilenceCommand = { command: 'callbacks'; source: string } | { command: 'leading'; moment: number } | { command: 'explain'; question: PhoneSilence.Question };
+export type SilenceCommand = { command: 'callbacks'; source: string } | { command: 'leading'; moment: number } | { command: 'explain'; question: PhoneSilence.Question } | { command: 'walk'; way: PhoneWalk.Way };
 
-export type SilenceReply = Array<LuaCallbacks.Handler> | PhoneSilence.Replay | PhoneSilence.Silence;
+export type SilenceReply = Array<LuaCallbacks.Handler> | PhoneSilence.Replay | PhoneSilence.Silence | PhoneWalk.Walk;
 
 export type Style = { theme: string; shader: string; emoji: string };
 
