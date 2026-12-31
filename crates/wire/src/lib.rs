@@ -4,6 +4,7 @@ pub mod abi;
 pub mod absent;
 pub mod backdrop;
 pub mod capture;
+pub mod chat_pulse;
 pub mod children;
 pub mod client_switch;
 pub mod clone;

@@ -20,7 +20,7 @@ function savedScript(): string {
 }
 
 /**
- * A Lua script that drives the simulated phone step by step, and exports as a scenario for `cargo astral e2e`.
+ * A Lua script that drives the simulated phone step by step, and exports as a scenario for `whizzler astral e2e`.
  * @param props The session whose phone it drives.
  * @returns The panel.
  */
@@ -94,7 +94,7 @@ export function ScenarioPanel(props: { session: Session }) {
 				<Button
 					variant='secondary'
 					size='sm'
-					title='A file that cargo astral e2e runs on a phone or in CI'
+					title='A file that whizzler astral e2e runs on a phone or in CI'
 					onClick={exportToml}
 				>
 					Export
