@@ -2,9 +2,12 @@ import './builders.css';
 
 import { For } from 'solid-js';
 
+import { ICON_NAMES } from '~/studio/icon-names';
 import { Icon } from '~/studio/sim/icon';
 
 import { PREVIEW_ROWS, type IconPack } from './icon-pack';
+
+const SHOWN_ICONS = 60;
 
 export type IconPreviewScreenProps = { pack: IconPack };
 
@@ -15,7 +18,11 @@ export type IconPreviewScreenProps = { pack: IconPack };
  */
 export function IconPreviewScreen(props: IconPreviewScreenProps) {
 	function replaced(): string[] {
-		return Object.keys(props.pack.icons);
+		const own = Object.keys(props.pack.icons);
+
+		return props.pack.recipe
+			? [...new Set([...own, ...ICON_NAMES])].slice(0, SHOWN_ICONS)
+			: own;
 	}
 
 	return (

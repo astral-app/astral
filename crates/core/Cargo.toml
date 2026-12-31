@@ -1,6 +1,6 @@
 [package]
 name = "astral-core"
-version = "0.91.0"
+version = "0.92.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -78,6 +78,9 @@ path = "../addon-rules"
 [dependencies.astral-graphics]
 path = "../graphics"
 default-features = false
+
+[dependencies.astral-icon-recipe]
+path = "../icon-recipe"
 
 [dependencies.astral-ipa-recipe]
 path = "../ipa-recipe"

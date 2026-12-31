@@ -57,6 +57,10 @@ default-features = false
 features = ["lottie"]
 optional = true
 
+[dependencies.astral-icon-recipe]
+path = "../icon-recipe"
+features = ["png"]
+
 [dependencies.astral-handwriting]
 path = "../handwriting"
 

@@ -21,6 +21,7 @@ use crate::web::WebAnswer;
 use mutate::{Material, mutated, simpler, substitutions};
 
 const MOST_WAITING: usize = 4000;
+const MOST_KEPT: usize = 60;
 const MOST_SHRINKS: usize = 200;
 const MOST_PRESSES: usize = 5;
 const HOME: &str = "home";
@@ -226,6 +227,8 @@ pub struct Hunt {
     events: Vec<Value>,
     settings: Vec<Setting>,
     entries: Vec<Attempt>,
+    /// What earlier hunts learned, done before anything else.
+    known: VecDeque<Attempt>,
     waiting: VecDeque<Attempt>,
     leads: VecDeque<Attempt>,
     /// Things to press on screens that earlier tries opened, deepest first.
@@ -414,6 +417,7 @@ impl Hunt {
             events,
             settings,
             entries: Vec::new(),
+            known: VecDeque::new(),
             waiting,
             leads: VecDeque::new(),
             presses: VecDeque::new(),
@@ -637,6 +641,10 @@ impl Hunt {
     }
 
     fn next(&mut self) -> Attempt {
+        if let Some(known) = self.known.pop_front() {
+            return known;
+        }
+
         let mut queues = [
             &mut self.leads,
             &mut self.waiting,
@@ -786,6 +794,16 @@ impl Hunt {
     /// Does `attempt` once from the saved moment, without counting it as a try.
     pub fn try_out(&mut self, simulator: &mut Simulator, attempt: &Attempt) -> Option<Failure> {
         self.run(simulator, attempt)
+    }
+
+    /// Does what earlier hunts learned first.
+    pub fn remember(&mut self, known: Vec<Attempt>) {
+        self.known.extend(known);
+    }
+
+    /// The first attempts that led somewhere new. What was remembered and leads nowhere now is not among them.
+    pub fn learned(&self) -> Vec<Attempt> {
+        self.entries.iter().take(MOST_KEPT).cloned().collect()
     }
 
     pub fn crashes(&self) -> impl Iterator<Item = &Crash> {

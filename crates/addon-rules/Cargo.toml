@@ -10,6 +10,9 @@ test = false
 [dependencies]
 toml = "1.2"
 
+[dependencies.astral-icon-recipe]
+path = "../icon-recipe"
+
 [dependencies.astral-sync-format]
 path = "../sync-format"
 

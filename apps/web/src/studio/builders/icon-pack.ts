@@ -1,5 +1,6 @@
 import { parseToml, stringifyToml, type TomlTable } from '~/studio/engine/tools';
 import { slug, type ZipFile } from '~/studio/export';
+import type { Recipe } from '~/studio/engine/rust/icon-recipe-recipe.gen';
 import type { AddonFile } from '~/studio/workspace/addon-files';
 
 export type PackedFile = { url: string; bytes: Uint8Array<ArrayBuffer>; type?: string };
@@ -10,10 +11,12 @@ export type IconPack = {
 	description: string;
 	icons: Record<string, PackedFile>;
 	aliases: IconAlias[];
+	recipe: Recipe | null;
 };
 
 type IconPackToml = Partial<Pick<IconPack, 'name' | 'version' | 'description'>> & {
 	aliases?: Record<string, string>;
+	recipe?: Recipe;
 };
 
 /** The icons the phone's icon preview lists first. */
@@ -37,6 +40,7 @@ export function emptyIconPack(): IconPack {
 		description: 'Made in the astral addon studio.',
 		icons: {},
 		aliases: [],
+		recipe: null,
 	};
 }
 
@@ -68,6 +72,12 @@ export function iconOverrides(pack: IconPack): Map<string, string> {
 	return map;
 }
 
+function recipeTable(recipe: Recipe): TomlTable {
+	return JSON.parse(
+		JSON.stringify(recipe, (_, value: unknown) => value ?? undefined),
+	) as TomlTable;
+}
+
 function iconPackManifest(pack: IconPack): string {
 	const table: TomlTable = {
 		id: slug(pack.name, 'my-icons'),
@@ -83,6 +93,10 @@ function iconPackManifest(pack: IconPack): string {
 
 	if (Object.keys(aliases).length > 0) {
 		table.aliases = aliases;
+	}
+
+	if (pack.recipe) {
+		table.recipe = recipeTable(pack.recipe);
 	}
 
 	table.authors = [{ name: 'you', id: '0' }];
@@ -148,6 +162,7 @@ export function iconPackFrom(source: string, files: AddonFile[]): IconPack {
 				]),
 		),
 		aliases: Object.entries(table.aliases ?? {}).map(([name, target]) => ({ name, target })),
+		recipe: table.recipe ?? null,
 	};
 }
 

@@ -11,3 +11,7 @@ pub fn to_png(_bytes: &[u8]) -> Option<Converted> {
 pub fn to_rgba(_bytes: &[u8], _side: u32) -> Option<Converted> {
     None
 }
+
+pub fn png_of(_: &[u8], _: usize, _: usize) -> Option<Vec<u8>> {
+    None
+}
