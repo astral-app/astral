@@ -5,12 +5,15 @@ use serde_json::Value;
 
 use super::stage::Stage;
 use crate::hunt::{self, Deed, OwnControl};
+use crate::routes;
 use crate::simulator::{Simulator, is_from_discord};
 
 const MOST_TRIED: usize = 240;
 const MOST_BEHIND_DISCORDS: usize = 60;
 const DEEPEST: usize = 4;
 const DEEPEST_OF_DISCORDS: usize = 1;
+const ASTRALS: [&str; 2] = ["astral.", "settings.row.astral"];
+const SETTINGS_BUTTON: &str = "astral.row.button.";
 const ASTRAL: &str = "astral";
 
 /// Something an addon put on the screen that a person can press or type into, and the way there.
@@ -40,6 +43,32 @@ pub fn made_by(plugin: &str, node: &Value) -> Option<Option<usize>> {
     }
 }
 
+/// Whether a control is one of astral's own, not something an addon draws or the button it has in its settings.
+fn is_astrals(node: &Value) -> bool {
+    let id = routes::id_of(node);
+
+    ASTRALS.iter().any(|prefix| id.starts_with(prefix))
+        && !hunt::is_drawn_by_addon(node)
+        && !id.starts_with(SETTINGS_BUTTON)
+}
+
+/// The words on the addon's button in its settings.
+fn title_of(node: &Value) -> Option<String> {
+    if !routes::id_of(node).starts_with(SETTINGS_BUTTON) {
+        return None;
+    }
+
+    node["props"]["accessibilityLabel"]
+        .as_str()
+        .map(str::to_owned)
+}
+
+fn settings_page() -> Deed {
+    Deed::Open {
+        route: hunt::OWN_SETTINGS.to_owned(),
+    }
+}
+
 fn is_own_page(simulator: &Simulator) -> bool {
     simulator.facts()["route"]
         .as_str()
@@ -62,7 +91,8 @@ pub struct Reach {
 impl Reach {
     pub fn new(simulator: &Simulator) -> Self {
         Self {
-            waiting: std::iter::once(Vec::new())
+            waiting: [Vec::new(), vec![settings_page()]]
+                .into_iter()
                 .chain(hunt::visits(simulator))
                 .collect(),
             pressed: BTreeSet::new(),
@@ -103,6 +133,10 @@ impl Reach {
         let mut way = way;
 
         for OwnControl { deed, node, label } in hunt::fields(simulator) {
+            if is_astrals(&node) {
+                continue;
+            }
+
             let Some(offset) = made_by(&plugin, &node) else {
                 continue;
             };
@@ -122,6 +156,10 @@ impl Reach {
         }
 
         for OwnControl { deed, node, label } in hunt::unpressed(simulator, &mut self.pressed) {
+            if is_astrals(&node) {
+                continue;
+            }
+
             let Some(offset) = made_by(&plugin, &node) else {
                 self.look_behind(&way, deed, false);
                 continue;
@@ -134,7 +172,7 @@ impl Reach {
                 self.buttons.push(Reached {
                     way: way.clone(),
                     deed: deed.clone(),
-                    label,
+                    label: title_of(&node).unwrap_or(label),
                     offset,
                 });
                 self.look_behind(&way, deed, true);
