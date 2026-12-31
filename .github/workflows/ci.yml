@@ -259,6 +259,9 @@ jobs:
       outcome: ${{ steps.lint.outcome }}
     env:
       RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
@@ -271,10 +274,6 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - uses: ./.github/actions/whizzler
-        with:
-          depot: rust-lint
-
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -286,7 +285,6 @@ jobs:
           restore-keys: |
             mbx-tests-${{ steps.deps.outputs.digest }}-
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
-          github-cache-mode: objects
           incremental: "false"
 
       - parallel:
@@ -318,8 +316,6 @@ jobs:
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-
-      - uses: ./.github/actions/keep-whizzler-depot
 
   rust-lint-verdict:
     name: Lint (rust)
