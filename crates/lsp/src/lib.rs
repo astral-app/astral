@@ -5,7 +5,7 @@ pub mod framing;
 pub mod hints;
 pub mod infer;
 pub mod introduced;
-mod library;
+pub mod library;
 pub mod navigation;
 mod permissions;
 pub mod reach;

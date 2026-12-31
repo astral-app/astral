@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '~/json';
 
 import type * as CoreAppUiAudit from './core-app-ui-audit.gen';
+import type * as FunctionFinderSearch from './function-finder-search.gen';
 import type * as GraphicsFlashing from './graphics-flashing.gen';
 import type * as HandwritingDrawing from './handwriting-drawing.gen';
 import type * as HandwritingFont from './handwriting-font.gen';
@@ -82,6 +83,7 @@ export type Tools = {
 	print: { input: Studio.PrintInput; reply: string };
 	print_expression: { input: JsonValue; reply: string };
 	api_entries: { input: string; reply: Array<Lsp.ApiEntry> };
+	function_by_example: { input: string; reply: Array<FunctionFinderSearch.Found> };
 	outline: { input: string; reply: Array<JsonValue> };
 	language_server: { input: JsonValue; reply: Array<JsonValue> };
 	enum_literals: { input: string; reply: Array<[string, string]> };
