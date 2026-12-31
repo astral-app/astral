@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use astral_core::app::exchange;
 use astral_world::{Dice, body_misfits};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{API, Simulator, Waiting, is_done, request_of};
@@ -20,7 +20,7 @@ const LOST_ON_THE_WAY: &str = "lost before Discord got it";
 const TYPING: &str = "TYPING_START";
 
 /// How the phone reaches Discord. The page's network profiles have the same names.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Network {
     #[default]

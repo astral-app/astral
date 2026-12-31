@@ -65,6 +65,7 @@ struct Bench {
 pub struct AddonTest {
     vm: Vm,
     body: LuaValue,
+    file: String,
     bench: Bench,
     steps: Vec<TestStep>,
     line: usize,
@@ -316,6 +317,15 @@ fn line_of(value: Option<&LuaValue>) -> Option<usize> {
         .and_then(|line| usize::try_from(line).ok())
 }
 
+/// The line a failed test's message starts with, as `line 4: ...` or `file.lua:4: ...`.
+fn named_line(message: &str, file: &str) -> Option<usize> {
+    let rest = message
+        .strip_prefix("line ")
+        .or_else(|| message.strip_prefix(file)?.strip_prefix(':'))?;
+
+    rest.split(':').next()?.parse().ok()
+}
+
 impl AddonTest {
     /// Loads the test `source` of the addon `identifier`. `file` names it in messages.
     pub fn load(identifier: &str, file: &str, source: &str) -> Result<AddonTest, String> {
@@ -344,6 +354,7 @@ impl AddonTest {
         Ok(AddonTest {
             vm,
             body,
+            file: file.to_owned(),
             bench: Bench {
                 identifier: identifier.to_owned(),
                 answers: Vec::new(),
@@ -381,8 +392,9 @@ impl AddonTest {
                 Some(Kind::Bool(true)) => return self.passed(),
                 Some(Kind::Str(_)) => text_of(&asked[0]),
                 _ => {
-                    self.line = line_of(asked.get(2)).unwrap_or(self.line);
-                    return self.failed(asked.get(1).map(text_of).unwrap_or_default());
+                    let message = asked.get(1).map(text_of).unwrap_or_default();
+                    self.line = named_line(&message, &self.file).unwrap_or(self.line);
+                    return self.failed(message);
                 }
             };
 
