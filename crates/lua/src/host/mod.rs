@@ -536,6 +536,7 @@ pub struct EventCallback {
 pub const OVERLAY_ACTION_PREFIX: &str = "astral.action.overlay.";
 pub const INSERTED_SLIDER_PREFIX: &str = "astral.slide.";
 pub const INSERTED_INPUT_PREFIX: &str = "astral.type.";
+pub const INSERTED_TOUCH_PREFIX: &str = "astral.touch.";
 
 pub struct MessageAction {
     pub identifier: u64,

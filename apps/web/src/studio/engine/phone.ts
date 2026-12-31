@@ -46,6 +46,7 @@ const TOUCHES = new Set<Happened['kind']>([
 	'type',
 	'submit',
 	'slide',
+	'touch',
 	'dismiss',
 	'back',
 	'reply',

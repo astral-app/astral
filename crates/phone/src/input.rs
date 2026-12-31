@@ -1,3 +1,4 @@
+use astral_core::app::touch_area::{self, Area, Finger, Phase};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -6,6 +7,29 @@ use crate::routes::Touch;
 use crate::routes::{self, Pressed};
 use crate::session::identified;
 use crate::simulator::{Network, Simulator, label_of, locate, name_of};
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TouchPhase {
+    Down,
+    Move,
+    Up,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+pub struct TouchedFinger {
+    pub id: u32,
+    pub phase: TouchPhase,
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Deserialize)]
+pub struct TouchedArea {
+    pub identifier: String,
+    pub width: f64,
+    pub height: f64,
+}
 
 const BACK: &str = "Back";
 const FARTHEST: usize = 12;
@@ -39,6 +63,10 @@ pub enum Input {
     Slide {
         node: i32,
         value: f64,
+    },
+    Touch {
+        area: TouchedArea,
+        fingers: Vec<TouchedFinger>,
     },
     Dismiss {
         node: i32,
@@ -82,6 +110,32 @@ pub enum Input {
     System {
         event: String,
     },
+}
+
+fn touch(area: TouchedArea, fingers: &[TouchedFinger]) -> bool {
+    let fingers: Vec<Finger> = fingers
+        .iter()
+        .map(|finger| Finger {
+            id: u64::from(finger.id),
+            phase: match finger.phase {
+                TouchPhase::Down => Phase::Down,
+                TouchPhase::Move => Phase::Move,
+                TouchPhase::Up => Phase::Up,
+            },
+            x: finger.x,
+            y: finger.y,
+        })
+        .collect();
+
+    touch_area::touched(0, &fingers, |_| {
+        Some(Area {
+            identifier: area.identifier,
+            x: 0.0,
+            y: 0.0,
+            width: area.width,
+            height: area.height,
+        })
+    })
 }
 
 fn lasting(identifier: &str) -> bool {
@@ -181,6 +235,7 @@ impl Simulator {
                 label: self.named(*node),
                 value: *value,
             },
+            Input::Touch { .. } => Cause::Phone,
             Input::Dismiss { .. } => Cause::Dismiss,
             Input::Back => Cause::Back {
                 control: self.way_back(),
@@ -227,6 +282,7 @@ impl Simulator {
             Input::Row { nodes, twice } => return self.press_row(&nodes, twice),
             Input::Link { node, link, text } => return self.tap_link(node, &link, &text),
             Input::Slide { node, value } => return self.slide(node, value),
+            Input::Touch { area, fingers } => return touch(area, &fingers),
             Input::Back => return self.back(),
             Input::Open { route } => return self.visit(&route),
             Input::Type { node, text } => self.type_into(node, &text),

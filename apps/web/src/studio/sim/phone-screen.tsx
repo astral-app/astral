@@ -43,6 +43,8 @@ import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import { liftMedia } from './media-flight';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import { hasLinks, linkAt } from './text-links';
+import { asksForTouches, TouchArea } from './touch-area';
+import type { TouchPhase } from '~/studio/engine/rust/phone-input.gen';
 import { screenDirection, type Direction } from './direction';
 import { PhoneKeyboard } from './keyboard/phone-keyboard';
 import { keyboardOf } from '~/studio/engine/tools';
@@ -185,6 +187,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	const scale = () => (width() ?? size().width) / size().width;
 	let device: HTMLDivElement | undefined;
 	let press: Press | null = null;
+	let touching: TouchArea | null = null;
 	let pressed: Element | null = null;
 	let fling = 0;
 	let turning: HTMLElement | null = null;
@@ -688,7 +691,49 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		void phone.happen(node === undefined ? { kind: 'back' } : { kind: 'dismiss', node });
 	}
 
+	function touchAreaAt(point: Point): TouchArea | null {
+		for (const element of reachableAt(point)) {
+			const identifier = nodeOf(element)?.props.accessibilityId;
+
+			if (asksForTouches(identifier)) {
+				return new TouchArea(identifier, element, scale());
+			}
+		}
+
+		return null;
+	}
+
+	function touch(phase: TouchPhase, event: PointerEvent): boolean {
+		if (!touching) {
+			return false;
+		}
+
+		const finger = touching.follow(phase, event);
+
+		if (finger) {
+			void phone.happen({ kind: 'touch', area: touching.area, fingers: [finger] });
+		}
+
+		if (touching.isOver) {
+			touching = null;
+		}
+
+		return true;
+	}
+
 	function pointerDown(event: PointerEvent) {
+		if (!press && !touching) {
+			touching = touchAreaAt({ x: event.clientX, y: event.clientY });
+		}
+
+		if (touching && event.isTrusted) {
+			device?.setPointerCapture(event.pointerId);
+		}
+
+		if (touch('down', event)) {
+			return;
+		}
+
 		cancelFrame(fling);
 
 		const point = { x: event.clientX, y: event.clientY };
@@ -946,6 +991,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function pointerMove(event: PointerEvent) {
+		if (touch('move', event)) {
+			return;
+		}
+
 		if (!press || (!press.dragging && !startDrag(press, event))) {
 			return;
 		}
@@ -980,6 +1029,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function pointerUp(event: PointerEvent) {
+		if (touch('up', event)) {
+			return;
+		}
+
 		if (!press) {
 			return;
 		}
@@ -1039,7 +1092,11 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		}
 	}
 
-	function pointerCancel() {
+	function pointerCancel(event: PointerEvent) {
+		if (touch('up', event)) {
+			return;
+		}
+
 		release();
 
 		press?.answering?.swipe.end();
