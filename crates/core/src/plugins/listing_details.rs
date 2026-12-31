@@ -109,16 +109,30 @@ fn sound_file(source: &str) -> Option<PathBuf> {
     crate::support::files::write_atomically(&file, &sound).then_some(file)
 }
 
+const PREVIEW: &str = "sound-preview";
+
 /// Plays one of a sound pack's sounds before the pack is installed.
 pub fn play(source: &str) {
     use crate::lua::host::{platform, platform_call::Call};
+    use crate::support::playing::{Sound, Stop};
 
     let source = source.to_owned();
     executor::spawn(move || {
         if let Some(file) = sound_file(&source) {
+            platform(Call::StopAudio {
+                stop: &Stop {
+                    owner: PREVIEW.to_owned(),
+                    id: None,
+                    fades: false,
+                },
+            });
             platform(Call::PlaySound {
                 path: &file.to_string_lossy(),
                 volume: 1.0,
+                sound: &Sound {
+                    owner: PREVIEW.to_owned(),
+                    id: crate::lua::host::next_request(),
+                },
             });
         }
     });

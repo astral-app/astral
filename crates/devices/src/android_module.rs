@@ -225,11 +225,8 @@ fn sign(unsigned: &Path, signed: &Path) -> Result<(), String> {
         &std::fs::read(unsigned).map_err(|error| format!("{}: {error}", unsigned.display()))?,
     )?;
     let key = astral_tools_build::apk_patcher::signing_key()?;
-    std::fs::write(
-        signed,
-        astral_tools_build::apk_signing::sign_v2(&bytes, &key)?,
-    )
-    .map_err(|error| format!("{}: {error}", signed.display()))
+    std::fs::write(signed, astral_tools_build::apk_patcher::sign(&bytes, &key)?)
+        .map_err(|error| format!("{}: {error}", signed.display()))
 }
 
 pub fn build(natives: &[(String, PathBuf)], output: &Path) -> Result<PathBuf, String> {

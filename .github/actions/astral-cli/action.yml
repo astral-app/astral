@@ -240,12 +240,12 @@ runs:
             docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/astral" --workdir /astral \
               --env HOME=/tmp --env CARGO_HOME=/tmp/cargo --env CARGO_TARGET_DIR=target/image \
               --env CARGO_PROFILE_DEV_DEBUG --env CARGO_PROFILE_DEV_STRIP \
-              "$image" cargo build --quiet -p astral-tools
+              "$image" cargo build --quiet -p astral-tools --bin astral
         }
         if newer "$(getconf GNU_LIBC_VERSION | cut -d ' ' -f2)" "$IMAGE_GLIBC" && command -v docker > /dev/null && in_image; then
           built=target/image/debug/astral
         else
-          "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools
+          "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools --bin astral
         fi
         mkdir -p "$RUNNER_TEMP/astral-cli" .astral-cli
         cp "$built" "$RUNNER_TEMP/astral-cli/astral"

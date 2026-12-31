@@ -309,6 +309,7 @@ impl Kinds {
     /// Whether a value fits without a look at what is inside it.
     fn takes(&self, value: &Value) -> bool {
         self.kinds & (ANYTHING | kinds_of(value)) != 0
+            || (self.kinds & NOTHING != 0 && is_null(value))
             || value
                 .str_bytes()
                 .is_some_and(|bytes| self.choices.iter().any(|choice| choice.as_slice() == bytes))
@@ -357,7 +358,15 @@ fn quoted(bytes: &[u8]) -> String {
     format!("\"{start}...\"")
 }
 
+fn is_null(value: &Value) -> bool {
+    matches!(value.kind(), Kind::LightUserdata(0))
+}
+
 fn word_for(value: &Value) -> &'static str {
+    if is_null(value) {
+        return "null";
+    }
+
     let kinds = kinds_of(value);
     let is_exact = |kind: u16| kind != NUMBER && kinds & kind != 0;
 

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use crate::api as lua;
+use crate::discord::missing::{Asker, Asking};
 use crate::handle::Lua;
 use crate::host;
 use crate::host::drawing::{self, Part};
@@ -453,6 +454,7 @@ pub unsafe fn astral_lua_span_transform(
         return busy("text spans", -1);
     };
 
+    let _asking = Asking::begin(Asker::row(message_id, 0));
     let mut current = bytes(spans.cast(), length).to_vec();
     let mut changed = false;
     let message = message_id.to_string();
