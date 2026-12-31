@@ -210,21 +210,25 @@ pub fn discord_icon(uri: &str) -> Option<Retained<AnyObject>> {
         .or_else(|| shared_image(name))
 }
 
-/// The icon Discord ships, whatever a pack draws in its place.
-pub fn discord_original(name: &str) -> Option<Retained<AnyObject>> {
-    let nothing = core::ptr::null_mut();
-
+fn unchanged_image(name: &str, bundle: *mut AnyObject) -> Option<Retained<AnyObject>> {
     let image = unsafe {
         ORIGINAL_WITH_TRAITS.get()?(
             core::ptr::from_ref(class!(UIImage)).cast_mut().cast(),
             sel!(imageNamed:inBundle:compatibleWithTraitCollection:),
             Retained::as_ptr(&NSString::from_str(name)).cast_mut(),
-            nothing,
-            nothing,
+            bundle,
+            core::ptr::null_mut(),
         )
     };
 
-    unsafe { Retained::retain(image) }.or_else(|| shared_image(name))
+    unsafe { Retained::retain(image) }
+}
+
+/// The icon Discord ships, whatever a pack draws in its place. A few are only in Phoenix's own bundle.
+pub fn discord_original(name: &str) -> Option<Retained<AnyObject>> {
+    unchanged_image(name, core::ptr::null_mut())
+        .or_else(|| shared_image(name))
+        .or_else(|| unchanged_image(name, Retained::as_ptr(&phoenix_bundle()?).cast_mut().cast()))
 }
 
 fn has_generation(name: &NSString) -> bool {
