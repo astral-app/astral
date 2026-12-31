@@ -57,6 +57,7 @@ local native = {
 	preview_send = astral.preview_send,
 	hooks_every_send = astral.hooks_every_send,
 	fail_held = astral.fail_held,
+	drawn_node = astral.drawn_node,
 	refusal_text = astral.refusal_text,
 	read_synced_settings = astral.read_synced_settings,
 	change_synced_settings = astral.change_synced_settings,
@@ -83,6 +84,7 @@ astral.remove_registration = nil
 astral.preview_send = nil
 astral.hooks_every_send = nil
 astral.fail_held = nil
+astral.drawn_node = nil
 astral.refusal_text = nil
 astral.shown_string = nil
 astral.shown_ending = nil
@@ -3058,6 +3060,78 @@ fn astral.ui.patch(selector, patcher)
 		local result = patcher(node)
 		return type(result) == "table" and node_patch(result) or result
 	end) })
+end
+
+local MOST_WAITS = 8
+local LOOK_AGAIN_MS = 50
+local WAIT_MS = 5000
+local LONGEST_WAIT_MS = 60000
+local waits = 0
+
+local fn find_drawn(selector)
+	local node = native.drawn_node(node_selector(selector))
+	return node and astral.ui.node(node)
+end
+
+local fn watch(group, wanted, look)
+	if type(wanted) == "function" then
+		group:every(LOOK_AGAIN_MS, look)
+		return
+	end
+	local is_asked = false
+	local id, kind = node_selector(wanted)
+	group:own(Registration({ native.patch(id, kind, fn()
+		if not is_asked then
+			is_asked = true
+			group:after(0, fn()
+				is_asked = false
+				look()
+			end)
+		end
+	end) }))
+end
+
+fn astral.ui.wait_for(wanted, options)
+	local _, main = coroutine.running()
+	if main then
+		error("astral.ui.wait_for: call it inside astral.async", 2)
+	elseif waits == MOST_WAITS then
+		error($"astral.ui.wait_for: at most {MOST_WAITS} waits at once", 2)
+	end
+	local within = options?.within or WAIT_MS
+	if type(within) != "number" or within < 0 or within > LONGEST_WAIT_MS then
+		error($"astral.ui.wait_for: within is 0 to {LONGEST_WAIT_MS} milliseconds", 2)
+	end
+	local find = type(wanted) == "function" and wanted or || -> find_drawn(wanted)
+	local group = astral.task.group()
+	waits += 1
+	defer
+		waits -= 1
+		group:cancel()
+	end
+	return astral.await(fn(done)
+		local is_done = false
+		local fn finish(found)
+			is_done = true
+			done(found)
+		end
+		local fn look()
+			local found = not is_done and find()
+			if found then
+				finish(found)
+			end
+		end
+		if type(wanted) != "function" then
+			watch(group, wanted, look)
+		end
+		look()
+		if is_done then
+			return
+		elseif type(wanted) == "function" then
+			watch(group, wanted, look)
+		end
+		group:after(within, || -> not is_done and finish(find() or nil))
+	end)
 end
 
 fn astral.ui.entrance(selector, options)
