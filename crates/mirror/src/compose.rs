@@ -301,11 +301,13 @@ impl<'a> Composer<'a> {
             .iter()
             .find(|message| Some(message.id.as_str()) == replying)
             .map(|message| writing.person(&message.author).name);
+
         let missing = if self.snapshot.is_missing_older(&self.view.channel) {
             loading::rows()
         } else {
             Vec::new()
         };
+
         let rows: Vec<Node> = missing
             .into_iter()
             .chain(start)

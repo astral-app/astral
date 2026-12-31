@@ -68,6 +68,7 @@ impl Simulator {
             Some(_) => InView::Newest,
             None => InView::Unknown,
         };
+
         self.stale |= self.reading.is_away != is_away
             || self.reading.is_past_new != is_past_new
             || self.reading.in_view != in_view && !self.holds(&in_view);
