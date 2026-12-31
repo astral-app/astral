@@ -30,6 +30,7 @@ const MOST_AT_ONCE: usize = 3;
 /// How often a difference may be gone after waiting before it is taken for a slow answer.
 const MOST_DOUBTS: usize = 3;
 
+const HIDDEN: &str = "hidden";
 const LONGEST_SHOWN: usize = 80;
 const NOTHING: &str = "nothing";
 const IDENTIFIER: &str = "accessibilityId";
@@ -633,12 +634,11 @@ impl Search {
 
     fn is_known(&self, found: &Difference) -> bool {
         self.found.iter().any(|known| {
-            known.property == found.property
-                && if known.offset.is_some() || found.offset().is_some() {
-                    known.offset == found.offset()
-                } else {
-                    kind_of(&known.element) == kind_of(&found.element)
-                }
+            if known.offset.is_some() || found.offset().is_some() {
+                known.offset == found.offset()
+            } else {
+                kind_of(&known.element) == kind_of(&found.element)
+            }
         })
     }
 
@@ -689,11 +689,12 @@ impl Search {
         let found = self.check(simulator);
         let says_something = found.iter().any(Difference::is_in_words);
 
-        let new: Vec<_> = found
+        let mut new: Vec<_> = found
             .into_iter()
             .filter(|found| found.is_in_words() == says_something && !self.is_known(found))
-            .take(MOST_AT_ONCE)
             .collect();
+        new.sort_by_key(|found| found.property.as_deref() != Some(HIDDEN));
+        new.truncate(MOST_AT_ONCE);
 
         for found in &new {
             if !self.is_known(found) && !self.ignored.contains(&found.kind()) {
