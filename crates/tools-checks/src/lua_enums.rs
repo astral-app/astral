@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use astral_core::lua::enums::{ALL, ALL_NUMBERS};
+use astral_core::lua::enums::ALL;
+use astral_phone::addon_test::enum_blocks as blocks;
+pub use astral_phone::addon_test::lua_table;
 use regex::Regex;
 
 use astral_tools_build::{problems, repo};
@@ -42,38 +44,6 @@ const CALL_ENUMS: &[(&str, &str)] = &[
     ("astral.ui.decorate", "Target"),
     ("astral.ui.relabel", "Target"),
 ];
-
-fn blocks() -> Vec<(String, Vec<(String, String)>)> {
-    let strings = ALL.iter().map(|(name, members)| {
-        let members = members
-            .iter()
-            .map(|(member, value)| ((*member).to_owned(), format!("{value:?}")))
-            .collect();
-        ((*name).to_owned(), members)
-    });
-    let numbers = ALL_NUMBERS.iter().map(|(name, members)| {
-        let members = members
-            .iter()
-            .map(|(member, value)| ((*member).to_owned(), value.to_string()))
-            .collect();
-        ((*name).to_owned(), members)
-    });
-    strings.chain(numbers).collect()
-}
-
-pub fn lua_table() -> String {
-    let entries: String = blocks()
-        .iter()
-        .map(|(name, members)| {
-            let lines: String = members
-                .iter()
-                .map(|(member, value)| format!("\t\t{member} = {value},\n"))
-                .collect();
-            format!("\t{name} = {{\n{lines}\t}},\n")
-        })
-        .collect();
-    format!("{{\n{entries}}}")
-}
 
 pub fn sdk_section() -> String {
     blocks()

@@ -641,6 +641,7 @@ dependencies = [
  "astral-guest",
  "astral-lint",
  "astral-mirror",
+ "astral-pluto-vm",
  "astral-text",
  "astral-world",
  "serde",
