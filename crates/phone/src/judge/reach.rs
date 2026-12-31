@@ -53,6 +53,8 @@ pub struct Reach {
     known: BTreeSet<String>,
     tried: usize,
     behind_discords: usize,
+    /// Whether the last way did more than look at a screen.
+    has_touched: bool,
     pub buttons: Vec<Reached>,
     pub fields: Vec<Reached>,
 }
@@ -67,6 +69,7 @@ impl Reach {
             known: BTreeSet::new(),
             tried: 0,
             behind_discords: 0,
+            has_touched: true,
             buttons: Vec::new(),
             fields: Vec::new(),
         }
@@ -83,7 +86,13 @@ impl Reach {
         };
 
         self.tried += 1;
-        stage.begin_again(simulator, &[]);
+        let only_looks = way.iter().all(|deed| matches!(deed, Deed::Open { .. }));
+
+        if self.has_touched || !only_looks {
+            stage.begin_again(simulator, &[]);
+        }
+
+        self.has_touched = !only_looks;
         stage.act_all(simulator, &way);
 
         if is_own_page(simulator) {
@@ -107,6 +116,7 @@ impl Reach {
                 });
             }
 
+            self.has_touched = true;
             stage.act_all(simulator, std::slice::from_ref(&deed));
             way.push(deed);
         }

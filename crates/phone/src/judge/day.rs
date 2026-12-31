@@ -127,8 +127,7 @@ impl Life {
     pub fn new(simulator: &mut Simulator, plugin: &str, seed: u64) -> Result<Self, String> {
         let mut stage = Stage::new(simulator, plugin)?;
         stage.begin_again(simulator, &[]);
-        let until_midnight = HOURS as f64 * HOUR_MS - simulator.since_midnight_ms();
-        stage.pass(simulator, until_midnight);
+        stage.pass_until_midnight(simulator);
         simulator.visit(HOME);
         activity::clear();
         simulator.set_dark(true);
@@ -192,6 +191,7 @@ impl Life {
             let next = self.stage.pass(simulator, wait);
             wait = next
                 .unwrap_or(LONGEST_STEP_MS)
+                .round()
                 .clamp(SHORTEST_STEP_MS, LONGEST_STEP_MS);
             let writers = simulator.take_writers();
             self.messages += writers.len();

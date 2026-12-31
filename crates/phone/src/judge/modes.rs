@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 
+use astral_world::ids;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -10,6 +11,8 @@ use crate::hunt::{self, Choices, Deed};
 use crate::simulator::Simulator;
 
 const COMPOSER: &str = "composer";
+const ID_DIGITS: usize = 17;
+const NEW: &str = "new";
 const SAID: &str = "On my way";
 const EDITED: &str = "On my way, five minutes";
 
@@ -64,6 +67,7 @@ struct Comparison {
 
 pub struct Search {
     stage: Stage,
+    since_ms: i64,
     settings: Vec<Choices>,
     waiting: VecDeque<Comparison>,
     tried: usize,
@@ -89,13 +93,31 @@ fn looks_of(node: &Value) -> Value {
     }
 }
 
+/// A text in which everything made after `since_ms` has the same number, as that differs each time.
+fn without_new_numbers(text: &str, since_ms: i64) -> String {
+    let is_new = |digits: &str| digits.len() >= ID_DIGITS && ids::created_at(digits) >= since_ms;
+
+    text.split_inclusive(|character: char| !character.is_ascii_digit())
+        .map(|part| {
+            let digits = part.trim_end_matches(|character: char| !character.is_ascii_digit());
+
+            if is_new(digits) {
+                format!("{NEW}{}", &part[digits.len()..])
+            } else {
+                part.to_owned()
+            }
+        })
+        .collect()
+}
+
 /// What was sent that others can notice, in no order. Asking for something tells nobody anything.
-fn changed_by(sent: &[Sent]) -> Vec<String> {
+fn changed_by(sent: &[Sent], since_ms: i64) -> Vec<String> {
     let mut changes: Vec<String> = sent
         .iter()
         .filter(|sent| !sent.only_reads())
-        .map(|sent| format!("{sent:?}"))
+        .map(|sent| without_new_numbers(&format!("{sent:?}"), since_ms))
         .collect();
+
     changes.sort();
     changes
 }
@@ -149,6 +171,7 @@ impl Search {
             .collect();
 
         Ok(Self {
+            since_ms: simulator.now_ms() as i64,
             stage: Stage::new(simulator, plugin)?,
             settings,
             waiting,
@@ -180,10 +203,10 @@ impl Search {
 
     /// Compares what was seen and sent, and says whether a sign told of it, or nothing when all sent the same.
     fn compare(&mut self, comparison: &Comparison, usual: &[Seen], other: &[Seen]) -> Option<bool> {
-        let at = usual
-            .iter()
-            .zip(other)
-            .position(|(usual, other)| changed_by(&usual.sent) != changed_by(&other.sent))?;
+        let since_ms = self.since_ms;
+        let at = usual.iter().zip(other).position(|(usual, other)| {
+            changed_by(&usual.sent, since_ms) != changed_by(&other.sent, since_ms)
+        })?;
         let is_told = usual[..=at]
             .iter()
             .zip(other)

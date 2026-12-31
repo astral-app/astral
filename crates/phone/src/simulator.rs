@@ -139,7 +139,7 @@ const REQUEST_MEMBERS: u64 = 8;
 const CALL_CONNECT: u64 = 13;
 const RECENT_MESSAGES: usize = 12;
 const MINUTE_MS: f64 = 60_000.0;
-const DAY_MS: f64 = 24.0 * 60.0 * MINUTE_MS;
+pub(crate) const DAY_MS: f64 = 24.0 * 60.0 * MINUTE_MS;
 
 #[derive(Deserialize)]
 pub struct Setup {
