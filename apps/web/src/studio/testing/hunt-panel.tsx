@@ -2,7 +2,7 @@ import { For, Show, createSignal, onCleanup } from 'solid-js';
 
 import type { SimulatedPhone } from '~/studio/engine/phone';
 import type { Session } from '~/studio/session';
-import { Button } from '~/ui';
+import { Button, Switch } from '~/ui';
 
 import {
 	type Crash,
@@ -12,6 +12,7 @@ import {
 	hasMadeUpAnswer,
 	hunt,
 } from './hunt';
+import { huntsQuietly, quietCrashes, setHuntsQuietly } from './quiet-hunt';
 import { PHONE_TEST_FILE, TEST_FILE } from './test-store';
 
 type HuntPanelProps = { session: Session; plugin: string };
@@ -133,6 +134,12 @@ export function HuntPanel(props: HuntPanelProps) {
 					{hunting() ? 'Stop' : 'Find bugs'}
 				</Button>
 			</div>
+			<Switch
+				label='Look for bugs while I think'
+				description='After an edit, a second phone nobody sees tries the addon until you type again or leave this tab. It rests on battery.'
+				checked={huntsQuietly()}
+				onCheckedChange={setHuntsQuietly}
+			/>
 			<Show when={problem()}>
 				{(text) => <pre class='console-pre tests-error'>{text()}</pre>}
 			</Show>
@@ -145,7 +152,7 @@ export function HuntPanel(props: HuntPanelProps) {
 					</p>
 				)}
 			</Show>
-			<For each={report()?.crashes ?? []}>{(crash) => found(crash)}</For>
+			<For each={report()?.crashes ?? quietCrashes()}>{(crash) => found(crash)}</For>
 			<Show when={report()?.unrepeated.length}>
 				<p class='console-muted'>
 					These failed once, but not when the same steps were done again. The cause may be

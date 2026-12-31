@@ -40,12 +40,15 @@ fn a_launch_waits_only_for_what_an_addon_listened_to_last_time() {
 
     assert!(waited(&listeners, Event::ShareReceive) < LONG / 2);
 
+    let began = Instant::now();
+
     std::thread::scope(|scope| {
         scope.spawn(|| {
             std::thread::sleep(SHORT);
             listeners.addons_started();
         });
-        let waited = waited(&listeners, Event::NotificationPush);
+        listeners.wait_for(Event::NotificationPush);
+        let waited = began.elapsed();
         assert!(waited >= SHORT && waited < LONG, "{waited:?}");
     });
 }

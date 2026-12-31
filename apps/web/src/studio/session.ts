@@ -129,6 +129,7 @@ export class Session {
 	#problems = cell<Problem[]>([]);
 	#accessibility: Problem[] = [];
 	#costs: Problem[] = [];
+	#bugs: Problem[] = [];
 	#audits = 0;
 	#bytecode = cell<BytecodeCost | undefined>(undefined);
 	#icons = cell(false);
@@ -761,8 +762,21 @@ export class Session {
 		}
 
 		this.problems = main
-			? [...checked.problems, ...this.#accessibility, ...this.#costs]
+			? [...checked.problems, ...this.#accessibility, ...this.#costs, ...this.#bugs]
 			: checked.problems;
+	}
+
+	/**
+	 * Marks the lines where the bug finder saw the addon fail.
+	 * @param bugs The marks, in place of the earlier ones.
+	 */
+	markBugs(bugs: Problem[]) {
+		if (bugs.length === 0 && this.#bugs.length === 0) {
+			return;
+		}
+
+		this.#bugs = bugs;
+		this.relint();
 	}
 
 	private shipsOpenFile(): boolean {
