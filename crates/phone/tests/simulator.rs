@@ -4364,6 +4364,18 @@ fn asked(run: &mut Run, method: &str, ending: &str) -> usize {
         .count()
 }
 
+/// The addon hears about a request a moment after the app sends it.
+fn asked_times(run: &mut Run, method: &str, ending: &str, times: usize) {
+    let deadline = Instant::now() + WAIT;
+
+    while asked(run, method, ending) < times && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+        run.tick();
+    }
+
+    assert_eq!(asked(run, method, ending), times, "{method} {ending}");
+}
+
 fn reopen(run: &mut Run, channel: &str) {
     run.simulator
         .go_to(&format!("channel server {channel}"))
@@ -4392,23 +4404,23 @@ fn a_chat_its_pins_and_a_profile_are_each_asked_for_once() {
     let page = format!("/channels/{channel}/messages");
     let before = asked(&mut run, "GET", &page);
     reopen(&mut run, &channel);
-    assert_eq!(asked(&mut run, "GET", &page), before + 1);
+    asked_times(&mut run, "GET", &page, before + 1);
 
     write_as_someone(&mut run, "hello from Sol");
     run.wait("the message", |run| run.shows("hello from Sol"));
     let (_, message) = run.row("hello from Sol");
     run.tap(&format!("message.avatar:{message}"));
     let profile = format!("/users/{SOL}/profile");
-    assert_eq!(asked(&mut run, "GET", &profile), 1);
+    asked_times(&mut run, "GET", &profile, 1);
 
     reopen(&mut run, &channel);
     run.simulator.open("members");
     run.tick();
-    assert_eq!(asked(&mut run, "GET", "/messages/pins"), 1);
+    asked_times(&mut run, "GET", "/messages/pins", 1);
 
     run.simulator.open("search");
     run.tick();
-    assert_eq!(asked(&mut run, "POST", "/messages/search/tabs"), 2);
+    asked_times(&mut run, "POST", "/messages/search/tabs", 2);
 }
 
 #[test]
