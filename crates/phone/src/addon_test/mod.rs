@@ -10,12 +10,14 @@ use astral_core::lua::fn_keyword::desugar;
 use astral_core::lua::host as lua_host;
 use astral_core::lua::host::http::HttpResponse;
 use astral_lint::assert_values;
-use astral_pluto_vm::{Error, Kind, Value as LuaValue, Vm};
+use astral_pluto_vm::{Error, Kind, Value as LuaValue, Vm, randomness};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::hunt::restart;
 use crate::routes::Touch;
 use crate::simulator::Simulator;
+use crate::web::WebAnswer;
 pub use enums::{enum_blocks, lua_table};
 use values::{from_json, text_of, to_json};
 
@@ -25,6 +27,7 @@ const START_WITHIN_MS: f64 = 20_000.0;
 const TICK: &str = "tick";
 const SECOND_MS: f64 = 1000.0;
 const LONGEST_ABOUT: usize = 80;
+const ANSWERED: u16 = 200;
 
 /// The calls that only look, which a list of a test's steps leaves out.
 const LOOKS: [&str; 8] = [
@@ -221,7 +224,17 @@ fn messages(simulator: &Simulator, side: &str, channel: &str) -> Value {
         .collect()
 }
 
-const ACTS: [(&str, Act); 17] = [
+fn answer_for(url: &str, answer: &Value) -> Result<WebAnswer, String> {
+    let status = match &answer["status"] {
+        Value::Null => json!(ANSWERED),
+        status => status.clone(),
+    };
+
+    serde_json::from_value(json!({ "url": url, "status": status, "body": answer["body"] }))
+        .map_err(|_| "phone.web: an answer has a status and a body".to_owned())
+}
+
+const ACTS: [(&str, Act); 19] = [
     ("clock", |_, simulator, _| {
         Ok(json!(simulator.now_ms() / SECOND_MS))
     }),
@@ -275,6 +288,21 @@ const ACTS: [(&str, Act); 17] = [
             .set(text(arguments, 0), arguments.get(1).unwrap_or(&Value::Null))
             .map(|()| Value::Null)
     }),
+    ("web", |_, simulator, arguments| {
+        let answer = arguments.get(1).unwrap_or(&Value::Null);
+        let answer = answer_for(text(arguments, 0), answer)?;
+        simulator.web.give(answer);
+        Ok(Value::Null)
+    }),
+    ("restart", |bench, _, arguments| {
+        let start = arguments
+            .first()
+            .and_then(Value::as_u64)
+            .and_then(|start| u32::try_from(start).ok());
+        randomness::choose(start);
+        restart(&bench.identifier);
+        Ok(Value::Null)
+    }),
     ("view_as", |_, simulator, arguments| {
         let roles = arguments.first().and_then(Value::as_array).map(|roles| {
             roles
@@ -324,6 +352,12 @@ fn named_line(message: &str, file: &str) -> Option<usize> {
         .or_else(|| message.strip_prefix(file)?.strip_prefix(':'))?;
 
     rest.split(':').next()?.parse().ok()
+}
+
+impl Drop for AddonTest {
+    fn drop(&mut self) {
+        randomness::choose(None);
+    }
 }
 
 impl AddonTest {

@@ -2,6 +2,8 @@ const STORAGE_KEY = 'astral.playground.tests';
 
 export const TEST_FILE = 'tests/plugin-test.lua';
 
+export const PHONE_TEST_FILE = 'tests/phone/found-test.lua';
+
 export const STARTER_TEST = `local toasts = {}
 local timers = {}
 
