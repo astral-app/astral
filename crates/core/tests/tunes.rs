@@ -28,7 +28,9 @@ fn a_tune_is_made_once_and_follows_the_addon_s_volume() {
         record.lock().expect("played").push(arguments.clone());
         json!(true)
     });
-    start_host(&root, developer_settings(&root), None);
+    let settings = developer_settings(&root);
+    support::configure_pages(settings, "1.0");
+    start_host(&root, settings, None);
 
     let play = |options: &str| {
         eval(
