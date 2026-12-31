@@ -1,3 +1,4 @@
+mod addon_test;
 mod bridge;
 mod bridge_log;
 mod chaos;
@@ -8,6 +9,7 @@ mod dress;
 mod har;
 mod hunt;
 mod judge;
+mod link_previews;
 mod live_values;
 mod page_loop;
 mod phone;

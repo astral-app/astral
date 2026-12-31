@@ -1,44 +1,7 @@
+import { availableDictionary, takesBrotli } from '../worker/encodings';
+
 const BROTLI = 'br';
 const DIFFERENCE = 'dcz';
-const SHA256_LENGTH = 32;
-
-function takes(encoding: string, accepted: string | null): boolean {
-	return (accepted ?? '').split(',').some((entry) => {
-		const [name = '', ...parameters] = entry.split(';').map((part) => part.trim());
-
-		return (
-			name.toLowerCase() === encoding &&
-			!parameters.some((parameter) => /^q=0(?:\.0*)?$/i.test(parameter))
-		);
-	});
-}
-
-/**
- * Whether a request takes Brotli.
- * @param accepted Its `accept-encoding` header.
- * @returns True when Brotli is listed and not refused.
- */
-export function takesBrotli(accepted: string | null): boolean {
-	return takes(BROTLI, accepted);
-}
-
-/**
- * Names the older file a browser still has and can build on.
- * @param request The request.
- * @returns The older file's SHA-256 in hex, or undefined when the browser has none or takes no differences.
- */
-export function availableDictionary(request: Request): string | undefined {
-	const [, encoded] =
-		/^:([\w+/]+=*):$/.exec(request.headers.get('available-dictionary') ?? '') ?? [];
-
-	if (!encoded || !takes(DIFFERENCE, request.headers.get('accept-encoding'))) {
-		return undefined;
-	}
-
-	const hash = Buffer.from(encoded, 'base64');
-
-	return hash.length === SHA256_LENGTH ? hash.toString('hex') : undefined;
-}
 
 /**
  * Answers with only what changed since the file a browser still has, or with the whole file.
@@ -59,7 +22,11 @@ export function changedFile(
 	headers.set('use-as-dictionary', `match="${match}"`);
 	headers.set('vary', 'accept-encoding, available-dictionary');
 
-	const difference = differences.get(availableDictionary(request) ?? '');
+	const dictionary = availableDictionary(
+		request.headers.get('accept-encoding'),
+		request.headers.get('available-dictionary'),
+	);
+	const difference = differences.get(dictionary ?? '');
 
 	if (!difference) {
 		return whole;

@@ -1,5 +1,7 @@
 use core::ffi::c_int;
 
+use astral_base::entities::entity;
+
 use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
 
@@ -69,27 +71,6 @@ fn is_space(byte: u8) -> bool {
 
 fn ends_name(byte: u8) -> bool {
     is_space(byte) || matches!(byte, b'/' | b'>')
-}
-
-/// The character an entity such as `lt` or `#34` stands for.
-fn entity(name: &[u8]) -> Option<char> {
-    match name {
-        b"amp" => return Some('&'),
-        b"lt" => return Some('<'),
-        b"gt" => return Some('>'),
-        b"quot" => return Some('"'),
-        b"apos" => return Some('\''),
-        _ => {}
-    }
-
-    let digits = core::str::from_utf8(name.strip_prefix(b"#")?).ok()?;
-
-    let code = match digits.strip_prefix(['x', 'X']) {
-        Some(digits) => u32::from_str_radix(digits, 16),
-        None => digits.parse(),
-    };
-
-    char::from_u32(code.ok()?)
 }
 
 /// Replaces every entity once, so an escaped `&` never starts another one.

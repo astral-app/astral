@@ -18,6 +18,9 @@ toml = "1.2"
 [dependencies.astral-base]
 path = "../base"
 
+[dependencies.astral-markdown]
+path = "../markdown"
+
 [dependencies.astral-mirror]
 path = "../mirror"
 

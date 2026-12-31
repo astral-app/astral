@@ -1,0 +1,17 @@
+[package]
+name = "astral-launcher"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+test = false
+
+[[bin]]
+name = "astral-launcher"
+path = "src/main.rs"
+test = false
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"

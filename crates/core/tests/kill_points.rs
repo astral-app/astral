@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::UNIX_EPOCH;
 
 use astral_core::plugins::addon_archive::{Archive, install};
@@ -54,6 +55,8 @@ const DISKS: [Disk; 5] = [
         loses_unflushed: true,
     },
 ];
+
+static STAGES: AtomicUsize = AtomicUsize::new(0);
 
 struct Scene {
     name: &'static str,
@@ -289,53 +292,93 @@ fn replacing_a_pack() -> Scene {
     }
 }
 
-fn prepared(scene: &Scene) -> PathBuf {
-    let state = std::env::temp_dir().join(format!(
-        "astral-kill-{}-{}",
-        scene.name.replace(' ', "-"),
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&state);
-    std::fs::create_dir_all(&state).expect("state folder");
-    (scene.before)(&state);
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("folder");
+
+    for entry in std::fs::read_dir(from).expect("read").flatten() {
+        let copy = to.join(entry.file_name());
+
+        if entry.path().is_dir() {
+            copy_folder(&entry.path(), &copy);
+        } else {
+            std::fs::copy(entry.path(), copy).expect("copy");
+        }
+    }
+}
+
+struct Stage {
+    scene: Scene,
+    folder: PathBuf,
+}
+
+impl Stage {
+    fn new(scene: Scene) -> Self {
+        let number = STAGES.fetch_add(1, Ordering::Relaxed);
+        let folder =
+            std::env::temp_dir().join(format!("astral-kill-{}-{number}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let stage = Self { scene, folder };
+        std::fs::create_dir_all(stage.template()).expect("template folder");
+        (stage.scene.before)(&stage.template());
+
+        stage
+    }
+
+    fn template(&self) -> PathBuf {
+        self.folder.join("template")
+    }
+
+    fn prepared(&self) -> PathBuf {
+        let state = self.folder.join("state");
+        let _ = std::fs::remove_dir_all(&state);
+        copy_folder(&self.template(), &state);
+
+        state
+    }
+}
+
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn steps(stage: &Stage, disk: Disk) -> usize {
+    let state = stage.prepared();
+
+    kill_points::steps(disk, || (stage.scene.act)(&state))
+}
+
+fn killed_at(stage: &Stage, disk: Disk, step: usize) -> PathBuf {
+    let state = stage.prepared();
+    assert!(killed_after(disk, step, || (stage.scene.act)(&state)));
 
     state
 }
 
-fn steps(scene: &Scene, disk: Disk) -> usize {
-    let state = prepared(scene);
-
-    kill_points::steps(disk, || (scene.act)(&state))
-}
-
-fn killed_at(scene: &Scene, disk: Disk, step: usize) -> PathBuf {
-    let state = prepared(scene);
-    assert!(killed_after(disk, step, || (scene.act)(&state)));
-
-    state
-}
-
-fn problem_after(scene: &Scene, state: &Path, killed: &str) -> Option<String> {
-    let problem = (scene.problem)(state);
+fn problem_after(stage: &Stage, state: &Path, killed: &str) -> Option<String> {
+    let problem = (stage.scene.problem)(state);
     std::fs::remove_dir_all(state).expect("cleanup");
 
-    problem.map(|problem| format!("{} killed at {killed}: {problem}", scene.name))
+    problem.map(|problem| format!("{} killed at {killed}: {problem}", stage.scene.name))
 }
 
 fn problems_when_the_launch_is_killed_too(
-    scene: &Scene,
+    stage: &Stage,
     disk: Disk,
     step: usize,
     launch_steps: usize,
 ) -> Vec<String> {
     (0..launch_steps)
         .filter_map(|launch_step| {
-            let state = killed_at(scene, disk, step);
-            assert!(killed_after(disk, launch_step, || (scene.start)(&state)));
-            (scene.start)(&state);
+            let state = killed_at(stage, disk, step);
+            assert!(killed_after(disk, launch_step, || (stage.scene.start)(
+                &state
+            )));
+            (stage.scene.start)(&state);
 
             problem_after(
-                scene,
+                stage,
                 &state,
                 &format!("step {step} and step {launch_step} of the next launch, {disk:?}"),
             )
@@ -343,17 +386,17 @@ fn problems_when_the_launch_is_killed_too(
         .collect()
 }
 
-fn problems(scene: &Scene) -> Vec<String> {
+fn problems(stage: &Stage) -> Vec<String> {
     let mut found = Vec::new();
 
     for disk in DISKS {
         let mut last_launch_steps = 0;
 
-        for step in 0..steps(scene, disk) {
-            let state = killed_at(scene, disk, step);
-            let launch_steps = kill_points::steps(disk, || (scene.start)(&state));
+        for step in 0..steps(stage, disk) {
+            let state = killed_at(stage, disk, step);
+            let launch_steps = kill_points::steps(disk, || (stage.scene.start)(&state));
             found.extend(problem_after(
-                scene,
+                stage,
                 &state,
                 &format!("step {step}, {disk:?}"),
             ));
@@ -361,7 +404,7 @@ fn problems(scene: &Scene) -> Vec<String> {
             if launch_steps != last_launch_steps && disk.refuses_hard_links && disk.loses_unflushed
             {
                 found.extend(problems_when_the_launch_is_killed_too(
-                    scene,
+                    stage,
                     disk,
                     step,
                     launch_steps,
@@ -375,9 +418,10 @@ fn problems(scene: &Scene) -> Vec<String> {
     found
 }
 
-fn survives(scene: &Scene) {
-    assert!(steps(scene, Disk::default()) > 0);
-    let found = problems(scene);
+fn survives(scene: Scene) {
+    let stage = Stage::new(scene);
+    assert!(steps(&stage, Disk::default()) > 0);
+    let found = problems(&stage);
     assert!(
         found.is_empty(),
         "{} problems:\n{}",
@@ -388,32 +432,39 @@ fn survives(scene: &Scene) {
 
 #[test]
 fn an_install_survives_a_kill_at_every_step() {
-    survives(&installing());
+    survives(installing());
 }
 
 #[test]
 fn an_update_survives_a_kill_at_every_step() {
-    survives(&updating());
+    survives(updating());
 }
 
 #[test]
 fn a_roll_back_survives_a_kill_at_every_step() {
-    survives(&rolling_back());
+    survives(rolling_back());
 }
 
 #[test]
 fn a_pack_replacement_survives_a_kill_at_every_step() {
-    survives(&replacing_a_pack());
+    survives(replacing_a_pack());
 }
 
 #[test]
 fn an_install_works_again_after_a_kill_at_every_step() {
     for scene in [updating(), replacing_a_pack()] {
-        for step in 0..steps(&scene, Disk::default()) {
-            let state = killed_at(&scene, Disk::default(), step);
-            (scene.start)(&state);
-            (scene.act)(&state);
-            assert_eq!((scene.problem)(&state), None, "{} {step}", scene.name);
+        let stage = Stage::new(scene);
+
+        for step in 0..steps(&stage, Disk::default()) {
+            let state = killed_at(&stage, Disk::default(), step);
+            (stage.scene.start)(&state);
+            (stage.scene.act)(&state);
+            assert_eq!(
+                (stage.scene.problem)(&state),
+                None,
+                "{} {step}",
+                stage.scene.name
+            );
             std::fs::remove_dir_all(state).expect("cleanup");
         }
     }
@@ -423,12 +474,13 @@ fn an_install_works_again_after_a_kill_at_every_step() {
 fn without_the_cleanup_at_launch_a_kill_loses_the_addon() {
     for mut scene in [updating(), replacing_a_pack()] {
         scene.start = |_| {};
+        let stage = Stage::new(scene);
         assert!(
-            problems(&scene)
+            problems(&stage)
                 .iter()
                 .any(|problem| problem.contains("is at None")),
             "{}",
-            scene.name
+            stage.scene.name
         );
     }
 }
