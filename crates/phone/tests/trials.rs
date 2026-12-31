@@ -162,6 +162,29 @@ fn a_setting_that_only_changes_the_screen_is_no_mode() {
     assert_eq!((modes.tried, modes.found.len()), (1, 0));
 }
 
+const EDITS: &str = r#"
+astral.settings.switch("space", "Space", false)
+
+astral.events.on(astral.Event.MessageCreate, fn(message)
+	if message.from_me then
+		astral.discord.request({
+			method = "PATCH",
+			path = $"/channels/{message.channel_id}/messages/{message.message_id}",
+			body = { content = "Said" },
+		}, fn() end)
+	end
+end)
+"#;
+
+#[test]
+fn a_new_message_with_another_number_is_no_mode() {
+    let Tried::Modes(modes) = tried("edits", EDITS, &Trial::Modes) else {
+        panic!("another trial");
+    };
+
+    assert_eq!((modes.tried, modes.found.len()), (1, 0));
+}
+
 const HOLDS: &str = r#"
 astral.settings.switch("space", "Space", false)
 

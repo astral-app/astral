@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::hunt::{self, Deed};
-use crate::simulator::{Moment, Simulator};
+use crate::simulator::{DAY_MS, Moment, Simulator};
 
 pub const STEP_MS: f64 = 50.0;
 const SETTLING_TICKS: usize = 4;
@@ -171,13 +171,23 @@ impl Stage {
 
     /// Lets some time pass at once, and returns when the phone wants to go on by itself.
     pub fn pass(&mut self, simulator: &mut Simulator, length_ms: f64) -> Option<f64> {
-        simulator.phone().skip(length_ms);
-        self.now_ms += length_ms;
+        self.pass_until(simulator, self.now_ms + length_ms)
+    }
+
+    fn pass_until(&mut self, simulator: &mut Simulator, at_ms: f64) -> Option<f64> {
+        simulator.phone().skip(at_ms - self.now_ms);
+        self.now_ms = at_ms;
         let ticked = simulator.tick(self.now_ms);
         self.effects.extend(ticked.effects);
         self.collect_asked();
 
         ticked.next
+    }
+
+    /// Lets the rest of the day pass, to the exact millisecond of midnight.
+    pub fn pass_until_midnight(&mut self, simulator: &mut Simulator) {
+        let left_ms = DAY_MS - simulator.since_midnight_ms();
+        self.pass_until(simulator, (self.now_ms + left_ms).round());
     }
 
     /// Lets what was just done play out, without waiting for timers.
