@@ -249,7 +249,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "astral",
-        description: "Run any `cargo astral` command, given as a list of arguments, such as [\"lint\", \"--only\", \"lua\"].",
+        description: "Run any `whizzler astral` command, given as a list of arguments, such as [\"lint\", \"--only\", \"lua\"].",
         properties: || json!({"arguments": {"type": "array", "items": {"type": "string"}}}),
         required: &["arguments"],
         arguments: |arguments| {

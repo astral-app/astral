@@ -1149,6 +1149,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     let kind = event_kind(message);
     super::voice::observe_gateway(message, &kind);
     super::threads::observe_gateway(message, &kind);
+    note_chat_pulse(message, &kind);
 
     activate_dormant_plugins(&kind);
 
@@ -1241,6 +1242,41 @@ fn message_fields(message: &[u8]) -> Option<Value> {
     }
 
     Some(envelope)
+}
+
+/// Tells a shader that listens to the chat that a message arrived or somebody types, and nothing else.
+fn note_chat_pulse(message: &[u8], kind: &EventKind) {
+    use crate::wire::chat_pulse::{Happening, listens, note};
+
+    let EventKind::Named(kind) = kind else {
+        return;
+    };
+
+    if !matches!(kind.as_str(), "MESSAGE_CREATE" | "TYPING_START") || !listens() {
+        return;
+    }
+
+    let id = |path: &[&str]| -> u64 {
+        sonic_rs::get(message, path).ok().map_or(0, |value| {
+            crate::wire::ids::parse_id(value.as_raw_str().trim_matches('"').as_bytes())
+        })
+    };
+
+    let happening = if kind == "TYPING_START" {
+        Happening::Typing {
+            user: id(&["d", "user_id"]),
+        }
+    } else {
+        Happening::Message {
+            author: id(&["d", "author", "id"]),
+        }
+    };
+
+    if note(id(&["d", "channel_id"]), happening)
+        && let Some(runtime) = runtime()
+    {
+        runtime.background_wakes();
+    }
 }
 
 fn message_listeners(kind: &str) -> bool {
