@@ -5,10 +5,6 @@ on:
     branches: [main]
   workflow_call:
     inputs:
-      cached:
-        description: Whether the caller saw a finished CLI in the cache, so any runner will do
-        type: boolean
-        default: false
       image:
         description: The CI image to build in; read from the pins when empty
         type: string
@@ -20,10 +16,6 @@ on:
         required: false
       MBX_R2_SECRET_ACCESS_KEY:
         required: false
-    outputs:
-      key:
-        description: The key of this commit's CLI
-        value: ${{ jobs.build.outputs.key }}
 
 concurrency:
   group: ${{ github.workflow == 'Astral CLI' && 'astral-cli-main' || format('astral-cli-{0}', github.run_id) }}
@@ -51,7 +43,6 @@ jobs:
       id-token: write
     with:
       job-name: Build the astral CLI
-      force-hosted: ${{ inputs.cached == true }}
       wait-seconds: ${{ github.workflow == 'CI' && github.event_name == 'push' && 150 || 60 }}
       read-images: ${{ !inputs.image }}
     secrets:
@@ -61,8 +52,6 @@ jobs:
     name: Build the astral CLI
     needs: runner
     runs-on: ${{ fromJSON(needs.runner.outputs.small || '["ubuntu-latest"]') }}
-    outputs:
-      key: ${{ steps.key.outputs.key }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
