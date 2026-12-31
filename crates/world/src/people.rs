@@ -286,7 +286,7 @@ impl World {
             let author = answered["author"].clone();
             message["type"] = json!(19);
             message["message_reference"] =
-                json!({ "channel_id": channel, "message_id": answered["id"] });
+                json!({ "type": 0, "channel_id": channel, "message_id": answered["id"] });
             message["referenced_message"] = answered;
 
             if let Some(mentions) = message["mentions"].as_array_mut()

@@ -10,6 +10,7 @@ import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
+import { localZone } from './discord-data/zone-changes';
 import { askRules } from './workspace/project-rules';
 import { type Act, type Choice, usualConditions } from './phone-conditions';
 import { mirroredServer } from './mirrored-server';
@@ -48,8 +49,17 @@ export type PhoneAddon = {
 	disk: string;
 };
 
-/** Something the phone asks the person at it, which the studio shows over the screen. */
 export type { ContrastFailure };
+
+/** A text of an addon whose words change places when a name in it runs from right to left. */
+export type ScrambledText = {
+	node: number;
+	addon: string;
+	offset: number | null;
+	text: string;
+	shown: string;
+	meant: string;
+};
 
 export type CrawledScreen = {
 	route: string;
@@ -57,10 +67,12 @@ export type CrawledScreen = {
 	errors: string[];
 	unsimulated: string[];
 	contrast: ContrastFailure[];
+	scrambled: ScrambledText[];
 };
 
 export type CrawlReport = { screens: CrawledScreen[] };
 
+/** Something the phone asks the person at it, which the studio shows over the screen. */
 export type PhoneQuestion =
 	| { kind: 'alert'; title: string; message: string; buttons: string[] }
 	| { kind: 'text'; request: number; title: string; value: string; maximum: number }
@@ -75,7 +87,6 @@ type PushReply = { id?: string; running?: boolean; error?: string | null };
 const MAX_NOTES = 200;
 const ACTIVITY_POLL_MS = 400;
 const MAIN_FILE = 'main.lua:';
-const MINUTE_MS = 60_000;
 const LAST_BATCH = 100_000;
 
 export type PackageServer = { id: string; name: string; messages: number };
@@ -102,14 +113,6 @@ async function encoded(file: File): Promise<string> {
 	}
 
 	return btoa(binary);
-}
-
-function offsetMinutes(zone: string): number {
-	const now = new Date();
-	const local = (timeZone: string) =>
-		Date.parse(`${now.toLocaleString('sv-SE', { timeZone }).replace(' ', 'T')}Z`);
-
-	return Math.round((local(zone) - local('UTC')) / MINUTE_MS);
 }
 
 function countEntries(har: JsonValue): number {
@@ -791,6 +794,22 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Whether Discord's servers can send notifications to the phone.
+	 * @returns Whether it gets them.
+	 */
+	get push(): boolean {
+		return this.#conditions.get().push;
+	}
+
+	/**
+	 * Starts the phone again as one that gets Discord's push notifications, or as one that gets none.
+	 * @param on Whether it gets them.
+	 */
+	allowPush(on: boolean) {
+		this.choose({ set: 'push', on });
+	}
+
+	/**
 	 * Whether the phone is signed in to its second account.
 	 * @returns Whether the second account is in use.
 	 */
@@ -1199,7 +1218,7 @@ export class PhoneControl {
 			me: this.#packageMe ?? (this.#profile as JsonObject | null),
 			scene,
 			api,
-			offset_minutes: offsetMinutes(zone),
+			zone: localZone(zone),
 			device: { ...device, ...screenOf(displaySize(platform, shape)), apps: appsOnPhone() },
 		};
 	}

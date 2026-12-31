@@ -16,8 +16,13 @@ local function truncate(text, limit, suffix)
 	return table.concat(characters, "", 1, kept) .. suffix
 end
 
+local function isolate(text)
+	return utf8.char(0x2068) .. text .. utf8.char(0x2069)
+end
+
 local code_point_text = {
 	graphemes = code_points,
+	isolate = isolate,
 	length = function(text)
 		return #code_points(text)
 	end,
