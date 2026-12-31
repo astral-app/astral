@@ -502,20 +502,36 @@ fn host_call(parsed: &Value) -> Value {
     }
 }
 
+const MOST_SHOWN_DATA: usize = 64 << 10;
+
 fn answered_host_call(method: &str, arguments: &Value, body: &str) -> Value {
     let (sender, receiver) = std::sync::mpsc::channel();
-    let answered = Box::new(move |answer: Value| {
-        let _ = sender.send(answer);
+    let shows_data = method
+        .split_once('.')
+        .is_some_and(|(module, _)| !crate::wire::host_taps::is_withheld(module));
+
+    let answered = Box::new(move |answer: Value, data: &[u8]| {
+        let mut answered = json!({ "answer": answer, "bytes": data.len() });
+
+        if shows_data {
+            let shown = &data[..data.len().min(MOST_SHOWN_DATA)];
+            answered["data"] = json!(String::from_utf8_lossy(shown));
+        }
+
+        let _ = sender.send(answered);
     });
 
     if let Err(error) =
-        crate::wire::host_send::call_json_answered(method, arguments, body.as_bytes(), answered)
+        crate::wire::host_send::call_json_with_body(method, arguments, body.as_bytes(), answered)
     {
         return response(BAD_REQUEST, json!({ "error": error }));
     }
 
     match receiver.recv_timeout(HOST_ANSWER_WAIT) {
-        Ok(answer) => response(OK, json!({ "sent": method, "answer": answer })),
+        Ok(mut answered) => {
+            answered["sent"] = json!(method);
+            response(OK, answered)
+        }
         Err(_) => response(
             OK,
             json!({ "sent": method, "answer": null, "waited": true }),
