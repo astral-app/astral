@@ -968,6 +968,9 @@ pub fn pending_updates() -> Vec<u8> {
         wire::regions::astral_wire_refresh_regions(buffer)
     });
     collect(&mut merged, |buffer| unsafe {
+        wire::row_order::astral_wire_refresh_ordered(buffer)
+    });
+    collect(&mut merged, |buffer| unsafe {
         wire::springs::astral_wire_take_springs(buffer)
     });
     let authors_learned = wire::decorate::take_authors_learned();
@@ -1786,6 +1789,7 @@ pub fn decorations_pending() -> bool {
         || crate::lua::host::nodes::decorations_queued()
         || crate::wire::profile_tabs::dirty()
         || crate::wire::regions::dirty()
+        || crate::wire::row_order::dirty()
 }
 
 pub fn custom_emoji_pack() -> bool {

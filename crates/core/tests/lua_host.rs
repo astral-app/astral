@@ -8578,24 +8578,41 @@ fn with_enum_permissions(permissions: &str) -> String {
 }
 
 #[test]
-fn addons_act_on_messages() {
-    let (_turn, work) = &scenario("addons_act_on_messages");
-    let root = work.join("acts-host");
+fn addons_order_rows_and_act_on_messages() {
+    let (_turn, work) = &scenario("addons_order_rows_and_act_on_messages");
+    let root = work.join("rows-host");
     plugin(
         &root,
-        "acts",
-        &manifest("astral.acts", &["ui.press"]),
+        "rows",
+        &manifest("astral.rows", &["ui.patch", "ui.press"]),
         "return true",
     );
     start_host(&root, developer_settings(&root), None);
-    let run = |code: &str| eval("astral.acts", code);
+    let run = |code: &str| eval("astral.rows", code);
     let refused = |code: &str| {
         run(&format!(
             "local ok, message = pcall(fn() {code} end) return tostring(ok) .. ' ' .. tostring(message)"
         ))
     };
 
+    assert_eq!(run("return #astral.ui.row_keys('dm.row:')"), "0");
+    assert_eq!(
+        run(
+            "astral.ui.order_rows('dm.row:', { '2', '1' }) astral.ui.order_rows('dm.row:', {}) return 'ok'"
+        ),
+        "ok"
+    );
+
     for (code, reason) in [
+        ("astral.ui.order_rows('d', {})", "prefix must be 3 to 95"),
+        (
+            "astral.ui.order_rows('dm.row:', { 1 })",
+            "keys must be a list",
+        ),
+        (
+            "for index = 1, 9 do astral.ui.order_rows('row' .. index .. ':', { '1' }) end",
+            "at most 8 per plugin",
+        ),
         (
             "astral.messages.act('x', astral.MessageAct.Reply)",
             "must be a message's id",

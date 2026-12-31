@@ -236,9 +236,21 @@ fn note_scrolling(event: &[u8]) {
     }
 }
 
+/// Asks Discord for more rows than the screen did when an addon orders them.
+fn widened_range(event: &[u8]) -> Option<i32> {
+    let wider = {
+        let _held = super::wire();
+        crate::wire::row_order::widened(event)
+    }?;
+
+    crate::wire::send_event::deliver(&wider).then_some(HANDLED)
+}
+
 pub fn handle(event: &[u8]) -> i32 {
     note_scrolling(event);
-    plugins_event(event).unwrap_or_else(|| handle_builtin(event))
+    plugins_event(event)
+        .or_else(|| widened_range(event))
+        .unwrap_or_else(|| handle_builtin(event))
 }
 
 fn handle_builtin(event: &[u8]) -> i32 {
@@ -299,7 +311,7 @@ fn handle_builtin(event: &[u8]) -> i32 {
 pub fn handle_beside_native(event: &[u8]) -> i32 {
     note_scrolling(event);
 
-    if let Some(outcome) = plugins_event(event) {
+    if let Some(outcome) = plugins_event(event).or_else(|| widened_range(event)) {
         return outcome;
     }
 

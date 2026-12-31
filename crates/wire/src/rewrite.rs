@@ -29,6 +29,7 @@ use super::pages::{wire_rewrite_pages, wire_set_template_source};
 use super::patch::wire_patch_nodes;
 use super::profile_tabs::wire_profile_tabs;
 use super::regions::wire_regions;
+use super::row_order::wire_order_rows;
 use super::springs::wire_observe_springs;
 use super::steps::{Health, Pass, Scanned, Stage};
 use super::theme::{color_changes, wire_patch_colors, wire_theme_active, wire_track_colors};
@@ -37,7 +38,7 @@ unsafe extern "C" {
     fn free(pointer: *mut c_void);
 }
 
-static STAGES: [Stage; 17] = [
+static STAGES: [Stage; 18] = [
     Stage::new("pages", wire_rewrite_pages),
     Stage::new("decorations", wire_decorate),
     Stage::new("view patches", wire_patch_nodes),
@@ -55,6 +56,7 @@ static STAGES: [Stage; 17] = [
     Stage::new("app gradient", wire_observe_app_gradient),
     Stage::new("removed views", wire_observe_removals),
     Stage::new("motion", wire_motion),
+    Stage::new("ordered rows", wire_order_rows),
 ];
 
 const VIEW_PATCHES: usize = 2;
