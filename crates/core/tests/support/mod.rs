@@ -140,6 +140,7 @@ pub fn start_host_with(
     discord: Option<&Path>,
     internal_plugins: bool,
 ) {
+    lua_host::always_wait_for_addons(true);
     lua_host::set_platform(Some(platform_call));
     lua_host::start(
         vec![root.join("plugins").to_string_lossy().into_owned()],
@@ -157,6 +158,7 @@ pub fn start_host_with(
 }
 
 pub fn start_asking_host(root: &Path, handle: *const AstralSettingsHandle) {
+    lua_host::always_wait_for_addons(true);
     lua_host::set_platform(Some(platform_call));
     lua_host::start(
         vec![root.join("plugins").to_string_lossy().into_owned()],
@@ -175,6 +177,7 @@ pub fn start_host_with_languages(
     handle: *const AstralSettingsHandle,
     languages: &[&str],
 ) {
+    lua_host::always_wait_for_addons(true);
     lua_host::set_platform(Some(platform_call));
     lua_host::start(
         vec![root.join("plugins").to_string_lossy().into_owned()],
