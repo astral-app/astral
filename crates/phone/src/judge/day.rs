@@ -14,6 +14,7 @@ const PARTS_OF_AN_HOUR: usize = 6;
 const PARTS: usize = HOURS * PARTS_OF_AN_HOUR;
 const PART_MS: f64 = HOUR_MS / PARTS_OF_AN_HOUR as f64;
 const CALLS_PER_MILLE: u64 = 80;
+const ANSWERS_PER_MILLE: u64 = 300;
 const ANSWER: &str = "sounds good, talk later";
 const SHORTEST_STEP_MS: f64 = 1_000.0;
 const LONGEST_STEP_MS: f64 = 30_000.0;
@@ -87,10 +88,9 @@ pub struct Writer {
 /// In how many of the six parts of an hour others talk. At night nobody does.
 fn talkative_parts(hour: usize) -> u64 {
     match hour {
-        0..=6 => 0,
-        12 | 17..=19 | 21 => 2,
-        20 => 5,
-        _ => 1,
+        20 => 3,
+        8 | 10 | 12 | 14 | 16..=19 | 21 | 22 => 1,
+        _ => 0,
     }
 }
 
@@ -144,10 +144,14 @@ impl Life {
         })
     }
 
-    /// Some of those who write also call for the owner of the phone, who answers private messages.
+    /// Some of those who write also call for the owner of the phone, who answers some private messages.
     fn go_on(&mut self, simulator: &mut Simulator, writers: &[Writer]) {
         for writer in writers {
             if writer.is_direct {
+                if !self.dice.chance(ANSWERS_PER_MILLE) {
+                    continue;
+                }
+
                 simulator.discord_request(
                     "POST",
                     &format!("/channels/{}/messages", writer.channel),

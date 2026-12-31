@@ -8,6 +8,7 @@ use crate::hunt::{self, Deed, OwnControl};
 use crate::simulator::{Simulator, is_from_discord};
 
 const MOST_TRIED: usize = 240;
+const MOST_BEHIND_DISCORDS: usize = 60;
 const DEEPEST: usize = 4;
 const DEEPEST_OF_DISCORDS: usize = 1;
 const ASTRAL: &str = "astral";
@@ -51,6 +52,7 @@ pub struct Reach {
     pressed: BTreeSet<String>,
     known: BTreeSet<String>,
     tried: usize,
+    behind_discords: usize,
     pub buttons: Vec<Reached>,
     pub fields: Vec<Reached>,
 }
@@ -64,6 +66,7 @@ impl Reach {
             pressed: BTreeSet::new(),
             known: BTreeSet::new(),
             tried: 0,
+            behind_discords: 0,
             buttons: Vec::new(),
             fields: Vec::new(),
         }
@@ -144,7 +147,8 @@ impl Reach {
 
         if is_own {
             self.waiting.push_front(further);
-        } else {
+        } else if self.behind_discords < MOST_BEHIND_DISCORDS {
+            self.behind_discords += 1;
             self.waiting.push_back(further);
         }
     }
