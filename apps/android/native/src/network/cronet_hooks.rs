@@ -1,4 +1,6 @@
-use astral_core::app::{self, exchange};
+use std::cell::Cell;
+
+use astral_core::app::{self, bridge_traffic, exchange};
 use astral_core::support::address::path_of;
 use jni::Env;
 use jni::errors::Result;
@@ -10,6 +12,10 @@ use crate::{runtime::java, runtime::reflection};
 
 const ENGINE_BUILDER: &str = "org.chromium.net.CronetEngine$Builder";
 const NEW_REQUEST: &str = "newUrlRequestBuilder";
+
+thread_local! {
+    static IS_BUILDING: Cell<bool> = const { Cell::new(false) };
+}
 
 static HOOKED_ENGINES: Seen<String> = Seen::new();
 
@@ -23,6 +29,10 @@ fn blocked_replacement(url: &str) -> Option<String> {
 
 fn answered_replacement(url: &str) -> Option<String> {
     if exchange::plan_flags("GET", url, false) & exchange::INTERCEPT == 0 {
+        return None;
+    }
+
+    if bridge_traffic::already_handled_at(url) {
         return None;
     }
 
@@ -41,6 +51,21 @@ fn replacement(url: &str) -> Option<String> {
     }
 
     answered_replacement(url)
+}
+
+/// Cronet's builders call each other; only the first one a request reaches is looked at.
+fn redirect_once<'local>(
+    env: &mut Env<'local>,
+    chain: &JObject<'local>,
+) -> Result<JObject<'local>> {
+    if IS_BUILDING.replace(true) {
+        return java::proceed(env, chain);
+    }
+
+    let builder = redirect(env, chain);
+    IS_BUILDING.set(false);
+
+    builder
 }
 
 fn redirect<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result<JObject<'local>> {
@@ -97,7 +122,7 @@ fn hook_engine(env: &mut Env, engine: &JObject) -> Result<()> {
                 continue;
             }
 
-            java::hook(env, &method, redirect)?;
+            java::hook(env, &method, redirect_once)?;
             let count = reflection::parameter_types(env, &method)?.len();
             log(&format!("Hooked {name}.{NEW_REQUEST}({count})"));
         }

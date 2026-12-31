@@ -94,6 +94,11 @@ pub fn outbound(message: &str) {
     with_watchdog(|watchdog| watchdog.outbound(message.as_bytes(), now()));
 }
 
+/// Stops judging a gateway whose messages are no longer read.
+pub fn stop() {
+    with_watchdog(Watchdog::restarted);
+}
+
 pub fn request_new_session() {
     with_watchdog(Watchdog::request_new_session);
 }

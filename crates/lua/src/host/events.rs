@@ -829,6 +829,27 @@ const GATEWAY_FED_EVENTS: u64 = host::event_bit(Event::Gateway)
 pub fn needs_gateway_events() -> bool {
     let _held = host::lock();
 
+    reads_gateway()
+}
+
+/// Like `needs_gateway_events`, but answers yes instead of waiting while other addon code runs.
+pub fn may_need_gateway_events() -> bool {
+    host::try_lock().is_none_or(|_held| reads_gateway())
+}
+
+/// Whether an addon reads what a voice call's gateway sends, or may, while other addon code runs.
+pub fn may_need_voice_events() -> bool {
+    host::try_lock().is_none_or(|_held| {
+        host::plugins().into_iter().any(|plugin| {
+            let plugin = unsafe { &*plugin };
+            plugin.running()
+                && (plugin.event_mask & host::event_bit(Event::VoiceGatewayReceive) != 0
+                    || plugin.permissions.contains(&Capability::DiscordVoice))
+        })
+    })
+}
+
+fn reads_gateway() -> bool {
     super::http::has_commands()
         || crate::discord::settings_override::active()
         || super::live::is_followed()

@@ -1,4 +1,6 @@
+use astral_core::app::bridge_traffic;
 use astral_core::app::host::{Bridge, Reply, Request};
+use astral_core::support::executor;
 use astral_core::support::playing::{Sound, Stop};
 use jni::JavaVM;
 
@@ -283,34 +285,17 @@ impl Bridge for JniBridge {
                 crate::host::system_actions::insert_composer_text(env, text.to_owned(), false)
             }),
             Request::DispatchGateway { message } | Request::InjectGateway { message } => {
-                let message = message.to_owned();
-                self.run(|env| {
-                    crate::runtime::java::on_main(env, move |env| {
-                        crate::network::gateway_session::dispatch_local(env, &message);
-                        Ok(())
-                    })
-                })
+                Reply::Flag(bridge_traffic::dispatch_gateway(message))
             }
             Request::DispatchGatewayMany { messages } => {
-                let messages = messages.to_owned();
-                self.run(|env| {
-                    crate::runtime::java::on_main(env, move |env| {
-                        for message in messages.lines() {
-                            crate::network::gateway_session::dispatch_local(env, message);
-                        }
-
-                        Ok(())
-                    })
-                })
+                Reply::Flag(messages.lines().all(bridge_traffic::dispatch_gateway))
             }
             Request::SendGateway { message } => {
                 let message = message.to_owned();
-                self.run(|env| {
-                    crate::runtime::java::on_main(env, move |env| {
-                        crate::network::gateway_session::send(env, &message);
-                        Ok(())
-                    })
-                })
+                executor::spawn_in_order("gateway-send".to_owned(), move || {
+                    bridge_traffic::send_gateway(&message)
+                });
+                Reply::Flag(true)
             }
             Request::RefreshEmoji | Request::RefreshDecorations => {
                 let refreshed = self.done(crate::interface::composer::refresh);
@@ -327,7 +312,7 @@ impl Bridge for JniBridge {
             }
             Request::ImportBackup => self.done(crate::interface::documents::import_backup),
             Request::RestartGatewaySession => {
-                self.with_env(crate::network::gateway_session::restart);
+                bridge_traffic::restart();
                 Reply::Done
             }
             Request::EditText {
@@ -357,19 +342,10 @@ impl Bridge for JniBridge {
                 method,
                 path,
                 body,
-            } => match self.vm_handle() {
-                Some(vm) => {
-                    crate::network::okhttp::send_discord_request(
-                        vm,
-                        request,
-                        method.to_owned(),
-                        path.to_owned(),
-                        body.to_owned(),
-                    );
-                    Reply::Done
-                }
-                None => Reply::Flag(false),
-            },
+            } => {
+                bridge_traffic::send_discord_request(request, method, path, body);
+                Reply::Done
+            }
             Request::Screen => Reply::Text(
                 self.with_env(crate::interface::screen_geometry::screen)
                     .flatten(),

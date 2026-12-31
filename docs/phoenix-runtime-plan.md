@@ -47,9 +47,8 @@ What would reopen it:
 
 ## Requests at the bridge
 
-Every signed-in request, its reply and every gateway message should pass Phoenix's own message bridge (`Networking.request` with `@http`, `WebSocket.*` with `@ws`), so one hook there could replace the hooks in OkHttp, Cronet and the WebSocket classes. Nothing is replaced yet. First the two have to be compared on a phone with Developer mode on:
+On Android, every signed-in request, its reply and every gateway message is changed where it passes Phoenix's own message bridge (`Networking.request` with `@http`, `WebSocket.*` with `@ws`), in `crates/core/src/app/bridge_traffic`. The platform only hands calls and events in and says how to send its own (`Carrier`). A frame that cannot be read passes unchanged, and an event is only copied while an addon, a rule or a waiting request needs it. iOS keeps its network hooks for now.
 
-1. `astral dev network compare on` starts the comparison and `astral dev network compare off` ends it. It is off otherwise, changes nothing about any request and survives a relaunch, so it also covers a launch.
-2. After a launch and an hour of use, `astral dev network compare report` lists what only one side saw, by endpoint. Ids, tokens, names, headers and contents are never kept. Under `shapes` it shows which fields `@http` and `@ws` carry, which the replacement has to read.
+The hooks in OkHttp and Cronet are left for what never passes the bridge: pictures, Discord's update manifest, telemetry and requests its Android code makes without Phoenix. A request the bridge handled is remembered by its method and address, so those hooks let it through and an addon hears it once.
 
-Requests that astral blocks or answers itself, its own signed-in requests, telemetry through Cronet, embedded web pages and image loads are expected on one side only. The old hooks can go when nothing else is.
+`astral dev network compare on` counts both ways on a phone with Developer mode on, survives a relaunch and ends with `astral dev network compare off`. `astral dev network compare report` lists what only one side saw, by endpoint. Ids, tokens, names, headers and contents are never kept. For the gateway, `hooks` counts the messages addons were shown.

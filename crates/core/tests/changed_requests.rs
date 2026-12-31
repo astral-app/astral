@@ -1,11 +1,8 @@
-use crate::host_requests::frame;
 use crate::support;
 
 use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request, finish_response};
-use astral_core::app::intercept_host_request;
 use astral_core::lua::host::http::{HttpRequest, HttpResponse, MAXIMUM_HTTP_BODY};
 use astral_core::lua::host::outgoing::process_outgoing_gateway;
-use astral_core::network::host_requests::parse;
 use serde_json::{Value, json};
 use support::{developer_settings, eval, start_host, stop_host, write};
 
@@ -273,77 +270,5 @@ fn an_edited_status_keeps_its_empty_values() {
         serde_json::from_str::<Value>(&sent).unwrap()["d"],
         json!({ "status": "idle", "since": null, "activities": [], "afk": false })
     );
-    stop_host();
-}
-
-const COUNTING: &str = r#"
-runs = 0
-astral.net.intercept({
-	path = "/settings$",
-	request = fn(request)
-		runs += 1
-		counted = request.id
-		return request.body != "plain" and { body = request.body .. "+" } or nil
-	end,
-	response = fn(request)
-		finished = request.id
-	end,
-})
-return true
-"#;
-
-fn send_twice_hooked(body: &str) -> String {
-    const URL: &str = "https://discord.com/api/v9/users/@me/badges/settings";
-    let sent = frame("PATCH", URL, &[("a", "1")], body.as_bytes());
-    let sent = intercept_host_request(&sent).unwrap_or(sent);
-    let sent = parse(&sent).expect("a request");
-    let forwarded = String::from_utf8(sent.body.clone()).expect("text");
-
-    let Decision::Forward {
-        request: None,
-        exchange: Some(exchange),
-    } = begin_request(
-        HttpRequest {
-            method: sent.method,
-            url: sent.url,
-            body: sent.body,
-            ..HttpRequest::default()
-        },
-        EVERY_STAGE,
-    )
-    else {
-        panic!("{body} was changed twice or not forwarded");
-    };
-
-    finish_response(
-        exchange,
-        HttpResponse {
-            status: 200,
-            ..HttpResponse::default()
-        },
-    );
-
-    forwarded
-}
-
-#[test]
-fn a_request_seen_by_both_android_hooks_asks_addons_once() {
-    start("request-hooked-twice");
-    eval("astral.changes", COUNTING);
-
-    for (index, (body, forwarded)) in [("new", "new+"), ("plain", "plain"), ("new", "new+")]
-        .into_iter()
-        .enumerate()
-    {
-        assert_eq!(send_twice_hooked(body), forwarded);
-        assert_eq!(
-            eval(
-                "astral.changes",
-                "return tostring(runs) .. tostring(counted == finished)"
-            ),
-            format!("{}true", index + 1)
-        );
-    }
-
     stop_host();
 }
