@@ -1,3 +1,4 @@
+local keep = require("lib.keep")
 local languages = require("lib.languages")
 local pieces = require("lib.pieces")
 local t = astral.i18n.t
@@ -38,8 +39,12 @@ settings:choice("account_action", t("CONNECT_ACCOUNT"), {
 	astral.settings.option("disconnect", t("DISCONNECT_ACCOUNT")),
 }, "connect")
 local language_section = astral.settings.section(t("LANGUAGES"))
-language_section:choice("source", t("SOURCE_LANGUAGE"), source_options, "auto", { searchable = true })
-language_section:choice("target", t("TARGET_LANGUAGE"), language_options, phone_language(), { searchable = true })
+language_section:choice("source", t("SOURCE_LANGUAGE"), source_options, "auto", {
+	searchable = true,
+})
+language_section:choice("target", t("TARGET_LANGUAGE"), language_options, phone_language(), {
+	searchable = true,
+})
 local display_section = astral.settings.section(t("DISPLAY"))
 display_section:choice("display", t("DISPLAY"), {
 	astral.settings.option("toast", t("SHOW_IN_TOAST"), t("SHOW_IN_TOAST_SUBTITLE")),
@@ -47,6 +52,23 @@ display_section:choice("display", t("DISPLAY"), {
 }, "toast")
 display_section:switch("showLanguages", t("SHOW_LANGUAGES"), true, t("SHOW_LANGUAGES_SUBTITLE"))
 display_section:switch("languageFlags", t("LANGUAGE_FLAGS"), false, t("LANGUAGE_FLAGS_SUBTITLE"))
+
+local MOST_FIXED_CHARACTERS = 2000
+local SHARED_LIST_START = "translate-fixed-words:"
+
+local fn fixed_words()
+	return table.concat(keep.words(astral.settings.get("fixedWords", "")), ", ")
+end
+
+local words_section = astral.settings.section(t("FIXED_WORDS"))
+words_section:text("fixedWords", t("FIXED_WORDS"), "", {
+	subtitle = t("FIXED_WORDS_SUBTITLE"),
+	max_length = MOST_FIXED_CHARACTERS,
+})
+words_section:button("shareFixedWords", t("COPY_FIXED_WORDS"), fn()
+	pcall(astral.ui.copy, $"{SHARED_LIST_START} {fixed_words()}")
+	pcall(astral.ui.toast, t("TRANSLATE"), t("FIXED_WORDS_COPIED"))
+end, t("COPY_FIXED_WORDS_SUBTITLE"))
 
 local LANGUAGE_COUNTRIES = {
 	ar = "SA",
@@ -87,11 +109,17 @@ local REGIONAL_INDICATOR_A = 0x1F1E6
 
 local fn language_flag(code)
 	local language, region = code:match("^(%a+)[-_]?(%a*)$")
-	local country = region and #region == 2 and region:upper() or LANGUAGE_COUNTRIES[(language or ""):lower()]
+	local country = region
+		and #region == 2
+		and region:upper()
+		or LANGUAGE_COUNTRIES[(language or ""):lower()]
 	if not country then
 		return code
 	end
-	return utf8.char(REGIONAL_INDICATOR_A + country:byte(1) - 65, REGIONAL_INDICATOR_A + country:byte(2) - 65)
+	return utf8.char(
+		REGIONAL_INDICATOR_A + country:byte(1) - 65,
+		REGIONAL_INDICATOR_A + country:byte(2) - 65
+	)
 end
 
 local fn language_label(code)
@@ -195,7 +223,10 @@ local fn request_json(url, method, body, headers, callback)
 	if body then
 		headers["Content-Type"] = "application/json"
 	end
-	request({ url = url, method = method, headers = headers, body = body, timeout_ms = 15000 }, callback)
+	request(
+		{ url = url, method = method, headers = headers, body = body, timeout_ms = 15000 },
+		callback
+	)
 end
 
 local fn response_error(response, fallback)
@@ -244,33 +275,38 @@ end
 local fn connect_account()
 	local generation = invalidate_auth()
 	local callback_completed = false
-	local ok, request_id = pcall(astral.ui.web_auth, authorization_url, callback_url, fn(url, cookies, error)
-		callback_completed = true
-		if generation != auth_generation then
-			return
-		end
-		active_auth_request = nil
-		if error then
-			if error != "cancelled" then
-				show_error(t("LOGIN_UNFINISHED"))
+	local ok, request_id = pcall(
+		astral.ui.web_auth,
+		authorization_url,
+		callback_url,
+		fn(url, cookies, error)
+			callback_completed = true
+			if generation != auth_generation then
+				return
 			end
-			return
+			active_auth_request = nil
+			if error then
+				if error != "cancelled" then
+					show_error(t("LOGIN_UNFINISHED"))
+				end
+				return
+			end
+			if type(url) != "string" or url == "" then
+				show_error(t("LOGIN_UNFINISHED"))
+				return
+			end
+			if url:find("[?&]error=access_denied") then
+				return
+			end
+			local headers = { Accept = "application/json" }
+			if type(cookies) == "string" and cookies != "" then
+				headers.Cookie = cookies
+			end
+			request_json(url, "GET", nil, headers, fn(response)
+				complete_login(response, generation)
+			end)
 		end
-		if type(url) != "string" or url == "" then
-			show_error(t("LOGIN_UNFINISHED"))
-			return
-		end
-		if url:find("[?&]error=access_denied") then
-			return
-		end
-		local headers = { Accept = "application/json" }
-		if type(cookies) == "string" and cookies != "" then
-			headers.Cookie = cookies
-		end
-		request_json(url, "GET", nil, headers, fn(response)
-			complete_login(response, generation)
-		end)
-	end)
+	)
 	if not ok or type(request_id) != "number" then
 		show_error(t("LOGIN_NOT_OPENED"))
 		return
@@ -303,7 +339,8 @@ local fn anonymous_url(service, content, source, target)
 			.. query
 	end
 	local from = source == "auto" and "autodetect" or source
-	return "https://api.mymemory.translated.net/get?langpair=" .. url_encode($"{from}|{target}") .. "&q=" .. query
+	return "https://api.mymemory.translated.net/get?langpair=" .. url_encode($"{from}|{target}")
+		.. "&q=" .. query
 end
 
 local fn read_google(payload)
@@ -334,7 +371,10 @@ local fn read_my_memory(payload)
 		return nil
 	end
 	local data = payload.responseData
-	if type(data) != "table" or type(data.translatedText) != "string" or data.translatedText == "" then
+	if type(data) != "table"
+		or type(data.translatedText) != "string"
+		or data.translatedText == ""
+	then
 		return nil
 	end
 	return { text = data.translatedText, detected = data.detectedLanguage }
@@ -345,7 +385,8 @@ local fn read_unbound(payload)
 		return nil
 	end
 	local first = type(payload.translations) == "table" and payload.translations[1] or nil
-	local text = payload.translatedText or (type(first) == "table" and (first.translatedText or first.text))
+	local text = payload.translatedText
+		or (type(first) == "table" and (first.translatedText or first.text))
 	if type(text) != "string" or text == "" then
 		return nil
 	end
@@ -364,17 +405,26 @@ local fn save_translation(translation, destination)
 		show_error(t("TRANSLATE_INVALID_PAYLOAD"))
 		return
 	end
-	local text = $"{destination.content}\n{translation.text}"
+	local translated_text = keep.restore(translation.text, destination.kept)
+	local text = $"{destination.content}\n{translated_text}"
 	if astral.settings.get("display", "toast") != "inline" or #text > MAX_INLINE_BYTES then
-		pcall(astral.ui.copy, translation.text)
-		show_toast(t("TRANSLATED"), translation.text)
+		pcall(astral.ui.copy, translated_text)
+		show_toast(t("TRANSLATED"), translated_text)
 		return
 	end
-	local from = type(translation.detected) == "string" and translation.detected or destination.source
+	local from = type(translation.detected) == "string"
+		and translation.detected
+		or destination.source
 	local note = astral.settings.get("showLanguages", true)
-			and ($"{language_label(from)} -> {language_label(destination.target)}")
+		and ($"{language_label(from)} -> {language_label(destination.target)}")
 		or nil
-	local ok = pcall(astral.messages.set_text, destination.channel_id, destination.message_id, text, { note = note })
+	local ok = pcall(
+		astral.messages.set_text,
+		destination.channel_id,
+		destination.message_id,
+		text,
+		{ note = note }
+	)
 	if not ok then
 		show_error(t("NOT_SHOWN_INLINE"))
 	end
@@ -382,6 +432,7 @@ end
 
 local PIECE_BYTES = { google = 1200, mymemory = 400 }
 local MOST_PIECES = 12
+local MOST_REPAIRED_PARTS = 25
 
 local fn read_anonymous(service, response)
 	if not response?.ok or type(response.json) != "table" then
@@ -390,35 +441,64 @@ local fn read_anonymous(service, response)
 	return service == "google" and read_google(response.json) or read_my_memory(response.json)
 end
 
-local fn translate_piece(service, piece, source, target, callback)
-	if piece.text == "" then
-		callback({ text = "" })
-		return
-	end
-	request({ url = anonymous_url(service, piece.text, source, target), timeout_ms = 15000 }, fn(response)
-		callback(read_anonymous(service, response))
-	end)
-end
-
-local fn translate_pieces(service, parts, source, target, callback)
+local fn translate_parts(parts, translate, callback)
 	local translated_parts, detected = {}, nil
-	local fn next_piece()
-		local piece = parts[#translated_parts + 1]
-		if not piece then
+	local fn next_part()
+		local part = parts[#translated_parts + 1]
+		if not part then
 			callback({ text = table.concat(translated_parts), detected = detected })
 			return
 		end
-		translate_piece(service, piece, source, target, fn(translation)
+		translate(part, fn(translation)
 			if not translation then
 				callback(nil)
 				return
 			end
 			detected ??= translation.detected
-			translated_parts[#translated_parts + 1] = piece.before .. translation.text .. piece.after
-			next_piece()
+			translated_parts[#translated_parts + 1] = translation.text
+			next_part()
 		end)
 	end
-	next_piece()
+	next_part()
+end
+
+local fn translate_whole(text, send, callback)
+	if not keep.has_words(text) then
+		callback({ text = text })
+		return
+	end
+	local part = pieces.with_gap(text)
+	send(part.text, fn(translation)
+		local around_lost = translation and keep.around_lost(part.text, translation.text)
+		if around_lost and #around_lost > MOST_REPAIRED_PARTS then
+			callback(nil)
+			return
+		end
+		if around_lost then
+			translate_parts(
+				around_lost,
+					|lost_part, done| -> translate_whole(lost_part, send, done),
+				fn(repaired)
+					if repaired then
+						repaired.text = part.before .. repaired.text .. part.after
+						repaired.detected = translation.detected
+					end
+					callback(repaired)
+				end
+			)
+			return
+		end
+		if translation then
+			translation.text = part.before .. translation.text .. part.after
+		end
+		callback(translation)
+	end)
+end
+
+local fn ask_anonymous(service, text, source, target, callback)
+	request({ url = anonymous_url(service, text, source, target), timeout_ms = 15000 }, fn(response)
+		callback(read_anonymous(service, response))
+	end)
 end
 
 local fn translate_anonymous(service_list, index, content, source, target, destination)
@@ -435,7 +515,10 @@ local fn translate_anonymous(service_list, index, content, source, target, desti
 		use_next_service()
 		return
 	end
-	translate_pieces(service, parts, source, target, fn(translation)
+	local fn send(text, callback)
+		ask_anonymous(service, text, source, target, callback)
+	end
+	translate_parts(parts, |part, done| -> translate_whole(part, send, done), fn(translation)
 		if translation then
 			save_translation(translation, destination)
 		else
@@ -497,7 +580,7 @@ local fn refresh_session(callback)
 	)
 end
 
-local fn send_unbound(content, source, target, access_token, retried, destination)
+local fn send_unbound(content, source, target, access_token, retried, callback)
 	request_json(
 		$"{api_base_url}/translate",
 		"POST",
@@ -510,7 +593,7 @@ local fn send_unbound(content, source, target, access_token, retried, destinatio
 						show_error(refresh_failure or t("LOGIN_EXPIRED"))
 						return
 					end
-					send_unbound(content, source, target, retry_token, true, destination)
+					send_unbound(content, source, target, retry_token, true, callback)
 				end)
 				return
 			end
@@ -526,16 +609,19 @@ local fn send_unbound(content, source, target, access_token, retried, destinatio
 			if source == "auto" and type(translation.detected) == "string" then
 				translation.source = translation.detected
 			end
-			save_translation(translation, destination)
+			callback(translation)
 		end
 	)
 end
 
-local fn translate_unbound(content, source, target, destination)
+local fn ask_unbound(content, source, target, callback)
 	local access_token = secret("access_token")
 	local expires_at = astral.storage.get("expires_at_ms", 0)
-	if access_token != "" and type(expires_at) == "number" and expires_at - 15000 > astral.time.now_ms() then
-		send_unbound(content, source, target, access_token, false, destination)
+	if access_token != ""
+		and type(expires_at) == "number"
+		and expires_at - 15000 > astral.time.now_ms()
+	then
+		send_unbound(content, source, target, access_token, false, callback)
 		return
 	end
 	refresh_session(fn(refreshed_access_token, failure)
@@ -543,7 +629,20 @@ local fn translate_unbound(content, source, target, destination)
 			show_error(failure or t("LOGIN_EXPIRED"))
 			return
 		end
-		send_unbound(content, source, target, refreshed_access_token, false, destination)
+		send_unbound(content, source, target, refreshed_access_token, false, callback)
+	end)
+end
+
+local fn translate_unbound(content, source, target, destination)
+	local fn send(text, callback)
+		ask_unbound(text, source, target, callback)
+	end
+	translate_whole(content, send, fn(translation)
+		if translation then
+			save_translation(translation, destination)
+		else
+			show_error(t("REQUEST_FAILED"))
+		end
 	end)
 end
 
@@ -585,7 +684,13 @@ local fn translate_message(node)
 	if not language_codes[target] then
 		target = phone_language()
 	end
+	local hidden, kept = keep.hide(content, keep.words(astral.settings.get("fixedWords", "")))
+	if not keep.has_words(hidden) then
+		show_toast(t("TRANSLATE"), t("NO_TEXT"))
+		return
+	end
 	local destination = {
+		kept = kept,
 		channel_id = node.channel_id,
 		message_id = node.message_id,
 		content = content,
@@ -593,17 +698,52 @@ local fn translate_message(node)
 		target = target,
 	}
 	if use_unbound then
-		translate_unbound(content, source, target, destination)
+		translate_unbound(hidden, source, target, destination)
 		return
 	end
 	if service == "google" then
-		translate_anonymous({ "google" }, 1, content, source, target, destination)
+		translate_anonymous({ "google" }, 1, hidden, source, target, destination)
 	elseif service == "mymemory" then
-		translate_anonymous({ "mymemory" }, 1, content, source, target, destination)
+		translate_anonymous({ "mymemory" }, 1, hidden, source, target, destination)
 	else
-		translate_anonymous({ "google", "mymemory" }, 1, content, source, target, destination)
+		translate_anonymous({ "google", "mymemory" }, 1, hidden, source, target, destination)
 	end
 end
 
-astral.ui.message_action(t("TRANSLATE"), translate_message, { icon = "res://ic_mana_chat", when = translatable })
-astral.ui.message_action(t("SHOW_ORIGINAL"), show_original, { icon = "res://ic_mana_refresh", when = translated })
+local fn shared_words(node)
+	local content = node:message()?.content
+	if type(content) != "string" then
+		return {}
+	end
+	local _, finish = content:find(SHARED_LIST_START, 1, true)
+	local list = finish and content:sub(finish + 1):match("^%s*([^\n`]+)")
+	return keep.words(list or "")
+end
+
+local fn has_shared_words(node)
+	return #shared_words(node) > 0
+end
+
+local fn add_shared_words(node)
+	local joined = $"{fixed_words()},{table.concat(shared_words(node), ",")}"
+	local words = table.concat(keep.words(joined), ", ")
+	if astral.text.length(words) > MOST_FIXED_CHARACTERS then
+		show_toast(t("TRANSLATE"), t("FIXED_WORDS_FULL"))
+		return
+	end
+	astral.settings.set("fixedWords", words)
+	show_toast(t("TRANSLATE"), t("FIXED_WORDS_ADDED"))
+end
+
+astral.ui.message_action(t("ADD_FIXED_WORDS"), add_shared_words, {
+	icon = "res://ic_mana_bookmark",
+	when = has_shared_words,
+})
+astral.ui.message_action(t("TRANSLATE"), translate_message, {
+	icon = "res://ic_mana_chat",
+	when = translatable,
+})
+astral.ui.message_action(t("SHOW_ORIGINAL"), show_original, {
+	icon = "res://ic_mana_refresh",
+	when = translated,
+})

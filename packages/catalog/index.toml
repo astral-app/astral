@@ -1564,7 +1564,7 @@ permissions = ["discord.messages"]
 [[plugins]]
 id = "astral.translate"
 name = "Translate"
-version = "0.0.16"
+version = "0.0.17"
 min_api_version = "0.13.0"
 description = "Translate messages."
 icon = "LanguageIcon"
