@@ -205,8 +205,9 @@ jobs:
         id: tools
         with:
           path: |
+            ~/.cache/astral/tools
             ~/.local/tools
-          key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0
+          key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0-${{ hashFiles('crates/tools-checks/src/oxc_programs.rs') }}
 
       - name: Install tools
         env:
@@ -258,6 +259,9 @@ jobs:
       outcome: ${{ steps.lint.outcome }}
     env:
       RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
@@ -270,10 +274,6 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - uses: ./.github/actions/whizzler
-        with:
-          depot: rust-lint
-
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
         with:
@@ -285,7 +285,6 @@ jobs:
           restore-keys: |
             mbx-tests-${{ steps.deps.outputs.digest }}-
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
-          github-cache-mode: objects
           incremental: "false"
 
       - parallel:
@@ -317,8 +316,6 @@ jobs:
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-
-      - uses: ./.github/actions/keep-whizzler-depot
 
   rust-lint-verdict:
     name: Lint (rust)
@@ -900,7 +897,7 @@ jobs:
             exit 0
           fi
           mutation_status=0
-          whizzler mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --baseline skip -- --test core || mutation_status=$?
+          CARGO=$(command -v whizzler) cargo-mutants mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --baseline skip -- --test core || mutation_status=$?
           {
             echo "Mutation command exit status: $mutation_status"
             echo "### Mutants that survived on changed lines"

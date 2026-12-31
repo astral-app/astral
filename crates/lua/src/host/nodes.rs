@@ -881,6 +881,8 @@ fn read_insert_node(
             super::INSERTED_SLIDER_PREFIX
         } else if node.kind == INSERT_INPUT {
             super::INSERTED_INPUT_PREFIX
+        } else if asks_for_touches(lua, node) {
+            super::INSERTED_TOUCH_PREFIX
         } else if absolute {
             OVERFLOW_INSERT_PREFIX
         } else {
@@ -918,6 +920,21 @@ fn read_insert_node(
     }
 
     lua.pop(1);
+}
+
+fn asks_for_touches(lua: &mut Lua, node: &AstralInsertNode) -> bool {
+    let asks = node.kind == INSERT_VIEW && field_flag(lua, "touch");
+
+    if asks {
+        TOUCH_AREAS.store(true, Ordering::Relaxed);
+    }
+
+    asks
+}
+
+/// Whether an addon has drawn a node that asks for touches.
+pub fn has_touch_areas() -> bool {
+    TOUCH_AREAS.load(Ordering::Relaxed)
 }
 
 struct MatchingInsert {
@@ -1913,6 +1930,7 @@ struct QueuedDecoration {
 }
 
 static QUEUED_DECORATIONS: Mutex<Vec<QueuedDecoration>> = Mutex::new(Vec::new());
+static TOUCH_AREAS: AtomicBool = AtomicBool::new(false);
 static DECORATION_WORKER: AtomicBool = AtomicBool::new(false);
 
 fn queue_decoration(context: &AstralDecorationContext) {
@@ -2069,6 +2087,11 @@ pub fn slide_inserted_node(identifier: &str, value: f64) -> bool {
     press_inserted_node_with(identifier, Some(PressValue::Number(value)), false)
 }
 
+/// Gives an addon the touches in its node, as a list of tables.
+pub fn touch_inserted_node(identifier: &str, touches: &Value) -> bool {
+    press_inserted_node_with(identifier, Some(PressValue::Touches(touches)), false)
+}
+
 pub fn type_in_inserted_node(identifier: &str, text: &str) -> bool {
     if !identifier.starts_with(super::INSERTED_INPUT_PREFIX) {
         return false;
@@ -2123,6 +2146,7 @@ fn keep_typed_text(node: &mut AstralInsertNode) {
 enum PressValue<'a> {
     Number(f64),
     Text(&'a str),
+    Touches(&'a Value),
 }
 
 fn node_actions(lua: &mut Lua) -> Option<String> {
@@ -2159,6 +2183,7 @@ fn press_inserted_node_with(identifier: &str, value: Option<PressValue<'_>>, lon
         .or_else(|| identifier.strip_prefix("astral.tap."))
         .or_else(|| identifier.strip_prefix(super::INSERTED_SLIDER_PREFIX))
         .or_else(|| identifier.strip_prefix(super::INSERTED_INPUT_PREFIX))
+        .or_else(|| identifier.strip_prefix(super::INSERTED_TOUCH_PREFIX))
     else {
         return false;
     };
@@ -2250,6 +2275,7 @@ fn press_inserted_node_with(identifier: &str, value: Option<PressValue<'_>>, lon
         match &value {
             Some(PressValue::Number(number)) => lua.push_number(*number),
             Some(PressValue::Text(text)) => lua.push_str(text),
+            Some(PressValue::Touches(touches)) => lua.push_json(touches, 0),
             None => {}
         }
 

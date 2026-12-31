@@ -56,6 +56,9 @@ path = "../lint"
 [dependencies.astral-lsp]
 path = "../lsp"
 
+[dependencies.astral-shader-painter]
+path = "../shader-painter"
+
 [dependencies.astral-tools-build]
 path = "../tools-build"
 
@@ -98,16 +101,6 @@ wildcard_imports = "deny"
 
 [dependencies.astral-addon-rules]
 path = "../addon-rules"
-
-[dependencies.oxlint]
-git = "https://github.com/oxc-project/oxc"
-tag = "oxlint_v1.99.0"
-default-features = false
-
-[dependencies.oxfmt]
-git = "https://github.com/oxc-project/oxc"
-tag = "oxlint_v1.99.0"
-default-features = false
 
 [lints.cargo]
 unused_dependencies = "allow"

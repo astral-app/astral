@@ -14,6 +14,8 @@ export type BytecodeRequest = { source: string; loads?: number };
 
 export type BytecodeSizes = { source: number; bytecode: number };
 
+export type ClipRequest = { frames: string; width: number; height: number; begins_s: number };
+
 export type CostRequest = { source: string; costs: Array<LintCosts.StageCost> };
 
 export type DiffRequest = { before: string; before_through: number; after: string; after_through: number };

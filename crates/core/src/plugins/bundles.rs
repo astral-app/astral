@@ -5,6 +5,7 @@ use astral_addon_rules::bundle;
 use serde_json::{Map, Value, json};
 
 use crate::support::bridge::path;
+use crate::support::disk;
 use crate::support::files::{join_path, list_directory, read_text, resolve_inside};
 use crate::support::toml_json;
 
@@ -113,11 +114,11 @@ fn recover_in(root: &Path) {
 
         match previous {
             Some(home) if !home.exists() => {
-                let _ = std::fs::rename(entry.path(), home);
+                let _ = disk::rename(&entry.path(), &home);
             }
             None if !leftover.ends_with(INSTALLING) => {}
             _ => {
-                let _ = std::fs::remove_dir_all(entry.path());
+                let _ = disk::remove_dir_all(&entry.path());
             }
         }
     }
