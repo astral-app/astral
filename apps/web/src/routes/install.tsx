@@ -11,6 +11,7 @@ export const Route = createFileRoute('/install')({
 				content: 'Get astral for iOS and Android: every package and source.',
 			},
 		],
+		links: [{ rel: 'manifest', href: '/install.webmanifest' }],
 	}),
 	component: InstallPage,
 });

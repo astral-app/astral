@@ -12,6 +12,8 @@ pub const ACTION_OPEN_DOCUMENT: &str = "android.intent.action.OPEN_DOCUMENT";
 pub const ACTION_CREATE_DOCUMENT: &str = "android.intent.action.CREATE_DOCUMENT";
 pub const EXTRA_TITLE: &str = "android.intent.extra.TITLE";
 pub const EXTRA_MIME_TYPES: &str = "android.intent.extra.MIME_TYPES";
+const ANY_WEB_PAGE: &str = "http:";
+const CATEGORY_BROWSABLE: &str = "android.intent.category.BROWSABLE";
 const CATEGORY_OPENABLE: &str = "android.intent.category.OPENABLE";
 const GRANT_READ_URI: i32 = 0x1;
 const GRANT_WRITE_URI: i32 = 0x2;
@@ -34,6 +36,27 @@ pub fn view<'local>(env: &mut Env<'local>, url: &str) -> Result<JObject<'local>>
         jni::jni_str!("setData"),
         jni::jni_sig!("(Landroid/net/Uri;)Landroid/content/Intent;"),
         &[JValue::Object(&uri)],
+    )?;
+
+    Ok(intent)
+}
+
+/// An intent for `url` that only a browser takes, even when this app opens such links itself.
+pub fn view_in_browser<'local>(env: &mut Env<'local>, url: &str) -> Result<JObject<'local>> {
+    let intent = view(env, url)?;
+    let browser = view(env, ANY_WEB_PAGE)?;
+    let browsable = env.new_string(CATEGORY_BROWSABLE)?;
+    env.call_method(
+        &browser,
+        jni::jni_str!("addCategory"),
+        jni::jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
+        &[JValue::Object(&browsable)],
+    )?;
+    env.call_method(
+        &intent,
+        jni::jni_str!("setSelector"),
+        jni::jni_sig!("(Landroid/content/Intent;)V"),
+        &[JValue::Object(&browser)],
     )?;
 
     Ok(intent)

@@ -22,6 +22,7 @@ const ANDROID_Q: i32 = 29;
 const ACCESSIBILITY_CLICK: i32 = 16;
 const FILE_SCHEME: &str = "file://";
 const DISCORD_CHANNELS: &str = "https://discord.com/channels/";
+const ADDON_PAGES: &str = "https://astral.llc/addons/";
 const CALENDAR_EVENTS: &str = "content://com.android.calendar/events";
 const DISCORD_SCHEME: &str = "discord://";
 
@@ -439,7 +440,11 @@ pub fn open_url(env: &mut Env, url: String) -> Result<()> {
             return Ok(());
         };
 
-        let intent = intents::view(env, &url)?;
+        let intent = if url.starts_with(ADDON_PAGES) {
+            intents::view_in_browser(env, &url)?
+        } else {
+            intents::view(env, &url)?
+        };
 
         if url.starts_with(DISCORD_CHANNELS) || url.starts_with(DISCORD_SCHEME) {
             let package = intents::package_name(env, &activity)?;
