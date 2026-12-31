@@ -3,7 +3,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use astral_core::lua::api::{HostFunction, Mode, Outcome};
 use astral_core::lua::handle::{Lua, OwnedLua};
-use astral_core::lua::host::{graphemes, test_globals};
+use astral_core::lua::host::{graphemes, markdown, test_globals};
 use astral_core::lua::libraries;
 use astral_core::lua::sandbox::PLUTO_LIBRARIES;
 
@@ -142,7 +142,7 @@ pub fn open_libraries(lua: &mut Lua) {
 }
 
 fn push_native(lua: &mut Lua) {
-    let functions: [(&str, HostFunction); 10] = [
+    let functions: [(&str, HostFunction); 11] = [
         ("read", read_file),
         ("desugar", test_globals::desugar),
         ("with_values", test_globals::with_values),
@@ -152,6 +152,7 @@ fn push_native(lua: &mut Lua) {
         ("graphemes", graphemes::graphemes),
         ("isolate", graphemes::isolate),
         ("length", graphemes::length),
+        ("markdown", markdown::markdown),
         ("truncate", graphemes::truncate),
     ];
     lua.new_table();

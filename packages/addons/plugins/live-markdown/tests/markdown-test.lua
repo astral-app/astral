@@ -70,7 +70,7 @@ expect(styled("2 * 3 * 4"), {})
 expect(styled("nice :blob_cat_happy: and :party_parrot:"), {})
 expect(styled("<:blob_cat:123> <a:wave_hi:456>"), {})
 expect(styled("call snake_case_name or __init__"), { { "underline", "init" } })
-expect(styled("an _italic_ word, a__b__c"), { { "italic", "italic" } })
+expect(styled("an _italic_ word, a__b__c"), { { "italic", "italic" }, { "underline", "b" } })
 assert(formatter(string.rep("x", 8193))[1] == nil)
 
 local fn images(text)

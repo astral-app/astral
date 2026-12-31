@@ -68,25 +68,90 @@ pub struct Run {
     pub bracketed: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpanStyle {
+    Marker,
+    Bold,
+    Italic,
+    Underline,
+    Strike,
+    Spoiler,
+    Code,
+    Heading1,
+    Heading2,
+    Heading3,
+    Subtext,
+    Quote,
+    Emoji,
+}
+
+/// A stretch of the source, in bytes, and what it stands for. A mark is a stretch of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Span {
+    pub start: usize,
+    pub length: usize,
+    pub style: SpanStyle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<Emoji>,
+}
+
 type Apply = fn(&mut Style);
 
-const DELIMITERS: [(&str, Apply); 6] = [
-    ("||", |style| style.spoiler = true),
-    ("**", |style| style.bold = true),
-    ("__", |style| style.underline = true),
-    ("~~", |style| style.strike = true),
-    ("*", |style| style.italic = true),
-    ("_", |style| style.italic = true),
+const DELIMITERS: [(&str, Apply, SpanStyle); 6] = [
+    ("||", |style| style.spoiler = true, SpanStyle::Spoiler),
+    ("**", |style| style.bold = true, SpanStyle::Bold),
+    ("__", |style| style.underline = true, SpanStyle::Underline),
+    ("~~", |style| style.strike = true, SpanStyle::Strike),
+    ("*", |style| style.italic = true, SpanStyle::Italic),
+    ("_", |style| style.italic = true, SpanStyle::Italic),
 ];
 
 const ESCAPABLE: &str = "\\*_~`|<>[]()#-:";
 const TIMESTAMP_FORMATS: &str = "tTdDfFsSR";
 
-struct Parser {
-    runs: Vec<Run>,
+/// Keeps where each stretch stands in the source all of them are cut from.
+pub struct Spans<'a> {
+    source: &'a str,
+    pub found: Vec<Span>,
 }
 
-impl Parser {
+impl<'a> Spans<'a> {
+    pub fn new(source: &'a str) -> Self {
+        Self {
+            source,
+            found: Vec::new(),
+        }
+    }
+
+    pub fn add(&mut self, part: &str, style: SpanStyle) {
+        self.add_emoji(part, style, None);
+    }
+
+    fn add_emoji(&mut self, part: &str, style: SpanStyle, emoji: Option<Emoji>) {
+        if !part.is_empty() {
+            self.found.push(Span {
+                start: part.as_ptr() as usize - self.source.as_ptr() as usize,
+                length: part.len(),
+                style,
+                emoji,
+            });
+        }
+    }
+
+    fn enclosed(&mut self, whole: &str, mark: usize, style: SpanStyle) {
+        let inner = mark..whole.len() - mark;
+        self.add(&whole[..mark], SpanStyle::Marker);
+        self.add(&whole[inner], style);
+    }
+}
+
+struct Parser<'a> {
+    runs: Vec<Run>,
+    spans: Spans<'a>,
+}
+
+impl Parser<'_> {
     fn push(&mut self, text: &str, style: Style) {
         if text.is_empty() {
             return;
@@ -150,12 +215,18 @@ impl Parser {
             && let Some(next) = escaped.chars().next()
             && ESCAPABLE.contains(next)
         {
+            self.spans.add(&rest[..1], SpanStyle::Marker);
             plain.push(next);
             return Some(1 + next.len_utf8());
         }
 
         if rest.starts_with('`') {
             let (consumed, code) = inline_code(rest)?;
+            let fence = code_fence(rest).len();
+            self.spans
+                .enclosed(&rest[..consumed], fence, SpanStyle::Code);
+            self.spans
+                .add(&rest[consumed - fence..consumed], SpanStyle::Marker);
             self.flush(plain, style);
             self.push(
                 code,
@@ -169,6 +240,12 @@ impl Parser {
 
         if rest.starts_with('<') {
             let (consumed, run) = angle(rest, style)?;
+
+            if run.emoji.is_some() {
+                self.spans
+                    .add_emoji(&rest[..consumed], SpanStyle::Emoji, run.emoji.clone());
+            }
+
             self.flush(plain, style);
             self.push_special(run);
             return Some(consumed);
@@ -212,7 +289,7 @@ impl Parser {
             return Some(mention.1.len() + 1);
         }
 
-        for (marker, apply) in DELIMITERS {
+        for (marker, apply, span) in DELIMITERS {
             if marker == "_" && previous.is_some_and(is_word) {
                 continue;
             }
@@ -225,11 +302,15 @@ impl Parser {
                 continue;
             }
 
+            let consumed = inner.len() + marker.len() * 2;
             self.flush(plain, style);
+            self.spans.enclosed(&rest[..consumed], marker.len(), span);
             let mut nested = style;
             apply(&mut nested);
             self.parse(inner, nested);
-            return Some(inner.len() + marker.len() * 2);
+            self.spans
+                .add(&rest[consumed - marker.len()..consumed], SpanStyle::Marker);
+            return Some(consumed);
         }
 
         None
@@ -306,8 +387,12 @@ fn closing(after: &str, marker: &str) -> Option<usize> {
     None
 }
 
+fn code_fence(rest: &str) -> &'static str {
+    if rest.starts_with("``") { "``" } else { "`" }
+}
+
 fn inline_code(rest: &str) -> Option<(usize, &str)> {
-    let fence = if rest.starts_with("``") { "``" } else { "`" };
+    let fence = code_fence(rest);
     let after = &rest[fence.len()..];
     let close = after.find(fence)?;
     let code = &after[..close];
@@ -454,9 +539,22 @@ fn bare_url_length(rest: &str) -> usize {
     url.len()
 }
 
-pub fn inline(source: &str) -> Vec<Run> {
-    let mut parser = Parser { runs: Vec::new() };
-    parser.parse(source, Style::default());
+fn read<'a>(text: &str, spans: Spans<'a>) -> Parser<'a> {
+    let mut parser = Parser {
+        runs: Vec::new(),
+        spans,
+    };
 
-    parser.runs
+    parser.parse(text, Style::default());
+
+    parser
+}
+
+pub fn inline(source: &str) -> Vec<Run> {
+    read(source, Spans::new(source)).runs
+}
+
+/// Adds what stands in a part of the source to the spans found so far.
+pub fn inline_spans<'a>(text: &str, spans: Spans<'a>) -> Spans<'a> {
+    read(text, spans).spans
 }

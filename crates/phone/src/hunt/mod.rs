@@ -58,6 +58,12 @@ pub enum Deed {
         #[serde(default)]
         hold: bool,
     },
+    Type {
+        label: String,
+        #[serde(default)]
+        after: usize,
+        text: String,
+    },
     Link {
         url: String,
     },
@@ -241,7 +247,29 @@ fn settings_of(plugin: &str) -> Vec<Setting> {
     chosen.chain(written).collect()
 }
 
-fn set(plugin: &str, key: &str, value: &Value) {
+/// A setting with every value worth trying, its default first.
+#[derive(Clone, Debug)]
+pub(crate) struct Choices {
+    pub key: String,
+    pub values: Vec<Value>,
+}
+
+pub(crate) fn choices(plugin: &str) -> Vec<Choices> {
+    settings_of(plugin)
+        .into_iter()
+        .map(|Setting { key, values, .. }| Choices { key, values })
+        .collect()
+}
+
+/// The settings of `plugin` with their defaults.
+pub(crate) fn fallbacks(plugin: &str) -> Vec<(String, Value)> {
+    settings_of(plugin)
+        .into_iter()
+        .filter_map(|setting| Some((setting.key, setting.values.into_iter().next()?)))
+        .collect()
+}
+
+pub(crate) fn set(plugin: &str, key: &str, value: &Value) {
     match value {
         Value::Bool(on) => host::ui::set_switch(plugin, key, *on),
         Value::Number(number) => {
@@ -370,7 +398,10 @@ impl Hunt {
             self.touched.insert(key.clone());
         }
 
-        self.strayed |= matches!(deed, Deed::Open { .. } | Deed::Press { .. });
+        self.strayed |= matches!(
+            deed,
+            Deed::Open { .. } | Deed::Press { .. } | Deed::Type { .. }
+        );
 
         act(simulator, &self.plugin, deed);
 
@@ -639,7 +670,7 @@ fn fire_timer(plugin: &str, nth: usize) {
     }
 }
 
-fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
+pub(crate) fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
     match deed {
         Deed::Gateway { event } => simulator.gateway(event.clone()),
         Deed::Say { text } => simulator.say(text),
@@ -657,14 +688,17 @@ fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
         Deed::Open { route } => {
             simulator.visit(route);
         }
-        Deed::Press { label, after, hold } => screens::press(simulator, label, *after, *hold),
+        Deed::Press { label, after, hold } => {
+            screens::press(simulator, label, *after, *hold);
+        }
+        Deed::Type { label, after, text } => screens::fill(simulator, label, *after, text),
         Deed::Setting { key, value, .. } => set(plugin, key, value),
         Deed::Timer { nth } => fire_timer(plugin, *nth),
     }
 }
 
 pub use screens::captures;
-pub(crate) use screens::press;
+pub(crate) use screens::{OwnControl, SENTENCE, field, fields, press, unpressed, visits};
 
 /// Does again what a hunt found, on a phone someone is looking at.
 pub fn replay(simulator: &mut Simulator, plugin: &str, deeds: &[Deed]) {

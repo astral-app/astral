@@ -26,6 +26,7 @@ local code_point_text = {
 	length = function(text)
 		return #code_points(text)
 	end,
+	markdown = native_markdown,
 	truncate = truncate,
 }
 

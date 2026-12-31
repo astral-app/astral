@@ -23,6 +23,9 @@ use astral_phone::page_loop::{Painter, Shown, Turn};
 use astral_phone::requests::{Arrived, Failed, Leaving, Next};
 
 #[cfg(feature = "preview")]
+use astral_phone::together::{Added, Difference};
+
+#[cfg(feature = "preview")]
 use crate::{
     ClipRequest, DiffRequest, DrawRequest, LayersRequest, LoadedLottie, LottieFrame, LottieLoad,
     PreviewRequest, ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest, phone,
@@ -196,6 +199,10 @@ tools! {
     "phone_silence": Json<phone::SilenceCommand> => phone::SilenceReply = |Json(command)| phone::silence(command);
     #[cfg(feature = "preview")]
     "phone_addon_test": Json<phone::AddonTestCommand> => () = |Json(command)| phone::addon_test(command);
+    #[cfg(feature = "preview")]
+    "phone_together": Json<phone::TogetherCommand> => Option<Added> = |Json(command)| phone::lead_or_follow(&command);
+    #[cfg(feature = "preview")]
+    "together_compare": Json<phone::BothPhones> => Option<Difference> = |Json(both)| Ok(both.compare());
     #[cfg(feature = "preview")]
     "phone_contrast": Nothing => Vec<astral_core::app::ui_audit::ContrastFailure> = |_| phone::contrast();
     #[cfg(feature = "preview")]

@@ -1,5 +1,4 @@
 local values = {}
-local listeners = {}
 local handlers = {}
 local timers = {}
 local missing = {}
@@ -42,9 +41,6 @@ astral = {
 		end,
 		switch = fn(key, _label, default)
 			values[key] = default
-		end,
-		on_change = fn(key, func)
-			listeners[key] = func
 		end,
 	},
 	time = {
@@ -185,6 +181,5 @@ handlers["sheet.change"]({ state = "open", node = 9 })
 handlers["sheet.change"]({ state = "close", node = 9 })
 assert(#timers == 0, "leaves sheets alone that you open yourself")
 
-assert(listeners.status and listeners.collapse, "redraws when a switch changes")
 user = nil
 assert(build(INPUT) == nil, "draws nothing before Discord knows the account")

@@ -1,6 +1,7 @@
+use astral_base::interactions::EPHEMERAL;
 use serde_json::{Map, Value, json};
 
-use crate::bots::{EPHEMERAL, command_index};
+use crate::bots::command_index;
 use crate::contents;
 use crate::ids;
 use crate::limits;

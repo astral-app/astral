@@ -43,8 +43,10 @@ use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::judge::catch_up::{self, CatchUp};
+use crate::judge::day::{Writer, writer_of};
 use crate::judge::look_alike::{self, LookAlike};
 use crate::judge::movement::{Movements, Watch};
+use crate::judge::stage::{Outbox, Sent};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::{Drawn, Library, Reword};
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
@@ -61,10 +63,12 @@ use crate::server_settings::{
 };
 
 use crate::session::{Phone, Start};
+use crate::silence::Again;
 use crate::spoken::{Spoken, spoken};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
+use crate::together::Together;
 use crate::why::Why;
 use bots::AskedMenu;
 use calls::Calls;
@@ -143,6 +147,8 @@ const VOICE_STATE: u64 = 4;
 const REQUEST_MEMBERS: u64 = 8;
 const CALL_CONNECT: u64 = 13;
 const RECENT_MESSAGES: usize = 12;
+const MINUTE_MS: f64 = 60_000.0;
+pub(crate) const DAY_MS: f64 = 24.0 * 60.0 * MINUTE_MS;
 
 #[derive(Deserialize)]
 pub struct Setup {
@@ -305,10 +311,14 @@ pub struct Simulator {
     frames: Vec<Frame>,
     unseen: bool,
     resting: Option<Watch>,
+    outbox: Option<Outbox>,
+    dark: bool,
+    writers: Vec<Writer>,
     pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
     held: Vec<HeldRequest>,
     journal: Journal,
+    pub(crate) together: Together,
     crowd: Option<Crowd>,
     calls: Calls,
     heard: Option<BTreeSet<String>>,
@@ -387,7 +397,7 @@ pub(crate) fn locate<'a>(
     None
 }
 
-fn find<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
+pub(crate) fn find<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
     if wanted(tree) {
         return Some(tree);
     }
@@ -485,9 +495,7 @@ pub(crate) fn name_of(pressed: &Pressed<'_>) -> String {
 }
 
 pub(crate) fn is_from_discord(node: &Value) -> bool {
-    node["id"]
-        .as_i64()
-        .is_some_and(|id| !ASTRAL_NODES.contains(&id))
+    node["id"].as_i64().is_some_and(is_discords)
 }
 
 /// Whether Discord drew the node with this number, not astral or an addon.
@@ -784,10 +792,14 @@ impl Simulator {
             frames: Vec::new(),
             unseen: false,
             resting: None,
+            outbox: None,
+            dark: false,
+            writers: Vec::new(),
             effects: Vec::new(),
             waiting: Vec::new(),
             held: Vec::new(),
             journal: Journal::default(),
+            together: Together::default(),
             crowd: None,
             calls: Calls::default(),
             heard: None,
@@ -1266,6 +1278,45 @@ impl Simulator {
 
         self.frames.push(frame);
         self.journal.drawn();
+    }
+
+    /// Keeps what leaves the phone for Discord from now on, or stops doing so.
+    pub fn count_requests(&mut self, outbox: Option<Outbox>) {
+        self.outbox = outbox;
+    }
+
+    pub fn take_sent(&mut self) -> Vec<Sent> {
+        self.outbox
+            .as_mut()
+            .map(|outbox| std::mem::take(&mut outbox.sent))
+            .unwrap_or_default()
+    }
+
+    fn note_sent(&mut self, method: &str, path: &str, body: &Value) {
+        if let Some(outbox) = &mut self.outbox {
+            outbox.sent.push(Sent::new(method, path, body.clone()));
+        }
+    }
+
+    /// Stops drawing until it is lifted, as on a phone in a pocket.
+    pub fn set_dark(&mut self, dark: bool) {
+        self.dark = dark;
+        self.stale = true;
+    }
+
+    /// How long after midnight it is on the phone's clock.
+    pub fn since_midnight_ms(&self) -> f64 {
+        (self.now_ms + self.zone.offset_ms(self.now_ms as i64) as f64).rem_euclid(DAY_MS)
+    }
+
+    /// Others who wrote something since the last call.
+    pub fn take_writers(&mut self) -> Vec<Writer> {
+        std::mem::take(&mut self.writers)
+    }
+
+    /// The person who holds the phone.
+    pub fn owner(&self) -> &str {
+        &self.client.me
     }
 
     /// Starts to follow what moves on the screen by itself.
@@ -2508,6 +2559,42 @@ impl Simulator {
         if !handled && let Some(send) = send {
             self.touch(&[send], Touch::Tap);
         }
+    }
+
+    /// The newest message in the open channel, by the person who holds the phone or by someone else.
+    pub fn newest_message(&self, own: bool) -> Option<String> {
+        self.client
+            .messages
+            .get(&self.channel)?
+            .iter()
+            .rev()
+            .find(|(_, message)| (message["author"]["id"] == self.client.me) == own)
+            .map(|(id, _)| id.to_string())
+    }
+
+    /// Lets someone from the open channel call, unless nobody else wrote there.
+    pub fn let_someone_call(&mut self) -> bool {
+        let caller = self.newest_message(false).and_then(|message| {
+            let id: u64 = message.parse().ok()?;
+            let author = &self.client.messages.get(&self.channel)?.get(&id)?["author"]["id"];
+
+            author.as_str().map(str::to_owned)
+        });
+
+        caller.is_some_and(|user| {
+            self.act_as(&json!({ "kind": "ring", "user": user }))
+                .is_ok()
+        })
+    }
+
+    pub fn decline_call(&mut self) {
+        self.press_call(routes::CallPress::Decline);
+    }
+
+    pub fn edit(&mut self, message: &str) {
+        self.replying = None;
+        self.editing = Some(message.to_owned());
+        self.stale = true;
     }
 
     pub fn reply_to(&mut self, message: &str) {
@@ -3956,6 +4043,8 @@ impl Simulator {
             .strip_prefix(API)
             .unwrap_or(&request.url)
             .to_owned();
+        let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
+        self.note_sent(&request.method, &path, &body);
 
         if self.connection.is_offline() {
             self.effects
@@ -3968,7 +4057,6 @@ impl Simulator {
             return None;
         }
 
-        let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         self.server.reason = request
             .headers
             .iter()
@@ -4018,6 +4106,11 @@ impl Simulator {
                     self.receive(&event);
                 }
             }
+        }
+
+        if self.outbox.is_some() && event["t"] == "MESSAGE_CREATE" {
+            let writer = writer_of(&event).filter(|writer| writer.user != self.client.me);
+            self.writers.extend(writer);
         }
 
         self.hear_push(&event);
@@ -4076,6 +4169,12 @@ impl Simulator {
 
     pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {
         self.note(Some(self.deed_of(command)));
+        self.note_deed(
+            Again::Person {
+                command: command.clone(),
+            },
+            command["kind"].as_str().unwrap_or_default(),
+        );
         let act: Doing =
             serde_json::from_value(command.clone()).map_err(|error| error.to_string())?;
         let channel = command["channel"]
@@ -4155,6 +4254,12 @@ impl Simulator {
     }
 
     pub fn gateway(&mut self, event: Value) {
+        self.note_deed(
+            Again::Gateway {
+                event: event.clone(),
+            },
+            event["t"].as_str().unwrap_or_default(),
+        );
         let name = event["t"].as_str().unwrap_or_default().to_owned();
         self.note(Some(Cause::Gateway {
             event: name,
@@ -4312,7 +4417,7 @@ impl Simulator {
 
         for message in pumped.injected {
             if let Ok(event) = serde_json::from_str::<Value>(&message) {
-                self.gateway(event);
+                self.alone(|simulator| simulator.gateway(event));
             }
         }
 
@@ -4323,7 +4428,7 @@ impl Simulator {
         self.keep_listening();
         self.keep_talking();
         self.read_along();
-        let drawn = self.stale;
+        let drawn = self.stale && !self.dark;
 
         if drawn {
             self.draw();
@@ -4341,6 +4446,8 @@ impl Simulator {
                 .map(|request| json!({ "kind": "unsupported", "name": request })),
         );
         self.journal.tell(&self.effects);
+        let steps = self.take_steps();
+        self.effects.extend(steps);
         self.look_up_links();
         self.journal.refreshed(refresh_scope::take_asked());
 
@@ -4362,7 +4469,7 @@ impl Simulator {
             .chain(self.crowd_due_in())
             .chain(self.listening_due_in())
             .chain(self.talking_due_in())
-            .chain(self.stale.then_some(0.0))
+            .chain((self.stale && !self.dark).then_some(0.0))
             .reduce(f64::min);
 
         Tick {

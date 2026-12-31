@@ -8,9 +8,14 @@ use astral_mirror::{
 };
 
 use astral_base::base64::decode_base64;
+
+use astral_base::interactions::{
+    CHANNEL_MENU, EPHEMERAL, MENTION_MENU, PERSON_MENU, ROLE_MENU, ROW, TEXT_MENU,
+};
+
 use serde_json::{Value, json};
 
-use crate::bots::{EPHEMERAL, THINKING};
+use crate::bots::THINKING;
 use crate::contents::VOICE_MESSAGE;
 use crate::ids;
 use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL};
@@ -33,13 +38,7 @@ const PINNED: u64 = 1 << 1;
 pub(crate) const JOINED: u64 = 7;
 pub(crate) const BOOSTED: u64 = 8;
 const REPLY: u64 = 19;
-const ACTION_ROW: u64 = 1;
 const BUTTON: u64 = 2;
-const TEXT_MENU: u64 = 3;
-pub(crate) const PERSON_MENU: u64 = 5;
-pub(crate) const ROLE_MENU: u64 = 6;
-pub(crate) const MENTION_MENU: u64 = 7;
-pub(crate) const CHANNEL_MENU: u64 = 8;
 const SECTION: u64 = 9;
 const WORDS: u64 = 10;
 const THUMBNAIL: u64 = 11;
@@ -465,7 +464,7 @@ impl World {
 
     fn part_of(&self, part: &Value, channel: &str) -> Option<BotPart> {
         Some(match part["type"].as_u64()? {
-            ACTION_ROW => BotPart::Controls(ControlRow {
+            ROW => BotPart::Controls(ControlRow {
                 buttons: listed(part)
                     .filter(|part| part["type"] == BUTTON)
                     .map(button_of)

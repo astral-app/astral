@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use astral_core::wire::client_switch;
+use astral_core::wire::host_log;
 use astral_core::wire::host_names;
 use astral_core::wire::host_send::{self, HostValue};
 use astral_core::wire::image_pins;
@@ -68,6 +69,56 @@ fn resolves_names_and_drops_conflicts() {
     host_send::astral_host_calls_set_answering_invoker(None);
     assert_eq!(receiver.recv().unwrap(), serde_json::json!({ "text": 7 }));
     merges_plugin_pins_into_discords_pin_call();
+    hides_logins_from_the_recorder();
+}
+
+fn hides_logins_from_the_recorder() {
+    host_names::install(vec![
+        ("Networking".to_owned(), 43),
+        ("Networking.request".to_owned(), 168),
+        ("Haptics".to_owned(), 44),
+        ("Haptics.play".to_owned(), 169),
+        ("method".to_owned(), 421),
+        ("url".to_owned(), 422),
+        ("headers".to_owned(), 423),
+        ("style".to_owned(), 424),
+    ]);
+    let text = |text: &str| HostValue::Text(text.into());
+    let request = host_send::frame(
+        "Networking.request",
+        vec![
+            ("method".into(), text("POST")),
+            (
+                "url".into(),
+                text(&format!(
+                    "https://discord.com/api/webhooks/1/{}?wait=1",
+                    "w".repeat(68)
+                )),
+            ),
+            (
+                "headers".into(),
+                HostValue::List(vec![HostValue::List(vec![
+                    text("authorization"),
+                    text("a made-up login"),
+                ])]),
+            ),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        host_log::describe(&request).unwrap()["arguments"],
+        serde_json::json!({
+            "421 method": "POST",
+            "422 url": "https://discord.com/api/webhooks/1/<hidden>",
+            "423 headers": [["<hidden>", "<hidden>"]],
+        })
+    );
+
+    let haptics = host_send::frame("Haptics.play", vec![("style".into(), text("soft"))]).unwrap();
+    assert_eq!(
+        host_log::describe(&haptics).unwrap()["arguments"],
+        serde_json::json!({ "424 style": "soft" })
+    );
 }
 
 fn pinned_uris(frame: &[u8]) -> serde_json::Value {
