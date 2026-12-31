@@ -26,3 +26,11 @@ export function setPhoneClock(offset: number, skipped: number) {
 	wallOffsetMs = offset;
 	skippedMs = Math.max(skippedMs, skipped);
 }
+
+/**
+ * Skips both clocks ahead while the engine works, so it can live through hours at once.
+ * @param length How far, in milliseconds.
+ */
+export function skipPhoneClock(length: number) {
+	skippedMs += length;
+}
