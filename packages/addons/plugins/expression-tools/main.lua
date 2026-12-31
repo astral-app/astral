@@ -17,8 +17,8 @@ local DIVIDER_INSET = 55
 local FOREGROUND = 0xFFFBFBFB
 local ADMINISTRATOR = 8
 local MANAGE_EXPRESSIONS = 1073741824
-local UPLOAD_DELAY_MS = 1400
-local DISMISS_DELAY_MS = 450
+local SHEET_CLOSES_WITHIN_MS = 1000
+local SETTINGS_OPEN_WITHIN_MS = 10000
 
 local current
 
@@ -145,6 +145,20 @@ local fn renamed(expression, name)
 	return $"{stem}.{extension}"
 end
 
+local open_sheets = {}
+
+astral.events.on(astral.Event.SheetChange, fn(sheet)
+	open_sheets[sheet.node] = sheet.state == "open" or nil
+end)
+
+local fn open_upload(expression, guild)
+	astral.ui.dismiss()
+	astral.ui.wait_for(|| -> next(open_sheets) == nil, { within = SHEET_CLOSES_WITHIN_MS })
+	open_sheets = {}
+	astral.ui.open($"discord://-/guilds/{guild.id}/settings/{expression.settings}")
+	astral.ui.wait_for(|| -> astral.ui.press(expression.upload), { within = SETTINGS_OPEN_WITHIN_MS })
+end
+
 local fn upload(expression, guild, name)
 	expression.filename = renamed(expression, name)
 	expression.name = name
@@ -161,14 +175,8 @@ local fn upload(expression, guild, name)
 			astral.ui.toast(t("EXPRESSION_TOOLS"), t(expression.unavailable))
 			return
 		end
-		astral.ui.dismiss()
-		astral.time.after(DISMISS_DELAY_MS, fn()
-			astral.ui.open($"discord://-/guilds/{guild.id}/settings/{expression.settings}")
-		end)
 		astral.ui.toast(t("EXPRESSION_TOOLS"), t("CLONING", { name = expression.name, guild = guild.name }))
-		astral.time.after(UPLOAD_DELAY_MS, fn()
-			astral.ui.press(expression.upload)
-		end)
+		astral.async(open_upload, expression, guild)
 	end)
 end
 

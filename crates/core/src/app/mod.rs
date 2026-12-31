@@ -79,6 +79,7 @@ pub mod theme_schedule;
 pub mod toast_style;
 pub mod toasts;
 pub mod token_tables;
+pub mod touch_area;
 pub mod tweak_words;
 pub mod tweaks;
 pub mod ui_audit;
@@ -999,10 +1000,12 @@ pub fn tweens_active() -> bool {
     crate::wire::tween::astral_wire_tweens_active() != 0
 }
 
-/// Stops endless motion, such as pulsing dots, while the phone asks for less of it.
+/// Stops endless motion, such as pulsing dots, while the phone asks for less of it, and tells addons to look again.
 pub fn set_reduced_motion(reduced: bool) {
-    crate::wire::loops::set_reduced(reduced);
-    host::wake_tweens();
+    if crate::wire::loops::set_reduced(reduced) {
+        host::wake_tweens();
+        emit_event(Event::ScreenChange.value());
+    }
 }
 
 /// Holds living backgrounds still while the phone is in Low Power Mode or warm.
@@ -1335,6 +1338,7 @@ pub fn emit_event(name: &str) {
 
     if event == Some(Event::AppInactive) {
         crate::settings::store::flush();
+        touch_area::let_go();
     }
 
     if event == Some(Event::AppMemoryWarning) {

@@ -12,6 +12,7 @@ use crate::network::byte_string;
 use crate::runtime::bridge::log;
 use crate::runtime::{java, reflection};
 
+use super::listeners::changed_text;
 use super::{
     DELIVERING, DELIVERY, INVALID_SESSION, MAX_STREAMS, Session, Snapshot, forget_stream, queued,
     session, snapshot, streams, with_stream,
@@ -165,6 +166,9 @@ pub(super) fn dispatch_binary(
     method: &GlobalRef,
     message: &str,
 ) -> bool {
+    let changed = changed_text(message);
+    let message = changed.as_deref().unwrap_or(message);
+
     if DELIVERING.with(Cell::get) {
         queued().push(message.to_owned());
         return true;
