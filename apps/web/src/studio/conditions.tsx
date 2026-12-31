@@ -90,6 +90,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(props.session.control.busy) +
 			Number(!props.session.control.push) +
 			Number(props.session.control.secondAccount) +
+			Number(props.session.control.still) +
 			Number(props.session.control.viewingAs !== null) +
 			Number(props.session.shape !== 'portrait') +
 			Number(props.session.olderApi !== '') +
@@ -344,6 +345,13 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 					label='Busy phone'
 					checked={props.session.control.busy}
 					onCheckedChange={(on) => props.session.control.occupy(on)}
+				/>
+				<Switch
+					label={
+						props.session.platform === 'android' ? 'Animations off' : 'Reduce Motion'
+					}
+					checked={props.session.control.still}
+					onCheckedChange={(still) => props.session.control.reduceMotion(still)}
 				/>
 				<Switch
 					label="Discord's push notifications"

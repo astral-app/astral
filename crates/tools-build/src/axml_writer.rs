@@ -18,7 +18,7 @@ const TYPE_BOOLEAN: u8 = 0x12;
 const NODE_HEADER: u16 = 16;
 const ATTRIBUTE_SIZE: u16 = 20;
 
-const ANDROID_ATTRIBUTES: [(&str, u32); 19] = [
+const ANDROID_ATTRIBUTES: [(&str, u32); 20] = [
     ("theme", 0x0101_0000),
     ("label", 0x0101_0001),
     ("icon", 0x0101_0002),
@@ -38,6 +38,7 @@ const ANDROID_ATTRIBUTES: [(&str, u32); 19] = [
     ("versionName", 0x0101_021c),
     ("targetSdkVersion", 0x0101_0270),
     ("autoVerify", 0x0101_04ee),
+    ("appComponentFactory", 0x0101_057a),
 ];
 
 #[derive(Clone)]

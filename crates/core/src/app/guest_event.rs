@@ -340,6 +340,7 @@ fn batched_frames(batch: &[u8]) -> Option<(usize, Vec<&[u8]>)> {
 
 pub fn filter(dispatch: &[u8], mut handle: impl FnMut(&[u8]) -> i32) -> Remaining {
     let mut taken = |frame: &[u8]| {
+        super::bridge_compare::bridge_event(frame);
         crate::wire::host_taps::observe_event(frame);
 
         if crate::wire::uploads::answers(frame) {

@@ -19,13 +19,14 @@ use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
 use astral_core::support::local_clock::{self, LocalZone};
+use astral_core::wire::decorate::FIRST_TAG_ID;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_core::wire::refresh_scope;
 use astral_guest::Payload;
 
 use astral_mirror::{
     BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, EventDraft, Form, Forwarding, Gathering,
-    Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile,
+    InView, Link, ME, Managing, Message, NamedEmoji, Order, Person, Pickings, Polling, Profile,
     SEND_PICKED, SERVER_ID, Search, Snapshot, View, Viewing, clear_name, opening_channel,
     shelf_key, suggested_thread_name,
 };
@@ -41,6 +42,9 @@ use crate::controls::{self, Controls, first_text};
 use crate::device::App;
 use crate::dress;
 use crate::journal::{Cause, Journal};
+use crate::judge::catch_up::{self, CatchUp};
+use crate::judge::look_alike::{self, LookAlike};
+use crate::judge::movement::{Movements, Watch};
 use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::{Drawn, Library, Reword};
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
@@ -300,6 +304,7 @@ pub struct Simulator {
     pages: usize,
     frames: Vec<Frame>,
     unseen: bool,
+    resting: Option<Watch>,
     pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
     held: Vec<HeldRequest>,
@@ -483,6 +488,11 @@ pub(crate) fn is_from_discord(node: &Value) -> bool {
     node["id"]
         .as_i64()
         .is_some_and(|id| !ASTRAL_NODES.contains(&id))
+}
+
+/// Whether Discord drew the node with this number, not astral or an addon.
+pub(crate) fn is_discords(id: i64) -> bool {
+    !ASTRAL_NODES.contains(&id) && id < i64::from(FIRST_TAG_ID)
 }
 
 fn covers_field(pressed: &Pressed<'_>) -> bool {
@@ -773,6 +783,7 @@ impl Simulator {
             pages: 0,
             frames: Vec::new(),
             unseen: false,
+            resting: None,
             effects: Vec::new(),
             waiting: Vec::new(),
             held: Vec::new(),
@@ -1255,6 +1266,70 @@ impl Simulator {
 
         self.frames.push(frame);
         self.journal.drawn();
+    }
+
+    /// Starts to follow what moves on the screen by itself.
+    pub fn expect_rest(&mut self) {
+        self.resting = Some(Watch::new());
+        self.watch_movement();
+    }
+
+    /// Lets people write the unread messages that `catch_up` measures, and has the chat hold all of them.
+    pub fn fall_behind(&mut self) -> Result<(), String> {
+        let facts = self.facts();
+        let people: Vec<&Value> = facts["people"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|person| person["bot"] == false && person["id"] != facts["me"])
+            .map(|person| &person["id"])
+            .collect();
+
+        for (author, content) in catch_up::unread(people.len()) {
+            self.act_as(&json!({ "kind": "message", "user": people[author], "content": content }))?;
+        }
+
+        self.reading.in_view = InView::Unknown;
+        self.stale = true;
+
+        Ok(())
+    }
+
+    /// The things on the open screen that an addon gives colours nobody can tell apart.
+    pub fn look_alike(&self) -> Vec<LookAlike> {
+        self.phone
+            .tree()
+            .map(|screen| look_alike::find(&screen, &|node| self.phone.drawn_by_discord(node)))
+            .unwrap_or_default()
+    }
+
+    /// How many swipes the open chat takes with the addons and without them.
+    pub fn catch_up(&mut self) -> Option<CatchUp> {
+        let screen = self.phone.tree()?;
+        let plain = self.phone.screen_by_discord()?;
+        let (width, height) = self.phone.bridge().screen();
+
+        catch_up::compare(&screen, &plain, width, height)
+    }
+
+    /// What kept moving since `expect_rest`.
+    pub fn end_rest(&mut self) -> Option<Movements> {
+        self.resting.take().map(Watch::finish)
+    }
+
+    fn watch_movement(&mut self) {
+        let Some(watch) = &mut self.resting else {
+            return;
+        };
+
+        if let Some(tree) = self.phone.tree() {
+            watch.look(&tree, self.now_ms, |node| {
+                self.phone
+                    .drawn_by_discord(node)
+                    .and_then(|props| props.as_object().cloned())
+                    .unwrap_or_default()
+            });
+        }
     }
 
     pub fn open(&mut self, route: &str) -> bool {
@@ -4256,6 +4331,7 @@ impl Simulator {
 
         if drawn || pumped.changed || self.phone.take_changed() {
             self.keep_frame();
+            self.watch_movement();
         }
 
         let unsimulated = std::mem::take(&mut self.server.unsimulated);

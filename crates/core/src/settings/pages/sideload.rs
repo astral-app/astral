@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::options::option_row;
 use super::rebuild;
+use super::self_update;
 use super::update_route;
 
 use super::{
@@ -313,6 +314,12 @@ pub(super) fn open_version(wanted: &str) {
     let facts = crate::app::reports::environment_facts();
 
     if let Some(links) = update_route::update_links(&latest, &install, &facts) {
+        if let Some(part) = self_update::installed_part(&facts)
+            && self_update::open(&latest, &part, links.clone())
+        {
+            return;
+        }
+
         crate::app::host::request(crate::app::host::Request::OpenFirstUrl { urls: &links });
         return;
     }
