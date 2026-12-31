@@ -143,6 +143,14 @@ fn route(current: &App, request: &Value) -> Value {
                 super::inspector::clear();
             }
 
+            if let Some(on) = parsed.get("compare").and_then(Value::as_bool) {
+                super::bridge_compare::set_on(on);
+            }
+
+            if parsed.get("compared").and_then(Value::as_bool) == Some(true) {
+                return response(OK, super::bridge_compare::report());
+            }
+
             let after = parsed.get("after").and_then(Value::as_u64).unwrap_or(0);
             let mut body = super::inspector::status();
             body["requests"] = super::inspector::list(after);

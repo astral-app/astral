@@ -38,6 +38,7 @@ mod background_launch;
 mod background_once;
 mod backup;
 mod backup_signature;
+mod bridge_compare;
 mod bridge_discovery;
 mod bundles;
 mod byte_search;
