@@ -9,7 +9,7 @@ import { SimulatedPhone, type PhoneEffect, type PhoneFile, type PhoneStart } fro
 import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import type { ObjectChange } from './engine/rust/phone-simulator-objects.gen';
-import type { ObjectCommand, ReadObjects } from './engine/rust/studio-phone.gen';
+import type { ObjectCommand, ReadObjects, SilenceCommand } from './engine/rust/studio-phone.gen';
 import type { ObjectPlace } from './engine/rust/world-objects.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
@@ -38,7 +38,6 @@ import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
-import type { SilenceCommand } from './engine/rust/studio-phone.gen';
 import { LiveValues } from './debugging/live-values';
 import type { Walk } from './flow/way';
 import type { Callback, Explained, Replay, Silence } from './debugging/silence';
