@@ -1,6 +1,6 @@
 use std::sync::mpsc::channel;
 
-use astral_core::render::flashing::{FRAMES_A_SECOND, Flashing, find};
+use astral_core::render::flashing::{FRAMES_A_SECOND, Flashing, find, moment};
 use astral_shader_painter::Painter;
 
 /// Half as many cells across and down as the studio looks at, which is what one processor can paint.
@@ -56,7 +56,7 @@ fn part_flashes(
     let mut clip = Vec::new();
 
     for frame in 0..part.seconds * FRAMES_A_SECOND {
-        let seconds = part.begins_s + frame as f64 / FRAMES_A_SECOND as f64;
+        let seconds = part.begins_s + moment(frame);
 
         if busy {
             painter.in_busy_chat(seconds);

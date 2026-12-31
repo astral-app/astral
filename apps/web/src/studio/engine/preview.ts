@@ -212,9 +212,9 @@ export function wholeShader(paint: string): Promise<string> {
 }
 
 /**
- * Gives the numbers a shader reads at some moments.
- * @param request The moments in seconds, the theme's colours, the speed and whether the chat is busy.
- * @returns The numbers for each moment.
+ * Gives the numbers a shader reads in some frames of a film.
+ * @param request When the film begins, its frames, the theme's colours, the speed and whether the chat is busy.
+ * @returns The numbers for each frame.
  */
 export function shaderInputs(
 	request: Tools['shader_inputs']['input'],

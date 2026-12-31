@@ -98,10 +98,17 @@ async function openFilm(code: string): Promise<Film | undefined> {
 		}),
 	);
 
-	async function draw(times: number[], look: Look): Promise<Uint8Array> {
+	async function draw(
+		begins_s: number,
+		first: number,
+		count: number,
+		look: Look,
+	): Promise<Uint8Array> {
 		const numbers = new Float32Array((INPUT_STRIDE / 4) * AT_ONCE);
 
-		for (const [frame, read] of (await shaderInputs({ moments: times, ...look })).entries()) {
+		for (const [frame, read] of (
+			await shaderInputs({ begins_s, first, frames: count, ...look })
+		).entries()) {
 			numbers.set(read, (frame * INPUT_STRIDE) / 4);
 		}
 
@@ -115,7 +122,7 @@ async function openFilm(code: string): Promise<Film | undefined> {
 
 		pass.setPipeline(pipeline!);
 
-		for (const frame of times.keys()) {
+		for (let frame = 0; frame < count; frame += 1) {
 			pass.setViewport(frame * WIDTH, 0, WIDTH, HEIGHT, 0, 1);
 			pass.setScissorRect(frame * WIDTH, 0, WIDTH, HEIGHT);
 			pass.setBindGroup(0, groups[frame]!);
@@ -138,10 +145,10 @@ async function openFilm(code: string): Promise<Film | undefined> {
 		await copied.mapAsync(GPUMapMode.READ);
 
 		const pixels = new Uint8Array(copied.getMappedRange());
-		const frames = new Uint8Array(times.length * WIDTH * HEIGHT * 3);
+		const frames = new Uint8Array(count * WIDTH * HEIGHT * 3);
 		let at = 0;
 
-		for (const frame of times.keys()) {
+		for (let frame = 0; frame < count; frame += 1) {
 			for (let y = 0; y < HEIGHT; y += 1) {
 				for (let x = 0; x < WIDTH; x += 1) {
 					const from = y * rowBytes + (frame * WIDTH + x) * PIXEL_BYTES;
@@ -160,17 +167,13 @@ async function openFilm(code: string): Promise<Film | undefined> {
 	}
 
 	return async ({ begins, seconds }, look) => {
-		const times = Array.from(
-			{ length: seconds * FRAMES_A_SECOND },
-			(_, frame) => begins + frame / FRAMES_A_SECOND,
-		);
-		const film = new Uint8Array(times.length * WIDTH * HEIGHT * 3);
+		const frames = seconds * FRAMES_A_SECOND;
+		const film = new Uint8Array(frames * WIDTH * HEIGHT * 3);
 
-		for (let first = 0; first < times.length; first += AT_ONCE) {
-			film.set(
-				await draw(times.slice(first, first + AT_ONCE), look),
-				first * WIDTH * HEIGHT * 3,
-			);
+		for (let first = 0; first < frames; first += AT_ONCE) {
+			const count = Math.min(AT_ONCE, frames - first);
+
+			film.set(await draw(begins, first, count, look), first * WIDTH * HEIGHT * 3);
 		}
 
 		return film;
@@ -225,7 +228,7 @@ export async function checkFlashes(code: string, speed: number): Promise<FlashRe
 
 	const flashes = await flashesAt(speed);
 
-	if ((await flashesAt(FASTEST)).length === 0) {
+	if (flashes.length === 0 && (await flashesAt(FASTEST)).length === 0) {
 		return { flashes, safeSpeed: FASTEST };
 	}
 
@@ -234,7 +237,7 @@ export async function checkFlashes(code: string, speed: number): Promise<FlashRe
 	}
 
 	let safe = SLOWEST;
-	let unsafe = FASTEST;
+	let unsafe = flashes.length > 0 ? speed : FASTEST;
 
 	for (let step = 0; step < SPEED_STEPS; step += 1) {
 		const middle = (safe + unsafe) / 2;

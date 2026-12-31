@@ -46,7 +46,7 @@ fn a_shader_that_flashes_is_refused() {
 
     assert_eq!(shader_problems(&strobe(2.0), 2.5).len(), 1);
 
-    for times in [4.0, 10.0] {
+    for times in [4.0, 10.0, 30.0, 60.0] {
         let problems = shader_problems(&strobe(times), 1.0);
         assert_eq!(problems.len(), 1, "{times}");
         assert!(problems[0].contains("times a second"), "{problems:?}");
