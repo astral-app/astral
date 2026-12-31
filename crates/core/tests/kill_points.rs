@@ -326,7 +326,11 @@ fn problems(scene: &Scene) -> Vec<String> {
 
     for disk in DISKS {
         for step in 0..steps(scene, disk) {
-            let mut start_step = 0;
+            let mut start_step = if disk.refuses_hard_links && disk.loses_unflushed {
+                0
+            } else {
+                usize::MAX
+            };
 
             loop {
                 let state = killed_at(scene, disk, step);
