@@ -415,6 +415,15 @@ impl Bridge for JniBridge {
             Request::LinksOpenElsewhere => {
                 self.flag_from(crate::host::link_handling::opens_elsewhere)
             }
+            Request::InstallPart { path } => {
+                self.flag_from(|env| crate::host::part_installer::install(env, path))
+            }
+            Request::CanCloseUnnoticed => {
+                self.flag_from(crate::host::part_installer::can_close_unnoticed)
+            }
+            Request::OnMeteredNetwork => {
+                self.flag_from(crate::host::part_installer::on_metered_network)
+            }
             Request::OpenLinkSettings => self.run(crate::host::link_handling::open_settings),
             Request::SilentMode => self.flag_from(crate::interface::window_controls::silent_mode),
             Request::DismissNotifications { dismissal } => {

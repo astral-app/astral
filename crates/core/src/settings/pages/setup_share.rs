@@ -20,7 +20,7 @@ const SHARE_SHEET: u64 = crate::app::star_prompt::SHEET - 3;
 #[cfg(feature = "graphics")]
 const QR_MODULE_PIXELS: u32 = 8;
 
-const QR_SIZE: f64 = 240.0;
+pub(super) const QR_SIZE: f64 = 240.0;
 const CARD_WIDTH: f64 = 200.0;
 
 const KINDS: [&str; 7] = [
@@ -236,12 +236,12 @@ pub fn qr_png(text: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(not(feature = "graphics"))]
-fn qr_image(_: &str) -> Option<String> {
+pub(super) fn qr_image(_: &str) -> Option<String> {
     None
 }
 
 #[cfg(feature = "graphics")]
-fn qr_image(text: &str) -> Option<String> {
+pub(super) fn qr_image(text: &str) -> Option<String> {
     let name = crate::support::generated_images::register(qr_png(text)?);
 
     Some(format!("res://{name}"))

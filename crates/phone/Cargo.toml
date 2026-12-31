@@ -15,6 +15,7 @@ compiles = [
 [package.metadata.repository.tests]
 dress = ["apps/web/public/screens"]
 hunt = ["apps/web/public/screens", "packages/addons/plugins"]
+judge = ["apps/web/public/screens/flow.bin"]
 link_previews = ["packages/addons/plugins"]
 phone = ["apps/web/public/screens"]
 routes_agree = ["apps/web/public/screens", "packages/addons/plugins"]
@@ -35,6 +36,9 @@ default-features = false
 
 [dependencies.astral-guest]
 path = "../guest"
+
+[dependencies.astral-layout]
+path = "../layout"
 
 [dependencies.astral-lint]
 path = "../lint"

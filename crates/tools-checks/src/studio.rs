@@ -1,8 +1,4 @@
-use std::fs::File;
-use std::io::{BufReader, Read};
-use std::path::{Path, PathBuf};
-
-use sha2::{Digest, Sha256};
+use std::path::PathBuf;
 
 use astral_devices::android_module::tools_cache;
 use astral_tools_build::repo;
@@ -81,38 +77,6 @@ pub fn wasi_sdk_digest(host: &str) -> Option<&'static str> {
         .map(|(_, digest)| *digest)
 }
 
-fn sha256_file(path: &Path) -> Result<String, String> {
-    let file = File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let mut reader = BufReader::new(file);
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 1 << 20];
-
-    loop {
-        let read = reader
-            .read(&mut buffer)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-
-        if read == 0 {
-            return Ok(astral_tools_build::hex::lower(&hasher.finalize()));
-        }
-
-        hasher.update(&buffer[..read]);
-    }
-}
-
-fn download(url: &str, destination: &Path) -> Result<(), String> {
-    eprintln!("downloading {url}");
-    let response = ureq::get(url)
-        .call()
-        .map_err(|error| format!("Failed to download {url}: {error}"))?;
-    let mut file = File::create(destination)
-        .map_err(|error| format!("Failed to create {}: {error}", destination.display()))?;
-    std::io::copy(&mut response.into_body().into_reader(), &mut file)
-        .map_err(|error| format!("Failed to download {url}: {error}"))?;
-
-    Ok(())
-}
-
 pub fn wasi_sdk() -> Result<PathBuf, String> {
     let explicit = astral_tools_build::flags::environment("WASI_SDK_PATH");
 
@@ -130,18 +94,7 @@ pub fn wasi_sdk() -> Result<PathBuf, String> {
 
     let digest = wasi_sdk_digest(&host).ok_or_else(|| format!("no wasi-sdk build for {host}"))?;
     std::fs::create_dir_all(&tools).map_err(|error| error.to_string())?;
-    let archive = tools.join(format!("{}.tar.gz", wasi_sdk_name(&host)));
-    let url = wasi_sdk_url(&host);
-    download(&url, &archive)?;
-
-    if sha256_file(&archive)? != digest {
-        let _ = std::fs::remove_file(&archive);
-        return Err(format!("{url} does not match its pinned SHA-256"));
-    }
-
-    let unpacked = astral_tools_build::archives::unpack_tar_gz(&archive, &tools);
-    let _ = std::fs::remove_file(&archive);
-    unpacked?;
+    crate::pinned_download::unpack(&wasi_sdk_url(&host), digest, &tools)?;
 
     if !directory.join("bin/clang++").is_file() {
         return Err(format!(

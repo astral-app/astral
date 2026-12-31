@@ -11,6 +11,7 @@ pub mod crypto;
 pub mod cursor;
 pub mod dex;
 pub mod discord_locale;
+pub mod disk;
 pub mod disk_full;
 pub mod entities;
 pub mod enums;
@@ -21,12 +22,17 @@ pub mod host_callback;
 pub mod ids;
 pub mod image_cache;
 pub mod json_bounds;
+
+#[cfg(feature = "kill-points")]
+pub mod kill_points;
+
 pub mod local_clock;
 pub mod locale;
 pub mod locale_format;
 pub mod locate;
 pub mod log;
 pub mod mapped_file;
+pub mod open_tables;
 pub mod os;
 pub mod phoenix_gate;
 pub mod platform_codec;

@@ -70,6 +70,7 @@ pub fn score(sound: &Sound, event: &str) -> Option<Score> {
                 start,
                 pitch: base + step + above,
                 level: *level,
+                voice: sound.voice,
             }));
         }
     }
@@ -77,9 +78,9 @@ pub fn score(sound: &Sound, event: &str) -> Option<Score> {
     Some(Score {
         notes,
         ring,
-        voice: sound.voice,
         brightness: sound.brightness,
         echo: sound.echo,
         slide: sound.slide,
+        loudest: 1.0,
     })
 }

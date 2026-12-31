@@ -541,6 +541,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             &[(built.clone(), false)],
             "",
             None,
+            false,
         )?;
         built
     };

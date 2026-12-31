@@ -5,7 +5,8 @@ const PLURAL: &str = "{count, plural,";
 const HIGHEST_COUNT_CHECKED: u32 = 200;
 const SAME_NOUN_FOR_EVERY_COUNT: [&str; 3] = ["hu", "tr", "vi"];
 
-const NEVER_ONE: [&str; 3] = [
+const NEVER_ONE: [&str; 4] = [
+    "ASTRAL_CAUSE_OFFER",
     "ASTRAL_LAUNCH_RECOVERY",
     "ASTRAL_LAUNCH_ROLLED_BACK",
     "ASTRAL_PLUGIN_PART_TURNED_OFF_DETAIL",

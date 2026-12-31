@@ -19,6 +19,7 @@ pub mod mistakes;
 pub mod modern;
 pub mod native_insert;
 pub mod place;
+pub mod reading_time;
 pub mod regex_source;
 pub mod repo_sync;
 pub mod safe_navigation;

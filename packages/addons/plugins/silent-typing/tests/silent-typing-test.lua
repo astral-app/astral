@@ -7,6 +7,8 @@ local docked = false
 local fn mock()
 	return {
 		log = fn() end,
+		enter_task = fn() end,
+		leave_task = fn() end,
 		discord = { permission = {} },
 		i18n = { t = |key| -> key },
 		settings = {
