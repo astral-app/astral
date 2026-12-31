@@ -19,6 +19,9 @@ const SECONDS_SLOWER: i64 = 60;
 /// Steps that wait on purpose, so their time says nothing about the work.
 const WAITING_STEPS: [&str; 2] = ["Prefer an idle homelab runner", "Wait "];
 
+/// Steps that stop early when the homelab takes the work over. Their own work counts only when the step after them ran.
+const HANDED_OVER_STEPS: [&str; 1] = ["Archive the affected tests"];
+
 /// One finished step of a run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timed {
@@ -53,6 +56,13 @@ fn waits_on_purpose(step: &Value) -> bool {
         .any(|waiting| name.starts_with(waiting))
 }
 
+fn was_handed_over(step: &Value, next: Option<&Value>) -> bool {
+    HANDED_OVER_STEPS
+        .iter()
+        .any(|handed_over| step["name"] == *handed_over)
+        && next.is_none_or(|next| next["conclusion"] == "skipped")
+}
+
 /// The steps of a run's jobs that passed, named by workflow, job, step and the kind of runner.
 pub fn timed_steps(workflow: &str, jobs: &Value) -> Vec<Timed> {
     jobs["jobs"]
@@ -60,11 +70,15 @@ pub fn timed_steps(workflow: &str, jobs: &Value) -> Vec<Timed> {
         .into_iter()
         .flatten()
         .flat_map(|job| {
-            let steps = job["steps"].as_array().into_iter().flatten();
+            let steps = job["steps"].as_array().map_or(&[][..], Vec::as_slice);
 
             steps
-                .filter(|step| !waits_on_purpose(step))
-                .filter_map(move |step| {
+                .iter()
+                .enumerate()
+                .filter(|(index, step)| {
+                    !waits_on_purpose(step) && !was_handed_over(step, steps.get(index + 1))
+                })
+                .filter_map(move |(_, step)| {
                     let started = parse_timestamp(step["started_at"].as_str()?)?;
                     let finished = parse_timestamp(step["completed_at"].as_str()?)?;
 
