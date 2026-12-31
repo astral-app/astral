@@ -315,35 +315,60 @@ fn killed_at(scene: &Scene, disk: Disk, step: usize) -> PathBuf {
     state
 }
 
+fn problem_after(scene: &Scene, state: &Path, killed: &str) -> Option<String> {
+    let problem = (scene.problem)(state);
+    std::fs::remove_dir_all(state).expect("cleanup");
+
+    problem.map(|problem| format!("{} killed at {killed}: {problem}", scene.name))
+}
+
+fn problems_when_the_launch_is_killed_too(
+    scene: &Scene,
+    disk: Disk,
+    step: usize,
+    launch_steps: usize,
+) -> Vec<String> {
+    (0..launch_steps)
+        .filter_map(|launch_step| {
+            let state = killed_at(scene, disk, step);
+            assert!(killed_after(disk, launch_step, || (scene.start)(&state)));
+            (scene.start)(&state);
+
+            problem_after(
+                scene,
+                &state,
+                &format!("step {step} and step {launch_step} of the next launch, {disk:?}"),
+            )
+        })
+        .collect()
+}
+
 fn problems(scene: &Scene) -> Vec<String> {
     let mut found = Vec::new();
 
     for disk in DISKS {
+        let mut last_launch_steps = 0;
+
         for step in 0..steps(scene, disk) {
-            let cuts_start = disk.refuses_hard_links && disk.loses_unflushed;
-            let mut start_step = 0;
+            let state = killed_at(scene, disk, step);
+            let launch_steps = kill_points::steps(disk, || (scene.start)(&state));
+            found.extend(problem_after(
+                scene,
+                &state,
+                &format!("step {step}, {disk:?}"),
+            ));
 
-            loop {
-                let state = killed_at(scene, disk, step);
-                let cut_off =
-                    cuts_start && killed_after(disk, start_step, || (scene.start)(&state));
-                (scene.start)(&state);
-
-                if let Some(problem) = (scene.problem)(&state) {
-                    found.push(format!(
-                        "{} killed at step {step}, the launch after it at {start_step}: {problem}, {disk:?}",
-                        scene.name
-                    ));
-                }
-
-                std::fs::remove_dir_all(state).expect("cleanup");
-
-                if !cut_off {
-                    break;
-                }
-
-                start_step += 1;
+            if launch_steps != last_launch_steps && disk.refuses_hard_links && disk.loses_unflushed
+            {
+                found.extend(problems_when_the_launch_is_killed_too(
+                    scene,
+                    disk,
+                    step,
+                    launch_steps,
+                ));
             }
+
+            last_launch_steps = launch_steps;
         }
     }
 
