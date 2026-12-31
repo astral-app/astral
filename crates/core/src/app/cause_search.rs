@@ -183,7 +183,7 @@ pub(super) fn explain_launch() -> bool {
             ..Question::default()
         };
 
-        super::questions::ask_to(&question, || stop());
+        super::questions::ask_to(&question, stop);
     });
 
     true
