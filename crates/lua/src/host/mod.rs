@@ -43,6 +43,7 @@ pub mod keys;
 mod large_ready;
 mod lock_boost;
 mod login_text;
+pub mod markdown;
 pub mod message_layers;
 mod message_lists;
 mod message_originals;

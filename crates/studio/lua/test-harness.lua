@@ -146,6 +146,7 @@ local native = {
 	isolate = |text| -> utf8.char(0x2068) .. text .. utf8.char(0x2069),
 	length = |text| -> #code_points(text),
 	truncate = truncate,
+	markdown = native_markdown,
 	desugar = native_desugar,
 	with_values = native_with_values,
 }

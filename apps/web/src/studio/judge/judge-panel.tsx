@@ -2,10 +2,13 @@ import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'so
 
 import type { Session } from '~/studio/session';
 import { setOutlinedNodes } from '~/studio/sim/outlined-nodes';
+import type { Deed } from '~/studio/testing/hunt';
 import { Button } from '~/ui';
 
 import { AcceptedFindings } from './accepted';
 import { CHECKS } from './checks';
+import { busiestLine } from './day';
+import { DayStrip } from './day-strip';
 import type { Check, Judged, Verdict } from './verdict';
 
 type JudgePanelProps = { session: Session; reveal: (line: number) => void };
@@ -18,6 +21,14 @@ function Finding(props: JudgePanelProps & { check: Check; verdict: Verdict }) {
 	const name = () => `${props.check.id} ${props.verdict.about}`;
 	const plugin = () => props.session.control.addonId;
 	const isAccepted = () => accepted.has(plugin(), name());
+
+	async function replay(deeds: Deed[]) {
+		await props.session.control.phone.tool('phone_hunt', {
+			command: 'replay',
+			plugin: plugin(),
+			deeds,
+		});
+	}
 
 	return (
 		<div class={['tests-result', { failed: !props.verdict.soft && !isAccepted() }]}>
@@ -40,7 +51,28 @@ function Finding(props: JudgePanelProps & { check: Check; verdict: Verdict }) {
 					</div>
 				)}
 			</Show>
+			<Show when={props.verdict.table}>
+				{(rows) => (
+					<dl class='judge-table'>
+						<For each={rows()}>
+							{({ name, value }) => (
+								<div>
+									<dt>{name}</dt>
+									<dd>{value}</dd>
+								</div>
+							)}
+						</For>
+					</dl>
+				)}
+			</Show>
 			<div class='console-row'>
+				<Show when={props.verdict.replay}>
+					{(deeds) => (
+						<Button variant='secondary' size='sm' onClick={() => void replay(deeds())}>
+							Show it on the phone
+						</Button>
+					)}
+				</Show>
 				<Show when={props.verdict.line}>
 					{(line) => (
 						<Button variant='secondary' size='sm' onClick={() => props.reveal(line())}>
@@ -91,6 +123,7 @@ function CheckRow(props: JudgePanelProps & { check: Check }) {
 	const [judged, setJudged] = createSignal<Judged>();
 	const [problem, setProblem] = createSignal<string>();
 	const [running, setRunning] = createSignal(false);
+	const [amount, setAmount] = createSignal(props.check.amount?.usual);
 	const verdicts = createMemo(() => judged()?.verdicts ?? []);
 
 	async function run() {
@@ -100,7 +133,7 @@ function CheckRow(props: JudgePanelProps & { check: Check }) {
 		setOutlinedNodes(new Set<number>());
 
 		try {
-			const found = await props.check.run(props.session);
+			const found = await props.check.run(props.session, amount());
 
 			setJudged(found);
 			setOutlinedNodes(new Set(found.verdicts.flatMap(({ nodes }) => nodes ?? [])));
@@ -132,6 +165,22 @@ function CheckRow(props: JudgePanelProps & { check: Check }) {
 		<div class='tests-crawl'>
 			<div class='tests-head'>
 				<span>{props.check.name}</span>
+				<Show when={props.check.amount}>
+					{(choice) => (
+						<input
+							type='number'
+							aria-label={choice().label}
+							title={choice().label}
+							min={choice().least}
+							max={choice().most}
+							step={choice().step}
+							value={amount()}
+							onChange={({ currentTarget }) =>
+								setAmount(currentTarget.valueAsNumber || choice().usual)
+							}
+						/>
+					)}
+				</Show>
 				<Button
 					variant='secondary'
 					size='sm'
@@ -150,6 +199,11 @@ function CheckRow(props: JudgePanelProps & { check: Check }) {
 					{(found) => <p class='console-muted'>{found().summary}</p>}
 				</Show>
 			</div>
+			<Show when={judged()?.day}>
+				{(day) => (
+					<DayStrip session={props.session} day={day()} line={busiestLine(day())} />
+				)}
+			</Show>
 			<For each={verdicts()}>
 				{(verdict) => (
 					<Finding

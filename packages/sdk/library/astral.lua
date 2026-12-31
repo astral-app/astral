@@ -1338,6 +1338,15 @@ function astral.text.graphemes(text) end
 ---@param text string up to 1 MiB
 ---@return integer
 function astral.text.length(text) end
+---@class astral.MarkdownRun
+---@field start integer 1-based byte offset into the text
+---@field length integer bytes
+---@field style "marker"|"bold"|"italic"|"underline"|"strike"|"code"|"spoiler"|"heading1"|"heading2"|"heading3"|"subtext"|"quote"|"emoji"
+---@field emoji? { id: string, name: string, animated: boolean } for `emoji`: which custom emoji it is
+---Finds the formatting in a message's text, as Discord reads it. Each mark, such as `**` or `# `, is a `marker` run of its own, and formatting inside other formatting gives runs that overlap. Runs come in reading order and fit `astral.ui.composer` and a sheet's message, which skip `emoji` runs. API 0.38.0.
+---@param text string up to 16 KiB; a longer one gives no runs
+---@return astral.MarkdownRun[]
+function astral.text.markdown(text) end
 ---Keeps text of unknown direction apart from what is around it, so an Arabic or Hebrew name does not move the numbers and words next to it. It adds two invisible marks (U+2068 and U+2069). API 0.37.0.
 ---@param text string up to 1 MiB
 ---@return string

@@ -338,12 +338,20 @@ impl Simulator {
         let path = effect["path"].as_str().unwrap_or_default();
         let method = effect["method"].as_str().unwrap_or("GET");
 
+        let body = match &effect["body"] {
+            Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
+            other => other.clone(),
+        };
+
+        self.note_sent(method, path, &body);
+
         if self.connection.is_offline() {
             self.answer_after(0.0, failed_answer(request, OFFLINE_ERROR));
             return;
         }
 
-        let delay = self.connection.answer_ms();
+        let late_ms = self.outbox.as_ref().map_or(0.0, |outbox| outbox.late_ms);
+        let delay = self.connection.answer_ms() + late_ms;
         let fate = self.connection.fate();
 
         if fate == Fate::NeverArrives {
@@ -351,11 +359,6 @@ impl Simulator {
             self.answer_after(delay, failed_answer(request, LOST_ERROR));
             return;
         }
-
-        let body = match &effect["body"] {
-            Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
-            other => other.clone(),
-        };
 
         self.name_misfits(method, path, &body);
         let answer = self.server.request(method, path, &body);
