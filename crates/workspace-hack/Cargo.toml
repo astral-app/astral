@@ -63,6 +63,7 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 quinn = { version = "0.11", default-features = false, features = ["futures-io", "runtime-tokio", "rustls"] }
 quote = { version = "1" }
 rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
+read-fonts = { version = "0.47" }
 regex = { version = "1" }
 regex-automata = { version = "0.4", default-features = false, features = ["dfa", "hybrid", "meta", "nfa", "perf", "std", "unicode"] }
 regex-lite = { version = "0.1" }
@@ -160,6 +161,7 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 quinn = { version = "0.11", default-features = false, features = ["futures-io", "runtime-tokio", "rustls"] }
 quote = { version = "1" }
 rcgen = { version = "0.14", default-features = false, features = ["pem", "ring"] }
+read-fonts = { version = "0.47" }
 regex = { version = "1" }
 regex-automata = { version = "0.4", default-features = false, features = ["dfa", "hybrid", "meta", "nfa", "perf", "std", "unicode"] }
 regex-lite = { version = "0.1" }

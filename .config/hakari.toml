@@ -21,6 +21,7 @@ workspace-members = [
 	"astral-function-finder",
 	"astral-graphics",
 	"astral-groups",
+	"astral-handwriting",
 	"astral-hook",
 	"astral-launcher",
 	"astral-layout",

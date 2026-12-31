@@ -493,6 +493,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-handwriting"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "kurbo",
+ "serde",
+ "serde_json",
+ "skrifa",
+ "write-fonts",
+]
+
+[[package]]
 name = "astral-hook"
 version = "0.1.0"
 dependencies = [
@@ -770,6 +782,7 @@ dependencies = [
  "astral-data",
  "astral-function-finder",
  "astral-graphics",
+ "astral-handwriting",
  "astral-layout",
  "astral-lint",
  "astral-lsp",
@@ -8100,6 +8113,7 @@ dependencies = [
  "quinn",
  "quote",
  "rcgen",
+ "read-fonts",
  "regex",
  "regex-automata",
  "regex-lite",
@@ -8142,6 +8156,19 @@ dependencies = [
  "zstd",
  "zstd-safe",
  "zstd-sys",
+]
+
+[[package]]
+name = "write-fonts"
+version = "0.56.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "944049531d52f9002812ea9de23ec8aa4e9577a7bee6869a1d0f297c679817ea"
+dependencies = [
+ "font-types",
+ "indexmap",
+ "kurbo",
+ "log",
+ "read-fonts",
 ]
 
 [[package]]

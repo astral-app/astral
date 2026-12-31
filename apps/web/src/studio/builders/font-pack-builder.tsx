@@ -1,6 +1,6 @@
 import './builders.css';
 
-import { For, Show, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
 
 import { Button } from '~/ui';
 
@@ -12,8 +12,11 @@ import {
 	previewFamily,
 	type FaceGroup,
 	type FaceName,
+	type FontFile,
 	type FontPack,
 } from './font-pack';
+import { drawingIn, emptyDrawing } from './handwriting';
+import { HandwritingDialog } from './handwriting-dialog';
 import { pickFiles, readFile } from './icon-pack';
 import { Details, Section } from './parts';
 import { edit } from './editable';
@@ -41,6 +44,8 @@ function sampleFamily(group: FaceGroup): string {
  */
 export function FontPackBuilder(props: FontPackBuilderProps) {
 	const [unevenFaces, setUnevenFaces] = createSignal<FaceName[]>([]);
+	const [drawingOpen, setDrawingOpen] = createSignal(false);
+	const drawing = createMemo(() => drawingIn(props.pack));
 
 	function noteWidths(face: FaceName, isUneven: boolean) {
 		setUnevenFaces((faces) => [
@@ -80,12 +85,42 @@ export function FontPackBuilder(props: FontPackBuilderProps) {
 		}
 	}
 
+	function useFonts(fonts: Map<FaceName, FontFile>) {
+		edit(props.pack, (pack) => {
+			for (const [face, file] of fonts) {
+				pack.faces[face] = { name: '', file };
+			}
+		});
+	}
+
 	return (
 		<>
 			<datalist id='system-font-list'>
 				<For each={SYSTEM_FONTS}>{(name) => <option value={name} />}</For>
 			</datalist>
 			<Details addon={props.pack} />
+			<Section
+				title='Handwriting'
+				help='Write each letter with your finger, a pen or the mouse.'
+				wide
+			>
+				<Button
+					class='builder-add'
+					variant='secondary'
+					size='sm'
+					onClick={() => setDrawingOpen(true)}
+				>
+					{drawing() ? 'Change your letters' : 'Draw your own'}
+				</Button>
+			</Section>
+			<Show when={drawingOpen()}>
+				<HandwritingDialog
+					name={props.pack.name}
+					start={drawing() ?? emptyDrawing()}
+					onClose={() => setDrawingOpen(false)}
+					onSave={useFonts}
+				/>
+			</Show>
 			<For each={FACE_GROUPS}>
 				{(group) => (
 					<Section title={group.title} help={group.help} wide>
