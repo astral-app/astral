@@ -176,6 +176,12 @@ function phone.press(label)
 	bench.tick()
 end
 
+function phone.catch_up()
+	bench.fall_behind()
+	phone.settle()
+	return bench.catch_up()
+end
+
 phone.shows = bench.shows
 phone.eval = bench.eval
 

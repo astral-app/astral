@@ -1076,6 +1076,7 @@ fn live_markdown_instruction_budget(work: &Path) {
 }
 
 fn a_busy_lock_costs_each_thread_one_wait() {
+    lua_host::always_wait_for_addons(false);
     let waited = {
         let _held = lua_host::lock();
 
@@ -1096,6 +1097,7 @@ fn a_busy_lock_costs_each_thread_one_wait() {
             .join()
             .expect("a free lock")
     );
+    lua_host::always_wait_for_addons(true);
 }
 
 fn protobuf_varint(output: &mut Vec<u8>, mut value: u64) {

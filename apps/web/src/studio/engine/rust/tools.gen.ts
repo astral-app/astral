@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '~/json';
 
 import type * as CoreAppUiAudit from './core-app-ui-audit.gen';
+import type * as GraphicsFlashing from './graphics-flashing.gen';
 import type * as Layout from './layout.gen';
 import type * as LayoutDraw from './layout-draw.gen';
 import type * as LayoutLayers from './layout-layers.gen';
@@ -99,6 +100,8 @@ export type Tools = {
 	phoenix_preview: { input: Studio.PreviewRequest; reply: JsonValue };
 	ui_audit: { input: Studio.UiAuditRequest; reply: Array<LintLint.Problem> };
 	touch_targets: { input: Studio.TouchTargetsRequest; reply: Array<LayoutTargets.SmallTarget> };
+	shader_whole: { input: string; reply: string };
+	shader_flashes: { input: Studio.ClipRequest; reply: Array<GraphicsFlashing.Flashing> };
 	phoenix_sheet: { input: JsonValue; reply: JsonValue };
 	phoenix_layout: { input: Layout.Request; reply: Record<string, Layout.Frame> };
 	phoenix_shown: { input: JsonValue; reply: JsonValue };
@@ -124,6 +127,7 @@ export type Tools = {
 	phone_together: { input: StudioPhone.TogetherCommand; reply: PhoneTogether.Added | null };
 	together_compare: { input: StudioPhone.BothPhones; reply: PhoneTogether.Difference | null };
 	phone_contrast: { input: null; reply: Array<CoreAppUiAudit.ContrastFailure> };
+	phone_judge: { input: StudioPhone.JudgeCommand; reply: StudioPhone.JudgeReply };
 	net_leave: { input: PhoneRequests.Leaving; reply: PhoneRequests.Next };
 	net_fail: { input: PhoneRequests.Failed; reply: PhoneRequests.Next };
 	net_arrive: { input: PhoneRequests.Arrived; reply: PhoneRequests.Next };
