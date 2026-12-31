@@ -701,9 +701,7 @@ pub(crate) fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
 
 pub use screens::captures;
 
-pub(crate) use screens::{
-    OwnControl, SENTENCE, field, fields, is_drawn_by_addon, press, unpressed, visits,
-};
+pub(crate) use screens::{OwnControl, field, fields, is_drawn_by_addon, press, unpressed, visits};
 
 /// Does again what a hunt found, on a phone someone is looking at.
 pub fn replay(simulator: &mut Simulator, plugin: &str, deeds: &[Deed]) {

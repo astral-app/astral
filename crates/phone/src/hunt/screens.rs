@@ -11,7 +11,7 @@ const MOST_ON_A_SCREEN: usize = 60;
 const MOST_ALIKE: usize = 4;
 const NUMBERED: [&str; 3] = ["astral.sheet.", "astral.input.", "astral.tap."];
 const UNNAMED: &str = "unnamed";
-pub const SENTENCE: &str = "I was about to say something important";
+const SENTENCE: &str = "I was about to say something important";
 
 /// Whether an addon drew this control itself, in a message or on a sheet.
 pub fn is_drawn_by_addon(node: &Value) -> bool {
