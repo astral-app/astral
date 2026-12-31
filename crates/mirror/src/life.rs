@@ -28,6 +28,7 @@ pub const EVENT_STARTS: [(&str, i64); 4] = [
 
 const MINUTE_MS: i64 = 60_000;
 const NO_EVENTS: &str = "There are no upcoming events.";
+
 const TITLES: [&str; 5] = [
     "invites-title",
     "audit-title",
@@ -47,6 +48,7 @@ fn listed_row(entry: &Listed) -> Node {
             if entry.is_face { 9999.0 } else { 4.0 },
         )
     };
+
     let words = node("view")
         .set("direction", "column")
         .set("flex", 1.0)
@@ -145,16 +147,20 @@ impl Composer<'_> {
 
     fn event_details(&mut self, draft: &EventDraft) {
         let tree = self.tree;
+
         let Some(page) = of_kind(tree, "scroll").last().copied() else {
             return;
         };
+
         let Some(body) = children(page).next() else {
             return;
         };
+
         let clock = Clock {
             now_ms: self.view.now_ms,
-            offset_minutes: self.view.offset_minutes,
+            zone: &self.view.zone,
         };
+
         let starts: Vec<ChoiceOption> = EVENT_STARTS
             .iter()
             .map(|(name, minutes)| ChoiceOption {
@@ -238,6 +244,7 @@ impl Composer<'_> {
         let Some(page) = self.page_body(title) else {
             return;
         };
+
         let rows = self.listed_rows();
 
         match title {
@@ -264,6 +271,7 @@ impl Composer<'_> {
                 let Some(list) = of_kind(page, "list").first().copied() else {
                     return;
                 };
+
                 let kept = children(list)
                     .filter(|row| {
                         named(row, "pause-invites").is_some()

@@ -56,7 +56,6 @@ fn view() -> View {
     serde_json::from_value(json!({
         "channel": "3",
         "now_ms": NOW_MS,
-        "offset_minutes": 0,
         "sent": [
             { "id": id_at(NOW_MS), "channel": "3", "content": "from the phone" },
             { "id": id_at(NOW_MS), "channel": "1", "content": "elsewhere" },

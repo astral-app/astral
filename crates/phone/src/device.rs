@@ -4,9 +4,11 @@ use serde_json::{Value, json};
 use crate::theme::AS_RECORDED;
 
 const IPHONE: (&str, &str) = ("iPhone16,1", "iOS 27.0");
+
 const ALWAYS_OPENS: [&str; 7] = [
     "https:", "http:", "discord:", "astral:", "mailto:", "tel:", "sms:",
 ];
+
 const ANDROID: (&str, &str) = ("Google Pixel 8", "Android 15");
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -40,6 +42,7 @@ pub struct Device {
     pub locale: String,
     pub discord_version: String,
     pub silent: bool,
+    pub push: bool,
     pub apps: Vec<App>,
 }
 
@@ -62,6 +65,7 @@ impl Default for Device {
             locale: "en-US".to_owned(),
             discord_version: String::new(),
             silent: false,
+            push: true,
             apps: Vec::new(),
         }
     }
@@ -110,7 +114,7 @@ impl Device {
 
     pub fn facts(&self) -> Value {
         json!({
-            "push": { "registered": true },
+            "push": { "registered": self.push },
             "compatibility": "supported",
             "phoenix": self.discord_version,
         })

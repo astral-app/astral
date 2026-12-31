@@ -8,6 +8,7 @@ use wasm_bindgen::{JsCast, JsValue};
 pub struct SendFunction(Function);
 
 unsafe impl Send for SendFunction {}
+
 unsafe impl Sync for SendFunction {}
 
 impl SendFunction {
@@ -32,6 +33,7 @@ pub struct Piece {
     pub width: f32,
     pub run: usize,
     pub ending: bool,
+    pub right_to_left: bool,
 }
 
 #[derive(Deserialize)]

@@ -11,7 +11,7 @@ use crate::permissions::{
     ADD_REACTIONS, ATTACH_FILES, BAN_MEMBERS, BYPASS_SLOWMODE, CHANGE_NICKNAME,
     CREATE_PUBLIC_THREADS, KICK_MEMBERS, MANAGE_CHANNELS, MANAGE_MESSAGES, MANAGE_NICKNAMES,
     MANAGE_ROLES, MANAGE_THREADS, MODERATE_MEMBERS, PIN_MESSAGES, READ_HISTORY, SEND_IN_THREADS,
-    SEND_MESSAGES, VIEW_CHANNEL,
+    SEND_MESSAGES,
 };
 
 use crate::polls;
@@ -24,11 +24,15 @@ use crate::state::{
 
 /// Where the simulated Discord has files uploaded to.
 pub const UPLOADS: &str = "https://discord-attachments-uploads-prd.storage.googleapis.com/";
+
 const MAXIMUM_PAGE: usize = 100;
 const DEFAULT_PAGE: usize = 50;
 const GLOBAL: &str = "global";
 const FORWARD: u64 = 1;
 const MAXIMUM_PINS: usize = 250;
+const CREATED: u16 = 201;
+const LOCALE: &str = "en-US";
+const NONCE_KEPT_MS: i64 = 180_000;
 const BOT_PARTS: [&str; 2] = ["embeds", "components"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +53,20 @@ pub(crate) struct Call<'a> {
 }
 
 impl Call<'_> {
+    fn creates(&self) -> bool {
+        self.method == "POST"
+            && matches!(
+                self.path.as_slice(),
+                ["channels", _, "threads"]
+                    | ["channels", _, "messages", _, "threads"]
+                    | [
+                        "guilds",
+                        _,
+                        "channels" | "emojis" | "soundboard-sounds" | "stickers"
+                    ]
+            )
+    }
+
     pub fn query(&self, name: &str) -> Option<&str> {
         self.query
             .iter()
@@ -246,7 +264,7 @@ impl World {
     fn answer(&mut self, call: &Call<'_>, route: &str) -> Response {
         match self.route(call) {
             Some(Ok(Value::Null)) => respond(204, Value::Null),
-            Some(Ok(answer)) => respond(200, answer),
+            Some(Ok(answer)) => respond(if call.creates() { CREATED } else { 200 }, answer),
             Some(Err(refusal)) => *refusal,
             None => {
                 let missing = format!("{} {route}", call.method);
@@ -313,7 +331,7 @@ impl World {
             return Err(unknown(10003, "Channel"));
         };
 
-        if self.permissions(&self.me, channel) & VIEW_CHANNEL == 0 {
+        if !self.sees(found) {
             return Err(missing_access());
         }
 
@@ -449,8 +467,28 @@ impl World {
         }
     }
 
+    fn sent_before(&self, body: &Value) -> Option<&Value> {
+        let nonce = body
+            .get("nonce")
+            .filter(|_| body["enforce_nonce"] == true)?;
+        let since = ids::number(&ids::snowflake(self.now_ms - NONCE_KEPT_MS, 0));
+
+        self.messages
+            .values()
+            .flat_map(|messages| messages.range(since..))
+            .map(|(_, message)| message)
+            .find(|message| {
+                message["nonce"] == *nonce && message["author"]["id"] == self.me.as_str()
+            })
+    }
+
     fn send(&mut self, channel: &str, found: &Value, body: &Value) -> Answer {
         self.require(channel, self.sending(found))?;
+
+        if let Some(sent) = self.sent_before(body) {
+            return Ok(public(sent));
+        }
+
         self.reopen(channel, found)?;
 
         if found["type"] == DM
@@ -978,15 +1016,14 @@ impl World {
         {
             let mut starter = self.compose(thread, &me, "");
             starter["type"] = json!(THREAD_STARTER);
-            starter["message_reference"] =
-                json!({ "channel_id": channel, "message_id": original["id"], "guild_id": guild });
+            starter["message_reference"] = json!({ "type": 0, "channel_id": channel, "message_id": original["id"], "guild_id": guild });
             starter["referenced_message"] = original;
             self.post(starter);
         }
 
         let mut notice = self.compose(channel, &me, name);
         notice["type"] = json!(THREAD_NOTICE);
-        notice["message_reference"] = json!({ "channel_id": thread, "guild_id": guild });
+        notice["message_reference"] = json!({ "type": 0, "channel_id": thread, "guild_id": guild });
         self.post(notice);
     }
 
@@ -1056,11 +1093,12 @@ impl World {
             "name": name,
             "last_message_id": null,
             "message_count": 0,
+            "total_message_sent": 0,
             "member_count": 1,
             "rate_limit_per_user": 0,
             "flags": 0,
             "thread_metadata": { "archived": false, "auto_archive_duration": body["auto_archive_duration"].as_u64().unwrap_or(4320), "locked": false, "archive_timestamp": ids::timestamp(self.now_ms) },
-            "member": { "flags": 1, "join_timestamp": ids::timestamp(self.now_ms), "muted": false },
+            "member": { "id": id, "user_id": self.me, "flags": 1, "join_timestamp": ids::timestamp(self.now_ms), "muted": false },
         });
         self.channels.insert(id.clone(), thread.clone());
 
@@ -1158,7 +1196,13 @@ impl World {
 
     fn own_route(&mut self, call: &Call<'_>, rest: &[&str]) -> Option<Answer> {
         match (call.method, rest) {
-            ("GET", []) => Some(Ok(self.users[&self.me].clone())),
+            ("GET", []) => {
+                let mut own = self.users[&self.me].clone();
+                own["locale"] = json!(LOCALE);
+                own["mfa_enabled"] = json!(false);
+
+                Some(Ok(own))
+            }
             ("PATCH", []) => Some(self.edit_self(call.body)),
             ("GET", ["guilds"]) => Some(Ok(self.own_guilds())),
             ("GET", ["scheduled-events"]) => Some(Ok(self.my_events())),
@@ -1541,10 +1585,7 @@ impl World {
 
         match (call.method, rest) {
             ("GET", []) => {
-                let mut answer = found.properties.clone();
-                answer["roles"] = found.roles.values().cloned().collect();
-                answer["emojis"] = json!(found.emojis);
-                answer["stickers"] = json!(found.stickers);
+                let mut answer = found.described();
                 answer["approximate_member_count"] = json!(found.member_count);
                 answer["approximate_presence_count"] = json!(found.online);
 
@@ -1553,7 +1594,9 @@ impl World {
             ("GET", ["channels"]) => Some(Ok(self
                 .channels
                 .values()
-                .filter(|channel| channel["guild_id"] == guild && !is_thread(channel))
+                .filter(|channel| {
+                    channel["guild_id"] == guild && !is_thread(channel) && self.sees(channel)
+                })
                 .cloned()
                 .collect())),
             ("GET", ["roles"]) => Some(Ok(found.roles.values().cloned().collect())),

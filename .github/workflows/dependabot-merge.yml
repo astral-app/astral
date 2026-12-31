@@ -67,20 +67,19 @@ jobs:
       - if: steps.main.outputs.changed == 'true'
         uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
-          tool: cargo-vet,cargo-hakari
+          tool: cargo-hakari
 
-      - name: Refresh the workspace crate and the trust list
+      - name: Refresh the workspace crate
         if: steps.main.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cargo hakari generate || true
-          cargo vet regenerate exemptions
           if git diff --quiet; then
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --quiet --all --message "build(deps): refresh the workspace crate and trust list"
+          git commit --quiet --all --message "build(deps): refresh the workspace crate"
           gh auth setup-git
           git push origin main

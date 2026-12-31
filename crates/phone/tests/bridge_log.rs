@@ -4,8 +4,8 @@ use astral_phone::bridge_log::{BridgeLog, bounded_debug, method_of, reply_text};
 #[test]
 fn each_call_keeps_its_method_detail_and_reply() {
     let mut log = BridgeLog::default();
-    log.record("SendGateway { frame: \"{}\" }".into(), &Reply::Flag(true));
-    log.record("Haptic".into(), &Reply::Unsupported);
+    log.record("SendGateway { frame: \"{}\" }", &Reply::Flag(true));
+    log.record("Haptic", &Reply::Unsupported);
 
     let calls = log.after(0);
     assert_eq!(calls.len(), 2);

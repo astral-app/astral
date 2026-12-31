@@ -15,6 +15,7 @@ const SILENT_FOR_MS: f64 = 60_000.0;
 const BITS: f64 = 8.0;
 const OK: u16 = 200;
 const RELAY: &str = "https://api.astral.llc/v1/studio/relay";
+
 const NEVER_SENT: [&str; 7] = [
     "host",
     "user-agent",
@@ -24,6 +25,7 @@ const NEVER_SENT: [&str; 7] = [
     "origin",
     "referer",
 ];
+
 const ONLY_A_SERVER_SENDS: [&str; 4] = ["user-agent", "cookie", "origin", "referer"];
 
 const OFFLINE: &str = "The Internet connection appears to be offline.";
@@ -162,6 +164,7 @@ fn origin(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return String::new();
     };
+
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host = authority
         .rsplit_once('@')
@@ -224,6 +227,7 @@ fn direct(leaving: &Leaving) -> Outgoing {
 
 fn through_relay(leaving: &Leaving) -> Outgoing {
     let options = &leaving.options;
+
     let asked = Asked {
         url: &options.url,
         method: options.method(),
@@ -286,7 +290,7 @@ impl Requests {
             leaving.network.delay_ms()
         };
 
-        if leaving.network.drops(leaving.roll) {
+        if leaving.network.drops(leaving.roll) && !leaving.network.drops_answer(leaving.roll) {
             return fail_after(latency, options, TIMED_OUT);
         }
 
@@ -333,7 +337,13 @@ impl Requests {
 
     /// Turns what arrived into the answer the addon gets.
     pub fn arrive(&mut self, arrived: Arrived) -> Result<Next, String> {
-        let url = &arrived.leaving.options.url;
+        let leaving = &arrived.leaving;
+
+        if leaving.network.drops_answer(leaving.roll) {
+            return Ok(fail(&leaving.options, TIMED_OUT));
+        }
+
+        let url = &leaving.options.url;
         let body = decode_base64(&arrived.body_base64)
             .ok_or_else(|| format!("Failed to decode the answer body of {url}"))?;
 
@@ -342,6 +352,7 @@ impl Requests {
         }
 
         self.open.insert(origin(url));
+
         let after_ms = if arrived.leaving.held {
             0.0
         } else {
@@ -397,7 +408,7 @@ impl Network {
             Network::Online | Network::Slow | Network::Offline => 0.0,
             Network::Wifi => 20_000.0,
             Network::Lte => 12_000.0,
-            Network::Lossy => 2_000.0,
+            Network::Lossy | Network::Unsteady => 2_000.0,
             Network::ThreeG => 750.0,
             Network::Edge => 60.0,
         }
@@ -419,5 +430,9 @@ impl Network {
         const PER_MILLE: f64 = 1_000.0;
 
         roll * PER_MILLE < self.loss_per_mille() as f64
+    }
+
+    pub fn drops_answer(self, roll: f64) -> bool {
+        self == Network::Unsteady && self.drops(roll) && !self.drops(roll * 2.0)
     }
 }
