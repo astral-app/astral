@@ -1,6 +1,7 @@
 pub mod addon_removal;
 pub mod background;
 mod backup_restore;
+pub mod bridge_compare;
 pub mod bridge_discovery;
 pub mod bundles;
 pub mod changelog;
@@ -1484,10 +1485,11 @@ pub fn rewrite_host_call(frame: &[u8]) -> Option<Vec<u8>> {
 }
 
 pub fn needs_gateway_events() -> bool {
-    crate::lua::host::events::needs_gateway_events()
+    crate::lua::host::events::needs_gateway_events() || bridge_compare::is_on()
 }
 
 pub fn process_outgoing_gateway(message: &str) -> Option<String> {
+    bridge_compare::hook_gateway(bridge_compare::Kind::GatewayOut);
     gateway_watchdog::outbound(message);
     crate::lua::host::outgoing::process_outgoing_gateway(message.as_bytes())
 }
@@ -1509,6 +1511,7 @@ pub fn take_invalid_gateway_session() -> bool {
 }
 
 pub fn process_gateway_message(message: &str) -> Option<String> {
+    bridge_compare::hook_gateway(bridge_compare::Kind::GatewayIn);
     gateway_watchdog::inbound(message);
     crate::lua::host::events::process_gateway_message(message.as_bytes())
 }

@@ -115,6 +115,7 @@ fn proceed<'local>(
     match reflection::invoke(env, shape.chain_proceed.as_obj(), chain, &[request]) {
         Ok(response) => {
             set_progress(Progress::Proceeded);
+            astral_core::app::bridge_compare::hook_reply();
             Ok(response)
         }
         Err(error) => {
