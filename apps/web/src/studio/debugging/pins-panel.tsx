@@ -153,9 +153,7 @@ export function PinsPanel(props: PinsPanelProps) {
 							</Show>
 						</p>
 						<For each={pinned().call.arguments}>
-							{(argument) => (
-								<pre class='console-pre'>{argumentText(argument)}</pre>
-							)}
+							{(argument) => <pre class='console-pre'>{argumentText(argument)}</pre>}
 						</For>
 						<Show when={pinned().target.takes_more}>
 							<p class='console-muted'>
@@ -178,7 +176,9 @@ export function PinsPanel(props: PinsPanelProps) {
 										</p>
 									</Show>
 									<Show when={readings(pinned(), made()).length > 0}>
-										<p>It can also read these, which are not part of the pin:</p>
+										<p>
+											It can also read these, which are not part of the pin:
+										</p>
 										<For each={readings(pinned(), made())}>
 											{(reading) => (
 												<p class='console-muted'>

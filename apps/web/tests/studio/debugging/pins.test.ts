@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test';
 
-import { type PinPhones, type PinTarget, Pins, readings, returnedText } from '~/studio/debugging/pins';
+import {
+	type PinPhones,
+	type PinTarget,
+	Pins,
+	readings,
+	returnedText,
+} from '~/studio/debugging/pins';
 import type { Made } from '~/studio/engine/rust/phone-pinned.gen';
 import type { CaughtCall } from '~/studio/engine/rust/studio-phone.gen';
 
@@ -76,7 +82,13 @@ test('a phone that started again is told once more what to wait for', async () =
 
 test('a call with something that is not plain data says why it is not pinned', async () => {
 	const { fake } = phones(
-		[{ call: null, problem: "value holds a function, which can't be pinned", is_waiting: false }],
+		[
+			{
+				call: null,
+				problem: "value holds a function, which can't be pinned",
+				is_waiting: false,
+			},
+		],
 		[],
 	);
 	const pins = new Pins(fake);
