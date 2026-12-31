@@ -12,8 +12,10 @@ pub struct Stroke(pub Vec<i16>);
 impl Stroke {
     pub(crate) fn points(&self) -> Vec<Point> {
         self.0
-            .chunks_exact(2)
-            .map(|pair| Point::new(f64::from(pair[0]), f64::from(pair[1])))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[x, y]| Point::new(f64::from(*x), f64::from(*y)))
             .collect()
     }
 }

@@ -8112,6 +8112,7 @@ dependencies = [
  "quinn",
  "quote",
  "rcgen",
+ "read-fonts",
  "regex",
  "regex-automata",
  "regex-lite",
