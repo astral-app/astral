@@ -13,7 +13,7 @@ const GATHER_WAIT_MS = 4000;
 const REPLY_WAIT_MS = 30_000;
 const NO_CONTENT = 204;
 
-/** A phone that answers the studio's requests without `cargo astral dev bridge`. */
+/** A phone that answers the studio's requests without `whizzler astral dev bridge`. */
 export type PhoneLink = {
 	readonly open: boolean;
 	fetch: (path: string, init?: RequestInit) => Promise<Response>;

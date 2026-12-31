@@ -13,8 +13,10 @@ const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/";
 const FETCHED_ON_USE: [&str; 2] = ["emoji", "animated"];
 const RECENT_RELEASES: usize = 12;
 const LISTED_RELEASES: usize = 5;
+
 /// What a shader that takes the theme's colours is shown in.
 const BORROWED_COLORS: [u32; 2] = [0x5B_D8B0, 0xA7_7BFF];
+
 const ICON_PREVIEWS: usize = 60;
 const EMOJI_SAMPLES: usize = 45;
 pub const ASSET_PREFIX: &str = "asset:";
@@ -627,16 +629,18 @@ fn shader_details(folder: &Path) -> Value {
         .filter_map(Value::as_str)
         .filter_map(|color| u32::from_str_radix(color.trim_start_matches('#'), 16).ok())
         .collect();
+
     let colors = if colors.is_empty() {
         BORROWED_COLORS.to_vec()
     } else {
         colors
     };
+
     let speed = manifest["speed"].as_f64().unwrap_or(1.0);
 
     json!({
         "source": shader::framed(&source).unwrap_or_default(),
-        "inputs": shader::inputs(&colors, speed),
+        "inputs": shader::inputs(&colors, speed, manifest["wakes_on_messages"] == true),
         "opacity": manifest["opacity"].as_f64().unwrap_or(1.0),
     })
 }

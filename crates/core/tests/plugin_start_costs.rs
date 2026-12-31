@@ -92,7 +92,7 @@ fn start_micros(identifier: &str) -> u128 {
 }
 
 #[test]
-#[ignore = "benchmark: cargo test --release -p astral-core --test core plugin_start_costs -- --ignored --nocapture"]
+#[ignore = "benchmark: whizzler test --release -p astral-core --test core plugin_start_costs -- --ignored --nocapture"]
 fn plugin_start_costs() {
     let root = std::env::temp_dir().join(format!("astral-start-costs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -188,7 +188,7 @@ fn compile_mains(plugins: &Path) {
 }
 
 #[test]
-#[ignore = "benchmark: cargo test --release -p astral-core --test core launch_costs -- --ignored --nocapture"]
+#[ignore = "benchmark: whizzler test --release -p astral-core --test core launch_costs -- --ignored --nocapture"]
 fn launch_costs() {
     let root = std::env::temp_dir().join(format!("astral-launch-costs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

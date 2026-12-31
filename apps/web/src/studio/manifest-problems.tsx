@@ -3,7 +3,7 @@ import { For, Show, createMemo } from 'solid-js';
 import { manifestProblems } from './engine/tools';
 
 /**
- * What `cargo astral lint` would say about a manifest, shown as it is typed.
+ * What `whizzler astral lint` would say about a manifest, shown as it is typed.
  * @param props The addon kind, the folder it would be published in and the manifest's TOML.
  * @returns The problems, or nothing when there are none.
  */

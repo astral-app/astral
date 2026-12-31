@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -120,48 +122,6 @@ pub fn release_std(profile: &str) -> Option<(&'static str, &'static str)> {
         .then_some((RELEASE_STD, RELEASE_FLAGS))
 }
 
-pub const TPDE_FLAGS: &str = "-Zllvm-tpde=try";
-const TPDE_PLUGIN_NAMES: [&str; 2] = ["libtpde-plugin.dylib", "libtpde-plugin.so"];
-
-pub fn tpde_plugin_in(sysroot: &Path) -> Option<PathBuf> {
-    TPDE_PLUGIN_NAMES
-        .iter()
-        .map(|name| sysroot.join("lib").join(name))
-        .find(|candidate| candidate.is_file())
-}
-
-pub fn tpde_plugin() -> Option<PathBuf> {
-    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
-    FOUND
-        .get_or_init(|| {
-            let sysroot = Command::new("rustc")
-                .args(["--print", "sysroot"])
-                .output()
-                .ok()?;
-            let sysroot = String::from_utf8(sysroot.stdout).ok()?;
-            tpde_plugin_in(Path::new(sysroot.trim()))
-        })
-        .clone()
-}
-
-pub fn tpde_targets_supported<S: AsRef<str>>(triples: &[S]) -> bool {
-    !triples.is_empty()
-        && triples.iter().all(|triple| {
-            let triple = triple.as_ref();
-            (triple.starts_with("aarch64-") || triple.starts_with("x86_64-"))
-                && (triple.contains("-linux-") || triple.ends_with("-android"))
-        })
-}
-
-pub fn tpde_flags<S: AsRef<str>>(
-    profile: &str,
-    triples: &[S],
-    plugin: Option<&Path>,
-) -> Option<&'static str> {
-    (profile != RELEASE_PROFILE && plugin.is_some() && tpde_targets_supported(triples))
-        .then_some(TPDE_FLAGS)
-}
-
 pub fn add_rustflags(variables: &mut Vec<(String, String)>, extra: &str) {
     match variables.iter_mut().find(|(name, _)| name == "RUSTFLAGS") {
         Some((_, flags)) => {
@@ -196,21 +156,143 @@ pub fn cache_prefix(name: &str, build_cache: bool) -> Option<&'static [&'static 
     }
 }
 
+/// Whizzler, the compiler this repository builds with. It refuses to fall back to LLVM.
+pub fn whizzler() -> Command {
+    let mut command = Command::new(WHIZZLER);
+    leave_whizzler(&mut command, std::env::vars_os());
+    command.envs(WHIZZLER_SETTINGS);
+    command
+}
+
+/// Programs started through `whizzler run` inherit its compiler wrapper, which would compile what
+/// they build next with Whizzler too, even a release that belongs to LLVM.
+pub fn leave_whizzler(
+    command: &mut Command,
+    inherited: impl IntoIterator<Item = (OsString, OsString)>,
+) {
+    let inherited: HashMap<OsString, OsString> = inherited.into_iter().collect();
+    command.env_remove("CARGO");
+
+    if !inherited.contains_key(OsStr::new("__WHIZZLER_WRAPPER")) {
+        return;
+    }
+
+    for name in inherited.keys() {
+        if name.to_string_lossy().starts_with("__WHIZZLER_") {
+            command.env_remove(name);
+        }
+    }
+
+    for name in ["RUSTC", "RUSTC_WRAPPER", "RUSTDOC", "WHIZZLER_CACHE_DIR"] {
+        command.env_remove(name);
+    }
+
+    let wrappers = inherited.get(OsStr::new("__WHIZZLER_NATIVE_WRAPPERS"));
+
+    if let (Some(wrappers), Some(path)) = (wrappers, inherited.get(OsStr::new("PATH"))) {
+        let kept = std::env::split_paths(path).filter(|folder| folder != Path::new(wrappers));
+
+        if let Ok(path) = std::env::join_paths(kept) {
+            command.env("PATH", path);
+        }
+    }
+}
+
+/// How a phone library is compiled: the program and what it is told through its environment.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PhoneCompiler {
+    pub program: &'static str,
+    pub environment: &'static [(&'static str, &'static str)],
+}
+
+pub const LLVM: PhoneCompiler = PhoneCompiler {
+    program: "cargo",
+    environment: &[],
+};
+
+/// Whizzler crate by crate, for the shortest build.
+pub const WHIZZLER_QUICK: PhoneCompiler = PhoneCompiler {
+    program: WHIZZLER,
+    environment: &[(WHIZZLER_LTO, "off")],
+};
+
+/// Whizzler with link-time optimisation over the whole library, for the fastest code.
+pub const WHIZZLER_OPTIMISED: PhoneCompiler = PhoneCompiler {
+    program: WHIZZLER,
+    environment: &[(WHIZZLER_LTO, "1")],
+};
+
+/// What compiles the phone libraries people run, in the release and device profiles. This line
+/// alone moves them between LLVM and Whizzler.
+pub const OPTIMISED_COMPILER: PhoneCompiler = WHIZZLER_OPTIMISED;
+
+/// The compiler for a phone build in this profile.
+pub fn compiler(profile: &str) -> PhoneCompiler {
+    if QUICK_PROFILES.contains(&profile) {
+        WHIZZLER_QUICK
+    } else {
+        OPTIMISED_COMPILER
+    }
+}
+
+/// Runs a phone build with the profile's compiler, from the root of the repository.
+pub fn build_phone_library(
+    profile: &str,
+    variables: &[(String, String)],
+    arguments: &[String],
+) -> Result<(), String> {
+    let compiler = compiler(profile);
+    let environment: Vec<(&str, &str)> = variables
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .chain(compiler.environment.iter().copied())
+        .collect();
+
+    run_with_env(&path(&[]), &environment, compiler.program, arguments)
+}
+
+const QUICK_PROFILES: [&str; 3] = ["dev", "ci", "swap"];
+const WHIZZLER: &str = "whizzler";
+const WHIZZLER_LTO: &str = "WHIZZLER_LTO";
+
+const WHIZZLER_SETTINGS: [(&str, &str); 3] = [
+    ("WHIZZLER_STRICT", "1"),
+    (WHIZZLER_LTO, "off"),
+    ("WHIZZLER_LAZY_LIBS", "0"),
+];
+
 pub fn cached_command(name: &str) -> Command {
+    if name == WHIZZLER {
+        return whizzler();
+    }
+
     let Some(prefix) = cache_prefix(name, has_build_cache()) else {
-        return Command::new(name);
+        let mut command = Command::new(name);
+        leave_whizzler(&mut command, std::env::vars_os());
+        return command;
     };
 
     let mut command = Command::new("mbx");
+    leave_whizzler(&mut command, std::env::vars_os());
     command.args(prefix);
 
-    if name == "cargo" {
-        command.env_remove("CARGO");
-    } else {
+    if name != "cargo" {
         command.arg(name);
     }
 
     command
+}
+
+fn failed_to_start(name: &str, arguments: &[String], error: &std::io::Error) -> String {
+    let failed = format!("{}: {error}", describe(name, arguments));
+
+    if name == WHIZZLER && error.kind() == std::io::ErrorKind::NotFound {
+        format!(
+            "{failed}. Install it with `sh .github/actions/whizzler/install.sh`, then put ~/.whizzler/bin on your PATH"
+        )
+    } else {
+        failed
+    }
 }
 
 pub fn run(directory: &Path, name: &str, arguments: &[String]) -> Result<(), String> {
@@ -228,7 +310,7 @@ pub fn run_with_env(
         .current_dir(directory)
         .envs(environment.iter().copied())
         .status()
-        .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
+        .map_err(|error| failed_to_start(name, arguments, &error))?;
 
     if status.success() {
         Ok(())
@@ -243,7 +325,7 @@ pub fn output(directory: &Path, name: &str, arguments: &[String]) -> Result<Stri
         .current_dir(directory)
         .stdin(Stdio::null())
         .output()
-        .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
+        .map_err(|error| failed_to_start(name, arguments, &error))?;
     let stdout = String::from_utf8_lossy(&result.stdout).into_owned();
 
     if result.status.success() {
@@ -371,7 +453,7 @@ pub fn output_bytes(directory: &Path, name: &str, arguments: &[String]) -> Resul
         .current_dir(directory)
         .stdin(Stdio::null())
         .output()
-        .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
+        .map_err(|error| failed_to_start(name, arguments, &error))?;
 
     if result.status.success() {
         Ok(result.stdout)

@@ -85,7 +85,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
     if !missing.is_empty() {
         println!(
-            "no recorded steps for {}; record each with cargo astral e2e record packages/e2e/captures/<name>.toml",
+            "no recorded steps for {}; record each with whizzler astral e2e record packages/e2e/captures/<name>.toml",
             missing.join(", ")
         );
     }
