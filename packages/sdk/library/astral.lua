@@ -1542,6 +1542,7 @@ function astral.ui.add_to_calendar(entry) end
 ---@field touch? boolean a view gets every finger on it: `on_press(node, action, touches)` runs at most once a frame with the new `astral.Touch`es, and what Discord draws around it neither scrolls nor reacts meanwhile. It needs `action` and `label`; a screen reader's activation calls `on_press` without `touches` (API 0.37.0)
 ---@field label? string what VoiceOver and TalkBack read for a tappable item, API 0.2.0
 ---@field change_action? string sent with the input's text on every edit
+---@field value? string what an `input` holds until something is typed in it; API 0.40.0
 ---@field key? string an `input` keeps its typed text and focus across `update` while its key stays the same
 ---@field height? number fixed height for `image` or `video`, or height of a scrolling `code` block (minimum with `fill`)
 ---@field fill? boolean a `code` block grows into the sheet's free space and scrolls inside it
