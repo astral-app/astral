@@ -30,7 +30,6 @@ pub const DEVICE_KEYS: [&str; 18] = [
     "developer-mode",
     "keep-screen",
     "staff-devtools",
-,
     "fps-overlay",
     "forward-notifications",
     "dev-pairing-code",
