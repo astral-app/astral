@@ -2,7 +2,7 @@ use astral_core::app::{
     self,
     touch_area::{self, Area, Finger, Phase},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::journal::{Cause, Control};
@@ -38,7 +38,7 @@ const BACK: &str = "Back";
 const FARTHEST: usize = 12;
 const SNOWFLAKE_DIGITS: usize = 15;
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Input {
     Tap {
@@ -289,6 +289,8 @@ impl Simulator {
             let cause = self.cause_of(&input);
             self.note(cause);
         }
+
+        self.note_step(&input);
 
         match input {
             Input::Tap { nodes } => return self.touch(&nodes, Touch::Tap),

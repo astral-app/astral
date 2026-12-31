@@ -10,6 +10,7 @@ use astral_core::support::enums::BackgroundWork;
 use astral_core::support::executor;
 use serde_json::{Map, Value, json};
 
+use crate::bridge_log::LastAnswer;
 use crate::device::{App, Device};
 use crate::theme::{DARK, LIGHT};
 
@@ -112,6 +113,10 @@ impl PhoneBridge {
 
     pub fn calls_after(&self, after: u64) -> Vec<Value> {
         self.state().calls.after(after)
+    }
+
+    pub fn answers(&self) -> Vec<LastAnswer> {
+        self.state().calls.answers()
     }
 
     pub fn note_call(&self, method: &str, detail: &str, reply: &str) {

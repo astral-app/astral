@@ -1,7 +1,9 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::{self, Write};
 
 use astral_core::app::host::Reply;
+use astral_core::lua::host::activity;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const KEPT_CALLS: usize = 500;
@@ -61,9 +63,19 @@ pub fn reply_text(reply: &Reply) -> String {
     }
 }
 
+/// What a kind of request was last answered, and whether an addon's code asked it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastAnswer {
+    pub method: String,
+    pub reply: String,
+    pub at: u64,
+    pub by_addon: bool,
+}
+
 #[derive(Default)]
 pub struct BridgeLog {
     calls: VecDeque<Value>,
+    answers: BTreeMap<String, LastAnswer>,
     next: u64,
 }
 
@@ -74,6 +86,15 @@ impl BridgeLog {
 
     pub fn note(&mut self, method: &str, detail: &str, reply: &str) {
         self.next += 1;
+        self.answers.insert(
+            method.to_owned(),
+            LastAnswer {
+                method: method.to_owned(),
+                reply: reply.to_owned(),
+                at: self.next,
+                by_addon: activity::current().is_some(),
+            },
+        );
         self.calls.push_back(json!({
             "id": self.next,
             "method": method,
@@ -84,6 +105,10 @@ impl BridgeLog {
         if self.calls.len() > KEPT_CALLS {
             self.calls.pop_front();
         }
+    }
+
+    pub fn answers(&self) -> Vec<LastAnswer> {
+        self.answers.values().cloned().collect()
     }
 
     pub fn after(&self, after: u64) -> Vec<Value> {
