@@ -17,6 +17,7 @@ crates/core/fuzz/target/
 apps/ios/extensions/OpenInAstral/logic/target/
 crates/catalog/target/
 crates/ios-swift/target/
+crates/shader/target/
 apps/ios/extensions/OpenInAstral/web/node_modules/
 crates/core/fuzz/artifacts/
 crates/core/fuzz/coverage/

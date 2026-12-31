@@ -9,6 +9,9 @@ publish = false
 [dependencies.astral-base]
 path = "../base"
 
+[dependencies.astral-shader]
+path = "../shader"
+
 [dependencies.serde]
 version = "1"
 features = ["derive"]
@@ -73,21 +76,6 @@ optional = true
 [dependencies.skrifa]
 version = "0.50"
 optional = true
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.naga]
-version = "31"
-default-features = false
-features = ["wgsl-in"]
-
-[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies.naga]
-version = "31"
-default-features = false
-features = ["msl-out"]
-
-[target.'cfg(not(any(target_os = "ios", target_family = "wasm")))'.dependencies.naga]
-version = "31"
-default-features = false
-features = ["glsl-out", "spv-out"]
 
 [features]
 default = ["highlight", "graphics"]

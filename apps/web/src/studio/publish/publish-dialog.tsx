@@ -13,6 +13,7 @@ import { addonId, CATALOG_FOLDERS } from '~/studio/workspace/addon-files';
 import type { Workspace } from '~/studio/workspace/workspace';
 import type { PartKind } from '~/studio/builders/bundle-parts';
 import { flashProblem } from '~/studio/builders/flash-check';
+import { shaderRefusal } from '~/studio/builders/phone-shader';
 import { kindEntry } from '~/studio/projects/kinds';
 import { TEST_FILE, testStore } from '~/studio/testing/test-store';
 import { inForm, linkForm } from '~/addons/astral-link';
@@ -141,15 +142,15 @@ export function PublishDialog(props: PublishDialogProps) {
 			.filter((problem) => problem.startsWith(field))
 			.join(' · ');
 	const otherProblems = () => problems().filter((problem) => !/^(description|id) /.test(problem));
-	const [flashing, setFlashing] = createSignal<string>();
+	const [refusal, setRefusal] = createSignal<string>();
 	const [checking, setChecking] = createSignal(false);
 
-	async function lookForFlashes(own: ReturnType<typeof built>['files']) {
-		setFlashing(undefined);
+	async function checkShader(own: ReturnType<typeof built>['files']) {
+		setRefusal(undefined);
 		setChecking(true);
 
 		try {
-			setFlashing(await flashProblem(own));
+			setRefusal((await shaderRefusal(own)) ?? (await flashProblem(own)));
 		} finally {
 			setChecking(false);
 		}
@@ -159,7 +160,7 @@ export function PublishDialog(props: PublishDialogProps) {
 		() => props.open && (kind() === 'shader' || kind() === 'bundle'),
 		(holdsShader) => {
 			if (holdsShader) {
-				void lookForFlashes(untrack(built).files);
+				void checkShader(untrack(built).files);
 			}
 		},
 	);
@@ -345,9 +346,9 @@ export function PublishDialog(props: PublishDialogProps) {
 						</p>
 					</Show>
 					<Show when={checking()}>
-						<p class='ws-note'>Checking the shader for flashes…</p>
+						<p class='ws-note'>Checking the shader…</p>
 					</Show>
-					<Show when={flashing()}>
+					<Show when={refusal()}>
 						{(problem) => (
 							<p class='ws-note' role='alert'>
 								{problem()}
@@ -375,7 +376,7 @@ export function PublishDialog(props: PublishDialogProps) {
 						<Button
 							variant='secondary'
 							size='sm'
-							disabled={checking() || flashing() !== undefined}
+							disabled={checking() || refusal() !== undefined}
 							onClick={uploadInstead}
 						>
 							Upload on GitHub
@@ -395,7 +396,7 @@ export function PublishDialog(props: PublishDialogProps) {
 									disabled={
 										busy() ||
 										checking() ||
-										flashing() !== undefined ||
+										refusal() !== undefined ||
 										!repository() ||
 										!folder() ||
 										!id()

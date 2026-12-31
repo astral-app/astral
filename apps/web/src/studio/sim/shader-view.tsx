@@ -1,5 +1,6 @@
 import { createEffect, createSignal } from 'solid-js';
 
+import { phoneShaderProblem } from '~/studio/builders/phone-shader';
 import type { PhoenixNode } from '~/studio/engine/preview';
 
 import { requestFrame } from './phone-window';
@@ -41,6 +42,12 @@ async function openScene(
 	source: string,
 	inputs: number[],
 ): Promise<Scene | string | undefined> {
+	const refusal = await phoneShaderProblem(source);
+
+	if (refusal) {
+		return refusal;
+	}
+
 	shared ??= openDevice();
 
 	const device = await shared;

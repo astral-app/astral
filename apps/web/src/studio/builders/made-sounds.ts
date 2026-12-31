@@ -52,12 +52,6 @@ export function soundsToMake(pack: SoundPack): SoundName[] {
  */
 export function fillPack(pack: SoundPack, sound: Sound): void {
 	for (const event of soundsToMake(pack)) {
-		const old = pack.sounds[event];
-
-		if (old) {
-			URL.revokeObjectURL(old.url);
-		}
-
 		pack.sounds[event] = makeSound(sound, event);
 	}
 }
