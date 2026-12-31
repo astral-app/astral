@@ -1,8 +1,8 @@
 use crate::support;
 
 use core::ffi::{CStr, c_char};
-use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use astral_core::lua::api::Mode;
 use astral_core::lua::handle::OwnedLua;
@@ -40,6 +40,22 @@ const FILE_LIMIT: usize = 1 << 20;
 const COMPOSER_LIMIT: usize = 8193;
 const HOLD_ATTEMPTS: usize = 200;
 const HOLD_POLL: std::time::Duration = std::time::Duration::from_millis(10);
+
+static TURN: Mutex<()> = Mutex::new(());
+
+/// All tests of one process share the host, so only one of them may use it.
+fn turn() -> MutexGuard<'static, ()> {
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn scenario(name: &str) -> (MutexGuard<'static, ()>, PathBuf) {
+    let turn = turn();
+    support::stop_host();
+    support::reset_pages();
+    astral_core::wire::children::wire_reset_child_lists();
+
+    (turn, support::work(&format!("lua-host-{name}")))
+}
 
 fn plugin(root: &Path, folder: &str, manifest: &str, main: &str) {
     write(
@@ -82,7 +98,9 @@ fn push<T: Send + 'static>(record: &Arc<Mutex<Vec<T>>>, value: T) {
         .push(value);
 }
 
-fn network_requests(work: &Path) {
+#[test]
+fn network_requests() {
+    let (_turn, work) = &scenario("network_requests");
     let root = work.join("network-host");
     plugin(
         &root,
@@ -317,7 +335,9 @@ fn network_requests(work: &Path) {
     );
 }
 
-fn plugin_renames(work: &Path) {
+#[test]
+fn plugin_renames() {
+    let (_turn, work) = &scenario("plugin_renames");
     let root = work.join("plugin-renames");
     plugin(
         &root,
@@ -407,7 +427,9 @@ fn transformed(spans: &[u8]) -> Option<Vec<u8>> {
     (changed == 1).then(|| unsafe { core::slice::from_raw_parts(bytes, length) }.to_vec())
 }
 
-fn crossed_out_text_follows_the_form_discord_uses(work: &Path) {
+#[test]
+fn crossed_out_text_follows_the_form_discord_uses() {
+    let (_turn, work) = &scenario("crossed_out_text_follows_the_form_discord_uses");
     let root = work.join("strike-host");
     plugin(
         &root,
@@ -436,7 +458,9 @@ fn crossed_out_text_follows_the_form_discord_uses(work: &Path) {
     stop_host();
 }
 
-fn outgoing_message_transforms(work: &Path) {
+#[test]
+fn outgoing_message_transforms() {
+    let (_turn, work) = &scenario("outgoing_message_transforms");
     let root = work.join("message-transform-host");
     plugin(
         &root,
@@ -492,7 +516,9 @@ fn outgoing_message_transforms(work: &Path) {
     assert!(!events::has_outgoing_message_transforms());
 }
 
-fn transform_conflicts(work: &Path) {
+#[test]
+fn transform_conflicts() {
+    let (_turn, work) = &scenario("transform_conflicts");
     let root = work.join("transform-conflict-host");
     plugin(
         &root,
@@ -541,7 +567,9 @@ fn resolved_media_save(url: &str) -> events::MediaSaveChoice {
         .unwrap_or_default()
 }
 
-fn media_save_albums(work: &Path) {
+#[test]
+fn media_save_albums() {
+    let (_turn, work) = &scenario("media_save_albums");
     let root = work.join("media-save-host");
     plugin(
         &root,
@@ -568,7 +596,9 @@ fn media_save_albums(work: &Path) {
     stop_host();
 }
 
-fn composer_styles(work: &Path) {
+#[test]
+fn composer_styles() {
+    let (_turn, work) = &scenario("composer_styles");
     let root = work.join("composer-format-host");
     plugin(
         &root,
@@ -644,7 +674,9 @@ fn composer_styles(work: &Path) {
     stop_host();
 }
 
-fn discord_sounds(work: &Path) {
+#[test]
+fn discord_sounds() {
+    let (_turn, work) = &scenario("discord_sounds");
     let root = work.join("discord-sound-host");
     plugin(
         &root,
@@ -694,7 +726,9 @@ fn shares_held_until_start(share: astral_core::app::shares::Share) -> bool {
     held
 }
 
-fn received_shares(work: &Path) {
+#[test]
+fn received_shares() {
+    let (_turn, work) = &scenario("received_shares");
     let root = work.join("share-host");
     plugin(
         &root,
@@ -765,7 +799,9 @@ fn received_shares(work: &Path) {
     stop_host();
 }
 
-fn background_refreshes(work: &Path) {
+#[test]
+fn background_refreshes() {
+    let (_turn, work) = &scenario("background_refreshes");
     let root = work.join("background-host");
     plugin(
         &root,
@@ -831,7 +867,9 @@ fn background_refreshes(work: &Path) {
     stop_host();
 }
 
-fn continued_jobs(work: &Path) {
+#[test]
+fn continued_jobs() {
+    let (_turn, work) = &scenario("continued_jobs");
     let root = work.join("continued-host");
     let identifier = "astral.continued-test";
     plugin(
@@ -919,7 +957,9 @@ fn continued_jobs(work: &Path) {
     );
 }
 
-fn picked_uploads(work: &Path) {
+#[test]
+fn picked_uploads() {
+    let (_turn, work) = &scenario("picked_uploads");
     let root = work.join("picked-upload-host");
     plugin(
         &root,
@@ -997,7 +1037,9 @@ fn picked_uploads(work: &Path) {
     stop_host();
 }
 
-fn live_markdown_instruction_budget(work: &Path) {
+#[test]
+fn live_markdown_instruction_budget() {
+    let (_turn, work) = &scenario("live_markdown_instruction_budget");
     let root = work.join("live-markdown-budget-host");
     let source = support::repository().join("packages/addons/plugins/live-markdown");
     let destination = root.join("plugins/astral.live-markdown");
@@ -1070,7 +1112,9 @@ fn live_markdown_instruction_budget(work: &Path) {
     stop_host();
 }
 
+#[test]
 fn a_busy_lock_costs_each_thread_one_wait() {
+    let _turn = turn();
     lua_host::always_wait_for_addons(false);
 
     let waited = {
@@ -1136,7 +1180,9 @@ fn base64_encode(input: &[u8]) -> String {
     String::from_utf8(output).expect("base64 is utf-8")
 }
 
-fn declutter_server_themes_instruction_budget(work: &Path) {
+#[test]
+fn declutter_server_themes_instruction_budget() {
+    let (_turn, work) = &scenario("declutter_server_themes_instruction_budget");
     let root = work.join("declutter-budget-host");
     let source = support::repository().join("packages/addons/plugins/declutter");
     let destination = root.join("plugins/astral.declutter");
@@ -1220,7 +1266,9 @@ fn echo_server() -> u16 {
     port
 }
 
-fn plugin_api_compatibility(work: &Path) {
+#[test]
+fn plugin_api_compatibility() {
+    let (_turn, work) = &scenario("plugin_api_compatibility");
     let root = work.join("plugin-api-host");
     let supported = format!(
         "{}min_api_version = '0.1.0'\n",
@@ -1530,7 +1578,9 @@ fn decorated_by_worker(context: &AstralDecorationContext, tags: &mut [AstralTag]
 }
 
 /// A label that is worked out again stays on the screen until the new one is known.
-fn labels_stay_while_they_are_worked_out_again(work: &Path) {
+#[test]
+fn labels_stay_while_they_are_worked_out_again() {
+    let (_turn, work) = &scenario("labels_stay_while_they_are_worked_out_again");
     let root = work.join("steady-labels-host");
     plugin(
         &root,
@@ -1567,7 +1617,9 @@ fn labels_stay_while_they_are_worked_out_again(work: &Path) {
     stop_host();
 }
 
-fn message_background(work: &Path) {
+#[test]
+fn message_background() {
+    let (_turn, work) = &scenario("message_background");
     let root = work.join("message-background-host");
     plugin(
         &root,
@@ -1616,7 +1668,9 @@ fn message_background(work: &Path) {
     stop_host();
 }
 
-fn message_backgrounds_are_reused_until_refresh(work: &Path) {
+#[test]
+fn message_backgrounds_are_reused_until_refresh() {
+    let (_turn, work) = &scenario("message_backgrounds_are_reused_until_refresh");
     let root = work.join("background-reuse-host");
     plugin(
         &root,
@@ -1682,7 +1736,9 @@ fn patched(identifier: &CStr, kind: &CStr, author: u64) -> Option<AstralNodePatc
         .then_some(patch)
 }
 
-fn node_patch(work: &Path) {
+#[test]
+fn node_patch() {
+    let (_turn, work) = &scenario("node_patch");
     let root = work.join("node-patch-host");
     plugin(
         &root,
@@ -1749,7 +1805,9 @@ fn node_patch(work: &Path) {
     stop_host();
 }
 
-fn string_selectors(work: &Path) {
+#[test]
+fn string_selectors() {
+    let (_turn, work) = &scenario("string_selectors");
     let root = work.join("string-selector-host");
     plugin(
         &root,
@@ -1785,7 +1843,9 @@ astral.ui.hide({ text_suffix = " Things", string = "COUNT" })
     stop_host();
 }
 
-fn slow_draws_finish_after_the_frame(work: &Path) {
+#[test]
+fn slow_draws_finish_after_the_frame() {
+    let (_turn, work) = &scenario("slow_draws_finish_after_the_frame");
     let root = work.join("slow-draw-host");
     let identifier = "astral.slow-draw-test";
     plugin(
@@ -1870,7 +1930,9 @@ end)
     stop_host();
 }
 
-fn table_patch(work: &Path) {
+#[test]
+fn table_patch() {
+    let (_turn, work) = &scenario("table_patch");
     let root = work.join("table-patch-host");
     plugin(
         &root,
@@ -1955,7 +2017,9 @@ astral.ui.patch({ id = "demo.gone:" }, { when = { { setting = "mode", is_not = "
     stop_host();
 }
 
-fn node_insert_group(work: &Path) {
+#[test]
+fn node_insert_group() {
+    let (_turn, work) = &scenario("node_insert_group");
     let root = work.join("node-insert-group-host");
     plugin(
         &root,
@@ -2005,7 +2069,9 @@ fn inserted_count(identifier: &CStr, prefix: &str) -> i32 {
     }
 }
 
-fn node_insert_anchor_choices(work: &Path) {
+#[test]
+fn node_insert_anchor_choices() {
+    let (_turn, work) = &scenario("node_insert_anchor_choices");
     let root = work.join("node-insert-anchor-host");
     plugin(
         &root,
@@ -2025,7 +2091,9 @@ end)
     stop_host();
 }
 
-fn notebook_shapes(work: &Path) {
+#[test]
+fn notebook_shapes() {
+    let (_turn, work) = &scenario("notebook_shapes");
     let root = work.join("notebook-shapes-host");
     plugin(
         &root,
@@ -2070,7 +2138,9 @@ fn notebook_shapes(work: &Path) {
     stop_host();
 }
 
-fn node_region(work: &Path) {
+#[test]
+fn node_region() {
+    let (_turn, work) = &scenario("node_region");
     let root = work.join("node-region-host");
     plugin(
         &root,
@@ -2106,7 +2176,9 @@ fn node_region(work: &Path) {
     stop_host();
 }
 
-fn relabeled_timestamp(work: &Path) {
+#[test]
+fn relabeled_timestamp() {
+    let (_turn, work) = &scenario("relabeled_timestamp");
     let root = work.join("relabel-timestamp-host");
     plugin(
         &root,
@@ -2151,7 +2223,9 @@ fn relabeled_timestamp(work: &Path) {
     stop_host();
 }
 
-fn node_insert_untyped(work: &Path) {
+#[test]
+fn node_insert_untyped() {
+    let (_turn, work) = &scenario("node_insert_untyped");
     let root = work.join("node-insert-untyped-host");
     plugin(
         &root,
@@ -2184,7 +2258,9 @@ fn node_insert_untyped(work: &Path) {
     stop_host();
 }
 
-fn node_insert_animate(work: &Path) {
+#[test]
+fn node_insert_animate() {
+    let (_turn, work) = &scenario("node_insert_animate");
     let root = work.join("node-insert-animate-host");
     plugin(
         &root,
@@ -2230,7 +2306,9 @@ fn node_insert_animate(work: &Path) {
     stop_host();
 }
 
-fn node_insert_long_press(work: &Path) {
+#[test]
+fn node_insert_long_press() {
+    let (_turn, work) = &scenario("node_insert_long_press");
     let root = work.join("node-insert-long-press-host");
     plugin(
         &root,
@@ -2284,7 +2362,9 @@ fn node_insert_long_press(work: &Path) {
     stop_host();
 }
 
-fn node_insert_input(work: &Path) {
+#[test]
+fn node_insert_input() {
+    let (_turn, work) = &scenario("node_insert_input");
     let root = work.join("node-insert-input-host");
     plugin(
         &root,
@@ -2345,7 +2425,9 @@ fn node_insert_input(work: &Path) {
     stop_host();
 }
 
-fn node_insert(work: &Path) {
+#[test]
+fn node_insert() {
+    let (_turn, work) = &scenario("node_insert");
     let root = work.join("node-insert-host");
     plugin(
         &root,
@@ -2432,7 +2514,9 @@ fn compiled_chunk(source: &str, chunk: &str) -> Vec<u8> {
     lua.dump(false).expect("bytecode")
 }
 
-fn internal_plugins_stay_on(work: &Path) {
+#[test]
+fn internal_plugins_stay_on() {
+    let (_turn, work) = &scenario("internal_plugins_stay_on");
     let root = work.join("internal-host");
     std::fs::create_dir_all(root.join("plugins")).expect("plugins");
     plugin(
@@ -2521,6 +2605,7 @@ fn internal_plugins_stay_on(work: &Path) {
         .contains("unavailable")
     );
     lua_host::keys::set_supported(true);
+    let built_in = lua_host::keys::commands().len();
     let id: u64 = eval(
         "astral.clipper",
         "PRESSED = 0 return astral.keys.register({input = 'K', modifiers = {'command', 'shift'}, title = 'Find'}, function() PRESSED = PRESSED + 1 end)",
@@ -2528,9 +2613,13 @@ fn internal_plugins_stay_on(work: &Path) {
     .parse()
     .unwrap();
     let published = lua_host::keys::commands();
-    assert_eq!(published.len(), 1);
+    assert_eq!(published.len(), built_in + 1);
+    let added = published
+        .iter()
+        .find(|command| command.id == id)
+        .expect("the added shortcut");
     assert_eq!(
-        (published[0].input.as_str(), published[0].modifiers),
+        (added.input.as_str(), added.modifiers),
         ("k", lua_host::keys::COMMAND | lua_host::keys::SHIFT)
     );
     assert!(lua_host::keys::press(id));
@@ -2546,7 +2635,7 @@ fn internal_plugins_stay_on(work: &Path) {
         "astral.clipper",
         &format!("astral.keys.unregister({id}) return true"),
     );
-    assert!(lua_host::keys::commands().is_empty());
+    assert_eq!(lua_host::keys::commands().len(), built_in);
     assert!(!lua_host::keys::press(id));
     lua_host::keys::set_supported(false);
     assert_eq!(
@@ -2595,7 +2684,9 @@ fn internal_plugins_stay_on(work: &Path) {
     stop_host();
 }
 
-fn bytecode_only_when_signed(work: &Path) {
+#[test]
+fn bytecode_only_when_signed() {
+    let (_turn, work) = &scenario("bytecode_only_when_signed");
     let root = work.join("bytecode-host");
 
     for name in ["signed", "unsigned"] {
@@ -2660,7 +2751,9 @@ fn bytecode_only_when_signed(work: &Path) {
     stop_host();
 }
 
-fn signed_plugins_prepare_in_parallel(work: &Path) {
+#[test]
+fn signed_plugins_prepare_in_parallel() {
+    let (_turn, work) = &scenario("signed_plugins_prepare_in_parallel");
     let root = work.join("prepared-host");
 
     for name in ["first", "second", "third", "stale"] {
@@ -2708,7 +2801,9 @@ fn signed_plugins_prepare_in_parallel(work: &Path) {
     stop_host();
 }
 
-fn unsigned_plugins_type_check_api_calls(work: &Path) {
+#[test]
+fn unsigned_plugins_type_check_api_calls() {
+    let (_turn, work) = &scenario("type_checks");
     let root = work.join("type-check-host");
 
     for name in ["signed", "unsigned"] {
@@ -2756,7 +2851,9 @@ fn unsigned_plugins_type_check_api_calls(work: &Path) {
     stop_host();
 }
 
-fn misspelled_names_are_explained(work: &Path) {
+#[test]
+fn misspelled_names_are_explained() {
+    let (_turn, work) = &scenario("misspelled_names_are_explained");
     let root = work.join("suggestion-host");
     plugin(
         &root,
@@ -2811,7 +2908,9 @@ fn misspelled_names_are_explained(work: &Path) {
     stop_host();
 }
 
-fn signed_bytecode_keeps_error_lines(work: &Path) {
+#[test]
+fn signed_bytecode_keeps_error_lines() {
+    let (_turn, work) = &scenario("signed_bytecode_keeps_error_lines");
     let root = work.join("stripped-host");
     let main = "astral.state.ready = true\nfunction astral.state.boom()\n  local missing = nil\n  return missing.field\nend\nastral.state.helper = require('lib.helper')\n";
     let helper = "return function()\n  error('helper failed')\nend\n";
@@ -2847,7 +2946,9 @@ fn signed_bytecode_keeps_error_lines(work: &Path) {
     stop_host();
 }
 
-fn settings_schema_draws_the_page(work: &Path) {
+#[test]
+fn settings_schema_draws_the_page() {
+    let (_turn, work) = &scenario("settings_schema_draws_the_page");
     let root = work.join("schema-host");
     plugin(
         &root,
@@ -2903,7 +3004,9 @@ fn settings_schema_draws_the_page(work: &Path) {
     stop_host();
 }
 
-fn enums_build_on_first_use(work: &Path) {
+#[test]
+fn enums_build_on_first_use() {
+    let (_turn, work) = &scenario("enums_build_on_first_use");
     let root = work.join("lazy-enum-host");
     plugin(
         &root,
@@ -2922,7 +3025,9 @@ fn enums_build_on_first_use(work: &Path) {
     stop_host();
 }
 
-fn platform_names_the_running_platform(work: &Path) {
+#[test]
+fn platform_names_the_running_platform() {
+    let (_turn, work) = &scenario("platform_names_the_running_platform");
     let root = work.join("platform-host");
     plugin(
         &root,
@@ -2938,7 +3043,9 @@ fn platform_names_the_running_platform(work: &Path) {
     stop_host();
 }
 
-fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
+#[test]
+fn a_crash_turns_off_only_the_blamed_plugin() {
+    let (_turn, work) = &scenario("a_crash_turns_off_only_the_blamed_plugin");
     let root = work.join("crash-host");
     plugin(
         &root,
@@ -2991,7 +3098,9 @@ fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
     stop_host();
 }
 
-fn plugin_scopes_limit_where_events_arrive(work: &Path) {
+#[test]
+fn plugin_scopes_limit_where_events_arrive() {
+    let (_turn, work) = &scenario("plugin_scopes_limit_where_events_arrive");
     use astral_core::lua::host::scopes::{self, Mode, Scope};
     let root = work.join("scope-host");
     plugin(
@@ -3039,7 +3148,9 @@ fn plugin_scopes_limit_where_events_arrive(work: &Path) {
 const REFUSED_CALLS: usize = 8;
 const DRAW_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 
-fn a_turned_off_permission_is_no_plugin_error(work: &Path) {
+#[test]
+fn a_turned_off_permission_is_no_plugin_error() {
+    let (_turn, work) = &scenario("a_turned_off_permission_is_no_plugin_error");
     let root = work.join("refused-host");
     plugin(
         &root,
@@ -3084,7 +3195,9 @@ fn draw_overview() {
 
 const NEAR_ROWS: i32 = 3;
 
-fn selectors_describe_what_is_near(work: &Path) {
+#[test]
+fn selectors_describe_what_is_near() {
+    let (_turn, work) = &scenario("selectors_describe_what_is_near");
     let root = work.join("near-host");
     plugin(
         &root,
@@ -3147,7 +3260,9 @@ fn draw(batch: &support::batch::Batch) {
     }
 }
 
-fn refreshing_one_user_draws_only_their_rows(work: &Path) {
+#[test]
+fn refreshing_one_user_draws_only_their_rows() {
+    let (_turn, work) = &scenario("refreshing_one_user_draws_only_their_rows");
     let root = work.join("scoped-refresh-host");
     plugin(
         &root,
@@ -3254,7 +3369,9 @@ fn refreshing_one_user_draws_only_their_rows(work: &Path) {
     stop_host();
 }
 
-fn a_failing_insert_never_blocks_the_draw(work: &Path) {
+#[test]
+fn a_failing_insert_never_blocks_the_draw() {
+    let (_turn, work) = &scenario("a_failing_insert_never_blocks_the_draw");
     let root = work.join("failing-insert-host");
 
     let insert = |body: &str| {
@@ -3300,7 +3417,9 @@ fn a_failing_insert_never_blocks_the_draw(work: &Path) {
     stop_host();
 }
 
-fn revoked_permissions_take_effect_on_restart(work: &Path) {
+#[test]
+fn revoked_permissions_take_effect_on_restart() {
+    let (_turn, work) = &scenario("revoked_permissions_take_effect_on_restart");
     let root = work.join("revoke-host");
     plugin(
         &root,
@@ -3372,7 +3491,9 @@ fn asking_host(root: &Path) -> (Sheets, Shared<Vec<u64>>) {
 
 const SIGN_IN: &str = "return tostring(astral.discord.authorize('123', { 'identify', 'guilds' }, function(code, location, failure) astral.storage.set('code', code or failure) end, { state = 'a b', redirect_uri = 'https://app.example/callback' }))";
 
-fn signing_in_to_an_app_asks_first(work: &Path) {
+#[test]
+fn signing_in_to_an_app_asks_first() {
+    let (_turn, work) = &scenario("signing_in_to_an_app_asks_first");
     use astral_core::lua::host::sheet_event;
 
     let root = work.join("authorize-host");
@@ -3493,7 +3614,9 @@ unsafe fn keep_native_frame(bytes: *const u8, length: usize) -> core::ffi::c_int
     1
 }
 
-fn native_calls_follow_the_same_rules(work: &Path) {
+#[test]
+fn native_calls_follow_the_same_rules() {
+    let (_turn, work) = &scenario("native_calls_follow_the_same_rules");
     use astral_core::lua::host::sheet_event;
     use astral_core::wire::{host_names, host_send};
 
@@ -3621,7 +3744,9 @@ fn native_calls_follow_the_same_rules(work: &Path) {
     stop_host();
 }
 
-fn sensitive_permissions_ask_on_first_use(work: &Path) {
+#[test]
+fn sensitive_permissions_ask_on_first_use() {
+    let (_turn, work) = &scenario("sensitive_permissions_ask_on_first_use");
     use astral_core::lua::host::{always_permissions, sheet_event};
 
     let root = work.join("ask-host");
@@ -3708,7 +3833,9 @@ fn sensitive_permissions_ask_on_first_use(work: &Path) {
     stop_host();
 }
 
-fn a_start_that_needs_a_permission_waits_for_the_answer(work: &Path) {
+#[test]
+fn a_start_that_needs_a_permission_waits_for_the_answer() {
+    let (_turn, work) = &scenario("a_start_that_needs_a_permission_waits_for_the_answer");
     let root = work.join("ask-start-host");
     let id = "astral.early";
     plugin(
@@ -3775,7 +3902,9 @@ fn a_start_that_needs_a_permission_waits_for_the_answer(work: &Path) {
     stop_host();
 }
 
-fn one_answer_can_allow_every_plugin(work: &Path) {
+#[test]
+fn one_answer_can_allow_every_plugin() {
+    let (_turn, work) = &scenario("one_answer_can_allow_every_plugin");
     let root = work.join("ask-all-host");
 
     for name in ["first", "second", "third"] {
@@ -3796,7 +3925,9 @@ fn one_answer_can_allow_every_plugin(work: &Path) {
     stop_host();
 }
 
-fn voice_tracks_states_and_speaking(work: &Path) {
+#[test]
+fn voice_tracks_states_and_speaking() {
+    let (_turn, work) = &scenario("voice_tracks_states_and_speaking");
     let root = work.join("voice-host");
     plugin(
         &root,
@@ -3889,7 +4020,9 @@ fn voice_tracks_states_and_speaking(work: &Path) {
     stop_host();
 }
 
-fn ai_generation_takes_a_schema_and_tools(work: &Path) {
+#[test]
+fn ai_generation_takes_a_schema_and_tools() {
+    let (_turn, work) = &scenario("ai_generation_takes_a_schema_and_tools");
     let root = work.join("ai-host");
     plugin(
         &root,
@@ -3948,7 +4081,9 @@ fn ai_generation_takes_a_schema_and_tools(work: &Path) {
     stop_host();
 }
 
-fn translations_resolve_signed_string_ids(work: &Path) {
+#[test]
+fn translations_resolve_signed_string_ids() {
+    let (_turn, work) = &scenario("translations_resolve_signed_string_ids");
     let root = work.join("string-ids-host");
     plugin(
         &root,
@@ -3968,7 +4103,9 @@ fn translations_resolve_signed_string_ids(work: &Path) {
     stop_host();
 }
 
-fn translations_pick_plural_forms_and_format_numbers(work: &Path) {
+#[test]
+fn translations_pick_plural_forms_and_format_numbers() {
+    let (_turn, work) = &scenario("translations_pick_plural_forms_and_format_numbers");
     let root = work.join("plurals-host");
     plugin(
         &root,
@@ -3988,7 +4125,9 @@ fn translations_pick_plural_forms_and_format_numbers(work: &Path) {
     stop_host();
 }
 
-fn shared_modules(work: &Path) {
+#[test]
+fn shared_modules() {
+    let (_turn, work) = &scenario("shared_modules");
     let root = work.join("shared-host");
     plugin(
         &root,
@@ -4050,7 +4189,9 @@ fn plugin_error(identifier: &str) -> String {
         .unwrap_or_default()
 }
 
-fn push_notifications_are_rewritten(work: &Path) {
+#[test]
+fn push_notifications_are_rewritten() {
+    let (_turn, work) = &scenario("push_notifications_are_rewritten");
     use astral_core::lua::host::events::PushRewrite;
 
     let root = work.join("push-rewrite-host");
@@ -4082,7 +4223,9 @@ fn push_notifications_are_rewritten(work: &Path) {
     stop_host();
 }
 
-fn settings_links_move_on_when_the_next_screen_is_there(work: &Path) {
+#[test]
+fn settings_links_move_on_when_the_next_screen_is_there() {
+    let (_turn, work) = &scenario("settings_links_move_on_when_the_next_screen_is_there");
     use astral_core::app::{links, press_outcome};
     use std::time::{Duration, Instant};
 
@@ -4125,7 +4268,9 @@ fn settings_links_move_on_when_the_next_screen_is_there(work: &Path) {
     stop_host();
 }
 
-fn settings_links_wait_for_a_busy_phone(work: &Path) {
+#[test]
+fn settings_links_wait_for_a_busy_phone() {
+    let (_turn, work) = &scenario("settings_links_wait_for_a_busy_phone");
     use astral_core::app::{links, press_outcome};
     use std::time::{Duration, Instant};
 
@@ -4134,6 +4279,7 @@ fn settings_links_wait_for_a_busy_phone(work: &Path) {
         "you_tab_settings_button",
         "settings.row.account",
     ];
+
     const ANSWERS_AFTER: Duration = Duration::from_millis(200);
     const LIMIT: Duration = Duration::from_secs(20);
 
@@ -4182,7 +4328,9 @@ fn settings_links_wait_for_a_busy_phone(work: &Path) {
     stop_host();
 }
 
-fn press_labels(work: &Path) {
+#[test]
+fn press_labels() {
+    let (_turn, work) = &scenario("press_labels");
     let root = work.join("press-labels-host");
     plugin(
         &root,
@@ -4224,7 +4372,9 @@ fn press_labels(work: &Path) {
     stop_host();
 }
 
-fn account_switch(work: &Path) {
+#[test]
+fn account_switch() {
+    let (_turn, work) = &scenario("account_switch");
     let root = work.join("account-switch-host");
     plugin(
         &root,
@@ -4312,7 +4462,9 @@ fn account_switch(work: &Path) {
     stop_host();
 }
 
-fn plugin_apis(work: &Path) {
+#[test]
+fn plugin_apis() {
+    let (_turn, work) = &scenario("plugin_apis");
     let root = work.join("plugin-apis-host");
     plugin(
         &root,
@@ -4400,7 +4552,9 @@ fn plugin_apis(work: &Path) {
     stop_host();
 }
 
-fn idle_start(work: &Path) {
+#[test]
+fn idle_start() {
+    let (_turn, work) = &scenario("idle_start");
     let root = work.join("idle-host");
     plugin(
         &root,
@@ -4427,7 +4581,9 @@ fn idle_start(work: &Path) {
     stop_host();
 }
 
-fn activate_on_gateway_event(work: &Path) {
+#[test]
+fn activate_on_gateway_event() {
+    let (_turn, work) = &scenario("activate_on_gateway_event");
     let root = work.join("activate-on-host");
     plugin(
         &root,
@@ -4658,6 +4814,7 @@ fn run_a_dormant_command_from_search(work: &Path) {
 
         Value::Null
     });
+    draw(&support::batch::Batch::chat(1));
     support::configure_pages(core::ptr::null(), "0.0.1");
     assert!(!running("astral.roller"));
 
@@ -4835,7 +4992,9 @@ fn native_ui_platform(state: &Arc<Mutex<NativeUi>>) {
     );
 }
 
-fn file_picker_and_dialogs(work: &Path) {
+#[test]
+fn file_picker_and_dialogs() {
+    let (_turn, work) = &scenario("file_picker_and_dialogs");
     let root = work.join("native-ui-host");
     plugin(
         &root,
@@ -5307,7 +5466,9 @@ fn process(message: &str) -> Option<Value> {
         .map(|text| serde_json::from_str(&text).expect("json"))
 }
 
-fn gateway_message_events_and_haptics(work: &Path) {
+#[test]
+fn gateway_message_events_and_haptics() {
+    let (_turn, work) = &scenario("gateway_message_events_and_haptics");
     let root = work.join("gateway-events-host");
     plugin(
         &root,
@@ -5774,7 +5935,9 @@ fn request(
     }
 }
 
-fn gateway_and_http_intercepts(work: &Path) {
+#[test]
+fn gateway_and_http_intercepts() {
+    let (_turn, work) = &scenario("gateway_and_http_intercepts");
     let root = work.join("intercept-host");
     plugin(
         &root,
@@ -6134,7 +6297,9 @@ fn held_answer_after_another_plugin_stops(work: &Path, stop: &str) {
     assert_eq!(released, (None, expected.to_owned()));
 }
 
-fn an_unanswered_hold_asks_its_addon_first(work: &Path) {
+#[test]
+fn an_unanswered_hold_asks_its_addon_first() {
+    let (_turn, work) = &scenario("an_unanswered_hold_asks_its_addon_first");
     let root = work.join("expired-hold");
     plugin(
         &root,
@@ -6202,7 +6367,9 @@ fn take<T>(record: &Arc<Mutex<Vec<T>>>) -> Vec<T> {
 const LAYERED_MESSAGE: &str = "200000000000000013";
 const LAYERED_CHANNEL: &str = "100000000000000002";
 
-fn message_layers_keep_the_original(work: &Path) {
+#[test]
+fn message_layers_keep_the_original() {
+    let (_turn, work) = &scenario("message_layers_keep_the_original");
     let root = work.join("message-layers-host");
     let permissions = ["net.discord", "events.gateway", "messages.local"];
 
@@ -6325,7 +6492,9 @@ fn message_layers_keep_the_original(work: &Path) {
 const REDRAW_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
 const STORED_IDS: [&str; 2] = ["200000000000000021", "200000000000000022"];
 
-fn message_layers_start_from_the_open_chat(work: &Path) {
+#[test]
+fn message_layers_start_from_the_open_chat() {
+    let (_turn, work) = &scenario("message_layers_start_from_the_open_chat");
     let root = work.join("message-layers-open-host");
     let name = "astral.layer-open";
     plugin(
@@ -6441,7 +6610,9 @@ fn newest(identifier: &str, permissions: &[&str]) -> String {
     )
 }
 
-fn send_hooks_see_edits_and_posts(work: &Path) {
+#[test]
+fn send_hooks_see_edits_and_posts() {
+    let (_turn, work) = &scenario("send_hooks_see_edits_and_posts");
     let root = work.join("every-send-host");
     let name = "astral.every-send";
     let permissions = [
@@ -6555,7 +6726,9 @@ fn send_hooks_see_edits_and_posts(work: &Path) {
     stop_host();
 }
 
-fn others_run_between_addons_that_read_an_answer(work: &Path) {
+#[test]
+fn others_run_between_addons_that_read_an_answer() {
+    let (_turn, work) = &scenario("others_run_between_addons_that_read_an_answer");
     let root = work.join("answer-readers-host");
     let permissions = ["net.discord"];
     let reader = r#"
@@ -6612,7 +6785,9 @@ end })
 const PLACE: &str = "100000000000000002";
 const OTHER_PLACE: &str = "100000000000000003";
 
-fn scopes_limit_what_is_sent(work: &Path) {
+#[test]
+fn scopes_limit_what_is_sent() {
+    let (_turn, work) = &scenario("scopes_limit_what_is_sent");
     use astral_core::lua::host::scopes::{self, Mode, Scope};
     let root = work.join("send-scope-host");
     let name = "astral.send-scoped";
@@ -6672,7 +6847,9 @@ fn scopes_limit_what_is_sent(work: &Path) {
     stop_host();
 }
 
-fn a_required_hook_holds_what_it_cannot_read(work: &Path) {
+#[test]
+fn a_required_hook_holds_what_it_cannot_read() {
+    let (_turn, work) = &scenario("a_required_hook_holds_what_it_cannot_read");
     let root = work.join("oversized-host");
     plugin(
         &root,
@@ -6709,7 +6886,9 @@ fn a_required_hook_holds_what_it_cannot_read(work: &Path) {
     stop_host();
 }
 
-fn a_voice_plugin_turned_on_in_a_call_sees_it(work: &Path) {
+#[test]
+fn a_voice_plugin_turned_on_in_a_call_sees_it() {
+    let (_turn, work) = &scenario("a_voice_plugin_turned_on_in_a_call_sees_it");
     let root = work.join("late-voice-host");
     let name = "astral.late-voice";
     plugin(&root, "voice", &manifest(name, &["discord.voice"]), "");
@@ -6750,7 +6929,9 @@ fn large_ready(servers: usize) -> String {
     json!({ "op": 0, "s": 4, "t": "READY", "d": { "user": { "id": "10", "premium_type": 2 }, "guilds": guilds, "users": [] } }).to_string()
 }
 
-fn large_accounts_are_shown_to_addons(work: &Path) {
+#[test]
+fn large_accounts_are_shown_to_addons() {
+    let (_turn, work) = &scenario("large_accounts_are_shown_to_addons");
     let root = work.join("large-ready-host");
     let name = "astral.large-ready";
     plugin(
@@ -6806,7 +6987,9 @@ const MESSAGE_HOOK: &str = "astral.messages.hook({
 })
 ";
 
-fn one_hook_sees_every_message(work: &Path) {
+#[test]
+fn one_hook_sees_every_message() {
+    let (_turn, work) = &scenario("one_hook_sees_every_message");
     let root = work.join("message-hook-host");
     let permissions = ["net.discord", "events.gateway", "messages.local"];
     plugin(
@@ -7029,7 +7212,9 @@ fn required_hooks_keep_messages_when_they_fail(work: &Path, broken: &str) {
     stop_host();
 }
 
-fn broken_text_keeps_the_other_changes(work: &Path) {
+#[test]
+fn broken_text_keeps_the_other_changes() {
+    let (_turn, work) = &scenario("broken_text_keeps_the_other_changes");
     let root = work.join("broken-text-host");
     let sends = ["discord.messages.send"];
     plugin(
@@ -7058,7 +7243,9 @@ fn broken_text_keeps_the_other_changes(work: &Path) {
     stop_host();
 }
 
-fn commands(work: &Path) {
+#[test]
+fn commands() {
+    let (_turn, work) = &scenario("commands");
     let root = work.join("commands-host");
     plugin(
         &root,
@@ -7219,7 +7406,9 @@ fn commands(work: &Path) {
     stop_host();
 }
 
-fn slider_settings_and_navigation(work: &Path) {
+#[test]
+fn slider_settings_and_navigation() {
+    let (_turn, work) = &scenario("slider_settings_and_navigation");
     use astral_core::settings::navigator;
     let root = work.join("slider-host");
     plugin(
@@ -7356,7 +7545,9 @@ fn slider_settings_and_navigation(work: &Path) {
     support::reset_pages();
 }
 
-fn text_settings(work: &Path) {
+#[test]
+fn text_settings() {
+    let (_turn, work) = &scenario("text_settings");
     use astral_core::settings::pages::{action, model};
     let root = work.join("text-settings-host");
     plugin(
@@ -7509,7 +7700,9 @@ fn note_view_batch(out: astral_core::wire::out::Out) {
     }
 }
 
-fn lazy_view_nodes(work: &Path) {
+#[test]
+fn lazy_view_nodes() {
+    let (_turn, work) = &scenario("lazy_view_nodes");
     use astral_core::wire::out::Out;
 
     let root = work.join("view-nodes-host");
@@ -7563,7 +7756,9 @@ fn lazy_view_nodes(work: &Path) {
     stop_host();
 }
 
-fn shared_data(work: &Path) {
+#[test]
+fn shared_data() {
+    let (_turn, work) = &scenario("shared_data");
     let root = work.join("shared-data-host");
     plugin(
         &root,
@@ -7683,7 +7878,9 @@ fn shared_data(work: &Path) {
     stop_host();
 }
 
-fn workers_rest_in_the_background(work: &Path) {
+#[test]
+fn workers_rest_in_the_background() {
+    let (_turn, work) = &scenario("workers_rest_in_the_background");
     let root = work.join("worker-rest-host");
     plugin(
         &root,
@@ -7711,7 +7908,9 @@ fn workers_rest_in_the_background(work: &Path) {
     stop_host();
 }
 
-fn jobs_run_in_another_engine(work: &Path) {
+#[test]
+fn jobs_run_in_another_engine() {
+    let (_turn, work) = &scenario("jobs_run_in_another_engine");
     let root = work.join("worker-away-host");
     plugin(
         &root,
@@ -7741,7 +7940,9 @@ fn jobs_run_in_another_engine(work: &Path) {
     stop_host();
 }
 
-fn long_tasks_run_in_slices(work: &Path) {
+#[test]
+fn long_tasks_run_in_slices() {
+    let (_turn, work) = &scenario("long_tasks_run_in_slices");
     let root = work.join("sliced-task-host");
     plugin(
         &root,
@@ -7763,7 +7964,9 @@ fn long_tasks_run_in_slices(work: &Path) {
     stop_host();
 }
 
-fn late_errors_name_the_line_that_started_them(work: &Path) {
+#[test]
+fn late_errors_name_the_line_that_started_them() {
+    let (_turn, work) = &scenario("late_errors_name_the_line_that_started_them");
     let root = work.join("late-errors-host");
     let plugins = [
         (
@@ -7820,7 +8023,9 @@ fn late_errors_name_the_line_that_started_them(work: &Path) {
     stop_host();
 }
 
-fn failure_reports_show_the_calls_but_no_values(work: &Path) {
+#[test]
+fn failure_reports_show_the_calls_but_no_values() {
+    let (_turn, work) = &scenario("failure_reports_show_the_calls_but_no_values");
     let root = work.join("failure-report-host");
     let plugins = [
         (
@@ -7901,7 +8106,9 @@ fn failure_reports_show_the_calls_but_no_values(work: &Path) {
     stop_host();
 }
 
-fn worker_jobs(work: &Path) {
+#[test]
+fn worker_jobs() {
+    let (_turn, work) = &scenario("worker_jobs");
     let root = work.join("worker-host");
     plugin(
         &root,
@@ -7939,7 +8146,9 @@ fn worker_jobs(work: &Path) {
     stop_host();
 }
 
-fn segmented_choice_settings(work: &Path) {
+#[test]
+fn segmented_choice_settings() {
+    let (_turn, work) = &scenario("segmented_choice_settings");
     use astral_core::settings::pages::{action, model};
     let root = work.join("segmented-settings-host");
     plugin(
@@ -7986,7 +8195,9 @@ fn segmented_choice_settings(work: &Path) {
     support::reset_pages();
 }
 
-fn a_waiting_task_runs_what_it_deferred_when_its_plugin_stops(work: &Path) {
+#[test]
+fn a_waiting_task_runs_what_it_deferred_when_its_plugin_stops() {
+    let (_turn, work) = &scenario("a_waiting_task_runs_what_it_deferred_when_its_plugin_stops");
     let root = work.join("deferred-tasks-host");
     let main = "astral.async(fn()\n\tdefer astral.gateway.dispatch('ASTRAL_DEFERRED', {}) end\n\tastral.await(fn(done) finish = done end)\nend)\nastral.async(fn()\n\tdefer astral.gateway.dispatch('ASTRAL_DONE_BEFORE', {}) end\nend)\n";
     plugin(
@@ -8037,7 +8248,9 @@ fn sdk_functions() -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-fn plugin_images(work: &Path) {
+#[test]
+fn plugin_images() {
+    let (_turn, work) = &scenario("plugin_images");
     use astral_core::support::image_cache;
     let root = work.join("images-host");
     image_cache::configure(&root.join("image-cache"));
@@ -8086,7 +8299,9 @@ fn plugin_images(work: &Path) {
     );
 }
 
-fn a_picture_is_asked_about_once_per_download(work: &Path) {
+#[test]
+fn a_picture_is_asked_about_once_per_download() {
+    let (_turn, work) = &scenario("a_picture_is_asked_about_once_per_download");
     use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request};
     use astral_core::app::network::{Probe, decide};
 
@@ -8129,7 +8344,9 @@ fn a_picture_is_asked_about_once_per_download(work: &Path) {
     stop_host();
 }
 
-fn plugin_secrets(work: &Path) {
+#[test]
+fn plugin_secrets() {
+    let (_turn, work) = &scenario("plugin_secrets");
     let root = work.join("secrets-host");
     plugin(
         &root,
@@ -8246,7 +8463,9 @@ fn a_restored_backup_asks_for_the_secret_again(
     stop_host();
 }
 
-fn plugin_conflicts(work: &Path) {
+#[test]
+fn plugin_conflicts() {
+    let (_turn, work) = &scenario("plugin_conflicts");
     let root = work.join("conflict-host");
 
     let paint = |color: &str, answer: bool| {
@@ -8345,7 +8564,9 @@ fn with_event_permissions(permissions: &str) -> String {
     lines.join("\n")
 }
 
-fn runtime_surface_matches_the_sdk(work: &Path) {
+#[test]
+fn runtime_surface_matches_the_sdk() {
+    let (_turn, work) = &scenario("runtime_surface_matches_the_sdk");
     let root = work.join("surface-host");
     plugin(
         &root,
@@ -8395,115 +8616,31 @@ fn runtime_surface_matches_the_sdk(work: &Path) {
 }
 
 #[test]
-fn lua_host_scenarios() {
-    let work = support::work("lua-host");
-    runtime_surface_matches_the_sdk(&work);
-    plugin_conflicts(&work);
-    plugin_secrets(&work);
-    plugin_images(&work);
-    a_picture_is_asked_about_once_per_download(&work);
-    network_requests(&work);
-    crossed_out_text_follows_the_form_discord_uses(&work);
-    outgoing_message_transforms(&work);
-    transform_conflicts(&work);
-    plugin_renames(&work);
-    media_save_albums(&work);
-    composer_styles(&work);
-    a_busy_lock_costs_each_thread_one_wait();
-    discord_sounds(&work);
-    received_shares(&work);
-    background_refreshes(&work);
-    continued_jobs(&work);
-    picked_uploads(&work);
-    live_markdown_instruction_budget(&work);
-    declutter_server_themes_instruction_budget(&work);
-    plugin_api_compatibility(&work);
-    long_tasks_run_in_slices(&work);
-    late_errors_name_the_line_that_started_them(&work);
-    failure_reports_show_the_calls_but_no_values(&work);
-    labels_stay_while_they_are_worked_out_again(&work);
-    message_background(&work);
-    message_backgrounds_are_reused_until_refresh(&work);
-    node_patch(&work);
-    slow_draws_finish_after_the_frame(&work);
-    others_run_between_addons_that_read_an_answer(&work);
-    table_patch(&work);
-    string_selectors(&work);
-    node_insert(&work);
-    node_insert_group(&work);
-    node_insert_untyped(&work);
-    relabeled_timestamp(&work);
-    node_insert_anchor_choices(&work);
-    node_region(&work);
-    notebook_shapes(&work);
-    node_insert_animate(&work);
-    node_insert_long_press(&work);
-    node_insert_input(&work);
-    bytecode_only_when_signed(&work);
-    signed_plugins_prepare_in_parallel(&work);
-    unsigned_plugins_type_check_api_calls(&work);
-    misspelled_names_are_explained(&work);
-    signed_bytecode_keeps_error_lines(&work);
-    settings_schema_draws_the_page(&work);
-    translations_pick_plural_forms_and_format_numbers(&work);
-    translations_resolve_signed_string_ids(&work);
-    platform_names_the_running_platform(&work);
-    revoked_permissions_take_effect_on_restart(&work);
-    a_turned_off_permission_is_no_plugin_error(&work);
-    a_failing_insert_never_blocks_the_draw(&work);
-    selectors_describe_what_is_near(&work);
-    refreshing_one_user_draws_only_their_rows(&work);
-    sensitive_permissions_ask_on_first_use(&work);
-    native_calls_follow_the_same_rules(&work);
-    signing_in_to_an_app_asks_first(&work);
-    a_start_that_needs_a_permission_waits_for_the_answer(&work);
-    one_answer_can_allow_every_plugin(&work);
-    voice_tracks_states_and_speaking(&work);
-    a_crash_turns_off_only_the_blamed_plugin(&work);
-    plugin_scopes_limit_where_events_arrive(&work);
-    ai_generation_takes_a_schema_and_tools(&work);
-    enums_build_on_first_use(&work);
-    internal_plugins_stay_on(&work);
-    shared_modules(&work);
-    idle_start(&work);
-    activate_on_gateway_event(&work);
-    plugin_apis(&work);
-    account_switch(&work);
-    press_labels(&work);
-    settings_links_move_on_when_the_next_screen_is_there(&work);
-    settings_links_wait_for_a_busy_phone(&work);
-    push_notifications_are_rewritten(&work);
-    a_waiting_task_runs_what_it_deferred_when_its_plugin_stops(&work);
-    shared_data(&work);
-    lazy_view_nodes(&work);
-    jobs_run_in_another_engine(&work);
-    workers_rest_in_the_background(&work);
-    file_picker_and_dialogs(&work);
-    gateway_message_events_and_haptics(&work);
-    slider_settings_and_navigation(&work);
-    text_settings(&work);
-    segmented_choice_settings(&work);
-    worker_jobs(&work);
-    gateway_and_http_intercepts(&work);
-    one_hook_sees_every_message(&work);
-    message_layers_keep_the_original(&work);
-    message_layers_start_from_the_open_chat(&work);
-    send_hooks_see_edits_and_posts(&work);
-    scopes_limit_what_is_sent(&work);
-    a_required_hook_holds_what_it_cannot_read(&work);
-    a_voice_plugin_turned_on_in_a_call_sees_it(&work);
-    large_accounts_are_shown_to_addons(&work);
-    held_answer_after_another_plugin_stops(&work, "astral.held-other");
-    held_answer_after_another_plugin_stops(&work, "astral.held-later");
-    an_unanswered_hold_asks_its_addon_first(&work);
+fn an_answer_is_held_when_another_waiting_plugin_stops() {
+    let (_turn, work) = &scenario("held-other");
+    held_answer_after_another_plugin_stops(work, "astral.held-other");
+}
+
+#[test]
+fn an_answer_is_held_when_a_later_plugin_stops() {
+    let (_turn, work) = &scenario("held-later");
+    held_answer_after_another_plugin_stops(work, "astral.held-later");
+}
+
+#[test]
+fn a_required_interceptor_keeps_messages_when_it_fails() {
+    let (_turn, work) = &scenario("required-interceptor");
     required_hooks_keep_messages_when_they_fail(
-        &work,
+        work,
         "astral.net.intercept({ method = 'POST', path = '/messages$', required = true, request = fn(request) if request.body:find('secret') then error('no secret') end end })\n",
     );
+}
+
+#[test]
+fn a_required_transform_keeps_messages_when_it_fails() {
+    let (_turn, work) = &scenario("required-transform");
     required_hooks_keep_messages_when_they_fail(
-        &work,
+        work,
         "astral.messages.transform(fn(text) if text == 'secret' then error('no secret') end end, { required = true })\n",
     );
-    broken_text_keeps_the_other_changes(&work);
-    commands(&work);
 }
