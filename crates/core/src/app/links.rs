@@ -1,5 +1,6 @@
 use crate::support::question::{Detail, Question};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
@@ -24,7 +25,7 @@ use crate::support::translations::{tr, tr_with};
 const SCHEME: &str = "astral://";
 const DISCORD_FORMS: [&str; 2] = ["discord://app/astral/", "discord://-/astral/"];
 const SETTINGS: &str = "settings";
-const SETTINGS_ATTEMPTS: u32 = 20;
+const LONGEST_WALK: Duration = Duration::from_secs(30);
 /// A busy phone answers late. Going on without the answer would press "Back" on the screen that just opened.
 const PRESS_ANSWER: Duration = Duration::from_secs(3);
 const ANSWER_POLL: Duration = Duration::from_millis(8);
@@ -61,6 +62,27 @@ const KINDS: [&str; 8] = [
 ];
 
 static EARLY: Mutex<Option<String>> = Mutex::new(None);
+static WALKS: AtomicU64 = AtomicU64::new(0);
+
+/// The way to one screen, button by button. A newer one or its time limit ends it.
+#[derive(Clone, Copy)]
+struct Walk {
+    number: u64,
+    until: Instant,
+}
+
+impl Walk {
+    fn start() -> Self {
+        Self {
+            number: WALKS.fetch_add(1, Ordering::Relaxed) + 1,
+            until: Instant::now() + LONGEST_WALK,
+        }
+    }
+
+    fn is_over(self) -> bool {
+        WALKS.load(Ordering::Relaxed) != self.number || Instant::now() >= self.until
+    }
+}
 
 pub fn is_kind(kind: &str) -> bool {
     KINDS.contains(&kind)
@@ -138,11 +160,12 @@ fn open_settings(mut routes: Vec<String>) {
         routes = vec![GENERAL.to_owned()];
     }
 
-    crate::support::executor::spawn(move || open_when_ready(routes, SETTINGS_ATTEMPTS));
+    let walk = Walk::start();
+    crate::support::executor::spawn(move || open_when_ready(routes, walk));
 }
 
-fn open_when_ready(routes: Vec<String>, attempts: u32) {
-    if attempts == 0 {
+fn open_when_ready(routes: Vec<String>, walk: Walk) {
+    if walk.is_over() {
         return;
     }
 
@@ -153,9 +176,9 @@ fn open_when_ready(routes: Vec<String>, attempts: u32) {
     let way = WAY_TO_SETTINGS.map(str::to_owned).to_vec();
     let navigations = crate::wire::pages::navigations();
 
-    ask_first(way, 0, Ask::Press, move |pressed| {
+    ask_first(walk, way, 0, Ask::Press, move |pressed| {
         let next = NextScreen::after(pressed.as_deref(), None, navigations);
-        next.wait(move || open_when_ready(routes, attempts - 1));
+        next.wait(walk, move || open_when_ready(routes, walk));
     });
 }
 
@@ -170,11 +193,16 @@ enum Ask {
 }
 
 fn ask_first(
+    walk: Walk,
     candidates: Vec<String>,
     step: usize,
     ask: Ask,
     then: impl FnOnce(Option<String>) + Send + 'static,
 ) {
+    if walk.is_over() {
+        return;
+    }
+
     let Some(wanted) = candidates.get(step).cloned() else {
         then(None);
         return;
@@ -206,7 +234,7 @@ fn ask_first(
         if matched {
             then(Some(wanted));
         } else {
-            ask_first(candidates, step + 1, ask, then);
+            ask_first(walk, candidates, step + 1, ask, then);
         }
     });
 }
@@ -252,28 +280,28 @@ impl NextScreen {
             && (!self.settings || settings_ready())
     }
 
-    fn wait(self, then: impl FnOnce() + Send + 'static) {
+    fn wait(self, walk: Walk, then: impl FnOnce() + Send + 'static) {
         if Instant::now() >= self.limit {
             then();
             return;
         }
 
         if !self.may_be_there() {
-            self.wait_again(then);
+            self.wait_again(walk, then);
             return;
         }
 
-        ask_first(self.signs.clone(), 0, Ask::Find, move |found| {
+        ask_first(walk, self.signs.clone(), 0, Ask::Find, move |found| {
             if found.is_some() {
                 then();
             } else {
-                self.wait_again(then);
+                self.wait_again(walk, then);
             }
         });
     }
 
-    fn wait_again(self, then: impl FnOnce() + Send + 'static) {
-        crate::support::executor::after(SCREEN_POLL, move || self.wait(then));
+    fn wait_again(self, walk: Walk, then: impl FnOnce() + Send + 'static) {
+        crate::support::executor::after(SCREEN_POLL, move || self.wait(walk, then));
     }
 }
 
@@ -290,10 +318,10 @@ pub fn discord_settings_page(url: &str) -> Option<String> {
 
 pub fn open_discord_settings(page: &str) {
     let row = (!page.is_empty()).then(|| format!("{DISCORD_SETTINGS_ROW}{page}"));
-    walk_to_discord_settings(row, DISCORD_SETTINGS_STEPS);
+    walk_to_discord_settings(row, DISCORD_SETTINGS_STEPS, Walk::start());
 }
 
-fn walk_to_discord_settings(row: Option<String>, steps: u32) {
+fn walk_to_discord_settings(row: Option<String>, steps: u32, walk: Walk) {
     if steps == 0 {
         return;
     }
@@ -305,7 +333,7 @@ fn walk_to_discord_settings(row: Option<String>, steps: u32) {
         .collect();
     let navigations = crate::wire::pages::navigations();
 
-    ask_first(candidates, 0, Ask::Press, move |pressed| {
+    ask_first(walk, candidates, 0, Ask::Press, move |pressed| {
         let Some(pressed) = pressed else {
             return;
         };
@@ -314,7 +342,7 @@ fn walk_to_discord_settings(row: Option<String>, steps: u32) {
 
         if pressed != destination {
             let next = NextScreen::after(Some(&pressed), row.as_deref(), navigations);
-            next.wait(move || walk_to_discord_settings(row, steps - 1));
+            next.wait(walk, move || walk_to_discord_settings(row, steps - 1, walk));
         }
     });
 }
