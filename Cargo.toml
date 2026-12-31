@@ -47,6 +47,7 @@ exclude = [
 	"apps/service",
 	"crates/catalog",
 	"crates/core/fuzz",
+	"crates/ios-swift",
 	"crates/lint",
 	"crates/site",
 	"crates/signed-app",

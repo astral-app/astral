@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
+use astral_core::support::local_clock::{self, LocalZone};
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_core::wire::refresh_scope;
 use astral_guest::Payload;
@@ -61,7 +62,7 @@ use crate::why::Why;
 use bots::AskedMenu;
 use calls::Calls;
 pub use connection::Network;
-use connection::{Connection, OFFLINE_ERROR, failed_answer};
+use connection::{Connection, OFFLINE_ERROR};
 use listening::Listening;
 pub use moment::Moment;
 use reading::Reading;
@@ -145,7 +146,7 @@ pub struct Setup {
     #[serde(default)]
     pub scene: Option<String>,
     #[serde(default)]
-    pub offset_minutes: i64,
+    pub zone: Option<LocalZone>,
     #[serde(default)]
     pub now_ms: f64,
     /// The plugin whose values are kept from its first line on.
@@ -281,7 +282,8 @@ pub struct Simulator {
     reading: Reading,
     signed_in: bool,
     android: bool,
-    offset_minutes: i64,
+    push: bool,
+    zone: LocalZone,
     connection: Connection,
     pub(crate) busy: Busy,
     accounts: Accounts,
@@ -633,23 +635,32 @@ fn place_in_list(node: &Value, above: &[&Value]) -> Option<(i32, i32)> {
 impl Simulator {
     pub fn start(setup: Setup, ask: Ask) -> Result<Simulator, String> {
         let server = world_of(&setup);
-        let client = server.clone();
+        let client = server.as_told();
         let mut start = setup.start;
 
         if start.discord_directory.is_empty() {
             start.discord_directory = format!("{}/discord", start.root);
         }
 
+        let zone = setup.zone.unwrap_or_default();
+
+        if !zone.changes.is_empty() {
+            local_clock::choose(zone.clone());
+        }
+
         let mut store = Store::open(&start.discord_directory, &server.me)?;
         store.write(&client.rows());
         accept_support_gate(&start.root, &server.me);
+
         let accounts = Accounts {
             root: start.root.clone(),
             discord_directory: start.discord_directory.clone(),
             other: None,
             is_second: false,
         };
+
         let android = start.device.android;
+        let push = start.device.push;
 
         if let Some(plugin) = &setup.watch {
             astral_core::lua::live_values::start(plugin);
@@ -732,7 +743,8 @@ impl Simulator {
             reading: Reading::default(),
             signed_in: setup.me.is_some(),
             android,
-            offset_minutes: setup.offset_minutes,
+            push,
+            zone,
             connection: Connection::new(setup.network),
             busy: Busy::default(),
             accounts,
@@ -865,7 +877,7 @@ impl Simulator {
         self.accounts.is_second = second;
         self.store = store;
         accept_support_gate(&self.accounts.root, &self.server.me);
-        self.client = self.server.clone();
+        self.client = self.server.as_told();
         self.store.write(&self.client.rows());
         self.calls = Calls::default();
         self.draft.clear();
@@ -1019,7 +1031,7 @@ impl Simulator {
             pressed: self.pressed.clone(),
             channel: self.channel.clone(),
             now_ms: self.now_ms as i64,
-            offset_minutes: self.offset_minutes,
+            zone: self.zone.clone(),
             ..View::default()
         }
     }
@@ -1093,6 +1105,7 @@ impl Simulator {
             snapshot.as_ref().map(|snapshot| (snapshot, &view)),
         ) {
             self.reading.rows = rows;
+
             let captured = if stop.screen.capture == ANDROID_CAPTURE {
                 dress::ANDROID
             } else {
@@ -1902,7 +1915,7 @@ impl Simulator {
         if route == pages::STATUS && self.clear_after + 1 < CLEAR_AFTER.len() {
             let clock = Clock {
                 now_ms: self.now_ms as i64,
-                offset_minutes: self.offset_minutes,
+                zone: &self.zone,
             };
 
             answers.push((
@@ -2316,7 +2329,7 @@ impl Simulator {
             &Value::Null,
         );
 
-        if let Some(answer) = answer.filter(|answer| answer.status == 200) {
+        if let Some(answer) = answer.filter(|answer| (200..300).contains(&answer.status)) {
             self.commands = serde_json::from_slice(&answer.body).unwrap_or_default();
         }
     }
@@ -3676,6 +3689,7 @@ impl Simulator {
             }
             Photos::Picked(_) => Photos::All,
         };
+
         let under = self.under_sheet.take();
         self.back();
         self.photos = Some(next);
@@ -3842,46 +3856,6 @@ impl Simulator {
             .or(Some(response))
     }
 
-    fn answer_addon(&mut self, effect: &Value) {
-        let request = effect["request"].clone();
-        let path = effect["path"].as_str().unwrap_or_default();
-        let method = effect["method"].as_str().unwrap_or("GET");
-        let (delay, error) = self.connection.answer();
-
-        let answer = if let Some(error) = error {
-            failed_answer(&request, error)
-        } else {
-            let body = match &effect["body"] {
-                Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
-                other => other.clone(),
-            };
-
-            let answer = self.server.request(method, path, &body);
-            self.sync();
-
-            let text = if answer.body.is_null() {
-                String::new()
-            } else {
-                answer.body.to_string()
-            };
-
-            json!({
-                "kind": "discord",
-                "request": request,
-                "status": answer.status,
-                "ok": (200..300).contains(&answer.status),
-                "url": format!("{API}{path}"),
-                "headers": answer.headers,
-                "body": text,
-            })
-        };
-
-        self.waiting.push(Waiting {
-            due_ms: self.now_ms + delay,
-            answer,
-        });
-    }
-
     fn sync(&mut self) {
         for _ in 0..MAXIMUM_ROUNDS {
             let events = self.server.take_events();
@@ -3945,8 +3919,9 @@ impl Simulator {
     }
 
     pub fn view_as(&mut self, roles: Option<Vec<String>>) {
-        self.server.viewing_as.clone_from(&roles);
+        self.server.view_as(roles.clone());
         self.client.viewing_as = roles;
+        self.sync();
         self.stale = true;
     }
 
@@ -4125,10 +4100,12 @@ impl Simulator {
         };
 
         above.reverse();
+
         let pressed = Pressed {
             node,
             above: &above,
         };
+
         let place = self.route().unwrap_or_default();
 
         if let Some(errand) = errand(place, &pressed) {

@@ -1,3 +1,4 @@
+use astral_base::local_clock::LocalZone;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -742,7 +743,7 @@ pub struct View {
     pub pressed: Option<String>,
     pub channel: String,
     pub now_ms: i64,
-    pub offset_minutes: i64,
+    pub zone: LocalZone,
     pub sent: Vec<Sent>,
 }
 

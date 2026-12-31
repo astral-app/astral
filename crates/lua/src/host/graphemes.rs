@@ -8,6 +8,8 @@ use crate::api as lua;
 
 const MAX_TEXT: usize = 1 << 20;
 const DEFAULT_SUFFIX: &str = "…";
+const FIRST_STRONG_ISOLATE: char = '\u{2068}';
+const POP_ISOLATE: char = '\u{2069}';
 
 fn bounded_text(lua: &Lua, function: &str) -> Result<String, String> {
     let text = lua.check_text(1)?;
@@ -49,6 +51,13 @@ pub fn graphemes(lua: &mut Lua) -> Outcome {
 pub fn length(lua: &mut Lua) -> Outcome {
     let text = bounded_text(lua, "astral.text.length")?;
     lua.push_integer(text.graphemes(true).count() as lua::Integer);
+
+    Ok(1)
+}
+
+pub fn isolate(lua: &mut Lua) -> Outcome {
+    let text = bounded_text(lua, "astral.text.isolate")?;
+    lua.push_str(&format!("{FIRST_STRONG_ISOLATE}{text}{POP_ISOLATE}"));
 
     Ok(1)
 }

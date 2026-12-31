@@ -29,7 +29,7 @@ fn plural(count: u64) -> String {
     }
 }
 
-fn left(poll: &Poll, clock: &Clock) -> String {
+fn left(poll: &Poll, clock: &Clock<'_>) -> String {
     let rest = poll.ends_ms - clock.now_ms;
 
     if poll.is_closed || rest <= 0 {

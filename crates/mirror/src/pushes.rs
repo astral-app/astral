@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use astral_base::local_clock::LocalZone;
+
 use crate::clock::Clock;
 use crate::snapshot::{Message, Person, Polling, Snapshot};
 use crate::text::Writing;
@@ -13,7 +15,7 @@ pub fn notification_text(message: &Message, snapshot: &Snapshot, me: &Person) ->
         me: Some(me),
         clock: Clock {
             now_ms: 0,
-            offset_minutes: 0,
+            zone: &LocalZone::default(),
         },
         starter: None,
         private: false,

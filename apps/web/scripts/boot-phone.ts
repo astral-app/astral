@@ -29,6 +29,7 @@ const root = folder({
 		plugins: folder({ 'astral.clear-urls': plugin }),
 	}),
 });
+const version = (await Bun.file(join(REPOSITORY, 'version.txt')).text()).trim();
 const engine = await createPluto(
 	await WebAssembly.compile(await Bun.file(engineFile).arrayBuffer()),
 	(line) => console.log(line),
@@ -40,7 +41,7 @@ const engine = await createPluto(
 	},
 );
 
-engine.tool('phone_start', { root: '/phone', now_ms: Date.now() });
+engine.tool('phone_start', { root: '/phone', version, now_ms: Date.now() });
 engine.loadScreen('flow', await bytesOf('apps/web/public/screens/flow.bin'));
 engine.tool('phone_style', { theme: 'dark', shader: '', emoji: 'twemoji' });
 engine.tool('phone_boot', null);

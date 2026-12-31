@@ -13,6 +13,7 @@ export type Conditions = {
 	held: boolean;
 	chaos: number | null;
 	busy: boolean;
+	push: boolean;
 	second: boolean;
 	crowd: CrowdChoice | null;
 	roles: string[] | null;
@@ -31,6 +32,7 @@ export type Choice =
 	| { set: 'held'; held: boolean }
 	| { set: 'chaos'; seed: number | null }
 	| { set: 'busy'; on: boolean }
+	| { set: 'push'; on: boolean }
 	| { set: 'second'; second: boolean }
 	| { set: 'crowd'; crowd: CrowdChoice | null }
 	| { set: 'roles'; roles: string[] | null }
@@ -68,6 +70,7 @@ export function usualConditions(): Conditions {
 		held: false,
 		chaos: null,
 		busy: false,
+		push: true,
 		second: false,
 		crowd: null,
 		roles: null,

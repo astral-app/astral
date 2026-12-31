@@ -93,7 +93,7 @@ impl<'a> Composer<'a> {
             me: self.view.me.as_ref().map(|me| &me.person),
             clock: Clock {
                 now_ms: self.view.now_ms,
-                offset_minutes: self.view.offset_minutes,
+                zone: &self.view.zone,
             },
             starter: self.thread().map(|thread| thread.owner.as_str()),
             private: self.direct().is_some(),
@@ -245,7 +245,7 @@ impl<'a> Composer<'a> {
 
         let clock = Clock {
             now_ms: self.view.now_ms,
-            offset_minutes: self.view.offset_minutes,
+            zone: &self.view.zone,
         };
 
         let person = self.writing().person(&author);
