@@ -638,10 +638,25 @@ pub fn crawl(crawl: &Crawl) -> Result<Value, String> {
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum HuntCommand {
     Screens,
-    Begin { plugin: String, seed: u64 },
-    Step { trials: usize },
-    Replay { plugin: String, attempt: Attempt },
-    Test { attempt: Attempt, problem: String },
+    Begin {
+        plugin: String,
+        seed: u64,
+        /// What earlier hunts learned about the addon.
+        #[serde(default, deserialize_with = "still_readable")]
+        known: Vec<Attempt>,
+    },
+    Learned,
+    Step {
+        trials: usize,
+    },
+    Replay {
+        plugin: String,
+        attempt: Attempt,
+    },
+    Test {
+        attempt: Attempt,
+        problem: String,
+    },
 }
 
 #[derive(Serialize)]
@@ -676,8 +691,21 @@ fn hunted_test(attempt: &Attempt, problem: &str) -> HuntedTest {
 pub enum HuntReply {
     Screens(BTreeSet<&'static str>),
     Report(Report),
+    Learned(Vec<Attempt>),
     Test(HuntedTest),
     Done(()),
+}
+
+/// Reads the attempts an earlier studio kept, without those this one no longer understands.
+fn still_readable<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Attempt>, D::Error> {
+    let kept = Vec::<Value>::deserialize(deserializer)?;
+
+    Ok(kept
+        .into_iter()
+        .filter_map(|attempt| serde_json::from_value(attempt).ok())
+        .collect())
 }
 
 pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
@@ -685,8 +713,13 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
 
     match command {
         HuntCommand::Screens => Ok(HuntReply::Screens(astral_phone::hunt::captures())),
-        HuntCommand::Begin { plugin, seed } => {
-            let begun = with_phone(|simulator| Hunt::begin(simulator, &plugin, seed))??;
+        HuntCommand::Begin {
+            plugin,
+            seed,
+            known,
+        } => {
+            let mut begun = with_phone(|simulator| Hunt::begin(simulator, &plugin, seed))??;
+            begun.remember(known);
             let report = begun.report();
             *locked(&HUNT) = Some(begun);
 
@@ -699,6 +732,12 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
 
             Ok(HuntReply::Report(hunt.report()))
         })?,
+        HuntCommand::Learned => {
+            let hunt = locked(&HUNT);
+            let hunt = hunt.as_ref().ok_or("Nothing is being hunted")?;
+
+            Ok(HuntReply::Learned(hunt.learned()))
+        }
         HuntCommand::Replay { plugin, attempt } => with_phone(|simulator| {
             astral_phone::hunt::replay(simulator, &plugin, &attempt);
             HuntReply::Done(())

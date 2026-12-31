@@ -16,6 +16,7 @@ members = [
 	"crates/handwriting",
 	"crates/guest",
 	"crates/hook",
+	"crates/icon-recipe",
 	"crates/ipa-recipe",
 	"crates/launcher",
 	"crates/layout",
