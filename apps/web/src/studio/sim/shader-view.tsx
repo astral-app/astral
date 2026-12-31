@@ -139,12 +139,6 @@ export function ShaderView(props: ShaderViewProps) {
 		}
 	});
 
-	createEffect(shaderMoment, (moment) => {
-		if (moment) {
-			seconds = moment.seconds * (shaderInputs(props.node)[SPEED] || 1);
-		}
-	});
-
 	createEffect(
 		() => [canvas(), source(), inputs(), props.resting === true] as const,
 		([element, code, numbers, resting]) => {
