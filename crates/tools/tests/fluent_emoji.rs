@@ -45,7 +45,7 @@ fn the_times_of_every_picture_are_read() {
     .concat();
 
     assert_eq!(delays(&png), [42, 50]);
-    assert_eq!(delays(&png[..5]), []);
+    assert_eq!(delays(&png[..5]), Vec::<u32>::new());
 }
 
 #[test]
@@ -56,6 +56,6 @@ fn half_the_pictures_stay_and_the_animation_lasts_as_long() {
     assert_eq!(kept, [(0, 84), (2, 84), (4, 42)]);
     assert_eq!(
         kept.iter().map(|(_, shown)| shown).sum::<u32>(),
-        all.iter().sum()
+        all.iter().sum::<u32>()
     );
 }
