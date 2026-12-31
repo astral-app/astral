@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.94.2"
 published = "0.94.2"
-sequence = 233
+sequence = 234
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -821,6 +821,14 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins.previous]]
+version = "0.0.13"
+min_api_version = "0.36.0"
+commit = "760ec3e1f18d0d385d6690a0a0a64abdea3d61f9"
+folder = "packages/addons/plugins/gif-provider-switcher"
+base = "plugins/astral.gif-provider-switcher@0.0.13/"
+permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
+
+[[plugins.previous]]
 version = "0.0.12"
 min_api_version = "0.20.0"
 commit = "24958fc38a66022844323b61b37f91f0d166e8e5"
@@ -834,14 +842,6 @@ min_api_version = "0.2.0"
 commit = "fefdb47bc9253e0f251d668a65a2944f278cfa16"
 folder = "packages/addons/plugins/gif-provider-switcher"
 base = "plugins/astral.gif-provider-switcher@0.0.9/"
-permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
-
-[[plugins.previous]]
-version = "0.0.6"
-min_api_version = "0.1.42"
-commit = "5206b37ed2c51bf93d7a9a6a2880128ac185e32c"
-folder = "packages/addons/plugins/gif-provider-switcher"
-base = "plugins/astral.gif-provider-switcher@0.0.6/"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 
 [[plugins]]
@@ -3627,7 +3627,7 @@ id = "957164619061932045"
 id = "astral.better-ban-reasons"
 name = "Better Ban Reasons"
 version = "0.0.7"
-min_api_version = "0.16.0"
+min_api_version = "0.35.0"
 description = "Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen."
 icon = "HammerIcon"
 permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
@@ -3638,6 +3638,14 @@ updated = 1798660134
 [[plugins.authors]]
 name = "Vanity"
 id = "1288283101402763326"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.16.0"
+commit = "6dd3adf42b404c2b835430013c191ab564407c77"
+folder = "packages/addons/plugins/better-ban-reasons"
+base = "plugins/astral.better-ban-reasons@0.0.6/"
+permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 
 [[plugins.previous]]
 version = "0.0.2"
@@ -3739,6 +3747,27 @@ updated = 1798693347
 [[plugins.authors]]
 name = "Mime | N0_.q3"
 id = "957164619061932045"
+
+[[plugins.previous]]
+version = "0.0.3"
+min_api_version = "0.36.0"
+commit = "760ec3e1f18d0d385d6690a0a0a64abdea3d61f9"
+folder = "packages/addons/plugins/fake-nitro"
+base = "plugins/astral.fake-nitro@0.0.3/"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.messages",
+	"discord.permissions",
+	"discord.settings",
+	"events.gateway",
+	"messages.local",
+	"net.discord",
+	"ui.composer",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.2"
