@@ -66,6 +66,7 @@ import { NewAddonDialog } from './projects/new-addon-dialog';
 import { ProjectSidebar } from './projects/sidebar';
 import { Studio, VIEWS } from './studio';
 import { Session, fetchText } from './session';
+import { huntAfterEdits } from './testing/quiet-hunt';
 import { Layout, dragHandle } from './layout';
 import { Dialogs } from './workspace/dialogs';
 import { Debugger } from './debugging/trace';
@@ -124,6 +125,8 @@ export function StudioApp() {
 	let editor: EditorApi | undefined;
 	let top: HTMLElement | undefined;
 	let editorColumn: HTMLElement | undefined;
+
+	huntAfterEdits(session);
 
 	const isPlugin = () => studio.mode === 'plugin';
 
