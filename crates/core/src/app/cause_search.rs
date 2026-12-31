@@ -177,7 +177,7 @@ pub(super) fn explain_launch() -> bool {
     crate::support::executor::after(recovery::SETTLE, move || {
         let question = Question {
             title: tr("ASTRAL_CAUSE_TESTING_TITLE").into(),
-            message: tr_with("ASTRAL_CAUSE_TESTING", &[("count", launches.to_string())]),
+            message: tr_with("ASTRAL_CAUSE_TESTING", &[("number", launches.to_string())]),
             confirm: tr("ASTRAL_CAUSE_STOP").into(),
             cancel: tr("ASTRAL_CAUSE_GO_ON").into(),
             ..Question::default()
