@@ -109,8 +109,8 @@ fn two_addons_that_each_crash_are_no_single_addon() {
 fn addons_run_with_what_they_need() {
     let mut suspects = alone(20);
 
-    for index in 0..19 {
-        suspects[index].needs = vec![name(19), "library".into()];
+    for suspect in suspects.iter_mut().take(19) {
+        suspect.needs = vec![name(19), "library".into()];
     }
 
     for planted in 0..20 {

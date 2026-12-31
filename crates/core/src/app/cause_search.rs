@@ -183,7 +183,7 @@ pub(super) fn explain_launch() -> bool {
             ..Question::default()
         };
 
-        super::questions::ask_to(&question, || stop(End::NoSingleAddon));
+        super::questions::ask_to(&question, || stop());
     });
 
     true
@@ -253,12 +253,12 @@ fn finish(end: &End) {
 }
 
 /// Ends a search without an answer. Addons stay off for the rest of this launch.
-fn stop(end: End) {
+fn stop() {
     if !searching() {
         return;
     }
 
-    finish(&end);
+    finish(&End::NoSingleAddon);
     recovery::pause_here();
 }
 
@@ -297,13 +297,13 @@ pub(super) fn note_healthy() -> bool {
             if state().is_some_and(|state| save(state, &answered)) {
                 ask_to_go_on();
             } else {
-                stop(End::NoSingleAddon);
+                stop();
             }
 
             true
         }
         Step::Ended(End::NoSingleAddon) => {
-            stop(End::NoSingleAddon);
+            stop();
             announce(&End::NoSingleAddon);
 
             true
