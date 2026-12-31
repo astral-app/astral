@@ -129,7 +129,7 @@ impl World {
         self.keep_role(guild, "GUILD_ROLE_UPDATE", changed)
     }
 
-    fn keep_role(&mut self, guild: &str, event: &str, role: Value) -> Answer {
+    pub(crate) fn keep_role(&mut self, guild: &str, event: &str, role: Value) -> Answer {
         if let Some(found) = self.guilds.get_mut(guild) {
             found
                 .roles

@@ -518,3 +518,54 @@
 	color: var(--fg-3);
 	font: var(--pg-meta);
 }
+
+/* ---------- function finder ---------- */
+.pg-finder[data-slot='dialog-content'] {
+	width: min(640px, calc(100vw - 24px));
+}
+
+.pg-finder-question {
+	height: auto;
+	padding: 10px 12px;
+	font: 12px/1.5 var(--font-mono);
+	resize: vertical;
+}
+
+.pg-found-list {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pg-found {
+	display: grid;
+	gap: 4px;
+	width: 100%;
+	padding: 8px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 140ms var(--ease-out);
+}
+
+.pg-found:hover,
+.pg-found:focus-visible {
+	outline: none;
+	background: var(--wash);
+}
+
+.pg-found-call {
+	overflow-wrap: anywhere;
+	color: var(--fg);
+	font: 12px/1.5 var(--font-mono);
+}
+
+.pg-found-doc {
+	margin: 0;
+	color: var(--fg-2);
+	font: var(--pg-meta);
+}

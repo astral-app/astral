@@ -188,7 +188,7 @@ fn rep(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     let separator = separator.as_deref().unwrap_or_default();
 
-    if count <= 0 {
+    if count <= 0 || (text.is_empty() && separator.is_empty()) {
         return Ok(vec![Value::str("")]);
     }
 

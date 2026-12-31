@@ -9,6 +9,7 @@ import {
 import type { PluginFiles } from '~/studio/workspace/plugin-files';
 import { createPluto } from './pluto';
 import { ReliableEngine } from './reliable';
+import type { Found as FoundFunction } from './rust/function-finder-search.gen';
 
 export type CheckRequest =
 	| { id: number; kind: 'start'; module: WebAssembly.Module }
@@ -20,11 +21,12 @@ export type CheckRequest =
 			failure: string | null;
 			files: PluginFiles;
 	  }
-	| { id: number; kind: 'marks'; text: string; files: PluginFiles };
+	| { id: number; kind: 'marks'; text: string; files: PluginFiles }
+	| { id: number; kind: 'functions'; question: string };
 
-export type CheckReply =
-	| { id: number; value: Checked | Marks | null }
-	| { id: number; error: string };
+export type CheckAnswer = Checked | Marks | FoundFunction[] | null;
+
+export type CheckReply = { id: number; value: CheckAnswer } | { id: number; error: string };
 
 let printed: string[] = [];
 let starting: Promise<CheckingEngine> | undefined;
@@ -56,7 +58,7 @@ async function start(module: WebAssembly.Module): Promise<CheckingEngine> {
 	};
 }
 
-async function answer(request: CheckRequest): Promise<Checked | Marks | null> {
+async function answer(request: CheckRequest): Promise<CheckAnswer> {
 	if (request.kind === 'start') {
 		starting ??= start(request.module);
 		await starting;
@@ -70,9 +72,14 @@ async function answer(request: CheckRequest): Promise<Checked | Marks | null> {
 
 	const engine = await starting;
 
-	return request.kind === 'check'
-		? checkIn(engine, request.source, request.known, request.failure, request.files)
-		: marksIn(engine, request.text, request.files);
+	switch (request.kind) {
+		case 'check':
+			return checkIn(engine, request.source, request.known, request.failure, request.files);
+		case 'marks':
+			return marksIn(engine, request.text, request.files);
+		case 'functions':
+			return engine.tool('function_by_example', request.question);
+	}
 }
 
 self.addEventListener('message', (event: MessageEvent<CheckRequest>) => {
