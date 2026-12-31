@@ -529,7 +529,9 @@ pub fn model() -> Page {
 }
 
 fn lock_rows(status: &Status) -> Vec<Row> {
-    if status.enabled && !status.syncing {
+    let shown = status.enabled || cloud::lock::was_unlocked_elsewhere();
+
+    if shown && !status.syncing {
         sync_lock::rows()
     } else {
         Vec::new()
