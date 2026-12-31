@@ -27,7 +27,7 @@ export type BridgeRequest = { after?: number };
 
 export type BuildPalette = { palette?: string | null };
 
-export type CaughtCall = { call: LuaPins.Call | null; problem: string | null };
+export type CaughtCall = { call: LuaPins.Call | null; problem: string | null; is_waiting: boolean };
 
 export type ChaosJob = { seed?: number | null };
 

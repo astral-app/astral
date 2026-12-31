@@ -24,8 +24,8 @@ use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::pinned;
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
-use astral_phone::walk;
 use astral_phone::together::{self, Added, Difference, Step};
+use astral_phone::walk;
 
 use astral_phone::{
     App, Chaos, Frame, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why,
@@ -700,10 +700,12 @@ pub enum PinCommand {
 }
 
 /// The next call of a function: still to come, copied, or one that can't be pinned.
-#[derive(Default, Serialize)]
+#[derive(Serialize)]
 pub struct CaughtCall {
     call: Option<pins::Call>,
     problem: Option<String>,
+    /// Whether the phone still knows which call to copy.
+    is_waiting: bool,
 }
 
 #[derive(Serialize)]
@@ -717,16 +719,16 @@ pub enum PinReply {
 }
 
 fn caught_call() -> CaughtCall {
-    match pins::caught() {
-        None => CaughtCall::default(),
-        Some(Ok(call)) => CaughtCall {
-            call: Some(call),
-            problem: None,
-        },
-        Some(Err(problem)) => CaughtCall {
-            call: None,
-            problem: Some(problem),
-        },
+    let (call, problem) = match pins::caught() {
+        None => (None, None),
+        Some(Ok(call)) => (Some(call), None),
+        Some(Err(problem)) => (None, Some(problem)),
+    };
+
+    CaughtCall {
+        call,
+        problem,
+        is_waiting: pins::waiting(),
     }
 }
 
@@ -748,9 +750,7 @@ pub fn pin(command: PinCommand) -> Result<PinReply, String> {
             pins::stop_waiting();
             Ok(PinReply::Done(()))
         }
-        PinCommand::Make { pinned } => {
-            with_phone(|_| pinned::make(&pinned))?.map(PinReply::Made)
-        }
+        PinCommand::Make { pinned } => with_phone(|_| pinned::make(&pinned))?.map(PinReply::Made),
         PinCommand::Test { pinned } => {
             with_phone(|_| pinned::write_test(&pinned))?.map(PinReply::Test)
         }

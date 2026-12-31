@@ -853,9 +853,15 @@ export function StudioApp() {
 														heat={instruments.coverageOf(
 															chunkOf(session.control.addonId, path),
 														)}
-														values={session.control.values.linesOf(
-															chunkOf(session.control.addonId, path),
-														)}
+														values={
+															session.pins.linesOf(path) ??
+															session.control.values.linesOf(
+																chunkOf(
+																	session.control.addonId,
+																	path,
+																),
+															)
+														}
 														onEarlierValues={(line) =>
 															session.control.values.earlier(
 																chunkOf(

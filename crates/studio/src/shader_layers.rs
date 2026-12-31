@@ -318,8 +318,12 @@ fn step(layer: &Layer) -> String {
     let number = |index: usize| {
         let (_, min, max, start) = shape.sliders[index];
 
-        layer.values.get(index).map_or(start, |value| value.clamp(min, max))
+        layer
+            .values
+            .get(index)
+            .map_or(start, |value| value.clamp(min, max))
     };
+
     let [first, second] = layer.colors;
 
     format!(
@@ -450,7 +454,10 @@ fn renamed(code: &str, from: &str, to: &str) -> String {
 
     while let Some(at) = rest.find(from) {
         let end = at + from.len();
-        let before = rest[..at].bytes().next_back().or_else(|| text.bytes().next_back());
+        let before = rest[..at]
+            .bytes()
+            .next_back()
+            .or_else(|| text.bytes().next_back());
         let is_whole = before.is_none_or(|byte| !is_word(byte) && byte != b'.')
             && rest.as_bytes().get(end).is_none_or(|byte| !is_word(*byte));
         text.push_str(&rest[..at]);
@@ -474,12 +481,14 @@ fn functions(code: &str) -> Vec<&str> {
 /// Code written by hand as one layer. Its functions get names of their own, so new layers can stand beside it.
 fn owned(code: &str) -> Layer {
     let mut own = code.trim_end().to_owned();
+
     let is_taken = |name: &str| {
         name == "paint"
             || name == OWN_PAINT
             || name.starts_with("layer_")
             || name.starts_with("blend_")
     };
+
     let mut taken: Vec<String> = functions(code)
         .into_iter()
         .filter(|name| is_taken(name))
@@ -512,7 +521,13 @@ mod tests {
 
     use super::{Blend, Layer, MOST_LAYERS, OWN, SHAPES, choices, read, write};
 
-    fn layer(kind: &str, values: [f64; 4], colors: [usize; 2], strength: f64, blend: Blend) -> Layer {
+    fn layer(
+        kind: &str,
+        values: [f64; 4],
+        colors: [usize; 2],
+        strength: f64,
+        blend: Blend,
+    ) -> Layer {
         Layer {
             kind: kind.to_owned(),
             values: values.to_vec(),
@@ -525,7 +540,11 @@ mod tests {
 
     fn started(kind: &str) -> Layer {
         let choices = choices();
-        let kind = choices.kinds.iter().find(|known| known.kind == kind).unwrap();
+        let kind = choices
+            .kinds
+            .iter()
+            .find(|known| known.kind == kind)
+            .unwrap();
 
         Layer {
             kind: kind.kind.to_owned(),
@@ -595,7 +614,9 @@ mod tests {
         let joined = [started("mist"), layers[0].clone(), started("rays")];
         let code = checked(&joined);
 
-        let changed = code.replace("* 4375.85", "* 4375.95").replace("0.65", "0.6");
+        let changed = code
+            .replace("* 4375.85", "* 4375.95")
+            .replace("0.65", "0.6");
         let again = read(&changed);
         assert_eq!(again.len(), 1);
         checked(&[again[0].clone(), started("stars")]);

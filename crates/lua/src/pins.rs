@@ -17,12 +17,14 @@ use crate::origins::Insertion;
 
 /// The global a followed plugin keeps the pinned function in.
 pub const PINNED: &str = "__astral_pinned_function";
+
 const KEEP: &str = "__astral_pin";
 const DEEPEST: usize = 12;
 const LONGEST: usize = 64 * 1024;
 const LONGEST_STATE: usize = 4 * 1024;
 const MOST_UPVALUES: c_int = 200;
 const DEEPEST_STATE: usize = 4;
+
 const RESERVED: &[&str] = &[
     "and", "break", "case", "class", "continue", "default", "do", "else", "elseif", "end", "enum",
     "false", "for", "function", "goto", "if", "in", "local", "new", "nil", "not", "or", "repeat",
@@ -261,8 +263,9 @@ fn number(lua: &Lua, index: c_int) -> String {
 }
 
 fn is_name(text: &str) -> bool {
-    let is_part =
-        |(at, byte): (usize, u8)| byte == b'_' || byte.is_ascii_alphabetic() || (at > 0 && byte.is_ascii_digit());
+    let is_part = |(at, byte): (usize, u8)| {
+        byte == b'_' || byte.is_ascii_alphabetic() || (at > 0 && byte.is_ascii_digit())
+    };
 
     !text.is_empty() && text.bytes().enumerate().all(is_part) && !RESERVED.contains(&text)
 }
@@ -296,6 +299,7 @@ impl Writing {
 
     fn entry(self, lua: &mut Lua, depth: usize) -> Result<String, String> {
         let name = lua.is_string(-2).then(|| lua.text(-2)).flatten();
+
         let value = if self.hides && name.as_deref().is_some_and(is_private) {
             quoted(HIDDEN.as_bytes())
         } else {
@@ -392,6 +396,7 @@ fn read_state(lua: &mut Lua, function: c_int, depth: usize, state: &mut BTreeMap
             } else {
                 code
             };
+
             state.insert(name, shown);
         }
 
@@ -415,9 +420,10 @@ fn argument(lua: &mut Lua, name: &str) -> Result<Argument, String> {
 
 fn takes(lua: &mut Lua, frame: CallFrame, parameters: &[String]) -> bool {
     let top = lua.top();
-    let is_same = (1..)
-        .zip(parameters)
-        .all(|(slot, name)| lua.get_local(frame, slot).is_some_and(|found| found == *name || !is_name(name)));
+    let is_same = (1..).zip(parameters).all(|(slot, name)| {
+        lua.get_local(frame, slot)
+            .is_some_and(|found| found == *name || !is_name(name))
+    });
     lua.set_top(top);
 
     is_same
@@ -484,9 +490,10 @@ pub(crate) fn insertions(chunk: &str, source: &str) -> Vec<Insertion> {
     let mut found = Vec::new();
     collect(source, tree.root_node(), &mut found);
 
-    let Some(Found { node, .. }) = found.into_iter().find(|found| {
-        found.function.name == target.name && found.function.which == target.which
-    }) else {
+    let Some(Found { node, .. }) = found
+        .into_iter()
+        .find(|found| found.function.name == target.name && found.function.which == target.which)
+    else {
         return Vec::new();
     };
 

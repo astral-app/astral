@@ -320,11 +320,14 @@ impl Marker<'_> {
     fn step(&mut self, parent: Node, node: Node) {
         let is_statement = matches!(parent.kind(), "block" | "chunk")
             && node.is_named()
-            && !matches!(node.kind(), "comment" | "return_statement");
+            && !matches!(
+                node.kind(),
+                "comment" | "return_statement" | "empty_statement"
+            );
 
         if self.follows && is_statement {
             let id = self.site(node, BranchKind::Statement);
-            self.insert(node.start_byte(), format!("{ENTERED}({id});"));
+            self.insert(node.start_byte(), format!(" {ENTERED}({id});"));
         }
     }
 
@@ -534,11 +537,16 @@ fn branch(lua: &mut Lua) -> Outcome {
         pass(hunt, Passed::Went(id, side));
 
         if let Some(shown) = shown {
-            let shown = if hunt.sites.get(id).is_some_and(|site| is_private(&site.text)) {
+            let shown = if hunt
+                .sites
+                .get(id)
+                .is_some_and(|site| is_private(&site.text))
+            {
                 HIDDEN.to_owned()
             } else {
                 shown
             };
+
             pass(hunt, Passed::Was(id, shown));
         }
     }

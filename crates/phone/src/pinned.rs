@@ -119,8 +119,8 @@ fn call(pinned: &Pinned) -> Result<Made, String> {
 /// Loads the plugin and calls only the pinned function, with the values of the pinned call.
 pub fn make(pinned: &Pinned) -> Result<Made, String> {
     let _held = host::lock();
-    let found = host::find(&pinned.plugin)
-        .ok_or_else(|| format!("{} is not installed", pinned.plugin))?;
+    let found =
+        host::find(&pinned.plugin).ok_or_else(|| format!("{} is not installed", pinned.plugin))?;
 
     if unsafe { (*found).signed } {
         return Err(format!(
@@ -163,10 +163,13 @@ pub fn write_test(pinned: &Pinned) -> Result<String, String> {
         is_shared: true,
         ..pinned.clone()
     };
+
     let made = make(&shared)?;
 
     if let Some(error) = made.error {
-        return Err(format!("The call fails without its private values: {error}"));
+        return Err(format!(
+            "The call fails without its private values: {error}"
+        ));
     }
 
     let way = made.reached_by.ok_or_else(|| {
@@ -181,7 +184,9 @@ pub fn write_test(pinned: &Pinned) -> Result<String, String> {
         .map(|returned| match returned {
             Returned {
                 is_private: true, ..
-            } => Err("The call gives back something private, which a test must not keep".to_owned()),
+            } => {
+                Err("The call gives back something private, which a test must not keep".to_owned())
+            }
             Returned {
                 code: Some(code), ..
             } => Ok(code),

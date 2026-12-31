@@ -49,11 +49,7 @@ impl Probe {
     }
 
     fn pin(&mut self, chunk: &str, function: &Function) -> Result<Call, String> {
-        pins::wait_for(
-            chunk.to_owned(),
-            function.line,
-            function.parameters.clone(),
-        );
+        pins::wait_for(chunk.to_owned(), function.line, function.parameters.clone());
         assert_eq!(pins::caught(), None);
         assert_eq!(host::eval(PLUGIN, "astral.state.go()"), "");
         self.simulator.tick(NOW_MS + 50.0);
@@ -129,13 +125,9 @@ fn a_call_of_a_text_helper_is_made_again_after_an_edit() {
 
     let file = probe.root.join("plugins").join(PLUGIN).join("lib/text.lua");
     let edited = HELPER.replace("trimmed:upper()", "trimmed:lower()");
-    let folder = file.parent().and_then(|lib| lib.parent()).expect("a folder");
     std::fs::write(&file, edited).expect("an edit");
-    host::reload(&folder.to_string_lossy());
-    assert_eq!(
-        code_of(&make(&pinned).expect("a call")),
-        ["\"hello!\""]
-    );
+    host::reload(PLUGIN);
+    assert_eq!(code_of(&make(&pinned).expect("a call")), ["\"hello!\""]);
 }
 
 #[test]
@@ -146,18 +138,20 @@ fn a_local_function_of_the_main_file_is_reached_and_its_effects_are_told() {
         .iter()
         .find(|function| function.name == "doubled")
         .expect("a function");
+
     let target = Target {
         chunk: PLUGIN.to_owned(),
         name: "doubled".to_owned(),
         which: 0,
     };
+
     let call = probe.pin(PLUGIN, doubled).expect("a pin");
     let pinned = pinned(target, call);
     let made = make(&pinned).expect("a call");
 
     assert_eq!(code_of(&made), ["8"]);
     assert_eq!(value_on(&made, 3, "twice").as_deref(), Some("8"));
-    assert_eq!(made.calls.get("astral.storage.set"), Some(&1));
+    assert_eq!(made.calls.get("storage.set"), Some(&1));
     assert_eq!(made.reached_by, None);
     assert!(write_test(&pinned).is_err());
 }

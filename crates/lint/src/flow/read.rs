@@ -496,6 +496,7 @@ impl Reader<'_> {
 
     fn step(&mut self, statement: &Statement, pointer: &str, index: usize) -> Step {
         let [at, end] = statement.span.unwrap_or_default();
+
         let mut step = Step {
             pointer: pointer.to_owned(),
             index,
