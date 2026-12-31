@@ -166,7 +166,8 @@ assert(patches["^"]({ key = "1" }) == nil and build_headers({ key = "1" }) == ni
 build_headers({ key = "2" })
 assert(#timers == 1, "and arranges the list once")
 run_timers()
-assert(#order == 0 and headers("1") == "DIRECT_MESSAGES", "without categories only the DM header is added")
+assert(#order == 1 and order[1] == "none", "an order without pins keeps every row drawn")
+assert(headers("1") == "DIRECT_MESSAGES", "without categories only the DM header is added")
 assert(row_height("1") == 93 and row_height("2") == 53, "which makes room for itself")
 
 open_menu("3")
@@ -274,7 +275,7 @@ view.press("edit")
 run_timers()
 assert(sheet.spec.title == "EDIT_CATEGORY" and sheet.spec.items[2].value == "Friends", "edits a category")
 sheet.handler("delete")
-assert(#categories() == 1 and #order == 0, "deleting it unpins its DMs")
+assert(#categories() == 1 and order[1] == "none", "deleting it unpins its DMs")
 press_header(nil, "open pin-2")
 view.press("delete")
 assert(#categories() == 0 and view == nil, "deletes from its own sheet too")
@@ -285,6 +286,15 @@ on_gateway({ type = astral.DispatchType.MessageCreate, data = {} })
 on_gateway({ type = astral.DispatchType.MessageCreate, data = {} })
 assert(#timers == 1, "arranges the list once for several new messages")
 run_timers()
+
+local shown_rows = rows
+rows = {}
+listeners.order()
+assert(patches["^"]({ key = "1" }) == nil and build_headers({ key = "1" }) == nil, "forgets the layout of a list that is gone")
+assert(#timers == 1, "and arranges the list once it is back")
+rows = shown_rows
+run_timers()
+assert(headers(rows[1]) == "DIRECT_MESSAGES", "as before")
 
 storage["categories:other"] = { { id = "pin-1", name = "Work", channels = { "4" }, collapsed = false } }
 me = "other"

@@ -4,6 +4,8 @@ local values = astral.settings.values
 
 local ROW = "dm.row:"
 local DIRECT_MESSAGES = "direct"
+-- Without pins, a key no DM has keeps the first row drawn, and with it the header above it.
+local ALL_ROWS = { "none" }
 local HEADER_HEIGHT = 40
 local ROW_HEIGHT = 53
 local ROW_MARGIN = { 8, 4, 8, 1 }
@@ -154,6 +156,7 @@ local fn arrange()
 	is_due = false
 	local keys = astral.ui.row_keys(ROW)
 	if #keys == 0 then
+		places = {}
 		return
 	end
 	local sections, pinned = sections_of(keys)
@@ -162,7 +165,7 @@ local fn arrange()
 		headers[section.id] = section
 	end
 	places = place(sections)
-	astral.ui.order_rows(ROW, pinned)
+	astral.ui.order_rows(ROW, #pinned > 0 and pinned or ALL_ROWS)
 	astral.ui.refresh({ element = ROW })
 end
 
