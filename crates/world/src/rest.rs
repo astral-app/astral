@@ -75,6 +75,29 @@ impl Call<'_> {
             .map(|(_, value)| value.as_str())
     }
 
+    /// What a search asks for in its address, as the body of a search by tabs names it.
+    pub fn filters(&self) -> Value {
+        let mut filters = json!({});
+
+        for (name, value) in &self.query {
+            match name.as_str() {
+                "channel_id" | "author_id" | "has" => {
+                    if let Some(known) = filters[name].as_array_mut() {
+                        known.push(json!(value));
+                    } else {
+                        filters[name] = json!([value]);
+                    }
+                }
+                "content" => filters[name] = json!(value),
+                "offset" => filters[name] = json!(value.parse::<u64>().unwrap_or_default()),
+                "pinned" => filters[name] = json!(value == "true"),
+                _ => {}
+            }
+        }
+
+        filters
+    }
+
     fn limit(&self) -> usize {
         self.query("limit")
             .and_then(|limit| limit.parse().ok())
@@ -286,6 +309,9 @@ impl World {
         }
 
         match call.path.as_slice() {
+            ["channels", "preload-messages"] if call.method == "POST" => {
+                Some(Ok(self.preloaded(call.body)))
+            }
             ["channels", channel, rest @ ..] => self.channel_route(call, channel, rest),
             ["users", "@me", rest @ ..] => self.own_route(call, rest),
             ["users", user, rest @ ..] => self.user_route(call, user, rest),
@@ -415,6 +441,17 @@ impl World {
             ("GET", ["messages", "search"]) => {
                 Some(Ok(self.search(call, &|_, known| known == channel)))
             }
+            ("POST", ["messages", "search", "tabs"]) => {
+                Some(Ok(self.search_tabs(call.body, &|_, known| known == channel)))
+            }
+            ("POST", ["post-data"]) => Some(
+                self.require(channel, READ_HISTORY)
+                    .map(|()| self.post_data(call.body)),
+            ),
+            ("GET", ["threads", "search"]) => Some(
+                self.require(channel, READ_HISTORY)
+                    .map(|()| self.thread_search(call, channel)),
+            ),
             ("GET", ["threads", "archived", ..]) => Some(Ok(self.archived_threads(channel))),
             ("POST", ["attachments"]) => Some(self.upload_slots(channel, call.body)),
             ("PUT" | "DELETE", ["thread-members", "@me"]) => {

@@ -16,7 +16,7 @@ const RESENT_AFTER: f64 = 2.0;
 const LUCK: u64 = 59;
 pub(crate) const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
 const LOST_ERROR: &str = "request failed: timeout";
-const LOST_ON_THE_WAY: &str = "lost before Discord got it";
+pub(super) const LOST_ON_THE_WAY: &str = "lost before Discord got it";
 const TYPING: &str = "TYPING_START";
 
 /// How the phone reaches Discord. The page's network profiles have the same names.
@@ -322,7 +322,7 @@ impl Simulator {
         self.stale = true;
     }
 
-    fn tell_loss(&self, method: &str, route: &str, reason: &str) {
+    pub(super) fn tell_loss(&self, method: &str, route: &str, reason: &str) {
         self.phone
             .bridge()
             .note_call("Request", &format!("{method} {route}"), reason);
