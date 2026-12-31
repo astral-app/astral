@@ -142,12 +142,22 @@ pub(super) struct Maker {
     pub(super) offset: Option<usize>,
 }
 
+/// A patch names the message it changed, but one call changes them all.
+fn without_message(way: &str) -> &str {
+    match way.rsplit_once(':') {
+        Some((_, id)) if id.chars().all(|digit| digit.is_ascii_digit()) => {
+            &way[..way.len() - id.len()]
+        }
+        _ => way,
+    }
+}
+
 pub(super) fn maker_of(node: i64) -> Option<Maker> {
     provenance::claims_on(i32::try_from(node).ok()?)
         .pop()
         .map(|claim| Maker {
             addon: claim.owner,
-            call: claim.way,
+            call: without_message(&claim.way).to_owned(),
             offset: claim.place,
         })
 }
@@ -263,7 +273,7 @@ impl Watch {
             &drawn_by_discord,
             &mut shown,
         );
-        self.seen = shown;
+        self.seen.extend(shown);
     }
 
     /// Phoenix moves these on a thread of its own, so the simulated screen does not show them.

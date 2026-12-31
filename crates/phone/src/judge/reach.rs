@@ -9,6 +9,7 @@ use crate::simulator::{Simulator, is_from_discord};
 
 const MOST_TRIED: usize = 240;
 const DEEPEST: usize = 4;
+const DEEPEST_OF_DISCORDS: usize = 2;
 const ASTRAL: &str = "astral";
 
 /// Something an addon put on the screen that a person can press or type into, and the way there.
@@ -108,7 +109,15 @@ impl Reach {
         }
 
         for OwnControl { deed, node, label } in hunt::unpressed(simulator, &mut self.pressed) {
-            if let Some(offset) = made_by(&plugin, &node) {
+            let Some(offset) = made_by(&plugin, &node) else {
+                self.look_behind(&way, deed, false);
+                continue;
+            };
+
+            if self
+                .known
+                .insert(format!("{label} {offset:?} {}", is_hold(&deed)))
+            {
                 self.buttons.push(Reached {
                     way: way.clone(),
                     deed: deed.clone(),
@@ -116,30 +125,33 @@ impl Reach {
                     offset,
                 });
                 self.look_behind(&way, deed, true);
-            } else {
-                self.look_behind(&way, deed, false);
             }
         }
     }
 
-    fn look_behind(&mut self, way: &[Deed], deed: Deed, first: bool) {
+    /// An addon's own controls are followed further than Discord's.
+    fn look_behind(&mut self, way: &[Deed], deed: Deed, is_own: bool) {
         let presses = way
             .iter()
             .filter(|deed| matches!(deed, Deed::Press { .. }))
             .count();
 
-        if presses >= DEEPEST {
+        if presses >= if is_own { DEEPEST } else { DEEPEST_OF_DISCORDS } {
             return;
         }
 
         let further = way.iter().cloned().chain([deed]).collect();
 
-        if first {
+        if is_own {
             self.waiting.push_front(further);
         } else {
             self.waiting.push_back(further);
         }
     }
+}
+
+fn is_hold(deed: &Deed) -> bool {
+    matches!(deed, Deed::Press { hold: true, .. })
 }
 
 fn deed_kind(deed: &Deed) -> Option<usize> {

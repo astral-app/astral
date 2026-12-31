@@ -9,11 +9,11 @@ use crate::simulator::{Simulator, is_discords, is_from_discord, locate, name_of}
 
 const MOST_ON_A_SCREEN: usize = 60;
 const MOST_ALIKE: usize = 4;
-const NUMBERED: [&str; 2] = ["astral.sheet.", "astral.input."];
-const UNNAMED: &str = "unnamed in a sheet";
+const NUMBERED: [&str; 3] = ["astral.sheet.", "astral.input.", "astral.tap."];
+const UNNAMED: &str = "unnamed";
 pub const SENTENCE: &str = "I was about to say something important";
 
-/// What a person calls a control. The numbers of an addon's sheets change every time one opens.
+/// What a person calls a control. The numbers in the names of an addon's controls change.
 fn steady_name(pressed: &Pressed<'_>) -> String {
     let id = routes::id_of(pressed.node);
 
