@@ -10,7 +10,6 @@ use super::{Delivery, Outgoing, carrier};
 use crate::app::exchange::{self, Decision};
 use crate::app::{CompletedRequest, passed_requests};
 use crate::lua::host::http::{HttpRequest, HttpResponse, MAXIMUM_HTTP_BODY};
-use crate::network::content_encoding;
 use crate::network::host_requests::{self, Request};
 use crate::support::address::{host_of, path_of};
 use crate::support::base64::encode_base64;
@@ -430,10 +429,21 @@ fn plain<'a>(headers: &[(String, String)], body: &'a [u8]) -> Option<Cow<'a, [u8
         return Some(Cow::Borrowed(body));
     }
 
-    match content_encoding::decode(encoding, body, MAXIMUM_HTTP_BODY as u64) {
-        Ok((plain, false)) => Some(Cow::Owned(plain)),
+    decoded(encoding, body).map(Cow::Owned)
+}
+
+#[cfg(feature = "http")]
+fn decoded(encoding: &str, body: &[u8]) -> Option<Vec<u8>> {
+    match crate::network::content_encoding::decode(encoding, body, MAXIMUM_HTTP_BODY as u64) {
+        Ok((plain, false)) => Some(plain),
         _ => None,
     }
+}
+
+/// The studio's phone has no compressed traffic, so its build leaves the decoders out.
+#[cfg(not(feature = "http"))]
+fn decoded(_encoding: &str, _body: &[u8]) -> Option<Vec<u8>> {
+    None
 }
 
 fn reply_in(frame: &Frame) -> Result<HttpResponse, &'static str> {
