@@ -42,6 +42,7 @@ mod bridge_discovery;
 mod bundles;
 mod byte_search;
 mod captured_screen;
+mod cause_search;
 mod changed_requests;
 mod changelog;
 mod client_requests;

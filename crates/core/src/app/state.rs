@@ -162,6 +162,10 @@ impl App {
         self.failed_launches
     }
 
+    pub fn enter_recovery(&self) {
+        self.recovering.store(true, Ordering::Release);
+    }
+
     pub fn end_recovery(&self) -> bool {
         self.recovering.swap(false, Ordering::AcqRel)
     }
