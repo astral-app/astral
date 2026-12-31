@@ -70,6 +70,7 @@ mod native_insert;
 mod objc_boxing;
 mod objc_calls;
 mod og;
+mod open_tables;
 mod parity;
 mod phoenix_apk;
 mod phoenix_data;
