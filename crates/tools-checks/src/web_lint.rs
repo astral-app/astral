@@ -117,7 +117,7 @@ fn format(root: &Path, fix: bool) -> Result<(), String> {
     }
 
     run(&OXFMT, root, &["--config", FORMAT_CONFIG, "--check"])
-        .map_err(|error| format!("{error}, run cargo astral format"))
+        .map_err(|error| format!("{error}, run whizzler astral format"))
 }
 
 pub fn format_web() -> Result<(), String> {

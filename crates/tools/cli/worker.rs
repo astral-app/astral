@@ -1,6 +1,5 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -366,7 +365,7 @@ pub fn shim(handlers: &[&str], classes: &[&str]) -> String {
 
 fn build_worker(directory: &Path) -> Result<(), String> {
     let config = load(directory)?;
-    let status = Command::new("cargo")
+    let status = astral_tools_build::repo::cached_command("cargo")
         .args(["build", "--release", "--target", WASM_TARGET])
         .current_dir(directory)
         .status()

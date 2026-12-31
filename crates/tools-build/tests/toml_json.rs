@@ -18,7 +18,7 @@ fn committed_json_matches_its_toml_source() {
         assert_eq!(
             committed,
             expected,
-            "{} is out of date; run cargo astral format",
+            "{} is out of date; run whizzler astral format",
             path.display()
         );
     }

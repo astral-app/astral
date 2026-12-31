@@ -107,6 +107,11 @@ jobs:
           key: ${{ steps.key.outputs.key }}
           token: ${{ github.token }}
 
+      - uses: ./.github/actions/whizzler
+        if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
+        with:
+          depot: cli
+
       - if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
         continue-on-error: true
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
@@ -131,7 +136,7 @@ jobs:
         run: |
           source .github/actions/cli-claim/stored.sh
           compile() {
-            mbx build --quiet -p astral-tools --bin astral &&
+            whizzler build --quiet -p astral-tools --bin astral &&
               mkdir -p .astral-cli &&
               cp target/debug/astral .astral-cli/astral
           }
@@ -164,3 +169,6 @@ jobs:
         with:
           key: ${{ steps.key.outputs.key }}
           path: .astral-cli/astral
+
+      - if: steps.compile.outcome == 'success'
+        uses: ./.github/actions/keep-whizzler-depot

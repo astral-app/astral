@@ -624,7 +624,7 @@ pub fn run(check: bool) -> Result<(), String> {
 
     if check {
         return Err(format!(
-            "{LIBRARY} is out of date with {WIT}; run `cargo astral sdk wit`"
+            "{LIBRARY} is out of date with {WIT}; run `whizzler astral sdk wit`"
         ));
     }
 

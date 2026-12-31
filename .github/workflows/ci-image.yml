@@ -52,9 +52,11 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/whizzler
+
       - name: Build the astral CLI
         run: |
-          mbx build --quiet -p astral-tools --bin astral
+          whizzler build --quiet -p astral-tools --bin astral
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - uses: ./.github/actions/ios-linux-tools
