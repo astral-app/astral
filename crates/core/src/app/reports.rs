@@ -597,6 +597,10 @@ pub fn bundle_identifier() -> String {
     text(&environment_facts(), "bundleIdentifier")
 }
 
+pub fn discord_build() -> String {
+    text(&environment_facts(), "discordBuild")
+}
+
 pub fn device_name() -> String {
     let facts = environment_facts();
 
