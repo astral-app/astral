@@ -5,6 +5,9 @@ use crate::drawing::Stroke;
 /// Points closer to the line through their neighbours than this are the finger shaking.
 const SHAKE: f64 = 3.0;
 
+/// Turns sharper than this, in radians, are corners somebody meant.
+const CORNER: f64 = 0.8;
+
 const TOLERANCE: f64 = 1.0;
 
 fn distance_to_line(point: Point, start: Point, end: Point) -> f64 {
@@ -41,13 +44,26 @@ fn simplified(points: &[Point]) -> Vec<Point> {
     }
 }
 
-/// A smooth line that bends at the drawn points.
+fn is_corner(before: Point, at: Point, after: Point) -> bool {
+    let (arriving, leaving) = (at - before, after - at);
+
+    arriving.cross(leaving).atan2(arriving.dot(leaving)).abs() > CORNER
+}
+
+/// A smooth line that bends at the drawn points and keeps its corners.
 fn smooth(points: &[Point]) -> BezPath {
     let mut path = BezPath::new();
     path.move_to(points[0]);
 
-    for pair in points[1..].windows(2) {
-        path.quad_to(pair[0], pair[0].midpoint(pair[1]));
+    for near in points.windows(3) {
+        let middle = near[1].midpoint(near[2]);
+
+        if is_corner(near[0], near[1], near[2]) {
+            path.line_to(near[1]);
+            path.line_to(middle);
+        } else {
+            path.quad_to(near[1], middle);
+        }
     }
 
     path.line_to(points[points.len() - 1]);

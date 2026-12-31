@@ -810,9 +810,16 @@
 	width: min(480px, calc(100vw - 24px));
 }
 
+.hand-dialog .pg-project-foot {
+	gap: var(--s-2);
+	align-items: center;
+}
+
 .hand-pad {
-	width: 100%;
-	max-height: 46vh;
+	flex: none;
+	align-self: center;
+	width: min(100%, 46vh * 5 / 6);
+	aspect-ratio: 5 / 6;
 	border-radius: var(--r-xs);
 	background: oklch(0 0 0 / 0.18);
 	box-shadow: var(--sh-well);

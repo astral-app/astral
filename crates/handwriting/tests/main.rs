@@ -100,6 +100,18 @@ fn a_line_becomes_a_shape_as_thick_as_the_pen() {
 }
 
 #[test]
+fn a_sharp_tip_is_as_high_as_it_was_drawn() {
+    let letters = drawing(&[('A', &[&[100, 0, 300, 700, 500, 0]])]);
+    let shape = shape(&built(&letters, REGULAR), 'A');
+
+    assert!(
+        shape.bounding_box().y1 >= 700.0,
+        "{:?}",
+        shape.bounding_box()
+    );
+}
+
+#[test]
 fn a_line_that_crosses_itself_has_no_holes_where_it_crosses() {
     let loops: &[i16] = &[0, 0, 300, 400, 200, 600, 100, 400, 400, 0, 100, 0, 300, 200];
     let shape = shape(&built(&drawing(&[('l', &[loops])]), REGULAR), 'l');

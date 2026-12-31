@@ -36,9 +36,21 @@ const PERCENT = 100;
 const THINNEST_PEN = 30;
 const THICKEST_PEN = 140;
 const PHONES = [
-	{ label: 'iPhone', fonts: '-apple-system, system-ui, sans-serif' },
-	{ label: 'Android', fonts: 'Roboto, sans-serif' },
+	{ label: 'iPhone', font: '-apple-system' },
+	{ label: 'Android', font: 'Roboto' },
 ];
+
+function widthIn(font: string): number {
+	const canvas = document.createElement('canvas').getContext('2d')!;
+
+	canvas.font = `100px ${font}`;
+
+	return canvas.measureText(LETTERS.join('')).width;
+}
+
+function isInstalled(font: string): boolean {
+	return widthIn(`${font}, monospace`) !== widthIn('monospace');
+}
 
 function previewRules(fonts: Map<FaceName, FontFile>): string {
 	return Object.entries(PREVIEW_WEIGHTS)
@@ -199,14 +211,23 @@ export function HandwritingDialog(props: HandwritingDialogProps) {
 				<For each={PHONES}>
 					{(phone) => (
 						<div class='hand-sample'>
-							<span class='builder-meta'>{phone.label}</span>
-							<p style={{ 'font-family': `"${PREVIEW_FAMILY}", ${phone.fonts}` }}>
+							<span class='builder-meta'>
+								{phone.label}
+								{isInstalled(phone.font)
+									? ''
+									: ', whose own font is missing here, so a similar one stands in'}
+							</span>
+							<p
+								style={{
+									'font-family': `"${PREVIEW_FAMILY}", ${phone.font}, sans-serif`,
+								}}
+							>
 								The quick brown fox jumps, <b>over 13 lazy dogs!</b> 🦊 Привет
 							</p>
 							<Show when={skipped().length > 0}>
 								<p class='builder-meta'>
 									Skipped:{' '}
-									<span style={{ 'font-family': phone.fonts }}>
+									<span style={{ 'font-family': `${phone.font}, sans-serif` }}>
 										{skipped().join(' ')}
 									</span>
 								</p>
