@@ -700,7 +700,9 @@ pub(crate) fn follow(
         let found = host::find(plugin).ok_or_else(|| format!("{plugin} is not installed"))?;
 
         if unsafe { (*found).signed } {
-            return Err(format!("{plugin} is a released copy; open its source first"));
+            return Err(format!(
+                "{plugin} is a released copy; open its source first"
+            ));
         }
     }
 

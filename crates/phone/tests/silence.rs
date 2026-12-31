@@ -244,6 +244,7 @@ fn what_happened_on_one_phone_can_happen_on_another() {
 fn walked(name: &str, source: &str, deeds: Vec<Again>) -> Walk {
     let (mut simulator, root) = phone_with(name, source, PERMISSIONS);
     let ends_there = !deeds.is_empty();
+
     let way = Way {
         plugin: PLUGIN.to_owned(),
         replay: Replay {
@@ -252,6 +253,7 @@ fn walked(name: &str, source: &str, deeds: Vec<Again>) -> Walk {
             missed: Vec::new(),
         },
     };
+
     let walked = walk(&mut simulator, &way).expect("a walk");
     let _ = std::fs::remove_dir_all(root);
 
@@ -287,13 +289,18 @@ fn a_walk_shows_the_branch_not_taken_and_what_was_compared() {
         ],
         "only the last event counts"
     );
+
     let [first, second] = way.checked.as_slice() else {
         panic!("{way:#?}");
     };
+
     assert_eq!((first.line, first.yes, first.no), (4, 0, 1));
     assert_eq!(first.compared[0].left, "\"7\"");
     assert_eq!(first.compared[0].right, "\"8\"");
-    assert_eq!((second.line, second.no, second.value.as_str()), (6, 1, "nil"));
+    assert_eq!(
+        (second.line, second.no, second.value.as_str()),
+        (6, 1, "nil")
+    );
     assert!(second.compared.is_empty());
 
     let named = way.values.iter().find(|line| line.line == 4);

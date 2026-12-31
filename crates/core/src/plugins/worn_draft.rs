@@ -109,6 +109,7 @@ pub fn wear(state: &Path, wanted: &[&str]) -> Result<Vec<&'static str>, String> 
             .iter()
             .find(|part| part.kind == *kind)
             .ok_or_else(|| format!("{kind} can't be worn as a draft"))?;
+
         let manifest = if part.kind == THEME {
             THEME_FILE.to_owned()
         } else {
