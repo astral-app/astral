@@ -17,6 +17,8 @@ local ICON_COLOR = 0xFFFBFBFB
 
 -- What Discord's viewer shows: { url, opened_at, buttons = the node its buttons are in }.
 local shown
+-- The press this plugin makes itself, until Discord gets it.
+local own_press
 
 local fn sized(url, size)
 	return (url:gsub("([?&]size=)%d+", $"%1{size}"))
@@ -26,15 +28,20 @@ local fn picture_under(id)
 	return astral.ui.media_under(id)[1]
 end
 
+local fn forget()
+	if shown then
+		shown.patch:remove()
+		shown = nil
+	end
+end
+
 -- Discord's viewer opens for the avatar only, so other pictures take the avatar's place in it.
 local fn show(url)
 	local avatar = picture_under(AVATAR)
 	if not avatar then
-		return
+		return false
 	end
-	if shown?.patch then
-		shown.patch:remove()
-	end
+	forget()
 	local full = sized(url, FULL_SIZE)
 	local props = { uri = full, scale = "fit", animated = full:find("animated=true", 1, true) != nil }
 	local source = astral.text.truncate(avatar:match("^[^?]+"), LONGEST_SOURCE, "")
@@ -42,6 +49,7 @@ local fn show(url)
 	shown.patch = astral.ui.patch({ source = source }, fn(image)
 		return (source .. image.key):find(IN_VIEWER) and { props = props }
 	end)
+	return true
 end
 
 local fn is_opening()
@@ -49,17 +57,31 @@ local fn is_opening()
 end
 
 local fn open(url)
-	if is_opening() then
+	if own_press then
 		return
 	end
-	show(url)
-	if not astral.ui.press(AVATAR) then
+	if not show(url) then
 		astral.ui.toast(t("FAILED"))
+		return
 	end
+	local press = {}
+	own_press = press
+	astral.ui.press(AVATAR)
+	astral.time.after(OPENS_WITHIN_MS, fn()
+		if own_press == press then
+			own_press = nil
+			forget()
+			astral.ui.toast(t("FAILED"))
+		end
+	end)
 end
 
 astral.ui.on(AVATAR, "press", fn()
-	local avatar = not is_opening() and picture_under(AVATAR)
+	if own_press then
+		own_press = nil
+		return
+	end
+	local avatar = picture_under(AVATAR)
 	if avatar then
 		show(avatar)
 	end
@@ -74,7 +96,7 @@ astral.ui.insert(BANNER, fn()
 		fill_height = true,
 		justify = astral.Justify.End,
 		action = BANNER,
-		label = t("VIEW_BANNER"),
+		label = picture_under(BANNER) and t("VIEW_BANNER") or nil,
 		children = {
 			{
 				type = astral.InsertNodeType.View,
@@ -98,7 +120,7 @@ astral.ui.on(AVATAR, "longPress", fn()
 	if not user?.avatar then
 		return false
 	end
-	open(astral.discord.avatar_url(user, { size = FULL_SIZE }))
+	open(astral.discord.avatar_url(user, { size = FULL_SIZE, animated = user.avatar:startswith("a_") }))
 	return true
 end)
 
