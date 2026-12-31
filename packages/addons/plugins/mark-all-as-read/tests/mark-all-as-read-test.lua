@@ -186,7 +186,6 @@ astral = {
 			if settings[key] == nil then return fallback end
 			return settings[key]
 		end,
-		on_change = fn() end,
 		option = fn(value, title) return { value = value, title = title } end,
 	},
 	discord = {

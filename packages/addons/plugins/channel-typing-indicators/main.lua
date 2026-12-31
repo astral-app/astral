@@ -234,7 +234,3 @@ end, fn(node, action)
 		astral.ui.tooltip(typing_text(users, astral.discord.channel_guild(node.key)))
 	end
 end)
-
-for _, key in ipairs({ "appearance", "current", "muted", "ignored", "blocked" }) do
-	astral.settings.on_change(key, astral.ui.refresh)
-end

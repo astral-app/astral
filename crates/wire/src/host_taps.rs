@@ -242,7 +242,8 @@ fn is_withheld_method(module: &str, method: &str) -> bool {
         .any(|(owner, withheld)| owner == module && (is_unnamed || withheld == method))
 }
 
-fn open_module(module: u16) -> Option<&'static str> {
+/// The module with this number, if its calls carry no login, payment, stored or private data.
+pub(super) fn open_module(module: u16) -> Option<&'static str> {
     OPEN_MODULES
         .into_iter()
         .find(|name| host_names::number(name) == Some(module))

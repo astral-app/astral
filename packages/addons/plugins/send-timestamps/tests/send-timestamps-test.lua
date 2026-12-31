@@ -37,7 +37,6 @@ astral = {
 			end
 			return values[key]
 		end,
-		on_change = fn() end,
 	},
 	time = {
 		now_ms = || -> NOW,

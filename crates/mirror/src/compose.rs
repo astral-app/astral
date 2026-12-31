@@ -4,6 +4,7 @@ use crate::dms::{group_beginning, is_group};
 use crate::guard;
 use crate::ink;
 use crate::links::Link;
+use crate::loading;
 use crate::member_list;
 use crate::message::{beginning, intro, rows};
 use crate::myself;
@@ -152,12 +153,7 @@ impl<'a> Composer<'a> {
     }
 
     pub fn messages(&self) -> Vec<Message> {
-        let mut messages = self
-            .snapshot
-            .messages
-            .get(&self.view.channel)
-            .cloned()
-            .unwrap_or_default();
+        let mut messages = self.snapshot.chat(&self.view.channel).to_vec();
 
         for sent in &self.view.sent {
             if sent.channel != self.view.channel {
@@ -281,6 +277,7 @@ impl<'a> Composer<'a> {
         let start = self
             .snapshot
             .channel(&self.view.channel)
+            .filter(|channel| !self.snapshot.is_missing_older(&channel.id))
             .filter(|channel| {
                 self.thread().is_some() || self.snapshot.complete.contains(&channel.id)
             })
@@ -304,8 +301,16 @@ impl<'a> Composer<'a> {
             .iter()
             .find(|message| Some(message.id.as_str()) == replying)
             .map(|message| writing.person(&message.author).name);
-        let rows: Vec<Node> = start
+
+        let missing = if self.snapshot.is_missing_older(&self.view.channel) {
+            loading::rows()
+        } else {
+            Vec::new()
+        };
+
+        let rows: Vec<Node> = missing
             .into_iter()
+            .chain(start)
             .chain(rows(&messages, &writing, replying))
             .collect();
 
@@ -898,11 +903,12 @@ impl<'a> Composer<'a> {
 
 pub fn opening_channel(snapshot: &Snapshot) -> Option<&str> {
     let readable = |id: &str| snapshot.messages.contains_key(id);
+    let may_be_read = |id: &str| snapshot.loaded.is_some() || readable(id);
 
     snapshot
         .channels
         .iter()
-        .find(|channel| channel.name == FALLBACK_CHANNEL && readable(&channel.id))
+        .find(|channel| channel.name == FALLBACK_CHANNEL && may_be_read(&channel.id))
         .or_else(|| {
             snapshot
                 .channels

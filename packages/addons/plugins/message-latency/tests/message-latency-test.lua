@@ -1,6 +1,6 @@
 local gateway, decorate, on_press
 local tooltip_text
-local values, change_handlers = {}, {}
+local values = {}
 local cached_messages = {}
 local cache_lookups = {}
 
@@ -78,9 +78,6 @@ astral = {
 		end,
 		section = fn()
 			return { number = fn() end, switch = fn() end }
-		end,
-		on_change = fn(key, func)
-			change_handlers[key] = func
 		end,
 	},
 	events = {
@@ -160,12 +157,10 @@ assert(marker.colors[1] == 0xFF23A55A and marker.colors[2] == 0xFF23A55A and mar
 on_press({ message_id = delayed }, "message-latency")
 assert(tooltip_text == "Old Discord Android client")
 values.legacy_android = false
-change_handlers.legacy_android()
 gateway({ type = astral.DispatchType.MessageCreate, data = { id = delayed, nonce = android_nonce, author = { id = "other" } } })
 assert(decorate({ message_id = delayed }) == nil)
 
 gateway({ type = astral.DispatchType.MessageCreate, data = { id = delayed, nonce = sent, author = { id = "me" } } })
 values.ignore_self = true
-change_handlers.ignore_self()
 assert(decorate({ message_id = delayed }) == nil)
 print("message-latency ok")

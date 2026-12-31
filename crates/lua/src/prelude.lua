@@ -296,7 +296,7 @@ local fn returns_registration(owner, names)
 end
 
 returns_registration(astral.ui, { "image_rewrite", "profile_tab", "style_sheets", "text_transform" })
-returns_registration(astral.messages or {}, { "transform" })
+returns_registration(astral.messages or {}, { "on_control", "transform" })
 returns_registration(astral.media or {}, { "on_save" })
 
 local enum_members = native.enums

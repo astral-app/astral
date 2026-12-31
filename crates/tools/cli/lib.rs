@@ -12,6 +12,7 @@ pub mod e2e;
 pub mod editor;
 pub mod extension_web;
 pub mod fingerprint;
+pub mod fluent_emoji;
 pub mod fuzz;
 pub mod i18n;
 pub mod icon_match;

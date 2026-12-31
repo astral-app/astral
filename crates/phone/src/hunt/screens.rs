@@ -97,8 +97,8 @@ fn controls(simulator: &mut Simulator) -> Vec<Control> {
     found
 }
 
-/// Presses the control an addon or astral put on the screen, unless it is not there.
-pub fn press(simulator: &mut Simulator, label: &str, after: usize, hold: bool) {
+/// Presses the control an addon or astral put on the screen, or answers false when it is not there.
+pub fn press(simulator: &mut Simulator, label: &str, after: usize, hold: bool) -> bool {
     let node = controls(simulator)
         .into_iter()
         .filter(|control| control.label == label && control.hold == hold)
@@ -109,6 +109,8 @@ pub fn press(simulator: &mut Simulator, label: &str, after: usize, hold: bool) {
     if let Some(node) = node {
         simulator.touch(&[node], touch);
     }
+
+    node.is_some()
 }
 
 fn kind_of(label: &str) -> String {

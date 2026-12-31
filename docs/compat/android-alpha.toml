@@ -1,5 +1,5 @@
 channel = "alpha"
-versionCode = 361210
+versionCode = 361211
 apks = ["base.apk"]
 phoenix = true
 supported = true
@@ -9,8 +9,8 @@ dexFiles = [
     "base.apk:classes3.dex",
     "base.apk:classes4.dex",
 ]
-propertiesFound = 112
-propertiesExpected = 112
+propertiesFound = 113
+propertiesExpected = 113
 missingProperties = []
 missingHookAnchors = []
 accessGate = true

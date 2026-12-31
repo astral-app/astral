@@ -14,6 +14,7 @@ pub mod client;
 mod colors;
 pub mod commands;
 pub mod conflicts;
+pub mod controls;
 pub mod crypto;
 pub mod debug_alt;
 pub(crate) mod drawing;
@@ -684,6 +685,7 @@ pub struct Plugin {
     pub text_transforms: Vec<c_int>,
     pub drawing: drawing::Drawing,
     pub commands: Vec<commands::Command>,
+    pub control_handlers: Vec<controls::Handler>,
     pub web_scripts: Vec<web_scripts::WebScript>,
 }
 
@@ -1850,6 +1852,7 @@ fn halt(plugin: *mut Plugin) {
     plugin_ref.decorators.clear();
     nodes::drop_decorations();
     plugin_ref.relabelers.clear();
+    plugin_ref.control_handlers.clear();
     plugin_ref.motion_off.clear();
     sync_motion();
     plugin_ref.text_stylers.clear();
