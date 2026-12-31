@@ -1,5 +1,5 @@
 name: Digest the dependencies
-description: Hashes the toolchain, the external packages in Cargo.lock and the mbx version, so a version bump of astral's own crates keeps every build cache.
+description: Hashes the toolchain, the external packages in Cargo.lock, the mbx version and the recipe Whizzler is built from, so a version bump of astral's own crates keeps every build cache.
 
 outputs:
   digest:
@@ -8,6 +8,12 @@ outputs:
   toolchain:
     description: The digest of the toolchain alone, the prefix of the other one
     value: ${{ steps.digest.outputs.toolchain }}
+  compiler:
+    description: The digest of the toolchain and Whizzler's revision and build script
+    value: ${{ steps.digest.outputs.compiler }}
+  crates:
+    description: The digest of the external packages behind the one of the compiler that builds them
+    value: ${{ steps.digest.outputs.crates }}
 
 runs:
   using: composite
@@ -16,6 +22,7 @@ runs:
       shell: bash
       run: |-
         set -euo pipefail
+        recipe=.github/actions/whizzler
         toolchain=$(sha256sum rust-toolchain.toml | cut -c1-12)
         packages=$(
           {
@@ -23,7 +30,10 @@ runs:
             awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /' Cargo.lock
           } | sha256sum | cut -c1-20
         )
+        compiler=$(cat rust-toolchain.toml "$recipe/revision" "$recipe/install.sh" | sha256sum | cut -c1-16)
         {
           echo "toolchain=$toolchain"
           echo "digest=$toolchain-$packages"
+          echo "compiler=$compiler"
+          echo "crates=$compiler-$packages"
         } >> "$GITHUB_OUTPUT"

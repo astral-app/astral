@@ -126,7 +126,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("deploy", "deploy [--device <udid>]", device::deploy),
     (
         "toolchain",
-        "toolchain bump [--date <YYYY-MM-DD>] (move rust-toolchain.toml and every pin to the newest nightly with all components)",
+        "toolchain bump [--date <YYYY-MM-DD>] (move rust-toolchain.toml and every pin to the newest nightly Whizzler supports)",
         toolchain::run,
     ),
     (

@@ -36,6 +36,8 @@ RUN --mount=type=cache,id=astral-web-target,target=/repo/target \
         && sh /tmp/rustup.sh -y --no-modify-path --profile minimal --default-toolchain none \
         && rustup toolchain install \
         && rustup target add wasm32-wasip1 \
+        && printf '#!/bin/sh\nexec cargo "$@"\n' > /usr/local/bin/whizzler \
+        && chmod +x /usr/local/bin/whizzler \
         && cargo astral website bundle /out; }
 
 FROM scratch AS runtime

@@ -70,7 +70,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             Ok(())
         } else {
             Err(format!(
-                "{} is stale; run cargo astral studio defaults",
+                "{} is stale; run whizzler astral studio defaults",
                 repo::relative(&path)
             ))
         };

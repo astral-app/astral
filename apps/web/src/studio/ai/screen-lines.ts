@@ -89,7 +89,7 @@ function uncover(node: JsonObject): { node: JsonObject; covers: boolean } {
 }
 
 /**
- * Drops what a page, sheet or modal on top of it covers, as `cargo astral mcp` does.
+ * Drops what a page, sheet or modal on top of it covers, as `whizzler astral mcp` does.
  * @param tree The phone's whole node tree.
  * @returns The part in front.
  */

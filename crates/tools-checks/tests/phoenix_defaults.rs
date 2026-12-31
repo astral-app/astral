@@ -13,6 +13,6 @@ fn the_studio_phoenix_defaults_match_the_captured_screens() {
     assert_eq!(
         current,
         astral_tools_checks::phoenix_defaults::generated().unwrap(),
-        "run cargo astral studio defaults"
+        "run whizzler astral studio defaults"
     );
 }

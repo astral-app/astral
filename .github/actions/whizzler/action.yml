@@ -1,0 +1,214 @@
+name: Install Whizzler
+description: Puts Whizzler, the compiler for CI's Rust checks, tests and quick phone builds, on the PATH for the pinned toolchain, from the homelab's own copy or the cache, and builds it from the pinned source when neither has it. Compiled crates stay in one depot on the homelab; a hosted runner restores the depot main saved.
+
+inputs:
+  targets:
+    description: Extra Rust targets to install, separated by spaces
+    default: ""
+  depot:
+    description: The name of the compiled crates a hosted runner starts from; empty for none
+    default: ""
+
+  pin:
+    description: Whether later steps use this toolchain without rustup adding the targets rust-toolchain.toml lists
+    default: "true"
+
+outputs:
+  toolchain:
+    description: The pinned toolchain
+    value: ${{ steps.toolchain.outputs.toolchain }}
+  portable:
+    description: Whether this copy runs in the CI image
+    value: ${{ steps.install.outputs.portable }}
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/deps
+      id: deps
+
+    - name: Name this compiler and its folders
+      id: name
+      shell: bash
+      env:
+        COMPILER: ${{ steps.deps.outputs.compiler }}
+        FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        IMAGE_GLIBC: "2.39"
+        SELF_HOSTED: ${{ runner.environment == 'self-hosted' }}
+      run: |
+        set -euo pipefail
+        prefix="whizzler-$RUNNER_OS-$RUNNER_ARCH-$COMPILER"
+        shared="$prefix-portable"
+        own=$shared
+        if [ "$RUNNER_OS" = Linux ]; then
+          glibc=$(getconf GNU_LIBC_VERSION | cut -d ' ' -f2)
+          if [ "$glibc" != "$IMAGE_GLIBC" ]; then
+            own="$prefix-glibc-$glibc"
+            if [ "$(printf '%s\n' "$glibc" "$IMAGE_GLIBC" | sort -V | head -1)" = "$glibc" ]; then
+              shared=$own
+            fi
+          fi
+        fi
+        home="$HOME/.whizzler"
+        if [ "$(id -u)" = 0 ]; then
+          home=/opt/whizzler
+        fi
+        depot="$home/depot"
+        limit=6G
+        if [ "$SELF_HOSTED" = true ]; then
+          root="$HOME/.cache/astral-ci"
+          [ ! -d /astral-cache ] || root=/astral-cache
+          echo "kits=$root/whizzler/kits" >> "$GITHUB_OUTPUT"
+          depot="$root/whizzler/depot"
+          limit=60G
+          if [ "$FORK" = true ]; then
+            depot="$RUNNER_TEMP/whizzler-depot"
+          fi
+        fi
+        mkdir -p "$home" "$(dirname "$depot")"
+        chmod 0755 "$home"
+        {
+          echo "shared=$shared"
+          echo "own=$own"
+          echo "depot=$depot"
+        } >> "$GITHUB_OUTPUT"
+        {
+          echo "WHIZZLER_HOME=$home"
+          echo "WHIZZLER_STORE=$depot"
+          echo "WHIZZLER_STORE_MAX_SIZE=$limit"
+          echo "WHIZZLER_STRICT=1"
+          echo "WHIZZLER_LTO=off"
+          echo "WHIZZLER_LAZY_LIBS=0"
+          echo "WHIZZLER_REPLAY=0"
+          echo "WHIZZLER_HOTEDIT_OFF=1"
+          echo "WHIZZLER_TARGET_SWEEP=0"
+          echo "WHIZZLER_DEPOT_KEY="
+        } >> "$GITHUB_ENV"
+        echo "$home/bin" >> "$GITHUB_PATH"
+
+    - name: Take the homelab's copy
+      id: kept
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        KITS: ${{ steps.name.outputs.kits }}
+        OWN: ${{ steps.name.outputs.own }}
+        SHARED: ${{ steps.name.outputs.shared }}
+      run: |
+        for name in "$SHARED" "$OWN"; do
+          kept="$KITS/$name"
+          if (cd "$kept" 2> /dev/null && sha256sum --check --status SHA256SUMS); then
+            mkdir -p .whizzler-kit
+            cp -R "$kept/bin" "$kept/backend" .whizzler-kit/
+            touch "$kept"
+            {
+              echo "found=true"
+              echo "name=$name"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        done
+
+    - name: Restore Whizzler
+      id: cached
+      if: steps.kept.outputs.found != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .whizzler-kit
+        key: ${{ steps.name.outputs.shared }}
+        restore-keys: ${{ steps.name.outputs.own }}
+
+    - name: Install the pinned toolchain
+      id: toolchain
+      shell: bash
+      env:
+        PIN: ${{ inputs.pin }}
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        set -euo pipefail
+        toolchain=$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)
+        components=$(sed -nE 's/^components = \[(.*)\]$/\1/p' rust-toolchain.toml | tr -d '" ')
+        rustup toolchain install "$toolchain" --profile minimal --component "$components" --no-self-update
+        for target in $TARGETS; do
+          rustup target add --toolchain "$toolchain" "$target"
+        done
+        echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+        if [ "$PIN" = true ]; then
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+        fi
+
+    - name: Install Whizzler, building it when no copy was found
+      id: install
+      shell: bash
+      env:
+        RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.toolchain }}
+        KIT: ${{ steps.kept.outputs.name || steps.cached.outputs.cache-matched-key }}
+        OWN: ${{ steps.name.outputs.own }}
+      run: |
+        set -euo pipefail
+        if [ -n "$KIT" ]; then
+          mkdir -p "${WHIZZLER_HOME:?}/bin" "${WHIZZLER_HOME:?}/backend"
+          cp -Rf .whizzler-kit/bin/. "$WHIZZLER_HOME/bin/"
+          cp -Rf .whizzler-kit/backend/. "$WHIZZLER_HOME/backend/"
+        else
+          source=$(mktemp -d "$RUNNER_TEMP/whizzler-source-XXXXXX")
+          WHIZZLER_SOURCE="$source" sh .github/actions/whizzler/install.sh
+          rm -rf "${source:?}"
+          mkdir -p .whizzler-kit
+          cp -R "$WHIZZLER_HOME/bin" "$WHIZZLER_HOME/backend" .whizzler-kit/
+          KIT=$OWN
+          echo "built=true" >> "$GITHUB_OUTPUT"
+        fi
+        chmod -R u+rwX,go-w "$WHIZZLER_HOME/bin" "$WHIZZLER_HOME/backend"
+        echo "kit=$KIT" >> "$GITHUB_OUTPUT"
+        if [ "${KIT%-portable}" != "$KIT" ]; then
+          echo "portable=true" >> "$GITHUB_OUTPUT"
+        fi
+        PATH="$WHIZZLER_HOME/bin:$PATH" whizzler checkup
+
+    - name: Save Whizzler
+      if: steps.install.outputs.built == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .whizzler-kit
+        key: ${{ steps.name.outputs.own }}
+
+    - name: Keep a copy on the homelab
+      if: runner.environment == 'self-hosted' && steps.kept.outputs.found != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      shell: bash
+      env:
+        KIT: ${{ steps.install.outputs.kit }}
+        KITS: ${{ steps.name.outputs.kits }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$KITS"
+        partial=$(mktemp -d "$KITS/.partial-XXXXXX")
+        cp -R .whizzler-kit/bin .whizzler-kit/backend "$partial/"
+        (cd "$partial" && find bin backend -type f -print0 | xargs -0 sha256sum > SHA256SUMS)
+        chmod 0755 "$partial"
+        mv -T "$partial" "$KITS/$KIT" 2> /dev/null || rm -rf "${partial:?}"
+        find "$KITS" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+
+    - name: Remove the unpacked copy
+      if: always()
+      shell: bash
+      run: rm -rf .whizzler-kit
+
+    - name: Restore the compiled crates
+      id: depot
+      if: runner.environment != 'self-hosted' && inputs.depot != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.name.outputs.depot }}
+        key: whizzler-depot-${{ inputs.depot }}-${{ steps.deps.outputs.crates }}
+        restore-keys: |
+          whizzler-depot-${{ inputs.depot }}-${{ steps.deps.outputs.compiler }}-
+          whizzler-depot-cli-${{ steps.deps.outputs.compiler }}-
+
+    - name: Name the compiled crates main saves after this job
+      if: runner.environment != 'self-hosted' && inputs.depot != '' && steps.depot.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)
+      shell: bash
+      env:
+        KEY: whizzler-depot-${{ inputs.depot }}-${{ steps.deps.outputs.crates }}
+      run: echo "WHIZZLER_DEPOT_KEY=$KEY" >> "$GITHUB_ENV"

@@ -125,10 +125,11 @@ export function WireScreen() {
 	return (
 		<div class='wire-screen'>
 			<p class='console-muted'>
-				Open a <code>wire.jsonl</code> from <code>cargo astral vphone capture</code> or{' '}
-				<code>cargo astral wire-dump</code> to see the screen Discord drew, batch by batch.
-				Message text and image addresses arrive redacted, and views a UI-thread worklet
-				animates draw without their background, since the wire never carries that state.
+				Open a <code>wire.jsonl</code> from <code>whizzler astral vphone capture</code> or{' '}
+				<code>whizzler astral wire-dump</code> to see the screen Discord drew, batch by
+				batch. Message text and image addresses arrive redacted, and views a UI-thread
+				worklet animates draw without their background, since the wire never carries that
+				state.
 			</p>
 			<div class='wire-controls'>
 				<label class='wire-open'>
