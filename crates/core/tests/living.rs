@@ -71,10 +71,32 @@ fn a_shader_brings_its_own_colors_or_takes_the_themes() {
     let own = painting(&stripes, &theme).expect("it compiles");
 
     assert_eq!(&own.inputs[..8], [0.0, 2.0, 2.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
-    assert_eq!(own.inputs.len(), 20);
+    assert_eq!(own.inputs[20..], [0.0, 3600.0, 0.0, 0.0]);
+    assert!(!own.listens && !own.wakes);
     assert!(own.source.contains("#include <metal_stdlib>"));
     assert!(own.source.contains("vs_main(") && own.source.contains("fs_main("));
     assert!(own.source.contains("[[buffer(0)]]") && !own.source.contains("fake"));
+}
+
+#[test]
+fn a_shader_hears_the_chat_only_when_it_asks() {
+    let theme = styled(&json!({}));
+    let lively = STRIPES.replace(
+        "+ time)",
+        "+ time * chat_liveliness() + chat_typing() - chat_quiet_seconds())",
+    );
+    let reading = painting(&shader(&lively), &theme).expect("it compiles");
+    assert!(reading.listens && !reading.wakes);
+
+    let mut waiting = shader(STRIPES);
+    waiting["wakes_on_messages"] = json!(true);
+    let waiting = painting(&waiting, &theme).expect("it compiles");
+    assert!(waiting.listens && waiting.wakes);
+    assert_eq!(waiting.inputs[23], 1.0);
+
+    let whole = astral_core::render::shader::framed(&lively).expect("a shader");
+    astral_core::render::shader::gl::translated(&whole).expect("OpenGL ES");
+    astral_core::render::shader::vulkan::translated(&whole).expect("Vulkan");
 }
 
 #[test]
