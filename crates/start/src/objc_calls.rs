@@ -10,7 +10,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Block, Expr, Ident, Lit, Local, Pat, ReturnType, Signature, Stmt, Token, Type, UnOp};
 
-use astral_tools_build::{problems, repo};
+use crate::{problems, repo};
 
 const INDEX: &str = "crates/tools-checks/objc-selectors.toml";
 const SOURCES: &str = "apps/ios/*.rs";
@@ -370,6 +370,7 @@ impl Calls {
             ReturnType::Default => VOID.to_owned(),
             ReturnType::Type(_, kind) => type_code(kind),
         };
+
         self.expect_tail(body, &kind);
     }
 }
@@ -423,6 +424,7 @@ pub fn calls(source: &str) -> Vec<Call> {
     let Ok(file) = syn::parse_file(source) else {
         return Vec::new();
     };
+
     let mut calls = Calls::default();
     calls.visit_file(&file);
     calls.found

@@ -14,7 +14,7 @@ fn repository(name: &str) -> PathBuf {
         "crates/devices/src/vphone.rs",
         "crates/devices/tests/phone.rs",
         "crates/tools/cli/main.rs",
-        "crates/tools-build/src/repo.rs",
+        "crates/start/src/repo.rs",
         "rust-toolchain.toml",
         "target/debug/astral",
     ] {
@@ -73,7 +73,7 @@ fn a_change_to_what_swap_is_made_of_builds_the_tool_again() {
         "crates/devices/src/vphone.rs",
         "crates/devices/src/added.rs",
         "crates/tools/cli/main.rs",
-        "crates/tools-build/src/repo.rs",
+        "crates/start/src/repo.rs",
         "Cargo.lock",
         "rust-toolchain.toml",
     ] {

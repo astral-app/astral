@@ -37,6 +37,7 @@ jobs:
       core: ${{ steps.diff.outputs.core }}
       extension: ${{ steps.diff.outputs.extension }}
       standalone: ${{ steps.diff.outputs.standalone }}
+      behaviour: ${{ steps.diff.outputs.behaviour }}
       stored-rust-build: ${{ steps.warm.outputs.missing == 'true' && 'missing' || '' }}
       warm-rust-build: ${{ github.event_name == 'workflow_dispatch' && steps.warm.outputs.missing || '' }}
       cli: ${{ steps.cli.outputs.cache-hit }}
@@ -113,6 +114,7 @@ jobs:
           native=true
           core=true
           extension=true
+          behaviour=true
           standalone="apps/bot apps/crash-intake apps/service crates/catalog crates/ios-swift crates/lint crates/site crates/signed-app crates/studio-projects"
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
@@ -125,6 +127,9 @@ jobs:
             fi
             if ! grep -qE '^(apps/ios/extensions/|crates/tools/cli/extension_web\.rs$|crates/tools-build/src/extension_logic\.rs$|crates/devices/src/ipa\.rs$|rust-toolchain\.toml$|\.github/(workflows/ci\.yml$|ci-image/|actions/(deps|download)/))' <<<"$changed"; then
               extension=false
+            fi
+            if ! grep -qvE '^docs/|\.md$' <<<"$changed"; then
+              behaviour=false
             fi
             chosen=""
             for crate in $standalone; do
@@ -146,6 +151,7 @@ jobs:
             echo "core=$core"
             echo "extension=$extension"
             echo "standalone=$standalone"
+            echo "behaviour=$behaviour"
           } >> "$GITHUB_OUTPUT"
 
   check:
@@ -252,8 +258,7 @@ jobs:
 
   rust-lint:
     name: Lint (rust) build
-    needs: [changes, cli]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     outputs:
       outcome: ${{ steps.lint.outcome }}
@@ -305,14 +310,11 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
 
-      - uses: ./.github/actions/shared-cli
-        with:
-          key: ${{ needs.changes.outputs.cli-key }}
-          build: ${{ needs.cli.result }}
+      - uses: ./.github/actions/starter
 
       - id: lint
         continue-on-error: true
-        run: astral lint --only rust
+        run: astral-start lint --only rust
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
@@ -328,14 +330,13 @@ jobs:
           OUTCOME: ${{ needs.rust-lint.outputs.outcome }}
         run: |
           if [ "$OUTCOME" != "success" ]; then
-            echo "::error::astral lint --only rust failed; its findings are in the Lint (rust) build job"
+            echo "::error::The Rust lint failed; its findings are in the Lint (rust) build job"
             exit 1
           fi
 
   runner-rust-build:
     name: Choose runner for Build the Rust tests
-    needs: [changes, cli]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    needs: changes
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
@@ -350,8 +351,8 @@ jobs:
 
   rust-build:
     name: Rust tests
-    needs: [changes, cli, runner-rust-build]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    needs: [changes, runner-rust-build]
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     uses: ./.github/workflows/rust-tests-build.yml
     permissions:
       actions: read
@@ -360,8 +361,6 @@ jobs:
     with:
       runner: ${{ needs.runner-rust-build.outputs.small || '["ubuntu-latest"]' }}
       image: ${{ needs.changes.outputs.image-base }}
-      cli-key: ${{ needs.changes.outputs.cli-key }}
-      cli-build: ${{ needs.cli.result }}
       taken-over-by: homelab-builds-rust
     secrets:
       MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
@@ -369,7 +368,7 @@ jobs:
 
   rust-turn:
     name: Wait for the homelab while the hosted build runs
-    needs: [changes, cli, runner-rust-build]
+    needs: [changes, runner-rust-build]
     if: ${{ !cancelled() && needs.changes.outputs.warm-rust-build != 'true' && needs.runner-rust-build.outputs.small == '["ubuntu-latest"]' }}
     uses: ./.github/workflows/runners.yml
     permissions:
@@ -386,8 +385,8 @@ jobs:
 
   rust-homelab:
     name: Rust tests on the homelab
-    needs: [changes, cli, rust-turn]
-    if: ${{ !cancelled() && contains(needs.rust-turn.outputs.small, 'self-hosted') }}
+    needs: [changes, rust-turn]
+    if: contains(needs.rust-turn.outputs.small, 'self-hosted')
     uses: ./.github/workflows/rust-tests-build.yml
     permissions:
       actions: read
@@ -396,8 +395,6 @@ jobs:
     with:
       runner: ${{ needs.rust-turn.outputs.small }}
       image: ${{ needs.changes.outputs.image-base }}
-      cli-key: ${{ needs.changes.outputs.cli-key }}
-      cli-build: ${{ needs.cli.result }}
     secrets:
       MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
       MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
@@ -443,7 +440,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, parity]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -454,7 +451,6 @@ jobs:
           packages: clang libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers
 
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
-        if: matrix.shard != 'parity'
         with:
           tool: cargo-nextest
 
@@ -464,47 +460,79 @@ jobs:
           path: ${{ runner.temp }}/rust-tests
 
       - name: Use the pinned toolchain without its phone and web parts
-        if: matrix.shard != 'parity'
         run: |
           channel="$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)"
           rustup toolchain install "$channel" --profile minimal
           echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
 
-      - name: Use the archived astral CLI
+      - name: Use the archived starter
         run: |
-          chmod +x "$RUNNER_TEMP/rust-tests/astral"
+          chmod +x "$RUNNER_TEMP/rust-tests/astral-start"
           echo "$RUNNER_TEMP/rust-tests" >> "$GITHUB_PATH"
 
-      - if: matrix.shard != 'parity'
-        run: |
+      - run: |
           export ASTRAL_TEST_ARCHIVE="read:$RUNNER_TEMP/rust-tests/tests.tar.zst"
-          astral test --only rust
+          astral-start test --only rust
         env:
           ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
           ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
 
-      - name: Compare the studio with the recorded phone
-        if: matrix.shard == 'parity'
-        run: astral parity
+  parity:
+    name: Compare the studio with the recorded phone
+    needs: [changes, cli]
+    if: ${{ !cancelled() && needs.cli.result != 'failure' && needs.changes.outputs.behaviour == 'true' }}
+    runs-on: ubuntu-latest
+    container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-parity
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
+      image: ${{ needs.changes.outputs.image-base }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers
+
+      - uses: ./.github/actions/shared-cli
+        with:
+          key: ${{ needs.changes.outputs.cli-key }}
+          build: ${{ needs.cli.result }}
+
+      - run: astral parity
 
       - name: Start every addon in every language
-        if: matrix.shard == 'parity' && github.event_name == 'schedule'
+        if: github.event_name == 'schedule'
         run: astral parity languages
 
       - name: Find addons that need Discord to speak English
-        if: matrix.shard == 'parity' && github.event_name == 'schedule'
+        if: github.event_name == 'schedule'
         run: astral parity words
 
       - name: Find what addons leave behind when they are turned off
-        if: matrix.shard == 'parity' && github.event_name == 'schedule'
+        if: github.event_name == 'schedule'
         run: astral parity leftovers
 
       - name: Check that reported crashes stay fixed
-        if: matrix.shard == 'parity' && github.event_name == 'schedule'
+        if: github.event_name == 'schedule'
         run: astral crash check
 
       - name: Work through the studio's lessons
-        if: matrix.shard == 'parity'
         run: astral studio lessons
 
   cli:
