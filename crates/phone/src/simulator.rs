@@ -60,10 +60,12 @@ use crate::server_settings::{
 };
 
 use crate::session::{Phone, Start};
+use crate::silence::Again;
 use crate::spoken::{Spoken, spoken};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
+use crate::together::Together;
 use crate::why::Why;
 use bots::AskedMenu;
 use calls::Calls;
@@ -304,6 +306,7 @@ pub struct Simulator {
     waiting: Vec<Waiting>,
     held: Vec<HeldRequest>,
     journal: Journal,
+    pub(crate) together: Together,
     crowd: Option<Crowd>,
     calls: Calls,
     heard: Option<BTreeSet<String>>,
@@ -782,6 +785,7 @@ impl Simulator {
             waiting: Vec::new(),
             held: Vec::new(),
             journal: Journal::default(),
+            together: Together::default(),
             crowd: None,
             calls: Calls::default(),
             heard: None,
@@ -4056,6 +4060,12 @@ impl Simulator {
 
     pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {
         self.note(Some(self.deed_of(command)));
+        self.note_deed(
+            Again::Person {
+                command: command.clone(),
+            },
+            command["kind"].as_str().unwrap_or_default(),
+        );
         let act: Doing =
             serde_json::from_value(command.clone()).map_err(|error| error.to_string())?;
         let channel = command["channel"]
@@ -4135,6 +4145,12 @@ impl Simulator {
     }
 
     pub fn gateway(&mut self, event: Value) {
+        self.note_deed(
+            Again::Gateway {
+                event: event.clone(),
+            },
+            event["t"].as_str().unwrap_or_default(),
+        );
         let name = event["t"].as_str().unwrap_or_default().to_owned();
         self.note(Some(Cause::Gateway {
             event: name,
@@ -4290,7 +4306,7 @@ impl Simulator {
 
         for message in pumped.injected {
             if let Ok(event) = serde_json::from_str::<Value>(&message) {
-                self.gateway(event);
+                self.alone(|simulator| simulator.gateway(event));
             }
         }
 
@@ -4319,6 +4335,8 @@ impl Simulator {
                 .map(|request| json!({ "kind": "unsupported", "name": request })),
         );
         self.journal.tell(&self.effects);
+        let steps = self.take_steps();
+        self.effects.extend(steps);
         self.look_up_links();
         self.journal.refreshed(refresh_scope::take_asked());
 

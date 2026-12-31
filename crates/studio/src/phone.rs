@@ -21,6 +21,7 @@ use astral_phone::judge::movement::Movements;
 use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
+use astral_phone::together::{self, Added, Step};
 
 use astral_phone::{
     App, Chaos, Frame, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why,
@@ -298,6 +299,44 @@ pub fn addon_test(command: AddonTestCommand) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum TogetherCommand {
+    Lead { on: bool },
+    Follow { step: Step, same_language: bool },
+    Added { plugin: String },
+}
+
+/// Lets the phone lead others, follow one, or tell what an addon shows on it.
+pub fn lead_or_follow(command: &TogetherCommand) -> Result<Option<Added>, String> {
+    with_phone(|simulator| match command {
+        TogetherCommand::Lead { on } => {
+            simulator.lead(*on);
+
+            Ok(None)
+        }
+        TogetherCommand::Follow {
+            step,
+            same_language,
+        } => simulator.repeat(step, *same_language).map(|()| None),
+        TogetherCommand::Added { plugin } => Ok(Some(simulator.added_by(plugin))),
+    })?
+}
+
+/// What an addon shows on two phones.
+#[derive(Deserialize)]
+pub struct BothPhones {
+    left: Added,
+    right: Added,
+    same_language: bool,
+}
+
+impl BothPhones {
+    pub fn compare(&self) -> Option<Difference> {
+        together::compare(&self.left, &self.right, self.same_language)
+    }
 }
 
 fn send_job(order: Order) {
