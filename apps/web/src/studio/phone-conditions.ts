@@ -7,6 +7,8 @@ import type { ScreenShape } from './phone-size';
 import type { PhonePlatform } from './session';
 import type { CrowdChoice } from './world-seed';
 
+import { computerWantsLessMotion } from './sim/less-motion';
+
 /** What the simulated phone is set to. `crates/studio-projects/src/conditions.rs` has the rules. */
 export type Conditions = {
 	network: NetworkName;
@@ -15,6 +17,7 @@ export type Conditions = {
 	busy: boolean;
 	push: boolean;
 	second: boolean;
+	still: boolean;
 	crowd: CrowdChoice | null;
 	roles: string[] | null;
 	theme: string;
@@ -34,6 +37,7 @@ export type Choice =
 	| { set: 'busy'; on: boolean }
 	| { set: 'push'; on: boolean }
 	| { set: 'second'; second: boolean }
+	| { set: 'still'; still: boolean }
 	| { set: 'crowd'; crowd: CrowdChoice | null }
 	| { set: 'roles'; roles: string[] | null }
 	| { set: 'theme'; theme: string; choice: string }
@@ -72,6 +76,7 @@ export function usualConditions(): Conditions {
 		busy: false,
 		push: true,
 		second: false,
+		still: computerWantsLessMotion(),
 		crowd: null,
 		roles: null,
 		theme: 'dark',

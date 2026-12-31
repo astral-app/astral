@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::Plugin;
+use super::{Plugin, started};
 use crate::handle::Lua;
 
 const MAX_ENTRIES: usize = 1000;
@@ -142,15 +142,18 @@ pub(crate) fn leave(instructions: i64, error: Option<&str>) {
     }
 
     let mut guard = locked();
+
     let Some(activity) = guard.as_mut() else {
         return;
     };
+
     let Some(open) = activity.open.pop() else {
         return;
     };
 
     activity.revision += 1;
     activity.last_run = open.run;
+
     let Some(entry) = activity
         .entries
         .iter_mut()
@@ -159,6 +162,7 @@ pub(crate) fn leave(instructions: i64, error: Option<&str>) {
     else {
         return;
     };
+
     let facts = &mut entry.facts;
     facts["times"] = json!(facts["times"].as_u64().unwrap_or_default() + 1);
     facts["instructions"] =
@@ -233,6 +237,7 @@ pub(crate) fn called(lua: &mut Lua) {
     let Some(plugin) = lua.plugin().map(|plugin| plugin.identifier().to_owned()) else {
         return;
     };
+
     let path = lua.text(1).unwrap_or_default();
 
     if path == ENUM_LOOKUP {
@@ -244,7 +249,7 @@ pub(crate) fn called(lua: &mut Lua) {
     note(
         &plugin,
         "call",
-        json!({ "path": path, "arguments": arguments }),
+        json!({ "path": path, "arguments": arguments, "line": started::running_line(lua) }),
     );
 }
 
@@ -292,6 +297,7 @@ fn unsigned_plugins() -> (Vec<Value>, Vec<Value>) {
 fn report(seen: Option<u64>) -> Value {
     let (timers, events) = unsigned_plugins();
     let guard = locked();
+
     let Some(activity) = guard.as_ref() else {
         return json!({ "recording": false, "timers": timers, "events": events });
     };

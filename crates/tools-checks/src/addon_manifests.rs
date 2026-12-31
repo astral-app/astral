@@ -143,13 +143,28 @@ pub fn bundle_problems(folder: &Path) -> Vec<String> {
     })
 }
 
-/// Why a shader addon would not draw.
-pub fn shader_problems(source: &str) -> Vec<String> {
+/// Why a shader addon would not draw, or must not.
+pub fn shader_problems(source: &str, speed: f64) -> Vec<String> {
     astral_core::render::shader::compiled(source)
         .err()
+        .or_else(|| crate::shader_flashes::problem(source, speed))
         .map(|reason| format!("{}: {reason}", bundle::SHADER_FILE))
         .into_iter()
         .collect()
+}
+
+/// How fast the shader in `folder` runs, by its manifest or that of the bundle it is a part of.
+fn shader_speed(folder: &Path) -> f64 {
+    let own = |folder: &Path| -> Option<f64> {
+        let text = repo::read(&folder.join(bundle::MANIFEST)).ok()?;
+        let speed = text.parse::<toml::Table>().ok()?.get("speed")?.clone();
+
+        speed
+            .as_float()
+            .or_else(|| speed.as_integer().map(|speed| speed as f64))
+    };
+
+    own(folder).unwrap_or(1.0)
 }
 
 fn shader_folder(kind: AddonKind, folder: &Path) -> Option<PathBuf> {
@@ -199,7 +214,7 @@ pub fn check() -> Result<(), String> {
         if let Some(folder) = shader_folder(kind, &manifest.with_file_name("")) {
             let source = repo::read(&folder.join(bundle::SHADER_FILE))?;
 
-            for problem in shader_problems(&source) {
+            for problem in shader_problems(&source, shader_speed(&folder)) {
                 problems.push(format!("{}: {problem}", repo::relative(&folder)));
             }
         }

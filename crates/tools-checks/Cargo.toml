@@ -56,6 +56,9 @@ path = "../lint"
 [dependencies.astral-lsp]
 path = "../lsp"
 
+[dependencies.astral-shader-painter]
+path = "../shader-painter"
+
 [dependencies.astral-tools-build]
 path = "../tools-build"
 
