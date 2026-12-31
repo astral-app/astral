@@ -24,6 +24,9 @@ use crate::state::{
     text,
 };
 
+/// The flag of a message a thread was started from.
+const HAS_THREAD: u64 = 1 << 5;
+
 /// Where the simulated Discord has files uploaded to.
 pub const UPLOADS: &str = "https://discord-attachments-uploads-prd.storage.googleapis.com/";
 
@@ -1142,13 +1145,16 @@ impl World {
         });
         self.channels.insert(id.clone(), thread.clone());
 
-        if let Some(message) = from.and_then(|message| self.message_mut(channel, message)) {
-            message["thread"] = thread.clone();
-        }
-
         let mut event = thread.clone();
         event["newly_created"] = json!(true);
         self.emit("THREAD_CREATE", event);
+
+        if let Some(message) = from.and_then(|message| self.message_mut(channel, message)) {
+            message["flags"] = json!(message["flags"].as_u64().unwrap_or_default() | HAS_THREAD);
+            message["thread"] = thread.clone();
+            let update = public(message);
+            self.emit("MESSAGE_UPDATE", update);
+        }
 
         if !in_forum {
             self.announce_thread(channel, &id, &name, from);
