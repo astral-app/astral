@@ -15,7 +15,7 @@ compiles = [
 [package.metadata.repository.tests]
 dress = ["apps/web/public/screens"]
 hunt = ["apps/web/public/screens", "packages/addons/plugins"]
-link_previews = ["packages/addons/plugins/dearrow"]
+link_previews = ["packages/addons/plugins"]
 phone = ["apps/web/public/screens"]
 routes_agree = ["apps/web/public/screens", "packages/addons/plugins"]
 silence = ["apps/web/public/screens/flow.bin"]
