@@ -15,5 +15,5 @@
 		"allowImportingTsExtensions": true,
 		"paths": { "~/*": ["./src/*"] }
 	},
-	"include": ["src", "build", "scripts", "tests", "vite.config.ts", "drizzle.config.ts"]
+	"include": ["src", "build", "scripts", "tests", "worker", "vite.config.ts", "drizzle.config.ts"]
 }

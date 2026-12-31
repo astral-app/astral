@@ -41,6 +41,11 @@ jobs:
         with:
           token: ${{ github.token }}
 
+      - name: Check that the newest beta can run what is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: astral api diff
+
       - name: Sign, verify and commit
         id: sign
         env:
