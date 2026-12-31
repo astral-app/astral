@@ -25,6 +25,7 @@ import type { Style } from './rust/studio-phone.gen';
 import type { Tools } from './rust/tools.gen';
 import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
+import { wordsIn } from './phone-words';
 import { hasFonts, usePackFaces } from './pack-fonts';
 import type { CompiledEngine } from './compiled-engine';
 import type { NetworkName } from './network-profiles';
@@ -157,6 +158,8 @@ function answer(question: JsonValue): JsonValue {
 	switch (asked.kind) {
 		case 'measure_text':
 			return measureInFont(String(asked.text), String(asked.font));
+		case 'words':
+			return wordsIn(String(asked.text));
 		case 'http':
 			return exchangeNow(asked.options as HttpOptions);
 		default:

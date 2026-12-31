@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::state::{World, is_private, is_thread};
+use crate::state::{World, is_private, is_thread, text};
 
 const SESSION: &str = "astralstudiosession00000000000000";
 const RECONNECT: u8 = 7;
@@ -15,6 +15,23 @@ impl World {
             .values()
             .filter(own)
             .partition(|channel| is_thread(channel));
+        let threads: Vec<&Value> = threads
+            .into_iter()
+            .filter(|thread| self.sees(thread))
+            .collect();
+        let channels: Vec<Value> = channels
+            .into_iter()
+            .map(|channel| self.shown_channel_data(channel))
+            .collect();
+        let stages: Vec<&Value> = guild
+            .stages
+            .values()
+            .filter(|stage| {
+                self.channels
+                    .get(text(stage, "channel_id"))
+                    .is_none_or(|channel| self.sees(channel))
+            })
+            .collect();
 
         Some(json!({
             "id": id,
@@ -25,7 +42,7 @@ impl World {
             "stickers": guild.stickers,
             "channels": channels,
             "threads": threads,
-            "stage_instances": guild.stages.values().collect::<Vec<_>>(),
+            "stage_instances": stages,
             "guild_scheduled_events": self.scheduled_events(id),
             "soundboard_sounds": guild.sounds,
             "member_count": guild.member_count,
@@ -45,6 +62,7 @@ impl World {
     }
 
     pub fn connect(&mut self) {
+        self.note_hidden();
         let guilds: Vec<Value> = self
             .guilds
             .keys()

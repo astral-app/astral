@@ -248,7 +248,7 @@ fn media_rows(tiles: &[MediaTile]) -> Vec<Node> {
         .collect()
 }
 
-pub fn clear_name(clock: &Clock, place: usize) -> String {
+pub fn clear_name(clock: &Clock<'_>, place: usize) -> String {
     let (name, minutes) = CLEAR_AFTER[place.min(CLEAR_AFTER.len() - 1)];
 
     if minutes == 0 {
@@ -412,7 +412,7 @@ impl Composer<'_> {
 
         let clock = Clock {
             now_ms: self.view.now_ms,
-            offset_minutes: self.view.offset_minutes,
+            zone: &self.view.zone,
         };
 
         let options: Vec<ChoiceOption> = (0..CLEAR_AFTER.len())
