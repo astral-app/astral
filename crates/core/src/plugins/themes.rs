@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use super::bundles;
+use super::{bundles, worn_draft};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, optional, path};
 
@@ -395,6 +395,23 @@ impl Themes<'_> {
         theme_style(theme, &self.palette("raw"), &self.palette("semantic"))
     }
 
+    /// The draft that is shown while `wanted` stays the chosen theme. Another choice ends the draft.
+    fn worn_instead_of(
+        &self,
+        settings: *const AstralSettingsHandle,
+        wanted: &str,
+    ) -> Option<Value> {
+        let chosen = unsafe { settings_store(settings) }
+            .and_then(|mut store| store.get_string("astral", "theme"))
+            .unwrap_or_else(|| "discord".to_owned());
+
+        if chosen != wanted {
+            worn_draft::give_way(worn_draft::THEME);
+        }
+
+        worn_draft::theme(&self.path(self.state))
+    }
+
     unsafe fn import_unbound(
         &self,
         settings: *const AstralSettingsHandle,
@@ -616,6 +633,11 @@ pub unsafe fn astral_themes_select(
 ) -> AstralRustString {
     let themes = themes(state, state_length, resources, resources_length);
     let wanted = std::str::from_utf8(bytes(identifier, identifier_length)).unwrap_or("");
+
+    if let Some(draft) = themes.worn_instead_of(settings, wanted) {
+        return AstralRustString::new(themes.style(&draft).to_string().into_bytes());
+    }
+
     let list = themes.list();
     let selected = list
         .iter()

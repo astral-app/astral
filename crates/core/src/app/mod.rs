@@ -90,6 +90,7 @@ pub mod usage_hours;
 pub mod visibility;
 pub mod web_auth;
 mod wire_runtime;
+pub mod worn_draft;
 pub mod zone_coordinates;
 
 use crate::support::question::Question;
@@ -1641,8 +1642,13 @@ fn refresh_emoji() {
     host::request(Request::RefreshEmoji);
 }
 
+fn wears_pack(current: &App, kind: PackKind) -> bool {
+    crate::plugins::worn_draft::wears(kind.setting())
+        || current.active_pack(kind) != state::DEFAULT_PACK
+}
+
 fn refresh_images(current: &App) {
-    let pack_shown = current.active_pack(PackKind::Icons) != state::DEFAULT_PACK;
+    let pack_shown = wears_pack(current, PackKind::Icons);
     state::PACK_ICONS_SHOWN.store(pack_shown, Ordering::Release);
     state::PACKED_SIMPLE_LOGO.store(
         pack_shown && !current.icon_path("astral_logo-simple").is_empty(),
@@ -1829,7 +1835,7 @@ pub fn decorations_pending() -> bool {
 }
 
 pub fn custom_emoji_pack() -> bool {
-    app().is_some_and(|current| current.active_pack(PackKind::Emoji) != state::DEFAULT_PACK)
+    app().is_some_and(|current| wears_pack(current, PackKind::Emoji))
 }
 
 /// Records the crashes and hangs MetricKit describes, which ended by `until`, in seconds since 1970.

@@ -372,6 +372,16 @@ fn typed_body(body: &[u8]) -> Result<Value, String> {
         .ok_or_else(|| "the typing has no text".to_owned())
 }
 
+fn draft_body(body: &[u8]) -> Result<Value, String> {
+    let mut parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+    let sent = parsed
+        .as_object_mut()
+        .ok_or_else(|| "the draft is not an object".to_owned())?;
+    sent.retain(|key, _| ["files", "wear", "stop"].contains(&key.as_str()));
+
+    Ok(parsed)
+}
+
 fn relayed(relay: &Relay, request: &Request) -> (&'static str, String) {
     if query_value(&request.path, "token").as_deref() != Some(relay.token.as_str()) {
         return (
@@ -432,6 +442,7 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
         ("POST", "/at") => point_body(&request.body).and_then(|body| target.call("POST", "/at", &body)),
         ("POST", "/tap") => point_body(&request.body).and_then(|body| target.call("POST", "/tap", &body)),
         ("POST", "/type") => typed_body(&request.body).and_then(|body| target.call("POST", "/type", &body)),
+        ("POST", "/draft") => draft_body(&request.body).and_then(|body| target.call("POST", "/draft", &body)),
         ("POST", "/tree") => target.call("POST", "/tree", &json!({})),
         ("POST", "/gateway/record") => recording_body(&request.body)
             .and_then(|body| target.call("POST", "/gateway/record", &body)),

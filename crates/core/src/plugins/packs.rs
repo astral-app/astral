@@ -7,7 +7,7 @@ use std::time::UNIX_EPOCH;
 use astral_addon_rules::bundle::{EMOJI_PART, SHADER_FILE};
 use serde_json::{Value, json};
 
-use super::bundles;
+use super::{bundles, worn_draft};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::disk;
@@ -180,7 +180,9 @@ fn bundled_emoji(directory: &str) -> Option<EmojiFiles> {
 fn emoji_of(pack: &Value) -> Option<EmojiFiles> {
     let directory = text(pack, "directory");
 
-    if bundles::is_part(pack) {
+    if text(pack, "id") == worn_draft::ID {
+        worn_draft::emoji(pack)
+    } else if bundles::is_part(pack) {
         bundled_emoji(&directory)
     } else {
         installed_emoji(&directory)
@@ -259,6 +261,26 @@ impl AstralPacksHandle {
         unsafe { settings_store(self.settings as *const AstralSettingsHandle) }
             .and_then(|mut store| store.get_string("astral", key))
             .unwrap_or_else(|| fallback.to_owned())
+    }
+
+    /// The pack Discord wears: a studio's draft while there is one, and otherwise the chosen pack.
+    fn active(&self, key: &str) -> String {
+        if worn_draft::wears(key) {
+            worn_draft::ID.to_owned()
+        } else {
+            self.setting_string(key, "discord")
+        }
+    }
+
+    fn pack(&self, kind: &str, key: &str, active: &str) -> Option<Value> {
+        if active == worn_draft::ID {
+            return worn_draft::pack(path(self.state.as_ptr().cast(), self.state.len()), key);
+        }
+
+        self.list(kind)
+            .into_iter()
+            .rev()
+            .find(|pack| text(pack, "id") == active)
     }
 
     fn list(&self, kind: &str) -> Vec<Value> {
@@ -375,6 +397,7 @@ impl AstralPacksHandle {
         }
 
         drop(store);
+        worn_draft::give_way(key);
         self.invalidate();
 
         true
@@ -397,7 +420,7 @@ impl AstralPacksHandle {
             return None;
         }
 
-        let active = self.setting_string("sound-pack", "discord");
+        let active = self.active("sound-pack");
 
         if active == "discord" {
             return None;
@@ -413,11 +436,7 @@ impl AstralPacksHandle {
         };
 
         let (directory, volume) = cached.unwrap_or_else(|| {
-            let pack = self
-                .list(SOUND_PACKS)
-                .into_iter()
-                .rev()
-                .find(|pack| text(pack, "id") == active);
+            let pack = self.pack(SOUND_PACKS, "sound-pack", &active);
             let directory = pack
                 .as_ref()
                 .map(|pack| text(pack, "directory"))
@@ -456,16 +475,13 @@ impl AstralPacksHandle {
 
     /// The shader in use, and its source.
     fn shader(&self) -> Option<Value> {
-        let active = self.setting_string("shader", "discord");
+        let active = self.active("shader");
 
         if active == "discord" {
             return None;
         }
 
-        let mut chosen = self
-            .list(SHADERS)
-            .into_iter()
-            .find(|shader| text(shader, "id") == active)?;
+        let mut chosen = self.pack(SHADERS, "shader", &active)?;
         chosen["source"] = json!(pack_file(&text(&chosen, "directory"), SHADER_FILE)?);
 
         Some(chosen)
@@ -476,7 +492,7 @@ impl AstralPacksHandle {
             return String::new();
         }
 
-        let active = self.setting_string("icon-pack", "discord");
+        let active = self.active("icon-pack");
 
         if active == "discord" {
             return String::new();
@@ -492,11 +508,7 @@ impl AstralPacksHandle {
         };
 
         let directory = directory.unwrap_or_else(|| {
-            let pack = self
-                .list(ICON_PACKS)
-                .into_iter()
-                .rev()
-                .find(|pack| text(pack, "id") == active);
+            let pack = self.pack(ICON_PACKS, "icon-pack", &active);
             let found = pack
                 .as_ref()
                 .map(|pack| text(pack, "directory"))
@@ -535,18 +547,13 @@ impl AstralPacksHandle {
     }
 
     fn font_faces(&self) -> Value {
-        let active = self.setting_string("font-pack", "discord");
+        let active = self.active("font-pack");
 
         if active == "discord" || !safe_name(&active) {
             return json!({});
         }
 
-        let Some(pack) = self
-            .list(FONT_PACKS)
-            .into_iter()
-            .rev()
-            .find(|pack| text(pack, "id") == active)
-        else {
+        let Some(pack) = self.pack(FONT_PACKS, "font-pack", &active) else {
             return json!({});
         };
 
@@ -572,7 +579,13 @@ impl AstralPacksHandle {
             );
         }
 
-        json!({"id": active, "installed": installed_at(&directory), "faces": faces})
+        let installed = if active == worn_draft::ID {
+            worn_draft::changes()
+        } else {
+            installed_at(&directory)
+        };
+
+        json!({"id": active, "installed": installed, "faces": faces})
     }
 
     fn emoji_url(&self, codepoints: &str) -> String {
@@ -589,7 +602,7 @@ impl AstralPacksHandle {
             return String::new();
         }
 
-        let active = self.setting_string("emoji-pack", "discord");
+        let active = self.active("emoji-pack");
 
         if active == "discord" {
             return String::new();
@@ -605,10 +618,7 @@ impl AstralPacksHandle {
             == Some(active.as_str());
 
         if !loaded {
-            let pack = self
-                .list(EMOJI_PACKS)
-                .into_iter()
-                .find(|pack| text(pack, "id") == active);
+            let pack = self.pack(EMOJI_PACKS, "emoji-pack", &active);
             let mut cache = self
                 .cache
                 .lock()

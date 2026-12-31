@@ -225,3 +225,4 @@ mod wire_removed_subtrees;
 mod wire_replay;
 mod wire_rewrites;
 mod wire_state;
+mod worn_draft;

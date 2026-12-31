@@ -591,6 +591,19 @@ export class Session {
 	}
 
 	/**
+	 * Tells the paired phone about the draft it wears.
+	 * @param body The request, as JSON.
+	 * @returns The phone's reply.
+	 */
+	sendDraft(body: string): Promise<Response> {
+		return this.bridge('/draft', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body,
+		});
+	}
+
+	/**
 	 * Asks the paired phone which view is drawn at a point.
 	 * @param x The point's x as a fraction of the screen's width.
 	 * @param y The point's y as a fraction of the screen's height.
