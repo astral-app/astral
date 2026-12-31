@@ -356,6 +356,10 @@ impl Phone {
         Some(json!({ "kind": "unusedPermissions", "plugins": report }))
     }
 
+    pub fn skip(&self, length_ms: f64) {
+        self.bridge.skip(length_ms);
+    }
+
     pub fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.changed)
     }
