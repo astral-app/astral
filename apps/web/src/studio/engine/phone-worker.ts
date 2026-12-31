@@ -23,7 +23,7 @@ import type { Shown, Turn } from './rust/phone-page-loop.gen';
 import type { Frame } from './rust/phone-simulator.gen';
 import type { Style } from './rust/studio-phone.gen';
 import type { Tools } from './rust/tools.gen';
-import { setPhoneClock, wallMs } from './phone-clock';
+import { setPhoneClock, skipPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
 import { wordsIn } from './phone-words';
 import { hasFonts, usePackFaces } from './pack-fonts';
@@ -158,6 +158,10 @@ function answer(question: JsonValue): JsonValue {
 	switch (asked.kind) {
 		case 'measure_text':
 			return measureInFont(String(asked.text), String(asked.font));
+		case 'skip':
+			skipPhoneClock(Number(asked.ms));
+
+			return true;
 		case 'words':
 			return wordsIn(String(asked.text));
 		case 'http':
@@ -603,6 +607,7 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 
 			if (
 				(asked.name === 'phone_hunt' && happened?.command === 'begin') ||
+				(asked.name === 'phone_judge' && happened?.command === 'try') ||
 				(asked.name === 'phone_silence' && happened?.command === 'explain')
 			) {
 				const names = run('phone_hunt', { command: 'screens' }) as string[];
