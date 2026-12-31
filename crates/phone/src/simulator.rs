@@ -66,7 +66,7 @@ use crate::server_settings::{
     PERMISSIONS, ROLE, ROLE_MEMBERS, ROLES, SERVER, deed, drawn, field, merged,
 };
 
-use crate::came_from::{Question, Trail, came_from};
+use crate::came_from::{self, Trail};
 use crate::session::{Phone, Start};
 use crate::silence::Again;
 use crate::spoken::{Spoken, spoken};
@@ -840,8 +840,8 @@ impl Simulator {
     }
 
     /// Where a word on the screen came from, unless text is not followed.
-    pub fn came_from(&self, question: &Question) -> Option<Trail> {
-        came_from(&self.phone.tree()?, question)
+    pub fn came_from(&self, question: &came_from::Question) -> Option<Trail> {
+        came_from::came_from(&self.phone.tree()?, question)
     }
 
     pub fn journal(&mut self) -> &Journal {

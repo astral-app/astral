@@ -19,7 +19,10 @@ import { hookHints } from './hook-hints';
 import { nodeOf } from './drawn-nodes';
 import { pickingObject, setPickedNodes, setPickingObject } from '~/studio/objects/object-picks';
 import { inspecting, restyling, setRestyling } from './inspecting';
+import { TrailPanel, type TrailTools } from './trail-panel';
 import { WhyPanel } from './why-panel';
+import { clickedWord, textOf } from './clicked-word';
+import type { ShownWord } from '~/studio/word-trail';
 
 type Picked = {
 	frame: DOMRect;
@@ -49,6 +52,8 @@ type Inspected = {
 	x: number;
 	y: number;
 	steps: WhyStep[] | null;
+	/** The text of the node, and the word under the pointer. */
+	words?: { text: string; word: ShownWord | undefined };
 };
 
 const MAX_PROPS_TEXT = 900;
@@ -304,6 +309,7 @@ export function outline(frame: DOMRect) {
 export function PhoenixInspector(props: {
 	children: JSX.Element;
 	why: (node: number) => Promise<Why>;
+	trail?: TrailTools;
 	colours?: (node: PhoenixNode) => PickedColour[];
 	onToken?: (token: string) => void;
 	elements?: (node: PhoenixNode) => PickedElement[];
@@ -389,10 +395,15 @@ export function PhoenixInspector(props: {
 			return;
 		}
 
+		const text = textOf(element, found.node);
+		const words = text
+			? { text, word: clickedWord(element, text, event.clientX, event.clientY) }
+			: undefined;
+
 		void props
 			.why(id)
 			.then(({ target, steps }) =>
-				setInspected({ ...found, target: target ?? undefined, steps }),
+				setInspected({ ...found, target: target ?? undefined, steps, words }),
 			);
 	}
 
@@ -530,6 +541,20 @@ export function PhoenixInspector(props: {
 							</Show>
 							<Show when={shown().steps}>
 								{(steps) => <WhyPanel steps={steps()} />}
+							</Show>
+							<Show when={props.trail}>
+								{(tools) => (
+									<Show when={shown().words}>
+										{(words) => (
+											<TrailPanel
+												node={(shown().node as ScreenNode).id}
+												text={words().text}
+												word={words().word}
+												tools={tools()}
+											/>
+										)}
+									</Show>
+								)}
 							</Show>
 							<div>insert target {shown().target ?? 'none above this node'}</div>
 							<Show when={shown().target}>
