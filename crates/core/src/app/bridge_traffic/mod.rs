@@ -7,6 +7,7 @@ mod requests;
 
 use std::sync::{Mutex, PoisonError, RwLock};
 
+use super::passed_requests::Client;
 use crate::wire::host_names;
 use frames::Frame;
 
@@ -216,12 +217,12 @@ pub fn guest_gone(guest: u64) {
     requests::forget_guest(guest);
 }
 
-/// Whether a request below the bridge is one that was already handled here.
+/// Whether a request in OkHttp is one that was already handled here.
 pub fn already_handled(method: &str, url: &str) -> bool {
-    super::passed_requests::take(Some(method), url)
+    super::passed_requests::take(Client::OkHttp, Some(method), url)
 }
 
-/// Like `already_handled`, for a layer that does not know the method yet.
+/// Like `already_handled`, for Cronet, which learns the address before the method.
 pub fn already_handled_at(url: &str) -> bool {
-    super::passed_requests::take(None, url)
+    super::passed_requests::take(Client::Cronet, None, url)
 }

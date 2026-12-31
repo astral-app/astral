@@ -7,9 +7,17 @@ const MOST_WAITING: usize = 256;
 const LONGEST_WAIT: Duration = Duration::from_secs(120);
 const HEX: u32 = 16;
 
+/// The HTTP clients below the bridge. A request can pass both, one after the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Client {
+    OkHttp,
+    Cronet,
+}
+
 struct Passed {
     method: String,
     address: u64,
+    left: Vec<Client>,
     at: Instant,
 }
 
@@ -63,11 +71,12 @@ fn remember_at(method: &str, url: &str, now: Instant) {
     passed.push_back(Passed {
         method: method.to_owned(),
         address: address_of(url),
+        left: vec![Client::OkHttp, Client::Cronet],
         at: now,
     });
 }
 
-fn take_at(method: Option<&str>, url: &str, now: Instant) -> bool {
+fn take_at(client: Client, method: Option<&str>, url: &str, now: Instant) -> bool {
     let mut passed = waiting(now);
 
     if passed.is_empty() {
@@ -76,13 +85,20 @@ fn take_at(method: Option<&str>, url: &str, now: Instant) -> bool {
 
     let address = address_of(url);
 
-    passed
-        .iter()
-        .position(|sent| {
-            sent.address == address && method.is_none_or(|method| sent.method == method)
-        })
-        .and_then(|index| passed.remove(index))
-        .is_some()
+    let sent = passed.iter_mut().find(|sent| {
+        sent.address == address
+            && sent.left.contains(&client)
+            && method.is_none_or(|method| sent.method == method)
+    });
+
+    let Some(sent) = sent else {
+        return false;
+    };
+
+    sent.left.retain(|left| *left != client);
+    passed.retain(|sent| !sent.left.is_empty());
+
+    true
 }
 
 pub(super) fn remember(method: &str, url: &str) {
@@ -90,12 +106,13 @@ pub(super) fn remember(method: &str, url: &str) {
 }
 
 /// Without a method, a request to this address counts whatever its method is.
-pub(super) fn take(method: Option<&str>, url: &str) -> bool {
-    take_at(method, url, Instant::now())
+pub(super) fn take(client: Client, method: Option<&str>, url: &str) -> bool {
+    take_at(client, method, url, Instant::now())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::Client::{Cronet, OkHttp};
     use super::*;
 
     const PATCH: &str = "PATCH";
@@ -105,26 +122,38 @@ mod tests {
         let start = Instant::now();
         let late = "https://discord.com/late";
         remember_at(PATCH, late, start);
-        assert!(!take_at(Some(PATCH), late, start + LONGEST_WAIT));
+        assert!(!take_at(OkHttp, Some(PATCH), late, start + LONGEST_WAIT));
 
         for id in 0..=MOST_WAITING {
             remember_at(PATCH, &format!("https://discord.com/{id}"), start);
         }
 
-        assert!(!take_at(Some(PATCH), "https://discord.com/0", start));
-        assert!(take_at(Some(PATCH), "https://discord.com/1", start));
-        assert!(!take_at(Some(PATCH), "https://discord.com/1", start));
+        assert!(!take_at(
+            OkHttp,
+            Some(PATCH),
+            "https://discord.com/0",
+            start
+        ));
+        assert!(take_at(OkHttp, Some(PATCH), "https://discord.com/1", start));
+        assert!(!take_at(
+            OkHttp,
+            Some(PATCH),
+            "https://discord.com/1",
+            start
+        ));
 
         remember_at(PATCH, "https://discord.com/a:%40me?q=ü#part", start);
         assert!(take_at(
+            OkHttp,
             Some(PATCH),
             "https://discord.com/a%3A@me?q=%C3%BC",
             start
         ));
 
         remember_at(PATCH, late, start);
-        assert!(!take_at(Some("GET"), late, start));
-        assert!(take_at(None, late, start));
-        assert!(!take_at(None, late, start));
+        assert!(!take_at(OkHttp, Some("GET"), late, start));
+        assert!(take_at(Cronet, None, late, start));
+        assert!(take_at(OkHttp, Some(PATCH), late, start));
+        assert!(!take_at(Cronet, None, late, start));
     }
 }
