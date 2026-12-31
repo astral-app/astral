@@ -8,7 +8,7 @@ use astral_tools::{
     phoenix_layout, phone_bench, previous_versions, proto_fixture, readme, release, release_notes,
     release_recipes, release_upload, render, repo, sbom, sideload, site_wasm, stage, stand_in,
     step_times, studio_phone, test, third_party, toml_get, toolchain, vphone, watch, website,
-    wire_diff, wire_words, worker,
+    wire_diff, wire_words, worker, yoga_cases,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -285,7 +285,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("replay", "replay <plugin>... <capture>", fuzz::replay),
     (
         "sdk",
-        "sdk <enums [--check]|wit [--check]|phoenix [--check]|discord-types <openapi.json>>",
+        "sdk <enums [--check]|wit [--check]|phoenix [--check]|discord-types <openapi.json>|discord-api <openapi.json>>",
         create::sdk,
     ),
     (
@@ -344,6 +344,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "worker",
         "worker <deploy|secret> <worker directory> ...",
         worker::run,
+    ),
+    (
+        "yoga-cases",
+        "yoga-cases <yoga/tests/generated> (turns Yoga's own generated tests into the table crates/yoga is tested with)",
+        yoga_cases::run,
     ),
 ];
 

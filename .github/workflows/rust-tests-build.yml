@@ -12,7 +12,11 @@ on:
         type: string
         required: true
       cli-key:
-        description: The key of the astral CLI this run built; empty when it has none
+        description: The key of this commit's astral CLI; empty compiles one here
+        type: string
+        default: ""
+      cli-build:
+        description: How this run's own build of the astral CLI ended; it is skipped when a stored copy exists
         type: string
         default: ""
       taken-over-by:
@@ -116,14 +120,6 @@ jobs:
           incremental: "false"
           save-on-workflow-dispatch: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Use the homelab's own copy of the CLI
-        id: kept
-        if: runner.environment == 'self-hosted' && inputs.cli-key != ''
-        uses: ./.github/actions/kept-cli
-        with:
-          key: ${{ inputs.cli-key }}
-          path: ${{ runner.temp }}/astral-cli/astral
-
       - parallel:
           - uses: ./.github/actions/apt
             with:
@@ -133,29 +129,16 @@ jobs:
             with:
               tool: cargo-nextest
 
-          - if: inputs.cli-key != '' && steps.kept.outputs.found != 'true'
-            uses: ./.github/actions/download
-            with:
-              name: astral-cli
-              path: ${{ runner.temp }}/astral-cli
-
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
 
-      - name: Use CI's astral CLI
-        if: inputs.cli-key != ''
-        run: |
-          chmod +x "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
-
-      - name: Build the astral CLI
-        if: inputs.cli-key == ''
-        run: |
-          whizzler build --quiet -p astral-tools --bin astral
-          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/shared-cli
+        with:
+          key: ${{ inputs.cli-key }}
+          build: ${{ inputs.cli-build }}
 
       - parallel:
           - name: Build and run the affected tests

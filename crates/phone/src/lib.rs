@@ -31,6 +31,7 @@ mod scenario;
 #[cfg(not(target_os = "wasi"))]
 mod sending;
 
+mod scrambled;
 mod server_settings;
 mod session;
 pub mod silence;

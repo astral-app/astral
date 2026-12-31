@@ -5,10 +5,6 @@ on:
     branches: [main]
   workflow_call:
     inputs:
-      cached:
-        description: Whether the caller saw a finished CLI in the cache, so any runner will do
-        type: boolean
-        default: false
       image:
         description: The CI image to build in; read from the pins when empty
         type: string
@@ -20,10 +16,6 @@ on:
         required: false
       MBX_R2_SECRET_ACCESS_KEY:
         required: false
-    outputs:
-      key:
-        description: The key of this commit's CLI
-        value: ${{ jobs.build.outputs.key }}
 
 concurrency:
   group: ${{ github.workflow == 'Astral CLI' && 'astral-cli-main' || format('astral-cli-{0}', github.run_id) }}
@@ -51,7 +43,6 @@ jobs:
       id-token: write
     with:
       job-name: Build the astral CLI
-      force-hosted: ${{ inputs.cached == true }}
       wait-seconds: ${{ github.workflow == 'CI' && github.event_name == 'push' && 150 || 60 }}
       read-images: ${{ !inputs.image }}
     secrets:
@@ -61,8 +52,6 @@ jobs:
     name: Build the astral CLI
     needs: runner
     runs-on: ${{ fromJSON(needs.runner.outputs.small || '["ubuntu-latest"]') }}
-    outputs:
-      key: ${{ steps.key.outputs.key }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
@@ -110,12 +99,20 @@ jobs:
           path: .astral-cli
           key: ${{ steps.key.outputs.key }}
 
-      - uses: ./.github/actions/whizzler
+      - name: Wait for another job's build, or claim it
+        id: claim
         if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
+        uses: ./.github/actions/cli-claim
+        with:
+          key: ${{ steps.key.outputs.key }}
+          token: ${{ github.token }}
+
+      - uses: ./.github/actions/whizzler
+        if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
         with:
           depot: cli
 
-      - if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
+      - if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
         continue-on-error: true
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
@@ -130,14 +127,28 @@ jobs:
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
       - id: compile
-        if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
+        if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
         env:
+          KEY: ${{ steps.key.outputs.key }}
+          TOKEN: ${{ github.token }}
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_DEV_STRIP: debuginfo
         run: |
-          whizzler build --quiet -p astral-tools --bin astral
-          mkdir -p .astral-cli
-          cp target/debug/astral .astral-cli/astral
+          source .github/actions/cli-claim/stored.sh
+          compile() {
+            whizzler build --quiet -p astral-tools --bin astral &&
+              mkdir -p .astral-cli &&
+              cp target/debug/astral .astral-cli/astral
+          }
+          build_unless_stored compile
+
+      - name: Restore the astral CLI another job finished first
+        if: steps.compile.outputs.stored == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .astral-cli
+          key: ${{ steps.key.outputs.key }}
+          fail-on-cache-miss: true
 
       - parallel:
           - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -146,7 +157,7 @@ jobs:
               path: .astral-cli/astral
               retention-days: 1
 
-          - if: steps.compile.outcome == 'success'
+          - if: steps.compile.outputs.built == 'true'
             uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
             with:
               path: .astral-cli

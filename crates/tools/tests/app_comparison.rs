@@ -132,6 +132,7 @@ fn with_signature_last(library: &[u8]) -> Vec<u8> {
     let word = |offset: usize| {
         u32::from_le_bytes(library[offset..offset + 4].try_into().expect("word")) as usize
     };
+
     let mut offset = HEADER;
     let mut loads = Vec::new();
 
