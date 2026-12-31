@@ -29,14 +29,8 @@ fn a_description_counts_only_for_the_wanted_version() {
     let offer = described_offer(&description("0.90.0", 7), "0.90.0").expect("offer");
     assert_eq!((offer.size, offer.foundation.as_str()), (7, "f1"));
 
-    assert_eq!(
-        described_offer(&description("0.89.0", 7), "0.90.0"),
-        None
-    );
-    assert_eq!(
-        described_offer(&description("0.90.0", 0), "0.90.0"),
-        None
-    );
+    assert_eq!(described_offer(&description("0.89.0", 7), "0.90.0"), None);
+    assert_eq!(described_offer(&description("0.90.0", 0), "0.90.0"), None);
     assert_eq!(
         described_offer(&description("0.90.0", u64::MAX), "0.90.0"),
         None

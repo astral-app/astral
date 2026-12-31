@@ -1,8 +1,7 @@
 use std::path::Path;
 
 use astral_tools::android_part::{
-    BUNDLED_FILE, DESCRIPTION_ENTRY, DESCRIPTION_FILE, Foundation, PERMISSIONS, Part,
-    RELEASED_FILE,
+    BUNDLED_FILE, DESCRIPTION_ENTRY, DESCRIPTION_FILE, Foundation, PERMISSIONS, Part, RELEASED_FILE,
 };
 use astral_tools::apk_patcher::{Loader, Placement, embed_loader, loader};
 use astral_tools::apk_signing::{sign_v2, verify};
@@ -87,7 +86,11 @@ fn a_separate_part_leaves_only_the_loader_in_discord() {
 
     assert!(entries.contains_key("classes2.dex"));
     assert!(!entries.contains_key("lib/arm64-v8a/libastral.so"));
-    assert!(!entries.keys().any(|name| name.starts_with("assets/astral/")));
+    assert!(
+        !entries
+            .keys()
+            .any(|name| name.starts_with("assets/astral/"))
+    );
 
     let requested =
         axml::attribute_values(&entries["AndroidManifest.xml"], "uses-permission", "name")

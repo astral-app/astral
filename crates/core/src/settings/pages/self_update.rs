@@ -124,8 +124,7 @@ pub fn described_offer(description: &[u8], version: &str) -> Option<Offer> {
 }
 
 pub fn matches_offer(part: &[u8], offer: &Offer) -> bool {
-    part.len() as u64 == offer.size
-        && hex(&sha256(part)) == offer.sha256
+    part.len() as u64 == offer.size && hex(&sha256(part)) == offer.sha256
 }
 
 pub fn pieces(size: u64) -> impl Iterator<Item = core::ops::Range<u64>> {

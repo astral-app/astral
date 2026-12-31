@@ -174,7 +174,9 @@ fn result_sender<'local>(env: &mut Env<'local>, context: &JObject) -> Result<JOb
         .call_static_method(
             jni::jni_str!("android/app/PendingIntent"),
             jni::jni_str!("getBroadcast"),
-            jni::jni_sig!("(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;"),
+            jni::jni_sig!(
+                "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;"
+            ),
             &[
                 JValue::Object(context),
                 JValue::Int(0),
@@ -204,9 +206,7 @@ fn listen(env: &mut Env, context: &JObject) -> Result<()> {
             java::log_failure(env, "follow astral's own update", finished);
 
             if !matches!(status(env, &intent), Ok(STATUS_PENDING_USER_ACTION)) {
-                java::attempt(env, |env| {
-                    stop_listening(env, &context, &invocation.proxy)
-                });
+                java::attempt(env, |env| stop_listening(env, &context, &invocation.proxy));
             }
 
             Ok(JObject::null())

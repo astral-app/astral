@@ -63,11 +63,11 @@ mod permissions;
 mod plugin_states;
 pub mod rebuild;
 pub mod repository_removal;
+pub mod self_update;
 mod setup_share;
 mod sideload;
 pub mod startup_timings;
 pub mod update_route;
-pub mod self_update;
 pub mod update_track;
 mod updates;
 

@@ -523,10 +523,10 @@ pub fn add_permissions(manifest: &[u8], names: &[&str]) -> Result<Vec<u8>, Strin
     let requested = attribute_values(manifest, "uses-permission", "name")?;
     let (index, template) =
         single_permission(&parsed.elements).ok_or("the manifest has no permission to copy")?;
-    let end = &parsed.elements
-        [subtree_end(&parsed.elements, index).ok_or("unclosed uses-permission")?];
-    let offset = attribute_offset(template, "name").ok_or("the permission lost its name")?
-        - template.start;
+    let end =
+        &parsed.elements[subtree_end(&parsed.elements, index).ok_or("unclosed uses-permission")?];
+    let offset =
+        attribute_offset(template, "name").ok_or("the permission lost its name")? - template.start;
     let missing = names
         .iter()
         .filter(|name| !requested.iter().any(|known| known == *name));
