@@ -113,12 +113,13 @@ fn checks(plugin: &str, sites: &[Site], trail: &[Passed]) -> Vec<Checked> {
     checked.into_values().collect()
 }
 
-fn values(plugin: &str, seen: u64) -> Vec<Values> {
+/// The values the lines of a file held since revision `seen`.
+pub(crate) fn values_of(chunk: &str, seen: u64) -> Vec<Values> {
     live_values::changed(seen)["lines"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|line| line["chunk"] == plugin)
+        .filter(|line| line["chunk"] == chunk)
         .filter_map(|line| {
             Some(Values {
                 line: usize::try_from(line["line"].as_u64()?).ok()?,
@@ -155,7 +156,7 @@ pub fn walk(simulator: &mut Simulator, way: &Way) -> Result<Walk, String> {
         Walk {
             ran,
             checked: checks(plugin, &sites, &branches::trail()),
-            values: values(plugin, seen),
+            values: values_of(plugin, seen),
             error: why_not_running(plugin).or_else(|| what_it_did(plugin).1),
         }
     });

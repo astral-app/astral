@@ -2191,6 +2191,10 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         if crate::branches::hunting() {
             crate::branches::install(&mut lua);
         }
+
+        if crate::pins::keeping() {
+            crate::pins::install(&mut lua);
+        }
     }
 
     if !(ready || run_prelude(plugin)) || !apply_settings_schema(plugin) {
@@ -2282,6 +2286,8 @@ pub(crate) fn marked_source(chunk: &str, source: &str) -> Option<String> {
     if provenance::is_on() {
         insertions.append(&mut crate::origins::insertions(source));
     }
+
+    insertions.append(&mut crate::pins::insertions(chunk, source));
 
     (!insertions.is_empty()).then(|| crate::origins::splice(source, insertions))
 }
@@ -3927,6 +3933,17 @@ pub fn eval_shapes(identifier: &str, code: &str) -> String {
             .collect();
 
         Value::Array(values).to_string()
+    })
+}
+
+/// Runs `code` like `eval` and answers JSON with each value it returns as Lua code, for a pinned call.
+pub fn eval_code(identifier: &str, code: &str) -> String {
+    evaluate(identifier, code, |lua, first, last| {
+        let values: Vec<_> = (first..=last)
+            .map(|index| crate::pins::returned(lua, index))
+            .collect();
+
+        serde_json::to_string(&values).unwrap_or_default()
     })
 }
 
