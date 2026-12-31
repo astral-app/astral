@@ -1,16 +1,19 @@
 use crate::os::{self, OsStrExt};
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::os::fd::AsRawFd;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::bridge::epoch_ms;
+use crate::disk;
 use crate::disk_full::note_write_failure;
 use crate::log::{ERROR, log};
 use crate::toml_json::without_nulls;
 
+const STAGING_MARK: &str = ".tmp-";
+const STAGING_SEED_LENGTH: usize = 6;
 const DAMAGED_SUFFIX: &str = ".damaged";
 
 static STAGING_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -25,13 +28,20 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(joined)
 }
 
+/// Whether a name is that of a half-written file, which stays behind when `write_atomically` is cut off.
+pub fn is_staging_name(name: &str) -> bool {
+    name.rsplit_once(STAGING_MARK).is_some_and(|(_, seed)| {
+        seed.len() == STAGING_SEED_LENGTH && seed.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
+}
+
 fn staging_file(path: &Path) -> std::io::Result<(PathBuf, File)> {
     loop {
         let sequence = STAGING_COUNTER.fetch_add(1, Ordering::Relaxed);
         let seed = (epoch_ms() as u64)
             ^ (u64::from(crate::os::process_id()) << 20)
             ^ sequence.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let staging = with_suffix(path, &format!(".tmp-{:06x}", seed & 0xff_ffff));
+        let staging = with_suffix(path, &format!("{STAGING_MARK}{:06x}", seed & 0xff_ffff));
 
         match os::with_mode(OpenOptions::new().write(true).create_new(true), 0o644).open(&staging) {
             Ok(file) => return Ok((staging, file)),
@@ -41,7 +51,7 @@ fn staging_file(path: &Path) -> std::io::Result<(PathBuf, File)> {
     }
 }
 
-fn flush(file: &File) -> std::io::Result<()> {
+pub(crate) fn flush(file: &File) -> std::io::Result<()> {
     if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
         Ok(())
     } else {
@@ -79,6 +89,7 @@ pub fn read_saved<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
         Err(error) if error.kind() == ErrorKind::NotFound => return T::default(),
         Err(error) => error.to_string(),
     };
+
     let damaged = with_suffix(path, DAMAGED_SUFFIX);
     let kept = fs::rename(path, &damaged).is_ok();
 
@@ -108,10 +119,12 @@ pub fn write_atomically(path: &Path, contents: &[u8]) -> bool {
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
     {
-        let _ = fs::create_dir_all(parent);
+        let _ = disk::create_dir_all(parent);
     }
 
-    let (staging, mut file) = match staging_file(path) {
+    disk::created();
+
+    let (staging, file) = match staging_file(path) {
         Ok(created) => created,
         Err(error) => {
             note(&error, path);
@@ -121,17 +134,17 @@ pub fn write_atomically(path: &Path, contents: &[u8]) -> bool {
 
     os::set_file_mode(&file, 0o644);
 
-    if let Err(error) = file.write_all(contents).and_then(|()| flush(&file)) {
+    if let Err(error) = disk::write(&file, &staging, contents) {
         note(&error, path);
         drop(file);
-        let _ = fs::remove_file(&staging);
+        let _ = disk::remove_file(&staging);
         return false;
     }
 
     drop(file);
 
-    if fs::rename(&staging, path).is_err() {
-        let _ = fs::remove_file(&staging);
+    if disk::rename(&staging, path).is_err() {
+        let _ = disk::remove_file(&staging);
         return false;
     }
 

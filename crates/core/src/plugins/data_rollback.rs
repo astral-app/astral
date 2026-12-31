@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::storage::{Contents, Storage, decode, encode};
 use crate::settings::store::Store;
+use crate::support::disk;
 use crate::support::files::{read_text, write_atomically};
 use crate::support::log::{ERROR, WARNING, log};
 
@@ -69,7 +70,7 @@ fn encoded(copy: &Kept) -> Option<Vec<u8>> {
 }
 
 fn remove(path: &Path) {
-    let _ = std::fs::remove_file(path);
+    let _ = disk::remove_file(path);
 }
 
 fn identifiers(root: &Path, suffix: &str) -> Vec<String> {
@@ -113,7 +114,7 @@ pub fn return_soon(root: &Path, identifier: &str) {
 
     if kept.exists() {
         remove(&path(root, identifier, NEWER_SUFFIX));
-        let _ = std::fs::rename(kept, path(root, identifier, RETURNING_SUFFIX));
+        let _ = disk::rename(&kept, &path(root, identifier, RETURNING_SUFFIX));
     }
 }
 
