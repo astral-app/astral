@@ -12,6 +12,7 @@ pub enum Method {
     Notify,
     StopAudio,
     PlaySound,
+    PlayScore,
     Speak,
     Screen,
     MeasureText,
@@ -99,6 +100,7 @@ impl Method {
             Self::Notify => "notify",
             Self::StopAudio => "stopAudio",
             Self::PlaySound => "playSound",
+            Self::PlayScore => "playScore",
             Self::Speak => "speak",
             Self::Screen => "screen",
             Self::MeasureText => "measureText",
@@ -211,6 +213,9 @@ pub enum Call<'a> {
     },
     StopAudio {
         stop: &'a Stop,
+    },
+    PlayScore {
+        score: &'a str,
     },
     PlaySound {
         path: &'a str,
@@ -478,6 +483,7 @@ impl Call<'_> {
             Self::Notify { .. } => Method::Notify,
             Self::StopAudio { .. } => Method::StopAudio,
             Self::PlaySound { .. } => Method::PlaySound,
+            Self::PlayScore { .. } => Method::PlayScore,
             Self::Speak { .. } => Method::Speak,
             Self::Screen => Method::Screen,
             Self::MeasureText { .. } => Method::MeasureText,
@@ -595,6 +601,7 @@ impl Call<'_> {
             } => json!([identifier, title, body, delay, link, reply, group, image]),
             Self::DismissNotifications { prefix, id, group } => json!([prefix, id, group]),
             Self::StopAudio { stop } => json!([stop.owner, stop.id]),
+            Self::PlayScore { score } => json!([score]),
             Self::PlaySound {
                 path,
                 volume,

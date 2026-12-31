@@ -1,6 +1,7 @@
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { CrowdControls } from './crowd-controls';
+import { ObjectPanel } from './objects/object-panel';
 import type { PhoneControl } from './phone-control';
 
 import { Button } from '~/ui';
@@ -251,6 +252,7 @@ export function WorldPanel(props: { control: PhoneControl }) {
 					)}
 				</Show>
 			</div>
+			<ObjectPanel control={props.control} />
 			<CrowdControls control={props.control} />
 			<Show
 				when={person()}

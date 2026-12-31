@@ -8,7 +8,7 @@ use astral_pluto_vm::{pattern, values_in_format};
 
 use super::model::{Part, Type};
 use super::walk::{Walker, children_named, is_function, kind_of};
-use super::{Function, Mistake};
+use super::{Function, Mistake, PatternUse};
 use crate::analysis::{Span, Value};
 use crate::library::members;
 
@@ -830,6 +830,85 @@ impl<'t> Walker<'_, 't> {
             .get(index)
             .filter(|value| value.kind() == "string")
             .and_then(|value| literal(self.text(*value)))
+    }
+
+    /// Which text search a call is, also when nothing says that what it searches is a text.
+    fn searches(&self, name: Node<'t>, callee: &Type) -> Option<&'static str> {
+        let reader = |path: &str| PATTERN_READERS.iter().copied().find(|known| *known == path);
+
+        if let [Part::Library(path)] = callee.parts.as_slice() {
+            return reader(path);
+        }
+
+        let method = name
+            .child_by_field_name("method")
+            .filter(|_| !callee.is_known())?;
+        reader(&format!("string.{}", self.text(method)))
+    }
+
+    /// The one text that a name always holds.
+    fn text_of_name(&self, node: Node<'t>) -> Option<Node<'t>> {
+        let symbol = self.symbols.get(&node.start_byte())?;
+
+        if self.writes.elsewhere.contains(symbol) {
+            return None;
+        }
+
+        match self.sources.get(symbol) {
+            Some(Some(values)) => match values.as_slice() {
+                [value] if value.kind() == "string" => Some(*value),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    pub(super) fn note_pattern(&mut self, name: Node<'t>, callee: &Type, given: &[Node<'t>]) {
+        if self.found.is_none() || given.iter().any(|one| one.kind() == "named_argument") {
+            return;
+        }
+
+        let Some(path) = self.searches(name, callee) else {
+            return;
+        };
+
+        let first = usize::from(name.kind() != "method_index_expression");
+        let is_plain = path == "string.find"
+            && given
+                .get(first + PLAIN_FIND - 1)
+                .is_some_and(|plain| !matches!(plain.kind(), "false" | "nil"));
+
+        let Some(written) = given.get(first).copied().filter(|_| !is_plain) else {
+            return;
+        };
+
+        let named = self.text_of_name(written);
+        let source = named.unwrap_or(written);
+
+        if source.kind() != "string" {
+            return;
+        }
+
+        let Some(pattern) = literal(self.text(source)) else {
+            return;
+        };
+
+        for node in [Some(written), named].into_iter().flatten() {
+            let used = PatternUse {
+                span: Span {
+                    start: node.start_byte(),
+                    end: node.end_byte(),
+                },
+                pattern: pattern.clone(),
+                is_repeated: path == "string.gmatch",
+            };
+
+            if let Some(found) = &mut self.found
+                && !found.patterns.contains(&used)
+            {
+                found.patterns.push(used);
+            }
+        }
     }
 
     fn check_texts(&mut self, path: &str, values: &[Node<'t>]) {

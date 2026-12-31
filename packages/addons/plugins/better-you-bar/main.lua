@@ -12,6 +12,9 @@ local HIDDEN_OPACITY = 0.011
 -- Discord's own bar shows through the picture, so the name and buttons stay readable in every theme.
 local PICTURE_OPACITY = 0.35
 local MOST_CHANNELS = 200
+local SETTINGS_BUTTON = "you_tab_settings_button"
+-- The button is drawn before the screen has slid in, and does not react until then.
+local SCREEN_SETTLE_MS = 500
 local MOST_SERVERS = 255
 local TEXT_CHANNEL = 0
 -- Discord sets this flag on the channels of a server that you cannot see.
@@ -106,7 +109,10 @@ local SHORTCUTS = {
 		press = fn()
 			astral.ui.press("you_bar_profile_button")
 			astral.async(fn()
-				astral.ui.wait_for(|| -> astral.ui.press("you_tab_settings_button"))
+				if astral.ui.wait_for(SETTINGS_BUTTON) then
+					astral.sleep(SCREEN_SETTLE_MS)
+					astral.ui.press(SETTINGS_BUTTON)
+				end
 			end)
 		end,
 	},

@@ -2349,6 +2349,28 @@ if astral.audio?.play then
 	astral.audio.stop = || -> stop()
 end
 
+if astral.score then
+	local Score = astral.class("Score")
+	local play, stop = astral.score.play, astral.score.stop
+
+	fn Score:init(id)
+		self.id = id
+	end
+
+	fn Score:stop()
+		stop(self.id)
+	end
+
+	astral.score.play = fn(cues)
+		local id, reason = play(cues)
+		if id then
+			return Score(id)
+		end
+		return nil, reason
+	end
+	astral.score.stop = nil
+end
+
 local Section = astral.class("Section")
 
 fn Section:init(title)

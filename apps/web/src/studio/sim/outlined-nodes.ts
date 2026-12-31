@@ -1,6 +1,8 @@
 import { createSignal } from 'solid-js';
 
-const [outlinedNodes, setOutlinedNodes] = createSignal<ReadonlySet<number>>(new Set<number>());
+const [outlinedNodes, setOutlinedNodes] = createSignal<ReadonlySet<number>>(new Set<number>(), {
+	ownedWrite: true,
+});
 
 export {
 	/** The nodes on the shown screen a check found something about, outlined on the phone. */

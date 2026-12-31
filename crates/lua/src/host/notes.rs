@@ -82,7 +82,7 @@ impl Ready {
 }
 
 /// Finds the sound file of a phrase, and writes it when it is not there yet.
-fn file(phrase: &Phrase) -> Result<PathBuf, String> {
+pub(super) fn file(phrase: &Phrase) -> Result<PathBuf, String> {
     let folder = super::api::notes_root().ok_or("this build cannot keep tunes")?;
     let mut ready = ready();
 
@@ -111,11 +111,12 @@ fn read_note(lua: &mut Lua, index: i32, fallback: Voice) -> Result<PhraseNote, S
     })
 }
 
-fn read_phrase(lua: &mut Lua) -> Result<Phrase, String> {
-    lua.check_type(1, crate::api::Type::Table)?;
-    let voice = field_text(lua, 2, "voice").unwrap_or_else(|| VOICE.to_owned());
+/// Reads the notes at `list` with the sound options of the table at `options`.
+pub(super) fn read_phrase(lua: &mut Lua, list: i32, options: i32) -> Result<Phrase, String> {
+    lua.check_type(list, crate::api::Type::Table)?;
+    let voice = field_text(lua, options, "voice").unwrap_or_else(|| VOICE.to_owned());
     let voice = Voice::named(&voice).ok_or("voice is soft, bell, wood, glass or retro")?;
-    let count = usize::try_from(lua.len(1)).unwrap_or_default();
+    let count = usize::try_from(lua.len(list)).unwrap_or_default();
 
     if count > MAX_NOTES {
         return Err(format!("give between 1 and {MAX_NOTES} notes"));
@@ -124,7 +125,7 @@ fn read_phrase(lua: &mut Lua) -> Result<Phrase, String> {
     let mut notes = Vec::with_capacity(count);
 
     for index in 1..=count {
-        lua.raw_get_index(1, index as crate::api::Integer);
+        lua.raw_get_index(list, index as crate::api::Integer);
         let top = lua.top();
         let note = read_note(lua, top, voice);
         lua.pop(1);
@@ -133,9 +134,9 @@ fn read_phrase(lua: &mut Lua) -> Result<Phrase, String> {
 
     let phrase = Phrase {
         notes,
-        length: table_number(lua, 2, "length").unwrap_or(LENGTH),
-        brightness: table_number(lua, 2, "brightness").unwrap_or(BRIGHTNESS),
-        echo: table_number(lua, 2, "echo").unwrap_or(0.0),
+        length: table_number(lua, options, "length").unwrap_or(LENGTH),
+        brightness: table_number(lua, options, "brightness").unwrap_or(BRIGHTNESS),
+        echo: table_number(lua, options, "echo").unwrap_or(0.0),
     };
 
     phrase.check()?;
@@ -146,7 +147,7 @@ fn read_phrase(lua: &mut Lua) -> Result<Phrase, String> {
 pub fn play(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     let named = |problem: String| format!("astral.audio.notes: {problem}");
-    let phrase = read_phrase(lua).map_err(named)?;
+    let phrase = read_phrase(lua, 1, 2).map_err(named)?;
     let path = file(&phrase).map_err(named)?;
 
     play_sound(lua, "astral.audio.notes", &path.to_string_lossy())
@@ -155,7 +156,8 @@ pub fn play(lua: &mut Lua) -> Outcome {
 /// Makes a tune ready in the background, so that it starts at once later.
 pub fn prepare(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
-    let phrase = read_phrase(lua).map_err(|problem| format!("astral.audio.prepare: {problem}"))?;
+    let phrase =
+        read_phrase(lua, 1, 2).map_err(|problem| format!("astral.audio.prepare: {problem}"))?;
     crate::support::executor::spawn(move || file(&phrase));
 
     Ok(0)

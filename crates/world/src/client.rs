@@ -394,10 +394,12 @@ impl World {
                 Vec::new()
             }
             "PRESENCE_UPDATE" => {
-                self.presences
-                    .insert(text(&data["user"], "id").to_owned(), data.clone());
+                let id = text(&data["user"], "id").to_owned();
+                let mut presence = data.clone();
+                presence["user"] = json!({ "id": id });
+                self.presences.insert(id, presence);
 
-                Vec::new()
+                self.receive_user(&data["user"]).into_iter().collect()
             }
             _ => {
                 self.untouch(before);
@@ -544,7 +546,18 @@ impl World {
             found.members.insert(user.clone(), member);
         }
 
-        vec![self.member_row(&guild, &user)]
+        self.receive_user(&data["user"])
+            .into_iter()
+            .chain([self.member_row(&guild, &user)])
+            .collect()
+    }
+
+    fn receive_user(&mut self, user: &Value) -> Option<Row> {
+        user["username"].as_str()?;
+        let id = text(user, "id");
+        self.users.insert(id.to_owned(), user.clone());
+
+        Some(row("users", &[id], user))
     }
 }
 

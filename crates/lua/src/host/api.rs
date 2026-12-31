@@ -40,7 +40,7 @@ pub(super) fn identifier(lua: &Lua) -> String {
         .unwrap_or_default()
 }
 
-fn directory(lua: &Lua) -> String {
+pub(super) fn directory(lua: &Lua) -> String {
     lua.plugin()
         .map(|plugin| plugin.package.directory.clone())
         .unwrap_or_default()
@@ -211,7 +211,12 @@ pub fn decode_json(lua: &mut Lua) -> Outcome {
         return Ok(0);
     };
 
+    let watched = crate::missing_fields::number_of(text);
     lua.push_json(&value, 0);
+
+    if let Some(number) = watched {
+        crate::missing_fields::mark(lua, &value, number);
+    }
 
     Ok(1)
 }
@@ -1506,7 +1511,7 @@ pub fn background_push_registered(lua: &mut Lua) -> Outcome {
     flag(lua, registered)
 }
 
-fn own_sound(lua: &Lua) -> Sound {
+pub(super) fn own_sound(lua: &Lua) -> Sound {
     let plugin = unsafe { &mut *crate::host::plugin_of(lua) };
     plugin.has_played = true;
 
@@ -1524,8 +1529,9 @@ fn started_sound(lua: &mut Lua, reply: &Platform, sound: &Sound) -> Outcome {
     Ok(2)
 }
 
-/// Ends one of the plugin's sounds and spoken texts, or all of them.
+/// Ends one of the plugin's sounds, spoken texts and scores, or all of them.
 pub fn stop_sounds(plugin: &crate::host::Plugin, id: Option<u64>) {
+    super::score::forget(plugin.identifier(), id);
     platform(crate::host::platform_call::Call::StopAudio {
         stop: &Stop {
             owner: plugin.identifier().to_owned(),
@@ -1588,7 +1594,7 @@ pub fn audio_stream(lua: &mut Lua) -> Outcome {
     flag(lua, playing)
 }
 
-fn plugin_sound_path(directory: &str, relative: &str) -> Option<String> {
+pub(super) fn plugin_sound_path(directory: &str, relative: &str) -> Option<String> {
     let requested = std::path::Path::new(relative);
 
     if relative.is_empty()
@@ -1622,14 +1628,20 @@ pub fn audio_play(lua: &mut Lua) -> Outcome {
     play_sound(lua, "astral.audio.play", &path)
 }
 
+/// The volume an addon gives in the table at `index`, before the user's own setting for the addon.
+pub(super) fn asked_volume(lua: &mut Lua, index: c_int) -> Result<f64, String> {
+    let volume = table_number(lua, index, "volume").unwrap_or(1.0);
+
+    if (0.0..=1.0).contains(&volume) {
+        Ok(volume)
+    } else {
+        Err("volume is 0 to 1".to_owned())
+    }
+}
+
 /// Plays a file at the volume the plugin asks for, turned down as far as the user wants it.
 pub(super) fn play_sound(lua: &mut Lua, name: &str, path: &str) -> Outcome {
-    let volume = table_number(lua, 2, "volume").unwrap_or(1.0);
-
-    if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
-        return Err(format!("{name}: volume is 0 to 1"));
-    }
-
+    let volume = asked_volume(lua, 2).map_err(|problem| format!("{name}: {problem}"))?;
     let sound = own_sound(lua);
     let allowed = crate::host::sound_volume::get(&sound.owner);
 

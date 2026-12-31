@@ -403,3 +403,24 @@ fn a_string_of_raw_bytes_stays_code() {
     assert_eq!(dash.control, "text");
     assert_eq!(dash.text, "a\u{2014}b");
 }
+
+#[test]
+fn steps_know_where_they_stand_even_when_several_share_a_line() {
+    let flow = read("local a = 1; local b = 2").expect("a flow");
+    let steps = &flow.lanes[0].branches[0].steps;
+
+    assert_eq!((steps[0].at, steps[1].at), (0, 13));
+    assert_eq!(steps[0].lines, steps[1].lines);
+}
+
+#[test]
+fn a_step_with_conditions_knows_where_each_one_stands() {
+    let source = "if a == 1 then\n\tprint(1)\nelseif a == 2 then\n\tprint(2)\nend";
+    let flow = read(source).expect("a flow");
+    let step = &flow.lanes[0].branches[0].steps[0];
+
+    assert_eq!(
+        step.checks,
+        ["a == 1", "a == 2"].map(|text| source.find(text).expect("a condition"))
+    );
+}

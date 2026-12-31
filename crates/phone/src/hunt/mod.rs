@@ -1,6 +1,7 @@
 //! Looks for events, messages and settings that make a plugin fail, guided by which way each of
 //! its conditions went and by the values they compared.
 
+mod answers;
 mod mutate;
 mod screens;
 mod seeds;
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::simulator::{Moment, Simulator};
+use crate::web::WebAnswer;
 use mutate::{Material, mutated, simpler, substitutions};
 
 const MOST_WAITING: usize = 4000;
@@ -25,6 +27,8 @@ const HOME: &str = "home";
 const MOST_TICKS: usize = 4;
 const TICK_MS: f64 = 50.0;
 const SHOWN_PAIRS: usize = 4;
+const MOST_OTHER_KINDS: usize = 40;
+const REPLAYED_ANSWERS_MS: f64 = 10_000.0;
 const OUT_OF_BUDGET: &str = "exceeded its instruction budget";
 
 /// One thing done to the plugin.
@@ -77,6 +81,8 @@ pub enum Deed {
         element: String,
     },
     Restart,
+    /// A server answers requests for one address, those that wait for it included.
+    Answer(WebAnswer),
 }
 
 /// The route of the settings page of the addon that is tried.
@@ -224,9 +230,17 @@ pub struct Hunt {
     leads: VecDeque<Attempt>,
     /// Things to press on screens that earlier tries opened, deepest first.
     presses: VecDeque<Attempt>,
+    /// What servers could answer to the requests that earlier tries made.
+    answers: VecDeque<Attempt>,
     reached: BTreeSet<(usize, bool)>,
     pairs: BTreeMap<usize, Vec<(Operand, Operand)>>,
     sites: Vec<Site>,
+    /// The addresses asked and the fields missed so far.
+    asked: BTreeSet<String>,
+    /// The last answer from each address that led somewhere new.
+    useful: BTreeMap<String, WebAnswer>,
+    /// Failures that only showed a wrong guess about the kind of a field.
+    misguessed: BTreeSet<String>,
     touched: BTreeSet<String>,
     pressed: BTreeSet<String>,
     strayed: bool,
@@ -348,6 +362,7 @@ impl Hunt {
 
         branches::set_hunting(true);
         activity::record(true);
+        simulator.web.keep_everything(true);
         restart(plugin);
         let events = seeds::events(simulator.server(), simulator.channel());
         let settings = settings_of(plugin);
@@ -402,9 +417,13 @@ impl Hunt {
             waiting,
             leads: VecDeque::new(),
             presses: VecDeque::new(),
+            answers: VecDeque::new(),
             reached: BTreeSet::new(),
             pairs: BTreeMap::new(),
             sites: Vec::new(),
+            asked: BTreeSet::new(),
+            useful: BTreeMap::new(),
+            misguessed: BTreeSet::new(),
             touched: BTreeSet::new(),
             pressed: BTreeSet::new(),
             strayed: false,
@@ -416,7 +435,7 @@ impl Hunt {
         })
     }
 
-    fn reset(&mut self, simulator: &mut Simulator, seed: u32) {
+    fn reset(&mut self, simulator: &mut Simulator, seed: u32, watches: bool) {
         let strayed = core::mem::take(&mut self.strayed);
 
         if strayed {
@@ -434,6 +453,7 @@ impl Hunt {
         host::api::remove_storage(&self.plugin);
         host::set_enabled(&self.plugin, false);
         activity::clear();
+        simulator.web.forget(watches);
         randomness::choose(Some(seed));
         host::set_enabled(&self.plugin, true);
     }
@@ -454,7 +474,10 @@ impl Hunt {
             self.now_ms += TICK_MS;
             let tick = simulator.tick(self.now_ms);
 
-            if tick.frames.is_empty() && tick.next.is_none_or(|next| next > TICK_MS) {
+            if tick.frames.is_empty()
+                && tick.next.is_none_or(|next| next > TICK_MS)
+                && !simulator.web.is_coming()
+            {
                 break;
             }
         }
@@ -475,7 +498,16 @@ impl Hunt {
     }
 
     fn run(&mut self, simulator: &mut Simulator, attempt: &Attempt) -> Option<Failure> {
-        self.reset(simulator, attempt.seed);
+        self.run_watching(simulator, attempt, false)
+    }
+
+    fn run_watching(
+        &mut self,
+        simulator: &mut Simulator,
+        attempt: &Attempt,
+        watches: bool,
+    ) -> Option<Failure> {
+        self.reset(simulator, attempt.seed, watches);
 
         for deed in &attempt.deeds {
             self.perform(simulator, deed);
@@ -492,7 +524,7 @@ impl Hunt {
         })
     }
 
-    fn learn(&mut self, attempt: &Attempt) {
+    fn learn(&mut self, simulator: &mut Simulator, attempt: &Attempt) {
         let reached = branches::drain();
         self.sites = branches::sites();
         let mut is_new = false;
@@ -520,13 +552,97 @@ impl Hunt {
             self.pairs.entry(site).or_default().push((left, right));
         }
 
+        let unanswered = simulator.web.unanswered();
+        let grown: Vec<_> = simulator
+            .web
+            .missing()
+            .into_iter()
+            .map(|(url, missing)| {
+                (
+                    answers::name_of(&url, &missing),
+                    answers::grown(&attempt.deeds, &url, &missing),
+                )
+            })
+            .filter(|(_, grown)| !grown.is_empty())
+            .collect();
+
+        for url in &unanswered {
+            is_new |= self.asked.insert(answers::kind_of(url));
+        }
+
+        for (name, _) in &grown {
+            is_new |= self.asked.insert(name.clone());
+        }
+
         if is_new {
             self.entries.push(attempt.clone());
+            let grown = grown.into_iter().flat_map(|(_, grown)| grown).collect();
+            self.guess_answers(attempt, &unanswered, grown);
         }
     }
 
+    /// Plans what the servers could say in a situation that led somewhere new.
+    fn guess_answers(
+        &mut self,
+        attempt: &Attempt,
+        unanswered: &BTreeSet<String>,
+        mut further: Vec<Vec<Deed>>,
+    ) {
+        for deed in &attempt.deeds {
+            if let Deed::Answer(answer) = deed {
+                self.useful
+                    .insert(answers::kind_of(&answer.url), answer.clone());
+            }
+        }
+
+        if self.answers.len() >= MOST_WAITING {
+            return;
+        }
+
+        for url in unanswered {
+            let known = self.useful.get(&answers::kind_of(url)).map(|answer| {
+                Deed::Answer(WebAnswer {
+                    url: url.clone(),
+                    ..answer.clone()
+                })
+            });
+
+            further.extend(
+                known
+                    .into_iter()
+                    .chain(answers::answers(url))
+                    .map(|answer| {
+                        let mut deeds = attempt.deeds.clone();
+                        deeds.push(answer);
+                        deeds
+                    }),
+            );
+        }
+
+        self.answers
+            .extend(further.into_iter().map(|deeds| attempt.with(deeds)));
+    }
+
+    /// Whether `failure` goes away when a made-up field is given another kind of value.
+    fn is_misguessed(
+        &mut self,
+        simulator: &mut Simulator,
+        attempt: &Attempt,
+        failure: &Failure,
+    ) -> bool {
+        answers::other_kinds(&attempt.deeds, &failure.message)
+            .into_iter()
+            .take(MOST_OTHER_KINDS)
+            .any(|deeds| self.run(simulator, &attempt.with(deeds)).is_none())
+    }
+
     fn next(&mut self) -> Attempt {
-        let mut queues = [&mut self.leads, &mut self.waiting, &mut self.presses];
+        let mut queues = [
+            &mut self.leads,
+            &mut self.waiting,
+            &mut self.presses,
+            &mut self.answers,
+        ];
         let first = self.trials % queues.len();
         queues.rotate_left(first);
         let planned = queues.into_iter().find_map(VecDeque::pop_front);
@@ -610,9 +726,9 @@ impl Hunt {
 
     fn try_next(&mut self, simulator: &mut Simulator) {
         let attempt = self.next();
-        let failure = self.run(simulator, &attempt);
+        let failure = self.run_watching(simulator, &attempt, true);
         self.trials += 1;
-        self.learn(&attempt);
+        self.learn(simulator, &attempt);
 
         let Some(failure) = failure else {
             self.look_around(simulator, &attempt);
@@ -621,7 +737,7 @@ impl Hunt {
 
         let key = failure.key();
 
-        if self.crashes.contains_key(&key) {
+        if self.crashes.contains_key(&key) || self.misguessed.contains(&key) {
             return;
         }
 
@@ -641,6 +757,12 @@ impl Hunt {
         }
 
         let attempt = self.shrunk(simulator, attempt, &key);
+
+        if self.is_misguessed(simulator, &attempt, &failure) {
+            self.misguessed.insert(key);
+            return;
+        }
+
         self.crashes.insert(
             key,
             Crash {
@@ -725,7 +847,8 @@ impl Hunt {
 
     /// Puts the plugin's settings back and runs it unmarked again.
     pub fn end(mut self, simulator: &mut Simulator) {
-        self.reset(simulator, 0);
+        self.reset(simulator, 0, false);
+        simulator.web.keep_everything(false);
         randomness::choose(None);
         branches::set_hunting(false);
         activity::record(false);
@@ -772,6 +895,7 @@ pub(crate) fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
         }
         Deed::Type { label, after, text } => screens::fill(simulator, label, *after, text),
         Deed::Setting { key, value, .. } => set(plugin, key, value),
+        Deed::Answer(answer) => simulator.web.give(answer.clone()),
         Deed::Timer { nth } => fire_timer(plugin, *nth),
     }
 }
@@ -793,6 +917,14 @@ pub(crate) fn happenings(simulator: &Simulator) -> Vec<Deed> {
 
 /// Does again what a hunt found, on a phone someone is looking at.
 pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
+    simulator.web.keep_everything(false);
+
+    for deed in &attempt.deeds {
+        if let Deed::Answer(answer) = deed {
+            simulator.web.expect(&answer.url);
+        }
+    }
+
     randomness::choose(Some(attempt.seed));
     restart(plugin);
 
@@ -801,6 +933,8 @@ pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
     }
 
     randomness::choose(None);
+    let ends_ms = simulator.now_ms() + REPLAYED_ANSWERS_MS;
+    simulator.web.end_at(ends_ms);
 }
 
 pub(crate) fn restart(plugin: &str) {

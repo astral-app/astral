@@ -1,5 +1,6 @@
 //! Keeps what addons ask of other servers on the phone, so a check can press everything without anything being sent.
 
+use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
@@ -9,20 +10,44 @@ pub struct Asked {
     pub options: Value,
 }
 
-static KEPT: Mutex<Option<Vec<Asked>>> = Mutex::new(None);
+#[derive(Default)]
+struct Keeping {
+    everything: bool,
+    addresses: BTreeSet<String>,
+    asked: Vec<Asked>,
+}
 
-fn kept() -> MutexGuard<'static, Option<Vec<Asked>>> {
+static KEPT: Mutex<Keeping> = Mutex::new(Keeping {
+    everything: false,
+    addresses: BTreeSet::new(),
+    asked: Vec::new(),
+});
+
+fn kept() -> MutexGuard<'static, Keeping> {
     KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A URL without its query and fragment.
+pub fn address_of(url: &str) -> &str {
+    url.split(['?', '#']).next().unwrap_or(url)
 }
 
 /// Keeps every request from now on, or lets them go out again.
 pub fn keep(on: bool) {
-    *kept() = on.then(Vec::new);
+    *kept() = Keeping {
+        everything: on,
+        ..Keeping::default()
+    };
+}
+
+/// Keeps the requests to one address from now on.
+pub fn keep_for(address: &str) {
+    kept().addresses.insert(address_of(address).to_owned());
 }
 
 /// The requests since the last call. Each one waits for `answer`.
 pub fn take() -> Vec<Asked> {
-    kept().as_mut().map(std::mem::take).unwrap_or_default()
+    std::mem::take(&mut kept().asked)
 }
 
 pub fn answer(request: u64, answer: &Value) {
@@ -31,12 +56,13 @@ pub fn answer(request: u64, answer: &Value) {
 
 pub(super) fn takes(request: u64, options: &Value) -> bool {
     let mut kept = kept();
+    let address = address_of(options["url"].as_str().unwrap_or_default());
 
-    let Some(asked) = kept.as_mut() else {
+    if !kept.everything && !kept.addresses.contains(address) {
         return false;
-    };
+    }
 
-    asked.push(Asked {
+    kept.asked.push(Asked {
         request,
         options: options.clone(),
     });

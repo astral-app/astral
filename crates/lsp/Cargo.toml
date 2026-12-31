@@ -15,6 +15,7 @@ compiles = [
 
 [package.metadata.repository.tests]
 coverage = ["packages/addons"]
+patterns = ["packages/addons"]
 
 [dependencies]
 regex = "1"

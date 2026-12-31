@@ -20,12 +20,16 @@ use crate::together::{general, is_alike};
 const MOST_PASSES: usize = 40;
 const STILL_PASSES: usize = 2;
 const PASS_MS: f64 = 10.0;
+
 /// How long an addon may take to notice something by itself, such as with a timer.
 const PATIENCE_MS: f64 = 5000.0;
+
 const MORE_REDRAWS: usize = 2;
 const MOST_AT_ONCE: usize = 3;
+
 /// How often a difference may be gone after waiting before it is taken for a slow answer.
 const MOST_DOUBTS: usize = 3;
+
 const LONGEST_SHOWN: usize = 80;
 const NOTHING: &str = "nothing";
 const IDENTIFIER: &str = "accessibilityId";
@@ -408,11 +412,13 @@ impl Search {
             let now = look(simulator, self.stage.plugin());
             let is_still = self.is_still(&before, &now) && !app::decorations_pending();
             still = if is_still { still + 1 } else { 0 };
+
             moved = if is_still {
                 Vec::new()
             } else {
                 changed_from(&before, &now)
             };
+
             before = now;
 
             if still == STILL_PASSES {

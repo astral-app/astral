@@ -6,13 +6,14 @@ use astral_core::app::ui_audit::ContrastFailure;
 use astral_core::lua::callbacks::{self, Handler};
 use astral_core::lua::host::sockets::{self, Outgoing};
 use astral_core::lua::host::worker::{self, Carrier, Order};
+use astral_core::lua::pins;
 use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::addon_test::{AddonTest, Progress, TestStep};
 use astral_phone::delivery::Delivery;
-use astral_phone::hunt::{Attempt, Hunt, Report};
+use astral_phone::hunt::{Attempt, Deed, Hunt, Report};
 use astral_phone::judge;
 use astral_phone::judge::catch_up::CatchUp;
 use astral_phone::judge::guard::{self, Guarded};
@@ -20,13 +21,16 @@ use astral_phone::judge::look_alike::LookAlike;
 use astral_phone::judge::movement::Movements;
 use astral_phone::judge::trial::{Trial, Tried, Trying};
 use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
+use astral_phone::pinned;
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
 use astral_phone::together::{self, Added, Difference, Step};
+use astral_phone::walk;
 
 use astral_phone::{
-    App, Chaos, Frame, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why,
-    Written, write_hunted_test, write_plugin_test, write_scenario,
+    App, Chaos, Frame, Har, Input, Listed, Look, Object, ObjectChange, ObjectPlace, ObservedCall,
+    Pace, Setup, Simulator, Why, Written, write_hunted_phone_test, write_hunted_test,
+    write_plugin_test, write_scenario,
 };
 
 use serde::{Deserialize, Serialize};
@@ -566,6 +570,48 @@ pub struct ViewAs {
     roles: Option<Vec<String>>,
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum ObjectCommand {
+    At { nodes: Vec<i32> },
+    Read { places: Vec<ObjectPlace> },
+    Edit { change: ObjectChange },
+    Undo,
+    Showing { place: ObjectPlace },
+}
+
+#[derive(Serialize)]
+pub struct ReadObjects {
+    objects: Vec<Object>,
+    can_undo: bool,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum ObjectReply {
+    Objects(ReadObjects),
+    Nodes(BTreeSet<i32>),
+    Undone(bool),
+    Done(()),
+}
+
+/// Reads and changes what the simulated Discord holds.
+pub fn object(command: ObjectCommand) -> Result<ObjectReply, String> {
+    with_phone(|simulator| match command {
+        ObjectCommand::At { nodes } => Ok(ObjectReply::Objects(ReadObjects {
+            objects: simulator.objects_at(&nodes),
+            can_undo: simulator.can_undo_object(),
+        })),
+        ObjectCommand::Read { places } => Ok(ObjectReply::Objects(ReadObjects {
+            objects: simulator.objects(&places),
+            can_undo: simulator.can_undo_object(),
+        })),
+        ObjectCommand::Edit { change } => simulator.edit_object(&change).map(ObjectReply::Done),
+        ObjectCommand::Undo => Ok(ObjectReply::Undone(simulator.undo_object())),
+        ObjectCommand::Showing { place } => Ok(ObjectReply::Nodes(simulator.nodes_showing(&place))),
+    })?
+}
+
 pub fn view_as(view: ViewAs) -> Result<(), String> {
     with_phone(|simulator| simulator.view_as(view.roles))
 }
@@ -599,11 +645,38 @@ pub enum HuntCommand {
 }
 
 #[derive(Serialize)]
+pub struct HuntedTest {
+    /// Whether it belongs in `tests/phone`, because its steps need a whole phone.
+    on_phone: bool,
+    text: String,
+    missed: Vec<String>,
+}
+
+fn hunted_test(attempt: &Attempt, problem: &str) -> HuntedTest {
+    let on_phone = attempt
+        .deeds
+        .iter()
+        .any(|deed| matches!(deed, Deed::Answer(_)));
+
+    let Written { text, missed } = if on_phone {
+        write_hunted_phone_test(attempt, problem)
+    } else {
+        write_hunted_test(attempt, problem)
+    };
+
+    HuntedTest {
+        on_phone,
+        text,
+        missed,
+    }
+}
+
+#[derive(Serialize)]
 #[serde(untagged)]
 pub enum HuntReply {
     Screens(BTreeSet<&'static str>),
     Report(Report),
-    Test(Written),
+    Test(HuntedTest),
     Done(()),
 }
 
@@ -631,7 +704,7 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
             HuntReply::Done(())
         }),
         HuntCommand::Test { attempt, problem } => {
-            Ok(HuntReply::Test(write_hunted_test(&attempt, &problem)))
+            Ok(HuntReply::Test(hunted_test(&attempt, &problem)))
         }
     }
 }
@@ -642,6 +715,7 @@ pub enum SilenceCommand {
     Callbacks { source: String },
     Leading { moment: u64 },
     Explain { question: silence::Question },
+    Walk { way: walk::Way },
 }
 
 #[derive(Serialize)]
@@ -650,6 +724,7 @@ pub enum SilenceReply {
     Callbacks(Vec<Handler>),
     Leading(silence::Replay),
     Explained(silence::Silence),
+    Walked(walk::Walk),
 }
 
 pub fn silence(command: SilenceCommand) -> Result<SilenceReply, String> {
@@ -666,6 +741,88 @@ pub fn silence(command: SilenceCommand) -> Result<SilenceReply, String> {
         SilenceCommand::Explain { question } => {
             with_phone(|simulator| silence::explain(simulator, &question))?
                 .map(SilenceReply::Explained)
+        }
+        SilenceCommand::Walk { way } => {
+            with_phone(|simulator| walk::walk(simulator, &way))?.map(SilenceReply::Walked)
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum PinCommand {
+    Functions {
+        source: String,
+    },
+    Wait {
+        chunk: String,
+        line: usize,
+        parameters: Vec<String>,
+    },
+    Caught,
+    Forget,
+    Make {
+        pinned: pinned::Pinned,
+    },
+    Test {
+        pinned: pinned::Pinned,
+    },
+}
+
+/// The next call of a function: still to come, copied, or one that can't be pinned.
+#[derive(Serialize)]
+pub struct CaughtCall {
+    call: Option<pins::Call>,
+    problem: Option<String>,
+    /// Whether the phone still knows which call to copy.
+    is_waiting: bool,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum PinReply {
+    Functions(Vec<pins::Function>),
+    Caught(CaughtCall),
+    Made(pinned::Made),
+    Test(String),
+    Done(()),
+}
+
+fn caught_call() -> CaughtCall {
+    let (call, problem) = match pins::caught() {
+        None => (None, None),
+        Some(Ok(call)) => (Some(call), None),
+        Some(Err(problem)) => (None, Some(problem)),
+    };
+
+    CaughtCall {
+        call,
+        problem,
+        is_waiting: pins::waiting(),
+    }
+}
+
+pub fn pin(command: PinCommand) -> Result<PinReply, String> {
+    let _jobs = JobsAtHome::new();
+
+    match command {
+        PinCommand::Functions { source } => Ok(PinReply::Functions(pins::functions(&source))),
+        PinCommand::Wait {
+            chunk,
+            line,
+            parameters,
+        } => {
+            pins::wait_for(chunk, line, parameters);
+            Ok(PinReply::Done(()))
+        }
+        PinCommand::Caught => Ok(PinReply::Caught(caught_call())),
+        PinCommand::Forget => {
+            pins::stop_waiting();
+            Ok(PinReply::Done(()))
+        }
+        PinCommand::Make { pinned } => with_phone(|_| pinned::make(&pinned))?.map(PinReply::Made),
+        PinCommand::Test { pinned } => {
+            with_phone(|_| pinned::write_test(&pinned))?.map(PinReply::Test)
         }
     }
 }

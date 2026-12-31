@@ -6,6 +6,7 @@ mod links;
 mod listening;
 mod loading;
 mod moment;
+mod objects;
 mod paging;
 mod polling;
 mod pushes;
@@ -31,7 +32,10 @@ use astral_mirror::{
     shelf_key, suggested_thread_name,
 };
 
-use astral_world::{Account, Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
+use astral_world::{
+    Account, Act as Doing, Crowd, ObjectEdit, Pace, Response, Scene, World, ids, permissions,
+};
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -69,6 +73,7 @@ use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::together::Together;
+use crate::web::Web;
 use crate::why::Why;
 use bots::AskedMenu;
 use calls::Calls;
@@ -77,6 +82,7 @@ use connection::{Connection, OFFLINE_ERROR};
 use listening::Listening;
 use loading::Loading;
 pub use moment::Moment;
+pub use objects::ObjectChange;
 use reading::Reading;
 use requests::HeldRequest;
 
@@ -304,6 +310,7 @@ pub struct Simulator {
     push: bool,
     zone: LocalZone,
     connection: Connection,
+    pub(crate) web: Web,
     pub(crate) busy: Busy,
     accounts: Accounts,
     now_ms: f64,
@@ -323,6 +330,7 @@ pub struct Simulator {
     crowd: Option<Crowd>,
     calls: Calls,
     heard: Option<BTreeSet<String>>,
+    edits: Vec<ObjectEdit>,
 }
 
 /// The logins on this phone: where their files are and the one that isn't in use.
@@ -785,6 +793,7 @@ impl Simulator {
             push,
             zone,
             connection: Connection::new(setup.network),
+            web: Web::default(),
             busy: Busy::default(),
             accounts,
             now_ms: setup.now_ms,
@@ -804,6 +813,7 @@ impl Simulator {
             crowd: None,
             calls: Calls::default(),
             heard: None,
+            edits: Vec::new(),
         };
 
         simulator.server.connect();
@@ -4409,6 +4419,7 @@ impl Simulator {
             self.phone.complete(&waiting.answer);
         }
 
+        self.web.deliver(now_ms);
         self.send_waiting();
         self.bring_loaded();
         self.keep_loaded();

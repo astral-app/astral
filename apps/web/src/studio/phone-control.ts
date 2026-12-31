@@ -8,6 +8,14 @@ import { eraseDisk } from './engine/phone-disk';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile, type PhoneStart } from './engine/phone';
 import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
+import type { ObjectChange } from './engine/rust/phone-simulator-objects.gen';
+import type {
+	CaughtCall,
+	ObjectCommand,
+	ReadObjects,
+	SilenceCommand,
+} from './engine/rust/studio-phone.gen';
+import type { ObjectPlace } from './engine/rust/world-objects.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
 import { localZone } from './discord-data/zone-changes';
@@ -35,7 +43,12 @@ import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
+import type * as LuaPins from './engine/rust/lua-pins.gen';
+import type { Made } from './engine/rust/phone-pinned.gen';
+import type { Pin, PinTarget } from './debugging/pins';
+import { chunkOf } from './workspace/plugin-files';
 import { LiveValues } from './debugging/live-values';
+import type { Walk } from './flow/way';
 import type { Callback, Explained, Replay, Silence } from './debugging/silence';
 import type { DriveStep, RealSession } from './real-session';
 import type { PackFontRequest } from './engine/phone-worker';
@@ -396,6 +409,52 @@ export class PhoneControl {
 	 */
 	act(command: JsonObject): Promise<JsonValue> {
 		return this.phone.tool('phone_act', command);
+	}
+
+	/**
+	 * Lets someone else write a text in the open channel, so that addons search it.
+	 * @param content The text.
+	 */
+	async post(content: string) {
+		const { me, people } = await this.world();
+		const author = people.find((person) => person.id !== me && !person.bot);
+
+		if (author) {
+			await this.act({ user: author.id, kind: 'message', content, reply: '' });
+		}
+	}
+
+	/**
+	 * Reads objects of the simulated Discord, by their place or by a node on the screen that shows them.
+	 * @param command What to read.
+	 * @returns The objects, and whether a change can be undone.
+	 */
+	async objects(
+		command: Extract<ObjectCommand, { command: 'at' | 'read' }>,
+	): Promise<ReadObjects> {
+		return (await this.phone.tool('phone_object', command)) as ReadObjects;
+	}
+
+	/**
+	 * Changes a field of an object on the simulated Discord, which tells addons as Discord would.
+	 * @param change The object, its field and the new value.
+	 */
+	async editObject(change: ObjectChange) {
+		await this.phone.tool('phone_object', { command: 'edit', change });
+	}
+
+	/** Takes back the last change of a field. */
+	async undoObject() {
+		await this.phone.tool('phone_object', { command: 'undo' });
+	}
+
+	/**
+	 * Finds where the screen shows an object.
+	 * @param place The object.
+	 * @returns The nodes.
+	 */
+	async nodesShowing(place: ObjectPlace): Promise<number[]> {
+		return (await this.phone.tool('phone_object', { command: 'showing', place })) as number[];
 	}
 
 	/**
@@ -1235,12 +1294,119 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Lists the named functions of a Lua file.
+	 * @param source The file's text.
+	 * @returns The functions, in the order they are written.
+	 */
+	async functionsOf(source: string): Promise<LuaPins.Function[]> {
+		return (await this.phone.tool('phone_pin', {
+			command: 'functions',
+			source,
+		})) as LuaPins.Function[];
+	}
+
+	/**
+	 * Has the phone copy what a function is called with the next time.
+	 * @param wanted The function.
+	 * @param source The text of its file now, where it may have moved.
+	 */
+	async waitForCall(wanted: PinTarget, source: string) {
+		const functions = await this.functionsOf(source);
+		const target =
+			functions.find(({ name, which }) => name === wanted.name && which === wanted.which) ??
+			wanted;
+
+		await this.phone.tool('phone_pin', {
+			command: 'wait',
+			chunk: chunkOf(this.addonId, wanted.path),
+			line: target.line,
+			parameters: target.parameters,
+		});
+	}
+
+	/** @returns The call that was waited for, once it came. */
+	async caughtCall(): Promise<CaughtCall> {
+		return (await this.phone.tool('phone_pin', { command: 'caught' })) as CaughtCall;
+	}
+
+	/** Stops waiting for a call. */
+	async forgetCall() {
+		await this.phone.tool('phone_pin', { command: 'forget' });
+	}
+
+	/**
+	 * Loads the addon on a second, unseen phone and calls only the pinned function there.
+	 * @param pin The pinned call.
+	 * @returns What came of it.
+	 */
+	async makeCall(pin: Pin): Promise<Made> {
+		return (await this.withPinned(pin, 'make')) as Made;
+	}
+
+	/**
+	 * Writes a pinned call as a test, without private values.
+	 * @param pin The pinned call.
+	 * @returns The test's text.
+	 */
+	async testOfCall(pin: Pin): Promise<string> {
+		return (await this.withPinned(pin, 'test')) as string;
+	}
+
+	private async withPinned(pin: Pin, command: 'make' | 'test'): Promise<unknown> {
+		const { phone, plugin } = await this.spare();
+
+		try {
+			return await phone.tool('phone_pin', {
+				command,
+				pinned: {
+					plugin,
+					target: {
+						chunk: chunkOf(plugin, pin.target.path),
+						name: pin.target.name,
+						which: pin.target.which,
+					},
+					arguments: pin.call.arguments,
+					is_shared: false,
+				},
+			});
+		} finally {
+			phone.stop();
+		}
+	}
+
+	/**
 	 * Does everything up to a moment again on a second, unseen phone and asks how far a callback got.
 	 * @param callback The callback.
 	 * @param moment The moment.
 	 * @returns The explanation, and what the second phone could not do again.
 	 */
 	async whySilent(callback: Callback, moment: number): Promise<Explained> {
+		const { reply, missed } = await this.repeat(moment, (plugin, replay) => ({
+			command: 'explain',
+			question: { plugin, at: callback.at, call: callback.call, ...replay },
+		}));
+
+		return { silence: reply as Silence, missed };
+	}
+
+	/**
+	 * Does everything up to a moment again on a second, unseen phone and follows it through the addon's main.lua.
+	 * @param moment The moment.
+	 * @returns What ran, and what the second phone could not do again.
+	 */
+	async wayOf(moment: number): Promise<{ walk: Walk; missed: string[] }> {
+		const { reply, missed } = await this.repeat(moment, (plugin, replay) => ({
+			command: 'walk',
+			way: { plugin, ...replay },
+		}));
+
+		return { walk: reply as Walk, missed };
+	}
+
+	private async repeat(
+		moment: number,
+		question: (plugin: string, replay: Replay) => SilenceCommand,
+	): Promise<{ reply: unknown; missed: string[] }> {
 		const addon = this.#addon?.();
 
 		if (!addon) {
@@ -1267,12 +1433,10 @@ export class PhoneControl {
 				session: null,
 			});
 
-			const silence = (await phone.tool('phone_silence', {
-				command: 'explain',
-				question: { plugin: addon.id, at: callback.at, call: callback.call, ...replay },
-			})) as Silence;
-
-			return { silence, missed: replay.missed };
+			return {
+				reply: await phone.tool('phone_silence', question(addon.id, replay)),
+				missed: replay.missed,
+			};
 		} finally {
 			phone.stop();
 		}

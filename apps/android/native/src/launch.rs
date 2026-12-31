@@ -25,8 +25,8 @@ use crate::{
     assets::font_packs, assets::resource_images, assets::web_scripts, host::web_auth,
     interface::composer, interface::cutout_overlay, interface::documents,
     interface::navigation_back, interface::picture_in_picture, interface::tooltips,
-    network::cronet_hooks, network::gateway_session, network::host_names, network::okhttp,
-    phoenix::classes, phoenix::guest_host, phoenix::property_table, runtime::java,
+    network::cronet_hooks, network::host_names, network::okhttp, phoenix::classes,
+    phoenix::guest_host, phoenix::property_table, runtime::java,
 };
 
 const DISCORD_PACKAGE: &str = "com.discord";
@@ -435,8 +435,6 @@ fn install_network(env: &mut Env, application: &Application) {
     java::log_failure(env, "hook Cronet for telemetry", cronet);
     let okhttp = okhttp::install(env);
     java::log_failure(env, "hook Phoenix's OkHttp client", okhttp);
-    let sockets = gateway_session::install(env);
-    java::log_failure(env, "hook Phoenix's WebSockets", sockets);
 }
 
 fn resolve_host_names(env: &Env, application: &Application) {

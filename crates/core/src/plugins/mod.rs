@@ -29,5 +29,6 @@ pub mod source_edit;
 pub mod source_health;
 pub mod store;
 pub mod themes;
+pub mod worn_draft;
 
 pub use crate::lua::plugins::{capability, files, internal, package, storage, trace};

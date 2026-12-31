@@ -17,6 +17,7 @@ import { ProfilePanel } from './debugging/profile-panel';
 import { callText, costText, runLabel, timeline } from './activity';
 import { LessonPanel } from './lessons/lesson-panel';
 import { TestsPanel } from './testing/tests-panel';
+import { PinsPanel } from './debugging/pins-panel';
 import { WireScreen } from './sim/wire-screen';
 import { createHint } from './commands';
 import { HistoryPanel } from './history-panel';
@@ -48,6 +49,7 @@ const TABS: Tab[] = [
 	{ tab: 'pair', label: 'Pair' },
 	{ tab: 'ask', label: 'Ask offline' },
 	{ tab: 'tests', label: 'Tests' },
+	{ tab: 'pins', label: 'Pinned call' },
 	{ tab: 'debug', label: 'Debugger' },
 	{ tab: 'profile', label: 'Profile' },
 ];
@@ -65,6 +67,8 @@ export type ConsoleProps = {
 	toggle: () => void;
 	/** Shows a line of a file, main.lua by default. */
 	reveal: (line: number, path?: string) => void;
+	/** Shows main.lua as a flow. */
+	showFlow: () => void;
 };
 
 function isTab(value: string): value is ConsoleTab {
@@ -208,10 +212,14 @@ export function Console(props: ConsoleProps) {
 							session={props.session}
 							title={props.title}
 							reveal={props.reveal}
+							showFlow={props.showFlow}
 						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'discord'}>
 						<WorldPanel control={props.session.control} />
+					</Match>
+					<Match when={props.session.consoleTab === 'pins'}>
+						<PinsPanel session={props.session} reveal={props.reveal} />
 					</Match>
 					<Match when={props.session.consoleTab === 'debug'}>
 						<DebuggerPanel session={props.session} debug={props.debug} />

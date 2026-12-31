@@ -116,6 +116,10 @@ fn watch_line(lua: &mut Lua) {
         crate::live_values::on_line(lua, frame, &info);
     }
 
+    if crate::pins::waiting() {
+        crate::pins::on_line(lua, frame, &info);
+    }
+
     if crate::debugger::active() {
         crate::debugger::on_line(lua, &info);
     }
@@ -219,7 +223,10 @@ fn chunk_name(chunk: &[u8]) -> String {
 }
 
 fn watches_lines() -> bool {
-    crate::debugger::active() || crate::instrument::measuring() || crate::live_values::watching()
+    crate::debugger::active()
+        || crate::instrument::measuring()
+        || crate::live_values::watching()
+        || crate::pins::waiting()
 }
 
 /// How a call that may be paused went.

@@ -24,7 +24,7 @@ import {
 	UsersIcon,
 	WandIcon,
 } from '~/ui/icons';
-import { Segmented } from '~/ui';
+import { Button, Segmented } from '~/ui';
 
 import { CodeEditor, type EditorApi } from './editor/code-editor';
 import { FileTabs } from './editor/file-tabs';
@@ -34,6 +34,7 @@ import { recordingClip, startClip, stopClip } from './clip-recorder';
 import { BundleBar, BundleBuilder } from './builders/bundle-builder';
 import { EmojiPackBuilder } from './builders/emoji-pack-builder';
 import { AssetsDialog } from './discord-assets/assets-dialog';
+import { FunctionFinder } from './function-finder/function-finder';
 import { takeReturnedToken } from './publish/github-sign-in';
 import { FontPackBuilder } from './builders/font-pack-builder';
 import { PREVIEW_FAMILY, packFaces } from './builders/font-pack';
@@ -106,6 +107,7 @@ export function StudioApp() {
 	const workspace = new Workspace(session, studio);
 	const [detailsOpen, setDetailsOpen] = createSignal(false);
 	const [assetsOpen, setAssetsOpen] = createSignal(false);
+	const [finderOpen, setFinderOpen] = createSignal(false);
 	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
 	const [pairOpen, setPairOpen] = createSignal(false);
@@ -183,6 +185,13 @@ export function StudioApp() {
 	createEffect(
 		() => workspace.cloud.session,
 		(token) => session.control.relayFor(token),
+	);
+	createEffect(
+		() => ({
+			addon: `${studio.mode}:${workspace.projects.open?.addon ?? ''}`,
+			edits: isPlugin() ? '' : workspace.signature,
+		}),
+		({ addon }) => workspace.followOnPhone(addon),
 	);
 	createEffect(
 		() => session.control.chaos,
@@ -428,6 +437,13 @@ export function StudioApp() {
 				icon: PhoneIcon,
 				run: () => setGpuDrawing(!gpuSwitch()),
 			},
+			!plugin && {
+				id: 'wear',
+				label: workspace.worn.on ? 'Take off my phone' : 'Wear on my phone',
+				group: 'Phone',
+				icon: PhoneIcon,
+				run: () => void workspace.toggleOnPhone(),
+			},
 			plugin && {
 				id: 'push',
 				label: 'Push to device',
@@ -512,6 +528,13 @@ export function StudioApp() {
 				group: 'Code',
 				icon: GridIcon,
 				run: () => setAssetsOpen(true),
+			},
+			plugin && {
+				id: 'function-by-example',
+				label: 'Find a function by example…',
+				group: 'Code',
+				icon: SearchIcon,
+				run: () => setFinderOpen(true),
 			},
 			{
 				id: 'restart',
@@ -766,7 +789,23 @@ export function StudioApp() {
 							<UndoControls
 								of={isPlugin() ? session.steps : workspace.builderSteps}
 							/>
-							<Show when={isPlugin()}>
+							<Show
+								when={isPlugin()}
+								fallback={
+									<Button
+										size='sm'
+										variant='secondary'
+										aria-pressed={workspace.worn.on ? 'true' : 'false'}
+										title='Shows this on the paired phone as you edit it. What the phone had on comes back when you stop.'
+										onClick={() => void workspace.toggleOnPhone()}
+									>
+										<PhoneIcon />
+										{workspace.worn.on
+											? 'Take off my phone'
+											: 'Wear on my phone'}
+									</Button>
+								}
+							>
 								<PluginFacts session={session} />
 							</Show>
 						</div>
@@ -823,9 +862,15 @@ export function StudioApp() {
 														heat={instruments.coverageOf(
 															chunkOf(session.control.addonId, path),
 														)}
-														values={session.control.values.linesOf(
-															chunkOf(session.control.addonId, path),
-														)}
+														values={
+															session.pins.linesOf(path) ??
+															session.control.values.linesOf(
+																chunkOf(
+																	session.control.addonId,
+																	path,
+																),
+															)
+														}
 														onEarlierValues={(line) =>
 															session.control.values.earlier(
 																chunkOf(
@@ -840,6 +885,9 @@ export function StudioApp() {
 														}
 														onUndo={() => session.undo()}
 														onRedo={() => session.redo()}
+														onPost={(text) =>
+															void session.control.post(text)
+														}
 														vim={layout.vim}
 													/>
 												}
@@ -947,6 +995,7 @@ export function StudioApp() {
 						hidden={layout.panelHidden}
 						toggle={toggleConsole}
 						reveal={reveal}
+						showFlow={() => studio.setView('flow')}
 					/>
 				</div>
 				<Show
@@ -1003,6 +1052,11 @@ export function StudioApp() {
 				open={assetsOpen()}
 				onOpenChange={setAssetsOpen}
 				insert={(text) => editor?.insert(text)}
+			/>
+			<FunctionFinder
+				open={finderOpen()}
+				onOpenChange={setFinderOpen}
+				insert={(call) => editor?.insert(call)}
 			/>
 			<CommandMenu open={commandsOpen()} actions={actions()} onOpenChange={setCommandsOpen} />
 			<HistoryDialog

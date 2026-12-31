@@ -54,6 +54,7 @@ import {
 	type PluginNeeds,
 } from './plugin-details';
 import { mediaKey, mediaProblem, mediaType } from './plugin-media';
+import { draftFiles, WornDraft, type DraftFiles } from '~/studio/worn-draft';
 import { MAIN_FILE, pathProblem, pluginCode, pluginFiles } from './plugin-files';
 import {
 	addonsById,
@@ -142,6 +143,12 @@ export class Workspace {
 	);
 	readonly packs = new PackCloud(this.projects, this.cloud);
 	readonly history = new History();
+	/** The open theme, pack, shader or bundle on the paired phone. */
+	readonly worn = new WornDraft(
+		(body) => this.session.sendDraft(body),
+		(problem) => void this.dialogs.notify('Not on your phone any more', problem),
+	);
+	private wornAddon = '';
 	private readonly sidebarSignal = createSignal(readSidebar());
 	private readonly draftSignal = createSignal<string | null>(null);
 	private readonly aroundSignal = createSignal<string | null>(null);
@@ -200,6 +207,42 @@ export class Workspace {
 	set creating(value: NewAddonRequest | null) {
 		this.creatingSignal[1](() => value);
 		flush();
+	}
+
+	private async draftOf(): Promise<DraftFiles | undefined> {
+		const built = this.built();
+
+		return (await shaderRefusal(built.files)) ? undefined : draftFiles(this.studio.mode, built);
+	}
+
+	/** Has the paired phone wear the open theme, pack, shader or bundle, or give back what it had on. */
+	async toggleOnPhone() {
+		if (this.worn.on) {
+			await this.worn.stop();
+
+			return;
+		}
+
+		const files = await this.draftOf();
+
+		if (files) {
+			await this.worn.start(files);
+		} else {
+			await this.dialogs.notify(
+				"The phone can't wear this",
+				'Its shader has an error that phones refuse. The editor shows it.',
+			);
+		}
+	}
+
+	/** Sends the edits to the phone that wears the open addon, or takes it off once another addon is open. */
+	followOnPhone(addon: string) {
+		if (this.wornAddon !== addon) {
+			this.wornAddon = addon;
+			void this.worn.stop();
+		} else {
+			this.worn.changed(() => this.draftOf());
+		}
 	}
 
 	/** @returns What the editor holds, as text that changes with every edit. */

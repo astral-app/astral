@@ -16,4 +16,4 @@ export type Missing = { label: string; note: string; mode: string; pointer: stri
 
 export type ScopeValue = { label: string; code: string };
 
-export type Step = { pointer: string; index: number; kind: string; title: string; category: string; summary: string; fields: Array<FieldView>; branches: Array<Branch>; values: Array<ScopeValue>; code: string };
+export type Step = { pointer: string; index: number; at: number; lines: [number, number]; checks: Array<number>; kind: string; title: string; category: string; summary: string; fields: Array<FieldView>; branches: Array<Branch>; values: Array<ScopeValue>; code: string };

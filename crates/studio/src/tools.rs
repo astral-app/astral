@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::{
     BundleRequest, BytecodeRequest, BytecodeSizes, CostRequest, FlowEdits, LintRequest,
     ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, bridge_jobs, clip,
-    keyboard, language_server, palette, qr, selector, tap_macro, text, theme,
+    keyboard, language_server, palette, qr, selector, shader_layers, tap_macro, text, theme,
 };
 
 #[cfg(feature = "preview")]
@@ -106,6 +106,8 @@ tools! {
     "sound_styles": Nothing => Vec<astral_sounds::Style> = |_| Ok(astral_sounds::styles());
     "sound_surprise": Json<u32> => astral_sounds::Sound = |Json(seed)| Ok(astral_sounds::surprise(seed));
     "sound_wav": Json<astral_sounds::SoundRequest> => String = |Json(request)| astral_sounds::wav(&request).map(|file| STANDARD.encode(file));
+    "handwriting_fonts": Json<astral_handwriting::FontRequest> => Vec<astral_handwriting::DrawnFont> = |Json(request)| astral_handwriting::fonts(&request);
+    "handwriting_read": String => Option<astral_handwriting::Drawing> = |file| Ok(STANDARD.decode(file).ok().and_then(|file| astral_handwriting::drawing_in(&file)));
     "indent_after": String => String = |before| Ok(format::indent_after(&before));
     "indent_of": Json<(String, String)> => String = |Json((before, line))| Ok(format::indent_of(&before, &line));
     "lint": Json<LintRequest> => Vec<Problem> = |Json(request)| Ok(crate::lint(request));
@@ -125,6 +127,7 @@ tools! {
     "print": Json<PrintInput> => String = |Json(request)| Ok(syntax::print(&request.tree, request.source.as_deref()));
     "print_expression": Json<Value> => String = |Json(expression)| crate::print_expression(expression);
     "api_entries": String => Vec<astral_lsp::ApiEntry> = |sdk| Ok(astral_lsp::api_entries(&sdk).into_values().collect());
+    "function_by_example": String => Vec<astral_function_finder::Found> = |question| astral_function_finder::find(&question);
     "outline": String => Vec<Value> = |source| Ok(astral_lsp::document_symbols(&source));
     "language_server": Json<Value> => Vec<Value> = |Json(message)| language_server::answer(&message);
     "enum_literals": String => Vec<(String, String)> = |sdk| Ok(crate::enum_literals(&sdk));
@@ -141,6 +144,9 @@ tools! {
     "keyboard": Json<keyboard::KeyboardRequest> => keyboard::Keyboard = |Json(request)| Ok(keyboard::keyboard(request.platform));
     "keyboard_press": Json<keyboard::Press> => keyboard::Edited = |Json(press)| Ok(keyboard::press(&press));
     "keyboard_hints": String => keyboard::Hints = |before| Ok(keyboard::hints(&before));
+    "shader_layers": Nothing => shader_layers::Choices = |_| Ok(shader_layers::choices());
+    "shader_layers_read": String => Vec<shader_layers::Layer> = |code| Ok(shader_layers::read(&code));
+    "shader_layers_write": Json<Vec<shader_layers::Layer>> => String = |Json(layers)| shader_layers::write(&layers);
     "flow_read": String => flow::Flow = |source| flow::read(&source);
     "flow_apply": Json<FlowEdits> => String = |Json(request)| flow::apply(&request.source, &request.edits);
     "flow_palette": Nothing => Vec<flow::Group> = |_| Ok(flow::palette());
@@ -196,6 +202,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_hunt": Json<phone::HuntCommand> => phone::HuntReply = |Json(command)| phone::hunt(command);
     #[cfg(feature = "preview")]
+    "phone_pin": Json<phone::PinCommand> => phone::PinReply = |Json(command)| phone::pin(command);
+    #[cfg(feature = "preview")]
     "phone_silence": Json<phone::SilenceCommand> => phone::SilenceReply = |Json(command)| phone::silence(command);
     #[cfg(feature = "preview")]
     "phone_addon_test": Json<phone::AddonTestCommand> => () = |Json(command)| phone::addon_test(command);
@@ -215,6 +223,8 @@ tools! {
     "net_arrive": Json<Arrived> => Next = |Json(arrived)| phone::net_arrive(arrived);
     #[cfg(feature = "preview")]
     "phone_view_as": Json<phone::ViewAs> => () = |Json(view)| phone::view_as(view);
+    #[cfg(feature = "preview")]
+    "phone_object": Json<phone::ObjectCommand> => phone::ObjectReply = |Json(command)| phone::object(command);
     #[cfg(feature = "preview")]
     "phone_apps": Json<phone::InstalledApps> => () = |Json(installed)| phone::install_apps(installed);
     #[cfg(feature = "preview")]
@@ -274,5 +284,25 @@ mod tests {
             let answer = run(name, input);
             assert!(answer.is_ok(), "{name}: {answer:?}");
         }
+    }
+
+    #[test]
+    fn a_function_is_found_from_an_example() {
+        let answer =
+            run("function_by_example", r#""  a " -> "a""#).expect("the example is readable");
+
+        assert!(answer.contains("string.strip"), "{answer}");
+    }
+
+    #[test]
+    fn helpers_with_a_built_in_twin_get_a_hint() {
+        let request = r#"{"source":"local fn trim(text)\n\treturn text:match(\"^%s*(.-)%s*$\")\nend\nprint(trim(\" a \"))\n"}"#;
+        let answer = run("lint", request).expect("the request is readable");
+
+        assert!(
+            answer.contains("string.strip(text) gave the same answers as trim()"),
+            "{answer}"
+        );
+        assert!(answer.contains("info"), "{answer}");
     }
 }

@@ -17,8 +17,13 @@ mod link_previews;
 mod live_values;
 mod page_loop;
 mod phone;
+mod pinned;
 mod requests;
 mod routes_agree;
+
+#[cfg(target_os = "macos")]
+mod score;
+
 mod silence;
 mod simulator;
 mod spoken;

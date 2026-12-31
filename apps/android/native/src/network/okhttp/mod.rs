@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use crate::runtime::java::GlobalRef;
 use astral_core::app::exchange;
@@ -11,12 +11,10 @@ use crate::phoenix::classes::{self, local};
 use crate::runtime::bridge::log;
 use crate::runtime::{java, reflection};
 
-pub use discord_requests::send_discord_request;
 use interceptor::{add_interceptor, install_unwrapping, intercept_carrying};
 use shape::{global, verify_shape};
 
 mod bodies;
-mod discord_requests;
 mod headers;
 mod interceptor;
 mod requests;
@@ -26,24 +24,10 @@ mod urls;
 
 const CARRIED: &str = "astral carried failure";
 const INTERCEPTOR_FIELD: &str = "c";
-const STAGES: u32 = exchange::BLOCK | exchange::MARK_STAFF | exchange::INTERCEPT;
+const STAGES: u32 = exchange::BLOCK | exchange::INTERCEPT;
 const MAX_BODY_WRAPPERS: usize = 4;
 const NO_ANSWER: &str = "Discord could not be reached";
 const UNREADABLE: &str = "the answer could not be read";
-const API_PREFIX: &str = "/api/v";
-const NOT_READY: &str = "Discord has not called its API yet";
-
-const DROPPED_TEMPLATE_HEADERS: [&str; 9] = [
-    "content-length",
-    "content-type",
-    "content-encoding",
-    "x-context-properties",
-    "x-audit-log-reason",
-    "if-none-match",
-    "if-modified-since",
-    "range",
-    "idempotency-key",
-];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Progress {
@@ -69,7 +53,6 @@ struct Shape {
     builder_message: GlobalRef,
     builder_body: GlobalRef,
     build: GlobalRef,
-    response: GlobalRef,
     response_status: GlobalRef,
     response_headers: GlobalRef,
     response_body: GlobalRef,
@@ -80,15 +63,7 @@ struct Shape {
     body_constructor: GlobalRef,
 }
 
-#[derive(Clone)]
-struct Template {
-    request: GlobalRef,
-    client: GlobalRef,
-    call_class: GlobalRef,
-}
-
 static SHAPE: OnceLock<Shape> = OnceLock::new();
-static TEMPLATE: Mutex<Option<Template>> = Mutex::new(None);
 static BUFFER_CLASS: OnceLock<GlobalRef> = OnceLock::new();
 
 fn shape() -> Result<&'static Shape> {

@@ -1,6 +1,7 @@
 mod budget;
 mod differential;
 mod dump;
+mod examples;
 mod fast_calls;
 mod gc;
 mod jit;

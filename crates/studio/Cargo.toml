@@ -5,7 +5,11 @@ edition = "2024"
 publish = false
 
 [package.metadata.repository]
-compiles = ["docs/themes/palettes/discord-raw.toml", "docs/themes/palettes/discord-semantic.toml"]
+compiles = [
+	"docs/themes/palettes/discord-raw.toml",
+	"docs/themes/palettes/discord-semantic.toml",
+	"packages/addons/shaders/ember-drift/shader.wgsl",
+]
 
 [lib]
 crate-type = ["cdylib"]
@@ -44,11 +48,17 @@ path = "../core"
 default-features = false
 optional = true
 
+[dependencies.astral-function-finder]
+path = "../function-finder"
+
 [dependencies.astral-graphics]
 path = "../graphics"
 default-features = false
 features = ["lottie"]
 optional = true
+
+[dependencies.astral-handwriting]
+path = "../handwriting"
 
 [dependencies.astral-layout]
 path = "../layout"
@@ -82,3 +92,6 @@ path = "../text"
 [dependencies.serde]
 version = "1"
 features = ["derive"]
+
+[dev-dependencies.astral-shader]
+path = "../shader"

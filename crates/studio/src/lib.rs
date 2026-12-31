@@ -198,6 +198,11 @@ fn lint(request: LintRequest) -> Vec<Problem> {
             &request.source,
             &translations_in(&request.files),
         ));
+        problems.extend(
+            astral_function_finder::twins(&request.source)
+                .iter()
+                .map(|twin| twin.problem(&request.source)),
+        );
     }
 
     problems.sort_by_key(|problem| (problem.line, problem.severity));
@@ -809,6 +814,7 @@ mod phone_effects;
 
 mod qr;
 mod selector;
+mod shader_layers;
 mod tap_macro;
 mod text;
 mod theme;

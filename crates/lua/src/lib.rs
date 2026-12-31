@@ -24,7 +24,9 @@ pub mod instrument;
 pub mod json;
 pub mod libraries;
 pub mod live_values;
+pub mod missing_fields;
 pub mod origins;
+pub mod pins;
 pub mod platform_constants;
 pub mod plugins;
 pub mod protobuf;
@@ -34,4 +36,4 @@ pub mod shared_text;
 mod state;
 
 pub const API_VERSION: crate::plugins::package::ApiVersion =
-    crate::plugins::package::ApiVersion::new(0, 39, 0);
+    crate::plugins::package::ApiVersion::new(0, 40, 0);

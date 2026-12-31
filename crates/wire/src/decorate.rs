@@ -67,8 +67,9 @@ use headers::{
 };
 
 use media::{
-    create_media_host, detach_media_host, embedded_media_blocks, full_width_media, has_property,
-    is_media_block, remove_media_host, wants_media_host, write_media_sizes,
+    card_width, create_media_host, detach_media_host, embedded_media_blocks, full_width_media,
+    has_property, is_media_block, remove_media_host, wants_media_host, write_card_sizes,
+    write_media_sizes,
 };
 
 pub use quotes::*;

@@ -1,7 +1,10 @@
 import type { JsonObject, JsonValue } from '~/json';
 
 import type * as CoreAppUiAudit from './core-app-ui-audit.gen';
+import type * as FunctionFinderSearch from './function-finder-search.gen';
 import type * as GraphicsFlashing from './graphics-flashing.gen';
+import type * as HandwritingDrawing from './handwriting-drawing.gen';
+import type * as HandwritingFont from './handwriting-font.gen';
 import type * as Layout from './layout.gen';
 import type * as LayoutDraw from './layout-draw.gen';
 import type * as LayoutLayers from './layout-layers.gen';
@@ -30,6 +33,7 @@ import type * as StudioKeyboard from './studio-keyboard.gen';
 import type * as StudioPalette from './studio-palette.gen';
 import type * as StudioPhone from './studio-phone.gen';
 import type * as StudioSelector from './studio-selector.gen';
+import type * as StudioShaderLayers from './studio-shader-layers.gen';
 import type * as StudioTapMacro from './studio-tap-macro.gen';
 import type * as StudioText from './studio-text.gen';
 import type * as StudioTheme from './studio-theme.gen';
@@ -59,6 +63,8 @@ export type Tools = {
 	sound_styles: { input: null; reply: Array<SoundsStyles.Style> };
 	sound_surprise: { input: number; reply: Sounds.Sound };
 	sound_wav: { input: Sounds.SoundRequest; reply: string };
+	handwriting_fonts: { input: HandwritingFont.FontRequest; reply: Array<HandwritingFont.DrawnFont> };
+	handwriting_read: { input: string; reply: HandwritingDrawing.Drawing | null };
 	indent_after: { input: string; reply: string };
 	indent_of: { input: [string, string]; reply: string };
 	lint: { input: Studio.LintRequest; reply: Array<LintLint.Problem> };
@@ -78,6 +84,7 @@ export type Tools = {
 	print: { input: Studio.PrintInput; reply: string };
 	print_expression: { input: JsonValue; reply: string };
 	api_entries: { input: string; reply: Array<Lsp.ApiEntry> };
+	function_by_example: { input: string; reply: Array<FunctionFinderSearch.Found> };
 	outline: { input: string; reply: Array<JsonValue> };
 	language_server: { input: JsonValue; reply: Array<JsonValue> };
 	enum_literals: { input: string; reply: Array<[string, string]> };
@@ -94,6 +101,9 @@ export type Tools = {
 	keyboard: { input: StudioKeyboard.KeyboardRequest; reply: StudioKeyboard.Keyboard };
 	keyboard_press: { input: StudioKeyboard.Press; reply: StudioKeyboard.Edited };
 	keyboard_hints: { input: string; reply: StudioKeyboard.Hints };
+	shader_layers: { input: null; reply: StudioShaderLayers.Choices };
+	shader_layers_read: { input: string; reply: Array<StudioShaderLayers.Layer> };
+	shader_layers_write: { input: Array<StudioShaderLayers.Layer>; reply: string };
 	flow_read: { input: string; reply: LintFlowModel.Flow };
 	flow_apply: { input: Studio.FlowEdits; reply: string };
 	flow_palette: { input: null; reply: Array<LintFlowPalette.Group> };
@@ -122,6 +132,7 @@ export type Tools = {
 	phone_facts: { input: null; reply: JsonValue };
 	phone_crawl: { input: StudioPhone.Crawl; reply: JsonValue };
 	phone_hunt: { input: StudioPhone.HuntCommand; reply: StudioPhone.HuntReply };
+	phone_pin: { input: StudioPhone.PinCommand; reply: StudioPhone.PinReply };
 	phone_silence: { input: StudioPhone.SilenceCommand; reply: StudioPhone.SilenceReply };
 	phone_addon_test: { input: StudioPhone.AddonTestCommand; reply: null };
 	phone_together: { input: StudioPhone.TogetherCommand; reply: PhoneTogether.Added | null };
@@ -132,6 +143,7 @@ export type Tools = {
 	net_fail: { input: PhoneRequests.Failed; reply: PhoneRequests.Next };
 	net_arrive: { input: PhoneRequests.Arrived; reply: PhoneRequests.Next };
 	phone_view_as: { input: StudioPhone.ViewAs; reply: null };
+	phone_object: { input: StudioPhone.ObjectCommand; reply: StudioPhone.ObjectReply };
 	phone_apps: { input: StudioPhone.InstalledApps; reply: null };
 	phone_journal: { input: StudioPhone.Recall; reply: StudioPhone.JournalReply };
 	phone_bridge: { input: StudioPhone.BridgeRequest; reply: Array<JsonValue> };

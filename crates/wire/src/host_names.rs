@@ -1,9 +1,12 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{PoisonError, RwLock};
 
 use astral_base::locate::{self, AstralImageView};
 
 static TABLE: RwLock<Option<HashMap<Box<str>, u16>>> = RwLock::new(None);
+
+static EDITION: AtomicU32 = AtomicU32::new(0);
 
 enum Seen {
     Once(u16),
@@ -38,6 +41,7 @@ pub fn install(entries: impl IntoIterator<Item = (String, u16)>) -> usize {
 
     if count > 0 {
         *TABLE.write().unwrap_or_else(PoisonError::into_inner) = Some(table);
+        EDITION.fetch_add(1, Ordering::Release);
         super::client_switch::keep_phoenix();
     }
 
@@ -51,6 +55,11 @@ pub fn number(name: &str) -> Option<u16> {
         .as_ref()?
         .get(name)
         .copied()
+}
+
+/// Changes whenever other names are installed; 0 before the first ones.
+pub fn edition() -> u32 {
+    EDITION.load(Ordering::Acquire)
 }
 
 pub fn loaded() -> bool {

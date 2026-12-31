@@ -4,9 +4,10 @@ use std::time::Instant;
 
 use astral_core::discord::cache;
 use astral_core::lua::fn_keyword::desugar;
+use astral_phone::addon_test::{AddonTest, Progress};
 use astral_phone::hunt::{Attempt, Deed, Hunt};
 use astral_phone::judge::trial::{Trial, Trying};
-use astral_phone::{Setup, Simulator, write_hunted_test};
+use astral_phone::{Setup, Simulator, write_hunted_phone_test, write_hunted_test};
 use astral_world::World;
 use serde_json::{Value, json};
 
@@ -26,7 +27,8 @@ name = "Hunted"
 version = "1.0.0"
 description = "Has a bug."
 main = "main.lua"
-permissions = ["events.gateway", "gateway", "gateway.send", "ui.patch", "events.messages", "discord.messages", "discord.messages.content", "storage"]
+permissions = ["events.gateway", "gateway", "gateway.send", "ui.patch", "events.messages", "discord.messages", "discord.messages.content", "storage", "network"]
+network_hosts = ["api.example.com"]
 
 [[authors]]
 name = "adrian"
@@ -303,6 +305,9 @@ hunts! {
     unlucky_number 3,
     fresh_unlucky_number 5,
     unlucky_bytes 4,
+    unnamed_item 6,
+    page_for_data 7,
+    secret_answer 6,
 }
 
 fn event(kind: &str, data: &Value) -> Deed {
@@ -383,8 +388,24 @@ mod a_careful_plugin_has_no_crashes {
     }
 }
 
+mod a_careful_request_has_no_crashes {
+    #[test]
+    fn seed_1() {
+        super::finds_nothing_in("careful_request", super::SEEDS[0]);
+    }
+
+    #[test]
+    fn seed_7() {
+        super::finds_nothing_in("careful_request", super::SEEDS[1]);
+    }
+}
+
 fn finds_nothing(seed: u64) {
-    let (mut simulator, root) = hunted("clean");
+    finds_nothing_in("clean", seed);
+}
+
+fn finds_nothing_in(name: &str, seed: u64) {
+    let (mut simulator, root) = hunted(name);
     let mut hunt = Hunt::begin(&mut simulator, PLUGIN, seed).expect("a hunt");
     let begun = Instant::now();
     hunt.step(&mut simulator, CLEAN_TRIALS);
@@ -474,4 +495,36 @@ fn released_engines_start_differently() {
     drawn.sort();
 
     assert!(drawn.windows(2).all(|pair| pair[0] != pair[1]), "{drawn:?}");
+}
+
+#[test]
+fn a_made_up_answer_fails_as_a_phone_test() {
+    let (mut simulator, root) = hunted("unnamed_item");
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+
+    while hunt.crashes().next().is_none() && hunt.report().trials < MOST_TRIALS {
+        hunt.step(&mut simulator, TRIALS_AT_ONCE);
+    }
+
+    let crash = hunt.crashes().next().expect("a crash").clone();
+    hunt.end(&mut simulator);
+    let written = write_hunted_phone_test(&crash.attempt, &crash.failure.message);
+    assert_eq!(written.missed, Vec::<String>::new());
+    let mut test = AddonTest::load(PLUGIN, "found-test.lua", &written.text).expect("a test");
+    let mut now_ms = simulator.now_ms();
+
+    let message = loop {
+        match test.advance(&mut simulator) {
+            Progress::Running { .. } => {
+                now_ms += 50.0;
+                simulator.tick(now_ms);
+            }
+            Progress::Passed => panic!("it passed:\n{}", written.text),
+            Progress::Failed { message, .. } => break message,
+        }
+    };
+
+    let failed = crash.failure.message.lines().next().unwrap_or_default();
+    assert!(message.contains(failed), "{message}\n{}", written.text);
+    let _ = std::fs::remove_dir_all(root);
 }

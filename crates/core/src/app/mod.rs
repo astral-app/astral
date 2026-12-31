@@ -3,6 +3,7 @@ pub mod background;
 mod backup_restore;
 pub mod bridge_compare;
 pub mod bridge_discovery;
+pub mod bridge_traffic;
 pub mod bundles;
 pub mod cause_search;
 pub mod changelog;
@@ -91,6 +92,7 @@ pub mod visibility;
 pub mod visible_messages;
 pub mod web_auth;
 mod wire_runtime;
+pub mod worn_draft;
 pub mod zone_coordinates;
 
 use crate::support::question::Question;
@@ -1065,6 +1067,23 @@ pub fn tween_frame(now_ms: f64) -> Vec<u8> {
     bytes
 }
 
+/// Sends one picture change of a running score to Discord; phones call it at the frame the change belongs to.
+pub fn show_score_picture(score: u64, position: usize) {
+    let mut bytes = Vec::new();
+
+    {
+        let _held = wire();
+
+        if crate::lua::host::score::show(score, position) {
+            collect(&mut bytes, |buffer| unsafe {
+                crate::wire::springs::astral_wire_take_springs(buffer)
+            });
+        }
+    }
+
+    host::deliver(&bytes);
+}
+
 pub fn slide(node: i32, payload: &[u8]) -> bool {
     if payload.is_empty() || payload.len() > SLIDE_PAYLOAD_LIMIT {
         return false;
@@ -1408,44 +1427,6 @@ pub fn intercept_http_response(request: &HttpRequest, response: &mut HttpRespons
     crate::lua::host::http::intercept_response(request, response)
 }
 
-fn parsed_host_request(frame: &[u8]) -> Option<HttpRequest> {
-    let parsed = crate::network::host_requests::parse(frame)?;
-
-    Some(HttpRequest {
-        method: parsed.method,
-        url: parsed.url,
-        path: parsed.path,
-        headers: parsed.headers,
-        body: parsed.body,
-        ..HttpRequest::default()
-    })
-}
-
-fn rebuilt_host_request(frame: &[u8], request: &HttpRequest) -> Vec<u8> {
-    crate::network::host_requests::rebuild(
-        frame,
-        &crate::network::host_requests::Request {
-            method: request.method.clone(),
-            url: request.url.clone(),
-            path: request.path.clone(),
-            headers: request.headers.clone(),
-            body: request.body.clone(),
-        },
-    )
-}
-
-pub fn host_request_wanted(frame: &[u8]) -> bool {
-    parsed_host_request(frame).is_some_and(|request| {
-        crate::lua::host::http::wants_http(
-            &request.method,
-            &crate::support::address::host_of(&request.url),
-            &request.path,
-        )
-    })
-}
-
-const SINK_DROPPED_HEADERS: [&str; 3] = ["authorization", "cookie", "content-type"];
-
 fn sink_answer(response: &HttpResponse) -> Option<String> {
     let headers: Vec<(Vec<u8>, Vec<u8>)> = response
         .headers
@@ -1485,37 +1466,6 @@ pub fn answered_get_url(url: &str) -> Option<String> {
         Some(response) => sink_answer(&response),
         None => decision.changed.then_some(request.url),
     }
-}
-
-pub fn intercept_host_request(frame: &[u8]) -> Option<Vec<u8>> {
-    let parsed = parsed_host_request(frame)?;
-    let mut request = parsed.clone();
-    let decision = crate::lua::host::http::intercept_request(&mut request);
-
-    if let Some(response) = decision.response {
-        let sink = sink_answer(&response)?;
-
-        let answered = HttpRequest {
-            method: "GET".to_owned(),
-            path: crate::support::address::path_of(&sink),
-            url: sink,
-            body: Vec::new(),
-            headers: parsed
-                .headers
-                .into_iter()
-                .filter(|(name, _)| !SINK_DROPPED_HEADERS.contains(&name.as_str()))
-                .collect(),
-            ..HttpRequest::default()
-        };
-
-        return Some(rebuilt_host_request(frame, &answered));
-    }
-
-    passed_requests::remember(&request);
-
-    decision
-        .changed
-        .then(|| rebuilt_host_request(frame, &request))
 }
 
 pub fn rewrite_host_call(frame: &[u8]) -> Option<Vec<u8>> {
@@ -1646,8 +1596,13 @@ fn refresh_emoji() {
     host::request(Request::RefreshEmoji);
 }
 
+fn wears_pack(current: &App, kind: PackKind) -> bool {
+    crate::plugins::worn_draft::wears(kind.setting())
+        || current.active_pack(kind) != state::DEFAULT_PACK
+}
+
 fn refresh_images(current: &App) {
-    let pack_shown = current.active_pack(PackKind::Icons) != state::DEFAULT_PACK;
+    let pack_shown = wears_pack(current, PackKind::Icons);
     state::PACK_ICONS_SHOWN.store(pack_shown, Ordering::Release);
     state::PACKED_SIMPLE_LOGO.store(
         pack_shown && !current.icon_path("astral_logo-simple").is_empty(),
@@ -1834,7 +1789,7 @@ pub fn decorations_pending() -> bool {
 }
 
 pub fn custom_emoji_pack() -> bool {
-    app().is_some_and(|current| current.active_pack(PackKind::Emoji) != state::DEFAULT_PACK)
+    app().is_some_and(|current| wears_pack(current, PackKind::Emoji))
 }
 
 /// Records the crashes and hangs MetricKit describes, which ended by `until`, in seconds since 1970.
