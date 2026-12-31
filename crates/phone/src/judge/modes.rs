@@ -12,8 +12,10 @@ use crate::simulator::Simulator;
 const COMPOSER: &str = "composer";
 const SAID: &str = "On my way";
 const EDITED: &str = "On my way, five minutes";
+
 /// How long the servers need to answer, as what they answer can be the sign.
 const ANSWERED_MS: f64 = 600.0;
+
 const ACTIONS: [Action; 4] = [Action::Type, Action::Edit, Action::Reply, Action::Send];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

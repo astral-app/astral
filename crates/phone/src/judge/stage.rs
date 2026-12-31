@@ -13,8 +13,10 @@ const SETTLING_TICKS: usize = 4;
 const SETTLING_MS: f64 = 10.0;
 pub const HOME: &str = "home";
 const UNREACHABLE: &str = "The Internet connection appears to be offline.";
+
 /// Nobody is there to answer what an addon holds a request for.
 const LONGEST_HOLD: Duration = Duration::from_millis(200);
+
 const NONCE: &str = "nonce";
 
 /// A request that left the phone.

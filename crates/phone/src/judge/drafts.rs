@@ -81,6 +81,7 @@ fn field_of(simulator: &mut Simulator, reached: &Reached) -> Option<(i64, Value)
     let Deed::Type { label, after, .. } = &reached.deed else {
         return None;
     };
+
     let field = hunt::field(simulator, label, *after)?;
 
     Some((field["id"].as_i64()?, field["props"]["value"].clone()))
