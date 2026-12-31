@@ -30,7 +30,7 @@ use super::format::{
     Span, child, find_string, property_cursor, spans_of, type_is, wire_child_list, wire_creation,
 };
 
-use super::ids::{avatar_user, current_channel, prefixed, wire_set_current_channel};
+use super::ids::{avatar_user, current_channel, parse_id, prefixed, wire_set_current_channel};
 use super::insert::{INSERT_CAPACITY, wire_inserted_children};
 use super::message_text::wire_apply_message_text;
 use super::out::{AstralWireBuffer, Out};
@@ -104,6 +104,7 @@ const BUBBLE_CHILDREN: usize = 4;
 const EMBEDDED_MEDIA_DEPTH: usize = 12;
 
 const CONTENT_PREFIX: &[u8] = b"message.content:";
+const TIMELINE_PREFIX: &[u8] = b"chat.timeline:";
 const FORWARDED_MESSAGE: &[u8] = b"forwarded-message";
 const BUBBLE_PADDING: [f32; 4] = [14.0, 10.0, 14.0, 10.0];
 const MEDIA_BLOCK_PADDING: [f32; 4] = [0.0, 8.0, 0.0, 0.0];
@@ -633,6 +634,10 @@ fn observe_properties(bytes: &[u8], span: &Span) {
                 return;
             };
 
+            if let Some(channel) = timeline_channel(text) {
+                wire_set_current_channel(channel);
+            }
+
             if let Some((kind, value)) =
                 observed_kind(property == properties.accessibility_id, text)
             {
@@ -666,6 +671,14 @@ fn observe_properties(bytes: &[u8], span: &Span) {
     } else if current_channel() == channel {
         wire_set_current_channel(0);
     }
+}
+
+/// The channel of a chat on screen, which in a direct message is the only place that names it.
+fn timeline_channel(identifier: &[u8]) -> Option<u64> {
+    let ids = identifier.strip_prefix(TIMELINE_PREFIX)?;
+    let channel = ids.rsplit(|byte| *byte == b':').next().map(parse_id)?;
+
+    (channel != 0).then_some(channel)
 }
 
 fn observed_kind(accessibility: bool, text: &[u8]) -> Option<(u8, u64)> {

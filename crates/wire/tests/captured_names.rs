@@ -5,6 +5,7 @@ use astral_wire::children::{
     discord_children, discord_parent, identified, node_record, wire_reset_child_lists,
 };
 
+use astral_wire::ids::current_channel;
 use astral_wire::insert::{
     AstralInsertNode, INSERT_VIEW, astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
     resolved_from, wire_inserted_children,
@@ -275,6 +276,25 @@ fn replace_timeline(old: i32, new: i32, identifier: &[u8]) {
     show_out(out);
 }
 
+fn a_dm_on_screen_is_the_current_channel() {
+    const FIRST: u64 = 100_000_000_000_000_101;
+    const SECOND: u64 = 100_000_000_000_000_102;
+    show_dm_chat();
+    replace_timeline(
+        TIMELINE,
+        TIMELINE + 1,
+        format!("chat.timeline:0:{FIRST}").as_bytes(),
+    );
+    assert_eq!(current_channel(), FIRST);
+    replace_timeline(
+        TIMELINE + 1,
+        TIMELINE + 2,
+        format!("chat.timeline:0:{SECOND}").as_bytes(),
+    );
+    assert_eq!(current_channel(), SECOND);
+    astral_wire_set_node_inserter(None);
+}
+
 fn a_replaced_timeline_asks_again_only_for_another_channel() {
     show_dm_chat();
     asked();
@@ -315,4 +335,5 @@ fn platform_icons_find_the_names_in_every_capture() {
     each_timeline_leads_to_the_header_of_its_own_chat();
     a_chat_switched_in_place_asks_for_its_new_channel();
     a_replaced_timeline_asks_again_only_for_another_channel();
+    a_dm_on_screen_is_the_current_channel();
 }
