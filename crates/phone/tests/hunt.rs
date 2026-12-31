@@ -5,14 +5,11 @@ use std::time::Instant;
 use astral_core::discord::cache;
 use astral_core::lua::fn_keyword::desugar;
 use astral_phone::addon_test::{AddonTest, Progress};
-use astral_phone::hunt::effect::Search;
 use astral_phone::hunt::{Attempt, Deed, Hunt};
 use astral_phone::judge::trial::{Trial, Trying};
 use astral_phone::{Setup, Simulator, write_hunted_phone_test, write_hunted_test};
 use astral_world::World;
 use serde_json::{Value, json};
-
-use crate::fast_clock;
 
 const PLUGIN: &str = "studio.hunted";
 const NOW_MS: f64 = 1_790_000_000_000.0;
@@ -22,7 +19,6 @@ const MOST_TRIALS: usize = 3000;
 const CLEAN_TRIALS: usize = 500;
 const MOST_STEPS: usize = 3;
 const SOON: usize = 100;
-const MOST_SECONDS: f64 = 60.0;
 const FEW_TRIALS: usize = 10;
 
 const MANIFEST: &str = r#"schema = 1
@@ -52,10 +48,15 @@ fn hunted(name: &str) -> (Simulator, PathBuf) {
 }
 
 fn phone_with(name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
-    phone_at(NOW_MS, name, install)
+    phone_at(NOW_MS, |_| Value::Null, name, install)
 }
 
-fn phone_at(now_ms: f64, name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
+pub fn phone_at(
+    now_ms: f64,
+    answer: fn(&Value) -> Value,
+    name: &str,
+    install: impl FnOnce(&Path),
+) -> (Simulator, PathBuf) {
     let root = std::env::temp_dir().join(format!("astral-hunt-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let plugins = root.join("plugins");
@@ -70,14 +71,14 @@ fn phone_at(now_ms: f64, name: &str, install: impl FnOnce(&Path)) -> (Simulator,
         "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms, "scene": "lounge",
     }))
     .expect("a setup");
-    let mut simulator = Simulator::start(setup, fast_clock::answer).expect("a phone");
+    let mut simulator = Simulator::start(setup, answer).expect("a phone");
     simulator.boot();
     simulator.tick(now_ms);
 
     (simulator, root)
 }
 
-fn copy_all(from: &Path, to: &Path) {
+pub fn copy_all(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("a folder");
 
     for entry in std::fs::read_dir(from).expect("a folder").flatten() {
@@ -163,36 +164,6 @@ fn out_of_date() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// `ADDON=folder cargo nextest run -p astral-phone --test phone what_it_does -- --ignored --nocapture`
-#[test]
-#[ignore = "looks for the effect of a released addon for up to a minute"]
-fn what_it_does() {
-    let name = std::env::var("ADDON").expect("ADDON names a plugin folder");
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/addons/plugins")
-        .join(&name);
-    let id = id_in(&source);
-    let (mut simulator, root) = phone_at(
-        (fast_clock::real_seconds() * 1000.0).round(),
-        &name,
-        |folder| copy_all(&source, folder),
-    );
-    add_screens(&mut simulator);
-    let begun = fast_clock::real_seconds();
-    let mut search = Search::begin(&mut simulator, &id, SEEDS[0]).expect("a search");
-
-    while fast_clock::real_seconds() - begun < MOST_SECONDS && !search.report().done {
-        search.step(&mut simulator);
-    }
-
-    println!(
-        "REPORT {name} {} s {}",
-        (fast_clock::real_seconds() - begun).round(),
-        json!(search.report())
-    );
-    let _ = std::fs::remove_dir_all(root);
-}
-
 fn leave_out(main: &Path, line: usize) {
     let source = std::fs::read_to_string(main).expect("a source");
     let changed: Vec<String> = source
@@ -210,7 +181,7 @@ fn leave_out(main: &Path, line: usize) {
     std::fs::write(main, changed.join("\n")).expect("a changed source");
 }
 
-fn id_in(addon: &Path) -> String {
+pub fn id_in(addon: &Path) -> String {
     std::fs::read_to_string(addon.join("manifest.toml"))
         .expect("a manifest")
         .lines()
@@ -220,7 +191,7 @@ fn id_in(addon: &Path) -> String {
         .to_owned()
 }
 
-fn add_screens(simulator: &mut Simulator) {
+pub fn add_screens(simulator: &mut Simulator) {
     for name in astral_phone::hunt::captures() {
         let bytes = std::fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))
