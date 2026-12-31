@@ -530,6 +530,16 @@ fn may_start(application: &Application, discord: Option<&DiscordVersion>) -> boo
     )
 }
 
+fn may_start(application: &Application, discord: Option<&DiscordVersion>) -> bool {
+    app::stand_aside::may_start(
+        &application.state_directory(),
+        &Build {
+            astral: app::astral_build(env!("ASTRAL_VERSION"), env!("ASTRAL_COMMIT")),
+            discord: discord.map(DiscordVersion::described).unwrap_or_default(),
+        },
+    )
+}
+
 fn run(
     env: &mut Env,
     application: &Application,
