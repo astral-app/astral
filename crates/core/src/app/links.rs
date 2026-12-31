@@ -25,9 +25,10 @@ const SCHEME: &str = "astral://";
 const DISCORD_FORMS: [&str; 2] = ["discord://app/astral/", "discord://-/astral/"];
 const SETTINGS: &str = "settings";
 const SETTINGS_ATTEMPTS: u32 = 20;
-const PRESS_ANSWER: Duration = Duration::from_millis(150);
+/// A busy phone answers late. Going on without the answer would press "Back" on the screen that just opened.
+const PRESS_ANSWER: Duration = Duration::from_secs(3);
 const ANSWER_POLL: Duration = Duration::from_millis(8);
-const SCREEN_CHANGE: Duration = Duration::from_millis(900);
+const SCREEN_CHANGE: Duration = Duration::from_secs(3);
 const SCREEN_POLL: Duration = Duration::from_millis(100);
 const SETTINGS_BUTTON: &str = "you_tab_settings_button";
 const PROFILE_BUTTON: &str = "you_bar_profile_button";
@@ -191,12 +192,18 @@ fn ask_first(
         })
     };
 
-    match ask {
+    let answers = match ask {
         Ask::Press => request(),
         Ask::Find => super::press_outcome::locate(request),
     };
 
-    answer_by(Instant::now() + PRESS_ANSWER, count, move |matched| {
+    let patience = if answers {
+        PRESS_ANSWER
+    } else {
+        Duration::ZERO
+    };
+
+    answer_by(Instant::now() + patience, count, move |matched| {
         if matched {
             then(Some(wanted));
         } else {
