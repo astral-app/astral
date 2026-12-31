@@ -1923,6 +1923,12 @@ function astral.ui.hide(selector) end
 ---@field channel_id? astral.ChannelId the open channel
 ---@field shortened? true a text in the payload was longer than 64 KiB and was cut; API 0.24.0
 
+---Pauses a task until Discord shows an element, or until a function returns something, and returns it: the node of the element, or what the function returned. Returns nil when that takes longer than `within`, 5000 ms by default and 60000 at most. A selector is noticed as Discord draws it; one with `nearest`, `around`, `after` or `path` only finds elements drawn after the wait began. A function is asked 20 times a second. To press something as soon as it is there, wait for the press: `astral.ui.wait_for(|| -> astral.ui.press("nav.back"))`. An element can be on screen shortly before it reacts, and also when another screen covers it. At most 8 waits at once; a selector counts towards `astral.ui.patch`'s limit of 32 while it waits and needs `ui.patch`. Call it inside `astral.async`. API 0.36.0.
+---@generic T
+---@param wanted string|astral.PatchSelector|fun(): T?
+---@param options? { within?: number }
+---@return (astral.ViewNode|T)?
+function astral.ui.wait_for(wanted, options) end
 ---Runs `listener` when Phoenix sends `event` for a node the selector matches, such as `press`, `longPress`, `layout`, `dismiss` or `pageSelect`. Returning true claims the event, so neither Discord nor a later plugin sees it. astral asks the phone for events Discord does not listen to and keeps them from Discord. `payload` holds what the event carries, or nil. Typed text is not available here. Counts towards `astral.ui.patch`'s limit of 32. Needs `ui.patch`; API 0.16.0.
 ---@param selector string|astral.PatchSelector
 ---@param event string
