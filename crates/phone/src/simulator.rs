@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
+use astral_core::settings::{navigator, pages::settings_route_of};
 use astral_core::support::local_clock::{self, LocalZone};
 use astral_core::wire::decorate::FIRST_TAG_ID;
 use astral_core::wire::ids::wire_set_current_channel;
@@ -1418,6 +1419,13 @@ impl Simulator {
         }
 
         true
+    }
+
+    /// Opens the settings page of an addon over the home screen.
+    pub(crate) fn open_settings_of(&mut self, plugin: &str) {
+        self.visit(ROOT);
+        navigator::open_routes(&[settings_route_of(plugin)]);
+        self.phone.settle();
     }
 
     pub fn go_to(&mut self, target: &str) -> Result<(), String> {

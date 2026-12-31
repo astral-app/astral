@@ -78,6 +78,9 @@ pub enum Deed {
     Restart,
 }
 
+/// The route of the settings page of the addon that is tried.
+pub const OWN_SETTINGS: &str = "addon.settings";
+
 /// A setting of the plugin, its default first among the values worth trying.
 struct Setting {
     key: String,
@@ -685,6 +688,7 @@ pub(crate) fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
             );
         }
         Deed::Shown { id, element } => shown::show(id, element),
+        Deed::Open { route } if route == OWN_SETTINGS => simulator.open_settings_of(plugin),
         Deed::Open { route } => {
             simulator.visit(route);
         }
@@ -696,7 +700,9 @@ pub(crate) fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
 }
 
 pub use screens::captures;
-pub(crate) use screens::{OwnControl, SENTENCE, field, fields, press, unpressed, visits};
+pub(crate) use screens::{
+    OwnControl, SENTENCE, field, fields, is_drawn_by_addon, press, unpressed, visits,
+};
 
 /// Does again what a hunt found, on a phone someone is looking at.
 pub fn replay(simulator: &mut Simulator, plugin: &str, deeds: &[Deed]) {

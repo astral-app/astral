@@ -5,12 +5,14 @@ use serde_json::Value;
 
 use super::stage::Stage;
 use crate::hunt::{self, Deed, OwnControl};
+use crate::routes;
 use crate::simulator::{Simulator, is_from_discord};
 
 const MOST_TRIED: usize = 240;
 const MOST_BEHIND_DISCORDS: usize = 60;
 const DEEPEST: usize = 4;
 const DEEPEST_OF_DISCORDS: usize = 1;
+const SETTINGS_BUTTON: &str = "astral.row.button.";
 const ASTRAL: &str = "astral";
 
 /// Something an addon put on the screen that a person can press or type into, and the way there.
@@ -40,6 +42,12 @@ pub fn made_by(plugin: &str, node: &Value) -> Option<Option<usize>> {
     }
 }
 
+fn settings_page() -> Deed {
+    Deed::Open {
+        route: hunt::OWN_SETTINGS.to_owned(),
+    }
+}
+
 fn is_own_page(simulator: &Simulator) -> bool {
     simulator.facts()["route"]
         .as_str()
@@ -55,6 +63,7 @@ pub struct Reach {
     behind_discords: usize,
     /// Whether the last way did more than look at a screen.
     has_touched: bool,
+    in_settings: bool,
     pub buttons: Vec<Reached>,
     pub fields: Vec<Reached>,
 }
@@ -62,7 +71,8 @@ pub struct Reach {
 impl Reach {
     pub fn new(simulator: &Simulator) -> Self {
         Self {
-            waiting: std::iter::once(Vec::new())
+            waiting: [Vec::new(), vec![settings_page()]]
+                .into_iter()
                 .chain(hunt::visits(simulator))
                 .collect(),
             pressed: BTreeSet::new(),
@@ -70,6 +80,7 @@ impl Reach {
             tried: 0,
             behind_discords: 0,
             has_touched: true,
+            in_settings: false,
             buttons: Vec::new(),
             fields: Vec::new(),
         }
@@ -77,6 +88,13 @@ impl Reach {
 
     pub fn is_done(&self) -> bool {
         self.waiting.is_empty() || self.tried >= MOST_TRIED
+    }
+
+    /// On the addon's settings page, only its buttons and what it draws itself are its own.
+    fn is_passed_over(&self, node: &Value) -> bool {
+        self.in_settings
+            && !hunt::is_drawn_by_addon(node)
+            && !routes::id_of(node).starts_with(SETTINGS_BUTTON)
     }
 
     /// Goes one way and looks around there.
@@ -93,6 +111,7 @@ impl Reach {
         }
 
         self.has_touched = !only_looks;
+        self.in_settings = way.first() == Some(&settings_page());
         stage.act_all(simulator, &way);
 
         if is_own_page(simulator) {
@@ -103,6 +122,10 @@ impl Reach {
         let mut way = way;
 
         for OwnControl { deed, node, label } in hunt::fields(simulator) {
+            if self.is_passed_over(&node) {
+                continue;
+            }
+
             let Some(offset) = made_by(&plugin, &node) else {
                 continue;
             };
@@ -122,6 +145,10 @@ impl Reach {
         }
 
         for OwnControl { deed, node, label } in hunt::unpressed(simulator, &mut self.pressed) {
+            if self.is_passed_over(&node) {
+                continue;
+            }
+
             let Some(offset) = made_by(&plugin, &node) else {
                 self.look_behind(&way, deed, false);
                 continue;

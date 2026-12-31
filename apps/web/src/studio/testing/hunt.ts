@@ -82,7 +82,9 @@ export function describeDeed(deed: Deed): string {
 		case 'shown':
 			return `Discord shows ${deed.id}`;
 		case 'open':
-			return `Open ${deed.route}`;
+			return deed.route === 'addon.settings'
+				? "Open the addon's settings"
+				: `Open ${deed.route}`;
 		case 'press':
 			return `${deed.hold ? 'Hold' : 'Tap'} ${deed.label || 'an unnamed control'}`;
 		case 'type':

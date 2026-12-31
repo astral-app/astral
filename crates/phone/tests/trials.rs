@@ -284,6 +284,23 @@ astral.ui.insert({ id = "message.content:" }, fn()
 end, open)
 "#;
 
+const IN_SETTINGS: &str = r#"
+astral.settings.switch("on", "On", true)
+astral.settings.button("write", "Write a rule", fn()
+	astral.ui.sheet({ title = "Rule", items = {
+		astral.ui.build.input("save", { placeholder = "Find this" }),
+	} }, fn() end)
+end)
+"#;
+
+#[test]
+fn a_field_behind_a_button_in_the_settings_is_found() {
+    let draft = drafts_of("in-settings", IN_SETTINGS);
+
+    assert_eq!(draft.label, "Find this");
+    assert!(!is_safe(&draft), "{:?}", draft.outcomes);
+}
+
 fn drafts_of(name: &str, source: &str) -> Draft {
     let Tried::Drafts(drafts) = tried(name, source, &Trial::Drafts) else {
         panic!("another trial");

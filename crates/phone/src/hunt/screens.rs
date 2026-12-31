@@ -13,11 +13,16 @@ const NUMBERED: [&str; 3] = ["astral.sheet.", "astral.input.", "astral.tap."];
 const UNNAMED: &str = "unnamed";
 pub const SENTENCE: &str = "I was about to say something important";
 
+/// Whether an addon drew this control itself, in a message or on a sheet.
+pub fn is_drawn_by_addon(node: &Value) -> bool {
+    let id = routes::id_of(node);
+
+    NUMBERED.iter().any(|prefix| id.starts_with(prefix))
+}
+
 /// What a person calls a control. The numbers in the names of an addon's controls change.
 fn steady_name(pressed: &Pressed<'_>) -> String {
-    let id = routes::id_of(pressed.node);
-
-    if !NUMBERED.iter().any(|prefix| id.starts_with(prefix)) {
+    if !is_drawn_by_addon(pressed.node) {
         return name_of(pressed);
     }
 
