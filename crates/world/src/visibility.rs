@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 
 use crate::permissions::VIEW_CHANNEL;
+use crate::previews::without_suppressed;
 use crate::state::{World, is_thread, text};
 
 const CATEGORY: u64 = 4;
@@ -205,6 +206,14 @@ impl World {
         told.messages.retain(|channel, _| !inside.contains(channel));
         told.complete.retain(|channel| !inside.contains(channel));
         told.typing.retain(|channel, _| !inside.contains(channel));
+
+        for message in told
+            .messages
+            .values_mut()
+            .flat_map(|messages| messages.values_mut())
+        {
+            without_suppressed(message);
+        }
 
         for guild in told.guilds.values_mut() {
             guild

@@ -129,8 +129,8 @@ impl World {
     }
 
     fn share_link(&mut self, user: &str, channel: &str, content: &str, reply: &str) -> Value {
-        let link = samples()["link"].clone();
-        let url = text(&link, "url");
+        let samples = samples();
+        let url = text(&samples, "link");
 
         let words = if content.contains(url) || content.trim().is_empty() {
             url.to_owned()
@@ -139,10 +139,8 @@ impl World {
         };
 
         let message = self.compose_as(user, channel, &words, reply);
-        let sent = self.post(message);
 
-        self.edit_message(channel, text(&sent, "id"), &json!({ "embeds": [link] }))
-            .unwrap_or(sent)
+        self.post(message)
     }
 
     fn next_sticker(&self) -> Result<Value, String> {

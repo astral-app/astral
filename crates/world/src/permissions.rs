@@ -11,6 +11,7 @@ pub const VIEW_AUDIT_LOG: u64 = 1 << 7;
 pub const VIEW_CHANNEL: u64 = 1 << 10;
 pub const SEND_MESSAGES: u64 = 1 << 11;
 pub const MANAGE_MESSAGES: u64 = 1 << 13;
+pub const EMBED_LINKS: u64 = 1 << 14;
 pub const ATTACH_FILES: u64 = 1 << 15;
 pub const READ_HISTORY: u64 = 1 << 16;
 pub const MENTION_EVERYONE: u64 = 1 << 17;
@@ -40,6 +41,7 @@ pub const EVERYTHING: u64 = (1 << 53) - 1;
 pub const MEMBER: u64 = CREATE_INVITES
     | VIEW_CHANNEL
     | SEND_MESSAGES
+    | EMBED_LINKS
     | ATTACH_FILES
     | READ_HISTORY
     | ADD_REACTIONS
