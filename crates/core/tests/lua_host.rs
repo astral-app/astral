@@ -4110,6 +4110,63 @@ fn settings_links_move_on_when_the_next_screen_is_there(work: &Path) {
     stop_host();
 }
 
+fn settings_links_wait_for_a_busy_phone(work: &Path) {
+    use astral_core::app::{links, press_outcome};
+    use std::time::{Duration, Instant};
+
+    const SCREENS: [&str; 3] = [
+        "you_bar_profile_button",
+        "you_tab_settings_button",
+        "settings.row.account",
+    ];
+    const ANSWERS_AFTER: Duration = Duration::from_millis(200);
+    const LIMIT: Duration = Duration::from_secs(20);
+
+    let root = work.join("busy-settings-links-host");
+    let screen = Arc::new(Mutex::new(0));
+    let shown = screen.clone();
+    let pressed = recorder::<Value>();
+    let record = pressed.clone();
+    on("pressNode", move |arguments| {
+        let locate = press_outcome::locating();
+        let wanted = arguments[0].clone();
+        let shown = shown.clone();
+
+        if !locate {
+            push(&record, wanted.clone());
+        }
+
+        press_outcome::queued();
+        std::thread::spawn(move || {
+            std::thread::sleep(ANSWERS_AFTER);
+            let mut shown = shown.lock().unwrap();
+            let there = SCREENS
+                .get(*shown)
+                .is_some_and(|name| wanted == json!(name));
+
+            if there && !locate {
+                *shown += 1;
+            }
+
+            press_outcome::finished(there, None);
+        });
+        json!(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+    let started = Instant::now();
+    links::open_discord_settings("account");
+
+    while *screen.lock().unwrap() < SCREENS.len() && started.elapsed() < LIMIT {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    std::thread::sleep(ANSWERS_AFTER * 3);
+    let pressed = recorded(&pressed);
+    assert_eq!(*screen.lock().unwrap(), SCREENS.len(), "{pressed:?}");
+    assert!(!pressed.contains(&json!("nav.back")), "{pressed:?}");
+    stop_host();
+}
+
 fn press_labels(work: &Path) {
     let root = work.join("press-labels-host");
     plugin(
@@ -8399,6 +8456,7 @@ fn lua_host_scenarios() {
     account_switch(&work);
     press_labels(&work);
     settings_links_move_on_when_the_next_screen_is_there(&work);
+    settings_links_wait_for_a_busy_phone(&work);
     push_notifications_are_rewritten(&work);
     a_waiting_task_runs_what_it_deferred_when_its_plugin_stops(&work);
     shared_data(&work);
