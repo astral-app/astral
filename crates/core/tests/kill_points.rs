@@ -12,7 +12,7 @@ use astral_core::plugins::rollback::{
 
 use astral_core::plugins::{bundles, packs, store};
 use astral_core::support::files::write_atomically;
-use astral_core::support::kill_points::{Disk, Run, run};
+use astral_core::support::kill_points::{self, Disk, killed_after};
 use serde_json::Value;
 
 const ADDON: &str = "app.example";
@@ -305,18 +305,12 @@ fn prepared(scene: &Scene) -> PathBuf {
 fn steps(scene: &Scene, disk: Disk) -> usize {
     let state = prepared(scene);
 
-    match run(disk, usize::MAX, || (scene.act)(&state)) {
-        Run::Finished { steps, .. } => steps,
-        Run::Killed => unreachable!("no kill was planned"),
-    }
+    kill_points::steps(disk, || (scene.act)(&state))
 }
 
 fn killed_at(scene: &Scene, disk: Disk, step: usize) -> PathBuf {
     let state = prepared(scene);
-    assert!(matches!(
-        run(disk, step, || (scene.act)(&state)),
-        Run::Killed
-    ));
+    assert!(killed_after(disk, step, || (scene.act)(&state)));
 
     state
 }
@@ -326,21 +320,18 @@ fn problems(scene: &Scene) -> Vec<String> {
 
     for disk in DISKS {
         for step in 0..steps(scene, disk) {
-            let mut start_step = if disk.refuses_hard_links && disk.loses_unflushed {
-                0
-            } else {
-                usize::MAX
-            };
+            let cuts_start = disk.refuses_hard_links && disk.loses_unflushed;
+            let mut start_step = 0;
 
             loop {
                 let state = killed_at(scene, disk, step);
                 let cut_off =
-                    matches!(run(disk, start_step, || (scene.start)(&state)), Run::Killed);
+                    cuts_start && killed_after(disk, start_step, || (scene.start)(&state));
                 (scene.start)(&state);
 
                 if let Some(problem) = (scene.problem)(&state) {
                     found.push(format!(
-                        "{} killed at step {step}, then at {start_step} of the launch, {disk:?}: {problem}",
+                        "{} killed at step {step}, the launch after it at {start_step}: {problem}, {disk:?}",
                         scene.name
                     ));
                 }

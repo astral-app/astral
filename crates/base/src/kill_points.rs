@@ -1,8 +1,9 @@
 use std::cell::RefCell;
 use std::fs::{self, File};
 use std::io::{Error, ErrorKind, Result};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
+
+const KILLED: libc::c_int = 77;
 
 /// How the simulated phone treats files.
 #[derive(Clone, Copy, Debug, Default)]
@@ -12,19 +13,12 @@ pub struct Disk {
     pub loses_unflushed: bool,
 }
 
-pub enum Run<T> {
-    Finished { value: T, steps: usize },
-    Killed,
-}
-
 struct Plan {
     disk: Disk,
-    left: usize,
+    left: Option<usize>,
     done: usize,
     unflushed: Vec<PathBuf>,
 }
-
-struct Killed;
 
 thread_local! {
     static PLAN: RefCell<Option<Plan>> = const { RefCell::new(None) };
@@ -38,37 +32,51 @@ fn with_plan(change: impl FnOnce(&mut Plan)) {
     });
 }
 
-/// Runs work until it has changed the disk `steps` times, then stops it for good, as if the phone had killed it.
-pub fn run<T>(disk: Disk, steps: usize, work: impl FnOnce() -> T) -> Run<T> {
+fn begin(disk: Disk, left: Option<usize>) {
     PLAN.set(Some(Plan {
         disk,
-        left: steps,
+        left,
         done: 0,
         unflushed: Vec::new(),
     }));
+}
 
-    let outcome = catch_unwind(AssertUnwindSafe(work));
-    let plan = PLAN.take();
+/// How many times work changes the disk.
+pub fn steps(disk: Disk, work: impl FnOnce()) -> usize {
+    begin(disk, None);
+    work();
 
-    match outcome {
-        Ok(value) => Run::Finished {
-            value,
-            steps: plan.map_or(0, |plan| plan.done),
-        },
-        Err(payload) if payload.is::<Killed>() => {
-            for lost in plan
-                .filter(|plan| plan.disk.loses_unflushed)
-                .into_iter()
-                .flat_map(|plan| plan.unflushed)
-                .filter(|path| path.exists())
-            {
-                File::create(&lost).expect("empty a file that was not flushed");
-            }
+    PLAN.take().map_or(0, |plan| plan.done)
+}
 
-            Run::Killed
-        }
-        Err(payload) => resume_unwind(payload),
+/// Runs work in a process of its own that ends before change number `steps`. False when the work was done by then.
+pub fn killed_after(disk: Disk, steps: usize, work: impl FnOnce()) -> bool {
+    let child = unsafe { libc::fork() };
+    assert!(child >= 0, "fork: {}", Error::last_os_error());
+
+    if child == 0 {
+        begin(disk, Some(steps));
+        work();
+        unsafe { libc::_exit(0) };
     }
+
+    let mut status = 0;
+    assert_eq!(unsafe { libc::waitpid(child, &raw mut status, 0) }, child);
+    assert!(libc::WIFEXITED(status), "the work crashed: {status}");
+    let code = libc::WEXITSTATUS(status);
+    assert!(matches!(code, 0 | KILLED), "the work ended with {code}");
+
+    code == KILLED
+}
+
+fn die(plan: &Plan) -> ! {
+    if plan.disk.loses_unflushed {
+        for lost in plan.unflushed.iter().filter(|path| path.exists()) {
+            File::create(lost).expect("empty a file that was not flushed");
+        }
+    }
+
+    unsafe { libc::_exit(KILLED) }
 }
 
 pub(crate) fn armed() -> bool {
@@ -76,20 +84,13 @@ pub(crate) fn armed() -> bool {
 }
 
 pub(crate) fn step() {
-    let mut killed = false;
-
     with_plan(|plan| {
-        killed = plan.left == 0;
-
-        if !killed {
-            plan.left -= 1;
-            plan.done += 1;
+        if plan.left == Some(plan.done) {
+            die(plan);
         }
-    });
 
-    if killed {
-        resume_unwind(Box::new(Killed));
-    }
+        plan.done += 1;
+    });
 }
 
 pub(crate) fn written(path: &Path) {
