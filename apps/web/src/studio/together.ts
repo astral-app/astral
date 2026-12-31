@@ -245,4 +245,3 @@ export function describeParting({ step, difference }: Parting): string[] {
 
 	return sentences;
 }
-
