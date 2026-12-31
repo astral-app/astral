@@ -3,6 +3,7 @@ use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 use serde_json::{Value, json};
 
+use crate::host::part_installer;
 use crate::runtime::java;
 
 const CHROME_OS_FEATURE: &str = "org.chromium.arc";
@@ -596,6 +597,7 @@ fn install(env: &mut Env, context: &JObject) -> Result<Value> {
 
     Ok(json!({
         "splitNames": split_names(env, &info)?,
+        "installsSilently": part_installer::silent(env)?,
         "sourceDir": string_field(env, &info, "sourceDir")?,
         "profile": java::attempt(env, |env| profile(env, context)).unwrap_or_default(),
     }))

@@ -1,7 +1,6 @@
 local TICK = 1000
-local LOOK_AGAIN = 100
 local CHAT_OPENS_WITHIN, TEXT_SHOWS_WITHIN = 5000, 1000
-local CHAT_SETTLES = 300
+local STAYS_FOR_LOOKS = 4
 local t = astral.i18n.t
 local settings = astral.settings.values
 
@@ -9,16 +8,6 @@ astral.settings.number("seconds", t("SECONDS"), { min = 2, max = 30, step = 1, d
 
 local fn sending_text(seconds)
 	return t("SENDING", { seconds = seconds })
-end
-
-local fn soon(within, check)
-	for _ = 1, within // LOOK_AGAIN do
-		if check() then
-			return true
-		end
-		astral.sleep(LOOK_AGAIN)
-	end
-	return check()
 end
 
 local fn is_open(channel)
@@ -31,20 +20,28 @@ end
 
 local fn put_back(content)
 	local draft = astral.ui.composer_text()
-	local text = draft == "" and content or $"{content}\n{draft}"
-	return pcall(astral.ui.insert_text, text, { replace = true }) and soon(TEXT_SHOWS_WITHIN, || -> holds(content))
+	return pcall(astral.ui.insert_text, draft == "" and content or $"{content}\n{draft}", { replace = true })
+end
+
+local fn keep_in_composer(content)
+	local looks = 0
+	return put_back(content) and astral.ui.wait_for(fn()
+		if holds(content) then
+			looks += 1
+		else
+			looks = 0
+			put_back(content)
+		end
+		return looks == STAYS_FOR_LOOKS
+	end, { within = TEXT_SHOWS_WITHIN })
 end
 
 local fn put_back_in_its_chat(channel, content)
-	if is_open(channel) and put_back(content) then
+	if is_open(channel) and keep_in_composer(content) then
 		return true
 	end
 	astral.ui.open_channel(channel)
-	if not soon(CHAT_OPENS_WITHIN, || -> is_open(channel)) then
-		return false
-	end
-	astral.sleep(CHAT_SETTLES)
-	return holds(content) or put_back(content)
+	return astral.ui.wait_for(|| -> is_open(channel), { within = CHAT_OPENS_WITHIN }) and keep_in_composer(content)
 end
 
 local fn return_text(channel, content)

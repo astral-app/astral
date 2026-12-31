@@ -10,7 +10,8 @@ local DECORATION_SIZE = 38
 local DECORATION_URL = "https://cdn.discordapp.com/avatar-decoration-presets/"
 local STATUS_SIZE = 10
 local STATUS_BORDER = 2
-local SCREEN_SETTLE_MS = 600
+local SCREEN_WITHIN_MS = 5000
+local NEXT_SHEET_WITHIN_MS = 600
 local PICKER_WAIT_MS = 3000
 local MAX_BACK_PRESSES = 4
 local STREAMING_ACTIVITY = 1
@@ -118,24 +119,29 @@ local fn return_to_chat(opening)
 	end
 end
 
-local fn open_picker(opening)
-	opening.pressed = true
-	astral.ui.press(STATUS_BUBBLE, { after = NAME_AFTER_BUBBLE })
-	astral.time.after(PICKER_WAIT_MS, fn()
-		if not opening.shown then
-			return_to_chat(opening)
-		end
-	end)
+local fn press_when_shown(control, options)
+	return astral.ui.wait_for(|| -> astral.ui.press(control, options), { within = SCREEN_WITHIN_MS })
 end
 
-local fn leave_chat(opening, presses)
-	if astral.ui.composer_channel() and presses < MAX_BACK_PRESSES then
+local fn leave_chat()
+	for _ = 1, MAX_BACK_PRESSES do
+		local channel = astral.ui.composer_channel()
+		if not channel then
+			return
+		end
 		astral.ui.press(BACK_BUTTON)
-		astral.time.after(SCREEN_SETTLE_MS, || -> leave_chat(opening, presses + 1))
-		return
+		astral.ui.wait_for(|| -> astral.ui.composer_channel() != channel, { within = SCREEN_WITHIN_MS })
 	end
-	astral.ui.press(PROFILE_BUTTON)
-	astral.time.after(SCREEN_SETTLE_MS, || -> open_picker(opening))
+end
+
+local fn open_picker(opening)
+	leave_chat()
+	press_when_shown(PROFILE_BUTTON)
+	opening.pressed = true
+	press_when_shown(STATUS_BUBBLE, { after = NAME_AFTER_BUBBLE })
+	if not astral.ui.wait_for(|| -> opening.shown, { within = PICKER_WAIT_MS }) then
+		return_to_chat(opening)
+	end
 end
 
 local actions = {
@@ -149,7 +155,7 @@ local actions = {
 	status = fn()
 		if not picker then
 			picker = { channel = astral.ui.composer_channel() }
-			leave_chat(picker, 0)
+			astral.async(open_picker, picker)
 		end
 	end,
 }
@@ -172,7 +178,7 @@ astral.events.on(astral.Event.SheetChange, fn(sheet)
 	elseif sheet.node == opening.node then
 		opening.node = nil
 		-- "Set a custom status" closes the picker and opens its own sheet.
-		astral.time.after(SCREEN_SETTLE_MS, || -> return_to_chat(opening))
+		astral.time.after(NEXT_SHEET_WITHIN_MS, || -> return_to_chat(opening))
 	end
 end)
 

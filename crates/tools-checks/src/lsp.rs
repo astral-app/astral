@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::BufReader;
 use std::path::Path;
 
@@ -6,9 +7,9 @@ use astral_core::lua::compiler::editor_warnings;
 use astral_core::lua::sandbox::Sandbox;
 use astral_lint::lint::{ApiEntries, Problem, Severity};
 
-use astral_lsp::Server;
-use astral_lsp::workspace::{module_file, plugin_root};
+use astral_lsp::workspace::{Files, module_file, plugin_root};
 pub use astral_lsp::{ApiEntry, api_entries, completions, path_before, sdk_source};
+use astral_lsp::{Server, toast_checks};
 
 const CHUNK: &[u8] = b"main.lua";
 const SANDBOX_MEMORY: usize = 64 << 20;
@@ -53,6 +54,14 @@ fn modules_beside(path: &Path) -> impl Fn(&str) -> Option<String> {
     move |module| std::fs::read_to_string(module_file(root.as_deref()?, module)).ok()
 }
 
+fn toast_problems(path: &Path, text: &str) -> Vec<Problem> {
+    let translations = plugin_root(path)
+        .map(|root| Files::new(&BTreeMap::new()).translations(&root))
+        .unwrap_or_default();
+
+    toast_checks::problems(text, &translations)
+}
+
 fn file_problems(files: &[String]) -> Result<Vec<(String, Problem)>, String> {
     let entries = astral_lsp::lint_entries();
     let mut found = Vec::new();
@@ -66,6 +75,7 @@ fn file_problems(files: &[String]) -> Result<Vec<(String, Problem)>, String> {
             astral_lsp::diagnostics(&text, &entries, compile_error, &modules_beside(&path))
                 .into_iter()
                 .chain(astral_lsp::warnings::problems(&text, &warnings))
+                .chain(toast_problems(&path, &text))
                 .map(|problem| (file.clone(), problem)),
         );
     }
