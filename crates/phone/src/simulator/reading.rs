@@ -1,3 +1,4 @@
+use astral_core::app::visible_messages;
 use astral_mirror::{HeldRows, InView, NEW_LINE};
 use serde_json::json;
 
@@ -62,7 +63,29 @@ impl Simulator {
         }
     }
 
+    /// Tells addons which messages lie between the first and the last row in view.
+    fn tell_visible(&self, top: &str, bottom: &str, is_at_end: bool) {
+        let (Ok(first), Ok(last)) = (top.parse::<u64>(), bottom.parse::<u64>()) else {
+            return;
+        };
+
+        let messages = self
+            .client
+            .messages
+            .get(&self.channel)
+            .into_iter()
+            .flat_map(|messages| messages.values())
+            .filter_map(|message| message["id"].as_str()?.parse().ok())
+            .filter(|id| (first..=last).contains(id))
+            .collect();
+        visible_messages::shown(&self.channel, messages, is_at_end);
+    }
+
     pub fn scrolled(&mut self, is_away: bool, is_past_new: bool, rows: Option<(String, String)>) {
+        if let Some((top, bottom)) = &rows {
+            self.tell_visible(top, bottom, !is_away);
+        }
+
         let in_view = match rows {
             Some((top, bottom)) if is_away => InView::Between(top, bottom),
             Some(_) => InView::Newest,

@@ -146,6 +146,24 @@ pub fn settled(list: i32) {
     tell(news);
 }
 
+/// What a simulated phone shows of the open chat, at rest.
+pub fn shown(channel: &str, messages: Vec<u64>, at_end: bool) {
+    if !events::subscribed(Event::MessagesVisible) {
+        return;
+    }
+
+    let news = state().note(
+        Visible {
+            channel: channel.to_owned(),
+            messages,
+            at_end,
+            moving: false,
+        },
+        Instant::now(),
+    );
+    tell(news);
+}
+
 /// A chat is open now. One that Phoenix kept says nothing by itself when it is shown again.
 pub fn channel_opened(channel: u64) {
     let news = {
