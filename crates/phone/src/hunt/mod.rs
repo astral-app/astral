@@ -169,7 +169,7 @@ impl Attempt {
     }
 
     /// What happens after the plugin's last start, with the random numbers it got then.
-    fn from_last_start(&self) -> Option<Self> {
+    fn since_last_start(&self) -> Option<Self> {
         let place = self.deeds.iter().rposition(|deed| *deed == Deed::Restart)?;
         let starts = self.deeds[..=place]
             .iter()
@@ -570,7 +570,7 @@ impl Hunt {
             }
         }
 
-        if let Some(started) = smallest.from_last_start()
+        if let Some(started) = smallest.since_last_start()
             && still_fails(self, simulator, &started)
         {
             smallest = started;
