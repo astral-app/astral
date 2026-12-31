@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.88.0"
 published = "0.88.0"
-sequence = 216
+sequence = 217
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -1066,7 +1066,7 @@ permissions = [
 ]
 base = "plugins/astral.channel-typing-indicators/"
 added = 1795582586
-updated = 1798321564
+updated = 1798701901
 
 [[plugins.authors]]
 name = "adrian"
@@ -1133,7 +1133,7 @@ icon = "BellIcon"
 permissions = ["discord.messages", "events.gateway", "ui.toasts"]
 base = "plugins/astral.message-latency/"
 added = 1795582586
-updated = 1798321564
+updated = 1798701901
 
 [[plugins.authors]]
 name = "adrian"
@@ -2358,7 +2358,7 @@ icon = "LaptopPhoneIcon"
 permissions = ["discord.guilds", "events.gateway", "ui.insert", "ui.patch"]
 base = "plugins/astral.platform-indicators/"
 added = 1796179025
-updated = 1798670661
+updated = 1798701901
 
 [[plugins.authors]]
 name = "adrian"
@@ -2699,7 +2699,7 @@ icon = "UserPlusIcon"
 permissions = ["events.gateway", "ui.patch"]
 base = "plugins/astral.better-status-indicators/"
 added = 1797030606
-updated = 1798670656
+updated = 1798701901
 
 [[plugins.authors]]
 name = "adrian"
@@ -2727,7 +2727,7 @@ icon = "StarIcon"
 permissions = ["discord.guilds", "ui.insert", "ui.navigate", "ui.patch", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 added = 1797784583
-updated = 1798693347
+updated = 1798701901
 
 [[plugins.authors]]
 name = "adrian"
@@ -2810,7 +2810,7 @@ icon = "ReactionIcon"
 permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
 base = "plugins/astral.hide-unusable-expressions/"
 added = 1796219296
-updated = 1798208875
+updated = 1798701901
 
 [[plugins.authors]]
 name = "adrian"
@@ -3080,7 +3080,7 @@ permissions = [
 ]
 base = "plugins/astral.send-timestamps/"
 added = 1796569475
-updated = 1798208875
+updated = 1798701901
 
 [[plugins.authors]]
 name = "adrian"
@@ -3640,7 +3640,7 @@ permissions = [
 ]
 base = "plugins/astral.mark-all-as-read/"
 added = 1797030606
-updated = 1798211127
+updated = 1798701901
 
 [[plugins.authors]]
 name = "Vanity"
@@ -3774,7 +3774,7 @@ permissions = [
 ]
 base = "plugins/astral.chatbox-avatar/"
 added = 1798623408
-updated = 1798693347
+updated = 1798701901
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
