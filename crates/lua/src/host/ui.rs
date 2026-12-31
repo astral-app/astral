@@ -3975,6 +3975,10 @@ pub fn get_message_text(lua: &mut Lua) -> Outcome {
 }
 
 pub fn message_action(lua: &mut Lua) -> Outcome {
+    if lua.is_table(3) && lua.table_text(3, "after").is_some() {
+        return Err("astral.ui.message_action: after only works with astral.ui.menu_action".into());
+    }
+
     register_action(
         lua,
         "astral.ui.message_action",
@@ -3991,6 +3995,8 @@ pub fn menu_action(lua: &mut Lua) -> Outcome {
         |plugin| &mut plugin.menu_actions,
     )
 }
+
+const ROW_ICON_LIMIT: usize = 120;
 
 fn register_action(
     lua: &mut Lua,
@@ -4016,13 +4022,24 @@ fn register_action(
     let mut danger = false;
     let mut keep_menu = false;
     let mut before_delete = false;
+    let mut after = String::new();
 
     if lua.is_table(3) {
         if let Some(chosen) = lua
             .table_text(3, "icon")
-            .filter(|chosen| chosen.starts_with("res://") && chosen.len() < 120)
+            .filter(|chosen| chosen.starts_with("res://") && chosen.len() < ROW_ICON_LIMIT)
         {
             icon = chosen;
+        }
+
+        if let Some(row) = lua.table_text(3, "after") {
+            if !row.starts_with("res://") || row.len() >= ROW_ICON_LIMIT {
+                return Err(format!(
+                    "{name}: after must be the res:// icon of one of Discord's rows"
+                ));
+            }
+
+            after = row;
         }
 
         danger = lua.table_flag(3, "danger");
@@ -4061,6 +4078,7 @@ fn register_action(
         danger,
         keep_menu,
         before_delete,
+        after,
         reference,
         when,
     });

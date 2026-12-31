@@ -20,6 +20,7 @@ pub struct AstralMenuEntry {
     pub action_id: [c_char; 64],
     pub label: [c_char; 256],
     pub icon: [c_char; 160],
+    pub after: [c_char; 160],
     pub danger: c_int,
     pub before_delete: c_int,
 }
@@ -44,6 +45,11 @@ const POPOVER_ROW_PREFIX: &[u8] = b"menu-row-";
 const POPOVER_FIRST_ROW: &[u8] = b"menu-row-0";
 const POPOVER_MIDDLE_ROW: &[u8] = b"menu-row-1";
 const CHANNEL_SHEET_ANCHOR: &[u8] = b"Copy Channel ID";
+const CHANNEL_SHEET_ANCHOR_ICONS: [&[u8]; 3] = [
+    b"res://ic_mana_id",
+    b"res://ic_mana_bell_slash",
+    b"res://ic_mana_bell",
+];
 const CHANNEL_SHEET_TITLE_PREFIX: &[u8] = b"channel:";
 const PROFILE_MENU_TITLE_PREFIX: &[u8] = b"user:";
 const ROW_CLONE_DEPTH: u32 = 4;
@@ -909,6 +915,7 @@ fn empty_entries() -> Vec<AstralMenuEntry> {
             action_id: [0; 64],
             label: [0; 256],
             icon: [0; 160],
+            after: [0; 160],
             danger: 0,
             before_delete: 0,
         })
@@ -1207,6 +1214,120 @@ fn bottom_corners(batch: &Batch, row: i32) -> Vec<(u16, f64)> {
     .collect()
 }
 
+/// The row an addon's rows follow. Its text is translated and "Copy Channel ID" needs developer mode, so
+/// the sheet of a held row is also known by its icons.
+fn channel_sheet_anchor(batch: &Batch) -> Option<i32> {
+    let created = || batch.spans.iter().filter(|span| span.op == Op::Create);
+
+    if let Some(row) =
+        created().find(|span| batch.identifier(span.id) == Some(CHANNEL_SHEET_ANCHOR))
+    {
+        return Some(row.id);
+    }
+
+    if !super::ids::channel_row_pressed_last()
+        || !created().any(|span| batch.is_type(span.id, b"sheet"))
+    {
+        return None;
+    }
+
+    CHANNEL_SHEET_ANCHOR_ICONS
+        .iter()
+        .find_map(|icon| rows_with_icon(batch, |shown| shown == *icon).next())
+}
+
+/// The rows that show an icon Discord drew, found by their accessibility ids.
+fn rows_with_icon<'a>(
+    batch: &'a Batch,
+    is_wanted: impl Fn(&[u8]) -> bool + 'a,
+) -> impl Iterator<Item = i32> + 'a {
+    let uri = properties::current().uri;
+
+    batch
+        .spans
+        .iter()
+        .filter(|span| span.op == Op::Create)
+        .filter(move |span| {
+            find_string(batch_of(batch.bytes, span), span, uri).is_some_and(&is_wanted)
+        })
+        .filter_map(|image| {
+            std::iter::successors(Some(image.id), |node| Some(batch.parent(*node)))
+                .take(ROW_CLONE_DEPTH as usize)
+                .take_while(|node| *node != 0)
+                .find(|node| batch.identifier(*node).is_some())
+        })
+}
+
+/// The variant Discord shows once a row is switched on, such as `ic_mana_pin_upright_slash` for `ic_mana_pin`.
+fn is_variant(shown: &[u8], wanted: &[u8]) -> bool {
+    shown
+        .strip_prefix(wanted)
+        .is_some_and(|rest| rest.starts_with(b"_"))
+}
+
+/// Whether a row has a label, unlike a button of the sheet's header.
+fn is_labelled(batch: &Batch, row: i32) -> bool {
+    let mut nodes = vec![row];
+
+    for _ in 0..ROW_CLONE_DEPTH {
+        if nodes.iter().any(|node| batch.is_type(*node, b"text")) {
+            return true;
+        }
+
+        nodes = nodes
+            .iter()
+            .flat_map(|node| batch.children(*node))
+            .collect();
+    }
+
+    false
+}
+
+/// The row an entry asks to follow, when one of the cards beside the anchor's has it.
+fn row_before(batch: &Batch, anchor: i32, entry: &AstralMenuEntry) -> Option<i32> {
+    let wanted = entry_text(&entry.after);
+
+    if wanted.is_empty() {
+        return None;
+    }
+
+    let cards = batch.parent(batch.parent(anchor));
+    let in_a_card = |row: &i32| {
+        let card = batch.parent(*row);
+
+        card != 0
+            && batch.parent(card) == cards
+            && batch.children(card).contains(row)
+            && is_labelled(batch, *row)
+    };
+
+    rows_with_icon(batch, |shown| shown == wanted)
+        .find(in_a_card)
+        .or_else(|| rows_with_icon(batch, |shown| is_variant(shown, &wanted)).find(in_a_card))
+}
+
+/// The line above the row, or one from another card when the row has a card of its own.
+fn row_separator(batch: &Batch, group: i32, position: usize) -> Option<i32> {
+    let is_line = |id: i32| batch.identifier(id).is_none();
+
+    if let Some(above) = position.checked_sub(1) {
+        return batch
+            .children(group)
+            .get(above)
+            .copied()
+            .filter(|id| is_line(*id));
+    }
+
+    batch
+        .children(batch.parent(group))
+        .into_iter()
+        .find_map(|card| {
+            batch.children(card).windows(3).find_map(|rows| {
+                (!is_line(rows[0]) && is_line(rows[1]) && !is_line(rows[2])).then_some(rows[1])
+            })
+        })
+}
+
 pub unsafe fn wire_channel_sheet(
     bytes: *const u8,
     pointer: *const Span,
@@ -1228,13 +1349,7 @@ pub unsafe fn wire_channel_sheet(
         spans: spans_of(pointer, count),
     };
 
-    let properties = properties::current();
-
-    let Some(anchor) = batch.spans.iter().find(|span| {
-        span.op == Op::Create
-            && find_string(batch_of(bytes, span), span, properties.accessibility_id)
-                == Some(CHANNEL_SHEET_ANCHOR)
-    }) else {
+    let Some(anchor) = channel_sheet_anchor(&batch) else {
         return;
     };
 
@@ -1244,87 +1359,43 @@ pub unsafe fn wire_channel_sheet(
         return;
     }
 
-    let group = batch.parent(anchor.id);
-    let children = batch.children(group);
-
-    let Some(position) = children.iter().position(|id| *id == anchor.id) else {
-        return;
-    };
-
     let entries = popover_entries(&channel_sheet_title(channel, &sheet_guild(&batch)));
 
     if entries.is_empty() {
         return;
     }
 
-    let separator = position
-        .checked_sub(1)
-        .map(|index| children[index])
-        .filter(|id| batch.identifier(*id).is_none());
-    let corners = bottom_corners(&batch, anchor.id);
-    let squared: Vec<Change> = corners
-        .iter()
-        .map(|(property, _)| Change::drop(*property))
-        .collect();
-    let rounded: Vec<Change> = corners
-        .iter()
-        .map(|(property, value)| Change::number(*property, *value))
-        .collect();
-    let mut update = Out::default();
-    let mut rows = Vec::new();
+    let mut placed: Vec<(i32, Vec<&AstralMenuEntry>)> = Vec::new();
+    let mut last = Vec::new();
 
-    for (index, entry) in entries.iter().enumerate() {
-        if let Some(separator) = separator {
-            let line = clone_node(&mut update, &batch, separator, &[]);
-            let inner: Vec<i32> = batch
-                .children(separator)
-                .iter()
-                .map(|child| clone_node(&mut update, &batch, *child, &[]))
-                .collect();
-
-            if line != 0 && !inner.contains(&0) {
-                if !inner.is_empty() {
-                    put_children(&mut update, line, &inner);
-                }
-
-                rows.push(line);
-            }
+    for entry in &entries {
+        match row_before(&batch, anchor, entry).filter(|row| *row != anchor) {
+            Some(above) => match placed.iter_mut().find(|(row, _)| *row == above) {
+                Some((_, following)) => following.push(entry),
+                None => placed.push((above, vec![entry])),
+            },
+            None => last.push(entry),
         }
-
-        let last = index + 1 == entries.len();
-        let row = clone_row_tree(
-            &mut update,
-            &batch,
-            anchor.id,
-            entry,
-            if last { &rounded } else { &squared },
-            0,
-        );
-
-        if row == 0 {
-            break;
-        }
-
-        rows.push(row);
     }
 
-    if update.failed != 0 || rows.is_empty() {
+    let mut update = Out::default();
+    let mut groups: Vec<(i32, Vec<i32>)> = Vec::new();
+
+    for (above, following) in placed {
+        let added = follow_row(&mut update, &batch, above, &following, &mut groups);
+        last.extend(&following[added..]);
+    }
+
+    follow_row(&mut update, &batch, anchor, &last, &mut groups);
+
+    for (group, children) in &groups {
+        put_children(&mut update, *group, children);
+    }
+
+    if update.failed != 0 || groups.is_empty() {
         update.discard();
         return;
     }
-
-    if !corners.is_empty() {
-        update.update(anchor.id, corners.len() as u16);
-
-        for (property, _) in &corners {
-            update.prop_unset(*property);
-        }
-    }
-
-    let mut ordered = children[..=position].to_vec();
-    ordered.extend(rows);
-    ordered.extend_from_slice(&children[position + 1..]);
-    put_children(&mut update, group, &ordered);
 
     if *changed == 0 {
         out.put(unsafe { core::slice::from_raw_parts(bytes, length) });
@@ -1335,22 +1406,162 @@ pub unsafe fn wire_channel_sheet(
     update.discard();
 }
 
+/// Writes the entries as rows under `anchor`, notes the children its card ends up with, and answers how many of
+/// the entries it could write.
+fn follow_row(
+    out: &mut Out,
+    batch: &Batch,
+    anchor: i32,
+    entries: &[&AstralMenuEntry],
+    groups: &mut Vec<(i32, Vec<i32>)>,
+) -> usize {
+    let properties = properties::current();
+    let group = batch.parent(anchor);
+
+    let Some(position) = batch.children(group).iter().position(|id| *id == anchor) else {
+        return 0;
+    };
+
+    let separator = row_separator(batch, group, position);
+    let alone = uniform_radius(batch, anchor);
+    let corners = alone.map_or_else(
+        || bottom_corners(batch, anchor),
+        |radius| {
+            vec![
+                (properties.radius_bottom_left, radius as f64),
+                (properties.radius_bottom_right, radius as f64),
+            ]
+        },
+    );
+    let squared: Vec<Change> = corners
+        .iter()
+        .map(|(property, _)| Change::drop(*property))
+        .chain([Change::drop(properties.radius)])
+        .collect();
+    let rounded: Vec<Change> = corners
+        .iter()
+        .map(|(property, value)| Change::number(*property, *value))
+        .chain([Change::drop(properties.radius)])
+        .collect();
+    let mut rows = Vec::new();
+    let mut added = 0;
+    let mut written = Out::default();
+    let update = &mut written;
+
+    for (index, entry) in entries.iter().enumerate() {
+        if let Some(separator) = separator {
+            let line = clone_node(update, batch, separator, &[]);
+            let inner: Vec<i32> = batch
+                .children(separator)
+                .iter()
+                .map(|child| clone_node(update, batch, *child, &[]))
+                .collect();
+
+            if line != 0 && !inner.contains(&0) {
+                if !inner.is_empty() {
+                    put_children(update, line, &inner);
+                }
+
+                rows.push(line);
+            }
+        }
+
+        let last = index + 1 == entries.len();
+        let row = clone_row_tree(
+            update,
+            batch,
+            anchor,
+            entry,
+            if last { &rounded } else { &squared },
+            0,
+        );
+
+        if row == 0 {
+            break;
+        }
+
+        rows.push(row);
+        added += 1;
+    }
+
+    if added == 0 || update.failed != 0 {
+        written.discard();
+        return 0;
+    }
+
+    if let Some(radius) = alone {
+        square_corners(
+            update,
+            anchor,
+            radius,
+            [
+                properties.radius_bottom_left,
+                properties.radius_bottom_right,
+            ],
+        );
+    } else if !corners.is_empty() {
+        update.update(anchor, corners.len() as u16);
+
+        for (property, _) in &corners {
+            update.prop_unset(*property);
+        }
+    }
+
+    let known = groups.iter().position(|(id, _)| *id == group);
+    let at = known.unwrap_or_else(|| {
+        groups.push((group, batch.children(group)));
+        groups.len() - 1
+    });
+    let children = &mut groups[at].1;
+
+    if let Some(row) = children.iter().position(|id| *id == anchor) {
+        children.splice(row + 1..row + 1, rows);
+    }
+
+    out.put(written.written());
+    written.discard();
+
+    added
+}
+
+fn uniform_radius(batch: &Batch, node: i32) -> Option<i64> {
+    batch
+        .creation(node)
+        .and_then(|(creation, data)| number_at(data, creation, properties::current().radius))
+        .filter(|radius| *radius > 0)
+}
+
+/// Squares two corners of a node that was given one radius for all four.
+fn square_corners(out: &mut Out, node: i32, radius: i64, squared: [u16; 2]) {
+    let properties = properties::current();
+    out.update(node, 5);
+    out.prop_number(properties.radius, 0.0);
+
+    for corner in [
+        properties.radius_top_left,
+        properties.radius_top_right,
+        properties.radius_bottom_left,
+        properties.radius_bottom_right,
+    ] {
+        let kept = if squared.contains(&corner) {
+            0.0
+        } else {
+            radius as f64
+        };
+        out.prop_number(corner, kept);
+    }
+}
+
 fn square_top_corners(out: &mut Out, batch: &Batch, node: i32) {
     let properties = properties::current();
-    let uniform = batch
-        .creation(node)
-        .and_then(|(creation, data)| number_at(data, creation, properties.radius))
-        .filter(|radius| *radius > 0);
 
-    match uniform {
-        Some(radius) => {
-            out.update(node, 5);
-            out.prop_number(properties.radius, 0.0);
-            out.prop_number(properties.radius_top_left, 0.0);
-            out.prop_number(properties.radius_top_right, 0.0);
-            out.prop_number(properties.radius_bottom_left, radius as f64);
-            out.prop_number(properties.radius_bottom_right, radius as f64);
-        }
+    match uniform_radius(batch, node) {
+        Some(radius) => square_corners(
+            out,
+            node,
+            radius,
+            [properties.radius_top_left, properties.radius_top_right],
+        ),
         None => {
             out.update(node, 2);
             out.prop_number(properties.radius_top_left, 0.0);
