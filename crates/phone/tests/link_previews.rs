@@ -1,7 +1,6 @@
 use std::path::PathBuf;
-use std::sync::Mutex;
 
-use astral_core::network::http;
+use astral_core::network::http_answer;
 use astral_phone::Simulator;
 use serde_json::{Value, json};
 
@@ -9,8 +8,6 @@ const NOW: f64 = 1_797_310_000_000.0;
 const VIDEO: &str = "https://youtu.be/dQw4w9WgXcQ";
 const VIDEO_ID: &str = "dQw4w9WgXcQ";
 const PAGE: &str = "https://example.com/maze";
-
-static ASKED: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
 
 struct Folder(PathBuf);
 
@@ -39,6 +36,16 @@ fn copy_addon(name: &str, root: &std::path::Path) {
     }
 }
 
+/// Answers for the server DeArrow asks for better titles.
+fn titles(options: &Value) -> Option<Value> {
+    options["url"]
+        .as_str()
+        .filter(|url| url.starts_with("https://sponsor.ajay.app/"))?;
+    let titles = json!({ VIDEO_ID: { "titles": [{ "title": "A calm title", "votes": 3 }] } });
+
+    Some(json!({ "ok": true, "status": 200, "headers": {}, "body": titles.to_string() }))
+}
+
 fn phone(addon: Option<&str>) -> (Simulator, Folder) {
     let root = std::env::temp_dir().join(format!("astral-previews-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -48,17 +55,7 @@ fn phone(addon: Option<&str>) -> (Simulator, Folder) {
         copy_addon(addon, &root);
     }
 
-    http::set_host(http::Host {
-        start: |request, options, _| {
-            ASKED
-                .lock()
-                .expect("the requests")
-                .push((request, options.clone()));
-        },
-        cancel: |_| {},
-        finish: |_, _| None,
-        perform: |_| Value::Null,
-    });
+    http_answer::stand_in_with(titles);
     let setup = json!({ "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": NOW });
     let mut simulator = Simulator::start(serde_json::from_value(setup).expect("a setup"), |_| {
         Value::Null
@@ -104,19 +101,6 @@ fn dearrow_renames_the_card_of_a_typed_video_link() {
     for _ in 0..400 {
         now += 10.0;
         simulator.tick(now);
-        let asked = std::mem::take(&mut *ASKED.lock().expect("the requests"));
-
-        for (request, options) in asked {
-            let url = options["url"].as_str().unwrap_or_default();
-            assert!(url.starts_with("https://sponsor.ajay.app/"), "{url}");
-            let titles =
-                json!({ VIDEO_ID: { "titles": [{ "title": "A calm title", "votes": 3 }] } });
-            http::completed(
-                request,
-                &json!({ "ok": true, "status": 200, "headers": {}, "body": titles.to_string() }),
-            );
-        }
-
         if cards(&simulator, &id)[0]["title"] == "A calm title" {
             return;
         }
