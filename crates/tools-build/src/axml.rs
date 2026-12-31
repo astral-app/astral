@@ -366,6 +366,7 @@ pub fn add_scheme_filter(
 }
 
 const INT_TYPE: u8 = 0x10;
+const WEB_LINK: [&str; 3] = ["scheme", "host", "pathPattern"];
 const ICON_ATTRIBUTES: [&str; 2] = ["icon", "roundIcon"];
 
 struct Parsed<'a> {
@@ -506,6 +507,89 @@ pub fn add_meta_data(manifest: &[u8], name: &str, value: &str) -> Result<Vec<u8>
     body.splice(insert_at..insert_at, element);
 
     Ok(assemble(manifest, &pool_chunk, &body))
+}
+
+fn verified_filter(elements: &[Element]) -> Option<(usize, usize)> {
+    elements
+        .iter()
+        .enumerate()
+        .filter(|(_, element)| {
+            element.kind == START_ELEMENT
+                && element.name == "intent-filter"
+                && attribute_offset(element, "autoVerify").is_some()
+        })
+        .filter_map(|(start, _)| Some((start, subtree_end(elements, start)?)))
+        .find(|(start, end)| web_data(&elements[*start..=*end]).is_some())
+}
+
+fn web_data(filter: &[Element]) -> Option<usize> {
+    filter.iter().position(|element| {
+        element.kind == START_ELEMENT
+            && element.name == "data"
+            && element.attributes.len() == WEB_LINK.len()
+            && value(element, "scheme") == Some("https")
+            && WEB_LINK
+                .iter()
+                .all(|attribute| attribute_offset(element, attribute).is_some())
+    })
+}
+
+/// Adds a filter for `host` beside the one the app already verifies, so Android opens the pages that match
+/// `patterns` in the app. `None` when the app verifies no web links, or already lists `host`.
+pub fn add_web_links(
+    manifest: &[u8],
+    host: &str,
+    patterns: &[String],
+) -> Result<Option<Vec<u8>>, String> {
+    let parsed = parse(manifest)?;
+
+    if parsed
+        .elements
+        .iter()
+        .any(|element| value(element, "host") == Some(host))
+    {
+        return Ok(None);
+    }
+
+    let Some((first, last)) = verified_filter(&parsed.elements) else {
+        return Ok(None);
+    };
+
+    let filter = &parsed.elements[first..=last];
+    let data = web_data(filter).ok_or("the verified filter lost its web link")?;
+    let template = &filter[data];
+    let host_index = parsed.pool.strings.len() as u32;
+    let mut pool_chunk = append_string(parsed.pool_chunk, host)?;
+    let mut added = manifest[filter[0].start..filter[0].end].to_vec();
+
+    for element in &filter[1..filter.len() - 1] {
+        if element.name != "data" {
+            added.extend_from_slice(&manifest[element.start..element.end]);
+        }
+    }
+
+    for (index, pattern) in (host_index + 1..).zip(patterns) {
+        pool_chunk = append_string(&pool_chunk, pattern)?;
+        let mut link = manifest[template.start..template.end].to_vec();
+
+        for (attribute, text) in [("host", host_index), ("pathPattern", index)] {
+            let offset = attribute_offset(template, attribute)
+                .ok_or("the web link lost an attribute")?
+                - template.start;
+            set_string_value(&mut link[offset..offset + ATTRIBUTE_SIZE], text);
+        }
+
+        added.extend(link);
+        added.extend_from_slice(&manifest[filter[data + 1].start..filter[data + 1].end]);
+    }
+
+    let closing = &filter[filter.len() - 1];
+    added.extend_from_slice(&manifest[closing.start..closing.end]);
+    let insert_at = closing.end - parsed.body_start;
+    let mut body = manifest[parsed.body_start..].to_vec();
+    body.splice(insert_at..insert_at, added);
+
+    Ok(Some(assemble(manifest, &pool_chunk, &body)))
 }
 
 fn launcher_alias(elements: &[Element]) -> Option<(usize, usize)> {

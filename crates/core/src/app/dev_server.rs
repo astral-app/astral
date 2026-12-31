@@ -437,6 +437,7 @@ fn status() -> Response {
 
     body["astral"] = json!(hooks(|hooks| hooks.version.clone()));
     body["plugins"] = Value::Array(plugins());
+    body["screenStepsOff"] = json!(crate::wire::rewrite::steps_off());
 
     response(200, body)
 }

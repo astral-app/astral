@@ -1431,6 +1431,14 @@ pub fn kept_stats() -> Value {
     with(|state| state.cache.stats())
 }
 
+/// The folder that holds one message store for each account.
+pub fn stores_directory() -> Option<PathBuf> {
+    with(|state| {
+        (!state.data_directory.is_empty())
+            .then(|| PathBuf::from(&state.data_directory).join("store"))
+    })
+}
+
 pub fn store_path() -> Option<PathBuf> {
     with(|state| state.store_path())
 }

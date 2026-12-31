@@ -2688,10 +2688,11 @@ function astral.media.edit(url, callback) end
 function astral.media.offer_pick(bytes, name) end
 
 astral.messages = {}
----Searches the messages Discord has cached on this device, newest first: every word must appear, and the last may be the start of one. Up to 100 results; 25 by default.
+---Searches the messages Discord has cached on this device, newest first: every word must appear, and the last may be the start of one. Up to 100 results; 25 by default. The newest messages are read first, so while astral still reads older ones the second value is true and a later search can find more (API 0.35).
 ---@param query string
 ---@param options? { channel_id: astral.ChannelId?, limit: integer? }
----@return { channel_id: astral.ChannelId, message_id: astral.MessageId, author_id: astral.UserId, content: string }[]
+---@return { channel_id: astral.ChannelId, message_id: astral.MessageId, author_id: astral.UserId, content: string }[] messages
+---@return boolean catching_up
 function astral.messages.search(query, options) end
 ---@class astral.OutgoingMessage
 ---@field channel_id astral.ChannelId

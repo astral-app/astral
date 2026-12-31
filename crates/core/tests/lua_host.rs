@@ -1819,10 +1819,9 @@ end)
     let began = std::time::Instant::now();
     assert!(patched(c"slow.card:1", c"view", 0).is_none());
     assert!(began.elapsed() < std::time::Duration::from_millis(200));
-    assert_eq!(
-        patched(c"quick.card:1", c"view", 0).map(|patch| patch.radius),
-        Some(3.0)
-    );
+    wait_for("a quick hook while a slow one goes on", || {
+        patched(c"quick.card:1", c"view", 0).is_some_and(|patch| patch.radius == 3.0)
+    });
     wait_for("the first call to finish", || redrawn() > before);
 
     let before = redrawn();

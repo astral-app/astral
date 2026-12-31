@@ -21,6 +21,7 @@ mod oauth_state;
 pub mod phone_installs;
 pub mod pictures;
 pub mod publish_sign_in;
+pub mod recipes;
 pub mod relay;
 pub mod reviews;
 pub mod role_connection;
@@ -76,7 +77,9 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
     let router = studio_shares::routes(studio_files::routes(router));
     let router = pictures::routes(signal::routes(relay::routes(mirror_scan::routes(router))));
 
-    favicon::routes(website::routes(addon_pictures::routes(router)))
-        .run(request, env)
-        .await
+    favicon::routes(website::routes(addon_pictures::routes(recipes::routes(
+        router,
+    ))))
+    .run(request, env)
+    .await
 }

@@ -4,25 +4,22 @@ use std::io::{Read, Write};
 use std::ops::Range;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use super::ipa_patches::{Patch, Patches};
 use super::ipa_pieces::Origin;
-use crate::support::files::is_contained_relative;
 use crate::support::mapped_file::MappedFile;
 
-pub const EXTENSION: &str = "-recipe";
-pub const SIGNATURE_EXTENSION: &str = ".sig";
+pub(super) use astral_ipa_recipe::signed_as;
+
+pub use astral_ipa_recipe::{
+    Code, DIGEST_SIZE, Digest, EXTENSION, Entry, PAGE_SIZE, Recipe, SIGNATURE_EXTENSION,
+    SIZE_LIMIT, digest, signed_message,
+};
+
 pub const SIGNATURE_LIMIT: usize = 1 << 10;
-pub const PAGE_SIZE: usize = 4096;
-pub const DIGEST_SIZE: usize = 32;
-pub const SIZE_LIMIT: usize = 16 << 20;
 const PARTIAL_EXTENSION: &str = "partial";
-const SCHEMA: u32 = 1;
-const SIGNED_HEADER: &str = "astral-ipa-recipe-v1";
-const COMPRESSION_LEVEL: i32 = 19;
 const FAST_DEFLATE: i64 = 1;
 const MERGED_GAP: u64 = 64 << 10;
 const CHANGED_LIMIT: u64 = 2 << 20;
@@ -34,48 +31,6 @@ const ASTRAL_PATHS: [&str; 5] = [
     "Frameworks/Astral",
     "PlugIns/OpenInAstral.appex/",
 ];
-
-pub type Digest = [u8; DIGEST_SIZE];
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Code {
-    pub header: Vec<u8>,
-    pub header_space: u64,
-    pub limit: u64,
-    pub before_hashes: Vec<u8>,
-    pub after_hashes: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Entry {
-    pub name: String,
-    pub mode: u32,
-    pub size: u64,
-    pub digest: Digest,
-    pub offset: u64,
-    pub compressed: u64,
-    pub deflated: bool,
-    pub code: Option<Code>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Recipe {
-    pub discord_build: String,
-    pub ipa_size: u64,
-    pub app: String,
-    pub entries: Vec<Entry>,
-}
-
-/// What the signature of a recipe covers: the name of the IPA it describes, and its bytes.
-pub fn signed_message(file_name: &str, recipe: &[u8]) -> Vec<u8> {
-    signed_as(SIGNED_HEADER, file_name, recipe)
-}
-
-pub(super) fn signed_as(header: &str, file_name: &str, bytes: &[u8]) -> Vec<u8> {
-    let mut message = format!("{header}\n{file_name}\n").into_bytes();
-    message.extend_from_slice(bytes);
-    message
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -116,84 +71,23 @@ fn downloaded(parts: &[Part], start: u64, length: u64) -> Option<&[u8]> {
     })
 }
 
-pub fn digest(data: &[u8]) -> Digest {
-    let mut bytes = [0; DIGEST_SIZE];
-    bytes.copy_from_slice(ring::digest::digest(&ring::digest::SHA256, data).as_ref());
-    bytes
+fn span(entry: &Entry) -> Range<u64> {
+    entry.offset..entry.offset + entry.compressed
 }
 
-impl Code {
-    pub fn restore(&self, mut data: Vec<u8>) -> Option<Vec<u8>> {
-        let limit = usize::try_from(self.limit).ok()?;
-        let space = usize::try_from(self.header_space).ok()?;
+fn unpack(entry: &Entry, raw: &[u8]) -> Option<Vec<u8>> {
+    let mut data = Vec::with_capacity(usize::try_from(entry.size).ok()?);
 
-        if data.len() < limit || space > limit || self.header.len() > space {
-            return None;
-        }
-
-        data.truncate(limit);
-        data[..self.header.len()].copy_from_slice(&self.header);
-        data[self.header.len()..space].fill(0);
-        let hashes: Vec<Digest> = data.chunks(PAGE_SIZE).map(digest).collect();
-        data.reserve_exact(
-            self.before_hashes.len() + hashes.len() * DIGEST_SIZE + self.after_hashes.len(),
-        );
-        data.extend_from_slice(&self.before_hashes);
-        data.extend_from_slice(hashes.as_flattened());
-        data.extend_from_slice(&self.after_hashes);
-
-        Some(data)
-    }
-}
-
-impl Entry {
-    fn is_directory(&self) -> bool {
-        self.name.ends_with('/')
+    if entry.deflated {
+        flate2::read::DeflateDecoder::new(raw)
+            .take(entry.size + 1)
+            .read_to_end(&mut data)
+            .ok()?;
+    } else {
+        data.extend_from_slice(raw);
     }
 
-    fn matches(&self, data: &[u8]) -> bool {
-        data.len() as u64 == self.size && digest(data) == self.digest
-    }
-
-    /// The part of the file a patch makes; the recipe holds the header and signature around it.
-    pub fn payload(&self) -> Option<Range<usize>> {
-        let (start, end) = match &self.code {
-            Some(code) => (code.header_space, code.limit),
-            None => (0, self.size),
-        };
-
-        (start <= end && end <= self.size).then_some(())?;
-
-        Some(usize::try_from(start).ok()?..usize::try_from(end).ok()?)
-    }
-
-    pub fn finished(&self, data: Vec<u8>) -> Option<Vec<u8>> {
-        let finished = match &self.code {
-            Some(code) => code.restore(data)?,
-            None => data,
-        };
-
-        self.matches(&finished).then_some(finished)
-    }
-
-    fn span(&self) -> Range<u64> {
-        self.offset..self.offset + self.compressed
-    }
-
-    fn unpack(&self, raw: &[u8]) -> Option<Vec<u8>> {
-        let mut data = Vec::with_capacity(usize::try_from(self.size).ok()?);
-
-        if self.deflated {
-            flate2::read::DeflateDecoder::new(raw)
-                .take(self.size + 1)
-                .read_to_end(&mut data)
-                .ok()?;
-        } else {
-            data.extend_from_slice(raw);
-        }
-
-        self.matches(&data).then_some(data)
-    }
+    entry.matches(&data).then_some(data)
 }
 
 impl Plan {
@@ -229,76 +123,137 @@ fn merged(mut spans: Vec<Range<u64>>) -> Vec<Range<u64>> {
     joined
 }
 
-impl Recipe {
-    pub fn encode(&self) -> Result<Vec<u8>, String> {
-        let bytes = postcard::to_stdvec(&(SCHEMA, self)).map_err(|error| error.to_string())?;
+fn installed(recipe: &Recipe, bundle: &Path, entry: &Entry) -> Option<Vec<u8>> {
+    entry.finished(std::fs::read(bundle.join(recipe.relative(entry)?)).ok()?)
+}
 
-        zstd::bulk::compress(&bytes, COMPRESSION_LEVEL).map_err(|error| error.to_string())
-    }
-
-    /// Reads a recipe only when astral's key signed it for this very file, so neither a changed recipe nor
-    /// one of another release is followed.
-    pub fn decode_signed(
-        public_key: &str,
-        file_name: &str,
-        bytes: &[u8],
-        signature: &[u8],
-    ) -> Option<Recipe> {
-        crate::plugins::signatures::verify(
-            public_key.as_bytes(),
-            &signed_message(file_name, bytes),
-            signature,
-        )
-        .then(|| Recipe::decode(bytes))
-        .flatten()
-    }
-
-    pub fn decode(bytes: &[u8]) -> Option<Recipe> {
-        let bytes = zstd::bulk::decompress(bytes, SIZE_LIMIT).ok()?;
-        let (schema, rest) = postcard::take_from_bytes::<u32>(&bytes).ok()?;
-
-        if schema != SCHEMA {
-            return None;
-        }
-
-        let recipe: Recipe = postcard::from_bytes(rest).ok()?;
-
-        recipe
-            .entries
+fn spans(recipe: &Recipe, fetched: &BTreeSet<usize>) -> Vec<Range<u64>> {
+    merged(
+        fetched
             .iter()
-            .all(|entry| is_contained_relative(entry.name.trim_end_matches('/').as_bytes()))
-            .then_some(recipe)
+            .map(|index| span(&recipe.entries[*index]))
+            .filter(|span| !span.is_empty())
+            .collect(),
+    )
+}
+
+fn worthwhile(plan: Plan, limit: u64) -> Result<Plan, Failure> {
+    if plan.download() > limit {
+        return Err(Failure::Changed);
     }
 
-    fn relative<'a>(&self, entry: &'a Entry) -> Option<&'a str> {
-        entry.name.strip_prefix(&self.app)
+    Ok(plan)
+}
+
+fn fetched(parts: &[Part], entry: &Entry) -> Option<Vec<u8>> {
+    if entry.compressed == 0 {
+        return unpack(entry, &[]);
     }
 
-    fn installed(&self, bundle: &Path, entry: &Entry) -> Option<Vec<u8>> {
-        entry.finished(std::fs::read(bundle.join(self.relative(entry)?)).ok()?)
-    }
+    unpack(entry, downloaded(parts, entry.offset, entry.compressed)?)
+}
 
-    fn spans(&self, fetched: &BTreeSet<usize>) -> Vec<Range<u64>> {
-        merged(
-            fetched
-                .iter()
-                .map(|index| self.entries[*index].span())
-                .filter(|span| !span.is_empty())
-                .collect(),
-        )
-    }
+fn patched(
+    recipe: &Recipe,
+    bundle: &Path,
+    parts: &[Part],
+    patch: &Patch,
+    entry: &Entry,
+) -> Result<Vec<u8>, Failure> {
+    let difference = downloaded(parts, patch.offset, patch.length).ok_or(Failure::Download)?;
+    let relative = recipe.relative(entry).ok_or(Failure::Changed)?;
+    let installed = MappedFile::open(&bundle.join(relative)).ok_or(Failure::Changed)?;
 
-    fn worthwhile(&self, plan: Plan, limit: u64) -> Result<Plan, Failure> {
-        if plan.download() > limit {
-            return Err(Failure::Changed);
+    patch
+        .apply(installed.bytes(), difference, entry)
+        .ok_or(Failure::Changed)
+}
+
+fn write_ipa(
+    recipe: &Recipe,
+    bundle: &Path,
+    plan: &Plan,
+    parts: &Downloaded,
+    output: &Path,
+    stopped: impl Fn() -> bool,
+) -> Result<(), Failure> {
+    let file = File::create(output).map_err(|_| Failure::Space)?;
+    let mut writer = ZipWriter::new(file);
+
+    for (index, entry) in recipe.entries.iter().enumerate() {
+        if stopped() {
+            return Err(Failure::Stopped);
         }
 
-        Ok(plan)
+        let options = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .compression_level(Some(FAST_DEFLATE))
+            .unix_permissions(entry.mode);
+
+        if entry.is_directory() {
+            writer
+                .add_directory(entry.name.as_str(), options)
+                .map_err(|_| Failure::Space)?;
+            continue;
+        }
+
+        let data = if let Some(patch) = plan.patched.get(&index) {
+            patched(recipe, bundle, &parts.patches, patch, entry)?
+        } else if plan.fetched.contains(&index) {
+            fetched(&parts.files, entry).ok_or(Failure::Download)?
+        } else {
+            installed(recipe, bundle, entry).ok_or(Failure::Changed)?
+        };
+
+        writer
+            .start_file(entry.name.as_str(), options)
+            .map_err(|_| Failure::Space)?;
+        writer.write_all(&data).map_err(|_| Failure::Space)?;
     }
 
+    writer.finish().map_err(|_| Failure::Space)?;
+
+    Ok(())
+}
+
+/// Reads a recipe only when astral's key signed it for this very file, so neither a changed recipe nor
+/// one of another release is followed.
+pub fn decode_signed(
+    public_key: &str,
+    file_name: &str,
+    bytes: &[u8],
+    signature: &[u8],
+) -> Option<Recipe> {
+    crate::plugins::signatures::verify(
+        public_key.as_bytes(),
+        &signed_message(file_name, bytes),
+        signature,
+    )
+    .then(|| Recipe::decode(bytes))
+    .flatten()
+}
+
+/// Builds a release out of the installed app.
+pub trait Rebuild {
     /// What to download when the installed app holds another Discord build: a patch where the release has one
     /// for exactly the installed file, and the whole file otherwise.
-    pub fn plan_from_other_build(&self, bundle: &Path, patches: &Patches) -> Result<Plan, Failure> {
+    fn plan_from_other_build(&self, bundle: &Path, patches: &Patches) -> Result<Plan, Failure>;
+
+    fn plan(&self, bundle: &Path) -> Result<Plan, Failure>;
+
+    /// Builds the IPA next to `output` and gives it that name only once it is whole.
+    fn assemble(
+        &self,
+        bundle: &Path,
+        plan: &Plan,
+        parts: &Downloaded,
+        output: &Path,
+        stopped: impl Fn() -> bool,
+    ) -> Result<(), Failure>;
+}
+
+impl Rebuild for Recipe {
+    fn plan_from_other_build(&self, bundle: &Path, patches: &Patches) -> Result<Plan, Failure> {
         let mut plan = Plan::default();
 
         for (index, entry) in self.entries.iter().enumerate() {
@@ -312,12 +267,12 @@ impl Recipe {
 
             if let Some(patch) = patch {
                 plan.patched.insert(index, patch.clone());
-            } else if self.installed(bundle, entry).is_none() {
+            } else if installed(self, bundle, entry).is_none() {
                 plan.fetched.insert(index);
             }
         }
 
-        plan.spans = self.spans(&plan.fetched);
+        plan.spans = spans(self, &plan.fetched);
         plan.patch_spans = merged(
             plan.patched
                 .values()
@@ -325,15 +280,15 @@ impl Recipe {
                 .collect(),
         );
 
-        self.worthwhile(plan, self.ipa_size / 4 * 3)
+        worthwhile(plan, self.ipa_size / 4 * 3)
     }
 
-    pub fn plan(&self, bundle: &Path) -> Result<Plan, Failure> {
+    fn plan(&self, bundle: &Path) -> Result<Plan, Failure> {
         let mut plan = Plan::default();
         let mut changed = 0;
 
         for (index, entry) in self.entries.iter().enumerate() {
-            if entry.is_directory() || self.installed(bundle, entry).is_some() {
+            if entry.is_directory() || installed(self, bundle, entry).is_some() {
                 continue;
             }
 
@@ -355,37 +310,12 @@ impl Recipe {
             return Err(Failure::Changed);
         }
 
-        plan.spans = self.spans(&plan.fetched);
+        plan.spans = spans(self, &plan.fetched);
 
-        self.worthwhile(plan, self.ipa_size / 2)
+        worthwhile(plan, self.ipa_size / 2)
     }
 
-    fn fetched(&self, parts: &[Part], entry: &Entry) -> Option<Vec<u8>> {
-        if entry.compressed == 0 {
-            return entry.unpack(&[]);
-        }
-
-        entry.unpack(downloaded(parts, entry.offset, entry.compressed)?)
-    }
-
-    fn patched(
-        &self,
-        bundle: &Path,
-        parts: &[Part],
-        patch: &Patch,
-        entry: &Entry,
-    ) -> Result<Vec<u8>, Failure> {
-        let difference = downloaded(parts, patch.offset, patch.length).ok_or(Failure::Download)?;
-        let relative = self.relative(entry).ok_or(Failure::Changed)?;
-        let installed = MappedFile::open(&bundle.join(relative)).ok_or(Failure::Changed)?;
-
-        patch
-            .apply(installed.bytes(), difference, entry)
-            .ok_or(Failure::Changed)
-    }
-
-    /// Builds the IPA next to `output` and gives it that name only once it is whole.
-    pub fn assemble(
+    fn assemble(
         &self,
         bundle: &Path,
         plan: &Plan,
@@ -394,8 +324,7 @@ impl Recipe {
         stopped: impl Fn() -> bool,
     ) -> Result<(), Failure> {
         let partial = output.with_extension(PARTIAL_EXTENSION);
-        let built = self
-            .write_ipa(bundle, plan, parts, &partial, stopped)
+        let built = write_ipa(self, bundle, plan, parts, &partial, stopped)
             .and_then(|()| std::fs::rename(&partial, output).map_err(|_| Failure::Space));
 
         if built.is_err() {
@@ -403,52 +332,5 @@ impl Recipe {
         }
 
         built
-    }
-
-    fn write_ipa(
-        &self,
-        bundle: &Path,
-        plan: &Plan,
-        parts: &Downloaded,
-        output: &Path,
-        stopped: impl Fn() -> bool,
-    ) -> Result<(), Failure> {
-        let file = File::create(output).map_err(|_| Failure::Space)?;
-        let mut writer = ZipWriter::new(file);
-
-        for (index, entry) in self.entries.iter().enumerate() {
-            if stopped() {
-                return Err(Failure::Stopped);
-            }
-
-            let options = SimpleFileOptions::default()
-                .compression_method(CompressionMethod::Deflated)
-                .compression_level(Some(FAST_DEFLATE))
-                .unix_permissions(entry.mode);
-
-            if entry.is_directory() {
-                writer
-                    .add_directory(entry.name.as_str(), options)
-                    .map_err(|_| Failure::Space)?;
-                continue;
-            }
-
-            let data = if let Some(patch) = plan.patched.get(&index) {
-                self.patched(bundle, &parts.patches, patch, entry)?
-            } else if plan.fetched.contains(&index) {
-                self.fetched(&parts.files, entry).ok_or(Failure::Download)?
-            } else {
-                self.installed(bundle, entry).ok_or(Failure::Changed)?
-            };
-
-            writer
-                .start_file(entry.name.as_str(), options)
-                .map_err(|_| Failure::Space)?;
-            writer.write_all(&data).map_err(|_| Failure::Space)?;
-        }
-
-        writer.finish().map_err(|_| Failure::Space)?;
-
-        Ok(())
     }
 }

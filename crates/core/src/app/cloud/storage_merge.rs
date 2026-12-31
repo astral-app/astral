@@ -256,6 +256,15 @@ pub fn pull_base(base: &Stores, local: &Stores, remote: &Stores) -> Stores {
         .collect()
 }
 
+/// Leaves what was agreed on for the plugins that run on older data after a rollback as it was.
+pub fn hold_stores(agreed: &mut Stores, previous: &Stores, held: &[String]) {
+    for plugin in held {
+        if let Some(store) = previous.get(plugin) {
+            agreed.insert(plugin.clone(), store.clone());
+        }
+    }
+}
+
 /// What both sides agree on after a sync, so a key this device never had is not read as deleted.
 pub fn agreed_stores(
     saved: &Stores,

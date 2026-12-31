@@ -441,6 +441,7 @@ fn track_carrier(tracking: &mut Tracking, batch: &Batch, span: &Span) {
     }
 
     let bytes = batch_of(batch.bytes, span);
+
     let Some(identifier) = find_string(bytes, span, properties::current().accessibility_id) else {
         return;
     };

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use astral_core::app::ipa_patches::Patches;
 use astral_core::app::ipa_pieces::Pieces;
-use astral_core::app::ipa_recipe::{Failure, Plan, Recipe};
+use astral_core::app::ipa_recipe::{Failure, Plan, Rebuild, Recipe, decode_signed};
 use astral_core::settings::pages::rebuild::{Origin, download};
 use astral_tools::adhoc_sign::{SignOptions, sign};
 use astral_tools::{ipa_patches, ipa_recipe, macho};
@@ -291,7 +291,7 @@ fn a_recipe_is_read_only_when_it_was_signed_for_this_very_release() {
     let signature = std::fs::read(ipa_recipe::sign(&written, &key).expect("signed")).expect("sig");
 
     let read = |key: &str, name: &str, bytes: &[u8], signature: &[u8]| {
-        Recipe::decode_signed(key, name, bytes, signature)
+        decode_signed(key, name, bytes, signature)
     };
 
     let changed = [bytes.as_slice(), &[0]].concat();
@@ -497,8 +497,5 @@ fn a_patch_list_is_read_only_when_it_was_signed_for_this_very_release() {
     assert_eq!(read("new.ipa", &bytes), Some(published.patches));
     assert_eq!(read("other.ipa", &bytes), None);
     assert_eq!(read("new.ipa", &[bytes.as_slice(), &[0]].concat()), None);
-    assert_eq!(
-        Recipe::decode_signed(&public, "new.ipa", &bytes, &signature),
-        None
-    );
+    assert_eq!(decode_signed(&public, "new.ipa", &bytes, &signature), None);
 }

@@ -1,6 +1,8 @@
 use astral_core::app::links::{
-    astral_form, discord_settings_page, find_after, install_target, settings_routes,
+    addon_page, astral_form, discord_settings_page, find_after, from_the_site, install_target,
+    settings_routes,
 };
+
 use astral_core::settings::pages::known_route;
 
 #[test]
@@ -42,6 +44,30 @@ fn reads_astral_links_that_travel_as_discord_links() {
         astral_form("discord://-/channels/1/2"),
         "discord://-/channels/1/2"
     );
+}
+
+#[test]
+fn an_addon_page_of_the_site_opens_the_same_page_here() {
+    let page =
+        |url: &str| from_the_site(url).and_then(|link| addon_page(&link).map(ToOwned::to_owned));
+
+    assert_eq!(
+        page("https://astral.llc/addons/astral.translate/?ref=x#reviews").as_deref(),
+        Some("astral.translate")
+    );
+    assert_eq!(
+        page("https://astral.llc/addons/campfire").as_deref(),
+        Some("campfire")
+    );
+
+    for elsewhere in [
+        "https://astral.llc/addons/",
+        "https://astral.llc/install",
+        "https://astral.llc/addons/a/b",
+        "https://astral.llc.example.com/addons/campfire",
+    ] {
+        assert_eq!(page(elsewhere), None, "{elsewhere}");
+    }
 }
 
 #[test]
