@@ -118,8 +118,10 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .whizzler-kit
-        key: ${{ steps.name.outputs.shared }}
-        restore-keys: ${{ steps.name.outputs.own }}
+        key: ${{ steps.name.outputs.shared }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.name.outputs.shared }}-
+          ${{ steps.name.outputs.own }}-
 
     - name: Look for main's stored copy
       id: stored
@@ -127,7 +129,8 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .whizzler-kit
-        key: ${{ steps.kept.outputs.name }}
+        key: ${{ steps.kept.outputs.name }}-${{ github.run_id }}
+        restore-keys: ${{ steps.kept.outputs.name }}-
         lookup-only: true
 
     - name: Install the pinned toolchain
@@ -154,10 +157,12 @@ runs:
       shell: bash
       env:
         RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.toolchain }}
-        KIT: ${{ steps.kept.outputs.name || steps.cached.outputs.cache-matched-key }}
+        KEPT: ${{ steps.kept.outputs.name }}
+        MATCHED: ${{ steps.cached.outputs.cache-matched-key }}
         OWN: ${{ steps.name.outputs.own }}
       run: |
         set -euo pipefail
+        KIT="${KEPT:-${MATCHED%-*}}"
         if [ -n "$KIT" ]; then
           mkdir -p "${WHIZZLER_HOME:?}/bin" "${WHIZZLER_HOME:?}/backend"
           cp -Rf .whizzler-kit/bin/. "$WHIZZLER_HOME/bin/"
@@ -179,12 +184,12 @@ runs:
         PATH="$WHIZZLER_HOME/bin:$PATH" whizzler checkup
 
     - name: Save the homelab's copy for hosted runners
-      if: steps.stored.outcome == 'success' && steps.stored.outputs.cache-hit != 'true'
+      if: steps.stored.outcome == 'success' && steps.stored.outputs.cache-matched-key == ''
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .whizzler-kit
-        key: ${{ steps.kept.outputs.name }}
+        key: ${{ steps.kept.outputs.name }}-${{ github.run_id }}
 
     - name: Save Whizzler
       if: steps.install.outputs.built == 'true'
@@ -192,7 +197,7 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .whizzler-kit
-        key: ${{ steps.name.outputs.own }}
+        key: ${{ steps.name.outputs.own }}-${{ github.run_id }}
 
     - name: Keep a copy on the homelab
       if: runner.environment == 'self-hosted' && steps.kept.outputs.found != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)

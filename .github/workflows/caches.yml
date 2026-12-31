@@ -79,7 +79,7 @@ jobs:
             echo "::error::Main has no cache for$missing"
             failed=1
           fi
-          if ! grep -qx "whizzler-target-tests-$CRATES" <<< "$keys" || ! grep -qx "whizzler-Linux-X64-$COMPILER-portable" <<< "$keys"; then
+          if ! grep -qx "whizzler-target-tests-$CRATES" <<< "$keys" || ! grep -qE "^whizzler-Linux-X64-$COMPILER-portable-[0-9]+$" <<< "$keys"; then
             echo "rust-build=missing" >> "$GITHUB_OUTPUT"
           fi
           exit "${failed:-0}"
