@@ -15,9 +15,14 @@ fn note() -> Option<PathBuf> {
 /// The inner cargo must see what the first one saw: another environment, or one without the build cache, compiles everything again.
 fn set_by_the_outer_cargo(name: &str) -> bool {
     name == "CARGO"
-        || ["CARGO_BIN_", "CARGO_MANIFEST_", "CARGO_PKG_", "MBX_CARGO_SHIM_"]
-            .iter()
-            .any(|start| name.starts_with(start))
+        || [
+            "CARGO_BIN_",
+            "CARGO_MANIFEST_",
+            "CARGO_PKG_",
+            "MBX_CARGO_SHIM_",
+        ]
+        .iter()
+        .any(|start| name.starts_with(start))
 }
 
 fn main() -> ExitCode {
