@@ -84,6 +84,7 @@ pub mod sheet_text;
 pub mod sockets;
 pub mod sound_volume;
 pub mod spans;
+pub mod standalone;
 pub mod started;
 pub mod stored_marks;
 pub mod suggestions;

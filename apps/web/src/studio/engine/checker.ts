@@ -1,9 +1,10 @@
-import type { CheckReply, CheckRequest } from './check-worker';
+import type { CheckAnswer, CheckReply, CheckRequest } from './check-worker';
 import type { Checked, KnownApi, Marks } from './checking';
 import { compiledEngine } from './compiled-engine';
 import type { PluginFiles } from '~/studio/workspace/plugin-files';
+import type { Found as FoundFunction } from './rust/function-finder-search.gen';
 
-type Waiting = { resolve: (value: Checked | Marks | null) => void; reject: (error: Error) => void };
+type Waiting = { resolve: (value: CheckAnswer) => void; reject: (error: Error) => void };
 
 type Body<Each = CheckRequest> = Each extends CheckRequest ? Omit<Each, 'id'> : never;
 
@@ -23,7 +24,7 @@ function receive({ data }: MessageEvent<CheckReply>) {
 	}
 }
 
-function ask(worker: Worker, body: Body): Promise<Checked | Marks | null> {
+function ask(worker: Worker, body: Body): Promise<CheckAnswer> {
 	nextId += 1;
 
 	const id = nextId;
@@ -44,7 +45,7 @@ async function start(): Promise<Worker> {
 	return worker;
 }
 
-async function send<T extends Checked | Marks>(body: Body): Promise<T> {
+async function send<T extends NonNullable<CheckAnswer>>(body: Body): Promise<T> {
 	starting ??= start();
 	starting.catch(() => {
 		starting = undefined;
@@ -78,4 +79,13 @@ export function checkFile(
  */
 export function marksOf(text: string, files: PluginFiles): Promise<Marks> {
 	return send({ kind: 'marks', text, files });
+}
+
+/**
+ * Finds the built-in functions that turn the inputs into the wanted answers, away from the page.
+ * @param question One example per line, such as `"a,b", "," -> { "a", "b" }`.
+ * @returns The calls that fit, the simplest first. Rejects when an example can't be read.
+ */
+export function functionsFor(question: string): Promise<FoundFunction[]> {
+	return send({ kind: 'functions', question });
 }

@@ -28,6 +28,9 @@ use crate::state::{
 
 const TAG_PICTURES: &str = "https://cdn.discordapp.com/emojis/";
 const TAG_PICTURE_SIZE: &str = ".webp?size=48";
+const DECORATIONS: &str = "https://cdn.discordapp.com/avatar-decoration-presets/";
+const NAMEPLATES: &str = "https://cdn.discordapp.com/assets/collectibles/";
+const VERIFIED_BOT: u64 = 1 << 16;
 const CALLED: u64 = 3;
 const MINUTE_MS: i64 = 60_000;
 const STAGE: u64 = 13;
@@ -619,8 +622,8 @@ pub(crate) fn user_json(id: &str, person: &Person) -> Value {
     }
 
     if person.verified {
-        user["public_flags"] = json!(1 << 16);
-        user["flags"] = json!(1 << 16);
+        user["public_flags"] = json!(VERIFIED_BOT);
+        user["flags"] = json!(VERIFIED_BOT);
     }
 
     if let Some(decoration) = person.decoration.as_deref().and_then(hash_in) {
@@ -778,6 +781,26 @@ fn message_json(
     shown
 }
 
+fn picture_at(
+    known: Option<String>,
+    hash: &Value,
+    address: impl Fn(&str) -> String,
+) -> Option<String> {
+    let hash = hash.as_str()?;
+
+    known
+        .filter(|url| hash_in(url) == Some(hash))
+        .or_else(|| Some(address(hash)))
+}
+
+fn nameplate_of(known: Option<String>, nameplate: &Value) -> Option<String> {
+    let asset = nameplate["asset"].as_str()?;
+
+    known
+        .filter(|url| url.contains(asset))
+        .or_else(|| Some(format!("{NAMEPLATES}{asset}static.png")))
+}
+
 pub fn person_of(
     face: Option<&Person>,
     user: &Value,
@@ -799,26 +822,20 @@ pub fn person_of(
     person.bot = user["bot"] == true;
     person.shade = u8::try_from((ids::number(id) >> 22) % DEFAULT_AVATARS).unwrap_or_default();
 
-    if let Some(hash) = user["avatar"]
-        .as_str()
-        .filter(|hash| person.avatar.as_deref().and_then(hash_in) != Some(hash))
-    {
-        person.avatar = Some(format!(
-            "https://cdn.discordapp.com/avatars/{id}/{hash}.webp?size=80"
-        ));
-    }
-
-    if person.banner.is_none()
-        && let Some(hash) = user["banner"].as_str()
-    {
-        person.banner = Some(format!(
-            "https://cdn.discordapp.com/banners/{id}/{hash}.webp?size=480"
-        ));
-    }
-
-    if person.accent.is_none() {
-        person.accent = user["accent_color"].as_u64().and_then(color_text);
-    }
+    person.avatar = picture_at(person.avatar, &user["avatar"], |hash| {
+        format!("https://cdn.discordapp.com/avatars/{id}/{hash}.webp?size=80")
+    });
+    person.banner = picture_at(person.banner, &user["banner"], |hash| {
+        format!("https://cdn.discordapp.com/banners/{id}/{hash}.webp?size=480")
+    });
+    person.decoration = picture_at(
+        person.decoration,
+        &user["avatar_decoration_data"]["asset"],
+        |hash| format!("{DECORATIONS}{hash}.png?size=160&passthrough=true"),
+    );
+    person.nameplate = nameplate_of(person.nameplate, &user["collectibles"]["nameplate"]);
+    person.accent = user["accent_color"].as_u64().and_then(color_text);
+    person.verified = user["public_flags"].as_u64().unwrap_or_default() & VERIFIED_BOT != 0;
 
     if let Some(tag) = user["primary_guild"]["tag"].as_str() {
         let badge = person.tag.take().and_then(|tag| tag.badge);

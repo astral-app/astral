@@ -1,8 +1,9 @@
 import type { JsonValue } from '~/json';
 
 import type * as PhoneInput from './phone-input.gen';
+import type * as PhoneSimulatorObjects from './phone-simulator-objects.gen';
 
-export type Again = { kind: 'press'; identifier: string; after: number; hold: boolean } | { kind: 'press_named'; label: string; hold: boolean } | { kind: 'type'; label: string; text: string } | { kind: 'submit'; label: string } | { kind: 'back' } | { kind: 'open'; route: string } | { kind: 'gateway'; event: JsonValue } | { kind: 'person'; command: JsonValue } | { kind: 'system'; event: string } | { kind: 'slide'; identifier: string; value: number } | { kind: 'row'; identifier: string; twice: boolean } | { kind: 'link'; identifier: string; link: string; text: string } | { kind: 'dismiss' } | { kind: 'reply'; message: string } | { kind: 'condition'; input: PhoneInput.Input };
+export type Again = { kind: 'press'; identifier: string; after: number; hold: boolean } | { kind: 'press_named'; label: string; hold: boolean } | { kind: 'type'; label: string; text: string } | { kind: 'submit'; label: string } | { kind: 'back' } | { kind: 'open'; route: string } | { kind: 'gateway'; event: JsonValue } | { kind: 'person'; command: JsonValue } | { kind: 'edit'; change: PhoneSimulatorObjects.ObjectChange } | { kind: 'undo_edit' } | { kind: 'system'; event: string } | { kind: 'slide'; identifier: string; value: number } | { kind: 'row'; identifier: string; twice: boolean } | { kind: 'link'; identifier: string; link: string; text: string } | { kind: 'dismiss' } | { kind: 'reply'; message: string } | { kind: 'condition'; input: PhoneInput.Input };
 
 export type Compared = { text: string; left: string; right: string };
 
