@@ -51,6 +51,7 @@ pub struct HttpDecision {
 #[derive(Default)]
 struct HoldState {
     done: bool,
+    failed: bool,
     response: Option<HttpResponse>,
     changes: Option<Value>,
 }
@@ -153,6 +154,17 @@ pub fn requests_in_hand() -> usize {
 
 /// Ends a hold and tells whether it was still waiting.
 pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) -> bool {
+    end_hold(
+        exchange,
+        HoldState {
+            response,
+            changes,
+            ..HoldState::default()
+        },
+    )
+}
+
+fn end_hold(exchange: u64, ending: HoldState) -> bool {
     let Some(hold) = holds().remove(&exchange) else {
         return false;
     };
@@ -161,9 +173,12 @@ pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Optio
         .state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    state.response = response;
-    state.changes = changes;
-    state.done = true;
+
+    *state = HoldState {
+        done: true,
+        ..ending
+    };
+
     hold.ready.notify_all();
 
     true
@@ -189,7 +204,13 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
         .collect();
 
     for exchange in owned {
-        finish_hold(exchange, None, None);
+        end_hold(
+            exchange,
+            HoldState {
+                failed: plugin_ref.failed,
+                ..HoldState::default()
+            },
+        );
     }
 }
 
@@ -515,6 +536,23 @@ pub fn respond_held(lua: &mut Lua) -> crate::host::api::Outcome {
     };
 
     finish_own_hold(lua, exchange, Some(response_from_json(&value)), None);
+
+    Ok(0)
+}
+
+/// Ends the hold of a hook that waited and then failed.
+pub fn fail_held(lua: &mut Lua) -> crate::host::api::Outcome {
+    let exchange = exchange_argument(lua, 1)?;
+
+    if holds_request(host::plugin_of(lua), exchange) {
+        end_hold(
+            exchange,
+            HoldState {
+                failed: true,
+                ..HoldState::default()
+            },
+        );
+    }
 
     Ok(0)
 }
@@ -1620,6 +1658,14 @@ fn ask_request_hook(plugin: *mut Plugin, id: u64, request: &mut HttpRequest) -> 
         let answer = wait_for_answer(request.id, &pending, None);
         response = answer.response;
 
+        if answer.failed {
+            if request_hook_lives(plugin, id) {
+                host::hook_failed(plugin, hook.required);
+            }
+
+            return Asked::Failed;
+        }
+
         returned = if answer.expired && hook.expired != NOREF && request_hook_lives(plugin, id) {
             call_request_hook(plugin, hook.expired, request, Some(HOLD_TIMED_OUT))
         } else {
@@ -1668,6 +1714,7 @@ fn start_hold(exchange: u64, owner: usize) -> Arc<Hold> {
 struct HoldAnswer {
     changes: Option<Value>,
     response: Option<HttpResponse>,
+    failed: bool,
     expired: bool,
 }
 
@@ -1683,6 +1730,7 @@ fn wait_for_answer(exchange: u64, pending: &Hold, unanswered: Option<HttpRespons
         HoldAnswer {
             changes: state.changes.take(),
             response: state.response.take(),
+            failed: state.failed,
             expired,
         }
     })

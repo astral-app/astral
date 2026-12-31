@@ -2,7 +2,7 @@ use core::cell::RefCell;
 use core::ffi::c_void;
 use core::time::Duration;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 use astral_core::app;
 use astral_core::app::host::{Bridge, Reply, Request};
@@ -14,7 +14,6 @@ use objc2_foundation::{NSData, NSDictionary, NSString, NSURL};
 use serde_json::Value;
 
 use crate::runtime::bridging::json_object;
-use crate::runtime::shared::Shared;
 
 use app_actions::{
     dismiss_keyboard, environment_facts, file_saved_media, import_backup, insert_composer_text,

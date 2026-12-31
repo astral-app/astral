@@ -7,6 +7,7 @@ assert(xxhash64.unsigned_modulo(-1, 360) == 15)
 
 local values = { lightness = 70, saturation = 100, seed = "", onlyWithoutColor = false, onlyInDms = false }
 local colorize
+local asked
 
 astral = {
 	PatchNodeType = { Text = "text" },
@@ -23,6 +24,12 @@ astral = {
 		guild = || -> { roles = { r = { colors = { primary_color = 0x112233 } } } },
 		member = || -> { roles = { "r" } },
 		channel_guild = |channel| -> channel == "gc" and "g" or nil,
+	},
+	colors = {
+		distinct = fn(ids, options)
+			asked = { ids = { table.unpack(ids) }, group = options.group }
+			return options.preferred
+		end,
 	},
 	ui = {
 		patch = fn(_, callback)
@@ -63,6 +70,14 @@ values.onlyInDms = false
 values.onlyWithoutColor = true
 assert(colorize({ author_id = "1", channel_id = "gc" }) == nil)
 
+colorize({ author_id = "2", channel_id = "busy" })
+colorize({ author_id = "3", channel_id = "busy" })
+assert(table.concat(asked.ids, " ") == "2 3")
+colorize({ author_id = "4", channel_id = "calm" })
+assert(table.concat(asked.ids, " ") == "4")
+
+local group = asked.group
 values.seed = "shuffle"
 assert(colorize({ author_id = "224617799434108928" }) != color)
+assert(asked.group != group)
 print("irc-colors ok")

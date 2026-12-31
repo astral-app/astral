@@ -153,21 +153,11 @@ pub fn build_natives(
         repo::add_rustflags(&mut environment, panic);
     }
 
-    let triples: Vec<&str> = targets.iter().map(|(_, triple)| *triple).collect();
-
-    if let Some(tpde) = repo::tpde_flags(profile, &triples, repo::tpde_plugin().as_deref()) {
-        repo::add_rustflags(&mut environment, tpde);
-    }
-
-    if let Some(triple) = triples.first().filter(|_| repo::auditable()) {
+    if let Some((_, triple)) = targets.first().filter(|_| repo::auditable()) {
         environment.push(sbom::embedded(PACKAGE, triple)?);
     }
 
-    let borrowed: Vec<(&str, &str)> = environment
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
-        .collect();
-    repo::run_with_env(&repo::path(&[]), &borrowed, "cargo", &arguments)?;
+    repo::build_phone_library(profile, &environment, &arguments)?;
     targets
         .iter()
         .map(|(abi, triple)| {

@@ -168,7 +168,7 @@ export function NotebookPanel(props: { session: Session; name: string }) {
 		} catch (error) {
 			return on === 'sim'
 				? `error: ${(error as Error).message}`
-				: 'error: No device bridge answered. Start one with cargo astral dev bridge and push the plugin first.';
+				: 'error: No device bridge answered. Start one with whizzler astral dev bridge and push the plugin first.';
 		}
 	}
 

@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::ops::Range;
 
 use addr2line::gimli;
 
@@ -7,7 +8,10 @@ use object::macho::{
 };
 
 use object::read::macho::{FatArch, MachOFatFile32, MachOFatFile64};
-use object::{Object, ObjectSection, ObjectSegment};
+
+use object::{
+    BinaryFormat, Object, ObjectSection, ObjectSegment, SectionKind, SymbolMap, SymbolMapName,
+};
 
 const CPU_TYPE_OFFSET: usize = 4;
 const UUID_HEX_DIGITS: usize = 32;
@@ -98,7 +102,11 @@ pub fn symbolicate(
         .find(|segment| segment.name().ok().flatten() == Some("__TEXT"))
         .map_or(0, |segment| segment.address());
 
-    with_context(&file, |context| locate(context, image, text + offset))?
+    let functions = Functions::of(&file);
+
+    with_context(&file, |context| {
+        describe(context, &functions, image, text + offset)
+    })?
 }
 
 pub type Context<'data> = addr2line::Context<gimli::EndianSlice<'data, gimli::RunTimeEndian>>;
@@ -123,7 +131,57 @@ pub fn with_context<T>(file: &object::File, work: impl FnOnce(&Context) -> T) ->
     Some(work(&context))
 }
 
-pub fn locate(context: &Context, image: &str, address: u64) -> Option<String> {
+/// The functions in a library's symbol table, which name an address the debug data says nothing
+/// about: Whizzler writes no line tables for optimised code.
+pub struct Functions<'data> {
+    names: SymbolMap<SymbolMapName<'data>>,
+    code: Vec<Range<u64>>,
+    prefix: &'static str,
+}
+
+impl<'data> Functions<'data> {
+    pub fn of(file: &object::File<'data>) -> Self {
+        Self {
+            names: file.symbol_map(),
+            code: file
+                .sections()
+                .filter(|section| section.kind() == SectionKind::Text)
+                .map(|section| section.address()..section.address() + section.size())
+                .collect(),
+            prefix: if file.format() == BinaryFormat::MachO {
+                "_"
+            } else {
+                ""
+            },
+        }
+    }
+
+    fn name(&self, address: u64) -> Option<String> {
+        let section = self.code.iter().find(|range| range.contains(&address))?;
+        let symbol = self.names.before(address)?;
+        let name = symbol.name();
+        let name = name.strip_prefix(self.prefix).unwrap_or(name);
+
+        section
+            .contains(&symbol.address())
+            .then(|| addr2line::demangle_auto(name.into(), None).into_owned())
+    }
+}
+
+pub fn describe(
+    context: &Context,
+    functions: &Functions,
+    image: &str,
+    address: u64,
+) -> Option<String> {
+    locate(context, image, address).or_else(|| {
+        functions
+            .name(address)
+            .map(|name| format!("{name} (in {image})"))
+    })
+}
+
+fn locate(context: &Context, image: &str, address: u64) -> Option<String> {
     let mut frames = context.find_frames(address).skip_all_loads().ok()?;
     let frame = frames.next().ok()??;
     let name = frame.function.as_ref()?.demangle().ok()?.into_owned();

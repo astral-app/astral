@@ -3,6 +3,7 @@ pub mod background;
 mod backup_restore;
 pub mod bridge_discovery;
 pub mod bundles;
+pub mod cause_search;
 pub mod changelog;
 pub mod classic_client;
 pub mod cloud;
@@ -66,6 +67,7 @@ pub mod session_environment;
 pub mod shares;
 pub mod shown_screen;
 pub mod signer_news;
+pub mod stand_aside;
 pub mod star_prompt;
 pub mod state;
 pub mod theme;
@@ -78,6 +80,7 @@ pub mod theme_schedule;
 pub mod toast_style;
 pub mod toasts;
 pub mod token_tables;
+pub mod touch_area;
 pub mod tweak_words;
 pub mod tweaks;
 pub mod ui_audit;
@@ -410,6 +413,10 @@ unsafe fn resolve_emoji(
     1
 }
 
+pub fn astral_build(version: &str, commit: &str) -> String {
+    format!("{version} {commit}")
+}
+
 fn launch_environment(launch: &Launch) -> Value {
     let mut environment = if launch.environment.is_object() {
         launch.environment.clone()
@@ -452,21 +459,28 @@ pub fn prepare(launch: Launch) -> &'static App {
     crate::lua::plugins::package_cache::configure(std::path::Path::new(&state));
     crate::lua::host::kept_answers::configure(std::path::Path::new(&state));
     crate::lua::plugins::bytecode_cache::configure(std::path::Path::new(&state));
-    let previous = crate::diagnostics::exit_record::take(std::path::Path::new(&state));
+
+    let build = crate::diagnostics::launch_guard::Build {
+        astral: astral_build(&launch.version, &launch.commit),
+        discord: launch.discord_version.clone(),
+    };
+
+    let crate::diagnostics::launch_guard::Opening { previous, verdict } =
+        stand_aside::opening(std::path::Path::new(&state), &build);
     let previous_exit = previous.kind;
     #[cfg(unix)]
     crate::diagnostics::crash_capture::install(std::path::Path::new(&state));
     let previous_session = reports::open_trace(&state, now_seconds());
-    let verdict =
-        crate::diagnostics::launch_guard::begin(std::path::Path::new(&state), previous_exit);
 
     let plugins = std::path::Path::new(&state).join("plugins");
     crate::plugins::rollback::finish_replacements(&plugins);
 
-    let rolled_back = if verdict.roll_back != 0 {
+    let searched = cause_search::open(std::path::Path::new(&state), verdict.failed);
+
+    let rolled_back = if verdict.roll_back != 0 && searched == cause_search::Launch::Ordinary {
         crate::plugins::rollback::roll_back(&plugins)
     } else {
-        Vec::new()
+        crate::plugins::rollback::finish_roll_backs(&plugins)
     };
 
     if !launch.discord_directory.is_empty() {
@@ -503,7 +517,11 @@ pub fn prepare(launch: Launch) -> &'static App {
         discord_directory: launch.discord_directory,
         discord_version: launch.discord_version,
         languages: launch.languages,
-        recovering: verdict.enter_recovery != 0,
+        recovering: match searched {
+            cause_search::Launch::Ordinary => verdict.enter_recovery != 0,
+            cause_search::Launch::WithoutAddons => true,
+            cause_search::Launch::Trial => false,
+        },
         failed_launches: verdict.failures,
         environment,
     });
@@ -583,6 +601,11 @@ pub fn start() -> usize {
         let _span = trace::span("start");
         let safe_mode = current.flag("astral", "safe-mode", false);
         let safe_start = recovery::safe_starting();
+
+        if safe_mode || safe_start {
+            cause_search::give_up();
+        }
+
         lua_host::set_platform(Some(platform::platform_call));
         lua_host::start(
             vec![format!("{}/plugins", current.state)],
@@ -612,7 +635,9 @@ pub fn start() -> usize {
         cloud::foreground();
         theme_schedule::await_change(current);
 
-        if current.recovering() && !safe_mode {
+        let explained = !safe_mode && !safe_start && cause_search::explain_launch();
+
+        if current.recovering() && !safe_mode && !explained {
             recovery::prompt_recovery(current.failed_launches());
         } else if safe_start && !safe_mode {
             recovery::prompt_safe_start();
@@ -626,7 +651,7 @@ pub fn start() -> usize {
 
         reports::save_environment();
 
-        if !safe_mode && !safe_start && !current.recovering() {
+        if !safe_mode && !safe_start && !current.recovering() && !cause_search::searching() {
             expected_listeners::remember();
         }
     }
@@ -670,6 +695,16 @@ fn log_start(version: &str, resolved: usize, plugins: usize) {
     host::log(&format!(
         "astral {version} resolved {resolved} Phoenix properties; {plugins} plugins"
     ));
+}
+
+/// A background launch may be ended by the phone at any time, so it says nothing about astral.
+pub fn opened_unseen() {
+    guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
+}
+
+/// The phone shows Discord, so what happens from here on counts again.
+pub fn opened_seen() {
+    guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_shown);
 }
 
 fn guard_file(update: unsafe fn(*const c_char, usize) -> core::ffi::c_int) {
@@ -729,7 +764,9 @@ pub fn mark_ready() {
 
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_succeed);
 
-    if let Some(current) = app() {
+    let undecided = cause_search::note_healthy();
+
+    if let Some(current) = app().filter(|_| !undecided) {
         crate::plugins::rollback::settle(&std::path::Path::new(&current.state).join("plugins"));
     }
 
@@ -980,10 +1017,12 @@ pub fn tweens_active() -> bool {
     crate::wire::tween::astral_wire_tweens_active() != 0
 }
 
-/// Stops endless motion, such as pulsing dots, while the phone asks for less of it.
+/// Stops endless motion, such as pulsing dots, while the phone asks for less of it, and tells addons to look again.
 pub fn set_reduced_motion(reduced: bool) {
-    crate::wire::loops::set_reduced(reduced);
-    host::wake_tweens();
+    if crate::wire::loops::set_reduced(reduced) {
+        host::wake_tweens();
+        emit_event(Event::ScreenChange.value());
+    }
 }
 
 /// Holds living backgrounds still while the phone is in Low Power Mode or warm.
@@ -1316,6 +1355,7 @@ pub fn emit_event(name: &str) {
 
     if event == Some(Event::AppInactive) {
         crate::settings::store::flush();
+        touch_area::let_go();
     }
 
     if event == Some(Event::AppMemoryWarning) {

@@ -12,7 +12,11 @@ on:
         type: string
         required: true
       cli-key:
-        description: The key of the astral CLI this run built; empty when it has none
+        description: The key of this commit's astral CLI; empty compiles one here
+        type: string
+        default: ""
+      cli-build:
+        description: How this run's own build of the astral CLI ended; it is skipped when a stored copy exists
         type: string
         default: ""
       taken-over-by:
@@ -67,9 +71,6 @@ jobs:
         shell: bash
     env:
       RUSTC_BOOTSTRAP: "1"
-      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
-      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_DEV_STRIP: debuginfo
@@ -81,21 +82,28 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Reuse the last build
-        if: runner.environment == 'self-hosted'
-        run: |
-          kept=/astral-cache/target/rust-tests
-          if [ -d "$kept" ] && [ "$(du -s --block-size=1G "$kept" | cut -f1)" -gt 60 ]; then
-            rm -rf "$kept"
-          fi
-          mkdir -p "$kept"
-          rm -rf target
-          ln -s "$kept" target
-
       - uses: ./.github/actions/deps
         id: deps
 
+      - name: Reuse the last build by the same compiler
+        if: runner.environment == 'self-hosted'
+        env:
+          COMPILER: ${{ steps.deps.outputs.compiler }}
+        run: |
+          kept=/astral-cache/target/rust-tests
+          if [ -d "$kept" ] && { [ "$(cat "$kept/.compiler" 2> /dev/null)" != "$COMPILER" ] || [ "$(du -s --block-size=1G "$kept" | cut -f1)" -gt 60 ]; }; then
+            rm -rf "$kept"
+          fi
+          mkdir -p "$kept"
+          echo "$COMPILER" > "$kept/.compiler"
+          rm -rf target
+          ln -s "$kept" target
+
       - uses: ./.github/actions/wild
+
+      - uses: ./.github/actions/whizzler
+        with:
+          depot: tests
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
@@ -108,22 +116,9 @@ jobs:
           restore-keys: |
             mbx-tests-${{ steps.deps.outputs.digest }}-
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
           incremental: "false"
           save-on-workflow-dispatch: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Use the homelab's own copy of the CLI
-        id: kept
-        if: runner.environment == 'self-hosted' && inputs.cli-key != ''
-        uses: ./.github/actions/kept-cli
-        with:
-          key: ${{ inputs.cli-key }}
-          path: ${{ runner.temp }}/astral-cli/astral
-
-      - name: Use the pinned toolchain without its phone and web parts
-        run: |
-          channel="$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)"
-          rustup toolchain install "$channel" --profile minimal --component rustc-codegen-cranelift-preview
-          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
 
       - parallel:
           - uses: ./.github/actions/apt
@@ -134,29 +129,16 @@ jobs:
             with:
               tool: cargo-nextest
 
-          - if: inputs.cli-key != '' && steps.kept.outputs.found != 'true'
-            uses: ./.github/actions/download
-            with:
-              name: astral-cli
-              path: ${{ runner.temp }}/astral-cli
-
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
 
-      - name: Use CI's astral CLI
-        if: inputs.cli-key != ''
-        run: |
-          chmod +x "$RUNNER_TEMP/astral-cli/astral"
-          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
-
-      - name: Build the astral CLI
-        if: inputs.cli-key == ''
-        run: |
-          mbx build --quiet -p astral-tools --bin astral
-          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/shared-cli
+        with:
+          key: ${{ inputs.cli-key }}
+          build: ${{ inputs.cli-build }}
 
       - parallel:
           - name: Build and run the affected tests
@@ -216,3 +198,6 @@ jobs:
           path: ${{ runner.temp }}/rust-tests
           retention-days: 1
           compression-level: 0
+
+      - if: steps.archive.outputs.archived == 'true'
+        uses: ./.github/actions/keep-whizzler-depot

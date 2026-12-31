@@ -1470,6 +1470,11 @@ fn plugin_page(identifier: &str) -> Page {
         status.push(super::plugin_scope_page::link_row(identifier));
     }
 
+    status.extend(super::sound_volume_row::volume_row(
+        identifier,
+        &array(&plugin, "permissions"),
+    ));
+
     if has_plugin_settings(&plugin) {
         status.push(row(
             "open-settings",
@@ -3990,6 +3995,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         edit_source(identifier, &plugin, changed);
     } else if key == "open-settings" {
         return Some(format!("{PLUGIN_SETTINGS_ROUTE}{identifier}"));
+    } else if super::sound_volume_row::slid(identifier, key) {
+        changed();
     } else if key == super::plugin_scope_page::ROW {
         return Some(format!("{}{identifier}", super::plugin_scope_page::ROUTE));
     } else if key == "reset" {

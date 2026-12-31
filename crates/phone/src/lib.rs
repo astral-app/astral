@@ -14,6 +14,7 @@ pub mod hunt;
 mod input;
 mod introduced;
 mod journal;
+pub mod judge;
 mod laid_over;
 mod library;
 pub mod page_loop;

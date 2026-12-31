@@ -4,6 +4,9 @@ version = "0.11.0"
 edition = "2024"
 publish = false
 
+[features]
+kill-points = []
+
 [dependencies]
 arc-swap = "1.9"
 libc = "0.2"

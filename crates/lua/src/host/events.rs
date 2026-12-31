@@ -5,6 +5,7 @@ use crate::enums::Event;
 use crate::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::Mutex;
 
 use serde_json::{Value, json};
@@ -1019,29 +1020,115 @@ fn show_oversized_ready(message: &[u8]) {
     }
 }
 
-fn note_oversized_ready(message: &[u8]) {
+fn note_oversized_ready(message: &[u8]) -> Option<String> {
     let head = &message[..message.len().min(EVENT_NAME_WINDOW)];
 
     if !crate::support::bytes::contains(head, b"\"READY\"") {
-        return;
+        return None;
     }
 
-    let field = |path: &[&str]| -> Option<Value> {
-        let raw = sonic_rs::get(message, path).ok()?;
-        serde_json::from_str(raw.as_raw_str()).ok()
-    };
-
-    if let Some(user) = field(&["d", "user"]) {
-        note_ready_user(&user);
-    }
-
-    if let Some(Value::Array(accounts)) = field(&["d", "connected_accounts"])
-        && let Some(runtime) = runtime()
-    {
-        runtime.accounts_connected(&accounts);
-    }
-
+    let rewritten = note_ready(ReadyFields::read(message)?);
     show_oversized_ready(message);
+
+    rewritten
+}
+
+const READY_SETTINGS: &str = "user_settings_proto";
+const READY_FIELDS: [&str; 3] = ["user", "connected_accounts", READY_SETTINGS];
+
+static READY_FIELD_TREE: std::sync::LazyLock<sonic_rs::PointerTree> =
+    std::sync::LazyLock::new(|| {
+        let mut tree = sonic_rs::PointerTree::new();
+
+        for field in READY_FIELDS {
+            tree.add_path(["d", field]);
+        }
+
+        tree
+    });
+
+/// The few fields astral itself needs of Discord's first message, and where its settings text stands.
+struct ReadyFields<'a> {
+    message: &'a [u8],
+    envelope: Value,
+    settings: Option<Range<usize>>,
+}
+
+fn place_of(part: &str, whole: &[u8]) -> Option<Range<usize>> {
+    let start = part.as_ptr().addr().checked_sub(whole.as_ptr().addr())?;
+    let place = start..start.checked_add(part.len())?;
+
+    (whole.get(place.clone())? == part.as_bytes()).then_some(place)
+}
+
+impl<'a> ReadyFields<'a> {
+    fn read(message: &'a [u8]) -> Option<Self> {
+        let found = sonic_rs::get_many(message, &READY_FIELD_TREE).ok()?;
+        let mut data = json!({});
+        let mut settings = None;
+
+        for (field, value) in READY_FIELDS.into_iter().zip(found) {
+            let Some(value) = value else {
+                continue;
+            };
+
+            let text = value.as_raw_str();
+            data[field] = serde_json::from_str(text).ok()?;
+
+            if field == READY_SETTINGS {
+                settings = Some(place_of(text, message)?);
+            }
+        }
+
+        Some(Self {
+            message,
+            envelope: json!({ "t": large_ready::READY, "d": data }),
+            settings,
+        })
+    }
+
+    fn with_changed_settings(self) -> Option<String> {
+        let place = self.settings?;
+        let settings = self.envelope["d"][READY_SETTINGS].to_string();
+        let mut text = Vec::with_capacity(self.message.len() - place.len() + settings.len());
+        text.extend_from_slice(&self.message[..place.start]);
+        text.extend_from_slice(settings.as_bytes());
+        text.extend_from_slice(&self.message[place.end..]);
+
+        String::from_utf8(text).ok()
+    }
+}
+
+/// Takes in Discord's first message without building the rest of it. Gives the message to pass on when a setting is overridden.
+fn note_ready(mut ready: ReadyFields) -> Option<String> {
+    let (overridden, _) = note_event(&mut ready.envelope, None);
+
+    if !overridden {
+        return None;
+    }
+
+    ready.with_changed_settings()
+}
+
+/// What astral takes from an event after the addons saw it: whether it changed the event, and the event to pass on instead.
+fn note_event(envelope: &mut Value, sender: Option<&Senders>) -> (bool, Option<String>) {
+    note_connected_accounts(envelope);
+    let refreshed = refresh_own_identity(envelope);
+    note_discord_locale(envelope);
+    let overridden = override_settings(envelope);
+
+    if let Some(known) = known_gateway_events(envelope, sender) {
+        return (true, Some(known));
+    }
+
+    let layered = super::message_layers::on_event(envelope);
+
+    (refreshed || overridden || layered, None)
+}
+
+fn reads_ready_in_place(kind: &EventKind) -> bool {
+    matches!(kind, EventKind::Named(kind) if kind == large_ready::READY)
+        && !has_gateway_subscriber(large_ready::READY)
 }
 
 pub fn process_gateway_message(message: &[u8]) -> Option<String> {
@@ -1050,8 +1137,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     }
 
     if message.len() > MAX_GATEWAY_MESSAGE {
-        note_oversized_ready(message);
-        return None;
+        return note_oversized_ready(message);
     }
 
     if let Some(redraw) = super::message_layers::own_redraw(message) {
@@ -1063,6 +1149,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     let kind = event_kind(message);
     super::voice::observe_gateway(message, &kind);
     super::threads::observe_gateway(message, &kind);
+    note_chat_pulse(message, &kind);
 
     activate_dormant_plugins(&kind);
 
@@ -1074,6 +1161,12 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return handled;
     }
 
+    if reads_ready_in_place(&kind)
+        && let Some(ready) = ReadyFields::read(message)
+    {
+        return note_ready(ready);
+    }
+
     let mut envelope: Value = serde_json::from_slice(message)
         .ok()
         .filter(Value::is_object)?;
@@ -1083,19 +1176,9 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return Some(envelope.to_string());
     }
 
-    note_connected_accounts(&envelope);
-    let refreshed = refresh_own_identity(&mut envelope);
-    note_discord_locale(&mut envelope);
-    let overridden = override_settings(&mut envelope);
+    let (changed, known) = note_event(&mut envelope, sender.as_ref());
 
-    if let Some(known) = known_gateway_events(&mut envelope, sender.as_ref()) {
-        return Some(known);
-    }
-
-    let layered = super::message_layers::on_event(&mut envelope);
-
-    (verdict == Verdict::Changed || refreshed || overridden || layered)
-        .then(|| envelope.to_string())
+    known.or_else(|| (verdict == Verdict::Changed || changed).then(|| envelope.to_string()))
 }
 
 const MESSAGE_FIELDS: [&[&str]; 11] = [
@@ -1159,6 +1242,41 @@ fn message_fields(message: &[u8]) -> Option<Value> {
     }
 
     Some(envelope)
+}
+
+/// Tells a shader that listens to the chat that a message arrived or somebody types, and nothing else.
+fn note_chat_pulse(message: &[u8], kind: &EventKind) {
+    use crate::wire::chat_pulse::{Happening, listens, note};
+
+    let EventKind::Named(kind) = kind else {
+        return;
+    };
+
+    if !matches!(kind.as_str(), "MESSAGE_CREATE" | "TYPING_START") || !listens() {
+        return;
+    }
+
+    let id = |path: &[&str]| -> u64 {
+        sonic_rs::get(message, path).ok().map_or(0, |value| {
+            crate::wire::ids::parse_id(value.as_raw_str().trim_matches('"').as_bytes())
+        })
+    };
+
+    let happening = if kind == "TYPING_START" {
+        Happening::Typing {
+            user: id(&["d", "user_id"]),
+        }
+    } else {
+        Happening::Message {
+            author: id(&["d", "author", "id"]),
+        }
+    };
+
+    if note(id(&["d", "channel_id"]), happening)
+        && let Some(runtime) = runtime()
+    {
+        runtime.background_wakes();
+    }
 }
 
 fn message_listeners(kind: &str) -> bool {
