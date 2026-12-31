@@ -4435,16 +4435,24 @@ fn asked_by_now(run: &mut Run, method: &str, ending: &str, wanted: usize) -> usi
 }
 
 fn reopen(run: &mut Run, channel: &str) {
+    reopen_at(run, channel, now_ms());
+}
+
+fn reopen_at(run: &mut Run, channel: &str, now_ms: f64) {
     run.simulator
         .go_to(&format!("channel server {channel}"))
         .expect("the channel");
-    run.tick();
+    run.tick_at(now_ms);
 }
 
 fn sign_in_again(run: &mut Run) {
+    sign_in_again_at(run, now_ms());
+}
+
+fn sign_in_again_at(run: &mut Run, now_ms: f64) {
     for second in [true, false] {
         run.simulator.happen(Input::Account { second });
-        run.tick();
+        run.tick_at(now_ms);
     }
 }
 
@@ -4525,8 +4533,9 @@ fn a_slow_connection_shows_rows_in_the_place_of_messages_on_their_way() {
     write_as_someone(&mut run, "worth the wait");
     let channel = run.simulator.channel().to_owned();
     run.simulator.set_network(Network::Edge);
-    sign_in_again(&mut run);
-    reopen(&mut run, &channel);
+    let asked_at = now_ms();
+    sign_in_again_at(&mut run, asked_at);
+    reopen_at(&mut run, &channel, asked_at);
     assert!(run.shows("loading-0"));
     assert!(!run.shows("worth the wait"));
 
