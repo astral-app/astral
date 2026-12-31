@@ -17,6 +17,10 @@ mod mathlib;
 mod memory;
 mod meter;
 mod op;
+
+#[cfg_attr(not(feature = "origins"), path = "no_origins.rs")]
+pub mod origins;
+
 mod packed;
 mod packlib;
 pub mod pattern;
@@ -44,6 +48,7 @@ mod wasm;
 pub use dump::dump;
 pub use load::{Interner, Proto, load};
 pub use marks::Marks;
+pub use origins::Origin;
 pub use shared::{ProtoRef, SharedCode};
 pub use stringlib::values_in_format;
 pub use table::{Table, hash_bytes};
