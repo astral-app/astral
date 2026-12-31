@@ -38,6 +38,7 @@ static IMAGES: OnceLock<Shared<NSCache<NSString, AnyObject>>> = OnceLock::new();
 static APP_TRAITS: Mutex<Option<Shared<AnyObject>>> = Mutex::new(None);
 static ORIGINAL_WITH_TRAITS: OnceLock<NamedImage> = OnceLock::new();
 static ORIGINAL_WITH_CONFIGURATION: OnceLock<NamedImage> = OnceLock::new();
+static IMAGE_ALIASES: OnceLock<HashMap<String, String>> = OnceLock::new();
 static SHARED_IMAGE_PATHS: OnceLock<HashMap<String, String>> = OnceLock::new();
 
 fn key_window_traits() -> Option<Retained<AnyObject>> {
@@ -161,12 +162,10 @@ fn phoenix_bundle() -> Option<Retained<NSBundle>> {
     )
 }
 
-fn read_shared_image_paths() -> HashMap<String, String> {
-    let index: Option<Retained<NSString>> = phoenix_bundle().and_then(|bundle| unsafe {
-        msg_send![&*bundle, pathForResource: &*NSString::from_str("rn_shared_images"), ofType: &*NSString::from_str("txt")]
-    });
-    let text = index
-        .and_then(|index| std::fs::read_to_string(index.to_string()).ok())
+fn read_pairs(file: &str) -> HashMap<String, String> {
+    let text = phoenix_bundle()
+        .map(|bundle| bundle.bundlePath().to_string())
+        .and_then(|folder| std::fs::read_to_string(format!("{folder}/{file}")).ok())
         .unwrap_or_default();
 
     text.lines()
@@ -181,9 +180,15 @@ fn image_named(name: &NSString) -> Option<Retained<AnyObject>> {
     unsafe { msg_send![class!(UIImage), imageNamed: name] }
 }
 
+/// An icon Discord shares with its older screens. Some of its names stand for another icon.
 fn shared_image(name: &str) -> Option<Retained<AnyObject>> {
+    let name = IMAGE_ALIASES
+        .get_or_init(|| read_pairs("Res/image_aliases.txt"))
+        .get(name)
+        .map_or(name, String::as_str);
+
     let relative = SHARED_IMAGE_PATHS
-        .get_or_init(read_shared_image_paths)
+        .get_or_init(|| read_pairs("rn_shared_images.txt"))
         .get(name)?;
 
     image_named(&NSString::from_str(
@@ -205,6 +210,31 @@ pub fn discord_icon(uri: &str) -> Option<Retained<AnyObject>> {
         .or_else(|| shared_image(name))
 }
 
+fn unchanged_image(name: &str, bundle: *mut AnyObject) -> Option<Retained<AnyObject>> {
+    let image = unsafe {
+        ORIGINAL_WITH_TRAITS.get()?(
+            core::ptr::from_ref(class!(UIImage)).cast_mut().cast(),
+            sel!(imageNamed:inBundle:compatibleWithTraitCollection:),
+            Retained::as_ptr(&NSString::from_str(name)).cast_mut(),
+            bundle,
+            core::ptr::null_mut(),
+        )
+    };
+
+    unsafe { Retained::retain(image) }
+}
+
+/// The icon Discord ships, whatever a pack draws in its place. A few are only in Phoenix's own bundle.
+pub fn discord_original(name: &str) -> Option<Retained<AnyObject>> {
+    unchanged_image(name, core::ptr::null_mut())
+        .or_else(|| shared_image(name))
+        .or_else(|| unchanged_image(name, Retained::as_ptr(&phoenix_bundle()?).cast_mut().cast()))
+}
+
+fn has_generation(name: &NSString) -> bool {
+    name.to_string().contains('#')
+}
+
 fn without_generation(name: *mut NSString) -> Option<Retained<NSString>> {
     let name = unsafe { name.as_ref() }?;
     let text = name.to_string();
@@ -215,6 +245,7 @@ fn without_generation(name: *mut NSString) -> Option<Retained<NSString>> {
     })
 }
 
+/// A pack leaves some icons to Discord. Discord looks up its own under the plain name, which it cannot do for one that `without_generation` shortened.
 fn named(
     original: Option<&NamedImage>,
     this: *mut AnyObject,
@@ -223,6 +254,7 @@ fn named(
     bundle: *mut AnyObject,
     extra: *mut AnyObject,
 ) -> *mut AnyObject {
+    let is_generational = unsafe { name.as_ref() }.is_some_and(has_generation);
     let name = without_generation(name);
 
     if let Some(image) = name.as_deref().and_then(astral_image) {
@@ -233,9 +265,16 @@ fn named(
         Retained::as_ptr(name).cast_mut()
     });
 
-    original.map_or(core::ptr::null_mut(), |original| unsafe {
+    let image = original.map_or(core::ptr::null_mut(), |original| unsafe {
         original(this, selector, pointer, bundle, extra)
-    })
+    });
+
+    if !image.is_null() || !is_generational {
+        return image;
+    }
+
+    name.and_then(|name| shared_image(&name.to_string()))
+        .map_or(core::ptr::null_mut(), Retained::autorelease_return)
 }
 
 unsafe extern "C-unwind" fn named_with_traits(
@@ -298,4 +337,5 @@ pub fn astral_install_image_assets() {
         named_with_configuration,
         &ORIGINAL_WITH_CONFIGURATION,
     );
+    crate::assets::original_icons::install();
 }

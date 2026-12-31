@@ -1733,7 +1733,7 @@ function astral.ui.image_rewrite(prefix, rewrite) end
 ---@param options? { after?: integer, label?: string, string?: string }
 ---@return boolean pressed
 function astral.ui.press(identifier, options) end
----Sends one of Discord's elements an event it listens to, as if the person had done it, such as `longPress`, `rowLongPress`, `dismiss` or `pageSelect`. Takes the newest element with this accessibility id, or one starting with it when it ends in "*". `payload` holds what the event carries, by the names `astral.ui.on` gives it, such as `{ index = 2 }`. Addons that listen with `astral.ui.on` don't hear it. Elements for buying things, passwords and ending an account are off limits. Answers false and why when it wasn't sent: "missing", "not_listened", "off_limits", "payload" or "unsupported". On iOS it arrives with the next event Discord gets, up to a few seconds later while nothing is touched, and needs API 0.40.0, so ask `astral.supports("ui.send_event")`. Needs `ui.press`; API 0.27.0.
+---Sends one of Discord's elements an event it listens to, as if the person had done it, such as `longPress`, `rowLongPress`, `dismiss` or `pageSelect`. Takes the newest element with this accessibility id, or one starting with it when it ends in "*". `payload` holds what the event carries, by the names `astral.ui.on` gives it, such as `{ index = 2 }`. Addons that listen with `astral.ui.on` don't hear it. Elements for buying things, passwords and ending an account are off limits. Answers false and why when it wasn't sent: "missing", "not_listened", "off_limits", "payload" or "unsupported". On iOS it arrives with the next event Discord gets, up to a few seconds later while nothing is touched, and needs API 0.41.0, so ask `astral.supports("ui.send_event")`. Needs `ui.press`; API 0.27.0.
 ---@param identifier string
 ---@param event string
 ---@param payload? table<string, any>
@@ -2123,11 +2123,11 @@ function astral.ui.show(selector) end
 ---@param on_press? fun(node: astral.PatchTarget, action: string, value?: number) `value` is a slider's new position
 ---@return astral.Registration
 function astral.ui.insert(selector, build, on_press) end
----Puts rows first in the list that holds them, in your order; the others keep Discord's. `keys` are what follows `prefix` in the accessibility ids of the rows, or of an element inside them, such as channel ids for "dm.row:". Discord draws every row of that list while it has an order. An empty list gives the rows back. Lists whose rows Discord finds by place, such as messages, can't be ordered. At most 8 per plugin. Needs `ui.patch`; API 0.40.0.
+---Puts rows first in the list that holds them, in your order; the others keep Discord's. `keys` are what follows `prefix` in the accessibility ids of the rows, or of an element inside them, such as channel ids for "dm.row:". Discord draws every row of that list while it has an order. An empty list gives the rows back. Lists whose rows Discord finds by place, such as messages, can't be ordered. At most 8 per plugin. Needs `ui.patch`; API 0.41.0.
 ---@param prefix string accessibility id prefix, 3 to 95 characters
 ---@param keys string[] at most 1000
 function astral.ui.order_rows(prefix, keys) end
----What follows `prefix` in the accessibility ids of the rows Discord has drawn in a list, in Discord's own order even when `order_rows` gave them another. Empty while no such list is on screen. Needs `ui.patch`; API 0.40.0.
+---What follows `prefix` in the accessibility ids of the rows Discord has drawn in a list, in Discord's own order even when `order_rows` gave them another. Empty while no such list is on screen. Needs `ui.patch`; API 0.41.0.
 ---@param prefix string accessibility id prefix, 3 to 95 characters
 ---@return string[]
 function astral.ui.row_keys(prefix) end
@@ -2918,7 +2918,7 @@ function astral.messages.delete_local(channel_id, message_id) end
 ---@return astral.Registration
 function astral.messages.on_control(name, callback) end
 
----Does something with a message on screen the way Discord itself does it: opens its reply bar, starts an edit of your own message, or opens the reaction picker, the author's profile or the message menu. Answers false and why when it wasn't asked: "missing" when the message isn't on screen, "not_offered" when Discord doesn't offer that for it, such as an edit of someone else's, "not_listened" or "unsupported". Needs `ui.press`; API 0.40.0.
+---Does something with a message on screen the way Discord itself does it: opens its reply bar, starts an edit of your own message, or opens the reaction picker, the author's profile or the message menu. Answers false and why when it wasn't asked: "missing" when the message isn't on screen, "not_offered" when Discord doesn't offer that for it, such as an edit of someone else's, "not_listened" or "unsupported". Needs `ui.press`; API 0.41.0.
 ---@param message_id astral.MessageId
 ---@param action astral.MessageAct
 ---@return boolean sent

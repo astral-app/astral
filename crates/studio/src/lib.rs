@@ -802,6 +802,7 @@ mod clip;
 #[cfg_attr(not(feature = "preview"), allow(dead_code))]
 mod held_request;
 
+mod icon_recipe;
 mod keyboard;
 mod language_server;
 mod palette;

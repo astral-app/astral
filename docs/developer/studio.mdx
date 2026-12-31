@@ -55,6 +55,7 @@ icon: 'sparkle'
 | **Language** | The picker under **Conditions** sets `astral.i18n.locale` and shows Discord's own strings in that language, read from Phoenix's `strings.pack` (30 locales) |
 | **Format and lint** | ⌘S re-indents with tabs and renames `function` to `fn`. **Problems** lists compile warnings, runtime errors, unknown `astral.*` names and work inside a redraw callback that runs on every frame; once the plugin has run, the line that registered each hook shows its runs, average and worst time on the phone |
 | **Find bugs** | Runs the addon on a second, unseen phone without a network and tries gateway events, messages, settings, timers and restarts on it. It also opens every captured screen and presses what is there, opens links, joins and leaves voice channels, and shows the elements the addon changes even when no captured screen has them. Every condition in the code reports which way it went and what it compared, so the finder learns the values it needs: a magic word, a length over 2000 or an event without an author. A failure is repeated to be sure, then cut down to the fewest steps. **Play on the phone** does those steps on the phone you see, **Save as test** writes them into the test file, and **Ways never taken** lists the conditions nothing reached. |
+| **Look for bugs while I think** | A few seconds after an edit, the bug finder works by itself on a phone nobody sees. It first repeats the steps that led somewhere new or failed before, which it keeps in the browser. A line where the addon failed gets a quiet mark. It stops when you type again or leave the tab, rests on battery, and works for a shorter time where the browser does not tell about the battery. It is off by default on phones, tablets and small computers. |
 | **Crawl** | **Crawl screens** opens every screen with the addon running and lists those that failed, logged errors or show text below WCAG contrast (4.5:1, or 3:1 for large text) on the backdrop it is drawn on. Opening one outlines the failing text on the phone, which makes it a contrast check for a theme. It also puts a Hebrew name into every text an addon builds from a person's name and lists the texts whose words change places, with the line that made them |
 | **Matrix** | Opens the addon on an iPhone and an Android phone in each language, side by side. With **Together** on, what you tap, type or open on one phone happens on all of them. The studio then compares what the addon added, its texts, buttons and their order, and leaves out what Discord itself lays out differently. The first difference between iOS and Android is written under both phones, with the last call the two answered differently, such as `set_audio_rate`. A phone that doesn't show what you pressed says so |
 | **Phones and tablets** | Below 900 pixels wide the studio shows one pane at a time, with Code, Phone and Console tabs; the simulated phone takes your touches, so gestures work with your fingers |
@@ -84,6 +85,29 @@ A project holds any mix of plugins, themes, icon, font, emoji and sound packs an
 Every addon has the same menu, in the sidebar (right-click or **⋯**) and in the top bar: details, rename, duplicate, move, export, share link, publish and sync with GitHub, and delete.
 
 Opening a theme or pack shows its builder, and the phone redraws as you edit. **Keep on the phone** leaves it on while you work on another addon, so a plugin runs inside your theme, icons and fonts.
+
+An icon pack can hold a **recipe** instead of a picture for every icon. The phone redraws the icons Discord ships by it, so the pack contains none of Discord's art:
+
+```toml
+[recipe]
+pixels = 20
+thicker = 0.5
+
+[recipe.fill]
+from = "#8B5CF6"
+to = "#EC4899"
+angle = 90
+
+[recipe.inside]
+color = "#1E1B4B"
+
+[recipe.shadow]
+color = "#80000000"
+y = 1
+blur = 1.5
+```
+
+Only `[recipe.fill]` and its `from` are required. Lengths are in points of a 24 point icon. Icons the pack has a PNG for keep that PNG, and icons in color stay as Discord drew them. A phone makes the pictures in the background the first time a screen asks for them, and again for a new Discord build; until then Discord's own icon shows.
 
 In a font pack, **Draw your own** turns your handwriting into a font: write one letter after another with a finger, a pen or the mouse. Letters you skip come from the phone's own font, and **Bold** sets how much thicker the heavier weights are. The drawing stays in the font, so **Change your letters** goes on where you stopped.
 

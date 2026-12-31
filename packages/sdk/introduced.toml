@@ -1,10 +1,5 @@
-"0.40.0" = [
-	"astral.MessageAct",
-	"astral.messages.act",
-	"astral.score.play",
-	"astral.ui.order_rows",
-	"astral.ui.row_keys",
-]
+"0.41.0" = ["astral.MessageAct", "astral.messages.act", "astral.ui.order_rows", "astral.ui.row_keys"]
+"0.40.0" = ["astral.score.play"]
 "0.39.0" = ["astral.LiveSource", "astral.live"]
 "0.38.0" = ["astral.messages.on_control", "astral.text.markdown"]
 "0.37.0" = [
