@@ -12,6 +12,7 @@ pub mod cursor;
 pub mod dex;
 pub mod discord_locale;
 pub mod disk_full;
+pub mod entities;
 pub mod enums;
 pub mod executor;
 pub mod files;
