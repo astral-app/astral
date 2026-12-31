@@ -1,0 +1,35 @@
+name: Keep what this job compiled
+description: Saves the target folder to the Actions cache when the job runs on a hosted runner for main and main has none for these dependencies yet. Other jobs only read it, and the homelab keeps its builds on disk.
+
+runs:
+  using: composite
+  steps:
+    - name: Drop what no later build reads
+      id: trim
+      if: env.WHIZZLER_TARGET_KEY != ''
+      shell: bash
+      env:
+        LIMIT_MEGABYTES: "9000"
+      run: |
+        set -euo pipefail
+        if [ ! -d target ] || [ -L target ]; then
+          echo "This job left no target folder"
+          exit 0
+        fi
+        whizzler pool shutdown || true
+        find target -type d \( -name incremental -o -name examples -o -name tmp \) -prune -exec rm -rf {} +
+        size=$(du -sm target | cut -f1)
+        echo "$WHIZZLER_TARGET_KEY holds $size MB" | tee -a "$GITHUB_STEP_SUMMARY"
+        if [ "$size" -gt "$LIMIT_MEGABYTES" ]; then
+          echo "::warning::The target folder takes $size MB, more than the $LIMIT_MEGABYTES MB the Actions cache has room for, so it was not saved"
+          exit 0
+        fi
+        echo "save=true" >> "$GITHUB_OUTPUT"
+
+    - name: Save it
+      if: steps.trim.outputs.save == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: target
+        key: ${{ env.WHIZZLER_TARGET_KEY }}
