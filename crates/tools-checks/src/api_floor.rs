@@ -47,7 +47,7 @@ static API_VERSION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"ApiVersion::new\((\d+),\s*(\d+),\s*(\d+)\)").expect("api version pattern")
 });
 
-const WAITING_HOOK_API: ApiVersion = ApiVersion::new(0, 36, 0);
+const WAITING_HOOK_API: ApiVersion = ApiVersion::new(0, 37, 0);
 const WAITING_HOOK: &str = "a hook that waits with astral.await";
 
 pub struct Snapshot {

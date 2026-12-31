@@ -184,7 +184,7 @@ fn a_hook_that_waits_raises_the_floor() {
 
     assert_eq!(
         floor_of("fn(message) astral.sleep(5) return message end"),
-        Some(ApiVersion::new(0, 36, 0))
+        Some(ApiVersion::new(0, 37, 0))
     );
     assert_eq!(floor_of("fn() return astral.net.HOLD end"), None);
 }
