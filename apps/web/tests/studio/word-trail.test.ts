@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
 	type TrailLink,
+	doubtText,
 	editorPlace,
 	linkText,
 	momentOf,
@@ -52,6 +53,11 @@ describe('trail text', () => {
 	test('says when the source is lost', () => {
 		expect(sourceText({ source: 'bytes' })).toContain('is lost');
 		expect(momentOf({ source: 'bytes' })).toBeUndefined();
+	});
+
+	test('says that a step changed the word', () => {
+		expect(doubtText(LINK)).toBeUndefined();
+		expect(doubtText({ ...LINK, sure: false })).toContain('changed the word');
 	});
 
 	test('names what a step did', () => {

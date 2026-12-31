@@ -101,6 +101,21 @@ export function linkText(link: TrailLink): string {
 }
 
 /**
+ * Says why a step may not be the way the word went.
+ * @param link The step.
+ * @returns The reason, or undefined for a step that is certain.
+ */
+export function doubtText(link: TrailLink): string | undefined {
+	if (link.sure) {
+		return undefined;
+	}
+
+	return link.beside.length > 0
+		? 'The word could also have come from another text below.'
+		: 'This step changed the word, so the text before it does not contain it.';
+}
+
+/**
  * Finds the moment in History a source belongs to.
  * @param source Where the trail ends.
  * @returns The moment, or undefined when the source has none.

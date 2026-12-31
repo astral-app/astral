@@ -6,6 +6,7 @@ import {
 	type Trail,
 	type TrailLink,
 	type WordQuestion,
+	doubtText,
 	editorPlace,
 	linkText,
 	momentOf,
@@ -51,9 +52,7 @@ function TrailStep(props: {
 			</span>
 			<LineLink tools={props.tools} line={props.link.line} />
 			<code>{props.link.text}</code>
-			<Show when={!props.link.sure}>
-				<em>The word could also have come from another text below.</em>
-			</Show>
+			<Show when={doubtText(props.link)}>{(doubt) => <em>{doubt()}</em>}</Show>
 			<Show when={props.link.beside.length > 0}>
 				<div class='trail-beside'>
 					Together with
