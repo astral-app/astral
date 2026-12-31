@@ -1,16 +1,12 @@
 local patcher
-local gateway
 local refreshes = 0
 local values = { friendRequests = true, messageRequests = true }
 local listeners = {}
-local stored = {
-	relationships = { { key = "1", value = { id = "1", type = 3 } }, { key = "2", value = { id = "2", type = 1 } } },
-	channels = { { key = "0:5", value = { id = "5", is_message_request = true } } },
-}
+local views = {}
+local counts = { relationships = 1, private_channels = 1 }
 local labels = { [10] = "4 mentions" }
 astral = {
 	PatchNodeType = { Text = "text" },
-	Event = { Gateway = "gateway" },
 	i18n = { t = |key| -> key },
 	settings = {
 		values = values,
@@ -19,12 +15,10 @@ astral = {
 			listeners[key] = func
 		end,
 	},
-	discord = { stored_scan = |table_name| -> stored[table_name] },
-	events = {
-		on = fn(_, func)
-			gateway = func
-		end,
-	},
+	live = fn(options)
+		views[options.from] = options
+		return { count = || -> counts[options.from] }
+	end,
 	ui = {
 		patch = fn(_, func)
 			patcher = func
@@ -48,21 +42,15 @@ values.friendRequests = false
 assert(badge() == nil, "leaves the count alone with both switches off")
 values.friendRequests, values.messageRequests = true, true
 
-gateway({ type = astral.DispatchType.Ready, data = { relationships = { { id = "7", type = 3 }, { id = "8", type = 3 } }, private_channels = {} } })
-assert(badge().label.text == "2", "READY replaces the stored requests")
-gateway({ type = astral.DispatchType.RelationshipRemove, data = { id = "7" } })
-gateway({ type = astral.DispatchType.RelationshipAdd, data = { id = "9", type = 1 } })
-assert(badge().label.text == "3", "tracks requests as they come and go")
+assert(views.relationships.where({ type = "incoming" }) and not views.relationships.where({ type = "friend" }))
+assert(views.private_channels.where({ is_message_request = true }) and views.private_channels.where({ is_spam = true }))
+assert(not views.private_channels.where({ type = 1 }))
 
-refreshes = 0
-for index = 1, 20 do
-	gateway({ type = astral.DispatchType.ChannelUpdate, data = { id = $"c{index}" } })
-end
-assert(refreshes == 0, "an ordinary channel redraws nothing")
-gateway({ type = astral.DispatchType.ChannelCreate, data = { id = "c1", is_message_request = true } })
+counts.relationships = 3
+views.relationships.on_change({})
 assert(refreshes == 1, "a new request redraws the count")
-gateway({ type = astral.DispatchType.ChannelDelete, data = { id = "c1" } })
-assert(refreshes == 2, "a request that is gone redraws the count")
+assert(badge().hidden, "counts what is there now")
+counts.relationships = 1
 
 labels[10] = "1 mention"
 assert(badge().hidden, "hides the badge when only requests made it")

@@ -41,6 +41,8 @@ pub mod kept_answers;
 pub mod kept_secrets;
 pub mod keys;
 mod large_ready;
+pub mod live;
+pub mod live_steps;
 mod lock_boost;
 mod login_text;
 pub mod markdown;
@@ -686,6 +688,7 @@ pub struct Plugin {
     pub drawing: drawing::Drawing,
     pub commands: Vec<commands::Command>,
     pub control_handlers: Vec<controls::Handler>,
+    pub live_views: Vec<live::View>,
     pub web_scripts: Vec<web_scripts::WebScript>,
 }
 
@@ -1836,6 +1839,12 @@ fn halt(plugin: *mut Plugin) {
         core::mem::take(&mut plugin_ref.media_save_handlers),
     );
     release_all(lua.as_mut(), core::mem::take(&mut plugin_ref.send_previews));
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.live_views)
+            .iter()
+            .flat_map(live::View::references),
+    );
 
     if let Some(sandbox) = plugin_ref.sandbox.take() {
         drop(unsafe { Box::from_raw(sandbox.as_ptr()) });

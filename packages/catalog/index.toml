@@ -3033,11 +3033,11 @@ permissions = ["net.discord", "ui.toasts", "ui.composer", "messages.local", "dis
 [[plugins]]
 id = "astral.no-pending-count"
 name = "No Pending Count"
-version = "0.1.5"
-min_api_version = "0.2.0"
+version = "0.1.6"
+min_api_version = "0.39.0"
 description = "Hides the red counts for incoming friend requests and message requests."
 icon = "BellIcon"
-permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.gateway"]
+permissions = ["ui.patch", "discord.relationships", "discord.guilds"]
 base = "plugins/astral.no-pending-count/"
 added = 1796568778
 updated = 1798208004
@@ -3314,15 +3314,13 @@ permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.m
 [[plugins]]
 id = "astral.relationship-notifier"
 name = "Relationship Notifier"
-version = "0.2.10"
-min_api_version = "0.2.0"
+version = "0.2.11"
+min_api_version = "0.39.0"
 description = "Tells you when a friend removes you, a friend request is cancelled, or you're removed from a server or group DM. Friends and servers are also checked for changes while you were away."
 icon = "UserCircleIcon"
 permissions = [
-	"events.gateway",
 	"events.lifecycle",
 	"net.discord",
-	"discord.api",
 	"discord.users",
 	"discord.guilds",
 	"discord.relationships",

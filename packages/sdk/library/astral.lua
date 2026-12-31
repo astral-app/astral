@@ -481,6 +481,13 @@ local DispatchType = {
 	InteractionFailure = "INTERACTION_FAILURE",
 }
 
+---@enum astral.LiveSource
+local LiveSource = {
+	Relationships = "relationships",
+	Servers = "servers",
+	PrivateChannels = "private_channels",
+}
+
 ---@enum astral.Relationship
 local Relationship = {
 	Friend = "friend",
@@ -826,6 +833,7 @@ astral.PickedMediaType = PickedMediaType
 astral.DispatchProblem = DispatchProblem
 astral.Route = Route
 astral.DispatchType = DispatchType
+astral.LiveSource = LiveSource
 astral.Relationship = Relationship
 astral.TextStyle = TextStyle
 astral.MessageFlag = MessageFlag
@@ -888,6 +896,27 @@ function Signal:subscribe(watcher) end
 ---@param initial? any
 ---@return astral.Signal
 function astral.signal(initial) end
+
+---@class astral.LiveChange
+---@field added table[] rows that are new, or that `where` lets in now
+---@field changed table[] rows with a new name, type or other field
+---@field removed table[] rows that are gone, or that `where` leaves out now, as they were last known
+---@field away boolean whether it happened while astral did not listen, such as while Discord was closed
+---@field fresh boolean whether the rows started over, such as on the first start or for another account, so that `added` holds all of them
+---@class astral.LiveOptions
+---@field from astral.LiveSource relationships are `{ id, type, nickname, since, user_ignored, user = { id, username, global_name, avatar, bot } }` with an `astral.Relationship` as type; servers are `{ id, name, icon, owner_id }`; private channels are `{ id, type, name, icon, owner_id, recipient_ids, is_message_request, is_spam }`
+---@field where? fun(row: table): boolean keeps only the rows it returns true for
+---@field on_change? fun(change: astral.LiveChange)
+---@field remember? string a name to keep the rows under between starts, for each account. What changed while Discord was closed then arrives as a change with `away`. Needs `storage`
+---@class astral.LiveRows
+---@field all fun(self: astral.LiveRows): table[]
+---@field get fun(self: astral.LiveRows, id: string): table?
+---@field count fun(self: astral.LiveRows): integer
+---@field remove fun(self: astral.LiveRows) stops following
+---Follows what Discord knows about your relationships, servers or private channels: astral fills the rows, keeps them current and tells `on_change` only what was added, changed or removed, shortly after Discord has it. The rows start empty and are filled within moments. Only Discord's complete list at the start of a session decides that a row went away unseen, and a server with an outage stays. With `remember`, a row that only Discord's own store had and the list leaves out goes away with an empty change, as that is no news. Relationships need `discord.relationships`, the others `discord.guilds`. API 0.39.0.
+---@param options astral.LiveOptions
+---@return astral.LiveRows
+function astral.live(options) end
 
 astral.settings = {}
 ---@type table<string, astral.SettingValue>
