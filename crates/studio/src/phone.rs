@@ -22,7 +22,7 @@ use astral_phone::judge::trial::{Trial, Tried, Trying};
 use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
-use astral_phone::together::{self, Added, Step};
+use astral_phone::together::{self, Added, Difference, Step};
 
 use astral_phone::{
     App, Chaos, Frame, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why,
