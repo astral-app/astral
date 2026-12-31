@@ -481,9 +481,7 @@ pub(crate) fn name_of(pressed: &Pressed<'_>) -> String {
 }
 
 pub(crate) fn is_from_discord(node: &Value) -> bool {
-    node["id"]
-        .as_i64()
-        .is_some_and(|id| !ASTRAL_NODES.contains(&id))
+    node["id"].as_i64().is_some_and(is_discords)
 }
 
 /// Whether Discord drew the node with this number, not astral or an addon.
