@@ -24,7 +24,7 @@ import {
 	UsersIcon,
 	WandIcon,
 } from '~/ui/icons';
-import { Segmented } from '~/ui';
+import { Button, Segmented } from '~/ui';
 
 import { CodeEditor, type EditorApi } from './editor/code-editor';
 import { FileTabs } from './editor/file-tabs';
@@ -183,6 +183,13 @@ export function StudioApp() {
 	createEffect(
 		() => workspace.cloud.session,
 		(token) => session.control.relayFor(token),
+	);
+	createEffect(
+		() => ({
+			addon: `${studio.mode}:${workspace.projects.open?.addon ?? ''}`,
+			edits: isPlugin() ? '' : workspace.signature,
+		}),
+		({ addon }) => workspace.followOnPhone(addon),
 	);
 	createEffect(
 		() => session.control.chaos,
@@ -427,6 +434,13 @@ export function StudioApp() {
 				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => setGpuDrawing(!gpuSwitch()),
+			},
+			!plugin && {
+				id: 'wear',
+				label: workspace.worn.on ? 'Take off my phone' : 'Wear on my phone',
+				group: 'Phone',
+				icon: PhoneIcon,
+				run: () => void workspace.toggleOnPhone(),
 			},
 			plugin && {
 				id: 'push',
@@ -766,7 +780,23 @@ export function StudioApp() {
 							<UndoControls
 								of={isPlugin() ? session.steps : workspace.builderSteps}
 							/>
-							<Show when={isPlugin()}>
+							<Show
+								when={isPlugin()}
+								fallback={
+									<Button
+										size='sm'
+										variant='secondary'
+										aria-pressed={workspace.worn.on ? 'true' : 'false'}
+										title='Shows this on the paired phone as you edit it. What the phone had on comes back when you stop.'
+										onClick={() => void workspace.toggleOnPhone()}
+									>
+										<PhoneIcon />
+										{workspace.worn.on
+											? 'Take off my phone'
+											: 'Wear on my phone'}
+									</Button>
+								}
+							>
 								<PluginFacts session={session} />
 							</Show>
 						</div>

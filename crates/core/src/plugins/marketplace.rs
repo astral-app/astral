@@ -1896,6 +1896,7 @@ pub unsafe fn astral_marketplace_configure(
     };
 
     super::bundles::recover(&configured.state);
+    super::worn_draft::clear(&configured.state);
     CONFIG.store(Some(Arc::new(configured)));
 }
 

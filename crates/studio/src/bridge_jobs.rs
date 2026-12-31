@@ -86,6 +86,11 @@ pub fn job(path: &str, method: &str, body: &str) -> Result<Option<Job>, String> 
 
             Some(sending("POST", route, &json!({ "on": on })))
         }
+        ("POST", "/draft") => Some(sending(
+            "POST",
+            route,
+            &picked(&body, &["files", "wear", "stop"]),
+        )),
         ("POST", "/tree") => Some(sending("POST", route, &json!({}))),
         ("GET", "/presses") => {
             let after: i64 = asked(query, "after").parse().unwrap_or(0);
@@ -155,6 +160,14 @@ mod tests {
             json!({ "text": "hi" })
         );
         assert_eq!(body(&found("/tree", "POST", "{}")), json!({}));
+    }
+
+    #[test]
+    fn a_draft_reaches_the_phone_with_its_files() {
+        let sent = r#"{"files":[{"path":"theme.toml","start":0,"data":"AQI="}],"wear":["theme"]}"#;
+        let job = found("/draft", "POST", sent);
+        assert_eq!((job.method, job.route.as_str()), ("POST", "/draft"));
+        assert_eq!(body(&job), serde_json::from_str::<Value>(sent).unwrap());
     }
 
     #[test]
