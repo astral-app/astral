@@ -1,4 +1,6 @@
-use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value, json};
 
 use crate::ids;
 use crate::limits;
@@ -7,8 +9,8 @@ use crate::permissions::{BAN_MEMBERS, MANAGE_CHANNELS, MANAGE_GUILD, MANAGE_ROLE
 
 use crate::bots::command_index;
 use crate::expressions::Shelf;
-use crate::rest::{Answer, Call, invalid, unknown};
-use crate::state::{World, text};
+use crate::rest::{Answer, Call, invalid, public, unknown};
+use crate::state::{World, is_thread, text};
 
 const LOWEST_POSITION: u64 = 1;
 const SEARCH_PAGE: usize = 25;
@@ -41,6 +43,10 @@ impl World {
             ("GET", ["messages", "search"]) => Some(Ok(self.search(call, &|world, channel| {
                 world.channels[channel]["guild_id"] == guild
             }))),
+            ("POST", ["messages", "search", "tabs"]) => Some(Ok(self
+                .search_tabs(call.body, &|world, channel| {
+                    world.channels[channel]["guild_id"] == guild
+                }))),
             _ => None,
         }
     }
@@ -217,33 +223,86 @@ impl World {
         json!({ "threads": threads, "members": [], "has_more": false })
     }
 
+    pub(crate) fn thread_search(&self, call: &Call<'_>, parent: &str) -> Value {
+        let is_archived = call.query("archived").map(|wanted| wanted == "true");
+        let threads: Vec<&Value> = self
+            .channels
+            .values()
+            .filter(|channel| is_thread(channel) && channel["parent_id"] == parent)
+            .filter(|channel| {
+                is_archived
+                    .is_none_or(|wanted| channel["thread_metadata"]["archived"] == json!(wanted))
+            })
+            .take(SEARCH_PAGE)
+            .collect();
+        let of_each = |pick: &dyn Fn(&BTreeMap<u64, Value>) -> Option<Value>| -> Vec<Value> {
+            threads
+                .iter()
+                .filter_map(|thread| pick(self.messages.get(text(thread, "id"))?))
+                .collect()
+        };
+        let first = of_each(&|messages| messages.values().next().map(public));
+        let newest = of_each(&|messages| messages.values().next_back().map(public));
+
+        json!({
+            "threads": threads,
+            "members": [],
+            "has_more": false,
+            "total_results": threads.len(),
+            "first_messages": first,
+            "most_recent_messages": newest,
+        })
+    }
+
     pub(crate) fn search(&self, call: &Call<'_>, within: &dyn Fn(&World, &str) -> bool) -> Value {
-        let wanted = call.query("content").unwrap_or_default().to_lowercase();
-        let words: Vec<&str> = wanted.split_whitespace().collect();
-        let author = call.query("author_id");
-        let only = call.query("channel_id");
-        let skipped = call
-            .query("offset")
-            .and_then(|offset| offset.parse().ok())
-            .unwrap_or(0);
+        let mut found = self.found(&call.filters(), within);
+        found["analytics_id"] = Value::Null;
+        found["doing_deep_historical_index"] = json!(false);
+
+        found
+    }
+
+    /// The answer to several searches at once, one for each tab of the search page.
+    pub(crate) fn search_tabs(&self, body: &Value, within: &dyn Fn(&World, &str) -> bool) -> Value {
+        let tabs: Map<String, Value> = body["tabs"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(name, filters)| {
+                let mut filters = filters.clone();
+
+                if body["channel_ids"].is_array() {
+                    filters["channel_id"] = body["channel_ids"].clone();
+                }
+
+                let mut found = self.found(&filters, within);
+                found["channels"] = json!([]);
+                found["cursor"] = json!({});
+                found["time_spent_ms"] = json!(1);
+
+                (name.clone(), found)
+            })
+            .collect();
+
+        json!({ "analytics_id": null, "doing_deep_historical_index": false, "tabs": tabs })
+    }
+
+    fn found(&self, filters: &Value, within: &dyn Fn(&World, &str) -> bool) -> Value {
+        let only = wanted(&filters["channel_id"]);
+        let skipped = filters["offset"].as_u64().unwrap_or_default() as usize;
         let mut found: Vec<&Value> = self
             .messages
             .iter()
             .filter(|(channel, _)| {
                 self.channels.contains_key(*channel)
                     && within(self, channel)
-                    && only.is_none_or(|only| only == channel.as_str())
+                    && (only.is_empty() || only.contains(&channel.as_str()))
                     && self
                         .require(channel, crate::permissions::READ_HISTORY)
                         .is_ok()
             })
             .flat_map(|(_, messages)| messages.values())
-            .filter(|message| {
-                let content = text(message, "content").to_lowercase();
-
-                words.iter().all(|word| content.contains(word))
-                    && author.is_none_or(|author| message["author"]["id"] == author)
-            })
+            .filter(|message| is_match(message, filters))
             .collect();
         found.sort_by_key(|message| std::cmp::Reverse(ids::number(text(message, "id"))));
         let total = found.len();
@@ -252,14 +311,82 @@ impl World {
             .skip(skipped)
             .take(SEARCH_PAGE)
             .map(|message| {
-                let mut hit = crate::rest::public(message);
+                let mut hit = public(message);
                 hit["hit"] = json!(true);
+
+                if let Some(fields) = hit.as_object_mut() {
+                    fields.remove("reactions");
+                }
 
                 json!([hit])
             })
             .collect();
 
-        json!({ "total_results": total, "messages": page, "analytics_id": null, "doing_deep_historical_index": false })
+        json!({ "total_results": total, "messages": page })
+    }
+}
+
+fn wanted(filter: &Value) -> Vec<&str> {
+    filter
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .chain(filter.is_string().then_some(filter))
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+fn is_match(message: &Value, filters: &Value) -> bool {
+    let content = text(message, "content").to_lowercase();
+    let words = text(filters, "content").to_lowercase();
+    let authors = wanted(&filters["author_id"]);
+    let has = wanted(&filters["has"]);
+
+    words.split_whitespace().all(|word| content.contains(word))
+        && (authors.is_empty() || authors.contains(&text(&message["author"], "id")))
+        && (has.is_empty() || has.iter().any(|thing| has_thing(message, thing)))
+        && filters["pinned"]
+            .as_bool()
+            .is_none_or(|pinned| message["pinned"] == pinned)
+}
+
+/// Whether a message has a thing that Discord's search can ask for.
+fn has_thing(message: &Value, thing: &str) -> bool {
+    let is_any = |name: &str| {
+        message[name]
+            .as_array()
+            .is_some_and(|known| !known.is_empty())
+    };
+    let attached = |kind: &str| {
+        message["attachments"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|file| text(file, "content_type").starts_with(kind))
+    };
+    let embedded = |kinds: &[&str]| {
+        message["embeds"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|embed| {
+                kinds.contains(&text(embed, "type"))
+                    || kinds.iter().any(|kind| embed[*kind].is_object())
+            })
+    };
+
+    match thing {
+        "image" => attached("image/") || embedded(&["image", "thumbnail"]),
+        "video" => attached("video/") || embedded(&["video", "gifv"]),
+        "sound" => attached("audio/"),
+        "file" => is_any("attachments"),
+        "sticker" => is_any("sticker_items"),
+        "embed" => is_any("embeds"),
+        "link" => text(message, "content").contains("://"),
+        "poll" => message["poll"].is_object(),
+        "snapshot" => is_any("message_snapshots"),
+        _ => false,
     }
 }
 
