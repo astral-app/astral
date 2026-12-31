@@ -1,4 +1,4 @@
-//! Turns what the studio asks of `cargo astral dev bridge` into the job a paired phone runs itself.
+//! Turns what the studio asks of `whizzler astral dev bridge` into the job a paired phone runs itself.
 
 use std::collections::BTreeMap;
 

@@ -154,7 +154,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
 					type='button'
 					data-variant='secondary'
 					data-size='sm'
-					title='A file that cargo astral e2e runs on a phone or in CI'
+					title='A file that whizzler astral e2e runs on a phone or in CI'
 					onClick={() => void save()}
 				>
 					Save as scenario

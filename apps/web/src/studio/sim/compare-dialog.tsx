@@ -38,7 +38,7 @@ export function CompareDialog(props: {
 		} catch (error) {
 			setComparison(undefined);
 			setProblem(
-				`No paired phone answered: ${error instanceof Error ? error.message : String(error)}. Pair one with cargo astral dev, or open the studio from the phone's developer settings.`,
+				`No paired phone answered: ${error instanceof Error ? error.message : String(error)}. Pair one with whizzler astral dev, or open the studio from the phone's developer settings.`,
 			);
 		} finally {
 			setComparing(false);

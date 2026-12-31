@@ -16,7 +16,7 @@ pattern = "astral-api.dylib.dev"
 custom_domain = true
 
 [build]
-command = "cargo astral worker build ."
+command = "whizzler astral worker build ."
 
 [triggers]
 crons = ["*/15 * * * *", "7-59/15 * * * *"]
