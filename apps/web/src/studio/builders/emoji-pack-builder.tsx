@@ -1,6 +1,6 @@
 import './builders.css';
 
-import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+import { Show, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { loadEmoji, searchEmoji, type EmojiEntry } from '~/studio/discord-data/emoji';
 import { Button } from '~/ui';
