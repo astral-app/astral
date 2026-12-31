@@ -228,7 +228,7 @@ end)
 A view inserted with `touch = true` gets every finger on it, for a drum pad, a drawing area or a game stick (API 0.36.0). `on_press(node, action, touches)` then runs at most once a frame with a list of what happened: `{ finger, phase, x, y, time }`, where `phase` is `"down"`, `"move"` or `"up"`, `x` and `y` are points from the view's corner and `time` is milliseconds since the first finger. Only fingers that land inside the view are reported, and while one is down Discord gets no touches at all, so its lists stay still. Every finger that came down goes up again, also when a call interrupts the app. The view needs an `action` and a `label`. For people who use VoiceOver or TalkBack, activating it calls `on_press` without `touches`: do something useful then, such as playing the next note.
 
 ```lua
-astral.ui.insert("message.row:", fn()
+astral.ui.insert("message-row", fn()
 	return { action = "pad", touch = true, label = "Drum pad", width = 200, height = 120, background = "#5865F2" }
 end, fn(_, action, touches)
 	for touch in touches ?? { { phase = "down", y = 60 } } do
