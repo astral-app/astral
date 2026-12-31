@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 
-import type { Flow } from '~/studio/flow/engine';
-
 import { openStudio } from '../open-studio';
+
+import { botCheck } from './bot-check';
 
 await openStudio();
 
@@ -21,7 +21,7 @@ const SOURCE = `astral.events.on(astral.Event.Message, fn(message)
 end)`;
 
 const at = (text: string) => SOURCE.indexOf(text);
-const flow = (await Bun.file(new URL('./bot-check.json', import.meta.url)).json()) as Flow;
+const flow = botCheck;
 const scene = autoLayout(flow, 'Plugin');
 const handler = flow.lanes.flatMap((lane) => lane.branches).find(({ steps }) => steps.length === 3);
 const check = (text: string, line: number, side: boolean, left: string, right: string) => ({
