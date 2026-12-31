@@ -89,5 +89,16 @@ fn a_test_stops_on_the_line_that_fails_and_leaves_the_phone_usable() {
     );
     assert_eq!(progress, Progress::Passed);
 
+    for source in [
+        "phone.send(\"one\"):wait()\nlocal a = 1\nassert(a == 2)\n",
+        "phone.send(\"two\"):wait()\n\nerror(\"stop here\")\n",
+    ] {
+        let (progress, _) = run(&mut simulator, source);
+        assert!(
+            matches!(progress, Progress::Failed { line: 3, .. }),
+            "{progress:?}"
+        );
+    }
+
     let _ = std::fs::remove_dir_all(&folder);
 }
