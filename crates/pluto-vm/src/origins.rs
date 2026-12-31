@@ -378,6 +378,7 @@ pub(crate) fn enter(frames: &[Frame], native: &Native, arguments: &[Value]) -> S
     }
 
     let follows = follows(native, arguments);
+
     let mut call = Call {
         name: native.name,
         running: running(frames),

@@ -198,6 +198,7 @@ fn snippet(text: &Text, word: &Word) -> String {
     let from = shown.floor_char_boundary(at.saturating_sub(BEFORE_WORD).min(shown.len()));
     let to = shown.floor_char_boundary((from + LONGEST_SHOWN).min(shown.len()));
     let start = if from > 0 { "…" } else { "" };
+
     let end = if to < shown.len() || !text.is_whole() {
         "…"
     } else {
@@ -447,6 +448,7 @@ fn go_back(id: u32, word: Word) -> Trail {
         text: String::new(),
         word: word.shown(),
     };
+
     let mut next = Some((id, word));
 
     while let Some((id, word)) = next.take() {

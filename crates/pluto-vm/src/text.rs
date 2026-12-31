@@ -50,8 +50,10 @@ impl Str {
         let Ok(stored_length) = u32::try_from(length) else {
             panic!("string of {length} bytes is too large");
         };
+
         let layout = layout_for(length);
         let raw = unsafe { alloc(layout) } as *mut Header;
+
         let Some(header) = NonNull::new(raw) else {
             handle_alloc_error(layout);
         };
@@ -157,6 +159,7 @@ impl Clone for Str {
     #[inline(always)]
     fn clone(&self) -> Str {
         crate::shared::retain(&self.header().strong);
+
         Str {
             header: self.header,
         }

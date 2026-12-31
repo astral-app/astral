@@ -1423,7 +1423,7 @@ pub(crate) fn call_started(
     results: c_int,
     stage: &str,
 ) -> bool {
-    if !SETUP_STAGES.contains(&stage) {
+    if text_origins::is_on() && !SETUP_STAGES.contains(&stage) {
         text_origins::hand_over(unsafe { &*plugin }, arguments, stage);
     }
 

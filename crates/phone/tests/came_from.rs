@@ -63,11 +63,13 @@ impl Probe {
         simulator.keep_journal(true);
         add_screen(&mut simulator, "flow");
         simulator.boot();
+
         let mut probe = Self {
             simulator,
             root,
             now_ms: NOW_MS,
         };
+
         probe.settle();
 
         probe

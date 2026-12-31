@@ -15,6 +15,7 @@ use crate::wire::provenance::{self, Answer};
 
 /// What the engine calls every function of astral.
 const HOST_CALL: &str = "?";
+
 const OWN_CHUNKS: [&str; 2] = ["astral", "astral.type_checks"];
 const DEEPEST: usize = 8;
 const DEEPEST_SHOWN: usize = 6;
@@ -171,12 +172,14 @@ fn label_arguments(plugin: &Plugin, count: c_int, stage: &str) {
     let (kind, label) = FOLLOWED
         .with_borrow_mut(|followed| followed.next.take())
         .unwrap_or_else(|| (HANDED, stage.to_owned()));
+
     let mut labels = Labels {
         kind,
         label: &label,
         saved: Origin::NONE,
         left: MOST_LABELLED,
     };
+
     let first = lua.top() - count + 1;
 
     for index in first..=lua.top() {
@@ -329,6 +332,7 @@ pub(crate) fn answer(lua: &mut Lua) -> Outcome {
     }
 
     let call = format!("astral.{path}");
+
     let mut labels = Labels {
         kind: ANSWER,
         label: &call,
