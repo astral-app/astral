@@ -89,6 +89,13 @@ shows = true
 android = 0
 iphone = 0
 
+["astral.chatbox-avatar"]
+shows = true
+
+["astral.chatbox-avatar".errors]
+android = 0
+iphone = 0
+
 ["astral.clear-urls"]
 shows = false
 
@@ -170,6 +177,13 @@ iphone = 0
 shows = false
 
 ["astral.expression-tools".errors]
+android = 0
+iphone = 0
+
+["astral.fake-nitro"]
+shows = true
+
+["astral.fake-nitro".errors]
 android = 0
 iphone = 0
 
@@ -454,6 +468,13 @@ shows = false
 android = 0
 iphone = 0
 
+["astral.quick-delete"]
+shows = false
+
+["astral.quick-delete".errors]
+android = 0
+iphone = 0
+
 ["astral.quote-card"]
 shows = false
 
@@ -521,6 +542,13 @@ iphone = 0
 shows = false
 
 ["astral.shiki-codeblocks".errors]
+android = 0
+iphone = 0
+
+["astral.show-image-links"]
+shows = false
+
+["astral.show-image-links".errors]
 android = 0
 iphone = 0
 

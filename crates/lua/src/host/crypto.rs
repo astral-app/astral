@@ -2,6 +2,7 @@ use std::io::Read;
 
 use crate::handle::Lua;
 use astral_base::crypto::{hex, sha256};
+use astral_pluto_vm::randomness;
 
 use super::api::Outcome;
 
@@ -51,6 +52,11 @@ pub fn hmac_sha256_bytes(key: &[u8], message: &[u8]) -> [u8; 32] {
 
 pub fn random(length: usize) -> Result<Vec<u8>, String> {
     let mut bytes = vec![0u8; length];
+
+    if randomness::fill(&mut bytes) {
+        return Ok(bytes);
+    }
+
     std::fs::File::open("/dev/urandom")
         .and_then(|mut source| source.read_exact(&mut bytes))
         .map_err(|error| format!("astral.crypto: no system randomness: {error}"))?;

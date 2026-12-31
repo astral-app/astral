@@ -267,6 +267,7 @@ dependencies = [
  "ash",
  "astral-art",
  "astral-core",
+ "astral-data",
  "jni",
  "libc",
  "mimalloc",
@@ -301,7 +302,7 @@ name = "astral-base"
 version = "0.11.0"
 dependencies = [
  "arc-swap",
- "flate2",
+ "astral-supply",
  "icu_calendar",
  "icu_collator",
  "icu_datetime",
@@ -358,6 +359,14 @@ dependencies = [
  "x509-cert",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "astral-data"
+version = "0.1.0"
+dependencies = [
+ "astral-supply",
+ "flate2",
 ]
 
 [[package]]
@@ -487,6 +496,7 @@ version = "0.89.0"
 dependencies = [
  "astral-app-group",
  "astral-core",
+ "astral-data",
  "astral-ios-swift",
  "block2",
  "dispatch2",
@@ -539,6 +549,7 @@ name = "astral-lint"
 version = "0.10.0"
 dependencies = [
  "astral-pluto",
+ "astral-supply",
  "serde",
  "serde_json",
  "sha1",
@@ -553,6 +564,7 @@ dependencies = [
  "astral-lint",
  "astral-pluto",
  "astral-pluto-vm",
+ "astral-supply",
  "regex",
  "serde",
  "serde_json",
@@ -572,6 +584,7 @@ dependencies = [
  "astral-pluto",
  "astral-pluto-vm",
  "astral-sounds",
+ "astral-supply",
  "astral-wire",
  "chacha20poly1305",
  "flate2",
@@ -652,6 +665,7 @@ dependencies = [
  "astral-lint",
  "astral-mirror",
  "astral-pluto-vm",
+ "astral-supply",
  "astral-text",
  "astral-world",
  "serde",
@@ -743,6 +757,7 @@ version = "0.10.0"
 dependencies = [
  "astral-addon-rules",
  "astral-core",
+ "astral-data",
  "astral-graphics",
  "astral-layout",
  "astral-lint",
@@ -758,6 +773,13 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "astral-supply"
+version = "0.1.0"
+dependencies = [
+ "toml",
 ]
 
 [[package]]
@@ -787,6 +809,7 @@ name = "astral-tools"
 version = "0.89.0"
 dependencies = [
  "astral-core",
+ "astral-data",
  "astral-devices",
  "astral-graphics",
  "astral-launcher",
@@ -795,6 +818,7 @@ dependencies = [
  "astral-paint",
  "astral-phone",
  "astral-signed-app",
+ "astral-supply",
  "astral-text",
  "astral-tools-build",
  "astral-tools-checks",

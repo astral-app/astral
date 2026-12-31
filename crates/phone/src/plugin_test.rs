@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::hunt::Deed;
+use crate::hunt::{Attempt, Deed};
 use crate::journal::{Cause, Journal};
 use crate::scenario::Written;
 
@@ -69,6 +69,18 @@ local fn expect_calls(from, wanted, step)
 		until index > #calls or calls[index] == path
 		assert(index <= #calls, step .. ": expected a call to " .. path)
 	end
+end
+"#;
+
+const CHOSEN_START: &str = r#"
+local reseed = math.randomseed
+reseed(start)
+math.randomseed = fn(...)
+	if select('#', ...) > 0 then
+		return reseed(...)
+	end
+	start += 1
+	return reseed(start)
 end
 "#;
 
@@ -244,13 +256,13 @@ pub fn write_plugin_test(
     }
 }
 
-/// A test that repeats `deeds` and fails as long as the plugin does.
-pub fn write_hunted_test(deeds: &[Deed], problem: &str) -> Written {
+/// A test that repeats `attempt` and fails as long as the plugin does.
+pub fn write_hunted_test(attempt: &Attempt, problem: &str) -> Written {
     let mut missed = Vec::new();
     let mut chosen = String::new();
     let mut steps = String::new();
 
-    for deed in deeds {
+    for deed in &attempt.deeds {
         match deed {
             Deed::Setting { key, value, .. } => {
                 let _ = writeln!(chosen, "values[{}] = {}", lua_string(key), lua_value(value));
@@ -280,8 +292,12 @@ pub fn write_hunted_test(deeds: &[Deed], problem: &str) -> Written {
 
     let failed = problem.lines().next().unwrap_or_default();
 
+    let seed = attempt.seed;
+
     Written {
-        text: format!("{RECORDER}{HELPERS}\n-- {failed}\n{chosen}dofile(arg[1])\n{steps}"),
+        text: format!(
+            "{RECORDER}{HELPERS}\nlocal start = {seed}{CHOSEN_START}\n-- {failed}\n{chosen}dofile(arg[1])\n{steps}"
+        ),
         missed,
     }
 }
@@ -319,7 +335,13 @@ mod tests {
             },
             Deed::Restart,
         ];
-        let written = write_hunted_test(&deeds, "main:3: it broke\nstack traceback:");
+
+        let attempt = Attempt {
+            seed: 7,
+            deeds: deeds.into(),
+        };
+
+        let written = write_hunted_test(&attempt, "main:3: it broke\nstack traceback:");
 
         assert!(
             written.text.ends_with(
@@ -328,6 +350,7 @@ mod tests {
             "{}",
             written.text
         );
+        assert!(written.text.contains("\nlocal start = 7\n"));
         assert_eq!(written.missed, ["a restart"]);
     }
 

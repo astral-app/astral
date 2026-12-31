@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
 
+use astral_supply::{PERMISSIONS, kept_api};
 use serde::Deserialize;
 
-use crate::flow::words::LIBRARY;
 use crate::signatures;
 
-const PERMISSIONS: &str = include_str!("../../../../packages/sdk/permissions.toml");
 const NODE_PERMISSIONS: &str = include_str!("../../../../packages/sdk/node-permissions.toml");
 
 const EVENTS: &str = "astral.Event.";
@@ -17,6 +16,7 @@ const RUNS_NOW: [&str; 4] = [
     "astral.scope",
     "astral.ui.mount",
 ];
+
 const RUNS_NOW_PREFIX: &str = "astral.list.";
 
 const LIBRARY_RUNS_NOW: [&str; 7] = [
@@ -218,7 +218,7 @@ fn permissions() -> &'static BTreeMap<String, String> {
     static MAP: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
     MAP.get_or_init(|| {
-        toml::from_str::<Permissions>(PERMISSIONS)
+        toml::from_str::<Permissions>(PERMISSIONS.get())
             .expect("permissions.toml")
             .permissions
     })
@@ -283,7 +283,7 @@ pub(crate) fn takes_function(path: &str, index: usize) -> bool {
 
     TAKES
         .get_or_init(|| {
-            signatures::parse(LIBRARY)
+            signatures::parse(kept_api())
                 .into_iter()
                 .flat_map(|signature| {
                     let path = format!("astral.{}", signature.path);

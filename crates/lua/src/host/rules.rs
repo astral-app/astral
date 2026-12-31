@@ -240,7 +240,7 @@ impl PatchRule {
 
 impl Binding {
     fn value(&self) -> Option<f64> {
-        let chosen = host::stored(&self.setting)
+        let chosen = host::setting_value(&self.setting)
             .as_ref()
             .and_then(number)
             .or(self.fallback)?;
@@ -304,7 +304,7 @@ fn holds(conditions: &[Condition], row: &Row) -> bool {
     conditions.iter().all(|condition| {
         let found = match &condition.subject {
             Subject::Setting { key, fallback } => {
-                host::stored(key).unwrap_or_else(|| fallback.clone())
+                host::setting_value(key).unwrap_or_else(|| fallback.clone())
             }
             Subject::Fact(Fact::Key) => json!(row.key),
             Subject::Fact(Fact::ReplyToMe) => json!(row.replies_to_me),

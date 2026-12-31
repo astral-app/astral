@@ -20,6 +20,7 @@ mod op;
 mod packed;
 mod packlib;
 pub mod pattern;
+pub mod randomness;
 mod shape;
 mod shared;
 mod sizes;
