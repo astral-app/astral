@@ -52,6 +52,11 @@ fn staging_file(path: &Path) -> std::io::Result<(PathBuf, File)> {
 }
 
 pub(crate) fn flush(file: &File) -> std::io::Result<()> {
+    #[cfg(feature = "kill-points")]
+    if crate::kill_points::armed() {
+        return Ok(());
+    }
+
     if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
         Ok(())
     } else {

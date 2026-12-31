@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::network::{self, Probe};
-use crate::lua::host::http::{self, HttpRequest, HttpResponse};
+use crate::lua::host::http::{self, HttpDecision, HttpRequest, HttpResponse};
 use crate::network::gateway_url;
 use crate::support::address::{host_of, path_of};
 
@@ -112,7 +112,48 @@ pub enum Decision {
     },
 }
 
-pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
+/// What is known about a request before addons see it.
+struct Sorted {
+    flags: u32,
+    inspect: bool,
+    is_changed: bool,
+    sent_to: String,
+}
+
+/// Whether addons still have to see the request.
+enum Sorting {
+    Asks(HttpRequest, Sorted),
+    Decided(Decision),
+}
+
+/// Shows a request to the addons and waits on this thread while one of them holds it.
+pub fn begin_request(request: HttpRequest, stages: u32) -> Decision {
+    match sort(request, stages) {
+        Sorting::Decided(decision) => decision,
+        Sorting::Asks(mut request, sorted) => {
+            let decision = super::intercept_http_request(&mut request);
+            decide(request, sorted, decision)
+        }
+    }
+}
+
+/// Like `begin_request`, but calls `decided` from a worker after an addon held the request.
+pub fn begin_request_then(
+    request: HttpRequest,
+    stages: u32,
+    decided: impl FnOnce(Decision) + Send + 'static,
+) {
+    match sort(request, stages) {
+        Sorting::Decided(decision) => decided(decision),
+        Sorting::Asks(request, sorted) => {
+            http::intercept_request_then(request, move |request, decision| {
+                decided(decide(request, sorted, decision));
+            });
+        }
+    }
+}
+
+fn sort(mut request: HttpRequest, stages: u32) -> Sorting {
     if request.path.is_empty() {
         request.path = path_of(&request.url);
     }
@@ -128,7 +169,7 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
         }
 
         super::note_blocked_request();
-        return Decision::Block;
+        return Sorting::Decided(Decision::Block);
     }
 
     let mut changed = false;
@@ -150,29 +191,43 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
         changed = true;
     }
 
-    let intercepted = flags & INTERCEPT != 0;
+    let sorted = Sorted {
+        flags,
+        inspect,
+        is_changed: changed,
+        sent_to,
+    };
 
-    let passed = intercepted
-        .then(|| super::passed_requests::take(&request))
-        .flatten();
-
-    if let Some(id) = passed {
-        request.id = id;
-    } else if intercepted {
-        let decision = super::intercept_http_request(&mut request);
-
-        if let Some(response) = decision.response {
-            if inspect {
-                let answered = super::inspector::begin(&request, "answered by a plugin");
-                super::inspector::finish(answered, &response);
-            }
-
-            return Decision::Respond(response);
-        }
-
-        changed |= decision.changed;
+    if flags & INTERCEPT == 0 {
+        return Sorting::Decided(decide(request, sorted, HttpDecision::default()));
     }
 
+    if let Some(id) = super::passed_requests::take(&request) {
+        request.id = id;
+        return Sorting::Decided(decide(request, sorted, HttpDecision::default()));
+    }
+
+    Sorting::Asks(request, sorted)
+}
+
+fn decide(mut request: HttpRequest, sorted: Sorted, decision: HttpDecision) -> Decision {
+    let Sorted {
+        flags,
+        inspect,
+        is_changed,
+        sent_to,
+    } = sorted;
+
+    if let Some(response) = decision.response {
+        if inspect {
+            let answered = super::inspector::begin(&request, "answered by a plugin");
+            super::inspector::finish(answered, &response);
+        }
+
+        return Decision::Respond(response);
+    }
+
+    let changed = is_changed || decision.changed;
     http::forget_login_elsewhere(&mut request, &sent_to);
     let forwarded = changed.then(|| request.clone());
     let mark_staff = flags & MARK_STAFF != 0;
@@ -183,7 +238,7 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
         0
     };
 
-    let reads_response = intercepted && http::reads_response(&request);
+    let reads_response = flags & INTERCEPT != 0 && http::reads_response(&request);
 
     let exchange = (mark_staff || reads_response || inspected != 0).then(|| {
         remember(Pending {

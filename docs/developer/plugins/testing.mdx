@@ -47,6 +47,8 @@ phone.wait("the answer", || -> phone.sent().content == "pong")
 | `phone.set(key, value)` | Changes one of your settings |
 | `phone.wait(what, check)` | Waits up to 15 seconds for `check` to return something |
 
+In the [studio](/docs/developer/studio), **Tests** lists these files too, each with **Run on the phone**. The phone starts as new and runs the test while you watch: the line it is on is marked, and everything it did is listed. A test that fails stops there and leaves the phone on, so you can look at the screen it saw and go on by hand. Waiting follows the phone's own clock in both places.
+
 Both kinds of test can live in one plugin. `tests/*.lua` files keep using mocks.
 
 ## Properties

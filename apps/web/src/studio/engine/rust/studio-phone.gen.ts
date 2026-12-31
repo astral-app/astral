@@ -14,6 +14,8 @@ import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
 import type * as WorldCrowd from './world-crowd.gen';
 
+export type AddonTestCommand = { command: 'begin'; addon: string; file: string; source: string } | { command: 'stop' };
+
 export type BridgeRequest = { after?: number };
 
 export type BuildPalette = { palette?: string | null };

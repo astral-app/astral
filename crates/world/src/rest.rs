@@ -16,6 +16,7 @@ use crate::permissions::{
 };
 
 use crate::polls;
+use crate::previews::without_suppressed;
 use crate::settings;
 
 use crate::state::{
@@ -204,6 +205,7 @@ pub fn public(message: &Value) -> Value {
     }
 
     polls::without_voters(&mut message);
+    without_suppressed(&mut message);
 
     message
 }

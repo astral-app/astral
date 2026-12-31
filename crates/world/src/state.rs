@@ -9,6 +9,7 @@ use crate::calls::Call;
 use crate::ids;
 use crate::mirrored::has_flag;
 use crate::permissions::{self, EVERYTHING, MEMBER};
+use crate::previews::{Previews, drop_unlinked};
 
 pub const TEXT: u64 = 0;
 pub const DM: u64 = 1;
@@ -129,6 +130,7 @@ pub struct World {
     pub(crate) hidden: BTreeSet<String>,
     pub(crate) rights_changed: bool,
     pub(crate) promises: Vec<Promise>,
+    pub(crate) previews: Previews,
     pub unhurried: bool,
     events: Vec<Value>,
     sequence: u64,
@@ -441,6 +443,7 @@ impl World {
         let event = self.delivered(&message);
         self.emit("MESSAGE_CREATE", event);
         self.count_ping(&message);
+        self.await_preview(&message);
 
         message
     }
@@ -669,11 +672,16 @@ impl World {
             }
 
             self.address_after_edit(&mut message, before, &changes["allowed_mentions"]);
+            drop_unlinked(&mut message, before);
         }
 
         self.message_mut(channel, id)?.clone_from(&message);
         let event = self.delivered(&message);
         self.emit("MESSAGE_UPDATE", event);
+
+        if changes["content"].is_string() || changes["flags"].is_u64() {
+            self.await_preview(&message);
+        }
 
         Some(message)
     }

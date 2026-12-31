@@ -92,6 +92,26 @@ fn check_tool(binary: &'static str, arguments: &'static [&'static str]) -> Check
     })
 }
 
+/// An older Whizzler can compile code wrongly that the pinned one compiles right.
+fn pinned_whizzler() -> Result<String, String> {
+    let version = check_tool("whizzler", &["--version"])()?;
+    let pinned = repo::read(&repo::path(&[".github/actions/whizzler/revision"]))?;
+    let home = std::env::var_os("WHIZZLER_HOME").map_or_else(
+        || std::env::home_dir().unwrap_or_default().join(".whizzler"),
+        PathBuf::from,
+    );
+    let installed = std::fs::read_to_string(home.join("astral-revision")).unwrap_or_default();
+
+    if installed.trim() == pinned.trim() {
+        Ok(version)
+    } else {
+        Err(format!(
+            "{version} is not the pinned revision {}",
+            pinned.trim()
+        ))
+    }
+}
+
 pub fn version_matches(output: &str, pinned: &str) -> bool {
     let pattern = match pinned.strip_suffix(r".[0-9]+") {
         Some(minor) => format!(r"{}\.[0-9]+", regex::escape(minor)),
@@ -382,8 +402,8 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
         diagnosis(
             "whizzler",
             true,
-            check_tool("whizzler", &["--version"]),
-            "builds, checks and tests use it: sh .github/actions/whizzler/install.sh, then run: whizzler checkup",
+            Box::new(pinned_whizzler),
+            "builds and tests use it: sh .github/actions/whizzler/install.sh, then run: whizzler checkup",
         ),
         diagnosis(
             "cargo-nextest",

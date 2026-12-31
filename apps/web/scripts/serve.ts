@@ -1,33 +1,20 @@
 import { join } from 'node:path';
 
-import { ISOLATED_PAGE_HEADERS, ISOLATED_SCRIPT_HEADERS, isIsolatedPage } from '../build/isolation';
+import { IMMUTABLE, ISOLATED_PAGE_HEADERS, REVALIDATE, isIsolatedPage } from '../build/isolation';
+import { MOVED } from '../build/cloudflare';
 import { changedFile, encodedFile } from './encoded-file';
-import { isListingSearch } from './listing-search';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 3200);
 const dist = join(import.meta.dirname, '..', 'dist');
 const { default: server } = await import(join(dist, 'server', 'server.js'));
 
-// Vite content-hashes everything under assets/, so a URL there never changes content.
-const IMMUTABLE = {
-	'cache-control': 'public, max-age=31536000, immutable',
-	...ISOLATED_SCRIPT_HEADERS,
-};
-// Pages name the hashed assets of the build they came from, so a browser rechecks them instead of reusing a stale one.
-const REVALIDATE = { 'cache-control': 'no-cache' };
 const SERVICE_WORKER = 'studio-service-worker.js';
 const DEPLOY_HEALTH_ROUTE = '/api/auth/ok';
 const COMPRESSED = '.br';
 const DIFFERENCE = /^(.+)\.([\da-f]{64})\.dcz$/;
 const ENGINE = /^assets\/preview-[\w-]+\.wasm$/;
 const ENGINES = '/assets/preview-*.wasm';
-const MOVED = [
-	'release.json',
-	'app-repo-slim.json',
-	'app-repo-daily.json',
-	'app-repo-daily-slim.json',
-];
 const routes: Record<
 	string,
 	Bun.BunFile | Response | ((request: Request) => Response | Promise<Response>)
@@ -35,8 +22,8 @@ const routes: Record<
 	[DEPLOY_HEALTH_ROUTE]: () => Response.json({ ok: true }),
 };
 
-for (const name of MOVED) {
-	routes[`/${name}`] = () => Response.redirect(`/repo/${name}`, 302);
+for (const { from, to } of MOVED) {
+	routes[from] = () => Response.redirect(to, 302);
 }
 
 const paths = new Set(
@@ -81,8 +68,7 @@ for (const path of paths) {
 			: REVALIDATE;
 
 		// A handler, not a static Response, so a rebuild's page is read from disk on each request.
-		routes[route] = (request) =>
-			isListingSearch(request.url) ? server.fetch(request) : new Response(file, { headers });
+		routes[route] = () => new Response(file, { headers });
 	} else {
 		routes[route] = file;
 	}

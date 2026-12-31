@@ -1044,6 +1044,43 @@ button.console-row {
 	color: #23a55a;
 }
 
+.phone-test-script {
+	max-height: 260px;
+	margin: 0;
+	padding: 8px 0;
+	overflow: auto;
+	border-radius: 8px;
+	background: var(--surface-2);
+	font: 12px/1.5 var(--font-mono);
+	tab-size: 4;
+}
+
+.phone-test-line {
+	display: grid;
+	grid-template-columns: 40px 1fr;
+	white-space: pre;
+}
+
+.phone-test-line > span {
+	padding-right: 8px;
+	color: var(--fg-muted);
+	text-align: right;
+}
+
+.phone-test-line.current {
+	background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.phone-test-line.failed {
+	background: color-mix(in srgb, #f23f43 25%, transparent);
+}
+
+.phone-test-steps {
+	margin: 0;
+	padding-left: 24px;
+	font-size: 12px;
+}
+
 .tests-crawl {
 	display: flex;
 	flex-direction: column;

@@ -5,7 +5,7 @@ use astral_world::{Dice, body_misfits};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{API, Simulator, Waiting, request_of};
+use super::{API, Simulator, Waiting, is_done, request_of};
 
 const ONLINE_MS: f64 = 60.0;
 const UNSENT_MS: f64 = 1500.0;
@@ -277,10 +277,28 @@ impl Simulator {
         }
     }
 
-    fn send_unanswered(&mut self, method: &str, route: &str, body: &Value) -> bool {
-        let decision =
-            exchange::begin_request(request_of(method, route, body), exchange::EVERY_STAGE);
+    /// Has Discord take a message whose answer the connection loses.
+    fn send_unanswered(&mut self, channel: &str, nonce: &str, body: &Value) {
+        let route = format!("/channels/{channel}/messages");
+        let (channel, nonce) = (channel.to_owned(), nonce.to_owned());
+        let original = body.clone();
+        let asked = request_of("POST", &route, body);
 
+        self.decide_then(asked, move |simulator, decision| {
+            let is_sent = simulator.send_and_lose_answer(&route, original, decision);
+
+            if !is_sent {
+                simulator.fail_to_send(&channel, &nonce);
+            }
+        });
+    }
+
+    fn send_and_lose_answer(
+        &mut self,
+        route: &str,
+        original: Value,
+        decision: exchange::Decision,
+    ) -> bool {
         let exchange::Decision::Forward { request, exchange } = decision else {
             return false;
         };
@@ -289,15 +307,19 @@ impl Simulator {
             exchange::abandon(exchange, LOST_ERROR);
         }
 
-        let body = request.map_or_else(
-            || body.clone(),
-            |request| serde_json::from_slice(&request.body).unwrap_or(Value::Null),
-        );
-        let answer = self.server.request(method, route, &body);
+        let body = request.map_or(original, |request| {
+            serde_json::from_slice(&request.body).unwrap_or(Value::Null)
+        });
+        let answer = self.server.request("POST", route, &body);
         self.sync();
-        self.tell_lost_answer(method, route, answer.status);
+        self.tell_lost_answer("POST", route, answer.status);
 
         answer.status < 300
+    }
+
+    fn fail_to_send(&mut self, channel: &str, nonce: &str) {
+        self.client.mark_unsent(channel, nonce, true);
+        self.stale = true;
     }
 
     fn tell_loss(&self, method: &str, route: &str, reason: &str) {
@@ -403,20 +425,19 @@ impl Simulator {
             let route = format!("/channels/{channel}/messages");
             let fate = self.connection.fate();
 
-            let is_sent = match fate {
-                Fate::Answered => self
-                    .discord_request("POST", &route, &body)
-                    .is_some_and(|response| response.status < 300),
+            match fate {
+                Fate::Answered => {
+                    self.request_then("POST", &route, &body, move |simulator, answer| {
+                        if !is_done(answer.as_ref()) {
+                            simulator.fail_to_send(&channel, &nonce);
+                        }
+                    });
+                }
                 Fate::NeverArrives => {
                     self.tell_loss("POST", &route, LOST_ON_THE_WAY);
-                    false
+                    self.fail_to_send(&channel, &nonce);
                 }
-                Fate::AnswerLost => self.send_unanswered("POST", &route, &body),
-            };
-
-            if !is_sent {
-                self.client.mark_unsent(&channel, &nonce, true);
-                self.stale = true;
+                Fate::AnswerLost => self.send_unanswered(&channel, &nonce, &body),
             }
         }
     }

@@ -1,6 +1,7 @@
 import { compiledEngine } from '~/studio/engine/compiled-engine';
 import { fetchText, longString } from '~/studio/session';
 
+import { testFiles } from './test-files';
 import { runOnLanes, workerCount } from './test-pool';
 import type { TestJob, TestReply } from './test-worker';
 
@@ -9,6 +10,8 @@ import property from '../../../../../crates/tools/support/property.lua?raw';
 import standalone from '../../../../../crates/tools/support/standalone-harness.lua?raw';
 import utilities from '../../../../../crates/tools/support/test-utilities.lua?raw';
 import prelude from '../../../../../crates/lua/src/prelude.lua?raw';
+
+export { testFiles };
 
 export type Platform = 'ios' | 'android';
 
@@ -57,17 +60,6 @@ function parseReply(text: string): HarnessReply {
 	} catch {
 		return { ok: false, output: [], error: text || 'The test harness returned nothing.' };
 	}
-}
-
-/**
- * The test files of a project: every `tests/*.lua` path.
- * @param files The project's files by path.
- * @returns The test paths, sorted.
- */
-export function testFiles(files: Record<string, string>): string[] {
-	return Object.keys(files)
-		.filter((path) => path.startsWith('tests/') && path.endsWith('.lua'))
-		.toSorted();
 }
 
 type Job = { file: string; platform: Platform; program: string };
