@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use astral_base::sqlite_api::{self as sqlite, Bound, Database};
 use serde_json::{Value, json};
@@ -8,20 +8,36 @@ const SYNC_BATCH: i64 = 5_000;
 const SYNC_BATCHES_PER_SEARCH: usize = 4;
 pub const MAXIMUM_RESULTS: usize = 100;
 const MAXIMUM_TERMS: usize = 16;
+const LAYOUT: i64 = 2;
+const FILE_PREFIX: &str = "message-search-";
+const FILE_SUFFIX: &str = ".sqlite";
+const JOURNAL_SUFFIX: &str = "-journal";
 
 const SCHEMA: [&str; 3] = [
     "CREATE VIRTUAL TABLE IF NOT EXISTS documents USING fts5(content, tokenize = 'unicode61 remove_diacritics 2')",
-    "CREATE TABLE IF NOT EXISTS sources (k TEXT PRIMARY KEY, document INTEGER NOT NULL, channel_id TEXT, author_id TEXT)",
-    "CREATE TABLE IF NOT EXISTS progress (id INTEGER PRIMARY KEY CHECK (id = 1), last_row INTEGER NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS sources (document INTEGER PRIMARY KEY, k TEXT NOT NULL, channel_id TEXT, author_id TEXT)",
+    "CREATE TEMP TABLE IF NOT EXISTS picked (document INTEGER PRIMARY KEY)",
 ];
 
-const FRESH_ROWS: &str = "CREATE TEMP TABLE fresh AS SELECT rowid AS document, k, json_extract(v, '$.content') AS content, json_extract(v, '$.channel_id') AS channel_id, json_extract(v, '$.author.id') AS author_id FROM phoenix.messages WHERE rowid > ?1 ORDER BY rowid LIMIT ?2";
+const ERASE_FREED_PAGES: &str = "PRAGMA main.secure_delete = ON";
 
-const SYNC_STEPS: [&str; 4] = [
-    "DELETE FROM documents WHERE rowid IN (SELECT sources.document FROM sources JOIN fresh ON fresh.k = sources.k)",
-    "INSERT INTO documents (rowid, content) SELECT document, content FROM fresh WHERE content IS NOT NULL AND content != ''",
-    "INSERT OR REPLACE INTO sources (k, document, channel_id, author_id) SELECT k, document, channel_id, author_id FROM fresh",
-    "INSERT OR REPLACE INTO progress (id, last_row) SELECT 1, max(document) FROM fresh HAVING count(*) > 0",
+const ERASE_DELETED_TERMS: &str =
+    "INSERT INTO documents (documents, rank) VALUES ('secure-delete', 1)";
+
+const REWRITE_TERMS: &str = "INSERT INTO documents (documents) VALUES ('optimize')";
+
+const PICK_GONE: &str = "INSERT INTO picked SELECT document FROM sources WHERE NOT EXISTS (SELECT 1 FROM phoenix.messages AS live WHERE live.k = sources.k AND live.rowid = sources.document)";
+const PICK_MISSING: &str = "INSERT INTO picked SELECT live.rowid FROM phoenix.messages AS live WHERE NOT EXISTS (SELECT 1 FROM sources WHERE sources.document = live.rowid) ORDER BY +live.rowid DESC LIMIT ?1";
+const CLEAR_PICKED: &str = "DELETE FROM picked";
+
+const DROP_PICKED: [&str; 2] = [
+    "DELETE FROM documents WHERE rowid IN (SELECT document FROM picked)",
+    "DELETE FROM sources WHERE document IN (SELECT document FROM picked)",
+];
+
+const ADD_PICKED: [&str; 2] = [
+    "INSERT INTO documents (rowid, content) SELECT live.rowid, json_extract(live.v, '$.content') FROM picked JOIN phoenix.messages AS live ON live.rowid = picked.document WHERE json_extract(live.v, '$.content') != ''",
+    "INSERT INTO sources (document, k, channel_id, author_id) SELECT live.rowid, live.k, json_extract(live.v, '$.channel_id'), json_extract(live.v, '$.author.id') FROM picked JOIN phoenix.messages AS live ON live.rowid = picked.document",
 ];
 
 const SEARCH: &str = "SELECT sources.channel_id, sources.author_id, sources.k, json_extract(live.v, '$.content') FROM documents JOIN sources ON sources.document = documents.rowid JOIN phoenix.messages AS live ON live.k = sources.k AND live.rowid = sources.document WHERE documents MATCH ?1 AND (?2 IS NULL OR sources.channel_id = ?2) ORDER BY documents.rowid DESC LIMIT ?3";
@@ -29,9 +45,22 @@ const SEARCH: &str = "SELECT sources.channel_id, sources.author_id, sources.k, j
 struct Index {
     store: PathBuf,
     database: Database,
+    erases_terms: bool,
+    synced_version: Option<i64>,
+}
+
+pub struct Found {
+    pub messages: Vec<Value>,
+    pub catching_up: bool,
 }
 
 static INDEX: Mutex<Option<Index>> = Mutex::new(None);
+
+fn held_index() -> MutexGuard<'static, Option<Index>> {
+    INDEX
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 fn index_path(directory: &Path, store: &Path) -> PathBuf {
     let owner = store.parent().and_then(Path::file_name).map_or_else(
@@ -39,7 +68,67 @@ fn index_path(directory: &Path, store: &Path) -> PathBuf {
         |name| name.to_string_lossy().into_owned(),
     );
 
-    directory.join(format!("message-search-{owner}.sqlite"))
+    directory.join(format!("{FILE_PREFIX}{owner}{FILE_SUFFIX}"))
+}
+
+fn owner_of(index: &Path) -> Option<&str> {
+    index
+        .file_name()?
+        .to_str()?
+        .strip_prefix(FILE_PREFIX)?
+        .strip_suffix(FILE_SUFFIX)
+}
+
+fn remove_index(path: &Path) -> std::io::Result<()> {
+    let mut journal = path.as_os_str().to_owned();
+    journal.push(JOURNAL_SUFFIX);
+    let _ = std::fs::remove_file(journal);
+
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Deletes the search indexes of accounts whose message store no longer exists.
+pub fn forget_gone_accounts(directory: &Path) {
+    if let Some(stores) = crate::cache::stores_directory() {
+        forget_gone_accounts_in(directory, &stores);
+    }
+}
+
+/// Does the same for the message stores in the given folder.
+pub fn forget_gone_accounts_in(directory: &Path, stores: &Path) {
+    if !stores.is_dir() {
+        return;
+    }
+
+    let mut held = held_index();
+
+    for file in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        let path = file.path();
+
+        let Some(store) = owner_of(&path).map(|owner| stores.join(owner)) else {
+            continue;
+        };
+
+        if !matches!(store.try_exists(), Ok(false)) {
+            continue;
+        }
+
+        if held
+            .as_ref()
+            .is_some_and(|index| index.store.starts_with(&store))
+        {
+            *held = None;
+        }
+
+        if let Err(error) = remove_index(&path) {
+            astral_base::log::write_host(&format!(
+                "Failed to delete the message search index of a removed account: {error}"
+            ));
+        }
+    }
 }
 
 fn run(database: &Database, sql: &str, values: &[Bound<'_>]) -> Result<(), String> {
@@ -51,15 +140,49 @@ fn run(database: &Database, sql: &str, values: &[Bound<'_>]) -> Result<(), Strin
     }
 }
 
-fn open(directory: &Path, store: &Path) -> Result<Database, String> {
-    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
-    let path = index_path(directory, store);
+fn number(database: &Database, sql: &str) -> Option<i64> {
+    let mut statement = database.prepare_bound(sql, &[]).ok()?;
+
+    (statement.step() == sqlite::ROW).then(|| statement.integer(0))
+}
+
+fn open_file(path: &Path) -> Result<Database, String> {
     let database = Database::open(
         &path.to_string_lossy(),
         sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE | sqlite::OPEN_URI | sqlite::OPEN_FULLMUTEX,
     )
     .ok_or("could not open the message search index")?;
     database.busy_timeout(200);
+
+    Ok(database)
+}
+
+fn open_current_layout(path: &Path) -> Result<Database, String> {
+    if path.exists() {
+        let database = open_file(path)?;
+
+        if number(&database, "PRAGMA main.user_version") == Some(LAYOUT) {
+            return Ok(database);
+        }
+
+        drop(database);
+        remove_index(path).map_err(|error| error.to_string())?;
+    }
+
+    let database = open_file(path)?;
+    run(
+        &database,
+        &format!("PRAGMA main.user_version = {LAYOUT}"),
+        &[],
+    )?;
+
+    Ok(database)
+}
+
+fn open(directory: &Path, store: &Path) -> Result<Index, String> {
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let database = open_current_layout(&index_path(directory, store))?;
+    run(&database, ERASE_FREED_PAGES, &[])?;
 
     for statement in SCHEMA {
         run(&database, statement, &[])?;
@@ -72,41 +195,76 @@ fn open(directory: &Path, store: &Path) -> Result<Database, String> {
         &[Bound::Text(phoenix.as_bytes())],
     )?;
 
-    Ok(database)
-}
-
-fn last_row(database: &Database) -> i64 {
-    database
-        .prepare_bound("SELECT last_row FROM progress WHERE id = 1", &[])
-        .ok()
-        .and_then(|mut statement| (statement.step() == sqlite::ROW).then(|| statement.integer(0)))
-        .unwrap_or(0)
-}
-
-fn sync_batch(database: &Database) -> Result<bool, String> {
-    let before = last_row(database);
-    run(database, "DROP TABLE IF EXISTS temp.fresh", &[])?;
-    run(
+    Ok(Index {
+        store: store.to_owned(),
+        erases_terms: run(&database, ERASE_DELETED_TERMS, &[]).is_ok(),
         database,
-        FRESH_ROWS,
-        &[Bound::Integer(before), Bound::Integer(SYNC_BATCH)],
-    )?;
-    run(database, "BEGIN", &[])?;
+        synced_version: None,
+    })
+}
 
-    for step in SYNC_STEPS {
-        if let Err(error) = run(database, step, &[]) {
-            let _ = run(database, "ROLLBACK", &[]);
-            return Err(error);
+fn pick(database: &Database, sql: &str, values: &[Bound<'_>]) -> Result<i64, String> {
+    run(database, CLEAR_PICKED, &[])?;
+    run(database, sql, values)?;
+
+    Ok(database.changes())
+}
+
+fn drop_gone(index: &Index) -> Result<(), String> {
+    if pick(&index.database, PICK_GONE, &[])? == 0 {
+        return Ok(());
+    }
+
+    for step in DROP_PICKED {
+        run(&index.database, step, &[])?;
+    }
+
+    if index.erases_terms {
+        return Ok(());
+    }
+
+    run(&index.database, REWRITE_TERMS, &[])
+}
+
+fn add_newest_missing(database: &Database) -> Result<i64, String> {
+    let picked = pick(database, PICK_MISSING, &[Bound::Integer(SYNC_BATCH)])?;
+
+    if picked > 0 {
+        for step in ADD_PICKED {
+            run(database, step, &[])?;
         }
     }
 
-    run(database, "COMMIT", &[])?;
-    Ok(last_row(database) > before)
+    Ok(picked)
 }
 
-fn sync(database: &Database) -> Result<(), String> {
+fn sync_batch(index: &Index) -> Result<bool, String> {
+    let database = &index.database;
+    run(database, "BEGIN", &[])?;
+
+    let added = drop_gone(index)
+        .and_then(|()| add_newest_missing(database))
+        .and_then(|added| run(database, "COMMIT", &[]).map(|()| added));
+
+    if added.is_err() {
+        let _ = run(database, "ROLLBACK", &[]);
+    }
+
+    added.map(|added| added == SYNC_BATCH)
+}
+
+fn sync(index: &mut Index) -> Result<(), String> {
+    let version = number(&index.database, "PRAGMA phoenix.data_version");
+
+    if version.is_some() && index.synced_version == version {
+        return Ok(());
+    }
+
+    index.synced_version = None;
+
     for _ in 0..SYNC_BATCHES_PER_SEARCH {
-        if !sync_batch(database)? {
+        if !sync_batch(index)? {
+            index.synced_version = version;
             break;
         }
     }
@@ -171,27 +329,27 @@ pub fn search_in(
     query: &str,
     channel: Option<&str>,
     limit: usize,
-) -> Result<Vec<Value>, String> {
+) -> Result<Found, String> {
     let Some(expression) = match_expression(query) else {
-        return Ok(Vec::new());
-    };
-    let mut guard = INDEX
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-
-    if guard.as_ref().is_none_or(|index| index.store != store) {
-        *guard = Some(Index {
-            store: store.to_owned(),
-            database: open(directory, store)?,
+        return Ok(Found {
+            messages: Vec::new(),
+            catching_up: false,
         });
+    };
+
+    let mut held = held_index();
+
+    if held.as_ref().is_none_or(|index| index.store != store) {
+        *held = Some(open(directory, store)?);
     }
 
-    let database = &guard
-        .as_ref()
-        .ok_or("message search index missing")?
-        .database;
-    sync(database)?;
-    results(database, &expression, channel, limit)
+    let index = held.as_mut().ok_or("message search index missing")?;
+    sync(index)?;
+
+    Ok(Found {
+        messages: results(&index.database, &expression, channel, limit)?,
+        catching_up: index.synced_version.is_none(),
+    })
 }
 
 pub fn search(
@@ -199,7 +357,7 @@ pub fn search(
     query: &str,
     channel: Option<&str>,
     limit: usize,
-) -> Result<Vec<Value>, String> {
+) -> Result<Found, String> {
     let store = crate::cache::store_path().ok_or("Discord's message cache is not open yet")?;
 
     search_in(directory, &store, query, channel, limit)
