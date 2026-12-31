@@ -4,7 +4,9 @@ use astral_wire::backdrop::{
     LivingLayer, astral_wire_refresh_backdrop, set_living, wire_observe_app_gradient,
 };
 
+use astral_wire::chat_pulse::{self, Happening, Pulse};
 use astral_wire::format::{MAX_SPANS, Span, scan};
+use astral_wire::ids::wire_set_current_channel;
 use astral_wire::insert::InsertMotion;
 use astral_wire::loops;
 use astral_wire::out::{AstralWireBuffer, Out};
@@ -335,9 +337,123 @@ fn a_living_background_moves_only_while_its_chat_exists() {
 fn stripes() -> Painting {
     Painting {
         source: "the shader".to_owned(),
-        inputs: vec![0.0, 1.0],
+        inputs: vec![0.0; 24],
         speed: 1.0,
+        listens: false,
+        wakes: false,
     }
+}
+
+const OPEN_CHAT: u64 = 709_062_739_581_992_968;
+const TEN_MINUTES: usize = 600;
+const SECOND: f64 = 1000.0;
+
+fn waiting() -> Painting {
+    Painting {
+        listens: true,
+        wakes: true,
+        ..stripes()
+    }
+}
+
+/// The pictures drawn while somebody reads for ten minutes, scrolling every few seconds.
+fn pictures_while_reading(
+    phone: &mut Phone,
+    body: i32,
+    painting: Painting,
+    message_every: usize,
+) -> usize {
+    set_living(Vec::new(), Some(painting), 1.0);
+    observed(&chat(body));
+    let mut pictures = 0;
+
+    for second in 0..TEN_MINUTES {
+        if second % 8 == 0 {
+            loops::note_touch();
+        }
+
+        if second % message_every == 0 {
+            chat_pulse::note(OPEN_CHAT, Happening::Message { author: 1 });
+        }
+
+        pictures += phone.updates_in(SECOND);
+    }
+
+    set_living(Vec::new(), None, 1.0);
+    pictures
+}
+
+#[test]
+fn a_shader_that_waits_for_messages_draws_far_fewer_pictures() {
+    let mut phone = Phone::with_engine();
+    name_properties_and(&["clip", "shaderSource", "uniforms"]);
+    wire_set_current_channel(OPEN_CHAT);
+
+    for (name, body, message_every, most) in [("quiet", 900, 60, 1100), ("busy", 920, 2, 5000)] {
+        let always = pictures_while_reading(&mut phone, body, stripes(), message_every);
+        let woken = pictures_while_reading(&mut phone, body + 10, waiting(), message_every);
+        println!("{name}: {always} pictures always moving, {woken} when woken by messages");
+        assert!(always > 12_000, "{name}: {always}");
+        assert!((500..most).contains(&woken), "{name}: {woken}");
+        assert!(woken * 10 <= always * 3, "{name}: {woken} of {always}");
+    }
+
+    wire_set_current_channel(0);
+}
+
+#[test]
+fn a_message_moves_a_waiting_shader_for_three_seconds() {
+    let mut phone = Phone::with_engine();
+    name_properties_and(&["clip", "shaderSource", "uniforms"]);
+    wire_set_current_channel(OPEN_CHAT);
+    set_living(Vec::new(), Some(waiting()), 1.0);
+    observed(&chat(950));
+    loops::note_touch();
+    phone.updates_in(SECOND);
+    assert_eq!(phone.updates_in(SECOND), 0);
+
+    let message = Happening::Message { author: 1 };
+    assert!(!chat_pulse::note(OPEN_CHAT + 1, message));
+    assert!(!chat_pulse::note(OPEN_CHAT, Happening::Typing { user: 2 }));
+    assert_eq!(phone.updates_in(SECOND), 0);
+    assert!(chat_pulse::note(OPEN_CHAT, message));
+    assert!(phone.updates_in(3.0 * SECOND) > 60);
+    phone.updates_in(SECOND);
+    assert_eq!(phone.updates_in(SECOND), 0);
+
+    loops::set_reduced(true);
+    chat_pulse::note(OPEN_CHAT, message);
+    assert_eq!(phone.updates_in(SECOND), 0);
+    loops::set_reduced(false);
+    set_living(Vec::new(), None, 1.0);
+    assert!(!chat_pulse::note(OPEN_CHAT, message));
+    wire_set_current_channel(0);
+}
+
+#[test]
+fn the_pulse_counts_messages_and_typing_people_of_one_chat() {
+    let mut pulse = Pulse::new();
+    assert_eq!(pulse.numbers(OPEN_CHAT, 0.0), [0.0, 3600.0, 0.0]);
+
+    pulse.note(OPEN_CHAT, Happening::Typing { user: 1 }, 0.0);
+    pulse.note(OPEN_CHAT, Happening::Typing { user: 1 }, 500.0);
+    pulse.note(OPEN_CHAT, Happening::Typing { user: 2 }, 500.0);
+    assert_eq!(pulse.numbers(OPEN_CHAT, 600.0)[2], 2.0);
+    pulse.note(OPEN_CHAT, Happening::Message { author: 1 }, 1000.0);
+    let [lively, quiet, typing] = pulse.numbers(OPEN_CHAT, 3000.0);
+    assert!(lively > 0.0 && lively < 0.3);
+    assert_eq!((quiet, typing), (2.0, 1.0));
+    assert_eq!(pulse.numbers(OPEN_CHAT, 20_000.0)[2], 0.0);
+
+    for index in 0..60 {
+        let now = 20_000.0 + f64::from(index) * 500.0;
+        pulse.note(OPEN_CHAT, Happening::Message { author: 1 }, now);
+    }
+
+    assert!(pulse.numbers(OPEN_CHAT, 50_000.0)[0] > 0.9);
+    assert!(pulse.numbers(OPEN_CHAT, 500_000.0)[0] < 0.01);
+    assert_eq!(pulse.numbers(OPEN_CHAT + 1, 50_000.0), [0.0, 3600.0, 0.0]);
+    assert_eq!(pulse.pace(pulse.wave_end()), 0.0);
 }
 
 #[test]
@@ -369,10 +485,12 @@ fn a_shader_is_drawn_thirty_times_a_second_until_the_phone_is_left_alone() {
 fn a_discord_without_shaders_shows_the_pictures_instead() {
     let _phone = Phone::with_engine();
     name_properties_and(&["clip"]);
+
     let picture = LivingLayer {
         picture: "res://one".to_owned(),
         motion: drifting(),
     };
+
     set_living(vec![picture], Some(stripes()), 1.0);
     let shown = String::from_utf8_lossy(&observed(&chat(800))).into_owned();
     assert!(shown.contains("res://one") && !shown.contains("the shader"));

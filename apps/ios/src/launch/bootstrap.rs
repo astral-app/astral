@@ -11,6 +11,7 @@ use objc2_foundation::{NSArray, NSDictionary, NSString};
 use serde_json::{Value, json};
 
 use astral_core::app::{self, Launch, state::Platform};
+use astral_core::diagnostics::launch_guard::Build;
 use astral_core::lua::enums::Event;
 use astral_core::support::locale_format::{DayClock, set_phone_clock};
 
@@ -22,16 +23,20 @@ const PACKAGE_VERSION: &str = env!("ASTRAL_PACKAGE_VERSION");
 const READINESS_START: i32 = 0;
 const READINESS_RETRY: i32 = 1;
 const READINESS_RETRY_DELAY: Duration = Duration::from_secs(5);
+const UNSEEN_AFTER: Duration = Duration::from_secs(10);
 const LAUNCH_SUCCESS_DELAY: Duration = Duration::from_secs(30);
 const DOCUMENT_DIRECTORY: usize = 9;
 const APPLICATION_SUPPORT_DIRECTORY: usize = 14;
 const USER_DOMAIN: usize = 1;
 const ACTIVE_STATE: isize = 0;
+const BACKGROUND_STATE: isize = 2;
+const PREWARMING: &str = "ActivePrewarm";
 const PATH_SATISFIED: i32 = 1;
 const PATH_UNSATISFIED: i32 = 2;
 const SIDELOAD_BUNDLE: &str = "astral.bundle";
 const PREFERRED_HOUR: &str = "j";
 const DAY_HALF: char = 'a';
+
 const REBUILT_FOLDERS: [&str; 4] = [
     "image-cache",
     "bytecode",
@@ -187,7 +192,7 @@ fn discord_version() -> String {
     format!("{short} ({build})")
 }
 
-fn preferred_languages() -> Vec<String> {
+pub fn preferred_languages() -> Vec<String> {
     let languages: Retained<NSArray<NSString>> =
         unsafe { msg_send![class!(NSLocale), preferredLanguages] };
 
@@ -309,7 +314,7 @@ fn install_settings() -> bool {
     }
 }
 
-fn after(delay: Duration, action: impl FnOnce() + Send + 'static) {
+pub fn after(delay: Duration, action: impl FnOnce() + Send + 'static) {
     let later = DispatchTime::try_from(delay).unwrap_or(DispatchTime::NOW);
     let _ = DispatchQueue::main().after(later, action);
 }
@@ -458,9 +463,20 @@ fn observe(center: &AnyObject, name: &NSString, action: fn()) {
     };
 }
 
+fn notification_center() -> Retained<AnyObject> {
+    unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] }
+}
+
+pub fn when_active(action: fn()) {
+    observe(
+        &notification_center(),
+        unsafe { UIApplicationDidBecomeActiveNotification },
+        action,
+    );
+}
+
 fn observe_lifecycle() {
-    let center: Retained<AnyObject> =
-        unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+    let center = notification_center();
 
     observe(
         &center,
@@ -505,13 +521,11 @@ fn observe_lifecycle() {
     );
 }
 
-fn is_active() -> bool {
+fn application_state() -> isize {
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
 
-    let state: isize = unsafe { msg_send![&*application, applicationState] };
-
-    state == ACTIVE_STATE
+    unsafe { msg_send![&*application, applicationState] }
 }
 
 fn create_state_directory() -> Option<String> {
@@ -534,7 +548,9 @@ fn leave_out_of_backups(state_directory: &str) {
         let url: Retained<AnyObject> = unsafe {
             msg_send![class!(NSURL), fileURLWithPath: &*NSString::from_str(&path), isDirectory: true]
         };
+
         let yes: Retained<AnyObject> = unsafe { msg_send![class!(NSNumber), numberWithBool: true] };
+
         let excluded: bool = unsafe {
             msg_send![&*url, setResourceValue: &*yes, forKey: NSURLIsExcludedFromBackupKey, error: core::ptr::null_mut::<*mut AnyObject>()]
         };
@@ -542,6 +558,22 @@ fn leave_out_of_backups(state_directory: &str) {
         if !excluded {
             app::host::log(&format!("Failed to keep {folder} out of backups"));
         }
+    }
+}
+
+fn may_start(state_directory: &str) -> bool {
+    app::stand_aside::may_start(
+        state_directory,
+        &Build {
+            astral: app::astral_build(VERSION, COMMIT),
+            discord: discord_version(),
+        },
+    )
+}
+
+fn note_background_launch() {
+    if application_state() == BACKGROUND_STATE {
+        app::opened_unseen();
     }
 }
 
@@ -556,21 +588,27 @@ extern "C" fn bootstrap() {
 
     crate::launch::build_number::astral_restore_discord_build();
     crate::host::browser_login::astral_install_browser_login();
+    crate::launch::virtual_camera::astral_fix_virtual_camera();
+    let state_directory = create_state_directory();
+
+    if let Some(directory) = &state_directory {
+        let _ = STATE_DIRECTORY.set(directory.clone());
+        crate::launch::virtual_session::astral_sync_virtual_session(&NSString::from_str(directory));
+
+        if !may_start(directory) {
+            crate::launch::stand_aside::offer_astral();
+            return;
+        }
+    }
+
     crate::host::incoming_links::astral_route_incoming_links();
     crate::host::notification_taps::install();
     crate::host::shortcut_notifications::install();
     crate::host::background_refresh::install();
     crate::host::network_filter::install();
-    crate::launch::virtual_camera::astral_fix_virtual_camera();
     let _ = ENGINE.set(dictionary_json(
         crate::launch::engine_selection::astral_force_phoenix().cast(),
     ));
-    let state_directory = create_state_directory();
-
-    if let Some(directory) = &state_directory {
-        let _ = STATE_DIRECTORY.set(directory.clone());
-    }
-
     crate::launch::access_gate::arm();
     crate::assets::image_assets::astral_install_image_assets();
     crate::assets::font_packs::astral_install_font_packs();
@@ -581,11 +619,13 @@ extern "C" fn bootstrap() {
         return;
     };
 
-    crate::launch::virtual_session::astral_sync_virtual_session(&NSString::from_str(
-        &state_directory,
-    ));
     crate::host::requests::attach();
     prepare(&state_directory);
+
+    if std::env::var_os(PREWARMING).is_some() {
+        app::opened_unseen();
+    }
+
     let rebuilt = state_directory.clone();
     astral_core::support::executor::spawn(move || leave_out_of_backups(&rebuilt));
     let _ = MISSING_EXTENSIONS.set(crate::launch::app_extensions::missing_extensions());
@@ -597,7 +637,10 @@ extern "C" fn bootstrap() {
         crate::launch::app_extensions::astral_report_missing_app_extensions();
         observe_lifecycle();
 
-        if is_active() {
+        app::opened_seen();
+        after(UNSEEN_AFTER, note_background_launch);
+
+        if application_state() == ACTIVE_STATE {
             app::visibility::set(true);
             check_readiness();
         }

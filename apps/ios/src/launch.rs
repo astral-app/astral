@@ -6,5 +6,6 @@ pub mod crash_reports;
 pub mod engine_selection;
 pub mod environment_report;
 pub mod facts;
+pub mod stand_aside;
 pub mod virtual_camera;
 pub mod virtual_session;

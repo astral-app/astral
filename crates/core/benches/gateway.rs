@@ -126,7 +126,7 @@ const MEBIBYTE: usize = 1 << 20;
 const READY_MEBIBYTES: [usize; 3] = [1, 4, 8];
 
 fn first_message(mebibytes: usize) -> String {
-    let settings = "CgIYAQ".repeat(2000);
+    let settings = "CgIYAQoCGAEKAhgB".repeat(750);
     let channel = r#"{"id":"709062739581992971","type":0,"name":"general","nsfw":false,"topic":"where everyone talks","position":3,"parent_id":"709062739581992969","permission_overwrites":[{"id":"709062739581992968","type":0,"allow":"0","deny":"1024"}]}"#;
     let server = format!(
         r#"{{"id":"709062739581992968","properties":{{"name":"A server","icon":null}},"channels":[{}]}}"#,

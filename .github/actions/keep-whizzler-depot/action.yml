@@ -1,0 +1,35 @@
+name: Keep Whizzler's compiled crates
+description: Saves the crates this job compiled or used to the Actions cache when the job runs on a hosted runner for main and main has none for these dependencies yet. Other jobs only read them, and the homelab keeps its depot on disk.
+
+runs:
+  using: composite
+  steps:
+    - name: Drop what this job did not use
+      id: trim
+      if: env.WHIZZLER_DEPOT_KEY != ''
+      shell: bash
+      env:
+        LIMIT_MEGABYTES: "3072"
+      run: |
+        set -euo pipefail
+        if [ ! -d "$WHIZZLER_STORE" ]; then
+          echo "This job compiled nothing"
+          exit 0
+        fi
+        whizzler pool shutdown || true
+        whizzler depot trim --unused-for 1h
+        size=$(du -sm "$WHIZZLER_STORE" | cut -f1)
+        echo "$WHIZZLER_DEPOT_KEY holds $size MB" | tee -a "$GITHUB_STEP_SUMMARY"
+        if [ "$size" -gt "$LIMIT_MEGABYTES" ]; then
+          echo "::warning::The compiled crates take $size MB, more than the $LIMIT_MEGABYTES MB the Actions cache has room for, so they were not saved"
+          exit 0
+        fi
+        echo "save=true" >> "$GITHUB_OUTPUT"
+
+    - name: Save them
+      if: steps.trim.outputs.save == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ env.WHIZZLER_STORE }}
+        key: ${{ env.WHIZZLER_DEPOT_KEY }}

@@ -194,18 +194,24 @@ pub fn painting(shader: &Value, style: &Value) -> Result<Painting, String> {
         .map(crate::plugins::themes::color)
         .filter(|color| *color != 0)
         .collect();
+
     let colors = if own.is_empty() {
         borrowed_colors(style)
     } else {
         own
     };
+
     let speed = within(number(shader, "speed"), 1.0, MIN_SPEED, MAX_SPEED);
-    let source = shader::compiled(shader["source"].as_str().unwrap_or_default())?;
+    let paint = shader["source"].as_str().unwrap_or_default();
+    let source = shader::compiled(paint)?;
+    let wakes = shader["wakes_on_messages"] == true;
 
     Ok(Painting {
         source,
-        inputs: shader::inputs(&colors, speed),
+        inputs: shader::inputs(&colors, speed, wakes),
         speed,
+        listens: wakes || shader::reads_chat(paint),
+        wakes,
     })
 }
 
@@ -238,6 +244,7 @@ fn show(style: &Value) {
     let painting = shader
         .as_ref()
         .and_then(|shader| chosen_painting(shader, style));
+
     let opacity = match (&shader, &painting) {
         (Some(shader), Some(_)) => number(shader, "opacity"),
         _ => number(&style["living"], "opacity"),

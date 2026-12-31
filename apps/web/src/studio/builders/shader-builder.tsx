@@ -3,8 +3,9 @@ import './builders.css';
 import { Repeat, Show } from 'solid-js';
 
 import { CodeEditor } from '~/studio/editor/code-editor';
+import { chatLiveliness, DEFAULT_LIVELINESS, setChatLiveliness } from '~/studio/sim/shader-chat';
 import { shaderProblem } from '~/studio/sim/shader-problem';
-import { Button } from '~/ui';
+import { Button, Switch } from '~/ui';
 
 import { edit } from './editable';
 import { ColorInput, Details, Field, Range, RemoveButton, Section } from './parts';
@@ -29,7 +30,7 @@ export function ShaderBuilder(props: ShaderBuilderProps) {
 			<Details addon={props.shader} />
 			<Section
 				title='Code'
-				help='WGSL. paint gives the colour of one point behind the chats: at runs from 0 to 1 across the screen, size is the screen in pixels, time counts seconds and theme_color(0) to theme_color(3) are the colours.'
+				help='WGSL. paint gives the colour of one point behind the chats: at runs from 0 to 1 across the screen, size is the screen in pixels, time counts seconds and theme_color(0) to theme_color(3) are the colours. chat_liveliness(), chat_quiet_seconds() and chat_typing() say how busy the open chat is.'
 				wide
 			>
 				<div class='shader-code'>
@@ -115,6 +116,27 @@ export function ShaderBuilder(props: ShaderBuilderProps) {
 						onChange={(opacity) =>
 							edit(props.shader, (shader) => (shader.opacity = opacity))
 						}
+					/>
+				</Field>
+				<Switch
+					label='Wait for messages'
+					description='It stands still until a message arrives, then moves for three seconds. This saves battery.'
+					checked={Boolean(props.shader.wakesOnMessages)}
+					onCheckedChange={(on) =>
+						edit(props.shader, (shader) => (shader.wakesOnMessages = on))
+					}
+				/>
+			</Section>
+			<Section
+				title='Try it'
+				help='How busy the chat behind it seems here. This is not saved.'
+			>
+				<Field label='Chat'>
+					<Range
+						label='Chat'
+						reset={DEFAULT_LIVELINESS}
+						value={chatLiveliness()}
+						onChange={setChatLiveliness}
 					/>
 				</Field>
 			</Section>
