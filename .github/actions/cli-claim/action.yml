@@ -1,0 +1,42 @@
+name: Claim the astral CLI's build
+description: Makes sure one job compiles an astral CLI at a time. A job that finds another one's claim waits for its build and puts it in .astral-cli; when that job ended without a build, the first job to notice takes over.
+
+inputs:
+  key:
+    description: The key from cli-key
+    required: true
+  token:
+    description: A token that can read this repository's Actions runs and caches
+    required: true
+
+outputs:
+  found:
+    description: Whether .astral-cli holds a CLI another job built, so this one must not compile
+    value: ${{ steps.restored.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Claim the build
+      id: first
+      uses: ./.github/actions/cli-claim-turn
+      with:
+        key: ${{ inputs.key }}
+        token: ${{ inputs.token }}
+
+    - name: Take over from a job that ended without a build
+      id: second
+      if: steps.first.outputs.ended != ''
+      uses: ./.github/actions/cli-claim-turn
+      with:
+        key: ${{ inputs.key }}
+        after: ${{ steps.first.outputs.ended }}
+        token: ${{ inputs.token }}
+
+    - name: Restore the astral CLI another job built
+      id: restored
+      if: steps.first.outputs.stored == 'true' || steps.second.outputs.stored == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli
+        key: ${{ inputs.key }}

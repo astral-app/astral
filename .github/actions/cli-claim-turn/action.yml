@@ -1,0 +1,101 @@
+name: Take one turn at the astral CLI's build
+description: Stores a claim on a build of the astral CLI unless another job has one, and waits while the job whose claim counts is still working.
+
+inputs:
+  key:
+    description: The key from cli-key
+    required: true
+  after:
+    description: The claim of a job that ended without storing the CLI, which this turn replaces
+    default: ""
+  token:
+    description: A token that can read this repository's Actions runs and caches
+    required: true
+
+outputs:
+  stored:
+    description: Whether another job stored the CLI
+    value: ${{ steps.wait.outputs.stored }}
+  ended:
+    description: The claim that counted, when its job ended without storing the CLI
+    value: ${{ steps.wait.outputs.ended }}
+
+runs:
+  using: composite
+  steps:
+    - id: claim
+      shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+        AFTER: ${{ inputs.after }}
+      run: |
+        rm -rf .astral-cli-claim
+        echo "key=astral-cli-claim-$KEY${AFTER:+-after-${AFTER// /-}}" >> "$GITHUB_OUTPUT"
+
+    - name: Look for a claim
+      id: earlier
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli-claim
+        key: ${{ steps.claim.outputs.key }}
+
+    - name: Write this job's claim
+      if: steps.earlier.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p .astral-cli-claim
+        echo "$GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $RUNNER_NAME" > .astral-cli-claim/holder
+
+    - name: Store the claim unless another job was faster
+      if: steps.earlier.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli-claim
+        key: ${{ steps.claim.outputs.key }}
+
+    - name: Read whose claim counts
+      if: steps.earlier.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli-claim
+        key: ${{ steps.claim.outputs.key }}
+
+    - name: Wait while another job builds it
+      id: wait
+      shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+        MINUTES: ${{ runner.environment == 'self-hosted' && '3' || '25' }}
+        TOKEN: ${{ inputs.token }}
+      run: |
+        source "$GITHUB_ACTION_PATH/../cli-claim/stored.sh"
+        mine="$GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $RUNNER_NAME"
+        holder=$(cat .astral-cli-claim/holder 2>/dev/null) || holder=$mine
+        rm -rf .astral-cli-claim
+        if [ "$holder" = "$mine" ]; then
+          echo "This job builds the astral CLI"
+          exit 0
+        fi
+        read -r run attempt name <<< "$holder"
+        echo "Run $run builds the astral CLI on $name"
+        deadline=$((SECONDS + MINUTES * 60))
+        while :; do
+          working=$(ask "runs/$run/attempts/$attempt/jobs?per_page=100" | jq --arg name "$name" 'any(.jobs[]; .runner_name == $name and .status != "completed")') || working=unknown
+          if cli_is_stored; then
+            echo "stored=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$working" = false ]; then
+            echo "Run $run left no astral CLI"
+            echo "ended=$holder" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$SECONDS" -ge "$deadline" ]; then
+            echo "Run $run still has no astral CLI, so this job builds it too"
+            exit 0
+          fi
+          sleep 15
+        done

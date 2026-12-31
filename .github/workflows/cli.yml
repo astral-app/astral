@@ -110,7 +110,15 @@ jobs:
           path: .astral-cli
           key: ${{ steps.key.outputs.key }}
 
-      - if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
+      - name: Wait for another job's build, or claim it
+        id: claim
+        if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
+        uses: ./.github/actions/cli-claim
+        with:
+          key: ${{ steps.key.outputs.key }}
+          token: ${{ github.token }}
+
+      - if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
         continue-on-error: true
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
@@ -125,14 +133,28 @@ jobs:
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
       - id: compile
-        if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
+        if: steps.claim.outcome == 'success' && steps.claim.outputs.found != 'true'
         env:
+          KEY: ${{ steps.key.outputs.key }}
+          TOKEN: ${{ github.token }}
           CARGO_PROFILE_DEV_DEBUG: "0"
           CARGO_PROFILE_DEV_STRIP: debuginfo
         run: |
-          mbx build --quiet -p astral-tools --bin astral
-          mkdir -p .astral-cli
-          cp target/debug/astral .astral-cli/astral
+          source .github/actions/cli-claim/stored.sh
+          compile() {
+            mbx build --quiet -p astral-tools --bin astral &&
+              mkdir -p .astral-cli &&
+              cp target/debug/astral .astral-cli/astral
+          }
+          build_unless_stored compile
+
+      - name: Restore the astral CLI another job finished first
+        if: steps.compile.outputs.stored == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .astral-cli
+          key: ${{ steps.key.outputs.key }}
+          fail-on-cache-miss: true
 
       - parallel:
           - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -141,7 +163,7 @@ jobs:
               path: .astral-cli/astral
               retention-days: 1
 
-          - if: steps.compile.outcome == 'success'
+          - if: steps.compile.outputs.built == 'true'
             uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
             with:
               path: .astral-cli
