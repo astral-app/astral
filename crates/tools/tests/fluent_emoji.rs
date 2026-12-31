@@ -28,10 +28,7 @@ fn an_original_is_found_by_its_skin_tone() {
 
     assert_eq!(named(&waving, None).as_deref(), Some("1f44b"));
     assert_eq!(named(&waving, Some("Default")).as_deref(), Some("1f44b"));
-    assert_eq!(
-        named(&waving, Some("Dark")).as_deref(),
-        Some("1f44b-1f3ff")
-    );
+    assert_eq!(named(&waving, Some("Dark")).as_deref(), Some("1f44b-1f3ff"));
     assert_eq!(named(&waving, Some("Medium")), None);
 }
 

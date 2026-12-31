@@ -118,7 +118,8 @@ fn original(root: &Path, pointer: &Path) -> Option<Original> {
     let relative = pointer.strip_prefix(root).ok()?.to_str()?;
     let parts: Vec<&str> = relative.split('/').collect();
     let tone = (parts.len() == 5).then(|| parts[2]);
-    let metadata = std::fs::read_to_string(root.join(parts[0]).join(parts[1]).join("metadata.json"));
+    let metadata =
+        std::fs::read_to_string(root.join(parts[0]).join(parts[1]).join("metadata.json"));
     let metadata: Value = serde_json::from_str(&metadata.ok()?).ok()?;
 
     Some(Original {
