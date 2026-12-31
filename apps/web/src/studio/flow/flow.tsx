@@ -1282,9 +1282,7 @@ export function Flow(props: FlowProps) {
 														class={[
 															'flow-edge',
 															item().kind,
-															wayClass(
-																lit()?.edges.get(item().key),
-															),
+															wayClass(lit()?.edges.get(item().key)),
 															{
 																hovered:
 																	hoveredEdge() === item().key,

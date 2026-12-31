@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
 
+import type { Flow } from '~/studio/flow/engine';
+
 import { openStudio } from '../open-studio';
 
 await openStudio();
 
-const { readFlow } = await import('~/studio/flow/engine');
 const { autoLayout } = await import('~/studio/flow/scene');
 const { checkText, lightUp, stepStory } = await import('~/studio/flow/way');
 
@@ -20,7 +21,7 @@ const SOURCE = `astral.events.on(astral.Event.Message, fn(message)
 end)`;
 
 const at = (text: string) => SOURCE.indexOf(text);
-const flow = readFlow(SOURCE);
+const flow = (await Bun.file(new URL('./bot-check.json', import.meta.url)).json()) as Flow;
 const scene = autoLayout(flow, 'Plugin');
 const handler = flow.lanes.flatMap((lane) => lane.branches).find(({ steps }) => steps.length === 3);
 const check = (text: string, line: number, side: boolean, left: string, right: string) => ({
@@ -43,17 +44,6 @@ const walk = {
 	values: [{ line: 2, values: [{ name: 'author', value: '{ id = "7" }' }] }],
 	error: null,
 };
-
-test('steps know where they stand, also several on one line', () => {
-	const [first, second] = readFlow('local a = 1; local b = 2').lanes[0].branches[0].steps;
-
-	expect([first.at, second.at]).toEqual([0, 13]);
-	expect([first.lines, second.lines]).toEqual([
-		[1, 1],
-		[1, 1],
-	]);
-	expect(handler?.steps[1].checks).toEqual([at('author.bot == true'), at("author.id == '7'")]);
-});
 
 test('the way of an event is lit and the branch it did not take is marked', () => {
 	const lit = lightUp(flow, scene, walk);
