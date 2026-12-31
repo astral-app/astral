@@ -4,6 +4,7 @@ local values, defaults, listeners = {}, {}, {}
 local inserts, patches, presses, timers, opened = {}, {}, {}, {}, {}
 local on_rail = { [$"navigation.server:{LISTED}"] = true }
 local choices
+local is_you_open = false
 local app_background = { angle = 0, colors = { 0xFF102030, 0xFF405060 } }
 local fn define(key, default)
 	defaults[key] = default
@@ -16,7 +17,26 @@ local stored = {
 	{ key = "c", value = { id = "3", type = 0, position = 5, flags = 0 } },
 	{ key = "d", value = { id = "4", type = 0, position = 3 } },
 }
+local fn later(task)
+	timers[#timers + 1] = || -> assert(coroutine.resume(task))
+end
+local fn start(func, ...)
+	coroutine.wrap(func)(...)
+end
+local fn wait_for(check)
+	local task = coroutine.running()
+	for _ = 1, 2 do
+		local found = check()
+		if found then
+			return found
+		end
+		later(task)
+		coroutine.yield()
+	end
+	return check()
+end
 astral = {
+	async = start,
 	InsertNodeType = { View = "view", Image = "image", Native = "native" },
 	InsertPosition = { Start = "start", End = "end" },
 	Justify = { Center = "center" },
@@ -49,12 +69,8 @@ astral = {
 			listeners[key] = func
 		end,
 	},
-	time = {
-		after = fn(ms, func)
-			timers[#timers + 1] = { ms = ms, func = func }
-		end,
-	},
 	ui = {
+		wait_for = wait_for,
 		insert = fn(selector, build, pressed)
 			inserts[#inserts + 1] = { selector = selector, build = build, pressed = pressed }
 		end,
@@ -63,6 +79,9 @@ astral = {
 		end,
 		press = fn(id, options)
 			presses[#presses + 1] = { id = id, after = options?.after, label = options?.label, string = options?.string }
+			if id == "you_tab_settings_button" then
+				return is_you_open
+			end
 			return not id:find("^navigation.server:") or on_rail[id] == true
 		end,
 		open_channel = fn(id)
@@ -103,16 +122,17 @@ assert(#timers == 0, "the star needs one press")
 
 gear.pressed({}, settings.action)
 assert(presses[3].id == "you_bar_profile_button", "the gear opens the You screen first")
-assert(#timers == 1 and timers[1].ms > 0, "waits for the You screen before the next press")
-timers[1].func()
-assert(presses[4].id == "you_tab_settings_button", "then presses its Settings button")
+assert(#timers == 1, "waits for the You screen")
+is_you_open = true
+timers[1]()
+assert(presses[4].id == "you_tab_settings_button" and presses[5].id == presses[4].id, "then presses its Settings button")
 assert(#timers == 1, "stops after the last press")
 
 assert(#choices == 3 and choices[1].value == "favorites" and choices[2].title == "Listed", "offers Favorites and every server")
 values.starTarget = LISTED
 assert(favorites.build({}).label == "Listed", "names the chosen server")
 favorites.pressed({}, "favorites")
-assert(presses[5].id == $"navigation.server:{LISTED}" and #opened == 0, "presses the server in the guild bar")
+assert(presses[6].id == $"navigation.server:{LISTED}" and #opened == 0, "presses the server in the guild bar")
 values.starTarget = FOLDED
 favorites.pressed({}, "favorites")
 assert(#opened == 1 and opened[1] == "4", "opens the first readable text channel of a server that is out of reach")
@@ -153,4 +173,4 @@ for key in pairs(defaults) do
 end
 
 messages.pressed({}, "unknown")
-assert(#presses == 7, "ignores actions it did not add")
+assert(#presses == 8, "ignores actions it did not add")

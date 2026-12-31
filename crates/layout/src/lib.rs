@@ -137,7 +137,8 @@ fn is_absolute(tree: &Tree) -> bool {
     tree.props.get("absolute") == Some(&Value::Bool(true))
 }
 
-pub(crate) fn visible_children(tree: &Tree) -> &[Tree] {
+/// The children a node draws: all of them, but for a navigator only those on its front page.
+pub fn visible_children(tree: &Tree) -> &[Tree] {
     &tree.children[visible_range(tree)]
 }
 
@@ -267,14 +268,17 @@ fn measure(
             width
         });
     let soft_wrapped = wrapped.heights.len() > measured.text.hard_lines();
+
     let width = match width_mode {
         yoga::MeasureMode::Undefined => wrapped.width,
         yoga::MeasureMode::Exactly => width,
         _ if soft_wrapped => width,
         _ => wrapped.width.min(width),
     };
+
     let shown = measured.max_lines.unwrap_or(usize::MAX);
     let natural_height = wrapped.heights.iter().take(shown).sum();
+
     let height = match height_mode {
         yoga::MeasureMode::Undefined => natural_height,
         yoga::MeasureMode::Exactly => height,
@@ -316,6 +320,7 @@ fn fill(node: Node, tree: &Tree, parent: Parent) {
         Parent::Row => "width",
         Parent::Column => "height",
     };
+
     let cross = if main == "width" { "height" } else { "width" };
 
     if fills(tree, main) && number(&tree.props, "flex").is_none() {
@@ -488,11 +493,13 @@ fn cross_alignment(node: Node, tree: &Tree, parent: Parent) {
     let Some(gravity) = text(&tree.props, "gravity").map(Gravity::parse) else {
         return;
     };
+
     let value = if parent == Parent::Row {
         gravity.vertical()
     } else {
         gravity.horizontal()
     };
+
     yoga::node_style_set_align_self(node, value);
 }
 
@@ -578,6 +585,7 @@ impl Builder<'_> {
         });
         let shows_hint =
             tree.kind == "input" && text(&tree.props, "value").is_none_or(str::is_empty);
+
         let max_lines = if shows_hint {
             Some(1)
         } else {
@@ -585,6 +593,7 @@ impl Builder<'_> {
                 .filter(|lines| *lines > 0.0)
                 .map(|lines| lines as usize)
         };
+
         let measured = Box::pin(Measured {
             text: held,
             max_lines,
@@ -631,6 +640,7 @@ impl Builder<'_> {
                     } else {
                         top
                     };
+
                     presentation::present_in(wrapper, built, child, top);
 
                     if !is_overlay(tree) || presentation::scrolls_its_margin(child) {
@@ -665,7 +675,8 @@ impl Builder<'_> {
     }
 }
 
-fn child_path(path: &str, index: usize) -> String {
+/// The path of a node's child, by the places of the children above it.
+pub fn child_path(path: &str, index: usize) -> String {
     if path.is_empty() {
         index.to_string()
     } else {
@@ -737,6 +748,7 @@ fn screen(config: yoga::Config, request: &Request) -> Node {
 pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
     let config = yoga::config_new();
     yoga::config_set_point_scale_factor(config, request.scale.unwrap_or(3.0));
+
     let mut builder = Builder {
         config,
         texts: &request.texts,
@@ -745,6 +757,7 @@ pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
         paging: Vec::new(),
         underlines: Vec::new(),
     };
+
     let root = screen(config, request);
     let tree = builder.build(&request.tree, String::new(), Parent::Column, Some(root));
     yoga::node_insert_child(root, tree, 0);
@@ -760,11 +773,13 @@ pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
     }
 
     let height = request.height.unwrap_or(f32::NAN);
+
     let direction = if request.right_to_left {
         yoga::DIRECTION_RTL
     } else {
         yoga::DIRECTION_LTR
     };
+
     yoga::node_calculate_layout(root, request.width, height, direction);
 
     if !builder.paging.is_empty() {
@@ -774,6 +789,7 @@ pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
 
         yoga::node_calculate_layout(root, request.width, height, direction);
     }
+
     let mut frames: BTreeMap<String, Frame> = builder
         .placed
         .iter()

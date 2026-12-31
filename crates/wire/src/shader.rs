@@ -1,5 +1,7 @@
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
+use super::chat_pulse::{self, Pulse};
+use super::ids::current_channel;
 use super::loops;
 use super::out::Out;
 use super::properties;
@@ -15,6 +17,7 @@ const PLAIN_PROPERTIES: u16 = 4;
 const FRAME_MS: f64 = 1000.0 / 30.0;
 const LONGEST_STEP_MS: f64 = 100.0;
 const SECONDS: usize = 0;
+const CHAT: usize = 20;
 
 /// A shader and the numbers it reads. The first number is how many seconds it has run.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,21 +25,84 @@ pub struct Painting {
     pub source: String,
     pub inputs: Vec<f32>,
     pub speed: f64,
+    /// Whether it reads how lively the chat is.
+    pub listens: bool,
+    /// Whether it stands still until a message arrives.
+    pub wakes: bool,
 }
 
-struct Clock {
-    node: i32,
+/// How far one drawn shader has moved, and when its next picture is due.
+pub struct Clock {
     inputs: Vec<f32>,
     speed: f64,
+    wakes: bool,
     seconds: f64,
     drawn: Option<f64>,
 }
 
+impl Clock {
+    pub fn new(painting: &Painting) -> Self {
+        Self {
+            inputs: painting.inputs.clone(),
+            speed: painting.speed,
+            wakes: painting.wakes,
+            seconds: 0.0,
+            drawn: None,
+        }
+    }
+
+    fn due(&self, now: f64, pulse: &Pulse) -> Option<f64> {
+        let Some(drawn) = self.drawn else {
+            return Some(0.0);
+        };
+
+        if self.wakes && drawn >= pulse.wave_end() {
+            return None;
+        }
+
+        Some((drawn + FRAME_MS - now).max(0.0))
+    }
+
+    /// The milliseconds until the next picture, or `None` while the shader waits for a message.
+    pub fn wait_ms(&self, now: f64) -> Option<f64> {
+        chat_pulse::with_pulse(now, |pulse| self.due(now, pulse))
+    }
+
+    /// Moves on by the time since the last picture and gives the numbers for this one.
+    /// After a rest it goes on where it stopped.
+    pub fn step(&mut self, now: f64) -> &[f32] {
+        let passed = self.drawn.map_or(0.0, |drawn| now - drawn);
+        let (chat, pace) = chat_pulse::with_pulse(now, |pulse| {
+            let pace = if self.wakes { pulse.pace(now) } else { 1.0 };
+
+            (pulse.numbers(current_channel(), now), pace)
+        });
+
+        self.drawn = Some(now);
+        self.seconds += passed.min(LONGEST_STEP_MS) / 1000.0 * self.speed * pace;
+
+        if let Some(seconds) = self.inputs.get_mut(SECONDS) {
+            *seconds = self.seconds as f32;
+        }
+
+        if let Some(numbers) = self.inputs.get_mut(CHAT..CHAT + chat.len()) {
+            numbers.copy_from_slice(&chat);
+        }
+
+        &self.inputs
+    }
+}
+
+struct Shown {
+    node: i32,
+    clock: Clock,
+}
+
 static SHOWN: Mutex<Option<Painting>> = Mutex::new(None);
 static CREATED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
-static CLOCKS: Mutex<Vec<Clock>> = Mutex::new(Vec::new());
+static CLOCKS: Mutex<Vec<Shown>> = Mutex::new(Vec::new());
 
-fn clocks() -> MutexGuard<'static, Vec<Clock>> {
+fn clocks() -> MutexGuard<'static, Vec<Shown>> {
     CLOCKS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -108,17 +174,14 @@ pub fn create(out: &mut Out, node: i32, painting: &Painting) {
     out.prop_string(source, painting.source.as_bytes());
     put_inputs(out, uniforms, &painting.inputs);
 
-    clocks().push(Clock {
+    clocks().push(Shown {
         node,
-        inputs: painting.inputs.clone(),
-        speed: painting.speed,
-        seconds: 0.0,
-        drawn: None,
+        clock: Clock::new(painting),
     });
 }
 
 pub fn forget(node: i32) {
-    clocks().retain(|clock| clock.node != node);
+    clocks().retain(|shown| shown.node != node);
 }
 
 /// The studio's own view moves the shader, so a frame there does not redraw the whole phone.
@@ -139,15 +202,11 @@ pub fn wait_ms(now: f64) -> Option<f64> {
 
     clocks
         .iter()
-        .map(|clock| {
-            clock
-                .drawn
-                .map_or(0.0, |drawn| (drawn + FRAME_MS - now).max(0.0))
-        })
+        .filter_map(|shown| shown.clock.wait_ms(now))
         .reduce(f64::min)
 }
 
-/// Moves every shader on by the time since its last picture; after a rest it goes on where it stopped.
+/// Draws the next picture of every shader that has one due.
 pub fn put_frames(out: &mut Out, now: f64) {
     let mut clocks = clocks();
 
@@ -159,21 +218,12 @@ pub fn put_frames(out: &mut Out, now: f64) {
         return;
     };
 
-    for clock in clocks.iter_mut() {
-        let passed = clock.drawn.map_or(0.0, |drawn| now - drawn);
-
-        if clock.drawn.is_some() && passed + 1.0 < FRAME_MS {
+    for shown in clocks.iter_mut() {
+        if shown.clock.wait_ms(now).is_none_or(|wait| wait > 1.0) {
             continue;
         }
 
-        clock.drawn = Some(now);
-        clock.seconds += passed.min(LONGEST_STEP_MS) / 1000.0 * clock.speed;
-
-        if let Some(seconds) = clock.inputs.get_mut(SECONDS) {
-            *seconds = clock.seconds as f32;
-        }
-
-        out.update(clock.node, 1);
-        put_inputs(out, uniforms, &clock.inputs);
+        out.update(shown.node, 1);
+        put_inputs(out, uniforms, shown.clock.step(now));
     }
 }

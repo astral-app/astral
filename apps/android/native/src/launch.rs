@@ -5,6 +5,7 @@ pub mod exit_diagnostics;
 pub mod facts;
 pub mod react_native_libraries;
 pub mod signature;
+pub mod stand_aside;
 pub mod startup;
 pub mod tombstone;
 
@@ -12,6 +13,7 @@ use std::sync::{Arc, OnceLock};
 
 use astral_core::app::state::Platform;
 use astral_core::app::{self, DiscordBuild, Launch};
+use astral_core::diagnostics::launch_guard::Build;
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JObjectArray};
@@ -90,6 +92,10 @@ impl Application {
         })
     }
 
+    fn state_directory(&self) -> String {
+        format!("{}/files/astral", self.data_directory)
+    }
+
     fn apks(&self) -> Vec<String> {
         std::iter::once(self.source_directory.clone())
             .chain(self.split_sources.iter().cloned())
@@ -153,7 +159,7 @@ fn default_locale(env: &mut Env) -> String {
     .unwrap_or_default()
 }
 
-fn languages(env: &mut Env) -> Vec<String> {
+pub fn languages(env: &mut Env) -> Vec<String> {
     java::attempt(env, |env| {
         let list = env
             .call_static_method(
@@ -354,7 +360,7 @@ fn initialize(
         version: env!("ASTRAL_VERSION").to_owned(),
         commit: env!("ASTRAL_COMMIT").to_owned(),
         property_names: names.to_vec(),
-        state_directory: format!("{}/files/astral", application.data_directory),
+        state_directory: application.state_directory(),
         discord_directory: format!("{}/files", application.data_directory),
         resource_directory: resources,
         languages: languages(env),
@@ -379,6 +385,8 @@ fn install_upkeep_hooks(env: &mut Env, data_directory: &str) {
     );
     let followed = activities::install(env);
     java::log_failure(env, "follow Discord's activities", followed);
+    let watched = activities::note_background_launch(env);
+    java::log_failure(env, "notice a launch in the background", watched);
 }
 
 fn install_startup_hooks(env: &mut Env, data_directory: &str, names: &[String]) {
@@ -508,8 +516,18 @@ pub fn boot(
         .map_err(|error| java::describe_failure(env, &error))?;
     let spoofed = signature::install(env, &application.source_directory, signature);
     java::log_failure(env, "keep Discord's original signature", spoofed);
-    let module_apk = application.source_directory.clone();
-    run(env, &application, &module_apk)
+    let astral_apk = facts::astral_apk(&application.source_directory);
+    run(env, &application, &astral_apk.to_string_lossy())
+}
+
+fn may_start(application: &Application, discord: Option<&DiscordVersion>) -> bool {
+    app::stand_aside::may_start(
+        &application.state_directory(),
+        &Build {
+            astral: app::astral_build(env!("ASTRAL_VERSION"), env!("ASTRAL_COMMIT")),
+            discord: discord.map(DiscordVersion::described).unwrap_or_default(),
+        },
+    )
 }
 
 fn run(
@@ -517,6 +535,14 @@ fn run(
     application: &Application,
     module_apk: &str,
 ) -> std::result::Result<(), String> {
+    let discord = discord_version(env);
+
+    if !may_start(application, discord.as_ref()) {
+        let offered = stand_aside::offer_astral(env, application.state_directory());
+        java::log_failure(env, "offer to start astral again", offered);
+        return Ok(());
+    }
+
     if let Err(error) = startup::keep_phoenix(&application.data_directory) {
         bridge::log(&format!(
             "Failed to keep Phoenix as Discord's client: {error}"
@@ -538,7 +564,6 @@ fn run(
         .map_err(|error| format!("Failed to extract astral's resources: {error}"))?;
     cutout_overlay::set_logo(&resources);
     attach_bridge(env);
-    let discord = discord_version(env);
     initialize(env, application, &names, resources, discord.as_ref());
     install_upkeep_hooks(env, &application.data_directory);
 

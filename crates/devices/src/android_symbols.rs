@@ -52,13 +52,16 @@ pub fn symbolicate(library: &[u8], report: &str) -> Result<String, String> {
     }
 
     let frames = recorded_frame()?;
+    let functions = symbols::Functions::of(&file);
     symbols::with_context(&file, |context| {
         frames
             .replace_all(report, |frame: &Captures| {
                 let line = &frame[0];
 
                 code_address(frame)
-                    .and_then(|address| symbols::locate(context, NATIVE_LIBRARY, address))
+                    .and_then(|address| {
+                        symbols::describe(context, &functions, NATIVE_LIBRARY, address)
+                    })
                     .map_or_else(|| line.to_owned(), |symbol| format!("{line}  {symbol}"))
             })
             .into_owned()

@@ -12,6 +12,7 @@ pub mod reach;
 pub mod reshape;
 pub mod settings_checks;
 pub mod settings_keys;
+pub mod toast_checks;
 pub mod types;
 pub mod warnings;
 pub mod workspace;
@@ -22,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub use astral_lint::analysis;
-use astral_lint::effects::reach_at;
+use astral_lint::effects::{reach_at, waiting_hooks};
 use astral_lint::hot_path;
 use astral_lint::lint::{ApiEntries, Fix, LintInput, Problem, Severity};
 use astral_pluto::Warning;
@@ -400,6 +401,7 @@ fn shorter_code(uri: &str, text: &str, start: usize, end: usize) -> Vec<Value> {
                 start: piece.start,
                 end: piece.end,
             };
+
             let title = piece
                 .text
                 .lines()
@@ -685,15 +687,19 @@ impl Server {
         let modules = |module: &str| context.as_ref()?.module_source(module);
         let mut problems = diagnostics(text, &self.lint_entries, self.compile, &modules);
         let files = Files::new(&self.documents);
-        let keys = path_of(uri)
-            .and_then(|path| self.root_of(&path))
-            .map_or_else(
-                || Keys::collect("", [text]),
-                |root| Keys::of_plugin(&root, &files),
-            );
+        let root = path_of(uri).and_then(|path| self.root_of(&path));
+        let translations = root
+            .as_deref()
+            .map(|root| files.translations(root))
+            .unwrap_or_default();
+        let keys = root.map_or_else(
+            || Keys::collect("", [text]),
+            |root| Keys::of_plugin(&root, &files),
+        );
 
         problems.extend(keys.problems(text));
         problems.extend(settings_checks::problems(text));
+        problems.extend(toast_checks::problems(text, &translations));
         problems.extend(self.warnings(uri, text));
         problems.extend(possible_problems(text, &modules));
 
@@ -1413,12 +1419,12 @@ impl Server {
             end: offset("end").unwrap_or(text.len()),
         };
 
-        let items: Vec<Value> = inlay_hints(&analyse(text), &infer(text, &modules), &self.signatures, range)
+        let items: Vec<Value> = inlay_hints(&analyse(text), &infer(text, &modules), &self.signatures, &waiting_hooks(text, &modules), range)
             .into_iter()
             .map(|hint| {
                 let (kind, left, right) = match hint.kind {
                     HintKind::Type => (INLAY_TYPE, false, false),
-                    HintKind::Parameter => (INLAY_PARAMETER, false, true),
+                    HintKind::Parameter | HintKind::Waits => (INLAY_PARAMETER, false, true),
                 };
 
                 json!({ "position": position_of(text, hint.offset), "label": hint.label, "kind": kind, "paddingLeft": left, "paddingRight": right })

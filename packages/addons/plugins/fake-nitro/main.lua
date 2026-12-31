@@ -416,15 +416,11 @@ local fn convert(message, context)
 	then
 		return message
 	end
-	ask(fn(accepted)
-		if accepted then
-			context:release(message)
-		else
-			context:cancel()
-			restore(context, text)
-		end
-	end)
-	return astral.net.HOLD
+	if astral.await(ask) then
+		return message
+	end
+	restore(context, text)
+	return false
 end
 
 local fn unknown_stickers(message)
@@ -440,18 +436,10 @@ end
 
 astral.messages.hook({
 	send = fn(message, context)
-		if context.preview or not unknown_stickers(message) then
-			return convert(message, context)
+		if not context.preview and unknown_stickers(message) then
+			astral.await(learn_stickers, message.sticker_ids)
 		end
-		learn_stickers(message.sticker_ids, fn()
-			local result = convert(message, context)
-			if result == false then
-				context:cancel()
-			elseif result != astral.net.HOLD then
-				context:release(result)
-			end
-		end)
-		return astral.net.HOLD
+		return convert(message, context)
 	end,
 })
 

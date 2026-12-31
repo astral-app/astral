@@ -99,3 +99,31 @@ fn the_report_lists_each_step() {
 
     assert!(text.contains("| ci.yml: A \\| B / Test (GitHub) | 4 s | 560 s |"));
 }
+
+#[test]
+fn a_step_the_homelab_took_over_does_not_count() {
+    let step = |name: &str, conclusion: &str| {
+        json!({
+            "name": name,
+            "conclusion": conclusion,
+            "started_at": "2026-12-26T09:00:00Z",
+            "completed_at": "2026-12-26T09:01:30Z",
+        })
+    };
+    let count = |upload: &str| {
+        let steps = [
+            step("Archive the affected tests", "success"),
+            step("Upload", upload),
+        ];
+        let jobs =
+            json!({ "jobs": [{ "name": "Rust", "labels": ["ubuntu-latest"], "steps": steps }] });
+
+        timed_steps("ci.yml", &jobs)
+            .iter()
+            .filter(|timed| timed.step.contains("Archive"))
+            .count()
+    };
+
+    assert_eq!(count("success"), 1);
+    assert_eq!(count("skipped"), 0);
+}

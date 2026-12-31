@@ -20,9 +20,11 @@ import { type Cover, NotificationCenter, type PostedNotification } from './notif
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
 import { CallSound, type CallState } from './sim/call-sound';
+import { phoneFile } from './sim/phone-files';
 import { cutMedia, mayLoad } from './sim/phone-media';
 import { download } from './export';
 import { listenToMotion } from './sim/tilt';
+import { setLessMotion } from './sim/less-motion';
 import { appsOnPhone, installApp } from './sim/phone-apps';
 import { PhoneSounds } from './sim/phone-sounds';
 import { playVoice, stopVoice } from './sim/voice-player';
@@ -344,7 +346,7 @@ export class PhoneControl {
 	}
 
 	/**
-	 * Writes what happened as a scenario for `cargo astral e2e`.
+	 * Writes what happened as a scenario for `whizzler astral e2e`.
 	 * @param name The scenario's name.
 	 * @param folder The exported addon's folder.
 	 * @param from The moment to start after.
@@ -823,6 +825,23 @@ export class PhoneControl {
 	 */
 	useSecondAccount(second: boolean) {
 		this.choose({ set: 'second', second });
+	}
+
+	/**
+	 * Whether the phone asks for less motion, as with Reduce Motion on an iPhone or animations off on Android.
+	 * @returns Whether it does.
+	 */
+	get still(): boolean {
+		return this.#conditions.get().still;
+	}
+
+	/**
+	 * Has the phone ask for less motion, or stops it.
+	 * @param still Whether it asks.
+	 */
+	reduceMotion(still: boolean) {
+		setLessMotion(still);
+		this.choose({ set: 'still', still });
 	}
 
 	/**
@@ -1407,7 +1426,7 @@ export class PhoneControl {
 			return;
 		}
 
-		const audio = new Audio(path);
+		const audio = new Audio(phoneFile(path) ?? path);
 
 		audio.volume = Math.min(1, Math.max(0, volume));
 		void this.#sounds

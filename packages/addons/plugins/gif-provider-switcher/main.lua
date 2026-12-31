@@ -168,12 +168,12 @@ local fn body_for(provider, kind, json, format)
 	return gifs_from(provider, json, format)
 end
 
-local fn respond(request, body)
-	astral.net.respond(request.id, {
+local fn json_answer(body)
+	return {
 		status = 200,
 		headers = { ["content-type"] = "application/json" },
 		body = astral.json.encode(body),
-	})
+	}
 end
 
 local fn answer(request, kind)
@@ -187,24 +187,20 @@ local fn answer(request, kind)
 	end
 	local categories = kind == "categories" and categories_cache:get(provider)
 	if categories then
-		respond(request, categories)
-		return astral.net.HOLD
+		return json_answer(categories)
 	end
-	astral.net.request({ url = provider_url(provider, kind, query, request) }, fn(response)
-		local json = response
-			and tonumber(response.status) == 200
-			and (response.json or astral.json.decode(response.body or ""))
-		local body = json and body_for(provider, kind, json, media_format(request))
-		if not body then
-			astral.net.release(request.id)
-			return
-		end
-		if kind == "categories" then
-			categories_cache:set(provider, body)
-		end
-		respond(request, body)
-	end)
-	return astral.net.HOLD
+	local response = astral.await(astral.net.request, { url = provider_url(provider, kind, query, request) })
+	local json = response
+		and tonumber(response.status) == 200
+		and (response.json or astral.json.decode(response.body or ""))
+	local body = json and body_for(provider, kind, json, media_format(request))
+	if not body then
+		return nil
+	end
+	if kind == "categories" then
+		categories_cache:set(provider, body)
+	end
+	return json_answer(body)
 end
 
 local fn report_share(request)

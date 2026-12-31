@@ -20,5 +20,6 @@ pub mod screen_geometry;
 pub mod screen_mirror;
 pub mod shader_view;
 pub mod tooltips;
+pub mod touch_areas;
 mod vulkan_canvas;
 pub mod window_controls;

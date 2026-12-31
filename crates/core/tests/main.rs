@@ -38,10 +38,12 @@ mod background_launch;
 mod background_once;
 mod backup;
 mod backup_signature;
+mod bridge_compare;
 mod bridge_discovery;
 mod bundles;
 mod byte_search;
 mod captured_screen;
+mod cause_search;
 mod changed_requests;
 mod changelog;
 mod client_requests;
@@ -84,6 +86,7 @@ mod gate_locate;
 mod gateway_url;
 mod gateway_zstd;
 mod generated_images;
+mod kill_points;
 
 #[cfg(feature = "highlight")]
 mod highlight;
@@ -181,12 +184,14 @@ mod sigstore;
 mod slash_commands;
 mod sound_owners;
 mod source_health;
+mod stand_aside;
 mod star_prompt;
 mod sticker_identifiers;
 
 #[cfg(feature = "graphics")]
 mod svg_png;
 
+mod self_update;
 mod springs;
 mod theme_editor;
 mod theme_elements;
@@ -196,13 +201,17 @@ mod toast_style;
 mod toasts;
 mod token_tables;
 mod tooltip_placement;
+mod touch_areas;
 mod trace;
 mod translations;
+mod tunes;
 mod update_pieces;
 mod update_route;
 mod value_cache;
 mod vec_stride;
 mod version_order;
+mod wait_for;
+mod waiting_hooks;
 mod wire_child_subset;
 mod wire_edit_children;
 mod wire_mentions;

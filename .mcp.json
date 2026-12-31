@@ -1,7 +1,7 @@
 {
 	"mcpServers": {
 		"astral": {
-			"command": "cargo",
+			"command": "whizzler",
 			"args": ["astral", "mcp"]
 		}
 	}

@@ -1,5 +1,6 @@
 use core::ffi::{CStr, c_char};
 use std::ffi::CString;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
@@ -12,6 +13,8 @@ const DISCORD_CERTIFICATE: &str =
 
 const ASTRAL_LOADER: &str = "astral loader";
 const LOADER_LIBRARY: &str = "lib/arm64-v8a/libastral.so";
+const PART_FILE: &str = "split_astral.apk";
+const PART_DESCRIPTION: &str = "assets/astral-part.json";
 const XPOSED_MODULE: &str = "Xposed module";
 const CLASSIC_APP: &str = "assets/index.android.bundle";
 
@@ -242,8 +245,29 @@ fn merge_device(device: &mut Map<String, Value>) {
     }
 }
 
+/// The installed APK that holds astral's own files: its separate part, or else Discord's main APK.
+pub fn astral_apk(source: &str) -> PathBuf {
+    let part = Path::new(source).with_file_name(PART_FILE);
+
+    if part.is_file() {
+        part
+    } else {
+        PathBuf::from(source)
+    }
+}
+
+fn part_description(source: &str, silent: bool) -> Option<Value> {
+    let file = std::fs::File::open(astral_apk(source)).ok()?;
+    let mut archive = zip::ZipArchive::new(file).ok()?;
+    let entry = archive.by_name(PART_DESCRIPTION).ok()?;
+    let mut description: Value = serde_json::from_reader(entry).ok()?;
+    description["silent"] = json!(silent);
+
+    Some(description)
+}
+
 fn patch_mode(source: &str) -> String {
-    let bundled = std::fs::File::open(source)
+    let bundled = std::fs::File::open(astral_apk(source))
         .ok()
         .and_then(|file| zip::ZipArchive::new(file).ok())
         .is_some_and(|mut archive| archive.by_name(LOADER_LIBRARY).is_ok());
@@ -256,14 +280,17 @@ fn patch_mode(source: &str) -> String {
 }
 
 fn build_name(source: &str) -> &'static str {
-    let Some(mut archive) = std::fs::File::open(source)
-        .ok()
-        .and_then(|file| zip::ZipArchive::new(file).ok())
-    else {
+    let open = |path: PathBuf| {
+        std::fs::File::open(path)
+            .ok()
+            .and_then(|file| zip::ZipArchive::new(file).ok())
+    };
+
+    let (Some(mut archive), Some(mut own)) = (open(source.into()), open(astral_apk(source))) else {
         return "";
     };
 
-    if archive.by_name(LOADER_LIBRARY).is_err() {
+    if own.by_name(LOADER_LIBRARY).is_err() {
         return "module";
     }
 
@@ -311,6 +338,7 @@ fn merge_install(install: &mut Map<String, Value>) {
         .remove("splitNames")
         .and_then(|names| serde_json::from_value(names).ok())
         .unwrap_or_default();
+    let silent = install.remove("installsSilently") == Some(Value::Bool(true));
     let certificate = std::fs::File::open(&source)
         .ok()
         .and_then(|mut file| crate::runtime::apk_signer::certificate(&mut file));
@@ -342,6 +370,7 @@ fn merge_install(install: &mut Map<String, Value>) {
         ("signer", json!(signer)),
         ("patch", json!(patch_mode(&source))),
         ("build", json!(build_name(&source))),
+        ("part", json!(part_description(&source, silent))),
         ("splits", json!(split_names.len())),
         ("missingSplits", json!(missing_splits(&split_names))),
         ("profile", json!(profile)),

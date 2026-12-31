@@ -1,10 +1,46 @@
-use astral_tools::toolchain::{Toolchain, civil_date, missing_parts};
+use astral_tools::repo;
+use astral_tools::toolchain::{Toolchain, candidates, missing_parts, supported_toolchains};
+
+const OLD: &str = "nightly-2000-01-01";
+const MIDDLE: &str = "nightly-2000-02-01";
+const NEW: &str = "nightly-2000-03-01";
+
+fn supported() -> Vec<String> {
+    repo::strings(&["1.99.1", OLD, NEW, MIDDLE])
+}
 
 #[test]
-fn civil_dates_follow_the_calendar() {
-    assert_eq!(civil_date(0), "1970-01-01");
-    assert_eq!(civil_date(20_798), "2026-12-11");
-    assert_eq!(civil_date(11_016), "2000-02-29");
+fn a_bump_tries_newer_supported_nightlies_newest_first() {
+    assert_eq!(
+        candidates(&supported(), OLD, None),
+        Ok(repo::strings(&[NEW, MIDDLE]))
+    );
+    assert_eq!(candidates(&supported(), NEW, None), Ok(Vec::new()));
+}
+
+#[test]
+fn a_bump_leaves_an_unsupported_nightly() {
+    assert_eq!(
+        candidates(&supported(), "nightly-2000-04-01", None),
+        Ok(repo::strings(&[NEW, MIDDLE, OLD]))
+    );
+}
+
+#[test]
+fn a_bump_refuses_a_date_whizzler_does_not_support() {
+    assert_eq!(
+        candidates(&supported(), OLD, Some("2000-02-01")),
+        Ok(repo::strings(&[MIDDLE]))
+    );
+    assert!(candidates(&supported(), OLD, Some("2000-02-02")).is_err());
+}
+
+#[test]
+fn whizzler_supports_the_pinned_toolchain() {
+    let pinned = repo::toolchain().expect("pinned toolchain");
+    let supported = supported_toolchains().expect("supported toolchains");
+
+    assert!(supported.contains(&pinned), "Whizzler cannot use {pinned}");
 }
 
 #[test]
@@ -38,7 +74,7 @@ to = "miri-preview"
     )
     .expect("fixture parses");
     let toolchain = Toolchain::new(
-        "nightly-2000-01-01",
+        OLD,
         &["clippy", "rust-src"],
         &["aarch64-linux-android", "aarch64-apple-ios"],
     );

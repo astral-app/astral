@@ -203,6 +203,26 @@ async function tool<Name extends ToolName>(
 }
 
 /**
+ * A whole shader around a paint function, as the browser's WebGPU reads it.
+ * @param paint The paint function.
+ * @returns The WGSL.
+ */
+export function wholeShader(paint: string): Promise<string> {
+	return tool('shader_whole', paint);
+}
+
+/**
+ * Finds where a film of a shader flashes more than three times a second.
+ * @param clip Its frames, 30 a second, as small pictures of red, green and blue.
+ * @returns The stretches that flash.
+ */
+export function shaderFlashes(
+	clip: Tools['shader_flashes']['input'],
+): Promise<Tools['shader_flashes']['reply']> {
+	return tool('shader_flashes', clip);
+}
+
+/**
  * Builds the node tree core draws for a plugin's sheet, toast, insert or decoration.
  * @param kind What the spec describes.
  * @param spec The spec table the plugin passed.

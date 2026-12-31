@@ -49,6 +49,7 @@ pub mod website;
 pub mod wire_diff;
 pub mod wire_words;
 pub mod worker;
+pub mod yoga_cases;
 
 pub use astral_devices::{
     adb, android, android_compat, android_module, android_symbols, app_icons, attestation, avd,
@@ -58,11 +59,11 @@ pub use astral_devices::{
 };
 
 pub use astral_tools_build::{
-    adhoc_sign, android_stub, apk_patcher, apk_signing, apk_slim, apt_repo, apt_site, archives,
-    arsc, axml, axml_writer, bump, bundle_sign, catalog, checked_screens, compat, deb_reader,
-    deb_writer, dex, dex_code, dictionary, feed, files, flags, hex, ipa_archive, ipa_inject,
-    ipa_patches, ipa_recipe, ipa_recompress, ipa_slim, java_keystore, launcher_icons, macho,
-    macho_strip, phoenix, platform_folding, problems, readme, release, release_notes,
+    adhoc_sign, android_part, android_stub, apk_patcher, apk_signing, apk_slim, apt_repo, apt_site,
+    archives, arsc, axml, axml_writer, bump, bundle_sign, catalog, checked_screens, compat,
+    deb_reader, deb_writer, dex, dex_code, dictionary, feed, files, flags, hex, ipa_archive,
+    ipa_inject, ipa_patches, ipa_recipe, ipa_recompress, ipa_slim, java_keystore, launcher_icons,
+    macho, macho_strip, phoenix, platform_folding, problems, readme, release, release_notes,
     release_upload, repo, sbom, screen_ops, sdk_files, selector_strings, signing, sigstore_sign,
     third_party, version_bump, web_links, wire_probe, zip_align,
 };
@@ -70,8 +71,8 @@ pub use astral_tools_build::{
 pub use astral_tools_checks::{
     addon_manifests, api_breaks, api_diff, api_floor, changes, check, ci_run, dap, framing,
     jni_bindings, json_files, lint, lsp, lua_casing, lua_enums, lua_format, lua_icons,
-    lua_keywords, lua_permissions, lua_strings, objc_boxing, objc_calls, phoenix_data, phone_bench,
-    plugin_tests, previous_versions, release_dates, rust_exports, rust_magic, rust_padding,
-    screen_text, setting_keys, settings_schema, stand_in, studio, studio_screens, test, unit_tests,
-    web_lint, workflow_lint, workflows, yaml_format,
+    lua_keywords, lua_permissions, lua_strings, objc_boxing, objc_calls, oxc_programs,
+    phoenix_data, phone_bench, plugin_tests, previous_versions, release_dates, rust_exports,
+    rust_magic, rust_padding, screen_text, setting_keys, settings_schema, stand_in, studio,
+    studio_screens, test, unit_tests, web_lint, workflow_lint, workflows, yaml_format,
 };

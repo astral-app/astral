@@ -20,7 +20,7 @@ use crate::introduced;
 use crate::simulator::locate;
 use crate::theme::LIGHT;
 use crate::uploads;
-use crate::why::{Why, why};
+use crate::why::{Why, original, why};
 
 const IDENTIFIER: &str = "accessibilityId";
 const KEY: &str = "key";
@@ -100,6 +100,7 @@ impl Phone {
         bridge.set_secrets(start.secrets);
         app::set_bridge(bridge.clone());
         astral_core::network::http_answer::stand_in_with(uploads::stored);
+        app::set_reduced_motion(start.device.reduced_motion);
 
         if let Some(version) = start.api.as_deref().and_then(ApiVersion::parse) {
             older::pretend(version, introduced::after(version));
@@ -107,6 +108,7 @@ impl Phone {
 
         astral_core::wire::provenance::start();
         app::dev_server::answer_in_place();
+        astral_core::lua::host::always_wait_for_addons(true);
         astral_core::settings::pages::announce_app_updates(false);
         app::initialize(Launch {
             platform: if start.device.android {
@@ -360,6 +362,20 @@ impl Phone {
 
     pub fn tree(&self) -> Option<Value> {
         self.shown.tree()
+    }
+
+    /// The whole screen as Discord drew it, before any addon changed it.
+    pub fn screen_by_discord(&self) -> Option<Value> {
+        let batch = Guest::new(None).show(self.guest.shown())?;
+        let mut drawn = Replay::with_names(self.names.table().to_vec());
+        drawn.apply_batch(&replay::read(&batch)?);
+
+        drawn.tree()
+    }
+
+    /// A node's properties as Discord drew it, before any addon changed them.
+    pub fn drawn_by_discord(&self, node: i64) -> Option<Value> {
+        original(&self.guest, &self.names, node)
     }
 
     pub fn why(&self, node: i64) -> Why {
