@@ -360,3 +360,55 @@ fn everything_installs_the_same_build_cache() {
 fn repository() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
+
+#[test]
+fn ci_goes_on_when_the_stored_cli_makes_its_build_unneeded() {
+    let workflow =
+        std::fs::read_to_string(repository().join(".github/workflows/ci.yml")).expect("ci.yml");
+    let (_, jobs) = workflow.split_once("\njobs:\n").expect("jobs");
+    let heading = regex::Regex::new(r"(?m)^  ([\w-]+):$").expect("pattern");
+    let names: Vec<&str> = heading
+        .captures_iter(jobs)
+        .map(|found| found.extract::<1>().1[0])
+        .collect();
+
+    let field = |body: &str, key: &str| -> String {
+        body.lines()
+            .find_map(|line| line.strip_prefix(&format!("    {key}: ")))
+            .unwrap_or_default()
+            .to_owned()
+    };
+
+    let bodies = heading.split(jobs).skip(1);
+    let mut waiting = vec!["cli".to_owned()];
+    let mut stopped = Vec::new();
+
+    let jobs: Vec<(&str, Vec<String>, String)> = names
+        .into_iter()
+        .zip(bodies)
+        .map(|(name, body)| {
+            let needs = field(body, "needs")
+                .split(['[', ']', ',', ' '])
+                .filter(|need| !need.is_empty())
+                .map(str::to_owned)
+                .collect();
+            (name, needs, field(body, "if"))
+        })
+        .collect();
+
+    while let Some(before) = waiting.pop() {
+        for (name, _, condition) in jobs.iter().filter(|(_, needs, _)| needs.contains(&before)) {
+            waiting.push((*name).to_owned());
+
+            if !condition.contains("!cancelled()") {
+                stopped.push(*name);
+            }
+        }
+    }
+
+    assert!(
+        jobs.iter()
+            .any(|(name, needs, _)| *name == "check" && needs.contains(&"cli".to_owned()))
+    );
+    assert_eq!(stopped, Vec::<&str>::new());
+}
