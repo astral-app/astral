@@ -237,6 +237,11 @@ pub fn read(state: State, account: &str, key: Option<&Key>) -> Result<State, Ref
     })
 }
 
+/// Whether the cloud's data is locked and this key opens it.
+pub fn is_locked_with(state: State, account: &str, key: &Key) -> bool {
+    state.sealed.is_some() && read(state, account, Some(key)).is_ok()
+}
+
 /// An upload the service cannot read, with the document it holds and the settings too large for it.
 pub fn write(
     remote: &State,

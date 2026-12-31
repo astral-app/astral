@@ -1,5 +1,7 @@
 use astral_core::app::cloud::merge::{Document, Install, merge};
-use astral_core::app::cloud::sealing::{Key, Refusal, open, read, seal, synced_link, write};
+use astral_core::app::cloud::sealing::{
+    Key, Refusal, is_locked_with, open, read, seal, synced_link, write,
+};
 use astral_core::settings::pages::sync_lock::{LINK_PREFIX, turn_on_spec};
 use astral_sync_format::State;
 
@@ -140,6 +142,18 @@ fn a_locked_cloud_is_never_read_as_an_empty_one() {
     assert_eq!(read(locked, ACCOUNT, None), Err(Refusal::NoKey));
     assert_eq!(read(readable, ACCOUNT, Some(&own)), Err(Refusal::NotSealed));
     assert!(read(nothing_stored(), ACCOUNT, Some(&own)).is_ok());
+}
+
+#[test]
+fn a_lock_whose_answer_got_lost_keeps_its_key() {
+    let own = key();
+    let mut service = Service::default();
+    assert!(!is_locked_with(service.state(), ACCOUNT, &own));
+
+    service.upload(&own, &with_plugins(&["astral.a"]));
+
+    assert!(is_locked_with(service.state(), ACCOUNT, &own));
+    assert!(!is_locked_with(service.state(), ACCOUNT, &key()));
 }
 
 #[test]
