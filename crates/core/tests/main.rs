@@ -189,6 +189,7 @@ mod sticker_identifiers;
 #[cfg(feature = "graphics")]
 mod svg_png;
 
+mod self_update;
 mod springs;
 mod theme_editor;
 mod theme_elements;
