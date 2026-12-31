@@ -318,10 +318,11 @@ impl AddonTest {
         let library = vm
             .load(LIBRARY.as_bytes(), "=phone")
             .map_err(|error| message_of(&error))?;
+        let debug = LuaValue::Table(vm.debug_library());
         let run = vm
             .call(
                 library,
-                vec![LuaValue::str(&lua_table()), LuaValue::str(&chunk)],
+                vec![LuaValue::str(&lua_table()), LuaValue::str(&chunk), debug],
             )
             .map_err(|error| message_of(&error))?;
 
