@@ -9,13 +9,14 @@ const LONGEST: f32 = 6.0;
 const FEWEST_PIXELS: u32 = 8;
 const MOST_PIXELS: u32 = 48;
 
-/// The colours that go over the shape, from one side to the other.
+/// The colours that go over the shape, from one side to the other. Colours are `#RRGGBB`, or
+/// `#AARRGGBB` when they let something through.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fill {
-    pub from: Color,
+    pub from: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<Color>,
+    pub to: Option<String>,
     /// Where the colours go, in degrees: 0 is to the right and 90 is down.
     #[serde(default)]
     pub angle: f32,
@@ -25,13 +26,13 @@ pub struct Fill {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Inside {
-    pub color: Color,
+    pub color: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shadow {
-    pub color: Color,
+    pub color: String,
     #[serde(default)]
     pub x: f32,
     #[serde(default)]
@@ -57,6 +58,12 @@ pub struct Recipe {
     pub shadow: Option<Shadow>,
 }
 
+fn readable(name: &str, color: &str) -> Result<(), String> {
+    Color::parse(color)
+        .map(|_| ())
+        .ok_or_else(|| format!("{name} is \"{color}\", not a color like #8B5CF6"))
+}
+
 fn within(name: &str, value: f32, low: f32) -> Result<(), String> {
     if (low..=LONGEST).contains(&value) {
         Ok(())
@@ -68,6 +75,16 @@ fn within(name: &str, value: f32, low: f32) -> Result<(), String> {
 impl Recipe {
     /// Says what is wrong with a recipe that can be read but not used.
     pub fn check(&self) -> Result<(), String> {
+        readable("fill.from", &self.fill.from)?;
+
+        if let Some(to) = &self.fill.to {
+            readable("fill.to", to)?;
+        }
+
+        if let Some(inside) = &self.inside {
+            readable("inside.color", &inside.color)?;
+        }
+
         if !self.fill.angle.is_finite() {
             return Err("fill.angle must be a number of degrees".to_owned());
         }
@@ -85,6 +102,7 @@ impl Recipe {
         }
 
         if let Some(shadow) = &self.shadow {
+            readable("shadow.color", &shadow.color)?;
             within("shadow.x", shadow.x, -LONGEST)?;
             within("shadow.y", shadow.y, -LONGEST)?;
             within("shadow.blur", shadow.blur, 0.0)?;

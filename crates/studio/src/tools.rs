@@ -10,7 +10,8 @@ use serde_json::{Map, Value};
 use crate::{
     BundleRequest, BytecodeRequest, BytecodeSizes, CostRequest, FlowEdits, LintRequest,
     ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, bridge_jobs, clip,
-    keyboard, language_server, palette, qr, selector, shader_layers, tap_macro, text, theme,
+    icon_recipe, keyboard, language_server, palette, qr, selector, shader_layers, tap_macro, text,
+    theme,
 };
 
 #[cfg(feature = "preview")]
@@ -106,6 +107,7 @@ tools! {
     "sound_styles": Nothing => Vec<astral_sounds::Style> = |_| Ok(astral_sounds::styles());
     "sound_surprise": Json<u32> => astral_sounds::Sound = |Json(seed)| Ok(astral_sounds::surprise(seed));
     "sound_wav": Json<astral_sounds::SoundRequest> => String = |Json(request)| astral_sounds::wav(&request).map(|file| STANDARD.encode(file));
+    "icons_restyled": Json<icon_recipe::RestyleRequest> => std::collections::BTreeMap<String, String> = |Json(request)| Ok(icon_recipe::restyled(&request));
     "indent_after": String => String = |before| Ok(format::indent_after(&before));
     "indent_of": Json<(String, String)> => String = |Json((before, line))| Ok(format::indent_of(&before, &line));
     "lint": Json<LintRequest> => Vec<Problem> = |Json(request)| Ok(crate::lint(request));

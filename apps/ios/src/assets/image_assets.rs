@@ -208,6 +208,7 @@ pub fn discord_icon(uri: &str) -> Option<Retained<AnyObject>> {
 /// The icon Discord ships, whatever a pack draws in its place.
 pub fn discord_original(name: &str) -> Option<Retained<AnyObject>> {
     let nothing = core::ptr::null_mut();
+
     let image = unsafe {
         ORIGINAL_WITH_TRAITS.get()?(
             core::ptr::from_ref(class!(UIImage)).cast_mut().cast(),

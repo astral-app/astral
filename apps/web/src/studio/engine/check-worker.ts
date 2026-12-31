@@ -10,6 +10,7 @@ import type { PluginFiles } from '~/studio/workspace/plugin-files';
 import { createPluto } from './pluto';
 import { ReliableEngine } from './reliable';
 import type { Found as FoundFunction } from './rust/function-finder-search.gen';
+import type { RestyleRequest } from './rust/studio-icon-recipe.gen';
 
 export type CheckRequest =
 	| { id: number; kind: 'start'; module: WebAssembly.Module }
@@ -22,9 +23,13 @@ export type CheckRequest =
 			files: PluginFiles;
 	  }
 	| { id: number; kind: 'marks'; text: string; files: PluginFiles }
-	| { id: number; kind: 'functions'; question: string };
+	| { id: number; kind: 'functions'; question: string }
+	| { id: number; kind: 'restyle'; request: RestyleRequest };
 
-export type CheckAnswer = Checked | Marks | FoundFunction[] | null;
+export type CheckAnswer = Checked | Marks | FoundFunction[] | IconFiles | null;
+
+/** PNG files in Base64, by the name of their icon. */
+export type IconFiles = Record<string, string>;
 
 export type CheckReply = { id: number; value: CheckAnswer } | { id: number; error: string };
 
@@ -79,6 +84,8 @@ async function answer(request: CheckRequest): Promise<CheckAnswer> {
 			return marksIn(engine, request.text, request.files);
 		case 'functions':
 			return engine.tool('function_by_example', request.question);
+		case 'restyle':
+			return engine.tool('icons_restyled', request.request);
 	}
 }
 

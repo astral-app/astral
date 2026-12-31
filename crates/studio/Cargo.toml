@@ -53,6 +53,10 @@ default-features = false
 features = ["lottie"]
 optional = true
 
+[dependencies.astral-icon-recipe]
+path = "../icon-recipe"
+features = ["png"]
+
 [dependencies.astral-layout]
 path = "../layout"
 optional = true

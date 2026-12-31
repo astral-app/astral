@@ -27,7 +27,7 @@ fn takes_any_color(picture: &Picture) -> bool {
     let mut lowest = [i16::MAX; 3];
     let mut highest = [i16::MIN; 3];
 
-    for pixel in picture.pixels.chunks_exact(CHANNELS) {
+    for pixel in picture.pixels.as_chunks::<CHANNELS>().0 {
         if pixel[3] >= VISIBLE {
             for channel in 0..3 {
                 lowest[channel] = lowest[channel].min(i16::from(pixel[channel]));
@@ -48,7 +48,9 @@ fn mask_of(picture: &Picture) -> Mask {
         height: picture.height,
         ink: picture
             .pixels
-            .chunks_exact(CHANNELS)
+            .as_chunks::<CHANNELS>()
+            .0
+            .iter()
             .map(|pixel| f32::from(pixel[3]) / 255.0)
             .collect(),
     }
@@ -74,7 +76,7 @@ struct Gradient {
 }
 
 impl Gradient {
-    fn over(fill: &Fill, [left, top, right, bottom]: Bounds) -> Self {
+    fn over(fill: &Fill, [left, top, right, bottom]: Bounds) -> Option<Self> {
         let (down, across) = fill.angle.to_radians().sin_cos();
         let along = |column: usize, row: usize| column as f32 * across + row as f32 * down;
 
@@ -88,13 +90,13 @@ impl Gradient {
         let start = corners.into_iter().fold(f32::INFINITY, f32::min);
         let end = corners.into_iter().fold(f32::NEG_INFINITY, f32::max);
 
-        Self {
-            from: fill.from.channels(),
-            to: fill.to.unwrap_or(fill.from).channels(),
+        Some(Self {
+            from: Color::parse(&fill.from)?.channels(),
+            to: Color::parse(fill.to.as_ref().unwrap_or(&fill.from))?.channels(),
             direction: (across, down),
             start,
             length: (end - start).max(1.0),
-        }
+        })
     }
 
     fn at(&self, column: usize, row: usize) -> [f32; 4] {
@@ -179,14 +181,17 @@ pub fn restyled(picture: &Picture, recipe: &Recipe) -> Option<Picture> {
     };
 
     if let Some(shadow) = &recipe.shadow {
-        canvas.paint(&shaded(&shape, shadow, unit), plain(shadow.color));
+        canvas.paint(
+            &shaded(&shape, shadow, unit),
+            plain(Color::parse(&shadow.color)?),
+        );
     }
 
     if let Some(inside) = &recipe.inside {
-        canvas.paint(&shape.enclosed(), plain(inside.color));
+        canvas.paint(&shape.enclosed(), plain(Color::parse(&inside.color)?));
     }
 
-    let gradient = Gradient::over(&recipe.fill, bounds);
+    let gradient = Gradient::over(&recipe.fill, bounds)?;
     canvas.paint(&shape, |column, row| gradient.at(column, row));
 
     Some(Picture {

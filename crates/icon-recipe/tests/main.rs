@@ -1,4 +1,4 @@
-use astral_icon_recipe::{Color, Fill, Inside, Picture, Recipe, Shadow, restyled};
+use astral_icon_recipe::{Fill, Inside, Picture, Recipe, Shadow, restyled};
 
 const SIZE: usize = 48;
 const RED: [u8; 4] = [255, 0, 0, 255];
@@ -6,8 +6,8 @@ const BLUE: [u8; 4] = [0, 0, 255, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
 const CLEAR: [u8; 4] = [0; 4];
 
-fn color(text: &str) -> Color {
-    Color::parse(text).expect("the color is readable")
+fn color(text: &str) -> String {
+    text.to_owned()
 }
 
 fn plain(text: &str) -> Recipe {
@@ -204,4 +204,40 @@ fn recipes_say_what_is_out_of_range() {
             .is_err_and(|problem| problem.contains("pixels"))
     );
     assert!(plain("#FF0000").check().is_ok());
+}
+
+#[cfg(feature = "png")]
+#[test]
+fn a_file_with_one_gray_channel_is_restyled_too() {
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, 24, 24);
+    encoder.set_color(png::ColorType::GrayscaleAlpha);
+    let pixels: Vec<u8> = (0..24 * 24)
+        .flat_map(|index| {
+            [
+                255,
+                if (8..16).contains(&(index % 24)) {
+                    255
+                } else {
+                    0
+                },
+            ]
+        })
+        .collect();
+    encoder
+        .write_header()
+        .expect("the header")
+        .write_image_data(&pixels)
+        .expect("the pixels");
+
+    let restyled = astral_icon_recipe::restyled_png(&file, &plain("#FF0000")).expect("a picture");
+    let mut reader = png::Decoder::new(std::io::Cursor::new(restyled))
+        .read_info()
+        .expect("a readable file");
+    let mut pixels = vec![0; reader.output_buffer_size().expect("its size")];
+    reader.next_frame(&mut pixels).expect("the picture");
+
+    let middle = (12 * 24 + 12) * 4;
+    assert_eq!(pixels[middle..middle + 4], RED);
+    assert!(astral_icon_recipe::restyled_png(b"nothing", &plain("#FF0000")).is_none());
 }

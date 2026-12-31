@@ -7,6 +7,7 @@ import { Icon } from '~/studio/sim/icon';
 import { Button, Switch } from '~/ui';
 
 import { pickFiles, readFile, type IconPack } from './icon-pack';
+import { IconRecipePanel } from './icon-recipe-panel';
 import { Details, RemoveButton, Section } from './parts';
 import { matchIconName } from './icon-name';
 import { edit } from './editable';
@@ -126,6 +127,7 @@ export function IconPackBuilder(props: IconPackBuilderProps) {
 	return (
 		<>
 			<Details addon={props.pack} />
+			<IconRecipePanel pack={props.pack} />
 			<Section title='Icons' meta={replacedLine()} wide>
 				<button
 					class={['builder-drop', { over: over() }]}

@@ -13,13 +13,16 @@ use crate::support::{disk, executor, files};
 
 /// Readers draw icons with this many pixels for every point.
 pub const SCALE: u32 = 3;
+
 const FOLDER: &str = "restyled-icons";
 const DRAWN: &str = "@3x.png";
 const LEFT_ALONE: &str = ".original";
 const MOST_ICONS: usize = 1500;
 const LARGEST_SIDE: usize = 192;
+
 /// Raised when the same recipe draws differently than before.
 const REVISION: u32 = 1;
+
 /// Screens ask for their icons one after another, so the first request waits for the rest.
 const GATHERING: Duration = Duration::from_millis(100);
 

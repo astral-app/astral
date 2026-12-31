@@ -843,3 +843,9 @@
 	background: #f23f43;
 	cursor: pointer;
 }
+
+.recipe-starts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-2);
+}

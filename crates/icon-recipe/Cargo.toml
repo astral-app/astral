@@ -16,8 +16,18 @@ path = "tests/main.rs"
 nonstandard_style = "deny"
 unsafe_op_in_unsafe_fn = "deny"
 
+[features]
+png = ["dep:png"]
+
 [dependencies]
+
+[dependencies.png]
+version = "0.18"
+optional = true
 
 [dependencies.serde]
 version = "1"
 features = ["derive"]
+
+[dev-dependencies.png]
+version = "0.18"
