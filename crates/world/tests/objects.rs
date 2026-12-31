@@ -30,7 +30,10 @@ fn events(world: &mut World) -> Vec<(String, Value)> {
 }
 
 fn message_place(world: &World) -> ObjectPlace {
-    let message = world.messages[CHAT].values().next_back().expect("a message");
+    let message = world.messages[CHAT]
+        .values()
+        .next_back()
+        .expect("a message");
 
     ObjectPlace::new(
         ObjectKind::Message,
@@ -41,7 +44,10 @@ fn message_place(world: &World) -> ObjectPlace {
 
 fn every_place(world: &World) -> Vec<ObjectPlace> {
     let users = world.users.keys().map(|id| (ObjectKind::User, id, ""));
-    let channels = world.channels.keys().map(|id| (ObjectKind::Channel, id, ""));
+    let channels = world
+        .channels
+        .keys()
+        .map(|id| (ObjectKind::Channel, id, ""));
     let inside = world.guilds.iter().flat_map(|(guild, found)| {
         let members = found
             .members
@@ -219,10 +225,20 @@ fn what_discord_never_sends_is_refused() {
         (&message, "embeds", to(json!([{ "title": 5 }])), "embeds"),
         (&sol, "bot", to(json!(true)), "locked"),
         (&sol, "accent_color", to(json!(0x1_00_00_00)), "a colour"),
-        (&member, "roles", to(json!(["1580000000000009999"])), "doesn't have"),
+        (
+            &member,
+            "roles",
+            to(json!(["1580000000000009999"])),
+            "doesn't have",
+        ),
         (&member, "nick", to(json!("a".repeat(33))), "at most 32"),
         (&member, "premium_since", to(json!("soon")), "date and time"),
-        (&chat, "thread_metadata", to(json!({})), "no thread_metadata"),
+        (
+            &chat,
+            "thread_metadata",
+            to(json!({})),
+            "no thread_metadata",
+        ),
     ];
 
     for (place, field, change, reason) in refused {
@@ -263,7 +279,10 @@ fn pinning_and_renaming_send_what_discord_sends() {
             to(json!("Me again")),
         )
         .expect("an edit");
-    let kinds: Vec<String> = events(&mut world).into_iter().map(|(kind, _)| kind).collect();
+    let kinds: Vec<String> = events(&mut world)
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect();
 
     assert_eq!(
         kinds,

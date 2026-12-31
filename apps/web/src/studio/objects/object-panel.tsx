@@ -1,4 +1,14 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
+import {
+	For,
+	Match,
+	Show,
+	Switch,
+	createEffect,
+	createMemo,
+	createSignal,
+	onCleanup,
+	onSettled,
+} from 'solid-js';
 
 import type { JsonValue } from '~/json';
 import type {
@@ -296,7 +306,11 @@ export function ObjectPanel(props: { control: PhoneControl }) {
 	});
 
 	return (
-		<section class='object-panel' aria-label='Data' onPointerLeave={() => void point(undefined)}>
+		<section
+			class='object-panel'
+			aria-label='Data'
+			onPointerLeave={() => void point(undefined)}
+		>
 			<div class='console-row'>
 				<span class='console-muted'>Data</span>
 				<Button

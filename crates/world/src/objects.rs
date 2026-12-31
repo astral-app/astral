@@ -5,8 +5,8 @@ use astral_mirror::SERVER_ID;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::described::{body_misfits, is_moment, is_snowflake};
 use crate::client::Row;
+use crate::described::{body_misfits, is_moment, is_snowflake};
 use crate::ids;
 use crate::previews::drop_unlinked;
 use crate::rest::public;
@@ -131,6 +131,7 @@ struct Known {
 
 fn known_fields(kind: ObjectKind) -> &'static [Known] {
     static READ: OnceLock<BTreeMap<String, Vec<Known>>> = OnceLock::new();
+
     let name = match kind {
         ObjectKind::Message => "message",
         ObjectKind::User => "user",
@@ -157,9 +158,11 @@ fn holds_of(value: &Value) -> Holds {
 }
 
 fn is_list_of_ids(value: &Value) -> bool {
-    value
-        .as_array()
-        .is_some_and(|items| items.iter().all(|item| item.as_str().is_some_and(is_snowflake)))
+    value.as_array().is_some_and(|items| {
+        items
+            .iter()
+            .all(|item| item.as_str().is_some_and(is_snowflake))
+    })
 }
 
 impl Known {
@@ -227,6 +230,7 @@ impl Known {
 
     fn check_kind(&self, value: &Value) -> Result<(), String> {
         let words = value.as_str();
+
         let (fits, wanted) = match self.kind {
             Holds::Text => (words.is_some(), "text"),
             Holds::Number => (value.is_u64(), "a whole number from 0"),
@@ -304,7 +308,11 @@ fn keep_colors_equal(role: &mut Value, changed: &str) {
 fn replace_person(object: &mut Value, list: &str, id: &str, user: &Value) {
     let people = object.get_mut(list).and_then(Value::as_array_mut);
 
-    for person in people.into_iter().flatten().filter(|person| person["id"] == id) {
+    for person in people
+        .into_iter()
+        .flatten()
+        .filter(|person| person["id"] == id)
+    {
         *person = user.clone();
     }
 }
@@ -327,6 +335,7 @@ fn mark_text(object: &mut Value, name: &str) {
 
 fn marked(kind: ObjectKind, object: &Value) -> Value {
     let mut object = object.clone();
+
     let names: &[&str] = match kind {
         ObjectKind::User => &["username", "global_name"],
         ObjectKind::Member => &["nick"],
@@ -346,6 +355,7 @@ fn marked(kind: ObjectKind, object: &Value) -> Value {
         } else {
             "icon"
         };
+
         object[picture] = json!(MARKED_PICTURE);
     }
 
@@ -389,21 +399,20 @@ impl World {
             ObjectKind::Member => self.guilds.get_mut(within)?.members.get_mut(id),
             ObjectKind::Role => self.guilds.get_mut(within)?.roles.get_mut(id),
             ObjectKind::Channel => self.channels.get_mut(id),
-            ObjectKind::Guild => self
-                .guilds
-                .get_mut(id)
-                .map(|guild| &mut guild.properties),
+            ObjectKind::Guild => self.guilds.get_mut(id).map(|guild| &mut guild.properties),
         }
     }
 
     /// Everything an object holds, with the fields it could hold.
     pub fn object(&self, place: &ObjectPlace) -> Option<Object> {
         let stored = self.stored(place)?;
+
         let shown = if place.kind == ObjectKind::Message {
             public(stored)
         } else {
             stored.clone()
         };
+
         let known = known_fields(place.kind);
         let mut fields: Vec<ObjectField> = known
             .iter()
@@ -465,6 +474,7 @@ impl World {
             value: text(object, "id").to_owned(),
             label: text(object, "name").to_owned(),
         };
+
         let channels = |guild: &str, fits: &dyn Fn(&Value) -> bool| {
             self.channels
                 .values()
@@ -492,7 +502,12 @@ impl World {
         }
     }
 
-    fn check_choice(&self, field: &Known, place: &ObjectPlace, value: &Value) -> Result<(), String> {
+    fn check_choice(
+        &self,
+        field: &Known,
+        place: &ObjectPlace,
+        value: &Value,
+    ) -> Result<(), String> {
         let Some(object) = self.stored(place) else {
             return Ok(());
         };
@@ -521,10 +536,17 @@ impl World {
             .as_array()
             .map_or(single, Vec::as_slice)
             .iter()
-            .find(|wanted| !choices.iter().any(|choice| **wanted == choice.value.as_str()));
+            .find(|wanted| {
+                !choices
+                    .iter()
+                    .any(|choice| **wanted == choice.value.as_str())
+            });
 
         unknown.map_or(Ok(()), |unknown| {
-            Err(format!("{} names {unknown}, which this server doesn't have", field.name))
+            Err(format!(
+                "{} names {unknown}, which this server doesn't have",
+                field.name
+            ))
         })
     }
 
@@ -696,7 +718,12 @@ impl World {
 
     /// The objects an ID in the name of something on the screen belongs to, the closest first.
     pub fn objects_of(&self, id: &str, channel: &str) -> Vec<ObjectPlace> {
-        let id = if id == astral_mirror::ME { &self.me } else { id };
+        let id = if id == astral_mirror::ME {
+            &self.me
+        } else {
+            id
+        };
+
         let place = |kind, id: &str, within: &str| ObjectPlace::new(kind, id, within);
 
         let within = std::iter::once(channel)
@@ -787,17 +814,15 @@ impl World {
     /// Changes everything a screen shows of an object without anyone seeing it, and answers what to put back.
     pub fn mark_object(&mut self, place: &ObjectPlace) -> Vec<(ObjectPlace, Value)> {
         let mut places = match place.kind {
-            ObjectKind::User | ObjectKind::Member => std::iter::once(ObjectPlace::new(
-                ObjectKind::User,
-                &place.id,
-                "",
-            ))
-            .chain(
-                self.guilds
-                    .keys()
-                    .map(|guild| ObjectPlace::new(ObjectKind::Member, &place.id, guild)),
-            )
-            .collect(),
+            ObjectKind::User | ObjectKind::Member => {
+                std::iter::once(ObjectPlace::new(ObjectKind::User, &place.id, ""))
+                    .chain(
+                        self.guilds
+                            .keys()
+                            .map(|guild| ObjectPlace::new(ObjectKind::Member, &place.id, guild)),
+                    )
+                    .collect()
+            }
             _ => vec![place.clone()],
         };
 

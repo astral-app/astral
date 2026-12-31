@@ -13,6 +13,7 @@ use crate::silence::Again;
 
 const SHORTEST_ID: usize = 17;
 const MAXIMUM_UNDO: usize = 100;
+
 const UNSEEN: [&str; 4] = [
     "accessibilityHint",
     "accessibilityLabel",
@@ -52,7 +53,11 @@ fn children(node: &Value) -> impl Iterator<Item = &Value> {
 }
 
 fn outermost_with(node: &Value, id: &str, found: &mut BTreeSet<i32>) {
-    if names_of(node).into_iter().flat_map(ids_in).any(|part| part == id) {
+    if names_of(node)
+        .into_iter()
+        .flat_map(ids_in)
+        .any(|part| part == id)
+    {
         found.extend(numbered(node));
         return;
     }
@@ -202,19 +207,19 @@ impl Simulator {
         let Some((plain, names)) = self.composed() else {
             return BTreeSet::new();
         };
+
         let replaced = self.client.mark_object(place);
         let marked = self.composed();
         self.client.unmark(replaced);
+
         let Some((marked, _)) = marked else {
             return BTreeSet::new();
         };
+
         let unseen: Vec<u16> = names
             .iter()
             .enumerate()
-            .filter(|(_, name)| {
-                name.as_deref()
-                    .is_some_and(|name| UNSEEN.contains(&name))
-            })
+            .filter(|(_, name)| name.as_deref().is_some_and(|name| UNSEEN.contains(&name)))
             .filter_map(|(id, _)| u16::try_from(id).ok())
             .collect();
         let mut shown = Vec::new();

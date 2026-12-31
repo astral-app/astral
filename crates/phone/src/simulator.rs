@@ -32,7 +32,10 @@ use astral_mirror::{
     shelf_key, suggested_thread_name,
 };
 
-use astral_world::{Account, Act as Doing, Crowd, ObjectEdit, Pace, Response, Scene, World, ids, permissions};
+use astral_world::{
+    Account, Act as Doing, Crowd, ObjectEdit, Pace, Response, Scene, World, ids, permissions,
+};
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 

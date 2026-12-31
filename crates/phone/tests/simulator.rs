@@ -3,10 +3,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_mirror::Unsent;
+
 use astral_phone::{
     Frame, Input, Network, Object, ObjectChange, ObjectPlace, Pace, Setup, Simulator, Touch,
     write_scenario,
 };
+
 use astral_world::World;
 use serde_json::{Value, json};
 
@@ -413,9 +415,11 @@ fn a_message_on_the_screen_opens_its_data_and_an_edit_is_drawn_and_undone() {
         .map(|object| object.title.clone())
         .expect("a name");
     let shown = run.simulator.nodes_showing(&user);
-    let texts: Vec<String> = shown
-        .iter()
-        .filter_map(|id| locate(&run.frame().tree, i64::from(*id)))
+    let mut nodes = Vec::new();
+    visit(&run.frame().tree, &mut nodes);
+    let texts: Vec<String> = nodes
+        .into_iter()
+        .filter(|node| shown.iter().any(|id| node["id"] == *id))
         .map(|node| node["props"].to_string())
         .collect();
     assert!(texts.iter().any(|props| props.contains(&name)), "{texts:?}");
@@ -442,9 +446,9 @@ fn a_message_on_the_screen_opens_its_data_and_an_edit_is_drawn_and_undone() {
 #[test]
 fn addons_hear_an_edit_of_the_data_as_a_gateway_event() {
     let source = r#"
-astral.gateway.on("GUILD_MEMBER_UPDATE", function(event)
-    astral.clipboard.write(event.user.global_name == nil and "nobody" or tostring(event.user.global_name))
-end)
+astral.events.on("gateway", function(event)
+    print("heard " .. tostring(event.data.user.global_name))
+end, {"GUILD_MEMBER_UPDATE"})
 "#;
     let mut run = start(Some(source), "usual");
     let (row, _) = run.row("the new build looks");
@@ -453,8 +457,11 @@ end)
         .edit_object(&change(&user, "global_name", &json!("Renamed")))
         .expect("an edit");
     run.wait("the addon", |run| {
-        run.effects
-            .contains(&json!({ "kind": "clipboard", "text": "Renamed" }))
+        run.effects.iter().any(|effect| {
+            effect["line"]
+                .as_str()
+                .is_some_and(|line| line.contains("heard Renamed"))
+        })
     });
 }
 

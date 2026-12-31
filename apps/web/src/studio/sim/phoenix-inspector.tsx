@@ -455,7 +455,10 @@ export function PhoenixInspector(props: {
 
 	return (
 		<div
-			class={['phoenix-inspected', { inspecting: inspecting() || restyling() || pickingObject() }]}
+			class={[
+				'phoenix-inspected',
+				{ inspecting: inspecting() || restyling() || pickingObject() },
+			]}
 			onPointerMove={inspect}
 			onPointerLeave={leave}
 			onContextMenu={pick}
