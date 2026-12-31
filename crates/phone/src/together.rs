@@ -329,7 +329,7 @@ impl Simulator {
     /// # Errors
     ///
     /// When this phone does not show what the step needs.
-    pub fn follow(&mut self, step: &Step, is_same_language: bool) -> Result<(), String> {
+    pub fn repeat(&mut self, step: &Step, is_same_language: bool) -> Result<(), String> {
         let deed = if is_same_language {
             self.placed(step)
         } else {

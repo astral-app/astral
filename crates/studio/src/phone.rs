@@ -315,7 +315,7 @@ pub fn lead_or_follow(command: &TogetherCommand) -> Result<Option<Added>, String
         TogetherCommand::Follow {
             step,
             same_language,
-        } => simulator.follow(step, *same_language).map(|()| None),
+        } => simulator.repeat(step, *same_language).map(|()| None),
         TogetherCommand::Added { plugin } => Ok(Some(simulator.added_by(plugin))),
     })?
 }

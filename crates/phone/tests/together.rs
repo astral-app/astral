@@ -285,7 +285,7 @@ fn an_addon_that_only_adds_words_stays_in_step_through_fifty_actions() {
 
     for (number, led) in led.iter().enumerate() {
         for step in &led.steps {
-            assert_eq!(android.simulator.follow(step, true), Ok(()), "{step:?}");
+            assert_eq!(android.simulator.repeat(step, true), Ok(()), "{step:?}");
         }
 
         android.settle();
@@ -327,7 +327,7 @@ fn the_missing_speed_button_is_named_with_the_call_android_refused() {
     let mut android = Side::start(true, VOICE);
 
     for step in &shared.steps {
-        assert_eq!(android.simulator.follow(step, true), Ok(()));
+        assert_eq!(android.simulator.repeat(step, true), Ok(()));
     }
 
     android.settle();
@@ -347,7 +347,7 @@ fn the_missing_speed_button_is_named_with_the_call_android_refused() {
 
     let missing = android
         .simulator
-        .follow(&pressed.steps[0], true)
+        .repeat(&pressed.steps[0], true)
         .expect_err("there is no such button");
     assert!(missing.contains("Playback speed"), "{missing}");
 }
