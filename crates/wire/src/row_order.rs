@@ -4,9 +4,9 @@ use std::sync::{Mutex, PoisonError};
 use super::children::{self, NodeRecord};
 use super::cursor::Cursor;
 use super::fast_map::HashMap;
-use super::format::{Span, batch_of, child, spans_of};
+use super::format::{Span, batch_of, child, property_cursor, spans_of};
 use super::out::{AstralWireBuffer, Out};
-use super::properties::property_named;
+use super::properties::{self, property_named};
 use super::tag::{Op, Tag};
 
 const MAX_LISTS: usize = 16;
@@ -17,6 +17,7 @@ const RANGE: &str = "range";
 const START: &str = "start";
 const END: &str = "end";
 const ROW_EVENT: &str = "row";
+const LIST_OFFSET: usize = 2;
 const PAYLOAD_OFFSET: usize = 8;
 const FIELDS_OFFSET: usize = PAYLOAD_OFFSET + 5;
 
@@ -31,7 +32,12 @@ pub struct RowOrder {
 struct State {
     orders: Vec<RowOrder>,
     shown: HashMap<i32, Vec<i32>>,
+    /// The rows each list last asked Discord for, so that an order given later can ask for more.
     ranges: HashMap<i32, Vec<u8>>,
+    /// The lists that asked for more rows than the screen needs.
+    wide: Vec<i32>,
+    /// Whether a list holds rows an addon orders, until its rows change.
+    holding: HashMap<i32, bool>,
     dirty: bool,
 }
 
@@ -51,6 +57,7 @@ pub fn set_row_orders(orders: Vec<RowOrder>) -> bool {
         }
 
         state.orders = orders;
+        state.holding.clear();
         state.dirty = true;
 
         true
@@ -132,13 +139,23 @@ fn wanted_rows(orders: &[RowOrder], list: i32, rows: &[i32]) -> Option<Vec<i32>>
     })
 }
 
+/// The rows of `list` as an addon orders them, for whoever writes them along with nodes of its own.
+pub(super) fn in_order(list: i32, rows: &[i32]) -> Vec<i32> {
+    with_state(|state| wanted_rows(&state.orders, list, rows)).unwrap_or_else(|| rows.to_vec())
+}
+
+/// The rows along with what addons inserted before and after them.
+fn with_added(list: i32, rows: Vec<i32>) -> Vec<i32> {
+    super::regions::around(list, super::insert::around(list, rows))
+}
+
 /// Writes the order of `list` when what is on screen has another one.
 fn put_order(out: &mut Out, state: &mut State, list: i32, rows: &[i32], on_screen: &[i32]) -> bool {
     let wanted = wanted_rows(&state.orders, list, rows).unwrap_or_else(|| rows.to_vec());
     let is_new = wanted != on_screen;
 
     if is_new {
-        out.put_children(list, &wanted);
+        out.put_children(list, &with_added(list, wanted.clone()));
     }
 
     if wanted == rows {
@@ -148,6 +165,52 @@ fn put_order(out: &mut Out, state: &mut State, list: i32, rows: &[i32], on_scree
     }
 
     is_new
+}
+
+fn sets_identifier(data: &[u8], span: &Span) -> bool {
+    let wanted = properties::current().accessibility_id;
+    let (mut cursor, count) = property_cursor(data, span);
+
+    (0..count).any(|_| {
+        let property = cursor.read16();
+        let tag = cursor.read8();
+        cursor.skip_value(tag, 0);
+
+        !cursor.failed() && property == wanted
+    })
+}
+
+fn forget_gone_lists(state: &mut State) {
+    let is_drawn = |list: &i32| children::node_record(*list).is_some();
+    state.shown.retain(|list, _| is_drawn(list));
+    state.ranges.retain(|list, _| is_drawn(list));
+    state.holding.retain(|list, _| is_drawn(list));
+    state.wide.retain(is_drawn);
+}
+
+/// Orders the lists again whose rows Discord gave to something else without touching the list.
+fn put_reused(out: &mut Out, state: &mut State, reused: &[i32], written: &mut Vec<i32>) -> bool {
+    let mut any = false;
+
+    for node in reused {
+        let Some(list) = list_above(*node).filter(|list| !written.contains(list)) else {
+            continue;
+        };
+
+        written.push(list);
+        state.holding.remove(&list);
+        let rows = children::discord_children(list);
+        let on_screen = state.shown.get(&list).cloned();
+        any |= put_order(
+            out,
+            state,
+            list,
+            &rows,
+            on_screen.as_deref().unwrap_or(&rows),
+        );
+    }
+
+    any
 }
 
 pub unsafe fn wire_order_rows(
@@ -173,6 +236,8 @@ pub unsafe fn wire_order_rows(
         }
 
         let mut any = false;
+        let mut written = Vec::new();
+        let mut reused = Vec::new();
 
         for span in spans_of(pointer, count) {
             let data = batch_of(bytes, span);
@@ -182,17 +247,17 @@ pub unsafe fn wire_order_rows(
                         .map(|position| child(data, span, position))
                         .collect();
                     any |= put_order(&mut update, state, span.id, &rows, &rows);
+                    state.holding.remove(&span.id);
+                    written.push(span.id);
+                    reused.push(span.id);
                 }
-                Some(Op::Remove) => {
-                    let is_drawn = |list: &i32| children::node_record(*list).is_some();
-                    state.shown.retain(|list, _| is_drawn(list));
-                    state.ranges.retain(|list, _| is_drawn(list));
-                }
+                Some(Op::Update) if sets_identifier(data, span) => reused.push(span.id),
+                Some(Op::Remove) => forget_gone_lists(state),
                 _ => {}
             }
         }
 
-        any
+        put_reused(&mut update, state, &reused, &mut written) || any
     });
 
     if any && update.failed == 0 {
@@ -259,6 +324,7 @@ pub unsafe fn astral_wire_refresh_ordered(buffer: *mut AstralWireBuffer) -> c_in
 
     let mut out = Out::batch();
     let mut ranges = Vec::new();
+    let mut was_wide = Vec::new();
     let is_sent = with_state(|state| {
         if !core::mem::take(&mut state.dirty) {
             return false;
@@ -276,11 +342,10 @@ pub unsafe fn astral_wire_refresh_ordered(buffer: *mut AstralWireBuffer) -> c_in
                 &rows,
                 on_screen.as_deref().unwrap_or(&rows),
             );
-
-            if let Some(range) = state.ranges.get(&list) {
-                ranges.push(range.clone());
-            }
         }
+
+        ranges.extend(state.ranges.values().cloned());
+        was_wide = core::mem::take(&mut state.wide);
 
         any
     });
@@ -288,6 +353,8 @@ pub unsafe fn astral_wire_refresh_ordered(buffer: *mut AstralWireBuffer) -> c_in
     for range in ranges {
         if let Some(wider) = widened(&range) {
             super::send_event::deliver(&wider);
+        } else if list_of(&range).is_some_and(|list| was_wide.contains(&list)) {
+            super::send_event::deliver(&range);
         }
     }
 
@@ -299,24 +366,38 @@ pub unsafe fn astral_wire_refresh_ordered(buffer: *mut AstralWireBuffer) -> c_in
     c_int::from(out.finish(buffer))
 }
 
-fn holds_ordered_rows(list: i32, record: &NodeRecord) -> bool {
-    let orders: Vec<RowOrder> = with_state(|state| {
-        state
-            .orders
-            .iter()
-            .filter(|order| !order.keys.is_empty())
-            .cloned()
-            .collect()
-    });
+fn holds_ordered_rows(state: &mut State, list: i32, record: &NodeRecord) -> bool {
+    if let Some(known) = state.holding.get(&list) {
+        return *known;
+    }
 
-    !orders.is_empty()
-        && record.kind == LIST
+    let holds = record.kind == LIST
         && !is_pressed_by_place(record)
-        && orders.iter().any(|order| {
-            children::discord_children(list)
+        && children::discord_children(list).iter().any(|row| {
+            state
+                .orders
                 .iter()
-                .any(|row| row_key(*row, &order.prefix).is_some())
-        })
+                .any(|order| !order.keys.is_empty() && row_key(*row, &order.prefix).is_some())
+        });
+    state.holding.insert(list, holds);
+
+    holds
+}
+
+fn list_of(event: &[u8]) -> Option<i32> {
+    let bytes = event.get(LIST_OFFSET..LIST_OFFSET + 4)?;
+
+    Some(i32::from_le_bytes(bytes.try_into().ok()?))
+}
+
+fn note_range(state: &mut State, list: i32, event: &[u8]) {
+    if state.ranges.len() >= MAX_LISTS && !state.ranges.contains_key(&list) {
+        forget_gone_lists(state);
+    }
+
+    if state.ranges.len() < MAX_LISTS || state.ranges.contains_key(&list) {
+        state.ranges.insert(list, event.to_vec());
+    }
 }
 
 /// Makes a range start at the first row and end after `rows`, and says whether that changed it.
@@ -373,7 +454,7 @@ fn widen_ends(event: &mut [u8], rows: i32) -> Option<bool> {
 /// The event that asks Discord for every row, when `event` asks for some rows of a list an addon
 /// orders. A row can only move up once Discord has drawn it.
 pub fn widened(event: &[u8]) -> Option<Vec<u8>> {
-    if event.len() < FIELDS_OFFSET || with_state(|state| state.orders.is_empty()) {
+    if event.len() < FIELDS_OFFSET {
         return None;
     }
 
@@ -383,21 +464,35 @@ pub fn widened(event: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
 
-    let list = i32::from_le_bytes([event[2], event[3], event[4], event[5]]);
+    let list = list_of(event)?;
 
-    with_state(|state| {
-        if state.ranges.len() < MAX_LISTS || state.ranges.contains_key(&list) {
-            state.ranges.insert(list, event.to_vec());
-        }
+    let is_ordering = with_state(|state| {
+        note_range(state, list, event);
+
+        !state.orders.is_empty()
     });
+
+    if !is_ordering {
+        return None;
+    }
 
     let record = children::node_record(list)?;
 
-    if record.count == 0 || !holds_ordered_rows(list, &record) {
+    if record.count == 0 || !with_state(|state| holds_ordered_rows(state, list, &record)) {
         return None;
     }
 
     let mut wider = event.to_vec();
 
-    widen_ends(&mut wider, record.count.min(MAX_ROWS))?.then_some(wider)
+    if !widen_ends(&mut wider, record.count.min(MAX_ROWS))? {
+        return None;
+    }
+
+    with_state(|state| {
+        if !state.wide.contains(&list) {
+            state.wide.push(list);
+        }
+    });
+
+    Some(wider)
 }

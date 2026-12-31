@@ -452,6 +452,16 @@ struct Queued {
     since: Instant,
 }
 
+impl Queued {
+    /// Whether nobody expects it any more. Which rows a list needs stays true.
+    fn is_too_late(&self) -> bool {
+        let is_range = matches!(&self.waiting, Waiting::Event(event)
+            if u16_at(event, EVENT_OFFSET).is_some_and(|kind| IDS.get().and_then(|ids| ids.range) == Some(kind)));
+
+        !is_range && self.since.elapsed() >= LONGEST_QUEUED
+    }
+}
+
 static QUEUED: Mutex<VecDeque<Queued>> = Mutex::new(VecDeque::new());
 
 fn queued() -> MutexGuard<'static, VecDeque<Queued>> {
@@ -460,7 +470,7 @@ fn queued() -> MutexGuard<'static, VecDeque<Queued>> {
 
 fn keep(waiting: Waiting) -> bool {
     let mut queued = queued();
-    queued.retain(|queued| queued.since.elapsed() < LONGEST_QUEUED);
+    queued.retain(|queued| !queued.is_too_late());
 
     if queued.len() == MAX_QUEUED {
         return false;
@@ -496,7 +506,7 @@ pub fn send_queued<T>(mut send: impl FnMut(&[u8]) -> Option<T>) -> Option<T> {
     for _ in 0..count {
         let next = queued().pop_front()?;
 
-        if next.since.elapsed() >= LONGEST_QUEUED {
+        if next.is_too_late() {
             continue;
         }
 
