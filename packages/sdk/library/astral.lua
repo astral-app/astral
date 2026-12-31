@@ -1461,6 +1461,7 @@ function astral.ui.add_to_calendar(entry) end
 ---@field lines? integer at most this many lines of text
 ---@field action? string sent to the handler when the item is tapped or the input is submitted; an `input` without it has no send button
 ---@field long_action? string sent to the handler when the item is held
+---@field touch? boolean a view gets every finger on it: `on_press(node, action, touches)` runs at most once a frame with the new `astral.Touch`es, and what Discord draws around it neither scrolls nor reacts meanwhile. It needs `action` and `label`; a screen reader's activation calls `on_press` without `touches` (API 0.36.0)
 ---@field label? string what VoiceOver and TalkBack read for a tappable item, API 0.2.0
 ---@field change_action? string sent with the input's text on every edit
 ---@field key? string an `input` keeps its typed text and focus across `update` while its key stays the same
@@ -1985,6 +1986,13 @@ function astral.ui.show(selector) end
 ---@field delay? number milliseconds before it starts, up to 10000
 ---@field curve? "ease"|"spring" `spring` overshoots and settles; `ease` by default
 ---@field loop? boolean swings between the starting values and rest forever, one way per `duration`
+
+---@class astral.Touch
+---@field finger integer 1 for the first finger that is down, 2 for the next, and so on
+---@field phase "down"|"move"|"up"
+---@field x number points from the node's left edge; a finger can leave the node
+---@field y number points from the node's top edge
+---@field time number milliseconds since the first finger came down
 
 ---@class astral.InsertNode
 ---@field type? astral.InsertNodeType

@@ -201,6 +201,7 @@ mod toast_style;
 mod toasts;
 mod token_tables;
 mod tooltip_placement;
+mod touch_areas;
 mod trace;
 mod translations;
 mod tunes;

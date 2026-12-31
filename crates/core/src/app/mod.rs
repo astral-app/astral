@@ -81,6 +81,7 @@ pub mod theme_schedule;
 pub mod toast_style;
 pub mod toasts;
 pub mod token_tables;
+pub mod touch_area;
 pub mod tweak_words;
 pub mod tweaks;
 pub mod ui_audit;
@@ -1355,6 +1356,7 @@ pub fn emit_event(name: &str) {
 
     if event == Some(Event::AppInactive) {
         crate::settings::store::flush();
+        touch_area::let_go();
     }
 
     if event == Some(Event::AppMemoryWarning) {
