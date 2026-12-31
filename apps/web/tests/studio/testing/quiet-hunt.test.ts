@@ -6,12 +6,11 @@ import { bugMarks, hasRoom, longestHunt } from '~/studio/testing/quiet-hunt';
 
 const attempt = (seed: number): Attempt => ({ seed, deeds: [] });
 
-const crash = (chunk: string, line: number | null): Crash =>
-	({
-		failure: { message: 'attempt to index nil\nstack', chunk, line },
-		attempt: attempt(1),
-		trial: 1,
-	}) as Crash;
+const crash = (chunk: string, line: number | null): Crash => ({
+	failure: { stage: 'event', message: 'attempt to index nil\nstack', chunk, line },
+	attempt: attempt(1),
+	trial: 1,
+});
 
 describe('the quiet bug finder', () => {
 	test('is off by default on small and touch devices', () => {
