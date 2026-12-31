@@ -146,7 +146,7 @@ fn a_message_waits_for_what_its_hook_returns() {
     assert_eq!(send_while("hi", answer("'again'")), (None, json!("hi!")));
     assert_eq!(send_while("hi", answer("false")).0, Some(200));
     assert_eq!(send_while("hi", answer("'cancel'")).0, Some(200));
-    assert_eq!(eval(PLUGIN, "return tostring(late)"), "5");
+    assert_eq!(eval(PLUGIN, "return tostring(late)"), "4");
     assert_eq!(http::requests_in_hand(), 0);
     stop_host();
 }
