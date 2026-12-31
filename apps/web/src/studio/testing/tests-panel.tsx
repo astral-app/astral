@@ -6,6 +6,7 @@ import { Button } from '~/ui';
 
 import { CrawlPanel } from './crawl-panel';
 import { HuntPanel } from './hunt-panel';
+import { PhoneTests } from './phone-tests';
 import { runTests, testCells, testFiles, type Platform, type TestResult } from './run-tests';
 import { ScenarioPanel } from './scenario-panel';
 import { TEST_FILE, testStore } from './test-store';
@@ -113,6 +114,7 @@ export function TestsPanel(props: TestsPanelProps) {
 					)}
 				</For>
 			</div>
+			<PhoneTests session={props.session} />
 			<HuntPanel session={props.session} plugin={props.plugin} />
 			<CrawlPanel session={props.session} />
 			<ScenarioPanel session={props.session} />

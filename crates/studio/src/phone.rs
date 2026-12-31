@@ -237,6 +237,7 @@ impl RunningTest {
     fn go_on(&mut self, simulator: &mut Simulator) -> TestReport {
         let progress = self.test.advance(simulator);
         let steps = self.test.take_steps();
+
         let is_news = match progress {
             Progress::Running { line } => {
                 line != std::mem::replace(&mut self.line, line) || !steps.is_empty()

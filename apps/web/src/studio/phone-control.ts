@@ -5,7 +5,7 @@ import type { CloudProfile } from './workspace/cloud';
 import { NO_ACTIVITY, type Activity, type ActivityEntry } from './activity';
 import { sampleGateway, type GatewayDispatch, type GatewayPlace } from './sim/gateway';
 import { eraseDisk } from './engine/phone-disk';
-import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
+import { SimulatedPhone, type PhoneEffect, type PhoneFile, type PhoneStart } from './engine/phone';
 import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
@@ -88,6 +88,15 @@ const MAX_NOTES = 200;
 const ACTIVITY_POLL_MS = 400;
 const MAIN_FILE = 'main.lua:';
 const LAST_BATCH = 100_000;
+
+/** How far a test from `tests/phone` got on the phone, and what it did since the last news. */
+export type PhoneTestNews = {
+	steps: { line: number; act: string; about: string }[];
+	progress:
+		| { state: 'running'; line: number }
+		| { state: 'passed' }
+		| { state: 'failed'; line: number; message: string };
+};
 
 export type PackageServer = { id: string; name: string; messages: number };
 
@@ -172,6 +181,7 @@ export class PhoneControl {
 	#id = '';
 	#addon?: () => PhoneAddon;
 	#capture?: Uint8Array;
+	#testing?: (news: PhoneTestNews) => void;
 	#server?: Promise<JsonObject | null>;
 	#packageFiles?: PackageFiles;
 	#dataPackage = cell<DataPackage | null>(null);
@@ -1040,6 +1050,43 @@ export class PhoneControl {
 		return this.#starting;
 	}
 
+	/**
+	 * Starts the phone as new, with an empty storage and no connection to a real server, and runs a test on it. The
+	 * phone stays on afterwards, showing where the test ended.
+	 * @param file The test's path, for its messages.
+	 * @param source The test.
+	 * @param listener Receives how far the test got.
+	 */
+	async testOnPhone(file: string, source: string, listener: (news: PhoneTestNews) => void) {
+		const addon = this.#addon?.().id;
+
+		if (!addon) {
+			throw new Error('There is no addon to test.');
+		}
+
+		await this.#starting?.catch(() => undefined);
+		this.#testing = undefined;
+		this.#starting = this.boot(true).finally(() => {
+			this.#starting = undefined;
+		});
+		await this.#starting;
+		this.#testing = listener;
+		await this.phone.tool('phone_addon_test', { command: 'begin', addon, file, source });
+	}
+
+	/** Ends the running test; the phone stays on. */
+	async stopTest() {
+		this.#testing = undefined;
+		await this.phone.tool('phone_addon_test', { command: 'stop' });
+	}
+
+	private endTest(message: string) {
+		const listener = this.#testing;
+
+		this.#testing = undefined;
+		listener?.({ steps: [], progress: { state: 'failed', line: 0, message } });
+	}
+
 	/** Loads the addon as it is now into the running phone, as pushing it to a device does. */
 	async reload() {
 		const addon = this.#addon?.();
@@ -1208,6 +1255,33 @@ export class PhoneControl {
 		}
 	}
 
+	private freshStart(addon: PhoneAddon | undefined): PhoneStart {
+		return {
+			files: phoneFiles(addon),
+			setup: { ...this.setup(null), me: null, scene: 'usual' },
+			style: this.#look,
+			session: null,
+			isolated: true,
+		};
+	}
+
+	private usualStart(addon: PhoneAddon | undefined, server: JsonObject | null): PhoneStart {
+		return {
+			files: phoneFiles(addon),
+			setup: {
+				...this.setup(server),
+				watch: this.values.shown && addon ? addon.id : null,
+			},
+			style: this.#look,
+			opened: this.#capture,
+			disk: addon?.disk,
+			session: this.#session,
+			network: this.startsWith().network,
+			har: this.#replay.get() ?? undefined,
+			chaos: this.chaos ?? undefined,
+		};
+	}
+
 	private setup(server: JsonObject | null): JsonObject {
 		const { zone, platform, shape } = this.#conditions.get();
 		const { scene, api, device } = this.startsWith();
@@ -1223,9 +1297,10 @@ export class PhoneControl {
 		};
 	}
 
-	private async boot() {
+	private async boot(isFresh = false) {
 		const addon = this.#addon?.();
 
+		this.endTest('The phone was started again.');
 		this.#id = addon?.id ?? '';
 		this.#playing += 1;
 		this.#activity.set(NO_ACTIVITY);
@@ -1246,23 +1321,12 @@ export class PhoneControl {
 
 		stopVoice();
 		this.#calls.close();
-		await this.phone.start({
-			files: phoneFiles(addon),
-			setup: {
-				...this.setup(server),
-				watch: this.values.shown && addon ? addon.id : null,
-			},
-			style: this.#look,
-			opened: this.#capture,
-			disk: addon?.disk,
-			session: this.#session,
-			network: this.startsWith().network,
-			har: this.#replay.get() ?? undefined,
-			chaos: this.chaos ?? undefined,
-		});
+		await this.phone.start(isFresh ? this.freshStart(addon) : this.usualStart(addon, server));
 
-		for (const act of this.startsWith().acts) {
-			await this.enact(act);
+		if (!isFresh) {
+			for (const act of this.startsWith().acts) {
+				await this.enact(act);
+			}
 		}
 
 		if (this.#font.family) {
@@ -1502,6 +1566,16 @@ export class PhoneControl {
 			case 'dismissNotifications':
 				this.notifications.dismiss(effect.dismissal);
 				break;
+			case 'addonTest': {
+				const news = effect as unknown as PhoneTestNews;
+
+				this.#testing?.(news);
+
+				if (news.progress.state !== 'running') {
+					this.#testing = undefined;
+				}
+				break;
+			}
 			case 'notification':
 				this.notifications.schedule(effect.notice, Number(effect.delay) || 0);
 		}
