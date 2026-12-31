@@ -274,16 +274,22 @@ pub fn lock() -> Held {
     Held
 }
 
-static LOCK_PATIENCE_MS: AtomicU64 = AtomicU64::new(4);
+const LOCK_PATIENCE_MS: u64 = 4;
+const ENDLESS_PATIENCE_MS: u64 = 60_000;
+static ALWAYS_WAITS: AtomicBool = AtomicBool::new(false);
 
 fn lock_patience() -> std::time::Duration {
-    std::time::Duration::from_millis(LOCK_PATIENCE_MS.load(Ordering::Relaxed))
+    std::time::Duration::from_millis(if ALWAYS_WAITS.load(Ordering::Relaxed) {
+        ENDLESS_PATIENCE_MS
+    } else {
+        LOCK_PATIENCE_MS
+    })
 }
 
 /// Has draw hooks wait for a busy addon instead of drawing without it, so that a test or a simulated phone draws the same
 /// on a slow computer.
-pub fn always_wait_for_addons() {
-    LOCK_PATIENCE_MS.store(60_000, Ordering::Relaxed);
+pub fn always_wait_for_addons(always: bool) {
+    ALWAYS_WAITS.store(always, Ordering::Relaxed);
 }
 
 fn lock_within(patience: std::time::Duration) -> Option<LuaGuard> {
