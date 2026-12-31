@@ -23,6 +23,7 @@ use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
 use astral_phone::together::{self, Added, Difference, Step};
+use astral_phone::walk;
 
 use astral_phone::{
     App, Chaos, Frame, Har, Input, Listed, Look, Object, ObjectChange, ObjectPlace, ObservedCall,
@@ -712,6 +713,7 @@ pub enum SilenceCommand {
     Callbacks { source: String },
     Leading { moment: u64 },
     Explain { question: silence::Question },
+    Walk { way: walk::Way },
 }
 
 #[derive(Serialize)]
@@ -720,6 +722,7 @@ pub enum SilenceReply {
     Callbacks(Vec<Handler>),
     Leading(silence::Replay),
     Explained(silence::Silence),
+    Walked(walk::Walk),
 }
 
 pub fn silence(command: SilenceCommand) -> Result<SilenceReply, String> {
@@ -736,6 +739,9 @@ pub fn silence(command: SilenceCommand) -> Result<SilenceReply, String> {
         SilenceCommand::Explain { question } => {
             with_phone(|simulator| silence::explain(simulator, &question))?
                 .map(SilenceReply::Explained)
+        }
+        SilenceCommand::Walk { way } => {
+            with_phone(|simulator| walk::walk(simulator, &way))?.map(SilenceReply::Walked)
         }
     }
 }

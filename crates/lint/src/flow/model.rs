@@ -40,6 +40,11 @@ pub struct Input {
 pub struct Step {
     pub pointer: String,
     pub index: usize,
+    /// Where the statement starts in the source, which tells steps on one line apart.
+    pub at: usize,
+    pub lines: [usize; 2],
+    /// Where each of its conditions starts, in the order of its branches.
+    pub checks: Vec<usize>,
     pub kind: &'static str,
     pub title: String,
     pub category: String,
