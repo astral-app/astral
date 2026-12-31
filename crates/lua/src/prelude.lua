@@ -52,6 +52,10 @@ local native = {
 	add_layer = astral.add_layer,
 	redraw_layers = astral.redraw_layers,
 	remove_layer = astral.remove_layer,
+	live_follow = astral.live_follow,
+	live_count = astral.live_count,
+	live_rows = astral.live_rows,
+	live_remove = astral.live_remove,
 	remove_registration = astral.remove_registration,
 	needs_discord_api = astral.needs_discord_api,
 	preview_send = astral.preview_send,
@@ -81,6 +85,10 @@ astral.add_layer = nil
 astral.redraw_layers = nil
 astral.remove_layer = nil
 astral.remove_registration = nil
+astral.live_follow = nil
+astral.live_count = nil
+astral.live_rows = nil
+astral.live_remove = nil
 astral.preview_send = nil
 astral.hooks_every_send = nil
 astral.fail_held = nil
@@ -3738,4 +3746,30 @@ fn astral.messages.layer(draw)
 	local layer = MessageLayer(native.add_layer(draw))
 	astral.time.after(0, || -> layer:redraw())
 	return layer
+end
+
+local LiveRows = astral.class("LiveRows")
+
+fn LiveRows:init(id)
+	self.id = id
+end
+
+fn LiveRows:all()
+	return native.live_rows(self.id)
+end
+
+fn LiveRows:get(id)
+	return native.live_rows(self.id, tostring(id))
+end
+
+fn LiveRows:count()
+	return native.live_count(self.id)
+end
+
+fn LiveRows:remove()
+	native.live_remove(self.id)
+end
+
+fn astral.live(options)
+	return LiveRows(native.live_follow(options))
 end
