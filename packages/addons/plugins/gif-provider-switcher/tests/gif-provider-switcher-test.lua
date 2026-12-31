@@ -1,6 +1,22 @@
 local intercepts, network, responded = {}, {}, nil
 local values = {}
+local fn waiting(ask)
+	return ask and fn(request)
+		local returned, answer
+		coroutine.wrap(fn()
+			answer = ask(request)
+			returned = true
+			responded = answer and { id = request.id, response = answer }
+		end)()
+		return returned and answer or (not returned and "hold" or nil)
+	end
+end
 astral = {
+	await = fn(start, options)
+		local task = coroutine.running()
+		start(options, |response| -> coroutine.resume(task, response))
+		return coroutine.yield()
+	end,
 	i18n = {
 		t = fn(key)
 			local strings = {}
@@ -32,15 +48,11 @@ astral = {
 	net = {
 		HOLD = "hold",
 		intercept = fn(definition)
-			intercepts[definition.path] = definition
+			intercepts[definition.path] = { request = waiting(definition.request) }
 		end,
 		request = fn(options, func)
 			network = { url = options.url, callback = func }
 		end,
-		respond = fn(id, response)
-			responded = { id = id, response = response }
-		end,
-		release = fn() end,
 	},
 }
 dofile(arg[1])
@@ -77,7 +89,7 @@ assert(network.url:find("categories", 1, true))
 network.callback({ status = 200, json = { tags = { { searchterm = "sleepy", image = "https://t/s.gif" } } } })
 assert(responded.response.body.categories[1].name == "sleepy" and responded.response.body.gifs[1].src == "https://t/s.gif")
 network = nil
-assert(trending.request({ id = "5", url = "https://discord.com/api/v9/gifs/trending" }) == "hold")
+assert(trending.request({ id = "5", url = "https://discord.com/api/v9/gifs/trending" }).status == 200)
 assert(network == nil and responded.id == "5")
 local integration = intercepts["^/api/v%d+/integrations/[^/]+/search$"]
 assert(integration.request({ id = "6", url = "https://discord.com/api/v9/integrations/tenor/search?query=dog" }) == "hold")

@@ -2711,7 +2711,7 @@ function astral.messages.search(query, options) end
 ---@field history boolean true when Discord loads messages rather than receives them
 ---@field place "chat"|"pins"|"search" where Discord shows the message; hiding a search result leaves its page and count as they are (API 0.22.0)
 ---@class astral.MessageHooks
----@field send? fun(message: table, context: astral.OutgoingMessage): table|string|false|nil nil sends it as it is, the message sends it changed, false keeps it unsent, astral.net.HOLD waits for `context:release()` or `context:cancel()`
+---@field send? fun(message: table, context: astral.OutgoingMessage): table|string|false|nil nil sends it as it is, the message sends it changed, false keeps it unsent, astral.net.HOLD waits for `context:release()` or `context:cancel()`. It may use `astral.await` and `astral.sleep`: the message waits until it returns (API 0.36.0)
 ---@field receive? fun(message: table, context: astral.ReceivedMessage): table|false|nil nil shows it as it is, the message shows it changed, false hides it
 ---@field required? boolean keeps a message unsent when `send` fails, until the user sends it anyway or turns the plugin off
 ---Sees every message as a table: `send` before it goes out, with its text, `attachments`, `message_reference` and `sticker_ids`, and `receive` as it arrives, changes or loads from history. Plugins run in the order they are listed, each with the changes of the ones before. Fields you do not touch stay as they were. Plugins with `min_api_version` 0.22.0 or later also get edits and the first message of forum posts and threads in `send`; `false` leaves an edited message as it was. From API 0.22.0 on, `receive` sees pinned messages and search results too. `send` needs `net.discord`, and `messages.local` to remove an unsent row; `receive` needs `net.discord` and `events.gateway`. API 0.18.0.
@@ -3023,7 +3023,7 @@ function astral.net.stream(options, callback) end
 ---@field route? astral.Route|string instead of `path` and `method`: one of `astral.Route`, or a text such as `"GET /guilds/{guild_id}/roles"`. The parts in braces are on the request, as in `request.channel_id` (API 0.34.0)
 ---@field path? string a Lua pattern matched against the request path
 ---@field method? string
----@field request? fun(request: astral.DiscordRequest): table|string|nil nil sends it on; a table changes method, url, headers or body; a table with status answers locally; astral.net.HOLD waits
+---@field request? fun(request: astral.DiscordRequest): table|string|nil nil sends it on; a table changes method, url, headers or body; a table with status answers locally; astral.net.HOLD waits. It may use `astral.await` and `astral.sleep`: the request waits until it returns (API 0.36.0)
 ---@field response? fun(request: astral.DiscordRequest, response: astral.DiscordResponse): table|nil a table changes status, headers or body; body_base64 gives a binary body (API 0.1.39)
 ---@field failed? fun(request: astral.DiscordRequest, reason: string) runs instead of `response` when Discord never answered, for example offline (API 0.33.0)
 ---@field expired? fun(request: astral.DiscordRequest, reason: string): table|string|nil runs when nobody answered a held request for 10 minutes and it is about to be sent; return as from `request`, and astral.net.HOLD waits 10 more minutes (API 0.35.0)
