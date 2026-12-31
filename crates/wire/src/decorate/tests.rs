@@ -8,6 +8,7 @@ use super::media::is_embedded_media_block;
 use super::replies::reply_body;
 use super::surface::merged_media_margin;
 use super::surface::write_column_bubble;
+
 use super::{
     Batch, Block, FORWARDED_MESSAGE, MEDIA_BLOCK_PADDING, MEDIA_INSET, Row, TRACK_AUTHOR,
     TimePlacement, create_media_host, detach_media_host, drop_forwarded_parts,
@@ -757,6 +758,7 @@ fn a_name_row_ends_at_the_bubbles_edge_wherever_the_time_is() {
             time_parent_children: vec![93_002, 93_004],
             ..Row::default()
         };
+
         let mut out = Out::batch();
         write_header_layout(&mut out, &mut state, &mut Vec::new(), None, true, time);
         let written = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();

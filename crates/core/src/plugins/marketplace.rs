@@ -1425,6 +1425,11 @@ pub fn plugins_root() -> Option<PathBuf> {
     config().map(|config| config.state.join("plugins"))
 }
 
+/// Reads the loaded catalog without copying it.
+pub fn with_entries<T>(read: impl FnOnce(&Value) -> T) -> T {
+    with_catalog(|catalog| read(&catalog.entries))
+}
+
 pub struct UrlPackage {
     pub package: Value,
     pub signer: String,
@@ -1556,7 +1561,7 @@ pub fn refresh_catalog_and_wait(limit: Duration) {
     wait_while_loading(limit);
 }
 
-const ENTRY_LISTS: [&str; 8] = [
+pub const ENTRY_LISTS: [&str; 8] = [
     "plugins",
     "themes",
     "icon-packs",

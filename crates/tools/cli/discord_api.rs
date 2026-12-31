@@ -78,7 +78,7 @@ fn names_in(value: &Value, found: &mut Vec<String>) {
     }
 }
 
-fn described(spec: &Value, routes: Map<String, Value>) -> Value {
+fn described(spec: &Value, routes: &Map<String, Value>) -> Value {
     let mut schemas = Map::new();
     let mut waiting = Vec::new();
     let mut seen = BTreeSet::new();
@@ -129,7 +129,7 @@ pub fn bodies(spec: &Value) -> Value {
         })
         .collect();
 
-    described(spec, routes)
+    described(spec, &routes)
 }
 
 pub fn answers(spec: &Value) -> Value {
@@ -149,7 +149,7 @@ pub fn answers(spec: &Value) -> Value {
         })
         .collect();
 
-    described(spec, routes)
+    described(spec, &routes)
 }
 
 fn write(place: &[&str], description: &Value) -> Result<(), String> {

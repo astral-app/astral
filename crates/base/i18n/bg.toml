@@ -440,3 +440,4 @@ ASTRAL_FEATURE_SHARE = "Споделяне в Discord от други прило
 ASTRAL_FEATURE_SAFARI = "Отваряне на връзки към Discord от Safari"
 ASTRAL_FEATURE_SCREEN = "Споделяне на екрана"
 ASTRAL_FEATURE_WIDGETS = "Уиджети на заключения екран"
+ASTRAL_LISTING_WEBSITE = "Отвори в astral.llc"

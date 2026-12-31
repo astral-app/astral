@@ -1,6 +1,7 @@
 #![allow(clippy::missing_safety_doc)]
 
 pub mod abi;
+pub mod absent;
 pub mod backdrop;
 pub mod capture;
 pub mod children;
@@ -66,6 +67,7 @@ pub mod send_event;
 pub mod shader;
 pub mod sheets;
 pub mod springs;
+pub mod steps;
 pub mod summary;
 pub mod tag;
 pub mod theme;

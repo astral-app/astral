@@ -80,7 +80,7 @@ fn group_remap_wires_discord_extensions_only() {
     write_zip(&ipa, &borrowed);
     let library = directory.0.join("AstralGroups.dylib");
     std::fs::write(&library, group_dylib(GROUP_REMAP_INSTALL)).expect("library");
-    groups::add_group_remap(&ipa, &library).expect("remap");
+    groups::add_group_remap(&ipa, &library, |data, _| Ok(data.to_vec())).expect("remap");
     let patched = read_zip(&ipa);
     groups::validate_group_remap_library(&patched[&entry(GROUP_REMAP_FRAMEWORK)])
         .expect("embedded library");

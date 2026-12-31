@@ -1,6 +1,6 @@
 [package]
 name = "astral-core"
-version = "0.85.0"
+version = "0.86.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -19,6 +19,7 @@ addon_targets = ["apps/web/public/screens", "packages/addons/plugins"]
 captured_screen = ["apps/web/public/screens"]
 cloud_storage = ["packages/addons/plugins/message-logger"]
 hook_points = ["docs/developer/plugins/hook-points.mdx", "docs/plugins.md"]
+lookalikes = ["packages/catalog/index.toml"]
 lua_host = [
 	"packages/addons/plugins/declutter",
 	"packages/addons/plugins/live-markdown",
@@ -77,6 +78,10 @@ path = "../addon-rules"
 [dependencies.astral-graphics]
 path = "../graphics"
 default-features = false
+
+[dependencies.astral-ipa-recipe]
+path = "../ipa-recipe"
+features = ["zstd"]
 
 [dependencies.astral-lua]
 path = "../lua"

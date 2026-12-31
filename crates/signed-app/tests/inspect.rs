@@ -260,7 +260,7 @@ fn a_file_that_arrives_in_parts_gives_the_same_answer() {
                 );
             }
             Step::Report(report) => break report,
-            Step::Failed(problem) => panic!("{problem}"),
+            other => panic!("{other:?}"),
         }
     };
 

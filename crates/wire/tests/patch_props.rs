@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use astral_wire::abi::{
     AstralNodePatch, AstralPatchTarget, PATCH_NO_HOLES, PATCH_OPACITY, PATCH_PROPS,
 };
+
 use astral_wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_wire::out::{AstralWireBuffer, Out};
 

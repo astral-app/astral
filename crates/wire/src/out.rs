@@ -75,10 +75,20 @@ impl Out {
         out
     }
 
-    pub fn finish(self, buffer: &mut AstralWireBuffer) -> bool {
+    fn without_absent(&self) -> Option<Out> {
+        super::properties::any_absent()
+            .then(|| super::absent::without_absent(self.written()))
+            .flatten()
+    }
+
+    pub fn finish(mut self, buffer: &mut AstralWireBuffer) -> bool {
         if self.failed != 0 {
             unsafe { free(self.bytes.cast()) };
             return false;
+        }
+
+        if let Some(present) = self.without_absent() {
+            core::mem::replace(&mut self, present).discard();
         }
 
         BATCH_CAPACITY.store(
@@ -96,7 +106,13 @@ impl Out {
             return Vec::new();
         }
 
-        unsafe { core::slice::from_raw_parts(self.bytes, self.length) }.to_vec()
+        if let Some(present) = self.without_absent() {
+            let bytes = present.written().to_vec();
+            present.discard();
+            return bytes;
+        }
+
+        self.written().to_vec()
     }
 
     pub fn discard(self) {
@@ -311,12 +327,17 @@ impl Out {
     }
 
     pub fn patch16(&mut self, offset: usize, value: u16) {
-        if self.failed != 0 || self.bytes.is_null() || offset + 2 > self.length {
+        self.patch(offset, &value.to_le_bytes());
+    }
+
+    pub fn patch(&mut self, offset: usize, data: &[u8]) {
+        if self.failed != 0 {
             return;
         }
 
-        let target = unsafe { core::slice::from_raw_parts_mut(self.bytes.add(offset), 2) };
-        target.copy_from_slice(&value.to_le_bytes());
+        if let Some(target) = self.written_mut().get_mut(offset..offset + data.len()) {
+            target.copy_from_slice(data);
+        }
     }
 
     pub fn put32(&mut self, value: u32) {

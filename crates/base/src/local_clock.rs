@@ -48,17 +48,27 @@ fn chosen_offset(seconds: i64) -> Option<i64> {
 }
 
 #[cfg(target_os = "wasi")]
-fn offset_field(parts: &mut libc::tm) -> &mut i32 {
-    &mut parts.__tm_gmtoff
+fn offset_of(parts: &libc::tm) -> i64 {
+    i64::from(parts.__tm_gmtoff)
 }
 
 #[cfg(not(target_os = "wasi"))]
-fn offset_field(parts: &mut libc::tm) -> &mut libc::c_long {
-    &mut parts.tm_gmtoff
+fn offset_of(parts: &libc::tm) -> i64 {
+    parts.tm_gmtoff
 }
 
-fn as_field<Field: TryFrom<i64>>(offset: i64) -> Option<Field> {
-    Field::try_from(offset).ok()
+#[cfg(target_os = "wasi")]
+fn set_offset(parts: &mut libc::tm, offset: i64) -> Option<()> {
+    parts.__tm_gmtoff = offset.try_into().ok()?;
+
+    Some(())
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn set_offset(parts: &mut libc::tm, offset: i64) -> Option<()> {
+    parts.tm_gmtoff = offset;
+
+    Some(())
 }
 
 fn converted(
@@ -75,13 +85,13 @@ fn converted(
 pub fn local_time(seconds: i64) -> Option<(libc::tm, i64)> {
     if let Some(offset) = chosen_offset(seconds) {
         let mut parts = converted(seconds.saturating_add(offset), libc::gmtime_r)?;
-        *offset_field(&mut parts) = as_field(offset)?;
+        set_offset(&mut parts, offset)?;
 
         return Some((parts, offset));
     }
 
-    let mut parts = converted(seconds, libc::localtime_r)?;
-    let offset = i64::from(*offset_field(&mut parts) as i32);
+    let parts = converted(seconds, libc::localtime_r)?;
+    let offset = offset_of(&parts);
 
     Some((parts, offset))
 }
