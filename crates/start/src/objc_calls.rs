@@ -50,7 +50,7 @@ pub type Aliases = BTreeMap<String, String>;
 pub struct Index {
     /// Selectors no public header has, such as Discord's own.
     pub private: BTreeSet<String>,
-    public: BTreeMap<String, BTreeSet<String>>,
+    pub public: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// One `msg_send!` as the source spells it.

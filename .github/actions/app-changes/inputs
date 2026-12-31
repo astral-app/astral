@@ -1,5 +1,6 @@
 apps/ios/
 apps/android/
+crates/start/
 crates/tools-build/
 vendor/
 keys/
