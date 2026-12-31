@@ -63,6 +63,9 @@ pub struct Run {
     pub emoji: Option<Emoji>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<Timestamp>,
+    /// Whether the link stands in angle brackets, so Discord shows no preview of it.
+    #[serde(skip)]
+    pub bracketed: bool,
 }
 
 type Apply = fn(&mut Style);
@@ -330,6 +333,7 @@ fn angle(rest: &str, style: Style) -> Option<(usize, Run)> {
     if inner.starts_with("https://") || inner.starts_with("http://") {
         let mut link = run(inner.to_owned());
         link.url = Some(inner.to_owned());
+        link.bracketed = true;
         return Some((consumed, link));
     }
 

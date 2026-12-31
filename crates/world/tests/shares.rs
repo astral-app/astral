@@ -55,7 +55,7 @@ fn every_part_reaches_the_chat_as_discord_sends_it() {
         (Part::Voice, "/attachments/0/duration_secs", json!(3.0)),
         (Part::Sticker, "/sticker_items/0/name", json!("Wave")),
         (Part::Poll, "/poll/answers/2/answer_id", json!(3)),
-        (Part::Link, "/embeds/0/title", json!("astral")),
+        (Part::Link, "/content", json!("https://astral.llc/")),
         (Part::Forward, "/message_reference/type", json!(1)),
         (Part::Joined, "/type", json!(7)),
         (Part::Boosted, "/type", json!(8)),
@@ -73,10 +73,13 @@ fn every_part_reaches_the_chat_as_discord_sends_it() {
 fn a_link_gets_its_preview_a_moment_after_it_is_sent() {
     let mut world = lounge();
     share(&mut world, Part::Link, "read this");
+    world.now_ms += 1000;
+    world.keep_promises();
     let events = world.take_events();
     let kinds: Vec<&Value> = events.iter().map(|event| &event["t"]).collect();
 
     assert_eq!(kinds, ["MESSAGE_CREATE", "MESSAGE_UPDATE"]);
+    assert_eq!(events[1]["d"]["embeds"][0]["title"], "astral");
     assert_eq!(events[0]["d"]["content"], "read this https://astral.llc/");
     assert_eq!(events[0]["d"]["embeds"], json!([]));
     assert_eq!(events[1]["d"]["edited_timestamp"], Value::Null);
