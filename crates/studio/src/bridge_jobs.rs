@@ -53,6 +53,7 @@ fn reading(route: &str, query: Option<BTreeMap<&'static str, String>>) -> Job {
 /// The phone's job for a bridge request, or nothing for a path the phone has no answer for.
 pub fn job(path: &str, method: &str, body: &str) -> Result<Option<Job>, String> {
     let (route, query) = path.split_once('?').unwrap_or((path, ""));
+
     let body: Map<String, Value> = if body.is_empty() {
         Map::new()
     } else {

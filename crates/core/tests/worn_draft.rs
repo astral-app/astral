@@ -10,6 +10,7 @@ use crate::support::{work, write};
 
 const PACK: &str = "id = \"mine\"\nname = \"Mine\"\n";
 const THEME: &str = "id = \"mine\"\nname = \"Mine\"\n[colors]\nFF5865F2 = \"FFF97316\"\n";
+
 const SHADER: &str =
     "fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f { return vec4f(at, 0.0, 1.0); }";
 

@@ -11,6 +11,7 @@ use crate::plugins::worn_draft;
 use crate::support::base64::decode_base64;
 
 const CHECKED_EVERY: Duration = Duration::from_secs(5);
+
 const KINDS: [PackKind; 5] = [
     PackKind::Icons,
     PackKind::Emoji,
