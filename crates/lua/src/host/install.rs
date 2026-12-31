@@ -7,6 +7,7 @@ use crate::handle::{Lua, OwnedLua};
 use crate::host::api;
 use crate::host::calendar;
 use crate::host::client;
+use crate::host::controls;
 use crate::host::graphemes;
 use crate::host::http;
 use crate::host::images;
@@ -682,6 +683,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("send_local", ui::send_local_message),
             ("edit_local", ui::edit_local_message),
             ("delete_local", ui::delete_local_message),
+            ("on_control", controls::register),
         ],
     );
     group(

@@ -12,6 +12,7 @@ use crate::handle::Lua;
 /// One thing a plugin added to what Discord draws, named the way its list finds it again.
 pub enum Registration {
     ComposerFormatter(c_int),
+    Control(c_int),
     Decorator(u64),
     ImageRewriter(c_int),
     MediaSaveHandler(c_int),
@@ -170,6 +171,12 @@ fn detach(plugin: &mut Plugin, registration: &Registration) -> Vec<c_int> {
                 .collect()
         }
         Registration::ProfileTab(identifier) => take_profile_tab(plugin, *identifier),
+        Registration::Control(reference) => take(&mut plugin.control_handlers, |handler| {
+            handler.reference == *reference
+        })
+        .map(|handler| handler.reference)
+        .into_iter()
+        .collect(),
         Registration::Relabeler(reference) => {
             take(&mut plugin.relabelers, |(_, known)| known == reference)
                 .map(|(_, reference)| reference)

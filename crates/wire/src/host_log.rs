@@ -11,6 +11,10 @@ use super::tag::Tag;
 const KEPT: usize = 200;
 const HEADER: usize = 16;
 const MAX_TEXT: usize = 512;
+const HIDDEN: &str = "<hidden>";
+const METHOD_FIELD: &str = "method";
+const ADDRESS_FIELD: &str = "url";
+const LONGEST_SHOWN_PART: usize = 32;
 const MAX_HEARD_TEXT: usize = 64 << 10;
 const MAX_ANSWER_TEXT: usize = 256 << 10;
 
@@ -227,6 +231,46 @@ fn decode(
     }
 }
 
+fn shown_address(address: &str) -> String {
+    let path = address.split(['?', '#']).next().unwrap_or_default();
+
+    path.split('/')
+        .map(|part| {
+            if part.len() > LONGEST_SHOWN_PART {
+                HIDDEN
+            } else {
+                part
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Hides every text except a request's method and address, which hold no login by themselves.
+fn hide_texts(value: &mut Value, field: Option<&str>) {
+    match value {
+        Value::String(text) => match field {
+            Some(METHOD_FIELD) => {}
+            Some(ADDRESS_FIELD) => *text = shown_address(text),
+            _ => HIDDEN.clone_into(text),
+        },
+        Value::Array(values) => {
+            for value in values {
+                hide_texts(value, None);
+            }
+        }
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                let field = key.split_once(' ').map(|(_, name)| name);
+                hide_texts(value, field);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A call to Phoenix's host for a developer to read. Modules that can carry a login, a payment or
+/// private data show the shape of their arguments only.
 pub fn describe(frame: &[u8]) -> Option<Value> {
     if frame.len() < HEADER || frame[0] != 1 {
         return None;
@@ -239,7 +283,7 @@ pub fn describe(frame: &[u8]) -> Option<Value> {
     let end = HEADER.checked_add(arguments_length)?.min(frame.len());
     let mut cursor = Cursor::new(&frame[..end], HEADER);
 
-    let arguments = if arguments_length == 0 {
+    let mut arguments = if arguments_length == 0 {
         Value::Null
     } else {
         decode(
@@ -250,6 +294,10 @@ pub fn describe(frame: &[u8]) -> Option<Value> {
             &mut Texts::up_to(MAX_TEXT),
         )
     };
+
+    if super::host_taps::open_module(module).is_none() {
+        hide_texts(&mut arguments, None);
+    }
 
     Some(json!({
         "module": label(module, &names),

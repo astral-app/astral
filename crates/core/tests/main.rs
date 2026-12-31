@@ -1,6 +1,7 @@
 mod chat_names;
 mod chunking;
 mod content_encoding;
+mod controls;
 mod dev_mirror;
 mod dev_relay;
 mod dev_rtc;

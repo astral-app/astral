@@ -13,9 +13,12 @@ import type * as PhoneJudgeMovement from './phone-judge-movement.gen';
 import type * as PhoneJudgeTrial from './phone-judge-trial.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
+import type * as PhoneTogether from './phone-together.gen';
 import type * as WorldCrowd from './world-crowd.gen';
 
 export type AddonTestCommand = { command: 'begin'; addon: string; file: string; source: string } | { command: 'stop' };
+
+export type BothPhones = { left: PhoneTogether.Added; right: PhoneTogether.Added; same_language: boolean };
 
 export type BridgeRequest = { after?: number };
 
@@ -56,5 +59,7 @@ export type SilenceCommand = { command: 'callbacks'; source: string } | { comman
 export type SilenceReply = Array<LuaCallbacks.Handler> | PhoneSilence.Replay | PhoneSilence.Silence;
 
 export type Style = { theme: string; shader: string; emoji: string };
+
+export type TogetherCommand = { command: 'lead'; on: boolean } | { command: 'follow'; step: PhoneTogether.Step; same_language: boolean } | { command: 'added'; plugin: string };
 
 export type ViewAs = { roles?: Array<string> | null };

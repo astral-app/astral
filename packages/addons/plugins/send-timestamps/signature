@@ -1,4 +1,4 @@
-signature = "+poALXjDM1CKoQpP4Sg5IsMc5TqUb0YPwBol/IyRYfU3///0bgoecQkGeuUbT+CiJEgQJPTHyKlBcOSq+wp4CA=="
+signature = "QDY+Z4ncHNxKIH4ehIwm+JvaoYxx14qpDsR3IUgfyM66DhLihl/pG2QuUCtEMdWVeOOqNoqkrTGXcwwythJ8BA=="
 
 [files]
 "i18n/bg.toml" = "ec443d70781920f8db54197fb6637af4dbc74e4246c5a329bdab24b5cff2edd0"
@@ -35,8 +35,8 @@ signature = "+poALXjDM1CKoQpP4Sg5IsMc5TqUb0YPwBol/IyRYfU3///0bgoecQkGeuUbT+CiJEg
 "i18n/zh-TW.toml" = "79256d49f322d6cefe7696bf838f5dff8bbc280c49a92a06c51fa577cb5eee29"
 "lib/timestamps.lua" = "99a14060f1e30973e2eb125272ba59288ea56b08e6d3e7331fa52fbeff3d3480"
 "lib/timestamps.luac" = "84c3fb0eb07df5e3e88788c7cf081b3a92c87167f6b0883ac523c8758b95dd86"
-"main.android.luac" = "82e04b0e9952a4dcea09671eb9f5013632fd2366181b311028124be9d90e6a59"
-"main.ios.luac" = "2de8ad57069d616ccb0299d2ff748e8fafa84a44092bf5e40f51e38abe842a0d"
-"main.lua" = "d8a55c00f14896e60a2cc3be98ecd72a8b6148bfc25645f28e25480905185b51"
-"manifest.toml" = "6b70919307cf4e3537c5261f7bd7645709f6d412c4718805a51aff2692552155"
+"main.android.luac" = "60cc8b081bbf12bb231736751344a6e6f57f6987bf9b99b46d5024307afdfdc3"
+"main.ios.luac" = "096f5b7715810e024e890c873b79b0f7922fd966d0cfddd42c197f3d4690de51"
+"main.lua" = "3a3ce057752935326b7a71fa0374df4b36ce325d5ee63890fe3dc70b3b906d99"
+"manifest.toml" = "5571fd208f336ebf684f2a595549270fab74ddac30918a853599fc148e7bea18"
 "settings.toml" = "31dc214e4057f6d8ba2a13510bc15186e6ed293658e71fadc627aa4425bee58e"
