@@ -26,7 +26,7 @@ function Finding(props: JudgePanelProps & { check: Check; verdict: Verdict }) {
 		await props.session.control.phone.tool('phone_hunt', {
 			command: 'replay',
 			plugin: plugin(),
-			deeds,
+			attempt: { seed: 0, deeds },
 		});
 	}
 

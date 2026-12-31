@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use astral_core::discord::cache;
-use astral_phone::hunt::{Deed, Hunt};
-use astral_phone::{Setup, Simulator};
+use astral_core::lua::fn_keyword::desugar;
+use astral_phone::hunt::{Attempt, Deed, Hunt};
+use astral_phone::{Setup, Simulator, write_hunted_test};
 use astral_world::World;
 use serde_json::{Value, json};
 
@@ -184,8 +185,8 @@ fn finds(name: &str, line: usize, seed: u64) {
         .unwrap_or_else(|| panic!("{name} with seed {seed}: {report:#}"));
     let is_loop = crash.failure.message.contains("instruction budget");
     assert!(crash.failure.line == Some(line) || is_loop, "{report:#}");
-    assert!(crash.deeds.len() <= MOST_STEPS, "{report:#}");
-    assert_eq!(report["unrepeated"], 0, "{report:#}");
+    assert!(crash.attempt.deeds.len() <= MOST_STEPS, "{report:#}");
+    assert_eq!(report["unrepeated"], json!([]), "{report:#}");
     println!("{name}: trial {} in {:?}", crash.trial, begun.elapsed());
     hunt.end(&mut simulator);
     let _ = std::fs::remove_dir_all(root);
@@ -241,6 +242,9 @@ hunts! {
     endless_loop 5,
     failing_start 1,
     being_mentioned 3,
+    unlucky_number 3,
+    fresh_unlucky_number 5,
+    unlucky_bytes 4,
 }
 
 fn event(kind: &str, data: &Value) -> Deed {
@@ -258,6 +262,11 @@ fn every_try_starts_from_the_same_discord() {
     let before = kept(&simulator, &channel);
     assert!(before.stored.is_some() && before.messages > 0);
 
+    let nothing = Attempt {
+        seed: 0,
+        deeds: Vec::new(),
+    };
+
     for deeds in [
         vec![event("CHANNEL_DELETE", &deleted)],
         vec![
@@ -269,10 +278,11 @@ fn every_try_starts_from_the_same_discord() {
             },
         ],
     ] {
-        hunt.try_out(&mut simulator, &deeds);
-        assert_ne!(kept(&simulator, &channel), before, "{deeds:?}");
-        hunt.try_out(&mut simulator, &[]);
-        assert_eq!(kept(&simulator, &channel), before, "{deeds:?}");
+        let attempt = Attempt { seed: 0, deeds };
+        hunt.try_out(&mut simulator, &attempt);
+        assert_ne!(kept(&simulator, &channel), before, "{attempt:?}");
+        hunt.try_out(&mut simulator, &nothing);
+        assert_eq!(kept(&simulator, &channel), before, "{attempt:?}");
     }
 
     hunt.end(&mut simulator);
@@ -328,7 +338,7 @@ fn finds_nothing(seed: u64) {
         report["ways"]
     );
     assert_eq!(report["crashes"], json!([]), "{report:#}");
-    assert_eq!(report["unrepeated"], 0);
+    assert_eq!(report["unrepeated"], json!([]));
     hunt.end(&mut simulator);
     let _ = std::fs::remove_dir_all(root);
 }
@@ -347,4 +357,63 @@ fn a_seed_always_hunts_the_same_way() {
 
     assert_eq!(hunt_again(), hunt_again());
     let _ = std::fs::remove_dir_all(root);
+}
+
+fn crash_of(name: &str) -> Attempt {
+    let (mut simulator, root) = hunted(name);
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[2]).expect("a hunt");
+
+    for _ in 0..MOST_TRIALS / TRIALS_AT_ONCE {
+        if hunt.crashes().next().is_some() {
+            break;
+        }
+
+        hunt.step(&mut simulator, TRIALS_AT_ONCE);
+    }
+
+    let crash = hunt.crashes().next().expect("a crash").clone();
+    let again = hunt.try_out(&mut simulator, &crash.attempt);
+    assert_eq!(
+        again.map(|again| again.message),
+        Some(crash.failure.message)
+    );
+    hunt.end(&mut simulator);
+    let _ = std::fs::remove_dir_all(root);
+
+    crash.attempt
+}
+
+fn fails_as_a_test(name: &str) {
+    let written = write_hunted_test(&crash_of(name), "");
+    assert_eq!(written.missed, Vec::<String>::new());
+    let folder = env!("CARGO_MANIFEST_DIR");
+    let source =
+        std::fs::read_to_string(format!("{folder}/tests/hunted/{name}.lua")).expect("a plugin");
+    let test = written
+        .text
+        .replace("dofile(arg[1])", &format!("do\n{source}\nend"));
+
+    for _ in 0..3 {
+        let said = astral_pluto_vm::run_to_string(&desugar(test.as_bytes()), "=test");
+        assert!(said.contains(": unlucky"), "{said}\n{test}");
+    }
+}
+
+#[test]
+fn an_unlucky_number_fails_as_a_test() {
+    fails_as_a_test("unlucky_number");
+}
+
+#[test]
+fn a_fresh_unlucky_number_fails_as_a_test() {
+    fails_as_a_test("fresh_unlucky_number");
+}
+
+#[test]
+fn released_engines_start_differently() {
+    let source = b"print(math.random(0))";
+    let mut drawn = [(); 3].map(|()| astral_pluto_vm::run_to_string(source, "=drawn"));
+    drawn.sort();
+
+    assert!(drawn.windows(2).all(|pair| pair[0] != pair[1]), "{drawn:?}");
 }
