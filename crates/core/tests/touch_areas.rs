@@ -32,7 +32,7 @@ fn start(work: &Path) {
     write(
         &folder.join("manifest.toml"),
         &format!(
-            "id = '{PLUGIN}'\nname = 'Pad'\nversion = '1.0'\nmin_api_version = '0.36.0'\nmain = 'main.lua'\npermissions = ['ui.insert']\n"
+            "id = '{PLUGIN}'\nname = 'Pad'\nversion = '1.0'\nmin_api_version = '0.37.0'\nmain = 'main.lua'\npermissions = ['ui.insert']\n"
         ),
     );
     write(&folder.join("main.lua"), MAIN);
