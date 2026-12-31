@@ -299,10 +299,12 @@ jobs:
           TAG="v${VERSION}"
           mkdir -p sbom
           release="astral-${VERSION}"
+          uploads=()
           for target in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
             tools="artifacts/author-tools/astral-dev-${target}.tgz"
             if [ -f "$tools" ]; then
               cp "$tools" assets/
+              uploads+=("assets/astral-dev-${target}.tgz")
             else
               echo "::warning::astral-dev for ${target} did not build, so astral ${VERSION} ships without it"
             fi
@@ -317,8 +319,9 @@ jobs:
           ${changes}"
           astral sbom --version "$VERSION" --output "sbom/${release}.cdx.json"
           cp "sbom/${release}.cdx.json" assets/
+          uploads+=("assets/${release}.cdx.json")
           gh release edit "$TAG" --draft --prerelease --verify-tag --title "astral ${VERSION}" --notes "$notes"
-          gh release upload "$TAG" --clobber assets/*.cdx.json assets/astral-dev-*.tgz
+          gh release upload "$TAG" --clobber "${uploads[@]}"
           ipa="assets/${release}.ipa"
           {
             echo "tag=$TAG"

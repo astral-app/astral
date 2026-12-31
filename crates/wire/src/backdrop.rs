@@ -590,6 +590,10 @@ pub fn set_living(layers: Vec<LivingLayer>, painting: Option<Painting>, opacity:
             return;
         }
 
+        super::chat_pulse::listen(
+            painting.as_ref().is_some_and(|painting| painting.listens),
+            painting.as_ref().is_some_and(|painting| painting.wakes),
+        );
         backdrop.living = layers;
         backdrop.painting = painting;
         backdrop.living_opacity = opacity;

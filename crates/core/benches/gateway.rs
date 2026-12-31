@@ -15,6 +15,9 @@ enum Way {
     Repack,
 }
 
+#[global_allocator]
+static ALLOCATIONS: divan::AllocProfiler = divan::AllocProfiler::system();
+
 fn main() {
     divan::main();
 }
@@ -116,6 +119,63 @@ fn parsed_member_chunk(bencher: divan::Bencher) {
     bencher.bench(|| {
         serde_json::from_slice::<serde_json::Value>(divan::black_box(frame.as_bytes()))
             .map(|value| value.is_object())
+    });
+}
+
+const MEBIBYTE: usize = 1 << 20;
+const READY_MEBIBYTES: [usize; 3] = [1, 4, 8];
+
+fn first_message(mebibytes: usize) -> String {
+    let settings = "CgIYAQoCGAEKAhgB".repeat(750);
+    let channel = r#"{"id":"709062739581992971","type":0,"name":"general","nsfw":false,"topic":"where everyone talks","position":3,"parent_id":"709062739581992969","permission_overwrites":[{"id":"709062739581992968","type":0,"allow":"0","deny":"1024"}]}"#;
+    let server = format!(
+        r#"{{"id":"709062739581992968","properties":{{"name":"A server","icon":null}},"channels":[{}]}}"#,
+        vec![channel; 50].join(",")
+    );
+    let head = format!(
+        r#"{{"t":"READY","s":1,"op":0,"d":{{"v":9,"user":{{"id":"123456789012345678","username":"someone"}},"user_settings_proto":"{settings}","connected_accounts":[],"guilds":["#
+    );
+    let servers = (mebibytes * MEBIBYTE - head.len() - 3) / (server.len() + 1);
+
+    format!("{head}{}]}}}}", vec![server; servers].join(","))
+}
+
+#[divan::bench(args = READY_MEBIBYTES)]
+fn unread_first_message(bencher: divan::Bencher, mebibytes: usize) {
+    let frame = first_message(mebibytes);
+    bencher.bench(|| {
+        astral_core::lua::host::events::process_gateway_message(divan::black_box(frame.as_bytes()))
+    });
+}
+
+#[divan::bench(args = READY_MEBIBYTES)]
+fn overridden_first_message(bencher: divan::Bencher, mebibytes: usize) {
+    use astral_core::discord::settings_override;
+
+    let frame = first_message(mebibytes);
+    settings_override::set("astral.bench", vec![6, 11, 1], 1).expect("override");
+    bencher.bench(|| {
+        astral_core::lua::host::events::process_gateway_message(divan::black_box(frame.as_bytes()))
+            .expect("a changed setting")
+    });
+    settings_override::clear_plugin("astral.bench");
+}
+
+#[divan::bench(args = READY_MEBIBYTES)]
+fn parsed_first_message(bencher: divan::Bencher, mebibytes: usize) {
+    let frame = first_message(mebibytes);
+    bencher.bench(|| {
+        serde_json::from_slice::<serde_json::Value>(divan::black_box(frame.as_bytes()))
+            .map(|value| value.is_object())
+    });
+}
+
+#[divan::bench(args = READY_MEBIBYTES)]
+fn rewritten_first_message(bencher: divan::Bencher, mebibytes: usize) {
+    let frame = first_message(mebibytes);
+    bencher.bench(|| {
+        serde_json::from_slice::<serde_json::Value>(divan::black_box(frame.as_bytes()))
+            .map(|value| value.to_string())
     });
 }
 

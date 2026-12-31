@@ -345,7 +345,7 @@ export class PhoneControl {
 	}
 
 	/**
-	 * Writes what happened as a scenario for `cargo astral e2e`.
+	 * Writes what happened as a scenario for `whizzler astral e2e`.
 	 * @param name The scenario's name.
 	 * @param folder The exported addon's folder.
 	 * @param from The moment to start after.
