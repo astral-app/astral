@@ -3885,7 +3885,7 @@ id = "455513497288310785"
 [[emoji-packs]]
 id = "fluent"
 name = "Fluent"
-version = "0.0.4"
+version = "0.0.5"
 description = "Microsoft's Fluent emoji, animated where Microsoft drew them."
 base = "emoji-packs/fluent/"
 added = 1795387546
