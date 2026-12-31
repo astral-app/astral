@@ -2,6 +2,7 @@ import type { JsonObject, JsonValue } from '~/json';
 
 import { compiledEngine } from './compiled-engine';
 import { measureInFont } from './phone-ruler';
+import { wordsIn } from './phone-words';
 import { createPluto, toolText, type Pluto } from './pluto';
 import { ReliableEngine } from './reliable';
 
@@ -10,9 +11,14 @@ const { module: engineModule } = await compiledEngine();
 function answer(question: JsonValue): JsonValue {
 	const asked = question as JsonObject;
 
-	return asked.kind === 'measure_text'
-		? measureInFont(String(asked.text), String(asked.font))
-		: null;
+	switch (asked.kind) {
+		case 'measure_text':
+			return measureInFont(String(asked.text), String(asked.font));
+		case 'words':
+			return wordsIn(String(asked.text));
+		default:
+			return null;
+	}
 }
 
 const running = new ReliableEngine(

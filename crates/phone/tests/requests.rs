@@ -89,6 +89,7 @@ fn a_blocked_read_goes_through_the_relay_once_signed_in() {
     else {
         panic!("no answer");
     };
+
     assert_eq!(answer["body"], "hello");
     assert_eq!(answer["url"], "https://final.example/");
     assert_eq!(answer["headers"]["x-kind"], "relayed");
@@ -203,4 +204,7 @@ fn slower_connections_take_longer_and_only_lossy_ones_drop() {
     assert!(!Network::Online.drops(0.0));
     assert!(Network::Lossy.drops(0.1));
     assert!(!Network::Lossy.drops(0.5));
+    assert!(!Network::Lossy.drops_answer(0.15));
+    assert!(Network::Unsteady.drops(0.05) && !Network::Unsteady.drops_answer(0.05));
+    assert!(Network::Unsteady.drops_answer(0.15) && !Network::Unsteady.drops_answer(0.5));
 }

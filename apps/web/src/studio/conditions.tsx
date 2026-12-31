@@ -88,6 +88,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(colourVision() !== '') +
 			Number(props.session.control.chaos !== null) +
 			Number(props.session.control.busy) +
+			Number(!props.session.control.push) +
 			Number(props.session.control.secondAccount) +
 			Number(props.session.control.viewingAs !== null) +
 			Number(props.session.shape !== 'portrait') +
@@ -343,6 +344,11 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 					label='Busy phone'
 					checked={props.session.control.busy}
 					onCheckedChange={(on) => props.session.control.occupy(on)}
+				/>
+				<Switch
+					label="Discord's push notifications"
+					checked={props.session.control.push}
+					onCheckedChange={(on) => props.session.control.allowPush(on)}
 				/>
 				<Switch
 					label='Locked'

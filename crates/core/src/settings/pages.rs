@@ -430,12 +430,13 @@ pub(super) fn plugin_with_id(identifier: &str) -> Option<Value> {
 
 #[optimize(size)]
 pub(super) fn local_time(seconds: i64) -> String {
-    let time = seconds as libc::time_t;
-    let mut parts: libc::tm = unsafe { core::mem::zeroed() };
+    let Some((parts, _)) = crate::support::local_clock::local_time(seconds) else {
+        return String::new();
+    };
+
     let mut buffer = [0u8; 64];
 
     let written = unsafe {
-        libc::localtime_r(&time, &mut parts);
         libc::strftime(
             buffer.as_mut_ptr().cast(),
             buffer.len(),
