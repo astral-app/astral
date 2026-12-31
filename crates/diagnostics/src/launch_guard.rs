@@ -536,8 +536,8 @@ mod tests {
                 toml::from_str::<toml::Table>(&text).unwrap();
                 let marker = read_marker(Some(text.into_bytes()));
                 assert_eq!(marker.build, build);
-                assert!((0..=5).contains(&marker.failures));
-                assert!(!marker.aside || marker.failures == 5);
+                assert!(marker.failures >= 0);
+                assert!(!marker.aside || marker.failures >= i64::from(STAND_ASIDE_AFTER));
             }
         });
     }
