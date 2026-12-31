@@ -8,6 +8,9 @@ import { eraseDisk } from './engine/phone-disk';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile, type PhoneStart } from './engine/phone';
 import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
+import type { ObjectChange } from './engine/rust/phone-simulator-objects.gen';
+import type { ObjectCommand, ReadObjects } from './engine/rust/studio-phone.gen';
+import type { ObjectPlace } from './engine/rust/world-objects.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
 import { localZone } from './discord-data/zone-changes';
@@ -396,6 +399,39 @@ export class PhoneControl {
 	 */
 	act(command: JsonObject): Promise<JsonValue> {
 		return this.phone.tool('phone_act', command);
+	}
+
+	/**
+	 * Reads objects of the simulated Discord, by their place or by a node on the screen that shows them.
+	 * @param command What to read.
+	 * @returns The objects, and whether a change can be undone.
+	 */
+	async objects(
+		command: Extract<ObjectCommand, { command: 'at' | 'read' }>,
+	): Promise<ReadObjects> {
+		return (await this.phone.tool('phone_object', command)) as ReadObjects;
+	}
+
+	/**
+	 * Changes a field of an object on the simulated Discord, which tells addons as Discord would.
+	 * @param change The object, its field and the new value.
+	 */
+	async editObject(change: ObjectChange) {
+		await this.phone.tool('phone_object', { command: 'edit', change });
+	}
+
+	/** Takes back the last change of a field. */
+	async undoObject() {
+		await this.phone.tool('phone_object', { command: 'undo' });
+	}
+
+	/**
+	 * Finds where the screen shows an object.
+	 * @param place The object.
+	 * @returns The nodes.
+	 */
+	async nodesShowing(place: ObjectPlace): Promise<number[]> {
+		return (await this.phone.tool('phone_object', { command: 'showing', place })) as number[];
 	}
 
 	/**

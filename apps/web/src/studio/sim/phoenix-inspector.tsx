@@ -17,6 +17,7 @@ import { outlinedNodes } from './outlined-nodes';
 import { flashedNodes } from './perf-hud';
 import { hookHints } from './hook-hints';
 import { nodeOf } from './drawn-nodes';
+import { pickingObject, setPickedNodes, setPickingObject } from '~/studio/objects/object-picks';
 import { inspecting, restyling, setRestyling } from './inspecting';
 import { WhyPanel } from './why-panel';
 
@@ -110,6 +111,13 @@ export function seenAt(shown: Document, x: number, y: number): Element | undefin
 		.find((hit) => nodeOf(hit) && !hit.hasAttribute('data-unseen'));
 }
 
+function nodesAt(shown: Document, x: number, y: number): number[] {
+	return shown
+		.elementsFromPoint(x, y)
+		.map((hit) => (nodeOf(hit) as ScreenNode | undefined)?.id)
+		.filter((id) => id !== undefined);
+}
+
 function describe(element: Element, x: number, y: number): Inspected | null {
 	const node = nodeOf(element);
 
@@ -137,23 +145,35 @@ export function elementOf(root: Element, id: number): HTMLElement | undefined {
 	);
 }
 
+function shownPart(frame: DOMRect, screen: DOMRect): DOMRect | undefined {
+	const left = Math.max(frame.left, screen.left);
+	const top = Math.max(frame.top, screen.top);
+	const width = Math.min(frame.right, screen.right) - left;
+	const height = Math.min(frame.bottom, screen.bottom) - top;
+
+	return width > 0 && height > 0 ? new DOMRect(left, top, width, height) : undefined;
+}
+
 /**
  * Measures where nodes are drawn.
  * @param root Where to look.
  * @param nodes The nodes' ids.
- * @returns A window rectangle for each node on screen.
+ * @returns A window rectangle for the visible part of each node on screen.
  */
 export function outlinedFrames(root: Element | undefined, nodes: ReadonlySet<number>): DOMRect[] {
 	if (!root || nodes.size === 0) {
 		return [];
 	}
 
+	const screen = (root.querySelector('.phoenix-screen') ?? root).getBoundingClientRect();
+
 	return [...root.querySelectorAll('*')]
 		.filter((element) => {
 			const id = (nodeOf(element) as ScreenNode | undefined)?.id;
 			return id !== undefined && nodes.has(id);
 		})
-		.map((element) => element.getBoundingClientRect());
+		.map((element) => shownPart(element.getBoundingClientRect(), screen))
+		.filter((frame) => frame !== undefined);
 }
 
 function swatch(argb: string): string {
@@ -326,13 +346,28 @@ export function PhoenixInspector(props: {
 	}
 
 	function swallow(event: Event) {
-		if (inspecting() || restyling()) {
+		if (inspecting() || restyling() || pickingObject()) {
 			event.preventDefault();
 			event.stopPropagation();
 		}
 	}
 
+	function openData(event: MouseEvent) {
+		const nodes = nodesAt(phoneWindow().document, event.clientX, event.clientY);
+
+		if (nodes.length > 0) {
+			setPickedNodes(nodes);
+			setPickingObject(false);
+		}
+	}
+
 	function explain(event: MouseEvent) {
+		if (pickingObject()) {
+			swallow(event);
+			openData(event);
+			return;
+		}
+
 		if (restyling()) {
 			event.stopPropagation();
 			pick(event);
@@ -438,7 +473,10 @@ export function PhoenixInspector(props: {
 
 	return (
 		<div
-			class={['phoenix-inspected', { inspecting: inspecting() || restyling() }]}
+			class={[
+				'phoenix-inspected',
+				{ inspecting: inspecting() || restyling() || pickingObject() },
+			]}
 			onPointerMove={inspect}
 			onPointerLeave={leave}
 			onContextMenu={pick}

@@ -61,6 +61,11 @@ pub fn recorded_id(id: i32) -> i32 {
     if is_raised(id) { id - OVER } else { id }
 }
 
+/// The node on the screen of one in the page's own tree, the other way round from [`recorded_id`].
+pub fn raised_id(id: i32) -> i32 {
+    id + OVER
+}
+
 /// The sheet's own nodes among those under a finger, or all of them where the finger missed it.
 pub fn on_sheet(nodes: &[i32]) -> Vec<i32> {
     let raised: Vec<i32> = nodes.iter().copied().filter(|id| is_raised(*id)).collect();
