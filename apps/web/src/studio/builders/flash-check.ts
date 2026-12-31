@@ -195,13 +195,7 @@ export type FlashReport = {
 	safeSpeed: number | undefined;
 };
 
-/**
- * Draws a shader small and finds where it flashes more than three times a second.
- * @param code The shader's paint function.
- * @param speed How fast the addon runs it.
- * @returns What flashes at that speed and the highest safe one, or undefined without WebGPU.
- */
-export async function checkFlashes(code: string, speed: number): Promise<FlashReport | undefined> {
+async function watchShader(code: string) {
 	const film = await openFilm(code);
 
 	if (!film) {
@@ -212,18 +206,32 @@ export async function checkFlashes(code: string, speed: number): Promise<FlashRe
 	const chats = READS_CHAT.test(code) ? [false, true] : [false];
 	const looks = CONTRASTS.flatMap((colors) => chats.map((busy) => ({ colors, busy })));
 
-	async function flashesAt(tried: number): Promise<Flashing[]> {
+	return async (speed: number): Promise<Flashing[]> => {
 		const found: Flashing[] = [];
 
 		for (const part of watched) {
 			for (const look of looks) {
-				const drawn = await film!(part, { ...look, speed: tried });
+				const drawn = await film(part, { ...look, speed });
 
 				found.push(...(await flashesIn(drawn, part.begins)));
 			}
 		}
 
 		return found.sort((left, right) => left.from_s - right.from_s);
+	};
+}
+
+/**
+ * Draws a shader small and finds where it flashes more than three times a second.
+ * @param code The shader's paint function.
+ * @param speed How fast the addon runs it.
+ * @returns What flashes at that speed and the highest safe one, or undefined without WebGPU.
+ */
+export async function checkFlashes(code: string, speed: number): Promise<FlashReport | undefined> {
+	const flashesAt = await watchShader(code);
+
+	if (!flashesAt) {
+		return undefined;
 	}
 
 	const flashes = await flashesAt(speed);
@@ -279,7 +287,8 @@ export async function flashProblem(files: ZipFile[]): Promise<string | undefined
 	const manifest = files.find(({ name }) => name === `${folder}manifest.toml`);
 	const { speed = 1 } = parseToml<{ speed?: number }>(manifest?.text ?? '');
 	const code = shaderCode(shader);
-	const [first] = (await checkFlashes(code, speed))?.flashes ?? [];
+	const flashesAt = await watchShader(code);
+	const [first] = (await flashesAt?.(speed)) ?? [];
 
 	return (
 		first &&
