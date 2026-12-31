@@ -20,6 +20,7 @@ use crate::support::address::is_https;
 use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::chunking;
 use crate::support::crypto::{hex, sha256};
+use crate::support::disk;
 use crate::support::files::{read_text, resolve_inside, write_atomically};
 use crate::support::log::{ERROR, log};
 use crate::support::toml_json;
@@ -744,7 +745,7 @@ impl Config {
         }
 
         if url.starts_with("https://") {
-            let _ = std::fs::create_dir_all(index.parent().unwrap_or(Path::new("/")));
+            let _ = disk::create_dir_all(index.parent().unwrap_or(Path::new("/")));
             write_atomically(&index, &contents);
             write_atomically(&sig, &signature);
             write_atomically(&accepted, sequence.to_string().as_bytes());
@@ -857,7 +858,7 @@ impl Config {
             return Err("theme does not match the catalog".to_owned());
         }
 
-        let _ = std::fs::create_dir_all(&directory);
+        let _ = disk::create_dir_all(&directory);
 
         if !write_atomically(&file, &contents) {
             return Err("could not write theme".to_owned());
@@ -875,7 +876,7 @@ impl Config {
         signature: &[u8],
         files: &[(String, String)],
     ) -> Result<(), String> {
-        std::fs::create_dir_all(stage.staging)
+        disk::create_dir_all(stage.staging)
             .map_err(|_| "could not prepare package files".to_owned())?;
 
         if !write_atomically(&stage.staging.join("signature"), signature) {
@@ -1028,37 +1029,13 @@ impl Config {
         let written = stored
             || destination
                 .parent()
-                .is_some_and(|parent| std::fs::create_dir_all(parent).is_ok())
+                .is_some_and(|parent| disk::create_dir_all(parent).is_ok())
                 && write_atomically(&destination, &contents);
 
         if !written {
             return Err("could not write package files".to_owned());
         }
 
-        Ok(())
-    }
-
-    #[optimize(size)]
-    fn replace_installed(root: &Path, identifier: &str, staging: &Path) -> Result<(), String> {
-        let target = root.join(identifier);
-        let previous = root.join(format!(".{identifier}.previous"));
-        let _ = std::fs::remove_dir_all(&previous);
-
-        if target.exists() && std::fs::rename(&target, &previous).is_err() {
-            let _ = std::fs::remove_dir_all(staging);
-            return Err("could not replace the installed package".to_owned());
-        }
-
-        if std::fs::rename(staging, &target).is_err() {
-            if previous.exists() {
-                let _ = std::fs::rename(&previous, &target);
-            }
-
-            let _ = std::fs::remove_dir_all(staging);
-            return Err("could not install the package".to_owned());
-        }
-
-        let _ = std::fs::remove_dir_all(&previous);
         Ok(())
     }
 
@@ -1114,7 +1091,7 @@ impl Config {
         let signer = key_text(&key);
         refuse_takeover(package, &addon, &signer, &root.join(&identifier))?;
         let staging = root.join(format!(".{identifier}.installing"));
-        let _ = std::fs::remove_dir_all(&staging);
+        let _ = disk::remove_dir_all(&staging);
         let fetched_on_demand =
             folder == "emoji-packs" || is_bundle && super::bundles::holds_emoji(&files);
         let files: Vec<(String, String)> = files
@@ -1143,7 +1120,7 @@ impl Config {
         };
 
         if let Err(failure) = self.stage_files(&stage, &signature, &files) {
-            let _ = std::fs::remove_dir_all(&staging);
+            let _ = disk::remove_dir_all(&staging);
             return Err(failure);
         }
 
@@ -1155,7 +1132,7 @@ impl Config {
             });
 
             if !written {
-                let _ = std::fs::remove_dir_all(&staging);
+                let _ = disk::remove_dir_all(&staging);
                 return Err("could not record where the pack's images are served".to_owned());
             }
         }
@@ -1168,16 +1145,16 @@ impl Config {
             });
 
         if !matches {
-            let _ = std::fs::remove_dir_all(&staging);
+            let _ = disk::remove_dir_all(&staging);
             return Err("pack does not match the catalog".to_owned());
         }
 
         if is_bundle && let Some(problem) = super::bundles::problem(&identifier, &files, &staging) {
-            let _ = std::fs::remove_dir_all(&staging);
+            let _ = disk::remove_dir_all(&staging);
             return Err(problem);
         }
 
-        Self::replace_installed(&root, &identifier, &staging)?;
+        super::packs::replace(&root, &identifier, &staging)?;
         super::signers::record(&addon, &signer);
         Ok(identifier)
     }
@@ -1199,7 +1176,7 @@ impl Config {
         let identifier = identifier.as_str();
         let root = self.state.join("plugins");
         let staging = root.join(format!(".{identifier}.installing"));
-        let _ = std::fs::remove_dir_all(&staging);
+        let _ = disk::remove_dir_all(&staging);
 
         let installed = root.join(identifier);
 
@@ -1214,7 +1191,7 @@ impl Config {
         };
 
         if let Err(failure) = self.stage_files(&stage, &signature, &files) {
-            let _ = std::fs::remove_dir_all(&staging);
+            let _ = disk::remove_dir_all(&staging);
             return Err(failure);
         }
 
@@ -1242,14 +1219,14 @@ impl Config {
             });
 
         if !valid {
-            let _ = std::fs::remove_dir_all(&staging);
+            let _ = disk::remove_dir_all(&staging);
             return Err("downloaded plugin files do not match their signature".to_owned());
         }
 
         let signer = key_text(&key);
 
         if let Err(refusal) = refuse_takeover(package, identifier, &signer, &installed) {
-            let _ = std::fs::remove_dir_all(&staging);
+            let _ = disk::remove_dir_all(&staging);
             return Err(refusal);
         }
 

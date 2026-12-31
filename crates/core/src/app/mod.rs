@@ -480,7 +480,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     let rolled_back = if verdict.roll_back != 0 && searched == cause_search::Launch::Ordinary {
         crate::plugins::rollback::roll_back(&plugins)
     } else {
-        Vec::new()
+        crate::plugins::rollback::finish_roll_backs(&plugins)
     };
 
     if !launch.discord_directory.is_empty() {

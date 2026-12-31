@@ -3,12 +3,15 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{data_rollback, store};
-use crate::support::files::{read_text, write_atomically};
+use crate::support::disk;
+use crate::support::files::{is_staging_name, read_text, write_atomically};
 use crate::support::toml_json;
 
 const PREVIOUS_SUFFIX: &str = ".previous";
 const UNDONE_SUFFIX: &str = ".undone";
 const RESTORING_SUFFIX: &str = ".restoring";
+const INSTALLING_SUFFIX: &str = ".installing";
+const UNDOING_SUFFIX: &str = ".undoing";
 const REPLACED_SUFFIX: &str = ".replaced";
 const MANIFEST: &str = "manifest.toml";
 
@@ -18,6 +21,10 @@ pub fn previous_path(root: &Path, identifier: &str) -> PathBuf {
 
 fn undone_path(root: &Path, identifier: &str) -> PathBuf {
     root.join(format!(".{identifier}{UNDONE_SUFFIX}"))
+}
+
+fn undoing_path(root: &Path, identifier: &str) -> PathBuf {
+    root.join(format!(".{identifier}{UNDOING_SUFFIX}"))
 }
 
 fn read_version(marker: &Path) -> Option<String> {
@@ -42,16 +49,16 @@ fn remember_undone(root: &Path, identifier: &str, version: &str) {
 }
 
 fn forget_undone(root: &Path, identifier: &str) {
-    let _ = std::fs::remove_file(undone_path(root, identifier));
+    let _ = disk::remove_file(&undone_path(root, identifier));
 }
 
-fn kept_identifier(name: &str) -> Option<&str> {
+fn kept_identifier<'a>(name: &'a str, suffix: &str) -> Option<&'a str> {
     name.strip_prefix('.')?
-        .strip_suffix(PREVIOUS_SUFFIX)
+        .strip_suffix(suffix)
         .filter(|identifier| !identifier.is_empty())
 }
 
-fn kept(root: &Path) -> Vec<String> {
+fn kept(root: &Path, suffix: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
     };
@@ -60,7 +67,7 @@ fn kept(root: &Path) -> Vec<String> {
         .flatten()
         .filter(|entry| entry.path().is_file())
         .filter_map(|entry| {
-            kept_identifier(&entry.file_name().to_string_lossy()).map(str::to_owned)
+            kept_identifier(&entry.file_name().to_string_lossy(), suffix).map(str::to_owned)
         })
         .collect();
     identifiers.sort();
@@ -80,39 +87,49 @@ pub fn installed_version(folder: &Path) -> Option<String> {
 fn swap_in(root: &Path, identifier: &str, staging: &Path) -> bool {
     let target = root.join(identifier);
     let replaced = root.join(format!(".{identifier}{REPLACED_SUFFIX}"));
-    let _ = std::fs::remove_dir_all(&replaced);
+    let _ = disk::remove_dir_all(&replaced);
 
-    if target.exists() && std::fs::rename(&target, &replaced).is_err() {
+    if target.exists() && disk::rename(&target, &replaced).is_err() {
         return false;
     }
 
-    if std::fs::rename(staging, &target).is_err() {
-        let _ = std::fs::rename(&replaced, &target);
+    if disk::rename(staging, &target).is_err() {
+        let _ = disk::rename(&replaced, &target);
         return false;
     }
 
-    let _ = std::fs::remove_dir_all(&replaced);
+    let _ = disk::remove_dir_all(&replaced);
     true
 }
 
-/// Brings back every addon whose replacement was cut off between moving the old version away and the new one in.
+fn is_leftover(name: &str) -> bool {
+    [INSTALLING_SUFFIX, RESTORING_SUFFIX]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
+}
+
+/// Brings back every addon whose replacement was cut off between moving the old version away and the new one in,
+/// and deletes what else a cut-off install left.
 pub fn finish_replacements(root: &Path) {
     for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
         let name = entry.file_name();
 
-        let Some(identifier) = name
-            .to_str()
-            .and_then(|name| name.strip_prefix('.')?.strip_suffix(REPLACED_SUFFIX))
-        else {
+        let Some(name) = name.to_str().and_then(|name| name.strip_prefix('.')) else {
             continue;
         };
 
-        let target = root.join(identifier);
+        if let Some(identifier) = name.strip_suffix(REPLACED_SUFFIX) {
+            let target = root.join(identifier);
 
-        if target.exists() {
-            let _ = std::fs::remove_dir_all(entry.path());
-        } else {
-            let _ = std::fs::rename(entry.path(), &target);
+            if target.exists() {
+                let _ = disk::remove_dir_all(&entry.path());
+            } else {
+                let _ = disk::rename(&entry.path(), &target);
+            }
+        } else if is_leftover(name) {
+            let _ = disk::remove_dir_all(&entry.path());
+        } else if is_staging_name(name) {
+            let _ = disk::remove_file(&entry.path());
         }
     }
 }
@@ -148,7 +165,7 @@ pub fn replace_keeping_previous(
         && !marker.exists()
     {
         if !write_atomically(&marker, previous.as_bytes()) {
-            let _ = std::fs::remove_dir_all(staging);
+            let _ = disk::remove_dir_all(staging);
             return Err("could not remember the installed version".to_owned());
         }
 
@@ -156,7 +173,7 @@ pub fn replace_keeping_previous(
     }
 
     if !swap_in(root, identifier, staging) {
-        let _ = std::fs::remove_dir_all(staging);
+        let _ = disk::remove_dir_all(staging);
 
         if let Some(previous) = previous {
             restore(root, identifier, &previous);
@@ -170,33 +187,54 @@ pub fn replace_keeping_previous(
     Ok(())
 }
 
-pub fn roll_back(root: &Path) -> Vec<String> {
-    kept(root)
+fn undo(root: &Path, identifier: &str) -> bool {
+    let marker = undoing_path(root, identifier);
+    let version = read_version(&marker).unwrap_or_default();
+    let installed = installed_version(&root.join(identifier));
+    let earlier = undone_version(root, identifier);
+    let undone = installed.filter(|installed| *installed != version);
+
+    if let Some(undone) = &undone {
+        remember_undone(root, identifier, undone);
+    }
+
+    let restored = restore(root, identifier, &version);
+
+    if restored {
+        data_rollback::return_soon(root, identifier);
+    } else if let Some(earlier) = earlier {
+        remember_undone(root, identifier, &earlier);
+    } else {
+        forget_undone(root, identifier);
+    }
+
+    let _ = disk::remove_file(&marker);
+
+    restored
+}
+
+/// Takes back the updates whose removal was cut off, and names those addons.
+pub fn finish_roll_backs(root: &Path) -> Vec<String> {
+    kept(root, UNDOING_SUFFIX)
         .into_iter()
-        .filter(|identifier| {
-            let marker = previous_path(root, identifier);
-            let version = read_version(&marker).unwrap_or_default();
-            let undone = installed_version(&root.join(identifier));
-            let restored = restore(root, identifier, &version);
-
-            if restored {
-                data_rollback::return_soon(root, identifier);
-            }
-
-            let _ = std::fs::remove_file(&marker);
-
-            if let Some(undone) = undone.filter(|_| restored) {
-                remember_undone(root, identifier, &undone);
-            }
-
-            restored
-        })
+        .filter(|identifier| undo(root, identifier))
         .collect()
 }
 
+pub fn roll_back(root: &Path) -> Vec<String> {
+    for identifier in kept(root, PREVIOUS_SUFFIX) {
+        let _ = disk::rename(
+            &previous_path(root, &identifier),
+            &undoing_path(root, &identifier),
+        );
+    }
+
+    finish_roll_backs(root)
+}
+
 pub fn settle(root: &Path) {
-    for identifier in kept(root) {
-        let _ = std::fs::remove_file(previous_path(root, &identifier));
+    for identifier in kept(root, PREVIOUS_SUFFIX) {
+        let _ = disk::remove_file(&previous_path(root, &identifier));
         forget_undone(root, &identifier);
         data_rollback::forget(root, &identifier);
     }
@@ -205,13 +243,13 @@ pub fn settle(root: &Path) {
 }
 
 pub fn settle_one(root: &Path, identifier: &str) {
-    let _ = std::fs::remove_file(previous_path(root, identifier));
+    let _ = disk::remove_file(&previous_path(root, identifier));
     data_rollback::forget(root, identifier);
 }
 
 pub fn forget(root: &Path, identifier: &str) {
     let store = store::root_beside(root);
-    let _ = std::fs::remove_file(previous_path(root, identifier));
+    let _ = disk::remove_file(&previous_path(root, identifier));
     forget_undone(root, identifier);
     data_rollback::forget(root, identifier);
     store::forget(&store, identifier);

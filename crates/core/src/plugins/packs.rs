@@ -1,5 +1,6 @@
 use core::ffi::{c_char, c_int};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
@@ -9,6 +10,7 @@ use serde_json::{Value, json};
 use super::bundles;
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, path};
+use crate::support::disk;
 use crate::support::files::{join_path, list_directory, read_text, resolve_inside};
 use crate::support::toml_json;
 use crate::support::translations::tr;
@@ -41,6 +43,31 @@ pub struct AstralPacksHandle {
     state: Vec<u8>,
     resources: Vec<u8>,
     cache: Mutex<Cache>,
+}
+
+/// Puts a prepared pack in the place of the installed one. `bundles::recover` finishes one that was cut off.
+#[optimize(size)]
+pub fn replace(root: &Path, identifier: &str, staging: &Path) -> Result<(), String> {
+    let target = root.join(identifier);
+    let previous = root.join(format!(".{identifier}.previous"));
+    let _ = disk::remove_dir_all(&previous);
+
+    if target.exists() && disk::rename(&target, &previous).is_err() {
+        let _ = disk::remove_dir_all(staging);
+        return Err("could not replace the installed package".to_owned());
+    }
+
+    if disk::rename(staging, &target).is_err() {
+        if previous.exists() {
+            let _ = disk::rename(&previous, &target);
+        }
+
+        let _ = disk::remove_dir_all(staging);
+        return Err("could not install the package".to_owned());
+    }
+
+    let _ = disk::remove_dir_all(&previous);
+    Ok(())
 }
 
 fn safe_name(name: &str) -> bool {
