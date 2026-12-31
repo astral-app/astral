@@ -66,6 +66,7 @@ pub mod repository_removal;
 mod setup_share;
 mod sideload;
 pub mod startup_timings;
+pub mod sync_lock;
 pub mod update_route;
 pub mod update_track;
 mod updates;

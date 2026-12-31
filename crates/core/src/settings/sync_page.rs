@@ -2,6 +2,7 @@ use crate::support::question::Question;
 
 use super::model::{Page, Row};
 
+use super::pages::sync_lock;
 use super::pages::{
     ROW_ACTION, ROW_CHOICE, ROW_DANGER, ROW_INFO, ROW_LINK, ROW_SELECTED, ROW_SWITCH, local_time,
     mana_asset, page, row, section,
@@ -474,6 +475,16 @@ pub fn model() -> Page {
         );
     }
 
+    if cloud::lock::needs_key() {
+        return page(
+            title,
+            vec![
+                section("", sync_lock::locked_rows()),
+                section(tr("ASTRAL_CLOUD_ACCOUNT"), account_rows()),
+            ],
+        );
+    }
+
     let automatic = row(
         "cloud-enabled",
         tr("ASTRAL_CLOUD_SYNC_ENABLED"),
@@ -510,9 +521,18 @@ pub fn model() -> Page {
             section(tr("ASTRAL_CLOUD_SYNC_STORAGE"), storage_rows()),
             section(tr("ASTRAL_CLOUD_SYNC_MODE"), mode_rows()),
             section(tr("ASTRAL_CLOUD_SYNC_MANUAL"), manual),
+            section(tr("ASTRAL_SYNC_LOCK_SECTION"), lock_rows(&status)),
             section(tr("ASTRAL_CLOUD_ACCOUNT"), account_rows()),
         ],
     )
+}
+
+fn lock_rows(status: &Status) -> Vec<Row> {
+    if status.enabled && !status.syncing {
+        sync_lock::rows()
+    } else {
+        Vec::new()
+    }
 }
 
 #[optimize(size)]
@@ -550,6 +570,11 @@ fn confirm(pending: Pending, title: &str, message: &str, action: &str, destructi
 
 #[optimize(size)]
 pub fn action(key: &str) -> Option<String> {
+    if sync_lock::action(key) {
+        crate::app::refresh_settings();
+        return None;
+    }
+
     match key {
         super::sync_devices_page::ROUTE => {
             cloud::sessions::forget();

@@ -1,4 +1,5 @@
 //! What sync stores, for the phone that writes it and the service that keeps it.
+pub mod strip;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,6 +30,7 @@ pub const DEVICE_KEYS: [&str; 18] = [
     "developer-mode",
     "keep-screen",
     "staff-devtools",
+,
     "fps-overlay",
     "forward-notifications",
     "dev-pairing-code",
@@ -67,6 +69,10 @@ pub const MAX_STORAGE_BYTES: usize = 256 * 1024;
 pub const MAX_THEME_BYTES: usize = 64 * 1024;
 pub const MAX_THEMES_BYTES: usize = 256 * 1024;
 pub const MAX_THEMES: usize = 100;
+pub const MAX_SEALED_BYTES: usize = 1_500_000;
+
+/// What a phone adds to the address to say it can open sealed data. Older ones would read it as an empty setup.
+pub const SEALED_QUERY: &str = "sealed";
 
 const FIRST_OWN_THEME: &str = "custom";
 const OWN_THEME_PREFIXES: [&str; 3] = ["custom-", "css-", "unbound-"];
@@ -116,15 +122,25 @@ pub struct State {
     /// Whether another device deleted the cloud data while this one was signed in.
     #[serde(default, skip_serializing_if = "is_false")]
     pub deleted: bool,
+    /// The whole document, locked with a key only its owner's phones have. `document` is empty then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Put {
     pub revision: u64,
+    /// Left out beside sealed data, so a service too old to know about it refuses instead of storing nothing.
+    #[serde(default, skip_serializing_if = "Document::is_missing")]
     pub document: Document,
     /// Whether the user chose to sync again, which another device's deletion does not stop.
     #[serde(default, skip_serializing_if = "is_false")]
     pub restart: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<String>,
+    /// Whether the user chose to store readable data again where sealed data is now.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unseal: bool,
 }
 
 fn is_false(flag: &bool) -> bool {
@@ -132,6 +148,11 @@ fn is_false(flag: &bool) -> bool {
 }
 
 impl Document {
+    /// Whether an upload named no document. One that syncs nothing still names every kind of addon.
+    pub fn is_missing(&self) -> bool {
+        *self == Document::default()
+    }
+
     pub fn empty() -> Document {
         Document {
             addons: KINDS

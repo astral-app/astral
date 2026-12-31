@@ -52,6 +52,14 @@ fn synced_addons(document: &Value) -> usize {
         .sum()
 }
 
+fn synced(document: &Value) -> String {
+    if document["sealed"].is_string() {
+        tr("ASTRAL_SYNC_LOCK_LOCKED").to_owned()
+    } else {
+        synced_addons(document).to_string()
+    }
+}
+
 #[optimize(size)]
 fn entry(key: &str, title: &'static str, icon: &str, subtitle: String, detail: String) -> Row {
     row(
@@ -106,7 +114,7 @@ pub fn rows(data: &Value) -> Vec<Row> {
             "ASTRAL_CLOUD_DATA_SYNC",
             "ArrowsUpDownIcon",
             updated(&data["sync"]),
-            synced_addons(&data["sync"]["document"]).to_string(),
+            synced(&data["sync"]["document"]),
         ),
         entry(
             "workspace",
