@@ -161,7 +161,12 @@ jobs:
             if [ "${taken:-0}" -gt 0 ]; then
               kill -TERM -- "-$build"
               wait "$build" || true
-              rm -rf target
+              whizzler pool shutdown || true
+              for attempt in 1 2 3 4 5; do
+                ! rm -rf target || break
+                echo "Attempt $attempt: a compiler still writes to the target folder"
+                sleep 2
+              done
               echo "The homelab is free and builds and runs the tests instead" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
