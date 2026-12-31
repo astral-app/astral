@@ -2,6 +2,7 @@ use crate::api::{self as lua, HostFunction, Outcome};
 use crate::handle::Lua;
 use crate::host::api::{decode_json, encode_json, mark_json_array};
 use crate::host::calendar;
+use crate::host::markdown;
 use crate::host::regex;
 
 pub fn desugar(lua: &mut Lua) -> Outcome {
@@ -74,4 +75,6 @@ pub fn install(lua: &mut Lua) {
     lua.set_global("native_desugar");
     lua.push_function(with_values);
     lua.set_global("native_with_values");
+    lua.push_function(markdown::markdown);
+    lua.set_global("native_markdown");
 }

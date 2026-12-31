@@ -26,6 +26,7 @@ local with_utilities = load(utilities_source, "=utilities")()({
 	graphemes = native.graphemes,
 	isolate = native.isolate,
 	length = native.length,
+	markdown = native.markdown,
 	truncate = native.truncate,
 }, function(environment)
 	return load(prelude_source, "=prelude", "t", environment)()

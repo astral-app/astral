@@ -6,6 +6,7 @@ use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_S
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use std::rc::Rc;
 
+use crate::vm_json::from_json;
 use crate::vm_runner::{argument, bytes_of, library, text_of};
 
 const STUBBED_MODULES: [&str; 7] = [
@@ -198,6 +199,16 @@ fn preloaded(module: Value) -> Value {
     Value::native("preload", move |_, _| Ok(vec![module.clone()]))
 }
 
+#[expect(clippy::needless_pass_by_value)]
+fn markdown(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let text = text_of(&argument(&arguments, 0));
+
+    Ok(vec![from_json(
+        vm,
+        &astral_core::lua::host::markdown::runs(&text),
+    )])
+}
+
 pub fn install(vm: &mut Vm) {
     let preload = vm.new_table();
     let json = crate::vm_json::library_value(vm);
@@ -218,6 +229,7 @@ pub fn install(vm: &mut Vm) {
 
     let regex = regex_library(vm);
     vm.set_global("regex", Value::Table(regex));
+    vm.set_global("native_markdown", Value::native("markdown", markdown));
     let calendar = crate::vm_hosted::calendar(vm);
     vm.set_global("calendar", calendar);
 
