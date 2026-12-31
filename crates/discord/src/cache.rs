@@ -330,10 +330,18 @@ fn newest_store(directory: &str) -> Option<PathBuf> {
     newest.map(|(_, path)| path)
 }
 
+/// Whether Discord reads its store with the same copy of SQLite as astral. Two copies in one app do not see each
+/// other's locks: the second takes the index both share for a leftover and empties it, and the first then crashes.
+const SHARES_SQLITE: bool = cfg!(target_os = "ios");
+
 pub(crate) fn open_read_only(path: &Path) -> Option<Database> {
-    let uri = format!("file:{}?mode=ro", path.display());
+    open_store(path, SHARES_SQLITE)
+}
+
+fn open_store(path: &Path, shares_sqlite: bool) -> Option<Database> {
+    let index = if shares_sqlite { "" } else { "&readonly_shm=1" };
     let database = Database::open(
-        &uri,
+        &format!("file:{}?mode=ro{index}", path.display()),
         sqlite::OPEN_READONLY | sqlite::OPEN_URI | sqlite::OPEN_NOMUTEX,
     )?;
     database.busy_timeout(50);
@@ -1900,5 +1908,51 @@ mod retry_tests {
             .collect();
 
         assert_eq!(waits, [1, 2, 4, 8, 16, 16, 16, 16]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STORE: &str = "cache.sqlite";
+    const INDEX: &str = "cache.sqlite-shm";
+
+    /// A store whose owner still has it open, without its locks: how one copy of SQLite looks to another.
+    fn store_in_use(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("astral-{name}-{}", std::process::id()));
+        let owned = folder.join("owned");
+        let copied = folder.join("copied");
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&owned).expect("a folder");
+        std::fs::create_dir_all(&copied).expect("a folder");
+        let owner = Database::open(
+            &owned.join(STORE).display().to_string(),
+            sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE,
+        )
+        .expect("a store");
+        owner.write_ahead();
+        assert!(owner.execute("CREATE TABLE names(name); INSERT INTO names VALUES('astral')"));
+
+        for file in [STORE, INDEX, "cache.sqlite-wal"] {
+            std::fs::copy(owned.join(file), copied.join(file)).expect("a copy");
+        }
+
+        copied
+    }
+
+    #[test]
+    fn reading_a_store_another_sqlite_uses_leaves_its_index_alone() {
+        let folder = store_in_use("other-sqlite");
+        let index = std::fs::read(folder.join(INDEX)).expect("the index");
+        let store = open_store(&folder.join(STORE), false).expect("the store");
+        let mut names = store.prepare("SELECT name FROM names", &[]);
+
+        assert_eq!(names.step(), sqlite::ROW);
+        assert_eq!(names.text(0), b"astral");
+        assert_eq!(std::fs::read(folder.join(INDEX)).expect("the index"), index);
+        drop(names);
+        drop(store);
+        let _ = std::fs::remove_dir_all(folder.parent().expect("a folder"));
     }
 }

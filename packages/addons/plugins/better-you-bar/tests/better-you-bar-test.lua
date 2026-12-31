@@ -23,20 +23,25 @@ end
 local fn start(func, ...)
 	coroutine.wrap(func)(...)
 end
-local fn wait_for(check)
+local fn wait_for(id)
+	assert(id == "you_tab_settings_button")
 	local task = coroutine.running()
 	for _ = 1, 2 do
-		local found = check()
+		local found = is_you_open
 		if found then
 			return found
 		end
 		later(task)
 		coroutine.yield()
 	end
-	return check()
+	return is_you_open
 end
 astral = {
 	async = start,
+	sleep = fn()
+		later(coroutine.running())
+		coroutine.yield()
+	end,
 	InsertNodeType = { View = "view", Image = "image", Native = "native" },
 	InsertPosition = { Start = "start", End = "end" },
 	Justify = { Center = "center" },
@@ -76,9 +81,6 @@ astral = {
 		end,
 		press = fn(id, options)
 			presses[#presses + 1] = { id = id, after = options?.after, label = options?.label, string = options?.string }
-			if id == "you_tab_settings_button" then
-				return is_you_open
-			end
 			return not id:find("^navigation.server:") or on_rail[id] == true
 		end,
 		open_channel = fn(id)
@@ -122,14 +124,16 @@ assert(presses[3].id == "you_bar_profile_button", "the gear opens the You screen
 assert(#timers == 1, "waits for the You screen")
 is_you_open = true
 timers[1]()
-assert(presses[4].id == "you_tab_settings_button" and presses[5].id == presses[4].id, "then presses its Settings button")
-assert(#timers == 1, "stops after the last press")
+assert(#presses == 3 and #timers == 2, "lets the screen slide in")
+timers[2]()
+assert(presses[4].id == "you_tab_settings_button", "then presses its Settings button")
+assert(#timers == 2, "stops after the last press")
 
 assert(#choices == 3 and choices[1].value == "favorites" and choices[2].title == "Listed", "offers Favorites and every server")
 values.starTarget = LISTED
 assert(favorites.build({}).label == "Listed", "names the chosen server")
 favorites.pressed({}, "favorites")
-assert(presses[6].id == $"navigation.server:{LISTED}" and #opened == 0, "presses the server in the guild bar")
+assert(presses[5].id == $"navigation.server:{LISTED}" and #opened == 0, "presses the server in the guild bar")
 values.starTarget = FOLDED
 favorites.pressed({}, "favorites")
 assert(#opened == 1 and opened[1] == "4", "opens the first readable text channel of a server that is out of reach")
@@ -166,4 +170,4 @@ assert(layer.children[1].icon == "https://example.com/a.png" and layer.children[
 assert(layer.props.opacity > 0 and layer.props.opacity < 0.5, "Discord's own bar shows through the picture")
 
 messages.pressed({}, "unknown")
-assert(#presses == 8, "ignores actions it did not add")
+assert(#presses == 7, "ignores actions it did not add")

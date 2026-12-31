@@ -39,7 +39,10 @@ An error or turning the addon off ends the wait. After 10 minutes the message le
 ```lua main.lua
 astral.async(fn()
 	astral.ui.press("you_bar_profile_button")
-	astral.ui.wait_for(|| -> astral.ui.press("you_tab_settings_button"))
+	if astral.ui.wait_for("you_tab_settings_button") then
+		astral.sleep(500)
+		astral.ui.press("you_tab_settings_button")
+	end
 end)
 ```
 

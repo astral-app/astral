@@ -234,7 +234,6 @@ pub(super) fn verify_shape(env: &mut Env) -> Result<Shape> {
         builder_message: typed_global(env, &builder, &string)?,
         builder_body: typed_global(env, &builder, &body_base)?,
         build: global(env, &build)?,
-        response: global(env, &response)?,
         response_status: typed_global(env, &response, &int)?,
         response_headers: global(env, &response_headers)?,
         response_body: typed_global(env, &response, &body_base)?,

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::runtime::java::GlobalRef;
+use astral_core::app::bridge_traffic::{self, Outgoing};
 use astral_core::app::guest_event::Remaining;
 use astral_core::app::{self, guest_event};
 use astral_core::wire::{host_calls, host_taps, loops};
@@ -12,6 +13,8 @@ use jni::objects::{JByteArray, JClass, JObject, JValue};
 use jni::sys::jlong;
 
 use crate::runtime::bridge::log;
+
+use super::guest_traffic;
 
 use crate::{launch::activities, launch::startup, runtime::java, runtime::reflection};
 
@@ -25,6 +28,7 @@ const GUEST_EVENT_PASS: i32 = 0;
 const GUEST_EVENT_CLOSE_MENU: i32 = 2;
 const MINIMUM_HOST_REQUEST: usize = 16;
 const HOST_REQUEST_KIND: u8 = 1;
+const EVENT_ARGUMENT: i32 = 1;
 
 thread_local! {
     static DELIVERING: Cell<bool> = const { Cell::new(false) };
@@ -304,23 +308,6 @@ fn send_unhooked<'local>(
     sent
 }
 
-fn resend_request(vm: &jni::JavaVM, host: &GlobalRef, frame: &[u8]) {
-    let _ = java::attached(vm, |env| {
-        let outgoing = app::intercept_host_request(frame).unwrap_or_else(|| frame.to_vec());
-
-        let Some(invoke) = HOST_INVOKE.get() else {
-            return;
-        };
-
-        if let Err(error) = send_unhooked(env, invoke, host.as_obj(), &outgoing) {
-            let described = java::describe_failure(env, &error);
-            log(&format!(
-                "Failed to send a Discord request after plugins ran: {described}"
-            ));
-        }
-    });
-}
-
 fn host_call<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result<JObject<'local>> {
     let Some(frame) = byte_argument(env, chain, 0)? else {
         return java::proceed(env, chain);
@@ -335,19 +322,22 @@ fn host_call<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result<J
 
     app::bridge_compare::bridge_call(&frame);
 
-    if app::host_request_wanted(&frame) {
-        let host = java::this_object(env, chain)?;
-        let host = java::keep(env, host)?;
-        let vm = env.get_java_vm()?;
-        std::thread::spawn(move || resend_request(&vm, &host, &frame));
-        return Ok(JObject::null());
-    }
-
     if host_calls::claimed(&frame) {
         return Ok(JObject::null());
     }
 
-    match app::rewrite_host_call(&frame) {
+    let outgoing = match guest_traffic::caller(env, chain)? {
+        Some(guest) => bridge_traffic::outgoing(guest, &frame),
+        None => Outgoing::Pass,
+    };
+
+    let changed = match outgoing {
+        Outgoing::Taken => return Ok(JObject::null()),
+        Outgoing::Changed(changed) => Some(changed),
+        Outgoing::Pass => app::rewrite_host_call(&frame),
+    };
+
+    match changed {
         Some(rewritten) => {
             let array = JObject::from(env.byte_array_from_slice(&rewritten)?);
             reflection::proceed_with(env, chain, &[&array])
@@ -361,11 +351,16 @@ pub fn invoke_host(env: &mut Env, frame: &[u8]) -> bool {
 }
 
 pub fn invoke_host_answered(env: &mut Env, frame: &[u8]) -> Option<Vec<u8>> {
-    let (Some(host), Some(invoke)) = (host(), HOST_INVOKE.get()) else {
-        return None;
-    };
+    let host = host()?;
 
-    match send_unhooked(env, invoke, host.as_obj(), frame) {
+    send_as(env, host.as_obj(), frame)
+}
+
+/// Sends the phone a call as if Phoenix made it on `host`; no hook of astral's sees it.
+pub(super) fn send_as(env: &mut Env, host: &JObject, frame: &[u8]) -> Option<Vec<u8>> {
+    let invoke = HOST_INVOKE.get()?;
+
+    match send_unhooked(env, invoke, host, frame) {
         Ok(answer) => Some(answer_bytes(env, answer)),
         Err(error) => {
             let described = java::describe_failure(env, &error);
@@ -638,18 +633,33 @@ fn watched_dispatch<'local>(
     env: &mut Env<'local>,
     chain: &JObject<'local>,
 ) -> Result<JObject<'local>> {
-    if (host_taps::watches_events() || app::bridge_compare::is_on())
-        && let Some(dispatch) = byte_argument(env, chain, 1)?
-    {
-        let remaining = guest_event::observe(&dispatch);
-        schedule_retry(env);
+    let Some(guest) = guest_traffic::receiver(env, chain)? else {
+        return java::proceed(env, chain);
+    };
 
-        if remaining == Remaining::Nothing {
-            return java::boxed_bool(env, true);
+    let is_read = host_taps::watches_events()
+        || app::bridge_compare::is_on()
+        || guest_traffic::wants(env, chain, EVENT_ARGUMENT)?;
+
+    let Some(dispatch) = is_read
+        .then(|| byte_argument(env, chain, EVENT_ARGUMENT))
+        .transpose()?
+        .flatten()
+    else {
+        return java::proceed(env, chain);
+    };
+
+    let remaining = guest_event::observe_of(guest, &dispatch);
+    schedule_retry(env);
+
+    match remaining {
+        Remaining::Everything => java::proceed(env, chain),
+        Remaining::Nothing => java::boxed_bool(env, true),
+        Remaining::Only(left) => {
+            let left = JObject::from(env.byte_array_from_slice(&left)?);
+            reflection::proceed_replacing(env, chain, EVENT_ARGUMENT, &left)
         }
     }
-
-    java::proceed(env, chain)
 }
 
 fn hook_dispatch(env: &mut Env) -> Result<()> {
@@ -663,6 +673,8 @@ fn hook_dispatch(env: &mut Env) -> Result<()> {
     let bytes = env.find_class(jni::jni_str!("[B"))?;
     let dispatch = java::declared_method(env, &runtime, "nativeDispatch", &[&long, &bytes])?;
     java::hook(env, &dispatch, watched_dispatch)?;
+    let traffic = guest_traffic::install(env, &runtime, &dispatch);
+    java::log_failure(env, "follow Phoenix's own traffic", traffic);
     log("Hooked WasmRuntime.nativeDispatch for the phone's events");
     Ok(())
 }

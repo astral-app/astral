@@ -202,11 +202,6 @@ fn sort(mut request: HttpRequest, stages: u32) -> Sorting {
         return Sorting::Decided(decide(request, sorted, HttpDecision::default()));
     }
 
-    if let Some(id) = super::passed_requests::take(&request) {
-        request.id = id;
-        return Sorting::Decided(decide(request, sorted, HttpDecision::default()));
-    }
-
     Sorting::Asks(request, sorted)
 }
 

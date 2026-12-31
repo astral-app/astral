@@ -1,25 +1,22 @@
 use astral_core::app;
+use astral_core::app::bridge_traffic;
 use astral_core::app::exchange::{self, Decision};
 use astral_core::lua::host::http::HttpRequest;
-use astral_core::support::address::{host_of, path_of};
+use astral_core::support::address::path_of;
 use jni::Env;
 use jni::errors::{Error, Result};
-use jni::objects::{JClass, JObject, JThrowable, JValue};
+use jni::objects::{JObject, JThrowable, JValue};
 
-use crate::phoenix::classes::{self, local};
 use crate::runtime::bridge::log;
 use crate::runtime::{java, reflection};
 
 use super::bodies::body_bytes;
-use super::headers::{header_value, request_headers};
+use super::headers::request_headers;
 use super::requests::rebuilt_request;
 use super::responses::{finish_response, local_response, no_content};
-use super::shape::global;
-use super::urls::remove_gateway_compression;
 
 use super::{
-    API_PREFIX, CARRIED, NO_ANSWER, Progress, STAGES, TEMPLATE, Template, UNREADABLE, proceed,
-    progress, set_progress, shape,
+    CARRIED, NO_ANSWER, Progress, STAGES, UNREADABLE, proceed, progress, set_progress, shape,
 };
 
 fn read_exchange(env: &mut Env, request: &JObject, method: &str) -> Result<(Decision, Vec<u8>)> {
@@ -158,82 +155,6 @@ fn exchange_request<'local>(
     }
 }
 
-fn find_call<'local>(
-    env: &mut Env<'local>,
-    chain: &JObject,
-    client: &JClass,
-) -> Result<Option<JObject<'local>>> {
-    let chain_class = reflection::class_of(env, chain)?;
-
-    for field in reflection::instance_fields(env, &chain_class)? {
-        let value = reflection::get(env, &field, chain)?;
-
-        if value.is_null() {
-            continue;
-        }
-
-        let value_class = reflection::class_of(env, &value)?;
-
-        if !reflection::fields_of_type(env, &value_class, client)?.is_empty() {
-            return Ok(Some(value));
-        }
-    }
-
-    Ok(None)
-}
-
-fn remember_template(
-    env: &mut Env,
-    chain: &JObject,
-    request: &JObject,
-    host: &str,
-    path: &str,
-) -> Result<()> {
-    if host != "discord.com" || !path.starts_with(API_PREFIX) {
-        return Ok(());
-    }
-
-    let headers = request_headers(env, request)?;
-
-    if header_value(&headers, "authorization").is_none_or(str::is_empty) {
-        return Ok(());
-    }
-
-    let request = global(env, request)?;
-    let mut held = TEMPLATE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-
-    if let Some(template) = held.as_mut() {
-        template.request = request;
-        return Ok(());
-    }
-
-    drop(held);
-    let classes = classes::classes()?;
-    let client_class = local(env, &classes.client)?;
-
-    let Some(call) = find_call(env, chain, &client_class)? else {
-        return Ok(());
-    };
-
-    let call_class = reflection::class_of(env, &call)?;
-    let client_field = reflection::fields_of_type(env, &call_class, &client_class)?.remove(0);
-    let client = reflection::get(env, &client_field, &call)?;
-
-    let template = Template {
-        request,
-        client: global(env, &client)?,
-        call_class: global(env, &call_class)?,
-    };
-
-    *TEMPLATE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(template);
-
-    Ok(())
-}
-
 fn intercept<'local>(
     env: &mut Env<'local>,
     chain: &JObject,
@@ -247,10 +168,7 @@ fn intercept<'local>(
     }
 
     let address = reflection::to_text(env, &url)?;
-    let host = host_of(&address);
     let path = path_of(&address);
-    let remembered = remember_template(env, chain, request, &host, &path);
-    logged(env, "remember Discord's API request shape", remembered);
     let method = reflection::get(env, shape.request_method.as_obj(), request)?;
     let method = Some(java::text(env, &method)?)
         .filter(|method| !method.is_empty())
@@ -264,12 +182,7 @@ fn intercept<'local>(
         return no_content(env, request);
     }
 
-    if flags & exchange::PLAIN_GATEWAY != 0 {
-        let removed = remove_gateway_compression(env, &url, &address);
-        logged(env, "remove gateway compression", removed);
-    }
-
-    if flags & (exchange::MARK_STAFF | exchange::INTERCEPT) == 0 {
+    if flags & exchange::INTERCEPT == 0 || bridge_traffic::already_handled(&method, &address) {
         return proceed(env, chain, request);
     }
 
