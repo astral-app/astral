@@ -24,6 +24,7 @@ const SHADER = {
 	colors: ['#112233', '#445566'],
 	speed: 0.5,
 	opacity: 0.4,
+	wakesOnMessages: true,
 	code: 'fn paint() {}',
 };
 
@@ -45,6 +46,7 @@ test('the phone gets the code, colours, speed and strength', () => {
 		colors: ['#112233', '#445566'],
 		speed: 0.5,
 		opacity: 0.4,
+		wakes_on_messages: true,
 	});
 });
 

@@ -1,9 +1,9 @@
 type Environment = Record<string, string | undefined>;
 
 /**
- * How to start the astral CLI: a built one named by `ASTRAL_CLI`, otherwise through cargo.
+ * How to start the astral CLI: a built one named by `ASTRAL_CLI`, otherwise through Whizzler.
  * @param environment The variables to read.
- * @returns The program and its first arguments. Throws in CI without `ASTRAL_CLI`, where cargo would take ten minutes.
+ * @returns The program and its first arguments. Throws in CI without `ASTRAL_CLI`, where compiling it would take minutes.
  */
 export function astralCommand(
 	{ ASTRAL_CLI, CI }: Environment = process.env,
@@ -18,5 +18,5 @@ export function astralCommand(
 		);
 	}
 
-	return ['cargo', 'astral'];
+	return ['whizzler', 'astral'];
 }

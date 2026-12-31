@@ -78,25 +78,27 @@ Outside this repository, `astral-dev lsp` gives any LSP editor diagnostics, comp
 
 ### Developing astral
 
-Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`), [Forge](https://github.com/0xtlt/forge) for local builds and tests, and [mr-boxington](https://mr-boxington.jdx.dev/) for device and release builds. Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
+Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`), [Whizzler](https://github.com/castdrian/whizzler) for Rust builds, [cargo-nextest](https://nexte.st) for the tests, and [mr-boxington](https://mr-boxington.jdx.dev/) to cache C code. Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | sh
-forge doctor
 cargo install mbx --locked --version 2.7.1
 mbx setup --yes
-cargo astral doctor
-forge astral test
-mbx astral build-deb
+cargo install cargo-nextest --locked
+sh .github/actions/whizzler/install.sh
+export PATH="$HOME/.whizzler/bin:$PATH"
+whizzler checkup
+whizzler astral doctor
+whizzler astral test
+whizzler astral build-deb
 ```
 
-Use `forge` wherever you would type `cargo` (`forge build`, `forge clippy`, `forge test --fast`): it compiles with the Forge backend instead of LLVM, which builds the workspace about 17% faster from cold and rebuilds after an edit about 16% faster. `cargo astral check` and `cargo astral test` use Forge on their own when it is installed; `ASTRAL_FORGE=0` turns it off. Crates Forge cannot compile yet fall back to LLVM with a `forge: warning:` line. iOS and Android packages and CI still build with LLVM through mbx.
+Use `whizzler` wherever you would type `cargo` (`whizzler build`, `whizzler clippy`, `whizzler nextest run`). It replaces LLVM with its own code generator and keeps compiled crates in `~/.whizzler`. The install script builds it from the revision of astral's fork in `.github/actions/whizzler` for the nightly in `rust-toolchain.toml`; run it again when either changes. Quick phone builds never fall back to LLVM: a crate Whizzler cannot compile fails them. WebAssembly, the servers and the tools addon authors download go through Cargo and LLVM.
 
-`cargo astral` builds the `astral` CLI; run it with no arguments to list every command. `cargo astral watch` keeps a booted device in step while you work: edited plugins are pushed, core or native edits swap in an unoptimised library within seconds, and theme edits redeploy to the vphone (`DEVICE=android` for the emulator).
+`whizzler astral` builds the `astral` CLI; run it with no arguments to list every command. `whizzler astral watch` keeps a booted device in step while you work: edited plugins are pushed, core or native edits swap in an unoptimised library within seconds, and theme edits redeploy to the vphone (`DEVICE=android` for the emulator).
 
-`cargo astral mcp` serves the device tools (status, plugin push and eval, logs, network, open, tap, screenshot, wire capture, any CLI command) to coding agents over MCP stdio, plus headless tools that need no device: a plugin's mocked tests, a stand-in Phoenix run, sheet or toast renders, and a simulated phone they can start, read, tap, type on, rewind and compare (`sim_*`). The repository's `.mcp.json` registers it.
+`whizzler astral mcp` serves the device tools (status, plugin push and eval, logs, network, open, tap, screenshot, wire capture, any CLI command) to coding agents over MCP stdio, plus headless tools that need no device: a plugin's mocked tests, a stand-in Phoenix run, sheet or toast renders, and a simulated phone they can start, read, tap, type on, rewind and compare (`sim_*`). The repository's `.mcp.json` registers it.
 
-Add the Cargo shim directory printed by `mbx setup` to your shell's `PATH` so plain Cargo and editor builds share the cache. The CLI, commit hook, native package builds and CI use mbx directly. Run `mbx doctor` to inspect setup and `mbx stats` to inspect reuse.
+mbx caches C code and the build of Whizzler itself. Run `mbx doctor` to inspect its setup and `mbx stats` to inspect reuse.
 
 ### Architecture
 
@@ -130,7 +132,7 @@ Click the diagram to open it on Excalidraw.
 
 ### Contributing
 
-1. Run `cargo astral format`, `lint` and `test` before committing.
+1. Run `whizzler astral format`, `lint` and `test` before committing.
 2. Commit as `type(scope): subject`.
 3. Write astral in lowercase.
 4. Keep account data, IPAs and decrypted binaries out of the repository.

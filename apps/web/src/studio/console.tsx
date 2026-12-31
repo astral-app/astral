@@ -225,7 +225,11 @@ export function Console(props: ConsoleProps) {
 						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'tests'}>
-						<TestsPanel session={props.session} plugin={props.plugin} />
+						<TestsPanel
+							session={props.session}
+							plugin={props.plugin}
+							reveal={props.reveal}
+						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'wire'}>
 						<WireScreen />
@@ -323,7 +327,7 @@ export function Console(props: ConsoleProps) {
 								class='console-fire'
 								data-variant='secondary'
 								data-size='sm'
-								title='A recording from cargo astral dev gateway record'
+								title='A recording from whizzler astral dev gateway record'
 							>
 								Load recording
 								<input

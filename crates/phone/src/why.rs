@@ -182,7 +182,7 @@ fn who_added(node: &Value) -> Vec<By> {
     Vec::new()
 }
 
-fn original(guest: &Guest, names: &Names, id: i64) -> Option<Value> {
+pub(crate) fn original(guest: &Guest, names: &Names, id: i64) -> Option<Value> {
     let batch = replay::read(&guest.drawn(i32::try_from(id).ok()?)?)?;
     let mut drawn = Replay::with_names(names.table().to_vec());
     drawn.apply_batch(&batch);

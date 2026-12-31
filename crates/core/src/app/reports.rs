@@ -84,7 +84,10 @@ pub fn open_trace(state: &str, now: i64) -> OpenedSession {
 }
 
 fn turn_off_blamed(identifier: &str) {
-    if identifier.is_empty() || !lua_host::turn_off_after_crash(identifier) {
+    if identifier.is_empty()
+        || super::cause_search::searching()
+        || !lua_host::turn_off_after_crash(identifier)
+    {
         return;
     }
 

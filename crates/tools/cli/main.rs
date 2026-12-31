@@ -8,7 +8,7 @@ use astral_tools::{
     phoenix_layout, phone_bench, previous_versions, proto_fixture, readme, release, release_notes,
     release_recipes, release_upload, render, repo, sbom, sideload, site_wasm, stage, stand_in,
     step_times, studio_phone, test, third_party, toml_get, toolchain, vphone, watch, website,
-    wire_diff, wire_words, worker,
+    wire_diff, wire_words, worker, yoga_cases,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -126,7 +126,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("deploy", "deploy [--device <udid>]", device::deploy),
     (
         "toolchain",
-        "toolchain bump [--date <YYYY-MM-DD>] (move rust-toolchain.toml and every pin to the newest nightly with all components)",
+        "toolchain bump [--date <YYYY-MM-DD>] (move rust-toolchain.toml and every pin to the newest nightly Whizzler supports)",
         toolchain::run,
     ),
     (
@@ -344,6 +344,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "worker",
         "worker <deploy|secret> <worker directory> ...",
         worker::run,
+    ),
+    (
+        "yoga-cases",
+        "yoga-cases <yoga/tests/generated> (turns Yoga's own generated tests into the table crates/yoga is tested with)",
+        yoga_cases::run,
     ),
 ];
 

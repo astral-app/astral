@@ -15,15 +15,17 @@ use crate::{
 
 #[cfg(feature = "preview")]
 use astral_core::lua::host::worker::Order;
+
 #[cfg(feature = "preview")]
 use astral_phone::page_loop::{Painter, Shown, Turn};
+
 #[cfg(feature = "preview")]
 use astral_phone::requests::{Arrived, Failed, Leaving, Next};
 
 #[cfg(feature = "preview")]
 use crate::{
-    DiffRequest, DrawRequest, LayersRequest, LoadedLottie, LottieFrame, LottieLoad, PreviewRequest,
-    ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest, phone,
+    ClipRequest, DiffRequest, DrawRequest, LayersRequest, LoadedLottie, LottieFrame, LottieLoad,
+    PreviewRequest, ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest, phone,
 };
 
 pub struct Json<T>(pub T);
@@ -147,6 +149,10 @@ tools! {
     #[cfg(feature = "preview")]
     "touch_targets": Json<TouchTargetsRequest> => Vec<astral_layout::targets::SmallTarget> = |Json(request)| Ok(crate::touch_targets(&request));
     #[cfg(feature = "preview")]
+    "shader_whole": String => String = |paint| astral_core::render::shader::framed(&paint);
+    #[cfg(feature = "preview")]
+    "shader_flashes": Json<ClipRequest> => Vec<astral_core::render::flashing::Flashing> = |Json(request)| crate::shader_flashes(&request);
+    #[cfg(feature = "preview")]
     "phoenix_sheet": Json<Value> => Value = |Json(spec)| Ok(astral_core::app::phoenix_preview::sheet_json(&spec));
     #[cfg(feature = "preview")]
     "phoenix_layout": Json<astral_layout::Request> => std::collections::BTreeMap<String, astral_layout::Frame> = |Json(request)| Ok(astral_layout::layout(&request));
@@ -190,6 +196,8 @@ tools! {
     "phone_silence": Json<phone::SilenceCommand> => phone::SilenceReply = |Json(command)| phone::silence(command);
     #[cfg(feature = "preview")]
     "phone_contrast": Nothing => Vec<astral_core::app::ui_audit::ContrastFailure> = |_| phone::contrast();
+    #[cfg(feature = "preview")]
+    "phone_judge": Json<phone::JudgeCommand> => phone::JudgeReply = |Json(command)| phone::judge(command);
     #[cfg(feature = "preview")]
     "net_leave": Json<Leaving> => Next = |Json(leaving)| Ok(phone::net_leave(&leaving));
     #[cfg(feature = "preview")]

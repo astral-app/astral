@@ -22,7 +22,7 @@ The debug card adds a "Discord on React Native" marker. Tests: `crates/core/test
 
 ## 50: `WasmRuntime.Bridge` as a JNI seam
 
-On Android, Phoenix's guest talks to the host through `GuestHost.applyOps([B, int)` for view operations and a handful of host calls. astral already hooks `applyOps` (`apps/android/native/src/phoenix/guest_host.rs`) and the guest creators on `WasmRuntime` (`launch/startup.rs`). `cargo astral compat` checks that both signatures still exist.
+On Android, Phoenix's guest talks to the host through `GuestHost.applyOps([B, int)` for view operations and a handful of host calls. astral already hooks `applyOps` (`apps/android/native/src/phoenix/guest_host.rs`) and the guest creators on `WasmRuntime` (`launch/startup.rs`). `whizzler astral compat` checks that both signatures still exist.
 
 The seam this item proposes is one Rust entry point that both platforms feed the same bytes through, so the rewrite path stays shared:
 
@@ -38,7 +38,7 @@ Steps 1 and 2 were already in place: `hook_host_calls` hooks the single `GuestHo
 
 What would reopen it:
 
-- a Discord release that ships `.wasm` guests, for example for over-the-air updates. `cargo astral compat` already searches the IPA and APKs for a `\0asm` module, so the scan would show it first;
+- a Discord release that ships `.wasm` guests, for example for over-the-air updates. `whizzler astral compat` already searches the IPA and APKs for a `\0asm` module, so the scan would show it first;
 - if that happens, the studio loads the module from the person's own install and never from astral's servers, and feeds it the same host calls as item 50's seam.
 
 ## Order

@@ -44,7 +44,7 @@ thread_local! {
     static OVERFLOW_ACTIONS: RefCell<Option<Retained<NSHashTable<AnyObject>>>> = const { RefCell::new(None) };
 }
 
-fn identifier_of(view: &AnyObject) -> Option<String> {
+pub fn identifier_of(view: &AnyObject) -> Option<String> {
     let identifier: Option<Retained<NSString>> =
         unsafe { msg_send![view, accessibilityIdentifier] };
 
@@ -57,7 +57,7 @@ fn superview(view: &AnyObject) -> Option<Retained<AnyObject>> {
     unsafe { msg_send![view, superview] }
 }
 
-fn ancestors(view: &AnyObject) -> impl Iterator<Item = Retained<AnyObject>> {
+pub fn ancestors(view: &AnyObject) -> impl Iterator<Item = Retained<AnyObject>> {
     core::iter::successors(Some(view.retain()), |current| superview(current))
 }
 
@@ -305,6 +305,12 @@ unsafe extern "C-unwind" fn send_event(
 
         if kind == TOUCHES {
             note_touches(event);
+
+            if unsafe { window.as_ref() }
+                .is_some_and(|window| crate::phoenix::touch_areas::takes(window, event))
+            {
+                return;
+            }
         }
     }
 

@@ -186,6 +186,133 @@ fn a_new_login_in_the_first_message_stays_with_discord() {
     stop_host();
 }
 
+const GERMAN_SETTINGS: [u8; 8] = [0x62, 6, 0x0A, 4, 0x0A, 2, b'd', b'e'];
+const LARGEST_WHOLE_MESSAGE: usize = 8 << 20;
+
+fn first_message(user: &str, servers: usize) -> String {
+    use astral_core::lua::host::install::encode_base64;
+
+    format!(
+        r#"{{"t": "READY", "s": 1, "op": 0, "d": {{"v": 9, "user": {{"id": "{user}", "username": "someone"}}, "guilds": ["{}"], "user_settings_proto": "{}", "connected_accounts": []}}}}"#,
+        "x".repeat(servers),
+        encode_base64(&GERMAN_SETTINGS)
+    )
+}
+
+struct TakenIn {
+    passed_on: String,
+    user: String,
+    locale: Option<String>,
+    setting: Option<u64>,
+}
+
+fn take_in(name: &str, code: &str, user: &str, servers: usize) -> TakenIn {
+    use astral_core::discord::settings_override;
+    use astral_core::support::discord_locale;
+
+    const SETTING: [u32; 3] = [6, 11, 1];
+
+    discord_locale::remember("");
+    start_listener(name, "'events.gateway', 'discord.users'", code);
+    settings_override::set("astral.test", SETTING.to_vec(), 1).expect("override");
+    let passed_on = astral_core::lua::host::events::process_gateway_message(
+        first_message(user, servers).as_bytes(),
+    )
+    .expect("a changed setting");
+
+    let taken = TakenIn {
+        passed_on,
+        user: astral_core::lua::host::host().current_user_id.clone(),
+        locale: discord_locale::current(),
+        setting: settings_override::current_varint(&SETTING),
+    };
+
+    settings_override::clear_plugin("astral.test");
+    stop_host();
+
+    taken
+}
+
+#[test]
+fn the_first_message_is_changed_in_place_when_no_addon_reads_it() {
+    let _serial = serial();
+    let listening = "astral.events.on('gateway', fn() end, { 'READY' })";
+    let user = "123456789012345678";
+    let whole = take_in("ready-whole", listening, user, 1);
+
+    for (name, servers) in [
+        ("ready-in-place", 1),
+        ("ready-in-place-oversized", LARGEST_WHOLE_MESSAGE),
+    ] {
+        let taken = take_in(name, "", user, servers);
+        let parsed = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("json");
+        let changed = parsed(&taken.passed_on)["d"]["user_settings_proto"].to_string();
+        let original = first_message(user, servers);
+        let settings = parsed(&original)["d"]["user_settings_proto"].to_string();
+
+        assert_ne!(changed, settings);
+        assert!(taken.passed_on == original.replace(&settings, &changed));
+        assert_eq!(
+            changed,
+            parsed(&whole.passed_on)["d"]["user_settings_proto"].to_string()
+        );
+        assert_eq!(taken.user, user);
+        assert_eq!(taken.user, whole.user);
+        assert_eq!(taken.locale.as_deref(), Some("de"));
+        assert_eq!(taken.locale, whole.locale);
+        assert_eq!(taken.setting, Some(1));
+        assert_eq!(taken.setting, whole.setting);
+    }
+}
+
+#[test]
+fn messages_of_the_open_chat_reach_a_shader_that_listens() {
+    use astral_core::wire::backdrop::set_living;
+    use astral_core::wire::ids::wire_set_current_channel;
+    use astral_core::wire::shader::{Clock, Painting};
+
+    const LIVELINESS: usize = 20;
+    const TYPING: usize = 22;
+
+    let _serial = serial();
+    start_listener("chat-pulse", "'events.gateway'", "");
+
+    let painting = Painting {
+        source: String::new(),
+        inputs: vec![0.0; 24],
+        speed: 1.0,
+        listens: true,
+        wakes: true,
+    };
+
+    set_living(Vec::new(), Some(painting.clone()), 1.0);
+    wire_set_current_channel(709_062_739_581_992_968);
+    let mut clock = Clock::new(&painting);
+    assert_eq!(clock.step(1000.0)[LIVELINESS..=TYPING], [0.0, 3600.0, 0.0]);
+
+    for (kind, data) in [
+        ("TYPING_START", json!({ "user_id": "123456789012345678" })),
+        (
+            "MESSAGE_CREATE",
+            json!({ "author": { "id": "123456789012345679" } }),
+        ),
+    ] {
+        let mut data = data;
+        data["channel_id"] = json!("709062739581992968");
+        let message = json!({ "op": 0, "s": 1, "t": kind, "d": data }).to_string();
+        astral_core::lua::host::events::process_gateway_message(message.as_bytes());
+    }
+
+    assert!(clock.wait_ms(1010.0).is_some());
+    let numbers = clock.step(1040.0);
+    assert!(numbers[LIVELINESS] > 0.0);
+    assert_eq!(numbers[TYPING], 1.0);
+
+    set_living(Vec::new(), None, 1.0);
+    wire_set_current_channel(0);
+    stop_host();
+}
+
 #[test]
 fn typed_keys_are_not_events_for_addons() {
     let _serial = serial();

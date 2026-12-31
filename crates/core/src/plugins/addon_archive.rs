@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::plugins::signatures::signed_files;
 use crate::support::crypto::{hex, sha256};
+use crate::support::disk;
 use crate::support::files::write_atomically;
 use crate::support::toml_json;
 
@@ -118,11 +119,13 @@ fn unpack(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, String> {
     }
 
     let names: Vec<String> = entries.iter().map(|(name, _)| name.clone()).collect();
+
     let prefix = if names.iter().any(|name| name == MANIFEST) {
         None
     } else {
         shared_folder(&names)
     };
+
     let mut files = BTreeMap::new();
 
     for (name, contents) in entries {
@@ -175,17 +178,17 @@ pub fn read(bytes: &[u8]) -> Result<Archive, String> {
 pub fn install(plugins: &Path, archive: &Archive, keep_signature: bool) -> Result<String, String> {
     let identifier = archive.identifier.as_str();
     let staging = plugins.join(format!(".{identifier}.installing"));
-    let _ = std::fs::remove_dir_all(&staging);
+    let _ = disk::remove_dir_all(&staging);
 
     for (relative, contents) in &archive.files {
         let path = staging.join(relative);
 
         if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            let _ = disk::create_dir_all(parent);
         }
 
         if !write_atomically(&path, contents) {
-            let _ = std::fs::remove_dir_all(&staging);
+            let _ = disk::remove_dir_all(&staging);
             return Err("could not write the addon files".to_owned());
         }
     }
@@ -193,7 +196,7 @@ pub fn install(plugins: &Path, archive: &Archive, keep_signature: bool) -> Resul
     if let Some(signature) = archive.signature.as_ref().filter(|_| keep_signature)
         && !write_atomically(&staging.join(SIGNATURE), signature)
     {
-        let _ = std::fs::remove_dir_all(&staging);
+        let _ = disk::remove_dir_all(&staging);
         return Err("could not write the addon files".to_owned());
     }
 

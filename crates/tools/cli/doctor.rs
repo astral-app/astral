@@ -139,18 +139,6 @@ fn check_file(path: PathBuf) -> Check {
     })
 }
 
-fn check_tpde() -> Result<String, String> {
-    repo::tpde_plugin()
-        .map(|plugin| {
-            format!(
-                "{} (Android debug builds use {})",
-                plugin.display(),
-                repo::TPDE_FLAGS
-            )
-        })
-        .ok_or_else(|| "rustup ships no tpde-plugin for this toolchain yet".to_owned())
-}
-
 fn check_ios_sdk() -> Result<String, String> {
     if cfg!(target_os = "macos") {
         return repo::output(
@@ -392,19 +380,16 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             "install mr-boxington 2.7.1 and run mbx setup --yes",
         ),
         diagnosis(
-            "forge",
+            "whizzler",
             true,
-            check_tool("forge", &["--forge-version"]),
-            &format!(
-                "builds and tests use it; install: {}, then run: forge doctor",
-                crate::lint::FORGE_INSTALL
-            ),
+            check_tool("whizzler", &["--version"]),
+            "builds, checks and tests use it: sh .github/actions/whizzler/install.sh, then run: whizzler checkup",
         ),
         diagnosis(
             "cargo-nextest",
-            false,
+            true,
             check_tool("cargo-nextest", &["--version"]),
-            "only for CI test archives: brew install cargo-nextest",
+            "runs the Rust tests: brew install cargo-nextest",
         ),
     ];
 
@@ -491,12 +476,6 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             false,
             Box::new(check_disk),
             &format!("free at least {MINIMUM_FREE_GIGABYTES} GB"),
-        ),
-        diagnosis(
-            "tpde backend",
-            false,
-            Box::new(check_tpde),
-            "nothing to do; debug builds switch to TPDE once rustup adds the plugin",
         ),
         diagnosis(
             "build cache",

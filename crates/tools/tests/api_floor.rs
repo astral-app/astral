@@ -171,3 +171,20 @@ fn a_constant_raises_the_floor_without_a_call() {
         Some((ApiVersion::new(0, 35, 0), "astral.json.null".to_owned()))
     );
 }
+
+#[test]
+fn a_hook_that_waits_raises_the_floor() {
+    let floor_of = |hook: &str| {
+        floor(
+            &[format!("astral.messages.hook({{ send = {hook} }})\n")],
+            &std::collections::BTreeMap::new(),
+        )
+        .map(|(version, _)| version)
+    };
+
+    assert_eq!(
+        floor_of("fn(message) astral.sleep(5) return message end"),
+        Some(ApiVersion::new(0, 36, 0))
+    );
+    assert_eq!(floor_of("fn() return astral.net.HOLD end"), None);
+}

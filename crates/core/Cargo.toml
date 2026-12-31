@@ -1,6 +1,6 @@
 [package]
 name = "astral-core"
-version = "0.86.0"
+version = "0.87.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -83,6 +83,9 @@ default-features = false
 path = "../ipa-recipe"
 features = ["zstd"]
 
+[dependencies.astral-lint]
+path = "../lint"
+
 [dependencies.astral-lua]
 path = "../lua"
 
@@ -159,6 +162,10 @@ harness = false
 [dev-dependencies]
 divan = "0.1"
 shuttle = "0.9"
+
+[dev-dependencies.astral-base]
+path = "../base"
+features = ["kill-points"]
 
 [dev-dependencies.astral-pluto]
 path = "../pluto"

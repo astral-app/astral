@@ -4,6 +4,7 @@ local lazy_reads = 0
 local preview_send
 astral = {
 	hooks_every_send = || -> true,
+	fail_held = fn() end,
 	refusal_text = || -> "unsent",
 	read_synced_settings = |_, packed| -> packed != "broken" and { pinned = packed } or nil,
 	change_synced_settings = fn(group, packed, settings)
@@ -834,7 +835,7 @@ net_intercept({ route = "GET /soundboard-default.sounds/{name}" })
 assert(("/api/v10/soundboard-default.sounds/a b"):find(route_hook.path) and not ("/api/v10/soundboard-defaultXsounds/a"):find(route_hook.path))
 assert(not pcall(net_intercept, { route = "messages" }) and not pcall(net_intercept, { route = "GET /a", path = "b" }))
 local plain = { path = "x" }
-assert(net_intercept(plain).handles[1] == 7 and route_hook == plain)
+assert(net_intercept(plain).handles[1] == 7 and route_hook.path == "x" and route_hook.request == nil)
 
 astral.discord.me = || -> "1"
 astral.discord.member = |guild, user| -> guild == "8" and user == "1" and { roles = { "70" } } or nil
