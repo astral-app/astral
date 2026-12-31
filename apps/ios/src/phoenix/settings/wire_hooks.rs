@@ -246,10 +246,7 @@ unsafe extern "C" fn intercept_guest_dispatch(
         return outcome;
     }
 
-    guest_event::take_queued()
-        .iter()
-        .map(|dispatch| send(dispatch))
-        .find(|outcome| !outcome.is_null())
+    guest_event::send_queued(|dispatch| Some(send(dispatch)).filter(|outcome| !outcome.is_null()))
         .unwrap_or(core::ptr::null_mut())
 }
 
@@ -284,6 +281,12 @@ fn replace_entry(image: *const c_void, vtable: usize, slot: usize, replacement: 
     true
 }
 
+/// Lets addons send events, which the rerouted dispatch hands to Discord.
+fn accept_events() {
+    send_event::set_act_queue(Some(guest_event::queue_act));
+    send_event::set_sender(Some(guest_event::queue));
+}
+
 fn install_guest_vtable(image: *const c_void) {
     let offset = cached_offset(image, GUEST_VTABLE_CACHE, |view| {
         guest_vtable(view).unwrap_or(0)
@@ -301,6 +304,7 @@ fn install_guest_vtable(image: *const c_void) {
 
     if replace_entry(image, vtable, GUEST_DISPATCH_SLOT, replacement) {
         log("phoenix: guest events rerouted in the open table");
+        accept_events();
         return;
     }
 
@@ -314,7 +318,7 @@ fn install_guest_vtable(image: *const c_void) {
                 "phoenix: guest events rerouted ({swapped} reference(s), attempt {})",
                 attempt + 1
             ));
-            send_event::set_sender(Some(guest_event::queue));
+            accept_events();
             return;
         }
 

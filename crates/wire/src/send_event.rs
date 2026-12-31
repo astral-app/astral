@@ -42,7 +42,11 @@ const ENDING_WORDS: [&str; 5] = ["delete", "deletion", "disable", "deactivate", 
 /// Hands an event frame to Phoenix as if the screen had sent it.
 pub type Sender = fn(&[u8]) -> bool;
 
+/// Keeps an action for a message until Phoenix can take it.
+pub type ActQueue = fn(u64, &str) -> bool;
+
 static SENDER: RwLock<Option<Sender>> = RwLock::new(None);
+static ACT_QUEUE: RwLock<Option<ActQueue>> = RwLock::new(None);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -69,6 +73,11 @@ impl Refusal {
 
 pub fn set_sender(sender: Option<Sender>) {
     *SENDER.write().unwrap_or_else(PoisonError::into_inner) = sender;
+}
+
+/// Where frames are sent later than addons ask for them, the row of a message is looked up only then.
+pub fn set_act_queue(queue: Option<ActQueue>) {
+    *ACT_QUEUE.write().unwrap_or_else(PoisonError::into_inner) = queue;
 }
 
 fn sender() -> Option<Sender> {
@@ -250,21 +259,32 @@ fn is_omitted(list: i32, index: i64, action: &str) -> bool {
     false
 }
 
-/// Runs one of the actions Discord offers VoiceOver and TalkBack for a message on screen.
-pub fn act_on_message(message: u64, action: &str) -> Result<(), Refusal> {
+/// The frame that runs one of the actions Discord offers VoiceOver and TalkBack for a message on screen.
+pub fn prepared_act(message: u64, action: &str) -> Result<Vec<u8>, Refusal> {
     let (mut list, mut index) = (0, 0);
 
     if unsafe { wire_row_of_message(message, &mut list, &mut index) } == 0 {
         return Err(Refusal::Missing);
     }
 
+    if !children::node_record(list)
+        .is_some_and(|record| record.events.iter().any(|event| event == ROW_ACTION))
+    {
+        return Err(Refusal::NotListened);
+    }
+
     if is_omitted(list, index, action) {
         return Err(Refusal::NotOffered);
     }
 
-    let frame = frame(list, ROW_ACTION, &json!({ "index": index, "name": action }))?;
+    frame(list, ROW_ACTION, &json!({ "index": index, "name": action }))
+}
 
-    if deliver(&frame) {
+pub fn act_on_message(message: u64, action: &str) -> Result<(), Refusal> {
+    let frame = prepared_act(message, action)?;
+    let queue = *ACT_QUEUE.read().unwrap_or_else(PoisonError::into_inner);
+
+    if queue.map_or_else(|| deliver(&frame), |queue| queue(message, action)) {
         Ok(())
     } else {
         Err(Refusal::Unsupported)
