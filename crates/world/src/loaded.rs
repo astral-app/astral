@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
+use astral_base::interactions::EPHEMERAL;
 use serde_json::{Value, json};
 
-use crate::bots::EPHEMERAL;
 use crate::client::Row;
 use crate::ids;
 use crate::rest::public;
