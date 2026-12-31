@@ -2072,6 +2072,9 @@ function astral.ui.show(selector) end
 ---@field y number points from the node's top edge
 ---@field time number milliseconds since the first finger came down
 
+---@class astral.NodeDrag
+---@field offset number how far down the finger is from where it was held, in points; negative above it
+---@field done boolean the finger let go
 ---@class astral.InsertNode
 ---@field type? astral.InsertNodeType
 ---@field uri? string what a player plays: an https or content URL
@@ -2101,6 +2104,7 @@ function astral.ui.show(selector) end
 ---@field weight? integer font weight from 100 to 900; bold is 600
 ---@field action? string passed to on_press when the node is tapped
 ---@field long_action? string passed to on_press when the node is long-pressed (API 0.2.0)
+---@field drag_action? string passed to on_press with an `astral.NodeDrag` when the node is held, each time the finger then moves up or down, and once it lets go; the list around it stays still. `long_action` is then sent when the finger lets go without having moved; API 0.40.0
 ---@field label? string what VoiceOver and TalkBack read for the node; API 0.1.25
 ---@field value? number a slider's starting position, 0 to 1; API 0.1.22
 ---@field steps? integer a slider's number of stops, 100 by default; API 0.1.22

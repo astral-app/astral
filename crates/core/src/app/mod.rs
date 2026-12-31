@@ -18,6 +18,7 @@ pub mod dev_relay;
 pub mod dev_rtc;
 pub mod dev_server;
 pub mod discord;
+pub mod drags;
 pub mod drive;
 pub mod exchange;
 pub mod expected_listeners;
@@ -868,7 +869,7 @@ pub fn pressable_node(node: i32) -> bool {
 }
 
 pub fn long_press(node: i32) -> bool {
-    identifier_of(node).is_some_and(|identifier| pressable::long_press(&identifier))
+    identifier_of(node).is_some_and(|identifier| drags::hold(&identifier))
 }
 
 pub fn composer_event(event: &[u8]) -> Option<Vec<u8>> {

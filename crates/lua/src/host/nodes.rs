@@ -895,6 +895,9 @@ fn read_insert_node(
         );
 
         if c_string_length(&node.tap) >= node.tap.len() - 1 {
+            host::developer_log(&format!(
+                "astral.ui.insert: the actions of a node are too long together, so it ignores taps: {action}"
+            ));
             node.tap[0] = 0;
         }
     }
@@ -2062,7 +2065,7 @@ pub fn press_inserted_node(identifier: &str) -> bool {
         return submit_inserted_node(&input);
     }
 
-    press_inserted_node_with(identifier, None, false)
+    press_inserted_node_with(identifier, None, Gesture::Tap)
 }
 
 fn submitting_input(identifier: &str) -> Option<String> {
@@ -2080,16 +2083,23 @@ fn submitting_input(identifier: &str) -> Option<String> {
 }
 
 pub fn long_press_inserted_node(identifier: &str) -> bool {
-    press_inserted_node_with(identifier, None, true)
+    press_inserted_node_with(identifier, None, Gesture::Hold)
+}
+
+/// Tells the addon how far a held node was dragged, and whether the finger has let go of it.
+pub fn drag_inserted_node(identifier: &str, offset: f64, done: bool) -> bool {
+    let drag = json!({ "offset": offset, "done": done });
+
+    press_inserted_node_with(identifier, Some(PressValue::Table(&drag)), Gesture::Drag)
 }
 
 pub fn slide_inserted_node(identifier: &str, value: f64) -> bool {
-    press_inserted_node_with(identifier, Some(PressValue::Number(value)), false)
+    press_inserted_node_with(identifier, Some(PressValue::Number(value)), Gesture::Tap)
 }
 
 /// Gives an addon the touches in its node, as a list of tables.
 pub fn touch_inserted_node(identifier: &str, touches: &Value) -> bool {
-    press_inserted_node_with(identifier, Some(PressValue::Touches(touches)), false)
+    press_inserted_node_with(identifier, Some(PressValue::Table(touches)), Gesture::Tap)
 }
 
 pub fn type_in_inserted_node(identifier: &str, text: &str) -> bool {
@@ -2122,7 +2132,7 @@ pub fn submit_inserted_node(identifier: &str) -> bool {
         return true;
     }
 
-    press_inserted_node_with(identifier, Some(PressValue::Text(&text)), false);
+    press_inserted_node_with(identifier, Some(PressValue::Text(&text)), Gesture::Tap);
     host::platform(super::platform_call::Call::RefreshDecorations);
 
     true
@@ -2146,36 +2156,40 @@ fn keep_typed_text(node: &mut AstralInsertNode) {
 enum PressValue<'a> {
     Number(f64),
     Text(&'a str),
-    Touches(&'a Value),
+    Table(&'a Value),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gesture {
+    Tap,
+    Hold,
+    Drag,
 }
 
 fn node_actions(lua: &mut Lua) -> Option<String> {
     let usable =
         |action: &String| !action.is_empty() && action.len() < 32 && !action.contains(['|', ':']);
 
-    let tap = field_text(lua, "action").filter(usable);
-    let held = field_text(lua, "long_action").filter(usable);
+    let actions = ["action", "long_action", "drag_action"]
+        .map(|field| field_text(lua, field).filter(usable).unwrap_or_default());
+    let last = actions.iter().rposition(|action| !action.is_empty())?;
 
-    match (tap, held) {
-        (None, None) => None,
-        (tap, None) => tap,
-        (tap, Some(held)) => Some(format!(
-            "{}{LONG_ACTION_SEPARATOR}{held}",
-            tap.unwrap_or_default()
-        )),
-    }
+    Some(actions[..=last].join(&LONG_ACTION_SEPARATOR.to_string()))
 }
 
-fn chosen_action(actions: &str, long: bool) -> &str {
-    match actions.split_once(LONG_ACTION_SEPARATOR) {
-        Some((_, held)) if long => held,
-        Some((tap, _)) => tap,
-        None if long => "",
-        None => actions,
-    }
+/// The action a gesture sends, from actions written `tap|hold|drag`.
+fn chosen_action(actions: &str, gesture: Gesture) -> &str {
+    actions
+        .split(LONG_ACTION_SEPARATOR)
+        .nth(gesture as usize)
+        .unwrap_or_default()
 }
 
-fn press_inserted_node_with(identifier: &str, value: Option<PressValue<'_>>, long: bool) -> bool {
+fn press_inserted_node_with(
+    identifier: &str,
+    value: Option<PressValue<'_>>,
+    gesture: Gesture,
+) -> bool {
     let _held = host::lock();
 
     let Some(rest) = identifier
@@ -2196,7 +2210,7 @@ fn press_inserted_node_with(identifier: &str, value: Option<PressValue<'_>>, lon
         return false;
     };
 
-    let action = chosen_action(actions, long);
+    let action = chosen_action(actions, gesture);
 
     if action.is_empty() {
         return true;
@@ -2275,7 +2289,7 @@ fn press_inserted_node_with(identifier: &str, value: Option<PressValue<'_>>, lon
         match &value {
             Some(PressValue::Number(number)) => lua.push_number(*number),
             Some(PressValue::Text(text)) => lua.push_str(text),
-            Some(PressValue::Touches(touches)) => lua.push_json(touches, 0),
+            Some(PressValue::Table(table)) => lua.push_json(table, 0),
             None => {}
         }
 

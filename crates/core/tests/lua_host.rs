@@ -2307,6 +2307,94 @@ fn node_insert_animate() {
 }
 
 #[test]
+fn node_insert_drag() {
+    let (_turn, work) = &scenario("node_insert_drag");
+    use astral_core::app::drags::{self, Touch};
+    const ADDON: &str = "astral.node-insert-drag-test";
+    let root = work.join("node-insert-drag-host");
+    plugin(
+        &root,
+        "dragged",
+        &manifest(ADDON, &["ui.insert"]),
+        "astral.state.heard = ''\nastral.ui.insert('message.content:', fn()\n  return { { type = 'text', text = 'moves', action = 'open', long_action = 'menu', drag_action = 'move' }, { type = 'text', text = 'only', drag_action = 'move' }, { type = 'text', text = 'long', action = ('a'):rep(31), long_action = ('b'):rep(31), drag_action = ('c'):rep(31) } }\nend, fn(node, action, drag)\n  astral.state.heard ..= ' ' .. action .. (drag and ':' .. math.floor(drag.offset) .. (drag.done and '!' or '') or '')\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let target = patch_target(
+        c"message.content:200000000000000014",
+        c"view",
+        "message.content:".len(),
+        200_000_000_000_000_014,
+        0,
+    );
+    let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+    let mut at_start = 0;
+
+    let count = unsafe {
+        nodes::astral_lua_insert_nodes(
+            &raw const target,
+            inserted.as_mut_ptr(),
+            INSERT_CAPACITY,
+            &raw mut at_start,
+        )
+    };
+
+    assert_eq!(count, 3);
+    let long = c_text(&inserted[2].tap);
+    assert!(
+        long.contains(&["a", "b", "c"].map(|name| name.repeat(31)).join("|")),
+        "{long}"
+    );
+    let moves = c_text(&inserted[0].tap);
+    let only = c_text(&inserted[1].tap);
+    assert!(moves.contains(":open|menu|move:"), "{moves}");
+    assert!(only.contains(":||move:"), "{only}");
+    assert!(astral_core::app::pressable::holds_long_action(&only));
+
+    let heard = |wanted: &str| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+
+        loop {
+            let heard = eval(ADDON, "return astral.state.heard");
+
+            if heard == wanted || std::time::Instant::now() > deadline {
+                assert_eq!(heard, wanted);
+                eval(ADDON, "astral.state.heard = ''");
+                return;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    };
+
+    assert!(!drags::touched(Touch::Down), "nothing is held yet");
+    assert!(!drags::touched(Touch::Moved(10.0)));
+    assert!(drags::hold(&moves));
+    heard(" move:0");
+    assert!(drags::touched(Touch::Moved(100.0)));
+    assert!(drags::touched(Touch::Moved(101.0)), "too little to report");
+    assert!(drags::touched(Touch::Moved(60.0)));
+    heard(" move:-40");
+    assert!(drags::touched(Touch::Up));
+    heard(" move:-40!");
+    assert!(!drags::touched(Touch::Moved(60.0)));
+
+    drags::touched(Touch::Down);
+    assert!(drags::hold(&moves));
+    assert!(drags::touched(Touch::Moved(100.0)));
+    assert!(drags::touched(Touch::Up));
+    heard(" move:0 move:0! menu");
+
+    drags::touched(Touch::Down);
+    assert!(drags::hold(&moves));
+    assert!(drags::touched(Touch::Cancelled));
+    heard(" move:0 move:0!");
+
+    assert!(drags::hold(&moves), "the finger is already gone");
+    heard(" menu");
+    stop_host();
+}
+
+#[test]
 fn node_insert_long_press() {
     let (_turn, work) = &scenario("node_insert_long_press");
     let root = work.join("node-insert-long-press-host");
