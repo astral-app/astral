@@ -12,6 +12,22 @@ const REPORT: HuntReport = {
 };
 
 describe('hunt', () => {
+	test('starts with what earlier hunts learned', async () => {
+		const asked: unknown[] = [];
+		const known = [{ seed: 3, deeds: [] }];
+		const phone = {
+			tool<T>(_name: string, input: unknown): Promise<T> {
+				asked.push(input);
+
+				return Promise.resolve(REPORT as T);
+			},
+		};
+
+		await hunt(phone, 'studio.addon', 7, () => false, known);
+
+		expect(asked).toEqual([{ command: 'begin', plugin: 'studio.addon', seed: 7, known }]);
+	});
+
 	test('goes on until it is told to stop', async () => {
 		const asked: unknown[] = [];
 		const seen: number[] = [];
@@ -32,7 +48,12 @@ describe('hunt', () => {
 		});
 
 		expect(seen).toEqual([1, 2, 3]);
-		expect(asked[0]).toEqual({ command: 'begin', plugin: 'studio.addon', seed: 7 });
+		expect(asked[0]).toEqual({
+			command: 'begin',
+			plugin: 'studio.addon',
+			seed: 7,
+			known: [],
+		});
 		expect(asked[1]).toEqual({ command: 'step', trials: 1 });
 		expect(asked[2]).toEqual({ command: 'step', trials: 2 });
 	});

@@ -17,6 +17,7 @@ pub mod lookalikes;
 pub mod marketplace;
 pub mod packs;
 pub mod repositories;
+pub mod restyled_icons;
 pub mod reviews;
 pub mod revocations;
 pub mod rollback;

@@ -11,7 +11,7 @@ use super::emoji::{wire_emoji_batch, wire_reaction_emoji};
 use super::format::{MAX_SPANS, Span, unknown_op, wire_scan};
 use super::ids::current_channel;
 use super::image_rewrite::wire_rewrite_images;
-use super::images::wire_track_images;
+use super::images::{wire_keep_icon_colors, wire_track_images};
 use super::insert::wire_insert_nodes;
 use super::labels::{channel_moved, wire_relabel};
 use super::media::wire_track_media;
@@ -37,7 +37,7 @@ unsafe extern "C" {
     fn free(pointer: *mut c_void);
 }
 
-static STAGES: [Stage; 17] = [
+static STAGES: [Stage; 18] = [
     Stage::new("pages", wire_rewrite_pages),
     Stage::new("decorations", wire_decorate),
     Stage::new("view patches", wire_patch_nodes),
@@ -55,6 +55,7 @@ static STAGES: [Stage; 17] = [
     Stage::new("app gradient", wire_observe_app_gradient),
     Stage::new("removed views", wire_observe_removals),
     Stage::new("motion", wire_motion),
+    Stage::new("icon colors", wire_keep_icon_colors),
 ];
 
 const VIEW_PATCHES: usize = 2;

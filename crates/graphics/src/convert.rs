@@ -7,8 +7,10 @@ use resvg::usvg::fontdb::{Database, Source};
 const MAX_SIDE: u32 = 4096;
 const SVG_SCALE: f32 = 2.0;
 const SVG_SNIFF_BYTES: usize = 4096;
+
 #[cfg(not(target_os = "ios"))]
 const MAX_DECODE_ALLOCATION: u64 = 256 << 20;
+
 #[cfg(not(target_os = "ios"))]
 const MAX_JPEG_XL_ALLOCATION: u64 = 512 << 20;
 
@@ -24,6 +26,22 @@ pub fn to_png(bytes: &[u8]) -> Option<Converted> {
     } else {
         raster_png(bytes)
     }
+}
+
+/// A PNG of pixels that are red, green, blue and alpha, not multiplied by alpha.
+pub fn png_of(pixels: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
+    let mut png = Vec::new();
+    image::write_buffer_with_format(
+        &mut Cursor::new(&mut png),
+        pixels,
+        u32::try_from(width).ok()?,
+        u32::try_from(height).ok()?,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .ok()?;
+
+    Some(png)
 }
 
 fn is_svg(bytes: &[u8]) -> bool {
@@ -73,10 +91,12 @@ fn svg_fonts() -> &'static SvgFonts {
 fn parse_svg(bytes: &[u8]) -> Option<resvg::usvg::Tree> {
     let fonts = svg_fonts();
     let defaults = resvg::usvg::Options::default();
+
     let options = resvg::usvg::Options {
         font_family: fonts.family.clone().unwrap_or(defaults.font_family.clone()),
         ..defaults
     };
+
     let resolvers = resvg::usvg::Resolvers {
         font: &fonts.resolver,
         ..Default::default()
@@ -113,6 +133,7 @@ fn svg_png(bytes: &[u8]) -> Option<Converted> {
 
 #[cfg(not(target_os = "ios"))]
 const JXL_CODESTREAM: &[u8] = &[0xff, 0x0a];
+
 #[cfg(not(target_os = "ios"))]
 const JXL_CONTAINER: &[u8] = b"\0\0\0\x0cJXL \r\n\x87\n";
 

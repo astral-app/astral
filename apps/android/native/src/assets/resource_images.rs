@@ -25,7 +25,9 @@ struct Image {
     original: i32,
 }
 
+#[derive(Default)]
 struct Images {
+    originals: HashMap<String, i32>,
     identifiers: HashMap<String, i32>,
     by_identifier: HashMap<i32, Image>,
 }
@@ -76,21 +78,30 @@ fn image_for(identifier: i32) -> Option<Image> {
         .and_then(|images| images.by_identifier.get(&identifier).cloned())
 }
 
-fn identifier_for(name: &str, original: i32) -> i32 {
+/// The number of the drawable Discord ships under a name, once Discord has looked it up.
+pub fn original_of(name: &str) -> Option<i32> {
+    let images = IMAGES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let original = *images.as_ref()?.originals.get(name)?;
+
+    Some(original).filter(|original| *original != 0)
+}
+
+/// Phoenix keeps pictures by number, so a name gets a new one each time the pack changes.
+fn identifier_for(requested: &str, name: &str, original: i32) -> i32 {
     let mut images = IMAGES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let images = images.get_or_insert_with(|| Images {
-        identifiers: HashMap::new(),
-        by_identifier: HashMap::new(),
-    });
+    let images = images.get_or_insert_with(Images::default);
+    images.originals.insert(name.to_owned(), original);
 
-    if let Some(identifier) = images.identifiers.get(name) {
+    if let Some(identifier) = images.identifiers.get(requested) {
         return *identifier;
     }
 
     let identifier = NEXT_IDENTIFIER.fetch_add(1, Ordering::Relaxed) + 1;
-    images.identifiers.insert(name.to_owned(), identifier);
+    images.identifiers.insert(requested.to_owned(), identifier);
     images.by_identifier.insert(
         identifier,
         Image {
@@ -205,7 +216,7 @@ fn look_up<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'lo
         return java::boxed_int(env, 0);
     }
 
-    java::boxed_int(env, identifier_for(&name, original))
+    java::boxed_int(env, identifier_for(&raw, &name, original))
 }
 
 fn display_metrics<'local>(env: &mut Env<'local>, resources: &JObject) -> Result<JObject<'local>> {
@@ -381,6 +392,7 @@ fn load<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local
     };
 
     let resources = java::this_object(env, chain)?;
+    super::original_icons::remember(env, &resources);
 
     if let Some(drawable) = drawable(env, &resources, &image.name) {
         return Ok(drawable);

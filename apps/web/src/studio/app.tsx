@@ -42,6 +42,8 @@ import { engine, onEngineReplaced } from './engine/engine';
 import { ShaderBuilder } from './builders/shader-builder';
 import { SoundPackBuilder } from './builders/sound-pack-builder';
 import { iconOverrides, pickFiles } from './builders/icon-pack';
+import { wearRecipe } from './builders/icon-recipe';
+import type { Recipe } from './engine/rust/icon-recipe-recipe.gen';
 import { IconPackBuilder } from './builders/icon-pack-builder';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
@@ -66,6 +68,7 @@ import { NewAddonDialog } from './projects/new-addon-dialog';
 import { ProjectSidebar } from './projects/sidebar';
 import { Studio, VIEWS } from './studio';
 import { Session, fetchText } from './session';
+import { huntAfterEdits } from './testing/quiet-hunt';
 import { Layout, dragHandle } from './layout';
 import { Dialogs } from './workspace/dialogs';
 import { Debugger } from './debugging/trace';
@@ -124,6 +127,8 @@ export function StudioApp() {
 	let editor: EditorApi | undefined;
 	let top: HTMLElement | undefined;
 	let editorColumn: HTMLElement | undefined;
+
+	huntAfterEdits(session);
 
 	const isPlugin = () => studio.mode === 'plugin';
 
@@ -250,6 +255,10 @@ export function StudioApp() {
 	createEffect(
 		() => JSON.stringify([...iconOverrides(studio.iconPack)]),
 		() => studio.syncIcons(),
+	);
+	createEffect(
+		() => JSON.stringify(studio.iconPack.recipe ?? null),
+		(recipe) => void wearRecipe(JSON.parse(recipe) as Recipe | null),
 	);
 
 	createEffect(

@@ -575,6 +575,7 @@ pub fn prepare(launch: Launch) -> &'static App {
         theme_schedule::scheduled(current).unwrap_or_else(|| theme::active(current));
     theme::apply(current, &startup_theme);
     tweaks::apply(current);
+    keep_icon_colors(current);
     crate::wire::emoji::astral_wire_set_emoji_resolver(Some(resolve_emoji));
 
     current
@@ -1601,7 +1602,12 @@ fn wears_pack(current: &App, kind: PackKind) -> bool {
         || current.active_pack(kind) != state::DEFAULT_PACK
 }
 
+fn keep_icon_colors(current: &App) {
+    crate::wire::images::set_own_colors(current.restyled_icons());
+}
+
 fn refresh_images(current: &App) {
+    keep_icon_colors(current);
     let pack_shown = wears_pack(current, PackKind::Icons);
     state::PACK_ICONS_SHOWN.store(pack_shown, Ordering::Release);
     state::PACKED_SIMPLE_LOGO.store(
@@ -1661,6 +1667,12 @@ fn select_pack(current: &App, kind: PackKind, identifier: &str) -> bool {
     show_pack(current, kind);
 
     true
+}
+
+pub(crate) fn show_restyled_icons() {
+    if let Some(current) = app() {
+        show_pack(current, PackKind::Icons);
+    }
 }
 
 fn show_pack(current: &App, kind: PackKind) {
