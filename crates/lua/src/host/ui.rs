@@ -4608,6 +4608,16 @@ fn shared_owner(identifier: &str, module: &str) -> Result<&'static Plugin, Strin
     Ok(owner)
 }
 
+fn marked_module(chunk: &str, source: &str) -> Option<String> {
+    let mut insertions = crate::pins::insertions(chunk, source);
+
+    if crate::branches::hunting() {
+        insertions.append(&mut crate::branches::insertions(chunk, source));
+    }
+
+    (!insertions.is_empty()).then(|| crate::origins::splice(source, insertions))
+}
+
 pub fn require(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     let name = lua.check_text(1)?;
@@ -4661,8 +4671,7 @@ pub fn require(lua: &mut Lua) -> Outcome {
     } else {
         let marked = core::str::from_utf8(source)
             .ok()
-            .filter(|_| crate::branches::hunting())
-            .map(|text| crate::branches::mark(&format!("{}/{module}", owner.identifier()), text));
+            .and_then(|text| marked_module(&format!("{}/{module}", owner.identifier()), text));
         defined = crate::platform_constants::source_for(
             marked.as_ref().map_or(source, |text| text.as_bytes()),
             crate::platform_constants::current(),

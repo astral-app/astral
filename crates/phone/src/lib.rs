@@ -23,6 +23,7 @@ mod pages;
 mod photos;
 mod picking;
 mod pictures;
+pub mod pinned;
 mod plugin_test;
 mod refreshed;
 pub mod requests;

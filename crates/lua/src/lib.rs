@@ -25,6 +25,7 @@ pub mod json;
 pub mod libraries;
 pub mod live_values;
 pub mod origins;
+pub mod pins;
 pub mod platform_constants;
 pub mod plugins;
 pub mod protobuf;

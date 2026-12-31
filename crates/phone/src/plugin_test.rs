@@ -7,7 +7,7 @@ use crate::hunt::Deed;
 use crate::journal::{Cause, Journal};
 use crate::scenario::Written;
 
-const RECORDER: &str = r#"local calls = {}
+pub(crate) const RECORDER: &str = r#"local calls = {}
 local handlers = {}
 local values = {}
 
