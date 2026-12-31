@@ -85,7 +85,7 @@ export function DrawingPad(props: DrawingPadProps) {
 
 	return (
 		<svg
-			ref={paper}
+			ref={(element) => (paper = element)}
 			class='hand-pad'
 			viewBox={VIEW}
 			role='img'
@@ -106,7 +106,7 @@ export function DrawingPad(props: DrawingPadProps) {
 			<For each={props.strokes}>
 				{(drawn) => <path class='hand-ink' d={lineOf(drawn)} stroke-width={props.pen} />}
 			</For>
-			<path ref={line} class='hand-ink' stroke-width={props.pen} />
+			<path ref={(element) => (line = element)} class='hand-ink' stroke-width={props.pen} />
 		</svg>
 	);
 }
