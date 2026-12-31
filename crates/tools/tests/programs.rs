@@ -111,7 +111,7 @@ fn only_programs_contain_what_astral_says() {
     let mut users: Vec<String> = members(&root)
         .into_iter()
         .filter(|member| {
-            closure::local_dependencies(&root.join(&member))
+            closure::local_dependencies(&root.join(member))
                 .iter()
                 .any(|dependency| dependency.canonicalize().is_ok_and(|path| path == data))
         })
