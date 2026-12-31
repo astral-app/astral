@@ -59,10 +59,12 @@ pub use clock::Clock;
 pub use compose::{ME, compose, link, opening_channel};
 pub use expressions::{SHELF_TAB, shelf_key};
 pub use gallery::SPOILER;
+
 pub use life::{
     EVENT_ABOUT, EVENT_CREATE, EVENT_NAME, EVENT_NEXT, EVENT_PLACE, EVENT_START, EVENT_STARTS,
     LISTED,
 };
+
 pub use links::Link;
 pub use message::{LINKED, avatar_uri};
 pub use new_thread::suggested as suggested_thread_name;

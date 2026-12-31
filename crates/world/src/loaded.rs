@@ -81,11 +81,13 @@ impl World {
     /// Takes a page of a chat, and forgets the messages in its range that it no longer has.
     pub fn receive_page(&mut self, page: &Page, messages: &[Value]) -> Vec<Row> {
         let is_whole = messages.len() < page.limit;
+
         let oldest = if is_whole {
             0
         } else {
             messages.iter().map(number_of).min().unwrap_or_default()
         };
+
         let newest = page
             .before
             .as_ref()

@@ -5,14 +5,17 @@ use astral_world::{Page, ids, is_private, is_thread};
 use serde_json::{Value, json};
 
 use super::connection::{Fate, LOST_ON_THE_WAY};
+
 use super::{
     CHAT, DIRECT, FORUM, NOTIFICATIONS_PAGE, POST, PROFILE, SEARCH, SEARCH_RESULTS, Simulator,
 };
 
 /// How many messages Discord asks for at once.
 const PAGE: usize = 50;
+
 /// Older messages are asked for when this few are left above the ones in view.
 const NEAR_TOP: usize = 10;
+
 const MENTIONS: usize = 25;
 const PRELOADED_AT_ONCE: usize = 100;
 const DETAILS: [&str; 3] = ["members", "dm.details", "thread.details"];
@@ -214,6 +217,7 @@ impl Simulator {
         let InView::Between(top, _) = &self.reading.in_view else {
             return;
         };
+
         let Some(oldest) = self
             .client
             .oldest_loaded(&self.channel)
@@ -221,6 +225,7 @@ impl Simulator {
         else {
             return;
         };
+
         let top = ids::number(top);
         let above = self
             .client
@@ -327,6 +332,7 @@ impl Simulator {
         let Some(person) = self.person.clone().or_else(|| self.pressed_author()) else {
             return;
         };
+
         let server = self.client.guild_of(&self.channel);
         let of_server = server.map_or(String::new(), |guild| format!("&guild_id={guild}"));
         let route = format!(
@@ -368,6 +374,7 @@ impl Simulator {
     pub(super) fn load_found(&mut self) {
         let is_typed = !self.search.query.trim().is_empty();
         let filters = self.search_filters();
+
         let of_tab = |has: &[&str]| {
             let mut tab = filters.clone();
 
@@ -377,6 +384,7 @@ impl Simulator {
 
             tab
         };
+
         let mut tabs = json!({
             "media": of_tab(&["image", "video"]),
             "links": of_tab(&["link"]),
@@ -390,6 +398,7 @@ impl Simulator {
         }
 
         let server = self.client.guild_of(&self.channel);
+
         let (place, mut body) = match server {
             Some(guild) => (
                 format!("guilds/{guild}"),
@@ -397,6 +406,7 @@ impl Simulator {
             ),
             None => (format!("channels/{}", self.channel), json!({})),
         };
+
         body["tabs"] = tabs;
 
         self.ask(
