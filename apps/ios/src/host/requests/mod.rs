@@ -1,8 +1,8 @@
 use core::cell::RefCell;
 use core::ffi::c_void;
 use core::time::Duration;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex, OnceLock};
 
 use astral_core::app;
 use astral_core::app::host::{Bridge, Reply, Request};
@@ -14,7 +14,6 @@ use objc2_foundation::{NSData, NSDictionary, NSString, NSURL};
 use serde_json::Value;
 
 use crate::runtime::bridging::json_object;
-use crate::runtime::shared::Shared;
 
 use app_actions::{
     dismiss_keyboard, environment_facts, file_saved_media, import_backup, insert_composer_text,
@@ -381,7 +380,10 @@ fn answer(request: &Request) -> Reply {
         Request::StopRecording { request } => capture::stop_recording(request),
         Request::CancelCapture { request } => capture::cancel(request),
         Request::KeepAwake { on } => keep_awake(on),
-        Request::LinksOpenElsewhere => Reply::Flag(false),
+        Request::LinksOpenElsewhere
+        | Request::InstallPart { .. }
+        | Request::CanCloseUnnoticed
+        | Request::OnMeteredNetwork => Reply::Flag(false),
         Request::OpenLinkSettings => Reply::Unsupported,
         Request::SilentMode => Reply::Flag(silent_mode()),
         Request::DismissNotifications { dismissal } => dismiss_notifications(dismissal),

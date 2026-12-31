@@ -42,7 +42,7 @@ const USAGE: &str = "usage: astral dev <command>
   shaders use <id>       switch shader (discord for none)
   bundles use <id>       use every part of an installed bundle
   locale <tag>|reset     show astral in a locale (en-XA is the pseudo-locale); reset returns to Discord's
-  network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
+  network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>, compare <on|off|report>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
   at <x> <y>             the view drawn at a point given as fractions of the screen: its id, label, ids around it and frame
   tap <x> <y>            tap the phone at that point, as the studio's mirror does in Control
@@ -287,6 +287,7 @@ impl Dev {
 
         let is_pretend = device == PRETEND;
         let on_vphone = device.is_empty() || is_pretend;
+
         let bundle = if is_pretend {
             vphone_pretend::BUNDLE_ID
         } else {
@@ -923,6 +924,15 @@ fn network(dev: &Dev, action: &str, argument: Option<&str>) -> Result<(), String
                 .ok_or_else(|| format!("no request {wanted}"))?;
             print_indented(&entry.to_string());
         }
+        "compare" => {
+            let request = match argument {
+                Some("on") => json!({ "compare": true, "compared": true }),
+                Some("off") => json!({ "compare": false, "compared": true }),
+                _ => json!({ "compared": true }),
+            };
+
+            print_indented(&network_page(dev, &request)?.to_string());
+        }
         "follow" => {
             network_page(dev, &json!({ "recording": true, "after": u64::MAX }))?;
             let mut printed = std::collections::BTreeSet::new();
@@ -953,7 +963,7 @@ fn network(dev: &Dev, action: &str, argument: Option<&str>) -> Result<(), String
         }
         _ => {
             return Err(
-                "usage: astral dev network <start|stop|clear|list|follow|show <id>>".into(),
+                "usage: astral dev network <start|stop|clear|list|follow|show <id>|compare <on|off|report>>".into(),
             );
         }
     }

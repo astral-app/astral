@@ -2,6 +2,8 @@ local inserts, patches, presses = {}, {}, {}
 local copied, toasts, opened, offered, sheet_spec, sheet_handler = nil, {}, nil, nil, nil, nil
 local offers_supported = true
 local timers = {}
+local sheet_changed
+local shows_settings = false
 local requests, last_press, refreshes = {}, nil, 0
 local settings = { favorite_stickers = { sticker_ids = { "111", "222" } } }
 local answer_settings
@@ -12,16 +14,36 @@ local fn run()
 		func()
 	end
 end
+local fn later(task)
+	timers[#timers + 1] = || -> assert(coroutine.resume(task))
+end
+local fn start(func, ...)
+	coroutine.wrap(func)(...)
+end
+local fn wait_for(check)
+	local task = coroutine.running()
+	for _ = 1, 2 do
+		local found = check()
+		if found then
+			return found
+		end
+		later(task)
+		coroutine.yield()
+	end
+	return check()
+end
 astral = {
+	async = start,
+	Event = { SheetChange = "sheet.change" },
+	events = {
+		on = fn(_, func)
+			sheet_changed = func
+		end,
+	},
 	i18n = {
 		t = |key| -> key,
 		compare = |left, right| -> left:lower() < right:lower() and -1 or 1,
 		fold = |text| -> text:lower(),
-	},
-	time = {
-		after = fn(_, func)
-			timers[#timers + 1] = func
-		end,
 	},
 	base64 = {
 		decode = fn(text)
@@ -92,13 +114,14 @@ astral = {
 			}
 		end,
 		dismiss = || -> true,
+		wait_for = wait_for,
 		open = fn(url)
 			opened = url
 			return true
 		end,
 		press = fn(id)
 			presses[#presses + 1] = id
-			return true
+			return shows_settings
 		end,
 	},
 }
@@ -141,12 +164,16 @@ sheet_handler("search", "nothing")
 assert(#names() == 0 and sheet_spec.items[5].text == "NO_SERVERS_MATCH")
 sheet_handler("search", "")
 sheet_handler("name", " hello there ")
+sheet_changed({ state = "open", node = 5 })
 sheet_handler("guild:8")
 assert(offered.bytes == "PNG" and offered.name == "hello_there.png", offered.name)
+assert(opened == nil, "waits until the sheet is closed")
+sheet_changed({ state = "close", node = 5 })
 run()
 assert(opened == "discord://-/guilds/8/settings/emoji")
+shows_settings = true
 run()
-assert(presses[1] == "Upload Emoji")
+assert(presses[2] == "Upload Emoji" and #timers == 0, "presses again once the settings are there")
 local fn answer(index, body)
 	requests[index].callback({ ok = true, status = 200, body = body })
 end
@@ -169,9 +196,7 @@ assert(copied == "https://media.discordapp.net/stickers/333.png?size=320")
 favorite.press({}, "clone")
 sheet_handler("guild:7")
 assert(offered.name == "Big_Wave.png", "sticker names become safe file names")
-run()
 assert(opened == "discord://-/guilds/7/settings/stickers")
-run()
 assert(presses[#presses] == "Create Sticker")
 offers_supported = false
 favorite.press({}, "clone")

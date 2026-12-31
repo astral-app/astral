@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use astral_core::plugins::package::ApiVersion;
+use astral_lint::effects::waiting_hooks;
 use astral_lint::language::newest_syntax;
 use regex::Regex;
 
@@ -45,6 +46,9 @@ const SDK_PATH: &str = "packages/sdk/library/astral.lua";
 static API_VERSION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"ApiVersion::new\((\d+),\s*(\d+),\s*(\d+)\)").expect("api version pattern")
 });
+
+const WAITING_HOOK_API: ApiVersion = ApiVersion::new(0, 37, 0);
+const WAITING_HOOK: &str = "a hook that waits with astral.await";
 
 pub struct Snapshot {
     pub api: ApiVersion,
@@ -195,6 +199,11 @@ fn current_snapshot() -> Result<Snapshot, String> {
     })
 }
 
+fn waiting_hook(source: &str) -> Option<(ApiVersion, String)> {
+    (!waiting_hooks(source, &|_| None).is_empty())
+        .then(|| (WAITING_HOOK_API, WAITING_HOOK.to_owned()))
+}
+
 pub fn floor(
     sources: &[String],
     introduced: &BTreeMap<String, ApiVersion>,
@@ -212,6 +221,7 @@ pub fn floor(
                 .chain(newest_syntax(source).and_then(|(version, word)| {
                     Some((ApiVersion::parse(version)?, word.to_owned()))
                 }))
+                .chain(waiting_hook(source))
                 .collect::<Vec<_>>()
         })
         .max_by_key(|(version, _)| *version)

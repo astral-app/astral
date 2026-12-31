@@ -63,6 +63,13 @@ impl Ipa {
         self.archive.by_name(name).map_or(0, |entry| entry.size())
     }
 
+    pub fn checksum(&mut self, name: &str) -> u32 {
+        self.archive
+            .by_name(name)
+            .map(|entry| entry.crc32())
+            .unwrap_or_default()
+    }
+
     pub fn has(&self, name: &str) -> bool {
         self.archive.index_for_name(name).is_some()
     }
@@ -107,7 +114,7 @@ const NATIVE_LIBRARY: &str = ".so";
 const EMBEDDED_PACKAGE: &str = ".apk";
 const RESOURCE_TABLE: &str = "resources.arsc";
 
-fn options(name: &str, mode: u32) -> SimpleFileOptions {
+pub(crate) fn options(name: &str, mode: u32) -> SimpleFileOptions {
     let method = if name.ends_with(NATIVE_LIBRARY)
         || name.ends_with(EMBEDDED_PACKAGE)
         || name == RESOURCE_TABLE

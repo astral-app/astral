@@ -205,8 +205,9 @@ jobs:
         id: tools
         with:
           path: |
+            ~/.cache/astral/tools
             ~/.local/tools
-          key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0
+          key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0-${{ hashFiles('crates/tools-checks/src/oxc_programs.rs') }}
 
       - name: Install tools
         env:
