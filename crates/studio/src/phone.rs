@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -9,6 +10,7 @@ use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
+use astral_phone::addon_test::{AddonTest, Progress, TestStep};
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::{Deed, Hunt, Report};
 use astral_phone::judge;
@@ -41,6 +43,12 @@ static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
 static LOOP: Mutex<PageLoop<Frame>> = Mutex::new(PageLoop::new());
 static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
 static VERSION: Mutex<String> = Mutex::new(String::new());
+
+const TEST_TICK_MS: f64 = 5.0;
+
+thread_local! {
+    static TEST: RefCell<Option<RunningTest>> = const { RefCell::new(None) };
+}
 
 fn mischief(options: &Value) -> Option<Value> {
     locked(&CHAOS).as_mut()?.request(options)
@@ -186,6 +194,17 @@ pub fn tick(now_ms: f64) -> Result<Delivery, String> {
     answer_replayed();
     stir_system(now_ms)?;
     let mut tick = with_phone(|simulator| simulator.tick(now_ms))?;
+
+    if let Some(report) = go_on_testing()? {
+        let is_running = matches!(report.progress, Progress::Running { .. });
+        tick.next = tick
+            .next
+            .into_iter()
+            .chain(is_running.then_some(TEST_TICK_MS))
+            .reduce(f64::min);
+        tick.effects.extend(report.effect());
+    }
+
     tick.effects.append(&mut locked(&HTTP));
     tick.effects = std::mem::take(&mut tick.effects)
         .into_iter()
@@ -193,6 +212,92 @@ pub fn tick(now_ms: f64) -> Result<Delivery, String> {
         .collect();
 
     Ok(astral_phone::delivery::delivered(tick))
+}
+
+struct RunningTest {
+    test: AddonTest,
+    line: usize,
+}
+
+/// How far a test got on the phone that is shown.
+#[derive(Serialize)]
+pub struct TestReport {
+    steps: Vec<TestStep>,
+    progress: Progress,
+    #[serde(skip)]
+    is_news: bool,
+}
+
+impl TestReport {
+    fn effect(self) -> Option<Value> {
+        self.is_news.then(|| {
+            let mut effect = json!(self);
+            effect["kind"] = "addonTest".into();
+            effect
+        })
+    }
+}
+
+impl RunningTest {
+    fn go_on(&mut self, simulator: &mut Simulator) -> TestReport {
+        let progress = self.test.advance(simulator);
+        let steps = self.test.take_steps();
+
+        let is_news = match progress {
+            Progress::Running { line } => {
+                line != std::mem::replace(&mut self.line, line) || !steps.is_empty()
+            }
+            Progress::Passed | Progress::Failed { .. } => true,
+        };
+
+        TestReport {
+            steps,
+            progress,
+            is_news,
+        }
+    }
+}
+
+fn go_on_testing() -> Result<Option<TestReport>, String> {
+    let Some(mut running) = TEST.take() else {
+        return Ok(None);
+    };
+
+    let report = with_phone(|simulator| running.go_on(simulator))?;
+
+    if matches!(report.progress, Progress::Running { .. }) {
+        TEST.set(Some(running));
+    }
+
+    Ok(Some(report))
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum AddonTestCommand {
+    Begin {
+        addon: String,
+        file: String,
+        source: String,
+    },
+    Stop,
+}
+
+pub fn addon_test(command: AddonTestCommand) -> Result<(), String> {
+    match command {
+        AddonTestCommand::Begin {
+            addon,
+            file,
+            source,
+        } => {
+            with_phone(Simulator::lift_rate_limits)?;
+            let test = AddonTest::load(&addon, &file, &source)?;
+            TEST.set(Some(RunningTest { test, line: 0 }));
+        }
+        AddonTestCommand::Stop => TEST.set(None),
+    }
+
+    Ok(())
 }
 
 fn send_job(order: Order) {

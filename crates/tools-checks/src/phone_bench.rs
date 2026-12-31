@@ -1,40 +1,21 @@
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use astral_core::lua::fn_keyword::desugar;
 use astral_core::lua::host as lua_host;
-use astral_core::lua::host::http::HttpResponse;
-use astral_lint::assert_values;
-use astral_phone::{Simulator, Touch};
-use astral_pluto_vm::{Error, Value as LuaValue, Vm};
+use astral_phone::Simulator;
+use astral_phone::addon_test::{AddonTest, Progress};
 use serde_json::{Value, json};
 
 use astral_tools_build::flags::Flags;
 use astral_tools_build::{files, repo, signing};
 
-use crate::vm_json::{from_json, to_json};
-use crate::vm_runner;
-
-const LIBRARY: &str = include_str!("../../tools/support/phone-bench.lua");
-const START_TIMEOUT: Duration = Duration::from_secs(20);
 const TICK: Duration = Duration::from_millis(5);
 const FIRST_SCREEN: &str = "flow";
 const ANDROID: &str = "android";
 
-type Answer = Arc<Mutex<Option<Option<HttpResponse>>>>;
-type Act = fn(&mut Bench, &[Value]) -> Result<Value, String>;
-
 struct Bench {
     simulator: Simulator,
     identifier: String,
-    answers: Vec<Answer>,
-}
-
-fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
-    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn now_ms() -> f64 {
@@ -43,13 +24,6 @@ fn now_ms() -> f64 {
         .unwrap_or_default()
         .as_secs_f64()
         * 1000.0
-}
-
-fn text(arguments: &[Value], index: usize) -> &str {
-    arguments
-        .get(index)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
 }
 
 fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
@@ -81,49 +55,6 @@ fn add_screen(simulator: &mut Simulator, name: &str) -> Result<(), String> {
     simulator.add_screen(name, &bytes).map(|_| ())
 }
 
-fn path_to<'a>(node: &'a Value, wanted: &str, above: &mut Vec<&'a Value>) -> bool {
-    above.push(node);
-
-    for child in node["children"].as_array().into_iter().flatten().rev() {
-        if path_to(child, wanted, above) {
-            return true;
-        }
-    }
-
-    let is_wanted = node["props"]
-        .as_object()
-        .is_some_and(|props| props.values().any(|value| value == wanted));
-
-    if !is_wanted {
-        above.pop();
-    }
-
-    is_wanted
-}
-
-fn body_of(bytes: &[u8]) -> Value {
-    serde_json::from_slice(bytes)
-        .unwrap_or_else(|_| Value::from(String::from_utf8_lossy(bytes).into_owned()))
-}
-
-fn listed(identifier: &str) -> Value {
-    lua_host::plugins_json()
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|plugin| plugin["id"] == identifier)
-        .cloned()
-        .unwrap_or_default()
-}
-
-fn problem_of(plugin: &Value) -> Option<String> {
-    match plugin["error"].as_str().unwrap_or_default() {
-        "" if plugin["running"] == true => None,
-        "" => Some("the addon is not running".to_owned()),
-        error => Some(error.to_owned()),
-    }
-}
-
 impl Bench {
     fn start(folder: &Path, platform: &str, work: &Path) -> Result<Bench, String> {
         let manifest = signing::read_manifest(folder)?;
@@ -147,34 +78,10 @@ impl Bench {
         simulator.boot();
         simulator.lift_rate_limits();
 
-        let mut bench = Bench {
+        Ok(Bench {
             simulator,
             identifier: manifest.id,
-            answers: Vec::new(),
-        };
-
-        bench.wait_for_start()?;
-
-        Ok(bench)
-    }
-
-    fn wait_for_start(&mut self) -> Result<(), String> {
-        let deadline = Instant::now() + START_TIMEOUT;
-
-        loop {
-            self.tick()?;
-            let plugin = listed(&self.identifier);
-            let problem = problem_of(&plugin);
-
-            if problem.is_none() {
-                return Ok(());
-            }
-
-            if Instant::now() > deadline || !plugin["error"].as_str().unwrap_or_default().is_empty()
-            {
-                return Err(problem.unwrap_or_default());
-            }
-        }
+        })
     }
 
     fn tick(&mut self) -> Result<(), String> {
@@ -195,32 +102,16 @@ impl Bench {
         Ok(())
     }
 
-    fn request(&mut self, arguments: &[Value]) -> Value {
-        let body = arguments.get(2).cloned().unwrap_or_default();
-        let slot = Answer::default();
-        self.answers.push(slot.clone());
-        self.simulator.request_then(
-            text(arguments, 0),
-            text(arguments, 1),
-            &body,
-            move |_, answer| *locked(&slot) = Some(answer),
-        );
+    fn run(&mut self, test: &Path) -> Result<(), String> {
+        let source = std::fs::read_to_string(test)
+            .map_err(|error| format!("Failed to read {}: {error}", test.display()))?;
+        let mut test = AddonTest::load(&self.identifier, &test.display().to_string(), &source)?;
 
-        json!(self.answers.len())
-    }
-
-    fn answer(&self, arguments: &[Value]) -> Value {
-        let sent = arguments
-            .first()
-            .and_then(Value::as_u64)
-            .and_then(|id| self.answers.get(usize::try_from(id).ok()?.checked_sub(1)?))
-            .and_then(|answer| locked(answer).clone());
-
-        match sent {
-            None => Value::Null,
-            Some(None) => json!({ "blocked": true }),
-            Some(Some(response)) => {
-                json!({ "status": response.status, "body": body_of(&response.body) })
+        loop {
+            match test.advance(&mut self.simulator) {
+                Progress::Running { .. } => self.tick()?,
+                Progress::Passed => return Ok(()),
+                Progress::Failed { message, .. } => return Err(message),
             }
         }
     }
@@ -411,17 +302,10 @@ pub fn tests_of(folder: &Path) -> Vec<PathBuf> {
 
 pub fn run_test(folder: &Path, test: &Path, platform: &str) -> Result<(), String> {
     let work = repo::scratch()?;
-    let bench = Rc::new(RefCell::new(Bench::start(folder, platform, &work.0)?));
-    let outcome = run_script(&bench, test);
-    let problem = problem_of(&listed(&bench.borrow().identifier));
+    let outcome = Bench::start(folder, platform, &work.0)?.run(test);
     lua_host::stop();
 
-    match (outcome, problem) {
-        (Err(error), Some(problem)) => Err(format!("{error}\nthe addon stopped: {problem}")),
-        (Err(error), None) => Err(error),
-        (Ok(()), Some(problem)) => Err(format!("the addon stopped: {problem}")),
-        (Ok(()), None) => Ok(()),
-    }
+    outcome
 }
 
 /// Runs each phone test in a process of its own, because the addon system lives once per process.
