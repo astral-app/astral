@@ -134,7 +134,7 @@ jobs:
 
       - uses: ./.github/actions/whizzler
         with:
-          targets: aarch64-apple-ios
+          targets: aarch64-apple-ios wasm32-unknown-unknown
 
       - uses: ./.github/actions/download
         with:
