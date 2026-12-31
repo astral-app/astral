@@ -2,7 +2,7 @@ const SITE = 'https://astral.llc';
 
 /**
  * Builds the Open Graph and Twitter tags that make a link unfurl with its card.
- * @param card The card's file under `/og/`, drawn by `cargo astral og`.
+ * @param card The card's file under `/og/`, drawn by `whizzler astral og`.
  * @param title The page's title.
  * @param description The page's description.
  * @returns The meta tags.

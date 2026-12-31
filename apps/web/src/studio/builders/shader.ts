@@ -17,10 +17,14 @@ export type Shader = {
 	colors: string[];
 	speed: number;
 	opacity: number;
+	/** Whether it stands still until a message arrives. */
+	wakesOnMessages: boolean;
 	code: string;
 };
 
-type ShaderToml = Partial<Omit<Shader, 'code'>>;
+type ShaderToml = Partial<Omit<Shader, 'code' | 'wakesOnMessages'>> & {
+	wakes_on_messages?: boolean;
+};
 
 const STARTER = `fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
     let wave = 0.5 + 0.5 * sin(at.y * 8.0 + sin(at.x * 5.0 + time) + time);
@@ -40,6 +44,7 @@ export function emptyShader(): Shader {
 		colors: [],
 		speed: 1,
 		opacity: DEFAULT_OPACITY,
+		wakesOnMessages: false,
 		code: STARTER,
 	};
 }
@@ -62,6 +67,7 @@ export function shaderFrom(source: string, files: AddonFile[]): Shader {
 		colors: Array.isArray(table.colors) ? table.colors.map(String).slice(0, MOST_COLORS) : [],
 		speed: typeof table.speed === 'number' ? table.speed : shader.speed,
 		opacity: typeof table.opacity === 'number' ? table.opacity : shader.opacity,
+		wakesOnMessages: table.wakes_on_messages === true,
 		code: code ? new TextDecoder().decode(code.bytes) : shader.code,
 	};
 }
@@ -75,6 +81,7 @@ function shaderManifest(shader: Shader): string {
 		...(shader.colors.length > 0 ? { colors: [...shader.colors] } : {}),
 		speed: shader.speed,
 		opacity: shader.opacity,
+		...(shader.wakesOnMessages ? { wakes_on_messages: true } : {}),
 		authors: [{ name: 'you', id: '0' }],
 	});
 }
@@ -96,10 +103,16 @@ export function shaderFiles(shader: Shader): ZipFile[] {
 /**
  * What the simulated phone draws a shader from.
  * @param shader The shader.
- * @returns Its code, colours, speed and opacity as JSON.
+ * @returns Its code, colours, speed, opacity and whether messages wake it, as JSON.
  */
-export function shaderLook({ code, colors, speed, opacity }: Shader): string {
-	return JSON.stringify({ source: code, colors, speed, opacity });
+export function shaderLook({ code, colors, speed, opacity, wakesOnMessages }: Shader): string {
+	return JSON.stringify({
+		source: code,
+		colors,
+		speed,
+		opacity,
+		wakes_on_messages: wakesOnMessages,
+	});
 }
 
 /**

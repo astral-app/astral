@@ -40,7 +40,7 @@ export function recordScenario(source: string): { steps: ScenarioStep[] } | { er
 }
 
 /**
- * Writes steps as a scenario file for `cargo astral e2e`.
+ * Writes steps as a scenario file for `whizzler astral e2e`.
  * @param name The scenario's name.
  * @param steps The steps.
  * @param plugin The addon an eval step runs in when it names none.
@@ -80,7 +80,7 @@ function textOf(props: Record<string, JsonValue>): string {
 }
 
 /**
- * Whether a node of the phone's screen is what a locator names, as `cargo astral e2e` matches.
+ * Whether a node of the phone's screen is what a locator names, as `whizzler astral e2e` matches.
  * @param node The node.
  * @param locator `id:<accessibility id>` (a trailing `*` matches a prefix), or `text:<shown text>`.
  * @returns Whether it matches.

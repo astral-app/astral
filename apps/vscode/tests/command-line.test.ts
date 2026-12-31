@@ -21,9 +21,9 @@ describe('commandLine', () => {
 		]);
 	});
 
-	test('runs through cargo inside the astral repository', () => {
+	test('runs through Whizzler inside the astral repository', () => {
 		expect(insideAstralRepository(repository)).toBe(true);
-		expect(commandLine('', repository).slice(0, 2)).toEqual(['cargo', 'run']);
+		expect(commandLine('', repository).slice(0, 2)).toEqual(['whizzler', 'run']);
 	});
 
 	test('falls back to astral-dev on the PATH', () => {

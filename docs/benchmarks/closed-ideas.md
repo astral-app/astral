@@ -57,6 +57,13 @@ Every plugin runs under one host lock. Splitting it, so unrelated plugins could 
 
 The long holds were plugin startup and single gateway callbacks. Startup is now prepared on worker threads outside the lock. What a split would still help, one event holding the lock for every listening plugin in a row, is solved by taking the lock once per plugin (`plugin_turn` in `crates/lua/src/host/events.rs`). Shared stores, events between plugins and `astral.plugins` would each need an order between the locks, for the time of one callback.
 
+## Cranelift and TPDE for test builds
+
+Whizzler replaced both as the fast code generator for local and CI builds. Measured on 2026-12-11 with `nightly-2026-12-23`, rebuilding `astral-wire`'s tests on an Apple silicon Mac: 4.5 s with LLVM, 2.9 s with Cranelift for the workspace's crates.
+
+- Cranelift traps on AArch64 vector instructions it lacks, so the image decoders panicked, and the core tests ran for over two hours of CPU time.
+- TPDE only writes ELF files, and rustup ships no plugin for it on Apple silicon.
+
 ## Caching what macros produce
 
 `-Zcache-proc-macros` lets the compiler reuse the output of derive macros such as serde's between incremental builds. Measured on the MacBook with `nightly-2026-12-23` (2026-12-25), four incremental checks of `astral-core` each way.

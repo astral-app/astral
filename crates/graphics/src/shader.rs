@@ -1,9 +1,12 @@
 pub const COLORS: usize = 4;
 pub const LONGEST: usize = 16 * 1024;
 
+const CHAT_FUNCTIONS: [&str; 3] = ["chat_liveliness", "chat_quiet_seconds", "chat_typing"];
+const LONGEST_QUIET_SECONDS: f32 = 3600.0;
+
 const FRAME: &str = "
 
-struct AstralInputs { clock: vec4f, colors: array<vec4f, 4> }
+struct AstralInputs { clock: vec4f, colors: array<vec4f, 4>, chat: vec4f }
 
 @group(0) @binding(0) var<uniform> astral_inputs: AstralInputs;
 
@@ -11,6 +14,10 @@ fn theme_color(index: i32) -> vec3f {
     let count = max(i32(astral_inputs.clock.y), 1);
     return astral_inputs.colors[((index % count) + count) % count].rgb;
 }
+
+fn chat_liveliness() -> f32 { return astral_inputs.chat.x; }
+fn chat_quiet_seconds() -> f32 { return astral_inputs.chat.y; }
+fn chat_typing() -> f32 { return astral_inputs.chat.z; }
 
 struct AstralPoint { @builtin(position) position: vec4f, @location(0) at: vec2f }
 
@@ -28,8 +35,9 @@ struct AstralPoint { @builtin(position) position: vec4f, @location(0) at: vec2f 
 ";
 
 /// The numbers a theme's shader reads: how many seconds it has run, how many colours the theme has,
-/// how fast it runs, and the colours.
-pub fn inputs(colors: &[u32], speed: f64) -> Vec<f32> {
+/// how fast it runs, the colours, then how lively the chat is, the seconds since its last message, how many
+/// people type and whether the shader waits for messages.
+pub fn inputs(colors: &[u32], speed: f64, wakes: bool) -> Vec<f32> {
     let used = colors.len().min(COLORS);
     let mut inputs = vec![0.0, used as f32, speed as f32, 0.0];
 
@@ -39,7 +47,13 @@ pub fn inputs(colors: &[u32], speed: f64) -> Vec<f32> {
         inputs.push(1.0);
     }
 
+    inputs.extend([0.0, LONGEST_QUIET_SECONDS, 0.0, f32::from(u8::from(wakes))]);
     inputs
+}
+
+/// Whether a theme's `paint` function reads anything about the chat.
+pub fn reads_chat(paint: &str) -> bool {
+    CHAT_FUNCTIONS.iter().any(|name| paint.contains(name))
 }
 
 /// A whole WGSL shader around a theme's `paint` function, whose lines keep their numbers.
@@ -134,16 +148,19 @@ pub mod gl {
             writer_flags: WriterFlags::empty(),
             ..Options::default()
         };
+
         let pipeline = PipelineOptions {
             shader_stage: stage,
             entry_point: entry.to_owned(),
             multiview: None,
         };
+
         let policies = BoundsCheckPolicies {
             index: BoundsCheckPolicy::Restrict,
             buffer: BoundsCheckPolicy::Restrict,
             ..BoundsCheckPolicies::default()
         };
+
         let mut text = String::new();
         Writer::new(&mut text, module, info, &options, &pipeline, policies)
             .and_then(|mut writer| writer.write())
@@ -172,6 +189,7 @@ pub mod vulkan {
     /// A WGSL shader in SPIR-V for Vulkan, with both of its entry points.
     pub fn translated(source: &str) -> Result<Vec<u32>, String> {
         let (module, info) = checked(source)?;
+
         let options = Options {
             flags: WriterFlags::ADJUST_COORDINATE_SPACE,
             bounds_check_policies: BoundsCheckPolicies {
@@ -190,9 +208,11 @@ pub mod vulkan {
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 mod metal {
     use naga::ResourceBinding;
+
     use naga::back::msl::{
         BindTarget, EntryPointResources, Options, PipelineOptions, write_string,
     };
+
     use naga::proc::{BoundsCheckPolicies, BoundsCheckPolicy};
 
     use super::checked::{checked, reasons};
@@ -204,10 +224,12 @@ mod metal {
             group: 0,
             binding: 0,
         };
+
         let slot = BindTarget {
             buffer: Some(0),
             ..BindTarget::default()
         };
+
         let resources = EntryPointResources {
             resources: std::iter::once((inputs, slot)).collect(),
             ..EntryPointResources::default()

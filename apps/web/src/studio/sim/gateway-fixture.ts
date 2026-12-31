@@ -20,7 +20,7 @@ function isDispatch(value: unknown): value is GatewayDispatch {
 }
 
 /**
- * Reads a gateway recording written by `cargo astral dev gateway record`.
+ * Reads a gateway recording written by `whizzler astral dev gateway record`.
  * @param text The fixture file's text.
  * @returns The dispatches in order, or undefined when the file is not a recording.
  */
