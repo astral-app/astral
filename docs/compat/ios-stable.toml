@@ -905,7 +905,7 @@ opsArrived = 4878700
 hostCall = 846844
 hostVtable = 90463080
 propertyCount = 1040
-resolved = 112
+resolved = 113
 reducerTable = 89372824
 screenOps = [
     1,
@@ -955,6 +955,7 @@ borderWidth = 107
 cacheKey = 113
 changeText = 576
 clip = 123
+clipOutline = 124
 color = 129
 colors = 577
 count = 136
