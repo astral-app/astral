@@ -1,0 +1,588 @@
+[[user]]
+name = "id"
+kind = "text"
+locked = "An ID never changes."
+
+[[user]]
+name = "username"
+kind = "text"
+least = 2
+most = 32
+
+[[user]]
+name = "global_name"
+kind = "text"
+least = 1
+most = 32
+nullable = true
+optional = true
+
+[[user]]
+name = "discriminator"
+kind = "text"
+least = 1
+most = 4
+
+[[user]]
+name = "avatar"
+kind = "text"
+nullable = true
+
+[[user]]
+name = "avatar_decoration_data"
+kind = "object"
+nullable = true
+optional = true
+
+[[user]]
+name = "banner"
+kind = "text"
+nullable = true
+optional = true
+
+[[user]]
+name = "accent_color"
+kind = "color"
+nullable = true
+optional = true
+
+[[user]]
+name = "public_flags"
+kind = "number"
+optional = true
+
+[[user]]
+name = "flags"
+kind = "number"
+optional = true
+
+[[user]]
+name = "primary_guild"
+kind = "object"
+nullable = true
+optional = true
+
+[[user]]
+name = "collectibles"
+kind = "object"
+nullable = true
+optional = true
+
+[[user]]
+name = "bot"
+kind = "switch"
+locked = "An account is a bot from its first day or never."
+
+[[user]]
+name = "premium_type"
+kind = "number"
+locked = "Only a purchase changes this, and Discord tells nobody else."
+
+[[user]]
+name = "bio"
+kind = "text"
+locked = "Discord sends this with a profile, not with a person."
+
+[[member]]
+name = "user_id"
+kind = "text"
+locked = "An ID never changes."
+
+[[member]]
+name = "nick"
+kind = "text"
+least = 1
+most = 32
+nullable = true
+optional = true
+
+[[member]]
+name = "roles"
+kind = "roles"
+
+[[member]]
+name = "avatar"
+kind = "text"
+nullable = true
+optional = true
+
+[[member]]
+name = "banner"
+kind = "text"
+nullable = true
+optional = true
+
+[[member]]
+name = "communication_disabled_until"
+kind = "moment"
+nullable = true
+optional = true
+
+[[member]]
+name = "premium_since"
+kind = "moment"
+nullable = true
+optional = true
+
+[[member]]
+name = "flags"
+kind = "number"
+
+[[member]]
+name = "pending"
+kind = "switch"
+optional = true
+
+[[member]]
+name = "deaf"
+kind = "switch"
+optional = true
+
+[[member]]
+name = "mute"
+kind = "switch"
+optional = true
+
+[[member]]
+name = "joined_at"
+kind = "moment"
+locked = "Only joining again changes this."
+
+[[message]]
+name = "id"
+kind = "text"
+locked = "An ID never changes."
+
+[[message]]
+name = "channel_id"
+kind = "text"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "author"
+kind = "object"
+locked = "Change the person under Person."
+
+[[message]]
+name = "type"
+kind = "number"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "timestamp"
+kind = "moment"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "content"
+kind = "text"
+most = 4000
+
+[[message]]
+name = "edited_timestamp"
+kind = "moment"
+nullable = true
+
+[[message]]
+name = "flags"
+kind = "number"
+optional = true
+
+[[message]]
+name = "embeds"
+kind = "list"
+like = "PATCH /channels/0/messages/0"
+
+[[message]]
+name = "attachments"
+kind = "list"
+
+[[message]]
+name = "components"
+kind = "list"
+optional = true
+like = "PATCH /channels/0/messages/0"
+
+[[message]]
+name = "mentions"
+kind = "list"
+
+[[message]]
+name = "mention_roles"
+kind = "list"
+
+[[message]]
+name = "mention_everyone"
+kind = "switch"
+
+[[message]]
+name = "pinned"
+kind = "switch"
+
+[[message]]
+name = "tts"
+kind = "switch"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "sticker_items"
+kind = "list"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "message_reference"
+kind = "object"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "message_snapshots"
+kind = "list"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "webhook_id"
+kind = "text"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "application_id"
+kind = "text"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "interaction"
+kind = "object"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "interaction_metadata"
+kind = "object"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "nonce"
+kind = "text"
+locked = "A message keeps this from the moment it is sent."
+
+[[message]]
+name = "call"
+kind = "object"
+locked = "The call itself changes this."
+
+[[message]]
+name = "poll"
+kind = "object"
+locked = "Votes change this."
+
+[[message]]
+name = "thread"
+kind = "object"
+locked = "Change the thread itself under Channel."
+
+[[message]]
+name = "reactions"
+kind = "list"
+locked = "Reacting changes this, one person at a time."
+
+[[message]]
+name = "referenced_message"
+kind = "object"
+locked = "Change the answered message itself."
+
+[[channel]]
+name = "id"
+kind = "text"
+locked = "An ID never changes."
+
+[[channel]]
+name = "guild_id"
+kind = "text"
+locked = "A channel never moves to another server."
+
+[[channel]]
+name = "type"
+kind = "number"
+locked = "A channel keeps its kind."
+
+[[channel]]
+name = "name"
+kind = "text"
+least = 1
+most = 100
+only_in = [0, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16]
+
+[[channel]]
+name = "topic"
+kind = "text"
+most = 4096
+nullable = true
+optional = true
+only_in = [0, 2, 5, 13, 15, 16]
+
+[[channel]]
+name = "position"
+kind = "number"
+only_in = [0, 2, 4, 5, 13, 14, 15, 16]
+
+[[channel]]
+name = "parent_id"
+kind = "category"
+nullable = true
+optional = true
+only_in = [0, 2, 5, 13, 14, 15, 16]
+
+[[channel]]
+name = "nsfw"
+kind = "switch"
+optional = true
+only_in = [0, 2, 4, 5, 13, 14, 15, 16]
+
+[[channel]]
+name = "rate_limit_per_user"
+kind = "number"
+most = 21600
+optional = true
+only_in = [0, 2, 10, 11, 12, 13, 15, 16]
+
+[[channel]]
+name = "flags"
+kind = "number"
+optional = true
+
+[[channel]]
+name = "permission_overwrites"
+kind = "list"
+like = "PATCH /channels/0"
+only_in = [0, 2, 4, 5, 13, 14, 15, 16]
+
+[[channel]]
+name = "available_tags"
+kind = "list"
+like = "PATCH /channels/0"
+only_in = [15, 16]
+
+[[channel]]
+name = "applied_tags"
+kind = "list"
+optional = true
+only_in = [10, 11, 12]
+
+[[channel]]
+name = "thread_metadata"
+kind = "object"
+only_in = [10, 11, 12]
+
+[[channel]]
+name = "icon"
+kind = "text"
+nullable = true
+optional = true
+only_in = [3]
+
+[[channel]]
+name = "last_message_id"
+kind = "text"
+locked = "A new message changes this."
+
+[[channel]]
+name = "message_count"
+kind = "number"
+locked = "Messages change this."
+
+[[channel]]
+name = "total_message_sent"
+kind = "number"
+locked = "Messages change this."
+
+[[channel]]
+name = "member_count"
+kind = "number"
+locked = "People joining and leaving change this."
+
+[[channel]]
+name = "owner_id"
+kind = "text"
+locked = "Who opened it never changes."
+
+[[channel]]
+name = "member"
+kind = "object"
+locked = "Following or leaving the thread changes this."
+
+[[channel]]
+name = "recipients"
+kind = "list"
+locked = "People joining and leaving change this."
+
+[[channel]]
+name = "recipient_ids"
+kind = "list"
+locked = "People joining and leaving change this."
+
+[[role]]
+name = "id"
+kind = "text"
+locked = "An ID never changes."
+
+[[role]]
+name = "name"
+kind = "text"
+least = 1
+most = 100
+
+[[role]]
+name = "color"
+kind = "color"
+
+[[role]]
+name = "colors"
+kind = "object"
+optional = true
+
+[[role]]
+name = "hoist"
+kind = "switch"
+
+[[role]]
+name = "position"
+kind = "number"
+
+[[role]]
+name = "permissions"
+kind = "digits"
+
+[[role]]
+name = "mentionable"
+kind = "switch"
+
+[[role]]
+name = "icon"
+kind = "text"
+nullable = true
+optional = true
+
+[[role]]
+name = "unicode_emoji"
+kind = "text"
+nullable = true
+optional = true
+
+[[role]]
+name = "flags"
+kind = "number"
+
+[[role]]
+name = "managed"
+kind = "switch"
+locked = "Only bots, boosts and subscriptions bring managed roles."
+
+[[role]]
+name = "tags"
+kind = "object"
+locked = "Only bots, boosts and subscriptions bring tagged roles."
+
+[[guild]]
+name = "id"
+kind = "text"
+locked = "An ID never changes."
+
+[[guild]]
+name = "name"
+kind = "text"
+least = 2
+most = 100
+
+[[guild]]
+name = "icon"
+kind = "text"
+nullable = true
+
+[[guild]]
+name = "banner"
+kind = "text"
+nullable = true
+
+[[guild]]
+name = "splash"
+kind = "text"
+nullable = true
+
+[[guild]]
+name = "description"
+kind = "text"
+most = 300
+nullable = true
+
+[[guild]]
+name = "owner_id"
+kind = "person"
+
+[[guild]]
+name = "features"
+kind = "list"
+
+[[guild]]
+name = "premium_tier"
+kind = "number"
+most = 3
+
+[[guild]]
+name = "premium_subscription_count"
+kind = "number"
+
+[[guild]]
+name = "nsfw_level"
+kind = "number"
+most = 3
+
+[[guild]]
+name = "verification_level"
+kind = "number"
+most = 4
+
+[[guild]]
+name = "default_message_notifications"
+kind = "number"
+most = 1
+
+[[guild]]
+name = "explicit_content_filter"
+kind = "number"
+most = 2
+
+[[guild]]
+name = "system_channel_flags"
+kind = "number"
+
+[[guild]]
+name = "max_stage_video_channel_users"
+kind = "number"
+
+[[guild]]
+name = "preferred_locale"
+kind = "text"
+least = 2
+most = 5
+
+[[guild]]
+name = "vanity_url_code"
+kind = "text"
+nullable = true
+
+[[guild]]
+name = "rules_channel_id"
+kind = "channel"
+nullable = true
+
+[[guild]]
+name = "system_channel_id"
+kind = "channel"
+nullable = true
+
+[[guild]]
+name = "premium_progress_bar_enabled"
+kind = "switch"
+
+[[guild]]
+name = "nsfw"
+kind = "switch"

@@ -45,7 +45,7 @@ mod uploads;
 mod voice;
 mod why;
 
-pub use astral_world::Pace;
+pub use astral_world::{Object, ObjectPlace, Pace};
 pub use bridge::{Ask, PhoneBridge};
 pub use chaos::Chaos;
 pub use device::{App, Device};
@@ -60,7 +60,7 @@ pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
 pub use scenario::{Written, write_scenario};
 
 pub use session::{Phone, Pressed, Pumped, Route, Start};
-pub use simulator::{Frame, Network, Setup, Simulator, Tick};
+pub use simulator::{Frame, Network, ObjectChange, Setup, Simulator, Tick};
 pub use why::{By, Change, Step, Why};
 
 const NAMES: &str = include_str!("names.txt");

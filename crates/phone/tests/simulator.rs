@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_mirror::Unsent;
-use astral_phone::{Frame, Input, Network, Pace, Setup, Simulator, Touch, write_scenario};
+use astral_phone::{
+    Frame, Input, Network, Object, ObjectChange, ObjectPlace, Pace, Setup, Simulator, Touch,
+    write_scenario,
+};
 use astral_world::World;
 use serde_json::{Value, json};
 
@@ -375,6 +378,84 @@ fn a_message_is_written_sent_answered_and_deleted() {
     run.tap("message.actions.delete");
     assert_eq!(run.frame().route, "chat");
     assert!(!run.shows("hello from the studio"));
+}
+
+fn change(place: &ObjectPlace, field: &str, value: &Value) -> ObjectChange {
+    serde_json::from_value(json!({
+        "place": place, "field": field, "change": { "to": "value", "value": value },
+    }))
+    .expect("a change")
+}
+
+fn place_of(objects: &[Object], kind: &str) -> ObjectPlace {
+    objects
+        .iter()
+        .map(|object| object.place.clone())
+        .find(|place| json!(place.kind) == kind)
+        .unwrap_or_else(|| panic!("a {kind}"))
+}
+
+#[test]
+fn a_message_on_the_screen_opens_its_data_and_an_edit_is_drawn_and_undone() {
+    let mut run = start(None, "usual");
+    let (row, message) = run.row("the new build looks");
+    let objects = run.simulator.objects_at(row);
+    let user = place_of(&objects, "user");
+    assert_eq!(place_of(&objects, "message").id, message);
+
+    for kind in ["member", "channel", "guild"] {
+        place_of(&objects, kind);
+    }
+
+    let name = objects
+        .iter()
+        .find(|object| object.place == user)
+        .map(|object| object.title.clone())
+        .expect("a name");
+    let shown = run.simulator.nodes_showing(&user);
+    let texts: Vec<String> = shown
+        .iter()
+        .filter_map(|id| locate(&run.frame().tree, i64::from(*id)))
+        .map(|node| node["props"].to_string())
+        .collect();
+    assert!(texts.iter().any(|props| props.contains(&name)), "{texts:?}");
+    assert!(shown.len() < 60, "{}", shown.len());
+    assert_eq!(
+        run.simulator
+            .nodes_showing(&place_of(&objects, "message"))
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [row]
+    );
+
+    run.simulator
+        .edit_object(&change(&user, "global_name", &json!("Someone new")))
+        .expect("an edit");
+    run.tick();
+    assert!(run.shows("Someone new"));
+    assert!(run.simulator.undo_object());
+    run.tick();
+    assert!(!run.shows("Someone new") && run.shows(&name));
+    assert!(!run.simulator.undo_object());
+}
+
+#[test]
+fn addons_hear_an_edit_of_the_data_as_a_gateway_event() {
+    let source = r#"
+astral.gateway.on("GUILD_MEMBER_UPDATE", function(event)
+    astral.clipboard.write(event.user.global_name == nil and "nobody" or tostring(event.user.global_name))
+end)
+"#;
+    let mut run = start(Some(source), "usual");
+    let (row, _) = run.row("the new build looks");
+    let user = place_of(&run.simulator.objects_at(row), "user");
+    run.simulator
+        .edit_object(&change(&user, "global_name", &json!("Renamed")))
+        .expect("an edit");
+    run.wait("the addon", |run| {
+        run.effects
+            .contains(&json!({ "kind": "clipboard", "text": "Renamed" }))
+    });
 }
 
 #[test]

@@ -216,6 +216,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_view_as": Json<phone::ViewAs> => () = |Json(view)| phone::view_as(view);
     #[cfg(feature = "preview")]
+    "phone_object": Json<phone::ObjectCommand> => phone::ObjectReply = |Json(command)| phone::object(command);
+    #[cfg(feature = "preview")]
     "phone_apps": Json<phone::InstalledApps> => () = |Json(installed)| phone::install_apps(installed);
     #[cfg(feature = "preview")]
     "phone_journal": Json<phone::Recall> => phone::JournalReply = |Json(recall)| phone::journal(recall);

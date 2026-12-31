@@ -19,6 +19,7 @@ mod link_pages;
 mod loaded;
 mod mentions;
 mod mirrored;
+mod objects;
 mod people;
 pub mod permissions;
 mod picture_size;
@@ -46,6 +47,9 @@ pub use described::{Description, Misfit, body_misfits};
 pub use dice::Dice;
 pub use loaded::Page;
 pub use mirrored::person_of;
+pub use objects::{
+    FieldChange, Holds, Object, ObjectChoice, ObjectEdit, ObjectField, ObjectKind, ObjectPlace,
+};
 pub use people::{Act, Tie, VoiceState};
 pub use previews::Lookup;
 pub use rest::{Response, UPLOADS};

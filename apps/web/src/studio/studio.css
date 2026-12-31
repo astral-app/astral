@@ -616,6 +616,42 @@ button.console-row {
 	cursor: pointer;
 }
 
+.world-target.active {
+	background: var(--fg);
+	color: var(--bg);
+}
+
+.object-name {
+	flex: 0 0 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.object-input,
+.object-json {
+	flex: 1;
+	min-width: 160px;
+}
+
+.object-json {
+	resize: vertical;
+	font: 12px/1.5 var(--font-mono);
+}
+
+.object-color {
+	width: 44px;
+	height: 28px;
+	border: 0;
+	background: none;
+}
+
+.object-roles {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+
 .console-row code {
 	font: 12px var(--font-mono);
 }

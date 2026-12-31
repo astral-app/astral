@@ -17,6 +17,7 @@ import { outlinedNodes } from './outlined-nodes';
 import { flashedNodes } from './perf-hud';
 import { hookHints } from './hook-hints';
 import { nodeOf } from './drawn-nodes';
+import { pickingObject, setPickedNode, setPickingObject } from '~/studio/objects/object-picks';
 import { inspecting, restyling, setRestyling } from './inspecting';
 import { WhyPanel } from './why-panel';
 
@@ -326,13 +327,29 @@ export function PhoenixInspector(props: {
 	}
 
 	function swallow(event: Event) {
-		if (inspecting() || restyling()) {
+		if (inspecting() || restyling() || pickingObject()) {
 			event.preventDefault();
 			event.stopPropagation();
 		}
 	}
 
+	function openData(event: MouseEvent) {
+		const element = seenAt(phoneWindow().document, event.clientX, event.clientY);
+		const node = element && (nodeOf(element) as ScreenNode | undefined)?.id;
+
+		if (node !== undefined) {
+			setPickedNode({ node });
+			setPickingObject(false);
+		}
+	}
+
 	function explain(event: MouseEvent) {
+		if (pickingObject()) {
+			swallow(event);
+			openData(event);
+			return;
+		}
+
 		if (restyling()) {
 			event.stopPropagation();
 			pick(event);
@@ -438,7 +455,7 @@ export function PhoenixInspector(props: {
 
 	return (
 		<div
-			class={['phoenix-inspected', { inspecting: inspecting() || restyling() }]}
+			class={['phoenix-inspected', { inspecting: inspecting() || restyling() || pickingObject() }]}
 			onPointerMove={inspect}
 			onPointerLeave={leave}
 			onContextMenu={pick}
