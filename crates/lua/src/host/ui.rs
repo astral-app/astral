@@ -1823,6 +1823,26 @@ fn press_offset(lua: &mut Lua) -> Result<f64, String> {
     Ok(after)
 }
 
+/// The newest node on screen that a selector stands for.
+pub fn drawn_node(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiPatch)?;
+
+    let wanted = crate::host::NodePatch {
+        prefix: lua.check_text(1)?,
+        kind: lua.opt_text(2, "")?,
+        reference: NOREF,
+        rule: None,
+        event: None,
+    };
+
+    match crate::wire::patch::newest_drawn(|identifier, kind| wanted.covers(identifier, kind)) {
+        Some(node) => lua.push_integer(node.into()),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
 const NODE_METATABLE: &str = "astral.ui.node";
 
 pub fn view_node(lua: &mut Lua) -> Outcome {

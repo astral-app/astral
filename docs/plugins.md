@@ -216,6 +216,15 @@ astral.ui.patch({ source = "https://cdn.discordapp.com/guilds/" }, {
 
 `when` lists up to sixteen conditions that must all hold. Each names a `setting` (with the `default` it has until the user picks something) or a `fact`, and one check: `is`, `is_not` or `contains`. `times` multiplies a setting, so `{ setting = "scale", times = 0.01 }` turns a percentage into a scale. Changing the setting redraws by itself. `astral.ui.style_text` takes a table too, with the `kind` of text it applies to: `astral.ui.style_text({ kind = astral.TextKind.Typing, still = true })`. The facts are `key` (the rest of the id or URL, patches only) and `reply_to_me` (message text only, needs `discord.messages`).
 
+`astral.ui.wait_for(wanted, { within }?)` pauses a task until something is there, instead of guessing a delay (API 0.36.0). `wanted` is a selector, noticed as Discord draws it, or a function that is asked 20 times a second until it returns something. The answer is the element's node, or what the function returned, and nil when it takes longer than `within` milliseconds: 5000 by default, 60000 at most. A plugin may have 8 waits at once, and `group:cancel()` ends the ones of its tasks. Waiting for a selector needs `ui.patch`. An element can be on screen shortly before it reacts to a press, and also while another screen covers it.
+
+```lua
+astral.async(fn()
+	astral.ui.press("you_bar_profile_button")
+	astral.ui.wait_for(|| -> astral.ui.press("you_tab_settings_button"))
+end)
+```
+
 `astral.ui.on(selector, event, fn)` runs `fn(node, payload)` when Phoenix sends `event` for a node the selector matches: `press`, `longPress`, `drag`, `dismiss`, `pageSelect` or any other name Phoenix uses. `node` is `{ id, key, type, node, message_id, channel_id }`. Return `true` to claim the event, so neither Discord nor a later plugin sees it. An event Discord does not listen to on that node is asked for and kept from Discord. Typed text (`changeText`, `submit`) is refused. It returns a listener for `astral.ui.off(listener)`, and shares the limit of 32 patches (API 0.16.0).
 
 ```lua

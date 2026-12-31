@@ -202,6 +202,7 @@ mod update_route;
 mod value_cache;
 mod vec_stride;
 mod version_order;
+mod wait_for;
 mod waiting_hooks;
 mod wire_child_subset;
 mod wire_edit_children;

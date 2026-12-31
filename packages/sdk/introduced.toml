@@ -1,3 +1,4 @@
+"0.36.0" = ["astral.ui.wait_for"]
 "0.35.0" = ["astral.json.null", "astral.settings.while_on"]
 "0.34.0" = [
 	":contains",
