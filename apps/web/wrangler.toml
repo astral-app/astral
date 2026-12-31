@@ -1,0 +1,17 @@
+name = "astral-website"
+main = "worker/index.ts"
+compatibility_date = "2026-11-01"
+account_id = "c0cf01be76d8a95ddd959cbe5d880869"
+workers_dev = false
+preview_urls = true
+
+[assets]
+directory = "dist/client"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+run_worker_first = ["/assets/preview-*.wasm"]
+
+[[routes]]
+pattern = "astral.llc/*"
+zone_name = "astral.llc"

@@ -103,7 +103,7 @@ jobs:
 
       - uses: ./.github/actions/whizzler
         with:
-          depot: tests
+          keeps: tests
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
@@ -200,4 +200,4 @@ jobs:
           compression-level: 0
 
       - if: steps.archive.outputs.archived == 'true'
-        uses: ./.github/actions/keep-whizzler-depot
+        uses: ./.github/actions/keep-target

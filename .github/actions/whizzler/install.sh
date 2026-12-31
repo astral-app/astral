@@ -25,3 +25,4 @@ esac
 
 target/release/whizzler kit deploy --toolchain "$toolchain" --plugin "target/release/$library"
 "${WHIZZLER_HOME:-$HOME/.whizzler}/bin/whizzler" pool shutdown
+cp "$recipe/revision" "${WHIZZLER_HOME:-$HOME/.whizzler}/astral-revision"
