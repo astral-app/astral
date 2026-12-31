@@ -210,6 +210,23 @@ pub fn discord_icon(uri: &str) -> Option<Retained<AnyObject>> {
         .or_else(|| shared_image(name))
 }
 
+/// The icon Discord ships, whatever a pack draws in its place.
+pub fn discord_original(name: &str) -> Option<Retained<AnyObject>> {
+    let nothing = core::ptr::null_mut();
+
+    let image = unsafe {
+        ORIGINAL_WITH_TRAITS.get()?(
+            core::ptr::from_ref(class!(UIImage)).cast_mut().cast(),
+            sel!(imageNamed:inBundle:compatibleWithTraitCollection:),
+            Retained::as_ptr(&NSString::from_str(name)).cast_mut(),
+            nothing,
+            nothing,
+        )
+    };
+
+    unsafe { Retained::retain(image) }.or_else(|| shared_image(name))
+}
+
 fn has_generation(name: &NSString) -> bool {
     name.to_string().contains('#')
 }
@@ -316,4 +333,5 @@ pub fn astral_install_image_assets() {
         named_with_configuration,
         &ORIGINAL_WITH_CONFIGURATION,
     );
+    crate::assets::original_icons::install();
 }

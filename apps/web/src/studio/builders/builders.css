@@ -844,6 +844,12 @@
 	cursor: pointer;
 }
 
+.recipe-starts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-2);
+}
+
 .hand-dialog[data-slot='dialog-content'] {
 	width: min(480px, calc(100vw - 24px));
 }

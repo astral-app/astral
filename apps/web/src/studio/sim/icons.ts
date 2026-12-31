@@ -10,6 +10,7 @@ import packUrl from '../../../../../target/studio/discord-icons.pack?url';
 import { DISCORD_ICONS } from './discord-icons';
 
 const [overrides, setOverrides] = createSignal(new Map<string, string>());
+const [restyled, setRestyled] = createSignal(new Map<string, string>());
 const [generated, setGenerated] = createSignal(new Map<string, string>());
 const ASTRAL_ART = new Map([
 	['astral_logo', logo],
@@ -164,6 +165,14 @@ export function setIconOverrides(next: Map<string, string>) {
 }
 
 /**
+ * Replaces the images made by the icon pack's recipe, which stand behind the ones it brings itself.
+ * @param next Image URLs keyed by icon name.
+ */
+export function setRestyledIcons(next: Map<string, string>) {
+	setRestyled(next);
+}
+
+/**
  * Finds the image to draw for an icon: a direct URL, or the icon pack's replacement.
  * @param value An icon name, `res://` path or URL.
  * @returns The image URL, or undefined to draw the stock shape.
@@ -175,7 +184,7 @@ export function iconSource(value: string): string | undefined {
 
 	const name = bareName(value);
 
-	return generated().get(name) ?? overrides().get(name);
+	return generated().get(name) ?? overrides().get(name) ?? restyled().get(name);
 }
 
 /**
