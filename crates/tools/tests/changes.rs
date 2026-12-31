@@ -139,6 +139,18 @@ fn studio_tests_wait_for_studio_changes() {
 
 const NO_TESTS_OF_THE_CRATE: [&str; 4] = ["benches/", "examples/", "fuzz/", "proofs/"];
 
+/// What crates read through `astral-supply`, and the files that decide it.
+const SUPPLIED: [(&str, &str); 5] = [
+    ("LANGUAGES", "crates/base/i18n"),
+    ("INTERNAL_ADDONS", "packages/addons/internal"),
+    (
+        "API|kept_api|astral_supply::api",
+        "packages/sdk/library/astral.lua",
+    ),
+    ("PERMISSIONS", "packages/sdk/permissions.toml"),
+    ("INTRODUCED", "packages/sdk/introduced.toml"),
+];
+
 type Listed = (BTreeSet<String>, BTreeMap<String, BTreeSet<String>>);
 
 fn existing(path: &str) -> Option<String> {
@@ -161,6 +173,38 @@ fn without_nested(paths: &BTreeSet<String>) -> BTreeSet<String> {
         })
         .cloned()
         .collect()
+}
+
+fn supplied<'a>(source: &'a str, folder: &'a str) -> impl Iterator<Item = String> + 'a {
+    SUPPLIED
+        .iter()
+        .filter(move |(names, path)| {
+            source.contains("astral_supply")
+                && !path.starts_with(folder)
+                && regex::Regex::new(&format!(r"\b(?:{names})\b"))
+                    .expect("pattern")
+                    .is_match(source)
+        })
+        .map(|(_, path)| (*path).to_owned())
+}
+
+#[test]
+fn a_crate_reads_what_it_takes_from_the_supply() {
+    let read = |source: &str| supplied(source, "crates/lua/").collect::<Vec<_>>();
+
+    assert_eq!(
+        read("use astral_supply::{PERMISSIONS, kept_api};"),
+        [
+            "packages/sdk/library/astral.lua",
+            "packages/sdk/permissions.toml"
+        ]
+    );
+    assert!(read("const PERMISSIONS: &str = \"\";").is_empty());
+    assert!(
+        supplied("astral_supply::LANGUAGES", "crates/base/")
+            .next()
+            .is_none()
+    );
 }
 
 fn named_folders(folder: &str) -> Listed {
@@ -192,7 +236,8 @@ fn named_folders(folder: &str) -> Listed {
             compiled.extend(
                 outside
                     .captures_iter(&source)
-                    .filter_map(|found| existing(&found[1])),
+                    .filter_map(|found| existing(&found[1]))
+                    .chain(supplied(&source, folder)),
             );
             continue;
         };

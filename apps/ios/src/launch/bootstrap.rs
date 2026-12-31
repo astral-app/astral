@@ -582,6 +582,8 @@ extern "C" fn bootstrap() {
         return;
     }
 
+    astral_data::give_to_app();
+
     if !crate::launch::environment_report::in_live_container() {
         astral_app_group::install(astral_app_group::Fallback::PrivateFolder);
     }

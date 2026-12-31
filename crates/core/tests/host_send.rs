@@ -253,6 +253,35 @@ fn reads_host_names_from_a_phoenix_binary() {
     println!("guest vtable {guest:#x}");
 }
 
+#[test]
+fn an_answer_in_its_own_frame_keeps_its_value_and_its_data_apart() {
+    use astral_core::wire::host_log::decode_answer_with_body;
+    use serde_json::{Value, json};
+
+    let framed = |value: &[u8], data: &[u8]| {
+        let mut frame = vec![2, 0, 26, 0, 123, 0, 0, 0, 0, 0, 0, 0];
+        frame.extend_from_slice(&u32::try_from(value.len()).unwrap().to_le_bytes());
+        frame.extend_from_slice(value);
+        frame.extend_from_slice(data);
+        frame
+    };
+
+    let seven = [3, 7, 0, 0, 0];
+    assert_eq!(
+        decode_answer_with_body(&framed(&seven, b"data")),
+        (json!(7), b"data".as_slice())
+    );
+    assert_eq!(
+        decode_answer_with_body(&framed(&[], b"data")),
+        (Value::Null, b"data".as_slice())
+    );
+    assert_eq!(
+        decode_answer_with_body(&[&seven[..], b"data"].concat()),
+        (json!(7), b"data".as_slice())
+    );
+    assert_eq!(decode_answer_with_body(&[2]), (json!(true), &[][..]));
+}
+
 unsafe fn answer_with_a_count(_frame: *const u8, _length: usize, token: u64) -> core::ffi::c_int {
     let mut answer = vec![8, 1, 0, 0, 0];
     answer.extend_from_slice(&5u16.to_le_bytes());
