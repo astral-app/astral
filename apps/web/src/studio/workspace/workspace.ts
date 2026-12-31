@@ -53,7 +53,7 @@ import {
 	type PluginDetails,
 	type PluginNeeds,
 } from './plugin-details';
-import { mediaKey, mediaProblem, mediaType, pluginMedia } from './plugin-media';
+import { mediaKey, mediaProblem, mediaType } from './plugin-media';
 import { draftFiles, WornDraft, type DraftFiles } from '~/studio/worn-draft';
 import { MAIN_FILE, pathProblem, pluginCode, pluginFiles } from './plugin-files';
 import {
