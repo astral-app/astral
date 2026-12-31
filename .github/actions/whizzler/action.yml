@@ -121,6 +121,15 @@ runs:
         key: ${{ steps.name.outputs.shared }}
         restore-keys: ${{ steps.name.outputs.own }}
 
+    - name: Look for main's stored copy
+      id: stored
+      if: steps.kept.outputs.found == 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .whizzler-kit
+        key: ${{ steps.kept.outputs.name }}
+        lookup-only: true
+
     - name: Install the pinned toolchain
       id: toolchain
       shell: bash
@@ -168,6 +177,14 @@ runs:
           echo "portable=true" >> "$GITHUB_OUTPUT"
         fi
         PATH="$WHIZZLER_HOME/bin:$PATH" whizzler checkup
+
+    - name: Save the homelab's copy for hosted runners
+      if: steps.stored.outcome == 'success' && steps.stored.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .whizzler-kit
+        key: ${{ steps.kept.outputs.name }}
 
     - name: Save Whizzler
       if: steps.install.outputs.built == 'true'
