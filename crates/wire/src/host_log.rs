@@ -10,6 +10,7 @@ use super::tag::Tag;
 
 const KEPT: usize = 200;
 const HEADER: usize = 16;
+const ANSWER_KIND: u8 = 2;
 const MAX_TEXT: usize = 512;
 const HIDDEN: &str = "<hidden>";
 const METHOD_FIELD: &str = "method";
@@ -350,8 +351,27 @@ pub fn decode_answer(bytes: &[u8]) -> Value {
     decode_answer_with_body(bytes).0
 }
 
+/// The value and the raw bytes in an answer that comes in a frame of its own, as Phoenix sends them.
+fn framed_answer(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    if bytes.first() != Some(&ANSWER_KIND) || bytes.get(1) != Some(&0) {
+        return None;
+    }
+
+    let length = u32::from_le_bytes(bytes.get(12..HEADER)?.try_into().ok()?) as usize;
+
+    bytes.get(HEADER..)?.split_at_checked(length)
+}
+
 /// An answer and the raw bytes behind it, such as a stored value.
 pub fn decode_answer_with_body(bytes: &[u8]) -> (Value, &[u8]) {
+    if let Some((value, body)) = framed_answer(bytes) {
+        return (decode_value(value).0, body);
+    }
+
+    decode_value(bytes)
+}
+
+fn decode_value(bytes: &[u8]) -> (Value, &[u8]) {
     if bytes.is_empty() {
         return (Value::Null, bytes);
     }

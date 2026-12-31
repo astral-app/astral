@@ -28,8 +28,10 @@ unsafe extern "C" fn bench_free(pointer: *mut u8, size: usize) {
 
 #[unsafe(no_mangle)]
 extern "C" fn bench_start(root: *const u8, length: usize) -> u32 {
+    astral_data::give_to_app();
     let root = String::from_utf8_lossy(bytes(root, length)).into_owned();
     let settings = format!("{root}/settings.toml");
+
     let handle = unsafe {
         astral_core::settings::store::astral_settings_open(
             settings.as_ptr().cast(),

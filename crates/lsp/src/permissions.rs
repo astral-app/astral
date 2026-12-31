@@ -1,12 +1,14 @@
 use std::collections::BTreeSet;
 
+use astral_supply::PERMISSIONS;
+
 use crate::complete::{Kind, Suggestion};
 
-const PERMISSIONS: &str = include_str!("../../../packages/sdk/permissions.toml");
 const LIST: &str = "permissions";
 
 fn known() -> BTreeSet<&'static str> {
     PERMISSIONS
+        .get()
         .lines()
         .filter_map(|line| line.split_once(" = "))
         .flat_map(|(_, value)| value.split('"').skip(1).step_by(2))

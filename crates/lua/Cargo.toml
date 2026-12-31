@@ -73,6 +73,9 @@ features = ["std"]
 version = "0.15"
 default-features = false
 
+[dependencies.astral-supply]
+path = "../supply"
+
 [dependencies.astral-markdown]
 path = "../markdown"
 
@@ -122,11 +125,6 @@ harness = false
 [dependencies.zstd]
 version = "0.14"
 default-features = false
-
-[build-dependencies.flate2]
-version = "1.1"
-default-features = false
-features = ["zlib-rs"]
 
 [lints.rust]
 nonstandard_style = "deny"
