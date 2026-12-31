@@ -156,7 +156,7 @@ pub fn find(question: &str) -> Result<Vec<Found>, String> {
         }
     }
 
-    found.sort_by(|left, right| left.0.cmp(&right.0));
+    found.sort_by_key(|(rank, _)| *rank);
 
     Ok(found
         .into_iter()
