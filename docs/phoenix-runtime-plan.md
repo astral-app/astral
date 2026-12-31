@@ -44,3 +44,12 @@ What would reopen it:
 ## Order
 
 51 is done. 50 comes next, behind a measurement. 40 waits for the compat scan to find a wasm guest.
+
+## Requests at the bridge
+
+Every signed-in request, its reply and every gateway message should pass Phoenix's own message bridge (`Networking.request` with `@http`, `WebSocket.*` with `@ws`), so one hook there could replace the hooks in OkHttp, Cronet and the WebSocket classes. Nothing is replaced yet. First the two have to be compared on a phone with Developer mode on:
+
+1. `astral dev network compare on` starts the comparison and `astral dev network compare off` ends it. It is off otherwise, changes nothing about any request and survives a relaunch, so it also covers a launch.
+2. After a launch and an hour of use, `astral dev network compare report` lists what only one side saw, by endpoint. Ids, tokens, names, headers and contents are never kept. Under `shapes` it shows which fields `@http` and `@ws` carry, which the replacement has to read.
+
+Requests that astral blocks or answers itself, its own signed-in requests, telemetry through Cronet, embedded web pages and image loads are expected on one side only. The old hooks can go when nothing else is.

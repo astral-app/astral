@@ -255,6 +255,7 @@ fn intercept<'local>(
     let method = Some(java::text(env, &method)?)
         .filter(|method| !method.is_empty())
         .unwrap_or_else(|| "GET".into());
+    app::bridge_compare::hook_request(&method, &address);
     let flags = exchange::plan_flags(&method, &address, false);
 
     if flags & exchange::BLOCK != 0 {
