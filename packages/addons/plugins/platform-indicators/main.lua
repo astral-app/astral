@@ -329,9 +329,3 @@ end
 for _, name in ipairs(DM_HEADER_NAMES) do
 	astral.ui.insert(name, |node| -> dm_icons(node.key:match("%d+$")))
 end
-
-for _, key in ipairs({ "memberList", "directMessages", "profiles", "messages" }) do
-	astral.settings.on_change(key, fn()
-		astral.ui.refresh()
-	end)
-end

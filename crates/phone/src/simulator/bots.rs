@@ -1,14 +1,15 @@
+use astral_core::support::interactions::{CONTROL, FORM};
 use astral_mirror::{BotForm, Button, Choice, ControlRow, FIELD, FormField, Message, SUBMIT};
 use serde_json::{Value, json};
 
 use super::Simulator;
 use crate::choices::{CHOICE, SHORT_CHOICE};
 
-const CONTROL: u64 = 3;
-const FORM: u64 = 5;
 const BUTTON: u64 = 2;
 const FEW_OPTIONS: usize = 4;
 const LONG: u64 = 2;
+const TEXT_FIELD: u64 = 4;
+const LABEL: u64 = 18;
 const LONGEST: i32 = 4000;
 
 /// A bot's menu someone opened.
@@ -38,6 +39,26 @@ impl AskedMenu {
 
         self.choice.submits = Some(picked.len() >= self.least);
     }
+}
+
+/// The field in a row, or the one a label names.
+fn fields_in(part: &Value) -> Vec<FormField> {
+    if part["type"] == LABEL {
+        let mut named = field_of(&part["component"]);
+        part["label"]
+            .as_str()
+            .unwrap_or_default()
+            .clone_into(&mut named.label);
+
+        return vec![named];
+    }
+
+    part["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(field_of)
+        .collect()
 }
 
 fn field_of(field: &Value) -> FormField {
@@ -122,7 +143,10 @@ impl Simulator {
         let bot = self
             .client
             .message(&self.channel, message)
-            .map(|message| message["author"]["id"].clone())
+            .map(|message| match &message["application_id"] {
+                Value::Null => message["author"]["id"].clone(),
+                application => application.clone(),
+            })
             .unwrap_or_default();
         self.ask_bot(kind, &bot, message, data);
     }
@@ -211,8 +235,8 @@ impl Simulator {
             .as_array()
             .into_iter()
             .flatten()
-            .flat_map(|row| row["components"].as_array().into_iter().flatten())
-            .map(field_of)
+            .filter(|part| part["type"] != LABEL || part["component"]["type"] == TEXT_FIELD)
+            .flat_map(fields_in)
             .collect();
         self.bot_menu = None;
         self.bot_form = Some(BotForm {

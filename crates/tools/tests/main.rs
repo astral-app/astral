@@ -39,6 +39,7 @@ mod e2e;
 mod editor;
 mod feed;
 mod flow;
+mod fluent_emoji;
 mod i18n_coverage;
 mod icon_match;
 mod ios_swift_part;

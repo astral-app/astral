@@ -666,6 +666,33 @@ fn a_bots_buttons_menu_and_form_work_on_the_screen() {
     assert!(!run.shows("Thank you for"));
 }
 
+const LUNCH: &str = r#"
+astral.commands.register({ name = "lunch", description = "Asks", execute = || -> {
+	content = "Hungry?",
+	components = { { type = 1, components = { { type = 2, style = 1, label = "Order", custom_id = "order:soup" } } } },
+} })
+astral.messages.on_control("order", |used| -> { form = { id = "note", title = "Your order", components = {
+	{ type = 18, label = "Name", component = { type = 4, style = 1, custom_id = "name" } },
+} } })
+astral.messages.on_control("note", |used| -> "Soup for " .. used.fields.name)
+"#;
+
+#[test]
+fn an_addons_own_buttons_and_form_work_on_the_screen() {
+    let mut run = start(Some(LUNCH), "usual");
+    run.write("/lunch");
+    run.tap("send");
+    run.wait("the question", |run| run.shows("Hungry?"));
+    let button = run.starting("message.component:");
+    run.tap(&button);
+    run.wait("the form", |run| run.shows("bot.form:name"));
+    let name = run.named("bot.form:name");
+    run.simulator.type_into(name, "Ada");
+    run.tick();
+    run.tap("bot.form.submit");
+    run.wait("the answer", |run| run.shows("Soup for Ada"));
+}
+
 fn notifications(run: &mut Run) -> Vec<Value> {
     run.tick();
     run.tick();
