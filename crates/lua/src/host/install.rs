@@ -8,6 +8,7 @@ use crate::host::api;
 use crate::host::calendar;
 use crate::host::client;
 use crate::host::graphemes;
+use crate::host::markdown;
 use crate::host::http;
 use crate::host::images;
 use crate::host::regex;
@@ -317,6 +318,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("graphemes", graphemes::graphemes),
             ("isolate", graphemes::isolate),
             ("length", graphemes::length),
+            ("markdown", markdown::markdown),
             ("truncate", graphemes::truncate),
         ],
     );

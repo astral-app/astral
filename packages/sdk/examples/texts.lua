@@ -9,3 +9,7 @@ assert(astral.time.days_between(yesterday, today) == 1)
 local name = astral.text.isolate("דנה")
 astral.log($"{name}: 5 messages")
 assert(astral.text.length(name) == 5)
+
+for _, run in ipairs(astral.text.markdown("**bold** and `code`")) do
+	astral.log($"{run.style}: {run.start}, {run.length}")
+end

@@ -3,6 +3,7 @@
 	"astral.audio.notes",
 	"astral.audio.prepare",
 	"astral.colors.distinct",
+	"astral.text.markdown",
 	"astral.ui.wait_for",
 ]
 "0.36.0" = ["astral.text.isolate"]
