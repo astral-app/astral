@@ -26,6 +26,9 @@ pub const FOLDERS: [&str; 5] = [ICON_PACKS, EMOJI_PACKS, FONT_PACKS, SOUND_PACKS
 const SOUND_FOLDER: &[u8] = b"sounds";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
 const DISCORD_ICONS: &str = "ic_";
+
+/// The upper layer of an icon in two colours. In the recipe's colour it would vanish into the lower one.
+const UPPER_LAYER: &str = "__secondary";
 const ICON_CACHE_LIMIT: usize = 4096;
 
 #[derive(Default)]
@@ -610,7 +613,7 @@ impl AstralPacksHandle {
     fn restyled(&self, recipe: &Recipe, name: &str) -> Option<String> {
         let build = discord_release();
 
-        if build.is_empty() || !name.starts_with(DISCORD_ICONS) {
+        if build.is_empty() || !name.starts_with(DISCORD_ICONS) || name.ends_with(UPPER_LAYER) {
             return None;
         }
 

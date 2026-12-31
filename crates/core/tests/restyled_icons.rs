@@ -124,10 +124,13 @@ fn restyles_on(name: &str, discord_version: &str) -> bool {
     });
     assert!(app.select_pack(PackKind::Icons, "red"));
     assert_eq!(app.icon_path("ic_white"), "");
+    assert_eq!(app.icon_path("ic_white__secondary"), "");
     let started = Instant::now();
 
     while started.elapsed() < Duration::from_secs(2) {
         if !app.icon_path("ic_white").is_empty() {
+            assert_eq!(times_read("ic_white__secondary"), 0);
+            assert_eq!(app.restyled_icons(), ["ic_white"]);
             return true;
         }
 
