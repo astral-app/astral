@@ -1,4 +1,4 @@
-use core::f32::consts::TAU;
+use core::f32::consts::{PI, TAU};
 
 use crate::voice::{Partial, Voice};
 
@@ -15,6 +15,10 @@ const ECHO_REPEATS: f32 = 5.0;
 const LOUDEST_ECHO: f32 = 0.5;
 const PEAK: f32 = 0.8;
 const FADE: f32 = 0.02;
+const CUBIC: f32 = -1.0 / 6.0;
+const QUINTIC: f32 = 1.0 / 120.0;
+const SEPTIC: f32 = -1.0 / 5_040.0;
+const NONIC: f32 = 1.0 / 362_880.0;
 const CONCERT_NOTE: f32 = 69.0;
 const CONCERT_HERTZ: f32 = 440.0;
 
@@ -22,19 +26,30 @@ pub struct Note {
     pub start: f32,
     pub pitch: f32,
     pub level: f32,
+    pub voice: Voice,
 }
 
 pub struct Score {
     pub notes: Vec<Note>,
     pub ring: f32,
-    pub voice: Voice,
     pub brightness: f32,
     pub echo: f32,
     pub slide: f32,
+    pub loudest: f32,
 }
 
 fn hertz(note: f32) -> f32 {
     CONCERT_HERTZ * ((note - CONCERT_NOTE) / 12.0).exp2()
+}
+
+fn wave(phase: f32) -> f32 {
+    let half = phase - PI;
+    let angle = half.abs().min(PI - half.abs());
+    let square = angle * angle;
+    let height =
+        angle * (1.0 + square * (CUBIC + square * (QUINTIC + square * (SEPTIC + square * NONIC))));
+
+    -height.copysign(half)
 }
 
 fn index(seconds: f32) -> usize {
@@ -66,7 +81,7 @@ fn add_partial(out: &mut [f32], score: &Score, note: &Note, partial: Partial, le
     let mut phase = 0.0_f32;
 
     for sample in out.iter_mut().take(index(ring * SILENT_AFTER)) {
-        *sample += phase.sin() * loudness * attack;
+        *sample += wave(phase) * loudness * attack;
 
         phase += if bend.abs() > SETTLED {
             settled * bend.exp2()
@@ -92,7 +107,7 @@ fn add_echo(out: &mut [f32], echo: f32) {
     }
 }
 
-fn level(out: &mut [f32]) {
+fn level(out: &mut [f32], loudest: f32) {
     let peak = out
         .iter()
         .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
@@ -102,7 +117,7 @@ fn level(out: &mut [f32]) {
     for (at, sample) in out.iter_mut().enumerate() {
         let ending = ((length - at) as f32 / fade as f32).min(1.0);
 
-        *sample *= PEAK / peak.max(f32::MIN_POSITIVE) * ending;
+        *sample *= PEAK * loudest / peak.max(f32::MIN_POSITIVE) * ending;
     }
 }
 
@@ -115,7 +130,7 @@ pub fn samples(score: &Score) -> Vec<f32> {
     let mut out = vec![0.0; index(last + score.ring * SILENT_AFTER + tail)];
 
     for note in &score.notes {
-        for (order, partial) in score.voice.partials().iter().enumerate() {
+        for (order, partial) in note.voice.partials().iter().enumerate() {
             let level = note.level * loudness(*partial, order, score.brightness);
 
             add_partial(&mut out[index(note.start)..], score, note, *partial, level);
@@ -123,7 +138,7 @@ pub fn samples(score: &Score) -> Vec<f32> {
     }
 
     add_echo(&mut out, score.echo);
-    level(&mut out);
+    level(&mut out, score.loudest);
 
     out
 }

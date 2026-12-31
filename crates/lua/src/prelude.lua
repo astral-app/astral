@@ -2333,6 +2333,7 @@ if astral.audio?.play then
 	end
 
 	astral.audio.play = with_handle(astral.audio.play)
+	astral.audio.notes = with_handle(astral.audio.notes)
 	astral.audio.speak = with_handle(astral.audio.speak)
 	astral.audio.stop = || -> stop()
 end
