@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use astral_tools::crash_test::{Reported, hunt_for, read_report};
 
 const TRIALS: usize = 400;
+
 const MANIFEST: &str = r#"
 schema = 1
 id = "example.broken"
@@ -17,6 +18,7 @@ permissions = ["events.messages", "events.gateway", "discord.messages", "discord
 name = "astral"
 id = "1"
 "#;
+
 const REPORT: &str = "A crash.
 
 - Plugin: `example.broken`
@@ -71,7 +73,7 @@ fn an_addon_that_fails_at_its_start_fails_again() {
     let folder = addon("start", "error('no settings yet')\n");
     let found = hunt_for(&folder, &failing_with("no settings yet"), TRIALS).expect("a hunt");
 
-    assert_eq!(found, Some(Vec::new()));
+    assert!(found.is_some_and(|found| found.deeds.is_empty()));
 }
 
 #[test]
@@ -84,7 +86,7 @@ fn an_addon_that_fails_on_a_message_gets_the_steps() {
         .expect("a hunt")
         .expect("steps");
 
-    assert!(!found.is_empty());
+    assert!(!found.deeds.is_empty());
 }
 
 #[test]

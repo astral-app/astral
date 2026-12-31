@@ -5,6 +5,9 @@ import type { JsonObject } from '~/json';
 /** One thing the bug finder did to the addon. */
 export type Deed = rust.Deed;
 
+/** Things done in order, and where the addon's random numbers start. */
+export type Attempt = rust.Attempt;
+
 export type Crash = rust.Crash;
 
 export type MissedWay = rust.MissedWay;
@@ -90,4 +93,15 @@ export function describeDeed(deed: Deed): string {
 		case 'restart':
 			return 'The addon restarts';
 	}
+}
+
+/**
+ * Says what an attempt does, step by step.
+ * @param attempt The attempt.
+ * @returns A short sentence for each step.
+ */
+export function describeAttempt(attempt: Attempt): string[] {
+	const start = attempt.seed === 0 ? [] : [`Random numbers start from ${attempt.seed}`];
+
+	return [...start, ...attempt.deeds.map(describeDeed)];
 }

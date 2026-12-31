@@ -7,7 +7,7 @@ use std::process::Command;
 
 use astral_core::lua::host;
 use astral_phone::Simulator;
-use astral_phone::hunt::{Deed, Failure, Hunt};
+use astral_phone::hunt::{Attempt, Deed, Failure, Hunt};
 use astral_tools_build::files;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -45,6 +45,9 @@ pub struct Reported {
     pub android: bool,
     #[serde(default)]
     pub permissions_off: Vec<String>,
+    /// Where the addon's random numbers start.
+    #[serde(default)]
+    pub random_start: u32,
     #[serde(default)]
     pub steps: Vec<Deed>,
 }
@@ -188,6 +191,7 @@ fn phone_with(folder: &Path, reported: &Reported, state: &Path) -> Result<Simula
         android: reported.android,
         ..Look::default()
     };
+
     let simulator = start_phone(
         &state.join("phone"),
         &look,
@@ -206,16 +210,21 @@ pub fn hunt_for(
     folder: &Path,
     reported: &Reported,
     trials: usize,
-) -> Result<Option<Vec<Deed>>, String> {
+) -> Result<Option<Attempt>, String> {
     let state = repo::scratch()?;
     let mut simulator = phone_with(folder, reported, &state.0)?;
     let mut hunt = Hunt::begin(&mut simulator, &reported.plugin, SEED)?;
 
+    let nothing = Attempt {
+        seed: 0,
+        deeds: Vec::new(),
+    };
+
     if hunt
-        .try_out(&mut simulator, &[])
+        .try_out(&mut simulator, &nothing)
         .is_some_and(|failure| is_reported(&failure, reported))
     {
-        return Ok(Some(Vec::new()));
+        return Ok(Some(nothing));
     }
 
     for _ in 0..trials.div_ceil(TRIALS_PER_STEP) {
@@ -226,7 +235,7 @@ pub fn hunt_for(
             .find(|crash| is_reported(&crash.failure, reported));
 
         if let Some(crash) = found {
-            return Ok(Some(crash.deeds.clone()));
+            return Ok(Some(crash.attempt.clone()));
         }
     }
 
@@ -303,17 +312,21 @@ fn issue_text(issue: u64) -> Result<String, String> {
 
 fn from_report(source: &str, flags: &Flags) -> Result<(), String> {
     let issue = source.parse::<u64>().ok();
+
     let text = match issue {
         Some(issue) => issue_text(issue)?,
         None => fs::read_to_string(source).map_err(|error| format!("{source}: {error}"))?,
     };
+
     let mut reported = Reported {
         issue,
         ..read_report(&text)?
     };
+
     let trials = flags.get("trials").parse().map_err(|_| USAGE.to_owned())?;
     let folder = folder_of(&reported.plugin)?;
     let old = repo::scratch()?;
+
     let tried = if flags.flag("old") {
         source_at(&reported.commit, &folder, &old.0)?
     } else {
@@ -325,12 +338,13 @@ fn from_report(source: &str, flags: &Flags) -> Result<(), String> {
         reported.plugin, reported.stage, reported.message
     );
 
-    let Some(steps) = hunt_for(&tried, &reported, trials)? else {
+    let Some(found) = hunt_for(&tried, &reported, trials)? else {
         println!("no made-up steps fail this way in {trials} tries");
         return Ok(());
     };
 
-    reported.steps = plain(&steps)?;
+    reported.random_start = found.seed;
+    reported.steps = plain(&found.deeds)?;
     println!("it fails again after {} steps", reported.steps.len());
 
     for step in &reported.steps {
@@ -377,7 +391,12 @@ fn replay(file: &Path) -> Result<(), String> {
     let mut simulator = phone_with(folder, &reported, &state.0)?;
     let mut hunt = Hunt::begin(&mut simulator, &reported.plugin, SEED)?;
 
-    match hunt.try_out(&mut simulator, &reported.steps) {
+    let attempt = Attempt {
+        seed: reported.random_start,
+        deeds: reported.steps.clone(),
+    };
+
+    match hunt.try_out(&mut simulator, &attempt) {
         Some(failure) if is_reported(&failure, &reported) => Err(format!(
             "{} fails again: {}",
             reported.plugin, failure.message
