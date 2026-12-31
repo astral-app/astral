@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 
-#[path = "../../../.github/actions/cli-key/closure.rs"]
-#[allow(dead_code)]
-mod closure;
+use crate::workflows::closure;
 
 const HANDS_OVER: &str = "astral_data::give_to_";
 
@@ -76,7 +74,7 @@ fn every_program_hands_over_what_astral_says() {
     let mut programs = Vec::new();
 
     for member in members(&root) {
-        if !closure::closure(&root, &[member.clone()]).contains(&supply) {
+        if !closure::closure(&root, std::slice::from_ref(&member)).contains(&supply) {
             continue;
         }
 
