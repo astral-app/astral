@@ -453,9 +453,9 @@ name = "astral-graphics"
 version = "0.11.0"
 dependencies = [
  "astral-base",
+ "astral-shader",
  "image",
  "jxl-oxide",
- "naga",
  "resvg",
  "serde",
  "serde_json",
@@ -699,6 +699,15 @@ dependencies = [
 [[package]]
 name = "astral-search-rank"
 version = "0.1.0"
+
+[[package]]
+name = "astral-shader"
+version = "0.1.0"
+dependencies = [
+ "naga",
+ "serde",
+ "toml",
+]
 
 [[package]]
 name = "astral-shader-painter"

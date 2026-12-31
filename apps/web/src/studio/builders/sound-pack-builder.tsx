@@ -97,14 +97,6 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 	}
 
 	function putAll(sounds: SoundPack['sounds']) {
-		for (const sound of Object.keys(sounds) as SoundName[]) {
-			const previous = props.pack.sounds[sound];
-
-			if (previous) {
-				URL.revokeObjectURL(previous.url);
-			}
-		}
-
 		edit(props.pack, (pack) => Object.assign(pack.sounds, sounds));
 	}
 
@@ -121,10 +113,7 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 	}
 
 	async function toggleFile(sound: SoundName) {
-		const current = props.pack.sounds[sound];
-
-		if (current) {
-			URL.revokeObjectURL(current.url);
+		if (props.pack.sounds[sound]) {
 			edit(props.pack, (pack) => delete pack.sounds[sound]);
 
 			return;
