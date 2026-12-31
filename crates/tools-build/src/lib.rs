@@ -1,5 +1,6 @@
 pub use astral_dex as dex;
 pub use astral_dex::code as dex_code;
+pub use astral_start::{flags, problems, repo};
 
 pub mod adhoc_sign;
 pub mod android_part;
@@ -28,7 +29,6 @@ pub mod empty_library;
 pub mod extension_logic;
 pub mod feed;
 pub mod files;
-pub mod flags;
 pub mod git_blobs;
 pub mod hex;
 pub mod ipa_archive;
@@ -46,13 +46,11 @@ pub mod macho_strip;
 pub mod phoenix;
 pub mod platform_folding;
 pub mod plugin_requires;
-pub mod problems;
 pub mod readme;
 pub mod release;
 pub mod release_notes;
 pub mod release_upload;
 pub mod releases;
-pub mod repo;
 pub mod sbom;
 pub mod screen_ops;
 pub mod sdk_files;

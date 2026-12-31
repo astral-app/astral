@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 const PROBE: &str = "studio.probe";
 const FILE: &str = "probe-test.lua";
+
 const MANIFEST: &str = r#"schema = 1
 id = "studio.probe"
 name = "Probe"
@@ -74,9 +75,11 @@ fn a_test_stops_on_the_line_that_fails_and_leaves_the_phone_usable() {
         &mut simulator,
         "local sent = phone.send(\"hello\"):wait()\nassert(sent.status == 200)\n\nassert(phone.sent().content == \"goodbye\")\nphone.send(\"never\")\n",
     );
+
     let Progress::Failed { line, message } = progress else {
         panic!("{progress:?}");
     };
+
     assert_eq!(line, 4, "{message}");
     assert_eq!(lines, [1]);
 
@@ -85,6 +88,17 @@ fn a_test_stops_on_the_line_that_fails_and_leaves_the_phone_usable() {
         "phone.send(\"still here\"):wait()\nassert(phone.sent().content == \"still here\")\n",
     );
     assert_eq!(progress, Progress::Passed);
+
+    for source in [
+        "phone.send(\"one\"):wait()\nlocal a = 1\nassert(a == 2)\n",
+        "phone.send(\"two\"):wait()\n\nerror(\"stop here\")\n",
+    ] {
+        let (progress, _) = run(&mut simulator, source);
+        assert!(
+            matches!(progress, Progress::Failed { line: 3, .. }),
+            "{progress:?}"
+        );
+    }
 
     let _ = std::fs::remove_dir_all(&folder);
 }

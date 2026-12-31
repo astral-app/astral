@@ -4,6 +4,7 @@ use crate::changes;
 use crate::lint;
 use crate::test;
 use crate::workflows;
+use astral_start::rust;
 use astral_tools_build::flags::Flags;
 use astral_tools_build::repo::{self, strings, under};
 
@@ -190,8 +191,8 @@ pub fn rules() -> Vec<Rule> {
             |files, _| crate::objc_calls::check(files),
         ),
         Rule::whole("rust", rust, |_, _| {
-            lint::lint_rust()?;
-            lint::test_rust()
+            rust::check_code()?;
+            rust::test()
         }),
         Rule::files(
             "lua format",

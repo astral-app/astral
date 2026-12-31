@@ -28,6 +28,7 @@ members = [
 	"crates/search-rank",
 	"crates/shader-painter",
 	"crates/sounds",
+	"crates/start",
 	"crates/sync-format",
 	"crates/text",
 	"crates/tools",

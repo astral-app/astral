@@ -11,13 +11,18 @@ const MOST_ON_A_SCREEN: usize = 60;
 const MOST_ALIKE: usize = 4;
 const NUMBERED: [&str; 3] = ["astral.sheet.", "astral.input.", "astral.tap."];
 const UNNAMED: &str = "unnamed";
-pub const SENTENCE: &str = "I was about to say something important";
+const SENTENCE: &str = "I was about to say something important";
+
+/// Whether an addon drew this control itself, in a message or on a sheet.
+pub fn is_drawn_by_addon(node: &Value) -> bool {
+    let id = routes::id_of(node);
+
+    NUMBERED.iter().any(|prefix| id.starts_with(prefix))
+}
 
 /// What a person calls a control. The numbers in the names of an addon's controls change.
 fn steady_name(pressed: &Pressed<'_>) -> String {
-    let id = routes::id_of(pressed.node);
-
-    if !NUMBERED.iter().any(|prefix| id.starts_with(prefix)) {
+    if !is_drawn_by_addon(pressed.node) {
         return name_of(pressed);
     }
 
@@ -92,8 +97,8 @@ fn controls(simulator: &mut Simulator) -> Vec<Control> {
     found
 }
 
-/// Presses the control an addon or astral put on the screen, unless it is not there.
-pub fn press(simulator: &mut Simulator, label: &str, after: usize, hold: bool) {
+/// Presses the control an addon or astral put on the screen, or answers false when it is not there.
+pub fn press(simulator: &mut Simulator, label: &str, after: usize, hold: bool) -> bool {
     let node = controls(simulator)
         .into_iter()
         .filter(|control| control.label == label && control.hold == hold)
@@ -104,6 +109,8 @@ pub fn press(simulator: &mut Simulator, label: &str, after: usize, hold: bool) {
     if let Some(node) = node {
         simulator.touch(&[node], touch);
     }
+
+    node.is_some()
 }
 
 fn kind_of(label: &str) -> String {

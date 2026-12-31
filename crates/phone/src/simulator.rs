@@ -4,6 +4,7 @@ mod connection;
 mod life;
 mod links;
 mod listening;
+mod loading;
 mod moment;
 mod paging;
 mod polling;
@@ -17,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
+use astral_core::settings::{navigator, pages::settings_route_of};
 use astral_core::support::local_clock::{self, LocalZone};
-use astral_core::wire::decorate::FIRST_TAG_ID;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_core::wire::refresh_scope;
 use astral_guest::Payload;
@@ -62,16 +63,19 @@ use crate::server_settings::{
 };
 
 use crate::session::{Phone, Start};
+use crate::silence::Again;
 use crate::spoken::{Spoken, spoken};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
+use crate::together::Together;
 use crate::why::Why;
 use bots::AskedMenu;
 use calls::Calls;
 pub use connection::Network;
 use connection::{Connection, OFFLINE_ERROR};
 use listening::Listening;
+use loading::Loading;
 pub use moment::Moment;
 use reading::Reading;
 use requests::HeldRequest;
@@ -116,6 +120,8 @@ const CUSTOM_STATUS: u8 = 4;
 const BLOCKED: u8 = 2;
 const SEARCH: &str = "search";
 const SEARCH_RESULTS: &str = "search.results";
+const PROFILE: &str = "profile";
+const NOTIFICATIONS_PAGE: &str = "notifications";
 const SEARCH_PREVIEW: &str = "search.preview";
 const FORWARD: &str = "forward";
 const REACTIONS: &str = "reactions";
@@ -126,6 +132,7 @@ const MAX_GROUP_PICKS: usize = 24;
 const FORWARDED: u64 = 1;
 const PUBLIC_THREAD: u64 = 11;
 const TEST_CHANNEL: &str = "test-channel";
+const SETTINGS: &str = "settings";
 const SETTINGS_PAGE: &str = "settings.row.astral.";
 const GATE: &str = "astral.support-gate";
 const GATE_ACCEPTED: &str = "accepted";
@@ -291,6 +298,7 @@ pub struct Simulator {
     listening: Option<Listening>,
     viewing: Option<Viewing>,
     reading: Reading,
+    loading: Loading,
     signed_in: bool,
     android: bool,
     push: bool,
@@ -311,6 +319,7 @@ pub struct Simulator {
     waiting: Vec<Waiting>,
     held: Vec<HeldRequest>,
     journal: Journal,
+    pub(crate) together: Together,
     crowd: Option<Crowd>,
     calls: Calls,
     heard: Option<BTreeSet<String>>,
@@ -492,7 +501,7 @@ pub(crate) fn is_from_discord(node: &Value) -> bool {
 
 /// Whether Discord drew the node with this number, not astral or an addon.
 pub(crate) fn is_discords(id: i64) -> bool {
-    !ASTRAL_NODES.contains(&id) && id < i64::from(FIRST_TAG_ID)
+    !ASTRAL_NODES.contains(&id) && id < i64::from(dress::FIRST_ASTRAL_NODE)
 }
 
 fn covers_field(pressed: &Pressed<'_>) -> bool {
@@ -664,7 +673,7 @@ fn place_in_list(node: &Value, above: &[&Value]) -> Option<(i32, i32)> {
 impl Simulator {
     pub fn start(setup: Setup, ask: Ask) -> Result<Simulator, String> {
         let server = world_of(&setup);
-        let client = server.as_told();
+        let client = server.as_ready();
         let mut start = setup.start;
 
         if start.discord_directory.is_empty() {
@@ -696,7 +705,7 @@ impl Simulator {
         }
 
         let phone = Phone::start(start, &property_names(), ask);
-        let channel = opening_channel(&client.snapshot())
+        let channel = opening_channel(&server.as_told().snapshot())
             .unwrap_or_default()
             .to_owned();
 
@@ -770,6 +779,7 @@ impl Simulator {
             listening: None,
             viewing: None,
             reading: Reading::default(),
+            loading: Loading::default(),
             signed_in: setup.me.is_some(),
             android,
             push,
@@ -790,6 +800,7 @@ impl Simulator {
             waiting: Vec::new(),
             held: Vec::new(),
             journal: Journal::default(),
+            together: Together::default(),
             crowd: None,
             calls: Calls::default(),
             heard: None,
@@ -867,11 +878,11 @@ impl Simulator {
         match self.wanted.filter(|wanted| wanted.capture() == name) {
             Some(Wanted::Opened(screen)) => {
                 self.wanted = None;
-                self.open_screen(screen);
+                self.show_screen(screen);
             }
             Some(Wanted::Swapped(screen)) => {
                 self.wanted = None;
-                self.swap(screen.route);
+                self.show_swapped(screen);
             }
             None => {}
         }
@@ -881,6 +892,7 @@ impl Simulator {
 
     pub fn boot(&mut self) {
         self.note(Some(Cause::Start));
+        self.preload_directs();
         self.open(ROOT);
 
         if !self.channel.is_empty() {
@@ -911,7 +923,8 @@ impl Simulator {
         self.accounts.is_second = second;
         self.store = store;
         accept_support_gate(&self.accounts.root, &self.server.me);
-        self.client = self.server.as_told();
+        self.client = self.server.as_ready();
+        self.stop_loading();
         self.store.write(&self.client.rows());
         self.calls = Calls::default();
         self.draft.clear();
@@ -921,11 +934,12 @@ impl Simulator {
         self.person = None;
         self.search = Search::default();
         self.stack.clear();
-        opening_channel(&self.client.snapshot())
+        opening_channel(&self.server.as_told().snapshot())
             .unwrap_or_default()
             .clone_into(&mut self.channel);
         self.server.restart();
         self.sync();
+        self.preload_directs();
         self.open(ROOT);
         self.stale = true;
 
@@ -1420,6 +1434,13 @@ impl Simulator {
         true
     }
 
+    /// Opens the settings page of an addon from Discord's settings.
+    pub(crate) fn open_settings_of(&mut self, plugin: &str) {
+        self.visit(SETTINGS);
+        navigator::open_routes(&[settings_route_of(plugin)]);
+        self.phone.settle();
+    }
+
     pub fn go_to(&mut self, target: &str) -> Result<(), String> {
         self.note(Some(Cause::Open {
             route: target.to_owned(),
@@ -1430,7 +1451,7 @@ impl Simulator {
             [TEST_CHANNEL] => self.visit_channel(None),
             ["channel", _, channel] => self.visit_channel(Some(channel)),
             ["settings", page] => {
-                self.visit("settings");
+                self.visit(SETTINGS);
                 let wanted = format!("{SETTINGS_PAGE}{page}");
                 let row = self
                     .phone
@@ -1481,6 +1502,11 @@ impl Simulator {
     }
 
     fn open_screen(&mut self, screen: Screen) {
+        self.load_page(screen.route);
+        self.show_screen(screen);
+    }
+
+    fn show_screen(&mut self, screen: Screen) {
         if !self.library.has(screen.capture) {
             self.load(Wanted::Opened(screen));
             return;
@@ -1572,6 +1598,7 @@ impl Simulator {
             self.forget_writing();
         }
 
+        self.keep_loaded();
         self.draw();
         self.keep_frame();
 
@@ -2513,6 +2540,11 @@ impl Simulator {
             return;
         };
 
+        self.load_page(screen.route);
+        self.show_swapped(screen);
+    }
+
+    fn show_swapped(&mut self, screen: Screen) {
         if !self.library.has(screen.capture) {
             self.load(Wanted::Swapped(screen));
         } else if let Some(stop) = self.stack.last_mut() {
@@ -2925,7 +2957,7 @@ impl Simulator {
 
     fn open_profile(&mut self, person: String) {
         self.person = Some(person);
-        self.open("profile");
+        self.open(PROFILE);
     }
 
     fn open_private(&mut self, people: &[String], node: &Value) {
@@ -2955,7 +2987,7 @@ impl Simulator {
             return;
         }
 
-        if !self.client.messages.contains_key(id) {
+        if !self.server.messages.contains_key(id) {
             let readable = self.client.channels.get(id).is_some_and(|channel| {
                 matches!(
                     channel["type"].as_u64(),
@@ -4145,6 +4177,12 @@ impl Simulator {
 
     pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {
         self.note(Some(self.deed_of(command)));
+        self.note_deed(
+            Again::Person {
+                command: command.clone(),
+            },
+            command["kind"].as_str().unwrap_or_default(),
+        );
         let act: Doing =
             serde_json::from_value(command.clone()).map_err(|error| error.to_string())?;
         let channel = command["channel"]
@@ -4224,6 +4262,12 @@ impl Simulator {
     }
 
     pub fn gateway(&mut self, event: Value) {
+        self.note_deed(
+            Again::Gateway {
+                event: event.clone(),
+            },
+            event["t"].as_str().unwrap_or_default(),
+        );
         let name = event["t"].as_str().unwrap_or_default().to_owned();
         self.note(Some(Cause::Gateway {
             event: name,
@@ -4366,6 +4410,8 @@ impl Simulator {
         }
 
         self.send_waiting();
+        self.bring_loaded();
+        self.keep_loaded();
         self.deliver();
 
         let pumped = self.phone.pump(now_ms);
@@ -4379,7 +4425,7 @@ impl Simulator {
 
         for message in pumped.injected {
             if let Ok(event) = serde_json::from_str::<Value>(&message) {
-                self.gateway(event);
+                self.alone(|simulator| simulator.gateway(event));
             }
         }
 
@@ -4408,6 +4454,8 @@ impl Simulator {
                 .map(|request| json!({ "kind": "unsupported", "name": request })),
         );
         self.journal.tell(&self.effects);
+        let steps = self.take_steps();
+        self.effects.extend(steps);
         self.look_up_links();
         self.journal.refreshed(refresh_scope::take_asked());
 

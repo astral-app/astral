@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::repo::{self, strings};
 use crate::repository_tests::{self, RepositoryReads, TestScope};
-use astral_tools_build::repo::{self, strings};
 
 const LOCKFILE: &str = "Cargo.lock";
 

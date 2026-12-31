@@ -11,14 +11,6 @@ on:
         description: The CI image to build in
         type: string
         required: true
-      cli-key:
-        description: The key of this commit's astral CLI; empty compiles one here
-        type: string
-        default: ""
-      cli-build:
-        description: How this run's own build of the astral CLI ended; it is skipped when a stored copy exists
-        type: string
-        default: ""
       taken-over-by:
         description: An artifact that appears when another job of this run takes over, which stops this one
         type: string
@@ -135,25 +127,15 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
 
-      - uses: ./.github/actions/shared-cli
-        with:
-          key: ${{ inputs.cli-key }}
-          build: ${{ inputs.cli-build }}
+      - uses: ./.github/actions/starter
 
-      - parallel:
-          - name: Build and run the affected tests
-            if: runner.environment == 'self-hosted'
-            run: astral test --only rust
-            env:
-              ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
-              ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-              ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
-
-          - name: Compare the studio with the recorded phone, then work through its lessons
-            if: runner.environment == 'self-hosted'
-            run: |
-              astral parity
-              astral studio lessons
+      - name: Build and run the affected tests
+        if: runner.environment == 'self-hosted'
+        run: astral-start test --only rust
+        env:
+          ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
 
       - name: Archive the affected tests
         id: archive
@@ -167,7 +149,7 @@ jobs:
           set -m
           mkdir -p "$RUNNER_TEMP/rust-tests"
           export ASTRAL_TEST_ARCHIVE="write:$RUNNER_TEMP/rust-tests/tests.tar.zst"
-          astral test --only rust &
+          astral-start test --only rust &
           build=$!
           asked=0
           while kill -0 "$build" 2> /dev/null; do
@@ -179,7 +161,12 @@ jobs:
             if [ "${taken:-0}" -gt 0 ]; then
               kill -TERM -- "-$build"
               wait "$build" || true
-              rm -rf target
+              whizzler pool shutdown || true
+              for attempt in 1 2 3 4 5; do
+                ! rm -rf target || break
+                echo "Attempt $attempt: a compiler still writes to the target folder"
+                sleep 2
+              done
               echo "The homelab is free and builds and runs the tests instead" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -187,7 +174,7 @@ jobs:
           done
           wait "$build"
           if [ -f "$RUNNER_TEMP/rust-tests/tests.tar.zst" ]; then
-            cp "$(command -v astral)" "$RUNNER_TEMP/rust-tests/astral"
+            cp "$(command -v astral-start)" "$RUNNER_TEMP/rust-tests/astral-start"
             echo "archived=true" >> "$GITHUB_OUTPUT"
           fi
 

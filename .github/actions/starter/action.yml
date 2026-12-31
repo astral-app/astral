@@ -1,0 +1,54 @@
+name: Use the starter
+description: Puts astral-start on the PATH, the small program that lints the Rust code and compiles and runs the Rust tests. It is stored per C library and compiled here when no copy exists, so no job waits for the whole astral CLI to do that.
+
+runs:
+  using: composite
+  steps:
+    - name: Name this build of the starter
+      id: key
+      shell: bash
+      run: |
+        set -euo pipefail
+        digest=$(
+          {
+            git -c safe.directory='*' ls-files -s -- .cargo/config.toml Cargo.toml crates/start rust-toolchain.toml
+            awk 'BEGIN { RS = ""; ORS = "\n\n" } !/\nsource = / { sub(/\nversion = "[^"]*"/, "") } { print }' Cargo.lock
+          } | sha256sum | cut -c1-40
+        )
+        glibc=$(getconf GNU_LIBC_VERSION | cut -d ' ' -f2)
+        echo "key=astral-start-$RUNNER_OS-$RUNNER_ARCH-glibc-$glibc-$digest" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the stored copy
+      id: stored
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-start
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Put the starter on the PATH
+      shell: bash
+      env:
+        STORED: ${{ steps.stored.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        if [ "$STORED" != true ]; then
+          "$(command -v whizzler || command -v mbx || command -v cargo)" build --quiet -p astral-start
+          mkdir -p .astral-start
+          cp target/debug/astral-start .astral-start/astral-start
+        fi
+        folder="$RUNNER_TEMP/astral-start"
+        mkdir -p "$folder"
+        cp .astral-start/astral-start "$folder/astral-start"
+        echo "$folder" >> "$GITHUB_PATH"
+
+    - name: Store it
+      if: steps.stored.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-start
+        key: ${{ steps.key.outputs.key }}
+
+    - name: Remove the unpacked copy
+      shell: bash
+      run: rm -rf .astral-start

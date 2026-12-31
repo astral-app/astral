@@ -1285,6 +1285,16 @@ button.console-row {
 	color: var(--fg-muted);
 }
 
+.matrix-cell.parted .matrix-stage {
+	outline: 2px solid #f0b232;
+}
+
+.matrix-note {
+	max-width: 260px;
+	margin: 0;
+	color: var(--fg);
+}
+
 .matrix-stage {
 	position: relative;
 	overflow: hidden;

@@ -185,11 +185,4 @@ end
 phone.shows = bench.shows
 phone.eval = bench.eval
 
-return function(test)
-	local failed_at
-	local passed, message = xpcall(test, function(message)
-		failed_at = line_of_test()
-		return message
-	end)
-	return passed, message, failed_at
-end
+return pcall
