@@ -150,6 +150,19 @@ struct LintRequest {
     files: BTreeMap<String, String>,
 }
 
+fn translations_in(files: &BTreeMap<String, String>) -> astral_lsp::toast_checks::Translations {
+    files
+        .iter()
+        .filter(|(path, _)| Path::new(path).parent() == Some(Path::new("i18n")))
+        .filter_map(|(path, text)| {
+            Some((
+                astral_lsp::workspace::locale_of(Path::new(path))?,
+                text.clone(),
+            ))
+        })
+        .collect()
+}
+
 fn lint(request: LintRequest) -> Vec<Problem> {
     let entries = request.entries.map(|entries| {
         ApiEntries::new(entries)
@@ -180,6 +193,10 @@ fn lint(request: LintRequest) -> Vec<Problem> {
         };
 
         problems.extend(astral_lsp::types::type_problems(&request.source, &modules));
+        problems.extend(astral_lsp::toast_checks::problems(
+            &request.source,
+            &translations_in(&request.files),
+        ));
     }
 
     problems.sort_by_key(|problem| (problem.line, problem.severity));
@@ -515,6 +532,33 @@ struct LayersRequest {
     offsets: Vec<[f32; 2]>,
 }
 
+/// Frames of a shader drawn small, each `width` by `height` points of red, green and blue.
+#[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct ClipRequest {
+    frames: String,
+    width: usize,
+    height: usize,
+    begins_s: f64,
+}
+
+#[cfg(feature = "preview")]
+fn shader_flashes(
+    request: &ClipRequest,
+) -> Result<Vec<astral_core::render::flashing::Flashing>, String> {
+    use astral_core::render::flashing::{HIGH, WIDE, find};
+
+    let frames = astral_core::support::base64::decode_base64(&request.frames)
+        .ok_or("the frames are not base64")?;
+
+    Ok(find(
+        &frames,
+        [request.width, request.height],
+        [WIDE, HIGH],
+        request.begins_s,
+    ))
+}
+
 #[cfg(feature = "preview")]
 fn phoenix_draw(request: &DrawRequest) -> astral_layout::draw::Drawing {
     let draw = if request.inspected {
@@ -741,6 +785,7 @@ mod ask;
 
 #[cfg(feature = "bench")]
 mod bench;
+
 mod bridge_jobs;
 
 mod clip;

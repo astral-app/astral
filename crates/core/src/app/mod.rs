@@ -999,10 +999,12 @@ pub fn tweens_active() -> bool {
     crate::wire::tween::astral_wire_tweens_active() != 0
 }
 
-/// Stops endless motion, such as pulsing dots, while the phone asks for less of it.
+/// Stops endless motion, such as pulsing dots, while the phone asks for less of it, and tells addons to look again.
 pub fn set_reduced_motion(reduced: bool) {
-    crate::wire::loops::set_reduced(reduced);
-    host::wake_tweens();
+    if crate::wire::loops::set_reduced(reduced) {
+        host::wake_tweens();
+        emit_event(Event::ScreenChange.value());
+    }
 }
 
 /// Holds living backgrounds still while the phone is in Low Power Mode or warm.

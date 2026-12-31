@@ -24,6 +24,7 @@ import { GpuVideos } from './gpu-videos';
 import { arranging, inspecting, pickingColours } from './inspecting';
 import { packFamily } from './label-runs';
 import { rowsMovedBy } from './keep-rows';
+import { lessMotion } from './less-motion';
 import { createPageGlide } from './page-glide';
 import { pagesOf, restingPage } from './page-snap';
 import { afterPause } from './phone-window';
@@ -208,7 +209,7 @@ export function GpuScreen(props: GpuScreenProps) {
 	}
 
 	function turnPages(before: DrawScroller[], after: DrawScroller[]) {
-		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const still = lessMotion();
 
 		for (const { path, offset } of after) {
 			const shown = before.find((scroller) => scroller.path === path);
