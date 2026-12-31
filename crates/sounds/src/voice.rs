@@ -59,6 +59,17 @@ const RETRO: &[Partial] = &[
 ];
 
 impl Voice {
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "soft" => Self::Soft,
+            "bell" => Self::Bell,
+            "wood" => Self::Wood,
+            "glass" => Self::Glass,
+            "retro" => Self::Retro,
+            _ => return None,
+        })
+    }
+
     pub fn partials(self) -> &'static [Partial] {
         match self {
             Self::Soft => SOFT,

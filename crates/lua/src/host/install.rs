@@ -257,6 +257,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         &[
             ("speak", api::audio_speak),
             ("play", api::audio_play),
+            ("notes", super::notes::play),
+            ("prepare", super::notes::prepare),
             ("stop", api::audio_stop),
             ("stream", api::audio_stream),
         ],
