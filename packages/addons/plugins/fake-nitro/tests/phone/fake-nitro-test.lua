@@ -1,10 +1,17 @@
 local EMOJI = "https://cdn.discordapp.com/emojis/900000000000000001.webp?size=48&name=party&animated=true"
 local STICKER = "https://media.discordapp.net/stickers/900000000000000002.gif?size=160&name=Wave"
+local EMBED_LINKS = "16384"
 
 phone.settle()
 assert(phone.send("hello"):wait().status == 200, "plain messages pass")
 assert(phone.sent().content == "hello", "plain messages stay as they were")
 
+phone.change_channel({
+	permission_overwrites = {
+		{ id = "1575508337838006282", type = 0, allow = "0", deny = EMBED_LINKS },
+	},
+})
+phone.settle()
 local before = #phone.messages()
 local held = phone.send("hi <a:party:900000000000000001>!")
 assert(held:held() and phone.shows("Links won't embed here"), "asks first where links don't embed")
