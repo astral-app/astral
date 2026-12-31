@@ -180,6 +180,7 @@ mod sigstore;
 mod slash_commands;
 mod sound_owners;
 mod source_health;
+mod stand_aside;
 mod star_prompt;
 mod sticker_identifiers;
 
