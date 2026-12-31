@@ -1434,7 +1434,7 @@ impl Vm {
             return false;
         };
 
-        if origins::needs_place(&native, &self.stack[base..base + count]) {
+        if origins::is_on() && origins::needs_place(&native, &self.stack[base..base + count]) {
             return false;
         }
 
@@ -1596,7 +1596,7 @@ impl Vm {
             return false;
         };
 
-        if origins::needs_place_to_join(&self.stack[at..at + count]) {
+        if origins::is_on() && origins::needs_place_to_join(&self.stack[at..at + count]) {
             return false;
         }
 

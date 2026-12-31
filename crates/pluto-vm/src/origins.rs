@@ -399,23 +399,18 @@ pub(crate) fn enter(frames: &[Frame], native: &Native, arguments: &[Value]) -> S
 /// Whether the call has to go through the interpreter, which knows the line it is on.
 #[inline(always)]
 pub(crate) fn needs_place(native: &Native, arguments: &[Value]) -> bool {
-    is_on() && follows(native, arguments)
+    follows(native, arguments)
 }
 
-fn joins(values: &[Value]) -> bool {
+pub(crate) fn needs_place_to_join(values: &[Value]) -> bool {
     values
         .iter()
         .any(|value| has_origin(value) || is_number(value))
 }
 
 #[inline(always)]
-pub(crate) fn needs_place_to_join(values: &[Value]) -> bool {
-    is_on() && joins(values)
-}
-
-#[inline(always)]
 pub(crate) fn joined(frames: &[Frame], values: &[Value], result: &Value) {
-    if needs_place_to_join(values) {
+    if is_on() && needs_place_to_join(values) {
         note_joined(frames, values, result);
     }
 }
