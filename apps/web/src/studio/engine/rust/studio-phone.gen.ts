@@ -52,7 +52,7 @@ export type JudgeReply = PhoneJudgeMovement.Movements | null | Array<PhoneJudgeG
 
 export type LineJob = { request: number; text?: string | null };
 
-export type ObjectCommand = { command: 'at'; node: number } | { command: 'read'; places: Array<WorldObjects.ObjectPlace> } | { command: 'edit'; change: PhoneSimulatorObjects.ObjectChange } | { command: 'undo' } | { command: 'showing'; place: WorldObjects.ObjectPlace };
+export type ObjectCommand = { command: 'at'; nodes: Array<number> } | { command: 'read'; places: Array<WorldObjects.ObjectPlace> } | { command: 'edit'; change: PhoneSimulatorObjects.ObjectChange } | { command: 'undo' } | { command: 'showing'; place: WorldObjects.ObjectPlace };
 
 export type ObjectReply = ReadObjects | Array<number> | boolean | null;
 

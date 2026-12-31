@@ -569,7 +569,7 @@ pub struct ViewAs {
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum ObjectCommand {
-    At { node: i32 },
+    At { nodes: Vec<i32> },
     Read { places: Vec<ObjectPlace> },
     Edit { change: ObjectChange },
     Undo,
@@ -594,8 +594,8 @@ pub enum ObjectReply {
 /// Reads and changes what the simulated Discord holds.
 pub fn object(command: ObjectCommand) -> Result<ObjectReply, String> {
     with_phone(|simulator| match command {
-        ObjectCommand::At { node } => Ok(ObjectReply::Objects(ReadObjects {
-            objects: simulator.objects_at(node),
+        ObjectCommand::At { nodes } => Ok(ObjectReply::Objects(ReadObjects {
+            objects: simulator.objects_at(&nodes),
             can_undo: simulator.can_undo_object(),
         })),
         ObjectCommand::Read { places } => Ok(ObjectReply::Objects(ReadObjects {

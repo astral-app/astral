@@ -87,20 +87,27 @@ fn looks_different(plain: Option<&View>, marked: Option<&View>, unseen: &[u16]) 
 }
 
 impl Simulator {
-    /// The objects behind something on the screen, or those of the open page where nothing there has any.
-    pub fn objects_at(&self, node: i32) -> Vec<Object> {
+    /// The objects behind what a finger points at, given every node there from the front to the back.
+    /// Empty layers often lie over the chat, so a message further back wins over them.
+    pub fn objects_at(&self, nodes: &[i32]) -> Vec<Object> {
         let tree = self.phone.tree().unwrap_or_default();
-        let mut above = Vec::new();
-        let hit = locate(&tree, i64::from(self.recorded(node)), &mut above);
-        above.reverse();
+        let found: Vec<Vec<ObjectPlace>> = nodes
+            .iter()
+            .filter_map(|node| self.objects_named(&tree, *node))
+            .collect();
 
-        let places = hit
-            .into_iter()
-            .chain(above)
-            .flat_map(names_of)
-            .flat_map(ids_in)
-            .map(|id| self.server.objects_of(id, &self.channel))
-            .find(|found| !found.is_empty())
+        let is_around = |places: &&Vec<ObjectPlace>| {
+            places.first().is_none_or(|place| {
+                place.kind == ObjectKind::Guild
+                    || (place.kind == ObjectKind::Channel && place.id == self.channel)
+            })
+        };
+
+        let places = found
+            .iter()
+            .find(|places| !is_around(places))
+            .or_else(|| found.first())
+            .cloned()
             .or_else(|| {
                 let person = self.person.as_deref()?;
                 Some(self.server.objects_of(person, &self.channel))
@@ -108,6 +115,19 @@ impl Simulator {
             .unwrap_or_else(|| self.server.objects_of_channel(&self.channel));
 
         self.objects(&places)
+    }
+
+    fn objects_named(&self, tree: &Value, node: i32) -> Option<Vec<ObjectPlace>> {
+        let mut above = Vec::new();
+        let hit = locate(tree, i64::from(self.recorded(node)), &mut above);
+        above.reverse();
+
+        hit.into_iter()
+            .chain(above)
+            .flat_map(names_of)
+            .flat_map(ids_in)
+            .map(|id| self.server.objects_of(id, &self.channel))
+            .find(|found| !found.is_empty())
     }
 
     pub fn objects(&self, places: &[ObjectPlace]) -> Vec<Object> {

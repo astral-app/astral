@@ -1,7 +1,9 @@
 import { createSignal } from 'solid-js';
 
 const [pickingObject, setPickingObject] = createSignal(false, { ownedWrite: true });
-const [pickedNode, setPickedNode] = createSignal<{ node: number } | null>(null);
+const [pickedNodes, setPickedNodes] = createSignal<readonly number[]>([], {
+	ownedWrite: true,
+});
 const [objectsOpen, setObjectsOpen] = createSignal(false, { ownedWrite: true });
 
 export {
@@ -9,10 +11,10 @@ export {
 	pickingObject,
 	/** Turns picking data on or off. */
 	setPickingObject,
-	/** What was last tapped while picking data. */
-	pickedNode,
+	/** Every node under the last tap that picked data, from the front to the back. */
+	pickedNodes,
 	/** Sets what was tapped while picking data. */
-	setPickedNode,
+	setPickedNodes,
 	/** Whether data is shown next to the phone, which needs every node outlinable. */
 	objectsOpen,
 	/** Says whether data is shown next to the phone. */

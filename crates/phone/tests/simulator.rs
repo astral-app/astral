@@ -401,9 +401,15 @@ fn place_of(objects: &[Object], kind: &str) -> ObjectPlace {
 fn a_message_on_the_screen_opens_its_data_and_an_edit_is_drawn_and_undone() {
     let mut run = start(None, "usual");
     let (row, message) = run.row("the new build looks");
-    let objects = run.simulator.objects_at(row);
+    let objects = run.simulator.objects_at(&[row]);
     let user = place_of(&objects, "user");
     assert_eq!(place_of(&objects, "message").id, message);
+
+    let layer = run
+        .node(|node| node["props"]["accessibilityId"].is_null())
+        .expect("a layer without a name");
+    let behind = run.simulator.objects_at(&[layer, row]);
+    assert_eq!(place_of(&behind, "message").id, message);
 
     for kind in ["member", "channel", "guild"] {
         place_of(&objects, kind);
@@ -452,7 +458,7 @@ end, {"GUILD_MEMBER_UPDATE"})
 "#;
     let mut run = start(Some(source), "usual");
     let (row, _) = run.row("the new build looks");
-    let user = place_of(&run.simulator.objects_at(row), "user");
+    let user = place_of(&run.simulator.objects_at(&[row]), "user");
     run.simulator
         .edit_object(&change(&user, "global_name", &json!("Renamed")))
         .expect("an edit");

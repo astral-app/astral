@@ -23,10 +23,10 @@ import { setOutlinedNodes } from '~/studio/sim/outlined-nodes';
 import { Button } from '~/ui';
 
 import {
-	pickedNode,
+	pickedNodes,
 	pickingObject,
 	setObjectsOpen,
-	setPickedNode,
+	setPickedNodes,
 	setPickingObject,
 } from './object-picks';
 import { colorText, fieldText, readField, withRole } from './object-values';
@@ -244,9 +244,9 @@ export function ObjectPanel(props: { control: PhoneControl }) {
 		setCanUndo(read?.can_undo ?? false);
 	}
 
-	function open(node: number) {
+	function open(nodes: readonly number[]) {
 		return attempt(async () => {
-			const read = await props.control.objects({ command: 'at', node });
+			const read = await props.control.objects({ command: 'at', nodes: [...nodes] });
 
 			setObjects(read.objects);
 			setCanUndo(read.can_undo);
@@ -281,9 +281,9 @@ export function ObjectPanel(props: { control: PhoneControl }) {
 		}
 	}
 
-	createEffect(pickedNode, (picked) => {
-		if (picked) {
-			void open(picked.node);
+	createEffect(pickedNodes, (picked) => {
+		if (picked.length > 0) {
+			void open(picked);
 		}
 	});
 	createEffect(
@@ -300,7 +300,7 @@ export function ObjectPanel(props: { control: PhoneControl }) {
 	});
 	onCleanup(() => {
 		setPickingObject(false);
-		setPickedNode(null);
+		setPickedNodes([]);
 		setObjectsOpen(false);
 		void point(undefined);
 	});
