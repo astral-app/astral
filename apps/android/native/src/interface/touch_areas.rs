@@ -3,7 +3,6 @@ use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JIntArray, JObject, JValue};
 
-use crate::runtime::java;
 
 const DOWN: i32 = 0;
 const UP: i32 = 1;
