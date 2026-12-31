@@ -20,7 +20,6 @@ astral = {
 		section = fn()
 			return { switch = fn() end, choice = fn() end }
 		end,
-		on_change = fn() end,
 	},
 	time = {
 		now_ms = || -> now,

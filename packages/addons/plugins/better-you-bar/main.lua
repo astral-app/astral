@@ -193,7 +193,3 @@ astral.ui.insert({ id = BAR, path = "^" }, fn()
 		},
 	} or nil
 end)
-
-for _, key in ipairs({ "showDirectMessages", "showFavorites", "starTarget", "hideNotifications", "showSettings", "background", "backgroundImage" }) do
-	astral.settings.on_change(key, || -> astral.ui.refresh())
-end
