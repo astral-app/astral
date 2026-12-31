@@ -106,6 +106,8 @@ tools! {
     "sound_styles": Nothing => Vec<astral_sounds::Style> = |_| Ok(astral_sounds::styles());
     "sound_surprise": Json<u32> => astral_sounds::Sound = |Json(seed)| Ok(astral_sounds::surprise(seed));
     "sound_wav": Json<astral_sounds::SoundRequest> => String = |Json(request)| astral_sounds::wav(&request).map(|file| STANDARD.encode(file));
+    "handwriting_fonts": Json<astral_handwriting::FontRequest> => Vec<astral_handwriting::DrawnFont> = |Json(request)| astral_handwriting::fonts(&request);
+    "handwriting_read": String => Option<astral_handwriting::Drawing> = |file| Ok(STANDARD.decode(file).ok().and_then(|file| astral_handwriting::drawing_in(&file)));
     "indent_after": String => String = |before| Ok(format::indent_after(&before));
     "indent_of": Json<(String, String)> => String = |Json((before, line))| Ok(format::indent_of(&before, &line));
     "lint": Json<LintRequest> => Vec<Problem> = |Json(request)| Ok(crate::lint(request));

@@ -50,6 +50,9 @@ default-features = false
 features = ["lottie"]
 optional = true
 
+[dependencies.astral-handwriting]
+path = "../handwriting"
+
 [dependencies.astral-layout]
 path = "../layout"
 optional = true

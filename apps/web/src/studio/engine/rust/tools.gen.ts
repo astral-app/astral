@@ -2,6 +2,8 @@ import type { JsonObject, JsonValue } from '~/json';
 
 import type * as CoreAppUiAudit from './core-app-ui-audit.gen';
 import type * as GraphicsFlashing from './graphics-flashing.gen';
+import type * as HandwritingDrawing from './handwriting-drawing.gen';
+import type * as HandwritingFont from './handwriting-font.gen';
 import type * as Layout from './layout.gen';
 import type * as LayoutDraw from './layout-draw.gen';
 import type * as LayoutLayers from './layout-layers.gen';
@@ -59,6 +61,8 @@ export type Tools = {
 	sound_styles: { input: null; reply: Array<SoundsStyles.Style> };
 	sound_surprise: { input: number; reply: Sounds.Sound };
 	sound_wav: { input: Sounds.SoundRequest; reply: string };
+	handwriting_fonts: { input: HandwritingFont.FontRequest; reply: Array<HandwritingFont.DrawnFont> };
+	handwriting_read: { input: string; reply: HandwritingDrawing.Drawing | null };
 	indent_after: { input: string; reply: string };
 	indent_of: { input: [string, string]; reply: string };
 	lint: { input: Studio.LintRequest; reply: Array<LintLint.Problem> };

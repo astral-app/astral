@@ -20,6 +20,7 @@ workspace-members = [
 	"astral-discord",
 	"astral-graphics",
 	"astral-groups",
+	"astral-handwriting",
 	"astral-hook",
 	"astral-launcher",
 	"astral-layout",

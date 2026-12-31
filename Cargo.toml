@@ -12,6 +12,7 @@ members = [
 	"crates/diagnostics",
 	"crates/discord",
 	"crates/graphics",
+	"crates/handwriting",
 	"crates/guest",
 	"crates/hook",
 	"crates/ipa-recipe",

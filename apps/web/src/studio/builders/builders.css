@@ -805,3 +805,78 @@
 	background: #f23f43;
 	cursor: pointer;
 }
+
+.hand-dialog[data-slot='dialog-content'] {
+	width: min(480px, calc(100vw - 24px));
+}
+
+.hand-pad {
+	width: 100%;
+	max-height: 46vh;
+	border-radius: var(--r-xs);
+	background: oklch(0 0 0 / 0.18);
+	box-shadow: var(--sh-well);
+	cursor: crosshair;
+	touch-action: none;
+	user-select: none;
+}
+
+.hand-model {
+	fill: var(--fg);
+	font:
+		400 1000px system-ui,
+		sans-serif;
+	opacity: 0.08;
+	text-anchor: middle;
+}
+
+.hand-guide {
+	stroke: var(--fg-3);
+	stroke-width: 3;
+	opacity: 0.4;
+}
+
+.hand-ink {
+	fill: none;
+	stroke: var(--fg);
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.hand-actions {
+	display: flex;
+	gap: var(--s-2);
+	justify-content: space-between;
+}
+
+.hand-letters {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(28px, 1fr));
+	gap: 2px;
+}
+
+.hand-letter {
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	color: var(--fg-3);
+	font: var(--pg-label);
+	cursor: pointer;
+}
+
+.hand-letter[data-drawn] {
+	background: var(--wash);
+	color: var(--fg);
+}
+
+.hand-letter[aria-current],
+.hand-letter:focus-visible {
+	outline: 2px solid var(--fg-2);
+}
+
+.hand-sample p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
