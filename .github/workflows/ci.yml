@@ -787,7 +787,7 @@ jobs:
 
       - uses: ./.github/actions/whizzler
         with:
-          targets: aarch64-apple-ios
+          targets: aarch64-apple-ios wasm32-unknown-unknown
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         continue-on-error: true
