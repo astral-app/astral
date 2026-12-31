@@ -1,7 +1,9 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use astral_core::lua::host::nodes;
 use astral_core::wire::out::AstralWireBuffer;
+use astral_core::wire::patch::astral_wire_set_node_patcher;
 use astral_core::wire::properties;
 use astral_core::wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
 
@@ -40,6 +42,7 @@ fn start(name: &str) -> MutexGuard<'static, ()> {
     );
     write(&folder.join("main.lua"), MAIN);
     start_host(&root, developer_settings(&root), None);
+    astral_wire_set_node_patcher(Some(nodes::astral_lua_patch_node));
 
     turn
 }
