@@ -3158,6 +3158,9 @@ local fn insert_spec(spec)
 	if type(spec) != "table" then
 		return spec
 	end
+	if spec.touch and not (spec.action and spec.label) then
+		error("a node with touch needs an action, and a label for people who use a screen reader", 0)
+	end
 	local converted = {}
 	for field, value in spec do
 		if (field == "color" and value == "text") or ((field == "background" or field == "radius") and value == "surface") then
