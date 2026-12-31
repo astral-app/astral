@@ -1,0 +1,78 @@
+name: iOS Swift part
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to build, the workflow's own when empty
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  find:
+    name: Look for the finished Swift part
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      found: ${{ steps.stored.outputs.cache-hit }}
+      key: ${{ steps.stored.outputs.cache-primary-key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+
+      - id: stored
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ios-swift
+          key: ios-swift-${{ hashFiles('crates/ios-swift/**', 'apps/ios/src/host/requests/ai/linked.rs', '.github/workflows/ios-swift.yml') }}
+
+      - if: steps.stored.outputs.cache-hit == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ios-swift
+          path: ios-swift
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: Build the Swift part on a Mac
+    needs: find
+    if: needs.find.outputs.found != 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+
+      - name: Use the pinned toolchain without its phone and web parts
+        run: |
+          channel="$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+
+      - name: Compile the Swift part
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          library="$(cargo run --quiet --locked --manifest-path crates/ios-swift/Cargo.toml -- "$RUNNER_TEMP/swift-part")"
+          mkdir ios-swift
+          cp "$library" ios-swift/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ios-swift
+          path: ios-swift
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ios-swift
+          key: ${{ needs.find.outputs.key }}

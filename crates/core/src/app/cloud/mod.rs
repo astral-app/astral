@@ -22,11 +22,14 @@ use astral_sync_format::{Put, State};
 use device::KindSummary;
 
 use merge::{
-    Action, Document, RemovedAddons, Strategy, drop_unknown_kinds, keep_unexplained,
+    Action, Document, RemovedAddons, Strategy, drop_unknown_kinds, hold_settings, keep_unexplained,
     leave_out_unfit_settings, mass_removal, plan, reconcile_base,
 };
 
-use storage_merge::{LocalStores, MergedStores, Stores, agreed_stores, merge_stores, pull_base};
+use storage_merge::{
+    LocalStores, MergedStores, Stores, agreed_stores, hold_stores, merge_stores, pull_base,
+};
+
 use theme_merge::{agreed_themes, plan_themes};
 
 use crate::support::translations::{tr, tr_with};
@@ -385,6 +388,10 @@ fn attempt(request: Request) -> Result<(), ApiError> {
         keep_unexplained(&mut device, &base, &remote.document, &uninstalled);
     }
 
+    let held = crate::plugins::marketplace::plugins_root()
+        .map(|root| crate::plugins::data_rollback::on_older_data(&root))
+        .unwrap_or_default();
+    hold_settings(&mut device, &remote.document, &held);
     let own_themes = device::collect_themes(removed_themes(&uninstalled));
 
     if remote.document.themes.is_some() {
@@ -401,7 +408,7 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     }
 
     let previous = base.storage.clone().unwrap_or_default();
-    let local = device::collect_storage(&planned.document.kind("plugins").installs);
+    let local = device::collect_storage(&planned.document.kind("plugins").installs, &held);
     let stores = remote
         .document
         .storage
@@ -446,15 +453,12 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     put_list(SETTINGS_SKIPPED, &skipped_settings);
 
     let mut agreed = reconcile_base(&saved.document, &base, &failed);
+    hold_settings(&mut agreed, &base, &held);
 
     if let (Some(stores), Some(cloud)) = (&stores, &saved.document.storage) {
-        agreed.storage = Some(agreed_stores(
-            cloud,
-            &previous,
-            &local,
-            &stores.skipped,
-            &failed,
-        ));
+        let mut agreed_on = agreed_stores(cloud, &previous, &local, &stores.skipped, &failed);
+        hold_stores(&mut agreed_on, &previous, &held);
+        agreed.storage = Some(agreed_on);
         put_list(STORAGE_SKIPPED, &stores.skipped);
         forget_removed(&local.removed);
     } else {

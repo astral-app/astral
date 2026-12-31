@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::app::host::{self, Request};
 use crate::plugins::addon_archive::{self, Archive};
+use crate::plugins::lookalikes;
 use crate::plugins::marketplace;
 use crate::plugins::repositories::key_label;
 use crate::plugins::signers;
@@ -67,9 +68,13 @@ pub fn offer_spec(archive: &Archive, signer: Option<&str>) -> Value {
         &archive.identifier,
         signer.unwrap_or(signers::UNSIGNED),
     );
+    let copied = lookalikes::plugin_warning(&archive.name(), signer);
     let items: Vec<Value> = std::iter::once(trust)
         .chain(
-            takeover.map(|warning| json!({ "type": "text", "text": warning, "color": "danger" })),
+            takeover
+                .into_iter()
+                .chain(copied)
+                .map(|warning| json!({ "type": "text", "text": warning, "color": "danger" })),
         )
         .collect();
 

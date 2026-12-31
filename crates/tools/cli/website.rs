@@ -11,7 +11,8 @@ mod closure;
 
 const USAGE: &str = "usage: astral website <simulator digest | simulator check | bundle <directory> | pictures served | pictures store>";
 const BUILT_CRATES: [&str; 2] = ["crates/studio", "crates/paint-web"];
-const SOURCES: [&str; 18] = [
+
+const SOURCES: [&str; 17] = [
     ".cargo",
     ".github/actions/cli-key/closure.rs",
     "Cargo.lock",
@@ -29,8 +30,8 @@ const SOURCES: [&str; 18] = [
     "packages/sdk",
     "rust-toolchain.toml",
     "vendor",
-    "version.txt",
 ];
+
 const COMPILED: [&str; 2] = [
     "target/wasm32-wasip1/wasm/astral_studio.d",
     "target/wasm32-unknown-unknown/wasm/astral_paint_web.d",
@@ -51,14 +52,57 @@ fn simulator_sources(root: &Path) -> BTreeSet<String> {
         .collect()
 }
 
+fn names_astrals_version(file: &str) -> bool {
+    file == "Cargo.lock" || (file.starts_with("crates/") && file.ends_with("/Cargo.toml"))
+}
+
+/// A manifest or lockfile without the release version astral's own crates carry.
+pub fn without_release(text: &str, release: &str) -> String {
+    let stamped = format!("version = \"{release}\"");
+
+    text.split("\n\n")
+        .map(|section| {
+            let ours = section.starts_with("[package]")
+                || (section.starts_with("[[package]]") && !section.contains("\nsource = "));
+
+            section
+                .lines()
+                .filter(|line| !ours || *line != stamped)
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 fn simulator_digest() -> Result<(), String> {
     let root = repo::root()?;
     let safe = format!("safe.directory={}", root.display());
     let mut arguments = vec!["-c", &safe, "ls-files", "--stage", "--"];
     let sources = simulator_sources(&root);
     arguments.extend(sources.iter().map(String::as_str));
-    let listed = repo::output_bytes(&root, "git", &repo::strings(&arguments))?;
-    println!("{}", digest_of(&listed));
+    let listed = repo::output(&root, "git", &repo::strings(&arguments))?;
+    let release = repo::read(&root.join("version.txt"))?;
+    let mut hashed = String::new();
+
+    for line in listed.lines() {
+        let file = line.rsplit('\t').next().unwrap_or_default();
+
+        if names_astrals_version(file) {
+            hashed.push_str(file);
+            hashed.push('\n');
+            hashed.push_str(&without_release(
+                &repo::read(&root.join(file))?,
+                release.trim(),
+            ));
+        } else {
+            hashed.push_str(line);
+        }
+
+        hashed.push('\n');
+    }
+
+    println!("{}", digest_of(hashed.as_bytes()));
 
     Ok(())
 }

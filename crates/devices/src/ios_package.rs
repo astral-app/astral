@@ -283,9 +283,28 @@ fn write_debs(dylib: &Path, resources: &Path, version: &str) -> Result<Vec<PathB
     Ok(written)
 }
 
+const SWIFT_FRAMEWORK: &str =
+    "/System/Library/Frameworks/FoundationModels.framework/FoundationModels";
+
+/// A release must carry the Swift part, without which `astral.ai` says every iPhone is too old.
+pub fn check_swift_part(dylib: &[u8], profile: &str) -> Result<(), String> {
+    if profile != repo::RELEASE_PROFILE
+        || astral_tools_build::macho::parse(dylib)?.loads_dylib(SWIFT_FRAMEWORK)
+    {
+        return Ok(());
+    }
+
+    Err(
+        "this release has no Swift part, so astral.ai would never work: set ASTRAL_SWIFT_LIBRARY to the library crates/ios-swift builds on a Mac"
+            .into(),
+    )
+}
+
 pub fn build(suffix: &str) -> Result<Vec<PathBuf>, String> {
     let version = format!("{}{suffix}", package_version()?);
     let built = build_library(&version)?;
+    let library = std::fs::read(&built).map_err(|error| format!("{}: {error}", built.display()))?;
+    check_swift_part(&library, &repo::rust_profile())?;
     let work = repo::path(&["target", TRIPLE, &repo::rust_profile(), "package"]);
 
     if work.exists() {

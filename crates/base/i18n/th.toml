@@ -440,3 +440,4 @@ ASTRAL_FEATURE_SHARE = "แชร์ไปยัง Discord จากแอป�
 ASTRAL_FEATURE_SAFARI = "เปิดลิงก์ Discord จาก Safari"
 ASTRAL_FEATURE_SCREEN = "แชร์หน้าจอของคุณ"
 ASTRAL_FEATURE_WIDGETS = "วิดเจ็ตบนหน้าจอล็อก"
+ASTRAL_LISTING_WEBSITE = "เปิดบน astral.llc"

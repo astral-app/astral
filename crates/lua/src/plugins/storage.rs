@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use astral_pluto_vm::marks::Marks;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::support::sqlite_api::{self as sqlite, Bound, Database};
@@ -36,6 +37,19 @@ pub fn decode(stored: &[u8]) -> Option<Value> {
     }
 
     serde_json::from_slice(stored).ok()
+}
+
+const COPIED_PLACES: [Place; 3] = [Place::Storage, Place::StorageKey, Place::Setting];
+
+/// Everything a plugin keeps in the key-value store, with the marks of that and of its settings.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Contents {
+    values: Vec<(String, Value)>,
+    marks: Vec<(i64, String, u8)>,
+}
+
+fn is_copied(place: i64) -> bool {
+    COPIED_PLACES.iter().any(|copied| *copied as i64 == place)
 }
 
 static CHANGES: AtomicU64 = AtomicU64::new(0);
@@ -115,6 +129,80 @@ impl Shelf {
 
     fn used_except(&mut self, plugin: &str, key: &str) -> usize {
         self.used(plugin).saturating_sub(self.used_by(plugin, key))
+    }
+
+    fn values(&self, plugin: &str) -> Option<Vec<(String, Value)>> {
+        let mut statement = self.database.prepare(
+            "SELECT key, value FROM storage WHERE plugin = ? ORDER BY key",
+            &[plugin.as_bytes()],
+        );
+        let mut values = Vec::new();
+
+        while statement.step() == sqlite::ROW {
+            let key = String::from_utf8(statement.text(0)).ok()?;
+            values.push((key, decode(&statement.blob(1))?));
+        }
+
+        Some(values)
+    }
+
+    fn copied_marks(&self, plugin: &str) -> Vec<(i64, String, u8)> {
+        let mut marks: Vec<_> = self
+            .marks
+            .get(plugin)
+            .into_iter()
+            .flatten()
+            .filter(|((place, _), _)| is_copied(*place))
+            .map(|((place, name), marks)| (*place, name.clone(), marks.bits()))
+            .collect();
+        marks.sort();
+
+        marks
+    }
+
+    fn write(&self, query: &str, bound: &[Bound<'_>]) -> bool {
+        self.database
+            .prepare_bound(query, bound)
+            .is_ok_and(|mut statement| statement.step() == sqlite::DONE)
+    }
+
+    fn write_contents(&self, plugin: &str, contents: &Contents) -> bool {
+        let owner = || Bound::Text(plugin.as_bytes());
+        let cleared = self.write("DELETE FROM storage WHERE plugin = ?", &[owner()])
+            && COPIED_PLACES.iter().all(|place| {
+                self.write(
+                    "DELETE FROM private_marks WHERE plugin = ? AND place = ?",
+                    &[owner(), Bound::Integer(*place as i64)],
+                )
+            });
+
+        cleared
+            && contents.values.iter().all(|(key, value)| {
+                let text = value.to_string();
+                let stored = encode(&text);
+
+                let value = if stored.len() == text.len() {
+                    Bound::Text(&stored)
+                } else {
+                    Bound::Blob(&stored)
+                };
+
+                self.write(
+                    "INSERT INTO storage (plugin, key, value) VALUES (?, ?, ?)",
+                    &[owner(), Bound::Text(key.as_bytes()), value],
+                )
+            })
+            && contents.marks.iter().all(|(place, name, marks)| {
+                self.write(
+                    "INSERT INTO private_marks (plugin, place, name, marks) VALUES (?, ?, ?, ?)",
+                    &[
+                        owner(),
+                        Bound::Integer(*place),
+                        Bound::Text(name.as_bytes()),
+                        Bound::Integer(i64::from(*marks)),
+                    ],
+                )
+            })
     }
 
     /// Takes over a new total once the change behind it is saved, and adds it up again after a failed one.
@@ -212,6 +300,38 @@ impl Storage {
                 statement.step();
             }
         });
+    }
+
+    /// Everything a plugin stores, or nothing when some of it can't be read.
+    pub fn contents(&self, plugin: &str) -> Option<Contents> {
+        self.with(None, |shelf| {
+            Some(Contents {
+                values: shelf.values(plugin)?,
+                marks: shelf.copied_marks(plugin),
+            })
+        })
+    }
+
+    /// Replaces everything a plugin stores at once, or changes nothing.
+    pub fn replace_contents(&self, plugin: &str, contents: &Contents) -> bool {
+        CHANGES.fetch_add(1, Ordering::Relaxed);
+        self.with(false, |shelf| {
+            if !shelf.database.execute("BEGIN IMMEDIATE") {
+                return false;
+            }
+
+            let replaced =
+                shelf.write_contents(plugin, contents) && shelf.database.execute("COMMIT");
+
+            if !replaced {
+                shelf.database.execute("ROLLBACK");
+            }
+
+            shelf.used.remove(plugin);
+            shelf.marks = saved_marks(&shelf.database);
+
+            replaced
+        })
     }
 
     pub fn used_by(&self, plugin: &str, key: &str) -> usize {
@@ -374,6 +494,8 @@ impl Storage {
 mod tests {
     use astral_pluto_vm::marks::Marks;
 
+    use serde_json::json;
+
     use super::{Place, Storage};
 
     #[test]
@@ -404,6 +526,34 @@ mod tests {
             Marks::ACCOUNT,
             "settings are not part of the removed data"
         );
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn contents_come_back_with_their_marks() {
+        let file = std::env::temp_dir().join(format!("astral-contents-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let storage = Storage::open(&file.to_string_lossy(), 1 << 20);
+        let long = json!("long ".repeat(2000));
+        storage.set("a", "long", &long);
+        storage.set("a", "one", &json!([1]));
+        storage.set("b", "one", &json!("other"));
+        storage.set_marks("a", Place::Storage, "one", Marks::MESSAGE);
+        storage.set_marks("a", Place::Table, "said", Marks::ACCOUNT);
+        let (kept, used) = (storage.contents("a").expect("contents"), storage.used("a"));
+
+        storage.set("a", "one", &json!({ "changed": true }));
+        storage.remove("a", "long");
+        storage.set("a", "two", &json!(2));
+        storage.set_marks("a", Place::Storage, "one", Marks::NONE);
+        assert!(storage.replace_contents("a", &kept));
+
+        assert_eq!(storage.contents("a"), Some(kept));
+        assert_eq!(storage.get("a", "long"), Some(long));
+        assert_eq!(storage.used("a"), used);
+        assert_eq!(storage.marks("a", Place::Storage, "one"), Marks::MESSAGE);
+        assert_eq!(storage.marks("a", Place::Table, "said"), Marks::ACCOUNT);
+        assert_eq!(storage.get("b", "one"), Some(json!("other")));
         let _ = std::fs::remove_file(&file);
     }
 }

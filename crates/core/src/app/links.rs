@@ -6,13 +6,16 @@ use serde_json::json;
 
 use super::cloud::sent_installs::{self, SentInstall};
 use super::{host, questions};
+use crate::plugins::lookalikes::plugin_warning;
 use crate::plugins::marketplace;
 use crate::plugins::repositories::key_label;
 use crate::plugins::signers::takeover_warning;
 
+use crate::settings::listing_page::ROUTE as LISTING_ROUTE;
+
 use crate::settings::pages::{
-    GENERAL, InstallOutcome, failure_text, install_linked, known_route, link_package,
-    linked_installed, parse_setup,
+    GENERAL, InstallOutcome, LinkedPackage, catalog_package, failure_text, install_linked,
+    known_route, link_package, linked_installed, parse_setup,
 };
 
 pub use crate::support::bytes::percent_decoded;
@@ -39,7 +42,10 @@ const URL_ROUTE: &str = "install/url";
 const DEV_PAIR_ROUTE: &str = "dev/pair";
 const SETUP_ROUTE: &str = "setup";
 const THEME_ROUTE: &str = "theme";
+const ADDON_ROUTE: &str = "addon/";
+const SITE_ADDONS: &str = "https://astral.llc/addons/";
 const SETUP_LISTED: usize = 6;
+const WARNING_ICON: &str = "res://ic_mana_warning";
 const CATALOG_WAIT: Duration = Duration::from_secs(8);
 
 const KINDS: [&str; 8] = [
@@ -70,12 +76,35 @@ pub fn install_target(url: &str) -> Option<(String, String)> {
         return None;
     };
 
-    let valid = !identifier.is_empty()
+    (KINDS.contains(&kind) && valid_identifier(identifier))
+        .then(|| (kind.to_owned(), identifier.to_owned()))
+}
+
+fn valid_identifier(identifier: &str) -> bool {
+    !identifier.is_empty()
         && identifier
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'));
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+}
 
-    (KINDS.contains(&kind) && valid).then(|| (kind.to_owned(), identifier.to_owned()))
+/// The addon whose page `url` asks for, as `astral://addon/<id>`.
+pub fn addon_page(url: &str) -> Option<&str> {
+    route(url)?
+        .strip_prefix(ADDON_ROUTE)
+        .filter(|identifier| valid_identifier(identifier))
+}
+
+/// The same page of an addon on astral.llc, in the form this app opens.
+pub fn from_the_site(url: &str) -> Option<String> {
+    let path = url.strip_prefix(SITE_ADDONS)?;
+    let link = format!("{SCHEME}{ADDON_ROUTE}{path}");
+
+    addon_page(&link).is_some().then_some(link)
+}
+
+/// Opens what another app sent here: an astral link, or the astral.llc page of an addon.
+pub fn open_from_outside(url: &str) -> bool {
+    from_the_site(url).map_or_else(|| open(url), |link| open(&link))
 }
 
 pub fn settings_routes(url: &str) -> Option<Vec<String>> {
@@ -306,6 +335,7 @@ pub fn query(url: &str, name: &str) -> Option<String> {
 
 fn handles(url: &str) -> bool {
     install_target(url).is_some()
+        || addon_page(url).is_some()
         || matches!(
             route(url),
             Some(REPOSITORY_ROUTE | URL_ROUTE | DEV_PAIR_ROUTE | SETUP_ROUTE | THEME_ROUTE)
@@ -381,6 +411,7 @@ fn confirm(
         cancel: tr("ASTRAL_LINK_CANCEL").into(),
         ..Question::default()
     };
+
     questions::ask(&question, answer);
 }
 
@@ -525,8 +556,12 @@ fn prompt_url(url: &str) {
             let identifier = found.package["id"].as_str().unwrap_or_default();
 
             if let Some(warning) = takeover_warning(&name, identifier, &found.key) {
-                details.push(Detail::new("res://ic_mana_warning", warning));
+                details.push(Detail::new(WARNING_ICON, warning));
                 found.package["takes_over"] = json!(true);
+            }
+
+            if let Some(warning) = plugin_warning(&name, Some(&found.key)) {
+                details.push(Detail::new(WARNING_ICON, warning));
             }
 
             let package = found.package;
@@ -577,23 +612,38 @@ fn say_not_found(identifier: &str) {
     }
 }
 
-type NamedAddon = (String, String, String);
+type NamedAddon = (String, String, Detail);
 
+fn addon_detail(package: LinkedPackage) -> Detail {
+    match package.warning {
+        Some(warning) => Detail::new(WARNING_ICON, format!("{}: {warning}", package.name)),
+        None => Detail::new("res://ic_mana_puzzle_piece", package.name),
+    }
+}
+
+/// The addons the catalog lists, with those that copy a trusted name first.
 fn listed_addons(addons: &[(String, String)]) -> Vec<NamedAddon> {
-    addons
+    let mut listed: Vec<(bool, NamedAddon)> = addons
         .iter()
         .filter_map(|(kind, identifier)| {
             let package = link_package(kind, identifier)?;
-            Some((kind.clone(), identifier.clone(), package.name))
+            let warned = package.warning.is_some();
+            Some((
+                warned,
+                (kind.clone(), identifier.clone(), addon_detail(package)),
+            ))
         })
-        .collect()
+        .collect();
+    listed.sort_by_key(|(warned, _)| !warned);
+
+    listed.into_iter().map(|(_, addon)| addon).collect()
 }
 
 fn name_details(addons: &[NamedAddon]) -> Vec<Detail> {
     let mut details: Vec<Detail> = addons
         .iter()
         .take(SETUP_LISTED)
-        .map(|(_, _, name)| Detail::new("res://ic_mana_puzzle_piece", name))
+        .map(|(_, _, detail)| detail.clone())
         .collect();
 
     if addons.len() > SETUP_LISTED {
@@ -768,11 +818,36 @@ fn prompt(url: &str) {
         _ => {}
     }
 
+    if let Some(identifier) = addon_page(url) {
+        let identifier = identifier.to_owned();
+        crate::support::executor::spawn(move || open_addon_page(&identifier));
+        return;
+    }
+
     let Some((kind, identifier)) = install_target(url) else {
         return;
     };
 
     crate::support::executor::spawn(move || prompt_package(kind, identifier));
+}
+
+pub fn open_on_the_site(identifier: &str) {
+    host::request(host::Request::OpenUrl {
+        url: &format!("{SITE_ADDONS}{identifier}"),
+    });
+}
+
+fn open_addon_page(identifier: &str) {
+    let listed = || {
+        KINDS
+            .iter()
+            .find(|kind| catalog_package(kind, identifier).is_some())
+    };
+
+    match find_in_catalog(listed) {
+        Some(kind) => open_settings(vec![format!("{LISTING_ROUTE}{kind}.{identifier}")]),
+        None => open_on_the_site(identifier),
+    }
 }
 
 fn prompt_package(kind: String, identifier: String) {
@@ -789,10 +864,15 @@ fn prompt_package(kind: String, identifier: String) {
 }
 
 fn confirm_package(
-    package: crate::settings::pages::LinkedPackage,
+    package: LinkedPackage,
     mut details: Vec<Detail>,
     answer: impl FnOnce(bool) + Send + 'static,
 ) {
+    details.extend(
+        package
+            .warning
+            .map(|warning| Detail::new(WARNING_ICON, warning)),
+    );
     details.extend([
         Detail::new("res://ic_mana_shop", tr("ASTRAL_LINK_FROM_MARKETPLACE")),
         Detail::new(
@@ -800,6 +880,7 @@ fn confirm_package(
             tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", package.signer)]),
         ),
     ]);
+
     let question = Question {
         title: tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", package.name)]),
         message: package.description,
@@ -810,6 +891,7 @@ fn confirm_package(
         cancel: tr("ASTRAL_LINK_CANCEL").into(),
         ..Question::default()
     };
+
     questions::ask(&question, answer);
 }
 

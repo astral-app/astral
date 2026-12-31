@@ -1018,6 +1018,19 @@ pub fn refusal_text(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+fn message_search_directory() -> Option<std::path::PathBuf> {
+    files_root()?
+        .parent()
+        .map(|parent| parent.join("message-search"))
+}
+
+/// Deletes what message search kept about accounts that Discord no longer stores.
+pub fn forget_searches_of_gone_accounts() {
+    if let Some(directory) = message_search_directory() {
+        crate::discord::search::forget_gone_accounts(&directory);
+    }
+}
+
 pub fn messages_search(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordMessagesContent)?;
     let query = lua.check_text(1)?;
@@ -1031,19 +1044,22 @@ pub fn messages_search(lua: &mut Lua) -> Outcome {
         .and_then(Value::as_u64)
         .and_then(|limit| usize::try_from(limit).ok())
         .unwrap_or(DEFAULT_SEARCH_RESULTS);
-    let directory = files_root()
-        .and_then(|files| files.parent().map(|parent| parent.join("message-search")))
-        .ok_or("astral.messages.search: storage is not ready")?;
+    let directory =
+        message_search_directory().ok_or("astral.messages.search: storage is not ready")?;
 
     match crate::discord::search::search(&directory, &query, channel, limit) {
-        Ok(found) => lua.push_json(&Value::Array(found), 0),
+        Ok(found) => {
+            lua.push_json(&Value::Array(found.messages), 0);
+            lua.push_bool(found.catching_up);
+        }
         Err(error) => {
             crate::host::developer_log(&format!("Failed to search messages: {error}"));
             lua.push_json(&Value::Array(Vec::new()), 0);
+            lua.push_bool(false);
         }
     }
 
-    Ok(1)
+    Ok(2)
 }
 
 pub fn discord_permissions(lua: &mut Lua) -> Outcome {

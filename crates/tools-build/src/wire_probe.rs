@@ -7,7 +7,7 @@ use astral_core::diagnostics::locate::{
     located_host_vtable, located_reducer_table,
 };
 
-use astral_core::wire::properties::{NAMES, astral_wire_resolve_properties, current};
+use astral_core::wire::properties::{ABSENT, NAMES, astral_wire_resolve_properties, current};
 
 use crate::compat::{
     HOST_CALL_SEAM, HOST_VTABLE_SEAM, OPS_ARRIVED_SEAM, Probe, REDUCER_TABLE_SEAM,
@@ -66,18 +66,10 @@ fn resolve(names: &[String]) -> (usize, Option<String>) {
         .filter_map(|name| std::ffi::CString::new(name.as_str()).ok())
         .collect();
     let pointers: Vec<*const core::ffi::c_char> = owned.iter().map(|name| name.as_ptr()).collect();
-    let mut missing = core::ptr::null();
+    let resolution = unsafe { astral_wire_resolve_properties(pointers.as_ptr(), pointers.len()) };
+    let missing = (!resolution.absent.is_empty()).then(|| resolution.absent.join(", "));
 
-    let resolved =
-        unsafe { astral_wire_resolve_properties(pointers.as_ptr(), pointers.len(), &mut missing) };
-
-    let missing = (!missing.is_null()).then(|| {
-        unsafe { CStr::from_ptr(missing) }
-            .to_string_lossy()
-            .into_owned()
-    });
-
-    (resolved, missing)
+    (resolution.found, missing)
 }
 
 pub fn probe(image: &[u8]) -> Probe {
@@ -102,11 +94,7 @@ pub fn probe(image: &[u8]) -> Probe {
         .map(|(index, name)| {
             (
                 (*name).to_owned(),
-                if missing.is_some() {
-                    0
-                } else {
-                    table.get(index).unwrap_or(0)
-                },
+                table.get(index).filter(|id| *id != ABSENT).unwrap_or(0),
             )
         })
         .collect();

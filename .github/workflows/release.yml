@@ -348,6 +348,10 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
         run: gh release edit "$TAG" --draft=false
 
+      - name: Keep the recipes where the website can read them
+        continue-on-error: true
+        run: astral store-recipes assets/*.ipa-recipe assets/*.ipa-recipe.sig
+
       - name: Remove the old alphas
         env:
           GH_TOKEN: ${{ github.token }}

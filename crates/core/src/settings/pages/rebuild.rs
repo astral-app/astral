@@ -12,7 +12,8 @@ use crate::app::ipa_patches::{self, Patches};
 use crate::app::ipa_pieces::{self, Pieces};
 
 use crate::app::ipa_recipe::{
-    Downloaded, EXTENSION, Failure, Plan, Recipe, SIGNATURE_EXTENSION, SIGNATURE_LIMIT, SIZE_LIMIT,
+    Downloaded, EXTENSION, Failure, Plan, Rebuild, Recipe, SIGNATURE_EXTENSION, SIGNATURE_LIMIT,
+    SIZE_LIMIT, decode_signed,
 };
 
 use crate::lua::host::platform_call::Call;
@@ -191,7 +192,7 @@ fn signed_recipe(source: &Source) -> Result<Recipe, Failure> {
     )
     .ok_or(Failure::Unsigned)?;
 
-    Recipe::decode_signed(
+    decode_signed(
         crate::app::state::signing_key(),
         &source.file_name,
         &recipe,

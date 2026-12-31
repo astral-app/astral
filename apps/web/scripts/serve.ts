@@ -39,7 +39,9 @@ for (const name of MOVED) {
 	routes[`/${name}`] = () => Response.redirect(`/repo/${name}`, 302);
 }
 
-const paths = new Set(await Array.fromAsync(new Bun.Glob('**/*').scan(join(dist, 'client'))));
+const paths = new Set(
+	await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: join(dist, 'client'), dot: true })),
+);
 
 function differencesFor(path: string): Map<string, Bun.BunFile> {
 	return new Map(

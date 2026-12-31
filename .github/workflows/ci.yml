@@ -107,12 +107,12 @@ jobs:
           CLOSURE: ${{ steps.key.outputs.closure }}
         run: |
           phone_jobs() {
-            git show "$1:.github/workflows/ci.yml" | awk '/^[^ ]/ { kept = !/^(on|concurrency):/ } /^  [^ ]/ && jobs { kept = /^  (android-core|package):/ } /^jobs:/ { jobs = 1 } kept'
+            git show "$1:.github/workflows/ci.yml" | awk '/^[^ ]/ { kept = !/^(on|concurrency):/ } /^  [^ ]/ && jobs { kept = /^  (android-core|ios-swift|package):/ } /^jobs:/ { jobs = 1 } kept'
           }
           native=true
           core=true
           extension=true
-          standalone="apps/bot apps/crash-intake apps/service crates/catalog crates/lint crates/site crates/signed-app crates/studio-projects"
+          standalone="apps/bot apps/crash-intake apps/service crates/catalog crates/ios-swift crates/lint crates/site crates/signed-app crates/studio-projects"
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
             if [ "$APPS_CHANGED" = false ] && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
@@ -316,7 +316,7 @@ jobs:
 
           - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
             with:
-              tool: cargo-nextest,cargo-machete,cargo-deny,cargo-vet,cargo-hakari
+              tool: cargo-nextest,cargo-machete,cargo-deny,cargo-hakari
 
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
@@ -627,9 +627,17 @@ jobs:
 
       - uses: ./.github/actions/keep-whizzler-depot
 
+  ios-swift:
+    name: Swift part of the iOS tweak
+    needs: changes
+    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    uses: ./.github/workflows/ios-swift.yml
+    permissions:
+      contents: read
+
   package:
     name: Build the iOS tweak
-    needs: [changes, cli]
+    needs: [changes, cli, ios-swift]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
     runs-on: ubuntu-latest
     container:
@@ -690,6 +698,14 @@ jobs:
         run: |
           chmod +x "$RUNNER_TEMP/astral-cli/astral"
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+
+      - uses: ./.github/actions/download
+        with:
+          name: ios-swift
+          path: ${{ runner.temp }}/ios-swift
+
+      - name: Use the Swift part a Mac built
+        run: echo "ASTRAL_SWIFT_LIBRARY=$RUNNER_TEMP/ios-swift/libastral_swift.a" >> "$GITHUB_ENV"
 
       - name: Build
         run: |

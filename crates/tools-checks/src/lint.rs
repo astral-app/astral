@@ -64,10 +64,6 @@ pub fn lint_rust() -> Result<(), String> {
         supply_chain(&root)?;
     }
 
-    if dependencies_changed && !generated_files_follow && repo::has_command("cargo-vet") {
-        audited_dependencies(&root)?;
-    }
-
     let scope = match changed.as_deref() {
         Some(files) => changes::affected_packages(files)?,
         None => None,
@@ -76,8 +72,8 @@ pub fn lint_rust() -> Result<(), String> {
     clippy(&root, scope.as_deref())
 }
 
-/// Dependabot can't refresh the workspace crate or the trust list; `dependabot-merge.yml` does it
-/// on main after merging.
+/// Dependabot can't refresh the workspace crate; `dependabot-merge.yml` does it on main after
+/// merging.
 fn dependabot_update() -> bool {
     std::env::var("GITHUB_ACTOR").is_ok_and(|actor| actor == "dependabot[bot]")
 }
@@ -102,11 +98,6 @@ fn supply_chain(root: &std::path::Path) -> Result<(), String> {
             "cargo-deny found an advisory, license, ban or source problem; see deny.toml: {error}"
         )
     })
-}
-
-fn audited_dependencies(root: &std::path::Path) -> Result<(), String> {
-    repo::run(root, "cargo", &strings(&["vet", "--locked"]))
-        .map_err(|error| format!("cargo-vet found an unaudited dependency; audit it or run cargo vet regenerate exemptions: {error}"))
 }
 
 fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), String> {

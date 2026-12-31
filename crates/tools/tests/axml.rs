@@ -1,8 +1,10 @@
 use std::io::Write;
 
-use astral_tools::axml::{add_scheme_filter, attribute_values};
+use astral_tools::arsc;
+use astral_tools::axml::{add_scheme_filter, add_web_links, attribute_values};
 use astral_tools::axml_writer::{Attribute, Element, Value, android, element, write};
 use astral_tools::launcher_icons::{Patched, add, patched};
+use astral_tools::web_links::{self, addon_patterns};
 use zip::CompressionMethod;
 use zip::write::SimpleFileOptions;
 
@@ -144,5 +146,126 @@ fn keeps_the_resource_table_stored_so_android_installs_it() {
             .expect("table")
             .compression(),
         CompressionMethod::Stored
+    );
+}
+
+fn web_link(host: &str, pattern: &str) -> Element {
+    element(
+        "data",
+        vec![
+            text("scheme", "https"),
+            text("host", host),
+            text("pathPattern", pattern),
+        ],
+        Vec::new(),
+    )
+}
+
+fn manifest_with_web_links() -> Vec<u8> {
+    let filter = element(
+        "intent-filter",
+        vec![android("autoVerify", Value::Flag(true))],
+        vec![
+            element(
+                "action",
+                vec![text("name", "android.intent.action.VIEW")],
+                Vec::new(),
+            ),
+            web_link("discord.com", "/app"),
+            web_link("*.discord.com", "/invite/.*"),
+        ],
+    );
+
+    manifest_with(vec![element(
+        "activity",
+        vec![text("name", "com.discord.main.MainActivity")],
+        vec![filter],
+    )])
+}
+
+#[test]
+fn addon_pages_open_in_the_app_and_the_lists_beside_them_do_not() {
+    let catalog = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/catalog/index.toml"),
+    )
+    .expect("catalog");
+    let patterns = addon_patterns(&catalog).expect("patterns");
+
+    let opens = |path: &str| {
+        patterns.iter().any(|pattern| {
+            regex::Regex::new(&format!("^{pattern}$"))
+                .expect("pattern")
+                .is_match(path)
+        })
+    };
+
+    for addon in ["astral.translate", "aurora-veil", "campfire"] {
+        assert!(opens(&format!("/addons/{addon}")), "{addon}");
+    }
+
+    for list in ["", "plugins", "themes", "packs", "shaders", "bundles"] {
+        assert!(!opens(&format!("/addons/{list}")), "{list}");
+    }
+
+    let manifest = add_web_links(&manifest_with_web_links(), "astral.llc", &patterns)
+        .expect("patch")
+        .expect("links");
+    let hosts = attribute_values(&manifest, "data", "host").expect("hosts");
+    assert_eq!(hosts[..2], ["discord.com", "*.discord.com"]);
+    assert_eq!(hosts[2..], vec!["astral.llc"; patterns.len()]);
+    assert_eq!(
+        attribute_values(&manifest, "data", "pathPattern").expect("paths")[2..],
+        patterns
+    );
+    assert_eq!(
+        attribute_values(&manifest, "action", "name").expect("actions"),
+        ["android.intent.action.VIEW"; 2]
+    );
+    assert!(
+        add_web_links(&manifest, "astral.llc", &patterns)
+            .expect("again")
+            .is_none()
+    );
+}
+
+#[test]
+fn an_app_without_verified_links_gets_none() {
+    let manifest = manifest_with(vec![launcher_entry("com.discord.main.MainDefault", false)]);
+    assert!(
+        add_web_links(&manifest, "astral.llc", &[])
+            .expect("patch")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_text_changes_where_the_table_already_uses_it() {
+    let discord = r#"[{"include": "https://discord.com/.well-known/assetlinks.json"}]"#;
+    let table = arsc::add_package(
+        &empty_table(),
+        "app.astral.test",
+        &[arsc::Kind {
+            name: "string",
+            density: 0,
+            files: vec![
+                ("before", "one".to_owned()),
+                ("statements", discord.to_owned()),
+            ],
+        }],
+    )
+    .expect("table");
+    let changed = web_links::patched(&manifest_with_web_links(), &table, &[])
+        .expect("patch")
+        .expect("links")
+        .table;
+    let size = u32::from_le_bytes(changed[4..8].try_into().expect("size")) as usize;
+    assert_eq!(size, changed.len());
+    let text = arsc::texts(&changed).expect("texts");
+    assert_eq!(text[0], "one");
+    let statements: serde_json::Value = serde_json::from_str(&text[1]).expect("json");
+    assert_eq!(statements[0]["target"]["site"], "https://astral.llc");
+    assert_eq!(
+        statements[1]["include"],
+        "https://discord.com/.well-known/assetlinks.json"
     );
 }

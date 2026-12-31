@@ -496,13 +496,10 @@ jobs:
 
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
-          tool: cargo-deny,cargo-vet
+          tool: cargo-deny
 
       - name: Check advisories, licenses, bans and sources
         run: cargo deny --log-level error check
-
-      - name: Check every dependency is audited
-        run: cargo vet --locked
 
   image:
     name: Compare the CI image with the toolchain

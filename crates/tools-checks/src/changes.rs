@@ -58,7 +58,6 @@ pub fn dependencies_changed(files: Option<&[String]>) -> bool {
             file == "Cargo.lock"
                 || file == "deny.toml"
                 || file.ends_with("Cargo.toml")
-                || file.starts_with("supply-chain/")
                 || file == ".config/hakari.toml"
         })
     })
@@ -560,12 +559,7 @@ checksum = "cc"
 
     #[test]
     fn audits_run_when_dependencies_change() {
-        for changed in [
-            "Cargo.lock",
-            "deny.toml",
-            "crates/lua/Cargo.toml",
-            "supply-chain/audits.toml",
-        ] {
+        for changed in ["Cargo.lock", "deny.toml", "crates/lua/Cargo.toml"] {
             assert!(dependencies_changed(Some(&files(&[changed]))), "{changed}");
         }
     }

@@ -14,3 +14,4 @@ crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|sta
 packages/sdk/[^/]+\.toml$
 Cargo\.(toml|lock)$
 rust-toolchain\.toml$
+\.github/workflows/ios-swift\.yml$

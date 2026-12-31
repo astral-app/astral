@@ -329,7 +329,7 @@ fn claim_link(env: &mut Env, intent: &JObject) -> Result<()> {
         )?
         .l()?;
 
-    if url.is_null() || !app::links::open(&java::text(env, &url)?) {
+    if url.is_null() || !app::links::open_from_outside(&java::text(env, &url)?) {
         return Ok(());
     }
 

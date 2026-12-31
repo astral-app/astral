@@ -18,7 +18,7 @@ const TYPE_BOOLEAN: u8 = 0x12;
 const NODE_HEADER: u16 = 16;
 const ATTRIBUTE_SIZE: u16 = 20;
 
-const ANDROID_ATTRIBUTES: [(&str, u32); 16] = [
+const ANDROID_ATTRIBUTES: [(&str, u32); 19] = [
     ("theme", 0x0101_0000),
     ("label", 0x0101_0001),
     ("icon", 0x0101_0002),
@@ -29,12 +29,15 @@ const ANDROID_ATTRIBUTES: [(&str, u32); 16] = [
     ("excludeFromRecents", 0x0101_0017),
     ("value", 0x0101_0024),
     ("scheme", 0x0101_0027),
+    ("host", 0x0101_0028),
+    ("pathPattern", 0x0101_002c),
     ("targetActivity", 0x0101_0202),
     ("minSdkVersion", 0x0101_020c),
     ("drawable", 0x0101_0199),
     ("versionCode", 0x0101_021b),
     ("versionName", 0x0101_021c),
     ("targetSdkVersion", 0x0101_0270),
+    ("autoVerify", 0x0101_04ee),
 ];
 
 #[derive(Clone)]

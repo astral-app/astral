@@ -1512,6 +1512,18 @@ fn plugin_page(identifier: &str) -> Page {
         );
     }
 
+    if has_newer_data(identifier) {
+        manage.push(
+            row(
+                NEWER_DATA,
+                tr("ASTRAL_USE_NEWER_DATA"),
+                "res://ic_mana_refresh",
+                ROW_ACTION,
+            )
+            .subtitle(tr("ASTRAL_USE_NEWER_DATA_SUBTITLE")),
+        );
+    }
+
     if !flag(&plugin, "internal") {
         manage.push(reset_row());
         manage.push(
@@ -2721,7 +2733,7 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         title: listing_texts::name(package),
         authors: author_names(package),
         avatars: author_avatars(package),
-        description: listing_texts::description(package),
+        description: warned_description(package, kind),
         version: match &status {
             Some(InstallStatus::Failed { reason }) => failure_text(reason),
             _ => package_meta(package, &identifier),
@@ -2736,6 +2748,21 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         },
         opens: true,
         ..Card::default()
+    }
+}
+
+#[optimize(size)]
+fn name_warning(package: &Value, kind: &str) -> Option<String> {
+    crate::plugins::lookalikes::listing_warning(&format!("{kind}s"), package)
+}
+
+#[optimize(size)]
+fn warned_description(package: &Value, kind: &str) -> String {
+    let description = listing_texts::description(package);
+
+    match name_warning(package, kind) {
+        Some(warning) => format!("{warning}\n{description}"),
+        None => description,
     }
 }
 
@@ -3590,23 +3617,53 @@ fn ask_to_clear_data(identifier: &str, plugin: &Value) {
     crate::app::questions::ask_to(&question, move || clear_data(&identifier));
 }
 
-#[optimize(size)]
-fn clear_data(identifier: &str) {
+fn while_stopped(identifier: &str, work: impl FnOnce()) {
     let was_enabled = plugin_with_id(identifier).is_some_and(|plugin| plugin_enabled(&plugin));
 
     if was_enabled {
         set_enabled(identifier, false);
     }
 
-    host("resetSettings", &json!([identifier]));
-    host("removeStorage", &json!([identifier]));
-    crate::app::cloud::storage_cleared(identifier);
+    work();
 
     if was_enabled {
         set_enabled(identifier, true);
     }
 
     crate::app::refresh_settings();
+}
+
+#[optimize(size)]
+fn clear_data(identifier: &str) {
+    while_stopped(identifier, || {
+        host("resetSettings", &json!([identifier]));
+        host("removeStorage", &json!([identifier]));
+        crate::app::cloud::storage_cleared(identifier);
+
+        if let Some(root) = crate::plugins::marketplace::plugins_root() {
+            crate::plugins::data_rollback::forget(&root, identifier);
+        }
+    });
+}
+
+const NEWER_DATA: &str = "newer-data";
+
+#[optimize(size)]
+fn has_newer_data(identifier: &str) -> bool {
+    crate::plugins::marketplace::plugins_root()
+        .is_some_and(|root| crate::plugins::data_rollback::has_newer(&root, identifier))
+}
+
+/// Gives an addon back what it saved with a version that was taken back.
+#[optimize(size)]
+pub fn use_newer_data(identifier: &str) {
+    let Some(root) = crate::plugins::marketplace::plugins_root() else {
+        return;
+    };
+
+    while_stopped(identifier, || {
+        crate::plugins::data_rollback::use_newer_here(&root, identifier);
+    });
 }
 
 #[optimize(size)]
@@ -3725,6 +3782,7 @@ pub struct LinkedPackage {
     pub icon: String,
     pub byline: String,
     pub signer: String,
+    pub warning: Option<String>,
 }
 
 #[optimize(size)]
@@ -3761,6 +3819,7 @@ pub fn link_package(kind: &str, identifier: &str) -> Option<LinkedPackage> {
             name if name.is_empty() => "astral".to_owned(),
             name => name,
         },
+        warning: name_warning(&package, kind),
     })
 }
 
@@ -3932,6 +3991,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         return Some(format!("{}{identifier}", super::plugin_scope_page::ROUTE));
     } else if key == "reset" {
         host("resetSettings", &json!([identifier]));
+    } else if key == NEWER_DATA {
+        use_newer_data(identifier);
     } else if key == "clear-data" && !flag(&plugin, "internal") {
         ask_to_clear_data(identifier, &plugin);
     } else if key == "uninstall" && !flag(&plugin, "internal") {
