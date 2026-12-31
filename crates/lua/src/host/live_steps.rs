@@ -68,6 +68,11 @@ fn tree(fields: &[&'static str]) -> PointerTree {
     tree
 }
 
+/// Discord's store and its events say in different ways that something is not set.
+pub fn unset(value: Value) -> Value {
+    if value == "" { Value::Null } else { value }
+}
+
 /// Reads a few fields of an object that may hold a whole server beside them.
 fn read(object: &str, names: &[&'static str], tree: &PointerTree) -> Option<Fields> {
     let found = sonic_rs::get_many(object, tree).ok()?;
@@ -77,7 +82,7 @@ fn read(object: &str, names: &[&'static str], tree: &PointerTree) -> Option<Fiel
         if let Some(value) = value {
             fields.insert(
                 (*name).to_owned(),
-                serde_json::from_str(value.as_raw_str()).ok()?,
+                unset(serde_json::from_str(value.as_raw_str()).ok()?),
             );
         }
     }
@@ -92,8 +97,11 @@ fn text<'a>(fields: &'a Fields, name: &str) -> Option<&'a str> {
 fn person(user: &Value) -> Value {
     USER_FIELDS
         .iter()
-        .filter_map(|name| Some(((*name).to_owned(), user.get(*name)?.clone())))
-        .filter(|(_, value)| !value.is_null())
+        .filter_map(|name| Some(((*name).to_owned(), unset(user.get(*name)?.clone()))))
+        .map(|(name, value)| {
+            let is_set = value != false;
+            (name, if is_set { value } else { Value::Null })
+        })
         .collect::<Fields>()
         .into()
 }
@@ -133,7 +141,7 @@ fn server(object: &str) -> Option<(String, Fields)> {
     if let Some(Value::Object(properties)) = fields.remove("properties") {
         for name in ["name", "icon", "owner_id"] {
             if let Some(value) = properties.get(name) {
-                fields.insert(name.to_owned(), value.clone());
+                fields.insert(name.to_owned(), unset(value.clone()));
             }
         }
     }
@@ -303,7 +311,13 @@ pub fn read_stored(
     match source {
         LiveSource::Relationships => relationship(&record, find),
         LiveSource::Servers => server(&record),
-        LiveSource::PrivateChannels => channel(&record),
+        LiveSource::PrivateChannels => channel(&record).map(|(id, mut fields)| {
+            if fields.get("recipient_ids") == Some(&json!([])) {
+                fields.remove("recipient_ids");
+            }
+
+            (id, fields)
+        }),
     }
 }
 
@@ -317,17 +331,68 @@ pub struct Change {
     pub away: bool,
     /// Whether the rows started over, so that added holds all of them.
     pub fresh: bool,
+    /// Whether rows came or went that only Discord's store had, which is no news.
+    pub is_corrected: bool,
 }
 
 impl Change {
     pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.changed.is_empty() && self.removed.is_empty() && !self.fresh
+        self.added.is_empty()
+            && self.changed.is_empty()
+            && self.removed.is_empty()
+            && !self.fresh
+            && !self.is_corrected
     }
+}
+
+/// Where a row is known from. Discord's store can hold a server that was left long ago.
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    /// Discord named it in a list or an event.
+    Named,
+    /// Only the store had it, and it was among the first rows someone was told.
+    Told,
+    /// Only the store had it, and nobody was told.
+    Untold,
 }
 
 struct Row {
     fields: Fields,
     is_shown: bool,
+    source: Source,
+}
+
+/// Marks a remembered row that only Discord's store had.
+const FROM_STORE: &str = "from_store";
+
+/// Whether everything that was known still holds. Fields that nobody knew before do not count.
+fn agrees(known: &Fields, now: &Fields) -> bool {
+    known
+        .iter()
+        .all(|(name, value)| match (value, now.get(name)) {
+            (Value::Object(known), Some(Value::Object(now))) => agrees(known, now),
+            (value, now) => now == Some(value),
+        })
+}
+
+/// Puts what is known now over what was known. A field that is null is taken away.
+fn merge(into: &mut Fields, from: Fields) {
+    for (name, value) in from {
+        match (into.get_mut(&name), value) {
+            (_, Value::Null) => {
+                into.remove(&name);
+            }
+            (Some(Value::Object(known)), Value::Object(now)) => merge(known, now),
+            (_, Value::Object(now)) => {
+                let mut known = Fields::new();
+                merge(&mut known, now);
+                into.insert(name, known.into());
+            }
+            (_, value) => {
+                into.insert(name, value);
+            }
+        }
+    }
 }
 
 /// The rows of one source for one account, of which `shows` picks the ones someone sees.
@@ -338,6 +403,8 @@ pub struct Rows {
     /// The ids Discord named since it began to list everything, until the list is complete.
     listed: Option<BTreeSet<String>>,
     is_fresh: bool,
+    /// Whether changes are news about the time between two starts, so that a mistake of the store is not told.
+    are_news: bool,
 }
 
 pub type Shows<'a> = &'a mut dyn FnMut(&Value) -> bool;
@@ -350,12 +417,19 @@ impl Rows {
             .into_iter()
             .flatten()
             .filter_map(|(id, row)| {
-                let fields = row.as_object()?.clone();
+                let mut fields = row.as_object()?.clone();
+                let source = if fields.remove(FROM_STORE).is_some() {
+                    Source::Told
+                } else {
+                    Source::Named
+                };
+
                 Some((
                     id.clone(),
                     Row {
                         fields,
                         is_shown: true,
+                        source,
                     },
                 ))
             })
@@ -366,7 +440,12 @@ impl Rows {
             known,
             listed: None,
             is_fresh: remembered.is_none(),
+            are_news: false,
         }
+    }
+
+    pub fn as_news(self, are_news: bool) -> Self {
+        Self { are_news, ..self }
     }
 
     pub fn account(&self) -> &str {
@@ -395,21 +474,35 @@ impl Rows {
     pub fn to_remember(&self) -> Value {
         self.known
             .iter()
-            .filter(|(_, row)| row.is_shown)
-            .map(|(id, row)| (id.clone(), Value::Object(row.fields.clone())))
+            .filter(|(_, row)| row.is_shown && row.source != Source::Untold)
+            .map(|(id, row)| {
+                let mut fields = row.fields.clone();
+
+                if row.source == Source::Told {
+                    fields.insert(FROM_STORE.to_owned(), json!(true));
+                }
+
+                (id.clone(), Value::Object(fields))
+            })
             .collect::<Fields>()
             .into()
     }
 
-    /// Fills the rows from Discord's own store, which can miss some: nothing is taken away.
+    /// Fills the rows from Discord's own store, which can miss some and hold others that are gone.
+    /// Nothing is taken away, and a row it adds to remembered ones is no news before Discord names it.
     pub fn fill(&mut self, rows: Vec<(String, Fields)>, shows: Shows) -> Change {
         let mut change = Change {
             away: true,
             ..Change::default()
         };
+        let source = if self.is_fresh || !self.are_news {
+            Source::Told
+        } else {
+            Source::Untold
+        };
 
         for (id, fields) in rows {
-            self.put(id, fields, shows, &mut change);
+            self.put_from(source, id, fields, shows, &mut change);
         }
 
         self.settle(&mut change);
@@ -485,7 +578,7 @@ impl Rows {
             .collect();
 
         for id in gone {
-            self.remove(&id, Fields::new(), change);
+            self.take_away(&id, Fields::new(), false, change);
         }
     }
 
@@ -512,42 +605,69 @@ impl Rows {
     }
 
     fn put(&mut self, id: String, fields: Fields, shows: Shows, change: &mut Change) {
+        self.put_from(Source::Named, id, fields, shows, change);
+    }
+
+    fn put_from(
+        &mut self,
+        source: Source,
+        id: String,
+        fields: Fields,
+        shows: Shows,
+        change: &mut Change,
+    ) {
         if let Some(listed) = &mut self.listed {
             listed.insert(id.clone());
         }
 
         let before = self.known.remove(&id);
-        let was_shown = before.as_ref().is_some_and(|row| row.is_shown);
+        let source = match &before {
+            Some(row) if source != Source::Named => row.source,
+            _ => source,
+        };
+        let was_told = before
+            .as_ref()
+            .is_some_and(|row| row.is_shown && row.source != Source::Untold);
         let mut row = before
             .as_ref()
             .map(|row| row.fields.clone())
             .unwrap_or_default();
-
-        for (name, value) in fields {
-            if value.is_null() {
-                row.remove(&name);
-            } else {
-                row.insert(name, value);
-            }
-        }
+        merge(&mut row, fields);
 
         let is_same = before.as_ref().is_some_and(|before| before.fields == row);
+        let only_adds = before
+            .as_ref()
+            .is_some_and(|before| before.source != Source::Named && agrees(&before.fields, &row));
         let shown = Value::Object(row);
         let is_shown = shows(&shown);
 
-        match (was_shown, is_shown) {
+        match (was_told, is_shown) {
+            (false, true) if source == Source::Untold => change.is_corrected |= !is_same,
             (false, true) => change.added.push(shown.clone()),
             (true, false) => change.removed.push(shown.clone()),
+            (true, true) if only_adds => change.is_corrected |= !is_same,
             (true, true) if !is_same => change.changed.push(shown.clone()),
             _ => {}
         }
 
         if let Value::Object(fields) = shown {
-            self.known.insert(id, Row { fields, is_shown });
+            self.known.insert(
+                id,
+                Row {
+                    fields,
+                    is_shown,
+                    source,
+                },
+            );
         }
     }
 
     fn remove(&mut self, id: &str, fields: Fields, change: &mut Change) {
+        self.take_away(id, fields, true, change);
+    }
+
+    /// Takes a row away. One that only the store had goes quietly, unless an event says that it went.
+    fn take_away(&mut self, id: &str, fields: Fields, was_named: bool, change: &mut Change) {
         if let Some(listed) = &mut self.listed {
             listed.remove(id);
         }
@@ -556,8 +676,19 @@ impl Rows {
             return;
         };
 
+        if self.are_news && row.source != Source::Named && !was_named {
+            change.is_corrected = true;
+            return;
+        }
+
         let mut last = row.fields;
-        last.extend(fields.into_iter().filter(|(_, value)| !value.is_null()));
+        merge(
+            &mut last,
+            fields
+                .into_iter()
+                .filter(|(_, value)| !value.is_null())
+                .collect(),
+        );
         change.removed.push(last.into());
     }
 }

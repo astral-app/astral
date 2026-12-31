@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
 use serde_json::{Value, json};
 
 use super::api::Outcome;
-use super::live_steps::{Change, Rows, Step, Steps, read_event, read_stored};
+use super::live_steps::{self, Change, Rows, Step, Steps, read_event, read_stored};
 use super::{Plugin, boundary};
 use crate::api::{NOREF, Type};
 use crate::discord::cache;
@@ -220,7 +220,7 @@ fn sign_in(plugin: *mut Plugin, id: u64, account: &str) {
         .remember
         .as_deref()
         .and_then(|name| remembered(unsafe { &*plugin }, account, name));
-    view.rows = Rows::new(account, saved.as_ref());
+    view.rows = Rows::new(account, saved.as_ref()).as_news(view.remember.is_some());
 }
 
 fn with_names(source: LiveSource, step: Step) -> Step {
@@ -232,7 +232,7 @@ fn with_names(source: LiveSource, step: Step) -> Step {
                 {
                     for name in ["name", "icon", "owner_id"] {
                         if let Some(value) = known.get(name) {
-                            fields.insert(name.to_owned(), value.clone());
+                            fields.insert(name.to_owned(), live_steps::unset(value.clone()));
                         }
                     }
                 }
@@ -397,13 +397,14 @@ pub fn follow(lua: &mut Lua) -> Outcome {
         .filter(|_| !account.is_empty())
         .and_then(|name| remembered(unsafe { &*plugin }, &account, name));
     let id = super::next_request();
+    let rows = Rows::new(&account, saved.as_ref()).as_news(remember.is_some());
     unsafe { &mut (*plugin).live_views }.push(View {
         id,
         source,
         shows,
         changed,
         remember,
-        rows: Rows::new(&account, saved.as_ref()),
+        rows,
     });
     IN_USE.store(true, Ordering::Release);
     let identifier = unsafe { (*plugin).identifier() }.to_owned();

@@ -1,4 +1,5 @@
-"0.38.0" = ["astral.LiveSource", "astral.live", "astral.messages.on_control", "astral.text.markdown"]
+"0.39.0" = ["astral.LiveSource", "astral.live"]
+"0.38.0" = ["astral.messages.on_control", "astral.text.markdown"]
 "0.37.0" = [
 	"astral.NoteVoice",
 	"astral.audio.notes",
