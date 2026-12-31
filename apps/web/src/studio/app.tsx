@@ -885,6 +885,9 @@ export function StudioApp() {
 														}
 														onUndo={() => session.undo()}
 														onRedo={() => session.redo()}
+														onPost={(text) =>
+															void session.control.post(text)
+														}
 														vim={layout.vim}
 													/>
 												}

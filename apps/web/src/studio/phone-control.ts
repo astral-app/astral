@@ -412,6 +412,19 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Lets someone else write a text in the open channel, so that addons search it.
+	 * @param content The text.
+	 */
+	async post(content: string) {
+		const { me, people } = await this.world();
+		const author = people.find((person) => person.id !== me && !person.bot);
+
+		if (author) {
+			await this.act({ user: author.id, kind: 'message', content, reply: '' });
+		}
+	}
+
+	/**
 	 * Reads objects of the simulated Discord, by their place or by a node on the screen that shows them.
 	 * @param command What to read.
 	 * @returns The objects, and whether a change can be undone.

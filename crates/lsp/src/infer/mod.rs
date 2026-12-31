@@ -70,6 +70,27 @@ pub struct Inference {
     pub possible: Vec<Doubt>,
     pub mistakes: Vec<Mistake>,
     pub record_fields: Vec<RecordField>,
+    pub patterns: Vec<PatternUse>,
+}
+
+/// A place that writes or names the pattern of a text search.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PatternUse {
+    pub span: Span,
+    pub pattern: String,
+    /// `gmatch` takes a `^` at the start for the character itself.
+    pub is_repeated: bool,
+}
+
+impl PatternUse {
+    /// The pattern as the other searches read it.
+    pub fn searched(&self) -> Vec<u8> {
+        if self.is_repeated && self.pattern.starts_with('^') {
+            format!("%{}", self.pattern).into_bytes()
+        } else {
+            self.pattern.clone().into_bytes()
+        }
+    }
 }
 
 /// A place that names a field of a record that the file declares.
