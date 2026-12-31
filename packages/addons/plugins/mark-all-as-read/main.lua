@@ -479,7 +479,6 @@ local section = astral.settings.section(t("SECTION"))
 section:switch("showButton", t("SHOW_BUTTON"), true, { subtitle = t("SHOW_BUTTON_SUBTITLE") })
 section:switch("confirm", t("CONFIRM_SETTING"), false, { subtitle = t("CONFIRM_SETTING_SUBTITLE") })
 section:button("markNow", t("MARK_NOW"), ask_and_mark, { subtitle = t("MARK_NOW_SUBTITLE") })
-astral.settings.on_change("showButton", astral.ui.refresh)
 
 -- The "Read all" button: a server-sized square right under the Messages button, above the
 -- divider line, as in Vencord.

@@ -184,12 +184,6 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	return nil
 end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate })
 
-for _, key in ipairs({ "threshold", "milliseconds", "ignore_self", "legacy_android" }) do
-	astral.settings.on_change(key, fn()
-		astral.ui.refresh()
-	end)
-end
-
 astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	local record = record_for(node)
 	local details = record and display_details(record)

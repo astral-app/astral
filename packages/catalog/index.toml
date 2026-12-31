@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.88.0"
 published = "0.88.0"
-sequence = 215
+sequence = 216
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -667,11 +667,28 @@ permissions = [
 ]
 base = "plugins/astral.preview-message/"
 added = 1795583376
-updated = 1798377438
+updated = 1798700340
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.17"
+min_api_version = "0.30.0"
+commit = "a8ebe32f7359194802d825da2b807c1ce4818cab"
+folder = "packages/addons/plugins/preview-message"
+base = "plugins/astral.preview-message@0.0.17/"
+permissions = [
+	"ui.composer",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.toasts",
+	"discord.users",
+	"discord.guilds",
+	"discord.members",
+	"events.gateway",
+]
 
 [[plugins.previous]]
 version = "0.0.15"
@@ -696,23 +713,6 @@ min_api_version = "0.2.0"
 commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
 folder = "packages/addons/plugins/preview-message"
 base = "plugins/astral.preview-message@0.0.13/"
-permissions = [
-	"ui.composer",
-	"ui.insert",
-	"ui.dialogs",
-	"ui.toasts",
-	"discord.users",
-	"discord.guilds",
-	"discord.members",
-	"events.gateway",
-]
-
-[[plugins.previous]]
-version = "0.0.10"
-min_api_version = "0.1.51"
-commit = "175dae2abdfa493bb13b29b0c9dd1e21b6391721"
-folder = "packages/addons/plugins/preview-message"
-base = "plugins/astral.preview-message@0.0.10/"
 permissions = [
 	"ui.composer",
 	"ui.insert",
@@ -1050,7 +1050,7 @@ permissions = [
 [[plugins]]
 id = "astral.channel-typing-indicators"
 name = "Channel Typing Indicators"
-version = "0.1.14"
+version = "0.1.15"
 min_api_version = "0.20.0"
 description = "Shows animated typing dots and avatars beside channels where people are typing."
 icon = "ChatDotsIcon"
@@ -1126,7 +1126,7 @@ permissions = [
 [[plugins]]
 id = "astral.message-latency"
 name = "Message Latency"
-version = "0.0.14"
+version = "0.0.15"
 min_api_version = "0.20.0"
 description = "Marks messages that took at least the selected threshold to send."
 icon = "BellIcon"
@@ -1655,11 +1655,19 @@ icon = "TextIcon"
 permissions = ["discord.guilds", "ui.composer"]
 base = "plugins/astral.live-markdown/"
 added = 1795507114
-updated = 1796269219
+updated = 1798700340
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.1.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/live-markdown"
+base = "plugins/astral.live-markdown@0.0.6/"
+permissions = ["discord.guilds", "ui.composer"]
 
 [[plugins.previous]]
 version = "0.0.2"
@@ -2343,7 +2351,7 @@ permissions = ["discord.members", "ui.toasts"]
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.1.1"
+version = "0.1.2"
 min_api_version = "0.20.0"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, direct messages, profiles and messages."
 icon = "LaptopPhoneIcon"
@@ -2684,7 +2692,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.better-status-indicators"
 name = "Better Status Indicators"
-version = "0.0.6"
+version = "0.0.7"
 min_api_version = "0.20.0"
 description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
 icon = "UserPlusIcon"
@@ -2712,7 +2720,7 @@ permissions = ["events.gateway", "ui.patch"]
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.37.0"
 description = "Adds Favorites, Direct Messages and Settings buttons to the You bar, hides the bell and changes the bar's background."
 icon = "StarIcon"
@@ -2795,7 +2803,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.hide-unusable-expressions"
 name = "Hide Unusable Expressions"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.28.0"
 description = "Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked."
 icon = "ReactionIcon"
@@ -3057,7 +3065,7 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.9"
+version = "0.1.10"
 min_api_version = "0.28.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
@@ -3615,7 +3623,7 @@ permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patc
 [[plugins]]
 id = "astral.mark-all-as-read"
 name = "Mark All As Read"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.20.0"
 description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
 icon = "ChatCheckIcon"
@@ -3750,7 +3758,7 @@ permissions = [
 [[plugins]]
 id = "astral.chatbox-avatar"
 name = "Chatbox Avatar"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.37.0"
 description = "Shows your avatar in the chat input. Tap it to open your profile, or hold it to change your status."
 icon = "UserCircleIcon"

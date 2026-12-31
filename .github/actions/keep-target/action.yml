@@ -1,12 +1,12 @@
 name: Keep what this job compiled
-description: Saves the target folder to the Actions cache when the job runs on a hosted runner for main and main has none for these dependencies yet. Other jobs only read it, and the homelab keeps its builds on disk.
+description: Leaves main's target folder for later jobs, on the homelab's disk or, from a hosted runner, in the Actions cache when it has none for these dependencies yet. Other jobs only read it.
 
 runs:
   using: composite
   steps:
     - name: Drop what no later build reads
       id: trim
-      if: env.WHIZZLER_TARGET_KEY != ''
+      if: env.WHIZZLER_TARGET_KEY != '' || env.WHIZZLER_TARGET_KEPT != ''
       shell: bash
       env:
         LIMIT_MEGABYTES: "9000"
@@ -19,15 +19,34 @@ runs:
         whizzler pool shutdown || true
         find target -type d \( -name incremental -o -name examples -o -name tmp \) -prune -exec rm -rf {} +
         size=$(du -sm target | cut -f1)
-        echo "$WHIZZLER_TARGET_KEY holds $size MB" | tee -a "$GITHUB_STEP_SUMMARY"
+        echo "${WHIZZLER_TARGET_KEY:-$WHIZZLER_TARGET_KEPT} holds $size MB" | tee -a "$GITHUB_STEP_SUMMARY"
         if [ "$size" -gt "$LIMIT_MEGABYTES" ]; then
-          echo "::warning::The target folder takes $size MB, more than the $LIMIT_MEGABYTES MB the Actions cache has room for, so it was not saved"
+          echo "::warning::The target folder takes $size MB, more than the $LIMIT_MEGABYTES MB there is room for, so it was not saved"
+          [ -z "$WHIZZLER_TARGET_KEPT" ] || rm -rf "${WHIZZLER_TARGET_KEPT:?}"
           exit 0
         fi
         echo "save=true" >> "$GITHUB_OUTPUT"
 
+    - name: Leave it on the homelab
+      if: steps.trim.outputs.save == 'true' && env.WHIZZLER_TARGET_KEPT != ''
+      continue-on-error: true
+      shell: bash
+      run: |
+        set -euo pipefail
+        targets=$(dirname "$WHIZZLER_TARGET_KEPT")
+        mkdir -p "$targets"
+        partial=$(mktemp -d "$targets/.partial-XXXXXX")
+        trap 'rm -rf "${partial:?}"' EXIT
+        cp -a --reflink=always target "$partial/new"
+        if [ -d "$WHIZZLER_TARGET_KEPT" ]; then
+          mv -T "$WHIZZLER_TARGET_KEPT" "$partial/old"
+        fi
+        mv -T "$partial/new" "$WHIZZLER_TARGET_KEPT"
+        touch "$WHIZZLER_TARGET_KEPT"
+        find "$targets" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+
     - name: Save it
-      if: steps.trim.outputs.save == 'true'
+      if: steps.trim.outputs.save == 'true' && env.WHIZZLER_TARGET_KEY != ''
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
