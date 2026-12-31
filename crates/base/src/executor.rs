@@ -247,6 +247,13 @@ pub fn after<T>(delay: Duration, job: impl FnOnce() -> T + Send + 'static) {
     DUE.notify_one();
 }
 
+/// Whether a job is waiting for a worker or running on one.
+pub fn is_working() -> bool {
+    let pool = locked(&POOL);
+
+    !pool.queue.is_empty() || pool.idle < pool.workers
+}
+
 #[cfg(target_os = "wasi")]
 pub fn next_due() -> Option<Instant> {
     if !locked(&POOL).queue.is_empty() {

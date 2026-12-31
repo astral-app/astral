@@ -1278,7 +1278,7 @@ impl Simulator {
 
     /// How long after midnight it is on the phone's clock.
     pub fn since_midnight_ms(&self) -> f64 {
-        (self.now_ms + self.offset_minutes as f64 * MINUTE_MS).rem_euclid(DAY_MS)
+        (self.now_ms + self.zone.offset_ms(self.now_ms as i64) as f64).rem_euclid(DAY_MS)
     }
 
     /// Others who wrote something since the last call.

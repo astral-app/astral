@@ -162,6 +162,25 @@ fn a_setting_that_only_changes_the_screen_is_no_mode() {
     assert_eq!((modes.tried, modes.found.len()), (1, 0));
 }
 
+const HOLDS: &str = r#"
+astral.settings.switch("space", "Space", false)
+
+astral.net.intercept({
+	method = "POST",
+	path = "^/api/v%d+/channels/%d+/messages$",
+	request = || -> astral.net.HOLD,
+})
+"#;
+
+#[test]
+fn a_request_an_addon_never_lets_go_does_not_stop_the_search() {
+    let Tried::Modes(modes) = tried("holds", HOLDS, &Trial::Modes) else {
+        panic!("another trial");
+    };
+
+    assert_eq!((modes.tried, modes.found.len()), (1, 0));
+}
+
 const BUZZES: &str = r#"
 astral.events.on(astral.Event.MessageCreate, fn(message)
 	if message and not message.from_me then

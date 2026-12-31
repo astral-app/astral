@@ -1,5 +1,7 @@
+use std::time::Duration;
+
 use astral_core::app::kept_requests::{self, Asked};
-use astral_core::lua::host::{self, activity};
+use astral_core::lua::host::{self, activity, http};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -9,8 +11,10 @@ use crate::simulator::{Moment, Simulator};
 pub const STEP_MS: f64 = 50.0;
 const SETTLING_TICKS: usize = 4;
 const SETTLING_MS: f64 = 10.0;
-const HOME: &str = "home";
+pub const HOME: &str = "home";
 const UNREACHABLE: &str = "The Internet connection appears to be offline.";
+/// Nobody is there to answer what an addon holds a request for.
+const LONGEST_HOLD: Duration = Duration::from_millis(200);
 const NONCE: &str = "nonce";
 
 /// A request that left the phone.
@@ -85,6 +89,7 @@ impl Stage {
             host::find(plugin).ok_or_else(|| format!("{plugin} is not installed"))?;
         }
 
+        http::set_hold_limit(LONGEST_HOLD);
         kept_requests::keep(true);
         activity::record(true);
         simulator.count_requests(Some(Outbox::default()));

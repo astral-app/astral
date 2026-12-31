@@ -1,10 +1,12 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use astral_core::support::executor;
 use serde_json::Value;
 
 const MICROS_PER_SECOND: u64 = 1_000_000;
 const OTHER_THREADS: Duration = Duration::from_millis(3);
+const MOST_WAITS: usize = 40;
 
 #[repr(C)]
 struct Moment {
@@ -55,7 +57,14 @@ pub fn answer(asked: &Value) -> Value {
 
     let micros = asked["ms"].as_f64().unwrap_or_default() * 1000.0;
     SKIPPED_MICROS.fetch_add(micros as u64, Ordering::Relaxed);
-    std::thread::sleep(OTHER_THREADS);
+
+    for _ in 0..MOST_WAITS {
+        std::thread::sleep(OTHER_THREADS);
+
+        if !executor::is_working() {
+            break;
+        }
+    }
 
     Value::Bool(true)
 }

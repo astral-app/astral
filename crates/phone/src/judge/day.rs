@@ -5,7 +5,7 @@ use astral_world::{Dice, Pace};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::stage::Stage;
+use super::stage::{HOME, Stage};
 use crate::simulator::Simulator;
 
 const HOUR_MS: f64 = 3_600_000.0;
@@ -129,6 +129,7 @@ impl Life {
         stage.begin_again(simulator, &[]);
         let until_midnight = HOURS as f64 * HOUR_MS - simulator.since_midnight_ms();
         stage.pass(simulator, until_midnight);
+        simulator.visit(HOME);
         activity::clear();
         simulator.set_dark(true);
         simulator.take_writers();
