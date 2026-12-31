@@ -1,5 +1,6 @@
 use astral_lint::effects::{
     MESSAGE_TEXT, NETWORK, REDRAW, Reach, SENDING, STORAGE, Use, reach_at, slow_draws,
+    waiting_hooks,
 };
 
 fn no_modules(_: &str) -> Option<String> {
@@ -179,4 +180,22 @@ end)
         (2, "astral.storage.get")
     );
     assert_eq!(found[0].through, ["name_of", "load"]);
+}
+
+#[test]
+fn marks_the_hooks_that_keep_a_message_waiting() {
+    let source = "local fn ask(done) astral.ui.confirm({}, done) end
+local fn accepted() return astral.await(ask) end
+local fn hold_send(message) return accepted() and message end
+astral.messages.hook({ send = hold_send, receive = fn() accepted() end })
+astral.net.intercept({ path = 'a', request = fn() pcall(accepted) end })
+astral.net.intercept({ path = 'b', request = fn() astral.async(accepted) end })
+astral.net.intercept({ path = 'c', request = fn() return astral.net.HOLD end })
+";
+    let lines: Vec<usize> = waiting_hooks(source, &no_modules)
+        .iter()
+        .map(|span| source[..span.start].matches('\n').count() + 1)
+        .collect();
+
+    assert_eq!(lines, [3, 5]);
 }

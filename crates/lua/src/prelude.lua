@@ -56,6 +56,7 @@ local native = {
 	needs_discord_api = astral.needs_discord_api,
 	preview_send = astral.preview_send,
 	hooks_every_send = astral.hooks_every_send,
+	fail_held = astral.fail_held,
 	refusal_text = astral.refusal_text,
 	read_synced_settings = astral.read_synced_settings,
 	change_synced_settings = astral.change_synced_settings,
@@ -81,6 +82,7 @@ astral.remove_layer = nil
 astral.remove_registration = nil
 astral.preview_send = nil
 astral.hooks_every_send = nil
+astral.fail_held = nil
 astral.refusal_text = nil
 astral.shown_string = nil
 astral.shown_ending = nil
@@ -368,11 +370,25 @@ local fn read_route(route)
 	return method, $"{API_PATH}{pattern}$", names
 end
 
+local may_wait
+
 if astral.net?.intercept then
-	local intercept = astral.net.intercept
+	local native_intercept = astral.net.intercept
+
+	local fn intercept(options)
+		local waiting = {}
+		for key, value in options do
+			waiting[key] = value
+		end
+		waiting.request = may_wait(options.request)
+		waiting.expired = may_wait(options.expired, true)
+		return native_intercept(waiting)
+	end
 
 	fn astral.net.intercept(options)
-		if type(options) != "table" or options.route == nil then
+		if type(options) != "table" then
+			return Registration({ native_intercept(options) })
+		elseif options.route == nil then
 			return Registration({ intercept(options) })
 		elseif options.path != nil or options.method != nil then
 			error("astral.net.intercept: give a route, or a path and method, not both", 2)
@@ -825,9 +841,7 @@ fn resume_task(task, ...)
 	end
 end
 
-local fn start_task(owner, func, ...)
-	local task = coroutine.create(func)
-	native.mark_task(task)
+local fn begin_task(task, owner, ...)
 	tasks[task] = true
 	if owner then
 		owner.started += 1
@@ -841,6 +855,65 @@ local fn start_task(owner, func, ...)
 		error(failure, 0)
 	end
 	return task
+end
+
+local fn start_task(owner, func, ...)
+	local task = coroutine.create(func)
+	native.mark_task(task)
+	return begin_task(task, owner, ...)
+end
+
+local waiting_hooks = setmetatable({}, { __mode = "v" })
+
+local fn end_waiting(hook)
+	if waiting_hooks[hook.id] != hook then
+		return
+	end
+	waiting_hooks[hook.id] = nil
+	if not hook.returned then
+		native.fail_held(hook.id)
+	elseif hook.answer != astral.net.HOLD then
+		astral.net.release(hook.id, type(hook.answer) == "table" and hook.answer or nil)
+	end
+end
+
+fn may_wait(ask, is_expiry)
+	if type(ask) != "function" then
+		return ask
+	end
+	return fn(request, ...)
+		local hook = { id = request.id, returned = false }
+		local earlier = waiting_hooks[hook.id]
+		if earlier then
+			waiting_hooks[hook.id] = nil
+		end
+		local task = coroutine.create(fn(...)
+			defer
+				end_waiting(hook)
+			end
+			hook.answer = ask(request, ...)
+			hook.returned = true
+		end)
+		begin_task(task, nil, ...)
+		if not hook.returned then
+			waiting_hooks[hook.id] = hook
+			return astral.net.HOLD
+		elseif is_expiry and hook.answer == astral.net.HOLD then
+			waiting_hooks[hook.id] = earlier
+		end
+		return hook.answer
+	end
+end
+
+local NEVER_WAITS = { cancelled = true, tasks = {}, started = 0 }
+
+local fn answer_now(ask, ...)
+	local answer
+	local task = coroutine.create(fn(...)
+		answer = ask(...)
+	end)
+	begin_task(task, NEVER_WAITS, ...)
+	return answer
 end
 
 fn astral.async(func, ...)
@@ -1052,6 +1125,9 @@ fn astral.await(start, ...)
 	if not finished then
 		waiting = true
 		awaiting[task] = true
+		if tasks[task] then
+			native.mark_task(task)
+		end
 		coroutine.yield()
 	end
 	return table.unpack(results, 1, results.n)
@@ -3415,6 +3491,9 @@ local fn send_hook(ask, route)
 		if answer == astral.net.HOLD then
 			return outgoing:hold()
 		end
+		if outgoing.answer then
+			return outgoing.answer
+		end
 		if answer == false then
 			return outgoing:unsent()
 		end
@@ -3433,7 +3512,7 @@ local fn preview_hook(ask)
 			release = ignore,
 			cancel = ignore,
 		}
-		local answer = ask({ content = content }, context)
+		local answer = answer_now(ask, { content = content }, context)
 		if answer == false then
 			return false
 		end

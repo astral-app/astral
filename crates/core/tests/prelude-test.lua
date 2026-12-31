@@ -4,6 +4,7 @@ local lazy_reads = 0
 local preview_send
 astral = {
 	hooks_every_send = || -> true,
+	fail_held = fn() end,
 	refusal_text = || -> "unsent",
 	read_synced_settings = |_, packed| -> packed != "broken" and { pinned = packed } or nil,
 	change_synced_settings = fn(group, packed, settings)
