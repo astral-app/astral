@@ -324,7 +324,7 @@ fn planted_7_a_field_of_a_web_answer() {
 fn planted_8_a_part_of_a_web_answers_body() {
     let mut probe = Probe::start(
         "eight",
-        &asking("draw(response.body:match('<b>(.-)</b>'):trim())"),
+        &asking("draw(response.body:match('<b>(.-)</b>'):strip())"),
     );
     probe.eval("astral.state.go()");
     probe.answer("<p>no</p><b> Plantedeight </b>");
