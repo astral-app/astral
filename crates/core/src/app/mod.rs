@@ -66,6 +66,7 @@ pub mod session_environment;
 pub mod shares;
 pub mod shown_screen;
 pub mod signer_news;
+pub mod stand_aside;
 pub mod star_prompt;
 pub mod state;
 pub mod theme;
@@ -410,6 +411,10 @@ unsafe fn resolve_emoji(
     1
 }
 
+pub fn astral_build(version: &str, commit: &str) -> String {
+    format!("{version} {commit}")
+}
+
 fn launch_environment(launch: &Launch) -> Value {
     let mut environment = if launch.environment.is_object() {
         launch.environment.clone()
@@ -452,13 +457,18 @@ pub fn prepare(launch: Launch) -> &'static App {
     crate::lua::plugins::package_cache::configure(std::path::Path::new(&state));
     crate::lua::host::kept_answers::configure(std::path::Path::new(&state));
     crate::lua::plugins::bytecode_cache::configure(std::path::Path::new(&state));
-    let previous = crate::diagnostics::exit_record::take(std::path::Path::new(&state));
+
+    let build = crate::diagnostics::launch_guard::Build {
+        astral: astral_build(&launch.version, &launch.commit),
+        discord: launch.discord_version.clone(),
+    };
+
+    let crate::diagnostics::launch_guard::Opening { previous, verdict } =
+        stand_aside::opening(std::path::Path::new(&state), &build);
     let previous_exit = previous.kind;
     #[cfg(unix)]
     crate::diagnostics::crash_capture::install(std::path::Path::new(&state));
     let previous_session = reports::open_trace(&state, now_seconds());
-    let verdict =
-        crate::diagnostics::launch_guard::begin(std::path::Path::new(&state), previous_exit);
 
     let plugins = std::path::Path::new(&state).join("plugins");
     crate::plugins::rollback::finish_replacements(&plugins);
@@ -670,6 +680,16 @@ fn log_start(version: &str, resolved: usize, plugins: usize) {
     host::log(&format!(
         "astral {version} resolved {resolved} Phoenix properties; {plugins} plugins"
     ));
+}
+
+/// A background launch may be ended by the phone at any time, so it says nothing about astral.
+pub fn opened_unseen() {
+    guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
+}
+
+/// The phone shows Discord, so what happens from here on counts again.
+pub fn opened_seen() {
+    guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_shown);
 }
 
 fn guard_file(update: unsafe fn(*const c_char, usize) -> core::ffi::c_int) {
