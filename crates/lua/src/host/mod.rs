@@ -34,6 +34,7 @@ pub mod images;
 pub mod inspector;
 pub mod install;
 pub mod intents;
+mod interception;
 pub mod kept_answers;
 pub mod kept_secrets;
 pub mod keys;
