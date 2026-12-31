@@ -191,6 +191,7 @@ fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
 
             Some(Value::Object(object))
         }
+        lua::Type::LightUserdata if lua.is_json_null(index) => Some(Value::Null),
         lua::Type::Function if loose => Some(Value::String("<function>".to_owned())),
         _ if loose => Some(Value::String("<userdata>".to_owned())),
         _ => None,
@@ -230,6 +231,68 @@ pub(crate) fn push_json(lua: &mut Lua, value: &Value, depth: i32) {
                 lua.set_field(-2, key);
             }
         }
+    }
+}
+
+fn is_same_table(lua: &mut Lua, index: c_int, original: &Map<String, Value>, depth: i32) -> bool {
+    let is_shown = |key: &str, value: &Value| {
+        !value.is_null() && !key.contains('\0') && depth < MAXIMUM_TABLE_DEPTH
+    };
+
+    let mut left = original
+        .iter()
+        .filter(|(key, value)| is_shown(key, value))
+        .count();
+    lua.push_nil();
+
+    while lua.next(index) {
+        let before = (lua.kind(-2) == lua::Type::String)
+            .then(|| lua.text(-2))
+            .flatten()
+            .and_then(|key| original.get(&key));
+
+        if !before.is_some_and(|before| is_same(lua, -1, before, depth + 1)) {
+            lua.pop(2);
+            return false;
+        }
+
+        left = left.saturating_sub(usize::from(before.is_some_and(|before| !before.is_null())));
+        lua.pop(1);
+    }
+
+    left == 0
+}
+
+fn is_same_list(lua: &mut Lua, index: c_int, original: &[Value], depth: i32) -> bool {
+    (0..=original.len()).all(|position| {
+        let before = original.get(position).unwrap_or(&Value::Null);
+        lua.raw_get_index(index, position as lua::Integer + 1);
+        let same = (depth >= MAXIMUM_TABLE_DEPTH && lua.is_none_or_nil(-1))
+            || is_same(lua, -1, before, depth + 1);
+        lua.pop(1);
+
+        same
+    })
+}
+
+/// Whether the value at `index` still is what `push_json` made of `original`.
+pub(crate) fn is_same(lua: &mut Lua, index: c_int, original: &Value, depth: i32) -> bool {
+    let index = lua.absolute(index);
+
+    match (original, lua.kind(index)) {
+        (Value::Null, lua::Type::Nil) => true,
+        (Value::Null, _) => lua.is_json_null(index),
+        (Value::Bool(before), lua::Type::Boolean) => lua.to_bool(index) == *before,
+        (Value::Number(before), lua::Type::Number) => match before.as_i64() {
+            Some(before) => lua.is_integer(index) && lua.to_integer(index) == before,
+            None => !lua.is_integer(index) && Some(lua.to_number(index)) == before.as_f64(),
+        },
+        (Value::String(before), lua::Type::String) => lua
+            .bytes(index)
+            .is_some_and(|text| text == before.as_bytes()),
+        (Value::Array(before), lua::Type::Table) => is_same_list(lua, index, before, depth),
+        (Value::Object(before), lua::Type::Table) => is_same_table(lua, index, before, depth),
+        _ => false,
     }
 }
 

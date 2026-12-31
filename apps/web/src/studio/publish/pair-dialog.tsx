@@ -9,8 +9,11 @@ import { Show, createSignal, onSettled } from 'solid-js';
 
 import type { Session } from '~/studio/session';
 
+import { inForm, linkForm } from '~/addons/astral-link';
 import { qrSvg } from '~/studio/engine/tools';
 import { Button } from '~/ui';
+
+import { LiveContainerChoice } from './live-container-choice';
 
 const BRIDGE = 'http://127.0.0.1:9325';
 const POLL_MS = 2000;
@@ -131,7 +134,11 @@ export function PairDialog(props: PairDialogProps) {
 								Turn on Developer mode in astral's settings, then scan this with the
 								phone's camera. The phone connects to this page directly.
 							</DialogDescription>
-							<div class='pair-code' innerHTML={qrSvg(studioLink(code()))} />
+							<div
+								class='pair-code'
+								innerHTML={qrSvg(inForm(studioLink(code()), linkForm()))}
+							/>
+							<LiveContainerChoice />
 							<p class='ws-note'>Waiting for the phone with code {code()}…</p>
 						</>
 					)}
@@ -152,7 +159,11 @@ export function PairDialog(props: PairDialogProps) {
 								phone's camera. Push to device then installs on the phone over
 								Wi-Fi.
 							</DialogDescription>
-							<div class='pair-code' innerHTML={qrSvg(current().link)} />
+							<div
+								class='pair-code'
+								innerHTML={qrSvg(inForm(current().link, linkForm()))}
+							/>
+							<LiveContainerChoice />
 							<p class='ws-note'>
 								{current().connected
 									? 'The phone is connected.'

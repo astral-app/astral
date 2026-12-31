@@ -36,7 +36,8 @@ pub fn listed(stored: &[u8], current: Option<&str>) -> Vec<Value> {
     if let Some(current) = current
         && !accounts.iter().any(|account| account["id"] == current)
     {
-        let record = discord::user(current).unwrap_or_else(|| json!({ "id": current }));
+        let record =
+            discord::user(current).unwrap_or_else(|| std::sync::Arc::new(json!({ "id": current })));
         accounts.extend(account(&record, Some(current)));
     }
 

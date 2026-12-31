@@ -128,6 +128,7 @@ pub fn runtime_mode() -> Value {
     json!({
         "engine": runtime_engine(&compatibility),
         "launchClientKept": crate::wire::client_switch::kept(),
+        "screenStepsOff": crate::wire::rewrite::steps_off(),
     })
 }
 

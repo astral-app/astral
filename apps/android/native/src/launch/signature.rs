@@ -12,7 +12,7 @@ const SIGNATURES: &str = "[Landroid/content/pm/Signature;";
 const SIGNING_GETTERS: [&str; 2] = ["getApkContentsSigners", "getSigningCertificateHistory"];
 
 struct Spoof {
-    patched: Vec<u8>,
+    patched: Vec<Vec<u8>>,
     original: GlobalRef,
 }
 
@@ -40,7 +40,7 @@ fn signature_array<'local>(
     env.new_object_array(1, crate::runtime::java::name(SIGNATURE), &signature)
 }
 
-fn holds_patched(env: &mut Env, signatures: &JObject, patched: &[u8]) -> Result<bool> {
+fn holds_patched(env: &mut Env, signatures: &JObject, patched: &[Vec<u8>]) -> Result<bool> {
     if signatures.is_null() {
         return Ok(false);
     }
@@ -59,7 +59,7 @@ fn holds_patched(env: &mut Env, signatures: &JObject, patched: &[u8]) -> Result<
             .l()?,
         );
 
-        if env.convert_byte_array(&bytes)? == patched {
+        if patched.contains(&env.convert_byte_array(&bytes)?) {
             return Ok(true);
         }
     }
@@ -143,10 +143,11 @@ pub fn install(env: &mut Env, source_directory: &str, original_hex: &str) -> Res
         hex_bytes(original_hex).ok_or(Error::NullPtr("the original signature is not hex"))?;
     let patched = File::open(source_directory)
         .ok()
-        .and_then(|mut file| apk_signer::certificate(&mut file))
+        .map(|mut file| apk_signer::certificates(&mut file))
+        .filter(|certificates| !certificates.is_empty())
         .ok_or(Error::NullPtr("the patched APK has no signing certificate"))?;
 
-    if patched == original {
+    if patched.contains(&original) {
         return Ok(());
     }
 

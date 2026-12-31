@@ -6,9 +6,9 @@ use astral_tools::{
     discord_strings, doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package,
     ios_sdk, ipa, ipa_patches, ipa_recipe, issues, lint, lsp, mcp, og, palette, parity,
     phoenix_layout, phone_bench, previous_versions, proto_fixture, readme, release, release_notes,
-    release_upload, render, repo, sbom, sideload, site_wasm, stage, stand_in, step_times,
-    studio_phone, test, third_party, toml_get, toolchain, vphone, watch, website, wire_diff,
-    wire_words, worker,
+    release_recipes, release_upload, render, repo, sbom, sideload, site_wasm, stage, stand_in,
+    step_times, studio_phone, test, third_party, toml_get, toolchain, vphone, watch, website,
+    wire_diff, wire_words, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -55,6 +55,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "ipa-recipe",
         "ipa-recipe <astral.ipa>... | --sign <astral.ipa-recipe | astral.ipa-patches>... (writes <astral.ipa>-recipe, which phones use to build the IPA from the installed app, or the .sig that makes them trust it)",
         ipa_recipe::run,
+    ),
+    (
+        "store-recipes",
+        "store-recipes <astral.ipa-recipe | astral.ipa-recipe.sig>... (keeps them at api.astral.llc, from a release workflow)",
+        release_recipes::run,
     ),
     (
         "ipa-patches",

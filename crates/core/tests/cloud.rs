@@ -5,7 +5,7 @@ use astral_core::app::cloud::sessions::{Sessions, read};
 use astral_core::settings::sync_devices_page::session_rows;
 
 use astral_core::app::cloud::merge::{
-    Action, Bucket, Document, Install, RemovedAddons, Strategy, keep_unexplained,
+    Action, Bucket, Document, Install, RemovedAddons, Strategy, hold_settings, keep_unexplained,
     leave_out_unfit_settings, mass_removal, merge, plan, reconcile_base,
 };
 
@@ -755,4 +755,29 @@ fn settings_that_fit_are_synced_as_they_are() {
 
     assert!(leave_out_unfit_settings(&mut planned, &empty()).is_empty());
     assert_eq!(planned.document, local);
+}
+
+#[test]
+fn settings_put_back_by_a_rollback_are_not_uploaded() {
+    let with = |color: &str| {
+        doc(
+            vec![plugin("a", true)],
+            None,
+            &json!({ "a": { "color": color } }),
+        )
+    };
+
+    let (base, mut device, cloud) = (with("agreed"), with("rolled back"), with("elsewhere"));
+    let held = ["a".to_owned()];
+    hold_settings(&mut device, &cloud, &held);
+
+    for strategy in [Strategy::Merge, Strategy::Pull, Strategy::Push] {
+        let planned = plan(strategy, &base, &device, &cloud);
+        assert_eq!(planned.document, cloud);
+        assert!(planned.actions.is_empty());
+    }
+
+    let mut agreed = reconcile_base(&cloud, &base, &[]);
+    hold_settings(&mut agreed, &base, &held);
+    assert_eq!(agreed.settings, base.settings);
 }

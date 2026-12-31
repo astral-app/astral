@@ -14,12 +14,19 @@ const LIBRARY: &str = "astral.dylib";
 const DAY: u64 = 24 * 60 * 60;
 const SOON: u64 = 2 * DAY;
 const MANIFEST: &str = "AstralExtensions.toml";
+pub const OPEN_IN_ASTRAL: &str = "OpenInAstral.appex";
+
 const PURPOSES: [(&str, &str); 4] = [
     ("Share.appex", "sharing to Discord from other apps"),
-    ("OpenInAstral.appex", "opening Discord links from Safari"),
+    (OPEN_IN_ASTRAL, "opening Discord links from Safari"),
     ("BroadcastUpload.appex", "sharing your screen"),
     ("LockscreenWidget.appex", "lock screen widgets"),
 ];
+
+/// Whether astral adds this extension itself, which needs nothing from Discord's shared storage.
+pub fn is_own_extension(name: &str) -> bool {
+    name == OPEN_IN_ASTRAL
+}
 
 /// How bad a finding is for the person who installs the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -41,6 +48,7 @@ pub struct Finding {
 pub struct Report {
     pub name: String,
     pub version: String,
+    pub astral: Option<String>,
     pub bundle_id: String,
     pub signed: bool,
     pub team: Option<String>,
@@ -88,6 +96,17 @@ fn dictionary(data: &[u8]) -> Option<Dictionary> {
     Value::from_reader(std::io::Cursor::new(data))
         .ok()?
         .into_dictionary()
+}
+
+/// The version of astral, which its builds add to Discord's.
+fn astral_version(info: &Dictionary) -> Option<String> {
+    let version = text(info, "CFBundleShortVersionString");
+    let (_, astral) = version.split_once('_')?;
+
+    astral
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+        .then(|| astral.to_owned())
 }
 
 /// The property list inside a provisioning profile, which Apple wraps in a signature.
@@ -139,9 +158,11 @@ impl Bundle {
     fn is_covered(&self) -> bool {
         let entitlements = self.profile_entitlements();
         let allowed = text(&entitlements, APPLICATION_ID);
+
         let Some((_, pattern)) = allowed.split_once('.') else {
             return true;
         };
+
         let id = self.id();
 
         pattern
@@ -160,6 +181,7 @@ impl<R: Read + Seek> App<R> {
         let executable = executable::read(&self.0.read(&program)?)
             .ok_or_else(|| format!("{program} isn't an iPhone program"))?;
         let profile = format!("{folder}embedded.mobileprovision");
+
         let profile = if self.0.has(&profile) {
             profile_values(&self.0.read(&profile)?)
         } else {
@@ -177,16 +199,6 @@ impl<R: Read + Seek> App<R> {
             executable,
             profile,
         })
-    }
-
-    fn app_folder(&self) -> Result<String, String> {
-        self.0
-            .names()
-            .find_map(|name| {
-                let app = name.strip_prefix("Payload/")?.strip_suffix("/Info.plist")?;
-                (app.ends_with(".app") && !app.contains('/')).then(|| format!("Payload/{app}/"))
-            })
-            .ok_or_else(|| "This file holds no iPhone app.".to_owned())
     }
 
     fn extension_folders(&self, app: &str) -> Vec<String> {
@@ -285,6 +297,7 @@ fn check_groups(report: &mut Report, app: &Bundle, extensions: &[Bundle]) {
 
     let apart: Vec<&str> = extensions
         .iter()
+        .filter(|extension| !is_own_extension(&extension.name))
         .filter(|extension| {
             !extension
                 .groups()
@@ -358,7 +371,7 @@ fn check_extensions(report: &mut Report, app: &Bundle, extensions: &[Bundle], re
 /// Reads an `.ipa` and says what will and won't work once it is installed.
 pub fn inspect(file: impl Read + Seek, now: u64) -> Result<Report, String> {
     let mut archive = App(Archive::open(file)?);
-    let folder = archive.app_folder()?;
+    let folder = archive.0.app_folder()?;
     let app = archive.bundle(&folder)?;
     let extensions = archive
         .extension_folders(&folder)
@@ -379,6 +392,7 @@ pub fn inspect(file: impl Read + Seek, now: u64) -> Result<Report, String> {
             .map(|key| text(&app.info, key))
             .find(|name| !name.is_empty())
             .unwrap_or_default(),
+        astral: astral_version(&app.info),
         version: text(&app.info, "CFBundleShortVersionString"),
         bundle_id: app.id(),
         signed: app.is_signed(),
@@ -386,6 +400,7 @@ pub fn inspect(file: impl Read + Seek, now: u64) -> Result<Report, String> {
         expires: app.expires(),
         findings: Vec::new(),
     };
+
     check_astral(&mut report, &app, has_library);
     check_signature(&mut report, &app, now);
 

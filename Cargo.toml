@@ -13,6 +13,7 @@ members = [
 	"crates/graphics",
 	"crates/guest",
 	"crates/hook",
+	"crates/ipa-recipe",
 	"crates/layout",
 	"crates/lsp",
 	"crates/lua",

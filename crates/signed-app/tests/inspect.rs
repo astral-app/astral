@@ -6,6 +6,7 @@ use plist::{Dictionary, Value};
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 24 * 60 * 60;
 const APP: &str = "Payload/Discord.app/";
+const SHARE: &str = "Share.appex";
 
 struct Signed {
     id: &'static str,
@@ -121,7 +122,7 @@ fn bundle(files: &mut Vec<(String, Vec<u8>)>, folder: &str, signed: &Signed, lib
     files.push((format!("{folder}embedded.mobileprovision"), profile(signed)));
 }
 
-fn ipa(app: &Signed, share: Option<&Signed>) -> Vec<u8> {
+fn ipa(app: &Signed, extensions: &[(&str, &Signed)]) -> Vec<u8> {
     let mut files = vec![
         (format!("{APP}Frameworks/astral.dylib"), vec![0; 64]),
         (
@@ -131,13 +132,8 @@ fn ipa(app: &Signed, share: Option<&Signed>) -> Vec<u8> {
     ];
     bundle(&mut files, APP, app, "@rpath/astral.dylib");
 
-    if let Some(share) = share {
-        bundle(
-            &mut files,
-            &format!("{APP}PlugIns/Share.appex/"),
-            share,
-            "x",
-        );
+    for (name, signed) in extensions {
+        bundle(&mut files, &format!("{APP}PlugIns/{name}/"), signed, "x");
     }
 
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -167,13 +163,13 @@ fn titles(report: &Report) -> Vec<(Level, &str)> {
         .collect()
 }
 
-fn checked(app: &Signed, share: Option<&Signed>) -> Report {
-    inspect(Cursor::new(ipa(app, share)), NOW).unwrap()
+fn checked(app: &Signed, extensions: &[(&str, &Signed)]) -> Report {
+    inspect(Cursor::new(ipa(app, extensions)), NOW).unwrap()
 }
 
 #[test]
 fn a_complete_app_has_nothing_missing() {
-    let report = checked(&APP_SIGNATURE, Some(&share()));
+    let report = checked(&APP_SIGNATURE, &[(SHARE, &share())]);
     assert_eq!(titles(&report), [(Level::Good, "Nothing missing")]);
     assert_eq!(report.team.as_deref(), Some("Example"));
 }
@@ -184,13 +180,44 @@ fn dropped_extensions_and_groups_are_named() {
         groups: &[],
         ..APP_SIGNATURE
     };
+
     assert_eq!(
-        titles(&checked(&app, None)),
+        titles(&checked(&app, &[])),
         [
             (Level::Loses, "No shared storage"),
             (Level::Loses, "Extensions were removed"),
         ]
     );
+}
+
+#[test]
+fn only_discords_own_extensions_need_a_shared_group() {
+    let share = Signed {
+        groups: &[],
+        ..share()
+    };
+
+    let safari = Signed {
+        id: "com.example.discord.OpenInAstral",
+        groups: &[],
+        ..APP_SIGNATURE
+    };
+
+    let report = checked(
+        &APP_SIGNATURE,
+        &[("OpenInAstral.appex", &safari), (SHARE, &share)],
+    );
+    assert_eq!(
+        titles(&report),
+        [(Level::Loses, "Some extensions can't reach the app")]
+    );
+    assert!(report.findings[0].detail.starts_with("Share got"));
+
+    let healthy = checked(
+        &APP_SIGNATURE,
+        &[("OpenInAstral.appex", &safari), (SHARE, &self::share())],
+    );
+    assert_eq!(titles(&healthy), [(Level::Good, "Nothing missing")]);
 }
 
 #[test]
@@ -200,13 +227,15 @@ fn what_the_iphone_refuses_comes_first() {
         profile_id: "TEAM.com.other",
         ..APP_SIGNATURE
     };
+
     let stray = Signed {
         id: "com.hammerandchisel.discord.Share",
         groups: &["group.other"],
         ..APP_SIGNATURE
     };
+
     assert_eq!(
-        titles(&checked(&app, Some(&stray))),
+        titles(&checked(&app, &[(SHARE, &stray)])),
         [
             (Level::Stops, "The certificate is for another app"),
             (Level::Stops, "The signature has run out"),
@@ -218,7 +247,7 @@ fn what_the_iphone_refuses_comes_first() {
 
 #[test]
 fn a_file_that_arrives_in_parts_gives_the_same_answer() {
-    let data = ipa(&APP_SIGNATURE, None);
+    let data = ipa(&APP_SIGNATURE, &[]);
     let file = PartialFile::new(data.len() as u64);
 
     let report = loop {
@@ -231,11 +260,11 @@ fn a_file_that_arrives_in_parts_gives_the_same_answer() {
                 );
             }
             Step::Report(report) => break report,
-            Step::Failed(problem) => panic!("{problem}"),
+            other => panic!("{other:?}"),
         }
     };
 
-    assert_eq!(report, checked(&APP_SIGNATURE, None));
+    assert_eq!(report, checked(&APP_SIGNATURE, &[]));
     let nonsense = PartialFile::new(4);
     nonsense.supply(0, b"nope".to_vec());
     assert!(matches!(step(&nonsense, NOW), Step::Failed(_)));

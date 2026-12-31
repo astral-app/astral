@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use astral_core::app::cloud::merge::{Action, Document};
 
 use astral_core::app::cloud::storage_merge::{
-    LocalStores, Stores, agreed_stores, merge_stores, pull_base,
+    LocalStores, Stores, agreed_stores, hold_stores, merge_stores, pull_base,
 };
 
 use astral_core::lua::plugins::package::synced_storage_of;
@@ -180,4 +180,16 @@ fn message_logger_syncs_nothing_it_saved() {
     let manifest = crate::support::repository().join("packages/addons/plugins/message-logger");
     let text = std::fs::read_to_string(manifest.join("manifest.toml")).unwrap();
     assert!(synced_storage_of(&toml::from_str(&text).unwrap()).is_empty());
+}
+
+#[test]
+fn a_plugin_on_older_data_leaves_the_cloud_and_the_agreement_alone() {
+    let (agreed, cloud) = (stores(&json!(["old"])), stores(&json!({ "new": true })));
+    let merged = merge_stores(&agreed, &LocalStores::default(), &cloud);
+    assert_eq!(merged.stores, cloud);
+    assert!(merged.actions.is_empty());
+
+    let mut base = agreed_stores(&cloud, &agreed, &LocalStores::default(), &[], &[]);
+    hold_stores(&mut base, &agreed, &[PLUGIN.to_owned()]);
+    assert_eq!(base, agreed);
 }

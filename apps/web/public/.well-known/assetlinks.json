@@ -1,0 +1,12 @@
+[
+	{
+		"relation": ["delegate_permission/common.handle_all_urls"],
+		"target": {
+			"namespace": "android_app",
+			"package_name": "com.discord",
+			"sha256_cert_fingerprints": [
+				"B7:9E:5E:ED:FD:EE:F8:20:99:74:1E:57:4F:96:0B:1D:0C:47:37:9D:C9:20:0D:A4:F9:1E:C7:10:15:9B:40:19"
+			]
+		}
+	}
+]

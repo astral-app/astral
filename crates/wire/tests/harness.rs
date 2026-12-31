@@ -45,8 +45,7 @@ use astral_wire::patch::{
 };
 
 use astral_wire::rewrite::{
-    astral_settings_rewrite, astral_wire_buffer_free, astral_wire_rewrite_failures,
-    astral_wire_unsupported_version,
+    astral_settings_rewrite, astral_wire_buffer_free, astral_wire_unsupported_version, bad_pieces,
 };
 
 use astral_wire::theme::{
@@ -1582,17 +1581,36 @@ fn composer_send_scenario(change_text: u16, press: u16) {
     astral_wire_set_send_transform(None);
 }
 
+fn known_names() -> Vec<Option<String>> {
+    let mut names = Vec::new();
+
+    for (index, name) in astral_wire::properties::NAMES.iter().enumerate() {
+        let id = usize::from(astral_wire::properties::FALLBACK.get(index).expect("an id"));
+        names.resize(names.len().max(id + 1), None);
+        names[id] = Some((*name).to_owned());
+    }
+
+    names
+}
+
+fn move_name(names: &mut Vec<Option<String>>, name: &str, id: usize) {
+    if let Some(old) = names
+        .iter()
+        .position(|known| known.as_deref() == Some(name))
+    {
+        names[old] = None;
+    }
+
+    let displaced = names[id].replace(name.to_owned());
+    names.push(displaced);
+}
+
 fn composer_send_test() {
     composer_send_scenario(576, 614);
-    let names = [c"changeText".as_ptr(), c"press".as_ptr()];
-
-    unsafe {
-        astral_wire::properties::astral_wire_resolve_properties(
-            names.as_ptr(),
-            names.len(),
-            null_mut(),
-        );
-    }
+    let mut names = known_names();
+    move_name(&mut names, "changeText", 0);
+    move_name(&mut names, "press", 1);
+    astral_wire::properties::resolve_names(&names);
 
     composer_send_scenario(0, 1);
     astral_wire::properties::astral_wire_reset_properties();
@@ -2372,6 +2390,7 @@ fn settings_below_search_test() {
         title: c"astral".as_ptr(),
         ..zeroed()
     };
+
     let line = pushed(&page);
     assert!(line.contains("[9,6,\"settings-content\"]"), "{line}");
     popped();
@@ -2610,7 +2629,7 @@ fn wire_harness_scenarios() {
     profile_relabel_test();
     gradient_theme_test();
     text_span_theme_test();
-    assert_eq!(astral_wire_rewrite_failures(), 0);
+    assert_eq!(bad_pieces(), 0);
     node_insert_test();
     leftover_insert_test();
     picker_preview_insert_test();

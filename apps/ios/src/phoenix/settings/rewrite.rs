@@ -8,43 +8,14 @@ use astral_core::wire::out::AstralWireBuffer;
 use astral_core::wire::{loops, rewrite};
 use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::rc::autoreleasepool;
-use serde_json::json;
 
 use super::capture::{capture, capture_rewrite};
 use super::delivery::{flush, live, send_bytes};
 use super::route::set_route;
-use super::timings::{record_first_frame, record_timing};
-
-use super::{
-    COMMIT, LOCK, MAX_REWRITE_FAILURES, PLUGIN_WAIT, PLUGIN_WAIT_OVER, PLUGINS_READY, QUEUE,
-    REWRITE_DISABLED, hooks_path, log, phoenix_uuid,
-};
+use super::timings::record_first_frame;
+use super::{LOCK, PLUGIN_WAIT, PLUGIN_WAIT_OVER, PLUGINS_READY, QUEUE, log};
 
 const WIRE_BLAME: &str = "astral wire";
-
-fn disabled_key() -> String {
-    format!("rewriteDisabled.{}.{COMMIT}", phoenix_uuid())
-}
-
-pub(super) fn rewrite_disabled_for_build() -> bool {
-    app::hook_cache::flag(&hooks_path(), &disabled_key())
-}
-
-fn disable_rewriting() {
-    if REWRITE_DISABLED.swap(true, Ordering::SeqCst) {
-        return;
-    }
-
-    app::hook_cache::set_flag(&hooks_path(), &disabled_key());
-    record_timing(
-        "rewriteFailures",
-        json!(rewrite::astral_wire_rewrite_failures()),
-    );
-    set_route("rewrite-disabled");
-    log(
-        "phoenix: rewritten batches failed to parse; rewriting is off for this Phoenix build until astral updates",
-    );
-}
 
 pub(super) fn queue() -> Option<&'static DispatchQueue> {
     QUEUE.get().map(|queue| &**queue)
@@ -196,10 +167,6 @@ pub(super) fn rewrite_batch<T>(frame: &[u8], forward: impl FnOnce(&[u8]) -> T) -
                 app::shown_screen::note(batch);
                 forward(frame)
             };
-
-            if rewrite::astral_wire_rewrite_failures() >= MAX_REWRITE_FAILURES {
-                disable_rewriting();
-            }
 
             let unsupported = rewrite::astral_wire_unsupported_version();
 

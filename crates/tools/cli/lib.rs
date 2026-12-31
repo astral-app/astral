@@ -29,6 +29,7 @@ pub mod plugin_traces;
 pub mod plugin_walk;
 pub mod pretend_discord;
 pub mod proto_fixture;
+pub mod release_recipes;
 pub mod render;
 pub mod side_by_side;
 pub mod site_wasm;
@@ -57,12 +58,12 @@ pub use astral_devices::{
 
 pub use astral_tools_build::{
     adhoc_sign, android_stub, apk_patcher, apk_signing, apk_slim, apt_repo, apt_site, archives,
-    axml, axml_writer, bump, bundle_sign, catalog, checked_screens, compat, deb_reader, deb_writer,
-    dex, dex_code, dictionary, feed, files, flags, hex, ipa_archive, ipa_inject, ipa_patches,
-    ipa_recipe, ipa_recompress, ipa_slim, java_keystore, launcher_icons, macho, macho_strip,
-    phoenix, platform_folding, problems, readme, release, release_notes, release_upload, repo,
-    sbom, screen_ops, sdk_files, selector_strings, signing, sigstore_sign, third_party,
-    version_bump, wire_probe, zip_align,
+    arsc, axml, axml_writer, bump, bundle_sign, catalog, checked_screens, compat, deb_reader,
+    deb_writer, dex, dex_code, dictionary, feed, files, flags, hex, ipa_archive, ipa_inject,
+    ipa_patches, ipa_recipe, ipa_recompress, ipa_slim, java_keystore, launcher_icons, macho,
+    macho_strip, phoenix, platform_folding, problems, readme, release, release_notes,
+    release_upload, repo, sbom, screen_ops, sdk_files, selector_strings, signing, sigstore_sign,
+    third_party, version_bump, web_links, wire_probe, zip_align,
 };
 
 pub use astral_tools_checks::{
@@ -70,6 +71,6 @@ pub use astral_tools_checks::{
     jni_bindings, json_files, lint, lsp, lua_casing, lua_enums, lua_format, lua_icons,
     lua_keywords, lua_permissions, lua_strings, objc_boxing, objc_calls, phoenix_data, phone_bench,
     plugin_tests, previous_versions, release_dates, rust_exports, rust_magic, rust_padding,
-    screen_text, setting_keys, settings_schema, stand_in, studio, studio_screens, test, web_lint,
-    workflow_lint, workflows, yaml_format,
+    screen_text, setting_keys, settings_schema, stand_in, studio, studio_screens, test, unit_tests,
+    web_lint, workflow_lint, workflows, yaml_format,
 };

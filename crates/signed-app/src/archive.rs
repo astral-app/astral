@@ -42,9 +42,11 @@ fn entry_at(data: &[u8]) -> Option<(Entry, usize)> {
     }
 
     let lengths = [28, 30, 32].map(|offset| short(data, offset).map(usize::from));
+
     let [Some(name), Some(extra), Some(comment)] = lengths else {
         return None;
     };
+
     let entry = Entry {
         name: String::from_utf8_lossy(data.get(ENTRY_SIZE..ENTRY_SIZE + name)?).into_owned(),
         method: short(data, 10)?,
@@ -53,6 +55,10 @@ fn entry_at(data: &[u8]) -> Option<(Entry, usize)> {
     };
 
     Some((entry, ENTRY_SIZE + name + extra + comment))
+}
+
+fn damaged(name: &str) -> String {
+    format!("{name} is damaged or missing.")
 }
 
 impl<R: Read + Seek> Archive<R> {
@@ -66,6 +72,7 @@ impl<R: Read + Seek> Archive<R> {
             .rposition(|window| window == END.to_le_bytes())
             .and_then(|start| tail.get(start..))
             .ok_or_else(broken)?;
+
         let (Some(size), Some(start)) = (long(end, 12), long(end, 16)) else {
             return Err(broken());
         };
@@ -94,13 +101,42 @@ impl<R: Read + Seek> Archive<R> {
         self.names().any(|known| known == name)
     }
 
-    pub fn read(&mut self, name: &str) -> Result<Vec<u8>, String> {
-        let broken = || format!("{name} is damaged or missing.");
-        let entry = self
+    /// The folder of the app inside, such as `Payload/Discord.app/`.
+    pub fn app_folder(&self) -> Result<String, String> {
+        self.names()
+            .find_map(|name| {
+                let app = name.strip_prefix("Payload/")?.strip_suffix("/Info.plist")?;
+                (app.ends_with(".app") && !app.contains('/')).then(|| format!("Payload/{app}/"))
+            })
+            .ok_or_else(|| "This file holds no iPhone app.".to_owned())
+    }
+
+    /// Every entry in the order its bytes come in the file: where it starts, its number and its name.
+    pub fn in_file_order(&self) -> Vec<(u64, usize, String)> {
+        let mut order: Vec<_> = self
             .entries
             .iter()
-            .find(|entry| entry.name == name)
-            .ok_or_else(broken)?;
+            .enumerate()
+            .map(|(index, entry)| (entry.offset, index, entry.name.clone()))
+            .collect();
+        order.sort();
+
+        order
+    }
+
+    pub fn read(&mut self, name: &str) -> Result<Vec<u8>, String> {
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.name == name)
+            .ok_or_else(|| damaged(name))?;
+
+        self.read_entry(index)
+    }
+
+    pub fn read_entry(&mut self, index: usize) -> Result<Vec<u8>, String> {
+        let entry = &self.entries[index];
+        let broken = || damaged(&entry.name);
         let header = part(&mut self.file, entry.offset, LOCAL_SIZE as u64)?;
 
         if long(&header, 0) != Some(LOCAL) {
@@ -110,7 +146,18 @@ impl<R: Read + Seek> Archive<R> {
         let (Some(names), Some(extra)) = (short(&header, 26), short(&header, 28)) else {
             return Err(broken());
         };
+
         let start = entry.offset + LOCAL_SIZE as u64 + u64::from(names) + u64::from(extra);
+        let named = part(
+            &mut self.file,
+            entry.offset + LOCAL_SIZE as u64,
+            names.into(),
+        )?;
+
+        if String::from_utf8_lossy(&named) != entry.name {
+            return Err(broken());
+        }
+
         let packed = part(&mut self.file, start, entry.packed)?;
 
         match entry.method {

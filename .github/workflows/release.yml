@@ -345,6 +345,10 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
         run: gh release edit "$TAG" --draft=false
 
+      - name: Keep the recipes where the website can read them
+        continue-on-error: true
+        run: astral store-recipes assets/*.ipa-recipe assets/*.ipa-recipe.sig
+
       - name: Remove the old alphas
         env:
           GH_TOKEN: ${{ github.token }}
@@ -455,7 +459,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      KEEP: ${{ vars.KEPT_BETAS || '10' }}
+      KEEP: ${{ vars.KEPT_BETAS || '30' }}
       LISTED: ${{ needs.publish.outputs.listed_tags }}
     steps:
       - name: Delete betas past the newest ones

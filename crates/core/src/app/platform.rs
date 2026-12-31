@@ -1,3 +1,4 @@
+use crate::support::playing::{Sound, Stop};
 use crate::support::question::{DateQuestion, Question};
 use core::ffi::c_char;
 use std::path::Path;
@@ -233,6 +234,13 @@ impl Arguments<'_> {
 
     fn number(&self, index: usize) -> f64 {
         self.at(index).as_f64().unwrap_or(0.0)
+    }
+
+    fn sound(&self, index: usize) -> Sound {
+        Sound {
+            owner: self.text(index).to_owned(),
+            id: self.identifier(index + 1),
+        }
     }
 
     fn identifier(&self, index: usize) -> u64 {
@@ -528,13 +536,21 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             rate_permille: scaled(arguments.number(2)),
             text: arguments.text(0),
             language: arguments.text(1),
+            sound: &arguments.sound(3),
         })),
         Method::PlaySound => flag(&host::request(Request::PlaySound {
             volume_permille: scaled(arguments.number(1)),
             path: arguments.text(0),
+            sound: &arguments.sound(2),
         })),
         Method::StopAudio => {
-            host::request(Request::StopAudio);
+            host::request(Request::StopAudio {
+                stop: &Stop {
+                    owner: arguments.text(0).to_owned(),
+                    id: arguments.at(1).as_u64(),
+                    fades: false,
+                },
+            });
             done()
         }
         Method::Notify => {

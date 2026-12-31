@@ -17,7 +17,7 @@ import { installUrl } from './install-link';
 import { resumeSend, send } from './send-to-phone';
 import { AddonSidebar } from './sidebar';
 import { AddonBody } from './previews';
-import { LinkForm } from './link-form';
+import { LinkFormChoice } from './link-form';
 
 type BlurTitleProps = { text: string };
 export type AddonPageProps = { addon: Addon };
@@ -115,7 +115,7 @@ export function AddonPage(props: AddonPageProps) {
 						</a>
 					</div>
 				</div>
-				<LinkForm />
+				<LinkFormChoice />
 				<p class='addon-lede reveal' style={{ '--i': 2 }}>
 					{addon().description}
 				</p>

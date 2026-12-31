@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 
 use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
-use crate::host::{self as host, Plugin, large_ready};
+use crate::host::sent_frames::{self, Senders};
+use crate::host::{self as host, Plugin, large_ready, started};
 use crate::runtime::runtime;
 
 const UTF8_CONTINUATION_MASK: u8 = 0xc0;
@@ -339,6 +340,13 @@ pub struct MessageFacts {
     pub from_me: bool,
     pub direct: bool,
     pub open: bool,
+    pub sender: Option<Senders>,
+}
+
+fn set_sender(lua: &mut Lua, sender: Option<&Senders>) {
+    if let Some(sender) = sender {
+        lua.set_text("sender", sender.newest());
+    }
 }
 
 fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
@@ -385,8 +393,15 @@ fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
             lua.set_flag("from_me", facts.from_me);
             lua.set_flag("direct", facts.direct);
             lua.set_flag("open", facts.open);
+            set_sender(&mut lua, facts.sender.as_ref());
 
-            if !host::call_or_stop(plugin, 1, 1, Event::MessageFilter.value()) {
+            if !started::call_or_stop(
+                plugin,
+                started::answering(facts.sender.as_ref()).as_ref(),
+                1,
+                1,
+                Event::MessageFilter.value(),
+            ) {
                 break;
             }
 
@@ -587,8 +602,15 @@ fn emit_message_create(facts: &MessageFacts, mentions: &Mentions) {
             lua.set_flag("mentioned", mentions.user);
             lua.set_flag("direct", facts.direct);
             lua.set_flag("open", facts.open);
+            set_sender(&mut lua, facts.sender.as_ref());
 
-            if !host::call_or_stop(plugin, 1, 0, Event::MessageCreate.value()) {
+            if !started::call_or_stop(
+                plugin,
+                started::answering(facts.sender.as_ref()).as_ref(),
+                1,
+                0,
+                Event::MessageCreate.value(),
+            ) {
                 break;
             }
         }
@@ -651,18 +673,22 @@ fn push_event_data(lua: &mut Lua, raw: Option<&str>, data: &Value) -> bool {
 }
 
 /// Runs the addons without the new login that Discord's first message can bring.
-fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
+fn run_gateway_subscribers(
+    envelope: &mut Value,
+    message: &[u8],
+    sender: Option<&Senders>,
+) -> Verdict {
     let login = envelope["d"]
         .as_object_mut()
         .filter(|data| data.get(NEW_LOGIN).is_some_and(Value::is_string))
         .and_then(|data| data.shift_remove(NEW_LOGIN));
 
     let Some(login) = login else {
-        return ask_gateway_subscribers(envelope, |kind| raw_data(kind, message));
+        return ask_gateway_subscribers(envelope, sender, |kind| raw_data(kind, message));
     };
 
     let shown = envelope["d"].to_string();
-    let verdict = ask_gateway_subscribers(envelope, |kind| handed_over(kind, &shown));
+    let verdict = ask_gateway_subscribers(envelope, sender, |kind| handed_over(kind, &shown));
 
     if let Some(data) = envelope["d"].as_object_mut() {
         data.insert(NEW_LOGIN.to_owned(), login);
@@ -673,6 +699,7 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
 
 fn ask_gateway_subscribers(
     envelope: &mut Value,
+    sender: Option<&Senders>,
     raw_of: impl FnOnce(&str) -> Option<String>,
 ) -> Verdict {
     let Some(kind) = envelope.get("t").and_then(Value::as_str).map(str::to_owned) else {
@@ -688,6 +715,7 @@ fn ask_gateway_subscribers(
     });
 
     let _marks = event_marks(Event::Gateway);
+    let started = started::answering(sender);
 
     for plugin in listeners(Event::Gateway) {
         if !super::scopes::allows_payload(unsafe { (*plugin).identifier() }, &data) {
@@ -716,6 +744,7 @@ fn ask_gateway_subscribers(
             lua.push_reference(reference);
             lua.create_table(0, 4);
             lua.set_text("type", &kind);
+            set_sender(&mut lua, sender);
 
             if let Some(sequence) = envelope.get("s").and_then(Value::as_i64) {
                 lua.push_integer(sequence);
@@ -734,7 +763,7 @@ fn ask_gateway_subscribers(
 
             lua.set_field(-2, "data");
 
-            if !host::call_or_stop(plugin, 1, 1, Event::Gateway.value()) {
+            if !started::call_or_stop(plugin, started.as_ref(), 1, 1, Event::Gateway.value()) {
                 break;
             }
 
@@ -810,7 +839,7 @@ pub fn needs_gateway_events() -> bool {
         })
 }
 
-fn known_gateway_events(envelope: &mut Value) -> Option<String> {
+fn known_gateway_events(envelope: &mut Value, sender: Option<&Senders>) -> Option<String> {
     let kind = envelope.get("t").and_then(Value::as_str)?.to_owned();
     let data = envelope.get("d").filter(|data| data.is_object())?;
 
@@ -901,6 +930,7 @@ fn known_gateway_events(envelope: &mut Value) -> Option<String> {
         from_me,
         direct,
         open,
+        sender: sender.cloned(),
     };
 
     if edited {
@@ -950,6 +980,7 @@ fn note_ready_user(user: &Value) {
 
     crate::discord::cache::set_current_user(current);
     crate::discord::cache::warm_guild_index();
+    super::api::forget_searches_of_gone_accounts();
     crate::wire::insert::set_own_user(current.parse().unwrap_or(0));
 
     if !previous.is_empty() && previous != current {
@@ -984,7 +1015,7 @@ fn show_oversized_ready(message: &[u8]) {
     );
 
     if let Ok(mut envelope) = serde_json::from_str(&shown) {
-        run_gateway_subscribers(&mut envelope, shown.as_bytes());
+        run_gateway_subscribers(&mut envelope, shown.as_bytes(), None);
     }
 }
 
@@ -1027,6 +1058,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return Some(redraw);
     }
 
+    let sender = sent_frames::take(message);
     super::gateway_recording::note(message);
     let kind = event_kind(message);
     super::voice::observe_gateway(message, &kind);
@@ -1038,14 +1070,14 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return None;
     }
 
-    if let Some(handled) = process_message_frame(message, &kind) {
+    if let Some(handled) = process_message_frame(message, &kind, sender.as_ref()) {
         return handled;
     }
 
     let mut envelope: Value = serde_json::from_slice(message)
         .ok()
         .filter(Value::is_object)?;
-    let verdict = run_gateway_subscribers(&mut envelope, message);
+    let verdict = run_gateway_subscribers(&mut envelope, message, sender.as_ref());
 
     if verdict == Verdict::Drop {
         return Some(envelope.to_string());
@@ -1056,7 +1088,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     note_discord_locale(&mut envelope);
     let overridden = override_settings(&mut envelope);
 
-    if let Some(known) = known_gateway_events(&mut envelope) {
+    if let Some(known) = known_gateway_events(&mut envelope, sender.as_ref()) {
         return Some(known);
     }
 
@@ -1134,7 +1166,11 @@ fn message_listeners(kind: &str) -> bool {
         || (kind == "MESSAGE_CREATE" && host::listening(Event::MessageCreate))
 }
 
-fn process_message_frame(message: &[u8], kind: &EventKind) -> Option<Option<String>> {
+fn process_message_frame(
+    message: &[u8],
+    kind: &EventKind,
+    sender: Option<&Senders>,
+) -> Option<Option<String>> {
     let EventKind::Named(kind) = kind else {
         return None;
     };
@@ -1152,7 +1188,7 @@ fn process_message_frame(message: &[u8], kind: &EventKind) -> Option<Option<Stri
     }
 
     let mut envelope = message_fields(message)?;
-    let rewritten = known_gateway_events(&mut envelope);
+    let rewritten = known_gateway_events(&mut envelope, sender);
 
     if envelope.get("t").and_then(Value::as_str) != Some(FILTERED_EVENT) {
         return Some(rewritten);

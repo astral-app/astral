@@ -8,6 +8,7 @@ use super::pages::{
     string,
 };
 
+use crate::app::links::open_on_the_site;
 use crate::plugins::listing_details::{self, Details, Release, State};
 use crate::plugins::listing_texts;
 use crate::support::host_callback::Changed;
@@ -16,6 +17,7 @@ use crate::support::translations::tr;
 pub const ROUTE: &str = "listing:";
 pub const OPEN: &str = "open.";
 const GET: &str = "get";
+const WEBSITE: &str = "website";
 const RETRY: &str = "listing-retry";
 const PLAY: &str = "play.";
 const PLUGIN: &str = "plugin";
@@ -239,6 +241,15 @@ fn author_section(package: &Value, key: &str) -> Option<Section> {
     (!rows.is_empty()).then(|| section(tr("ASTRAL_LISTING_SAME_AUTHORS"), rows))
 }
 
+fn website_section() -> Section {
+    let title = tr("ASTRAL_LISTING_WEBSITE");
+
+    section(
+        "",
+        vec![row(WEBSITE, title, "res://ic_mana_globe_earth", ROW_LINK)],
+    )
+}
+
 fn first_rows(card: &Card, kind: &str, identifier: &str) -> Vec<Row> {
     let mut rows = Vec::new();
 
@@ -321,6 +332,7 @@ pub fn model(key: &str) -> Page {
     }
 
     sections.extend(author_section(&package, key));
+    sections.extend(listing_details::has_page(&package).then(website_section));
     let mut result = page(&listing_texts::name(&package), sections);
     result.pictures = shown;
     result.header = Some(Card {
@@ -354,6 +366,10 @@ pub fn action(target: &str, key: &str, changed: Changed) -> Option<String> {
     match key {
         "installed" => Some(installed_route(kind, identifier)),
         "reviews" => Some(format!("{}{identifier}", super::reviews_page::ROUTE)),
+        WEBSITE => {
+            open_on_the_site(identifier);
+            None
+        }
         RETRY => {
             listing_details::forget(target);
             None

@@ -2,16 +2,16 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use serde_json::{Map, Value, json};
 
 use astral_base::sqlite_api::{self as sqlite, Database};
 
 use crate::guild_index::GuildIndex;
+use crate::missing::Missing;
+use crate::record_cache::RecordCache;
 
-const FRESHNESS: Duration = Duration::from_secs(30);
-const MISS_FRESHNESS: Duration = Duration::from_secs(2);
 const MISS_RETRIES: u8 = 8;
 const MISS_TRACKED: usize = 1024;
 
@@ -28,8 +28,9 @@ struct State {
     data_directory: String,
     current_user_id: Option<String>,
     database: Option<Database>,
-    cache: HashMap<String, (Instant, Value)>,
+    cache: RecordCache,
     misses: HashMap<String, u8>,
+    missing: Missing,
 }
 
 static RETRY_PENDING: AtomicBool = AtomicBool::new(false);
@@ -43,9 +44,9 @@ static RETRIES_IN_A_ROW: AtomicU32 = AtomicU32::new(0);
 #[cfg_attr(target_os = "wasi", allow(dead_code))]
 static RETRY_LOOP: OnceLock<std::thread::Thread> = OnceLock::new();
 
-static RETRY: OnceLock<fn()> = OnceLock::new();
+static RETRY: OnceLock<fn(&Missing)> = OnceLock::new();
 
-pub fn on_retry(retry: fn()) {
+pub fn on_retry(retry: fn(&Missing)) {
     let _ = RETRY.set(retry);
 }
 
@@ -96,7 +97,7 @@ fn intervals_to_wait(retries: u32) -> u32 {
     1 << retries.min(MOST_DOUBLINGS)
 }
 
-/// Waits twice as long each time, as a retry draws the whole screen again. Something newly missing starts over.
+/// Waits twice as long each time, as a retry draws parts of the screen again. Something newly missing starts over.
 #[cfg(not(target_os = "wasi"))]
 fn wait_for_retry() {
     let mut waited = 0;
@@ -120,7 +121,7 @@ fn retry_misses_when_pending() {
         if RETRY_PENDING.swap(false, Ordering::AcqRel)
             && let Some(retry) = RETRY.get()
         {
-            retry();
+            retry(&take_missing());
         }
     }
 }
@@ -288,13 +289,12 @@ fn bits(value: Option<&Value>) -> u64 {
         return 0;
     };
 
-    let digits: String = text
-        .trim_start()
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
+    let text = text.trim_start();
+    let end = text
+        .find(|character: char| !character.is_ascii_digit())
+        .unwrap_or(text.len());
 
-    digits.parse().unwrap_or(0)
+    text[..end].parse().unwrap_or(0)
 }
 
 pub(crate) fn parsed(text: Option<Vec<u8>>, object: bool) -> Option<Value> {
@@ -387,24 +387,10 @@ impl State {
         self.database.as_ref()
     }
 
-    fn cached(&self, key: &str) -> Option<&Value> {
-        self.cache
-            .get(key)
-            .filter(|(time, value)| {
-                time.elapsed()
-                    <= if value.is_null() {
-                        MISS_FRESHNESS
-                    } else {
-                        FRESHNESS
-                    }
-            })
-            .map(|(_, value)| value)
-    }
-
-    fn remember(&mut self, key: String, value: Option<Value>) -> Option<Value> {
+    fn remember(&mut self, key: String, value: Option<Value>) -> Option<Arc<Value>> {
         self.note_lookup(&key, value.is_some());
-        self.cache
-            .insert(key, (Instant::now(), value.clone().unwrap_or(Value::Null)));
+        let value = value.map(Arc::new);
+        self.cache.insert(key, value.clone().unwrap_or_default());
 
         value
     }
@@ -430,11 +416,13 @@ impl State {
         }
 
         *attempts += 1;
+        let is_last_attempt = *attempts >= MISS_RETRIES;
+        self.missing.note(key, is_last_attempt);
         request_miss_retry();
     }
 
-    fn hit(&mut self, key: &str) -> Option<Option<Value>> {
-        let value = self.cached(key)?.clone();
+    fn hit(&mut self, key: &str) -> Option<Option<Arc<Value>>> {
+        let value = self.cache.read(key)?;
 
         if value.is_null() {
             if self
@@ -442,6 +430,7 @@ impl State {
                 .get(key)
                 .is_some_and(|attempts| *attempts < MISS_RETRIES)
             {
+                self.missing.note(key, false);
                 request_miss_retry();
             }
 
@@ -524,7 +513,7 @@ impl State {
         self.invalidate();
     }
 
-    fn guild(&mut self, guild_id: &str) -> Option<Value> {
+    fn guild(&mut self, guild_id: &str) -> Option<Arc<Value>> {
         if !snowflake(guild_id) {
             return None;
         }
@@ -618,7 +607,7 @@ impl State {
         guild_stickers(&json!({ "stickers": listed.unwrap_or_default() }))
     }
 
-    fn member(&mut self, guild_id: &str, user_id: &str) -> Option<Value> {
+    fn member(&mut self, guild_id: &str, user_id: &str) -> Option<Arc<Value>> {
         if !snowflake(guild_id) || !snowflake(user_id) {
             return None;
         }
@@ -669,7 +658,7 @@ impl State {
     fn uncached<'a>(&self, prefix: &str, ids: &'a [String]) -> Vec<&'a String> {
         let mut wanted: Vec<&String> = ids
             .iter()
-            .filter(|id| snowflake(id) && self.cached(&format!("{prefix}{id}")).is_none())
+            .filter(|id| snowflake(id) && !self.cache.holds(&format!("{prefix}{id}")))
             .collect();
         wanted.sort();
         wanted.dedup();
@@ -858,7 +847,7 @@ impl State {
         )
     }
 
-    fn user(&mut self, user_id: &str) -> Option<Value> {
+    fn user(&mut self, user_id: &str) -> Option<Arc<Value>> {
         if !snowflake(user_id) {
             return None;
         }
@@ -989,7 +978,7 @@ impl State {
         Some(without_stored_extras(record))
     }
 
-    fn emoji(&mut self, emoji_id: &str) -> Option<Value> {
+    fn emoji(&mut self, emoji_id: &str) -> Option<Arc<Value>> {
         if !snowflake(emoji_id) {
             return None;
         }
@@ -1018,7 +1007,7 @@ impl State {
         self.remember(cache_key, described)
     }
 
-    fn emoji_named(&mut self, name: &str, guild_id: Option<&str>) -> Option<Value> {
+    fn emoji_named(&mut self, name: &str, guild_id: Option<&str>) -> Option<Arc<Value>> {
         if !(2..=32).contains(&name.len())
             || !name
                 .bytes()
@@ -1053,13 +1042,8 @@ impl State {
                     })
             });
         let found = local.or_else(|| self.emoji_named_in_guilds(name));
-        self.note_lookup(&cache_key, found.is_some());
-        self.cache.insert(
-            cache_key,
-            (Instant::now(), found.clone().unwrap_or(Value::Null)),
-        );
 
-        found
+        self.remember(cache_key, found)
     }
 
     fn guild_index(&self) -> Option<Arc<GuildIndex>> {
@@ -1112,7 +1096,7 @@ impl State {
         Value::Array(list)
     }
 
-    fn message(&mut self, channel_id: &str, message_id: &str) -> Option<Value> {
+    fn message(&mut self, channel_id: &str, message_id: &str) -> Option<Arc<Value>> {
         if !snowflake(channel_id) || !snowflake(message_id) {
             return None;
         }
@@ -1223,7 +1207,7 @@ impl State {
         self.remember(cache_key, Some(Value::Object(found)))
     }
 
-    fn overwrites(&mut self, guild_id: &str, channel_id: &str) -> Option<Value> {
+    fn overwrites(&mut self, guild_id: &str, channel_id: &str) -> Option<Arc<Value>> {
         let cache_key = format!("overwrites:{guild_id}:{channel_id}");
 
         if let Some(hit) = self.hit(&cache_key) {
@@ -1430,12 +1414,29 @@ pub fn warm_guild_index() {
     }
 }
 
+fn take_missing() -> Missing {
+    with(|state| core::mem::take(&mut state.missing))
+}
+
 /// Reads everything from Discord's store again, for a store that was put back to an earlier moment.
 pub fn forget_read() {
     with(|state| {
         state.cache.clear();
         state.misses.clear();
     });
+}
+
+/// How many records are kept in memory and about how many bytes they take.
+pub fn kept_stats() -> Value {
+    with(|state| state.cache.stats())
+}
+
+/// The folder that holds one message store for each account.
+pub fn stores_directory() -> Option<PathBuf> {
+    with(|state| {
+        (!state.data_directory.is_empty())
+            .then(|| PathBuf::from(&state.data_directory).join("store"))
+    })
 }
 
 pub fn store_path() -> Option<PathBuf> {
@@ -1448,11 +1449,11 @@ pub fn set_current_user(user_id: &str) {
     }
 }
 
-pub fn guild(guild_id: &str) -> Option<Value> {
+pub fn guild(guild_id: &str) -> Option<Arc<Value>> {
     with(|state| state.guild(guild_id))
 }
 
-pub fn member(guild_id: &str, user_id: &str) -> Option<Value> {
+pub fn member(guild_id: &str, user_id: &str) -> Option<Arc<Value>> {
     with(|state| state.member(guild_id, user_id))
 }
 
@@ -1477,7 +1478,7 @@ pub fn channel_parent(channel_id: &str) -> Option<String> {
     with(|state| state.channel_parent(channel_id))
 }
 
-pub fn user(user_id: &str) -> Option<Value> {
+pub fn user(user_id: &str) -> Option<Arc<Value>> {
     with(|state| state.user(user_id))
 }
 
@@ -1553,7 +1554,7 @@ pub fn message_channel(message_id: &str) -> Option<String> {
     with(|state| state.message_channel(message_id))
 }
 
-pub fn message(channel_id: &str, message_id: &str) -> Option<Value> {
+pub fn message(channel_id: &str, message_id: &str) -> Option<Arc<Value>> {
     with(|state| state.message(channel_id, message_id))
 }
 
@@ -1664,7 +1665,7 @@ pub fn raw_message(channel_id: &str, message_id: &str) -> Option<Value> {
     with(|state| state.raw_message(channel_id, message_id))
 }
 
-pub fn emoji(emoji_id: &str) -> Option<Value> {
+pub fn emoji(emoji_id: &str) -> Option<Arc<Value>> {
     with(|state| state.emoji(emoji_id))
 }
 
@@ -1672,7 +1673,7 @@ pub fn sticker(sticker_id: &str) -> Option<Value> {
     with(|state| state.sticker(sticker_id))
 }
 
-pub fn emoji_named(name: &str, guild_id: Option<&str>) -> Option<Value> {
+pub fn emoji_named(name: &str, guild_id: Option<&str>) -> Option<Arc<Value>> {
     with(|state| state.emoji_named(name, guild_id))
 }
 
