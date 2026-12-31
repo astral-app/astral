@@ -504,6 +504,31 @@ fn a_gateway_nobody_listens_to_is_not_read() {
 }
 
 #[test]
+fn a_voice_call_is_left_alone_until_an_addon_reads_it() {
+    let voice = "wss://frankfurt.discord.media/?v=9";
+    let speaking = r#"{"op":5,"d":{"speaking":1}}"#;
+    let heard = message(11, "text", speaking);
+
+    let turn = start("bridge-voice-idle", "");
+    bridge_traffic::outgoing(GUEST, &socket_call(SOCKET_ADOPT, 11, Some(voice), ""));
+    assert!(!bridge_traffic::wants_dispatch(&heard[..DISPATCH_HEAD]));
+    assert_eq!(observe_of(GUEST, &heard), Remaining::Everything);
+    stop_host();
+    drop(turn);
+
+    let _turn = start(
+        "bridge-voice",
+        r#"astral.events.on("voice_gateway.receive", fn(frame)
+	return { speaking = 7 }
+end)"#,
+    );
+    bridge_traffic::outgoing(GUEST, &socket_call(SOCKET_ADOPT, 11, Some(voice), ""));
+    assert_eq!(observe_of(GUEST, &heard), Remaining::Nothing);
+    assert_eq!(json_of(&next_event())["d"]["speaking"], 7);
+    stop_host();
+}
+
+#[test]
 fn an_addons_own_request_is_signed_and_never_reaches_phoenix() {
     let _turn = start("bridge-own", MAIN);
     let completed = crate::support::recorder::<u64>();

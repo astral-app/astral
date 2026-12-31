@@ -189,7 +189,7 @@ fn is_wanted(line: Line) -> bool {
         Line::Gateway => {
             crate::app::staff_dev_tools_enabled() || crate::app::needs_gateway_events()
         }
-        Line::Voice => true,
+        Line::Voice => crate::lua::host::events::may_need_voice_events(),
     }
 }
 
@@ -201,7 +201,7 @@ fn may_want(line: Line) -> bool {
                 || crate::app::bridge_compare::is_on()
                 || crate::lua::host::events::may_need_gateway_events()
         }
-        Line::Voice => true,
+        Line::Voice => crate::lua::host::events::may_need_voice_events(),
     }
 }
 
@@ -219,7 +219,10 @@ pub fn wants_messages() -> bool {
 
     let lines: Vec<Line> = sockets().iter().map(|socket| socket.line).collect();
 
-    if lines.contains(&Line::Voice) || lines.contains(&Line::Gateway) && may_want(Line::Gateway) {
+    if [Line::Voice, Line::Gateway]
+        .into_iter()
+        .any(|line| lines.contains(&line) && may_want(line))
+    {
         return true;
     }
 
