@@ -31,6 +31,33 @@
 	color: var(--fg-2);
 }
 
+.code-editor .pg-examples {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 6px;
+}
+
+.code-editor .pg-examples + .pg-examples {
+	margin-top: 6px;
+}
+
+.code-editor .pg-examples span {
+	flex: 0 0 72px;
+	color: var(--fg-2);
+}
+
+.code-editor .pg-examples button {
+	padding: 1px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: var(--wash);
+	color: inherit;
+	font: 12px var(--font-mono);
+	white-space: pre-wrap;
+	cursor: pointer;
+}
+
 .code-editor .pg-debug-gutter {
 	width: 18px;
 	cursor: pointer;

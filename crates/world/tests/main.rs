@@ -5,6 +5,7 @@ mod crowd;
 mod described;
 mod gateway_asks;
 mod mentions;
+mod objects;
 mod parts;
 mod people;
 mod polls;

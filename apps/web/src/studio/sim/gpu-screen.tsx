@@ -21,6 +21,7 @@ import {
 } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
+import { objectsOpen } from '~/studio/objects/object-picks';
 import { arranging, inspecting, pickingColours } from './inspecting';
 import { packFamily } from './label-runs';
 import { rowsMovedBy } from './keep-rows';
@@ -129,7 +130,7 @@ export function GpuScreen(props: GpuScreenProps) {
 				props.tree,
 				props.frames,
 				fadedNode(),
-				inspecting() || arranging() || pickingColours(),
+				inspecting() || arranging() || pickingColours() || objectsOpen(),
 				packFamily(),
 			] as const,
 		([scene, tree, frames, faded, inspected]) => {

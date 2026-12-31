@@ -43,6 +43,15 @@ export type Signature = {
 	active: number;
 };
 
+/** Texts for a search pattern, each checked with the matcher that addons run on. */
+export type PatternExamples = {
+	from: number;
+	to: number;
+	catches: string[];
+	misses: string[];
+	note: string;
+};
+
 export type Found = { name: string; detail: string; range: Range };
 export type FunctionCalls = { name: string; incoming: Found[]; outgoing: Found[] };
 
@@ -295,6 +304,34 @@ export function signatureAt(view: EditorView, offset: number): Signature | undef
 		documentation: isObject(found.documentation) ? textOf(found.documentation.value) : '',
 		parameters: found.parameters.filter(isObject).map((parameter) => textOf(parameter.label)),
 		active: Number(result.activeParameter ?? 0),
+	};
+}
+
+function textsOf(value: JsonValue | undefined): string[] {
+	return Array.isArray(value) ? value.map(textOf) : [];
+}
+
+/**
+ * What the search pattern at a place in the text catches and what it just misses.
+ * @param view The editor.
+ * @param offset The place.
+ * @returns The texts, if a pattern is there.
+ */
+export function patternAt(view: EditorView, offset: number): PatternExamples | undefined {
+	const result = request('astral/pattern', at(view, offset));
+
+	if (!isObject(result) || !isRange(result.range)) {
+		return undefined;
+	}
+
+	const { doc } = view.state;
+
+	return {
+		from: offsetOf(doc, result.range.start),
+		to: offsetOf(doc, result.range.end),
+		catches: textsOf(result.catches),
+		misses: textsOf(result.misses),
+		note: textOf(result.note),
 	};
 }
 

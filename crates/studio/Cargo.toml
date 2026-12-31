@@ -44,6 +44,9 @@ path = "../core"
 default-features = false
 optional = true
 
+[dependencies.astral-function-finder]
+path = "../function-finder"
+
 [dependencies.astral-graphics]
 path = "../graphics"
 default-features = false

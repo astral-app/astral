@@ -34,6 +34,7 @@ import { recordingClip, startClip, stopClip } from './clip-recorder';
 import { BundleBar, BundleBuilder } from './builders/bundle-builder';
 import { EmojiPackBuilder } from './builders/emoji-pack-builder';
 import { AssetsDialog } from './discord-assets/assets-dialog';
+import { FunctionFinder } from './function-finder/function-finder';
 import { takeReturnedToken } from './publish/github-sign-in';
 import { FontPackBuilder } from './builders/font-pack-builder';
 import { PREVIEW_FAMILY, packFaces } from './builders/font-pack';
@@ -106,6 +107,7 @@ export function StudioApp() {
 	const workspace = new Workspace(session, studio);
 	const [detailsOpen, setDetailsOpen] = createSignal(false);
 	const [assetsOpen, setAssetsOpen] = createSignal(false);
+	const [finderOpen, setFinderOpen] = createSignal(false);
 	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
 	const [pairOpen, setPairOpen] = createSignal(false);
@@ -527,6 +529,13 @@ export function StudioApp() {
 				icon: GridIcon,
 				run: () => setAssetsOpen(true),
 			},
+			plugin && {
+				id: 'function-by-example',
+				label: 'Find a function by example…',
+				group: 'Code',
+				icon: SearchIcon,
+				run: () => setFinderOpen(true),
+			},
 			{
 				id: 'restart',
 				label: plugin ? 'Restart' : 'Reload preview',
@@ -870,6 +879,9 @@ export function StudioApp() {
 														}
 														onUndo={() => session.undo()}
 														onRedo={() => session.redo()}
+														onPost={(text) =>
+															void session.control.post(text)
+														}
 														vim={layout.vim}
 													/>
 												}
@@ -1033,6 +1045,11 @@ export function StudioApp() {
 				open={assetsOpen()}
 				onOpenChange={setAssetsOpen}
 				insert={(text) => editor?.insert(text)}
+			/>
+			<FunctionFinder
+				open={finderOpen()}
+				onOpenChange={setFinderOpen}
+				insert={(call) => editor?.insert(call)}
 			/>
 			<CommandMenu open={commandsOpen()} actions={actions()} onOpenChange={setCommandsOpen} />
 			<HistoryDialog
