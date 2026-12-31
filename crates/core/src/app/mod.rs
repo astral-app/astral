@@ -710,6 +710,7 @@ pub fn mark_visible() {
 pub fn mark_hidden() {
     visibility::set(false);
     gateway_watchdog::set_hidden(true);
+    crate::settings::pages::self_update::discord_left();
     theme_schedule::stop_awaiting();
     usage_hours::hidden();
     notification_log::save();

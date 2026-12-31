@@ -6,6 +6,7 @@ mod android_stub;
 mod api_breaks;
 mod api_diff;
 mod api_floor;
+mod android_part;
 mod apk_patcher;
 mod apk_signing;
 mod apk_slim;

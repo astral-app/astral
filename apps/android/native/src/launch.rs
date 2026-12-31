@@ -508,8 +508,8 @@ pub fn boot(
         .map_err(|error| java::describe_failure(env, &error))?;
     let spoofed = signature::install(env, &application.source_directory, signature);
     java::log_failure(env, "keep Discord's original signature", spoofed);
-    let module_apk = application.source_directory.clone();
-    run(env, &application, &module_apk)
+    let astral_apk = facts::astral_apk(&application.source_directory);
+    run(env, &application, &astral_apk.to_string_lossy())
 }
 
 fn run(

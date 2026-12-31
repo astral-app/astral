@@ -10,18 +10,26 @@ const MANIFEST: &str = "AndroidManifest.xml";
 const LOADER_FACTORY: &str = "app.astral.android.Loader";
 const LOADER_MIN_SDK: u32 = 28;
 const RESOURCES: &str = "assets/astral/";
-const LIBRARY: &str = "libastral.so";
+pub(crate) const LIBRARY: &str = "libastral.so";
 const SIGNING_KEY: &str = "ASTRAL_ANDROID_SIGNING_KEY";
 const SIGNING_CERTIFICATE: &str = "ASTRAL_ANDROID_SIGNING_CERTIFICATE";
 const REPLACEMENT_PROOF: &str = "ASTRAL_ANDROID_REPLACEMENT_PROOF";
 pub const SIDELOAD_ABI: &str = "arm64-v8a";
 const FILE_MODE: u32 = 0o644;
+pub const DISCORD_PACKAGE: &str = "com.discord";
 const PROOF_FILE: &str = "android-replacement-proof.bin";
 
 pub struct Loader {
-    library: Vec<u8>,
-    resources: Vec<(String, Vec<u8>)>,
-    key: DebugKey,
+    pub(crate) library: Vec<u8>,
+    pub(crate) resources: Vec<(String, Vec<u8>)>,
+    pub(crate) key: DebugKey,
+}
+
+/// Where the patched app keeps astral's library and files.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    InsideDiscord,
+    SeparatePart,
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, String> {
@@ -146,32 +154,40 @@ fn addition(name: String, data: Vec<u8>) -> Addition {
     }
 }
 
-pub fn embed_loader(apk: &Path, loader: &Loader) -> Result<(), String> {
+fn embedded_files(loader: &Loader) -> Vec<Addition> {
+    let library = addition(
+        format!("lib/{SIDELOAD_ABI}/{LIBRARY}"),
+        loader.library.clone(),
+    );
+    let resources = loader
+        .resources
+        .iter()
+        .map(|(name, data)| addition(name.clone(), data.clone()));
+
+    std::iter::once(library).chain(resources).collect()
+}
+
+pub fn embed_loader(apk: &Path, loader: &Loader, placement: Placement) -> Result<(), String> {
     let original = read(apk)?;
     let signature = crate::hex::lower(&apk_signing::signer_certificate(&original)?);
     let mut opened = Ipa::open(apk)?;
     let (manifest, factory) = loader_manifest(&opened.read(MANIFEST)?)?;
     let code_name = loader_code_name(&opened.names());
-    let mut additions = vec![
-        addition(
-            code_name,
-            crate::android_stub::dex(&LoaderConfig {
-                factory: factory.as_deref(),
-                signature: &signature,
-            })?,
-        ),
-        addition(
-            format!("lib/{SIDELOAD_ABI}/{LIBRARY}"),
-            loader.library.clone(),
-        ),
-    ];
-
-    additions.extend(
-        loader
-            .resources
-            .iter()
-            .map(|(name, data)| addition(name.clone(), data.clone())),
+    let code = addition(
+        code_name,
+        crate::android_stub::dex(&LoaderConfig {
+            factory: factory.as_deref(),
+            signature: &signature,
+        })?,
     );
+    let (manifest, files) = match placement {
+        Placement::InsideDiscord => (manifest, embedded_files(loader)),
+        Placement::SeparatePart => (
+            axml::add_permissions(&manifest, &crate::android_part::PERMISSIONS)?,
+            Vec::new(),
+        ),
+    };
+    let additions = std::iter::once(code).chain(files).collect();
     drop(opened);
     archive::rewrite(
         apk,

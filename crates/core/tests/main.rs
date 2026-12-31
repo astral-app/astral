@@ -198,6 +198,7 @@ mod tooltip_placement;
 mod trace;
 mod translations;
 mod update_pieces;
+mod self_update;
 mod update_route;
 mod value_cache;
 mod vec_stride;
