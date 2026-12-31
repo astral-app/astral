@@ -272,6 +272,12 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     group(
         lua,
         plugin,
+        "score",
+        &[("play", super::score::play), ("stop", super::score::stop)],
+    );
+    group(
+        lua,
+        plugin,
         "time",
         &[
             ("now_ms", api::time_now),

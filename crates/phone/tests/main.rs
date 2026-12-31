@@ -19,6 +19,10 @@ mod page_loop;
 mod phone;
 mod requests;
 mod routes_agree;
+
+#[cfg(target_os = "macos")]
+mod score;
+
 mod silence;
 mod simulator;
 mod spoken;

@@ -10,6 +10,7 @@ pub mod part_installer;
 pub mod plugin_secrets;
 pub mod push_rewrite;
 pub mod scheduled_notifications;
+pub mod score;
 pub mod shares;
 pub mod shortcuts;
 pub mod system_actions;

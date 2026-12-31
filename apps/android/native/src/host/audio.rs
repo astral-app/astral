@@ -252,10 +252,14 @@ pub fn speak(env: &mut Env, sound: Sound, utterance: Utterance) -> Result<()> {
 }
 
 fn release(env: &mut Env, ended: impl IntoIterator<Item = Player>) {
+    release_players(env, ended.into_iter().map(|player| player.media));
+}
+
+pub(super) fn release_players(env: &mut Env, ended: impl IntoIterator<Item = GlobalRef>) {
     for player in ended {
         let _ = java::attempt(env, |env| {
             env.call_method(
-                player.media.as_obj(),
+                player.as_obj(),
                 jni::jni_str!("release"),
                 jni::jni_sig!("()V"),
                 &[],
@@ -293,7 +297,8 @@ fn fade_out(env: &mut Env, player: &Player) -> Result<()> {
     Ok(())
 }
 
-fn prepare_player(env: &mut Env, id: u64, volume: f32, path: &str) -> Result<GlobalRef> {
+/// Loads a sound file, ready to start at once.
+pub(super) fn open_player(env: &mut Env, volume: f32, path: &str) -> Result<GlobalRef> {
     let player = env.new_object(
         jni::jni_str!("android/media/MediaPlayer"),
         jni::jni_sig!("()V"),
@@ -307,6 +312,13 @@ fn prepare_player(env: &mut Env, id: u64, volume: f32, path: &str) -> Result<Glo
         &[JValue::Object(&path)],
     )?;
     set_volume(env, &player, volume)?;
+    env.call_method(&player, jni::jni_str!("prepare"), jni::jni_sig!("()V"), &[])?;
+
+    java::keep(env, &player)
+}
+
+fn prepare_player(env: &mut Env, id: u64, volume: f32, path: &str) -> Result<GlobalRef> {
+    let player = open_player(env, volume, path)?;
     let interface = java::framework_class(env, "android/media/MediaPlayer$OnCompletionListener")?;
     let listener = java::proxy(
         env,
@@ -318,14 +330,13 @@ fn prepare_player(env: &mut Env, id: u64, volume: f32, path: &str) -> Result<Glo
         }),
     )?;
     env.call_method(
-        &player,
+        player.as_obj(),
         jni::jni_str!("setOnCompletionListener"),
         jni::jni_sig!("(Landroid/media/MediaPlayer$OnCompletionListener;)V"),
         &[JValue::Object(&listener)],
     )?;
-    env.call_method(&player, jni::jni_str!("prepare"), jni::jni_sig!("()V"), &[])?;
 
-    java::keep(env, &player)
+    Ok(player)
 }
 
 fn start_sound(env: &mut Env, sound: Sound, volume: f32, path: &str) -> Result<()> {
@@ -368,6 +379,8 @@ pub fn play_sound(env: &mut Env, sound: Sound, volume_permille: i64, path: Strin
 }
 
 pub fn stop(env: &mut Env, stop: Stop) -> Result<()> {
+    super::score::stop(&stop);
+
     java::on_main(env, move |env| {
         let ended = players().stop(&stop);
 

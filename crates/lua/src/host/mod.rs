@@ -73,6 +73,7 @@ pub mod required_hooks;
 pub mod rooms;
 pub mod rules;
 pub mod scopes;
+pub mod score;
 mod send_budget;
 pub mod sent_frames;
 pub mod shapes;

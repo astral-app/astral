@@ -131,56 +131,87 @@ fn has_vibrator(env: &mut Env) -> Result<bool> {
     Ok(*HAS_VIBRATOR.get_or_init(|| found))
 }
 
+fn plays_patterns(env: &mut Env) -> Result<bool> {
+    Ok(java::sdk_level(env)? >= ANDROID_O && has_vibrator(env)?)
+}
+
+fn start_waveform(env: &mut Env, context: &JObject, events: &[HapticEvent]) -> Result<()> {
+    let (timings, amplitudes) = waveform(events);
+    let vibrator = intents::system_service(env, context, "vibrator")?;
+
+    if vibrator.is_null() {
+        return Ok(());
+    }
+
+    let timing_array = env.new_long_array(timings.len())?;
+    timing_array.set_region(env, 0, &timings)?;
+    let amplitude_array = env.new_int_array(amplitudes.len())?;
+    amplitude_array.set_region(env, 0, &amplitudes)?;
+    let effect = env
+        .call_static_method(
+            jni::jni_str!("android/os/VibrationEffect"),
+            jni::jni_str!("createWaveform"),
+            jni::jni_sig!("([J[II)Landroid/os/VibrationEffect;"),
+            &[
+                JValue::Object(&timing_array),
+                JValue::Object(&amplitude_array),
+                JValue::Int(NO_REPEAT),
+            ],
+        )?
+        .l()?;
+    env.call_method(
+        &vibrator,
+        jni::jni_str!("vibrate"),
+        jni::jni_sig!("(Landroid/os/VibrationEffect;)V"),
+        &[JValue::Object(&effect)],
+    )?;
+
+    Ok(())
+}
+
 /// Plays a pattern, and tells whether this phone can.
 pub fn haptic_pattern(env: &mut Env, events: &[HapticEvent]) -> Result<bool> {
-    let (timings, amplitudes) = waveform(events);
-
-    if timings.is_empty() || java::sdk_level(env)? < ANDROID_O || !has_vibrator(env)? {
+    if events.is_empty() || !plays_patterns(env)? {
         return Ok(false);
     }
 
+    let events = events.to_vec();
+
     on_usable_main(env, move |env, activity| {
-        let name = env.new_string("vibrator")?;
-        let vibrator = env
-            .call_method(
-                activity,
-                jni::jni_str!("getSystemService"),
-                jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
-                &[JValue::Object(&name)],
-            )?
-            .l()?;
-
-        if vibrator.is_null() {
-            return Ok(());
-        }
-
-        let timing_array = env.new_long_array(timings.len())?;
-        timing_array.set_region(env, 0, &timings)?;
-        let amplitude_array = env.new_int_array(amplitudes.len())?;
-        amplitude_array.set_region(env, 0, &amplitudes)?;
-        let effect = env
-            .call_static_method(
-                jni::jni_str!("android/os/VibrationEffect"),
-                jni::jni_str!("createWaveform"),
-                jni::jni_sig!("([J[II)Landroid/os/VibrationEffect;"),
-                &[
-                    JValue::Object(&timing_array),
-                    JValue::Object(&amplitude_array),
-                    JValue::Int(NO_REPEAT),
-                ],
-            )?
-            .l()?;
-        env.call_method(
-            &vibrator,
-            jni::jni_str!("vibrate"),
-            jni::jni_sig!("(Landroid/os/VibrationEffect;)V"),
-            &[JValue::Object(&effect)],
-        )?;
-
-        Ok(())
+        start_waveform(env, activity, &events)
     })?;
 
     Ok(true)
+}
+
+/// Plays a pattern right now, on whichever thread asks, and tells whether this phone can.
+pub fn vibrate(env: &mut Env, events: &[HapticEvent]) -> Result<bool> {
+    if events.is_empty() || !plays_patterns(env)? {
+        return Ok(false);
+    }
+
+    let context = content::application(env)?;
+    start_waveform(env, &context, events)?;
+
+    Ok(true)
+}
+
+pub fn stop_vibrating(env: &mut Env) -> Result<()> {
+    let context = content::application(env)?;
+    let vibrator = intents::system_service(env, &context, "vibrator")?;
+
+    if vibrator.is_null() {
+        return Ok(());
+    }
+
+    env.call_method(
+        &vibrator,
+        jni::jni_str!("cancel"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+
+    Ok(())
 }
 
 pub fn announce(env: &mut Env, text: String) -> Result<()> {

@@ -202,26 +202,22 @@ fn field(lua: &mut Lua, name: &str, fallback: f64) -> f64 {
     value
 }
 
-fn read_events(lua: &mut Lua) -> Result<Vec<HapticEvent>, String> {
-    lua.check_type(1, crate::api::Type::Table)?;
-    let count = usize::try_from(lua.len(1)).unwrap_or_default();
+/// Reads the list of events at `index`, as an addon wrote it.
+pub(super) fn read_events(lua: &mut Lua, index: i32) -> Result<Vec<HapticEvent>, String> {
+    let count = usize::try_from(lua.len(index)).unwrap_or_default();
 
     if count == 0 || count > MAX_EVENTS {
-        return Err(format!(
-            "astral.haptics.pattern: give between 1 and {MAX_EVENTS} events"
-        ));
+        return Err(format!("give between 1 and {MAX_EVENTS} events"));
     }
 
     let mut events = Vec::with_capacity(count);
 
-    for index in 1..=count {
-        lua.raw_get_index(1, index as crate::api::Integer);
+    for position in 1..=count {
+        lua.raw_get_index(index, position as crate::api::Integer);
 
         if !lua.is_table(-1) {
             lua.pop(1);
-            return Err(format!(
-                "astral.haptics.pattern: event {index} is not a table"
-            ));
+            return Err(format!("event {position} is not a table"));
         }
 
         events.push(HapticEvent {
@@ -233,12 +229,14 @@ fn read_events(lua: &mut Lua) -> Result<Vec<HapticEvent>, String> {
         lua.pop(1);
     }
 
-    normalized(&events).map_err(|problem| format!("astral.haptics.pattern: {problem}"))
+    normalized(&events)
 }
 
 pub fn pattern(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiHaptics)?;
-    let events = read_events(lua)?;
+    lua.check_type(1, crate::api::Type::Table)?;
+    let events =
+        read_events(lua, 1).map_err(|problem| format!("astral.haptics.pattern: {problem}"))?;
     let encoded = serde_json::to_string(&events).unwrap_or_default();
 
     match platform(Call::PlayHaptics { events: &encoded }) {
