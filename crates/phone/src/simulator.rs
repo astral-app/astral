@@ -869,11 +869,11 @@ impl Simulator {
         match self.wanted.filter(|wanted| wanted.capture() == name) {
             Some(Wanted::Opened(screen)) => {
                 self.wanted = None;
-                self.open_screen(screen);
+                self.show_screen(screen);
             }
             Some(Wanted::Swapped(screen)) => {
                 self.wanted = None;
-                self.swap(screen.route);
+                self.show_swapped(screen);
             }
             None => {}
         }
@@ -1447,6 +1447,11 @@ impl Simulator {
     }
 
     fn open_screen(&mut self, screen: Screen) {
+        self.load_page(screen.route);
+        self.show_screen(screen);
+    }
+
+    fn show_screen(&mut self, screen: Screen) {
         if !self.library.has(screen.capture) {
             self.load(Wanted::Opened(screen));
             return;
@@ -1477,7 +1482,6 @@ impl Simulator {
         }
 
         self.stack.push(stop);
-        self.load_page(screen.route);
         self.draw();
         self.keep_frame();
     }
@@ -2481,11 +2485,15 @@ impl Simulator {
             return;
         };
 
+        self.load_page(screen.route);
+        self.show_swapped(screen);
+    }
+
+    fn show_swapped(&mut self, screen: Screen) {
         if !self.library.has(screen.capture) {
             self.load(Wanted::Swapped(screen));
         } else if let Some(stop) = self.stack.last_mut() {
             stop.screen = screen;
-            self.load_page(screen.route);
             self.draw();
             self.keep_frame();
         }
