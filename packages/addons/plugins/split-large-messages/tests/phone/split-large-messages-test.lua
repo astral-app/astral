@@ -51,7 +51,7 @@ assert(utf8.len(parts[1]) == 1000, "emoji count as two units")
 phone.set("maxParts", 2)
 local refused = phone.send(string.rep("d", 4001)):wait()
 assert(refused.status == 400, "more parts than the cap are left to Discord")
-phone.wait("a toast that tells how many parts it needs", function()
+phone.wait("a toast that tells how many parts it needs", fn()
 	return phone.shows("Message too long")
 end)
 
