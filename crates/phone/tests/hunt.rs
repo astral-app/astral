@@ -167,6 +167,47 @@ fn finds_soon(name: &str) {
     let _ = std::fs::remove_dir_all(root);
 }
 
+#[test]
+fn a_crash_from_an_earlier_hunt_is_tried_first() {
+    let (mut simulator, root) = hunted("being_mentioned");
+    let mut earlier = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+
+    for _ in 0..MOST_TRIALS / TRIALS_AT_ONCE {
+        if earlier.crashes().next().is_some() {
+            break;
+        }
+
+        earlier.step(&mut simulator, TRIALS_AT_ONCE);
+    }
+
+    let crash = earlier.crashes().next().expect("a crash").attempt.clone();
+    let learned = earlier.learned();
+    earlier.end(&mut simulator);
+    assert!(!learned.is_empty());
+
+    let mut later = Hunt::begin(&mut simulator, PLUGIN, SEEDS[1]).expect("a hunt");
+    later.remember([vec![crash], learned].concat());
+    later.step(&mut simulator, 1);
+
+    assert_eq!(later.crashes().count(), 1, "{:#}", json!(later.report()));
+    later.end(&mut simulator);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn steps_that_lead_nowhere_new_are_dropped() {
+    let (mut simulator, root) = hunted("being_mentioned");
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+    hunt.step(&mut simulator, 1);
+    let first = hunt.learned();
+    hunt.remember(first.clone());
+    hunt.step(&mut simulator, 1);
+
+    assert_eq!(hunt.learned().len(), first.len());
+    hunt.end(&mut simulator);
+    let _ = std::fs::remove_dir_all(root);
+}
+
 fn finds(name: &str, line: usize, seed: u64) {
     let (mut simulator, root) = hunted(name);
     let mut hunt = Hunt::begin(&mut simulator, PLUGIN, seed).expect("a hunt");
