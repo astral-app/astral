@@ -10,7 +10,6 @@ local DECORATION_SIZE = 38
 local DECORATION_URL = "https://cdn.discordapp.com/avatar-decoration-presets/"
 local STATUS_SIZE = 10
 local STATUS_BORDER = 2
-local SCREEN_WITHIN_MS = 5000
 local SCREEN_SETTLE_MS = 600
 local NEXT_SHEET_WITHIN_MS = 600
 local PICKER_WAIT_MS = 3000
@@ -133,7 +132,8 @@ local fn leave_chat()
 			return
 		end
 		astral.ui.press(BACK_BUTTON)
-		astral.ui.wait_for(|| -> astral.ui.composer_channel() != channel, { within = SCREEN_WITHIN_MS })
+		-- The chat input stays in the background on some versions of Discord, so this may only pass the time.
+		astral.ui.wait_for(|| -> astral.ui.composer_channel() != channel, { within = SCREEN_SETTLE_MS })
 	end
 end
 
