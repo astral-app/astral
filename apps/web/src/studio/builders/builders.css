@@ -852,7 +852,7 @@
 
 .hand-actions {
 	display: flex;
-	gap: var(--s-2);
+	gap: var(--s-1);
 	justify-content: space-between;
 }
 

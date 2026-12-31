@@ -36,7 +36,7 @@ const PERCENT = 100;
 const THINNEST_PEN = 30;
 const THICKEST_PEN = 140;
 const PHONES = [
-	{ label: 'iPhone', font: '-apple-system' },
+	{ label: 'iPhone', font: 'Helvetica' },
 	{ label: 'Android', font: 'Roboto' },
 ];
 
