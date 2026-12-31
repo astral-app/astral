@@ -10,6 +10,7 @@ use astral_core::support::enums::BackgroundWork;
 use astral_core::support::executor;
 use serde_json::{Map, Value, json};
 
+use crate::bridge_log::LastAnswer;
 use crate::device::{App, Device};
 use crate::theme::{DARK, LIGHT};
 
@@ -112,6 +113,10 @@ impl PhoneBridge {
 
     pub fn calls_after(&self, after: u64) -> Vec<Value> {
         self.state().calls.after(after)
+    }
+
+    pub fn answers(&self) -> Vec<LastAnswer> {
+        self.state().calls.answers()
     }
 
     pub fn note_call(&self, method: &str, detail: &str, reply: &str) {
@@ -221,6 +226,13 @@ impl PhoneBridge {
         match chosen {
             Some(url) => self.open(&url),
             None => Reply::Flag(false),
+        }
+    }
+
+    /// Lets the phone's clocks go on by `length_ms`: at once where the page moves them, otherwise by waiting.
+    pub fn skip(&self, length_ms: f64) {
+        if (self.ask)(&json!({ "kind": "skip", "ms": length_ms })) != true {
+            std::thread::sleep(std::time::Duration::from_secs_f64(length_ms / 1000.0));
         }
     }
 

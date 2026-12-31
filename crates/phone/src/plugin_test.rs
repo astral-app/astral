@@ -130,6 +130,7 @@ fn lua_value(value: &Value) -> String {
                     } else {
                         format!("[{}]", lua_string(key))
                     };
+
                     format!("{key} = {}", lua_value(value))
                 })
                 .collect();
@@ -272,6 +273,7 @@ pub fn write_hunted_test(deeds: &[Deed], problem: &str) -> Written {
             Deed::Shown { id, .. } => missed.push(format!("showing {id}")),
             Deed::Open { route } => missed.push(format!("opening {route}")),
             Deed::Press { label, .. } => missed.push(format!("pressing {label}")),
+            Deed::Type { label, .. } => missed.push(format!("typing into {label}")),
             Deed::Restart => missed.push("a restart".to_owned()),
         }
     }

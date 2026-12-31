@@ -18,9 +18,11 @@ use astral_phone::judge::catch_up::CatchUp;
 use astral_phone::judge::guard::{self, Guarded};
 use astral_phone::judge::look_alike::LookAlike;
 use astral_phone::judge::movement::Movements;
+use astral_phone::judge::trial::{Trial, Tried, Trying};
 use astral_phone::page_loop::{PageLoop, Painter, Shown, Turn, is_kept};
 use astral_phone::requests::{Arrived, Failed, Leaving, Next, Requests};
 use astral_phone::silence;
+use astral_phone::together::{self, Added, Difference, Step};
 
 use astral_phone::{
     App, Chaos, Frame, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why,
@@ -40,6 +42,7 @@ static RECORDED: Mutex<Option<Har>> = Mutex::new(None);
 static REPLAYED: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
 static REQUESTS: Mutex<Option<Requests>> = Mutex::new(None);
 static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
+static TRYING: Mutex<Option<Trying>> = Mutex::new(None);
 static LOOP: Mutex<PageLoop<Frame>> = Mutex::new(PageLoop::new());
 static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
 static VERSION: Mutex<String> = Mutex::new(String::new());
@@ -298,6 +301,44 @@ pub fn addon_test(command: AddonTestCommand) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+pub enum TogetherCommand {
+    Lead { on: bool },
+    Follow { step: Step, same_language: bool },
+    Added { plugin: String },
+}
+
+/// Lets the phone lead others, follow one, or tell what an addon shows on it.
+pub fn lead_or_follow(command: &TogetherCommand) -> Result<Option<Added>, String> {
+    with_phone(|simulator| match command {
+        TogetherCommand::Lead { on } => {
+            simulator.lead(*on);
+
+            Ok(None)
+        }
+        TogetherCommand::Follow {
+            step,
+            same_language,
+        } => simulator.repeat(step, *same_language).map(|()| None),
+        TogetherCommand::Added { plugin } => Ok(Some(simulator.added_by(plugin))),
+    })?
+}
+
+/// What an addon shows on two phones.
+#[derive(Deserialize)]
+pub struct BothPhones {
+    left: Added,
+    right: Added,
+    same_language: bool,
+}
+
+impl BothPhones {
+    pub fn compare(&self) -> Option<Difference> {
+        together::compare(&self.left, &self.right, self.same_language)
+    }
 }
 
 fn send_job(order: Order) {
@@ -644,12 +685,35 @@ pub fn contrast() -> Result<Vec<ContrastFailure>, String> {
 pub enum JudgeCommand {
     ExpectRest,
     EndRest,
-    RestingTimers { source: String },
+    RestingTimers {
+        source: String,
+    },
     FallBehind,
     CatchUp,
     LookAlike,
-    MadeAt { addon: String, offset: usize },
-    Makers { nodes: Vec<i32> },
+    MadeAt {
+        addon: String,
+        offset: usize,
+    },
+    Makers {
+        nodes: Vec<i32>,
+    },
+    Try {
+        addon: String,
+        trial: Trial,
+    },
+    GoOn {
+        steps: usize,
+    },
+    TapOnce {
+        source: String,
+        line: usize,
+    },
+    SpaceOut {
+        source: String,
+        line: usize,
+        minutes: u32,
+    },
 }
 
 #[derive(Serialize)]
@@ -661,6 +725,8 @@ pub enum JudgeReply {
     LookAlike(Vec<LookAlike>),
     Nodes(Vec<i64>),
     Makers(Vec<judge::Maker>),
+    Tried(Tried),
+    Rewritten(Option<Guarded>),
     Done(()),
 }
 
@@ -682,6 +748,33 @@ pub fn judge(command: JudgeCommand) -> Result<JudgeReply, String> {
             JudgeReply::Nodes(judge::made_at(&screen, &addon, offset))
         }),
         JudgeCommand::Makers { nodes } => Ok(JudgeReply::Makers(judge::makers(&nodes))),
+        JudgeCommand::Try { addon, trial } => {
+            let trying = with_phone(|simulator| Trying::begin(simulator, &addon, &trial))??;
+            let report = trying.report();
+            *locked(&TRYING) = Some(trying);
+
+            Ok(JudgeReply::Tried(report))
+        }
+        JudgeCommand::GoOn { steps } => with_phone(|simulator| {
+            let mut trying = locked(&TRYING);
+            let trying = trying.as_mut().ok_or("Nothing is being tried.")?;
+
+            for _ in 0..steps {
+                trying.step(simulator);
+            }
+
+            Ok(JudgeReply::Tried(trying.report()))
+        })?,
+        JudgeCommand::TapOnce { source, line } => {
+            Ok(JudgeReply::Rewritten(guard::tapped_once(&source, line)))
+        }
+        JudgeCommand::SpaceOut {
+            source,
+            line,
+            minutes,
+        } => Ok(JudgeReply::Rewritten(guard::spaced_out(
+            &source, line, minutes,
+        ))),
     }
 }
 

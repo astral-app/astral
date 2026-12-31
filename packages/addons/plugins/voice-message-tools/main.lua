@@ -7,6 +7,7 @@ local FALLBACK_SECONDS = 60
 local BYTES_PER_KILOBIT = 125
 local SPEEDS = { "1.0", "1.5", "2.0", "0.75" }
 local CHAT_SPEEDS = "chatSpeeds"
+local PLAY_BUTTONS = { "voice-message-play", "Play", "Pause" }
 local USUAL_KILOBITS = { mp3 = 160, m4a = 128, ogg = 96, opus = 64, wav = 1411, aac = 128, flac = 900, caf = 128 }
 local PILL_HEIGHT = 22
 local PILL_BACKGROUND = 0x29FFFFFF
@@ -73,7 +74,7 @@ local fn step(channel_id)
 		astral.settings.set("speed", next)
 	end
 	apply(channel_id)
-	astral.ui.refresh({ element = { "Play", "Pause" } })
+	astral.ui.refresh({ element = PLAY_BUTTONS })
 end
 
 local fn label(speed)
@@ -138,7 +139,7 @@ local fn pills(node)
 	return #items > 0 and items or nil
 end
 
-for _, control in ipairs({ "Play", "Pause" }) do
+for _, control in ipairs(PLAY_BUTTONS) do
 	astral.ui.insert({ id = control, path = "^" }, pills, fn(node, action)
 		if action == "speed" then
 			step(node.channel_id)
@@ -369,5 +370,5 @@ end)
 
 astral.settings.on_change("speed", fn()
 	applied = nil
-	astral.ui.refresh({ element = { "Play", "Pause" } })
+	astral.ui.refresh({ element = PLAY_BUTTONS })
 end)

@@ -1,4 +1,6 @@
+import type { Interruption } from '~/studio/engine/rust/phone-judge-day.gen';
 import type { Session } from '~/studio/session';
+import type { Deed } from '~/studio/testing/hunt';
 
 /** One change to the addon that would settle a finding. */
 export type Remedy = { label: string; source: string };
@@ -20,9 +22,16 @@ export type Verdict = {
 	remedies?: Remedy[];
 	/** Texts to compare by eye, drawn large in their colours. */
 	samples?: Sample[];
+	/** One result for each thing that was tried. */
+	table?: { name: string; value: string }[];
+	/** The way to see it happen on the phone. */
+	replay?: Deed[];
 };
 
-export type Judged = { verdicts: Verdict[]; summary: string };
+export type Judged = { verdicts: Verdict[]; summary: string; day?: Interruption[] };
+
+/** A number the author can choose before a check runs. */
+export type Amount = { label: string; usual: number; least: number; most: number; step: number };
 
 /** A check that judges the running addon the way a person would. */
 export type Check = {
@@ -33,5 +42,6 @@ export type Check = {
 	busy: string;
 	/** Whether it runs again after every change to the source, once it ran. */
 	follows?: boolean;
-	run: (session: Session) => Promise<Judged>;
+	amount?: Amount;
+	run: (session: Session, amount?: number) => Promise<Judged>;
 };

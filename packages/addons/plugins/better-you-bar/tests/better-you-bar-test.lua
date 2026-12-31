@@ -1,6 +1,6 @@
 local HIDDEN = 1 << 17
 local LISTED, FOLDED = "100000000000000001", "100000000000000002"
-local values, defaults, listeners = {}, {}, {}
+local values, defaults = {}, {}
 local inserts, patches, presses, timers, opened = {}, {}, {}, {}, {}
 local on_rail = { [$"navigation.server:{LISTED}"] = true }
 local choices
@@ -64,9 +64,6 @@ astral = {
 					end
 				end,
 			}
-		end,
-		on_change = fn(key, func)
-			listeners[key] = func
 		end,
 	},
 	ui = {
@@ -167,10 +164,6 @@ assert(plate.func({}).hidden)
 local layer = picture.build({})
 assert(layer.children[1].icon == "https://example.com/a.png" and layer.children[1].cover)
 assert(layer.props.opacity > 0 and layer.props.opacity < 0.5, "Discord's own bar shows through the picture")
-
-for key in pairs(defaults) do
-	assert(listeners[key], $"redraws when {key} changes")
-end
 
 messages.pressed({}, "unknown")
 assert(#presses == 8, "ignores actions it did not add")

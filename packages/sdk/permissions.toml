@@ -124,6 +124,7 @@
 "astral.messages.get_text" = "messages.display"
 "astral.messages.hook" = "net.discord"
 "astral.messages.layer" = "events.gateway"
+"astral.messages.on_control" = "messages.local"
 "astral.messages.search" = "discord.messages.content"
 "astral.messages.send_local" = "messages.local"
 "astral.messages.set_text" = "messages.display"

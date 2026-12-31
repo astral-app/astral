@@ -7,9 +7,11 @@ use crate::handle::{Lua, OwnedLua};
 use crate::host::api;
 use crate::host::calendar;
 use crate::host::client;
+use crate::host::controls;
 use crate::host::graphemes;
 use crate::host::http;
 use crate::host::images;
+use crate::host::markdown;
 use crate::host::regex;
 use crate::host::started;
 use crate::host::ui;
@@ -317,6 +319,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("graphemes", graphemes::graphemes),
             ("isolate", graphemes::isolate),
             ("length", graphemes::length),
+            ("markdown", markdown::markdown),
             ("truncate", graphemes::truncate),
         ],
     );
@@ -680,6 +683,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("send_local", ui::send_local_message),
             ("edit_local", ui::edit_local_message),
             ("delete_local", ui::delete_local_message),
+            ("on_control", controls::register),
         ],
     );
     group(
