@@ -18,6 +18,7 @@ use crate::api::{self as lua, Mode, NOREF};
 use crate::host::api::Outcome;
 use crate::host::authorize::{self, Access};
 use crate::host::controls;
+use crate::host::exceptions;
 use crate::host::gateway_events;
 use crate::host::permission_prompt::Decision;
 use crate::host::platform_call::Call;
@@ -457,7 +458,9 @@ pub fn settings_switch(lua: &mut Lua) -> Outcome {
         });
     }
 
-    let value = host::stored_bool(&host::setting_key(plugin, &key), fallback);
+    let value = host::setting_value(&host::setting_key(plugin, &key))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(fallback);
 
     push_flag(lua, value)
 }
@@ -720,8 +723,7 @@ pub fn settings_choice(lua: &mut Lua) -> Outcome {
         plugin.switches.push(entry);
     }
 
-    let value = host::stored_string(&host::setting_key(plugin, &key), &fallback);
-    lua.push_str(&value);
+    lua.push_str(&setting_text(plugin, &key, &fallback));
 
     Ok(1)
 }
@@ -763,7 +765,9 @@ pub fn settings_number(lua: &mut Lua) -> Outcome {
         host::stepped_number(&entry, field_number(lua, 3, "default", entry.minimum));
     let stored = host::stepped_number(
         &entry,
-        host::stored_number(&host::setting_key(plugin, &key), entry.fallback_number),
+        host::setting_value(&host::setting_key(plugin, &key))
+            .and_then(|value| value.as_f64())
+            .unwrap_or(entry.fallback_number),
     );
 
     if !plugin.switches.iter().any(|existing| existing.key == key) {
@@ -854,7 +858,7 @@ pub fn settings_text(lua: &mut Lua) -> Outcome {
         plugin.text_settings.push(entry);
     }
 
-    let mut value = host::stored_string(&host::setting_key(plugin, &key), &fallback);
+    let mut value = setting_text(plugin, &key, &fallback);
     host::stored_marks::give_back(lua, Place::Setting, &key);
 
     if value.len() > maximum || (color && !is_color_text(&value)) {
@@ -866,9 +870,15 @@ pub fn settings_text(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+fn setting_text(plugin: &Plugin, key: &str, fallback: &str) -> String {
+    host::setting_value(&host::setting_key(plugin, key))
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
 pub fn settings_get(lua: &mut Lua) -> Outcome {
     let key = lua.check_text(1)?;
-    let value = host::stored(&host::setting_key(me(lua), &key));
+    let value = host::setting_value(&host::setting_key(me(lua), &key));
 
     if matches!(value, Some(Value::String(_))) {
         host::stored_marks::give_back(lua, Place::Setting, &key);
@@ -892,6 +902,11 @@ pub fn settings_get(lua: &mut Lua) -> Outcome {
 
 pub fn settings_set(lua: &mut Lua) -> Outcome {
     let name = lua.check_text(1)?;
+
+    if name.starts_with(exceptions::SETTING) {
+        return Err("astral.settings.set: this setting is the user's own".into());
+    }
+
     let key = host::setting_key(me(lua), &name);
 
     let value = match lua.kind(2) {
@@ -913,7 +928,49 @@ pub fn settings_set(lua: &mut Lua) -> Outcome {
 
     host::refresh_decorations();
 
-    Ok(0)
+    push_flag(lua, exceptions::value(&key).is_some())
+}
+
+/// Tells a plugin about a setting that reads differently though nobody changed it: an exception began or ended.
+pub fn setting_reads_differently(identifier: &str, key: &str) {
+    let Some(plugin) = host::find(identifier) else {
+        return;
+    };
+
+    let current = unsafe { &*plugin };
+    let stored = host::setting_key(current, key);
+    let value = host::setting_value(&stored);
+
+    if let Some(entry) = current.switches.iter().find(|entry| entry.key == key) {
+        if entry.number {
+            let number = value
+                .and_then(|value| value.as_f64())
+                .unwrap_or(entry.fallback_number);
+            let stepped = host::stepped_number(entry, number);
+            notify_setting(plugin, key, |lua| push_number(lua, stepped));
+        } else if entry.options.is_empty() {
+            let on = value
+                .and_then(|value| value.as_bool())
+                .unwrap_or(entry.fallback);
+            notify_setting(plugin, key, |lua| lua.push_bool(on));
+        } else {
+            let chosen = setting_text(current, key, &entry.fallback_choice);
+            notify_setting(plugin, key, |lua| lua.push_str(&chosen));
+        }
+    } else if let Some(entry) = current.text_settings.iter().find(|entry| entry.key == key) {
+        let text = setting_text(current, key, &entry.fallback);
+        notify_setting(plugin, key, |lua| lua.push_str(&text));
+    }
+}
+
+/// Stores what the user chose for a setting, and tells the plugin unless an exception stands in for it.
+fn choose(plugin: *mut Plugin, key: &str, value: Value, push_value: impl FnOnce(&mut Lua)) {
+    let stored = host::setting_key(unsafe { &*plugin }, key);
+    host::store(&stored, value);
+
+    if exceptions::value(&stored).is_none() {
+        notify_setting(plugin, key, push_value);
+    }
 }
 
 fn notify_setting(plugin: *mut Plugin, key: &str, push_value: impl FnOnce(&mut Lua)) {
@@ -943,8 +1000,11 @@ pub fn set_choice(identifier: &str, key: &str, value: &str) {
         return;
     };
 
-    host::store(&host::setting_key(unsafe { &*plugin }, key), json!(value));
-    notify_setting(plugin, key, |lua| lua.push_str(value));
+    if exceptions::set_value(identifier, key, json!(value)) {
+        return;
+    }
+
+    choose(plugin, key, json!(value), |lua| lua.push_str(value));
 }
 
 pub fn set_number(identifier: &str, key: &str, value: f64) {
@@ -958,21 +1018,25 @@ pub fn set_number(identifier: &str, key: &str, value: f64) {
         .switches
         .iter()
         .rev()
-        .find(|candidate| candidate.number && candidate.key == key)
+        .find(|candidate| candidate.number && candidate.key == exceptions::setting_of(key))
         .cloned()
     else {
         return;
     };
 
     let stepped = host::stepped_number(&entry, value);
+
+    if exceptions::set_value(identifier, key, json!(stepped)) {
+        return;
+    }
+
     let setting = host::setting_key(unsafe { &*plugin }, key);
 
     if host::stored_number(&setting, entry.fallback_number) == stepped {
         return;
     }
 
-    host::store(&setting, json!(stepped));
-    notify_setting(plugin, key, |lua| push_number(lua, stepped));
+    choose(plugin, key, json!(stepped), |lua| push_number(lua, stepped));
 }
 
 pub fn set_switch(identifier: &str, key: &str, on: bool) {
@@ -982,8 +1046,11 @@ pub fn set_switch(identifier: &str, key: &str, on: bool) {
         return;
     };
 
-    host::store(&host::setting_key(unsafe { &*plugin }, key), json!(on));
-    notify_setting(plugin, key, |lua| lua.push_bool(on));
+    if exceptions::set_value(identifier, key, json!(on)) {
+        return;
+    }
+
+    choose(plugin, key, json!(on), |lua| lua.push_bool(on));
 }
 
 pub fn press_settings_button(identifier: &str, key: &str) {
@@ -1025,13 +1092,16 @@ pub fn set_text(identifier: &str, key: &str, value: &str) {
         .text_settings
         .iter()
         .rev()
-        .find(|candidate| candidate.key == key)
+        .find(|candidate| candidate.key == exceptions::setting_of(key))
         .cloned()
     else {
         return;
     };
 
-    if value.len() > setting.maximum_length || (setting.color && !is_color_text(value)) {
+    if value.len() > setting.maximum_length
+        || (setting.color && !is_color_text(value))
+        || exceptions::set_value(identifier, key, json!(value))
+    {
         return;
     }
 
@@ -1041,8 +1111,7 @@ pub fn set_text(identifier: &str, key: &str, value: &str) {
         return;
     }
 
-    host::store(&stored_key, json!(value));
-    notify_setting(plugin, key, |lua| lua.push_str(value));
+    choose(plugin, key, json!(value), |lua| lua.push_str(value));
 }
 
 pub fn show_alert(lua: &mut Lua) -> Outcome {
@@ -2510,7 +2579,7 @@ pub const fn event_permission(event: Event) -> Capability {
         | Event::NetworkOffline
         | Event::AddonsChange
         | Event::AccountSwitch => Capability::EventsLifecycle,
-        Event::MessageCreate => Capability::EventsMessages,
+        Event::MessageCreate | Event::MessagesVisible => Capability::EventsMessages,
         Event::MessagesAhead => Capability::DiscordMessagesContent,
         Event::MessageFilter => Capability::EventsMessagesFilter,
         Event::Gateway => Capability::EventsGateway,

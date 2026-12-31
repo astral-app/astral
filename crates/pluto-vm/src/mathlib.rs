@@ -1,9 +1,9 @@
 use crate::value::Kind;
 use std::cell::Cell;
-use std::hash::{BuildHasher, Hasher, RandomState};
 use std::rc::Rc;
 
 use crate::base::{argument, bad_argument, check_integer, check_number, expected};
+use crate::randomness::{chosen_start, system_start};
 use crate::value::{Value, float_to_int};
 use crate::vm::{Error, Vm, floor_mod_float};
 
@@ -47,17 +47,21 @@ fn extreme(name: &'static str, pick_greater: bool) -> Value {
         }
 
         let mut best = check_number(&arguments, 0, name)?;
+
         for index in 1..arguments.len() {
             let candidate = check_number(&arguments, index, name)?;
+
             let better = if pick_greater {
                 vm.less_than(&best, &candidate)?
             } else {
                 vm.less_than(&candidate, &best)?
             };
+
             if better {
                 best = candidate;
             }
         }
+
         Ok(vec![best])
     })
 }
@@ -113,12 +117,12 @@ fn ldexp(fraction: f64, exponent: i64) -> f64 {
     value
 }
 
-struct Xoshiro {
+pub(crate) struct Xoshiro {
     state: [Cell<u64>; 4],
 }
 
 impl Xoshiro {
-    fn seeded(seed: u64, extra: u64) -> Xoshiro {
+    pub(crate) fn seeded(seed: u64, extra: u64) -> Xoshiro {
         let generator = Xoshiro {
             state: [
                 Cell::new(seed),
@@ -127,20 +131,23 @@ impl Xoshiro {
                 Cell::new(0),
             ],
         };
+
         for _ in 0..16 {
             generator.next();
         }
+
         generator
     }
 
     fn reseed(&self, seed: u64, extra: u64) {
         let fresh = Xoshiro::seeded(seed, extra);
+
         for (slot, value) in self.state.iter().zip(fresh.state.iter()) {
             slot.set(value.get());
         }
     }
 
-    fn next(&self) -> u64 {
+    pub(crate) fn next(&self) -> u64 {
         let s = &self.state;
         let result = s[1].get().wrapping_mul(5).rotate_left(7).wrapping_mul(9);
         let t = s[1].get() << 17;
@@ -152,10 +159,6 @@ impl Xoshiro {
         s[3].set(s[3].get().rotate_left(45));
         result
     }
-}
-
-fn random_seed() -> u64 {
-    RandomState::new().build_hasher().finish()
 }
 
 fn project(random: u64, low: i64, high: i64, generator: &Xoshiro) -> i64 {
@@ -172,7 +175,10 @@ fn project(random: u64, low: i64, high: i64, generator: &Xoshiro) -> i64 {
 
 pub fn install(vm: &mut Vm) {
     let library = vm.new_table();
-    let generator = Rc::new(Xoshiro::seeded(random_seed(), 0));
+    let generator = Rc::new(Xoshiro::seeded(
+        chosen_start().unwrap_or_else(system_start),
+        0,
+    ));
     let reseeder = generator.clone();
 
     let entries: Vec<(&'static str, Value)> = vec![
@@ -402,7 +408,10 @@ pub fn install(vm: &mut Vm) {
             "randomseed",
             Value::native("randomseed", move |_, arguments| {
                 let (seed, extra) = match arguments.len() {
-                    0 => (random_seed() as i64, reseeder.next() as i64),
+                    0 => match chosen_start() {
+                        Some(start) => (start as i64, 0),
+                        None => (system_start() as i64, reseeder.next() as i64),
+                    },
                     1 => (check_integer(&arguments, 0, "randomseed")?, 0),
                     _ if arguments[1].is_nil() => (check_integer(&arguments, 0, "randomseed")?, 0),
                     _ => (
@@ -418,10 +427,12 @@ pub fn install(vm: &mut Vm) {
 
     {
         let mut table = library.borrow_mut();
+
         for (name, value) in entries {
             if let Some(intrinsic) = crate::jit::Intrinsic::named(name) {
                 vm.intrinsics.push((value.clone(), intrinsic));
             }
+
             table.set_str(name, value);
         }
     }

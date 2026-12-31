@@ -6,6 +6,7 @@ fn install_ring_provider() {
 }
 
 fn main() -> ExitCode {
+    astral_data::give_to_tools();
     install_ring_provider();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 

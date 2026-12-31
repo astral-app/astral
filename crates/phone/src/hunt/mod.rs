@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use astral_core::lua::branches::{self, BranchKind, Operand, Site};
 use astral_core::lua::host::{self, activity};
+use astral_pluto_vm::randomness;
 use astral_world::Dice;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -155,10 +156,40 @@ impl Failure {
     }
 }
 
+/// Deeds with the start of the random numbers the plugin gets while they are done.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Attempt {
+    pub seed: u32,
+    pub deeds: Vec<Deed>,
+}
+
+impl Attempt {
+    fn with(&self, deeds: Vec<Deed>) -> Self {
+        Self {
+            seed: self.seed,
+            deeds,
+        }
+    }
+
+    /// What happens after the plugin's last start, with the random numbers it got then.
+    fn since_last_start(&self) -> Option<Self> {
+        let place = self.deeds.iter().rposition(|deed| *deed == Deed::Restart)?;
+        let starts = self.deeds[..=place]
+            .iter()
+            .filter(|deed| **deed == Deed::Restart)
+            .count();
+
+        Some(Self {
+            seed: self.seed.wrapping_add(starts as u32),
+            deeds: self.deeds[place + 1..].to_vec(),
+        })
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Crash {
     pub failure: Failure,
-    pub deeds: Vec<Deed>,
+    pub attempt: Attempt,
     pub trial: usize,
 }
 
@@ -179,7 +210,8 @@ pub struct Report {
     pub taken: usize,
     pub missed: Vec<MissedWay>,
     pub crashes: Vec<Crash>,
-    pub unrepeated: usize,
+    /// Failures that did not happen again when the same things were done once more.
+    pub unrepeated: Vec<Crash>,
 }
 
 pub struct Hunt {
@@ -187,11 +219,11 @@ pub struct Hunt {
     dice: Dice,
     events: Vec<Value>,
     settings: Vec<Setting>,
-    entries: Vec<Vec<Deed>>,
-    waiting: VecDeque<Vec<Deed>>,
-    leads: VecDeque<Vec<Deed>>,
+    entries: Vec<Attempt>,
+    waiting: VecDeque<Attempt>,
+    leads: VecDeque<Attempt>,
     /// Things to press on screens that earlier tries opened, deepest first.
-    presses: VecDeque<Vec<Deed>>,
+    presses: VecDeque<Attempt>,
     reached: BTreeSet<(usize, bool)>,
     pairs: BTreeMap<usize, Vec<(Operand, Operand)>>,
     sites: Vec<Site>,
@@ -199,7 +231,7 @@ pub struct Hunt {
     pressed: BTreeSet<String>,
     strayed: bool,
     crashes: BTreeMap<String, Crash>,
-    unrepeated: usize,
+    unrepeated: BTreeMap<String, Crash>,
     trials: usize,
     now_ms: f64,
     start: Moment,
@@ -352,9 +384,18 @@ impl Hunt {
         );
         waiting.extend(screens::visits(simulator));
 
+        let mut dice = Dice::new(seed);
+        let waiting = waiting
+            .into_iter()
+            .map(|deeds| Attempt {
+                seed: dice.roll() as u32,
+                deeds,
+            })
+            .collect();
+
         Ok(Self {
             plugin: plugin.to_owned(),
-            dice: Dice::new(seed),
+            dice,
             events,
             settings,
             entries: Vec::new(),
@@ -368,14 +409,14 @@ impl Hunt {
             pressed: BTreeSet::new(),
             strayed: false,
             crashes: BTreeMap::new(),
-            unrepeated: 0,
+            unrepeated: BTreeMap::new(),
             trials: 0,
             now_ms: simulator.now_ms(),
             start: simulator.save_moment(),
         })
     }
 
-    fn reset(&mut self, simulator: &mut Simulator) {
+    fn reset(&mut self, simulator: &mut Simulator, seed: u32) {
         let strayed = core::mem::take(&mut self.strayed);
 
         if strayed {
@@ -393,6 +434,7 @@ impl Hunt {
         host::api::remove_storage(&self.plugin);
         host::set_enabled(&self.plugin, false);
         activity::clear();
+        randomness::choose(Some(seed));
         host::set_enabled(&self.plugin, true);
     }
 
@@ -432,10 +474,10 @@ impl Hunt {
             })
     }
 
-    fn run(&mut self, simulator: &mut Simulator, deeds: &[Deed]) -> Option<Failure> {
-        self.reset(simulator);
+    fn run(&mut self, simulator: &mut Simulator, attempt: &Attempt) -> Option<Failure> {
+        self.reset(simulator, attempt.seed);
 
-        for deed in deeds {
+        for deed in &attempt.deeds {
             self.perform(simulator, deed);
         }
 
@@ -450,7 +492,7 @@ impl Hunt {
         })
     }
 
-    fn learn(&mut self, deeds: &[Deed]) {
+    fn learn(&mut self, attempt: &Attempt) {
         let reached = branches::drain();
         self.sites = branches::sites();
         let mut is_new = false;
@@ -468,18 +510,22 @@ impl Hunt {
 
             if left != right && self.leads.len() < MOST_WAITING {
                 let kind = self.sites[site].kind;
-                self.leads.extend(substitutions(deeds, &left, &right, kind));
+                self.leads.extend(
+                    substitutions(&attempt.deeds, &left, &right, kind)
+                        .into_iter()
+                        .map(|deeds| attempt.with(deeds)),
+                );
             }
 
             self.pairs.entry(site).or_default().push((left, right));
         }
 
         if is_new {
-            self.entries.push(deeds.to_vec());
+            self.entries.push(attempt.clone());
         }
     }
 
-    fn next(&mut self) -> Vec<Deed> {
+    fn next(&mut self) -> Attempt {
         let mut queues = [&mut self.leads, &mut self.waiting, &mut self.presses];
         let first = self.trials % queues.len();
         queues.rotate_left(first);
@@ -497,33 +543,51 @@ impl Hunt {
         })
     }
 
-    fn shrunk(&mut self, simulator: &mut Simulator, deeds: Vec<Deed>, key: &str) -> Vec<Deed> {
-        let mut smallest = deeds;
+    fn shrunk(&mut self, simulator: &mut Simulator, attempt: Attempt, key: &str) -> Attempt {
+        let mut smallest = attempt;
         let mut left = MOST_SHRINKS;
 
-        let mut still_fails = |hunt: &mut Self, simulator: &mut Simulator, deeds: &[Deed]| {
+        let mut still_fails = |hunt: &mut Self, simulator: &mut Simulator, attempt: &Attempt| {
             left = left.saturating_sub(1);
             left > 0
                 && hunt
-                    .run(simulator, deeds)
+                    .run(simulator, attempt)
                     .is_some_and(|failure| failure.key() == key)
         };
 
-        for place in (0..smallest.len()).rev() {
+        let unseeded = Attempt {
+            seed: 0,
+            deeds: smallest.deeds.clone(),
+        };
+
+        if still_fails(self, simulator, &unseeded) {
+            smallest = unseeded;
+        }
+
+        for place in (0..smallest.deeds.len()).rev() {
             let mut fewer = smallest.clone();
-            fewer.remove(place);
+            fewer.deeds.remove(place);
 
             if still_fails(self, simulator, &fewer) {
                 smallest = fewer;
             }
         }
 
-        for place in 0..smallest.len() {
-            while let Some(simpler) = simpler(&smallest[place]).into_iter().find_map(|deed| {
-                let mut changed = smallest.clone();
-                changed[place] = deed;
-                still_fails(self, simulator, &changed).then_some(changed)
-            }) {
+        if let Some(started) = smallest.since_last_start()
+            && still_fails(self, simulator, &started)
+        {
+            smallest = started;
+        }
+
+        for place in 0..smallest.deeds.len() {
+            while let Some(simpler) = simpler(&smallest.deeds[place])
+                .into_iter()
+                .find_map(|deed| {
+                    let mut changed = smallest.clone();
+                    changed.deeds[place] = deed;
+                    still_fails(self, simulator, &changed).then_some(changed)
+                })
+            {
                 smallest = simpler;
             }
         }
@@ -531,27 +595,27 @@ impl Hunt {
         smallest
     }
 
-    /// Remembers to press what the screen now shows, after doing `deeds` again.
-    fn look_around(&mut self, simulator: &mut Simulator, deeds: &[Deed]) {
-        if deeds.len() >= MOST_PRESSES || self.presses.len() >= MOST_WAITING {
+    /// Remembers to press what the screen now shows, after doing `attempt` again.
+    fn look_around(&mut self, simulator: &mut Simulator, attempt: &Attempt) {
+        if attempt.deeds.len() >= MOST_PRESSES || self.presses.len() >= MOST_WAITING {
             return;
         }
 
         for press in screens::new_presses(simulator, &mut self.pressed) {
-            let mut further = deeds.to_vec();
-            further.push(press);
+            let mut further = attempt.clone();
+            further.deeds.push(press);
             self.presses.push_front(further);
         }
     }
 
     fn try_next(&mut self, simulator: &mut Simulator) {
-        let deeds = self.next();
-        let failure = self.run(simulator, &deeds);
+        let attempt = self.next();
+        let failure = self.run(simulator, &attempt);
         self.trials += 1;
-        self.learn(&deeds);
+        self.learn(&attempt);
 
         let Some(failure) = failure else {
-            self.look_around(simulator, &deeds);
+            self.look_around(simulator, &attempt);
             return;
         };
 
@@ -562,21 +626,26 @@ impl Hunt {
         }
 
         let repeats = self
-            .run(simulator, &deeds)
+            .run(simulator, &attempt)
             .is_some_and(|again| again.key() == key);
 
+        let trial = self.trials;
+
         if !repeats {
-            self.unrepeated += 1;
+            self.unrepeated.entry(key).or_insert(Crash {
+                failure,
+                attempt,
+                trial,
+            });
             return;
         }
 
-        let trial = self.trials;
-        let deeds = self.shrunk(simulator, deeds, &key);
+        let attempt = self.shrunk(simulator, attempt, &key);
         self.crashes.insert(
             key,
             Crash {
                 failure,
-                deeds,
+                attempt,
                 trial,
             },
         );
@@ -592,9 +661,9 @@ impl Hunt {
         simulator.set_unseen(false);
     }
 
-    /// Does `deeds` once from the saved moment, without counting it as a try.
-    pub fn try_out(&mut self, simulator: &mut Simulator, deeds: &[Deed]) -> Option<Failure> {
-        self.run(simulator, deeds)
+    /// Does `attempt` once from the saved moment, without counting it as a try.
+    pub fn try_out(&mut self, simulator: &mut Simulator, attempt: &Attempt) -> Option<Failure> {
+        self.run(simulator, attempt)
     }
 
     pub fn crashes(&self) -> impl Iterator<Item = &Crash> {
@@ -645,13 +714,19 @@ impl Hunt {
             taken: mine.len() * sides.len() - missed.len(),
             missed,
             crashes: self.crashes.values().cloned().collect(),
-            unrepeated: self.unrepeated,
+            unrepeated: self
+                .unrepeated
+                .iter()
+                .filter(|(key, _)| !self.crashes.contains_key(*key))
+                .map(|(_, crash)| crash.clone())
+                .collect(),
         }
     }
 
     /// Puts the plugin's settings back and runs it unmarked again.
     pub fn end(mut self, simulator: &mut Simulator) {
-        self.reset(simulator);
+        self.reset(simulator, 0);
+        randomness::choose(None);
         branches::set_hunting(false);
         activity::record(false);
         restart(&self.plugin);
@@ -706,12 +781,15 @@ pub use screens::captures;
 pub(crate) use screens::{OwnControl, field, fields, is_drawn_by_addon, press, unpressed, visits};
 
 /// Does again what a hunt found, on a phone someone is looking at.
-pub fn replay(simulator: &mut Simulator, plugin: &str, deeds: &[Deed]) {
+pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
+    randomness::choose(Some(attempt.seed));
     restart(plugin);
 
-    for deed in deeds {
+    for deed in &attempt.deeds {
         act(simulator, plugin, deed);
     }
+
+    randomness::choose(None);
 }
 
 pub(crate) fn restart(plugin: &str) {

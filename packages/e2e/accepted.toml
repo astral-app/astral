@@ -184,3 +184,23 @@ reason = "Customize theme got living backgrounds; the phone was recorded before 
 [[difference]]
 control = "remote-status-bar"
 reason = "Discord shows this green bar only while the account is in a call on another device."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.exceptions*"
+reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset*"
+reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/1:"
+reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/1:/0:"
+reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/2:astral.row.reset*"
+reason = "A plugin's settings got a row for exceptions above the reset row; the phone was recorded before it."

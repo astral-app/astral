@@ -3,12 +3,13 @@ use astral_world::Dice;
 use serde_json::{Value, json};
 
 use super::seeds::optional;
-use super::{Deed, Setting};
+use super::{Attempt, Deed, Setting};
 
 const LONGEST_TEXT: usize = 4001;
 const SHORTEST_PART: usize = 3;
 const FILLER: &str = "x";
 const MOST_DEEDS: usize = 8;
+
 const NASTY: [&str; 10] = [
     "",
     " ",
@@ -21,7 +22,9 @@ const NASTY: [&str; 10] = [
     "e\u{301}👩‍👩‍👧",
     "/",
 ];
+
 const WAYS: usize = 8;
+const KEPT_SEEDS: u64 = 500;
 
 fn leaves(value: &Value, path: &str, found: &mut Vec<String>) {
     match value {
@@ -256,7 +259,7 @@ pub fn substitutions(
 pub struct Material<'a> {
     pub events: &'a [Value],
     pub settings: &'a [Setting],
-    pub entries: &'a [Vec<Deed>],
+    pub entries: &'a [Attempt],
 }
 
 fn random_deed(dice: &mut Dice, material: &Material) -> Option<Deed> {
@@ -273,15 +276,19 @@ fn random_deed(dice: &mut Dice, material: &Material) -> Option<Deed> {
 fn thinned(dice: &mut Dice, event: &mut Value) {
     let optional = optional(event["t"].as_str().unwrap_or_default());
     let drop_it = dice.chance(500);
+
     let paths = if drop_it {
         optional.absent
     } else {
         optional.null
     };
+
     let Some(path) = dice.pick(paths) else {
         return;
     };
+
     let (parent, field) = path.rsplit_once('/').unwrap_or_default();
+
     let Some(object) = event["d"]
         .pointer_mut(parent)
         .and_then(Value::as_object_mut)
@@ -309,8 +316,19 @@ fn reworded(dice: &mut Dice, deed: &mut Deed) {
 }
 
 /// A random variation of something that reached new code before.
-pub fn mutated(dice: &mut Dice, material: &Material) -> Vec<Deed> {
-    let mut deeds = dice.pick(material.entries).cloned().unwrap_or_default();
+pub fn mutated(dice: &mut Dice, material: &Material) -> Attempt {
+    let fresh = dice.roll() as u32;
+    let (known, mut deeds) = dice
+        .pick(material.entries)
+        .map_or((fresh, Vec::new()), |entry| {
+            (entry.seed, entry.deeds.clone())
+        });
+
+    let seed = if dice.chance(KEPT_SEEDS) {
+        known
+    } else {
+        fresh
+    };
 
     for _ in 0..=dice.index(3) {
         let place = dice.index(deeds.len() + 1);
@@ -328,7 +346,7 @@ pub fn mutated(dice: &mut Dice, material: &Material) -> Vec<Deed> {
             }
             5 => {
                 if let Some(other) = dice.pick(material.entries) {
-                    deeds.extend(other.iter().cloned());
+                    deeds.extend(other.deeds.iter().cloned());
                 }
             }
             6 if !deeds.is_empty() => reworded(dice, &mut deeds[at]),
@@ -341,7 +359,8 @@ pub fn mutated(dice: &mut Dice, material: &Material) -> Vec<Deed> {
     }
 
     deeds.truncate(MOST_DEEDS);
-    deeds
+
+    Attempt { seed, deeds }
 }
 
 /// Smaller variations of one deed, the smallest first.
