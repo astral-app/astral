@@ -124,6 +124,10 @@ A beta packs only the files of the IPA that changed: it downloads the newest rel
 
 Published libraries carry their dependency list in the `.dep-v0` section, in cargo-auditable's format, so `cargo audit bin` can read it. `astral` writes that list itself and the library's build script embeds it. `cargo auditable` would wrap the compiler, and mbx caches nothing behind a wrapper.
 
+## Open tables on iOS
+
+`astral build-ipa --open-tables` renames the `__DATA_CONST` segment of Discord's Phoenix framework to `__DATA_ASTRAL` and drops the flag that has dyld make it read-only after loading. astral then replaces the two entries it needs in Phoenix's own tables as soon as the framework loads, instead of searching memory for the objects that use them. An app built without the option works as before. Releases use it only while the repository variable `IOS_OPEN_TABLES` is `true`: whether iOS loads such a framework has to be checked on a phone first.
+
 ## Nightly
 
 `nightly.yml` fuzzes, mutates, proves and sanitises what a pull request has no time for. It runs on GitHub's runners, side by side: the homelab takes one job at a time, so the nightly would hold up CI for hours there. All fuzz targets build once in one job, run three at a time for ten minutes each and grow the inputs earlier nights found. Those inputs are kept as the `fuzz-corpora` artifact for 90 days, shrunk before each run to the ones that still reach something new; in the Actions cache they were gone by the next night. The compiled output is kept as an artifact for three days instead of in the Actions cache: it is 1.2 GB packed, the cache has room for 10 GB in all and is full, and mbx saves its own cache only after a push. The studio's frame check reads the cache the website deploys save. Mutation testing takes one of 64 shards per job, so all of them pass in 32 nights, and stops after two and a half hours with what it has. The last job opens one issue when anything failed, updates it every night and closes it once every job passes. `Compare the CI image with the toolchain` fails when the containers hold another nightly than `rust-toolchain.toml`.

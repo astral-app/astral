@@ -1,5 +1,6 @@
 use core::ffi::{c_char, c_int, c_void};
-use std::sync::atomic::Ordering;
+use core::ops::Range;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use astral_core::app;
@@ -10,6 +11,7 @@ use astral_core::diagnostics::locate::{
     hook_points,
 };
 
+use astral_core::diagnostics::open_tables;
 use astral_core::wire::{host_calls, host_names, host_send, properties};
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 use serde_json::json;
@@ -249,6 +251,27 @@ fn copied_vtable(vtable: usize) -> &'static mut [usize; HOST_VTABLE_WORDS] {
     copy
 }
 
+/// The tables this Phoenix build leaves open to changes, as offsets into the image.
+fn open_tables(image: *const c_void) -> Option<Range<usize>> {
+    let commands = read_u32(image as usize + 20) as usize;
+    let header = frame_of(image.cast(), MACH_HEADER_64_SIZE + commands);
+
+    open_tables::place(header)
+}
+
+/// Puts `replacement` into a table that is open to changes. Without one, the caller looks for the objects using it.
+fn replace_entry(image: *const c_void, vtable: usize, slot: usize, replacement: usize) -> bool {
+    let entry = vtable + slot * size_of::<usize>();
+
+    if !open_tables(image).is_some_and(|open| open.contains(&(entry - image as usize))) {
+        return false;
+    }
+
+    unsafe { AtomicUsize::from_ptr(entry as *mut usize) }.store(replacement, Ordering::SeqCst);
+
+    true
+}
+
 fn install_guest_vtable(image: *const c_void) {
     let offset = cached_offset(image, GUEST_VTABLE_CACHE, |view| {
         guest_vtable(view).unwrap_or(0)
@@ -262,7 +285,14 @@ fn install_guest_vtable(image: *const c_void) {
     let vtable = image as usize + usize::try_from(offset).unwrap_or(0);
     let copy = copied_vtable(vtable);
     GUEST_DISPATCH_ORIGINAL.store(copy[GUEST_DISPATCH_SLOT], Ordering::Release);
-    copy[GUEST_DISPATCH_SLOT] = intercept_guest_dispatch as *const () as usize;
+    let replacement = intercept_guest_dispatch as *const () as usize;
+
+    if replace_entry(image, vtable, GUEST_DISPATCH_SLOT, replacement) {
+        log("phoenix: guest events rerouted in the open table");
+        return;
+    }
+
+    copy[GUEST_DISPATCH_SLOT] = replacement;
 
     for attempt in 0..VTABLE_ATTEMPTS {
         let swap = host_call::swap_host_vtable(vtable, copy.as_ptr() as usize, attempt % 5 == 4);
@@ -281,20 +311,28 @@ fn install_guest_vtable(image: *const c_void) {
     log("phoenix: guest reference not found; view events stay unseen");
 }
 
-fn install_host_vtable(image: *const c_void) {
+/// Reroutes what the guest asks of the host and says whether that worked.
+fn install_host_vtable(image: *const c_void) -> bool {
     let offset = cached_offset(image, HOST_VTABLE_CACHE, |view| unsafe {
         astral_locate_host_vtable(view)
     });
 
     if offset == 0 {
         log("phoenix: host callbacks vtable not found; astral cannot send host calls");
-        return;
+        return false;
     }
 
     let vtable = image as usize + usize::try_from(offset).unwrap_or(0);
     let copy = copied_vtable(vtable);
     HOST_VTABLE_ORIGINAL.store(copy[HOST_CALL_SLOT], Ordering::Release);
-    copy[HOST_CALL_SLOT] = intercept_host_vtable_call as *const () as usize;
+    let replacement = intercept_host_vtable_call as *const () as usize;
+
+    if replace_entry(image, vtable, HOST_CALL_SLOT, replacement) {
+        log("phoenix: host callbacks rerouted in the open table");
+        return true;
+    }
+
+    copy[HOST_CALL_SLOT] = replacement;
 
     for attempt in 0..VTABLE_ATTEMPTS {
         let swap = host_call::swap_host_vtable(vtable, copy.as_ptr() as usize, attempt % 5 == 4);
@@ -305,13 +343,14 @@ fn install_host_vtable(image: *const c_void) {
                 "phoenix: host callbacks rerouted ({swapped} reference(s), attempt {})",
                 attempt + 1
             ));
-            return;
+            return true;
         }
 
         std::thread::sleep(VTABLE_RETRY);
     }
 
     log("phoenix: host callbacks reference not found; astral cannot send host calls");
+    false
 }
 
 unsafe fn invoke_host_call(frame: *const u8, length: usize) -> c_int {
@@ -371,12 +410,12 @@ fn deliver_answer(token: u64, answer: &HostAnswer) {
     }
 }
 
-fn resolve_host_names(image: *const c_void) {
+fn resolve_host_names(image: *const c_void) -> bool {
     let started = Instant::now();
     let view = image_view(image);
     let count = unsafe { host_names::astral_host_names_resolve_image(&view) };
     record_timing("hostNames", json!(count));
-    install_host_vtable(image);
+    let rerouted = install_host_vtable(image);
     install_guest_vtable(image);
 
     if count != 0 {
@@ -388,6 +427,8 @@ fn resolve_host_names(image: *const c_void) {
         "phoenix: {count} host names resolved in {:.1} ms",
         started.elapsed().as_secs_f64() * 1000.0
     ));
+
+    rerouted
 }
 
 fn read_u32(address: usize) -> u32 {
@@ -438,6 +479,12 @@ pub(super) fn install_host_call(image: *const c_void, host_call: u64) {
     ))
     .exec_async(move || {
         let (target, image) = job.into_inner();
+
+        if open_tables(image).is_some() && resolve_host_names(image) {
+            record_moment_now("swapMs");
+            set_route("host-call");
+            return;
+        }
 
         for attempt in 0..HOST_CALL_ATTEMPTS {
             let scan_started = Instant::now();

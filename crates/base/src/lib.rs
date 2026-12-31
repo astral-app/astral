@@ -26,6 +26,7 @@ pub mod locale_format;
 pub mod locate;
 pub mod log;
 pub mod mapped_file;
+pub mod open_tables;
 pub mod os;
 pub mod phoenix_gate;
 pub mod platform_codec;
