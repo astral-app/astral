@@ -4254,3 +4254,91 @@ fn a_long_chat_holds_only_the_rows_around_what_is_in_view() {
     assert!(row_of(&further, "line 18").is_some());
     assert!(row_of(&further, "line 59").is_none());
 }
+
+fn press(run: &mut Run, label: &str) {
+    let mut above = Vec::new();
+    run.wait(label, |run| run.shows(label));
+    assert!(path_to(&run.frame().tree, label, &mut above), "no {label}");
+    above.reverse();
+    assert!(run.simulator.touch(&above, Touch::Tap), "{label} is dead");
+    run.tick();
+}
+
+fn path_to(node: &Value, wanted: &str, above: &mut Vec<i32>) -> bool {
+    above.push(i32::try_from(node["id"].as_i64().unwrap_or_default()).unwrap_or_default());
+
+    let is_found = node["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|child| path_to(child, wanted, above))
+        || node["props"]
+            .as_object()
+            .is_some_and(|props| props.values().any(|value| value == wanted));
+
+    if !is_found {
+        above.pop();
+    }
+
+    is_found
+}
+
+fn posted(run: &Run, content: &str) -> bool {
+    run.simulator.server().messages[run.simulator.channel()]
+        .values()
+        .any(|message| message["content"] == content)
+}
+
+#[test]
+fn a_held_message_waits_in_the_chat_and_comes_back_when_it_is_undone() {
+    let mut run = start_with(None, &["undo-send"], "usual");
+    run.wait("the addon", |_| {
+        astral_core::lua::host::plugins_json()[0]["running"] == true
+    });
+    run.write("too early");
+    run.tap("send");
+    run.wait("the countdown", |run| run.shows("Sending in 4 s"));
+    assert_eq!(run.unsent("too early"), Some(Some(Unsent::Sending)));
+    assert!(!posted(&run, "too early"));
+
+    press(&mut run, "Undo");
+    run.wait("the text", |_| {
+        astral_core::lua::host::eval("astral.undo-send", "return astral.ui.composer_text()")
+            == "too early"
+    });
+    run.wait("the end of the row", |run| {
+        run.unsent("too early").is_none()
+    });
+    assert!(!posted(&run, "too early"));
+}
+
+const HOLDER: &str = r#"
+astral.net.intercept({ method = "POST", path = "/messages$", request = fn(request)
+    if not request.body:find("wait", 1, true) then
+        return nil
+    end
+    astral.discord.request({ path = "/users/@me" }, fn(answer)
+        astral.net.release(request.id, { body = request.body:gsub("wait", tostring(answer.status)) })
+    end)
+    return astral.net.HOLD
+end })
+astral.net.intercept({ method = "POST", path = "/messages$", request = fn(request)
+    return { body = (request.body:gsub("cat", "dog")) }
+end })
+astral.ui.copy("ready")
+"#;
+
+#[test]
+fn an_answer_from_discord_lets_a_held_message_go_on_to_the_next_hook() {
+    let mut run = start(Some(HOLDER), "usual");
+    run.wait("the addon", |run| {
+        run.effects
+            .contains(&json!({ "kind": "clipboard", "text": "ready" }))
+    });
+    run.write("wait cat");
+    run.tap("send");
+    run.write("newer text");
+    run.wait("the message", |run| posted(run, "200 dog"));
+    run.wait("the end of the row", |run| run.unsent("wait cat").is_none());
+    assert!(run.shows("newer text"), "the next draft is kept");
+}

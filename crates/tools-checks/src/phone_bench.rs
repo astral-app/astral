@@ -1,12 +1,14 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_core::lua::fn_keyword::desugar;
 use astral_core::lua::host as lua_host;
+use astral_core::lua::host::http::HttpResponse;
 use astral_lint::assert_values;
-use astral_phone::{Sending, Simulator, Touch};
+use astral_phone::{Simulator, Touch};
 use astral_pluto_vm::{Error, Value as LuaValue, Vm};
 use serde_json::{Value, json};
 
@@ -22,12 +24,17 @@ const TICK: Duration = Duration::from_millis(5);
 const FIRST_SCREEN: &str = "flow";
 const ANDROID: &str = "android";
 
+type Answer = Arc<Mutex<Option<Option<HttpResponse>>>>;
 type Act = fn(&mut Bench, &[Value]) -> Result<Value, String>;
 
 struct Bench {
     simulator: Simulator,
     identifier: String,
-    sending: Vec<Sending>,
+    answers: Vec<Answer>,
+}
+
+fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn now_ms() -> f64 {
@@ -143,7 +150,7 @@ impl Bench {
         let mut bench = Bench {
             simulator,
             identifier: manifest.id,
-            sending: Vec::new(),
+            answers: Vec::new(),
         };
 
         bench.wait_for_start()?;
@@ -173,13 +180,6 @@ impl Bench {
     fn tick(&mut self) -> Result<(), String> {
         std::thread::sleep(TICK);
         let ticked = self.simulator.tick(now_ms());
-        let mut sending = std::mem::take(&mut self.sending);
-
-        for sent in &mut sending {
-            self.simulator.check_on(sent);
-        }
-
-        self.sending = sending;
 
         for load in ticked
             .effects
@@ -197,22 +197,26 @@ impl Bench {
 
     fn request(&mut self, arguments: &[Value]) -> Value {
         let body = arguments.get(2).cloned().unwrap_or_default();
-        self.sending.push(Simulator::start_request(
+        let slot = Answer::default();
+        self.answers.push(slot.clone());
+        self.simulator.request_then(
             text(arguments, 0),
             text(arguments, 1),
             &body,
-        ));
+            move |_, answer| *locked(&slot) = Some(answer),
+        );
 
-        json!(self.sending.len())
+        json!(self.answers.len())
     }
 
     fn answer(&self, arguments: &[Value]) -> Value {
         let sent = arguments
             .first()
             .and_then(Value::as_u64)
-            .and_then(|id| self.sending.get(usize::try_from(id).ok()?.checked_sub(1)?));
+            .and_then(|id| self.answers.get(usize::try_from(id).ok()?.checked_sub(1)?))
+            .and_then(|answer| locked(answer).clone());
 
-        match sent.and_then(Sending::outcome) {
+        match sent {
             None => Value::Null,
             Some(None) => json!({ "blocked": true }),
             Some(Some(response)) => {

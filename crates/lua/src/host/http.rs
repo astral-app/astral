@@ -1,15 +1,19 @@
 use crate::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
 use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::commands::{Command, chosen, under_subcommands, with_files};
+use crate::host::interception::{self, finish_own_hold};
+
+pub use crate::host::interception::{
+    finish_hold, intercept_request, intercept_request_then, requests_in_hand, set_hold_limit,
+};
+
 use crate::host::message_lists::{Place, place_of};
 use crate::host::registrations::{self, Registration};
 use crate::host::required_hooks::{self, RequiredHook};
@@ -20,8 +24,6 @@ use crate::support::translations::tr_with;
 
 pub const HOLD_REQUEST: &str = "hold";
 pub const MAXIMUM_HTTP_BODY: usize = 4 << 20;
-static HOLD_LIMIT_MS: AtomicU64 = AtomicU64::new(600_000);
-const HOLD_TIMED_OUT: &str = "timeout";
 pub const COMMAND_APPLICATION: &str = "1000000000000000001";
 pub const COMMAND_APPLICATION_ICON: &str = "astral";
 
@@ -48,76 +50,7 @@ pub struct HttpDecision {
     pub response: Option<HttpResponse>,
 }
 
-#[derive(Default)]
-struct HoldState {
-    done: bool,
-    failed: bool,
-    response: Option<HttpResponse>,
-    changes: Option<Value>,
-}
-
-struct Hold {
-    owner: usize,
-    state: Mutex<HoldState>,
-    ready: Condvar,
-}
-
-/// Changes how long a held request may wait before it ends on its own.
-pub fn set_hold_limit(limit: Duration) {
-    let limit = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX);
-    HOLD_LIMIT_MS.store(limit, Ordering::Relaxed);
-}
-
-fn hold_limit() -> Duration {
-    Duration::from_millis(HOLD_LIMIT_MS.load(Ordering::Relaxed))
-}
-
-impl Hold {
-    #[cfg(not(target_os = "wasi"))]
-    fn wait(&self) -> bool {
-        let guard = self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let (guard, _) = self
-            .ready
-            .wait_timeout_while(guard, hold_limit(), |state| !state.done)
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-
-        guard.done
-    }
-
-    #[cfg(target_os = "wasi")]
-    fn wait(&self) -> bool {
-        let deadline = std::time::Instant::now() + hold_limit();
-
-        while std::time::Instant::now() < deadline {
-            crate::support::executor::run_due();
-            super::timers::fire_due();
-            crate::network::http::finish_started();
-
-            if self
-                .state
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .done
-            {
-                return true;
-            }
-        }
-
-        false
-    }
-}
-
-static HOLDS: Mutex<BTreeMap<u64, Arc<Hold>>> = Mutex::new(BTreeMap::new());
 static PENDING_INTERACTIONS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
-
-fn holds() -> std::sync::MutexGuard<'static, BTreeMap<u64, Arc<Hold>>> {
-    HOLDS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
 
 fn hidden_header(name: &str) -> bool {
     matches!(name, "authorization" | "cookie" | "set-cookie")
@@ -127,61 +60,6 @@ pub fn contains_control(value: &str) -> bool {
     value
         .bytes()
         .any(|byte| byte.is_ascii_control() || byte == b' ')
-}
-
-/// Whether this plugin is the one that asked for the request to wait.
-fn holds_request(plugin: *const Plugin, exchange: u64) -> bool {
-    holds()
-        .get(&exchange)
-        .is_some_and(|hold| hold.owner == plugin as usize)
-}
-
-fn finish_own_hold(
-    lua: &Lua,
-    exchange: u64,
-    response: Option<HttpResponse>,
-    changes: Option<Value>,
-) {
-    if holds_request(host::plugin_of(lua), exchange) {
-        finish_hold(exchange, response, changes);
-    }
-}
-
-/// How many requests addons are looking at or holding right now.
-pub fn requests_in_hand() -> usize {
-    HOLDS.lock().map_or(0, |holds| holds.len())
-}
-
-/// Ends a hold and tells whether it was still waiting.
-pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) -> bool {
-    end_hold(
-        exchange,
-        HoldState {
-            response,
-            changes,
-            ..HoldState::default()
-        },
-    )
-}
-
-fn end_hold(exchange: u64, ending: HoldState) -> bool {
-    let Some(hold) = holds().remove(&exchange) else {
-        return false;
-    };
-
-    let mut state = hold
-        .state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-
-    *state = HoldState {
-        done: true,
-        ..ending
-    };
-
-    hold.ready.notify_all();
-
-    true
 }
 
 pub(crate) fn release_hooks(plugin: *mut Plugin) {
@@ -197,21 +75,7 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
         }
     }
 
-    let owned: Vec<u64> = holds()
-        .iter()
-        .filter(|(_, hold)| hold.owner == plugin as usize)
-        .map(|(exchange, _)| *exchange)
-        .collect();
-
-    for exchange in owned {
-        end_hold(
-            exchange,
-            HoldState {
-                failed: plugin_ref.failed,
-                ..HoldState::default()
-            },
-        );
-    }
+    interception::end_holds_of(plugin, plugin_ref.failed);
 }
 
 fn runs_for(plugin: *mut Plugin, path: &str) -> bool {
@@ -347,7 +211,7 @@ pub fn forget_login_elsewhere(request: &mut HttpRequest, sent_to: &str) {
     }
 }
 
-fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
+pub(super) fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
     let mut changed = request.clone();
     change_request(&mut changed, changes);
 
@@ -413,7 +277,7 @@ fn changed_body(value: &Value) -> Option<Vec<u8>> {
     .ok()
 }
 
-fn response_from_json(value: &Value) -> HttpResponse {
+pub(super) fn response_from_json(value: &Value) -> HttpResponse {
     let mut status = value.get("status").and_then(Value::as_i64).unwrap_or(200);
 
     if !(100..=599).contains(&status) {
@@ -544,15 +408,7 @@ pub fn respond_held(lua: &mut Lua) -> crate::host::api::Outcome {
 pub fn fail_held(lua: &mut Lua) -> crate::host::api::Outcome {
     let exchange = exchange_argument(lua, 1)?;
 
-    if holds_request(host::plugin_of(lua), exchange) {
-        end_hold(
-            exchange,
-            HoldState {
-                failed: true,
-                ..HoldState::default()
-            },
-        );
-    }
+    interception::fail_own_hold(lua, exchange);
 
     Ok(0)
 }
@@ -586,7 +442,7 @@ fn is_command_index(method: &str, path: &str) -> bool {
     method == "GET" && path.len() > SUFFIX.len() && path.ends_with(SUFFIX)
 }
 
-fn is_message_history(method: &str, path: &str) -> bool {
+pub(super) fn is_message_history(method: &str, path: &str) -> bool {
     place_of(method, path) == Some(Place::Chat)
 }
 
@@ -629,7 +485,7 @@ fn learn_current_user(request: &HttpRequest, response: &HttpResponse) {
     }
 }
 
-fn is_interaction(method: &str, path: &str) -> bool {
+pub(super) fn is_interaction(method: &str, path: &str) -> bool {
     method == "POST" && path.ends_with("/interactions")
 }
 
@@ -1321,7 +1177,7 @@ fn send_from_interaction(
     request.headers = headers;
 }
 
-fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
+pub(super) fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
     let payload = interaction_payload(request)?;
 
     if payload.get("application_id").and_then(Value::as_str) != Some(COMMAND_APPLICATION) {
@@ -1475,7 +1331,7 @@ fn gif_results(method: &str, path: &str) -> bool {
     )
 }
 
-fn cache_gif_results(request: &HttpRequest, response: &HttpResponse) {
+pub(super) fn cache_gif_results(request: &HttpRequest, response: &HttpResponse) {
     if response.status == crate::network::status::OK && gif_results(&request.method, &request.path)
     {
         crate::wire::insert::remember_gif_results(&response.body);
@@ -1516,7 +1372,7 @@ pub fn wants_http(method: &str, host_name: &str, path: &str) -> bool {
     })
 }
 
-fn note_skipped_hooks(answerer: &str, request: &HttpRequest) {
+pub(super) fn note_skipped_hooks(answerer: &str, request: &HttpRequest) {
     for plugin in host::plugins() {
         if unsafe { (*plugin).identifier() } == answerer || !unsafe { (*plugin).running() } {
             continue;
@@ -1539,14 +1395,7 @@ fn note_skipped_hooks(answerer: &str, request: &HttpRequest) {
     }
 }
 
-enum Asked {
-    Nothing,
-    Changed,
-    Failed,
-    Answered(HttpResponse),
-}
-
-fn next_request_plugin(asked: &BTreeSet<String>, path: &str) -> Option<*mut Plugin> {
+pub(super) fn next_request_plugin(asked: &BTreeSet<String>, path: &str) -> Option<*mut Plugin> {
     host::plugins().into_iter().find(|plugin| {
         if !runs_for(*plugin, path) {
             return false;
@@ -1560,7 +1409,7 @@ fn next_request_plugin(asked: &BTreeSet<String>, path: &str) -> Option<*mut Plug
     })
 }
 
-fn request_hooks(plugin: *mut Plugin) -> Vec<u64> {
+pub(super) fn request_hooks(plugin: *mut Plugin) -> Vec<u64> {
     unsafe { &(*plugin).http_hooks }
         .iter()
         .filter(|hook| hook.request != NOREF)
@@ -1568,7 +1417,7 @@ fn request_hooks(plugin: *mut Plugin) -> Vec<u64> {
         .collect()
 }
 
-fn request_hook_lives(plugin: *mut Plugin, hook: u64) -> bool {
+pub(super) fn request_hook_lives(plugin: *mut Plugin, hook: u64) -> bool {
     host::plugins().contains(&plugin)
         && unsafe { &*plugin }.running()
         && unsafe { &(*plugin).http_hooks }
@@ -1577,13 +1426,13 @@ fn request_hook_lives(plugin: *mut Plugin, hook: u64) -> bool {
 }
 
 #[derive(Clone, Copy)]
-struct RequestHook {
-    request: c_int,
-    expired: c_int,
-    required: bool,
+pub(super) struct RequestHook {
+    pub(super) request: c_int,
+    pub(super) expired: c_int,
+    pub(super) required: bool,
 }
 
-fn matching_request_hook(
+pub(super) fn matching_request_hook(
     plugin: *mut Plugin,
     id: u64,
     request: &HttpRequest,
@@ -1599,13 +1448,13 @@ fn matching_request_hook(
         })
 }
 
-struct Returned {
-    changes: Option<Value>,
-    held: bool,
+pub(super) struct Returned {
+    pub(super) changes: Option<Value>,
+    pub(super) held: bool,
 }
 
 /// What the addon wants done with `request`, or nothing when its function failed.
-fn call_request_hook(
+pub(super) fn call_request_hook(
     plugin: *mut Plugin,
     reference: c_int,
     request: &HttpRequest,
@@ -1640,196 +1489,8 @@ fn call_request_hook(
     Some(Returned { changes, held })
 }
 
-fn ask_request_hook(plugin: *mut Plugin, id: u64, request: &mut HttpRequest) -> Asked {
-    let Some(hook) = matching_request_hook(plugin, id, request) else {
-        return Asked::Nothing;
-    };
-
-    if Lua::of_plugin(unsafe { &*plugin }).is_none() {
-        return Asked::Failed;
-    }
-
-    let identifier = unsafe { (*plugin).identifier() }.to_owned();
-    let mut returned = call_request_hook(plugin, hook.request, request, None);
-    let mut response = None;
-
-    while returned.as_ref().is_some_and(|returned| returned.held) {
-        let pending = start_hold(request.id, plugin as usize);
-        let answer = wait_for_answer(request.id, &pending, None);
-        response = answer.response;
-
-        if answer.failed {
-            if request_hook_lives(plugin, id) {
-                host::hook_failed(plugin, hook.required);
-            }
-
-            return Asked::Failed;
-        }
-
-        returned = if answer.expired && hook.expired != NOREF && request_hook_lives(plugin, id) {
-            call_request_hook(plugin, hook.expired, request, Some(HOLD_TIMED_OUT))
-        } else {
-            Some(Returned {
-                changes: answer.changes,
-                held: false,
-            })
-        };
-    }
-
-    let Some(Returned { changes, .. }) = returned else {
-        host::hook_failed(plugin, hook.required);
-        return Asked::Failed;
-    };
-
-    let answered = changes
-        .as_ref()
-        .filter(|changes| changes.get("status").is_some())
-        .map(response_from_json);
-
-    if let Some(response) = response.or(answered) {
-        note_skipped_hooks(&identifier, request);
-        cache_gif_results(request, &response);
-        return Asked::Answered(response);
-    }
-
-    let Some(changes) = changes else {
-        return Asked::Nothing;
-    };
-
-    apply_request_changes(request, &changes);
-    Asked::Changed
-}
-
-fn start_hold(exchange: u64, owner: usize) -> Arc<Hold> {
-    let pending = Arc::new(Hold {
-        owner,
-        state: Mutex::new(HoldState::default()),
-        ready: Condvar::new(),
-    });
-    holds().insert(exchange, pending.clone());
-
-    pending
-}
-
-struct HoldAnswer {
-    changes: Option<Value>,
-    response: Option<HttpResponse>,
-    failed: bool,
-    expired: bool,
-}
-
-fn wait_for_answer(exchange: u64, pending: &Hold, unanswered: Option<HttpResponse>) -> HoldAnswer {
-    host::while_unlocked(|| {
-        let expired = !pending.wait() && finish_hold(exchange, unanswered, None);
-
-        let mut state = pending
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-
-        HoldAnswer {
-            changes: state.changes.take(),
-            response: state.response.take(),
-            failed: state.failed,
-            expired,
-        }
-    })
-}
-
-/// Holds a request that a broken plugin had to see until the user decides whether it may go out.
-fn keep_unprotected(request: &HttpRequest, waived: &mut BTreeSet<String>) -> Option<HttpResponse> {
-    let is_oversized = request.body.len() > MAXIMUM_HTTP_BODY;
-
-    while let Some(plugin) =
-        required_hooks::broken(&request.method, &request.path, is_oversized, waived)
-    {
-        waived.insert(plugin.identifier().to_owned());
-        let exchange = host::next_request();
-        let pending = start_hold(exchange, 0);
-        required_hooks::ask(plugin, exchange);
-        let response = wait_for_answer(exchange, &pending, Some(required_hooks::unsent())).response;
-
-        if response.is_some() {
-            return response;
-        }
-    }
-
-    None
-}
-
-pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
-    let mut decision = HttpDecision::default();
-    request.id = host::next_request();
-    let _held = host::lock();
-
-    if request.body.len() > MAXIMUM_HTTP_BODY {
-        if !shielded(&request.method, &request.path, &[]) {
-            decision.response = keep_unprotected(request, &mut BTreeSet::new());
-        }
-
-        return decision;
-    }
-
-    if is_interaction(&request.method, &request.path)
-        && has_commands()
-        && let Some(handled) = handle_interaction(request)
-    {
-        return handled;
-    }
-
-    if shielded(&request.method, &request.path, &request.body) {
-        return decision;
-    }
-
-    let mut waived = BTreeSet::new();
-    decision.response = keep_unprotected(request, &mut waived);
-
-    if decision.response.is_some() {
-        return decision;
-    }
-
-    let page = may_leave_messages_out(request)
-        .then(|| super::history_pages::asked_for(request))
-        .flatten();
-    let mut asked = BTreeSet::new();
-
-    while let Some(plugin) = next_request_plugin(&asked, &request.path) {
-        asked.insert(unsafe { (*plugin).identifier() }.to_owned());
-
-        for hook in request_hooks(plugin) {
-            if !request_hook_lives(plugin, hook) {
-                break;
-            }
-
-            match ask_request_hook(plugin, hook, request) {
-                Asked::Nothing => {}
-                Asked::Changed => decision.changed = true,
-                Asked::Failed => {
-                    decision.response = keep_unprotected(request, &mut waived);
-
-                    if decision.response.is_some() {
-                        return decision;
-                    }
-
-                    break;
-                }
-                Asked::Answered(response) => {
-                    decision.response = Some(response);
-                    return decision;
-                }
-            }
-        }
-    }
-
-    if let Some(page) = page.filter(|_| is_message_history(&request.method, &request.path)) {
-        decision.changed |= super::history_pages::widen(request, page);
-    }
-
-    decision
-}
-
 /// Whether an addon reads this page of messages and so may take some out.
-fn may_leave_messages_out(request: &HttpRequest) -> bool {
+pub(super) fn may_leave_messages_out(request: &HttpRequest) -> bool {
     is_message_history(&request.method, &request.path)
         && host::hooks::running_plugins()
             .into_iter()
