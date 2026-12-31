@@ -7,6 +7,7 @@ mod infer;
 mod modules;
 mod navigation;
 mod nesting;
+mod patterns;
 mod reach;
 mod reshape;
 mod semantic_tokens;
