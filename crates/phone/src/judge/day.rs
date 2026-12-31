@@ -16,8 +16,8 @@ const PART_MS: f64 = HOUR_MS / PARTS_OF_AN_HOUR as f64;
 const CALLS_PER_MILLE: u64 = 80;
 const ANSWERS_PER_MILLE: u64 = 300;
 const ANSWER: &str = "sounds good, talk later";
-const SHORTEST_STEP_MS: f64 = 1_000.0;
-const LONGEST_STEP_MS: f64 = 30_000.0;
+const LIVELY_STEP_MS: f64 = 2_000.0;
+const QUIET_STEP_MS: f64 = 30_000.0;
 
 /// What asks for attention, by the part of the API that does it.
 const CALLS: [(&str, Way); 12] = [
@@ -183,16 +183,16 @@ impl Life {
         let mut now = self.parts as f64 * PART_MS;
         self.parts += 1;
         let end = self.parts as f64 * PART_MS;
-        let mut wait = SHORTEST_STEP_MS;
+
+        let wait = if is_lively {
+            LIVELY_STEP_MS
+        } else {
+            QUIET_STEP_MS
+        };
 
         while now < end {
-            wait = wait.min(end - now);
             now += wait;
-            let next = self.stage.pass(simulator, wait);
-            wait = next
-                .unwrap_or(LONGEST_STEP_MS)
-                .round()
-                .clamp(SHORTEST_STEP_MS, LONGEST_STEP_MS);
+            self.stage.pass(simulator, wait);
             let writers = simulator.take_writers();
             self.messages += writers.len();
             let person = writers.last().map(|writer| writer.name.clone());
