@@ -178,6 +178,8 @@ runs:
         fi
         chmod -R u+rwX,go-w "$WHIZZLER_HOME/bin" "$WHIZZLER_HOME/backend"
         echo "kit=$KIT" >> "$GITHUB_OUTPUT"
+        copy=$(cd "$WHIZZLER_HOME" && find bin backend -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-8)
+        echo "copy=$copy" >> "$GITHUB_OUTPUT"
         if [ "${KIT%-portable}" != "$KIT" ]; then
           echo "portable=true" >> "$GITHUB_OUTPUT"
         fi
@@ -245,13 +247,13 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: target
-        key: whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.crates }}
+        key: whizzler-target-${{ inputs.keeps }}-${{ steps.install.outputs.copy }}-${{ steps.deps.outputs.crates }}
         restore-keys: |
-          whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.compiler }}-
+          whizzler-target-${{ inputs.keeps }}-${{ steps.install.outputs.copy }}-${{ steps.deps.outputs.compiler }}-
 
     - name: Name the build main saves after this job
       if: runner.environment != 'self-hosted' && inputs.keeps != '' && steps.target.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)
       shell: bash
       env:
-        KEY: whizzler-target-${{ inputs.keeps }}-${{ steps.deps.outputs.crates }}
+        KEY: whizzler-target-${{ inputs.keeps }}-${{ steps.install.outputs.copy }}-${{ steps.deps.outputs.crates }}
       run: echo "WHIZZLER_TARGET_KEY=$KEY" >> "$GITHUB_ENV"
