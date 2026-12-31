@@ -51,23 +51,32 @@ fn area_at(touch: &AnyObject) -> Option<Area> {
     })
 }
 
+fn is_in(touch: &AnyObject, window: &AnyObject) -> bool {
+    let shown: Option<Retained<AnyObject>> = unsafe { msg_send![touch, window] };
+
+    shown.is_some_and(|shown| core::ptr::eq(&raw const *shown, window))
+}
+
 /// Whether the event belongs to an addon's touch area, which keeps it from Discord.
 pub fn takes(window: &AnyObject, event: &AnyObject) -> bool {
     if !touch_area::wanted() {
         return false;
     }
 
-    let touches: Option<Retained<AnyObject>> =
-        unsafe { msg_send![event, touchesForWindow: window] };
-
-    let Some(touches) = touches else {
-        return false;
-    };
-
+    let touches: Retained<AnyObject> = unsafe { msg_send![event, allTouches] };
     let touches: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*touches, allObjects] };
-    let fingers: Vec<Finger> = touches.iter().map(|touch| finger(&touch)).collect();
+    let touches: Vec<Retained<AnyObject>> = touches
+        .iter()
+        .filter(|touch| is_in(touch, window))
+        .collect();
+
+    if touches.is_empty() {
+        return false;
+    }
+
+    let fingers: Vec<Finger> = touches.iter().map(|touch| finger(touch)).collect();
 
     touch_area::touched(address(window), &fingers, |_| {
-        touches.iter().next().and_then(|touch| area_at(&touch))
+        touches.first().and_then(|touch| area_at(touch))
     })
 }
