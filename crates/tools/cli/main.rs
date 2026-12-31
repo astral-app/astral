@@ -193,7 +193,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     (
         "objc-index",
         "objc-index (lists the Objective-C selectors apps/ios sends, with their types from Apple's API)",
-        astral_tools_checks::objc_calls::run,
+        astral_tools_checks::objc_index::run,
     ),
     (
         "proto-fixture",

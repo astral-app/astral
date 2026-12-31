@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -12,48 +11,14 @@ use syn::{Block, Expr, Ident, Lit, Local, Pat, ReturnType, Signature, Stmt, Toke
 
 use crate::{problems, repo};
 
-const INDEX: &str = "crates/tools-checks/objc-selectors.toml";
-const SOURCES: &str = "apps/ios/*.rs";
-const BINDINGS_VERSION: &str = "0.3.2";
+pub const INDEX: &str = "crates/tools-checks/objc-selectors.toml";
+pub const SOURCES: &str = "apps/ios/*.rs";
 const UNKNOWN: &str = "?";
 const FALLBACK_INTEGER: &str = "i";
 const FALLBACK_FLOAT: &str = "d";
 const VOID: &str = "v";
 const FLAG: &str = "B";
 const ERROR_OUT: &str = "error:_";
-
-const FRAMEWORKS: [&str; 28] = [
-    "accessibility",
-    "authentication-services",
-    "av-foundation",
-    "av-kit",
-    "av-routing",
-    "avf-audio",
-    "background-tasks",
-    "core-foundation",
-    "core-graphics",
-    "core-haptics",
-    "core-image",
-    "core-location",
-    "core-media",
-    "core-motion",
-    "core-text",
-    "foundation",
-    "intents",
-    "metric-kit",
-    "natural-language",
-    "photos",
-    "photos-ui",
-    "quartz-core",
-    "quick-look",
-    "safari-services",
-    "speech",
-    "ui-kit",
-    "uniform-type-identifiers",
-    "user-notifications",
-];
-
-const MORE_FRAMEWORKS: [&str; 2] = ["vision", "web-kit"];
 
 const STRUCTS: [&str; 10] = [
     "CATransform3D",
@@ -78,14 +43,14 @@ static ALIAS: LazyLock<Regex> = LazyLock::new(|| {
         .expect("alias pattern")
 });
 
-type Aliases = BTreeMap<String, String>;
+pub type Aliases = BTreeMap<String, String>;
 
 /// The selectors the app sends, with what each returns and takes.
 #[derive(Default, Deserialize, Serialize)]
 pub struct Index {
     /// Selectors no public header has, such as Discord's own.
     pub private: BTreeSet<String>,
-    pub public: BTreeMap<String, BTreeSet<String>>,
+    public: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// One `msg_send!` as the source spells it.
@@ -207,7 +172,7 @@ pub fn code(written: &str, aliases: &Aliases) -> String {
         .map_or_else(|| UNKNOWN.to_owned(), |target| code(target, aliases))
 }
 
-fn learn_aliases(source: &str, aliases: &mut Aliases) {
+pub fn learn_aliases(source: &str, aliases: &mut Aliases) {
     for found in ALIAS.captures_iter(source) {
         let pair = found
             .get(1)
@@ -494,74 +459,4 @@ pub fn check(files: &[String]) -> Result<(), String> {
 
 pub fn check_all() -> Result<(), String> {
     check(&repo::tracked_files(&[SOURCES])?)
-}
-
-fn bindings(framework: &str) -> Result<Vec<String>, String> {
-    let name = format!("objc2-{framework}");
-    let url = format!("https://static.crates.io/crates/{name}/{name}-{BINDINGS_VERSION}.crate");
-    let packed = ureq::get(&url)
-        .call()
-        .map_err(|error| format!("{url}: {error}"))?
-        .into_body()
-        .into_reader();
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(packed));
-    let mut sources = Vec::new();
-
-    for entry in archive.entries().map_err(|error| error.to_string())? {
-        let mut entry = entry.map_err(|error| error.to_string())?;
-        let is_source = entry
-            .path()
-            .is_ok_and(|path| path.extension().is_some_and(|kind| kind == "rs"));
-
-        if is_source {
-            let mut text = String::new();
-            entry
-                .read_to_string(&mut text)
-                .map_err(|error| format!("{name}: {error}"))?;
-            sources.push(text);
-        }
-    }
-
-    Ok(sources)
-}
-
-/// Rebuilds the list of selectors the app sends from objc2's bindings.
-pub fn run(_arguments: &[String]) -> Result<(), String> {
-    let mut sources = Vec::new();
-
-    for framework in FRAMEWORKS.iter().chain(&MORE_FRAMEWORKS) {
-        sources.extend(bindings(framework)?);
-    }
-
-    let mut aliases = Aliases::new();
-    let mut methods = BTreeMap::new();
-
-    for source in &sources {
-        learn_aliases(source, &mut aliases);
-    }
-
-    for source in &sources {
-        learn_methods(source, &aliases, &mut methods);
-    }
-
-    let mut index = Index::default();
-
-    for file in repo::tracked_files(&[SOURCES])? {
-        for call in calls(&repo::read(&repo::path(&[&file]))?) {
-            if let Some(declared) = methods.get(&call.selector) {
-                index.public.insert(call.selector, declared.clone());
-            } else {
-                index.private.insert(call.selector);
-            }
-        }
-    }
-
-    let text = toml::to_string_pretty(&index).map_err(|error| error.to_string())?;
-    std::fs::write(repo::path(&[INDEX]), text).map_err(|error| format!("{INDEX}: {error}"))?;
-    println!(
-        "{INDEX}: {} selectors from Apple's API, {} private",
-        index.public.len(),
-        index.private.len()
-    );
-    Ok(())
 }
