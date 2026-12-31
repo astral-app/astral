@@ -34,6 +34,7 @@ import { LiveValues } from './debugging/live-values';
 import type { Callback, Explained, Replay, Silence } from './debugging/silence';
 import type { DriveStep, RealSession } from './real-session';
 import type { PackFontRequest } from './engine/phone-worker';
+import released from '../../../../version.txt?raw';
 
 export type Buzz = { at: number; intensity: number; duration: number };
 
@@ -1193,6 +1194,7 @@ export class PhoneControl {
 		const { scene, api, device } = this.startsWith();
 
 		return {
+			version: released.trim(),
 			server,
 			me: this.#packageMe ?? (this.#profile as JsonObject | null),
 			scene,
