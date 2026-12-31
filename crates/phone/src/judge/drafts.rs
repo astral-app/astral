@@ -8,7 +8,8 @@ use super::reach::{Reach, Reached};
 use super::stage::Stage;
 use crate::Network;
 use crate::hunt::{self, Deed, SENTENCE};
-use crate::simulator::{Simulator, find};
+use crate::routes;
+use crate::simulator::Simulator;
 
 const AWAY: &str = "app.background";
 const BACK: &str = "app.foreground";
@@ -89,9 +90,20 @@ fn field_of(simulator: &mut Simulator, reached: &Reached) -> Option<(i64, Value)
 
 fn listener(simulator: &mut Simulator, event: &str) -> Option<i32> {
     let tree = simulator.phone().tree()?;
-    let found = find(&tree, &|node| crate::routes::listens(node, event))?;
+    let found = topmost(&tree, event)?;
 
     i32::try_from(found["id"].as_i64()?).ok()
+}
+
+/// What is drawn last lies above the rest, as a sheet over another one.
+fn topmost<'a>(node: &'a Value, event: &str) -> Option<&'a Value> {
+    node["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .find_map(|child| topmost(child, event))
+        .or_else(|| routes::listens(node, event).then_some(node))
 }
 
 impl Search {

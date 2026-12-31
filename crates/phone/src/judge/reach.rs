@@ -12,6 +12,7 @@ const MOST_TRIED: usize = 240;
 const MOST_BEHIND_DISCORDS: usize = 60;
 const DEEPEST: usize = 4;
 const DEEPEST_OF_DISCORDS: usize = 1;
+const ASTRALS: [&str; 2] = ["astral.", "settings.row.astral"];
 const SETTINGS_BUTTON: &str = "astral.row.button.";
 const ASTRAL: &str = "astral";
 
@@ -42,6 +43,26 @@ pub fn made_by(plugin: &str, node: &Value) -> Option<Option<usize>> {
     }
 }
 
+/// Whether a control is one of astral's own, not something an addon draws or the button it has in its settings.
+fn is_astrals(node: &Value) -> bool {
+    let id = routes::id_of(node);
+
+    ASTRALS.iter().any(|prefix| id.starts_with(prefix))
+        && !hunt::is_drawn_by_addon(node)
+        && !id.starts_with(SETTINGS_BUTTON)
+}
+
+/// The words on the addon's button in its settings.
+fn title_of(node: &Value) -> Option<String> {
+    if !routes::id_of(node).starts_with(SETTINGS_BUTTON) {
+        return None;
+    }
+
+    node["props"]["accessibilityLabel"]
+        .as_str()
+        .map(str::to_owned)
+}
+
 fn settings_page() -> Deed {
     Deed::Open {
         route: hunt::OWN_SETTINGS.to_owned(),
@@ -63,7 +84,6 @@ pub struct Reach {
     behind_discords: usize,
     /// Whether the last way did more than look at a screen.
     has_touched: bool,
-    in_settings: bool,
     pub buttons: Vec<Reached>,
     pub fields: Vec<Reached>,
 }
@@ -80,7 +100,6 @@ impl Reach {
             tried: 0,
             behind_discords: 0,
             has_touched: true,
-            in_settings: false,
             buttons: Vec::new(),
             fields: Vec::new(),
         }
@@ -88,13 +107,6 @@ impl Reach {
 
     pub fn is_done(&self) -> bool {
         self.waiting.is_empty() || self.tried >= MOST_TRIED
-    }
-
-    /// On the addon's settings page, only its buttons and what it draws itself are its own.
-    fn is_passed_over(&self, node: &Value) -> bool {
-        self.in_settings
-            && !hunt::is_drawn_by_addon(node)
-            && !routes::id_of(node).starts_with(SETTINGS_BUTTON)
     }
 
     /// Goes one way and looks around there.
@@ -111,7 +123,6 @@ impl Reach {
         }
 
         self.has_touched = !only_looks;
-        self.in_settings = way.first() == Some(&settings_page());
         stage.act_all(simulator, &way);
 
         if is_own_page(simulator) {
@@ -122,7 +133,7 @@ impl Reach {
         let mut way = way;
 
         for OwnControl { deed, node, label } in hunt::fields(simulator) {
-            if self.is_passed_over(&node) {
+            if is_astrals(&node) {
                 continue;
             }
 
@@ -145,7 +156,7 @@ impl Reach {
         }
 
         for OwnControl { deed, node, label } in hunt::unpressed(simulator, &mut self.pressed) {
-            if self.is_passed_over(&node) {
+            if is_astrals(&node) {
                 continue;
             }
 
@@ -161,7 +172,7 @@ impl Reach {
                 self.buttons.push(Reached {
                     way: way.clone(),
                     deed: deed.clone(),
-                    label,
+                    label: title_of(&node).unwrap_or(label),
                     offset,
                 });
                 self.look_behind(&way, deed, true);

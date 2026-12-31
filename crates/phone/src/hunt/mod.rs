@@ -700,6 +700,7 @@ pub(crate) fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
 }
 
 pub use screens::captures;
+
 pub(crate) use screens::{
     OwnControl, SENTENCE, field, fields, is_drawn_by_addon, press, unpressed, visits,
 };
