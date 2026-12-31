@@ -32,6 +32,8 @@ astral.ui.on("message.author:", "press", fn(name)
 	if values.username != "mention" or not name.channel_id then
 		return false
 	end
-	local author = astral.discord.message(name.channel_id, name.key)?.author
-	return author != nil and astral.ui.insert_text($"@{author.username} ")
+	local message = astral.discord.message(name.channel_id, name.key)
+	local author = message?.author
+	-- Nobody can mention a webhook, so its name keeps Discord's own tap.
+	return author != nil and not message.webhook_id and astral.ui.insert_text($"@{author.username} ")
 end)

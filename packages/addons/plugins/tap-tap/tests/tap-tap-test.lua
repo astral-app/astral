@@ -5,7 +5,7 @@ local inserted = {}
 local timers = {}
 local focus = {}
 local offered = {}
-local authors = { ["7"] = { username = "mime" } }
+local authors = { ["7"] = { username = "mime" }, ["9"] = { username = "GitHub", webhook = "90" } }
 local on_double_press
 astral = {
 	i18n = { t = |key| -> key },
@@ -43,7 +43,7 @@ astral = {
 		end,
 	},
 	discord = {
-		message = |_channel, id| -> authors[id] and { author = authors[id] },
+		message = |_channel, id| -> authors[id] and { author = authors[id], webhook_id = authors[id].webhook },
 	},
 	ui = {
 		on = fn(id, _event, func)
@@ -92,6 +92,7 @@ assert(focus[1] == false, "then puts it away")
 local press_name = presses["message.author:"]
 assert(press_name({ key = "7", channel_id = "20" }) == true and inserted[1] == "@mime ", "a tap on a name mentions the author")
 assert(press_name({ key = "8", channel_id = "20" }) == false, "an unknown message opens the profile as usual")
+assert(press_name({ key = "9", channel_id = "20" }) == false and #inserted == 1, "a webhook can't be mentioned")
 assert(press_name({ key = "7" }) == false, "a name outside a chat opens the profile as usual")
 values.username = "profile"
 assert(press_name({ key = "7", channel_id = "20" }) == false and #inserted == 1, "the profile setting leaves names alone")
