@@ -10,7 +10,6 @@ feature-unification = "workspace"
 
 [unstable]
 feature-unification = true
-codegen-backend = true
 embed-metadata = false
 checksum-freshness = true
 profile-hint-mostly-unused = true

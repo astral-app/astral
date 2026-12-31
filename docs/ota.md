@@ -76,7 +76,7 @@ kill = []
 
 ## Releases
 
-- `cargo astral release` builds `astral.wasm`, compresses it, uploads it to R2 behind `cdn.astral.llc`, and signs and publishes the manifest through astral-api.
+- `whizzler astral release` builds `astral.wasm`, compresses it, uploads it to R2 behind `cdn.astral.llc`, and signs and publishes the manifest through astral-api.
 - The IPA, APK and deb carry the loader and a baseline bundle, and change only on a loader release.
 - Loader versions are tracked separately from bundle versions, as in Unbound's loader release-please.
 - Channels: `stable` and `beta`, beta being the default while astral is on 0.x.
@@ -104,7 +104,7 @@ astral → Updates holds:
 
 Each phase is one PR and is proved on the vphone and the AVD.
 
-0. **Measure.** Build `astral-core` for `wasm32-wasip1` (the addon studio already does) and replay a captured session through it with `cargo astral replay` on the vphone and the AVD. Compare native, Cranelift, Pulley and wasmi on time per batch and on launch time. Pass mark: Pulley under 2 ms per batch at the 95th percentile, and launch within 150 ms of native.
+0. **Measure.** Build `astral-core` for `wasm32-wasip1` (the addon studio already does) and replay a captured session through it with `whizzler astral replay` on the vphone and the AVD. Compare native, Cranelift, Pulley and wasmi on time per batch and on launch time. Pass mark: Pulley under 2 ms per batch at the 95th percentile, and launch within 150 ms of native.
 1. **ABI.** Add `packages/loader/abi` with the import and export definitions and the generated host and guest bindings.
 2. **Loader.** Add `packages/loader/{core,ios,android}` with wasmtime, the bridges and the updater, running a bundle that only logs and reports healthy.
 3. **Core into the bundle.** Core runs in WASM behind the Phoenix wire bridge. The native glue still calls it through the ABI, so the app works throughout the move.
@@ -133,7 +133,7 @@ wasmi 2 cannot load the module: it has no exception-handling support, which Plut
 
 Pulley misses both pass marks by more than an order of magnitude: 45 to 48 ms per batch at the 95th percentile against 2 ms, and launch 1.8 to 2.8 s slower than native against 150 ms. The slow batches are the ones that run plugin Lua, so the cost is Pluto interpreted inside the Pulley interpreter. Cranelift is within about 2x of native, but iOS without a JIT grant cannot run it, and sideloaded iOS is the install the bundle exists for. Phase 1 does not start on this design: running core and the plugins in WASM on jailed iOS would make every Lua-touching batch drop frames.
 
-Rerun with `cargo build --release` in `crates/tools/ota-bench` (add `--target aarch64-apple-ios --no-default-features --features native,wasmtime` with `IPHONEOS_DEPLOYMENT_TARGET=17.0`, or the NDK's clang for `aarch64-linux-android`), then `astral-ota-bench <native|cranelift|pulley|wasmi> <root> --wasm core.wasm --cache <file>`, where `<root>` holds `settings.toml`, `plugins/` and `capture/*.bin` from `cargo astral vphone capture`.
+Rerun with `cargo build --release` in `crates/tools/ota-bench` (add `--target aarch64-apple-ios --no-default-features --features native,wasmtime` with `IPHONEOS_DEPLOYMENT_TARGET=17.0`, or the NDK's clang for `aarch64-linux-android`), then `astral-ota-bench <native|cranelift|pulley|wasmi> <root> --wasm core.wasm --cache <file>`, where `<root>` holds `settings.toml`, `plugins/` and `capture/*.bin` from `whizzler astral vphone capture`.
 
 ### Pluto native, core in WASM
 

@@ -31,8 +31,10 @@ fn record(directory: *const c_char, length: usize) -> PathBuf {
     file(path(directory, length))
 }
 
-fn clear(record: &Path) -> bool {
-    !record.exists() || remove(record)
+pub fn clear(state: &Path) -> bool {
+    let record = file(state);
+
+    !record.exists() || remove(&record)
 }
 
 pub fn parse_crash(text: &str) -> Option<CapturedCrash> {
@@ -58,11 +60,16 @@ pub fn parse_crash(text: &str) -> Option<CapturedCrash> {
 }
 
 pub fn take(state: &Path) -> PreviousExit {
-    let record = file(state);
-    let text = std::fs::read(&record)
+    let previous = read(state);
+    clear(state);
+
+    previous
+}
+
+pub fn read(state: &Path) -> PreviousExit {
+    let text = std::fs::read(file(state))
         .ok()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-    clear(&record);
 
     match text {
         None => PreviousExit {
@@ -85,5 +92,5 @@ pub unsafe fn astral_exit_record_mark_ended(directory: *const c_char, length: us
 }
 
 pub unsafe fn astral_exit_record_clear(directory: *const c_char, length: usize) -> c_int {
-    c_int::from(clear(&record(directory, length)))
+    c_int::from(clear(path(directory, length)))
 }

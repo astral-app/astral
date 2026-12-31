@@ -11,6 +11,10 @@ impl crate::lua::runtime::Runtime for AppRuntime {
         super::cloud::local_changed();
     }
 
+    fn background_wakes(&self) {
+        super::host::wake_tweens();
+    }
+
     fn reinstall_plugin(&self, identifier: &str) {
         crate::settings::pages::reinstall_plugin(identifier);
     }

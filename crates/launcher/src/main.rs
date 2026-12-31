@@ -12,7 +12,17 @@ fn note() -> Option<PathBuf> {
     )
 }
 
-/// The inner cargo must see what the first one saw: another environment, or one without the build cache, compiles everything again.
+const WHIZZLER: &str = "__WHIZZLER_";
+
+/// The tool must come from the compiler that built this program, or everything is compiled a second time.
+fn builder() -> &'static str {
+    let is_whizzler =
+        std::env::vars_os().any(|(name, _)| name.to_string_lossy().starts_with(WHIZZLER));
+
+    if is_whizzler { "whizzler" } else { "cargo" }
+}
+
+/// The inner build must see what the first one saw: another environment, or one without the build cache, compiles everything again.
 fn set_by_the_outer_cargo(name: &str) -> bool {
     name == "CARGO"
         || [
@@ -20,6 +30,7 @@ fn set_by_the_outer_cargo(name: &str) -> bool {
             "CARGO_MANIFEST_",
             "CARGO_PKG_",
             "MBX_CARGO_SHIM_",
+            WHIZZLER,
         ]
         .iter()
         .any(|start| name.starts_with(start))
@@ -40,7 +51,8 @@ fn main() -> ExitCode {
         eprintln!("{}: {error}; building it again", tool.display());
     }
 
-    let mut command = Command::new("cargo");
+    let builder = builder();
+    let mut command = Command::new(builder);
 
     for (name, _) in std::env::vars_os() {
         if set_by_the_outer_cargo(&name.to_string_lossy()) {
@@ -57,7 +69,7 @@ fn main() -> ExitCode {
     }
 
     let error = command.exec();
-    eprintln!("cargo: {error}");
+    eprintln!("{builder}: {error}");
 
     ExitCode::FAILURE
 }

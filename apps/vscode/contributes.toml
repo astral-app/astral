@@ -44,7 +44,7 @@ description = "Push a plugin to the device when one of its files is saved."
 [configuration.properties."astral.cli"]
 type = "string"
 default = ""
-description = "Command that runs astral-dev. Empty uses astral-dev, or cargo inside the astral repository."
+description = "Command that runs astral-dev. Empty uses astral-dev, or whizzler inside the astral repository."
 
 [configuration.properties."astral.studioUrl"]
 type = "string"

@@ -61,7 +61,11 @@ fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {
 
 - `at` runs from 0, 0 in the top left corner to 1, 1 in the bottom right one, `size` is the chat's size in pixels and `time` the seconds it has run, times `speed`.
 - `theme_color(0)` and up give the colours in turn. Leave `colors` out and they are the theme's. Return the colour and how solid it is.
-- You can add more functions and constants, up to 16 KB in all. There are no pictures, and nothing about your chats reaches a shader.
+- You can add more functions and constants, up to 16 KB in all. There are no pictures, and no text or names from your chats reach a shader.
+- `chat_liveliness()` says how busy the open chat is, from 0 to 1. `chat_quiet_seconds()` gives the seconds since its last message, 3600 at most, and `chat_typing()` how many people type.
+- With `wakes_on_messages = true` in the manifest it stands still until a message arrives, moves for three seconds and stops. This draws far fewer pictures and saves battery. Use `chat_quiet_seconds()` for a wave that starts with the message.
+
+The chat functions and `wakes_on_messages` are new. An older astral shows no shader that calls the functions, and ignores `wakes_on_messages`.
 
 The studio's phone draws the shader while you type and marks the line that is wrong when it does not compile. On a phone the reason is in astral's log. It is drawn 30 times a second and rests at the same times as living backgrounds; keep it simple, since it covers the whole chat.
 
