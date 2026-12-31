@@ -17,6 +17,7 @@ use crate::api::{self as lua, Mode, NOREF};
 
 use crate::host::api::Outcome;
 use crate::host::authorize::{self, Access};
+use crate::host::controls;
 use crate::host::gateway_events;
 use crate::host::permission_prompt::Decision;
 use crate::host::platform_call::Call;
@@ -25,6 +26,7 @@ use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
 use crate::host::sent_frames;
 use crate::support::address::{Address, host_of, is_https, same_origin};
+use crate::support::interactions::EPHEMERAL;
 use crate::wire::uploads;
 
 use crate::host::{
@@ -2824,7 +2826,7 @@ pub fn send_local_message_json(
     let snowflake = (((now - 1_420_070_400_000) as u64) << 22)
         | (LOCAL_SEQUENCE.fetch_add(1, Ordering::Relaxed) & 0xFFF);
     let mut data = json!({
-        "id": snowflake.to_string(), "channel_id": channel, "type": 0, "content": "", "flags": 64,
+        "id": snowflake.to_string(), "channel_id": channel, "type": 0, "content": "", "flags": EPHEMERAL,
         "timestamp": crate::host::api::gateway_timestamp(now),
         "author": {"id": "1", "username": "astral", "global_name": "astral", "discriminator": "0", "bot": true, "public_flags": 0},
         "tts": false, "pinned": false, "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [], "components": [],
@@ -2861,7 +2863,7 @@ pub fn send_local_message(lua: &mut Lua) -> Outcome {
         ));
     }
 
-    let message = if lua.is_string(2) {
+    let mut message = if lua.is_string(2) {
         json!({"content": String::from_utf8_lossy(lua.bytes(2).unwrap_or_default())})
     } else {
         let table = if lua.is_table(2) {
@@ -2875,6 +2877,8 @@ pub fn send_local_message(lua: &mut Lua) -> Outcome {
             None => return Err("astral.messages.send_local: give text or a message table".into()),
         }
     };
+
+    controls::claim_message(me(lua).identifier(), &mut message, EPHEMERAL);
 
     let deliver = |text: &str| dispatch_local_frame(lua, "MESSAGE_CREATE", text);
 
@@ -2934,7 +2938,7 @@ pub fn edit_local_message(lua: &mut Lua) -> Outcome {
         return Err("astral.messages.edit_local: give text or a message table".into());
     };
 
-    fields["id"] = json!(message);
+    controls::claim_edit(me(lua).identifier(), &channel, &message, &mut fields);
 
     let sent = dispatch_local(lua, "MESSAGE_UPDATE", &channel, fields);
 

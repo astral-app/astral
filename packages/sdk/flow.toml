@@ -155,6 +155,9 @@ value = "my servers"
 title = "Call the Discord API"
 [steps."astral.messages.send_local"]
 title = "Show a message only I see"
+[steps."astral.messages.on_control"]
+trigger = "When someone uses the control {name}"
+title = "Hear buttons, menus and forms"
 [steps."astral.messages.hook"]
 trigger = "When a message is sent or shown"
 title = "Change messages"
