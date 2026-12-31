@@ -50,8 +50,9 @@ fn turn() -> MutexGuard<'static, ()> {
 
 fn scenario(name: &str) -> (MutexGuard<'static, ()>, PathBuf) {
     let turn = turn();
-    support::clear_platform();
+    support::stop_host();
     support::reset_pages();
+    astral_core::wire::children::wire_reset_child_lists();
 
     (turn, support::work(&format!("lua-host-{name}")))
 }
@@ -2602,6 +2603,7 @@ fn internal_plugins_stay_on() {
         .contains("unavailable")
     );
     lua_host::keys::set_supported(true);
+    let built_in = lua_host::keys::commands().len();
     let id: u64 = eval(
         "astral.clipper",
         "PRESSED = 0 return astral.keys.register({input = 'K', modifiers = {'command', 'shift'}, title = 'Find'}, function() PRESSED = PRESSED + 1 end)",
@@ -2609,9 +2611,13 @@ fn internal_plugins_stay_on() {
     .parse()
     .unwrap();
     let published = lua_host::keys::commands();
-    assert_eq!(published.len(), 1);
+    assert_eq!(published.len(), built_in + 1);
+    let added = published
+        .iter()
+        .find(|command| command.id == id)
+        .expect("the added shortcut");
     assert_eq!(
-        (published[0].input.as_str(), published[0].modifiers),
+        (added.input.as_str(), added.modifiers),
         ("k", lua_host::keys::COMMAND | lua_host::keys::SHIFT)
     );
     assert!(lua_host::keys::press(id));
@@ -2627,7 +2633,7 @@ fn internal_plugins_stay_on() {
         "astral.clipper",
         &format!("astral.keys.unregister({id}) return true"),
     );
-    assert!(lua_host::keys::commands().is_empty());
+    assert_eq!(lua_host::keys::commands().len(), built_in);
     assert!(!lua_host::keys::press(id));
     lua_host::keys::set_supported(false);
     assert_eq!(
@@ -4794,7 +4800,7 @@ fn run_a_dormant_command_from_search(work: &Path) {
 
         Value::Null
     });
-    on("confirm", |_| json!(true));
+    draw(&support::batch::Batch::chat(1));
     support::configure_pages(core::ptr::null(), "0.0.1");
     assert!(!running("astral.roller"));
 
