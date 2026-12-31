@@ -1,0 +1,61 @@
+[[cases]]
+text = "a **bold *both*** c"
+spans = ["marker **", "bold bold *both*", "marker *", "italic both", "marker *", "marker **"]
+
+[[cases]]
+text = "🙂 ||**é**||"
+spans = ["marker ||", "spoiler **é**", "marker **", "bold é", "marker **", "marker ||"]
+
+[[cases]]
+text = '\*plain\* `*code* ` ``a`b``'
+spans = ['marker \', 'marker \', "marker `", "code *code* ", "marker `", "marker ``", "code a`b", "marker ``"]
+
+[[cases]]
+text = "**open and * spaced * ~~x ~~ 2 * 3 * 4"
+spans = []
+
+[[cases]]
+text = "snake_case_name __under__ _it_"
+spans = ["marker __", "underline under", "marker __", "marker _", "italic it", "marker _"]
+
+[[cases]]
+text = "<a:wave_hi:4> <:x:5> :not_one: 10:30:45"
+spans = ["emoji <a:wave_hi:4>", "emoji <:x:5>"]
+
+[[cases]]
+text = "## Title *x*\n-# small\n> said\n- *one*\nplain"
+spans = [
+	"marker ## ",
+	"heading2 Title *x*",
+	"marker *",
+	"italic x",
+	"marker *",
+	"marker -# ",
+	"subtext small",
+	"marker > ",
+	"quote said",
+	"marker *",
+	"italic one",
+	"marker *",
+]
+
+[[cases]]
+text = "see ```rust\n*a*\n``` # not a title\n# Title"
+spans = ["marker ```rust", "code \n*a*\n", "marker ```", "marker # ", "heading1 Title"]
+
+[[cases]]
+text = "one\n>>> two ```x``` **three\nfour**"
+spans = [
+	"marker >>> ",
+	"quote two ```x``` **three\nfour**",
+	"marker ```",
+	"code x",
+	"marker ```",
+	"marker **",
+	"bold three\nfour",
+	"marker **",
+]
+
+[[cases]]
+text = 'never closed ```js and \``` **b**'
+spans = ["marker ```", "code js and \\", "marker ```", "marker **", "bold b", "marker **"]

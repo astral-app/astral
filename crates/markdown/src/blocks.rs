@@ -2,6 +2,8 @@ use serde::Serialize;
 
 use crate::inline::{Run, Style, inline};
 
+pub const QUOTE_TO_THE_END: &str = ">>> ";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BlockKind {
@@ -40,15 +42,32 @@ fn block(kind: BlockKind, level: u32, text: &str) -> Block {
     }
 }
 
-fn heading(line: &str) -> Option<Block> {
+/// A line without the mark that says what it is.
+pub struct Line<'a> {
+    pub kind: BlockKind,
+    pub level: u32,
+    pub number: Option<u32>,
+    pub text: &'a str,
+}
+
+fn marked(kind: BlockKind, level: u32, text: &str) -> Line<'_> {
+    Line {
+        kind,
+        level,
+        number: None,
+        text,
+    }
+}
+
+fn heading(line: &str) -> Option<Line<'_>> {
     let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
     let text = line[hashes..].strip_prefix(' ')?;
 
     ((1..=3).contains(&hashes) && !text.trim().is_empty())
-        .then(|| block(BlockKind::Heading, hashes as u32, text))
+        .then(|| marked(BlockKind::Heading, hashes as u32, text))
 }
 
-fn list_item(line: &str) -> Option<Block> {
+fn list_item(line: &str) -> Option<Line<'_>> {
     let indent = line.len() - line.trim_start_matches(' ').len();
     let trimmed = &line[indent..];
     let depth = (indent / 2) as u32 + 1;
@@ -57,31 +76,39 @@ fn list_item(line: &str) -> Option<Block> {
         .strip_prefix("- ")
         .or_else(|| trimmed.strip_prefix("* "))
     {
-        return Some(block(BlockKind::Bullet, depth, text));
+        return Some(marked(BlockKind::Bullet, depth, text));
     }
 
     let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
     let text = trimmed.get(digits..)?.strip_prefix(". ")?;
 
-    (digits > 0 && digits < 10).then(|| {
-        let mut item = block(BlockKind::Ordered, depth, text);
-        item.number = trimmed[..digits].parse().ok();
-        item
+    (digits > 0 && digits < 10).then(|| Line {
+        number: trimmed[..digits].parse().ok(),
+        ..marked(BlockKind::Ordered, depth, text)
     })
 }
 
-fn line_block(line: &str) -> Block {
+pub fn read_line(line: &str) -> Line<'_> {
     if let Some(text) = line.strip_prefix("-# ") {
-        return block(BlockKind::Subtext, 0, text);
+        return marked(BlockKind::Subtext, 0, text);
     }
 
     if let Some(text) = line.strip_prefix("> ") {
-        return block(BlockKind::Quote, 0, text);
+        return marked(BlockKind::Quote, 0, text);
     }
 
     heading(line)
         .or_else(|| list_item(line))
-        .unwrap_or_else(|| block(BlockKind::Paragraph, 0, line))
+        .unwrap_or_else(|| marked(BlockKind::Paragraph, 0, line))
+}
+
+fn line_block(line: &str) -> Block {
+    let line = read_line(line);
+
+    Block {
+        number: line.number,
+        ..block(line.kind, line.level, line.text)
+    }
 }
 
 fn code_block(lines: &[&str]) -> Option<(usize, Block)> {
@@ -154,7 +181,7 @@ pub fn parse(source: &str) -> Vec<Block> {
             continue;
         }
 
-        if let Some(rest) = line.strip_prefix(">>> ") {
+        if let Some(rest) = line.strip_prefix(QUOTE_TO_THE_END) {
             let quoted = std::iter::once(rest)
                 .chain(lines[index + 1..].iter().copied())
                 .collect::<Vec<_>>()

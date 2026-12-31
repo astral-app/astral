@@ -3,8 +3,9 @@ use crate::repo;
 
 const EXPORTS: [&str; 2] = ["#[unsafe(no_mangle)]", "#[unsafe(export_name"];
 
-const ENTRY_POINTS: [&str; 9] = [
+const ENTRY_POINTS: [&str; 10] = [
     "crates/catalog/",
+    "crates/phone/tests/fast_clock.rs",
     "crates/pluto-vm/src/wasm.rs",
     "crates/signed-app/",
     "crates/site/",

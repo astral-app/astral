@@ -1,3 +1,4 @@
+"0.38.0" = ["astral.text.markdown"]
 "0.37.0" = [
 	"astral.NoteVoice",
 	"astral.audio.notes",

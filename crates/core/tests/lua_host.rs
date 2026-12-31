@@ -1002,12 +1002,7 @@ fn live_markdown_instruction_budget(work: &Path) {
     let source = support::repository().join("packages/addons/plugins/live-markdown");
     let destination = root.join("plugins/astral.live-markdown");
 
-    for relative in [
-        "manifest.toml",
-        "main.lua",
-        "lib/emoji.lua",
-        "lib/markdown.lua",
-    ] {
+    for relative in ["manifest.toml", "main.lua", "lib/emoji.lua"] {
         let target = destination.join(relative);
         std::fs::create_dir_all(target.parent().expect("plugin file parent"))
             .expect("plugin folder");
@@ -1077,6 +1072,7 @@ fn live_markdown_instruction_budget(work: &Path) {
 
 fn a_busy_lock_costs_each_thread_one_wait() {
     lua_host::always_wait_for_addons(false);
+
     let waited = {
         let _held = lua_host::lock();
 
@@ -1449,6 +1445,13 @@ fn plugin_api_compatibility(work: &Path) {
             "return astral.text.isolate('דנה') .. ' - 5'"
         ),
         "\u{2068}דנה\u{2069} - 5"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "local text = '🙂 **é** <:wave:4>' local found = '' for _, run in ipairs(astral.text.markdown(text)) do found = found .. run.style .. ' ' .. text:sub(run.start, run.start + run.length - 1) .. (run.emoji and run.emoji.id or '') .. ';' end return found .. #astral.text.markdown('*a*' .. ('x'):rep(16384))"
+        ),
+        "marker **;bold é;marker **;emoji <:wave:4>4;0"
     );
     assert_eq!(
         eval(

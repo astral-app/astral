@@ -1,5 +1,4 @@
 local t = astral.i18n.t
-local markdown = require("lib.markdown")
 local emoji = require("lib.emoji")
 
 local EMPTY_CHECK_MS = 500
@@ -117,7 +116,7 @@ local fn preview_items(text, channel)
 		guild_tag_text = primary_guild.tag
 		guild_badge = guild_badge_url(primary_guild)
 	end
-	local runs = markdown.runs(text)
+	local runs = astral.text.markdown(text)
 	for _, run in ipairs(emoji.runs(text, { guild_id = astral.discord.channel_guild(channel or "") })) do
 		runs[#runs + 1] = run
 	end
