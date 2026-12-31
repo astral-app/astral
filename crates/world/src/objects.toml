@@ -415,6 +415,11 @@ kind = "list"
 locked = "People joining and leaving change this."
 
 [[channel]]
+name = "is_spam"
+kind = "switch"
+locked = "Discord decides this about a message request."
+
+[[channel]]
 name = "recipient_ids"
 kind = "list"
 locked = "People joining and leaving change this."

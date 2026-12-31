@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use astral_mirror::SERVER_ID;
 use astral_world::{FieldChange, ObjectKind, ObjectPlace, World};
 use serde_json::{Value, json};
@@ -81,17 +83,17 @@ fn every_place(world: &World) -> Vec<ObjectPlace> {
 #[test]
 fn every_field_is_described_and_its_own_value_fits() {
     let world = lounge();
+    let mut unknown = BTreeSet::new();
 
     for place in every_place(&world) {
         let object = world.object(&place).expect("an object");
 
         for field in object.fields {
             let reason = field.locked.clone().unwrap_or_default();
-            assert!(
-                !reason.starts_with("The simulated Discord"),
-                "{place:?} holds {} which objects.toml does not describe",
-                field.name
-            );
+
+            if reason.starts_with("The simulated Discord") {
+                unknown.insert(format!("{:?} {}", place.kind, field.name));
+            }
 
             if !field.present || field.locked.is_some() {
                 continue;
@@ -105,6 +107,8 @@ fn every_field_is_described_and_its_own_value_fits() {
             assert!(tried.take_events().is_empty());
         }
     }
+
+    assert!(unknown.is_empty(), "objects.toml lacks {unknown:?}");
 }
 
 #[test]

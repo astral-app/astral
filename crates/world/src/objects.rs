@@ -572,7 +572,10 @@ impl World {
         let value = change.value();
         field.check(value.as_ref())?;
 
-        if let Some(value) = value.as_ref().filter(|value| !value.is_null()) {
+        if let Some(value) = &value
+            && !value.is_null()
+            && before.get(name) != Some(value)
+        {
             self.check_choice(field, place, value)?;
         }
 
