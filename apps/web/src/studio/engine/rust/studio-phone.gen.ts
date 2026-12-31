@@ -13,8 +13,10 @@ import type * as PhoneJudgeMovement from './phone-judge-movement.gen';
 import type * as PhoneJudgeTrial from './phone-judge-trial.gen';
 import type * as PhoneScenario from './phone-scenario.gen';
 import type * as PhoneSilence from './phone-silence.gen';
+import type * as PhoneSimulatorObjects from './phone-simulator-objects.gen';
 import type * as PhoneTogether from './phone-together.gen';
 import type * as WorldCrowd from './world-crowd.gen';
+import type * as WorldObjects from './world-objects.gen';
 
 export type AddonTestCommand = { command: 'begin'; addon: string; file: string; source: string } | { command: 'stop' };
 
@@ -36,9 +38,11 @@ export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; ha
 
 export type HarReply = JsonValue | { answers: number } | null;
 
-export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; deeds: Array<PhoneHunt.Deed> } | { command: 'test'; deeds: Array<PhoneHunt.Deed>; problem: string };
+export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
 
-export type HuntReply = Array<string> | PhoneHunt.Report | PhoneScenario.Written | null;
+export type HuntReply = Array<string> | PhoneHunt.Report | HuntedTest | null;
+
+export type HuntedTest = { on_phone: boolean; text: string; missed: Array<string> };
 
 export type InstalledApps = { apps: Array<PhoneDevice.App> };
 
@@ -50,7 +54,13 @@ export type JudgeReply = PhoneJudgeMovement.Movements | null | Array<PhoneJudgeG
 
 export type LineJob = { request: number; text?: string | null };
 
+export type ObjectCommand = { command: 'at'; nodes: Array<number> } | { command: 'read'; places: Array<WorldObjects.ObjectPlace> } | { command: 'edit'; change: PhoneSimulatorObjects.ObjectChange } | { command: 'undo' } | { command: 'showing'; place: WorldObjects.ObjectPlace };
+
+export type ObjectReply = ReadObjects | Array<number> | boolean | null;
+
 export type PaletteTokens = { tokens: number };
+
+export type ReadObjects = { objects: Array<WorldObjects.Object>; can_undo: boolean };
 
 export type Recall = { kind: 'list'; after: number } | { kind: 'look'; moment: number } | { kind: 'scenario'; name: string; folder: string; from: number; to: number } | { kind: 'plugin_test'; plugin: string; from: number; to: number };
 

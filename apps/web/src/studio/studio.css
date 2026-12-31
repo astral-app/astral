@@ -616,6 +616,42 @@ button.console-row {
 	cursor: pointer;
 }
 
+.world-target.active {
+	background: var(--fg);
+	color: var(--bg);
+}
+
+.object-name {
+	flex: 0 0 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.object-input,
+.object-json {
+	flex: 1;
+	min-width: 160px;
+}
+
+.object-json {
+	resize: vertical;
+	font: 12px/1.5 var(--font-mono);
+}
+
+.object-color {
+	width: 44px;
+	height: 28px;
+	border: 0;
+	background: none;
+}
+
+.object-roles {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+
 .console-row code {
 	font: 12px var(--font-mono);
 }
@@ -1763,4 +1799,30 @@ button.console-row {
 	margin: -10px;
 	border-radius: 50%;
 	background: rgb(255 255 255 / 45%);
+}
+
+.media-preview {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	min-height: 0;
+	padding: 16px;
+	color: var(--fg-2);
+	font: var(--pg-body, inherit);
+}
+
+.media-preview img {
+	min-height: 0;
+	max-width: 100%;
+	max-height: 60%;
+	border-radius: 8px;
+	background: repeating-conic-gradient(var(--wash) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+	object-fit: contain;
+}
+
+.media-preview p {
+	margin: 0;
 }

@@ -3,8 +3,8 @@ use astral_core::lua::host::voice;
 
 use super::{
     AskedMenu, BTreeMap, BTreeSet, BotForm, Connection, Controls, EventDraft, Form, Forwarding,
-    Gathering, Listening, Picking, Polling, Question, Reading, Search, Simulator, Slid, Stop,
-    Subject, Value, Viewing, Waiting, World,
+    Gathering, Listening, ObjectEdit, Picking, Polling, Question, Reading, Search, Simulator, Slid,
+    Stop, Subject, Value, Viewing, Waiting, World,
 };
 
 macro_rules! moment {
@@ -36,6 +36,7 @@ macro_rules! moment {
 moment! {
     server: World,
     client: World,
+    edits: Vec<ObjectEdit>,
     stack: Vec<Stop>,
     channel: String,
     draft: String,

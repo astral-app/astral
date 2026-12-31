@@ -1,6 +1,7 @@
 //! Looks for events, messages and settings that make a plugin fail, guided by which way each of
 //! its conditions went and by the values they compared.
 
+mod answers;
 mod mutate;
 mod screens;
 mod seeds;
@@ -10,11 +11,13 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use astral_core::lua::branches::{self, BranchKind, Operand, Site};
 use astral_core::lua::host::{self, activity};
+use astral_pluto_vm::randomness;
 use astral_world::Dice;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::simulator::{Moment, Simulator};
+use crate::web::WebAnswer;
 use mutate::{Material, mutated, simpler, substitutions};
 
 const MOST_WAITING: usize = 4000;
@@ -24,6 +27,8 @@ const HOME: &str = "home";
 const MOST_TICKS: usize = 4;
 const TICK_MS: f64 = 50.0;
 const SHOWN_PAIRS: usize = 4;
+const MOST_OTHER_KINDS: usize = 40;
+const REPLAYED_ANSWERS_MS: f64 = 10_000.0;
 const OUT_OF_BUDGET: &str = "exceeded its instruction budget";
 
 /// One thing done to the plugin.
@@ -76,6 +81,8 @@ pub enum Deed {
         element: String,
     },
     Restart,
+    /// A server answers requests for one address, those that wait for it included.
+    Answer(WebAnswer),
 }
 
 /// The route of the settings page of the addon that is tried.
@@ -155,10 +162,40 @@ impl Failure {
     }
 }
 
+/// Deeds with the start of the random numbers the plugin gets while they are done.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Attempt {
+    pub seed: u32,
+    pub deeds: Vec<Deed>,
+}
+
+impl Attempt {
+    fn with(&self, deeds: Vec<Deed>) -> Self {
+        Self {
+            seed: self.seed,
+            deeds,
+        }
+    }
+
+    /// What happens after the plugin's last start, with the random numbers it got then.
+    fn since_last_start(&self) -> Option<Self> {
+        let place = self.deeds.iter().rposition(|deed| *deed == Deed::Restart)?;
+        let starts = self.deeds[..=place]
+            .iter()
+            .filter(|deed| **deed == Deed::Restart)
+            .count();
+
+        Some(Self {
+            seed: self.seed.wrapping_add(starts as u32),
+            deeds: self.deeds[place + 1..].to_vec(),
+        })
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Crash {
     pub failure: Failure,
-    pub deeds: Vec<Deed>,
+    pub attempt: Attempt,
     pub trial: usize,
 }
 
@@ -179,7 +216,8 @@ pub struct Report {
     pub taken: usize,
     pub missed: Vec<MissedWay>,
     pub crashes: Vec<Crash>,
-    pub unrepeated: usize,
+    /// Failures that did not happen again when the same things were done once more.
+    pub unrepeated: Vec<Crash>,
 }
 
 pub struct Hunt {
@@ -187,19 +225,27 @@ pub struct Hunt {
     dice: Dice,
     events: Vec<Value>,
     settings: Vec<Setting>,
-    entries: Vec<Vec<Deed>>,
-    waiting: VecDeque<Vec<Deed>>,
-    leads: VecDeque<Vec<Deed>>,
+    entries: Vec<Attempt>,
+    waiting: VecDeque<Attempt>,
+    leads: VecDeque<Attempt>,
     /// Things to press on screens that earlier tries opened, deepest first.
-    presses: VecDeque<Vec<Deed>>,
+    presses: VecDeque<Attempt>,
+    /// What servers could answer to the requests that earlier tries made.
+    answers: VecDeque<Attempt>,
     reached: BTreeSet<(usize, bool)>,
     pairs: BTreeMap<usize, Vec<(Operand, Operand)>>,
     sites: Vec<Site>,
+    /// The addresses asked and the fields missed so far.
+    asked: BTreeSet<String>,
+    /// The last answer from each address that led somewhere new.
+    useful: BTreeMap<String, WebAnswer>,
+    /// Failures that only showed a wrong guess about the kind of a field.
+    misguessed: BTreeSet<String>,
     touched: BTreeSet<String>,
     pressed: BTreeSet<String>,
     strayed: bool,
     crashes: BTreeMap<String, Crash>,
-    unrepeated: usize,
+    unrepeated: BTreeMap<String, Crash>,
     trials: usize,
     now_ms: f64,
     start: Moment,
@@ -316,6 +362,7 @@ impl Hunt {
 
         branches::set_hunting(true);
         activity::record(true);
+        simulator.web.keep_everything(true);
         restart(plugin);
         let events = seeds::events(simulator.server(), simulator.channel());
         let settings = settings_of(plugin);
@@ -352,30 +399,43 @@ impl Hunt {
         );
         waiting.extend(screens::visits(simulator));
 
+        let mut dice = Dice::new(seed);
+        let waiting = waiting
+            .into_iter()
+            .map(|deeds| Attempt {
+                seed: dice.roll() as u32,
+                deeds,
+            })
+            .collect();
+
         Ok(Self {
             plugin: plugin.to_owned(),
-            dice: Dice::new(seed),
+            dice,
             events,
             settings,
             entries: Vec::new(),
             waiting,
             leads: VecDeque::new(),
             presses: VecDeque::new(),
+            answers: VecDeque::new(),
             reached: BTreeSet::new(),
             pairs: BTreeMap::new(),
             sites: Vec::new(),
+            asked: BTreeSet::new(),
+            useful: BTreeMap::new(),
+            misguessed: BTreeSet::new(),
             touched: BTreeSet::new(),
             pressed: BTreeSet::new(),
             strayed: false,
             crashes: BTreeMap::new(),
-            unrepeated: 0,
+            unrepeated: BTreeMap::new(),
             trials: 0,
             now_ms: simulator.now_ms(),
             start: simulator.save_moment(),
         })
     }
 
-    fn reset(&mut self, simulator: &mut Simulator) {
+    fn reset(&mut self, simulator: &mut Simulator, seed: u32, watches: bool) {
         let strayed = core::mem::take(&mut self.strayed);
 
         if strayed {
@@ -393,6 +453,8 @@ impl Hunt {
         host::api::remove_storage(&self.plugin);
         host::set_enabled(&self.plugin, false);
         activity::clear();
+        simulator.web.forget(watches);
+        randomness::choose(Some(seed));
         host::set_enabled(&self.plugin, true);
     }
 
@@ -412,7 +474,10 @@ impl Hunt {
             self.now_ms += TICK_MS;
             let tick = simulator.tick(self.now_ms);
 
-            if tick.frames.is_empty() && tick.next.is_none_or(|next| next > TICK_MS) {
+            if tick.frames.is_empty()
+                && tick.next.is_none_or(|next| next > TICK_MS)
+                && !simulator.web.is_coming()
+            {
                 break;
             }
         }
@@ -432,10 +497,19 @@ impl Hunt {
             })
     }
 
-    fn run(&mut self, simulator: &mut Simulator, deeds: &[Deed]) -> Option<Failure> {
-        self.reset(simulator);
+    fn run(&mut self, simulator: &mut Simulator, attempt: &Attempt) -> Option<Failure> {
+        self.run_watching(simulator, attempt, false)
+    }
 
-        for deed in deeds {
+    fn run_watching(
+        &mut self,
+        simulator: &mut Simulator,
+        attempt: &Attempt,
+        watches: bool,
+    ) -> Option<Failure> {
+        self.reset(simulator, attempt.seed, watches);
+
+        for deed in &attempt.deeds {
             self.perform(simulator, deed);
         }
 
@@ -450,7 +524,7 @@ impl Hunt {
         })
     }
 
-    fn learn(&mut self, deeds: &[Deed]) {
+    fn learn(&mut self, simulator: &mut Simulator, attempt: &Attempt) {
         let reached = branches::drain();
         self.sites = branches::sites();
         let mut is_new = false;
@@ -468,19 +542,107 @@ impl Hunt {
 
             if left != right && self.leads.len() < MOST_WAITING {
                 let kind = self.sites[site].kind;
-                self.leads.extend(substitutions(deeds, &left, &right, kind));
+                self.leads.extend(
+                    substitutions(&attempt.deeds, &left, &right, kind)
+                        .into_iter()
+                        .map(|deeds| attempt.with(deeds)),
+                );
             }
 
             self.pairs.entry(site).or_default().push((left, right));
         }
 
+        let unanswered = simulator.web.unanswered();
+        let grown: Vec<_> = simulator
+            .web
+            .missing()
+            .into_iter()
+            .map(|(url, missing)| {
+                (
+                    answers::name_of(&url, &missing),
+                    answers::grown(&attempt.deeds, &url, &missing),
+                )
+            })
+            .filter(|(_, grown)| !grown.is_empty())
+            .collect();
+
+        for url in &unanswered {
+            is_new |= self.asked.insert(answers::kind_of(url));
+        }
+
+        for (name, _) in &grown {
+            is_new |= self.asked.insert(name.clone());
+        }
+
         if is_new {
-            self.entries.push(deeds.to_vec());
+            self.entries.push(attempt.clone());
+            let grown = grown.into_iter().flat_map(|(_, grown)| grown).collect();
+            self.guess_answers(attempt, &unanswered, grown);
         }
     }
 
-    fn next(&mut self) -> Vec<Deed> {
-        let mut queues = [&mut self.leads, &mut self.waiting, &mut self.presses];
+    /// Plans what the servers could say in a situation that led somewhere new.
+    fn guess_answers(
+        &mut self,
+        attempt: &Attempt,
+        unanswered: &BTreeSet<String>,
+        mut further: Vec<Vec<Deed>>,
+    ) {
+        for deed in &attempt.deeds {
+            if let Deed::Answer(answer) = deed {
+                self.useful
+                    .insert(answers::kind_of(&answer.url), answer.clone());
+            }
+        }
+
+        if self.answers.len() >= MOST_WAITING {
+            return;
+        }
+
+        for url in unanswered {
+            let known = self.useful.get(&answers::kind_of(url)).map(|answer| {
+                Deed::Answer(WebAnswer {
+                    url: url.clone(),
+                    ..answer.clone()
+                })
+            });
+
+            further.extend(
+                known
+                    .into_iter()
+                    .chain(answers::answers(url))
+                    .map(|answer| {
+                        let mut deeds = attempt.deeds.clone();
+                        deeds.push(answer);
+                        deeds
+                    }),
+            );
+        }
+
+        self.answers
+            .extend(further.into_iter().map(|deeds| attempt.with(deeds)));
+    }
+
+    /// Whether `failure` goes away when a made-up field is given another kind of value.
+    fn is_misguessed(
+        &mut self,
+        simulator: &mut Simulator,
+        attempt: &Attempt,
+        failure: &Failure,
+    ) -> bool {
+        answers::other_kinds(&attempt.deeds, &failure.message)
+            .into_iter()
+            .take(MOST_OTHER_KINDS)
+            .any(|deeds| self.run(simulator, &attempt.with(deeds)).is_none())
+    }
+
+    fn next(&mut self) -> Attempt {
+        let mut queues = [
+            &mut self.leads,
+            &mut self.waiting,
+            &mut self.presses,
+            &mut self.answers,
+        ];
         let first = self.trials % queues.len();
         queues.rotate_left(first);
         let planned = queues.into_iter().find_map(VecDeque::pop_front);
@@ -497,33 +659,51 @@ impl Hunt {
         })
     }
 
-    fn shrunk(&mut self, simulator: &mut Simulator, deeds: Vec<Deed>, key: &str) -> Vec<Deed> {
-        let mut smallest = deeds;
+    fn shrunk(&mut self, simulator: &mut Simulator, attempt: Attempt, key: &str) -> Attempt {
+        let mut smallest = attempt;
         let mut left = MOST_SHRINKS;
 
-        let mut still_fails = |hunt: &mut Self, simulator: &mut Simulator, deeds: &[Deed]| {
+        let mut still_fails = |hunt: &mut Self, simulator: &mut Simulator, attempt: &Attempt| {
             left = left.saturating_sub(1);
             left > 0
                 && hunt
-                    .run(simulator, deeds)
+                    .run(simulator, attempt)
                     .is_some_and(|failure| failure.key() == key)
         };
 
-        for place in (0..smallest.len()).rev() {
+        let unseeded = Attempt {
+            seed: 0,
+            deeds: smallest.deeds.clone(),
+        };
+
+        if still_fails(self, simulator, &unseeded) {
+            smallest = unseeded;
+        }
+
+        for place in (0..smallest.deeds.len()).rev() {
             let mut fewer = smallest.clone();
-            fewer.remove(place);
+            fewer.deeds.remove(place);
 
             if still_fails(self, simulator, &fewer) {
                 smallest = fewer;
             }
         }
 
-        for place in 0..smallest.len() {
-            while let Some(simpler) = simpler(&smallest[place]).into_iter().find_map(|deed| {
-                let mut changed = smallest.clone();
-                changed[place] = deed;
-                still_fails(self, simulator, &changed).then_some(changed)
-            }) {
+        if let Some(started) = smallest.since_last_start()
+            && still_fails(self, simulator, &started)
+        {
+            smallest = started;
+        }
+
+        for place in 0..smallest.deeds.len() {
+            while let Some(simpler) = simpler(&smallest.deeds[place])
+                .into_iter()
+                .find_map(|deed| {
+                    let mut changed = smallest.clone();
+                    changed.deeds[place] = deed;
+                    still_fails(self, simulator, &changed).then_some(changed)
+                })
+            {
                 smallest = simpler;
             }
         }
@@ -531,52 +711,63 @@ impl Hunt {
         smallest
     }
 
-    /// Remembers to press what the screen now shows, after doing `deeds` again.
-    fn look_around(&mut self, simulator: &mut Simulator, deeds: &[Deed]) {
-        if deeds.len() >= MOST_PRESSES || self.presses.len() >= MOST_WAITING {
+    /// Remembers to press what the screen now shows, after doing `attempt` again.
+    fn look_around(&mut self, simulator: &mut Simulator, attempt: &Attempt) {
+        if attempt.deeds.len() >= MOST_PRESSES || self.presses.len() >= MOST_WAITING {
             return;
         }
 
         for press in screens::new_presses(simulator, &mut self.pressed) {
-            let mut further = deeds.to_vec();
-            further.push(press);
+            let mut further = attempt.clone();
+            further.deeds.push(press);
             self.presses.push_front(further);
         }
     }
 
     fn try_next(&mut self, simulator: &mut Simulator) {
-        let deeds = self.next();
-        let failure = self.run(simulator, &deeds);
+        let attempt = self.next();
+        let failure = self.run_watching(simulator, &attempt, true);
         self.trials += 1;
-        self.learn(&deeds);
+        self.learn(simulator, &attempt);
 
         let Some(failure) = failure else {
-            self.look_around(simulator, &deeds);
+            self.look_around(simulator, &attempt);
             return;
         };
 
         let key = failure.key();
 
-        if self.crashes.contains_key(&key) {
+        if self.crashes.contains_key(&key) || self.misguessed.contains(&key) {
             return;
         }
 
         let repeats = self
-            .run(simulator, &deeds)
+            .run(simulator, &attempt)
             .is_some_and(|again| again.key() == key);
 
+        let trial = self.trials;
+
         if !repeats {
-            self.unrepeated += 1;
+            self.unrepeated.entry(key).or_insert(Crash {
+                failure,
+                attempt,
+                trial,
+            });
             return;
         }
 
-        let trial = self.trials;
-        let deeds = self.shrunk(simulator, deeds, &key);
+        let attempt = self.shrunk(simulator, attempt, &key);
+
+        if self.is_misguessed(simulator, &attempt, &failure) {
+            self.misguessed.insert(key);
+            return;
+        }
+
         self.crashes.insert(
             key,
             Crash {
                 failure,
-                deeds,
+                attempt,
                 trial,
             },
         );
@@ -592,9 +783,9 @@ impl Hunt {
         simulator.set_unseen(false);
     }
 
-    /// Does `deeds` once from the saved moment, without counting it as a try.
-    pub fn try_out(&mut self, simulator: &mut Simulator, deeds: &[Deed]) -> Option<Failure> {
-        self.run(simulator, deeds)
+    /// Does `attempt` once from the saved moment, without counting it as a try.
+    pub fn try_out(&mut self, simulator: &mut Simulator, attempt: &Attempt) -> Option<Failure> {
+        self.run(simulator, attempt)
     }
 
     pub fn crashes(&self) -> impl Iterator<Item = &Crash> {
@@ -645,13 +836,20 @@ impl Hunt {
             taken: mine.len() * sides.len() - missed.len(),
             missed,
             crashes: self.crashes.values().cloned().collect(),
-            unrepeated: self.unrepeated,
+            unrepeated: self
+                .unrepeated
+                .iter()
+                .filter(|(key, _)| !self.crashes.contains_key(*key))
+                .map(|(_, crash)| crash.clone())
+                .collect(),
         }
     }
 
     /// Puts the plugin's settings back and runs it unmarked again.
     pub fn end(mut self, simulator: &mut Simulator) {
-        self.reset(simulator);
+        self.reset(simulator, 0, false);
+        simulator.web.keep_everything(false);
+        randomness::choose(None);
         branches::set_hunting(false);
         activity::record(false);
         restart(&self.plugin);
@@ -697,6 +895,7 @@ pub(crate) fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
         }
         Deed::Type { label, after, text } => screens::fill(simulator, label, *after, text),
         Deed::Setting { key, value, .. } => set(plugin, key, value),
+        Deed::Answer(answer) => simulator.web.give(answer.clone()),
         Deed::Timer { nth } => fire_timer(plugin, *nth),
     }
 }
@@ -706,12 +905,25 @@ pub use screens::captures;
 pub(crate) use screens::{OwnControl, field, fields, is_drawn_by_addon, press, unpressed, visits};
 
 /// Does again what a hunt found, on a phone someone is looking at.
-pub fn replay(simulator: &mut Simulator, plugin: &str, deeds: &[Deed]) {
+pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
+    simulator.web.keep_everything(false);
+
+    for deed in &attempt.deeds {
+        if let Deed::Answer(answer) = deed {
+            simulator.web.expect(&answer.url);
+        }
+    }
+
+    randomness::choose(Some(attempt.seed));
     restart(plugin);
 
-    for deed in deeds {
+    for deed in &attempt.deeds {
         act(simulator, plugin, deed);
     }
+
+    randomness::choose(None);
+    let ends_ms = simulator.now_ms() + REPLAYED_ANSWERS_MS;
+    simulator.web.end_at(ends_ms);
 }
 
 pub(crate) fn restart(plugin: &str) {

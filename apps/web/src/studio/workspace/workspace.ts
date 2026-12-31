@@ -25,7 +25,9 @@ import {
 	type BundleParts,
 	type PartKind,
 } from '~/studio/builders/bundle-parts';
-import { edit } from '~/studio/builders/editable';
+import { amend, edit } from '~/studio/builders/editable';
+import { shaderRefusal } from '~/studio/builders/phone-shader';
+import type { Undoable } from '~/studio/edit-history';
 import { VISUAL_KINDS, type Studio, type VisualKind } from '~/studio/studio';
 
 import {
@@ -37,7 +39,7 @@ import {
 	type BuiltAddon,
 	type PartContents,
 } from './addon-files';
-import { hostedAddon, hostedLink, isHostedLink, readHosted } from './hosted-share';
+import { hostedAddon, hostedDisk, hostedLink, isHostedLink, readHosted } from './hosted-share';
 import { projectArchive, readImport, type ImportedAddon, type PackedAddon } from './archive';
 import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
@@ -51,6 +53,8 @@ import {
 	type PluginDetails,
 	type PluginNeeds,
 } from './plugin-details';
+import { mediaKey, mediaProblem, mediaType } from './plugin-media';
+import { draftFiles, WornDraft, type DraftFiles } from '~/studio/worn-draft';
 import { MAIN_FILE, pathProblem, pluginCode, pluginFiles } from './plugin-files';
 import {
 	addonsById,
@@ -139,6 +143,12 @@ export class Workspace {
 	);
 	readonly packs = new PackCloud(this.projects, this.cloud);
 	readonly history = new History();
+	/** The open theme, pack, shader or bundle on the paired phone. */
+	readonly worn = new WornDraft(
+		(body) => this.session.sendDraft(body),
+		(problem) => void this.dialogs.notify('Not on your phone any more', problem),
+	);
+	private wornAddon = '';
 	private readonly sidebarSignal = createSignal(readSidebar());
 	private readonly draftSignal = createSignal<string | null>(null);
 	private readonly aroundSignal = createSignal<string | null>(null);
@@ -199,13 +209,49 @@ export class Workspace {
 		flush();
 	}
 
+	private async draftOf(): Promise<DraftFiles | undefined> {
+		const built = this.built();
+
+		return (await shaderRefusal(built.files)) ? undefined : draftFiles(this.studio.mode, built);
+	}
+
+	/** Has the paired phone wear the open theme, pack, shader or bundle, or give back what it had on. */
+	async toggleOnPhone() {
+		if (this.worn.on) {
+			await this.worn.stop();
+
+			return;
+		}
+
+		const files = await this.draftOf();
+
+		if (files) {
+			await this.worn.start(files);
+		} else {
+			await this.dialogs.notify(
+				"The phone can't wear this",
+				'Its shader has an error that phones refuse. The editor shows it.',
+			);
+		}
+	}
+
+	/** Sends the edits to the phone that wears the open addon, or takes it off once another addon is open. */
+	followOnPhone(addon: string) {
+		if (this.wornAddon !== addon) {
+			this.wornAddon = addon;
+			void this.worn.stop();
+		} else {
+			this.worn.changed(() => this.draftOf());
+		}
+	}
+
 	/** @returns What the editor holds, as text that changes with every edit. */
 	get signature(): string {
 		const kind = this.studio.mode;
 
 		return isVisual(kind)
 			? `${kind}:${this.studio.signature(kind)}`
-			: `${kind}:${this.session.source}${JSON.stringify([this.session.files, this.session.flowPositions, this.session.details])}`;
+			: `${kind}:${this.session.source}${JSON.stringify([this.session.files, this.session.flowPositions, this.session.details, mediaKey(this.session.media)])}`;
 	}
 
 	/** @returns True when the editor has edits not saved yet. */
@@ -344,10 +390,15 @@ export class Workspace {
 		const kind = kindOf(addon);
 
 		if (isVisual(kind)) {
-			this.studio.wear(kind, { ...addon, files });
-			flush();
+			this.studio.takeNewer(kind, { ...addon, files });
 		} else {
-			this.session.takeNewer(addon.source, addon.modules, addon.positions, addon.details);
+			this.session.takeNewer(
+				addon.source,
+				addon.modules,
+				addon.positions,
+				addon.details,
+				files,
+			);
 		}
 
 		this.markSaved();
@@ -461,7 +512,11 @@ export class Workspace {
 			const shared = await readHosted();
 
 			if (shared) {
-				await this.showDraft({ ...shared, name: shared.title || 'Shared addon' });
+				await this.showDraft(
+					{ ...shared, name: shared.title || 'Shared addon' },
+					shared.kind === 'plugin' ? hostedDisk() : undefined,
+					true,
+				);
 
 				return true;
 			}
@@ -528,7 +583,7 @@ export class Workspace {
 
 			if (part && !this.projects.addon(part.id)) {
 				this.studio.wear(kind, part);
-				edit(this.studio.bundle, (bundle) => {
+				amend(this.studio.bundle, (bundle) => {
 					bundle.parts[kind] = { id: '', name: part.name };
 				});
 			}
@@ -555,12 +610,13 @@ export class Workspace {
 				disk,
 				content.modules,
 				content.details,
+				content.files,
 			);
 		}
 
 		this.ranPlugin = true;
 		this.studio.mode = content.kind;
-		flush();
+		this.studio.startHistory();
 	}
 
 	private async dress(turn: number) {
@@ -626,7 +682,11 @@ export class Workspace {
 	private fileSignature(): string {
 		const kind = this.studio.mode;
 
-		return kind === 'plugin' || kind === 'theme'
+		if (kind === 'plugin') {
+			return mediaKey(this.session.media);
+		}
+
+		return kind === 'theme'
 			? ''
 			: (this.studio.signature(kind).match(/blob:[^"]+/g) ?? []).join();
 	}
@@ -646,7 +706,7 @@ export class Workspace {
 					kind,
 					name: this.title,
 					source: this.session.source,
-					files: [],
+					files: this.session.media,
 					modules: this.session.files,
 					details: this.session.details,
 					positions: this.session.flowPositions,
@@ -816,12 +876,12 @@ export class Workspace {
 		const kind = this.studio.mode;
 
 		if (isVisual(kind)) {
-			edit(this.studio.addon(kind), (draft) => (draft.name = addon.name));
+			amend(this.studio.addon(kind), (draft) => (draft.name = addon.name));
 
 			if (addon.parts) {
 				const parts = copiedParts(addon.parts);
 
-				edit(this.studio.bundle, (bundle) => (bundle.parts = parts));
+				amend(this.studio.bundle, (bundle) => (bundle.parts = parts));
 			}
 
 			flush();
@@ -890,6 +950,22 @@ export class Workspace {
 		});
 		flush();
 		await this.dress((this.opening += 1));
+	}
+
+	/** The changes made in the open builder, to step through. */
+	readonly builderSteps: Undoable = {
+		edits: () => this.studio.edits,
+		undo: () => this.travelBuilder(1),
+		redo: () => this.travelBuilder(-1),
+		travel: (steps) => this.travelBuilder(steps),
+	};
+
+	private travelBuilder(steps: number) {
+		this.studio.travel(steps);
+
+		if (this.studio.mode === 'bundle') {
+			void this.dress((this.opening += 1));
+		}
 	}
 
 	private savedBundle(): OpenAddon | null {
@@ -1007,22 +1083,25 @@ export class Workspace {
 	 * @param code The code that studio shows.
 	 */
 	async joinCoEdit(code: string) {
-		await this.session.joinCoEdit(code, async ({ [MAIN_FILE]: source, ...modules }, name) => {
-			const addon = this.store(this.projects.home().id, {
-				kind: 'plugin',
-				name: name ?? 'Shared addon',
-				source,
-				files: [],
-				modules,
-			});
-			const place = addon && this.projects.placeOf(addon.id);
+		await this.session.joinCoEdit(
+			code,
+			async ({ [MAIN_FILE]: source, ...modules }, name, files) => {
+				const addon = this.store(this.projects.home().id, {
+					kind: 'plugin',
+					name: name ?? 'Shared addon',
+					source,
+					files,
+					modules,
+				});
+				const place = addon && this.projects.placeOf(addon.id);
 
-			if (place) {
-				await this.openAddon(place);
-			}
+				if (place) {
+					await this.openAddon(place);
+				}
 
-			return addon?.id;
-		});
+				return addon?.id;
+			},
+		);
 	}
 
 	private async add(project: string, content: ImportedAddon & Pick<NewAddon, 'lesson'>) {
@@ -1180,7 +1259,7 @@ export class Workspace {
 			return;
 		}
 
-		edit(this.studio.bundle, (bundle) => {
+		amend(this.studio.bundle, (bundle) => {
 			for (const part of Object.values(bundle.parts)) {
 				part.id = this.projects.addon(part.id) ? part.id : '';
 			}
@@ -1250,12 +1329,18 @@ export class Workspace {
 		}
 	}
 
-	private async askPath(title: string, confirm: string, value: string) {
+	private async askPath(
+		title: string,
+		confirm: string,
+		value: string,
+		problemOf: (path: string) => string | undefined = pathProblem,
+	) {
 		const answer = (await this.dialogs.askName({ title, confirm, value }))?.trim();
-		const problem =
-			answer && answer in this.session.files
-				? `${answer} already exists.`
-				: answer && pathProblem(answer);
+		const taken =
+			answer &&
+			(answer in this.session.files ||
+				this.session.media.some(({ name }) => name === answer));
+		const problem = taken ? `${answer} already exists.` : answer && problemOf(answer);
 
 		if (problem) {
 			await this.dialogs.notify("Couldn't use that name", problem);
@@ -1277,6 +1362,24 @@ export class Workspace {
 	}
 
 	/**
+	 * Adds pictures and sounds to the open plugin and shows the last one, or says why it can't have them.
+	 * @param files The files, named by their path in the plugin's folder.
+	 */
+	async addMedia(files: AddonFile[]) {
+		const names = new Set(files.map(({ name }) => name));
+		const kept = this.session.media.filter(({ name }) => !names.has(name));
+		const problem = mediaProblem([...kept, ...files]);
+		const last = files.at(-1);
+
+		if (problem) {
+			await this.dialogs.notify("Couldn't add the files", problem);
+		} else if (last) {
+			this.session.keepMedia(files);
+			this.session.openPath = last.name;
+		}
+	}
+
+	/**
 	 * Asks for a file's new path.
 	 * @param path Its path now.
 	 */
@@ -1285,7 +1388,17 @@ export class Workspace {
 			return;
 		}
 
-		const next = await this.askPath('Rename file', 'Rename', path);
+		const file = this.session.media.find(({ name }) => name === path);
+		const next = await this.askPath(
+			'Rename file',
+			'Rename',
+			path,
+			file &&
+				((name) =>
+					mediaType(name) === mediaType(path)
+						? mediaProblem([{ ...file, name }])
+						: `Keep .${path.split('.').at(-1)} at the end.`),
+		);
 
 		if (next) {
 			this.session.moveFile(path, next);
@@ -1431,6 +1544,13 @@ export class Workspace {
 		}
 
 		const built = this.build(content);
+		const refusal = await shaderRefusal(built.files);
+
+		if (refusal) {
+			await this.dialogs.notify(`Couldn't export ${content.name}`, refusal);
+
+			return;
+		}
 
 		if (content.kind !== 'theme') {
 			download(

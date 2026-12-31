@@ -1,3 +1,4 @@
+import type { AddonFile } from '~/studio/workspace/addon-files';
 import type { PluginFiles } from '~/studio/workspace/plugin-files';
 
 import { SharedFiles } from './shared-files';
@@ -6,7 +7,7 @@ import type { Wire } from './wire';
 export type CoEditing = { stop(): void };
 
 export type CoEditOptions = {
-	apply: (files: PluginFiles) => void;
+	apply: (files: PluginFiles, media: AddonFile[]) => void;
 	/** Hears when the other studio got lost, and when it is back. */
 	lost?: (lost: boolean) => void;
 	ended: () => void;
@@ -79,7 +80,7 @@ export function startCoEdit(wire: Wire, shared: SharedFiles, options: CoEditOpti
 		current = next;
 		next.onBytes((bytes) => {
 			shared.take(bytes);
-			options.apply(shared.read());
+			options.apply(shared.read(), shared.readMedia());
 		});
 		next.onGone((left) => {
 			if (stopped) {

@@ -52,7 +52,7 @@ test('only the files a plugin loads can be added', () => {
 });
 
 test('main.lua comes first, and tests stay off the phone', () => {
-	expect(pathsOf(FILES)).toEqual([
+	expect(pathsOf(Object.keys(FILES))).toEqual([
 		'main.lua',
 		'i18n/en-US.toml',
 		'lib/helper.lua',

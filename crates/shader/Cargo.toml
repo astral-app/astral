@@ -1,0 +1,52 @@
+[package]
+name = "astral-shader"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+checker = ["dep:naga"]
+
+[target.'cfg(target_family = "wasm")'.dependencies.naga]
+version = "31"
+default-features = false
+features = ["wgsl-in", "msl-out", "glsl-out", "spv-out"]
+optional = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies.naga]
+version = "31"
+default-features = false
+features = ["wgsl-in"]
+
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies.naga]
+version = "31"
+default-features = false
+features = ["msl-out"]
+
+[target.'cfg(not(any(target_os = "ios", target_family = "wasm")))'.dependencies.naga]
+version = "31"
+default-features = false
+features = ["glsl-out", "spv-out"]
+
+[dev-dependencies]
+toml = "1.2"
+
+[dev-dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"

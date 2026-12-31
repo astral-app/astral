@@ -29,7 +29,7 @@ const PACK_FOLDERS: [&str; 6] = [
 ];
 
 const MAX_LOG: usize = 500;
-const MAX_REQUEST: usize = 512 << 10;
+const MAX_REQUEST: usize = 4 << 20;
 const PAIRING_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 struct Hooks {

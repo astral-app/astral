@@ -1,6 +1,6 @@
 import { DISCORD_SOUNDS } from '~/addons/discord-sounds';
 import { soundWav, type Sound } from '~/studio/engine/tools';
-import { fromBase64 } from '~/studio/workspace/pack-store';
+import { fromBase64 } from '~/studio/workspace/base64';
 
 import { soundFile, type SoundFile, type SoundName, type SoundPack } from './sound-pack';
 
@@ -52,12 +52,6 @@ export function soundsToMake(pack: SoundPack): SoundName[] {
  */
 export function fillPack(pack: SoundPack, sound: Sound): void {
 	for (const event of soundsToMake(pack)) {
-		const old = pack.sounds[event];
-
-		if (old) {
-			URL.revokeObjectURL(old.url);
-		}
-
 		pack.sounds[event] = makeSound(sound, event);
 	}
 }

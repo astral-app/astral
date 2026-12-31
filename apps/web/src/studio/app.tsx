@@ -24,10 +24,12 @@ import {
 	UsersIcon,
 	WandIcon,
 } from '~/ui/icons';
-import { Segmented } from '~/ui';
+import { Button, Segmented } from '~/ui';
 
 import { CodeEditor, type EditorApi } from './editor/code-editor';
 import { FileTabs } from './editor/file-tabs';
+import { droppedMedia, pickedMedia } from './editor/dropped-media';
+import { MediaPreview } from './editor/media-preview';
 import { recordingClip, startClip, stopClip } from './clip-recorder';
 import { BundleBar, BundleBuilder } from './builders/bundle-builder';
 import { EmojiPackBuilder } from './builders/emoji-pack-builder';
@@ -39,6 +41,7 @@ import { PREVIEW_FAMILY, packFaces } from './builders/font-pack';
 import { engine, onEngineReplaced } from './engine/engine';
 import { ShaderBuilder } from './builders/shader-builder';
 import { SoundPackBuilder } from './builders/sound-pack-builder';
+import { iconOverrides, pickFiles } from './builders/icon-pack';
 import { IconPackBuilder } from './builders/icon-pack-builder';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
@@ -75,12 +78,17 @@ import { Console } from './console';
 import { Toolbar } from './toolbar';
 import { TouchTabs, createNarrowWindow, type TouchPane } from './touch-layout';
 import { Flow } from './flow/flow';
+import { listenForHistoryKeys } from './builders/history-keys';
 import { appThemeNamed, Device } from './device';
 import { offerToAgent } from './ai/agent-tools';
 import { KEYS } from './keys';
 import { crowdFromSearch, seedFromSearch, withCrowd, withSeed } from './world-seed';
 import { keepStudioOffline } from './offline/keep-offline';
 import { offlineAction } from './offline/offline-action';
+
+function hasFiles(event: DragEvent): boolean {
+	return event.dataTransfer?.types.includes('Files') ?? false;
+}
 
 function dialogOpen(): boolean {
 	return document.querySelector('[role=dialog][aria-modal=true]') !== null;
@@ -179,6 +187,13 @@ export function StudioApp() {
 		(token) => session.control.relayFor(token),
 	);
 	createEffect(
+		() => ({
+			addon: `${studio.mode}:${workspace.projects.open?.addon ?? ''}`,
+			edits: isPlugin() ? '' : workspace.signature,
+		}),
+		({ addon }) => workspace.followOnPhone(addon),
+	);
+	createEffect(
 		() => session.control.chaos,
 		(seed) => history.replaceState(history.state, '', withSeed(location.href, seed)),
 	);
@@ -233,8 +248,7 @@ export function StudioApp() {
 	);
 
 	createEffect(
-		() =>
-			`${JSON.stringify(studio.iconPack.aliases)}|${Object.keys(studio.iconPack.icons).join()}`,
+		() => JSON.stringify([...iconOverrides(studio.iconPack)]),
 		() => studio.syncIcons(),
 	);
 
@@ -278,6 +292,26 @@ export function StudioApp() {
 
 		session.openPath = path;
 		setTimeout(() => editor?.reveal(line));
+	}
+
+	async function dropMedia(event: DragEvent) {
+		if (!isPlugin() || !hasFiles(event)) {
+			return;
+		}
+
+		event.preventDefault();
+		await workspace.addMedia(await droppedMedia(event, session.media));
+	}
+
+	async function replaceMedia(path: string) {
+		const type = path.slice(path.lastIndexOf('.'));
+		const [file] = await pickFiles(type, false);
+
+		if (file) {
+			await workspace.addMedia([
+				{ name: path, bytes: new Uint8Array(await file.arrayBuffer()) },
+			]);
+		}
 	}
 
 	function format() {
@@ -403,6 +437,13 @@ export function StudioApp() {
 				icon: PhoneIcon,
 				run: () => setGpuDrawing(!gpuSwitch()),
 			},
+			!plugin && {
+				id: 'wear',
+				label: workspace.worn.on ? 'Take off my phone' : 'Wear on my phone',
+				group: 'Phone',
+				icon: PhoneIcon,
+				run: () => void workspace.toggleOnPhone(),
+			},
 			plugin && {
 				id: 'push',
 				label: 'Push to device',
@@ -519,6 +560,16 @@ export function StudioApp() {
 				run: () => {
 					studio.setView('code');
 					void workspace.addFile();
+				},
+			},
+			plugin && {
+				id: 'new-media',
+				label: 'Add a picture or sound…',
+				group: 'Code',
+				icon: ImageIcon,
+				run: async () => {
+					studio.setView('code');
+					await workspace.addMedia(await pickedMedia(session.media));
 				},
 			},
 			plugin && {
@@ -642,6 +693,14 @@ export function StudioApp() {
 		},
 	]);
 
+	onSettled(() =>
+		listenForHistoryKeys((step) => {
+			if (!isPlugin()) {
+				workspace.builderSteps[step]();
+			}
+		}),
+	);
+
 	const narrow = createNarrowWindow();
 	const [touchPane, setTouchPane] = createSignal<TouchPane>('code');
 
@@ -727,67 +786,110 @@ export function StudioApp() {
 									onValueChange={(view) => pickView(view)}
 								/>
 							</Show>
-							<Show when={studio.mode === 'plugin'}>
-								<UndoControls session={session} />
+							<UndoControls
+								of={isPlugin() ? session.steps : workspace.builderSteps}
+							/>
+							<Show
+								when={isPlugin()}
+								fallback={
+									<Button
+										size='sm'
+										variant='secondary'
+										aria-pressed={workspace.worn.on ? 'true' : 'false'}
+										title='Shows this on the paired phone as you edit it. What the phone had on comes back when you stop.'
+										onClick={() => void workspace.toggleOnPhone()}
+									>
+										<PhoneIcon />
+										{workspace.worn.on
+											? 'Take off my phone'
+											: 'Wear on my phone'}
+									</Button>
+								}
+							>
 								<PluginFacts session={session} />
 							</Show>
 						</div>
-						<Show
-							when={
-								studio.currentView === 'code' &&
-								Object.keys(session.files).length > 0
-							}
-						>
+						<Show when={studio.currentView === 'code' && session.paths.length > 0}>
 							<FileTabs session={session} workspace={workspace} />
 						</Show>
 						<BundleBar workspace={workspace} />
 						<Switch>
 							<Match when={studio.currentView === 'code'}>
-								<div class={['pane', { 'with-outline': layout.outline }]}>
+								<div
+									class={['pane', { 'with-outline': layout.outline }]}
+									onDragOver={(event) =>
+										hasFiles(event) && event.preventDefault()
+									}
+									onDrop={(event) => void dropMedia(event)}
+								>
 									<Show when={session.openPath} keyed>
 										{(path) => (
-											<CodeEditor
-												value={session.text}
-												lua={path.endsWith('.lua')}
-												entries={session.entries}
-												path={path}
-												files={session.folder}
-												onChangeFiles={(files, label) =>
-													session.changeFiles(files, label)
-												}
-												problems={session.problems}
-												controls={(api) => (editor = api)}
-												breakpoints={
-													path === MAIN_FILE ? debug.breakpoints : []
-												}
-												pausedLine={
-													path === MAIN_FILE &&
-													session.consoleTab === 'debug'
-														? debug.current?.line
-														: undefined
-												}
-												onToggleBreakpoint={
-													path === MAIN_FILE
-														? (line) => debug.toggle(line)
-														: undefined
-												}
-												heat={instruments.coverageOf(
-													chunkOf(session.control.addonId, path),
+											<Show
+												when={session.media.find(
+													({ name }) => name === path,
 												)}
-												values={session.control.values.linesOf(
-													chunkOf(session.control.addonId, path),
-												)}
-												onEarlierValues={(line) =>
-													session.control.values.earlier(
-														chunkOf(session.control.addonId, path),
-														line,
-													)
+												fallback={
+													<CodeEditor
+														value={session.text}
+														lua={path.endsWith('.lua')}
+														entries={session.entries}
+														path={path}
+														files={session.folder}
+														media={session.media.map(
+															({ name }) => name,
+														)}
+														onChangeFiles={(files, label) =>
+															session.changeFiles(files, label)
+														}
+														problems={session.problems}
+														controls={(api) => (editor = api)}
+														breakpoints={
+															path === MAIN_FILE
+																? debug.breakpoints
+																: []
+														}
+														pausedLine={
+															path === MAIN_FILE &&
+															session.consoleTab === 'debug'
+																? debug.current?.line
+																: undefined
+														}
+														onToggleBreakpoint={
+															path === MAIN_FILE
+																? (line) => debug.toggle(line)
+																: undefined
+														}
+														heat={instruments.coverageOf(
+															chunkOf(session.control.addonId, path),
+														)}
+														values={session.control.values.linesOf(
+															chunkOf(session.control.addonId, path),
+														)}
+														onEarlierValues={(line) =>
+															session.control.values.earlier(
+																chunkOf(
+																	session.control.addonId,
+																	path,
+																),
+																line,
+															)
+														}
+														onInput={(value) =>
+															session.editedText(value)
+														}
+														onUndo={() => session.undo()}
+														onRedo={() => session.redo()}
+														vim={layout.vim}
+													/>
 												}
-												onInput={(value) => session.editedText(value)}
-												onUndo={() => session.undo()}
-												onRedo={() => session.redo()}
-												vim={layout.vim}
-											/>
+											>
+												{(file) => (
+													<MediaPreview
+														file={file()}
+														onReplace={() => void replaceMedia(path)}
+													/>
+												)}
+											</Show>
 										)}
 									</Show>
 									<Show when={layout.outline}>
@@ -853,7 +955,10 @@ export function StudioApp() {
 							</Match>
 							<Match when={studio.mode === 'shader'}>
 								<div class='pane builder'>
-									<ShaderBuilder shader={studio.shader} />
+									<ShaderBuilder
+										shader={studio.shader}
+										steps={workspace.builderSteps}
+									/>
 								</div>
 							</Match>
 							<Match when={studio.mode === 'bundle'}>

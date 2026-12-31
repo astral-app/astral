@@ -13,21 +13,34 @@ function isLua(path: string): boolean {
 }
 
 /**
- * Says why a plugin can't have a file at a path.
+ * Says why a phone can't keep a file under a name.
+ * @param path The path in the plugin's folder.
+ * @returns The reason, or nothing when it can.
+ */
+export function nameProblem(path: string): string | undefined {
+	const parts = path.split('/');
+
+	return parts.length > DEEPEST || !parts.every((part) => PART.test(part) && !part.includes('..'))
+		? 'Use letters, digits, - and _, with / between folders.'
+		: undefined;
+}
+
+/**
+ * Says why a plugin can't have a text file at a path.
  * @param path The path in the plugin's folder.
  * @returns The reason, or nothing when it can.
  */
 export function pathProblem(path: string): string | undefined {
-	const parts = path.split('/');
-	const base = parts.at(-1) ?? '';
+	const base = path.split('/').at(-1) ?? '';
 	const stem = base.slice(0, base.lastIndexOf('.'));
+	const problem = nameProblem(path);
 
 	if (path === MAIN_FILE || path === 'manifest.toml') {
 		return `Every plugin already has ${path}.`;
 	}
 
-	if (parts.length > DEEPEST || !parts.every((part) => PART.test(part) && !part.includes('..'))) {
-		return 'Use letters, digits, - and _, with / between folders.';
+	if (problem) {
+		return problem;
 	}
 
 	if (isLua(path)) {
@@ -55,11 +68,11 @@ export function pluginFiles(value: unknown): PluginFiles | undefined {
 
 /**
  * A plugin's paths in the order its tabs show them.
- * @param files Its files.
+ * @param paths Its files beside main.lua.
  * @returns `main.lua`, then the others by name.
  */
-export function pathsOf(files: PluginFiles): string[] {
-	return [MAIN_FILE, ...Object.keys(files).toSorted()];
+export function pathsOf(paths: string[]): string[] {
+	return [MAIN_FILE, ...paths.toSorted()];
 }
 
 /**

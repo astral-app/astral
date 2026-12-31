@@ -3,9 +3,9 @@ import type { Flashing } from '~/studio/engine/rust/graphics-flashing.gen';
 import type { ZipFile } from '~/studio/export';
 import { parseToml } from '~/studio/engine/tools';
 import { shaderFlashes, wholeShader } from '~/studio/engine/preview';
-import { toBase64 } from '~/studio/workspace/pack-store';
+import { toBase64 } from '~/studio/workspace/base64';
 
-import { FASTEST, SHADER_FILE, SLOWEST } from './shader';
+import { FASTEST, SHADER_FILE, SLOWEST, shaderCode, shaderFileIn } from './shader';
 
 const WIDTH = 32;
 const HEIGHT = 70;
@@ -258,9 +258,7 @@ export function flashText({ from_s, to_s, flashes_a_second, red }: Flashing): st
  * @returns Why it must not be published, or undefined when it may be or holds no shader.
  */
 export async function flashProblem(files: ZipFile[]): Promise<string | undefined> {
-	const shader = files.find(
-		({ name }) => name === SHADER_FILE || name.endsWith(`/${SHADER_FILE}`),
-	);
+	const shader = shaderFileIn(files);
 
 	if (!shader) {
 		return undefined;
@@ -269,7 +267,7 @@ export async function flashProblem(files: ZipFile[]): Promise<string | undefined
 	const folder = shader.name.slice(0, -SHADER_FILE.length);
 	const manifest = files.find(({ name }) => name === `${folder}manifest.toml`);
 	const { speed = 1 } = parseToml<{ speed?: number }>(manifest?.text ?? '');
-	const code = shader.text ?? new TextDecoder().decode(shader.bytes);
+	const code = shaderCode(shader);
 	const [first] = (await checkFlashes(code, speed))?.flashes ?? [];
 
 	return (

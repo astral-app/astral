@@ -262,7 +262,7 @@ dependencies = [
 
 [[package]]
 name = "astral-android"
-version = "0.89.0"
+version = "0.90.0"
 dependencies = [
  "ash",
  "astral-art",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.89.0"
+version = "0.90.0"
 dependencies = [
  "arc-swap",
  "astral-addon-rules",
@@ -463,9 +463,9 @@ name = "astral-graphics"
 version = "0.11.0"
 dependencies = [
  "astral-base",
+ "astral-shader",
  "image",
  "jxl-oxide",
- "naga",
  "resvg",
  "serde",
  "serde_json",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "astral-ios"
-version = "0.89.0"
+version = "0.90.0"
 dependencies = [
  "astral-app-group",
  "astral-core",
@@ -711,6 +711,15 @@ name = "astral-search-rank"
 version = "0.1.0"
 
 [[package]]
+name = "astral-shader"
+version = "0.1.0"
+dependencies = [
+ "naga",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "astral-shader-painter"
 version = "0.1.0"
 dependencies = [
@@ -808,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "astral-tools"
-version = "0.89.0"
+version = "0.90.0"
 dependencies = [
  "astral-core",
  "astral-data",

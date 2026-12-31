@@ -35,6 +35,7 @@ function studio(changes: Partial<AgentSession> = {}) {
 	const session = {
 		source: 'print(1)',
 		files: {},
+		paths: [],
 		problems: [],
 		entries: new Map(),
 		hotReloading: false,

@@ -53,6 +53,7 @@ fn reading(route: &str, query: Option<BTreeMap<&'static str, String>>) -> Job {
 /// The phone's job for a bridge request, or nothing for a path the phone has no answer for.
 pub fn job(path: &str, method: &str, body: &str) -> Result<Option<Job>, String> {
     let (route, query) = path.split_once('?').unwrap_or((path, ""));
+
     let body: Map<String, Value> = if body.is_empty() {
         Map::new()
     } else {
@@ -62,11 +63,12 @@ pub fn job(path: &str, method: &str, body: &str) -> Result<Option<Job>, String> 
 
     Ok(match (method, route) {
         ("POST", "/push") => {
-            let mut plugin = picked(&body, &["manifest", "main", "modules"]);
-            plugin["assets"] = json!({});
+            let mut plugin = picked(&body, &["manifest", "main", "modules", "assets"]);
 
-            if plugin["modules"].is_null() {
-                plugin["modules"] = json!({});
+            for files in ["modules", "assets"] {
+                if plugin[files].is_null() {
+                    plugin[files] = json!({});
+                }
             }
 
             Some(sending("PUT", "/plugin", &plugin))
@@ -84,6 +86,11 @@ pub fn job(path: &str, method: &str, body: &str) -> Result<Option<Job>, String> 
 
             Some(sending("POST", route, &json!({ "on": on })))
         }
+        ("POST", "/draft") => Some(sending(
+            "POST",
+            route,
+            &picked(&body, &["files", "wear", "stop"]),
+        )),
         ("POST", "/tree") => Some(sending("POST", route, &json!({}))),
         ("GET", "/presses") => {
             let after: i64 = asked(query, "after").parse().unwrap_or(0);
@@ -128,6 +135,12 @@ mod tests {
             body(&found("/push", "POST", modules))["modules"]["a.lua"],
             "return 1"
         );
+
+        let assets = r#"{"manifest":"m","main":"x","assets":{"a.png":"AQI="}}"#;
+        assert_eq!(
+            body(&found("/push", "POST", assets))["assets"],
+            json!({ "a.png": "AQI=" })
+        );
         assert_eq!(
             body(&found(
                 "/eval",
@@ -147,6 +160,14 @@ mod tests {
             json!({ "text": "hi" })
         );
         assert_eq!(body(&found("/tree", "POST", "{}")), json!({}));
+    }
+
+    #[test]
+    fn a_draft_reaches_the_phone_with_its_files() {
+        let sent = r#"{"files":[{"path":"theme.toml","start":0,"data":"AQI="}],"wear":["theme"]}"#;
+        let job = found("/draft", "POST", sent);
+        assert_eq!((job.method, job.route.as_str()), ("POST", "/draft"));
+        assert_eq!(body(&job), serde_json::from_str::<Value>(sent).unwrap());
     }
 
     #[test]

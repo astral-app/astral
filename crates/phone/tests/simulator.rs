@@ -3,7 +3,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_mirror::Unsent;
-use astral_phone::{Frame, Input, Network, Pace, Setup, Simulator, Touch, write_scenario};
+
+use astral_phone::{
+    Frame, Input, Network, Object, ObjectChange, ObjectPlace, Pace, Setup, Simulator, Touch,
+    write_scenario,
+};
+
 use astral_world::World;
 use serde_json::{Value, json};
 
@@ -375,6 +380,95 @@ fn a_message_is_written_sent_answered_and_deleted() {
     run.tap("message.actions.delete");
     assert_eq!(run.frame().route, "chat");
     assert!(!run.shows("hello from the studio"));
+}
+
+fn change(place: &ObjectPlace, field: &str, value: &Value) -> ObjectChange {
+    serde_json::from_value(json!({
+        "place": place, "field": field, "change": { "to": "value", "value": value },
+    }))
+    .expect("a change")
+}
+
+fn place_of(objects: &[Object], kind: &str) -> ObjectPlace {
+    objects
+        .iter()
+        .map(|object| object.place.clone())
+        .find(|place| json!(place.kind) == kind)
+        .unwrap_or_else(|| panic!("a {kind}"))
+}
+
+#[test]
+fn a_message_on_the_screen_opens_its_data_and_an_edit_is_drawn_and_undone() {
+    let mut run = start(None, "usual");
+    let (row, message) = run.row("the new build looks");
+    let objects = run.simulator.objects_at(&[row]);
+    let user = place_of(&objects, "user");
+    assert_eq!(place_of(&objects, "message").id, message);
+
+    let layer = run
+        .node(|node| node["props"]["accessibilityId"].is_null())
+        .expect("a layer without a name");
+    let behind = run.simulator.objects_at(&[layer, row]);
+    assert_eq!(place_of(&behind, "message").id, message);
+
+    for kind in ["member", "channel", "guild"] {
+        place_of(&objects, kind);
+    }
+
+    let name = objects
+        .iter()
+        .find(|object| object.place == user)
+        .map(|object| object.title.clone())
+        .expect("a name");
+    let shown = run.simulator.nodes_showing(&user);
+    let mut nodes = Vec::new();
+    visit(&run.frame().tree, &mut nodes);
+    let texts: Vec<String> = nodes
+        .into_iter()
+        .filter(|node| shown.iter().any(|id| node["id"] == *id))
+        .map(|node| node["props"].to_string())
+        .collect();
+    assert!(texts.iter().any(|props| props.contains(&name)), "{texts:?}");
+    assert!(shown.len() < 60, "{}", shown.len());
+    assert_eq!(
+        run.simulator
+            .nodes_showing(&place_of(&objects, "message"))
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [row]
+    );
+
+    run.simulator
+        .edit_object(&change(&user, "global_name", &json!("Someone new")))
+        .expect("an edit");
+    run.tick();
+    assert!(run.shows("Someone new"));
+    assert!(run.simulator.undo_object());
+    run.tick();
+    assert!(!run.shows("Someone new") && run.shows(&name));
+    assert!(!run.simulator.undo_object());
+}
+
+#[test]
+fn addons_hear_an_edit_of_the_data_as_a_gateway_event() {
+    let source = r#"
+astral.events.on("gateway", function(event)
+    print("heard " .. tostring(event.data.user.global_name))
+end, {"GUILD_MEMBER_UPDATE"})
+"#;
+    let mut run = start(Some(source), "usual");
+    let (row, _) = run.row("the new build looks");
+    let user = place_of(&run.simulator.objects_at(&[row]), "user");
+    run.simulator
+        .edit_object(&change(&user, "global_name", &json!("Renamed")))
+        .expect("an edit");
+    run.wait("the addon", |run| {
+        run.effects.iter().any(|effect| {
+            effect["line"]
+                .as_str()
+                .is_some_and(|line| line.contains("heard Renamed"))
+        })
+    });
 }
 
 #[test]
@@ -4435,16 +4529,24 @@ fn asked_by_now(run: &mut Run, method: &str, ending: &str, wanted: usize) -> usi
 }
 
 fn reopen(run: &mut Run, channel: &str) {
+    reopen_at(run, channel, now_ms());
+}
+
+fn reopen_at(run: &mut Run, channel: &str, now_ms: f64) {
     run.simulator
         .go_to(&format!("channel server {channel}"))
         .expect("the channel");
-    run.tick();
+    run.tick_at(now_ms);
 }
 
 fn sign_in_again(run: &mut Run) {
+    sign_in_again_at(run, now_ms());
+}
+
+fn sign_in_again_at(run: &mut Run, now_ms: f64) {
     for second in [true, false] {
         run.simulator.happen(Input::Account { second });
-        run.tick();
+        run.tick_at(now_ms);
     }
 }
 
@@ -4525,8 +4627,9 @@ fn a_slow_connection_shows_rows_in_the_place_of_messages_on_their_way() {
     write_as_someone(&mut run, "worth the wait");
     let channel = run.simulator.channel().to_owned();
     run.simulator.set_network(Network::Edge);
-    sign_in_again(&mut run);
-    reopen(&mut run, &channel);
+    let asked_at = now_ms();
+    sign_in_again_at(&mut run, asked_at);
+    reopen_at(&mut run, &channel, asked_at);
     assert!(run.shows("loading-0"));
     assert!(!run.shows("worth the wait"));
 

@@ -1,5 +1,5 @@
 import { closeStream, openStream, recordStream } from '~/studio/sim/captures';
-import { fromBase64 } from '~/studio/workspace/pack-store';
+import { fromBase64 } from '~/studio/workspace/base64';
 
 import { SAMPLE_RATE } from './sound-samples';
 

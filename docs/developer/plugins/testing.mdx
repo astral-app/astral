@@ -45,6 +45,8 @@ phone.wait("the answer", || -> phone.sent().content == "pong")
 | `phone.received(id)` | Reads what the app was given after your hooks |
 | `phone.shows(text)`, `phone.press(label)` | Looks at and presses what is on screen |
 | `phone.set(key, value)` | Changes one of your settings |
+| `phone.web(url, answer)` | Decides what a server answers to requests for one address, for example `{ status = 404, body = "" }`; status `0` means it can't be reached |
+| `phone.restart(start?)` | Starts your plugin again; with a number, its random numbers start there and repeat |
 | `phone.wait(what, check)` | Waits up to 15 seconds for `check` to return something |
 
 In the [studio](/docs/developer/studio), **Tests** lists these files too, each with **Run on the phone**. The phone starts as new and runs the test while you watch: the line it is on is marked, and everything it did is listed. A test that fails stops there and leaves the phone on, so you can look at the screen it saw and go on by hand. Waiting follows the phone's own clock in both places.

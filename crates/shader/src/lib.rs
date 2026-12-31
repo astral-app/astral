@@ -1,3 +1,6 @@
+#[cfg(all(target_family = "wasm", feature = "checker"))]
+mod exports;
+
 pub const COLORS: usize = 4;
 pub const LONGEST: usize = 16 * 1024;
 
@@ -65,6 +68,23 @@ pub fn framed(paint: &str) -> Result<String, String> {
     Ok(format!("{paint}{FRAME}"))
 }
 
+/// Why a phone would not draw a theme's `paint` function: it has to translate for Metal on iPhones, and for
+/// OpenGL ES and Vulkan on Android. A problem on a line of its own starts with `line` and its number. The
+/// function may come framed already.
+#[cfg(any(
+    all(target_family = "wasm", feature = "checker"),
+    not(any(target_os = "android", target_os = "ios", target_family = "wasm"))
+))]
+pub fn problem(paint: &str) -> Option<String> {
+    framed(paint.strip_suffix(FRAME).unwrap_or(paint))
+        .and_then(|whole| {
+            metal::translated(&whole)?;
+            gl::translated(&whole)?;
+            vulkan::translated(&whole)
+        })
+        .err()
+}
+
 /// The shader as this phone draws it: Metal on iPhones, OpenGL ES on Android, WGSL in the studio.
 #[cfg(target_family = "wasm")]
 pub fn compiled(paint: &str) -> Result<String, String> {
@@ -87,27 +107,38 @@ pub fn compiled(paint: &str) -> Result<String, String> {
     metal::translated(&framed(paint)?)
 }
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(any(feature = "checker", not(target_family = "wasm")))]
 mod checked {
     use naga::Module;
+    use naga::SourceLocation;
     use naga::front::wgsl::parse_str;
     use naga::valid::{Capabilities, ModuleInfo, ValidationFlags, Validator};
 
+    use super::FRAME;
+
     pub fn checked(source: &str) -> Result<(Module, ModuleInfo), String> {
         let module = parse_str(source).map_err(|error| {
-            let line = error
-                .location(source)
-                .map(|place| format!("line {}: ", place.line_number))
-                .unwrap_or_default();
-
+            let line = written_line(source, error.location(source));
             format!("{line}{}", error.message())
         })?;
 
         let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
             .validate(&module)
-            .map_err(|error| reasons(error.as_inner()))?;
+            .map_err(|error| {
+                let line = written_line(source, error.location(source));
+                format!("{line}{}", reasons(error.as_inner()))
+            })?;
 
         Ok((module, info))
+    }
+
+    fn written_line(source: &str, place: Option<SourceLocation>) -> String {
+        let written = source.strip_suffix(FRAME).unwrap_or(source).len();
+
+        place
+            .filter(|place| (place.offset as usize) < written)
+            .map(|place| format!("line {}: ", place.line_number))
+            .unwrap_or_default()
     }
 
     pub fn reasons(error: &dyn std::error::Error) -> String {
@@ -124,7 +155,10 @@ mod checked {
     }
 }
 
-#[cfg(not(any(target_os = "ios", target_family = "wasm")))]
+#[cfg(any(
+    all(target_family = "wasm", feature = "checker"),
+    not(any(target_os = "ios", target_family = "wasm"))
+))]
 pub mod gl {
     use naga::back::glsl::{Options, PipelineOptions, Version, Writer, WriterFlags};
     use naga::proc::{BoundsCheckPolicies, BoundsCheckPolicy};
@@ -179,7 +213,10 @@ pub mod gl {
     }
 }
 
-#[cfg(not(any(target_os = "ios", target_family = "wasm")))]
+#[cfg(any(
+    all(target_family = "wasm", feature = "checker"),
+    not(any(target_os = "ios", target_family = "wasm"))
+))]
 pub mod vulkan {
     use naga::back::spv::{Options, WriterFlags, write_vec};
     use naga::proc::{BoundsCheckPolicies, BoundsCheckPolicy};
@@ -205,7 +242,10 @@ pub mod vulkan {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_family = "wasm")))]
+#[cfg(any(
+    all(target_family = "wasm", feature = "checker"),
+    not(any(target_os = "android", target_family = "wasm"))
+))]
 mod metal {
     use naga::ResourceBinding;
 

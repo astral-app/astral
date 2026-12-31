@@ -43,9 +43,10 @@ mod theme_choice;
 pub mod together;
 mod uploads;
 mod voice;
+mod web;
 mod why;
 
-pub use astral_world::Pace;
+pub use astral_world::{Object, ObjectPlace, Pace};
 pub use bridge::{Ask, PhoneBridge};
 pub use chaos::Chaos;
 pub use device::{App, Device};
@@ -54,13 +55,18 @@ pub use har::Har;
 pub use input::Input;
 pub use journal::{Difference, Journal, Listed, Look, NodeChange, PastFrame};
 pub use library::Library;
-pub use plugin_test::{ObservedCall, write_hunted_test, write_plugin_test};
+
+pub use plugin_test::{
+    ObservedCall, write_hunted_phone_test, write_hunted_test, write_plugin_test,
+};
+
 pub use rest::uncover;
 pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
 pub use scenario::{Written, write_scenario};
+pub use web::WebAnswer;
 
 pub use session::{Phone, Pressed, Pumped, Route, Start};
-pub use simulator::{Frame, Network, Setup, Simulator, Tick};
+pub use simulator::{Frame, Network, ObjectChange, Setup, Simulator, Tick};
 pub use why::{By, Change, Step, Why};
 
 const NAMES: &str = include_str!("names.txt");

@@ -251,3 +251,27 @@ test('a shared pack opens from its link, and a link that ended says nothing is t
 	expect(shared?.files).toEqual([BELL]);
 	expect(await readHosted('#s=other')).toBeUndefined();
 });
+
+test('a plugin with a picture opens from its link, offline until someone lets it go online', async () => {
+	const { document, packed } = await hostedAddon({
+		kind: 'plugin',
+		name: 'Sprout',
+		source: 'x()',
+		files: [{ name: 'assets/sprout.png', bytes: new Uint8Array([7]) }],
+		modules: { 'lib/a.lua': 'return 1' },
+	});
+
+	for (const { hash, bytes } of packed) {
+		service.files.set(hash, bytes);
+	}
+
+	service.shares.set('sprout', { document });
+	location.hash = '#s=sprout';
+
+	const { session, workspace } = await opened();
+
+	expect(workspace.title).toBe('Sprout');
+	expect(session.files).toEqual({ 'lib/a.lua': 'return 1' });
+	expect(session.media).toEqual([{ name: 'assets/sprout.png', bytes: new Uint8Array([7]) }]);
+	expect(session.fromLink).toBe(true);
+});

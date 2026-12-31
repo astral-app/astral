@@ -46,7 +46,15 @@ function cellsFor(main: Session, locales: string[]): MatrixCell[] {
 			void session
 				.load()
 				.then(() =>
-					session.open(main.source, {}, main.authors, '', main.files, main.details),
+					session.open(
+						main.source,
+						{},
+						main.authors,
+						'',
+						main.files,
+						main.details,
+						main.media,
+					),
 				);
 
 			return { platform, locale: entry.locale, label: `${label} · ${entry.label}`, session };
