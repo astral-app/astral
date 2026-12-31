@@ -21,7 +21,8 @@ import { pickingObject, setPickedNodes, setPickingObject } from '~/studio/object
 import { inspecting, restyling, setRestyling } from './inspecting';
 import { TrailPanel, type TrailTools } from './trail-panel';
 import { WhyPanel } from './why-panel';
-import { clickedWord, textOf } from './clicked-word';
+import { textOf } from './clicked-word';
+import { clickedWord } from './text-links';
 import type { ShownWord } from '~/studio/word-trail';
 
 type Picked = {
@@ -395,16 +396,18 @@ export function PhoenixInspector(props: {
 			return;
 		}
 
-		const text = textOf(element, found.node);
-		const words = text
-			? { text, word: clickedWord(element, text, event.clientX, event.clientY) }
-			: undefined;
+		const text = textOf(found.node);
+		const point = { x: event.clientX, y: event.clientY };
+		const word = text ? clickedWord(element, text, point) : undefined;
 
-		void props
-			.why(id)
-			.then(({ target, steps }) =>
-				setInspected({ ...found, target: target ?? undefined, steps, words }),
-			);
+		void Promise.all([props.why(id), word]).then(([{ target, steps }, clicked]) =>
+			setInspected({
+				...found,
+				target: target ?? undefined,
+				steps,
+				words: text ? { text, word: clicked } : undefined,
+			}),
+		);
 	}
 
 	function pick(event: MouseEvent) {
