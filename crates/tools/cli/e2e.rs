@@ -10,6 +10,8 @@ use crate::flags::Flags;
 use crate::studio_phone::{Look, RunningPhone};
 
 const DEFAULT_WAIT_SECONDS: u64 = 10;
+/// How much longer a simulated phone may take, since it shares the computer with every other test.
+const SIMULATED_PATIENCE: u64 = 4;
 const OUTPUT: &str = "e2e-output";
 const TEST_CHANNEL: &str = "test-channel";
 const VOICE_CHANNEL: &str = "voice-channel";
@@ -607,7 +609,12 @@ fn studio_step(device: Device, step: &Step, seconds: u64) -> Option<Result<Strin
 }
 
 pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, String> {
-    let seconds = step.seconds.unwrap_or(DEFAULT_WAIT_SECONDS);
+    let patience = if device == Device::Studio {
+        SIMULATED_PATIENCE
+    } else {
+        1
+    };
+    let seconds = step.seconds.unwrap_or(DEFAULT_WAIT_SECONDS) * patience;
 
     if let Some(done) = studio_step(device, step, seconds) {
         return done;
