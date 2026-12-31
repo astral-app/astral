@@ -1,9 +1,9 @@
 use serde_json::Value;
 
-use crate::bots::EPHEMERAL;
 use crate::ids;
 use crate::mirrored::has_flag;
 use crate::state::{BLOCKED, World, is_private, is_thread, text};
+use astral_base::interactions::EPHEMERAL;
 
 const SILENT: u64 = 1 << 12;
 const EVERY_MESSAGE: u64 = 0;

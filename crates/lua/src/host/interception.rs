@@ -10,7 +10,7 @@ use super::history_pages::{self, Page};
 
 use super::http::{
     HttpDecision, HttpRequest, HttpResponse, MAXIMUM_HTTP_BODY, RequestHook, Returned,
-    apply_request_changes, cache_gif_results, call_request_hook, handle_interaction, has_commands,
+    apply_request_changes, cache_gif_results, call_request_hook, handle_interaction,
     is_interaction, is_message_history, matching_request_hook, may_leave_messages_out,
     next_request_plugin, note_skipped_hooks, request_hook_lives, request_hooks, response_from_json,
     shielded,
@@ -466,12 +466,11 @@ impl Interception {
 fn begin(mut request: HttpRequest, finished: Finished) -> Option<Outcome> {
     let is_oversized = request.body.len() > MAXIMUM_HTTP_BODY;
 
-    let handled =
-        if !is_oversized && is_interaction(&request.method, &request.path) && has_commands() {
-            handle_interaction(&mut request)
-        } else {
-            None
-        };
+    let handled = if !is_oversized && is_interaction(&request.method, &request.path) {
+        handle_interaction(&mut request)
+    } else {
+        None
+    };
 
     let seen_body: &[u8] = if is_oversized { &[] } else { &request.body };
 

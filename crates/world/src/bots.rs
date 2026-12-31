@@ -1,25 +1,22 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use astral_base::interactions::{
+    BUILT, CHANNEL_MENU, COMMAND, CONTROL, EPHEMERAL, FORM, MENTION_MENU, NO_ANSWER, PERSON_MENU,
+    ROLE_MENU, form_fields, is_built,
+};
+
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::mirrored::{CHANNEL_MENU, MENTION_MENU, PERSON_MENU, ROLE_MENU};
 use crate::rest::{Answer, public, unknown};
 use crate::state::{World, text};
 
 const BOTS: &str = include_str!("bots.toml");
-const COMMAND: u64 = 2;
-const CONTROL: u64 = 3;
-const FORM: u64 = 5;
 const REPLY_TYPE: u64 = 19;
 const COMMAND_TYPE: u64 = 20;
-pub(crate) const EPHEMERAL: u64 = 1 << 6;
 pub(crate) const THINKING: u64 = 1 << 7;
 const FAILS_AFTER_MS: i64 = 3000;
-const NO_ANSWER: u64 = 1;
-const BUILT: u64 = 1 << 15;
-const ROW: u64 = 1;
 
 #[derive(Deserialize)]
 struct Cast {
@@ -133,10 +130,6 @@ fn picked(data: &Value, value: &str) -> String {
     }
 }
 
-fn is_built(components: &[Value]) -> bool {
-    components.iter().any(|part| part["type"] != ROW)
-}
-
 fn given(body: &Value) -> BTreeMap<String, String> {
     let shown = |value: &Value| {
         value
@@ -145,14 +138,13 @@ fn given(body: &Value) -> BTreeMap<String, String> {
     };
 
     let options = body["data"]["options"].as_array().into_iter().flatten();
-    let fields = body["data"]["components"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|row| row["components"].as_array().into_iter().flatten());
     let mut given: BTreeMap<String, String> = options
         .map(|option| (text(option, "name").to_owned(), shown(&option["value"])))
-        .chain(fields.map(|field| (text(field, "custom_id").to_owned(), shown(&field["value"]))))
+        .chain(
+            form_fields(&body["data"]["components"])
+                .into_iter()
+                .map(|(name, value)| (name, shown(&value))),
+        )
         .collect();
 
     if let Some(values) = body["data"]["values"].as_array() {
