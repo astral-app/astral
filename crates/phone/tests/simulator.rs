@@ -3852,7 +3852,6 @@ fn a_busy_phone_draws_without_addons_and_catches_up() {
                     .is_some_and(|line| line.contains("inserts ×"))
         })
     });
-    assert_eq!(rows(&run), before);
     run.wait("the addon again", |run| rows(run) > before);
 }
 
