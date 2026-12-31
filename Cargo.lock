@@ -564,6 +564,7 @@ dependencies = [
  "astral-discord",
  "astral-graphics",
  "astral-lint",
+ "astral-markdown",
  "astral-pluto",
  "astral-pluto-vm",
  "astral-sounds",
@@ -595,6 +596,7 @@ version = "0.10.0"
 dependencies = [
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
