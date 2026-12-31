@@ -1,6 +1,34 @@
-local bench, enums = ...
+local enums, chunk, debug = ...
 local PATIENCE = 15
 local SETTLE = 0.3
+
+local function line_of_test()
+	local level = 2
+	while true do
+		local info = debug.getinfo(level, "Sl")
+		if not info then
+			return nil
+		end
+		if info.source == chunk then
+			return info.currentline
+		end
+		level = level + 1
+	end
+end
+
+local bench = setmetatable({}, {
+	__index = function(_, act)
+		return function(...)
+			local done, answer = coroutine.yield(act, line_of_test(), { ... })
+			if not done then
+				error(answer, 3)
+			end
+			return answer
+		end
+	end,
+})
+
+os = { clock = bench.clock, time = bench.time }
 
 astral = load("return " .. enums, "=enums")()
 phone = {}
@@ -156,3 +184,12 @@ end
 
 phone.shows = bench.shows
 phone.eval = bench.eval
+
+return function(test)
+	local failed_at
+	local passed, message = xpcall(test, function(message)
+		failed_at = line_of_test()
+		return message
+	end)
+	return passed, message, failed_at
+end

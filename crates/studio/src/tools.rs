@@ -195,6 +195,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_silence": Json<phone::SilenceCommand> => phone::SilenceReply = |Json(command)| phone::silence(command);
     #[cfg(feature = "preview")]
+    "phone_addon_test": Json<phone::AddonTestCommand> => () = |Json(command)| phone::addon_test(command);
+    #[cfg(feature = "preview")]
     "phone_contrast": Nothing => Vec<astral_core::app::ui_audit::ContrastFailure> = |_| phone::contrast();
     #[cfg(feature = "preview")]
     "phone_judge": Json<phone::JudgeCommand> => phone::JudgeReply = |Json(command)| phone::judge(command);

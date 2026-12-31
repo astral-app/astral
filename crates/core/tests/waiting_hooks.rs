@@ -58,7 +58,7 @@ fn start(name: &str, required: bool) -> MutexGuard<'static, ()> {
     write(
         &folder.join("manifest.toml"),
         &format!(
-            "id = '{PLUGIN}'\nname = 'Waiting'\nversion = '1.0'\nmin_api_version = '0.36.0'\nmain = 'main.lua'\npermissions = ['net.discord', 'messages.local']\n"
+            "id = '{PLUGIN}'\nname = 'Waiting'\nversion = '1.0'\nmin_api_version = '0.37.0'\nmain = 'main.lua'\npermissions = ['net.discord', 'messages.local']\n"
         ),
     );
     write(

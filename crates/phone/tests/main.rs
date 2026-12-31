@@ -1,3 +1,4 @@
+mod addon_test;
 mod bridge;
 mod bridge_log;
 mod chaos;

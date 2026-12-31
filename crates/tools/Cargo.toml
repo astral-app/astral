@@ -1,6 +1,6 @@
 [package]
 name = "astral-tools"
-version = "0.87.0"
+version = "0.88.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -45,6 +45,9 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dependencies.astral-devices]
 path = "../devices"
+
+[dependencies.astral-launcher]
+path = "../launcher"
 
 [dependencies.astral-tools-build]
 path = "../tools-build"

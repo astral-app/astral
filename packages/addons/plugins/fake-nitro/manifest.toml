@@ -1,8 +1,8 @@
 id = "astral.fake-nitro"
 name = "Fake Nitro"
 description = "Sends emojis and stickers you can't use as links, shows other people's as real ones, and unlocks Nitro themes and app icons on this device."
-version = "0.0.3"
-min_api_version = "0.36.0"
+version = "0.0.4"
+min_api_version = "0.37.0"
 icon = "NitroWheelIcon"
 main = "main.lua"
 permissions = [

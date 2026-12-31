@@ -46,6 +46,9 @@ path = "../lint"
 [dependencies.astral-mirror]
 path = "../mirror"
 
+[dependencies.astral-pluto-vm]
+path = "../pluto-vm"
+
 [dependencies.astral-text]
 path = "../text"
 

@@ -1,3 +1,4 @@
+pub mod addon_test;
 mod bridge;
 pub mod bridge_log;
 mod busy;
