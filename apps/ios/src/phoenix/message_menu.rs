@@ -2,6 +2,7 @@ use core::cell::RefCell;
 use core::time::Duration;
 use std::sync::{Once, OnceLock};
 
+use astral_core::app::drags::Touch;
 use block2::{DynBlock, RcBlock};
 use dispatch2::{DispatchQueue, DispatchTime};
 
@@ -23,6 +24,9 @@ const OVERFLOW_ACTION_PREFIX: &str = "astral.tap.overflow.";
 const CHANNEL_PREFIX: &str = "navigation.channel:";
 const TOUCHES: isize = 0;
 const BEGAN: isize = 0;
+const MOVED: isize = 1;
+const ENDED: isize = 3;
+const CANCELLED: isize = 4;
 const MESSAGE_DEPTH: u32 = 12;
 const LABEL_DEPTH: usize = 6;
 const INVISIBLE_ALPHA: CGFloat = 0.01;
@@ -261,12 +265,34 @@ fn message_in_cell(view: &AnyObject) -> u64 {
         .map_or(0, |cell| message_in(&cell, 0))
 }
 
+fn follow_drag(touch: &AnyObject) {
+    let phase: isize = unsafe { msg_send![touch, phase] };
+
+    let step = match phase {
+        BEGAN => Touch::Down,
+        MOVED => {
+            let nothing: *const AnyObject = core::ptr::null();
+            let point: CGPoint = unsafe { msg_send![touch, locationInView: nothing] };
+            Touch::Moved(point.y as f32)
+        }
+        ENDED => Touch::Up,
+        CANCELLED => Touch::Cancelled,
+        _ => return,
+    };
+
+    astral_core::app::drags::touched(step);
+}
+
 fn note_touches(event: &AnyObject) {
     let touches: Retained<AnyObject> = unsafe { msg_send![event, allTouches] };
     let touches: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*touches, allObjects] };
 
     for touch in &touches {
         crate::phoenix::tooltips::astral_note_touch(&touch);
+    }
+
+    if let Some(touch) = touches.firstObject() {
+        follow_drag(&touch);
     }
 
     let began = touches.iter().find_map(|touch| {

@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use crate::runtime::java::GlobalRef;
 use astral_core::app;
+use astral_core::app::drags;
 use astral_core::app::touch_area::Area;
 use astral_core::render::tooltip;
 use jni::errors::Result;
@@ -23,6 +24,9 @@ const MEASURE_UNSPECIFIED: i32 = 0;
 const ACTION_DOWN: i32 = 0;
 const NOTED_PREFIXES: [&str; 2] = ["navigation.channel:", "message.sticker:"];
 const MAXIMUM_VISITED: usize = 4096;
+const ACTION_UP: i32 = 1;
+const ACTION_MOVE: i32 = 2;
+const ACTION_CANCEL: i32 = 3;
 
 struct Touch {
     x: f32,
@@ -244,6 +248,53 @@ fn takes_touch(env: &mut Env, chain: &JObject) -> Result<bool> {
     touch_areas::takes(env, &activity, &event, area)
 }
 
+/// Hands the touch to a held node that is being dragged, and answers whether Discord should not see it.
+fn follow_drag(env: &mut Env, chain: &JObject) -> Result<bool> {
+    let event = java::argument(env, chain, 0)?;
+
+    if event.is_null() {
+        return Ok(false);
+    }
+
+    let action = env
+        .call_method(
+            &event,
+            jni::jni_str!("getActionMasked"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
+
+    let touch = match action {
+        ACTION_DOWN => drags::Touch::Down,
+        ACTION_MOVE if !drags::is_dragging() => return Ok(false),
+        ACTION_MOVE => {
+            let y = env
+                .call_method(&event, jni::jni_str!("getRawY"), jni::jni_sig!("()F"), &[])?
+                .f()?;
+            let activity = java::this_object(env, chain)?;
+            let (density, _) = density_and_width(env, &activity)?;
+            drags::Touch::Moved(y / density)
+        }
+        ACTION_UP => drags::Touch::Up,
+        ACTION_CANCEL => drags::Touch::Cancelled,
+        _ => return Ok(false),
+    };
+
+    let is_dragging = drags::touched(touch);
+
+    if is_dragging && touch == drags::Touch::Up {
+        env.call_method(
+            &event,
+            jni::jni_str!("setAction"),
+            jni::jni_sig!("(I)V"),
+            &[JValue::Int(ACTION_CANCEL)],
+        )?;
+    }
+
+    Ok(is_dragging && matches!(touch, drags::Touch::Moved(_)))
+}
+
 pub fn watch_touches(env: &mut Env) -> Result<()> {
     let activity = env.find_class(jni::jni_str!("android/app/Activity"))?;
     let motion_event = env.find_class(jni::jni_str!("android/view/MotionEvent"))?;
@@ -253,6 +304,12 @@ pub fn watch_touches(env: &mut Env) -> Result<()> {
             Ok(true) => return java::boxed_bool(env, true),
             Ok(false) => {}
             Err(error) => java::log_failure(env, "note the pressed node", Err(error)),
+        }
+
+        match follow_drag(env, chain) {
+            Ok(true) => return java::boxed_bool(env, true),
+            Ok(false) => {}
+            Err(error) => java::log_failure(env, "follow a dragged node", Err(error)),
         }
 
         java::proceed(env, chain)
