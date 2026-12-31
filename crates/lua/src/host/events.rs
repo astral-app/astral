@@ -831,6 +831,7 @@ pub fn needs_gateway_events() -> bool {
 
     super::http::has_commands()
         || crate::discord::settings_override::active()
+        || super::live::is_followed()
         || host::plugins().into_iter().any(|plugin| {
             let plugin = unsafe { &*plugin };
             plugin.running()
@@ -996,6 +997,7 @@ fn show_oversized_ready(message: &[u8]) {
     let kind = EventKind::Named(large_ready::READY.to_owned());
     super::voice::observe_gateway(message, &kind);
     super::threads::observe_gateway(message, &kind);
+    super::live::observe(large_ready::READY, message);
     activate_dormant_plugins(&kind);
 
     if !has_gateway_subscriber(large_ready::READY) {
@@ -1150,6 +1152,12 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     super::voice::observe_gateway(message, &kind);
     super::threads::observe_gateway(message, &kind);
     note_chat_pulse(message, &kind);
+
+    if sender.is_none()
+        && let EventKind::Named(kind) = &kind
+    {
+        super::live::observe(kind, message);
+    }
 
     activate_dormant_plugins(&kind);
 

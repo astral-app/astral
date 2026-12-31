@@ -4134,6 +4134,7 @@ fn settings_links_wait_for_a_busy_phone(work: &Path) {
         "you_tab_settings_button",
         "settings.row.account",
     ];
+
     const ANSWERS_AFTER: Duration = Duration::from_millis(200);
     const LIMIT: Duration = Duration::from_secs(20);
 
@@ -8328,17 +8329,30 @@ fn plugin_conflicts(work: &Path) {
     assert_eq!(conflicts("astral.conflict-reader"), json!([]));
 }
 
-fn with_event_permissions(permissions: &str) -> String {
-    let (_, members) = astral_core::support::enums::ALL
+fn members_of(wanted: &str) -> &'static [(&'static str, &'static str)] {
+    astral_core::support::enums::ALL
         .iter()
-        .find(|(name, _)| *name == "Event")
-        .expect("the Event enum");
+        .find(|(name, _)| *name == wanted)
+        .map(|(_, members)| *members)
+        .unwrap_or_else(|| panic!("the {wanted} enum"))
+}
+
+fn with_enum_permissions(permissions: &str) -> String {
+    use astral_core::lua::host::{live, ui};
+    use astral_core::support::enums::{Event, LiveSource};
+
     let mut lines: Vec<String> = permissions.lines().map(str::to_owned).collect();
 
-    for (member, value) in *members {
-        let event = astral_core::support::enums::Event::parse(value).expect("a known event");
-        let permission = astral_core::lua::host::ui::event_permission(event).value();
+    for (member, value) in members_of("Event") {
+        let event = Event::parse(value).expect("a known event");
+        let permission = ui::event_permission(event).value();
         lines.push(format!("\"astral.Event.{member}\" = \"{permission}\""));
+    }
+
+    for (member, value) in members_of("LiveSource") {
+        let source = LiveSource::parse(value).expect("a known source");
+        let permission = live::permission(source).value();
+        lines.push(format!("\"astral.LiveSource.{member}\" = \"{permission}\""));
     }
 
     lines.sort();
@@ -8380,7 +8394,7 @@ fn runtime_surface_matches_the_sdk(work: &Path) {
     );
     let expected = format!(
         "{PERMISSION_MAP_HEADER}{}\n",
-        with_event_permissions(&permissions)
+        with_enum_permissions(&permissions)
     );
 
     if std::env::var_os("ASTRAL_UPDATE_PERMISSIONS").is_some() {
