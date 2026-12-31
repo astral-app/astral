@@ -355,7 +355,7 @@ pub fn write(layers: &[Layer]) -> Result<String, String> {
     let helpers = helpers(layers);
 
     if !helpers.is_empty() {
-        let _ = write!(code, "{helpers}\n");
+        let _ = writeln!(code, "{helpers}");
     }
 
     code.push_str(PAINT);
