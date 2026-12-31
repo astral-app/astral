@@ -1,4 +1,5 @@
 use crate::marks;
+use crate::origins;
 use crate::text::Str;
 use crate::value::Kind;
 use std::cell::RefCell;
@@ -1433,6 +1434,10 @@ impl Vm {
             return false;
         };
 
+        if origins::needs_place(&native, &self.stack[base..base + count]) {
+            return false;
+        }
+
         let native = (*native).clone();
 
         native
@@ -1444,9 +1449,12 @@ impl Vm {
     #[inline(always)]
     fn call_native(&mut self, native: &Native, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         let _marks = marks::enter(native, &arguments);
+        let _origins = origins::enter(&self.frames, native, &arguments);
         let receiver = marks::receiver(&arguments);
+        let changed = origins::receiver(&arguments);
         let outcome = (native.call)(self, arguments);
         marks::keep(receiver.as_deref());
+        origins::keep(changed.as_deref());
 
         outcome
     }
@@ -1588,6 +1596,10 @@ impl Vm {
             return false;
         };
 
+        if origins::needs_place_to_join(&self.stack[at..at + count]) {
+            return false;
+        }
+
         if self.charge_result(length).is_err() {
             return false;
         }
@@ -1607,7 +1619,9 @@ impl Vm {
         wanted: i32,
     ) -> bool {
         let produced = {
-            let _marks = marks::enter(native, &self.stack[base..base + count]);
+            let arguments = &self.stack[base..base + count];
+            let _marks = marks::enter(native, arguments);
+            let _origins = origins::enter(&self.frames, native, arguments);
             quick(self, base, count)
         };
 
@@ -1713,9 +1727,12 @@ impl Vm {
     ) -> Result<usize, Error> {
         let arguments = &self.stack[base..base + count];
         let _marks = marks::enter(native, arguments);
+        let _origins = origins::enter(&self.frames, native, arguments);
         let receiver = marks::receiver(arguments);
+        let changed = origins::receiver(arguments);
         let outcome = host(self, base, count);
         marks::keep(receiver.as_deref());
+        origins::keep(changed.as_deref());
 
         outcome
     }
@@ -2423,7 +2440,10 @@ impl Vm {
             joined.extend_from_slice(&a);
             joined.extend_from_slice(&b);
             let marks = Str::marks(&a) | Str::marks(&b);
-            return Ok(Value::Str(Str::copied(&joined, marks)));
+            let joined = Value::Str(Str::copied(&joined, marks));
+            origins::joined_pair(&self.frames, left, right, &joined);
+
+            return Ok(joined);
         }
 
         let mut handler = self.metamethod(left, Event::Concat);
@@ -3594,7 +3614,9 @@ impl Vm {
                         if let Some(length) = plain_length(&self.stack[ra..ra + count]) {
                             self.sync_pc(pc);
                             attempt!(self.charge_result(length));
-                            let joined = concat_plain(&self.stack[ra..ra + count], length);
+                            let values = &self.stack[ra..ra + count];
+                            let joined = concat_plain(values, length);
+                            origins::joined(&self.frames, values, &joined);
                             self.stack[ra].store(joined);
                             continue;
                         }

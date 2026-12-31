@@ -654,6 +654,7 @@ fn push_lazy(lua: &mut Lua, raw: &str) -> bool {
     }
 
     lua.push_bytes(raw.as_bytes());
+    host::text_origins::label_text(lua);
 
     if !lua.pcall(1, 1) {
         lua.pop(1);
@@ -742,6 +743,7 @@ fn ask_gateway_subscribers(
             };
 
             let top = lua.top();
+            host::text_origins::comes_from(host::text_origins::EVENT, || kind.clone());
             lua.push_reference(reference);
             lua.create_table(0, 4);
             lua.set_text("type", &kind);

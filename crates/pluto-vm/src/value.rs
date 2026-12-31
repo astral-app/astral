@@ -1,4 +1,5 @@
 use crate::marks::{self, Marks};
+use crate::origins::{self, Origin};
 use crate::text::Str;
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -48,6 +49,7 @@ pub struct Userdata {
     pub meta: RefCell<Option<TableRef>>,
     /// What it was made or changed with, which text read from it carries on.
     pub marks: Cell<Marks>,
+    pub(crate) origin: Cell<Origin>,
     graveyard: RefCell<Option<Graveyard>>,
 }
 
@@ -69,6 +71,7 @@ impl Userdata {
             size: Cell::new(size),
             meta: RefCell::new(None),
             marks: Cell::new(marks::current()),
+            origin: Cell::new(origins::current()),
             graveyard: RefCell::new(None),
         }
     }
@@ -105,6 +108,7 @@ impl Drop for Userdata {
                 size: Cell::new(self.size.get()),
                 meta: RefCell::new(self.meta.get_mut().take()),
                 marks: Cell::new(self.marks.get()),
+                origin: Cell::new(self.origin.get()),
                 graveyard: RefCell::new(None),
             })));
             return;
@@ -127,6 +131,7 @@ pub struct Native {
     pub host: Option<Box<QuickFn>>,
     /// The marks of the call that made it, such as the text a `gmatch` iterator walks.
     pub marks: Marks,
+    pub(crate) origin: Origin,
     held: Option<Rc<[Value]>>,
 }
 
@@ -727,6 +732,7 @@ impl Value {
             quick: None,
             host: None,
             marks: marks::current(),
+            origin: origins::current(),
             held: None,
         }))
     }
@@ -742,6 +748,7 @@ impl Value {
             quick: Some(Box::new(quick)),
             host: None,
             marks: marks::current(),
+            origin: origins::current(),
             held: None,
         }))
     }
@@ -762,6 +769,7 @@ impl Value {
             quick: None,
             host: None,
             marks: marks::current(),
+            origin: origins::current(),
             held: Some(held),
         }))
     }
@@ -784,6 +792,7 @@ impl Value {
                 host(vm, &shared, base, count)
             })),
             marks: marks::current(),
+            origin: origins::current(),
             held: Some(held),
         }))
     }

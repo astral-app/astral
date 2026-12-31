@@ -53,6 +53,7 @@ path = "../mirror"
 
 [dependencies.astral-pluto-vm]
 path = "../pluto-vm"
+features = ["origins"]
 
 [dependencies.astral-text]
 path = "../text"

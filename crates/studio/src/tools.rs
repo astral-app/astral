@@ -236,6 +236,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_keyboard": Json<f64> => () = |Json(height)| phone::keyboard(height);
     #[cfg(feature = "preview")]
+    "phone_came_from": Json<astral_phone::came_from::Question> => Option<astral_phone::came_from::Trail> = |Json(question)| phone::came_from(&question);
+    #[cfg(feature = "preview")]
     "phone_why": Json<i64> => astral_phone::Why = |Json(node)| phone::why(node);
     #[cfg(feature = "preview")]
     "phone_event": Json<astral_phone::Input> => bool = |Json(happened)| phone::event(happened);
