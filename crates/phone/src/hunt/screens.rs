@@ -216,11 +216,13 @@ pub fn seen(simulator: &mut Simulator) -> Vec<Seen> {
             let after = counted
                 .entry((control.label.clone(), control.hold))
                 .or_default();
+
             let deed = Deed::Press {
                 label: control.label,
                 after: *after,
                 hold: control.hold,
             };
+
             *after += 1;
             let node = locate(&tree, i64::from(control.node), &mut Vec::new())
                 .filter(|node| !is_astrals(node))?;

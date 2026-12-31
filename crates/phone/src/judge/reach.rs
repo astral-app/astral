@@ -44,7 +44,7 @@ pub fn made_by(plugin: &str, node: &Value) -> Option<Option<usize>> {
 }
 
 /// Whether a control is one of astral's own, not something an addon draws or the button it has in its settings.
-pub(crate) fn is_astrals(node: &Value) -> bool {
+pub(super) fn is_astrals(node: &Value) -> bool {
     let id = routes::id_of(node);
 
     ASTRALS.iter().any(|prefix| id.starts_with(prefix))

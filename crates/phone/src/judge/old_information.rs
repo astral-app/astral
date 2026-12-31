@@ -33,6 +33,7 @@ const MOST_DOUBTS: usize = 3;
 const HIDDEN: &str = "hidden";
 const LONGEST_SHOWN: usize = 80;
 const NOTHING: &str = "nothing";
+pub(crate) const WITHOUT_TEXT: &str = " without a text";
 const IDENTIFIER: &str = "accessibilityId";
 const RADIUS: &str = "radius";
 const WORDS: [&str; 2] = ["text", "accessibilityLabel"];
@@ -132,7 +133,7 @@ fn is_reworded(node: &Value, plugin: &str) -> bool {
 }
 
 impl Part {
-    fn of(node: &Value, plugin: &str) -> Self {
+    pub(crate) fn of(node: &Value, plugin: &str) -> Self {
         let mut props = node["props"].as_object().cloned().unwrap_or_default();
         props.remove(IDENTIFIER);
 
@@ -155,18 +156,27 @@ impl Part {
         }
     }
 
-    fn words(&self) -> String {
+    /// What it says, without a text it only repeats for a screen reader.
+    pub(crate) fn words(&self) -> String {
         let own = WORDS
             .iter()
             .filter_map(|name| self.props.get(*name))
             .map(plain)
-            .find(|words| !words.is_empty());
-
-        own.into_iter()
-            .chain(self.children.iter().map(Self::words))
+            .find(|words| !words.is_empty())
+            .unwrap_or_default();
+        let inside = self
+            .children
+            .iter()
+            .map(Self::words)
             .filter(|words| !words.is_empty())
             .collect::<Vec<_>>()
-            .join(" ")
+            .join(" ");
+
+        if own == inside {
+            own
+        } else {
+            format!("{own} {inside}").trim().to_owned()
+        }
     }
 
     pub(crate) fn has_maker(&self) -> bool {
@@ -236,7 +246,7 @@ fn told(parts: &[Part]) -> String {
         return shortened(words.join(" ").trim());
     }
 
-    format!("{} without a text", parts.len())
+    format!("{}{WITHOUT_TEXT}", parts.len())
 }
 
 /// How two drawings of a screen differ in what the addon made or changed.

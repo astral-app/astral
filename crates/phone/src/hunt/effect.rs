@@ -9,10 +9,12 @@ use serde_json::Value;
 use super::mutate::simpler;
 use super::samples::samples;
 use super::{Attempt, Deed, Hunt, screens};
+
 use crate::judge::old_information::{
-    Difference, Part, changed_from, kind_of, look, plain, shortened,
+    Difference, Part, WITHOUT_TEXT, changed_from, kind_of, look, plain, shortened,
 };
-use crate::judge::reach::{is_astrals, made_by};
+
+use crate::judge::reach::made_by;
 use crate::judge::stage::Outbox;
 use crate::routes;
 use crate::simulator::Simulator;
@@ -33,14 +35,19 @@ const COST_OF_A_VISIT: usize = 36;
 const SAMPLES_FOR_ONE: usize = 4;
 const VISITS_FOR_ONE: usize = 4;
 const PLACES_FOR_ONE: usize = 3;
+
 /// Every so many tries follow what the addon's own conditions ask for.
 const TRIES_FOR_A_HUNTED: usize = 4;
+
 /// Longer than a toast stays.
 const PATIENCE_MS: f64 = 4000.0;
+
 /// Longer than an addon usually lets several changes gather before it draws.
 const GLANCE_MS: f64 = 300.0;
+
 /// How often a patient phone looks after each step.
 const PATIENT_LOOKS: usize = 2;
+
 const TICKS_OF_A_WAIT: usize = 3;
 const HELD_MESSAGE: &str = "hold message-row";
 const MENU_FUNCTION: &str = "message_action";
@@ -197,17 +204,20 @@ fn sign_of(difference: &Difference) -> Sign {
     )
 }
 
+/// What only `all` holds. The same thing with another number, such as a time, is not different.
 fn only_in(all: &[String], others: &[String]) -> Vec<String> {
     let mut left = others.to_vec();
 
     all.iter()
-        .filter(|one| match left.iter().position(|other| other == *one) {
-            Some(place) => {
-                left.swap_remove(place);
-                false
-            }
-            None => true,
-        })
+        .filter(
+            |one| match left.iter().position(|other| kind_of(other) == kind_of(one)) {
+                Some(place) => {
+                    left.swap_remove(place);
+                    false
+                }
+                None => true,
+            },
+        )
         .cloned()
         .collect()
 }
@@ -404,6 +414,7 @@ impl Search {
         let samples = samples(simulator, &hunt.events);
         let first_sample = samples.first().cloned().unwrap_or_default();
         let visits = screens::visits(simulator);
+
         let mut search = Self {
             hunt,
             planned: BTreeMap::new(),
@@ -417,6 +428,7 @@ impl Search {
             tries: 0,
             found: None,
         };
+
         search.plan(0, Attempt::from_start(Vec::new()));
 
         for (place, deeds) in samples.into_iter().enumerate() {
@@ -438,11 +450,13 @@ impl Search {
                 deeds.as_slice(),
                 [Deed::Open { route }] if simulator.screen_shows_any(route, &search.named)
             );
+
             let cost = if is_named {
                 COST_OF_A_NAMED_VISIT
             } else {
                 COST_OF_A_VISIT
             };
+
             search.plan(cost + place / VISITS_FOR_ONE, Attempt::from_start(deeds));
         }
 
@@ -652,12 +666,14 @@ impl Search {
                 .named
                 .contains(control.identifier.split(':').next().unwrap_or_default())
                 || (self.adds_to_menus && control.kind == HELD_MESSAGE);
+
             let of_another_alike = match (is_fresh, is_named) {
                 (true, true) => COST_OF_ANOTHER_WANTED,
                 (false, true) => COST_OF_ANOTHER_NAMED,
                 (true, false) => COST_OF_ANOTHER_FRESH,
                 (false, false) => COST_OF_ANOTHER_ALIKE,
             };
+
             let alike = self.alike.entry((control.kind, is_fresh)).or_default();
             let cost = steps * COST_OF_A_STEP
                 + if is_named { 0 } else { COST_OF_A_STEP }
@@ -776,25 +792,36 @@ struct Outlined<'a> {
 }
 
 impl Outlined<'_> {
-    fn is_here(&self, node: &Value, around: &str) -> bool {
-        kind_of(around) == kind_of(self.element)
-            && match self.property {
-                Some(property) => shortened(&plain(&node["props"][property])) == self.with,
-                None => made_by(self.plugin, node).is_some() && !is_astrals(node),
-            }
+    fn is_changed(&self, node: &Value, element: &str) -> bool {
+        self.property.is_some_and(|property| {
+            kind_of(element) == kind_of(self.element)
+                && shortened(&plain(&node["props"][property])) == self.with
+        })
     }
 
-    fn collect(&self, node: &Value, around: &str, found: &mut Vec<i64>) {
-        let own = general(routes::id_of(node));
-        let around = if own.is_empty() { around } else { &own };
+    /// Whether the addon put this part into the element, and it says what was found.
+    fn is_added(&self, node: &Value, parent: &str) -> bool {
+        self.property.is_none()
+            && kind_of(parent) == kind_of(self.element)
+            && made_by(self.plugin, node).is_some()
+            && self.says(&Part::of(node, self.plugin).words())
+    }
 
-        if self.is_here(node, around) {
+    fn says(&self, words: &str) -> bool {
+        self.with.ends_with(WITHOUT_TEXT) || (!words.is_empty() && self.with.contains(words))
+    }
+
+    fn collect(&self, node: &Value, parent: &str, found: &mut Vec<i64>) {
+        let own = general(routes::id_of(node));
+        let element = if own.is_empty() { parent } else { &own };
+
+        if self.is_changed(node, element) || self.is_added(node, parent) {
             found.extend(node["id"].as_i64());
             return;
         }
 
         for child in node["children"].as_array().into_iter().flatten() {
-            self.collect(child, around, found);
+            self.collect(child, element, found);
         }
     }
 }

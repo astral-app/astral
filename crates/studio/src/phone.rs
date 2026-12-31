@@ -47,6 +47,10 @@ static STREAMS: Mutex<Option<HashMap<u64, Parser>>> = Mutex::new(None);
 static RECORDED: Mutex<Option<Har>> = Mutex::new(None);
 static REPLAYED: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
 static REQUESTS: Mutex<Option<Requests>> = Mutex::new(None);
+
+/// Where every attempt starts.
+const FIRST_SCREEN: &str = "chat";
+
 static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
 static TRYING: Mutex<Option<Trying>> = Mutex::new(None);
 static LOOP: Mutex<PageLoop<Frame>> = Mutex::new(PageLoop::new());
@@ -761,6 +765,7 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
             HuntReply::Done(())
         }),
         HuntCommand::Prepare { plugin, attempt } => with_phone(|simulator| {
+            simulator.visit(FIRST_SCREEN);
             astral_phone::hunt::prepare(simulator, &plugin, &attempt);
             HuntReply::Done(())
         }),

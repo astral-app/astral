@@ -113,6 +113,7 @@ impl Library {
         let Some(source) = self.sources.get(name) else {
             return false;
         };
+
         let mut is_there = false;
 
         let mut look = |property: &str, text: &[u8]| {

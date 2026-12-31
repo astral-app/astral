@@ -135,6 +135,7 @@ fn special_messages(simulator: &Simulator, created: &Value) -> Vec<Value> {
 fn changes_here(simulator: &Simulator, created: &Value) -> Vec<Vec<Value>> {
     let world = simulator.server();
     let id = simulator.channel();
+
     let Some(channel) = world.channels.get(id) else {
         return Vec::new();
     };

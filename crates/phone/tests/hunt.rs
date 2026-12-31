@@ -52,6 +52,10 @@ fn hunted(name: &str) -> (Simulator, PathBuf) {
 }
 
 fn phone_with(name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
+    phone_at(NOW_MS, name, install)
+}
+
+fn phone_at(now_ms: f64, name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
     let root = std::env::temp_dir().join(format!("astral-hunt-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let plugins = root.join("plugins");
@@ -63,12 +67,12 @@ fn phone_with(name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
     .expect("settings");
     install(&plugins.join(name));
     let setup: Setup = serde_json::from_value(json!({
-        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": NOW_MS, "scene": "lounge",
+        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms, "scene": "lounge",
     }))
     .expect("a setup");
     let mut simulator = Simulator::start(setup, fast_clock::answer).expect("a phone");
     simulator.boot();
-    simulator.tick(NOW_MS);
+    simulator.tick(now_ms);
 
     (simulator, root)
 }
@@ -168,7 +172,11 @@ fn what_it_does() {
         .join("../../packages/addons/plugins")
         .join(&name);
     let id = id_in(&source);
-    let (mut simulator, root) = phone_with(&name, |folder| copy_all(&source, folder));
+    let (mut simulator, root) = phone_at(
+        (fast_clock::real_seconds() * 1000.0).round(),
+        &name,
+        |folder| copy_all(&source, folder),
+    );
     add_screens(&mut simulator);
     let begun = fast_clock::real_seconds();
     let mut search = Search::begin(&mut simulator, &id, SEEDS[0]).expect("a search");
