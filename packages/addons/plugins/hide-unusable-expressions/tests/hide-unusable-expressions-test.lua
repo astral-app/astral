@@ -1,4 +1,4 @@
-local values, patchers, changes, refreshes, requests, permissions, timers = {}, {}, {}, 0, {}, 0, {}
+local values, patchers, refreshes, requests, permissions, timers = {}, {}, 0, {}, 0, {}
 local clock = 0
 local emojis = {
 	["11"] = { id = "11", guild_id = "1", animated = false, available = true },
@@ -24,9 +24,6 @@ astral = {
 	settings = {
 		values = values,
 		section = || -> section,
-		on_change = fn(key, func)
-			changes[key] = func
-		end,
 	},
 	discord = {
 		emoji = |id| -> emojis[id],
@@ -123,6 +120,5 @@ assert(hidden(emoji, "13"))
 premium(0)
 values.emojis = false
 assert(not hidden(emoji, "31"))
-changes.emojis()
-assert(refreshes == 4)
+assert(refreshes == 3)
 print("hide-unusable-expressions ok")

@@ -10,10 +10,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::hunt::{press, restart};
+use crate::input::Input;
 use crate::journal::{Cause, Journal};
 use crate::routes::Touch;
-use crate::session::identified;
+use crate::session::{hearing, identified_by};
 use crate::simulator::Simulator;
+use crate::together::{general, link_in, message_like};
 
 const PATCH: &str = "astral.ui.patch";
 const INSERT: &str = "astral.ui.insert";
@@ -58,6 +60,26 @@ pub enum Again {
     },
     System {
         event: String,
+    },
+    Slide {
+        identifier: String,
+        value: f64,
+    },
+    Row {
+        identifier: String,
+        twice: bool,
+    },
+    Link {
+        identifier: String,
+        link: String,
+        text: String,
+    },
+    Dismiss,
+    Reply {
+        message: String,
+    },
+    Condition {
+        input: Input,
     },
 }
 
@@ -212,10 +234,23 @@ pub fn leading_to(journal: &Journal, moment: u64) -> Result<Replay, String> {
 }
 
 fn node_of(simulator: &mut Simulator, identifier: &str, after: usize) -> Option<i32> {
-    identified(&simulator.phone().tree()?, identifier, false, after)
+    let wanted = general(identifier);
+
+    identified_by(&simulator.phone().tree()?, after, |own| {
+        general(own) == wanted
+    })
 }
 
-fn act(simulator: &mut Simulator, deed: &Again) {
+fn field_of(simulator: &mut Simulator, identifier: &str, event: &str) -> Option<i32> {
+    let wanted = general(identifier);
+
+    hearing(&simulator.phone().tree()?, event, |own| {
+        general(own) == wanted
+    })
+}
+
+/// Does `deed`, or answers false when the phone does not show what it needs.
+pub(crate) fn act(simulator: &mut Simulator, deed: &Again) -> bool {
     match deed {
         Again::Press {
             identifier,
@@ -224,33 +259,70 @@ fn act(simulator: &mut Simulator, deed: &Again) {
         } => {
             let touch = if *hold { Touch::Hold } else { Touch::Tap };
 
-            if let Some(node) = node_of(simulator, identifier, *after) {
-                simulator.touch(&[node], touch);
-            }
+            let Some(node) = node_of(simulator, identifier, *after) else {
+                return false;
+            };
+
+            simulator.touch(&[node], touch);
         }
-        Again::PressNamed { label, hold } => press(simulator, label, 0, *hold),
+        Again::PressNamed { label, hold } => return press(simulator, label, 0, *hold),
         Again::Type { label, text } => {
-            if let Some(node) = node_of(simulator, label, 0) {
-                simulator.type_into(node, text);
-            }
+            let Some(node) = field_of(simulator, label, "changeText") else {
+                return false;
+            };
+
+            simulator.type_into(node, text);
         }
         Again::Submit { label } => {
-            if let Some(node) = node_of(simulator, label, 0) {
-                simulator.submit(node);
-            }
+            let Some(node) = field_of(simulator, label, "changeText") else {
+                return false;
+            };
+
+            simulator.submit(node);
         }
-        Again::Back => {
-            simulator.back();
+        Again::Slide { identifier, value } => {
+            let Some(node) = field_of(simulator, identifier, "change") else {
+                return false;
+            };
+
+            simulator.slide(node, *value);
         }
-        Again::Open { route } => {
-            simulator.visit(route);
+        Again::Row { identifier, twice } => {
+            let Some(node) = node_of(simulator, identifier, 0) else {
+                return false;
+            };
+
+            simulator.press_row(&[node], *twice);
         }
+        Again::Link {
+            identifier,
+            link,
+            text,
+        } => {
+            let Some(node) = link_in(simulator, identifier, text) else {
+                return false;
+            };
+
+            simulator.tap_link(node, link, text);
+        }
+        Again::Dismiss | Again::Back => return simulator.back(),
+        Again::Reply { message } => {
+            let Some(message) = message_like(simulator, message) else {
+                return false;
+            };
+
+            simulator.reply_to(&message);
+        }
+        Again::Condition { input } => return simulator.happen(input.clone()),
+        Again::Open { route } => return simulator.visit(route),
         Again::Gateway { event } => simulator.gateway(event.clone()),
         Again::Person { command } => {
-            let _ = simulator.act_as(command);
+            return simulator.act_as(command).is_ok();
         }
         Again::System { event } => simulator.announce(event),
     }
+
+    true
 }
 
 struct Clock(f64);
@@ -275,6 +347,7 @@ fn runs(sites: &[Site], trail: &[Passed], function: usize) -> Vec<Stop> {
             .get(site)
             .is_some_and(|site| site.function == Some(function))
     };
+
     let mut runs: Vec<Stop> = Vec::new();
     let mut compared: Vec<Compared> = Vec::new();
 
@@ -369,6 +442,7 @@ fn unregistered(sites: &[Site], trail: &[Passed], callback: &Site) -> Silence {
             stop: None,
         };
     };
+
     let around = runs(sites, trail, function);
 
     if around.is_empty() {
@@ -542,6 +616,7 @@ fn answer(
     let sites = branches::sites();
     let everything: Vec<Passed> = until.iter().chain(since).cloned().collect();
     let failed = why_not_running(&question.plugin);
+
     let Some((id, callback)) = sites.iter().enumerate().find(|(_, site)| {
         site.kind == BranchKind::Callback && site.chunk == question.plugin && site.at == question.at
     }) else {
@@ -549,19 +624,23 @@ fn answer(
             .map(|message| Silence::Failed { message })
             .ok_or_else(|| "The addon's code has changed; choose the callback again".to_owned());
     };
+
     let handed = branches::handed()
         .into_iter()
         .rev()
         .find(|handed| handed.site == id);
+
     let Some(handed) = handed else {
         return Ok(failed.map_or_else(
             || unregistered(&sites, &everything, callback),
             |message| Silence::Failed { message },
         ));
     };
+
     let Some(function) = function_of(&sites, callback, &handed) else {
         return Err("The studio could not find that function's code".to_owned());
     };
+
     let ran = runs(&sites, since, function);
 
     if !ran.is_empty() {
@@ -614,10 +693,12 @@ pub fn explain(simulator: &mut Simulator, question: &Question) -> Result<Silence
         deeds, ends_there, ..
     } = &question.replay;
     let mut clock = Clock(simulator.now_ms());
+
     let (leading, last) = match deeds.split_last() {
         Some((last, leading)) if *ends_there => (leading, Some(last)),
         _ => (deeds.as_slice(), None),
     };
+
     branches::set_following(true);
     activity::record(true);
     activity::clear();

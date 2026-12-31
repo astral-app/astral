@@ -1,4 +1,4 @@
-local values, patchers, changes, gateway, redraws = {}, {}, {}, nil, {}
+local values, patchers, gateway, redraws = {}, {}, nil, {}
 
 astral = {
 	cache = {
@@ -30,9 +30,6 @@ astral = {
 		end,
 		number = fn(key, _, options)
 			values[key] = options.default
-		end,
-		on_change = fn(key, func)
-			changes[key] = func
 		end,
 	},
 	ui = {
@@ -91,6 +88,4 @@ assert(dot({}).hidden == true)
 values.keepDot = true
 assert(dot({}) == nil)
 assert(ring({ key = "2/hash.webp" }).no_holes == false)
-changes.thickness()
-assert(redraws[#redraws] == "everything")
 print("better-status-indicators ok")

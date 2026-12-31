@@ -1,12 +1,12 @@
 name: Install Whizzler
-description: Puts Whizzler, the compiler for CI's Rust checks, tests and quick phone builds, on the PATH for the pinned toolchain, from the homelab's own copy or the cache, and builds it from the pinned source when neither has it. Compiled crates stay in one depot on the homelab; a hosted runner restores the target folder main saved.
+description: Puts Whizzler, the compiler for CI's Rust checks, tests and quick phone builds, on the PATH for the pinned toolchain, from the homelab's own copy or the cache, and builds it from the pinned source when neither has it. Compiled crates stay in one depot on the homelab. Every job that names a target folder starts from the one main left, on the homelab's disk or in the Actions cache.
 
 inputs:
   targets:
     description: Extra Rust targets to install, separated by spaces
     default: ""
   keeps:
-    description: The name of the target folder a hosted runner starts from; empty for none
+    description: The name of the target folder this job starts from; empty for none
     default: ""
 
   pin:
@@ -59,6 +59,7 @@ runs:
           root="$HOME/.cache/astral-ci"
           [ ! -d /astral-cache ] || root=/astral-cache
           echo "kits=$root/whizzler/kits" >> "$GITHUB_OUTPUT"
+          echo "targets=$root/whizzler/targets" >> "$GITHUB_OUTPUT"
           depot="$root/whizzler/depot"
           limit=60G
           if [ "$FORK" = true ]; then
@@ -83,6 +84,7 @@ runs:
           echo "WHIZZLER_HOTEDIT_OFF=1"
           echo "WHIZZLER_TARGET_SWEEP=0"
           echo "WHIZZLER_TARGET_KEY="
+          echo "WHIZZLER_TARGET_KEPT="
           echo "CARGO_UNSTABLE_CHECKSUM_FRESHNESS=true"
         } >> "$GITHUB_ENV"
         echo "$home/bin" >> "$GITHUB_PATH"
@@ -118,6 +120,15 @@ runs:
         path: .whizzler-kit
         key: ${{ steps.name.outputs.shared }}
         restore-keys: ${{ steps.name.outputs.own }}
+
+    - name: Look for main's stored copy
+      id: stored
+      if: steps.kept.outputs.found == 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .whizzler-kit
+        key: ${{ steps.kept.outputs.name }}
+        lookup-only: true
 
     - name: Install the pinned toolchain
       id: toolchain
@@ -167,6 +178,14 @@ runs:
         fi
         PATH="$WHIZZLER_HOME/bin:$PATH" whizzler checkup
 
+    - name: Save the homelab's copy for hosted runners
+      if: steps.stored.outcome == 'success' && steps.stored.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .whizzler-kit
+        key: ${{ steps.kept.outputs.name }}
+
     - name: Save Whizzler
       if: steps.install.outputs.built == 'true'
       continue-on-error: true
@@ -195,6 +214,25 @@ runs:
       if: always()
       shell: bash
       run: rm -rf .whizzler-kit
+
+    - name: Take the build main left on the homelab
+      if: runner.environment == 'self-hosted' && inputs.keeps != ''
+      shell: bash
+      env:
+        FROM_MAIN: ${{ github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name) }}
+        KEPT: ${{ steps.name.outputs.targets }}/${{ inputs.keeps }}-${{ steps.deps.outputs.compiler }}
+      run: |
+        set -euo pipefail
+        if [ -d "$KEPT" ] && [ ! -e target ]; then
+          if cp -a --reflink=always "$KEPT" target; then
+            echo "Starting from the build main left here"
+          else
+            rm -rf target
+          fi
+        fi
+        if [ "$FROM_MAIN" = true ]; then
+          echo "WHIZZLER_TARGET_KEPT=$KEPT" >> "$GITHUB_ENV"
+        fi
 
     - name: Restore the build main saved
       id: target

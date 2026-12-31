@@ -101,6 +101,7 @@ fn dearrow_renames_the_card_of_a_typed_video_link() {
     for _ in 0..400 {
         now += 10.0;
         simulator.tick(now);
+
         if cards(&simulator, &id)[0]["title"] == "A calm title" {
             return;
         }
