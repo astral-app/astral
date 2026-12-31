@@ -269,8 +269,12 @@ pub fn give_up() {
     }
 }
 
-/// Records that this launch stayed open. True while a search runs, which keeps recent updates undecided.
+/// Records that this launch stayed open on screen. True while a search runs, which keeps recent updates undecided.
 pub(super) fn note_healthy() -> bool {
+    if !super::visibility::visible() {
+        return searching();
+    }
+
     READY.store(true, Ordering::Release);
 
     let answered = {
