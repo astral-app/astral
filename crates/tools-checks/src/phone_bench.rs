@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_core::lua::fn_keyword::desugar;
@@ -23,13 +24,17 @@ const TICK: Duration = Duration::from_millis(5);
 const FIRST_SCREEN: &str = "flow";
 const ANDROID: &str = "android";
 
-type Answer = Rc<RefCell<Option<Option<HttpResponse>>>>;
+type Answer = Arc<Mutex<Option<Option<HttpResponse>>>>;
 type Act = fn(&mut Bench, &[Value]) -> Result<Value, String>;
 
 struct Bench {
     simulator: Simulator,
     identifier: String,
     answers: Vec<Answer>,
+}
+
+fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn now_ms() -> f64 {
@@ -198,7 +203,7 @@ impl Bench {
             text(arguments, 0),
             text(arguments, 1),
             &body,
-            move |_, answer| *slot.borrow_mut() = Some(answer),
+            move |_, answer| *locked(&slot) = Some(answer),
         );
 
         json!(self.answers.len())
@@ -209,7 +214,7 @@ impl Bench {
             .first()
             .and_then(Value::as_u64)
             .and_then(|id| self.answers.get(usize::try_from(id).ok()?.checked_sub(1)?))
-            .and_then(|answer| answer.borrow().clone());
+            .and_then(|answer| locked(answer).clone());
 
         match sent {
             None => Value::Null,

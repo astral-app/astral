@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::{Simulator, request_of};
 
-type Decided = Box<dyn FnOnce(&mut Simulator, Decision)>;
+type Decided = Box<dyn FnOnce(&mut Simulator, Decision) + Send>;
 
 /// A request Discord makes that an addon still holds.
 pub(super) struct HeldRequest {
@@ -21,7 +21,7 @@ impl Simulator {
         method: &str,
         route: &str,
         body: &Value,
-        answered: impl FnOnce(&mut Simulator, Option<HttpResponse>) + 'static,
+        answered: impl FnOnce(&mut Simulator, Option<HttpResponse>) + Send + 'static,
     ) {
         let request = request_of(method, route, body);
 
@@ -50,7 +50,7 @@ impl Simulator {
     pub(super) fn decide_then(
         &mut self,
         request: HttpRequest,
-        decided: impl FnOnce(&mut Simulator, Decision) + 'static,
+        decided: impl FnOnce(&mut Simulator, Decision) + Send + 'static,
     ) {
         let (tell, decision) = channel();
 
