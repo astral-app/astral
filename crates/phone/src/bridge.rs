@@ -1,6 +1,7 @@
 use astral_core::support::question::Question;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use astral_core::app;
 use astral_core::app::host::{Bridge, Reply, Request};
@@ -12,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::bridge_log::LastAnswer;
 use crate::device::{App, Device};
+use crate::score::{self, Beat, Scores};
 use crate::theme::{DARK, LIGHT};
 
 const PHOTO_EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
@@ -51,6 +53,7 @@ struct State {
     early: Vec<Early>,
     works: BTreeSet<u64>,
     calls: crate::bridge_log::BridgeLog,
+    scores: Scores,
 }
 
 pub struct PhoneBridge {
@@ -75,6 +78,23 @@ impl PhoneBridge {
 
     pub fn effect(&self, effect: Value) {
         self.state().effects.push(effect);
+    }
+
+    /// Lets the scores that play go on to now.
+    pub fn play_scores(&self) {
+        let due = self.state().scores.take_due(Instant::now());
+
+        for beat in due {
+            match beat {
+                Beat::Effect(effect) => self.effect(effect),
+                Beat::Picture { score, position } => app::show_score_picture(score, position),
+            }
+        }
+    }
+
+    /// When a score that plays goes on.
+    pub fn next_beat(&self) -> Option<Instant> {
+        self.state().scores.next_due()
     }
 
     fn performed(&self, effect: Value) -> Reply {
@@ -337,19 +357,7 @@ impl PhoneBridge {
             Request::TriggerHaptic { strength } => {
                 self.performed(json!({ "kind": "haptic", "strength": strength }))
             }
-            Request::PlayHaptics { events } => {
-                let pattern: Vec<Value> = events
-                    .iter()
-                    .map(|event| {
-                        json!({
-                            "time": event.time,
-                            "intensity": event.intensity,
-                            "duration": event.duration,
-                        })
-                    })
-                    .collect();
-                self.performed(json!({ "kind": "haptics", "count": events.len(), "events": pattern }))
-            }
+            Request::PlayHaptics { events } => self.performed(score::felt(events)),
             Request::WriteClipboard { value } => self.write_clipboard(value),
             Request::ReadClipboard => Reply::Text(self.state().clipboard.clone()),
             Request::WriteClipboardImage { data, mime } => self.performed(
@@ -383,7 +391,12 @@ impl PhoneBridge {
                 "kind": "sound", "volume": volume_permille as f64 / 1000.0, "path": path,
                 "owner": sound.owner, "sound": sound.id,
             })),
+            Request::PlayScore { score } => {
+                self.state().scores.add(score, Instant::now());
+                Reply::Flag(true)
+            }
             Request::StopAudio { stop } => {
+                self.state().scores.stop(stop);
                 self.effect(json!({ "kind": "stopAudio", "owner": stop.owner, "sound": stop.id, "fades": stop.fades }));
                 Reply::Done
             }

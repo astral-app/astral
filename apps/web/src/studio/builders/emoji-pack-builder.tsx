@@ -1,6 +1,6 @@
 import './builders.css';
 
-import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+import { Show, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { loadEmoji, searchEmoji, type EmojiEntry } from '~/studio/discord-data/emoji';
 import { Button } from '~/ui';
@@ -8,6 +8,7 @@ import { Button } from '~/ui';
 import { chosenFiles, droppedFiles, type DroppedFile } from './dropped-files';
 import { codepointsOf, emojiMatcher } from './emoji-names';
 import { SAMPLE_EMOJI, type EmojiPack } from './emoji-pack';
+import { GrowingGrid } from './growing-grid';
 import { emojiSetIn, setSummary, type EmojiSet } from './emoji-set';
 import { pickFiles, pickFolder } from './icon-pack';
 import { Details, Field, RemoveButton, Section } from './parts';
@@ -18,7 +19,7 @@ export type EmojiPackBuilderProps = { pack: EmojiPack };
 const IMAGES = 'image/png,image/webp,image/gif,image/jpeg,image/svg+xml';
 const SETS = `${IMAGES},.zip`;
 const SEARCH_LIMIT = 96;
-const SHOWN_EMOJI = 240;
+const EMOJI_AT_A_TIME = 240;
 
 /**
  * The emoji pack form: details, a drop zone for whole sets, and a grid of the emoji.
@@ -172,38 +173,31 @@ export function EmojiPackBuilder(props: EmojiPackBuilderProps) {
 					value={query()}
 					onInput={(event) => setQuery(event.currentTarget.value)}
 				/>
-				<div class='emoji-grid'>
-					<For each={shown().slice(0, SHOWN_EMOJI)}>
-						{(codepoints) => (
-							<div class='picture-cell'>
-								<button
-									type='button'
-									class='emoji-cell'
-									title={cellTitle(codepoints)}
-									onClick={() => choose(pickFiles(IMAGES, false), codepoints)}
+				<GrowingGrid class='emoji-grid' names={shown()} step={EMOJI_AT_A_TIME}>
+					{(codepoints) => (
+						<div class='picture-cell'>
+							<button
+								type='button'
+								class='emoji-cell'
+								title={cellTitle(codepoints)}
+								onClick={() => choose(pickFiles(IMAGES, false), codepoints)}
+							>
+								<Show
+									when={image(codepoints)}
+									fallback={<span>{glyph(codepoints)}</span>}
 								>
-									<Show
-										when={image(codepoints)}
-										fallback={<span>{glyph(codepoints)}</span>}
-									>
-										{(url) => <img src={url()} alt={glyph(codepoints)} />}
-									</Show>
-								</button>
-								<Show when={image(codepoints)}>
-									<RemoveButton
-										label={`Put Discord's ${glyph(codepoints)} back`}
-										onClick={() => remove(codepoints)}
-									/>
+									{(url) => <img src={url()} alt={glyph(codepoints)} />}
 								</Show>
-							</div>
-						)}
-					</For>
-				</div>
-				<Show when={shown().length > SHOWN_EMOJI}>
-					<p class='builder-meta'>
-						Showing {SHOWN_EMOJI} of {shown().length}. Search for the rest.
-					</p>
-				</Show>
+							</button>
+							<Show when={image(codepoints)}>
+								<RemoveButton
+									label={`Put Discord's ${glyph(codepoints)} back`}
+									onClick={() => remove(codepoints)}
+								/>
+							</Show>
+						</div>
+					)}
+				</GrowingGrid>
 			</Section>
 		</>
 	);

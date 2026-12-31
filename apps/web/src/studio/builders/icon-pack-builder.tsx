@@ -10,6 +10,7 @@ import { pickFiles, readFile, type IconPack } from './icon-pack';
 import { IconRecipePanel } from './icon-recipe-panel';
 import { Details, RemoveButton, Section } from './parts';
 import { matchIconName } from './icon-name';
+import { GrowingGrid } from './growing-grid';
 import { edit } from './editable';
 
 export type IconPackBuilderProps = { pack: IconPack };
@@ -20,7 +21,7 @@ type IconCellProps = {
 	onPick: (files: File[], name: string) => void;
 };
 
-const SHOWN_ICONS = 120;
+const ICONS_AT_A_TIME = 120;
 const KNOWN_ICONS: ReadonlySet<string> = new Set(ICON_NAMES);
 const PNG = /\.png$/i;
 
@@ -163,22 +164,15 @@ export function IconPackBuilder(props: IconPackBuilderProps) {
 						onCheckedChange={(on) => setReplacedOnly(on)}
 					/>
 				</div>
-				<div class='icon-grid'>
-					<For each={names().slice(0, SHOWN_ICONS)}>
-						{(name) => (
-							<IconCell
-								pack={props.pack}
-								name={name}
-								onPick={(files, forName) => void addFiles(files, forName)}
-							/>
-						)}
-					</For>
-				</div>
-				<Show when={names().length > SHOWN_ICONS}>
-					<p class='builder-meta'>
-						Showing {SHOWN_ICONS} of {names().length}. Search for the rest.
-					</p>
-				</Show>
+				<GrowingGrid class='icon-grid' names={names()} step={ICONS_AT_A_TIME}>
+					{(name) => (
+						<IconCell
+							pack={props.pack}
+							name={name}
+							onPick={(files, forName) => void addFiles(files, forName)}
+						/>
+					)}
+				</GrowingGrid>
 			</Section>
 			<Section title='Aliases' help='Draw one icon with another you replaced.' wide>
 				<div class='builder-rows'>

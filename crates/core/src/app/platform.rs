@@ -31,6 +31,7 @@ enum Method {
     WriteSecret,
     Speak,
     PlaySound,
+    PlayScore,
     StopAudio,
     Notify,
     ScrollToMessage,
@@ -129,6 +130,7 @@ impl Method {
             "speechAvailability" => Method::SpeechAvailability,
             "speechTranscribe" => Method::SpeechTranscribe,
             "playSound" => Method::PlaySound,
+            "playScore" => Method::PlayScore,
             "stopAudio" => Method::StopAudio,
             "notify" => Method::Notify,
             "scrollToMessage" => Method::ScrollToMessage,
@@ -380,6 +382,13 @@ fn play_haptics(encoded: &str) -> Value {
     flag(&host::request(Request::PlayHaptics { events: &events }))
 }
 
+fn play_score(encoded: &str) -> Value {
+    serde_json::from_str(encoded).map_or_else(
+        |_| value(json!(false)),
+        |score| flag(&host::request(Request::PlayScore { score: &score })),
+    )
+}
+
 fn copy_image(arguments: &Arguments) -> Value {
     let Some(data) = crate::lua::host::install::decode_base64(arguments.text(0)) else {
         return value(json!(false));
@@ -543,6 +552,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             path: arguments.text(0),
             sound: &arguments.sound(2),
         })),
+        Method::PlayScore => play_score(arguments.text(0)),
         Method::StopAudio => {
             host::request(Request::StopAudio {
                 stop: &Stop {

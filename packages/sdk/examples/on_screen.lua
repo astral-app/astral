@@ -11,6 +11,10 @@ astral.log($"{size.width} points wide")
 local listener = astral.ui.on({ id = "send" }, "press", fn(node)
 	astral.ui.animate(node, { scale = 1.2 }, { stiffness = 200 })
 	astral.ui.drag(node, { points = { { x = 0, y = 0 }, { x = 0, y = -80 } } })
+	astral.score.play({
+		{ notes = { { pitch = 36 } }, voice = astral.NoteVoice.Wood, haptics = { { sharpness = 0.2 } }, node = node, to = { translate_x = 12 } },
+		{ time = 90, node = node, to = { translate_x = 0 } },
+	})
 	return nil
 end)
 astral.time.after(200, || -> astral.ui.off(listener))

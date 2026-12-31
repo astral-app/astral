@@ -317,21 +317,45 @@ pub(super) fn inset_size(node: &SizedNode) -> (f64, Option<f64>) {
 }
 
 pub(super) fn write_media_sizes(out: &mut Out, block: &Block, inset: bool) {
-    let properties = properties::current();
+    for node in &block.sized {
+        write_media_size(out, node, inset);
+    }
+}
+
+/// The width Discord gave a block's card, or none when the card only fills its row.
+pub(super) fn card_width(block: &Block) -> Option<f64> {
+    block
+        .sized
+        .iter()
+        .find(|node| node.id == block.card)
+        .map(|card| card.width)
+}
+
+/// Narrows a card and the pictures as wide as it, and leaves a small thumbnail as it is.
+pub(super) fn write_card_sizes(out: &mut Out, block: &Block, inset: bool) {
+    let widest = card_width(block).unwrap_or_default();
 
     for node in &block.sized {
-        let (width, height) = if inset {
-            inset_size(node)
-        } else {
-            (node.width, node.height)
-        };
-
-        out.update(node.id, 1 + u16::from(height.is_some()));
-        out.prop_number(properties.width, width);
-
-        if let Some(height) = height {
-            out.prop_number(properties.height, height);
+        if node.width * 2.0 > widest {
+            write_media_size(out, node, inset);
         }
+    }
+}
+
+fn write_media_size(out: &mut Out, node: &SizedNode, inset: bool) {
+    let properties = properties::current();
+
+    let (width, height) = if inset {
+        inset_size(node)
+    } else {
+        (node.width, node.height)
+    };
+
+    out.update(node.id, 1 + u16::from(height.is_some()));
+    out.prop_number(properties.width, width);
+
+    if let Some(height) = height {
+        out.prop_number(properties.height, height);
     }
 }
 

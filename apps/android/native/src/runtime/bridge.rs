@@ -190,6 +190,7 @@ impl Bridge for JniBridge {
                     path.to_owned(),
                 )
             }),
+            Request::PlayScore { score } => self.run(|env| crate::host::score::play(env, score)),
             Request::StopAudio { stop } => {
                 self.run(|env| crate::host::audio::stop(env, Stop::clone(stop)));
                 Reply::Done

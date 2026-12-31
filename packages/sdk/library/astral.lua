@@ -1148,6 +1148,34 @@ function astral.audio.stop() end
 ---@return boolean started
 function astral.audio.stream(url, options) end
 
+---One moment of a score. It can hold a sound, a vibration and a node change together, or only one of them.
+---@class astral.Cue
+---@field time? number milliseconds from the start, up to 10000, default 0
+---@field sound? string a sound file, as `astral.audio.play` takes it
+---@field notes? astral.Note[] notes instead of a file, as `astral.audio.notes` takes them
+---@field volume? number 0 to 1, default 1, for `sound` or `notes`
+---@field voice? astral.NoteVoice for `notes`, default `astral.NoteVoice.Bell`
+---@field length? number for `notes`: how many milliseconds a note rings, 40 to 2000, default 900
+---@field brightness? number for `notes`: 0 (dull) to 1 (sharp), default 0.4
+---@field echo? number for `notes`: 0 to 1, default 0
+---@field haptics? astral.HapticEvent[] as `astral.haptics.pattern` takes them; their times count from the cue
+---@field node? astral.Node|astral.ViewNode|integer the node to move
+---@field to? astral.AnimatedValues the values `node` springs to, as `astral.ui.animate` takes them
+---@field spring? {mass?: number, stiffness?: number, damping?: number}
+---@field from? astral.AnimatedValues the values `node` starts from
+
+---A score that `astral.score.play` started.
+---@class astral.Score
+---@field id integer
+---@field stop fun(self: astral.Score) ends its sounds and vibration and drops the cues still to come; a node stays where its last cue sent it
+
+astral.score = {}
+---Plays sounds, vibration and node changes as one moment, such as a door slam's thud, bump and shake. astral checks and prepares all of up to 64 cues first, then starts them from one clock, each sooner by the delay the phone reports for it. A score has at most 8 sounds and 64 haptic events and starts its last cue within 10 seconds; the oldest of more than four scores ends. Returns nil and the reason when nothing starts: Phoenix refuses to move one of the nodes, or the user turned the addon's sounds off and there is nothing else. `astral.audio.stop` and stopping the plugin end its scores too. Each cue needs what the single functions need: `audio`, `ui.haptics` or `ui.patch`; API 0.40.0.
+---@param cues astral.Cue[]
+---@return astral.Score? score
+---@return string? reason
+function astral.score.play(cues) end
+
 ---@class astral.TaskGroup
 ---@field cancelled boolean
 ---@field add fun(self: astral.TaskGroup, cancel: fun()): fun() runs `cancel` when the group is cancelled, or now if it already was

@@ -27,6 +27,7 @@ impl Stop {
 /// The sounds that play at the same time, oldest first.
 pub struct Players<P> {
     playing: VecDeque<(Sound, P)>,
+    most: usize,
 }
 
 impl<P> Default for Players<P> {
@@ -37,14 +38,23 @@ impl<P> Default for Players<P> {
 
 impl<P> Players<P> {
     pub const fn new() -> Self {
+        Self::at_most(MOST_PLAYERS)
+    }
+
+    pub const fn at_most(most: usize) -> Self {
         Self {
             playing: VecDeque::new(),
+            most,
         }
+    }
+
+    pub fn holds(&self, id: u64) -> bool {
+        self.playing.iter().any(|(sound, _)| sound.id == id)
     }
 
     /// Adds a player and gives back the oldest one when there are too many.
     pub fn add(&mut self, sound: Sound, player: P) -> Option<P> {
-        let oldest = (self.playing.len() >= MOST_PLAYERS)
+        let oldest = (self.playing.len() >= self.most)
             .then(|| self.playing.pop_front())
             .flatten();
         self.playing.push_back((sound, player));

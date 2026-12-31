@@ -31,6 +31,7 @@ mod rest;
 mod routes;
 mod scenario;
 
+mod score;
 mod scrambled;
 mod server_settings;
 mod session;

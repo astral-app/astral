@@ -318,6 +318,7 @@ impl Phone {
         }
 
         self.bridge.open_early();
+        self.bridge.play_scores();
         self.settle();
         let moving = app::tweens_active();
 
@@ -336,7 +337,10 @@ impl Phone {
             effects,
             inbound: self.bridge.take_inbound(),
             injected: self.bridge.take_injected(),
-            next_ms: soonest(app::tween_wait(now_ms), next_due_ms()),
+            next_ms: soonest(
+                app::tween_wait(now_ms),
+                soonest(self.bridge.next_beat().map(ms_until), next_due_ms()),
+            ),
         }
     }
 
@@ -427,6 +431,12 @@ fn generated_images() -> impl Iterator<Item = Value> {
         })
 }
 
+fn ms_until(due: std::time::Instant) -> f64 {
+    due.saturating_duration_since(std::time::Instant::now())
+        .as_secs_f64()
+        * 1000.0
+}
+
 fn soonest(first: Option<f64>, second: Option<f64>) -> Option<f64> {
     first.into_iter().chain(second).reduce(f64::min)
 }
@@ -436,11 +446,7 @@ fn next_due_ms() -> Option<f64> {
     let jobs = astral_core::support::executor::next_due();
     let timers = astral_core::lua::host::timers::next_due();
 
-    jobs.into_iter().chain(timers).min().map(|due| {
-        due.saturating_duration_since(std::time::Instant::now())
-            .as_secs_f64()
-            * 1000.0
-    })
+    jobs.into_iter().chain(timers).min().map(ms_until)
 }
 
 #[cfg(not(target_os = "wasi"))]

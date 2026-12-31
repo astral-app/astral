@@ -60,6 +60,7 @@ mod notifications;
 mod own_links;
 mod presenting;
 mod press;
+mod score;
 mod secrets;
 mod speech;
 mod vision;
@@ -231,6 +232,7 @@ fn answer(request: &Request) -> Reply {
             path,
             sound,
         } => play_sound(sound.clone(), volume_permille, path),
+        Request::PlayScore { score } => score::play(score),
         Request::StopAudio { stop } => stop_audio(stop.clone()),
         Request::WebAuth {
             request,

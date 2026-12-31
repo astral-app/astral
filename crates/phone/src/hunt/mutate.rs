@@ -1,5 +1,6 @@
 use astral_core::lua::branches::{BranchKind, Operand};
 use astral_core::lua::missing_fields::step;
+use astral_pluto_vm::pattern::examples;
 use astral_world::Dice;
 use serde_json::{Value, json};
 
@@ -12,6 +13,8 @@ const LONGEST_TEXT: usize = 4001;
 const SHORTEST_PART: usize = 3;
 const FILLER: &str = "x";
 const MOST_DEEDS: usize = 8;
+const MOST_CAUGHT: usize = 2;
+const MOST_MISSED: usize = 1;
 
 const NASTY: [&str; 10] = [
     "",
@@ -47,27 +50,21 @@ fn leaves(value: &Value, path: &str, found: &mut Vec<String>) {
     }
 }
 
-fn unescaped(pattern: &str) -> String {
-    let mut characters = pattern.trim_matches(['^', '$']).chars();
-    let mut plain = String::new();
+/// Texts to try where an addon searches `leaf` for `pattern`: ones it catches, alone and inside the text, and ones it just misses.
+fn searched_texts(leaf: &str, pattern: &str) -> Vec<Value> {
+    let mut texts = vec![pattern.to_owned(), format!("{leaf} {pattern}")];
 
-    while let Some(character) = characters.next() {
-        match character {
-            '%' => match characters.next() {
-                Some('d') => plain.push('1'),
-                Some('a' | 'w' | 'l') => plain.push('a'),
-                Some('u') => plain.push('A'),
-                Some('s') => plain.push(' '),
-                Some(other) => plain.push(other),
-                None => {}
-            },
-            '+' | '*' | '(' | ')' | '[' | ']' | '-' | '?' => {}
-            '.' => plain.push('a'),
-            other => plain.push(other),
+    if let Ok(found) = examples(pattern.as_bytes()) {
+        for caught in found.catches.iter().take(MOST_CAUGHT) {
+            texts.push(caught.clone());
+            texts.push(format!("{caught} {leaf}"));
+            texts.push(format!("{leaf} {caught}"));
         }
+
+        texts.extend(found.misses.into_iter().take(MOST_MISSED));
     }
 
-    plain
+    texts.into_iter().map(Value::from).collect()
 }
 
 fn resized(text: &str, length: usize) -> String {
@@ -97,18 +94,7 @@ fn text_swaps(leaf: &str, from: &Operand, to: &Operand, kind: BranchKind) -> Vec
             let same = leaf == from || leaf.to_lowercase() == *from;
 
             if same && kind == BranchKind::Search {
-                let plain = unescaped(to);
-
-                return [
-                    to.clone(),
-                    plain.clone(),
-                    format!("{leaf} {to}"),
-                    format!("{plain} {leaf}"),
-                    format!("{leaf} {plain}"),
-                ]
-                .into_iter()
-                .map(Value::from)
-                .collect();
+                return searched_texts(leaf, to);
             }
 
             if same {

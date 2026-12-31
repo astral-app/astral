@@ -3637,11 +3637,12 @@ pub fn animate(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiPatch)?;
     let node = node_argument(lua, 1)?;
     lua.check_type(2, lua::Type::Table)?;
-    let targets = animate_targets(lua, 2)?;
+    let named = |problem: String| format!("astral.ui.animate: {problem}");
+    let targets = animate_targets(lua, 2).map_err(named)?;
     let spring = animate_spring(lua, 3);
 
     let from = if lua.is_table(4) {
-        animate_targets(lua, 4)?
+        animate_targets(lua, 4).map_err(named)?
     } else {
         Vec::new()
     };
@@ -3762,22 +3763,31 @@ pub fn drag(lua: &mut Lua) -> Outcome {
 }
 
 fn node_argument(lua: &mut Lua, index: c_int) -> Result<i32, String> {
+    if !lua.is_table(index) {
+        lua.check_integer(index)?;
+    }
+
+    node_at(lua, index).map_err(|problem| format!("astral.ui.animate: {problem}"))
+}
+
+/// The node an addon names by its record or its number.
+pub(super) fn node_at(lua: &mut Lua, index: c_int) -> Result<i32, String> {
     let id = if lua.is_table(index) {
         lua.get_field(index, "id");
         let id = lua.to_integer(-1);
         lua.pop(1);
         id
     } else {
-        lua.check_integer(index)?
+        lua.integer(index).ok_or("node is not a node")?
     };
 
     i32::try_from(id)
         .ok()
         .filter(|id| crate::wire::children::node_record(*id).is_some())
-        .ok_or_else(|| format!("astral.ui.animate: unknown node {id}"))
+        .ok_or_else(|| format!("unknown node {id}"))
 }
 
-fn animate_targets(
+pub(super) fn animate_targets(
     lua: &mut Lua,
     index: c_int,
 ) -> Result<Vec<(crate::wire::springs::Channel, crate::wire::springs::Level)>, String> {
@@ -3793,7 +3803,7 @@ fn animate_targets(
 
         let Some(channel) = crate::wire::springs::Channel::parse(&name) else {
             lua.pop(2);
-            return Err(format!("astral.ui.animate: unsupported property '{name}'"));
+            return Err(format!("unsupported property '{name}'"));
         };
 
         let level = if channel.is_color() {
@@ -3814,7 +3824,7 @@ fn animate_targets(
                 "number"
             };
 
-            return Err(format!("astral.ui.animate: '{name}' needs a {wanted}"));
+            return Err(format!("'{name}' needs a {wanted}"));
         };
 
         targets.push((channel, level));
@@ -3855,7 +3865,7 @@ pub fn plugin_hex(text: &str) -> Option<u32> {
     }
 }
 
-fn animate_spring(lua: &mut Lua, index: c_int) -> crate::wire::springs::Spring {
+pub(super) fn animate_spring(lua: &mut Lua, index: c_int) -> crate::wire::springs::Spring {
     let base = crate::wire::springs::Spring::PHOENIX;
 
     let field = |lua: &mut Lua, name: &str, fallback: f32| {

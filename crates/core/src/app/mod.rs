@@ -1067,6 +1067,23 @@ pub fn tween_frame(now_ms: f64) -> Vec<u8> {
     bytes
 }
 
+/// Sends one picture change of a running score to Discord; phones call it at the frame the change belongs to.
+pub fn show_score_picture(score: u64, position: usize) {
+    let mut bytes = Vec::new();
+
+    {
+        let _held = wire();
+
+        if crate::lua::host::score::show(score, position) {
+            collect(&mut bytes, |buffer| unsafe {
+                crate::wire::springs::astral_wire_take_springs(buffer)
+            });
+        }
+    }
+
+    host::deliver(&bytes);
+}
+
 pub fn slide(node: i32, payload: &[u8]) -> bool {
     if payload.is_empty() || payload.len() > SLIDE_PAYLOAD_LIMIT {
         return false;

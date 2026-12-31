@@ -1,8 +1,8 @@
 use super::{
     AstralMessageBackgroundStyle, BUBBLE_PADDING, Block, BubbleSurface, CORNERS_ALL,
-    MEDIA_CORNERS_FLUSH, MEDIA_INSET, NO_PADDING, Out, ReplyPlacement, Row, discord_children,
-    media_block_radius, properties, shown_corners, wanted_inner_padding, write_corners,
-    write_media_corners, write_media_sizes,
+    MEDIA_CORNERS_FLUSH, MEDIA_INSET, NO_PADDING, Out, ReplyPlacement, Row, card_width,
+    discord_children, media_block_radius, properties, shown_corners, wanted_inner_padding,
+    write_card_sizes, write_corners, write_media_corners, write_media_sizes,
 };
 
 const REPLY_RADIUS: f64 = 9.0;
@@ -87,7 +87,9 @@ pub(super) fn write_block_update(out: &mut Out, block: &Block, look: BlockLook<'
         write_card_update(out, block, shown, color);
 
         if block.media {
-            let (padding, margin) = if shown && merged {
+            let inside = shown && merged;
+
+            let (padding, margin) = if inside {
                 (NO_PADDING, merged_media_margin(block))
             } else {
                 (block.padding, block.margin)
@@ -96,6 +98,11 @@ pub(super) fn write_block_update(out: &mut Out, block: &Block, look: BlockLook<'
             out.update(block.id, 2);
             out.prop_quad(properties::current().padding, padding);
             out.prop_quad(properties::current().margin, margin);
+
+            if card_width(block).is_some() {
+                put_unset_width(out, block.id, !inside);
+                write_card_sizes(out, block, inside);
+            }
         }
 
         return;
