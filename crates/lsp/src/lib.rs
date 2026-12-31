@@ -7,6 +7,7 @@ pub mod infer;
 pub mod introduced;
 mod library;
 pub mod navigation;
+pub mod patterns;
 mod permissions;
 pub mod reach;
 pub mod reshape;
@@ -41,6 +42,7 @@ use crate::navigation::{
     Context, Edit, Location, Target, definition, references, renamable, target_at,
 };
 
+use crate::patterns::pattern_at;
 use crate::permissions::manifest_permissions;
 use crate::reach::reach_text;
 use crate::reshape::{Change, EXTRACT, INLINE, MOVE, Proposal, REWRITE, Selection};
@@ -1090,6 +1092,7 @@ impl Server {
                 .at(offset)
                 .map(|name| format!("```pluto\n{name}\n```")),
             reach_at(text, offset, &modules).map(|reach| reach_text(&reach)),
+            pattern_at(text, offset, &modules).and_then(|used| patterns::described(&used)),
         ]
         .into_iter()
         .flatten()
@@ -1100,6 +1103,22 @@ impl Server {
         }
 
         json!({ "contents": { "kind": "markdown", "value": value.join("\n\n") } })
+    }
+
+    /// The search pattern under the cursor with texts that it catches and texts that it just misses.
+    fn pattern(&self, params: &Value) -> Value {
+        let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+
+        let found = self.offset(params).and_then(|(text, offset)| {
+            let context = self.context(uri, text);
+            let modules = |module: &str| context.as_ref()?.module_source(module);
+            let used = pattern_at(text, offset, &modules)?;
+            let mut shown = patterns::shown(&used)?;
+            shown["range"] = range_of(text, used.span);
+            Some(shown)
+        });
+
+        found.unwrap_or(Value::Null)
     }
 
     /// The folder of the addon that a file is in, which may only be open and not on the disk.
@@ -1588,6 +1607,7 @@ impl Server {
             }
             "textDocument/completion" => Some(Ok(self.completion(params))),
             "astral/manifestCompletion" => Some(Ok(manifest_completion(params))),
+            "astral/pattern" => Some(Ok(self.pattern(params))),
             "textDocument/signatureHelp" => Some(Ok(self.signature_help(params))),
             "textDocument/hover" => Some(Ok(self.hover(params))),
             "textDocument/formatting" => Some(Ok(self.formatting(params))),
