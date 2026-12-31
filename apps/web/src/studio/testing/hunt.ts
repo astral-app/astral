@@ -1,5 +1,7 @@
 import type { SimulatedPhone } from '~/studio/engine/phone';
 import type * as rust from '~/studio/engine/rust/phone-hunt.gen';
+import type * as studio from '~/studio/engine/rust/studio-phone.gen';
+import type * as web from '~/studio/engine/rust/phone-web.gen';
 import type { JsonObject } from '~/json';
 
 /** One thing the bug finder did to the addon. */
@@ -9,6 +11,8 @@ export type Deed = rust.Deed;
 export type Attempt = rust.Attempt;
 
 export type Crash = rust.Crash;
+
+export type HuntedTest = studio.HuntedTest;
 
 export type MissedWay = rust.MissedWay;
 
@@ -68,6 +72,25 @@ function controlName(label: string): string {
 	return label || 'an unnamed control';
 }
 
+function describeAnswer({ status, body }: web.WebAnswer): string {
+	if (status === 0) {
+		return 'nothing, as if it cannot be reached';
+	}
+
+	const text = typeof body === 'string' ? body : JSON.stringify(body);
+
+	return `${status} with ${text === '' ? 'an empty text' : text}`;
+}
+
+/**
+ * Whether a step needs an answer that the bug finder made up.
+ * @param attempt The attempt.
+ * @returns Whether it has one.
+ */
+export function hasMadeUpAnswer(attempt: Attempt): boolean {
+	return attempt.deeds.some((deed) => deed.kind === 'answer');
+}
+
 /**
  * Says what a step does.
  * @param deed The step.
@@ -101,6 +124,8 @@ export function describeDeed(deed: Deed): string {
 			return `${deed.hold ? 'Hold' : 'Tap'} ${controlName(deed.label)}`;
 		case 'type':
 			return `Type ${JSON.stringify(deed.text)} into ${deed.label || 'an unnamed field'}`;
+		case 'answer':
+			return `${deed.url} answers ${describeAnswer(deed)}`;
 		case 'restart':
 			return 'The addon restarts';
 	}

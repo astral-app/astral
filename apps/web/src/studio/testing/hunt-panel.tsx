@@ -1,12 +1,18 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 
 import type { SimulatedPhone } from '~/studio/engine/phone';
-import type { WrittenScenario } from '~/studio/journal';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
-import { type Crash, type HuntReport, describeAttempt, hunt } from './hunt';
-import { TEST_FILE } from './test-store';
+import {
+	type Crash,
+	type HuntReport,
+	type HuntedTest,
+	describeAttempt,
+	hasMadeUpAnswer,
+	hunt,
+} from './hunt';
+import { PHONE_TEST_FILE, TEST_FILE } from './test-store';
 
 type HuntPanelProps = { session: Session; plugin: string };
 
@@ -67,13 +73,13 @@ export function HuntPanel(props: HuntPanelProps) {
 	}
 
 	async function keepTest(crash: Crash) {
-		const { text } = (await props.session.control.phone.tool('phone_hunt', {
+		const { text, on_phone } = (await props.session.control.phone.tool('phone_hunt', {
 			command: 'test',
 			attempt: crash.attempt,
 			problem: crash.failure.message,
-		})) as WrittenScenario;
+		})) as HuntedTest;
 
-		props.session.keepFile(TEST_FILE, text);
+		props.session.keepFile(on_phone ? PHONE_TEST_FILE : TEST_FILE, text);
 	}
 
 	const found = (crash: Crash, doubtful = false) => (
@@ -91,7 +97,11 @@ export function HuntPanel(props: HuntPanelProps) {
 					<Button
 						variant='secondary'
 						size='sm'
-						title='Replaces the test file above'
+						title={
+							hasMadeUpAnswer(crash.attempt)
+								? `Replaces ${PHONE_TEST_FILE}`
+								: 'Replaces the test file above'
+						}
 						onClick={() => void keepTest(crash)}
 					>
 						Save as test
@@ -99,6 +109,11 @@ export function HuntPanel(props: HuntPanelProps) {
 				</Show>
 			</div>
 			<pre class='console-pre tests-error'>{crash.failure.message}</pre>
+			<Show when={hasMadeUpAnswer(crash.attempt)}>
+				<p class='console-muted'>
+					The answer from the web is made up. The real server may never send it.
+				</p>
+			</Show>
 			<ol class='console-muted'>
 				<For each={describeAttempt(crash.attempt)}>{(step) => <li>{step}</li>}</For>
 			</ol>
