@@ -221,12 +221,6 @@ fn messages(simulator: &Simulator, side: &str, channel: &str) -> Value {
 }
 
 const ACTS: [(&str, Act); 17] = [
-    ("fall_behind", |_, simulator, _| {
-        simulator.fall_behind().map(|()| Value::Null)
-    }),
-    ("catch_up", |_, simulator, _| {
-        Ok(json!(simulator.catch_up()))
-    }),
     ("clock", |_, simulator, _| {
         Ok(json!(simulator.now_ms() / SECOND_MS))
     }),
@@ -258,6 +252,12 @@ const ACTS: [(&str, Act); 17] = [
     ("change_channel", |_, simulator, arguments| {
         simulator.change_channel(text(arguments, 0), arguments.get(1).unwrap_or(&Value::Null));
         Ok(Value::Null)
+    }),
+    ("fall_behind", |_, simulator, _| {
+        simulator.fall_behind().map(|()| Value::Null)
+    }),
+    ("catch_up", |_, simulator, _| {
+        Ok(json!(simulator.catch_up()))
     }),
     ("facts", |_, simulator, _| Ok(simulator.facts())),
     ("messages", |_, simulator, arguments| {
@@ -324,10 +324,11 @@ impl AddonTest {
         let library = vm
             .load(LIBRARY.as_bytes(), "=phone")
             .map_err(|error| message_of(&error))?;
+        let debug = LuaValue::Table(vm.debug_library());
         let run = vm
             .call(
                 library,
-                vec![LuaValue::str(&lua_table()), LuaValue::str(&chunk)],
+                vec![LuaValue::str(&lua_table()), LuaValue::str(&chunk), debug],
             )
             .map_err(|error| message_of(&error))?;
 
