@@ -2592,6 +2592,7 @@ fn astral.ui.message_action(label, callback, options)
 			danger = options.danger,
 			keep_menu = options.keep_menu,
 			place = options.place,
+			after = options.after,
 			when = fn(node)
 				local shown = options.when(wrap_node(node))
 				return type(shown) == "string" and shown or shown == true

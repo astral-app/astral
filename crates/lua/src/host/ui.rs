@@ -3940,6 +3940,10 @@ pub fn get_message_text(lua: &mut Lua) -> Outcome {
 }
 
 pub fn message_action(lua: &mut Lua) -> Outcome {
+    if lua.is_table(3) && lua.table_text(3, "after").is_some() {
+        return Err("astral.ui.message_action: after only works with astral.ui.menu_action".into());
+    }
+
     register_action(
         lua,
         "astral.ui.message_action",

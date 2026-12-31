@@ -2370,7 +2370,7 @@ fn menu_rows_name_the_row_they_follow() {
         &root,
         "menus",
         &manifest("astral.menu-rows-test", &["ui.message_actions"]),
-        "astral.ui.menu_action('Below Pin', fn() end, { after = 'res://ic_mana_pin' })\nastral.ui.menu_action('Last', fn() end)\nastral.state.refused = tostring(select(2, pcall(astral.ui.menu_action, 'Lost', fn() end, { after = 'Pin' })))\n",
+        "astral.ui.menu_action('Below Pin', fn() end, { after = 'res://ic_mana_pin' })\nastral.ui.menu_action('Last', fn() end)\nastral.state.refused = tostring(select(2, pcall(astral.ui.menu_action, 'Lost', fn() end, { after = 'Pin' })))\nastral.state.elsewhere = tostring(select(2, pcall(astral.ui.message_action, 'Lost', fn() end, { after = 'res://ic_mana_pin' })))\n",
     );
     start_host(&root, developer_settings(&root), None);
     let mut entries: [AstralMenuEntry; 4] = unsafe { core::mem::zeroed() };
@@ -2388,6 +2388,10 @@ fn menu_rows_name_the_row_they_follow() {
     assert_eq!(c_text(&entries[0].after), "res://ic_mana_pin");
     assert_eq!(c_text(&entries[1].after), "");
     assert!(eval("astral.menu-rows-test", "return astral.state.refused").contains("after must be"));
+    assert!(
+        eval("astral.menu-rows-test", "return astral.state.elsewhere")
+            .contains("after only works with astral.ui.menu_action")
+    );
     stop_host();
 }
 
