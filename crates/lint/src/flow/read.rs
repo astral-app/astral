@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use crate::syntax::concrete::{self, Node};
 use crate::syntax::tree::{Block, Expression, FieldKind, Function, Part, Statement, StatementKind};
 use crate::syntax::{parse, print, print_expression};
 
@@ -28,15 +31,49 @@ struct Var {
 pub struct Reader<'a> {
     vocabulary: &'a Vocabulary,
     source: &'a str,
+    line_starts: Vec<usize>,
+    checks: HashMap<usize, Vec<usize>>,
     scopes: Vec<Vec<Var>>,
+}
+
+fn conditions(node: Node, found: &mut HashMap<usize, Vec<usize>>) {
+    let condition = |node: Node| {
+        node.child_by_field_name("condition")
+            .map(|condition| condition.start_byte())
+    };
+
+    if matches!(
+        node.kind(),
+        "if_statement" | "while_statement" | "repeat_statement"
+    ) {
+        let alternatives = node
+            .children()
+            .filter(|child| child.kind() == "elseif_statement")
+            .filter_map(condition);
+        found.insert(
+            node.start_byte(),
+            condition(node).into_iter().chain(alternatives).collect(),
+        );
+    }
+
+    for child in node.children() {
+        conditions(child, found);
+    }
 }
 
 pub fn read(source: &str) -> Result<Flow, String> {
     let block = parse(source)?;
 
+    let mut checks = HashMap::new();
+    conditions(concrete::parse(source).root_node(), &mut checks);
+
     let mut reader = Reader {
         vocabulary: vocabulary(),
         source,
+        line_starts: core::iter::once(0)
+            .chain(source.match_indices('\n').map(|(at, _)| at + 1))
+            .collect(),
+        checks,
         scopes: vec![Vec::new()],
     };
 
@@ -453,10 +490,18 @@ impl Reader<'_> {
         values
     }
 
+    fn line(&self, at: usize) -> usize {
+        self.line_starts.partition_point(|start| *start <= at)
+    }
+
     fn step(&mut self, statement: &Statement, pointer: &str, index: usize) -> Step {
+        let [at, end] = statement.span.unwrap_or_default();
         let mut step = Step {
             pointer: pointer.to_owned(),
             index,
+            at,
+            lines: [self.line(at), self.line(end)],
+            checks: self.checks.get(&at).cloned().unwrap_or_default(),
             kind: "code",
             title: "Lua".into(),
             category: "Lua".into(),

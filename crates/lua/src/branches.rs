@@ -11,8 +11,9 @@ use serde::Serialize;
 
 use crate::api::{self as lua, Outcome};
 use crate::callbacks;
-use crate::debugger::{defined_at, described};
+use crate::debugger::{HIDDEN, defined_at, described};
 use crate::handle::Lua;
+use crate::live_values::is_private;
 use crate::origins::Insertion;
 
 const BRANCH: &str = "__astral_branch";
@@ -51,12 +52,14 @@ pub enum BranchKind {
     Function,
     Return,
     Callback,
+    Statement,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Site {
     pub chunk: String,
     pub at: usize,
+    pub end: usize,
     pub line: usize,
     pub kind: BranchKind,
     pub text: String,
@@ -76,6 +79,7 @@ impl Site {
                 | BranchKind::Function
                 | BranchKind::Return
                 | BranchKind::Callback
+                | BranchKind::Statement
         )
     }
 }
@@ -86,6 +90,8 @@ pub enum Passed {
     Entered(usize),
     Returned(usize),
     Went(usize, bool),
+    /// What a condition that compares nothing itself came to.
+    Was(usize, String),
     Compared(usize, String, String),
 }
 
@@ -104,6 +110,7 @@ pub struct Handed {
 struct Follow {
     trail: Vec<Passed>,
     left: BTreeMap<usize, String>,
+    stepped: BTreeMap<usize, usize>,
     handed: Vec<Handed>,
 }
 
@@ -188,6 +195,14 @@ pub fn trail() -> Vec<Passed> {
         .map_or_else(Vec::new, |follow| core::mem::take(&mut follow.trail))
 }
 
+/// How often each statement of followed plugins started since the last call.
+pub fn stepped() -> BTreeMap<usize, usize> {
+    hunt()
+        .as_mut()
+        .and_then(|hunt| hunt.follow.as_mut())
+        .map_or_else(BTreeMap::new, |follow| core::mem::take(&mut follow.stepped))
+}
+
 /// The callbacks followed plugins gave to an API so far.
 pub fn handed() -> Vec<Handed> {
     hunt()
@@ -234,6 +249,7 @@ impl Marker<'_> {
         self.sites.push(Site {
             chunk: self.chunk.to_owned(),
             at: node.start_byte(),
+            end: node.end_byte(),
             line: self
                 .line_starts
                 .partition_point(|start| *start <= node.start_byte()),
@@ -298,6 +314,17 @@ impl Marker<'_> {
 
         if let Some(at) = start {
             self.insert(at, format!("{ENTERED}({id});"));
+        }
+    }
+
+    fn step(&mut self, parent: Node, node: Node) {
+        let is_statement = matches!(parent.kind(), "block" | "chunk")
+            && node.is_named()
+            && !matches!(node.kind(), "comment" | "return_statement");
+
+        if self.follows && is_statement {
+            let id = self.site(node, BranchKind::Statement);
+            self.insert(node.start_byte(), format!("{ENTERED}({id});"));
         }
     }
 
@@ -413,6 +440,7 @@ impl Marker<'_> {
                 _ => inside,
             };
 
+            self.step(node, child);
             self.visit(child);
         }
 
@@ -493,6 +521,7 @@ fn branch(lua: &mut Lua) -> Outcome {
     lua.set_top(2);
     let id = lua.to_integer(1) as usize;
     let side = lua.to_bool(2);
+    let shown = FOLLOWING.load(Ordering::Relaxed).then(|| described(lua, 2));
 
     if let Some(hunt) = hunt().as_mut() {
         let runs = &mut hunt.runs.entry(id).or_default()[usize::from(side)];
@@ -503,6 +532,15 @@ fn branch(lua: &mut Lua) -> Outcome {
         }
 
         pass(hunt, Passed::Went(id, side));
+
+        if let Some(shown) = shown {
+            let shown = if hunt.sites.get(id).is_some_and(|site| is_private(&site.text)) {
+                HIDDEN.to_owned()
+            } else {
+                shown
+            };
+            pass(hunt, Passed::Was(id, shown));
+        }
     }
 
     Ok(1)
@@ -546,18 +584,19 @@ fn entered(lua: &mut Lua) -> Outcome {
     let id = lua.to_integer(1) as usize;
 
     if let Some(hunt) = hunt().as_mut() {
-        let returns = hunt
-            .sites
-            .get(id)
-            .is_some_and(|site| site.kind == BranchKind::Return);
-        pass(
-            hunt,
-            if returns {
-                Passed::Returned(id)
-            } else {
-                Passed::Entered(id)
-            },
-        );
+        let kind = hunt.sites.get(id).map(|site| site.kind);
+
+        if matches!(kind, Some(BranchKind::Statement | BranchKind::Return))
+            && let Some(follow) = &mut hunt.follow
+        {
+            *follow.stepped.entry(id).or_default() += 1;
+        }
+
+        match kind {
+            Some(BranchKind::Statement) => {}
+            Some(BranchKind::Return) => pass(hunt, Passed::Returned(id)),
+            _ => pass(hunt, Passed::Entered(id)),
+        }
     }
 
     Ok(0)

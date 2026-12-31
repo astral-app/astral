@@ -560,7 +560,7 @@ fn unmatched(simulator: &mut Simulator, prefix: &str, wanted: &str) -> Option<Si
     })
 }
 
-fn what_it_did(plugin: &str) -> (BTreeMap<String, usize>, Option<String>) {
+pub(crate) fn what_it_did(plugin: &str) -> (BTreeMap<String, usize>, Option<String>) {
     let report = activity::handle(&json!({}));
     let mut calls = BTreeMap::new();
     let mut error = None;
@@ -582,7 +582,7 @@ fn what_it_did(plugin: &str) -> (BTreeMap<String, usize>, Option<String>) {
     (calls, error)
 }
 
-fn why_not_running(plugin: &str) -> Option<String> {
+pub(crate) fn why_not_running(plugin: &str) -> Option<String> {
     let _held = host::lock();
     let found = unsafe { &*host::find(plugin)? };
 
@@ -676,22 +676,37 @@ fn answer(
 
 /// Does what led to a moment again and tells how far the asked callback got at its end.
 pub fn explain(simulator: &mut Simulator, question: &Question) -> Result<Silence, String> {
+    let mut until = Vec::new();
+    follow(simulator, &question.plugin, &question.replay, || {
+        until = branches::trail();
+    })?;
+    let since = branches::trail();
+    let explained = answer(simulator, question, &until, &since);
+    branches::set_following(false);
+    restart(&question.plugin);
+
+    explained
+}
+
+/// Does what led to a moment again while following the plugin, and calls `at_last` just before its last deed.
+pub(crate) fn follow(
+    simulator: &mut Simulator,
+    plugin: &str,
+    replay: &Replay,
+    at_last: impl FnOnce(),
+) -> Result<(), String> {
     {
         let _held = host::lock();
-        let found = host::find(&question.plugin)
-            .ok_or_else(|| format!("{} is not installed", question.plugin))?;
+        let found = host::find(plugin).ok_or_else(|| format!("{plugin} is not installed"))?;
 
         if unsafe { (*found).signed } {
-            return Err(format!(
-                "{} is a released copy; open its source first",
-                question.plugin
-            ));
+            return Err(format!("{plugin} is a released copy; open its source first"));
         }
     }
 
     let Replay {
         deeds, ends_there, ..
-    } = &question.replay;
+    } = replay;
     let mut clock = Clock(simulator.now_ms());
 
     let (leading, last) = match deeds.split_last() {
@@ -703,7 +718,7 @@ pub fn explain(simulator: &mut Simulator, question: &Question) -> Result<Silence
     activity::record(true);
     activity::clear();
     simulator.heard();
-    restart(&question.plugin);
+    restart(plugin);
     clock.settle(simulator);
 
     for deed in leading {
@@ -711,20 +726,13 @@ pub fn explain(simulator: &mut Simulator, question: &Question) -> Result<Silence
         clock.settle(simulator);
     }
 
-    let mut until = Vec::new();
-
     if let Some(last) = last {
-        until = branches::trail();
+        at_last();
         activity::clear();
         simulator.heard();
         act(simulator, last);
         clock.settle(simulator);
     }
 
-    let since = branches::trail();
-    let explained = answer(simulator, question, &until, &since);
-    branches::set_following(false);
-    restart(&question.plugin);
-
-    explained
+    Ok(())
 }

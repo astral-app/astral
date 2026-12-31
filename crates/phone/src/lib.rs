@@ -43,6 +43,7 @@ mod theme_choice;
 pub mod together;
 mod uploads;
 mod voice;
+pub mod walk;
 mod why;
 
 pub use astral_world::Pace;

@@ -29,6 +29,8 @@ import {
 	type SceneNode,
 } from './scene';
 import { Inspector } from './inspector';
+import { type Mark, lightUp, stepStory } from './way';
+import { WayBar } from './way-bar';
 import { PickMenu } from './pick-menu';
 
 export type FlowProps = { session: Session };
@@ -230,6 +232,39 @@ export function Flow(props: FlowProps) {
 	});
 	const nodes = createMemo(() => new Map(scene()?.nodes.map((node) => [node.key, node]) ?? []));
 	const pools = createMemo(() => new Map(scene()?.pools.map((pool) => [pool.key, pool]) ?? []));
+
+	const way = createMemo(() => {
+		const followed = session.flowWay.followed;
+
+		return followed?.source === session.source ? followed : null;
+	});
+	const lit = createMemo(() => {
+		const current = flow();
+		const drawn = auto();
+		const followed = way();
+
+		return current && drawn && followed ? lightUp(current, drawn, followed.walk) : null;
+	});
+	const triggers = createMemo(
+		() =>
+			auto()?.nodes.filter(
+				(node) => node.kind === 'start' && lit()?.nodes.get(node.key)?.part === 'ran',
+			).length ?? 0,
+	);
+
+	function mark(key: string): Mark | undefined {
+		return lit()?.nodes.get(key);
+	}
+
+	function wayClass(part: string | undefined): string {
+		return part ? `way-${part}` : '';
+	}
+
+	function poolClass(key: string): string {
+		const start = auto()?.nodes.find((node) => node.pool === key && node.kind === 'start');
+
+		return start ? wayClass(mark(start.key)?.part) : '';
+	}
 
 	function selectedStep() {
 		const key = selected();
@@ -1145,6 +1180,7 @@ export function Flow(props: FlowProps) {
 					Format
 				</button>
 			</div>
+			<WayBar session={session} shown={way()} triggers={triggers()} />
 			<div
 				class={['flow-viewport', { panning: panning(), placing: Boolean(staged()) }]}
 				ref={(element) => (viewport = element)}
@@ -1183,6 +1219,7 @@ export function Flow(props: FlowProps) {
 											class={[
 												'flow-pool',
 												pool().kind,
+												poolClass(pool().key),
 												{
 													root: pool().depth === 0,
 													selected: selected() === pool().key,
@@ -1245,6 +1282,9 @@ export function Flow(props: FlowProps) {
 														class={[
 															'flow-edge',
 															item().kind,
+															wayClass(
+																lit()?.edges.get(item().key),
+															),
 															{
 																hovered:
 																	hoveredEdge() === item().key,
@@ -1335,6 +1375,7 @@ export function Flow(props: FlowProps) {
 											class={[
 												'flow-node',
 												node().kind,
+												wayClass(mark(node().key)?.part),
 												{
 													selected: selected() === node().key,
 													'drop-target':
@@ -1395,6 +1436,13 @@ export function Flow(props: FlowProps) {
 													<span class='flow-gateway-mark'>+</span>
 												</Match>
 											</Switch>
+											<Show when={mark(node().key)?.notes.length}>
+												<span class='flow-way-note'>
+													<For each={mark(node().key)?.notes ?? []}>
+														{(note) => <span title={note}>{note}</span>}
+													</For>
+												</span>
+											</Show>
 										</div>
 									)}
 								</For>
@@ -1413,6 +1461,20 @@ export function Flow(props: FlowProps) {
 					>
 						×
 					</button>
+					<Show when={way()}>
+						{(followed) => (
+							<Show when={selectedStep()}>
+								{(step) => (
+									<div class='flow-way-story'>
+										<strong>At this moment</strong>
+										<For each={stepStory(step(), followed().walk)}>
+											{(sentence) => <p>{sentence}</p>}
+										</For>
+									</div>
+								)}
+							</Show>
+						)}
+					</Show>
 					<Inspector
 						step={selectedStep()}
 						lane={selectedLane()}

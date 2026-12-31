@@ -65,6 +65,8 @@ export type ConsoleProps = {
 	toggle: () => void;
 	/** Shows a line of a file, main.lua by default. */
 	reveal: (line: number, path?: string) => void;
+	/** Shows main.lua as a flow. */
+	showFlow: () => void;
 };
 
 function isTab(value: string): value is ConsoleTab {
@@ -208,6 +210,7 @@ export function Console(props: ConsoleProps) {
 							session={props.session}
 							title={props.title}
 							reveal={props.reveal}
+							showFlow={props.showFlow}
 						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'discord'}>

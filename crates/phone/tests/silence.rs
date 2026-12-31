@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use astral_core::lua::callbacks::handlers;
 use astral_phone::silence::{Again, Question, Replay, Silence, Stop, explain, leading_to};
+use astral_phone::walk::{Walk, Way, walk};
 use astral_phone::{Setup, Simulator};
 use serde_json::{Value, json};
 
@@ -238,4 +239,75 @@ fn what_happened_on_one_phone_can_happen_on_another() {
     let stop = only_stop(asked("elsewhere", source, PERMISSIONS, sent.deeds));
     assert_eq!(stop.compared[0].left, "\"closed\"");
     let _ = std::fs::remove_dir_all(root);
+}
+
+fn walked(name: &str, source: &str, deeds: Vec<Again>) -> Walk {
+    let (mut simulator, root) = phone_with(name, source, PERMISSIONS);
+    let ends_there = !deeds.is_empty();
+    let way = Way {
+        plugin: PLUGIN.to_owned(),
+        replay: Replay {
+            deeds,
+            ends_there,
+            missed: Vec::new(),
+        },
+    };
+    let walked = walk(&mut simulator, &way).expect("a walk");
+    let _ = std::fs::remove_dir_all(root);
+
+    walked
+}
+
+fn ran<'a>(walk: &Walk, source: &'a str) -> Vec<(&'a str, usize)> {
+    walk.ran
+        .iter()
+        .map(|ran| {
+            let rest = &source[ran.at..];
+            let end = rest.find(['\n', ';']).unwrap_or(rest.len());
+
+            (&rest[..end], ran.runs)
+        })
+        .collect()
+}
+
+#[test]
+fn a_walk_shows_the_branch_not_taken_and_what_was_compared() {
+    let source = "local seen = 0\nastral.events.on(astral.Event.Gateway, fn(event)\n\tseen += 1; local who = event.data.user_id\n\tif who == '8' then\n\t\tastral.ui.toast('hi')\n\telseif event.bot then\n\t\tastral.ui.toast('bot')\n\tend\n\tseen += 1\nend, { 'TYPING_START' })";
+    let deeds = || vec![typing(), typing()];
+    let way = walked("walk", source, deeds());
+    let taken = ran(&way, source);
+
+    assert_eq!(
+        taken,
+        [
+            ("seen += 1", 1),
+            ("local who = event.data.user_id", 1),
+            ("if who == '8' then", 1),
+            ("seen += 1", 1),
+        ],
+        "only the last event counts"
+    );
+    let [first, second] = way.checked.as_slice() else {
+        panic!("{way:#?}");
+    };
+    assert_eq!((first.line, first.yes, first.no), (4, 0, 1));
+    assert_eq!(first.compared[0].left, "\"7\"");
+    assert_eq!(first.compared[0].right, "\"8\"");
+    assert_eq!((second.line, second.no, second.value.as_str()), (6, 1, "nil"));
+    assert!(second.compared.is_empty());
+
+    let named = way.values.iter().find(|line| line.line == 4);
+    assert_eq!(named.expect("line 4").values[0].value, "\"7\"");
+
+    let stop = only_stop(asked("walk-why", source, PERMISSIONS, deeds()));
+    assert_eq!((stop.line, stop.side), (Some(second.line), false));
+}
+
+#[test]
+fn a_walk_without_a_deed_shows_the_start_and_its_mistake() {
+    let source = "local list = nil\nprint('a')\nprint(list.name)\nprint('b')";
+    let way = walked("walk-start", source, Vec::new());
+    assert_eq!(ran(&way, source).len(), 3);
+    let mistake = way.error.expect("the mistake");
+    assert!(mistake.contains(":3:"), "{mistake}");
 }

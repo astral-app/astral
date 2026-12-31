@@ -33,6 +33,7 @@ import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { realSession, type RecordedPress, type RealSession } from './real-session';
+import { FlowWay } from './flow/way';
 import { EditHistory, samePlugin, type EditState, type Undoable } from './edit-history';
 import { examples } from './examples';
 import { assetUrl } from './assets';
@@ -162,6 +163,8 @@ export class Session {
 	#usbPhone = cell<UsbPhone | undefined>(undefined);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
 	readonly control = new PhoneControl();
+	/** The way something that happened took through the flow. */
+	readonly flowWay = new FlowWay((moment) => this.control.wayOf(moment));
 	/** The changes made to the open plugin, to step through. */
 	readonly steps: Undoable = {
 		edits: () => this.edits,

@@ -20,11 +20,16 @@ import {
 
 const REFRESH_MS = 500;
 
-type HistoryPanelProps = { session: Session; title: string; reveal: (line: number) => void };
+type HistoryPanelProps = {
+	session: Session;
+	title: string;
+	reveal: (line: number) => void;
+	showFlow: () => void;
+};
 
 /**
  * Everything that happened on the phone, each with the screen it led to.
- * @param props The session, the addon's name for saved scenarios, and how to jump to a line.
+ * @param props The session, the addon's name for saved scenarios, and how to jump to a line or to the flow.
  * @returns The panel.
  */
 export function HistoryPanel(props: HistoryPanelProps) {
@@ -234,6 +239,19 @@ export function HistoryPanel(props: HistoryPanelProps) {
 										moment={moment().id}
 										reveal={props.reveal}
 									/>
+									<Button
+										variant='secondary'
+										size='sm'
+										onClick={() => {
+											props.showFlow();
+											void props.session.flowWay.follow(
+												moment().id,
+												props.session.source,
+											);
+										}}
+									>
+										Follow it in Flow
+									</Button>
 									<For each={lines()}>
 										{(line) => (
 											<div class='timeline-entry'>

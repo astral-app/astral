@@ -977,6 +977,7 @@ export function StudioApp() {
 						hidden={layout.panelHidden}
 						toggle={toggleConsole}
 						reveal={reveal}
+						showFlow={() => studio.setView('flow')}
 					/>
 				</div>
 				<Show
