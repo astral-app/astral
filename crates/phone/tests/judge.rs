@@ -97,14 +97,17 @@ end)
 "#;
 
 #[test]
-fn a_badge_moved_by_a_timer_is_reported_until_it_is_guarded() {
+fn a_badge_moved_by_a_timer_is_reported() {
     let moved = moved_by("timer", TIMER, true, 2000);
     assert!(moved.reduced);
     assert_eq!(moved.found.len(), 1, "{moved:?}");
     assert_eq!(moved.found[0].ways, [Way::Slides]);
     assert_eq!(moved.found[0].addon, PLUGIN);
     assert!(moved.found[0].offset.is_some());
+}
 
+#[test]
+fn a_guarded_timer_rests() {
     let guarded = resting_timers(TIMER);
     assert_eq!(guarded.len(), 1);
     assert_eq!(guarded[0].line, 8);
@@ -118,10 +121,13 @@ fn astrals_own_loop_stops_by_itself() {
 }
 
 #[test]
-fn a_short_entrance_is_fine_and_an_endless_loop_gets_a_note() {
+fn a_short_entrance_is_fine() {
     let entrance = LOOP.replace("pulse = 400", "animate = { opacity = 0, duration = 3000 }");
     assert_eq!(moved_by("entrance", &entrance, false, 6000).found, []);
+}
 
+#[test]
+fn an_endless_loop_gets_a_note() {
     let endless = moved_by("endless", LOOP, false, 6000);
     assert!(!endless.reduced);
     assert_eq!(endless.found[0].ways, [Way::Fades], "{endless:?}");
@@ -197,8 +203,12 @@ fn pairs_alike(name: &str, shades: &str) -> usize {
 }
 
 #[test]
-fn people_in_colours_a_shade_apart_are_told_and_clear_or_shared_ones_are_not() {
+fn people_in_colours_a_shade_apart_are_told() {
     assert!(pairs_alike("shades", "|nth| -> 0xFF4080C0 + nth") > 0);
+}
+
+#[test]
+fn people_in_clear_colours_are_not_told() {
     assert_eq!(
         pairs_alike(
             "clear",
@@ -206,5 +216,9 @@ fn people_in_colours_a_shade_apart_are_told_and_clear_or_shared_ones_are_not() {
         ),
         0
     );
+}
+
+#[test]
+fn people_who_share_a_colour_are_not_told() {
     assert_eq!(pairs_alike("shared", "|nth| -> 0xFF4080C0"), 0);
 }
