@@ -603,6 +603,8 @@ pub struct Snapshot {
     pub roles: BTreeMap<String, Role>,
     pub messages: BTreeMap<String, Vec<Message>>,
     pub complete: Vec<String>,
+    /// The oldest message of each chat the app has loaded, or nothing when it holds them all.
+    pub loaded: Option<BTreeMap<String, u64>>,
     pub threads: Vec<Thread>,
     pub me: String,
     pub directs: Vec<Direct>,
@@ -614,6 +616,32 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// The messages of a chat that the app has loaded without a gap.
+    pub fn chat(&self, id: &str) -> &[Message] {
+        let messages = self.messages.get(id).map_or(&[][..], Vec::as_slice);
+
+        match self.oldest_loaded(id) {
+            None => &[],
+            Some(oldest) => {
+                let start = messages
+                    .partition_point(|message| message.id.parse().is_ok_and(|id: u64| id < oldest));
+
+                &messages[start..]
+            }
+        }
+    }
+
+    /// Whether older messages of a chat are still missing.
+    pub fn is_missing_older(&self, id: &str) -> bool {
+        self.oldest_loaded(id) != Some(0)
+    }
+
+    fn oldest_loaded(&self, id: &str) -> Option<u64> {
+        self.loaded
+            .as_ref()
+            .map_or(Some(0), |loaded| loaded.get(id).copied())
+    }
+
     pub fn channel(&self, id: &str) -> Option<&Channel> {
         self.channels
             .iter()

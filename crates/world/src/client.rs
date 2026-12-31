@@ -61,7 +61,7 @@ impl World {
         row("guilds", &[id], &stored)
     }
 
-    fn message_row(&self, channel: &str, id: &str) -> Row {
+    pub(crate) fn message_row(&self, channel: &str, id: &str) -> Row {
         let stored = self
             .message(channel, id)
             .map_or(Value::Null, crate::rest::public);
@@ -464,7 +464,7 @@ impl World {
         vec![self.message_row(channel, &id)]
     }
 
-    fn receive_deletes(&mut self, channel: &str, gone: &[String]) -> Vec<Row> {
+    pub(crate) fn receive_deletes(&mut self, channel: &str, gone: &[String]) -> Vec<Row> {
         if let Some(messages) = self.messages.get_mut(channel) {
             for id in gone {
                 messages.remove(&ids::number(id));
@@ -514,6 +514,10 @@ impl World {
 
         if self.channels.get(&id).is_some_and(is_hidden) && !is_hidden(&channel) {
             self.complete.remove(&id);
+
+            if let Some(loaded) = &mut self.loaded {
+                loaded.remove(&id);
+            }
         }
 
         if !self.channels.contains_key(&id) && !is_thread(&channel) {
