@@ -4303,7 +4303,8 @@ fn a_held_message_waits_in_the_chat_and_comes_back_when_it_is_undone() {
 
     press(&mut run, "Undo");
     run.wait("the text", |_| {
-        astral_core::lua::host::eval("undo-send", "return astral.ui.composer_text()") == "too early"
+        astral_core::lua::host::eval("astral.undo-send", "return astral.ui.composer_text()")
+            == "too early"
     });
     run.wait("the end of the row", |run| {
         run.unsent("too early").is_none()

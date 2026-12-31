@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::history_pages::{self, Page};
+
 use super::http::{
     HttpDecision, HttpRequest, HttpResponse, MAXIMUM_HTTP_BODY, RequestHook, Returned,
     apply_request_changes, cache_gif_results, call_request_hook, handle_interaction, has_commands,
@@ -14,6 +15,7 @@ use super::http::{
     next_request_plugin, note_skipped_hooks, request_hook_lives, request_hooks, response_from_json,
     shielded,
 };
+
 use super::{Plugin, required_hooks};
 use crate::api::NOREF;
 use crate::handle::Lua;
@@ -366,6 +368,7 @@ impl Interception {
             id,
             hook,
         };
+
         let returned = call_request_hook(plugin, hook.request, &self.request, None);
 
         self.hear(asked, returned)
