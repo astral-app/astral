@@ -7,13 +7,17 @@ use serde_json::Value;
 use super::reach::{Reach, Reached};
 use super::stage::Stage;
 use crate::Network;
-use crate::hunt::{self, Deed, SENTENCE};
+use crate::hunt::{self, Deed};
 use crate::routes;
 use crate::simulator::Simulator;
 
 const AWAY: &str = "app.background";
 const BACK: &str = "app.foreground";
 const HOME: &str = "home";
+
+/// Unlike what is typed on the way to a field, as an addon may show that elsewhere.
+const HALF_WRITTEN: &str = "I had almost finished writing this";
+
 const WAITING_MS: f64 = 500.0;
 
 const INTERRUPTIONS: [Interruption; 5] = [
@@ -74,7 +78,7 @@ fn shows_sentence(simulator: &mut Simulator) -> bool {
     simulator
         .phone()
         .tree()
-        .is_some_and(|tree| tree.to_string().contains(SENTENCE))
+        .is_some_and(|tree| tree.to_string().contains(HALF_WRITTEN))
 }
 
 /// The field while it stays on the screen, with the text the phone put into it.
@@ -214,9 +218,13 @@ impl Search {
         let field = self.tried / INTERRUPTIONS.len();
         let interruption = INTERRUPTIONS[self.tried % INTERRUPTIONS.len()];
 
-        let Some(reached) = self.reach.fields.get(field).cloned() else {
+        let Some(mut reached) = self.reach.fields.get(field).cloned() else {
             return;
         };
+
+        if let Deed::Type { text, .. } = &mut reached.deed {
+            HALF_WRITTEN.clone_into(text);
+        }
 
         self.tried += 1;
         let kept = self.survives(simulator, &reached, interruption);

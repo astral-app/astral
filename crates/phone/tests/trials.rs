@@ -301,6 +301,52 @@ fn a_field_behind_a_button_in_the_settings_is_found() {
     assert!(!is_safe(&draft), "{:?}", draft.outcomes);
 }
 
+const NAMES: &str = r#"
+local names = {}
+
+local fn rename()
+	astral.ui.sheet({ title = "Rename", items = {
+		astral.ui.build.input("done", { placeholder = "New name" }),
+	} }, fn() end)
+end
+
+local fn open()
+	local items = {
+		astral.ui.build.input("add", { placeholder = "Name", change_action = "typed" }),
+		astral.ui.build.button("Rename", "rename"),
+	}
+	for _, name in ipairs(names) do
+		items[#items + 1] = astral.ui.build.text(name)
+	end
+	astral.ui.sheet({ title = "Names", items = items }, fn(action, value)
+		if action == "typed" then
+			names = { value }
+		elseif action == "rename" then
+			rename()
+		end
+	end)
+end
+
+astral.ui.insert({ id = "message.content:" }, fn()
+	return { type = "text", text = "Names", action = "open" }
+end, open)
+"#;
+
+#[test]
+fn what_was_typed_on_the_way_does_not_count_as_kept() {
+    let Tried::Drafts(drafts) = tried("names", NAMES, &Trial::Drafts) else {
+        panic!("another trial");
+    };
+
+    let renamed = drafts
+        .found
+        .iter()
+        .find(|draft| draft.label == "New name")
+        .expect("the second field");
+
+    assert!(!is_safe(renamed), "{:?}", renamed.outcomes);
+}
+
 fn drafts_of(name: &str, source: &str) -> Draft {
     let Tried::Drafts(drafts) = tried(name, source, &Trial::Drafts) else {
         panic!("another trial");
