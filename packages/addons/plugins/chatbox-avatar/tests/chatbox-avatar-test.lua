@@ -1,7 +1,6 @@
 local values = {}
 local handlers = {}
 local timers = {}
-local missing = {}
 local presses = {}
 local opened = {}
 local refreshes = 0
@@ -28,6 +27,10 @@ local fn wait_for(check)
 end
 astral = {
 	async = start,
+	sleep = fn()
+		later(coroutine.running())
+		coroutine.yield()
+	end,
 	InsertNodeType = { View = "view", Image = "image" },
 	InsertPosition = { Start = "start" },
 	Event = { SheetChange = "sheet.change", ComposerChange = "composer.change", Gateway = "gateway" },
@@ -82,7 +85,7 @@ astral = {
 			if id == "you.status_large_circle" then
 				assert(options.after == 2, "presses the name beside the status bubble")
 			end
-			return not missing[id]
+			return true
 		end,
 	},
 }
@@ -145,14 +148,12 @@ assert(opened[1] == "discord://-/users/1", "a tap opens your profile")
 
 local fn open_picker()
 	presses = {}
-	missing = { you_bar_profile_button = true }
 	pressed(INPUT, "longPress")
-	assert(presses[1] == "nav.back" and presses[2] == "you_bar_profile_button", "leaves the chat first")
-	assert(#presses == 2, "waits until the profile button is there")
-	missing = {}
+	assert(presses[1] == "nav.back" and #presses == 1, "leaves the chat first")
 	run_timers()
-	assert(presses[3] == "you_bar_profile_button", "then opens the You screen")
-	assert(presses[4] == "you.status_large_circle", "then the status picker, without a pause")
+	assert(presses[2] == "you_bar_profile_button" and #presses == 2, "then opens the You screen")
+	run_timers()
+	assert(presses[3] == "you.status_large_circle", "then the status picker")
 end
 
 open_picker()

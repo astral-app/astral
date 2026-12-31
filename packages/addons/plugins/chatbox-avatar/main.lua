@@ -11,6 +11,7 @@ local DECORATION_URL = "https://cdn.discordapp.com/avatar-decoration-presets/"
 local STATUS_SIZE = 10
 local STATUS_BORDER = 2
 local SCREEN_WITHIN_MS = 5000
+local SCREEN_SETTLE_MS = 600
 local NEXT_SHEET_WITHIN_MS = 600
 local PICKER_WAIT_MS = 3000
 local MAX_BACK_PRESSES = 4
@@ -119,8 +120,10 @@ local fn return_to_chat(opening)
 	end
 end
 
-local fn press_when_shown(control, options)
-	return astral.ui.wait_for(|| -> astral.ui.press(control, options), { within = SCREEN_WITHIN_MS })
+-- A press on a screen that is still sliding in does nothing.
+local fn press_when_settled(control, options)
+	astral.sleep(SCREEN_SETTLE_MS)
+	astral.ui.press(control, options)
 end
 
 local fn leave_chat()
@@ -136,9 +139,9 @@ end
 
 local fn open_picker(opening)
 	leave_chat()
-	press_when_shown(PROFILE_BUTTON)
+	press_when_settled(PROFILE_BUTTON)
 	opening.pressed = true
-	press_when_shown(STATUS_BUBBLE, { after = NAME_AFTER_BUBBLE })
+	press_when_settled(STATUS_BUBBLE, { after = NAME_AFTER_BUBBLE })
 	if not astral.ui.wait_for(|| -> opening.shown, { within = PICKER_WAIT_MS }) then
 		return_to_chat(opening)
 	end
