@@ -7,6 +7,7 @@ import { shaderProblem } from '~/studio/sim/shader-problem';
 import { Button } from '~/ui';
 
 import { edit } from './editable';
+import { FlashPanel } from './flash-panel';
 import { ColorInput, Details, Field, Range, RemoveButton, Section } from './parts';
 import { DEFAULT_OPACITY, FASTEST, MOST_COLORS, SLOWEST, shaderLine, type Shader } from './shader';
 
@@ -95,6 +96,12 @@ export function ShaderBuilder(props: ShaderBuilderProps) {
 				>
 					Add colour
 				</Button>
+			</Section>
+			<Section
+				title='Flashing'
+				help='More than three flashes a second over a quarter of the view can trigger a seizure. This draws the first minute and some later moments with the strongest contrasts and looks for them, by the published web limit for a phone held 30 cm away.'
+			>
+				<FlashPanel shader={props.shader} />
 			</Section>
 			<Section title='Motion' help='How fast it moves and how strongly it shows.'>
 				<Field label='Speed'>

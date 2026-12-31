@@ -83,6 +83,9 @@ default-features = false
 path = "../ipa-recipe"
 features = ["zstd"]
 
+[dependencies.astral-lint]
+path = "../lint"
+
 [dependencies.astral-lua]
 path = "../lua"
 

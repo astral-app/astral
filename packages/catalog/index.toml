@@ -2167,7 +2167,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.irc-colors"
 name = "IRC Colors"
-version = "0.0.6"
+version = "0.0.7"
+min_api_version = "0.36.0"
 description = "Gives everyone in chat their own username color, picked from their user id like in IRC clients."
 icon = "PaintPaletteIcon"
 permissions = ["discord.guilds", "discord.members", "ui.patch"]

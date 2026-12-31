@@ -23,6 +23,7 @@ import { CallSound, type CallState } from './sim/call-sound';
 import { cutMedia, mayLoad } from './sim/phone-media';
 import { download } from './export';
 import { listenToMotion } from './sim/tilt';
+import { setLessMotion } from './sim/less-motion';
 import { appsOnPhone, installApp } from './sim/phone-apps';
 import { PhoneSounds } from './sim/phone-sounds';
 import { playVoice, stopVoice } from './sim/voice-player';
@@ -823,6 +824,23 @@ export class PhoneControl {
 	 */
 	useSecondAccount(second: boolean) {
 		this.choose({ set: 'second', second });
+	}
+
+	/**
+	 * Whether the phone asks for less motion, as with Reduce Motion on an iPhone or animations off on Android.
+	 * @returns Whether it does.
+	 */
+	get still(): boolean {
+		return this.#conditions.get().still;
+	}
+
+	/**
+	 * Has the phone ask for less motion, or stops it.
+	 * @param still Whether it asks.
+	 */
+	reduceMotion(still: boolean) {
+		setLessMotion(still);
+		this.choose({ set: 'still', still });
 	}
 
 	/**

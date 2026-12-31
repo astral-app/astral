@@ -1,3 +1,4 @@
+use astral_core::app;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -73,6 +74,9 @@ pub enum Input {
     },
     Account {
         second: bool,
+    },
+    Motion {
+        reduced: bool,
     },
     Theme {
         theme: String,
@@ -206,6 +210,14 @@ impl Simulator {
                 }
                 .to_owned(),
             },
+            Input::Motion { reduced } => Cause::Condition {
+                name: if *reduced {
+                    "less motion"
+                } else {
+                    "full motion"
+                }
+                .to_owned(),
+            },
             Input::System { event } => Cause::Condition {
                 name: event.clone(),
             },
@@ -245,6 +257,7 @@ impl Simulator {
             Input::Network { mode } => self.set_network(mode),
             Input::Busy { on } => self.busy.set(on),
             Input::Account { second } => return self.switch_account(second),
+            Input::Motion { reduced } => app::set_reduced_motion(reduced),
             Input::System { event } => self.announce(&event),
         }
 
