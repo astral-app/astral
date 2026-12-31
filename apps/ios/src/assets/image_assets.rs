@@ -38,6 +38,7 @@ static IMAGES: OnceLock<Shared<NSCache<NSString, AnyObject>>> = OnceLock::new();
 static APP_TRAITS: Mutex<Option<Shared<AnyObject>>> = Mutex::new(None);
 static ORIGINAL_WITH_TRAITS: OnceLock<NamedImage> = OnceLock::new();
 static ORIGINAL_WITH_CONFIGURATION: OnceLock<NamedImage> = OnceLock::new();
+static IMAGE_ALIASES: OnceLock<HashMap<String, String>> = OnceLock::new();
 static SHARED_IMAGE_PATHS: OnceLock<HashMap<String, String>> = OnceLock::new();
 
 fn key_window_traits() -> Option<Retained<AnyObject>> {
@@ -161,12 +162,10 @@ fn phoenix_bundle() -> Option<Retained<NSBundle>> {
     )
 }
 
-fn read_shared_image_paths() -> HashMap<String, String> {
-    let index: Option<Retained<NSString>> = phoenix_bundle().and_then(|bundle| unsafe {
-        msg_send![&*bundle, pathForResource: &*NSString::from_str("rn_shared_images"), ofType: &*NSString::from_str("txt")]
-    });
-    let text = index
-        .and_then(|index| std::fs::read_to_string(index.to_string()).ok())
+fn read_pairs(file: &str) -> HashMap<String, String> {
+    let text = phoenix_bundle()
+        .map(|bundle| bundle.bundlePath().to_string())
+        .and_then(|folder| std::fs::read_to_string(format!("{folder}/{file}")).ok())
         .unwrap_or_default();
 
     text.lines()
@@ -181,9 +180,15 @@ fn image_named(name: &NSString) -> Option<Retained<AnyObject>> {
     unsafe { msg_send![class!(UIImage), imageNamed: name] }
 }
 
+/// An icon Discord shares with its older screens. Some of its names stand for another icon.
 fn shared_image(name: &str) -> Option<Retained<AnyObject>> {
+    let name = IMAGE_ALIASES
+        .get_or_init(|| read_pairs("Res/image_aliases.txt"))
+        .get(name)
+        .map_or(name, String::as_str);
+
     let relative = SHARED_IMAGE_PATHS
-        .get_or_init(read_shared_image_paths)
+        .get_or_init(|| read_pairs("rn_shared_images.txt"))
         .get(name)?;
 
     image_named(&NSString::from_str(
