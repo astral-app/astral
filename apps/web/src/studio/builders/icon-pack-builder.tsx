@@ -34,13 +34,6 @@ function IconCell(props: IconCellProps) {
 	}
 
 	function remove() {
-		const current = entry();
-
-		if (!current) {
-			return;
-		}
-
-		URL.revokeObjectURL(current.url);
 		edit(props.pack, (pack) => {
 			delete pack.icons[props.name];
 		});
@@ -107,23 +100,16 @@ export function IconPackBuilder(props: IconPackBuilderProps) {
 	}
 
 	async function addFiles(files: File[], forName?: string) {
-		for (const file of files) {
+		const named = files.flatMap((file) => {
 			const name = forName ?? matchIconName(file.name, KNOWN_ICONS);
 
-			if (!name) {
-				continue;
-			}
+			return name ? [{ name, file }] : [];
+		});
+		const icons = await Promise.all(
+			named.map(async ({ name, file }) => [name, await readFile(file, 'image/png')] as const),
+		);
 
-			const previous = props.pack.icons[name];
-
-			if (previous) {
-				URL.revokeObjectURL(previous.url);
-			}
-
-			const packed = await readFile(file, 'image/png');
-
-			edit(props.pack, (pack) => (pack.icons[name] = packed));
-		}
+		edit(props.pack, (pack) => Object.assign(pack.icons, Object.fromEntries(icons)));
 	}
 
 	function dragOver(event: DragEvent) {
@@ -163,6 +149,7 @@ export function IconPackBuilder(props: IconPackBuilderProps) {
 				<div class='builder-filter'>
 					<input
 						class='builder-input'
+						data-own-undo
 						placeholder='Search icons'
 						aria-label='Search icons'
 						value={query()}

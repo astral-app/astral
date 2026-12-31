@@ -19,7 +19,6 @@ const IMAGES = 'image/png,image/webp,image/gif,image/jpeg,image/svg+xml';
 const SETS = `${IMAGES},.zip`;
 const SEARCH_LIMIT = 96;
 const SHOWN_EMOJI = 240;
-const LISTS = ['emoji', 'animated'] as const;
 
 /**
  * The emoji pack form: details, a drop zone for whole sets, and a grid of the emoji.
@@ -61,16 +60,6 @@ export function EmojiPackBuilder(props: EmojiPackBuilderProps) {
 	}
 
 	function put(set: EmojiSet) {
-		for (const list of LISTS) {
-			for (const codepoints of Object.keys(set[list])) {
-				const previous = props.pack[list][codepoints];
-
-				if (previous) {
-					URL.revokeObjectURL(previous.url);
-				}
-			}
-		}
-
 		edit(props.pack, (pack) => {
 			Object.assign(pack.emoji, set.emoji);
 			Object.assign(pack.animated, set.animated);
@@ -120,16 +109,10 @@ export function EmojiPackBuilder(props: EmojiPackBuilderProps) {
 	}
 
 	function remove(codepoints: string) {
-		for (const list of LISTS) {
-			const current = props.pack[list][codepoints];
-
-			if (current) {
-				URL.revokeObjectURL(current.url);
-				edit(props.pack, (pack) => {
-					delete pack[list][codepoints];
-				});
-			}
-		}
+		edit(props.pack, (pack) => {
+			delete pack.emoji[codepoints];
+			delete pack.animated[codepoints];
+		});
 	}
 
 	function drop(event: DragEvent) {
@@ -184,6 +167,7 @@ export function EmojiPackBuilder(props: EmojiPackBuilderProps) {
 				</p>
 				<input
 					class='pg-input emoji-find'
+					data-own-undo
 					placeholder="Find any of Discord's emoji by name"
 					value={query()}
 					onInput={(event) => setQuery(event.currentTarget.value)}

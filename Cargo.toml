@@ -26,6 +26,7 @@ members = [
 	"crates/pluto",
 	"crates/pluto-vm",
 	"crates/search-rank",
+	"crates/shader",
 	"crates/shader-painter",
 	"crates/sounds",
 	"crates/start",

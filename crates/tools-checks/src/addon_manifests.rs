@@ -145,8 +145,7 @@ pub fn bundle_problems(folder: &Path) -> Vec<String> {
 
 /// Why a shader addon would not draw, or must not.
 pub fn shader_problems(source: &str, speed: f64) -> Vec<String> {
-    astral_core::render::shader::compiled(source)
-        .err()
+    astral_core::render::shader::problem(source)
         .or_else(|| crate::shader_flashes::problem(source, speed))
         .map(|reason| format!("{}: {reason}", bundle::SHADER_FILE))
         .into_iter()
