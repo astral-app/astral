@@ -188,10 +188,11 @@ jobs:
       - name: Inject astral
         env:
           BUILD_SUFFIX: ${{ inputs.build_suffix }}
+          OPEN_TABLES: ${{ vars.IOS_OPEN_TABLES == 'true' && '--open-tables' || '' }}
         run: |
           set -euo pipefail
           deb=$(find apps/ios/packages -name '*_iphoneos-arm64.deb' | head -1)
-          astral build-ipa --ipa discord.ipa --deb "$deb" --output astral.ipa --slim-output astral-slim.ipa --packed-from earlier.ipa --build-suffix "$BUILD_SUFFIX"
+          astral build-ipa --ipa discord.ipa --deb "$deb" --output astral.ipa --slim-output astral-slim.ipa --packed-from earlier.ipa --build-suffix "$BUILD_SUFFIX" $OPEN_TABLES
 
       - if: inputs.release == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
