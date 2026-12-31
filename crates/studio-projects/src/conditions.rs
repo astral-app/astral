@@ -17,6 +17,7 @@ pub struct Conditions {
     pub held: bool,
     pub chaos: Option<f64>,
     pub busy: bool,
+    pub push: bool,
     pub second: bool,
     pub crowd: Option<Value>,
     pub roles: Option<Vec<String>>,
@@ -37,6 +38,7 @@ pub enum Choice {
     Held { held: bool },
     Chaos { seed: Option<f64> },
     Busy { on: bool },
+    Push { on: bool },
     Second { second: bool },
     Crowd { crowd: Option<Value> },
     Roles { roles: Option<Vec<String>> },
@@ -142,6 +144,10 @@ pub fn choose(mut conditions: Conditions, choice: Choice) -> Chosen {
             conditions.busy = on;
             acts.push(conditions.tell_busy());
         }
+        Choice::Push { on } => {
+            conditions.push = on;
+            restarts = conditions != before;
+        }
         Choice::Second { second } => {
             conditions.second = second;
             acts.push(conditions.tell_account());
@@ -201,6 +207,7 @@ pub fn start(conditions: &Conditions) -> Starting {
         device: json!({
             "locale": conditions.locale,
             "android": conditions.platform == ANDROID,
+            "push": conditions.push,
             "theme": conditions.theme,
             "appearance": if conditions.theme == LIGHT { LIGHT } else { DARK },
         }),
@@ -230,6 +237,7 @@ pub fn answered(question: &Question, answer: Option<Map<String, Value>>) -> Opti
         Question::File { request } => ("pickFile", request, true),
         Question::Camera { request } | Question::Recorder { request } => ("capture", request, true),
     };
+
     let mut told = answer.unwrap_or_else(|| {
         has_error
             .then(|| ("error".to_owned(), json!("cancelled")))

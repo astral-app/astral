@@ -1,7 +1,6 @@
 [files]
 extend-exclude = [
 	"vendor/",
-	"supply-chain/",
 	"docs/compat/",
 	"apps/web/public/",
 	"apps/web/src/studio/discord-data/",
@@ -16,7 +15,7 @@ extend-exclude = [
 	"**/*.lottie",
 	"**/fixtures/",
 	"**/captures/",
-	"crates/yoga/tests/generated/",
+	"crates/yoga/tests/cases.txt",
 	"crates/pluto/tests/corpus/",
 	"apps/web/src/studio/sim/keyboard/keyboard-layout.ts",
 	"apps/web/tests/studio/keyboard-layout.test.ts",

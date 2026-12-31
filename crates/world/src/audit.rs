@@ -148,6 +148,7 @@ impl World {
             }
             ("POST" | "PATCH" | "DELETE", [shelf, id @ ..]) if id.len() < 2 => {
                 let shelf = Shelf::of(shelf)?;
+
                 let first = match shelf {
                     Shelf::Emoji => 60,
                     Shelf::Sticker => 90,
@@ -172,6 +173,7 @@ impl World {
     ) -> Option<(u64, Subject, String, Value)> {
         let found = self.channels.get(channel)?;
         let own = channel.to_owned();
+
         let author = |message: &str| {
             self.message(channel, message)
                 .map(|message| text(&message["author"], "id").to_owned())
@@ -280,10 +282,12 @@ impl World {
         let ["guilds", _, "members", _, "roles", role] = call.path.as_slice() else {
             return Vec::new();
         };
+
         let name = self.guilds[guild]
             .roles
             .get(*role)
             .map(|role| role["name"].clone());
+
         let key = if call.method == "PUT" {
             "$add"
         } else {
@@ -323,8 +327,9 @@ impl World {
             return;
         }
 
+        let is_id = target.bytes().all(|byte| byte.is_ascii_digit()) && !target.is_empty();
         let mut entry = json!({
-            "id": self.fresh_id(), "action_type": deed.action, "user_id": self.me, "target_id": target, "changes": changed,
+            "id": self.fresh_id(), "action_type": deed.action, "user_id": self.me, "target_id": is_id.then_some(target), "changes": changed,
         });
 
         if let Some(reason) = reason {

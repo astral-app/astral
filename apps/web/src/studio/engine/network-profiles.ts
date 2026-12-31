@@ -11,6 +11,7 @@ export const NETWORK_LABELS: Record<NetworkName, string> = {
 	slow: 'Slow',
 	edge: 'Edge',
 	lossy: 'Lossy (20% dropped)',
+	unsteady: 'Unsteady (some answers lost)',
 	offline: 'Offline',
 };
 

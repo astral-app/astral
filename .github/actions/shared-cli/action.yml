@@ -1,0 +1,54 @@
+name: Use the run's astral CLI
+description: Puts the astral CLI of this CI run on the PATH. It takes the homelab's own copy, the one a job of this run just built, or the stored one, and compiles it only when a stored copy is gone by now or its build failed.
+
+inputs:
+  key:
+    description: The key from cli-key; empty compiles the CLI here
+    default: ""
+  build:
+    description: How the run's own build of the CLI ended; it is skipped when a stored copy exists
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Use the homelab's own copy
+      id: kept
+      if: inputs.key != '' && runner.environment == 'self-hosted'
+      uses: ./.github/actions/kept-cli
+      with:
+        key: ${{ inputs.key }}
+        path: ${{ runner.temp }}/astral-cli/astral
+
+    - name: Download the copy this run built
+      if: steps.kept.outputs.found != 'true' && inputs.build == 'success'
+      uses: ./.github/actions/download
+      with:
+        name: astral-cli
+        path: ${{ runner.temp }}/astral-cli
+
+    - name: Restore the stored copy
+      id: stored
+      if: inputs.key != '' && steps.kept.outputs.found != 'true' && inputs.build != 'success'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli
+        key: ${{ inputs.key }}
+
+    - name: Put the astral CLI on the PATH
+      shell: bash
+      env:
+        COMPILE: ${{ steps.kept.outputs.found != 'true' && inputs.build != 'success' && steps.stored.outputs.cache-hit != 'true' }}
+      run: |
+        folder="$RUNNER_TEMP/astral-cli"
+        mkdir -p "$folder"
+        if [ "$COMPILE" = true ]; then
+          echo "There is no stored astral CLI, so this job compiles it"
+          "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools --bin astral
+          cp target/debug/astral "$folder/astral"
+        elif [ -f .astral-cli/astral ]; then
+          mv .astral-cli/astral "$folder/astral"
+          rmdir .astral-cli
+        fi
+        chmod +x "$folder/astral"
+        echo "$folder" >> "$GITHUB_PATH"

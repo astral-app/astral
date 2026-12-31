@@ -13,6 +13,7 @@ test = false
 [dependencies]
 harfrust = "0.16"
 skrifa = "0.50"
+unicode-bidi = "0.3"
 wuff = "0.2"
 
 [dependencies.icu_segmenter]
@@ -26,3 +27,6 @@ features = ["derive"]
 
 [dev-dependencies]
 serde_json = "1"
+
+[dev-dependencies.toml]
+version = "1.2"

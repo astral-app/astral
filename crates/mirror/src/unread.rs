@@ -100,7 +100,7 @@ pub fn new_line(date: Option<String>) -> Node {
         )
 }
 
-pub fn bar(unseen: &[Message], clock: Clock) -> Option<Node> {
+pub fn bar(unseen: &[Message], clock: Clock<'_>) -> Option<Node> {
     let first = unseen.first()?;
     let sent = sent_at(&first.id);
 

@@ -28,7 +28,7 @@ type Span = Vec<(&'static str, Prop)>;
 pub struct Writing<'a> {
     pub snapshot: &'a Snapshot,
     pub me: Option<&'a Person>,
-    pub clock: Clock,
+    pub clock: Clock<'a>,
     pub starter: Option<&'a str>,
     pub private: bool,
     pub revealed: &'a BTreeSet<String>,

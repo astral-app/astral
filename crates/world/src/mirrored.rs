@@ -760,6 +760,15 @@ fn message_json(
             "attachments": if reply.pictured { json!([{ "filename": "image.png", "content_type": "image/png" }]) } else { json!([]) },
             "embeds": [],
             "type": 0,
+            "timestamp": ids::timestamp(replied.map_or(0, |found| ids::created_at(&found.id))),
+            "edited_timestamp": null,
+            "tts": false,
+            "mention_everyone": false,
+            "mentions": [],
+            "mention_roles": [],
+            "pinned": false,
+            "flags": 0,
+            "components": [],
         });
 
         if reply.pinged {
@@ -899,6 +908,7 @@ impl World {
         for thread in &snapshot.threads {
             if let Some(stored) = world.channels.get_mut(&thread.channel.id) {
                 stored["message_count"] = json!(thread.count);
+                stored["total_message_sent"] = json!(thread.count);
             }
         }
 
@@ -1005,6 +1015,7 @@ impl World {
             "name": thread.channel.name,
             "last_message_id": null,
             "message_count": thread.count,
+            "total_message_sent": thread.count,
             "member_count": 1,
             "rate_limit_per_user": 0,
             "flags": if thread.pinned { PINNED } else { 0 },
@@ -1013,7 +1024,7 @@ impl World {
                 "archived": thread.archived, "auto_archive_duration": 4320, "locked": thread.locked,
                 "archive_timestamp": opened, "create_timestamp": opened,
             },
-            "member": thread.followed.then(|| json!({ "flags": 1, "join_timestamp": opened, "muted": false })),
+            "member": thread.followed.then(|| json!({ "id": id, "user_id": self.me, "flags": 1, "join_timestamp": opened, "muted": false })),
         })
     }
 
