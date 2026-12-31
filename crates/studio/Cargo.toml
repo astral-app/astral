@@ -36,6 +36,9 @@ features = ["color_quant", "std"]
 [dependencies.astral-addon-rules]
 path = "../addon-rules"
 
+[dependencies.astral-data]
+path = "../data"
+
 [dependencies.astral-core]
 path = "../core"
 default-features = false
