@@ -20,7 +20,8 @@ end
 local fn start(func, ...)
 	coroutine.wrap(func)(...)
 end
-local fn wait_for(check)
+local fn wait_for(wanted)
+	local check = type(wanted) == "function" and wanted or || -> shows_settings
 	local task = coroutine.running()
 	for _ = 1, 2 do
 		local found = check()
@@ -34,6 +35,10 @@ local fn wait_for(check)
 end
 astral = {
 	async = start,
+	sleep = fn()
+		later(coroutine.running())
+		coroutine.yield()
+	end,
 	Event = { SheetChange = "sheet.change" },
 	events = {
 		on = fn(_, func)
@@ -121,7 +126,7 @@ astral = {
 		end,
 		press = fn(id)
 			presses[#presses + 1] = id
-			return shows_settings
+			return true
 		end,
 	},
 }
@@ -173,7 +178,9 @@ run()
 assert(opened == "discord://-/guilds/8/settings/emoji")
 shows_settings = true
 run()
-assert(presses[2] == "Upload Emoji" and #timers == 0, "presses again once the settings are there")
+assert(#presses == 0, "lets the settings slide in")
+run()
+assert(presses[1] == "Upload Emoji" and #timers == 0, "then presses the upload button")
 local fn answer(index, body)
 	requests[index].callback({ ok = true, status = 200, body = body })
 end
@@ -197,6 +204,7 @@ favorite.press({}, "clone")
 sheet_handler("guild:7")
 assert(offered.name == "Big_Wave.png", "sticker names become safe file names")
 assert(opened == "discord://-/guilds/7/settings/stickers")
+run()
 assert(presses[#presses] == "Create Sticker")
 offers_supported = false
 favorite.press({}, "clone")

@@ -19,6 +19,7 @@ local ADMINISTRATOR = 8
 local MANAGE_EXPRESSIONS = 1073741824
 local SHEET_CLOSES_WITHIN_MS = 1000
 local SETTINGS_OPEN_WITHIN_MS = 10000
+local SETTINGS_SETTLE_MS = 500
 
 local current
 
@@ -156,7 +157,10 @@ local fn open_upload(expression, guild)
 	astral.ui.wait_for(|| -> next(open_sheets) == nil, { within = SHEET_CLOSES_WITHIN_MS })
 	open_sheets = {}
 	astral.ui.open($"discord://-/guilds/{guild.id}/settings/{expression.settings}")
-	astral.ui.wait_for(|| -> astral.ui.press(expression.upload), { within = SETTINGS_OPEN_WITHIN_MS })
+	if astral.ui.wait_for(expression.upload, { within = SETTINGS_OPEN_WITHIN_MS }) then
+		astral.sleep(SETTINGS_SETTLE_MS)
+		astral.ui.press(expression.upload)
+	end
 end
 
 local fn upload(expression, guild, name)

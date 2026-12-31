@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.90.0"
 published = "0.90.0"
-sequence = 222
+sequence = 223
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -2065,7 +2065,7 @@ permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.16"
+version = "0.0.17"
 min_api_version = "0.37.0"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
@@ -2720,7 +2720,7 @@ permissions = ["events.gateway", "ui.patch"]
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.1.3"
+version = "0.1.4"
 min_api_version = "0.37.0"
 description = "Adds Favorites, Direct Messages and Settings buttons to the You bar, hides the bell and changes the bar's background."
 icon = "StarIcon"
@@ -3785,7 +3785,7 @@ permissions = [
 [[plugins]]
 id = "astral.chatbox-avatar"
 name = "Chatbox Avatar"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.37.0"
 description = "Shows your avatar in the chat input. Tap it to open your profile, or hold it to change your status."
 icon = "UserCircleIcon"
