@@ -4497,11 +4497,22 @@ fn a_slow_connection_shows_rows_in_the_place_of_messages_on_their_way() {
     let channel = run.simulator.channel().to_owned();
     run.simulator.set_network(Network::Edge);
     sign_in_again(&mut run);
+    let drawn = run.frames.len();
     reopen(&mut run, &channel);
-    assert!(run.shows("loading-0"));
-    assert!(!run.shows("worth the wait"));
-
     run.wait("the messages", |run| run.shows("worth the wait"));
+    let shown: Vec<String> = run.frames[drawn..]
+        .iter()
+        .map(|frame| frame.tree.to_string())
+        .collect();
+    let arrived = shown
+        .iter()
+        .position(|tree| tree.contains("worth the wait"))
+        .expect("the message");
+    assert!(
+        shown[..arrived]
+            .iter()
+            .any(|tree| tree.contains("loading-0"))
+    );
     assert!(!run.shows("loading-0"));
 }
 
