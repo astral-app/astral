@@ -18,6 +18,8 @@ const UNKNOWN_MENTION: &str = "<@1300000000099999999>";
 const AVATAR: &str = "0123456789abcdef0123456789abcdef";
 const DASHED: &str = "a-name-with-dashes";
 const REWRITTEN: &str = "something else";
+const TEXT_CHANNEL: u64 = 0;
+const DIRECT_CHANNEL: u64 = 1;
 const REPLY: i64 = 19;
 const EMBEDS_HIDDEN: i64 = 1 << 2;
 const LIKELY_SPAMMER: i64 = 1 << 20;
@@ -131,6 +133,40 @@ fn special_messages(simulator: &Simulator, created: &Value) -> Vec<Value> {
     ]
 }
 
+/// Pings that arrive while another channel is open: one in the same server and one in a direct message.
+fn pings_elsewhere(simulator: &Simulator, created: &Value) -> Vec<Value> {
+    let world = simulator.server();
+    let open = simulator.channel();
+    let here = world.guild_of(open);
+
+    let elsewhere = |is_wanted: &dyn Fn(&Value) -> bool| {
+        world
+            .channels
+            .iter()
+            .find(|(id, channel)| id.as_str() != open && is_wanted(channel))
+            .map(|(id, channel)| (id.clone(), channel["guild_id"].clone()))
+    };
+
+    let neighbour = elsewhere(&|channel| {
+        channel["type"] == TEXT_CHANNEL && channel["guild_id"].as_str() == here.as_deref()
+    });
+    let direct = elsewhere(&|channel| channel["type"] == DIRECT_CHANNEL);
+    let mine = world.users.get(&world.me).cloned().unwrap_or_default();
+
+    neighbour
+        .into_iter()
+        .chain(direct)
+        .map(|(id, guild)| {
+            let ping = json!({
+                "channel_id": id, "guild_id": guild,
+                "content": format!("<@{}>", world.me), "mentions": [mine],
+            });
+
+            changed(created, ping)
+        })
+        .collect()
+}
+
 /// Changes to the open channel and what is in it.
 fn changes_here(simulator: &Simulator, created: &Value) -> Vec<Vec<Value>> {
     let world = simulator.server();
@@ -242,6 +278,7 @@ pub fn samples(simulator: &mut Simulator, events: &[Value]) -> Vec<Vec<Deed>> {
     let gateway = |event| Deed::Gateway { event };
     let special = special_messages(simulator, created)
         .into_iter()
+        .chain(pings_elsewhere(simulator, created))
         .map(gateway);
     let usual = events.iter().cloned().map(gateway);
     let outgoing = seeds::sent(simulator.server(), simulator.channel());

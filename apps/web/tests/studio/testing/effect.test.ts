@@ -18,7 +18,7 @@ const EFFECT = {
 
 type Input = { command: string };
 
-fn phoneThat(answers: (input: Input) => unknown) {
+function phoneThat(answers: (input: Input) => unknown) {
 	const asked: string[] = [];
 
 	return {
@@ -31,49 +31,53 @@ fn phoneThat(answers: (input: Input) => unknown) {
 	};
 }
 
-	test('a difference is told in the words of the screen', () => {
-		expect(describeContrast(APPEARS)).toBe('“New member” appears');
-		expect(describeContrast({ ...APPEARS, without: 'Bot', with: 'nothing' })).toBe('“Bot” is gone');
-		expect(
-			describeContrast({ ...APPEARS, property: 'spans', without: '#ff8800', with: '#ff8800' }),
-		).toBe('“#ff8800” looks different');
-		expect(
-			describeContrast({ ...APPEARS, property: 'radius', without: '16', with: '4' }),
-		).toBe('The radius of message-row is 4 instead of 16');
-		expect(
-			describeContrast({ kind: 'felt', without: [], with: ['{"kind":"haptic"}', '{"kind":"haptic"}'] }),
-		).toBe('Only with the addon: haptic');
-		expect(describeContrast({ kind: 'sent', without: ['POST /a {}'], with: [] })).toBe(
-			'Only without the addon: POST /a {}',
-		);
-	});
+test('a difference is told in the words of the screen', () => {
+	expect(describeContrast(APPEARS)).toBe('“New member” appears');
+	expect(describeContrast({ ...APPEARS, without: 'Bot', with: 'nothing' })).toBe('“Bot” is gone');
+	expect(
+		describeContrast({ ...APPEARS, property: 'spans', without: '#ff8800', with: '#ff8800' }),
+	).toBe('“#ff8800” looks different');
+	expect(describeContrast({ ...APPEARS, property: 'radius', without: '16', with: '4' })).toBe(
+		'The radius of message-row is 4 instead of 16',
+	);
+	expect(
+		describeContrast({
+			kind: 'felt',
+			without: [],
+			with: ['{"kind":"haptic"}', '{"kind":"haptic"}'],
+		}),
+	).toBe('Only with the addon: haptic');
+	expect(describeContrast({ kind: 'sent', without: ['POST /a {}'], with: [] })).toBe(
+		'Only without the addon: POST /a {}',
+	);
+});
 
-	test('the search ends with what it found', async () => {
-		const phone = phoneThat(({ command }) =>
-				command === 'try'
+test('the search ends with what it found', async () => {
+	const phone = phoneThat(({ command }) =>
+		command === 'try'
 			? { tries: 0, found: null, done: false }
 			: { tries: 3, found: EFFECT, done: true },
-		);
-		const seen: number[] = [];
-		const { found } = await findEffect(phone, PLUGIN, 1, ({ tries }) => {
-			seen.push(tries);
+	);
+	const seen: number[] = [];
+	const { found } = await findEffect(phone, PLUGIN, 1, ({ tries }) => {
+		seen.push(tries);
 
-			return true;
-		});
-
-		expect(found).toEqual(EFFECT);
-		expect(seen).toEqual([0, 3]);
-		expect(phone.asked).toEqual(['try', 'go_on']);
+		return true;
 	});
 
-	test('the steps are done one at a time and the phone is always handed back', async () => {
-		const phone = phoneThat(({ command }) => (command === 'outline' ? [7] : null));
+	expect(found).toEqual(EFFECT);
+	expect(seen).toEqual([0, 3]);
+	expect(phone.asked).toEqual(['try', 'go_on']);
+});
 
-		expect(await playEffect(phone, PLUGIN, EFFECT, () => true)).toEqual([7]);
-		expect(phone.asked).toEqual(['prepare', 'act', 'finish', 'outline']);
+test('the steps are done one at a time and the phone is always handed back', async () => {
+	const phone = phoneThat(({ command }) => (command === 'outline' ? [7] : null));
 
-		phone.asked.length = 0;
+	expect(await playEffect(phone, PLUGIN, EFFECT, () => true)).toEqual([7]);
+	expect(phone.asked).toEqual(['prepare', 'act', 'finish', 'outline']);
 
-		expect(await playEffect(phone, PLUGIN, EFFECT, () => false)).toEqual([]);
-		expect(phone.asked).toEqual(['prepare', 'finish']);
-	});
+	phone.asked.length = 0;
+
+	expect(await playEffect(phone, PLUGIN, EFFECT, () => false)).toEqual([]);
+	expect(phone.asked).toEqual(['prepare', 'finish']);
+});
