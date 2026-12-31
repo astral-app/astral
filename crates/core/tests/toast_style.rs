@@ -1,4 +1,4 @@
-use astral_core::app::toast_style::{Palette, palette_from};
+use astral_core::app::toast_style::{Palette, duration_for, palette_from};
 use astral_core::app::toasts::{Kept, Waiting};
 use serde_json::json;
 
@@ -33,4 +33,13 @@ fn messages_take_the_colors_under_them_unless_the_text_would_vanish() {
     assert!(light.card & 0xFF > 0xC0);
 
     assert_eq!(palette_from(0xFF80_8080, 0xFF90_9090), Palette::DARK);
+}
+
+#[test]
+fn a_message_stays_until_it_can_be_read() {
+    let japanese = "一部のサーバーを既読にできませんでした。しばらくしてからもう一度お試しください";
+
+    assert_eq!(duration_for("Saved"), 5000);
+    assert!((9000..=10_000).contains(&duration_for(japanese)));
+    assert_eq!(duration_for(&"long ".repeat(400)), 15_000);
 }

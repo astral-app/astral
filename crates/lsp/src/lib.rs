@@ -12,6 +12,7 @@ pub mod reach;
 pub mod reshape;
 pub mod settings_checks;
 pub mod settings_keys;
+pub mod toast_checks;
 pub mod types;
 pub mod warnings;
 pub mod workspace;
@@ -400,6 +401,7 @@ fn shorter_code(uri: &str, text: &str, start: usize, end: usize) -> Vec<Value> {
                 start: piece.start,
                 end: piece.end,
             };
+
             let title = piece
                 .text
                 .lines()
@@ -685,15 +687,19 @@ impl Server {
         let modules = |module: &str| context.as_ref()?.module_source(module);
         let mut problems = diagnostics(text, &self.lint_entries, self.compile, &modules);
         let files = Files::new(&self.documents);
-        let keys = path_of(uri)
-            .and_then(|path| self.root_of(&path))
-            .map_or_else(
-                || Keys::collect("", [text]),
-                |root| Keys::of_plugin(&root, &files),
-            );
+        let root = path_of(uri).and_then(|path| self.root_of(&path));
+        let translations = root
+            .as_deref()
+            .map(|root| files.translations(root))
+            .unwrap_or_default();
+        let keys = root.map_or_else(
+            || Keys::collect("", [text]),
+            |root| Keys::of_plugin(&root, &files),
+        );
 
         problems.extend(keys.problems(text));
         problems.extend(settings_checks::problems(text));
+        problems.extend(toast_checks::problems(text, &translations));
         problems.extend(self.warnings(uri, text));
         problems.extend(possible_problems(text, &modules));
 

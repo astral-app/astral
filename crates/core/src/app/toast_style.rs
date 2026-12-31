@@ -1,3 +1,4 @@
+use astral_lint::reading_time::reading_ms;
 use serde_json::{Value, json};
 
 use super::state::app;
@@ -60,6 +61,11 @@ pub fn limit_choice() -> &'static str {
 
 pub fn duration() -> u64 {
     duration_choice().parse().unwrap_or_default()
+}
+
+/// How long a message with this text stays: as long as the user chose, or longer when it takes longer to read.
+pub fn duration_for(text: &str) -> u64 {
+    duration().max(reading_ms(text))
 }
 
 pub fn limit() -> usize {
