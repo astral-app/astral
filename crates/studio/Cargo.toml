@@ -61,6 +61,9 @@ optional = true
 path = "../icon-recipe"
 features = ["png"]
 
+[dependencies.astral-handwriting]
+path = "../handwriting"
+
 [dependencies.astral-layout]
 path = "../layout"
 optional = true

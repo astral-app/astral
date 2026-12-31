@@ -1,0 +1,30 @@
+[package]
+name = "astral-handwriting"
+version = "0.1.0"
+edition = "2024"
+publish = false
+autotests = false
+
+[lib]
+test = false
+
+[[test]]
+name = "handwriting"
+path = "tests/main.rs"
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[dependencies]
+kurbo = "0.13"
+serde_json = "1"
+skrifa = "0.50"
+write-fonts = "0.56"
+
+[dependencies.base64]
+version = "0.23"
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
