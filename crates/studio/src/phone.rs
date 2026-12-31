@@ -14,6 +14,7 @@ use astral_core::support::bridge::epoch_ms;
 use astral_phone::addon_test::{AddonTest, Progress, TestStep};
 use astral_phone::came_from::{Question, Trail};
 use astral_phone::delivery::Delivery;
+use astral_phone::hunt::effect::{Contrast, outlined};
 use astral_phone::hunt::{Attempt, Deed, Hunt, Report};
 use astral_phone::judge;
 use astral_phone::judge::catch_up::CatchUp;
@@ -654,6 +655,21 @@ pub enum HuntCommand {
         plugin: String,
         attempt: Attempt,
     },
+    /// Gets the phone ready to do an attempt one deed at a time.
+    Prepare {
+        plugin: String,
+        attempt: Attempt,
+    },
+    Act {
+        plugin: String,
+        deed: Deed,
+    },
+    Finish,
+    /// The parts of the screen an effect is about.
+    Outline {
+        plugin: String,
+        contrasts: Vec<Contrast>,
+    },
     Test {
         attempt: Attempt,
         problem: String,
@@ -694,6 +710,7 @@ pub enum HuntReply {
     Report(Report),
     Learned(Vec<Attempt>),
     Test(HuntedTest),
+    Nodes(Vec<i64>),
     Done(()),
 }
 
@@ -743,6 +760,21 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
             astral_phone::hunt::replay(simulator, &plugin, &attempt);
             HuntReply::Done(())
         }),
+        HuntCommand::Prepare { plugin, attempt } => with_phone(|simulator| {
+            astral_phone::hunt::prepare(simulator, &plugin, &attempt);
+            HuntReply::Done(())
+        }),
+        HuntCommand::Act { plugin, deed } => with_phone(|simulator| {
+            astral_phone::hunt::act(simulator, &plugin, &deed);
+            HuntReply::Done(())
+        }),
+        HuntCommand::Finish => with_phone(|simulator| {
+            astral_phone::hunt::finish(simulator);
+            HuntReply::Done(())
+        }),
+        HuntCommand::Outline { plugin, contrasts } => {
+            with_phone(|simulator| HuntReply::Nodes(outlined(simulator, &plugin, &contrasts)))
+        }
         HuntCommand::Test { attempt, problem } => {
             Ok(HuntReply::Test(hunted_test(&attempt, &problem)))
         }

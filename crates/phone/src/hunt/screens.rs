@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
@@ -10,6 +10,8 @@ use crate::simulator::{Simulator, is_discords, is_from_discord, locate, name_of}
 const MOST_ON_A_SCREEN: usize = 60;
 const MOST_ALIKE: usize = 4;
 const NUMBERED: [&str; 3] = ["astral.sheet.", "astral.input.", "astral.tap."];
+const ASTRAL: &str = "astral";
+const ASTRALS_ROW: &str = "settings.row.astral";
 const UNNAMED: &str = "unnamed";
 const SENTENCE: &str = "I was about to say something important";
 
@@ -134,7 +136,7 @@ pub fn unpressed(simulator: &mut Simulator, known: &mut BTreeSet<String>) -> Vec
         .unwrap_or_default()
         .to_owned();
 
-    if route.starts_with("astral") {
+    if route.starts_with(ASTRAL) {
         return Vec::new();
     }
 
@@ -170,6 +172,75 @@ pub fn unpressed(simulator: &mut Simulator, known: &mut BTreeSet<String>) -> Vec
             })
         })
         .collect()
+}
+
+/// A control on the screen as a person tells it from others.
+pub struct Seen {
+    pub deed: Deed,
+    /// What it is, without the numbers in its name.
+    pub kind: String,
+    pub identifier: String,
+    /// What it says, and its name.
+    pub words: String,
+}
+
+fn words_of(node: &Value) -> String {
+    let spoken = node["props"]["accessibilityLabel"].as_str();
+
+    format!(
+        "{} {}",
+        routes::id_of(node),
+        spoken.or_else(|| first_text(node)).unwrap_or_default()
+    )
+}
+
+/// Whether the control belongs to astral, such as the switch of an addon in the list.
+fn is_astrals(node: &Value) -> bool {
+    let id = routes::id_of(node);
+
+    !is_drawn_by_addon(node) && (id.starts_with(ASTRAL) || id.starts_with(ASTRALS_ROW))
+}
+
+/// Every control on the screen, except on astral's own pages.
+pub fn seen(simulator: &mut Simulator) -> Vec<Seen> {
+    if is_astrals_page(simulator) {
+        return Vec::new();
+    }
+
+    let tree = simulator.phone().tree().unwrap_or_default();
+    let mut counted: BTreeMap<(String, bool), usize> = BTreeMap::new();
+
+    controls(simulator)
+        .into_iter()
+        .filter_map(|control| {
+            let after = counted
+                .entry((control.label.clone(), control.hold))
+                .or_default();
+            let deed = Deed::Press {
+                label: control.label,
+                after: *after,
+                hold: control.hold,
+            };
+            *after += 1;
+            let node = locate(&tree, i64::from(control.node), &mut Vec::new())
+                .filter(|node| !is_astrals(node))?;
+            let touch = if control.hold { "hold" } else { "tap" };
+
+            Some(Seen {
+                deed,
+                kind: format!("{touch} {}", kind_of(routes::id_of(node))),
+                identifier: routes::id_of(node).to_owned(),
+                words: words_of(node),
+            })
+        })
+        .collect()
+}
+
+/// Whether the screen is one of astral's own pages.
+pub fn is_astrals_page(simulator: &Simulator) -> bool {
+    simulator.facts()["route"]
+        .as_str()
+        .is_some_and(|route| route.starts_with(ASTRAL))
 }
 
 /// Presses not in `known` that the shown screen allows, which are then known.

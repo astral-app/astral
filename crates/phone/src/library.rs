@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use astral_core::wire::capture::{CapturedScreen, decode};
 use astral_core::wire::replay::{Replay, read};
@@ -6,6 +6,8 @@ use astral_core::wire::transcode::map_strings;
 use astral_guest::Tree;
 use astral_mirror::{HeldRows, Snapshot, VIEWER_NAMES, View, compose};
 use serde_json::Value;
+
+const IDENTIFIER: &str = "accessibilityId";
 
 /// Another wording of a text, by the name of the property that holds it.
 pub type Reword = fn(&str, &str) -> Option<String>;
@@ -104,6 +106,30 @@ impl Library {
 
     pub fn has(&self, name: &str) -> bool {
         self.sources.contains_key(name)
+    }
+
+    /// Whether an element on any stage of the screen has one of `identifiers`.
+    pub fn shows_any(&self, name: &str, identifiers: &BTreeSet<String>) -> bool {
+        let Some(source) = self.sources.get(name) else {
+            return false;
+        };
+        let mut is_there = false;
+
+        let mut look = |property: &str, text: &[u8]| {
+            is_there = is_there
+                || (property == IDENTIFIER
+                    && std::str::from_utf8(text).is_ok_and(|text| {
+                        identifiers.contains(text.split(':').next().unwrap_or(text))
+                    }));
+
+            None
+        };
+
+        for batch in &source.screen.batches {
+            map_strings(batch, &source.screen.properties, &mut look);
+        }
+
+        is_there
     }
 
     pub fn batches(&self, name: &str) -> usize {
