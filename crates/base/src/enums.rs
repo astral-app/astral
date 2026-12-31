@@ -432,6 +432,11 @@ lua_enums! {
         InteractionSuccess = "INTERACTION_SUCCESS",
         InteractionFailure = "INTERACTION_FAILURE",
     }
+    LiveSource {
+        Relationships = "relationships",
+        Servers = "servers",
+        PrivateChannels = "private_channels",
+    }
     Relationship {
         Friend = "friend",
         Blocked = "blocked",
