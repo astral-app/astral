@@ -50,12 +50,9 @@ export function FontPackBuilder(props: FontPackBuilderProps) {
 	}
 
 	async function toggleFile(face: FaceName, group: FaceGroup) {
-		const current = props.pack.faces[face];
-
 		noteWidths(face, false);
 
-		if (current.file) {
-			URL.revokeObjectURL(current.file.url);
+		if (props.pack.faces[face].file) {
 			edit(props.pack, (pack) => (pack.faces[face] = { name: '', file: null }));
 
 			return;

@@ -125,3 +125,21 @@ export function shaderLine(problem: string): { line: number; message: string } {
 
 	return line ? { line: Number(line), message } : { line: 1, message: problem };
 }
+
+/**
+ * The code of the shader among an addon's files.
+ * @param files The files; a bundle keeps its shader in a folder.
+ * @returns The shader's file, or undefined when there is none.
+ */
+export function shaderFileIn(files: ZipFile[]): ZipFile | undefined {
+	return files.find(({ name }) => name === SHADER_FILE || name.endsWith(`/${SHADER_FILE}`));
+}
+
+/**
+ * Reads a shader's file.
+ * @param file The file.
+ * @returns Its code.
+ */
+export function shaderCode({ text, bytes }: ZipFile): string {
+	return text ?? new TextDecoder().decode(bytes);
+}

@@ -148,6 +148,10 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(lua, plugin, "lazy_field", ui::lazy_field);
     function(lua, plugin, "encode_like", api::encode_json_like);
     function(lua, plugin, "add_layer", super::message_layers::add);
+    function(lua, plugin, "live_follow", super::live::follow);
+    function(lua, plugin, "live_count", super::live::count);
+    function(lua, plugin, "live_rows", super::live::rows);
+    function(lua, plugin, "live_remove", super::live::remove);
     function(
         lua,
         plugin,

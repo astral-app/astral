@@ -14,10 +14,32 @@ export type EditState = {
 	/** Where the state is among the edits shared with another studio. */
 	depth?: number;
 };
-export type EditStep = { label: string; at: number; state: EditState };
-type Change = { label: string; burst?: string };
+export type EditStep<S = EditState> = { label: string; at: number; state: S };
+export type Change = { label: string; burst?: string };
+/** Something whose changes the undo buttons step through. */
+export type Undoable = {
+	edits: () => Pick<EditHistory<object>, 'past' | 'future'>;
+	undo: () => void;
+	redo: () => void;
+	/** Goes some changes back, or forward when negative. */
+	travel: (steps: number) => void;
+};
+type Rules<S> = {
+	/** Whether two states are the same, so nothing changed between them. */
+	same: (first: S, second: S) => boolean;
+	/** Whether the states together take too much memory, so the oldest step goes. */
+	tooLarge?: (states: S[]) => boolean;
+	/** Told which states are gone for good. */
+	forgotten?: (states: S[]) => void;
+};
 
-function sameState(first: EditState, second: EditState): boolean {
+/**
+ * Whether two states of a plugin hold the same code, files and flow.
+ * @param first One state.
+ * @param second The other.
+ * @returns True when nothing changed between them.
+ */
+export function samePlugin(first: EditState, second: EditState): boolean {
 	return (
 		first.source === second.source &&
 		first.files === second.files &&
@@ -25,36 +47,40 @@ function sameState(first: EditState, second: EditState): boolean {
 	);
 }
 
-/** Every change made to the open plugin since it was opened, to step back and forward through. */
-export class EditHistory {
-	readonly #past = cell<EditStep[]>([]);
-	readonly #future = cell<EditStep[]>([]);
+/** Every change made to the open addon since it was opened, to step back and forward through. */
+export class EditHistory<S = EditState> {
+	readonly #past = cell<EditStep<S>[]>([]);
+	readonly #future = cell<EditStep<S>[]>([]);
 	private burst: { name: string; from: number; last: number } | undefined;
 
 	constructor(
-		private readonly now: () => EditState,
+		private readonly now: () => S,
+		private readonly rules: Rules<S>,
 		private readonly clock: () => number = Date.now,
 	) {}
 
 	/** @returns The changes that can be undone, oldest first. */
-	get past(): EditStep[] {
+	get past(): EditStep<S>[] {
 		return this.#past.get();
 	}
 
 	/** @returns The changes that can be redone, the next one last. */
-	get future(): EditStep[] {
+	get future(): EditStep<S>[] {
 		return this.#future.get();
 	}
 
-	/** Forgets every step, for another plugin. */
+	/** Forgets every step, for another addon. */
 	clear() {
+		const steps = [...this.past, ...this.future];
+
 		this.burst = undefined;
 		this.#past.set([]);
 		this.#future.set([]);
+		this.forget(steps);
 	}
 
-	/** @returns The plugin after every change, oldest first, with those undone last. */
-	get states(): EditState[] {
+	/** @returns The addon after every change, oldest first, with those undone last. */
+	get states(): S[] {
 		return [
 			...this.past.map(({ state }) => state),
 			this.now(),
@@ -68,7 +94,7 @@ export class EditHistory {
 	 */
 	place(depths: number[]) {
 		const { past, future } = this;
-		const placed = (step: EditStep, index: number): EditStep => ({
+		const placed = (step: EditStep<S>, index: number): EditStep<S> => ({
 			...step,
 			state: { ...step.state, depth: depths[index] },
 		});
@@ -89,7 +115,7 @@ export class EditHistory {
 
 		make();
 
-		if (sameState(state, this.now())) {
+		if (this.rules.same(state, this.now())) {
 			return;
 		}
 
@@ -103,7 +129,10 @@ export class EditHistory {
 			this.past.length > 0 &&
 			this.future.length === 0;
 
+		const undone = this.future;
+
 		this.#future.set([]);
+		this.forget(undone);
 
 		if (joins && running) {
 			running.last = at;
@@ -112,14 +141,35 @@ export class EditHistory {
 		}
 
 		this.burst = burst === undefined ? undefined : { name: burst, from: at, last: at };
-		this.#past.set([...this.past, { label, at, state }].slice(-MOST_STEPS));
+		this.#past.set([...this.past, { label, at, state }]);
+		this.trim();
+	}
+
+	private trim() {
+		const dropped: EditStep<S>[] = [];
+
+		while (
+			this.past.length > MOST_STEPS ||
+			(this.past.length > 1 && this.rules.tooLarge?.(this.states))
+		) {
+			dropped.push(this.past[0]);
+			this.#past.set(this.past.slice(1));
+		}
+
+		this.forget(dropped);
+	}
+
+	private forget(steps: EditStep<S>[]) {
+		if (steps.length > 0) {
+			this.rules.forgotten?.(steps.map(({ state }) => state));
+		}
 	}
 
 	/**
 	 * Takes the last change back.
-	 * @returns What the plugin was before it, or nothing when there is none.
+	 * @returns What the addon was before it, or nothing when there is none.
 	 */
-	undo(): EditState | undefined {
+	undo(): S | undefined {
 		const step = this.past.at(-1);
 
 		if (!step) {
@@ -135,9 +185,9 @@ export class EditHistory {
 
 	/**
 	 * Makes the change that was undone last again.
-	 * @returns What the plugin was after it, or nothing when there is none.
+	 * @returns What the addon was after it, or nothing when there is none.
 	 */
-	redo(): EditState | undefined {
+	redo(): S | undefined {
 		const step = this.future.at(-1);
 
 		if (!step) {

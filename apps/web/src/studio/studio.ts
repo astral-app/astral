@@ -1,4 +1,4 @@
-import { createSignal, snapshot } from 'solid-js';
+import { createSignal, flush, snapshot } from 'solid-js';
 
 import { setIconOverrides } from '~/studio/sim/icons';
 
@@ -41,9 +41,10 @@ import {
 } from './colors';
 import { slug, type ZipFile } from './export';
 import { manifestProblems } from './engine/tools';
+import { BuilderHistory } from './builders/builder-history';
 import { editable, type Editable } from './builders/editable';
 import { bundleFrom, bundleManifest, emptyBundle, type Bundle } from './builders/bundle';
-import type { BundleParts } from './builders/bundle-parts';
+import { carriesParts, type BundleParts } from './builders/bundle-parts';
 import type { AddonFile } from './workspace/addon-files';
 import type { AddonKind } from '~/addons/types';
 import type { PhonePlatform } from './session';
@@ -126,6 +127,16 @@ function withoutBytes(key: string, value: unknown) {
 	return key === 'bytes' ? undefined : value;
 }
 
+function readsAsTheme(text: string): boolean {
+	try {
+		themeFromToml(text);
+
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 function packed(files: ZipFile[]): AddonSource {
 	const manifest = files.find((file) => file.name.endsWith('/manifest.toml'));
 
@@ -143,14 +154,14 @@ function packed(files: ZipFile[]): AddonSource {
 export class Studio {
 	#mode = createSignal<Mode>('plugin');
 	#view = createSignal<Record<Mode, View>>(DEFAULT_VIEWS);
-	#theme = createSignal<Theme>(editable(emptyTheme()));
-	#iconPack = createSignal<IconPack>(editable(emptyIconPack()));
-	#fontPack = createSignal<FontPack>(editable(emptyFontPack()));
-	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
-	#soundPack = createSignal<SoundPack>(editable(emptySoundPack()));
-	#shader = createSignal<Shader>(editable(emptyShader()));
+	#theme = createSignal<Theme>(this.kept('theme', emptyTheme()));
+	#iconPack = createSignal<IconPack>(this.kept('icon-pack', emptyIconPack()));
+	#fontPack = createSignal<FontPack>(this.kept('font-pack', emptyFontPack()));
+	#emojiPack = createSignal<EmojiPack>(this.kept('emoji-pack', emptyEmojiPack()));
+	#soundPack = createSignal<SoundPack>(this.kept('sound-pack', emptySoundPack()));
+	#shader = createSignal<Shader>(this.kept('shader', emptyShader()));
 	#shaderWorn = createSignal(false);
-	#bundle = createSignal<Bundle>(editable(emptyBundle()));
+	#bundle = createSignal<Bundle>(this.kept('bundle', emptyBundle()));
 	#palette = createSignal<Palette>(emptyPalette());
 	#appTheme = createSignal<AppTheme>('dark');
 	#platform: PhonePlatform = 'ios';
@@ -160,6 +171,23 @@ export class Studio {
 	#fetchText: FetchText | undefined;
 	#themeText = createSignal('');
 	#themeInvalid = createSignal(false);
+	#history = new BuilderHistory(emptyBundle());
+
+	private kept<T extends Editable>(kind: VisualKind, addon: T): T {
+		return editable(addon, (edited) => {
+			if (kind === this.mode) {
+				this.#history.record({
+					...edited,
+					recorded: edited.recorded && !carriesParts(edited.before),
+				});
+			}
+		});
+	}
+
+	/** The changes made in the open builder. */
+	get edits(): BuilderHistory['edits'] {
+		return this.#history.edits;
+	}
 
 	get mode(): Mode {
 		return this.#mode[0]();
@@ -180,7 +208,7 @@ export class Studio {
 	}
 
 	set theme(theme: Theme) {
-		this.#theme[1](editable(theme));
+		this.#theme[1](this.kept('theme', theme));
 	}
 
 	/** The icon pack, a store like `theme`. */
@@ -189,7 +217,7 @@ export class Studio {
 	}
 
 	set iconPack(pack: IconPack) {
-		this.#iconPack[1](editable(pack));
+		this.#iconPack[1](this.kept('icon-pack', pack));
 	}
 
 	/** The font pack, a store like `theme`. */
@@ -198,7 +226,7 @@ export class Studio {
 	}
 
 	set fontPack(pack: FontPack) {
-		this.#fontPack[1](editable(pack));
+		this.#fontPack[1](this.kept('font-pack', pack));
 	}
 
 	/** The emoji pack, a store like `theme`. */
@@ -207,7 +235,7 @@ export class Studio {
 	}
 
 	set emojiPack(pack: EmojiPack) {
-		this.#emojiPack[1](editable(pack));
+		this.#emojiPack[1](this.kept('emoji-pack', pack));
 	}
 
 	/** The sound pack, a store like `theme`. */
@@ -216,7 +244,7 @@ export class Studio {
 	}
 
 	set soundPack(pack: SoundPack) {
-		this.#soundPack[1](editable(pack));
+		this.#soundPack[1](this.kept('sound-pack', pack));
 	}
 
 	/** The shader, a store like `theme`. */
@@ -225,7 +253,7 @@ export class Studio {
 	}
 
 	set shader(shader: Shader) {
-		this.#shader[1](editable(shader));
+		this.#shader[1](this.kept('shader', shader));
 	}
 
 	/** The shader the phone draws, or an empty string for none. */
@@ -239,7 +267,7 @@ export class Studio {
 	}
 
 	set bundle(bundle: Bundle) {
-		this.#bundle[1](editable(bundle));
+		this.#bundle[1](this.kept('bundle', bundle));
 	}
 
 	get appTheme(): AppTheme {
@@ -404,6 +432,12 @@ export class Studio {
 	 * @param text The edited TOML.
 	 */
 	editThemeText(text: string): void {
+		this.showThemeText(text);
+		flush();
+		this.#history.replace({ label: 'Typed TOML', burst: 'toml' }, this.theme, text);
+	}
+
+	private showThemeText(text: string): void {
 		this.themeText = text;
 
 		try {
@@ -411,6 +445,73 @@ export class Studio {
 			this.themeInvalid = false;
 		} catch {
 			this.themeInvalid = true;
+		}
+	}
+
+	/** Forgets the changes of the addon that was open before the one in the builder now. */
+	startHistory(): void {
+		flush();
+		const { mode } = this;
+
+		this.#history.start(mode === 'plugin' ? emptyBundle() : this.addon(mode));
+	}
+
+	/**
+	 * Goes to a point in the open builder's history.
+	 * @param steps How many changes to go back, or forward when negative.
+	 */
+	travel(steps: number): void {
+		const { mode } = this;
+		const state = this.#history.travel(steps);
+
+		if (!state || mode === 'plugin') {
+			return;
+		}
+
+		this.replaceAddon(mode, state.addon);
+
+		if (mode === 'theme' && this.currentView === 'toml') {
+			this.showRestoredText(state.text);
+		}
+
+		flush();
+	}
+
+	private showRestoredText(text: string | undefined): void {
+		flush();
+		this.themeText = text ?? themeToml(this.theme);
+		this.themeInvalid = text !== undefined && !readsAsTheme(text);
+	}
+
+	/**
+	 * Takes a newer version of the open addon from another tab or computer, as a change that can be undone.
+	 * @param kind What it is.
+	 * @param content Its source and files.
+	 */
+	takeNewer(kind: VisualKind, content: AddonSource): void {
+		this.wear(kind, content);
+		flush();
+
+		if (kind === this.mode) {
+			this.#history.replace({ label: 'Changed in another tab or browser' }, this.addon(kind));
+		}
+	}
+
+	private replaceAddon(kind: VisualKind, addon: Editable): void {
+		if (kind === 'theme') {
+			this.theme = addon as Theme;
+		} else if (kind === 'icon-pack') {
+			this.iconPack = addon as IconPack;
+		} else if (kind === 'font-pack') {
+			this.fontPack = addon as FontPack;
+		} else if (kind === 'emoji-pack') {
+			this.emojiPack = addon as EmojiPack;
+		} else if (kind === 'sound-pack') {
+			this.soundPack = addon as SoundPack;
+		} else if (kind === 'shader') {
+			this.shader = addon as Shader;
+		} else {
+			this.bundle = addon as Bundle;
 		}
 	}
 

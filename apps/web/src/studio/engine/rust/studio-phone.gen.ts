@@ -36,7 +36,7 @@ export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; ha
 
 export type HarReply = JsonValue | { answers: number } | null;
 
-export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; deeds: Array<PhoneHunt.Deed> } | { command: 'test'; deeds: Array<PhoneHunt.Deed>; problem: string };
+export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
 
 export type HuntReply = Array<string> | PhoneHunt.Report | PhoneScenario.Written | null;
 

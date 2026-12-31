@@ -142,7 +142,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "site-wasm",
-        "site-wasm (rebuild target/studio/site.wasm, catalog.wasm, projects.wasm and app-check.wasm: the site's TOML parser, highlighter, addon listing, studio projects and signed app check)",
+        "site-wasm (rebuild target/studio/site.wasm, catalog.wasm, projects.wasm, app-check.wasm and shader-check.wasm: the site's TOML parser, highlighter, addon listing, studio projects, signed app check and shader check)",
         site_wasm::run,
     ),
     (
@@ -382,6 +382,7 @@ fn note_build() {
 }
 
 fn main() -> ExitCode {
+    astral_data::give_to_tools();
     install_ring_provider();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 

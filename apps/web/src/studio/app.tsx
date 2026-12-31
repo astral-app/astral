@@ -38,6 +38,7 @@ import { PREVIEW_FAMILY, packFaces } from './builders/font-pack';
 import { engine, onEngineReplaced } from './engine/engine';
 import { ShaderBuilder } from './builders/shader-builder';
 import { SoundPackBuilder } from './builders/sound-pack-builder';
+import { iconOverrides } from './builders/icon-pack';
 import { IconPackBuilder } from './builders/icon-pack-builder';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
@@ -74,6 +75,7 @@ import { Console } from './console';
 import { Toolbar } from './toolbar';
 import { TouchTabs, createNarrowWindow, type TouchPane } from './touch-layout';
 import { Flow } from './flow/flow';
+import { listenForHistoryKeys } from './builders/history-keys';
 import { appThemeNamed, Device } from './device';
 import { offerToAgent } from './ai/agent-tools';
 import { KEYS } from './keys';
@@ -231,8 +233,7 @@ export function StudioApp() {
 	);
 
 	createEffect(
-		() =>
-			`${JSON.stringify(studio.iconPack.aliases)}|${Object.keys(studio.iconPack.icons).join()}`,
+		() => JSON.stringify([...iconOverrides(studio.iconPack)]),
 		() => studio.syncIcons(),
 	);
 
@@ -633,6 +634,14 @@ export function StudioApp() {
 		},
 	]);
 
+	onSettled(() =>
+		listenForHistoryKeys((step) => {
+			if (!isPlugin()) {
+				workspace.builderSteps[step]();
+			}
+		}),
+	);
+
 	const narrow = createNarrowWindow();
 	const [touchPane, setTouchPane] = createSignal<TouchPane>('code');
 
@@ -718,8 +727,10 @@ export function StudioApp() {
 									onValueChange={(view) => pickView(view)}
 								/>
 							</Show>
-							<Show when={studio.mode === 'plugin'}>
-								<UndoControls session={session} />
+							<UndoControls
+								of={isPlugin() ? session.steps : workspace.builderSteps}
+							/>
+							<Show when={isPlugin()}>
 								<PluginFacts session={session} />
 							</Show>
 						</div>
@@ -844,7 +855,10 @@ export function StudioApp() {
 							</Match>
 							<Match when={studio.mode === 'shader'}>
 								<div class='pane builder'>
-									<ShaderBuilder shader={studio.shader} />
+									<ShaderBuilder
+										shader={studio.shader}
+										steps={workspace.builderSteps}
+									/>
 								</div>
 							</Match>
 							<Match when={studio.mode === 'bundle'}>

@@ -1,7 +1,8 @@
 import './builders.css';
 
-import { Repeat, Show } from 'solid-js';
+import { Repeat, Show, createEffect, createSignal } from 'solid-js';
 
+import type { Undoable } from '~/studio/edit-history';
 import { CodeEditor } from '~/studio/editor/code-editor';
 import { chatLiveliness, DEFAULT_LIVELINESS, setChatLiveliness } from '~/studio/sim/shader-chat';
 import { shaderProblem } from '~/studio/sim/shader-problem';
@@ -10,21 +11,37 @@ import { Button, Switch } from '~/ui';
 import { edit } from './editable';
 import { FlashPanel } from './flash-panel';
 import { ColorInput, Details, Field, Range, RemoveButton, Section } from './parts';
+import { phoneShaderProblem } from './phone-shader';
 import { DEFAULT_OPACITY, FASTEST, MOST_COLORS, SLOWEST, shaderLine, type Shader } from './shader';
 
-export type ShaderBuilderProps = { shader: Shader };
+export type ShaderBuilderProps = { shader: Shader; steps: Pick<Undoable, 'undo' | 'redo'> };
 
 const NEW_COLOR = '#A77BFF';
 const NO_ENTRIES = new Map();
 
 /**
  * The shader form: details, its code, then its colours, speed and strength.
- * @param props The shader, a store made by `editable`.
+ * @param props The shader, a store made by `editable`, and how to undo a change of it.
  * @returns The builder.
  */
 export function ShaderBuilder(props: ShaderBuilderProps) {
+	const [refusal, setRefusal] = createSignal('');
+	const problem = () => refusal() || shaderProblem();
 	const problems = () =>
-		shaderProblem() ? [{ ...shaderLine(shaderProblem()), severity: 'error' as const }] : [];
+		problem() ? [{ ...shaderLine(problem()), severity: 'error' as const }] : [];
+
+	createEffect(
+		() => props.shader.code,
+		(code) => {
+			let replaced = false;
+
+			void phoneShaderProblem(code).then((found) => !replaced && setRefusal(found));
+
+			return () => {
+				replaced = true;
+			};
+		},
+	);
 
 	return (
 		<>
@@ -42,12 +59,14 @@ export function ShaderBuilder(props: ShaderBuilderProps) {
 						entries={NO_ENTRIES}
 						problems={problems()}
 						onInput={(code) => edit(props.shader, (shader) => (shader.code = code))}
+						onUndo={() => props.steps.undo()}
+						onRedo={() => props.steps.redo()}
 					/>
 				</div>
-				<Show when={shaderProblem()}>
-					{(problem) => (
+				<Show when={problem()}>
+					{(text) => (
 						<p class='shader-problem' role='alert'>
-							{problem()}
+							{text()}
 						</p>
 					)}
 				</Show>

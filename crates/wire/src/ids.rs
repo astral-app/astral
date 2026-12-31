@@ -4,10 +4,16 @@ pub use astral_base::ids::{avatar_user, parse_id, prefixed};
 
 static CURRENT_CHANNEL: AtomicU64 = AtomicU64::new(0);
 static CHANNEL_CHANGED: std::sync::OnceLock<fn(u64)> = std::sync::OnceLock::new();
+static CHANNEL_OPENED: std::sync::OnceLock<fn(u64)> = std::sync::OnceLock::new();
 
 pub fn on_channel_change(changed: fn(u64)) {
     let _ = CHANNEL_CHANGED.set(changed);
 }
+
+pub fn on_channel_open(opened: fn(u64)) {
+    let _ = CHANNEL_OPENED.set(opened);
+}
+
 static PRESSED_CHANNEL: AtomicU64 = AtomicU64::new(0);
 
 pub fn current_channel() -> u64 {
@@ -58,10 +64,18 @@ pub fn remember_press(identifier: &str) {
 pub fn wire_set_current_channel(channel: u64) {
     let previous = CURRENT_CHANNEL.swap(channel, Ordering::Relaxed);
 
-    if previous != channel
-        && let Some(changed) = CHANNEL_CHANGED.get()
-    {
+    if previous == channel {
+        return;
+    }
+
+    if let Some(changed) = CHANNEL_CHANGED.get() {
         changed(channel);
+    }
+
+    if channel != 0
+        && let Some(opened) = CHANNEL_OPENED.get()
+    {
+        opened(channel);
     }
 }
 

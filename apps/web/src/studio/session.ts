@@ -31,7 +31,7 @@ import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { realSession, type RecordedPress, type RealSession } from './real-session';
-import { EditHistory, type EditState } from './edit-history';
+import { EditHistory, samePlugin, type EditState, type Undoable } from './edit-history';
 import { examples } from './examples';
 import { assetUrl } from './assets';
 import { cell } from './cell';
@@ -155,7 +155,14 @@ export class Session {
 	#usbPhone = cell<UsbPhone | undefined>(undefined);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
 	readonly control = new PhoneControl();
-	readonly edits = new EditHistory(() => this.editState());
+	/** The changes made to the open plugin, to step through. */
+	readonly steps: Undoable = {
+		edits: () => this.edits,
+		undo: () => this.undo(),
+		redo: () => this.redo(),
+		travel: (steps) => this.travel(steps),
+	};
+	readonly edits = new EditHistory(() => this.editState(), { same: samePlugin });
 
 	private literals: EnumLiteral[] = [];
 	private knownPaths: [string, string][] = [];

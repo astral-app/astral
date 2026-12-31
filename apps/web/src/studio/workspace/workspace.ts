@@ -25,7 +25,9 @@ import {
 	type BundleParts,
 	type PartKind,
 } from '~/studio/builders/bundle-parts';
-import { edit } from '~/studio/builders/editable';
+import { amend, edit } from '~/studio/builders/editable';
+import { shaderRefusal } from '~/studio/builders/phone-shader';
+import type { Undoable } from '~/studio/edit-history';
 import { VISUAL_KINDS, type Studio, type VisualKind } from '~/studio/studio';
 
 import {
@@ -344,8 +346,7 @@ export class Workspace {
 		const kind = kindOf(addon);
 
 		if (isVisual(kind)) {
-			this.studio.wear(kind, { ...addon, files });
-			flush();
+			this.studio.takeNewer(kind, { ...addon, files });
 		} else {
 			this.session.takeNewer(addon.source, addon.modules, addon.positions, addon.details);
 		}
@@ -528,7 +529,7 @@ export class Workspace {
 
 			if (part && !this.projects.addon(part.id)) {
 				this.studio.wear(kind, part);
-				edit(this.studio.bundle, (bundle) => {
+				amend(this.studio.bundle, (bundle) => {
 					bundle.parts[kind] = { id: '', name: part.name };
 				});
 			}
@@ -560,7 +561,7 @@ export class Workspace {
 
 		this.ranPlugin = true;
 		this.studio.mode = content.kind;
-		flush();
+		this.studio.startHistory();
 	}
 
 	private async dress(turn: number) {
@@ -816,12 +817,12 @@ export class Workspace {
 		const kind = this.studio.mode;
 
 		if (isVisual(kind)) {
-			edit(this.studio.addon(kind), (draft) => (draft.name = addon.name));
+			amend(this.studio.addon(kind), (draft) => (draft.name = addon.name));
 
 			if (addon.parts) {
 				const parts = copiedParts(addon.parts);
 
-				edit(this.studio.bundle, (bundle) => (bundle.parts = parts));
+				amend(this.studio.bundle, (bundle) => (bundle.parts = parts));
 			}
 
 			flush();
@@ -890,6 +891,22 @@ export class Workspace {
 		});
 		flush();
 		await this.dress((this.opening += 1));
+	}
+
+	/** The changes made in the open builder, to step through. */
+	readonly builderSteps: Undoable = {
+		edits: () => this.studio.edits,
+		undo: () => this.travelBuilder(1),
+		redo: () => this.travelBuilder(-1),
+		travel: (steps) => this.travelBuilder(steps),
+	};
+
+	private travelBuilder(steps: number) {
+		this.studio.travel(steps);
+
+		if (this.studio.mode === 'bundle') {
+			void this.dress((this.opening += 1));
+		}
 	}
 
 	private savedBundle(): OpenAddon | null {
@@ -1180,7 +1197,7 @@ export class Workspace {
 			return;
 		}
 
-		edit(this.studio.bundle, (bundle) => {
+		amend(this.studio.bundle, (bundle) => {
 			for (const part of Object.values(bundle.parts)) {
 				part.id = this.projects.addon(part.id) ? part.id : '';
 			}
@@ -1431,6 +1448,13 @@ export class Workspace {
 		}
 
 		const built = this.build(content);
+		const refusal = await shaderRefusal(built.files);
+
+		if (refusal) {
+			await this.dialogs.notify(`Couldn't export ${content.name}`, refusal);
+
+			return;
+		}
 
 		if (content.kind !== 'theme') {
 			download(

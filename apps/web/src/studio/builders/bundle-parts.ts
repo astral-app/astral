@@ -45,6 +45,18 @@ export function partName(bundle: string, kind: PartKind): string {
 }
 
 /**
+ * Whether an addon is a draft bundle that carries a part itself. Changing its parts can't be undone, as the
+ * part exists nowhere else.
+ * @param addon The addon.
+ * @returns True for such a bundle.
+ */
+export function carriesParts(addon: object): boolean {
+	const { parts = {} } = addon as { parts?: BundleParts };
+
+	return Object.values(parts).some((part) => part.id === '');
+}
+
+/**
  * Copies a bundle's parts, so writing to the copy leaves the original alone.
  * @param parts The parts.
  * @returns The copy.

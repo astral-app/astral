@@ -2,6 +2,7 @@ import './flow.css';
 
 import { For, Match, Show, Switch, createMemo, createSignal, onSettled } from 'solid-js';
 
+import { historyKey } from '~/studio/keys';
 import type { Session } from '~/studio/session';
 
 import {
@@ -116,20 +117,6 @@ const EDIT_LABELS: Partial<Record<Edit['op'], string>> = {
 
 function editLabel(edits: Edit[]): string {
 	return EDIT_LABELS[edits[0]?.op] ?? 'Changed a step';
-}
-
-function historyKey(event: KeyboardEvent): 'undo' | 'redo' | undefined {
-	if ((!event.metaKey && !event.ctrlKey) || event.altKey) {
-		return undefined;
-	}
-
-	const key = event.key.toLowerCase();
-
-	if (key === 'z') {
-		return event.shiftKey ? 'redo' : 'undo';
-	}
-
-	return key === 'y' ? 'redo' : undefined;
 }
 
 function isTyping(target: EventTarget | null): boolean {
