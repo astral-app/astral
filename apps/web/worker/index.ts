@@ -15,66 +15,65 @@ const HEADERS = {
 	vary: 'accept-encoding, available-dictionary',
 };
 
-fn acceptedEncodings(request: VisitorRequest): string | null {
+function acceptedEncodings(request: VisitorRequest): string | null {
 	// Cloudflare replaces the header itself with the encodings it handles.
 	return request.cf?.clientAcceptEncoding ?? request.headers.get('accept-encoding');
 }
 
-	async fn encoded(
-		request: Request,
-		files: Files,
-		suffix: string,
-		encoding: string,
-	): Promise<Response | undefined> {
-		const { origin, pathname } = new URL(request.url);
-		const file = await files.fetch(
-			new Request(`${origin}${pathname}${suffix}`, { method: request.method }),
-		);
+async function encoded(
+	request: Request,
+	files: Files,
+	suffix: string,
+	encoding: string,
+): Promise<Response | undefined> {
+	const { origin, pathname } = new URL(request.url);
+	const file = await files.fetch(
+		new Request(`${origin}${pathname}${suffix}`, { method: request.method }),
+	);
 
-		if (!file.ok) {
-			await file.body?.cancel();
-			return undefined;
-		}
-
-		const answer: EncodedResponse = {
-			headers: { ...HEADERS, 'content-encoding': encoding },
-			encodeBody: 'manual',
-		};
-
-		return new Response(file.body, answer);
+	if (!file.ok) {
+		await file.body?.cancel();
+		return undefined;
 	}
 
-			/**
-			* Answers for the engine: with only what changed since the engine a browser still has, else with its Brotli copy.
-			* @param request The request.
-			* @param files The site's files.
-			* @returns The response.
-			*/
-			export async fn engine(request: VisitorRequest, files: Files): Promise<Response> {
-				const accepted = acceptedEncodings(request);
-				const older = availableDictionary(accepted, request.headers.get('available-dictionary'));
-				const difference = older && (await encoded(request, files, `.${older}.dcz`, 'dcz'));
+	const answer: EncodedResponse = {
+		headers: { ...HEADERS, 'content-encoding': encoding },
+		encodeBody: 'manual',
+	};
 
-				if (difference) {
-					return difference;
-				}
+	return new Response(file.body, answer);
+}
 
-				const compressed =
-					takesBrotli(accepted) && (await encoded(request, files, '.br', 'br'));
+/**
+ * Answers for the engine: with only what changed since the engine a browser still has, else with its Brotli copy.
+ * @param request The request.
+ * @param files The site's files.
+ * @returns The response.
+ */
+export async function engine(request: VisitorRequest, files: Files): Promise<Response> {
+	const accepted = acceptedEncodings(request);
+	const older = availableDictionary(accepted, request.headers.get('available-dictionary'));
+	const difference = older && (await encoded(request, files, `.${older}.dcz`, 'dcz'));
 
-				if (compressed) {
-					return compressed;
-				}
+	if (difference) {
+		return difference;
+	}
 
-				const whole = await files.fetch(request);
+	const compressed = takesBrotli(accepted) && (await encoded(request, files, '.br', 'br'));
 
-				return whole.ok ? new Response(whole.body, { headers: HEADERS }) : whole;
-			}
+	if (compressed) {
+		return compressed;
+	}
 
-				export default {
-					fetch(request: VisitorRequest, { ASSETS }: { ASSETS: Files }): Promise<Response> {
-						return ENGINE.test(new URL(request.url).pathname)
-						? engine(request, ASSETS)
-						: ASSETS.fetch(request);
-					},
-				};
+	const whole = await files.fetch(request);
+
+	return whole.ok ? new Response(whole.body, { headers: HEADERS }) : whole;
+}
+
+export default {
+	fetch(request: VisitorRequest, { ASSETS }: { ASSETS: Files }): Promise<Response> {
+		return ENGINE.test(new URL(request.url).pathname)
+			? engine(request, ASSETS)
+			: ASSETS.fetch(request);
+	},
+};
