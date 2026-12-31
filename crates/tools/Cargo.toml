@@ -46,6 +46,9 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 [dependencies.astral-devices]
 path = "../devices"
 
+[dependencies.astral-launcher]
+path = "../launcher"
+
 [dependencies.astral-tools-build]
 path = "../tools-build"
 
