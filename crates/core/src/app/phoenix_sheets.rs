@@ -1174,6 +1174,18 @@ pub fn close(sheet: u64) -> bool {
     closed
 }
 
+/// Closes every open sheet and answers whether there was one.
+#[optimize(size)]
+pub fn close_all() -> bool {
+    let sheets: Vec<u64> = open_sheets().keys().copied().collect();
+
+    for sheet in &sheets {
+        close(*sheet);
+    }
+
+    !sheets.is_empty()
+}
+
 #[optimize(size)]
 pub fn press(identifier: &str) -> bool {
     let Some((sheet, index)) = identifier

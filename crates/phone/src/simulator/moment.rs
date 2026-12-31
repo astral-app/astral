@@ -1,3 +1,4 @@
+use astral_core::app;
 use astral_core::discord::cache;
 use astral_core::lua::host::voice;
 
@@ -97,6 +98,11 @@ moment! {
 }
 
 impl Simulator {
+    /// Closes the pages astral and its addons opened.
+    pub fn close_pages(&mut self) {
+        while app::page_open() && app::back() {}
+    }
+
     /// Puts Discord back to `moment`, and draws it when the screen shows something else.
     pub fn put_back(&mut self, moment: &Moment, strayed: bool) {
         let is_other = strayed || self.client.revision() != moment.client.revision();
