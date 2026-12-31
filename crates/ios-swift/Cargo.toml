@@ -1,0 +1,10 @@
+[package]
+name = "astral-ios-swift"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+swift-bridge-build = "=0.1.59"
+
+[workspace]

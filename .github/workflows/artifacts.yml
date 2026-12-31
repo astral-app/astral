@@ -75,8 +75,16 @@ jobs:
       - id: pins
         uses: ./.github/actions/ci-images
 
+  ios-swift:
+    name: Swift part of the iOS tweak
+    uses: ./.github/workflows/ios-swift.yml
+    permissions:
+      contents: read
+    with:
+      commit: ${{ inputs.commit || github.sha }}
+
   deb:
-    needs: images
+    needs: [images, ios-swift]
     name: Build the iOS tweak and sideload IPA
     permissions:
       actions: read
@@ -123,6 +131,14 @@ jobs:
         with:
           commit: ${{ inputs.commit || github.sha }}
           token: ${{ github.token }}
+
+      - uses: ./.github/actions/download
+        with:
+          name: ios-swift
+          path: ${{ runner.temp }}/ios-swift
+
+      - name: Use the Swift part a Mac built
+        run: echo "ASTRAL_SWIFT_LIBRARY=$RUNNER_TEMP/ios-swift/libastral_swift.a" >> "$GITHUB_ENV"
 
       - name: Stamp the release version
         if: inputs.version != ''
