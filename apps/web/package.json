@@ -5,7 +5,6 @@
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
-		"start": "bun scripts/serve.ts",
 		"test": "bun tests/project-rules.ts && bun test --parallel --only-failures",
 		"typecheck": "tsc --noEmit -p ."
 	},

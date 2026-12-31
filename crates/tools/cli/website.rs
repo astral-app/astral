@@ -190,7 +190,6 @@ fn bundle(output: &str) -> Result<(), String> {
     let root = repo::root()?;
     let website = root.join("apps/web");
     let output = std::path::absolute(output).map_err(|error| format!("{output}: {error}"))?;
-    let scripts = output.join("scripts");
     remove_folder(&root.join("target/studio"))?;
 
     if let Some(simulator) = std::env::var("SIMULATOR")
@@ -213,19 +212,11 @@ fn bundle(output: &str) -> Result<(), String> {
         step(&website, command)?;
     }
 
-    std::fs::create_dir_all(&scripts).map_err(|error| format!("{}: {error}", scripts.display()))?;
+    std::fs::create_dir_all(&output).map_err(|error| format!("{}: {error}", output.display()))?;
     let destination = output.to_string_lossy();
     step(
         &website,
-        &[
-            "cp",
-            "-a",
-            "dist",
-            "package.json",
-            "bun.lock",
-            "wrangler.toml",
-            &destination,
-        ],
+        &["cp", "-a", "dist", "wrangler.toml", &destination],
     )?;
     step(
         &website,
@@ -237,24 +228,8 @@ fn bundle(output: &str) -> Result<(), String> {
             &output.join("worker").to_string_lossy(),
         ],
     )?;
-    step(
-        &website,
-        &[
-            "bun",
-            "build",
-            "scripts/serve.ts",
-            "--target",
-            "bun",
-            "--outdir",
-            &scripts.to_string_lossy(),
-        ],
-    )?;
-    std::fs::write(scripts.join("migrate.js"), "")
-        .map_err(|error| format!("migrate.js: {error}"))?;
-    step(
-        &output,
-        &["bun", "install", "--production", "--frozen-lockfile"],
-    )
+
+    Ok(())
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {

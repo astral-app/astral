@@ -1,1 +1,1 @@
-self_hosted = ["astral-deploy", "homelab", "astral", "ssd", "Linux", "X64"]
+self_hosted = ["homelab", "astral", "ssd", "Linux", "X64"]
