@@ -10,6 +10,14 @@ export const ISOLATED_SCRIPT_HEADERS = {
 	'cross-origin-resource-policy': 'same-origin',
 };
 
+// Vite content-hashes everything under assets/, so a URL there never changes content.
+export const IMMUTABLE = {
+	'cache-control': 'public, max-age=31536000, immutable',
+	...ISOLATED_SCRIPT_HEADERS,
+};
+// Pages name the hashed assets of the build they came from, so a browser rechecks them instead of reusing a stale one.
+export const REVALIDATE = { 'cache-control': 'no-cache' };
+
 /**
  * Whether a page runs the studio, which needs cross-origin isolation for shared memory between its workers.
  * @param pathname The page's path.

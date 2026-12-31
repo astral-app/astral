@@ -1,11 +1,7 @@
 import { expect, test } from 'bun:test';
 
-import {
-	availableDictionary,
-	changedFile,
-	encodedFile,
-	takesBrotli,
-} from '../scripts/encoded-file';
+import { changedFile, encodedFile } from '../scripts/encoded-file';
+import { availableDictionary, takesBrotli } from '../worker/encodings';
 
 const file = Bun.file('screen.bin');
 const compressed = Bun.file('screen.bin.br');
@@ -78,7 +74,5 @@ test.each([
 });
 
 test('the older file is named by its hash', () => {
-	const headers = { 'accept-encoding': 'dcz', 'available-dictionary': KNOWN };
-
-	expect(availableDictionary(new Request('https://astral.test/', { headers }))).toBe(HASH);
+	expect(availableDictionary('dcz', KNOWN)).toBe(HASH);
 });

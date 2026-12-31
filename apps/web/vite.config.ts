@@ -8,6 +8,7 @@ import { astralStudio } from './build/studio.ts';
 import { astralDocs } from './build/docs/index.ts';
 import { astralRelease } from './build/release.ts';
 import { astralToml } from './build/toml.ts';
+import { addressSafe } from './build/cloudflare.ts';
 import { astralIsolation } from './build/isolation.ts';
 import { astralPrecompress } from './build/precompress.ts';
 import { astralStudioOffline } from './build/studio-offline.ts';
@@ -33,6 +34,7 @@ export default defineConfig({
 	optimizeDeps: { exclude: ['@ui-sdk/core'] },
 	build: {
 		target: 'es2022',
+		rolldownOptions: { output: { sanitizeFileName: addressSafe } },
 		// Addon art stays as files, so the catalog chunk holds data only and the browser fetches pictures on demand.
 		assetsInlineLimit: (file) =>
 			file.includes('/packages/addons/') || file.includes('/packages/assets/')

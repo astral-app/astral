@@ -122,6 +122,7 @@ export type Tools = {
 	phone_crawl: { input: StudioPhone.Crawl; reply: JsonValue };
 	phone_hunt: { input: StudioPhone.HuntCommand; reply: StudioPhone.HuntReply };
 	phone_silence: { input: StudioPhone.SilenceCommand; reply: StudioPhone.SilenceReply };
+	phone_addon_test: { input: StudioPhone.AddonTestCommand; reply: null };
 	phone_contrast: { input: null; reply: Array<CoreAppUiAudit.ContrastFailure> };
 	phone_judge: { input: StudioPhone.JudgeCommand; reply: StudioPhone.JudgeReply };
 	net_leave: { input: PhoneRequests.Leaving; reply: PhoneRequests.Next };

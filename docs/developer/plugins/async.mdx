@@ -20,7 +20,7 @@ end)
 
 ## Hooks That Wait
 
-The `send` function of `astral.messages.hook` and the `request` function of `astral.net.intercept` may wait as well (API 0.36.0). astral keeps the message or request until the function returns, and then does what it returned:
+The `send` function of `astral.messages.hook` and the `request` function of `astral.net.intercept` may wait as well (API 0.37.0). astral keeps the message or request until the function returns, and then does what it returned:
 
 ```lua main.lua
 astral.messages.hook({
@@ -34,7 +34,7 @@ An error or turning the addon off ends the wait. After 10 minutes the message le
 
 ## Waiting for the Screen
 
-`astral.ui.wait_for(wanted, { within }?)` pauses a task until an element is drawn or a function returns something, so you never have to guess a delay (API 0.36.0). It returns nil after 5 seconds, or after `within` milliseconds.
+`astral.ui.wait_for(wanted, { within }?)` pauses a task until an element is drawn or a function returns something, so you never have to guess a delay (API 0.37.0). It returns nil after 5 seconds, or after `within` milliseconds.
 
 ```lua main.lua
 astral.async(fn()
