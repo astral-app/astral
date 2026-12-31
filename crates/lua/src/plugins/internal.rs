@@ -9,7 +9,7 @@ const FOLDER: &str = "internal";
 const PREFIX: &str = "astral.";
 
 const CODE: [&str; 2] = ["manifest.toml", "main.lua"];
-const LANGUAGES: &str = "i18n/";
+const TRANSLATIONS: &str = "i18n/";
 const LANGUAGE_FILE: &str = ".toml";
 const BYTECODE: &str = "luac";
 
@@ -40,7 +40,7 @@ fn plugins() -> impl Iterator<Item = InternalPlugin> {
 }
 
 fn language(name: &str) -> Option<&str> {
-    name.strip_prefix(LANGUAGES)?.strip_suffix(LANGUAGE_FILE)
+    name.strip_prefix(TRANSLATIONS)?.strip_suffix(LANGUAGE_FILE)
 }
 
 impl InternalPlugin {
