@@ -128,6 +128,7 @@ export type Tools = {
 	phone_facts: { input: null; reply: JsonValue };
 	phone_crawl: { input: StudioPhone.Crawl; reply: JsonValue };
 	phone_hunt: { input: StudioPhone.HuntCommand; reply: StudioPhone.HuntReply };
+	phone_pin: { input: StudioPhone.PinCommand; reply: StudioPhone.PinReply };
 	phone_silence: { input: StudioPhone.SilenceCommand; reply: StudioPhone.SilenceReply };
 	phone_addon_test: { input: StudioPhone.AddonTestCommand; reply: null };
 	phone_together: { input: StudioPhone.TogetherCommand; reply: PhoneTogether.Added | null };

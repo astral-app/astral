@@ -34,6 +34,7 @@ import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { realSession, type RecordedPress, type RealSession } from './real-session';
 import { FlowWay } from './flow/way';
+import { Pins } from './debugging/pins';
 import { EditHistory, samePlugin, type EditState, type Undoable } from './edit-history';
 import { examples } from './examples';
 import { assetUrl } from './assets';
@@ -81,6 +82,7 @@ export type ConsoleTab =
 	| 'problems'
 	| 'events'
 	| 'timers'
+	| 'pins'
 	| 'calls'
 	| 'bridge'
 	| 'notebook'
@@ -165,6 +167,14 @@ export class Session {
 	readonly control = new PhoneControl();
 	/** The way something that happened took through the flow. */
 	readonly flowWay = new FlowWay((moment) => this.control.wayOf(moment));
+	/** The real call that is made again after every edit. */
+	readonly pins = new Pins({
+		wait: (target) => this.control.waitForCall(target, this.textOf(target.path)),
+		caught: () => this.control.caughtCall(),
+		forget: () => this.control.forgetCall(),
+		make: (pin) => this.control.makeCall(pin),
+		test: (pin) => this.control.testOfCall(pin),
+	});
 	/** The changes made to the open plugin, to step through. */
 	readonly steps: Undoable = {
 		edits: () => this.edits,
@@ -1611,6 +1621,45 @@ export class Session {
 		return missed.length > 0
 			? `Saved ${file} without ${[...new Set(missed)].join(', ')}: those have no name to repeat them by.`
 			: `Saved ${file}. Run it beside the exported addon with whizzler astral e2e ${file}.`;
+	}
+
+	/**
+	 * The text of one of the plugin's Lua files.
+	 * @param path Its path.
+	 * @returns The text, or an empty one when there is no such file.
+	 */
+	textOf(path: string): string {
+		return path === MAIN_FILE ? this.source : (this.files[path] ?? '');
+	}
+
+	/**
+	 * Adds the pinned call to the plugin's tests, and runs that test.
+	 * @returns What to tell about it.
+	 */
+	async savePinnedTest(): Promise<string> {
+		try {
+			const text = await this.pins.test();
+
+			if (text === undefined) {
+				return 'There is no pinned call to save.';
+			}
+
+			const file = `tests/${slug(this.pins.pin?.target.name ?? 'pinned')}-pinned-test.lua`;
+			this.keepFile(file, text);
+			const { runTests } = await import('./testing/run-tests');
+			const results = await runTests({
+				...shippedFiles(this.files),
+				[MAIN_FILE]: this.source,
+				[file]: text,
+			});
+			const failed = results.find((result) => !result.ok);
+
+			return failed
+				? `Saved ${file}, but it fails without a phone: ${failed.error ?? 'it gives back something else'}`
+				: `Saved ${file}. It passes, and the Tests tab runs it with the others.`;
+		} catch (error) {
+			return (error as Error).message;
+		}
 	}
 
 	/**

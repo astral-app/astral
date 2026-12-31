@@ -200,6 +200,8 @@ tools! {
     #[cfg(feature = "preview")]
     "phone_hunt": Json<phone::HuntCommand> => phone::HuntReply = |Json(command)| phone::hunt(command);
     #[cfg(feature = "preview")]
+    "phone_pin": Json<phone::PinCommand> => phone::PinReply = |Json(command)| phone::pin(command);
+    #[cfg(feature = "preview")]
     "phone_silence": Json<phone::SilenceCommand> => phone::SilenceReply = |Json(command)| phone::silence(command);
     #[cfg(feature = "preview")]
     "phone_addon_test": Json<phone::AddonTestCommand> => () = |Json(command)| phone::addon_test(command);

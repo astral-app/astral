@@ -1826,3 +1826,12 @@ button.console-row {
 .media-preview p {
 	margin: 0;
 }
+
+.pins-name {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: 12px/1.5 var(--font-mono);
+	color: var(--accent);
+	cursor: pointer;
+}

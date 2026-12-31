@@ -9,7 +9,7 @@ use crate::journal::{Cause, Journal};
 use crate::scenario::Written;
 use crate::web::WebAnswer;
 
-const RECORDER: &str = r#"local calls = {}
+pub(crate) const RECORDER: &str = r#"local calls = {}
 local handlers = {}
 local values = {}
 
