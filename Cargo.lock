@@ -449,6 +449,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-function-finder"
+version = "0.1.0"
+dependencies = [
+ "astral-lsp",
+ "astral-lua",
+ "serde",
+]
+
+[[package]]
 name = "astral-graphics"
 version = "0.11.0"
 dependencies = [
@@ -749,6 +758,7 @@ dependencies = [
  "astral-addon-rules",
  "astral-core",
  "astral-data",
+ "astral-function-finder",
  "astral-graphics",
  "astral-layout",
  "astral-lint",

@@ -138,3 +138,10 @@ fn a_loop_that_starts_the_script_is_stopped_on_its_own_line() {
     assert!(vm.run(b"while true do end", "=budget").is_err());
     assert_eq!(line.get(), 1);
 }
+
+#[test]
+fn repeating_nothing_is_done_at_once() {
+    let source = r#"assert(string.rep("", math.maxinteger) == "") assert(string.rep("", math.maxinteger, "") == "")"#;
+
+    assert_eq!(run_counting(source, 1).0, Ok(()));
+}

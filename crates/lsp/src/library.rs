@@ -133,29 +133,32 @@ fn declared(line: &str, notes: &[&str]) -> Option<ApiEntry> {
     })
 }
 
+/// What annotated Lua declares, by name.
+pub fn declarations(source: &'static str) -> BTreeMap<String, ApiEntry> {
+    let mut found = BTreeMap::new();
+    let mut notes = Vec::new();
+
+    for line in source.lines() {
+        if let Some(note) = line.strip_prefix("---") {
+            notes.push(note);
+            continue;
+        }
+
+        if let Some(entry) = declared(line, &notes) {
+            found.insert(entry.path.clone(), entry);
+        }
+
+        notes.clear();
+    }
+
+    found
+}
+
 /// Pluto's own functions, values and libraries by name, such as `string.strip`.
 pub fn entries() -> &'static BTreeMap<String, ApiEntry> {
     static ENTRIES: OnceLock<BTreeMap<String, ApiEntry>> = OnceLock::new();
 
-    ENTRIES.get_or_init(|| {
-        let mut found = BTreeMap::new();
-        let mut notes = Vec::new();
-
-        for line in SOURCE.lines() {
-            if let Some(note) = line.strip_prefix("---") {
-                notes.push(note);
-                continue;
-            }
-
-            if let Some(entry) = declared(line, &notes) {
-                found.insert(entry.path.clone(), entry);
-            }
-
-            notes.clear();
-        }
-
-        found
-    })
+    ENTRIES.get_or_init(|| declarations(SOURCE))
 }
 
 /// What a library that every plugin has as a global holds.

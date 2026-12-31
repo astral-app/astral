@@ -125,6 +125,7 @@ tools! {
     "print": Json<PrintInput> => String = |Json(request)| Ok(syntax::print(&request.tree, request.source.as_deref()));
     "print_expression": Json<Value> => String = |Json(expression)| crate::print_expression(expression);
     "api_entries": String => Vec<astral_lsp::ApiEntry> = |sdk| Ok(astral_lsp::api_entries(&sdk).into_values().collect());
+    "function_by_example": String => Vec<astral_function_finder::Found> = |question| astral_function_finder::find(&question);
     "outline": String => Vec<Value> = |source| Ok(astral_lsp::document_symbols(&source));
     "language_server": Json<Value> => Vec<Value> = |Json(message)| language_server::answer(&message);
     "enum_literals": String => Vec<(String, String)> = |sdk| Ok(crate::enum_literals(&sdk));
