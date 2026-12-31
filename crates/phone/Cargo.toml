@@ -21,6 +21,7 @@ phone = ["apps/web/public/screens"]
 routes_agree = ["apps/web/public/screens", "packages/addons/plugins"]
 silence = ["apps/web/public/screens/flow.bin"]
 simulator = ["apps/web/public/screens", "packages/addons/plugins"]
+together = ["apps/web/public/screens", "packages/addons/plugins/voice-message-tools"]
 
 [dependencies]
 serde_json = "1"

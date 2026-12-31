@@ -276,6 +276,8 @@ fn step_of(tree: &Value, input: &Input) -> Option<Step> {
         | Input::Network { .. }
         | Input::Busy { .. }
         | Input::Account { .. }
+        | Input::Motion { .. }
+        | Input::Touch { .. }
         | Input::Capture { .. } => nameless(Again::Condition {
             input: input.clone(),
         }),

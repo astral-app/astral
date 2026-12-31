@@ -54,11 +54,7 @@ function fakePhone(answer: (name: string, asked: Asked) => unknown) {
 	};
 }
 
-function companion(
-	platform: 'ios' | 'android',
-	locale: string,
-	phone: TogetherPhone,
-): Companion {
+function companion(platform: 'ios' | 'android', locale: string, phone: TogetherPhone): Companion {
 	return { platform, locale, phone, plugin: () => 'studio.probe' };
 }
 
