@@ -53,7 +53,6 @@ struct Shape {
     builder_message: GlobalRef,
     builder_body: GlobalRef,
     build: GlobalRef,
-    response: GlobalRef,
     response_status: GlobalRef,
     response_headers: GlobalRef,
     response_body: GlobalRef,

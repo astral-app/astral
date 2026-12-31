@@ -1,6 +1,6 @@
 use crate::support;
 
-use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request};
+use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request, finish_response};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse, MAXIMUM_HTTP_BODY};
 use astral_core::lua::host::outgoing::process_outgoing_gateway;
 use serde_json::{Value, json};

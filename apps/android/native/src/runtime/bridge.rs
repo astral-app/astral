@@ -1,5 +1,6 @@
 use astral_core::app::bridge_traffic;
 use astral_core::app::host::{Bridge, Reply, Request};
+use astral_core::support::executor;
 use astral_core::support::playing::{Sound, Stop};
 use jni::JavaVM;
 
@@ -291,7 +292,9 @@ impl Bridge for JniBridge {
             }
             Request::SendGateway { message } => {
                 let message = message.to_owned();
-                std::thread::spawn(move || bridge_traffic::send_gateway(&message));
+                executor::spawn_in_order("gateway-send".to_owned(), move || {
+                    bridge_traffic::send_gateway(&message)
+                });
                 Reply::Flag(true)
             }
             Request::RefreshEmoji | Request::RefreshDecorations => {
