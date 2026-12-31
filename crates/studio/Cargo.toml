@@ -85,3 +85,6 @@ path = "../text"
 [dependencies.serde]
 version = "1"
 features = ["derive"]
+
+[dev-dependencies.astral-shader]
+path = "../shader"

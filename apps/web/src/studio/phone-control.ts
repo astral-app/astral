@@ -9,7 +9,12 @@ import { SimulatedPhone, type PhoneEffect, type PhoneFile, type PhoneStart } fro
 import type { NetworkName } from './engine/network-profiles';
 import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import type { ObjectChange } from './engine/rust/phone-simulator-objects.gen';
-import type { ObjectCommand, ReadObjects, SilenceCommand } from './engine/rust/studio-phone.gen';
+import type {
+	CaughtCall,
+	ObjectCommand,
+	ReadObjects,
+	SilenceCommand,
+} from './engine/rust/studio-phone.gen';
 import type { ObjectPlace } from './engine/rust/world-objects.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
@@ -38,6 +43,10 @@ import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
+import type * as LuaPins from './engine/rust/lua-pins.gen';
+import type { Made } from './engine/rust/phone-pinned.gen';
+import type { Pin, PinTarget } from './debugging/pins';
+import { chunkOf } from './workspace/plugin-files';
 import { LiveValues } from './debugging/live-values';
 import type { Walk } from './flow/way';
 import type { Callback, Explained, Replay, Silence } from './debugging/silence';
@@ -1282,6 +1291,87 @@ export class PhoneControl {
 			command: 'callbacks',
 			source,
 		})) as Callback[];
+	}
+
+	/**
+	 * Lists the named functions of a Lua file.
+	 * @param source The file's text.
+	 * @returns The functions, in the order they are written.
+	 */
+	async functionsOf(source: string): Promise<LuaPins.Function[]> {
+		return (await this.phone.tool('phone_pin', {
+			command: 'functions',
+			source,
+		})) as LuaPins.Function[];
+	}
+
+	/**
+	 * Has the phone copy what a function is called with the next time.
+	 * @param wanted The function.
+	 * @param source The text of its file now, where it may have moved.
+	 */
+	async waitForCall(wanted: PinTarget, source: string) {
+		const functions = await this.functionsOf(source);
+		const target =
+			functions.find(({ name, which }) => name === wanted.name && which === wanted.which) ??
+			wanted;
+
+		await this.phone.tool('phone_pin', {
+			command: 'wait',
+			chunk: chunkOf(this.addonId, wanted.path),
+			line: target.line,
+			parameters: target.parameters,
+		});
+	}
+
+	/** @returns The call that was waited for, once it came. */
+	async caughtCall(): Promise<CaughtCall> {
+		return (await this.phone.tool('phone_pin', { command: 'caught' })) as CaughtCall;
+	}
+
+	/** Stops waiting for a call. */
+	async forgetCall() {
+		await this.phone.tool('phone_pin', { command: 'forget' });
+	}
+
+	/**
+	 * Loads the addon on a second, unseen phone and calls only the pinned function there.
+	 * @param pin The pinned call.
+	 * @returns What came of it.
+	 */
+	async makeCall(pin: Pin): Promise<Made> {
+		return (await this.withPinned(pin, 'make')) as Made;
+	}
+
+	/**
+	 * Writes a pinned call as a test, without private values.
+	 * @param pin The pinned call.
+	 * @returns The test's text.
+	 */
+	async testOfCall(pin: Pin): Promise<string> {
+		return (await this.withPinned(pin, 'test')) as string;
+	}
+
+	private async withPinned(pin: Pin, command: 'make' | 'test'): Promise<unknown> {
+		const { phone, plugin } = await this.spare();
+
+		try {
+			return await phone.tool('phone_pin', {
+				command,
+				pinned: {
+					plugin,
+					target: {
+						chunk: chunkOf(plugin, pin.target.path),
+						name: pin.target.name,
+						which: pin.target.which,
+					},
+					arguments: pin.call.arguments,
+					is_shared: false,
+				},
+			});
+		} finally {
+			phone.stop();
+		}
 	}
 
 	/**
