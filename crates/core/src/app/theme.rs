@@ -299,6 +299,10 @@ unsafe fn marketplace_installed(
     }
 
     lua_host::remove(&identifier);
+    crate::plugins::data_rollback::old_version_stopped(
+        &std::path::Path::new(&current.state).join("plugins"),
+        &identifier,
+    );
     lua_host::rescan();
 }
 
