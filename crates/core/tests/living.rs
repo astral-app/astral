@@ -79,6 +79,28 @@ fn a_shader_brings_its_own_colors_or_takes_the_themes() {
 }
 
 #[test]
+fn the_flash_check_sends_messages_as_fast_as_a_shader_hears_of_them() {
+    use astral_core::render::shader::SHORTEST_QUIET_SECONDS;
+    use astral_core::wire::chat_pulse::{Happening, Pulse, SHORTEST_QUIET_MS};
+
+    assert_eq!(SHORTEST_QUIET_SECONDS * 1000.0, SHORTEST_QUIET_MS);
+
+    let mut pulse = Pulse::new();
+    let mut quiet = f32::MAX;
+    let mut restarts = 0;
+
+    for index in 0..100 {
+        let now = f64::from(index) * 100.0;
+        pulse.note(1, Happening::Message { author: 1 }, now);
+        let next = pulse.numbers(1, now)[1];
+        restarts += u32::from(next < quiet);
+        quiet = next;
+    }
+
+    assert_eq!(restarts, 25, "two and a half times a second");
+}
+
+#[test]
 fn a_shader_hears_the_chat_only_when_it_asks() {
     let theme = styled(&json!({}));
     let lively = STRIPES.replace(

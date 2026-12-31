@@ -2,7 +2,7 @@ import type { Flashing } from '~/studio/engine/rust/graphics-flashing.gen';
 
 import type { ZipFile } from '~/studio/export';
 import { parseToml } from '~/studio/engine/tools';
-import { shaderFlashes, wholeShader } from '~/studio/engine/preview';
+import { shaderFlashes, shaderInputs, wholeShader } from '~/studio/engine/preview';
 import { toBase64 } from '~/studio/workspace/base64';
 
 import { FASTEST, SHADER_FILE, SLOWEST, shaderCode, shaderFileIn } from './shader';
@@ -16,20 +16,21 @@ const LATER_S = 4;
 const LATEST_S = 3600;
 const LATER_PARTS = 8;
 const AT_ONCE = 64;
-const INPUT_NUMBERS = 20;
 const INPUT_STRIDE = 256;
 const PIXEL_BYTES = 4;
 const SPEED_STEPS = 6;
-const WHITE = [1, 1, 1, 1];
-const BLACK = [0, 0, 0, 1];
-const RED = [1, 0, 0, 1];
+const WHITE = 0xff_ff_ff_ff;
+const BLACK = 0xff_00_00_00;
+const RED = 0xff_ff_00_00;
+const READS_CHAT = /\bchat_(?:liveliness|quiet_seconds|typing)\b/;
 const CONTRASTS = [
 	[WHITE, BLACK, WHITE, BLACK],
 	[RED, BLACK, RED, WHITE],
 ];
 
 type Part = { begins: number; seconds: number };
-type Film = (part: Part, colors: number[][], speed: number) => Promise<Uint8Array>;
+type Look = { colors: number[]; speed: number; busy: boolean };
+type Film = (part: Part, look: Look) => Promise<Uint8Array>;
 
 function parts(): Part[] {
 	const later = Array.from({ length: LATER_PARTS }, () => ({
@@ -90,23 +91,21 @@ async function openFilm(code: string): Promise<Film | undefined> {
 					resource: {
 						buffer: inputs,
 						offset: frame * INPUT_STRIDE,
-						size: INPUT_NUMBERS * Float32Array.BYTES_PER_ELEMENT,
+						size: INPUT_STRIDE,
 					},
 				},
 			],
 		}),
 	);
 
-	async function draw(times: number[], colors: number[][], speed: number): Promise<Uint8Array> {
+	async function draw(times: number[], look: Look): Promise<Uint8Array> {
 		const numbers = new Float32Array((INPUT_STRIDE / 4) * AT_ONCE);
 
-		for (const [frame, seconds] of times.entries()) {
-			numbers.set(
-				[seconds * speed, colors.length, speed, 0, ...colors.flat()],
-				(frame * INPUT_STRIDE) / 4,
-			);
+		for (const [frame, read] of (await shaderInputs({ moments: times, ...look })).entries()) {
+			numbers.set(read, (frame * INPUT_STRIDE) / 4);
 		}
 
+		device!.pushErrorScope('validation');
 		device!.queue.writeBuffer(inputs, 0, numbers);
 
 		const encoder = device!.createCommandEncoder();
@@ -129,6 +128,13 @@ async function openFilm(code: string): Promise<Film | undefined> {
 			HEIGHT,
 		]);
 		device!.queue.submit([encoder.finish()]);
+
+		const failure = await device!.popErrorScope();
+
+		if (failure) {
+			throw new Error(`The shader cannot be drawn to look for flashes: ${failure.message}`);
+		}
+
 		await copied.mapAsync(GPUMapMode.READ);
 
 		const pixels = new Uint8Array(copied.getMappedRange());
@@ -153,7 +159,7 @@ async function openFilm(code: string): Promise<Film | undefined> {
 		return frames;
 	}
 
-	return async ({ begins, seconds }, colors, speed) => {
+	return async ({ begins, seconds }, look) => {
 		const times = Array.from(
 			{ length: seconds * FRAMES_A_SECOND },
 			(_, frame) => begins + frame / FRAMES_A_SECOND,
@@ -162,7 +168,7 @@ async function openFilm(code: string): Promise<Film | undefined> {
 
 		for (let first = 0; first < times.length; first += AT_ONCE) {
 			film.set(
-				await draw(times.slice(first, first + AT_ONCE), colors, speed),
+				await draw(times.slice(first, first + AT_ONCE), look),
 				first * WIDTH * HEIGHT * 3,
 			);
 		}
@@ -200,13 +206,15 @@ export async function checkFlashes(code: string, speed: number): Promise<FlashRe
 	}
 
 	const watched = parts();
+	const chats = READS_CHAT.test(code) ? [false, true] : [false];
+	const looks = CONTRASTS.flatMap((colors) => chats.map((busy) => ({ colors, busy })));
 
 	async function flashesAt(tried: number): Promise<Flashing[]> {
 		const found: Flashing[] = [];
 
 		for (const part of watched) {
-			for (const colors of CONTRASTS) {
-				const drawn = await film!(part, colors, tried);
+			for (const look of looks) {
+				const drawn = await film!(part, { ...look, speed: tried });
 
 				found.push(...(await flashesIn(drawn, part.begins)));
 			}

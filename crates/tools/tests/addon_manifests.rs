@@ -4,6 +4,37 @@ use astral_tools::addon_manifests::{
 };
 
 #[test]
+fn a_shader_that_flashes_only_in_a_busy_chat_is_refused() {
+    let lit = |when: &str| {
+        shader_problems(
+            &format!(
+                "fn paint(at: vec2f, size: vec2f, time: f32) -> vec4f {{ return vec4f(vec3f({when}), 1.0); }}"
+            ),
+            1.0,
+        )
+    };
+
+    for when in [
+        "chat_liveliness() - 0.5",
+        "chat_typing() - 0.5",
+        "1.0 - chat_quiet_seconds()",
+    ] {
+        let strobe = format!("step(0.0, {when}) * step(0.5, fract(time * 6.0))");
+        let problems = lit(&strobe);
+        assert!(
+            problems[0].contains("times a second"),
+            "{when}: {problems:?}"
+        );
+    }
+
+    assert_eq!(
+        lit("exp(-chat_quiet_seconds() * 4.0)"),
+        Vec::<String>::new()
+    );
+    assert_eq!(lit("chat_liveliness()"), Vec::<String>::new());
+}
+
+#[test]
 fn a_shader_that_flashes_is_refused() {
     let strobe = |times: f64| {
         format!(

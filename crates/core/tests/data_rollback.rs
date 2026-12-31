@@ -125,6 +125,19 @@ fn a_crashing_update_gives_the_old_data_back_and_keeps_the_newer() {
 }
 
 #[test]
+fn old_data_that_cannot_be_put_back_is_tried_again_at_the_next_start() {
+    let mut phone = updated("retry");
+    roll_back(&phone.root);
+    let working = std::mem::replace(&mut phone.storage, Storage::open("/", 4 << 20));
+    assert!(phone.launch().is_empty());
+
+    phone.storage = working;
+    assert_eq!(phone.launch(), [ADDON]);
+    assert_eq!(phone.saved(), (Some(json!(["a", "b"])), Some(json!("red"))));
+    assert_eq!(on_older_data(&phone.root), [ADDON]);
+}
+
+#[test]
 fn a_healthy_update_leaves_no_copies() {
     let mut phone = updated("healthy");
     assert!(phone.launch().is_empty());

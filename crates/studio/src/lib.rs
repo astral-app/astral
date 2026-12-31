@@ -539,6 +539,40 @@ struct LayersRequest {
     offsets: Vec<[f32; 2]>,
 }
 
+/// The moments a shader is drawn at, in seconds, and whether a lot happens in the chat meanwhile.
+#[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct InputsRequest {
+    moments: Vec<f64>,
+    colors: Vec<u32>,
+    speed: f64,
+    busy: bool,
+}
+
+/// The numbers a shader reads at each moment.
+#[cfg(feature = "preview")]
+fn shader_inputs(request: &InputsRequest) -> Vec<Vec<f32>> {
+    use astral_core::render::shader;
+
+    let still = shader::inputs(&request.colors, request.speed, false);
+    let chat = still.len() - 4;
+
+    request
+        .moments
+        .iter()
+        .map(|seconds| {
+            let mut numbers = still.clone();
+            numbers[0] = (seconds * request.speed) as f32;
+
+            if request.busy {
+                numbers[chat..chat + 3].copy_from_slice(&shader::busy_chat(*seconds));
+            }
+
+            numbers
+        })
+        .collect()
+}
+
 /// Frames of a shader drawn small, each `width` by `height` points of red, green and blue.
 #[cfg(feature = "preview")]
 #[derive(Deserialize)]

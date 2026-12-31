@@ -45,12 +45,23 @@ fn part_flashes(
     speed: f64,
     colors: &[u32],
     part: &Part,
+    busy: bool,
 ) -> Result<Vec<Flashing>, String> {
-    let painter = Painter::new(source, colors)?;
+    let mut painter = Painter::new(source, colors)?;
+
+    if busy && !painter.reads_chat() {
+        return Ok(Vec::new());
+    }
+
     let mut clip = Vec::new();
 
     for frame in 0..part.seconds * FRAMES_A_SECOND {
         let seconds = part.begins_s + frame as f64 / FRAMES_A_SECOND as f64;
+
+        if busy {
+            painter.in_busy_chat(seconds);
+        }
+
         clip.extend(painter.picture(seconds * speed, CELLS, SCREEN)?);
     }
 
@@ -68,8 +79,11 @@ pub fn flashes(source: &str, speed: f64) -> Result<Vec<Flashing>, String> {
 
             scope.spawn(move || {
                 for part in parts.iter().skip(helper).step_by(HELPERS) {
-                    for colors in &COLORS {
-                        let _ = send.send(part_flashes(source, speed, colors, part));
+                    for (colors, busy) in COLORS
+                        .iter()
+                        .flat_map(|colors| [(colors, false), (colors, true)])
+                    {
+                        let _ = send.send(part_flashes(source, speed, colors, part, busy));
                     }
                 }
             });
