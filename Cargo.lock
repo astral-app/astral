@@ -522,6 +522,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-launcher"
+version = "0.1.0"
+
+[[package]]
 name = "astral-layout"
 version = "0.1.0"
 dependencies = [
@@ -761,6 +765,7 @@ dependencies = [
  "astral-core",
  "astral-devices",
  "astral-graphics",
+ "astral-launcher",
  "astral-layout",
  "astral-lint",
  "astral-paint",
