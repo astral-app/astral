@@ -28,8 +28,9 @@ use astral_phone::together::{Added, Difference};
 
 #[cfg(feature = "preview")]
 use crate::{
-    ClipRequest, DiffRequest, DrawRequest, LayersRequest, LoadedLottie, LottieFrame, LottieLoad,
-    PreviewRequest, ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest, phone,
+    ClipRequest, DiffRequest, DrawRequest, InputsRequest, LayersRequest, LoadedLottie, LottieFrame,
+    LottieLoad, PreviewRequest, ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest,
+    phone,
 };
 
 pub struct Json<T>(pub T);
@@ -161,6 +162,8 @@ tools! {
     "touch_targets": Json<TouchTargetsRequest> => Vec<astral_layout::targets::SmallTarget> = |Json(request)| Ok(crate::touch_targets(&request));
     #[cfg(feature = "preview")]
     "shader_whole": String => String = |paint| astral_core::render::shader::framed(&paint);
+    #[cfg(feature = "preview")]
+    "shader_inputs": Json<InputsRequest> => Vec<Vec<f32>> = |Json(request)| Ok(crate::shader_inputs(&request));
     #[cfg(feature = "preview")]
     "shader_flashes": Json<ClipRequest> => Vec<astral_core::render::flashing::Flashing> = |Json(request)| crate::shader_flashes(&request);
     #[cfg(feature = "preview")]

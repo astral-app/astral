@@ -2,7 +2,7 @@ import type { Flashing } from '~/studio/engine/rust/graphics-flashing.gen';
 
 import type { ZipFile } from '~/studio/export';
 import { parseToml } from '~/studio/engine/tools';
-import { shaderFlashes, wholeShader } from '~/studio/engine/preview';
+import { shaderFlashes, shaderInputs, wholeShader } from '~/studio/engine/preview';
 import { toBase64 } from '~/studio/workspace/base64';
 
 import { FASTEST, SHADER_FILE, SLOWEST, shaderCode, shaderFileIn } from './shader';
@@ -16,20 +16,21 @@ const LATER_S = 4;
 const LATEST_S = 3600;
 const LATER_PARTS = 8;
 const AT_ONCE = 64;
-const INPUT_NUMBERS = 20;
 const INPUT_STRIDE = 256;
 const PIXEL_BYTES = 4;
 const SPEED_STEPS = 6;
-const WHITE = [1, 1, 1, 1];
-const BLACK = [0, 0, 0, 1];
-const RED = [1, 0, 0, 1];
+const WHITE = 0xff_ff_ff_ff;
+const BLACK = 0xff_00_00_00;
+const RED = 0xff_ff_00_00;
+const READS_CHAT = /\bchat_(?:liveliness|quiet_seconds|typing)\b/;
 const CONTRASTS = [
 	[WHITE, BLACK, WHITE, BLACK],
 	[RED, BLACK, RED, WHITE],
 ];
 
 type Part = { begins: number; seconds: number };
-type Film = (part: Part, colors: number[][], speed: number) => Promise<Uint8Array>;
+type Look = { colors: number[]; speed: number; busy: boolean };
+type Film = (part: Part, look: Look) => Promise<Uint8Array>;
 
 function parts(): Part[] {
 	const later = Array.from({ length: LATER_PARTS }, () => ({
@@ -90,23 +91,28 @@ async function openFilm(code: string): Promise<Film | undefined> {
 					resource: {
 						buffer: inputs,
 						offset: frame * INPUT_STRIDE,
-						size: INPUT_NUMBERS * Float32Array.BYTES_PER_ELEMENT,
+						size: INPUT_STRIDE,
 					},
 				},
 			],
 		}),
 	);
 
-	async function draw(times: number[], colors: number[][], speed: number): Promise<Uint8Array> {
+	async function draw(
+		begins_s: number,
+		first: number,
+		count: number,
+		look: Look,
+	): Promise<Uint8Array> {
 		const numbers = new Float32Array((INPUT_STRIDE / 4) * AT_ONCE);
 
-		for (const [frame, seconds] of times.entries()) {
-			numbers.set(
-				[seconds * speed, colors.length, speed, 0, ...colors.flat()],
-				(frame * INPUT_STRIDE) / 4,
-			);
+		for (const [frame, read] of (
+			await shaderInputs({ begins_s, first, frames: count, ...look })
+		).entries()) {
+			numbers.set(read, (frame * INPUT_STRIDE) / 4);
 		}
 
+		device!.pushErrorScope('validation');
 		device!.queue.writeBuffer(inputs, 0, numbers);
 
 		const encoder = device!.createCommandEncoder();
@@ -116,7 +122,7 @@ async function openFilm(code: string): Promise<Film | undefined> {
 
 		pass.setPipeline(pipeline!);
 
-		for (const frame of times.keys()) {
+		for (let frame = 0; frame < count; frame += 1) {
 			pass.setViewport(frame * WIDTH, 0, WIDTH, HEIGHT, 0, 1);
 			pass.setScissorRect(frame * WIDTH, 0, WIDTH, HEIGHT);
 			pass.setBindGroup(0, groups[frame]!);
@@ -129,13 +135,20 @@ async function openFilm(code: string): Promise<Film | undefined> {
 			HEIGHT,
 		]);
 		device!.queue.submit([encoder.finish()]);
+
+		const failure = await device!.popErrorScope();
+
+		if (failure) {
+			throw new Error(`The shader cannot be drawn to look for flashes: ${failure.message}`);
+		}
+
 		await copied.mapAsync(GPUMapMode.READ);
 
 		const pixels = new Uint8Array(copied.getMappedRange());
-		const frames = new Uint8Array(times.length * WIDTH * HEIGHT * 3);
+		const frames = new Uint8Array(count * WIDTH * HEIGHT * 3);
 		let at = 0;
 
-		for (const frame of times.keys()) {
+		for (let frame = 0; frame < count; frame += 1) {
 			for (let y = 0; y < HEIGHT; y += 1) {
 				for (let x = 0; x < WIDTH; x += 1) {
 					const from = y * rowBytes + (frame * WIDTH + x) * PIXEL_BYTES;
@@ -153,18 +166,14 @@ async function openFilm(code: string): Promise<Film | undefined> {
 		return frames;
 	}
 
-	return async ({ begins, seconds }, colors, speed) => {
-		const times = Array.from(
-			{ length: seconds * FRAMES_A_SECOND },
-			(_, frame) => begins + frame / FRAMES_A_SECOND,
-		);
-		const film = new Uint8Array(times.length * WIDTH * HEIGHT * 3);
+	return async ({ begins, seconds }, look) => {
+		const frames = seconds * FRAMES_A_SECOND;
+		const film = new Uint8Array(frames * WIDTH * HEIGHT * 3);
 
-		for (let first = 0; first < times.length; first += AT_ONCE) {
-			film.set(
-				await draw(times.slice(first, first + AT_ONCE), colors, speed),
-				first * WIDTH * HEIGHT * 3,
-			);
+		for (let first = 0; first < frames; first += AT_ONCE) {
+			const count = Math.min(AT_ONCE, frames - first);
+
+			film.set(await draw(begins, first, count, look), first * WIDTH * HEIGHT * 3);
 		}
 
 		return film;
@@ -186,13 +195,7 @@ export type FlashReport = {
 	safeSpeed: number | undefined;
 };
 
-/**
- * Draws a shader small and finds where it flashes more than three times a second.
- * @param code The shader's paint function.
- * @param speed How fast the addon runs it.
- * @returns What flashes at that speed and the highest safe one, or undefined without WebGPU.
- */
-export async function checkFlashes(code: string, speed: number): Promise<FlashReport | undefined> {
+async function watchShader(code: string) {
 	const film = await openFilm(code);
 
 	if (!film) {
@@ -200,24 +203,40 @@ export async function checkFlashes(code: string, speed: number): Promise<FlashRe
 	}
 
 	const watched = parts();
+	const chats = READS_CHAT.test(code) ? [false, true] : [false];
+	const looks = CONTRASTS.flatMap((colors) => chats.map((busy) => ({ colors, busy })));
 
-	async function flashesAt(tried: number): Promise<Flashing[]> {
+	return async (speed: number): Promise<Flashing[]> => {
 		const found: Flashing[] = [];
 
 		for (const part of watched) {
-			for (const colors of CONTRASTS) {
-				const drawn = await film!(part, colors, tried);
+			for (const look of looks) {
+				const drawn = await film(part, { ...look, speed });
 
 				found.push(...(await flashesIn(drawn, part.begins)));
 			}
 		}
 
 		return found.sort((left, right) => left.from_s - right.from_s);
+	};
+}
+
+/**
+ * Draws a shader small and finds where it flashes more than three times a second.
+ * @param code The shader's paint function.
+ * @param speed How fast the addon runs it.
+ * @returns What flashes at that speed and the highest safe one, or undefined without WebGPU.
+ */
+export async function checkFlashes(code: string, speed: number): Promise<FlashReport | undefined> {
+	const flashesAt = await watchShader(code);
+
+	if (!flashesAt) {
+		return undefined;
 	}
 
 	const flashes = await flashesAt(speed);
 
-	if ((await flashesAt(FASTEST)).length === 0) {
+	if (flashes.length === 0 && (await flashesAt(FASTEST)).length === 0) {
 		return { flashes, safeSpeed: FASTEST };
 	}
 
@@ -226,7 +245,7 @@ export async function checkFlashes(code: string, speed: number): Promise<FlashRe
 	}
 
 	let safe = SLOWEST;
-	let unsafe = FASTEST;
+	let unsafe = flashes.length > 0 ? speed : FASTEST;
 
 	for (let step = 0; step < SPEED_STEPS; step += 1) {
 		const middle = (safe + unsafe) / 2;
@@ -268,7 +287,8 @@ export async function flashProblem(files: ZipFile[]): Promise<string | undefined
 	const manifest = files.find(({ name }) => name === `${folder}manifest.toml`);
 	const { speed = 1 } = parseToml<{ speed?: number }>(manifest?.text ?? '');
 	const code = shaderCode(shader);
-	const [first] = (await checkFlashes(code, speed))?.flashes ?? [];
+	const flashesAt = await watchShader(code);
+	const [first] = (await flashesAt?.(speed)) ?? [];
 
 	return (
 		first &&
