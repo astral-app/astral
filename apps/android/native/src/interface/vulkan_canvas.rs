@@ -6,7 +6,7 @@ use ash::{Device, Entry, Instance, vk};
 
 const CORNERS: &CStr = c"vs_main";
 const POINTS: &CStr = c"fs_main";
-const NUMBERS_BYTES: u64 = 80;
+const NUMBERS_BYTES: u64 = 96;
 const FEWEST_IMAGES: u32 = 2;
 const NEVER: u64 = u64::MAX;
 const LONGEST_WAIT_NS: u64 = 1_000_000_000;
@@ -88,12 +88,14 @@ fn open_screen(window: *mut c_void) -> Result<Screen, String> {
         .application_info(&version)
         .enabled_extension_names(&extensions);
     let instance = unsafe { entry.create_instance(&wanted, None) }.map_err(said("start Vulkan"))?;
+
     let mut screen = Screen {
         surfaces: surface::Instance::new(&entry, &instance),
         surface: vk::SurfaceKHR::null(),
         instance,
         _entry: entry,
     };
+
     let windows = android_surface::Instance::new(&screen._entry, &screen.instance);
     let shown = vk::AndroidSurfaceCreateInfoKHR::default().window(window.cast());
     screen.surface =
@@ -172,6 +174,7 @@ impl Canvas {
         let chip = choose_chip(&screen)?;
         let format = choose_format(&screen, &chip)?;
         let device = open_device(&screen, &chip)?;
+
         let mut canvas = Self {
             queue: unsafe { device.get_device_queue(chip.family, 0) },
             swapchains: swapchain::Device::new(&screen.instance, &device),
@@ -253,6 +256,7 @@ impl Canvas {
                 .instance
                 .get_physical_device_memory_properties(self.chip.physical)
         };
+
         let wanted = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
 
         (0..)
@@ -347,6 +351,7 @@ impl Canvas {
                 .module(module)
                 .name(name)
         };
+
         let stages = [
             stage(vk::ShaderStageFlags::VERTEX, CORNERS),
             stage(vk::ShaderStageFlags::FRAGMENT, POINTS),
@@ -403,11 +408,13 @@ impl Canvas {
         .into_iter()
         .find(|flag| facts.supported_composite_alpha.contains(*flag))
         .ok_or("the window can't be see-through")?;
+
         let most = if facts.max_image_count == 0 {
             u32::MAX
         } else {
             facts.max_image_count
         };
+
         let turned = if facts
             .supported_transforms
             .contains(vk::SurfaceTransformFlagsKHR::IDENTITY)
@@ -416,6 +423,7 @@ impl Canvas {
         } else {
             facts.current_transform
         };
+
         let old = std::mem::take(&mut self.pictures);
         let wanted = vk::SwapchainCreateInfoKHR::default()
             .surface(self.screen.surface)

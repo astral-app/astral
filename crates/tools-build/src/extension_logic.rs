@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::process::Command;
 
 use crate::repo;
 use crate::wasm_glue::{Target, generate};
@@ -54,7 +53,7 @@ pub fn build() -> Result<PathBuf, String> {
     crate::toml_json::write_all()?;
 
     let logic = extension_path(&["logic"]);
-    let status = Command::new("cargo")
+    let status = crate::repo::cached_command("cargo")
         .args(["build", "--quiet", "--release", "--target", WASM_TARGET])
         .current_dir(&logic)
         .status()

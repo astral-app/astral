@@ -468,7 +468,7 @@ pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
 
             if committed != rebuilt && committed != rebuilt_plain {
                 return Err(format!(
-                    "{}/{path}: bytecode differs from its source; run cargo astral sign",
+                    "{}/{path}: bytecode differs from its source; run whizzler astral sign",
                     name_of(folder)
                 ));
             }

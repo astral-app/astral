@@ -132,6 +132,10 @@ jobs:
           commit: ${{ inputs.commit || github.sha }}
           token: ${{ github.token }}
 
+      - uses: ./.github/actions/whizzler
+        with:
+          targets: aarch64-apple-ios
+
       - uses: ./.github/actions/download
         with:
           name: ios-swift
@@ -284,6 +288,10 @@ jobs:
         with:
           commit: ${{ inputs.commit || github.sha }}
           token: ${{ github.token }}
+
+      - uses: ./.github/actions/whizzler
+        with:
+          targets: aarch64-linux-android
 
       - name: Look up the Discord APK version
         id: discord-android

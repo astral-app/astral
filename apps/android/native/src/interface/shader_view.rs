@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use astral_core::render::shader::{gl, vulkan};
-use astral_core::wire::shader::{self, Painting};
+use astral_core::wire::shader::{self, Clock, Painting};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
@@ -22,7 +22,6 @@ const LOOKS: u32 = 50;
 const TEND_MS: jlong = 500;
 const FRAME: Duration = Duration::from_millis(33);
 const REST: Duration = Duration::from_millis(150);
-const LONGEST_STEP: f64 = 0.1;
 
 static SHOWN: WeakSlot = WeakSlot::new();
 static ROUND: AtomicU64 = AtomicU64::new(0);
@@ -78,6 +77,7 @@ fn monotonic_ms() -> f64 {
         tv_sec: 0,
         tv_nsec: 0,
     };
+
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &raw mut time) };
 
     time.tv_sec as f64 * 1000.0 + time.tv_nsec as f64 / 1_000_000.0
@@ -115,29 +115,22 @@ impl Canvas {
 
 fn paint(window: &Window, painting: &Painting, round: u64) -> std::result::Result<(), String> {
     let mut canvas = Canvas::new(window, &painting.source)?;
-    let mut inputs = painting.inputs.clone();
-    let (mut seconds, mut drawn) = (0.0, None);
+    let mut clock = Clock::new(painting);
+    let mut is_drawn = false;
 
     while ROUND.load(Ordering::Acquire) == round {
         let now = monotonic_ms();
 
-        if drawn.is_some() && shader::rests(now) {
+        if is_drawn && (shader::rests(now) || clock.wait_ms(now).is_none()) {
             std::thread::sleep(REST);
             continue;
         }
 
-        let passed = drawn.map_or(0.0, |drawn: f64| (now - drawn) / 1000.0);
-        seconds += passed.min(LONGEST_STEP) * painting.speed;
-        drawn = Some(now);
-
-        if let Some(clock) = inputs.first_mut() {
-            *clock = seconds as f32;
-        }
-
-        if !canvas.draw(&inputs) {
+        if !canvas.draw(clock.step(now)) {
             break;
         }
 
+        is_drawn = true;
         std::thread::sleep(FRAME);
     }
 

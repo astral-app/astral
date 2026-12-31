@@ -16,6 +16,8 @@ const MAIN_ACTIVITIES: [&str; 2] = [
     "com.discord.main.MainActivity",
 ];
 
+const UNSEEN_AFTER_MS: i64 = 10_000;
+
 static RESUMED: WeakSlot = WeakSlot::new();
 static MAIN: WeakSlot = WeakSlot::new();
 
@@ -116,6 +118,16 @@ fn on_pause(env: &mut Env, activity: &JObject) -> Result<()> {
     }
 
     Ok(())
+}
+
+pub fn note_background_launch(env: &mut Env) -> Result<()> {
+    java::on_main_after(env, UNSEEN_AFTER_MS, |env| {
+        if main(env)?.is_none() {
+            app::opened_unseen();
+        }
+
+        Ok(())
+    })
 }
 
 pub fn install(env: &mut Env) -> Result<()> {
