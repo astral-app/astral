@@ -314,6 +314,53 @@ fn a_server_only_the_store_still_has_is_never_reported_as_left() {
 }
 
 #[test]
+fn the_server_discord_opens_in_is_not_reported_as_left() {
+    const FOLLOWS_SERVERS: &str = r#"
+told = {}
+astral.live({ from = "servers", remember = "servers", on_change = fn(change)
+	for _, row in ipairs(change.removed) do
+		told[#told + 1] = "-" .. row.id .. (change.away and " away" or "")
+	end
+	for _, row in ipairs(change.added) do
+		told[#told + 1] = "+" .. row.id
+	end
+end })
+fn heard()
+	local said = table.concat(told, ",")
+	told = {}
+	return said
+end
+"#;
+    let first = |id: &str| event("INITIAL_GUILD", &json!({ "id": id, "members": [] }));
+    let list = |ids: &[&str]| {
+        let guilds: Vec<Value> = ids.iter().map(|id| json!({ "id": id })).collect();
+        event(
+            "READY",
+            &json!({ "user": { "id": ME }, "users": [], "guilds": guilds }),
+        )
+    };
+    let root = support::work("first-server");
+    let turn = start(&root, FOLLOWS_SERVERS, None);
+    hear(&first("2"));
+    hear(&list(&["1", "3"]));
+    told("+1,+3,+2");
+    stop_host();
+    drop(turn);
+
+    let turn = start(&root, FOLLOWS_SERVERS, None);
+    hear(&first("1"));
+    hear(&list(&["2", "3", "4"]));
+    told("+4");
+    hear(&first("3"));
+    hear(&list(&["1", "4"]));
+    told("-2 away");
+    hear(&list(&["1", "4"]));
+    told("-3 away");
+    stop_host();
+    drop(turn);
+}
+
+#[test]
 fn an_outage_keeps_the_server_and_its_name() {
     let mut rows = Rows::new(ME, None);
     let source = LiveSource::Servers;
@@ -369,7 +416,7 @@ fn start(root: &Path, main: &str, discord: Option<&Path>) -> MutexGuard<'static,
     write(
         &folder.join("manifest.toml"),
         &format!(
-            "id = '{PLUGIN}'\nname = 'Follower'\nversion = '1.0'\nmin_api_version = '0.39.0'\nmain = 'main.lua'\npermissions = ['discord.relationships', 'storage']\n"
+            "id = '{PLUGIN}'\nname = 'Follower'\nversion = '1.0'\nmin_api_version = '0.39.0'\nmain = 'main.lua'\npermissions = ['discord.relationships', 'discord.guilds', 'storage']\n"
         ),
     );
     write(&folder.join("main.lua"), main);

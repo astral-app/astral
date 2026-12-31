@@ -78,9 +78,16 @@ local fn apply(guild_id, announce)
 	end)
 end
 
+-- Discord sends the server it opens in first, and leaves it out of the list in READY.
+local FIRST_SERVER <const> = "INITIAL_GUILD"
+
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == astral.DispatchType.Ready then
+	if event.type == FIRST_SERVER then
+		if type(data) == "table" and data.id then
+			known[data.id] = true
+		end
+	elseif event.type == astral.DispatchType.Ready then
 		ready = true
 		for _, guild in ipairs(type(data) == "table" and data.guilds or {}) do
 			known[guild.id] = true
@@ -95,7 +102,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		known[data.id] = nil
 	end
 	return nil
-end, { astral.DispatchType.Ready, astral.DispatchType.GuildCreate, astral.DispatchType.GuildDelete })
+end, { FIRST_SERVER, astral.DispatchType.Ready, astral.DispatchType.GuildCreate, astral.DispatchType.GuildDelete })
 
 astral.ui.menu_action(t("APPLY"), fn(menu)
 	apply(menu.guild_id, true)
