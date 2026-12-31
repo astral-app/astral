@@ -1,0 +1,5 @@
+VIEW_BANNER = "Vis banner"
+SAVE = "Gem"
+SHARE = "Del"
+FAILED = "Billedet kunne ikke åbnes. Prøv igen."
+SAVE_FAILED = "Billedet kunne ikke gemmes. Prøv igen."
