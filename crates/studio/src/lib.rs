@@ -87,6 +87,7 @@ fn run(harness: &[u8], source: &[u8]) -> String {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn studio_test(harness: *const c_char, source: *const c_char) -> *const c_char {
+    astral_data::give_to_tools();
     let (harness, source) = unsafe { (CStr::from_ptr(harness), CStr::from_ptr(source)) };
     let reply = run(harness.to_bytes(), source.to_bytes());
 
@@ -307,6 +308,7 @@ unsafe extern "C" fn studio_load_screen(
     bytes: *const u8,
     length: usize,
 ) -> *const c_char {
+    astral_data::give_to_tools();
     let name = unsafe { CStr::from_ptr(name).to_string_lossy() };
     let bytes = unsafe { std::slice::from_raw_parts(bytes, length) };
 
@@ -767,6 +769,8 @@ fn enum_literals(sdk: &str) -> Vec<(String, String)> {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn studio_tool(name: *const c_char, input: *const c_char) -> *const c_char {
+    astral_data::give_to_tools();
+
     let (name, input) = unsafe {
         (
             CStr::from_ptr(name).to_string_lossy(),

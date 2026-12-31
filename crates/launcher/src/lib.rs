@@ -11,11 +11,12 @@ pub const DIGEST: &str = "ASTRAL_BUILD_DIGEST";
 
 const SWAPPING: [&str; 2] = ["vphone", "avd"];
 
-const SOURCES: [&str; 7] = [
+const SOURCES: [&str; 8] = [
     ".cargo",
     "Cargo.lock",
     "Cargo.toml",
     "crates/devices",
+    "crates/start",
     "crates/tools",
     "crates/tools-build",
     "rust-toolchain.toml",

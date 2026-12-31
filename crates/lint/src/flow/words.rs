@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use astral_supply::kept_api;
 use serde::Deserialize;
 
 use super::sdk::Sdk;
 
 const CATALOG: &str = include_str!("../../../../packages/sdk/flow.toml");
-pub(crate) const LIBRARY: &str = include_str!("../../../../packages/sdk/library/astral.lua");
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct StepWords {
@@ -31,7 +31,7 @@ pub struct Vocabulary {
 pub fn vocabulary() -> &'static Vocabulary {
     static VOCABULARY: OnceLock<Vocabulary> = OnceLock::new();
     VOCABULARY.get_or_init(|| Vocabulary {
-        sdk: Sdk::parse(LIBRARY),
+        sdk: Sdk::parse(kept_api()),
         words: toml::from_str(CATALOG).unwrap_or_default(),
     })
 }

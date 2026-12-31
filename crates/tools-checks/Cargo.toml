@@ -43,6 +43,9 @@ path = "../phone"
 [dependencies.astral-pluto-vm]
 path = "../pluto-vm"
 
+[dependencies.astral-start]
+path = "../start"
+
 [dependencies.astral-core]
 path = "../core"
 default-features = false

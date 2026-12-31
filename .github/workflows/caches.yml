@@ -43,11 +43,11 @@ jobs:
           open=$(gh pr list --limit 500 --json number --jq '[.[] | "refs/pull/\(.number)/merge"]')
           jq -r --argjson open "$open" '
             (.[] | select((.ref | startswith("refs/pull/")) and (.ref as $ref | $open | index($ref) | not))),
-            (("astral-cli-portable-", "astral-cli-glibc-", "astral-cli-claim-", "codeql-overlay-base-database-") as $family
+            (("astral-start-", "astral-cli-portable-", "astral-cli-glibc-", "astral-cli-claim-", "codeql-overlay-base-database-") as $family
               | [.[] | select(.ref == "refs/heads/main" and (.key | startswith($family)))]
               | sort_by(.created_at) | reverse | .[3:][]),
             ([.[] | select(.ref == "refs/heads/main" and (.key | test("^(whizzler|mbx)-")))]
-              | group_by(.key | if startswith("mbx-") then sub("-[0-9a-f]{12}-[0-9a-f]{20}"; "") else sub("-[0-9a-f]{16}(-.*)?$"; "") + (if test("-glibc-") then "-glibc" else "" end) end)[]
+              | group_by(.key | if startswith("mbx-") then sub("-[0-9a-f]{12}-[0-9a-f]{20}"; "") else sub("(-[0-9a-f]{8})?-[0-9a-f]{16}(-.*)?$"; "") + (if test("-glibc-") then "-glibc" else "" end) end)[]
               | sort_by(.created_at) | reverse | .[1:][])
             | [.id, .size_in_bytes, .key] | @tsv
           ' "$list" > "$RUNNER_TEMP/old.tsv"
@@ -71,7 +71,7 @@ jobs:
           keys=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&ref=refs/heads/main" --jq '.actions_caches[].key')
           missing=""
           for expected in android ios; do
-            if ! grep -q "^whizzler-target-$expected-$COMPILER-" <<< "$keys"; then
+            if ! grep -qE "^whizzler-target-$expected-[0-9a-f]{8}-$COMPILER-" <<< "$keys"; then
               missing="$missing whizzler-target-$expected"
             fi
           done
@@ -79,7 +79,7 @@ jobs:
             echo "::error::Main has no cache for$missing"
             failed=1
           fi
-          if ! grep -qx "whizzler-target-tests-$CRATES" <<< "$keys" || ! grep -qx "whizzler-Linux-X64-$COMPILER-portable" <<< "$keys"; then
+          if ! grep -qE "^whizzler-target-tests-[0-9a-f]{8}-$CRATES$" <<< "$keys" || ! grep -qE "^whizzler-Linux-X64-$COMPILER-portable-[0-9]+$" <<< "$keys"; then
             echo "rust-build=missing" >> "$GITHUB_OUTPUT"
           fi
           exit "${failed:-0}"

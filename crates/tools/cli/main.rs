@@ -198,7 +198,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     (
         "objc-index",
         "objc-index (lists the Objective-C selectors apps/ios sends, with their types from Apple's API)",
-        astral_tools_checks::objc_calls::run,
+        astral_tools_checks::objc_index::run,
     ),
     (
         "proto-fixture",
@@ -382,6 +382,7 @@ fn note_build() {
 }
 
 fn main() -> ExitCode {
+    astral_data::give_to_tools();
     install_ring_provider();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 

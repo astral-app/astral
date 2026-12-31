@@ -20,6 +20,9 @@ sha2 = "0.11"
 version = "3.7"
 default-features = false
 
+[dependencies.astral-data]
+path = "../../../crates/data"
+
 [dependencies.astral-core]
 path = "../../../crates/core"
 

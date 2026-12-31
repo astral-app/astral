@@ -24,6 +24,7 @@ use jni::{Env, EnvUnowned};
 
 #[unsafe(no_mangle)]
 pub extern "system" fn JNI_OnLoad(_: *mut jni::sys::JavaVM, _: *mut core::ffi::c_void) -> jint {
+    astral_data::give_to_app();
     JNI_VERSION_1_6
 }
 

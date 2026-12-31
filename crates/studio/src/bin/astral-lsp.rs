@@ -4,6 +4,7 @@ use astral_lsp::Server;
 use astral_lua::compiler::{editor_warnings, syntax_error};
 
 fn main() {
+    astral_data::give_to_tools();
     let mut input = BufReader::new(std::io::stdin().lock());
     let mut output = std::io::stdout().lock();
     let server =

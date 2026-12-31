@@ -145,7 +145,7 @@ fn a_beta_restarts_only_a_cancelled_test_run() {
 
 #[path = "../../../.github/actions/cli-key/closure.rs"]
 #[allow(dead_code)]
-mod closure;
+pub mod closure;
 
 fn phone_pattern(
     root: &std::path::Path,
@@ -361,16 +361,20 @@ fn repository() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-#[test]
-fn ci_goes_on_when_the_stored_cli_makes_its_build_unneeded() {
+struct CiJob {
+    name: String,
+    needs: Vec<String>,
+    condition: String,
+}
+
+fn ci_jobs() -> Vec<CiJob> {
     let workflow =
         std::fs::read_to_string(repository().join(".github/workflows/ci.yml")).expect("ci.yml");
     let (_, jobs) = workflow.split_once("\njobs:\n").expect("jobs");
     let heading = regex::Regex::new(r"(?m)^  ([\w-]+):$").expect("pattern");
-    let names: Vec<&str> = heading
+    let names = heading
         .captures_iter(jobs)
-        .map(|found| found.extract::<1>().1[0])
-        .collect();
+        .map(|found| found.extract::<1>().1[0].to_owned());
 
     let field = |body: &str, key: &str| -> String {
         body.lines()
@@ -379,36 +383,62 @@ fn ci_goes_on_when_the_stored_cli_makes_its_build_unneeded() {
             .to_owned()
     };
 
-    let bodies = heading.split(jobs).skip(1);
-    let mut waiting = vec!["cli".to_owned()];
-    let mut stopped = Vec::new();
-
-    let jobs: Vec<(&str, Vec<String>, String)> = names
-        .into_iter()
-        .zip(bodies)
-        .map(|(name, body)| {
-            let needs = field(body, "needs")
+    names
+        .zip(heading.split(jobs).skip(1))
+        .map(|(name, body)| CiJob {
+            name,
+            needs: field(body, "needs")
                 .split(['[', ']', ',', ' '])
                 .filter(|need| !need.is_empty())
                 .map(str::to_owned)
-                .collect();
-            (name, needs, field(body, "if"))
+                .collect(),
+            condition: field(body, "if"),
         })
-        .collect();
+        .collect()
+}
+
+#[test]
+fn ci_goes_on_when_the_stored_cli_makes_its_build_unneeded() {
+    let jobs = ci_jobs();
+    let mut waiting = vec!["cli".to_owned()];
+    let mut stopped = Vec::new();
 
     while let Some(before) = waiting.pop() {
-        for (name, _, condition) in jobs.iter().filter(|(_, needs, _)| needs.contains(&before)) {
-            waiting.push((*name).to_owned());
+        for job in jobs.iter().filter(|job| job.needs.contains(&before)) {
+            waiting.push(job.name.clone());
 
-            if !condition.contains("!cancelled()") {
-                stopped.push(*name);
+            if !job.condition.contains("!cancelled()") {
+                stopped.push(job.name.as_str());
             }
         }
     }
 
     assert!(
         jobs.iter()
-            .any(|(name, needs, _)| *name == "check" && needs.contains(&"cli".to_owned()))
+            .any(|job| job.name == "check" && job.needs.contains(&"cli".to_owned()))
     );
     assert_eq!(stopped, Vec::<&str>::new());
+}
+
+#[test]
+fn the_rust_checks_start_without_the_whole_cli() {
+    let jobs = ci_jobs();
+
+    for started in ["rust-lint", "rust-build", "rust-homelab", "rust"] {
+        let mut waiting = vec![started.to_owned()];
+
+        while let Some(name) = waiting.pop() {
+            assert_ne!(name, "cli", "{started} waits for the CLI");
+            let job = jobs.iter().find(|job| job.name == name).expect("a job");
+            waiting.extend(job.needs.iter().cloned());
+        }
+    }
+}
+
+#[test]
+fn the_starter_is_made_of_no_other_crate() {
+    let root = repository().canonicalize().expect("repository");
+    let crates = closure::closure(&root, &["crates/start".to_owned()]);
+
+    assert_eq!(crates, [root.join("crates/start")].into());
 }
