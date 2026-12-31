@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 const MICROS_PER_SECOND: u64 = 1_000_000;
-const OTHER_THREADS: Duration = Duration::from_millis(1);
+const OTHER_THREADS: Duration = Duration::from_millis(3);
 
 #[repr(C)]
 struct Moment {

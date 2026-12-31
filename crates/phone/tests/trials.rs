@@ -252,17 +252,14 @@ fn drafts_of(name: &str, source: &str) -> Draft {
 }
 
 #[test]
-fn a_stored_draft_survives_what_loses_a_forgotten_one() {
-    let (forgotten, kept) = (drafts_of("forgets", FORGETS), drafts_of("keeps", KEEPS));
-    let lost: Vec<_> = forgotten
+fn a_forgotten_draft_is_lost() {
+    let lost: Vec<_> = drafts_of("forgets", FORGETS)
         .outcomes
         .iter()
         .filter(|outcome| outcome.kept == Some(false))
         .map(|outcome| outcome.interruption)
         .collect();
 
-    assert!(is_safe(&kept), "{:?}", kept.outcomes);
-    assert!(kept.outcomes.iter().all(|outcome| outcome.kept.is_some()));
     assert_eq!(
         lost,
         [
@@ -271,4 +268,12 @@ fn a_stored_draft_survives_what_loses_a_forgotten_one() {
             Interruption::Restarted,
         ]
     );
+}
+
+#[test]
+fn a_stored_draft_survives() {
+    let kept = drafts_of("keeps", KEEPS);
+
+    assert!(is_safe(&kept), "{:?}", kept.outcomes);
+    assert!(kept.outcomes.iter().all(|outcome| outcome.kept.is_some()));
 }
