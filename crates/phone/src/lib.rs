@@ -29,9 +29,6 @@ mod rest;
 mod routes;
 mod scenario;
 
-#[cfg(not(target_os = "wasi"))]
-mod sending;
-
 mod scrambled;
 mod server_settings;
 mod session;
@@ -59,9 +56,6 @@ pub use plugin_test::{ObservedCall, write_hunted_test, write_plugin_test};
 pub use rest::uncover;
 pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
 pub use scenario::{Written, write_scenario};
-
-#[cfg(not(target_os = "wasi"))]
-pub use sending::Sending;
 
 pub use session::{Phone, Pressed, Pumped, Route, Start};
 pub use simulator::{Frame, Network, Setup, Simulator, Tick};

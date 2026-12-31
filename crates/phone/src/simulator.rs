@@ -9,6 +9,7 @@ mod paging;
 mod polling;
 mod pushes;
 mod reading;
+mod requests;
 mod viewing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -71,6 +72,7 @@ use connection::{Connection, OFFLINE_ERROR};
 use listening::Listening;
 pub use moment::Moment;
 use reading::Reading;
+use requests::HeldRequest;
 
 const VOICE_CHANNEL: u64 = 2;
 const SIMULATED_VOICE_CHANNEL: &str = "1580000000000001004";
@@ -300,6 +302,7 @@ pub struct Simulator {
     resting: Option<Watch>,
     pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
+    held: Vec<HeldRequest>,
     journal: Journal,
     crowd: Option<Crowd>,
     calls: Calls,
@@ -565,7 +568,17 @@ fn header_pairs(response: &Response) -> Vec<(String, String)> {
         .collect()
 }
 
-pub(crate) fn request_of(method: &str, route: &str, body: &Value) -> HttpRequest {
+fn is_done(answer: Option<&HttpResponse>) -> bool {
+    answer.is_some_and(|answer| (200..300).contains(&answer.status))
+}
+
+fn body_when_done(answer: Option<HttpResponse>) -> Option<Value> {
+    let answer = answer.filter(|answer| is_done(Some(answer)))?;
+
+    serde_json::from_slice(&answer.body).ok()
+}
+
+fn request_of(method: &str, route: &str, body: &Value) -> HttpRequest {
     HttpRequest {
         method: method.to_owned(),
         url: format!("{API}{route}"),
@@ -767,6 +780,7 @@ impl Simulator {
             resting: None,
             effects: Vec::new(),
             waiting: Vec::new(),
+            held: Vec::new(),
             journal: Journal::default(),
             crowd: None,
             calls: Calls::default(),
@@ -1957,18 +1971,24 @@ impl Simulator {
 
     fn publish(&mut self) {
         let forum = self.channel.clone();
-        let answer = self.discord_request(
+        let body = json!({ "name": self.form.title, "auto_archive_duration": 4320, "message": { "content": self.form.message } });
+
+        self.request_then(
             "POST",
             &format!("/channels/{forum}/threads"),
-            &json!({ "name": self.form.title, "auto_archive_duration": 4320, "message": { "content": self.form.message } }),
+            &body,
+            move |simulator, answer| simulator.published(&forum, answer),
         );
+    }
 
-        let Some(opened) = answer
-            .filter(|answer| answer.status < 300)
-            .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok())
-        else {
+    fn published(&mut self, forum: &str, answer: Option<HttpResponse>) {
+        let Some(opened) = body_when_done(answer) else {
             return;
         };
+
+        if self.channel != forum {
+            return;
+        }
 
         self.form = Form::default();
         self.back();
@@ -2399,15 +2419,17 @@ impl Simulator {
             || format!("/channels/{}", self.channel),
             |guild| format!("/guilds/{guild}"),
         );
-        let answer = self.discord_request(
+
+        self.request_then(
             "GET",
             &format!("{place}/application-command-index"),
             &Value::Null,
+            |simulator, answer| {
+                if let Some(commands) = body_when_done(answer) {
+                    simulator.commands = serde_json::from_value(commands).unwrap_or_default();
+                }
+            },
         );
-
-        if let Some(answer) = answer.filter(|answer| (200..300).contains(&answer.status)) {
-            self.commands = serde_json::from_slice(&answer.body).unwrap_or_default();
-        }
     }
 
     fn suggestion(&mut self, picked: &str, label: &str) {
@@ -3632,16 +3654,19 @@ impl Simulator {
 
     fn save_edit(&mut self, message: &str, written: &str) {
         let content = suggest::with_mentions(written, &self.client.snapshot(), &self.client.me);
-        let saved = self.discord_request(
+        let edited = message.to_owned();
+
+        self.request_then(
             "PATCH",
             &format!("/channels/{}/messages/{message}", self.channel),
             &json!({ "content": content }),
+            move |simulator, answer| {
+                if is_done(answer.as_ref()) && simulator.editing.as_ref() == Some(&edited) {
+                    simulator.editing = None;
+                    simulator.compose(String::new());
+                }
+            },
         );
-
-        if saved.is_some_and(|response| response.status < 300) {
-            self.editing = None;
-            self.compose(String::new());
-        }
     }
 
     fn copy(&mut self, text: &str) {
@@ -3686,18 +3711,19 @@ impl Simulator {
             return;
         };
 
-        let people = self
-            .discord_request(
-                "GET",
-                &format!(
-                    "/channels/{}/messages/{message}/reactions/{emoji}?limit=100&type=0",
-                    self.channel
-                ),
-                &Value::Null,
-            )
-            .filter(|answer| answer.status < 300)
-            .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok())
-            .unwrap_or_default();
+        let route = format!(
+            "/channels/{}/messages/{message}/reactions/{emoji}?limit=100&type=0",
+            self.channel
+        );
+
+        self.request_then("GET", &route, &Value::Null, move |simulator, answer| {
+            if simulator.reaction == place && simulator.pressed.as_ref() == Some(&message) {
+                simulator.list_reactors(&body_when_done(answer).unwrap_or_default());
+            }
+        });
+    }
+
+    fn list_reactors(&mut self, people: &Value) {
         self.reactors = people
             .as_array()
             .into_iter()
@@ -3823,27 +3849,49 @@ impl Simulator {
             }
         }
 
-        let is_sent = if self.connection.network == Network::Online {
-            self.discord_request(
-                "POST",
-                &format!("/channels/{}/messages", self.channel),
-                &body,
-            )
-            .is_some_and(|response| response.status < 300)
+        if self.connection.network == Network::Online {
+            self.send_now(body);
         } else {
             self.send_later(&body);
-            true
-        };
-
-        if is_sent {
-            self.draft.clear();
-            self.replying = None;
-            self.reading.show_newest();
-            self.effects
-                .push(json!({ "kind": "composer", "text": "", "sent": true }));
+            self.sent_from_composer();
         }
 
         self.stale = true;
+    }
+
+    fn send_now(&mut self, body: Value) {
+        let channel = self.channel.clone();
+        let nonce = body["nonce"].as_str().unwrap_or_default().to_owned();
+        let route = format!("/channels/{channel}/messages");
+        let sender = channel.clone();
+        let (tell, told) = std::sync::mpsc::channel();
+
+        self.request_then("POST", &route, &body, move |simulator, answer| {
+            let is_sent = is_done(answer.as_ref());
+
+            if !is_sent {
+                simulator.client.mark_unsent(&sender, &nonce, true);
+            }
+
+            let _ = tell.send(is_sent);
+        });
+
+        match told.try_recv() {
+            Ok(false) => {}
+            Ok(true) => self.sent_from_composer(),
+            Err(_) => {
+                self.client.show_unsent(&channel, &body);
+                self.sent_from_composer();
+            }
+        }
+    }
+
+    fn sent_from_composer(&mut self) {
+        self.draft.clear();
+        self.replying = None;
+        self.reading.show_newest();
+        self.effects
+            .push(json!({ "kind": "composer", "text": "", "sent": true }));
     }
 
     fn run_command(&mut self, written: &str) -> bool {
@@ -3869,19 +3917,7 @@ impl Simulator {
         true
     }
 
-    pub fn discord_request(
-        &mut self,
-        method: &str,
-        route: &str,
-        body: &Value,
-    ) -> Option<HttpResponse> {
-        let request = request_of(method, route, body);
-        let decision = exchange::begin_request(request.clone(), exchange::EVERY_STAGE);
-
-        self.carry_out(request, decision)
-    }
-
-    pub(crate) fn carry_out(
+    fn carry_out(
         &mut self,
         request: HttpRequest,
         decision: exchange::Decision,
@@ -4258,6 +4294,7 @@ impl Simulator {
             }
         }
 
+        self.let_go();
         self.server.keep_promises();
         self.sync();
         self.let_crowd_act();

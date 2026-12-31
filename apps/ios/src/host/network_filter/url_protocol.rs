@@ -258,34 +258,45 @@ impl NetworkFilter {
         let request: Retained<AnyObject> = unsafe { msg_send![&*self.request(), mutableCopy] };
         materialize_body(&request);
 
-        let (changed, exchange) =
-            match exchange::begin_request(plain_request(&request), exchange::EVERY_STAGE) {
-                Decision::Block => {
-                    self.finish_empty();
-                    return;
-                }
-                Decision::Respond(response) => {
-                    self.deliver_plain(url_of(&self.request()).as_deref(), &response);
-                    return;
-                }
-                Decision::Forward { request, exchange } => (request, exchange),
-            };
+        let asked = plain_request(&request);
+        let paused = Sendable((self.retain(), request));
+
+        exchange::begin_request_then(asked, exchange::EVERY_STAGE, move |decision| {
+            autoreleasepool(|_| {
+                let (this, request) = paused.into_inner();
+                this.carry_out(&request, decision);
+            });
+        });
+    }
+
+    fn carry_out(&self, request: &AnyObject, decision: Decision) {
+        let (changed, exchange) = match decision {
+            Decision::Block => {
+                self.finish_empty();
+                return;
+            }
+            Decision::Respond(response) => {
+                self.deliver_plain(url_of(&self.request()).as_deref(), &response);
+                return;
+            }
+            Decision::Forward { request, exchange } => (request, exchange),
+        };
 
         if let Some(changed) = changed {
-            apply_plain_request(&request, &changed);
+            apply_plain_request(request, &changed);
         }
 
-        pretend::redirect(&request);
+        pretend::redirect(request);
         let handled = NSNumber::new_bool(true);
 
         let _: () = unsafe {
-            msg_send![class!(NSURLProtocol), setProperty: &*handled, forKey: &*ns_string(HANDLED_KEY), inRequest: &*request]
+            msg_send![class!(NSURLProtocol), setProperty: &*handled, forKey: &*ns_string(HANDLED_KEY), inRequest: request]
         };
 
         match exchange {
-            Some(exchange) => self.exchange(&request, exchange),
-            None if pretend::is_on() => self.pretended(&request),
-            None => self.stream(&request),
+            Some(exchange) => self.exchange(request, exchange),
+            None if pretend::is_on() => self.pretended(request),
+            None => self.stream(request),
         }
     }
 
