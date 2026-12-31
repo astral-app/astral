@@ -9,8 +9,10 @@ use serde_json::Value;
 const CHAT: &str = "chat-body";
 const GUESSED_WIDTH: f64 = 9.0;
 
+type Guess = fn(&str, &str) -> f64;
+
 thread_local! {
-    static SHAPER: RefCell<Shaper<fn(&str, &str) -> f64>> = RefCell::new(Shaper::new(guessed));
+    static SHAPER: RefCell<Shaper<Guess>> = RefCell::new(Shaper::new(guessed));
 }
 
 fn guessed(text: &str, _font: &str) -> f64 {
