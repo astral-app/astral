@@ -434,6 +434,7 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
     };
 
     restore_themes(current, &import.themes);
+    crate::lua::host::exceptions::situation_changed();
     super::tweaks::apply(current);
     install_restored(&import.installs);
 

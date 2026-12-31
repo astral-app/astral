@@ -671,6 +671,8 @@ Each plugin callback is a signpost interval (subsystem `app.astral`, category `p
 
 ## Where a plugin runs
 
+A plugin's settings have **Exceptions**, where users give any setting another value in some servers or channels, in light or dark mode, while the phone saves power or at some hours. Plugins need nothing for it: `astral.settings.values` and `astral.settings.get` read the value that applies, `on_change` runs when it changes, and astral draws again. Only a value copied when the plugin starts misses it. `astral.settings.set` changes what the user chose, not the exception.
+
 A plugin's page has **Where It Runs**: everywhere, only in chosen servers and channels, or everywhere except them. Out of place, the plugin gets no gateway, message, message filter, composer or other events that carry a `channel_id` or `guild_id`, and nothing it draws appears there: node patches, inserted nodes, badges, names, text colours, message bubbles, code block cards, swapped pictures and long-press menu rows. What belongs to no channel, such as the member list, follows the open channel. A channel includes its threads and forum posts. Nor does it change what you send there: its `astral.messages.transform`, `astral.net.intercept`, `astral.ui.composer` and text transforms are skipped, so a plugin that protects what you send protects nothing elsewhere. A request counts as part of a place when its path names a channel or server. Patches refresh when the open channel changes. Events with no channel or server, such as lifecycle events, and requests with neither in their path always arrive. The choice is stored per plugin as `<id>.scope`.
 
 ## Backup

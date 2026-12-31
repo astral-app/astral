@@ -738,6 +738,8 @@ pub fn mark_visible() {
         held_replies::deliver_when_signed_in();
         crate::settings::pages::returned_from_link_settings();
 
+        crate::lua::host::exceptions::situation_changed();
+
         if let Some(current) = app() {
             theme_schedule::follow(current);
         }
@@ -1032,6 +1034,7 @@ pub fn set_power_saving(saving: bool) {
     if crate::wire::loops::saving() != saving {
         crate::wire::loops::set_saving(saving);
         host::wake_tweens();
+        crate::lua::host::exceptions::situation_changed();
     }
 }
 

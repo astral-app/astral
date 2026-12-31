@@ -1,4 +1,5 @@
 pub mod entity_picker_page;
+pub mod exceptions_page;
 pub mod layout;
 pub mod listing_page;
 pub mod model;

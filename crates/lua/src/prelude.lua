@@ -2255,7 +2255,10 @@ fn astral.settings.button(key, title, callback, options)
 end
 
 fn astral.settings.set(key, value)
-	native.set(key, value)
+	local has_exception = native.set(key, value)
+	if has_exception then
+		return
+	end
 	id_lists[key] = nil
 	if values[key] != nil and values[key] != value then
 		astral.on_setting(key, value)
