@@ -204,7 +204,7 @@ fn period_key(period: Period) -> &'static str {
 fn local_time() -> (libc::tm, i64) {
     let now = unsafe { libc::time(core::ptr::null_mut()) };
 
-    local_clock::local_time(now.into()).unwrap_or_else(|| (unsafe { core::mem::zeroed() }, 0))
+    local_clock::local_time(now).unwrap_or_else(|| (unsafe { core::mem::zeroed() }, 0))
 }
 
 pub fn enabled(current: &App) -> bool {
