@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use serde::Deserialize;
@@ -6,6 +7,7 @@ use serde_json::Value;
 use crate::hunt::{Attempt, Deed};
 use crate::journal::{Cause, Journal};
 use crate::scenario::Written;
+use crate::web::WebAnswer;
 
 const RECORDER: &str = r#"local calls = {}
 local handlers = {}
@@ -256,6 +258,24 @@ pub fn write_plugin_test(
     }
 }
 
+fn name_of(deed: &Deed) -> String {
+    match deed {
+        Deed::Gateway { event } => format!("receiving {}", event["t"].as_str().unwrap_or_default()),
+        Deed::Setting { key, .. } => format!("setting {key}"),
+        Deed::System { event } => format!("the phone reporting {event}"),
+        Deed::Say { .. } => "sending a message".to_owned(),
+        Deed::Timer { .. } => "a timer".to_owned(),
+        Deed::Link { url } => format!("opening {url}"),
+        Deed::Sent { op, .. } => format!("Discord sending op {op}"),
+        Deed::Shown { id, .. } => format!("showing {id}"),
+        Deed::Open { route } => format!("opening {route}"),
+        Deed::Press { label, .. } => format!("pressing {label}"),
+        Deed::Type { label, .. } => format!("typing into {label}"),
+        Deed::Answer(answer) => format!("an answer from {}", answer.url),
+        Deed::Restart => "a restart".to_owned(),
+    }
+}
+
 /// A test that repeats `attempt` and fails as long as the plugin does.
 pub fn write_hunted_test(attempt: &Attempt, problem: &str) -> Written {
     let mut missed = Vec::new();
@@ -278,15 +298,7 @@ pub fn write_hunted_test(attempt: &Attempt, problem: &str) -> Written {
             Deed::System { event } => {
                 let _ = writeln!(steps, "fire({}, {{}})", lua_string(event));
             }
-            Deed::Say { .. } => missed.push("sending a message".to_owned()),
-            Deed::Timer { .. } => missed.push("a timer".to_owned()),
-            Deed::Link { url } => missed.push(format!("opening {url}")),
-            Deed::Sent { op, .. } => missed.push(format!("Discord sending op {op}")),
-            Deed::Shown { id, .. } => missed.push(format!("showing {id}")),
-            Deed::Open { route } => missed.push(format!("opening {route}")),
-            Deed::Press { label, .. } => missed.push(format!("pressing {label}")),
-            Deed::Type { label, .. } => missed.push(format!("typing into {label}")),
-            Deed::Restart => missed.push("a restart".to_owned()),
+            other => missed.push(name_of(other)),
         }
     }
 
@@ -297,6 +309,69 @@ pub fn write_hunted_test(attempt: &Attempt, problem: &str) -> Written {
     Written {
         text: format!(
             "{RECORDER}{HELPERS}\nlocal start = {seed}{CHOSEN_START}\n-- {failed}\n{chosen}dofile(arg[1])\n{steps}"
+        ),
+        missed,
+    }
+}
+
+fn phone_web(answer: &WebAnswer) -> String {
+    let body = match &answer.body {
+        Value::String(text) => text.clone(),
+        body => body.to_string(),
+    };
+
+    format!(
+        "phone.web({}, {{ status = {}, body = {} }})",
+        lua_string(&answer.url),
+        answer.status,
+        lua_string(&body)
+    )
+}
+
+/// A test on the simulated phone that repeats `attempt`, for failures that need an answer from the web.
+pub fn write_hunted_phone_test(attempt: &Attempt, problem: &str) -> Written {
+    let mut missed = Vec::new();
+    let mut ready = String::new();
+    let mut steps = String::new();
+    let mut answered = BTreeSet::new();
+
+    for deed in &attempt.deeds {
+        let step = match deed {
+            Deed::Answer(answer) if answered.insert(&answer.url) => {
+                let _ = writeln!(ready, "{}", phone_web(answer));
+                continue;
+            }
+            Deed::Answer(answer) => phone_web(answer),
+            Deed::Setting { key, value, .. } => {
+                format!("phone.set({}, {})", lua_string(key), lua_value(value))
+            }
+            Deed::Gateway { event } => format!(
+                "phone.gateway({}, {})",
+                lua_string(event["t"].as_str().unwrap_or_default()),
+                lua_value(&event["d"])
+            ),
+            Deed::Say { text } => format!("phone.send({})", lua_string(text)),
+            Deed::Press {
+                label,
+                after: 0,
+                hold: false,
+            } => format!("phone.press({})", lua_string(label)),
+            Deed::Restart => "phone.restart()".to_owned(),
+            other => {
+                missed.push(name_of(other));
+                continue;
+            }
+        };
+
+        let _ = writeln!(steps, "{step}");
+    }
+
+    let failed = problem.lines().next().unwrap_or_default();
+    let seed = attempt.seed;
+
+    Written {
+        text: format!(
+            "-- {failed}\n-- The web answers are made up.\n{ready}phone.restart({seed})\n{steps}phone.settle()\n"
         ),
         missed,
     }
