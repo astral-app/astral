@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 pub use astral_signed_app::{OPEN_IN_ASTRAL, is_own_extension};
 use astral_tools_build::files;
 use astral_tools_build::ipa_archive::{self as archive, Action, Addition, Ipa};
+use astral_tools_build::ipa_inject::Signer;
 use astral_tools_build::macho;
 use astral_tools_build::repo;
 
@@ -95,9 +96,12 @@ pub fn extensions(ipa: &mut Ipa, app: &str) -> Result<Vec<Extension>, String> {
     Ok(found)
 }
 
-pub fn add_group_remap(ipa_path: &Path, library: &Path) -> Result<(), String> {
+/// Signs what it changes, so the recipe of a release can tell a new signature from new code.
+pub fn add_group_remap(ipa_path: &Path, library: &Path, sign: Signer) -> Result<(), String> {
     let dylib = std::fs::read(library).map_err(|error| error.to_string())?;
     validate_group_remap_library(&dylib)?;
+    let signed = sign(&dylib, None)
+        .map_err(|error| format!("signing AstralGroups.dylib failed: {error}"))?;
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let patched: BTreeMap<String, String> = extensions(&mut ipa, &app)?
@@ -120,9 +124,13 @@ pub fn add_group_remap(ipa_path: &Path, library: &Path) -> Result<(), String> {
                 Some(extension) => {
                     let extension = extension.clone();
                     Action::Patch(Box::new(move |data| {
-                        macho::add_weak_dylib(&data, GROUP_REMAP_INSTALL).map_err(|error| {
-                            format!("wiring AstralGroups.dylib into {extension} failed: {error}")
-                        })
+                        macho::add_weak_dylib(&data, GROUP_REMAP_INSTALL)
+                            .and_then(|wired| sign(&wired, None))
+                            .map_err(|error| {
+                                format!(
+                                    "wiring AstralGroups.dylib into {extension} failed: {error}"
+                                )
+                            })
                     }))
                 }
                 None => Action::Keep,
@@ -131,7 +139,7 @@ pub fn add_group_remap(ipa_path: &Path, library: &Path) -> Result<(), String> {
         vec![Addition {
             name: framework.clone(),
             mode: 0o755,
-            data: dylib,
+            data: signed,
         }],
     )
 }

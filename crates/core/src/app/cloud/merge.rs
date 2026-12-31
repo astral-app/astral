@@ -427,6 +427,17 @@ pub fn drop_unknown_kinds(document: &mut Document, remote: &Document) {
         .retain(|kind, held| remote.addons.contains_key(kind) || *held != KindDocument::default());
 }
 
+/// Gives the plugins that run on older data after a rollback the settings `source` has, so a sync neither uploads
+/// the older ones nor counts them as agreed on.
+pub fn hold_settings(document: &mut Document, source: &Document, held: &[String]) {
+    for plugin in held {
+        match source.settings.get(plugin) {
+            Some(settings) => document.settings.insert(plugin.clone(), settings.clone()),
+            None => document.settings.remove(plugin),
+        };
+    }
+}
+
 /// Adds back what vanished from this device without being uninstalled, so it is not read as deleted.
 pub fn keep_unexplained(
     local: &mut Document,

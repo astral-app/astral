@@ -66,6 +66,27 @@ const PATCHED_APP: SideloadRoute = {
 	],
 };
 
+const OPENING = PATCHED_APP.errors.filter((error) => error.shown.includes('parsing the package'));
+
+const UPDATE: SideloadRoute = {
+	title: 'Update the patched app',
+	detail: 'astral is already on this phone. The new version goes over it, and you stay signed in.',
+	steps: [
+		{
+			title: 'Check for updates in Obtainium',
+			body: 'If you added astral there, open it and install the new version. If not, add it now. It updates the app you have.',
+			links: [{ label: 'Get Obtainium', href: OBTAINIUM }],
+			source: 'obtainium',
+		},
+		{
+			title: 'Or open the file yourself',
+			body: 'Download APKS, or the smaller Slim APKS, further down this page. Open it with App Manager and choose Install.',
+			links: [{ label: 'Get App Manager', href: APP_MANAGER }],
+		},
+	],
+	errors: [...OPENING, ...BLOCKED],
+};
+
 const MODULE: SideloadRoute = {
 	title: 'Install the module',
 	detail: 'For a rooted phone with Vector. The Discord from Google Play stays, and you stay signed in.',
@@ -94,6 +115,20 @@ const MODULE: SideloadRoute = {
 		...BLOCKED,
 	],
 };
+
+/**
+ * How to update the patched app that a browser found on this phone.
+ * @param discord The version of Discord inside it, or an empty text.
+ * @returns The route.
+ */
+export function updateRoute(discord: string): SideloadRoute {
+	return discord
+		? {
+				...UPDATE,
+				detail: `Discord ${discord} with astral is on this phone. The new version goes over it, and you stay signed in.`,
+			}
+		: UPDATE;
+}
 
 /** The way to install for each kind of phone. */
 export const androidRoutes: Record<AndroidSetup, SideloadRoute> = {

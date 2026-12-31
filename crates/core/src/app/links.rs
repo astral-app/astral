@@ -11,9 +11,11 @@ use crate::plugins::marketplace;
 use crate::plugins::repositories::key_label;
 use crate::plugins::signers::takeover_warning;
 
+use crate::settings::listing_page::ROUTE as LISTING_ROUTE;
+
 use crate::settings::pages::{
-    GENERAL, InstallOutcome, LinkedPackage, failure_text, install_linked, known_route,
-    link_package, linked_installed, parse_setup,
+    GENERAL, InstallOutcome, LinkedPackage, catalog_package, failure_text, install_linked,
+    known_route, link_package, linked_installed, parse_setup,
 };
 
 pub use crate::support::bytes::percent_decoded;
@@ -40,6 +42,8 @@ const URL_ROUTE: &str = "install/url";
 const DEV_PAIR_ROUTE: &str = "dev/pair";
 const SETUP_ROUTE: &str = "setup";
 const THEME_ROUTE: &str = "theme";
+const ADDON_ROUTE: &str = "addon/";
+const SITE_ADDONS: &str = "https://astral.llc/addons/";
 const SETUP_LISTED: usize = 6;
 const WARNING_ICON: &str = "res://ic_mana_warning";
 const CATALOG_WAIT: Duration = Duration::from_secs(8);
@@ -72,12 +76,35 @@ pub fn install_target(url: &str) -> Option<(String, String)> {
         return None;
     };
 
-    let valid = !identifier.is_empty()
+    (KINDS.contains(&kind) && valid_identifier(identifier))
+        .then(|| (kind.to_owned(), identifier.to_owned()))
+}
+
+fn valid_identifier(identifier: &str) -> bool {
+    !identifier.is_empty()
         && identifier
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'));
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+}
 
-    (KINDS.contains(&kind) && valid).then(|| (kind.to_owned(), identifier.to_owned()))
+/// The addon whose page `url` asks for, as `astral://addon/<id>`.
+pub fn addon_page(url: &str) -> Option<&str> {
+    route(url)?
+        .strip_prefix(ADDON_ROUTE)
+        .filter(|identifier| valid_identifier(identifier))
+}
+
+/// The same page of an addon on astral.llc, in the form this app opens.
+pub fn from_the_site(url: &str) -> Option<String> {
+    let path = url.strip_prefix(SITE_ADDONS)?;
+    let link = format!("{SCHEME}{ADDON_ROUTE}{path}");
+
+    addon_page(&link).is_some().then_some(link)
+}
+
+/// Opens what another app sent here: an astral link, or the astral.llc page of an addon.
+pub fn open_from_outside(url: &str) -> bool {
+    from_the_site(url).map_or_else(|| open(url), |link| open(&link))
 }
 
 pub fn settings_routes(url: &str) -> Option<Vec<String>> {
@@ -308,6 +335,7 @@ pub fn query(url: &str, name: &str) -> Option<String> {
 
 fn handles(url: &str) -> bool {
     install_target(url).is_some()
+        || addon_page(url).is_some()
         || matches!(
             route(url),
             Some(REPOSITORY_ROUTE | URL_ROUTE | DEV_PAIR_ROUTE | SETUP_ROUTE | THEME_ROUTE)
@@ -790,11 +818,36 @@ fn prompt(url: &str) {
         _ => {}
     }
 
+    if let Some(identifier) = addon_page(url) {
+        let identifier = identifier.to_owned();
+        crate::support::executor::spawn(move || open_addon_page(&identifier));
+        return;
+    }
+
     let Some((kind, identifier)) = install_target(url) else {
         return;
     };
 
     crate::support::executor::spawn(move || prompt_package(kind, identifier));
+}
+
+pub fn open_on_the_site(identifier: &str) {
+    host::request(host::Request::OpenUrl {
+        url: &format!("{SITE_ADDONS}{identifier}"),
+    });
+}
+
+fn open_addon_page(identifier: &str) {
+    let listed = || {
+        KINDS
+            .iter()
+            .find(|kind| catalog_package(kind, identifier).is_some())
+    };
+
+    match find_in_catalog(listed) {
+        Some(kind) => open_settings(vec![format!("{LISTING_ROUTE}{kind}.{identifier}")]),
+        None => open_on_the_site(identifier),
+    }
 }
 
 fn prompt_package(kind: String, identifier: String) {

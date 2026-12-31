@@ -4,7 +4,6 @@ use astral_core::app::{self, DiscordBuild};
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 
 use super::capture::start_capture;
-use super::rewrite::rewrite_disabled_for_build;
 use super::timings::record_moment_now;
 use super::wire_hooks::{install_host_call, locate_hook_points, resolve_properties};
 
@@ -60,11 +59,6 @@ fn start_route() -> Option<String> {
 
     if host_call == 0 {
         return Some("host-call-not-found".into());
-    }
-
-    if rewrite_disabled_for_build() {
-        set_route("rewrite-disabled");
-        return Some("rewrite-disabled".into());
     }
 
     if let Some(refusal) = resolve_properties(image) {

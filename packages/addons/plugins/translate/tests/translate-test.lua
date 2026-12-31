@@ -10,6 +10,7 @@ local copied
 local web_auth
 local toast
 local displayed = {}
+local buttons = {}
 local message_content = "hello world"
 local now_milliseconds = 1000000
 
@@ -34,6 +35,16 @@ astral = {
 		switch = fn(key, _title, default)
 			values[key] ??= default
 			return values[key]
+		end,
+		text = fn(key, _title, default)
+			values[key] ??= default
+			return values[key]
+		end,
+		button = fn(key, _title, callback)
+			buttons[key] = callback
+		end,
+		set = fn(key, value)
+			values[key] = value
 		end,
 		get = fn(key, fallback)
 			if values[key] == nil then
@@ -129,7 +140,10 @@ requests[2].callback({ ok = false })
 assert(#requests == 3)
 assert(requests[3].options.url:find("api.mymemory.translated.net/get", 1, true))
 assert(requests[3].options.url:find("langpair=autodetect%7Cen", 1, true))
-requests[3].callback({ ok = true, json = { responseStatus = 200, responseData = { translatedText = "hola" } } })
+requests[3].callback({
+	ok = true,
+	json = { responseStatus = 200, responseData = { translatedText = "hola" } },
+})
 assert(displayed["2"].text == "hello world\nhola")
 displayed = {}
 
@@ -145,12 +159,97 @@ values.source = "fr"
 values.target = "de"
 action(node)
 assert(requests[4].options.url:find("langpair=fr%7Cde", 1, true))
-requests[4].callback({ ok = true, json = { responseStatus = 403, responseData = { translatedText = "invalid" } } })
+requests[4].callback({
+	ok = true,
+	json = { responseStatus = 403, responseData = { translatedText = "invalid" } },
+})
 assert(toast.title == "Translate Error")
 
 local fn decoded_query(request)
-	return (request.options.url:match("&q=(.*)$"):gsub("%%(%x%x)", |hex| -> string.char(tonumber(hex, 16))))
+	return (request.options.url:match("&q=(.*)$"):gsub(
+		"%%(%x%x)",
+			|hex| -> string.char(tonumber(hex, 16))
+	))
 end
+
+local fn answer(request, text)
+	request.callback({
+		ok = true,
+		json = { responseStatus = 200, responseData = { translatedText = text } },
+	})
+end
+
+local special = {
+	"<@200000000000000001>",
+	"<#400000000000000001>",
+	"<:Partyblob:500000000000000001>",
+	"<t:1700000000:R>",
+	"</play now:600000000000000001>",
+	"`let x = 1`",
+	"```lua\nprint(1)\n```",
+	"https://example.com/a?b=c",
+	"⟦7⟧",
+	"@here",
+}
+values.fixedWords = "iron keep, Mia, Iron"
+message_content = $"hey {table.concat(special, " and ")} go to Iron Keep with mia, not miami"
+local before_kept = #requests
+action(node)
+local kept_query = decoded_query(requests[before_kept + 1])
+assert(
+	not kept_query:find("00000000", 1, true) and not kept_query:find("example", 1, true),
+	"codes stay on the phone"
+)
+assert(not kept_query:lower():find("iron", 1, true) and kept_query:find("not miami", 1, true))
+answer(requests[before_kept + 1], kept_query:upper())
+assert(
+	displayed["2"].text
+		== $"{message_content}\nHEY {table.concat(special, " AND ")} GO TO Iron Keep WITH mia, NOT MIAMI",
+	"codes and fixed words come back as they were"
+)
+displayed = {}
+
+message_content = "ask <@200000000000000001> about <#400000000000000001> today"
+local before_lost = #requests
+action(node)
+answer(requests[before_lost + 1], "FRAG NACH ⟦2⟧ HEUTE")
+assert(decoded_query(requests[before_lost + 2]) == "ask")
+answer(requests[before_lost + 2], "FRAG")
+assert(decoded_query(requests[before_lost + 3]) == "about ⟦2⟧ today")
+answer(requests[before_lost + 3], "NACH ⟦ 2 ⟧ HEUTE")
+assert(
+	displayed["2"].text == $"{message_content}\nFRAG <@200000000000000001> NACH <#400000000000000001> HEUTE",
+	"a lost code goes back where it was"
+)
+displayed = {}
+
+message_content = "<@200000000000000001> `code`!"
+local before_nothing = #requests
+action(node)
+assert(
+	#requests == before_nothing and toast.message == "NO_TEXT",
+	"a message of codes has nothing to translate"
+)
+
+message_content = string.rep("x", 396) .. "<@200000000000000001>" .. "tail"
+local before_cut = #requests
+action(node)
+local first_cut = decoded_query(requests[before_cut + 1])
+assert(first_cut == string.rep("x", 396), "a mark is never cut in two")
+answer(requests[before_cut + 1], "X")
+answer(requests[before_cut + 2], decoded_query(requests[before_cut + 2]))
+assert(displayed["2"].text:sub(-27) == "\nX<@200000000000000001>tail")
+displayed = {}
+
+buttons.shareFixedWords()
+assert(copied == "translate-fixed-words: iron keep, Mia, Iron")
+message_content = "for you:\ntranslate-fixed-words: Nova, mia , Old Mill\nthanks"
+assert(actions.ADD_FIXED_WORDS.when(node))
+actions.ADD_FIXED_WORDS.callback(node)
+assert(values.fixedWords == "iron keep, Mia, Iron, Nova, Old Mill")
+message_content = "translate-fixed-words are neat"
+assert(not actions.ADD_FIXED_WORDS.when(node))
+values.fixedWords = ""
 
 local before_long_message = #requests
 message_content = string.rep("長い文です。", 30) .. "\n\n" .. string.rep("x", 100)
@@ -160,7 +259,10 @@ for index = before_long_message + 1, before_long_message + 2 do
 	local query = decoded_query(requests[index])
 	assert(#query <= 400 and utf8.len(query), "pieces hold whole characters")
 	queries[#queries + 1] = query
-	requests[index].callback({ ok = true, json = { responseStatus = 200, responseData = { translatedText = query:upper() } } })
+	requests[index].callback({
+		ok = true,
+		json = { responseStatus = 200, responseData = { translatedText = query:upper() } },
+	})
 end
 assert(#requests == before_long_message + 2)
 assert(queries[1]:sub(-3) == "。", "a long text is cut at the end of a sentence")
@@ -200,7 +302,11 @@ requests[#requests].callback({
 	ok = true,
 	json = { accessToken = "access-1", refreshToken = "refresh-1", expiresIn = 3600 },
 })
-assert(storage.access_token == "access-1" and storage.refresh_token == "refresh-1" and storage.expires_in == 3600)
+assert(
+	storage.access_token == "access-1"
+		and storage.refresh_token == "refresh-1"
+		and storage.expires_in == 3600
+)
 assert(storage.expires_at_ms == 4600000)
 assert(toast.title == "Translate" and toast.message == "Discord login completed")
 
@@ -284,7 +390,11 @@ assert(
 assert(toast.title == "Translate" and toast.message == "Discord account disconnected")
 
 astral.on_setting("account_action", "connect")
-web_auth.callback("https://translate.unbound.rip/auth/callback?code=late&state=late", "session=late", nil)
+web_auth.callback(
+	"https://translate.unbound.rip/auth/callback?code=late&state=late",
+	"session=late",
+	nil
+)
 local pending_login_index = #requests
 assert(requests[pending_login_index].options.url:find("/auth/callback", 1, true))
 astral.on_setting("account_action", "disconnect")
@@ -319,6 +429,11 @@ displayed = {}
 local before = #requests
 action(node)
 requests[before + 1].callback({ ok = true, json = { { "salut", "en" } } })
-assert(copied == "salut" and toast.title == "Translated" and toast.message == "salut" and displayed["2"] == nil)
+assert(
+	copied == "salut"
+		and toast.title == "Translated"
+		and toast.message == "salut"
+		and displayed["2"] == nil
+)
 
 print("translate ok")

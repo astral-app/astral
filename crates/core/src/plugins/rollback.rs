@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::store;
+use super::{data_rollback, store};
 use crate::support::files::{read_text, write_atomically};
 use crate::support::toml_json;
 
@@ -99,12 +99,14 @@ fn swap_in(root: &Path, identifier: &str, staging: &Path) -> bool {
 pub fn finish_replacements(root: &Path) {
     for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
         let name = entry.file_name();
+
         let Some(identifier) = name
             .to_str()
             .and_then(|name| name.strip_prefix('.')?.strip_suffix(REPLACED_SUFFIX))
         else {
             continue;
         };
+
         let target = root.join(identifier);
 
         if target.exists() {
@@ -144,10 +146,13 @@ pub fn replace_keeping_previous(
 
     if let Some(previous) = previous.as_deref().filter(|previous| *previous != version)
         && !marker.exists()
-        && !write_atomically(&marker, previous.as_bytes())
     {
-        let _ = std::fs::remove_dir_all(staging);
-        return Err("could not remember the installed version".to_owned());
+        if !write_atomically(&marker, previous.as_bytes()) {
+            let _ = std::fs::remove_dir_all(staging);
+            return Err("could not remember the installed version".to_owned());
+        }
+
+        data_rollback::updating(root, identifier);
     }
 
     if !swap_in(root, identifier, staging) {
@@ -173,6 +178,11 @@ pub fn roll_back(root: &Path) -> Vec<String> {
             let version = read_version(&marker).unwrap_or_default();
             let undone = installed_version(&root.join(identifier));
             let restored = restore(root, identifier, &version);
+
+            if restored {
+                data_rollback::return_soon(root, identifier);
+            }
+
             let _ = std::fs::remove_file(&marker);
 
             if let Some(undone) = undone.filter(|_| restored) {
@@ -188,6 +198,7 @@ pub fn settle(root: &Path) {
     for identifier in kept(root) {
         let _ = std::fs::remove_file(previous_path(root, &identifier));
         forget_undone(root, &identifier);
+        data_rollback::forget(root, &identifier);
     }
 
     store::sweep(&store::root_beside(root));
@@ -195,11 +206,13 @@ pub fn settle(root: &Path) {
 
 pub fn settle_one(root: &Path, identifier: &str) {
     let _ = std::fs::remove_file(previous_path(root, identifier));
+    data_rollback::forget(root, identifier);
 }
 
 pub fn forget(root: &Path, identifier: &str) {
     let store = store::root_beside(root);
     let _ = std::fs::remove_file(previous_path(root, identifier));
     forget_undone(root, identifier);
+    data_rollback::forget(root, identifier);
     store::forget(&store, identifier);
 }

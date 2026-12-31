@@ -19,7 +19,7 @@ const POINTER: &str = "version https://git-lfs.github.com/spec/v1";
 const POINTER_LIMIT: u64 = 1024;
 const BATCH: usize = 400;
 const AT_ONCE: usize = 16;
-const RETRIES: [&str; 3] = ["--retry", "5", "--retry-all-errors"];
+pub const RETRIES: [&str; 3] = ["--retry", "5", "--retry-all-errors"];
 
 /// A picture's digest and the path it is served at.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -150,6 +150,7 @@ fn wanted(site: &Path, pictures: &[PathBuf]) -> Result<BTreeSet<Picture>, String
                     hex::lower(&Sha256::digest(bytes))
                 }
             };
+
             let path = file
                 .strip_prefix(site)
                 .ok()
@@ -185,7 +186,7 @@ fn variable(name: &str) -> Result<String, String> {
     std::env::var(name).map_err(|_| format!("{name} is not set"))
 }
 
-fn token() -> Result<String, String> {
+pub fn token() -> Result<String, String> {
     let asking = bearer(&variable("ACTIONS_ID_TOKEN_REQUEST_TOKEN")?);
     let address = format!(
         "{}&audience={AUDIENCE}",
@@ -265,10 +266,12 @@ pub fn store() -> Result<(), String> {
         let scratch = repo::scratch()?;
         let file = scratch.0.join("pictures.txt");
         std::fs::write(&file, &list).map_err(|error| format!("{}: {error}", file.display()))?;
+
         let picture = Picture {
             digest: hex::lower(&Sha256::digest(list.as_bytes())),
             path: LIST.to_owned(),
         };
+
         send(&token()?, &picture, &file)?;
     }
 

@@ -440,3 +440,4 @@ ASTRAL_FEATURE_SHARE = "Κοινοποίηση στο Discord από άλλες 
 ASTRAL_FEATURE_SAFARI = "Άνοιγμα συνδέσμων Discord από το Safari"
 ASTRAL_FEATURE_SCREEN = "Κοινή χρήση της οθόνης σου"
 ASTRAL_FEATURE_WIDGETS = "Widget στην οθόνη κλειδώματος"
+ASTRAL_LISTING_WEBSITE = "Άνοιγμα στο astral.llc"
