@@ -68,7 +68,7 @@ runs:
       shell: bash
       env:
         KEY: ${{ inputs.key }}
-        MINUTES: ${{ runner.environment == 'self-hosted' && '3' || '25' }}
+        MINUTES: ${{ runner.environment == 'self-hosted' && '0' || '25' }}
         TOKEN: ${{ inputs.token }}
       run: |
         source "$GITHUB_ACTION_PATH/../cli-claim/stored.sh"
