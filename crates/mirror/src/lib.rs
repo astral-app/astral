@@ -18,6 +18,7 @@ mod inbox;
 mod ink;
 mod life;
 mod links;
+mod loading;
 mod member_list;
 mod menu;
 mod message;

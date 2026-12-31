@@ -4342,3 +4342,178 @@ fn an_answer_from_discord_lets_a_held_message_go_on_to_the_next_hook() {
     run.wait("the end of the row", |run| run.unsent("wait cat").is_none());
     assert!(run.shows("newer text"), "the next draft is kept");
 }
+
+const REQUEST_COUNTER: &str = r#"
+astral.net.intercept({ path = "/", request = fn(request)
+    print("asked " .. request.method .. " " .. request.path)
+    return nil
+end })
+astral.ui.copy("ready")
+"#;
+
+fn asked(run: &mut Run, method: &str, ending: &str) -> usize {
+    let logs = ask(run, "GET", "/logs", &Value::Null).to_string();
+
+    logs.split(&format!("asked {method} "))
+        .skip(1)
+        .filter(|rest| {
+            rest.split(['"', ' ', '\\'])
+                .next()
+                .is_some_and(|path| path.ends_with(ending))
+        })
+        .count()
+}
+
+fn reopen(run: &mut Run, channel: &str) {
+    run.simulator
+        .go_to(&format!("channel server {channel}"))
+        .expect("the channel");
+    run.tick();
+}
+
+fn sign_in_again(run: &mut Run) {
+    for second in [true, false] {
+        run.simulator.happen(Input::Account { second });
+        run.tick();
+    }
+}
+
+fn is_ready(run: &mut Run) {
+    run.wait("the addon", |run| {
+        run.effects.iter().any(|effect| effect["text"] == "ready")
+    });
+}
+
+#[test]
+fn a_chat_its_pins_and_a_profile_are_each_asked_for_once() {
+    let mut run = start(Some(REQUEST_COUNTER), "usual");
+    is_ready(&mut run);
+    let channel = run.simulator.channel().to_owned();
+    let page = format!("/channels/{channel}/messages");
+    let before = asked(&mut run, "GET", &page);
+    reopen(&mut run, &channel);
+    assert_eq!(asked(&mut run, "GET", &page), before + 1);
+
+    write_as_someone(&mut run, "hello from Sol");
+    run.wait("the message", |run| run.shows("hello from Sol"));
+    let (_, message) = run.row("hello from Sol");
+    run.tap(&format!("message.avatar:{message}"));
+    let profile = format!("/users/{SOL}/profile");
+    assert_eq!(asked(&mut run, "GET", &profile), 1);
+
+    reopen(&mut run, &channel);
+    run.simulator.open("members");
+    run.tick();
+    assert_eq!(asked(&mut run, "GET", "/messages/pins"), 1);
+
+    run.simulator.open("search");
+    run.tick();
+    assert_eq!(asked(&mut run, "POST", "/messages/search/tabs"), 2);
+}
+
+#[test]
+fn the_app_knows_no_messages_until_it_opens_their_chat() {
+    let mut run = start(None, "usual");
+    let opened = run.simulator.channel().to_owned();
+    let unopened: Vec<String> = run
+        .simulator
+        .server()
+        .messages
+        .iter()
+        .filter(|(channel, messages)| {
+            **channel != opened
+                && !messages.is_empty()
+                && run
+                    .simulator
+                    .server()
+                    .channels
+                    .get(*channel)
+                    .is_some_and(|channel| channel["type"] == 0)
+        })
+        .map(|(channel, _)| channel.clone())
+        .collect();
+    let channel = unopened.first().expect("another chat with messages");
+    assert!(!run.simulator.client().messages.contains_key(channel));
+
+    reopen(&mut run, channel);
+    assert_eq!(
+        run.simulator.client().messages[channel].len(),
+        run.simulator.server().messages[channel].len()
+    );
+}
+
+#[test]
+fn a_slow_connection_shows_rows_in_the_place_of_messages_on_their_way() {
+    let mut run = start(None, "usual");
+    write_as_someone(&mut run, "worth the wait");
+    let channel = run.simulator.channel().to_owned();
+    run.simulator.set_network(Network::Edge);
+    sign_in_again(&mut run);
+    reopen(&mut run, &channel);
+    assert!(run.shows("loading-0"));
+    assert!(!run.shows("worth the wait"));
+
+    run.wait("the messages", |run| run.shows("worth the wait"));
+    assert!(!run.shows("loading-0"));
+}
+
+#[test]
+fn older_messages_are_asked_for_when_the_oldest_ones_come_into_view() {
+    const SENT: usize = 130;
+    const PAGE: usize = 50;
+
+    let mut run = start(None, "usual");
+    run.simulator.lift_rate_limits();
+    let channel = run.simulator.channel().to_owned();
+
+    for number in 0..SENT {
+        write_as_someone(&mut run, &format!("line {number}"));
+    }
+
+    run.tick();
+    sign_in_again(&mut run);
+    reopen(&mut run, &channel);
+    let known = |run: &Run| run.simulator.client().messages[&channel].len();
+    assert_eq!(known(&run), PAGE);
+
+    let newest = chat_list(&mut run);
+    let (top, bottom) = (row_key(&newest, "line 125"), row_key(&newest, "line 129"));
+    scroll_between(&mut run, top, bottom);
+    assert_eq!(known(&run), PAGE);
+
+    let oldest: Vec<String> = run.simulator.client().messages[&channel]
+        .keys()
+        .take(4)
+        .map(u64::to_string)
+        .collect();
+    scroll_between(&mut run, oldest.first().cloned(), oldest.last().cloned());
+    assert_eq!(known(&run), 2 * PAGE);
+}
+
+#[test]
+fn message_logger_puts_a_deleted_message_back_after_reopening_the_chat() {
+    let mut run = start_with(None, &["message-logger"], "usual");
+    let channel = run.simulator.channel().to_owned();
+
+    for _ in 0..50 {
+        run.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    write_as_someone(&mut run, "I never said this");
+    run.wait("the message", |run| run.shows("I never said this"));
+    let message = run.simulator.server().messages[&channel]
+        .values()
+        .next_back()
+        .and_then(|message| message["id"].as_str())
+        .expect("an id")
+        .to_owned();
+    run.simulator
+        .act_as(&json!({ "user": SOL, "kind": "delete", "message": message }))
+        .expect("it was deleted");
+    run.tick();
+    assert!(run.simulator.server().message(&channel, &message).is_none());
+
+    reopen(&mut run, &channel);
+    run.wait("the kept message", |run| run.shows("I never said this"));
+}

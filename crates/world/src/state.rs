@@ -104,6 +104,8 @@ pub struct World {
     pub order: Vec<String>,
     pub messages: BTreeMap<String, BTreeMap<u64, Value>>,
     pub complete: BTreeSet<String>,
+    /// The oldest message of each chat the app has loaded, or nothing for a world that holds them all.
+    pub loaded: Option<BTreeMap<String, u64>>,
     pub quotes: BTreeMap<String, Reply>,
     pub relationships: BTreeMap<String, Value>,
     pub read_states: BTreeMap<String, Value>,
