@@ -1937,6 +1937,7 @@ impl<'s, 't> Walker<'s, 't> {
             .collect();
 
         let unpacked = unpacked_parameters(node);
+
         let mut written = Written {
             is_method: node
                 .child_by_field_name("name")
@@ -2450,6 +2451,7 @@ impl<'s, 't> Walker<'s, 't> {
 
         self.answer(name, &callee);
         self.check_call(name, &callee, &given);
+        self.note_pattern(name, &callee, &given);
 
         let signature = match callee.parts.as_slice() {
             [Part::Function(signature)] if !callee.is_open => Some(signature.clone()),

@@ -85,7 +85,7 @@ fn addon_change_runs_every_test_that_reads_the_addon() {
     assert!(tests_of(&declutter, "astral-core").contains(&"addon_targets".to_owned()));
     assert!(tests_of(&declutter, "astral-core").contains(&"lua_host".to_owned()));
     assert!(!tests_of(&declutter, "astral-core").contains(&"captured_screen".to_owned()));
-    assert_eq!(tests_of(&declutter, "astral-lsp"), ["coverage"]);
+    assert_eq!(tests_of(&declutter, "astral-lsp"), ["coverage", "patterns"]);
     assert!(!declutter.scope.contains_key("astral-wire"));
 
     let filter = declutter.filterset.expect("some packages run a part");
@@ -113,7 +113,7 @@ fn a_changed_crate_runs_all_its_tests() {
     ]);
 
     assert_eq!(both.scope["astral-core"], None);
-    assert_eq!(tests_of(&both, "astral-lsp"), ["coverage"]);
+    assert_eq!(tests_of(&both, "astral-lsp"), ["coverage", "patterns"]);
 
     let code = selected(&["crates/tools/cli/lint.rs"]);
     assert_eq!(code.packages(), ["astral-tools"]);

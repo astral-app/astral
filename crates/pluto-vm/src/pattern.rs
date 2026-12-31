@@ -1,3 +1,7 @@
+mod examples;
+
+pub use examples::{Examples, examples};
+
 use crate::meter::{Meter, StepLimit};
 use crate::vm::Error;
 
