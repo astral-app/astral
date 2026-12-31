@@ -12,7 +12,7 @@ use astral_core::diagnostics::locate::{
 };
 
 use astral_core::diagnostics::open_tables;
-use astral_core::wire::{host_calls, host_names, host_send, properties};
+use astral_core::wire::{host_calls, host_names, host_send, properties, send_event};
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 use serde_json::json;
 
@@ -234,11 +234,23 @@ unsafe extern "C" fn intercept_guest_dispatch(
         guest_event::filter(frame_of(bytes, length), guest_event::handle_beside_native)
     };
 
-    match remaining {
+    let send = |frame: &[u8]| unsafe { original(guest, frame.as_ptr(), frame.len(), context) };
+
+    let outcome = match remaining {
         Remaining::Everything => unsafe { original(guest, bytes, length, context) },
         Remaining::Nothing => core::ptr::null_mut(),
-        Remaining::Only(kept) => unsafe { original(guest, kept.as_ptr(), kept.len(), context) },
+        Remaining::Only(kept) => send(&kept),
+    };
+
+    if !outcome.is_null() {
+        return outcome;
     }
+
+    guest_event::take_queued()
+        .iter()
+        .map(|dispatch| send(dispatch))
+        .find(|outcome| !outcome.is_null())
+        .unwrap_or(core::ptr::null_mut())
 }
 
 fn copied_vtable(vtable: usize) -> &'static mut [usize; HOST_VTABLE_WORDS] {
@@ -302,6 +314,7 @@ fn install_guest_vtable(image: *const c_void) {
                 "phoenix: guest events rerouted ({swapped} reference(s), attempt {})",
                 attempt + 1
             ));
+            send_event::set_sender(Some(guest_event::queue));
             return;
         }
 

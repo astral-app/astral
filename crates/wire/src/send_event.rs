@@ -1,13 +1,16 @@
 use std::sync::{PoisonError, RwLock};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::children::{self, NodeRecord};
 use super::host_send::{HostValue, encode_value};
+use super::message_menu::wire_row_of_message;
 use super::properties::property_named;
 
 const FRAME: u8 = 1;
+const ROW_ACTION: &str = "rowAccessibilityAction";
 const MAX_ANCESTORS: usize = 64;
+const MAX_ROW_NODES: usize = 8;
 const MAX_TEXTS: usize = 32;
 const MOST_LABEL_WORDS: usize = 6;
 const MAX_PAYLOAD: usize = 4 << 10;
@@ -46,6 +49,7 @@ pub enum Refusal {
     Unsupported,
     Missing,
     NotListened,
+    NotOffered,
     OffLimits,
     Payload,
 }
@@ -56,6 +60,7 @@ impl Refusal {
             Refusal::Unsupported => "unsupported",
             Refusal::Missing => "missing",
             Refusal::NotListened => "not_listened",
+            Refusal::NotOffered => "not_offered",
             Refusal::OffLimits => "off_limits",
             Refusal::Payload => "payload",
         }
@@ -213,16 +218,70 @@ pub fn prepared(
     frame(*node, event, payload)
 }
 
+/// Hands Phoenix a finished frame.
+pub fn deliver(frame: &[u8]) -> bool {
+    sender().is_some_and(|send| send(frame))
+}
+
+fn is_omitted(list: i32, index: i64, action: &str) -> bool {
+    let row = children::node_record(list)
+        .and_then(|record| usize::try_from(index - i64::from(record.first)).ok())
+        .and_then(|place| children::discord_children(list).get(place).copied());
+    let mut nodes: Vec<i32> = row.into_iter().collect();
+    let mut place = 0;
+
+    while place < nodes.len() {
+        let node = nodes[place];
+        place += 1;
+
+        if children::node_record(node).is_some_and(|record| {
+            record
+                .omitted_actions
+                .iter()
+                .any(|omitted| omitted == action)
+        }) {
+            return true;
+        }
+
+        let room = MAX_ROW_NODES - nodes.len();
+        nodes.extend(children::discord_children(node).into_iter().take(room));
+    }
+
+    false
+}
+
+/// Runs one of the actions Discord offers VoiceOver and TalkBack for a message on screen.
+pub fn act_on_message(message: u64, action: &str) -> Result<(), Refusal> {
+    let (mut list, mut index) = (0, 0);
+
+    if unsafe { wire_row_of_message(message, &mut list, &mut index) } == 0 {
+        return Err(Refusal::Missing);
+    }
+
+    if is_omitted(list, index, action) {
+        return Err(Refusal::NotOffered);
+    }
+
+    let frame = frame(list, ROW_ACTION, &json!({ "index": index, "name": action }))?;
+
+    if deliver(&frame) {
+        Ok(())
+    } else {
+        Err(Refusal::Unsupported)
+    }
+}
+
 pub fn send(
     identifier: &str,
     is_prefix: bool,
     event: &str,
     payload: &Value,
 ) -> Result<(), Refusal> {
-    let send = sender().ok_or(Refusal::Unsupported)?;
-    let frame = prepared(identifier, is_prefix, event, payload)?;
+    if !is_supported() {
+        return Err(Refusal::Unsupported);
+    }
 
-    if send(&frame) {
+    if deliver(&prepared(identifier, is_prefix, event, payload)?) {
         Ok(())
     } else {
         Err(Refusal::Unsupported)

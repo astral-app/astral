@@ -686,6 +686,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         "messages",
         &[
             ("transform", ui::register_outgoing_transform),
+            ("act", ui::act_on_message),
             ("search", api::messages_search),
             ("preview", super::message_preview::preview_message),
             ("set_text", ui::set_message_text),

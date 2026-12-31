@@ -113,7 +113,7 @@ fn a_choice_that_is_no_choice_says_so() {
     );
     assert_eq!(
         first_line("local b = .Reply"),
-        "main.lua:1: '.Reply' has several meanings; write astral.NodeKind.Reply or astral.MessageType.Reply"
+        "main.lua:1: '.Reply' has several meanings; write astral.NodeKind.Reply or astral.MessageAct.Reply or astral.MessageType.Reply"
     );
     assert_eq!(
         load_error("local value = f(.Text) + end\n"),

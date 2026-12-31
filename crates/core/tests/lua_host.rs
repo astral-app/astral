@@ -8578,6 +8578,50 @@ fn with_enum_permissions(permissions: &str) -> String {
 }
 
 #[test]
+fn addons_act_on_messages() {
+    let (_turn, work) = &scenario("addons_act_on_messages");
+    let root = work.join("acts-host");
+    plugin(
+        &root,
+        "acts",
+        &manifest("astral.acts", &["ui.press"]),
+        "return true",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let run = |code: &str| eval("astral.acts", code);
+    let refused = |code: &str| {
+        run(&format!(
+            "local ok, message = pcall(fn() {code} end) return tostring(ok) .. ' ' .. tostring(message)"
+        ))
+    };
+
+    for (code, reason) in [
+        (
+            "astral.messages.act('x', astral.MessageAct.Reply)",
+            "must be a message's id",
+        ),
+        (
+            "astral.messages.act('7', 'delete')",
+            "must be an astral.MessageAct",
+        ),
+    ] {
+        let answer = refused(code);
+        assert!(
+            answer.starts_with("false ") && answer.contains(reason),
+            "{code}: {answer}"
+        );
+    }
+
+    assert_eq!(
+        run(
+            "local done, reason = astral.messages.act('7', astral.MessageAct.Reply) return tostring(done) .. ' ' .. reason"
+        ),
+        "false missing"
+    );
+    stop_host();
+}
+
+#[test]
 fn runtime_surface_matches_the_sdk() {
     let (_turn, work) = &scenario("runtime_surface_matches_the_sdk");
     let root = work.join("surface-host");

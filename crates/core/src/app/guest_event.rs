@@ -1,4 +1,4 @@
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 const EVENT_FRAME: u8 = 1;
 const NODE_OFFSET: usize = 2;
@@ -16,6 +16,7 @@ const BATCH_FRAME: u8 = 4;
 const BATCH_HEADER: usize = 16;
 const BATCH_EXTRA_OFFSET: usize = 12;
 const LENGTH_PREFIX: usize = 4;
+const MAX_QUEUED: usize = 64;
 
 pub const PASS: i32 = 0;
 pub const HANDLED: i32 = 1;
@@ -426,6 +427,26 @@ fn filter_of(
     Remaining::Only(batch)
 }
 
+static QUEUED: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
+
+/// Keeps an event until Discord's own thread is ready for it, since nothing else may hand it one.
+pub fn queue(event: &[u8]) -> bool {
+    let mut queued = QUEUED.lock().unwrap_or_else(PoisonError::into_inner);
+
+    if queued.len() == MAX_QUEUED {
+        return false;
+    }
+
+    queued.push([&VIEW_PREFIX[..VIEW_EVENT_OFFSET], event].concat());
+
+    true
+}
+
+/// The dispatches to hand to Discord after the one it is getting now.
+pub fn take_queued() -> Vec<Vec<u8>> {
+    core::mem::take(&mut *QUEUED.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
 pub fn observe(dispatch: &[u8]) -> Remaining {
     filter(dispatch, |_| PASS)
 }
@@ -600,6 +621,13 @@ mod tests {
             filter(&batch(&[mine.clone(), mine.clone()]), take_node_seven),
             Remaining::Nothing
         );
+    }
+
+    #[test]
+    fn a_queued_event_waits_for_the_next_dispatch() {
+        assert!(queue(&frame(1, 7, &[])));
+        assert_eq!(take_queued(), vec![dispatched(1, 7)]);
+        assert!(take_queued().is_empty());
     }
 
     #[test]
