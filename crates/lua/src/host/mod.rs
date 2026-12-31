@@ -11,6 +11,7 @@ pub mod bus;
 pub mod calendar;
 pub mod capture;
 pub mod client;
+mod colors;
 pub mod commands;
 pub mod conflicts;
 pub mod crypto;
@@ -1857,6 +1858,7 @@ fn halt(plugin: *mut Plugin) {
     intents::forget_plugin(plugin_ref.identifier());
     motion::forget_plugin(plugin_ref.identifier());
     conflicts::forget(plugin_ref.identifier());
+    colors::forget(plugin_ref.identifier());
     sync_patch_prefixes();
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.node_inserts.clear();

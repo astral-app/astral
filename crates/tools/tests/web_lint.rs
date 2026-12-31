@@ -1,3 +1,4 @@
+use astral_tools::oxc_programs::{OXFMT, OXLINT};
 use astral_tools::web_lint::{SHARED_CONFIG, VENDORED_CONFIG, VENDORED_FILES, effective_config};
 
 #[test]
@@ -35,6 +36,32 @@ fn extends_falls_back_to_the_vendored_copy_without_node_modules() {
     std::fs::write(installed.join(VENDORED_FILES[0]), "{}").expect("installed config");
     assert_eq!(effective_config(&config, &empty), config);
     let _ = std::fs::remove_dir_all(&empty);
+}
+
+#[test]
+fn both_oxc_programs_are_pinned_for_every_computer() {
+    for host in [
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "aarch64-unknown-linux-musl",
+        "x86_64-unknown-linux-musl",
+    ] {
+        for program in [OXLINT, OXFMT] {
+            assert!(
+                program
+                    .digest(host)
+                    .is_some_and(|digest| digest.len() == 64)
+            );
+        }
+    }
+
+    assert_eq!(
+        OXFMT.url("aarch64-apple-darwin"),
+        format!(
+            "https://github.com/oxc-project/oxc/releases/download/oxfmt_v{}/oxfmt-aarch64-apple-darwin.tar.gz",
+            OXFMT.version
+        )
+    );
 }
 
 #[test]

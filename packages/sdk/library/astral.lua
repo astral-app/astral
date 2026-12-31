@@ -1563,7 +1563,7 @@ function astral.ui.toast(title, content) end
 ---@field content? string
 ---@field icon? string a `res://` asset such as `res://ic_mana_circle_check`
 ---@field tinted_icon? boolean tints the icon with the theme's icon colour; defaults to true
----@field duration? integer milliseconds before it closes; 0 keeps it until dismissed; defaults to 5000
+---@field duration? integer milliseconds before it closes; 0 keeps it until dismissed; leave it out and it stays 5 seconds, or up to 15 when its text takes longer to read in the user's language
 ---@field progress? number|false fills a bar to this fraction and holds the toast open; `false` clears it so the duration runs
 ---@field buttons? astral.ToastButton[]
 ---@field on_close? fun(toast: astral.Toast) runs once when the toast closes
@@ -2131,6 +2131,7 @@ function astral.ui.app_background() end
 ---@field fold? astral.Fold the hinge of a foldable, nil on other devices; iOS 27.1+, API 0.1.46
 ---@field appearance? "dark" | "light" the system appearance, API 0.1.53
 ---@field font_scale? number the system text size as a multiple of the default, API 0.1.53
+---@field reduced_motion? boolean true while the phone asks for less motion, so let nothing slide, spin or pulse; `screen.change` fires when it changes, API 0.36.0
 ---The window's size, its safe-area insets and the regions the system draws over it, such as a camera cutout or a foldable's status area, in points. API 0.1.43.
 ---@return astral.Screen?
 function astral.ui.screen() end
@@ -3150,6 +3151,21 @@ function astral.permissions.any(granted, ...) end
 ---@param ... astral.Permission
 ---@return boolean
 function astral.permissions.all(granted, ...) end
+
+---@class astral.DistinctColorOptions
+---@field preferred? table<string, integer> the colour each id would like, as 0xAARRGGBB; the closest free one is given
+---@field saturation? number 0 to 100 for ids without a preferred colour, 100 by default
+---@field lightness? number 0 to 100 for ids without a preferred colour, 70 by default
+---@field size? number how large the marks or letters are in points, 16 by default; small ones need colours further apart
+---@field group? string colours are kept per group, so another group starts afresh
+
+---Colours for things seen together. API 0.36.0.
+astral.colors = {}
+---Gives everybody in `ids` a colour that people can tell from the others'. An id keeps the colour it once got, until the addon stops. About a dozen colours are clearly different, so more ids than that get the most different ones left. API 0.36.0.
+---@param ids string[] who is seen together, at most 200
+---@param options? astral.DistinctColorOptions
+---@return table<string, integer> colors by id, as 0xAARRGGBB
+function astral.colors.distinct(ids, options) end
 
 ---Names for buttons, rows and elements that carry what they stand for. `astral.names.make("open", 3)` names a button, and `astral.names.read(action, "open")` in the press handler gives 3 back. API 0.31.0.
 astral.names = {}
