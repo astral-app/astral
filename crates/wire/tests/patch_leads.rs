@@ -1,19 +1,23 @@
 use core::ffi::{CStr, c_char, c_int};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use astral_wire::abi::{AstralNodePatch, AstralPatchTarget, PATCH_PROPS};
+use astral_wire::abi::{AstralNodePatch, AstralPatchTarget, PATCH_EVENTS, PATCH_PROPS};
 use astral_wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_wire::out::{AstralWireBuffer, Out};
 
 use astral_wire::patch::{
     astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh,
-    astral_wire_set_node_patcher, astral_wire_set_patch_prefixes, wire_patch_nodes,
+    astral_wire_set_node_patcher, astral_wire_set_patch_prefixes, listened, newest_drawn,
+    wire_patch_nodes,
 };
 
 use astral_wire::properties::{NAMES, current, resolve_names};
+use astral_wire::refresh_scope::{self, Scope};
 use astral_wire::summary::summarise;
+use astral_wire::view_events;
 use serde_json::{Value, json};
 
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 static PATCH: Mutex<Option<Value>> = Mutex::new(None);
 
 fn name_properties() {
@@ -120,6 +124,7 @@ fn set_prefixes(prefixes: &[&CStr]) {
 
 #[test]
 fn a_row_patched_by_a_path_and_by_its_id_keeps_both() {
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     const BY_PATH: [&CStr; 2] = [c"dm.row:\x1e^", c"dm.row:\x1e^>"];
     const BY_BOTH: [&CStr; 3] = [c"dm.row:\x1e^", c"dm.row:\x1e^>", c"dm.row:"];
     let row = |out: &mut Out, stack: i32| {
@@ -173,4 +178,68 @@ fn a_row_patched_by_a_path_and_by_its_id_keeps_both() {
         restored.contains(&height(53)) && restored.contains(&margin(4)),
         "{restored}"
     );
+}
+
+/// Listens to presses by the path, and gives the row a gap by its id.
+unsafe fn press_patcher(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+    let kind = unsafe { CStr::from_ptr((*target).kind) };
+    let patch = unsafe { &mut *patch };
+
+    if kind.to_bytes() == b"+" {
+        patch.fields |= PATCH_EVENTS;
+        patch.events |= view_events::want("press").unwrap();
+        return 1;
+    }
+
+    patch.fields |= PATCH_PROPS;
+    let gap = PATCH.lock().unwrap().clone().unwrap_or(json!(6));
+    Arc::make_mut(patch.props.get_or_insert_default()).insert("gap".to_owned(), gap);
+
+    1
+}
+
+#[test]
+fn a_row_patched_by_its_id_is_still_known_by_the_path_to_it() {
+    const ROW: i32 = 23;
+    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    name_properties();
+    *PATCH.lock().unwrap() = None;
+    astral_wire_set_node_patcher(Some(press_patcher));
+    set_prefixes(&[c"anchor:\x1e+", c"row:"]);
+    frame(|out| {
+        out.create(21, b"view", 0);
+        out.create(22, b"view", 1);
+        out.prop_string(current().accessibility_id, b"anchor:first");
+        out.create(ROW, b"view", 2);
+        out.prop_number(current().gap, 2.0);
+        out.prop_string(current().accessibility_id, b"row:second");
+        out.put_children(21, &[22, ROW]);
+    });
+
+    let heard = listened(ROW, "press").expect("the press is asked for");
+    assert!(!heard.is_discords);
+    assert_eq!(
+        heard.names,
+        [
+            (b"row:second".to_vec(), b"view".to_vec()),
+            (b"anchor:first".to_vec(), b"+".to_vec())
+        ]
+    );
+    assert_eq!(
+        newest_drawn(|identifier, kind| identifier == "anchor:first" && kind == "+"),
+        Some(ROW)
+    );
+
+    *PATCH.lock().unwrap() = Some(json!(9));
+    refresh_scope::narrow(Scope {
+        elements: [b"anchor:first".to_vec()].into(),
+        ..Scope::default()
+    });
+    let _scope = refresh_scope::Refreshing::begin(false);
+    let drawn = refreshed().expect("the anchor's refresh reaches the row");
+    assert!(
+        drawn.contains(&format!("[{},5,9]", current().gap)),
+        "{drawn}"
+    );
+    set_prefixes(&[]);
 }

@@ -137,6 +137,8 @@ struct RawProp {
     value: Vec<u8>,
 }
 
+const MOST_LEADS: usize = 8;
+
 #[derive(Clone, PartialEq)]
 struct Lead {
     identifier: Vec<u8>,
@@ -173,9 +175,19 @@ impl Patched {
         let is_known = self.led_from.contains(&lead)
             || (self.identifier == lead.identifier && self.kind == lead.path);
 
-        if !is_known {
+        if !is_known && self.led_from.len() < MOST_LEADS {
             self.led_from.push(lead);
         }
+    }
+
+    /// What addons can know the node by: itself and the paths that lead to it, as identifiers and types.
+    fn names(&self) -> impl Iterator<Item = (&[u8], &[u8])> {
+        let leads = self
+            .led_from
+            .iter()
+            .map(|lead| (lead.identifier.as_slice(), lead.path.as_slice()));
+
+        core::iter::once((self.identifier.as_slice(), self.kind.as_slice())).chain(leads)
     }
 
     /// Takes over what paths leading here asked for, and what has to be put back once they stop.
@@ -434,10 +446,12 @@ pub fn newest_drawn(covers: impl Fn(&str, &str) -> bool) -> Option<i32> {
             .patched
             .iter()
             .filter(|(_, node)| {
-                covers(
-                    &String::from_utf8_lossy(&node.identifier),
-                    &String::from_utf8_lossy(&node.kind),
-                )
+                node.names().any(|(identifier, kind)| {
+                    covers(
+                        &String::from_utf8_lossy(identifier),
+                        &String::from_utf8_lossy(kind),
+                    )
+                })
             })
             .map(|(id, _)| *id)
             .max()
@@ -1310,8 +1324,8 @@ fn put_events(out: &mut Out, property: u16, wanted: u32, original: Option<&RawPr
 }
 
 pub struct Listened {
-    pub identifier: Vec<u8>,
-    pub kind: Vec<u8>,
+    /// The identifiers and types addons can listen to the node by.
+    pub names: Vec<(Vec<u8>, Vec<u8>)>,
     pub is_discords: bool,
 }
 
@@ -1329,8 +1343,10 @@ pub fn listened(node: i32, event: &str) -> Option<Listened> {
         }
 
         Some(Listened {
-            identifier: patched.identifier.clone(),
-            kind: patched.kind.clone(),
+            names: patched
+                .names()
+                .map(|(identifier, kind)| (identifier.to_vec(), kind.to_vec()))
+                .collect(),
             is_discords: asked_events(patched.originals[Slot::Events.index()].as_ref())
                 .iter()
                 .any(|name| name == event),
@@ -2781,9 +2797,11 @@ pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) ->
         for (id, patched) in state.patched.iter_mut() {
             let wanted = full
                 || retrying.contains(id)
-                || scope
-                    .as_deref()
-                    .is_some_and(|scope| scope.touches(part_of(*id, &patched.identifier)));
+                || scope.as_deref().is_some_and(|scope| {
+                    patched
+                        .names()
+                        .any(|(identifier, _)| scope.touches(part_of(*id, identifier)))
+                });
 
             if !wanted {
                 continue;
