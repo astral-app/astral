@@ -1,7 +1,7 @@
 id = "astral.chatbox-avatar"
 name = "Chatbox Avatar"
 description = "Shows your avatar in the chat input. Tap it to open your profile, or hold it to change your status."
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.37.0"
 icon = "UserCircleIcon"
 main = "main.lua"

@@ -162,10 +162,4 @@ astral.ui.patch({ within = "xp.grid", text_suffix = "" }, hide_unusable_header)
 astral.ui.patch({ id = "expression.emoji:custom:" }, hide_unless("emojis", "emojis", USE_EXTERNAL_EMOJIS))
 astral.ui.patch({ id = "expression.sticker:" }, hide_unless("stickers", "stickers", USE_EXTERNAL_STICKERS))
 
-for _, key in ipairs({ "emojis", "stickers" }) do
-	astral.settings.on_change(key, fn()
-		astral.ui.refresh()
-	end)
-end
-
 load_premium(1)

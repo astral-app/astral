@@ -1050,7 +1050,7 @@ permissions = [
 [[plugins]]
 id = "astral.channel-typing-indicators"
 name = "Channel Typing Indicators"
-version = "0.1.14"
+version = "0.1.15"
 min_api_version = "0.20.0"
 description = "Shows animated typing dots and avatars beside channels where people are typing."
 icon = "ChatDotsIcon"
@@ -1126,7 +1126,7 @@ permissions = [
 [[plugins]]
 id = "astral.message-latency"
 name = "Message Latency"
-version = "0.0.14"
+version = "0.0.15"
 min_api_version = "0.20.0"
 description = "Marks messages that took at least the selected threshold to send."
 icon = "BellIcon"
@@ -2351,7 +2351,7 @@ permissions = ["discord.members", "ui.toasts"]
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.1.1"
+version = "0.1.2"
 min_api_version = "0.20.0"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, direct messages, profiles and messages."
 icon = "LaptopPhoneIcon"
@@ -2692,7 +2692,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.better-status-indicators"
 name = "Better Status Indicators"
-version = "0.0.6"
+version = "0.0.7"
 min_api_version = "0.20.0"
 description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
 icon = "UserPlusIcon"
@@ -2720,7 +2720,7 @@ permissions = ["events.gateway", "ui.patch"]
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.37.0"
 description = "Adds Favorites, Direct Messages and Settings buttons to the You bar, hides the bell and changes the bar's background."
 icon = "StarIcon"
@@ -2803,7 +2803,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.hide-unusable-expressions"
 name = "Hide Unusable Expressions"
-version = "0.0.10"
+version = "0.0.11"
 min_api_version = "0.28.0"
 description = "Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked."
 icon = "ReactionIcon"
@@ -3065,7 +3065,7 @@ permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.ga
 [[plugins]]
 id = "astral.send-timestamps"
 name = "Send Timestamps"
-version = "0.1.9"
+version = "0.1.10"
 min_api_version = "0.28.0"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
@@ -3623,7 +3623,7 @@ permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patc
 [[plugins]]
 id = "astral.mark-all-as-read"
 name = "Mark All As Read"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.20.0"
 description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
 icon = "ChatCheckIcon"
@@ -3758,7 +3758,7 @@ permissions = [
 [[plugins]]
 id = "astral.chatbox-avatar"
 name = "Chatbox Avatar"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.37.0"
 description = "Shows your avatar in the chat input. Tap it to open your profile, or hold it to change your status."
 icon = "UserCircleIcon"

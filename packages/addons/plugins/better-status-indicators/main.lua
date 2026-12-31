@@ -143,9 +143,3 @@ local fn hide_dot()
 end
 
 astral.ui.patch({ source = STATUS_DOT, path = "^" }, hide_dot)
-
-for _, key in ipairs({ "keepDot", "thickness", "offline" }) do
-	astral.settings.on_change(key, fn()
-		astral.ui.refresh()
-	end)
-end
