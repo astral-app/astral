@@ -89,17 +89,24 @@ fn swap_in(root: &Path, identifier: &str, staging: &Path) -> bool {
     let replaced = root.join(format!(".{identifier}{REPLACED_SUFFIX}"));
     let _ = disk::remove_dir_all(&replaced);
 
-    if target.exists() && disk::rename(&target, &replaced).is_err() {
-        return false;
+    let is_replaced = crate::lua::host::while_files_change(identifier, || {
+        if target.exists() && disk::rename(&target, &replaced).is_err() {
+            return false;
+        }
+
+        if disk::rename(staging, &target).is_err() {
+            let _ = disk::rename(&replaced, &target);
+            return false;
+        }
+
+        true
+    });
+
+    if is_replaced {
+        let _ = disk::remove_dir_all(&replaced);
     }
 
-    if disk::rename(staging, &target).is_err() {
-        let _ = disk::rename(&replaced, &target);
-        return false;
-    }
-
-    let _ = disk::remove_dir_all(&replaced);
-    true
+    is_replaced
 }
 
 fn is_leftover(name: &str) -> bool {
