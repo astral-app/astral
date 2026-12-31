@@ -101,6 +101,7 @@ impl Simulator {
         let is_other = strayed || self.client.revision() != moment.client.revision();
 
         self.copy_from(moment);
+        self.stop_loading();
         self.server.now_ms = self.now_ms as i64;
         self.client.now_ms = self.now_ms as i64;
         voice::put_back(&moment.voice);

@@ -808,6 +808,18 @@ pub fn person_of(
         ));
     }
 
+    if person.banner.is_none()
+        && let Some(hash) = user["banner"].as_str()
+    {
+        person.banner = Some(format!(
+            "https://cdn.discordapp.com/banners/{id}/{hash}.webp?size=480"
+        ));
+    }
+
+    if person.accent.is_none() {
+        person.accent = user["accent_color"].as_u64().and_then(color_text);
+    }
+
     if let Some(tag) = user["primary_guild"]["tag"].as_str() {
         let badge = person.tag.take().and_then(|tag| tag.badge);
         person.tag = Some(ServerTag {
@@ -1399,6 +1411,7 @@ impl World {
                 .collect(),
             messages,
             complete: self.complete.iter().cloned().collect(),
+            loaded: self.loaded.clone(),
             threads,
             me: self.me.clone(),
             directs,

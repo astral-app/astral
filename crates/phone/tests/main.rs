@@ -22,6 +22,7 @@ mod routes_agree;
 mod silence;
 mod simulator;
 mod spoken;
+mod together;
 
 #[cfg(target_os = "macos")]
 mod trials;

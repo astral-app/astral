@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.89.0"
 published = "0.89.0"
-sequence = 218
+sequence = 219
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -2512,7 +2512,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.voice-message-tools"
 name = "Voice Message Tools"
-version = "0.0.14"
+version = "0.0.15"
 min_api_version = "0.30.0"
 description = "Plays voice messages faster or slower from a button in the player, and sends and shows audio files as voice messages."
 icon = "MicrophoneIcon"
@@ -3889,7 +3889,7 @@ version = "0.0.5"
 description = "Microsoft's Fluent emoji, animated where Microsoft drew them."
 base = "emoji-packs/fluent/"
 added = 1795387546
-updated = 1797030606
+updated = 1798703639
 
 [[emoji-packs.authors]]
 name = "Microsoft"

@@ -18,6 +18,7 @@ import type * as PhoneInput from './phone-input.gen';
 import type * as PhonePageLoop from './phone-page-loop.gen';
 import type * as PhoneRequests from './phone-requests.gen';
 import type * as PhoneSimulator from './phone-simulator.gen';
+import type * as PhoneTogether from './phone-together.gen';
 import type * as PhoneWhy from './phone-why.gen';
 import type * as Sounds from './sounds.gen';
 import type * as SoundsStyles from './sounds-styles.gen';
@@ -123,6 +124,8 @@ export type Tools = {
 	phone_hunt: { input: StudioPhone.HuntCommand; reply: StudioPhone.HuntReply };
 	phone_silence: { input: StudioPhone.SilenceCommand; reply: StudioPhone.SilenceReply };
 	phone_addon_test: { input: StudioPhone.AddonTestCommand; reply: null };
+	phone_together: { input: StudioPhone.TogetherCommand; reply: PhoneTogether.Added | null };
+	together_compare: { input: StudioPhone.BothPhones; reply: PhoneTogether.Difference | null };
 	phone_contrast: { input: null; reply: Array<CoreAppUiAudit.ContrastFailure> };
 	phone_judge: { input: StudioPhone.JudgeCommand; reply: StudioPhone.JudgeReply };
 	net_leave: { input: PhoneRequests.Leaving; reply: PhoneRequests.Next };
