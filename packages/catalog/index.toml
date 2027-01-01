@@ -3902,6 +3902,22 @@ updated = 1798689564
 name = "Mime | N0_.q3"
 id = "957164619061932045"
 
+[[plugins]]
+id = "astral.tap-tap"
+name = "Tap Tap"
+version = "0.0.1"
+min_api_version = "0.41.0"
+description = "Double-tap a message to reply to it, or your own to edit it. Tap a name to mention that person."
+icon = "ChatDotsIcon"
+permissions = ["discord.messages", "ui.composer", "ui.navigate", "ui.patch", "ui.press"]
+base = "plugins/astral.tap-tap/"
+added = 1798689690
+updated = 1798689690
+
+[[plugins.authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
+
 [[themes]]
 id = "astral"
 name = "astral"

@@ -94,6 +94,7 @@
 - <img src="../../assets/readme-icons/sticker-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Sticker Preview](sticker-preview/): Displays a preview of a selected sticker instead of sending it immediately.
 - <img src="../../assets/readme-icons/sticker-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Sticker Sizes](sticker-sizes/): Shows stickers in chat at the size you pick.
 - <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Stream Codec Selector](stream-codec-selector/): Pick the video codec your Go Live streams and camera prefer: AV1, H.265, H.264, VP9 or VP8.
+- <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Tap Tap](tap-tap/): Double-tap a message to reply to it, or your own to edit it. Tap a name to mention that person.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Text Replace](text-replace/): Replace text in messages before you send them.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Tone Indicators](tone-indicators/): Turns tone tags such as /j and /srs into pills that spell out what they mean.
 - <img src="../../assets/readme-icons/language-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Translate](translate/): Translate messages.
