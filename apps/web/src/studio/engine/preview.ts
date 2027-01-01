@@ -212,6 +212,17 @@ export function wholeShader(paint: string): Promise<string> {
 }
 
 /**
+ * Gives the numbers a shader reads in some frames of a film.
+ * @param request When the film begins, its frames, the theme's colours, the speed and whether the chat is busy.
+ * @returns The numbers for each frame.
+ */
+export function shaderInputs(
+	request: Tools['shader_inputs']['input'],
+): Promise<Tools['shader_inputs']['reply']> {
+	return tool('shader_inputs', request);
+}
+
+/**
  * Finds where a film of a shader flashes more than three times a second.
  * @param clip Its frames, 30 a second, as small pictures of red, green and blue.
  * @returns The stretches that flash.
