@@ -78,7 +78,7 @@ local fn format_duration(milliseconds, show_milliseconds)
 end
 
 local fn measure(data)
-	if data.nonce == nil or data.author.bot then
+	if data?.nonce == nil or data.author.bot then
 		return nil
 	end
 	local sent, received = snowflake_time(data.nonce), snowflake_time(data.id)

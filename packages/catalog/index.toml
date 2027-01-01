@@ -1134,7 +1134,7 @@ permissions = [
 [[plugins]]
 id = "astral.message-latency"
 name = "Message Latency"
-version = "0.0.16"
+version = "0.0.17"
 min_api_version = "0.42.0"
 description = "Marks messages that took at least the selected threshold to send."
 icon = "BellIcon"
