@@ -94,7 +94,10 @@ fn addon_change_runs_every_test_that_reads_the_addon() {
         filter.contains("(package(=astral-core) & (test(/^(addon_targets|"),
         "{filter}"
     );
-    assert!(filter.contains("binary(=plugin_replay)"), "{filter}");
+    assert_eq!(
+        tests_of(&declutter, "astral-tools-checks"),
+        ["plugin_replay"]
+    );
 }
 
 #[test]
