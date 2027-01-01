@@ -5,6 +5,8 @@ import type * as LuaPins from './lua-pins.gen';
 import type * as PhoneDataPackage from './phone-data-package.gen';
 import type * as PhoneDevice from './phone-device.gen';
 import type * as PhoneHunt from './phone-hunt.gen';
+import type * as PhoneHuntEffect from './phone-hunt-effect.gen';
+import type * as PhoneHuntPlace from './phone-hunt-place.gen';
 import type * as PhoneJournal from './phone-journal.gen';
 import type * as PhoneJudge from './phone-judge.gen';
 import type * as PhoneJudgeCatchUp from './phone-judge-catch-up.gen';
@@ -43,9 +45,9 @@ export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; ha
 
 export type HarReply = JsonValue | { answers: number } | null;
 
-export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number; known?: Array<PhoneHunt.Attempt> } | { command: 'learned' } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
+export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number; known?: Array<PhoneHunt.Attempt> } | { command: 'learned' } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; attempt: PhoneHunt.Attempt } | { command: 'prepare'; plugin: string; attempt: PhoneHunt.Attempt; place: PhoneHuntPlace.Place } | { command: 'act'; plugin: string; deed: PhoneHunt.Deed } | { command: 'finish' } | { command: 'outline'; plugin: string; contrasts: Array<PhoneHuntEffect.Contrast> } | { command: 'test'; attempt: PhoneHunt.Attempt; problem: string };
 
-export type HuntReply = Array<string> | PhoneHunt.Report | Array<PhoneHunt.Attempt> | HuntedTest | null;
+export type HuntReply = Array<string> | PhoneHunt.Report | Array<PhoneHunt.Attempt> | HuntedTest | Array<number> | PhoneHunt.Attempt | null;
 
 export type HuntedTest = { on_phone: boolean; text: string; missed: Array<string> };
 

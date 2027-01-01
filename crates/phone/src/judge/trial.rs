@@ -6,6 +6,8 @@ use super::day::{Day, Life};
 use super::dead_taps::{self, DeadTaps};
 use super::drafts::{self, Drafts};
 use super::modes::{self, HiddenModes};
+use super::old_information::{self, OldInformation};
+use crate::hunt::effect::{self, Shown};
 use crate::simulator::Simulator;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -15,6 +17,8 @@ pub enum Trial {
     Modes,
     Day { seed: u64 },
     Drafts,
+    OldInformation,
+    Effect { seed: u64 },
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -24,6 +28,8 @@ pub enum Tried {
     Modes(HiddenModes),
     Day(Day),
     Drafts(Drafts),
+    OldInformation(OldInformation),
+    Effect(Shown),
 }
 
 impl Tried {
@@ -33,6 +39,8 @@ impl Tried {
             Self::Modes(found) => found.done,
             Self::Day(day) => day.done,
             Self::Drafts(found) => found.done,
+            Self::OldInformation(found) => found.done,
+            Self::Effect(shown) => shown.done,
         }
     }
 }
@@ -42,6 +50,8 @@ pub enum Trying {
     Modes(Box<modes::Search>),
     Day(Box<Life>),
     Drafts(Box<drafts::Search>),
+    OldInformation(Box<old_information::Search>),
+    Effect(Box<effect::Search>),
 }
 
 impl Trying {
@@ -57,6 +67,12 @@ impl Trying {
             Trial::Modes => Self::Modes(Box::new(modes::Search::new(simulator, plugin)?)),
             Trial::Day { seed } => Self::Day(Box::new(Life::new(simulator, plugin, *seed)?)),
             Trial::Drafts => Self::Drafts(Box::new(drafts::Search::new(simulator, plugin)?)),
+            Trial::OldInformation => {
+                Self::OldInformation(Box::new(old_information::Search::new(simulator, plugin)?))
+            }
+            Trial::Effect { seed } => {
+                Self::Effect(Box::new(effect::Search::begin(simulator, plugin, *seed)?))
+            }
         })
     }
 
@@ -66,6 +82,8 @@ impl Trying {
             Self::Modes(search) => search.step(simulator),
             Self::Day(life) => life.step(simulator),
             Self::Drafts(search) => search.step(simulator),
+            Self::OldInformation(search) => search.step(simulator),
+            Self::Effect(search) => search.step(simulator),
         }
     }
 
@@ -75,6 +93,8 @@ impl Trying {
             Self::Modes(search) => Tried::Modes(search.report()),
             Self::Day(life) => Tried::Day(life.report()),
             Self::Drafts(search) => Tried::Drafts(search.report()),
+            Self::OldInformation(search) => Tried::OldInformation(search.report()),
+            Self::Effect(search) => Tried::Effect(search.report()),
         }
     }
 }

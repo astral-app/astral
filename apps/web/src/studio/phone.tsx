@@ -195,6 +195,11 @@ export function Phone(props: PhoneProps) {
 					<Match when={props.session.route !== 'icons'}>
 						<PhoenixInspector
 							why={(node) => props.session.control.why(node)}
+							trail={{
+								plugin: props.session.control.addonId,
+								cameFrom: (question) => props.session.control.cameFrom(question),
+								open: (place) => (props.session.place = place),
+							}}
 							colours={
 								props.studio.mode === 'theme'
 									? (node) =>

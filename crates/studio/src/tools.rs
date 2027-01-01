@@ -28,8 +28,9 @@ use astral_phone::together::{Added, Difference};
 
 #[cfg(feature = "preview")]
 use crate::{
-    ClipRequest, DiffRequest, DrawRequest, LayersRequest, LoadedLottie, LottieFrame, LottieLoad,
-    PreviewRequest, ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest, phone,
+    ClipRequest, DiffRequest, DrawRequest, InputsRequest, LayersRequest, LoadedLottie, LottieFrame,
+    LottieLoad, PreviewRequest, ReplayRequest, ScreenRequest, TouchTargetsRequest, UiAuditRequest,
+    phone,
 };
 
 pub struct Json<T>(pub T);
@@ -162,6 +163,8 @@ tools! {
     #[cfg(feature = "preview")]
     "shader_whole": String => String = |paint| astral_core::render::shader::framed(&paint);
     #[cfg(feature = "preview")]
+    "shader_inputs": Json<InputsRequest> => Vec<Vec<f32>> = |Json(request)| Ok(crate::shader_inputs(&request));
+    #[cfg(feature = "preview")]
     "shader_flashes": Json<ClipRequest> => Vec<astral_core::render::flashing::Flashing> = |Json(request)| crate::shader_flashes(&request);
     #[cfg(feature = "preview")]
     "phoenix_sheet": Json<Value> => Value = |Json(spec)| Ok(astral_core::app::phoenix_preview::sheet_json(&spec));
@@ -235,6 +238,8 @@ tools! {
     "phone_bridge": Json<phone::BridgeRequest> => Vec<Value> = |Json(request)| phone::bridge(&request);
     #[cfg(feature = "preview")]
     "phone_keyboard": Json<f64> => () = |Json(height)| phone::keyboard(height);
+    #[cfg(feature = "preview")]
+    "phone_came_from": Json<astral_phone::came_from::Question> => Option<astral_phone::came_from::Trail> = |Json(question)| phone::came_from(&question);
     #[cfg(feature = "preview")]
     "phone_why": Json<i64> => astral_phone::Why = |Json(node)| phone::why(node);
     #[cfg(feature = "preview")]

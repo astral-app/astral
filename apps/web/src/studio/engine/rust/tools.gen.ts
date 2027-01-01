@@ -17,6 +17,7 @@ import type * as LintRepoSync from './lint-repo-sync.gen';
 import type * as LintTomlUpdate from './lint-toml-update.gen';
 import type * as Lsp from './lsp.gen';
 import type * as LuaHostWorker from './lua-host-worker.gen';
+import type * as PhoneCameFrom from './phone-came-from.gen';
 import type * as PhoneInput from './phone-input.gen';
 import type * as PhonePageLoop from './phone-page-loop.gen';
 import type * as PhoneRequests from './phone-requests.gen';
@@ -113,6 +114,7 @@ export type Tools = {
 	ui_audit: { input: Studio.UiAuditRequest; reply: Array<LintLint.Problem> };
 	touch_targets: { input: Studio.TouchTargetsRequest; reply: Array<LayoutTargets.SmallTarget> };
 	shader_whole: { input: string; reply: string };
+	shader_inputs: { input: Studio.InputsRequest; reply: Array<Array<number>> };
 	shader_flashes: { input: Studio.ClipRequest; reply: Array<GraphicsFlashing.Flashing> };
 	phoenix_sheet: { input: JsonValue; reply: JsonValue };
 	phoenix_layout: { input: Layout.Request; reply: Record<string, Layout.Frame> };
@@ -150,6 +152,7 @@ export type Tools = {
 	phone_journal: { input: StudioPhone.Recall; reply: StudioPhone.JournalReply };
 	phone_bridge: { input: StudioPhone.BridgeRequest; reply: Array<JsonValue> };
 	phone_keyboard: { input: number; reply: null };
+	phone_came_from: { input: PhoneCameFrom.Question; reply: PhoneCameFrom.Trail | null };
 	phone_why: { input: number; reply: PhoneWhy.Why };
 	phone_event: { input: PhoneInput.Input; reply: boolean };
 	phone_turn: { input: number; reply: PhonePageLoop.Turn };

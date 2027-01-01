@@ -195,29 +195,40 @@ fn target_and_action(entry: &AnyObject) -> Option<(Retained<AnyObject>, Sel)> {
     responds.then_some((target, action))
 }
 
-fn set_state(recognizer: &AnyObject, state: isize) {
+fn state_field(recognizer: &AnyObject) -> Option<*mut isize> {
     let variable = unsafe { class_getInstanceVariable(recognizer.class(), c"_state".as_ptr()) };
 
     if variable.is_null() {
-        let settable: bool = unsafe { msg_send![recognizer, respondsToSelector: sel!(setState:)] };
-
-        if settable {
-            let _: () = unsafe { msg_send![recognizer, setState: state] };
-        }
-
-        return;
+        return None;
     }
 
     let offset = unsafe { objc2::ffi::ivar_getOffset(variable.cast()) };
 
-    unsafe {
+    Some(unsafe {
         core::ptr::from_ref(recognizer)
             .cast::<u8>()
             .offset(offset)
             .cast_mut()
-            .cast::<isize>()
-            .write(state);
+            .cast()
+    })
+}
+
+fn perform(target: &AnyObject, action: Sel, recognizer: &AnyObject) {
+    let _: *mut AnyObject =
+        unsafe { msg_send![target, performSelector: action, withObject: recognizer] };
+}
+
+/// Moves the recognizer through the states, after which UIKit calls its targets itself.
+fn let_uikit_fire(recognizer: &AnyObject, states: &[isize]) -> bool {
+    let is_settable: bool = unsafe { msg_send![recognizer, respondsToSelector: sel!(setState:)] };
+
+    if is_settable {
+        for state in states.iter().chain(&[GESTURE_POSSIBLE]) {
+            let _: () = unsafe { msg_send![recognizer, setState: *state] };
+        }
     }
+
+    is_settable
 }
 
 fn fire(recognizer: &AnyObject) -> bool {
@@ -232,25 +243,37 @@ fn fire_through(recognizer: &AnyObject, states: &[isize]) -> bool {
     };
 
     let targets: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(targets) };
-    let mut fired = false;
+    let field = state_field(recognizer);
+    let mut is_fired = false;
+    let mut needs_uikit = false;
 
     for entry in targets.iter() {
         let Some((target, action)) = target_and_action(&entry) else {
             continue;
         };
 
-        for state in states {
-            set_state(recognizer, *state);
+        if !action.name().to_bytes().ends_with(b":") {
+            perform(&target, action, recognizer);
+        } else if let Some(field) = field {
+            for state in states.iter().copied() {
+                unsafe { field.write(state) };
+                perform(&target, action, recognizer);
+            }
 
-            let _: *mut AnyObject =
-                unsafe { msg_send![&*target, performSelector: action, withObject: recognizer] };
+            unsafe { field.write(GESTURE_POSSIBLE) };
+        } else {
+            needs_uikit = true;
+            continue;
         }
 
-        set_state(recognizer, GESTURE_POSSIBLE);
-        fired = true;
+        is_fired = true;
     }
 
-    fired
+    if needs_uikit && !is_fired {
+        return let_uikit_fire(recognizer, states);
+    }
+
+    is_fired
 }
 
 fn fire_tap_recognizer(view: &AnyObject, ancestors: bool) -> bool {

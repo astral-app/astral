@@ -7,6 +7,7 @@ import { MAIN_FILE } from '~/studio/workspace/plugin-files';
 import { Button } from '~/ui';
 
 import { CrawlPanel } from './crawl-panel';
+import { EffectPanel } from './effect-panel';
 import { HuntPanel } from './hunt-panel';
 import { PhoneTests } from './phone-tests';
 import { runTests, testCells, testFiles, type Platform, type TestResult } from './run-tests';
@@ -117,6 +118,7 @@ export function TestsPanel(props: TestsPanelProps) {
 				</For>
 			</div>
 			<PhoneTests session={props.session} />
+			<EffectPanel session={props.session} plugin={props.plugin} />
 			<HuntPanel session={props.session} plugin={props.plugin} />
 			<CrawlPanel session={props.session} />
 			<MovedTapPanel session={props.session} reveal={props.reveal} />

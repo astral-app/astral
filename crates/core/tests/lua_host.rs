@@ -3944,8 +3944,9 @@ fn voice_tracks_states_and_speaking() {
     start_host(&root, developer_settings(&root), None);
     assert!(events::needs_gateway_events());
     process(
-        r#"{"op":0,"t":"READY","d":{"user":{"id":"10"},"guilds":[{"id":"1","voice_states":[{"user_id":"11","channel_id":"5","self_mute":true}]}]}}"#,
+        r#"{"op":0,"t":"INITIAL_GUILD","d":{"id":"1","voice_states":[{"user_id":"11","channel_id":"5","self_mute":true}]}}"#,
     );
+    process(r#"{"op":0,"t":"READY","d":{"user":{"id":"10"},"guilds":[{"id":"2"}]}}"#);
     process(
         r#"{"op":0,"t":"VOICE_STATE_UPDATE","d":{"user_id":"10","channel_id":"5","guild_id":"1","self_deaf":true,"self_video":false}}"#,
     );
@@ -4578,6 +4579,46 @@ fn idle_start() {
     }
 
     assert_eq!(eval("astral.later", "return astral.state.started"), "true");
+    stop_host();
+}
+
+#[test]
+fn an_addon_that_starts_after_its_files_were_replaced_uses_its_own_files() {
+    const MANIFEST: &str = "id = 'astral.waits'\nname = 'Waits'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['events.gateway']\nactivate_on = ['event:TYPING_START']\n";
+    let (_turn, work) = &scenario("replaced_before_start");
+    let root = work.join("replaced-host");
+    let plugins = root.join("plugins");
+    plugin(
+        &root,
+        "astral.waits",
+        MANIFEST,
+        "astral.state.text = require('lib.old').text",
+    );
+    std::fs::create_dir_all(plugins.join("astral.waits/lib")).unwrap();
+    std::fs::write(
+        plugins.join("astral.waits/lib/old.lua"),
+        "return { text = 'old' }",
+    )
+    .unwrap();
+    start_host(&root, developer_settings(&root), None);
+    assert!(!running("astral.waits"));
+
+    let staging = plugins.join(".astral.waits.installing");
+    std::fs::create_dir_all(&staging).unwrap();
+    std::fs::write(
+        staging.join("manifest.toml"),
+        MANIFEST.replace("1.0", "1.1"),
+    )
+    .unwrap();
+    std::fs::write(staging.join("main.lua"), "astral.state.text = 'new'").unwrap();
+    astral_core::plugins::rollback::replace_keeping_previous(&plugins, "astral.waits", &staging)
+        .unwrap();
+    process(r#"{"op":0,"t":"TYPING_START","s":1,"d":{"user_id":"3","channel_id":"2"}}"#);
+    assert_eq!(eval("astral.waits", "return astral.state.text"), "old");
+
+    lua_host::reload("astral.waits");
+    process(r#"{"op":0,"t":"TYPING_START","s":2,"d":{"user_id":"3","channel_id":"2"}}"#);
+    assert_eq!(eval("astral.waits", "return astral.state.text"), "new");
     stop_host();
 }
 

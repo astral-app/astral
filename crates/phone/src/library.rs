@@ -1,10 +1,13 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use astral_core::wire::capture::{CapturedScreen, decode};
 use astral_core::wire::replay::{Replay, read};
 use astral_core::wire::transcode::map_strings;
 use astral_guest::Tree;
 use astral_mirror::{HeldRows, Snapshot, VIEWER_NAMES, View, compose};
+use serde_json::Value;
+
+const IDENTIFIER: &str = "accessibilityId";
 
 /// Another wording of a text, by the name of the property that holds it.
 pub type Reword = fn(&str, &str) -> Option<String>;
@@ -14,6 +17,8 @@ struct Source {
     applied: usize,
     tree: Tree,
     replay: Replay,
+    /// What the batches applied so far recorded, once a drawing needed it.
+    recorded: Option<Value>,
     reword: Option<Reword>,
 }
 
@@ -29,6 +34,7 @@ fn in_other_words(
     reword: Option<Reword>,
 ) -> Option<Vec<u8>> {
     let reword = reword?;
+
     let mut replace = |name: &str, original: &[u8]| {
         reword(name, std::str::from_utf8(original).ok()?).map(String::into_bytes)
     };
@@ -55,6 +61,7 @@ impl Source {
             replay: Replay::with_names(screen.properties.clone()),
             screen,
             reword,
+            recorded: None,
         }
     }
 
@@ -63,6 +70,7 @@ impl Source {
             self.applied = 0;
             self.tree = Tree::default();
             self.replay = Replay::with_names(self.screen.properties.clone());
+            self.recorded = None;
         }
 
         for bytes in &self.screen.batches[self.applied..through] {
@@ -71,6 +79,7 @@ impl Source {
 
             if let Some(batch) = read(bytes) {
                 self.replay.apply_batch(&batch);
+                self.recorded = None;
             }
         }
 
@@ -99,6 +108,31 @@ impl Library {
         self.sources.contains_key(name)
     }
 
+    /// Whether an element on any stage of the screen has one of `identifiers`.
+    pub fn shows_any(&self, name: &str, identifiers: &BTreeSet<String>) -> bool {
+        let Some(source) = self.sources.get(name) else {
+            return false;
+        };
+
+        let mut is_there = false;
+
+        let mut look = |property: &str, text: &[u8]| {
+            is_there = is_there
+                || (property == IDENTIFIER
+                    && std::str::from_utf8(text).is_ok_and(|text| {
+                        identifiers.contains(text.split(':').next().unwrap_or(text))
+                    }));
+
+            None
+        };
+
+        for batch in &source.screen.batches {
+            map_strings(batch, &source.screen.properties, &mut look);
+        }
+
+        is_there
+    }
+
     pub fn batches(&self, name: &str) -> usize {
         self.sources
             .get(name)
@@ -116,9 +150,13 @@ impl Library {
         let mut tree = source.tree.clone();
         let mut rows = None;
 
+        if shown.is_some() && source.recorded.is_none() {
+            source.recorded = source.replay.tree();
+        }
+
         if let Some((snapshot, view)) = shown
-            && let Some(replayed) = source.replay.tree()
-            && let Some(composed) = compose(&replayed, &source.screen.properties, snapshot, view)
+            && let Some(recorded) = &source.recorded
+            && let Some(composed) = compose(recorded, &source.screen.properties, snapshot, view)
         {
             let reworded =
                 in_other_words(&composed.batch, &source.screen.properties, source.reword);

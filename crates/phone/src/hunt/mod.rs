@@ -2,13 +2,17 @@
 //! its conditions went and by the values they compared.
 
 mod answers;
+pub mod effect;
 mod mutate;
+pub mod place;
+mod samples;
 mod screens;
 mod seeds;
 mod shown;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use astral_core::app;
 use astral_core::lua::branches::{self, BranchKind, Operand, Site};
 use astral_core::lua::host::{self, activity};
 use astral_pluto_vm::randomness;
@@ -24,7 +28,6 @@ const MOST_WAITING: usize = 4000;
 const MOST_KEPT: usize = 60;
 const MOST_SHRINKS: usize = 200;
 const MOST_PRESSES: usize = 5;
-const HOME: &str = "home";
 const MOST_TICKS: usize = 4;
 const TICK_MS: f64 = 50.0;
 const SHOWN_PAIRS: usize = 4;
@@ -171,6 +174,10 @@ pub struct Attempt {
 }
 
 impl Attempt {
+    fn from_start(deeds: Vec<Deed>) -> Self {
+        Self { seed: 0, deeds }
+    }
+
     fn with(&self, deeds: Vec<Deed>) -> Self {
         Self {
             seed: self.seed,
@@ -250,6 +257,8 @@ pub struct Hunt {
     crashes: BTreeMap<String, Crash>,
     unrepeated: BTreeMap<String, Crash>,
     trials: usize,
+    /// What the phone did since the last start.
+    effects: Vec<Value>,
     now_ms: f64,
     start: Moment,
 }
@@ -434,16 +443,24 @@ impl Hunt {
             crashes: BTreeMap::new(),
             unrepeated: BTreeMap::new(),
             trials: 0,
+            effects: Vec::new(),
             now_ms: simulator.now_ms(),
             start: simulator.save_moment(),
         })
     }
 
     fn reset(&mut self, simulator: &mut Simulator, seed: u32, watches: bool) {
-        let strayed = core::mem::take(&mut self.strayed);
+        self.reset_without(simulator, seed, watches);
+        host::set_enabled(&self.plugin, true);
+    }
+
+    /// Puts everything back and leaves the plugin turned off.
+    fn reset_without(&mut self, simulator: &mut Simulator, seed: u32, watches: bool) {
+        let has_sheet = app::phoenix_sheets::close_all();
+        let strayed = core::mem::take(&mut self.strayed) || has_sheet || app::page_open();
 
         if strayed {
-            simulator.visit(HOME);
+            simulator.close_pages();
         }
 
         simulator.put_back(&self.start, strayed);
@@ -457,9 +474,9 @@ impl Hunt {
         host::api::remove_storage(&self.plugin);
         host::set_enabled(&self.plugin, false);
         activity::clear();
+        self.effects.clear();
         simulator.web.forget(watches);
         randomness::choose(Some(seed));
-        host::set_enabled(&self.plugin, true);
     }
 
     fn perform(&mut self, simulator: &mut Simulator, deed: &Deed) {
@@ -473,10 +490,15 @@ impl Hunt {
         );
 
         act(simulator, &self.plugin, deed);
+        self.pass(simulator);
+    }
 
+    /// Lets what was just done play out.
+    fn pass(&mut self, simulator: &mut Simulator) {
         for _ in 0..MOST_TICKS {
             self.now_ms += TICK_MS;
-            let tick = simulator.tick(self.now_ms);
+            let mut tick = simulator.tick(self.now_ms);
+            self.effects.append(&mut tick.effects);
 
             if tick.frames.is_empty()
                 && tick.next.is_none_or(|next| next > TICK_MS)
@@ -889,7 +911,8 @@ fn fire_timer(plugin: &str, nth: usize) {
     }
 }
 
-pub(crate) fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
+/// Does one thing to the addon or the phone.
+pub fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
     match deed {
         Deed::Gateway { event } => simulator.gateway(event.clone()),
         Deed::Say { text } => simulator.say(text),
@@ -922,8 +945,19 @@ pub use screens::captures;
 
 pub(crate) use screens::{OwnControl, field, fields, is_drawn_by_addon, press, unpressed, visits};
 
-/// Does again what a hunt found, on a phone someone is looking at.
-pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
+/// What Discord and the phone can report while a screen is open.
+pub(crate) fn happenings(simulator: &Simulator) -> Vec<Deed> {
+    let events = seeds::events(simulator.server(), simulator.channel());
+
+    seeds::first_deeds(&events)
+        .into_iter()
+        .flatten()
+        .chain(seeds::sent(simulator.server(), simulator.channel()))
+        .collect()
+}
+
+/// Gets a phone someone is looking at ready to do again what was found on another one.
+pub fn prepare(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
     simulator.web.keep_everything(false);
 
     for deed in &attempt.deeds {
@@ -934,14 +968,24 @@ pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
 
     randomness::choose(Some(attempt.seed));
     restart(plugin);
+}
+
+/// Leaves the phone to whoever is looking at it.
+pub fn finish(simulator: &mut Simulator) {
+    randomness::choose(None);
+    let ends_ms = simulator.now_ms() + REPLAYED_ANSWERS_MS;
+    simulator.web.end_at(ends_ms);
+}
+
+/// Does again what a hunt found, on a phone someone is looking at.
+pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
+    prepare(simulator, plugin, attempt);
 
     for deed in &attempt.deeds {
         act(simulator, plugin, deed);
     }
 
-    randomness::choose(None);
-    let ends_ms = simulator.now_ms() + REPLAYED_ANSWERS_MS;
-    simulator.web.end_at(ends_ms);
+    finish(simulator);
 }
 
 pub(crate) fn restart(plugin: &str) {

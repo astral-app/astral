@@ -9,7 +9,8 @@ mod heights;
 pub mod look_alike;
 pub mod modes;
 pub mod movement;
-mod reach;
+pub mod old_information;
+pub(crate) mod reach;
 pub mod stage;
 pub mod trial;
 

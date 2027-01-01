@@ -7,6 +7,11 @@ pub const LONGEST: usize = 16 * 1024;
 const CHAT_FUNCTIONS: [&str; 3] = ["chat_liveliness", "chat_quiet_seconds", "chat_typing"];
 const LONGEST_QUIET_SECONDS: f32 = 3600.0;
 
+/// A shader is not told about messages that follow faster, as one that lights up for each would flash too often.
+pub const SHORTEST_QUIET_SECONDS: f64 = 0.4;
+
+const BUSY_SECONDS: f64 = 10.0;
+
 const FRAME: &str = "
 
 struct AstralInputs { clock: vec4f, colors: array<vec4f, 4>, chat: vec4f }
@@ -52,6 +57,18 @@ pub fn inputs(colors: &[u32], speed: f64, wakes: bool) -> Vec<f32> {
 
     inputs.extend([0.0, LONGEST_QUIET_SECONDS, 0.0, f32::from(u8::from(wakes))]);
     inputs
+}
+
+/// The numbers of a chat where a lot happens, for a check of a shader that reads them: it gets livelier and calms
+/// down again, messages arrive as fast as a shader is told, and people start and stop typing.
+pub fn busy_chat(seconds: f64) -> [f32; 3] {
+    let lively = 1.0 - (seconds / BUSY_SECONDS % 2.0 - 1.0).abs();
+
+    [
+        lively as f32,
+        (seconds % SHORTEST_QUIET_SECONDS) as f32,
+        (seconds.floor() % 4.0) as f32,
+    ]
 }
 
 /// Whether a theme's `paint` function reads anything about the chat.

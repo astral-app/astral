@@ -6,6 +6,7 @@ use astral_core::discord::cache;
 use astral_core::lua::fn_keyword::desugar;
 use astral_phone::addon_test::{AddonTest, Progress};
 use astral_phone::hunt::{Attempt, Deed, Hunt};
+use astral_phone::judge::trial::{Trial, Trying};
 use astral_phone::{Setup, Simulator, write_hunted_phone_test, write_hunted_test};
 use astral_world::World;
 use serde_json::{Value, json};
@@ -47,6 +48,15 @@ fn hunted(name: &str) -> (Simulator, PathBuf) {
 }
 
 fn phone_with(name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
+    phone_at(NOW_MS, |_| Value::Null, name, install)
+}
+
+pub fn phone_at(
+    now_ms: f64,
+    answer: fn(&Value) -> Value,
+    name: &str,
+    install: impl FnOnce(&Path),
+) -> (Simulator, PathBuf) {
     let root = std::env::temp_dir().join(format!("astral-hunt-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let plugins = root.join("plugins");
@@ -58,17 +68,17 @@ fn phone_with(name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
     .expect("settings");
     install(&plugins.join(name));
     let setup: Setup = serde_json::from_value(json!({
-        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": NOW_MS, "scene": "lounge",
+        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms, "scene": "lounge",
     }))
     .expect("a setup");
-    let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
+    let mut simulator = Simulator::start(setup, answer).expect("a phone");
     simulator.boot();
-    simulator.tick(NOW_MS);
+    simulator.tick(now_ms);
 
     (simulator, root)
 }
 
-fn copy_all(from: &Path, to: &Path) {
+pub fn copy_all(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("a folder");
 
     for entry in std::fs::read_dir(from).expect("a folder").flatten() {
@@ -98,13 +108,7 @@ fn released() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../packages/addons/plugins")
         .join(&name);
-    let manifest = std::fs::read_to_string(source.join("manifest.toml")).expect("a manifest");
-    let id = manifest
-        .lines()
-        .find_map(|line| line.strip_prefix("id = "))
-        .expect("an id")
-        .trim_matches('"')
-        .to_owned();
+    let id = id_in(&source);
     let (mut simulator, root) = phone_with(&name, |folder| copy_all(&source, folder));
     add_screens(&mut simulator);
     let begun = Instant::now();
@@ -124,7 +128,70 @@ fn released() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-fn add_screens(simulator: &mut Simulator) {
+/// `ADDON=folder LEFT_OUT=line cargo nextest run -p astral-phone --test phone out_of_date -- --ignored --nocapture`
+/// leaves out the refresh in that line of its main.lua.
+#[test]
+#[ignore = "judges a released addon"]
+fn out_of_date() {
+    let name = std::env::var("ADDON").expect("ADDON names a plugin folder");
+    let left_out = std::env::var("LEFT_OUT")
+        .ok()
+        .and_then(|line| line.parse::<usize>().ok());
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/addons/plugins")
+        .join(&name);
+    let id = id_in(&source);
+    let (mut simulator, root) = phone_with(&name, |folder| {
+        copy_all(&source, folder);
+
+        if let Some(line) = left_out {
+            leave_out(&folder.join("main.lua"), line);
+        }
+    });
+    add_screens(&mut simulator);
+    let begun = Instant::now();
+    let mut trying = Trying::begin(&mut simulator, &id, &Trial::OldInformation).expect("a trial");
+
+    while !trying.report().is_done() {
+        trying.step(&mut simulator);
+    }
+
+    println!(
+        "REPORT {name} {left_out:?} {} s {}",
+        begun.elapsed().as_secs(),
+        json!(trying.report())
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+fn leave_out(main: &Path, line: usize) {
+    let source = std::fs::read_to_string(main).expect("a source");
+    let changed: Vec<String> = source
+        .lines()
+        .enumerate()
+        .map(|(at, text)| {
+            if at + 1 == line {
+                text.replace("astral.ui.refresh(", "print(")
+            } else {
+                text.to_owned()
+            }
+        })
+        .collect();
+
+    std::fs::write(main, changed.join("\n")).expect("a changed source");
+}
+
+pub fn id_in(addon: &Path) -> String {
+    std::fs::read_to_string(addon.join("manifest.toml"))
+        .expect("a manifest")
+        .lines()
+        .find_map(|line| line.strip_prefix("id = "))
+        .expect("an id")
+        .trim_matches('"')
+        .to_owned()
+}
+
+pub fn add_screens(simulator: &mut Simulator) {
     for name in astral_phone::hunt::captures() {
         let bytes = std::fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))

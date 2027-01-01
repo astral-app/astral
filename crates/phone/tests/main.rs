@@ -1,11 +1,15 @@
 mod addon_test;
 mod bridge;
 mod bridge_log;
+mod came_from;
 mod chaos;
 mod data_package;
 mod delivery;
 mod device;
 mod dress;
+
+#[cfg(target_os = "macos")]
+mod effects;
 
 #[cfg(target_os = "macos")]
 mod fast_clock;

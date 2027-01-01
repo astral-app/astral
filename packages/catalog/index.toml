@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.93.0"
-published = "0.93.0"
-sequence = 227
+version = "0.95.1"
+published = "0.95.1"
+sequence = 239
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -903,14 +903,14 @@ permissions = ["network", "discord.api"]
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.35.0"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 base = "plugins/astral.declutter/"
 added = 1795582586
-updated = 1798671672
+updated = 1798770547
 
 [[plugins.authors]]
 name = "adrian"
@@ -3161,14 +3161,14 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.new-guild-settings"
 name = "New Guild Settings"
-version = "0.1.4"
+version = "0.1.5"
 min_api_version = "0.2.0"
 description = "Mutes servers you join and applies your notification defaults to them, or to any server from its long-press menu."
 icon = "BellIcon"
 permissions = ["events.gateway", "discord.api", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.new-guild-settings/"
 added = 1796377250
-updated = 1798203817
+updated = 1798749568
 
 [[plugins.authors]]
 name = "adrian"
@@ -3626,18 +3626,26 @@ id = "957164619061932045"
 [[plugins]]
 id = "astral.better-ban-reasons"
 name = "Better Ban Reasons"
-version = "0.0.6"
-min_api_version = "0.16.0"
+version = "0.0.7"
+min_api_version = "0.35.0"
 description = "Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen."
 icon = "HammerIcon"
 permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 base = "plugins/astral.better-ban-reasons/"
 added = 1797030606
-updated = 1798660134
+updated = 1798760211
 
 [[plugins.authors]]
 name = "Vanity"
 id = "1288283101402763326"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.16.0"
+commit = "6dd3adf42b404c2b835430013c191ab564407c77"
+folder = "packages/addons/plugins/better-ban-reasons"
+base = "plugins/astral.better-ban-reasons@0.0.6/"
+permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 
 [[plugins.previous]]
 version = "0.0.2"

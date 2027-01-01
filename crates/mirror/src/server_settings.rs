@@ -28,6 +28,7 @@ const MANAGE_WEBHOOKS: u64 = 1 << 29;
 const MANAGE_EXPRESSIONS: u64 = 1 << 30;
 const MANAGE_EVENTS: u64 = 1 << 33;
 const CREATE_EVENTS: u64 = 1 << 44;
+
 const ANY_SETTINGS: u64 = MANAGE_CHANNELS
     | MANAGE_GUILD
     | VIEW_AUDIT_LOG
@@ -97,9 +98,13 @@ const FILTERS_ABOUT: &str = "Choose if server members can share image-based medi
 const DESCRIPTION_ABOUT: &str = "Describe your community. This description will be displayed in external embeds of this server’s invite link.";
 
 fn last<'a>(tree: &'a Value, id: &str) -> Option<&'a Value> {
-    all(tree, &|node| prop(node, "accessibilityId") == id)
-        .last()
-        .copied()
+    tree["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .find_map(|child| last(child, id))
+        .or_else(|| (prop(tree, "accessibilityId") == id).then_some(tree))
 }
 
 fn holding<'a>(tree: &'a Value, child: &Value) -> Option<&'a Value> {
@@ -160,12 +165,14 @@ struct Place {
 fn row(id: String, spoken: String, place: &Place, lead: Node, words: Node) -> Node {
     let top = if place.first { 12.0 } else { 0.0 };
     let bottom = if place.last { 12.0 } else { 0.0 };
+
     let rounded = |node: Node| {
         node.set("radiusTopLeft", top)
             .set("radiusTopRight", top)
             .set("radiusBottomLeft", bottom)
             .set("radiusBottomRight", bottom)
     };
+
     let pressed = rounded(node("view").set("direction", "column").set("width", "fill"))
         .set("background", ink::TILE_FAINT)
         .set("pressFeedback", "none")
@@ -257,6 +264,7 @@ fn member_row(id: &str, person: &Person, place: &Place) -> Node {
             .set("align", "center")
             .with(text)
     };
+
     let words = node("view")
         .set("direction", "column")
         .set("align", "stretch")
@@ -509,9 +517,11 @@ impl<'a> Composer<'a> {
         let sheets = all(self.tree, &|node| {
             node["kind"] == "sheet" && last(node, SHEET).is_some()
         });
+
         let Some(sheet) = sheets.last().copied() else {
             return;
         };
+
         let server = &self.snapshot.server;
         let texts = of_kind(sheet, "text");
         self.server_icons(sheet);
@@ -541,6 +551,7 @@ impl<'a> Composer<'a> {
         }
 
         let buttons = all(sheet, &|node| prop(node, "role") == "button");
+
         let holds = |node: &Value, words: &str| {
             of_kind(node, "text")
                 .iter()
@@ -595,9 +606,11 @@ impl<'a> Composer<'a> {
                 && last(node, "Audit Log").is_some()
                 && last(node, "Overview").is_some()
         });
+
         let Some(page) = pages.last().copied() else {
             return;
         };
+
         self.server_icons(page);
         let name = of_kind(page, "text").first().copied();
         self.update(name, &[("text", self.snapshot.server.name.clone().into())]);
@@ -606,6 +619,7 @@ impl<'a> Composer<'a> {
 
     pub fn page_body(&self, title: &str) -> Option<&'a Value> {
         let tree = self.tree;
+        last(tree, title)?;
 
         all(tree, &|node| {
             let held: Vec<&Value> = children(node).collect();
@@ -665,6 +679,7 @@ impl<'a> Composer<'a> {
         let Some(page) = self.page_body("overview-title") else {
             return;
         };
+
         self.field(page, "Server Name", "name", None);
         self.field(
             page,
@@ -709,6 +724,7 @@ impl<'a> Composer<'a> {
         let Some(page) = self.page_body("guild-channels-title") else {
             return;
         };
+
         let Some(column) = of_kind(page, "scroll")
             .first()
             .and_then(|scroll| children(scroll).next())
@@ -716,6 +732,7 @@ impl<'a> Composer<'a> {
         else {
             return;
         };
+
         let spacer = children(column).next().and_then(id_of);
         let rows: Vec<Node> = self
             .snapshot
@@ -736,16 +753,20 @@ impl<'a> Composer<'a> {
         let sheets = all(self.tree, &|node| {
             prop(node, "accessibilityId").starts_with("settings-channel-")
         });
+
         let Some(title) = sheets.last().copied() else {
             return;
         };
+
         let pages = all(self.tree, &|node| {
             last(node, prop(title, "accessibilityId")).is_some()
                 && last(node, "channel-announcement-row").is_some()
         });
+
         let Some(page) = pages.last().copied() else {
             return;
         };
+
         let managing = self.managing();
         self.update(
             Some(title),
@@ -806,10 +827,13 @@ impl<'a> Composer<'a> {
         let Some(page) = self.page_body("roles-title") else {
             return;
         };
+
         let lists = of_kind(page, "list");
+
         let Some(list) = lists.first().copied() else {
             return;
         };
+
         let mut roles: Vec<(&String, &Role)> = self
             .snapshot
             .roles
@@ -847,16 +871,20 @@ impl<'a> Composer<'a> {
         let pages = all(self.tree, &|node| {
             node["kind"] == "scroll" && last(node, "guild.role.name").is_some()
         });
+
         let Some(page) = pages.last().copied() else {
             return;
         };
+
         self.field(page, "Role name", "name", None);
         let color = self.managing().values["color"].as_u64().unwrap_or_default();
+
         let shown = if color == 0 {
             "#99aab5".to_owned()
         } else {
             format!("#{color:06x}")
         };
+
         let row = last(page, "role-color");
         self.update(
             row,
@@ -912,9 +940,11 @@ impl<'a> Composer<'a> {
                 .first()
                 .map(|text| prop(text, "text"))
                 .unwrap_or_default();
+
             let Some((_, about)) = DESCRIPTIONS.iter().find(|(known, _)| *known == title) else {
                 continue;
             };
+
             self.update(
                 Some(row),
                 &[(
@@ -922,6 +952,7 @@ impl<'a> Composer<'a> {
                     format!("{title}, {}", about.trim_end()).into(),
                 )],
             );
+
             let Some(text) = texts.get(1).copied() else {
                 continue;
             };
@@ -957,10 +988,13 @@ impl<'a> Composer<'a> {
         let Some(page) = self.page_body("members-title") else {
             return;
         };
+
         let lists = of_kind(page, "list");
+
         let Some(list) = lists.first().copied() else {
             return;
         };
+
         let mut people: Vec<(&String, &Person)> = self
             .snapshot
             .people
@@ -993,6 +1027,7 @@ impl<'a> Composer<'a> {
         else {
             return;
         };
+
         let role = &self.view.managing.role;
         let mut people: Vec<(&String, &Person)> = self
             .snapshot
@@ -1014,6 +1049,7 @@ impl<'a> Composer<'a> {
         let Some(page) = self.page_body("guild-moderation-title") else {
             return;
         };
+
         let about = of_kind(page, "text").into_iter().find(|text| {
             text["props"]["spans"]
                 .as_array()

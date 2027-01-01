@@ -66,6 +66,7 @@ use crate::server_settings::{
     PERMISSIONS, ROLE, ROLE_MEMBERS, ROLES, SERVER, deed, drawn, field, merged,
 };
 
+use crate::came_from::{self, Trail};
 use crate::session::{Phone, Start};
 use crate::silence::Again;
 use crate::spoken::{Spoken, spoken};
@@ -176,6 +177,9 @@ pub struct Setup {
     /// The plugin whose values are kept from its first line on.
     #[serde(default)]
     pub watch: Option<String>,
+    /// Whether text is followed from where it enters an addon to the screen.
+    #[serde(default)]
+    pub follow_text: bool,
     /// The connection from the first moment on.
     #[serde(default)]
     pub network: Network,
@@ -712,6 +716,10 @@ impl Simulator {
             astral_core::lua::live_values::start(plugin);
         }
 
+        if setup.follow_text {
+            astral_core::lua::host::text_origins::start();
+        }
+
         let phone = Phone::start(start, &property_names(), ask);
         let channel = opening_channel(&server.as_told().snapshot())
             .unwrap_or_default()
@@ -831,6 +839,11 @@ impl Simulator {
         self.phone.why(node)
     }
 
+    /// Where a word on the screen came from, unless text is not followed.
+    pub fn came_from(&self, question: &came_from::Question) -> Option<Trail> {
+        came_from::came_from(&self.phone.tree()?, question)
+    }
+
     pub fn journal(&mut self) -> &Journal {
         self.shoot();
         &self.journal
@@ -867,6 +880,12 @@ impl Simulator {
     /// Whether the screen `route` names can be drawn now.
     pub fn has_screen(&self, route: &str) -> bool {
         routes::find(route, self.android).is_some_and(|screen| self.library.has(screen.capture))
+    }
+
+    /// Whether an element on the screen `route` names has one of `identifiers`.
+    pub fn screen_shows_any(&self, route: &str, identifiers: &BTreeSet<String>) -> bool {
+        routes::find(route, self.android)
+            .is_some_and(|screen| self.library.shows_any(screen.capture, identifiers))
     }
 
     pub fn channel(&self) -> &str {
@@ -2495,6 +2514,7 @@ impl Simulator {
         }
 
         text.clone_into(&mut self.draft);
+        app::composer_styles(text);
         self.stale = true;
     }
 
