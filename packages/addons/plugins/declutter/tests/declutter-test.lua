@@ -186,31 +186,38 @@ local fn intercept(route)
 	end
 	error($"nothing answers {route}")
 end
-local MESSAGES <const> = "{{author = {username = 'a', avatar_decoration_data = {}}}}"
-for _, route in ipairs({ "channels/1/messages", "users/@me/mentions" }) do
-	local response = intercept($"/api/v9/{route}")({}, { status = 200, body = MESSAGES })
-	assert(is_null(response.body[1].author.avatar_decoration_data), route)
+local fn answered(route, json, status = 200)
+	assert(intercept($"/api/v9/{route}")({}, { status = status, json = json }) == nil, "changes the answer in place")
+	return json
 end
-local pins = intercept("/api/v9/channels/1/messages/pins")({}, {
-	status = 200,
-	body = "{items = {{message = {author = {avatar_decoration_data = {}}}}}, has_more = false}",
+local fn messages()
+	return { { author = { username = "a", avatar_decoration_data = {} } } }
+end
+for _, route in ipairs({ "channels/1/messages", "users/@me/mentions" }) do
+	assert(is_null(answered(route, messages())[1].author.avatar_decoration_data), route)
+end
+local pins = answered("channels/1/messages/pins", {
+	items = { { message = { author = { avatar_decoration_data = {} } } } },
+	has_more = false,
 })
-assert(is_null(pins.body.items[1].message.author.avatar_decoration_data), "clears pinned messages")
-local search = intercept("/api/v9/guilds/1/messages/search")({}, {
-	status = 200,
-	body = "{total_results = 1, messages = {{{author = {avatar_decoration_data = {}}}}}}",
+assert(is_null(pins.items[1].message.author.avatar_decoration_data), "clears pinned messages")
+local search = answered("guilds/1/messages/search", {
+	total_results = 1,
+	messages = { { { author = { avatar_decoration_data = {} } } } },
 })
-assert(is_null(search.body.messages[1][1].author.avatar_decoration_data), "clears search results")
-assert(intercept("/api/v9/channels/1/messages")({}, { status = 403, body = MESSAGES }) == nil, "leaves an error alone")
+assert(is_null(search.messages[1][1].author.avatar_decoration_data), "clears search results")
+assert(not is_null(answered("channels/1/messages", messages(), 403)[1].author.avatar_decoration_data), "leaves an error alone")
+assert(intercept("/api/v9/channels/1/messages")({}, { status = 200 }) == nil, "leaves an answer alone that does not fit")
 
 change("profileFrames", true)
 change("badges", true)
-local profile = intercept("/api/v9/users/1/profile")({}, {
-	status = 200,
-	body = "{badges = {{id = 'x'}}, user = {username = 'a', collectibles = {}}, user_profile = {collectibles = {{type = 1}}}}",
+local profile = answered("users/1/profile", {
+	badges = { { id = "x" } },
+	user = { username = "a", collectibles = {} },
+	user_profile = { collectibles = { { type = 1 } } },
 })
-assert(is_null(profile.body.user_profile.collectibles) and type(profile.body.user.collectibles) == "table", "tells frames from nameplates")
-assert(type(profile.body.badges) == "table" and #profile.body.badges == 0, "clears badges, which sit beside the user")
+assert(is_null(profile.user_profile.collectibles) and type(profile.user.collectibles) == "table", "tells frames from nameplates")
+assert(type(profile.badges) == "table" and #profile.badges == 0, "clears badges, which sit beside the user")
 
 for _, key in ipairs({ "avatarDecorations", "serverTags", "badges" }) do
 	change(key, false)
