@@ -14,9 +14,11 @@ const APPEARS = {
 const EFFECT = {
 	attempt: { seed: 0, deeds: [{ kind: 'say' as const, text: 'hi' }] },
 	contrasts: [APPEARS],
+	place: { channel: '1', guild: '2', last_message: null, user: '3' },
 };
+const HERE = { seed: 0, deeds: [{ kind: 'say' as const, text: 'hi here' }] };
 
-type Input = { command: string };
+type Input = { command: string; deed?: object };
 
 function phoneThat(answers: (input: Input) => unknown) {
 	const asked: string[] = [];
@@ -70,11 +72,19 @@ test('the search ends with what it found', async () => {
 	expect(phone.asked).toEqual(['try', 'go_on']);
 });
 
-test('the steps are done one at a time and the phone is always handed back', async () => {
-	const phone = phoneThat(({ command }) => (command === 'outline' ? [7] : null));
+test('the steps are done one at a time, as the open phone can do them', async () => {
+	const done: unknown[] = [];
+	const phone = phoneThat(({ command, deed }) => {
+		if (command === 'act') {
+			done.push(deed);
+		}
+
+		return command === 'prepare' ? HERE : command === 'outline' ? [7] : null;
+	});
 
 	expect(await playEffect(phone, PLUGIN, EFFECT, () => true)).toEqual([7]);
 	expect(phone.asked).toEqual(['prepare', 'act', 'finish', 'outline']);
+	expect(done).toEqual(HERE.deeds);
 
 	phone.asked.length = 0;
 
