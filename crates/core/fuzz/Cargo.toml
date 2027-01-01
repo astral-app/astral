@@ -12,6 +12,7 @@ ignored = ["astral-pluto-vm"]
 
 [dependencies]
 libfuzzer-sys = "0.4"
+serde_json = "1"
 
 [dependencies.astral-core]
 path = ".."
