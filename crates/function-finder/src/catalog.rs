@@ -32,7 +32,7 @@ const PURE_GROUPS: [&str; 8] = [
     "astral.toml",
 ];
 
-const PURE_FUNCTIONS: [&str; 15] = [
+const PURE_FUNCTIONS: [&str; 17] = [
     "astral.crypto.equal",
     "astral.crypto.hmac_sha256",
     "astral.crypto.sha256",
@@ -48,6 +48,8 @@ const PURE_FUNCTIONS: [&str; 15] = [
     "astral.time.parse",
     "astral.time.parts",
     "astral.time.start_of",
+    "astral.time.zone",
+    "astral.time.zones",
 ];
 
 /// Functions whose answer is different every time.

@@ -2,8 +2,12 @@ use std::cell::RefCell;
 
 use core::ffi::c_int;
 
+use jiff::tz::TimeZone;
+
 use crate::api::Outcome;
 use crate::handle::Lua;
+use crate::host::api::field_text;
+use crate::host::named_zone;
 use crate::support::bridge::epoch_ms;
 use crate::support::local_clock::{local_time, offset_among};
 
@@ -35,10 +39,11 @@ pub struct Civil {
     pub millisecond: i64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Zone {
     Local,
     Utc,
+    Named(TimeZone),
 }
 
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
@@ -123,9 +128,11 @@ fn phone_offset(milliseconds: i64) -> Option<i64> {
 
 impl Zone {
     /// How far the clock in the zone is ahead of UTC at a moment.
-    fn offset(self, milliseconds: i64) -> i64 {
-        if self == Self::Utc {
-            return 0;
+    fn offset(&self, milliseconds: i64) -> i64 {
+        match self {
+            Self::Local => {}
+            Self::Utc => return 0,
+            Self::Named(zone) => return named_zone::offset_ms(zone, milliseconds),
         }
 
         let given = TEST_ZONE.with_borrow(|changes| offset_among(changes, milliseconds));
@@ -133,13 +140,13 @@ impl Zone {
         given.or_else(|| phone_offset(milliseconds)).unwrap_or(0)
     }
 
-    pub fn civil(self, milliseconds: i64) -> Civil {
+    pub fn civil(&self, milliseconds: i64) -> Civil {
         Civil::at(milliseconds + self.offset(milliseconds))
     }
 
     /// The moment at which the clock shows `civil`: the first one when the clock was set back, and
     /// as much later when it was set forward over it.
-    pub fn moment(self, civil: &Civil) -> i64 {
+    pub fn moment(&self, civil: &Civil) -> i64 {
         let shown = civil.milliseconds();
         let before = self.offset(shown - DAY_MS);
         let after = self.offset(shown + DAY_MS);
@@ -260,7 +267,7 @@ impl Reader<'_> {
 }
 
 /// The moment that a date such as `2026-12-25T18:00:00.000000+00:00` or `2026-12-25 18:00` names.
-pub fn parse(text: &str, zone: Zone) -> Option<i64> {
+pub fn parse(text: &str, zone: &Zone) -> Option<i64> {
     let mut reader = Reader {
         rest: text.trim().as_bytes(),
     };
@@ -305,7 +312,7 @@ pub struct Amount {
     pub milliseconds: i64,
 }
 
-pub fn add(milliseconds: i64, amount: Amount, zone: Zone) -> Option<i64> {
+pub fn add(milliseconds: i64, amount: Amount, zone: &Zone) -> Option<i64> {
     if amount.months == 0 && amount.days == 0 {
         return milliseconds.checked_add(amount.milliseconds);
     }
@@ -335,7 +342,7 @@ fn weekday(civil: &Civil) -> i64 {
     (days_from_civil(civil.year, civil.month, civil.day) + THURSDAY).rem_euclid(DAYS_PER_WEEK)
 }
 
-pub fn start_of(unit: &str, milliseconds: i64, zone: Zone) -> Option<i64> {
+pub fn start_of(unit: &str, milliseconds: i64, zone: &Zone) -> Option<i64> {
     let civil = zone.civil(milliseconds);
     let today = civil.midnight();
 
@@ -359,18 +366,24 @@ pub fn start_of(unit: &str, milliseconds: i64, zone: Zone) -> Option<i64> {
     Some(zone.moment(&start))
 }
 
-pub fn days_between(from: i64, to: i64, zone: Zone) -> i64 {
+pub fn days_between(from: i64, to: i64, zone: &Zone) -> i64 {
     let day = |moment| zone.civil(moment).midnight().milliseconds() / DAY_MS;
 
     day(to) - day(from)
 }
 
-fn zone_in(lua: &mut Lua, index: c_int) -> Zone {
-    if lua.table_flag(index, "utc") {
+fn zone_in(lua: &mut Lua, index: c_int) -> Result<Zone, String> {
+    if let Some(name) = field_text(lua, index, "zone") {
+        return named_zone::find(&name)
+            .map(Zone::Named)
+            .ok_or_else(|| format!("astral.time: this phone knows no time zone '{name}'"));
+    }
+
+    Ok(if lua.table_flag(index, "utc") {
         Zone::Utc
     } else {
         Zone::Local
-    }
+    })
 }
 
 fn moment_or_now(lua: &Lua, index: c_int) -> Result<i64, String> {
@@ -416,15 +429,15 @@ fn table_only(lua: &Lua, index: c_int, call: &str) -> Result<(), String> {
 }
 
 pub fn time_parse(lua: &mut Lua) -> Outcome {
-    let zone = zone_in(lua, 2);
-    let moment = lua.text(1).and_then(|text| parse(&text, zone));
+    let zone = zone_in(lua, 2)?;
+    let moment = lua.text(1).and_then(|text| parse(&text, &zone));
 
     give(lua, moment)
 }
 
 pub fn time_parts(lua: &mut Lua) -> Outcome {
     let moment = moment_or_now(lua, 1)?;
-    let zone = zone_in(lua, 2);
+    let zone = zone_in(lua, 2)?;
     let civil = zone.civil(moment);
     let day_of_year =
         days_from_civil(civil.year, civil.month, civil.day) - days_from_civil(civil.year, 1, 1) + 1;
@@ -454,7 +467,7 @@ pub fn time_parts(lua: &mut Lua) -> Outcome {
 
 pub fn time_from_parts(lua: &mut Lua) -> Outcome {
     table_only(lua, 1, "from_parts")?;
-    let zone = zone_in(lua, 2);
+    let zone = zone_in(lua, 2)?;
 
     let mut read = |name, fallback| {
         whole_field(lua, 1, name).map(|value: Option<i64>| value.unwrap_or(fallback))
@@ -496,7 +509,7 @@ fn sum(lua: &mut Lua, units: &[(&str, i64)]) -> Result<i64, String> {
 pub fn time_add(lua: &mut Lua) -> Outcome {
     let moment = lua.check_integer(1)?;
     table_only(lua, 2, "add")?;
-    let zone = zone_in(lua, 3);
+    let zone = zone_in(lua, 3)?;
 
     let amount = Amount {
         months: sum(lua, &[("years", MONTHS), ("months", 1)])?,
@@ -512,14 +525,14 @@ pub fn time_add(lua: &mut Lua) -> Outcome {
         )?,
     };
 
-    give(lua, add(moment, amount, zone))
+    give(lua, add(moment, amount, &zone))
 }
 
 pub fn time_start_of(lua: &mut Lua) -> Outcome {
     let unit = lua.check_text(1)?;
     let moment = moment_or_now(lua, 2)?;
-    let zone = zone_in(lua, 3);
-    let start = start_of(&unit, moment, zone).ok_or_else(|| {
+    let zone = zone_in(lua, 3)?;
+    let start = start_of(&unit, moment, &zone).ok_or_else(|| {
         format!(
             "astral.time.start_of: '{unit}' is not 'minute', 'hour', 'day', 'week', 'month' or 'year'"
         )
@@ -530,8 +543,44 @@ pub fn time_start_of(lua: &mut Lua) -> Outcome {
 
 pub fn time_days_between(lua: &mut Lua) -> Outcome {
     let (from, to) = (lua.check_integer(1)?, lua.check_integer(2)?);
-    let zone = zone_in(lua, 3);
-    lua.push_integer(days_between(from, to, zone));
+    let zone = zone_in(lua, 3)?;
+    lua.push_integer(days_between(from, to, &zone));
+
+    Ok(1)
+}
+
+/// What the clock in a named time zone shows, or nothing when the phone does not know the name.
+pub fn time_zone(lua: &mut Lua) -> Outcome {
+    let name = lua.check_text(1)?;
+    let moment = moment_or_now(lua, 2)?;
+
+    let Some(zone) = named_zone::find(&name) else {
+        lua.push_nil();
+        return Ok(1);
+    };
+
+    let reading = named_zone::read(&zone, moment);
+    lua.create_table(0, 4);
+    lua.push_str(&reading.name);
+    lua.set_field(-2, "name");
+    lua.push_str(&reading.abbreviation);
+    lua.set_field(-2, "abbreviation");
+    lua.push_integer(reading.offset_ms / MINUTE_MS);
+    lua.set_field(-2, "offset_minutes");
+    lua.push_bool(reading.is_dst);
+    lua.set_field(-2, "dst");
+
+    Ok(1)
+}
+
+pub fn time_zones(lua: &mut Lua) -> Outcome {
+    let names = named_zone::names();
+    lua.create_table(names.len() as c_int, 0);
+
+    for (position, name) in (1..).zip(&names) {
+        lua.push_str(name);
+        lua.raw_set_index(-2, position);
+    }
 
     Ok(1)
 }

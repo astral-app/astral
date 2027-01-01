@@ -1258,6 +1258,12 @@ astral.time = {}
 ---@field local_time? boolean
 ---@class astral.ZoneOptions
 ---@field utc? boolean Count in UTC instead of the phone's time zone.
+---@field zone? string Count in this time zone, such as "Europe/London", instead of the phone's; a name the phone does not know is an error. API 0.44.0.
+---@class astral.ZoneReading
+---@field name string the time zone's name, in its usual spelling
+---@field abbreviation string what the clock there is called at that moment, such as "GMT" or "BST", or "+03" where the place has no short name
+---@field offset_minutes integer How far the clock there is ahead of UTC at that moment.
+---@field dst boolean Daylight saving time is on.
 ---@class astral.TimeParts
 ---@field year integer
 ---@field month integer 1 to 12
@@ -1342,6 +1348,14 @@ function astral.time.start_of(unit, milliseconds, options) end
 ---@param options? astral.ZoneOptions
 ---@return integer
 function astral.time.days_between(from, to, options) end
+---What the clock in a time zone such as "Europe/London" is like at a time, or now; nil when the phone does not know that name. API 0.44.0.
+---@param name string
+---@param milliseconds? integer
+---@return astral.ZoneReading?
+function astral.time.zone(name, milliseconds) end
+---The names of the time zones the phone knows, sorted, for a list to pick from. Ask once and keep the answer. API 0.44.0.
+---@return string[]
+function astral.time.zones() end
 
 astral.base64 = {}
 ---Encodes bytes as standard base64.
