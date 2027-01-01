@@ -300,7 +300,7 @@ const PROGRAM: [u32; 12] = [
 fn draw_nodes() {
     use astral_core::wire::children::wire_expand_child_edits;
     use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
-    use astral_core::wire::out::Out;
+    use astral_core::wire::out::{Out, PropertyOut};
 
     let mut out = Out::batch();
     out.create(NATIVE, b"view", 1);

@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use super::fast_map::{HashMap, HashSet};
 use super::format::{Span, find_words, spans_of};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties;
 use super::tag::Op;
 

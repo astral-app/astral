@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::cursor::Cursor;
 use super::format::{Span, child, spans_of};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties::{self, AstralWireProperties};
 
 const MAX_PALETTE: usize = 1024;

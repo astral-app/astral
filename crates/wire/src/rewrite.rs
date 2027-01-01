@@ -24,7 +24,7 @@ use super::message_menu::{
 
 use super::message_text::wire_message_texts;
 use super::names::wire_color_names;
-use super::out::{AstralWireBuffer, Out, WIRE_VERSION};
+use super::out::{AstralWireBuffer, Out, PropertyOut, WIRE_VERSION};
 use super::pages::{wire_rewrite_pages, wire_set_template_source};
 use super::patch::wire_patch_nodes;
 use super::profile_tabs::wire_profile_tabs;
@@ -473,7 +473,8 @@ pub unsafe fn astral_wire_theme_page(buffer: *mut AstralWireBuffer) -> c_int {
 #[cfg(test)]
 mod tests {
     use super::{
-        AstralWireBuffer, Out, Span, Stage, WIRE_VERSION, recolored, rewrite, rewrite_with, scans,
+        AstralWireBuffer, Out, PropertyOut, Span, Stage, WIRE_VERSION, recolored, rewrite,
+        rewrite_with, scans,
     };
 
     use core::ffi::c_int;

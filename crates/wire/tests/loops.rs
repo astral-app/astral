@@ -9,7 +9,7 @@ use astral_wire::format::{MAX_SPANS, Span, scan};
 use astral_wire::ids::wire_set_current_channel;
 use astral_wire::insert::InsertMotion;
 use astral_wire::loops;
-use astral_wire::out::{AstralWireBuffer, Out};
+use astral_wire::out::{AstralWireBuffer, Out, PropertyOut};
 use astral_wire::properties::{NAMES, current, resolve_names};
 use astral_wire::rewrite::astral_wire_buffer_free;
 use astral_wire::shader::Painting;

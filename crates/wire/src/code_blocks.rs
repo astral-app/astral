@@ -13,7 +13,7 @@ use super::format::{
 };
 
 use super::ids::current_channel;
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::patch::wire_mark_refresh_busy;
 use super::properties;
 use astral_base::bridge::AstralRustString;

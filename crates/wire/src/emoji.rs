@@ -12,7 +12,7 @@ use super::format::{
     wire_scan,
 };
 
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties;
 
 pub type EmojiResolver = unsafe fn(*const c_char, *mut c_char, usize) -> c_int;

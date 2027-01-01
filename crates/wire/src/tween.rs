@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use super::insert::InsertMotion;
 use super::loops::{self, Swing};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties;
 use super::springs::{self, Channel};
 

@@ -8,7 +8,7 @@ use super::format::{
     wire_creation, wire_parent_of,
 };
 
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties::{self, AstralWireProperties};
 use super::tag::{Op, Tag};
 

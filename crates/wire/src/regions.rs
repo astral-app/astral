@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::format::{Span, batch_of, child, spans_of};
 use super::identifiers::accessibility_id;
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 
 const MAX_ANCHORS: usize = 64;
 

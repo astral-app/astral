@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use astral_wire::out::Out;
+use astral_wire::out::{Out, PropertyOut};
 use astral_wire::tag::{Op, Tag};
 
 use crate::child_change::put_child_change;

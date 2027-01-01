@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::cursor::Cursor;
 use super::format::{Span, batch_of, child, find_string, spans_of};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties;
 
 pub type SendTransform = unsafe fn(u64, *const c_char, *mut c_char, usize) -> c_int;

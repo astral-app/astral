@@ -13,7 +13,7 @@ use super::abi::{
 use super::children::node_record;
 use super::decorate::{TRACK_TIMESTAMP, tracked_value};
 use super::format::{Span, child, property_cursor, type_is};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties;
 
 pub type Relabeler =

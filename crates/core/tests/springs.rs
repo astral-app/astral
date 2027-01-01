@@ -1,5 +1,5 @@
 use astral_core::wire::format::{MAX_SPANS, Span, find_words, wire_scan};
-use astral_core::wire::out::Out;
+use astral_core::wire::out::{Out, PropertyOut};
 
 use astral_core::wire::springs::{
     Binding, Channel, Drag, Level, Refusal, Spring, animate, animate_from, drag, observe, program,

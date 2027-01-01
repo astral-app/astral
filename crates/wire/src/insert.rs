@@ -31,7 +31,7 @@ use super::format::{
     wire_creation, wire_parent_of,
 };
 
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 
 use super::patch::{
     c_strings, message_of_identifier, part_of, read_identifier, wire_mark_refresh_busy,

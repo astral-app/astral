@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use super::abi::{AstralMentionContext, AstralMentionDecoration, Callback, current_channel};
 use super::cursor::Cursor;
 use super::format::{Span, batch_of, child, property_cursor, spans_of, type_is};
-use super::out::{AstralWireBuffer, Out};
+use super::out::{AstralWireBuffer, Out, PropertyOut};
 use super::properties::{self, AstralWireProperties};
 
 const OPAQUE_ALPHA: u32 = 0xFF;
