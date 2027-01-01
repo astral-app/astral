@@ -77,6 +77,7 @@ export type ConsoleTab =
 	| 'timeline'
 	| 'history'
 	| 'recording'
+	| 'motion'
 	| 'discord'
 	| 'wire'
 	| 'components'

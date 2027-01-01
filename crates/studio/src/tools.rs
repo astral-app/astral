@@ -10,8 +10,8 @@ use serde_json::{Map, Value};
 use crate::{
     BundleRequest, BytecodeRequest, BytecodeSizes, CostRequest, FlowEdits, LintRequest,
     ManifestRequest, PlaceReply, PlaceRequest, PrintInput, addon_signing, bridge_jobs, clip,
-    icon_recipe, keyboard, language_server, palette, qr, selector, shader_layers, tap_macro, text,
-    theme,
+    icon_recipe, keyboard, language_server, motion, palette, qr, selector, shader_layers,
+    tap_macro, text, theme,
 };
 
 #[cfg(feature = "preview")]
@@ -103,6 +103,8 @@ tools! {
     "manifest_update": Json<toml_update::ManifestChange> => String = |Json(change)| toml_update::manifest(&change);
     "theme_update": Json<(String, String)> => String = |Json((theirs, ours))| toml_update::theme(&theirs, &ours);
     "native_insert": Json<(String, Map<String, Value>)> => String = |Json((kind, props))| Ok(native_insert::lua(&kind, &props));
+    "motion_calls": String => Vec<motion::MotionCall> = |source| Ok(motion::calls(&source));
+    "motion_write": Json<motion::MotionEdit> => String = |Json(edit)| motion::write(&edit);
     "tap_macro": Json<Vec<tap_macro::RecordedTap>> => String = |Json(taps)| Ok(tap_macro::skeleton(&taps));
     "diff": Json<(String, String)> => Vec<diff::Line> = |Json((before, after))| Ok(diff::lines(&before, &after));
     "sound_styles": Nothing => Vec<astral_sounds::Style> = |_| Ok(astral_sounds::styles());

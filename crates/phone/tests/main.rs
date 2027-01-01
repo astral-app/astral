@@ -32,6 +32,7 @@ mod score;
 mod silence;
 mod simulator;
 mod spoken;
+mod sprung;
 mod timeline;
 mod together;
 

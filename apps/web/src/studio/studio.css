@@ -846,6 +846,97 @@ button.console-row {
 	width: 80px;
 }
 
+.motion-boards {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	padding: 8px 0;
+}
+
+.motion-view {
+	max-width: 200px;
+}
+
+.motion-stage,
+.motion-curve {
+	position: relative;
+	flex: none;
+	overflow: hidden;
+	border-radius: 10px;
+	background: var(--wash);
+}
+
+.motion-card {
+	position: absolute;
+	top: 50px;
+	left: 64px;
+	display: grid;
+	width: 56px;
+	height: 40px;
+	border-radius: 10px;
+	font: var(--pg-meta);
+	place-items: center;
+}
+
+.motion-ghost {
+	border: 1px dashed var(--fg-3);
+	color: var(--fg-3);
+	cursor: grab;
+	touch-action: none;
+}
+
+.motion-ghost.fixed {
+	cursor: default;
+}
+
+.motion-live {
+	background: var(--accent);
+	pointer-events: none;
+}
+
+.motion-curve line {
+	stroke: var(--fg-3);
+	stroke-dasharray: 3 4;
+}
+
+.motion-curve .motion-now {
+	stroke: var(--danger);
+	stroke-dasharray: none;
+}
+
+.motion-curve polyline {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 2;
+}
+
+.motion-curve circle {
+	fill: var(--accent);
+	cursor: grab;
+	touch-action: none;
+}
+
+.motion-values {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	font: var(--pg-meta);
+}
+
+.motion-values fieldset {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.motion-values input {
+	width: 72px;
+	margin-left: 4px;
+}
+
 .history-scrubber {
 	display: flex;
 	align-items: center;

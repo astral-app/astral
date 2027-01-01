@@ -26,6 +26,7 @@ silence = ["apps/web/screens/flow.bin"]
 simulator = ["apps/web/screens", "packages/addons/plugins"]
 together = ["apps/web/screens", "packages/addons/plugins/voice-message-tools"]
 trials = ["apps/web/screens"]
+sprung = ["apps/web/screens/flow.bin"]
 timeline = ["apps/web/screens/flow.bin"]
 
 [dependencies]

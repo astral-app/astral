@@ -17,6 +17,7 @@ import type {
 	Press,
 } from './rust/studio-keyboard.gen';
 import type { GradientPreset, Palette, PaletteRequest } from './rust/studio-palette.gen';
+import type { MotionCall, MotionEdit } from './rust/studio-motion.gen';
 import type { SelectorCalls } from './rust/studio-selector.gen';
 import type { RecordedTap } from './rust/studio-tap-macro.gen';
 import type { Preview, Theme } from './rust/studio-theme.gen';
@@ -24,6 +25,8 @@ import type { Preview, Theme } from './rust/studio-theme.gen';
 export type {
 	DiffLine,
 	ManifestChange,
+	MotionCall,
+	MotionEdit,
 	RecordedTap,
 	SelectorCalls,
 	SignatureMessage,
@@ -206,6 +209,24 @@ export type OutlineSymbol = {
  */
 export function outline(source: string): OutlineSymbol[] {
 	return engine.tool('outline', source) as OutlineSymbol[];
+}
+
+/**
+ * Lists the calls that animate a view.
+ * @param source The Lua source.
+ * @returns The calls in the order they are written.
+ */
+export function motionCalls(source: string): MotionCall[] {
+	return engine.tool('motion_calls', source) as MotionCall[];
+}
+
+/**
+ * Writes an animation's numbers into its call.
+ * @param edit The source, which call, and its numbers.
+ * @returns The source with only those numbers changed.
+ */
+export function motionWrite(edit: MotionEdit): string {
+	return engine.tool('motion_write', edit) as string;
 }
 
 /**

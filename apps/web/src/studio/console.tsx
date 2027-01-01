@@ -16,6 +16,7 @@ import { NotebookPanel } from './notebook/notebook-panel';
 import { ProfilePanel } from './debugging/profile-panel';
 import { callText, costText, runLabel, timeline } from './activity';
 import { LessonPanel } from './lessons/lesson-panel';
+import { MotionPanel } from './motion/motion-panel';
 import { RecordingPanel } from './testing/recording-panel';
 import { TestsPanel } from './testing/tests-panel';
 import { PinsPanel } from './debugging/pins-panel';
@@ -38,6 +39,7 @@ const TABS: Tab[] = [
 	{ tab: 'timeline', label: 'Timeline' },
 	{ tab: 'history', label: 'History' },
 	{ tab: 'recording', label: 'Recording' },
+	{ tab: 'motion', label: 'Motion' },
 	{ tab: 'discord', label: 'Discord' },
 	{ tab: 'wire', label: 'Wire' },
 	{ tab: 'components', label: 'Components' },
@@ -69,6 +71,8 @@ export type ConsoleProps = {
 	toggle: () => void;
 	/** Shows a line of a file, main.lua by default. */
 	reveal: (line: number, path?: string) => void;
+	/** Changes the code of the open file. */
+	write: (text: string) => void;
 	/** Shows main.lua as a flow. */
 	showFlow: () => void;
 };
@@ -219,6 +223,13 @@ export function Console(props: ConsoleProps) {
 					</Match>
 					<Match when={props.session.consoleTab === 'recording'}>
 						<RecordingPanel session={props.session} title={props.title} />
+					</Match>
+					<Match when={props.session.consoleTab === 'motion'}>
+						<MotionPanel
+							session={props.session}
+							reveal={props.reveal}
+							write={props.write}
+						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'discord'}>
 						<WorldPanel control={props.session.control} />

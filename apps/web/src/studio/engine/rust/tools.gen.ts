@@ -32,6 +32,7 @@ import type * as StudioBridgeJobs from './studio-bridge-jobs.gen';
 import type * as StudioClip from './studio-clip.gen';
 import type * as StudioIconRecipe from './studio-icon-recipe.gen';
 import type * as StudioKeyboard from './studio-keyboard.gen';
+import type * as StudioMotion from './studio-motion.gen';
 import type * as StudioPalette from './studio-palette.gen';
 import type * as StudioPhone from './studio-phone.gen';
 import type * as StudioSelector from './studio-selector.gen';
@@ -60,6 +61,8 @@ export type Tools = {
 	manifest_update: { input: LintTomlUpdate.ManifestChange; reply: string };
 	theme_update: { input: [string, string]; reply: string };
 	native_insert: { input: [string, JsonObject]; reply: string };
+	motion_calls: { input: string; reply: Array<StudioMotion.MotionCall> };
+	motion_write: { input: StudioMotion.MotionEdit; reply: string };
 	tap_macro: { input: Array<StudioTapMacro.RecordedTap>; reply: string };
 	diff: { input: [string, string]; reply: Array<LintDiff.Line> };
 	sound_styles: { input: null; reply: Array<SoundsStyles.Style> };

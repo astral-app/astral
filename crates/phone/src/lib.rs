@@ -40,6 +40,7 @@ mod session;
 pub mod silence;
 mod simulator;
 pub mod spoken;
+mod sprung;
 mod store;
 mod suggest;
 mod theme;
