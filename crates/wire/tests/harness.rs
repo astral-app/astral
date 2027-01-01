@@ -2440,6 +2440,32 @@ fn segmented_rows_test() {
     popped();
 }
 
+fn unseen_navigator_test() {
+    rewritten(&removal(&[5, 10]));
+    rewritten(&Batch::overview_in_unseen_navigator());
+    assert_eq!(push_blocker(), None);
+
+    let page = AstralPageSpec {
+        title: c"astral".as_ptr(),
+        ..zeroed()
+    };
+
+    let line = pushed(&page);
+    assert!(line.contains("[3,5,[6,100,"), "{line}");
+    assert!(line.contains("[2,5,[[252,3,2]]]"), "{line}");
+    let line = popped();
+    assert!(line.contains("[2,5,[[252,3,1]]]"), "{line}");
+    assert!(line.contains("[3,5,[6,100]]"), "{line}");
+
+    let mut closed = batch();
+    closed.children(5, &[6]);
+    rewrite(&closed);
+    assert!(push_blocker().is_some());
+
+    rewritten(&removal(&[5, 10]));
+    rewritten(&Batch::overview());
+}
+
 fn settings_pages_test() {
     let plugin_rows = [AstralRowSpec {
         on: 1,
@@ -2619,6 +2645,7 @@ fn wire_harness_scenarios() {
     tint_test();
     settings_overview_test();
     settings_below_search_test();
+    unseen_navigator_test();
     settings_pages_test();
     segmented_rows_test();
     empty_page_test();
