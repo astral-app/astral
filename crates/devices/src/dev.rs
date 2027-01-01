@@ -364,6 +364,10 @@ impl Dev {
             eprintln!("{file} is not on the phone: {reason}");
         }
 
+        if serde_json::from_str::<Value>(&reply).is_ok_and(|reply| reply["kept"] == true) {
+            eprintln!("It did not start, so the version that worked before runs again.");
+        }
+
         Ok(())
     }
 
