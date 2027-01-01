@@ -18,6 +18,8 @@ import { callText, costText, runLabel, timeline } from './activity';
 import { LessonPanel } from './lessons/lesson-panel';
 import { MotionPanel } from './motion/motion-panel';
 import { RecordingPanel } from './testing/recording-panel';
+import { ReadyPanel } from './ready/ready-panel';
+import type { Studio } from './studio';
 import { TestsPanel } from './testing/tests-panel';
 import { PinsPanel } from './debugging/pins-panel';
 import { WireScreen } from './sim/wire-screen';
@@ -53,6 +55,7 @@ const TABS: Tab[] = [
 	{ tab: 'pair', label: 'Pair' },
 	{ tab: 'ask', label: 'Ask offline' },
 	{ tab: 'tests', label: 'Tests' },
+	{ tab: 'ready', label: 'Ready?' },
 	{ tab: 'pins', label: 'Pinned call' },
 	{ tab: 'debug', label: 'Debugger' },
 	{ tab: 'profile', label: 'Profile' },
@@ -62,6 +65,7 @@ const CONSOLE_TABS = new Set<string>([LESSON, ...TABS].map((entry) => entry.tab)
 
 export type ConsoleProps = {
 	session: Session;
+	studio: Studio;
 	workspace: Workspace;
 	plugin: string;
 	title: string;
@@ -73,6 +77,8 @@ export type ConsoleProps = {
 	reveal: (line: number, path?: string) => void;
 	/** Changes the code of the open file. */
 	write: (text: string) => void;
+	/** Opens the dialog that publishes the addon. */
+	publish: () => void;
 	/** Shows main.lua as a flow. */
 	showFlow: () => void;
 };
@@ -253,6 +259,15 @@ export function Console(props: ConsoleProps) {
 							session={props.session}
 							plugin={props.plugin}
 							reveal={props.reveal}
+						/>
+					</Match>
+					<Match when={props.session.consoleTab === 'ready'}>
+						<ReadyPanel
+							session={props.session}
+							studio={props.studio}
+							workspace={props.workspace}
+							reveal={props.reveal}
+							publish={props.publish}
 						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'wire'}>

@@ -182,6 +182,20 @@ An addon from a share link gets its own storage, named after everything in the l
 	To use what the phone can't simulate, push the plugin to a device.
 </Note>
 
+### Is it ready?
+
+**Ready?** in the panel under the code, or **Check everything first** in the publish dialog, runs every check of the studio on the open addon, one after another:
+
+- its details, by the catalog's own rules, and who is credited
+- its code, in every file
+- texts its languages lack
+- its tests on iOS and Android, and its tests on the phone
+- every screen on iOS and on Android, and again in Arabic and in German: screens that don't open, errors, text that is hard to read, names that scramble a line
+- every check of the **Tests** tab, such as movement, dead buttons and a whole day of interruptions
+- twenty seconds of looking for bugs
+
+What keeps it from being published comes first, notes after it, each with a way to the line, the tab or the steps on the phone. It says **Ready to publish** only when every check ran to its end and none found a problem. A check that could not run counts as a problem. Findings you accepted in the **Tests** tab count as notes. Changing the addon makes the answer outdated.
+
 ## The real Discord app on the studio's server
 
 `whizzler astral studio serve` answers as the studio's Discord over real HTTP and live events, on this computer only. `whizzler astral vphone pretend` makes a second app called Pretend Discord on the vphone, with data and a keychain of its own, and builds astral for it. Everything that app asks for goes to the studio's server. Log in with any email and password.

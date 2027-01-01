@@ -1,0 +1,35 @@
+.ready-detail {
+	margin: 2px 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.ready-steps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	margin: 0;
+	padding: 8px 0 0;
+	border-top: 1px solid var(--border);
+	color: var(--fg-3);
+	font-size: 12px;
+	list-style: none;
+}
+
+.ready-steps li::before {
+	content: '○ ';
+}
+
+.ready-steps li[data-state='running']::before {
+	content: '… ';
+}
+
+.ready-steps li[data-state='done']::before {
+	color: #23a55a;
+	content: '✓ ';
+}
+
+.ready-steps li[data-state='failed']::before {
+	color: #f23f43;
+	content: '✕ ';
+}
