@@ -848,6 +848,7 @@ mod held_request;
 mod icon_recipe;
 mod keyboard;
 mod language_server;
+mod motion;
 mod palette;
 
 #[cfg(feature = "preview")]

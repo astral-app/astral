@@ -18,6 +18,7 @@ use crate::device::Device;
 use crate::dress::{Captured, Dress};
 use crate::introduced;
 use crate::simulator::locate;
+use crate::sprung::Sprung;
 use crate::theme::LIGHT;
 use crate::uploads;
 use crate::web_answers;
@@ -84,6 +85,7 @@ pub struct Phone {
     dress: Dress,
     guest: Guest,
     shown: Replay,
+    sprung: Sprung,
     bridge: Arc<PhoneBridge>,
     changed: bool,
     unhandled: Vec<Value>,
@@ -96,6 +98,8 @@ impl Phone {
     pub fn start(start: Start, table: &[Option<String>], ask: Ask) -> Phone {
         let mut names = Names::default();
         names.adopt(table);
+        let mut sprung = Sprung::default();
+        sprung.learn(&names);
         let dress = Dress::new(start.device.android, start.device.discord_theme());
         let bridge = Arc::new(PhoneBridge::new(start.device.clone(), ask));
         bridge.set_secrets(start.secrets);
@@ -139,6 +143,7 @@ impl Phone {
         Phone {
             guest: Guest::new(names.id(IDENTIFIER)),
             shown: Replay::with_names(names.table().to_vec()),
+            sprung,
             names,
             dress,
             bridge,
@@ -174,6 +179,7 @@ impl Phone {
 
         if self.names.table().len() != known {
             self.shown.learn_names(self.names.table().to_vec());
+            self.sprung.learn(&self.names);
             astral_core::wire::properties::resolve_names(self.names.table());
         }
 
@@ -244,6 +250,7 @@ impl Phone {
 
         if let Some(batch) = replay::read(bytes) {
             self.shown.apply_batch(&batch);
+            self.sprung.observe(bytes);
             self.changed = true;
         }
     }
@@ -330,6 +337,15 @@ impl Phone {
             self.apply(&frame);
         }
 
+        if let Some(batch) = self
+            .sprung
+            .frame(now_ms)
+            .and_then(|frame| replay::read(&frame))
+        {
+            self.shown.apply_batch(&batch);
+            self.changed = true;
+        }
+
         let mut effects = self.bridge.take_effects();
         effects.append(&mut self.unhandled);
         effects.extend(self.unused_permissions_changed());
@@ -341,7 +357,7 @@ impl Phone {
             inbound: self.bridge.take_inbound(),
             injected: self.bridge.take_injected(),
             next_ms: soonest(
-                app::tween_wait(now_ms),
+                soonest(app::tween_wait(now_ms), self.sprung.next_ms()),
                 soonest(self.bridge.next_beat().map(ms_until), next_due_ms()),
             ),
         }
