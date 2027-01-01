@@ -63,9 +63,11 @@ pub fn all<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Vec<&'a Valu
 }
 
 pub fn named<'a>(tree: &'a Value, id: &str) -> Option<&'a Value> {
-    all(tree, &|node| prop(node, "accessibilityId") == id)
-        .first()
-        .copied()
+    if prop(tree, "accessibilityId") == id {
+        return Some(tree);
+    }
+
+    children(tree).find_map(|child| named(child, id))
 }
 
 pub fn of_kind<'a>(tree: &'a Value, kind: &str) -> Vec<&'a Value> {
