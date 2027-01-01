@@ -35,6 +35,7 @@ pub mod release_recipes;
 pub mod render;
 pub mod side_by_side;
 pub mod site_wasm;
+pub mod starters;
 pub mod step_times;
 pub mod studio_frames;
 pub mod studio_hand;

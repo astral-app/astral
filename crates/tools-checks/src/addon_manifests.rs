@@ -178,6 +178,60 @@ fn shader_folder(kind: AddonKind, folder: &Path) -> Option<PathBuf> {
     }
 }
 
+/// What type of addon without code a path holds: a theme's file, or the folder of a pack, shader or bundle.
+pub fn kind_of(path: &Path) -> Option<AddonKind> {
+    if path.is_file() {
+        return path
+            .extension()
+            .is_some_and(|extension| extension == "toml")
+            .then_some(AddonKind::Theme);
+    }
+
+    if path.join("main.lua").is_file() {
+        return None;
+    }
+
+    if bundle::PARTS
+        .iter()
+        .any(|part| path.join(part.path).exists())
+    {
+        return Some(AddonKind::Bundle);
+    }
+
+    let manifest = repo::read(&path.join(bundle::MANIFEST)).ok()?;
+    let is_plugin = toml::from_str::<toml::Table>(&manifest)
+        .is_ok_and(|manifest| manifest.contains_key("main"));
+
+    (!is_plugin).then_some(AddonKind::Pack)
+}
+
+/// Everything wrong with one addon without code, wherever its folder is.
+pub fn addon_problems(kind: AddonKind, path: &Path) -> Result<Vec<String>, String> {
+    let path = std::path::absolute(path).map_err(|error| error.to_string())?;
+    let manifest = match kind {
+        AddonKind::Theme => path.clone(),
+        _ => path.join(bundle::MANIFEST),
+    };
+    let mut problems = manifest_problems(kind, &stem(&path), &repo::read(&manifest)?);
+
+    if kind == AddonKind::Bundle {
+        problems.extend(bundle_problems(&path));
+    }
+
+    for folder in [path.clone(), path.join("shader")] {
+        let shader = folder.join(bundle::SHADER_FILE);
+
+        if shader.is_file() {
+            problems.extend(shader_problems(
+                &repo::read(&shader)?,
+                shader_speed(&folder),
+            ));
+        }
+    }
+
+    Ok(problems)
+}
+
 /// Bundles that share an id with an addon published on its own, which would win over the bundle's part.
 pub fn shared_bundle_ids(ids: &[(AddonKind, String)]) -> Vec<String> {
     ids.iter()

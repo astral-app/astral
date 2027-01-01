@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 
+use astral_addon_rules::AddonKind;
 use regex::Regex;
 
 use crate::flags::Flags;
 use crate::repo;
+use crate::starters::{Starter, starter_named};
 
 const TEST_STRINGS: &str = include_str!("../templates/strings.lua");
 
@@ -34,7 +36,8 @@ pub const TEMPLATES: [Template; 4] = [
     template!("interceptor", &["net.discord"]),
 ];
 
-const USAGE: &str = "usage: astral create [--template decorator|sheet|command|interceptor] [--name <name>] [--author <name>] [--dir <directory>] <id like astral.my-plugin>";
+const USAGE: &str = "usage: astral create [--template decorator|sheet|command|interceptor] [--name <name>] [--author <name>] [--dir <directory>] <id like astral.my-plugin>
+       astral create --template theme|icon-pack|emoji-pack|font-pack|sound-pack|shader|bundle [--name <name>] [--author <name>] [--dir <directory>] <id like my-theme>";
 
 pub fn template(name: &str) -> Option<&'static Template> {
     TEMPLATES.iter().find(|template| template.name == name)
@@ -103,6 +106,71 @@ pub fn sdk(arguments: &[String]) -> Result<(), String> {
     }
 }
 
+fn name_or(given: &str, slug: &str) -> String {
+    if !given.is_empty() {
+        return given.to_owned();
+    }
+
+    slug.split('-')
+        .map(|word| {
+            let mut characters = word.chars();
+            characters
+                .next()
+                .map(|first| first.to_uppercase().chain(characters).collect())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<String>>()
+        .join(" ")
+}
+
+fn write(target: &Path, contents: &[u8]) -> Result<(), String> {
+    std::fs::create_dir_all(target.parent().unwrap_or(Path::new("/")))
+        .map_err(|error| error.to_string())?;
+    std::fs::write(target, contents).map_err(|error| error.to_string())
+}
+
+fn start(starter: &Starter, flags: &Flags) -> Result<(), String> {
+    let pattern = Regex::new(r"^[a-z0-9]+(-[a-z0-9]+)*$").expect("pattern");
+
+    let [id] = flags.rest.as_slice() else {
+        return Err(USAGE.into());
+    };
+
+    if !pattern.is_match(id) {
+        return Err(USAGE.into());
+    }
+
+    let given = flags.get("dir");
+
+    let parent = if given.is_empty() {
+        repo::path(&["packages", "addons", starter.folder])
+    } else {
+        PathBuf::from(given)
+    };
+
+    let target = starter.path(&parent, id);
+
+    if target.exists() {
+        return Err(format!("{} already exists", target.display()));
+    }
+
+    let root = if starter.kind == AddonKind::Theme {
+        &parent
+    } else {
+        &target
+    };
+
+    for (path, contents) in
+        starter.files(id, &name_or(&flags.get("name"), id), &flags.get("author"))
+    {
+        write(&root.join(path), &contents)?;
+    }
+
+    println!("created {}", target.display());
+
+    Ok(())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("create")
         .string("name", "")
@@ -110,7 +178,13 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("dir", "")
         .string("template", "decorator")
         .parse(arguments)?;
-    let chosen = template(&flags.get("template")).ok_or(USAGE)?;
+    let wanted = flags.get("template");
+
+    if let Some(starter) = starter_named(&wanted) {
+        return start(starter, &flags);
+    }
+
+    let chosen = template(&wanted).ok_or(USAGE)?;
     let pattern = Regex::new(r"^[a-z0-9]+(\.[a-z0-9-]+)+$").expect("pattern");
 
     let [id] = flags.rest.as_slice() else {
@@ -122,21 +196,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     let slug = id.rsplit('.').next().unwrap_or(id);
-    let mut name = flags.get("name");
-
-    if name.is_empty() {
-        name = slug
-            .split('-')
-            .map(|word| {
-                let mut characters = word.chars();
-                characters
-                    .next()
-                    .map(|first| first.to_uppercase().chain(characters).collect())
-                    .unwrap_or_default()
-            })
-            .collect::<Vec<String>>()
-            .join(" ");
-    }
+    let name = name_or(&flags.get("name"), slug);
 
     let in_repository = flags.get("dir").is_empty();
 
@@ -153,10 +213,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let created = files(chosen, id, slug, &name, &flags.get("author"));
 
     for (path, contents) in created {
-        let target = folder.join(path);
-        std::fs::create_dir_all(target.parent().unwrap_or(Path::new("/")))
-            .map_err(|error| error.to_string())?;
-        std::fs::write(target, contents).map_err(|error| error.to_string())?;
+        write(&folder.join(path), contents.as_bytes())?;
     }
 
     println!("created {}", folder.display());

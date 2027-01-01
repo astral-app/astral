@@ -43,6 +43,9 @@ sha2 = "0.11"
 toml = "1.2"
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
+[dependencies.astral-addon-rules]
+path = "../addon-rules"
+
 [dependencies.astral-devices]
 path = "../devices"
 

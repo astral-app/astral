@@ -748,7 +748,7 @@ cargo binstall --git https://github.com/astral-app/astral astral-tools
 
 `cargo binstall` downloads the prebuilt `astral-dev` that every release attaches for Linux x86_64 and Apple silicon Macs, in seconds. Elsewhere, or without cargo-binstall, build it: `cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev`.
 
-- `astral-dev create [--template decorator|sheet|command|interceptor] <id>` scaffolds a plugin from a working example with its test; `astral-dev lsp` is the editor language server.
+- `astral-dev create [--template decorator|sheet|command|interceptor] <id>` scaffolds a plugin from a working example with its test, and `--template theme|icon-pack|emoji-pack|font-pack|sound-pack|shader|bundle <id>` starts any other addon with files that pass `astral-dev lint`; `astral-dev lsp` is the editor language server.
 - `astral-dev test [<folder> ...]` runs each plugin's `tests/*.lua` against astral's own Pluto, with the same harness the repository's plugins use.
 - `astral-dev lint [<folder> ...]` compiles every module and checks permissions and `res://` images.
 - `astral-dev keygen <dir>` writes `repo-signing.pem` (keep it secret) and `repo-signing.pub`.
