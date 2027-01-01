@@ -2892,7 +2892,7 @@ fn conflicts_json(plugin: &Plugin, all: &[*mut Plugin]) -> Vec<Value> {
         .collect()
 }
 
-pub use listing::plugins_json;
+pub use listing::{plugin_json, plugins_json};
 
 pub struct SyncedStorage {
     pub identifier: String,

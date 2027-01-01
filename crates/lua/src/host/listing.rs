@@ -214,6 +214,30 @@ impl Listed {
     }
 }
 
+/// What [`plugins_json`] says of one plugin, without writing out the others.
+pub fn plugin_json(identifier: &str) -> Option<Value> {
+    let (plugin, others) = {
+        let _held = lock();
+        let all = plugins();
+        let listed = |identifier: &str| {
+            all.iter()
+                .map(|plugin| unsafe { &**plugin })
+                .find(|plugin| plugin.identifier() == identifier)
+                .map(Listed::of)
+        };
+        let plugin = listed(identifier)?;
+        let others: Vec<Listed> = plugin
+            .conflicts
+            .iter()
+            .filter_map(|(other, _)| listed(other))
+            .collect();
+
+        (plugin, others)
+    };
+
+    Some(plugin.to_json(&others))
+}
+
 pub fn plugins_json() -> Value {
     let listed: Vec<Listed> = {
         let _held = lock();

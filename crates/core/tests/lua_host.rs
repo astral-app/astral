@@ -2784,6 +2784,8 @@ fn internal_plugins_stay_on() {
         (gate["internal"].as_bool(), gate["signed"].as_bool()),
         (Some(true), Some(true))
     );
+    assert_eq!(lua_host::plugin_json(identifier), Some(gate));
+    assert_eq!(lua_host::plugin_json("astral.not-there"), None);
     assert!(
         root.join("internal")
             .join(identifier)

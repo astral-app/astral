@@ -23,6 +23,7 @@ enum Method {
     Capabilities,
     Context,
     Plugins,
+    Plugin,
     SetEnabled,
     SetSwitch,
     SetChoice,
@@ -99,6 +100,7 @@ impl Method {
             "capabilities" => Method::Capabilities,
             "context" => Method::Context,
             "plugins" => Method::Plugins,
+            "plugin" => Method::Plugin,
             "setEnabled" => Method::SetEnabled,
             "setSwitch" => Method::SetSwitch,
             "setChoice" => Method::SetChoice,
@@ -268,6 +270,7 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
             "compatibility": READY,
         }),
         Method::Plugins => lua_host::plugins_json(),
+        Method::Plugin => lua_host::plugin_json(arguments.text(0)).unwrap_or(Value::Bool(false)),
         Method::SetEnabled => {
             lua_host::set_enabled(arguments.text(0), arguments.flag(1));
             Value::Null
