@@ -1327,7 +1327,7 @@ fn plugins_page() -> Page {
 fn missing_plugin_page() -> Page {
     let mut result = page(tr("ASTRAL_PLUGIN"), Vec::new());
     result.empty = Some(Empty {
-        icon: "res://ic_mana_puzzle_piece_minus".to_owned(),
+        icon: "res://ic_mana_puzzle_piece".to_owned(),
         body: tr("ASTRAL_THIS_PLUGIN_IS_NO_LONGER_INSTALLED").to_owned(),
         ..Empty::default()
     });
@@ -1521,7 +1521,7 @@ fn plugin_page(identifier: &str) -> Page {
             row(
                 "edit-source",
                 tr("ASTRAL_EDIT_SOURCE"),
-                "res://ic_mana_code",
+                "res://ic_mana_slash_box",
                 ROW_LINK,
             )
             .subtitle(tr("ASTRAL_EDIT_SOURCE_SUBTITLE")),
@@ -2215,7 +2215,7 @@ fn theme_rows(state: &Value) -> Vec<Row> {
         row(
             "theme-schedule",
             tr("ASTRAL_THEME_SCHEDULE"),
-            "res://ic_mana_moon",
+            "res://ic_mana_theme_midnight",
             ROW_SWITCH,
         )
         .subtitle(tr("ASTRAL_THEME_SCHEDULE_SUBTITLE"))
@@ -2723,7 +2723,7 @@ fn package_icon(package: &Value, identifier: &str) -> String {
     if !icon.is_empty() {
         mana_asset(&icon)
     } else {
-        "res://ic_mana_puzzle_piece_plus".into()
+        "res://ic_mana_puzzle_piece".into()
     }
 }
 

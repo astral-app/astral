@@ -830,7 +830,7 @@ kind = "view"
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/4:astral.row.theme-schedule/0:/0:"
 
 [screens.astral.props]
-uri = "res://ic_mana_moon"
+uri = "res://ic_mana_theme_midnight"
 margin = [4, 4, 16, 4]
 width = 24
 height = 24
@@ -4067,7 +4067,7 @@ kind = "view"
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/0:/4:astral.row.theme-schedule/0:/0:"
 
 [screens.astral.props]
-uri = "res://ic_mana_moon"
+uri = "res://ic_mana_theme_midnight"
 margin = [4, 4, 16, 4]
 width = 24
 height = 24
