@@ -392,6 +392,55 @@ jobs:
           PLUTO_TESTES: ${{ github.workspace }}/target/pluto/testes
         run: cargo test -p astral-pluto-vm --test pluto_vm upstream
 
+  addons:
+    name: Look for bugs in every addon
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers
+
+      - name: Build the simulated phone and the astral CLI
+        env:
+          RUSTC_BOOTSTRAP: "1"
+        run: |
+          set -euo pipefail
+          cargo test --profile author-tools --no-run -p astral-phone --test phone --message-format json > built.jsonl
+          echo "PHONE=$(jq -r 'select(.executable != null and .target.name == "phone") | .executable' built.jsonl | tail -1)" >> "$GITHUB_ENV"
+          cargo build -p astral-tools --bin astral
+
+      - name: Try events, settings, answers and taps on each addon
+        working-directory: crates/phone
+        env:
+          TRIALS: "1000"
+        run: |
+          set -euo pipefail
+          hunt() {
+            export HUNT=$1
+            timeout 600 "$PHONE" hunt::released --ignored --exact --nocapture 2>&1 | grep -a '^REPORT' \
+              || echo "::warning::$1 was not tried to the end" >&2
+          }
+          export -f hunt
+          find ../../packages/addons/plugins -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort \
+            | xargs -P 4 -I {} bash -c 'hunt "$1" > "$RUNNER_TEMP/$1.report"' _ {}
+          cat "$RUNNER_TEMP"/*.report > "$RUNNER_TEMP/reports.txt"
+          echo "$(grep -c '^REPORT' "$RUNNER_TEMP/reports.txt") addons tried"
+          jq -Rr 'ltrimstr("REPORT ") | fromjson | .id as $id | .crashes[] | "\($id): \(.failure.message | split("\n")[0])"' "$RUNNER_TEMP/reports.txt"
+
+      - name: Open an issue for each new bug
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: target/debug/astral issues bugs "$RUNNER_TEMP/reports.txt"
+
   llvm-tests:
     name: Run the Rust tests with LLVM
     runs-on: ubuntu-latest
@@ -541,7 +590,7 @@ jobs:
 
   report:
     name: Report failures
-    needs: [plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, llvm-tests, frames, screens, supply-chain, image, timers]
+    needs: [plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, addons, llvm-tests, frames, screens, supply-chain, image, timers]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:

@@ -301,5 +301,12 @@ pub fn first_deeds(events: &[Value]) -> Vec<Vec<Deed>> {
     }]);
     let timers = (0..TIMERS).map(|nth| vec![Deed::Timer { nth }]);
 
-    heard.chain(system).chain(said).chain(timers).collect()
+    let unstored = core::iter::once(vec![Deed::Unstored]);
+
+    heard
+        .chain(system)
+        .chain(said)
+        .chain(timers)
+        .chain(unstored)
+        .collect()
 }

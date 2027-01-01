@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
 
+use serde_json::json;
+
 use astral_tools::issues::{
-    Form, Issue, Plugin, authors_text, form_of, plan, read_plugins, sections, stale_after,
-    with_plugin_options,
+    Form, Issue, Plugin, authors_text, bugs_in, form_of, new_bugs, plan, read_plugins, sections,
+    stale_after, with_plugin_options,
 };
 
 const BUG_BODY: &str = "### Platform\n\niOS\n\n### How astral is installed\n\nSideloaded IPA\n\n### Where is the problem?\n\nA plugin\n\n### Plugin\n\nNone\n\n### Environment\n\ndebug card\n\n### What happened?\n\nThe button does nothing.\n\n### Steps to reproduce\n\nOpen astral";
@@ -183,4 +185,38 @@ fn mentions_authors_who_cannot_be_assigned() {
         authors_text("Mark All As Read", &["Vanitywya".into(), "xMimiez".into()]),
         "This is about Mark All As Read, which @Vanitywya and @xMimiez wrote."
     );
+}
+
+#[test]
+fn a_failing_addon_is_reported_once() {
+    let crash = |message: &str| {
+        json!({
+            "failure": { "message": message },
+            "steps": ["a restart"],
+            "test": "phone.restart()\n",
+        })
+    };
+    let reports = [
+        json!({ "id": "astral.calm", "crashes": [] }),
+        json!({ "id": "astral.one", "crashes": [crash("one:3: broke\ntrace"), crash("one:3: broke\nother")] }),
+        json!({ "id": "astral.two", "crashes": [crash("two:9: broke")] }),
+    ]
+    .map(|report| format!("REPORT {report}\n"))
+    .concat();
+    let found = bugs_in(&format!("running 1 test\n{reports}"));
+    assert_eq!(found.len(), 3);
+    assert!(found[0].text.contains("1. a restart"), "{}", found[0].text);
+
+    let fresh = new_bugs(found.clone(), &[]);
+    let titles: Vec<&str> = fresh.iter().map(|bug| bug.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "astral.one fails: one:3: broke",
+            "astral.two fails: two:9: broke"
+        ]
+    );
+
+    let known = [json!({ "body": format!("{}\ntext", fresh[0].marker) })];
+    assert_eq!(new_bugs(found, &known).len(), 1);
 }
