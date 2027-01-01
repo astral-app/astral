@@ -1,4 +1,6 @@
-use std::sync::OnceLock;
+use std::collections::VecDeque;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 const EVENT_FRAME: u8 = 1;
 const NODE_OFFSET: usize = 2;
@@ -16,6 +18,8 @@ const BATCH_FRAME: u8 = 4;
 const BATCH_HEADER: usize = 16;
 const BATCH_EXTRA_OFFSET: usize = 12;
 const LENGTH_PREFIX: usize = 4;
+const MAX_QUEUED: usize = 64;
+const LONGEST_QUEUED: Duration = Duration::from_secs(5);
 
 pub const PASS: i32 = 0;
 pub const HANDLED: i32 = 1;
@@ -427,6 +431,86 @@ fn filter_of(
     Remaining::Only(batch)
 }
 
+enum Waiting {
+    Event(Vec<u8>),
+    Act { message: u64, action: String },
+}
+
+struct Queued {
+    waiting: Waiting,
+    since: Instant,
+}
+
+static QUEUED: Mutex<VecDeque<Queued>> = Mutex::new(VecDeque::new());
+
+fn queued() -> MutexGuard<'static, VecDeque<Queued>> {
+    QUEUED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn keep(waiting: Waiting) -> bool {
+    let mut queued = queued();
+    queued.retain(|queued| queued.since.elapsed() < LONGEST_QUEUED);
+
+    if queued.len() == MAX_QUEUED {
+        return false;
+    }
+
+    queued.push_back(Queued {
+        waiting,
+        since: Instant::now(),
+    });
+
+    true
+}
+
+/// Keeps an event until Discord's own thread is ready for it, since nothing else may hand it one.
+pub fn queue(event: &[u8]) -> bool {
+    keep(Waiting::Event(event.to_vec()))
+}
+
+/// Keeps an action for a message, whose row may move before Discord's thread is ready.
+pub fn queue_act(message: u64, action: &str) -> bool {
+    keep(Waiting::Act {
+        message,
+        action: action.to_owned(),
+    })
+}
+
+/// Hands what waits to Discord after the dispatch it is getting now, until `send` answers something. The rest
+/// stays for the next one, except what has waited so long that nobody expects it any more.
+pub fn send_queued<T>(mut send: impl FnMut(&[u8]) -> Option<T>) -> Option<T> {
+    // What Discord does with one may queue more, which has to wait for its next dispatch.
+    let count = queued().len();
+
+    for _ in 0..count {
+        let next = queued().pop_front()?;
+
+        if next.since.elapsed() >= LONGEST_QUEUED {
+            continue;
+        }
+
+        let event = match next.waiting {
+            Waiting::Event(event) => event,
+            Waiting::Act { message, action } => {
+                let _held = super::wire();
+
+                match crate::wire::send_event::prepared_act(message, &action) {
+                    Ok(event) => event,
+                    Err(_) => continue,
+                }
+            }
+        };
+
+        let outcome = send(&[&VIEW_PREFIX[..VIEW_EVENT_OFFSET], &event].concat());
+
+        if outcome.is_some() {
+            return outcome;
+        }
+    }
+
+    None
+}
+
 pub fn observe(dispatch: &[u8]) -> Remaining {
     filter(dispatch, |_| PASS)
 }
@@ -601,6 +685,32 @@ mod tests {
             filter(&batch(&[mine.clone(), mine.clone()]), take_node_seven),
             Remaining::Nothing
         );
+    }
+
+    #[test]
+    fn queued_events_wait_for_the_next_dispatch() {
+        let sent = |stops_at: Option<usize>| {
+            let mut sent = Vec::new();
+            let outcome = send_queued(|event| {
+                sent.push(event.to_vec());
+                (Some(sent.len()) == stops_at).then_some(())
+            });
+            assert_eq!(outcome.is_some(), stops_at.is_some());
+            sent
+        };
+
+        for node in [7, 8, 9] {
+            assert!(queue(&frame(1, node, &[])));
+        }
+
+        assert!(queue_act(5, "reply"), "its message is gone by then");
+        assert_eq!(sent(Some(1)), [dispatched(1, 7)]);
+        assert_eq!(sent(None), [dispatched(1, 8), dispatched(1, 9)]);
+        assert!(sent(None).is_empty());
+
+        assert!(queue(&frame(1, 7, &[])));
+        queued()[0].since -= LONGEST_QUEUED;
+        assert!(sent(None).is_empty(), "too late to be expected");
     }
 
     #[test]

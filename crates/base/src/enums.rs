@@ -272,6 +272,14 @@ lua_enums! {
         Native = "native",
         Input = "input",
     }
+    MessageAct {
+        Reply = "reply",
+        Edit = "edit",
+        AddReaction = "add_reaction",
+        CopyText = "copy_text",
+        ViewProfile = "view_profile",
+        OpenMenu = "message_actions",
+    }
     InsertPosition {
         Start = "start",
         End = "end",
