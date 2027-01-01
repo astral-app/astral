@@ -78,7 +78,6 @@ impl Batch {
     }
 
     fn skeleton(&mut self) {
-        self.create(5, "navigator", 0);
         self.create(50, "navigator", 0);
         self.create(51, "view", 0);
         self.create(6, "view", 0);
@@ -133,18 +132,29 @@ impl Batch {
 
     /// Settings as Discord drew it until 361.0 (128703): the search is the list's first row.
     pub fn overview() -> Batch {
-        Batch::settings(false)
+        Batch::settings(false, true)
     }
 
     /// Settings with the search above the list, as Discord has drawn it since 361.0 (128717).
     #[allow(dead_code, reason = "only the page tests open the newer layout")]
     pub fn overview_below_search() -> Batch {
-        Batch::settings(true)
+        Batch::settings(true, true)
     }
 
-    fn settings(is_search_outside: bool) -> Batch {
+    /// The same settings in a navigator that Discord made before astral watched.
+    #[allow(dead_code, reason = "only the page tests miss the navigator")]
+    pub fn overview_in_unseen_navigator() -> Batch {
+        Batch::settings(true, false)
+    }
+
+    fn settings(is_search_outside: bool, sees_navigator: bool) -> Batch {
         let mut batch = Batch::default();
         batch.byte(1);
+
+        if sees_navigator {
+            batch.create(5, "navigator", 0);
+        }
+
         batch.skeleton();
         batch.create(10, "view", 0);
         batch.create(11, "input", 0);

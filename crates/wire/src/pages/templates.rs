@@ -1,5 +1,8 @@
+use crate::children::{discord_children, node_record};
+
 use super::{
-    Batch, Ordering, ROLE_COUNT, Role, Span, State, TEMPLATE_SOURCE, Tag, batch_of, type_is,
+    Batch, Navigator, Ordering, ROLE_COUNT, Role, Span, State, TEMPLATE_SOURCE, Tag, batch_of,
+    type_is,
 };
 
 const SETTINGS_ANCESTOR_LIMIT: usize = 8;
@@ -43,6 +46,23 @@ fn scroll_and_content(batch: &Batch, list: i32) -> (i32, i32) {
     }
 
     (0, list)
+}
+
+/// Whether Discord made a view before astral watched, so that nothing is known of it but its children.
+fn was_made_unseen(id: i32) -> bool {
+    node_record(id).is_none_or(|record| record.kind.is_empty())
+}
+
+/// Takes the unseen view that holds the settings screen for the navigator, which Discord makes first of all.
+fn adopt_navigator(state: &mut State, id: i32, shown: i32) {
+    let children = discord_children(id);
+    let index = children.iter().position(|child| *child == shown);
+
+    state.navigators.push(Navigator {
+        id,
+        index: index.map_or(0, |index| index as i32),
+        children,
+    });
 }
 
 pub(super) fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
@@ -145,6 +165,7 @@ pub(super) fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
     let mut ancestor = get(&ids, Role::Root);
     let mut screen = 0;
     let mut navigator = None;
+    let mut unseen = None;
 
     for _ in 0..SETTINGS_ANCESTOR_LIMIT {
         screen = ancestor;
@@ -168,6 +189,18 @@ pub(super) fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
             navigator = Some(ancestor);
             break;
         }
+
+        if unseen.is_none() && was_made_unseen(ancestor) {
+            unseen = Some((ancestor, screen));
+        }
+    }
+
+    if navigator.is_none()
+        && let Some((id, shown)) = unseen
+    {
+        adopt_navigator(state, id, shown);
+        navigator = Some(id);
+        screen = shown;
     }
 
     let Some(navigator) = navigator else {
