@@ -137,7 +137,6 @@ jobs:
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
           ASTRAL_PASSED_TESTS: /astral-cache/passed-tests
-          ASTRAL_PASSED_TESTS_MODE: check
 
       - name: Archive the affected tests
         id: archive

@@ -96,7 +96,7 @@ fn a_test_that_gets_slow_is_named_on_its_first_run() {
         before,
     );
 
-    assert_eq!((found.known, found.ran), (1, 5));
+    assert_eq!((found.known, found.ran, found.agreed), (1, 5, 1));
     assert_eq!(found.wrong, ["core missed"]);
     assert_eq!(
         found.reasons,
