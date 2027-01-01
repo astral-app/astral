@@ -1,0 +1,5 @@
+VIEW_BANNER = "Lihat banner"
+SAVE = "Simpan"
+SHARE = "Bagikan"
+FAILED = "Gambar tidak bisa dibuka. Coba lagi."
+SAVE_FAILED = "Gambar tidak bisa disimpan. Coba lagi."

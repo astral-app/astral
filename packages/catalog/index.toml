@@ -3865,6 +3865,7 @@ name = "Mime | N0_.q3"
 id = "957164619061932045"
 
 [[plugins]]
+<<<<<<< HEAD
 id = "astral.pin-dms"
 name = "Pin DMs"
 version = "0.0.1"
@@ -3884,6 +3885,18 @@ permissions = [
 base = "plugins/astral.pin-dms/"
 added = 1798689730
 updated = 1798689730
+=======
+id = "astral.picture-links"
+name = "Picture Links"
+version = "0.0.1"
+min_api_version = "0.27.0"
+description = "Tap a profile banner to open it, see avatars at full size, and save or share either."
+icon = "ImageIcon"
+permissions = ["discord.users", "media.offer", "net.discord", "ui.insert", "ui.patch", "ui.press", "ui.toasts"]
+base = "plugins/astral.picture-links/"
+added = 1798689564
+updated = 1798689564
+>>>>>>> 15beb7c48a5a2c1e9cdab8a2ac5901de2a4436e7
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
