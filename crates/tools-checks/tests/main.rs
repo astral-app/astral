@@ -1,6 +1,7 @@
 mod assert_values;
 mod examples;
 mod introduced;
+mod mutants;
 mod old_paths;
 mod phoenix_defaults;
 mod plugin_replay;
