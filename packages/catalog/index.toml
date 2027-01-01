@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.95.0"
 published = "0.95.0"
-sequence = 236
+sequence = 237
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -903,7 +903,7 @@ permissions = ["network", "discord.api"]
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.35.0"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
