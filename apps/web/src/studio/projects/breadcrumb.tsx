@@ -2,8 +2,11 @@ import './breadcrumb.css';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/solid/popover';
 
+import { Show } from 'solid-js';
+
 import type { Studio } from '~/studio/studio';
 import type { Workspace } from '~/studio/workspace/workspace';
+import { FolderIcon } from '~/ui/icons';
 
 import { draftKind } from './actions';
 import { Finder } from './finder';
@@ -24,6 +27,10 @@ type BreadcrumbProps = {
  */
 export function Breadcrumb(props: BreadcrumbProps) {
 	const kind = () => kindEntry(props.studio.mode);
+	const followed = () =>
+		props.workspace.folder.following === props.workspace.projects.open?.addon
+			? props.workspace.folder.name
+			: undefined;
 	const folder = () =>
 		props.workspace.projects.currentProject?.name ?? draftKind(props.workspace);
 
@@ -39,6 +46,14 @@ export function Breadcrumb(props: BreadcrumbProps) {
 					/
 				</span>
 				<span class='pg-project-name'>{props.workspace.title}</span>
+				<Show when={followed()}>
+					{(name) => (
+						<span class='sw-followed' title={`Follows the folder ${name()}`}>
+							<FolderIcon />
+							{name()}
+						</span>
+					)}
+				</Show>
 				<svg class='pg-caret' viewBox='0 0 16 16' aria-hidden='true'>
 					<path d='M4 6l4 4 4-4' />
 				</svg>

@@ -88,6 +88,25 @@ export function addonId(kind: AddonKind, name: string): string {
 }
 
 /**
+ * The folder an addon is published in.
+ * @param id Its ID.
+ * @param name Its name.
+ * @returns The folder's name.
+ */
+export function folderName(id: string, name: string): string {
+	return slug(id.replace(/^astral\./, ''), slug(name));
+}
+
+/**
+ * Reads a text out of a manifest.
+ * @param value What the manifest holds.
+ * @returns The text, empty when it's something else.
+ */
+export function textIn(value: unknown): string {
+	return typeof value === 'string' ? value : '';
+}
+
+/**
  * Puts a name into a source that carries one: a theme's TOML or a pack's manifest.
  * @param kind What the addon is.
  * @param source Its source.

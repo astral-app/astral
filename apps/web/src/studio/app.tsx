@@ -1016,6 +1016,8 @@ export function StudioApp() {
 					/>
 					<Console
 						session={session}
+						studio={studio}
+						publish={() => setPublishOpen(true)}
 						workspace={workspace}
 						plugin={workspace.projects.open?.addon ?? 'draft'}
 						title={workspace.title}
@@ -1099,6 +1101,14 @@ export function StudioApp() {
 			<PublishDialog
 				open={publishOpen()}
 				onOpenChange={setPublishOpen}
+				check={() => {
+					setPublishOpen(false);
+					session.consoleTab = 'ready';
+
+					if (layout.panelHidden) {
+						toggleConsole();
+					}
+				}}
 				studio={studio}
 				workspace={workspace}
 			/>

@@ -427,14 +427,14 @@ fn a_backup_names_the_bundle_and_not_its_parts() {
         "bundles": [{"id": "campfire"}],
     });
     let mut store = unsafe { astral_core::settings::store::store(handle) }.expect("settings");
-    let export = backup::export(&mut store, &storage, "0.0.1", &installed);
+    let export = backup::export(&mut store, &storage, None, "0.0.1", &installed);
     let read = astral_core::support::toml_json::parse(&export.text).expect("backup");
     assert_eq!(read["marketplace"]["themes"], json!([]));
     assert_eq!(read["marketplace"]["bundles"], json!(["campfire"]));
 
     let later = export.text.replace("bundles = [", "holograms = [");
     let import =
-        backup::import(&mut store, &storage, later.as_bytes(), &json!({})).expect("import");
+        backup::import(&mut store, &storage, None, later.as_bytes(), &json!({})).expect("import");
     assert!(import.installs.is_empty() && import.unlisted.is_empty());
     drop(store);
     std::fs::remove_dir_all(root).expect("cleanup");

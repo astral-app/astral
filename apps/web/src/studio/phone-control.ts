@@ -675,8 +675,8 @@ export class PhoneControl {
 		this.cutWhenOffline();
 	}
 
-	private startsWith() {
-		return askRules('phone_start', { conditions: this.#conditions.get() });
+	private startsWith(conditions = this.#conditions.get()) {
+		return askRules('phone_start', { conditions });
 	}
 
 	private isOffline(): boolean {
@@ -1289,9 +1289,10 @@ export class PhoneControl {
 	/**
 	 * Turns on a second phone like this one, unseen and in a small server, to try things on. Its simulated Discord
 	 * answers, and nothing it does opens a real connection.
+	 * @param unlike What to choose differently on it, such as its language.
 	 * @returns The phone and the id of the addon on it. Stop the phone when done.
 	 */
-	async spare(): Promise<{ phone: SimulatedPhone; plugin: string }> {
+	async spare(unlike: Choice[] = []): Promise<{ phone: SimulatedPhone; plugin: string }> {
 		const addon = this.#addon?.();
 
 		if (!addon) {
@@ -1299,10 +1300,14 @@ export class PhoneControl {
 		}
 
 		const phone = new SimulatedPhone();
+		const conditions = unlike.reduce(
+			(chosen, choice) => askRules('phone_choose', { conditions: chosen, choice }).conditions,
+			this.#conditions.get(),
+		);
 
 		await phone.start({
 			files: phoneFiles(addon),
-			setup: { ...this.setup(null), scene: null },
+			setup: { ...this.setup(null, conditions), scene: null },
 			style: this.#look,
 			session: null,
 			isolated: true,
@@ -1500,9 +1505,9 @@ export class PhoneControl {
 		};
 	}
 
-	private setup(server: JsonObject | null): JsonObject {
-		const { zone, platform, shape } = this.#conditions.get();
-		const { scene, api, device } = this.startsWith();
+	private setup(server: JsonObject | null, conditions = this.#conditions.get()): JsonObject {
+		const { zone, platform, shape } = conditions;
+		const { scene, api, device } = this.startsWith(conditions);
 
 		return {
 			version: released.trim(),

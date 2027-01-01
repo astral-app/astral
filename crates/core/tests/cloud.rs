@@ -579,6 +579,28 @@ fn only_other_devices_can_be_signed_out_from_the_list() {
 }
 
 #[test]
+fn each_earlier_copy_can_be_put_back() {
+    use astral_core::app::cloud::copies::{Copies, read};
+    use astral_core::settings::sync_copies_page::rows;
+
+    let answer = json!({ "copies": [
+        { "revision": 12, "updatedAt": 1_798_000_000_000_i64, "bytes": 2048 },
+        { "revision": 9, "updatedAt": 1_797_000_000_000_i64, "bytes": 10 },
+    ] });
+    let Copies::Listed(listed) = read(Ok(answer)) else {
+        panic!("the list reads");
+    };
+    let shown = rows(&listed);
+    assert_eq!(shown.len(), 2);
+    assert_eq!(
+        shown[0].button.as_ref().map(|button| button.key.as_str()),
+        Some("copy-restore.12")
+    );
+    assert!(rows(&[])[0].button.is_none());
+    assert!(matches!(read(Ok(json!({}))), Copies::Failed(_)));
+}
+
+#[test]
 fn only_addons_of_a_known_kind_are_asked_about_when_sent_from_the_website() {
     use astral_core::app::cloud::sent_installs::read;
 
@@ -607,6 +629,7 @@ fn the_stored_data_page_lists_everything_the_service_keeps() {
             "plugins": { "installs": [{ "id": "a" }, { "id": "b" }] },
             "themes": { "installs": [{ "id": "c" }] },
         } } },
+        "sync_copies": [{}],
         "workspace": null,
         "reviews": [{}],
         "review_reports": [],
@@ -629,6 +652,7 @@ fn the_stored_data_page_lists_everything_the_service_keeps() {
         ("account", "Ada"),
         ("devices", "1"),
         ("sync", "3"),
+        ("copies", "1"),
         ("workspace", "0"),
         ("reviews", "1"),
         ("reports", "0"),

@@ -1,9 +1,12 @@
 use astral_sync_format::{DEVICE_KEYS, is_own_theme};
 use serde_json::{Map, Value, json};
 
+use crate::plugins::on_disk::{Kept, Places};
 use crate::plugins::storage::Storage;
+use crate::support::base64::{decode_base64, encode_base64};
 
 use crate::plugins::bundles::is_part;
+use crate::plugins::files::valid_name;
 use crate::plugins::marketplace::current_catalog;
 use crate::plugins::repositories::{self, Repository};
 use crate::settings::store::Store;
@@ -16,6 +19,9 @@ const MAX_PLUGIN_ID: usize = 128;
 const MAX_SETTING_KEY: usize = 64;
 const THEMES: &str = "themes";
 const OWN_THEMES: &str = "own_themes";
+const FILES: &str = "files";
+const DATABASE: &str = "database";
+const SAVED_PARTS: [&str; 3] = ["storage", FILES, DATABASE];
 const ASK_PERMISSIONS: &str = "ask-permissions";
 
 pub const KINDS: [(&str, &str); 8] = [
@@ -140,13 +146,14 @@ fn encoded(backup: &Value) -> String {
     )
 }
 
-fn largest_storage(backup: &Value) -> Option<String> {
+fn largest_part(backup: &Value) -> Option<(String, &'static str)> {
     backup["plugins"]
         .as_object()?
         .iter()
-        .filter_map(|(id, entry)| Some((id, entry.get("storage")?.to_string().len())))
-        .max_by_key(|(_, size)| *size)
-        .map(|(id, _)| id.clone())
+        .flat_map(|(id, entry)| SAVED_PARTS.map(|part| (id, part, entry.get(part))))
+        .filter_map(|(id, part, saved)| Some((id, part, saved?.to_string().len())))
+        .max_by_key(|(_, _, size)| *size)
+        .map(|(id, part, _)| (id.clone(), part))
 }
 
 fn fitted(mut backup: Value, limit: usize) -> Export {
@@ -154,22 +161,71 @@ fn fitted(mut backup: Value, limit: usize) -> Export {
     let mut left_out = Vec::new();
 
     while text.len() > limit {
-        let Some(id) = largest_storage(&backup) else {
+        let Some((id, part)) = largest_part(&backup) else {
             break;
         };
 
         if let Some(entry) = backup["plugins"][&id].as_object_mut() {
-            entry.remove("storage");
+            entry.remove(part);
         }
 
-        left_out.push(id);
+        if !left_out.contains(&id) {
+            left_out.push(id);
+        }
+
         text = encoded(&backup);
     }
 
     Export { text, left_out }
 }
 
-pub fn export(store: &mut Store, storage: &Storage, version: &str, installed: &Value) -> Export {
+fn keep_on_disk(entry: &mut Map<String, Value>, kept: &Kept) {
+    if !kept.files.is_empty() {
+        let files: Map<String, Value> = kept
+            .files
+            .iter()
+            .map(|(name, contents)| (name.clone(), encode_base64(contents).into()))
+            .collect();
+        entry.insert(FILES.into(), Value::Object(files));
+    }
+
+    if let Some(database) = &kept.database {
+        entry.insert(DATABASE.into(), encode_base64(database).into());
+    }
+}
+
+/// Puts back an addon's files and database where the backup has some.
+fn restore_on_disk(places: &Places, plugin: &str, entry: &Value) {
+    let files = entry.get(FILES).and_then(Value::as_object);
+    let database = entry.get(DATABASE).and_then(Value::as_str);
+
+    if files.is_none() && database.is_none() {
+        return;
+    }
+
+    let mut kept = places.read(plugin);
+
+    if let Some(files) = files {
+        kept.files = files
+            .iter()
+            .filter_map(|(name, contents)| Some((name.clone(), decode_base64(contents.as_str()?)?)))
+            .collect();
+    }
+
+    if let Some(database) = database.and_then(decode_base64) {
+        kept.database = Some(database);
+    }
+
+    places.replace(plugin, &kept);
+}
+
+pub fn export(
+    store: &mut Store,
+    storage: &Storage,
+    places: Option<&Places>,
+    version: &str,
+    installed: &Value,
+) -> Export {
     let mut astral = store
         .snapshot()
         .get("astral")
@@ -208,6 +264,10 @@ pub fn export(store: &mut Store, storage: &Storage, version: &str, installed: &V
 
         if !stored.is_empty() {
             entry.insert("storage".into(), Value::Object(stored));
+        }
+
+        if let Some(places) = places.filter(|places| places.used(id) <= MAX_BACKUP as u64) {
+            keep_on_disk(&mut entry, &places.read(id));
         }
 
         plugin_settings.insert(id.to_owned(), Value::Object(entry));
@@ -323,6 +383,7 @@ pub fn resolve(wanted: Vec<Wanted>, catalog: &Value) -> (Vec<Value>, Vec<Wanted>
 pub fn import(
     store: &mut Store,
     storage: &Storage,
+    places: Option<&Places>,
     contents: &[u8],
     installed: &Value,
 ) -> Result<Import, &'static str> {
@@ -376,6 +437,10 @@ pub fn import(
         }
 
         restore_storage(storage, plugin, entry);
+
+        if let Some(places) = places.filter(|_| valid_name(plugin)) {
+            restore_on_disk(places, plugin, entry);
+        }
     }
 
     store.save();

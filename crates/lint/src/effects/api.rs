@@ -185,13 +185,14 @@ const NAMED: [(&str, &[&str]); 16] = [
     ("ui.web_auth", &[NETWORK]),
 ];
 
-const WITHOUT_PERMISSION: [(&str, &[&str]); 6] = [
+const WITHOUT_PERMISSION: [(&str, &[&str]); 7] = [
     ("astral.commands.list", &[]),
     ("astral.commands.register", &[]),
     ("astral.commands.unregister", &[]),
     ("astral.discord.authorize", &[NETWORK]),
     ("astral.settings.set", &[STORAGE]),
     ("astral.ui.refresh", &[REDRAW]),
+    ("astral.ui.refresh_when_loaded", &[REDRAW]),
 ];
 
 const HANDLE_CALLS: [(&str, &str); 7] = [

@@ -376,31 +376,6 @@ local fn card(link)
 	}
 end
 
-local RETRY_MS = 500
-local RETRIES = 6
-local retries = {}
-local waiting = {}
-
-local fn redraw_waiting()
-	local messages = waiting
-	waiting = {}
-	for message_id in messages do
-		astral.ui.refresh({ message = message_id })
-	end
-end
-
-local fn retry_later(message_id)
-	local count = retries[message_id] or 0
-	if count >= RETRIES then
-		return
-	end
-	retries[message_id] = count + 1
-	if next(waiting) == nil then
-		astral.time.after(RETRY_MS, redraw_waiting)
-	end
-	waiting[message_id] = true
-end
-
 local recent, recent_count = {}, 0
 
 local fn remember_recent(data)
@@ -438,8 +413,8 @@ end)
 astral.ui.insert({ id = "message.content:" }, fn(node)
 	local message = node.message_id and node.channel_id and astral.discord.message(node.channel_id, node.message_id)
 	local content = message?.content or recent[node.message_id]
-	if node.message_id and not content then
-		retry_later(node.message_id)
+	if node.message_id and node.channel_id and not content then
+		astral.ui.refresh_when_loaded(node.channel_id, node.message_id)
 		return nil
 	end
 	local cards = {}

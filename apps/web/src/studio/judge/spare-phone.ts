@@ -14,16 +14,18 @@ export function pause(length: number): Promise<void> {
  * Tries something on a second phone like the open one and turns it off again.
  * @param control The open phone.
  * @param work What to do on the second one.
+ * @param unlike What to choose differently on it, such as its language.
  * @returns What the work found.
  */
 export async function onSparePhone<T>(
 	control: PhoneControl,
-	work: (phone: SimulatedPhone) => Promise<T>,
+	work: (phone: SimulatedPhone, plugin: string) => Promise<T>,
+	unlike: Parameters<PhoneControl['spare']>[0] = [],
 ): Promise<T> {
-	const { phone } = await control.spare();
+	const { phone, plugin } = await control.spare(unlike);
 
 	try {
-		return await work(phone);
+		return await work(phone, plugin);
 	} finally {
 		phone.stop();
 	}

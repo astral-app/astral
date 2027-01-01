@@ -124,6 +124,10 @@ Projects are saved in the browser. Signed in, they also sync to your astral acco
 
 The studio can be open in several tabs and on several computers at once. The newest change to an addon wins and shows up in an editor that has it open, where you can undo it. If two of them changed the same addon, the version that lost is in its **Version history**.
 
+### Your own editor
+
+**Use your own editor…** in the project menu asks for the folder of one addon on your computer. The studio opens what is in it, and each time any editor saves, adds, renames or deletes a file there, the phone starts again with it. The name of the folder stands beside the addon's name while the studio follows it. Nothing is ever written to the folder: when you also changed the addon in the studio, it asks which version to use, and the other one stays in the version history. It works in Chrome and Edge on a computer; other browsers can't give a page a folder. A bundle can't follow a folder, as its parts are addons of their own.
+
 ## Bundles
 
 A bundle is one addon made of a theme, a shader, an icon, emoji, font and sound pack, or any of these, that people install and apply in one tap. Make one with **New addon**, then **Bundle**, and pick each part from your projects or press **New** to start an empty one. The phone shows all the parts at once; sounds play in the sound pack's builder.
@@ -181,6 +185,20 @@ An addon from a share link gets its own storage, named after everything in the l
 <Note>
 	To use what the phone can't simulate, push the plugin to a device.
 </Note>
+
+### Is it ready?
+
+**Ready?** in the panel under the code, or **Check everything first** in the publish dialog, runs every check of the studio on the open addon, one after another:
+
+- its details, by the catalog's own rules, and who is credited
+- its code, in every file
+- texts its languages lack
+- its tests on iOS and Android, and its tests on the phone
+- every screen on iOS and on Android, and again in Arabic and in German: screens that don't open, errors, text that is hard to read, names that scramble a line
+- every check of the **Tests** tab, such as movement, dead buttons and a whole day of interruptions
+- twenty seconds of looking for bugs
+
+What keeps it from being published comes first, notes after it, each with a way to the line, the tab or the steps on the phone. It says **Ready to publish** only when every check ran to its end and none found a problem. A check that could not run counts as a problem. Findings you accepted in the **Tests** tab count as notes. Changing the addon makes the answer outdated.
 
 ## The real Discord app on the studio's server
 

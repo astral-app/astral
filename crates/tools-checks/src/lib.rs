@@ -23,6 +23,7 @@ pub mod lua_keywords;
 pub mod lua_modern;
 pub mod lua_permissions;
 pub mod lua_strings;
+pub mod mutants;
 pub mod objc_boxing;
 pub mod objc_index;
 pub mod old_paths;
