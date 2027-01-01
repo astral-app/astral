@@ -24,6 +24,8 @@ export type DrawRequest = { tree: Layout.Tree; frames: Record<string, Layout.Fra
 
 export type FlowEdits = { source: string; edits: Array<LintFlowEdit.Edit> };
 
+export type InputsRequest = { begins_s: number; first: number; frames: number; colors: Array<number>; speed: number; busy: boolean };
+
 export type LayersRequest = { offsets: Array<[number, number]> } & DrawRequest;
 
 export type LintRequest = { source: string; entries?: Array<[string, string]> | null; literals?: Array<[string, string]>; warnings?: Array<string>; error?: string | null; files?: Record<string, string> };

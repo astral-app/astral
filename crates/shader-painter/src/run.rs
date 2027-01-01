@@ -33,7 +33,7 @@ struct Held {
 pub struct Runner<'m> {
     module: &'m Module,
     constants: Vec<Option<Value>>,
-    clock: Value,
+    inputs: Value,
     turns: usize,
 }
 
@@ -70,7 +70,11 @@ impl<'m> Runner<'m> {
         let mut runner = Runner {
             module,
             constants: vec![None; module.global_expressions.len()],
-            clock: Value::Many(Rc::new(vec![four(0), Value::Many(Rc::new(colors))])),
+            inputs: Value::Many(Rc::new(vec![
+                four(0),
+                Value::Many(Rc::new(colors)),
+                four(COLORS + 1),
+            ])),
             turns: 0,
         };
 
@@ -390,7 +394,7 @@ impl<'m> Runner<'m> {
         let whole = match root {
             Root::Local(local) => &held.locals[local.index()],
             Root::Global(global) if self.module.global_variables[global].binding.is_some() => {
-                &self.clock
+                &self.inputs
             }
             Root::Global(_) => return Err(unsupported("a variable outside a function")),
         };

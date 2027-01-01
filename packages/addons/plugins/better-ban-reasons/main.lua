@@ -649,6 +649,15 @@ end
 section:switch("askWhenEmpty", t("ASK_WHEN_EMPTY"), true, { subtitle = t("ASK_WHEN_EMPTY_SUBTITLE") })
 section:button("diagnostics", t("DIAG_TITLE"), open_diagnostics, { subtitle = t("DIAG_SUBTITLE") })
 
+-- How to stop each ban that waits for an answer.
+local waiting = {}
+
+local CANCELLED <const> = {
+	status = CANCELLED_STATUS,
+	headers = { ["content-type"] = "application/json" },
+	body = astral.json.encode({ message = "Ban cancelled", code = 0 }),
+}
+
 local fn hold_ban(request)
 	local typed = discord_reason(request)
 	local chosen = label_alive() and picked_reason() or nil
@@ -678,6 +687,7 @@ local fn hold_ban(request)
 			return
 		end
 		done = true
+		waiting[request.id] = nil
 		answer()
 		if sheet then
 			sheet:close()
@@ -689,11 +699,7 @@ local fn hold_ban(request)
 	end
 
 	local fn cancel()
-		settle(|| -> astral.net.respond(request.id, {
-			status = CANCELLED_STATUS,
-			headers = { ["content-type"] = "application/json" },
-			body = astral.json.encode({ message = "Ban cancelled", code = 0 }),
-		}))
+		settle(|| -> astral.net.respond(request.id, CANCELLED))
 	end
 
 	local fn render()
@@ -752,9 +758,19 @@ local fn hold_ban(request)
 			end
 		end
 	end)
+	waiting[request.id] = settle
 	astral.time.after(ANSWER_TTL_MS, cancel)
 	return astral.net.HOLD
 end
 
-astral.net.intercept({ method = "PUT", path = BAN_PATH, request = hold_ban })
-astral.net.intercept({ method = "POST", path = BULK_BAN_PATH, request = hold_ban })
+-- Timers stand still while the phone sleeps, so astral's own limit can run out first.
+local fn never_ban_late(request)
+	local settle = waiting[request.id]
+	if settle then
+		settle(fn() end)
+	end
+	return CANCELLED
+end
+
+astral.net.intercept({ method = "PUT", path = BAN_PATH, request = hold_ban, expired = never_ban_late })
+astral.net.intercept({ method = "POST", path = BULK_BAN_PATH, request = hold_ban, expired = never_ban_late })

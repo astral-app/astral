@@ -133,13 +133,19 @@ fn set_aside(root: &Path, identifier: &str, data: Data) -> bool {
     encoded(&copy).is_some_and(|contents| write_atomically(&newer, &contents))
 }
 
+/// Puts the older data back. When that fails its only copy stays, so the next start tries again.
 fn put_back(root: &Path, identifier: &str, store: &mut Store, storage: &Storage) -> bool {
     let returning = path(root, identifier, RETURNING_SUFFIX);
-    let returned = read_copy(&returning).is_some_and(|copy| {
+    let copy = read_copy(&returning);
+    let is_readable = copy.is_some();
+    let returned = copy.is_some_and(|copy| {
         read(store, storage, identifier).is_some_and(|newer| set_aside(root, identifier, newer))
             && put(store, storage, identifier, &copy.data)
     });
-    remove(&returning);
+
+    if returned || !is_readable {
+        remove(&returning);
+    }
 
     if !returned {
         log(
@@ -206,6 +212,8 @@ fn read_live(identifier: &str) -> Option<Data> {
 
 /// Keeps what the installed version saved, just before an update replaces it.
 pub fn updating(root: &Path, identifier: &str) {
+    remove(&path(root, identifier, RETURNING_SUFFIX));
+
     if let Some(data) = read_live(identifier) {
         keep(root, identifier, data, false);
     }
