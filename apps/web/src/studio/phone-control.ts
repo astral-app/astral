@@ -1261,6 +1261,48 @@ export class PhoneControl {
 		await this.phone.tool('phone_addon_test', { command: 'stop' });
 	}
 
+	/**
+	 * Runs a phone test on a second phone that nobody sees.
+	 * @param addon The addon to put on it.
+	 * @param file The test file's path.
+	 * @param source The test.
+	 * @returns Why it failed, or nothing when it passed.
+	 */
+	async testUnseen(addon: PhoneAddon, file: string, source: string): Promise<string | undefined> {
+		const phone = new SimulatedPhone();
+
+		try {
+			await phone.start({
+				files: phoneFiles(addon),
+				setup: { ...this.setup(null), scene: null },
+				style: this.#look,
+				session: null,
+				isolated: true,
+			});
+
+			return await new Promise<string | undefined>((resolve, reject) => {
+				phone.onEffect((effect) => {
+					if (effect.kind !== 'addonTest') {
+						return;
+					}
+
+					const { progress } = effect as unknown as PhoneTestNews;
+
+					if (progress.state === 'passed') {
+						resolve(undefined);
+					} else if (progress.state === 'failed') {
+						resolve(progress.message);
+					}
+				});
+				phone
+					.tool('phone_addon_test', { command: 'begin', addon: addon.id, file, source })
+					.catch(reject);
+			});
+		} finally {
+			phone.stop();
+		}
+	}
+
 	private endTest(message: string) {
 		const listener = this.#testing;
 

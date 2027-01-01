@@ -8,6 +8,7 @@ import { Button } from '~/ui';
 
 import { CrawlPanel } from './crawl-panel';
 import { EffectPanel } from './effect-panel';
+import { FindEdit } from './find-edit-panel';
 import { HuntPanel } from './hunt-panel';
 import { PhoneTests } from './phone-tests';
 import { runTests, testCells, testFiles, type Platform, type TestResult } from './run-tests';
@@ -106,7 +107,18 @@ export function TestsPanel(props: TestsPanelProps) {
 								</Show>
 							</div>
 							<Show when={finished(cell) && cell.error}>
-								{(error) => <pre class='console-pre tests-error'>{error()}</pre>}
+								{(error) => (
+									<>
+										<pre class='console-pre tests-error'>{error()}</pre>
+										<FindEdit
+											session={props.session}
+											file={cell.file}
+											source={props.session.files[cell.file] ?? test()}
+											platform={cell.platform}
+											error={error()}
+										/>
+									</>
+								)}
 							</Show>
 							<Show when={finished(cell) && cell.output.length > 0 && cell}>
 								{(done) => (
