@@ -1,5 +1,5 @@
 use crate::linked_roles::console_error;
-use astral_github_app::{GitHub, REPOSITORY};
+use astral_github_app::{GitHub, REPOSITORY, has_key};
 use serde_json::json;
 use worker::{Env, Request, Response, Result, RouteContext, Router};
 
@@ -81,7 +81,7 @@ async fn timer(_request: Request, context: RouteContext<()>) -> Result<Response>
             }
         };
 
-        Ok(json!({ "works": works }).to_string())
+        Ok(json!({ "works": works, "key": has_key(&context.env) }).to_string())
     })
     .await
 }

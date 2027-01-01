@@ -532,7 +532,9 @@ jobs:
           for address in https://api.astral.llc/v1/workflows/timer https://crash.astral.llc/v1/filing; do
             answer=$(curl --fail --silent --show-error --retry 3 "$address")
             echo "$address $answer"
-            if [ "$(jq .works <<<"$answer")" = false ]; then
+            if [ "$(jq .key <<<"$answer")" = false ]; then
+              echo "::warning::$address has no GitHub key yet; docs/service.md says how to set GITHUB_APP_KEY"
+            elif [ "$(jq .works <<<"$answer")" = false ]; then
               echo "::error::$address can't act on GitHub; docs/service.md says how to set GITHUB_APP_KEY"
               failed=true
             fi
