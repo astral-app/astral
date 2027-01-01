@@ -430,7 +430,10 @@ pub fn wake_tweens() {
     }
 }
 
+/// Writes a line to the phone's own log and to the one `astral dev logs` reads.
 pub fn log(line: &str) {
+    super::dev_server::append_log(line);
+
     if let Some(bridge) = current() {
         bridge.log(line);
     }

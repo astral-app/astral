@@ -1,4 +1,5 @@
-use astral_core::app::dev_server::{put_pack_file, write_plugin};
+use astral_core::app::dev_server::{log_lines, put_pack_file, write_plugin};
+use astral_core::app::host;
 use serde_json::json;
 
 use crate::support;
@@ -99,4 +100,17 @@ fn a_push_names_the_files_it_did_not_take() {
     );
     assert!(pushed.skipped["large.png"].contains("384 KB"));
     assert!(plugins.join("you.pushed/small.png").exists());
+}
+
+#[test]
+fn a_line_of_astrals_own_reaches_the_developer_log_once() {
+    const LINE: &str = "a line only this test writes";
+    host::log(LINE);
+
+    let written = log_lines()
+        .iter()
+        .filter(|line| line.ends_with(LINE))
+        .count();
+
+    assert_eq!(written, 1);
 }

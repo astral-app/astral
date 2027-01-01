@@ -154,8 +154,12 @@ fn ns(text: &str) -> Retained<NSString> {
     NSString::from_str(text)
 }
 
-fn log_line(line: &str) {
+fn system_log(line: &str) {
     unsafe { NSLog(&ns("astral %@"), &*ns(line)) };
+}
+
+fn log_line(line: &str) {
+    system_log(line);
     app::developer_log(line);
 }
 
@@ -480,7 +484,7 @@ impl Bridge for IosBridge {
     }
 
     fn log(&self, line: &str) {
-        log_line(line);
+        system_log(line);
     }
 
     fn wake_tweens(&self) {
