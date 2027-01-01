@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::on_disk::{self, Places};
 use super::storage::{Contents, Storage, decode, encode};
 use crate::settings::store::Store;
 use crate::support::disk;
@@ -12,10 +13,11 @@ use crate::support::log::{ERROR, WARNING, log};
 const KEPT_SUFFIX: &str = ".data";
 const RETURNING_SUFFIX: &str = ".returning";
 const NEWER_SUFFIX: &str = ".newer";
+const FILES_SUFFIX: &str = ".files";
 const BUCKET: &str = "plugins";
 const LARGEST_COPY: usize = 512 << 10;
 
-/// What an addon saved: its settings and its key-value store, but not its files and database.
+/// What an addon saved in settings and in the key-value store. Its files and its database lie in a folder beside.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Data {
     settings: Value,
@@ -69,8 +71,23 @@ fn encoded(copy: &Kept) -> Option<Vec<u8>> {
     serde_json::to_string(copy).ok().map(|text| encode(&text))
 }
 
+fn folder(copy: &Path) -> PathBuf {
+    PathBuf::from(format!("{}{FILES_SUFFIX}", copy.display()))
+}
+
+fn places(root: &Path) -> Places {
+    Places::within(root.parent().unwrap_or(root))
+}
+
 fn remove(path: &Path) {
     let _ = disk::remove_file(path);
+    on_disk::remove(&folder(path));
+}
+
+fn rename(from: &Path, to: &Path) {
+    remove(to);
+    let _ = disk::rename(from, to);
+    let _ = disk::rename(&folder(from), &folder(to));
 }
 
 fn identifiers(root: &Path, suffix: &str) -> Vec<String> {
@@ -101,6 +118,12 @@ pub fn keep(root: &Path, identifier: &str, data: Data, finished: bool) {
             "store",
             &format!("Failed to keep the data of {identifier} from before its update"),
         );
+    } else if !places(root).copy_to(identifier, &folder(&kept)) {
+        log(
+            WARNING,
+            "store",
+            &format!("The files and database of {identifier} are too large to keep for a rollback"),
+        );
     }
 }
 
@@ -114,7 +137,7 @@ pub fn return_soon(root: &Path, identifier: &str) {
 
     if kept.exists() {
         remove(&path(root, identifier, NEWER_SUFFIX));
-        let _ = disk::rename(&kept, &path(root, identifier, RETURNING_SUFFIX));
+        rename(&kept, &path(root, identifier, RETURNING_SUFFIX));
     }
 }
 
@@ -130,7 +153,10 @@ fn set_aside(root: &Path, identifier: &str, data: Data) -> bool {
         data,
     };
 
-    encoded(&copy).is_some_and(|contents| write_atomically(&newer, &contents))
+    let has_older_files = folder(&path(root, identifier, RETURNING_SUFFIX)).exists();
+
+    (!has_older_files || places(root).copy_to(identifier, &folder(&newer)))
+        && encoded(&copy).is_some_and(|contents| write_atomically(&newer, &contents))
 }
 
 /// Puts the older data back. When that fails its only copy stays, so the next start tries again.
@@ -141,6 +167,7 @@ fn put_back(root: &Path, identifier: &str, store: &mut Store, storage: &Storage)
     let returned = copy.is_some_and(|copy| {
         read(store, storage, identifier).is_some_and(|newer| set_aside(root, identifier, newer))
             && put(store, storage, identifier, &copy.data)
+            && places(root).put_back(identifier, &folder(&returning))
     });
 
     if returned || !is_readable {
@@ -185,7 +212,10 @@ pub fn has_newer(root: &Path, identifier: &str) -> bool {
 
 pub fn use_newer(root: &Path, identifier: &str, store: &mut Store, storage: &Storage) -> bool {
     let newer = path(root, identifier, NEWER_SUFFIX);
-    let used = read_copy(&newer).is_some_and(|copy| put(store, storage, identifier, &copy.data));
+    let used = read_copy(&newer).is_some_and(|copy| {
+        put(store, storage, identifier, &copy.data)
+            && places(root).put_back(identifier, &folder(&newer))
+    });
 
     if used {
         remove(&newer);
