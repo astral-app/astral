@@ -36,6 +36,7 @@ mod pinned_download;
 pub mod plugin_tests;
 pub mod previous_versions;
 pub mod release_dates;
+pub mod remote;
 pub mod sdk_wit;
 pub mod shader_flashes;
 pub mod site_addons;
