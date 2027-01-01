@@ -3,6 +3,7 @@ name = "astral-tools-checks"
 version = "0.1.0"
 edition = "2024"
 publish = false
+autotests = false
 
 # proc-macro2 is only here to turn on span-locations, which syn's line numbers need.
 [package.metadata.repository.tests]
@@ -11,6 +12,10 @@ plugin_replay = ["packages/addons/plugins"]
 
 [package.metadata.cargo-machete]
 ignored = ["proc-macro2", "workspace-hack"]
+
+[[test]]
+name = "checks"
+path = "tests/main.rs"
 
 [dependencies]
 memchr = "2"

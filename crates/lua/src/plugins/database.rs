@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::support::log::{WARNING, log};
 use crate::support::sqlite_api::{self as sqlite, Allowance, Bound, Database, Spent};
 
 pub const PAGE_SIZE: u64 = 4096;
@@ -23,6 +24,12 @@ const ALLOWANCE: Allowance = Allowance {
 };
 
 const ACTION_PRAGMA: c_int = 19;
+const DAMAGED_SUFFIX: &str = ".damaged";
+const HEADER: &[u8] = b"SQLite format 3\0";
+
+/// What a failed statement says after the addon got a new database.
+pub const STARTED_ANEW: &str =
+    "the database was damaged, so it was set aside and the addon has a new, empty one";
 
 const READ_ONLY_PRAGMAS: [&str; 7] = [
     "table_info",
@@ -188,17 +195,111 @@ fn spent_message(spent: Spent) -> String {
     }
 }
 
-fn with_limits<T>(
-    file: &Path,
-    work: impl FnOnce(&Database) -> Result<T, String>,
-) -> Result<T, String> {
-    let shared = connection(file)?;
+struct Failure {
+    message: String,
+    is_damaged: bool,
+}
+
+fn attempt<T>(file: &Path, work: impl Fn(&Database) -> Result<T, String>) -> Result<T, Failure> {
+    let shared = connection(file).map_err(|message| Failure {
+        message,
+        is_damaged: false,
+    })?;
     let database = shared
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let (result, spent) = database.within(ALLOWANCE, || work(&database));
+    let (result, spent) = database.within(ALLOWANCE, || {
+        work(&database).map_err(|message| (message, database.says_damaged()))
+    });
 
-    result.map_err(|error| spent.map_or(error, spent_message))
+    result.map_err(|(message, is_damaged)| Failure {
+        message: spent.map_or(message, spent_message),
+        is_damaged: is_damaged && spent.is_none(),
+    })
+}
+
+/// Runs a statement. On a damaged file the addon gets a new one, and the statement runs there.
+fn with_limits<T>(file: &Path, work: impl Fn(&Database) -> Result<T, String>) -> Result<T, String> {
+    attempt(file, &work).or_else(|failure| {
+        if !failure.is_damaged || is_whole(file) {
+            return Err(failure.message);
+        }
+
+        set_aside(file)?;
+        attempt(file, &work).map_err(|_| STARTED_ANEW.to_owned())
+    })
+}
+
+fn beside(file: &Path, suffix: &str) -> PathBuf {
+    PathBuf::from(format!("{}{suffix}", file.display()))
+}
+
+fn is_whole(file: &Path) -> bool {
+    Database::open(&file.to_string_lossy(), sqlite::OPEN_READWRITE).is_some_and(|database| {
+        let mut check = database.prepare("PRAGMA quick_check(1)", &[]);
+
+        check.step() == sqlite::ROW && check.text(0) == b"ok"
+    })
+}
+
+fn set_aside(file: &Path) -> Result<(), String> {
+    close(file);
+    std::fs::rename(file, beside(file, DAMAGED_SUFFIX)).map_err(|error| error.to_string())?;
+    remove(file);
+    log(
+        WARNING,
+        "plugin",
+        &format!("Set aside the damaged database {}", file.display()),
+    );
+
+    Ok(())
+}
+
+/// The whole database as one file, also with what only its log holds so far.
+pub fn copy(file: &Path) -> Option<Vec<u8>> {
+    if !file.exists() {
+        return None;
+    }
+
+    let copied = beside(file, ".copy");
+    let _ = std::fs::remove_file(&copied);
+    let target = copied.to_string_lossy().replace('\'', "\'\'");
+    let is_copied = Database::open(&file.to_string_lossy(), sqlite::OPEN_READWRITE)
+        .is_some_and(|database| database.execute(&format!("VACUUM INTO '{target}'")));
+    let contents = is_copied.then(|| std::fs::read(&copied).ok()).flatten();
+    let _ = std::fs::remove_file(&copied);
+
+    contents
+}
+
+/// Puts another database in the place of an addon's. Answers false for what is no database or too large.
+pub fn replace(file: &Path, contents: &[u8]) -> bool {
+    if !contents.starts_with(HEADER) || contents.len() as u64 > QUOTA {
+        return false;
+    }
+
+    let staged = beside(file, ".new");
+    let is_written = file
+        .parent()
+        .is_some_and(|folder| std::fs::create_dir_all(folder).is_ok())
+        && std::fs::write(&staged, contents).is_ok();
+
+    if !is_written {
+        let _ = std::fs::remove_file(&staged);
+
+        return false;
+    }
+
+    remove(file);
+
+    std::fs::rename(&staged, file).is_ok()
+}
+
+fn close(file: &Path) {
+    OPEN.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_mut()
+        .map(|connections| connections.remove(file));
 }
 
 fn size(row: &Row) -> usize {
@@ -269,10 +370,7 @@ pub fn execute(file: &Path, sql: &str, values: &[Bound<'_>]) -> Result<i64, Stri
 }
 
 pub fn remove(file: &Path) {
-    OPEN.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_mut()
-        .map(|connections| connections.remove(file));
+    close(file);
 
     for suffix in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", file.display()));

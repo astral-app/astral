@@ -14,9 +14,10 @@ const EVERY: usize = 8;
 const MOST_TICKS: usize = 200;
 const STILL_TICKS: usize = 4;
 const BETWEEN_TICKS: std::time::Duration = std::time::Duration::from_millis(30);
+const WHILE_PENDING: std::time::Duration = std::time::Duration::from_millis(1);
 
 /// A busy computer brings an addon's labels late, so a difference counts only if it is still there with more time.
-const PATIENCE: [u32; 3] = [1, 5, 20];
+const PATIENCE: [u32; 4] = [0, 1, 5, 20];
 
 const NOW_MS: f64 = 1_798_300_000_000.0;
 
@@ -179,11 +180,11 @@ fn settled(simulator: &mut Simulator, patience: u32) -> Value {
             break;
         }
 
-        std::thread::sleep(BETWEEN_TICKS * patience);
-        SLEPT.fetch_add(
-            u64::from(30 * patience),
-            std::sync::atomic::Ordering::Relaxed,
-        );
+        if patience > 0 {
+            std::thread::sleep(BETWEEN_TICKS * patience);
+        } else if app::decorations_pending() {
+            std::thread::sleep(WHILE_PENDING);
+        }
     }
 
     looks(&before)

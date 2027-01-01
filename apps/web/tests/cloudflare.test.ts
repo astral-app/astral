@@ -1,10 +1,13 @@
 import { expect, test } from 'bun:test';
 
 import { addressSafe, headersFile, redirectsFile, slashlessCopy } from '../build/cloudflare';
+import { SECURITY_HEADERS, inlineScripts, pageHeaders, securityText } from '../build/security';
+import { robots, sitemap } from '../build/sitemap';
 import worker, { engine } from '../worker';
 
 const ENGINE = '/assets/preview-82TXEWFA.wasm';
 const HASH = 'ab'.repeat(32);
+const STUDIO_PAGE = '<script>one()</script><script src="/two.js"></script>';
 const KNOWN = `:${Buffer.from(HASH, 'hex').toString('base64')}:`;
 
 const FILES: Record<string, string> = {
@@ -34,7 +37,7 @@ function visit(accepted: string, dictionary?: string) {
 }
 
 function rules(path: string): string[] {
-	const [, block = ''] = `\n\n${headersFile()}`.split(`\n\n${path}\n`);
+	const [, block = ''] = `\n\n${headersFile([STUDIO_PAGE])}`.split(`\n\n${path}\n`);
 
 	return block
 		.split('\n\n')[0]!
@@ -77,7 +80,7 @@ test('every other address is a plain file', async () => {
 });
 
 test('pages are checked again, hashed files are kept and the studio is isolated', () => {
-	expect(rules('/*')).toEqual(['cache-control: no-cache']);
+	expect(rules('/*')).toContain('cache-control: no-cache');
 	expect(rules('/assets/*')).toContain('cache-control: public, max-age=31536000, immutable');
 	expect(rules('/studio')).toEqual(rules('/studio/*'));
 	expect(rules('/studio')).toContain('cross-origin-opener-policy: same-origin');
@@ -95,4 +98,53 @@ test('a page also answers without the slash at its end', () => {
 test('built names need no escaping in an address', () => {
 	expect(addressSafe('ic_mana_bell@3x')).toBe('ic_mana_bell-3x');
 	expect(addressSafe('assets/fira-code.woff2')).toBe('assets/fira-code.woff2');
+});
+
+test('every page comes with the security headers', () => {
+	for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+		expect(rules('/*')).toContain(`${name}: ${value}`);
+	}
+});
+
+test('the studio runs its own scripts and no others', () => {
+	const policy = rules('/studio').find((line) => line.startsWith('content-security-policy'));
+	const hash = new Bun.CryptoHasher('sha256').update('one()').digest('base64');
+
+	expect(inlineScripts([STUDIO_PAGE, STUDIO_PAGE])).toEqual([`'sha256-${hash}'`]);
+	expect(policy).toContain(`script-src 'self' 'wasm-unsafe-eval' 'sha256-${hash}';`);
+	expect(policy).not.toContain("script-src 'self' 'unsafe-inline'");
+	expect(policy).toContain("frame-ancestors 'self' vscode-webview:");
+});
+
+test('the sitemap lists pages by their address and leaves moved ones out', () => {
+	const text = sitemap('https://astral.test', [
+		'index.html',
+		'docs/user/overview/index.html',
+		'playground/index.html',
+	]);
+
+	expect(text.match(/<loc>.*?<\/loc>/g)).toEqual([
+		'<loc>https://astral.test/</loc>',
+		'<loc>https://astral.test/docs/user/overview</loc>',
+	]);
+	expect(robots('https://astral.test')).toContain('Sitemap: https://astral.test/sitemap.xml');
+});
+
+test('the security contact counts for a year', () => {
+	expect(securityText(new Date('2027-01-01T00:00:00Z'))).toContain(
+		'Expires: 2028-01-01T00:00:00.000Z',
+	);
+});
+
+test("the website's own server sends the same page headers", () => {
+	const sent = (path: string) =>
+		Object.entries(pageHeaders(path, STUDIO_PAGE)).map(([name, value]) => `${name}: ${value}`);
+
+	expect(sent('/')).toEqual(rules('/*'));
+	expect(sent('/studio/index.html').toSorted()).toEqual(
+		[
+			...rules('/*').filter((line) => !line.startsWith('content-security')),
+			...rules('/studio'),
+		].toSorted(),
+	);
 });

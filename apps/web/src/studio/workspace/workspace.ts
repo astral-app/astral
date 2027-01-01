@@ -44,6 +44,7 @@ import { projectArchive, readImport, type ImportedAddon, type PackedAddon } from
 import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
 import { History, versionText, type VersionContent } from './history';
+import { OwnFolder, pickFolder, type FolderHost } from './own-folder';
 import { holdsFiles, PackCloud, type FoundFiles } from './pack-cloud';
 import { erasePackFiles, hearPackFiles, readPackFiles, writePackFiles } from './pack-store';
 import {
@@ -143,6 +144,8 @@ export class Workspace {
 	);
 	readonly packs = new PackCloud(this.projects, this.cloud);
 	readonly history = new History();
+	/** The folder on this computer that an addon here follows. */
+	readonly folder = new OwnFolder(this.folderHost());
 	/** The open theme, pack, shader or bundle on the paired phone. */
 	readonly worn = new WornDraft(
 		(body) => this.session.sendDraft(body),
@@ -167,6 +170,84 @@ export class Workspace {
 		private framed = false,
 	) {
 		session.signedIn = () => this.author;
+	}
+
+	private folderHost(): FolderHost {
+		const written = () =>
+			this.studio.mode === 'plugin'
+				? JSON.stringify([
+						this.session.source,
+						this.session.files,
+						this.session.details,
+						mediaKey(this.session.media),
+					])
+				: this.signature;
+
+		return {
+			get signature() {
+				return written();
+			},
+			openAddon: () => this.projects.open?.addon,
+			openFromFolder: (content) => this.openFromFolder(content),
+			takeFromFolder: (content) => this.takeFromFolder(content),
+			askWhichWins: (folder) =>
+				this.dialogs.confirm(
+					`Use the version in ${folder}?`,
+					'You changed this addon in the studio, and its folder changed too. Your version stays in the version history.',
+					'Use the folder',
+				),
+			tell: (title, message) => void this.dialogs.notify(title, message),
+		};
+	}
+
+	/** Opens a folder's addon, as a new version of the one of that name and kind when there is one. */
+	private async openFromFolder(content: ImportedAddon): Promise<OpenAddon | undefined> {
+		const project = this.projects.home();
+		const before = project.addons.find(
+			(addon) => addon.name === content.name && kindOf(addon) === content.kind,
+		);
+
+		if (!before) {
+			await this.add(project.id, content);
+
+			return this.projects.open ?? undefined;
+		}
+
+		const open = { project: project.id, addon: before.id };
+
+		await this.openAddon(open);
+		await this.takeFromFolder(content);
+
+		return open;
+	}
+
+	/** Replaces what the open addon holds, keeping what it held as a version. */
+	private async takeFromFolder(content: ImportedAddon) {
+		const open = this.projects.open;
+
+		if (!open) {
+			return;
+		}
+
+		const before = this.content();
+
+		this.history.record(open.addon, before, true);
+		this.put({ ...content, positions: before.positions }, open.addon);
+		this.saveNow();
+		await this.dress((this.opening += 1));
+	}
+
+	/** Asks for a folder on this computer, opens its addon and follows what any editor saves there. */
+	async followFolder() {
+		try {
+			const folder = await pickFolder();
+
+			if (folder) {
+				await this.folder.open(folder);
+			}
+		} catch (failure) {
+			await this.dialogs.notify("Couldn't open that folder", messageOf(failure));
+		}
 	}
 
 	/** @returns True while the sidebar shows the projects. */
@@ -1027,6 +1108,7 @@ export class Workspace {
 
 		this.saveNow();
 		await this.show(open);
+		void this.folder.look();
 	}
 
 	/**

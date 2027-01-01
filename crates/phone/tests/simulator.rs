@@ -4773,3 +4773,60 @@ fn a_redraw_names_the_call_that_asked_for_it() {
         );
     }
 }
+
+const COUNTING: &str = r#"
+astral.state.count = 1
+astral.on_reload = fn(state)
+	state.count += 1
+end
+astral.ui.insert("message.", fn()
+	return { type = astral.InsertNodeType.Text, text = "works " .. astral.state.count }
+end)
+"#;
+
+#[test]
+fn a_push_that_does_not_start_leaves_the_working_version_running() {
+    let mut run = start(None, "");
+    let mut push = |main: &str| {
+        let reply = ask(
+            &mut run,
+            "PUT",
+            "/plugin",
+            &json!({ "manifest": MANIFEST, "main": main }),
+        );
+        run.tick();
+        reply
+    };
+
+    let first = push("local = ");
+    assert_eq!(first["running"], false);
+    assert_eq!(first["kept"], false, "nothing worked before");
+    assert_eq!(push(COUNTING)["running"], true);
+
+    for (broken, problem) in [
+        ("local = ", "studio.probe:1"),
+        ("error('not today')", "not today"),
+    ] {
+        let reply = push(broken);
+        assert_eq!(reply["running"], false, "{reply}");
+        assert_eq!(reply["kept"], true, "{reply}");
+        assert!(
+            reply["error"]
+                .as_str()
+                .is_some_and(|text| text.contains(problem)),
+            "{reply}"
+        );
+    }
+
+    let status = ask(&mut run, "GET", "/status", &json!({}));
+    let probe = status["plugins"]
+        .as_array()
+        .expect("plugins")
+        .iter()
+        .find(|plugin| plugin["id"] == "studio.probe")
+        .expect("the probe")
+        .clone();
+    assert_eq!(probe["running"], true, "{probe}");
+    assert_eq!(probe["error"].as_str().unwrap_or_default(), "", "{probe}");
+    run.wait("the old version's text", |run| run.shows("works 3"));
+}

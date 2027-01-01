@@ -26,6 +26,22 @@
 	opacity: 0.6;
 }
 
+.sw-followed {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 16ch;
+	overflow: hidden;
+	color: var(--fg-3);
+	white-space: nowrap;
+}
+
+.sw-followed svg {
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+
 .sw-pop[data-slot='popover-content'] {
 	width: 340px;
 	padding: 0;

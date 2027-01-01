@@ -23,6 +23,14 @@ pub struct Entry {
     pub kind: Kind,
     pub title: String,
     pub body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+}
+
+impl Entry {
+    fn is_for(&self, account: Option<&str>) -> bool {
+        self.account.is_none() || account.is_none() || self.account.as_deref() == account
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -105,6 +113,8 @@ pub fn record(kind: Kind, title: &str, body: &str) {
         return;
     }
 
+    let account = crate::discord::cache::current_user();
+
     {
         let entries = &mut log().entries;
         entries.push_back(Entry {
@@ -112,6 +122,7 @@ pub fn record(kind: Kind, title: &str, body: &str) {
             kind,
             title: title.to_owned(),
             body: body.to_owned(),
+            account,
         });
         trim(entries);
     }
@@ -122,14 +133,30 @@ pub fn record(kind: Kind, title: &str, body: &str) {
 }
 
 pub fn newest_first() -> Vec<Entry> {
-    log().entries.iter().rev().cloned().collect()
+    let account = crate::discord::cache::current_user();
+
+    log()
+        .entries
+        .iter()
+        .rev()
+        .filter(|entry| entry.is_for(account.as_deref()))
+        .cloned()
+        .collect()
 }
 
 pub fn clear() {
+    let account = crate::discord::cache::current_user();
     let mut log = log();
-    log.entries.clear();
+    log.entries
+        .retain(|entry| !entry.is_for(account.as_deref()));
 
-    if let Some(file) = &log.file {
+    let Some(file) = &log.file else {
+        return;
+    };
+
+    if log.entries.is_empty() {
         crate::support::files::remove(file);
+    } else if !write(file, &log.entries) {
+        super::host::log(&format!("Failed to write {}", file.display()));
     }
 }

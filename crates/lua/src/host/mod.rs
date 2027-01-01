@@ -66,6 +66,7 @@ pub mod platform_call;
 pub mod plugin_apis;
 pub(crate) mod prepare;
 pub mod private_text;
+pub mod recent_errors;
 mod recent_rows;
 pub mod regex;
 pub mod regions;
@@ -139,7 +140,6 @@ pub const SOURCE_LIMIT: usize = 256 << 10;
 pub const MODULES_LIMIT: usize = 1 << 20;
 pub const BUDGET_SLICES: c_int = 40;
 pub const SLICE_INSTRUCTIONS: c_int = 5000;
-pub const MAX_ERRORS: i32 = 5;
 pub const MAX_DISPLAYED_TEXTS: usize = 512;
 pub const MAX_DISPLAYED_TEXT: usize = 8000;
 
@@ -638,7 +638,7 @@ pub struct Plugin {
     pub permissions: BTreeSet<Capability>,
     pub used_permissions: BTreeSet<Capability>,
     pub missed_settings: BTreeSet<String>,
-    pub errors: i32,
+    pub errors: recent_errors::RecentErrors,
     pub slow_calls: u32,
     pub refused: bool,
     pub has_played: bool,
@@ -753,7 +753,7 @@ impl Plugin {
     }
 
     pub fn reset_health(&mut self) {
-        self.errors = 0;
+        self.errors.clear();
         self.slow_calls = 0;
         self.refused = false;
         self.refusals.clear();
@@ -775,9 +775,8 @@ impl Plugin {
 
     pub fn record_error(&mut self, stage: &str, message: &str) -> bool {
         self.last_error = format!("{stage}: {message}");
-        self.errors += 1;
 
-        self.errors >= MAX_ERRORS && self.mark_failed()
+        self.errors.add(std::time::Instant::now()) && self.mark_failed()
     }
 
     pub fn string_key(&self, id: i64) -> Option<String> {
@@ -4013,11 +4012,24 @@ pub fn reload(identifier: &str) {
     reload_all(&[identifier.to_owned()]);
 }
 
+/// What `astral.state` held when a version that did not start replaced a running one, for the next version that does.
+static UNCLAIMED_STATE: std::sync::Mutex<std::collections::BTreeMap<String, Value>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn state_to_restore(identifier: &str) -> Option<Value> {
+    let unclaimed = UNCLAIMED_STATE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(identifier);
+
+    unclaimed.or_else(|| kept_state(find(identifier)))
+}
+
 pub fn reload_all(identifiers: &[String]) {
     let _held = lock();
     let kept: Vec<Option<Value>> = identifiers
         .iter()
-        .map(|identifier| kept_state(find(identifier)))
+        .map(|identifier| state_to_restore(identifier))
         .collect();
 
     for identifier in identifiers {
@@ -4033,8 +4045,17 @@ pub fn reload_all(identifiers: &[String]) {
             switch(identifier, true);
         }
 
-        if let (Some(plugin), Some(kept)) = (find(identifier), kept) {
+        let (Some(plugin), Some(kept)) = (find(identifier), kept) else {
+            continue;
+        };
+
+        if unsafe { (*plugin).running() } {
             restore_state(plugin, &kept);
+        } else {
+            UNCLAIMED_STATE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(identifier.clone(), kept);
         }
     }
 

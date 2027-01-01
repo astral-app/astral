@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use astral_core::lua::plugins::database::{execute, path, query};
 use astral_core::plugins::data_rollback::{
     before_start, has_newer, keep, on_older_data, read, use_newer,
 };
 
+use astral_core::plugins::on_disk::Places;
 use astral_core::plugins::rollback::{replace_keeping_previous, roll_back, settle};
 use astral_core::plugins::storage::Storage;
 use astral_core::settings::store::Store;
@@ -185,4 +187,50 @@ fn an_addon_that_saved_too_much_keeps_its_newer_data() {
     assert_eq!(roll_back(&phone.root), [ADDON]);
     assert!(phone.launch().is_empty());
     assert_eq!(phone.saved().0, Some(json!("new")));
+}
+
+#[test]
+fn files_and_the_database_go_back_with_the_rest() {
+    let mut phone = Phone::new("on-disk");
+    phone.update("1");
+    settle(&phone.root);
+    let places = Places::within(phone.root.parent().unwrap());
+    let database = path(&places.databases, ADDON);
+    let file = places.files.join(ADDON).join("notes.txt");
+    let run = |sql: &str| execute(&database, sql, &[]);
+    let has = |column: &str| {
+        query(&database, &format!("SELECT {column} FROM notes"), &[])
+            .is_ok_and(|rows| rows.len() == 1)
+    };
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "old").unwrap();
+    run("CREATE TABLE notes (body TEXT)").unwrap();
+    run("INSERT INTO notes VALUES ('one')").unwrap();
+
+    phone.update("2");
+    phone.keep(true);
+    std::fs::write(&file, "new").unwrap();
+    run("ALTER TABLE notes RENAME COLUMN body TO text").unwrap();
+    assert!(has("text"));
+
+    roll_back(&phone.root);
+    assert_eq!(phone.launch(), [ADDON]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "old");
+    assert!(has("body"));
+
+    assert!(use_newer(
+        &phone.root,
+        ADDON,
+        &mut phone.store,
+        &phone.storage
+    ));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+    assert!(has("text"));
+    assert!(on_older_data(&phone.root).is_empty());
+    assert!(
+        phone
+            .hidden_files()
+            .iter()
+            .all(|name| !name.ends_with(".files"))
+    );
 }

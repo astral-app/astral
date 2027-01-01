@@ -426,8 +426,83 @@ pub fn write_plugin(plugins: &Path, body: &Value) -> Result<Pushed, Response> {
     })
 }
 
+/// The version an addon had before a push, kept until the pushed one has started.
+struct Before {
+    folder: PathBuf,
+    copy: PathBuf,
+}
+
+impl Before {
+    fn of(plugins: &Path, identifier: &str) -> Option<Self> {
+        let works = plugin_named(identifier)
+            .is_some_and(|plugin| plugin["running"] == true && field(&plugin, "error").is_empty());
+
+        if !works {
+            return None;
+        }
+
+        let before = Self {
+            folder: plugins.join(identifier),
+            copy: plugins.join(format!(".{identifier}.before")),
+        };
+        let _ = std::fs::remove_dir_all(&before.copy);
+        copy_folder(&before.folder, &before.copy).ok()?;
+
+        Some(before)
+    }
+
+    fn put_back(&self) -> bool {
+        std::fs::remove_dir_all(&self.folder).is_ok()
+            && std::fs::rename(&self.copy, &self.folder).is_ok()
+    }
+}
+
+impl Drop for Before {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.copy);
+    }
+}
+
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+
+        if entry.file_type()?.is_dir() {
+            copy_folder(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn reload(identifier: &str) -> Option<Value> {
+    let reloaded = identifier.to_owned();
+    on_main(move || {
+        host("reload", &json!([reloaded]));
+        changed();
+    });
+
+    plugin_named(identifier)
+}
+
+fn pushed_identifier(body: &Value) -> Option<String> {
+    let manifest: toml::Table = body.get("manifest")?.as_str()?.parse().ok()?;
+    let identifier = manifest.get("id")?.as_str()?;
+
+    (!identifier.is_empty() && !identifier.contains('/') && !identifier.contains(".."))
+        .then(|| identifier.to_owned())
+}
+
+/// Writes a pushed addon and starts it. When it does not start, the version that ran before it comes back.
 fn put_plugin(request: &Request) -> Response {
     let plugins = PathBuf::from(hooks(|hooks| hooks.state_directory.clone())).join("plugins");
+    let before =
+        pushed_identifier(&request.json).and_then(|identifier| Before::of(&plugins, &identifier));
 
     let Pushed {
         identifier,
@@ -439,18 +514,25 @@ fn put_plugin(request: &Request) -> Response {
 
     let directory = plugins.join(&identifier);
     let _ = std::fs::remove_file(directory.join("signature"));
-    let reloaded = identifier.clone();
-    on_main(move || {
-        host("reload", &json!([reloaded]));
-        changed();
-    });
+    let pushed = reload(&identifier);
+    let problem = match &pushed {
+        Some(plugin) => field(plugin, "error"),
+        None => "the plugin did not load",
+    };
+    let kept = !problem.is_empty()
+        && before.is_some_and(|before| before.put_back())
+        && reload(&identifier).is_some_and(|plugin| plugin["running"] == true);
 
-    match plugin_named(&identifier) {
-        Some(plugin) => response(
+    match pushed {
+        Some(_) if kept => response(
             200,
-            json!({"id": identifier, "running": plugin.get("running").and_then(Value::as_bool).unwrap_or(false), "error": field(&plugin, "error"), "skipped": skipped}),
+            json!({"id": identifier, "running": false, "error": problem, "skipped": skipped, "kept": true}),
         ),
-        None => error(500, "the plugin did not load"),
+        Some(ref plugin) => response(
+            200,
+            json!({"id": identifier, "running": plugin["running"] == true, "error": problem, "skipped": skipped, "kept": false}),
+        ),
+        None => error(500, problem),
     }
 }
 

@@ -1,6 +1,6 @@
 # Security policy
 
-astral is pre-release software. Until the first stable release, only the latest commit on `main` is supported.
+astral is pre-release software. The newest beta on the [releases page](https://github.com/astral-app/astral/releases) is supported, and so is the latest commit on `main`. Fixes go into the next beta; older betas get none.
 
 ## Reporting a vulnerability
 

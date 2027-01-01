@@ -1,4 +1,4 @@
-use astral_github_app::GitHub;
+use astral_github_app::{GitHub, has_key};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -243,7 +243,7 @@ impl Ledger {
     async fn filing(&self) -> Result<Response> {
         let works: Option<bool> = self.state.storage().get(FILED_AT).await?;
 
-        Response::from_json(&json!({ "works": works }))
+        Response::from_json(&json!({ "works": works, "key": has_key(&self.env) }))
     }
 
     fn filed(&self, fingerprint: &str, issue: Issue, news: u64) -> Result<Option<Crash>> {

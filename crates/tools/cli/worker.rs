@@ -21,7 +21,8 @@ const USAGE: &str = "usage: astral worker <command> <worker directory>
   build <directory>                               build the wasm, its glue and the module shim into build/
   deploy [--dry-run] [--skip-build] <directory>   build, run the new database migrations, then upload the script, crons and custom domains
   migrate [--dry-run] <directory>                 run the database migrations the live database has not seen
-  secret <directory> <NAME>                       read a secret from stdin and store it on the worker";
+  secret <directory> <NAME>                       read a secret from stdin and store it on the worker
+  limits [--from <percent>] [--dry-run]           compare today's usage with what the free plan allows, and keep an issue about it";
 
 #[derive(Deserialize)]
 pub struct Route {
@@ -273,7 +274,7 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn checked(
+fn answered(
     response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
     action: &str,
 ) -> Result<Value, String> {
@@ -290,8 +291,26 @@ fn checked(
         return Err(format!("Failed to {action}: HTTP {code}: {text}"));
     }
 
-    let value: Value =
-        serde_json::from_str(&text).map_err(|error| format!("Failed to {action}: {error}"))?;
+    serde_json::from_str(&text).map_err(|error| format!("Failed to {action}: {error}"))
+}
+
+/// Asks Cloudflare's analytics a GraphQL question.
+pub fn graphql(question: &Value) -> Result<Value, String> {
+    answered(
+        agent()
+            .post(&format!("{API}/graphql"))
+            .header("Authorization", &format!("Bearer {}", token()?))
+            .header("Content-Type", "application/json")
+            .send(question.to_string()),
+        "read Cloudflare's analytics",
+    )
+}
+
+fn checked(
+    response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+    action: &str,
+) -> Result<Value, String> {
+    let value = answered(response, action)?;
 
     if value["success"] == Value::Bool(true) {
         Ok(value["result"].clone())
@@ -666,6 +685,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some("deploy") => deploy(&arguments[1..]),
         Some("migrate") => migrate(&arguments[1..]),
         Some("secret") => secret(&arguments[1..]),
+        Some("limits") => crate::cloudflare_limits::run(&arguments[1..]),
         _ => Err(USAGE.into()),
     }
 }

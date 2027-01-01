@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::issues::{GitHub, parse_timestamp};
 
@@ -157,7 +157,7 @@ pub fn report(found: &[Slower]) -> String {
     )
 }
 
-fn day_text(seconds: i64) -> String {
+pub fn day_text(seconds: i64) -> String {
     let days = seconds.div_euclid(DAY) + 719_468;
     let era = days.div_euclid(146_097);
     let day_of_era = days - era * 146_097;
@@ -203,30 +203,6 @@ fn read_steps(github: &GitHub, now: i64) -> Result<Vec<Timed>, String> {
     Ok(steps)
 }
 
-fn publish(github: &GitHub, found: &[Slower]) -> Result<(), String> {
-    let open = github.get(&format!("issues?state=open&labels={LABEL}&per_page=1"))?;
-    let number = open[0]["number"].as_u64();
-
-    match (number, found.is_empty()) {
-        (Some(number), true) => github.set_state(number, "closed", "completed"),
-        (Some(number), false) => github
-            .send(
-                "PATCH",
-                &format!("issues/{number}"),
-                Some(json!({ "body": report(found) })),
-            )
-            .map(drop),
-        (None, false) => github
-            .send(
-                "POST",
-                "issues",
-                Some(json!({ "title": TITLE, "body": report(found), "labels": [LABEL] })),
-            )
-            .map(drop),
-        (None, true) => Ok(()),
-    }
-}
-
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let mut now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -260,6 +236,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     if dry_run {
         Ok(())
     } else {
-        publish(&github, &found)
+        let text = (!found.is_empty()).then(|| report(&found));
+        github.keep_one_issue(LABEL, TITLE, text.as_deref())
     }
 }

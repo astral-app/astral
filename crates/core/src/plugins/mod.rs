@@ -15,6 +15,7 @@ pub mod listing_details;
 pub mod listing_texts;
 pub mod lookalikes;
 pub mod marketplace;
+pub mod on_disk;
 pub mod packs;
 pub mod repositories;
 pub mod restyled_icons;

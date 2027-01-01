@@ -55,7 +55,11 @@ whizzler astral worker secret apps/service GITHUB_APP_KEY < key.pem
 whizzler astral worker secret apps/crash-intake GITHUB_APP_KEY < key.pem
 ```
 
-Without the key each server logs an error on every try, and `GET /v1/workflows/timer` and `https://crash.astral.llc/v1/filing` answer `{"works": false}`, which fails the nightly run.
+Without the key each server logs an error on every try, and `GET /v1/workflows/timer` and `https://crash.astral.llc/v1/filing` answer `{"works": false, "key": false}`. The nightly run then only warns. It fails when a server has the key and still can't act on GitHub.
+
+## Cloudflare's limits
+
+The servers run on Cloudflare's free plan, whose daily limits once stopped them. `cloudflare-limits.yml` runs `whizzler astral worker limits` four times a day: it reads the account's usage from Cloudflare's analytics and keeps one issue open while something is over 70% of its limit. The bot's connection keeps one Durable Object awake all day, which takes 85% of the daily GB-seconds by itself, so that limit warns from 95%. `--dry-run` prints the usage without touching GitHub. It needs the same `CLOUDFLARE_API_TOKEN` as the deploys.
 
 ## Crash reports
 
@@ -166,6 +170,30 @@ Every 15 minutes a second cron run reads the astral Discord server as `@everyone
 `GET /v1/studio/server` returns the snapshot. Each run replaces it, so deleted messages disappear with the next one. Nothing is ever sent to Discord. Message text needs the Message Content intent on the astral application.
 
 Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in D1.
+
+### Put the database back to an earlier minute
+
+Cloudflare can put a D1 database back to any minute of the last days ([time travel](https://developers.cloudflare.com/d1/reference/time-travel/)). It always replaces the database itself; there is no way to restore into another one. Everything written after that minute is gone, also what other accounts did, so it is for damage that hit everyone. One account's synced data has earlier versions of its own.
+
+1. Note the minute before the damage in UTC, and how many rows each table has now.
+2. Look up the bookmark for that minute. An error here means the database can't go back that far, and nothing has changed yet.
+
+   ```bash
+   bunx wrangler d1 time-travel info astral-installs --timestamp=2027-01-01T20:25:00Z
+   ```
+
+3. Restore it. The answer names the **previous bookmark**: write it down, since restoring that one undoes this step.
+
+   ```bash
+   bunx wrangler d1 time-travel restore astral-installs --bookmark=<bookmark>
+   ```
+
+4. Count the rows again, and run `whizzler astral worker migrate apps/service`, since migrations from after that minute are gone too.
+
+Practised on 2027-01-01 with a new database of 500 accounts and 500 sync documents: after deleting 480 of them, the restore took 1.1 seconds and brought back all rows, and the previous bookmark undid it. For the live database Cloudflare found a bookmark from 8 days before. Two things to know:
+
+- A database younger than the minute you ask for answers "Requested time is before this database existed", and so did a one-minute-old one when asked for a moment 75 seconds after it was made. Take a bookmark with `time-travel info` before a risky change instead of relying on the time.
+- Practise only on a database made for it, never on the live one.
 
 `.github/workflows/servers.yml` deploys both workers from main once CI passed, each only when something it is built from changed. It needs a Cloudflare API token that may edit Workers Scripts, Workers Routes, D1 and Workers KV of the account, stored as the secret `CLOUDFLARE_API_TOKEN` of the `servers` environment; without it the workflow says so and deploys nothing.
 

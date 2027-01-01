@@ -54,6 +54,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
+      options: --tmpfs /test-files:size=3g,exec
       image: ${{ inputs.image }}
       credentials:
         username: ${{ github.actor }}
@@ -83,7 +84,14 @@ jobs:
           COMPILER: ${{ steps.deps.outputs.compiler }}
         run: |
           kept=/astral-cache/target/rust-tests
-          if [ -d "$kept" ] && { [ "$(cat "$kept/.compiler" 2> /dev/null)" != "$COMPILER" ] || [ "$(du -s --block-size=1G "$kept" | cut -f1)" -gt 60 ]; }; then
+          size() { du -s --block-size=1G "$kept" 2> /dev/null | cut -f1; }
+          if [ "$(size || echo 0)" -gt 40 ]; then
+            for unit in "$kept"/debug/build/astral*/*/; do
+              [ -n "$(find "$unit" -type f -mtime -2 -print -quit)" ] || rm -rf "${unit:?}"
+            done
+            echo "Left $(size) GB after removing astral's builds older than two days"
+          fi
+          if [ -d "$kept" ] && { [ "$(cat "$kept/.compiler" 2> /dev/null)" != "$COMPILER" ] || [ "$(size)" -gt 60 ]; }; then
             rm -rf "$kept"
           fi
           mkdir -p "$kept"
@@ -137,6 +145,7 @@ jobs:
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
           ASTRAL_PASSED_TESTS: /astral-cache/passed-tests
+          TMPDIR: /test-files
 
       - name: Archive the affected tests
         id: archive

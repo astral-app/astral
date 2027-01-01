@@ -56,6 +56,11 @@ async fn ask(token: &str, method: Method, path: &str, body: Option<&Value>) -> R
     Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
 }
 
+/// Whether a server was given the key at all.
+pub fn has_key(env: &Env) -> bool {
+    env.secret(KEY).is_ok()
+}
+
 async fn bought(env: &Env, now: u64) -> Result<String> {
     let pem = env
         .secret(KEY)

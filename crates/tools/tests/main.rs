@@ -23,6 +23,7 @@ mod changes;
 mod check;
 mod checked_screens;
 mod ci_run;
+mod cloudflare_limits;
 mod compat_signatures;
 mod crash_test;
 mod create_templates;
