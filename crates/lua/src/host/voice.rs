@@ -18,7 +18,8 @@ const SESSION_DESCRIPTION: i64 = 4;
 const VIDEO: i64 = 12;
 const MAX_STREAMS: usize = 8;
 
-const VOICE_KINDS: [&str; 4] = [
+const VOICE_KINDS: [&str; 5] = [
+    "INITIAL_GUILD",
     "READY",
     "READY_SUPPLEMENTAL",
     "GUILD_CREATE",
@@ -52,6 +53,8 @@ struct State {
 struct Voice {
     me: String,
     states: BTreeMap<u64, State>,
+    /// The server Discord sent before the list of the others, which leaves it out.
+    first: Option<u64>,
     ssrcs: BTreeMap<u64, String>,
     speaking: BTreeSet<String>,
     unfollowed: Option<Instant>,
@@ -129,6 +132,7 @@ pub fn forget_media() {
 static VOICE: Mutex<Voice> = Mutex::new(Voice {
     me: String::new(),
     states: BTreeMap::new(),
+    first: None,
     ssrcs: BTreeMap::new(),
     speaking: BTreeSet::new(),
     unfollowed: None,
@@ -275,18 +279,20 @@ fn learn_ready(message: &[u8]) {
         ..Voice::default()
     };
 
+    let mut voice = voice();
+
+    if let Some(first) = voice.first {
+        fresh.states = core::mem::take(&mut voice.states);
+        fresh.states.retain(|_, state| state.guild == first);
+    }
+
     learn_listed(&mut fresh, message);
-    *voice() = fresh;
+    *voice = fresh;
 }
 
-fn learn_guild(message: &[u8]) {
-    let Some(guild) = field::<GuildVoice>(message, &["d"]) else {
-        return;
-    };
-
-    let Ok(id) = guild.id.parse::<u64>() else {
-        return;
-    };
+fn learn_guild(message: &[u8]) -> Option<u64> {
+    let guild = field::<GuildVoice>(message, &["d"])?;
+    let id = guild.id.parse().ok()?;
 
     let mut voice = voice();
     voice.states.retain(|_, state| state.guild != id);
@@ -294,6 +300,8 @@ fn learn_guild(message: &[u8]) {
     for state in &guild.voice_states {
         insert(&mut voice, state, Some(&guild.id));
     }
+
+    Some(id)
 }
 
 fn learn_update(message: &[u8]) -> Option<Value> {
@@ -333,7 +341,13 @@ pub fn observe_gateway(message: &[u8], kind: &crate::host::events::EventKind) {
     match kind.as_str() {
         "READY" => learn_ready(message),
         "READY_SUPPLEMENTAL" => learn_listed(&mut voice(), message),
-        "GUILD_CREATE" => learn_guild(message),
+        "INITIAL_GUILD" => {
+            let first = learn_guild(message);
+            voice().first = first;
+        }
+        "GUILD_CREATE" => {
+            learn_guild(message);
+        }
         _ => {
             if let Some(payload) = learn_update(message) {
                 crate::host::events::emit_payload(Event::VoiceState, &payload);

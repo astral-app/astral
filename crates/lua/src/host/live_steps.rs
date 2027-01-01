@@ -36,7 +36,7 @@ const CHANNEL_FIELDS: [&str; 10] = [
 
 const USER_FIELDS: [&str; 5] = ["id", "username", "global_name", "avatar", "bot"];
 
-type Fields = Map<String, Value>;
+pub type Fields = Map<String, Value>;
 
 /// One thing Discord said about the rows of a source. A field that is null in a row is taken away.
 #[derive(Clone, Debug, PartialEq)]
@@ -249,6 +249,24 @@ fn recipient(data: &str, step: fn(String, String) -> Step) -> Option<Step> {
         .or_else(|| named(data, "user_id"))?;
 
     Some(step(named(data, "channel_id")?, person))
+}
+
+/// The server Discord opens in, which it sends before the list of the others.
+pub fn read_first(message: &[u8]) -> Option<(String, Fields)> {
+    let message = core::str::from_utf8(message).ok()?;
+
+    server(sonic_rs::get(message, ["d"]).ok()?.as_raw_str())
+}
+
+/// Adds the server Discord sent first to the list that leaves it out.
+pub fn add_first(steps: &mut Steps, (id, fields): (String, Fields)) {
+    for (source, step) in steps {
+        if let (LiveSource::Servers, Step::Everything { rows, .. }) = (source, step)
+            && rows.iter().all(|(listed, _)| *listed != id)
+        {
+            rows.push((id.clone(), fields.clone()));
+        }
+    }
 }
 
 /// What an event says about relationships, servers and private channels.
