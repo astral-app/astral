@@ -195,6 +195,9 @@ impl NativeProps {
     }
 }
 
+/// Room for a node's tap, hold and drag actions, and the id they come with.
+const TAP_CAPACITY: usize = 192;
+
 #[repr(C)]
 #[derive(Clone)]
 pub struct AstralInsertNode {
@@ -203,7 +206,7 @@ pub struct AstralInsertNode {
     pub fields: u32,
     pub text: [c_char; 640],
     pub uri: [c_char; 256],
-    pub tap: [c_char; 96],
+    pub tap: [c_char; TAP_CAPACITY],
     pub color: u32,
     pub background: u32,
     pub radius: f64,
@@ -235,7 +238,7 @@ impl AstralInsertNode {
             fields: 0,
             text: [0; 640],
             uri: [0; 256],
-            tap: [0; 96],
+            tap: [0; TAP_CAPACITY],
             color: 0,
             background: 0,
             radius: 0.0,
