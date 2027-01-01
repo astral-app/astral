@@ -141,6 +141,7 @@ struct InputSpec {
     key: String,
     action: String,
     change_action: String,
+    value: String,
 }
 
 #[derive(Default)]
@@ -529,13 +530,14 @@ impl Renderer<'_> {
             key: text_field(item, "key").to_owned(),
             action: text_field(item, "action").to_owned(),
             change_action: text_field(item, "change_action").to_owned(),
+            value: text_field(item, "value").to_owned(),
         });
         let index = self.layout.inputs.len();
         let kept = self
             .values
             .get(&value_key(&self.layout.inputs[index - 1], index))
             .cloned()
-            .unwrap_or_default();
+            .unwrap_or_else(|| self.layout.inputs[index - 1].value.clone());
         let identifier = format!("{INPUT_PREFIX}{}.{index}", self.sheet);
         let field = Node::new(b"input")
             .with(
@@ -1138,7 +1140,7 @@ fn submit_input(sheet: u64, index: usize) -> bool {
         .values
         .get(&value_key(&input, index))
         .cloned()
-        .unwrap_or_default();
+        .unwrap_or(input.value);
     let events = open.events.clone();
     drop(sheets);
     dispatch(events, input.action, value);
