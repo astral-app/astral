@@ -18,6 +18,7 @@ rules:
       - ci-image.yml
       - ci.yml
       - cli.yml
+      - cloudflare-limits.yml
       - deploy.yml
       - codeql.yml
       - crash-issues.yml

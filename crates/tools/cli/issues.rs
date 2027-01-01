@@ -362,6 +362,35 @@ impl GitHub {
             .map(drop)
     }
 
+    /// Keeps at most one open issue with this label: writes the text into it, opens it, or closes it without one.
+    pub fn keep_one_issue(
+        &self,
+        label: &str,
+        title: &str,
+        text: Option<&str>,
+    ) -> Result<(), String> {
+        let open = self.get(&format!("issues?state=open&labels={label}&per_page=1"))?;
+
+        match (open[0]["number"].as_u64(), text) {
+            (Some(number), None) => self.set_state(number, "closed", "completed"),
+            (Some(number), Some(text)) => self
+                .send(
+                    "PATCH",
+                    &format!("issues/{number}"),
+                    Some(json!({ "body": text })),
+                )
+                .map(drop),
+            (None, Some(text)) => self
+                .send(
+                    "POST",
+                    "issues",
+                    Some(json!({ "title": title, "body": text, "labels": [label] })),
+                )
+                .map(drop),
+            (None, None) => Ok(()),
+        }
+    }
+
     pub fn set_state(&self, number: u64, state: &str, reason: &str) -> Result<(), String> {
         self.send(
             "PATCH",
