@@ -194,7 +194,8 @@ pub fn winner(exceptions: &[Exception], now: &Situation) -> Option<usize> {
     best.map(|(_, index)| index)
 }
 
-fn minute_of_day() -> (u32, u64) {
+/// The minute of the day, and the seconds since it began.
+pub fn minute_of_day() -> (u32, u64) {
     let now = unsafe { libc::time(core::ptr::null_mut()) };
 
     local_clock::local_time(now).map_or((0, 0), |(time, _)| {
@@ -203,6 +204,15 @@ fn minute_of_day() -> (u32, u64) {
             u64::try_from(time.tm_sec).unwrap_or(0),
         )
     })
+}
+
+/// Whether the phone is in dark mode, or nothing before it said so.
+pub fn dark() -> Option<bool> {
+    match APPEARANCE.load(Ordering::Acquire) {
+        LIGHT => Some(false),
+        DARK => Some(true),
+        _ => None,
+    }
 }
 
 fn situation() -> Situation {
@@ -216,11 +226,7 @@ fn situation() -> Situation {
             .cloned()
             .chain(open.as_deref().and_then(threads::parent_of))
             .collect(),
-        dark: match APPEARANCE.load(Ordering::Acquire) {
-            LIGHT => Some(false),
-            DARK => Some(true),
-            _ => None,
-        },
+        dark: dark(),
         saving_power: crate::wire::loops::saving(),
         minute: minute_of_day().0,
     }
@@ -313,11 +319,9 @@ pub fn applying(identifier: &str, key: &str) -> Option<usize> {
     read_applying(&setting_key(identifier, key), |applying| applying.index)
 }
 
-fn await_next(hours: &[Hours]) {
-    let awaited = AWAITED_MINUTE.fetch_add(1, Ordering::AcqRel) + 1;
-    let (minute, second) = minute_of_day();
-
-    let Some(minutes) = hours
+/// The minutes from a minute of the day until any of the hours start or end.
+pub fn minutes_to_edge(hours: &[Hours], minute: u32) -> Option<u32> {
+    hours
         .iter()
         .flat_map(|hours| [hours.from, hours.to])
         .map(
@@ -327,13 +331,24 @@ fn await_next(hours: &[Hours]) {
             },
         )
         .min()
-    else {
+}
+
+/// How long it is until any of the hours start or end.
+pub fn time_to_edge(hours: &[Hours]) -> Option<Duration> {
+    let (minute, second) = minute_of_day();
+    let seconds = u64::from(minutes_to_edge(hours, minute)?) * SECONDS_PER_MINUTE;
+
+    Some(Duration::from_secs(seconds - second.min(59)))
+}
+
+fn await_next(hours: &[Hours]) {
+    let awaited = AWAITED_MINUTE.fetch_add(1, Ordering::AcqRel) + 1;
+
+    let Some(delay) = time_to_edge(hours) else {
         return;
     };
 
-    let seconds = u64::from(minutes) * SECONDS_PER_MINUTE;
-
-    executor::after(Duration::from_secs(seconds - second.min(59)), move || {
+    executor::after(delay, move || {
         if AWAITED_MINUTE.load(Ordering::Acquire) == awaited {
             look_again();
         }
@@ -386,12 +401,16 @@ pub fn situation_changed() {
     });
 }
 
-pub fn appearance_changed(dark: bool) {
+/// Keeps whether the phone is in dark mode. Whether that is news.
+pub fn appearance_changed(dark: bool) -> bool {
     let shown = if dark { DARK } else { LIGHT };
+    let changed = APPEARANCE.swap(shown, Ordering::AcqRel) != shown;
 
-    if APPEARANCE.swap(shown, Ordering::AcqRel) != shown {
+    if changed {
         situation_changed();
     }
+
+    changed
 }
 
 /// Where an exception is kept: which one it is, and the setting it changes.

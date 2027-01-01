@@ -1,13 +1,12 @@
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::daylight::{self, Daylight};
 use super::own_themes;
 use super::state::App;
 use super::theme;
-use crate::lua::host::exceptions;
+use crate::lua::host::exceptions::{self, Exception, Hours, Situation, State};
 use crate::support::local_clock;
 
 const STORE: &str = "astral";
@@ -16,126 +15,69 @@ const DAY_THEME: &str = "theme-day";
 const NIGHT_THEME: &str = "theme-night";
 const FOLLOW_SYSTEM: &str = "theme-follow-system";
 const FOLLOW_SUN: &str = "theme-follow-sun";
-const APPEARANCE_UNKNOWN: u8 = 0;
-const APPEARANCE_LIGHT: u8 = 1;
-const APPEARANCE_DARK: u8 = 2;
-
-const MINUTES_PER_DAY: u32 = 24 * 60;
-const SECONDS_PER_MINUTE: u64 = 60;
 
 static AWAITED_CHANGE: AtomicU64 = AtomicU64::new(0);
-static SYSTEM_APPEARANCE: AtomicU8 = AtomicU8::new(APPEARANCE_UNKNOWN);
-pub const DAY_STARTS: u32 = 7 * 60;
-pub const NIGHT_STARTS: u32 = 19 * 60;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Period {
-    Day,
-    Night,
-}
+pub const USUAL_DAY: Hours = Hours {
+    from: 7 * 60,
+    to: 19 * 60,
+};
 
-pub fn period_at(minute_of_day: u32) -> Period {
-    if (DAY_STARTS..NIGHT_STARTS).contains(&minute_of_day) {
-        Period::Day
+/// The day theme as an exception to the night theme: while the phone is in light mode, or during the day's hours.
+pub fn day_exception(
+    follow_system: bool,
+    system_dark: Option<bool>,
+    daylight: Option<Daylight>,
+) -> Exception {
+    let mut day = Exception::new(json!(DAY_THEME));
+
+    if follow_system && system_dark.is_some() {
+        day.state = Some(State::Light);
     } else {
-        Period::Night
+        day.hours = Some(daylight.map_or(USUAL_DAY, |sun| Hours {
+            from: sun.sunrise,
+            to: sun.sunset,
+        }));
     }
+
+    day
 }
 
-pub fn period_for(minute_of_day: u32, follow_system: bool, system_dark: Option<bool>) -> Period {
-    period_with_daylight(minute_of_day, follow_system, system_dark, None)
-}
-
-pub fn period_with_daylight(
-    minute_of_day: u32,
-    follow_system: bool,
-    system_dark: Option<bool>,
-    daylight: Option<Daylight>,
-) -> Period {
-    match (system_dark.filter(|_| follow_system), daylight) {
-        (Some(false), _) => Period::Day,
-        (None, Some(daylight)) if daylight.is_day(minute_of_day) => Period::Day,
-        (Some(true), _) | (None, Some(_)) => Period::Night,
-        (None, None) => period_at(minute_of_day),
-    }
-}
-
-fn system_dark() -> Option<bool> {
-    match SYSTEM_APPEARANCE.load(Ordering::Acquire) {
-        APPEARANCE_DARK => Some(true),
-        APPEARANCE_LIGHT => Some(false),
-        _ => None,
-    }
-}
-
-/// Minutes until the period changes on its own, or nothing when only the system's appearance changes it.
-pub fn minutes_to_change(
-    minute_of_day: u32,
-    follow_system: bool,
-    system_dark: Option<bool>,
-    daylight: Option<Daylight>,
-) -> Option<u32> {
-    let period_after = |minutes: u32| {
-        period_with_daylight(
-            (minute_of_day + minutes) % MINUTES_PER_DAY,
-            follow_system,
-            system_dark,
-            daylight,
-        )
+pub fn is_day(day: &Exception, system_dark: Option<bool>, minute: u32) -> bool {
+    let now = Situation {
+        dark: system_dark,
+        minute,
+        ..Situation::default()
     };
 
-    (1..MINUTES_PER_DAY).find(|minutes| period_after(*minutes) != period_after(0))
+    exceptions::winner(core::slice::from_ref(day), &now).is_some()
 }
 
-struct Clock {
-    minute_of_day: u32,
-    second: u64,
-    daylight: Option<Daylight>,
+fn day_now(current: &App) -> Exception {
+    let daylight = follows_sun(current).then(todays_daylight).flatten();
+
+    day_exception(follows_system(current), exceptions::dark(), daylight)
 }
 
-fn clock(current: &App) -> Clock {
-    let (now, offset) = local_time();
+fn current_key(current: &App) -> &'static str {
+    let (minute, _) = exceptions::minute_of_day();
 
-    Clock {
-        minute_of_day: u32::try_from(now.tm_hour * 60 + now.tm_min).unwrap_or(0),
-        second: u64::try_from(now.tm_sec).unwrap_or(0),
-        daylight: follows_sun(current)
-            .then(|| todays_daylight(&now, offset))
-            .flatten(),
+    if is_day(&day_now(current), exceptions::dark(), minute) {
+        DAY_THEME
+    } else {
+        NIGHT_THEME
     }
-}
-
-fn current_period(current: &App) -> Period {
-    let clock = clock(current);
-
-    period_with_daylight(
-        clock.minute_of_day,
-        follows_system(current),
-        system_dark(),
-        clock.daylight,
-    )
-}
-
-fn time_to_change(current: &App) -> Option<Duration> {
-    let clock = clock(current);
-    let minutes = minutes_to_change(
-        clock.minute_of_day,
-        follows_system(current),
-        system_dark(),
-        clock.daylight,
-    )?;
-    let seconds = u64::from(minutes) * SECONDS_PER_MINUTE;
-
-    Some(Duration::from_secs(
-        seconds.saturating_sub(clock.second).max(1),
-    ))
 }
 
 /// Switches the theme by itself at the next change while Discord stays open.
 pub fn await_change(current: &App) {
     let awaited = AWAITED_CHANGE.fetch_add(1, Ordering::AcqRel) + 1;
 
-    let Some(delay) = enabled(current).then(|| time_to_change(current)).flatten() else {
+    let Some(delay) = enabled(current)
+        .then(|| day_now(current).hours)
+        .flatten()
+        .and_then(|hours| exceptions::time_to_edge(&[hours]))
+    else {
         return;
     };
 
@@ -152,7 +94,9 @@ pub fn stop_awaiting() {
     AWAITED_CHANGE.fetch_add(1, Ordering::AcqRel);
 }
 
-fn todays_daylight(now: &libc::tm, utc_offset_seconds: i64) -> Option<Daylight> {
+fn todays_daylight() -> Option<Daylight> {
+    let now = unsafe { libc::time(core::ptr::null_mut()) };
+    let (now, utc_offset_seconds) = local_clock::local_time(now)?;
     let (latitude, longitude) = daylight::zone_coordinates(&daylight::local_zone()?)?;
 
     daylight::daylight(
@@ -182,32 +126,11 @@ pub fn set_follows_system(current: &App, on: bool) {
 }
 
 pub fn system_appearance_changed(dark: bool) {
-    let stored = if dark {
-        APPEARANCE_DARK
-    } else {
-        APPEARANCE_LIGHT
-    };
-
-    exceptions::appearance_changed(dark);
-
-    if SYSTEM_APPEARANCE.swap(stored, Ordering::AcqRel) != stored
+    if exceptions::appearance_changed(dark)
         && let Some(current) = super::state::app()
     {
         follow(current);
     }
-}
-
-fn period_key(period: Period) -> &'static str {
-    match period {
-        Period::Day => DAY_THEME,
-        Period::Night => NIGHT_THEME,
-    }
-}
-
-fn local_time() -> (libc::tm, i64) {
-    let now = unsafe { libc::time(core::ptr::null_mut()) };
-
-    local_clock::local_time(now).unwrap_or_else(|| (unsafe { core::mem::zeroed() }, 0))
 }
 
 pub fn enabled(current: &App) -> bool {
@@ -228,16 +151,17 @@ pub fn set_enabled(current: &App, on: bool) {
 
 pub fn remember(current: &App, identifier: &str) {
     if enabled(current) {
-        let key = period_key(current_period(current));
-        current.set(STORE, key, Value::String(identifier.to_owned()));
+        current.set(
+            STORE,
+            current_key(current),
+            Value::String(identifier.to_owned()),
+        );
     }
 }
 
 /// Puts Discord's own theme where the schedule named one that is gone.
 pub fn forget(current: &App, identifier: &str) {
-    for period in [Period::Day, Period::Night] {
-        let key = period_key(period);
-
+    for key in [DAY_THEME, NIGHT_THEME] {
         if current.text(STORE, key, "") == identifier {
             current.set(STORE, key, Value::String(theme::DEFAULT_THEME.to_owned()));
         }
@@ -249,7 +173,7 @@ pub fn scheduled(current: &App) -> Option<String> {
         return None;
     }
 
-    let wanted = current.text(STORE, period_key(current_period(current)), "");
+    let wanted = current.text(STORE, current_key(current), "");
 
     Some(wanted)
         .filter(|wanted| !wanted.is_empty() && *wanted != theme::active(current))

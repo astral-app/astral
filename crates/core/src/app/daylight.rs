@@ -11,16 +11,6 @@ pub struct Daylight {
     pub sunset: u32,
 }
 
-impl Daylight {
-    pub fn is_day(self, minute_of_day: u32) -> bool {
-        if self.sunrise <= self.sunset {
-            (self.sunrise..self.sunset).contains(&minute_of_day)
-        } else {
-            minute_of_day >= self.sunrise || minute_of_day < self.sunset
-        }
-    }
-}
-
 pub fn zone_coordinates(zone: &str) -> Option<(f64, f64)> {
     ZONES
         .binary_search_by(|(name, _, _)| (*name).cmp(zone))
