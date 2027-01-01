@@ -88,15 +88,16 @@ fn addon_change_runs_every_test_that_reads_the_addon() {
     assert_eq!(tests_of(&declutter, "astral-lsp"), ["coverage", "patterns"]);
     assert!(!declutter.scope.contains_key("astral-wire"));
 
+    assert_eq!(
+        tests_of(&declutter, "astral-tools-checks"),
+        ["plugin_replay"]
+    );
+
     let filter = declutter.filterset.expect("some packages run a part");
     assert!(filter.contains("package(=astral-tools)"), "{filter}");
     assert!(
         filter.contains("(package(=astral-core) & (test(/^(addon_targets|"),
         "{filter}"
-    );
-    assert_eq!(
-        tests_of(&declutter, "astral-tools-checks"),
-        ["plugin_replay"]
     );
 }
 
