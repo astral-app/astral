@@ -68,6 +68,7 @@ pub mod repository_removal;
 pub mod self_update;
 mod setup_share;
 mod sideload;
+pub mod space;
 pub mod startup_timings;
 pub mod sync_lock;
 pub mod update_route;
@@ -845,7 +846,7 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 17] = [
+pub const LAYOUT_ROWS: [&str; 18] = [
     "sync",
     LINK_OPENING_ROW,
     permissions::ROUTE,
@@ -856,6 +857,7 @@ pub const LAYOUT_ROWS: [&str; 17] = [
     messages::ROUTE,
     changes::ROUTE,
     startup_timings::ROUTE,
+    space::ROUTE,
     console::ROUTE,
     "addon-updates",
     update_track::SETTING,
@@ -903,6 +905,7 @@ impl layout::Source for PageSource {
             messages::ROUTE => vec![messages::link_row()],
             changes::ROUTE => vec![changes::link_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
+            space::ROUTE => vec![space::link_row()],
             console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
             update_track::SETTING => [update_track::rows(), self_update::rows()].concat(),
@@ -4323,6 +4326,7 @@ fn fixed_page(route: &str) -> Option<fn() -> Page> {
         changes::ROUTE => changes::changes_page,
         earlier_versions::ROUTE => earlier_versions::model,
         startup_timings::ROUTE => startup_timings::startup_timings_page,
+        space::ROUTE => space::model,
         _ => return None,
     })
 }
@@ -4510,6 +4514,14 @@ fn act(route: &str, key: &str, changed: Changed) -> Option<String> {
     if key == earlier_versions::ROUTE {
         earlier_versions::refresh(changed);
         return Some(earlier_versions::ROUTE.into());
+    }
+
+    if route == space::ROUTE {
+        return space::action(key);
+    }
+
+    if key == space::ROUTE {
+        return Some(space::ROUTE.into());
     }
 
     if key == startup_timings::ROUTE {
