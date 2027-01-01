@@ -3,14 +3,17 @@ use std::path::{Path, PathBuf};
 
 use astral_supply::PERMISSIONS;
 
+use crate::starters::starter_named;
 use crate::{
-    create, dev, lua_icons, lua_permissions, plugin_tests, sdk_files, signing, third_party,
+    addon_manifests, create, dev, lua_icons, lua_permissions, plugin_tests, sdk_files, signing,
+    third_party,
 };
 
 pub const USAGE: &str = "usage: astral-dev <command>
   create [--template decorator|sheet|command|interceptor] [--name <name>] [--author <name>] [--dir <directory>] <id like you.my-plugin>
+  create --template theme|icon-pack|emoji-pack|font-pack|sound-pack|shader|bundle [--name <name>] [--author <name>] [--dir <directory>] <id like my-theme>
   test [<plugin folder> ...]       run each plugin's tests/*.lua against astral's Pluto
-  lint [<plugin folder> ...]       compile every module and check permissions, res:// images and settings.toml
+  lint [<folder or theme.toml> ...]  check an addon of any type; for plugins also modules, permissions, res:// images and settings.toml
   format [<folder or file> ...]    space, wrap and indent the code
   lsp [--check <files>]            the astral language server on stdio: diagnostics, completion, hover, formatting
   dap                              a Debug Adapter Protocol server on stdio for the VS Code debugger
@@ -71,6 +74,13 @@ fn lint_folder(
     methods: &std::collections::BTreeMap<String, String>,
     images: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
+    if let Some(kind) = addon_manifests::kind_of(folder) {
+        return Ok(addon_manifests::addon_problems(kind, folder)?
+            .into_iter()
+            .map(|problem| format!("{}: {problem}", folder.display()))
+            .collect());
+    }
+
     let manifest = signing::read_manifest(folder)?;
     let declared: BTreeSet<String> = manifest.permissions.iter().cloned().collect();
     let mut source = String::new();
@@ -121,6 +131,20 @@ fn lint(arguments: &[String]) -> Result<(), String> {
     Err(problems.join("\n"))
 }
 
+fn starts_without_code(arguments: &[String]) -> bool {
+    let after = arguments
+        .iter()
+        .position(|argument| argument == "--template")
+        .and_then(|at| arguments.get(at + 1).map(String::as_str));
+    let joined = arguments
+        .iter()
+        .find_map(|argument| argument.strip_prefix("--template="));
+
+    after
+        .or(joined)
+        .is_some_and(|name| starter_named(name).is_some())
+}
+
 fn create(arguments: &[String]) -> Result<(), String> {
     let mut forwarded = arguments.to_vec();
     let has_directory = arguments
@@ -128,8 +152,12 @@ fn create(arguments: &[String]) -> Result<(), String> {
         .any(|argument| argument == "--dir" || argument.starts_with("--dir="));
 
     if let Some(id) = arguments.last().filter(|_| !has_directory) {
-        let slug = id.rsplit('.').next().unwrap_or(id);
-        forwarded.splice(0..0, ["--dir".to_owned(), slug.to_owned()]);
+        let folder = if starts_without_code(arguments) {
+            "."
+        } else {
+            id.rsplit('.').next().unwrap_or(id)
+        };
+        forwarded.splice(0..0, ["--dir".to_owned(), folder.to_owned()]);
     }
 
     if !arguments

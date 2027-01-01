@@ -845,6 +845,7 @@ dependencies = [
 name = "astral-tools"
 version = "0.98.0"
 dependencies = [
+ "astral-addon-rules",
  "astral-core",
  "astral-data",
  "astral-devices",
