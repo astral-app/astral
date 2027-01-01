@@ -93,10 +93,9 @@ jobs:
         run: |
           export PATH="$PWD/target/$TARGET/author-tools:$PATH"
           cd "$RUNNER_TEMP"
-          astral-dev create --name "Probe" --author you --dir . you.probe
-          folder=$(dirname "$(find . -maxdepth 3 -name manifest.toml | head -1)")
-          astral-dev lint "$folder"
-          astral-dev test "$folder"
+          astral-dev create --name "Probe" --author you --dir probe you.probe
+          astral-dev lint probe
+          astral-dev test probe
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
