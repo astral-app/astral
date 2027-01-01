@@ -20,15 +20,13 @@ const ICON_URL = '/studio-icon.svg';
 const ICON_SOURCE = join(repoRoot, 'packages', 'assets', 'logo.svg');
 const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
 const FILE_LIST_URL = '/studio-offline.json';
-const HASHED_COPIES = /^\/screens\/.*\.bin$/;
 const DEVELOPMENT_BUILD = 'development';
 const BUILD_ID_LENGTH = 16;
 
 function publicFiles(): string[] {
 	return readdirSync(PUBLIC_DIR, { recursive: true, withFileTypes: true })
 		.filter((entry) => entry.isFile() && !entry.name.startsWith('.'))
-		.map((entry) => `/${relative(PUBLIC_DIR, join(entry.parentPath, entry.name))}`)
-		.filter((url) => !HASHED_COPIES.test(url));
+		.map((entry) => `/${relative(PUBLIC_DIR, join(entry.parentPath, entry.name))}`);
 }
 
 function buildId(fileList: string): string {

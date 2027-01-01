@@ -10,7 +10,7 @@ const SCREENS: [&str; 6] = ["flow", "session", "pages", "tour", "voice", "emoji"
 
 fn captured(name: &str) -> CapturedScreen {
     let path = format!(
-        "{}/../../apps/web/public/screens/{name}.bin",
+        "{}/../../apps/web/screens/{name}.bin",
         env!("CARGO_MANIFEST_DIR")
     );
     decode(&std::fs::read(path).expect("a captured screen")).expect("a capture")

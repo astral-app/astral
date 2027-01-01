@@ -15,7 +15,7 @@ use crate::{files, plugin_traces, repo, studio, studio_hand};
 const IDLE: Duration = Duration::from_millis(4);
 const BOOT_LIMIT: Duration = Duration::from_secs(60);
 const BOOT_POLL: Duration = Duration::from_millis(50);
-const CAPTURES: &str = "apps/web/public/screens";
+const CAPTURES: &str = "apps/web/screens";
 const DEVELOPER_MODE: &str = "[astral]\ndeveloper-mode = true\n";
 const OK: &str = "200 OK";
 const HAND: &str = "/studio/hand/";

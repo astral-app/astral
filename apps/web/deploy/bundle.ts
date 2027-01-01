@@ -51,12 +51,41 @@ async function fetchBundle(output: string) {
 	throw new Error(`CI has no bundle at ${address}`);
 }
 
-const [command, output] = Bun.argv.slice(2);
+/**
+ * Packs files and stores them where `https://api.astral.llc/v1/website` reads them, for the next build with the same digest.
+ * @param digest The digest of everything they are built from.
+ * @param folder The folder the files are in.
+ * @param names The files and folders to pack.
+ */
+async function store(digest: string, folder: string, names: string[]) {
+	const { AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, ENDPOINT } = process.env;
+	const work = await mkdtemp(join(tmpdir(), 'astral-website-'));
+	const archive = join(work, 'packed.tar.zst');
+
+	try {
+		await $`tar --zstd -cf ${archive} -C ${folder} ${names}`;
+		const bucket = new Bun.S3Client({
+			accessKeyId: AWS_ACCESS_KEY_ID,
+			secretAccessKey: AWS_SECRET_ACCESS_KEY,
+			endpoint: ENDPOINT,
+			bucket: 'astral-ci-cache',
+			region: 'auto',
+		});
+		await bucket.write(`website/${digest}.tar.zst`, Bun.file(archive));
+		console.log(`Stored ${digest}: ${Bun.file(archive).size} bytes`);
+	} finally {
+		await rm(work, { recursive: true });
+	}
+}
+
+const [command, output, ...rest] = Bun.argv.slice(2);
 
 if (command === 'digest') {
 	console.log(await inputsDigest());
 } else if (command === 'fetch' && output) {
 	await fetchBundle(output);
+} else if (command === 'store' && output && rest.length > 1) {
+	await store(output, rest[0], rest.slice(1));
 } else {
 	throw new Error('usage: bun apps/web/deploy/bundle.ts <digest | fetch <directory>>');
 }

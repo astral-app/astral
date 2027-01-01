@@ -1,8 +1,36 @@
-import type { LoroDoc, LoroText, UndoManager, VersionVector } from 'loro-crdt/base64';
+import type { LoroDoc, LoroText, UndoManager, VersionVector } from 'loro-crdt/web';
 
 import type { AddonFile } from '~/studio/workspace/addon-files';
 import { MAIN_FILE, pluginFiles, type PluginFiles } from '~/studio/workspace/plugin-files';
 import { pluginMedia } from '~/studio/workspace/plugin-media';
+
+type Loro = typeof import('loro-crdt/web');
+
+type StartLoro = (options: { module_or_path: URL }) => Promise<unknown>;
+
+let loro: Promise<Loro> | undefined;
+
+async function startLoro(): Promise<Loro> {
+	const [library, { default: wasm }] = await Promise.all([
+		import('loro-crdt/web'),
+		import('loro-crdt/web/loro_wasm_bg.wasm?url'),
+	]);
+
+	const { default: start } = library as unknown as { default: StartLoro };
+
+	await start({ module_or_path: new URL(wasm, import.meta.url) });
+
+	return library;
+}
+
+function loadLoro(): Promise<Loro> {
+	loro ??= startLoro();
+	loro.catch(() => {
+		loro = undefined;
+	});
+
+	return loro;
+}
 
 const MAIN_TEXT = 'source';
 const PATHS = 'files';
@@ -107,7 +135,7 @@ export class SharedFiles {
 		states: () => PluginFiles[],
 		media: () => AddonFile[][] = () => [],
 	) {
-		const { LoroDoc: Doc, UndoManager: Undoing } = await import('loro-crdt/base64');
+		const { LoroDoc: Doc, UndoManager: Undoing } = await loadLoro();
 		const doc = new Doc();
 		const [first = {}, ...later] = states();
 		const [shown = [], ...shownLater] = media();
@@ -136,7 +164,7 @@ export class SharedFiles {
 	 * @returns The shared files.
 	 */
 	static async from(bytes: Uint8Array): Promise<SharedFiles> {
-		const { LoroDoc: Doc, UndoManager: Undoing } = await import('loro-crdt/base64');
+		const { LoroDoc: Doc, UndoManager: Undoing } = await loadLoro();
 		const doc = new Doc();
 
 		doc.import(bytes);

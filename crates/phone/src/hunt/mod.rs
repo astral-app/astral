@@ -20,6 +20,7 @@ use astral_world::Dice;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::addon_test::{Rules, Standing};
 use crate::simulator::{Moment, Simulator};
 use crate::web::WebAnswer;
 use mutate::{Material, mutated, simpler, substitutions};
@@ -33,6 +34,8 @@ const TICK_MS: f64 = 50.0;
 const SHOWN_PAIRS: usize = 4;
 const MOST_OTHER_KINDS: usize = 40;
 const REPLAYED_ANSWERS_MS: f64 = 10_000.0;
+const LONGEST_WAIT_TICKS: usize = 200;
+const RULE: &str = "rule";
 const OUT_OF_BUDGET: &str = "exceeded its instruction budget";
 
 /// One thing done to the plugin.
@@ -261,6 +264,8 @@ pub struct Hunt {
     effects: Vec<Value>,
     now_ms: f64,
     start: Moment,
+    /// What the addon's author says must hold.
+    rules: Vec<Rules>,
 }
 
 fn settings_of(plugin: &str) -> Vec<Setting> {
@@ -446,6 +451,7 @@ impl Hunt {
             effects: Vec::new(),
             now_ms: simulator.now_ms(),
             start: simulator.save_moment(),
+            rules: Vec::new(),
         })
     }
 
@@ -535,11 +541,87 @@ impl Hunt {
     ) -> Option<Failure> {
         self.reset(simulator, attempt.seed, watches);
 
+        for rules in &mut self.rules {
+            rules.forget();
+        }
+
+        let mut waits = false;
+
         for deed in &attempt.deeds {
             self.perform(simulator, deed);
+
+            match self.standing(simulator) {
+                Standing::Broken(problem) => {
+                    return self.failure().or_else(|| Some(broken(&problem)));
+                }
+                standing => waits = standing == Standing::Waiting,
+            }
+        }
+
+        if waits || attempt.deeds.is_empty() {
+            self.wait_for_rules(simulator)
+        } else {
+            self.failure()
+        }
+    }
+
+    fn standing(&mut self, simulator: &mut Simulator) -> Standing {
+        let mut waits = false;
+
+        for rules in &mut self.rules {
+            match rules.check(simulator) {
+                Standing::Kept => {}
+                Standing::Waiting => waits = true,
+                broken @ Standing::Broken(_) => return broken,
+            }
+        }
+
+        if waits {
+            Standing::Waiting
+        } else {
+            Standing::Kept
+        }
+    }
+
+    /// Lets time pass until what has to come soon is there or late.
+    fn wait_for_rules(&mut self, simulator: &mut Simulator) -> Option<Failure> {
+        for _ in 0..LONGEST_WAIT_TICKS {
+            match self.standing(simulator) {
+                Standing::Kept => break,
+                Standing::Broken(problem) => {
+                    return self.failure().or_else(|| Some(broken(&problem)));
+                }
+                Standing::Waiting => self.tick(simulator),
+            }
         }
 
         self.failure()
+    }
+
+    fn tick(&mut self, simulator: &mut Simulator) {
+        self.now_ms += TICK_MS;
+        self.effects
+            .append(&mut simulator.tick(self.now_ms).effects);
+    }
+
+    /// Takes a test file's rules, which every try is then checked against.
+    pub fn watch(
+        &mut self,
+        simulator: &mut Simulator,
+        file: &str,
+        source: &str,
+    ) -> Result<(), String> {
+        let Some(rules) = Rules::read(simulator, &self.plugin, file, source)? else {
+            return Ok(());
+        };
+
+        if self.rules.is_empty() {
+            self.known.push_front(Attempt::from_start(Vec::new()));
+        }
+
+        self.rules.push(rules);
+
+        Ok(())
     }
 
     fn is_mine(&self, site: usize) -> bool {
@@ -986,6 +1068,10 @@ pub fn replay(simulator: &mut Simulator, plugin: &str, attempt: &Attempt) {
     }
 
     finish(simulator);
+}
+
+fn broken(problem: &str) -> Failure {
+    Failure::new(RULE, problem)
 }
 
 pub(crate) fn restart(plugin: &str) {

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use astral_core::wire::kind_defaults::{kind_defaults, screen_tree};
 use astral_tools_build::repo;
 
-const SCREENS: [&str; 4] = ["apps", "web", "public", "screens"];
+const SCREENS: [&str; 3] = ["apps", "web", "screens"];
 const PROPERTY_KINDS: [&str; 4] = ["crates", "wire", "src", "property-kinds.toml"];
 const OUTPUT: [&str; 6] = [
     "apps",

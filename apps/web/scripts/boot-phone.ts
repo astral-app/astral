@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { Directory, File, type Inode } from '@bjorn3/browser_wasi_shim';
 
+import { loadFaces } from '../src/studio/engine/discord-faces';
 import { createPluto } from '../src/studio/engine/pluto';
 
 const REPOSITORY = join(import.meta.dirname, '../../..');
@@ -39,10 +40,12 @@ const engine = await createPluto(
 
 		return asked.kind === 'measure_text' ? (asked.text ?? '').length * LETTER_WIDTH : null;
 	},
+	undefined,
+	loadFaces((file) => bytesOf(`apps/web/public/discord-fonts/${file}`)),
 );
 
 engine.tool('phone_start', { root: '/phone', version, now_ms: Date.now() });
-engine.loadScreen('flow', await bytesOf('apps/web/public/screens/flow.bin'));
+engine.loadScreen('flow', await bytesOf('apps/web/screens/flow.bin'));
 engine.tool('phone_style', { theme: 'dark', shader: '', emoji: 'twemoji' });
 engine.tool('phone_boot', null);
 console.log('The simulated phone boots in the browser engine.');

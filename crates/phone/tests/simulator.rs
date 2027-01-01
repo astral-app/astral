@@ -74,7 +74,7 @@ fn copy_folder(from: &Path, to: &Path) {
 
 fn add_screen(simulator: &mut Simulator, name: &str) {
     let path = format!(
-        "{}/../../apps/web/public/screens/{name}.bin",
+        "{}/../../apps/web/screens/{name}.bin",
         env!("CARGO_MANIFEST_DIR")
     );
     simulator

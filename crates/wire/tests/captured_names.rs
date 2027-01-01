@@ -62,7 +62,7 @@ fn closest_header(node: i32) -> Option<i32> {
 }
 
 fn captures() -> Vec<PathBuf> {
-    let screens = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/public/screens");
+    let screens = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/screens");
     let mut files: Vec<PathBuf> = std::fs::read_dir(screens)
         .expect("screens folder")
         .filter_map(Result::ok)

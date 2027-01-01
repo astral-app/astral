@@ -97,7 +97,7 @@ export function astralAddons(): Plugin {
 			}
 
 			if (id === resolvedListingId) {
-				const wasm = studioOutput('catalog.wasm', 'site-wasm');
+				const wasm = studioOutput('catalog.wasm', 'site-wasm', 'catalog');
 				this.addWatchFile(wasm);
 
 				return `export const listingWasm = ${JSON.stringify(readFileSync(wasm).toString('base64'))};\n`;

@@ -14,12 +14,16 @@ const EVERY: usize = 8;
 const MOST_TICKS: usize = 200;
 const STILL_TICKS: usize = 4;
 const BETWEEN_TICKS: std::time::Duration = std::time::Duration::from_millis(30);
+
 /// A busy computer brings an addon's labels late, so a difference counts only if it is still there with more time.
 const PATIENCE: [u32; 3] = [1, 5, 20];
+
 const NOW_MS: f64 = 1_798_300_000_000.0;
+
 const RECORDINGS: [&str; 10] = [
     "flow", "session", "pages", "tour", "voice", "emoji", "menus", "rooms", "sheets", "social",
 ];
+
 const PLUGINS: [&str; 11] = [
     "avatar-radius",
     "better-you-bar",
@@ -33,6 +37,7 @@ const PLUGINS: [&str; 11] = [
     "show-me-your-name",
     "view-raw",
 ];
+
 const ROUTES: [Route; 3] = [Route::Discord, Route::WholeLists, Route::Split];
 
 fn copy_folder(from: &Path, to: &Path) {
@@ -69,7 +74,7 @@ fn phone(root: &Path) -> Simulator {
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
     for name in RECORDINGS {
-        let path = repository.join(format!("apps/web/public/screens/{name}.bin"));
+        let path = repository.join(format!("apps/web/screens/{name}.bin"));
         simulator
             .add_screen(name, &std::fs::read(path).expect("a recording"))
             .expect("a screen");
@@ -126,6 +131,7 @@ fn difference(left: &Value, right: &Value, path: &str) -> Option<String> {
         if one != other {
             let shown =
                 |value: Option<&Value>| value.map_or("nothing".to_owned(), Value::to_string);
+
             return Some(format!(
                 "{path} ({}): {name} {} is not {}",
                 left["props"]["accessibilityId"],
@@ -218,6 +224,7 @@ fn compare(name: &str, visits: impl Iterator<Item = (Route, &'static str)>) {
             let Some(difference) = differs(&mut simulator, through, screen, patience) else {
                 break;
             };
+
             opened = true;
             found = difference;
 

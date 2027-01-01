@@ -1,9 +1,13 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use harfrust::{Buffer, Font, ShapeOptions, ShaperFont, shape};
 
+/// Gives the font file of a weight, in italics or not.
+pub type FaceSource = fn(u16, bool) -> Option<Vec<u8>>;
+
+#[cfg(not(target_os = "wasi"))]
 macro_rules! face {
     ($weight:literal, $italic:literal, $file:literal) => {
         (
@@ -14,6 +18,7 @@ macro_rules! face {
     };
 }
 
+#[cfg(not(target_os = "wasi"))]
 const FACES: [(u16, bool, &[u8]); 10] = [
     face!(400, false, "ggsans-Normal.woff2"),
     face!(400, true, "ggsans-NormalItalic.woff2"),
@@ -39,6 +44,27 @@ type Loaded = HashMap<(u16, bool), Option<Rc<Face>>>;
 
 thread_local! {
     static LOADED: RefCell<Loaded> = RefCell::new(HashMap::new());
+    static SOURCE: Cell<FaceSource> = const { Cell::new(built_in) };
+}
+
+/// The studio's engine holds no fonts, because its page has loaded the same files already.
+#[cfg(target_os = "wasi")]
+fn built_in(_weight: u16, _italic: bool) -> Option<Vec<u8>> {
+    None
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn built_in(weight: u16, italic: bool) -> Option<Vec<u8>> {
+    let (_, _, file) = FACES
+        .iter()
+        .find(|(face_weight, face_italic, _)| *face_weight == weight && *face_italic == italic)?;
+
+    Some(file.to_vec())
+}
+
+/// Takes the fonts from elsewhere than the ones built in.
+pub fn faces_from(source: FaceSource) {
+    SOURCE.set(source);
 }
 
 pub(crate) fn closest(weight: f64) -> u16 {
@@ -64,11 +90,9 @@ fn closest_weight(weight: f64) -> u16 {
 }
 
 fn load(weight: u16, italic: bool) -> Option<Rc<Face>> {
-    let (_, _, file) = FACES
-        .iter()
-        .find(|(face_weight, face_italic, _)| *face_weight == weight && *face_italic == italic)?;
+    let file = SOURCE.get()(weight, italic)?;
 
-    Face::new(wuff::decompress_woff2(file).ok()?).map(Rc::new)
+    Face::new(wuff::decompress_woff2(&file).ok()?).map(Rc::new)
 }
 
 pub(crate) fn face(weight: f64, italic: bool) -> Option<Rc<Face>> {

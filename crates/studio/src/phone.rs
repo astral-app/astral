@@ -642,6 +642,12 @@ pub fn crawl(crawl: &Crawl) -> Result<Value, String> {
 }
 
 #[derive(Deserialize)]
+pub struct TestFile {
+    file: String,
+    source: String,
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum HuntCommand {
     Screens,
@@ -651,6 +657,9 @@ pub enum HuntCommand {
         /// What earlier hunts learned about the addon.
         #[serde(default, deserialize_with = "still_readable")]
         known: Vec<Attempt>,
+        /// The addon's phone tests, for the rules they state.
+        #[serde(default)]
+        tests: Vec<TestFile>,
     },
     Learned,
     Step {
@@ -744,8 +753,17 @@ pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
             plugin,
             seed,
             known,
+            tests,
         } => {
-            let mut begun = with_phone(|simulator| Hunt::begin(simulator, &plugin, seed))??;
+            let mut begun = with_phone(|simulator| {
+                let mut hunt = Hunt::begin(simulator, &plugin, seed)?;
+
+                for test in &tests {
+                    hunt.watch(simulator, &test.file, &test.source)?;
+                }
+
+                Ok::<_, String>(hunt)
+            })??;
             begun.remember(known);
             let report = begun.report();
             *locked(&HUNT) = Some(begun);

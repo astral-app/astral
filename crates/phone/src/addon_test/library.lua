@@ -1,6 +1,7 @@
 local enums, chunk, debug = ...
 local PATIENCE = 15
 local SETTLE = 0.3
+local SOON = 2
 
 local function line_of_test()
 	local level = 2
@@ -33,10 +34,55 @@ os = { clock = bench.clock, time = bench.time }
 astral = load("return " .. enums, "=enums")()
 phone = {}
 
+local rules = {}
+
+local function rule_about(name, holds, patience)
+	assert(type(name) == "string" and type(holds) == "function", "a rule has a name and a check")
+	rules[#rules + 1] = { name = name, holds = holds, patience = patience, line = line_of_test() }
+end
+
+function phone.always(name, holds)
+	rule_about(name, holds, 0)
+end
+
+function phone.soon(name, holds, seconds)
+	rule_about(name, holds, seconds or SOON)
+end
+
+local function check_rules()
+	local late = false
+	for _, rule in ipairs(rules) do
+		local worked, holds = pcall(rule.holds)
+		if worked and holds then
+			rule.since = nil
+		else
+			rule.since = rule.since or os.clock()
+			if os.clock() - rule.since >= rule.patience then
+				local why = worked and "" or ", " .. tostring(holds)
+				error(chunk:sub(2) .. ":" .. rule.line .. ": broke the rule " .. rule.name .. why, 0)
+			end
+			late = true
+		end
+	end
+	return late
+end
+
+local function forget_rules()
+	for _, rule in ipairs(rules) do
+		rule.since = nil
+	end
+	return #rules
+end
+
+local function tick()
+	bench.tick()
+	check_rules()
+end
+
 function phone.settle()
 	local done = os.clock() + SETTLE
 	repeat
-		bench.tick()
+		tick()
 	until os.clock() > done
 end
 
@@ -50,7 +96,7 @@ function phone.wait(what, done)
 		if os.clock() > deadline then
 			error(what .. " never came", 2)
 		end
-		bench.tick()
+		tick()
 	end
 end
 
@@ -134,39 +180,39 @@ function phone.hears(content, fields)
 		command[key] = value
 	end
 	local message = bench.act(command)
-	bench.tick()
+	tick()
 	return message
 end
 
 function phone.view_as(roles)
 	bench.view_as(roles)
-	bench.tick()
+	tick()
 end
 
 function phone.change_channel(fields)
 	bench.change_channel(phone.channel(), fields)
-	bench.tick()
+	tick()
 end
 
 function phone.network(mode)
 	bench.network(mode)
-	bench.tick()
+	tick()
 end
 
 function phone.act(command)
 	local done = bench.act(command)
-	bench.tick()
+	tick()
 	return done
 end
 
 function phone.gateway(kind, data)
 	bench.gateway(kind, data)
-	bench.tick()
+	tick()
 end
 
 function phone.web(url, answer)
 	bench.web(url, answer or {})
-	bench.tick()
+	tick()
 end
 
 function phone.restart(start)
@@ -176,14 +222,14 @@ end
 
 function phone.set(key, value)
 	bench.set(key, value)
-	bench.tick()
+	tick()
 end
 
 function phone.press(label)
 	phone.wait("a control named " .. label, function()
 		return bench.press(label)
 	end)
-	bench.tick()
+	tick()
 end
 
 function phone.catch_up()
@@ -193,6 +239,7 @@ function phone.catch_up()
 end
 
 phone.shows = bench.shows
+phone.count = bench.count
 phone.eval = bench.eval
 
-return pcall
+return pcall, check_rules, forget_rules

@@ -188,7 +188,7 @@ fn a_mistyped_selector_gets_the_closest_name_on_screen() {
     let (mut simulator, root) = phone_with("selector", source, PERMISSIONS);
     let chat = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../apps/web/public/screens/flow.bin"
+        "/../../apps/web/screens/flow.bin"
     );
     simulator
         .add_screen("flow", &std::fs::read(chat).expect("a captured screen"))

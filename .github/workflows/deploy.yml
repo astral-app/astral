@@ -29,11 +29,45 @@ jobs:
       actions: write
       contents: read
 
-  bundle:
+  runner:
+    name: Choose runner for Build the website bundle
     needs: quiet
+    uses: $/.github/workflows/runners.yml
+    permissions:
+      actions: read
+      id-token: write
+    with:
+      job-name: Build the website bundle
+      wait-seconds: 60
+      homelab-seconds: 180
+      saves-seconds: 240
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  bundle:
+    needs: runner
     name: Build the website bundle
     if: vars.DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.small || '["ubuntu-latest"]') }}
+    container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/deploy-bundle
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
+      image: ${{ needs.runner.outputs.image-base }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 45
     concurrency:
       group: build-website
@@ -67,56 +101,80 @@ jobs:
         with:
           token: ${{ github.token }}
 
-      - name: Look for a simulator with the same sources
-        id: simulator
+      - name: Look for a simulator and modules with the same sources
+        id: earlier
         if: steps.inputs.outputs.built != 'true'
         run: |
           set -euo pipefail
-          digest="$(astral website simulator digest)"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          archive="$RUNNER_TEMP/simulator.tar.zst"
-          if curl --fail --silent --location --max-time 120 --output "$archive" "https://api.astral.llc/v1/website/$digest.tar.zst"; then
-            echo "archive=$archive" >> "$GITHUB_OUTPUT"
-            echo "Using the simulator an earlier update built" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for part in simulator modules; do
+            digest="$(astral website "$part" digest)"
+            echo "$part-digest=$digest" >> "$GITHUB_OUTPUT"
+            archive="$RUNNER_TEMP/$part.tar.zst"
+            if curl --fail --silent --location --max-time 120 --output "$archive" "https://api.astral.llc/v1/website/$digest.tar.zst"; then
+              echo "$part=$archive" >> "$GITHUB_OUTPUT"
+              echo "Using the $part an earlier update built" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - uses: $/.github/actions/deps
+        id: deps
+        if: steps.inputs.outputs.built != 'true'
+
+      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        if: steps.inputs.outputs.built != 'true' && runner.environment == 'self-hosted'
+        continue-on-error: true
+        with:
+          version: "2.7.1"
+          backend: local
+          namespace: astral/shared
+          cache-key: mbx-website-${{ steps.deps.outputs.digest }}
 
       - name: Build
         if: steps.inputs.outputs.built != 'true'
         env:
           ASTRAL_CLI: astral
           GITHUB_TOKEN: ${{ github.token }}
-          SIMULATOR: ${{ steps.simulator.outputs.archive }}
+          SIMULATOR: ${{ steps.earlier.outputs.simulator }}
+          SITE_MODULES: ${{ steps.earlier.outputs.modules }}
         run: |
-          rustup target add wasm32-wasip1
+          rustup target add wasm32-wasip1 wasm32-unknown-unknown
           astral website bundle "$RUNNER_TEMP/website"
 
       - name: Store the simulator for the next update
-        if: steps.inputs.outputs.built != 'true' && steps.simulator.outputs.archive == ''
+        if: steps.inputs.outputs.built != 'true' && steps.earlier.outputs.simulator == ''
         continue-on-error: true
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          DIGEST: ${{ steps.simulator.outputs.digest }}
+          DIGEST: ${{ steps.earlier.outputs.simulator-digest }}
           ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
         run: |
           set -euo pipefail
           astral website simulator check
-          (cd target && tar --zstd -cf "$RUNNER_TEMP/simulator.tar.zst" studio/preview.wasm studio/painter* studio/discord-icons.pack studio-brotli)
-          aws s3 cp --only-show-errors --endpoint-url "$ENDPOINT" "$RUNNER_TEMP/simulator.tar.zst" "s3://astral-ci-cache/website/$DIGEST.tar.zst"
+          sha256sum target/studio/preview.wasm | tee -a "$GITHUB_STEP_SUMMARY"
+          cd target
+          bun ../apps/web/deploy/bundle.ts store "$DIGEST" . studio/preview.wasm studio/painter* studio/discord-icons.pack studio-brotli
+
+      - name: Store the modules for the next update
+        if: steps.inputs.outputs.built != 'true' && steps.earlier.outputs.modules == ''
+        continue-on-error: true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
+          DIGEST: ${{ steps.earlier.outputs.modules-digest }}
+          ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
+        run: |
+          cd target/studio
+          bun ../../apps/web/deploy/bundle.ts store "$DIGEST" .. studio/site.wasm studio/catalog.wasm studio/projects.wasm studio/app-check.wasm studio/shader-check.wasm
 
       - name: Store the bundle for the server
         if: steps.inputs.outputs.built != 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
           DIGEST: ${{ steps.inputs.outputs.digest }}
           ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
-        run: |
-          set -euo pipefail
-          tar --zstd -cf "$RUNNER_TEMP/website.tar.zst" -C "$RUNNER_TEMP/website" .
-          aws s3 cp --only-show-errors --endpoint-url "$ENDPOINT" "$RUNNER_TEMP/website.tar.zst" "s3://astral-ci-cache/website/$DIGEST.tar.zst"
+        run: bun apps/web/deploy/bundle.ts store "$DIGEST" "$RUNNER_TEMP/website" .
 
       - name: Check that main's newest commit can be deployed
         id: ready

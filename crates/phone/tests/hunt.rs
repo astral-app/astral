@@ -195,7 +195,7 @@ pub fn add_screens(simulator: &mut Simulator) {
     for name in astral_phone::hunt::captures() {
         let bytes = std::fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../apps/web/public/screens")
+                .join("../../apps/web/screens")
                 .join(format!("{name}.bin")),
         )
         .expect("a captured screen");

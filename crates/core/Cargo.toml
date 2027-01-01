@@ -15,8 +15,8 @@ compiles = [
 ]
 
 [package.metadata.repository.tests]
-addon_targets = ["apps/web/public/screens", "packages/addons/plugins"]
-captured_screen = ["apps/web/public/screens"]
+addon_targets = ["apps/web/screens", "packages/addons/plugins"]
+captured_screen = ["apps/web/screens"]
 cloud_storage = ["packages/addons/plugins/message-logger"]
 hook_points = ["docs/developer/plugins/hook-points.mdx", "docs/plugins.md"]
 lookalikes = ["packages/catalog/index.toml"]
