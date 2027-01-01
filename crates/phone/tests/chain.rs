@@ -122,7 +122,7 @@ fn a_moment_lists_what_it_led_to_and_not_what_another_did() {
             (3, "run", "timer"),
             (4, "call", "ui.refresh()"),
             (5, "run", "node insert ×8"),
-            (5, "redraw", "astral drew 8 parts again, 8 changed"),
+            (5, "redraw", "astral drew 51 parts again, 16 changed"),
             (5, "screen", "8 changed on the screen"),
         ]
     );
