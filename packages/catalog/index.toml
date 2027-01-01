@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.95.1"
 published = "0.95.1"
-sequence = 239
+sequence = 240
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -3882,8 +3882,8 @@ permissions = [
 	"ui.toasts",
 ]
 base = "plugins/astral.pin-dms/"
-added = 1798689730
-updated = 1798689730
+added = 1798773583
+updated = 1798773583
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3898,8 +3898,8 @@ description = "Tap a profile banner to open it, see avatars at full size, and sa
 icon = "ImageIcon"
 permissions = ["discord.users", "media.offer", "net.discord", "ui.insert", "ui.patch", "ui.press", "ui.toasts"]
 base = "plugins/astral.picture-links/"
-added = 1798689564
-updated = 1798689564
+added = 1798773494
+updated = 1798773494
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
@@ -3914,8 +3914,8 @@ description = "Double-tap a message to reply to it, or your own to edit it. Tap 
 icon = "ChatDotsIcon"
 permissions = ["discord.messages", "ui.composer", "ui.navigate", "ui.patch", "ui.press"]
 base = "plugins/astral.tap-tap/"
-added = 1798689690
-updated = 1798689690
+added = 1798773535
+updated = 1798773535
 
 [[plugins.authors]]
 name = "Mime | N0_.q3"
