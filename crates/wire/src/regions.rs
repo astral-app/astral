@@ -62,6 +62,28 @@ pub fn dirty() -> bool {
     with_state(|state| state.dirty)
 }
 
+/// Puts the region drawn in `node`, if any, beside its other children.
+pub(super) fn around(node: i32, mut children: Vec<i32>) -> Vec<i32> {
+    let drawn = with_state(|state| {
+        let anchor = state.anchors.get(&node)?;
+        let root = *anchor.created.first()?;
+        let at_start = state
+            .registered
+            .iter()
+            .any(|region| region.identifier == anchor.region && region.at_start);
+
+        Some((root, at_start))
+    });
+
+    match drawn {
+        Some((root, true)) => children.insert(0, root),
+        Some((root, false)) => children.push(root),
+        None => {}
+    }
+
+    children
+}
+
 fn region_for(registered: &[Registered], identifier: &[u8]) -> Option<u64> {
     registered
         .iter()
@@ -69,22 +91,17 @@ fn region_for(registered: &[Registered], identifier: &[u8]) -> Option<u64> {
         .map(|region| region.identifier)
 }
 
-fn merged(anchor: &Anchor, at_start: bool) -> Vec<i32> {
+fn merged(node: i32, anchor: &Anchor, at_start: bool) -> Vec<i32> {
+    let rows = super::row_order::in_order(node, &anchor.children);
+
     let Some(root) = anchor.created.first() else {
-        return anchor.children.clone();
+        return rows;
     };
 
     if at_start {
-        std::iter::once(*root)
-            .chain(anchor.children.iter().copied())
-            .collect()
+        std::iter::once(*root).chain(rows).collect()
     } else {
-        anchor
-            .children
-            .iter()
-            .copied()
-            .chain(std::iter::once(*root))
-            .collect()
+        rows.into_iter().chain(std::iter::once(*root)).collect()
     }
 }
 
@@ -110,7 +127,7 @@ fn render(out: &mut Out, registered: &[Registered], node: i32, anchor: &mut Anch
 
     out.put_children(
         node,
-        &merged(anchor, region.is_some_and(|region| region.at_start)),
+        &merged(node, anchor, region.is_some_and(|region| region.at_start)),
     );
 
     true
@@ -216,7 +233,7 @@ pub unsafe fn wire_regions(
                     .iter()
                     .find(|region| region.identifier == anchor.region)
                     .is_some_and(|region| region.at_start);
-                update.put_children(node, &merged(anchor, at_start));
+                update.put_children(node, &merged(node, anchor, at_start));
             }
 
             any = true;
