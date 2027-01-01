@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.100.0"
 published = "0.100.0"
-sequence = 264
+sequence = 265
 
 [astral.languages]
 de = "903f5ac5e31de0e221aaf0869dc202f10167a01e456782336b9b7abbe0077b4b"
@@ -735,8 +735,8 @@ permissions = [
 [[plugins]]
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
-version = "0.0.21"
-min_api_version = "0.30.0"
+version = "0.0.22"
+min_api_version = "0.43.0"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
 permissions = [
@@ -757,6 +757,24 @@ updated = 1798287335
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.21"
+min_api_version = "0.30.0"
+commit = "a7de25a7a312a6d7b859e6ee8536eebcd7f0b5cf"
+folder = "packages/addons/plugins/message-link-embeds"
+base = "plugins/astral.message-link-embeds@0.0.21/"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.members",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.users",
+	"events.gateway",
+	"ui.insert",
+	"ui.navigate",
+]
 
 [[plugins.previous]]
 version = "0.0.20"
@@ -782,24 +800,6 @@ min_api_version = "0.2.0"
 commit = "2aed0b1853d213f7ab22854926fc0036a3849384"
 folder = "packages/addons/plugins/message-link-embeds"
 base = "plugins/astral.message-link-embeds@0.0.17/"
-permissions = [
-	"discord.api",
-	"discord.guilds",
-	"discord.members",
-	"discord.messages",
-	"discord.messages.content",
-	"discord.users",
-	"events.gateway",
-	"ui.insert",
-	"ui.navigate",
-]
-
-[[plugins.previous]]
-version = "0.0.12"
-min_api_version = "0.1.43"
-commit = "c0d11c612b9ccb33758c00a63c3a59af70bd80ce"
-folder = "packages/addons/plugins/message-link-embeds"
-base = "plugins/astral.message-link-embeds@0.0.12/"
 permissions = [
 	"discord.api",
 	"discord.guilds",
@@ -2240,7 +2240,8 @@ permissions = ["media.picker", "ui.insert"]
 [[plugins]]
 id = "astral.shiki-codeblocks"
 name = "Shiki Codeblocks"
-version = "0.0.8"
+version = "0.0.9"
+min_api_version = "0.43.0"
 description = "Highlights code blocks with VS Code-style syntax colors."
 icon = "TextIcon"
 permissions = [
@@ -2259,6 +2260,22 @@ updated = 1798208004
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.8"
+min_api_version = "0.0.0"
+commit = "08d0ede8cd5d1bc7075cc1369f89e9cd7d89d421"
+folder = "packages/addons/plugins/shiki-codeblocks"
+base = "plugins/astral.shiki-codeblocks@0.0.8/"
+permissions = [
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.clipboard",
+	"ui.insert",
+	"ui.toasts",
+]
 
 [[plugins]]
 id = "astral.picture-in-picture"
