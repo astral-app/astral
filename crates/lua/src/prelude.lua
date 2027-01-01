@@ -3114,18 +3114,20 @@ end
 
 local MOST_WAITS = 8
 local LOOK_AGAIN_MS = 50
+local BUSY_MS = 10
+local BEING_DRAWN_MS = 10
 local WAIT_MS = 5000
 local LONGEST_WAIT_MS = 60000
 local waits = 0
 
 local fn find_drawn(selector)
-	local node = native.drawn_node(node_selector(selector))
-	return node and astral.ui.node(node)
+	local node, is_busy = native.drawn_node(node_selector(selector))
+	return node and astral.ui.node(node), is_busy
 end
 
 local fn watch(group, wanted, look)
 	if type(wanted) == "function" then
-		group:every(LOOK_AGAIN_MS, look)
+		group:every(LOOK_AGAIN_MS, || -> look())
 		return
 	end
 	local is_asked = false
@@ -3152,7 +3154,7 @@ fn astral.ui.wait_for(wanted, options)
 	if type(within) != "number" or within < 0 or within > LONGEST_WAIT_MS then
 		error($"astral.ui.wait_for: within is 0 to {LONGEST_WAIT_MS} milliseconds", 2)
 	end
-	local find = type(wanted) == "function" and wanted or || -> find_drawn(wanted)
+	local find = type(wanted) == "function" and (|| -> (wanted())) or || -> find_drawn(wanted)
 	local group = astral.task.group()
 	waits += 1
 	defer
@@ -3165,10 +3167,15 @@ fn astral.ui.wait_for(wanted, options)
 			is_done = true
 			done(found)
 		end
-		local fn look()
-			local found = not is_done and find()
-			if found then
-				finish(found)
+		local fn look(is_last)
+			if is_done then
+				return
+			end
+			local found, is_busy = find()
+			if is_busy then
+				group:after(BUSY_MS, || -> look(is_last))
+			elseif found or is_last then
+				finish(found or nil)
 			end
 		end
 		if type(wanted) != "function" then
@@ -3179,8 +3186,10 @@ fn astral.ui.wait_for(wanted, options)
 			return
 		elseif type(wanted) == "function" then
 			watch(group, wanted, look)
+		else
+			group:after(BEING_DRAWN_MS, || -> look())
 		end
-		group:after(within, || -> not is_done and finish(find() or nil))
+		group:after(within, || -> look(true))
 	end)
 end
 
