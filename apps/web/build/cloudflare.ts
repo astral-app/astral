@@ -1,4 +1,5 @@
 import { IMMUTABLE, ISOLATED_PAGE_HEADERS, REVALIDATE } from './isolation';
+import { SECURITY_HEADERS, studioPolicy } from './security';
 
 type Headers = Record<string, string>;
 type Moved = { from: string; to: string };
@@ -23,13 +24,20 @@ const COMPRESSED_AS_TEXT = [
 	'/discord-strings/*.bin',
 ];
 
-const HEADERS: [string, Headers][] = [
-	['/*', REVALIDATE],
-	['/studio', ISOLATED_PAGE_HEADERS],
-	['/studio/*', ISOLATED_PAGE_HEADERS],
-	['/assets/*', IMMUTABLE],
-	...COMPRESSED_AS_TEXT.map((path): [string, Headers] => [path, { 'content-type': TEXT }]),
-];
+function headers(studioPages: string[]): [string, Headers][] {
+	const studio = {
+		...ISOLATED_PAGE_HEADERS,
+		'content-security-policy': studioPolicy(studioPages),
+	};
+
+	return [
+		['/*', { ...REVALIDATE, ...SECURITY_HEADERS }],
+		['/studio', studio],
+		['/studio/*', studio],
+		['/assets/*', IMMUTABLE],
+		...COMPRESSED_AS_TEXT.map((path): [string, Headers] => [path, { 'content-type': TEXT }]),
+	];
+}
 
 function rule([path, headers]: [string, Headers]): string {
 	const lines = Object.entries(headers).flatMap(([name, value]) => [
@@ -51,10 +59,11 @@ export function addressSafe(name: string): string {
 
 /**
  * The `_headers` file Cloudflare reads.
+ * @param studioPages The studio pages' HTML, whose own scripts may run.
  * @returns Its text.
  */
-export function headersFile(): string {
-	return `${HEADERS.map(rule).join('\n\n')}\n`;
+export function headersFile(studioPages: string[]): string {
+	return `${headers(studioPages).map(rule).join('\n\n')}\n`;
 }
 
 /**
