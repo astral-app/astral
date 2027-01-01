@@ -114,7 +114,9 @@ export function TrafficPanel(props: TrafficPanelProps) {
 								max={599}
 								value={answer().status}
 								onInput={(event) =>
-									change({ status: event.currentTarget.valueAsNumber || OK_STATUS })
+									change({
+										status: event.currentTarget.valueAsNumber || OK_STATUS,
+									})
 								}
 							/>
 						</label>
@@ -139,7 +141,11 @@ export function TrafficPanel(props: TrafficPanelProps) {
 									Use the real answer
 								</Button>
 							</Show>
-							<Button variant='secondary' size='sm' onClick={() => setDraft(undefined)}>
+							<Button
+								variant='secondary'
+								size='sm'
+								onClick={() => setDraft(undefined)}
+							>
 								Cancel
 							</Button>
 						</div>
@@ -155,7 +161,9 @@ export function TrafficPanel(props: TrafficPanelProps) {
 								<button
 									type='button'
 									class='traffic-request'
-									onClick={() => setDraft({ ...answer, body: pretty(answer.body) })}
+									onClick={() =>
+										setDraft({ ...answer, body: pretty(answer.body) })
+									}
 								>
 									<code>
 										{answer.status} {answer.method} {answer.url}
@@ -189,7 +197,9 @@ export function TrafficPanel(props: TrafficPanelProps) {
 							type='button'
 							class='traffic-request'
 							disabled={!request.is_text}
-							title={request.is_text ? 'Change the answer' : 'This answer is not text'}
+							title={
+								request.is_text ? 'Change the answer' : 'This answer is not text'
+							}
 							onClick={() => void edit(request)}
 						>
 							<code>

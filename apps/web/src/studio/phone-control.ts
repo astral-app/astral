@@ -580,9 +580,7 @@ export class PhoneControl {
 		}
 
 		await this.askInstruments(
-			wanted
-				? { command: 'watch', plugin: this.#id, expressions }
-				: { command: 'unwatch' },
+			wanted ? { command: 'watch', plugin: this.#id, expressions } : { command: 'unwatch' },
 		);
 
 		if (wanted) {

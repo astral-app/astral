@@ -993,6 +993,13 @@ pub fn set_platform(call: Option<PlatformCall>) {
 }
 
 pub fn platform(call: platform_call::Call) -> Platform {
+    if matches!(
+        call,
+        platform_call::Call::RefreshDecorations | platform_call::Call::RefreshParts
+    ) {
+        activity::redraw_asked();
+    }
+
     let Some(host) = *PLATFORM
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

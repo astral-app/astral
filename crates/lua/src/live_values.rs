@@ -44,7 +44,7 @@ struct Code {
     names: BTreeMap<usize, BTreeSet<String>>,
     returns: BTreeSet<usize>,
     lines: BTreeMap<usize, Line>,
-    with_code: BTreeSet<usize>,
+    runnable: BTreeSet<usize>,
     functions: Vec<(String, usize, usize)>,
 }
 
@@ -104,7 +104,7 @@ impl Code {
         }
 
         code.functions = function_lines(source);
-        code.with_code = lines_with_code(source)
+        code.runnable = lines_with_code(source)
             .unwrap_or_default()
             .into_iter()
             .filter_map(|line| usize::try_from(line).ok())
@@ -384,7 +384,7 @@ fn written(watch: &Watch) -> Value {
 
             (
                 chunk.clone(),
-                json!({ "lines": code.with_code, "functions": functions }),
+                json!({ "lines": code.runnable, "functions": functions }),
             )
         })
         .collect::<serde_json::Map<_, _>>()

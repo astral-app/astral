@@ -11,6 +11,7 @@ use crate::handle::Lua;
 const MAX_ENTRIES: usize = 1000;
 const MAX_ARGUMENT_TEXT: usize = 16 << 10;
 const ENUM_LOOKUP: &str = "enum";
+const MAX_ASKERS: usize = 64;
 
 struct Entry {
     id: u64,
@@ -37,6 +38,15 @@ struct Activity {
     revision: u64,
     entries: VecDeque<Entry>,
     open: Vec<Open>,
+    askers: Vec<Asker>,
+    redraws_asked: u64,
+}
+
+/// What asked for the next redraw: a call, or the run it was made from.
+#[derive(PartialEq, Eq)]
+struct Asker {
+    plugin: String,
+    from: u64,
 }
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
@@ -62,6 +72,8 @@ pub fn record(on: bool) {
             revision: 0,
             entries: VecDeque::new(),
             open: Vec::new(),
+            askers: Vec::new(),
+            redraws_asked: 0,
         });
     } else if !on {
         *activity = None;
@@ -76,18 +88,69 @@ pub(crate) fn cause() -> Option<u64> {
         return None;
     }
 
-    let guard = locked();
-    let activity = guard.as_ref()?;
-    let run = activity.run();
-    let call = activity
-        .entries
-        .iter()
-        .rev()
-        .take_while(|entry| entry.id > run)
-        .find(|entry| entry.kind == "call" && entry.run == run)
-        .map(|entry| entry.id);
+    locked().as_ref()?.cause()
+}
 
-    call.or((run > 0).then_some(run))
+/// Notes that astral's parts of the screen are to be drawn again, and what asked for it.
+pub(crate) fn redraw_asked() {
+    if !recording() {
+        return;
+    }
+
+    let mut guard = locked();
+
+    let Some(activity) = guard.as_mut() else {
+        return;
+    };
+
+    activity.redraws_asked += 1;
+    let asker = activity.cause().and_then(|from| {
+        let entry = activity
+            .entries
+            .iter()
+            .rev()
+            .find(|entry| entry.id == from)?;
+
+        Some(Asker {
+            plugin: entry.plugin.clone(),
+            from,
+        })
+    });
+
+    if let Some(asker) = asker
+        && activity.askers.len() < MAX_ASKERS
+        && !activity.askers.contains(&asker)
+    {
+        activity.askers.push(asker);
+    }
+}
+
+/// Notes one redraw: how many parts astral worked out again, whether that was all of them, and the nodes that changed.
+pub fn redrew(parts: usize, whole: bool, nodes: &[i32]) {
+    if !recording() {
+        return;
+    }
+
+    if let Some(activity) = locked().as_mut() {
+        let askers = std::mem::take(&mut activity.askers);
+        let asked = std::mem::take(&mut activity.redraws_asked);
+        let by: Vec<Value> = askers
+            .iter()
+            .map(|asker| json!({ "plugin": asker.plugin, "from": asker.from }))
+            .collect();
+        let first = askers.first();
+        let from = first.map_or(0, |asker| asker.from);
+        let plugin = first.map_or("", |asker| asker.plugin.as_str());
+        activity.add(
+            plugin,
+            "redraw",
+            json!({ "parts": parts, "whole": whole, "nodes": nodes, "asked": asked, "by": by }),
+        );
+
+        if let Some(entry) = activity.entries.back_mut() {
+            entry.from = from;
+        }
+    }
 }
 
 /// How long the recording runs, in milliseconds.
@@ -117,6 +180,19 @@ pub fn clear() {
 impl Activity {
     fn run(&self) -> u64 {
         self.open.last().map_or(0, |open| open.run)
+    }
+
+    fn cause(&self) -> Option<u64> {
+        let run = self.run();
+        let call = self
+            .entries
+            .iter()
+            .rev()
+            .take_while(|entry| entry.id > run)
+            .find(|entry| entry.kind == "call" && entry.run == run)
+            .map(|entry| entry.id);
+
+        call.or((run > 0).then_some(run))
     }
 
     fn add(&mut self, plugin: &str, kind: &'static str, facts: Value) -> u64 {

@@ -79,7 +79,9 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 							<button
 								type='button'
 								class='debugger-stop'
-								aria-pressed={props.debug.stopsAtStart(part.name) ? 'true' : 'false'}
+								aria-pressed={
+									props.debug.stopsAtStart(part.name) ? 'true' : 'false'
+								}
 								onClick={() => props.debug.toggleStart(part.name)}
 							>
 								{part.name.replaceAll('_', ' ')}{' '}

@@ -16,9 +16,7 @@ export class Pressure {
 	#waiting: (() => void)[] = [];
 
 	/** @param observer The browser's observer, undefined where it has none. */
-	constructor(
-		observer = (globalThis as { PressureObserver?: ObserverClass }).PressureObserver,
-	) {
+	constructor(observer = (globalThis as { PressureObserver?: ObserverClass }).PressureObserver) {
 		if (!observer) {
 			return;
 		}
@@ -29,9 +27,7 @@ export class Pressure {
 			this.#isStrained = state === 'serious' || state === 'critical';
 			this.#release();
 		});
-		void this.#observer
-			.observe('cpu', { sampleInterval: SAMPLE_MS })
-			.catch(() => undefined);
+		void this.#observer.observe('cpu', { sampleInterval: SAMPLE_MS }).catch(() => undefined);
 	}
 
 	/** @returns Once the computer has room again, at once where nothing is known. */
