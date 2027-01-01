@@ -199,14 +199,15 @@ fn plugins_event(event: &[u8]) -> Option<i32> {
     }?;
     let payload = crate::wire::view_events::payload(event.get(PAYLOAD_OFFSET..)?, names);
 
-    let target = crate::lua::host::events::ViewTarget {
-        node,
-        identifier: &String::from_utf8_lossy(&listened.identifier),
-        kind: &String::from_utf8_lossy(&listened.kind),
-    };
+    let is_claimed = listened.names.iter().any(|(identifier, kind)| {
+        let target = crate::lua::host::events::ViewTarget {
+            node,
+            identifier: &String::from_utf8_lossy(identifier),
+            kind: &String::from_utf8_lossy(kind),
+        };
 
-    let is_claimed =
-        crate::lua::host::events::view_event(&target, name, &payload.arguments, payload.shortened);
+        crate::lua::host::events::view_event(&target, name, &payload.arguments, payload.shortened)
+    });
 
     (is_claimed || !listened.is_discords).then_some(HANDLED)
 }
