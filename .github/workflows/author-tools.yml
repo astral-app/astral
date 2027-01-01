@@ -104,26 +104,6 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  windows:
-    name: Try astral-dev on Windows
-    runs-on: windows-latest
-    timeout-minutes: 40
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-
-      - name: Count what does not compile
-        shell: bash
-        env:
-          RUSTC_WRAPPER: ""
-        run: |
-          rustup show active-toolchain || rustup toolchain install
-          cargo check --keep-going --message-format short -p astral-tools --bin astral-dev --config 'build.rustflags=[]' 2>&1 | tee check.txt | tail -400
-          grep -cE "error(\[E[0-9]+\])?:" check.txt || true
-
   macos:
     name: Build astral-dev for macOS on Linux
     runs-on: ubuntu-latest

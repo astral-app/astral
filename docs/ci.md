@@ -74,7 +74,7 @@ Compiling the CLI takes minutes, and the jobs that check Rust code need only two
 
 ## Author tools
 
-`author-tools.yml` builds `astral` and `astral-dev` for Linux and macOS after each push, which keeps its caches warm. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of the two fails, the beta ships without it.
+`author-tools.yml` builds `astral` and `astral-dev` for Linux on x86_64 and ARM and for macOS after each push, which keeps its caches warm. The Linux jobs also create, lint and test an addon with what they built. There is no Windows build: astral leans on Unix files and processes from its first crates on, and the Linux build runs in WSL. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of them fails, the beta ships without it.
 
 ## Website tests
 

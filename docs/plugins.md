@@ -747,7 +747,7 @@ Authors outside this repository use `astral-dev`, which needs no checkout:
 cargo binstall --git https://github.com/astral-app/astral astral-tools
 ```
 
-`cargo binstall` downloads the prebuilt `astral-dev` that every release attaches for Linux x86_64 and Apple silicon Macs, in seconds. Elsewhere, or without cargo-binstall, build it: `cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev`.
+`cargo binstall` downloads the prebuilt `astral-dev` that every release attaches for Linux (x86_64 and ARM) and Apple silicon Macs, in seconds. On Windows, run it in [WSL](https://learn.microsoft.com/windows/wsl/install) with the Linux build. Elsewhere, or without cargo-binstall, build it: `cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev`.
 
 - `astral-dev create [--template decorator|sheet|command|interceptor] <id>` scaffolds a plugin from a working example with its test, and `--template theme|icon-pack|emoji-pack|font-pack|sound-pack|shader|bundle <id>` starts any other addon with files that pass `astral-dev lint`; `astral-dev lsp` is the editor language server.
 - `astral-dev test [<folder> ...]` runs each plugin's `tests/*.lua` against astral's own Pluto, with the same harness the repository's plugins use.
@@ -761,7 +761,7 @@ Inside this repository the same commands are `whizzler astral repo keygen|sign|l
 
 ### Checking in GitHub Actions
 
-`astral-app/astral/packages/action` installs the newest release's `astral-dev` on a Linux x64 or Apple silicon runner, finds the repository's plugins (a `manifest.toml` at `path`, or every `plugins/<folder>/manifest.toml`), lints them all and runs the tests of each plugin with a `tests/` folder. Inputs: `path` (default `.`), `version` (a release tag, default `latest`), `lint` and `test` (default `true`), and `sign: keyless`, which signs the repository with Sigstore as below. Outputs: `version` and `plugins`, the count checked.
+`astral-app/astral/packages/action` installs the newest release's `astral-dev` on a Linux or Apple silicon runner, finds the repository's plugins (a `manifest.toml` at `path`, or every `plugins/<folder>/manifest.toml`), lints them all and runs the tests of each plugin with a `tests/` folder. Inputs: `path` (default `.`), `version` (a release tag, default `latest`), `lint` and `test` (default `true`), and `sign: keyless`, which signs the repository with Sigstore as below. Outputs: `version` and `plugins`, the count checked.
 
 ```yaml
 on: [push, pull_request]
