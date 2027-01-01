@@ -2346,7 +2346,7 @@ astral.events = {}
 ---@param callback fun(event: any): any
 ---@class astral.EventTypes: { [integer]: astral.DispatchType|string }
 ---@field checked? boolean only for `astral.Event.Gateway`: leaves out events without what Discord always sends, so the callback needs no checks. `data` is a table then, and messages, reactions, typing, presences, users, servers and channels have their IDs as text, `author` and `user` with an `id`. The developer log names what was left out (API 0.42.0)
----@param types? astral.EventTypes gateway event types to receive, such as `astral.DispatchType.MessageCreate`
+---@param types? (astral.DispatchType|string)[]|astral.EventTypes gateway event types to receive, such as `astral.DispatchType.MessageCreate`
 ---@return integer subscription
 function astral.events.on(event, callback, types) end
 ---Receives Discord's gateway events with one function for each, called with the event's payload and then the whole event;

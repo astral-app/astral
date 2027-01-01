@@ -188,6 +188,35 @@ pub fn forget_owner(owner: &str) {
     }
 }
 
+/// Deletes the downloaded pictures that no addon asked to keep. Gives how much that freed.
+pub fn clear() -> u64 {
+    let Some(directory) = directory() else {
+        return 0;
+    };
+
+    let kept: BTreeSet<String> = pins()
+        .iter()
+        .flat_map(|pinned| pinned.keys().cloned())
+        .collect();
+    let freed = std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().len() == SHA256_HEX_LENGTH)
+        .filter(|entry| !kept.contains(&key_of(&entry.path())))
+        .filter_map(|entry| {
+            let bytes = entry.metadata().ok()?.len();
+            std::fs::remove_file(entry.path()).ok().map(|()| bytes)
+        })
+        .sum();
+
+    *STORED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+
+    freed
+}
+
 fn trim(directory: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return 0;
@@ -419,6 +448,7 @@ mod tests {
             let used = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(age);
             (used, PICTURE_BYTES, PathBuf::from(name))
         };
+
         let files = vec![file(1, "a"), file(2, "b"), file(3, "c"), file(4, "d")];
         let pinned = ["a", "b", "c", "d"]
             .into_iter()
@@ -444,6 +474,7 @@ mod tests {
             .to_vec(),
             busy: Vec::new(),
         };
+
         let taken: Vec<String> = std::iter::from_fn(|| queue.take()).collect();
         assert_eq!(
             taken,
