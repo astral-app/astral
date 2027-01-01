@@ -1,3 +1,4 @@
+use astral_icon_recipe::Recipe;
 use serde::Deserialize;
 
 pub mod apis;
@@ -223,6 +224,18 @@ pub fn description_problems(description: &str) -> Vec<String> {
     problems
 }
 
+/// What is wrong with the recipe an icon pack redraws Discord's icons by.
+fn recipe_problems(manifest: &toml::Table) -> Option<String> {
+    let recipe = manifest.get("recipe")?.clone();
+
+    recipe
+        .try_into::<Recipe>()
+        .map_err(|error| error.message().to_owned())
+        .and_then(|recipe| recipe.check())
+        .err()
+        .map(|problem| format!("recipe: {problem}"))
+}
+
 pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<String> {
     let manifest: Manifest = match toml::from_str(text) {
         Ok(manifest) => manifest,
@@ -274,6 +287,7 @@ pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<Strin
 
     if let Ok(table) = toml::from_str::<toml::Table>(text) {
         problems.extend(apis::api_problems(&table));
+        problems.extend(recipe_problems(&table));
     }
 
     problems

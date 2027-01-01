@@ -164,6 +164,7 @@ mod refresh_task;
 mod registrations;
 mod reports;
 mod repositories;
+mod restyled_icons;
 mod reviews;
 mod revocations;
 mod rich;

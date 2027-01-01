@@ -86,6 +86,29 @@ Every addon has the same menu, in the sidebar (right-click or **⋯**) and in th
 
 Opening a theme or pack shows its builder, and the phone redraws as you edit. **Keep on the phone** leaves it on while you work on another addon, so a plugin runs inside your theme, icons and fonts.
 
+An icon pack can hold a **recipe** instead of a picture for every icon. The phone redraws the icons Discord ships by it, so the pack contains none of Discord's art:
+
+```toml
+[recipe]
+pixels = 20
+thicker = 0.5
+
+[recipe.fill]
+from = "#8B5CF6"
+to = "#EC4899"
+angle = 90
+
+[recipe.inside]
+color = "#1E1B4B"
+
+[recipe.shadow]
+color = "#80000000"
+y = 1
+blur = 1.5
+```
+
+Only `[recipe.fill]` and its `from` are required. Lengths are in points of a 24 point icon. Icons the pack has a PNG for keep that PNG, and icons in color stay as Discord drew them. A phone makes the pictures in the background the first time a screen asks for them, and again for a new Discord build; until then Discord's own icon shows.
+
 In a font pack, **Draw your own** turns your handwriting into a font: write one letter after another with a finger, a pen or the mouse. Letters you skip come from the phone's own font, and **Bold** sets how much thicker the heavier weights are. The drawing stays in the font, so **Change your letters** goes on where you stopped.
 
 **Wear on my phone** puts the theme, pack, shader or bundle you are editing on your paired phone as a draft. Each edit follows about half a second later, and only the files that changed are sent. **Take off my phone** brings back what the phone had on, and so does losing the connection for half a minute, restarting Discord, or picking something else on the phone. The draft is not an installed addon: it is never signed, synced or put into a backup, and your choices in the settings stay as they were. The phone needs Developer mode and an astral version that knows drafts.

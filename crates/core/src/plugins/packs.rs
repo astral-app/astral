@@ -5,9 +5,11 @@ use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use astral_addon_rules::bundle::{EMOJI_PART, SHADER_FILE};
+use astral_icon_recipe::Recipe;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{bundles, worn_draft};
+use super::{bundles, restyled_icons, worn_draft};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::disk;
@@ -23,6 +25,10 @@ const SHADERS: &str = "shaders";
 pub const FOLDERS: [&str; 5] = [ICON_PACKS, EMOJI_PACKS, FONT_PACKS, SOUND_PACKS, SHADERS];
 const SOUND_FOLDER: &[u8] = b"sounds";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
+const DISCORD_ICONS: &str = "ic_";
+
+/// The upper layer of an icon in two colours. In the recipe's colour it would vanish into the lower one.
+const UPPER_LAYER: &str = "__secondary";
 const ICON_CACHE_LIMIT: usize = 4096;
 
 #[derive(Default)]
@@ -33,6 +39,7 @@ struct Cache {
     icon_directory: String,
     icon_aliases: HashMap<String, String>,
     icon_paths: HashMap<String, String>,
+    icon_recipe: Option<Recipe>,
     loaded_sounds: Option<String>,
     sound_directory: String,
     sound_volume: f64,
@@ -220,6 +227,19 @@ fn icon_aliases(pack: &Value) -> HashMap<String, String> {
         .filter_map(|(name, target)| Some((name.clone(), target.as_str()?.to_owned())))
         .filter(|(name, target)| safe_name(name) && safe_name(target))
         .collect()
+}
+
+fn icon_recipe(pack: &Value) -> Option<Recipe> {
+    let recipe = Recipe::deserialize(pack.get("recipe")?).ok()?;
+
+    recipe.check().ok().map(|()| recipe)
+}
+
+/// Discord's version and build number, as read at launch.
+fn discord_release() -> String {
+    crate::app::state::app()
+        .map(|current| current.discord_version.clone())
+        .unwrap_or_default()
 }
 
 fn icon_file(directory: &str, name: &str) -> Option<String> {
@@ -487,6 +507,66 @@ impl AstralPacksHandle {
         Some(chosen)
     }
 
+    /// Reads the pack in use, unless it has been read.
+    fn icon_directory(&self, active: &str) -> String {
+        let loaded = {
+            let cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            (cache.loaded_icons.as_deref() == Some(active)).then(|| cache.icon_directory.clone())
+        };
+
+        loaded.unwrap_or_else(|| {
+            let pack = self.pack(ICON_PACKS, "icon-pack", active);
+            let found = pack
+                .as_ref()
+                .map(|pack| text(pack, "directory"))
+                .unwrap_or_default();
+            let aliases = pack.as_ref().map(icon_aliases).unwrap_or_default();
+            let recipe = pack.as_ref().and_then(icon_recipe);
+            let mut cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            cache.loaded_icons = Some(active.to_owned());
+            cache.icon_directory = found.clone();
+            cache.icon_aliases = aliases;
+            cache.icon_recipe = recipe;
+            cache.icon_paths.clear();
+            found
+        })
+    }
+
+    /// The icons that a recipe has redrawn, so that they bring their own colours.
+    fn restyled_icons(&self) -> Vec<String> {
+        let active = self.active("icon-pack");
+
+        if active == "discord" {
+            return Vec::new();
+        }
+
+        self.icon_directory(&active);
+
+        let recipe = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .icon_recipe
+            .clone();
+
+        let build = discord_release();
+
+        recipe
+            .filter(|_| !build.is_empty())
+            .map(|recipe| {
+                let state = String::from_utf8_lossy(&self.state);
+
+                restyled_icons::drawn(Path::new(&*state), &build, &recipe)
+            })
+            .unwrap_or_default()
+    }
+
     fn icon_path(&self, name: &str) -> String {
         if !(name.starts_with("ic_") || name.starts_with("astral_")) || !safe_name(name) {
             return String::new();
@@ -498,39 +578,19 @@ impl AstralPacksHandle {
             return String::new();
         }
 
-        let directory = {
-            let cache = self
-                .cache
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            (cache.loaded_icons.as_deref() == Some(active.as_str()))
-                .then(|| cache.icon_directory.clone())
-        };
-
-        let directory = directory.unwrap_or_else(|| {
-            let pack = self.pack(ICON_PACKS, "icon-pack", &active);
-            let found = pack
-                .as_ref()
-                .map(|pack| text(pack, "directory"))
-                .unwrap_or_default();
-            let aliases = pack.as_ref().map(icon_aliases).unwrap_or_default();
-            let mut cache = self
-                .cache
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            cache.loaded_icons = Some(active.clone());
-            cache.icon_directory = found.clone();
-            cache.icon_aliases = aliases;
-            cache.icon_paths.clear();
-            found
-        });
+        let directory = self.icon_directory(&active);
         let mut cache = self
             .cache
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
-        if let Some(cached) = cache.icon_paths.get(name) {
-            return cached.clone();
+        if let Some(cached) = cache.icon_paths.get(name).cloned() {
+            let recipe = cache.icon_recipe.clone().filter(|_| cached.is_empty());
+            drop(cache);
+
+            return recipe
+                .and_then(|recipe| self.restyled(&recipe, name))
+                .unwrap_or(cached);
         }
 
         if cache.icon_paths.len() >= ICON_CACHE_LIMIT {
@@ -542,8 +602,24 @@ impl AstralPacksHandle {
             .or_else(|| alias.and_then(|alias| icon_file(&directory, alias)))
             .unwrap_or_default();
         cache.icon_paths.insert(name.to_owned(), found.clone());
+        let recipe = cache.icon_recipe.clone().filter(|_| found.is_empty());
+        drop(cache);
 
-        found
+        recipe
+            .and_then(|recipe| self.restyled(&recipe, name))
+            .unwrap_or(found)
+    }
+
+    fn restyled(&self, recipe: &Recipe, name: &str) -> Option<String> {
+        let build = discord_release();
+
+        if build.is_empty() || !name.starts_with(DISCORD_ICONS) || name.ends_with(UPPER_LAYER) {
+            return None;
+        }
+
+        let state = String::from_utf8_lossy(&self.state);
+
+        restyled_icons::path(Path::new(&*state), &build, recipe, name)
     }
 
     fn font_faces(&self) -> Value {
@@ -705,6 +781,12 @@ pub unsafe fn astral_packs_select(
     c_int::from(
         handle(packs).is_some_and(|packs| packs.select(kind, key, string_of(identifier, length))),
     )
+}
+
+pub fn restyled_icons(packs: *const AstralPacksHandle) -> Vec<String> {
+    handle(packs)
+        .map(AstralPacksHandle::restyled_icons)
+        .unwrap_or_default()
 }
 
 pub fn sound_file(packs: *const AstralPacksHandle, name: &str) -> Option<(String, f64)> {
