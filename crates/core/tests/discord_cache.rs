@@ -13,12 +13,27 @@ const MESSAGE: &str = "500000000000000001";
 const EMOJI: &str = "600000000000000001";
 const SPLIT_GUILD: &str = "100000000000000009";
 const SPLIT_EMOJI: &str = "600000000000000009";
+const FAR_EMOJI: &str = "600000000000000010";
+const REACTED_EMOJI: &str = "600000000000000011";
 const DM_CHANNEL: &str = "400000000000000002";
 const UNLISTED_GUILD: &str = "900000000000000009";
 const UNLISTED_CHANNEL: &str = "900000000000000010";
 const UNLISTED_MESSAGE: &str = "900000000000000011";
 const UNCACHED_CHANNEL: &str = "900000000000000012";
 const UNCACHED_MESSAGE: &str = "900000000000000013";
+
+/// The messages are searched in the background, so the answer comes a moment after the first question.
+fn found_in_messages(emoji: &str) -> std::sync::Arc<serde_json::Value> {
+    for _ in 0..200 {
+        if let Some(found) = discord::emoji(emoji) {
+            return found;
+        }
+
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    panic!("{emoji} was not found in any message");
+}
 
 fn padded(id: &str) -> String {
     format!("{id:0>20}")
@@ -127,7 +142,7 @@ fn build_store() {
         &database,
         "messages",
         &format!("{}:{}", padded(UNCACHED_CHANNEL), padded(UNCACHED_MESSAGE)),
-        &json!({"content": "hi"}),
+        &json!({"content": "hi", "reactions": [{"emoji": {"id": REACTED_EMOJI, "name": "still_blob"}}]}),
     );
     insert(
         &database,
@@ -157,7 +172,7 @@ fn build_store() {
         &database,
         "messages",
         &format!("{}:{}", padded(CHANNEL), padded(MESSAGE)),
-        &json!({"content": format!("hi <a:party_blob:{EMOJI}>"), "author": {"id": USER, "email": "x", "username": "tester"}, "edit_history": []}),
+        &json!({"content": format!("hi <a:party_blob:{EMOJI}> <a:far_blob:{FAR_EMOJI}>"), "author": {"id": USER, "email": "x", "username": "tester"}, "edit_history": []}),
     );
 
     for (channel, message) in [
@@ -292,6 +307,14 @@ fn reads_records_and_resolves_permissions() {
     assert_eq!(
         discord::message(CHANNEL, MESSAGE).unwrap()["author"]["bot"],
         false
+    );
+    assert_eq!(
+        *found_in_messages(FAR_EMOJI),
+        json!({"id": FAR_EMOJI, "name": "far_blob", "animated": true})
+    );
+    assert_eq!(
+        *found_in_messages(REACTED_EMOJI),
+        json!({"id": REACTED_EMOJI, "name": "still_blob", "animated": false})
     );
     assert_eq!(
         *discord::emoji(EMOJI).unwrap(),
