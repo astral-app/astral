@@ -29,22 +29,31 @@ fn a_trace_names_what_a_test_read_but_not_what_it_made() {
          13  <... openat resumed>) = 4\n\
          12  mkdir(\"{here}/target/tmp/x\", 0777) = 0\n\
          12  openat(AT_FDCWD<{here}>, \"target/tmp/x/out\", O_RDONLY) = 5\n\
+         12  newfstatat(AT_FDCWD<{here}>, \"target/debug/deps\", 0x7ffc, 0) = 0\n\
+         12  openat(AT_FDCWD<{here}>, \"notes\", O_RDONLY|O_CLOEXEC|O_DIRECTORY) = 7\n\
          12  openat(AT_FDCWD<{here}>, \"/etc/hosts\", O_RDONLY) = 6\n"
     );
 
     assert_eq!(
         paths_read(&trace, &checkout, Path::new("/")),
-        paths(&["target/debug/astral", "notes/a.md", "missing", "café.txt"])
+        paths(&[
+            "target/debug/astral",
+            "notes/a.md",
+            "missing",
+            "café.txt",
+            "target/debug/deps",
+            "notes/",
+        ])
     );
 }
 
 #[test]
-fn a_record_holds_until_a_file_a_folder_or_a_gap_changes() {
+fn a_record_holds_until_a_file_a_listed_folder_or_a_gap_changes() {
     let (root, checkout) = checkout("record");
     let kept = record(
         &checkout,
         &paths(&[
-            "notes",
+            "notes/",
             "notes/a.md",
             "notes/known.md",
             "missing",
@@ -60,7 +69,7 @@ fn a_record_holds_until_a_file_a_folder_or_a_gap_changes() {
     std::fs::remove_file(root.join("missing")).expect("a file");
 
     std::fs::write(root.join("notes/b.md"), "").expect("a file");
-    assert_eq!(changed(&checkout, &kept).as_deref(), Some("notes"));
+    assert_eq!(changed(&checkout, &kept).as_deref(), Some("notes/"));
     std::fs::remove_file(root.join("notes/b.md")).expect("a file");
 
     std::fs::write(root.join("notes/a.md"), "two").expect("a file");
@@ -68,15 +77,31 @@ fn a_record_holds_until_a_file_a_folder_or_a_gap_changes() {
 }
 
 #[test]
+fn a_folder_that_was_only_looked_up_may_get_new_files() {
+    let (root, checkout) = checkout("looked-up");
+    let kept = record(&checkout, &paths(&["notes"]));
+
+    std::fs::write(root.join("notes/b.md"), "").expect("a file");
+    assert_eq!(changed(&checkout, &kept), None);
+
+    std::fs::remove_dir_all(root.join("notes")).expect("a folder");
+    assert_eq!(changed(&checkout, &kept).as_deref(), Some("notes"));
+}
+
+#[test]
 fn a_test_that_gets_slow_is_named_on_its_first_run() {
     let before = "4000 4100 3900\tcore steady\n900 1000 1100\tcore planted\n";
     let found = report(
-        "passed 4200 core steady\npassed 6000 core planted\nagrees 5000 core fresh\npassed 20 core quick\nknown 0 core skipped\nwrong 30 core missed\n",
+        "passed 4200 core steady\npassed 6000 core planted\nagrees 5000 core fresh\npassed 20 core quick\nknown 0 core skipped\nwrong 30 core missed\nbecause 0 notes/\nbecause 0 a.md\nbecause 0 a.md\n",
         before,
     );
 
     assert_eq!((found.known, found.ran), (1, 5));
     assert_eq!(found.wrong, ["core missed"]);
+    assert_eq!(
+        found.reasons,
+        [("a.md".to_owned(), 2), ("notes/".to_owned(), 1)]
+    );
     assert_eq!(
         found.slower,
         [
