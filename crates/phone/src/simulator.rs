@@ -66,6 +66,7 @@ use crate::server_settings::{
     PERMISSIONS, ROLE, ROLE_MEMBERS, ROLES, SERVER, deed, drawn, field, merged,
 };
 
+use crate::came_from::{self, Trail};
 use crate::session::{Phone, Start};
 use crate::silence::Again;
 use crate::spoken::{Spoken, spoken};
@@ -176,6 +177,9 @@ pub struct Setup {
     /// The plugin whose values are kept from its first line on.
     #[serde(default)]
     pub watch: Option<String>,
+    /// Whether text is followed from where it enters an addon to the screen.
+    #[serde(default)]
+    pub follow_text: bool,
     /// The connection from the first moment on.
     #[serde(default)]
     pub network: Network,
@@ -712,6 +716,10 @@ impl Simulator {
             astral_core::lua::live_values::start(plugin);
         }
 
+        if setup.follow_text {
+            astral_core::lua::host::text_origins::start();
+        }
+
         let phone = Phone::start(start, &property_names(), ask);
         let channel = opening_channel(&server.as_told().snapshot())
             .unwrap_or_default()
@@ -829,6 +837,11 @@ impl Simulator {
 
     pub fn why(&self, node: i64) -> Why {
         self.phone.why(node)
+    }
+
+    /// Where a word on the screen came from, unless text is not followed.
+    pub fn came_from(&self, question: &came_from::Question) -> Option<Trail> {
+        came_from::came_from(&self.phone.tree()?, question)
     }
 
     pub fn journal(&mut self) -> &Journal {

@@ -3953,6 +3953,7 @@ pub fn set_message_text(lua: &mut Lua) -> Outcome {
             &owner,
             "astral.messages.set_text",
             crate::wire::provenance::Answer::Text(text.clone()),
+            lua.origin_at(3).id(),
         );
         texts.insert(message, (text, note, owner));
     }
@@ -4432,6 +4433,7 @@ fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str)
     )?;
     resolve_form(me(lua).identifier(), &mut options).map_err(str::to_owned)?;
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
+    host::text_origins::asks(request, || address_of(&options, "url"));
 
     if decision == Decision::Ask {
         return hold_request(lua, request, name, move || {
@@ -4447,6 +4449,10 @@ fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str)
     lua.push_integer(request as i64);
 
     Ok(1)
+}
+
+fn address_of(options: &Value, field: &str) -> String {
+    options[field].as_str().unwrap_or_default().to_owned()
 }
 
 pub fn network_request(lua: &mut Lua) -> Outcome {
@@ -4605,7 +4611,10 @@ pub fn lazy_field(lua: &mut Lua) -> Outcome {
     let key = lua.check_text(2)?;
 
     match sonic_rs::get(raw.as_slice(), [key.as_str()]) {
-        Ok(found) => push_raw_json(lua, found.as_raw_str()),
+        Ok(found) => {
+            let _within = astral_pluto_vm::origins::within(|| key.as_str().into());
+            push_raw_json(lua, found.as_raw_str());
+        }
         Err(_) => lua.push_nil(),
     }
 
@@ -4684,6 +4693,7 @@ pub fn discord_request(lua: &mut Lua) -> Outcome {
 
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
     me(lua).discord_requests.insert(request);
+    host::text_origins::asks(request, || address_of(&options, "path"));
     let plugin = me(lua).identifier().to_owned();
 
     if decision == Decision::Ask {

@@ -1,6 +1,7 @@
 use core::ffi::c_int;
 
 use astral_pluto_vm::marks::{self, Marks};
+use astral_pluto_vm::origins;
 use serde_json::{Map, Number, Value};
 
 use crate::api::{self as lua, Outcome};
@@ -212,6 +213,7 @@ pub(crate) fn push_json(lua: &mut Lua, value: &Value, depth: i32) {
             lua.create_table(items.len() as c_int, 0);
 
             for (position, item) in items.iter().enumerate() {
+                let _within = origins::within(|| (position + 1).to_string().into());
                 push_json(lua, item, depth + 1);
                 lua.raw_set_index(-2, position as lua::Integer + 1);
             }
@@ -227,6 +229,7 @@ pub(crate) fn push_json(lua: &mut Lua, value: &Value, depth: i32) {
                     continue;
                 }
 
+                let _within = origins::within(|| key.as_str().into());
                 push_json(lua, item, depth + 1);
                 lua.set_field(-2, key);
             }

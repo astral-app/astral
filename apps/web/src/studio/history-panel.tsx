@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
 import type { Session } from './session';
 
@@ -74,6 +74,27 @@ export function HistoryPanel(props: HistoryPanelProps) {
 		setMoments(newest < last ? [] : joinMoments(known, listed));
 	}
 
+	const wanted = createMemo(() => {
+		const place = props.session.place;
+
+		return place && 'moment' in place
+			? moments().find((moment) => moment.id === place.moment)
+			: undefined;
+	});
+
+	createEffect(wanted, (moment) => {
+		if (!moment) {
+			return;
+		}
+
+		props.session.place = null;
+		void look(moment);
+		requestAnimationFrame(() =>
+			panel?.querySelector('.history-moment.chosen')?.scrollIntoView({ block: 'nearest' }),
+		);
+	});
+
+	let panel: HTMLDivElement | undefined;
 	let looking = 0;
 
 	async function look(moment: Moment) {
@@ -134,7 +155,7 @@ export function HistoryPanel(props: HistoryPanelProps) {
 	});
 
 	return (
-		<div class='history-panel'>
+		<div class='history-panel' ref={(element) => (panel = element)}>
 			<div class='console-row'>
 				<Show
 					when={shown() || scrubbed() !== null}

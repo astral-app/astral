@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use astral_core::lua::host::activity;
 use astral_core::wire::refresh_scope::Asked;
+use astral_pluto_vm::origins;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -367,6 +368,7 @@ impl Journal {
         }
 
         self.next += 1;
+        origins::at_moment(self.next);
         self.moments.push_back(Moment {
             id: self.next,
             at_ms: None,

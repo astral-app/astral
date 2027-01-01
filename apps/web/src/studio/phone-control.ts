@@ -47,6 +47,7 @@ import type * as LuaPins from './engine/rust/lua-pins.gen';
 import type { Made } from './engine/rust/phone-pinned.gen';
 import type { Pin, PinTarget } from './debugging/pins';
 import { chunkOf } from './workspace/plugin-files';
+import type { Trail, WordQuestion } from './word-trail';
 import { LiveValues } from './debugging/live-values';
 import type { Walk } from './flow/way';
 import type { Callback, Explained, Replay, Silence } from './debugging/silence';
@@ -344,6 +345,15 @@ export class PhoneControl {
 	 */
 	async why(node: number): Promise<Why> {
 		return (await this.phone.tool('phone_why', node)) as Why;
+	}
+
+	/**
+	 * Asks where a word on the screen came from.
+	 * @param question The word, and the node or text it is in.
+	 * @returns Every step back to its source, or null while the phone does not follow text.
+	 */
+	async cameFrom(question: WordQuestion): Promise<Trail | null> {
+		return (await this.phone.tool('phone_came_from', question)) as Trail | null;
 	}
 
 	/**
@@ -1458,6 +1468,7 @@ export class PhoneControl {
 			setup: {
 				...this.setup(server),
 				watch: this.values.shown && addon ? addon.id : null,
+				follow_text: true,
 			},
 			style: this.#look,
 			opened: this.#capture,
