@@ -36,3 +36,11 @@ astral.messages.on_control("note", |used| -> { form = {
 } })
 astral.messages.on_control("note-text", |used| -> "Your note: " .. used.fields.text)
 astral.events.on(astral.Event.MessageCreate, |event| -> ask_for_lunch(event.channel_id))
+
+astral.events.on(astral.Event.MessageDoublePress, fn(press)
+	local sent, problem = astral.messages.act(press.message_id, astral.MessageAct.Reply)
+	if problem then
+		astral.log($"no reply: {problem}")
+	end
+	return sent
+end)

@@ -1830,7 +1830,23 @@ pub fn send_event(lua: &mut Lua) -> Outcome {
         Value::Null
     };
 
-    match crate::wire::send_event::send(&wanted, prefix, &event, &payload) {
+    push_sent(
+        lua,
+        crate::wire::send_event::send(&wanted, prefix, &event, &payload),
+    )
+}
+
+const MESSAGE_ACTS: [&str; 6] = [
+    "reply",
+    "edit",
+    "add_reaction",
+    "copy_text",
+    "view_profile",
+    "message_actions",
+];
+
+fn push_sent(lua: &mut Lua, sent: Result<(), crate::wire::send_event::Refusal>) -> Outcome {
+    match sent {
         Ok(()) => push_flag(lua, true),
         Err(refusal) => {
             lua.push_bool(false);
@@ -1839,6 +1855,25 @@ pub fn send_event(lua: &mut Lua) -> Outcome {
             Ok(2)
         }
     }
+}
+
+pub fn act_on_message(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiPress)?;
+    let message = lua.check_text(1)?;
+    let action = lua.check_text(2)?;
+
+    let Ok(message) = message.parse() else {
+        return Err("astral.messages.act: message_id must be a message's id".into());
+    };
+
+    if !MESSAGE_ACTS.contains(&action.as_str()) {
+        return Err("astral.messages.act: action must be an astral.MessageAct".into());
+    }
+
+    push_sent(
+        lua,
+        crate::wire::send_event::act_on_message(message, &action),
+    )
 }
 
 pub fn press_node(lua: &mut Lua) -> Outcome {
@@ -4620,7 +4655,7 @@ pub fn mark_task(lua: &mut Lua) -> Outcome {
 pub fn platform_supports(lua: &mut Lua) -> Outcome {
     let path = lua.check_text(1)?;
 
-    if path == "astral.ui.send_event" {
+    if path == "astral.ui.send_event" || path == "astral.messages.act" {
         return push_flag(lua, crate::wire::send_event::is_supported());
     }
 

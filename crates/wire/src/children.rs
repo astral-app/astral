@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex};
 use super::cursor::Cursor;
 use super::format::{Span, child, property_cursor, wire_scan};
 use super::out::Out;
-use super::properties;
+use super::properties::{self, property_named};
 use super::tag::Tag;
 
 const MAX_LIST_CHILDREN: usize = 1 << 16;
 const EMPTY: i32 = 0;
+const OMITTED_ACTIONS: &str = "rowActionsOmit";
 const MAX_REMOVED: usize = 1 << 16;
 const MAX_RECORDS: usize = 1 << 16;
 const MAX_RECORD_TEXT: usize = 160;
@@ -24,6 +25,10 @@ pub struct NodeRecord {
     pub text: String,
     pub source: String,
     pub events: Vec<String>,
+    /// What Discord offers for the messages of a list but not for this one.
+    pub omitted_actions: Vec<String>,
+    /// Which of a list's rows its first child is.
+    pub first: i32,
 }
 
 fn clipped(bytes: &[u8]) -> String {
@@ -46,7 +51,7 @@ fn created_kind(bytes: &[u8], span: &Span) -> String {
     cursor.take(length).map(clipped).unwrap_or_default()
 }
 
-fn listened(cursor: &mut Cursor, bytes: &[u8], tag: u8) -> Vec<String> {
+fn listed(cursor: &mut Cursor, bytes: &[u8], tag: u8) -> Vec<String> {
     let start = cursor.offset();
     cursor.skip_value(tag, 0);
 
@@ -73,7 +78,19 @@ fn note_strings(record: &mut NodeRecord, bytes: &[u8], span: &Span) {
         let tag = cursor.read8();
 
         if property == wanted.on {
-            record.events = listened(&mut cursor, bytes, tag);
+            record.events = listed(&mut cursor, bytes, tag);
+            continue;
+        }
+
+        if (tag == Tag::Array || !record.omitted_actions.is_empty())
+            && property_named(OMITTED_ACTIONS) == Some(property)
+        {
+            record.omitted_actions = listed(&mut cursor, bytes, tag);
+            continue;
+        }
+
+        if tag == Tag::Int as u8 && property == wanted.first {
+            record.first = cursor.read32() as i32;
             continue;
         }
 

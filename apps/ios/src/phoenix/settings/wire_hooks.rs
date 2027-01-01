@@ -12,7 +12,7 @@ use astral_core::diagnostics::locate::{
 };
 
 use astral_core::diagnostics::open_tables;
-use astral_core::wire::{host_calls, host_names, host_send, properties};
+use astral_core::wire::{host_calls, host_names, host_send, properties, send_event};
 use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 use serde_json::json;
 
@@ -234,11 +234,20 @@ unsafe extern "C" fn intercept_guest_dispatch(
         guest_event::filter(frame_of(bytes, length), guest_event::handle_beside_native)
     };
 
-    match remaining {
+    let send = |frame: &[u8]| unsafe { original(guest, frame.as_ptr(), frame.len(), context) };
+
+    let outcome = match remaining {
         Remaining::Everything => unsafe { original(guest, bytes, length, context) },
         Remaining::Nothing => core::ptr::null_mut(),
-        Remaining::Only(kept) => unsafe { original(guest, kept.as_ptr(), kept.len(), context) },
+        Remaining::Only(kept) => send(&kept),
+    };
+
+    if !outcome.is_null() {
+        return outcome;
     }
+
+    guest_event::send_queued(|dispatch| Some(send(dispatch)).filter(|outcome| !outcome.is_null()))
+        .unwrap_or(core::ptr::null_mut())
 }
 
 fn copied_vtable(vtable: usize) -> &'static mut [usize; HOST_VTABLE_WORDS] {
@@ -272,6 +281,12 @@ fn replace_entry(image: *const c_void, vtable: usize, slot: usize, replacement: 
     true
 }
 
+/// Lets addons send events, which the rerouted dispatch hands to Discord.
+fn accept_events() {
+    send_event::set_act_queue(Some(guest_event::queue_act));
+    send_event::set_sender(Some(guest_event::queue));
+}
+
 fn install_guest_vtable(image: *const c_void) {
     let offset = cached_offset(image, GUEST_VTABLE_CACHE, |view| {
         guest_vtable(view).unwrap_or(0)
@@ -289,6 +304,7 @@ fn install_guest_vtable(image: *const c_void) {
 
     if replace_entry(image, vtable, GUEST_DISPATCH_SLOT, replacement) {
         log("phoenix: guest events rerouted in the open table");
+        accept_events();
         return;
     }
 
@@ -302,6 +318,7 @@ fn install_guest_vtable(image: *const c_void) {
                 "phoenix: guest events rerouted ({swapped} reference(s), attempt {})",
                 attempt + 1
             ));
+            accept_events();
             return;
         }
 
