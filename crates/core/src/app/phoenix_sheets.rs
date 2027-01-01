@@ -559,12 +559,11 @@ impl Renderer<'_> {
                 Prop::Quad([12.0, 10.0, 12.0, 10.0]),
             )
             .with_named("minHeight", Prop::Number(INPUT_HEIGHT))
-            .with(self.properties.flex, Prop::Number(1.0))
             .with(self.properties.on, Prop::Events(INPUT_EVENTS));
         let action = text_field(item, "action");
 
         if action.is_empty() {
-            return field;
+            return field.with(self.properties.width, Prop::Text(b"fill".to_vec()));
         }
 
         let send = Node::new(b"view")
@@ -588,7 +587,7 @@ impl Renderer<'_> {
             .with(self.properties.width, Prop::Text(b"fill".to_vec()))
             .with(self.properties.gap, Prop::Number(8.0))
             .with(self.properties.align, Prop::Text(b"center".to_vec()))
-            .child(field)
+            .child(field.with(self.properties.flex, Prop::Number(1.0)))
             .child(send)
     }
 
