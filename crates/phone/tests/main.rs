@@ -2,6 +2,7 @@ mod addon_test;
 mod bridge;
 mod bridge_log;
 mod came_from;
+mod chain;
 mod chaos;
 mod data_package;
 mod delivery;

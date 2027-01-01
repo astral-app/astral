@@ -15,6 +15,7 @@ const ENUM_LOOKUP: &str = "enum";
 struct Entry {
     id: u64,
     run: u64,
+    from: u64,
     plugin: String,
     at: Duration,
     kind: &'static str,
@@ -66,6 +67,38 @@ pub fn record(on: bool) {
     RECORDING.store(on, Ordering::Relaxed);
 }
 
+/// What the running code did last, for work that it starts and that answers later.
+pub(crate) fn cause() -> Option<u64> {
+    if !recording() {
+        return None;
+    }
+
+    let guard = locked();
+    let activity = guard.as_ref()?;
+    let run = activity.run();
+    let call = activity
+        .entries
+        .iter()
+        .rev()
+        .take_while(|entry| entry.id > run)
+        .find(|entry| entry.kind == "call" && entry.run == run)
+        .map(|entry| entry.id);
+
+    call.or((run > 0).then_some(run))
+}
+
+/// How long the recording runs, in milliseconds.
+pub fn elapsed_ms() -> Option<f64> {
+    locked()
+        .as_ref()
+        .map(|activity| activity.began.elapsed().as_secs_f64() * 1000.0)
+}
+
+/// Everything recorded, oldest first. `from` names the call or run that started an entry, or is 0.
+pub fn entries() -> Vec<Value> {
+    locked().as_ref().map(Activity::listed).unwrap_or_default()
+}
+
 pub fn latest() -> u64 {
     locked().as_ref().map_or(0, |activity| activity.last_id)
 }
@@ -94,6 +127,7 @@ impl Activity {
         self.entries.push_back(Entry {
             id: self.last_id,
             run: self.run(),
+            from: 0,
             plugin: plugin.to_owned(),
             at: self.began.elapsed(),
             kind,
@@ -103,30 +137,54 @@ impl Activity {
         self.last_id
     }
 
-    fn repeats(&self, plugin: &str, stage: &str) -> Option<u64> {
+    fn listed(&self) -> Vec<Value> {
+        self.entries
+            .iter()
+            .map(|entry| {
+                let mut facts = entry.facts.clone();
+                facts["id"] = json!(entry.id);
+                facts["run"] = json!(entry.run);
+                facts["from"] = json!(entry.from);
+                facts["plugin"] = json!(entry.plugin);
+                facts["kind"] = json!(entry.kind);
+                facts["at"] = json!(entry.at.as_secs_f64() * 1000.0);
+                facts
+            })
+            .collect()
+    }
+
+    fn repeats(&self, plugin: &str, stage: &str, from: u64) -> Option<u64> {
         let last = self.entries.back()?;
 
         (last.kind == "run"
             && last.plugin == plugin
             && last.run == self.run()
+            && last.from == from
             && last.facts["stage"] == stage
             && last.facts["error"].is_null())
         .then_some(last.id)
     }
 }
 
-pub(crate) fn enter(plugin: &str, stage: &str) {
+pub(crate) fn enter(plugin: &str, stage: &str, from: Option<u64>) {
     if !recording() {
         return;
     }
 
     if let Some(activity) = locked().as_mut() {
-        let run = activity.repeats(plugin, stage).unwrap_or_else(|| {
-            activity.add(
+        let from = from.unwrap_or_default();
+        let run = activity.repeats(plugin, stage, from).unwrap_or_else(|| {
+            let run = activity.add(
                 plugin,
                 "run",
                 json!({ "stage": stage, "times": 0, "ms": 0.0, "instructions": 0 }),
-            )
+            );
+
+            if let Some(entry) = activity.entries.back_mut() {
+                entry.from = from;
+            }
+
+            run
         });
         activity.open.push(Open {
             run,
@@ -310,19 +368,7 @@ fn report(seen: Option<u64>) -> Value {
     });
 
     if seen != Some(activity.revision) {
-        answer["entries"] = activity
-            .entries
-            .iter()
-            .map(|entry| {
-                let mut facts = entry.facts.clone();
-                facts["id"] = json!(entry.id);
-                facts["run"] = json!(entry.run);
-                facts["plugin"] = json!(entry.plugin);
-                facts["kind"] = json!(entry.kind);
-                facts["at"] = json!(entry.at.as_secs_f64() * 1000.0);
-                facts
-            })
-            .collect();
+        answer["entries"] = activity.listed().into();
     }
 
     answer

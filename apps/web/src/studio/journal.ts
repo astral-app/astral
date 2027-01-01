@@ -1,11 +1,10 @@
 import type { JsonObject, JsonValue } from '~/json';
 
-import type { ActivityEntry } from './activity';
 import type { PhoneFrame } from './engine/phone';
+import type { Chain, Step } from './engine/rust/phone-chain.gen';
 import type * as rust from './engine/rust/phone-journal.gen';
 import type { Refreshed } from './engine/rust/phone-refreshed.gen';
 import type { Written } from './engine/rust/phone-scenario.gen';
-import { callText, runLabel } from './activity';
 
 export type MomentCause = { kind: string } & { [name: string]: JsonValue };
 
@@ -22,8 +21,11 @@ export type PastScreen = Omit<rust.Look, 'frame'> & { frame: PhoneFrame };
 
 export type WrittenScenario = Written;
 
+export type { Chain };
+
 const CLOCK = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 const VALUE_LENGTH = 60;
+const SHORTEST_BAR = 0.5;
 const TITLES: Record<string, (text: (name: string) => string) => string> = {
 	start: () => 'Phone started',
 	tap: (text) => `Tapped ${text('label')}`,
@@ -60,49 +62,37 @@ export function momentTime(moment: Moment): string {
 	return moment.at === null ? '' : CLOCK.format(moment.at);
 }
 
-function toldText(told: JsonObject): string {
-	const text = ['line', 'name', 'title', 'url', 'text', 'host', 'path'].find(
-		(name) => typeof told[name] === 'string',
-	);
+/**
+ * Places a step's bar between the chain's first and last step.
+ * @param steps The chain's steps.
+ * @param step The step.
+ * @returns Where it starts and how long it is, in percent, or nothing when its time is not known.
+ */
+export function stepBar(steps: Step[], step: Step): { left: string; width: string } | undefined {
+	const end = (one: Step) => (one.at_ms ?? 0) + one.took_ms;
+	const whole = Math.max(...steps.map(end), 1);
 
-	return text ? `${told.kind}: ${told[text]}` : String(told.kind);
-}
-
-function entryLine(entry: ActivityEntry): string {
-	switch (entry.kind) {
-		case 'call':
-			return callText(entry);
-		case 'gateway':
-			return `${entry.type} ${entry.outcome}`;
-		case 'log':
-			return entry.text;
-		case 'run':
-			return entry.error ? `${runLabel(entry)} failed: ${entry.error}` : runLabel(entry);
-	}
+	return step.at_ms === null
+		? undefined
+		: {
+				left: `${(step.at_ms / whole) * 100}%`,
+				width: `${Math.max((step.took_ms / whole) * 100, SHORTEST_BAR)}%`,
+			};
 }
 
 /**
- * Lists what the addon and the phone did during a moment.
- * @param moment The moment.
- * @param next The moment after it, when there is one.
- * @param entries What core recorded of the addon.
- * @returns One line per thing done.
+ * Writes when a step began and how long it took.
+ * @param step The step.
+ * @returns Its times, or an empty string when they are not known.
  */
-export function momentLines(
-	moment: Moment,
-	next: Moment | undefined,
-	entries: ActivityEntry[],
-): { kind: string; text: string }[] {
-	const until = next?.activity ?? Number.POSITIVE_INFINITY;
+export function stepTime(step: Step): string {
+	if (step.at_ms === null) {
+		return '';
+	}
 
-	return [
-		...entries
-			.filter((entry) => entry.id > moment.activity && entry.id <= until)
-			.map((entry) => ({ kind: entry.kind, text: entryLine(entry) })),
-		...moment.told
-			.filter((told) => told.kind !== 'log' && told.kind !== 'load')
-			.map((told) => ({ kind: 'phone', text: toldText(told) })),
-	];
+	const took = step.took_ms >= 1 ? ` for ${Math.round(step.took_ms)} ms` : '';
+
+	return `+${Math.round(step.at_ms)} ms${took}`;
 }
 
 /**

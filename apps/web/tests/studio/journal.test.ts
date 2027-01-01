@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { ActivityEntry } from '~/studio/activity';
 import {
 	type Moment,
 	causeText,
 	joinMoments,
-	momentLines,
 	refreshAdvice,
 	shortValue,
+	stepBar,
+	stepTime,
 } from '~/studio/journal';
 
 function moment(id: number, activity = 0): Moment {
@@ -32,22 +32,19 @@ describe('journal', () => {
 		]);
 	});
 
-	test('puts what the addon did in the moment it did it', () => {
-		const log = (id: number): ActivityEntry => ({
-			id,
-			run: 0,
-			plugin: 'studio.probe',
-			at: 0,
-			kind: 'log',
-			text: `line ${id}`,
+	test('draws a step between the first and the last one', () => {
+		const step = (at_ms: number | null, took_ms: number) => ({
+			depth: 1,
+			kind: 'call',
+			text: 'http.get()',
+			at_ms,
+			took_ms,
 		});
-		const told = { ...moment(1, 4), told: [{ kind: 'unsimulated', name: 'Gift' }] };
+		const steps = [step(0, 50), step(50, 150), step(null, 0)];
 
-		expect(momentLines(told, moment(2, 6), [log(4), log(5), log(6), log(7)])).toEqual([
-			{ kind: 'log', text: 'line 5' },
-			{ kind: 'log', text: 'line 6' },
-			{ kind: 'phone', text: 'unsimulated: Gift' },
-		]);
+		expect(stepBar(steps, steps[1])).toEqual({ left: '25%', width: '75%' });
+		expect(stepBar(steps, steps[2])).toBeUndefined();
+		expect(stepTime(steps[1])).toBe('+50 ms for 150 ms');
 	});
 
 	test('shortens long values', () => {

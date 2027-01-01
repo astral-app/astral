@@ -2,6 +2,7 @@ import type { JsonValue } from '~/json';
 
 import type * as LuaCallbacks from './lua-callbacks.gen';
 import type * as LuaPins from './lua-pins.gen';
+import type * as PhoneChain from './phone-chain.gen';
 import type * as PhoneDataPackage from './phone-data-package.gen';
 import type * as PhoneDevice from './phone-device.gen';
 import type * as PhoneHunt from './phone-hunt.gen';
@@ -53,7 +54,7 @@ export type HuntedTest = { on_phone: boolean; text: string; missed: Array<string
 
 export type InstalledApps = { apps: Array<PhoneDevice.App> };
 
-export type JournalReply = Array<PhoneJournal.Listed> | PhoneJournal.Look | null | PhoneScenario.Written;
+export type JournalReply = Array<PhoneJournal.Listed> | PhoneJournal.Look | null | PhoneChain.Chain | PhoneScenario.Written;
 
 export type JudgeCommand = { command: 'expect_rest' } | { command: 'end_rest' } | { command: 'resting_timers'; source: string } | { command: 'fall_behind' } | { command: 'catch_up' } | { command: 'look_alike' } | { command: 'made_at'; addon: string; offset: number } | { command: 'makers'; nodes: Array<number> } | { command: 'try'; addon: string; trial: PhoneJudgeTrial.Trial } | { command: 'go_on'; steps: number } | { command: 'tap_once'; source: string; line: number } | { command: 'space_out'; source: string; line: number; minutes: number };
 
@@ -73,7 +74,7 @@ export type PinReply = Array<LuaPins.Function> | CaughtCall | PhonePinned.Made |
 
 export type ReadObjects = { objects: Array<WorldObjects.Object>; can_undo: boolean };
 
-export type Recall = { kind: 'list'; after: number } | { kind: 'look'; moment: number } | { kind: 'scenario'; name: string; folder: string; from: number; to: number } | { kind: 'plugin_test'; plugin: string; from: number; to: number };
+export type Recall = { kind: 'list'; after: number } | { kind: 'look'; moment: number } | { kind: 'chain'; moment: number } | { kind: 'scenario'; name: string; folder: string; from: number; to: number } | { kind: 'plugin_test'; plugin: string; from: number; to: number };
 
 export type SilenceCommand = { command: 'callbacks'; source: string } | { command: 'leading'; moment: number } | { command: 'explain'; question: PhoneSilence.Question } | { command: 'walk'; way: PhoneWalk.Way };
 

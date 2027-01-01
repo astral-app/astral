@@ -157,8 +157,18 @@ pub struct Moment {
     pub cause: Cause,
     pub told: Vec<Value>,
     pub activity: u64,
+    pub redraws: Vec<Redraw>,
     asked: Vec<Asked>,
     shot: Option<Arc<Shot>>,
+}
+
+/// A change of the screen, and the activity that came between it and the look before.
+#[derive(Clone, Copy, Debug)]
+pub struct Redraw {
+    pub after: u64,
+    pub until: u64,
+    pub at_ms: f64,
+    pub changed: usize,
 }
 
 #[derive(Default)]
@@ -168,6 +178,7 @@ pub struct Journal {
     on: bool,
     owed: bool,
     shot_ms: f64,
+    seen: u64,
 }
 
 fn is_fixed_name(identifier: &str) -> bool {
@@ -304,6 +315,12 @@ fn differences(before: &Shot, after: &Shot) -> usize {
     shown + gone
 }
 
+fn difference_count(before: Option<&Shot>, after: &Shot) -> usize {
+    before
+        .filter(|before| before.page == after.page)
+        .map_or(after.bodies.len(), |before| differences(before, after))
+}
+
 fn changes(before: &Shot, after: &Shot) -> Vec<NodeChange> {
     let mut changes = Vec::new();
 
@@ -375,6 +392,7 @@ impl Journal {
             cause,
             told: Vec::new(),
             activity: activity::latest(),
+            redraws: Vec::new(),
             asked: Vec::new(),
             shot: None,
         });
@@ -434,7 +452,16 @@ impl Journal {
         self.owed = false;
         self.shot_ms = now_ms;
 
-        let shot = Arc::new(Shot::take(frame, self.latest_shot().map(Arc::as_ref)));
+        let before = self.latest_shot().cloned();
+        let shot = Arc::new(Shot::take(frame, before.as_deref()));
+        let after = std::mem::replace(&mut self.seen, activity::latest());
+
+        let redraw = Redraw {
+            after,
+            until: self.seen,
+            at_ms: activity::elapsed_ms().unwrap_or_default(),
+            changed: difference_count(before.as_deref(), &shot),
+        };
 
         if self.opens_own_moment(now_ms) {
             self.note(Cause::Phone);
@@ -443,6 +470,7 @@ impl Journal {
 
         if let Some(last) = self.moments.back_mut() {
             last.shot = Some(shot);
+            last.redraws.extend((redraw.changed > 0).then_some(redraw));
         }
     }
 
@@ -479,11 +507,10 @@ impl Journal {
         let mut listed = Vec::new();
 
         for moment in self.moments.iter().filter(|moment| moment.id > after) {
-            let changed = match (&before, &moment.shot) {
-                (Some(before), Some(shot)) if before.page == shot.page => differences(before, shot),
-                (_, Some(shot)) => shot.bodies.len(),
-                (_, None) => 0,
-            };
+            let changed = moment
+                .shot
+                .as_ref()
+                .map_or(0, |shot| difference_count(before.as_deref(), shot));
 
             listed.push(Listed {
                 id: moment.id,

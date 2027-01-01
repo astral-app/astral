@@ -13,6 +13,7 @@ use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::addon_test::{AddonTest, Progress, TestStep};
 use astral_phone::came_from::{Question, Trail};
+use astral_phone::chain::{Chain, chain};
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::effect::{Contrast, outlined};
 use astral_phone::hunt::place::{Place, moved};
@@ -1070,6 +1071,9 @@ pub enum Recall {
     Look {
         moment: u64,
     },
+    Chain {
+        moment: u64,
+    },
     Scenario {
         name: String,
         folder: String,
@@ -1114,6 +1118,7 @@ pub fn bridge(request: &BridgeRequest) -> Result<Vec<Value>, String> {
 pub enum JournalReply {
     Moments(Vec<Listed>),
     Look(Option<Look>),
+    Chain(Chain),
     Written(Written),
 }
 
@@ -1124,6 +1129,7 @@ pub fn journal(recall: Recall) -> Result<JournalReply, String> {
         match recall {
             Recall::List { after } => JournalReply::Moments(journal.list(after)),
             Recall::Look { moment } => JournalReply::Look(journal.look(moment)),
+            Recall::Chain { moment } => JournalReply::Chain(chain(journal, moment)),
             Recall::Scenario {
                 name,
                 folder,

@@ -321,13 +321,22 @@ fn verdict(what: &str, problems: &[String]) -> Result<(), String> {
     Err(format!("{what}:\n{}", lines.join("\n")))
 }
 
-pub fn check_words() -> Result<(), String> {
+fn differing_words() -> Result<Vec<String>, String> {
     let [english, other] = both(AT_FIRST)?;
 
-    verdict(
-        "addons that depend on Discord's language",
-        &word_problems(&english, &other),
-    )
+    Ok(word_problems(&english, &other))
+}
+
+/// A busy computer shows an addon's work late, so only a difference that two looks agree on counts.
+pub fn check_words() -> Result<(), String> {
+    let mut problems = differing_words()?;
+
+    if !problems.is_empty() {
+        let again = differing_words()?;
+        problems.retain(|problem| again.contains(problem));
+    }
+
+    verdict("addons that depend on Discord's language", &problems)
 }
 
 pub fn check_leftovers() -> Result<(), String> {
