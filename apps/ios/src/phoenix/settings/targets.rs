@@ -154,7 +154,7 @@ define_class!(
                 DispatchQoS::UserInitiated,
             ))
             .exec_async(move || {
-                app::pressable::long_press(&identifier);
+                app::drags::hold(&identifier);
             });
         }
 

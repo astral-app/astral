@@ -2,6 +2,7 @@ use core::cell::RefCell;
 use core::time::Duration;
 use std::sync::{Once, OnceLock};
 
+use astral_core::app::drags::Touch;
 use block2::{DynBlock, RcBlock};
 use dispatch2::{DispatchQueue, DispatchTime};
 
@@ -22,6 +23,9 @@ use crate::runtime::swizzle::{Kind, replace};
 const OVERFLOW_ACTION_PREFIX: &str = "astral.tap.overflow.";
 const TOUCHES: isize = 0;
 const BEGAN: isize = 0;
+const MOVED: isize = 1;
+const ENDED: isize = 3;
+const CANCELLED: isize = 4;
 const MESSAGE_DEPTH: u32 = 12;
 const LABEL_DEPTH: usize = 6;
 const INVISIBLE_ALPHA: CGFloat = 0.01;
@@ -41,6 +45,8 @@ static ORIGINAL_HIT_TEST: OnceLock<HitTest> = OnceLock::new();
 
 thread_local! {
     static OVERFLOW_ACTIONS: RefCell<Option<Retained<NSHashTable<AnyObject>>>> = const { RefCell::new(None) };
+    /// The finger a drag follows, whatever others do meanwhile.
+    static FIRST_FINGER: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
 }
 
 pub fn identifier_of(view: &AnyObject) -> Option<String> {
@@ -262,6 +268,41 @@ fn message_in_cell(view: &AnyObject) -> u64 {
         .map_or(0, |cell| message_in(&cell, 0))
 }
 
+fn follow_drag(touches: &NSArray<AnyObject>) {
+    let phase_of = |touch: &AnyObject| -> isize { unsafe { msg_send![touch, phase] } };
+
+    let Some(touch) = FIRST_FINGER.with_borrow_mut(|first| {
+        let kept = first
+            .take()
+            .filter(|kept| touches.iter().any(|touch| core::ptr::eq(&*touch, &**kept)));
+        *first = kept.or_else(|| touches.iter().find(|touch| phase_of(touch) == BEGAN));
+
+        first.clone()
+    }) else {
+        return;
+    };
+
+    let phase = phase_of(&touch);
+
+    if phase == ENDED || phase == CANCELLED {
+        FIRST_FINGER.set(None);
+    }
+
+    let step = match phase {
+        BEGAN => Touch::Down,
+        MOVED => {
+            let nothing: *const AnyObject = core::ptr::null();
+            let point: CGPoint = unsafe { msg_send![&*touch, locationInView: nothing] };
+            Touch::Moved(point.y as f32)
+        }
+        ENDED => Touch::Up,
+        CANCELLED => Touch::Cancelled,
+        _ => return,
+    };
+
+    astral_core::app::drags::touched(step);
+}
+
 fn note_touches(event: &AnyObject) {
     let touches: Retained<AnyObject> = unsafe { msg_send![event, allTouches] };
     let touches: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*touches, allObjects] };
@@ -269,6 +310,8 @@ fn note_touches(event: &AnyObject) {
     for touch in &touches {
         crate::phoenix::tooltips::astral_note_touch(&touch);
     }
+
+    follow_drag(&touches);
 
     let began = touches.iter().find_map(|touch| {
         let phase: isize = unsafe { msg_send![&*touch, phase] };
