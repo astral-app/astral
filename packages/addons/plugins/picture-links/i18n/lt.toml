@@ -1,0 +1,5 @@
+VIEW_BANNER = "Rodyti reklamjuostę"
+SAVE = "Išsaugoti"
+SHARE = "Dalintis"
+FAILED = "Nepavyko atidaryti paveikslėlio. Bandyk dar kartą."
+SAVE_FAILED = "Nepavyko išsaugoti paveikslėlio. Bandyk dar kartą."

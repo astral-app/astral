@@ -1,0 +1,5 @@
+VIEW_BANNER = "Näytä banneri"
+SAVE = "Tallenna"
+SHARE = "Jaa"
+FAILED = "Kuvaa ei voitu avata. Yritä uudelleen."
+SAVE_FAILED = "Kuvaa ei voitu tallentaa. Yritä uudelleen."
