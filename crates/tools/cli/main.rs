@@ -197,7 +197,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("mcp", "mcp", mcp::run),
     (
         "mutants",
-        "mutants [--shard 0/10] [--in-diff changes.diff] [--jobs 2] [--minutes 150] [--output mutants.out] (builds core's tests once with every deliberate mistake in them and runs those that reach each one; cargo-mutants lists the mistakes)",
+        "mutants [--shard 0/10] [--in-diff changes.diff] [--names missed.txt] [--jobs 2] [--minutes 150] [--output mutants.out] (builds core's tests once with every deliberate mistake in them and runs those that reach each one; cargo-mutants lists the mistakes)",
         astral_tools_checks::mutants::run,
     ),
     (

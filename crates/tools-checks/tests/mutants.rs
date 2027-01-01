@@ -20,7 +20,12 @@ trait Named {
 }
 "#;
 
-fn mutant(name: &str, line: usize, columns: (usize, usize), replacement: &str) -> serde_json::Value {
+fn mutant(
+    name: &str,
+    line: usize,
+    columns: (usize, usize),
+    replacement: &str,
+) -> serde_json::Value {
     json!({
         "name": name,
         "file": "src/lib.rs",
@@ -51,16 +56,31 @@ fn each_function_holds_a_copy_for_each_of_its_mistakes() {
         .collect();
     assert_eq!(held, [&[2, 3][..], &[5]], "no constant or opaque functions");
     assert!(switched.text.contains("active(2, 3)"), "{}", switched.text);
-    assert!(switched.text.contains("{ number * 2 }"), "{}", switched.text);
-    assert!(switched.text.contains("half(left - right)"), "{}", switched.text);
-    assert!(switched.text.contains("\"ä!\".to_owned() - \"b\""), "{}", switched.text);
+    assert!(
+        switched.text.contains("{ number * 2 }"),
+        "{}",
+        switched.text
+    );
+    assert!(
+        switched.text.contains("half(left - right)"),
+        "{}",
+        switched.text
+    );
+    assert!(
+        switched.text.contains("\"ä!\".to_owned() - \"b\""),
+        "{}",
+        switched.text
+    );
     assert!(switched.text.ends_with("} }\n}\n"), "{}", switched.text);
 
     let lines: Vec<&str> = switched.text.lines().collect();
 
     for copy in &switched.copies {
         let copy_text = lines[copy.first_line - 1..copy.last_line].join("\n");
-        assert!(copy_text.contains(&format!("{} =>", copy.ids[0])), "{copy_text}");
+        assert!(
+            copy_text.contains(&format!("{} =>", copy.ids[0])),
+            "{copy_text}"
+        );
     }
 
     let nothing = switch(SOURCE, &[]).unwrap();

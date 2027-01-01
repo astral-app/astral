@@ -2,7 +2,7 @@ mod build;
 mod source;
 mod trial;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -62,6 +62,21 @@ fn part(mutants: Vec<Mutant>, shard: &str) -> Result<Vec<Mutant>, String> {
     Ok(mutants.into_iter().skip(index).step_by(count).collect())
 }
 
+/// Only the mistakes a file names, such as the ones an earlier run missed.
+fn named(mutants: Vec<Mutant>, file: &str) -> Result<Vec<Mutant>, String> {
+    if file.is_empty() {
+        return Ok(mutants);
+    }
+
+    let names = std::fs::read_to_string(file).map_err(text)?;
+    let names: BTreeSet<&str> = names.lines().collect();
+
+    Ok(mutants
+        .into_iter()
+        .filter(|mutant| names.contains(mutant.name.as_str()))
+        .collect())
+}
+
 fn write_results(
     folder: &Path,
     mutants: &[Mutant],
@@ -97,6 +112,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("mutants")
         .string("shard", "")
         .string("in-diff", "")
+        .string("names", "")
         .string("jobs", "2")
         .string("minutes", "150")
         .string("output", "mutants.out")
@@ -111,8 +127,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let jobs = usize::try_from(number("jobs")?).map_err(text)?;
     let began = Instant::now();
     let until = began + Duration::from_secs(number("minutes")? * 60);
-    let root = repo::root();
+    let root = repo::root()?;
     let mutants = part(listed(&root, &flags.get("in-diff"))?, &flags.get("shard"))?;
+    let mutants = named(mutants, &flags.get("names"))?;
     let output = PathBuf::from(flags.get("output"));
 
     if mutants.is_empty() {
