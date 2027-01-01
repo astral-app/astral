@@ -106,7 +106,7 @@ export class LiveValues {
 		const ran = this.linesOf(chunk);
 		const lines = written.lines.filter((line) => !ran.has(line));
 		const within = (all: number[], from: number, to: number) =>
-			all.filter((line) => line > from && line <= to).length;
+			all.filter((line) => line > from && line < to).length;
 		const functions = written.functions
 			.map(({ from, to }) => ({
 				line: from,

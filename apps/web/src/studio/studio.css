@@ -1435,6 +1435,7 @@ button.console-row {
 
 .traffic-answer textarea {
 	width: 100%;
+	min-height: 160px;
 	font-family: var(--font-mono);
 	font-size: 12px;
 }

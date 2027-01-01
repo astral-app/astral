@@ -8,6 +8,7 @@ import { isSameRequest } from './kept-answers';
 
 const LOOK_MS = 1000;
 const OK_STATUS = 200;
+const UNCHANGED_STATUS = 304;
 const INDENT = 2;
 
 type TrafficPanelProps = { control: PhoneControl };
@@ -46,12 +47,19 @@ export function TrafficPanel(props: TrafficPanelProps) {
 
 	async function edit(request: Exchange) {
 		const known = kept().find((answer) => isSameRequest(answer, request));
-		const body = known?.body ?? (await props.control.trafficBody(request.id)) ?? '';
+		const full =
+			request.status === UNCHANGED_STATUS
+				? (seen().find(
+						(earlier) =>
+							isSameRequest(earlier, request) && earlier.status !== UNCHANGED_STATUS,
+					) ?? request)
+				: request;
+		const body = known?.body ?? (await props.control.trafficBody(full.id)) ?? '';
 
 		setDraft({
 			method: request.method,
 			url: request.url,
-			status: known?.status ?? (request.status || OK_STATUS),
+			status: known?.status ?? (full.status || OK_STATUS),
 			body: pretty(body),
 		});
 	}
