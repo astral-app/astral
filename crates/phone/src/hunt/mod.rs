@@ -4,6 +4,7 @@
 mod answers;
 pub mod effect;
 mod mutate;
+pub mod place;
 mod samples;
 mod screens;
 mod seeds;

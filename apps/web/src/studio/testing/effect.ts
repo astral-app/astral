@@ -124,13 +124,18 @@ export async function findEffect(
 export async function playEffect(
 	phone: Tools,
 	plugin: string,
-	{ attempt, contrasts }: { attempt: Attempt; contrasts: Contrast[] },
+	{ attempt, contrasts, place }: Effect,
 	begins: (step: number) => boolean,
 ): Promise<number[]> {
-	await phone.tool('phone_hunt', { command: 'prepare', plugin, attempt });
+	const here = (await phone.tool('phone_hunt', {
+		command: 'prepare',
+		plugin,
+		attempt,
+		place,
+	})) as Attempt;
 
 	try {
-		for (const [step, deed] of attempt.deeds.entries()) {
+		for (const [step, deed] of here.deeds.entries()) {
 			await pause(BETWEEN_STEPS_MS);
 
 			if (!begins(step)) {
