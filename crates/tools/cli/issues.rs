@@ -615,13 +615,15 @@ fn bug_of(id: &str, crash: &Value) -> Bug {
         .enumerate()
         .map(|(at, step)| format!("{}. {step}\n", at + 1))
         .collect();
-    let test = text_of(&crash["test"]);
+    let test = crash["test"].as_str().map_or_else(String::new, |test| {
+        format!("A test that repeats it, for the addon's `tests` folder:\n\n```lua\n{test}```\n\n")
+    });
 
     Bug {
         marker: format!("<!-- astral-bug-finder:{} -->", first.replace("--", "- -")),
         title: format!("{id} fails: {first}"),
         text: format!(
-            "The nightly bug finder made `{id}` fail on the simulated phone.\n\n```\n{message}\n```\n\nSteps:\n\n{steps}\nA test that repeats it, for the addon's `tests` folder:\n\n```lua\n{test}```\n\nIt is reported once. Close it as not planned to never hear of it again."
+            "The nightly bug finder made `{id}` fail on the simulated phone.\n\n```\n{message}\n```\n\nSteps:\n\n{steps}\n{test}It is reported once. Close it as not planned to never hear of it again."
         ),
     }
 }

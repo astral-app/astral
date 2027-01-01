@@ -119,7 +119,8 @@ fn released() {
             hunt.step(&mut simulator, trials);
             let tests: Vec<Value> = hunt
                 .crashes()
-                .map(|crash| json!(write_hunted_test(&crash.attempt, &crash.failure.message).text))
+                .map(|crash| write_hunted_test(&crash.attempt, &crash.failure.message))
+                .map(|written| json!(written.missed.is_empty().then_some(written.text)))
                 .collect();
             let steps: Vec<Value> = hunt
                 .crashes()
@@ -239,6 +240,11 @@ fn many_screens_do_not_hold_up_a_good_guess() {
 #[test]
 fn many_screens_do_not_hold_up_a_plain_event() {
     finds_soon("being_mentioned");
+}
+
+#[test]
+fn finds_a_message_that_is_not_stored() {
+    finds_soon("unstored_message");
 }
 
 fn finds_soon(name: &str) {
@@ -377,7 +383,6 @@ hunts! {
     zero_slowmode 3,
     unicode_emoji 3,
     unseen_message 6,
-    unstored_message 6,
     endless_loop 5,
     failing_start 1,
     being_mentioned 3,
