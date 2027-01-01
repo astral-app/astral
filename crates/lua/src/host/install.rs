@@ -400,6 +400,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("media_under", ui::media_under),
             ("insert_text", api::ui_insert_text),
             ("refresh", api::ui_refresh),
+            ("refresh_when_loaded", api::ui_refresh_when_loaded),
             ("composer_text", api::ui_composer_text),
             ("composer_channel", api::ui_composer_channel),
             ("register_composer_button", ui::ui_composer_button),

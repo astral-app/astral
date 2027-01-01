@@ -109,6 +109,21 @@ pub struct Document {
     pub themes: Option<Themes>,
 }
 
+/// An older state of the cloud data that its owner can go back to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EarlierCopy {
+    pub revision: u64,
+    /// When the data was saved, in milliseconds since 1970.
+    pub updated_at: i64,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EarlierCopies {
+    pub copies: Vec<EarlierCopy>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
@@ -141,6 +156,9 @@ pub struct Put {
     /// Whether the user chose to store readable data again where sealed data is now.
     #[serde(default, skip_serializing_if = "is_false")]
     pub unseal: bool,
+    /// Whether to keep a copy of the data this replaces, however new the last copy is.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_copy: bool,
 }
 
 fn is_false(flag: &bool) -> bool {

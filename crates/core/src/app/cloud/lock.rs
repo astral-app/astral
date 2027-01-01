@@ -85,10 +85,19 @@ pub(super) fn save(
     document: &astral_sync_format::Document,
     restart: bool,
 ) -> Result<State, ApiError> {
+    save_over(remote, document, restart, false)
+}
+
+fn save_over(
+    remote: &State,
+    document: &astral_sync_format::Document,
+    restart: bool,
+    keep_copy: bool,
+) -> Result<State, ApiError> {
     let account = account_id()?;
 
     if let Some(key) = sealing::kept(&account) {
-        return save_sealed(remote, document, restart, &account, &key);
+        return save_sealed(remote, document, (restart, keep_copy), &account, &key);
     }
 
     put(&Put {
@@ -97,19 +106,24 @@ pub(super) fn save(
         restart,
         sealed: None,
         unseal: false,
+        keep_copy,
     })
 }
 
 fn save_sealed(
     remote: &State,
     document: &astral_sync_format::Document,
-    restart: bool,
+    (restart, keep_copy): (bool, bool),
     account: &str,
     key: &Key,
 ) -> Result<State, ApiError> {
     let (sealed, expected) = sealing::write(remote, document, account, key)
         .map_err(|message| ApiError::local(&message))?;
-    let answer = put(&Put { restart, ..sealed })?;
+    let answer = put(&Put {
+        restart,
+        keep_copy,
+        ..sealed
+    })?;
 
     if answer.revision != expected.revision {
         return Err(unreadable());
@@ -119,6 +133,17 @@ fn save_sealed(
         updated_at: answer.updated_at,
         ..expected
     })
+}
+
+/// Makes an earlier copy the cloud's data again, as a new revision, and keeps a copy of what it replaces.
+pub(super) fn go_back_to(revision: u64) -> Result<(), ApiError> {
+    let account = account_id()?;
+    let path = format!("{PATH}/copies/{revision}");
+    let copy = parsed(api::authenticated("GET", &path, None)?)?;
+    let copy = sealing::read(copy, &account, sealing::kept(&account).as_ref())
+        .map_err(|refusal| explained(&refusal))?;
+
+    once_more(|| save_over(&fetch()?, &copy.document, false, true)).map(|_| ())
 }
 
 fn once_more<T>(attempt: impl Fn() -> Result<T, ApiError>) -> Result<T, ApiError> {
@@ -138,7 +163,7 @@ fn seal_cloud(account: &str, key: &Key) -> Result<(), ApiError> {
     })?;
 
     if stored.revision > 0 {
-        save_sealed(&stored, &stored.document, false, account, key)?;
+        save_sealed(&stored, &stored.document, (false, false), account, key)?;
     }
 
     Ok(())
@@ -158,6 +183,7 @@ fn unseal_cloud(account: &str, key: &Key) -> Result<(), ApiError> {
             restart: false,
             sealed: None,
             unseal: true,
+            keep_copy: false,
         })?;
     }
 

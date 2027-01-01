@@ -226,13 +226,13 @@ jobs:
         run: cargo miri test -p astral-wire --test harness -- --exact wire_harness_scenarios
 
   mutants:
-    name: Mutate shard ${{ matrix.half }} of tonight's pair
+    name: Mutate a part of astral-core and astral-lua
     runs-on: ubuntu-latest
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        half: [0, 1]
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -240,44 +240,42 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/whizzler
+
       - uses: ./.github/actions/apt
         with:
           packages: clang libsqlite3-dev libssl-dev
 
       - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87
         with:
-          tool: cargo-mutants,cargo-nextest
+          tool: cargo-mutants
 
-      - name: Mutate tonight's shard of astral-core and astral-lua
+      - uses: ./.github/actions/astral-cli
+        with:
+          token: ${{ github.token }}
+
+      - name: Mutate tonight's part
         env:
-          HALF: ${{ matrix.half }}
+          PARTS: "5"
         run: |
-          per_night=220
-          total=$(cargo mutants --list -p astral-core -p astral-lua | wc -l)
-          nights=$(( (total + 2 * per_night - 1) / (2 * per_night) ))
-          shards=$(( nights * 2 ))
-          shard=$(( ($(date -u +%s) / 86400 % nights) * 2 + HALF ))
+          part=$(( $(date -u +%s) / 86400 % PARTS ))
           status=0
-          timeout --signal=INT 150m cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --baseline skip --shard "$shard/$shards" --timeout 300 --jobs 2 --no-shuffle -- --test core || status=$?
-          tested=$(cat mutants.out/caught.txt mutants.out/missed.txt mutants.out/timeout.txt mutants.out/unviable.txt | wc -l)
-          planned=$(( total / shards ))
-          if [ "$tested" -lt "$planned" ]; then
-            echo "::warning::Tested $tested of about $planned mutants, so lower per_night"
-          fi
+          CARGO_FOR_MUTANTS=$(command -v whizzler) astral mutants --shard "$part/$PARTS" --jobs "$(nproc)" --minutes 75 | tee result.txt || status=$?
           {
-            echo "### Missed mutants, shard $shard of $shards, $tested of about $planned tested, $total in all"
+            echo "### Missed mistakes, part $part of $PARTS"
+            tail -1 result.txt
             echo '```'
             cat mutants.out/missed.txt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$tested" -eq 0 ]; then
-            echo "::error::cargo mutants stopped with $status and tested no mutant"
+          if [ ! -s mutants.out/caught.txt ]; then
+            echo "::error::astral mutants stopped with $status and caught no mistake"
             exit 1
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: astral-mutants-${{ matrix.half }}
+          name: astral-mutants
           path: mutants.out/*.txt
           if-no-files-found: ignore
           retention-days: 14

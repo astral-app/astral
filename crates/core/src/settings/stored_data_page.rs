@@ -117,6 +117,13 @@ pub fn rows(data: &Value) -> Vec<Row> {
             synced(&data["sync"]["document"]),
         ),
         entry(
+            "copies",
+            "ASTRAL_CLOUD_COPIES",
+            "ClockIcon",
+            tr("ASTRAL_CLOUD_COPIES_DESC").to_owned(),
+            count("sync_copies"),
+        ),
+        entry(
             "workspace",
             "ASTRAL_CLOUD_DATA_STUDIO",
             "PuzzlePieceIcon",

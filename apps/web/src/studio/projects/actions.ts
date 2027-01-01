@@ -4,6 +4,7 @@ import { examples } from '~/studio/examples';
 import { lessons, lessonStart } from '~/studio/lessons/lessons';
 import type { Studio } from '~/studio/studio';
 import { kindOf, type OpenAddon } from '~/studio/workspace/projects';
+import { canOpenFolders } from '~/studio/workspace/own-folder';
 import type { Workspace } from '~/studio/workspace/workspace';
 import {
 	ClockIcon,
@@ -112,6 +113,24 @@ export function startActions(workspace: Workspace): Action[] {
 			icon: DownloadIcon,
 			run: () => importFiles(workspace),
 		},
+		workspace.folder.name === undefined
+			? {
+					id: 'follow-folder',
+					label: 'Use your own editor…',
+					group: 'New',
+					icon: FolderIcon,
+					unavailable: canOpenFolders()
+						? undefined
+						: "This browser can't open a folder. Chrome and Edge on a computer can.",
+					run: () => void workspace.followFolder(),
+				}
+			: {
+					id: 'leave-folder',
+					label: `Stop following ${workspace.folder.name}`,
+					group: 'New',
+					icon: FolderIcon,
+					run: () => workspace.folder.stop(),
+				},
 	];
 }
 
