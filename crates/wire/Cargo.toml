@@ -6,6 +6,7 @@ publish = false
 
 [package.metadata.repository.tests]
 captured_names = ["apps/web/screens"]
+values = ["apps/web/screens"]
 
 [dependencies]
 

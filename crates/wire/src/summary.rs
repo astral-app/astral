@@ -3,18 +3,26 @@ use std::fmt::Write;
 use super::tag::{Op, Part, Tag};
 
 const MOST_LOGGED_OPS: usize = 6000;
-const MAX_DEPTH: usize = 6;
+pub(crate) const MAX_DEPTH: usize = 6;
 const MAX_ITEMS: u32 = 4096;
 const TEXT_PROPERTIES: [u16; 3] = [499, 11, 354];
 
-struct Reader<'a> {
+pub(crate) struct Reader<'a> {
     bytes: &'a [u8],
-    offset: usize,
-    failed: bool,
+    pub offset: usize,
+    pub failed: bool,
 }
 
-impl Reader<'_> {
-    fn take(&mut self, count: usize) -> Option<&[u8]> {
+impl<'a> Reader<'a> {
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            offset: 0,
+            failed: false,
+        }
+    }
+
+    pub fn take(&mut self, count: usize) -> Option<&'a [u8]> {
         if self.failed || self.bytes.len() - self.offset < count {
             self.failed = true;
             return None;
@@ -31,27 +39,27 @@ impl Reader<'_> {
             .unwrap_or([0; N])
     }
 
-    fn u8(&mut self) -> u8 {
+    pub fn u8(&mut self) -> u8 {
         self.array::<1>()[0]
     }
 
-    fn u16(&mut self) -> u16 {
+    pub fn u16(&mut self) -> u16 {
         u16::from_le_bytes(self.array())
     }
 
-    fn u32(&mut self) -> u32 {
+    pub fn u32(&mut self) -> u32 {
         u32::from_le_bytes(self.array())
     }
 
-    fn i32(&mut self) -> i32 {
+    pub fn i32(&mut self) -> i32 {
         i32::from_le_bytes(self.array())
     }
 
-    fn u64(&mut self) -> u64 {
+    pub fn u64(&mut self) -> u64 {
         u64::from_le_bytes(self.array())
     }
 
-    fn count(&mut self) -> Option<u32> {
+    pub fn count(&mut self) -> Option<u32> {
         let count = self.u32();
 
         if count > MAX_ITEMS {
@@ -62,7 +70,7 @@ impl Reader<'_> {
         Some(count)
     }
 
-    fn id_count(&mut self) -> Option<u32> {
+    pub fn id_count(&mut self) -> Option<u32> {
         let count = self.u32();
         let available = (self.bytes.len() - self.offset) / size_of::<i32>();
 
@@ -89,7 +97,7 @@ fn identifier(bytes: &[u8]) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || b"_-.:%#".contains(character))
 }
 
-fn general(value: f64, precision: i32) -> String {
+pub(crate) fn general(value: f64, precision: i32) -> String {
     if value == 0.0 {
         return "0".into();
     }
@@ -441,11 +449,7 @@ fn summarise_in(bytes: &[u8], full_text: bool) -> (i32, String) {
 
 fn summarise_in_with(bytes: &[u8], full_text: bool, words: bool) -> (i32, String) {
     let mut summary = Summary {
-        reader: Reader {
-            bytes,
-            offset: 0,
-            failed: false,
-        },
+        reader: Reader::new(bytes),
         line: String::new(),
         keep_strings: false,
         full_text,

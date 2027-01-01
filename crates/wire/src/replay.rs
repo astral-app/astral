@@ -288,8 +288,7 @@ pub fn render_batches(names: Vec<Option<String>>, batches: &[Vec<u8>]) -> Value 
 }
 
 pub fn read(bytes: &[u8]) -> Option<Value> {
-    let (_, line) = super::summary::summarise_with_text(bytes);
-    serde_json::from_str::<Value>(&line).ok()
+    super::values::read(bytes)
 }
 
 pub fn prepare(original: &[u8]) -> Option<Value> {
