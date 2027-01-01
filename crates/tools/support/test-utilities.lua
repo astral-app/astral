@@ -146,6 +146,7 @@ return function(text, load_prelude)
 			kind = from_prelude(host, "names", "kind"),
 		},
 		discord = host and {
+			image_url = from_prelude(host, "discord", "image_url"),
 			mentions_me = from_prelude(host, "discord", "mentions_me"),
 			readable = from_prelude(host, "discord", "readable"),
 		},

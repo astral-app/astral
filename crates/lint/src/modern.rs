@@ -316,6 +316,9 @@ fn after_folder(line: &str) -> Option<&str> {
     PICTURE_FOLDERS.contains(&folder).then_some(rest)
 }
 
+/// A link that shows an emoji's name to people without astral, which `image_url` does not write.
+const NAMED_LINK: &str = "&name=";
+
 /// Whether a line puts something behind the address of a picture folder, or behind a name that holds it.
 fn writes_picture_address(line: &str, folders: &[String]) -> bool {
     let joins = |rest: &str| {
@@ -329,13 +332,16 @@ fn writes_picture_address(line: &str, folders: &[String]) -> bool {
 
             starts_word(line, index)
                 && (after.starts_with("..")
-                    || (line[..index].ends_with('{') && after.starts_with('}')))
+                    || (line[..index].ends_with('{')
+                        && after.starts_with('}')
+                        && !after.starts_with("}\"")))
         })
     });
 
-    named
-        || after_folder(line)
-            .is_some_and(|rest| joins(rest) || (rest.starts_with('{') && line.contains("$\"")))
+    !line.contains(NAMED_LINK)
+        && (named
+            || after_folder(line)
+                .is_some_and(|rest| joins(rest) || (rest.starts_with('{') && line.contains("$\""))))
 }
 
 /// The name a line gives to the address of a picture folder.

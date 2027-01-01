@@ -94,7 +94,7 @@ fn joining_text_in_a_function_defined_inside_a_loop_is_not_flagged() {
 
 #[test]
 fn a_picture_address_written_by_hand_is_flagged_but_a_pattern_is_not() {
-    let source = "local EMOJIS = \"https://cdn.discordapp.com/emojis/\"\nlocal a = EMOJIS .. id .. \".png\"\nlocal b = \"https://cdn.discordapp.com/avatars/\" .. id\nlocal c = $\"https://cdn.discordapp.com/icons/{id}.png\"\nlocal d = { \"https://cdn.discordapp.com/avatars/\", EMOJIS }\nlocal e = \"https://cdn.discordapp.com/badge-icons/\" .. id\n";
+    let source = "local EMOJIS = \"https://cdn.discordapp.com/emojis/\"\nlocal a = EMOJIS .. id .. \".png\"\nlocal b = \"https://cdn.discordapp.com/avatars/\" .. id\nlocal c = $\"https://cdn.discordapp.com/icons/{id}.png\"\nlocal d = { \"https://cdn.discordapp.com/avatars/\", EMOJIS }\nlocal e = \"https://cdn.discordapp.com/badge-icons/\" .. id\nastral.ui.insert($\"image:{EMOJIS}\")\n";
 
     assert_eq!(
         lines(source),
