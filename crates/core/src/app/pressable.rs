@@ -121,13 +121,22 @@ fn dispatch(identifier: &str, kind: Pressable) -> bool {
     }
 }
 
+fn held_action(identifier: &str, place: usize) -> Option<&str> {
+    identifier
+        .strip_prefix(INSERTED_PREFIX)?
+        .split(':')
+        .nth(1)?
+        .split(crate::lua::host::nodes::LONG_ACTION_SEPARATOR)
+        .nth(place)
+        .filter(|action| !action.is_empty())
+}
+
 pub fn holds_long_action(identifier: &str) -> bool {
-    identifier.starts_with(INSERTED_PREFIX)
-        && identifier
-            .split(':')
-            .nth(1)
-            .and_then(|actions| actions.split_once(crate::lua::host::nodes::LONG_ACTION_SEPARATOR))
-            .is_some_and(|(_, held)| !held.is_empty())
+    held_action(identifier, 1).is_some() || holds_drag_action(identifier)
+}
+
+pub fn holds_drag_action(identifier: &str) -> bool {
+    held_action(identifier, 2).is_some()
 }
 
 pub fn long_press(identifier: &str) -> bool {
