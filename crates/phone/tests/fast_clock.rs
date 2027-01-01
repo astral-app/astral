@@ -26,6 +26,18 @@ unsafe extern "C" {
 
 static SKIPPED_MICROS: AtomicU64 = AtomicU64::new(0);
 
+/// Seconds that really passed, whatever was skipped.
+pub fn real_seconds() -> f64 {
+    let mut day = Day {
+        seconds: 0,
+        micros: 0,
+    };
+
+    unsafe { gettimeofday(&raw mut day, core::ptr::null_mut()) };
+
+    day.seconds as f64 + f64::from(day.micros) / MICROS_PER_SECOND as f64
+}
+
 /// Takes the place of the system's clock in this test program, so a test can live through a day at once.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn clock_gettime(_clock: u32, moment: *mut Moment) -> i32 {

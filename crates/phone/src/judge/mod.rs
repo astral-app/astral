@@ -10,7 +10,7 @@ pub mod look_alike;
 pub mod modes;
 pub mod movement;
 pub mod old_information;
-mod reach;
+pub(crate) mod reach;
 pub mod stage;
 pub mod trial;
 
