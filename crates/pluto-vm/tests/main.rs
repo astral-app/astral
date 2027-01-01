@@ -9,6 +9,10 @@ mod marks;
 mod memory;
 mod metering;
 mod names;
+
+#[cfg(feature = "origins")]
+mod origins;
+
 mod native_stack;
 mod pack;
 mod patterns;

@@ -122,3 +122,19 @@ export function listing(source: string, files: PluginFiles = {}): string {
 			.map((path) => `-- ${path}\n${files[path]}`),
 	].join('\n');
 }
+
+/**
+ * Finds the file a chunk was loaded from.
+ * @param plugin The plugin's id.
+ * @param chunk The chunk's name.
+ * @returns The path in the plugin, or undefined for a chunk of another addon.
+ */
+export function pathOf(plugin: string, chunk: string): string | undefined {
+	if (chunk === plugin) {
+		return MAIN_FILE;
+	}
+
+	return chunk.startsWith(`${plugin}/`)
+		? `${chunk.slice(plugin.length + 1).replaceAll('.', '/')}.lua`
+		: undefined;
+}

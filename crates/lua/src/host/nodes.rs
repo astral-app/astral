@@ -301,6 +301,7 @@ pub unsafe fn astral_lua_patch_node(
             target.node,
             crate::host::theme_elements::THEME_OWNER,
             &identifier,
+            0,
         );
     }
 
@@ -364,6 +365,7 @@ pub unsafe fn astral_lua_patch_node(
                     target.node,
                     unsafe { (*plugin).identifier() },
                     &identifier,
+                    0,
                 );
                 continue;
             }
@@ -396,6 +398,7 @@ pub unsafe fn astral_lua_patch_node(
                     target.node,
                     unsafe { (*plugin).identifier() },
                     &identifier,
+                    host::text_origins::of_top(&mut lua).id(),
                 );
             }
 
@@ -809,7 +812,11 @@ fn read_insert_node(
         .flatten();
     let node = &mut nodes[*count];
     *node = AstralInsertNode::empty();
-    node.owner = provenance::owner_number(context.plugin.identifier(), place);
+    node.owner = provenance::owner_number(
+        context.plugin.identifier(),
+        place,
+        host::text_origins::of_top(lua).id(),
+    );
 
     node.kind = match field_text(lua, "type")
         .as_deref()
@@ -1742,7 +1749,11 @@ fn collect_tags(
                 let tag = &mut tags[*count];
                 *count += 1;
                 *tag = AstralTag::zeroed();
-                tag.owner = provenance::owner_number(plugin.identifier(), None);
+                tag.owner = provenance::owner_number(
+                    plugin.identifier(),
+                    None,
+                    host::text_origins::of_top(lua).id(),
+                );
                 tag.shape = TAG_ICON;
                 write_text(&mut tag.icon, &icon);
 
@@ -1767,7 +1778,11 @@ fn collect_tags(
                 let tag = &mut tags[*count];
                 *count += 1;
                 *tag = AstralTag::zeroed();
-                tag.owner = provenance::owner_number(plugin.identifier(), None);
+                tag.owner = provenance::owner_number(
+                    plugin.identifier(),
+                    None,
+                    host::text_origins::of_top(lua).id(),
+                );
                 write_text(&mut tag.text, &text);
                 tag.background = field_integer(lua, "color").unwrap_or(0xFF58_65F2);
                 tag.foreground = field_integer(lua, "text_color").unwrap_or(0xFFFF_FFFF);
