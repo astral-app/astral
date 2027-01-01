@@ -62,6 +62,7 @@ pub mod replay;
 pub mod rewrite;
 pub mod rewriter;
 pub mod rich;
+pub mod row_order;
 pub mod runtime;
 pub mod saved_props;
 pub mod send_event;

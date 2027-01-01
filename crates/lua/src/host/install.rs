@@ -421,6 +421,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("hide", ui::hide_nodes),
             ("show", ui::show_nodes),
             ("insert", ui::register_node_insert),
+            ("order_rows", super::row_order::order_rows),
+            ("row_keys", super::row_order::row_keys),
             ("region_mount", super::regions::add),
             ("region_update", super::regions::update),
             ("region_remove", super::regions::remove),

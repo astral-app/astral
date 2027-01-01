@@ -27,8 +27,9 @@ pub struct NodeRecord {
     pub events: Vec<String>,
     /// What Discord offers for the messages of a list but not for this one.
     pub omitted_actions: Vec<String>,
-    /// Which of a list's rows its first child is.
+    /// Which of a list's rows its first child is, and how many rows the list has.
     pub first: i32,
+    pub count: i32,
 }
 
 fn clipped(bytes: &[u8]) -> String {
@@ -89,8 +90,15 @@ fn note_strings(record: &mut NodeRecord, bytes: &[u8], span: &Span) {
             continue;
         }
 
-        if tag == Tag::Int as u8 && property == wanted.first {
-            record.first = cursor.read32() as i32;
+        if tag == Tag::Int as u8 && (property == wanted.first || property == wanted.count) {
+            let value = cursor.read32() as i32;
+
+            if property == wanted.first {
+                record.first = value;
+            } else {
+                record.count = value;
+            }
+
             continue;
         }
 

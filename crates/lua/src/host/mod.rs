@@ -71,6 +71,7 @@ pub mod regions;
 mod registrations;
 pub mod required_hooks;
 pub mod rooms;
+pub mod row_order;
 pub mod rules;
 pub mod scopes;
 pub mod score;
@@ -660,6 +661,7 @@ pub struct Plugin {
     pub node_inserts: Vec<NodeInsert>,
     pub profile_tabs: Vec<crate::wire::profile_tabs::Registered>,
     pub regions: Vec<crate::wire::regions::Registered>,
+    pub row_orders: Vec<crate::wire::row_order::RowOrder>,
     pub message_actions: Vec<MessageAction>,
     pub menu_actions: Vec<MessageAction>,
     pub network_requests: BTreeMap<u64, Callback>,
@@ -1901,9 +1903,11 @@ fn halt(plugin: *mut Plugin) {
     plugin_ref.node_inserts.clear();
     plugin_ref.profile_tabs.clear();
     plugin_ref.regions.clear();
+    plugin_ref.row_orders.clear();
     sync_insert_prefixes();
     sync_profile_tabs();
     regions::sync_regions();
+    row_order::sync_row_orders();
     voice::note_running_plugins();
     trace_running();
 }
