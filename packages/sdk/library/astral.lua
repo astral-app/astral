@@ -2128,6 +2128,14 @@ function astral.ui.show(selector) end
 ---@param on_press? fun(node: astral.PatchTarget, action: string, value?: number) `value` is a slider's new position
 ---@return astral.Registration
 function astral.ui.insert(selector, build, on_press) end
+---Puts rows first in the list that holds them, in your order; the others keep Discord's. `keys` are what follows `prefix` in the accessibility ids of the rows, or of an element inside them, such as channel ids for "dm.row:". Discord draws every row of that list while it has an order. An empty list gives the rows back. Lists whose rows Discord finds by place, such as messages, can't be ordered. At most 8 per plugin. Needs `ui.patch`; API 0.41.0.
+---@param prefix string accessibility id prefix, 3 to 95 characters
+---@param keys string[] at most 1000
+function astral.ui.order_rows(prefix, keys) end
+---What follows `prefix` in the accessibility ids of the rows Discord has drawn in a list, in Discord's own order even when `order_rows` gave them another. Empty while no such list is on screen. Needs `ui.patch`; API 0.41.0.
+---@param prefix string accessibility id prefix, 3 to 95 characters
+---@return string[]
+function astral.ui.row_keys(prefix) end
 ---@class astral.Region
 ---@field update fun(self: astral.Region, tree: astral.InsertNode|astral.InsertNode[]) redraws every copy of the region
 ---@field remove fun(self: astral.Region) takes the region away everywhere

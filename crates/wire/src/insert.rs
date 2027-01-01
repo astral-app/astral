@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, VecDeque};
 use super::fast_map::{HashMap, HashSet};
 use std::ffi::CString;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::abi::{AstralPatchTarget, Callback, current_channel, wire_message_author};
 
@@ -448,7 +448,7 @@ impl State {
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
-type Published = HashMap<i32, (Vec<i32>, bool)>;
+type Published = HashMap<i32, (Vec<i32>, bool, usize)>;
 
 static PUBLISHED: Mutex<Option<Published>> = Mutex::new(None);
 
@@ -459,6 +459,7 @@ fn publish(id: i32, target: &Target) {
             (
                 target.inserted[..target.top_level].to_vec(),
                 target.at_start,
+                leading(target),
             ),
         );
     }
@@ -689,7 +690,7 @@ pub unsafe fn wire_inserted_children(
         return 0;
     };
 
-    let Some((top, start)) = published
+    let Some((top, start, _)) = published
         .as_ref()
         .and_then(|published| published.get(&parent))
     else {
@@ -709,6 +710,28 @@ pub unsafe fn wire_inserted_children(
     count as u32
 }
 
+/// How many of the inserted nodes go before the children Discord gave the node.
+fn leading(target: &Target) -> usize {
+    if target.at_start {
+        target.top_level
+    } else {
+        target.leading.min(target.top_level)
+    }
+}
+
+/// Puts the nodes inserted into `parent` around its other children.
+pub(super) fn around(parent: i32, children: Vec<i32>) -> Vec<i32> {
+    let published = PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner);
+
+    match published
+        .as_ref()
+        .and_then(|published| published.get(&parent))
+    {
+        Some((top, _, leading)) => [&top[..*leading], &children, &top[*leading..]].concat(),
+        None => children,
+    }
+}
+
 fn put_target_children(out: &mut Out, id: i32, target: &Target) {
     publish(id, target);
 
@@ -716,22 +739,8 @@ fn put_target_children(out: &mut Out, id: i32, target: &Target) {
         return;
     }
 
-    let top = &target.inserted[..target.top_level];
-
-    let leading = if target.at_start {
-        top.len()
-    } else {
-        target.leading.min(top.len())
-    };
-
-    let children: Vec<i32> = top[..leading]
-        .iter()
-        .chain(&target.children)
-        .chain(&top[leading..])
-        .copied()
-        .collect();
-
-    put_children(out, id, &children);
+    let rows = super::row_order::in_order(id, &target.children);
+    put_children(out, id, &around(id, rows));
 }
 
 fn valid_steps(steps: &[u8]) -> bool {
